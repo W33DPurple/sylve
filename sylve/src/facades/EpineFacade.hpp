@@ -1,0 +1,428 @@
+#pragma once
+// The panel of Push ÉPINE (instruments/Epine.cpp includes this file after the
+// module, in its own translation unit). Drawn in code (NanoVG), in the CERNES
+// look (src/core/CHARTE_CERNES.md, facades/Look.hpp): a plum wood, a magenta
+// resin, bramble stems in the band, the brand disc with two rings.
+// 60 HP (the numbers: core/cernes/EpineGeom.hpp):
+//
+//   the pads     (top left) the 64 pads as an 8 x 8 grid of discs in the colour
+//                of their family (lit when they ring, a ring when locked, a dot
+//                when empty); a click = the Push's tap (plays it, chooses it).
+//                Beside: the pad chosen (family, place, its eight knobs) and the
+//                lane of its row (16 steps)
+//   the bay      (top right) MOD IN 1-4 with their trims, CV OUT 1-2; TRIG IN,
+//                TRIG OUT, OUT L / R
+//   the keys     the 32 patterns (the rack's page shown); GEN in each style of
+//                the page shown, MUTATE, DICE, the page
+//   the editor   (the foot, magnified 1.5) every tab of Device, the LIVE tab
+#include "../core/ScenePages.hpp"
+#include "Editor.hpp"
+#include "Facade.hpp"
+#include "Look.hpp"
+#include "../core/cernes/EpineGeom.hpp"
+
+#include <cmath>
+
+namespace {
+
+namespace EG = cernes::epineGeom;
+
+inline const cernes::Identity& epineId() { return cernes::identity(cernes::kIdEpine); }
+inline NVGcolor eResin(float a = 1.f) { return cernes::rgb(epineId().resin, a); }
+/// The colour of a family on the panel (the hue of its pads on the Push).
+inline NVGcolor famInk(int f, float a = 1.f) {
+	static const uint32_t c[] = {0xF0D040, 0x60C8F0, 0xA8E040, 0x50E0E0, 0x4090E0, 0xF0A040, 0x6070F0,
+	                                           0xF05040, 0x40E0A0, 0x60D060, 0xF070B0, 0xE050E0, 0xB070F0};
+	// (lot 0812D) one colour per family of its own; the hosted ones take kFamHue
+	static_assert(sizeof(c) / sizeof(c[0]) == epine::F_HOSTED, "famInk: one colour per own family");
+	if (f >= epine::F_HOSTED && f < epine::F_COUNT) {
+		// (lot 0412) the hosted families and SAMPLE: the hue of their pads (kFamHue)
+		static const uint32_t hue[16] = {0xF0F0F0, 0xF05040, 0xF0A040, 0xF0D040, 0xA8E040, 0x60D060, 0x40E0A0, 0x50E0C0,
+		                                 0x50E0E0, 0x60C8F0, 0x4090E0, 0x6070F0, 0xB070F0, 0xE050E0, 0xF070B0, 0xF06080};
+		return cernes::rgb(hue[(epine::kFamHue[f] / 4) & 15], a);
+	}
+	return cernes::rgb(c[f < 0 ? 0 : (f >= epine::F_HOSTED ? epine::F_HOSTED - 1 : f)], a);
+}
+
+void paintEpinePanel(NVGcontext* vg) {
+	using namespace cernes;
+	const Identity& id = epineId();
+	plate(vg, EG::kW, kPanelH, id);
+	header(vg, EG::kW, id, "psy one-shots  \xC2\xB7  generated, 64 pads");
+	well(vg, EG::kPadsX, EG::kPadsY, EG::kPadsW, EG::kPadsH, 8.f);
+	well(vg, EG::kEditorX, EG::kEditorY, EG::kEditorW, EG::kEditorH, 8.f);
+	text(vg, EG::kBayX, EG::kBayTitleY, "MOD IN", kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, kSectionSpacing);
+	text(vg, EG::bayCol(4) - 20.f, EG::kBayTitleY, "CV OUT", kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, kSectionSpacing);
+	static const char* const kRow2[4] = {"TRIG IN", "TRIG", "L", "R"};
+	for (int c = 0; c < 4; c++)
+		text(vg, EG::bayCol(c), EG::kRow2LabelY, kRow2[c], kFontLabel, eResin(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+}
+
+/// The pads' well and the GEN keys: what moves, in a framebuffer repainted only when it changes.
+struct EpineDisplay : widget::TransparentWidget {
+	facade::FbCache cache{0.f};
+	Epine* module = nullptr;
+	void step() override {
+		core::PaintSig g;
+		if (module) {
+			const pushepine::Surface::Shown& s = module->surface_->front();
+			g.add(s.paintSig());
+		}
+		g.addInt(session::shownPage());
+		g.addInt(module ? module->genPanelPage : 0);
+		cache.step(this, g.h);
+		widget::TransparentWidget::step();
+	}
+	void draw(const DrawArgs& args) override {
+		if (!cache.draw(args))
+			paint(args);
+	}
+	void paint(const DrawArgs& args) {
+		using namespace cernes;
+		using namespace epine;
+		NVGcontext* vg = args.vg;
+		static const pushepine::Surface::Shown* rest = [] {
+			pushepine::Surface::Shown* r = new pushepine::Surface::Shown;
+			Kit k;
+			genKit(k, GS_PSY, 1u);
+			for (int p = 0; p < kPads; p++)
+				r->fam[p] = static_cast<int8_t>(k.pad[p].fam);
+			for (int i = 0; i < K_COUNT; i++)
+				r->k[i] = k.pad[0].k[i];
+			r->lit[padOf(6, 2)] = 2;
+			r->lit[padOf(3, 5)] = 1;
+			r->cell[0][0] = 1;
+			r->cell[0][10] = 3;
+			r->genStyle = GS_PSY;
+			return r;
+		}();
+		const pushepine::Surface::Shown& s = module ? module->surface_->front() : *rest;
+		// The grid: row 8 at the top.
+		for (int row = 0; row < kRows; row++)
+			for (int col = 0; col < kCols; col++) {
+				int p = padOf(row, col);
+				float cx = EG::kGridX + (col + 0.5f) * EG::kCell, cy = EG::kGridY + (kRows - 1 - row + 0.5f) * EG::kCell;
+				int f = s.fam[p];
+				if (f < 0) {
+					disc(vg, cx, cy, 1.6f, faint());
+					continue;
+				}
+				NVGcolor c = famInk(f);
+				if (s.lit[p] == 2)
+					disc(vg, cx, cy, EG::kDiscR + 0.5f, ink());
+				else
+					disc(vg, cx, cy, EG::kDiscR, alpha(c, s.lit[p] ? 1.f : (p == s.sel ? 0.95f : 0.5f)));
+				if (s.lock[p])
+					ring(vg, cx, cy, EG::kDiscR + 1.5f, ink(0.8f), 1.f);
+				if (p == s.sel)
+					ring(vg, cx, cy, EG::kDiscR + 2.5f, eResin(), 1.4f);
+			}
+		// The pad chosen.
+		const float x = EG::kInfoX, y0 = EG::kPadsY;
+		int f = s.fam[s.sel];
+		char b[96];  // (lot2012 epine64) 64 -> 96: the line of ENERGY may say LEN
+		if (f < 0)
+			std::snprintf(b, sizeof(b), "PAD %d  \xC2\xB7  EMPTY (GEN)", s.sel + 1);
+		else
+			std::snprintf(b, sizeof(b), "%s  \xC2\xB7  ROW %d  PAD %d%s", kFamNames[f], rowOf(s.sel) + 1, colOf(s.sel) + 1, s.lock[s.sel] ? "  \xC2\xB7  LOCK" : "");
+		textCut(vg, x, y0 + 14.f, b, kFontLabel, f < 0 ? dim() : famInk(f), EG::kInfoW, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		// Its eight knobs: two rows of four, a bar each.
+		const float colW = EG::kInfoW / 4.f;
+		for (int k = 0; k < 8; k++) {
+			float kx = x + (k % 4) * colW, ky = y0 + 34.f + (k / 4) * 26.f;
+			char v[16];
+			knobText(k, s.k[k], v, sizeof(v));
+			std::snprintf(b, sizeof(b), "%s %s", knob(k).shortName, v);
+			textCut(vg, kx, ky, b, kFontMin, dim(), colW - 6.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+			const KnobDef& d = knob(k);
+			float u = (s.k[k] - d.min) / (d.max - d.min);
+			u = u < 0.f ? 0.f : (u > 1.f ? 1.f : u);
+			nvgBeginPath(vg);
+			nvgRect(vg, kx, ky + 8.f, colW - 10.f, 3.f);
+			nvgFillColor(vg, faint());
+			nvgFill(vg);
+			nvgBeginPath(vg);
+			nvgRect(vg, kx, ky + 8.f, (colW - 10.f) * u, 3.f);
+			nvgFillColor(vg, f < 0 ? dim() : famInk(f, 0.85f));
+			nvgFill(vg);
+		}
+		// The lane of its row: sixteen steps.
+		{
+			int r = rowOf(s.sel);
+			const float ly = y0 + 92.f, cw = EG::kInfoW / 16.f;
+			// (lot2012 epine64) a longer sequence: the 16 steps of its page (seqWin), none past its length
+			for (int i = 0; i < kSteps; i++) {
+				const int st = s.seqWin + i;
+				if (s.seqLen > kSteps && st >= s.seqLen)
+					break;
+				float cx = x + (i + 0.5f) * cw;
+				int c = s.cell[r][st];
+				if (c > 0) {
+					int pf = s.fam[padOf(r, c - 1)];
+					disc(vg, cx, ly, 4.5f, st == s.seqStep ? ink() : (pf < 0 ? dim() : famInk(pf)));
+				}
+				else
+					ring(vg, cx, ly, 3.5f, st == s.seqStep ? ink() : (st % 4 == 0 ? dim() : faint()), 1.f);
+			}
+		}
+		char lenTxt[32] = "";  // (lot2012 epine64) a sequence not of 16 steps: its length, the steps the lane shows
+		if (s.seqLen != kSteps)
+			std::snprintf(lenTxt, sizeof(lenTxt), "  \xC2\xB7  LEN %d (%d-%d)", s.seqLen, s.seqWin + 1, s.seqLen < s.seqWin + kSteps ? s.seqLen : s.seqWin + kSteps);
+		std::snprintf(b, sizeof(b), "ENERGY %d%%%s%s%s%s%s", static_cast<int>(std::lround(s.energy * 100.f)), s.autoStore ? "  \xC2\xB7  AUTO STORE" : "",
+		              s.rec ? "  \xC2\xB7  REC" : "", s.mod ? "  \xC2\xB7  MOD" : "", s.seqView ? "  \xC2\xB7  SEQ" : "", lenTxt);
+		textCut(vg, x, y0 + EG::kPadsH - 12.f, b, kFontSection, dim(), EG::kInfoW, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		// GEN: the eight styles of the page shown, MUTATE, DICE, the page.
+		int gp = module ? module->genPanelPage : 0;
+		int pages = (GS_COUNT + 7) / 8;
+		gp = gp < 0 ? 0 : (gp >= pages ? pages - 1 : gp);
+		for (int g = 0; g < EG::kGenKeys; g++) {
+			float kx = EG::kGenX + g * EG::kGenPitch;
+			char word[16];
+			int st = gp * 8 + g;
+			if (g < 8)
+				std::snprintf(word, sizeof(word), "%s", st < GS_COUNT ? kGenNames[st] : "");
+			else if (g == 8)
+				std::snprintf(word, sizeof(word), "MUTATE");
+			else if (g == 9)
+				std::snprintf(word, sizeof(word), "DICE");
+			else
+				std::snprintf(word, sizeof(word), "%d/%d >", gp + 1, pages);
+			bool lit = g < 8 && st < GS_COUNT && s.genStyle == st;
+			key(vg, kx, EG::kGenY, EG::kGenW, EG::kKeyH, lit, eResin(), word, std::strlen(word) > 5 ? kFontMin * 0.8f : kFontMin);
+		}
+	}
+};
+
+/// A place of the panel that answers a click.
+struct EpineHit : widget::OpaqueWidget {
+	std::function<void()> click;
+	void onButton(const event::Button& e) override {
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && click) {
+			click();
+			e.consume(this);
+			return;
+		}
+		OpaqueWidget::onButton(e);
+	}
+};
+
+const facade::EditorButton kEpineButtons[] = {
+	{"PSY", "GEN: psytrance", pushepine::PA_GEN + epine::GS_PSY, facade::EB_BUTTON, -1, 0, false},
+	{"FOREST", "GEN: forest psy", pushepine::PA_GEN + epine::GS_FOREST, facade::EB_BUTTON, -1, 0, false},
+	{"DARKPSY", "GEN: dark psy", pushepine::PA_GEN + epine::GS_DARK, facade::EB_BUTTON, -1, 0, false},
+	{"PSYCHILL", "GEN: psychill", pushepine::PA_GEN + epine::GS_PSYCHILL, facade::EB_BUTTON, -1, 0, false},
+	{"DUB", "GEN: dub", pushepine::PA_GEN + epine::GS_DUB, facade::EB_BUTTON, -1, 0, false},
+	{"TEKNO", "GEN: tekno", pushepine::PA_GEN + epine::GS_TEKNO, facade::EB_BUTTON, -1, 0, false},
+	{"MUTATE", "Every pad moves a little (New)", pushepine::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
+	{"DICE", "The pad chosen drawn again", pushepine::PA_DICE, facade::EB_BUTTON, -1, 0, false},
+	{"SAVE", "The kit into your bank (User)", pushepine::PA_USER_SAVE, facade::EB_BUTTON, -1, 0, false},
+	{"UNDO", "Undo", 0, facade::EB_UNDO, -1, 0, false},
+	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
+};
+
+inline facade::EditorConfig epineEditor(Epine* module) {
+	facade::EditorConfig c;
+	pushepine::Surface* s = module ? module->surface_.get() : nullptr;
+	c.link = s ? &s->editor : nullptr;
+	c.mods = &pushepine::modTable();
+	c.withLive(s ? &s->liveSet : nullptr, module);
+	c.element[0] = eResin();
+	c.bg = cernes::rgb(cernes::kWell);
+	c.plate = cernes::rgb(cernes::kKey);
+	c.ink = cernes::ink();
+	c.dim = cernes::dim();
+	c.off = cernes::rgb(0x241820);
+	c.tabDim = cernes::rgb(0x5A3A50);
+	c.liveInk = cernes::rgb(0xF0B0E0);
+	c.metrics.cellW = std::floor(((EG::kEditorW - 10.f) / EG::kEditorZoom - 14.f) / core::kEditCols);
+	c.metrics.gapX = 16.f;
+	c.build = [](core::EditorTable& t) { pushepine::editorBuild(t); };
+	c.key = []() { return 1u; };
+	c.familyList = [](const core::EditCell& cell) { return cell.t.ref == pushepine::kEditFamily ? epine::kFamTable.list() : core::families::List(); };  // (familles)
+	c.format = [](const core::EditCell& cell, float v, char* out, size_t size) {
+		int id = cell.t.ref;
+		int n = static_cast<int>(std::lround(v));
+		if (id == pushepine::kEditChain + pushepine::CH_NEXT) {
+			if (n < 0)
+				std::snprintf(out, size, "--");
+			else
+				std::snprintf(out, size, "P%s", session::sceneTag(n));
+		}
+		else if (id == pushepine::kEditChain + pushepine::CH_BARS)
+			std::snprintf(out, size, "%d bar%s", n, n == 1 ? "" : "s");
+		else if (id == pushepine::kEditAutoStore || id == pushepine::kEditRec)
+			std::snprintf(out, size, "%s", v > 0.5f ? "ON" : "off");
+		else if (id == pushepine::kEditLock)
+			std::snprintf(out, size, "%s", v > 0.5f ? "LOCKED" : "off");
+		else if (id == pushepine::kEditFamily)
+			std::snprintf(out, size, "%s", epine::kFamNames[n < 0 ? 0 : (n >= epine::F_COUNT ? epine::F_COUNT - 1 : n)]);
+		else if (id == pushepine::kEditStyle)
+			std::snprintf(out, size, "%s", epine::kGenNames[n < 0 ? 0 : (n >= epine::GS_COUNT ? epine::GS_COUNT - 1 : n)]);
+		else if (id >= pushepine::kEditPad && id < pushepine::kEditPad + epine::K_COUNT)
+			epine::knobText(id - pushepine::kEditPad, v, out, size);
+		else if (id >= 0 && id < epine::P_COUNT)
+			epine::valueText(id, v, out, size);
+		else
+			core::editPlainText(cell, v, out, size);
+	};
+	c.buttons = kEpineButtons;
+	c.buttonCount = static_cast<int>(sizeof(kEpineButtons) / sizeof(kEpineButtons[0]));
+	return c;
+}
+
+const facade::Help kEpineHelp = {
+	"\xC3\x89PINE \xC2\xB7 the one-shot sounds of psytrance and psychill, generated: zaps, lasers, acid squelches, bubbles, drops, "
+	"short risers and downlifters, impacts, tape stops, alien babble, sirens, glitches, vocal chops",
+	"64 pads, a row a family; GEN draws a whole page in a style, MUTATE moves it, DICE draws one pad again; no preset list",
+	{
+		"Note: the 64 pads are 64 sounds, a row a family (its colour), the pitch climbing from left to right. Tap = play (the velocity: "
+		"louder and brighter); the pressure opens the sound (PRESS in SORTIE: pitch, tone, rate). Shift + tap = lock the pad (GEN, "
+		"MUTATE and DICE pass it by); Delete + tap = empty it; Duplicate + tap + tap = copy the first onto the second.",
+		"Encoders: PITCH SWEEP LENGTH SPACE DRIVE TONE SPREAD LEVEL of the pad tapped (Shift = fine). Device > SON 2/4: FAMILY SHAPE "
+		"RATE CURVE RESO FM NOISE CRUSH; SON 3/4: PAN, LOCK, MODEL, BURST (one strike = 1 to 16 hits: GAP, CLIMB, ACCEL); SON 4/4 LAYER B: B FAMILY (OFF below the first) MIX DELAY TRANS, B LENGTH TONE SWEEP DRIVE. Touch strip: ENERGY (below the middle the sequence thins out, above it "
+		"the space grows).",
+		"Clip = the sequence: a row of pads is the lane of that row of sounds, eight steps (Left / Right: 1-8 / 9-16). Tap an empty "
+		"step = the pad of that row last played; tap a full step = cleared; a step held + encoder 1 = which pad, encoder 2 = how hard. "
+		"PAS: SEQ on/off, QUANT (a tap lands on the next 1/16, 1/8, beat or bar while Core runs), REC (the taps are written), MUTES.",
+		"New = MUTATE (a pad held: only that pad); a pad held + Shift + New = DICE it; New held + a pad of row 1 = GEN in a style "
+		"(PSY FOREST DARKPSY PSYCHILL DUB TEKNO FULL-ON GOA; Right = HI-TECH AMBIENT DOWNTMPO INDUS); Shift + New = GEN again; "
+		"Delete + New = back. MACHINE: STYLE, TARGET (SOUNDS, SEQ, ALL), MUTATE amount.",
+		"FX 1/2 ESPACE: the machine's reverb and echo on the tempo (each pad sends its SPACE); FX 2/2: Core's buses. + GLOBAL: eight "
+		"offsets on every pad at once (what MOD routes and LIVE move best).",
+		"Scene buttons: the 32 patterns (A1-D8), each with its 64 sounds, its sequence and its controls. Tap: on the next bar; Shift + "
+		"tap: now; hold: store; Delete + tap: clear; Duplicate + tap: copy; hold one + tap another: chain. AUTO STORE (PAS).",
+		facade::kEditorHelp,
+		facade::kInitHelp,
+		facade::kLiveHelp,
+	},
+	false,
+};
+
+struct EpineWidget : ModuleWidget {
+	Epine* m = nullptr;
+	bool roomMade = false;
+	static const look::Chrome& chrome() {
+		static const look::Chrome c = look::chromeOf(epineId());
+		return c;
+	}
+	void draw(const DrawArgs& args) override {
+		look::Scope scope(chrome());
+		ModuleWidget::draw(args);
+	}
+	void drawLayer(const DrawArgs& args, int layer) override {
+		look::Scope scope(chrome());
+		ModuleWidget::drawLayer(args, layer);
+	}
+
+	EpineWidget(Epine* module) {
+		setModule(module);
+		m = module;
+		box.size = Vec(EG::kW, RACK_GRID_HEIGHT);
+		look::Scope scope(chrome());
+		look::addPlate(this, [](NVGcontext* vg) { paintEpinePanel(vg); });
+		EpineDisplay* display = new EpineDisplay;
+		display->module = module;
+		display->box.size = box.size;
+		addChild(display);
+		look::addTag(this, module, Vec(EG::kW - cernes::kMargin - 220.f, 10.f), 220.f);
+		// The pads: a click = the Push's tap.
+		for (int row = 0; row < epine::kRows; row++)
+			for (int col = 0; col < epine::kCols; col++) {
+				EpineHit* h = new EpineHit;
+				h->box.pos = Vec(EG::kGridX + col * EG::kCell, EG::kGridY + (epine::kRows - 1 - row) * EG::kCell);
+				h->box.size = Vec(EG::kCell, EG::kCell);
+				int pad = epine::padOf(row, col);
+				h->click = [module, pad]() {
+					if (module)
+						module->askPad.store(pad, std::memory_order_release);
+				};
+				addChild(h);
+			}
+		for (int g = 0; g < EG::kGenKeys; g++) {
+			EpineHit* h = new EpineHit;
+			h->box.pos = Vec(EG::kGenX + g * EG::kGenPitch, EG::kGenY);
+			h->box.size = Vec(EG::kGenW, EG::kKeyH);
+			h->click = [module, g]() {
+				if (!module)
+					return;
+				const int pages = (epine::GS_COUNT + 7) / 8;
+				if (g == 10) {
+					module->genPanelPage = (module->genPanelPage + 1) % pages;
+					return;
+				}
+				int st = module->genPanelPage * 8 + g;
+				if (g == 8)
+					module->askAction.store(pushepine::PA_MUTATE, std::memory_order_release);
+				else if (g == 9)
+					module->askAction.store(pushepine::PA_DICE, std::memory_order_release);
+				else if (st < epine::GS_COUNT)
+					module->askAction.store(pushepine::PA_GEN + st, std::memory_order_release);
+			};
+			addChild(h);
+		}
+		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(EG::kSceneX, EG::kKeysY), Vec(8 * EG::kScenePitch, EG::kKeyH), 0.f,
+		                        EG::kScenePitch);
+		look::addEditor(this, epineEditor(module), Vec(EG::kEditorX + 5.f, EG::kEditorY + 5.f), Vec(EG::kEditorW - 10.f, EG::kEditorH - 10.f), EG::kEditorZoom);
+
+		// The bay.
+		core::ModIn* mod = module ? &module->surface_->mod : nullptr;
+		const core::ModTable* table = &pushepine::modTable();
+		for (int i = 0; i < core::kModIns; i++) {
+			Vec c(EG::bayCol(i), EG::kBayJackY);
+			facade::ModJack<look::Jack>* j = createInputCentered<facade::ModJack<look::Jack>>(c, module, Epine::MOD_INPUT + i);
+			j->mod = mod;
+			j->table = table;
+			j->slot = i;
+			addInput(j);
+			look::addModLabel(this, mod, table, i, Vec(c.x, EG::kBayLabelY));
+			look::addKnob(this, Vec(c.x, EG::kBayTrimY), Epine::MODAMT_PARAM + i, cernes::kKnobTrim, eResin(), true);
+		}
+		for (int o = 0; o < core::kCvOuts; o++) {
+			Vec c(EG::bayCol(4 + o), EG::kBayJackY);
+			facade::ModJack<look::Jack>* j = createOutputCentered<facade::ModJack<look::Jack>>(c, module, Epine::CVOUT_OUTPUT + o);
+			j->mod = mod;
+			j->table = table;
+			j->slot = core::kModIns + o;
+			addOutput(j);
+			look::addModLabel(this, mod, table, core::kModIns + o, Vec(c.x, EG::kBayLabelY));
+		}
+		look::addJack(this, Vec(EG::bayCol(0), EG::kRow2JackY), Epine::TRIG_INPUT, false);
+		look::addJack(this, Vec(EG::bayCol(1), EG::kRow2JackY), Epine::TRIG_OUTPUT, true);
+		look::addJack(this, Vec(EG::bayCol(2), EG::kRow2JackY), Epine::OUT_L_OUTPUT, true);
+		look::addJack(this, Vec(EG::bayCol(3), EG::kRow2JackY), Epine::OUT_R_OUTPUT, true);
+	}
+
+	void step() override {
+		look::Scope scope(chrome());
+		look::makeRoom(this, roomMade);
+		ModuleWidget::step();
+		if (m)
+			m->serviceUser();
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		Epine* mod = dynamic_cast<Epine*>(module);
+		if (!mod)
+			return;
+		facade::appendMenu(menu, mod, kEpineHelp);
+		facade::addLiveMenu(menu, &mod->surface_->liveSet, &pushepine::modTable(), mod);
+		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [mod]() { return mod->surface_->editor.follow.load(); },
+		                                  [mod](bool v) { mod->surface_->editor.follow.store(v); }));
+		menu->addChild(createSubmenuItem("GEN in a style", "", [mod](ui::Menu* sub) {
+			for (int g = 0; g < epine::GS_COUNT; g++)
+				sub->addChild(createMenuItem(epine::kGenNames[g], "", [mod, g]() { mod->askAction.store(pushepine::PA_GEN + g, std::memory_order_release); }));
+		}));
+		menu->addChild(createMenuItem("MUTATE", "New", [mod]() { mod->askAction.store(pushepine::PA_MUTATE, std::memory_order_release); }));
+		menu->addChild(createMenuItem("DICE the pad chosen", "pad + Shift + New", [mod]() { mod->askAction.store(pushepine::PA_DICE, std::memory_order_release); }));
+		menu->addChild(createMenuItem("Save the kit in the bank", "", [mod]() { mod->askAction.store(pushepine::PA_USER_SAVE, std::memory_order_release); }));
+		menu->addChild(createSubmenuItem("Load from the bank", "", [mod](ui::Menu* sub) {
+			int n = mod->userBank_.count();
+			if (n == 0)
+				sub->addChild(createMenuLabel("(empty: save first)"));
+			for (int i = 0; i < n; i++)
+				sub->addChild(createMenuItem(mod->userBank_.name(i), "", [mod, i]() { mod->userBank_.askLoad(i); }));
+		}));
+	}
+};
+
+}  // namespace

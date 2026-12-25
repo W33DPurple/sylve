@@ -1,0 +1,35 @@
+# CANOPEE and SOURCE: the name of the sound (SON, encoder 4) goes back with Undo, and forward with Redo.
+haut Canopee
+Note
+attendre 300
+dire CANOPEE
+onglet 1 1
+enc 4 3
+attendre 1200
+ecran un
+enc 4 2
+attendre 1200
+ecran deux
+Undo
+attendre 150
+ecran un, par Undo
++Shift
+Undo
+-Shift
+attendre 150
+ecran deux, par Redo
+ajouter Source
+haut Source
+Note
+attendre 300
+dire SOURCE
+onglet 1 1
+enc 4 3
+attendre 1200
+ecran un
+enc 4 2
+attendre 1200
+ecran deux
+Undo
+attendre 150
+ecran un, par Undo

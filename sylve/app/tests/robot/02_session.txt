@@ -1,0 +1,66 @@
+# A session made at the Push, saved by itself, to be opened again (02b): per note link, plain link, macro, XL LEARN, lock, scenes.
+dire CANOPÉE : un son, une liaison par note, une liaison ordinaire
+bpm 138
+haut Canopee
++Shift
+New
+-Shift
+attendre 300
+Device
++bas 0
+scene 0
+-bas 0
+jusqua 3 Vector
+Note
+attendre 3500
+photo c
++AddTrk
+pad 5 1
+-AddTrk
+enc 1 6
+ecran
+attendre 3500
++AddTrk
+pad 8 2
+-AddTrk
+enc 2 6
+ecran
+attendre 3500
+diff c 12
+dire réglages de MOD:NOTE
+Device
+bas 4
++Shift
+Device
+-Shift
+enc 1 5
+enc 5 3
+enc 6 2
+ecran
+Note
+dire RACINE : GEN, verrou, scène
+haut Racine
++Shift
+New
+-Shift
+attendre 200
+Clip
++pad 8 1
+enc 1 10
+ecran
+-pad 8 1
+Note
+dire la XL branchée après coup
+xl 1
+reel 1500
+attendre 4000
+reel 1500
+xletat
+ecran
+dire quitter
+Play
+attendre 3000
+Play
+attendre 500
+sauver build_essai.vcv
+quitter

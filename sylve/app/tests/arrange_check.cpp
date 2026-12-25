@@ -1,0 +1,204 @@
+// The arrangement without the rack: its edits, its text, a false rack played,
+// kept, played back and compared. g++ -std=c++17 app/tests/arrange_check.cpp
+#include "../engine/ArrangePlay.hpp"
+#include <map>
+#include <random>
+using namespace arr;
+
+static int bad = 0, done = 0;
+static void check(bool ok, int line, const char* what) {
+	done++;
+	if (!ok) bad++, std::printf("FAUX ligne %d : %s\n", line, what);
+}
+#define OK(x) check(bool(x), __LINE__, #x)
+
+/// Two machines, a mute, a tempo: patterns asked land on the bar line, a scene n asks pattern n of both.
+struct Fake : Port {
+	float pat[2] = {0, 0}, held[2] = {kNone, kNone}, mute = 0, bpm = 140;
+	int scene = 0, sceneHeld = -1;
+	bool running = false, chain = false;
+	std::vector<int> asks;
+	float read(const PlayLane& l) override { return l.kind == PATTERN ? pat[l.id] : l.kind == SCENE ? float(scene) : l.kind == MUTE ? mute : bpm; }
+	void set(const PlayLane& l, float v) override { (l.kind == MUTE ? mute : bpm) = v; }
+	void askPattern(const PlayLane& l, float v, bool onBar) override { onBar && running ? held[l.id] = v : pat[l.id] = v; }
+	void askScene(int n, bool onBar) override {
+		for (int k = 0; k < 2; k++) onBar && running ? held[k] = float(n) : pat[k] = float(n);
+		onBar && running ? sceneHeld = n : scene = n;
+	}
+	int waiting(const PlayLane& l) override { return held[l.id] >= 0 ? int(held[l.id]) : -1; }
+	bool chains(const PlayLane&) override { return chain; }
+	void plays(bool) override {}
+	void run() override { running = true; }
+	bool bar() {
+		for (int k = 0; k < 2; k++) if (held[k] != kNone) pat[k] = held[k], held[k] = kNone;
+		if (sceneHeld < 0) return false;
+		scene = sceneHeld, sceneHeld = -1;
+		return true;
+	}
+};
+struct Bench {
+	Fake f;
+	Player p;
+	std::unique_ptr<PlayLane[]> lanes;
+	Take take;
+	int64_t tick = -1;
+	void load(const Song& s) {
+		lanes.reset(new PlayLane[s.lanes.size() + 1]);
+		p.count = 0, p.lanes = &lanes;
+		for (const Lane& l : s.lanes) lanes[p.count].kind = l.kind, lanes[p.count].id = l.id, lanes[p.count++].ev = l.ev;
+		p.len = s.len, p.loop = s.loop, p.loopA = s.loopA, p.loopB = s.loopB;
+	}
+	void start() { f.running = true, tick = -1, take.run(0, 0, 96); }
+	void step(const std::function<void()>& hand = nullptr) {
+		tick++;
+		p.advance(tick, int(tick % 96), 96, f);
+		const bool landed = tick % 96 == 0 && f.bar();
+		if (hand) hand();
+		p.observe(landed, f);
+		take.set(SCENE, -1, "", tick, float(f.scene));
+		for (int k = 0; k < 2; k++) take.set(PATTERN, k, "", tick, f.pat[k]);
+		take.set(MUTE, 0, "", tick, f.mute), take.set(TEMPO, -1, "", tick, f.bpm);
+	}
+	PlayLane& lane(Kind k, int64_t id) { for (int i = 0; i < p.count; i++) if (lanes[i].kind == k && lanes[i].id == id) return lanes[i]; return lanes[0]; }
+};
+static std::string say(const Song& s, int32_t a, int32_t b) {
+	std::string r;
+	for (Kind k : {SCENE, PATTERN, MUTE, TEMPO})
+		for (int64_t id = -1; id < 2; id++)
+			if (const Lane* l = s.find(k, id)) {
+				Lane q = *l;
+				q.ev = l->read(a, b);
+				r += toText(q.ev) + " / ";
+			}
+	return r;
+}
+
+int main() {
+	const Pick all = [](const Lane&) { return true; };
+	{  // edits
+		Song s;
+		s.len = 960;
+		Lane& a = s.lane(PATTERN, 1, "A");
+		a.ev = {{0, 0}, {192, 1}, {384, 2}};
+		s.lane(SCENE, -1, "").ev = {{0, 0}, {384, 3}};
+		const Song was = s;
+		s.move(192, 384, 576, [](const Lane& l) { return l.kind == PATTERN; }, false);
+		OK(toText(s.find(PATTERN, 1)->ev) == "0:0,192:-1,192:2,192:1,192:2");
+		OK(toText(s.find(SCENE, -1)->ev) == "0:0,384:3");
+		s = was, s.move(192, 384, 960, all, true);
+		OK(s.len == 1152 && s.find(PATTERN, 1)->at(1000) == 1.f && s.find(SCENE, -1)->at(1000) == 0.f && s.find(PATTERN, 1)->at(200) == 1.f);
+		s = was, s.move(192, 384, 96, all, false);  // over itself
+		OK(toText(s.find(PATTERN, 1)->ev) == "0:0,96:1,192:-1,96:2");
+		s = was, s.loopA = 384, s.loopB = 576, s.loop = true, s.removeTime(192, 384);
+		OK(s.len == 768 && s.loopA == 192 && s.loopB == 384 && toText(s.find(PATTERN, 1)->ev) == "0:0,192:2");
+		s.insertTime(192, 192);
+		OK(s.len == 960 && toText(s.find(PATTERN, 1)->ev) == "0:0,192:-1,192:2");
+		s = was, s.removeTime(100, 200), s.erase(0, 960, all);
+		OK(s.find(PATTERN, 1)->ev.empty() || s.find(PATTERN, 1)->at(500) == kNone);
+		s = was, s.paint(PATTERN, 1, "A", 96, 120, kStop);
+		OK(toText(s.find(PATTERN, 1)->ev) == "0:0,96:-2,24:0,72:1,192:2");
+		s = was, s.append(was.copy(0, 192, all));
+		OK(s.len == 1152 && s.find(SCENE, -1)->at(960) == 0.f);
+	}
+	{  // the text
+		OK(toText(fromText("0:1,96:-2,1:0.5")) == "0:1,96:-2,1:0.5");
+		OK(fromText("0:1,96:x").size() == 1 && fromText("abc").empty() && fromText("").empty() && fromText(nullptr).empty() && fromText("-5:1").empty() && fromText("0:nan").empty());
+	}
+	{  // edits at random: ordered, nothing said twice, never past what was copied
+		std::mt19937 g(5);
+		auto r = [&](int n) { return int32_t(g() % uint32_t(n)); };
+		Song s;
+		s.len = 96 * 16;
+		for (int k = 0; k < 20000; k++) {
+			const int32_t a = r(20) * 48, b = a + (1 + r(6)) * 48;
+			switch (r(6)) {
+				case 0: s.paint(PATTERN, r(4), "", a, b, float(r(8))); break;
+				case 1: s.move(a, b, r(24) * 48, [&](const Lane& l) { return l.id % 2 == 0; }, r(2)); break;
+				case 2: s.removeTime(a, b); break;
+				case 3: s.insertTime(a, 96); break;
+				case 4: s.erase(a, b, all); break;
+				case 5: s.paste(a, s.copy(b, b + 96, all)); break;
+			}
+			if (s.len > 96 * 64) s.removeTime(0, 96 * 40);
+			for (const Lane& l : s.lanes)
+				for (size_t i = 1; i < l.ev.size(); i++)
+					if (l.ev[i].t <= l.ev[i - 1].t || l.ev[i].v == l.ev[i - 1].v) { OK(!"ordre"); k = 1 << 30; }
+		}
+		done++;
+	}
+	Song first;
+	{  // played by hand, kept
+		Bench b;
+		b.start();
+		while (b.tick < 96 * 12 - 1)
+			b.step([&] {
+				const int t = int(b.tick);
+				if (t == 96 * 2 - 40) b.f.askScene(1, true);
+				if (t == 96 * 3 + 10) b.f.mute = 1;
+				if (t == 96 * 4) b.f.mute = 0;
+				if (t == 96 * 5 - 5) b.f.held[1] = 6;
+				if (t == 96 * 6 + 7) b.f.bpm = 151.5f;
+				if (t == 96 * 7 - 9) b.f.askScene(3, true);
+				if (t == 96 * 9 - 20) b.f.held[0] = kStop;
+			});
+		first = b.take.s;
+		OK(first.len == 96 * 12 && first.find(SCENE, -1)->at(96 * 2) == 1.f && first.find(SCENE, -1)->at(96 * 2 - 1) == 0.f);
+	}
+	{  // from the start, the clock stopped: the same, to the tick
+		Bench b;
+		b.f.pat[0] = 5, b.f.mute = 1, b.f.scene = 4;
+		b.load(first), b.p.play(0, false, b.f);
+		for (int k = 0; k < 100 && !b.f.running; k++) b.p.idle(b.f);
+		OK(b.f.running);
+		b.start();
+		while (b.tick < 96 * 12 - 1) b.step();
+		OK(say(b.take.s, 0, 96 * 12) == say(first, 0, 96 * 12));
+		if (say(b.take.s, 0, 96 * 12) != say(first, 0, 96 * 12)) std::printf("  %s\n  %s\n", say(first, 0, 96 * 12).c_str(), say(b.take.s, 0, 96 * 12).c_str());
+		for (int i = 0; i < b.p.count; i++) OK(!b.lanes[i].hand);
+		b.step();
+		OK(b.p.ended && !b.p.on());
+	}
+	{  // from bar 5 while the clock runs: on the next bar line, all that holds there
+		Bench b;
+		b.load(first), b.start();
+		for (int k = 0; k < 150; k++) b.step();
+		b.p.play(96 * 5, true, b.f);
+		while (b.tick < 96 * 9 - 1) b.step();
+		OK(say(b.take.s, 96 * 2, 96 * 9) == say(first, 96 * 5, 96 * 12));
+		if (say(b.take.s, 96 * 2, 96 * 9) != say(first, 96 * 5, 96 * 12)) std::printf("  %s\n  %s\n", say(first, 96 * 5, 96 * 12).c_str(), say(b.take.s, 96 * 2, 96 * 9).c_str());
+	}
+	{  // a zone turns
+		Bench b;
+		Song s = first;
+		s.loop = true, s.loopA = 96 * 4, s.loopB = 96 * 7;
+		b.load(s), b.f.running = true, b.start(), b.p.play(96 * 3, true, b.f);
+		while (b.tick < 96 * 11 - 1) b.step();  // [0, 1) before, 1 = bar 3, 2-4 the zone, 5-7 again
+		OK(b.p.mode == Player::ON);
+		const int64_t s0 = b.p.pos();
+		OK(s0 >= s.loopA && s0 < s.loopB);
+		OK(say(b.take.s, 96 * 5, 96 * 8) == say(b.take.s, 96 * 8, 96 * 11));
+	}
+	{  // the hand, then "Reprendre"
+		Bench b;
+		b.load(first), b.p.play(0, false, b.f);
+		while (!b.f.running) b.p.idle(b.f);
+		b.start();
+		while (b.tick < 96 * 11) b.step([&] {
+			if (b.tick == 96 * 2 + 5) b.f.mute = 1;
+			if (b.tick == 96 * 5 + 50) OK(b.lane(MUTE, 0).hand && b.f.mute == 1 && !b.lane(PATTERN, 0).hand), b.p.resume(b.f), OK(b.f.mute == 0);
+			if (b.tick == 96 * 7 + 20) b.f.askScene(2, true);
+			if (b.tick == 96 * 8 + 5) OK(b.lane(SCENE, -1).hand && b.lane(PATTERN, 0).hand && b.f.scene == 2), b.p.resume(b.f);
+			if (b.tick == 96 * 9 + 5) OK(b.f.scene == 3 && b.f.pat[0] == kStop && b.f.pat[1] == 3);
+		});
+	}
+	{  // the take stays bounded
+		Take t;
+		t.run(0, 0, 96);
+		for (int k = 0; k < 400000; k++) { t.set(LEVEL, 1, "", k, float(k % 100)); if (k % 40 == 0) t.trim(140.f); }
+		t.trim(140.f);
+		OK(t.s.events() <= Take::kMaxEvents && t.s.len <= 20 * 140 * 24 + 9 * 96 && t.zero + t.s.len == 400000 && t.gone % 96 == 0);
+		OK(t.s.find(LEVEL, 1)->at(t.s.len - 1) == 99.f);
+	}
+	std::printf("arrangement : %d vérifications, %d fausses\n", done, bad);
+	return bad != 0;
+}

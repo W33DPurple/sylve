@@ -1,0 +1,1188 @@
+// The page of the links: what moves what, in a machine or from one to another.
+// Drawn whole at each frame (a zone a thing to click), read from the machines
+// themselves: a link made at the Push is there at once. What is asked goes by
+// core::ModIn's queues, on the machine's audio thread, with its Undo.
+#include "Shell.hpp"
+#include "Kit.hpp"
+#include "../host/Host.hpp"
+#include "../../src/core/Instrument.hpp"
+#include "../../src/core/SharedFx.hpp"
+#include "../../src/core/CoreBuses.hpp"
+#include "../../src/facades/Editor.hpp"
+#include <map>
+
+using namespace rack;
+using namespace kit;
+using host::Item;
+
+namespace shell {
+static host::Host& H() { return host::get(); }
+static engine::Module* coreM() { return H().core ? H().core->m : nullptr; }
+
+// -------------------------------------------------------------- what there is
+
+struct Dev {  // a machine that has settings to move
+	int64_t id = -1;
+	Instrument* inst = nullptr;
+	core::ModIn* mod = nullptr;
+	const core::ModTable* t = nullptr;
+	int place = -1;  // on the rack's bus (core::kRackMachineKeys), -1 = its sources stay its own
+	std::string name;
+	NVGcolor color;
+};
+static std::vector<Dev> devs;
+static void look() {
+	devs.clear();
+	for (Item& i : H().items) {
+		Dev d;
+		d.inst = dynamic_cast<Instrument*>(i.m);
+		d.mod = d.inst ? d.inst->modGesture() : nullptr;
+		d.t = d.inst ? d.inst->modTableOf() : nullptr;
+		if (!d.mod || !d.t || i.core) continue;
+		d.id = i.id, d.name = i.name, d.color = i.color;
+		d.place = core::rackMachineSlot(d.inst->pushName());
+		devs.push_back(d);
+	}
+}
+static const Dev* dev(int64_t id) {
+	for (const Dev& d : devs) if (d.id == id) return &d;
+	return nullptr;
+}
+static const Dev* devAt(int place) {
+	for (const Dev& d : devs) if (d.place == place) return &d;
+	return nullptr;
+}
+static const Dev* devOf(const core::ModIn* m) {
+	for (const Dev& d : devs) if (d.mod == m) return &d;
+	return nullptr;
+}
+static bool present(const char* slug) {
+	for (Item& i : H().items) if (i.m->model->slug == slug) return true;
+	return false;
+}
+
+/// A source: a machine's own (core::ModSource), a MOD jack (kJack + n), or the
+/// rack's (dev = -1).
+struct Src {
+	int64_t dev = -2;
+	int s = -1;
+	bool operator==(const Src& b) const { return dev == b.dev && s == b.s; }
+	explicit operator bool() const { return s >= 0; }
+};
+constexpr int kJack = 1000;
+/// Its place among the sources of machine `d`, -1 = it stays inside its own.
+static int indexFor(const Src& k, const Dev& d) {
+	if (!k || k.s >= kJack) return -1;
+	if (k.dev == -1 || k.dev == d.id || k.s == core::MSRC_FLOW || k.s == core::MSRC_FLOWGATE) return k.s;
+	const Dev* o = dev(k.dev);
+	if (!o || o->place < 0 || (k.s != core::MSRC_ENV && k.s != core::MSRC_LFO2)) return -1;
+	return core::otherSource(o->place) + (k.s == core::MSRC_LFO2);
+}
+/// The source route `s` of machine `d` reads. dev -3: a machine that is not there.
+static Src srcOf(const Dev& d, int s) {
+	using namespace core;
+	for (int p = 0; p < kRackMachines; p++)
+		if (s == otherSource(p) || s == otherSource(p) + 1) {
+			const Dev* o = devAt(p);
+			return {o ? o->id : -3, o ? (s == otherSource(p) ? int(MSRC_ENV) : int(MSRC_LFO2)) : s};
+		}
+	if (s == MSRC_FLOW || s == MSRC_FLOWGATE) {  // CHANT's, wherever it goes
+		const Dev* o = devAt(kChantPlace);
+		return {o ? o->id : -3, s};
+	}
+	const bool ofRack = s == MSRC_RACK_LFO || s == MSRC_KICK || (s >= MSRC_MACRO1 && s < MSRC_OTHER1) || seveOf(s) >= 0 || (s >= MSRC_LUC1 && s < MSRC_AMP1);
+	return {ofRack ? -1 : d.id, s};
+}
+/// (parnote) Setting `t` of `d` takes source `s` (one PER NOTE: only where the engine reads it voice by voice).
+static bool fits(const Dev& d, int t, int s) { return d.mod->sourceFits(*d.t, t, s); }
+static std::string srcName(const Src& k) {
+	using namespace core;
+	const int s = k.s;
+	if (s >= kJack) return string::f("MOD jack %d", s - kJack + 1);
+	if (s < 0 || s >= kModSourcesEvery) return "";
+	if (k.dev == -1 && s >= MSRC_MACRO1 && s < MSRC_OTHER1) return coreM() ? appcore::macro(coreM(), s - MSRC_MACRO1).name : kModSourceNamesEvery[s];
+	if (seveOf(s) >= 0) return string::f("SÈVE %d", seveOf(s) + 1);
+	if (s >= MSRC_AMP1 && s < MSRC_MAC1) return string::f("Follower %d", s - MSRC_AMP1 + 1);
+	if (s >= MSRC_MAC1 && s < MSRC_PENV) return string::f("Internal macro %d", s - MSRC_MAC1 + 1);
+	static const char* const luc[] = {"Light: kick", "Light: snare", "Light: hi-hat", "Light: sub", "Light: low", "Light: mid", "Light: high", "Light: brilliance", "Light: rise", "Light: drop"};
+	if (s >= MSRC_LUC1 && s < MSRC_LUC1 + kLucioleValues) return luc[s - MSRC_LUC1];
+	switch (s) {
+		case MSRC_LFO: return "LFO 1";
+		case MSRC_LFO2: return "LFO 2";
+		case MSRC_LFO3: return "LFO 3";
+		case MSRC_PRESS: return "Pad pressure";
+		case MSRC_RACK_LFO: return "Rack LFO";
+		case MSRC_KICK: return "FORÊT's kick";
+		case MSRC_ENV: return "Envelope";
+		case MSRC_VEL: return "Velocity";
+		case MSRC_RNDNOTE: return "Random per note";
+		case MSRC_RNDSTEP: return "Random per step";
+		case MSRC_NOTE: return "Note pitch";
+		case MSRC_STRIP: return "Push touch strip";
+		case MSRC_PENV: return "Pitch envelope";
+		case MSRC_FLOW: return "FLOW's random";
+		case MSRC_FLOWGATE: return "FLOW's gate";
+		case MSRC_NENV: return "Envelope of each note";
+		case MSRC_NLFO: return "LFO of each note";
+		case MSRC_NVEL: return "Velocity of each note";
+		case MSRC_NKEY: return "Pitch of each note";
+		case MSRC_NPRESS: return "Pressure of each note";
+		case MSRC_NRND: return "Random of each note";
+	}
+	return kModSourceNamesEvery[s];
+}
+static NVGcolor srcColor(const Src& k) {
+	using namespace core;
+	const int s = k.s;
+	if (seveOf(s) >= 0) return seveColor(seveOf(s));
+	if (s >= MSRC_MACRO1 && s < MSRC_OTHER1) return nvgHSL(0.05f + 0.012f * (s - MSRC_MACRO1), 0.80f, 0.60f);
+	if (s >= MSRC_AMP1 && s < MSRC_MAC1) return nvgHSL(0.47f + 0.02f * (s - MSRC_AMP1), 0.55f, 0.55f);
+	if (s >= MSRC_MAC1 && s < MSRC_PENV) return nvgHSL(0.09f + 0.012f * (s - MSRC_MAC1), 0.45f, 0.66f);
+	if (s >= MSRC_LUC1 && s < MSRC_AMP1) return nvgHSL(0.15f, 0.75f, 0.68f);
+	if (s >= kJack) return hex(0xD9C9A8);
+	if (noteSource(s)) return nvgHSL(0.38f + 0.03f * (s - MSRC_NENV), 0.60f, 0.62f);
+	switch (s) {
+		case MSRC_LFO: return hex(0x7FC4F0);
+		case MSRC_LFO2: return hex(0x5A9BFF);
+		case MSRC_LFO3: return hex(0xA68CFF);
+		case MSRC_RACK_LFO: return hex(0x6FE0E0);
+		case MSRC_ENV: return hex(0x8FCB6B);
+		case MSRC_PENV: return hex(0xC4DE6A);
+		case MSRC_KICK: return hex(0xFF7A3C);
+		case MSRC_VEL: return hex(0xF0C94A);
+		case MSRC_RNDNOTE: case MSRC_RNDSTEP: case MSRC_FLOW: case MSRC_FLOWGATE: return hex(0xEE7FB8);
+		case MSRC_PRESS: return hex(0xE8574F);
+	}
+	return hex(kDim);
+}
+static float srcNow(const Src& k) {
+	using namespace core;
+	const RackMod& r = RackMod::get();
+	const int s = k.s;
+	if (k.dev == -1) {
+		if (s == MSRC_RACK_LFO) return r.lfo.latest();
+		if (s == MSRC_KICK) return r.kick.latest();
+		if (s >= MSRC_MACRO1 && s < MSRC_OTHER1) return r.macro[s - MSRC_MACRO1].latest();
+		if (seveOf(s) >= 0) return r.seve[seveOf(s)].latest();
+		if (s >= MSRC_LUC1 && s < MSRC_AMP1) return r.luciole[s - MSRC_LUC1].latest();
+		return 0.f;
+	}
+	const Dev* d = dev(k.dev);
+	if (!d || s < 0) return 0.f;
+	if (s >= kJack) return d->mod->cv[(s - kJack) & 3] / kModVolts;
+	return s == MSRC_LFO ? d->mod->lfoNow : s == MSRC_PRESS ? d->mod->pressNow : d->mod->src.now[s];
+}
+static std::vector<int> sourcesOf(const Dev* d) {
+	using namespace core;
+	std::vector<int> v;
+	auto run = [&](int a, int n) { for (int k = 0; k < n; k++) v.push_back(a + k); };
+	if (!d) {
+		if (H().seve.m) for (int n = 0; n < kSeveSources; n++) v.push_back(seveSource(n));
+		run(MSRC_RACK_LFO, 2), run(MSRC_MACRO1, kRackMacroValues);
+		if (present("Luciole")) run(MSRC_LUC1, kLucioleValues);
+		return v;
+	}
+	for (int s : {int(MSRC_LFO), int(MSRC_LFO2), int(MSRC_LFO3), int(MSRC_ENV)}) v.push_back(s);
+	if (d->mod->penvHas) v.push_back(MSRC_PENV);
+	if (d->place == kChantPlace) run(MSRC_FLOW, 2);
+	for (int s : {int(MSRC_VEL), int(MSRC_NOTE), int(MSRC_RNDNOTE), int(MSRC_RNDSTEP)}) v.push_back(s);
+	run(MSRC_AMP1, kAmpFollowers);
+	v.push_back(MSRC_PRESS), v.push_back(MSRC_STRIP);
+	run(MSRC_MAC1, kMachineMacros);
+	if (d->mod->noteOf) run(MSRC_NENV, kNoteSources);
+	if (d->mod->feed && d->mod->feed->feeder()) run(kJack, 4);
+	return v;
+}
+
+static std::string where(const Dev& d, int target) {  // "FILTRE", "3 · FX"
+	if (!d.t->valid(target)) return "";
+	char tn[16];
+	d.t->tabName(d.t->t[target].tab, tn, sizeof(tn));
+	const std::string p = d.t->t[target].prefix;
+	return p.empty() ? tn : (p == "*" ? "chosen element" : p) + " · " + tn;
+}
+static std::string label(const Dev& d, int target) {
+	char own[32];
+	if (d.inst && d.t == d.inst->refTable() && d.inst->refShown(target, own, sizeof(own))) return own;
+	return d.t->valid(target) ? std::string(d.t->t[target].name) : "?";
+}
+
+// ----------------------------------------------------------------- what is asked
+
+static int64_t asked_ = -1;  // the machine the last link was asked of
+static void ask(const Dev& d, int target, int source, float amount, int curve = -1, bool off = false, bool going = false) {
+	core::ModIn::AppRoute r;
+	asked_ = d.id;
+	r.target = int16_t(target), r.source = uint8_t(source), r.curve = int8_t(curve), r.amount = amount, r.off = off, r.going = going;
+	if (!d.mod->appRoutes.push(r) && !going) H().notice(d.name + " does not answer: is it switched off?", true);
+}
+static void set(const Dev& d, int op, int id, float v = 0.f) { d.mod->appSets.push({op, id, v}); }
+static int routesOf(const Dev& d) {
+	int n = 0;
+	for (const auto& r : d.mod->a.route) n += r.target >= 0 && r.amount != 0.f;
+	return n;
+}
+static const core::ModRoute* routeOf(const Dev& d, int target, int source) {
+	for (const auto& r : d.mod->a.route)
+		if (r.target == target && r.source == source && r.amount != 0.f) return &r;
+	return nullptr;
+}
+
+/// The knob of the dose of MOD jack `n`.
+static int jackParam(const Dev& d, int n) {
+	const std::string want = string::f("MOD %d amount", n + 1);
+	for (int k = int(d.inst->params.size()) - 1; k >= 0; k--)
+		if (engine::ParamQuantity* q = d.inst->getParamQuantity(k))
+			if (q->name == want) return k;
+	return -1;
+}
+static void connect(const Src& k, const Dev& d, int target, float amount) {
+	if (k.s >= kJack) {
+		if (k.dev == d.id) d.mod->askSet(k.s - kJack, target);
+		return;
+	}
+	const int s = indexFor(k, d);
+	if (s < 0) return H().notice(srcName(k) + " stays inside its machine: the envelope and LFO 2 go everywhere", true);
+	if (routeOf(d, target, s)) return;
+	if (!fits(d, target, s)) return H().notice(label(d, target) + " cannot be set note by note here: take the source of the whole machine", true);
+	if (routesOf(d) >= core::kModRoutes) return H().notice(d.name + " already has 32 links", true);
+	ask(d, target, s, amount);
+	H().notice(srcName(k) + " → " + d.name + " " + label(d, target));
+}
+
+/// The Undo of the machine last linked (its own, the Push's): Ctrl + Z on the page.
+bool linksUndo(bool redo) {
+	Item* i = H().find(asked_);
+	auto* w = i ? i->mw->getFirstDescendantOfType<facade::EditorWidget>() : nullptr;
+	return w && w->cfg.link && w->cfg.link->undo(redo);
+}
+
+// ------------------------------------------------------------------ the armed one
+
+static Src armed;
+static bool open_ = false;
+static int armedIn(const core::ModIn* m) {
+	if (!armed || open_) return -1;
+	const Dev* d = devOf(m);
+	return d ? indexFor(armed, *d) : -1;
+}
+static float kept(float a) { return std::fabs(a) < 0.005f ? (a < 0.f ? -0.005f : 0.005f) : a; }  // a drag through 0 does not cut the link
+
+struct Link {
+	enum Kind { ROUTE, MACRO, JACK, OWN } kind = ROUTE;
+	Src src;
+	int64_t dev = -1;  // the machine moved
+	int target = -1, source = -1, index = -1;  // `index`: of the macro's target, of its own link
+	float amount = 0.f;
+	int curve = 0;
+	bool off = false;
+	std::string from, to, at;  // OWN, MACRO: said by the machine
+};
+
+// -------------------------------------------------------------------- the page
+
+struct Links : widget::OpaqueWidget {
+	struct Zone {
+		Rect r;
+		Fn click, menu;
+		std::function<void(float, bool)> drag;  // pixels to the right, the same drag goes on
+		Fn twice;
+	};
+	struct Scroll { float off = 0.f, max = 0.f; Rect r; };
+	std::vector<Zone> zones;
+	std::map<int, Scroll> scrolls;
+	Zone held;
+	bool holding = false, going = false;
+	Vec mouse{-1, -1};
+	double pressAt = 0.0;
+	Vec pressPos;
+	Rect clip;
+	NVGcontext* vg = nullptr;
+
+	int tab = 0;
+	Field* search;
+	std::string asked;
+	Src src;                         // the source chosen
+	int64_t from = -1, to = -1;      // the machines looked at (from: -1 = the rack)
+	bool followed = false;
+	std::string elem;                // the element of `to`
+	int tabNo = -1;                  // its tab
+	int view = 0;                    // all, inside, between, of the source
+	int64_t onlyDev = -1;
+	int only = -1;                   // the links of one setting
+
+	Links() {
+		search = put(this, new Field, 0, 0, 200, 28);
+		search->placeholder = "Find a setting (cutoff…)";
+	}
+
+	// --- the zones
+	bool over(Rect r) const { return r.contains(mouse) && clip.contains(mouse) && !holding; }
+	Zone& zone(Rect r, Fn f) {
+		Zone z;
+		z.r = r.intersect(clip), z.click = std::move(f);
+		if (r.pos.y > clip.pos.y + clip.size.y || r.pos.y + r.size.y < clip.pos.y) z.r = Rect(Vec(-9, -9), Vec());
+		zones.push_back(std::move(z));
+		return zones.back();
+	}
+	bool seen(float y, float h) const { return y < clip.pos.y + clip.size.y && y + h > clip.pos.y; }
+	Zone& btn(Rect r, const std::string& s, bool lit, Fn f, NVGcolor tint = hex(kAccent), float size = 13.f, bool ok = true) {
+		kit::box(vg, r, lit ? tint : hex(over(r) && ok ? kHover : kRaised), 5.f);
+		text(vg, r.getCenter().x, r.getCenter().y + 0.5f, s, size, lit ? hex(kGround) : hex(ok ? kText : kFaint), NVG_ALIGN_CENTER, lit, r.size.x - 8.f);
+		return zone(r, ok ? std::move(f) : Fn());
+	}
+	/// Labels one after the other, on as many rows as it takes. The height.
+	struct Chip { std::string s; bool lit; NVGcolor tint; Fn f; };
+	float chips(float x, float y, float w, const std::vector<Chip>& v, float h = 24.f, float size = 13.f) {
+		float cx = x, cy = y;
+		for (const Chip& c : v) {
+			const float cw = std::min(w, textW(vg, c.s, size, true) + 18.f);
+			if (cx > x && cx + cw > x + w) cx = x, cy += h + 4.f;
+			const Rect r(Vec(cx, cy), Vec(cw, h));
+			kit::box(vg, r, c.lit ? c.tint : hex(over(r) ? kHover : kRaised), 5.f);
+			text(vg, r.getCenter().x, r.getCenter().y + 0.5f, c.s, size, c.lit ? hex(kGround) : c.tint, NVG_ALIGN_CENTER, c.lit, cw - 6.f);
+			zone(r, c.f);
+			cx += cw + 4.f;
+		}
+		return v.empty() ? 0.f : cy + h - y;
+	}
+	/// A dose: dragged, a double click = `home`.
+	void dose(Rect r, float v, bool centred, NVGcolor c, const std::string& say, std::function<void(float, bool)> f, float home) {
+		kit::box(vg, r, hex(kGround), 4.f);
+		const float mid = r.pos.x + r.size.x / 2.f, w = centred ? r.size.x / 2.f - 2.f : r.size.x - 4.f, len = std::fabs(math::clamp(v, -1.f, 1.f)) * w;
+		kit::box(vg, Rect(Vec(centred ? (v < 0.f ? mid - len : mid) : r.pos.x + 2.f, r.pos.y + 2.f), Vec(len, r.size.y - 4.f)), alpha(c, 0.75f), 3.f);
+		if (centred) kit::box(vg, Rect(Vec(mid - 0.5f, r.pos.y), Vec(1, r.size.y)), hex(kLine), 0.f);
+		text(vg, mid, r.getCenter().y + 0.5f, say, 12.f, hex(kText), NVG_ALIGN_CENTER, false, r.size.x - 4.f);
+		auto at = std::make_shared<float>(v);
+		const float lo = centred ? -1.f : 0.f;
+		Zone& z = zone(r, nullptr);
+		z.drag = [=](float dx, bool going) {
+			*at = math::clamp(*at + dx / w * ((APP->window->getMods() & GLFW_MOD_SHIFT) ? 0.2f : 1.f), lo, 1.f);
+			f(*at, going);
+		};
+		z.twice = [=] { f(home, false); };
+	}
+	/// A choice among a few: a click = the list.
+	void pick(Rect r, const std::string& s, int n, int now, std::function<std::string(int)> name, std::function<void(int)> f, bool lit = false) {
+		kit::box(vg, r, lit ? hex(kAccent) : hex(over(r) ? kHover : kRaised), 5.f);
+		text(vg, r.pos.x + 8.f, r.getCenter().y + 0.5f, s, 12.5f, lit ? hex(kGround) : hex(kText), NVG_ALIGN_LEFT, lit, r.size.x - 24.f);
+		const float x = r.pos.x + r.size.x - 10.f, y = r.getCenter().y;
+		nvgBeginPath(vg), nvgMoveTo(vg, x - 4.f, y - 2.f), nvgLineTo(vg, x + 4.f, y - 2.f), nvgLineTo(vg, x, y + 3.f), nvgClosePath(vg);
+		nvgFillColor(vg, lit ? hex(kGround) : hex(kDim)), nvgFill(vg);
+		zone(r, [=] {
+			ui::Menu* m = createMenu();
+			for (int k = 0; k < n; k++) {
+				const std::string t = name(k);
+				if (!t.empty()) m->addChild(createMenuItem(t, CHECKMARK(k == now), [=] { f(k); }));
+			}
+		});
+	}
+	/// A column that scrolls: begin gives the y of its top, end its height.
+	float begin(int id, Rect r) {
+		Scroll& s = scrolls[id];
+		s.r = r, clip = r;
+		nvgSave(vg);
+		nvgIntersectScissor(vg, r.pos.x, r.pos.y, r.size.x, r.size.y);
+		return r.pos.y - s.off;
+	}
+	void end(int id, float h) {
+		Scroll& s = scrolls[id];
+		s.max = std::max(0.f, h - s.r.size.y), s.off = math::clamp(s.off, 0.f, s.max);
+		if (s.max > 0.f) {
+			const float len = s.r.size.y * s.r.size.y / h;
+			kit::box(vg, Rect(Vec(s.r.pos.x + s.r.size.x - 4.f, s.r.pos.y + (s.r.size.y - len) * s.off / s.max), Vec(3.f, len)), hex(kLine), 1.5f);
+		}
+		nvgRestore(vg);
+		clip = box.zeroPos();
+	}
+
+	// --- the mouse
+	void onHover(const HoverEvent& e) override { mouse = e.pos, OpaqueWidget::onHover(e); }
+	void onLeave(const LeaveEvent&) override { mouse = Vec(-1, -1); }
+	void onButton(const ButtonEvent& e) override {
+		OpaqueWidget::onButton(e);
+		if (e.getTarget() != this || e.action != GLFW_PRESS) return;
+		APP->event->setSelectedWidget(nullptr);
+		for (int k = int(zones.size()) - 1; k >= 0; k--) {
+			if (!zones[k].r.contains(e.pos)) continue;
+			held = zones[k];
+			if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+				if (held.menu) held.menu();
+				return;
+			}
+			if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
+			const double now = system::getTime();
+			const bool twice = held.twice && now - pressAt < 0.3 && e.pos.minus(pressPos).norm() < 6.f;
+			pressAt = now, pressPos = e.pos;
+			if (twice) return held.twice();
+			if (held.drag) holding = true, going = false;
+			else if (held.click) Fn(held.click)();
+			return;
+		}
+	}
+	void onDragMove(const DragMoveEvent& e) override {
+		if (!holding || e.button != GLFW_MOUSE_BUTTON_LEFT || e.mouseDelta.x == 0.f) return;
+		held.drag(e.mouseDelta.x, going), going = true;
+	}
+	void onDragEnd(const DragEndEvent&) override {
+		if (holding && !going && held.click) Fn(held.click)();  // a click on what can be dragged too
+		holding = false;
+	}
+	void onHoverScroll(const HoverScrollEvent& e) override {
+		for (auto& s : scrolls)
+			if (s.second.r.contains(e.pos)) s.second.off = math::clamp(s.second.off - e.scrollDelta.y, 0.f, s.second.max);
+		e.consume(this);
+	}
+
+	// --- the little curves of the sources
+	struct Trace { float v[64] = {}; int at = 0; };
+	std::map<std::pair<int64_t, int>, Trace> traces;
+	void curve(const Src& k, Rect r) {
+		Trace& t = traces[{k.dev, k.s}];
+		t.v[t.at = (t.at + 1) & 63] = math::clamp(srcNow(k), -1.f, 1.f);
+		kit::box(vg, r, hex(kGround), 3.f);
+		nvgBeginPath(vg);
+		for (int n = 0; n < 64; n++) {
+			const float x = r.pos.x + 1.f + n * (r.size.x - 2.f) / 63.f, y = r.getCenter().y - t.v[(t.at + 1 + n) & 63] * (r.size.y / 2.f - 2.f);
+			n ? nvgLineTo(vg, x, y) : nvgMoveTo(vg, x, y);
+		}
+		nvgStrokeWidth(vg, 1.4f), nvgStrokeColor(vg, srcColor(k)), nvgStroke(vg);
+	}
+
+	// --- MODULATION
+	std::vector<Link> all() const {
+		std::vector<Link> v;
+		for (const Dev& d : devs) {
+			for (const auto& r : d.mod->a.route) {
+				if (r.target < 0 || r.amount == 0.f) continue;
+				Link l;
+				l.src = srcOf(d, r.source), l.dev = d.id, l.target = r.target, l.source = r.source;
+				l.amount = r.amount, l.curve = r.curve, l.off = r.off;
+				v.push_back(l);
+			}
+			for (int j = 0; j < core::kModIns; j++) {
+				if (d.mod->a.target[j] < 0 || !(d.mod->wired[j] || (d.mod->feed && d.mod->feed->feeder()))) continue;
+				Link l;
+				l.kind = Link::JACK, l.src = {d.id, kJack + j}, l.dev = d.id, l.target = d.mod->a.target[j], l.index = j;
+				l.amount = d.mod->a.amount[j];
+				v.push_back(l);
+			}
+			for (int n = 0, c = d.inst->modLinkCount(); n < c; n++) {
+				char a[16] = {}, b[16] = {};
+				Link l;
+				if (!d.inst->modLinkText(n, a, b, l.amount)) continue;
+				l.kind = Link::OWN, l.src = {d.id, -1}, l.dev = d.id, l.index = n, l.from = a, l.to = b, l.at = "ONDE engine";
+				v.push_back(l);
+			}
+		}
+		for (int n = 0; coreM() && n < appcore::kMacros; n++)
+			for (const auto& t : appcore::macro(coreM(), n).targets) {
+				Link l;
+				l.kind = Link::MACRO, l.src = {-1, core::MSRC_MACRO1 + n}, l.dev = t.module, l.index = t.index, l.amount = t.depth, l.to = t.name, l.at = "rack macro";
+				v.push_back(l);
+			}
+		return v;
+	}
+	bool wanted(const Link& l) const {
+		if (only >= 0) return l.dev == onlyDev && l.target == only;
+		const bool inside = l.src.dev == l.dev;
+		if ((view == 1 && !inside) || (view == 2 && inside) || (view == 3 && !(l.src == src))) return false;
+		if (asked.empty()) return true;
+		const Dev* d = dev(l.dev);
+		const std::string s = string::lowercase((d ? d->name + " " + (l.target >= 0 ? label(*d, l.target) + " " + where(*d, l.target) : l.to) : l.to) + " " + srcName(l.src));
+		return s.find(asked) != std::string::npos;
+	}
+	void linkRow(const Link& l, Rect r) {
+		const Dev* d = dev(l.dev);
+		const Dev* o = l.src.dev >= 0 ? dev(l.src.dev) : nullptr;
+		const NVGcolor c = l.kind == Link::OWN ? hex(kDim) : srcColor(l.src);
+		const float f = l.off ? 0.4f : 1.f, x = r.pos.x, y = r.pos.y, w = r.size.x;
+		const float right = 108.f + 62.f, half = (w - right - 34.f) / 2.f;
+		kit::box(vg, r, hex(over(r) ? kHover : kRaised), 6.f);
+		const Src k = l.src;
+		const int64_t id = l.dev;
+		const int target = l.target;
+		zone(r, [=] {
+			if (k) src = k, from = k.dev;
+			if (const Dev* q = dev(id)) goTo(*q, target);
+		});
+		dot(vg, Vec(x + 12, y + 14), 4.5f, alpha(c, f));
+		text(vg, x + 22, y + 14, l.kind == Link::OWN ? l.from : k.dev == -3 ? core::kModSourceNamesEvery[k.s] : srcName(k), 13.5f, alpha(hex(kText), f), NVG_ALIGN_LEFT, true, half - 14.f);
+		text(vg, x + 22, y + 29, k.dev == -1 ? "RACK" : o ? o->name : "machine missing", 11.5f, o ? alpha(o->color, f) : hex(kDim), NVG_ALIGN_LEFT, false, half - 14.f);
+		const float ax = x + half + 14.f, ay = y + 20.f;
+		nvgBeginPath(vg), nvgMoveTo(vg, ax - 6, ay), nvgLineTo(vg, ax + 6, ay), nvgMoveTo(vg, ax + 2, ay - 4), nvgLineTo(vg, ax + 6, ay), nvgLineTo(vg, ax + 2, ay + 4);
+		nvgStrokeWidth(vg, 1.5f), nvgStrokeColor(vg, alpha(c, f)), nvgStroke(vg);
+		const float tx = x + half + 28.f;
+		text(vg, tx, y + 14, d && target >= 0 ? label(*d, target) : l.to, 13.5f, alpha(hex(kText), f), NVG_ALIGN_LEFT, true, half - 2.f);
+		text(vg, tx, y + 29, (d ? d->name : std::string("machine missing")) + " · " + (d && l.kind == Link::ROUTE && !fits(*d, target, l.source) ? std::string("no effect on this engine") : d && target >= 0 ? where(*d, target) : l.at), 11.5f, d ? alpha(d->color, f) : hex(kDim), NVG_ALIGN_LEFT, false, half - 2.f);
+		const float bx = x + w - right;
+		const Rect amt(Vec(bx, y + 9), Vec(104, 22));
+		const std::string say = string::f("%+.0f %%", l.amount * 100.f);
+		auto rec = [&](float q, Fn fn, bool cross) {
+			const Rect b(Vec(q, y + 10), Vec(20, 20));
+			if (over(b)) kit::box(vg, b, hex(kPanel), 4.f);
+			const Vec p = b.getCenter();
+			nvgBeginPath(vg);
+			if (cross) nvgMoveTo(vg, p.x - 4, p.y - 4), nvgLineTo(vg, p.x + 4, p.y + 4), nvgMoveTo(vg, p.x + 4, p.y - 4), nvgLineTo(vg, p.x - 4, p.y + 4);
+			else nvgCircle(vg, p.x, p.y, 4.5f);
+			nvgStrokeWidth(vg, 1.6f), nvgStrokeColor(vg, cross ? hex(over(b) ? kRed : kDim) : l.off ? hex(kFaint) : hex(kGreen)), nvgStroke(vg);
+			if (!cross && !l.off) dot(vg, p, 2.5f, hex(kGreen));
+			zone(b, std::move(fn));
+		};
+		if (l.kind == Link::ROUTE) {
+			const int s = l.source;
+			const bool off = l.off;
+			dose(amt, l.amount, true, c, say, [=](float v, bool g) { if (const Dev* q = dev(id)) ask(*q, target, s, kept(v), -1, off, g); }, 0.5f);
+			// the bend: straight, slow then fast, fast then slow
+			const Rect b(Vec(bx + 107, y + 10), Vec(20, 20));
+			if (over(b)) kit::box(vg, b, hex(kPanel), 4.f);
+			nvgBeginPath(vg);
+			for (int n = 0; n <= 10; n++) {
+				const float u = n / 10.f, px = b.pos.x + 3 + 14 * u, py = b.pos.y + 17 - 14 * core::routeCurved(u, l.curve);
+				n ? nvgLineTo(vg, px, py) : nvgMoveTo(vg, px, py);
+			}
+			nvgStrokeWidth(vg, 1.6f), nvgStrokeColor(vg, hex(l.curve ? kAccent : kDim)), nvgStroke(vg);
+			const float a = l.amount;
+			const int next = (l.curve + 1) % core::kRouteCurves;
+			zone(b, [=] { if (const Dev* q = dev(id)) ask(*q, target, s, a, next, off); });
+			rec(bx + 127, [=] { if (const Dev* q = dev(id)) ask(*q, target, s, a, -1, !off); }, false);
+			rec(bx + 147, [=] { if (const Dev* q = dev(id)) ask(*q, target, s, 0.f); }, true);
+		}
+		else if (l.kind == Link::JACK) {
+			const int j = l.index, p = d ? jackParam(*d, j) : -1;
+			dose(amt, l.amount, true, c, say, [=](float v, bool) { if (const Dev* q = dev(id)) if (p >= 0) APP->engine->setParamValue(q->inst, p, v); }, 0.5f);
+			rec(bx + 147, [=] { if (const Dev* q = dev(id)) q->mod->askSet(j, -1); }, true);
+		}
+		else if (l.kind == Link::MACRO) {
+			const int n = k.s - core::MSRC_MACRO1, t = l.index;
+			dose(amt, l.amount, true, c, say, [=](float v, bool) { if (coreM()) appcore::macroDepth(coreM(), n, t, kept(v)); }, 0.5f);
+			rec(bx + 147, [=] { if (coreM()) appcore::macroRemove(coreM(), n, t); }, true);
+		}
+		else {
+			const int n = l.index;
+			text(vg, amt.getCenter().x, amt.getCenter().y, say, 12.f, hex(kDim), NVG_ALIGN_CENTER);
+			rec(bx + 147, [=] { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_UNLINK, n); }, true);
+		}
+	}
+	void goTo(const Dev& d, int target) {
+		if (!followed) from = d.id;
+		to = d.id, followed = true;
+		if (d.t->valid(target)) elem = d.t->t[target].prefix, tabNo = d.t->t[target].tab;
+	}
+
+	/// The settings of the source chosen, under its row. The height.
+	float sourceSettings(const Src& k, float x, float y, float w) {
+		using namespace core;
+		const Dev* d = dev(k.dev);
+		const float y0 = y;
+		const int s = k.s;
+		if (k.dev == -1 && s >= MSRC_MACRO1 && s < MSRC_OTHER1 && coreM()) {
+			const int n = s - MSRC_MACRO1;
+			const float v = appcore::macro(coreM(), n).value;
+			dose(Rect(Vec(x, y), Vec(w, 22)), v, false, srcColor(k), string::f("Value  %.0f %%", v * 100.f), [n](float q, bool) { if (coreM()) appcore::macroValue(coreM(), n, q); }, 0.f);
+			return 26.f;
+		}
+		if (k.dev == -1 && seveOf(s) >= 0) {
+			btn(Rect(Vec(x, y), Vec(w, 22)), "Set it in SÈVE", false, [s] { seve(true, seveOf(s)); }, hex(kAccent), 12.f);
+			return 26.f;
+		}
+		if (!d) return 0.f;
+		auto cell = [&](int page, int amp, int enc, const char* name, std::function<std::string(int)> say) {
+			ModPageCell c;
+			if (!modPageCell(*d->mod, page, amp, enc, c) || c.hi <= c.lo) return;
+			const int id = kAutoPageBit + page * 64 + amp * 8 + enc;
+			const int64_t di = d->id;
+			const float now = c.get();
+			const bool whole = c.i || c.b;
+			const int n = whole ? int(c.hi - c.lo) + 1 : 0;
+			const float lo = c.lo, hi = c.hi, lw = 74.f;
+			text(vg, x + 2, y + 11, name, 12.f, hex(kDim), NVG_ALIGN_LEFT, false, lw - 4.f);
+			const Rect r(Vec(x + lw, y), Vec(w - lw, 21));
+			auto put = [=](float v) { if (const Dev* q = dev(di)) set(*q, ModIn::AS_PAGE, id, (v - lo) / (hi - lo)); };
+			if (whole && n <= 24) pick(r, say(int(now)), n, int(now - lo), [=](int q) { return say(q + int(lo)); }, [=](int q) { put(lo + q); });
+			else {
+				const bool centred = lo < 0.f;
+				dose(r, centred ? now / hi : (now - lo) / (hi - lo), centred, srcColor(k), say(int(std::lround(centred || whole ? now : now * 100.f))), [=](float v, bool) { put(centred ? v * hi : lo + v * (hi - lo)); }, centred ? 0.f : (c.def - lo) / (hi - lo));
+			}
+			y += 24.f;
+		};
+		auto yes = [](int v) { return std::string(v ? "yes" : "no"); };
+		if (s == MSRC_LFO2 || s == MSRC_LFO3) {
+			const int p = s == MSRC_LFO2 ? MP_LFO2 : MP_LFO3;
+			cell(p, 0, 0, "Rate", [](int v) { return std::string(ModLfo::kRateNames[math::clamp(v, 0, ModLfo::kRates - 1)]); });
+			static const char* const sh[] = {"Sine", "Triangle", "Ramp", "Square", "Random", "Smooth random"};
+			cell(p, 0, 1, "Shape", [](int v) { return std::string(sh[math::clamp(v, 0, 5)]); });
+			cell(p, 0, 2, "Synced", yes);
+			cell(p, 0, 3, "On the note", yes);
+			cell(p, 0, 4, "Rise", [](int v) { return std::string(ModLfo::kFadeNames[math::clamp(v, 0, ModLfo::kFades - 1)]); });
+		}
+		else if (s == MSRC_ENV) {
+			cell(MP_ENV, 0, 0, "Attack", [](int v) { return std::string(ModSources::kTimeNames[0][math::clamp(v, 0, 11)]); });
+			cell(MP_ENV, 0, 1, "Decay", [](int v) { return std::string(ModSources::kTimeNames[1][math::clamp(v, 0, 11)]); });
+		}
+		else if (s == MSRC_NENV) {
+			cell(MP_NOTE, 0, 0, "Attack", [](int v) { return std::string(ModSources::kTimeNames[0][math::clamp(v, 0, 11)]); });
+			cell(MP_NOTE, 0, 1, "Decay", [](int v) { return std::string(ModSources::kTimeNames[1][math::clamp(v, 0, 11)]); });
+			cell(MP_NOTE, 0, 2, "Sustain", [](int v) { return string::f("%d %%", v); });
+			cell(MP_NOTE, 0, 3, "Release", [](int v) { return std::string(ModSources::kTimeNames[1][math::clamp(v, 0, 11)]); });
+		}
+		else if (s == MSRC_NLFO) {
+			static const char* const sh[] = {"Sine", "Triangle", "Ramp", "Square", "Random", "Smooth random"};
+			static const char* const ph[] = {"0°", "90°", "180°", "270°", "Random"};
+			cell(MP_NOTE, 0, 4, "Rate", [](int v) { return std::string(ModLfo::kRateNames[math::clamp(v, 0, ModLfo::kRates - 1)]); });
+			cell(MP_NOTE, 0, 5, "Shape", [](int v) { return std::string(sh[math::clamp(v, 0, 5)]); });
+			cell(MP_NOTE, 0, 6, "Rise", [](int v) { return std::string(NoteMod::kFadeNames[math::clamp(v, 0, NoteMod::kFades - 1)]); });
+			cell(MP_NOTE, 0, 7, "Start", [](int v) { return std::string(ph[math::clamp(v, 0, 4)]); });
+		}
+		else if (s == MSRC_PENV) {
+			cell(MP_PITCH, 0, 0, "Amount", [](int v) { return string::f("%+d demi-tons", v); });
+			cell(MP_PITCH, 0, 1, "Decay", [](int v) { return std::string(ModSources::kPenvDecayNames[math::clamp(v, 0, 11)]); });
+		}
+		else if (s >= MSRC_MAC1 && s < MSRC_PENV)
+			cell(MP_MACRO, 0, s - MSRC_MAC1, "Value", [](int v) { return string::f("%d %%", v); });
+		else if (s >= MSRC_AMP1 && s < MSRC_MAC1) {
+			const int n = s - MSRC_AMP1, now = d->mod->src.amp[n].from;
+			const int64_t di = d->id;
+			const int parts = d->mod->src.partCount;
+			text(vg, x + 2, y + 11, "Listens to", 12.f, hex(kDim));
+			pick(Rect(Vec(x + 74, y), Vec(w - 74, 21)), heard(now, true), kAmpFroms, now, [parts](int f) { return f >= AF_PART1 + parts && f < AF_MACH1 ? std::string() : heard(f); },
+			     [=](int f) { if (const Dev* q = dev(di)) set(*q, ModIn::AS_AMPFROM, n << 8 | f); });
+			y += 24.f;
+			cell(MP_AMP, n, 2, "Attack", [](int v) { return std::string(AmpFollow::kAttackNames[math::clamp(v, 0, AmpFollow::kAttacks - 1)]); });
+			cell(MP_AMP, n, 3, "Release", [](int v) { return std::string(AmpFollow::kReleaseNames[math::clamp(v, 0, AmpFollow::kReleases - 1)]); });
+			cell(MP_AMP, n, 4, "Gain", [](int v) { return string::f("%+d dB", v); });
+			static const char* const bands[] = {"All", "Lows", "Mids", "Highs"};
+			cell(MP_AMP, n, 6, "Band", [](int v) { return std::string(bands[math::clamp(v, 0, 3)]); });
+		}
+		return y - y0 + (y > y0 ? 4.f : 0.f);
+	}
+	/// What a follower, a sound stage listens to. "" = not in the rack.
+	static std::string heard(int f, bool always = false) {
+		using namespace core;
+		if (f == AF_OFF) return "Nothing";
+		if (f == AF_SELF) return "Itself";
+		if (f < AF_MACH1) return string::f("Its part %d", f - AF_PART1 + 1);
+		if (f < AF_VOX) {
+			const Dev* o = devAt(f - AF_MACH1);
+			return o ? o->name : always ? std::string(kRackMachineKeys[f - AF_MACH1]) + " (missing)" : "";
+		}
+		static const char* const rest[] = {"ORAGE's mic", "Input", "Master", "Return A", "Return B", "Return C", "Return D"};
+		return f < kAmpFroms ? rest[f - AF_VOX] : "";
+	}
+	void sources(Rect r) {
+		std::vector<Chip> c = {{"RACK", from == -1, hex(kText), [this] { from = -1; }}};
+		for (const Dev& d : devs) c.push_back({d.name, from == d.id, d.color, [this, id = d.id] { from = id; }});
+		text(vg, r.pos.x, r.pos.y + 9, "Where it comes from", 13.f, hex(kDim));
+		float y = r.pos.y + 22.f;
+		y += chips(r.pos.x, y, r.size.x, c) + 8.f;
+		const float foot = 40.f;
+		const Rect l(Vec(r.pos.x, y), Vec(r.size.x, r.pos.y + r.size.y - y - foot));
+		float at = begin(0, l);
+		const float top = at;
+		const std::vector<Link> links = all();
+		for (int s : sourcesOf(from == -1 ? nullptr : dev(from))) {
+			const Src k{from, s};
+			const bool on = k == src;
+			if (s == core::MSRC_NENV) {
+				if (seen(at, 22.f)) text(vg, l.pos.x + 2, at + 12.f, "PER NOTE", 12.f, hex(kDim), NVG_ALIGN_LEFT, true);
+				at += 22.f;
+			}
+			const Rect q(Vec(l.pos.x, at), Vec(l.size.x - 8.f, 30.f));
+			if (seen(at, 30.f)) {
+				int n = 0;
+				for (const Link& i : links) n += i.src == k;
+				kit::box(vg, q, hex(on ? kHover : over(q) ? kHover : kRaised, on ? 1.f : 0.7f), 6.f);
+				if (on) frame(vg, q, srcColor(k), 6.f, 1.4f);
+				dot(vg, Vec(q.pos.x + 12, q.getCenter().y), 4.5f, srcColor(k));
+				text(vg, q.pos.x + 22, q.getCenter().y + 0.5f, srcName(k), 13.5f, hex(kText), NVG_ALIGN_LEFT, on, q.size.x - 116.f);
+				if (n) text(vg, q.pos.x + q.size.x - 74, q.getCenter().y + 0.5f, string::f("%d", n), 12.f, hex(kDim), NVG_ALIGN_RIGHT);
+				curve(k, Rect(Vec(q.pos.x + q.size.x - 68, q.pos.y + 5), Vec(62, 20)));
+				zone(q, [this, k] { src = src == k ? Src() : k; if (view == 3 && !src) view = 0; });
+			}
+			at += 34.f;
+			if (on) at += sourceSettings(k, q.pos.x + 12.f, at, q.size.x - 12.f);
+		}
+		end(0, at - top);
+		btn(Rect(Vec(r.pos.x, r.pos.y + r.size.y - 32.f), Vec(r.size.x, 30)), src ? "Link on a panel" : "Choose a source", false, [this] {
+			if (!src || src.s >= kJack) return;
+			armed = src;
+			const Dev* d = dev(to);
+			links_(d ? d->id : -1);
+		}, hex(kAccent), 13.f, bool(src) && src.s < kJack);
+	}
+	static void links_(int64_t id) {
+		links(false);
+		if (id >= 0) select(id);
+	}
+	void middle(Rect r) {
+		const std::vector<Link> v = all();
+		text(vg, r.pos.x, r.pos.y + 9, "What is linked", 13.f, hex(kDim));
+		std::vector<Chip> c;
+		const Dev* od = only >= 0 ? dev(onlyDev) : nullptr;
+		if (only >= 0 && !od) only = -1;
+		if (od) c.push_back({label(*od, only) + " of " + od->name + "   ×", true, hex(kAccent), [this] { only = -1; }});
+		else {
+			const char* n[] = {"All", "Inside the machine", "Between machines"};
+			for (int k = 0; k < 3; k++) c.push_back({n[k], view == k, hex(kText), [this, k] { view = k; }});
+			if (src) c.push_back({srcName(src), view == 3, srcColor(src), [this] { view = view == 3 ? 0 : 3; }});
+		}
+		float y = r.pos.y + 22.f;
+		y += chips(r.pos.x, y, r.size.x, c) + 8.f;
+		const Rect l(Vec(r.pos.x, y), Vec(r.size.x, r.pos.y + r.size.y - y));
+		float at = begin(1, l);
+		const float top = at;
+		int n = 0;
+		for (const Link& k : v) {
+			if (!wanted(k)) continue;
+			n++;
+			if (seen(at, 40.f)) linkRow(k, Rect(Vec(l.pos.x, at), Vec(l.size.x - 8.f, 40.f)));
+			at += 44.f;
+		}
+		if (!n) {
+			const char* s[] = {v.empty() ? "Nothing is linked yet." : "No link here.", "Choose a source on the left, then click the setting", "it should move, on the right."};
+			for (int k = 0; k < 3; k++) text(vg, l.getCenter().x, l.pos.y + 50.f + 20.f * k, s[k], 14.f, hex(k ? kDim : kText), NVG_ALIGN_CENTER, !k, l.size.x);
+		}
+		end(1, at - top);
+	}
+	struct Hit { int64_t dev; int target; };
+	std::vector<Hit> hits;
+	std::string hitsKey;
+	void targets(Rect r) {
+		text(vg, r.pos.x, r.pos.y + 9, asked.empty() ? "Where it goes" : "Found in every machine", 13.f, hex(kDim));
+		float y = r.pos.y + 22.f;
+		const Dev* d = dev(to);
+		if (asked.empty()) {
+			std::vector<Chip> c;
+			for (const Dev& q : devs) c.push_back({q.name, to == q.id, q.color, [this, id = q.id] { to = id, tabNo = -1, elem.clear(); }});
+			y += chips(r.pos.x, y, r.size.x, c) + 6.f;
+			if (d) {
+				std::vector<std::string> es;
+				std::vector<int> tabs;
+				for (int i = 0; i < d->t->count; i++)
+					if (std::find(es.begin(), es.end(), d->t->t[i].prefix) == es.end()) es.push_back(d->t->t[i].prefix);
+				if (std::find(es.begin(), es.end(), elem) == es.end()) elem = es.empty() ? "" : es.front();
+				for (int i = 0; i < d->t->count; i++)
+					if (elem == d->t->t[i].prefix && std::find(tabs.begin(), tabs.end(), d->t->t[i].tab) == tabs.end()) tabs.push_back(d->t->t[i].tab);
+				if (!tabs.empty() && std::find(tabs.begin(), tabs.end(), tabNo) == tabs.end()) tabNo = tabs.front();
+				c.clear();
+				if (es.size() > 1)
+					for (const std::string& e : es) c.push_back({e.empty() ? "Machine" : e == "*" ? "Chosen" : e, elem == e, hex(kText), [this, e] { elem = e; }});
+				if (!c.empty()) y += chips(r.pos.x, y, r.size.x, c, 21.f, 12.f) + 6.f;
+				c.clear();
+				for (int t : tabs) {
+					char n[16];
+					d->t->tabName(t, n, sizeof(n));
+					c.push_back({n, tabNo == t, hex(kDim), [this, t] { tabNo = t; }});
+				}
+				y += chips(r.pos.x, y, r.size.x, c, 21.f, 12.f) + 8.f;
+			}
+		}
+		const std::string key = asked.empty() ? string::f("%lld/%s/%d/%d", (long long) to, elem.c_str(), tabNo, d ? d->t->count : 0) : asked + string::f("/%d", int(devs.size()));
+		if (key != hitsKey) {
+			hitsKey = key, hits.clear(), scrolls[2].off = 0.f;
+			for (const Dev& q : devs) {
+				if (asked.empty() && q.id != to) continue;
+				for (int i = 0; i < q.t->count && hits.size() < 400; i++)
+					if (asked.empty() ? elem == q.t->t[i].prefix && tabNo == q.t->t[i].tab
+					                  : string::lowercase(q.name + " " + where(q, i) + " " + label(q, i)).find(asked) != std::string::npos)
+						hits.push_back({q.id, i});
+			}
+		}
+		const Rect l(Vec(r.pos.x, y), Vec(r.size.x, r.pos.y + r.size.y - y));
+		const float top = begin(2, l);
+		const int cols = asked.empty() && l.size.x > 250.f ? 2 : 1;
+		const float w = (l.size.x - 8.f - (cols - 1) * 4.f) / cols, h = asked.empty() ? 28.f : 34.f;
+		for (int n = 0; n < int(hits.size()); n++) {
+			const Rect q(Vec(l.pos.x + (n % cols) * (w + 4.f), top + (n / cols) * (h + 4.f)), Vec(w, h));
+			if (seen(q.pos.y, h)) targetCell(hits[n], q);
+		}
+		if (hits.empty() && !asked.empty()) text(vg, l.getCenter().x, l.pos.y + 40.f, "No setting has this name", 14.f, hex(kDim), NVG_ALIGN_CENTER);
+		end(2, ((hits.size() + cols - 1) / cols) * (h + 4.f));
+	}
+	void targetCell(const Hit& hit, Rect r) {
+		const Dev* d = dev(hit.dev);
+		if (!d || !d->t->valid(hit.target)) return;
+		const int s = src ? indexFor(src, *d) : -1, t = hit.target;
+		const int64_t id = d->id;
+		const bool jack = src.s >= kJack && src.dev == id;
+		const core::ModRoute* now = s >= 0 ? routeOf(*d, t, s) : nullptr;
+		const bool can = jack || (s >= 0 && (now || fits(*d, t, s)));
+		kit::box(vg, r, hex(over(r) ? kHover : kRaised), 5.f);
+		const Rect in(Vec(r.pos.x + 1, r.pos.y + 1), r.size.minus(Vec(2, 2)));
+		if (now) {  // the dose, behind the name
+			const float len = std::fabs(now->amount) * in.size.x / 2.f, mid = in.getCenter().x;
+			kit::box(vg, Rect(Vec(now->amount < 0.f ? mid - len : mid, in.pos.y), Vec(len, in.size.y)), alpha(srcColor(src), 0.35f), 4.f);
+			frame(vg, r, srcColor(src), 5.f, 1.3f);
+		}
+		if (only == t && onlyDev == id) frame(vg, r, hex(kText), 5.f, 1.3f);
+		float dx = r.pos.x + r.size.x - 9.f;
+		for (const auto& q : d->mod->a.route)
+			if (q.target == t && q.amount != 0.f && dx > r.pos.x + r.size.x * 0.6f) dot(vg, Vec(dx, r.pos.y + 9.f), 3.5f, alpha(srcColor(srcOf(*d, q.source)), q.off ? 0.35f : 1.f)), dx -= 9.f;
+		const bool wide = !asked.empty();
+		text(vg, r.pos.x + 9, wide ? r.pos.y + 12 : r.getCenter().y + 0.5f, label(*d, t), 13.f, hex(can || !src ? kText : kFaint), NVG_ALIGN_LEFT, bool(now), dx - r.pos.x - 10.f);
+		if (wide) text(vg, r.pos.x + 9, r.pos.y + 25, d->name + " · " + where(*d, t), 11.f, d->color, NVG_ALIGN_LEFT, false, r.size.x - 20.f);
+		if (now) text(vg, r.pos.x + r.size.x - 7, r.pos.y + r.size.y - 8, string::f("%+.0f", now->amount * 100.f), 11.f, hex(kText), NVG_ALIGN_RIGHT);
+		const Src k = src;
+		Zone& z = zone(r, [=] {
+			const Dev* q = dev(id);
+			if (!q) return;
+			if (!k) return H().notice("First choose a source, on the left", true);
+			if (now) only = t, onlyDev = id;
+			else connect(k, *q, t, 0.5f);
+		});
+		if (s >= 0 && can) {
+			auto at = std::make_shared<float>(now ? now->amount : 0.f);
+			const float half = r.size.x / 2.f;
+			z.drag = [=](float px, bool g) {
+				const Dev* q = dev(id);
+				if (!q || (!g && !routeOf(*q, t, s) && routesOf(*q) >= core::kModRoutes)) return;
+				*at = math::clamp(*at + px / half, -1.f, 1.f);
+				ask(*q, t, s, kept(*at), -1, false, g);
+			};
+		}
+		z.menu = [=] {
+			const Dev* q = dev(id);
+			if (!q) return;
+			ui::Menu* m = createMenu();
+			m->addChild(createMenuLabel(q->name + " · " + label(*q, t)));
+			for (const auto& ro : q->mod->a.route)
+				if (ro.target == t && ro.amount != 0.f)
+					m->addChild(createMenuItem("Cut the link with " + srcName(srcOf(*q, ro.source)), "", [=, so = int(ro.source)] { if (const Dev* p = dev(id)) ask(*p, t, so, 0.f); }));
+			m->addChild(createMenuItem("See its links", "", [=] { only = t, onlyDev = id; }));
+			m->addChild(createMenuItem("Open the machine", "", [=] { links_(id); }));
+		};
+	}
+
+	// --- NOTES
+	void notes(Rect r) {
+		text(vg, r.pos.x, r.pos.y + 9, "A machine can play another one's notes, live: it keeps its own sound and effects.", 13.f, hex(kDim), NVG_ALIGN_LEFT, false, r.size.x);
+		const Rect l(Vec(r.pos.x, r.pos.y + 28), r.size.minus(Vec(0, 28)));
+		float y = begin(3, l);
+		const float top = y;
+		static const char* const givers[] = {"Racine", "Spore", "Canopee", "Chant", "Rosee"};
+		std::vector<const Dev*> give;
+		for (const Dev& d : devs)
+			for (const char* g : givers)
+				if (d.inst->model->slug == g && d.place >= 0) give.push_back(&d);
+		for (const Dev& d : devs) {
+			const float w = l.size.x - 8.f;
+			const bool can = d.mod->followVoices > 0;
+			const int now = d.mod->followFrom;
+			const Item* driver = H().find(d.inst->noteLink.ownerId());
+			const int64_t id = d.id;
+			const float h = can ? 74.f : 34.f;
+			if (seen(y, h)) {
+				kit::box(vg, Rect(Vec(l.pos.x, y), Vec(w, h)), hex(kRaised), 7.f);
+				kit::box(vg, Rect(Vec(l.pos.x, y + 8), Vec(3, h - 16)), d.color, 1.5f);
+				text(vg, l.pos.x + 14, y + 18, d.name, 16.f, d.color, NVG_ALIGN_LEFT, true, 110.f);
+				if (!can) text(vg, l.pos.x + 130, y + 18, "plays its own notes", 13.f, hex(kFaint));
+				else {
+					text(vg, l.pos.x + 130, y + 18, "plays", 13.f, hex(kDim));
+					std::vector<Chip> c = {{"its notes", now < 0, hex(kText), [id] { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_FROM, -1); }}};
+					bool there = now < 0;
+					for (const Dev* g : give) {
+						if (g->id == id || g->place == d.place) continue;
+						there |= g->place == now;
+						c.push_back({"those of " + g->name, now == g->place, g->color, [id, p = g->place] { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_FROM, p); }});
+					}
+					if (!there) c.push_back({std::string("those of ") + core::kRackMachineKeys[math::clamp(now, 0, core::kRackMachines - 1)] + " (missing)", true, hex(kFaint), [] {}});
+					chips(l.pos.x + 164, y + 6, w - 170, c);
+					float x = l.pos.x + 130;
+					const float ry = y + 42;
+					const bool on = now >= 0;
+					auto lab = [&](const char* s, float lw) { text(vg, x, ry + 11, s, 12.f, hex(on ? kDim : kFaint)), x += lw; };
+					auto step = [&](int v, int lo, int hi, int enc) {
+						const int pid = core::kAutoPageBit + core::MP_FOLLOW * 64 + enc;
+						auto go = [=](int q) { return [=] { if (const Dev* p = dev(id)) set(*p, core::ModIn::AS_PAGE, pid, float(math::clamp(q, lo, hi) - lo) / (hi - lo)); }; };
+						btn(Rect(Vec(x, ry), Vec(22, 22)), "−", false, go(v - 1), hex(kAccent), 14.f, on);
+						text(vg, x + 38, ry + 11.5f, string::f("%+d", v), 13.f, hex(on ? kText : kFaint), NVG_ALIGN_CENTER, true);
+						btn(Rect(Vec(x + 54, ry), Vec(22, 22)), "+", false, go(v + 1), hex(kAccent), 14.f, on);
+						x += 90.f;
+					};
+					lab("Octave", 42), step(d.mod->followOct, -3, 3, 1);
+					lab("Semitones", 58), step(d.mod->followSemi, -12, 12, 2);
+					if (on) {
+						lab("Delay", 42);
+						const int de = math::clamp(d.mod->followDelay, 0, core::kFollowDelays - 1), co = math::clamp(d.mod->followCond, 0, core::kFollowConds - 1);
+						auto dn = [](int k) { return k ? std::string(core::kFollowDelayNames[k]) + " of a whole note" : std::string("none"); };
+						pick(Rect(Vec(x, ry), Vec(104, 22)), dn(de), core::kFollowDelays, de, dn, [id](int k) { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_DELAY, k); });
+						x += 114.f;
+						auto cn = [](int k) {
+							static const char* const n[] = {"all", "1st of 2", "2nd of 2", "1st of 3", "2nd of 3", "3rd of 3", "1st of 4", "4th of 4", "random, 50 %"};
+							return std::string(n[math::clamp(k, 0, 8)]);
+						};
+						lab("Notes", 38);
+						pick(Rect(Vec(x, ry), Vec(118, 22)), cn(co), core::kFollowConds, co, cn, [id](int k) { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_COND, k); });
+						x += 130.f;
+						static const char* const st[] = {"", "playing", "waiting for its notes", "refused: the two would follow each other in a loop", "another module already gives it notes", "refused: itself"};
+						const int q = math::clamp(d.mod->followState, 0, 5);
+						if (l.pos.x + w - x > 60.f) text(vg, x, ry + 11, st[q], 12.5f, hex(q == 1 ? kGreen : q >= 3 ? kRed : kDim), NVG_ALIGN_LEFT, false, l.pos.x + w - x - 8.f);
+					}
+				}
+				if (driver && now < 0) text(vg, l.pos.x + w - 12, y + h - 13, "also receives the notes of " + driver->name, 12.5f, driver->color, NVG_ALIGN_RIGHT);
+			}
+			y += h + 6.f;
+		}
+		end(3, y - top);
+	}
+
+	// --- SON
+	/// The dose of the machine's duck, through its panel (its Undo).
+	struct DuckAt { facade::EditorWidget* w = nullptr; core::EditCell c; };
+	std::map<int64_t, DuckAt> ducks;
+	DuckAt duckOf(const Item& i) {
+		auto f = ducks.find(i.id);
+		if (f != ducks.end()) return f->second;
+		DuckAt a;
+		if (auto* w = i.mw->getFirstDescendantOfType<facade::EditorWidget>())
+			if (w->cfg.link && w->table)
+				for (int k = 0; k < w->table->count && !a.w; k++)
+					if (!std::strcmp(w->table->c[k].t.name, "Duck") && !w->table->c[k].t.prefix[0]) a.w = w, a.c = w->table->c[k];
+		return ducks[i.id] = a;
+	}
+	void sound(Rect r) {
+		if (!H().core) return text(vg, r.pos.x, r.pos.y + 20, "Push Core is missing: it is what links the sounds", 14.f, hex(kText));
+		engine::Module* c = coreM();
+		const float w = r.size.x - 8.f, nw = 116.f, cw = (w - nw) * 0.125f, dw = cw, sx = r.pos.x + nw + 4 * cw + dw;
+		const auto& b = core::busesLink();
+		auto level = [&](Rect q, int p, NVGcolor col) {
+			engine::ParamQuantity* pq = p >= 0 ? c->getParamQuantity(p) : nullptr;
+			if (!pq) return;
+			const float v = pq->getScaledValue();
+			dose(q, v, false, col, v < 0.001f ? "–" : string::f("%.0f %%", v * 100.f), [=](float x, bool) { if (coreM()) if (auto* k = coreM()->getParamQuantity(p)) k->setScaledValue(x); }, 0.f);
+		};
+		text(vg, r.pos.x, r.pos.y + 11, "Sends to", 13.f, hex(kDim));
+		text(vg, r.pos.x, r.pos.y + 36, "Return", 13.f, hex(kDim));
+		for (int k = 0; k < 4; k++) {
+			const float x = r.pos.x + nw + k * cw;
+			const int t = b.type(k);
+			text(vg, x + cw / 2 - 2, r.pos.y + 11, string::f("%c  %s", 'A' + k, appcore::busName(t).c_str()), 13.f, hex(kText), NVG_ALIGN_CENTER, true, cw - 6.f);
+			level(Rect(Vec(x, r.pos.y + 25), Vec(cw - 6, 22)), appcore::returnParam(k), hex(kText));
+		}
+		text(vg, r.pos.x + nw + 4.5f * cw - 2, r.pos.y + 11, "Dips on the kick", 13.f, hex(kText), NVG_ALIGN_CENTER, true, cw);
+		text(vg, sx + 6, r.pos.y + 11, "Sound changed by another one's", 13.f, hex(kText), NVG_ALIGN_LEFT, true, r.pos.x + w - sx);
+		const Rect l(Vec(r.pos.x, r.pos.y + 56), r.size.minus(Vec(0, 56)));
+		float y = begin(4, l);
+		const float top = y;
+		for (Item& i : H().items) {
+			if (i.core || i.ch.index < 0) continue;
+			if (seen(y, 36.f)) {
+				kit::box(vg, Rect(Vec(l.pos.x, y), Vec(w, 34)), hex(kRaised), 6.f);
+				text(vg, l.pos.x + 12, y + 17.5f, i.name, 14.5f, i.color, NVG_ALIGN_LEFT, true, nw - 16.f);
+				for (int k = 0; k < 4; k++) level(Rect(Vec(l.pos.x + nw + k * cw, y + 6), Vec(cw - 6, 22)), appcore::sendParam(k, i.ch.index), i.color);
+				const DuckAt du = duckOf(i);
+				const Rect dq(Vec(l.pos.x + nw + 4 * cw, y + 6), Vec(cw - 6, 22));
+				if (du.w) {
+					const float v = du.c.norm(du.w->cfg.link->shown(du.c.t.ref));
+					dose(dq, v, false, hex(0xFF7A3C), v < 0.001f ? "–" : string::f("%.0f %%", v * 100.f), [du](float x, bool g) {
+						static int gesture = 0;
+						if (!g) gesture = (gesture + 1) & 0x3FFF;
+						du.w->cfg.link->set(du.c.t.ref, du.c.denorm(x), core::kEditGestureBase + 0x20000 + gesture, du.c.element);
+					}, 0.f);
+				}
+				if (const Dev* d = dev(i.id)) {
+					const core::SoundStage& s = d->mod->stage;
+					const int64_t id = i.id;
+					const float x = sx + 6, room = l.pos.x + w - x - 6.f;
+					pick(Rect(Vec(x, y + 6), Vec(room * 0.36f, 22)), s.from ? heard(s.from, true) : "none", core::kAmpFroms, s.from,
+					     [self = s.selfCell](int f) { return !core::SoundStage::fromOk(f) || f == core::AF_MACH1 + self ? std::string() : f ? heard(f) : std::string("none"); },
+					     [id](int f) { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_STAGEFROM, f), f && !q->mod->stage.depth ? set(*q, core::ModIn::AS_PAGE, core::kAutoPageBit + core::MP_SOUND * 64 + 6, 0.5f) : void(); }, s.from != 0);
+					if (s.from) {
+						static const char* const mn[] = {"Tremble (AM)", "Ring", "Filter", "FM"};
+						const int page = core::kAutoPageBit + core::MP_SOUND * 64;
+						pick(Rect(Vec(x + room * 0.36f + 5, y + 6), Vec(room * 0.32f - 5, 22)), mn[s.mode & 3], 4, s.mode, [](int k) { return std::string(mn[k]); }, [=](int k) { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_PAGE, page + 5, k / 3.f); });
+						dose(Rect(Vec(x + room * 0.68f + 5, y + 6), Vec(room * 0.32f - 5, 22)), s.depth / 100.f, false, i.color, string::f("%d %%", s.depth), [=](float v, bool) { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_PAGE, page + 6, v); }, 0.5f);
+					}
+				}
+			}
+			y += 38.f;
+		}
+		end(4, y - top);
+	}
+
+	void step() override {
+		look();
+		if (!followed && !devs.empty()) {
+			followed = true;
+			const Dev* d = dev(current());
+			from = to = d ? d->id : devs.front().id, tabNo = -1, elem.clear();
+		}
+		if (from != -1 && !dev(from)) from = -1;
+		if (!dev(to)) to = devs.empty() ? -1 : devs.front().id;
+		if (src.dev >= 0 && !dev(src.dev)) src = Src();
+		if (view == 3 && !src) view = 0;
+		asked = string::lowercase(string::trim(search->text));
+		if (asked.size() < 2) asked.clear();
+		search->visible = tab == 0;
+		search->box = Rect(Vec(box.size.x - 306.f, 9), Vec(218, 28));
+		OpaqueWidget::step();
+	}
+	void draw(const DrawArgs& a) override {
+		vg = a.vg, zones.clear(), clip = box.zeroPos();
+		kit::box(vg, box.zeroPos(), hex(kPanel), 0.f);
+		const char* names[] = {"MODULATION", "NOTES", "SOUND"};
+		float x = 16.f;
+		text(vg, x, 23.5f, "LINKS", 17.f, hex(kText), NVG_ALIGN_LEFT, true);
+		x += 62.f;
+		for (int k = 0; k < 3; k++) {
+			const float w = k ? 76.f : 112.f;
+			btn(Rect(Vec(x, 9), Vec(w, 28)), names[k], tab == k, [this, k] { tab = k; });
+			x += w + 5.f;
+		}
+		btn(Rect(Vec(x, 9), Vec(122, 28)), "XL AND MACROS", false, [] { links(false), page(4); });
+		if (tab == 0) btn(Rect(Vec(box.size.x - 392, 9), Vec(78, 28)), "Undo", false, [] { linksUndo(false); }, hex(kAccent), 13.f, dev(asked_) != nullptr);
+		btn(Rect(Vec(box.size.x - 80, 9), Vec(66, 28)), "Close", false, [] { links(false); });
+		const Rect r(Vec(16, 50), box.size.minus(Vec(32, 60)));
+		if (devs.empty()) text(vg, 16, 70, "No machine in this session", 15.f, hex(kText));
+		else if (tab == 1) notes(r);
+		else if (tab == 2) sound(r);
+		else {
+			const float g = 18.f, l = std::max(236.f, r.size.x * 0.25f), t = std::max(250.f, r.size.x * 0.30f), m = r.size.x - l - t - 2 * g;
+			sources(Rect(r.pos, Vec(l, r.size.y)));
+			for (float gx : {r.pos.x + l + g / 2, r.pos.x + l + g * 1.5f + m}) kit::box(vg, Rect(Vec(gx, r.pos.y), Vec(1, r.size.y)), hex(kLine), 0.f);
+			middle(Rect(r.pos.plus(Vec(l + g, 0)), Vec(m, r.size.y)));
+			targets(Rect(r.pos.plus(Vec(l + m + 2 * g, 0)), Vec(t, r.size.y)));
+		}
+		OpaqueWidget::draw(a);
+	}
+};
+static Links* page_ = nullptr;
+
+/// Over the panels while a source is armed.
+struct Banner : widget::OpaqueWidget {
+	void step() override {
+		if (!open_ && armed) look();
+		OpaqueWidget::step();
+	}
+	void onButton(const ButtonEvent& e) override {
+		OpaqueWidget::onButton(e);
+		if (e.action == GLFW_PRESS) disarm();
+	}
+	void draw(const DrawArgs& a) override {
+		const NVGcolor c = srcColor(armed);
+		kit::box(a.vg, box.zeroPos(), hex(kGround, 0.94f), 8.f);
+		frame(a.vg, box.zeroPos(), c, 8.f, 1.5f);
+		dot(a.vg, Vec(18, box.size.y / 2), 5.f, c);
+		const Dev* d = dev(armed.dev);
+		const Dev* here = dev(current());
+		const bool can = here && indexFor(armed, *here) >= 0;
+		text(a.vg, 32, box.size.y / 2 + 0.5f,
+		     srcName(armed) + (d ? " of " + d->name : "") + (can ? ": drag a knob up or down, that is the amount" : ": does not leave its machine, choose it on the left"), 14.f,
+		     hex(can ? kText : kRed), NVG_ALIGN_LEFT, true, box.size.x - 150.f);
+		text(a.vg, box.size.x - 14, box.size.y / 2 + 0.5f, "Done (Esc)", 13.f, hex(kDim), NVG_ALIGN_RIGHT);
+	}
+};
+
+widget::Widget* createLinks() {
+	auto& a = facade::AppLinks::get();
+	a.armed = armedIn;
+	a.turn = [](core::ModIn* m, int target, int source, float amount, bool going) {
+		const Dev* d = devOf(m);
+		if (!d) return;
+		if (!routeOf(*d, target, source) && routesOf(*d) >= core::kModRoutes) return H().notice(d->name + " already has 32 links", true);
+		ask(*d, target, source, kept(amount), -1, false, going);
+		H().notice(srcName(armed) + " → " + d->name + " " + label(*d, target) + string::f("  %+.0f %%", amount * 100.f));
+	};
+	a.ink = [](const core::ModIn* m, int s) {
+		const Dev* d = devOf(m);
+		return d ? srcColor(srcOf(*d, s)) : hex(kAccent);
+	};
+	a.open = [](const core::ModIn* m, int target) {
+		look();
+		const Dev* d = devOf(m);
+		if (!d) return;
+		links(true);
+		page_->tab = 0, page_->only = target, page_->onlyDev = d->id, page_->goTo(*d, target);
+	};
+	return page_ = new Links;
+}
+widget::Widget* createBanner() { return new Banner; }
+bool linksOpen() { return open_; }
+bool linkArmed() { return bool(armed); }
+void disarm() { armed = Src(); }
+void linksShown(bool on) {
+	open_ = on;
+	if (on) armed = Src();
+	if (on && page_) page_->followed = false, page_->only = -1, page_->ducks.clear();
+	look();
+}
+void linksShake(int a, int b, int c) {
+	look();
+	if (devs.empty() || !page_) return;
+	const Dev d = devs[b % devs.size()], o = devs[c % devs.size()];
+	const auto all = page_->all();
+	switch (a % 12) {
+		case 0: links(!open_); break;
+		case 1: page_->tab = b % 3; break;
+		case 2: case 3: case 4: {
+			const auto v = sourcesOf(c % 3 ? &o : nullptr);
+			if (v.empty()) break;
+			page_->src = {c % 3 ? o.id : -1, v[c % v.size()]}, page_->from = page_->src.dev;
+			page_->goTo(d, b % std::max(1, d.t->count)), page_->only = -1;
+			connect(page_->src, d, b % std::max(1, d.t->count), (c % 201) / 100.f - 1.f);
+			break;
+		}
+		case 5: if (!all.empty()) { const Link& l = all[c % all.size()]; const Dev* q = dev(l.dev); if (q && l.kind == Link::ROUTE) ask(*q, l.target, l.source, b % 2 ? 0.f : l.amount, b % 3, c % 2); } break;
+		case 6: set(d, core::ModIn::AS_FROM, c % (core::kRackMachines + 1) - 1); break;
+		case 7: set(d, core::ModIn::AS_PAGE, core::kAutoPageBit + (b % core::kModPages) * 64 + (c % 8) * 8 + (b / 7) % 8, (c % 101) / 100.f); break;
+		case 8: set(d, core::ModIn::AS_AMPFROM, (b % core::kAmpFollowers) << 8 | c % core::kAmpFroms); break;
+		case 9: set(d, core::ModIn::AS_STAGEFROM, c % core::kAmpFroms); break;
+		case 10: page_->search->text = c % 3 ? "" : "cut"; break;
+		case 11: armed = c % 2 ? Src{d.id, core::MSRC_LFO2} : Src(); break;
+	}
+}
+bool linksTest() {
+	static int f = 0;
+	look();
+	if (devs.size() < 2) return std::printf("liens : il faut deux machines\n"), true;
+	const Dev &a = devs[0], &b = devs[1];
+	const int s = indexFor({a.id, core::MSRC_LFO2}, b), in = core::MSRC_LFO3;
+	static int t = 0, was = 0;
+	auto say = [&](const char* what, int src, bool want) {
+		const auto* r = routeOf(b, t, src);
+		std::printf("liens : %s : %s%s\n", what, r ? string::f("%+.2f%s", r->amount, r->off ? " coupé" : "").c_str() : "aucun", bool(r) == want ? "" : "   <<< FAUX"), std::fflush(stdout);
+	};
+	switch (f++) {
+		case 0:
+			for (t = 0; t < b.t->count && (routeOf(b, t, s) || b.t->t[t].stepped); t++) {}
+			was = routesOf(b);
+			std::printf("liens : %s LFO 2 -> %s %s (%d réglages, %d liens)\n", a.name.c_str(), b.name.c_str(), label(b, t).c_str(), b.t->count, was);
+			links(true), page_->src = {a.id, core::MSRC_LFO2}, page_->from = a.id, page_->goTo(b, t);
+			connect(page_->src, b, t, 0.5f);
+			break;
+		case 20: say("relié", s, true), ask(b, t, s, -0.25f), ask(b, t, in, 0.8f); break;
+		case 40: say("dose changée", s, true), say("deuxième source", in, true), ask(b, t, s, -0.25f, 1, true); break;
+		case 60: say("coupé", s, true), ask(b, t, s, 0.f); break;
+		case 80: say("enlevé", s, false), linksUndo(false); break;
+		case 100: say("annulé", s, true); for (Item& i : H().items) if (i.id == a.id) set(a, core::ModIn::AS_PAGE, core::kAutoPageBit + core::MP_LFO2 * 64, 1.f), set(b, core::ModIn::AS_AMPFROM, core::AF_MACH1 + a.place), set(b, core::ModIn::AS_STAGEFROM, core::AF_MACH1 + a.place), set(b, core::ModIn::AS_FROM, a.place); break;
+		case 120:
+			std::printf("liens : LFO 2 de %s, vitesse %s ; suiveur écoute %s ; scène %s ; notes de %d (état %d)\n", a.name.c_str(), core::ModLfo::kRateNames[a.mod->src.lfo2.rate], Links::heard(b.mod->src.amp[0].from, true).c_str(), Links::heard(b.mod->stage.from, true).c_str(), b.mod->followFrom, b.mod->followState);
+			std::fflush(stdout);
+			return true;
+	}
+	return false;
+}
+int linksTab(int t) { return page_ ? page_->tab = t : 0; }
+
+// --- for the page SÈVE (Seve.cpp): what its sources move
+NVGcolor seveColor(int n) { return nvgHSL(0.30f + 0.045f * n, 0.55f, 0.62f); }
+std::vector<SeveLink> seveLinks() {
+	look();
+	std::vector<SeveLink> v;
+	for (const Dev& d : devs)
+		for (const auto& r : d.mod->a.route)
+			if (r.target >= 0 && r.amount != 0.f && core::seveOf(r.source) >= 0)
+				v.push_back({core::seveOf(r.source), d.id, r.target, d.name, label(d, r.target), where(d, r.target), d.color, r.amount, r.off, r.curve});
+	return v;
+}
+void seveLinkSet(const SeveLink& l, float amount, bool off, bool going) {
+	if (const Dev* d = dev(l.dev)) ask(*d, l.target, core::seveSource(l.source), amount == 0.f ? 0.f : kept(amount), l.curve, off, going);
+}
+/// The page of the links, on this source of SÈVE.
+void linksOnSeve(int n) {
+	links(true);
+	if (page_) page_->tab = 0, page_->src = {-1, core::seveSource(n)}, page_->from = -1, page_->view = 3, page_->followed = true;
+}
+/// This source armed: the next knob pulled on a panel is its dose.
+void armSeve(int n) { look(), armed = {-1, core::seveSource(n)}; }
+}  // namespace shell

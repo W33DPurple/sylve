@@ -1,0 +1,42 @@
+# The boxes of 25/12 on FORET, by FAMILY then VOICE: four settings at both ends, one Undo.
+# DMX SD, reached fresh then from a file (the end of VOICE): the same settings, a sound as long.
+haut Foret
+Note
+onglet 1 1
+enc 8 -60
+attendre 100
+enc 8 1
+attendre 100
+jusqua 7 XB KICK
+balaye 1 1 1 1
+jusqua 7 PK FOLD
+balaye 1 1 1 1
+jusqua 7 GABBER K
+balaye 1 1 1 1
+jusqua 7 DMX BD
+balaye 1 1 1 1
+enc 8 2
+attendre 100
+enc 7 -60
+jusqua 7 DMX SD
+attendre 200
+ecran neuve
++pad 1 1
+attendre 100
+-pad 1 1
+son neuve
+enc 7 200
+attendre 1500
+ecran fichier
+attendu ecran SAMPLE
+enc 8 1
+attendre 200
+enc 7 -60
+jusqua 7 DMX SD
+attendre 300
+ecran apres un fichier
++pad 1 1
+attendre 100
+-pad 1 1
+son apres
+balaye 1 1 1 1

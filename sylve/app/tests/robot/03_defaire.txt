@@ -1,0 +1,63 @@
+# The XL's knob, then Undo: the sweep comes back, the GEN under it stays; Shift + Undo = again; a second Undo is the machine's.
+bpm 140
+haut Racine
++Shift
+New
+-Shift
+Play
+attendre 2500
+xl 1
+reel 3000
+attendre 4000
+xlmsg B6 1E 01
+attendre 2500
+photo a
+fois 8
+xlmsg BF 4E 45
+attendre 120
+fin
+xlmsg BF 56 50
+attendre 200
+diff a
+photo b
+Undo
+ecran
+diff a
++Shift
+Undo
+-Shift
+ecran
+diff b
+Undo
+attendre 1500
+Undo
+ecran
+son
++Shift
+Undo
+-Shift
+wav defaire
+attendre 1000
+marque enleve
+enlever Racine
+attendre 1200
+touche Z 2
+attendre 2500
+marque eteint
+eteindre Racine
+attendre 1200
+marque rallume
+eteindre Racine
+attendre 2000
+wav -
+message
+dire le panneau suit le Push
+haut Foret
+attendre 300
+touche G
+attendre 300
+message
+dire une session abimee
+ouvrir absente.vcv
+message
+son

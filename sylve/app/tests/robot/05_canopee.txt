@@ -1,0 +1,80 @@
+# EIGHTIES (its five models), RARITIES, SCANNED, CHIP... of CANOPEE; SPEAK's chips on SOURCE.
+ajouter Source
+haut Canopee
++Shift
+New
+-Shift
+attendre 300
+Note
+onglet 1 1
+jusqua 3 LINEAR
+onglet 1 2
+dire modele 0
+onglet 1 2
+ecran
+balaye 5 3 2 4
+onglet 1 2
+enc 1 3
+dire modele 1
+onglet 1 2
+ecran
+balaye 5 3 2 4
+onglet 1 2
+enc 1 3
+dire modele 2
+onglet 1 2
+ecran
+balaye 5 3 2 4
+onglet 1 2
+enc 1 3
+dire modele 3
+onglet 1 2
+ecran
+balaye 5 3 2 4
+onglet 1 2
+enc 1 3
+dire modele 4
+onglet 1 2
+ecran
+balaye 5 3 2 4
+onglet 1 2
+enc 1 3
+dire Scanned
+onglet 1 1
+jusqua 3 Scanned
+onglet 1 2
+balaye 5 3 2 3
+onglet 1 2
+verrous 2 2
+dire Rarities
+onglet 1 1
+jusqua 3 FORMANT
+onglet 1 2
+balaye 5 3 2 3
+onglet 1 2
+verrous 2 2
+dire Additive
+onglet 1 1
+jusqua 3 Additive
+onglet 1 2
+balaye 5 3 2 3
+onglet 1 2
+verrous 2 2
+dire Terrain
+onglet 1 1
+jusqua 3 Terrain
+onglet 1 2
+balaye 5 3 2 3
+onglet 1 2
+verrous 2 2
+haut Source
++Shift
+New
+-Shift
+attendre 300
+Note
+onglet 1 1
+jusqua 3 Speak
+onglet 1 2
+balaye 5 3 2 5
+charge

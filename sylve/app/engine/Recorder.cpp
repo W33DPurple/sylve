@@ -1,0 +1,212 @@
+#include "Recorder.hpp"
+#include "../../src/core/Shared.hpp"
+#include "../../src/core/Meter.hpp"
+#include "../../src/core/Quantum.hpp"
+#include <rack.hpp>
+#include <ctime>
+
+using namespace rack;
+
+namespace appeng {
+
+struct Recorder::Track {
+	static constexpr uint32_t kSize = 1u << 19;  // 10 s at 48 kHz: a disk that wakes up
+	int64_t id;
+	std::string path;
+	FILE* f = nullptr;
+	std::vector<float> ring = std::vector<float>(size_t(kSize) * 2);
+	std::atomic<uint32_t> w{0}, r{0};
+	uint64_t written = 0;
+	Slot* slot = nullptr;
+	bool float32 = false;
+	float gain = 0.1f;
+	std::vector<uint8_t> bytes;
+
+	void header(float sr) {
+		const uint32_t bps = float32 ? 32 : 24, block = bps / 8 * 2;
+		const uint32_t data = uint32_t(std::min<uint64_t>(written * block, 0xFFFFFF00u - 36u));
+		uint8_t h[44];
+		auto u32 = [&](int at, uint32_t v) { std::memcpy(h + at, &v, 4); };
+		auto u16 = [&](int at, uint16_t v) { std::memcpy(h + at, &v, 2); };
+		std::memcpy(h, "RIFF", 4), u32(4, 36 + data), std::memcpy(h + 8, "WAVEfmt ", 8), u32(16, 16);
+		u16(20, float32 ? 3 : 1), u16(22, 2), u32(24, uint32_t(sr)), u32(28, uint32_t(sr) * block), u16(32, block), u16(34, bps);
+		std::memcpy(h + 36, "data", 4), u32(40, data);
+		std::fseek(f, 0, SEEK_SET);
+		std::fwrite(h, 1, 44, f);
+		std::fseek(f, 0, SEEK_END);
+	}
+	bool drain() {
+		uint32_t a = r.load(std::memory_order_relaxed), b = w.load(std::memory_order_acquire);
+		if (a == b) return false;
+		bytes.clear();
+		for (; a != b; a++)
+			for (int c = 0; c < 2; c++) {
+				float v = ring[size_t(a % kSize) * 2 + c] * gain;
+				if (!std::isfinite(v)) v = 0.f;
+				if (float32) {
+					const uint8_t* p = reinterpret_cast<const uint8_t*>(&v);
+					bytes.insert(bytes.end(), p, p + 4);
+				}
+				else {
+					const int32_t x = int32_t(std::lrint(math::clamp(v, -1.f, 1.f) * 8388607.f));
+					bytes.push_back(x & 255), bytes.push_back((x >> 8) & 255), bytes.push_back((x >> 16) & 255);
+				}
+			}
+		std::fwrite(bytes.data(), 1, bytes.size(), f);
+		written += bytes.size() / (float32 ? 8 : 6);
+		r.store(b, std::memory_order_release);
+		return true;
+	}
+};
+
+Recorder::Recorder() {
+	writer_ = std::thread([this] { run(); });
+}
+Recorder::~Recorder() {
+	stopNow();
+	quit_ = true;
+	writer_.join();
+}
+
+static std::string clean(std::string s) {
+	for (char& c : s)
+		if (std::strchr("\\/:*?\"<>|", c) || uint8_t(c) < 32) c = '-';
+	return s;
+}
+
+bool Recorder::start(const std::vector<Source>& sources, const Options& o) {
+	if (state_ != IDLE || sources.empty()) return false;
+	std::lock_guard<std::mutex> lock(mutex_);
+	error_.clear();
+	system::createDirectories(o.folder);
+	std::string name = clean(o.name);
+	if (name.empty()) {
+		char t[32];
+		std::time_t now = std::time(nullptr);
+		std::strftime(t, sizeof(t), "%Y-%m-%d_%H-%M-%S", std::localtime(&now));
+		name = t;
+	}
+	std::vector<std::shared_ptr<Track>> tr;
+	std::vector<std::string> files;
+	for (const Source& s : sources) {
+		auto t = std::make_shared<Track>();
+		t->id = s.moduleId;
+		t->float32 = o.float32;
+		t->gain = 0.1f * std::pow(10.f, o.gainDb / 20.f);
+		std::string base = system::join(o.folder, name + "_" + clean(s.name));
+		t->path = base + ".wav";
+		for (int k = 2; system::exists(t->path); k++) t->path = base + "_" + std::to_string(k) + ".wav";
+		t->f = std::fopen(t->path.c_str(), "wb");
+		if (!t->f) {
+			error_ = "Cannot write " + t->path;
+			for (auto& x : tr) std::fclose(x->f), system::remove(x->path);
+			return false;
+		}
+		sampleRate_ = APP->engine->getSampleRate();
+		t->header(sampleRate_);
+		files.push_back(t->path);
+		tr.push_back(t);
+	}
+	opt_ = o;
+	files_ = files;
+	tracks_ = tr;
+	frames_ = 0, bars_ = 0, lost_ = 0, stopAsk_ = false, lastTick_ = -1, wasRunning_ = false;
+	const bool runs = core::Registry::get().transport.running.load();
+	opt_.onBar = o.onBar;
+	state_ = o.onBar && runs ? WAIT_BAR : (o.onBar ? WAIT_BAR : RECORDING);
+	live_.store(true, std::memory_order_release);
+	return true;
+}
+void Recorder::stop() {
+	if (state_ == WAIT_BAR || !opt_.onBar || !core::Registry::get().transport.running.load()) stopNow();
+	else stopAsk_ = true;
+}
+void Recorder::stopNow() {
+	if (state_ == RECORDING || state_ == WAIT_BAR) state_ = ENDING;
+}
+double Recorder::seconds() const { return double(frames_.load()) / std::max(sampleRate_, 1.f); }
+std::string Recorder::error() {
+	std::lock_guard<std::mutex> lock(mutex_);
+	return error_;
+}
+std::vector<std::string> Recorder::files() {
+	std::lock_guard<std::mutex> lock(mutex_);
+	return files_;
+}
+
+void Recorder::quantum(int64_t, int n) {
+	if (!live_.load(std::memory_order_acquire)) return;
+	State st = state_.load(std::memory_order_relaxed);
+	if (st != WAIT_BAR && st != RECORDING) return;
+	// The bar lines, from Core's clock, at the sample: [from, to) of this quantum is written.
+	const core::Transport& t = core::Registry::get().transport;
+	qt::Now* now = qt::now();
+	int from = st == RECORDING ? 0 : n, to = n;
+	bool end = false;
+	int64_t done = frames_.load(std::memory_order_relaxed);
+	for (int k = 0; k < n; k++) {
+		if (now) now->offset = k;
+		const bool runs = t.running.load();
+		const int64_t tick = t.tick.load();
+		const bool bar = runs && (tick != lastTick_ || !wasRunning_) && core::meter::isBarLine(tick);
+		const bool first = lastTick_ == -1;
+		lastTick_ = tick;
+		wasRunning_ = runs;
+		if (!bar) continue;
+		if (st == WAIT_BAR) {
+			if (first && tick > 0) continue;
+			State was = WAIT_BAR;  // (or stopNow() meanwhile)
+			if (!state_.compare_exchange_strong(was, RECORDING)) return;
+			st = RECORDING, from = k;
+		}
+		else if (done + k - from > 0) {
+			const int b = bars_.fetch_add(1) + 1;
+			if (stopAsk_ || (opt_.bars > 0 && b >= opt_.bars)) {
+				to = k, end = true;
+				break;
+			}
+		}
+	}
+	if (st == WAIT_BAR) return;
+	const uint32_t len = uint32_t(to - from);
+	for (auto& tr : tracks_) {
+		Module* m = APP->engine->getModule_NoLock(tr->id);
+		Slot* s = m ? slotOf(m) : nullptr;
+		const uint32_t w = tr->w.load(std::memory_order_relaxed);
+		if (Track::kSize - (w - tr->r.load(std::memory_order_acquire)) < len) {
+			lost_.fetch_add(len);
+			continue;
+		}
+		for (int k = from; k < to; k++) {
+			float* p = &tr->ring[size_t((w + uint32_t(k - from)) % Track::kSize) * 2];
+			p[0] = s ? s->outL[k] : 0.f;
+			p[1] = s ? (s->stereo ? s->outR[k] : s->outL[k]) : 0.f;
+		}
+		tr->w.store(w + len, std::memory_order_release);
+	}
+	frames_.fetch_add(len);
+	if (end) state_ = ENDING;
+}
+
+void Recorder::run() {
+	while (!quit_ || live_) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(40));
+		if (!live_) continue;
+		const bool end = state_ == ENDING;
+		if (end) std::this_thread::sleep_for(std::chrono::milliseconds(20));  // the quantum in progress is over
+		std::lock_guard<std::mutex> lock(mutex_);
+		for (auto& t : tracks_) t->drain();
+		if (!end) continue;
+		live_ = false;
+		const bool empty = frames_ == 0;
+		for (auto& t : tracks_) {
+			t->header(sampleRate_);
+			std::fclose(t->f);
+			if (empty) system::remove(t->path);
+		}
+		if (empty) files_.clear();
+		state_ = IDLE;
+	}
+}
+
+}  // namespace appeng

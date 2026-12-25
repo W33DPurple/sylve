@@ -1,0 +1,134 @@
+# ORAGE — master effects and transitions
+
+**What it is.** ORAGE processes everything Core mixes: 48 effects played on the pads (held = ON, released = OFF), transition sounds, 16 recorded transitions (slots T1-T16). **By genre**: the full-on build-up, KILL LO before the drop, DUB at the end of psychill phrases, the trance GATE.
+
+**For it to act**: in the same rack as Core, nothing in IN L / R; it becomes the master insert (`INS`). Its OUTs stay silent. With no pad held, the sound passes through untouched.
+
+| Row | Family     | Pads 1 to 8                                                           |
+| --- | ---------- | --------------------------------------------------------------------- |
+| 8   | FILTER     | LP, HP, SCREAM, COMB, PHASE 90, VOWEL, SMILE, WAH                     |
+| 7   | REPEAT     | RPT 1/4, RPT 1/8, RPT 1/16, RPT 1/32, STUTTER, REVERSE, HALFSPD, GATE |
+| 6   | SPACE      | REVERB, DELAY, DUB, FREEZE, SHIMMER, SPRING, WASH, ROOM               |
+| 5   | DESTROY    | CRUSH, DOWNSMP, DRIVE, FUZZ, GLITCH, WOW, TAPESTOP, RADIO             |
+| 4   | RISER      | NOISE UP, PITCH UP, SWEEP, IMPACT, SUBDROP, DOWNLIFT, ROLL, REVCYM    |
+| 3   | CUT        | KILL LO, KILL MID, KILL HI, SILENCE, CLOSE, MONO, PUMP, GAP           |
+| 2   | Favourites | GATE, STUTTER, TAPESTOP, SIREN UP, FREEZE, NOISE UP, SHEPARD, IMPACT  |
+| 1   | Favourites | LP, HP, KILL LO, RPT 1/8, RPT 1/16, REVERB, DELAY, DUB                |
+
+Duplicate + an effect, then a favourite = that favourite plays that effect (riser variants: SIREN DN, TRILL, SHEP DN, WHOOSH).
+
+## The buttons
+
+**Note**: pad held = effect (harder = deeper); Shift + pad = latched (pulses); **pad held + tap on Shift = KEEP** (the effect stays as it is playing); **pedal 1 + pads = KEEP** too. **Hold Accent = everything at 100 %.** Strip: pad held = amount; nothing held = TENSION; Shift + strip = crossfade between two scenes (Shift + strip + scene = the other end of the crossfade). Encoders 1-4 = the held effect; 5 Tension; 6 Color (DJ filter); 7 LFO depth; 8 Echo. Double = XY pad; **in XY, Select + encoder 3 = the effect the XY pad plays** (Select + encoders 1-2 = its axes; the screen reminds you: `Select+enc 3=fx`); pads held in Note when Double opens the XY pad = several effects under one finger (the last one pressed gives the axes); XY Dose (MOD page 1, encoder 8: FULL or PRESS) comes back with Undo and travels in the bank. Hold Repeat = roll of the master (scene buttons = its speed, including 1/4t, 1/8t, 1/16t, 1/32t in triplets); RPT and the roll follow Core's swing, in 8th notes too; **Delete + Repeat = TAILS**. A held riser (row 4) shows the current bar: `RISE 2/4 100%` (the first two bars are almost silent).
+
+**Extra effect settings** (at 0 = no change to the sound): **CRUSH** `Cr Fold` (the wave folded back on itself behind the bits); **DOWNSMP** `Ds Ring` and `Ds Note` (ring modulation, tuned to the root); **ROOM** `Rm Gate` (the room cut off cleanly after each hit, from 0.45 s to 80 ms); **TAPESTOP** `Ts Kind`: STOP, SPIN UP (the tape starts), YOYO (it slows down then catches up, on every Time); **GATE** `Gat Patt`: 3-3-2, GALLOP, CLAVE as extras. LFO, MOD, scenes and MUTATE include them.
+
+**The time signature of the rack**: **GAP** cuts at the places of Core's bar (the last beat; the even beats: 2 and 4 in 4/4, 2 in 3/4, the 2nd dotted beat in 6/8; the offbeat 8th notes, in 6/8 and 12/8 the middle 8th note of each beat; the last 8th note). **GATE** starts from the bar line. In 6/8 and 12/8, **RPT 1/4** repeats the dotted beat (a dotted quarter); 1/8, 1/16, 1/32 already divide it. Transitions, risers and the Clip slots count in bars of the rack; in Clip, the rows stay eight 8th notes long and the beats of the bar are lit. **What stays in 4 beats**: the "1 BAR" of STUTTER, HALF, TAPESTOP, SUBDROP (whole notes) and the "1 BAR" LFOs.
+
+**A machine's LIVE FX from ORAGE's page**: hold a machine's top button + a scene button = the LIVE FX of its channel (THROW 1/4, 1/2, 1 BAR, BREAK 1, 2, 4, RISE, RISER, from the bottom); ORAGE keeps its page and its encoders. The button tapped alone, or held with no scene, goes to the machine when you release it.
+
+Bottom button row: 1 UNLATCH (Shift = everything goes off on the next 1), 2 TAILS, 3 QUANT (16th note, ON), 4 TRANS, 5 RETURN (bare sound on the next 1; Shift = right away), 6 BYPASS, 7 HOLD, 8 ORDER. Mute / Solo + bottom button row = nothing.
+
+**Clip, the 16 transitions**: rows 8-5 = time (pad = 8th note, row = bar); ◄ ► = PAGE, **Fixed Length + arrow = LEN**; pad held + encoder 2 = its level; row 4 = family being drawn (7 TENSION, 8 knobs of the machines); row 3 = the effect; rows 2-1 = slots (tap = choose, Shift + tap = play on the bar; slot held + Record = record; slot held + button 1-4 = BUILD / CUT / BRKDWN / FADE of Session; Delete / Duplicate). Tap = one level; pad held + another = ramp.
+
+**GEN of a transition**: in Clip, hold Shift + New + row 1 = a transition of the style in the edited slot; one time out of two, one or two of its four movements come from a neighbouring style; 26 styles: TRIBE, TEKNO, HARDTEK, HRDTECHN, HARDCORE, GOA, FULL-ON, DARKPSY; FOREST, HI-TECH, PSYCHILL, AMBIENT, DOWNTMPO, **MENTAL**, **ACIDCORE**, DUB, TECHNO, PROG, FREE; **HOUSE, SWING, FUNK, HIPHOP, IDM, JAZZ, DNB** (every genre of the rack finds its own; AFRO and DISCO take HOUSE / FUNK, BREAKS takes DNB, CLASSIC stays AMBIENT). Shift + New released with no pad = **GEN**: a transition of the last style, new seed; **Fixed Length + New = SHOT** of a favourite.
+
+**Track**: columns 1-6 = families; 7 = transition sounds; 8 = TENSION.
+
+**Device** (35 pages; the fastest way: hold the pad, turn 1-4)
+
+| Tab / page                                                    | Content                                                                                                                |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| SOURCE                                                        | The 4 settings of the chosen effect, Effect, family level, Base, Quant                                                 |
+| FILTRE (filter) 1-6, AMPLI (amp) 1-6, FX 1-5, PAS (steps) 1-4 | Two effects per page (4 settings each)                                                                                 |
+| MOD (3 pages)                                                 | LFO Rate, LFO Shp, LFO Dest, LFO Dpth, Effect, XY X, XY Y, XY Dose (FULL / PRESS); CV IN; CV OUT                       |
+| MACHINE 1/3                                                   | Tension, Color, Echo, Trans, TransAmt, Ceiling, Order, Rack Nrg                                                        |
+| MACHINE 2/3, 3/3                                              | Family levels; Next, Bars, Morph, Hold, AutoStor, —, Send, Bypass                                                      |
+| +TRANSIT 1/7 … 7/7                                            | Slot, Stretch, Depth, Land, Lane, Knobs, Plays, Sound; CLIP, LIBERTÉ (freedom, enc. 8); the risers; SEND C per machine |
+
+**Browse**: 4 pages of scenes A1-D8 (32), then 21 presets: DUB ECHO, LO-FI, TELEPHON, PUMPING, BIG HALL, SHIMMER, SPRINGS, TAPE, GATE 16, HALFTIME, NIGHT, PHASE 90, ROBOT, WIDE OFF, DESERT, SCREAMER, BUILD303, TRANCEGT, PRE DROP, DUB END, RPT SHUF. Loading = sets without triggering; Shift + preset = latched. **User** = the whole set.
+
+**Its own gestures**
+
+| Gesture                               | Effect                                                                                                     |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| New / Delete + New                    | MUTATE of the held effect / return                                                                         |
+| Hold Shift + Accent                   | FILL: the master goes into the DELAY                                                                       |
+| Delete + pad                          | Factory settings of the effect                                                                             |
+| Record (Note)                         | The edited slot if it is empty (otherwise the first empty one), over Fixed Length if set, otherwise 4 bars |
+| Shift + Record                        | CAPTURE of the gestures played without Record                                                              |
+| Delete / Duplicate / Shift + scene    | Clear / copy / right away                                                                                  |
+| **Hold Pan & Send, from any machine** | ORAGE's pads, bottom button row, encoders 1-4 and strip; release = back                                    |
+
+**TENSION**: see below ("LOW KEEP, the rack's style, PANIC and TENSION") for what it does to the level.
+
+## LOW KEEP, the rack's style, PANIC and TENSION
+
+- **LOW KEEP**: **Select + pad WAH, VOWEL or RADIO** = LOW KEEP off / on for that effect (the pad does not play). On (default) = the low end of the dry sound passes under the effect; off = the effect takes everything (at 60 Hz: WAH −14.6 dB instead of −1.1). `WAH: LOW KEEP off`. Saved with the patch.
+- **Follows the rack's style**: a rack GEN writes a transition of the chosen style (TECHNO → TEKNO, ACID → MENTAL; on DUB, ORAGE keeps its own).
+- **PANIC** releases everything that HOLD or Shift had latched, stops the risers and empties the spaces (the HOLD setting stays).
+- **Duplicate + scene + another scene** really copies ORAGE's scene. A GEN in a scene that is not playing skips ORAGE (`(n play only)`).
+- **TENSION and the level**: its high-pass rises up to 320 Hz and removes about 6 dB from a mix with a kick; ORAGE slowly makes up as much as +4 dB of it (× TENSION), never downwards. At full there is therefore a drop left, all the larger when the mix is bass-heavy (about −2 dB on a mix with a kick, −4.9 dB measured on a heavier mix).
+
+## Test run
+
+Prerequisite: FORÊT + a bass, Play. ORAGE's button, Note.
+
+1. **The input.** _Expected:_ `INS`, sound unchanged (`NO INPUT…` = the "Master insert" menu item is unticked or there is a cable in IN).
+2. **Filters.** LP light then hard; HP.
+3. **The strip sets the amount.** LP held.
+4. **KILL.** KILL LO.
+5. **RETURN.** KILL LO, RETURN, release. _Expected:_ the bass comes back on the 1.
+6. **Repeaters.** RPT 1/8, 1/16, STUTTER, HALFSPD, GATE.
+7. **Spaces.** REVERB, DELAY, DUB; TAILS; FREEZE.
+8. **Destroy.** CRUSH, DOWNSMP, RADIO, TAPESTOP.
+9. **Build-ups.** NOISE UP held (`RISE 2/4 100%`; with no pad held: `NOISE UP 2/4`), IMPACT.
+10. **Latch.** Shift + REVERB; UNLATCH; DELAY + tap Shift = `KEPT`.
+11. **TENSION.** Strip; RETURN.
+12. **Color and Echo.**
+13. **XY pad.** LP then Double; Select + encoder 3 changes the effect of the XY pad.
+14. **MUTATE.** REVERB + New; Delete + New.
+15. **SHOT and FILL.**
+16. **Preset.** Shift + TRANCEGT; UNLATCH.
+17. **Effect LFO.** BUILD303 then Shift + LP.
+18. **Record.** Record, LP then NOISE UP; Shift + tap on the slot.
+19. **Link to Session.** T1 + BUILD, BUILD transition.
+20. **Scenes.** Two scenes, Shift + strip.
+21. **From another machine.** Hold Pan & Send + LP.
+22. **BYPASS.**
+23. **CAPTURE.** _Expected:_ `CAPTURE Tn: 4 bars, n moves`.
+24. **Riser and transition.**
+25. **Siren.** SIREN UP, SHEPARD.
+26. **GEN of a transition.** TEKNO in T2.
+27. **TENSION at full.** _Expected:_ the low end thins out, and the level drops a little (up to −4.9 dB).
+28. **AUTO STORE.**
+29. **Fast COLOR.** Without clicks.
+30. **Long REVERB.** Without building up.
+31. **Everything at 100 %.** Three pads held lightly, then hold Accent. _Expected:_ all three at full.
+32. **KEEP with the pedal.** Hold pedal 1 + LP. _Expected:_ LP stays.
+33. **Record to the edited slot.** Clip, empty T5 chosen, Fixed Length 2 bars, Note, Record. _Expected:_ T5, 2 bars.
+34. **Shift + UNLATCH.** Two latched effects. _Expected:_ they go off on the next 1.
+35. **MENTAL.** Clip, ►, MENTAL. _Expected:_ a transition in the slot.
+36. **RPT SHUF.** Browse, RPT SHUF, Shift. _Expected:_ shuffled repeated 16th notes.
+37. **Scene gestures.** Duplicate + scene 1 + scene 2; Shift + scene 2.
+38. **LOW KEEP.** Select + WAH, then hold WAH on a mix with bass. _Expected:_ `WAH: LOW KEEP off`; the low end disappears under the effect; Select + WAH again = it comes back, with no click.
+39. **The rack's style.** Session, rack GEN ACID. _Expected:_ ORAGE writes a MENTAL transition.
+40. **PANIC and HOLD.** HOLD, FREEZE latched, then PANIC. _Expected:_ silence; Play brings nothing back; HOLD is still lit.
+41. **LIVE FX from ORAGE.** ORAGE's page, hold RACINE's button + scene 4 (BREAK 1). _Expected:_ RACINE cuts out for one bar; ORAGE stays on screen.
+42. **VOWEL released.** Hold VOWEL hard, release. _Expected:_ no "wah" on release.
+43. **Swing transition.** Clip, hold Shift + New + SWING pad. _Expected:_ a transition in the slot; the RPTs follow Core's 8th-note swing.
+
+## Pitfalls
+
+- Do not cable OUT L / R when it is an insert.
+- The strip does not change a latched effect: hold its pad.
+- With QUANT, DESTROY and CUT wait for the 16th note.
+- Under Pan & Send, on the Session page, the scene buttons are those of the rack.
+- Under Pan & Send, Delete, Duplicate, New, Repeat do not go to ORAGE.
+- Scenes change at once as long as `Morph` is OFF.
+- Ticking "Send C" in the menu takes ORAGE off the master.
+- CAPTURE does not include the knobs of the machines.
+- Shift used for something else (UNLATCH…) is not a KEEP.
+- Levels: PHASE 90, WAH, SCREAM, SMILE, VOWEL, GLITCH, RADIO, REVERB, DUB and FREEZE held alone stay within 1.5 dB of the dry sound, at 50 as at 100 %. The 48 effects held alone stay within 4 dB of the dry sound at most, without clipping or clicks, except those that remove sound by nature (HP, KILL, SILENCE, TAPESTOP, GATE).
+- VOWEL released: the vowel stays where it was, only the mix goes back down (no "wah" on release), like SCREAM.
+- No BOUNCE on ORAGE.

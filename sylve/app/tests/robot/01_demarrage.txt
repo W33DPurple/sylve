@@ -1,0 +1,38 @@
+# From nothing to a first sound: --neuve, nothing touched before.
+dire à vide, tel que Sylve s'ouvre
+message
+ecran
+leds
+charge
+dire Play seul
+Play
+attendre 2000
+son
+ecran
+dire GEN de la machine montrée
++Shift
++New
+-New
+-Shift
+attendre 4000
+son
+ecran
+dire Session puis New
+Session
+attendre 100
+ecran
+Note
+dire chaque machine : son bouton puis GEN
+fois 4
+haut $i
++Shift
+New
+-Shift
+fin
+attendre 5000
+ecran
+son
+leds
+pads
+memoire
+charge

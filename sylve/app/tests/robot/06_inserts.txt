@@ -1,0 +1,70 @@
+# The inserts of 25/12, on a line of RACINE that plays.
+haut Racine
++Shift
+New
+-Shift
+attendre 300
+Note
+dire STRETCH
+onglet 4 2
+jusqua 1 STRETCH
+ecran
+balaye 6 3 2 3
+dire WEARLOOP
+onglet 4 2
+jusqua 1 WEARLOOP
+ecran
+balaye 6 3 2 3
+dire MEMDRIFT
+onglet 4 2
+jusqua 1 MEMDRIFT
+ecran
+balaye 6 3 2 3
+dire TARECHO
+onglet 4 2
+jusqua 1 TARECHO
+ecran
+balaye 6 3 2 3
+dire DUOSHIFT
+onglet 4 2
+jusqua 1 DUOSHIFT
+ecran
+balaye 6 3 2 3
+dire BIASTUBE
+onglet 4 2
+jusqua 1 BIASTUBE
+ecran
+balaye 6 3 2 3
+dire NONLIN
+onglet 4 2
+jusqua 1 NONLIN
+ecran
+balaye 6 3 2 3
+dire ROOM 250
+onglet 4 2
+jusqua 1 ROOM 250
+ecran
+balaye 6 3 2 3
+dire GRISTLE
+onglet 4 2
+jusqua 1 GRISTLE
+ecran
+balaye 6 3 2 3
+dire RES EQ
+onglet 4 2
+jusqua 1 RES EQ
+ecran
+balaye 6 3 2 3
+dire CODEC
+onglet 4 2
+jusqua 1 CODEC
+ecran
+balaye 6 3 2 3
+dire PLL
+onglet 4 2
+jusqua 1 PLL
+ecran
+balaye 6 3 2 3
+onglet 4 2
+verrous 2 2
+charge

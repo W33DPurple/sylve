@@ -1,0 +1,101 @@
+# ÉPINE — psy FX on 64 pads
+
+**What it is.** The short, sharp sounds of psy: zaps, lasers, acid drops, bubbles, falls, rises, impacts, tape stops, alien babble, sirens, chopped voices, and the real engines of the other machines. **64 pads = 64 sounds**: one row = one **role**, each pad its family (its color), pitch goes up to the right. Everything is **generated**. A pad can play two sources (layer B) or a take from another machine. 16-step sequence (up to 24 in the time signature of the rack), space on the tempo, 32 patterns, FREEZE, MOD, LIVE, sends A-D. **By genre**: the punctuation of full-on and darkpsy, the forest babble, the psychill drops.
+
+**64 families**: ÉPINE's own 13 (ZAP, LASER, ACID, BUBBLE, DROP, RISE, FALL, IMPACT, TAPESTOP, ALIEN, SIREN, GLITCH, VOX); 43 borrowed (303, PULSAR, DX FM, FM HOT, VIRUS, WASP, CHAOS, BYTEBEAT, THEREMIN, SYNTHI, RING, MANGROVE, PLONK, EASEL, X-MOD, CZ, NEURO, 808 BOOM; DPO, BIA, SCREAM, DIVEBOMB, FORMANT, METAL; SIMMONS, DFAM, SYNCUSS, BLIP, CHIRP, GONG, TAIKO, MORSING; NOISEFX; DUBSIREN; BINAURAL, TANPURA, THUNDER, RAIN, FIRE, BIRDS; MBIRA, BELLS, GAMELAN); SAMPLE; then seven acoustic families: **CLAPS** (clap, snap, shaker, tambourine), **CONGA** (conga, bongo, timbale, cajon), **CLAVE** (clave, wood-block, 808 cowbell, agogo), **STAB** (brass, orchestra hit, strings, house chord), **BRUSH** (swept brush, tapped brush, rimshot, cross-stick), **SOFT CYM** (ride, soft crash, reversed cymbal, triangle), **VINYL** (crackle, scratch, spin back, 78 rpm surface). For these, **SHAPE (SOURCE 2/4) chooses the kind** in four quarters. Layer B takes them too.
+
+**Connecting**: Core picks it up on a free channel. Jacks OUT L / R, TRIG, TRIG IN, MOD / CV. Eight sounds at a time. **At the start**: empty, `EMPTY  Brws=STYLES` / `Shift+New=GEN`.
+
+## The buttons
+
+**Note**: tap = the sound (hard = brighter); pressure = opens the sound (Press); Shift + tap = lock (GEN, MUTATE, DICE skip it); Delete + tap = empty; Duplicate + tap + tap = copy. **Hold pad + Record = SAMPLE**; **Record alone = REC** of the sequence. Encoders: PITCH, SWEEP, LENGTH, SPACE, DRIVE, TONE, SPREAD, LEVEL of the last pad. Strip = ENERGY. Scenes = 32 patterns. Quant (PAS): OFF, 1/16, 1/8, 1/4, BAR. The screen: family, `R3 C5` (`*` = locked).
+
+**Clip**: one row = the line of that row, 8 steps per page (◄ ► = the page: 1-8, 9-16… up to 57-64; **Shift + ◄ ►** = the page follows playback, an arrow alone fixes it). Tap = the last pad of the row plays there; tap a filled one = erased; Shift + tap = soft; hold step + encoder 1 / 2 = which pad / strength, **4 = PROB**, 5 = COND, **6 = MICRO**, **7 = RATCH** (x1 to x8), as on FORÊT. Step held with no Device page open: the screen shows the attributes of the step (Pad, Vel, PROB, COND, MICRO, RATCH).
+
+**MICRO**: hold step + **encoder 6** = the hit comes early or late, 1/24 of a step per click (Shift = 1/240), half a step at most each way. It is the same unit as on GRAINE.
+
+**Locks**: hold step with a Device page of the sound open (SOURCE, AMPLI…) + one of its encoders = this setting locked on this step, for the pad it plays (`step 5 LOCK …`). Six locks at most per step; the 7th replaces the oldest. 192 locked steps at most per sequence (`LOCKS: 192 steps locked`). The screen shows `--` under a setting that is not locked. The locked step takes the shade of the locks; erasing the step erases its locks and its MICRO. The attributes of the step are read with no page open.
+
+**Length 1 to 64 steps**: in Clip, **Fixed Length + ◄ ►** = LEN − / + by one step, **Shift** as well = by 16 (as on FORÊT, ORAGE, RÉCOLTE). The screen says `LEN 48  p 2/6` (` F`: the page follows). The steps beyond the length are kept as long as the patch is not saved: shorten then lengthen and they are back. **Double** = the sequence copied after itself (16 → 32 → 64), with its locks, MICRO, PROB, RATCH and conditions, to lengthen it then vary it by hand. **GEN** (Shift + New) on a sequence of 32 or 64 steps writes 2 or 4 bars: the 2nd and the 4th answer the 1st (one hit moved, one soft hit added), the last one ends on a fill (rising roll, ratchet or break on the last beat). 16 steps = one bar. The panel shows the 16 steps of the page.
+
+**The time signature of the rack**: a GEN writes a sequence of one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8, 16 in 4/4); an empty sequence you record into also takes one bar. A sequence that exists keeps its length: 16 steps against a 3/4 turn across the bars. The beats of the bar are gray on the pads; the steps beyond the length stay off.
+
+**Device** (SOURCE, AMPLI (amp), FX, MOD, PAS (steps), MACHINE, +GLOBAL; FILTRE (filter) off)
+
+| Tab / page | Encoders 1 to 8 |
+| --- | --- |
+| SOURCE 1/4 | The eight of Note |
+| SOURCE 2/4 | Family, SHAPE, RATE, CURVE, RESO, FM, NOISE, CRUSH (renamed depending on the engine) |
+| SOURCE 3/4 | PAN, Lock, **Model** (the pad's modeled filter), —, **Burst, Gap, Climb, Accel** |
+| SOURCE 4/4 LAYER B | B Family (OFF…), B Mix, B Delay, B Trans, B Length, B Tone, B Sweep, B Drive |
+| AMPLI | —, Choke, Vel>Ton, Press |
+| FX 1/2 ESPACE (space), 2/2 ENVOIS (sends) | Size, Decay, Damp, Width, OwnEcho, EchoTim, EchoFbk; `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
+| MOD (3 pages) | Energy, Nrg>Seq, Nrg>Spc; CV IN; CV OUT |
+| PAS 1/3 | Seq, Quant, Rec, Mutes, **Pulses**, **Rotate** (the row of the pad), —, AutoStor |
+| PAS 2/3 GEN | Style, —, —, —, —, LIBERTÉ, Target (SOUNDS / SEQ / ALL), Mutate |
+| PAS 3/3 CHAIN | Next, Bars |
+| MACHINE | Master, Source, Smp Len |
+| +GLOBAL | Offset of the 8 settings over the 64 pads (what MOD and LIVE move best) |
+
+**Model** (SOURCE 3/4, encoder 3): ORIG = the original filter; then the 19 models (LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12), placed after the pad's sound and its layer B, crossfaded in 15 ms. TONE becomes its cutoff (60 Hz at 0, 2.2 kHz at 60 %, wide open at 100 %), RESO its resonance. WASP costs 15 to 20 % of one core per pad.
+
+**BURST** (SOURCE 3/4, encoders 5-8): the pad strikes several times from one hit. **Burst** = 1 to 16 strikes, **Gap** = the spacing (on the tempo), **Climb** = the pitch going up or down at each strike, **Accel** = the burst tightening or stretching. 1 = a single strike. GEN and New give some to a few pads; kept with the pad.
+
+**Names of SOURCE 2/4**: RACINE / SPORE sources = `Tone 1`, `F.Decay`, `Tone 2`, `Env Amt`; screams = `Scream`, `CryRate`, `Feedbk`; drums = `Ctrl 1`, `X 1`, `Ctrl 2`, `X 2`, `X 3`; bars and tines = `Hardnes`, `Positn`, `Spread`, `Click`, `Buzz`; nature = `Density`, `Size`, `Gust`; **TANPURA** = `Jawari`, `Rate`, `Symp`, `Drift`; **BINAURAL** = `Beat`, `Pulse`, `Harm`; SAMPLE = `Start`, `Slices`, `Reverse`.
+
+**Sampling**: MACHINE enc. 2 Source (`AUTO` = the last machine played, `A:RACINE`, or one of the 13), enc. 3 Smp Len (1 to 8 s); **hold pad + Record** = `SAMPLE RACINE > pad 12` (`silent?` if nothing). Start, Slices (on the tempo), Reverse, PITCH; a SAMPLE pad with LENGTH at 100 % plays its whole take. Eight takes at most. **GEN, MUTATE and DICE leave the SAMPLE pads alone.** **The takes are stored in the patch itself** (its storage folder, in the .vcv): copying the .vcv is enough.
+
+**Generating**: hold New + row 1 = style, 30 styles in 4 pages (◄ ►): 1 PSY, FOREST, DARKPSY, PSYCHILL, DUB, TEKNO, FULL-ON, GOA; 2 HI-TECH, AMBIENT, DOWNTMPO, INDUS, MENTAL, ACIDCORE, TECHNO, TRIBE; 3 HARDCORE, PROG, FREE, FUNK, DNB, JAZZ, HOUSE, DISCO; 4 SWING, CLASSIC, LATIN, AFRO, BREAKS, TRANCE. The acoustic families come out in FUNK, JAZZ, SWING, HOUSE, DISCO, CLASSIC, LATIN, AFRO (VINYL and BRUSH in DOWNTMPO, VINYL and CLAPS in DNB), never in the psy / techno styles; HOUSE, DISCO, SWING, CLASSIC, LATIN, AFRO have four sequence grids each; Shift + New = GEN; New = MUTATE; hold pad + New = MUTATE of the pad; hold pad + Shift + New = DICE of the pad; Delete + New = the anchor. Roles of the rows: IMPACTS (always row 1), LASERS, SQUELCH, BUBBLES, VOICES, RISE/FALL, PERCS, TEXTURES. GEN puts B layers on one to two pads out of five. **Browse** = the 12 styles (a GEN), then the patterns.
+
+## Conditions, dice and scenes
+
+- **Conditions** (Clip view): **hold step + encoder 5 = COND**, FORÊT's list (A:B 1:2 … 8:8, FILL, PRE, NEI, 1ST, LAST; NEI = the row above). FILL = hold Shift + Accent, or the rack's FILL. A conditional step pulses.
+- **Hold Fixed Length + New = freeze the dice**: what the conditions and probabilities decided on the last pass is written into the steps (`BAKE: N steps written`; `BAKE: play it a pass first`; `BAKE: no dice on this pass`). One Undo entry.
+- **MENTAL and ACIDCORE**: page 2 of the styles (►), pads 5-6: 303 and ACID first, sirens, metal, noise, IMPACT, short and dry.
+- **GEN in a scene that is not playing**: ÉPINE writes the sounds and / or the sequence of that scene (target of the rack), SAMPLE pads kept. **Duplicate + scene + another scene** makes a real copy. **PANIC** clears its ESPACE.
+- No SLIDE on ÉPINE. For step locks, see Clip.
+
+**Rack crossfader** (Session, Shift + strip; XL MACROS fader 8): ÉPINE glides to its scene B; its 64 sounds change halfway.
+
+## Test run
+
+Before you start: Play.
+
+1. **Empty.** _Expected:_ `EMPTY  Brws=STYLES`.
+2. **GEN.** PSY. _Expected:_ different colors within a row.
+3. **Play.** Soft, hard, pressure.
+4. **Set a pad.**
+5. **Lock and DICE.**
+6. **Sequence.**
+7. **Quant 1/8.**
+8. **ENERGY.**
+9. **Styles.** INDUS, AMBIENT.
+10. **Long space.**
+11. **Borrowed engines.** 303, TAIKO, RAIN. _Expected:_ `Tone 1`, `Ctrl 1`, `Density`.
+12. **Variety.** Shift + New ×3.
+13. **Layer B.** SIREN, 60 %, 150 ms, +7.
+14. **Layers placed by GEN.**
+15. **Sampling.** _Expected:_ `SAMPLE RACINE > pad …`.
+16. **Play the take.** Slices ¼, Start, Reverse, PITCH +12.
+17. **The take keeps its sound.** Shift + New, save, reopen. _Expected:_ the SAMPLE pad intact and the same take (stored in the patch).
+18. **MUTATE spares SAMPLE.** New ×3. _Expected:_ the SAMPLE pad does not move.
+19. **TANPURA.** Family TANPURA. _Expected:_ `Jawari`, `Rate`, `Symp`, `Drift`.
+20. **Record alone.** Record. _Expected:_ REC of the sequence, `pad+Record=SAMPLE`.
+21. **COND.** Clip, hold step + encoder 5 on 1:4. _Expected:_ the step pulses and plays only one bar out of four.
+22. **FILL.** A step on FILL, then hold Shift + Accent. _Expected:_ it plays only during the FILL.
+23. **Freeze the dice.** Two steps on 1:2, one pass, hold Fixed Length + New. _Expected:_ `BAKE: N steps written`.
+24. **MENTAL.** Hold New, ►, pad 5. _Expected:_ 303, sirens, metal; different enough from TEKNO?
+25. **JAZZ.** Hold New, ►►, JAZZ pad. _Expected:_ brushes (BRUSH), a soft ride, congas; no zap.
+26. **SHAPE of an acoustic family.** CLAPS pad, SOURCE 2/4 SHAPE from 0 to 100 %. _Expected:_ clap, snap, shaker, tambourine, one per quarter.
+27. **PROB and RATCH.** Clip, hold step + encoder 4 at 50 %, encoder 7 at x3. _Expected:_ the step plays one time out of two, as three hits.
+28. **8 s take.** MACHINE Smp Len 8 s, hold pad + Record, LENGTH 100 %. _Expected:_ the whole take.
+
+## Pitfalls
+
+- A new ÉPINE is silent: do a GEN first.
+- Levels are set by peaks: BIRDS and THUNDER seem louder.
+- Neighboring families have similar colors on the Push 1.
+- The filter of each sound is in SOURCE 2/4 (RESO) and Note (TONE); with a Model, TONE becomes its cutoff.
+- Record alone = REC; hold a pad before Record to sample.
+- Heavy families (THUNDER, WASP, MANGROVE, EASEL, RAIN, SCREAM): more CPU.
+- Layer B cannot be modulated or locked.

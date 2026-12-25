@@ -1,0 +1,112 @@
+# ATELIER — the ONDE sound made on the Push
+
+**What it is.** A sound workshop in the manner of Serum or Vital, on the ONDE engine: **one sound**, made by **GEN** (a style and a family), moved by **MUTATE**, thrown at random by **LIBERTÉ**, set page by page, wired with **links** (a held source + an encoder), drawn on the pads, played by its sequencer or its arpeggiator, then **sent** to another machine or **rendered** to a sample. No factory presets: every sound comes from a gesture, and the history replays them; your own bank (User) keeps the ones you want.
+
+**The engine.** Three oscillators on 42 tables (16 of them new, and 2 **GEN** tables: additive, formants, FM, harmonic, or the sound itself frozen), your own tables (**USER 1-8**) and a drawn table (**DRAWN**), a **MORPH** between two tables, unison modes (chord, fifth, octave, random, center), eight VLFOs (delay, smoothing), four envelopes, two drawn **curves** (A and B, 16 points), a matrix of 16 links, the **RACINE circuits** as filters (303, LADDER, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LPG, FORMANT, HP24, BP, BELGRAD), six effects in any order, 8 or 16 voices.
+
+**Connecting**: Core hears it without a cable. OUT L / R jacks, LEVEL knob. At the start: a sound drawn by GEN.
+
+## The buttons
+
+| Gesture | What it does |
+| --- | --- |
+| New | MUTATE (its amount: +ATELIER encoder 3) |
+| Shift + New | GEN in the style and family of +ATELIER (encoders 1, 2) |
+| Delete + New | Back to the anchor: the sound of the last GEN, LIBERTÉ, INIT or load; Undo cancels |
+| LIBERTE (button row) | LIBERTÉ: style, family, options drawn, everything more likely |
+| Undo / Shift + Undo | Undo (16 levels) / Redo; sequence edits are included (a held step and all its settings = one entry) |
+| GEN (button row); Shift + GEN | the GEN; its **settings** (GEN page: LIBERTÉ = encoder 8 alone) |
+| Delete + GEN (button row) | **INIT**: a single saw, no filter, no link, no effect |
+| Scene, short tap | **pattern** 1-8 of the rack's page, at the end of the one playing (when stopped: at once) |
+| Hold scene + encoder | a link from this source to this setting (VLFO 1-4, ENV 2, ENV 3, VEL, SND M1; with Shift: VLFO 5-8, ENV 4, RANDOM, NOTE, RND NOTE) |
+| Delete + scene | the pattern emptied (and its sound, except the one playing) |
+| Duplicate + scene | the playing pattern copied there, with its sound; Duplicate + scene + scene = the first to the second |
+| Delete + encoder | all the links to this setting deleted; the setting does not move |
+| Record | the pads are written into the playing pattern; Record again = end; one take = one Undo |
+| Double | the pattern twice as long, copied: 16 → 32 → 64 |
+| Duplicate + step + step | (SEQ) the first step copied onto the next one, with its locks, COND, SLIDE, TIE |
+| In / Out | on the OSC, UNI, VLFO pages: the next oscillator or LFO |
+| Shift + encoder | on Table, Tbl B, Dest and Filter: the next group of the list, with its name |
+| Octave - / + | the keyboard by octaves |
+| Touch strip | amount of Snd M1; it follows once your finger passes over its value, and stays where you leave it; one touch = one Undo |
+| Shift + touch strip | bend, two semitones each way; held notes follow; let go = back |
+| User / Browse | User stores the sound (`USER nn`); Browse opens this list; a loaded sound can be undone with Undo |
+| Device (from ATELIER) | also reaches a Knobs placed next to it, without taking a button in the instrument row |
+
+**Button row under the screen** (no page open): PLAY, SEQ, DRAW, GEN, MUTATE, LIBERTE, SEND, RENDER. With a page open: the eight tabs. **Clip = SEQ** (the open page closes), **Note = PLAY** from SEQ, as on RACINE. An empty step tapped in Clip takes the last note played, brought back into Core's scale if it has changed; nothing played yet = the root.
+
+- **PLAY**: the 64 pads as a keyboard in Core's scale (three degrees per row, like Keys). With the arpeggio on (PAS 2/2), the held keys play the arpeggio.
+- **SEQ**: rows 8-5 = 32 steps (◄ ► = page), rows 4-1 = keyboard. Tap an empty step = the last note played; hold step + keys = its notes (up to 4, a chord); hold step + encoders 1-5 = NOTE, VEL, GATE, PROB, **COND** (1:2, 2:2, 1ST, PRE…, the common list); **hold step + encoder 8 = SLIDE** (ON: the note slides to the next step's note without a new attack, with ONDE's Glide, 80 ms if it is at 0); **hold step + tap a later step = TIE** up to there (the note holds without striking again; same gesture = untied); short tap on a filled step = erased; Delete + step = erased. It plays when Core is running.
+- **Record**: with the clock running, play the pads (PLAY or rows 4-1 of SEQ): each note goes to the nearest step, with its velocity and its length; up to 4 notes per step (a fifth is refused, the screen says so). A note longer than four steps carries on as TIE over the empty steps. You hear what you play, once only: the pattern does not replay the note you have just written. The pattern length does not change: set it beforehand (PAS, or Double). Stopping the clock ends the take, Record stays armed; leaving ATELIER turns it off. When stopped, Record waits for Play. Undo gives back the pattern from before the take; another gesture on the steps in the middle splits the take into two entries.
+- **Double**: the second half is the exact copy of the first (notes, locks, COND, SLIDE, TIE); at 64 it refuses. **Hold Duplicate, one step, another step** = copy; keep tapping to copy elsewhere, ◄ ► changes page in between; each copy = one Undo. Duplicate + scene is still the pattern copy: the two do not mix.
+- **Sequence locks**: hold step + an encoder of an open Device page = this setting locked on this step (8 per step, "L" before the value, the step changes shade), released at the next step; Delete + same gesture = lock removed; Fixed Length + same gesture = condition of the lock. A lock holds even when ATELIER publishes a setting in the middle of a step.
+- **DRAW**: curve A (DRAW again = B); one column = one point, one row = its value; ◄ ► = points 1-8 / 9-16. The curves serve as a VLFO shape, as an envelope (ENV 3, ENV 4) and as a link curve.
+- **DRAW a 3rd time = TABLE**: the **DRAWN** table (last choice of Table). Frames A-D along Pos (encoder 1 FRAME, 2 FRAMES = how many). Encoder 3 VIEW switches the frame to WAVE (16 or 32 points, encoder 4; ◄ ► = the pages of 8) or HARM (harmonics 1-32, one row = 6 dB, bottom row = off). Encoder 5 COPY > = the frame to the next one; 6 FROM = the current shape of OSC 1 at its position; 7, 8 = Table and Pos of OSC 1. You hear it while you draw (OSC 1 moves to DRAWN if it is not there); Undo, the patch and the history keep it.
+- **SEND**: the sound goes to the target of +ATELIER encoder 5 (`Send to`): ALL, CANOPEE, ROSEE, RACINE, SPORE, POLLEN, SOURCE, LISIERE (the whole sound, with its effects) (CANOPEE targets CANOPÉE only). On CANOPÉE / POLLEN / SOURCE it lands on the edited sound of the current layer, which switches to ONDE (`ONDE: LEAD PSY from ATELIER`). On RACINE / SPORE it goes into the ONDE sound (A or B), reduced: the bass keeps its filter, its envelope, its glide and its level. On ROSÉE, the chosen voice switches to the ONDE source with the table, position, fold and symmetry of OSC 1 only (`V3 ONDE: nom from ATELIER`, where `nom` is the sound's name). A USER or DRAWN table travels with the sound (one table per machine, kept in the patch). What the host does not have (RACINE circuits as filters, GEN tables, ATELIER effects) plays its substitute (LADDER, ANALOG, nothing). Undo on the receiving machine brings back its previous sound.
+- **RENDER**: a WAV of the note of encoder 6, as long as encoder 7, in `%LOCALAPPDATA%\Sylve\PushRack\atelier\`. Renders are at the top of the lists of GRAINE (Shift + Browse, scene 3 ATELIER), FORÊT (Shift + Browse, view by machine, group ATELIER) and RÉCOLTE (Shift + Browse), newest first.
+
+## Set the GEN before drawing it
+
+**Shift + GEN** (bottom row, no page open) opens **+ATELIER 2/4 GEN**. The page stays open: set, Shift + New, listen, set again. **LIBERTÉ = encoder 8, alone** (hold Shift + New + encoder 8 still works, it is the same value).
+
+| Encoder | From … to … | What it changes in the next GEN |
+| --- | --- | --- |
+| 1 Mod | 0 to 200 % | number and strength of the modulation links; 0 = no link; above 100, extra links |
+| 2 Speed | slow … fast | the speed of the VLFOs (up to three octaves each way, four divisions if they are synced) |
+| 3 Length | short … long | the envelopes: short and percussive, or long and held |
+| 4 Bright | dark … brt | the filter cutoff |
+| 5 Dirt | clean … dirty | drive, fold, warp, amount of the effects that add dirt |
+| 6 Rich | plain … rich | oscillators, unison, sub, noise |
+| 7 FX | 0 to 200 % | number and MIX of the effects; 0 = none |
+| 8 Liberte | 0 to 100 % | LIBERTÉ |
+
+One click = 5 %, with Shift 1 %; the encoder stops on the normal value. Everything at `normal` and 100 %: the plain GEN, unchanged. The level stays the one set by the GEN. A link to PITCH stays a vibrato of a quarter of a semitone at most.
+
+**+ATELIER 3/4 KEEP**: OSC, FILTER, ENV, MOD, FX on KEEP = this part of the sound stays, the GEN redraws the rest. MOD kept on new oscillators: a link to an oscillator that has become silent moves to OSC 1, a link to its tuning (Semi, Fine) is dropped.
+
+LIBERTÉ (bottom row) and the GENs from Session follow these two pages. They are in the patch, and each step of the history keeps its own: replaying it gives back the same sound.
+
+**INIT** (Delete + Browse, or Delete + GEN of the button row, or the panel menu): to make a sound from scratch. OSC 1 alone as a pure saw, filters OFF, no link, no effect, Sustain at 100 %, no glide, no drift, no unison. The **step locks** of the playing pattern go too (its notes, velocities, SLIDE, TIE and conditions stay); a single Undo gives back the sound and the locks. The MOD 1-4 jacks and the routes stay connected and the screen counts them (`INIT: one saw  (2 MOD still on)`): remove them in MOD > CV IN. The sequence, the USER and DRAWN tables and the GEN settings stay; Undo brings back the previous sound.
+
+## The styles
+
+**+ATELIER, encoder 1 (Style)**: 14 styles. PSY, CHILL, TECHNO, FREE, DARK, AMBIENT each have their color (TECHNO short, dry and tight; DARK low, saturated and long; CHILL warm; AMBIENT slow and wide), then ACID, HOUSE, FUNK, JAZZ, CLASSIC, SWING, LO-FI, TRANCE. Each style has **4 recipes** that the seed draws at each GEN (JAZZ: FM electric piano, vibraphone, organ, soft brass; CLASSIC: strings, woodwinds, church organ, harp; SWING: clarinet, muted trumpet, double bass, vibraphone…). The family (encoder 2) is still the role (register, envelope); the recipe is the instrument. The screen says `GEN LEAD JAZZ EP`. The rack style (Session, hold Shift + New + a pad) finds its own by name: JAZZ, SWING, CLASSIC, FUNK (and DISCO), HOUSE, ACID, TRANCE, LO-FI (trip hop, hip hop). Other genres take the closest neighbor: DNB, HARDTECHNO, HARDTEK and HARDCORE → DARK; IDM → AMBIENT; DOWNTEMPO → LO-FI.
+
+## Device
+
+| Tab | Pages |
+| --- | --- |
+| SOURCE (8) | OSC and UNI (**In / Out = oscillator 1, 2, 3**, written in the title: `OSC 2`), SUB NOISE, FOLD, MORPH, OSC MORE, GEN TABLES, USER (your own tables: 1 Slot, 2 File, 3 RND, 4 Clear) |
+| FILTRE (filter) (3) | FILTER 1, FILTER 2 (the RACINE circuits among the types; F Morph: LP > BP > HP), FILT DRIVE (DrvTyp1, DrvTyp2) |
+| AMPLI (amp) (3) | ENV 1 2, ENV 3, ENV 4 |
+| FX (8) | 1: encoders 1-6 = the effect in each slot, one by one (the whole catalog); Shift + encoder = one family at a time; Delete + encoder = slot emptied; 7 = FX MIX; 2: the MIX of each effect; 3 to 8: the settings of effects 1 to 6 |
+| MOD (6) | MATRIX, VLFO (**In / Out or encoder 8 = LFO 1 to 8**; Shape, Rate, Mode, Fade, Delay, Smooth), MOD, MOD 2, CV IN, CV OUT |
+| PAS (steps) (2) | 1: Length, Rate (1/32 to 1/4), Transp, Pattern (8 patterns, the next one waits for the end); 2 ARP |
+| CURVES (8) | A 1-8, A 9-16, B 1-8, B 9-16, then the time of each point (TA 1-8 … TB 9-16) |
+| +ATELIER (4) | Style, Family, Mut Amt, History (each GEN / MUTATE / LIBERTÉ replayed), Send to, Rnd Key, Rnd Len, Cost (the cost of the sound in % of one core); 2 GEN; 3 KEEP; 4 OPTIONS: A Timed, B Timed, Oversmp |
+
+Hold tab + scene n = its page n. No page open: the first eight ONDE settings (Table, Pos, WarpAmt, Unison, Detune, Cutoff, Reso, Snd M1).
+
+**Shift + encoder on a long list** = the next group, named on the screen (`Dest > FILTER 1: F1 Cut`); to the left, the start of the group then the previous one; without Shift, one by one. **Table** and **Tbl B**: WAVES, VOICES, METAL, FM, STRINGS, DIGITAL, NOISE, USER, GEN DRAWN. **Dest**: OFF, PITCH, OSC 1, 2, 3, SUB NOISE, FILTER 1, 2, MIX, LFO RATE, LINKS, FOLD, MORPH. **Filter**: OFF, ONDE, CIRCUITS. (Source does it too.) Same when locking a step.
+
+The panel editor, with the mouse, keeps one page per oscillator and per pair of LFOs, and follows the Push.
+
+**MATRIX** (MOD, the first page of the tab): 1 Source, 2 the link shown, 3 Dest, 4 Amount, 5 Curve; AUX is on MOD:MOD 2, encoder 5. **Delete + encoder 1, 2, 3 or 4 = the link shown is deleted** (`L5 deleted`), one Undo entry; the links that moved its amount go with it (`L5 deleted, +1 on its amount`). With a SEQ step held: Delete removes the lock. Same gesture on the ONDE MATRIX page of CANOPÉE, POLLEN, SOURCE, RACINE and SPORE.
+
+**Delete + the encoder of a setting** (on any ONDE page, or with no page on the first eight) = all the links to this setting deleted (`Cutoff: 3 links deleted`, or `Cutoff: no link`); the setting does not move, one Undo entry.
+
+**The scene buttons** show the patterns: green = playing, blinking green = waiting, amber = filled, off = empty. Short tap = the pattern and its sound. Held for more than half a second, or as soon as an encoder turns: it is a link, no pattern starts. With Shift: links only. Holding Select shows both (`A3 used`, `VLFO 3`).
+
+**MUTATE and tuning**: a link from a VLFO (or from RANDOM) to PITCH stays a vibrato, a quarter of a semitone at most. A link already set further is neither changed nor increased: turn it down or delete it in MATRIX. Envelopes to PITCH (zaps) stay free.
+
+**USER 1-8** (SOURCE 8): encoder 1 = the slot, 2 = the file (Documents/PushRack/Wavetables folder, then the twelve supplied tables; loaded when the encoder stops), 3 = RND (a random file), 4 = clear. OSC 1 takes the table if no oscillator plays it. Also by right-clicking the panel. A missing file = ANALOG, with no error.
+
+**FILT DRIVE** (FILTRE 3/3): encoder 1 = drive type of filter 1, 2 = of filter 2: SOFT>F (the default), F>SOFT, HARD>F, F>HARD, RECT, DIGI, SHAPE, FUZZ, FOLD, TUBE, STACK (`>F` before the filter, `F>` after). Drive (FILTER 1 / 2, encoder 4) is a percentage, Shift + Drive its fine setting. With the mouse: right-click the Drive of a filter in the panel editor > "Drive type F1" (or F2).
+
+**ARP** (PAS 2/2): 1 Arp on/off, 2 Mode (Up, Down, UpDown, Random, Played, and Chord: ATELIER is polyphonic), 3 Rate (1/4 to 1/32T), 4 Gate, 5 Octaves (1 to 3), 6 Hold, 7 Pattern. It runs on Core's clock and swing (clock stopped: on its own, at Core's tempo). Record writes the keys you play, not the notes of the arpeggio. A pattern set to "dice" is redrawn at each GEN. **With ARP on, the sequence also goes through the arpeggio**: a SEQ step sounds like the same key held on the pads. ARP off, the step plays its plain note.
+
+**The time signature of the rack**: an empty pattern is one bar long in Core's time signature, in 1/16 (12 steps in 3/4 and 6/8, 24 in 12/8). A pattern that exists keeps its length; when the time signature changes while playing, it starts again from step 1 on that bar.
+
+**Session**: its 8 patterns are clips; the rack's GEN and MUTATE (hold a scene + New, + Shift + New) ask it for a sound.
+
+**What it does not have yet**: a LIVE page; a table taken from an imported sample (other than table files).

@@ -1,0 +1,93 @@
+#include "Porte.hpp"
+#include "Robot.hpp"
+#include <common.hpp>
+#include <logger.hpp>
+#include <string.hpp>
+#include <windows.h>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+
+namespace porte {
+namespace {
+struct Door {
+	std::thread thread;
+	std::atomic<bool> quit{false}, over{true};
+	std::mutex lock;
+	std::condition_variable said;
+	std::string ask, answer;
+	bool asked = false, answered = false;
+
+	/// One caller at a time: its text, then "LENGTH\n" and the answer.
+	void serve(std::wstring path) {
+		HANDLE p = CreateNamedPipeW(path.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 1 << 16, 1 << 16, 0, nullptr);
+		if (p == INVALID_HANDLE_VALUE) WARN("Door: not open (%lu)", GetLastError());
+		else INFO("Door open");
+		while (p != INVALID_HANDLE_VALUE && !quit) {
+			if (!ConnectNamedPipe(p, nullptr) && GetLastError() != ERROR_PIPE_CONNECTED) {
+				DisconnectNamedPipe(p);
+				if (!quit) Sleep(20);
+				continue;
+			}
+			std::string text;
+			char b[4096];
+			for (DWORD n = 0; !quit;) {
+				const bool all = ReadFile(p, b, sizeof(b), &n, nullptr);
+				if (!all && GetLastError() != ERROR_MORE_DATA) { text.clear(); break; }
+				text.append(b, n);
+				if (all || text.size() > (1 << 20)) break;
+			}
+			if (!text.empty() && !quit) {
+				std::unique_lock<std::mutex> l(lock);
+				ask = text, asked = true, answered = false;
+				said.wait(l, [&] { return answered || quit; });
+				asked = false;
+				const std::string out = std::to_string(answer.size()) + "\n" + answer;
+				l.unlock();
+				for (size_t at = 0; at < out.size() && !quit;) {
+					DWORD n = 0;
+					if (!WriteFile(p, out.data() + at, DWORD(std::min<size_t>(out.size() - at, 1 << 15)), &n, nullptr)) break;
+					at += n;
+				}
+				if (!quit) FlushFileBuffers(p);
+			}
+			DisconnectNamedPipe(p);
+		}
+		if (p != INVALID_HANDLE_VALUE) CloseHandle(p);
+		over = true;
+	}
+};
+Door door;
+bool open = false, busy = false;
+}  // namespace
+
+void close() {
+	if (!open) return;
+	{ std::lock_guard<std::mutex> l(door.lock); door.quit = true, door.answer.clear(); }
+	door.said.notify_all();
+	while (!door.over) CancelSynchronousIo(reinterpret_cast<HANDLE>(door.thread.native_handle())), Sleep(5);
+	door.thread.join();
+	open = false;
+	INFO("Door closed");
+}
+void step(bool wanted, const std::string& name) {
+	if (busy) return;  // a command plays: it steps the window itself
+	if (!wanted) return close();
+	if (!open) {
+		door.quit = false, door.over = false, door.asked = door.answered = false, open = true;
+		door.thread = std::thread([path = rack::string::UTF8toUTF16("\\\\.\\pipe\\" + name)] { door.serve(path); });
+	}
+	std::string text;
+	{
+		std::lock_guard<std::mutex> l(door.lock);
+		if (!door.asked || door.answered) return;
+		text = door.ask;
+	}
+	busy = true;
+	const std::string out = robot::live(text);
+	busy = false;
+	{ std::lock_guard<std::mutex> l(door.lock); door.answer = out, door.answered = true; }
+	door.said.notify_all();
+}
+}  // namespace porte

@@ -1,0 +1,30 @@
+# Machines added, played, taken away, brought back by Undo; sessions opened over one another: what the memory does.
+haut Foret
++Shift
+New
+-Shift
+Play
+attendre 1000
+memoire
+fois 6
+ajouter Canopee
+ajouter Brume
+ajouter Graine
+attendre 400
+enlever Graine
+enlever Brume
+enlever Canopee
+attendre 200
+memoire
+fin
+sauver a.vcv
+fois 4
+neuve
+attendre 300
+ouvrir a.vcv
+attendre 600
+memoire
+fin
+ecran
+son
+charge

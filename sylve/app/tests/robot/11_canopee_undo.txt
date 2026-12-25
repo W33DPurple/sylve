@@ -1,0 +1,393 @@
+# CANOPEE: the settings of playing have their Undo and their Redo; an Undo of something else leaves them where the hand put them.
+haut Canopee
+Note
+attendre 300
+dire Master
+Device
++bas 6
+scene 0
+-bas 6
+attendre 60
+photo a
+enc 1 -6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire Layout
+Device
++bas 6
+scene 1
+-bas 6
+attendre 60
+photo a
+enc 3 6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire Voicing
+Device
++bas 6
+scene 1
+-bas 6
+attendre 60
+photo a
+enc 4 6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire Flavour
+Device
++bas 6
+scene 1
+-bas 6
+attendre 60
+photo a
+enc 5 6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire V.Lead
+Device
++bas 6
+scene 1
+-bas 6
+attendre 60
+photo a
+enc 6 -6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire RackNrg
+Device
++bas 6
+scene 1
+-bas 6
+attendre 60
+photo a
+enc 7 6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire Energy
+Device
++bas 6
+scene 1
+-bas 6
+attendre 60
+photo a
+enc 8 6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire Latch, a l'ecran
+enc 2 3
+attendre 100
+photo a
+attendu ecran ON
+Undo
+attendre 100
+attendu ecran OFF
++Shift
+Undo
+-Shift
+attendre 100
+attendu ecran ON
+Undo
+attendre 100
+dire les touches de Note
+Note
+dire VOICING, touche
+photo a
+bas 2
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire FLAVOUR, touche
+photo a
+bas 3
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire coupure, horloge arretee
+Track
++Mute
+bas 0
+-Mute
+Note
+attendre 2500
+ecran
+attendu ecran MUTE
+Undo
+attendre 2500
+attendu ecran pas MUTE
++Shift
+Undo
+-Shift
+attendre 2500
+attendu ecran MUTE
+dire un Undo d'autre chose laisse la coupure
+Device
++bas 6
+scene 0
+-bas 6
+enc 1 -6
+Note
+Undo
+attendre 2500
+ecran
+attendu ecran MUTE
+Undo
+attendre 2500
+attendu ecran pas MUTE
+dire coupure sur la mesure, puis Undo sur la mesure
+bpm 140
+lecture 1
+mesures 1
+Track
++Mute
+bas 0
+-Mute
+Note
+attendre 2500
+mesures 1
+attendu ecran MUTE
+Undo
+mesures 2
+attendre 2500
+attendu ecran pas MUTE
+lecture 0
+dire Energy d'EPINE : Undo puis Redo
+ajouter Epine
+haut Epine
+Device
++bas 4
+scene 0
+-bas 4
+attendre 60
+photo a
+enc 1 8
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+haut Canopee
+dire LFO Lev
+Device
++bas 4
+scene 0
+-bas 4
+attendre 60
+photo a
+enc 2 6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire Arp<Lnk
+Device
++bas 5
+scene 2
+-bas 5
+attendre 60
+photo a
+enc 7 -6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+haut Chant
+dire CHANT Vowel
+Device
++bas 0
+scene 0
+-bas 0
+attendre 60
+photo a
+enc 6 4
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire CHANT Sing
+Device
++bas 0
+scene 0
+-bas 0
+attendre 60
+photo a
+enc 7 4
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a
+dire CHANT Energy
+Device
++bas 0
+scene 0
+-bas 0
+attendre 60
+photo a
+enc 8 6
+attendre 100
+attendu change a
+photo b
+Undo
+attendre 100
+attendu egal a
++Shift
+Undo
+-Shift
+attendre 100
+attendu egal b
+Undo
+attendre 100
+attendu egal a

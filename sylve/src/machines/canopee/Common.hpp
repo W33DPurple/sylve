@@ -1,0 +1,278 @@
+#pragma once
+// CANOPÉE — the common page: eight encoders that mean the same on every engine.
+//
+//   1 Cutoff   2 Reso   3 Env Amt   4 Attack   5 Decay   6 Sustain   7 Release   8 LFO Rate
+//
+// Why these eight: a pad, a pluck and a lead are shaped first by the filter
+// (where it opens, how it rings, how far its envelope takes it) and by the
+// loudness envelope; the LFO rate is what makes a pad breathe. Each engine's
+// table below names the REAL params each one writes (the ids of its
+// instrument's Rack params, those of its Device pages), so turning the common
+// Cutoff moves the native cutoff, and the native page shows it moved: there is
+// no copy, no macro. Where an engine has a separate filter envelope, Attack,
+// Decay, Sustain and Release move it together with the loudness one (the
+// loudness envelope is the value shown). Where an engine has nothing of the
+// kind the slot is empty and the display says `--`: the DX7 has no filter, the
+// CZ-101 has eight-step envelopes and a DCW in place of a filter, the Solina has
+// a CRESCENDO (its attack) and a SUSTAIN (its release) and nothing else.
+//
+// A target may be `invert`ed: on the DX7 a higher EG rate is a faster stage,
+// so more Attack turns the six RATE 1 down.
+//
+// The detune of a layer (the Layers page) is the engine's own master tune,
+// where it has one: CANOPÉE has no pitch of its own.
+#include "../../core/FmtValue.hpp"  // (corr surface) one way to write a value
+#include "Hosts.hpp"
+
+namespace canopee {
+
+enum CommonSlot { C_CUTOFF, C_RESO, C_ENVAMT, C_ATTACK, C_DECAY, C_SUSTAIN, C_RELEASE, C_LFO, C_COUNT };
+constexpr const char* kCommonLabels[C_COUNT] = {"Cutoff", "Reso", "Env Amt", "Attack", "Decay", "Sustain", "Release", "LFORate"};
+
+constexpr int kMaxTargets = 6;
+struct Target {
+	int16_t param;
+	bool invert;
+};
+struct Slot {
+	int count;
+	Target t[kMaxTargets];
+};
+struct CommonMap {
+	Slot slot[C_COUNT];
+	int detune;  // the engine's master tune, -1 = none
+};
+
+constexpr Slot none() { return Slot{0, {}}; }
+constexpr Slot one(int a) { return Slot{1, {{static_cast<int16_t>(a), false}}}; }
+constexpr Slot two(int a, int b) { return Slot{2, {{static_cast<int16_t>(a), false}, {static_cast<int16_t>(b), false}}}; }
+/// The same stage of the six operators of the DX7 (`which`: fm7::OP_RATE + n or
+/// fm7::OP_LEVEL + n).
+constexpr Slot sixOps(int which, bool invert) {
+	return Slot{6,
+		{{static_cast<int16_t>(0 * fm7::OP_PARAMS + which), invert}, {static_cast<int16_t>(1 * fm7::OP_PARAMS + which), invert},
+		 {static_cast<int16_t>(2 * fm7::OP_PARAMS + which), invert}, {static_cast<int16_t>(3 * fm7::OP_PARAMS + which), invert},
+		 {static_cast<int16_t>(4 * fm7::OP_PARAMS + which), invert}, {static_cast<int16_t>(5 * fm7::OP_PARAMS + which), invert}}};
+}
+
+// The ids are those of each instrument's Rack params (see its Device pages in
+// machines/<name>/Push<X>.hpp). tests/test_canopee.cpp checks every one against
+// the name its own page gives it.
+constexpr CommonMap kCommon[E_COUNT] = {
+	// Juno-106: one envelope for the VCF and the VCA.
+	{{one(6), one(7), one(8), one(12), one(13), one(14), one(15), one(0)}, pushjuno::device::kTune},
+	// Prophet-5: AMPLIFIER envelope, then FILTER envelope.
+	{{one(16), one(17), one(18), two(24, 20), two(25, 21), two(26, 22), two(27, 23), one(32)}, 49},
+	// Jupiter-8: ENV-2 (the VCA's), then ENV-1.
+	{{one(16), one(17), one(19), two(28, 24), two(29, 25), two(30, 26), two(31, 27), one(35)}, 47},
+	// PPG Wave 2.2: envelope 2 (loudness), then envelope 1 (filter and waves).
+	{{one(3), one(4), one(5), two(12, 8), two(13, 9), two(14, 10), two(15, 11), one(18)}, 56},
+	// DX7: no filter; the stages of the six operator envelopes.
+	{{none(), none(), none(), sixOps(fm7::OP_RATE + 0, true), sixOps(fm7::OP_RATE + 1, true), sixOps(fm7::OP_LEVEL + 2, false),
+	  sixOps(fm7::OP_RATE + 3, true), one(fm7::PARAM_LFO_SPEED)},
+	 fm7::PARAM_MASTER_TUNE},
+	// Polysix: one envelope; MG FREQ.
+	{{one(2), one(3), one(4), one(9), one(10), one(11), one(12), one(6)}, 46},
+	// Solina: CRESCENDO is its attack, SUSTAIN its release.
+	{{none(), none(), none(), one(pushsolina::P_CRESCENDO), none(), none(), one(pushsolina::P_SUSTAIN), none()}, pushsolina::P_TUNING},
+	// Virus B: AMP envelope, then FILTER envelope; LFO 1.
+	{{one(16), one(17), one(18), two(32, 24), two(33, 25), two(34, 26), two(36, 28), one(64)}, -1},
+	// JP-8000: amplifier envelope, then filter envelope; LFO 1.
+	{{one(16), one(17), one(19), two(28, 24), two(29, 25), two(30, 26), two(31, 27), one(36)}, -1},
+	// CZ-101: no filter, no ADSR (eight-step envelopes); the vibrato rate.
+	{{none(), none(), none(), none(), none(), none(), none(), one(10)}, 134},
+	// PS-3100: EXPAND is its envelope on the filters; RELEASE is a switch (its page).
+	{{one(0), one(1), one(2), one(4), one(5), one(6), none(), one(31)}, 20},
+	// Mono/Poly: VCA envelope, then VCF envelope; MG1.
+	{{one(0), one(1), one(2), two(8, 4), two(9, 5), two(10, 6), two(11, 7), one(41)}, 31},
+	// Nord Lead 2: amplifier envelope, then filter envelope; LFO 1.
+	{{one(9), one(10), one(11), two(20, 16), two(21, 17), two(22, 18), two(23, 19), one(28)}, 50},
+	// (2026-11-17, SONS2) Tine EP and Reed EP: the amp's TONE, the BARK / GROWL, the
+	// HAMMER (velocity -> brightness), no attack (a hammer), DECAY, no sustain
+	// (a struck note), the damper's RELEASE, the tremolo's rate.
+	{{one(keys::EPP_TONE), one(keys::EPP_BARK), one(keys::EPP_HAMMER), none(), one(keys::EPP_DECAY), none(), one(keys::EPP_RELEASE),
+	  one(keys::EPP_TREMRATE)},
+	 keys::EPP_TUNE},
+	{{one(keys::EPP_TONE), one(keys::EPP_BARK), one(keys::EPP_HAMMER), none(), one(keys::EPP_DECAY), none(), one(keys::EPP_RELEASE),
+	  one(keys::EPP_TREMRATE)},
+	 keys::EPP_TUNE},
+	// Tonewheel Organ: TONE; Reso = the upper drawbars together (2 2/3' .. 1': the
+	// bite of the registration); the key CLICK; the percussion's decay; Sustain =
+	// the body (16' and 5 1/3' together); the scanner's speed. So MUTATE and GEN
+	// move the registration as they move a filter elsewhere.
+	{{one(keys::OGP_TONE), Slot{5, {{keys::OGP_DRAW0 + 4, false}, {keys::OGP_DRAW0 + 5, false}, {keys::OGP_DRAW0 + 6, false},
+	                                {keys::OGP_DRAW0 + 7, false}, {keys::OGP_DRAW0 + 8, false}}},
+	  one(keys::OGP_CLICK), none(), one(keys::OGP_PERCDECAY), two(keys::OGP_DRAW0 + 0, keys::OGP_DRAW0 + 1), none(), one(keys::OGP_SCAN)},
+	 keys::OGP_TUNE},
+	// Choir (SONS2 voix): BRIGHT, SHARP, its envelope, VIB RATE; no tune of its own.
+	{{one(choir::P_BRIGHT), one(choir::P_SHARP), none(), one(choir::P_ATTACK), one(choir::P_DECAY), one(choir::P_SUSTAIN), one(choir::P_RELEASE), one(choir::P_VIB_RATE)}, -1},
+	// (2026-11-17, SONS3) Chiptune: no filter but the console's output (TONE), no
+	// resonance, no filter envelope; the volume by the frame; the vibrato's rate.
+	{{one(synths::chip::CP_TONE), none(), none(), one(synths::chip::CP_ATTACK), one(synths::chip::CP_DECAY), one(synths::chip::CP_SUSTAIN),
+	  one(synths::chip::CP_RELEASE), one(synths::chip::CP_VIBRATE)},
+	 synths::chip::CP_TUNE},
+	// Hoover: its filter and its one envelope; the PWM's rate.
+	{{one(synths::hoover::HP_CUTOFF), one(synths::hoover::HP_RESO), one(synths::hoover::HP_ENVAMT), one(synths::hoover::HP_ATTACK),
+	  one(synths::hoover::HP_DECAY), one(synths::hoover::HP_SUSTAIN), one(synths::hoover::HP_RELEASE), one(synths::hoover::HP_PWMRATE)},
+	 synths::hoover::HP_TUNE},
+	// (SONS3) Bowed: Bright, Wood (the body), Accent (the velocity's bite), Attack, Ring (the pizz),
+	// Speed (the bow held), Release, Vib Rate.
+	{{one(bowed::P_BRIGHT), one(bowed::P_WOOD), one(bowed::P_ACCENT), one(bowed::P_ATTACK), one(bowed::P_RING), one(bowed::P_SPEED),
+	  one(bowed::P_RELEASE), one(bowed::P_VIB_RATE)},
+	 bowed::P_TUNE},
+	// (SONS3) Winds: Bright, Embouch (the reed, the lips), Tongue, Attack, no decay, Breath, Release, Vib Rate.
+	{{one(winds::P_BRIGHT), one(winds::P_EMBOUCH), one(winds::P_TONGUE), one(winds::P_ATTACK), none(), one(winds::P_BREATH),
+	  one(winds::P_RELEASE), one(winds::P_VIB_RATE)},
+	 winds::P_TUNE},
+	// (2026-11-18, SONS4) Piano: TONE and the LID; Reso = the open strings; Env
+	// Amt = the hammers' hardness; no attack nor sustain (a struck string, the
+	// pedal stays the player's); DECAY, the dampers' RELEASE; no LFO.
+	{{two(cordes::piano::PP_TONE, cordes::piano::PP_LID), one(cordes::piano::PP_RESONANCE), one(cordes::piano::PP_HARDNESS), none(),
+	  one(cordes::piano::PP_DECAY), none(), one(cordes::piano::PP_RELEASE), none()},
+	 cordes::piano::PP_TUNE},
+	// Plucked strings: TONE; Reso = the BODY; Env Amt = the PICK; DECAY, RELEASE.
+	{{one(cordes::pluck::PL_TONE), one(cordes::pluck::PL_BODY), one(cordes::pluck::PL_PICK), none(), one(cordes::pluck::PL_DECAY), none(),
+	  one(cordes::pluck::PL_RELEASE), none()},
+	 cordes::pluck::PL_TUNE},
+	// Mallets: BRIGHT; Reso = the TUBE; Env Amt = the mallet's HARDNESS; DECAY,
+	// the dampers' RELEASE; the LFO = the vibraphone's motor.
+	{{one(cordes::mallet::MP_BRIGHT), one(cordes::mallet::MP_TUBE), one(cordes::mallet::MP_HARDNESS), none(), one(cordes::mallet::MP_DECAY),
+	  none(), one(cordes::mallet::MP_RELEASE), one(cordes::mallet::MP_TREMRATE)},
+	 cordes::mallet::MP_TUNE},
+	// (2026-11-19, réanalyse 3) Drones: BRIGHT (how hard the reeds are blown); Reso = the BODY;
+	// Env Amt = the WHISTLE (the overtone); ATTACK; no decay nor sustain (a reed holds);
+	// RELEASE; the LFO = the bellows (PUMP RATE).
+	{{one(drones::P_BRIGHT), one(drones::P_BODY), one(drones::P_WHISTLE), one(drones::P_ATTACK), none(), none(), one(drones::P_RELEASE),
+	  one(drones::P_PUMP_RATE)},
+	 drones::P_TUNE},
+	// (2026-11-23, lot v2 moteurs) Vector: its four-pole filter, both envelopes
+	// together (the loudness one shown); the LFO = the MOTION's rate.
+	{{one(vecsyn::P_CUTOFF), one(vecsyn::P_RESO), one(vecsyn::P_ENVAMT), two(vecsyn::P_ATTACK, vecsyn::P_FATTACK),
+	  two(vecsyn::P_DECAY, vecsyn::P_FDECAY), two(vecsyn::P_SUSTAIN, vecsyn::P_FSUSTAIN), two(vecsyn::P_RELEASE, vecsyn::P_FRELEASE),
+	  one(vecsyn::P_MOT_RATE)},
+	 vecsyn::P_TUNE},
+	// Additive: Cutoff = the brightness (SLOPE upside down: more = brighter); Reso =
+	// the formant's narrowness (WIDTH upside down); Env Amt = the spectral envelope;
+	// its envelope; the LFO = the formant's SWEEP RT.
+	{{Slot{1, {{static_cast<int16_t>(addpoly::P_SLOPE), true}}}, Slot{1, {{static_cast<int16_t>(addpoly::P_WIDTH), true}}},
+	  one(addpoly::P_SPECENV), one(addpoly::P_ATTACK), one(addpoly::P_DECAY), one(addpoly::P_SUSTAIN), one(addpoly::P_RELEASE),
+	  one(addpoly::P_SWEEPRT)},
+	 addpoly::P_TUNE},
+	// Poly SEM: the SEM's filter, ENV 1 (the VCA's, shown) with ENV 2 (the VCF's); its LFO.
+	{{one(polysem::P_CUTOFF), one(polysem::P_RESO), one(polysem::P_ENVAMT), two(polysem::P_ATTACK, polysem::P_FATTACK),
+	  two(polysem::P_DECAY, polysem::P_FDECAY), two(polysem::P_SUSTAIN, polysem::P_FSUSTAIN), two(polysem::P_RELEASE, polysem::P_FRELEASE),
+	  one(polysem::P_LFORATE)},
+	 polysem::P_TUNE},
+	// CS-80: Cutoff = the two low-pass filters together; Reso = their resonances; Env
+	// Amt = AL (the filter envelope's attack level); Attack (the filter's with it),
+	// Decay, Sustain, Release; the LFO = the sub-oscillator's VIB RATE.
+	{{two(cs80::P_ILPF, cs80::P_IILPF), two(cs80::P_IRESO, cs80::P_IIRESO), one(cs80::P_AL), two(cs80::P_ATTACK, cs80::P_FATTACK),
+	  two(cs80::P_DECAY, cs80::P_FDECAY), one(cs80::P_SUSTAIN), two(cs80::P_RELEASE, cs80::P_FRELEASE), one(cs80::P_VIBRATE)},
+	 cs80::P_TUNE},
+	// (v3 POLLEN) Grains: its low-pass; Env Amt = nothing (the cloud has no filter
+	// envelope); the envelope of a key; the LFO = the DRIFT of the position.
+	{{one(pollen::P_CUTOFF), one(pollen::P_RESO), none(), one(pollen::P_ATTACK), one(pollen::P_DECAY), one(pollen::P_SUSTAIN),
+	  one(pollen::P_RELEASE), one(pollen::P_DRIFTRT)},
+	 pollen::P_TUNE},
+	// (v3 SOURCE) VP-330: Cutoff = the tone after the bank; Reso = nothing; Env Amt =
+	// nothing; the carrier's envelope; no LFO (the ensemble's are fixed, as the VP-330's).
+	{{one(srcvox::vocod::P_CUTOFF), none(), none(), one(srcvox::vocod::P_ATTACK), one(srcvox::vocod::P_DECAY),
+	  one(srcvox::vocod::P_SUSTAIN), one(srcvox::vocod::P_RELEASE), none()},
+	 srcvox::vocod::P_TUNE},
+	// Speak: Cutoff = the TONE after the toy; its attack and release (a word is said to its end).
+	{{one(srcvox::speak::P_TONE), none(), none(), one(srcvox::speak::P_ATTACK), none(), none(), one(srcvox::speak::P_RELEASE), none()},
+	 srcvox::speak::P_TUNE},
+	// Harmonizer: the tone; the envelope of a key.
+	{{one(srcvox::harmo::P_CUTOFF), none(), none(), one(srcvox::harmo::P_ATTACK), one(srcvox::harmo::P_DECAY),
+	  one(srcvox::harmo::P_SUSTAIN), one(srcvox::harmo::P_RELEASE), none()},
+	 srcvox::harmo::P_TUNE},
+	// (lot 0312) Wave Terrain: its low-pass; Env Amt = the envelope on the orbit's
+	// SIZE (the brightness); its envelope; the LFO = the surface's ROTATE.
+	{{one(terrain::P_CUTOFF), one(terrain::P_RESO), one(terrain::P_ENVSIZE), one(terrain::P_ATTACK), one(terrain::P_DECAY),
+	  one(terrain::P_SUSTAIN), one(terrain::P_RELEASE), one(terrain::P_ROTATE)},
+	 terrain::P_TUNE},
+	// (lot 1412) Onde: filter 1; Env Amt = ENV 2 on it; ENV 1 (the amp; ENV 2 apart:
+	// the anchor of MUTATE gives back exactly what it moved); the LFO = LFO 1.
+	{{one(onde::filtP(0, onde::FP_CUTOFF)), one(onde::filtP(0, onde::FP_RESO)), one(onde::filtP(0, onde::FP_ENVAMT)),
+	  one(onde::envP(0, 0)), one(onde::envP(0, 1)), one(onde::envP(0, 2)), one(onde::envP(0, 3)), one(onde::lfoP(0, onde::LF_RATE))},
+	 onde::P_TUNE},
+	// (lot 2412 moteurs) TX81Z, no filter: Cutoff = the INDEX (the brightness of FM), Reso =
+	// the FEEDBACK, Env Amt = the envelope on the index; both envelopes; the vibrato's rate.
+	{{one(tx81z::P_INDEX), one(tx81z::P_FEEDBACK), one(tx81z::P_ENVIDX), one(tx81z::P_ATTACK), two(tx81z::P_DECAY, tx81z::P_MDECAY),
+	  one(tx81z::P_SUSTAIN), one(tx81z::P_RELEASE), one(tx81z::P_LFORATE)},
+	 tx81z::P_TUNE},
+	// Farfisa: BRIGHT; no resonance; Env Amt = the percussion, Decay its length; ATTACK,
+	// RELEASE; a key held holds (no sustain); the LFO = the vibrato's rate.
+	{{one(farfisa::P_BRIGHT), none(), one(farfisa::P_PERC), one(farfisa::P_ATTACK), one(farfisa::P_PERCDEC), none(), one(farfisa::P_RELEASE),
+	  one(farfisa::P_VIBRATE)},
+	 farfisa::P_TUNE},
+	// (2026-12-25) Rarities: what its six instruments share.
+	{{one(rare::P_CUTOFF), one(rare::P_RESO), one(rare::P_ENVAMT), one(rare::P_ATTACK), one(rare::P_DECAY), one(rare::P_SUSTAIN),
+	  one(rare::P_RELEASE), one(rare::P_LFORATE)},
+	 rare::P_TUNE},
+	// (lot 2412 moteurs 3) Scanned, no filter: Cutoff = BRIGHT, Reso = the hand that stirs,
+	// Env Amt = the velocity's push on the string; the envelope; the vibrato's rate.
+	{{one(scannedpoly::P_BRIGHT), one(scannedpoly::P_STIR), one(scannedpoly::P_HIT), one(scannedpoly::P_ATTACK), one(scannedpoly::P_DECAY),
+	  one(scannedpoly::P_SUSTAIN), one(scannedpoly::P_RELEASE), one(scannedpoly::P_LFORATE)},
+	 scannedpoly::P_TUNE},
+	// (2026-12-25, moteurs 4) Eighties: what its five instruments share.
+	{{one(eighty::P_CUTOFF), one(eighty::P_RESO), one(eighty::P_ENVAMT), one(eighty::P_ATTACK), one(eighty::P_DECAY), one(eighty::P_SUSTAIN),
+	  one(eighty::P_RELEASE), one(eighty::P_LFORATE)},
+	 eighty::P_TUNE},
+	// (2026-12-25, moteurs 5) Digital: what its eight chips share.
+	{{one(digital::P_CUTOFF), one(digital::P_RESO), one(digital::P_ENVAMT), one(digital::P_ATTACK), one(digital::P_DECAY), one(digital::P_SUSTAIN),
+	  one(digital::P_RELEASE), one(digital::P_LFORATE)},
+	 digital::P_TUNE},
+};
+
+inline bool commonMapped(int engine, int slot) { return kCommon[engine].slot[slot].count > 0; }
+
+/// The value the common control shows: its first target as a dial, 0.0-10.0
+/// over its travel (upside down for an inverted one), or "--".
+inline void commonValue(const Host& h, int slot, char* buf, size_t size) {
+	const Slot& s = kCommon[h.engine].slot[slot];
+	if (s.count == 0) {
+		std::snprintf(buf, size, "--");
+		return;
+	}
+	// (corr2 onde, O8, G25) an engine with its own words (ONDE: Hz, oct, ms) writes the
+	// common control as its own page writes the same setting: one notation, not two
+	if (!s.t[0].invert && h.paramText(s.t[0].param, buf, size))
+		return;
+	float n = h.norm(s.t[0].param);
+	if (s.t[0].invert)
+		n = 1.f - n;
+	core::fmtValue(core::FMT_PCT, n, buf, size);  // (corr surface, B4) a percent, as the engine's pages (was 0.0-10.0)
+}
+
+/// A turn of the common control: each target moves by the encoder law of the
+/// instruments (2 % of its travel per step, a tenth with Shift), in its own
+/// range; a stepped one by one position at least.
+constexpr float kCutoffFloor = 0.2f;
+inline void commonTurn(Host& h, int slot, int delta, bool fine) {
+	const Slot& s = kCommon[h.engine].slot[slot];
+	for (int i = 0; i < s.count; i++) {
+		int id = s.t[i].param;
+		int d = s.t[i].invert ? -delta : delta;
+		float span = h.hi[id] - h.lo[id];
+		// (crash test, 17/11) Cutoff: the first 20 % of every native cut-off is
+		// silent (-75 to -35 dB on the Juno): the common encoder travels from
+		// there to the top in its 50 steps and stops there going down. A sound
+		// set lower (its own page, a preset) keeps its value until turned up
+		// (its first step up lands on the floor).
+		const bool floored = slot == C_CUTOFF && !h.stepped(id) && span > 0.f && !s.t[i].invert;
+		const float floor = h.lo[id] + kCutoffFloor * span;
+		float travel = floored ? h.hi[id] - floor : span;
+		float step = travel * 0.02f * static_cast<float>(d) * (fine ? 0.1f : 1.f);
+		if (h.stepped(id) && std::fabs(step) < 1.f)
+			step = d > 0 ? 1.f : -1.f;
+		float was = h.get(id), to = was + step;
+		if (floored && d < 0 && to < floor)
+			to = was < floor ? was : floor;
+		else if (floored && d > 0 && was < floor)
+			to = floor;  // set lower: the first step up lands where it is heard
+		h.set(id, to);
+	}
+}
+
+}  // namespace canopee

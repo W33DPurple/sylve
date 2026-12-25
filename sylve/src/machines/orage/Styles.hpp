@@ -1,0 +1,320 @@
+#pragma once
+// ORAGE — (2026-11-23, v2 styles melo) THE TRANSITIONS OF A STYLE, written by
+// GEN into a slot of Clip. Pure C++17, nothing allocated, no Rack header
+// (tests/test_v2_styles_melo.cpp).
+//
+//   Shift + New held + a pad of row 1   GEN: a transition of style n of the
+//                                       page shown, into the slot edited
+//                                       (T1-T16, Clip), one entry of Undo
+//   Shift + New held + Left / Right     the page of styles (core/StylePages.hpp)
+//
+// What a style writes is the gesture its music uses at the end of a phrase,
+// drawn from the seed (the same seed, the same transition): which effects (two
+// to choose from at each move), when they come in (a beat sooner or later),
+// how deep, over four or eight bars, the landing (an impact on the downbeat
+// after) or not, the strip's ENERGY rising or falling with it:
+//   TRIBE      the high-pass opening, the eighths then the sixteenths repeated, a dub echo thrown
+//   TEKNO      the low-pass closing and driven, the sixteenths repeated on the last bar
+//   HARDTEK    the high-pass, the roll 1/16 then 1/32, crushed, the low end killed on the last beat
+//   HARDTECHNO the rumble of the reverb swelling, the kick out (KILL LO) for two bars, noise rising
+//   HARDCORE   the fuzz, the pitch rising, the stutter of the last bar, a gap before the drop
+//   GOA        the 303 opening of the low-pass, the trance gate, the noise riser, KILL LO before the drop
+//   FULL-ON    the high-pass and the pitch rising together, the sixteenths of the last two beats
+//   DARKPSY    the scream swelling, the comb, the last bar backwards, a sub drop on the landing
+//   FOREST     the comb, glitches here and there, a delay thrown, the thirty-seconds of the last beat
+//   HI-TECH    the thirty-seconds of the last bar, the pitch up, glitches, the high-pass
+//   PSYCHILL   the dub echo thrown, the wash, the low-pass half closed: a breakdown (energy down)
+//   AMBIENT    the freeze, the shimmer and the reverb swelling, no landing
+//   DOWNTEMPO  the radio, the delay, half speed on the last bar, the tape stops
+//   MENTAL     (lot 0812D) the 303's low-pass opening, the scream swelling, the 32nds of the last beat, KILL LO
+//   ACIDCORE   (lot 0812D) driven harder and harder, the pitch rising, the stutter of the last bar, a gap
+//   DUB        (lot 1212) the echo thrown and the spring, the high-pass opening, the low end out, no landing
+//   TECHNO     (lot 1212) the low-pass slowly opening over eight bars, the reverb's rumble, the kick out, a pump
+//   PROG       (lot 1212) the progressive psy: a long low-pass opening, the delay, a soft riser, no pause
+//   FREE       (lot 1212) no genre: any effect at each move (LIBERTE 50 % at least)
+//   (lot2012 orage2) the genres that fell on DOWNTMPO (FUNK, HIPHOP, IDM, DNB, JAZZ, SWING) or
+//   TRIBE (AFRO, HOUSE through TECHNO) have their own, after FREE (a style saved keeps its number):
+//   HOUSE      the long high-pass, the delay on the beats, a soft noise rise, a light pump (AFRO, DISCO's neighbour)
+//   SWING      the vinyl wow, the eighths repeated (swung with Core), a short tape stop, no landing
+//   FUNK       the wah, a delay thrown, the sixteenths of the last beats, a gap before the one
+//   HIPHOP     the radio, crushed, the echo thrown, half speed or the tape stop at the end, no landing
+//   IDM        glitches and stutters, the sample rate falling, the comb, the last bar backwards
+//   JAZZ       no riser: the room growing, the low-pass, a touch of wow, an echo at the end (CLASSIC stays AMBIENT)
+//   DNB        the high-pass, the noise rising, the sixteenths then the 32nds, the kick out on the last beat
+// The slot is a slot as the hand draws or records it: PLAY, LAND, the curves
+// in Clip, MUTATE nothing more (its lanes are edited by hand after).
+#include "../../core/StylePages.hpp"
+#include "Params.hpp"
+#include "../../core/Liberty.hpp"  // (lot 1212 styles)
+
+#include <cstdint>
+
+namespace orage {
+namespace styles {
+
+enum Style { TS_TRIBE, TS_TEKNO, TS_HARDTEK, TS_HARDTECHNO, TS_HARDCORE, TS_GOA, TS_FULLON, TS_DARKPSY,
+             TS_FOREST, TS_HITECH, TS_PSYCHILL, TS_AMBIENT, TS_DOWNTEMPO,
+             TS_MENTAL, TS_ACIDCORE,  // (lot 0812D mental) at the end: a style saved keeps its number
+             TS_DUB, TS_TECHNO, TS_PROG, TS_FREE,  // (lot 1212 styles) at the end too
+             TS_HOUSE, TS_SWING, TS_FUNK, TS_HIPHOP, TS_IDM, TS_JAZZ, TS_DNB,  // (lot2012 orage2) at the end too
+             TS_COUNT };
+constexpr const char* kStyleNames[TS_COUNT] = {"TRIBE", "TEKNO", "HARDTEK", "HRDTECHN", "HARDCORE", "GOA", "FULL-ON",
+                                               "DARKPSY", "FOREST", "HI-TECH", "PSYCHILL", "AMBIENT", "DOWNTMPO",
+                                               "MENTAL", "ACIDCORE", "DUB", "TECHNO", "PROG", "FREE",
+                                               "HOUSE", "SWING", "FUNK", "HIPHOP", "IDM", "JAZZ", "DNB"};  // (lot2012 orage2)
+
+/// How a lane moves over its span (sixteenths of the slot, `from` .. `to`).
+enum Shape : uint8_t {
+	SH_RAMP,   // from `lo` up (or down) to `hi`, then off
+	SH_HOLD,   // `hi` all along, then off
+	SH_PULSE,  // `hi` one `period` (sixteenths) in two, then off
+	SH_KEEP,   // `hi` from `from` to the end of the slot (a riser, a kill before the drop)
+};
+/// A move: one of two effects (the second: -1 = always the first), its
+/// shape, where it lies (fractions of the slot, 0..1), how deep.
+struct Move {
+	int8_t fx, alt;
+	uint8_t shape;
+	float from, to;
+	float lo, hi;
+	uint8_t period;  // SH_PULSE: sixteenths on, as many off
+};
+constexpr int kMoves = 4;
+struct Recipe {
+	uint8_t bars[2];   // drawn between the two (4 or 8)
+	bool land;         // an impact on the downbeat after it
+	float energy0, energy1;  // the strip's ENERGY from .. to (-1: the lane left alone)
+	Move move[kMoves];       // fx -1: none
+};
+
+inline const Recipe& recipe(int s) {
+	static const Recipe k[TS_COUNT] = {
+		// TRIBE
+		{{4, 8}, true, 0.4f, 0.85f,
+		 {{E_HP, -1, SH_RAMP, 0.f, 1.f, 0.f, 0.7f, 0}, {E_RPT8, E_RPT4, SH_HOLD, 0.75f, 0.875f, 0.f, 1.f, 0},
+		  {E_RPT16, -1, SH_HOLD, 0.875f, 1.f, 0.f, 1.f, 0}, {E_DUB, E_DELAY, SH_PULSE, 0.5f, 0.75f, 0.f, 0.8f, 4}}},
+		// TEKNO
+		{{4, 8}, true, 0.5f, 0.9f,
+		 {{E_LP, -1, SH_RAMP, 0.f, 0.94f, 0.f, 0.75f, 0}, {E_DRIVE, E_FUZZ, SH_RAMP, 0.25f, 1.f, 0.f, 0.6f, 0},
+		  {E_RPT16, E_RPT8, SH_HOLD, 0.875f, 1.f, 0.f, 1.f, 0}, {-1, -1, SH_HOLD, 0.f, 0.f, 0.f, 0.f, 0}}},
+		// HARDTEK
+		{{4, 4}, true, 0.6f, 1.f,
+		 {{E_HP, -1, SH_RAMP, 0.f, 1.f, 0.1f, 0.75f, 0}, {E_RPT16, -1, SH_HOLD, 0.75f, 0.9375f, 0.f, 1.f, 0},
+		  {E_RPT32, -1, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}, {E_CRUSH, E_DOWNSMP, SH_RAMP, 0.5f, 1.f, 0.f, 0.7f, 0}}},
+		// HARDTECHNO
+		{{8, 4}, true, 0.5f, 0.95f,
+		 {{E_REVERB, E_WASH, SH_RAMP, 0.f, 1.f, 0.1f, 0.8f, 0}, {E_KILLLO, -1, SH_KEEP, 0.75f, 1.f, 0.f, 1.f, 0},
+		  {E_NOISEUP, E_SWEEP, SH_KEEP, 0.5f, 1.f, 0.f, 0.9f, 0}, {E_HP, -1, SH_RAMP, 0.5f, 1.f, 0.f, 0.5f, 0}}},
+		// HARDCORE
+		{{4, 4}, true, 0.6f, 1.f,
+		 {{E_FUZZ, E_DRIVE, SH_RAMP, 0.f, 1.f, 0.f, 0.8f, 0}, {E_PITCHUP, E_NOISEUP, SH_KEEP, 0.25f, 1.f, 0.f, 1.f, 0},
+		  {E_STUTTER, E_RPT32, SH_HOLD, 0.75f, 0.9375f, 0.f, 1.f, 0}, {E_GAP, E_SILENCE, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}}},
+		// GOA
+		{{8, 4}, true, 0.4f, 0.9f,
+		 {{E_LP, -1, SH_RAMP, 0.f, 0.875f, 0.8f, 0.1f, 0}, {E_GATER, -1, SH_HOLD, 0.5f, 0.875f, 0.f, 0.85f, 0},
+		  {E_NOISEUP, E_SWEEP, SH_KEEP, 0.5f, 1.f, 0.f, 0.9f, 0}, {E_KILLLO, -1, SH_KEEP, 0.875f, 1.f, 0.f, 1.f, 0}}},
+		// FULL-ON
+		{{4, 8}, true, 0.5f, 0.95f,
+		 {{E_HP, -1, SH_RAMP, 0.f, 1.f, 0.f, 0.7f, 0}, {E_PITCHUP, E_NOISEUP, SH_KEEP, 0.f, 1.f, 0.f, 1.f, 0},
+		  {E_RPT16, -1, SH_HOLD, 0.875f, 1.f, 0.f, 1.f, 0}, {E_KILLLO, -1, SH_KEEP, 0.9375f, 1.f, 0.f, 1.f, 0}}},
+		// DARKPSY
+		{{4, 8}, true, 0.5f, 0.9f,
+		 {{E_SCREAM, E_SMILE, SH_RAMP, 0.f, 0.875f, 0.f, 0.75f, 0}, {E_COMB, E_PHASER, SH_RAMP, 0.25f, 1.f, 0.f, 0.6f, 0},
+		  {E_REVERSE, E_HALF, SH_HOLD, 0.875f, 1.f, 0.f, 1.f, 0}, {E_SUBDROP, -1, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}}},
+		// FOREST
+		{{4, 8}, true, 0.45f, 0.8f,
+		 {{E_COMB, E_VOWEL, SH_RAMP, 0.f, 1.f, 0.f, 0.65f, 0}, {E_GLITCH, -1, SH_PULSE, 0.25f, 0.875f, 0.f, 0.8f, 3},
+		  {E_DELAY, E_DUB, SH_HOLD, 0.75f, 0.875f, 0.f, 0.8f, 0}, {E_RPT32, E_RPT16, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}}},
+		// HI-TECH
+		{{4, 4}, true, 0.6f, 1.f,
+		 {{E_RPT32, -1, SH_HOLD, 0.75f, 1.f, 0.f, 1.f, 0}, {E_PITCHUP, E_NOISEUP, SH_KEEP, 0.25f, 1.f, 0.f, 1.f, 0},
+		  {E_GLITCH, E_DOWNSMP, SH_PULSE, 0.f, 0.75f, 0.f, 0.7f, 2}, {E_HP, -1, SH_RAMP, 0.f, 1.f, 0.f, 0.6f, 0}}},
+		// PSYCHILL
+		{{8, 8}, false, 0.6f, 0.25f,
+		 {{E_DUB, E_DELAY, SH_HOLD, 0.f, 0.25f, 0.f, 0.9f, 0}, {E_WASH, E_REVERB, SH_RAMP, 0.f, 1.f, 0.f, 0.7f, 0},
+		  {E_LP, -1, SH_RAMP, 0.25f, 1.f, 0.f, 0.5f, 0}, {E_PHASER, -1, SH_RAMP, 0.5f, 1.f, 0.f, 0.5f, 0}}},
+		// AMBIENT
+		{{8, 8}, false, 0.5f, 0.1f,
+		 {{E_FREEZE, -1, SH_HOLD, 0.5f, 1.f, 0.f, 0.8f, 0}, {E_SHIMMER, -1, SH_RAMP, 0.f, 1.f, 0.f, 0.8f, 0},
+		  {E_REVERB, E_WASH, SH_RAMP, 0.f, 1.f, 0.2f, 0.9f, 0}, {E_LP, -1, SH_RAMP, 0.25f, 1.f, 0.f, 0.4f, 0}}},
+		// DOWNTEMPO
+		{{4, 8}, false, 0.5f, 0.3f,
+		 {{E_RADIO, E_WOW, SH_RAMP, 0.f, 0.875f, 0.f, 0.6f, 0}, {E_DELAY, E_DUB, SH_HOLD, 0.5f, 0.75f, 0.f, 0.8f, 0},
+		  {E_HALF, -1, SH_HOLD, 0.75f, 0.9375f, 0.f, 1.f, 0}, {E_TAPESTOP, -1, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}}},
+		// (lot 0812D mental) MENTAL: the acid builds in its filter, then the kick goes for the last beat
+		{{8, 4}, true, 0.5f, 1.f,
+		 {{E_LP, -1, SH_RAMP, 0.f, 0.9375f, 0.75f, 0.05f, 0}, {E_SCREAM, E_WAH, SH_RAMP, 0.25f, 0.9375f, 0.f, 0.7f, 0},
+		  {E_RPT32, E_ROLL, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}, {E_KILLLO, -1, SH_KEEP, 0.9375f, 1.f, 0.f, 1.f, 0}}},
+		// (lot 0812D mental) ACIDCORE: the drive pushed to the end, the pitch up, the stutter, a gap before the drop
+		{{4, 4}, true, 0.7f, 1.f,
+		 {{E_DRIVE, E_FUZZ, SH_RAMP, 0.f, 1.f, 0.1f, 0.85f, 0}, {E_PITCHUP, E_NOISEUP, SH_KEEP, 0.5f, 1.f, 0.f, 1.f, 0},
+		  {E_STUTTER, E_RPT16, SH_HOLD, 0.75f, 0.9375f, 0.f, 1.f, 0}, {E_GAP, -1, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}}},
+		// (lot 1212 styles) DUB: the echo thrown on the off-beats, the spring, the high-pass, the low end out at the end
+		{{4, 8}, false, 0.5f, 0.6f,
+		 {{E_DUB, E_DELAY, SH_PULSE, 0.25f, 0.875f, 0.f, 0.9f, 2}, {E_SPRING, E_REVERB, SH_RAMP, 0.f, 1.f, 0.1f, 0.75f, 0},
+		  {E_HP, -1, SH_RAMP, 0.5f, 1.f, 0.f, 0.55f, 0}, {E_KILLLO, -1, SH_HOLD, 0.875f, 1.f, 0.f, 1.f, 0}}},
+		// TECHNO: the low-pass opening over the slot, the rumble of the reverb, the kick out for the last bar, a pump
+		{{8, 8}, true, 0.45f, 0.9f,
+		 {{E_LP, -1, SH_RAMP, 0.f, 1.f, 0.7f, 0.05f, 0}, {E_REVERB, E_ROOM, SH_RAMP, 0.25f, 1.f, 0.f, 0.6f, 0},
+		  {E_KILLLO, -1, SH_KEEP, 0.875f, 1.f, 0.f, 1.f, 0}, {E_PUMP, -1, SH_HOLD, 0.f, 0.875f, 0.f, 0.5f, 0}}},
+		// PROG: a long low-pass opening, the delay, a soft riser, no pause before the drop
+		{{8, 8}, true, 0.4f, 0.8f,
+		 {{E_LP, -1, SH_RAMP, 0.f, 1.f, 0.65f, 0.f, 0}, {E_DELAY, E_DUB, SH_RAMP, 0.25f, 1.f, 0.f, 0.5f, 0},
+		  {E_SWEEP, E_NOISEUP, SH_KEEP, 0.5f, 1.f, 0.f, 0.6f, 0}, {E_PHASER, -1, SH_RAMP, 0.5f, 1.f, 0.f, 0.4f, 0}}},
+		// FREE: four moves of no genre (their effects drawn among all, plan()), the strip rising
+		{{4, 8}, true, 0.5f, 0.8f,
+		 {{E_LP, E_HP, SH_RAMP, 0.f, 1.f, 0.f, 0.7f, 0}, {E_DELAY, E_REVERB, SH_HOLD, 0.25f, 0.75f, 0.f, 0.8f, 0},
+		  {E_RPT16, E_GLITCH, SH_PULSE, 0.5f, 0.875f, 0.f, 0.9f, 3}, {E_NOISEUP, E_GAP, SH_KEEP, 0.75f, 1.f, 0.f, 0.8f, 0}}},
+		// (lot2012 orage2) HOUSE: the long high-pass, the delay on the beats, a soft noise rise, a light pump
+		{{8, 8}, true, 0.45f, 0.85f,
+		 {{E_HP, -1, SH_RAMP, 0.f, 1.f, 0.f, 0.6f, 0}, {E_DELAY, E_DUB, SH_PULSE, 0.5f, 0.875f, 0.f, 0.7f, 4},
+		  {E_NOISEUP, E_SWEEP, SH_KEEP, 0.5f, 1.f, 0.f, 0.6f, 0}, {E_PUMP, -1, SH_HOLD, 0.f, 0.875f, 0.f, 0.4f, 0}}},
+		// SWING: the vinyl wow, the eighths repeated (they swing with Core), a short tape stop, no landing
+		{{4, 8}, false, 0.5f, 0.6f,
+		 {{E_WOW, E_RADIO, SH_RAMP, 0.f, 1.f, 0.f, 0.5f, 0}, {E_RPT8, E_RPT16, SH_HOLD, 0.75f, 0.9375f, 0.f, 1.f, 0},
+		  {E_TAPESTOP, -1, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}, {E_LP, -1, SH_RAMP, 0.25f, 1.f, 0.f, 0.4f, 0}}},
+		// FUNK: the wah, a delay thrown, the sixteenths of the last beats, a gap before the one
+		{{4, 4}, true, 0.5f, 0.85f,
+		 {{E_WAH, E_PHASER, SH_RAMP, 0.f, 1.f, 0.f, 0.7f, 0}, {E_RPT16, E_RPT8, SH_HOLD, 0.875f, 0.9375f, 0.f, 1.f, 0},
+		  {E_GAP, E_SILENCE, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}, {E_DELAY, -1, SH_PULSE, 0.25f, 0.75f, 0.f, 0.6f, 4}}},
+		// HIPHOP: the radio, crushed, the echo thrown, half speed or the tape stop at the end, no landing
+		{{4, 8}, false, 0.5f, 0.5f,
+		 {{E_RADIO, E_LP, SH_RAMP, 0.f, 0.875f, 0.f, 0.6f, 0}, {E_CRUSH, E_DOWNSMP, SH_RAMP, 0.25f, 1.f, 0.f, 0.5f, 0},
+		  {E_HALF, E_TAPESTOP, SH_HOLD, 0.875f, 1.f, 0.f, 1.f, 0}, {E_DUB, E_DELAY, SH_PULSE, 0.5f, 0.875f, 0.f, 0.7f, 4}}},
+		// IDM: glitches and stutters, the sample rate falling, the comb, the last bar backwards
+		{{4, 4}, true, 0.5f, 0.8f,
+		 {{E_GLITCH, E_STUTTER, SH_PULSE, 0.f, 0.875f, 0.f, 0.85f, 3}, {E_DOWNSMP, E_CRUSH, SH_RAMP, 0.25f, 1.f, 0.f, 0.6f, 0},
+		  {E_REVERSE, E_RPT32, SH_HOLD, 0.875f, 1.f, 0.f, 1.f, 0}, {E_COMB, E_VOWEL, SH_RAMP, 0.f, 1.f, 0.f, 0.5f, 0}}},
+		// JAZZ: no riser, the room growing, the low-pass, a touch of wow, an echo at the end
+		{{4, 8}, false, 0.5f, 0.35f,
+		 {{E_REVERB, E_ROOM, SH_RAMP, 0.f, 1.f, 0.1f, 0.7f, 0}, {E_LP, -1, SH_RAMP, 0.25f, 1.f, 0.f, 0.45f, 0},
+		  {E_WOW, -1, SH_RAMP, 0.5f, 1.f, 0.f, 0.3f, 0}, {E_DELAY, -1, SH_HOLD, 0.875f, 1.f, 0.f, 0.5f, 0}}},
+		// DNB: the high-pass, the noise rising, the sixteenths then the 32nds, the kick out on the last beat
+		{{8, 4}, true, 0.5f, 1.f,
+		 {{E_HP, E_LP, SH_RAMP, 0.f, 1.f, 0.f, 0.65f, 0}, {E_RPT16, E_RPT32, SH_HOLD, 0.875f, 1.f, 0.f, 1.f, 0},
+		  {E_NOISEUP, E_SWEEP, SH_KEEP, 0.5f, 1.f, 0.f, 0.85f, 0}, {E_KILLLO, -1, SH_HOLD, 0.9375f, 1.f, 0.f, 1.f, 0}}},
+	};
+	return k[s < 0 ? 0 : (s >= TS_COUNT ? TS_COUNT - 1 : s)];
+}
+
+struct Dice {
+	uint32_t s;
+	explicit Dice(uint32_t seed) : s(seed * 2654435761u + 0x7F4A7C15u) {
+		if (!s)
+			s = 1;
+	}
+	uint32_t next() {
+		s ^= s << 13;
+		s ^= s >> 17;
+		s ^= s << 5;
+		return s;
+	}
+	float unit() { return static_cast<float>(next() >> 8) / 16777216.f; }
+	int below(int n) { return n > 0 ? static_cast<int>(next() % static_cast<uint32_t>(n)) : 0; }
+};
+
+/// One move into the slot's lanes: a value a sixteenth (0..255), the lanes
+/// of `out` set where the move plays (`steps` sixteenths in the slot).
+struct Plan {
+	static constexpr int kMaxSteps = 16 * 16;  // sixteen bars of sixteenths
+	int steps = 0;
+	int8_t lane[kMoves + 1] = {-1, -1, -1, -1, -1};
+	uint8_t v[kMoves + 1][kMaxSteps] = {};
+};
+
+/// (lot 2512, machines) The styles a transition may borrow a move from: its neighbours.
+inline int cousin(int st, int i) {
+	static constexpr int8_t k[TS_COUNT][3] = {
+		{TS_TEKNO, TS_MENTAL, TS_HARDTEK}, {TS_TRIBE, TS_HARDTEK, TS_TECHNO}, {TS_TRIBE, TS_HARDCORE, TS_ACIDCORE}, {TS_TECHNO, TS_TEKNO, TS_HARDCORE},
+		{TS_HARDTEK, TS_ACIDCORE, TS_DNB}, {TS_FULLON, TS_PROG, TS_FOREST}, {TS_GOA, TS_HITECH, TS_PROG}, {TS_FOREST, TS_HITECH, TS_IDM},
+		{TS_DARKPSY, TS_GOA, TS_PSYCHILL}, {TS_DARKPSY, TS_FULLON, TS_IDM}, {TS_DUB, TS_AMBIENT, TS_FOREST}, {TS_PSYCHILL, TS_DUB, TS_JAZZ}, {TS_HIPHOP, TS_DUB, TS_PSYCHILL},
+		{TS_ACIDCORE, TS_TRIBE, TS_TEKNO}, {TS_MENTAL, TS_HARDCORE, TS_HARDTEK}, {TS_PSYCHILL, TS_DOWNTEMPO, TS_TECHNO}, {TS_PROG, TS_DUB, TS_HARDTECHNO}, {TS_TECHNO, TS_GOA, TS_HOUSE},
+		{TS_IDM, TS_DUB, TS_DNB}, {TS_PROG, TS_FUNK, TS_TECHNO}, {TS_FUNK, TS_HIPHOP, TS_JAZZ}, {TS_HOUSE, TS_SWING, TS_HIPHOP}, {TS_DOWNTEMPO, TS_DUB, TS_SWING},
+		{TS_HITECH, TS_DNB, TS_DARKPSY}, {TS_SWING, TS_DOWNTEMPO, TS_AMBIENT}, {TS_IDM, TS_HARDTEK, TS_HIPHOP}};
+	return k[st < 0 || st >= TS_COUNT ? 0 : st][i % 3];
+}
+/// Whether one of the moves of `mv` but `m` already takes effect `fx`.
+inline bool taken(const Move* mv, int m, int fx) {
+	for (int i = 0; i < kMoves; i++)
+		if (i != m && fx >= 0 && (mv[i].fx == fx || mv[i].alt == fx))
+			return true;
+	return false;
+}
+
+/// GEN: a transition of style `st` from `seed` into `plan` (the bars, the
+/// landing too). Deterministic for a seed.
+/// (lot 1212 styles) `liberty` (core/Liberty.hpp): 0 = the style's, to the
+/// bit; higher, another effect at a move, its place and depth pulled; FREE
+/// draws every effect among all and takes at least 50 %.
+inline void plan(int st, uint32_t seed, Plan& out, int& bars, bool& land, float liberty = 0.f) {
+	core::Liberty L(core::libertyDose(liberty, st == TS_FREE), seed ^ 0x0A6Eu);
+	const Recipe& r = recipe(st);
+	Dice d(seed ^ (static_cast<uint32_t>(st) * 0x9E37u));
+	bars = r.bars[d.below(2)];
+	land = r.land;
+	out = Plan();
+	out.steps = bars * 16;
+	const int n = out.steps;
+	// (lot 2512, machines) Two draws in five of a style were the same four moves: now one in two
+	// borrows one or two of them from a neighbour (dice of its own: the other half is as before).
+	Move moves[kMoves];
+	for (int m = 0; m < kMoves; m++)
+		moves[m] = r.move[m];
+	Dice w(seed ^ 0x57A1Cu ^ (static_cast<uint32_t>(st) << 20));
+	if (w.below(2) && st != TS_FREE)
+		for (int t = 1 + w.below(2); t > 0; t--) {
+			const int m = w.below(kMoves);
+			const Move& o = recipe(cousin(st, w.below(3))).move[m];
+			if (o.fx >= 0 && !taken(moves, m, o.fx) && !taken(moves, m, o.alt))
+				moves[m] = o;
+		}
+	for (int m = 0; m < kMoves; m++) {
+		const Move& mv = moves[m];
+		if (mv.fx < 0)
+			continue;
+		int fx = mv.alt >= 0 && d.below(3) == 0 ? mv.alt : mv.fx;  // the second one time in three
+		if (st == TS_FREE)  // (lot 1212 styles) any effect but the cuts in the middle of the slot
+			fx = L.below(kEffects - kPerFamily);
+		fx = L.pick(fx, kEffects - kPerFamily);  // (lot 1212 styles) LIBERTE: another one (never a cut: a silence of bars)
+		// When it comes in: a beat sooner or later (never past the end, never before the start).
+		int jitter = mv.from > 0.f && mv.from < 0.9f ? (d.below(3) - 1) * 4 : 0;
+		// (lot 0812B basse) A riser starts on its bar (the dice drawn as before):
+		// a beat off, it rose beside the bar line, and it lands on the slot's end.
+		if (familyOf(fx) == F_RISER)
+			jitter = 0;
+		int a = static_cast<int>(mv.from * static_cast<float>(n) + 0.5f) + jitter;
+		int b = static_cast<int>(mv.to * static_cast<float>(n) + 0.5f);
+		a = a < 0 ? 0 : (a > n - 1 ? n - 1 : a);
+		b = b <= a ? a + 1 : (b > n ? n : b);
+		float depth = 0.8f + 0.2f * d.unit();
+		if (L.on()) {  // (lot 1212 styles) LIBERTE: its place and depth pulled
+			a = static_cast<int>(L.pull(static_cast<float>(a), 0.f, static_cast<float>(n - 1)));
+			depth = L.pull(depth, 0.3f, 1.f);
+			b = b <= a ? a + 1 : (b > n ? n : b);
+		}
+		out.lane[m] = static_cast<int8_t>(fx);
+		for (int i = a; i < (mv.shape == SH_KEEP ? n : b); i++) {
+			float x = b - a > 1 ? static_cast<float>(i - a) / static_cast<float>(b - a - 1) : 1.f;
+			float v = 0.f;
+			switch (mv.shape) {
+				case SH_RAMP: v = mv.lo + (mv.hi - mv.lo) * (x > 1.f ? 1.f : x); break;
+				case SH_PULSE: v = ((i - a) / (mv.period ? mv.period : 1)) % 2 == 0 ? mv.hi : 0.f; break;
+				default: v = mv.hi; break;
+			}
+			v *= mv.shape == SH_RAMP && mv.hi < mv.lo ? 1.f : depth;
+			int q = static_cast<int>(v * 255.f + 0.5f);
+			out.v[m][i] = static_cast<uint8_t>(q < 0 ? 0 : (q > 255 ? 255 : q));
+		}
+	}
+	if (r.energy0 >= 0.f) {
+		out.lane[kMoves] = static_cast<int8_t>(kEffects);  // the strip (PushOrage.hpp kEnergyLane)
+		for (int i = 0; i < n; i++) {
+			float x = n > 1 ? static_cast<float>(i) / static_cast<float>(n - 1) : 1.f;
+			float v = r.energy0 + (r.energy1 - r.energy0) * x;
+			out.v[kMoves][i] = static_cast<uint8_t>(static_cast<int>(v * 255.f + 0.5f));
+		}
+	}
+}
+
+}  // namespace styles
+}  // namespace orage

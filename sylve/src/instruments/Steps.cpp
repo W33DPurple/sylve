@@ -1,0 +1,558 @@
+// Steps — a neutral 8-lane step sequencer with pitch in the mood scale.
+// No sound of its own: gate + V/oct per lane, plus polyphonic outputs.
+//
+// Pads (row 0 = bottom):
+//   rows 4-7  the 32 steps of the selected lane (tap = on/off; the white
+//             pad is the playhead). Hold a step and tap the ladder to pitch
+//             it; hold a step and turn encoders 1-4 to edit it.
+//   rows 0-3  pitch ladder: 32 scale degrees, bottom-left = lowest. Tap
+//             alone = sets the "pen" pitch used for the next steps you add,
+//             and previews it on the lane's output.
+// Lower row = select lane. Scene buttons = lane length presets.
+// Delete + step = clear step, Delete + lane button = clear lane,
+// Duplicate + lane button = copy the selected lane there.
+#include "../plugin.hpp"
+#include "../core/Instrument.hpp"
+#include "../core/InstrumentPanel.hpp"
+#include "../core/cernes/GuestGeom.hpp"  // (CERNES) its width, its identity
+#include "HomeGrammar.hpp"
+#include "GuestSide.hpp"  // (réanalyse 4) guest of the machine next door
+#include "Voice.hpp"
+
+#include <cstdio>
+#include <cstring>
+
+using namespace push;
+
+namespace {
+
+constexpr int kLanes = 8;
+constexpr int kSteps = 32;
+constexpr int kLengths[8] = {4, 6, 8, 12, 16, 24, 32, 5};
+constexpr int kDivTicks[4] = {6, 12, 3, 24};  // 1/16, 1/8, 1/32, 1/4
+constexpr const char* kDivNames[4] = {"1/16", "1/8", "1/32", "1/4"};
+constexpr const char* kEncoderLabels[8] = {"Pitch", "Vel", "Prob", "Gate", "Octave", "Div", "Swing", "Transp"};
+const PushColor kLaneColors[kLanes] = {
+	PushColor::Red, PushColor::Amber, PushColor::Yellow, PushColor::Green,
+	PushColor::Cyan, PushColor::Blue, PushColor::Orchid, PushColor::Pink,
+};
+
+struct Step {
+	bool on = false;
+	int8_t degree = 0;    // scale degree 0..31 (ladder position)
+	uint8_t vel = 100;    // 1..127
+	uint8_t prob = 100;   // 0..100
+	uint8_t gate = 50;    // % of the step
+};
+
+struct Lane {
+	Step steps[kSteps];
+	int length = 16;
+	void clear() {
+		for (auto& s : steps)
+			s = Step();
+		length = 16;
+	}
+};
+
+}  // namespace
+
+struct Steps : Instrument {
+	enum ParamId { ENUMS(OCTAVE_PARAM, kLanes), ENUMS(DIV_PARAM, kLanes), ENUMS(SWING_PARAM, kLanes), ENUMS(TRANSP_PARAM, kLanes), NUM_PARAMS };
+	enum InputId { NUM_INPUTS };
+	enum OutputId { ENUMS(GATE_OUTPUT, kLanes), ENUMS(VOCT_OUTPUT, kLanes), POLY_GATE_OUTPUT, POLY_VOCT_OUTPUT, POLY_VEL_OUTPUT, END_OUTPUT, POLY_END_OUTPUT, NUM_OUTPUTS };
+	enum LightId { NUM_LIGHTS };
+
+	Lane lanes_[kLanes];
+	voice::Rng rng_;
+	int selected_ = 0;
+	bool mute_[kLanes] = {};
+	int heldStep_ = -1;
+	int heldLane_ = -1;  // lane of heldStep_ (the selection may change meanwhile)
+	int pen_ = 7;            // ladder degree for new steps
+	int lastEdited_ = -1;    // step shown on the encoders
+	bool deleteHeld_ = false, dupHeld_ = false;
+	float energy_ = 0.5f;
+	int pos_[kLanes] = {};
+	float gateLeft_[kLanes] = {};
+	// (réanalyse 4) Guest of the machine next door (core/Guests.hpp): its four
+	// MOD jacks with no cable get the pitch CV of lanes 1-4 (core/GuestFeed.hpp),
+	// a step sequence of modulation.
+	GuestSide guest_;
+	float volts_[kLanes] = {};
+	float vel_[kLanes] = {};
+	float sampleRate_ = 48000.f;
+	dsp::PulseGenerator end_[kLanes];
+
+	Steps() {
+		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+		for (int t = 0; t < kLanes; t++) {
+			std::string n = string::f("Lane %d ", t + 1);
+			configParam(OCTAVE_PARAM + t, -3.f, 3.f, 0.f, n + "octave");
+			configSwitch(DIV_PARAM + t, 0.f, 3.f, 0.f, n + "division", {"1/16", "1/8", "1/32", "1/4"});
+			configParam(SWING_PARAM + t, 0.f, 1.f, 0.f, n + "swing");
+			configParam(TRANSP_PARAM + t, -7.f, 7.f, 0.f, n + "transpose (degrees)");
+			paramQuantities[OCTAVE_PARAM + t]->snapEnabled = true;
+			paramQuantities[TRANSP_PARAM + t]->snapEnabled = true;
+			configOutput(GATE_OUTPUT + t, n + "gate");
+			configOutput(VOCT_OUTPUT + t, n + "V/oct");
+		}
+		configOutput(POLY_GATE_OUTPUT, "Gates (8 ch)");
+		configOutput(POLY_VOCT_OUTPUT, "V/oct (8 ch)");
+		configOutput(POLY_VEL_OUTPUT, "Velocities (8 ch)");
+		configOutput(END_OUTPUT, "End of lane 1 (trigger)");
+		configOutput(POLY_END_OUTPUT, "End of each lane (8 ch)");
+		rng_.seed(2024);
+		// A small starter line on lane 1 so it is audible right away.
+		int starter[8] = {0, 4, 7, 4, 9, 7, 4, 2};
+		for (int i = 0; i < 8; i++) {
+			lanes_[0].steps[i * 2].on = true;
+			lanes_[0].steps[i * 2].degree = static_cast<int8_t>(7 + starter[i]);
+		}
+	}
+
+	const char* pushName() const override { return "STEPS"; }
+	// Step 2c, the common grammar.
+	core::UndoSlot<Lane> undo_;
+	bool fixedHeld_ = false;
+	void keepLane(int lane, const char* what) { undo_.keep(lane, lanes_[lane], "lane %d %s", lane + 1, what); }
+	uint32_t undoStamp() const override { return undo_.serial; }
+	void onFocusChanged(bool focused) override {
+		if (!focused)
+			fixedHeld_ = false;
+	}
+	// Automation: encoders 5-8 are Rack params of the selected lane (octave,
+	// division, swing, transpose). Encoders 1-4 edit a step: not automated.
+	int autoTarget(int encoder) const override {
+		static const int kFirst[4] = {OCTAVE_PARAM, DIV_PARAM, SWING_PARAM, TRANSP_PARAM};
+		return encoder >= 4 && encoder < 8 ? kFirst[encoder - 4] + selected_ : -1;
+	}
+	// Record has nothing to write here (the steps are tapped); the button is
+	// forwarded so that Double and Fixed Length + step work as on the machines.
+	core::RecordMode recordMode() const override { return core::RecordMode::Own; }
+	void legend(core::Legend& l, bool shiftLayer) const override {
+		uint32_t muted = 0;
+		for (int i = 0; i < kLanes && i < 8; i++)
+			muted |= mute_[i] ? 1u << i : 0u;
+		homelegend::tracks(l, shiftLayer, "LANE", selected_, muted, kLengths, lanes_[selected_].length);
+	}
+	PushColor pushColor() const override { return PushColor::Yellow; }
+	ButtonColor slotColor() const override { return ButtonColor::Yellow; }
+
+	static int stepAt(int row, int col) { return (7 - row) * 8 + col; }
+	static int ladderAt(int row, int col) { return row * 8 + col; }
+	int ip(int param, int lane) { return static_cast<int>(std::lround(params[param + lane].getValue())); }
+
+	int pitchOf(int lane, const Step& s) {
+		// Ladder degree 0..31 is centred: degree 7 = root of the base octave.
+		int degree = s.degree - 7 + ip(TRANSP_PARAM, lane);
+		return theory::degreePitch(scale(), root(), degree, ip(OCTAVE_PARAM, lane));
+	}
+
+	void trigger(int lane, const Step& s, float stepSeconds) {
+		volts_[lane] = voice::semitoneToVolts(pitchOf(lane, s));
+		vel_[lane] = s.vel / 127.f;
+		gateLeft_[lane] = std::max(0.003f, stepSeconds * s.gate / 100.f);
+	}
+
+	// --- Push events ------------------------------------------------------------
+	void onPushEvent(const PushEvent& e) override {
+		Lane& L = lanes_[selected_];
+		switch (e.type) {
+			case PushEvent::Type::PadDown:
+				if (e.row >= 4) {
+					int st = stepAt(e.row, e.col);
+					Step& s = L.steps[st];
+					if (fixedHeld_) {  // Fixed Length + step = the last step
+						L.length = st + 1;
+						flash("LAST STEP: %d", st + 1);
+						break;
+					}
+					if (deleteHeld_) {
+						if (s.on)
+							keepLane(selected_, "step erased");
+						s = Step();
+						break;
+					}
+					heldStep_ = st;
+					heldLane_ = selected_;
+					lastEdited_ = st;
+					if (!s.on) {
+						s.on = true;
+						s.degree = static_cast<int8_t>(pen_);
+						s.vel = static_cast<uint8_t>(std::max(30, static_cast<int>(e.value)));
+						stepTouchedOn_ = true;
+					}
+					else
+						stepTouchedOn_ = false;
+				}
+				else {
+					int deg = ladderAt(e.row, e.col);
+					pen_ = deg;
+					if (heldStep_ >= 0) {
+						Lane& H = lanes_[heldLane_];
+						H.steps[heldStep_].degree = static_cast<int8_t>(deg);
+						H.steps[heldStep_].on = true;
+						stepTouchedOn_ = true;  // do not toggle off on release
+					}
+					// Preview on the lane output.
+					Step p;
+					p.degree = static_cast<int8_t>(deg);
+					p.vel = static_cast<uint8_t>(std::max(30, static_cast<int>(e.value)));
+					trigger(selected_, p, 0.25f);
+				}
+				break;
+			case PushEvent::Type::PadUp:
+				if (e.row >= 4 && stepAt(e.row, e.col) == heldStep_) {
+					// A plain tap on an "on" step turns it off; if the ladder or
+					// encoders were used while holding, keep it.
+					if (!stepTouchedOn_ && !stepEdited_) {
+						keepLane(heldLane_, "step off");
+						lanes_[heldLane_].steps[heldStep_].on = false;
+					}
+					heldStep_ = -1;
+					heldLane_ = -1;
+					stepEdited_ = false;
+				}
+				break;
+			case PushEvent::Type::LowerButton:
+				if (!e.down)
+					break;
+				if (deleteHeld_) {
+					keepLane(e.index, "cleared");
+					lanes_[e.index].clear();
+				}
+				else if (dupHeld_) {
+					if (e.index != selected_)
+						keepLane(e.index, "overwritten");
+					lanes_[e.index] = lanes_[selected_];
+				}
+				else if (shiftHeld())
+					mute_[e.index] = !mute_[e.index];
+				else
+					selected_ = e.index;
+				break;
+			case PushEvent::Type::SceneButton:
+				if (e.down)
+					L.length = kLengths[e.index];
+				break;
+			case PushEvent::Type::Encoder:
+				onEncoder(static_cast<int>(e.encoder), e.delta);
+				break;
+			case PushEvent::Type::Button:
+				if (e.button == push::Button::Delete)
+					deleteHeld_ = e.down;
+				else if (e.button == push::Button::Duplicate)
+					dupHeld_ = e.down;
+				else if (e.button == push::Button::FixedLength)
+					fixedHeld_ = e.down;
+				else if (e.button == push::Button::Undo && e.down) {
+					if (undo_.armed && undo_.swap(lanes_[undo_.index]))
+						flash("%s: %s", undo_.verb(), undo_.what);
+					else
+						flash("UNDO: nothing to undo");
+				}
+				else if (e.button == push::Button::Double && e.down && !shiftHeld()) {
+					if (2 * L.length > kSteps)
+						flash("DOUBLE: no room (32 steps)");
+					else {
+						keepLane(selected_, "doubled");
+						homeloop::doubleSteps(L.steps, L.length, kSteps);
+						flash("DOUBLE: lane %d, %d steps", selected_ + 1, L.length);
+					}
+				}
+				else if (e.button == push::Button::Record && e.down)
+					flash("RECORD: nothing to record here");
+				break;
+			case PushEvent::Type::Strip:
+				energy_ = e.strip;
+				break;
+			default:
+				break;
+		}
+	}
+	bool stepTouchedOn_ = false;
+	bool stepEdited_ = false;
+
+	void onEncoder(int idx, int delta) {
+		Lane& L = heldStep_ >= 0 ? lanes_[heldLane_] : lanes_[selected_];
+		int target = heldStep_ >= 0 ? heldStep_ : lastEdited_;
+		float fine = shiftHeld() ? 0.1f : 1.f;
+		auto nudgeParam = [&](int param) {
+			ParamQuantity* q = paramQuantities[param];
+			float step = q->snapEnabled ? (delta > 0 ? 1.f : -1.f) : (q->maxValue - q->minValue) * 0.02f * delta * fine;
+			params[param].setValue(math::clamp(params[param].getValue() + step, q->minValue, q->maxValue));
+		};
+		switch (idx) {
+			case 0: case 1: case 2: case 3: {
+				if (target < 0)
+					break;
+				Step& s = L.steps[target];
+				if (heldStep_ >= 0)
+					stepEdited_ = true;
+				if (idx == 0)
+					s.degree = static_cast<int8_t>(math::clamp(s.degree + (delta > 0 ? 1 : -1), 0, kSteps - 1));
+				else if (idx == 1)
+					s.vel = static_cast<uint8_t>(math::clamp(s.vel + delta * 4, 1, 127));
+				else if (idx == 2)
+					s.prob = static_cast<uint8_t>(math::clamp(s.prob + delta * 5, 0, 100));
+				else
+					s.gate = static_cast<uint8_t>(math::clamp(s.gate + delta * 5, 5, 100));
+				break;
+			}
+			case 4: nudgeParam(OCTAVE_PARAM + selected_); break;
+			case 5: nudgeParam(DIV_PARAM + selected_); break;
+			case 6: nudgeParam(SWING_PARAM + selected_); break;
+			case 7: nudgeParam(TRANSP_PARAM + selected_); break;
+			default: break;
+		}
+	}
+
+	// --- clock --------------------------------------------------------------------
+	void onTransportReset() override {
+		for (auto& p : pos_)
+			p = 0;
+	}
+
+	void onTick(int64_t tick) override {
+		float bpm = std::max(transport().bpm.load(std::memory_order_relaxed), 20.f);
+		float globalSwing = swing();
+		for (int t = 0; t < kLanes; t++) {
+			int div = kDivTicks[ip(DIV_PARAM, t)];
+			Lane& L = lanes_[t];
+			int64_t stepIndex = (tick / div) % L.length;
+			int phase = static_cast<int>(tick % div);
+			float sw = math::clamp(globalSwing + params[SWING_PARAM + t].getValue(), 0.f, 1.f);
+			int delay = stepIndex % 2 == 1 ? static_cast<int>(sw * (div / 2)) : 0;
+			if (phase != delay)
+				continue;
+			pos_[t] = static_cast<int>(stepIndex);
+			if (stepIndex == 0 && tick > 0)
+				end_[t].trigger(1e-3f);  // the lane just wrapped
+			const Step& s = L.steps[stepIndex];
+			if (!s.on || mute_[t])
+				continue;
+			float prob = s.prob / 100.f * (0.5f + energy_);
+			if (!rng_.chance(prob))
+				continue;
+			float stepSeconds = div / static_cast<float>(core::kPPQN) * 60.f / bpm;
+			trigger(t, s, stepSeconds);
+		}
+	}
+
+	// --- outputs ----------------------------------------------------------------------
+	void processAudio(const ProcessArgs& args) override {
+		sampleRate_ = args.sampleRate;
+		outputs[POLY_GATE_OUTPUT].setChannels(kLanes);
+		outputs[POLY_VOCT_OUTPUT].setChannels(kLanes);
+		outputs[POLY_VEL_OUTPUT].setChannels(kLanes);
+		outputs[POLY_END_OUTPUT].setChannels(kLanes);
+		for (int t = 0; t < kLanes; t++) {
+			bool end = end_[t].process(args.sampleTime);
+			outputs[POLY_END_OUTPUT].setVoltage(end ? 10.f : 0.f, t);
+			if (t == 0)
+				outputs[END_OUTPUT].setVoltage(end ? 10.f : 0.f);
+			bool gate = gateLeft_[t] > 0.f;
+			if (gate)
+				gateLeft_[t] -= args.sampleTime;
+			outputs[GATE_OUTPUT + t].setVoltage(gate ? 10.f : 0.f);
+			outputs[VOCT_OUTPUT + t].setVoltage(volts_[t]);
+			outputs[POLY_GATE_OUTPUT].setVoltage(gate ? 10.f : 0.f, t);
+			outputs[POLY_VOCT_OUTPUT].setVoltage(volts_[t], t);
+			outputs[POLY_VEL_OUTPUT].setVoltage(vel_[t] * 10.f, t);
+		}
+		float v[core::GuestFeed::kVolts];
+		for (int t = 0; t < core::GuestFeed::kVolts; t++)
+			v[t] = t < kLanes ? volts_[t] : 0.f;
+		guest_.feed(*this, "Steps", v, 0x0F, "STEPS");
+	}
+
+	// --- Push view ---------------------------------------------------------------------
+	void render(core::Canvas& c) override {
+		Lane& L = lanes_[selected_];
+		PushColor hue = kLaneColors[selected_];
+		for (int st = 0; st < kSteps; st++) {
+			int row = 7 - st / 8, col = st % 8;
+			const Step& s = L.steps[st];
+			PushColor pc = st >= L.length ? PushColor::Off
+			             : s.on ? (s.vel >= 110 ? light(hue) : hue)
+			             : (st % 4 == 0 ? PushColor::DarkGrey : dark(hue));
+			if (running() && st == pos_[selected_])
+				pc = PushColor::White;
+			if (st == heldStep_ && heldLane_ == selected_)
+				pc = PushColor::Grey;
+			c.setPad(row, col, pc);
+		}
+		// Ladder: root degrees lit, pen and held step's degree highlighted.
+		int heldDeg = heldStep_ >= 0 && heldLane_ == selected_ ? L.steps[heldStep_].degree : -1;
+		for (int d = 0; d < 32; d++) {
+			int rel = theory::floorMod(d - 7, scale().size);
+			PushColor pc = rel == 0 ? PushColor::Grey : PushColor::DarkGrey;
+			if (d == pen_)
+				pc = dim(hue);
+			if (d == heldDeg)
+				pc = PushColor::White;
+			c.setPad(d / 8, d % 8, pc);
+		}
+		for (int i = 0; i < 8; i++)
+			c.setLower(i, mute_[i] ? ButtonColor::Red : i == selected_ ? ButtonColor::Green : ButtonColor::Amber,
+			           mute_[i] || i == selected_ ? Led::Full : Led::Dim);
+		for (int i = 0; i < 8; i++)
+			c.setScene(i, kLengths[i] == L.length ? ButtonColor::Green : ButtonColor::Amber, kLengths[i] == L.length ? Led::Full : Led::Dim);
+		c.setButton(push::Button::Delete, deleteHeld_ ? Led::Full : Led::Dim);
+		c.setButton(push::Button::Duplicate, dupHeld_ ? Led::Full : Led::Dim);
+		c.setButton(push::Button::Undo, undo_.armed ? Led::Dim : Led::Off);
+		c.setButton(push::Button::Double, 2 * lanes_[selected_].length <= kSteps ? Led::Dim : Led::Off);
+		c.setButton(push::Button::Shift, shiftHeld() ? Led::Full : Led::Dim);
+
+		char buf[24];
+		c.setBlock(0, 0, "STEPS");
+		std::snprintf(buf, sizeof(buf), "lane %d  len %d", selected_ + 1, L.length);
+		c.setBlock(0, 1, buf);
+		int shown = heldStep_ >= 0 ? heldStep_ : lastEdited_;
+		if (shown >= 0)
+			std::snprintf(buf, sizeof(buf), "step %d %s", shown + 1, L.steps[shown].on ? "on" : "off");
+		else
+			std::snprintf(buf, sizeof(buf), "tap a step");
+		c.setBlock(0, 2, buf);
+		std::snprintf(buf, sizeof(buf), "pos %d  E%d%%", pos_[selected_] + 1, static_cast<int>(energy_ * 100.f));
+		c.setBlock(0, 3, buf);
+		for (int i = 0; i < 8; i++)
+			c.setColumn(1, i, kEncoderLabels[i]);
+		if (shown >= 0) {
+			const Step& s = L.steps[shown];
+			int pitch = pitchOf(selected_, s);
+			std::snprintf(buf, sizeof(buf), "%s%d", theory::noteName(pitch), 4 + theory::floorDiv(pitch, 12));
+			c.setColumn(2, 0, buf);
+			std::snprintf(buf, sizeof(buf), "%d", s.vel);
+			c.setColumn(2, 1, buf);
+			std::snprintf(buf, sizeof(buf), "%d%%", s.prob);
+			c.setColumn(2, 2, buf);
+			std::snprintf(buf, sizeof(buf), "%d%%", s.gate);
+			c.setColumn(2, 3, buf);
+		}
+		else
+			for (int i = 0; i < 4; i++)
+				c.setColumn(2, i, "-");
+		std::snprintf(buf, sizeof(buf), "%+d", ip(OCTAVE_PARAM, selected_));
+		c.setColumn(2, 4, buf);
+		c.setColumn(2, 5, kDivNames[ip(DIV_PARAM, selected_)]);
+		std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(params[SWING_PARAM + selected_].getValue() * 100.f));
+		c.setColumn(2, 6, buf);
+		std::snprintf(buf, sizeof(buf), "%+d", ip(TRANSP_PARAM, selected_));
+		c.setColumn(2, 7, buf);
+		if (const char* fed = guest_.fed())
+			setStatus("lane %d  %d/%d  > %s MOD 1-4", selected_ + 1, pos_[selected_] + 1, L.length, fed);
+		else
+			setStatus("lane %d  %d/%d", selected_ + 1, pos_[selected_] + 1, L.length);
+	}
+
+	// --- persistence ----------------------------------------------------------------------
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "energy", json_real(energy_));
+		json_t* lanes = json_array();
+		for (int t = 0; t < kLanes; t++) {
+			json_t* lane = json_object();
+			json_object_set_new(lane, "length", json_integer(lanes_[t].length));
+			json_t* steps = json_array();
+			for (const Step& s : lanes_[t].steps) {
+				json_t* st = json_array();
+				json_array_append_new(st, json_integer(s.on ? 1 : 0));
+				json_array_append_new(st, json_integer(s.degree));
+				json_array_append_new(st, json_integer(s.vel));
+				json_array_append_new(st, json_integer(s.prob));
+				json_array_append_new(st, json_integer(s.gate));
+				json_array_append_new(steps, st);
+			}
+			json_object_set_new(lane, "steps", steps);
+			json_array_append_new(lanes, lane);
+		}
+		json_object_set_new(rootJ, "lanes", lanes);
+		json_object_set_new(rootJ, "selected", json_integer(selected_));
+		json_object_set_new(rootJ, "pen", json_integer(pen_));
+		json_t* mutes = json_array();
+		for (bool m : mute_)
+			json_array_append_new(mutes, json_boolean(m));
+		json_object_set_new(rootJ, "mutes", mutes);
+		guest_.toJson(rootJ);
+		return rootJ;
+	}
+
+	void dataFromJson(json_t* rootJ) override {
+		guest_.fromJson(rootJ);  // absent (old patch): on
+		if (json_t* v = json_object_get(rootJ, "energy"))
+			energy_ = math::clamp(static_cast<float>(json_real_value(v)), 0.f, 1.f);
+		json_t* lanes = json_object_get(rootJ, "lanes");
+		if (lanes)
+			for (int t = 0; t < kLanes && t < static_cast<int>(json_array_size(lanes)); t++) {
+				json_t* lane = json_array_get(lanes, t);
+				if (json_t* l = json_object_get(lane, "length"))
+					lanes_[t].length = math::clamp(static_cast<int>(json_integer_value(l)), 1, kSteps);
+				json_t* steps = json_object_get(lane, "steps");
+				if (!steps)
+					continue;
+				for (int i = 0; i < kSteps && i < static_cast<int>(json_array_size(steps)); i++) {
+					json_t* st = json_array_get(steps, i);
+					if (!st || json_array_size(st) < 5)
+						continue;
+					Step& s = lanes_[t].steps[i];
+					s.on = json_integer_value(json_array_get(st, 0)) != 0;
+					s.degree = static_cast<int8_t>(math::clamp(static_cast<int>(json_integer_value(json_array_get(st, 1))), 0, kSteps - 1));
+					s.vel = static_cast<uint8_t>(math::clamp(static_cast<int>(json_integer_value(json_array_get(st, 2))), 1, 127));
+					s.prob = static_cast<uint8_t>(math::clamp(static_cast<int>(json_integer_value(json_array_get(st, 3))), 0, 100));
+					s.gate = static_cast<uint8_t>(math::clamp(static_cast<int>(json_integer_value(json_array_get(st, 4))), 5, 100));
+				}
+			}
+		if (json_t* v = json_object_get(rootJ, "selected"))
+			selected_ = math::clamp(static_cast<int>(json_integer_value(v)), 0, kLanes - 1);
+		if (json_t* v = json_object_get(rootJ, "pen"))
+			pen_ = math::clamp(static_cast<int>(json_integer_value(v)), 0, kSteps - 1);
+		if (json_t* m = json_object_get(rootJ, "mutes"))
+			for (int i = 0; i < kLanes && i < static_cast<int>(json_array_size(m)); i++)
+				mute_[i] = json_boolean_value(json_array_get(m, i));
+	}
+};
+
+struct StepsWidget : InstrumentPanel {
+	StepsWidget(Steps* module)
+		: InstrumentPanel(module, cernes::guestGeom::kHpSteps, PanelSpec{
+			"STEPS", 0xFFE23C,
+			"8 lanes × 32 steps · pitch in the mood · END triggers",
+			false,
+			"one column = one lane: gate above, V/oct below",
+			{
+				"Top half = the 32 steps of the selected lane (tap on/off, white = playhead). "
+				"Bottom half = a pitch ladder: tap it to set the pitch new steps get, "
+				"hold a step + tap the ladder to pitch that step.",
+				"Hold a step and turn encoders 1–4: pitch, velocity, probability, gate length. "
+				"Encoders 5–8: the lane's octave, division, swing, transpose.",
+				"Lower row = lane (Shift + button = mute). Scene buttons = lane length.",
+				"END fires when a lane wraps: patch it to reset or re-trigger other modules.",
+			},
+			{
+				{"GATE PER LANE", {
+					{Steps::GATE_OUTPUT + 0, "1"}, {Steps::GATE_OUTPUT + 1, "2"}, {Steps::GATE_OUTPUT + 2, "3"},
+					{Steps::GATE_OUTPUT + 3, "4"}, {Steps::GATE_OUTPUT + 4, "5"}, {Steps::GATE_OUTPUT + 5, "6"},
+					{Steps::GATE_OUTPUT + 6, "7"}, {Steps::GATE_OUTPUT + 7, "8"},
+				}, 8},
+				{"V/OCT PER LANE", {
+					{Steps::VOCT_OUTPUT + 0, "1"}, {Steps::VOCT_OUTPUT + 1, "2"}, {Steps::VOCT_OUTPUT + 2, "3"},
+					{Steps::VOCT_OUTPUT + 3, "4"}, {Steps::VOCT_OUTPUT + 4, "5"}, {Steps::VOCT_OUTPUT + 5, "6"},
+					{Steps::VOCT_OUTPUT + 6, "7"}, {Steps::VOCT_OUTPUT + 7, "8"},
+				}, 8},
+				{"POLY ×8  ·  END", {
+					{Steps::POLY_GATE_OUTPUT, "GATE", JackKind::Poly}, {Steps::POLY_VOCT_OUTPUT, "V/OCT", JackKind::Poly},
+					{Steps::POLY_VEL_OUTPUT, "VEL", JackKind::Poly},
+					{Steps::END_OUTPUT, "END 1"}, {Steps::POLY_END_OUTPUT, "END ×8", JackKind::Poly},
+				}},
+			}, cernes::kIdSteps, "lane 2  5/16"}) {}
+
+	void appendContextMenu(Menu* menu) override {
+		InstrumentPanel::appendContextMenu(menu);
+		if (auto* m = dynamic_cast<Steps*>(module))
+			m->guest_.menu(menu, "Feed its MOD 1-4 (the pitch CV of lanes 1-4)");
+	}
+};
+
+Model* modelSteps = createModel<Steps, StepsWidget>("Steps");

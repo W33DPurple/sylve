@@ -1,0 +1,1548 @@
+#pragma once
+// The panel of Push CANOPÉE (instruments/Canopee.cpp includes this file after
+// the module, in its own translation unit). CANOPÉE is an original machine:
+// its panel is drawn here, in NanoVG, and is the same for every engine: the
+// colours and the name of each sound change with the engine it plays.
+//
+// (2026-11-19, CERNES) Drawn in the CERNES look (src/core/CHARTE_CERNES.md,
+// facades/Look.hpp): an olive-black wood, jade resin, leaves in the title band,
+// the brand disc with four rings (CANOPEE is the fourth layer of the forest).
+// 84 HP (70 before). The layout was thought again around what one plays:
+//
+//   the canopy      (the top row, the first thing seen) SON 1 and SON 2, each
+//                   a card: the engine big in its colour (a click = the
+//                   engines), SOUNDS (a click = the library), on / off / mute,
+//                   what the pressure moves, COMBINE on SON 2, the level; between
+//                   them the sound's name, the MORPH slider from S1 to S2, the
+//                   eight scenes and INIT
+//   the editor      (left, magnified 1.5: its words at 12 px) everything the
+//                   Push sets (facades/Editor.hpp)
+//   the sequence    (right) the 32 steps as the pads of Clip, four rows of
+//                   eight: a note is a disc (its size the velocity) and its
+//                   name; the row of Clip, SEQ, REC, UNDO, REDO as keys under
+//                   it; what the step under the mouse holds on its first line
+//   the foot        the jacks (V/OCT, GATE, VEL, MORPH in; L, R, S1, S2 out
+//                   with two rings of resin), MOD IN 1-4 with their AMOUNT and
+//                   target, CV OUT 1-2 with their source; GEN IN and MUT IN
+//                   (2026-12-10, triggers); the scope of the output; the
+//                   arpeggiator, the sequence and ENERGY
+//
+// The lines of help of the panel went into "How to play"; the ids of the
+// params and the jacks did not change (the cables of a patch stay). What
+// moved: RAPPORT_CERNES.md.
+//
+// It mirrors the Push: everything is read from the module at each frame. The
+// mouse (the unified charter: the essentials playable without a Push): the
+// morph slider, the engine of each sound (click its name: a menu), its sound
+// (SOUNDS: the library by category), the eight scenes (the grammar of every
+// machine: click = the next bar, Shift = now, held = store as the Push; right click:
+// copy, clear), INIT, the editor (everything the Push sets); the context menu
+// has the same, and the files of the hosted instruments. The sequence
+// (FORET's and RACINE's gestures): click = a note (the pen) / erased, Shift +
+// click = soft / back to 100, Alt + click = the last step, the wheel = its
+// notes a degree of the mood (Shift: an octave), right click = the menu of the
+// step. Every edit is a request the audio thread takes with its entry of the
+// Undo (pushcanopee::PanelEdit).
+#include "../core/ScenePages.hpp"  // (patterns32) the scene cells = the rack page shown
+#include "Editor.hpp"
+#include "Facade.hpp"
+#include "InsertMenu.hpp"
+#include "LiveMenu.hpp"
+#include "ModMenu.hpp"
+#include "Look.hpp"  // (2026-11-19, CERNES)
+
+#include <osdialog.h>
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace {
+
+namespace G = cernes::canopeeGeom;
+/// (2026-12-10) GEN IN, MUTATE IN, after CV 2: the scope gives up their room
+/// (it starts after them, its right edge where it was).
+constexpr float kTrigPitch = 36.f;
+inline float trigX(int t) { return G::kCvX + G::kJackPitch + 40.f + t * kTrigPitch; }  // 900, 936
+constexpr float kScopeX = G::kCvX + G::kJackPitch + 40.f + kTrigPitch + 20.f;          // 956
+constexpr float kScopeW = G::kScopeX + G::kScopeW - kScopeX;                              // 102
+const float kW = G::kW;
+const float kH = 380.f;
+
+/// (v3 POLLEN / SOURCE) The panel drawn now: CANOPEE's, POLLEN's or SOURCE's (the
+/// same panel in the wood of each; CanopeeWidget sets it around its draws).
+inline int& canopeeLook() {
+	static int v = 0;
+	return v;
+}
+inline const cernes::Identity& canopeeId() {
+	int v = canopeeLook();
+	return cernes::identity(v == pushcanopee::VAR_POLLEN ? cernes::kIdPollen : v == pushcanopee::VAR_SOURCE ? cernes::kIdSource : cernes::kIdCanopee);
+}
+inline NVGcolor resin(float a = 1.f) { return cernes::rgb(canopeeId().resin, a); }
+
+const facade::Help kCanopeeHelp = {
+	"CANOPEE · one block, every polysynth of the replicas, two sounds (SON 1, SON 2) played together, morphed or split",
+	"No cable at all: Core mixes it · OUT L / R, S1 and S2 apart · V/OCT + GATE (poly) are more keys. "
+	"The panel: SON 1 and SON 2 at the top (click the engine's name = the engines, SOUNDS = the library), between them the sound's name, MORPH, "
+	"the eight scenes of the rack's page (32 in all, A1-D8) and INIT; the editor and the sequence under them; every jack at the foot (an output wears two rings), with the scope, ARP, SEQ and ENERGY.",
+	{
+		"Note = JOUER: chord pads of the mood (rows 5-8, counted from the bottom) above a keyboard (rows 1-4); the "
+		"row above the pads is dark: its switches are in Device (MACHINE 2/3, PAS, SOURCE).",
+		"Clip = PAS: rows 8-5 the 32 steps, rows 4-1 the keyboard, the row above the pads = the eight tabs (Left / Right = "
+		"SON 1's / SON 2's line). Tap a step = the last chord played; hold a step: "
+		"keys = its chord, encoders = NOTE VEL LENGTH PROB COND MICRO RATCH SLIDE; Record stopped = step record.",
+		"SOURCE, encoder 3 Engine = every instrument under its own name, by family (ANALOG, VIRTUAL, FM PD, WAVES, CHIPS, KEYS, TOYS, STRINGS, WINDS, "
+		"WORLD, VOICES): a turn = the next one, Shift + a turn = the next family. It loads when let go, with a first sound; Undo brings the old one back.",
+		"Track = CONSOLE: column 1 SON 1, column 2 SON 2 (dark in MORPH): row 1 on, row 2 solo, rows 3-8 the level.",
+		"Device = 8 tabs: SOURCE (COMBINE, SON, engine), FILTRE, AMPLI, FX (+ Duck; INSERT, INSERT 2), MOD (wheel, pressure), PAS (seq, arp), "
+		"MACHINE (COMBINE, split, morph, RATE), + = the engine's own pages. Hold a step (from Clip) + turn = its lock.",
+		"In / Out = edit SON 1 / SON 2 (Shift: copy the other one onto it). COMBINE = ENSEMBLE, MORPH, SPLIT, VELSPLIT. User = save the sound in "
+		"the bank (Browse, User = its page). Undo = 16 levels, Shift + Undo = redo.",
+		"Scene buttons = the 32 scenes (A1-D8: the buttons = the rack's page shown) (sound, arpeggio, sequence): tap = next bar (Shift: now), held = store (empty, or the one that plays), "
+		"Delete + scene = clear, Duplicate + scene = copy. MORPH (MACHINE) = their glide.",
+		"Touch strip = the morph SON 1 > SON 2 in MORPH, the balance otherwise (it stays); Shift + strip = the bender. Repeat held = roll. "
+		"Pad pressure: per note on the Juno-106, the Polysix, VECTOR, POLY SEM and the CS-80, for all notes on the others (MOD says where).",
+		"Four engines of the house (after the others in the list): VECTOR, four waves on a cross (Prophet VS, Wavestation): X Y the point, "
+		"MOTION draws a figure by itself (CIRCLE, EIGHT, SWING, SWEEP at each note, LOOP, RANDOM), the pressure of a pad pushes its note up "
+		"the cross, Shift + strip moves the point left - right (it stays where the finger leaves it). ADDITIVE, BRUME's partials played in "
+		"chords (Kawai K5): SLOPE bright to dark, EVEN, FORMANT, SPEC ENV opens the spectrum at each chord, pressure = brighter. POLY SEM, "
+		"eight Oberheim SEMs (Four / Eight Voice): MODE LP > NOTCH > HP, BP, SPREAD = the pan pots, DRIFT, UNISON, GLIDE, pressure opens "
+		"each note's filter. CS-80, two layers a voice, a high-pass and a low-pass each: the pressure of a pad brightens its own note and "
+		"makes it sing (AT BRILL, AT VIB), Shift + strip = the ribbon (the pitch slides from where the finger lands, home when it lets go). "
+		"GEN of SOUND (DRAW) asks these four for a sound of their own, for the style's role, not a factory sound.",
+		"GEN IN / MUT IN (the foot, after CV 2): a trigger (over 1 V) = Shift + New (GEN) / New (MUTATE), on Core's bar while the "
+		"sequence plays, or at once (Device > PAS 6/6 CHAIN, encoder 5 Trig = BAR / NOW). Encoders 6-8 = AUTO: Every OFF / 1 / 2 / 4 / "
+		"8 / 16 rounds of the sequence, a MUTATE at Chance (0-100 %), Mode ANCHOR (each one from the anchor, as New) or DRIFT (each one "
+		"from the last: the line wanders; Delete + New = home, a GEN or a hand's edit = a new home). One entry of Undo for a run of them.",
+		facade::kModHelp,
+		facade::kInitHelp,
+		facade::kLiveHelp,
+		core::kInsertHelp,
+		"CANOPEE's inserts: one a sound, on the sound edited (S1 / S2, as every tab; in MORPH they share SON 1's). PRE = on the engine's sound, before the "
+		"layer's level, chorus, echo and reverb; POST = after them. Kept in the sound (scenes, bank, patch); a factory sound "
+		"leaves them as they are. On the panel: S1 INSERT and S2 INSERT, a click = the menu.",
+		"CANOPEE's targets: the controls of the tabs for SON 1 (S1:CUTOFF), SON 2 (S2:; in MORPH they wait) or the sound edited (*: follows "
+		"In / Out), the machine's (BALANCE, ENERGY, SPLIT, the Gates of the sequence and the arpeggio), and every param of each "
+		"engine (+ENGINE > S1 > Juno-106 > page > control): it moves while that engine plays there, as a lock. "
+		"CV OUT: PITCH (the last note, 1 V/oct), GATE, VELOCITY, PRESSURE, ARP GATE, SEQ GATE, S1 ENV / S2 ENV (how loud each "
+		"sound is), ENERGY, MORPH (a scene gliding in), or a control as it plays.",
+		"THE SEQUENCE WITH THE MOUSE (right of the editor, as the pads of Clip: a note is a disc, the bigger the louder, and its name): click a step = the pen (the last notes "
+		"played) / erased; Shift + click = soft (40) / back to 100; Alt + click = the last step; the wheel = its notes a degree "
+		"of the mood (Shift: an octave); right click = the step: notes (the pen, a chord, one note), velocity, length, probability, "
+		"condition, micro, ratchet, slide, accent, tie, rest, hold up to a step, its locks, copy / paste, clear. What the step under the mouse holds "
+		"is written on its first line. Under it the keys of the row of Clip (LEN - / + : Shift = 16), SEQ, REC, UNDO, REDO; right click on the title = rate, gate, length. A right click "
+		"on a scene = store, copy, clear. Every click is one entry of the Undo, as on the Push.",
+		facade::kEditorHelp,
+		"CANOPEE's editor (under SON 1, left of the sequence): S1 / S2 on the left = the sound edited on the panel (the Push's In / Out does not move; "
+		"PUSH = follow it). SOURCE: COMBINE, Engine, Sound, On, Octave, Semi, Detune, and S2>S1, S1>S2; FILTRE, "
+		"AMPLI = the common controls of the engine edited (the filter and the envelope drawn, their points dragged); FX, its INSERT and "
+		"INSERT 2 (one insert a sound); MOD: LFO Rate, the engine's wheel, what the pressure moves, CV IN, CV OUT; PAS: the sequence, "
+		"the arpeggiator, ROLL and its rate; MACHINE: COMBINE, the splits, balance, ENERGY, MORPH, RATE, Level, and the row of Note "
+		"(LATCH, LAYOUT, VOICING, FLAVOUR, V.LEAD); + = every page of the engine the sound edits, as its instrument names them. "
+		"The bar: UNDO, REDO, S2>S1, S1>S2, ARP, SEQ, SON (the Push's In / Out), SOLO, OCT- / OCT+, ROLL, USER (save, load). A step's locks: right "
+		"click on the step > Locks: edit them in the editor (its frame turns yellow), then turn a control. Scenes: click = the next bar, "
+		"Shift + click = now, held = store (if empty, or it plays), right click = copy, clear.",
+	},
+	true,
+};
+
+/// (v3 POLLEN) POLLEN's help: what differs from CANOPEE's (the rest is CANOPEE's).
+const facade::Help kPollenHelp = {
+	"POLLEN \xC2\xB7 a granular cloud played on the pads \xC2\xB7 it eats any machine of the rack, a file, or its nine seeds",
+	"No cable at all: Core mixes it \xC2\xB7 OUT L / R, S1 and S2 apart \xC2\xB7 V/OCT + GATE (poly) are more keys. The panel is CANOPEE's.",
+	{
+		"Note = KEYS+GEST: rows 1-7 a keyboard in Core's mood (C4 = the sound as it is), each key a cloud of grains at its pitch; the pressure of a "
+		"pad thickens its cloud and shortens its grains. The top row = eight gestures, held (Shift + pad = kept, again = off): FREEZE (the cloud "
+		"frozen: the memory stops), SWARM, DUST (tiny grains), STRETCH (long grains, the position crawling), REVERSE, SHIMMER (octaves up), "
+		"SCATTER, STUTTER (the position held, a grain each 1/16). LAYOUT (Note's row, MACHINE 2/3) turns to CHORDS, KEYS, 1 FINGER as CANOPEE's.",
+		"Touch strip = POSITION (where in the sound the grains are read; it stays where the finger leaves it). Shift + strip = the bender.",
+		"The engine GRAINS (Device > SOURCE, + = its pages CLOUD, SOURCE, GRAIN, AMP): POSITION SPRAY SIZE (5 ms .. 1 s) DENSITY (1.5 .. 180 a "
+		"second) PITCH JITTER OCTAVE REVERSE; FROM = SEED (VOICE, CHOIR, BELLS, STRINGS, GLASS, WIND, METAL, PLUCK, BEATS), a machine of the "
+		"rack without a cable (FORET ... SPORE: eight seconds of it kept without end, POSITION 0 = now, 1 = eight seconds ago) or VOX IN "
+		"(ORAGE's microphone jack), or FILE; FREEZE, IN GAIN, SCAN (the position walking), DRIFT, SYNC (the grains on Core's 1/8, 1/16, "
+		"1/32); SHAPE (smooth, flat, struck), SPREAD, CUTOFF, RESO; an envelope a key.",
+		"A WAV into the cloud: right click > SON 1 / SON 2: load a WAV into GRAINS (eight seconds at most). A file, and a machine's cloud "
+		"frozen (FREEZE on), are kept with the patch.",
+		"GEN (Shift + New, + a pad of the bottom row = the style): a cloud of the style (the seeds it eats, its grains, SYNC on the tempo for "
+		"the tekno and the hard ones, slow and wide for the chill ones) and the chords of the style; New = MUTATE. FROM stays what you chose: "
+		"GEN never cuts the machine POLLEN eats.",
+		"Everything else is CANOPEE's: two sounds (SON 1, SON 2), the sequence, the arpeggio, the 32 scenes, FREEZE, AUTO STORE, MOD, the "
+		"inserts, the sends, LIVE, Undo, the editor of the panel; Device > SOURCE, Engine: GRAINS first, then every engine of CANOPEE.",
+		facade::kModHelp,
+		facade::kInitHelp,
+		facade::kLiveHelp,
+		core::kInsertHelp,
+	},
+	true,
+};
+/// (v3 SOURCE) SOURCE's help.
+const facade::Help kSourceHelp = {
+	"SOURCE \xC2\xB7 the voice \xC2\xB7 a VP-330 vocoder, a talking voice (Speak & Spell), a choir, a harmonizer, sung by any machine of the rack",
+	"No cable at all: Core mixes it \xC2\xB7 OUT L / R, S1 and S2 apart \xC2\xB7 V/OCT + GATE (poly) are more keys. The panel is CANOPEE's.",
+	{
+		"Note = KEYS+GEST: rows 1-7 a keyboard in Core's mood; the top row = eight gestures, held (Shift + pad = kept): AAH, OOH (the vowel "
+		"held), ROBOT (monotone, harder), OCT+, WHISPER (breath, no voice), FREEZE (the word, the spectrum held), STUTTER (on the 1/16), TALK "
+		"(the next word now, without a key). Touch strip = VOWEL (the VP-330, CHOIR: aah > ooh), FORMANT (SPEAK), DRY (HARMO).",
+		"VP-330 (the vocoder): MOD = who talks (SPEAK: the talking voice, a word of the PHRASE a key; VOWELS: a voice on VOWEL; a machine of the "
+		"rack; VOX IN), CARRIER = who sings (VP-330: its own saws on the keys; CANOPEE, SPORE, RACINE... without a cable: then the keys open "
+		"it; NOISE: a whisper); BANDS, FORMANT, SIBIL, REACT, WIDTH, HOLD (the spectrum frozen); HUMAN (its formant choir), ENSEMBLE.",
+		"SPEAK: each key says a word of the PHRASE (DIGITS, COUNT, TEKNO, ACID, PSY, RAVE, ROBOT, SPELL, ELEMENTS, PLUR, BOOM, VOWELS, TRIBE, DARK, "
+		"UP, YESNO) at its pitch: MODE WORD (the next word a note; the notes of a chord say the same word), LOOP (the phrase goes on while held, "
+		"a word on Core's 1/8), ONE (always WORD); SPEED, INFLECT (the falling voice of the toy), OCTAVE, FORMANT (a giant .. a child), BUZZ, "
+		"WHISPER, LO-FI (the rate down to 4 kHz) and BITS (down to 3). CHIP (page TOY): who talks, FORMANT, SPELL (linear prediction) or MOUTH (four bits); BEND upsets the last two.",
+		"CHOIR: the voices of CANOPEE (VOWEL, FORMANT, singers). HARMO: what comes FROM (the talking voice looping its PHRASE, a machine, VOX "
+		"IN) taken to every key held: TUNE = its pitch found and taken to the keys (the voice played by the keys), SHIFT = C4 as it is; DRY.",
+		"GEN (Shift + New + a pad of the bottom row): the voice of the style (words and the toy for the tekno, the hard ones; the choir and the "
+		"vowels for the chill ones; the vocoder and the harmonies for the psy), the chords of the style. MOD, CARRIER and FROM stay what you chose.",
+		"Everything else is CANOPEE's: two sounds, the sequence, the arpeggio, the 32 scenes, FREEZE, AUTO STORE, MOD, the inserts, the sends, LIVE, "
+		"Undo, the editor of the panel; Device > SOURCE, Engine: VP-330, SPEAK, CHOIR, HARMO first, then every engine of CANOPEE.",
+		facade::kModHelp,
+		facade::kInitHelp,
+		facade::kLiveHelp,
+		core::kInsertHelp,
+	},
+	true,
+};
+
+inline NVGcolor rgbOf(uint32_t rgb, float alpha = 1.f) {
+	return nvgRGBAf(((rgb >> 16) & 0xFF) / 255.f, ((rgb >> 8) & 0xFF) / 255.f, (rgb & 0xFF) / 255.f, alpha);
+}
+
+/// The name of an engine, in the panel's one face, in its maker's spirit:
+/// spacing and slant only (one family everywhere, the owner's rule).
+inline void engineName(NVGcontext* vg, float x, float y, int engine, const char* name, float size, float alpha = 1.f) {
+	const canopee::EngineInfo& info = canopee::kEngines[engine];
+	nvgSave(vg);
+	nvgTranslate(vg, x, y);
+	float spacing = 0.6f;
+	switch (info.style) {
+		case canopee::STYLE_ROLAND: spacing = 2.f; break;
+		case canopee::STYLE_YAMAHA: spacing = 2.8f; break;
+		case canopee::STYLE_CLAVIA:
+		case canopee::STYLE_ACCESS: nvgSkewX(vg, -0.2f); break;
+		case canopee::STYLE_SEQUENTIAL: nvgSkewX(vg, -0.1f); spacing = 1.f; break;
+		case canopee::STYLE_KORG: spacing = 1.2f; break;
+		default: break;
+	}
+	cernes::text(vg, 0.f, 0.f, name, size, rgbOf(info.rgb, alpha), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, spacing);
+	nvgRestore(vg);
+}
+
+/// The morph slider, the strip's twin: S1 on the left, S2 on the right. A
+/// groove of the two engines' colours, a round thumb of wood with a slit.
+struct MorphSlider : app::SliderKnob {
+	NVGcolor a = nvgRGB(0x7C, 0xF0, 0xB0), b = nvgRGB(0xB8, 0x8C, 0xF0);
+	MorphSlider() {
+		horizontal = true;
+		box.size = Vec(G::kMorphW, 22.f);
+	}
+	void draw(const DrawArgs& args) override {
+		NVGcontext* vg = args.vg;
+		engine::ParamQuantity* pq = getParamQuantity();
+		float v = pq ? pq->getScaledValue() : 0.f;
+		float w = box.size.x, h = box.size.y;
+		cernes::rrect(vg, 0.f, h / 2.f - 3.f, w, 6.f, 3.f, nvgRGBA(0, 0, 0, 140));
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, 1.f, h / 2.f - 2.f, w - 2.f, 4.f, 2.f);
+		nvgFillPaint(vg, nvgLinearGradient(vg, 0.f, 0.f, w, 0.f, cernes::alpha(a, 0.85f), cernes::alpha(b, 0.85f)));
+		nvgFill(vg);
+		for (int k = 0; k <= 4; k++)
+			cernes::vline(vg, 9.f + (w - 18.f) * k / 4.f, h / 2.f + 6.f, h / 2.f + 9.f, cernes::ink(k == 2 ? 0.45f : 0.22f));
+		float kx = 9.f + v * (w - 18.f);
+		cernes::trunk(vg, kx, h / 2.f, 9.f, 0.5f, cernes::mix(a, b, v), 0.5f);
+	}
+};
+
+/// A place of the panel the mouse clicks (an engine, a sound, a scene, INIT).
+struct CanopeeClick : widget::OpaqueWidget {
+	std::function<void()> action;
+	std::function<void()> menu;  // a right click (a scene: store, copy, clear)
+	void onButton(const ButtonEvent& e) override {
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && action) {
+			action();
+			e.consume(this);
+		}
+		else if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_RIGHT && menu) {
+			menu();
+			e.consume(this);
+		}
+	}
+};
+
+/// The menu of a jack of CANOPEE (core/ModIn.hpp): the tabs as on every
+/// machine (facades/ModMenu.hpp), but "+ENGINE" by layer, engine and page:
+/// the params of every engine (some 1800) would not fit one list.
+inline void canopeeModMenu(ui::Menu* menu, core::ModIn* mod, const core::ModTable* table, const canopee::Canopee* c, int slot) {
+	if (!mod || !table || slot < 0 || slot >= core::kModSlots)
+		return;
+	bool out = slot >= core::kModIns;
+	int o = slot - core::kModIns;
+	auto current = [mod, slot, out, o]() {
+		return out ? mod->shownSource[o].load(std::memory_order_relaxed) : mod->shownTarget[slot].load(std::memory_order_relaxed);
+	};
+	auto valueOf = [table, out](int i) { return out ? table->sourceOfTarget(i) : i; };
+	char buf[48];
+	core::ModIn::slotName(slot, buf, sizeof(buf));
+	menu->addChild(createMenuLabel(std::string(out ? "CV " : "") + buf + (out ? ": what it gives" : ": what it modulates")));
+	if (!out)
+		menu->addChild(createCheckMenuItem("None", "", [current]() { return current() < 0; }, [mod, slot]() { mod->askSet(slot, -1); }));
+	else {
+		for (int s = 0; s < core::CVS_COMMON + table->naturalCount; s++) {
+			if (!table->sourceValid(s))
+				continue;
+			table->sourceName(s, buf, sizeof(buf));
+			menu->addChild(createCheckMenuItem(s == core::CVS_OFF ? "Off" : buf, "", [current, s]() { return current() == s; },
+			                                   [mod, slot, s]() { mod->askSet(slot, s); }));
+		}
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("A control, as it plays:"));
+	}
+	auto item = [mod, slot, current](ui::Menu* sub, const char* text, int value) {
+		sub->addChild(createCheckMenuItem(text, "", [current, value]() { return current() == value; }, [mod, slot, value]() { mod->askSet(slot, value); }));
+	};
+	// The tabs, the engines' pages apart.
+	for (int tab = 0; tab < core::TAB_PLUS; tab++) {
+		int here = -1;
+		bool any = false;
+		for (int i = 0; i < table->count; i++)
+			if (table->t[i].tab == tab) {
+				any = true;
+				if (valueOf(i) == current())
+					here = i;
+			}
+		if (!any)
+			continue;
+		char name[16], right[24] = "";
+		table->tabName(tab, name, sizeof(name));
+		if (here >= 0)
+			table->label(here, right, sizeof(right));
+		menu->addChild(createSubmenuItem(name, right, [table, tab, valueOf, item](ui::Menu* sub) {
+			for (int i = 0; i < table->count; i++) {
+				if (table->t[i].tab != tab)
+					continue;
+				char lb[24];
+				table->label(i, lb, sizeof(lb));
+				item(sub, lb, valueOf(i));
+			}
+		}));
+	}
+	// +ENGINE: UPPER / LOWER > the engine (the one that plays there marked) > its page > its control.
+	int here = -1;
+	for (int i = 0; i < table->count; i++)
+		if (pushcanopee::modNative(table->t[i]) && valueOf(i) == current())
+			here = i;
+	char right[24] = "";
+	if (here >= 0)
+		table->label(here, right, sizeof(right));
+	menu->addChild(createSubmenuItem("+ENGINE", right, [table, c, valueOf, item](ui::Menu* layers) {
+		for (int l = 0; l < canopee::kLayers; l++)
+			layers->addChild(createSubmenuItem(l == 0 ? "S1" : "S2", "", [table, c, valueOf, item, l](ui::Menu* engines) {
+				for (int e = 0; e < canopee::E_COUNT; e++) {
+					bool plays = c && c->plays(l, e);
+					engines->addChild(createSubmenuItem(plays ? c->infoOn(l, e).name : canopee::kEngines[e].name, plays ? "plays" : "", [table, c, valueOf, item, l, e](ui::Menu* pages) {
+						int maxPage = 0;
+						for (int i = 0; i < table->count; i++) {
+							canopee::Canopee::LockTarget lt = canopee::Canopee::lockTarget(table->t[i].ref);
+							if (pushcanopee::modNative(table->t[i]) && lt.layer == l && lt.engine == e && table->t[i].page > maxPage)
+								maxPage = table->t[i].page;
+						}
+						for (int pg = 0; pg <= maxPage; pg++) {
+							char pname[24];
+							const core::DevicePage* dp = c && pg > 0 ? c->hostOf(l, e).pages().at(pg) : nullptr;
+							if (pg == 0)
+								std::snprintf(pname, sizeof(pname), "%s (first page)", canopee::kEngines[e].tag);
+							else
+								std::snprintf(pname, sizeof(pname), "%d %s", pg + 1, dp ? dp->name : "");
+							pages->addChild(createSubmenuItem(pname, "", [table, valueOf, item, l, e, pg](ui::Menu* controls) {
+								for (int i = 0; i < table->count; i++) {
+									const core::ModTarget& m = table->t[i];
+									canopee::Canopee::LockTarget lt = canopee::Canopee::lockTarget(m.ref);
+									if (!pushcanopee::modNative(m) || lt.layer != l || lt.engine != e || m.page != pg)
+										continue;
+									const char* own = std::strchr(m.name, ' ');  // past the tag
+									item(controls, own && own[1] ? own + 1 : m.name, valueOf(i));
+								}
+							}));
+						}
+					}));
+				}
+			}));
+	}));
+}
+
+/// A jack of the bay, with CANOPEE's menu after Rack's own (right click).
+struct CanopeeModJack : look::Jack {
+	core::ModIn* mod = nullptr;
+	const core::ModTable* table = nullptr;
+	const canopee::Canopee* cnp = nullptr;
+	int slot = 0;
+	void appendContextMenu(ui::Menu* menu) override {
+		if (!mod)
+			return;
+		menu->addChild(new MenuSeparator);
+		canopeeModMenu(menu, mod, table, cnp, slot);
+	}
+};
+/// The name under a jack (facade::ModLabel), the same menu on a click.
+struct CanopeeModLabel : facade::ModLabel {
+	const canopee::Canopee* cnp = nullptr;
+	void onButton(const ButtonEvent& e) override {
+		if (e.action == GLFW_PRESS && (e.button == GLFW_MOUSE_BUTTON_RIGHT || e.button == GLFW_MOUSE_BUTTON_LEFT) && mod) {
+			ui::Menu* menu = createMenu();
+			canopeeModMenu(menu, mod, table, cnp, slot);
+			e.consume(this);
+		}
+	}
+};
+
+/// Everything that moves outside the editor and the sequence: the two cards,
+/// the sound's name and the morph's ends, the scenes, the scope, the lines of
+/// the arpeggiator and the sequence, ENERGY. In a framebuffer repainted only
+/// when what it shows changes (30 Hz at most: the scope).
+struct CanopeeDisplay : widget::Widget {
+	facade::FbCache cache{1.f / 30.f};
+	/// (2026-11-20, perf GPU) The scope in a framebuffer of its own
+	/// (CanopeeScope, over it, at 30 Hz while it sounds); the rest (the cards,
+	/// the scenes, the lines) again only when it changes. The whole display was
+	/// painted again 30 times a second.
+	bool scopeApart = false;
+	/// What the scope draws: where its ring is written only when it holds a
+	/// sound (a silent ring draws the same flat line wherever it is).
+	void addScope(core::PaintSig& g) const {
+		if (!module)
+			return;
+		bool heard = false;
+		for (int i = 0; i < Canopee::kScope && !heard; i++)
+			heard = module->scope_[i] != 0.f;
+		if (heard)
+			g.addInt(module->scopeAt_.load(std::memory_order_relaxed));
+		g.addBytes(module->scope_, sizeof(module->scope_));
+	}
+	MorphSlider* slider = nullptr;
+	void step() override {
+		core::PaintSig g;
+		if (module) {
+			canopee::Canopee* c = &module->core();
+			for (int son = 0; son < 2; son++) {
+				int l = c->sonLayer(son), engine = c->sonEngine(son);
+				g.addInt(l), g.addInt(engine);
+				if (l >= 0 && l < canopee::kLayers) {
+					g.addBool(c->mute[l]), g.addBool(c->sound.layer[l].on), g.addFloat(c->sound.layer[l].level);
+					if (engine >= 0 && engine < canopee::E_COUNT)
+						g.addText(c->hostOf(l, engine).pressureWhat());
+				}
+			}
+			g.addInt(c->combine()), g.addBool(c->empty()), g.addInt(c->sonEdited());
+			g.addInt(c->sound.a[canopee::kUpper].engine), g.addInt(c->sound.b[canopee::kUpper].engine);
+			g.addBool(c->arp.on), g.addInt(c->arp.mode), g.addInt(c->arp.rate), g.addInt(c->arp.octaves);
+			g.addBool(c->seq.playing), g.addInt(c->seq.length), g.addInt(c->seq.rate), g.addBool(c->seq.record);
+			g.addText(c->sound.name);
+			g.addInt(c->scene), g.addInt(c->sceneQueued), g.addFloat(c->energy());
+			for (int i = 0; i < canopee::Canopee::kScenes; i++)
+				g.addBool(c->sceneUsed(i));
+			g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
+			// (2026-11-20, perf GPU) where the scope's ring is written only when it
+			// holds a sound: a silent ring draws the same flat line wherever it is.
+			if (!scopeApart)
+				addScope(g);
+			g.addBlink(system::getTime(), 0.5);
+		}
+		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
+		cache.step(this, g.h);
+		widget::Widget::step();
+	}
+	Canopee* module = nullptr;
+
+	/// A sound's card: SON n and its state, the engine big in its colour, SOUNDS,
+	/// what the pressure moves, COMBINE (SON 2), the level. Framed in the engine's
+	/// colour when the Push edits it. In MORPH SON 2 is UPPER's B: its on / off
+	/// and level are SON 1's.
+	void card(NVGcontext* vg, float x0, int son) {
+		using namespace cernes;
+		const float w = G::kCardW, y0 = G::kCardY, h = G::kCardH;
+		canopee::Canopee* c = module ? &module->core() : nullptr;
+		int l = c ? c->sonLayer(son) : son;
+		// (v3) the browser's picture: each machine's own engines
+		const int lk = canopeeLook();
+		const int demo0 = lk == pushcanopee::VAR_POLLEN ? canopee::E_GRAINS : lk == pushcanopee::VAR_SOURCE ? canopee::E_VOCODER : canopee::E_JUNO;
+		const int demo1 = lk == pushcanopee::VAR_POLLEN ? canopee::E_GRAINS : lk == pushcanopee::VAR_SOURCE ? canopee::E_CHOIR : canopee::E_PROPHET5;
+		int engine = c ? c->sonEngine(son) : (son == 0 ? demo0 : demo1);
+		engine = engine < 0 || engine >= canopee::E_COUNT ? 0 : engine;
+		bool one = c ? son == 1 && c->combine() == canopee::CB_ONE : false;
+		bool muted = c && !(son == 1 && c->combine() == canopee::CB_MORPH) && c->mute[l];
+		bool empty = c && c->empty();
+		bool on = c ? c->sound.layer[l].on && !muted : true;
+		bool focus = c ? c->sonEdited() == son : son == 0;
+		const canopee::EngineInfo& info = canopee::kEngines[engine];
+		NVGcolor ec = rgbOf(info.rgb);
+		// The engine's colour: a band at the left edge, the frame when edited.
+		rrect(vg, x0 + 6.f, y0 + 10.f, 3.f, h - 20.f, 1.5f, alpha(ec, on ? 1.f : 0.3f));
+		if (focus)
+			rstroke(vg, x0 - 1.f, y0 - 1.f, w + 2.f, h + 2.f, 8.f, alpha(ec, 0.75f), 1.4f);
+		text(vg, x0 + 20.f, y0 + 14.f, canopee::kSonNames[son], kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, kSectionSpacing);
+		const char* state = empty ? "EMPTY" : one ? "1 SON" : muted ? "MUTE" : on ? "ON" : "OFF";
+		NVGcolor sc = one || empty ? faint() : muted ? rgb(kMute) : on ? ec : dim();
+		light(vg, x0 + w - 16.f, y0 + 14.f, on && !one && !empty, sc, 3.5f);
+		text(vg, x0 + w - 26.f, y0 + 14.5f, state, kFontLabel, sc, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+		engineName(vg, x0 + 20.f, y0 + 42.f, engine, c ? c->sonInfo(son).name : info.name, 26.f, on ? 1.f : 0.45f);
+		// SOUNDS: the library (its click is a CanopeeClick over it).
+		key(vg, x0 + w - 98.f, y0 + 31.f, 82.f, 22.f, false, ec, "SOUNDS", kFontLabel);
+		// The second line: what the pressure moves; COMBINE on SON 2.
+		if (c) {
+			const char* press = c->hostOf(l, engine).pressureWhat();
+			float pw = w - 40.f;
+			if (son == 1) {
+				char buf[48];
+				int cb = c->combine();
+				if (cb == canopee::CB_MORPH)
+					std::snprintf(buf, sizeof(buf), "MORPH FROM S1%s", engine == c->sound.a[canopee::kUpper].engine ? "" : "  (XFADE)");
+				else if (cb == canopee::CB_ONE)
+					std::snprintf(buf, sizeof(buf), "%s", "OFF  \xC2\xB7  COMBINE ADDS IT");
+				else
+					std::snprintf(buf, sizeof(buf), "%s", canopee::kCombineNames[cb]);
+				text(vg, x0 + w - 16.f, y0 + 66.f, buf, kFontLabel, ec, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+				pw = w - 52.f - width(vg, buf, kFontLabel);
+			}
+			textCut(vg, x0 + 20.f, y0 + 66.f, press, kFontSection, dim(), pw, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
+		}
+		else
+			text(vg, x0 + 20.f, y0 + 66.f, son == 0 ? "pressure: per note" : "ENSEMBLE", kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.f, true);
+		// The level.
+		float level = c ? c->sound.layer[l].level / 1.5f : 0.66f;
+		rrect(vg, x0 + 20.f, y0 + h - 10.f, w - 36.f, 3.f, 1.5f, nvgRGBA(0, 0, 0, 120));
+		rrect(vg, x0 + 20.f, y0 + h - 10.f, (w - 36.f) * clamp(level, 0.f, 1.f), 3.f, 1.5f, alpha(ec, on ? 0.9f : 0.35f));
+	}
+
+	/// The scope at the foot, right (scissored in its well).
+	void drawScope(NVGcontext* vg) {
+		using namespace cernes;
+		float sx = kScopeX, sy = G::kFootY + 2.f, sw = kScopeW, sh = kH - 8.f - sy;  // (2026-12-10) after GEN / MUT IN
+		if (module) {
+			int at = module->scopeAt_.load(std::memory_order_relaxed);
+			nvgSave(vg);
+			nvgIntersectScissor(vg, sx, sy, sw, sh);
+			nvgBeginPath(vg);
+			for (int i = 0; i < Canopee::kScope; i++) {
+				float v = module->scope_[(at + i) % Canopee::kScope] / 8.f;
+				v = v < -1.f ? -1.f : (v > 1.f ? 1.f : v);
+				float x = sx + 3.f + (sw - 6.f) * i / (Canopee::kScope - 1), y = sy + sh / 2 - v * (sh / 2 - 4.f);
+				if (i == 0)
+					nvgMoveTo(vg, x, y);
+				else
+					nvgLineTo(vg, x, y);
+			}
+			nvgStrokeColor(vg, resin());
+			nvgStrokeWidth(vg, 1.3f);
+			nvgStroke(vg);
+			nvgRestore(vg);
+		}
+		else {  // the module browser: a chord's wave
+			nvgBeginPath(vg);
+			for (int i = 0; i <= 120; i++) {
+				float u = i / 120.f, ph = u * 6.2832f * 3.f;
+				float v = 0.45f * std::sin(ph) + 0.25f * std::sin(ph * 1.5f + 0.7f) + 0.15f * std::sin(ph * 2.f + 1.9f);
+				float x = sx + 3.f + (sw - 6.f) * u, y = sy + sh / 2.f - v * (sh / 2.f - 5.f);
+				if (i == 0)
+					nvgMoveTo(vg, x, y);
+				else
+					nvgLineTo(vg, x, y);
+			}
+			nvgStrokeColor(vg, resin());
+			nvgStrokeWidth(vg, 1.3f);
+			nvgStroke(vg);
+		}
+	}
+
+	void draw(const DrawArgs& args) override {
+		if (!cache.draw(args))
+			paint(args);
+		widget::Widget::draw(args);  // CanopeeScope (the framebuffer is hidden)
+	}
+	void paint(const DrawArgs& args) {
+		using namespace cernes;
+		NVGcontext* vg = args.vg;
+		canopee::Canopee* c = module ? &module->core() : nullptr;
+		card(vg, G::kCard1X, 0);
+		card(vg, G::kCard2X, 1);
+
+		// The middle: the sound's name, the morph's ends, the scenes.
+		const float mx = G::kMidX + G::kMidW / 2.f;
+		char buf[96];
+		if (c)
+			std::snprintf(buf, sizeof(buf), "%s", c->sound.name);
+		else
+			std::snprintf(buf, sizeof(buf), "%s", "INIT");
+		textCut(vg, mx, G::kCardY + 13.f, buf, kFontScreen + 1.f, ink(), G::kMidW - 20.f, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		bool morphs = c && c->combine() == canopee::CB_MORPH;
+		int ea = c ? c->sound.a[canopee::kUpper].engine : canopee::E_JUNO;
+		int eb = morphs ? c->sound.b[canopee::kUpper].engine : (c ? c->sonEngine(1) : canopee::E_PROPHET5);
+		ea = clamp(ea, 0, canopee::E_COUNT - 1);
+		eb = clamp(eb, 0, canopee::E_COUNT - 1);
+		if (slider) {
+			slider->a = rgbOf(canopee::kEngines[ea].rgb);
+			slider->b = rgbOf(canopee::kEngines[eb].rgb);
+		}
+		const float half = G::kMorphW / 2.f;
+		text(vg, mx - half - 10.f, G::kMorphY, "S1", kFontLabel, rgbOf(canopee::kEngines[ea].rgb), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+		text(vg, mx + half + 10.f, G::kMorphY, "S2", kFontLabel, rgbOf(canopee::kEngines[eb].rgb, morphs || !c ? 1.f : 0.45f), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		text(vg, mx, G::kMorphY - 15.f, morphs || !c ? "MORPH" : "MORPH  \xC2\xB7  IN COMBINE MORPH", kFontSection, dim(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, kSectionSpacing);
+		double t = system::getTime();
+		const float sx0 = mx - (7 * G::kScenePitch + G::kSceneW + 10.f + 44.f) / 2.f;
+		for (int b = 0; b < 8; b++) {  // (patterns32) the rack's page shown: "B3"
+			const int i = session::buttonPattern(b);
+			float x = sx0 + b * G::kScenePitch;
+			bool used = c ? c->sceneUsed(i) : i < 3;
+			bool playing = c ? c->scene == i : i == 0;
+			bool next = c && c->sceneQueued == i && std::fmod(t, 0.5) < 0.25;
+			std::snprintf(buf, sizeof(buf), "%s", session::sceneTag(i));
+			key(vg, x, G::kSceneY, G::kSceneW, G::kSceneH, playing || next, playing ? resin() : resin(0.5f), buf, kFontLabel, !used);
+		}
+		key(vg, sx0 + 7 * G::kScenePitch + G::kSceneW + 10.f, G::kSceneY, 44.f, G::kSceneH, false, resin(), "INIT", kFontLabel);
+
+		// The foot, right: the scope, the arpeggiator, the sequence, ENERGY.
+		if (!scopeApart)
+			drawScope(vg);
+		const float lx = G::kLinesX;
+		if (c) {
+			std::snprintf(buf, sizeof(buf), "%s  \xC2\xB7  %s  \xC2\xB7  x%d", canopee::kArpModeNames[c->arp.mode], canopee::kRateNames[c->arp.rate], c->arp.octaves);
+			light(vg, lx + 4.f, G::kFootY + 10.f, c->arp.on, resin());
+			text(vg, lx + 14.f, G::kFootY + 10.5f, "ARP", kFontLabel, c->arp.on ? ink() : dim());
+			textCut(vg, lx + 44.f, G::kFootY + 10.5f, buf, kFontSection, c->arp.on ? ink() : dim(), kW - cernes::kMargin - lx - 44.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
+			std::snprintf(buf, sizeof(buf), "%d STEPS  \xC2\xB7  %s%s", c->seq.length, canopee::kRateNames[c->seq.rate], c->seq.record ? "  \xC2\xB7  REC" : "");
+			light(vg, lx + 4.f, G::kFootY + 28.f, c->seq.playing, resin());
+			text(vg, lx + 14.f, G::kFootY + 28.5f, "SEQ", kFontLabel, c->seq.playing ? ink() : dim());
+			textCut(vg, lx + 44.f, G::kFootY + 28.5f, buf, kFontSection, c->seq.playing ? ink() : dim(), kW - cernes::kMargin - lx - 44.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
+		}
+		else {  // the module browser: what a sound playing shows
+			light(vg, lx + 4.f, G::kFootY + 10.f, true, resin());
+			text(vg, lx + 14.f, G::kFootY + 10.5f, "ARP", kFontLabel, ink());
+			text(vg, lx + 44.f, G::kFootY + 10.5f, "UP  ·  1/16  ·  x2", kFontSection, ink(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.f, true);
+			light(vg, lx + 4.f, G::kFootY + 28.f, false, resin());
+			text(vg, lx + 14.f, G::kFootY + 28.5f, "SEQ", kFontLabel, dim());
+			text(vg, lx + 44.f, G::kFootY + 28.5f, "16 STEPS  ·  1/16", kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.f, true);
+		}
+		// ENERGY: the strip and the rack's offset.
+		float e = c ? c->energy() : 0.5f;
+		float gy = G::kFootY + 46.f, gx = lx + 44.f, gw = kW - cernes::kMargin - gx;
+		text(vg, lx, gy, "ENERGY", kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.6f);
+		rrect(vg, gx, gy - 4.f, gw, 8.f, 4.f, nvgRGBA(0, 0, 0, 130));
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, gx, gy - 4.f, std::max(8.f, gw * e), 8.f, 4.f);
+		nvgFillPaint(vg, nvgLinearGradient(vg, gx, 0.f, gx + gw, 0.f, resin(0.35f), resin()));
+		nvgFill(vg);
+		vline(vg, gx + gw * 0.5f, gy - 6.f, gy + 6.f, ink(0.4f));
+	}
+};
+
+/// (2026-11-20, perf GPU) CANOPEE's scope, over its display, in a framebuffer
+/// of its own at 30 Hz at most, again only when the ring moved.
+struct CanopeeScope : widget::Widget {
+	CanopeeDisplay* d = nullptr;
+	facade::FbCache cache{1.f / 30.f};
+	void step() override {
+		core::PaintSig g;
+		if (d)
+			d->addScope(g);
+		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
+		cache.step(this, g.h);
+		widget::Widget::step();
+	}
+	void draw(const DrawArgs& args) override {
+		if (!cache.draw(args))
+			paint(args);
+	}
+	void paint(const DrawArgs& args) {
+		if (d)
+			d->drawScope(args.vg);
+	}
+};
+
+// --- the sequence on the panel (the mouse, 2026-10-26) ------------------------------------
+// The 32 steps as the pads of Clip (four rows of eight, row 8 = steps 1-8), the
+// row of Clip under them, SEQ, REC, Undo / Redo. Every click is a request
+// (pushcanopee::PanelEdit) the audio thread takes with its entry of the Undo;
+// everything drawn is what it published (Surface::seqShown, atomics).
+
+/// A request of the panel to the audio thread.
+inline void askSeq(Canopee* m, uint8_t op, int step = -1, int a = 0, int b = 0) {
+	if (!m)
+		return;
+	pushcanopee::PanelEdit e;
+	e.op = op;
+	e.step = static_cast<int8_t>(step);
+	e.a = static_cast<int16_t>(a);
+	e.b = static_cast<int16_t>(b);
+	m->surface_->panelEdits.push(e);
+}
+/// "C4", "D#5": a MIDI note.
+inline std::string noteText(int n) {
+	if (n < 0 || n > 127)
+		return "--";
+	return string::f("%s%d", theory::noteName(n % 12), n / 12 - 1);
+}
+/// The notes of a step: "C4 E4 G4", "tie", "--".
+inline std::string stepNotesText(const pushcanopee::StepView& v) {
+	if (v.count == 0)
+		return v.tie ? "tie" : "--";
+	std::string s;
+	for (int k = 0; k < v.count; k++)
+		if (v.note[k] >= 0)
+			s += (s.empty() ? "" : " ") + noteText(v.note[k]);
+	return s;
+}
+
+/// The panel's sequence (right of the editor): the 32 steps as the pads of
+/// Clip, four rows of eight (row 8 = steps 1-8); the keys under them.
+struct CanopeeSeq : widget::OpaqueWidget {
+	facade::FbCache cache{0.f};
+	void step() override {
+		core::PaintSig g;
+		g.addInt(hover), g.addInt(copySource);
+		if (module) {
+			// (2026-11-20, perf GPU) not `serial`: it counts the publications (each
+			// block of the audio thread), which painted the grid at every frame.
+			const auto& sh = module->surface_->seqShown;
+			g.addBytes(&sh, reinterpret_cast<const char*>(&sh.serial) - reinterpret_cast<const char*>(&sh));
+			g.addBool(sh.serial.load(std::memory_order_relaxed) > 0);
+			g.addInt(module->surface_->editor.lockStep.load(std::memory_order_relaxed));
+		}
+		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
+		cache.step(this, g.h);
+		widget::OpaqueWidget::step();
+	}
+	Canopee* module = nullptr;
+	int hover = -1;          // the step under the mouse
+	static inline int copySource = -1;  // "Copy this step" (Duplicate + the source), -1 = none
+
+	// The grid (local): four rows of eight, the page of 32 the Push shows
+	// (2026-11-19, MIX: 64 steps; PAGE < > turn it, as Left / Right on the Push).
+	static float gridX() { return (G::kSeqW - 8 * G::kSeqCellW) / 2.f; }
+	static Vec cellPos(int st) { return Vec(gridX() + (st % 8) * G::kSeqCellW, G::kSeqGridY + ((st % 32) / 8) * G::kSeqCellH); }
+	int shownPage() const {
+		return module ? clamp(module->surface_->seqShown.page.load(std::memory_order_relaxed), 0, canopee::Seq::kSteps / 32 - 1) : 0;
+	}
+	int stepAt(Vec p) const {
+		if (p.x < gridX() || p.y < G::kSeqGridY)
+			return -1;
+		int col = static_cast<int>((p.x - gridX()) / G::kSeqCellW), row = static_cast<int>((p.y - G::kSeqGridY) / G::kSeqCellH);
+		return col < 8 && row < 4 ? shownPage() * 32 + row * 8 + col : -1;
+	}
+	// The keys: PAGE < > (small), LEN - +, REST, TIE, OCT - +, then SEQ, REC, UNDO, REDO.
+	static constexpr int kKeys = 12;
+	static float keyW(int k) { return k < 2 ? 20.f : (G::kSeqW - 12.f - 11 * 3.f - 40.f) / 10.f; }
+	static float keyX(int k) {
+		float x = 6.f;
+		for (int i = 0; i < k; i++)
+			x += keyW(i) + 3.f;
+		return x;
+	}
+	enum Hit { H_NONE, H_STEP, H_TOOL, H_PLAY, H_REC, H_UNDO, H_REDO, H_TITLE };
+	Hit hitAt(Vec p, int& arg) const {
+		arg = stepAt(p);
+		if (arg >= 0)
+			return H_STEP;
+		if (p.y < G::kSeqGridY - 2.f)
+			return H_TITLE;
+		if (p.y >= G::kSeqKeysY && p.y < G::kSeqKeysY + G::kSeqKeyH)
+			for (int k = 0; k < kKeys; k++)
+				if (p.x >= keyX(k) && p.x < keyX(k) + keyW(k)) {
+					arg = k;
+					return k < push::kRowButtons ? H_TOOL : k == 8 ? H_PLAY : k == 9 ? H_REC : k == 10 ? H_UNDO : H_REDO;
+				}
+		return H_NONE;
+	}
+
+	void onHover(const HoverEvent& e) override {
+		hover = stepAt(e.pos);
+		OpaqueWidget::onHover(e);
+	}
+	void onLeave(const LeaveEvent& e) override {
+		hover = -1;
+		OpaqueWidget::onLeave(e);
+	}
+	void onButton(const ButtonEvent& e) override {
+		int arg;
+		Hit h = module ? hitAt(e.pos, arg) : H_NONE;
+		if (h == H_NONE) {
+			OpaqueWidget::onButton(e);
+			return;
+		}
+		if (e.action == GLFW_PRESS) {
+			int mods = e.mods & RACK_MOD_MASK;
+			if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+				if (h == H_STEP)
+					stepMenu(arg);
+				else
+					seqMenu();
+			}
+			else if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
+				switch (h) {
+					case H_STEP:
+						// FORET's gestures: click = a note / erased, Shift = soft, Alt = the last step.
+						askSeq(module, (mods & GLFW_MOD_ALT) ? pushcanopee::PO_LAST : (mods & GLFW_MOD_SHIFT) ? pushcanopee::PO_SOFT : pushcanopee::PO_TAP, arg);
+						break;
+					case H_TOOL: askSeq(module, pushcanopee::PO_ROW, -1, arg, (mods & GLFW_MOD_SHIFT) ? 1 : 0); break;
+					case H_PLAY: askSeq(module, pushcanopee::PO_PLAY); break;
+					case H_REC: askSeq(module, pushcanopee::PO_RECORD); break;
+					case H_UNDO: askSeq(module, pushcanopee::PO_UNDO, -1, 0); break;
+					case H_REDO: askSeq(module, pushcanopee::PO_UNDO, -1, 1); break;
+					case H_TITLE: seqMenu(); break;
+					default: break;
+				}
+			}
+		}
+		e.consume(this);
+	}
+	/// The wheel over a step: its notes a degree of the mood (Shift: an octave),
+	/// as the encoders of Clip.
+	void onHoverScroll(const HoverScrollEvent& e) override {
+		int st = module ? stepAt(e.pos) : -1;
+		if (st < 0 || e.scrollDelta.y == 0.f) {
+			OpaqueWidget::onHoverScroll(e);
+			return;
+		}
+		bool shift = (APP->window->getMods() & RACK_MOD_MASK) & GLFW_MOD_SHIFT;
+		askSeq(module, shift ? pushcanopee::PO_MOVE_OCT : pushcanopee::PO_MOVE, st, e.scrollDelta.y > 0.f ? 1 : -1);
+		e.consume(this);
+	}
+
+	/// Right click on a step: what holding it on the Push reaches.
+	void stepMenu(int st) {
+		Canopee* m = module;
+		using namespace pushcanopee;
+		const SeqShown& sh = m->surface_->seqShown;
+		const SeqShown* shp = &sh;
+		StepView v = sh.view(st);
+		int length = sh.length.load(std::memory_order_relaxed);
+		int size = std::max(1, sh.scaleSize.load(std::memory_order_relaxed));
+		ui::Menu* menu = createMenu();
+		menu->addChild(createMenuLabel(string::f("Step %d: %s", st + 1, stepNotesText(v).c_str())));
+		// The notes (a step held + keys, the encoder NOTE, the pen).
+		std::string penText;
+		for (int k = 0; k < canopee::Seq::kNotes; k++) {
+			int n = sh.pen[k].load(std::memory_order_relaxed);
+			if (n >= 0)
+				penText += (penText.empty() ? "" : " ") + noteText(n);
+		}
+		menu->addChild(createMenuItem("Notes = the pen (the last played)", penText, [=]() { askSeq(m, PO_PEN, st); }));
+		menu->addChild(createSubmenuItem("Notes = a chord of the mood", "", [=](ui::Menu* sub) {
+			static const char* const kRowNames[4] = {"Triads", "Wide", "Sevenths", "Ninths"};
+			for (int r = 0; r < 4; r++)
+				sub->addChild(createSubmenuItem(kRowNames[r], "", [=](ui::Menu* deg) {
+					for (int d = 0; d < size; d++)
+						deg->addChild(createMenuItem(string::f(d == 0 ? "Degree %d (root)" : "Degree %d", d + 1), "", [=]() { askSeq(m, PO_CHORD, st, d, r); }));
+				}));
+		}));
+		menu->addChild(createSubmenuItem("Notes = one note", "", [=](ui::Menu* sub) {
+			for (int o = 1; o <= 7; o++)
+				sub->addChild(createSubmenuItem(string::f("Octave %d", o), "", [=](ui::Menu* oct) {
+					for (int k = 0; k < 12; k++) {
+						int n = (o + 1) * 12 + k;
+						oct->addChild(createCheckMenuItem(noteText(n), "", [=]() { return v.count == 1 && v.note[0] == n; }, [=]() { askSeq(m, PO_NOTE, st, n); }));
+					}
+				}));
+		}));
+		menu->addChild(createMenuItem("Notes up a degree", "wheel", [=]() { askSeq(m, PO_MOVE, st, 1); }));
+		menu->addChild(createMenuItem("Notes down a degree", "wheel", [=]() { askSeq(m, PO_MOVE, st, -1); }));
+		menu->addChild(createMenuItem("Notes up an octave", "Shift + wheel", [=]() { askSeq(m, PO_MOVE_OCT, st, 1); }));
+		menu->addChild(createMenuItem("Notes down an octave", "Shift + wheel", [=]() { askSeq(m, PO_MOVE_OCT, st, -1); }));
+		menu->addChild(new MenuSeparator);
+		// The attributes (the encoders with a step held, the row with a step held).
+		menu->addChild(createSubmenuItem("Velocity", string::f("%d", v.vel), [=](ui::Menu* sub) {
+			for (int x : {40, 60, 80, 100, 127})
+				sub->addChild(createCheckMenuItem(string::f("%d", x), "", [=]() { return v.vel == x; }, [=]() { askSeq(m, PO_VEL, st, x); }));
+		}));
+		menu->addChild(createSubmenuItem("Length", v.gate ? string::f("%d %%", v.gate) : "the sequence's", [=](ui::Menu* sub) {
+			for (int x : {0, 10, 25, 50, 75, 100})
+				sub->addChild(createCheckMenuItem(x ? string::f("%d %%", x) : "the sequence's Gate", "", [=]() { return v.gate == x; }, [=]() { askSeq(m, PO_LENGTH, st, x); }));
+		}));
+		menu->addChild(createSubmenuItem("Probability", string::f("%d %%", v.prob), [=](ui::Menu* sub) {
+			for (int x : {100, 90, 75, 50, 25, 10})
+				sub->addChild(createCheckMenuItem(string::f("%d %%", x), "", [=]() { return v.prob == x; }, [=]() { askSeq(m, PO_PROB, st, x); }));
+		}));
+		menu->addChild(createSubmenuItem("Condition", canopee::kCondNames[clamp(v.cond, 0, canopee::kConds - 1)], [=](ui::Menu* sub) {
+			for (int x = 0; x < canopee::kConds; x++)
+				sub->addChild(createCheckMenuItem(canopee::kCondNames[x], "", [=]() { return v.cond == x; }, [=]() { askSeq(m, PO_COND, st, x); }));
+		}));
+		menu->addChild(createSubmenuItem("Micro (early / late)", string::f("%+d/24", v.micro), [=](ui::Menu* sub) {
+			for (int x : {-12, -6, -3, -1, 0, 1, 3, 6, 12})
+				sub->addChild(createCheckMenuItem(string::f("%+d/24 of a step", x), "", [=]() { return v.micro == x; }, [=]() { askSeq(m, PO_MICRO, st, x); }));
+		}));
+		menu->addChild(createSubmenuItem("Ratchet", string::f("x%d", v.ratch), [=](ui::Menu* sub) {
+			for (int x = 1; x <= canopee::Seq::kRatchMax; x++)
+				sub->addChild(createCheckMenuItem(string::f("x%d", x), "", [=]() { return v.ratch == x; }, [=]() { askSeq(m, PO_RATCH, st, x); }));
+		}));
+		menu->addChild(createCheckMenuItem("Slide (legato into the next)", "", [=]() { return v.slide; }, [=]() { askSeq(m, PO_SLIDE, st); }));
+		menu->addChild(createCheckMenuItem("Accent", "", [=]() { return v.accent; }, [=]() { askSeq(m, PO_ACCENT, st); }));
+		menu->addChild(createCheckMenuItem("Tie (the step before goes on)", "", [=]() { return v.tie && v.count == 0; }, [=]() { askSeq(m, PO_TIE, st); }));
+		menu->addChild(createCheckMenuItem("Rest", "", [=]() { return v.count == 0 && !v.tie; }, [=]() { askSeq(m, PO_REST, st); }));
+		if (st + 1 < canopee::Seq::kSteps)
+			menu->addChild(createSubmenuItem("Hold it up to step...", "", [=](ui::Menu* sub) {
+				for (int k = st + 1; k < std::max(length, st + 2) && k < canopee::Seq::kSteps; k++)
+					sub->addChild(createMenuItem(string::f("Step %d", k + 1), "", [=]() { askSeq(m, PO_TIE_TO, st, k); }));
+			}));
+		// Its locks (a step held + an encoder in a tab sets one on the Push).
+		menu->addChild(createSubmenuItem("Locks", string::f("%d", v.locks), [=](ui::Menu* sub) {
+			if (v.locks == 0) {
+				sub->addChild(createMenuLabel("None: hold the step on the Push and turn a control"));
+				return;
+			}
+			for (int k = 0; k < canopee::StepLocks::kMax; k++) {
+				int id = shp->lockId[st][k].load(std::memory_order_relaxed);
+				if (id < 0)
+					continue;
+				float value = shp->lockValue[st][k].load(std::memory_order_relaxed);
+				char name[32], val[24];
+				pushcanopee::Surface::lockName(id, name, sizeof(name), &m->surface_->c);
+				m->surface_->lockText(id, value, val, sizeof(val));
+				sub->addChild(createMenuItem(string::f("Remove %s", name), val, [=]() { askSeq(m, PO_UNLOCK, st, id); }));
+			}
+			sub->addChild(createMenuItem("Remove all", "", [=]() { askSeq(m, PO_UNLOCK, st, -1); }));
+		}));
+		// The editor of the panel: a turn writes this step's lock (as a step held + an encoder).
+		core::EditorLink* link = &m->surface_->editor;
+		bool editing = link->lockStep.load(std::memory_order_relaxed) == st;
+		menu->addChild(createMenuItem(editing ? "Locks in the editor: done" : "Locks: edit them in the editor", editing ? "" : "a turn = its lock",
+		                              [=]() { link->lockStep.store(editing ? -1 : st); }));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuItem("Copy this step", "Duplicate", [=]() { copySource = st; }));
+		if (copySource >= 0 && copySource != st)
+			menu->addChild(createMenuItem(string::f("Paste step %d here", copySource + 1), "", [=]() { askSeq(m, PO_COPY, st, copySource); }));
+		menu->addChild(createMenuItem("Clear (notes, settings, locks)", "Delete", [=]() { askSeq(m, PO_CLEAR, st); }));
+		menu->addChild(createMenuItem("Last step here (length)", "Alt + click", [=]() { askSeq(m, PO_LAST, st); }));
+		menu->addChild(createMenuItem("Cursor here (REST / TIE of the row)", "", [=]() { askSeq(m, PO_CURSOR, st); }));
+	}
+	/// Right click on the title or the buttons: the sequence's own settings (PAS 1/6).
+	void seqMenu() {
+		Canopee* m = module;
+		using namespace pushcanopee;
+		const SeqShown& sh = m->surface_->seqShown;
+		int rate = sh.rate.load(std::memory_order_relaxed);
+		int gate = static_cast<int>(std::lround(sh.gate.load(std::memory_order_relaxed) * 100.f));
+		bool playing = sh.playing.load(std::memory_order_relaxed), record = sh.record.load(std::memory_order_relaxed);
+		ui::Menu* menu = createMenu();
+		menu->addChild(createMenuLabel("The sequence (Device > PAS 1/6)"));
+		menu->addChild(createCheckMenuItem("Plays (with Play)", "SEQ", [=]() { return playing; }, [=]() { askSeq(m, PO_PLAY); }));
+		menu->addChild(createCheckMenuItem("Record (stopped: step record)", "REC", [=]() { return record; }, [=]() { askSeq(m, PO_RECORD); }));
+		menu->addChild(createSubmenuItem("Step (rate)", canopee::kRateNames[clamp(rate, 0, canopee::kRates - 1)], [=](ui::Menu* sub) {
+			for (int x = 0; x < canopee::kRates; x++)
+				sub->addChild(createCheckMenuItem(canopee::kRateNames[x], "", [=]() { return rate == x; }, [=]() { askSeq(m, PO_RATE, -1, x); }));
+		}));
+		menu->addChild(createSubmenuItem("Gate", string::f("%d %%", gate), [=](ui::Menu* sub) {
+			for (int x : {10, 25, 40, 50, 60, 75, 90, 100})
+				sub->addChild(createCheckMenuItem(string::f("%d %%", x), "", [=]() { return gate == x; }, [=]() { askSeq(m, PO_GATE, -1, x); }));
+		}));
+		menu->addChild(createSubmenuItem("Length", string::f("%d", sh.length.load(std::memory_order_relaxed)), [=](ui::Menu* sub) {
+			for (int x : {4, 8, 12, 16, 24, 32, 48, 64, 96, 128})
+				sub->addChild(createMenuItem(string::f("%d steps", x), "", [=]() { askSeq(m, PO_LAST, x - 1); }));
+		}));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuItem("Undo", "", [=]() { askSeq(m, PO_UNDO, -1, 0); }));
+		menu->addChild(createMenuItem("Redo", "", [=]() { askSeq(m, PO_UNDO, -1, 1); }));
+	}
+
+	void draw(const DrawArgs& args) override {
+		if (!cache.draw(args))
+			paint(args);
+	}
+	void paint(const DrawArgs& args) {
+		using namespace pushcanopee;
+		using namespace cernes;
+		NVGcontext* vg = args.vg;
+		const SeqShown* sh = module ? &module->surface_->seqShown : nullptr;
+		const std::memory_order r = std::memory_order_relaxed;
+		bool live = sh && sh->serial.load(r) > 0;
+		int length = live ? sh->length.load(r) : 16, at = live ? sh->at.load(r) : -1, cursor = live ? sh->cursor.load(r) : 0;
+		int held = live ? sh->held.load(r) : -1;
+		bool playing = live && sh->playing.load(r), record = live && sh->record.load(r);
+		const NVGcolor hue = resin();
+		// The first line: the title, then what the step under the mouse holds, or the sequence's state.
+		section(vg, 14.f, 12.f, "SEQUENCE");
+		std::string info;
+		if (live && hover >= 0) {
+			StepView v = sh->view(hover);
+			info = string::f("STEP %d  \xC2\xB7  %s", hover + 1, stepNotesText(v).c_str());
+			if (v.count > 0) {
+				info += string::f("  \xC2\xB7  VEL %d", v.vel);
+				if (v.prob < 100)
+					info += string::f("  \xC2\xB7  %d %%", v.prob);
+				if (v.cond)
+					info += string::f("  \xC2\xB7  %s", canopee::kCondNames[clamp(v.cond, 0, canopee::kConds - 1)]);
+				if (v.ratch > 1)
+					info += string::f("  \xC2\xB7  x%d", v.ratch);
+			}
+			if (v.locks)
+				info += string::f("  \xC2\xB7  %d LOCK%s", v.locks, v.locks > 1 ? "S" : "");
+			textCut(vg, G::kSeqW - 14.f, 12.5f, info.c_str(), kFontLabel, hue, G::kSeqW - 110.f, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+		}
+		else {
+			info = live ? string::f("%s  \xC2\xB7  %d / %d  P%d  \xC2\xB7  %s  \xC2\xB7  GATE %d %%", playing ? "PLAYS" : "STOPPED", length, canopee::Seq::kSteps, shownPage() + 1,
+			                        canopee::kRateNames[clamp(sh->rate.load(r), 0, canopee::kRates - 1)],
+			                        static_cast<int>(std::lround(sh->gate.load(r) * 100.f)))
+			            : std::string("STOPPED  \xC2\xB7  16 / 128  P1  \xC2\xB7  1/16  \xC2\xB7  GATE 60 %");
+			text(vg, G::kSeqW - 14.f, 12.5f, info.c_str(), kFontSection, playing ? hue : dim(), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, 0.3f, true);
+		}
+		// The 32 steps of the page shown (64 in all): a note is a disc (its size the velocity) and its name.
+		for (int st = shownPage() * 32; st < shownPage() * 32 + 32; st++) {
+			Vec p = cellPos(st);
+			float w = G::kSeqCellW - 4.f, h = G::kSeqCellH - 4.f;
+			float x = p.x + 2.f, y = p.y + 2.f, cy = y + h / 2.f;
+			StepView v = live ? sh->view(st) : StepView();
+			if (!live && (st % 4 == 0) && st < 16) {  // the module browser: a few chords
+				v.count = 3;
+				v.note[0] = 60 + (st / 4) * 2;
+				v.vel = 100 - st * 3;
+			}
+			bool in = st < length;
+			rrect(vg, x, y, w, h, 4.f, ink(!in ? 0.015f : st % 4 == 0 ? 0.06f : 0.035f));
+			// A tie: the note before goes on through it.
+			if (v.count == 0 && v.tie)
+				rrect(vg, x - 4.f, cy - 2.f, w + 4.f, 4.f, 2.f, alpha(hue, in ? 0.7f : 0.25f));
+			float dx = x + 13.f;
+			if (v.count > 0) {
+				float vel = static_cast<float>(v.vel) / 127.f;
+				stepDisc(vg, dx, cy, 9.f, 1, vel, alpha(hue, in ? 1.f : 0.35f), false, true);
+				if (v.accent)
+					ring(vg, dx, cy, 11.f, ink(0.9f), 1.2f);
+				if (v.prob < 100 || v.cond != 0 || v.ratch > 1 || v.micro != 0)
+					disc(vg, dx, cy, 2.2f, rgb(kWell));
+				int low = v.lowest();
+				std::string name = noteText(low);
+				text(vg, x + 26.f, v.count > 1 ? cy - 5.f : cy + 0.5f, name.c_str(), kFontLabel, in ? ink() : faint(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+				if (v.count > 1)
+					text(vg, x + 26.f, cy + 7.f, string::f("+%d", v.count - 1).c_str(), kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.f, true);
+				if (v.slide) {
+					nvgBeginPath(vg);
+					nvgMoveTo(vg, x + w - 7.f, y + h - 8.f);
+					nvgLineTo(vg, x + w - 3.f, y + h - 5.f);
+					nvgLineTo(vg, x + w - 7.f, y + h - 2.f);
+					nvgStrokeColor(vg, ink(0.8f));
+					nvgStrokeWidth(vg, 1.2f);
+					nvgStroke(vg);
+				}
+			}
+			else if (!v.tie)
+				stepDisc(vg, dx, cy, 9.f, 0, 0.f, hue, st % 4 == 0, in);
+			if (v.locks > 0)
+				disc(vg, x + w - 5.f, y + 5.f, 2.2f, rgb(0xF09A40));
+			// The step playing, the one held on the Push, the cursor, the mouse, the locks edited.
+			NVGcolor edge = nvgRGBA(0, 0, 0, 0);
+			float thick = 1.f;
+			if (st == at) {
+				edge = ink(0.95f);
+				thick = 1.6f;
+			}
+			else if (st == held)
+				edge = rgb(0xF0C060);
+			else if (st == cursor)
+				edge = alpha(hue, 0.6f);
+			else if (st == hover)
+				edge = ink(0.35f);
+			if (live && st == module->surface_->editor.lockStep.load(std::memory_order_relaxed)) {
+				edge = rgb(kLock);
+				thick = 1.6f;
+			}
+			if (edge.a > 0.f)
+				rstroke(vg, x - 0.5f, y - 0.5f, w + 1.f, h + 1.f, 4.5f, edge, thick);
+		}
+		// The keys.
+		bool canUndo = live && sh->canUndo.load(r), canRedo = live && sh->canRedo.load(r);
+		static const char* const words[kKeys] = {nullptr, nullptr, "LEN \xE2\x88\x92", "LEN +", "REST", "TIE", "OCT \xE2\x88\x92", "OCT +", "SEQ", "REC", "UNDO", "REDO"};
+		for (int k = 0; k < kKeys; k++) {
+			bool lit = (k == 8 && playing) || (k == 9 && record);
+			bool pageOff = (k == 0 && shownPage() == 0) || (k == 1 && shownPage() >= canopee::Seq::kSteps / 32 - 1);
+			bool off = (k < 2 && pageOff) || (k == 10 && !canUndo) || (k == 11 && !canRedo);
+			key(vg, keyX(k), G::kSeqKeysY, keyW(k), G::kSeqKeyH, lit, k == 9 ? rgb(kRec) : hue, words[k], kFontSection, off);
+			if (k < 2) {  // PAGE < >: the page of 32 (64 steps), dark where there is none, as on the Push
+				float cx = keyX(k) + keyW(k) / 2.f, cyy = G::kSeqKeysY + G::kSeqKeyH / 2.f, d = k == 0 ? -1.f : 1.f;
+				nvgBeginPath(vg);
+				nvgMoveTo(vg, cx + 3.5f * d, cyy);
+				nvgLineTo(vg, cx - 2.5f * d, cyy - 4.f);
+				nvgLineTo(vg, cx - 2.5f * d, cyy + 4.f);
+				nvgClosePath(vg);
+				nvgFillColor(vg, pageOff ? faint() : ink());
+				nvgFill(vg);
+			}
+		}
+	}
+};
+
+// --- the editor of the panel (facades/Editor.hpp, 2026-10-26) ----------------------------
+/// The buttons of the Push on CANOPEE (pushcanopee::PanelAction): in the bar,
+/// and in the tabs SOURCE, PAS and MACHINE.
+enum CanopeeMenu { CM_USER = 1000, CM_LAYOUT, CM_VOICING, CM_FLAVOR, CM_ROLLRATE, CM_GENSTYLE, CM_MUTKIND, CM_RELOAD };
+const facade::EditorButton kCanopeeButtons[] = {
+	{"UNDO", "Undo (sixteen levels)", 0, facade::EB_UNDO, -1, 0, false},
+	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
+	{"S2>S1", "SON 2 copied onto SON 1 (Shift + In)", pushcanopee::PA_COPY_BA, facade::EB_BUTTON, -1, 0, false},
+	{"S1>S2", "SON 1 copied onto SON 2 (Shift + Out)", pushcanopee::PA_COPY_AB, facade::EB_BUTTON, -1, 0, false},
+	{"ARP", "The arpeggiator on / off (ARP)", pushcanopee::PA_ARP, facade::EB_TOGGLE, -1, 0, false},
+	{"SEQ", "The sequence plays with Play, or not (SEQ)", pushcanopee::PA_SEQ, facade::EB_TOGGLE, -1, 0, false},
+	{"SON", "The sound the Push edits (In / Out)", pushcanopee::PA_LAYER, facade::EB_BUTTON, -1, 0, false},
+	{"SOLO", "The sound shown alone (Track, row 2); again = both", pushcanopee::PA_SOLO, facade::EB_TOGGLE, -1, 0, true},
+	// (2026-11-05, the live batch) The mute of the sound shown, FILL, a scene as stored by hand.
+	{"MUTE", "The sound shown muted / back (Track: row 1, or Shift + its row button)", pushcanopee::PA_MUTE, facade::EB_TOGGLE, -1, 0, true},
+	{"FILL", "FILL on / off (Shift + Accent held, Note's 8th button held)", pushcanopee::PA_FILL, facade::EB_TOGGLE, -1, 0, false},
+	{"RELOAD", "A scene as you stored it by hand, AUTO STORE dropped (Select + scene)", CM_RELOAD, facade::EB_MENU, -1, 0, false},
+	{"OCT-", "Octave - (the keyboards of the pads)", pushcanopee::PA_OCT_DOWN, facade::EB_BUTTON, -1, 0, false},
+	{"OCT+", "Octave +", pushcanopee::PA_OCT_UP, facade::EB_BUTTON, -1, 0, false},
+	{"ROLL", "The roll (Repeat held)", pushcanopee::PA_ROLL, facade::EB_TOGGLE, -1, 0, false},
+	{"USER", "Your bank: save, load (User)", CM_USER, facade::EB_MENU, -1, 0, false},
+	// SOURCE: In / Out with Shift (2026-11-04: SON 1 / SON 2).
+	{"S2>S1", "SON 2 copied onto SON 1 (Shift + In)", pushcanopee::PA_COPY_BA, facade::EB_BUTTON, core::TAB_SOURCE, 0, false},
+	{"S1>S2", "SON 1 copied onto SON 2 (Shift + Out)", pushcanopee::PA_COPY_AB, facade::EB_BUTTON, core::TAB_SOURCE, 0, false},
+	// PAS: the roll and its rate (Repeat + a scene button).
+	{"ROLL", "The roll (Repeat held)", pushcanopee::PA_ROLL, facade::EB_TOGGLE, core::TAB_PAS, 0, false},
+	{"ROLL RT", "The rate of the roll (Repeat + a scene button)", CM_ROLLRATE, facade::EB_MENU, core::TAB_PAS, 0, false},
+	// PAS: GEN and MUTATE (2026-11-03): the gestures of New.
+	{"GEN", "GEN: new chords in the style set (Shift + New), with SON 2's line when it has one", pushcanopee::PA_GEN, facade::EB_BUTTON, core::TAB_PAS, -1, false},
+	{"GEN IN", "GEN in a style (Shift + New + a pad of the bottom row)", CM_GENSTYLE, facade::EB_MENU, core::TAB_PAS, 0, false},
+	{"MUTATE", "MUTATE: a variation of the anchor, at Mutate (New)", pushcanopee::PA_MUTATE, facade::EB_BUTTON, core::TAB_PAS, 0, false},
+	{"MUT ONE", "One kind of MUTATE: chords, rhythm, voicing, fill (Shift + New + a pad of row 2)", CM_MUTKIND, facade::EB_MENU, core::TAB_PAS, 0, false},
+	{"ANCHOR", "Back to the anchor: the line as before the first MUTATE (Delete + New)", pushcanopee::PA_ANCHOR, facade::EB_BUTTON, core::TAB_PAS, 0, false},
+	// MACHINE: Note's row (how the pads play).
+	{"LATCH", "LATCH (the row of Note)", pushcanopee::PA_LATCH, facade::EB_TOGGLE, core::TAB_MACHINE, 0, false},
+	{"LAYOUT", "LAYOUT: chords, keys, one finger (the row of Note)", CM_LAYOUT, facade::EB_MENU, core::TAB_MACHINE, 0, false},
+	{"VOICING", "VOICING (the row of Note)", CM_VOICING, facade::EB_MENU, core::TAB_MACHINE, 0, false},
+	{"FLAVOUR", "FLAVOUR of one finger (the row of Note)", CM_FLAVOR, facade::EB_MENU, core::TAB_MACHINE, 0, false},
+	{"V.LEAD", "Voice leading (the row of Note)", pushcanopee::PA_LEAD, facade::EB_TOGGLE, core::TAB_MACHINE, 0, false},
+};
+
+/// The engine each layer edits, as the surface published it.
+inline void canopeeEngines(const core::EditorLink* link, int* out) {
+	for (int l = 0; l < canopee::kLayers; l++)  // (instruments) an entry of the list: its engine
+		out[l] = link ? canopee::instrumentAt(static_cast<int>(std::lround(link->shown(pushcanopee::editLayerRef(l, pushcanopee::EL_ENGINE))))).engine : l;
+}
+
+facade::EditorConfig canopeeEditor(Canopee* module) {
+	facade::EditorConfig cfg;
+	pushcanopee::Surface* s = module ? module->surface_.get() : nullptr;
+	core::EditorLink* link = s ? &s->editor : nullptr;
+	const canopee::Canopee* cnp = s ? &s->c : nullptr;
+	cfg.link = link;
+	cfg.mod = s ? &s->c.mod : nullptr;
+	cfg.mods = &pushcanopee::modTable();
+	cfg.withLive(s ? &s->c.liveSet : nullptr, module);
+	for (int l = 0; l < canopee::kLayers; l++)
+		cfg.insOf[l] = s ? &s->c.layer[l].ins : nullptr;
+	cfg.modulated = [s](int ref, float& v) { return s && s->editModulated(ref, v); };
+	// UP in the canopy's green, LO in the arpeggiator's amber. (2026-11-19, CERNES)
+	// the editor in the wood and the cream of the panel, magnified 1.5
+	// (look::addEditor): one sub-page a row, its cells as wide as the room gives.
+	cfg.element[0] = nvgRGB(0x7C, 0xF0, 0xB0);
+	cfg.element[1] = nvgRGB(0xF0, 0xC0, 0x60);
+	cfg.bg = cernes::rgb(cernes::kWell);
+	cfg.plate = cernes::rgb(cernes::kKey);
+	cfg.ink = cernes::ink();
+	cfg.dim = cernes::dim();
+	cfg.off = cernes::rgb(0x252A24);
+	cfg.tabDim = cernes::rgb(0x4A4A3A);  // the tabs at rest: a key of wood; the one shown in the sound's colour
+	cfg.liveInk = cernes::rgb(0xB8D08A);
+	cfg.metrics.cellW = std::floor(((G::kEditorW - 10.f) / G::kEditorZoom - 14.f) / core::kEditCols);
+	cfg.metrics.gapX = 16.f;
+	// The engines' pages: rebuilt when an engine, its pages or the layer shown change.
+	std::shared_ptr<core::TabSet> tabs = std::make_shared<core::TabSet>();
+	cfg.key = [link, cnp]() {
+		int eng[canopee::kLayers];
+		canopeeEngines(link, eng);
+		return pushcanopee::editorKey(cnp, eng, link ? link->panelElement.load(std::memory_order_relaxed) : 0);
+	};
+	cfg.build = [link, cnp, tabs](core::EditorTable& t) {
+		int eng[canopee::kLayers];
+		canopeeEngines(link, eng);
+		pushcanopee::editorBuild(t, *tabs, cnp, eng, link ? link->panelElement.load(std::memory_order_relaxed) : 0);
+	};
+	// The words of the Push, from what the surface published.
+	cfg.format = [link, cnp](const core::EditCell& cell, float v, char* out, size_t size) {
+		int eng[canopee::kLayers];
+		canopeeEngines(link, eng);
+		pushcanopee::Surface::editorText(cnp, eng, cell, v, out, size);
+	};
+	cfg.familyList = [](const core::EditCell& cell) {  // (instruments) SOURCE, Engine: the families of the encoder
+		return !std::strcmp(cell.t.name, pushcanopee::kSourceLabels[2]) ? canopee::kInstruments.list() : core::families::List();
+	};
+	cfg.buttons = kCanopeeButtons;
+	cfg.buttonCount = static_cast<int>(sizeof(kCanopeeButtons) / sizeof(kCanopeeButtons[0]));
+	cfg.buttonLabel = [](int id, int state, char* out, size_t size) {
+		switch (id) {
+			case pushcanopee::PA_OCT_DOWN:
+			case pushcanopee::PA_OCT_UP: std::snprintf(out, size, "OCT%s %+d", id == pushcanopee::PA_OCT_UP ? "+" : "-", state); return true;
+			case pushcanopee::PA_LAYER: std::snprintf(out, size, "SON %d", state ? 2 : 1); return true;
+			case pushcanopee::PA_SOLO: std::snprintf(out, size, "%s", state == 1 ? "SOLO S1" : state == 2 ? "SOLO S2" : "SOLO"); return true;
+			default: return false;
+		}
+	};
+	cfg.buttonMenu = [module, link](int id, ui::Menu* menu) {
+		if (!link)
+			return;
+		auto choice = [&](int action, int n, std::function<std::string(int)> name) {
+			for (int i = 0; i < n; i++)
+				menu->addChild(createCheckMenuItem(name(i), "", [link, action, i]() { return link->actionState(action) == i; },
+				                                   [link, action, i]() { link->act(action, i); }));
+		};
+		switch (id) {
+			case CM_LAYOUT: choice(pushcanopee::PA_LAYOUT, pushcanopee::PL_COUNT, [](int i) { return std::string(pushcanopee::kLayoutNames[i]); }); break;
+			case CM_VOICING: choice(pushcanopee::PA_VOICING, pushcanopee::V_COUNT, [](int i) { return std::string(pushcanopee::kVoicingNames[i]); }); break;
+			case CM_FLAVOR:
+				choice(pushcanopee::PA_FLAVOR, 8, [](int i) { return std::string(theory::flavorName(pushcanopee::kAllFlavors[i])); });
+				break;
+			case CM_ROLLRATE: choice(pushcanopee::PA_ROLL_RATE, push::kSceneButtons, [](int i) { return std::string(core::kRepeatRateNames[i]); }); break;
+			case CM_GENSTYLE:
+				for (int i = 0; i < canopee::GS_COUNT; i++)
+					menu->addChild(createMenuItem(canopee::kGenStyleNames[i], "", [link, i]() { link->act(pushcanopee::PA_GEN, i); }));
+				break;
+			case CM_RELOAD:  // (2026-11-05)
+				for (int i = 0; i < canopee::Canopee::kScenes; i++)
+					menu->addChild(createMenuItem(string::f("Scene %s as stored by hand", session::sceneTag(i)), "Select + scene", [link, i]() { link->act(pushcanopee::PA_RELOAD, i); }));
+				break;
+			case CM_MUTKIND:
+				for (int k = canopee::MUT_CHORDS; k < canopee::MUT_COUNT; k++)
+					menu->addChild(createMenuItem(canopee::kMutKindNames[k], "", [link, k]() { link->act(pushcanopee::PA_MUTATE, k); }));
+				break;
+			case CM_USER:
+				if (!module)
+					break;
+				menu->addChild(createMenuItem("Save the sound (USER nn)", "User", [link]() { link->act(pushcanopee::PA_USER_SAVE); }));
+				if (module->userBank_.count() > 0)
+					menu->addChild(new MenuSeparator);
+				for (int i = 0; i < module->userBank_.count(); i++)
+					menu->addChild(createMenuItem(std::string("Load ") + module->userBank_.name(i), "", [module, i]() { module->userBank_.askLoad(i); }));
+				break;
+			default: break;
+		}
+	};
+	return cfg;
+}
+
+}  // namespace
+
+// --- the plate (once, in a framebuffer) -----------------------------------------------------------
+
+/// The foot's jacks: V/OCT, GATE, VEL, MORPH (in); L, R, S1 L, S1 R, S2 L, S2 R (out).
+inline float inX(int i) { return G::kInX + i * G::kJackPitch; }
+inline float outX(int i) { return G::kOutX + i * G::kJackPitch; }
+inline float modX(int i) { return G::kModX + i * G::kModPitch; }
+inline float cvX(int o) { return G::kCvX + o * G::kJackPitch; }
+
+inline void paintCanopee(NVGcontext* vg) {
+	using namespace cernes;
+	const Identity& id = canopeeId();
+	plate(vg, kW, kH, id);
+	const int look = canopeeLook();
+	header(vg, kW, id, look == pushcanopee::VAR_POLLEN ? "a cloud of grains  \xC2\xB7  it eats the rack"
+	                   : look == pushcanopee::VAR_SOURCE ? "the voice  \xC2\xB7  talk, choir, vocoder"
+	                                                     : "two polysynths  \xC2\xB7  one morph");
+	// The canopy: the two cards, the middle.
+	well(vg, G::kCard1X, G::kCardY, G::kCardW, G::kCardH, 8.f);
+	well(vg, G::kCard2X, G::kCardY, G::kCardW, G::kCardH, 8.f);
+	zone(vg, G::kMidX, G::kCardY, G::kMidW, G::kCardH, 8.f, 0.03f);
+	// The editor, the sequence.
+	well(vg, G::kEditorX, G::kRow2Y, G::kEditorW, G::kRow2H, 8.f);
+	well(vg, G::kSeqX, G::kRow2Y, G::kSeqW, G::kRow2H, 8.f);
+	// The foot.
+	static const char* const ins[4] = {"V/OCT", "GATE", "VEL", "MORPH"};
+	static const char* const outs[6] = {"L", "R", "S1 L", "S1 R", "S2 L", "S2 R"};
+	const float ly = G::kFootLabelY;
+	for (int i = 0; i < 4; i++)
+		text(vg, inX(i), ly, ins[i], kFontLabel, ink(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+	for (int i = 0; i < 6; i++)
+		text(vg, outX(i), ly, outs[i], kFontLabel, i < 2 ? resin() : ink(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+	vline(vg, (inX(3) + outX(0)) / 2.f, G::kFootY + 6.f, kH - 10.f, ink(0.08f));
+	vline(vg, (outX(5) + modX(0)) / 2.f - 4.f, G::kFootY + 6.f, kH - 10.f, ink(0.08f));
+	char n[16];
+	for (int i = 0; i < 4; i++) {
+		std::snprintf(n, sizeof(n), "MOD %d", i + 1);
+		text(vg, modX(i) + G::kTrimDX / 2.f, ly, n, kFontLabel, ink(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+	}
+	vline(vg, (modX(3) + G::kTrimDX + cvX(0)) / 2.f, G::kFootY + 6.f, kH - 10.f, ink(0.08f));
+	for (int o = 0; o < 2; o++) {
+		std::snprintf(n, sizeof(n), "CV %d", o + 1);
+		text(vg, cvX(o), ly, n, kFontLabel, resin(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+	}
+	// (2026-12-10) GEN IN, MUTATE IN: the triggers of Shift + New and New.
+	vline(vg, (cvX(1) + trigX(0)) / 2.f, G::kFootY + 6.f, kH - 10.f, ink(0.08f));
+	text(vg, trigX(0), ly, "GEN", kFontLabel, ink(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+	text(vg, trigX(1), ly, "MUT", kFontLabel, ink(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+	well(vg, kScopeX, G::kFootY + 2.f, kScopeW, kH - 8.f - (G::kFootY + 2.f), 6.f);
+}
+
+struct CanopeeWidget : ModuleWidget {
+	bool roomMade = false;  // look::makeRoom, once
+	const int look_;  // (v3 POLLEN / SOURCE) whose panel: pushcanopee::VAR_*
+	/// The look of each machine's panel (built once each); the panel drawn now set.
+	const look::Chrome& chrome() const {
+		static look::Chrome c[pushcanopee::VAR_COUNT];
+		static bool built[pushcanopee::VAR_COUNT] = {};
+		int v = look_ < 0 || look_ >= pushcanopee::VAR_COUNT ? 0 : look_;
+		canopeeLook() = v;
+		if (!built[v]) {
+			c[v] = look::chromeOf(canopeeId());
+			built[v] = true;
+		}
+		return c[v];
+	}
+	void step() override {
+		look::Scope scope(chrome());
+		look::makeRoom(this, roomMade);
+		ModuleWidget::step();
+	}
+	void draw(const DrawArgs& args) override {
+		look::Scope scope(chrome());
+		ModuleWidget::draw(args);
+	}
+	void drawLayer(const DrawArgs& args, int layer) override {
+		look::Scope scope(chrome());
+		ModuleWidget::drawLayer(args, layer);
+	}
+
+	explicit CanopeeWidget(Canopee* module, int look = pushcanopee::VAR_CANOPEE) : look_(look) {
+		setModule(module);
+		box.size = Vec(kW, kH);  // first: the params are placed against it
+		look::Scope scope(chrome());
+		look::addPlate(this, [look](NVGcontext* vg) {
+			canopeeLook() = look;
+			paintCanopee(vg);
+		});
+		look::addTag(this, module, Vec(kW - cernes::kMargin - 220.f, 10.f), 220.f);
+		// The inserts, one a sound: the effect named, a click = the menu (facades/InsertMenu.hpp).
+		for (int l = 0; l < canopee::kLayers; l++) {
+			facade::InsertLabel* il = facade::addInsert(this, module ? &module->core().layer[l].ins : nullptr, Vec(kW - 305.f - (1 - l) * 132.f, 18.f),
+			                                            cernes::ink(), 124.f);
+			il->prefix = l == 0 ? "S1 INSERT" : "S2 INSERT";
+		}
+
+		// The mouse: each sound's engine (its name) and sound (SOUNDS), the scenes, INIT.
+		for (int l = 0; l < canopee::kLayers; l++) {
+			float x0 = l == 0 ? G::kCard1X : G::kCard2X;
+			CanopeeClick* engine = new CanopeeClick;
+			engine->box.pos = Vec(x0 + 14.f, G::kCardY + 28.f);
+			engine->box.size = Vec(G::kCardW - 130.f, 28.f);
+			engine->action = [=]() {
+				if (!module)
+					return;
+				ui::Menu* menu = createMenu();
+				menu->addChild(createMenuLabel(string::f("%s: the engine", canopee::kSonNames[l])));
+				facade::familyMenu(menu, canopee::kInstruments.list(), [=]() { return module->core().sonInstrument(l); },
+				           [](int e) { return std::string(canopee::instrumentAt(e).name); }, [=](int e) { module->askEngine_.store(l * 1000 + e); });
+			};
+			addChild(engine);
+			CanopeeClick* sound = new CanopeeClick;
+			sound->box.pos = Vec(x0 + G::kCardW - 98.f, G::kCardY + 31.f);
+			sound->box.size = Vec(82.f, 22.f);
+			sound->action = [=]() {
+				if (module)
+					soundMenu(module, l);
+			};
+			addChild(sound);
+		}
+		const float mx = G::kMidX + G::kMidW / 2.f;
+		const float sx0 = mx - (7 * G::kScenePitch + G::kSceneW + 10.f + 44.f) / 2.f;
+		// The eight scenes, the grammar of every machine (facades/Editor.hpp): a
+		// click = the next bar, Shift + click = now, held half a second = the
+		// Push's hold (core/SceneHold.hpp);
+		// right click = go, now, store, copy, clear.
+		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(sx0, G::kSceneY), Vec(8 * G::kScenePitch, G::kSceneH), 0.f, G::kScenePitch);
+		{
+			CanopeeClick* init = new CanopeeClick;
+			init->box.pos = Vec(sx0 + 7 * G::kScenePitch + G::kSceneW + 10.f, G::kSceneY);
+			init->box.size = Vec(44.f, G::kSceneH);
+			init->action = [=]() {
+				if (module)
+					module->askInit_.store(true);
+			};
+			addChild(init);
+		}
+
+		CanopeeDisplay* d = new CanopeeDisplay;
+		d->module = module;
+		d->box.size = box.size;
+		addChild(d);
+		{  // (perf GPU) its scope apart, over it
+			CanopeeScope* sc = new CanopeeScope;
+			sc->d = d;
+			sc->box.size = d->box.size;
+			d->addChild(sc);
+			d->scopeApart = true;
+		}
+
+		// The sequence.
+		CanopeeSeq* seq = new CanopeeSeq;
+		seq->module = module;
+		seq->box.pos = Vec(G::kSeqX, G::kRow2Y);
+		seq->box.size = Vec(G::kSeqW, G::kRow2H);
+		addChild(seq);
+
+		// The editor, magnified (its words at 12 px).
+		look::addEditor(this, canopeeEditor(module), Vec(G::kEditorX + 5.f, G::kRow2Y + 5.f), Vec(G::kEditorW - 10.f, G::kRow2H - 10.f), G::kEditorZoom);
+
+		MorphSlider* slider = createParamCentered<MorphSlider>(Vec(mx, G::kMorphY), module, Canopee::MORPH_PARAM);
+		addParam(slider);
+		d->slider = slider;
+		const int ports[10] = {Canopee::VOCT_INPUT, Canopee::GATE_INPUT, Canopee::VEL_INPUT, Canopee::MORPH_INPUT,
+		                       Canopee::LEFT_OUTPUT, Canopee::RIGHT_OUTPUT, Canopee::UPPER_L_OUTPUT, Canopee::UPPER_R_OUTPUT,
+		                       Canopee::LOWER_L_OUTPUT, Canopee::LOWER_R_OUTPUT};
+		for (int i = 0; i < 10; i++) {
+			if (i < 4)
+				look::addJack(this, Vec(inX(i), G::kFootJackY), ports[i], false);
+			else
+				look::addJack(this, Vec(outX(i - 4), G::kFootJackY), ports[i], true);
+		}
+		look::addJack(this, Vec(trigX(0), G::kFootJackY), Canopee::GEN_INPUT, false);  // (2026-12-10)
+		look::addJack(this, Vec(trigX(1), G::kFootJackY), Canopee::MUTATE_INPUT, false);
+
+		// The assignable jacks (core/ModIn.hpp): MOD IN 1-4 with their AMOUNT and target, CV OUT 1-2.
+		core::ModIn* mod = module ? &module->core().mod : nullptr;
+		const core::ModTable* table = module ? &pushcanopee::modTable() : nullptr;
+		const canopee::Canopee* c = module ? &module->core() : nullptr;
+		auto label = [&](int slot, Vec center, float w) {
+			CanopeeModLabel* lb = new CanopeeModLabel;
+			lb->mod = mod;
+			lb->table = table;
+			lb->cnp = c;
+			lb->slot = slot;
+			lb->ink = cernes::ink();
+			lb->dimInk = cernes::faint();
+			lb->box.size = Vec(w, 12.f);
+			lb->box.pos = center.minus(lb->box.size.div(2.f));
+			addChild(lb);
+		};
+		for (int i = 0; i < core::kModIns; i++) {
+			CanopeeModJack* j = createInputCentered<CanopeeModJack>(Vec(modX(i), G::kFootJackY), module, Canopee::MOD_INPUT + i);
+			j->mod = mod;
+			j->table = table;
+			j->cnp = c;
+			j->slot = i;
+			addInput(j);
+			label(i, Vec(modX(i) + G::kTrimDX / 2.f, G::kFootTargetY), G::kModPitch - 6.f);
+			look::addKnob(this, Vec(modX(i) + G::kTrimDX, G::kFootJackY), Canopee::MODAMT_PARAM + i, cernes::kKnobTrim, resin(), true);
+		}
+		for (int o = 0; o < core::kCvOuts; o++) {
+			CanopeeModJack* j = createOutputCentered<CanopeeModJack>(Vec(cvX(o), G::kFootJackY), module, Canopee::CVOUT_OUTPUT + o);
+			j->mod = mod;
+			j->table = table;
+			j->cnp = c;
+			j->slot = core::kModIns + o;
+			addOutput(j);
+			label(core::kModIns + o, Vec(cvX(o), G::kFootTargetY), G::kJackPitch - 2.f);
+		}
+	}
+
+
+	/// The library by category, for layer `l` (a sound of CANOPEE: both layers).
+	static void soundMenu(Canopee* m, int l) {
+		ui::Menu* menu = createMenu();
+		menu->addChild(createMenuLabel(string::f("%s: a sound of the library", canopee::kSonNames[l])));
+		for (int cat = 0; cat < canopee::CAT_COUNT; cat++)
+			menu->addChild(createSubmenuItem(canopee::kCategoryNames[cat], "", [=](ui::Menu* sub) {
+				const canopee::Library& lib = m->core().library;
+				for (int i = 0; i < lib.count; i++) {
+					const canopee::LibraryItem& it = lib.item[i];
+					if (it.category != cat)
+						continue;
+					char name[24];
+					m->surface_->itemName(i, name, sizeof(name));
+					const char* who = it.machine == canopee::kOwnMachine ? "CANOPEE" : m->core().infoOfSound(it.machine, it.index).name;
+					sub->addChild(createMenuItem(string::f("%s · %s", who, name), "", [=]() {
+						m->askFocus_.store(l);
+						m->askSound_.store(i);
+					}));
+				}
+			}));
+	}
+
+	static std::string readFile(const char* path) {
+		std::ifstream f(std::filesystem::u8path(path), std::ios::binary);  // (corr 2212)
+		std::stringstream ss;
+		ss << f.rdbuf();
+		return ss.str();
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		Canopee* m = dynamic_cast<Canopee*>(module);
+		if (!m)
+			return;
+		facade::appendMenu(menu, m, look_ == pushcanopee::VAR_POLLEN ? kPollenHelp : look_ == pushcanopee::VAR_SOURCE ? kSourceHelp : kCanopeeHelp);
+		// (v3 POLLEN) A WAV into the cloud of GRAINS (CANOPEE's GRAINS too).
+		for (int l = 0; l < canopee::kLayers; l++)
+			menu->addChild(createMenuItem(string::f("%s: load a WAV into GRAINS", canopee::kSonNames[l]), "", [=]() {
+				osdialog_filters* filters = osdialog_filters_parse("WAV:wav,WAV");
+				char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
+				osdialog_filters_free(filters);
+				if (!path)
+					return;
+				if (!m->grainsLoad(l, path))
+					osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, "This file is not a WAV that can be read.");
+				std::free(path);
+			}));
+
+		facade::addLiveMenu(menu, &m->core().liveSet, &pushcanopee::modTable(), m);
+		// The editor: follow the tab and the layer the Push shows (saved with the patch).
+		core::EditorLink* link = &m->surface_->editor;
+		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [link]() { return link->follow.load(); },
+		                                  [link](bool on) { link->follow.store(on); }));
+		for (int l = 0; l < canopee::kLayers; l++) {
+			menu->addChild(createSubmenuItem(string::f("%s: to / from its instrument", canopee::kSonNames[l]), "", [=](ui::Menu* sub) {
+				int engine = m->core().sonEngine(l);
+				const char* slug = canopee::kEngines[engine].slug;
+				const char* name = m->core().sonInfo(l).name;
+				sub->addChild(createMenuLabel(string::f("%s : %s", canopee::kSonNames[l], name)));
+				sub->addChild(createMenuItem(string::f("Copy for the %s (then Paste on its module)", name), "", [=]() {
+					std::string text = m->exportText(l);
+					glfwSetClipboardString(APP->window->win, text.c_str());
+				}));
+				sub->addChild(createMenuItem("Paste a sound copied from a hosted instrument", "", [=]() {
+					const char* text = glfwGetClipboardString(APP->window->win);
+					if (!text || !m->importText(l, text))
+						osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, "The clipboard holds no sound of an instrument CANOPÉE hosts (Copy, in the menu of its module).");
+				}));
+				sub->addChild(createMenuItem(string::f("Save a preset of the %s (.vcvm)...", name), "", [=]() {
+					osdialog_filters* filters = osdialog_filters_parse("VCV preset:vcvm");
+					char* path = osdialog_file(OSDIALOG_SAVE, asset::user("").c_str(), string::f("%s.vcvm", slug).c_str(), filters);
+					osdialog_filters_free(filters);
+					if (!path)
+						return;
+					std::string text = m->exportText(l);
+					std::ofstream f(std::filesystem::u8path(path), std::ios::binary);  // (corr 2212)
+					f << text;
+					std::free(path);
+				}));
+				sub->addChild(createMenuItem("Load a preset of a hosted instrument (.vcvm)...", "", [=]() {
+					osdialog_filters* filters = osdialog_filters_parse("VCV preset:vcvm");
+					char* path = osdialog_file(OSDIALOG_OPEN, asset::user("").c_str(), NULL, filters);
+					osdialog_filters_free(filters);
+					if (!path)
+						return;
+					std::string text = readFile(path);
+					std::free(path);
+					if (!m->importText(l, text))
+						osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, "This file is not a preset of an instrument CANOPÉE hosts.");
+				}));
+			}));
+		}
+		menu->addChild(new ui::MenuSeparator);
+		for (int l = 0; l < canopee::kLayers; l++) {
+			menu->addChild(createSubmenuItem(string::f("%s: the engine", canopee::kSonNames[l]), m->core().sonInfo(l).name, [=](ui::Menu* sub) {
+				facade::familyMenu(sub, canopee::kInstruments.list(), [=]() { return m->core().sonInstrument(l); },
+				           [](int e) { return std::string(canopee::instrumentAt(e).name); }, [=](int e) { m->askEngine_.store(l * 1000 + e); });
+			}));
+			menu->addChild(createMenuItem(string::f("%s: a sound...", canopee::kSonNames[l]), "", [=]() { soundMenu(m, l); }));
+		}
+		menu->addChild(createSubmenuItem("Scenes (now)", "", [=](ui::Menu* sub) {
+			for (int i = 0; i < canopee::Canopee::kScenes; i++)
+				if (m->core().sceneUsed(i))
+					sub->addChild(createMenuItem(string::f("Scene %s: %s", session::sceneTag(i), m->core().scenes[i].sound.name), "", [=]() { m->askScene_.store(i); }));
+		}));
+		menu->addChild(createMenuItem("Init (the starting sound, Undo to come back)", "", [=]() { m->askInit_.store(true); }));
+		menu->addChild(createMenuLabel("Without the Push: V/OCT, GATE and VEL (polyphonic), MORPH (0-10 V)"));
+	}
+
+};
+
+/// (v3 POLLEN / SOURCE) Their panels: CANOPEE's, in their own wood and words.
+struct PollenWidget : CanopeeWidget {
+	explicit PollenWidget(Canopee* module) : CanopeeWidget(module, pushcanopee::VAR_POLLEN) {}
+};
+struct SourceWidget : CanopeeWidget {
+	explicit SourceWidget(Canopee* module) : CanopeeWidget(module, pushcanopee::VAR_SOURCE) {}
+};

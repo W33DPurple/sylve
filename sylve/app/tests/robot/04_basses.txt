@@ -1,0 +1,99 @@
+# The bodies of 24 and 25/12 on RACINE and SPORE: reached by the FAMILY encoder, every setting of their pages swept and locked.
+ajouter Spore
+haut Racine
++Shift
+New
+-Shift
+attendre 300
+Note
+dire Racine TRAVELER
+onglet 1 1
+jusqua 1 TRAVELER
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Racine CS-30
+onglet 1 1
+jusqua 1 CS-30
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Racine CURSUS
+onglet 1 1
+jusqua 1 CURSUS
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Racine MONOMACH
+onglet 1 1
+jusqua 1 MONOMACH
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Racine DEVIL
+onglet 1 1
+jusqua 1 DEVIL
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+haut Spore
++Shift
+New
+-Shift
+attendre 300
+Note
+dire Spore CS-30
+onglet 1 1
+jusqua 1 CS-30
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Spore BLIPPOO
+onglet 1 1
+jusqua 1 BLIPPOO
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Spore PUNK
+onglet 1 1
+jusqua 1 PUNK
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Spore SPELL
+onglet 1 1
+jusqua 1 SPELL
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Spore MOUTH
+onglet 1 1
+jusqua 1 MOUTH
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Spore CLUSTER
+onglet 1 1
+jusqua 1 CLUSTER
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire Spore MACRO
+onglet 1 1
+jusqua 1 MACRO
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+charge

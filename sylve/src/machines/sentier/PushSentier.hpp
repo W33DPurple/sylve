@@ -1,0 +1,1873 @@
+#pragma once
+// (v3 SENTIER) The song mode at the Push: pads, encoders, buttons, display.
+// Rack-free (tests/test_sentier.cpp): instruments/Sentier.cpp only carries
+// the module (jacks, patch, panel) around it.
+//
+// PADS        the 64 sections of the song shown, left to right, top to bottom.
+//             Colour = the page of its scene (A amber, B lime, C sky, D orchid;
+//             "--" grey); the section that plays pulses, the one asked blinks,
+//             the one edited is bright. The pad after the last = add a section.
+//             tap         = that section on the next bar line (the hand jumps)
+//             Shift + tap = now (stopped: the song starts there)
+//             held        = edit it (the encoders); a held pad is not a jump
+//                           ((lot 0812B) nor one held 0.4 s, turned or not)
+//             Select + pad = edit it only (never a jump)
+//             Delete + pad = removed; Duplicate + pad + pad = copied there
+// ENCODERS    (Note, PAS) the section edited: SCENE BARS REPEAT TRANSIT OVER
+//             CURVE, then the song's END and TEMPO. (MACHINE 1/2) the song:
+//             END TEMPO; (MACHINE 2/2) GEN: STYLE, MUTATE amount;
+//             (lot 0812I session2) SCENES (encoder 2: ALL, A..D, A-B, C-D)
+//             and LENGTH (encoder 3: PLAN, 10 / 20 / 30 MIN); (lot 1212
+//             jointures) DERIVE (encoder 4: GEN has Core make the BREAK,
+//             AIR, INTRO, OUTRO scenes it lacks from the song's DROP scene).
+//             (PAS 3/3, VARY) the section edited: OUT (none, KICK, BASS,
+//             KICK+BAS), WHEN (ALL, its LAST 1 / 2 / 4 bars), FILL (its last
+//             1 / 2 / 4 bars): a variation without a scene of its own.
+// SCENE BTNS  the eight songs of the page (Octave - / + = pages A-D): tap = the
+//             song shown; while a song plays, tap = that song at the end of the
+//             section that plays (Shift = on the next bar line); Delete + song =
+//             cleared; Duplicate + song + song = copied.
+// LOWER ROW   PLAY (OFF/HOLD: plays; plays: HOLD), < SEC, SEC >, LOOP, REC,
+//             INSERT, CLEAR, RESTART.
+// NEW         MUTATE the song; Shift + New = GEN in the style; Delete + New =
+//             back to the anchor. Undo / Shift + Undo, 16 levels.
+// RECORD      (lot 0812B) = REC of the lower row (it said "nothing to record").
+//             Delete + TEMPO = RACK.
+#include "../../core/Guide.hpp"
+#include "../../core/RackStyleNow.hpp"  // (corr genres, G34) the song's style to the rack
+#include "../../core/Shared.hpp"
+#include "../../core/SongLink.hpp"
+#include "../../core/Tabs.hpp"
+#include "../../core/Undo.hpp"
+#include "../../push/Push1.hpp"
+#include "Song.hpp"
+
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+
+namespace pushsentier {
+
+using push::Button;
+using push::ButtonColor;
+using push::Led;
+using push::PadAnim;
+using push::PushColor;
+using push::PushEvent;
+using namespace sentier;
+
+/// The tabs: PAS = the section, then GEN (v10 console, pass 2: the charter's
+/// place, PAS 2/2, Style on encoder 1 and Mutate on 8; it was MACHINE 2/2);
+/// MACHINE = the song.
+// (corr genres, G35) "SECTION": "SECT/GEN" was cut to ">SECT/GE" (7 letters).
+constexpr const char* kTabNames[core::TAB_COUNT] = {"", "", "", "", "", "SECTION", "SONG", ""};
+// (lot 1212 jointures) PAS 3/3 = VARY: what the section edited takes out
+// (OUT, WHEN) and its FILL; MACHINE (the song) moved from page 3 to 4.
+constexpr core::TabSet kTabs = {{0, 0, 0, 0, 0, 3, 1, 0}, "", kTabNames};
+constexpr int kPageSection = 1, kPageGen = 2, kPageVary = 3, kPageSong = 4, kDevPages = 4;
+constexpr int kGenDeriveEnc = 3;  // (lot 1212 jointures) GEN page, encoder 4: DERIVE
+constexpr int kGenMutateEnc = 7;
+constexpr int kGenRangeEnc = 1, kGenLengthEnc = 2;  // (lot 0812I session2) SCENES, LENGTH
+constexpr int kGenTempoEnc = 4;  // (corr genres, G32 / T41) GEN page, encoder 5: TEMPO (RACK / STYLE)
+
+enum Lower : uint8_t { L_PLAY, L_PREV, L_NEXT, L_LOOP, L_REC, L_INSERT, L_CLEAR, L_RESTART, kLowers };
+constexpr const char* kLowerNames[kLowers] = {"PLAY", "<SEC", "SEC>", "LOOP", "REC", "INSERT", "CLEAR", "RESTART"};
+
+/// The bars an encoder steps through (Shift: one by one).
+constexpr int kBarSteps[] = {1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
+constexpr int kBarStepCount = static_cast<int>(sizeof(kBarSteps) / sizeof(kBarSteps[0]));
+inline int stepBars(int bars, int delta, bool fine) {
+	if (fine)
+		return bars + delta < 1 ? 1 : (bars + delta > kBarsMax ? kBarsMax : bars + delta);
+	int at = 0;
+	for (int i = 0; i < kBarStepCount; i++)
+		if (kBarSteps[i] <= bars)
+			at = i;
+	if (delta < 0 && kBarSteps[at] < bars)
+		at++;  // between two steps: down goes to the lower one
+	at += delta;
+	at = at < 0 ? 0 : (at >= kBarStepCount ? kBarStepCount - 1 : at);
+	return kBarSteps[at];
+}
+
+/// The colour of a scene's page on the pads.
+inline PushColor pageHue(int scene) {
+	if (scene < 0)
+		return PushColor::Grey;
+	switch (scene / 8) {
+		case 0: return PushColor::Amber;
+		case 1: return PushColor::Lime;
+		case 2: return PushColor::Sky;
+		default: return PushColor::Orchid;
+	}
+}
+inline int padSection(int row, int col) { return (push::kPadRows - 1 - row) * push::kPadCols + col; }
+inline void sectionPad(int i, int& row, int& col) {
+	row = push::kPadRows - 1 - i / push::kPadCols;
+	col = i % push::kPadCols;
+}
+
+/// What the surface is told of the world at each call.
+struct Ctx {
+	bool running = false;
+	int64_t tick = 0;
+	bool shift = false;
+	int64_t frame = 0;
+};
+
+struct Surface {
+	// --- what the patch keeps ---
+	Set set;
+	Song anchor[kSongs];  // GEN / a load: what Delete + New brings back (not in the Undo)
+	int song = 0;         // the song shown / edited
+	int sel = 0;          // the section edited
+	int style = ST_TEKNO;
+	float mutateAmount = 0.35f;
+	// (lot 0812I session2) GEN page, encoders 2-3: the scenes GEN draws from
+	// (sentier::GenRange, ALL as before) and the song's length (PLAN as before).
+	int genRange = GR_ALL;
+	int genLength = 0;
+	// (lot 1212 jointures) GEN derives the scenes it lacks (a BREAK without the
+	// kick...) into free scenes, by Core. Off here (and in a patch from before);
+	// a new SENTIER module turns it on.
+	bool derive = false;
+	// (corr genres, G32 / T41) GEN page, encoder 5: TEMPO STYLE = GEN gives the
+	// song its style's tempo (a set of genres plays each at its own); RACK (as
+	// before, and a patch of before) = the song's TEMPO stays as it is.
+	bool genTempoStyle = false;
+	// (corr2 genres, N7 / G40, U30) TEMPO AUTO (between RACK and STYLE on
+	// encoder 5; a new SENTIER, key "genTempoAuto", absent = off = as before):
+	// GEN gives the song its genre's tempo when the style came from a pad of
+	// genre of the rack (DNB 174, AFRO 120), else the song keeps TEMPO (RACK).
+	bool genTempoAuto = false;
+	// (corr2 genres, N6 / E16) The rack's genre SENTIER took its style from
+	// (rackStyleTake) and that style: a GEN in it keeps the genre in the song
+	// (Song::genre), which Core takes back at its start. -1 = none (not saved).
+	int rackGenre = -1;
+	int rackStyle = -1;
+	/// The genre of the rack the style now comes from, -1 = a style of the hand.
+	int styleFromRack() const { return rackGenre >= 0 && rackStyle == style ? rackGenre : -1; }
+	int bridgeSong = -1;  // (corr genres, T44) the song whose tempo the bridge asked already
+	// (lot 1212 jointures, ANALYSE_1212 chaine M1) REC SONG: Core records the
+	// song from its top to its end (core/SongRec.hpp); not in the patch.
+	bool recSong = false;
+	int recSongIdx = -1;
+	bool recSongStarted = false;
+	uint8_t varyShown = 0;  // what was published to Core last (core::SongLink::vary)
+	// --- the player ---
+	Player player;
+	core::UndoStack<Set> undo;
+	Set scratch;
+	core::TabNav nav;
+	int devPage = 0;
+	// --- the hands ---
+	int heldPad = -1;          // the section held
+	bool heldTurned = false;   // an encoder turned while it was held (no jump at the release)
+	float heldTime = 0.f;      // (lot 0812B) how long it is held (0.4 s: an edit, no jump)
+	bool deleteHeld = false, dupHeld = false;
+	bool selectHeld = false;   // (lot 0812B) Select + pad = edit only
+	int dupFrom = -1;          // Duplicate + a section: its copy goes to the next one pressed
+	int dupSongFrom = -1;
+	int page = 0;              // the page of songs on the scene buttons (A-D)
+	bool rec = false;          // REC: each scene launched by the hand is added
+	int64_t recBar = -1;       // the bar the last scene recorded landed on
+	uint32_t landSeen = 0;
+	bool landPrimed = false;
+	int64_t lastBar = -1;
+	bool wasRunning = false;
+	// (lot 0812I session2) A set arrived while a song played: its song from
+	// section 1 at the next sample (process: the clock is known there), -1 none.
+	int setArrivedSong = -1;
+	uint32_t dice = 0x51E7E1u;
+	// --- what the module reads after a call ---
+	bool gateSection = false, gateBar = false, gateEnd = false;  // a pulse to send
+	bool tempoAsk = false;
+	float tempoBpm = 0.f;
+	int64_t moduleId = 0;
+	// --- messages ---
+	char said[64] = {};
+	uint32_t saidCount = 0;
+
+	Surface() {
+		for (Song& s : anchor)
+			s = Song();
+	}
+	void say(const char* fmt, ...) {
+		va_list ap;
+		va_start(ap, fmt);
+		std::vsnprintf(said, sizeof(said), fmt, ap);
+		va_end(ap);
+		saidCount++;
+	}
+	Song& cur() { return set.song[song]; }
+	const Song& cur() const { return set.song[song]; }
+	uint32_t roll() {
+		dice ^= dice << 13;
+		dice ^= dice >> 17;
+		dice ^= dice << 5;
+		return dice;
+	}
+	void keep(const char* fmt, const char* what = "") {
+		if (Set* s = undo.keep(fmt, what))
+			*s = set;
+	}
+	struct Derived {
+		int id = 0, n = 0;
+		DeriveAsk ask[8];
+	};
+	static constexpr int kDerivedLog = 16;  // as many as Undo holds
+	Derived derivedLog[kDerivedLog];
+	int derivedLast = 0;
+	bool derivedBack[kDerivedLog] = {};  // that batch was taken back by an Undo
+	int anchorDerived[kSongs] = {};      // the batch each anchor's sections play (0: none)
+	/// Bit k: a machine still sounds in role r's copy of scene k (the module fills it).
+	uint32_t roleSounds[kRoles] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u};
+	void askDerived(const Derived& d, int id) {
+		if (d.id == id)
+			derivedBack[id % kDerivedLog] = false;
+		for (int k = 0; d.id == id && k < d.n; k++)
+			core::SongLink::get().askDerive(d.ask[k].from, d.ask[k].to, d.ask[k].role, id);
+	}
+	void keepGesture(int id, const char* what) {
+		if (Set* s = undo.keepGesture(id, "%s", what))
+			*s = set;
+	}
+	void undoPress(bool redo) {
+		char msg[64];
+		scratch = set;
+		const int was = set.derived;
+		if (redo ? undo.redo(scratch, msg, sizeof msg) : undo.undo(scratch, msg, sizeof msg))
+			set = scratch;
+		// (corrjeu) The scenes the GEN derived go and come back with it.
+		if (set.derived != was && !redo) {
+			core::SongLink::get().askUnderive(was);
+			if (derivedLog[was % kDerivedLog].id == was)
+				derivedBack[was % kDerivedLog] = true;
+		}
+		else if (set.derived != was)
+			askDerived(derivedLog[set.derived % kDerivedLog], set.derived);
+		clampSel();
+		say("%s", msg);
+	}
+	void clampSel() {
+		if (sel >= cur().count)
+			sel = cur().count > 0 ? cur().count - 1 : 0;
+		if (sel < 0)
+			sel = 0;
+	}
+
+	// --- the link to Push Core ---
+	void send(const Out& o) {
+		if (o.ask)
+			core::SongLink::get().ask(o.scene, o.kind, o.bars, o.curve, o.now);
+		if (recSong)
+			recSongFollow(o);  // (lot 1212 jointures)
+		if (o.sectionStarted)
+			gateSection = true;
+		if (o.songEnded) {
+			gateEnd = true;
+			say("END of %s, scene plays on", songLabel(player.song).s);
+		}
+		if (o.bridgeSong >= 0 && o.bridgeSong < kSongs) {
+			// (corr genres, T44) the bridge to another genre: the next song's tempo
+			// from now, gliding under the BREAKDOWN (not at its landing).
+			const Song& nx = set.song[o.bridgeSong];
+			tempoAsk = true;
+			tempoBpm = nx.bpm >= kTempoMin ? static_cast<float>(nx.bpm) : 0.f;
+			bridgeSong = o.bridgeSong;
+			say("%s: bridge %d bars", songLabel(o.bridgeSong).s, kBridgeBars);
+		}
+		if (o.songChanged && player.song >= 0) {
+			const Song& sg = set.song[player.song];
+			// (corr genres, G34 / T43) a song named for a style: the rack's style too
+			// (a GEN of the rack then draws that genre); a name of the hand: nothing.
+			// (corr2 genres, N6) the rack's genre it was made for first (DNB, not DOWNTMPO).
+			const int g = songGenre(sg);
+			if (g >= 0)
+				core::rackgen::styleOfSong(g);
+			if (bridgeSong == player.song) {
+				bridgeSong = -1;  // its tempo glides already (asked at the bridge)
+			}
+			else if (sg.bpm >= kTempoMin) {
+				tempoAsk = true;
+				tempoBpm = static_cast<float>(sg.bpm);
+			}
+			else {
+				// (v6, S13) a song at the RACK tempo after a song of its own: the
+				// rack's tempo comes back (the module kept it; 0 = nothing to do).
+				tempoAsk = true;
+				tempoBpm = 0.f;
+			}
+			song = player.song;  // the song that plays is shown
+			clampSel();
+		}
+	}
+	struct Label {
+		char s[16];
+	};
+	Label songLabel(int i) const {
+		Label l;
+		if (i < 0 || i >= kSongs)
+			std::snprintf(l.s, sizeof(l.s), "-");
+		else
+			set.song[i].label(i, l.s, sizeof(l.s));
+		return l;
+	}
+	int64_t barOf(const Ctx& c) const { return c.tick < 0 ? 0 : core::meter::barIndex(c.tick); }
+
+	// --- the transport, every sample ---
+	void process(const Ctx& c) {
+		core::SongLink& link = core::SongLink::get();
+		// (lot 0812I session2) A set arrived while a song played: the song of the
+		// new set from its section 1, its scene now (the set landed on its bar),
+		// its tempo over SONG RAMP; the bar line of this sample is that start.
+		if (setArrivedSong >= 0) {
+			const int sg = setArrivedSong;
+			setArrivedSong = -1;
+			if (sg < kSongs && !set.song[sg].empty()) {
+				Out o;
+				player.jumpTo(set, sg, 0, true, c.running, barOf(c), o);
+				if (player.song == sg)
+					o.songChanged = true;  // the same number, another song: its tempo
+				send(o);
+				if (c.running)
+					lastBar = barOf(c);
+				say("SET: %s from section 1", songLabel(sg).s);
+			}
+		}
+		// The clock.
+		if (!c.running) {
+			if (wasRunning) {
+				player.onStop();
+				if (rec)
+					recStop(lastBar + 1);
+			}
+			lastBar = -1;
+		}
+		else if (c.tick >= 0 && core::meter::isBarLine(c.tick) && barOf(c) != lastBar) {
+			lastBar = barOf(c);
+			gateBar = player.playing() || player.state == Player::ARMED;
+			Out o;
+			player.playingScene = link.playing.load(std::memory_order_relaxed);  // (v6, S2 / S8)
+			const int was = player.section, wasSong = player.song;
+			renewReady(was);
+			player.onBar(set, lastBar, o);
+			if (o.sectionStarted)
+				renewLand(was, wasSong);
+			send(o);
+		}
+		wasRunning = c.running;
+		// The rack scenes that landed: the hand, REC.
+		uint32_t land = link.landings.load(std::memory_order_relaxed);
+		if (!landPrimed) {
+			landSeen = land;
+			landPrimed = true;
+		}
+		if (land != landSeen) {
+			landSeen = land;
+			int scene = link.playing.load(std::memory_order_relaxed);
+			bool songs = player.playing();
+			bool took = player.handTook(set, scene);
+			if (took) {
+				holdSong();
+				say("HAND took over: HOLD");
+			}
+			// (v6, S14) REC writes what the hand launches, not the song's own
+			// scenes (the song grew by a section each time, up to 64).
+			if (rec && (!songs || took))
+				recLanded(scene, c.running ? barOf(c) : 0);
+		}
+		// (lot 1212 jointures) The section's mutes and FILL, to Core (it lets
+		// them go by itself once the song is no longer alive).
+		{
+			const uint8_t v = c.running && player.playing() ? player.vary(set, barOf(c)) : 0;
+			if (v != varyShown) {
+				varyShown = v;
+				link.vary.store(v, std::memory_order_relaxed);
+			}
+		}
+		if (player.active() && player.state != Player::HOLD)
+			link.alive(c.frame, moduleId);
+		else
+			link.quiet(moduleId);
+	}
+	/// (lot 2512, machines) END EVOLVE / FRESH. On the bar the last section is under way, the
+	/// song that follows is made: its first section goes in the place of the one played
+	/// first (long gone), so that its scene and its transition are asked as any other; the
+	/// rest comes in when it lands. A song of one section only loops.
+	Song renewSong;
+	int renewFor = -1;       // the song it is for, -1 = none ready
+	int64_t renewBar = -1;   // the start of the section it was made under
+	void renewReady(int section) {
+		if (player.state != Player::PLAY || player.song < 0 || player.pendSection >= 0 || player.loop)
+			return;
+		Song& sg = set.song[player.song];
+		if (!endRenews(sg.end) || sg.count < 2 || section < 1 || (renewFor == player.song && renewBar == player.startBar))
+			return;
+		int ts = -1, tx = -1;
+		bool byJump = false;
+		if (player.jump >= 0 || !player.following(set, ts, tx, &byJump) || byJump || ts != player.song || tx != 0)
+			return;  // its last section, CHANCE counted
+		renewSong = sg;
+		if (sg.end == END_EVOLVE)  // never the same twice in a row
+			for (int tries = 0; tries < 4 && renewSong.sameSections(sg); tries++)
+				mutate(renewSong, mutateAmount, roll());
+		else {
+			const int st = styleOfName(sg.name) >= 0 ? styleOfName(sg.name) : style;
+			gen(renewSong, st, roll(), genUsed(usedScenes, genRange), sceneNames, sceneLook, player.song + 1, sg.target ? sg.target : sg.totalBars(), nullptr, true);
+			renewSong.genre = sg.genre;
+		}
+		if (renewSong.empty())
+			return;
+		renewFor = player.song;
+		renewBar = player.startBar;
+		sg.s[0] = renewSong.s[0];
+	}
+	void renewLand(int was, int wasSong) {
+		if (renewFor < 0)
+			return;
+		const bool mine = renewFor == player.song && wasSong == player.song && player.section == 0 && was > 0;
+		if (mine && endRenews(set.song[player.song].end) && set.song[player.song].s[0] == renewSong.s[0]) {
+			renewSong.end = set.song[player.song].end;
+			renewSong.bpm = set.song[player.song].bpm;
+			std::memcpy(renewSong.name, set.song[player.song].name, sizeof(renewSong.name));
+			set.song[player.song] = renewSong;
+			clampSel();
+			say("%s: %s, %d bars", songLabel(player.song).s, renewSong.end == END_EVOLVE ? "evolved" : "a fresh one", renewSong.totalBars());
+		}
+		renewFor = -1;
+	}
+	void advance(float dt) {
+		undo.advance(dt);
+		if (heldPad >= 0)
+			heldTime += dt;
+	}
+	static constexpr float kHoldEdit = 0.4f;  // (lot 0812B) held this long: an edit, no jump
+
+	// --- REC: the hand's scenes, written down ---
+	void recStart(const Ctx& c) {
+		keep("REC into %s", songLabel(song).s);
+		rec = true;
+		recBar = c.running ? barOf(c) : 0;
+		int playing = core::SongLink::get().playing.load(std::memory_order_relaxed);
+		if (playing >= 0 && cur().count < kSections) {
+			Section x;
+			x.scene = static_cast<int8_t>(playing);
+			x.bars = 8;
+			cur().insert(cur().count, x);
+			sel = cur().count - 1;
+		}
+		say("REC into %s  REC=end", songLabel(song).s);
+	}
+	/// The section written last gets the bars it really played.
+	void recClose(int64_t bar) {
+		if (cur().count <= 0 || recBar < 0)
+			return;
+		int64_t n = bar - recBar;
+		if (n >= 1) {
+			Section& x = cur().s[cur().count - 1];
+			x.bars = static_cast<uint8_t>(n > kBarsMax ? kBarsMax : n);
+			x.reps = 1;
+		}
+	}
+	void recLanded(int scene, int64_t bar) {
+		if (scene < 0)
+			return;
+		recClose(bar);
+		recBar = bar;
+		if (cur().count < kSections) {
+			Section x;
+			x.scene = static_cast<int8_t>(scene);
+			x.bars = 8;
+			cur().insert(cur().count, x);
+			sel = cur().count - 1;
+			char tag[4];
+			sceneTag(scene, tag, sizeof(tag));
+			say("REC: %s added (section %d)", tag, cur().count);
+		}
+		else
+			say("REC: %s full (64)", songLabel(song).s);  // (v10) 34 characters at most
+	}
+	void recStop(int64_t bar) {
+		recClose(bar);
+		rec = false;
+		say("REC: %s, %d sections", songLabel(song).s, cur().count);
+	}
+
+	/// (v10 console, pass 2) The song held or stopped: the scene it asked is
+	/// taken back with it (it landed, the song on HOLD or gone).
+	void holdSong() {
+		recSongCut();  // (lot 1212 jointures) REC SONG ends with the song
+		player.hold();
+		core::SongLink::get().withdraw();
+	}
+	void stopSong() {
+		recSongCut();
+		player.stopSong();
+		core::SongLink::get().withdraw();
+	}
+	// --- the gestures ---
+	/// (v6, S7) Another SENTIER plays a song: this one does not start (the two
+	/// put each other in HOLD within a bar, before).
+	bool otherPlays(const Ctx& c) {
+		if (player.active() && player.state != Player::HOLD)
+			return false;
+		const core::SongLink& link = core::SongLink::get();
+		// (v10 console, pass 2) Core's ARRANGE plays: the two took each other's
+		// scenes for the hand's (the other way round was refused already).
+		if (link.arrangePlays(c.frame)) {
+			say("ARRANGE plays (Session: Record)");
+			return true;
+		}
+		int64_t own = link.owner.load(std::memory_order_relaxed);
+		if (own >= 0 && own != moduleId && link.songPlays(c.frame)) {
+			say("another SENTIER plays");
+			return true;
+		}
+		return false;
+	}
+	void playPress(const Ctx& c) {
+		Out o;
+		if (otherPlays(c))
+			return;
+		if (player.state == Player::PLAY || player.state == Player::ARMED) {
+			holdSong();
+			core::SongLink::get().quiet(moduleId);
+			say("HOLD at section %d  PLAY=on", player.section + 1);
+			return;
+		}
+		if (player.state == Player::HOLD && player.song >= 0 && !set.song[player.song].empty()) {
+			player.resume(set, c.running, barOf(c), o);
+			send(o);
+			say("PLAY %s sec %d%s", songLabel(player.song).s, player.section < 0 ? player.pendSection + 1 : player.section + 1,
+			    c.running ? " next bar" : "");
+			return;
+		}
+		if (cur().empty()) {
+			say("%s empty: Shift+New=GEN", songLabel(song).s);
+			return;
+		}
+		int from = c.shift ? sel : 0;
+		player.start(set, song, from, c.running, barOf(c), o);
+		send(o);
+		say("PLAY %s sec %d%s", songLabel(song).s, from + 1, c.running ? " next bar" : " w/ Play");
+	}
+	void restartPress(const Ctx& c) {
+		// (v6, S11) the song that plays (not the one shown) while it plays.
+		int sg = player.playing() && player.song >= 0 ? player.song : song;
+		if (set.song[sg].empty() || otherPlays(c))
+			return;
+		Out o;
+		player.jumpTo(set, sg, 0, c.shift, c.running, barOf(c), o);
+		send(o);
+		say("RESTART %s%s", songLabel(sg).s, c.shift || !c.running ? "" : " next bar");
+	}
+	void stepSection(int d, const Ctx& c) {
+		// (v6, S11) while a song plays, < SEC / SEC > move it (the song shown
+		// may be another one).
+		if (player.playing() && player.song >= 0 && !set.song[player.song].empty()) {
+			int ps = player.song;
+			const Song& sg = set.song[ps];
+			int at = (player.pendSection >= 0 && player.pendSong == ps ? player.pendSection : player.section) + d;
+			at = at < 0 ? 0 : (at >= sg.count ? sg.count - 1 : at);
+			Out o;
+			player.jumpTo(set, ps, at, c.shift, c.running, barOf(c), o);
+			send(o);
+			if (ps == song)
+				sel = at;
+			say("SECTION %d%s", at + 1, c.shift ? " now" : " next bar");
+			return;
+		}
+		if (cur().empty())
+			return;
+		sel += d;
+		clampSel();
+		say("SECTION %d edited", sel + 1);
+	}
+	void insertPress() {
+		if (cur().count >= kSections) {
+			say("INSERT: 64 sections, the most");
+			return;
+		}
+		keep("section inserted");
+		Section x = cur().valid(sel) ? cur().s[sel] : Section();
+		int at = cur().empty() ? 0 : sel + 1;
+		if (cur().empty())
+			x.scene = static_cast<int8_t>(core::SongLink::get().playing.load(std::memory_order_relaxed) >= 0
+			                                  ? core::SongLink::get().playing.load(std::memory_order_relaxed)
+			                                  : 0);
+		cur().insert(at, x);
+		shiftPlayer(at, 1);
+		sel = at;
+		say("INSERT: section %d (a copy)", at + 1);
+	}
+	/// (v6, S3) A section inserted (d = 1) or removed (d = -1) at `at` of the
+	/// song shown: the player's indices into it follow (a section skipped, or
+	/// the song stopped dead, before).
+	void shiftPlayer(int at, int d) {
+		auto fix = [&](int& idx) {
+			if (idx < 0)
+				return;
+			if (d > 0 && idx >= at)
+				idx++;
+			else if (d < 0 && idx > at)
+				idx--;
+			else if (d < 0 && idx == at && idx >= cur().count)
+				idx = cur().count - 1;  // the last one went: the one before it
+		};
+		if (player.song == song)
+			fix(player.section);
+		if (player.pendSong == song)
+			fix(player.pendSection);
+		if ((player.jumpSong < 0 && player.song == song) || player.jumpSong == song)
+			fix(player.jump);
+	}
+	void clearPress() {
+		if (cur().empty())
+			return;
+		keep("%s cleared", songLabel(song).s);
+		if (player.song == song)
+			stopSong();
+		cur().clear();
+		anchorDerived[song] = 0;
+		anchor[song].clear();  // (v6, S18) Delete + New no longer brings back what was cleared
+		sel = 0;
+		say("CLEAR %s (Undo=back)", songLabel(song).s);
+	}
+	void sectionTap(int i, const Ctx& c) {
+		if (!cur().valid(i) || otherPlays(c))
+			return;
+		Out o;
+		player.jumpTo(set, song, i, c.shift, c.running, barOf(c), o);
+		send(o);
+		if (!c.running && !c.shift)
+			say("SECTION %d: from there with Play", i + 1);
+		else if (o.kind != K_NONE && !c.shift)  // (corr genres, T42) its transition plays
+			say("SECTION %d: %s %d bar%s", i + 1, kKindNames[o.kind < kKinds ? o.kind : 0], o.bars, o.bars == 1 ? "" : "s");
+		else
+			say("SECTION %d %s", i + 1, c.shift || !c.running ? "now" : "on the next bar");
+	}
+	void songTap(int i, const Ctx& c) {
+		if (i < 0 || i >= kSongs)
+			return;
+		if (player.playing() && i == player.song && player.jumpSong >= 0) {
+			// (v6, S9) the song that plays tapped again: the change is let go.
+			player.jump = player.jumpSong = -1;
+			player.jumpLate = false;
+			song = i;
+			clampSel();
+			say("%s goes on", songLabel(i).s);
+			return;
+		}
+		if (player.playing() && i != player.song && !set.song[i].empty()) {
+			// The song chosen comes at the end of the section that plays (Shift: the next bar line).
+			if (c.shift) {
+				Out o;
+				player.jumpTo(set, i, 0, false, c.running, barOf(c), o);
+				send(o);
+				say("%s on the next bar", songLabel(i).s);
+			}
+			else {
+				player.jump = 0;
+				player.jumpSong = i;
+				// (v6, S9) the next section is asked already: after that one.
+				player.jumpLate = player.pendSection >= 0;
+				// (corr genres, G30) Shift = the next bar line, said; the wait is counted on line 1
+				say(player.jumpLate ? "%s after next sec, Shift=bar" : "%s after this sec, Shift=bar", songLabel(i).s);
+			}
+			song = i;
+			clampSel();
+			return;
+		}
+		song = i;
+		clampSel();
+		say("%s: %d sections, %d bars", songLabel(i).s, set.song[i].count, set.song[i].totalBars());
+	}
+
+	// --- GEN / MUTATE ---
+	uint32_t usedScenes = 0;  // the rack scenes that hold something (the module fills it)
+	char sceneNames[32][kNameLen + 1] = {};
+	SceneLook sceneLook[32];  // (lot 0812B) what each holds (the module fills it; all 0 = unknown)
+	float bpmNow = 0.f;       // (lot 0812I session2) the rack's tempo (the module fills it; 0 = unknown)
+	void genPress() {
+		keep("GEN %s", kStyleNames[style]);
+		// (lot 0812I session2) the range of scenes, the scenes named for this
+		// song's number, the length at the song's tempo (else the rack's, else the style's).
+		const int len = genLength >= 0 && genLength < kGenLengths ? genLength : 0;
+		const float bpm = cur().bpm >= kTempoMin ? static_cast<float>(cur().bpm) : bpmNow > 1.f ? bpmNow : static_cast<float>(kStyleTempo[style]);
+		// (lot 1212 jointures) DERIVE: the free scenes of the range (nothing in
+		// them, no name) GEN may fill with a scene Core derives.
+		Derive der;
+		der.on = derive;
+		if (derive) {
+			const uint32_t range = genRange > GR_ALL && genRange < kGenRanges ? kGenRangeMask[genRange] : 0xFFFFFFFFu;
+			for (int k = 0; k < 32; k++)
+				if (((range >> k) & 1u) && !((usedScenes >> k) & 1u) && !sceneNames[k][0])
+					der.free |= 1u << k;
+		}
+		// (corr genres, G32 / T41) TEMPO STYLE: the song gets its style's tempo
+		// (its length made for it); RACK: its TEMPO stays (G29: GEN set it back to RACK).
+		// (corr2 genres, N6 / N7) the style from a pad of genre: the genre's tempo
+		// (DNB 174, not DOWNTMPO's 95), and TEMPO AUTO gives it.
+		const int fromRack = styleFromRack();
+		const int styleBpm = fromRack >= 0 && core::rackgen::genreTempo(fromRack) > 0 ? core::rackgen::genreTempo(fromRack) : kStyleTempo[style];
+		const bool tempoStyle = genTempoStyle || (genTempoAuto && fromRack >= 0);
+		const float genBpm = tempoStyle ? static_cast<float>(styleBpm) : bpm;
+		gen(cur(), style, roll(), genUsed(usedScenes, genRange), sceneNames, sceneLook, song + 1, genTargetBars(kGenMinutes[len], genBpm),
+		    &der, true);
+		if (tempoStyle)
+			cur().bpm = static_cast<uint16_t>(styleBpm);
+		cur().genre = static_cast<int8_t>(fromRack);  // (corr2 genres, N6) -1: a style of the hand
+		for (int k = 0; k < der.n; k++) {
+			const DeriveAsk& a = der.ask[k];
+			// Taken until the module looks at the rack again: a second GEN does not reuse it.
+			usedScenes |= 1u << a.to;
+			std::snprintf(sceneNames[a.to], sizeof(sceneNames[a.to]), "%s", kRoleNames[a.role]);
+		}
+		if (der.n > 0) {  // (corrjeu) one batch: this GEN's Undo takes them back
+			derivedLast = derivedLast % 255 + 1;
+			Derived& d = derivedLog[derivedLast % kDerivedLog];
+			d.id = set.derived = derivedLast;
+			d.n = der.n;
+			for (int k = 0; k < der.n; k++)
+				d.ask[k] = der.ask[k];
+			askDerived(d, derivedLast);
+		}
+		// (v6, S16) a name of the hand stays; a style's name follows the style.
+		bool styleName = false;
+		for (int k = 0; k < kStyles; k++)
+			styleName |= std::strncmp(cur().name, kStyleNames[k], kNameLen) == 0;
+		if (!cur().name[0] || std::strncmp(cur().name, "SONG", 4) == 0 || styleName)
+			std::snprintf(cur().name, sizeof(cur().name), "%s", kStyleNames[style]);
+		anchor[song] = cur();
+		anchorDerived[song] = set.derived;
+		const char* silent = nullptr;  // (corrjeu) FORET + RACINE: a BREAK leaves nobody
+		for (int k = 0; k < der.n; k++)
+			if (der.ask[k].role < kRoles && der.ask[k].from >= 0 && !((roleSounds[der.ask[k].role] >> der.ask[k].from) & 1u))
+				silent = kRoleNames[der.ask[k].role];
+		sel = 0;
+		// (lot 0812B) the rack's tempo kept: the style's is said (TEMPO up = it), 34 at most
+		if (silent)
+			say("GEN %s +%d: %s is SILENT", kStyleNames[style], der.n, silent);
+		else if (der.n > 0)
+			say("GEN %s +%d scene%s derived", kStyleNames[style], der.n, der.n == 1 ? "" : "s");  // (lot 1212 jointures)
+		else if (cur().bpm >= kTempoMin)  // (corr genres) its own tempo kept or the style's
+			say("GEN %s %d bars %d BPM", kStyleNames[style], cur().totalBars(), cur().bpm);
+		else
+			say("GEN %s %d bars RACK(%d)", kStyleNames[style], cur().totalBars(), kStyleTempo[style]);
+	}
+	/// (lot 0812F gensons) The style of the rack chosen on Session, as SENTIER
+	/// names it (-1: nothing close, its own stays): its STYLE, as encoder 1;
+	/// the song stays (Shift + New = a song of it).
+	/// (corr2 genres, N6) `genre`: the rack's genre it comes from (kept for the
+	/// next GEN even when the style does not change: DNB after DOWNTMPO).
+	void rackStyleTake(int st, int genre = -1) {
+		if (st < 0 || st >= kStyles)
+			return;
+		rackGenre = genre;
+		rackStyle = st;
+		if (st == style)
+			return;
+		style = st;
+		const int bpm = genre >= 0 && core::rackgen::genreTempo(genre) > 0 ? core::rackgen::genreTempo(genre) : kStyleTempo[style];
+		say("STYLE %s %d (rack)", kStyleNames[style], bpm);
+	}
+	void mutatePress() {
+		if (cur().empty()) {
+			say("%s empty: Shift+New=GEN", songLabel(song).s);
+			return;
+		}
+		keep("MUTATE");
+		if (anchor[song].empty()) {
+			anchor[song] = cur();
+			anchorDerived[song] = set.derived;
+		}
+		mutate(cur(), mutateAmount, roll());
+		say("MUTATE %s %d%%  Del+New=back", songLabel(song).s, static_cast<int>(mutateAmount * 100.f + 0.5f));
+	}
+	void anchorPress() {
+		if (anchor[song].empty()) {
+			say("ANCHOR: none (GEN makes one)");
+			return;
+		}
+		keep("back to the anchor");
+		cur() = anchor[song];
+		clampSel();
+		// (corrjeu) After GEN then Undo, the scenes the GEN derived are gone: they come back with
+		// the song (a scene filled or named since stays as it is), and go again with this Undo.
+		const int id = anchorDerived[song];
+		if (id > 0 && derivedLog[id % kDerivedLog].id == id && derivedBack[id % kDerivedLog]) {
+			const Derived& d = derivedLog[id % kDerivedLog];
+			int n = 0;
+			for (int k = 0; k < d.n; k++)
+				n += !((usedScenes >> d.ask[k].to) & 1u) && !sceneNames[d.ask[k].to][0];
+			if (n == d.n) {
+				set.derived = id;
+				askDerived(d, id);
+				say("%s: anchor +%d scene%s", songLabel(song).s, n, n == 1 ? "" : "s");
+			}
+			else
+				say("%s: anchor, its scenes are taken", songLabel(song).s);
+			return;
+		}
+		say("%s: back to the anchor", songLabel(song).s);
+	}
+
+	// --- the encoders ---
+	/// The page of encoders now: the section (Note, PAS), the song, GEN.
+	int encPage() const {
+		return devPage == kPageSong ? kPageSong : (devPage == kPageGen ? kPageGen : (devPage == kPageVary ? kPageVary : kPageSection));
+	}
+	void sayEnd(const Song& sg) {  // (lot 2512, machines)
+		static constexpr const char* kSays[kEnds] = {"stops", "again", "the next song", "again, varied", "a new song, same style"};
+		say("END: %s", kSays[sg.end < kEnds ? sg.end : 0]);
+	}
+	void encoder(int enc, int delta, bool fine) {
+		int pg = encPage();
+		if (pg == kPageGen) {
+			if (enc == 0) {
+				style = core::families::styleTurn(kStyleNames, style, delta, fine);  // (familles) by genre, Shift = the next one
+				say("%s: %s %d Shift+New=GEN", core::families::styleFamily(kStyleNames[style]), kStyleNames[style], kStyleTempo[style]);  // (v10) 34 at most
+			}
+			else if (enc == kGenMutateEnc) {
+				float v = mutateAmount + delta * (fine ? 0.002f : 0.01f);
+				mutateAmount = v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
+			}
+			else if (enc == kGenRangeEnc) {  // (lot 0812I session2)
+				genRange = (genRange + (delta > 0 ? 1 : -1) + kGenRanges) % kGenRanges;
+				say("SCENES: %s  Shift+New=GEN", kGenRangeNames[genRange]);
+			}
+			else if (enc == kGenLengthEnc) {  // (lot 0812I session2)
+				genLength = (genLength + (delta > 0 ? 1 : -1) + kGenLengths) % kGenLengths;
+				say("LENGTH: %s  Shift+New=GEN", kGenLengthNames[genLength]);
+			}
+			else if (enc == kGenDeriveEnc) {  // (lot 1212 jointures)
+				derive = delta > 0;
+				say(derive ? "DERIVE on: GEN makes a BREAK" : "DERIVE off: rack scenes only");
+			}
+			else if (enc == kGenTempoEnc) {  // (corr genres, G32 / T41)
+				// (corr2 genres, N7) three places: RACK, AUTO (a genre's style gives its tempo), STYLE
+				int m = genTempoStyle ? 2 : genTempoAuto ? 1 : 0;
+				m = m + (delta > 0 ? 1 : -1);
+				m = m < 0 ? 0 : (m > 2 ? 2 : m);
+				genTempoStyle = m == 2;
+				genTempoAuto = m == 1;
+				const int g = styleFromRack();
+				const int bpm = g >= 0 && core::rackgen::genreTempo(g) > 0 ? core::rackgen::genreTempo(g) : kStyleTempo[style];
+				if (m == 2)
+					say("TEMPO STYLE: GEN gives %d", bpm);
+				else if (m == 1)
+					say("TEMPO AUTO: a genre gives %d", bpm);
+				else
+					say("TEMPO RACK: GEN keeps TEMPO");
+			}
+			return;
+		}
+		if (pg == kPageVary && (enc == 3 || enc == 4)) {
+			// (corr genres, G35) SECTION 3/3 has the SCENE and the BARS of the
+			// section edited too (encoders 4-5, as encoders 1-2 of page 1/3)
+			pg = kPageSection;
+			enc -= 3;
+		}
+		if (pg == kPageVary && enc < 6) {  // (lot 1212 jointures) the section edited: OUT, WHEN, FILL
+			Song& sv = cur();
+			if (sv.valid(sel) && enc == 5) {
+				// (lot2012 core2) encoder 6 = JUMP (back to which section at its end,
+				// "--" = none), Shift + encoder 6 = how many times (x1-x16)
+				keepGesture(300 + sel * 4 + 3, fine ? "JUMP x" : "JUMP");
+				Section& x = sv.s[sel];
+				const int d = delta > 0 ? 1 : -1;
+				if (fine)
+					x.jumpTimes = static_cast<uint8_t>(x.jumpTimes + d);
+				else {
+					int j = x.jumpTo + d;  // none, then the sections before it and itself
+					j = j < -1 ? sel : (j > sel ? -1 : j);
+					x.jumpTo = static_cast<int8_t>(j);
+				}
+				x.sanitize();
+				if (x.jumpTo >= 0)
+					say("S%d: JUMP > S%d x%d at its end", sel + 1, x.jumpTo + 1, x.jumpTimes);
+				else
+					say("S%d: no JUMP", sel + 1);
+				return;
+			}
+			if (!sv.valid(sel) || enc > 2)
+				return;
+			static const char* const kVaryWhat[3] = {"OUT", "WHEN", "FILL"};
+			keepGesture(300 + sel * 4 + enc, kVaryWhat[enc]);
+			Section& x = sv.s[sel];
+			const int d = delta > 0 ? 1 : -1;
+			if (enc == 0)
+				x.out = static_cast<uint8_t>((x.out + d + kOuts) % kOuts);
+			else if (enc == 1)
+				x.outWhen = static_cast<uint8_t>((x.outWhen + d + kVaryWhens) % kVaryWhens);
+			else
+				x.fill = static_cast<uint8_t>((x.fill + d + kVaryWhens) % kVaryWhens);
+			x.sanitize();
+			return;
+		}
+		Song& sg = cur();
+		if (pg == kPageSong) {
+			if (enc == 0) {
+				keepGesture(100, "END");
+				sg.end = static_cast<uint8_t>((sg.end + (delta > 0 ? 1 : kEnds - 1)) % kEnds);
+				sayEnd(sg);
+			}
+			else if (enc == 1)
+				turnTempo(sg, delta, fine);
+			else if (enc == 2 || enc == 3)  // (corrjeu) a reading, said
+				say(enc == 2 ? "LENGTH: read only, set it on GEN" : "SECTIONS: read only, on the pads");
+			else if (enc == 4) {  // (v6, S16) the name: 5 = the letter, 6 = which letter
+				nameAt += delta > 0 ? 1 : -1;
+				nameAt = nameAt < 0 ? 0 : (nameAt >= kNameLen ? kNameLen - 1 : nameAt);
+			}
+			else if (enc == 5) {
+				keepGesture(101, "NAME");
+				stepNameChar(sg, delta > 0 ? 1 : -1);
+			}
+			else if (enc == 7 && sg.valid(sel)) {  // (lot 2512, machines) CHANCE of the section chosen
+				keepGesture(500 + sel, "CHANCE");
+				Section& x = sg.s[sel];
+				const int v = x.chance + (delta > 0 ? 10 : -10);
+				x.chance = static_cast<uint8_t>(v < 10 ? 10 : (v > 100 ? 100 : v));
+				if (x.chance < 100)
+					say(sel ? "S%d: %d%% of the times" : "S%d: always (the first), %d%%", sel + 1, x.chance);
+				else
+					say("S%d: always", sel + 1);
+			}
+			return;
+		}
+		if (enc == 6) {
+			keepGesture(100, "END");
+			sg.end = static_cast<uint8_t>((sg.end + (delta > 0 ? 1 : kEnds - 1)) % kEnds);
+			sayEnd(sg);
+			return;
+		}
+		if (enc == 7) {
+			turnTempo(sg, delta, fine);
+			return;
+		}
+		if (!sg.valid(sel))
+			return;
+		Section& x = sg.s[sel];
+		static const char* const kWhat[6] = {"SCENE", "BARS", "REPEAT", "TRANSIT", "OVER", "CURVE"};
+		if (enc < 0 || enc > 5)
+			return;
+		keepGesture(200 + sel * 8 + enc, kWhat[enc]);
+		int d = delta > 0 ? 1 : -1;
+		switch (enc) {
+			case 0: {
+				int s = x.scene + delta;
+				x.scene = static_cast<int8_t>(s < -1 ? -1 : (s > 31 ? 31 : s));
+				break;
+			}
+			case 1: x.bars = static_cast<uint8_t>(stepBars(x.bars, d, fine)); break;
+			case 2: {
+				int r = x.reps + d;
+				x.reps = static_cast<uint8_t>(r < 1 ? 1 : (r > kRepsMax ? kRepsMax : r));
+				break;
+			}
+			case 3: x.kind = static_cast<uint8_t>((x.kind + (d > 0 ? 1 : kKinds - 1)) % kKinds); break;
+			case 4: {
+				int t = x.tlen + d;
+				x.tlen = static_cast<uint8_t>(t < 0 ? 0 : (t >= kTransLens ? kTransLens - 1 : t));
+				break;
+			}
+			case 5: x.curve = d > 0 ? 1 : 0; break;
+		}
+		x.sanitize();
+	}
+	void turnTempo(Song& sg, int delta, bool fine) {
+		(void) fine;
+		keepGesture(101, "TEMPO");
+		if (deleteHeld) {  // (lot 0812B) Delete + TEMPO = RACK (116 detents from TEKNO before)
+			sg.bpm = 0;
+			say("TEMPO: RACK (the rack's)");
+			return;
+		}
+		int b = sg.bpm;
+		if (b < kTempoMin) {
+			// (lot 0812B) up from RACK: the style's tempo first (it was 60)
+			if (delta <= 0)
+				return;
+			sg.bpm = static_cast<uint16_t>(kStyleTempo[style < 0 || style >= kStyles ? 0 : style]);
+			return;
+		}
+		b += delta;
+		if (b < kTempoMin)
+			b = 0;
+		sg.bpm = static_cast<uint16_t>(b > kTempoMax ? kTempoMax : b);
+	}
+
+	// --- the device pages ---
+	void devicePage(int q) {
+		if (q == 0xFF || q == 0xFE)
+			q = nav.open() ? (q == 0xFE ? prevPage() : nextPage()) : nav.reopen(kTabs);
+		else if (q == 0xFD)
+			q = 0;  // no FX tab
+		nav.show(kTabs, q);
+		devPage = nav.shown;
+	}
+	int nextPage() const {
+		int t = kTabs.tabOf(nav.shown);
+		int sub = kTabs.subOf(nav.shown);
+		return kTabs.page(t, (sub + 1) % kTabs.pages[t]);
+	}
+	int prevPage() const {
+		int t = kTabs.tabOf(nav.shown);
+		int sub = kTabs.subOf(nav.shown);
+		return kTabs.page(t, (sub + kTabs.pages[t] - 1) % kTabs.pages[t]);
+	}
+
+	// --- the events ---
+	void releaseAll() {
+		heldPad = -1;
+		deleteHeld = dupHeld = selectHeld = false;
+		dupFrom = dupSongFrom = -1;
+	}
+	void onEvent(const PushEvent& e, const Ctx& c) {
+		using T = PushEvent::Type;
+		switch (e.type) {
+			case T::Button:
+				buttonEvent(e, c);
+				break;
+			case T::PadDown: {
+				int i = padSection(e.row, e.col);
+				if (deleteHeld) {
+					if (cur().valid(i)) {
+						{
+							char w[8];
+							std::snprintf(w, sizeof(w), "%d", i + 1);
+							keep("section %s removed", w);  // (v10) was given "" for its number
+						}
+						cur().erase(i);
+						shiftPlayer(i, -1);
+						if (cur().empty() && player.song == song)
+							stopSong();
+						clampSel();
+						say("SECTION %d removed (Undo = back)", i + 1);
+					}
+					return;
+				}
+				if (dupHeld) {
+					if (dupFrom < 0) {
+						if (cur().valid(i)) {
+							dupFrom = i;
+							say("SEC %d: press where it goes", i + 1);
+						}
+						else
+							say("SECTION %d: empty, no copy", i + 1);  // (uifin)
+					}
+					else if (i <= cur().count && cur().count < kSections) {
+						keep("section copied");
+						Section x = cur().s[dupFrom];
+						if (cur().valid(i))
+							cur().s[i] = x;
+						else
+							cur().insert(cur().count, x);
+						sel = i;
+						say("SECTION %d = a copy of %d", i + 1, dupFrom + 1);
+					}
+					else if (cur().count >= kSections)  // (uifin) said why nothing came
+						say("SONG FULL: %d sections", kSections);
+					else
+						say("SECTION %d: the next free is %d", i + 1, cur().count + 1);
+					return;
+				}
+				if (i == cur().count && i < kSections) {  // the pad after the last: a new section
+					insertAtEnd();
+					return;
+				}
+				if (!cur().valid(i))
+					return;
+				sel = i;
+				if (selectHeld) {  // (lot 0812B) Select + pad: edited only, the song goes on
+					say("SECTION %d edited (no jump)", i + 1);
+					return;
+				}
+				heldPad = i;
+				heldTurned = false;
+				heldTime = 0.f;
+				if (c.shift) {
+					sectionTap(i, c);
+					heldTurned = true;  // done: the release does nothing
+				}
+				break;
+			}
+			case T::PadUp: {
+				int i = padSection(e.row, e.col);
+				if (i == heldPad) {
+					if (!heldTurned && heldTime < kHoldEdit)
+						sectionTap(i, c);
+					else if (!heldTurned)
+						say("SECTION %d edited (held: no jump)", i + 1);
+					heldPad = -1;
+				}
+				break;
+			}
+			case T::Encoder: {
+				int enc = static_cast<int>(e.encoder);
+				if (enc < 0 || enc >= push::kEncoders || e.delta == 0)
+					return;
+				if (heldPad >= 0)
+					heldTurned = true;
+				encoder(enc, e.delta, c.shift);
+				break;
+			}
+			case T::EncoderTouch:
+				if (!e.down)
+					undo.endGesture(-1);
+				break;
+			case T::StripTouch:
+				if (e.down)
+					say("STRIP: nothing on SENTIER");  // (corrjeu)
+				break;
+			case T::LowerButton:
+				if (!e.down)
+					return;
+				if (nav.open()) {
+					if (nav.press(kTabs, e.index))
+						devPage = nav.shown;
+					else if (e.index != 5 && e.index != 6)  // (corrjeu)
+						say("Lower 6 = SECTION, 7 = SONG");
+					return;
+				}
+				lowerPress(e.index, c);
+				break;
+			case T::SceneButton: {
+				if (!e.down)
+					return;
+				int i = page * push::kSceneButtons + e.index;
+				if (deleteHeld) {
+					if (!set.song[i].empty()) {
+						keep("%s cleared", songLabel(i).s);
+						if (player.song == i)
+							stopSong();
+						set.song[i].clear();
+						anchor[i].clear();  // (v6, S18)
+						anchorDerived[i] = 0;
+						clampSel();
+						say("%s cleared (Undo = back)", songLabel(i).s);
+					}
+					return;
+				}
+				if (dupHeld) {
+					if (dupSongFrom < 0)
+						dupSongFrom = i;
+					else if (dupSongFrom != i) {
+						keep("song copied");
+						set.song[i] = set.song[dupSongFrom];
+						anchorDerived[i] = anchorDerived[dupSongFrom];
+						anchor[i] = anchor[dupSongFrom];  // (v6, S18) the copy's anchor is its source's
+						say("%s = a copy of %s", songLabel(i).s, songLabel(dupSongFrom).s);
+					}
+					return;
+				}
+				songTap(i, c);
+				break;
+			}
+			default:
+				break;
+		}
+	}
+	void insertAtEnd() {
+		keep("section added");
+		Section x = cur().count > 0 ? cur().s[cur().count - 1] : Section();
+		if (cur().count > 0 && x.scene >= 0 && x.scene < 31)
+			x.scene = static_cast<int8_t>(x.scene + 1);
+		else if (cur().count == 0) {
+			int p = core::SongLink::get().playing.load(std::memory_order_relaxed);
+			x.scene = static_cast<int8_t>(p >= 0 ? p : 0);
+		}
+		x.kind = K_NONE;
+		cur().insert(cur().count, x);
+		sel = cur().count - 1;
+		say("SEC %d added: turn SCENE", sel + 1);
+	}
+	void lowerPress(int i, const Ctx& c) {
+		switch (i) {
+			case L_PLAY: playPress(c); break;
+			case L_PREV: stepSection(-1, c); break;
+			case L_NEXT: stepSection(1, c); break;
+			case L_LOOP:
+				player.loop = !player.loop;
+				// (v6, S10) the next section asked already (a long BUILD): it is
+				// called back, the section that plays goes round (LOOP was dead
+				// until that section landed).
+				if (player.loop && player.playing() && player.pendSection >= 0 && player.song >= 0
+				    && !(player.pendSong == player.song && player.pendSection == player.section) && set.song[player.song].valid(player.section)) {
+					player.pendSong = player.song;
+					player.pendSection = player.section;
+					player.jump = player.jumpSong = -1;
+					player.jumpLate = false;
+					int sc = set.song[player.song].s[player.section].scene;
+					if (sc >= 0)
+						core::SongLink::get().ask(sc, 0, 1, false, false);
+				}
+				say(player.loop ? "LOOP: this section goes round" : "LOOP off: the song goes on");
+				break;
+			case L_REC: recPress(c); break;
+			case L_INSERT: insertPress(); break;
+			case L_CLEAR:  // (lot 0812) under guard, as every other emptying: Delete + CLEAR (alone it stopped the song live)
+				if (deleteHeld)
+					clearPress();
+				else if (!cur().empty())
+					say("CLEAR: Delete + CLEAR to empty");
+				break;
+			case L_RESTART: restartPress(c); break;
+		}
+	}
+	// --- (lot 1212 jointures, ANALYSE_1212 chaine M1) REC SONG ---
+	/// Shift + REC (Shift + Record): Core opens a file named for the song; the
+	/// song starts from section 1 on the next bar line (stopped: with Play) and
+	/// is recorded from that bar to its end (STOP: the clock stops, the tail
+	/// rings into the file; LOOP: one round; NEXT: up to the next song).
+	/// Again: the file ends on the next bar line.
+	void recSongPress(const Ctx& c) {
+		core::SongLink& link = core::SongLink::get();
+		if (recSong) {
+			link.recSongEnd(c.running ? barOf(c) + 1 : 0, false);
+			recSong = false;
+			say("REC SONG: ends on the next bar");
+			return;
+		}
+		if (cur().empty()) {
+			say("%s empty: Shift+New=GEN", songLabel(song).s);
+			return;
+		}
+		if (otherPlays(c))
+			return;
+		const float bpm = cur().bpm >= kTempoMin ? static_cast<float>(cur().bpm) : bpmNow;
+		link.askRecSong(songLabel(song).s, bpm);
+		recSong = true;
+		recSongIdx = song;
+		recSongStarted = false;
+		Out o;
+		if (c.running)
+			player.jumpTo(set, song, 0, false, true, barOf(c), o);
+		else
+			player.start(set, song, 0, false, barOf(c), o);
+		send(o);
+		say(c.running ? "REC SONG %s: next bar" : "REC SONG %s: press Play", songLabel(song).s);
+	}
+	/// The song moved (send()): the file starts on section 1's first bar, ends
+	/// with the song (its end, one round, another song).
+	void recSongFollow(const Out& o) {
+		core::SongLink& link = core::SongLink::get();
+		if (o.sectionStarted && player.song == recSongIdx && player.section == 0) {
+			if (!recSongStarted) {
+				recSongStarted = true;
+				link.recSongGo(player.startBar);
+			}
+			else {  // round again: one round is the song
+				link.recSongEnd(player.startBar, false);
+				recSong = false;
+				say("REC SONG: one round, file kept");
+			}
+			return;
+		}
+		if (!recSongStarted)
+			return;
+		if (o.songEnded) {
+			link.recSongEnd(player.lastBar, true);
+			recSong = false;
+			say("REC SONG: the end, tail to -60 dB");
+		}
+		else if (o.songChanged && player.song != recSongIdx) {
+			link.recSongEnd(player.startBar, false);
+			recSong = false;
+			say("REC SONG: next song, file kept");
+		}
+	}
+	/// HOLD, the song stopped: the file ends on the next bar line.
+	void recSongCut() {
+		if (!recSong)
+			return;
+		core::SongLink::get().recSongEnd(player.lastBar >= 0 ? player.lastBar + 1 : 0, false);
+		recSong = false;
+	}
+	void recPress(const Ctx& c) {
+		if (c.shift) {  // (lot 1212 jointures) Shift + REC = REC SONG
+			recSongPress(c);
+			return;
+		}
+		if (rec)
+			recStop(c.running ? barOf(c) : recBar + 8);
+		else
+			recStart(c);
+	}
+	void buttonEvent(const PushEvent& e, const Ctx& c) {
+		switch (e.button) {
+			case Button::Record:  // (lot 0812B) the red button = REC (the module says RecordMode::Own)
+				if (e.down)
+					recPress(c);
+				break;
+			case Button::Select:
+				selectHeld = e.down;
+				break;
+			case Button::Delete:
+				deleteHeld = e.down;
+				if (e.down)
+					delNewUsed = false;
+				break;
+			case Button::Duplicate:
+				dupHeld = e.down;
+				if (!e.down)
+					dupFrom = dupSongFrom = -1;
+				break;
+			case Button::Undo:
+				if (e.down)
+					undoPress(c.shift);
+				break;
+			case Button::New:
+				if (!e.down)
+					return;
+				if (deleteHeld) {
+					delNewUsed = true;
+					anchorPress();
+				}
+				else if (c.shift)
+					genPress();
+				else
+					mutatePress();
+				break;
+			case Button::OctaveDown:
+			case Button::OctaveUp:
+				if (e.down) {
+					page += e.button == Button::OctaveUp ? 1 : -1;
+					page = page < 0 ? 0 : (page > 3 ? 3 : page);
+					say("SONGS: page %c (%c1-%c8)", 'A' + page, 'A' + page, 'A' + page);
+				}
+				break;
+			case Button::Note:
+			case Button::Clip:
+			case Button::Track:
+				if (e.down)
+					devicePage(0);
+				if (e.down && e.button == Button::Clip)  // (corrjeu)
+					say("CLIP: as Note, pads = sections");
+				break;
+			default:
+				break;
+		}
+	}
+	bool delNewUsed = false;
+
+	// --- the display, the pads, the LEDs ---
+	// (v6, S16) The song's name, a letter at a time (it was GEN's only).
+	static constexpr const char* kNameChars = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_+!#";
+	int nameAt = 0;  // the letter the NAME encoders edit
+	void stepNameChar(Song& sg, int d) {
+		char buf[kNameLen + 1];
+		std::snprintf(buf, sizeof(buf), "%-*s", kNameLen, sg.name);
+		int n = static_cast<int>(std::strlen(kNameChars));
+		char c = buf[nameAt];
+		if (c >= 'a' && c <= 'z')
+			c = static_cast<char>(c - 'a' + 'A');
+		const char* p = std::strchr(kNameChars, c);
+		int i = p && c ? static_cast<int>(p - kNameChars) : 0;
+		i = (i + d + n) % n;
+		buf[nameAt] = kNameChars[i];
+		int e = kNameLen;
+		while (e > 0 && buf[e - 1] == ' ')
+			e--;
+		buf[e] = 0;
+		std::snprintf(sg.name, sizeof(sg.name), "%s", buf);
+	}
+	void encoderText(int enc, char* name, size_t ns, char* value, size_t vs) const {
+		name[0] = value[0] = 0;
+		int pg = encPage();
+		const Song& sg = cur();
+		if (pg == kPageGen) {
+			if (enc == 0) {
+				std::snprintf(name, ns, "%s", core::families::styleFamily(kStyleNames[style]));
+				std::snprintf(value, vs, "%s", kStyleNames[style]);
+			}
+			else if (enc == kGenMutateEnc) {
+				std::snprintf(name, ns, "MUTATE");
+				std::snprintf(value, vs, "%d%%", static_cast<int>(mutateAmount * 100.f + 0.5f));
+			}
+			else if (enc == kGenRangeEnc) {  // (lot 0812I session2)
+				std::snprintf(name, ns, "Scenes");
+				std::snprintf(value, vs, "%s", kGenRangeNames[genRange >= 0 && genRange < kGenRanges ? genRange : 0]);
+			}
+			else if (enc == kGenLengthEnc) {
+				std::snprintf(name, ns, "LENGTH");
+				std::snprintf(value, vs, "%s", kGenLengthNames[genLength >= 0 && genLength < kGenLengths ? genLength : 0]);
+			}
+			else if (enc == kGenDeriveEnc) {  // (lot 1212 jointures)
+				std::snprintf(name, ns, "Derive");
+				std::snprintf(value, vs, "%s", derive ? "on" : "off");
+			}
+			else if (enc == kGenTempoEnc) {  // (corr genres, G32 / T41)
+				std::snprintf(name, ns, "Tempo");
+				const int g = styleFromRack();  // (corr2 genres, N7) the genre's tempo, AUTO
+				const int bpm = g >= 0 && core::rackgen::genreTempo(g) > 0 ? core::rackgen::genreTempo(g) : kStyleTempo[style];
+				if (genTempoStyle)
+					std::snprintf(value, vs, "STY %d", bpm);
+				else if (genTempoAuto)
+					std::snprintf(value, vs, g >= 0 ? "AUTO %d" : "AUTO", bpm);
+				else
+					std::snprintf(value, vs, "RACK");
+			}
+			return;
+		}
+		if (pg == kPageVary && (enc == 3 || enc == 4)) {  // (corr genres, G35) SCENE, BARS
+			if (!sg.valid(sel)) {
+				if (enc == 3) {
+					std::snprintf(name, ns, "Scene");
+					std::snprintf(value, vs, "pad+");
+				}
+				return;
+			}
+			const Section& x = sg.s[sel];
+			if (enc == 3) {
+				std::snprintf(name, ns, "Scene");
+				sceneTag(x.scene, value, vs);
+			}
+			else {
+				std::snprintf(name, ns, "BARS");
+				std::snprintf(value, vs, "%d", x.bars);
+			}
+			return;
+		}
+		if (pg == kPageVary && enc < 6) {  // (lot 1212 jointures)
+			if (!sg.valid(sel)) {  // (corr genres, G35) an empty song: the page says how to fill it
+				if (enc == 0) {
+					std::snprintf(name, ns, "Out");
+					std::snprintf(value, vs, "pad+");
+				}
+				return;
+			}
+			if (enc == 5) {  // (lot2012 core2) JUMP
+				const Section& j = sg.s[sel];
+				std::snprintf(name, ns, "JUMP");
+				if (j.jumpTo >= 0)
+					std::snprintf(value, vs, "S%d x%d", j.jumpTo + 1, j.jumpTimes);
+				else
+					std::snprintf(value, vs, "--");
+				return;
+			}
+			if (enc > 2)
+				return;
+			const Section& x = sg.s[sel];
+			if (enc == 0) {
+				std::snprintf(name, ns, "Out");
+				std::snprintf(value, vs, "%s", kOutNames[x.out < kOuts ? x.out : 0]);
+			}
+			else if (enc == 1) {
+				std::snprintf(name, ns, "WHEN");
+				std::snprintf(value, vs, "%s", x.out == OUT_NONE ? "--" : kMuteWhenNames[x.outWhen < kVaryWhens ? x.outWhen : 0]);
+			}
+			else {
+				std::snprintf(name, ns, "FILL");
+				std::snprintf(value, vs, "%s", kFillNames[x.fill < kVaryWhens ? x.fill : 0]);
+			}
+			return;
+		}
+		if (pg == kPageSong || enc >= 6) {
+			int k = pg == kPageSong ? enc : enc - 6;
+			if (k == 0) {
+				std::snprintf(name, ns, "End");
+				std::snprintf(value, vs, "%s", kEndNames[sg.end < kEnds ? sg.end : 0]);
+			}
+			else if (k == 1) {
+				std::snprintf(name, ns, "Tempo");
+				if (sg.bpm >= kTempoMin)
+					std::snprintf(value, vs, "%d", sg.bpm);
+				else
+					std::snprintf(value, vs, "RACK");
+			}
+			else if (pg == kPageSong && k == 2) {
+				std::snprintf(name, ns, "LENGTH");
+				std::snprintf(value, vs, sg.totalBars() < 1000 ? "%d bars" : "%d", sg.totalBars());  // (v10) 8 characters
+			}
+			else if (pg == kPageSong && k == 3) {
+				std::snprintf(name, ns, "Section");
+				std::snprintf(value, vs, "%d", sg.count);
+			}
+			else if (pg == kPageSong && k == 4) {
+				std::snprintf(name, ns, "Name %d", nameAt + 1);
+				std::snprintf(value, vs, "%s", sg.name[0] ? sg.name : "-");
+			}
+			else if (pg == kPageSong && k == 5) {
+				char c = nameAt < static_cast<int>(std::strlen(sg.name)) ? sg.name[nameAt] : ' ';
+				std::snprintf(name, ns, "Letter");
+				std::snprintf(value, vs, "%c", c == ' ' ? '_' : c);
+			}
+			else if (pg == kPageSong && k == 7 && sg.valid(sel)) {  // (lot 2512, machines)
+				std::snprintf(name, ns, sel < 9 ? "S%d Odds" : "S%dOdds", sel + 1);
+				std::snprintf(value, vs, "%d%%", sg.s[sel].chance);
+			}
+			return;
+		}
+		if (!sg.valid(sel)) {
+			if (enc == 0) {
+				std::snprintf(name, ns, "Scene");
+				std::snprintf(value, vs, "pad+");
+			}
+			return;
+		}
+		const Section& x = sg.s[sel];
+		switch (enc) {
+			case 0:
+				std::snprintf(name, ns, "Scene");
+				sceneTag(x.scene, value, vs);
+				break;
+			case 1:
+				std::snprintf(name, ns, "BARS");
+				std::snprintf(value, vs, "%d", x.bars);
+				break;
+			case 2:
+				std::snprintf(name, ns, "REPEAT");
+				std::snprintf(value, vs, "x%d", x.reps);
+				break;
+			case 3:
+				std::snprintf(name, ns, "TRANSIT");
+				std::snprintf(value, vs, "%s", kKindNames[x.kind < kKinds ? x.kind : 0]);
+				break;
+			case 4:
+				std::snprintf(name, ns, "OVER");
+				if (x.kind == K_NONE)
+					std::snprintf(value, vs, "--");
+				else
+					std::snprintf(value, vs, "%d bar%s", x.transBars(), x.transBars() == 1 ? "" : "s");
+				break;
+			case 5:
+				std::snprintf(name, ns, "CURVE");
+				std::snprintf(value, vs, x.kind == K_BUILD || x.kind == K_BREAKDOWN ? (x.curve ? "ENERGY" : "off") : "--");
+				break;
+		}
+	}
+	/// (corr genres, G30) The bars before the song chosen by hand lands (-1:
+	/// none waits): the end of the section that plays, or of the one asked.
+	int songWait(int64_t nowBar) const {
+		if (!player.playing() || player.song < 0 || !set.song[player.song].valid(player.section))
+			return -1;
+		int64_t at = -1;
+		if (player.pendSong >= 0 && player.pendSong != player.song)
+			at = player.pendBar;
+		else if (player.jumpSong >= 0 && player.jumpSong != player.song) {
+			if (player.jumpLate && player.pendSection >= 0 && set.song[player.pendSong].valid(player.pendSection))
+				at = player.pendBar + set.song[player.pendSong].s[player.pendSection].total();
+			else
+				at = player.startBar + set.song[player.song].s[player.section].total();
+		}
+		if (at < 0)
+			return -1;
+		const int64_t n = at - nowBar;
+		return n < 0 ? 0 : static_cast<int>(n);
+	}
+	/// (corr genres, G30) `bars` as minutes at the tempo that plays: "1:15".
+	void clockText(int bars, char* out, size_t size) const {
+		const Song* ps = player.song >= 0 ? &set.song[player.song] : nullptr;
+		const float bpm = ps && ps->bpm >= kTempoMin ? static_cast<float>(ps->bpm) : (bpmNow > 1.f ? bpmNow : 120.f);
+		const int sec = static_cast<int>(static_cast<float>(bars < 0 ? 0 : bars) * (60.f * barQuarters()) / bpm + 0.5f);  // (lot2012 mesure) the rack's bar
+		std::snprintf(out, size, "%d:%02d", sec / 60, sec % 60);
+	}
+	void render(core::Canvas& cv, const Ctx& c) const {
+		// Line 1: the header, then where the song is.
+		char ed[24], where[16], badges[24];
+		std::snprintf(ed, sizeof(ed), "%c%d %s", 'A' + song / 8, song % 8 + 1, cur().name[0] ? cur().name : "");
+		if (devPage > 0)
+			kTabs.title(devPage, where, sizeof(where));
+		else
+			std::snprintf(where, sizeof(where), "SEC %d", cur().empty() ? 0 : sel + 1);
+		const char* st = player.state == Player::PLAY ? "PLAY" : player.state == Player::ARMED ? "ARMED" : player.state == Player::HOLD ? "HOLD" : "";
+		std::snprintf(badges, sizeof(badges), "%s%s%s%s", st, player.loop ? " LOOP" : "", rec ? " REC" : "", recSong ? " SONGREC" : "");
+		core::header(cv, "SENTIER", ed, where, badges);
+		char pos[48] = "";
+		int inSec = 0, pass = 0, inPass = 0;
+		const int64_t nowBar = c.running ? barOf(c) : player.startBar;
+		if (player.position(set, nowBar, inSec, pass, inPass)) {
+			const Section& x = set.song[player.song].s[player.section];
+			// (corr genres, G30) A song waits: "A2 in 47 bars" and its time; else
+			// where the song is, then its time played / left ("3:12 -17:18").
+			char t1[12], t2[12], tw[12];
+			const int wait = songWait(nowBar);
+			const Song& ps = set.song[player.song];
+			const int done = ps.barOf(player.section) + inSec;
+			clockText(done, t1, sizeof(t1));
+			clockText(ps.totalBars() - done, t2, sizeof(t2));
+			if (wait >= 0) {
+				clockText(wait, tw, sizeof(tw));
+				const int to = player.pendSong >= 0 && player.pendSong != player.song ? player.pendSong : player.jumpSong;
+				char l[24], r[24];
+				std::snprintf(l, sizeof(l), "%c%d in %d bar%s", 'A' + to / 8, to % 8 + 1, wait, wait == 1 ? "" : "s");
+				std::snprintf(r, sizeof(r), "(%s) -%s", tw, t2);
+				std::snprintf(pos, sizeof(pos), "%-17.17s %.16s", l, r);
+			}
+			else {
+				char l[24], r[24];
+				std::snprintf(l, sizeof(l), "%c%d:%d/%d bar %d/%d", 'A' + player.song / 8, player.song % 8 + 1, player.section + 1, ps.count, inPass + 1,
+				              x.bars);
+				std::snprintf(r, sizeof(r), "x%d/%d %s -%s", pass + 1, x.reps, t1, t2);
+				std::snprintf(pos, sizeof(pos), "%-17.17s %.16s", l, r);
+			}
+		}
+		else if (cur().empty())
+			std::snprintf(pos, sizeof(pos), "empty: REC, or Shift+New=GEN");
+		else
+			std::snprintf(pos, sizeof(pos), "%d sections, %d bars", cur().count, cur().totalBars());
+		core::fenceFit(pos, sizeof(pos), 34);  // (corr2 surface, S14) no word on the slot ("184 b|ars")
+		cv.setBlock(0, 2, pos);
+		cv.setBlock(0, 3, std::strlen(pos) > 17 ? pos + 17 : "");
+		// Lines 2-3: the encoders.
+		for (int e = 0; e < push::kEncoders; e++) {
+			char n[16], v[16];
+			encoderText(e, n, sizeof(n), v, sizeof(v));
+			cv.setColumn(1, e, n);
+			cv.setColumn(2, e, v);
+		}
+		// Line 4 and the row: the tabs (a page up), else the lower row.
+		if (devPage > 0) {
+			core::drawTabs(cv, kTabs, devPage);
+			core::tabsLine(cv, kTabs, devPage);
+		}
+		else {
+			core::rowLine(cv, kLowerNames);
+			for (int i = 0; i < kLowers; i++) {
+				ButtonColor col = ButtonColor::Yellow;
+				Led led = Led::Dim;
+				if (i == L_PLAY) {
+					col = player.state == Player::HOLD ? ButtonColor::Amber : ButtonColor::Green;
+					led = player.state == Player::PLAY || player.state == Player::ARMED ? Led::Full : (player.state == Player::HOLD ? Led::Full : Led::Dim);
+				}
+				else if (i == L_LOOP)
+					led = player.loop ? Led::Full : Led::Dim;
+				else if (i == L_REC) {
+					col = ButtonColor::Red;
+					led = rec ? Led::Full : Led::Dim;
+				}
+				// (v10) <SEC, SEC> and RESTART act on the song that plays: lit while one plays
+				else if ((i == L_PREV || i == L_NEXT || i == L_RESTART) && cur().empty() && !player.active())
+					led = Led::Off;
+				else if (i == L_CLEAR && cur().empty())
+					led = Led::Off;
+				cv.setLower(i, col, led);
+			}
+		}
+		// The pads: the sections.
+		const Song& sg = cur();
+		bool here = player.song == song && player.active();
+		for (int i = 0; i < kSections; i++) {
+			int row, col;
+			sectionPad(i, row, col);
+			if (i < sg.count) {
+				PushColor hue = pageHue(sg.s[i].scene);
+				bool playingIt = here && player.section == i && player.state == Player::PLAY;
+				bool asked = player.pendSection == i && player.pendSong == song;
+				if (playingIt)
+					cv.setPad(row, col, push::light(hue), PadAnim::PulseBeat, hue);
+				else if (asked)
+					cv.setPad(row, col, hue, PadAnim::BlinkBeat, push::dark(hue));
+				else if (i == sel)
+					cv.setPad(row, col, push::light(hue));
+				else if (here && player.section == i)
+					cv.setPad(row, col, hue);  // HOLD / ARMED on it
+				else
+					cv.setPad(row, col, push::dim(hue));
+			}
+			else if (i == sg.count)
+				cv.setPad(row, col, rec ? PushColor::RedDim : PushColor::DarkGrey);
+			else
+				cv.setPad(row, col, PushColor::Off);
+		}
+		// The scene buttons: the songs of the page.
+		for (int b = 0; b < push::kSceneButtons; b++) {
+			int i = page * push::kSceneButtons + b;
+			bool full = !set.song[i].empty();
+			if (player.active() && player.song == i)
+				cv.setScene(b, ButtonColor::Green, Led::Full);
+			else if (player.jumpSong == i || player.pendSong == i)
+				cv.setScene(b, ButtonColor::Green, Led::Blink);
+			else if (i == song)
+				cv.setScene(b, ButtonColor::Amber, Led::Full);
+			else
+				cv.setScene(b, ButtonColor::Yellow, full ? Led::Dim : Led::Off);
+		}
+		cv.setButton(Button::New, Led::Dim);
+		cv.setButton(Button::Record, rec ? Led::Full : Led::Dim);  // (lot 0812B) Record = REC
+		cv.setButton(Button::Undo, undo.canUndo() ? Led::Dim : Led::Off);
+		cv.setButton(Button::Delete, Led::Dim);
+		cv.setButton(Button::Duplicate, Led::Dim);
+		cv.setButton(Button::OctaveDown, page > 0 ? Led::Dim : Led::Off);
+		cv.setButton(Button::OctaveUp, page < 3 ? Led::Dim : Led::Off);
+	}
+	void legend(core::Legend& l, bool shiftLayer) const {
+		if (devPage == 0) {
+			for (int i = 0; i < kLowers; i++)
+				l.setLower(i, kLowerNames[i]);
+			if (shiftLayer) {
+				l.setLower(L_PLAY, "PLAY SEL");
+				l.setLower(L_PREV, "<SEC NOW");
+				l.setLower(L_NEXT, "SEC> NOW");
+				l.setLower(L_RESTART, "TOP NOW");
+			}
+		}
+		l.sceneCompact = true;
+		if (shiftLayer)
+			l.setHint("Shift+pad=section NOW  Shift+song=next bar  Shift+New=GEN %s", kStyleNames[style]);
+		else
+			l.setHint("pad=sec next bar  hold=edit  song=after this one  Oct-/+=pages");
+		l.setHint2("Del+pad=remove Dup+2 pads=copy New=MUTATE Del+New=back Dev=SONG");
+	}
+
+	// --- the panel's asks (the mouse, UI thread -> the audio thread) ---
+	enum EditOp : uint8_t {
+		E_SELECT, E_SCENE, E_BARS, E_REPS, E_KIND, E_TLEN, E_CURVE, E_INSERT, E_REMOVE, E_JUMP, E_SONG, E_END, E_TEMPO,
+		E_STYLE, E_GEN, E_MUTATE, E_ANCHOR, E_CLEARSONG, E_LOWER, kEditOps
+	};
+	struct Edit {
+		uint8_t op = E_SELECT;
+		int8_t song = 0;
+		int8_t section = 0;
+		int16_t value = 0;
+	};
+	/// One ask of the panel, with the same Undo and words as the Push.
+	void applyEdit(const Edit& e, const Ctx& c) {
+		if (e.song >= 0 && e.song < kSongs && e.op != E_LOWER)
+			song = e.song;
+		Song& sg = cur();
+		bool valid = sg.valid(e.section);
+		static const char* const kWhat[] = {"select", "SCENE", "BARS", "REPEAT", "TRANSIT", "OVER", "CURVE"};
+		switch (e.op) {
+			case E_SELECT:
+				if (valid)
+					sel = e.section;
+				break;
+			case E_SCENE:
+			case E_BARS:
+			case E_REPS:
+			case E_KIND:
+			case E_TLEN:
+			case E_CURVE: {
+				if (!valid)
+					return;
+				keep("%s (panel)", kWhat[e.op]);
+				Section& x = sg.s[e.section];
+				sel = e.section;
+				if (e.op == E_SCENE)
+					x.scene = static_cast<int8_t>(e.value);
+				else if (e.op == E_BARS)
+					x.bars = static_cast<uint8_t>(e.value < 1 ? 1 : (e.value > kBarsMax ? kBarsMax : e.value));  // (v10) clamped before the cast (300 gave 44)
+				else if (e.op == E_REPS)
+					x.reps = static_cast<uint8_t>(e.value < 1 ? 1 : (e.value > kRepsMax ? kRepsMax : e.value));
+				else if (e.op == E_KIND)
+					x.kind = static_cast<uint8_t>(e.value);
+				else if (e.op == E_TLEN)
+					x.tlen = static_cast<uint8_t>(e.value);
+				else
+					x.curve = e.value ? 1 : 0;
+				x.sanitize();
+				break;
+			}
+			case E_INSERT:
+				sel = valid ? e.section : (sg.count > 0 ? sg.count - 1 : 0);
+				insertPress();
+				break;
+			case E_REMOVE:
+				if (valid) {
+					keep("section removed");
+					sg.erase(e.section);
+					// (v10) as Delete + pad: the player's indices follow (it skipped a section)
+					shiftPlayer(e.section, -1);
+					if (sg.empty() && player.song == song)
+						stopSong();
+					clampSel();
+					say("SECTION %d removed (Undo = back)", e.section + 1);
+				}
+				break;
+			case E_JUMP:
+				if (valid) {
+					Ctx cc = c;
+					cc.shift = e.value != 0;
+					sel = e.section;
+					sectionTap(e.section, cc);
+				}
+				break;
+			case E_SONG:
+				songTap(e.song, c);
+				break;
+			case E_END:
+				keep("END");
+				sg.end = static_cast<uint8_t>(e.value >= 0 && e.value < kEnds ? e.value : 0);
+				break;
+			case E_TEMPO:
+				keep("TEMPO");
+				sg.bpm = static_cast<uint16_t>(e.value >= kTempoMin && e.value <= kTempoMax ? e.value : 0);
+				break;
+			case E_STYLE:
+				style = e.value >= 0 && e.value < kStyles ? e.value : 0;
+				break;
+			case E_GEN:
+				if (e.value >= 0 && e.value < kStyles)
+					style = e.value;
+				genPress();
+				break;
+			case E_MUTATE: mutatePress(); break;
+			case E_ANCHOR: anchorPress(); break;
+			case E_CLEARSONG: clearPress(); break;
+			case E_LOWER: {
+				Ctx cc = c;
+				cc.shift = e.section != 0;
+				lowerPress(e.value, cc);
+				break;
+			}
+			default: break;
+		}
+	}
+
+	// --- the patch (text, no allocation: the module writes JSON from it) ---
+	/// For the Rack module and the tests: a set loaded (old patches: nothing).
+	void loaded() {
+		for (Song& sg : set.song) {
+			if (sg.count > kSections)
+				sg.count = kSections;
+			for (int i = 0; i < sg.count; i++)
+				sg.s[i].sanitize();
+			if (sg.end >= kEnds)
+				sg.end = END_STOP;
+			if (sg.bpm != 0 && (sg.bpm < kTempoMin || sg.bpm > kTempoMax))
+				sg.bpm = 0;
+			sg.name[kNameLen] = 0;
+		}
+		song = song < 0 || song >= kSongs ? 0 : song;
+		page = song / push::kSceneButtons;
+		clampSel();
+		// (lot 0812I session2) A set recalled while a song plays (or waits on
+		// HOLD): the song of the new set from its section 1 (the one it shows,
+		// else the number that played, else its first), at the next sample
+		// (process). Before (v6, S6), the player went on at the same number of
+		// song and section, the middle of another song, or stopped.
+		setArrivedSong = -1;
+		if (player.active()) {
+			int to = !set.song[song].empty() ? song
+			         : player.song >= 0 && player.song < kSongs && !set.song[player.song].empty() ? player.song
+			                                                                                     : set.nextFull(-1);
+			if (to < 0)
+				player.reset();
+			else if (player.state == Player::HOLD) {
+				player.song = to;  // PLAY again = that song from its section 1
+				player.section = 0;
+				player.pendSong = player.pendSection = -1;
+				player.pendBar = -1;
+				player.jump = player.jumpSong = -1;
+			}
+			else {
+				player.pendSong = player.pendSection = -1;  // nothing of the old set lands
+				player.pendBar = -1;
+				player.jump = player.jumpSong = -1;
+				player.loop = false;
+				if (player.song < 0 || player.song >= kSongs || !set.song[player.song].valid(player.section >= 0 ? player.section : 0)) {
+					player.song = to;  // sane until process() starts it
+					player.section = 0;
+				}
+				setArrivedSong = to;
+			}
+		}
+		undo.clear();
+	}
+};
+
+}  // namespace pushsentier

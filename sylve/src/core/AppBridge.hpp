@@ -1,0 +1,82 @@
+#pragma once
+// What the application (app/) asks of Push Core: the channel of a machine and
+// the params of that channel. Included at the end of PushCore.cpp.
+#include <rack.hpp>
+
+namespace core { struct Instrument; }
+
+namespace appcore {
+struct Channel {
+	int index = -1;  // 0..15, -1 = the machine has no channel of Core
+	int level = -1, pan = -1, mute = -1, solo = -1;  // params of Core
+};
+bool isCore(rack::engine::Module* m);
+Channel channelOf(rack::engine::Module* core, rack::engine::Module* machine);
+struct CoreParams { int bpm, swing, run, metro, root, mood, master; };
+CoreParams coreParams();
+int sendParam(int bus, int channel);  // of Core: the send A-D of a channel
+int returnParam(int bus);
+std::string busName(int type);
+
+// --- the Launch Control XL and the rack macros: the XL's page. UI thread; what
+// changes is asked of Core's audio thread.
+constexpr int kXlModes = 8, kXlControls = 48, kMacros = 8, kMacroTargets = 8;
+struct Xl {
+	enum State { NONE, ASKING, FOUND, BUSY } state = NONE;
+	std::string model, port;
+	int mode = 0, plane = 0, pair = 0, base = 0;
+	bool learn = false, more = false;  // `more`: channels 9-16 are there
+	int picked = -1, learnt = 0;       // the control LEARN gives; how many are learnt
+};
+Xl xl(rack::engine::Module* core);
+const char* xlModeName(int mode);
+struct XlCell {
+	std::string text;
+	bool learnt = false, channel = false;  // `channel`: it plays the machine of its column
+};
+/// What control `k` does now (rows of 8: 3 of knobs, faders, 2 of buttons);
+/// `slug` the machine of its column ("" = none).
+XlCell xlCell(rack::engine::Module* core, int k, const std::string& slug);
+void xlMode(rack::engine::Module* core, int mode);
+void xlPlane(rack::engine::Module* core, int plane);
+void xlPair(rack::engine::Module* core, int pair);
+void xlBank(rack::engine::Module* core, bool right);
+void xlLearn(rack::engine::Module* core, bool on);
+void xlPick(rack::engine::Module* core, int control);
+void xlForget(rack::engine::Module* core, int control);
+void xlForgetAll(rack::engine::Module* core);
+void xlSearch(rack::engine::Module* core);  // looks for it again, now
+/// The param of `machine` turned with the mouse goes to the control picked.
+/// False: that one cannot be learnt.
+bool xlTake(rack::engine::Module* core, rack::engine::Module* machine, int param);
+
+struct MacroTarget {
+	int index;
+	std::string text;
+	int64_t module = -1;
+	std::string name;
+	float depth = 0.f;
+};
+struct Macro {
+	std::string name;
+	bool named = false;
+	float value = 0.f;
+	std::vector<MacroTarget> targets;
+};
+Macro macro(rack::engine::Module* core, int n);
+int macroLearning(rack::engine::Module* core);  // -1 = none
+void macroLearn(rack::engine::Module* core, int n);
+void macroValue(rack::engine::Module* core, int n, float v);
+void macroName(rack::engine::Module* core, int n, const std::string& name);
+void macroClear(rack::engine::Module* core, int n);
+void macroRemove(rack::engine::Module* core, int n, int index);
+void macroDepth(rack::engine::Module* core, int n, int index, float depth);
+bool macroTake(rack::engine::Module* core, int n, rack::engine::Module* machine, int param);
+
+// --- the arrangement (app/engine/Arrangement.cpp). Audio thread, no module playing.
+float macroNow(rack::engine::Module* core, int n);
+enum ArrangeOp { ARR_SCENE, ARR_MACRO, ARR_PLAYS };
+/// A rack scene (`v` > 0: on the bar), the value of a macro (no Undo), the
+/// arrangement plays or not (the chains of the rack, SENTIER and the Push's ARRANGE wait).
+bool arrange(rack::engine::Module* core, ArrangeOp op, int a, float v = 0.f);
+}  // namespace appcore

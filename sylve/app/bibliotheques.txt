@@ -1,0 +1,1 @@
+libglew32.a libglfw3.a libjansson.a libspeexdsp.a libsamplerate.a libarchive.a libzstd.a librtaudio.a librtmidi.a

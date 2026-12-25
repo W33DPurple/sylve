@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<title>Sylve, le guide des machines</title>
+<style>
+  /* Mise en page : une barre de machines collée en haut (comme la rangée de
+   boutons sous l'écran du Push), un chapitre affiché à la fois, colonne de
+   lecture étroite, tableaux de boutons en pleine largeur de colonne. */
+  :root {
+    --fond: #f3f4f1;
+    --surface: #ffffff;
+    --encre: #1b211d;
+    --encre-douce: #57615a;
+    --trait: #d6dad3;
+    --ambre: #b86a00;
+    --ambre-fond: #fbefd9;
+    --vert: #1f7a4a;
+    --vert-fond: #e3f2e9;
+    --rouge: #a8362b;
+    --rouge-fond: #f8e6e3;
+    --ecran: #20261f;
+    --ecran-texte: #dff0a8;
+    --titre: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --texte: "Inter", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fond: #141815;
+      --surface: #1c221e;
+      --encre: #e8ece6;
+      --encre-douce: #a2ada4;
+      --trait: #323a34;
+      --ambre: #f0a63a;
+      --ambre-fond: #33270f;
+      --vert: #5fd08f;
+      --vert-fond: #16301f;
+      --rouge: #f08a7c;
+      --rouge-fond: #3a1b17;
+      --ecran: #0c0f0c;
+      --ecran-texte: #d6ea96;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --fond: #141815;
+    --surface: #1c221e;
+    --encre: #e8ece6;
+    --encre-douce: #a2ada4;
+    --trait: #323a34;
+    --ambre: #f0a63a;
+    --ambre-fond: #33270f;
+    --vert: #5fd08f;
+    --vert-fond: #16301f;
+    --rouge: #f08a7c;
+    --rouge-fond: #3a1b17;
+    --ecran: #0c0f0c;
+    --ecran-texte: #d6ea96;
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    background: var(--fond);
+    color: var(--encre);
+    font-family: var(--texte);
+    font-size: 16px;
+    line-height: 1.55;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top, 0px);
+    z-index: 10;
+    background: var(--surface);
+  }
+  .barre {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 5;
+    background: var(--surface);
+    border-bottom: 1px solid var(--trait);
+  }
+  .barre-int {
+    max-width: 980px;
+    margin: 0 auto;
+    padding-block: 10px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .barre a {
+    flex: 0 0 auto;
+    font-family: var(--titre);
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+    color: var(--encre-douce);
+    padding: 7px 11px;
+    border: 1px solid var(--trait);
+    border-radius: 4px;
+  }
+  .barre a:hover {
+    color: var(--encre);
+    border-color: var(--encre-douce);
+  }
+  .barre a:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--ambre);
+    outline-offset: 2px;
+  }
+  .barre a[aria-current="page"] {
+    color: var(--vert);
+    background: var(--vert-fond);
+    border-color: var(--vert);
+  }
+  main {
+    max-width: 980px;
+    margin: 0 auto;
+    padding-block: 28px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .chapitre[hidden] {
+    display: none;
+  }
+  .chapitre {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--titre);
+    text-wrap: balance;
+    margin: 0;
+    line-height: 1.2;
+  }
+  h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  h2 {
+    font-size: 1.35rem;
+    font-weight: 600;
+    margin-top: 26px;
+    padding-top: 18px;
+    border-top: 1px solid var(--trait);
+  }
+  h3 {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin-top: 10px;
+    color: var(--ambre);
+  }
+  p,
+  ul,
+  ol {
+    margin: 0;
+    max-width: 70ch;
+  }
+  ul,
+  ol {
+    padding-left: 1.3em;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  strong {
+    font-weight: 600;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.85em;
+    background: var(--ecran);
+    color: var(--ecran-texte);
+    padding: 1px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  .tableau {
+    overflow-x: auto;
+    border: 1px solid var(--trait);
+    border-radius: 6px;
+    background: var(--surface);
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.93rem;
+  }
+  th,
+  td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--trait);
+  }
+  th {
+    font-family: var(--titre);
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--encre-douce);
+  }
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  td:first-child {
+    font-weight: 500;
+    min-width: 9.5em;
+  }
+  td code {
+    white-space: normal;
+  }
+  .essais {
+    list-style: none;
+    padding: 0;
+    max-width: none;
+    gap: 8px;
+  }
+  .essais label {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--trait);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .essais input {
+    margin: 4px 0 0;
+    width: 17px;
+    height: 17px;
+    flex: 0 0 auto;
+    accent-color: var(--vert);
+  }
+  .essais .num {
+    flex: 0 0 auto;
+    min-width: 1.6em;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    color: var(--encre-douce);
+    font-variant-numeric: tabular-nums;
+    padding-top: 2px;
+  }
+  .essais .corps {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .essais .attendu {
+    color: var(--encre-douce);
+  }
+  .essais .attendu b {
+    font-family: var(--titre);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--vert);
+    margin-right: 6px;
+  }
+  .essais li:has(input:checked) label {
+    background: var(--vert-fond);
+    border-color: var(--vert);
+  }
+  .essais li:has(input:checked) .geste {
+    text-decoration: line-through;
+    text-decoration-color: var(--vert);
+  }
+  .pieges {
+    list-style: none;
+    padding: 12px 14px;
+    background: var(--rouge-fond);
+    border-left: 3px solid var(--rouge);
+    max-width: none;
+  }
+  .pieges li {
+    padding-left: 1.1em;
+    position: relative;
+  }
+  .pieges li::before {
+    content: "!";
+    position: absolute;
+    left: 0;
+    font-weight: 700;
+    color: var(--rouge);
+  }
+  .suivi {
+    font-size: 0.85rem;
+    color: var(--encre-douce);
+    font-variant-numeric: tabular-nums;
+  }
+  .pied {
+    margin-top: 40px;
+    font-size: 0.85rem;
+    color: var(--encre-douce);
+    max-width: 70ch;
+  }
+</style>
+
+<nav class="barre" aria-label="Machines">
+  <div class="barre-int">
+    <!--NAV-->
+  </div>
+</nav>
+
+<main>
+  <!--CHAPITRES-->
+  <p class="pied">
+    Guide de Sylve 1.0. Les cases cochées sont gardées dans ce navigateur
+    seulement.
+  </p>
+</main>
+
+<script>
+  (function () {
+    var vues = document.querySelectorAll(".chapitre");
+    var liens = document.querySelectorAll(".barre a");
+    function montrer() {
+      var nom = (location.hash || "").replace("#", "");
+      var trouve = false;
+      vues.forEach(function (v) {
+        if (v.dataset.vue === nom) trouve = true;
+      });
+      if (!trouve) nom = "avant";
+      vues.forEach(function (v) {
+        v.hidden = v.dataset.vue !== nom;
+      });
+      liens.forEach(function (a) {
+        if (a.dataset.vue === nom) a.setAttribute("aria-current", "page");
+        else a.removeAttribute("aria-current");
+      });
+    }
+    window.addEventListener("hashchange", function () {
+      montrer();
+      window.scrollTo(0, 0);
+    });
+    montrer();
+
+    var CLE = "guide-ultimes-essais";
+    var etat = {};
+    try {
+      etat = JSON.parse(localStorage.getItem(CLE) || "{}") || {};
+    } catch (e) {
+      etat = {};
+    }
+    function compter(section) {
+      var cases = section.querySelectorAll(".essais input");
+      var titre = section.querySelector(".parcours-titre");
+      if (!cases.length || !titre) return;
+      var faits = 0;
+      cases.forEach(function (c) {
+        if (c.checked) faits++;
+      });
+      var s = titre.querySelector(".suivi");
+      if (!s) {
+        s = document.createElement("span");
+        s.className = "suivi";
+        titre.appendChild(document.createTextNode(" "));
+        titre.appendChild(s);
+      }
+      s.textContent = faits + " / " + cases.length + " essayés";
+    }
+    document.querySelectorAll(".essais input").forEach(function (c) {
+      if (etat[c.id]) c.checked = true;
+      c.addEventListener("change", function () {
+        if (c.checked) etat[c.id] = 1;
+        else delete etat[c.id];
+        try {
+          localStorage.setItem(CLE, JSON.stringify(etat));
+        } catch (e) {}
+        compter(c.closest(".chapitre"));
+      });
+    });
+    vues.forEach(compter);
+  })();
+</script>

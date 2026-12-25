@@ -1,0 +1,73 @@
+# One gesture, one Undo: BRUME Chords, CORE BUSES (Undo, Redo, another turn, Undo: the bus stays), CANOPEE's route LFO, EPINE's MACHINE page.
+dire CHORDS, LFO : un cran, un Undo
+ajouter Brume
+haut Brume
++Shift
+New
+-Shift
+attendre 300
+Device
++bas 5
+scene 3
+-bas 5
+enc 8 2
+attendre 60
+ecran
+Undo
+attendre 100
+ecran
+dire BUSES : bus, Undo, Redo, retour, Undo = bus garde
++bas 3
+scene 7
+-bas 3
+enc 1 4
+attendre 100
+ecran
+Undo
+attendre 100
++Shift
+Undo
+-Shift
+attendre 100
+ecran
+enc 5 -10
+attendre 100
+ecran
+Undo
+attendre 200
+ecran
+dire LFO CANOPEE
+haut Canopee
+Device
++bas 4
+scene 0
+-bas 4
+enc 4 5
+attendre 100
+ecran
+Undo
+attendre 100
+ecran
+dire EPINE Lock, Smp Len
+ajouter Epine
+haut Epine
+Device
++bas 6
+scene 0
+-bas 6
+attendre 100
+ecran
+photo a
+enc 3 -8
+attendre 100
+attendu change a
+Undo
+attendre 100
+attendu egal a
+photo a
+enc 2 3
+attendre 100
+attendu change a
+Undo
+attendre 100
+attendu egal a

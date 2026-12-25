@@ -1,0 +1,343 @@
+{
+  "slug": "PushRack",
+  "name": "PushRack",
+  "version": "2.0.0",
+  "license": "GPL-3.0-or-later",
+  "brand": "PushRack",
+  "author": "Sylve",
+  "authorEmail": "",
+  "authorUrl": "",
+  "pluginUrl": "",
+  "manualUrl": "",
+  "sourceUrl": "",
+  "donateUrl": "",
+  "changelogUrl": "",
+  "modules": [
+    {
+      "slug": "PushCore",
+      "name": "Push Core",
+      "description": "Owns the Ableton Push 1: virtual Push on the panel, instrument focus, clock, mood scale + quantizer, 8-channel mixer with sends, and the MindMeld MixMaster console on the fader wall when one is in the rack",
+      "tags": [
+        "Controller",
+        "External",
+        "Mixer",
+        "Clock generator",
+        "Quantizer"
+      ]
+    },
+    {
+      "slug": "Chords",
+      "name": "Push Chords",
+      "description": "Chord pads in the current mood with voice leading, progressions, loops and a generative player. Plays the PushRack synth next to it with no cable (chords to a poly, bass or lead to a mono), or anything through its V/oct, gate and velocity outputs; a quantizer input makes any melody follow the chords. Optional built-in 6-voice synth",
+      "tags": [
+        "Polyphonic",
+        "Controller",
+        "Quantizer",
+        "Arpeggiator",
+        "Sequencer",
+        "Synth voice"
+      ]
+    },
+    {
+      "slug": "Keys",
+      "name": "Push Keys",
+      "description": "Scale-locked keyboard on the pads: polyphonic V/oct, gate, velocity and pressure for any voice (no sound of its own)",
+      "tags": [
+        "Controller",
+        "Polyphonic",
+        "External"
+      ]
+    },
+    {
+      "slug": "Steps",
+      "name": "Push Steps",
+      "description": "8-lane step sequencer with pitch in the mood scale, velocity, probability, gate length, division and swing (no sound of its own)",
+      "tags": [
+        "Sequencer",
+        "Polyphonic"
+      ]
+    },
+    {
+      "slug": "Turing",
+      "name": "Push Turing",
+      "description": "Turing machine: looping random bits with a chance to mutate, V/oct in the mood, gate, velocity and 8 pulses (no sound of its own)",
+      "tags": [
+        "Sequencer",
+        "Random"
+      ]
+    },
+    {
+      "slug": "Chance",
+      "name": "Push Chance",
+      "description": "8 channels of probability, ratchets and delay for any gates, played from the pads (no sound of its own)",
+      "tags": [
+        "Utility",
+        "Random",
+        "Clock modulator"
+      ]
+    },
+    {
+      "slug": "Grain",
+      "name": "Push Grain",
+      "description": "Sampler and mangler: records a microphone or any sound (or loads WAV) into 8 slots, then slices, pitches in the mood, granulates and deforms it from the pads",
+      "tags": [
+        "Sampler",
+        "Granular",
+        "Effect",
+        "Recording",
+        "Synth voice"
+      ]
+    },
+    {
+      "slug": "Keybed",
+      "name": "Push Keybed",
+      "description": "Multi-sampled instrument player: loads SFZ, DecentSampler or folders of WAVs (Foundation-1 keybeds, any sample library) and plays them from the pads in the mood or from any sequencer's poly V/oct + gate",
+      "tags": [
+        "Sampler",
+        "Polyphonic",
+        "Synth voice"
+      ]
+    },
+    {
+      "slug": "Knobs",
+      "name": "Push Knobs",
+      "description": "8 parameters of any module in the rack on the Push encoders and pads: learn by clicking, 8 snapshots, CV outputs",
+      "tags": [
+        "Controller",
+        "Utility",
+        "External"
+      ]
+    },
+    {
+      "slug": "Session",
+      "name": "Push Session",
+      "description": "The Session page of the Push on the screen (the Push shows it with its Session button, with or without this module): a clip matrix, one column per instrument of the rack, one row per pattern. A pad sends one instrument to a pattern, a scene button sends the whole rack there, on the next bar. Takes no instrument button of the Push",
+      "tags": [
+        "Controller",
+        "Utility",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Foret",
+      "name": "Forêt",
+      "description": "An original 8-track drum machine built for the Push (no other module needed, heard through Push Core without a cable). Eight tracks of the 808 / 909 / CR-78 / 606 / FM / drum-synth circuit library, an Elektron-like sequencer that stays alive: 64 steps a track with its own length (polymeter), parameter locks, micro-timing, ratchets, probability, trig conditions (A:B, FILL, PRE, NEI, 1ST), a Euclidean generator per track; Play on Note, Step on Clip, Mix on Track (velocity, pressure, alternate sounds, note repeat recorded live); eight scenes on the scene buttons, published to Session, with MORPH and the rack transitions; ENERGY on the touch strip; eight factory kits for forest psytrance and psychill in Browse. Panel drawn in code: a channel strip per track with its live waveform, trigger light and meter, an OLED of the 64 steps",
+      "tags": [
+        "Drum",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Chant",
+      "name": "Push Chant",
+      "description": "The melody machine, designed for the Push: a keyboard lit by the harmony of a Push Chords, eight phrases on the scene buttons, a piano-roll editor, live phrase transforms (vary, answer, sequence, invert, retrograde, rhythm, thin, fill) with undo, Continue (the next two bars in your style), a counter-melody, ornaments and expression. Plays the PushRack synth next to it with no cable, or anything through its V/oct, gate, velocity and pressure outputs",
+      "tags": [
+        "Sequencer",
+        "Controller",
+        "Polyphonic",
+        "Random"
+      ]
+    },
+    {
+      "slug": "Racine",
+      "name": "Racine",
+      "description": "An original bass machine, designed for the Push (no other module needed, heard through Push Core without a cable). Two bands: a SUB sine, phase-reset at every note and never driven, under an adjustable crossover, and a BODY in eight families that borrow the engines of the PushRack replicas (TR-808 bass drum, TB-303, Minimoog, JP-8000 Super Saw, DX7, Taurus, Plonk, Mangrove) through six borrowed filters (303 diode, Moog ladder, MS-20, Polivoks, SEM, Wasp CMOS). Two sounds A and B, the touch strip morphs between them (ENERGY). Note = a mono keyboard in the mood with priority, legato slide and a roll for one-pad rolling lines; Clip = a 64-step 303-style sequencer with parameter locks, probability, trig conditions, micro-timing, ratchets and mutate; Track = 24 typical lines of every style, transposed from the pads; Device = the sound pages. Eight scenes on the scene buttons (pattern + both sounds, on the bar, with a MORPH time), 24 factory patches in Browse, a side chain input, sub / body / send outputs.",
+      "tags": [
+        "Synth voice",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Spore",
+      "name": "Spore",
+      "description": "An original screaming lead machine, designed for the Push (heard through Push Core without a cable; plays on its own or under CHANT, clipped next to it). One mono voice in four stages: a SOURCE (CMOS of the Wasp, HYPER of the Virus, FM HOT of the DX7, RING of the ARP 2600, SUPER of the JP-8000, TRAUTO subharmonic mixtures, ONDES of the Ondes Martenot, SYNTHI cross-modulated oscillators, CHAOS attractors, PULSAR formant pulses, the VIRUS and WASP of RACINE, BYTEBEAT formulas, a THEREMIN played with two hands (the touch strip the pitch, the pads' pressure the volume), the POLIVOKS, KOBOL and XPANDER of RACINE (the Xpander with its whole modulation matrix), ACID of the TB-303, and every body of RACINE), a CRY mixed in (LARSEN tuned feedback, SIREN on the tempo, FORMANT vowels that scream, METAL resonators, DIVE), a filter (MS-20, Polivoks, 303, SCREAM, formant...) and the dirt (two hard drives in a row, bitcrush, a short echo and a reverb). Two sounds A and B on the touch strip, 64-step sequencer with locks, held gestures on the top row of pads (SCREECH, DIVE, SIREN, OCT+, FEEDBACK, STUTTER, METAL, CHOKE), GEN by style (darkpsy, hi-tech, goa, tekno, hardcore, indus, acid scream, ambient cry) and MUTATE, 32 patterns.",
+      "tags": [
+        "Synth voice",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Canopee",
+      "name": "Canopée",
+      "description": "Every polysynth replica in one block, played from the Push (no other module needed, heard through Push Core without a cable): two layers (stack, split, velocity split), each the very engine of the Juno-106, Prophet-5, Jupiter-8, PPG Wave 2.2, DX7, Polysix, Solina, Virus B, JP-8000, CZ-101, PS-3100, Mono/Poly or Nord Lead 2 with all its own pages, a morph between two snapshots on the touch strip, chords of the mood, an arpeggiator and a sequencer on Push Core's clock, chorus, echo and reverb, a browser of every factory sound by category, eight scenes for Push Session",
+      "tags": [
+        "Synth voice",
+        "Polyphonic",
+        "Arpeggiator",
+        "Sequencer",
+        "Hardware clone"
+      ]
+    },
+    {
+      "slug": "Orage",
+      "name": "Orage",
+      "description": "The performance effects and the sound of the transitions, on the master, played from the Push (no cable: it becomes Push Core's master insert; or Core's Main out through it). 48 effects on the pads, a family a row (filters, repeats, space, destroy, risers, cuts): hold = on, Shift = latched, pressure = depth, velocity = how fast it comes in, repeats on Core's clock and swing; sixteen recorded transitions on the last two rows; eight scenes published to Session; the sound of the rack transitions (BUILD, CUT, BREAKDOWN, FADE); the touch strip is ENERGY. Engines of the QPAS, the Polivoks VCF, the Phase 90, the Tube Screamer and RAT, the Data Bender, the Space Echo and the Lexicon 224 replicas",
+      "tags": [
+        "Effect",
+        "Filter",
+        "Delay",
+        "Reverb",
+        "Distortion",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Rosee",
+      "name": "Rosée",
+      "description": "An original machine for the Push: eight living West Coast voices, one per column of the pads, each a sculptor of its own (the Buchla 259 complex oscillator, the 292 low pass gate pinged, plucked or open, a Plonk body of wood, metal, glass, skin, water or string, a water drop whose pitch rises, noise and grains) played by one of four brains (Steps, Uncertainty, Rain, Fireflies) that you see and play on the pads: tap to strike, press harder for busier, hold to freeze. The touch strip is the weather from dew to storm, the scene buttons eight climates that glide in on the bar, Record catches the last bars into a loop, the Grid goes from free time to Core's sixteenths. The echo is the Mimeophon replica's, the reverb the Lexicon 224 replica's. Heard through Push Core without a cable; gate and pitch of each voice out to play anything",
+      "tags": [
+        "Synth voice",
+        "Sequencer",
+        "Random",
+        "Physical modeling",
+        "Delay",
+        "Reverb"
+      ]
+    },
+    {
+      "slug": "Brume",
+      "name": "Brume",
+      "description": "An original drone and ambient machine designed for the Push (no other module needed, heard through Push Core without a cable). Eight layers on the eight columns: slow oscillators (Mangrove, the Easel's complex oscillator), strings (Solina), resonators (PS-3100), a spectral resonator (SMR), grains (Arbhar), a bowed string (Plonk), coloured noise (Three Sisters) and a tape loop; the pads are a harmonic field (intervals in Core's key, or partials in just intonation), latched, swelled by pressure; eight slow modulators (Batumi, ochd); the touch strip is the breath; eight atmospheres on the scene buttons that morph on the bar, a voyage that chains them; Absorb (another machine into the grains and the SMR), Freeze; an infinite reverb with shimmer (Lexicon 224) and a tape echo (Space Echo). Every control of every layer on the Device pages.",
+      "tags": [
+        "Synth voice",
+        "Granular",
+        "Reverb",
+        "Polyphonic"
+      ]
+    },
+    {
+      "slug": "Friche",
+      "name": "Friche",
+      "description": "An original machine of dark, rolling, tempo-locked drones designed for the Push (heard through Push Core without a cable): BRUME's eight layers, atmospheres, voyage, Absorb and Freeze with industrial engines (a rolling kick tail, subharmonics in polyrhythm after the Subharmonicon, struck and scraped metal, mains hum, a held larsen, a Shepard rise, Lyra-like feedback pairs, a Panharmonium-like resynthesis, a storm), a sixteen-step gate and filter per layer on the tempo (ROLL), GRIT, DEPTH, METAL, MOTION, DARK, and MENACE on the touch strip; GEN styles INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY.",
+      "tags": [
+        "Synth voice",
+        "Noise",
+        "Distortion",
+        "Polyphonic"
+      ]
+    },
+    {
+      "slug": "Ecorce",
+      "name": "Écorce",
+      "description": "The mastering of the rack, played from the Push, after ORAGE on Push Core's master without a cable (or a stereo effect with cables). A fixed chain of the STUDIOFX replica's engines: Altec 9067B cut filter, API 550B equaliser, LA-2A glue, Neve 2254 limiter, then a safety ceiling; a loudness meter after ITU-R BS.1770 (momentary, short term, integrated, approached true peak) on the display, the pads and the panel; A/B at equal loudness, each stage in or out, mono, the basses alone; eight masters on the scene buttons (CLUB, STREAM, CHILL, PSY LOUD, DUB, VINYL, LIVE SAFE, BYPASS); the touch strip is ENERGY",
+      "tags": [
+        "Effect",
+        "Equalizer",
+        "Compressor",
+        "Limiter",
+        "Visual"
+      ]
+    },
+    {
+      "slug": "Recolte",
+      "name": "Recolte",
+      "description": "A live audio looper designed for the Push (no cable needed, heard through Push Core). Eight stereo tracks on the eight columns capture Core's master, the machine of a slot of the Push, or the IN jacks, in loops of 1 to 16 bars that start on the bar line; a retro capture keeps the last bars played; overdub passes; the loops follow Core's tempo, their eight slices are played from the pads on the 1/16, with stutter, half speed, reverse and a filter per track; eight scenes of which loops play; Undo, a bank of WAV files, the loops saved with the patch.",
+      "tags": [
+        "Sampler",
+        "Recording",
+        "Effect"
+      ]
+    },
+    {
+      "slug": "Sentier",
+      "name": "Sentier",
+      "description": "The song mode of the rack, played from the Push (no sound of its own, no cable needed). A song is a list of sections: a rack scene (A1-D8) for some bars, repeated, entered by one of ORAGE's transitions (CUT, BUILD, BREAKDOWN, FADE over 1-16 bars, with the rack ENERGY curve) that lands on the section's first bar; Push Core launches each scene as its Session page does. Thirty-two songs in a set, each ending, looping or going on to the next. The 64 sections on the pads: tap = there on the next bar, hold = edit; jump, hold, loop a section, record the scenes you launch by hand into a song; GEN a song in a style (TEKNO, HARDTEK, HARDCORE, PSY, FULL-ON, DARK, GOA, CHILL, AMBIENT, DUB) from the scenes of the rack, MUTATE it, Undo. Gates out at each section, bar and end; NEXT, RESET and HOLD in.",
+      "tags": [
+        "Sequencer",
+        "Utility"
+      ]
+    },
+    {
+      "slug": "Seve",
+      "name": "Seve",
+      "description": "The global modulation of the rack, played from the Push. Eight sources (LFO on the tempo or free, envelopes started by a pad, the bar, a scene or the kick, smoothed random, an envelope follower of IN, the kick or any machine, eight-step modulation sequences) sent to any setting of any machine: on the original machines as routes of their MOD (learnt at the Push: a source held + Device, then turn the controls of any machine, the depth is the turn), on any other module as targets of its own (a Push page or the mouse). Thirty-two scenes with AUTO STORE, GEN in eight styles and MUTATE, FREEZE and SYNC, a CV out per source.",
+      "tags": [
+        "LFO",
+        "Envelope generator",
+        "Envelope follower",
+        "Random",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Pollen",
+      "name": "Pollen",
+      "description": "An original granular machine designed for the Push (heard through Push Core without a cable): a cloud of grains a key, played on the pads in Core's mood, after the GR-1 and the Arbhar; it eats without a cable any machine of the rack (eight seconds always recorded, frozen at will and kept with the patch), a WAV file, or nine seeds of its own (voice, choir, bells, strings, glass, wind, metal, pluck, beats). Position on the touch strip, size, density, spray, pitch, jitter, octave, reverse, shape, scan, drift, grains on the tempo; eight held gestures on the top row (freeze, swarm, dust, stretch, reverse, shimmer, scatter, stutter); GEN by style and MUTATE; two sounds, a sequencer, an arpeggiator, 32 patterns, every engine of CANOPEE besides.",
+      "tags": [
+        "Synth voice",
+        "Granular",
+        "Sampler",
+        "Polyphonic"
+      ]
+    },
+    {
+      "slug": "Source",
+      "name": "Source",
+      "description": "An original voice machine designed for the Push (heard through Push Core without a cable): a VP-330 vocoder whose carrier is its own or any machine of the rack without a cable and whose modulator is a talking voice, vowels, a machine or a microphone; a Speak & Spell-like talking voice saying digits, rave and tekno words on the keys, with its lo-fi; a choir of vowels (aah / ooh on the touch strip); a harmonizer that takes a voice to every key. Eight held gestures on the top row (aah, ooh, robot, octave, whisper, freeze, stutter, talk), GEN by style and MUTATE; two sounds, a sequencer, an arpeggiator, 32 patterns, every engine of CANOPEE besides.",
+      "tags": [
+        "Synth voice",
+        "Vocoder",
+        "Polyphonic"
+      ]
+    },
+    {
+      "slug": "Liane",
+      "name": "Liane",
+      "description": "An original polyrhythm machine, designed for the Push, that plays the other machines of the rack with no cable. Four lianes divide Push Core's clock (every 1 to 16 pulses, the rhythm generators of the Moog Subharmonicon: 3 against 4 against 5 against 7) and walk eight steps whose bits and notes CHAOS turns at each round (the Labyrinth), on a degree of Core's scale, a subharmonic or the root. Each liane plays FORET (a track), RACINE, CANOPEE, ROSEE (a voice), BRUME, SPORE, FRICHE, its own Subharmonicon voice, or only its GATE and PITCH jacks. GEN by style (polyrhythm, tribe, tekno, psy, dark, chill, labyrinth, euclid) and MUTATE, ENERGY on the touch strip, 32 patterns, AUTO STORE, FREEZE, MOD jacks and CV OUT.",
+      "tags": [
+        "Sequencer",
+        "Clock modulator",
+        "Synth voice"
+      ]
+    },
+    {
+      "slug": "Epine",
+      "name": "Epine",
+      "description": "An original machine of psytrance and psychill one-shots, designed for the Push, every sound generated (no sample): zaps, lasers, acid squelches, bubbles, drops, short risers and downlifters, impacts, tape stops, alien babble, sirens, glitches and synthetic vocal chops. 64 pads, a row a family; GEN draws a page in a style (psy, forest, darkpsy, psychill, dub, tekno, full-on, goa, hi-tech, ambient, downtempo, industrial), MUTATE moves it, DICE draws one pad again, a pad can be locked. Velocity and pressure play the sound, taps quantized on Core's grid, a 16-step sequence, its own space (reverb, tempo echo), 32 patterns, AUTO STORE, FREEZE, MOD jacks and CV OUT.",
+      "tags": [
+        "Drum",
+        "Synth voice",
+        "Noise",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Graine",
+      "name": "Graine",
+      "description": "An original sampler machine designed for the Push: eight slots, a WAV file each, of any length (read off the audio thread, its tempo, attacks and key found). Four modes: ONE (the file as a sound, 16 cue points), BOUCLE (a loop held on Core's tempo, by its speed or stretched with its pitch kept), TRANCHES (its slices on the pads: by attacks, equal, on the beat or by hand) and NOTES (played in Core's key, eight voices, glide). Launches on a grid (now to 4 bars), one-shot, gate, loop and toggle pads, choke groups, follow actions, a filter whose envelope muffles the hit, a hold on the tempo, 32 patterns of which slots play, a launcher on Clip, Core's key for the files, MOD jacks and CV OUT.",
+      "tags": [
+        "Sampler",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Atelier",
+      "name": "Atelier",
+      "description": "An original sound-design machine for the Push, in the spirit of Serum and Vital, on the wavetable engine ONDE: three oscillators of 42 tables (two of them generated: additive, formant, FM, harmonic, or the sound itself frozen), morph between two tables, unison modes, eight LFOs with delay and smoothing, four envelopes, two drawn curves (on the pads), a matrix of 16 links made by holding a source and turning a setting, RACINE's analog filter circuits, six effects in an order. GEN by style and family, MUTATE, LIBERTE, 16 levels of Undo and a replayable history, a 64-step sequencer with chords and 8 patterns, SEND to the ONDE of the other machines, RENDER to a WAV for the samplers.",
+      "tags": [
+        "Synth voice",
+        "Polyphonic",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Lisiere",
+      "name": "Lisiere",
+      "description": "An original machine for the Push that plays the sounds of ATELIER: four tracks, each a whole ATELIER sound (wavetable engine ONDE, its 16 links, drawn curves and tables, six effects), sent from ATELIER or browsed from the same bank, a 64-step sequencer a track with chords, conditions, locks, slides and ties, eight scenes of four sounds, four sequences, mutes and volumes recalled on the bar with no click (a held note goes on when the sound stays), GEN and MUTATE of the notes or the sounds, 16 levels of Undo, RETURN of a sound to ATELIER, a stereo mix and an output pair a track.",
+      "tags": [
+        "Synth voice",
+        "Polyphonic",
+        "Sequencer"
+      ]
+    },
+    {
+      "slug": "Luciole",
+      "name": "Luciole",
+      "description": "An original audio-reactive visualizer, designed for the Push and for streaming: it listens to Push Core's master with no cable (or its IN jacks; it never changes the sound), analyses four bands, the kick, snare and hats, the brilliance, the build and the drop, and draws on the GPU inside Rack (OpenGL shaders): Mandelbrot and Julia fractals, a psychedelic tunnel, growing mycelium, fireflies on the onsets, a circular spectrum, plasma, an IFS fern. Pads choose the scene, fire events (flash, invert, freeze, zoom, strobe on the beat) with pressure, set the palette (or Core's scale) and a band-to-parameter routing matrix; GEN / MUTATE in styles, 32 patterns, a capture mode and widths up to 120 HP for OBS. CV outputs of the bands and onsets.",
+      "tags": [
+        "Visual",
+        "Utility"
+      ]
+    }
+  ]
+}
