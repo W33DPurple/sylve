@@ -1526,7 +1526,7 @@ struct Chant : Instrument {
 	const char* subPageNames(int tab) const override {
 		switch (tab) {
 			case core::TAB_SOURCE: return "PHRASE|PARTS|ANSWER";  // (lot 0612) SOURCE 3/3 ANSWER
-			case core::TAB_PAS: return "PAS|CLIP|STEP";
+			case core::TAB_PAS: return "SEQ|CLIP|STEP";
 			case core::TAB_MACHINE: return "MACHIN";  // (LOT2211) one page: LINK is in it
 			default: return nullptr;
 		}

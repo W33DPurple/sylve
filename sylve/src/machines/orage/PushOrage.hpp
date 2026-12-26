@@ -425,7 +425,7 @@ enum Extra { X_FX, X_SLOT, X_STRETCH, X_DEPTH, X_LAND, X_LANE, X_KNOBS, X_PLAYS,
 	X_COUNT };
 constexpr const char* kExtraNames[X_COUNT] = {"Effect", "Slot", "Stretch", "Depth", "Land", "Lane", "Knobs", "Plays", "Sound", "PAGE", "LEN", "PLAY", "CLR LANE", "CLEAR",
 	"Next", "Bars", "XY X", "XY Y", "Send C 1", "Send C 2", "Send C 3", "Send C 4", "Send C 5", "Send C 6", "Send C 7", "Send C 8", "AutoStor",
-	"XY Dose", "LIBERTE"};  // (lot1512 liste) (ergo)
+	"XY Dose", "FREEDOM"};  // (lot1512 liste) (ergo)
 struct PageSlots {
 	int s[push::kEncoders];
 };
@@ -787,6 +787,8 @@ enum PanelAction {
 	PA_LATCHED_LO,  // (no button) the effects latched, 0-31 and 32-47, for the panel's menu
 	PA_LATCHED_HI,
 	PA_TEN_RETURN,  // (2026-11-12, final) RETURN with nothing held: TENSION to 0 by the next downbeat
+	PA_SLOT_GEN,    // (mouse) Shift + New: GEN into the slot edited, which plays at the next bar if the clock runs
+	PA_SLOT_FILL,   // (mouse) slot arg / 256 (the one edited past the last) filled: arg % 256 = 1-4 BUILD CUT BREAKDOWN FADE, 0 GEN, 16 + n GEN in style n
 	PA_COUNT
 };
 static_assert(PA_COUNT <= core::kEditActionsMax, "the buttons of the editor");
@@ -1478,9 +1480,15 @@ struct Surface {
 		bool land = true;
 		styles::plan(st, seed, pl, bars, land, genLiberty);  // (lot 1212 styles) LIBERTE
 		int s = selected >= 0 && selected < kSlots ? selected : 0;
+		writePlan(s, "GEN T%d", pl, bars, land);
+		transStyle = st;
+		guide.say("GEN T%d %.8s: %d bars%.8s", s + 1, styles::kStyleNames[st], bars, land ? " +LAND" : "");
+	}
+	/// A plan into slot `s`, one entry of Undo.
+	void writePlan(int s, const char* what, const styles::Plan& pl, int bars, bool land) {
 		if (playSlot == s)
 			stopReplay();
-		keepSlot(s, "GEN T%d", s + 1);
+		keepSlot(s, what, s + 1);
 		Slot& sl = slot[s];
 		sl.empty();
 		sl.bars = bars;
@@ -1497,8 +1505,26 @@ struct Surface {
 				last[m] = pl.v[m][i];
 				sl.ev[sl.count++] = Event{static_cast<uint16_t>(i * kTicks16), static_cast<uint8_t>(pl.lane[m]), pl.v[m][i]};
 			}
-		transStyle = st;
-		guide.say("GEN T%d %.8s: %d bars%.8s", s + 1, styles::kStyleNames[st], bars, land ? " +LAND" : "");
+	}
+	/// The panel's GEN and MODEL (PA_SLOT_FILL): slot `s` edited, filled, and
+	/// played from the next bar when the clock runs.
+	void slotFill(int s, int what) {
+		if (s >= 0 && s < kSlots)
+			selectSlot(s);
+		if (what >= 1 && what <= 4) {
+			int bars = 4;
+			bool land = true;
+			if (!styles::model(what, barT() / (kWholeTicks / 16), transPlan, bars, land))
+				return;
+			writePlan(selected, "MODEL T%d", transPlan, bars, land);
+			guide.say("T%d = %s: %d bar%s", selected + 1, kKindNames[what], bars, bars > 1 ? "s" : "");
+		}
+		else {
+			transSeed = transSeed * 1664525u + 1013904223u + static_cast<uint32_t>(tick);
+			genTransition(what >= 16 ? what - 16 : transStyle, transSeed);
+		}
+		if (runningNow && slot[selected].used())
+			tapSlot(selected);
 	}
 	void genTransitionPress(int col, bool row3 = false) {
 		int st = row3 ? stylePager.styleAtRow3(col, styles::TS_COUNT) : stylePager.styleAt(col, styles::TS_COUNT);  // (lot 1212 styles) row 3: the page after
@@ -4680,6 +4706,8 @@ struct Surface {
 			case PA_LANE_CLEAR: clipLowerNow(CL_CLRLANE); break;
 			case PA_SLOT_CLEAR: clipLowerNow(CL_CLEAR); break;
 			case PA_SLOT_TAP: tapSlot(arg); break;
+			case PA_SLOT_GEN: slotFill(-1, 0); break;
+			case PA_SLOT_FILL: slotFill(arg / 256, arg % 256); break;
 			case PA_SLOT_COPY:
 				if (arg < 0 || arg >= kSlots || arg == selected)
 					break;

@@ -93,7 +93,7 @@ struct Sound {
 };
 
 enum Gesture { G_GEN, G_MUTATE, G_LIBERTE, G_EDIT, G_INIT, G_COUNT };
-constexpr const char* kGestureNames[G_COUNT] = {"GEN", "MUTATE", "LIBERTE", "EDIT", "INIT"};
+constexpr const char* kGestureNames[G_COUNT] = {"GEN", "MUTATE", "FREEDOM", "EDIT", "INIT"};
 struct Step {
 	uint8_t gesture = G_GEN;
 	uint8_t style = 0, family = 0;
@@ -896,7 +896,7 @@ struct Atelier {
 				liberte(a.seed, a.set);
 				anchorHere();
 				soundName(n, sizeof(n));
-				say("LIBERTE %s", n);
+				say("FREEDOM %s", n);
 				break;
 			}
 			case A_ANCHOR:

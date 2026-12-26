@@ -8,19 +8,19 @@
 
 ## The buttons
 
-**Note**: tap = the sound (hard = brighter); pressure = opens the sound (Press); Shift + tap = lock (GEN, MUTATE, DICE skip it); Delete + tap = empty; Duplicate + tap + tap = copy. **Hold pad + Record = SAMPLE**; **Record alone = REC** of the sequence. Encoders: PITCH, SWEEP, LENGTH, SPACE, DRIVE, TONE, SPREAD, LEVEL of the last pad. Strip = ENERGY. Scenes = 32 patterns. Quant (PAS): OFF, 1/16, 1/8, 1/4, BAR. The screen: family, `R3 C5` (`*` = locked).
+**Note**: tap = the sound (hard = brighter); pressure = opens the sound (Press); Shift + tap = lock (GEN, MUTATE, DICE skip it); Delete + tap = empty; Duplicate + tap + tap = copy. **Hold pad + Record = SAMPLE**; **Record alone = REC** of the sequence. Encoders: PITCH, SWEEP, LENGTH, SPACE, DRIVE, TONE, SPREAD, LEVEL of the last pad. Strip = ENERGY. Scenes = 32 patterns. Quant (SEQ): OFF, 1/16, 1/8, 1/4, BAR. The screen: family, `R3 C5` (`*` = locked).
 
 **Clip**: one row = the line of that row, 8 steps per page (◄ ► = the page: 1-8, 9-16… up to 57-64; **Shift + ◄ ►** = the page follows playback, an arrow alone fixes it). Tap = the last pad of the row plays there; tap a filled one = erased; Shift + tap = soft; hold step + encoder 1 / 2 = which pad / strength, **4 = PROB**, 5 = COND, **6 = MICRO**, **7 = RATCH** (x1 to x8), as on FORÊT. Step held with no Device page open: the screen shows the attributes of the step (Pad, Vel, PROB, COND, MICRO, RATCH).
 
 **MICRO**: hold step + **encoder 6** = the hit comes early or late, 1/24 of a step per click (Shift = 1/240), half a step at most each way. It is the same unit as on GRAINE.
 
-**Locks**: hold step with a Device page of the sound open (SOURCE, AMPLI…) + one of its encoders = this setting locked on this step, for the pad it plays (`step 5 LOCK …`). Six locks at most per step; the 7th replaces the oldest. 192 locked steps at most per sequence (`LOCKS: 192 steps locked`). The screen shows `--` under a setting that is not locked. The locked step takes the shade of the locks; erasing the step erases its locks and its MICRO. The attributes of the step are read with no page open.
+**Locks**: hold step with a Device page of the sound open (SOURCE, AMP…) + one of its encoders = this setting locked on this step, for the pad it plays (`step 5 LOCK …`). Six locks at most per step; the 7th replaces the oldest. 192 locked steps at most per sequence (`LOCKS: 192 steps locked`). The screen shows `--` under a setting that is not locked. The locked step takes the shade of the locks; erasing the step erases its locks and its MICRO. The attributes of the step are read with no page open.
 
 **Length 1 to 64 steps**: in Clip, **Fixed Length + ◄ ►** = LEN − / + by one step, **Shift** as well = by 16 (as on FORÊT, ORAGE, RÉCOLTE). The screen says `LEN 48  p 2/6` (` F`: the page follows). The steps beyond the length are kept as long as the patch is not saved: shorten then lengthen and they are back. **Double** = the sequence copied after itself (16 → 32 → 64), with its locks, MICRO, PROB, RATCH and conditions, to lengthen it then vary it by hand. **GEN** (Shift + New) on a sequence of 32 or 64 steps writes 2 or 4 bars: the 2nd and the 4th answer the 1st (one hit moved, one soft hit added), the last one ends on a fill (rising roll, ratchet or break on the last beat). 16 steps = one bar. The panel shows the 16 steps of the page.
 
 **The time signature of the rack**: a GEN writes a sequence of one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8, 16 in 4/4); an empty sequence you record into also takes one bar. A sequence that exists keeps its length: 16 steps against a 3/4 turn across the bars. The beats of the bar are gray on the pads; the steps beyond the length stay off.
 
-**Device** (SOURCE, AMPLI (amp), FX, MOD, PAS (steps), MACHINE, +GLOBAL; FILTRE (filter) off)
+**Device** (SOURCE, AMP, FX, MOD, SEQ, MACHINE, +GLOBAL; FILTER off)
 
 | Tab / page | Encoders 1 to 8 |
 | --- | --- |
@@ -28,12 +28,12 @@
 | SOURCE 2/4 | Family, SHAPE, RATE, CURVE, RESO, FM, NOISE, CRUSH (renamed depending on the engine) |
 | SOURCE 3/4 | PAN, Lock, **Model** (the pad's modeled filter), —, **Burst, Gap, Climb, Accel** |
 | SOURCE 4/4 LAYER B | B Family (OFF…), B Mix, B Delay, B Trans, B Length, B Tone, B Sweep, B Drive |
-| AMPLI | —, Choke, Vel>Ton, Press |
-| FX 1/2 ESPACE (space), 2/2 ENVOIS (sends) | Size, Decay, Damp, Width, OwnEcho, EchoTim, EchoFbk; `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
+| AMP | —, Choke, Vel>Ton, Press |
+| FX 1/2 SPACE, 2/2 SENDS (sends) | Size, Decay, Damp, Width, OwnEcho, EchoTim, EchoFbk; `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
 | MOD (3 pages) | Energy, Nrg>Seq, Nrg>Spc; CV IN; CV OUT |
-| PAS 1/3 | Seq, Quant, Rec, Mutes, **Pulses**, **Rotate** (the row of the pad), —, AutoStor |
-| PAS 2/3 GEN | Style, —, —, —, —, LIBERTÉ, Target (SOUNDS / SEQ / ALL), Mutate |
-| PAS 3/3 CHAIN | Next, Bars |
+| SEQ 1/3 | Seq, Quant, Rec, Mutes, **Pulses**, **Rotate** (the row of the pad), —, AutoStor |
+| SEQ 2/3 GEN | Style, —, —, —, —, FREEDOM, Target (SOUNDS / SEQ / ALL), Mutate |
+| SEQ 3/3 CHAIN | Next, Bars |
 | MACHINE | Master, Source, Smp Len |
 | +GLOBAL | Offset of the 8 settings over the 64 pads (what MOD and LIVE move best) |
 
@@ -52,7 +52,7 @@
 - **Conditions** (Clip view): **hold step + encoder 5 = COND**, FORÊT's list (A:B 1:2 … 8:8, FILL, PRE, NEI, 1ST, LAST; NEI = the row above). FILL = hold Shift + Accent, or the rack's FILL. A conditional step pulses.
 - **Hold Fixed Length + New = freeze the dice**: what the conditions and probabilities decided on the last pass is written into the steps (`BAKE: N steps written`; `BAKE: play it a pass first`; `BAKE: no dice on this pass`). One Undo entry.
 - **MENTAL and ACIDCORE**: page 2 of the styles (►), pads 5-6: 303 and ACID first, sirens, metal, noise, IMPACT, short and dry.
-- **GEN in a scene that is not playing**: ÉPINE writes the sounds and / or the sequence of that scene (target of the rack), SAMPLE pads kept. **Duplicate + scene + another scene** makes a real copy. **PANIC** clears its ESPACE.
+- **GEN in a scene that is not playing**: ÉPINE writes the sounds and / or the sequence of that scene (target of the rack), SAMPLE pads kept. **Duplicate + scene + another scene** makes a real copy. **PANIC** clears its SPACE.
 - No SLIDE on ÉPINE. For step locks, see Clip.
 
 **Rack crossfader** (Session, Shift + strip; XL MACROS fader 8): ÉPINE glides to its scene B; its 64 sounds change halfway.

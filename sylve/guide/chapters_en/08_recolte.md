@@ -19,19 +19,19 @@
 | Tab / page                    | Encoders 1 to 8                                                                                                                                    |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SOURCE                        | Source, In gain, Monitor, Keep, GRAINS, Gr Size, Gr Dens, Gr Spray                                                                                 |
-| FILTRE (filter) / AMPLI (amp) | Filter, Reso, Sweep, THRU, MUTED TAKE, **Model** / Level, Pan, Mute, Master, FADE, QUANT                                                           |
+| FILTER / AMP | Filter, Reso, Sweep, THRU, MUTED TAKE, **Model** / Level, Pan, Mute, Master, FADE, QUANT                                                           |
 | FX 1/4                        | MstRvb, Stutter, Xfade, `REVERB`, `ECHO`, Duck, DuckRel (under FORÊT's kick)                                                                       |
 | FX 2/4, 3/4                   | Insert of the track (Add Effect goes there)                                                                                                        |
 | FX 4/4                        | `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` of the track; CRUSH, RING, COMB, WOW                                                                         |
 | MOD (3 pages)                 | Rate, Shape, Sync; CV IN; CV OUT                                                                                                                   |
-| PAS (steps) 1/3               | SlcQuant, Half, Rev, Start, **Pitch** (follows / keeps / stretch), Slices (eighths, onsets, 16, 32, 64, 16 onset…), Transp, Play (loop / one-shot) |
-| PAS 2/3 CLIP, 3/3 CHAIN       | PAGE, LEN, RETRO, DUB, SOURCE, MON, SL GEN, SL AMT; Next, Bars, GRID (loop / bar), STYLE (OWN or a genre of the rack)                              |
+| SEQ 1/3               | SlcQuant, Half, Rev, Start, **Pitch** (follows / keeps / stretch), Slices (eighths, onsets, 16, 32, 64, 16 onset…), Transp, Play (loop / one-shot) |
+| SEQ 2/3 CLIP, 3/3 CHAIN       | PAGE, LEN, RETRO, DUB, SOURCE, MON, SL GEN, SL AMT; Next, Bars, GRID (loop / bar), STYLE (OWN or a genre of the rack)                              |
 | MACHINE                       | Master, In gain, SlcQuant, Xfade, MstRvb, RackNrg                                                                                                  |
 
 - `Pitch`: follows = the loop follows the tempo in pitch; keeps = keeps its pitch; stretch = keeps pitch and duration.
-- **SLICES** (PAS 1/3, encoder 6): after eighths and onsets come 16, 32, 64 (equal parts) and 16 onset… (edges placed on the attacks within ±1 ms).
-- **Model** (FILTRE, encoder 6): ORIG = the basic filter, then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12 (15 ms crossfade). With a model, Filter becomes its cutoff over the whole travel (closed on the left, open on the right, the screen gives the Hz); its step locks follow. WASP costs 15 to 20 % of a core per track.
-- **FADE** (AMPLI 5): fade in / out over 1 beat to 8 bars (`T3: fade out 2 bars on bar`). **QUANT** (AMPLI 6): on the bar, at the end of the loop, on the phrase.
+- **SLICES** (SEQ 1/3, encoder 6): after eighths and onsets come 16, 32, 64 (equal parts) and 16 onset… (edges placed on the attacks within ±1 ms).
+- **Model** (FILTER, encoder 6): ORIG = the basic filter, then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12 (15 ms crossfade). With a model, Filter becomes its cutoff over the whole travel (closed on the left, open on the right, the screen gives the Hz); its step locks follow. WASP costs 15 to 20 % of a core per track.
+- **FADE** (AMP 5): fade in / out over 1 beat to 8 bars (`T3: fade out 2 bars on bar`). **QUANT** (AMP 6): on the bar, at the end of the loop, on the phrase.
 - **Overdub**: Record on a full track arms it for the next bar (again while waiting = `DUB T1: let go`). `Keep` down to 0 %.
 - Recalling a set does not touch RÉCOLTE (`RECOLTE keeps its loops`). 32 scenes.
 - **The time signature of the rack**: a capture (New, RETRO, TAKE) counts bars in Core's time signature: 4 bars of 3/4 last 12 beats. Each take keeps the time signature it was recorded in, even if the rack changes later; it is stored with the patch. QUANT "on the bar" falls on the bar line of the rack. A loaded WAV (FILES) stays in 4/4.
@@ -57,7 +57,7 @@
 
 ### The STEPS view: 16 steps per track
 
-**Shift + Clip = STEPS view** of the chosen track; Clip alone = back to the clips. GRID `loop` = 16 steps over the loop (one step = 1/16 of the loop); GRID `bar` = 16 steps per bar, 64 at most; a take made in another time signature has 12 (3/4, 6/8) or 24 (12/8) per bar, in 8th notes when that goes over 64 (12/8 over 4 bars = 48), with its beats in grey. GEN's break templates are read by role in that time signature. **Row 5**: pads 1-4 = the pages of 16 steps (the page follows playback; a tap freezes it, a 2nd tap lets it go); pads 5 / 6 = slices 1-8, 9-16… on row 4 (lit amber when the track has more than 8 slices); pad 8 = GRID (also PAS 3/3, encoder 3). A held step + a pad of row 4 takes any of the 64 slices.
+**Shift + Clip = STEPS view** of the chosen track; Clip alone = back to the clips. GRID `loop` = 16 steps over the loop (one step = 1/16 of the loop); GRID `bar` = 16 steps per bar, 64 at most; a take made in another time signature has 12 (3/4, 6/8) or 24 (12/8) per bar, in 8th notes when that goes over 64 (12/8 over 4 bars = 48), with its beats in grey. GEN's break templates are read by role in that time signature. **Row 5**: pads 1-4 = the pages of 16 steps (the page follows playback; a tap freezes it, a 2nd tap lets it go); pads 5 / 6 = slices 1-8, 9-16… on row 4 (lit amber when the track has more than 8 slices); pad 8 = GRID (also SEQ 3/3, encoder 3). A held step + a pad of row 4 takes any of the 64 slices.
 
 | Pads     | Role                                                                                |
 | -------- | ----------------------------------------------------------------------------------- |
@@ -71,7 +71,7 @@
 - Rows 4-1 apply to the **held step**; with no step held, they set the **pen** (what a tap on an empty step writes; empty pen = the slice where the step is). Press a lit flag again and it goes out.
 - Short tap on a full step = cleared; Delete + step = cleared; Duplicate + step + step = copied.
 - **Step held + encoders**: SLICE, VOL, FILTER, PROB, COND, —, —, SLIDE (off / LOCK); Delete + VOL / FILTER = lock removed; in a tab, step held + LEVEL or FILTER = its lock. With no step held: LEVEL, PAN, FILTER, RESO, HALF, REV, STUTTER, SL AMT.
-- **Shift + New = GEN of the steps** (the SL GEN draw at SL AMT, a few STUT / HALF / CUT, VOL / FILTER locks; with STYLE on a genre, PAS 3/3 encoder 4, it draws break chops of that genre: chopped jungle, repeated house, lazy hip-hop, long-short swing…, four templates per family; the rack GEN puts its genre there; STYLE comes back with Undo); **New = MUTATE** (one to three steps); **Delete + New = steps removed**. On the bar if the track is playing. In this view, New is no longer the capture (Shift + Record = RETRO still works).
+- **Shift + New = GEN of the steps** (the SL GEN draw at SL AMT, a few STUT / HALF / CUT, VOL / FILTER locks; with STYLE on a genre, SEQ 3/3 encoder 4, it draws break chops of that genre: chopped jungle, repeated house, lazy hip-hop, long-short swing…, four templates per family; the rack GEN puts its genre there; STYLE comes back with Undo); **New = MUTATE** (one to three steps); **Delete + New = steps removed**. On the bar if the track is playing. In this view, New is no longer the capture (Shift + Record = RETRO still works).
 - **VARY: Shift + encoder 8** (STEPS view) = the steps change by themselves. One turn out of four is the one you wrote; the other three move further and further away from it (slice from the same place in another beat, repeat, reverse, half speed, gap), then back. 0 % = as written. Also works on a loop with no steps. Per track, kept in the project and in Undo; Delete + New sets it back to 0.
 - Two identical steps in a row play the slice in one go. An empty track = the plain loop, nothing computed. Kept in the patch and Undo, **in the scenes and the User bank** (a scene stored without steps leaves the steps as they are), and **on the panel**: the 16 steps of the chosen track at the foot of its card, a click writes the slice or clears the step.
 
@@ -138,14 +138,14 @@ Prerequisite: a rack that is playing, Play.
 
 - **Take a machine in one gesture: hold Record + a bottom button.** Button n = the machine of button n in the top row (Shift: 9-16). It is recorded from the next bar, over LEN bars, with no cable, into the chosen track if it is empty (otherwise the first empty one). Screen: `TAKE CANOPEE>T3 4bar`. The same in GRAINE: the machine goes into the RES.DST slot, over RES.LEN.
 - **Replay and record again.** Source `T1 OUT` to `T8 OUT` (at the end of the source list): what a RÉCOLTE track plays, with its grains, its filter and its insert, without its level or its mute. One track takes another, even a muted one; or it takes itself (Source = itself, New): it keeps playing during the take, the new take replaces it on the bar, Undo gives the old one back. Repeat as many times as you like.
-- **THRU** (FILTRE, encoder 4): the track plays its source live instead of its loop, through its grains (GRAINS = a cloud on the live sound), its distortions, its filter and its insert. With the source `T1 OUT`, the track processes track 1 (neighbour machine). A THRU track is captured by another one (source `T n OUT`).
+- **THRU** (FILTER, encoder 4): the track plays its source live instead of its loop, through its grains (GRAINS = a cloud on the live sound), its distortions, its filter and its insert. With the source `T1 OUT`, the track processes track 1 (neighbour machine). A THRU track is captured by another one (source `T n OUT`).
 
 ### Try it
 
 42. **Take.** A CANOPÉE pad sound playing, Play. In RÉCOLTE: hold Record, bottom button under CANOPÉE. _Expected:_ `TAKE CANOPEE>T1 4bar`, the loop starts on the next bar, in time.
 43. **Resample.** T1 with a filter and GRAINS; T2: Source `T1 OUT`, New; mute T1. _Expected:_ T2 plays the filtered and granulated sound of T1, T1 silent.
 44. **On itself.** T2: Source `T2 OUT`, a filter, New. _Expected:_ T2 does not go silent during the take; on the bar, the filter is in the loop; Undo = as before.
-45. **THRU.** T3: Source the machine, FILTRE encoder 4 = on, GRAINS on. _Expected:_ the machine in grains, live; no click when switching on.
+45. **THRU.** T3: Source the machine, FILTER encoder 4 = on, GRAINS on. _Expected:_ the machine in grains, live; no click when switching on.
 
 ### Resampling pitfalls
 
@@ -157,7 +157,7 @@ Prerequisite: a rack that is playing, Play.
 All these options are off by default.
 
 - **Buses A-D as a source.** Sources `BUS A` to `BUS D` (after `T8 OUT`): the return of Core's bus before its fader (the reverb or the echo alone). A lowered return can still be taken.
-- **MUTED TAKE** (FILTRE, encoder 5): a machine that RÉCOLTE takes (the source of the ring, that of a THRU track) keeps playing when Core mutes it. Its channel is cut sharply (5 ms) instead of the musical mute. Off: the usual mute.
+- **MUTED TAKE** (FILTER, encoder 5): a machine that RÉCOLTE takes (the source of the ring, that of a THRU track) keeps playing when Core mutes it. Its channel is cut sharply (5 ms) instead of the musical mute. Off: the usual mute.
 - **MORPH** (MACHINE, encoder 7): the rack crossfader (Session, Shift + strip) also slides the continuous settings (level, pan, filter, sends…) from the current settings to those of scene B. A scene keeps its settings when you store it; a scene stored without them has none (nothing slides). Taking B: its settings stay; going back: the previous ones.
 - **TAKE of a step** (STEPS view, step held, encoder 6): the step plays another track's loop at that step (or at its SLICE), at that track's speed (the Octatrack's sample lock). `own` = its own loop.
 - **AUDIO UNDO** (MACHINE, encoder 8): from 1 (the default) to 4 replaced takes that Undo gives back, one by one. Each extra take reserves 12 MB (64 s at 48 kHz) as soon as the option is raised.
@@ -170,10 +170,10 @@ All these options are off by default.
 48. **Morph.** Store a scene B with a closed filter; MORPH on; Session, Shift + strip towards B. _Expected:_ the filter closes following your finger; release without taking B: the filter comes back.
 49. **Step.** T1 and T2 with different loops; STEPS view of T1, hold step 5, encoder 6 = T2. _Expected:_ at step 5, you hear T2.
 50. **Deep undo.** AUDIO UNDO = 4; five takes in a row on T1; Undo four times. _Expected:_ the four takes come back in order; Redo gives them back.
-51. **64 slices.** PAS 1/3 SLICES 32; Note. _Expected:_ the pads play 32 slices, 8 per row.
+51. **64 slices.** SEQ 1/3 SLICES 32; Note. _Expected:_ the pads play 32 slices, 8 per row.
 52. **GRID bar.** 4-bar loop, STEPS view, row 5 pad 8. _Expected:_ `T1 GRID bar: 64 steps`; pads 1-4 of row 5 = the 4 pages.
-53. **Break of the genre.** PAS 3/3 encoder 4 on DNB, Shift + New. _Expected:_ a chopped jungle cut.
-54. **Model.** FILTRE encoder 6 on 303, then Filter. _Expected:_ the screen gives the Hz; the loop goes through the 303.
+53. **Break of the genre.** SEQ 3/3 encoder 4 on DNB, Shift + New. _Expected:_ a chopped jungle cut.
+54. **Model.** FILTER encoder 6 on 303, then Filter. _Expected:_ the screen gives the Hz; the loop goes through the 303.
 
 ### Pitfalls of these options
 

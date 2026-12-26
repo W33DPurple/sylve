@@ -92,7 +92,7 @@ using push::PushColor;
 inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 // --- the tabs -----------------------------------------------------------------------------
-constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTRE", "AMPLI", "FX", "MOD", "PAS", "MACHINE", "+"};
+constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "MACHINE", "+"};
 // (graine2) FILTRE 2/2, FX INSERT and INSERT 2; (graine3) SOURCE 4/5 (grain, attacks, levels,
 // layers, role), 5/5 LOOP, MOD 2/5 LFO, 3/5 ENV, MACHINE 2/2 (the GEN of files, RESAMPLE's slot).
 // (corr surface, B6 / B8 / B9) PAS 1/3 the sequence and the scenes, PAS 2/3 GEN (Style 1, Density 2,
@@ -349,7 +349,7 @@ inline void editorBuild(core::EditorTable& t) {
 	t.setPage(DP_INSERT2, core::EP_INSERT2, "FX:INSERT 2");
 	t.setPage(DP_CVIN, core::EP_CVIN, "MOD:CV IN");
 	t.setPage(DP_CVOUT, core::EP_CVOUT, "MOD:CV OUT");
-	t.setPage(DP_CHAIN, core::EP_CELLS, "PAS:CHAIN");
+	t.setPage(DP_CHAIN, core::EP_CELLS, "SEQ:CHAIN");
 	t.linkMods(modTable());
 }
 
@@ -3571,9 +3571,9 @@ struct Surface {
 		if (code == X_LIBERTE) {  // (corr2 surface, S8) turned here (was only a hint)
 			libertyTurnHere(delta);
 			if (genStyle == GS_FREE && genLiberty < core::kFreeFloor)  // (lot2012 retourD) FREE: the dose a GEN plays
-				guide.say("LIBERTE %d%%  FREE plays %d%%", static_cast<int>(std::lround(genLiberty * 100.f)), static_cast<int>(std::lround(core::kFreeFloor * 100.f)));
+				guide.say("FREEDOM %d%%  FREE plays %d%%", static_cast<int>(std::lround(genLiberty * 100.f)), static_cast<int>(std::lround(core::kFreeFloor * 100.f)));
 			else
-				guide.say("LIBERTE %d%%  next GEN", static_cast<int>(std::lround(genLiberty * 100.f)));
+				guide.say("FREEDOM %d%%  next GEN", static_cast<int>(std::lround(genLiberty * 100.f)));
 			return;
 		}
 		if (code == X_STYLE) {

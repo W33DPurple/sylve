@@ -1,0 +1,40 @@
+# The first time, with the mouse and the letters only (window of 1280x720)
+accueil 1
+dire Play something now
+clic 479 369
+attendre 6000
+son
+attendu son Foret -45 0
+attendu son Racine -45 0
+attendu son Canopee -50 0
+attendu son Spore -50 0
+bulle 0
+lecture 0
+attendre 4000
+dire the letters play the bass, stopped
+choisir Racine
+page 5
+attendre 500
+son
++touche A
+attendre 700
+son
+attendu son Racine -45 0
+-touche A
+attendre 2500
+son
+dire R is a note while the page is open, not a recording
+touche R
+page 0
+attendre 1500
+dire Start empty: silence, then GEN
+accueil 1
+clic 801 369
+bulle 0
+lecture 1
+attendre 2000
+son
+gen Foret HOUSE 3
+attendre 4000
+son
+attendu son Foret -45 0

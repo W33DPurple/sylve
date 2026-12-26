@@ -58,10 +58,10 @@ struct MouseLearn {
 		if (best < 0) return;  // a click, or a drawing: nothing turned
 		engine::Module* c = coreM();
 		const int n = appcore::macroLearning(c);
-		if (n < 0 && appcore::xl(c).picked < 0) return H().notice("Choisis d'abord un contrôle de la XL", true);
+		if (n < 0 && appcore::xl(c).picked < 0) return H().notice("Choose a control of the XL first", true);
 		const std::string name = m->getParamQuantity(best)->name;
-		if (n >= 0 ? appcore::macroTake(c, n, m, best) : appcore::xlTake(c, m, best)) H().notice("Appris : " + name);
-		else H().notice(name + " ne peut pas s'apprendre", true);
+		if (n >= 0 ? appcore::macroTake(c, n, m, best) : appcore::xlTake(c, m, best)) H().notice("Learnt: " + name);
+		else H().notice(name + " cannot be learnt", true);
 	}
 };
 static MouseLearn& mouseLearn() {
@@ -98,8 +98,8 @@ struct XlPage : widget::Widget {
 			}
 			if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
 				ui::Menu* m = menuHere();
-				m->addChild(createMenuItem("Apprendre", "", [k] { appcore::xlLearn(coreM(), true), appcore::xlPick(coreM(), k); }));
-				m->addChild(createMenuItem("Oublier ce qui est appris", "", [k] { appcore::xlForget(coreM(), k); }, !appcore::xlCell(coreM(), k, "").learnt));
+				m->addChild(createMenuItem("LEARN: give it a setting", "", [k] { appcore::xlLearn(coreM(), true), appcore::xlPick(coreM(), k); }));
+				m->addChild(createMenuItem("Forget what it learnt", "", [k] { appcore::xlForget(coreM(), k); }, !appcore::xlCell(coreM(), k, "").learnt));
 			}
 		}
 		void draw(const DrawArgs& a) override {
@@ -139,13 +139,13 @@ struct XlPage : widget::Widget {
 			value->set = [n](float v) { appcore::macroValue(coreM(), n, v); };
 			value->value = [n] { const auto m = get(n); return string::f("%s  %.0f %%", m.name.c_str(), pct(m.value)); };
 			more = button(this, 0, 0, 90, 22, "", [n] { menu(n); });
-			more->dynamic = [n] { const int k = int(get(n).targets.size()); return (k ? string::f("%d réglage%s", k, k > 1 ? "s" : "") : std::string("vide")) + "  ▾"; };
+			more->dynamic = [n] { const int k = int(get(n).targets.size()); return (k ? string::f("%d setting%s", k, k > 1 ? "s" : "") : std::string("empty")) + "  ▾"; };
 			more->size = 12.f, more->left = true;
 		}
 		static void menu(int n) {
 			const appcore::Macro m = get(n);
 			ui::Menu* u = menuHere();
-			u->addChild(createMenuLabel("Nom (8 lettres, puis Entrée)"));
+			u->addChild(createMenuLabel("Name (8 letters, then Enter)"));
 			Field* f = put(u, new Field, 0, 0, 190, 28);
 			f->text = m.named ? m.name : "";
 			f->placeholder = m.name;
@@ -157,11 +157,11 @@ struct XlPage : widget::Widget {
 			for (const auto& t : m.targets)
 				u->addChild(createSubmenuItem(t.text, "", [n, t](ui::Menu* s) {
 					for (int p : {100, 75, 50, 25, -25, -50, -75, -100})
-						s->addChild(createMenuItem(string::f("Course %+d %%", p), "", [=] { appcore::macroDepth(coreM(), n, t.index, p / 100.f); }));
-					s->addChild(createMenuItem("Enlever de la macro", "", [=] { appcore::macroRemove(coreM(), n, t.index); }));
+						s->addChild(createMenuItem(string::f("Range %+d %%", p), "", [=] { appcore::macroDepth(coreM(), n, t.index, p / 100.f); }));
+					s->addChild(createMenuItem("Take it out of the macro", "", [=] { appcore::macroRemove(coreM(), n, t.index); }));
 				}));
-			if (m.targets.empty()) u->addChild(createMenuLabel("Rien d'appris : LEARN, puis tourne un réglage"));
-			else u->addChild(createMenuItem("Vider la macro", "", [n] { appcore::macroClear(coreM(), n); }));
+			if (m.targets.empty()) u->addChild(createMenuLabel("Nothing yet: LEARN, then turn a setting"));
+			else u->addChild(createMenuItem("Empty the macro", "", [n] { appcore::macroClear(coreM(), n); }));
 		}
 		void step() override {
 			more->box.pos.x = box.size.x - 90.f;
@@ -175,7 +175,7 @@ struct XlPage : widget::Widget {
 	Btn *learn, *forget;
 	XlPage() {
 		auto is = [](std::function<bool(const appcore::Xl&)> f) { return [f] { return coreM() && f(appcore::xl(coreM())); }; };
-		Btn* s = button(this, 170, 10, 70, 24, "Chercher", [] { appcore::xlSearch(coreM()); });
+		Btn* s = button(this, 170, 10, 70, 24, "Search", [] { appcore::xlSearch(coreM()); });
 		s->size = 12.f;
 		for (int k = 0; k < 8; k++) {
 			Btn* b = button(this, 16 + (k % 2) * 114, 62 + (k / 2) * 27, 110, 24, string::f("%d  %s", k + 1, appcore::xlModeName(k)), [k] { appcore::xlMode(coreM(), k); });
@@ -193,9 +193,9 @@ struct XlPage : widget::Widget {
 		}
 		learn = button(this, kX, 10, 74, 24, "LEARN", [] { appcore::xlLearn(coreM(), !appcore::xl(coreM()).learn); });
 		learn->lit = is([](const appcore::Xl& x) { return x.learn; });
-		forget = button(this, 0, 10, 96, 24, "Tout oublier", [] {
+		forget = button(this, 0, 10, 96, 24, "Forget all", [] {
 			ui::Menu* m = menuHere();
-			m->addChild(createMenuItem(string::f("Oublier les %d contrôles appris, tous modes", appcore::xl(coreM()).learnt), "", [] { appcore::xlForgetAll(coreM()); }));
+			m->addChild(createMenuItem(string::f("Forget the %d controls learnt, in every mode", appcore::xl(coreM()).learnt), "", [] { appcore::xlForgetAll(coreM()); }));
 		});
 		forget->enabled = is([](const appcore::Xl& x) { return x.learnt > 0; });
 		forget->size = 12.f;
@@ -213,22 +213,22 @@ struct XlPage : widget::Widget {
 	}
 	void draw(const DrawArgs& a) override {
 		engine::Module* c = coreM();
-		if (!c) return text(a.vg, 16, 22, "Push Core manque : ajoute-le pour jouer avec la XL", 14.f, hex(kDim));
+		if (!c) return text(a.vg, 16, 22, "PUSH CORE is missing: add it to use the macros and the XL", 14.f, hex(kDim));
 		const appcore::Xl x = appcore::xl(c);
 		using X = appcore::Xl;
-		const char* st = x.state == X::FOUND ? x.model.c_str() : x.state == X::BUSY ? "Port pris par un autre programme" : x.state == X::ASKING ? "Je la cherche…" : "Pas de XL branchée";
+		const char* st = x.state == X::FOUND ? x.model.c_str() : x.state == X::BUSY ? "Port taken by another program" : x.state == X::ASKING ? "Searching…" : "No XL plugged in";
 		dot(a.vg, Vec(22, 22), 4.f, hex(x.state == X::FOUND ? kGreen : x.state == X::BUSY ? kRed : kFaint));
 		text(a.vg, 33, 22, st, 13.f, hex(kText), NVG_ALIGN_LEFT, false, 132.f);
 		text(a.vg, 16, 50, "Mode", 12.f, hex(kDim));
-		text(a.vg, 16, 184, "Plan", 12.f, hex(kDim));
-		text(a.vg, 16, 207, "Envois", 12.f, hex(kDim));
+		text(a.vg, 16, 184, "Plane", 12.f, hex(kDim));
+		text(a.vg, 16, 207, "Sends", 12.f, hex(kDim));
 		std::string s;
-		if (!x.learn) s = "Clique un contrôle pour lui apprendre un réglage";
-		else if (x.picked < 0) s = "Bouge ou clique un contrôle de la XL";
-		else s = "Tourne un réglage, ou reclique pour annuler";
+		if (!x.learn) s = "Click a control, then turn a setting: it learns it";
+		else if (x.picked < 0) s = "Move or click a control of the XL";
+		else s = "Turn a setting, or click again to cancel";
 		text(a.vg, kX + 84, 22, s, 13.f, hex(x.learn ? kAccent : kDim), NVG_ALIGN_LEFT, false, surface->box.size.x - 190.f);
 		const int m = appcore::macroLearning(c);
-		text(a.vg, macrosX(), 18, m >= 0 ? "Tourne les réglages que cette macro doit bouger" : "Macros du rack", 13.f, hex(m >= 0 ? kAccent : kDim), NVG_ALIGN_LEFT, false, box.size.x - macrosX() - 16.f);
+		text(a.vg, macrosX(), 18, m >= 0 ? "Turn the settings this macro must move" : "Macros: one knob for several settings. LEARN, then turn them", 13.f, hex(m >= 0 ? kAccent : kDim), NVG_ALIGN_LEFT, false, box.size.x - macrosX() - 16.f);
 		Widget::draw(a);
 	}
 };

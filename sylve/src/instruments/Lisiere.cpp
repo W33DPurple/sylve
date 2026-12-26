@@ -139,7 +139,7 @@ struct Lisiere : Instrument {
 	const char* pushName() const override { return "Lisiere"; }
 	PushColor pushColor() const override { return PushColor::Lime; }
 	ButtonColor slotColor() const override { return ButtonColor::Green; }
-	const char* rateAbsent() const override { return "each track has its own RATE (PAS)"; }
+	const char* rateAbsent() const override { return "each track has its own RATE (SEQ)"; }
 	core::RecordMode recordMode() const override { return core::RecordMode::Own; }
 	int ownDevicePages() const override { return 1 + pushlisiere::kDevPages; }
 	int ownDevicePageShown() const override { return surface_->devPage; }

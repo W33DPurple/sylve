@@ -570,7 +570,7 @@ struct Seq : widget::OpaqueWidget {
 		const chant::View& v = *view();
 		const chant::Phrase& ph = v.ph;
 		ui::Menu* menu = createMenu();
-		menu->addChild(createMenuLabel(string::f("Phrase %d (Device > PAS)", v.slot + 1)));
+		menu->addChild(createMenuLabel(string::f("Phrase %d (Device > SEQ)", v.slot + 1)));
 		int len = ph.length, div = ph.div;
 		menu->addChild(createSubmenuItem("Length", string::f("%d steps", len), [=](ui::Menu* sub) {
 			sub->addChild(createMenuLabel("or Alt + click on a step, LEN - / +"));
@@ -1306,7 +1306,7 @@ struct ChantWidget : ModuleWidget {
 				"solo, rows 3-8 level; the encoders: levels, counter mode, the synths, the bass; Shift: the octaves).",
 				"Device = the eight tabs: SOURCE (the phrase: octave, transposition, fit, follow, From, the voice, energy; the parts), MOD (1/3 pressure, vibrato, bend, glide, ornaments; "
 				"2/3 CV IN, 3/3 CV OUT: the assignable jacks), "
-				"PAS (length, division, feel, rotate, the ornament of the step; 2/3 CLIP with the keyboard's Layout and Rows), MACHINE (where it plays: "
+				"SEQ (length, division, feel, rotate, the ornament of the step; 2/3 CLIP with the keyboard's Layout and Rows), MACHINE (where it plays: "
 				"Plays, Synth <, Synth >, Ctr Side, Twin; MORPH, RATE, AUTO STORE), + STYLE (pads: style on row 8 (Shift + pad = styles 9-16; Left / Right = its page, 3/3 = TRIBE HARDTEK HARDCORE FOREST), chain, counter, CONTINUE, "
 				"KEEP, AGAIN, GEN...). A step held + an encoder of a tab = its lock.",
 				"Scene buttons: the 32 scenes (A1-D8: the buttons = the rack's page shown), a phrase and its settings (tap = next bar, hold = store here if empty or playing, Shift = "
@@ -1337,7 +1337,7 @@ struct ChantWidget : ModuleWidget {
 				facade::kInitHelp,
 				"CHANT's editor (bottom right): SOURCE = the phrase (style, variation, seed, fit, the counter-melody) and the "
 				"parts (MELODY / COUNTER / BASS lit = heard, SOLO); MOD = the expression and the vibrato (drag its crest), CV IN, "
-				"CV OUT; PAS = length, division, feel, rotate (turn it: a step a notch), follow, the ornament of the step; MACHINE; "
+				"CV OUT; SEQ = length, division, feel, rotate (turn it: a step a notch), follow, the ornament of the step; MACHINE; "
 				"+ STYLE = the playing settings and the row 5 of the pads (CONTINUE KEEP AGAIN GEN COUNTER FIT PRESS ORNAMENT), "
 				"CHAIN. The bar: UNDO REDO LATCH MUTATE GEN x2 QUANT, PHRASE (the factory phrases), USER (your bank). A step's locks: "
 				"right click on a step > Locks: edit them in the editor, then turn a setting (right click = unlock).",

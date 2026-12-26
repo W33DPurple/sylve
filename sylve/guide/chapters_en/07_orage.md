@@ -40,11 +40,11 @@ Bottom button row: 1 UNLATCH (Shift = everything goes off on the next 1), 2 TAIL
 | Tab / page                                                    | Content                                                                                                                |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | SOURCE                                                        | The 4 settings of the chosen effect, Effect, family level, Base, Quant                                                 |
-| FILTRE (filter) 1-6, AMPLI (amp) 1-6, FX 1-5, PAS (steps) 1-4 | Two effects per page (4 settings each)                                                                                 |
+| FILTER 1-6, AMP 1-6, FX 1-5, SEQ 1-4 | Two effects per page (4 settings each)                                                                                 |
 | MOD (3 pages)                                                 | LFO Rate, LFO Shp, LFO Dest, LFO Dpth, Effect, XY X, XY Y, XY Dose (FULL / PRESS); CV IN; CV OUT                       |
 | MACHINE 1/3                                                   | Tension, Color, Echo, Trans, TransAmt, Ceiling, Order, Rack Nrg                                                        |
 | MACHINE 2/3, 3/3                                              | Family levels; Next, Bars, Morph, Hold, AutoStor, —, Send, Bypass                                                      |
-| +TRANSIT 1/7 … 7/7                                            | Slot, Stretch, Depth, Land, Lane, Knobs, Plays, Sound; CLIP, LIBERTÉ (freedom, enc. 8); the risers; SEND C per machine |
+| +TRANSIT 1/7 … 7/7                                            | Slot, Stretch, Depth, Land, Lane, Knobs, Plays, Sound; CLIP, FREEDOM (freedom, enc. 8); the risers; SEND C per machine |
 
 **Browse**: 4 pages of scenes A1-D8 (32), then 21 presets: DUB ECHO, LO-FI, TELEPHON, PUMPING, BIG HALL, SHIMMER, SPRINGS, TAPE, GATE 16, HALFTIME, NIGHT, PHASE 90, ROBOT, WIDE OFF, DESERT, SCREAMER, BUILD303, TRANCEGT, PRE DROP, DUB END, RPT SHUF. Loading = sets without triggering; Shift + preset = latched. **User** = the whole set.
 

@@ -221,6 +221,59 @@ struct Field : ui::TextField {
 	}
 };
 
+/// Several lines, folded at the width; the end stays in sight.
+struct Area : Field {
+	std::vector<NVGtextRow> rows(NVGcontext* vg) {
+		font(vg, false);
+		nvgFontSize(vg, 15.f);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		std::vector<NVGtextRow> r(200);
+		r.resize(nvgTextBreakLines(vg, text.c_str(), text.c_str() + text.size(), box.size.x - 24, r.data(), int(r.size())));
+		return r;
+	}
+	int first(int n) const { return std::max(0, n + 1 - int((box.size.y - 14) / 20.f)); }
+	void draw(const DrawArgs& a) override {
+		const bool sel = APP->event->getSelectedWidget() == this;
+		kit::box(a.vg, box.zeroPos(), hex(kGround), 5.f);
+		frame(a.vg, box.zeroPos(), hex(sel ? kAccent : kLine), 5.f);
+		if (text.empty() && !sel) kit::text(a.vg, 12, 20, placeholder, 15.f, hex(kFaint));
+		const auto r = rows(a.vg);
+		const int from = first(int(r.size())), lo = std::min(cursor, selection), hi = std::max(cursor, selection);
+		float x = 12.f, y = 20.f;  // the cursor
+		for (int k = from; k < int(r.size()); k++) {
+			const int b = int(r[k].start - text.c_str()), e = int(r[k].end - text.c_str());
+			const float ly = 20.f + (k - from) * 20.f;
+			auto at = [&](int i) { return 12.f + textW(a.vg, text.substr(b, math::clamp(i, b, e) - b), 15.f); };
+			if (sel && lo < hi && lo < e && hi > b) kit::box(a.vg, Rect(Vec(at(lo), ly - 9), Vec(at(hi) - at(lo), 18)), alpha(hex(kAccent), 0.4f), 2.f);
+			kit::text(a.vg, 12, ly, text.substr(b, e - b), 15.f, hex(kText));
+			if (cursor >= b) x = at(cursor), y = ly;
+		}
+		if (!text.empty() && text.back() == '\n' && cursor == int(text.size())) x = 12.f, y = 20.f + (int(r.size()) - from) * 20.f;
+		if (sel) kit::box(a.vg, Rect(Vec(x, y - 9), Vec(1.2f, 18)), hex(kText), 0.f);
+	}
+	int getTextPosition(Vec p) override {
+		NVGcontext* vg = APP->window->vg;
+		const auto r = rows(vg);
+		if (r.empty()) return 0;
+		const int k = math::clamp(first(int(r.size())) + int((p.y - 10.f) / 20.f), 0, int(r.size()) - 1);
+		const int b = int(r[k].start - text.c_str()), e = int(r[k].end - text.c_str());
+		int best = b;
+		for (int i = b + 1; i <= e; i++) {
+			if (i < e && (uint8_t(text[i]) & 0xC0) == 0x80) continue;
+			if (12 + textW(vg, text.substr(b, i - b), 15.f) <= p.x + 3.f) best = i;
+		}
+		return best;
+	}
+	void onSelectText(const SelectTextEvent& e) override {
+		if (text.size() < 3000) Field::onSelectText(e);
+		else e.consume(this);
+	}
+	void onSelectKey(const SelectKeyEvent& e) override {
+		if ((e.action == GLFW_PRESS || e.action == GLFW_REPEAT) && (e.key == GLFW_KEY_ENTER || e.key == GLFW_KEY_KP_ENTER)) return insertText("\n"), e.consume(this);
+		Field::onSelectKey(e);
+	}
+};
+
 template <class T>
 T* put(widget::Widget* parent, T* w, float x, float y, float width, float h) {
 	w->box = Rect(Vec(x, y), Vec(width, h));

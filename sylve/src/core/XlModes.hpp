@@ -42,7 +42,7 @@
 namespace xlmode {
 
 enum Mode : uint8_t { M_JEU, M_MIX, M_FILTRES, M_ESPACE, M_LIVE, M_ORAGE, M_MACROS, M_LIBRE, kModes };
-constexpr const char* kModeNames[kModes] = {"JEU", "MIX", "FILTRES", "ESPACE", "LIVE", "ORAGE", "MACROS", "LIBRE"};
+constexpr const char* kModeNames[kModes] = {"PLAY", "MIX", "FILTERS", "SPACE", "LIVE", "ORAGE", "MACROS", "FREE"};
 constexpr int kTemplates = 16;
 constexpr int kPlanes = 2;
 

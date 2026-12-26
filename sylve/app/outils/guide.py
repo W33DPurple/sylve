@@ -1,4 +1,5 @@
 """Le guide des machines en une page HTML : guide.py <destination.html> [en|fr] (depuis la racine de la copie)."""
+import base64
 import html
 import os
 import re
@@ -6,18 +7,33 @@ import sys
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 CHAPITRES = {"fr": os.path.join(ICI, "..", "..", "guide", "chapitres"), "en": os.path.join(ICI, "..", "..", "guide", "chapters_en")}
+IMAGES = os.path.join(ICI, "..", "..", "guide", "images")
+FICHES = {"fr": os.path.join(ICI, "..", "..", "guide", "cards_fr"), "en": os.path.join(ICI, "..", "..", "guide", "cards_en")}
+# Une fiche par machine : l'aide « ? » de l'appli les lit aussi. Ses lignes « !gen STYLE GRAINE » y sont des boutons ; ici, le geste à la souris.
+ALIAS = {"core": "pushcore"}
+_SEQ, _MENU = ("**SEQ** > **STYLE** > **%s**",) * 2, ("right click on the panel > **GEN in a style** > **%s**", "clic droit sur le panneau > **GEN in a style** > **%s**")
+_IN, _GEN = ("**SEQ** > **GEN IN** > **%s**",) * 2, ("**GEN** > **%s**",) * 2
+_REGLE = ("**SEQ**, **Style** on **%s**, then **GEN**", "**SEQ**, **Style** sur **%s**, puis **GEN**")
+GESTES = {"foret": _SEQ, "racine": _SEQ, "spore": _SEQ, "canopee": _IN, "pollen": _IN, "source": _IN, "brume": _GEN, "friche": _GEN, "ecorce": _REGLE,
+          "chant": ("**+STYLE** > **MUT/GEN** > **GEN %s**",) * 2, "orage": ("**MODEL** > **GEN in a style** > **%s**",) * 2,
+          "liane": _MENU, "epine": _MENU, "luciole": _MENU, "seve": _MENU, "sentier": _MENU,
+          "atelier": ("**+ATELIER**, **Style** on **%s**, then **GEN**", "**+ATELIER**, **Style** sur **%s**, puis **GEN**")}
+# Le nom du style sur la machine, quand il n'est pas celui du rack (RackGen.hpp, genreAliases).
+NOMS = {("atelier", "PSYCHILL"): "CHILL", ("luciole", "FOREST"): "FORET", ("seve", "AMBIENT"): "AMB TIDE", ("friche", "TECHNO"): "TEKNO"}
 SANS = {"00_nouveautes.md", "99_essayer.md"}  # le journal des lots et la liste d'essais : pas pour un lecteur neuf
 AVANT = {}
 AVANT["fr"] = """# Avant de lire
 
-Ce guide décrit les gestes au **Push 1**. Sans Push, le panneau de **PUSH CORE** en montre un qui se joue à la souris, et chaque
-machine a son panneau. « Le rack » veut dire l'ensemble des machines ouvertes ;
+Pour jouer à la souris, commencer par les deux chapitres suivants : **Jouer à la souris**, puis **Premières leçons**.
+Les autres chapitres décrivent les gestes au **Push 1**. Sans Push, chaque machine a son panneau, et celui de **PUSH CORE** en
+montre un qui se clique. « Le rack » veut dire l'ensemble des machines ouvertes ;
 les prises des panneaux servent si tu veux câbler, mais rien n'est à câbler : le son sort tout seul. L'appli elle-même est en anglais.
 """
 AVANT["en"] = """# Before you read
 
-This guide describes the gestures on the **Push 1**. Without a Push, the panel of **PUSH CORE** shows one you can play with the
-mouse, and every machine has its own panel. "The rack" means all the machines that are open; the jacks on the panels are there
+To play with the mouse, begin with the next two chapters: **Play with the mouse**, then **First lessons**.
+The other chapters describe the gestures on the **Push 1**. Without a Push, every machine has its own panel, and the panel of
+**PUSH CORE** shows one you can click. "The rack" means all the machines that are open; the jacks on the panels are there
 if you want to patch cables, but nothing has to be wired: the sound comes out by itself.
 """
 
@@ -30,6 +46,14 @@ def inline(text):
     # The Markdown formatter turns *x* into _x_: both are emphasis.
     text = re.sub(r"(?<![\w*])_([^_<>]+)_(?![\w*])", r"<em>\1</em>", text)
     return text
+
+
+def image(nom, texte):
+    """Une image de guide/images, mise dans la page (le guide reste un seul fichier)."""
+    genre = "jpeg" if nom.endswith(".jpg") else os.path.splitext(nom)[1][1:]
+    with open(os.path.join(IMAGES, nom), "rb") as f:
+        code = base64.b64encode(f.read()).decode("ascii")
+    return '<figure><img src="data:image/%s;base64,%s" alt="%s" style="max-width:100%%;height:auto;border-radius:8px"></figure>' % (genre, code, html.escape(texte))
 
 
 def cells(line):
@@ -59,6 +83,11 @@ def convert(md, slug):
             if level == 2 and title.startswith(("Pièges", "Pitfalls")):
                 cls = ' class="pieges-titre"'
             out.append("<h%d%s>%s</h%d>" % (level, cls, inline(title), level))
+            i += 1
+            continue
+        m = re.match(r"^!\[([^\]]*)\]\(([\w.-]+)\)$", line)
+        if m:
+            out.append(image(m.group(2), m.group(1)))
             i += 1
             continue
         if line.startswith("|"):
@@ -146,6 +175,42 @@ def sans_dates(md):
     return re.sub(r"(?:Depuis|Avant) le %s" % j, lambda m: "Aussi" if m.group(0)[0] == "D" else "Avant", md)
 
 
+def geste(ligne, slug, fr):
+    mot, _, reste = ligne[1:].partition(" ")
+    if mot == "gen":
+        style = reste.split()[0]
+        return GESTES[slug][fr] % NOMS.get((slug, style), style)
+    if mot == "climate":
+        return "**CLIMATE** > **%s**" % reste
+    if mot == "set":
+        nom, valeur = re.match(r'"([^"]+)" (\S+)$', reste).groups()
+        return ("**%s** à %s" if fr else "**%s** at %s") % (nom, valeur)
+    if mot == "play":
+        return "Espace" if fr else "Space"
+    raise ValueError("commande inconnue dans la fiche %s : %s" % (slug, ligne))
+
+
+def avec_fiche(md, slug, lang):
+    """La fiche de la machine en tête de son chapitre ; le chapitre d'avant suit, sous « En détail »."""
+    nom = re.sub(r"^\d+[a-z]?_", "", slug)
+    chemin = os.path.join(FICHES[lang], ALIAS.get(nom, nom) + ".md")
+    if not os.path.exists(chemin):
+        return md
+    fr = lang == "fr"
+    lignes, gestes = [], []
+    for x in open(chemin, encoding="utf-8").read().split("\n")[1:]:
+        if x.startswith("!"):
+            gestes.append(geste(x, ALIAS.get(nom, nom), fr))
+            continue
+        if gestes:
+            lignes += [("*Faire :* " if fr else "*Do:* ") + (", puis " if fr else ", then ").join(gestes) + ".", ""]
+            gestes = []
+        m = re.match(r"(Faire|Écouter|Regarder|Ensuite) : (.*)|(Do|Listen|Look|Then): (.*)", x)
+        lignes += [("*%s :* %s" % m.group(1, 2) if m.group(1) else "*%s:* %s" % m.group(3, 4)), ""] if m else [x]
+    tete, _, corps = md.partition("\n")
+    return "%s\n%s\n\n## %s\n%s" % (tete, "\n".join(lignes), "En détail" if fr else "In detail", corps)
+
+
 def titre(md):
     return re.match(r"# (.*)", md).group(1).split(" (")[0].split(" : ")[0].split(", ")[0].split(" — ")[0]
 
@@ -157,7 +222,7 @@ def main(dest, lang="en"):
     pages += [(n[:-3], open(os.path.join(chapitres, n), encoding="utf-8").read()) for n in noms]
     nav, sections = [], []
     for slug, md in pages:
-        md = sans_dates(md) if lang == "fr" else md
+        md = avec_fiche(sans_dates(md) if lang == "fr" else md, slug, lang)
         nav.append('<a href="#%s" data-vue="%s">%s</a>' % (slug, slug, html.escape(titre(md))))
         sections.append('<section class="chapitre" id="vue-%s" data-vue="%s">\n%s\n</section>' % (slug, slug, convert(md, slug)))
     page = open(os.path.join(ICI, "guide_gabarit.html"), encoding="utf-8").read()

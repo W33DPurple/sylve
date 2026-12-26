@@ -1,6 +1,6 @@
 # SOURCE — the voice
 
-**What it is.** SOURCE makes the rack talk, sing and sound like a choir. Four voices (Engine, its own first), two at a time with SON 1 and SON 2. Built on CANOPÉE (sequencer, arpeggio, patterns, FREEZE, MOD, inserts, sends). **By genre**: "tekno free party" said by a toy, the goa vocoder, the psychill choir, the voice that counts before the drop.
+**What it is.** SOURCE makes the rack talk, sing and sound like a choir. Four voices (Engine, its own first), two at a time with SOUND 1 and SOUND 2. Built on CANOPÉE (sequencer, arpeggio, patterns, FREEZE, MOD, inserts, sends). **By genre**: "tekno free party" said by a toy, the goa vocoder, the psychill choir, the voice that counts before the drop.
 
 **At the start**: empty; Shift + New, Browse, or Engine. **Sound** slot (SOURCE 1): each notch draws a sound from the engine for the style (`DRAW >`).
 
@@ -18,7 +18,7 @@
 
 **Note**: rows 1-7 = keyboard. **Hold row 8**: AAH, OOH, ROBOT (no effect on VP-330), OCT+, WHISPER, FREEZE, STUTTER, TALK (the next word without a key); Shift = it stays. Pressure per voice (with Core's Poly aftertouch option). Strip = VOWEL (VP-330), aah > ooh (CHOIR), FORMANT (SPEAK), DRY (HARMO). Encoders = the engine's first settings.
 
-**Device**: CANOPÉE's common pages; the voices' pages in SOURCE, FILTRE (filter), AMPLI (amp) and their own tab:
+**Device**: CANOPÉE's common pages; the voices' pages in SOURCE, FILTER, AMP and their own tab:
 
 | Voice / page                       | Encoders                                                                                                                             |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -31,7 +31,7 @@
 
 **With the others**: under CHANT, it sings its melody (SPEAK: one word per note); the vocoder takes CANOPÉE as CARRIER while SPEAK talks; MOD and SÈVE can listen to it.
 
-**What comes from CANOPÉE** (same module): **Record** writes the sequence (in Note as in Clip; Shift + Record = the free loop); the **layer filter** (FILTRE, last page LAYER FILTER: Model, Cutoff, Reso, KeyTrk, Env); Onde's **FILT DRIVE** page; with `Target` NOTES, Shift + New never touches the sound; a sound drawn by GEN stays at its level (`GEN: -3 LU (crests)` if it is still low). The **SEND from ATELIER** has its target **SOURCE**: the sound lands on the edited sound of the layer in hand, which switches to Onde (`ONDE: … from ATELIER`), Undo takes it back. The instrument drawn by CHANT's GEN does not touch SOURCE.
+**What comes from CANOPÉE** (same module): **Record** writes the sequence (in Note as in Clip; Shift + Record = the free loop); the **layer filter** (FILTER, last page LAYER FILTER: Model, Cutoff, Reso, KeyTrk, Env); Onde's **FILT DRIVE** page; with `Target` NOTES, Shift + New never touches the sound; a sound drawn by GEN stays at its level (`GEN: -3 LU (crests)` if it is still low). The **SEND from ATELIER** has its target **SOURCE**: the sound lands on the edited sound of the layer in hand, which switches to Onde (`ONDE: … from ATELIER`), Undo takes it back. The instrument drawn by CHANT's GEN does not touch SOURCE.
 
 **The time signature of the rack** (as on CANOPÉE): GEN, MUTATE, the chords, LOWER and +MELO write one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8), placed by role. An existing sequence keeps its length; when the time signature changes while playing, it starts again from step 1 on the bar line; at a RATE other than NORMAL, SOURCE realigns itself on the bar line.
 

@@ -184,6 +184,49 @@ struct Hit : widget::OpaqueWidget {
 	}
 };
 
+/// A family of the chain: its name = the family heard or not (Track, row 1); one
+/// of its effects = taken, again = let go (Shift + its pad).
+struct ChainHit : widget::OpaqueWidget {
+	M* module = nullptr;
+	int pos = 0;
+	Vec at = Vec(-1.f, -1.f);
+	/// The effect under `p` (0-7), -1 = the title.
+	static int cell(Vec p) {
+		int row = static_cast<int>(std::floor((p.y - (G::kFxRow0 - G::kFxRowPitch / 2.f)) / G::kFxRowPitch));
+		return p.y < G::kFxRow0 - G::kFxRowPitch / 2.f ? -1 : clamp(row, 0, 3) * 2 + (p.x >= G::kCardW / 2.f ? 1 : 0);
+	}
+	int family() const { return orage::kOrder[clamp(module->surface_->shown.order.load(std::memory_order_relaxed), 0, orage::kOrders - 1)][pos]; }
+	void onButton(const event::Button& e) override {
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && module) {
+			int k = cell(e.pos);
+			if (k < 0)
+				module->askFamily.fetch_or(1u << family(), std::memory_order_acq_rel);
+			else
+				module->surface_->editor.act(pushorage::PA_LATCH, family() * orage::kPerFamily + k);
+			e.consume(this);
+			return;
+		}
+		OpaqueWidget::onButton(e);
+	}
+	void onHover(const HoverEvent& e) override {
+		at = e.pos;
+		OpaqueWidget::onHover(e);
+	}
+	void onLeave(const LeaveEvent& e) override {
+		at = Vec(-1.f, -1.f);
+		OpaqueWidget::onLeave(e);
+	}
+	void draw(const DrawArgs& args) override {  // what a click would take
+		if (at.x < 0.f || !module)
+			return;
+		int k = cell(at);
+		if (k < 0)
+			cernes::rrect(args.vg, 4.f, 5.f, box.size.x - 8.f, 19.f, 4.f, cernes::ink(0.09f));
+		else
+			cernes::rrect(args.vg, 5.f + (k % 2) * (box.size.x / 2.f), G::kFxRow0 + G::kFxRowPitch * (k / 2) - 7.f, box.size.x / 2.f - 8.f, 14.f, 3.f, cernes::ink(0.09f));
+	}
+};
+
 // --- the live part ---------------------------------------------------------------------------
 struct OrageDisplay : widget::Widget {
 	M* module = nullptr;
@@ -622,6 +665,9 @@ const facade::Help kOrageHelp = {
 	"No cable: ORAGE is Push Core's master insert. Or cable Core's Main out into IN L/R and OUT L/R to the interface. "
 	"Or on a send of Core, no cable: menu On a send bus of Push Core = Send A > Return A (or B, C, D), SEND on",
 	{
+		"With the mouse: in the chain on the panel, a click on an effect keeps it on, another lets it go; a click on the title of a box "
+		"is its whole family. Below the tabs: GEN writes the transition of the slot shown, MODEL chooses its shape (BUILD, CUT, BREAKDOWN, "
+		"FADE, or GEN in a style); it plays from the next bar. SLOTS: a slot written plays, an empty one offers the same choices.",
 		"Note: rows 3-8 of pads (from the bottom) are 48 effects, a family a row: filters, repeats, space, destroy, risers, cuts. "
 		"Hold = on, let go = off; Shift + pad = latched. Press harder = deeper; hit harder = it comes in faster. Several at once "
 		"run in a fixed order, shown on the display and on the panel. The bottom line of the display names the eight pads of the row "
@@ -647,8 +693,8 @@ const facade::Help kOrageHelp = {
 		"a line, hold + encoder 2 = the level. Row = the eight tabs of Device; Left / Right = the pages, Fixed Length + a pad = the "
 		"length, Delete + a lane pad = CLR LANE, Delete + a slot = CLEAR, Shift + a slot = PLAY, + COURBES 4 = LAND.",
 		"Track = the families: a column each, row 1 mute, row 2 solo, rows 3-8 the level; column 7 the transition sounds, 8 TENSION. "
-		"Device = the eight tabs (SOURCE the effect selected, FILTRE filters and kills, AMPLI destroy and dynamics, FX the spaces, "
-		"MOD its LFO, PAS the repeats, MACHINE settings / families / chain, + TRANSIT the slot, Clip's tools and the risers). "
+		"Device = the eight tabs (SOURCE the effect selected, FILTER filters and kills, AMP destroy and dynamics, FX the spaces, "
+		"MOD its LFO, SEQ the repeats, MACHINE settings / families / chain, + TRANSIT the slot, Clip's tools and the risers). "
 		"Add Effect = FX.",
 		"Scene buttons: eight ORAGE scenes (the whole machine). Tap = on the next bar (Shift = now), hold = store (empty, or the one that plays), Delete = clear, "
 		"Duplicate = the scene that plays copied there. Session moves them with the rack. Undo = sixteen levels, Shift + Undo = redo. "
@@ -662,8 +708,8 @@ const facade::Help kOrageHelp = {
 		facade::kEditorHelp,
 		facade::kInitHelp,
 		"ORAGE's editor (left, under the chain): SOURCE = the effect selected (Effect chooses it; the last pad played too), its four controls, its "
-		"family's level, BASE, QUANT, RESET; FILTRE / AMPLI / FX / PAS = the 48 effects two by two (scroll: wheel, arrows), LP and HP as "
-		"curves; AMPLI 1 = the family levels, SEND, BYPASS; MOD = the LFO of the effect selected (drag its crest), CV IN, CV OUT; "
+		"family's level, BASE, QUANT, RESET; FILTER / AMP / FX / SEQ = the 48 effects two by two (scroll: wheel, arrows), LP and HP as "
+		"curves; AMP 1 = the family levels, SEND, BYPASS; MOD = the LFO of the effect selected (drag its crest), CV IN, CV OUT; "
 		"MACHINE = ENERGY, MORPH, TRANS, TRANS AMT, CEILING, ORDER, RACK NRG, HOLD and the families on / SOLO; + COURBES = the slot "
 		"edited (slot, stretch, depth, land, lane), PLAY LAND LEN -/+ CLR LANE CLEAR SLOTS. The bar: UNDO REDO UNLATCH TAILS, LATCH "
 		"(the effect selected), FX (latch any effect), PRESET, USER. Scenes: click = next bar, Shift + click = now, held = store (if empty, or it plays), right "
@@ -681,10 +727,14 @@ const facade::Help kOrageHelp = {
 // --- the editor of the panel (facades/Editor.hpp) -------------------------------------------
 /// The buttons of the Push on ORAGE (pushorage::PanelAction): the bar, SOURCE,
 /// MACHINE (the families, the pads of Track) and + COURBES (the row of Clip).
-enum OrageMenu { OM_FX = 1000, OM_PRESET, OM_USER, OM_SLOTS };
+enum OrageMenu { OM_FX = 1000, OM_PRESET, OM_USER, OM_SLOTS, OM_MODEL };
 const facade::EditorButton kOrageButtons[] = {
 	{"UNDO", "Undo (sixteen levels)", 0, facade::EB_UNDO, -1, 0, false},
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
+	// A transition written, then played: in the bar, a mouse finds them at once.
+	{"GEN", "GEN: a transition written into the slot edited; it plays from the next bar (Shift + New)", pushorage::PA_SLOT_GEN, facade::EB_BUTTON, -1, 0, false},
+	{"MODEL", "The slot edited filled with BUILD, CUT, BREAKDOWN or FADE, or a GEN in a style; it plays from the next bar", OM_MODEL, facade::EB_MENU, -1, 0, false},
+	{"SLOTS", "The sixteen transitions: one plays from the next bar", OM_SLOTS, facade::EB_MENU, -1, 0, false},
 	{"UNLATCH", "Every latched effect off (UNLATCH)", pushorage::PA_UNLATCH, facade::EB_BUTTON, -1, 0, false},
 	{"TAILS", "The tails of the spaces cut (TAILS)", pushorage::PA_TAILS, facade::EB_BUTTON, -1, 0, false},
 	{"LATCH", "The effect selected latched / off (Shift + its pad)", pushorage::PA_LATCH, facade::EB_TOGGLE, -1, -1, false},
@@ -716,8 +766,20 @@ const facade::EditorButton kOrageButtons[] = {
 	{"LEN +", "A bar more (LEN +)", pushorage::PA_LEN_UP, facade::EB_BUTTON, core::TAB_PLUS, 0, false},
 	{"CLR LANE", "The lane drawn cleared (CLR LANE)", pushorage::PA_LANE_CLEAR, facade::EB_BUTTON, core::TAB_PLUS, 0, false},
 	{"CLEAR", "The slot cleared (CLEAR)", pushorage::PA_SLOT_CLEAR, facade::EB_BUTTON, core::TAB_PLUS, 0, false},
-	{"SLOTS", "The sixteen transitions: one plays from the next bar", OM_SLOTS, facade::EB_MENU, core::TAB_PLUS, 0, false},
 };
+
+/// What fills slot `i` (kSlots = the one edited): the four models, GEN, GEN in a style.
+inline void orageFillMenu(ui::Menu* menu, core::EditorLink* link, int i) {
+	static const char* const kModel[4] = {"BUILD", "CUT", "BREAKDOWN", "FADE"};
+	static const char* const kModelIs[4] = {"4 bars rising, an impact", "1 bar, its last beat silent", "4 bars closing down", "8 bars of space"};
+	for (int k = 0; k < 4; k++)
+		menu->addChild(createMenuItem(kModel[k], kModelIs[k], [link, i, k]() { link->act(pushorage::PA_SLOT_FILL, i * 256 + k + 1); }));
+	menu->addChild(createMenuItem("GEN", "another one each time", [link, i]() { link->act(pushorage::PA_SLOT_FILL, i * 256); }));
+	menu->addChild(createSubmenuItem("GEN in a style", "", [link, i](ui::Menu* sub) {
+		for (int st = 0; st < orage::styles::TS_COUNT; st++)
+			sub->addChild(createMenuItem(orage::styles::kStyleNames[st], "", [link, i, st]() { link->act(pushorage::PA_SLOT_FILL, i * 256 + 16 + st); }));
+	}));
+}
 
 inline facade::EditorConfig orageEditor(Orage* module) {
 	facade::EditorConfig c;
@@ -795,11 +857,17 @@ inline facade::EditorConfig orageEditor(Orage* module) {
 			for (int i = 0; i < n; i++)
 				menu->addChild(createMenuItem(std::string("Load ") + module->userBank_.name(i), "", [module, i]() { module->userBank_.askLoad(i); }));
 		}
+		else if (id == OM_MODEL)
+			orageFillMenu(menu, link, orage::kSlots);
 		else if (id == OM_SLOTS) {
 			pushorage::Surface* s = module->surface_.get();
 			for (int i = 0; i < orage::kSlots; i++) {
 				int bars = s->slot[i].bars;  // a glance from the UI thread, for the label only
-				menu->addChild(createCheckMenuItem(bars > 0 ? string::f("T%d  (%d bar%s)", i + 1, bars, bars > 1 ? "s" : "") : string::f("T%d  empty", i + 1), "",
+				if (bars <= 0) {  // empty: what fills it
+					menu->addChild(createSubmenuItem(string::f("T%d  empty: fill it", i + 1), "", [link, i](ui::Menu* sub) { orageFillMenu(sub, link, i); }));
+					continue;
+				}
+				menu->addChild(createCheckMenuItem(string::f("T%d  (%d bar%s)", i + 1, bars, bars > 1 ? "s" : ""), "",
 				                                   [link, i]() { return link->actionState(pushorage::PA_SLOT_TAP) == i; },
 				                                   [link, i]() { link->act(pushorage::PA_SLOT_TAP, i); }));
 			}
@@ -856,15 +924,11 @@ struct OrageWidget : ModuleWidget {
 		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(G::kRightX, G::kSceneY), Vec(8 * G::kScenePitch, G::kSceneH), 0.f,
 		                        G::kScenePitch);
 		for (int pos = 0; pos < orage::kFamilies; pos++) {
-			Hit* h = new Hit;
+			ChainHit* h = new ChainHit;
 			h->box.pos = Vec(cardX(pos), kCardTop);
 			h->box.size = Vec(G::kCardW, G::kCardH);
-			h->click = [module, pos](bool) {
-				if (!module)
-					return;
-				int order = clamp(module->surface_->shown.order.load(std::memory_order_relaxed), 0, orage::kOrders - 1);
-				module->askFamily.fetch_or(1u << orage::kOrder[order][pos], std::memory_order_acq_rel);
-			};
+			h->module = module;
+			h->pos = pos;
 			addChild(h);
 		}
 		{

@@ -6,18 +6,37 @@ POUR COMMENCER
   Il faut Windows 10 ou 11 (64 bits) et un processeur de 2013 ou plus récent (AVX2).
   Décompresse tout le dossier, puis ouvre Sylve.exe. Rien à installer.
   Windows peut prévenir que l'éditeur est inconnu (le programme n'est pas signé).
-  Pas de son : SETTINGS, première ligne, choisis ta carte.
+  Pas de son : SETTINGS, les deux premières lignes, choisis ta carte.
+  « Opened from inside its zip file » : clic droit sur le zip, Extraire tout, puis Sylve.exe dans ce dossier.
   Aucun contrôleur n'est obligatoire. Reconnus : Ableton Push 1, Novation Launch Control XL 3.
 
 TON PREMIER SON, À LA SOURIS
-  Une session neuve est vide : la lecture ne donne aucun son.
-  1. Clique FORÊT à gauche. Sur son panneau, KIT > choisis un kit avec son motif.
-  2. Espace. La batterie joue.
-  3. Clique RACINE (la basse), puis le bouton GEN de son panneau. Encore = une autre ligne.
-  4. Clique CHANT, GEN : une mélodie. CANOPÉE fait les accords : onglet PAS, puis GEN.
+  La première fois, Sylve demande. « Play something now » : batterie, basse, accords et un chant acide partent
+  ensemble, et tu tournes ce que tu veux. « Start empty » : les mêmes machines, sans rien dedans.
+  Cinq bulles montrent ensuite les commandes. Les deux reviennent par le menu de la session.
+  En partant de rien (la lecture ne donne alors aucun son) :
+  1. Clique FORÊT à gauche, puis GEN sur son panneau, puis Espace. La batterie joue.
+  2. Clique RACINE (la basse), GEN. Encore = une autre ligne. MUTATE ne change que quelques notes.
+  3. Clique CANOPÉE, GEN : des accords. CHANT, GEN : une mélodie.
+  Undo (ou Ctrl+Z) enlève ce qui ne te plaît pas. Guide-FR.html explique chaque machine.
+
+JOUER LES NOTES TOI-MÊME : L'ONGLET KEYBOARD (en bas)
+  Il joue la machine affichée, dans la gamme de la session : pas de fausse note.
+  Ordinateur : les quatre rangées de lettres et de chiffres. Flèches gauche et droite : l'octave.
+  Flèches haut et bas : quelles rangées de pads.
+  Souris : clique les pads, glisse de l'un à l'autre.
+  Clavier MIDI : branche-le, il est trouvé tout seul et joue même quand l'onglet est fermé.
+  « RECORD WHAT I PLAY » l'écrit dans le motif pendant la lecture.
+  Onglet ouvert, les lettres jouent : R, L, S, A, K et G redeviennent des raccourcis quand il est fermé.
+
+UN PROBLÈME, UNE IDÉE ?
+  Bouton FEEDBACK en haut (ou menu de la session). Écris, clique SEND : ni navigateur, ni compte.
+  Tes mots, la version et la machine affichée vont dans un formulaire Google que l'auteur lit.
+  Sylve n'envoie rien toute seule.
 
 SI TU AS VCV RACK
-  Au premier lancement, Sylve copie tes banques PushRack et ton dernier rack, s'il y en a.
+  Au premier lancement, Sylve copie tes banques PushRack, s'il y en a.
+  Ton dernier rack : menu de la session > « Import my rack from VCV Rack ».
   Rack et ses fichiers ne sont jamais modifiés. Ferme Rack avant d'ouvrir Sylve :
   un seul des deux peut tenir le Push et le XL 3.
 
@@ -26,7 +45,7 @@ A GAUCHE   une carte par machine : niveau, part d'un cœur, M, S, point rouge = 
            clic : l'afficher    clic droit : tout le reste
 AU MILIEU  le panneau de la machine, le même que dans Rack (clic droit : ses menus)
            il suit la machine choisie au Push (SETTINGS pour l'en empêcher)
-EN BAS     MIXER, SOUNDS, XL AND MACROS, RECORDING, SETTINGS
+EN BAS     MIXER, SOUNDS, XL AND MACROS, RECORDING, SETTINGS, KEYBOARD
 
 LES SESSIONS S'ENREGISTRENT TOUTES SEULES
   Fais Ctrl+S une première fois ; ensuite le fichier est réécrit chaque minute
@@ -71,12 +90,13 @@ TOUCHES
   Ctrl+S / Ctrl+O session    Ctrl+Z annuler    F11 plein écran    Ctrl+molette zoom
 
 ENCODEURS DU PUSH TROP VIFS OU TROP LENTS
-  SETTINGS > « Encoders » : 80 % au départ, 100 % = comme avant.
+  SETTINGS > « Encoders » : 80 % au départ, 100 % = toute la vitesse.
 
 SI CA CRAQUE
   SETTINGS : monte le Buffer, ou passe Internal block à 64.
 
 Fichiers : %LOCALAPPDATA%\Sylve (Sessions, Sounds, Recordings, log.txt)
+Les nouveautés, en anglais : CHANGES.txt
 Logiciel libre sous licence GNU GPL version 3, sans aucune garantie (dossier licences).
 Fait à partir du code de VCV Rack, sans lien avec VCV. Les marques d'instruments citées
 appartiennent à leurs propriétaires. ASIO est une marque de Steinberg Media Technologies GmbH.

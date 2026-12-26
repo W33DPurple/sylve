@@ -14,6 +14,7 @@
 #include "Shared.hpp"
 #ifdef PUSHRACK_APP
 #include "GestureLog.hpp"
+#include "PadAsk.hpp"
 #endif
 #include "SeedLaw.hpp"  // (corr2 melodie, M2) a seed given back by hand
 #include "SpscQueue.hpp"
@@ -3632,11 +3633,11 @@ struct PushCore : Module, VirtualPushHost {
 		int nFree = 0;
 		rackLibertyFree(dose, played, nFree);
 		if (given && nFree)
-			sessionSay("LIBERTE %d%% on %d machines  (%d FREE play %d%%)", pc, given, nFree, static_cast<int>(std::lround(played * 100.f)));
+			sessionSay("FREEDOM %d%% on %d machines  (%d FREE play %d%%)", pc, given, nFree, static_cast<int>(std::lround(played * 100.f)));
 		else if (given)
-			sessionSay("LIBERTE %d%% on %d machines", pc, given);
+			sessionSay("FREEDOM %d%% on %d machines", pc, given);
 		else
-			sessionSay("LIBERTE: no machine has it");
+			sessionSay("FREEDOM: no machine has it");
 	}
 	/// While Shift + New is held on Session: the 35 genres on rows 1-5 (the
 	/// style of the rack lit), the 8 last GEN on row 8, their names.
@@ -3708,7 +3709,7 @@ struct PushCore : Module, VirtualPushHost {
 			if (lib >= 0.f && nFree)
 				std::snprintf(buf, sizeof(buf), "LIB %d%% FREE %d%%", static_cast<int>(std::lround(lib * 100.f)), static_cast<int>(std::lround(played * 100.f)));
 			else if (lib >= 0.f)
-				std::snprintf(buf, sizeof(buf), "enc8 LIBERTE %d%%", static_cast<int>(std::lround(lib * 100.f)));
+				std::snprintf(buf, sizeof(buf), "enc8 FREEDOM %d%%", static_cast<int>(std::lround(lib * 100.f)));
 			sessionCanvas_.setBlock(0, 3, lib >= 0.f ? buf : "scene+Shift+New=GEN");
 		}
 	}
@@ -5849,6 +5850,30 @@ struct PushCore : Module, VirtualPushHost {
 
 	// --- (lot 0612) the LAUNCH CONTROL XL (core/LaunchXl.hpp) -------------------------------
 #ifdef PUSHRACK_APP
+	/// (app) Audio thread: a pad played without a Push. The machine it is for takes
+	/// the pads first, on its page of notes; a release moves nothing.
+	int64_t appNoteAt_ = -1;  // Note pressed for it: what the machine shows follows a little later
+	void appPad(const appcore::PadAsk& q, int64_t frame, float rate) {
+		if (q.e.type != PushEvent::Type::PadUp && q.e.type != PushEvent::Type::ChannelPressure) {
+			Instrument* inst = byId(q.machine);
+			const bool moves = inst && inst != focused_;
+			if (pages_.page != Overlay::None)
+				closePage();
+			if (moves)
+				setFocus(inst);
+			if (focused_ && (moves || q.notes) && (moves || appNoteAt_ < 0 || frame - appNoteAt_ > int64_t(0.25f * rate) || frame < appNoteAt_)) {
+				const Canvas& fc = focused_->frontCanvas();
+				const Led clip = fc.buttons[static_cast<uint8_t>(push::Button::Clip)], track = fc.buttons[static_cast<uint8_t>(push::Button::Track)];
+				if (clip == Led::Full || clip == Led::Blink || track == Led::Full) {
+					takeEvent(PushEvent::buttonPress(push::Button::Note, true));
+					takeEvent(PushEvent::buttonPress(push::Button::Note, false));
+					appNoteAt_ = frame;
+				}
+			}
+		}
+		if (q.e.type != PushEvent::Type::None)
+			takeEvent(q.e);
+	}
 	/// (app) Audio thread: one ask of the XL's page, by the XL's own gestures.
 	void xlAppAsk(const XlAsk& q) {
 		core::MacroBus& bus = core::MacroBus::get();
@@ -13382,6 +13407,11 @@ struct PushCore : Module, VirtualPushHost {
 		PushEvent e;
 		while (uiEvents_.pop(e))
 			takeEvent(e);
+#ifdef PUSHRACK_APP
+		if (isPrimary())
+			for (appcore::PadAsk q; appcore::nextPad(args.frame, q);)
+				appPad(q, args.frame, args.sampleRate);
+#endif
 		stripsFollow();  // (corrjeu) a machine changed channel: its strip with it
 		xlProcess(args);  // (lot 0612) the Launch Control XL
 

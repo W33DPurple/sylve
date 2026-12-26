@@ -8,7 +8,7 @@
 
 ## The buttons
 
-**Note (and Clip)**: row 1 = tools: 1 CUT, 2 EQ, 3 GLUE, 4 LIMIT (in / out of circuit), 5 MONO, 6 BASSES (bass only, below 150 Hz), 7 RESET (Shift = LEARN), 8 A/B (the sound before, at the same volume; **Shift + A/B = DELTA**, toggle with a badge, switched off when you change machine). BASSES and A/B: tap = toggle, long press = as long as you press. Rows 2-8 = meter: 1 input peak, 2-3 output L / R, 4 glue reduction, 5 limiter reduction, 6 momentary, 7 short term, 8 integrated (row 7 green = the target, 8 red = too loud; tap a pad = its value). Encoders: Target, LoCut, HiCut, Glue, Air, **`Push`** (louder, not dirtier), Ceiling, Output; finger resting on an encoder = the screen says what sets the level. Strip = ENERGY. Record, Repeat, Accent, Octave, In, Out: nothing.
+**Note (and Clip)**: row 1 = tools: 1 CUT, 2 EQ, 3 GLUE, 4 LIMIT (in / out of circuit), 5 MONO, 6 LOWS (bass only, below 150 Hz), 7 RESET (Shift = LEARN), 8 A/B (the sound before, at the same volume; **Shift + A/B = DELTA**, toggle with a badge, switched off when you change machine). LOWS and A/B: tap = toggle, long press = as long as you press. Rows 2-8 = meter: 1 input peak, 2-3 output L / R, 4 glue reduction, 5 limiter reduction, 6 momentary, 7 short term, 8 integrated (row 7 green = the target, 8 red = too loud; tap a pad = its value). Encoders: Target, LoCut, HiCut, Glue, Air, **`Push`** (louder, not dirtier), Ceiling, Output; finger resting on an encoder = the screen says what sets the level. Strip = ENERGY. Record, Repeat, Accent, Octave, In, Out: nothing.
 
 **Track**: the 8 settings as faders.
 
@@ -25,7 +25,7 @@
 | ENERGY | ENERGY, >Glue, >Air, `>Push`, >Width |
 | GEN | 1 Style, 8 Mutate |
 | LIMIT 1/3, 2/3, 3/3 | Limiter, `Push`, LimLevel, Recover, Safety, Ceiling, Target, Output; Next, Bars; Safety, Ceiling, CeilType, CeilRel, Clip, Circuit |
-| +MESURE (metering) | MOMENT, SHORT, INTEGR, TRUE PK, GLUE GR, LIM GR, Target, A/BMatch |
+| +METER | MOMENT, SHORT, INTEGR, TRUE PK, GLUE GR, LIM GR, Target, A/BMatch |
 
 **Bus, widths, dynamic EQ and circuit.** **GLUE 3/3 BUS**: Glue Md (GLUE 1/3, encoder 4) on **VCA** = an SSL-style bus compressor in place of the LA-2A: BusThr (−30 to 0 dBFS), Ratio 2:1 / 4:1 / 10:1, Attack 0.1 to 30 ms, Release 0.1 to 1.2 s or auto. You hear the fast glue of techno, the clean pumping of house. **INPUT 5-8**: WidLow and WidHigh (width of the lows and of the highs) and their crossover frequencies (WidLoX 120-500 Hz, WidHiX 2.5-10 kHz); WidLow at 0 % = lows in the center, WidHigh above 100 % = air on the sides. **EQ 2/2 4-6**: a dynamic EQ (DynFreq 2 to 6.5 kHz, DynThr, DynDepth 0 to 9 dB; 0 = out of circuit): the band only drops when it gets harsh. **LIMIT 3/3, encoder 6 Circuit**: clean, tube, tape or clip before the limiter.
 
@@ -50,14 +50,14 @@ Before you start: a rack that is playing, Play.
 3. **Compare.** Long press on A/B. _Expected:_ the original sound at the same volume.
 4. **Other masters.** Scenes 2 to 7.
 5. **Switch off a stage.** Pads 1-4.
-6. **Listening modes.** MONO, BASSES.
+6. **Listening modes.** MONO, LOWS.
 7. **Push.** Encoder 6 `Push`.
 8. **Sculpt.** LoCut, Air, Glue.
 9. **Pumping kick.** PeakRed 45 %, SC HP 120 Hz.
 10. **Equalizer.** LowGain +4, HighGain +2, LoShape shelf.
 11. **Width.** Width 130 % / 80 %, MonoBass 120 Hz (Track or INPUT).
 12. **Ceiling.** Clip +1.5 dB; CeilType.
-13. **Measure.** RESET, one minute, +MESURE.
+13. **Measure.** RESET, one minute, +METER.
 14. **ENERGY.** Strip.
 15. **Keep.** Hold scene. _Expected:_ `stored`, the star disappears.
 16. **Chain.** Hold scene 3 + scene 1.
@@ -74,7 +74,7 @@ Before you start: a rack that is playing, Play.
 27. **TECHNO and MENTAL.** Hold New + ►, pads 7 and 8. _Expected:_ `GEN TECHNO…`, `GEN MENTAL…`.
 28. **Page 3 and the rack.** Hold New + ► ►, pads 1-3; then Session, PSYCHILL pad, scene + Shift + New, FULL-ON pad, scene + Shift + New. _Expected:_ `GEN ACIDCORE…`; the master goes from about −16 to −10 LUFS.
 29. **MULTI.** GLUE 2/3. _Expected:_ the multiband; column 4 moves.
-30. **BASSES as a toggle.** Tap BASSES, then again. _Expected:_ stays on until the 2nd tap.
+30. **LOWS as a toggle.** Tap LOWS, then again. _Expected:_ stays on until the 2nd tap.
 31. **DELTA switched off.** DELTA on, go to FORÊT. _Expected:_ DELTA turns off.
 32. **VCA bus.** GLUE 1/3 Glue Md VCA, then GLUE 3/3: Ratio 4:1, Attack 10 ms, Release auto. _Expected:_ the kick pumps more clearly than with the LA-2A; column 4 moves on the beat.
 33. **Width per band.** INPUT: WidLow 0 %, WidHigh 150 %. _Expected:_ lows in the center, highs wider.

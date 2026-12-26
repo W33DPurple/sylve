@@ -153,10 +153,10 @@ struct Canopee : Instrument {
 		configOutput(LEFT_OUTPUT, "OUT L: both layers, after their effects");
 		configOutput(RIGHT_OUTPUT, "OUT R");
 		// SON 1 / SON 2 (2026-11-04): the jacks keep their ids (a patch keeps its cables).
-		configOutput(UPPER_L_OUTPUT, "S1 L: SON 1 alone (before the balance; in MORPH, SON 1 and SON 2 mixed) (connected, it leaves the mix)");
-		configOutput(UPPER_R_OUTPUT, "S1 R (connected, SON 1 leaves the mix)");
-		configOutput(LOWER_L_OUTPUT, "S2 L: SON 2 alone (before the balance; silent in MORPH) (connected, it leaves the mix)");
-		configOutput(LOWER_R_OUTPUT, "S2 R (connected, SON 2 leaves the mix)");
+		configOutput(UPPER_L_OUTPUT, "S1 L: SOUND 1 alone (before the balance; in MORPH, SOUND 1 and SOUND 2 mixed) (connected, it leaves the mix)");
+		configOutput(UPPER_R_OUTPUT, "S1 R (connected, SOUND 1 leaves the mix)");
+		configOutput(LOWER_L_OUTPUT, "S2 L: SOUND 2 alone (before the balance; silent in MORPH) (connected, it leaves the mix)");
+		configOutput(LOWER_R_OUTPUT, "S2 R (connected, SOUND 2 leaves the mix)");
 		// The assignable jacks (core/ModIn.hpp): the target by right click on the
 		// jack (or its label), or at the Push (Device > MOD 2/3 CV IN, 3/3 CV OUT).
 		for (int i = 0; i < core::kModIns; i++) {
@@ -165,8 +165,8 @@ struct Canopee : Instrument {
 			configInput(MOD_INPUT + i, string::f("MOD %d: adds to the setting chosen (right click on the jack), without moving its knob", i + 1));
 		}
 		configInput(GEN_INPUT,
-		            "GEN IN: a rising edge (above 1 V) = Shift + New, a GEN of the line edited as the page PAS GEN says (Target, "
-		            "Keep...); on Core's bar when the sequence plays (PAS CHAIN, Trig = BAR), or at once (Trig = NOW)");
+		            "GEN IN: a rising edge (above 1 V) = Shift + New, a GEN of the line edited as the page SEQ GEN says (Target, "
+		            "Keep...); on Core's bar when the sequence plays (SEQ CHAIN, Trig = BAR), or at once (Trig = NOW)");
 		configInput(MUTATE_INPUT,
 		            "MUTATE IN: a rising edge (above 1 V) = New, a variation of the Mutate amount; Mode ANCHOR from the anchor, "
 		            "DRIFT from the variation before (Delete + New = back home); on the bar or at once, as Trig says. Triggers "
@@ -437,7 +437,7 @@ struct Canopee : Instrument {
 	static constexpr int kTwinFxSend = 1, kTwinFxInsert = 2;
 	int twinSubs(int t, char* pageName, int sub, size_t nameSize) const override {
 		if (pageName && nameSize)
-			std::snprintf(pageName, nameSize, "%s", t == 0 ? "FILTRE" : t == 1 ? "AMPLI" : t == 2 ? (sub == kTwinFxSend ? core::kSendDuckPageName : sub == kTwinFxInsert ? "INSERT" : "FX") : "");
+			std::snprintf(pageName, nameSize, "%s", t == 0 ? "FILTER" : t == 1 ? "AMP" : t == 2 ? (sub == kTwinFxSend ? core::kSendDuckPageName : sub == kTwinFxInsert ? "INSERT" : "FX") : "");
 		return t == 2 ? 3 : (t >= 0 && t < core::kTwinTabs ? 1 : 0);
 	}
 	bool twinCell(int t, int sub, int enc, core::TwinCell& cell) const override {

@@ -1490,7 +1490,7 @@ struct Foret : Instrument {
 		switch (tab) {
 			case core::TAB_FX: return "FX|TRKINS|INS 2|DYN|OWN EC|OWN RV|RV/EC/DK";  // (fx2) FORET's own echo and reverb, in FX ("5 OWN EC": 8 characters)
 			case core::TAB_MOD: return "LFO|PRESS|CV IN|CV OUT";
-			case core::TAB_PAS: return "PAS|GEN|EUCLID|STEP";
+			case core::TAB_PAS: return "SEQ|GEN|EUCLID|STEP";
 			case core::TAB_MACHINE: return "MAIN|MST IN|MSTIN2|SCALE";  // (fx2) ECHRVB, ECH+RV went to FX
 			default: return nullptr;
 		}

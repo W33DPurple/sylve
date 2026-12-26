@@ -116,26 +116,26 @@ struct AtelierDisplay : widget::Widget {
 };
 
 const facade::Help kAtelierHelp = {
-	"ATELIER: one sound of ONDE, made (GEN), moved (MUTATE), thrown (LIBERTE), shaped page by page, drawn on the pads, "
+	"ATELIER: one sound of ONDE, made (GEN), moved (MUTATE), thrown (FREEDOM), shaped page by page, drawn on the pads, "
 	"sequenced, sent to the ONDE of the other machines, rendered into a sample.",
 	"Push Core hears it with no cable; OUT L / R for a mixer.",
 	{
 		"New = MUTATE (its amount: +ATELIER encoder 3); Shift + New = GEN in the style and family of +ATELIER (encoders 1, 2); "
-		"Delete + New = back to the anchor (the last GEN, LIBERTE, INIT or sound loaded); LIBERTE (anything, every option more likely): its button of the lower row. Undo: 16 levels; Shift + Undo = Redo. +ATELIER encoder 4 = "
-		"the history: each GEN, MUTATE and LIBERTE replayed (the same seed, the same sound).",
-		"The settings of GEN, chosen before it: Shift + the GEN button (lower row, no page up) or +ATELIER 2/4. Encoder 8 alone = LIBERTE "
+		"Delete + New = back to the anchor (the last GEN, FREEDOM, INIT or sound loaded); FREEDOM (anything, every option more likely): its button of the lower row. Undo: 16 levels; Shift + Undo = Redo. +ATELIER encoder 4 = "
+		"the history: each GEN, MUTATE and FREEDOM replayed (the same seed, the same sound).",
+		"The settings of GEN, chosen before it: Shift + the GEN button (lower row, no page up) or +ATELIER 2/4. Encoder 8 alone = FREEDOM "
 		"(Shift + New held + encoder 8 works too); 1 Mod (0 = no link, 200 = twice as many, deeper), 2 Speed of the LFOs, 3 Length, "
 		"4 Bright, 5 Dirt, 6 Rich, 7 FX (0 = none, 200 = twice as many). 5 % a detent, Shift 1 %. At normal and 100 %, GEN as ever. "
-		"Shift + New draws, the page stays up. +ATELIER 3/4 KEEP: OSC, FILTER, ENV, MOD, FX stay as they are through GEN and LIBERTE.",
+		"Shift + New draws, the page stays up. +ATELIER 3/4 KEEP: OSC, FILTER, ENV, MOD, FX stay as they are through GEN and FREEDOM.",
 		"INIT, to make a sound by hand from nothing: Delete + Browse, or Delete + the GEN button (lower row, no page up). One pure saw, no filter, no link, no effect; "
 		"the locks of the pattern playing go too (its notes stay); the tables USER and DRAWN and the settings of GEN stay. One Undo takes it all back. "
 		"The jacks MOD 1-4 and the routes stay plugged: the display counts them.",
 		"Record (the clock running) = the pads write the pattern that plays: the nearest step, velocity, length, chords of four; again = off; one Undo "
 		"a take. Double = the pattern twice as long, copied (up to 64 steps). In SEQ, Duplicate held + a step + another = the first copied there with "
 		"its locks. Shift + the encoder of Table, Tbl B, Dest or Filter = the next group of the list.",
-		"Device: SOURCE (OSC, UNI: In / Out = the oscillator; SUB NOISE, FOLD, MORPH, OSC MORE, GEN TABLES, USER), FILTRE (RACINE's "
-		"circuits among the types), AMPLI (ENV 1-4), FX (six effects: encoders 1-6 the effect of each, one after the other; "
-		"Shift = a family at a time; Delete = the slot emptied; 7 = FX MIX; 2/8 the mix of each; 3/8-8/8 the settings of effect 1-6), MOD (MATRIX, VLFO: In / Out or encoder 8 = which of the eight, MOD, MOD 2, CV IN, CV OUT), PAS (the sequencer), CURVES (A and B), +ATELIER.",
+		"Device: SOURCE (OSC, UNI: In / Out = the oscillator; SUB NOISE, FOLD, MORPH, OSC MORE, GEN TABLES, USER), FILTER (RACINE's "
+		"circuits among the types), AMP (ENV 1-4), FX (six effects: encoders 1-6 the effect of each, one after the other; "
+		"Shift = a family at a time; Delete = the slot emptied; 7 = FX MIX; 2/8 the mix of each; 3/8-8/8 the settings of effect 1-6), MOD (MATRIX, VLFO: In / Out or encoder 8 = which of the eight, MOD, MOD 2, CV IN, CV OUT), SEQ (the sequencer), CURVES (A and B), +ATELIER.",
 		"The scene buttons: a short tap = the pattern 1-8 of the rack's page and its sound (at the end of the one playing; stopped: now); Delete + scene "
 		"empties it, Duplicate + scene copies the one playing there, Duplicate + scene + scene the first into the second.",
 		"A link: hold a scene button (VLFO 1-4, ENV 2, ENV 3, VEL, SND M1; with Shift: VLFO 5-8, ENV 4, RANDOM, NOTE, RND NOTE) and "
@@ -143,7 +143,7 @@ const facade::Help kAtelierHelp = {
 		"Delete + the encoder of any setting = every link onto it deleted; the setting does not move.",
 		"Lower row (no page up): PLAY (the pads a keyboard in Core's key), SEQ (rows 8-5 the steps, rows 4-1 the keyboard: a step "
 		"held + keys = its notes, + encoders 1-4 = NOTE VEL GATE PROB; a short tap on a full step clears it), DRAW (the curve: a "
-		"column a point; DRAW again = CURVE B; Left / Right = points 1-8 / 9-16), GEN, MUTATE, LIBERTE, SEND (to the machine of "
+		"column a point; DRAW again = CURVE B; Left / Right = points 1-8 / 9-16), GEN, MUTATE, FREEDOM, SEND (to the machine of "
 		"+ATELIER encoder 5: the machines take it once merged), RENDER (a WAV of the note of encoder 6, as long as encoder 7, in "
 		"<Rack user folder>/PushRack/atelier/, for GRAINE, FORET SAMPLE, RECOLTE).",
 		"MOD IN 1-4: a cable moves the setting chosen (right click on the jack, or MOD:CV IN: encoders 1-4 the target, "
@@ -159,7 +159,7 @@ const facade::Help kAtelierHelp = {
 const facade::EditorButton kAtelierButtons[] = {
 	{"GEN", "A new sound in the style and family of +ATELIER (Shift + New)", pushatelier::PA_GEN, facade::EB_BUTTON, -1, 0, false},
 	{"MUTATE", "The sound moved, by the amount of +ATELIER (New)", pushatelier::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
-	{"LIBERTE", "Anything: a family and a style thrown (LIBERTE, lower row)", pushatelier::PA_LIBERTE, facade::EB_BUTTON, -1, 0, false},
+	{"FREEDOM", "Anything: a family and a style thrown (FREEDOM, lower row)", pushatelier::PA_LIBERTE, facade::EB_BUTTON, -1, 0, false},
 	{"SEND", "The sound to the ONDE of the machine of +ATELIER", pushatelier::PA_SEND, facade::EB_BUTTON, -1, 0, false},
 	{"RENDER", "A WAV of the note and length of +ATELIER", pushatelier::PA_RENDER, facade::EB_BUTTON, -1, 0, false},
 	{"UNDO", "Undo (16 levels)", 0, facade::EB_UNDO, -1, 0, false},
@@ -277,7 +277,7 @@ inline facade::EditorConfig atelierEditor(Atelier* module) {
 		};
 		const std::function<void(int, float)> send = set;
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createSubmenuItem(string::f("Drive type F%d (FILTRE > DRIVE)", f + 1), name(static_cast<int>(std::lround(e->v[dp]))), [=](ui::Menu* sub) {
+		menu->addChild(createSubmenuItem(string::f("Drive type F%d (FILTER > DRIVE)", f + 1), name(static_cast<int>(std::lround(e->v[dp]))), [=](ui::Menu* sub) {
 			for (int i = 0; i < onde::kDrivePlaces; i++)
 				sub->addChild(createCheckMenuItem(name(i), i & 1 ? "after the filter" : "before the filter",
 				                                  [=]() { return static_cast<int>(std::lround(e->v[dp])) == i; },
@@ -363,7 +363,7 @@ struct AtelierWidget : ModuleWidget {
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [link]() { return link->follow.load(); },
 		                                  [link](bool on) { link->follow.store(on); }));
 		menu->addChild(new MenuSeparator);
-		static const char* const kAsk[6] = {"GEN (Shift + New)", "MUTATE (New)", "LIBERTE (lower row)", "SEND to the machines", "RENDER a WAV",
+		static const char* const kAsk[6] = {"GEN (Shift + New)", "MUTATE (New)", "FREEDOM (lower row)", "SEND to the machines", "RENDER a WAV",
 		                                     "INIT: one saw, no filter, no link, no FX (Delete + GEN)"};
 		for (int i = 0; i < 6; i++)
 			menu->addChild(createMenuItem(kAsk[i], "", [mod, i]() { mod->askAction.store(i, std::memory_order_release); }));

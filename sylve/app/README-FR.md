@@ -1,40 +1,51 @@
 # Sylve
 
-Une application Windows pour jouer de la musique électronique en direct : 21 machines (boîte à rythmes, basse, accords,
-mélodie, drones, sampler, effets de master, modulation, image…) réglées sur la même horloge et la même gamme, un mixeur,
-des scènes, un arrangement qui retient ce qui vient d'être joué, et l'enregistrement machine par machine.
+**Une pièce pleine de machines, dans une seule appli Windows gratuite.** Batterie, basse, accords, mélodie, bourdons, sampler, effets sur le mélange, modulation et images : 21 machines qui jouent ensemble, sur une seule horloge et une seule gamme.
 
-Elle se joue à la souris, à l'**Ableton Push 1** et à la **Novation Launch Control XL 3**. Aucun contrôleur n'est obligatoire.
+On y joue comme sur du matériel : les machines ont leurs boutons, leurs motifs et leurs scènes, et on construit le morceau en direct, à la main, avec un Ableton Push 1, une Launch Control XL 3, ou simplement la souris.
 
-_In English: a standalone live electronic-music instrument for Windows, played with the mouse or an Ableton Push 1.
-The interface and the guide are in French. Free software, GPLv3._
+![Sylve avec une session qui joue](images/sylve.png)
 
-## Installer
+### [Télécharger Sylve pour Windows](https://github.com/W33DPurple/sylve/releases/latest)
 
-1. Télécharger `Sylve-1.0-windows.zip` et le décompresser en entier.
-2. Ouvrir `Sylve.exe`. Rien d'autre à installer.
-3. Pas de son ? `RÉGLAGES`, première ligne : choisir la carte.
+Prendre le fichier qui finit par `-windows.zip`. Gratuit, code ouvert, sans compte, rien à installer.
 
-Il faut Windows 10 ou 11 en 64 bits et un processeur avec AVX2 (Intel de 2013, AMD de 2015, ou plus récent). Le programme
-n'est pas signé : Windows peut afficher un avertissement. `SHA256.txt` permet de vérifier le fichier téléchargé.
+[Voir et écouter](https://www.youtube.com/@sylvemachines) · [Read in English](../README.md)
 
-- `LISEZMOI-FR.txt` : l'essentiel en une page.
-- `Guide.html` : chaque machine, ses pages et ses gestes.
+L'appli est en anglais. Le dossier contient le guide en français (`Guide-FR.html`) et une notice d'une page (`LISEZMOI-FR.txt`).
 
-Les sessions, les sons et les enregistrements vont dans `%LOCALAPPDATA%\Sylve`. Pour tout désinstaller : supprimer le dossier
-de Sylve et celui-là. Sylve n'envoie rien sur Internet ; seule la synchronisation Ableton Link, éteinte au départ, parle au réseau local.
+## Le premier son, en une minute
 
-## Compiler
+1. Décompresser tout le dossier et ouvrir `Sylve.exe`.
+2. Cliquer **FORÊT** à gauche, puis **KIT** > **Kit + pattern**, et en choisir un.
+3. Appuyer sur **Espace**. La batterie joue.
+4. Cliquer **RACINE**, puis **GEN** : une ligne de basse. GEN encore pour une autre.
+5. Cliquer **CANOPÉE**, puis **GEN** : des accords. Puis **CHANT**, **GEN** : une mélodie par-dessus.
 
-Voir `app/BUILDING.md`. `Sylve-1.0-sources.zip` contient les sources qui correspondent exactement au programme publié.
+Ensuite, couper quelque chose, attendre huit mesures, le rendre. C'est déjà du live.
 
-## Licence
+Pas de son ? `SETTINGS`, première ligne : choisir la carte son. Le guide commence par dix leçons courtes, faites pour la souris, et consacre un chapitre à chaque machine : comment commencer, et quelques essais à faire.
 
-GNU GPL version 3, sans aucune garantie. Sylve est faite à partir du code de
-[VCV Rack](https://github.com/VCVRack/Rack) 2.6.6 (GPLv3, © 2016-2023 VCV), modifié ; elle n'est ni faite ni approuvée par VCV.
-Aucun dessin de VCV n'est inclus : les panneaux, les boutons et les prises sont ceux de Sylve. Toutes les licences des
-parties reprises sont dans le dossier `licences`.
+## Si Windows affiche un avertissement bleu
 
-Les sons fournis sont synthétisés par nos propres outils (`tools/`) ; aucun enregistrement ni contenu de ROM d'un instrument
-n'est inclus. Les marques et noms d'instruments cités appartiennent à leurs propriétaires et ne servent qu'à dire de quoi un
-son s'inspire ; aucun de ces fabricants n'est lié à Sylve. ASIO est une marque et un logiciel de Steinberg Media Technologies GmbH.
+« Windows a protégé votre ordinateur » apparaît parce que le programme n'est pas signé : un certificat se paie chaque année, et Sylve est gratuit. Cliquer **Informations complémentaires**, puis **Exécuter quand même**. Pour vérifier avant : `SHA256.txt`, sur la page de téléchargement, permet de contrôler le fichier, et tout le code est ici.
+
+## Comment l'IA a servi
+
+Sylve est « vibe-codé » : plus d'un demi-million de lignes de C++, écrites avec Claude, le modèle d'IA d'Anthropic, sur le moteur ouvert de VCV Rack (600 000 lignes de plus avec ses bibliothèques, écrites par des gens). Je choisis ce que font les machines, je les joue sur de vrais contrôleurs et je renvoie ce qui sonne mal jusqu'à ce que ce soit juste. Les sons fournis sont synthétisés par nos propres outils.
+
+## Ce qu'il faut
+
+Windows 10 ou 11 en 64 bits et un processeur avec AVX2 (Intel depuis 2013, AMD depuis 2015). Aucun contrôleur n'est nécessaire. Sylve ne charge pas les plugins VST et n'existe pas sur Mac ni sur Linux.
+
+## Dire ce qui ne va pas
+
+Le bouton **FEEDBACK**, en haut de l'appli (ou dans le menu de session sur un petit écran), ne demande aucun compte.
+
+## Vie privée
+
+Sylve n'envoie rien d'elle-même. La fenêtre FEEDBACK envoie ce qui y est écrit, la version et la machine à l'écran vers un formulaire Google que l'auteur lit, et seulement au clic sur SEND. La synchronisation Ableton Link, éteinte au départ, parle au réseau local.
+
+Les sessions, les sons et les enregistrements sont dans `%LOCALAPPDATA%\Sylve`. Pour tout enlever : supprimer le dossier de Sylve et celui-là.
+
+Le reste (liste des machines, compilation, licence GPLv3) est dans la [version anglaise](../README.md).

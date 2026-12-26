@@ -935,7 +935,7 @@ struct Surface {
 			return false;
 		jeu[jeuTrack] = JeuSet();
 		engine.rollStop(jeuTrack);
-		guide.say("JEU %.8s cleared", names[jeuTrack]);
+		guide.say("PLAY %.8s cleared", names[jeuTrack]);
 		return true;
 	}
 	static void jeuRateText(float rate, char* out, size_t size) {
@@ -961,7 +961,7 @@ struct Surface {
 				step(j.rate, 0.f, 1.f);
 				jeuApply(t);
 				jeuRateText(j.rate, r, sizeof(r));
-				guide.say("JEU %.8s RATE %s", names[t], r);
+				guide.say("PLAY %.8s RATE %s", names[t], r);
 			} break;
 			case 1: step(j.ramp, 0.f, 1.f); jeuApply(t); break;
 			case 2: step(j.pitch, 0.f, 1.f); jeuApply(t); break;
@@ -1008,7 +1008,7 @@ struct Surface {
 		barValue(v, sizeof(v), param[fxParam(t, TF_ECHO)], false);
 		cv.setColumn(2, 7, v);
 		char b[32];
-		std::snprintf(b, sizeof(b), "JEU %d:%s", t + 1, names[t]);
+		std::snprintf(b, sizeof(b), "PLAY %d:%s", t + 1, names[t]);
 		cv.setBlock(0, 2, b);
 		cv.setBlock(0, 3, engine.rolling(t) ? "rolling" : "RATE = roll");
 	}
@@ -5437,7 +5437,7 @@ struct Surface {
 		if (style >= 0 && style < kGenStyles)
 			gen.style = static_cast<uint8_t>(style);
 		if (gen.keep == 0xFF) {
-			guide.say("GEN: all kept (PAS 2/5, row 8)");
+			guide.say("GEN: all kept (SEQ 2/5, row 8)");
 			return;
 		}
 		char what[32];
@@ -5474,7 +5474,7 @@ struct Surface {
 		if (style >= 0 && style < kGenStyles)
 			gen.style = static_cast<uint8_t>(style);
 		if (gen.keep == 0xFF) {
-			guide.say("GEN: all kept (PAS 2/5, row 8)");
+			guide.say("GEN: all kept (SEQ 2/5, row 8)");
 			return true;
 		}
 		char what[32];
@@ -6261,11 +6261,11 @@ struct Surface {
 	/// with the machine's dice and MUTATE, then the next dice.
 	void mutateKind(int kind) {
 		if (gen.keep == 0xFF) {
-			guide.say("MUTATE: all kept (PAS 2/5, row 8)");
+			guide.say("MUTATE: all kept (SEQ 2/5, row 8)");
 			return;
 		}
 		if (gen.mutate <= 0.f && kind != MF_FILL) {
-			guide.say("MUTATE 0%%: PAS 2/5, encoder 8");
+			guide.say("MUTATE 0%%: SEQ 2/5, encoder 8");
 			return;
 		}
 		mutateWith(kind, gen.mutateSeed, -1, gen.mutate, nullptr);
@@ -8340,9 +8340,9 @@ struct Surface {
 		else if (devPage == DP_TSEND)  // (ultime)
 			std::snprintf(where, sizeof(where), "FX:%s", core::kSendDuckPageName);
 		else if (devPage == DP_EUCLID || devPage == DP_GEN)
-			std::snprintf(where, sizeof(where), "%s", devPage == DP_GEN ? "PAS:GEN" : "PAS:EUCLID");
+			std::snprintf(where, sizeof(where), "%s", devPage == DP_GEN ? "SEQ:GEN" : "SEQ:EUCLID");
 		else if (devPage == DP_EUCLID2)
-			std::snprintf(where, sizeof(where), "PAS:EUCLID 2");
+			std::snprintf(where, sizeof(where), "SEQ:EUCLID 2");
 		else if (devPage == DP_SCALE)
 			std::snprintf(where, sizeof(where), "MACHINE:SCALE");
 		else if (devPage == DP_LAYS || devPage == DP_LAYM)  // (v3 couches)
@@ -8350,7 +8350,7 @@ struct Surface {
 		else if (devPage == DP_OWNECHO || devPage == DP_OWNVERB)  // (fx2) FORET's own, in FX (MACHINE 2/6, 3/6 before)
 			std::snprintf(where, sizeof(where), "%s", devPage == DP_OWNECHO ? "FX:OWN ECHO" : "FX:OWN VERB");
 		else if (devPage == DP_STEPT)  // (2026-11-04) what left the row of Clip
-			std::snprintf(where, sizeof(where), "PAS:%s", core::kStepPageName);
+			std::snprintf(where, sizeof(where), "SEQ:%s", core::kStepPageName);
 		else if (paged())
 			kTabs.title(devPage, where, sizeof(where));
 		else if (mode == MODE_STEP)
@@ -8417,7 +8417,7 @@ struct Surface {
 			if (heldAttrs()) {
 				std::snprintf(buf, sizeof(buf), "STEP %d = ATTRS", firstHeld + 1);
 				cv.setBlock(0, 2, buf);
-				cv.setBlock(0, 3, devPage == DP_STEPT ? "PAS:STEP" : "Device = locks");
+				cv.setBlock(0, 3, devPage == DP_STEPT ? "SEQ:STEP" : "Device = locks");
 			}
 			else {
 				std::snprintf(buf, sizeof(buf), "STEP %d = LOCKS", firstHeld + 1);
@@ -8690,16 +8690,16 @@ struct Surface {
 			l.setHint2("%s", core::kStepSlideLockHint);  // (lot 0812F) was: MICRO, Accent, Delete
 		}
 		else if (devPage == DP_PAS) {  // (final) CHAIN and FILL came here
-			l.setHint("PAS: LEN EUCLID ROTATE E.MODE  5-6 CHAIN Next Times  7 FILL (Shift: AUTO FILL)  8 AUTO STORE");
+			l.setHint("SEQ: LEN EUCLID ROTATE E.MODE  5-6 CHAIN Next Times  7 FILL (Shift: AUTO FILL)  8 AUTO STORE");
 			l.setHint2("Next = the scene after this one, Times = its passes  FILL right = on  LEN x2 = Fixed+Double");
 		}
 		else if (devPage == DP_EUCLID) {
-			l.setHint("EUCLIDE of the track: PULSES ROTATE SPEED ACCENTS PROB VEL FILL+");
+			l.setHint("EUCLID of the track: PULSES ROTATE SPEED ACCENTS PROB VEL FILL+");
 			l.setHint2("VEL 0 = the steps' own  PROB/VEL/ACC = the Euclid's hits  In/Out");
 		}
 		else if (devPage == DP_EUCLID2) {  // (corrjeu)
 			l.setHint("EUCLID 2, same length: PULSES ROTATE MODE  OR = both  AND = common  XOR = one of them  SUB = 1 less 2");
-			l.setHint2("joins the Euclid of PAS 3 (its PULSES above 0)  ENERGY and FILL+ move the first only");
+			l.setHint2("joins the Euclid of SEQ 3 (its PULSES above 0)  ENERGY and FILL+ move the first only");
 		}
 		else if (paged()) {
 			l.setHint("hold a step + encoder = its lock  Delete too = off  Note=back");
@@ -10798,7 +10798,7 @@ struct Surface {
 			for (int t = 0; t < kTracks; t++)
 				if (!jeu[t].rest()) {
 					if (!any)
-						s += "JEU";
+						s += "PLAY";
 					any = true;
 					std::snprintf(buf, sizeof(buf), " %d %.4f %.4f %.4f %.4f", t, static_cast<double>(jeu[t].rate), static_cast<double>(jeu[t].ramp),
 					              static_cast<double>(jeu[t].pitch), static_cast<double>(jeu[t].decay));
@@ -11041,7 +11041,7 @@ struct Surface {
 						kickKeyed[t] = static_cast<float>(std::strtod(v, nullptr));
 				}
 			}
-			else if (!std::strcmp(w, "JEU")) {  // (v2 styles rythme)
+			else if (!std::strcmp(w, "PLAY")) {  // (v2 styles rythme)
 				for (;;) {
 					q = nextWord(q, w, sizeof(w));
 					if (!w[0])
@@ -11255,7 +11255,7 @@ constexpr int T(int k) { return kTrack + soundFx(k); }
 /// before them (page 0, the machine's own: the first four controls of the
 /// voice, LEVEL, PAN, VOICE, LENGTH) is the first page of SOURCE.
 enum Tab { TAB_SOURCE, TAB_FILTRE, TAB_AMPLI, TAB_FX, TAB_MOD, TAB_PAS, TAB_MACHINE, TAB_KIT, kTabs };
-constexpr const char* kTabNames[kTabs] = {"SOURCE", "FILTRE", "AMPLI", "FX", "MOD", "PAS", "MACHINE", "KIT"};
+constexpr const char* kTabNames[kTabs] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "MACHINE", "KIT"};
 
 /// The pages as declared. Encoders 1-6 of the second SOURCE page are the
 /// selected voice's controls beyond its fourth, and the names of KIT are the
@@ -11267,12 +11267,12 @@ constexpr DevicePage kPages[] = {
 		{kTrack + TP_X3, "Ctrl 7", DEV_PERCENT, nullptr}, {kTrack + TP_X4, "Ctrl 8", DEV_PERCENT, nullptr},
 		{kTrack + TP_X5, "Ctrl 9", DEV_PERCENT, nullptr}, {kTrack + TP_X6, "Ctrl 10", DEV_PERCENT, nullptr},
 		{T(TF_PENV), "P.Env", DEV_BIPOLAR, nullptr}, {T(TF_PTIME), "P.Time", DEV_PERCENT, nullptr}}},
-	{"FILTRE", {
+	{"FILTER", {
 		{T(TF_FTYPE), "Filter", DEV_SWITCH, kFilterSteps}, {T(TF_CUTOFF), "Cutoff", DEV_PERCENT, nullptr},
 		{T(TF_RESO), "Reso", DEV_PERCENT, nullptr}, {T(TF_FENV), core::words::kEnvAmt, DEV_BIPOLAR, nullptr},
 		{T(TF_FATK), "F.Atk", DEV_PERCENT, nullptr}, {T(TF_FDEC), core::words::kFDecay, DEV_PERCENT, nullptr},
 		{T(TF_VELF), "Vel>F", DEV_PERCENT, nullptr}, {T(TF_KEY), "Key", DEV_PERCENT, nullptr}}},
-	{"AMPLI", {
+	{"AMP", {
 		{T(TF_ATK), "Attack", DEV_PERCENT, nullptr}, {T(TF_HOLD), "Hold", DEV_PERCENT, nullptr},
 		{T(TF_DEC), "Decay", DEV_PERCENT, nullptr}, {T(TF_VELA), "Vel>Amp", DEV_PERCENT, nullptr},
 		{T(TF_DRIVE), "Drive", DEV_PERCENT, nullptr}, {T(TF_BITS), "Bits", DEV_PERCENT, nullptr},
@@ -11306,7 +11306,7 @@ constexpr DevicePage kPages[] = {
 	{"MOD", {
 		{T(TF_PDEST), core::words::kPressTo, DEV_SWITCH, kPressSteps}, {T(TF_PAMT), core::words::kPress, DEV_PERCENT, nullptr},
 		kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone}},
-	{"PAS", {
+	{"SEQ", {
 		{X_LENGTH, "Length", DEV_NUMBER, nullptr}, {X_PULSES, "Euclid", DEV_NUMBER, nullptr},
 		{X_ROTATE, "Rotate", DEV_NUMBER, nullptr}, {X_EMODE, "E.Mode", DEV_SWITCH, kEnergyModeSteps},
 		// (final) 5-6: the chain of the scene that plays (PAS 6/6 CHAIN before),
@@ -11316,21 +11316,21 @@ constexpr DevicePage kPages[] = {
 		// Encoder 8 (27/10/2026): AUTO STORE, the machine's (a scene left keeps what it played).
 		{X_AUTOSTORE, "AutoStor", DEV_SWITCH, "off|on"}}},
 	// (ultime) PAS 2/4 GEN: the generator (Shift + New) and MUTATE (New), the machine's.
-	{"PAS", {
+	{"SEQ", {
 		{X_GEN + GC_STYLE, "Style", DEV_SWITCH, kGenStyleSteps}, {X_GEN + GC_DENSITY, "Density", DEV_PERCENT, nullptr},
 		{X_GEN + GC_SWING, "Swing", DEV_PERCENT, nullptr}, {X_GEN + GC_GHOSTS, "Ghosts", DEV_PERCENT, nullptr},
 		{X_GEN + GC_FILLS, "Fills", DEV_PERCENT, nullptr}, {X_GEN + GC_COMPLEX, "Complex", DEV_PERCENT, nullptr},
 		// (ultime) 7 Target, 8 Mutate (Mutate was 7, KEEP 8: KEEP is row 8 of the pads).
 		{X_GEN + GC_TARGET, "Target", DEV_SWITCH, kGenTargetSteps}, {X_GEN + GC_MUTATE, "Mutate", DEV_PERCENT, nullptr}}},
 	// (ultime) PAS 3/4 EUCLIDE: the Euclid of the track, its eight settings.
-	{"PAS", {
+	{"SEQ", {
 		// (reanalyse 4, manques) encoder 3: SPEED of the track (its Length stays PAS 1/4's encoder 1).
 		{X_PULSES, "Pulses", DEV_NUMBER, nullptr}, {X_ROTATE, "Rotate", DEV_NUMBER, nullptr},
 		{X_TSPEED, "Speed", DEV_SWITCH, kTrackSpeedSteps}, {X_ACCP, "Acc.Pul", DEV_NUMBER, nullptr},
 		{X_ACCROT, "Acc.Rot", DEV_NUMBER, nullptr}, {X_EPROB, "Prob", DEV_NUMBER, nullptr},
 		{X_EVEL, "Vel", DEV_NUMBER, nullptr}, {X_FILLP, "Fill+", DEV_NUMBER, nullptr}}},
 	// (corrjeu) PAS 5/5 EUCLID 2: a second Euclid of the track, joined to the first.
-	{"PAS", {
+	{"SEQ", {
 		{X_E2PUL, "Pulses", DEV_NUMBER, nullptr}, {X_E2ROT, "Rotate", DEV_NUMBER, nullptr},
 		{X_E2MODE, "Mode", DEV_SWITCH, kEuclid2Steps}, kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone}},
 	{"MACHINE", {
@@ -11382,12 +11382,12 @@ static_assert(pageIndex(DP_LAYS - 1) == kPageCount - 1 && flatPage(kPageCount - 
 static_assert(flatPage(3) == DP_TINSERT - 1 && DP_TINSERT2 == DP_TDYN - 1 && flatPage(4) == DP_OWNECHO && flatPage(5) == DP_OWNVERB
                   && DP_OWNECHO == DP_TDYN + 1 && DP_TSEND == DP_OWNVERB + 1 && flatPage(6) == DP_TSEND + 1,
               "(fx2) FX 1/7, its track's insert, 4/7 DYN, 5/7 OWN ECHO, 6/7 OWN VERB, 7/7 REVERB/ECHO/DUCK, then MOD 1/4");
-static_assert(flatPage(7) == DP_CVIN - 1 && DP_CVOUT == DP_CVIN + 1 && flatPage(8) == DP_CVOUT + 1, "MOD 1/4 2/4, CV IN, CV OUT, then PAS");
+static_assert(flatPage(7) == DP_CVIN - 1 && DP_CVOUT == DP_CVIN + 1 && flatPage(8) == DP_CVOUT + 1, "MOD 1/4 2/4, CV IN, CV OUT, then SEQ");
 static_assert(pageIndex(flatPage(3)) == 3 && pageIndex(flatPage(4)) == 4 && pageIndex(flatPage(5)) == 5 && pageIndex(flatPage(6)) == 6
                   && pageIndex(flatPage(9)) == 9 && pageIndex(flatPage(11)) == 11, "the places and the flat pages agree");
-static_assert(flatPage(8) == DP_PAS && flatPage(9) == DP_GEN && flatPage(10) == DP_EUCLID, "(ultime) PAS 1/4, 2/4 GEN, 3/4 EUCLIDE");
+static_assert(flatPage(8) == DP_PAS && flatPage(9) == DP_GEN && flatPage(10) == DP_EUCLID, "(ultime) SEQ 1/4, 2/4 GEN, 3/4 EUCLID");
 static_assert(DP_STEPT == DP_EUCLID + 1 && flatPage(11) == DP_EUCLID2 && DP_EUCLID2 == DP_STEPT + 1 && pageIndex(DP_STEPT) < 0,
-              "(final) PAS 1/4, 2/4 EUCLIDE, 3/4 GEN, 4/4 STEP (the surface's), then MACHINE");
+              "(final) SEQ 1/4, 2/4 EUCLID, 3/4 GEN, 4/4 STEP (the surface's), then MACHINE");
 static_assert(flatPage(12) == DP_MACHINE && DP_INSERT == DP_MACHINE + 1 && DP_INSERT2 == DP_INSERT + 1 && DP_SCALE == DP_INSERT2 + 1
                   && flatPage(13) == DP_SCALE + 1,
               "(fx2) MACHINE 1/4, 2/4 - 3/4 MST INSERT, 4/4 SCALE, then KIT");
@@ -12593,9 +12593,9 @@ inline void editorBuild(core::EditorTable& t, const int* voices = nullptr, const
 	t.setPage(DP_INSERT2, core::EP_INSERT2, "MACHINE:MST INSERT 2");
 	t.setPage(DP_CVIN, core::EP_CVIN, "MOD:CV IN");
 	t.setPage(DP_CVOUT, core::EP_CVOUT, "MOD:CV OUT");
-	t.setPage(DP_EUCLID, core::EP_CELLS, "PAS:EUCLID");
-	t.setPage(DP_GEN, core::EP_CELLS, "PAS:GEN");
-	t.setPage(DP_STEPT, core::EP_CELLS, "PAS:STEP");
+	t.setPage(DP_EUCLID, core::EP_CELLS, "SEQ:EUCLID");
+	t.setPage(DP_GEN, core::EP_CELLS, "SEQ:GEN");
+	t.setPage(DP_STEPT, core::EP_CELLS, "SEQ:STEP");
 	t.setPage(DP_SCALE, core::EP_CELLS, "MACHINE:SCALE");
 	t.setPage(DP_LAYS, core::EP_CELLS, "KIT:LAYER S");  // (v3 couches)
 	t.setPage(DP_LAYM, core::EP_CELLS, "KIT:LAYER M");

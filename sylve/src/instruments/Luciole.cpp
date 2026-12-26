@@ -113,10 +113,10 @@ struct Luciole : Instrument {
 		for (int b = 0; b < B_COUNT; b++)
 			configOutput(BAND_OUTPUT + b, string::f("%s band envelope (0-10 V)", kBandNames[b]));
 		configOutput(KICK_OUTPUT, "KICK onset (10 V, 10 ms)");
-		configOutput(CAISSE_OUTPUT, "CAISSE (snare) onset (10 V, 10 ms)");
-		configOutput(CHARLEY_OUTPUT, "CHARLEY (hats) onset (10 V, 10 ms)");
+		configOutput(CAISSE_OUTPUT, "SNARE onset (10 V, 10 ms)");
+		configOutput(CHARLEY_OUTPUT, "HATS onset (10 V, 10 ms)");
 		configOutput(BRILL_OUTPUT, "Brilliance (0-10 V)");
-		configOutput(MONTEE_OUTPUT, "MONTEE: the build of a break (0-10 V)");
+		configOutput(MONTEE_OUTPUT, "RISE: the build of a break (0-10 V)");
 		configOutput(DROP_OUTPUT, "DROP: the low end back after a break (10 V, 12 ms)");
 		for (int i = 0; i < core::kModIns; i++) {
 			configParam(MODAMT_PARAM + i, -1.f, 1.f, core::kModAmountDefault, string::f("MOD %d amount", i + 1), " %", 0.f, 100.f);

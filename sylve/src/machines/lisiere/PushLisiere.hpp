@@ -64,7 +64,7 @@ using push::Led;
 using push::PushColor;
 
 constexpr PushColor kHueOf[kTracks] = {PushColor::Orchid, PushColor::Cyan, PushColor::Lime, PushColor::Amber};
-constexpr const char* kTabOwn[core::TAB_COUNT] = {"SOURCE", "FILTRE", "AMPLI", "FX", "MOD", "PAS", "PLAY", ""};
+constexpr const char* kTabOwn[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "PLAY", ""};
 constexpr core::TabSet kTabs = {{4, 3, 3, 2, 4, 2, 3, 1}, "LISIERE", kTabOwn};
 constexpr int kDevPages = 22;
 constexpr const char* kSubNames[core::TAB_COUNT] = {"MAIN|OSC|UNI|SUB", "FILT1|FILT2|DRIVE", "ENV12|ENV3|ENV4", "FX|SET", "VLFO|MACRO|CV IN|CV OUT", "SEQ|ARP", "PLAY|MIX|DUCK", "LISIERE"};
@@ -2340,7 +2340,7 @@ struct Surface {
 		else if (tab() == core::TAB_MOD && sub() == kSubVlfo)
 			std::snprintf(out, n, "VLFO %d-%d", 2 * lfoPair + 1, 2 * lfoPair + 2);
 		else if (tab() == core::TAB_AMPLI)  // (corrjeu) whose four settings these are
-			std::snprintf(out, n, "%s", sub() == 0 ? "AMPLI ENV 1-2" : sub() == 1 ? "AMPLI ENV 3" : "AMPLI ENV 4");
+			std::snprintf(out, n, "%s", sub() == 0 ? "AMP ENV 1-2" : sub() == 1 ? "AMP ENV 3" : "AMP ENV 4");
 		else if (devPage > 0)
 			kTabs.title(devPage, out, n);
 		else
@@ -2547,7 +2547,7 @@ struct Surface {
 				static constexpr float lo[8] = {1.f, 0.f, -24.f, 0.f, 0.f, 0.f, 0.05f, 0.f};
 				static constexpr float hi[8] = {atelier::kSeqSteps, atelier::kRates - 1, 24.f, T_COUNT - 1, atelier::kStyles - 1, onde::R_COUNT - 1, 1.f, 0.f};
 				static constexpr float def[8] = {16.f, 1.f, 0.f, 0.f, 0.f, onde::R_LEAD, 0.3f, 0.f};
-				return e < 7 && own("PAS", kPasNames[e], R_PAS + e, lo[e], hi[e], def[e], e != 6, e == 0 || e == 2);
+				return e < 7 && own("SEQ", kPasNames[e], R_PAS + e, lo[e], hi[e], def[e], e != 6, e == 0 || e == 2);
 			}
 			const core::InsertSpec& sp = core::insertSpec(fx[el]);
 			if (tab == core::TAB_FX && !(sub == 0 && e == 3)) {

@@ -90,7 +90,7 @@ inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v
 
 // --- the tabs -----------------------------------------------------------------------------
 // (corr2 surface, S1 / T11 / X3) the charter's tabs (were SON, SORTIE): the same pages, the same numbers
-constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTRE", "AMPLI", "FX", "MOD", "PAS", "MACHINE", "+"};
+constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "MACHINE", "+"};
 // (corr surface, B6 / B9: T1, T3) PAS 2/3 GEN (Style 1, Target 7, Mutate 8, as every machine); MACHINE: Master on 1.
 constexpr core::TabSet kTabs = {{4, 0, 1, 2, 3, 3, 1, 1}, "GLOBAL", kTabTitles};
 enum DevPage {
@@ -386,7 +386,7 @@ inline void editorBuild(core::EditorTable& t) {
 	t.setElement(0, "P");
 	t.setPage(DP_CVIN, core::EP_EMPTY, "MOD:CV IN (jacks)");
 	t.setPage(DP_CVOUT, core::EP_EMPTY, "MOD:CV OUT (jacks)");
-	t.setPage(DP_CHAIN, core::EP_CELLS, "PAS:CHAIN");
+	t.setPage(DP_CHAIN, core::EP_CELLS, "SEQ:CHAIN");
 	t.linkMods(modTable());
 }
 /// The buttons of the panel's editor: GEN in a style, MUTATE, DICE, the bank.
@@ -2662,9 +2662,9 @@ struct Surface {
 			case X_LIBERTE:  // (corr2 surface, S8) turned here (was only a hint)
 				libertyTurnHere(delta);
 				if (genStyle == GS_FREE && genLiberty < core::kFreeFloor)  // (lot2012 retourA) FREE: the dose a GEN plays
-					guide.say("LIBERTE %d%%  FREE plays %d%%", static_cast<int>(std::lround(genLiberty * 100.f)), static_cast<int>(std::lround(core::kFreeFloor * 100.f)));
+					guide.say("FREEDOM %d%%  FREE plays %d%%", static_cast<int>(std::lround(genLiberty * 100.f)), static_cast<int>(std::lround(core::kFreeFloor * 100.f)));
 				else
-					guide.say("LIBERTE %d%%  next GEN", static_cast<int>(std::lround(genLiberty * 100.f)));
+					guide.say("FREEDOM %d%%  next GEN", static_cast<int>(std::lround(genLiberty * 100.f)));
 				break;
 			case X_SMPSRC:
 				keepGesture(4501, "source");

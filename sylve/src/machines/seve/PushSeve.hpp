@@ -2140,9 +2140,9 @@ struct Surface {
 			else if (enc == 5) {  // (corr2 surface, S8) turned here (was only a hint)
 				libertyTurnHere(delta);
 				if (style == GS_FREE && genLiberty < core::kFreeFloor)  // (lot2012 retourA) FREE: the dose a GEN plays
-					say("LIBERTE %d%%  FREE plays %d%%", static_cast<int>(std::lround(genLiberty * 100.f)), static_cast<int>(std::lround(core::kFreeFloor * 100.f)));
+					say("FREEDOM %d%%  FREE plays %d%%", static_cast<int>(std::lround(genLiberty * 100.f)), static_cast<int>(std::lround(core::kFreeFloor * 100.f)));
 				else
-					say("LIBERTE %d%%  next GEN", static_cast<int>(std::lround(genLiberty * 100.f)));
+					say("FREEDOM %d%%  next GEN", static_cast<int>(std::lround(genLiberty * 100.f)));
 			}
 			return;
 		}

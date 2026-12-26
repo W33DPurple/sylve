@@ -25,7 +25,7 @@
 
 **Note**: rows 8-5 = the steps; left block rows 1-2 = the 8 tracks, rows 3-4 = their alternative sound; right block = repeat rates (1/4 … 1/32t), velocity (PAD, PRESSURE, RISE, FALL), LATCH; bottom button row = choose the track (Shift = mute); hold Mute / Solo + track pad = mute / solo. `VOICE` and `FAMILY` change the sound on release.
 
-**JEU (play)** (Note): **track pad held 0.3 s** + encoders: 1 RATE (as soon as it leaves OFF, the pad rolls), 2 RAMP (speeds up / slows down), 3 PITCH, 4 DECAY, 5 DRIVE, 6 TYPE, 7 CUTOFF, 8 ECHO; pressure = the strength; release = it stops; hold the pad + Delete = JEU reset. A tap still selects the sound for its normal settings.
+**PLAY (play)** (Note): **track pad held 0.3 s** + encoders: 1 RATE (as soon as it leaves OFF, the pad rolls), 2 RAMP (speeds up / slows down), 3 PITCH, 4 DECAY, 5 DRIVE, 6 TYPE, 7 CUTOFF, 8 ECHO; pressure = the strength; release = it stops; hold the pad + Delete = PLAY reset. A tap still selects the sound for its normal settings.
 
 **Track**: column = track; row 1 MUTE, 2 SOLO, 3-8 level; hold Shift = PAN; encoders = levels (Shift = PAN). Mutes land on the bar; Mute + Shift + row = right away.
 
@@ -35,8 +35,8 @@
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | SOURCE 1/2                    | Voice settings 1-4, LEVEL, PAN, VOICE, FAMILY (Shift = fine)                                                                    |
 | SOURCE 2/2                    | Settings 5-10, P.Env, P.Time                                                                                                    |
-| FILTRE (filter)               | Filter, Cutoff, Reso, Env Amt, F.Atk, F Decay, Vel>F, Key                                                                       |
-| AMPLI (amp)                   | Attack, Hold, Decay (turning it sets Hold back to 0), Vel>Amp, Drive, Bits, Crush, `Type`                                       |
+| FILTER               | Filter, Cutoff, Reso, Env Amt, F.Atk, F Decay, Vel>F, Key                                                                       |
+| AMP                   | Attack, Hold, Decay (turning it sets Hold back to 0), Vel>Amp, Drive, Bits, Crush, `Type`                                       |
 | FX 1/7 TRACK                  | `Own Echo`, `Own Rvb`, Duck, Low, High, Choke, Retrig, R.Len                                                                    |
 | FX 2/7, 3/7                   | The track's INSERT (encoder 3 = SLOT A / B)                                                                                     |
 | FX 4/7 DYN                    | `REVERB`, `ECHO`, then DUCK / GATE / GLUE / GLUE+; SENDS view: `GRAINS`, `SHIMMER`                                              |
@@ -44,11 +44,11 @@
 | FX 7/7 REVERB/ECHO/DUCK       | `REVERB`, `ECHO`, Duck Src, `Depth`…, Device = CORE BUSES                                                                       |
 | MOD LFO, page 2               | Speed, Sync, Wave, Dest, Depth, Fade, Mode, Phase; Press>, P.Amt                                                                |
 | MOD CV IN, OUT                | MOD and CV OUT jacks                                                                                                            |
-| PAS (steps) 1/5               | Length (Shift = ±16), Euclid, Rotate, E.Mode, Next, Times, FILL (Shift = AUTO FILL), AutoStor                                   |
-| PAS 2/5 GEN                   | Style, Density, Swing, Ghosts, Fills, Complex, Target, Mutate; row 8 = KEEP per track                                           |
-| PAS 3/5 EUCLIDE               | Pulses, Rotate, Speed (1/4 … 2 steps per 16th note), Acc.Pul, Acc.Rot, Prob, Vel, Fill+                                         |
-| PAS 4/5 STEP                  | The attributes of the held step                                                                                                 |
-| PAS 5/5 EUCLID 2              | A second Euclid, same length: Pulses, Rotate, Mode (OFF, OR, AND, XOR, SUB)                                                     |
+| SEQ 1/5               | Length (Shift = ±16), Euclid, Rotate, E.Mode, Next, Times, FILL (Shift = AUTO FILL), AutoStor                                   |
+| SEQ 2/5 GEN                   | Style, Density, Swing, Ghosts, Fills, Complex, Target, Mutate; row 8 = KEEP per track                                           |
+| SEQ 3/5 EUCLID               | Pulses, Rotate, Speed (1/4 … 2 steps per 16th note), Acc.Pul, Acc.Rot, Prob, Vel, Fill+                                         |
+| SEQ 4/5 STEP                  | The attributes of the held step                                                                                                 |
+| SEQ 5/5 EUCLID 2              | A second Euclid, same length: Pulses, Rotate, Mode (OFF, OR, AND, XOR, SUB)                                                     |
 | MACHINE 1/4                   | Master, MORPH, RATE, Energy, Glue, Tape, SC Trk, SC Rel; the scene's trim (`A1 TRIM -1.2 dB`; Delete + finger on Master = 0 dB) |
 | MACHINE 2/4, 3/4              | Insert of the whole mix                                                                                                         |
 | MACHINE 4/4 SCALE             | Per track: ON = TUNE moves within the scale                                                                                     |
@@ -58,15 +58,15 @@
 
 23 filters: OFF, LP 12, HP 12, BP, LP 24, HP 24, MS-20, SEM, NOTCH, LADDER, 303, POLIVOKS, WASP, COMB, VOWEL, then RACINE's filter bodies, as in the FILTER+ insert: JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, BANDPASS, BELGRAD. The six low-passes come out at the level of LADDER (±2 dB); FORMANT and BANDPASS are band-passes, their level follows the cutoff. All of them can be locked per step.
 
-**39 GEN styles**, 5 pages: 1 PSY, PSYCHILL, TECHNO, HOUSE, DNB, BREAKS, DUB, ORIENT; 2 GOA, FOREST, AMBIENT, DOWNTMPO, FUNK, LATIN, HARDTECH, HARDTEK; 3 TEKNO, AFRO, GARAGE, DUBSTEP, BOOMBAP, TRAP, REGGAETN, TRIBE; 4 HARDCORE, FULL-ON, DARKPSY, HI-TECH, INDUS, **MENTAL**, **ACIDCORE**, **FREE** (no genre frame: every role at random, no four-on-the-floor kick, LIBERTÉ (freedom) at 50 % at least); 5 MINIMAL, DUBTECH, TRANCE, DISCO, JAZZ, SWING, CLASSIC (orchestra kit, timpani, no kick). MUTATE never moves the kick.
+**39 GEN styles**, 5 pages: 1 PSY, PSYCHILL, TECHNO, HOUSE, DNB, BREAKS, DUB, ORIENT; 2 GOA, FOREST, AMBIENT, DOWNTMPO, FUNK, LATIN, HARDTECH, HARDTEK; 3 TEKNO, AFRO, GARAGE, DUBSTEP, BOOMBAP, TRAP, REGGAETN, TRIBE; 4 HARDCORE, FULL-ON, DARKPSY, HI-TECH, INDUS, **MENTAL**, **ACIDCORE**, **FREE** (no genre frame: every role at random, no four-on-the-floor kick, FREEDOM at 50 % at least); 5 MINIMAL, DUBTECH, TRANCE, DISCO, JAZZ, SWING, CLASSIC (orchestra kit, timpani, no kick). MUTATE never moves the kick.
 
 **Each style has 4 grids**: the seed draws one of them for the whole pattern, so two GENs of the same style do not sound alike. FUNK has its ghost notes, JAZZ its feathered kick and its ride figures, SWING its charleston and the "and-a" of the snare, AFRO its clave bell and a swung 12/8 grid, LATIN rumba / bossa / samba, CLASSIC a march and a timpani crescendo. MUTATE and the Breaks follow the drawn grid. **Phrases**: when the kick track is 32 steps or longer, the 2nd bar answers (percussion and toms change grid) and the last bar of the phrase (2 or 4 bars) ends with a build-up, a break, a displaced hit or a tom roll; the four-on-the-floor kick is never touched. GEN puts **FLAM**s on the snare in JAZZ, SWING, FUNK, LATIN, AFRO, BREAKS, BOOMBAP. On an empty machine, the drawn sound stays and rises to its level; if it stays below, the screen says `GEN: -N LU (crests)`.
 
-**AUTO FILL** (PAS 1/5, Shift + encoder 7): OFF, then every 2 / 4 / 8 / 16 bars, on the last beat (`2:BEAT`…) or the whole last bar (`2:BAR`…). The fill is played, not written: snare roll, tom run, break or build-up, drawn by the seed in the style of the GEN; the four-on-the-floor kick is never touched. The screen shows `AUTO 4:BAR` at the top right. GOA, FULL-ON, DARKPSY, HI-TECH write rolls of 3 to 8 hits; the hard and mental styles roll kick and snare in shapes (BALL, FADE…). GEN SOUND on a hard style sets hard drives and layers. GEN and MUTATE keep the scene at its level. **AUTO FILL is stored** with a kit of the personal bank (User) and in each stored scene: recalling the scene or loading the kit brings its AUTO FILL back. A scene stored without one leaves the current AUTO FILL playing; a kit without one sets it to OFF.
+**AUTO FILL** (SEQ 1/5, Shift + encoder 7): OFF, then every 2 / 4 / 8 / 16 bars, on the last beat (`2:BEAT`…) or the whole last bar (`2:BAR`…). The fill is played, not written: snare roll, tom run, break or build-up, drawn by the seed in the style of the GEN; the four-on-the-floor kick is never touched. The screen shows `AUTO 4:BAR` at the top right. GOA, FULL-ON, DARKPSY, HI-TECH write rolls of 3 to 8 hits; the hard and mental styles roll kick and snare in shapes (BALL, FADE…). GEN SOUND on a hard style sets hard drives and layers. GEN and MUTATE keep the scene at its level. **AUTO FILL is stored** with a kit of the personal bank (User) and in each stored scene: recalling the scene or loading the kit brings its AUTO FILL back. A scene stored without one leaves the current AUTO FILL playing; a kit without one sets it to OFF.
 
 **The time signature of the rack** (see "What is the same everywhere"): a GEN writes one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8); a pattern of 2 or 4 bars keeps as many. Each step takes the grid column that has the same role (downbeat, beat, offbeat, triplet 8th), not the one with the same number. **3/4**: kick on 1, snare on 2 and 3; a four-on-the-floor kick (psy, techno) hits all 3 beats. **6/8**: the kick on the two dotted beats, hi-hats in triplet 8ths; in PSY, GOA, FULL-ON, DARKPSY, FOREST, HI-TECH the low percussion rolls kick - bass - bass. AFRO and LATIN in 6/8: GEN writes two bars so that the bell is complete (`GEN AFRO > PATTERN 2 bars: bell`). **12/8**: four dotted beats, the shuffle. No swing is added inside a dotted beat. AUTO FILL falls on the last beat of the real bar; MUTATE, the Breaks of GEN and the phrases also count in bars of the rack. The beats are grey on the pads. An existing pattern keeps its length (16 steps against 3/4 = polymetre); run GEN again to line it up. **ORIENT in 7/8** keeps its 3 + 2 + 2 aksak, whereas the rack's metronome counts 7/8 as 2 + 2 + 3. A break loaded as is on a SAMPLE track stays in 4 beats.
 
-**Browse**: pages 1-8 = the kit alone; **Shift + scene button = pages 9-16, the kit with its pattern**; encoder 2 = family, 3 = store; encoder 8 = genre. Loading a kit sets `Style` (JAZZ, DISCO, MINIMAL, DUBTECH, TRANCE and ORCHSTRA set their own style, not a neighbouring one). **Shift + Browse** = the sounds of the track (rows 8-6 families, 5-2 sounds, encoder 2 = listen while scrolling; bottom row = load). Shift + encoder 1 = view by instrument or by machine; in the view by machine, an 8th group **ATELIER** (pad 8 of the top row, pink, or encoder 1 fully right) lists ATELIER's WAV renders (RENDER), newest first, read again each time it opens; encoder 2 = listen, Select = load. Right-click on the panel > Rescan samples reads the folders again. Duplicate + Browse = a slice from RÉCOLTE into the track. **User** with no page open: from Clip = kit + pattern, from Note / Track = the kit, from PAS = the pattern.
+**Browse**: pages 1-8 = the kit alone; **Shift + scene button = pages 9-16, the kit with its pattern**; encoder 2 = family, 3 = store; encoder 8 = genre. Loading a kit sets `Style` (JAZZ, DISCO, MINIMAL, DUBTECH, TRANCE and ORCHSTRA set their own style, not a neighbouring one). **Shift + Browse** = the sounds of the track (rows 8-6 families, 5-2 sounds, encoder 2 = listen while scrolling; bottom row = load). Shift + encoder 1 = view by instrument or by machine; in the view by machine, an 8th group **ATELIER** (pad 8 of the top row, pink, or encoder 1 fully right) lists ATELIER's WAV renders (RENDER), newest first, read again each time it opens; encoder 2 = listen, Select = load. Right-click on the panel > Rescan samples reads the folders again. Duplicate + Browse = a slice from RÉCOLTE into the track. **User** with no page open: from Clip = kit + pattern, from Note / Track = the kit, from SEQ = the pattern.
 
 **Its own gestures**
 
@@ -100,7 +100,7 @@
 
 ## Conditions on locks
 
-- **One condition per lock**: hold a step + **Fixed Length** + the encoder of a locked setting = the condition of that lock (the COND list, the same pass counter; "-" = always). Fixed Length + VEL / RATCH (attribute encoders) turns the step's velocity / ratchet into a conditional lock (the step goes back to its default; returning to "-" gives it back). Line 4: the condition under the encoder ("1:2", "x4 2:2"); the pad blinks. BAKE (Fixed Length + New) freezes the dice of the locks. A setting with no lock: "no lock (turn first)". The **drive TYPE** (AMPLI, encoder 8) locks per step like any setting: hold a step + TYPE = "STEP n DRIVE FOLD", then Fixed Length + TYPE = its condition ("Drive in FOLD only on 4:4"). The type changes with a 4 ms crossfade (no click). **MICRO** too: Fixed Length + MICRO = the step's micro-shift as a conditional lock ("-6 2:2": early one pass out of two). The filter (FILTRE, TYPE), the LFO shape and its destination can also be locked (they are track settings); their change is not crossfaded.
+- **One condition per lock**: hold a step + **Fixed Length** + the encoder of a locked setting = the condition of that lock (the COND list, the same pass counter; "-" = always). Fixed Length + VEL / RATCH (attribute encoders) turns the step's velocity / ratchet into a conditional lock (the step goes back to its default; returning to "-" gives it back). Line 4: the condition under the encoder ("1:2", "x4 2:2"); the pad blinks. BAKE (Fixed Length + New) freezes the dice of the locks. A setting with no lock: "no lock (turn first)". The **drive TYPE** (AMP, encoder 8) locks per step like any setting: hold a step + TYPE = "STEP n DRIVE FOLD", then Fixed Length + TYPE = its condition ("Drive in FOLD only on 4:4"). The type changes with a 4 ms crossfade (no click). **MICRO** too: Fixed Length + MICRO = the step's micro-shift as a conditional lock ("-6 2:2": early one pass out of two). The filter (FILTER, TYPE), the LFO shape and its destination can also be locked (they are track settings); their change is not crossfaded.
 
 ## Test run
 
@@ -110,15 +110,15 @@ Prerequisite: Play running in Core.
 2. **Generate.** Shift + New. _Expected:_ a psy kit: kick on every beat, open hi-hat on the offbeat.
 3. **Styles.** Hold Shift + New + pad 3 (TECHNO), 5 (DnB), 8 (ORIENT). _Expected:_ clap on 2 and 4; snare on 2 and 4, displaced kick; darbuka.
 4. **Vary.** New three times, then Delete + New. _Expected:_ hi-hats and percussion change, the kick stays; then an exact return.
-5. **Keep tracks.** PAS 2/5, pads 1 and 2 of row 8, Shift + New. _Expected:_ tracks 1 and 2 unchanged.
-6. **New sounds.** PAS 2/5, `Target` SOUND, Shift + New. _Expected:_ same pattern, different sounds.
+5. **Keep tracks.** SEQ 2/5, pads 1 and 2 of row 8, Shift + New. _Expected:_ tracks 1 and 2 unchanged.
+6. **New sounds.** SEQ 2/5, `Target` SOUND, Shift + New. _Expected:_ same pattern, different sounds.
 7. **ENERGY.** Lower the strip, then raise it. _Expected:_ the soft hits go away; at the top, ghosts and fills.
 8. **Steps.** Clip, place some steps; hold one: RATCH x4, MICRO -12, COND 1:4, PROB 50 %.
 9. **Fill on condition.** Step 16 of the snare: COND FILL, RATCH x6. _Expected:_ the roll only plays while Shift + Accent is held.
-10. **Offset lengths.** PAS 1/5, `Length` 12 on a percussion track. _Expected:_ 12 against 16.
-11. **Euclid.** `Length` 16; PAS 3/5 Pulses 5, then Rotate. _Expected:_ 5 hits spread out, then shifted. Then PAS 5/5 Pulses 3, Mode on OR, XOR, SUB. _Expected:_ the pattern changes with each mode, OFF gives the 5 hits back.
+10. **Offset lengths.** SEQ 1/5, `Length` 12 on a percussion track. _Expected:_ 12 against 16.
+11. **Euclid.** `Length` 16; SEQ 3/5 Pulses 5, then Rotate. _Expected:_ 5 hits spread out, then shifted. Then SEQ 5/5 Pulses 3, Mode on OR, XOR, SUB. _Expected:_ the pattern changes with each mode, OFF gives the 5 hits back.
 12. **Change a sound.** Note, encoder 8 then 7, release; or Shift + Browse.
-13. **Sculpt.** FILTRE LP 24, Cutoff 50 %, Reso 40 %; AMPLI Drive, Bits.
+13. **Sculpt.** FILTER LP 24, Cutoff 50 %, Reso 40 %; AMP Drive, Bits.
 14. **Track LFO.** MOD, LFO page, on the hi-hat: Sync 1 BAR, Dest CUTOFF, Depth +50 %. _Expected:_ it opens over one bar.
 15. **Alternative sound.** Clip, hold the ALT pad + encoder. _Expected:_ that pad hits with the other setting.
 16. **Track effects.** FX 1/7: `Own Echo`, `Own Rvb`, Retrig 1/16, Duck 60 % on a long sound.
@@ -130,15 +130,15 @@ Prerequisite: Play running in Core.
 22. **Console.** Track: levels, mute on the bar, hold Shift = PAN.
 23. **Scenes.** Store scene 2, change it; MORPH 4, go back to 1. _Expected:_ a handover over 4 bars.
 24. **Kits.** Browse, Shift + scene 1 (page 9), FOREST. _Expected:_ the kit with its pattern.
-25. **Speed per track.** Hi-hat, PAS 3/5 `Speed` 2, 1/2, 3/4. _Expected:_ faster, slower, offset; the other tracks do not move.
+25. **Speed per track.** Hi-hat, SEQ 3/5 `Speed` 2, 1/2, 3/4. _Expected:_ faster, slower, offset; the other tracks do not move.
 26. **Play direction.** Hold Double + bottom button 2. _Expected:_ `DIRECTION: REVERSE`.
 27. **CAPTURE.** Note, Record off, hit a track, Shift + Record. _Expected:_ `CAPTURE: n hits written`.
 28. **Level kept.** Quiet scene, GEN DnB. _Expected:_ no jump in volume.
 29. **Change voice while playing.** On a percussion that is sounding, encoder 7, release. _Expected:_ no click.
-30. **JEU.** Tap the hi-hat pad + encoder 1: the sound changes; hold 0.3 s + encoder 1 towards 1/32: it rolls; 2 speeds up; 3 goes up; release; hold the pad + Delete.
+30. **PLAY.** Tap the hi-hat pad + encoder 1: the sound changes; hold 0.3 s + encoder 1 towards 1/32: it rolls; 2 speeds up; 3 goes up; release; hold the pad + Delete.
 31. **Styles by page.** Hold Shift + New, ►, pad 1 (GOA); ►, pad 1 (TEKNO). _Expected:_ fine rolls; hard saturated kick.
 32. **Hard kit.** Browse, HARD/PSY, GABBER. _Expected:_ HARD kick with a DIGITAL tail.
-33. **Drive type.** AMPLI of the kick: Drive 60 %, `Type` SOFT, HARD, STACK, FOLD. _Expected:_ harder and harder, FOLD metallic.
+33. **Drive type.** AMP of the kick: Drive 60 %, `Type` SOFT, HARD, STACK, FOLD. _Expected:_ harder and harder, FOLD metallic.
 34. **Sample layer.** KIT 2/3: S.Level 40 %, S.Pick CLICK. _Expected:_ a sharp click on the attack.
 35. **Modal body.** KIT 3/3: M.Level 70 %, M.Body BELL, C.Level 0. _Expected:_ a tuned bell on its own.
 36. **DFAM.** DFAM voice, SOURCE 2/2, SEQ. _Expected:_ a small sequence of pitches.
@@ -159,10 +159,10 @@ Prerequisite: Play running in Core.
 51. **Fine SOURCE.** SOURCE 1/2, Shift + encoder 1. _Expected:_ the setting moves in small steps.
 52. **MOD on B.** Track 3, TRK INSERT: A = DUB, B = FILTER; Shift + encoder 3 (B shown), hold MOD + encoder 2. _Expected:_ `~`; the amount of the filter breathes with the LFO, A does not move.
 53. **LIVE on B.** B shown, finger on a LIVE encoder + Device, encoder 4. _Expected:_ the LIVE column turns the setting of B; B empty: `LIVE: T3 slot B empty`.
-54. **AUTO FILL.** GEN FUNK, PAS 1/5, Shift + encoder 7 on `4:BAR`. _Expected:_ `AUTO 4:BAR` at the top right; every 4 bars, the last bar plays a fill; the written pattern does not change.
+54. **AUTO FILL.** GEN FUNK, SEQ 1/5, Shift + encoder 7 on `4:BAR`. _Expected:_ `AUTO 4:BAR` at the top right; every 4 bars, the last bar plays a fill; the written pattern does not change.
 55. **FLAM.** Hold a snare step + Shift + encoder 7 up to FLAM. _Expected:_ a small hit just before the main one.
 56. **Two JAZZ GENs.** Hold Shift + New, page 5, JAZZ pad, twice. _Expected:_ two different grids; ride and light kick.
-57. **128 steps.** PAS 1/5, Length 96 on the hi-hat, Clip, ►. _Expected:_ `len 96 pg 2/3`.
+57. **128 steps.** SEQ 1/5, Length 96 on the hi-hat, Clip, ►. _Expected:_ `len 96 pg 2/3`.
 
 ## Pitfalls
 

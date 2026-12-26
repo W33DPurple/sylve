@@ -266,8 +266,8 @@ const facade::Help kLianeHelp = {
 		"Encoders (the LIVE page): the eight notes of the liane chosen, degrees of Core's scale (SUB mode: the subharmonics 1/1 to 1/16 "
 		"of the root; FIX: the root, for drums; MUSE: the eight steps are the eight sliders of the Triadex Muse, whose shift register composes the line). Touch strip: ENERGY (below the middle the lianes thin out, above it CHAOS rises and, "
 		"near the top, every hit rolls).",
-		"Device: VOIX (the Subharmonicon's voice: wave, SUB 1, SUB 2, the interval of VCO 2, VCOs / subharmonics, glide, transpose), "
-		"FILTRE (the ladder), AMPLI (attack, decay, drive and its type, level), ENVOIS (Core's buses A-D, encoders 5-8 the liane chosen's dose of each: it follows the note the voice plays; 2/3 INSERT, 3/3 INSERT 2: an effect of the house on the voice, PRE before the sends, POST after them), MOD (ENERGY; CV IN; CV OUT), "
+		"Device: VOICE (the Subharmonicon's voice: wave, SUB 1, SUB 2, the interval of VCO 2, VCOs / subharmonics, glide, transpose), "
+		"FILTER (the ladder), AMP (attack, decay, drive and its type, level), SENDS (Core's buses A-D, encoders 5-8 the liane chosen's dose of each: it follows the note the voice plays; 2/3 INSERT, 3/3 INSERT 2: an effect of the house on the voice, PRE before the sends, POST after them), MOD (ENERGY; CV IN; CV OUT), "
 		"LIANE (the liane chosen: division, shift, length, density, octave, mode, gate, velocity; 2/3 target, lane (FORET's track, "
 		"ROSEE's voice), bits, mute, AUTO STORE; 3/3 the chain, LINK: what a liane does with the one before "
 		"(FREE, WITH it, in its GAPS, BAR 1/2 2/2 4/4, or its notes: TUNE, MIRROR, ADD), and what GEN draws: LINES, SOUND, ALL), MACHINE (RATE of the pulse, RESET in bars, CHAOS, transpose), "
@@ -278,7 +278,7 @@ const facade::Help kLianeHelp = {
 		"a cable in their GATE keeps the jack, a pad of their own held wins, a synth another driver plays refuses LIANE (red).",
 		"Scene buttons: the 32 patterns (A1-D8). Tap: on the next bar; Shift + tap: now; hold: store (empty, or the one that plays); Delete + tap: clear; Duplicate "
 		"+ tap: copy; hold one + tap another: the first chains to the second. AUTO STORE (LIANE 2/3): a pattern left keeps what was "
-		"changed in it. A step held + an encoder = that step's lock (sends, its gate and velocity, cutoff, reso, F.env, decay, drive; on ENVOIS 2/3 INSERT the insert's MIX and encoders 4-8); Delete + a step held + the encoder = unlocked; the steps with locks are lit in another hue; on the panel, right click a step's disc = Locks in the editor. FREEZE (Select + Record): the voice on the tape, the lianes keep playing the other machines.",
+		"changed in it. A step held + an encoder = that step's lock (sends, its gate and velocity, cutoff, reso, F.env, decay, drive; on SENDS 2/3 INSERT the insert's MIX and encoders 4-8); Delete + a step held + the encoder = unlocked; the steps with locks are lit in another hue; on the panel, right click a step's disc = Locks in the editor. FREEZE (Select + Record): the voice on the tape, the lianes keep playing the other machines.",
 		facade::kEditorHelp,
 		facade::kInitHelp,
 		facade::kLiveHelp,

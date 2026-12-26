@@ -1,7 +1,7 @@
 // Plays the real application with a script: its virtual Push, a false Launch Control XL 3, the
 // keyboard and the mouse of its window. The engine is rendered here, in blocks of 256, as fast
 // as it goes (or paced: "rythme 1"); the window makes a frame every fourth block. One command a line:
-//   attendre MS | mesures N          plays
+//   attendre MS | mesures N          plays; barre N: to the Nth bar line from here (0.5: the middle of this bar)
 //   reel MS                          real time given to the workers, the sound going on slowly
 //   rythme 0/1                       as fast as it goes, or real time
 //   Name | +Name | -Name             a button of the Push tapped, held, let go (Note, Shift, New...)
@@ -17,10 +17,15 @@
 //   son [NAME]                       level of every machine since the last "son": dB, peak, the longest hole
 //   attendu son SLUG MIN MAX         the last "son" of a machine, dB
 //   wav FILE | wav -                 the master and the machines, float 32, to FILE.raw (FILE.txt: the names)
+//   film FILE | film -               the window, 30 images a second of the sound, to FILE through ffmpeg (start it beside wav)
 //   marque TEXT                      written beside the wav with its frame
 //   ajouter SLUG [HOST] | enlever SLUG | eteindre SLUG | choisir SLUG | geler SLUG BARS | degeler SLUG
 //   neuve | ouvrir F | sauver F | auto | quitter     sessions; quitter = what closing the window writes
 //   vue liens|arr|seve|rack|machine | page N | touche K [mods] | clic X Y [d] | capture F
+//   +touche K | -touche K            the key held, let go (gauche droite haut bas: the arrows)
+//   accueil 0/1 | bulle N            the welcome; the Nth hint (1 = the first, 0 = none)
+//   gen SLUG STYLE SEED [AMOUNT]     its GEN, as the rack's asks it: a genre by name (HOUSE, DUB...) or its own style by number (-1: as it is)
+//   depart                           the session that plays of the welcome
 //   lecture 0/1 | bpm V | message | charge | memoire | xl 0/1 | xlmsg HEX... | param SLUG NAME VALUE | valeur SLUG NAME
 //   jusqua E TEXT                    encoder E one step at a time until its column says TEXT (up first, then down)
 //   onglet T [P]                     tab T (1-8) of Device, page P (1 = the first)
@@ -260,6 +265,30 @@ struct Player {
 		ear.on = ears;
 	}
 	bool closing() { return glfwWindowShouldClose(APP->window->win); }
+	// --- the film: an image each 1/30 s of the sound rendered, given raw to ffmpeg
+	FILE* reel = nullptr;
+	int64_t reelBlocks = 0, reelImages = 0;
+	int reelW = 0, reelH = 0;
+	std::vector<uint8_t> reelPix;
+	void film(const std::string& f) {
+		if (reel) pclose(reel), reel = nullptr, tell("  film : %lld images\n", (long long) reelImages);
+		if (f == "-" || f.empty()) return;
+		glfwGetFramebufferSize(APP->window->win, &reelW, &reelH);
+		// the window goes off the screen: Rack reads the real mouse at every frame, so a cursor over it would show its tooltips
+		glfwSetWindowPos(APP->window->win, -20000, 0), APP->event->handleLeave();
+		reelPix.resize(size_t(reelW) * reelH * 4), reelBlocks = reelImages = 0;
+		reel = popen(string::f("ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r 30 -i - -vf vflip -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv444p \"%s\"", reelW, reelH, f.c_str()).c_str(), "wb");
+		check(reel, "film ouvert");
+	}
+	void image() {
+		if (reelImages * 187.5 > reelBlocks++ * 30.0) return;
+		reelImages++, APP->window->step(), h.refresh(), watch();
+		int w, k;
+		glfwGetFramebufferSize(APP->window->win, &w, &k);
+		if (w != reelW || k != reelH) return;
+		glReadBuffer(GL_FRONT), glReadPixels(0, 0, w, k, GL_RGBA, GL_UNSIGNED_BYTE, reelPix.data());
+		std::fwrite(reelPix.data(), 1, reelPix.size(), reel);
+	}
 	void play(double ms) {
 		if (open) {  // the card plays: only the images, at their pace
 			const double to = system::getTime() + ms * 1e-3;
@@ -275,7 +304,8 @@ struct Player {
 			appeng::Out out;
 			out.mainL = l, out.mainR = r;
 			appeng::render(e, 256, coreModule(), out);
-			if (++tick % 4 == 0) APP->window->step(), h.refresh(), watch();
+			if (reel) image();
+			else if (++tick % 4 == 0) APP->window->step(), h.refresh(), watch();
 			if (paced) {
 				const double now = system::getTime();
 				clock = std::max(clock + 256.0 / 48000.0, now - 0.05);
@@ -510,6 +540,12 @@ bool Player::command(std::string c, std::istringstream& in) {
 		const int64_t to = t.tick.load() + int64_t(n * core::meter::bars(1));
 		for (int k = 0; k < 400000 && !(open && closing()) && t.running.load() && t.tick.load() < to; k++) play(5.0);
 	}
+	else if (c == "barre") {  // to the Nth bar line from here
+		double n; in >> n;
+		auto& t = core::Registry::get().transport;
+		const int64_t bar = core::meter::bars(1), to = (t.tick.load() / bar) * bar + int64_t(n * bar);
+		for (int k = 0; k < 400000 && !(open && closing()) && t.running.load() && t.tick.load() < to; k++) play(5.0);
+	}
 	else if (c == "reel") { double v; in >> v; for (const double t = system::getTime() + v * 1e-3; system::getTime() < t;) play(5.0), system::sleep(0.004); }
 	else if (c == "rythme") { int v; in >> v; paced = v != 0, clock = system::getTime(); }
 	else if (c == "haut" || c == "bas" || c == "scene") {
@@ -633,6 +669,7 @@ bool Player::command(std::string c, std::istringstream& in) {
 		}
 		appeng::setListener(h.rec);
 	}
+	else if (c == "film") film(rest());
 	else if (c == "marque") marks += string::f("%lld ", (long long) ear.frames) + rest() + "\n";
 	else if (c == "ajouter") {
 		std::string s, on; in >> s >> on;
@@ -654,11 +691,26 @@ bool Player::command(std::string c, std::istringstream& in) {
 	else if (c == "quitter") { APP->patch->saveAutosave(), h.autoSave(), h.keepCopy(), h.saveSettings(), settings::save(); }
 	else if (c == "vue") { const std::string s = rest(); if (s == "liens") shell::links(true); else if (s == "arr") shell::arrangement(true); else if (s == "seve") shell::seve(true); else shell::links(false), shell::arrangement(false), shell::seve(false), shell::rackView(s == "rack"); play(60); }
 	else if (c == "page") { int n; in >> n; shell::page(n), play(60); }
+	else if (c == "accueil") { int n; in >> n; shell::welcome(n != 0), play(60); }
+	else if (c == "bulle") { int n; in >> n; shell::tour(n > 0, n - 1), play(120); }
+	else if (c == "depart") { ear.mods.clear(), h.startSession(), play(300); }
+	else if (c == "gen") {
+		std::string s, style; uint32_t seed = 1; float amount = 1.f;
+		in >> s >> style >> seed;
+		if (!(in >> amount)) amount = 1.f;
+		host::Item* i = item(s);
+		auto* m = i ? dynamic_cast<Instrument*>(i->m) : nullptr;
+		const int g = core::rackgen::genreOfName(style.c_str());
+		if (m && m->rackGenHas()) m->rackGen(seed, g >= 0 ? m->rackStyleFor(g) : std::atoi(style.c_str()), amount, "GEN"), play(120);
+		else check(false, "pas de GEN sur " + s);
+	}
 	else if (c == "touche") {
 		std::string k; int mods = 0; in >> k >> mods;
-		const int key = k == "espace" ? GLFW_KEY_SPACE : k == "echap" ? GLFW_KEY_ESCAPE : k == "tab" ? GLFW_KEY_TAB : k == "f4" ? GLFW_KEY_F4 : std::toupper(k[0]);
-		for (int a : {GLFW_PRESS, GLFW_RELEASE}) APP->event->handleKey(APP->scene->mousePos, key, 0, a, mods), play(30);
+		const int key = k == "espace" ? GLFW_KEY_SPACE : k == "echap" ? GLFW_KEY_ESCAPE : k == "tab" ? GLFW_KEY_TAB : k == "f4" ? GLFW_KEY_F4 : k == "gauche" ? GLFW_KEY_LEFT : k == "droite" ? GLFW_KEY_RIGHT : k == "haut" ? GLFW_KEY_UP : k == "bas" ? GLFW_KEY_DOWN : std::toupper(k[0]);
+		for (int a : {GLFW_PRESS, GLFW_RELEASE})
+			if (way == 0 || way == (a == GLFW_PRESS ? 1 : -1)) APP->event->handleKey(APP->scene->mousePos, key, 0, a, mods), play(30);
 	}
+	else if (c == "texte") { for (unsigned char ch : rest()) APP->event->handleText(APP->scene->getMousePos(), ch); play(60); }  // ASCII, where the cursor is
 	else if (c == "clic") {
 		float x, y; std::string d; in >> x >> y >> d;
 		const int b = d == "d" ? GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT;

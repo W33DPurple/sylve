@@ -341,8 +341,8 @@ struct LuciolePanel : widget::TransparentWidget {
 		nvgText(vg, kStripW * 0.5f, 16.f, "LUCIOLE", nullptr);
 		nvgFontSize(vg, 8.f);
 		nvgFillColor(vg, nvgRGB(0xBB, 0xC8, 0x9A));
-		static const char* const labels[] = {"IN L", "IN R", "THRU L", "THRU R", "SUB", "GRAVE", "MEDIUM", "AIGU",
-		                                     "KICK", "CAISSE", "CHARLEY", "BRILL", "MONTEE", "DROP"};
+		static const char* const labels[] = {"IN L", "IN R", "THRU L", "THRU R", "SUB", "LOW", "MID", "HIGH",
+		                                     "KICK", "SNARE", "HATS", "BRILL", "RISE", "DROP"};
 		for (int i = 0; i < 14; i++)
 			nvgText(vg, jackX(i), jackY(i) - 15.f, labels[i], nullptr);
 		if (drawer) {
@@ -422,17 +422,17 @@ inline facade::EditorConfig lucioleEditor(Luciole* module, float w) {
 const facade::Help kLucioleHelp = {
 	"LUCIOLE \xC2\xB7 the image of the music, inside Rack: it listens to Core's master (or its IN jacks) and draws; OBS captures Rack's window",
 	"Nothing to patch: with no cable it listens to Push Core's master (it never changes the sound). IN L / R: anything else. "
-	"The CV outputs give what it hears (bands, KICK, CAISSE, CHARLEY, brilliance, MONTEE, DROP); MOD IN 1-4 move its controls",
+	"The CV outputs give what it hears (bands, KICK, SNARE, HATS, brilliance, RISE, DROP); MOD IN 1-4 move its controls",
 	{
 		"Note: row 8 = the scenes: tap = MANDEL to FOUGERE, tap the pad lit again = the next variant (four), Shift + tap = the scene "
 		"behind that pad (BULBE ATTRACT GROTTE CHAMPIS ETOILES SCOPE ENCRE SOUSBOIS; again: KALEIDO CHLADNI GRILLE CORAIL CELLULE DUNES "
 		"MOIRE GLITCH; again: the first), its name on the display while Shift is held; Left / Right go through the twenty-four. Row 7 = the events, held, the pressure their strength "
 		"(FLASH INVERT FREEZE ZOOM STROBE SHAKE NOIR MIROIR; Shift + tap = latched); row 6 = the palettes (GAMME = the colour of "
-		"Core's scale; Shift + tap = the eight behind: NEON CUIVRE SAKURA GLACE LAVE TOXINE LUNE VITRAIL); row 5 = the symmetry; rows 1-4 = the routing matrix (a row a source, a column a destination: tap = on / off, "
+		"Core's scale; Shift + tap = the eight behind: NEON BRASS SAKURA GLACE LAVE TOXINE LUNE VITRAIL); row 5 = the symmetry; rows 1-4 = the routing matrix (a row a source, a column a destination: tap = on / off, "
 		"held + an encoder = how much, Shift + tap = the row's source). The strip = ENERGY. The encoders = the LIVE page "
 		"(Zoom Speed Warp Detail Hue Feedbck BeatSync Depth until you put others there).",
 		"Device: SCENE, REACT (the sources, the gain, the smoothing, the onsets, the depth; then a row of the matrix a page), "
-		"COULEUR, LUMIERE (the halo, the relief, the trails that grow or turn, the prism, the grain, the time and the way of a change of scene), MOD (1/2 CV IN: what MOD 1-4 move and how much; 2/2 CV OUT: what CV OUT 1-2 give), MOUVMT, MACHINE "
+		"COLOR, LIGHT (the halo, the relief, the trails that grow or turn, the prism, the grain, the time and the way of a change of scene), MOD (1/2 CV IN: what MOD 1-4 move and how much; 2/2 CV OUT: what CV OUT 1-2 give), MOTION, MACHINE "
 		"(1/2 AUTO SCENE every n bars, a scene a drop, CAPTURE, INPUT, AUTO STORE; 2/2 LINK).",
 		"LINK (MACHINE 2/2): Follow = a machine of the rack: its hits strike with the kick, its note turns the colour and chooses CHLADNI's "
 		"figure, FolwAmt how much; MACHINE and NOTE are sources of the matrix too (REACT 1/5). RackScn = a scene of the rack that has no "

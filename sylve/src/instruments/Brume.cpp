@@ -1449,7 +1449,7 @@ struct Brume : Instrument {
 		switch (tab) {
 			case core::TAB_FX: return "FX|INSERT|INS 2|L INS|L INS2|SENDS|RV/EC/DK";  // (v1 coherence) SENDS A-D
 			case core::TAB_PAS: return "LENGTH|GEN|ATMOS|CLIP";  // (LOT2211) LENGTH (DUREES: the only French word; six letters fit "1 LENGTH")  // (fusion4) four pages: the chain is in CLIP
-			case core::TAB_PLUS: return "ESPACE|DETAIL|ABSORB";  // (LOT2211) DETAIL second
+			case core::TAB_PLUS: return "SPACE|DETAIL|ABSORB";  // (LOT2211) DETAIL second
 			default: return nullptr;
 		}
 	}

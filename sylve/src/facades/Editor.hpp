@@ -34,6 +34,9 @@
 // The widget only asks (core::EditorLink, a queue) and reads what the surface
 // published (atomics): it never touches the audio thread's state.
 #include "AppLinks.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppSpot.hpp"
+#endif
 #include "Facade.hpp"
 #include "InsertMenu.hpp"
 #include "LiveMenu.hpp"
@@ -215,7 +218,29 @@ struct ValueField : ui::TextField {
 
 }  // namespace editor_detail
 
+#ifdef PUSHRACK_APP
+struct EditorWidget : widget::OpaqueWidget, appcore::Spots {
+	bool spot(const char* word, math::Rect& out) override {
+		math::Rect r;
+		for (int t = 0; t < core::TAB_COUNT; t++) {
+			const float tw = (box.size.x - kFollowW - tabsX()) / core::TAB_COUNT;
+			char name[24] = "";
+			if (table->tabs) table->tabs->tabName(t, name, sizeof(name));
+			if (tabOn(t) && std::string(name) == word)
+				r = math::Rect(Vec(tabsX() + t * tw, 0.f), Vec(tw - 2.f, kTabsH));
+		}
+		for (int i = 0, k = 0; i < cfg.buttonCount && k < barN; i++)
+			if (cfg.buttons[i].tab < 0) {
+				if (std::string(cfg.buttons[i].label) == word)
+					r = math::Rect(Vec(barEdge[k], kTabsH + kGap), Vec(barEdge[k + 1] - barEdge[k] - 2.f, kBarH));
+				k++;
+			}
+		out = math::Rect(getAbsoluteOffset(r.pos), r.size.mult(getAbsoluteZoom()));
+		return r.size.x > 0.f;
+	}
+#else
 struct EditorWidget : widget::OpaqueWidget {
+#endif
 	EditorConfig cfg;
 	std::unique_ptr<core::EditorTable> table = std::make_unique<core::EditorTable>();
 	core::EditPlaced placed;
@@ -286,6 +311,7 @@ struct EditorWidget : widget::OpaqueWidget {
 
 	// The mouse.
 	int hover = -1, pressed = -1, dragCell = -1, dragView = -1, dragHandle = -1;
+	int hoverButton = -1;  // (accueil) a button: its tooltip says what it does
 	float dragNorm = 0.f, dragAcc = 0.f;
 	int gesture = 0;
 	ui::Tooltip* tip = nullptr;
@@ -300,6 +326,41 @@ struct EditorWidget : widget::OpaqueWidget {
 			if (cfg.buttons[i].tab < 0)
 				return true;
 		return cfg.link != nullptr;  // the lock banner
+	}
+	/// (accueil) The buttons of the bar, one width while every word fits, else
+	/// each as wide as its word asks. The edges, left to right; set by the drawing.
+	static constexpr int kBarMax = 24;
+	float barEdge[kBarMax + 1] = {};
+	int barN = 0;
+	void layBar(NVGcontext* vg) {
+		float want[kBarMax], sum = 0.f, widest = 0.f;
+		barN = 0;
+		std::shared_ptr<window::Font> f = boldFont();
+		if (f && f->handle >= 0)
+			nvgFontFaceId(vg, f->handle);
+		nvgFontSize(vg, core::kEditFontSmall);
+		for (int i = 0; i < cfg.buttonCount && barN < kBarMax; i++) {
+			if (cfg.buttons[i].tab >= 0)
+				continue;
+			char label[24];
+			buttonWord(cfg.buttons[i], label, sizeof(label));
+			want[barN] = nvgTextBounds(vg, 0.f, 0.f, label, nullptr, nullptr) + 6.f;
+			sum += want[barN];
+			widest = std::max(widest, want[barN]);
+			barN++;
+		}
+		if (!barN)
+			return;
+		const float each = box.size.x / barN, more = (box.size.x - sum) / barN;  // `more` < 0: every word gives a little
+		barEdge[0] = 0.f;
+		for (int k = 0; k < barN; k++)
+			barEdge[k + 1] = barEdge[k] + (widest <= each ? each : want[k] + more);
+	}
+	/// The word of a button now.
+	void buttonWord(const EditorButton& b, char* out, size_t size) const {
+		int state = cfg.link ? cfg.link->actionState(b.id) : 0;
+		if (!(cfg.buttonLabel && cfg.buttonLabel(b.id, state, out, size)))
+			std::snprintf(out, size, "%s%s", b.label, b.kind == EB_MENU ? " v" : "");
 	}
 	int elements() const { return table->elements; }
 	float elemW() const { return elements() > 1 ? 18.f : 0.f; }
@@ -851,7 +912,10 @@ struct EditorWidget : widget::OpaqueWidget {
 			for (int i = 0; i < cfg.buttonCount; i++)
 				n += cfg.buttons[i].tab < 0;
 			if (n > 0) {
-				int k = static_cast<int>(p.x / (box.size.x / n));
+				int k = std::min(n - 1, static_cast<int>(p.x / (box.size.x / n)));
+				if (barN == std::min(n, kBarMax))
+					for (k = 0; k < barN - 1 && p.x >= barEdge[k + 1];)
+						k++;
 				for (int i = 0; i < cfg.buttonCount; i++)
 					if (cfg.buttons[i].tab < 0 && k-- == 0) {
 						h.what = 4;
@@ -1152,12 +1216,25 @@ struct EditorWidget : widget::OpaqueWidget {
 	void onHover(const HoverEvent& e) override {
 		Hit h = hitAt(e.pos);
 		hover = h.what == 5 ? h.index : -1;
+		hoverButton = h.what == 4 ? h.index : -1;
 		OpaqueWidget::onHover(e);
 	}
 	void onLeave(const LeaveEvent& e) override {
-		hover = -1;
+		hover = hoverButton = -1;
 		dropTip();
 		OpaqueWidget::onLeave(e);
+	}
+	static constexpr int kTipButton = 1000;  // tipCell: a button
+	/// A long sentence in lines of about seventy letters.
+	static std::string folded(std::string s) {
+		for (size_t from = 0; s.size() - from > 76;) {
+			size_t at = s.rfind(' ', from + 70);
+			if (at == std::string::npos || at <= from)
+				break;
+			s[at] = '\n';
+			from = at + 1;
+		}
+		return s;
 	}
 	void dropTip() {
 		if (tip) {
@@ -1330,8 +1407,15 @@ struct EditorWidget : widget::OpaqueWidget {
 				words(live[i], live[i].value, shownText[i], sizeof(shownText[i]));
 		}
 		// The tooltip: the whole name and the value.
-		if (hover != tipCell) {
+		const int tipOf = hover >= 0 ? hover : hoverButton >= 0 ? kTipButton + hoverButton : -1;
+		if (tipOf != tipCell) {
 			dropTip();
+			if (hover < 0 && hoverButton >= 0 && hoverButton < cfg.buttonCount && cfg.buttons[hoverButton].tip) {
+				tip = new ui::Tooltip;
+				tip->text = folded(cfg.buttons[hoverButton].tip);
+				APP->scene->addChild(tip);
+				tipCell = tipOf;
+			}
 			if (hover >= 0 && hover < placed.cells && live[hover].target != T_TEXT) {
 				tip = new ui::Tooltip;
 				APP->scene->addChild(tip);
@@ -1692,8 +1776,7 @@ struct EditorWidget : widget::OpaqueWidget {
 			lit = element >= 0 && element < 31 && ((state >> element) & 1);
 		editor_detail::box(vg, x, y, w, h, lit ? hue : cfg.off, 2.f);
 		char label[24];
-		if (!(cfg.buttonLabel && cfg.buttonLabel(b.id, state, label, sizeof(label))))
-			std::snprintf(label, sizeof(label), "%s%s", b.label, b.kind == EB_MENU ? " v" : "");
+		buttonWord(b, label, sizeof(label));
 		editor_detail::fit(vg, Vec(x + w / 2.f, y + h / 2.f + 0.5f), label, w - 3.f, core::kEditFontSmall, core::kEditFontMin, lit ? cfg.bg : cfg.ink);
 	}
 
@@ -1756,14 +1839,13 @@ struct EditorWidget : widget::OpaqueWidget {
 				editor_detail::fit(vg, Vec(box.size.x / 2.f, by + kBarH / 2.f + 0.5f), t, box.size.x - 4.f, core::kEditFontSmall, core::kEditFontMin, cfg.bg);
 			}
 			else {
-				int n = 0;
-				for (int i = 0; i < cfg.buttonCount; i++)
-					n += cfg.buttons[i].tab < 0;
-				float bw = n > 0 ? box.size.x / n : 0.f;
+				layBar(vg);
 				int k = 0;
-				for (int i = 0; i < cfg.buttonCount; i++)
-					if (cfg.buttons[i].tab < 0)
-						drawButton(vg, cfg.buttons[i], k++ * bw, by, bw - 2.f, kBarH, hue);
+				for (int i = 0; i < cfg.buttonCount && k < barN; i++)
+					if (cfg.buttons[i].tab < 0) {
+						drawButton(vg, cfg.buttons[i], barEdge[k], by, barEdge[k + 1] - barEdge[k] - 2.f, kBarH, hue);
+						k++;
+					}
 			}
 		}
 		// The tab: its sub-pages, its views, its buttons.

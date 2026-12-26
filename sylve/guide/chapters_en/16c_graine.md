@@ -48,7 +48,7 @@ Time (SOURCE 1/9, encoder 4): FREE, REPITCH (the speed, like a record), BEATS (t
 
 ## Device
 
-Tabs SOURCE (9 pages), FILTRE (filter) (2), AMPLI (amp), FX (4), MOD (5), PAS (steps) (3), MACHINE, +SLICE.
+Tabs SOURCE (9 pages), FILTER (2), AMP, FX (4), MOD (5), SEQ (3), MACHINE, +SLICE.
 
 | Tab / page | Encoders 1 to 8 |
 | --- | --- |
@@ -61,20 +61,20 @@ Tabs SOURCE (9 pages), FILTRE (filter) (2), AMPLI (amp), FX (4), MOD (5), PAS (s
 | SOURCE 7/9 | TAPE: T.Soft, T.Wow, T.Tone, T.Len; CMI, LM-1, SP1200: C.Rate, C.In, C.Filt, C.Track |
 | SOURCE 8/9 DISC | D.Move, D.Time, D.Span, D.Weight, D.Fader, D.Hand |
 | SOURCE 9/9 ELASTIC | E.Form, E.Time, E.Size, E.Flat, E.Track |
-| FILTRE 1/2 | Cutoff, Reso, Env Amt (closes after the hit), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
-| FILTRE 2/2 | Type, Drv Type, Downsmp, Low, High |
-| AMPLI | Attack, Hold (on the tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO` |
-| FX 1/4 ENVOIS (sends) | Master, `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
+| FILTER 1/2 | Cutoff, Reso, Env Amt (closes after the hit), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
+| FILTER 2/2 | Type, Drv Type, Downsmp, Low, High |
+| AMP | Attack, Hold (on the tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO` |
+| FX 1/4 SENDS (sends) | Master, `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
 | FX 2/4, 3/4 | INSERT, INSERT 2 of the slot (Add Effect goes there) |
 | FX 4/4 SEND/DUCK | `REVERB`, `ECHO`, Duck, DuckRel |
 | MOD (5 pages) | ENERGY; LFO (2); ENV (including **P ENV**, encoders 7-8); CV IN; CV OUT |
-| PAS 1/3 | Sequence, track length, mute, **Pulses**; scene fade (Xfade, A, B); **Rotate** |
-| PAS 2/3 GEN | Style, Density, Gen.File, —, —, **LIBERTÉ**, Target, Mutate |
-| PAS 3/3 CHAIN | Next, Bars |
+| SEQ 1/3 | Sequence, track length, mute, **Pulses**; scene fade (Xfade, A, B); **Rotate** |
+| SEQ 2/3 GEN | Style, Density, Gen.File, —, —, **FREEDOM**, Target, Mutate |
+| SEQ 3/3 CHAIN | Next, Bars |
 | MACHINE | Master, source, destination, length and mute of the RESAMPLE |
 | +SLICE | Cut, Slices, Start, End, the slice and its edge (cutting by hand) |
 
-**FILTRE 2/2, Type**: GRAINE (its own low-pass, the default), LP 12, HP 12, BP, LP 24, HP 24, MS-20, SEM, NOTCH, LADDER, 303, POLIVOKS, WASP, COMB, VOWEL, then **JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, BANDPASS, BELGRAD** (the FORÊT circuits). These last eight play in mono on the slot (a panned slot stays in its place, a wide file gets narrower). Can be locked per step.
+**FILTER 2/2, Type**: GRAINE (its own low-pass, the default), LP 12, HP 12, BP, LP 24, HP 24, MS-20, SEM, NOTCH, LADDER, 303, POLIVOKS, WASP, COMB, VOWEL, then **JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, BANDPASS, BELGRAD** (the FORÊT circuits). These last eight play in mono on the slot (a panned slot stays in its place, a wide file gets narrower). Can be locked per step.
 
 **Voice SP1200** (SOURCE 6/9): 12 bits at 26 kHz; pitch is made by skipping or repeating the stored samples. Turn TUNE down: the grain gets coarser. C.Track to the right = fixed filter, to the left = it closes with the sound (F.Decay says how fast). Lower C.Rate = the record sampled too fast.
 
@@ -92,13 +92,13 @@ Tabs SOURCE (9 pages), FILTRE (filter) (2), AMPLI (amp), FX (4), MOD (5), PAS (s
 
 ## Generating
 
-New = MUTATE (on the bar); Shift + New = GEN; hold New + ◄ ► = style pages, hold New + row 1 = that style; Delete + New = the anchor. **LIBERTÉ**: PAS 2/3 encoder 6, or Select + encoder 1, or hold Shift + New + encoder 8.
+New = MUTATE (on the bar); Shift + New = GEN; hold New + ◄ ► = style pages, hold New + row 1 = that style; Delete + New = the anchor. **FREEDOM**: SEQ 2/3 encoder 6, or Select + encoder 1, or hold Shift + New + encoder 8.
 
 **24 styles** (3 pages): FOREST, PSY, PSYCHILL, DUB, TEKNO, AMBIENT, DOWNTMPO, BREAKS; DARKPSY, FULL-ON, TECHNO, TRIBE, HARDTEK, HARDCORE, FREE, FUNK; DNB, JAZZ, HOUSE, DISCO, SWING, CLASSIC, LATIN, AFRO. The last six have 5 or 6 grids each, drawn by the seed track by track; SWING delays the "and" of the beats through the MICRO of the steps.
 
 **The time signature of the rack**: a GEN writes one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8). A track keeps its number of bars: 32 steps written in 4/4 become 24 in 3/4. The grids are read by role (beat, offbeat, triplet 8th notes); in a dotted beat, the 16th notes between the triplet 8th notes stay empty and the swing is not added (the beat swings by itself). A track that exists keeps its length: 16 steps against a 3/4 turn across the bars. The beats of the bar are gray in STEPS.
 
-**Gen.File** (PAS 2/3, encoder 3): OFF, EMPTY (a file for the empty slots), ALL (for all, except the locked ones). The file GEN knows house, disco, gypsy, brass, orchestra, strings, piano, salsa, bossa, afro…
+**Gen.File** (SEQ 2/3, encoder 3): OFF, EMPTY (a file for the empty slots), ALL (for all, except the locked ones). The file GEN knows house, disco, gypsy, brass, orchestra, strings, piano, salsa, bossa, afro…
 
 **Rack crossfader** (Session, Shift + strip): the slots glide to pattern B.
 
@@ -115,8 +115,8 @@ Before you start: Play.
 7. **Steps.** Clip again (STEPS), turn on some steps.
 8. **Record.** Record, play the pads for 2 bars, Record. _Expected:_ the hits written in the steps; Undo removes them.
 9. **MICRO and SLIDE.** Hold step + encoder 6, then 8. _Expected:_ the hit comes late; the pitch slides from the previous note.
-10. **Locks.** Hold step + seven FILTRE encoders. _Expected:_ `LOCKS 6/6`, the oldest replaced.
-11. **FORÊT filter.** FILTRE 2/2 Type JUPITER, high Reso.
+10. **Locks.** Hold step + seven FILTER encoders. _Expected:_ `LOCKS 6/6`, the oldest replaced.
+11. **FORÊT filter.** FILTER 2/2 Type JUPITER, high Reso.
 12. **Resampling.** Shift + Record. _Expected:_ `RESAMPLE > S… next bar`; Record stops it.
 13. **ATELIER.** A render in ATELIER; Shift + Browse, scene 3, bottom button. _Expected:_ the render in the slot.
 14. **GEN.** Hold Shift + New, ►, SWING. _Expected:_ the "and" of the beats comes late.

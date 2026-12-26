@@ -34,7 +34,7 @@ Colours: green = in front; full = it is sounding; dim = silent; red = muted; bli
 
 **Modes.** Note = play; Clip = write (steps, except BRUME: the journey, ORAGE: the transitions, RÉCOLTE: the capture); Track = the machine's console; Device = the settings; Browse = the sounds; User = your own bank (saves on release, if nothing else was touched).
 
-**Device.** Eight tabs on the bottom button row (SOURCE, FILTRE (filter), AMPLI (amp), FX, MOD, PAS (steps), MACHINE, and an 8th specific to the machine). Device = the last tab seen, then the next page; Shift + Device = the previous one; tab button = that tab, again = next page; **hold tab + scene button n = page n** (beyond the 8th page of a tab: repeated Device only). Note, Clip, Track close Device. The pads stay those of the previous mode.
+**Device.** Eight tabs on the bottom button row (SOURCE, FILTER, AMP, FX, MOD, SEQ, MACHINE, and an 8th specific to the machine). Device = the last tab seen, then the next page; Shift + Device = the previous one; tab button = that tab, again = next page; **hold tab + scene button n = page n** (beyond the 8th page of a tab: repeated Device only). Note, Clip, Track close Device. The pads stay those of the previous mode.
 
 **TEMP.** Hold User + encoders = twist the sound for a moment; release User, everything comes back in 50 ms, nothing is written.
 
@@ -55,7 +55,7 @@ Colours: green = in front; full = it is sounding; dim = silent; red = muted; bli
 | Undo / Shift + Undo                       | Undo / redo (16 levels; 10 on FORÊT, CANOPÉE, POLLEN, SOURCE, BRUME, FRICHE, LUCIOLE)   |
 
 - Play running: GEN and MUTATE **land on the bar**, New blinks; Undo before the bar cancels what is waiting (`GEN cancelled`).
-- The GEN page = Device > PAS, 2nd page: `Style`, density, `Target` (NOTES / SOUND / ALL), `Mutate`. Row 8 of the pads on this page = KEEP per element.
+- The GEN page = Device > SEQ, 2nd page: `Style`, density, `Target` (NOTES / SOUND / ALL), `Mutate`. Row 8 of the pads on this page = KEEP per element.
 - **An empty machine** draws everything at the first GEN (notes and sound). **Another style** (hold Shift + New + pad of another style) also draws the sound on RACINE, SPORE and ROSÉE. The same style generated again follows `Target`: with NOTES, **the sound does not move**. A GEN does not touch ENERGY, the levels or the sends.
 - Loading a factory sound in Browse also sets the GEN style (`GEN style: TRIBE`).
 - Exceptions: RÉCOLTE (New = capture), ORAGE (New = MUTATE of the held effect, Shift + New = a favourite), LIANE, SÈVE, LUCIOLE, ÉCORCE (hold New + row 1, without Shift).
@@ -168,7 +168,7 @@ The details are in each chapter.
 
 Pointers: LARSEN = real feedback howl tuned to the scale; PULTEC = LO BOOST and LO ATTEN together at 60 Hz; 1176 RATIO ALL = the sound that spits; DUB = tempo echo with a filter in the loop; PANHARM = the sound rebuilt from 1 to 33 sines; CLIP has TIGHT (cuts the lows before the saturation). PHASE 90, WAH, VOWEL and RADIO keep the lows.
 
-**Hard drives** (FORÊT AMPLI enc. 8 `Type`; RACINE / SPORE AMPLI enc. 8 `DrvType`; insert CLIP): SOFT (the gentle one, default), HARD, RECTIFY (octave), DIGITAL, SHAPER (metallic fold), FUZZ, FOLD, TUBE, STACK. On RACINE and SPORE, `HARD>F` … `STACK>F` saturate **before** the filter; on ACID, MOOG, SH-101 and TAURUS, it is inside the voice: the 303 that screams into its filter (`SOFT>F` = `F>SOFT`, the screen says so).
+**Hard drives** (FORÊT AMP enc. 8 `Type`; RACINE / SPORE AMP enc. 8 `DrvType`; insert CLIP): SOFT (the gentle one, default), HARD, RECTIFY (octave), DIGITAL, SHAPER (metallic fold), FUZZ, FOLD, TUBE, STACK. On RACINE and SPORE, `HARD>F` … `STACK>F` saturate **before** the filter; on ACID, MOOG, SH-101 and TAURUS, it is inside the voice: the 303 that screams into its filter (`SOFT>F` = `F>SOFT`, the screen says so).
 
 ## Sleep and processor
 
@@ -184,7 +184,7 @@ You need: a rack that is playing (at least FORÊT, RACINE, CANOPÉE), Play runni
 2. **Fader with the mouse.** Drag the bar of channel 2 on the Core panel, then double click. _Expected:_ RACINE goes down then comes back; the VU follows.
 3. **LOUD.** Hold Master + Master encoder to -14; then Shift + Master during the loud part. _Expected:_ 8 s of listening, `LOUD MATCH: … trim +x dB`, the rack goes up without clipping.
 4. **WIDTH.** Volume > Device > EQ 1/2, encoder 6 (WIDTH) on a channel: 200 %, then MONO. _Expected:_ the channel widens, then narrows to the centre.
-5. **PAGE MUTATE.** FORÊT, FILTRE page: Duplicate + New. _Expected:_ `PAGE MUTATE: n, on the bar`, the filters move a little, not the level. Duplicate + Shift + New then Undo before the bar: `PAGE DICE cancelled`.
+5. **PAGE MUTATE.** FORÊT, FILTER page: Duplicate + New. _Expected:_ `PAGE MUTATE: n, on the bar`, the filters move a little, not the level. Duplicate + Shift + New then Undo before the bar: `PAGE DICE cancelled`.
 6. **Undo that cancels.** Shift + New, then Undo before the bar. _Expected:_ nothing lands; the previous gesture is not undone.
 7. **The finger wins.** Keep your finger on encoder 1 in Note and launch another scene. _Expected:_ `… held: hand kept`.
 8. **CAPTURE.** RACINE, Record off: play 2 bars, then Shift + Record. _Expected:_ `CAPTURE: n notes written`, the line loops; Undo removes it.

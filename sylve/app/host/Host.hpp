@@ -81,6 +81,7 @@ struct Host {
 
 	// sessions (.vcv)
 	void newSession();
+	void startSession();  // the one shipped (res/start.vcv): four machines that play, untitled
 	void open(const std::string& path);
 	void openDialog();
 	void save();
@@ -100,6 +101,7 @@ struct Host {
 	void loadSettings();
 	void saveSettings();
 	bool firstRun = false;
+	std::string before;   // the version that wrote sylve.json, "" = 1.0
 	bool door = false;  // Porte.hpp
 	double raiseAt = 0.0;  // after an import: the faders left at zero in Rack go up, once the channels are known
 	void raise();
@@ -112,5 +114,5 @@ void installTap();  // before the first machine
 std::string label(rack::plugin::Model* m);  // "FORÊT"
 NVGcolor color(rack::plugin::Model* m);
 bool isAux(const std::string& slug);  // a guest: Turing, Chords, Keys, Steps, Chance, Grain, Keybed, Knobs
-const char* about(const std::string& slug);  // one line, French
+const char* about(const std::string& slug);  // one line
 }  // namespace host

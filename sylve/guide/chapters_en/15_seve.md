@@ -1,6 +1,6 @@
 # SÈVE — the modulation of the rack
 
-**What it is.** Making the whole rack breathe with the same movements: an LFO that opens RACINE and closes BRUME, an envelope on every bar that makes three machines pump, the kick pushing the pad sounds, a drawn curve. Eight sources, several targets each. No sound; one button of the top button row. **By genre**: the psy roll, the tekno pump, the ambient tide, the hardcore strobe.
+**What it is.** Making the whole rack breathe with the same movements: an LFO that opens RACINE and closes BRUME, an envelope on every bar that makes three machines pump, the kick pushing the pad sounds, a drawn curve. Sixteen sources, several targets each. No sound; one button of the top button row. **By genre**: the psy roll, the tekno pump, the ambient tide, the hardcore strobe.
 
 **Source types** (one column each): **LFO** (in tempo, 4 BAR … 1/16), **FREE** (in Hz), **ENV** (started by TRIG: a pad, a division, a scene landing, the kick, the jack), **RANDOM** (JUMP, SMOOTH), **FOLLOW** (the envelope of a sound: IN, the kick, or a machine), **SEQ** (8 steps; Shift + pad = 1 to 8 pulses within the step), **TURING** (LOCK / CHANCE, LENGTH, and STEPS on encoder 8: the value on stair steps), **CURVE** (drawn), **WOGGLE** (random voltages chasing each other), **FRIENDS** (curves linked together), **DEJAVU** (a randomness that remembers), **MUSE** (a 31-bit register that composes, set by eight sliders), **SHIFT** (reads another source again, `FROM`, 1 to 8 divisions later, `STAGE`: several make a canon), **GRID** (sixteen steps in a square, one clock for the columns, one for the rows). For all: DEPTH, OFFSET, SMOOTH; output −1 to +1.
 
@@ -20,7 +20,7 @@
 
 Bottom button row: LEARN, TARGETS (encoders = depths), SEQ (pads = 8 steps, or the drawing sheet of the CURVE), HOLD, SYNC, DICE, TRIG, AUTOST.
 
-**Device**: SOURCE (as in Note); SEQ/GEN 1/2 (STEP 1-8), 2/2 (1 STYLE, 6 LIBERTÉ (freedom, 1 % per click), 7 WHICH: ALL 8 / CHOSEN, 8 MUTATE); TARGETS.
+**Device**: SOURCE (as in Note); SEQ/GEN 1/2 (STEP 1-8), 2/2 (1 STYLE, 6 FREEDOM (freedom, 1 % per click), 7 WHICH: ALL 8 / CHOSEN, 8 MUTATE); TARGETS.
 
 **CURVE**: TYPE = CURVE, then SEQ. A column = an eighth of the curve, a row = a value. Pad = the point of that column at that height; Shift + pad = END; Delete + pad = point removed; ◄ ► = the whole curve / one half. Encoders: POINT, POS, VALUE, SHAPE (LINE, FAST, SLOW, HOLD), GRID, RATE, PLAY (LOOP / ONCE>END), TRIG. Hold New + row 2 = starting shapes (PLUCK, BOUNCE, SWELL, STAIRS, GATE, WOBBLE, RANDOM, VARY; row 3 pad 1 = LINE).
 

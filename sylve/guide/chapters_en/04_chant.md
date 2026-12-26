@@ -26,10 +26,10 @@ With no neighbour: `NOSYNTH:add/MACH`. A synth further away: MACHINE, encoder 1 
 | SOURCE 1/3 PHRASE                | Octave, Transp, Fit (OFF / STRONG / ALL), Follow, From, Vowel, Sing, Energy                   |
 | SOURCE 2/3 PARTS                 | Mel Lvl, Counter, **Ctr Mode**, Ctr Oct, Bass (OFF / ROOT / LINE), BassLvl, Bass Oct, Ctr Out |
 | **SOURCE 3/3 ANSWER**            | Answer, Intrval, Delay, Silence, Chance, CtrSide                                              |
-| FILTRE (filter), AMPLI (amp), FX | Those of the synth being played (the tab jumps to the paired machine)                         |
+| FILTER, AMP, FX | Those of the synth being played (the tab jumps to the paired machine)                         |
 | MOD (3 pages)                    | Press, VibRate, Express, Bend, Glide, Ornamnt, OrnSpeed, VelCurve; CV IN; CV OUT              |
-| PAS (steps) 1/3                  | Length, Divisn, Feel, Rotate, Legato, StepOrn, Next, Times                                    |
-| PAS 2/3 CLIP, 3/3 STEP           | PAGE, LEN, REST, TIE, OCT, Layout, Rows; the held step                                        |
+| SEQ 1/3                  | Length, Divisn, Feel, Rotate, Legato, StepOrn, Next, Times                                    |
+| SEQ 2/3 CLIP, 3/3 STEP           | PAGE, LEN, REST, TIE, OCT, Layout, Rows; the held step                                        |
 | MACHINE                          | Plays, Synth <, Synth >, CtrSide, Twin, MORPH, Rate, AutoStor                                 |
 | + STYLE 1/5                      | Style, Density, Keep, Seed, Mut Kind, Length, Divisn, Mutate                                  |
 | + STYLE 2/5 AUTO                 | Every, Chance, Mode, Trig, Mut Kind, Leash, Home, Chaos                                       |
@@ -39,7 +39,7 @@ With no neighbour: `NOSYNTH:add/MACH`. A synth further away: MACHINE, encoder 1 
 
 ## Setting up the GEN before you draw it
 
-**+ STYLE 3/5 GEN** (the + STYLE tab, then ► twice). The page stays open: set, Shift + New, listen, set again. Turning never changes the phrase that is playing: the next GEN is what hears it. **LIBERTÉ (freedom) = encoder 8, on its own** (the same value as hold Shift + New + encoder 8).
+**+ STYLE 3/5 GEN** (the + STYLE tab, then ► twice). The page stays open: set, Shift + New, listen, set again. Turning never changes the phrase that is playing: the next GEN is what hears it. **FREEDOM = encoder 8, on its own** (the same value as hold Shift + New + encoder 8).
 
 | Encoder   | From … to …   | What it changes at the next GEN                                                           |
 | --------- | ------------- | ----------------------------------------------------------------------------------------- |
@@ -50,7 +50,7 @@ With no neighbour: `NOSYNTH:add/MACH`. A synth further away: MACHINE, encoder 1 
 | 5 Space   | full … airy   | number of notes, silences, breaths, note lengths                                          |
 | 6 Tension | calm … tense  | the strong notes inside the chord, or beside it                                           |
 | 7 Groove  | strt … sync   | the notes on the beat, or syncopated                                                      |
-| 8 Liberte | 0 to 100 %    | LIBERTÉ                                                                                   |
+| 8 Liberte | 0 to 100 %    | FREEDOM                                                                                   |
 
 One click = 5 %, with Shift 1 %; the encoder stops on `normal`. Everything at `normal`: the style and its recipe as they are.
 
@@ -77,7 +77,7 @@ One click = 5 %, with Shift 1 %; the encoder stops on `normal`. Everything at `n
 
 **Modulating**: all eight are targets like any other (hold MOD + encoder, CV IN, the LINKS tab, LIVE). The loop keeps its draws and remakes its notes at every step: even when frozen, an LFO on Bias, Spread or Fill is heard at once, and the loop comes back when it stops.
 
-**The gestures**: **Shift + New** draws another loop, **New** changes part of it (the amount is Mutate); in ON the written phrase does not move, in PHRASE these gestures transform it as usual. **Shift + Record** (CAPTURE) keeps what FLOW has just played, two bars or the length of the loop, in the phrase of the scene; Undo gives back the old one, which is also in History. If you played the keyboard during the last two bars, CAPTURE takes your playing. Holding FILL adds notes. Division, Feel and Legato (PAS), swing, Fit, the counter-melody, ANSWER and the derived bass apply to FLOW; Density does not (that is Fill).
+**The gestures**: **Shift + New** draws another loop, **New** changes part of it (the amount is Mutate); in ON the written phrase does not move, in PHRASE these gestures transform it as usual. **Shift + Record** (CAPTURE) keeps what FLOW has just played, two bars or the length of the loop, in the phrase of the scene; Undo gives back the old one, which is also in History. If you played the keyboard during the last two bars, CAPTURE takes your playing. Holding FILL adds notes. Division, Feel and Legato (SEQ), swing, Fit, the counter-melody, ANSWER and the derived bass apply to FLOW; Density does not (that is Fill).
 
 **Its randomness for the other machines**: in LINKS, CHANT has two more sources, "FLOW's random" (the voltage of the last note, 0 to 1) and "FLOW's gate"; on the Push, `CHA FLOW` and `CHA FL.G`; on the jacks, CV OUT `FLOW` and `FLOWGATE`.
 
@@ -124,7 +124,7 @@ With **Ctr Mode = ANSWER** (SOURCE 2/3 encoder 3, or Track encoder 4), the count
 
 **Chromatic notes**: depending on the sub-genre, GEN writes semitone approaches (bebop, clarinet, jazzy), blue notes (blues, funk, swing, boom bap) and chromatic appoggiaturas (romantic, baroque), always resolved onto a note of the scale right after. None in the psy, techno and acid styles. Fit ALL brings them back into the chord (that is its job); Fit OFF and STRONG leave them (the pull of beats 1 and 3 does not touch a chromatic note).
 
-**Holding Shift + New**: the screen says `GEN: r1/3/4/5=style r2=kind E8=LIB`. A pad of rows 1, 3, 4 or 5 (pads 1-2) = GEN in that style (the map in the table above); row 2 = a MUTATE of that kind; encoder 8 = LIBERTÉ. ◄ ► still shift the styles by one row (by 8), but you no longer need them.
+**Holding Shift + New**: the screen says `GEN: r1/3/4/5=style r2=kind E8=LIB`. A pad of rows 1, 3, 4 or 5 (pads 1-2) = GEN in that style (the map in the table above); row 2 = a MUTATE of that kind; encoder 8 = FREEDOM. ◄ ► still shift the styles by one row (by 8), but you no longer need them.
 
 **Density** (+ STYLE page, encoder 2): you hear it **at once** on the phrase that is playing, without rewriting anything. At 50 % (neutral point, fixed), the phrase plays as written. Below, the weak notes (off the strong beats, soft) go silent first; at 0 % the strongest quarter is left. Above, repeats and passing notes fill the gaps, strong places first; at 100 %, every step plays. At the **GEN**, it also sets how many notes the phrase gets; from 75 %, the 8th-note styles (AMBIENT, PSYCHILL, JAZZ, CLASSIC) write in 16th notes. A phrase generated at 20 % and left at 20 % is therefore thinned twice. An older patch whose Density was not at 50 % keeps the old behaviour (Density for the next GEN only) until you turn it.
 
@@ -178,7 +178,7 @@ You need: CHANT placed to the left of a CANOPÉE with a sound. Play running.
 11. **Lock.** Hold step + SOURCE enc. 1 to +1. _Expected:_ that note jumps an octave.
 12. **Counter-melody.** SOURCE 2/3 Ctr Mode `3RD DN`, Ctr Out ON. _Expected:_ thirds below.
 13. **Stick to the chords.** Fit ALL. _Expected:_ fewer clashes.
-14. **The synth from CHANT.** FILTRE: Cutoff and Reso of CANOPÉE.
+14. **The synth from CHANT.** FILTER: Cutoff and Reso of CANOPÉE.
 15. **Continue.** + STYLE row 8 pad 1. _Expected:_ `CONTINUE: KEEP, AGAIN or UNDO`, then `PROPOSAL: keep?` as long as it plays.
 16. **Scenes.** Three phrases, alternate, chain; MORPH 4.
 17. **Browse.** PSY LEAD page, 1st button. _Expected:_ `PSYLEAD1`.
@@ -195,7 +195,7 @@ You need: CHANT placed to the left of a CANOPÉE with a sound. Play running.
 28. **ANSWER of an older patch.** Open an older patch, Ctr Mode ANSWER: nothing; SOURCE 3/3 `Silence` 1/2 BEAT. _Expected:_ the answers arrive.
 29. **TONIC.** Answer TONIC while CANOPÉE changes chord. _Expected:_ the answer goes down to the new root.
 30. **Chance.** Chance 40 %. _Expected:_ rare, changing answers.
-31. **GEN in the format.** PAS 1/3 Length 32, Divisn 1/8, Shift + New. _Expected:_ a 32-step phrase in 8th notes, accents on the beats.
+31. **GEN in the format.** SEQ 1/3 Length 32, Divisn 1/8, Shift + New. _Expected:_ a 32-step phrase in 8th notes, accents on the beats.
 32. **MENTAL.** + STYLE row 4 pad 5 (MENTAL), at 190 bpm, on a SPORE. _Expected:_ an acid phrase that walks and answers itself.
 33. **Chord kept.** CANOPÉE in FOREST, stop it. _Expected:_ CHANT stays on the last chord heard.
 34. **Bass to a replica.** Place a Taurus against it, `Bass` ROOT, no RACINE. _Expected:_ the Taurus plays the bass, nothing doubles.

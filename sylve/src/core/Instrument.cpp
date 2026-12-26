@@ -63,9 +63,9 @@ void Instrument::onAdd(const AddEvent& e) {
 void Instrument::libertyFlash() {
 	const int hand = core::libertyPercent(liberty_), played = core::libertyPercent(libertyPlayed());
 	if (played != hand)
-		flash("LIBERTE %d%%  FREE plays %d%%", hand, played);
+		flash("FREEDOM %d%%  FREE plays %d%%", hand, played);
 	else
-		flash(liberty_ > 0.f ? "LIBERTE %d%%  GEN leaves its style" : "LIBERTE %d%%  the style exact", hand);
+		flash(liberty_ > 0.f ? "FREEDOM %d%%  GEN leaves its style" : "FREEDOM %d%%  the style exact", hand);
 }
 
 void Instrument::onRemove(const RemoveEvent& e) {

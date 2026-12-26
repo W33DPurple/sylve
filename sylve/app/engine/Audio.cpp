@@ -139,8 +139,10 @@ static std::string windowsCard() {
 	return id ? a.getDeviceInfo(id).name : std::string();
 }
 
-void AudioIo::autoSelect() {
+void AudioIo::autoSelect(bool asio) {
+	automatic = true;
 	for (int d : {7, 6, 8}) {
+		if (d == 7 && !asio) continue;
 		setDriverId(d);
 		if (!driver) continue;
 		std::vector<int> ids = getDeviceIds();
@@ -179,12 +181,22 @@ void AudioIo::service(double now) {
 		for (int id : getDeviceIds())
 			if (getDeviceName(id) == wantName_) { setDeviceId(id); break; }
 	}
+	// None: headphones pulled out, or no card yet at the first start. The one Windows plays on now, after six
+	// seconds; an ASIO card that played is waited for: a set does not go on through the laptop's speakers.
+	if (device) had_ = true;
+	if (device || !automatic || (had_ && wantDriver_ == 7)) goneAt_ = now;
+	else if (now - goneAt_ > 6.0) {
+		goneAt_ = now;
+		autoSelect(false);
+		if (device) wantDriver_ = driverId, wantName_ = getDeviceName(deviceId), INFO("Audio: %s", wantName_.c_str());
+	}
 }
 
 json_t* AudioIo::save() {
 	json_t* j = toJson();
 	json_object_set_new(j, "cueOut", json_integer(cueOut));
 	json_object_set_new(j, "volume", json_real(volume));
+	json_object_set_new(j, "automatic", json_boolean(automatic));
 	json_t* a = json_array();
 	for (In& i : in) json_array_append_new(a, json_pack("[i,i]", i.channel.load(), i.side.load()));
 	json_object_set_new(j, "inputs", a);
@@ -193,6 +205,7 @@ json_t* AudioIo::save() {
 void AudioIo::load(json_t* j) {
 	if (json_t* v = json_object_get(j, "cueOut")) cueOut = json_integer_value(v);
 	if (json_t* v = json_object_get(j, "volume")) volume = json_number_value(v);
+	if (json_t* v = json_object_get(j, "automatic")) automatic = json_is_true(v);
 	json_t* a = json_object_get(j, "inputs");
 	for (int i = 0; i < 8; i++)
 		if (json_t* p = json_array_get(a, i)) {

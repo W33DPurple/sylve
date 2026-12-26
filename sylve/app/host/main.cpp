@@ -1,8 +1,10 @@
 // Sylve: the ultimate machines without VCV Rack.
 #include "../../src/core/VirtualPush.hpp"
 #include "Host.hpp"
+#include "Keys.hpp"
 #include "Porte.hpp"
 #include "Robot.hpp"
+#include "Version.hpp"
 #include "../ui/Shell.hpp"
 #include "../engine/Arrangement.hpp"
 #include "../../src/core/Shared.hpp"
@@ -75,7 +77,7 @@ struct Options {
 	std::string rec, session, user, capture, wav, view, say;
 	double bench = 0.0, after = 6.0;
 	int threads = -1, quantum = -1, gen = 0, block = 256;
-	bool silent = false, mute = false, noMidi = false, play = false, rackAuto = false, fresh = false, gallery = false;
+	bool silent = false, mute = false, noMidi = false, play = false, rackAuto = false, fresh = false, gallery = false, welcome = false;
 	uint64_t seed = 0;
 	int hard = 0, bars = 2;
 	int deck = 0, w = 0, h = 0;
@@ -499,6 +501,7 @@ static int run(int argc, char** argv) {
 		else if (a == "--dur") o.hard = std::atoi(next().c_str());
 		else if (a == "--rack") o.rackAuto = true;
 		else if (a == "--ajouter") o.gallery = true;
+		else if (a == "--accueil") o.welcome = true;  // as the very first time
 		else if (a == "--silence") o.silent = true;  // a card, at volume zero
 		else if (a == "--muet") o.mute = true;
 		else if (a == "--sans-midi") o.noMidi = true;
@@ -522,6 +525,14 @@ static int run(int argc, char** argv) {
 		o.user = system::join(std::string(local ? local : "."), "Sylve");
 	}
 	system::createDirectories(o.user);
+	{  // sessions and settings go there: said now rather than when a set is lost
+		const std::string p = system::join(o.user, "write.tmp");
+		FILE* f = std::fopen(p.c_str(), "w");
+		if (f) std::fclose(f), system::remove(p);
+		else if (test) std::printf("%s: not writable\n", o.user.c_str());
+		else if (!osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK_CANCEL, ("Sylve cannot write in its folder:\n" + o.user + "\n\nNothing would be saved: no session, no setting. The disk may be full, or an antivirus may protect the folder (in Windows Security: Ransomware protection, Allow an app).\n\nOK opens Sylve anyway.").c_str()))
+			return 1;
+	}
 	asset::userDir = o.user;
 	asset::init();
 	logger::logPath = asset::user("log.txt");
@@ -544,7 +555,10 @@ static int run(int argc, char** argv) {
 	if (o.w > 0) settings::windowSize = Vec(o.w, o.h), settings::windowMaximized = false;
 	settings::autosaveInterval = 0.f;  // the shell does it
 	if (!system::isDirectory(asset::system("res")) || !system::isDirectory(asset::system("machines"))) {
-		osdialog_message(OSDIALOG_ERROR, OSDIALOG_OK, "The folders “res” or “machines” are missing next to Sylve.exe.");
+		const std::string here = string::lowercase(asset::system(""));
+		const bool zip = here.find(".zip") != std::string::npos || here.find("\\temp\\") != std::string::npos || here.find("/temp/") != std::string::npos;
+		osdialog_message(OSDIALOG_ERROR, OSDIALOG_OK, zip ? "Sylve was opened from inside its zip file.\n\nRight click the zip, choose “Extract all…”, then open Sylve.exe in the folder it makes."
+		                                                  : "The folders “res” and “machines” must be next to Sylve.exe. If you moved Sylve.exe alone, put it back in its folder; else extract the zip again.");
 		return 1;
 	}
 	host::Host& h = host::get();
@@ -593,7 +607,7 @@ static int run(int argc, char** argv) {
 	else if (o.fresh) h.newSession();
 	else if (system::exists(system::join(autosave, "patch.json"))) {
 		if (!test && system::exists(flag)) {
-			const std::string aside = asset::user("session_mise_de_cote");
+			const std::string aside = asset::user("session_set_aside");
 			system::removeRecursively(aside);
 			system::rename(autosave, aside);
 			h.newSession();
@@ -603,10 +617,10 @@ static int run(int argc, char** argv) {
 			if (!test) if (FILE* f = std::fopen(flag.c_str(), "w")) std::fclose(f);
 			try {
 				APP->patch->loadAutosave();
-				h.notice(APP->patch->path.empty() ? std::string("Last session resumed") : "Session “ " + system::getStem(APP->patch->path) + "” resumed");
+				h.notice(APP->patch->path.empty() ? std::string("Last session resumed") : "Session “" + system::getStem(APP->patch->path) + "” resumed");
 			}
 			catch (Exception& e) {
-				const std::string aside = asset::user("session_mise_de_cote");
+				const std::string aside = asset::user("session_set_aside");
 				system::removeRecursively(aside);
 				system::rename(autosave, aside);  // what is left of it is not written over
 				h.newSession();
@@ -614,16 +628,11 @@ static int run(int argc, char** argv) {
 			}
 		}
 	}
-	else {
-		// The very first time: the rack left open in VCV Rack if there is one, else a session to start from.
-		const bool rack = system::exists(system::join(std::string(local ? local : "."), "Rack2/autosave/patch.json"));
-		if (!rack || !h.importRack()) {
-			h.newSession();
-			if (!rack) h.notice("Welcome. Space: play. SETTINGS: sound card. “+ Add a machine” on the left");
-		}
-	}
+	else h.newSession();  // the very first time: the welcome is over it
 
 	int code = 0;
+	if (o.welcome) h.firstRun = true, shell::welcome(true);
+	if (o.scale > 0.f) h.uiScale = o.scale;
 	if (!o.robot.empty()) {
 		settings::frameRateLimit = h.fps = 0.f;
 		h.rec->next = h.rewind, h.rewind->next = &appeng::Arrangement::get(), appeng::setListener(h.rec);
@@ -645,6 +654,9 @@ static int run(int argc, char** argv) {
 		}
 		if (o.scale > 0.f) h.uiScale = o.scale;
 		if (!o.mute && h.firstRun) h.audio->autoSelect();
+		if (h.firstRun && !test) shell::welcome(true);
+		else if (!h.firstRun && !test && h.before != SYLVE_VERSION && !h.noticeBad)
+			h.notice("Sylve " SYLVE_VERSION ". New: KEYBOARD plays the machines with the computer's letters, the mouse or a MIDI keyboard; the session menu has five hints and something that plays");
 		if (test) {
 			shell::page(o.deck), shell::rackView(o.rackAuto), shell::gallery(o.gallery);
 			const double t0 = system::getTime();
@@ -712,6 +724,7 @@ static int run(int argc, char** argv) {
 		h.audio = nullptr;
 	}
 	appeng::setListener(nullptr);
+	keys::close();
 	delete h.rec;
 	delete h.rewind;
 	h.rewind = nullptr;

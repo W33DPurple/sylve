@@ -16,7 +16,7 @@
 
 **The time signature of the rack**: the gates run on the bar line of Core's time signature, not on 16 steps. A 1/16 gate has 12 steps in 3/4 and 6/8, 14 in 7/8; in 12/8, a half bar of 12. A gate written over 16 (FILL templates, Euclid, psy roll, GEN) is read by role: each step takes the place with the same role in the 4/4 bar, so no step from 13 to 16 is lost. In 6/8, the psy roll falls on the triplet 8ths after the kick. The accents go on the beats of the bar. In 4/4, nothing changes.
 
-**Device**: BRUME's pages, plus +ESPACE (space) 4/4 **PULSE** (1-3 Div, Gate, Filt of the layer; 4-8 Grit, Depth, Metal, Motion, Dark). MOD and LIVE can target the pulse (except Div and Roll) and sends C / D. **Layer filter**: the last page of FILTRE (filter), like BRUME (Model: TONE then the 19; Tone; Reso).
+**Device**: BRUME's pages, plus +SPACE 4/4 **PULSE** (1-3 Div, Gate, Filt of the layer; 4-8 Grit, Depth, Metal, Motion, Dark). MOD and LIVE can target the pulse (except Div and Roll) and sends C / D. **Layer filter**: the last page of FILTER, like BRUME (Model: TONE then the 19; Tone; Reso).
 
 **16 styles** (2 pages, each with its own pulse): INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY; TRIBE, HARDTEK, HARDCORE, FULL-ON, FOREST, PSYCHILL, AMBIENT, DOWNTMPO. GEN also writes the gates; New moves them a little.
 

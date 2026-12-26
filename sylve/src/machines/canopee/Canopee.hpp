@@ -110,7 +110,7 @@ constexpr const char* kModeNames[LM_COUNT] = {"Stack", "Split", "VelSplit"};
 /// every note to SON 1); added last so the numbers of before stay, and turned
 /// first on the encoders (kCombineOrder).
 enum Combine { CB_ENSEMBLE, CB_MORPH, CB_SPLIT, CB_VELSPLIT, CB_ONE, CB_COUNT };
-constexpr const char* kCombineNames[CB_COUNT] = {"ENSEMBLE", "MORPH", "SPLIT", "VELSPLIT", "1 SON"};
+constexpr const char* kCombineNames[CB_COUNT] = {"ENSEMBLE", "MORPH", "SPLIT", "VELSPLIT", "1 SOUND"};
 /// The order the encoder turns COMBINE through (2026-11-05): 1 SON first.
 constexpr int kCombineOrder[CB_COUNT] = {CB_ONE, CB_ENSEMBLE, CB_MORPH, CB_SPLIT, CB_VELSPLIT};
 inline int combineStep(int cb, int d) {
@@ -124,7 +124,7 @@ inline int combineStep(int cb, int d) {
 }
 /// Three letters of COMBINE for the display ("JUNO+PROPH ENS").
 constexpr const char* kCombineShort[CB_COUNT] = {"ENS", "MOR", "SPL", "VEL", "one"};
-constexpr const char* kSonNames[2] = {"SON 1", "SON 2"};
+constexpr const char* kSonNames[2] = {"SOUND 1", "SOUND 2"};
 /// RACK NRG (2026-11-05, the charter § live 5): what the rack ENERGY of Session
 /// does to CANOPEE: nothing (the default), its own ENERGY (the filters open),
 /// or the morph SON 1 > SON 2 (as before the live batch).
@@ -1461,7 +1461,7 @@ struct Canopee : NoteSink {
 			nameParts();
 			return;
 		}
-		keep(to == 1 ? "SON 1 copied onto SON 2" : "SON 2 copied onto SON 1");
+		keep(to == 1 ? "SOUND 1 copied onto SOUND 2" : "SOUND 2 copied onto SOUND 1");
 		stopGlides();
 		int lf = sonLayer(from), lt = sonLayer(to);
 		int8_t sentWas[128];
@@ -3257,7 +3257,7 @@ struct Canopee : NoteSink {
 		mod.src.partCount = kLayers;
 		mod.src.partNames = kFollowPartNames;
 	}
-	static constexpr const char* kFollowPartNames[kLayers] = {"SON 1", "SON 2"};  // (lot1512 sounddesign)
+	static constexpr const char* kFollowPartNames[kLayers] = {"SOUND 1", "SOUND 2"};  // (lot1512 sounddesign)
 
 	/// Voices sounding in a layer (its A host, its B host).
 	int gated(int l) const {

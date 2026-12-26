@@ -147,7 +147,7 @@ inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v
 enum Mode { MODE_NOTE, MODE_TRACK, MODE_COUNT };
 /// Row 1 of the pads.
 enum Tool { T_CUT, T_EQ, T_GLUE, T_LIMIT, T_MONO, T_BASS, T_RESET, T_AB, T_COUNT };
-constexpr const char* kToolNames[T_COUNT] = {"CUT", "EQ", "GLUE", "LIMIT", "MONO", "BASSES", "RESET", "A/B"};
+constexpr const char* kToolNames[T_COUNT] = {"CUT", "EQ", "GLUE", "LIMIT", "MONO", "LOWS", "RESET", "A/B"};
 /// The stage a tool switches (its IN param), -1 = a listening aid.
 constexpr int kToolParam[T_COUNT] = {P_CUT_IN, P_EQ_IN, P_GLUE_IN, P_LIM_IN, -1, -1, -1, -1};
 /// The meter columns (rows 2-8).
@@ -180,7 +180,7 @@ constexpr const char* kTabTitles[core::TAB_COUNT] = {"INPUT", "CUT", "GLUE", "EQ
 // (2026-11-05, the sound batch) LIMIT 3/3 CEILING: the last stage.
 // (2026-11-18, SONS4) GLUE 2/2 MULTI: the multiband compressor.
 // (lot2012 console2) GLUE 3/3 BUS: the VCA bus compressor (GLUE MODE VCA).
-constexpr core::TabSet kTabs = {{1, 1, 3, 2, 1, 1, 3, 1}, "MESURE", kTabTitles};
+constexpr core::TabSet kTabs = {{1, 1, 3, 2, 1, 1, 3, 1}, "METER", kTabTitles};
 constexpr int kDevPages = 13;
 enum DevPage { DP_NONE, DP_SOURCE, DP_FILTRE, DP_AMPLI, DP_MULTI, DP_BUS, DP_FX1, DP_FX2, DP_MOD, DP_GEN, DP_MACHINE, DP_CHAIN, DP_CEIL, DP_MESURE, DP_COUNT };
 enum ChainCtl { CH_NEXT, CH_BARS, CH_COUNT };
@@ -1067,7 +1067,7 @@ struct Surface {
 				guide.say("B: THE MASTER");
 		}
 		else
-			guide.say("%s %s", t == T_MONO ? "MONO" : "BASSES ALONE (150 Hz)", aidOn(t) ? "on" : "off");
+			guide.say("%s %s", t == T_MONO ? "MONO" : "LOWS ALONE (150 Hz)", aidOn(t) ? "on" : "off");
 	}
 	void toolDownAt(int t) {
 		toolDown[t] = true;
@@ -1428,7 +1428,7 @@ struct Surface {
 				int id = encoderParam(i);
 				if (id < 0) {
 					if (devPage == DP_MESURE && i < 6)  // (corrjeu) a reading, said
-						guide.say("+MESURE 1-6:      read only");
+						guide.say("+METER 1-6:      read only");
 					break;
 				}
 				// (2026-11-05) A finger on a LIVE encoder + Device: the control
@@ -2076,7 +2076,7 @@ struct Surface {
 	/// The names of the buttons (Select / Shift held).
 	void legend(core::Legend& l, bool shiftLayer) const {
 		for (int t = 0; t < core::TAB_COUNT; t++)
-			l.setLower(t, !kTabs.active(t) ? "" : t == core::TAB_PLUS ? "+MESURE" : kTabTitles[t],  // (2026-11-05) the real names
+			l.setLower(t, !kTabs.active(t) ? "" : t == core::TAB_PLUS ? "+METER" : kTabTitles[t],  // (2026-11-05) the real names
 			           kTabs.tabOf(devPage) == t ? "here" : "");
 		for (int b = 0; b < push::kSceneButtons; b++) {
 			const int s = session::buttonPattern(b);  // (patterns32) the rack's page shown
@@ -2096,7 +2096,7 @@ struct Surface {
 		else if (mode == MODE_TRACK)
 			l.setHint("TRACK: a column a control, rows 1-8 its value  strip = ENERGY");
 		else {
-			l.setHint("row 1: CUT EQ GLUE LIMIT in/out, MONO BASSES A/B: hold = held");
+			l.setHint("row 1: CUT EQ GLUE LIMIT in/out, MONO LOWS A/B: hold = held");
 			l.setHint2("rows 2-8: meter vs target  strip=ENERGY  Select+scene=reload");
 		}
 	}

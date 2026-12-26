@@ -34,8 +34,9 @@ struct AudioIo : rack::audio::Port {
 	bool running() const { return streaming_.load(); }
 	/// Milliseconds: the card's buffer and the engine's two quanta.
 	float latencyMs();
+	bool automatic = false;  // the card was found by autoSelect(), not chosen: gone, another one takes its place
 	/// The best first choice: the card saved, else an ASIO of a Focusrite, else WASAPI's default.
-	void autoSelect();
+	void autoSelect(bool asio = true);
 	/// The owner wants no card: closed, and not opened again.
 	void forget() { setDeviceId(-1), wantDriver_ = -1, wantName_.clear(); }
 	/// UI thread, now and then: a device that went away is opened again when it is back.
@@ -56,7 +57,8 @@ private:
 	std::thread idle_;
 	std::vector<float> l_, r_, cl_, cr_;
 	std::vector<float> inBuf_[8];
-	double checkAt_ = 0.0;
+	double checkAt_ = 0.0, goneAt_ = 0.0;
+	bool had_ = false;  // a card was open since the start
 	int wantDriver_ = -1;
 	std::string wantName_;
 	std::atomic<bool> hush_{false};

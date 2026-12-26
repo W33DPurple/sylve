@@ -7,10 +7,25 @@ namespace shell {
 /// middle, the deck (mixer, sounds, recording, settings) at the bottom.
 rack::app::Scene* create();
 void select(int64_t moduleId);
-void page(int deck);      // 0 mixer, 1 sounds, 2 recording, 3 settings, 4 XL and macros, -1 closed
+void page(int deck);      // 0 mixer, 1 sounds, 2 recording, 3 settings, 4 XL and macros, 5 keyboard, -1 closed
 void rackView(bool on);   // every machine and its cables, or the one chosen
 void gallery(bool open);
+void feedback(bool open);  // the window that writes to the author
 int64_t current();        // the machine chosen
+int64_t played();         // the one the keyboard plays: the machine chosen, else the one that has the Push
+// the first time (Welcome.cpp)
+void welcome(bool open);
+rack::widget::Widget* createWelcome();
+void tour(bool open, int hint = 0);  // the hints, one after the other
+bool tourOpen();
+rack::widget::Widget* createTour();
+void hintShown(int hint);             // what it speaks of is brought on the screen
+rack::math::Rect hintAim(int hint);   // and where it is, in the window
+// the page KEYBOARD of the deck (Play.cpp)
+rack::widget::Widget* createPlay();
+void playShown(bool on);
+bool playOpen();
+bool playKey(const rack::widget::Widget::HoverKeyEvent& e);
 // the page of the arrangement (Arrangement.cpp), in place of the panel too
 void arrangement(bool open);
 rack::widget::Widget* createArrangement();

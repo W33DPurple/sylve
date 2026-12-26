@@ -116,7 +116,7 @@ inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v
 
 // --- the tabs -----------------------------------------------------------------------------
 // (corr2 surface, S1 / T11 / X3) the charter's tabs (were VOIX, ENVOIS, LIANE): the same pages, the same numbers
-constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTRE", "AMPLI", "FX", "MOD", "PAS", "MACHINE", "+"};
+constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "MACHINE", "+"};
 // (lot 0612) FX 2/3 INSERT, 3/3 INSERT 2 (the pages are not saved: their numbers may move)
 constexpr core::TabSet kTabs = {{2, 1, 1, 4, 3, 3, 1, 1}, "LIANES", kTabTitles};  // (lot 0312) SOURCE 2/2 = CUIVRE
 enum DevPage { DP_NONE, DP_SOURCE, DP_CUIVRE, DP_FILTRE, DP_AMPLI, DP_FX, DP_INSERT, DP_INSERT2, DP_DUCK, DP_MOD, DP_CVIN, DP_CVOUT, DP_PAS, DP_PAS2, DP_CHAIN, DP_MACHINE, DP_PLUS, DP_COUNT };
@@ -284,7 +284,7 @@ inline void editorBuild(core::EditorTable& t) {
 	}
 	t.setPage(DP_CVIN, core::EP_EMPTY, "MOD:CV IN (jacks)");
 	t.setPage(DP_CVOUT, core::EP_EMPTY, "MOD:CV OUT (jacks)");
-	t.setPage(DP_CHAIN, core::EP_CELLS, "PAS:CHAIN");  // (corr2 surface, S1)
+	t.setPage(DP_CHAIN, core::EP_CELLS, "SEQ:CHAIN");  // (corr2 surface, S1)
 	t.setPage(DP_INSERT, core::EP_INSERT, "FX:INSERT");  // (lot 0612) (corr2 surface, S1)
 	t.setPage(DP_INSERT2, core::EP_INSERT2, "FX:INSERT 2");
 	t.linkMods(modTable());
@@ -1636,7 +1636,7 @@ struct Surface {
 			else if (refused[t])
 				guide.say("L%d>%.13s: taken by another", sel + 1, kTargetNames[t]);
 			else if (targetHasLane(t))
-				guide.say("L%d>%.9s %d (Lane: PAS 2/3)", sel + 1, kTargetNames[t], set.lane(sel, LP_LANE));
+				guide.say("L%d>%.9s %d (Lane: SEQ 2/3)", sel + 1, kTargetNames[t], set.lane(sel, LP_LANE));
 			else
 				guide.say("LIANE %d > %s", sel + 1, kTargetNames[t]);
 			return;
@@ -2033,7 +2033,7 @@ struct Surface {
 					guide.say("%s", kSays[clampi(static_cast<int>(std::lround(set.v[id])), 0, GW_COUNT - 1)]);
 				}
 				else if (id == P_BRASS)  // (lot 0312) CUIVRE
-					guide.say(set.on(P_BRASS) ? "CUIVRE ON: press pads = swell" : "CUIVRE off");
+					guide.say(set.on(P_BRASS) ? "BRASS ON: press pads = swell" : "BRASS off");
 				else if (laneOfSend(id) >= 0 && set.lane(laneOfSend(id), LP_TARGET) != TG_OWN) {
 					char buf[16];  // (lot 0612) a liane on another machine: that machine's sends
 					valueText(id, set.v[id], buf, sizeof(buf));
@@ -2711,7 +2711,7 @@ struct Surface {
 					valueText(id, set.v[id], buf, sizeof(buf));
 				}
 				if (i == kLibertyEnc) {  // (ergo) the dose a GEN plays (FREE: at least 50 %), as GRAINE's page
-					cv.setColumn(1, i, "LIBERTE");
+					cv.setColumn(1, i, "FREEDOM");
 					std::snprintf(buf, sizeof(buf), "%d%%", core::libertyPercent(core::libertyDose(genLiberty, genStyle == GS_FREE)));
 				}
 				cv.setColumn(2, i, buf);

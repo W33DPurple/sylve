@@ -141,7 +141,7 @@ struct Atelier : Instrument {
 	ButtonColor slotColor() const override { return ButtonColor::Red; }
 	/// (atelier6) Record writes its own pattern, Double doubles it (before: None, both dead here).
 	core::RecordMode recordMode() const override { return core::RecordMode::Own; }
-	const char* rateAbsent() const override { return "its sequencer has its own RATE (PAS)"; }
+	const char* rateAbsent() const override { return "its sequencer has its own RATE (SEQ)"; }
 	int ownDevicePages() const override { return 1 + pushatelier::kDevPages; }
 	int ownDevicePageShown() const override { return surface_->devPage; }
 	void ownDevicePage(int page) override { surface_->devicePage(page); }

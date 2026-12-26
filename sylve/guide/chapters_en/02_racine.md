@@ -26,9 +26,9 @@
 | SOURCE 6/8 TABLE        | NEURO: TableSrc (FACTORY, USER 1-8), File, Cycle                                                           |
 | SOURCE 7/8 MATRIX       | XPANDER: the full matrix                                                                                   |
 | SOURCE 8/8 X-MOD        | X-Mod (OFF / AM / RING / SYNC), X Amt, X Ratio                                                             |
-| FILTRE (filter) 1/2     | Filter, Cutoff, Reso, Env Amt, `F Decay`, Key Trk, F Attack, F Sustn                                       |
-| FILTRE 2/2 FOLD         | The fold (Fold, Symm, Place, Fld Env, Fld Vel); MUTATE never touches it                                    |
-| AMPLI (amp)             | Attack, A Decay, Sustain, Release, Vel>Acc, Accent, Drive, `DrvType` (curve and place)                     |
+| FILTER 1/2     | Filter, Cutoff, Reso, Env Amt, `F Decay`, Key Trk, F Attack, F Sustn                                       |
+| FILTER 2/2 FOLD         | The fold (Fold, Symm, Place, Fld Env, Fld Vel); MUTATE never touches it                                    |
+| AMP             | Attack, A Decay, Sustain, Release, Vel>Acc, Accent, Drive, `DrvType` (curve and place)                     |
 | FX 1/5                  | OwnEcho, EchoTim, EchoFbk, Glue, Duck, DuckRel (7-8 empty)                                                 |
 | FX 2/5, 3/5             | INSERT, INSERT 2                                                                                           |
 | FX 4/5 DYN              | GLUE or duck; SENDS view: the 4 sends (`GRAINS`, `SHIMMER` included)                                       |
@@ -36,12 +36,12 @@
 | MOD page 1              | Rate, Sync, Wave, Dest, Depth, Retrig, Press, Press To                                                     |
 | MOD CV IN/OUT           | CV IN, CV OUT                                                                                              |
 | MOD LFO+                | Fade, Phase, Invert, One, Dest 2, Depth 2, `FAST` (the LFO ×4: up to audio-rate FM)                        |
-| PAS (steps) 1/7         | Length, Gate, Roll, Roll Fig, Transp, Kick (AVOID / WITH), Follow, Fill                                    |
-| PAS 2/7 GEN             | Style, Density, Accents, Slides, Range, Swing, Target, Mutate; row 8 = KEEP SOUND A / B / LINE             |
-| PAS 3/7 ENV             | The envelope of each of the 8 steps (-100 short … +100 long)                                               |
-| PAS 4/7 CHAIN           | DUO, Next, Times, B Len, `Chords` (OFF / ROOT / TONES / PEDAL / STYLE), From, Heard, Chain (NOTES / SCENE) |
-| PAS 5/7 CLIP, 6/7 STEP  | PAGE, LEN, REST, TIE, OCT; the attributes of the held step                                                 |
-| PAS 7/7 ARP             | Arp, Mode (Up, Down, UpDown, Random, Played), Rate (1/4 to 1/32T), Gate, Octaves (1-3), Hold, Pattern      |
+| SEQ 1/7         | Length, Gate, Roll, Roll Fig, Transp, Kick (AVOID / WITH), Follow, Fill                                    |
+| SEQ 2/7 GEN             | Style, Density, Accents, Slides, Range, Swing, Target, Mutate; row 8 = KEEP SOUND A / B / LINE             |
+| SEQ 3/7 ENV             | The envelope of each of the 8 steps (-100 short … +100 long)                                               |
+| SEQ 4/7 CHAIN           | DUO, Next, Times, B Len, `Chords` (OFF / ROOT / TONES / PEDAL / STYLE), From, Heard, Chain (NOTES / SCENE) |
+| SEQ 5/7 CLIP, 6/7 STEP  | PAGE, LEN, REST, TIE, OCT; the attributes of the held step                                                 |
+| SEQ 7/7 ARP             | Arp, Mode (Up, Down, UpDown, Random, Played), Rate (1/4 to 1/32T), Gate, Octaves (1-3), Hold, Pattern      |
 | MACHINE                 | Master, A<>B, Morph, Rate, Priority, Legato, AutoStor, RackNRG                                             |
 | +SOUND                  | Cutoff, Reso, Env Amt, `F Decay`, Accent, Drive, Sub Lvl, Glide                                            |
 
@@ -55,13 +55,13 @@
 
 **X-MOD** (SOURCE 8/8): the body (oscillator 1) crossed with a 2nd oscillator tied to the note. **AM**: the body trembles at the ratio (x1/4 = fast tremolo; x2 = sidebands); **RING**: at 100 % the fundamental disappears (metal, bell; x1 / x2 / x3 stay in the scale); **SYNC**: a synced saw, continuous ratio from x1 to x8, to turn while it plays (the howl of psy basses). Hold a step + encoder = lock; MOD, LIVE and automation on X Amt and X Ratio. Not for ACID, MOOG, SH-101, TAURUS or ONDE (the screen says so). GEN rarely draws it (≈ 5 % of the sounds, psy / techno / mental, in light doses).
 
-**ARP** (PAS 7/7): with Arp on, the keys held in Note play the arpeggio on Core's clock and swing (clock stopped: it runs by itself at Core's tempo). With Record armed, the keys are recorded, not the notes of the arpeggio.
+**ARP** (SEQ 7/7): with Arp on, the keys held in Note play the arpeggio on Core's clock and swing (clock stopped: it runs by itself at Core's tempo). With Record armed, the keys are recorded, not the notes of the arpeggio.
 
 **Bend lock**: hold a step + strip (without Shift) = the finger's position gives the value, in whole semitones over the range. As long as the step is held, the **BEND** page is on the screen: encoder 1 BEND (±12; Shift = 1/8 of a semitone), 2 RANGE (±2 to ±12, the finger's travel), 3 SHAPE (FIXED held on the step, GLIDE from the note to the value, RETURN from the value to the note), 4 TIME (1/16 to 1 step). Hold a step + Fixed Length + encoder 1-4 = its condition; hold a step + Delete + strip or encoder = lock removed. The step's note goes up or down, the next step goes back to its own note.
 
 **SEND from ATELIER**: the sound lands in the ONDE sound (A or B; otherwise the edited sound switches to the ONDE family), reduced: the bass keeps its filter, its envelope, its glide and its level; TONE 1 / 2 go back to the middle.
 
-**55 styles** (hold Shift + New, ◄ ►): 1 ROLLING, ACID, OFFBEAT, DUB, FUNK, TECHNO, REESE, TRAP; 2 FULL-ON, GOA, DARKPSY, FOREST, HI-TECH, PSYCHILL, DOWNTMPO, AMBIENT; 3 TEKNO, HARDTEK, TRIBACID, HARDTECH, HARDCORE, KICKBASS, HARDSTYL, EBM; 4 MINIMAL, HOUSE, GARAGE, ELECTRO, SYNTH, DISCO, WALKING, GALLOP; 5 DNB, BREAKS, DUBSTEP, RUMBLE, FREE, DRILL, PHONK, REGGAE; 6 AMAPIANO, AFROHOUSE, GQOM, BOUNCE, UKFUNKY, BAILE, JERSEY, KWAITO; 7 **MENTAL**, **ACIDCORE** (the 303 imposed, drive before the filter), **BOOMBAP**, **SWING** (walking on all four beats), **TRANCE**, **CLASSIC** (basso continuo, pedal or Alberti bass), **LATIN** (tumbao: the root of the next bar played early, on the 4). Each style draws one figure out of eight, and the second half of the last bar of a phrase plays another one: two GENs of the same style do not sound alike. **WALKING and SWING**: chromatic approaches on beat 2 and in the triplet before the beat, octave jump in triplets, dead notes on the swung "and", 2-feel one line out of three; the approaches aim at CANOPÉE's next chord. **SWING + Kick WITH** (PAS 1/7, encoder 6) = electro swing: a note on every kick, the swung "and" at the octave. A Shift + New that draws only a line readjusts the level (same target as the sound's GEN, the bass below the kick). GEN ACID gives a 303 three times out of four. TEKNO plays its 3/16, HARDTECH rumbles under the kick, FOREST has holes and 32nd notes. The GEN of a line on the kick sets the duck by itself (FX 4/5, SC Depth 0.8). GEN writes in five-note scales when the style calls for it.
+**55 styles** (hold Shift + New, ◄ ►): 1 ROLLING, ACID, OFFBEAT, DUB, FUNK, TECHNO, REESE, TRAP; 2 FULL-ON, GOA, DARKPSY, FOREST, HI-TECH, PSYCHILL, DOWNTMPO, AMBIENT; 3 TEKNO, HARDTEK, TRIBACID, HARDTECH, HARDCORE, KICKBASS, HARDSTYL, EBM; 4 MINIMAL, HOUSE, GARAGE, ELECTRO, SYNTH, DISCO, WALKING, GALLOP; 5 DNB, BREAKS, DUBSTEP, RUMBLE, FREE, DRILL, PHONK, REGGAE; 6 AMAPIANO, AFROHOUSE, GQOM, BOUNCE, UKFUNKY, BAILE, JERSEY, KWAITO; 7 **MENTAL**, **ACIDCORE** (the 303 imposed, drive before the filter), **BOOMBAP**, **SWING** (walking on all four beats), **TRANCE**, **CLASSIC** (basso continuo, pedal or Alberti bass), **LATIN** (tumbao: the root of the next bar played early, on the 4). Each style draws one figure out of eight, and the second half of the last bar of a phrase plays another one: two GENs of the same style do not sound alike. **WALKING and SWING**: chromatic approaches on beat 2 and in the triplet before the beat, octave jump in triplets, dead notes on the swung "and", 2-feel one line out of three; the approaches aim at CANOPÉE's next chord. **SWING + Kick WITH** (SEQ 1/7, encoder 6) = electro swing: a note on every kick, the swung "and" at the octave. A Shift + New that draws only a line readjusts the level (same target as the sound's GEN, the bass below the kick). GEN ACID gives a 303 three times out of four. TEKNO plays its 3/16, HARDTECH rumbles under the kick, FOREST has holes and 32nd notes. The GEN of a line on the kick sets the duck by itself (FX 4/5, SC Depth 0.8). GEN writes in five-note scales when the style calls for it.
 
 **The time signature of the rack**: a GEN writes one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8; 2 or 4 bars if the line had 2 or 4). The line is drawn in 4/4 then placed by role: **3/4** keeps beats 1, 2 and the pickup at the end of the bar; a walking line walks on 1, 2, 3. **6/8, 12/8**: the rolling styles (ROLLING, ACID, TECHNO, GALLOP, RUMBLE, FULL-ON, DARKPSY, HI-TECH, GOA, FOREST, TRIBACID, MENTAL, ACIDCORE) roll kick - bass - bass on the triplet 8th notes; `Density` sets how many 8th notes play, and the bass avoids the kick if Kick = AVOID. Line B of a DUO does not roll. MUTATE keeps the line in the time signature. An existing line keeps its length; when the time signature changes while playing, the line starts again from step 1 on that bar line. An emptied pattern is one bar long. The beats of the bar are marked on the pads.
 
@@ -101,9 +101,9 @@ You need: Play running; FORÊT with a kick for steps 4 and 16.
 1. **Empty state.** _Expected:_ `EMPTY…`, the pads play MANGROVE.
 2. **Generate.** Shift + New several times. _Expected:_ a different line each time, in the scale; SEQ stops it.
 3. **Styles.** Track, pad ACID, ► (clubs page) DISCO, DUBSTEP, ◄ FREE. _Expected:_ slides and accents; 8th notes at the octave; the current pad white.
-4. **With or against the kick.** PAS 1/7 `Kick` AVOID then WITH, Shift + New. _Expected:_ no note on the kicks, then on them.
+4. **With or against the kick.** SEQ 1/7 `Kick` AVOID then WITH, Shift + New. _Expected:_ no note on the kicks, then on them.
 5. **Vary.** New ×3, then Delete + New. _Expected:_ exact return.
-6. **Choose a sound.** SOURCE 1/8 ACID, +SOUND FAM INIT, FILTRE Cutoff 3.5, Reso 7.5, Env Amt 6.5. _Expected:_ a 303 squeal.
+6. **Choose a sound.** SOURCE 1/8 ACID, +SOUND FAM INIT, FILTER Cutoff 3.5, Reso 7.5, Env Amt 6.5. _Expected:_ a 303 squeal.
 7. **The SUB.** SOURCE 2/8 `Sub Lvl`, then `X-Over`. _Expected:_ the pure low end rises; the body thins out.
 8. **SUB+ 808.** SUB 808, `SubPtch` +12, `Sub Dec` 60 %. _Expected:_ a boom that drops.
 9. **Two sounds.** Out, REESE, FAM INIT, slide the strip. _Expected:_ an A↔B crossfade, `A70 B30`.
@@ -115,7 +115,7 @@ You need: Play running; FORÊT with a kick for steps 4 and 16.
 15. **LFO.** MOD (page 1) Sync, 1/8, CUTOFF, 85 %, Retrig NOTE. _Expected:_ an 8th note wobble.
 16. **Duck and echo.** FX 1/5 `SC Depth` around 7; `Echo Snd`. _Expected:_ the bass drops on the kick; echoes of the body alone.
 17. **Insert.** Add Effect, encoder 1, encoder 2.
-18. **Steps.** PROB, RATCH, SLIDE; a Cutoff lock; PAS 3/7 ENV -100 / +100.
+18. **Steps.** PROB, RATCH, SLIDE; a Cutoff lock; SEQ 3/7 ENV -100 / +100.
 19. **Energy.** Track row 6 ROOT, LIGHT, BUSY, FULL. _Expected:_ the line stripped down … loaded.
 20. **Loops.** Row 5 1/4, 1/16, 1/32; row 4 HALF, DOUBLE, REVERSE, HOLES.
 21. **Stored variations.** Row 3 pad 1, New, pad 2; switch between them. _Expected:_ on the bar.
@@ -123,7 +123,7 @@ You need: Play running; FORÊT with a kick for steps 4 and 16.
 23. **Hand hits.** Row 7, each one; Shift + ECHO then tap.
 24. **Dice for the sound.** +SOUND: Shift + New, New ×2, Undo. _Expected:_ a new sound, the line does not change.
 25. **DUO.** Button 5, write a line for B. _Expected:_ two lines; the strip sets the balance.
-26. **Follow the chords.** PAS 4/7 `Chords` ROOT with CANOPÉE. _Expected:_ the line follows the chord; encoder 7 shows it.
+26. **Follow the chords.** SEQ 4/7 `Chords` ROOT with CANOPÉE. _Expected:_ the line follows the chord; encoder 7 shows it.
 27. **Scenes.** Store the 1st; scene 2 another sound; Morph 2 bar. _Expected:_ the sound glides over 2 bars.
 28. **Browse.** HEAVY, `Wobble`, Shift while loading. _Expected:_ sound and line.
 29. **CAPTURE.** Record off, SEQ stopped, play, Shift + Record. _Expected:_ `CAPTURE: n notes written`.
@@ -133,11 +133,11 @@ You need: Play running; FORÊT with a kick for steps 4 and 16.
 33. **Style pages.** ► ×2, pad 1 (TEKNO). _Expected:_ `STYLES 3/7 …`, drive STACK.
 34. **VIRUS.** Punch, Detune. _Expected:_ a snappy attack, thicker.
 35. **KICKBASS.** Tone 2 (Rumble). _Expected:_ a tuned kick, rumble between the notes.
-36. **Hard drive.** ACID, AMPLI Drive 70 %, `DrvType` notch by notch. _Expected:_ `HARD>F` screams in the 303's filter (at the level of SOFT), `F>HARD` spits after it; `SOFT>F` = `F>SOFT`.
+36. **Hard drive.** ACID, AMP Drive 70 %, `DrvType` notch by notch. _Expected:_ `HARD>F` screams in the 303's filter (at the level of SOFT), `F>HARD` spits after it; `SOFT>F` = `F>SOFT`.
 37. **Sound and style.** Browse HARD / CLUB, TEKNO, Shift + New. _Expected:_ `GEN style: TEKNO`.
 38. **FAMILY at the same volume.** Change family, wait 2 s. _Expected:_ the volume readjusts.
 39. **No clicks.** Filter and DUO while playing. _Expected:_ no click.
-40. **Chain.** PAS 4/7 Chain SCENE. _Expected:_ the sound changes with the pattern.
+40. **Chain.** SEQ 4/7 Chain SCENE. _Expected:_ the sound changes with the pattern.
 41. **PULSAR.** Env>Fmt, Env Amt. _Expected:_ each note "speaks".
 42. **XPANDER.** Mode LP 4 → BP 2 → HP. _Expected:_ the low end goes (the SUB gives it back).
 43. **POLIVOKS and KOBOL.** _Expected:_ POLIVOKS growls; KOBOL changes on every note.
@@ -150,7 +150,7 @@ You need: Play running; FORÊT with a kick for steps 4 and 16.
 50. **Bass zap.** `P.ENV` +24 to +36, `P.TIME` 20-60 ms. _Expected:_ a "pew" on every note.
 51. **Howling acid.** ACID, `F.FM` 40-80 %, high Reso. _Expected:_ dirtier and louder (+3 dB peak measured).
 52. **Liquid S&H.** LFO S&H, Sync 1/8, LFO+ `FAST`. _Expected:_ the filter jumps in 32nds.
-53. **PEDAL.** PAS 4/7 `Chords` PEDAL with CANOPÉE. _Expected:_ `PEDAL: root held, now Bb`; the root holds under the chords.
+53. **PEDAL.** SEQ 4/7 `Chords` PEDAL with CANOPÉE. _Expected:_ `PEDAL: root held, now Bb`; the root holds under the chords.
 54. **MENTAL.** Page 7, MENTAL, at 190 bpm. _Expected:_ a 303 running between the kicks, drive before the filter.
 55. **GEN ACID.** Hold Shift + New + pad ACID four times. _Expected:_ a 303 at least three times.
 56. **XPANDER FAST.** Family XPANDER, MATRIX, LFO 1 → CUTOFF, LFO view encoder 7 FAST, Rate at the top. _Expected:_ `205 Hz`; a grain on the filter (a FAST square can crackle).
@@ -158,7 +158,7 @@ You need: Play running; FORÊT with a kick for steps 4 and 16.
 58. **The scene's kick.** FORÊT: a different kick in A3. A1 is playing; Session, hold A3 + Shift + New, `Kick` AVOID. Launch A3. _Expected:_ the bass avoids A3's kick.
 59. **Bend lock.** Clip, hold step 5, finger at the top of the strip. _Expected:_ BEND page; on playback, the note of step 5 goes up, step 6 comes back.
 60. **X-MOD SYNC.** SOURCE 8/8, X-Mod SYNC, turn X Ratio while playing. _Expected:_ the sweeping howl.
-61. **Arpeggio.** PAS 7/7 Arp on, UpDown, 1/16; hold three keys in Note. _Expected:_ the arpeggio on Core's clock.
+61. **Arpeggio.** SEQ 7/7 Arp on, UpDown, 1/16; hold three keys in Note. _Expected:_ the arpeggio on Core's clock.
 62. **LATIN.** Page 7, LATIN. _Expected:_ the next root anticipated on the 4.
 
 ## Pitfalls

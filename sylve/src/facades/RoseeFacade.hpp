@@ -902,7 +902,7 @@ const facade::EditorButton kRoseeButtons[] = {
 	{"PEDAL", "Every voice frozen (pedal 1)", pushrosee::PA_PEDAL, facade::EB_TOGGLE, -1, 0, false},
 	{"ACCENT", "Every strike of the pads at full velocity (Accent)", pushrosee::PA_ACCENT, facade::EB_TOGGLE, -1, 0, false},
 	{"CATCH", "Catch the last bars and loop them / release (Record)", pushrosee::PA_CATCH, facade::EB_TOGGLE, -1, 0, false},
-	{"SOUND", "A sound starting point into the voice (+ CLIMAT, Browse)", RM_SOUND, facade::EB_MENU, -1, 0, false},
+	{"SOUND", "A sound starting point into the voice (+ CLIMATE, Browse)", RM_SOUND, facade::EB_MENU, -1, 0, false},
 	{"CLIMATE", "A factory climate back into its scene (Browse)", RM_CLIMATE, facade::EB_MENU, -1, 0, false},
 	{"USER", "Your bank: save, load (User)", RM_USER, facade::EB_MENU, -1, 0, false},
 	// AMPLI: the gestures of Track.
@@ -1025,8 +1025,8 @@ const facade::Help kRoseeHelp = {
 		"Record with the clock stopped = step record (Delete alone = a rest, Duplicate alone = a tie); on a voice of another brain = catch "
 		"its last bar into stages. The row above the pads = the eight tabs of Device; LEN = Fixed Length + a stage.",
 		"Track: row 1 mute, row 2 solo, rows 3-8 level of each voice. Device: SOURCE (brain: STEPS UNCERT RAIN FIREFLY, CELLS = lines of cells that breed the next, "
-		"PARROT = it repeats another voice or your hand, later, lower; oscillator, body, air), FILTRE, AMPLI, "
-		"FX (sends, Duck, echo, reverb), MOD, PAS, MACHINE (MORPH, ENERGY, RATE, Link), + CLIMAT. User = the climate into your bank.",
+		"PARROT = it repeats another voice or your hand, later, lower; oscillator, body, air), FILTER, AMP, "
+		"FX (sends, Duck, echo, reverb), MOD, SEQ, MACHINE (MORPH, ENERGY, RATE, Link), + CLIMATE. User = the climate into your bank.",
 		"Scene buttons: the 32 climates (A1-D8: the buttons = the rack's page shown), on the next bar then a glide of MORPH bars (Shift: now; hold: store, if empty or playing; Delete: clear; Undo takes a recall back). "
 		"Touch strip: ENERGY, the weather from dew to storm. Record: catch the last bars and loop them.",
 		"THE PANEL (CERNES, 90 HP). Top left, the lanes: the eight voices alive under the sky of the day (night, dawn, noon at the top), "
@@ -1044,8 +1044,8 @@ const facade::Help kRoseeHelp = {
 		facade::kEditorHelp,
 		"ROSEE's editor: the selector 1-8 = the voice it shows (its own: the Push's selection does not move; a click on a lane selects "
 		"for the Push). SOURCE 1/4 shows the six controls of the voice's brain. The bar = NEW ALL, CLEAR, COPY, "
-		"MUTE, SOLO, FREEZE (of the voice shown), PEDAL, ACCENT, CATCH, SOUND, CLIMATE, USER (save, load); AMPLI adds MUTE SOLO FREEZE, "
-		"PAS NEW x2 CLEAR COPY (of the voice shown; the keys NEW DOUBLE UNDO REDO under the stages act on the voice selected), MACHINE CATCH EXPORT FORGET PEDAL, + CLIMAT SOUND CLIMATE NEW. The climates under the stages: click = next "
+		"MUTE, SOLO, FREEZE (of the voice shown), PEDAL, ACCENT, CATCH, SOUND, CLIMATE, USER (save, load); AMP adds MUTE SOLO FREEZE, "
+		"SEQ NEW x2 CLEAR COPY (of the voice shown; the keys NEW DOUBLE UNDO REDO under the stages act on the voice selected), MACHINE CATCH EXPORT FORGET PEDAL, + CLIMATE SOUND CLIMATE NEW. The climates under the stages: click = next "
 		"bar, Shift + click = now, held = store (if empty, or it plays), right click = go, store, copy, clear. A stage's locks: right click on the stage > Locks, "
 		"then turn in the editor.",
 		facade::kModHelp,
@@ -1057,10 +1057,10 @@ const facade::Help kRoseeHelp = {
 		"VOICE 1-8: a cable in a voice's own output takes that voice out of the mix (L / R, what Core hears, the echo and the reverb).",
 		"(lot 0312) CHAOS, the last SOURCE of a voice (after EXT): an attractor on the voice's note. Its controls: Chaos (Timbre: a cycle "
 		".. the full band), Attract (Ratio: ROSSLER, CHUA, LOGISTIC by thirds), Lock (Mod Indx: free .. on the note), Smooth (Symmetry). "
-		"GEN DARKPSY draws it (once NOISE); ?SON can draw it, never EXT.",
+		"GEN DARKPSY draws it (once NOISE); ?SOUND can draw it, never EXT.",
 		"(lot 2412) RESONA, the last SOURCE of a voice: a resonator struck at each strike (Mutable Rings). Bright (Timbre), Model (Ratio: MODAL, "
 		"SYMPA, STRING, FM by quarters), Breath (Mod Indx: blown between the strikes), Struct (Symmetry: harmonic .. metal, the strings apart), "
-		"Damping (Order: how long it rings). GEN draws it in the bells, the ambients, the forest; ?SON too.",
+		"Damping (Order: how long it rings). GEN draws it in the bells, the ambients, the forest; ?SOUND too.",
 		"V/OCT (next to TRIG): channel n = the pitch of voice n at each of its strikes, whoever strikes it (its brain, TRIG, a pad); a mono "
 		"cable = voice 1, a channel absent = that voice keeps its brain's note. The brain still decides when, how hard, how long. Right "
 		"click on the module: V/OCT replaces the note (the default: 0 V = C4) or transposes it (added to the brain's note, 1 V = an "

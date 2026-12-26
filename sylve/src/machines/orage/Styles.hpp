@@ -316,5 +316,37 @@ inline void plan(int st, uint32_t seed, Plan& out, int& bars, bool& land, float 
 	}
 }
 
+/// The four transitions of the rack (1 BUILD, 2 CUT, 3 BREAKDOWN, 4 FADE) as a
+/// slot: what ORAGE does by itself on them (PushOrage.hpp driveTransition), to
+/// play or to redraw by hand. `perBar`: the sixteenths of a bar.
+inline bool model(int kind, int perBar, Plan& out, int& bars, bool& land) {
+	static const Move k[4][3] = {
+		{{E_NOISEUP, -1, SH_HOLD, 0.f, 1.f, 0.f, 1.f, 0}, {E_PITCHUP, -1, SH_HOLD, 0.f, 1.f, 0.f, 0.7f, 0}, {E_SWEEP, -1, SH_HOLD, 0.f, 1.f, 0.f, 0.85f, 0}},
+		{{E_SILENCE, -1, SH_HOLD, 0.f, 1.f, 0.f, 1.f, 0}, {-1, -1, SH_HOLD, 0.f, 0.f, 0.f, 0.f, 0}, {-1, -1, SH_HOLD, 0.f, 0.f, 0.f, 0.f, 0}},
+		{{E_DOWNLIFT, -1, SH_HOLD, 0.f, 1.f, 0.f, 1.f, 0}, {E_CLOSE, -1, SH_RAMP, 0.f, 1.f, 0.f, 0.85f, 0}, {E_REVERB, -1, SH_RAMP, 0.f, 1.f, 0.f, 0.6f, 0}},
+		{{E_WASH, -1, SH_RAMP, 0.f, 1.f, 0.f, 0.8f, 0}, {E_CLOSE, -1, SH_RAMP, 0.f, 1.f, 0.f, 0.3f, 0}, {-1, -1, SH_HOLD, 0.f, 0.f, 0.f, 0.f, 0}}};
+	if (kind < 1 || kind > 4 || perBar < 1)
+		return false;
+	static const int kBars[4] = {4, 1, 4, 8};
+	bars = kBars[kind - 1];
+	land = kind < 3;
+	out = Plan();
+	out.steps = bars * perBar < Plan::kMaxSteps ? bars * perBar : Plan::kMaxSteps;
+	const int n = out.steps;
+	for (int m = 0; m < 3; m++) {
+		const Move& mv = k[kind - 1][m];
+		if (mv.fx < 0)
+			continue;
+		out.lane[m] = mv.fx;
+		int a = kind == 2 ? (n > 4 ? n - 4 : 0) : 0;  // CUT: the last beat
+		for (int i = a; i < n; i++) {
+			float x = n - a > 1 ? static_cast<float>(i - a) / static_cast<float>(n - a - 1) : 1.f;
+			float v = mv.shape == SH_RAMP ? mv.lo + (mv.hi - mv.lo) * x : mv.hi;
+			out.v[m][i] = static_cast<uint8_t>(static_cast<int>(v * 255.f + 0.5f));
+		}
+	}
+	return true;
+}
+
 }  // namespace styles
 }  // namespace orage

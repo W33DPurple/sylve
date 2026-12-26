@@ -1,6 +1,8 @@
 #include <ctime>
 #include "Host.hpp"
+#include "Keys.hpp"
 #include "StaticPlugin.hpp"
+#include "Version.hpp"
 #include "../../src/core/CernesGeom.hpp"
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/Meter.hpp"
@@ -540,7 +542,7 @@ bool Host::importRack() {
 	catch (Exception& e) {
 		return notice(std::string("Import failed: ") + e.what(), true), false;
 	}
-	APP->patch->path = "";
+	APP->patch->path = "", firstRun = false;
 	sayMissing(*this, "Rack imported");
 	raiseAt = system::getTime() + 2.0;
 	return true;
@@ -561,6 +563,24 @@ void Host::newSession() {
 	for (const char* s : {"PushCore", "Foret", "Racine", "Canopee", "Chant", "Session"}) add(s), refresh();
 	APP->history->setSaved();
 	notice("New session");
+}
+static std::string broken(const std::string& path);
+void Host::startSession() {
+	const std::string p = asset::system("res/start.vcv");
+	if (const std::string why = broken(p); !why.empty()) return WARN("%s: %s", p.c_str(), why.c_str()), newSession(), notice("The session that plays is missing from the res folder of Sylve: " + why, true);
+	autoSave(), keepCopy();
+	Quiet q;
+	try {
+		APP->patch->load(p);
+	}
+	catch (Exception& e) {
+		WARN("%s: %s", p.c_str(), e.what());
+		return newSession();
+	}
+	APP->patch->path = "", firstRun = false;  // a copy: Save asks for its name
+	APP->history->setSaved();
+	refresh();
+	notice("Turn anything: Ctrl+Z goes back");
 }
 /// What is wrong with a file, "" = it opens. Asked before the session that plays is taken away for it.
 static std::string broken(const std::string& path) {
@@ -583,13 +603,13 @@ static std::string broken(const std::string& path) {
 		else if (!json_is_array(json_object_get(j, "modules"))) why = "no machine in it";
 		json_decref(j);
 	}
-	catch (std::exception& e) { why = e.what(); }
+	catch (std::exception& e) { WARN("%s", e.what()), why = "not a session, or it is damaged"; }
 	system::removeRecursively(dir);
 	return why;
 }
 void Host::open(const std::string& path) {
 	const std::string why = broken(path);
-	if (!why.empty()) return notice("Session “ " + system::getStem(path) + "” refused: " + why + ". Nothing has changed", true);
+	if (!why.empty()) return notice("Session “" + system::getStem(path) + "” refused: " + why + ". Nothing has changed", true);
 	autoSave(), keepCopy();
 	Quiet q;
 	try {
@@ -598,11 +618,11 @@ void Host::open(const std::string& path) {
 	catch (Exception& e) {
 		return notice(std::string("Session refused: ") + e.what(), true);
 	}
-	APP->patch->path = path;
+	APP->patch->path = path, firstRun = false;
 	APP->patch->pushRecentPath(path);
 	keepRackPatches();
 	APP->history->setSaved();
-	sayMissing(*this, "Session “ " + system::getStem(path) + "” opened");
+	sayMissing(*this, "Session “" + system::getStem(path) + "” opened");
 	refresh(), keepCopy();  // as it was, before anything is turned
 }
 void Host::openDialog() {
@@ -624,7 +644,7 @@ static bool write(Host& h, const std::string& path) {
 	APP->patch->path = path;
 	APP->patch->pushRecentPath(path);
 	APP->history->setSaved();
-	h.notice("Session “ " + system::getStem(path) + "” saved");
+	h.notice("Session “" + system::getStem(path) + "” saved");
 	return true;
 }
 void Host::save() {
@@ -671,6 +691,8 @@ void Host::loadSettings() {
 	if (json_t* v = json_object_get(j, "rewindMinutes")) rewind->minutes = math::clamp(int(json_integer_value(v)), 0, 15);
 	if (json_t* v = json_object_get(j, "rewindAll")) rewindAll = json_is_true(v);
 	if (json_t* v = json_object_get(j, "recBars")) recOpt.bars = json_integer_value(v);
+	if (json_t* v = json_object_get(j, "midiKeyboard")) keys::midi = json_string_value(v);
+	if (json_t* v = json_object_get(j, "version")) before = json_string_value(v);
 	if (json_t* v = json_object_get(j, "audio"))
 		if (audio) audio->load(v);
 }
@@ -691,6 +713,8 @@ void Host::saveSettings() {
 	json_object_set_new(j, "rewindMinutes", json_integer(rewind->minutes));
 	json_object_set_new(j, "rewindAll", json_boolean(rewindAll));
 	json_object_set_new(j, "recBars", json_integer(recOpt.bars));
+	json_object_set_new(j, "midiKeyboard", json_string(keys::midi.c_str()));
+	json_object_set_new(j, "version", json_string(SYLVE_VERSION));
 	if (audio) json_object_set_new(j, "audio", audio->save());
 	const std::string p = asset::user("sylve.json");
 	if (json_dump_file(j, (p + ".tmp").c_str(), JSON_INDENT(2)) == 0) system::rename(p + ".tmp", p);

@@ -40,8 +40,8 @@ inline bool pointScene(int s) { return s == SC_MYCEL || s == SC_LUCIOLE || s == 
 enum Source { SRC_SUB, SRC_GRAVE, SRC_MEDIUM, SRC_AIGU, SRC_KICK, SRC_CAISSE, SRC_CHARLEY, SRC_BRILL, SRC_MONTEE, SRC_TEMPS,
               // (lot mot5) the machine followed (its level, its note over two octaves), the drop, ENERGY
               SRC_MACHINE, SRC_NOTE, SRC_DROP, SRC_ENERGY, SRC_COUNT };
-constexpr const char* kSourceSteps = "SUB|GRAVE|MEDIUM|AIGU|KICK|CAISSE|CHARLEY|BRILL|MONTEE|TEMPS|MACHINE|NOTE|DROP|ENERGY";
-constexpr const char* kSourceNames[SRC_COUNT] = {"SUB", "GRAVE", "MEDIUM", "AIGU", "KICK", "CAISSE", "CHARLEY", "BRILL", "MONTEE", "TEMPS", "MACHINE", "NOTE", "DROP", "ENERGY"};
+constexpr const char* kSourceSteps = "SUB|LOW|MID|HIGH|KICK|SNARE|HATS|BRILL|RISE|BEAT|MACHINE|NOTE|DROP|ENERGY";
+constexpr const char* kSourceNames[SRC_COUNT] = {"SUB", "LOW", "MID", "HIGH", "KICK", "SNARE", "HATS", "BRILL", "RISE", "BEAT", "MACHINE", "NOTE", "DROP", "ENERGY"};
 /// What it moves (the eight columns of the matrix).
 enum Dest { D_ZOOM, D_SPEED, D_WARP, D_HUE, D_BRIGHT, D_SYM, D_FEEDBACK, D_SHAKE, D_COUNT };
 constexpr const char* kDestNames[D_COUNT] = {"ZOOM", "SPEED", "WARP", "HUE", "BRIGHT", "SYM", "FEEDBACK", "SHAKE"};
@@ -58,9 +58,9 @@ constexpr const char* kEventNames[EV_COUNT] = {"FLASH", "INVERT", "FREEZE", "ZOO
 enum Palette { PL_FORET, PL_ACIDE, PL_NUIT, PL_BRAISE, PL_AURORE, PL_SPORE, PL_OCEAN, PL_GAMME,
                // (lot mot5) the second row
                PL_NEON, PL_CUIVRE, PL_SAKURA, PL_GLACE, PL_LAVE, PL_TOXINE, PL_LUNE, PL_VITRAIL, PL_COUNT };
-constexpr const char* kPaletteSteps = "FORET|ACIDE|NUIT|BRAISE|AURORE|SPORE|OCEAN|GAMME|NEON|CUIVRE|SAKURA|GLACE|LAVE|TOXINE|LUNE|VITRAIL";
+constexpr const char* kPaletteSteps = "FORET|ACIDE|NUIT|BRAISE|AURORE|SPORE|OCEAN|GAMME|NEON|BRASS|SAKURA|GLACE|LAVE|TOXINE|LUNE|VITRAIL";
 constexpr const char* kPaletteNames[PL_COUNT] = {"FORET", "ACIDE", "NUIT", "BRAISE", "AURORE", "SPORE", "OCEAN", "GAMME",
-                                                  "NEON", "CUIVRE", "SAKURA", "GLACE", "LAVE", "TOXINE", "LUNE", "VITRAIL"};
+                                                  "NEON", "BRASS", "SAKURA", "GLACE", "LAVE", "TOXINE", "LUNE", "VITRAIL"};
 
 /// The symmetries of row 7 (SYM).
 constexpr int kSymCount = 8;

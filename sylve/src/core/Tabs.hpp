@@ -29,7 +29,7 @@
 namespace core {
 
 enum Tab : uint8_t { TAB_SOURCE, TAB_FILTRE, TAB_AMPLI, TAB_FX, TAB_MOD, TAB_PAS, TAB_MACHINE, TAB_PLUS, TAB_COUNT };
-constexpr const char* kTabNames[TAB_COUNT] = {"SOURCE", "FILTRE", "AMPLI", "FX", "MOD", "PAS", "MACHINE", "+"};
+constexpr const char* kTabNames[TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "MACHINE", "+"};
 
 struct TabSet {
 	uint8_t pages[TAB_COUNT];  // sub-pages of each tab, 0 = the machine has no such tab

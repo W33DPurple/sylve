@@ -32,7 +32,7 @@ inline void libertyPlaceText(char* out, size_t size, float liberty, bool freeSty
 		return;
 	}
 	int pct = static_cast<int>(a * 100.f + 0.5f);
-	std::snprintf(out, size, "LIBERTE %d%% Sel1", pct);
+	std::snprintf(out, size, "FREEDOM %d%% Sel1", pct);
 }
 
 }  // namespace core

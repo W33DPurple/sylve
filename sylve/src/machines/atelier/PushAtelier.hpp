@@ -88,7 +88,7 @@ using push::Led;
 using push::PushColor;
 
 constexpr PushColor kHue = PushColor::Orchid;
-constexpr const char* kTabOwn[core::TAB_COUNT] = {"SOURCE", "FILTRE", "AMPLI", "FX", "MOD", "PAS", "CURVES", ""};
+constexpr const char* kTabOwn[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "CURVES", ""};
 /// (lot1512 atelier, charter) FX 2/8 = the mixes of the six slots; MOD 5, 6 = CV IN, CV OUT.
 /// (parts D, E) CURVES 5-8 = the time of each point; +ATELIER 4/4 = the options.
 /// (lot2012 drive) FILTRE 3/3 = FILT DRIVE: the two drive types.
@@ -139,7 +139,7 @@ constexpr const char* kSubNames[core::TAB_COUNT] = {
 
 enum View { V_PLAY, V_SEQ, V_DRAW, V_COUNT };
 enum Lower { L_PLAY, L_SEQ, L_DRAW, L_GEN, L_MUTATE, L_LIBERTE, L_SEND, L_RENDER };
-constexpr const char* kLowerNames[push::kRowButtons] = {"PLAY", "SEQ", "DRAW", "GEN", "MUTATE", "LIBERTE", "SEND", "RENDER"};
+constexpr const char* kLowerNames[push::kRowButtons] = {"PLAY", "SEQ", "DRAW", "GEN", "MUTATE", "FREEDOM", "SEND", "RENDER"};
 /// The sources of the scene buttons (top first); Shift: the second bank.
 constexpr int kSrcBank[2][push::kSceneButtons] = {
 	{onde::SRC_LFO1, onde::SRC_LFO2, onde::SRC_LFO3, onde::SRC_LFO4, onde::SRC_ENV2, onde::SRC_ENV3, onde::SRC_VEL, onde::SRC_M1},
@@ -873,7 +873,7 @@ struct Surface {
 	void reloadScene(int p) { post(atelier::A_ANCHOR, 0, 0.f, static_cast<uint8_t>(p + 1)); }  // (corrlis)
 	void libertePress() {
 		post(atelier::A_LIBERTE, 0, 0.f, 0, 0, false, nextSeed());
-		guide.say("LIBERTE...");
+		guide.say("FREEDOM...");
 	}
 	/// A param of ONDE turned: heard at once, kept by the worker (its Undo, its history).
 	void editParam(int p, float x) {
@@ -2874,7 +2874,7 @@ struct Surface {
 		else if (elementsOf(devPage) > 1)  // (atelier6) "OSC 2": what In / Out chose
 			elementName(out, n);
 		else if (tab() == core::TAB_AMPLI)  // (corrjeu) whose four settings these are
-			std::snprintf(out, n, "%s", sub() == 0 ? "AMPLI ENV 1-2" : sub() == 1 ? "AMPLI ENV 3" : "AMPLI ENV 4");
+			std::snprintf(out, n, "%s", sub() == 0 ? "AMP ENV 1-2" : sub() == 1 ? "AMP ENV 3" : "AMP ENV 4");
 		else if (devPage > 0)
 			kTabs.title(devPage, out, n);
 		else if (view == V_SEQ)

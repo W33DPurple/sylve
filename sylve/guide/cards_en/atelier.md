@@ -1,0 +1,30 @@
+# ATELIER
+A workshop to make one sound from nothing, then send it to the machine that will play it.
+
+## Start
+1. Click **GEN**: a new sound. Again, until one has something.
+2. Click **MUTATE** to look around it.
+3. Click **SEND**: it goes to the machine chosen in **+ATELIER**.
+
+## The tabs
+- **SOURCE**: the waves
+- **FILTER**, **AMP**, **FX**: as everywhere
+- **MOD**: the links, what moves what
+- **SEQ**: a small phrase to hear the sound in motion
+- **+ATELIER**: the style and the family of GEN, where to send
+
+## Try
+### A sound to find
+!gen PSYCHILL 14
+!play
+Listen: what moves inside the note, after it has begun.
+Then: **MUTATE** five times. Keep the third if it was the best: **UNDO** goes back.
+### Bright and hard
+!gen TECHNO 6
+!play
+Listen: the first instant. Everything is there.
+Then: shorten it until only that instant is left.
+
+## Good to know
+- **FREEDOM** throws anything at all. Good for surprises, not for a plan.
+- There are no presets: what you like, save it with **USER** or send it.

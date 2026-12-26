@@ -1,6 +1,6 @@
 # CANOPÉE — chords and pads
 
-**What it is.** 41 polyphonic engines, one or two sounds at a time (SON 1, SON 2: sound 1, sound 2), as chords, on the keyboard, as an arpeggio or in a sequence of up to 128 steps. It publishes its chords (CHANT, RACINE, SPORE, BRUME follow them). **By genre**: psychill and ambient pad sounds, tekno and hard stabs, full-on chords. POLLEN and SOURCE are the same module with another engine in the foreground.
+**What it is.** 41 polyphonic engines, one or two sounds at a time (SOUND 1, SOUND 2: sound 1, sound 2), as chords, on the keyboard, as an arpeggio or in a sequence of up to 128 steps. It publishes its chords (CHANT, RACINE, SPORE, BRUME follow them). **By genre**: psychill and ambient pad sounds, tekno and hard stabs, full-on chords. POLLEN and SOURCE are the same module with another engine in the foreground.
 
 **Choosing the instrument** (SOURCE, encoder 3 `Engine`): **turn = the next instrument**, **Shift + turn = the next family**. Each instrument goes by its own name, in the family of its sound:
 
@@ -41,37 +41,37 @@ It loads when you let go, with a first sound you can hear; one press of **Undo**
 - **NEY** (breath, head vibrato) and **ZURNA** (loud reed; `ORNAMENT` = the trill).
 - **KORA, GUZHENG, PIPA, SHAMISEN, SANTUR, BOUZOUKI, MANDOLIN, SAZ**: `Ornament` is the gesture of each one (buzzing plate, pressed note, roll, plectrum on the skin). Note held and **pressed** = roll or tremolo on PIPA, SANTUR, BOUZOUKI, MANDOLIN.
 
-**COMBINE**: 1 SON (SON 2 ready, silent), ENSEMBLE (both on every note), MORPH (the strip glides from 1 to 2), SPLIT (SON 2 below the split point), VELSPLIT (SON 2 on the soft notes).
+**COMBINE**: 1 SOUND (SOUND 2 ready, silent), ENSEMBLE (both on every note), MORPH (the strip glides from 1 to 2), SPLIT (SOUND 2 below the split point), VELSPLIT (SOUND 2 on the soft notes).
 
 **At the start**: empty and silent (`EMPTY Brws=SOUND`). Shift + New, Browse, or SOURCE encoder 3 `Engine`.
 
 ## The buttons
 
-**Note**: layout `Chords` (rows 5-8 = chords of the scale by degree: triads, open, sevenths, ninths; rows 1-4 = keyboard), `Keys`, `1Finger`. Bottom button row: 1 LATCH, 2 LAYOUT, 3 VOICING, 4 FLAVOUR, 5 V.LEAD, 6 ARP, 7 SEQ (starts / stops on the bar, blinks while waiting; again = cancelled), 8 FILL. Encoders: Cutoff, Reso, Env Amt, Attack, Decay, Sustain, Release, LFO Rate of the edited sound (on Terrain too: Orbit, Size… are on `+TERR`). Strip: MORPH, opening (1 SON) or balance; Shift + strip = the engine's gesture (bend; Vector: the point; CS-80: the ribbon; Terrain: the centre). In / Out = SON 1 / SON 2; Shift + In / Out = copy. **Shift + Delete = ALL OFF**.
+**Note**: layout `Chords` (rows 5-8 = chords of the scale by degree: triads, open, sevenths, ninths; rows 1-4 = keyboard), `Keys`, `1Finger`. Bottom button row: 1 LATCH, 2 LAYOUT, 3 VOICING, 4 FLAVOUR, 5 V.LEAD, 6 ARP, 7 SEQ (starts / stops on the bar, blinks while waiting; again = cancelled), 8 FILL. Encoders: Cutoff, Reso, Env Amt, Attack, Decay, Sustain, Release, LFO Rate of the edited sound (on Terrain too: Orbit, Size… are on `+TERR`). Strip: MORPH, opening (1 SOUND) or balance; Shift + strip = the engine's gesture (bend; Vector: the point; CS-80: the ribbon; Terrain: the centre). In / Out = SOUND 1 / SOUND 2; Shift + In / Out = copy. **Shift + Delete = ALL OFF**.
 
 **Record writes the sequence**, in Note as in Clip: with the clock running, **Record**, play the pads, **Record** again. The notes go into the steps of the edited line, on the nearest step, with MICRO, velocity, length (the step's gate, TIE for a held note); a chord falls on a single step. Empty line = a take of 1, 2 or 4 bars (Fixed Length + Record: free length); full line = added on top. The sequence starts playing by itself. To touch it up: Clip, then hold a step + encoders, as for a step written by hand. **Undo** brings back the line from before the take. With the sound in VOICES MONO or LEGATO: a note played while the previous one is held writes a **slide** on the step of the held note (like a 303); detached playing or POLY: no slide. In CH+MEL, with MELODY edited, a chord in the take goes to the CHORDS line; more than 6 notes on a step: the screen says how many are lost. **Shift + Record** in Note = CAPTURE (the free loop of what has just been played). Clock stopped, in Clip: step-by-step entry.
 
-**Clip**: rows 8-5 = 32 steps per page, **4 pages = 128 steps**; rows 1-4 = keyboard (the "pen", note or chord); encoders with no step held = notes of the row (Shift = octave); ◄ ► = page, or SON 1's sequence / SON 1's melody (S1 Line CH+MEL) / SON 2's line; Record while stopped = step-by-step entry. Here Record, Double, Quantize are CANOPÉE's.
+**Clip**: rows 8-5 = 32 steps per page, **4 pages = 128 steps**; rows 1-4 = keyboard (the "pen", note or chord); encoders with no step held = notes of the row (Shift = octave); ◄ ► = page, or SOUND 1's sequence / SOUND 1's melody (S1 Line CH+MEL) / SOUND 2's line; Record while stopped = step-by-step entry. Here Record, Double, Quantize are CANOPÉE's.
 
-**Track**: columns 1-2 = SON 1 / SON 2 (mute, solo, level); 3-6 = their sends; column 8 row 1 = sequence on / off. Encoders: Level S1, Level S2, Balance, Pan S1, Pan S2, Oct S1, Oct S2, Fine S2; **Shift = the 2nd set** (reverb, echo, chorus of each sound).
+**Track**: columns 1-2 = SOUND 1 / SOUND 2 (mute, solo, level); 3-6 = their sends; column 8 row 1 = sequence on / off. Encoders: Level S1, Level S2, Balance, Pan S1, Pan S2, Oct S1, Oct S2, Fine S2; **Shift = the 2nd set** (reverb, echo, chorus of each sound).
 
 **Device**
 
 | Tab / page                     | Encoders 1 to 8                                                                                                        |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | SOURCE                         | Combine, Son, Engine, Sound, On, Octave, Semi, Detune                                                                  |
-| FILTRE (filter) / AMPLI (amp)  | Cutoff, Reso, Env Amt / Attack, Decay, Sustain, Release, Level, InsDose, Pan, Fine                                     |
-| FILTRE, last page LAYER FILTER | Model (OFF, then the 19: LADDER, 303, MS-20… BP 12), Cutoff, Reso, KeyTrk, Env                                         |
+| FILTER / AMP  | Cutoff, Reso, Env Amt / Attack, Decay, Sustain, Release, Level, InsDose, Pan, Fine                                     |
+| FILTER, last page LAYER FILTER | Model (OFF, then the 19: LADDER, 303, MS-20… BP 12), Cutoff, Reso, KeyTrk, Env                                         |
 | FX 1/6                         | Chorus, ChoMode, `Own Echo`, EchoTim, Feedback, `Own Rvb`, Decay, Duck                                                 |
 | FX 2/6, 3/6                    | INSERT, INSERT 2                                                                                                       |
 | FX 4/6 OWN ECHO+RVB            | Ec HiCut, EcLoCut, Ec Ping, —, Rv Pre, Rv Damp                                                                         |
 | FX 5/6 SENDS A-D               | `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` of the edited sound                                                              |
 | FX 6/6 REVERB/ECHO/DUCK        | `REVERB`, `ECHO`, DuckSrc, `Depth`, Attack, Hold, `Release`, Curve                                                     |
 | MOD (3 pages)                  | LFO Rate, wheel, Press >, ModRate, ModShape, ModSync; CV IN; CV OUT                                                    |
-| PAS (steps) 1                  | Length, Step, Gate, Play (`on>bar`), Lines (1 LINE / +BASS / +ARP / +MELO), S2 Len, S1 Line (CHORDS / MELODY / CH+MEL) |
-| PAS 2 GEN                      | Style, Density, Snd Src, Keep, Natives, Engines, Target, Mutate (`ALL 29`)                                             |
-| PAS 3 ARP                      | Arp, Mode, Rate, Gate, Octaves, Latch, Arp<Lnk (Shift = the 8-step pattern), Strum                                     |
-| PAS 4 CLIP, 5 STEP, 6 CHAIN    | LINE, LEN, REST, TIE, OCT; the held step; Next, Times                                                                  |
+| SEQ 1                  | Length, Step, Gate, Play (`on>bar`), Lines (1 LINE / +BASS / +ARP / +MELO), S2 Len, S1 Line (CHORDS / MELODY / CH+MEL) |
+| SEQ 2 GEN                      | Style, Density, Snd Src, Keep, Natives, Engines, Target, Mutate (`ALL 29`)                                             |
+| SEQ 3 ARP                      | Arp, Mode, Rate, Gate, Octaves, Latch, Arp<Lnk (Shift = the 8-step pattern), Strum                                     |
+| SEQ 4 CLIP, 5 STEP, 6 CHAIN    | LINE, LEN, REST, TIE, OCT; the held step; Next, Times                                                                  |
 | MACHINE 1/3                    | Combine, Split, VelSplit, Balance, SonMorph, MORPH, RATE, Level                                                        |
 | MACHINE 2/3                    | AutoStor, Latch, Layout, Voicing, Flavour, V.Lead, RackNrg, Energy                                                     |
 | + (`+JUNO`, `+DX7`…)           | All the engine's pages (beyond 8 pages: press Device again)                                                            |
@@ -82,13 +82,13 @@ It loads when you let go, with a first sound you can hear; one press of **Undo**
 
 **GEN for chords.** Each style draws from 12 to 17 progressions (2, 4 or 8 chords, a line of 32 to 128 steps) and 8 rhythm figures (held, syncopated, stabs, arpeggiated chords): two GENs of the same style have little in common, and a line already written does not move. JAZZ: tritone substitutes, cascading fifths, turnaround, blues; CLASSIC: cadences, Pachelbel, sequence of fifths, Andalusian cadence, chorale, Alberti bass. **JAZZ, HOUSE, FUNK, CLASSIC draw a subgenre** (BEBOP, BALLAD, BOSSA, MODAL, BLUES; DEEP, CHICAGO, GARAGE; JB, SOUL, JAZZFUNK; BAROQUE, ROMANTIC, MINIMAL) and take chords, figures, bass and melody from that one subgenre; the screen says so: `GEN JAZZ BOSSA > chords`. **Chords too wide for the engine** (MonoPoly 4 voices, Prophet-5 5, Juno 6…): GEN and MUTATE reduce the chord themselves (they drop the fifth, then the root, and keep the third, the 7th and the top extension). A LOWER line in **+BASS** draws one of the style's 8 basses (held root, octaves, fifth, walk to the next chord, pedal, offbeat); **MELODY** (S1 Line, or +MELO) writes real phrases, 6 per style, that end settled on a note of the chord; **+ARP** draws an arpeggio with rests, ratchets and a direction. With `Target` **NOTES**, Shift + New never touches the sound, even in another style; for a new sound along with the style: `Target` ALL. A drawn sound stays: it is not drawn again 2 s later; if it is still a little low, the screen says `GEN: -3 LU (crests)`.
 
-**Arpeggio pattern** (PAS 3 ARP, Shift + encoder 7): 8 steps (`x` a note, `.` a rest, `2` / `3` a ratchet). Seven shapes, then "dice": drawn at random, and drawn again at each GEN. Without Shift, encoder 7 is still Arp<Lnk.
+**Arpeggio pattern** (SEQ 3 ARP, Shift + encoder 7): 8 steps (`x` a note, `.` a rest, `2` / `3` a ratchet). Seven shapes, then "dice": drawn at random, and drawn again at each GEN. Without Shift, encoder 7 is still Arp<Lnk.
 
-**Layer filter** (FILTRE, last page LAYER FILTER): a modelled filter after the sum of the engine's voices, before the insert (paraphonic, not one per voice). Model OFF = nothing in the path; the 19 models crossfade in 15 ms (`S1 FILTER: LADDER`). KeyTrk follows the layer's last note; Env = the layer's level opens or closes the filter. It works with every engine; on an engine with no filter (DX7, CZ-101, Solina), when Model is not OFF, Cutoff and Reso on the common page (and a MOD placed on them) move this filter. Kept in the sound, lockable; GEN and MUTATE do not draw it.
+**Layer filter** (FILTER, last page LAYER FILTER): a modelled filter after the sum of the engine's voices, before the insert (paraphonic, not one per voice). Model OFF = nothing in the path; the 19 models crossfade in 15 ms (`S1 FILTER: LADDER`). KeyTrk follows the layer's last note; Env = the layer's level opens or closes the filter. It works with every engine; on an engine with no filter (DX7, CZ-101, Solina), when Model is not OFF, Cutoff and Reso on the common page (and a MOD placed on them) move this filter. Kept in the sound, lockable; GEN and MUTATE do not draw it.
 
-**Onde.** ANALOG table: the Pos display gives the shape (SINE, TRI, SAW, SQUARE, PULSE, `SIN>TRI` in between) and the encoder stops on each pure shape. A new sound starts from a pure saw. Page **FILT DRIVE** (the last one of the FILTRE tab): encoder 1 DrvTyp1, 2 DrvTyp2 (SOFT>F, F>SOFT, HARD>F, F>HARD, RECT, DIGI, SHAPE, FUZZ, FOLD, TUBE, STACK; `>F` before the filter, `F>` after); Drive goes back to being a percentage, Shift + Drive the fine setting. **SEND from ATELIER** (target CANOPEE or ALL): the sound lands on the edited sound of the layer in hand, which switches to Onde; `ONDE: LEAD PSY from ATELIER`; Undo brings the previous sound back. A USER or DRAWN table from ATELIER goes with it (one table per machine, kept in the patch).
+**Onde.** ANALOG table: the Pos display gives the shape (SINE, TRI, SAW, SQUARE, PULSE, `SIN>TRI` in between) and the encoder stops on each pure shape. A new sound starts from a pure saw. Page **FILT DRIVE** (the last one of the FILTER tab): encoder 1 DrvTyp1, 2 DrvTyp2 (SOFT>F, F>SOFT, HARD>F, F>HARD, RECT, DIGI, SHAPE, FUZZ, FOLD, TUBE, STACK; `>F` before the filter, `F>` after); Drive goes back to being a percentage, Shift + Drive the fine setting. **SEND from ATELIER** (target CANOPEE or ALL): the sound lands on the edited sound of the layer in hand, which switches to Onde; `ONDE: LEAD PSY from ATELIER`; Undo brings the previous sound back. A USER or DRAWN table from ATELIER goes with it (one table per machine, kept in the patch).
 
-**With CHANT alongside.** When CHANT's GEN draws an instrument (JAZZ, FUNK, LO-FI), the CANOPÉE sound that plays its melody becomes a tenor sax or a trumpet (Winds) or a vibraphone (Mallet), at the level of the sound it replaces: `CHANT > SAX on S1`; Undo goes back to the previous sound. Only on CHANT's GEN, once. PAS 2 GEN, Keep on SOUND keeps your sound.
+**With CHANT alongside.** When CHANT's GEN draws an instrument (JAZZ, FUNK, LO-FI), the CANOPÉE sound that plays its melody becomes a tenor sax or a trumpet (Winds) or a vibraphone (Mallet), at the level of the sound it replaces: `CHANT > SAX on S1`; Undo goes back to the previous sound. Only on CHANT's GEN, once. SEQ 2 GEN, Keep on SOUND keeps your sound.
 
 **Chords.** CANOPÉE publishes the real root of the chord (not the lowest note); the bII is right in minor. **Changing the scene's key transposes the lines**; recalling a scene brings it into the current key.
 
@@ -118,20 +118,20 @@ You need: Play running. FORÊT with a kick for step 14.
 2. **Generate.** Shift + New. _Expected:_ `GEN … > chords + S1 sound`, a chord progression with a drawn sound.
 3. **Styles.** Pads TRANCE (5), AMBIENT (4). _Expected:_ TRANCE = a lead; AMBIENT = a pad sound, not necessarily strings.
 4. **Vary.** New ×n, Delete + New. _Expected:_ variations on the bar, then the original.
-5. **Keep the sound.** PAS 2 Keep SOUND, Shift + New. _Expected:_ new chords, same sound; Keep CHORDS: the opposite.
+5. **Keep the sound.** SEQ 2 Keep SOUND, Shift + New. _Expected:_ new chords, same sound; Keep CHORDS: the opposite.
 6. **Sculpt.** Cutoff, Reso, Attack, Release.
 7. **Play the chords.** SEQ stopped; rows 5, 7, 8; VOICING.
 8. **Load a sound.** Browse PAD, `Forest Dawn`, push the strip up. _Expected:_ DX7 towards a glassy PPG.
 9. **Two sounds.** Combine ENSEMBLE, Out, another Engine. _Expected:_ stacked, the strip sets the balance.
-10. **Split.** SPLIT, finger on MACHINE 1 enc. 2 + a C. _Expected:_ SON 2 below.
-11. **VELSPLIT.** _Expected:_ soft = SON 2, hard = SON 1.
-12. **Arpeggio.** PAS 3 Arp on, UpDown, 1/16, 2 oct, Latch. _Expected:_ the arpeggio carries on.
+10. **Split.** SPLIT, finger on MACHINE 1 enc. 2 + a C. _Expected:_ SOUND 2 below.
+11. **VELSPLIT.** _Expected:_ soft = SOUND 2, hard = SOUND 1.
+12. **Arpeggio.** SEQ 3 Arp on, UpDown, 1/16, 2 oct, Latch. _Expected:_ the arpeggio carries on.
 13. **Effects.** FX 1 `Own Echo` 40 %, 3/16, 55 %, `Own Rvb` 20 %. _Expected:_ a dotted 8th note echo.
 14. **Pumping on the kick.** FX 6/6 DuckSrc KICK, `Depth` 70 %. _Expected:_ the pad sound dips on the kick.
 15. **Insert.** FX 2/6 PHASE 90, MIX.
 16. **Steps.** Clip, a chord then an empty step; PROB, RATCH; a Cutoff lock.
-17. **Two lines.** PAS 1 Lines +BASS. _Expected:_ SON 2 plays a bass from the chords.
-    17b. **Chords + melody on SON 1.** PAS 1/6 encoder 7 S1 Line = CH+MEL, Shift + New; Clip, ►. _Expected:_ a single sound plays the held chords and a staccato melody above them; ► shows "CLIP: S1's melody", Shift + New there redraws the melody alone, the chords stay.
+17. **Two lines.** SEQ 1 Lines +BASS. _Expected:_ SOUND 2 plays a bass from the chords.
+    17b. **Chords + melody on SOUND 1.** SEQ 1/6 encoder 7 S1 Line = CH+MEL, Shift + New; Clip, ►. _Expected:_ a single sound plays the held chords and a staccato melody above them; ► shows "CLIP: S1's melody", Shift + New there redraws the melody alone, the chords stay.
 18. **Engine pages.** `+JUNO`, Device. _Expected:_ the real settings.
 19. **FILL.** Hold button 8. _Expected:_ doubled hits, faster arpeggio.
 20. **Scenes.** Store three scenes, switch between them. _Expected:_ glides over MORPH.
@@ -146,7 +146,7 @@ You need: Play running. FORÊT with a kick for step 14.
 29. **Vector.** Motion CIRCLE. _Expected:_ the timbre turns by itself.
 30. **SEQ on the bar.** Button 7. _Expected:_ stops on the bar; again before that = cancelled.
 31. **Sends C and D.** FX 5/6 `GRAINS` 50 %. _Expected:_ the sound goes off into the grains of bus C.
-32. **Play that waits.** PAS 1 `Play` one notch. _Expected:_ `off>bar`.
+32. **Play that waits.** SEQ 1 `Play` one notch. _Expected:_ `off>bar`.
 33. **Gate after a GEN.** `Gate` 30 → 100 %. _Expected:_ short, then held.
 34. **Engines at the same level.** Change `Engine` on a chord. _Expected:_ the volume readjusts.
 35. **Browse sets GEN.** Load a BELL. _Expected:_ `Style` moves to DOWNTMPO.
@@ -158,7 +158,7 @@ You need: Play running. FORÊT with a kick for step 14.
 41. **Virus, Forest Squelch.** 16th notes. _Expected:_ the band-pass jumps on every note.
 42. **GOA.** Several GENs. _Expected:_ sometimes Terrain or a duduk.
 43. **Scene key.** Hold a scene + Scales on Session, another root; launch the scene again. _Expected:_ the lines transposed by the shortest way, with no octave jump.
-44. **ALL 29.** PAS 2 GEN, encoder `Engines`. _Expected:_ `ALL 29`.
+44. **ALL 29.** SEQ 2 GEN, encoder `Engines`. _Expected:_ `ALL 29`.
 45. **GEN's chorus.** GEN PSYCHILL `Target` SOUND on a Prophet-5. _Expected:_ FX 1/6 shows a chorus in place.
 46. **Conditions 1:5 to 8:8.** Hold a step + COND. _Expected:_ the list goes up to 8:8.
 47. **Core's loop in Note.** Note, Record, play, Record. _Expected:_ a loop of Core notes (not Clip steps).
@@ -169,13 +169,13 @@ You need: Play running. FORÊT with a kick for step 14.
 52. **Subgenre.** Hold Shift + New, page 3, pad JAZZ, three times. _Expected:_ `GEN JAZZ BOSSA > chords`, then another subgenre; the chords change colour.
 53. **Record in Note.** Empty line, clock running: Record, play 4 chords, Record. _Expected:_ the sequence plays them back by itself; Clip shows the steps; Undo erases the take.
 54. **Written slide.** Sound in VOICES LEGATO; Record, play two notes legato, Record. _Expected:_ on playback, the first one glides to the second.
-55. **Arpeggio pattern.** PAS 3 Arp on, Shift + encoder 7. _Expected:_ the pattern written in `x`, `.`, `2`, `3`; you hear the rests and the doubled notes.
-56. **Layer filter on a DX7.** FILTRE, last page, Model LADDER, then Cutoff on the common page. _Expected:_ `S1 FILTER: LADDER`; the DX7 closes.
+55. **Arpeggio pattern.** SEQ 3 Arp on, Shift + encoder 7. _Expected:_ the pattern written in `x`, `.`, `2`, `3`; you hear the rests and the doubled notes.
+56. **Layer filter on a DX7.** FILTER, last page, Model LADDER, then Cutoff on the common page. _Expected:_ `S1 FILTER: LADDER`; the DX7 closes.
 
 ## Pitfalls
 
 - `Engine` on the engine already in place does not turn the sound on: pick another engine, or Browse.
-- In MORPH, SON 2 takes SON 1's effects, octave and level; `Lines` is refused.
+- In MORPH, SOUND 2 takes SOUND 1's effects, octave and level; `Lines` is refused.
 - A chord wider than the engine, played by hand, loses notes (MonoPoly 4, Prophet5 5); GEN and MUTATE reduce the chord beforehand.
 - Solina, DX7, CZ-101: no filter (`--`), except the layer filter (LAYER FILTER, Model other than OFF).
 - "Per note" pressure is the same for all notes without the Poly aftertouch option.

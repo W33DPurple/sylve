@@ -12,12 +12,12 @@ CXXFLAGS := -std=c++17 $(COMMON)
 CFLAGS := $(COMMON) -w
 
 RACK_SKIP := engine/Engine.cpp app/Scene.cpp app/MenuBar.cpp app/Browser.cpp app/TipWindow.cpp library.cpp network.cpp plugin.cpp \
-  patch.cpp window/Window.cpp app/RackScrollWidget.cpp asset.cpp
+  patch.cpp window/Window.cpp app/RackScrollWidget.cpp asset.cpp ui/MenuItem.cpp
 RACK_CPP := $(patsubst $(RACK)/src/%,%,$(wildcard $(RACK)/src/*.cpp $(RACK)/src/*/*.cpp))
 RACK_CPP := $(filter-out $(RACK_SKIP) core/%,$(RACK_CPP))
 RACK_C := $(patsubst $(RACK)/src/%,%,$(wildcard $(RACK)/src/*.c $(RACK)/src/*/*.c))
 DEP_C := nanovg/src/nanovg.c osdialog/osdialog.c osdialog/osdialog_win.c oui-blendish/blendish.c pffft/pffft.c pffft/fftpack.c tinyexpr/tinyexpr.c
-GEN := Engine patch Window RackScrollWidget asset
+GEN := Engine patch Window RackScrollWidget asset MenuItem
 MACHINES := Foret Chant Racine Spore Canopee Orage Rosee Brume Ecorce Recolte Sentier Seve Liane Epine Graine Atelier Lisiere Luciole Session SampleFolders Chords Keys Steps Turing Chance Grain Keybed Knobs
 APP_CPP := $(wildcard app/engine/*.cpp app/host/*.cpp app/ui/*.cpp) $(wildcard src/core/*.cpp src/push/*.cpp) $(MACHINES:%=src/instruments/%.cpp) src/link/LinkClock.cpp
 
@@ -34,13 +34,13 @@ $(B)/sylve.res.o: app/res/sylve.rc app/res/sylve.ico
 $(B)/Sylve.exe: $(OBJ_RACK) $(OBJ_APP) $(B)/sylve.res.o
 	$(CXX) -o $@ $^ -municode -mwindows -static -static-libstdc++ -static-libgcc -Wl,--stack,0x200000 \
 	  -Wl,--start-group $(LIBS) -Wl,--end-group -lpthread -lopengl32 -lgdi32 -lws2_32 -lcomdlg32 -lole32 -luuid -ldsound -lwinmm -lksuser -lshlwapi \
-	  -lshell32 -lmfplat -lmfuuid -lwmcodecdspuuid -ldbghelp -lcrypt32 -lbcrypt -liphlpapi -lavrt -lsynchronization
+	  -lshell32 -lmfplat -lmfuuid -lwmcodecdspuuid -ldbghelp -lcrypt32 -lbcrypt -liphlpapi -lavrt -lsynchronization -lwinhttp
 
 $(B)/gen/Engine.cpp: app/engine/faire_moteur.py $(RACK)/src/engine/Engine.cpp
 	@mkdir -p $(@D)
 	python app/engine/faire_moteur.py $(RACK) $@
 $(B)/gen/Engine.cpp.o: app/engine/BlockTypes.inl app/engine/BlockCore.inl
-$(B)/gen/patch.cpp $(B)/gen/Window.cpp $(B)/gen/RackScrollWidget.cpp $(B)/gen/asset.cpp &: app/outils/generer.py
+$(B)/gen/patch.cpp $(B)/gen/Window.cpp $(B)/gen/RackScrollWidget.cpp $(B)/gen/asset.cpp $(B)/gen/MenuItem.cpp &: app/outils/generer.py
 	python app/outils/generer.py $(RACK) $(B)/gen
 $(B)/gen/%.cpp.o: $(B)/gen/%.cpp
 	$(CXX) $(CXXFLAGS) -Iapp -Iapp/engine -c -o $@ $<

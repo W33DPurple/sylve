@@ -409,7 +409,7 @@ constexpr int kDevPages = DP_COUNT - 1;
 // (lot1512 ondebasse) SOURCE 7/7 is the family's own: MATRIX for XPANDER, ONDE's pages for ONDE
 // (Son::ond; CANOPEE's pages of ONDE, Device through them). SPORE has it at the same place.
 constexpr core::TabSet kTabs = {{8, 2, 1, 5, 4, 7, 1, 1}, "SOUND"};  // (lot2012 arp) PAS 7/7 ARP
-constexpr const char* kPageNames[DP_COUNT] = {"", "SOURCE", "SUB", "SUB+", "NATIVE", "FM", "TABLE", "MATRIX", "X-MOD", "FILTRE", "FOLD", "AMPLI", "FX", "INSERT", "INSERT 2", "DYN", "REVERB/ECHO/DUCK", "MOD", "CV IN", "CV OUT", "LFO+", "PAS", "GEN", "ENV", "CHAIN", "CLIP", "STEP", "ARP", "MACHINE", "SOUND"};
+constexpr const char* kPageNames[DP_COUNT] = {"", "SOURCE", "SUB", "SUB+", "NATIVE", "FM", "TABLE", "MATRIX", "X-MOD", "FILTER", "FOLD", "AMP", "FX", "INSERT", "INSERT 2", "DYN", "REVERB/ECHO/DUCK", "MOD", "CV IN", "CV OUT", "LFO+", "SEQ", "GEN", "ENV", "CHAIN", "CLIP", "STEP", "ARP", "MACHINE", "SOUND"};
 /// What each encoder of a page turns: a control of the sound edited (its local
 /// index, 0..37), kMachine + an id of the machine, kExtra + a setting that is
 /// no Rack param (the pattern's length...), or -1.
@@ -1381,12 +1381,12 @@ inline void editorBuild(core::EditorTable& t, int famA = F_ROLLING, int famB = F
 	t.setPage(DP_SENDDUCK, core::EP_CELLS, "FX:REVERB/ECHO/DUCK");  // (dekel vue) once SEND/DUCK
 	t.setPage(DP_CVIN, core::EP_CVIN, "MOD:CV IN");
 	t.setPage(DP_CVOUT, core::EP_CVOUT, "MOD:CV OUT");
-	t.setPage(DP_GEN, core::EP_CELLS, "PAS:GEN");
-	t.setPage(DP_ENV, core::EP_EMPTY, "PAS:ENV");  // per step: the step's menu on the panel
-	t.setPage(DP_CHAIN, core::EP_CELLS, "PAS:CHAIN");
-	t.setPage(DP_CLIP, core::EP_CELLS, "PAS:CLIP");
-	t.setPage(DP_STEP, core::EP_EMPTY, "PAS:STEP");
-	t.setPage(DP_ARP, core::EP_EMPTY, "PAS:ARP");  // (lot2012 arp) the Push's alone  // per step: the step's menu on the panel
+	t.setPage(DP_GEN, core::EP_CELLS, "SEQ:GEN");
+	t.setPage(DP_ENV, core::EP_EMPTY, "SEQ:ENV");  // per step: the step's menu on the panel
+	t.setPage(DP_CHAIN, core::EP_CELLS, "SEQ:CHAIN");
+	t.setPage(DP_CLIP, core::EP_CELLS, "SEQ:CLIP");
+	t.setPage(DP_STEP, core::EP_EMPTY, "SEQ:STEP");
+	t.setPage(DP_ARP, core::EP_EMPTY, "SEQ:ARP");  // (lot2012 arp) the Push's alone  // per step: the step's menu on the panel
 	for (int s = 0; s < 2; s++) {
 		t.addView(core::EV_FILTER, DP_FILTRE, s, "FILTER", soundId(s, S_CUTOFF), soundId(s, S_RESO), soundId(s, S_ENVAMT), soundId(s, S_FILTER));
 		t.addView(core::EV_ADSR, DP_FILTRE, s, "FILTER ENV", soundId(s, S_FATTACK), soundId(s, S_DECAY), soundId(s, S_FSUSTAIN), -1);
@@ -2525,7 +2525,7 @@ struct Surface {
 		if (style >= 0 && style < GS_COUNT)
 			gen.style = static_cast<uint8_t>(style);
 		if (keptLine()) {
-			say("GEN: line kept (PAS:GEN row 8)");
+			say("GEN: line kept (SEQ:GEN row 8)");
 			return true;
 		}
 		keepPattern(p, "rack GEN: a new line");
@@ -2687,7 +2687,7 @@ struct Surface {
 	void mutateStyleHand(int style, const Context& c) {
 		style = clampi(style, 0, GS_COUNT - 1);
 		if (keptLine()) {
-			say("MUTATE: line kept (PAS:GEN row 8)");
+			say("MUTATE: line kept (SEQ:GEN row 8)");
 			return;
 		}
 		if (editedPlays(c)) {
@@ -2859,7 +2859,7 @@ struct Surface {
 	/// New / Shift + New on +SOUND: the dice of the sound only (the line stays).
 	void soundDiceNew() {
 		if (keptSound(0) && keptSound(1)) {
-			say("GEN: snds kept (PAS:GEN row 8)");
+			say("GEN: snds kept (SEQ:GEN row 8)");
 			return;
 		}
 		keep("GEN: a new sound");
@@ -2872,7 +2872,7 @@ struct Surface {
 	}
 	void soundDiceMutate() {
 		if (keptSound(0) && keptSound(1)) {
-			say("MUTATE: snd kept (PAS:GEN row 8)");
+			say("MUTATE: snd kept (SEQ:GEN row 8)");
 			return;
 		}
 		keep("sound mutated");
@@ -6101,7 +6101,7 @@ struct Surface {
 		const bool line = gen.target != GT_SOUND && !keptLine();
 		const bool snd = gen.target != GT_NOTES && !(keptSound(0) && keptSound(1));
 		if (!line && !snd) {
-			say("MUTATE: all kept (PAS:GEN row 8)");
+			say("MUTATE: all kept (SEQ:GEN row 8)");
 			return;
 		}
 		KeptSounds kept;
@@ -6313,7 +6313,7 @@ struct Surface {
 		const bool snd = (tg != GT_NOTES && !(keptSound(0) && keptSound(1))) || (line && !forced && genDrawsSound(style));
 		if (!line && !snd) {
 			seedAsk = 0;
-			say("GEN: all kept (PAS:GEN row 8)");
+			say("GEN: all kept (SEQ:GEN row 8)");
 			return;
 		}
 		keepPattern(selected, "GEN: a new line");
@@ -8674,7 +8674,7 @@ struct Surface {
 			return;
 		}
 		if (onde::bass::owned(p)) {
-			say(p == onde::P_GLIDE ? "ONDE: GLIDE = SOURCE Glide" : "ONDE: RACINE's (FILTRE, AMPLI)");
+			say(p == onde::P_GLIDE ? "ONDE: GLIDE = SOURCE Glide" : "ONDE: RACINE's (FILTER, AMP)");
 			return;
 		}
 		if (mod.gesture()) {  // (lot1512 ondebasse) MOD held + an encoder: a link of ONDE from the gesture's source
@@ -10659,13 +10659,13 @@ struct Surface {
 		else if (insPage())
 			core::Insert::title(devPage == DP_INSERT2 ? 1 : 0, out, size);
 		else if (devPage == DP_GEN)
-			std::snprintf(out, size, "PAS:GEN");
+			std::snprintf(out, size, "SEQ:GEN");
 		else if (devPage == DP_ENV)
-			std::snprintf(out, size, "PAS:ENV");
+			std::snprintf(out, size, "SEQ:ENV");
 		else if (devPage == DP_ARP)  // (lot2012 arp)
-			std::snprintf(out, size, "PAS:ARP");
+			std::snprintf(out, size, "SEQ:ARP");
 		else if (devPage == DP_CHAIN)
-			std::snprintf(out, size, "PAS:CHAIN");
+			std::snprintf(out, size, "SEQ:CHAIN");
 		else if (ondeShown())  // (lot1512 ondebasse) its page, as CANOPEE names it
 			std::snprintf(out, size, "ONDE:%s", onde::kPageNames[kOndeSub[clampi(ondeSub, 0, kOndeSubs - 1)]]);
 		else if (devPage == DP_FM || devPage == DP_TABLE || devPage == DP_MATRIX || devPage == DP_XMOD)  // (fm_wt) (lot 0412: MATRIX)
@@ -10673,7 +10673,7 @@ struct Surface {
 		else if (devPage == DP_SENDDUCK)  // (dekel vue) its name, as on every machine
 			std::snprintf(out, size, "FX:%s", core::kSendDuckPageName);
 		else if (devPage == DP_CLIP || devPage == DP_STEP)
-			std::snprintf(out, size, "PAS:%s", devPage == DP_CLIP ? core::kClipPageName : core::kStepPageName);
+			std::snprintf(out, size, "SEQ:%s", devPage == DP_CLIP ? core::kClipPageName : core::kStepPageName);
 		else if (paged())
 			kTabs.title(devPage, out, size);
 		else if (view() == MODE_STEP)

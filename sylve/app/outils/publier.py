@@ -155,12 +155,14 @@ def program(d):
     subprocess.run([STRIP, d + "/Sylve.exe"], check=True)
     tree(RACK + "/res", d + "/res", lambda p: "/res/fonts/" in p)  # ses polices libres, aucun de ses dessins
     tree("app/res/composants", d + "/res/ComponentLibrary")
+    copy("app/res/start.vcv", d + "/res/start.vcv")
     tree(RACK + "/translations", d + "/translations")
     tree("res", d + "/machines/res")
     manifest(d + "/machines/plugin.json")
     licences(d + "/licences")
     for f in ("README.txt", "LISEZMOI-FR.txt"):
         copy("app/" + f, d + "/" + f)
+    copy("app/CHANGES.md", d + "/CHANGES.txt")
     for lang, f in (("en", "Guide.html"), ("fr", "Guide-FR.html")):
         subprocess.run([sys.executable, "app/outils/guide.py", d + "/" + f, lang], check=True, stdout=subprocess.DEVNULL)
 
@@ -176,6 +178,9 @@ def sources(d):
     tree("dep/link", s + "/dep/link")
     tree("guide/chapters_en", s + "/guide/chapters_en")
     tree("guide/chapitres", s + "/guide/chapitres", lambda p: not p.endswith(("00_nouveautes.md", "99_essayer.md")))
+    tree("guide/images", s + "/guide/images")
+    tree("guide/cards_en", s + "/guide/cards_en")
+    tree("guide/cards_fr", s + "/guide/cards_fr")
     for t in ("tools/render_bank.cpp", "tools/lot0812c_make_wavetables.py", "LICENSE", "ref/moteurs/cluster/SOURCES.md"):
         copy(t, s + "/" + t)
     copy("app/README.md", s + "/README.md")

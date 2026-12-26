@@ -453,12 +453,12 @@ const facade::Help kLisiereHelp = {
 		"(Shift or clock stopped: now; again: cancelled). An empty one goes on with the same sounds and no notes. Delete + scene = emptied; "
 		"Duplicate + scene = the one that plays copied there. A scene held + another = the chain (again: off); held + encoders 1-2 = its next scene, its bars.",
 		"Note = the keyboard (Left / Right: the track). Note again = the FOUR TRACKS: two rows of pads each, in its colour, track 1 on top, the upper row an octave higher; again = back. "
-		"PAS 2/2 ARP: the arpeggiator of the track, HOLD (encoder 6), its Chord (encoder 8). Shift + Delete = ALL OFF. Shift + Accent held = FILL.",
+		"SEQ 2/2 ARP: the arpeggiator of the track, HOLD (encoder 6), its Chord (encoder 8). Shift + Delete = ALL OFF. Shift + Accent held = FILL.",
 		"Clip = the steps on rows 8-5: a tap = the last key played there; a step held + keys = its notes; + the encoders = NOTE VEL GATE PROB COND SLIDE, "
 		"with a page up = its locks; + a step further = TIE. Record = the keys into the steps. Double = twice as long.",
 		"Encoders with no page up, for the track selected: Volume, Cutoff, Reso, Decay, Release, Snd M1, FX MIX, Pan (LIVE changes them). Device: ATELIER's settings. "
 		"In / Out = the oscillator (OSC, UNI), the VLFO pair, the effect slot of the page; elsewhere the track before / after.",
-		"New = MUTATE, Shift + New = GEN, Delete + New = the track as it was last sent, browsed or drawn. What New touches is chosen on PAS, encoder 4: "
+		"New = MUTATE, Shift + New = GEN, Delete + New = the track as it was last sent, browsed or drawn. What New touches is chosen on SEQ, encoder 4: "
 		"NOTES (as it comes), SOUND or ALL. Undo: 16 levels, sounds, notes, PLAY, ARP and chain; Shift + Undo = Redo.",
 		"The jacks: V/OCT and GATE play a track (four voices, through its chord and arpeggiator). MOD IN 1-4 move the setting chosen of any track, or of PLAY (right click, or MOD:CV IN); "
 		"CV OUT 1-2: the envelope, pitch, gate, velocity of a track, the LFO or a setting. ECO (+LISIERE, encoder 1): 4 voices and 3 effects a track, filters in mono.",
@@ -471,8 +471,8 @@ const facade::Help kLisiereHelp = {
 
 // --- the panel's editor (charter § 10) -----------------------------------------------------------
 const facade::EditorButton kLisiereButtons[] = {
-	{"GEN", "New notes, a new sound or both (PAS > Target) for the track selected (Shift + New)", pushlisiere::PA_GEN, facade::EB_BUTTON, -1, 0, false},
-	{"MUTATE", "The same, moved by PAS > Amount (New)", pushlisiere::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
+	{"GEN", "New notes, a new sound or both (SEQ > Target) for the track selected (Shift + New)", pushlisiere::PA_GEN, facade::EB_BUTTON, -1, 0, false},
+	{"MUTATE", "The same, moved by SEQ > Amount (New)", pushlisiere::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
 	{"BACK", "The track as it was last sent, browsed or drawn (Delete + New)", pushlisiere::PA_BACK, facade::EB_BUTTON, -1, 0, false},
 	{"RETURN", "The sound back into ATELIER (Shift + its button)", pushlisiere::PA_RETURN, facade::EB_BUTTON, -1, 0, false},
 	{"BROWSE", "The sounds saved in ATELIER, for the track selected", pushlisiere::PA_COUNT, facade::EB_MENU, -1, 0, false},

@@ -219,17 +219,17 @@ const facade::Help kGraineHelp = {
 		"Shift + slot = lock; Delete + slot = the file goes; Duplicate + slot + slot = its settings copied.",
 		"PAD: ONESHOT, GATE (while held), BOUCLE (loops while held), BASCULE (a tap starts it looping, a tap stops it). "
 		"CHOKE: slots of a group silence each other. FOLLOW: after F.BARS bars, AGAIN, NEXT, RANDOM or STOP.",
-		"Encoders (Note): TUNE START END CUTOFF RESO HOLD DECAY LEVEL of the slot chosen. FILTRE: F.ENV closes the filter after "
-		"the hit (muffles it), F.DECAY how fast. AMPLI: HOLD on the tempo (1/16 to 2 bars), then DECAY. KEY (SOURCE 2/2): "
+		"Encoders (Note): TUNE START END CUTOFF RESO HOLD DECAY LEVEL of the slot chosen. FILTER: F.ENV closes the filter after "
+		"the hit (muffles it), F.DECAY how fast. AMP: HOLD on the tempo (1/16 to 2 bars), then DECAY. KEY (SOURCE 2/2): "
 		"from the file's key to Core's.",
 		"Clip = the launcher: a column a slot, a row a pattern of the page (Left / Right: A B C D). Tap = the slot takes its "
 		"settings of that pattern and is launched; tap what plays = stopped.",
 		"Scene buttons: the 32 patterns (A1-D8), each with the slots' settings, the sequence and which slots play. Tap: on "
 		"the next bar; Shift + tap: now; hold: store; Delete + tap: clear; Duplicate + tap: copy; hold one + tap another: chain.",
-		"(graine2) FILTRE 2/2: TYPE (GRAINE = its own low-pass; LP 12 ... VOWEL = FORET's filters on the slot), DRV TYPE, "
+		"(graine2) FILTER 2/2: TYPE (GRAINE = its own low-pass; LP 12 ... VOWEL = FORET's filters on the slot), DRV TYPE, "
 		"DOWNSMP (bits then rate), EQ LOW / HIGH. FX 2/4 INSERT, 3/4 INSERT 2: an effect of the house on the slot, A then B "
-		"(Shift + encoder 3 = B; Add Effect opens it). A step held + an encoder of FILTRE or INSERT (2 MIX, 4-8) = a lock. "
-		"A track: 1 to 128 steps (PAS encoder 2, one at a time; Shift = 16), STEPS Left / Right = pages of 32.",
+		"(Shift + encoder 3 = B; Add Effect opens it). A step held + an encoder of FILTER or INSERT (2 MIX, 4-8) = a lock. "
+		"A track: 1 to 128 steps (SEQ encoder 2, one at a time; Shift = 16), STEPS Left / Right = pages of 32.",
 		"(graine2) RESAMPLE: MACHINE encoder 2 = its source (OWN, MASTER, MST-GRN = the master without GRAINE, IN L/R, "
 		"SLOT 1-16); Shift + Record = it starts when the sound comes. Shift + Browse: the buttons above the display = "
 		"LIBRARY, BANK (your folder: right click > Sample bank; encoder 1 the file, 2 the folder), PREVIEW, REREAD; WAV and AIFF. "

@@ -1,11 +1,15 @@
 #include "Shell.hpp"
 #include "Kit.hpp"
+#include "../host/Feedback.hpp"
 #include "../host/Host.hpp"
+#include "../host/Keys.hpp"
 #include "../host/StaticPlugin.hpp"
 #include "../host/Version.hpp"
+#include "../../src/core/AppSpot.hpp"
 #include "../../src/core/Shared.hpp"
 #include "../../src/core/Meter.hpp"
 #include "../../src/core/Instrument.hpp"
+#include "../../src/core/VirtualPush.hpp"
 #include "../../src/push/PushLink.hpp"
 #include <app/RackScrollWidget.hpp>
 #include <app/RailWidget.hpp>
@@ -34,6 +38,7 @@ static void setParam(int id, float v) {
 	if (H().core && id >= 0) APP->engine->setParamValue(H().core->m, id, v);
 }
 static float pct(float v) { return v * 100.f; }
+static bool noCard() { return H().audio && !H().audio->device; }
 static ui::Menu* menuHere() {
 	ui::Menu* m = createMenu();
 	return m;
@@ -212,7 +217,7 @@ struct Dial : widget::OpaqueWidget {  // the tempo: drag, wheel, double click = 
 };
 
 struct Top : widget::OpaqueWidget {
-	Btn *play, *rec, *session, *view, *link, *arr, *seveB, *audioB;
+	Btn *play, *rec, *session, *view, *link, *arr, *seveB, *audioB, *feed = nullptr;
 	std::vector<double> taps;
 	Top() {
 		play = button(this, 96, 11, 84, 32, "", [] { T().askRun(!T().running.load()); });
@@ -261,6 +266,11 @@ struct Top : widget::OpaqueWidget {
 				if (!n) s->addChild(createMenuLabel("None yet (one every 3 minutes)"));
 			}));
 			m->addChild(createMenuItem("Import my rack from VCV Rack", "", [] { H().importRack(); }));
+			m->addChild(new ui::MenuSeparator);
+			m->addChild(createMenuItem("Welcome screen: something that plays", "", [] { welcome(true); }));
+			m->addChild(createMenuItem("Show me around: five hints", "", [] { tour(true); }));
+			m->addChild(createMenuItem("Read the guide", "", [] { system::openBrowser(asset::system("Guide.html")); }, !system::exists(asset::system("Guide.html"))));
+			m->addChild(createMenuItem("Feedback: a problem, an idea", "", [] { feedback(true); }));
 			m->addChild(createSubmenuItem("About Sylve", "", [](ui::Menu* s) {
 				for (const char* l : {"Sylve " SYLVE_VERSION, "Free software under the GNU GPL version 3, with no warranty.", "Made from the code of VCV Rack 2.6.6, © 2016-2023 VCV (modified; not affiliated with VCV).",
 				                      "The instrument brands named belong to their owners; no affiliation with them.", "ASIO is a trademark of Steinberg Media Technologies GmbH."})
@@ -286,21 +296,26 @@ struct Top : widget::OpaqueWidget {
 		arr->lit = [] { return arrangementOpen(); };
 		seveB = button(this, 0, 11, 66, 32, "SÈVE", [] { seve(!seveOpen()); });
 		seveB->lit = [] { return seveOpen(); };
+		feed = button(this, 0, 11, 76, 32, "FEEDBACK", [] { feedback(true); });
 		audioB = button(this, 0, 11, 196, 32, "", [] { page(deck == 3 ? 0 : 3); });
 		audioB->dynamic = [] {
 			auto* a = H().audio;
 			return a && a->running() ? string::f("%s  %.1f ms", a->getDriverName().c_str(), a->latencyMs()) : std::string("No sound card");
 		};
+		audioB->lit = noCard;
+		audioB->tint = hex(kRed);
 		audioB->flat = true;
 	}
 	void step() override {
 		const float r = box.size.x;
-		const bool wide = r > 1180.f;
+		const bool wide = r > 1300.f;
 		audioB->visible = wide;
 		const float aw = r < 1500.f ? 132.f : 160.f;
 		audioB->box.pos.x = r - 138.f - aw, audioB->box.size.x = aw;
 		float x = wide ? r - 146.f - aw : r - 140.f;  // from the right, one after the other
 		auto at = [&](Btn* b, float w) { x -= w, b->box.pos.x = x, b->box.size.x = w, x -= 5.f; };
+		feed->visible = r > 1400.f;  // a narrow window keeps it in the session menu
+		if (feed->visible) at(feed, 72.f);
 		at(rec, 98.f), at(view, 88.f), at(link, 56.f), at(seveB, 52.f), at(arr, 100.f);
 		session->box.pos.x = 478.f, session->box.size.x = math::clamp(x - 481.f, 60.f, 300.f);
 		OpaqueWidget::step();
@@ -586,15 +601,15 @@ struct Settings : widget::Widget {
 		row(16, 34, [=] { return "Driver: " + (A()->driver ? A()->getDriverName() : std::string("none")) + "  ▾"; }, [=] {
 			ui::Menu* m = menuHere();
 			for (int id : audio::getDriverIds())
-				m->addChild(createMenuItem(audio::getDriver(id)->getName(), CHECKMARK(id == A()->getDriverId()), [=] { A()->setDriverId(id); }));
+				m->addChild(createMenuItem(audio::getDriver(id)->getName(), CHECKMARK(id == A()->getDriverId()), [=] { A()->automatic = false, A()->setDriverId(id); }));
 		});
 		row(16, 65, [=] { return (A()->device ? A()->getDeviceName(A()->deviceId) : std::string("Choose the sound card")) + "  ▾"; }, [=] {
 			ui::Menu* m = menuHere();
-			m->addChild(createMenuItem("None", CHECKMARK(!A()->device), [=] { A()->forget(); }));
+			m->addChild(createMenuItem("None", CHECKMARK(!A()->device), [=] { A()->automatic = false, A()->forget(); }));
 			for (int id : A()->getDeviceIds())
 				if (A()->getDeviceNumOutputs(id) > 0)
 					m->addChild(createMenuItem(A()->getDeviceName(id), CHECKMARK(id == A()->deviceId), [=] {
-						A()->setDeviceId(id);
+						A()->automatic = false, A()->setDeviceId(id);
 						if (!A()->device) H().notice("This card would not open (taken by another program?)", true);
 					}));
 		});
@@ -718,22 +733,25 @@ struct Settings : widget::Widget {
 #include "Xl.inl"
 
 struct Deck : widget::OpaqueWidget {
-	static constexpr int kPages = 5;
+	static constexpr int kPages = 6;
 	widget::Widget* pages[kPages];
+	Btn* tabs[kPages];
 	Deck() {
-		const char* n[kPages] = {"MIXER", "SOUNDS", "RECORDING", "SETTINGS", "XL AND MACROS"};
-		const float w[kPages] = {78, 64, 138, 92, 118};
+		const char* n[kPages] = {"MIXER", "SOUNDS", "RECORDING", "SETTINGS", "XL AND MACROS", "KEYBOARD"};
+		const float w[kPages] = {78, 64, 138, 92, 118, 88};
 		float x = 12;
-		for (int k : {0, 1, 4, 2, 3}) {
+		for (int k : {0, 1, 4, 2, 3, 5}) {
 			Btn* b = button(this, x, 5, w[k], 25, n[k], [k] { page(deck == k ? -1 : k); });
 			b->lit = [k] { return deck == k; };
 			b->flat = true, b->size = 13.f;
+			tabs[k] = b;
 			x += w[k] + 4;
 		}
-		pages[0] = new Mixer, pages[1] = new Sounds, pages[2] = new Recording, pages[3] = new Settings, pages[4] = new XlPage;
+		pages[0] = new Mixer, pages[1] = new Sounds, pages[2] = new Recording, pages[3] = new Settings, pages[4] = new XlPage, pages[5] = createPlay();
 		for (auto* p : pages) addChild(p);
 	}
 	void step() override {
+		playShown(deck == 5);
 		for (int k = 0; k < kPages; k++) {
 			pages[k]->visible = deck == k;
 			pages[k]->box = Rect(Vec(0, kTabs), box.size.minus(Vec(0, kTabs)));
@@ -761,7 +779,10 @@ struct Gallery : widget::OpaqueWidget {
 			if (model->slug == "Seve" && H().seve.m) return gallery(false), seve(true);  // always there
 			engine::Module* m = host::isAux(model->slug) ? H().addGuest(model->slug, chosen) : H().add(model->slug);
 			if (m) H().refresh(), select(m->id);
-			if (m && !host::isAux(model->slug) && dynamic_cast<Instrument*>(m)) H().notice(host::label(model) + " added. On the Push: its button under the screen, then Shift + New");
+			if (Instrument* i = m && !host::isAux(model->slug) ? dynamic_cast<Instrument*>(m) : nullptr) {
+				auto* p = H().core ? dynamic_cast<VirtualPushHost*>(H().core->m) : nullptr;
+				H().notice(host::label(model) + " added." + (!i->rackGenHas() ? "" : p && p->connected() ? " It is empty. On the Push: its button under the screen, then Shift + New" : " It is empty: GEN on its panel writes a first pattern, or play it from KEYBOARD"));
+			}
 			gallery(false);
 		}
 		void draw(const DrawArgs& a) override {
@@ -801,17 +822,81 @@ struct Gallery : widget::OpaqueWidget {
 		OpaqueWidget::draw(a);
 	}
 };
+/// A few words to the author, without a browser or an account. Nothing leaves before SEND.
+struct Feedback : widget::OpaqueWidget {
+	Area* words;
+	Field* contact;
+	Btn *send, *close;
+	int kind = 0, focus = 0;
+	std::string about;
+	static constexpr const char* kKinds[3] = {"Problem", "Idea", "I like"};
+	Feedback() {
+		for (int k = 0; k < 3; k++) {
+			Btn* b = button(this, 0, 0, 0, 0, kKinds[k], [this, k] { kind = k; });
+			b->lit = [this, k] { return kind == k; };
+			kinds[k] = b;
+		}
+		words = new Area, addChild(words);
+		words->placeholder = "What happened, or what would make it better?";
+		contact = new Field, addChild(contact);
+		contact->placeholder = "Optional: where to answer you";
+		contact->enter = [this] { go(); };
+		send = button(this, 0, 0, 0, 0, "", [this] { go(); });
+		send->dynamic = [] { return std::string(feedbackpost::state() == 1 ? "SENDING" : "SEND"); };
+		send->lit = [this] { return send->enabled(); };
+		send->enabled = [this] { return feedbackpost::state() != 1 && !string::trim(words->text).empty(); };
+		send->tint = hex(kGreen), send->bold = true;
+		close = button(this, 0, 0, 0, 0, "CLOSE", [] { feedback(false); });
+	}
+	Btn* kinds[3];
+	void go() {
+		if (!send->enabled()) return;
+		feedbackpost::send({kKinds[kind], string::trim(words->text), string::trim(contact->text), about});
+	}
+	Rect card() const { return Rect(Vec(std::round((box.size.x - 620) / 2), std::round((box.size.y - 440) / 2)), Vec(620, 440)); }
+	void step() override {
+		const Vec o = card().pos;
+		about = "Sylve " SYLVE_VERSION + (cur() ? ", " + cur()->name : std::string());
+		for (int k = 0; k < 3; k++) kinds[k]->box = Rect(o.plus(Vec(24 + k * 104, 62)), Vec(96, 32));
+		words->box = Rect(o.plus(Vec(24, 108)), Vec(572, 190));
+		contact->box = Rect(o.plus(Vec(24, 310)), Vec(572, 32));
+		close->box = Rect(o.plus(Vec(388, 388)), Vec(96, 34));
+		send->box = Rect(o.plus(Vec(492, 388)), Vec(104, 34));
+		if (focus > 0 && !--focus) APP->event->setSelectedWidget(words);  // after the click that opened the window
+		OpaqueWidget::step();
+	}
+	void onButton(const ButtonEvent& e) override {
+		OpaqueWidget::onButton(e);
+		if (e.action == GLFW_PRESS && !card().contains(e.pos)) feedback(false);
+	}
+	void draw(const DrawArgs& a) override {
+		kit::box(a.vg, box.zeroPos(), hex(kGround, 0.8f), 0.f);
+		const Rect c = card();
+		kit::box(a.vg, c, hex(kPanel), 10.f);
+		frame(a.vg, c, hex(kLine), 10.f);
+		text(a.vg, c.pos.x + 24, c.pos.y + 34, "Tell me what to make better", 21.f, hex(kText), NVG_ALIGN_LEFT, true);
+		text(a.vg, c.pos.x + 24, c.pos.y + 362, "Sent with it: " + about + ". Nothing else, and nothing before SEND.", 13.f, hex(kDim));
+		OpaqueWidget::draw(a);
+	}
+};
 /// What Rack's rack opens by itself (a right click on its empty part).
 struct BrowserStub : widget::Widget {
 	void onShow(const ShowEvent&) override { hide(), gallery(true); }
 };
 
-struct Foot : widget::Widget {
+struct Foot : widget::OpaqueWidget {
+	bool lost() const { return noCard() && system::getTime() - H().noticeAt >= 12.0; }
+	void onButton(const ButtonEvent& e) override {
+		OpaqueWidget::onButton(e);
+		if (e.action == GLFW_PRESS && lost()) page(3);
+	}
 	void draw(const DrawArgs& a) override {
 		kit::box(a.vg, box.zeroPos(), hex(kGround), 0.f);
 		const double age = system::getTime() - H().noticeAt;
 		const float y = box.size.y / 2 + 0.5f;
 		if (age < 12.0) text(a.vg, 12, y, H().noticeText, 13.f, alpha(hex(H().noticeBad ? kRed : kText), age > 11.0 ? float(12.0 - age) : 1.f), NVG_ALIGN_LEFT, false, box.size.x - 24);
+		else if (lost()) text(a.vg, 12, y, "No sound: no sound card is open. Click here to choose one.", 13.f, hex(kRed), NVG_ALIGN_LEFT, true, box.size.x - 24);
+		else if (playOpen()) text(a.vg, 12, y, "The letters and the digits play     Shift: harder     Left / right: octave     Up / down: rows     Space: play / stop     Tab: next machine     Ctrl+Z: undo     The other shortcuts come back when KEYBOARD is closed", 13.f, hex(kFaint), NVG_ALIGN_LEFT, false, box.size.x - 24);
 		else text(a.vg, 12, y, "Space: play / stop     R: record     Tab: next machine     F4: whole rack     L: links     S: sève     A: arrangement     K: catch up     G: freeze     Ctrl + wheel: zoom     Right click: every setting", 13.f, hex(kFaint), NVG_ALIGN_LEFT, false, box.size.x - 24);
 	}
 };
@@ -824,7 +909,8 @@ struct Root : app::Scene {
 	Deck* deckW;
 	Foot* foot;
 	Gallery* gal;
-	widget::Widget *linksW, *arrW, *seveW, *banner;
+	Feedback* fb;
+	widget::Widget *linksW, *arrW, *seveW, *banner, *wel, *tourW;
 	Btn* addB;
 	widget::Widget* rail = nullptr;
 	Rect stage;
@@ -841,8 +927,12 @@ struct Root : app::Scene {
 		deckW = new Deck, addChild(deckW);
 		top = new Top, addChild(top);
 		foot = new Foot, addChild(foot);
+		tourW = createTour(), addChild(tourW);
 		gal = new Gallery, addChild(gal);
 		gal->hide();
+		fb = new Feedback, addChild(fb);
+		fb->hide();
+		wel = createWelcome(), addChild(wel), wel->hide();
 		menuBar = new widget::Widget, menuBar->hide(), addChild(menuBar);
 		browser = new BrowserStub, browser->hide(), addChild(browser);
 		saveAt = system::getTime() + 20.0;
@@ -858,13 +948,24 @@ struct Root : app::Scene {
 			select(first ? first->id : H().items[0].id);
 		}
 		follow();
+		{
+			Item* i = H().find(played());
+			keys::target(i ? i->id : -1, i ? i->m->model->slug : "");
+			keys::step(system::getTime());
+		}
 		const float w = box.size.x, h = box.size.y, d = deck >= 0 ? kDeck : kTabs;
 		top->box = Rect(Vec(), Vec(w, kTop));
 		foot->box = Rect(Vec(0, h - kFoot), Vec(w, kFoot));
 		list->box = Rect(Vec(0, kTop), Vec(kSide, h - kTop - kFoot - 46));
 		addB->box = Rect(Vec(8, h - kFoot - 40), Vec(kSide - 16, 32));
 		deckW->box = Rect(Vec(kSide, h - kFoot - d), Vec(w - kSide, d));
-		gal->box = Rect(Vec(), box.size);
+		gal->box = fb->box = wel->box = tourW->box = Rect(Vec(), box.size);
+		tourW->visible = tourOpen() && !gal->visible && !fb->visible && !wel->visible;
+		if (const int st = feedbackpost::state(); st > 1) {  // the answer came
+			feedbackpost::seen();
+			if (st == 2) fb->words->setText(""), feedback(false);
+			H().notice(st == 2 ? "Thank you, it is sent." : "No answer from the internet: your words stay in the window and in feedback.txt. SEND tries again.", st != 2);
+		}
 		const Rect s(Vec(kSide, kTop), Vec(w - kSide, h - kTop - kFoot - d));
 		if (!(s.size.x == stage.size.x && s.size.y == stage.size.y)) fit = true;
 		stage = s;
@@ -897,7 +998,7 @@ struct Root : app::Scene {
 			}
 			else if (Item* i = cur()) rackScroll->zoomToBound(i->mw->box);
 		}
-		settings::frameRateLimit = H().fps;
+		settings::frameRateLimit = playOpen() && H().fps > 0.f ? std::max(H().fps, 60.f) : H().fps;  // a key is heard at the next image
 		if (settings::pixelRatio != H().uiScale) settings::pixelRatio = H().uiScale, fit = true;
 		const double now = system::getTime();
 		if (startAt > 0.0 && now > startAt) startAt = 0.0, appeng::meter().late = 0;  // the first blocks, everything still cold
@@ -975,12 +1076,15 @@ struct Root : app::Scene {
 			auto is = [&](int key, int mods = 0) { return e.isKeyCommand(key, mods); };
 			bool done = true;
 			if (is(GLFW_KEY_ESCAPE) && gal->visible) gallery(false);
+			else if (is(GLFW_KEY_ESCAPE) && fb->visible) feedback(false);
+			else if (is(GLFW_KEY_ESCAPE) && wel->visible) welcome(false);
 			else if (is(GLFW_KEY_ESCAPE) && linkArmed()) disarm();
 			else if (is(GLFW_KEY_ESCAPE) && MouseLearn::on()) MouseLearn::stop();
 			else if (is(GLFW_KEY_ESCAPE) && linksOpen()) links(false);
 			else if (is(GLFW_KEY_ESCAPE) && arrangementOpen()) arrangement(false);
 			else if (arrangementKey(e)) {}
 			else if (is(GLFW_KEY_ESCAPE) && seveOpen()) seve(false);
+			else if (is(GLFW_KEY_ESCAPE) && tourOpen()) tour(false);
 			else if (seveOpen() && is(GLFW_KEY_Z, RACK_MOD_CTRL)) seveUndo(false);
 			else if (seveOpen() && is(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT)) seveUndo(true);
 			else if (is(GLFW_KEY_S, RACK_MOD_CTRL)) H().save();
@@ -999,6 +1103,7 @@ struct Root : app::Scene {
 			else done = false;
 			if (done) return e.consume(this);
 		}
+		if ((e.action == GLFW_RELEASE || !(gal->visible || fb->visible || wel->visible)) && playKey(e)) return e.consume(this);
 		OpaqueWidget::onHoverKey(e);
 		if (e.isConsumed()) return;
 		if (e.action == GLFW_PRESS && e.isKeyCommand(GLFW_KEY_R)) toggleRec(), e.consume(this);
@@ -1024,6 +1129,13 @@ void select(int64_t id) {
 }
 void page(int d) { deck = d; }
 int64_t current() { return chosen; }
+int64_t played() {
+	auto plays = [](Item* i) { return i && !i->core && !i->aux && dynamic_cast<Instrument*>(i->m); };
+	if (plays(cur())) return chosen;
+	for (Item& i : H().items)
+		if (plays(&i) && dynamic_cast<Instrument*>(i.m)->focused.load()) return i.id;
+	return -1;
+}
 /// One big page at a time, over the whole height: the deck comes back after.
 static void big(bool open) {
 	static int before = 0;
@@ -1050,7 +1162,45 @@ void seve(bool open, int source) {
 	seveShown(open, source);
 }
 void rackView(bool on) { rackMode = on, fit = true; }
+void welcome(bool open) { if (root) root->wel->visible = open; }
+/// The words of a panel, wherever they are in it.
+static bool spotOf(Widget* w, const char* word, Rect& r) {
+	if (auto* s = dynamic_cast<appcore::Spots*>(w))
+		if (s->spot(word, r)) return true;
+	for (Widget* c : w->children)
+		if (c->visible && spotOf(c, word, r)) return true;
+	return false;
+}
+void hintShown(int k) {
+	if (k == 4 && deck < 0) deck = 0;
+	if (k != 2 && k != 3) return;
+	links(false), arrangement(false), seve(false), rackView(false);
+	Rect r;
+	if (Item* i = cur(); i && spotOf(i->mw, "GEN", r) && spotOf(i->mw, "FILTER", r)) return;
+	for (Item& i : H().items)
+		if (spotOf(i.mw, "GEN", r) && spotOf(i.mw, "FILTER", r)) return select(i.id);
+}
+Rect hintAim(int k) {
+	auto of = [](Widget* w) { return Rect(w->getAbsoluteOffset(Vec()), w->box.size); };
+	Rect r;
+	if (!root) return r;
+	if (k == 0) return of(root->top->play);
+	if (k == 1) {
+		for (Widget* c : root->list->container->children)
+			if (static_cast<Card*>(c)->id == chosen) return of(c);
+	}
+	if (k == 2 || k == 3)
+		if (Item* i = cur()) spotOf(i->mw, k == 2 ? "GEN" : "FILTER", r);
+	if (k == 4) return of(root->deckW->tabs[5]);
+	return r;
+}
 void gallery(bool open) { if (root) root->gal->visible = open; }
+void feedback(bool open) {
+	if (!root) return;
+	root->fb->visible = open;
+	root->fb->focus = open ? 2 : 0;
+	if (!open) APP->event->setSelectedWidget(nullptr);
+}
 }  // namespace shell
 
 // The base of the window: Rack's class, without its menus, its browser and its keys.

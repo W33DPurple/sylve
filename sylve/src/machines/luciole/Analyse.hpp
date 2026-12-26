@@ -28,7 +28,7 @@
 namespace luciole {
 
 enum Band { B_SUB, B_GRAVE, B_MEDIUM, B_AIGU, B_COUNT };
-constexpr const char* kBandNames[B_COUNT] = {"SUB", "GRAVE", "MEDIUM", "AIGU"};
+constexpr const char* kBandNames[B_COUNT] = {"SUB", "LOW", "MID", "HIGH"};
 
 /// The machines on the rack bus (core::kRackMachines; Luciole.cpp checks it).
 constexpr int kMachines = 17;

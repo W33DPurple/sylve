@@ -57,7 +57,7 @@ Pages (◄ ►): VOLUME, SENDS, SENDS, PAN. Encoder = the channel; row 8 pressed
 | MASTER 1/3, 2/3, 3/3 | The master; CEILING in 2/3 |
 | MIX 1/2 | 1 MUTE QUANT, 2 GLIDE, 3 ORDER, 4 **RACK NRG** (EACH / ALL / NONE) |
 
-**A machine keeps its channel.** Adding, removing or moving a machine in Rack does not change the channel of the others: a new one takes the first free channel. With **ORDER** (RACK / FIXED), the machines are arranged again, and volume, pan, sends, mute, solo, inserts, EQ, duck, groove and group follow each one. **The DJ filter of a channel** is here: Volume, Device, EQ tab, encoder 4 FILTER (or XL, FILTRES mode).
+**A machine keeps its channel.** Adding, removing or moving a machine in Rack does not change the channel of the others: a new one takes the first free channel. With **ORDER** (RACK / FIXED), the machines are arranged again, and volume, pan, sends, mute, solo, inserts, EQ, duck, groove and group follow each one. **The DJ filter of a channel** is here: Volume, Device, EQ tab, encoder 4 FILTER (or XL, FILTERS mode).
 
 With Device open, line 4 **always** names the eight tabs (the 5th is called **REV BUS**); holding Select does not change it. **Changing the reverb**: Volume, Device, 5th button **REV BUS**, encoder 1 = **TYPE**; Left / Right = buses B, C, D.
 

@@ -714,7 +714,7 @@ constexpr core::DevicePage kTabPages[kDevPages] = {
 	{"CV OUT", {core::kDeviceNone, core::kDeviceNone, core::kDeviceNone, core::kDeviceNone, core::kDeviceNone, core::kDeviceNone,
 	            core::kDeviceNone, core::kDeviceNone}},
 	// PAS: the phrase in time, and what follows the scene (or hold a scene + tap another).
-	{"PAS", {
+	{"SEQ", {
 		{X_LENGTH, "Length", core::DEV_NUMBER, nullptr}, {X_DIV, "Divisn", core::DEV_SWITCH, "1/32|1/16|1/8T|1/8|1/4"},
 		{P_FEEL, "Feel", core::DEV_PERCENT, nullptr}, {X_ROTATE, "Rotate", core::DEV_NUMBER, nullptr},
 		{P_LEGATO, "Legato", core::DEV_PERCENT, nullptr}, {X_STEP_ORN, "StepOrn", core::DEV_SWITCH, "none|GRACE|MORDENT|TRILL|SCOOP"},
@@ -782,7 +782,7 @@ constexpr core::DevicePage kTabPages[kDevPages] = {
 		{P_FLOW_SPREAD, "Spread", core::DEV_PERCENT, nullptr}, {P_FLOW_BIAS, "Bias", core::DEV_PERCENT, nullptr},
 		{P_FLOW_CHORD, "Chord", core::DEV_PERCENT, nullptr}, {P_FLOW_JUMP, "Jump", core::DEV_PERCENT, nullptr}}},
 };
-static_assert(kDevPages == 15, "the flat pages of kTabs: SOURCE 3, MOD 3, PAS 3, MACHINE 1, + 5");
+static_assert(kDevPages == 15, "the flat pages of kTabs: SOURCE 3, MOD 3, SEQ 3, MACHINE 1, + 5");
 namespace device {
 /// The tab pages as a DeviceMap (page n = flat page n of kTabs), for the tests
 /// of every machine's pages; CHANT draws them itself (Instrument::deviceTabs).
@@ -1006,7 +1006,7 @@ inline void editorBuild(core::EditorTable& t) {
 	});
 	t.setPage(DP_CVIN, core::EP_CVIN, "MOD:CV IN");
 	t.setPage(DP_CVOUT, core::EP_CVOUT, "MOD:CV OUT");
-	t.setPage(DP_STEP, core::EP_EMPTY, "PAS:STEP");  // per step: the panel's own note editor
+	t.setPage(DP_STEP, core::EP_EMPTY, "SEQ:STEP");  // per step: the panel's own note editor
 	t.addView(core::EV_LFO, DP_MOD, 0, "VIBRATO", P_VIB_RATE, -1, P_EXPR_DEPTH);
 	t.linkMods(modTable());
 }
@@ -1540,7 +1540,7 @@ struct Core {
 		keepGesture(8000 + id, id < X_LIBERTY ? kGenKnobNames[id - X_GEN] : kGenKeepNames[id - X_GENKEEP]);
 		genSet = to;
 	}
-	static constexpr const char* kLibertyTurn = "LIBERTE";
+	static constexpr const char* kLibertyTurn = "FREEDOM";
 	void turnLiberty(float v) {
 		v = v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
 		if (v == genLiberty)
@@ -5001,7 +5001,7 @@ struct Core {
 			return;
 		keepGesture(307, "Twin");
 		twinLayer = n;
-		static const char* const kWhy[3] = {"FOCUS (the sound CANOPEE edits)", "S1 (CANOPEE's SON 1)", "S2 (CANOPEE's SON 2)"};
+		static const char* const kWhy[3] = {"FOCUS (the sound CANOPEE edits)", "S1 (CANOPEE's SOUND 1)", "S2 (CANOPEE's SOUND 2)"};
 		sayf("TWIN: %s", kWhy[n]);
 	}
 	/// FROM (LINK, encoder 2; the panel): whose chords CHANT follows.
@@ -7928,7 +7928,7 @@ struct Core {
 		if (cvPage())
 			std::snprintf(out, size, "MOD:%s", kTabPages[devPage - 1].name);
 		else if (devPage == DP_CLIP || devPage == DP_STEP)  // (2026-11-04)
-			std::snprintf(out, size, "PAS:%s", devPage == DP_CLIP ? core::kClipPageName : core::kStepPageName);
+			std::snprintf(out, size, "SEQ:%s", devPage == DP_CLIP ? core::kClipPageName : core::kStepPageName);
 		else if (paged()) {
 			core::TabSet ts = tabsNow();
 			ts.title(shownFlat(ts), out, size);
@@ -8573,7 +8573,7 @@ struct Core {
 			else if (devPage == DP_CVOUT)
 				l.setHint("%s", core::kCvOutHint);
 			else if (devPage == DP_GEN)  // (chant2)
-				l.setHint("GEN: set, then Shift + New  5 %% a detent (Shift 1 %%)  8 LIBERTE  Device = KEEP");
+				l.setHint("GEN: set, then Shift + New  5 %% a detent (Shift 1 %%)  8 FREEDOM  Device = KEEP");
 			else if (devPage == DP_KEEP)
 				l.setHint("KEEP: what stays through GEN and MUTATE  8 History: turn = the GENs of before");
 			else if (devPage == DP_FLOW)

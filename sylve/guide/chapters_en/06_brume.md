@@ -33,30 +33,30 @@
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | SOURCE 1                      | Engine, Octave, Partials, Spread, Source, Src Lvl, Position, Timbre (`--` = not heard)                                             |
 | SOURCE 2+                     | The engine's settings (Synthi: SOURCE 5/5 MATRIX; Xpander: its matrix)                                                             |
-| FILTRE (filter) / AMPLI (amp) | Tone, Timbre, the engine's filter; last page: Model, Tone, Reso, XFM / Level, Swell, Release, Pan, Mute, Vel to, Press to, RackNrg |
+| FILTER / AMP | Tone, Timbre, the engine's filter; last page: Model, Tone, Reso, XFM / Level, Swell, Release, Pan, Mute, Vel to, Press to, RackNrg |
 | FX 1/7                        | `Space`, `REVERB`, `ECHO`, Duck, `Own Rvb`, `EchoRet`, LInsMIX, InsMIX                                                             |
 | FX 2/7, 3/7                   | General insert                                                                                                                     |
 | FX 4/7, 5/7                   | The layer's insert (Add Effect leads there)                                                                                        |
 | FX 6/7                        | `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` of the layer                                                                                 |
 | FX 7/7 REVERB/ECHO/DUCK       | `REVERB`, `ECHO`, DuckSrc, `Depth`, Attack, Hold, `Release`, Curve                                                                 |
 | MOD (3 pages)                 | Rate, Depth, Shape, Layer, Targets (`LvTn`), Offset, Move, Sync; CV IN; CV OUT                                                     |
-| PAS (steps) 1/4 LENGTH, 3/4   | Lengths and atmospheres of the Voyage's steps                                                                                      |
-| PAS 2/4 GEN                   | Style, Density, Engines, GenVoy, Gen Lvl (−25 LUFS), GenBars, Target, Mutate; row 8 = KEEP                                         |
-| PAS 4/4 CLIP                  | PAGE, LEN, VOYAGE, FREEZE, OCT, Next, Bars, **CHORDS** (follow CANOPÉE)                                                            |
+| SEQ 1/4 LENGTH, 3/4   | Lengths and atmospheres of the Voyage's steps                                                                                      |
+| SEQ 2/4 GEN                   | Style, Density, Engines, GenVoy, Gen Lvl (−25 LUFS), GenBars, Target, Mutate; row 8 = KEEP                                         |
+| SEQ 4/4 CLIP                  | PAGE, LEN, VOYAGE, FREEZE, OCT, Next, Bars, **CHORDS** (follow CANOPÉE)                                                            |
 | MACHINE                       | Master, MORPH, Breath, Voyage, Glide, Tuning (scale / partials), Notes in, AutoStor                                                |
-| +ESPACE (space) 1/4 … 4/4     | Decay, Program, Shimmer, Own Rvb, EchoTim, EchoFbk, EchoRet, Low Cut; DETAIL; ABSORB / FREEZE; PULSE                               |
+| +SPACE 1/4 … 4/4     | Decay, Program, Shimmer, Own Rvb, EchoTim, EchoFbk, EchoRet, Low Cut; DETAIL; ABSORB / FREEZE; PULSE                               |
 
 `Source` (SOURCE enc. 5) = what Grains, Tape, Mimeo, SMR, 3Sisters, Spectral listen to: `own`, `L1`-`L8`, `absorb`.
 
 **GrnSync** (Grains layer, last setting of SOURCE): off / 1/4 / 1/8 / 1/16 / 1/8T. Off: a continuous cloud. Otherwise the continuous cloud goes silent and a grain starts on each step of Core's grid, swing included (triplets stay straight): the grains beat at the tempo.
 
-**Layer filter** (last FILTRE page of the layer: FILTRE 2/2, or 3/3 for PS-3100 and Plonk): encoder 1 **Model** (TONE = the plain Tone, then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12), 2 **Tone** (the cutoff, the same as in FILTRE 1), 3 **Reso**, 4 **XFM**. The layer goes through the chosen circuit, at the Tone's cutoff (MOD, pressure and breath move it too); the insert stays free. Each atmosphere keeps its filter; a GEN sometimes draws one (never on the lowest layer, never MS-20 or WASP). MS-20 and WASP run in mono on the mid signal (half the cost, same width). Cost: TONE nothing, LADDER ~3 %, WASP ~14 % of a core per layer.
+**Layer filter** (last FILTER page of the layer: FILTER 2/2, or 3/3 for PS-3100 and Plonk): encoder 1 **Model** (TONE = the plain Tone, then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12), 2 **Tone** (the cutoff, the same as in FILTER 1), 3 **Reso**, 4 **XFM**. The layer goes through the chosen circuit, at the Tone's cutoff (MOD, pressure and breath move it too); the insert stays free. Each atmosphere keeps its filter; a GEN sometimes draws one (never on the lowest layer, never MS-20 or WASP). MS-20 and WASP run in mono on the mid signal (half the cost, same width). Cost: TONE nothing, LADDER ~3 %, WASP ~14 % of a core per layer.
 
 **XFM** (same page, encoder 4): the layer's pitch moves with the sound of another layer, the one chosen in `Source` (SOURCE 1, enc. 5: `L1`-`L8`), otherwise its neighbour (1↔2, 3↔4, 5↔6, 7↔8); that layer must be playing. A little = a metallic shiver; a lot = a grainy, dirty FM (up to ± 2 octaves). At 0, nothing changes. XFM is kept with the filter (atmospheres, MORPH, Undo, bank, patch); a GEN does not change it.
 
 **The Synthi's grid** (SOURCE 5/5, Shift + Device from SOURCE 1): the 64 pads = a quarter of the 16 × 16 matrix (◄ ► = the quarters). Row = source, column = destination (named at the bottom). Tap on a hole = white pin (Shift = green); tap on a pin = removed; hold a pad + encoder = white → red → green; Delete + pad = that hole back to the patch; Delete + Shift + pad = the whole grid. `PINS 14 +2 -1`. The pins belong to the patch selected. A loop is brought back down by itself (feedback guard).
 
-**27 styles** (4 pages): DEEP, FOREST, SHIMMER, DUB, DARK, DAWN, CHOIR, RISE; PSYCHILL, AMBIENT, DOWNTMPO, GOA, FULL-ON, TRIBE, DARKPSY, HI-TECH; TEKNO, HARDTEK, HRDTECHN, HARDCORE (dark bed at the tempo, FRICHE's engines), MENTAL, ACIDCORE, TECHNO, FREE; HOUSE, **JAZZ** (a bed of 7ths / 9ths, organ, soft FM piano), **ORCHESTR** (divisi strings, choir, slow rise). With LIBERTÉ (freedom: hold Shift + New + encoder 8, or Select + encoder 1 on the GEN page), each column can take any engine the styles give it. A GEN can put a JUNO as the insert of a layer.
+**27 styles** (4 pages): DEEP, FOREST, SHIMMER, DUB, DARK, DAWN, CHOIR, RISE; PSYCHILL, AMBIENT, DOWNTMPO, GOA, FULL-ON, TRIBE, DARKPSY, HI-TECH; TEKNO, HARDTEK, HRDTECHN, HARDCORE (dark bed at the tempo, FRICHE's engines), MENTAL, ACIDCORE, TECHNO, FREE; HOUSE, **JAZZ** (a bed of 7ths / 9ths, organ, soft FM piano), **ORCHESTR** (divisi strings, choir, slow rise). With FREEDOM (freedom: hold Shift + New + encoder 8, or Select + encoder 1 on the GEN page), each column can take any engine the styles give it. A GEN can put a JUNO as the insert of a layer.
 
 **Browse** (6 pages): 1 = the 8 factory ones; 2-5 = the 32 atmospheres A1-D8; 6 = for the layer: `EMPTY`, the 4 sounds of its engine, `? DICE`, `? SOUND`. Browse sets the style (Aube → DAWN, Sousbois → FOREST, Ombre → DARK…). A loaded atmosphere plays outside the scenes: hold a scene for 0.5 s to keep it.
 
@@ -93,7 +93,7 @@
 8. **Vary.** New ×n, Delete + New.
 9. **One thing only.** HARMONY, SPACE.
 10. **Engine.** Taurus; Browse page 6, its 4 sounds.
-11. **Infinite space.** +ESPACE Decay 100 %, Shimmer 55 %; Delete + Repeat.
+11. **Infinite space.** +SPACE Decay 100 %, Shimmer 55 %; Delete + Repeat.
 12. **FREEZE.** Repeat, then Repeat.
 13. **Just intonation.** `Tuning` partials. _Expected:_ the 7th harmonic sounds low.
 14. **Grains.** Layer 5 `Source` L2.
@@ -132,7 +132,7 @@
 47. **CHROMATIC.** KEYS, Shift + Note. _Expected:_ `KEYS CHROMATIC: lit = in key`; again = `KEYS IN KEY`.
 48. **Scene gestures.** Duplicate + scene, then hold a scene + encoder 1. _Expected:_ copy; MORPH of that atmosphere.
 49. **Locks erased.** Clip, Delete + step 2 of the Voyage. _Expected:_ its locks go.
-50. **CHORDS.** PAS 4/4 encoder 8 with CANOPÉE. _Expected:_ the notes follow its chords.
+50. **CHORDS.** SEQ 4/4 encoder 8 with CANOPÉE. _Expected:_ the notes follow its chords.
 51. **A muted layer sleeps.** Hold Mute + layer button. _Expected:_ silent; the CPU load drops (a layer in CUE stays awake).
 52. **MENTAL.** ►►, pad 5. _Expected:_ a bed that creaks at the tempo (squelch of the TONE).
 53. **Xpander FAST.** Xpander layer, matrix, LFO 1 FAST to CUTOFF. _Expected:_ a fast grain over six voices.
@@ -140,7 +140,7 @@
 55. **PANIC.** Nebula (53 s reverb), PANIC. _Expected:_ silence; Play does not bring the tail back.
 56. **Grains at the tempo.** Grains layer, SOURCE last page, GrnSync 1/16. _Expected:_ a grain on every 16th note, swung with Core.
 57. **The pulse.** Note three times (GATE), FILL on a layer. _Expected:_ the pad sound chopped in rhythm.
-58. **Layer filter.** FILTRE last page, Model LADDER, high Reso, breath. _Expected:_ the model's name; the layer closes and opens with the breath.
+58. **Layer filter.** FILTER last page, Model LADDER, high Reso, breath. _Expected:_ the model's name; the layer closes and opens with the breath.
 59. **JAZZ.** Hold Shift + New, page 4, JAZZ. _Expected:_ 7th / 9th chords on organ and soft piano.
 
 ## Pitfalls

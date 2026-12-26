@@ -278,19 +278,19 @@ const facade::Help kEpineHelp = {
 		"Note: the 64 pads are 64 sounds, a row a family (its colour), the pitch climbing from left to right. Tap = play (the velocity: "
 		"louder and brighter); the pressure opens the sound (PRESS in SORTIE: pitch, tone, rate). Shift + tap = lock the pad (GEN, "
 		"MUTATE and DICE pass it by); Delete + tap = empty it; Duplicate + tap + tap = copy the first onto the second.",
-		"Encoders: PITCH SWEEP LENGTH SPACE DRIVE TONE SPREAD LEVEL of the pad tapped (Shift = fine). Device > SON 2/4: FAMILY SHAPE "
-		"RATE CURVE RESO FM NOISE CRUSH; SON 3/4: PAN, LOCK, MODEL, BURST (one strike = 1 to 16 hits: GAP, CLIMB, ACCEL); SON 4/4 LAYER B: B FAMILY (OFF below the first) MIX DELAY TRANS, B LENGTH TONE SWEEP DRIVE. Touch strip: ENERGY (below the middle the sequence thins out, above it "
+		"Encoders: PITCH SWEEP LENGTH SPACE DRIVE TONE SPREAD LEVEL of the pad tapped (Shift = fine). Device > SOUND 2/4: FAMILY SHAPE "
+		"RATE CURVE RESO FM NOISE CRUSH; SOUND 3/4: PAN, LOCK, MODEL, BURST (one strike = 1 to 16 hits: GAP, CLIMB, ACCEL); SOUND 4/4 LAYER B: B FAMILY (OFF below the first) MIX DELAY TRANS, B LENGTH TONE SWEEP DRIVE. Touch strip: ENERGY (below the middle the sequence thins out, above it "
 		"the space grows).",
 		"Clip = the sequence: a row of pads is the lane of that row of sounds, eight steps (Left / Right: 1-8 / 9-16). Tap an empty "
 		"step = the pad of that row last played; tap a full step = cleared; a step held + encoder 1 = which pad, encoder 2 = how hard. "
-		"PAS: SEQ on/off, QUANT (a tap lands on the next 1/16, 1/8, beat or bar while Core runs), REC (the taps are written), MUTES.",
+		"SEQ: SEQ on/off, QUANT (a tap lands on the next 1/16, 1/8, beat or bar while Core runs), REC (the taps are written), MUTES.",
 		"New = MUTATE (a pad held: only that pad); a pad held + Shift + New = DICE it; New held + a pad of row 1 = GEN in a style "
 		"(PSY FOREST DARKPSY PSYCHILL DUB TEKNO FULL-ON GOA; Right = HI-TECH AMBIENT DOWNTMPO INDUS); Shift + New = GEN again; "
 		"Delete + New = back. MACHINE: STYLE, TARGET (SOUNDS, SEQ, ALL), MUTATE amount.",
-		"FX 1/2 ESPACE: the machine's reverb and echo on the tempo (each pad sends its SPACE); FX 2/2: Core's buses. + GLOBAL: eight "
+		"FX 1/2 SPACE: the machine's reverb and echo on the tempo (each pad sends its SPACE); FX 2/2: Core's buses. + GLOBAL: eight "
 		"offsets on every pad at once (what MOD routes and LIVE move best).",
 		"Scene buttons: the 32 patterns (A1-D8), each with its 64 sounds, its sequence and its controls. Tap: on the next bar; Shift + "
-		"tap: now; hold: store; Delete + tap: clear; Duplicate + tap: copy; hold one + tap another: chain. AUTO STORE (PAS).",
+		"tap: now; hold: store; Delete + tap: clear; Duplicate + tap: copy; hold one + tap another: chain. AUTO STORE (SEQ).",
 		facade::kEditorHelp,
 		facade::kInitHelp,
 		facade::kLiveHelp,

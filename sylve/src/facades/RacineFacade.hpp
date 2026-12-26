@@ -820,7 +820,7 @@ const facade::EditorButton kRacineButtons[] = {
 	{"MUTATE", "MUTATE the pattern (New)", pushracine::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
 	{"DICE", "Another seed for MUTATE", pushracine::PA_DICE, facade::EB_BUTTON, -1, 0, false},
 	{"ANCHOR", "MUTATE: back to the anchor, the line before the variations (Delete + New)", pushracine::PA_ANCHOR, facade::EB_BUTTON, -1, 0, false},
-	{"GEN", "GEN: a new bass line by the GEN settings, PAS:GEN (Shift + New)", pushracine::PA_GEN, facade::EB_BUTTON, -1, 0, false},
+	{"GEN", "GEN: a new bass line by the GEN settings, SEQ:GEN (Shift + New)", pushracine::PA_GEN, facade::EB_BUTTON, -1, 0, false},
 	{"x2", "The pattern twice (Double)", pushracine::PA_DOUBLE, facade::EB_BUTTON, -1, 0, false},
 	{"QUANT", "Micro-timing back on the grid (Quantize)", pushracine::PA_QUANTIZE, facade::EB_BUTTON, -1, 0, false},
 	// (2026-11-20, CERNES) LATCH, ROLL, SEQ, ACCENT and OCT - + left the bar: they
@@ -1001,7 +1001,7 @@ const facade::Help kRacineHelp = {
 		"a step held + a step further = tie. A step held: the encoders are NOTE VEL LENGTH PROB COND MICRO RATCH SLIDE, Accent = its accent, "
 		"the row COND PROB RATCH EARLY LATE (the display: st5 held: ATTRS). With Device open, a step held + an encoder of a tab = its lock "
 		"(st5 held: LOCKS). No step held: the encoders are the notes of the cursor's row. Record, clock stopped = step record.",
-		"GEN, a bass line at once: Shift + New (let go) = a new line in the pattern edited, by the settings of PAS:GEN: STYLE (ROLLING, "
+		"GEN, a bass line at once: Shift + New (let go) = a new line in the pattern edited, by the settings of SEQ:GEN: STYLE (ROLLING, "
 		"ACID, OFFBEAT, DUB, FUNK, TECHNO, REESE, TRAP), DENSITY, ACCENTS, SLIDES, RANGE, SWING, KICK, MUTATE (how much New changes). "
 		"Shift + New + a pad of the bottom row = that style, at once. Turning a setting re-shapes the line GEN drew (same seed). KICK: "
 		"AVOID = no note on the kick, WITH = notes on it, AUTO = the style's choice; the kick is FORET's when one plays, else 4/4. "
@@ -1052,7 +1052,7 @@ const facade::Help kRacineHelp = {
 		"Beat: the third channel's distance, TONE 2 Chan 2; NATIVE Shape: the shift registers, Cycle 15 5 3, HiPass, Interval, Crush, Env>Pha). CHAIN, the "
 		"functions of VAST that bend a wave (TONE 1 Drive, TONE 2 Blend; NATIVE Algo, Source, Damp, Ratio, Offset, Env>Drv). 1 BIT, a wire that is up or "
 		"down (TONE 1 Width, TONE 2 Phaser; NATIVE Mode PIN XOR TURN, Chord, Sweep, Detune, Speaker, Env>Wid). GEN draws them in every style.",
-		"Device: SOURCE (SUB on its page 2), FILTRE, AMPLI, FX (echo, glue, duck), MOD (LFO, pressure), PAS, MACHINE, + = SOUND (the families "
+		"Device: SOURCE (SUB on its page 2), FILTER, AMP, FX (echo, glue, duck), MOD (LFO, pressure), SEQ, MACHINE, + = SOUND (the families "
 		"on the pads, row 6 the filter; Shift held = their second page: CZ PD, EASEL, X-MOD and the filters JUPITER to BANDPASS), as tabs on "
 		"the row above the pads; Device again = the next sub-page. Hold a step + turn = its lock (Delete too = unlock). "
 		"Add Effect = FX. Browse: 56 factory patches, seven pages by style, User in Browse = your own; User = save what you edit (USER 01...).",
@@ -1064,7 +1064,7 @@ const facade::Help kRacineHelp = {
 		"note (velocity 40) or back to 100, Alt + click = the last step, wheel = its note a degree (Shift: an octave), right click = note, "
 		"octave, accent, slide, tie (or from the note before), rest, velocity, length, probability, condition, micro-timing, ratchet, envelope, copy / "
 		"paste, clear, its locks in the editor, last step, page on the Push. Undo at the Push takes each click back.",
-		"Under the screen: the 32 scenes (A1-D8: the buttons = the rack's page shown) (click = next bar, Shift + click = now, held = store (if empty or edited), right click = go, store, replace, copy, clear, chain; PAS CHAIN encoder 8 = the chain plays the NOTES or the whole SCENE), "
+		"Under the screen: the 32 scenes (A1-D8: the buttons = the rack's page shown) (click = next bar, Shift + click = now, held = store (if empty or edited), right click = go, store, replace, copy, clear, chain; SEQ CHAIN encoder 8 = the chain plays the NOTES or the whole SCENE), "
 		"LATCH ROLL SEQ ACCENT (lit = on) and OCT - + (the octave written under them): the same as the editor's bar.",
 		"Top right, the sound: A and B, their family big in their colour (amber, red) and their filter; the key A / B full = the one edited. "
 		"Between them A <> B: drag = the dose (the touch strip), double click = all A; the white tick = the morph as it plays. Under it the "
@@ -1072,7 +1072,7 @@ const facade::Help kRacineHelp = {
 		facade::kEditorHelp,
 		facade::kInitHelp,
 		"RACINE's editor (bottom left): the bar = UNDO, REDO, B>A, A>B, MUTATE, DICE, ANCHOR, GEN, x2, QUANT, LINES, PATCH, USER "
-		"(save, load); LATCH ROLL SEQ ACCENT and OCT - + are the keys under the pattern screen. PAS adds STOP, COPY, T-LATCH, SYNC, GEN, STYLE (and the GEN settings, PAS:GEN); + SOUND adds FAM INIT. A step's locks: right click on the step > Locks, then turn in the editor.",
+		"(save, load); LATCH ROLL SEQ ACCENT and OCT - + are the keys under the pattern screen. SEQ adds STOP, COPY, T-LATCH, SYNC, GEN, STYLE (and the GEN settings, SEQ:GEN); + SOUND adds FAM INIT. A step's locks: right click on the step > Locks, then turn in the editor.",
 		"The bay (bottom right): MOD IN 1-4 with their target under the jack and their AMOUNT under it, CV OUT 1-2 with their source; "
 		"IN = V/OCT, GATE, ACCENT, SC IN; MIX = L, R; then CV and GATE (the notes played), SUB and BODY (the two bands, dry of the insert), SEND "
 		"(what the echo takes). An output wears two rings.",

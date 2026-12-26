@@ -534,7 +534,7 @@ inline const core::CvNatural* cvNaturals() {
 inline const core::ModTable& modTable() {
 	static const core::ModTable* table = [] {
 		static core::ModTable t;
-		static const core::TabSet kShape = {{2, 1, 1, 1, 3, 2, 1, 2}, "ESPACE"};
+		static const core::TabSet kShape = {{2, 1, 1, 1, 3, 2, 1, 2}, "SPACE"};
 		t.build(kShape, 1, [](int, int, int, core::ModTarget&) { return false; });  // the tabs; each control below
 		// Per tab: the layer's controls (codes), then the machine's (Rack ids, < 0 = none).
 		struct TabList {
@@ -827,7 +827,7 @@ inline int slotAt(const core::TabSet& tabs, int page, int enc, int l, int kind) 
 // SETUP held only SIMPLE / EXPERT, gone (every BRUME is EXPERT).
 // (v1 coherence) FX 6/7 SENDS (A B C D of the layer) before REVERB/ECHO/DUCK, still the last.
 // (v6 textures) + 4/4 PULSE (FRICHE's pulse: it had no place in Device), after the three of before.
-constexpr core::TabSet kTabShape = {{2, 1, 1, 7, 3, 4, 1, 4}, "ESPACE"};
+constexpr core::TabSet kTabShape = {{2, 1, 1, 7, 3, 4, 1, 4}, "SPACE"};
 // (v10) `friche` false (a BRUME): no + 4/4 PULSE. (lot2012 brume2) BRUME has its
 // pulse too (Note from KEYS = GATE): + 4/4 PULSE on both; `friche` kept for the callers.
 inline core::TabSet tabsFor(int kind, bool friche = true) {
@@ -6540,9 +6540,9 @@ struct Surface {
 		else if (insPage())
 			core::Insert::title(insSub(), out, size);
 		else if (devPage > 0 && tabs.tabOf(devPage) == core::TAB_PAS && tabs.subOf(devPage) == 3)
-			std::snprintf(out, size, "PAS:%s", core::kClipPageName);
+			std::snprintf(out, size, "SEQ:%s", core::kClipPageName);
 		else if (chainPage())
-			std::snprintf(out, size, "PAS:CHAIN");
+			std::snprintf(out, size, "SEQ:CHAIN");
 		else if (fxSub() == kFxSendDuck)  // (dekel vue) its name, as on every machine
 			std::snprintf(out, size, "FX:%s", core::kSendDuckPageName);
 		else if (fxSub() == kFxSends)  // (v1 coherence)
@@ -6844,7 +6844,7 @@ struct Surface {
 		char name[9];
 		if (devPage > 0 || mode == MODE_TIME) {  // Clip too (2026-11-04): the tabs; (lot 0812C, gestes, E5) Shift too (the row opens them, Shift or not: "MUTE 1-8" lied)
 			for (int t = 0; t < core::TAB_COUNT; t++)
-				l.setLower(t, t == core::TAB_PLUS ? "+ESPACE" : core::kTabNames[t], devPage > 0 && tabs.tabOf(devPage) == t ? "here" : "");
+				l.setLower(t, t == core::TAB_PLUS ? "+SPACE" : core::kTabNames[t], devPage > 0 && tabs.tabOf(devPage) == t ? "here" : "");
 		}
 		else
 			for (int i = 0; i < kLayers; i++) {

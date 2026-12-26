@@ -4,7 +4,7 @@
 
 ## The buttons
 
-**Note**: the pads set the image; the tabs (bottom row) are 1 SCENE, 2 REACT, 3 COULEUR (color), 4 LUMIERE (light), 5 MOD, 6 MOUVMT (movement), 7 MACHINE (1/2 IMAGE, 2/2 LINK). The destinations on the screen: ZOOM, SPEED, WARP, HUE, BRIGHT, SYM, FEEDBACK, SHAKE.
+**Note**: the pads set the image; the tabs (bottom row) are 1 SCENE, 2 REACT, 3 COLOR (color), 4 LIGHT (light), 5 MOD, 6 MOTION (movement), 7 MACHINE (1/2 IMAGE, 2/2 LINK). The destinations on the screen: ZOOM, SPEED, WARP, HUE, BRIGHT, SYM, FEEDBACK, SHAKE.
 
 | Gesture | Effect |
 | --- | --- |
@@ -45,9 +45,9 @@ LUCIOLES has four nights, one per variant: the moon, a big low moon, an aurora, 
 
 Each hit has its role: the **kick** pushes or launches a wave, the **snare** lights up lines, the **hi-hat** makes sparks, the **build-up** tightens, the **drop** opens.
 
-## LUMIERE and LINK
+## LIGHT and LINK
 
-- **LUMIERE** (tab 4): `Glow` = the halo, `Relief`, `TrlZoom` and `TrlTurn` = the trails that move forward and turn, `Prism` = the colors separating, `Grain`, `Fade` and `Transit` = the time and the way of going from one scene to another (FADE, MELT, ZOOM, IRIS, PIXEL, RANDOM).
+- **LIGHT** (tab 4): `Glow` = the halo, `Relief`, `TrlZoom` and `TrlTurn` = the trails that move forward and turn, `Prism` = the colors separating, `Grain`, `Fade` and `Transit` = the time and the way of going from one scene to another (FADE, MELT, ZOOM, IRIS, PIXEL, RANDOM).
 - **LINK** (MACHINE tab, 2/2): `Follow` = a machine of the rack. Its hits become the kick of the image and its note chooses the color, plus the figure of CHLADNI; `FolwAmt` = how much. For FORET, it is its real kick. REACT has four more sources: MACHINE, NOTE, DROP, ENERGY.
 - `RackScn`: when the rack launches a scene where LUCIOLE has nothing, OFF = nothing, SCENE = a visual scene of its own, GEN = an image of its own. The same rack scene always gives the same one. An old set opens on OFF.
 - `Screen`: WINDOW = the image in a window, SCREEN 2 = full screen on the second screen. Escape or double-click closes it.

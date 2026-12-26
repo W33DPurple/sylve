@@ -574,8 +574,8 @@ constexpr int kDevPages = DP_COUNT - 1;
 // encoders (core/StepGrammar.hpp kClipPageName, kStepPageName).
 // (2026-11-04) PAS 4/4 CHAIN: the chain of the climates (core/SceneChain.hpp),
 // after STEP: Next, Times (bars).
-constexpr core::TabSet kTabs = {{4, 1, 1, 6, 3, 4, 1, 1}, "CLIMAT"};
-constexpr const char* kPageNames[DP_COUNT] = {"", "CERVEAU", "OSC", "BODY", "AIR", "FILTRE", "AMPLI", "FX", "OWN ECHO", "OWN VERB", "INSERT", "INSERT 2", "DUCK", "MOD", "CV IN", "CV OUT", "PAS", "CLIP", "STEP", "CHAIN", "MACHINE", "CLIMAT"};
+constexpr core::TabSet kTabs = {{4, 1, 1, 6, 3, 4, 1, 1}, "CLIMATE"};
+constexpr const char* kPageNames[DP_COUNT] = {"", "BRAIN", "OSC", "BODY", "AIR", "FILTER", "AMP", "FX", "OWN ECHO", "OWN VERB", "INSERT", "INSERT 2", "DUCK", "MOD", "CV IN", "CV OUT", "SEQ", "CLIP", "STEP", "CHAIN", "MACHINE", "CLIMATE"};
 /// What a slot of a page is: a control of the voice selected (0..VP_COUNT-1),
 /// kG + a global control, RATE, kE + a control added with the charter, the
 /// MOD of the stage under the cursor (Steps), or the n-th control of the
@@ -685,7 +685,7 @@ constexpr const char* kPressNames[PT_COUNT] = {"busier", "timbre", "decay", "bod
 enum XPage { DPX_FIRST = 30, DPX_SON = DPX_FIRST, DPX_VOIX, DPX_RETOURS, DPX_JEU, DPX_PASS, DPX_GEN, DPX_MACH, DPX_SETUP, DPX_LFO, DPX_SENDDUCK, DPX_SONX,
              DPX_VINS, DPX_VINS2, DPX_SENDS, DPX_FILT, DPX_END };
 constexpr bool isXPage(int p) { return p >= DPX_FIRST && p < DPX_END; }
-constexpr const char* kXPageNames[DPX_END - DPX_FIRST] = {"SON", "VOIX", "RETOURS", "JEU", "PAS", "GEN", "MACHINE", "SETUP", "LFO", "REVERB/ECHO/DUCK", "SON+", "V INSERT", "V INSERT 2", "SENDS A-D", "FILTER"};  // (dekel vue) once SEND/DUCK
+constexpr const char* kXPageNames[DPX_END - DPX_FIRST] = {"SOUND", "VOICE", "RETURNS", "PLAY", "SEQ", "GEN", "MACHINE", "SETUP", "LFO", "REVERB/ECHO/DUCK", "SOUND+", "V INSERT", "V INSERT 2", "SENDS A-D", "FILTER"};  // (dekel vue) once SEND/DUCK
 /// The slots of the layouts' own settings (no Rack param, the Surface's).
 constexpr int kLfoSlot = 4540;  // + core::ModLfo::K_RATE / K_SHAPE / K_SYNC
 constexpr int kNewModeSlot = 4551;  // (dekel vue) 4550 was the View (SIMPLE / EXPERT)
@@ -739,12 +739,12 @@ constexpr int kXPageSlots[DPX_END - DPX_FIRST][push::kEncoders] = {
 // second in PAS, as the rule of every machine; a patch of before: GEN last.
 // (r2, P1) SOURCE 6/6 SON+ in both EXPERTs (the sources' own settings, the filter): one page more.
 // (v1-rosee) FX + V INSERT, V INSERT 2 after INSERT 2; (v1 coherence) FX SENDS A-D before SEND/DUCK (still the last).
-constexpr core::TabSet kTabsExpert = {{6, 2, 1, 10, 4, 5, 2, 1}, "CLIMAT"};
+constexpr core::TabSet kTabsExpert = {{6, 2, 1, 10, 4, 5, 2, 1}, "CLIMATE"};
 constexpr int kExpertPages[31] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DP_FILTRE, DPX_FILT, DP_AMPLI, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DP_DUCK, DPX_SENDS, DPX_SENDDUCK,
                                   DP_MOD, DP_CVIN, DP_CVOUT, DPX_LFO, DP_PAS, DP_PASCLIP, DP_PASSTEP, DP_PASCHAIN, DPX_GEN, DP_MACHINE, DPX_SETUP, DP_CLIMAT};
 // (r1, jeu.md § 2.1 n. 5) EXPERT of a new ROSEE: FX 1-6, no DUCK page: SEND/DUCK
 // shows the same Duck, and DUCK's FX CUT and InsMIX are on MACHINE SETUP (7, 8).
-constexpr core::TabSet kTabsExpertGen2 = {{6, 2, 1, 9, 4, 5, 2, 1}, "CLIMAT"};
+constexpr core::TabSet kTabsExpertGen2 = {{6, 2, 1, 9, 4, 5, 2, 1}, "CLIMATE"};
 constexpr int kExpertPagesGen2[30] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DP_FILTRE, DPX_FILT, DP_AMPLI, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DPX_SENDS, DPX_SENDDUCK,
                                       DP_MOD, DP_CVIN, DP_CVOUT, DPX_LFO, DP_PAS, DPX_GEN, DP_PASCLIP, DP_PASSTEP, DP_PASCHAIN, DP_MACHINE, DPX_SETUP, DP_CLIMAT};
 static_assert(sizeof(kExpertPages) / sizeof(int) == 31, "the layout and its tabs");
@@ -1147,9 +1147,9 @@ inline void editorBuild(core::EditorTable& t, const int* brains = nullptr) {
 	t.setPage(DP_INSERT2, core::EP_INSERT2, "FX:INSERT 2");
 	t.setPage(DP_CVIN, core::EP_CVIN, "MOD:CV IN");
 	t.setPage(DP_CVOUT, core::EP_CVOUT, "MOD:CV OUT");
-	t.setPage(DP_PASCLIP, core::EP_CELLS, "PAS:CLIP");
-	t.setPage(DP_PASSTEP, core::EP_EMPTY, "PAS:STEP");  // the stage held, on the Push
-	t.setPage(DP_PASCHAIN, core::EP_CELLS, "PAS:CHAIN");
+	t.setPage(DP_PASCLIP, core::EP_CELLS, "SEQ:CLIP");
+	t.setPage(DP_PASSTEP, core::EP_EMPTY, "SEQ:STEP");  // the stage held, on the Push
+	t.setPage(DP_PASCHAIN, core::EP_CELLS, "SEQ:CHAIN");
 	for (int v = 0; v < kVoices; v++)
 		t.addView(core::EV_ADSR, DP_FILTRE, v, "GATE FUNCTION", vp(v, V_ATTACK), vp(v, V_DECAY), -1, -1);
 	t.linkMods(modTable());
@@ -4862,7 +4862,7 @@ struct Surface {
 			toSteps();
 			return;
 		}
-		keepGesture(330 + x, "SON+");
+		keepGesture(330 + x, "SOUND+");
 		const ParamDef& d = kVxDefs[x];
 		if (x == VX_OWN0 + 1 && st.src[v] == OS_ONDE && sentTypeOf(st.vx[v].sent) != SENT_NONE) {
 			// (lot2012 rosee5) ONDE's Table turned: the table ATELIER sent goes, the sixteen again
@@ -5301,7 +5301,7 @@ struct Surface {
 		nav.show(T, f);
 		devPage = q;
 		if (q == DP_PASCLIP || q == DP_PASSTEP)
-			guide.say("PAS %s", q == DP_PASCLIP ? core::kClipPageName : core::kStepPageName);
+			guide.say("SEQ %s", q == DP_PASCLIP ? core::kClipPageName : core::kStepPageName);
 		else if (q == DP_PASCHAIN)
 			chainSay(climate);
 	}
@@ -5537,7 +5537,7 @@ struct Surface {
 	void mutatePress(int kind = gen::MK_ALL) {
 		int v = selected;
 		if ((ult.keep >> v) & 1u) {
-			guide.say("V%d KEPT: PAS GEN row 8 frees it", v + 1);
+			guide.say("V%d KEPT: SEQ GEN row 8 frees it", v + 1);
 			return;
 		}
 		if (!anchorHas[v]) {
@@ -5574,7 +5574,7 @@ struct Surface {
 			m |= static_cast<uint8_t>(1u << v);
 		}
 		if (!m) {
-			guide.say("MUTATE: all KEPT (PAS GEN row 8)");
+			guide.say("MUTATE: all KEPT (SEQ GEN row 8)");
 			return;
 		}
 		ultWait.op = 3;
@@ -5844,7 +5844,7 @@ struct Surface {
 	/// + CLIMAT row 5, columns 7-8: ? SON (a sound and a source drawn for the
 	/// voice) and ? CLIMAT (GEN of the whole climate in the style chosen).
 	void diceSound(int v) {
-		keep("? SON");
+		keep("? SOUND");
 		Rng r;
 		r.seed(ultSerial++ * 2654435761u + static_cast<uint32_t>(v));
 		int s = r.below(S_COUNT);
@@ -5856,7 +5856,7 @@ struct Surface {
 		drawn = drawn >= OS_EXT ? drawn + 1 : drawn;
 		st.src[v] = static_cast<int8_t>(r.chance(clampf(ult.gen.sources, 0.f, 1.f)) ? drawn : OS_259);
 		dirty = true;
-		guide.say("?SON V%d %.12s/%.12s", v + 1, kSoundNames[s], kSourceNames[st.src[v]]);
+		guide.say("?SOUND V%d %.12s/%.12s", v + 1, kSoundNames[s], kSourceNames[st.src[v]]);
 	}
 	/// The patch: " U 1 <layout: 0, dekel vue> <new> <style> <density> <grid> <sources> <space>
 	/// <voices> <target> <mutate> <keep> <src x8> <slot mask> <8 each> <hand mask> <8 each>".
@@ -6443,7 +6443,7 @@ struct Surface {
 			if (page == PAGE_CLIP && stepHeld >= 0)
 				attrTurn(i, delta);
 			else
-				guide.say("PAS STEP: hold a stage (Clip)");
+				guide.say("SEQ STEP: hold a stage (Clip)");
 			return;
 		}
 		if (cvPage()) {
@@ -8684,7 +8684,7 @@ struct Surface {
 		char name[12];
 		if ((devPage > DP_NONE || page == PAGE_CLIP) && !shiftLayer) {  // Clip too (2026-11-04): the tabs
 			for (int t = 0; t < core::TAB_COUNT; t++)
-				l.setLower(t, t == core::TAB_PLUS ? "+CLIMAT" : core::kTabNames[t], devPage > DP_NONE && tabOfPage(devPage) == t ? "here" : "");
+				l.setLower(t, t == core::TAB_PLUS ? "+CLIMATE" : core::kTabNames[t], devPage > DP_NONE && tabOfPage(devPage) == t ? "here" : "");
 		}
 		else {
 			for (int v = 0; v < kVoices; v++) {
@@ -8727,9 +8727,9 @@ struct Surface {
 		else if (insPage())
 			l.setHint("%s", devPage == DP_INSERT2 ? core::kInsert2Hint : core::kInsertHint);
 		else if (devPage == DP_PASCLIP)  // (2026-11-04) the row of Clip, on the encoders
-			l.setHint("PAS CLIP: PAGE LEN REST TIE OCT  (REST/TIE: step record)");
+			l.setHint("SEQ CLIP: PAGE LEN REST TIE OCT  (REST/TIE: step record)");
 		else if (devPage == DP_PASSTEP)
-			l.setHint("PAS STEP: hold a stage: NOTE VEL LENGTH PROB RATCH SLIDE");
+			l.setHint("SEQ STEP: hold a stage: NOTE VEL LENGTH PROB RATCH SLIDE");
 		else if (devPage == DP_PASCHAIN)
 			l.setHint("CHAIN: Next  Times (bars)   hold scene + scene = chain");
 		else if (devPage > DP_NONE && page == PAGE_CLIP)

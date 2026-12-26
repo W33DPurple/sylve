@@ -198,7 +198,7 @@ inline const FxDef& fxDef(int k) {
 	static const FxDef table[TF_COUNT] = {
 		{{"penv", "P.ENV (pitch envelope)", 0.f, 1.f, 0.5f, false}, "P.Env", SHOW_BIPOLAR, nullptr},
 		{{"ptime", "P.TIME", 0.f, 1.f, 0.3f, false}, "P.Time", SHOW_PERCENT, nullptr},
-		{{"ftype", "FILTRE", 0.f, kFilterKinds - 1.f, 0.f, true}, "Filter", SHOW_SWITCH, kFilterSteps},
+		{{"ftype", "FILTER", 0.f, kFilterKinds - 1.f, 0.f, true}, "Filter", SHOW_SWITCH, kFilterSteps},
 		{{"cutoff", "CUTOFF", 0.f, 1.f, 1.f, false}, "Cutoff", SHOW_PERCENT, nullptr},
 		{{"reso", "RESO", 0.f, 1.f, 0.f, false}, "Reso", SHOW_PERCENT, nullptr},
 		{{"fenv", "F.ENV (filter envelope)", 0.f, 1.f, 0.5f, false}, core::words::kEnvAmt, SHOW_BIPOLAR, nullptr},

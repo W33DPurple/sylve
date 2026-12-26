@@ -457,7 +457,7 @@ const facade::EditorButton kBrumeButtons[] = {
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
 	{"NOTES", "The notes of the layer: the pads of its column (tap = sounds and stays, again = fades)", BM_NOTES, facade::EB_MENU, -1, 0, false},
 	// (2026-11-03) New = MUTATE, Shift + New = GEN, Delete + New = back to the anchor.
-	{"MUTATE", "A variation of the anchor, slow (New); PAS 2/4 sets how far", pushbrume::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
+	{"MUTATE", "A variation of the anchor, slow (New); SEQ 2/4 sets how far", pushbrume::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
 	{"ANCHOR", "Back to MUTATE's anchor (Delete + New); lit = a variation plays", pushbrume::PA_ANCHOR, facade::EB_TOGGLE, -1, 0, false},
 	{"GEN", "A whole atmosphere in a style (Shift + New; + a pad of the bottom row = that style)", BM_GEN, facade::EB_MENU, -1, 0, false},
 	{"CLEAR", "The notes of the layer go, even under the pedal (Delete + its button)", pushbrume::PA_CLEAR, facade::EB_BUTTON, -1, 0, true},
@@ -674,7 +674,7 @@ const facade::Help kBrumeHelp = {
 		"Note = the FIELD. A column is a layer (1 slow oscillators, 2 strings, 3 resonators, 4 spectral resonator, 5 grains, "
 		"6 bowed string, 7 coloured noise, 8 tape loop), a row adds to its drone: root, fifth, octave, tenth, twelfth, "
 		"fourteenth, two octaves, ninth (partials 1-8 in just intonation with Tuning on MACHINE). Tap = the note sounds and stays "
-		"(velocity = its level); a short tap on a note that sounds = it fades; hold or press it = it swells (Press to, on AMPLI). "
+		"(velocity = its level); a short tap on a note that sounds = it fades; hold or press it = it swells (Press to, on AMP). "
 		"Note again = KEYS: a keyboard in key for the layer chosen (a pad right = the next note, a row up = three; In / Out = another layer); "
 		"the same eight notes a layer, which follow the key. Shift + Note = CHROMATIC (a semitone right, a fourth up; the key's notes lit, the others dark and silent), again = IN KEY; kept with the patch. Note = the FIELD again.",
 		"Row above the pads: the layer the encoders and Device turn (Shift + button: mute it); In / Out = the layer before / after. "
@@ -724,14 +724,14 @@ const facade::Help kBrumeHelp = {
 		"an encoder = white / red / green, Delete + pad = as the patch, Delete + Shift + pad = all; encoders 3-8 Patch, X-Mod, Rate, Cutoff, "
 		"Respnse, Trapez. Saved, in the atmospheres and the Undo.",
 		"Clip = TIME: row 8 the voyage steps, row 7 the atmosphere of a step, row 6 the modulators, row 5 their targets, rows 4-1 the field; "
-		"the row above the pads = the eight tabs of Device (VOYAGE = Shift + Clip, FREEZE = Repeat). Track = the console: row 1 mute, row 2 solo, rows 3-8 level. Device = SOURCE (engine, macros, its controls), FILTRE, AMPLI, "
-		"FX (Space, Reverb, Echo, Duck, Own Rvb, Own Echo, the doses; 2/5 INSERT, 3/5 INSERT 2, 4/5 LAYER INSERT, 5/5), MOD, PAS (the voyage; 3/3 GEN), MACHINE, + ESPACE (reverb, echo; 2/3 Detail, 3/3 Absorb, Freeze).",
+		"the row above the pads = the eight tabs of Device (VOYAGE = Shift + Clip, FREEZE = Repeat). Track = the console: row 1 mute, row 2 solo, rows 3-8 level. Device = SOURCE (engine, macros, its controls), FILTER, AMP, "
+		"FX (Space, Reverb, Echo, Duck, Own Rvb, Own Echo, the doses; 2/5 INSERT, 3/5 INSERT 2, 4/5 LAYER INSERT, 5/5), MOD, SEQ (the voyage; 3/3 GEN), MACHINE, + SPACE (reverb, echo; 2/3 Detail, 3/3 Absorb, Freeze).",
 		"Scene buttons: the 32 atmospheres (A1-D8: the buttons = the rack's page shown). Tap: on the next bar, then the morph. Shift + tap: now. Hold: store (empty, or the one that plays). Delete + tap: clear. "
 		"Duplicate + tap: copy. Undo takes a recall back (sixteen levels, Shift + Undo = redo). User = the atmosphere into your bank.",
 		"Accent = ABSORB (held + encoder 1 = its source: the jacks, a slot of the Push, a layer; the display says when nothing comes), "
 		"Repeat = FREEZE, Record = the tape takes one loop, Octave = the layer's octave, pedal 1 = hold every note.",
 		"New = MUTATE: a slow variation of the anchor (the sound before the first MUTATE); Delete + New = back to it. Shift + New = GEN: a "
-		"whole atmosphere (and its voyage) in the style of PAS 2/4; Shift + New + a pad of the bottom row = that style (DEEP FOREST SHIMMER "
+		"whole atmosphere (and its voyage) in the style of SEQ 2/4; Shift + New + a pad of the bottom row = that style (DEEP FOREST SHIMMER "
 		"DUB DARK DAWN CHOIR RISE; Shift + New + Right = page 2: PSYCHILL AMBIENT DOWNTMPO GOA FULL-ON TRIBE DARKPSY HI-TECH; "
 		"Right again = page 3, the hard ones: TEKNO HARDTEK HRDTECHN HARDCORE, dark beds over the rolling tail, driven), of row 2 = one kind of MUTATE (HARMONY = a new chord, LAYERS, VOYAGE, MOTION, SPACE).",
 		"Clip: a step of the voyage held + an encoder (a Device tab, or the layer's eight) = that control locked on the step; Delete too = "
@@ -740,8 +740,8 @@ const facade::Help kBrumeHelp = {
 		"BRUME's editor: the selector 1-8 = the layer it shows (its own: the Push's selection does not move). SOURCE is as long as "
 		"the engine of the layer shown (1 its setup, 2 its eight macros, then its controls), named as on the display. The bar = UNDO, "
 		"REDO, NOTES (the pads of the layer's column: a click = it sounds and stays, again = it fades), NEW, CLEAR, SOLO, ABSORB, FREEZE, "
-		"TAPE, VOYAGE, PEDAL, ATMOS, SOUND, USER (save, load); SOURCE adds SOUND NOTES NEW, AMPLI SOLO CLEAR NOTES PEDAL, MOD TARGETS "
-		"(what the modulator moves, ALL layers), PAS VOYAGE, + ESPACE ABSORB FREEZE TAPE. The scenes at the top right: click = next bar, "
+		"TAPE, VOYAGE, PEDAL, ATMOS, SOUND, USER (save, load); SOURCE adds SOUND NOTES NEW, AMP SOLO CLEAR NOTES PEDAL, MOD TARGETS "
+		"(what the modulator moves, ALL layers), SEQ VOYAGE, + SPACE ABSORB FREEZE TAPE. The scenes at the top right: click = next bar, "
 		"Shift + click = now, held = store (if empty, or it plays), right click = go, store, copy, clear.",
 		facade::kModHelp,
 		facade::kLiveHelp,

@@ -509,8 +509,8 @@ inline void editorBuild(core::EditorTable& t) {
 		std::snprintf(n, sizeof(n), "%d", i + 1);
 		t.setElement(i, n);
 	}
-	t.setPage(kTabs.page(core::TAB_PAS, 1), core::EP_CELLS, "PAS:CLIP (+ buttons)");  // (v10) SL AMT
-	t.setPage(kTabs.page(core::TAB_PAS, 2), core::EP_CELLS, "PAS:CHAIN");
+	t.setPage(kTabs.page(core::TAB_PAS, 1), core::EP_CELLS, "SEQ:CLIP (+ buttons)");  // (v10) SL AMT
+	t.setPage(kTabs.page(core::TAB_PAS, 2), core::EP_CELLS, "SEQ:CHAIN");
 	// (2026-11-13, ultime) the track's insert (FORET's pages), the LFO of MOD (the Push).
 	t.setPage(kTabs.page(core::TAB_FX, 1), core::EP_INSERT, "FX:TRK INSERT");
 	t.setPage(kTabs.page(core::TAB_FX, 2), core::EP_INSERT2, "FX:TRK INSERT 2");
@@ -5288,9 +5288,9 @@ struct Surface {
 
 	void where(char* out, size_t size) const {
 		if (devPage > 0 && tabs.tabOf(devPage) == core::TAB_PAS && tabs.subOf(devPage) == 1)
-			std::snprintf(out, size, "PAS:%s", core::kClipPageName);
+			std::snprintf(out, size, "SEQ:%s", core::kClipPageName);
 		else if (onChainPage())
-			std::snprintf(out, size, "PAS:CHAIN");
+			std::snprintf(out, size, "SEQ:CHAIN");
 		else if (insertSub() >= 0)  // (2026-11-13, ultime)
 			std::snprintf(out, size, "%s", insertSub() == 1 ? "FX:TRK INSERT 2" : "FX:TRK INSERT");
 		else if (sendDuckPage())  // (ultime v2)

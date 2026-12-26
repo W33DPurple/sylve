@@ -95,7 +95,7 @@ inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v
 inline float clampf(float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
 
 // --- the tabs -----------------------------------------------------------------------------
-constexpr const char* kTabTitles[core::TAB_COUNT] = {"SCENE", "REACT", "COULEUR", "LUMIERE", "MOD", "MOUVMT", "MACHINE", "+"};
+constexpr const char* kTabTitles[core::TAB_COUNT] = {"SCENE", "REACT", "COLOR", "LIGHT", "MOD", "MOTION", "MACHINE", "+"};
 // (lot 0712) MOD 1/2 CV IN, 2/2 CV OUT (the pages are not saved: their numbers may move)
 constexpr core::TabSet kTabs = {{1, 5, 1, 1, 2, 1, 2, 0}, "", kTabTitles};
 enum DevPage { DP_NONE, DP_SCENE, DP_REACT, DP_ROW1, DP_ROW2, DP_ROW3, DP_ROW4, DP_COULEUR, DP_LUMIERE, DP_CVIN, DP_CVOUT, DP_MOUV, DP_MACHINE, DP_LINK, DP_COUNT };
@@ -189,9 +189,9 @@ inline bool describeControl(int page, int enc, int el, core::ModTarget& m) {
 enum Natural { NAT_SUB, NAT_GRAVE, NAT_MEDIUM, NAT_AIGU, NAT_KICK, NAT_CAISSE, NAT_CHARLEY, NAT_BRILL, NAT_MONTEE, NAT_DROP, NAT_COUNT };
 inline const core::CvNatural* naturals() {
 	static const core::CvNatural n[NAT_COUNT] = {
-		{"@SUB", "SUB", core::CV_UNI},         {"@GRAVE", "GRAVE", core::CV_UNI},   {"@MEDIUM", "MEDIUM", core::CV_UNI},
-		{"@AIGU", "AIGU", core::CV_UNI},       {"@KICK", "KICK", core::CV_GATE},    {"@CAISSE", "CAISSE", core::CV_GATE},
-		{"@CHARLEY", "CHARLEY", core::CV_GATE}, {"@BRILL", "BRILL", core::CV_UNI},   {"@MONTEE", "MONTEE", core::CV_UNI},
+		{"@SUB", "SUB", core::CV_UNI},         {"@GRAVE", "LOW", core::CV_UNI},   {"@MEDIUM", "MID", core::CV_UNI},
+		{"@AIGU", "HIGH", core::CV_UNI},       {"@KICK", "KICK", core::CV_GATE},    {"@CAISSE", "SNARE", core::CV_GATE},
+		{"@CHARLEY", "HATS", core::CV_GATE}, {"@BRILL", "BRILL", core::CV_UNI},   {"@MONTEE", "RISE", core::CV_UNI},
 		{"@DROP", "DROP", core::CV_GATE},
 	};
 	return n;

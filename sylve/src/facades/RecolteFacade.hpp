@@ -187,7 +187,7 @@ struct RecolteView : widget::Widget {
 				menu->addChild(createCheckMenuItem(string::f("Scene %s", session::sceneTag(t)), "", [=]() { return now == t; }, [=]() {
 					send(pushrecolte::MouseCmd::CHAIN, s, t);  // (2026-11-04) a set: the machine checks
 				}));
-		menu->addChild(createMenuLabel("Device > PAS 3/3 CHAIN: the bars before it"));
+		menu->addChild(createMenuLabel("Device > SEQ 3/3 CHAIN: the bars before it"));
 	}
 
 	void onButton(const ButtonEvent& e) override {
@@ -513,11 +513,11 @@ const facade::EditorButton kRecolteButtons[] = {
 	{"SL GEN", "A new order of the slices, as far as SL AMT (on the bar while it plays; Undo = back)", pushrecolte::PA_SLGEN, facade::EB_BUTTON, core::TAB_PAS, 0, true},
 	{"INTACT", "The slices back in order (SL GEN to the left)", pushrecolte::PA_SLBACK, facade::EB_BUTTON, core::TAB_PAS, 0, true},
 	// (2026-12-11, long WAV) the tempo of the file the track holds (AMPLI encoders 7-8)
-	{"BPM x2", "The file's tempo doubled: it plays half as fast (AMPLI encoder 8 to the right)", pushrecolte::PA_FILE_X2, facade::EB_BUTTON,
+	{"BPM x2", "The file's tempo doubled: it plays half as fast (AMP encoder 8 to the right)", pushrecolte::PA_FILE_X2, facade::EB_BUTTON,
 	 core::TAB_AMPLI, 0, true},
-	{"BPM /2", "The file's tempo halved: it plays twice as fast (AMPLI encoder 8 to the left)", pushrecolte::PA_FILE_HALF, facade::EB_BUTTON,
+	{"BPM /2", "The file's tempo halved: it plays twice as fast (AMP encoder 8 to the left)", pushrecolte::PA_FILE_HALF, facade::EB_BUTTON,
 	 core::TAB_AMPLI, 0, true},
-	{"RAW", "The file at its own speed, whatever the tempo (again: back to its File BPM; Shift + AMPLI encoder 8)", pushrecolte::PA_FILE_RAW,
+	{"RAW", "The file at its own speed, whatever the tempo (again: back to its File BPM; Shift + AMP encoder 8)", pushrecolte::PA_FILE_RAW,
 	 facade::EB_BUTTON, core::TAB_AMPLI, 0, true},
 };
 
@@ -633,21 +633,21 @@ const facade::Help kRecolteHelp = {
 		"the strip = the record by hand. Octave - = HALF, Octave + = REV. Strip = SWEEP filter (Device > MACHINE, RACK NRG: "
 		"what Session's ENERGY does, off by default). The memory of RETRO keeps its source when another track is selected. Undo "
 		"sixteen levels: the last take replaced comes back.",
-		"Device: SOURCE, FILTRE, AMPLI, FX, PAS, MACHINE. AMPLI encoder 5 FADE (off, 1 beat, 1 bar, 2, 4, 8 bars): the track's start fades "
+		"Device: SOURCE, FILTER, AMP, FX, SEQ, MACHINE. AMP encoder 5 FADE (off, 1 beat, 1 bar, 2, 4, 8 bars): the track's start fades "
 		"in and its stop fades out over that long (a scene, the track's button, Clip); tapped again while it fades out, it comes back. User = the eight loops into your bank as WAV files. The loops are saved "
 		"with the patch (16-bit WAV files in its folder). The panel: click a lane = a slice; the buttons PLAY, REC, RETRO, CLEAR; "
 		"scenes on top (right click = store if empty or playing, Ctrl + click = chain to another). "
-		"Hold a scene + tap another = the first chains to the second after its bars (Device > PAS 3/3 CHAIN: Next, Bars).",
+		"Hold a scene + tap another = the first chains to the second after its bars (Device > SEQ 3/3 CHAIN: Next, Bars).",
 		"Device > SOURCE 2/2 GENES (after the Make Noise Morphagene): the take in splices, free of the clock. V.Speed (middle = "
 		"stopped, left = backwards), GeneSize (whole splice, then shorter), Slide, Morph (a hole, then up to four genes at once, "
 		"then thrown), Organize (which splice), Splice (right = a mark, left = the nearest goes), "
 		"Shift (gene after gene on the clock, 1/32 to a bar, as the Phonogene; past the middle the place freezes, then runs at its own pace, "
-		"the pitch apart). Device > FILTRE encoder 8 Wear: the loop ages each time it comes round, over 64 to 2 turns (0 = a new tape; "
+		"the pitch apart). Device > FILTER encoder 8 Wear: the loop ages each time it comes round, over 64 to 2 turns (0 = a new tape; "
 		"the take itself is kept). While a track records, a pad of "
 		"its column in Note marks a splice. No mark: Organize goes through the slices.",
 		"TRACK 1-8: a cable in a track's own output takes that track out of the mix (L / R, what Core hears and sends to its space).",
 		"A WAV into a track: the menu \"Load a WAV into a track...\", or Shift + Browse on the Push (encoder 1 the file, 2 the family, "
-		"a track's button = load; Undo brings the loop back). Its bars: the nearest of 1-16 at the tempo, PITCH keeps. Device > PAS: "
+		"a track's button = load; Undo brings the loop back). Its bars: the nearest of 1-16 at the tempo, PITCH keeps. Device > SEQ: "
 		"SLICES (eighths, or onsets: the edges on the attacks), TRANSPOSE (-24..+24, the tempo kept), PLAY (loop, or one-shot: a pad "
 		"plays its slice once, no clock needed). FX 2/4, 3/4: the track's insert. MOD: the LFO of the routes (Rate, Shape, Sync). "
 		"Shift + a slice held + Duplicate = the eight slices for FORET (REC 1-8).",

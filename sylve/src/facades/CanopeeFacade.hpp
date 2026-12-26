@@ -82,26 +82,26 @@ inline const cernes::Identity& canopeeId() {
 inline NVGcolor resin(float a = 1.f) { return cernes::rgb(canopeeId().resin, a); }
 
 const facade::Help kCanopeeHelp = {
-	"CANOPEE · one block, every polysynth of the replicas, two sounds (SON 1, SON 2) played together, morphed or split",
+	"CANOPEE · one block, every polysynth of the replicas, two sounds (SOUND 1, SOUND 2) played together, morphed or split",
 	"No cable at all: Core mixes it · OUT L / R, S1 and S2 apart · V/OCT + GATE (poly) are more keys. "
-	"The panel: SON 1 and SON 2 at the top (click the engine's name = the engines, SOUNDS = the library), between them the sound's name, MORPH, "
+	"The panel: SOUND 1 and SOUND 2 at the top (click the engine's name = the engines, SOUNDS = the library), between them the sound's name, MORPH, "
 	"the eight scenes of the rack's page (32 in all, A1-D8) and INIT; the editor and the sequence under them; every jack at the foot (an output wears two rings), with the scope, ARP, SEQ and ENERGY.",
 	{
 		"Note = JOUER: chord pads of the mood (rows 5-8, counted from the bottom) above a keyboard (rows 1-4); the "
-		"row above the pads is dark: its switches are in Device (MACHINE 2/3, PAS, SOURCE).",
-		"Clip = PAS: rows 8-5 the 32 steps, rows 4-1 the keyboard, the row above the pads = the eight tabs (Left / Right = "
-		"SON 1's / SON 2's line). Tap a step = the last chord played; hold a step: "
+		"row above the pads is dark: its switches are in Device (MACHINE 2/3, SEQ, SOURCE).",
+		"Clip = SEQ: rows 8-5 the 32 steps, rows 4-1 the keyboard, the row above the pads = the eight tabs (Left / Right = "
+		"SOUND 1's / SOUND 2's line). Tap a step = the last chord played; hold a step: "
 		"keys = its chord, encoders = NOTE VEL LENGTH PROB COND MICRO RATCH SLIDE; Record stopped = step record.",
 		"SOURCE, encoder 3 Engine = every instrument under its own name, by family (ANALOG, VIRTUAL, FM PD, WAVES, CHIPS, KEYS, TOYS, STRINGS, WINDS, "
 		"WORLD, VOICES): a turn = the next one, Shift + a turn = the next family. It loads when let go, with a first sound; Undo brings the old one back.",
-		"Track = CONSOLE: column 1 SON 1, column 2 SON 2 (dark in MORPH): row 1 on, row 2 solo, rows 3-8 the level.",
-		"Device = 8 tabs: SOURCE (COMBINE, SON, engine), FILTRE, AMPLI, FX (+ Duck; INSERT, INSERT 2), MOD (wheel, pressure), PAS (seq, arp), "
+		"Track = CONSOLE: column 1 SOUND 1, column 2 SOUND 2 (dark in MORPH): row 1 on, row 2 solo, rows 3-8 the level.",
+		"Device = 8 tabs: SOURCE (COMBINE, SOUND, engine), FILTER, AMP, FX (+ Duck; INSERT, INSERT 2), MOD (wheel, pressure), SEQ (seq, arp), "
 		"MACHINE (COMBINE, split, morph, RATE), + = the engine's own pages. Hold a step (from Clip) + turn = its lock.",
-		"In / Out = edit SON 1 / SON 2 (Shift: copy the other one onto it). COMBINE = ENSEMBLE, MORPH, SPLIT, VELSPLIT. User = save the sound in "
+		"In / Out = edit SOUND 1 / SOUND 2 (Shift: copy the other one onto it). COMBINE = ENSEMBLE, MORPH, SPLIT, VELSPLIT. User = save the sound in "
 		"the bank (Browse, User = its page). Undo = 16 levels, Shift + Undo = redo.",
 		"Scene buttons = the 32 scenes (A1-D8: the buttons = the rack's page shown) (sound, arpeggio, sequence): tap = next bar (Shift: now), held = store (empty, or the one that plays), "
 		"Delete + scene = clear, Duplicate + scene = copy. MORPH (MACHINE) = their glide.",
-		"Touch strip = the morph SON 1 > SON 2 in MORPH, the balance otherwise (it stays); Shift + strip = the bender. Repeat held = roll. "
+		"Touch strip = the morph SOUND 1 > SOUND 2 in MORPH, the balance otherwise (it stays); Shift + strip = the bender. Repeat held = roll. "
 		"Pad pressure: per note on the Juno-106, the Polysix, VECTOR, POLY SEM and the CS-80, for all notes on the others (MOD says where).",
 		"Four engines of the house (after the others in the list): VECTOR, four waves on a cross (Prophet VS, Wavestation): X Y the point, "
 		"MOTION draws a figure by itself (CIRCLE, EIGHT, SWING, SWEEP at each note, LOOP, RANDOM), the pressure of a pad pushes its note up "
@@ -112,17 +112,17 @@ const facade::Help kCanopeeHelp = {
 		"makes it sing (AT BRILL, AT VIB), Shift + strip = the ribbon (the pitch slides from where the finger lands, home when it lets go). "
 		"GEN of SOUND (DRAW) asks these four for a sound of their own, for the style's role, not a factory sound.",
 		"GEN IN / MUT IN (the foot, after CV 2): a trigger (over 1 V) = Shift + New (GEN) / New (MUTATE), on Core's bar while the "
-		"sequence plays, or at once (Device > PAS 6/6 CHAIN, encoder 5 Trig = BAR / NOW). Encoders 6-8 = AUTO: Every OFF / 1 / 2 / 4 / "
+		"sequence plays, or at once (Device > SEQ 6/6 CHAIN, encoder 5 Trig = BAR / NOW). Encoders 6-8 = AUTO: Every OFF / 1 / 2 / 4 / "
 		"8 / 16 rounds of the sequence, a MUTATE at Chance (0-100 %), Mode ANCHOR (each one from the anchor, as New) or DRIFT (each one "
 		"from the last: the line wanders; Delete + New = home, a GEN or a hand's edit = a new home). One entry of Undo for a run of them.",
 		facade::kModHelp,
 		facade::kInitHelp,
 		facade::kLiveHelp,
 		core::kInsertHelp,
-		"CANOPEE's inserts: one a sound, on the sound edited (S1 / S2, as every tab; in MORPH they share SON 1's). PRE = on the engine's sound, before the "
+		"CANOPEE's inserts: one a sound, on the sound edited (S1 / S2, as every tab; in MORPH they share SOUND 1's). PRE = on the engine's sound, before the "
 		"layer's level, chorus, echo and reverb; POST = after them. Kept in the sound (scenes, bank, patch); a factory sound "
 		"leaves them as they are. On the panel: S1 INSERT and S2 INSERT, a click = the menu.",
-		"CANOPEE's targets: the controls of the tabs for SON 1 (S1:CUTOFF), SON 2 (S2:; in MORPH they wait) or the sound edited (*: follows "
+		"CANOPEE's targets: the controls of the tabs for SOUND 1 (S1:CUTOFF), SOUND 2 (S2:; in MORPH they wait) or the sound edited (*: follows "
 		"In / Out), the machine's (BALANCE, ENERGY, SPLIT, the Gates of the sequence and the arpeggio), and every param of each "
 		"engine (+ENGINE > S1 > Juno-106 > page > control): it moves while that engine plays there, as a lock. "
 		"CV OUT: PITCH (the last note, 1 V/oct), GATE, VELOCITY, PRESSURE, ARP GATE, SEQ GATE, S1 ENV / S2 ENV (how loud each "
@@ -134,13 +134,13 @@ const facade::Help kCanopeeHelp = {
 		"is written on its first line. Under it the keys of the row of Clip (LEN - / + : Shift = 16), SEQ, REC, UNDO, REDO; right click on the title = rate, gate, length. A right click "
 		"on a scene = store, copy, clear. Every click is one entry of the Undo, as on the Push.",
 		facade::kEditorHelp,
-		"CANOPEE's editor (under SON 1, left of the sequence): S1 / S2 on the left = the sound edited on the panel (the Push's In / Out does not move; "
-		"PUSH = follow it). SOURCE: COMBINE, Engine, Sound, On, Octave, Semi, Detune, and S2>S1, S1>S2; FILTRE, "
-		"AMPLI = the common controls of the engine edited (the filter and the envelope drawn, their points dragged); FX, its INSERT and "
-		"INSERT 2 (one insert a sound); MOD: LFO Rate, the engine's wheel, what the pressure moves, CV IN, CV OUT; PAS: the sequence, "
+		"CANOPEE's editor (under SOUND 1, left of the sequence): S1 / S2 on the left = the sound edited on the panel (the Push's In / Out does not move; "
+		"PUSH = follow it). SOURCE: COMBINE, Engine, Sound, On, Octave, Semi, Detune, and S2>S1, S1>S2; FILTER, "
+		"AMP = the common controls of the engine edited (the filter and the envelope drawn, their points dragged); FX, its INSERT and "
+		"INSERT 2 (one insert a sound); MOD: LFO Rate, the engine's wheel, what the pressure moves, CV IN, CV OUT; SEQ: the sequence, "
 		"the arpeggiator, ROLL and its rate; MACHINE: COMBINE, the splits, balance, ENERGY, MORPH, RATE, Level, and the row of Note "
 		"(LATCH, LAYOUT, VOICING, FLAVOUR, V.LEAD); + = every page of the engine the sound edits, as its instrument names them. "
-		"The bar: UNDO, REDO, S2>S1, S1>S2, ARP, SEQ, SON (the Push's In / Out), SOLO, OCT- / OCT+, ROLL, USER (save, load). A step's locks: right "
+		"The bar: UNDO, REDO, S2>S1, S1>S2, ARP, SEQ, SOUND (the Push's In / Out), SOLO, OCT- / OCT+, ROLL, USER (save, load). A step's locks: right "
 		"click on the step > Locks: edit them in the editor (its frame turns yellow), then turn a control. Scenes: click = the next bar, "
 		"Shift + click = now, held = store (if empty, or it plays), right click = copy, clear.",
 	},
@@ -162,12 +162,12 @@ const facade::Help kPollenHelp = {
 		"rack without a cable (FORET ... SPORE: eight seconds of it kept without end, POSITION 0 = now, 1 = eight seconds ago) or VOX IN "
 		"(ORAGE's microphone jack), or FILE; FREEZE, IN GAIN, SCAN (the position walking), DRIFT, SYNC (the grains on Core's 1/8, 1/16, "
 		"1/32); SHAPE (smooth, flat, struck), SPREAD, CUTOFF, RESO; an envelope a key.",
-		"A WAV into the cloud: right click > SON 1 / SON 2: load a WAV into GRAINS (eight seconds at most). A file, and a machine's cloud "
+		"A WAV into the cloud: right click > SOUND 1 / SOUND 2: load a WAV into GRAINS (eight seconds at most). A file, and a machine's cloud "
 		"frozen (FREEZE on), are kept with the patch.",
 		"GEN (Shift + New, + a pad of the bottom row = the style): a cloud of the style (the seeds it eats, its grains, SYNC on the tempo for "
 		"the tekno and the hard ones, slow and wide for the chill ones) and the chords of the style; New = MUTATE. FROM stays what you chose: "
 		"GEN never cuts the machine POLLEN eats.",
-		"Everything else is CANOPEE's: two sounds (SON 1, SON 2), the sequence, the arpeggio, the 32 scenes, FREEZE, AUTO STORE, MOD, the "
+		"Everything else is CANOPEE's: two sounds (SOUND 1, SOUND 2), the sequence, the arpeggio, the 32 scenes, FREEZE, AUTO STORE, MOD, the "
 		"inserts, the sends, LIVE, Undo, the editor of the panel; Device > SOURCE, Engine: GRAINS first, then every engine of CANOPEE.",
 		facade::kModHelp,
 		facade::kInitHelp,
@@ -481,7 +481,7 @@ struct CanopeeDisplay : widget::Widget {
 		if (focus)
 			rstroke(vg, x0 - 1.f, y0 - 1.f, w + 2.f, h + 2.f, 8.f, alpha(ec, 0.75f), 1.4f);
 		text(vg, x0 + 20.f, y0 + 14.f, canopee::kSonNames[son], kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, kSectionSpacing);
-		const char* state = empty ? "EMPTY" : one ? "1 SON" : muted ? "MUTE" : on ? "ON" : "OFF";
+		const char* state = empty ? "EMPTY" : one ? "1 SOUND" : muted ? "MUTE" : on ? "ON" : "OFF";
 		NVGcolor sc = one || empty ? faint() : muted ? rgb(kMute) : on ? ec : dim();
 		light(vg, x0 + w - 16.f, y0 + 14.f, on && !one && !empty, sc, 3.5f);
 		text(vg, x0 + w - 26.f, y0 + 14.5f, state, kFontLabel, sc, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
@@ -922,7 +922,7 @@ struct CanopeeSeq : widget::OpaqueWidget {
 		int gate = static_cast<int>(std::lround(sh.gate.load(std::memory_order_relaxed) * 100.f));
 		bool playing = sh.playing.load(std::memory_order_relaxed), record = sh.record.load(std::memory_order_relaxed);
 		ui::Menu* menu = createMenu();
-		menu->addChild(createMenuLabel("The sequence (Device > PAS 1/6)"));
+		menu->addChild(createMenuLabel("The sequence (Device > SEQ 1/6)"));
 		menu->addChild(createCheckMenuItem("Plays (with Play)", "SEQ", [=]() { return playing; }, [=]() { askSeq(m, PO_PLAY); }));
 		menu->addChild(createCheckMenuItem("Record (stopped: step record)", "REC", [=]() { return record; }, [=]() { askSeq(m, PO_RECORD); }));
 		menu->addChild(createSubmenuItem("Step (rate)", canopee::kRateNames[clamp(rate, 0, canopee::kRates - 1)], [=](ui::Menu* sub) {
@@ -1075,11 +1075,14 @@ enum CanopeeMenu { CM_USER = 1000, CM_LAYOUT, CM_VOICING, CM_FLAVOR, CM_ROLLRATE
 const facade::EditorButton kCanopeeButtons[] = {
 	{"UNDO", "Undo (sixteen levels)", 0, facade::EB_UNDO, -1, 0, false},
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
-	{"S2>S1", "SON 2 copied onto SON 1 (Shift + In)", pushcanopee::PA_COPY_BA, facade::EB_BUTTON, -1, 0, false},
-	{"S1>S2", "SON 1 copied onto SON 2 (Shift + Out)", pushcanopee::PA_COPY_AB, facade::EB_BUTTON, -1, 0, false},
+	// (accueil) GEN and MUTATE in sight, whatever the tab, as on the other machines.
+	{"GEN", "New chords in the style set (SEQ tab: GEN IN = a style), with SOUND 2's line when it has one (Shift + New)", pushcanopee::PA_GEN, facade::EB_BUTTON, -1, -1, false},
+	{"MUTATE", "A variation of the chords, at Mutate in the SEQ tab (New)", pushcanopee::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
+	{"S2>S1", "SOUND 2 copied onto SOUND 1 (Shift + In)", pushcanopee::PA_COPY_BA, facade::EB_BUTTON, -1, 0, false},
+	{"S1>S2", "SOUND 1 copied onto SOUND 2 (Shift + Out)", pushcanopee::PA_COPY_AB, facade::EB_BUTTON, -1, 0, false},
 	{"ARP", "The arpeggiator on / off (ARP)", pushcanopee::PA_ARP, facade::EB_TOGGLE, -1, 0, false},
 	{"SEQ", "The sequence plays with Play, or not (SEQ)", pushcanopee::PA_SEQ, facade::EB_TOGGLE, -1, 0, false},
-	{"SON", "The sound the Push edits (In / Out)", pushcanopee::PA_LAYER, facade::EB_BUTTON, -1, 0, false},
+	{"SOUND", "The sound the Push edits (In / Out)", pushcanopee::PA_LAYER, facade::EB_BUTTON, -1, 0, false},
 	{"SOLO", "The sound shown alone (Track, row 2); again = both", pushcanopee::PA_SOLO, facade::EB_TOGGLE, -1, 0, true},
 	// (2026-11-05, the live batch) The mute of the sound shown, FILL, a scene as stored by hand.
 	{"MUTE", "The sound shown muted / back (Track: row 1, or Shift + its row button)", pushcanopee::PA_MUTE, facade::EB_TOGGLE, -1, 0, true},
@@ -1090,13 +1093,13 @@ const facade::EditorButton kCanopeeButtons[] = {
 	{"ROLL", "The roll (Repeat held)", pushcanopee::PA_ROLL, facade::EB_TOGGLE, -1, 0, false},
 	{"USER", "Your bank: save, load (User)", CM_USER, facade::EB_MENU, -1, 0, false},
 	// SOURCE: In / Out with Shift (2026-11-04: SON 1 / SON 2).
-	{"S2>S1", "SON 2 copied onto SON 1 (Shift + In)", pushcanopee::PA_COPY_BA, facade::EB_BUTTON, core::TAB_SOURCE, 0, false},
-	{"S1>S2", "SON 1 copied onto SON 2 (Shift + Out)", pushcanopee::PA_COPY_AB, facade::EB_BUTTON, core::TAB_SOURCE, 0, false},
+	{"S2>S1", "SOUND 2 copied onto SOUND 1 (Shift + In)", pushcanopee::PA_COPY_BA, facade::EB_BUTTON, core::TAB_SOURCE, 0, false},
+	{"S1>S2", "SOUND 1 copied onto SOUND 2 (Shift + Out)", pushcanopee::PA_COPY_AB, facade::EB_BUTTON, core::TAB_SOURCE, 0, false},
 	// PAS: the roll and its rate (Repeat + a scene button).
 	{"ROLL", "The roll (Repeat held)", pushcanopee::PA_ROLL, facade::EB_TOGGLE, core::TAB_PAS, 0, false},
 	{"ROLL RT", "The rate of the roll (Repeat + a scene button)", CM_ROLLRATE, facade::EB_MENU, core::TAB_PAS, 0, false},
 	// PAS: GEN and MUTATE (2026-11-03): the gestures of New.
-	{"GEN", "GEN: new chords in the style set (Shift + New), with SON 2's line when it has one", pushcanopee::PA_GEN, facade::EB_BUTTON, core::TAB_PAS, -1, false},
+	{"GEN", "GEN: new chords in the style set (Shift + New), with SOUND 2's line when it has one", pushcanopee::PA_GEN, facade::EB_BUTTON, core::TAB_PAS, -1, false},
 	{"GEN IN", "GEN in a style (Shift + New + a pad of the bottom row)", CM_GENSTYLE, facade::EB_MENU, core::TAB_PAS, 0, false},
 	{"MUTATE", "MUTATE: a variation of the anchor, at Mutate (New)", pushcanopee::PA_MUTATE, facade::EB_BUTTON, core::TAB_PAS, 0, false},
 	{"MUT ONE", "One kind of MUTATE: chords, rhythm, voicing, fill (Shift + New + a pad of row 2)", CM_MUTKIND, facade::EB_MENU, core::TAB_PAS, 0, false},
@@ -1168,7 +1171,7 @@ facade::EditorConfig canopeeEditor(Canopee* module) {
 		switch (id) {
 			case pushcanopee::PA_OCT_DOWN:
 			case pushcanopee::PA_OCT_UP: std::snprintf(out, size, "OCT%s %+d", id == pushcanopee::PA_OCT_UP ? "+" : "-", state); return true;
-			case pushcanopee::PA_LAYER: std::snprintf(out, size, "SON %d", state ? 2 : 1); return true;
+			case pushcanopee::PA_LAYER: std::snprintf(out, size, "SOUND %d", state ? 2 : 1); return true;
 			case pushcanopee::PA_SOLO: std::snprintf(out, size, "%s", state == 1 ? "SOLO S1" : state == 2 ? "SOLO S2" : "SOLO"); return true;
 			default: return false;
 		}

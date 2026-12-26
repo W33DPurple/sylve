@@ -5,19 +5,36 @@ GETTING STARTED
   You need Windows 10 or 11 (64-bit) and a processor from 2013 or newer (AVX2).
   Unzip the whole folder, then open Sylve.exe. Nothing to install.
   Windows may warn that the publisher is unknown (the program is not signed).
-  No sound: SETTINGS, first line, choose your sound card.
+  No sound: SETTINGS, first two lines, choose your sound card.
+  "Opened from inside its zip file", or folders missing: right click the zip, Extract all, open Sylve.exe there.
   No controller is required. Recognised: Ableton Push 1, Novation Launch Control XL 3.
 
 YOUR FIRST SOUND, WITH THE MOUSE
-  A new session is empty: pressing play gives silence.
-  1. Click FORÊT on the left. On its panel, KIT > choose a kit with its pattern.
-  2. Press Space. The drums play.
-  3. Click RACINE (the bass), then the GEN button of its panel: a bass line. Again = another one.
-  4. Click CHANT, GEN: a melody. CANOPÉE plays the chords: PAS tab, then GEN.
-  Undo takes back what you did not like. Guide.html explains every machine.
+  The first time, Sylve asks. "Play something now": drums, a bass, chords and a lead start together,
+  and you turn what you want. "Start empty": the same machines with nothing in them.
+  Five hints then show the main commands. Both come back from the session menu.
+  Starting empty (pressing play gives silence):
+  1. Click FORÊT on the left, then GEN on its panel, then press Space. The drums play.
+  2. Click RACINE (the bass), GEN: a bass line. Again = another one. MUTATE changes a few notes only.
+  3. Click CANOPÉE, GEN: chords. CHANT, GEN: a melody.
+  Undo (or Ctrl+Z) takes back what you did not like. Guide.html explains every machine.
+
+PLAYING NOTES YOURSELF: THE KEYBOARD TAB (at the bottom)
+  It plays the machine shown, in the scale of the session: no wrong note.
+  Computer: the four rows of letters and digits. Left and right arrows: octave. Up and down: which rows.
+  Mouse: click the pads, slide from one to the next.
+  MIDI keyboard: plug it in, it is found by itself and plays even when the tab is closed.
+  "RECORD WHAT I PLAY" writes it into the pattern while Sylve plays.
+  While the tab is open the letters play: R, L, S, A, K and G are shortcuts again when it is closed.
+
+A PROBLEM, AN IDEA?
+  FEEDBACK button at the top (or session menu > Feedback). Write, click SEND: no browser, no account.
+  Your words, the version and the machine on screen go to a Google form the author reads.
+  Sylve sends nothing by itself.
 
 IF YOU HAVE VCV RACK
-  On the first launch, Sylve copies your PushRack banks and your last rack, if there are any.
+  On the first launch, Sylve copies your PushRack banks, if there are any.
+  Your last rack: session menu > "Import my rack from VCV Rack".
   Rack and its files are never changed. Close Rack before you open Sylve:
   only one of them can hold the Push and the XL 3.
 
@@ -26,7 +43,7 @@ LEFT       one card per machine: level, share of a core, M, S, red dot = armed
            click: show it    right click: everything else
 MIDDLE     the panel of the machine (right click: its menus)
            it follows the machine chosen on the Push (SETTINGS to stop that)
-BOTTOM     MIXER, SOUNDS, XL AND MACROS, RECORDING, SETTINGS
+BOTTOM     MIXER, SOUNDS, XL AND MACROS, RECORDING, SETTINGS, KEYBOARD
 
 SESSIONS SAVE THEMSELVES
   Press Ctrl+S once; after that the file is written every minute
@@ -77,6 +94,7 @@ IF IT CRACKLES
   SETTINGS: raise the Buffer, or set the Internal block to 64.
 
 Files: %LOCALAPPDATA%\Sylve (Sessions, Sounds, Recordings, log.txt)
+What is new: CHANGES.txt
 In French: LISEZMOI-FR.txt and Guide-FR.html (the app itself is in English).
 Free software under the GNU GPL version 3, with no warranty (licences folder).
 Made from the code of VCV Rack, not affiliated with VCV. The instrument brands named

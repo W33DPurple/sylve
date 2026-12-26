@@ -244,7 +244,7 @@ struct EcorceDisplay : widget::TransparentWidget {
 		};
 		add(s.insert, "MASTER INSERT");
 		add(s.mono, "MONO");
-		add(s.bass, "BASSES");
+		add(s.bass, "LOWS");
 		textCut(vg, mx + G::kFigX, my + 104.f, flags.c_str(), kFontSection, flags.find("MONO") != std::string::npos || s.bass ? rgb(kSolo) : resin(),
 		        G::kFigRight - G::kFigX, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 
@@ -318,7 +318,7 @@ const facade::EditorButton kEcorceButtons[] = {
 	{"GLUE", "The glue in / out (pad 3)", pushecorce::PA_TOOL + pushecorce::T_GLUE, facade::EB_TOGGLE, -1, 0, false},
 	{"LIMIT", "The limiter in / out (pad 4)", pushecorce::PA_TOOL + pushecorce::T_LIMIT, facade::EB_TOGGLE, -1, 0, false},
 	{"MONO", "Listen in mono (pad 5)", pushecorce::PA_TOOL + pushecorce::T_MONO, facade::EB_TOGGLE, -1, 0, false},
-	{"BASSES", "The lows alone (pad 6)", pushecorce::PA_TOOL + pushecorce::T_BASS, facade::EB_TOGGLE, -1, 0, false},
+	{"LOWS", "The lows alone (pad 6)", pushecorce::PA_TOOL + pushecorce::T_BASS, facade::EB_TOGGLE, -1, 0, false},
 	{"RESET", "The integrated loudness and the true peak start again (pad 7)", pushecorce::PA_TOOL + pushecorce::T_RESET, facade::EB_BUTTON, -1, 0, false},
 	{"A/B", "A = before ECORCE, at the same loudness (pad 8)", pushecorce::PA_TOOL + pushecorce::T_AB, facade::EB_TOGGLE, -1, 0, false},
 	{"SAVE", "The controls into your bank (User)", pushecorce::PA_USER_SAVE, facade::EB_BUTTON, -1, 0, false},
@@ -381,8 +381,8 @@ const facade::Help kEcorceHelp = {
 	"ECORCE · the mastering of the rack, after ORAGE · CUT > EQ > GLUE > LIMIT > ceiling, and the loudness meter",
 	"Nothing to patch: it goes on Push Core's master by itself (after ORAGE). Cables in IN L / R: a stereo effect like any other",
 	{
-		"Note: row 1 of the pads = CUT, EQ, GLUE, LIMIT (tap: in / out), MONO, BASSES (the lows alone), RESET (the integrated loudness "
-		"starts again), A/B (A = the mix before ECORCE, at the same loudness: louder does not pass for better). MONO, BASSES and A/B: "
+		"Note: row 1 of the pads = CUT, EQ, GLUE, LIMIT (tap: in / out), MONO, LOWS (the lows alone), RESET (the integrated loudness "
+		"starts again), A/B (A = the mix before ECORCE, at the same loudness: louder does not pass for better). MONO, LOWS and A/B: "
 		"tap = on / off, hold = only while held. Rows 2-8: the meter (IN, OUT L, OUT R, GLUE and LIMIT reduction, MOMENTARY, SHORT, "
 		"INTEGRATED against the target: the green row is the target, red is over it).",
 		"New held + a pad of row 1 = GEN: a master of that style into what plays (TEKNO HARD PSY DARKPSY HI-TECH PSYCHILL AMBIENT "
@@ -395,7 +395,7 @@ const facade::Help kEcorceHelp = {
 		"Device, the tabs under their real names: INPUT (input, width, balance, bass in mono), CUT (the 9067B), GLUE (the LA-2A), EQ "
 		"(the 550B: four bands; 2/2 in and the shelves), GLUE 2/3 MULTI (the multiband compressor between the glue and the limiter), "
 		"ENERGY (what the strip moves), LIMIT (the 2254: drive, level, recovery; safety, ceiling, target, output; LIMIT 2/3 the chain; "
-		"LIMIT 3/3 CEILING: its kind, release, clipper and the circuit before the limiter: clean, tube, tape, clip, iron, air), + MESURE (the meter in figures, target, A/B match). Shift + A/B = DELTA "
+		"LIMIT 3/3 CEILING: its kind, release, clipper and the circuit before the limiter: clean, tube, tape, clip, iron, air), + METER (the meter in figures, target, A/B match). Shift + A/B = DELTA "
 		"(what the chain takes away).",
 		"A new ECORCE starts on a GEN FULL-ON with LEARN: when the rack plays, it sets OUTPUT so that the master lands on TARGET (Undo "
 		"or Delete + New = master 8 BYPASS, which touches nothing; on BYPASS Push Core keeps its +4 dB). A patch of before loads as "

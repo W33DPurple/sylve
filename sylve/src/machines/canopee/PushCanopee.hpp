@@ -247,7 +247,7 @@ enum PlayLower { PLO_LATCH, PLO_LAYOUT, PLO_VOICING, PLO_FLAVOR, PLO_LEAD, PLO_A
 constexpr const char* kPlayLowerNames[8] = {"LATCH", "LAYOUT", "VOICING", "FLAVOUR", "V.LEAD", "ARP", "SEQ", "FILL"};
 /// (2026-11-05, the charter § live 10) Track's row: the two sounds (tap = the
 /// one edited, Shift / Mute held = mute, Solo held = solo).
-constexpr const char* kTrackLowerNames[8] = {"SON 1", "SON 2", "", "", "", "", "", ""};
+constexpr const char* kTrackLowerNames[8] = {"SOUND 1", "SOUND 2", "", "", "", "", "", ""};
 constexpr const char* kStepLowerNames[8] = {"PAGE <", "PAGE >", "LEN -", "LEN +", "REST", "TIE", "OCT -", "OCT +"};
 
 // The eight tabs: PAS has two sub-pages (the sequence, the arpeggiator); "+"
@@ -256,7 +256,7 @@ constexpr const char* kStepLowerNames[8] = {"PAGE <", "PAGE >", "LEN -", "LEN +"
 constexpr int kMaxEnginePages = 40;
 // 2026-11-04: Combine (ENSEMBLE / MORPH / SPLIT / VELSPLIT) and Son (1 / 2, as In / Out)
 // where Layer and Edit A / B were.
-constexpr const char* kSourceLabels[8] = {"Combine", "Son", "Engine", "Sound", "On", "Octave", "Semi", "Detune"};
+constexpr const char* kSourceLabels[8] = {"Combine", "Edit", "Engine", "Sound", "On", "Octave", "Semi", "Detune"};
 // PAS 1/2 (2026-11-03): the sequence, then the lines (Lines: one, + a bass of
 // LOWER, + an arpeggio of LOWER; Lo Len: the length of LOWER's line), the
 // style of GEN and how far MUTATE goes from the anchor.
@@ -3429,7 +3429,7 @@ struct Surface {
 		if (p < 0 || p >= Canopee::kScenes || (!c.resting && p == c.scene))
 			return false;
 		if (genKeep == GK_CHORDS) {
-			guide.say("GEN: chords KEPT (PAS GEN Keep)");  // (lot 0812C fusion) 34 characters
+			guide.say("GEN: chords KEPT (SEQ GEN Keep)");  // (lot 0812C fusion) 34 characters
 			return true;
 		}
 		if (c.empty()) {
@@ -3538,7 +3538,7 @@ struct Surface {
 		else if (genKeep == GK_CHORDS && target == GT_ALL)
 			target = GT_SOUND;
 		else if ((genKeep == GK_SOUND && target == GT_SOUND) || (genKeep == GK_CHORDS && target == GT_NOTES)) {
-			guide.say("GEN: %s KEPT (PAS GEN Keep)", genKeep == GK_SOUND ? "the sound" : "the chords");
+			guide.say("GEN: %s KEPT (SEQ GEN Keep)", genKeep == GK_SOUND ? "the sound" : "the chords");
 			return;
 		}
 		const int savedTarget = genTarget;
@@ -5715,7 +5715,7 @@ struct Surface {
 		if (col >= 2 && col <= 5) {
 			int l = sendColLayer(col);
 			if (l == kLower && c.combine() == CB_MORPH) {
-				say("MORPH: SON 2 sends with SON 1");
+				say("MORPH: SOUND 2 sends with SOUND 1");
 				return;
 			}
 			c.keep("send of a sound");
@@ -5727,7 +5727,7 @@ struct Surface {
 			return;
 		if (col == 6) {
 			if (!c.lines.duo()) {
-				say("S2 has no line (PAS 1, Lines)");
+				say("S2 has no line (SEQ 1, Lines)");
 				return;
 			}
 			c.loMute = !c.loMute;
@@ -7301,7 +7301,7 @@ struct Surface {
 			c.loadFactory(c.focus, it.machine, it.index, false);
 			soundIndex[c.focus] = it.index;
 			handLevel(c.focus);  // (v10)
-			guide.say("%s WITH ALL: 1 SON (Shift)", c.sound.part[0]);  // (v1 coherence) the charter's word: Shift = with all
+			guide.say("%s WITH ALL: 1 SOUND (Shift)", c.sound.part[0]);  // (v1 coherence) the charter's word: Shift = with all
 			said = true;
 		}
 		else {
@@ -7378,7 +7378,7 @@ struct Surface {
 			case PLO_ARP:
 				c.keep("arpeggiator");
 				c.setArp(!c.arp.on);
-				say(c.arp.on ? "ARP: on (PAS 2)" : "ARP: off");
+				say(c.arp.on ? "ARP: on (SEQ 2)" : "ARP: off");
 				break;
 			case PLO_SEQ:
 				c.keep("sequence");
@@ -7490,7 +7490,7 @@ struct Surface {
 			return;
 		}
 		if (son == 1 && c.combine() == CB_ONE) {
-			say("1 SON: SON 2 is off (COMBINE)");
+			say("1 SOUND: SOUND 2 is off (COMBINE)");
 			return;
 		}
 		int l = c.sonLayer(son);
@@ -7930,7 +7930,7 @@ struct Surface {
 				if (mode == M_STEP && heldStep >= 0)
 					heldAttrTurn(i, delta, ctx);
 				else
-					say("PAS STEP: hold a step (Clip)");
+					say("SEQ STEP: hold a step (Clip)");
 				return;
 			}
 			// A step held (the pads of Clip): the lock of that control on it.
@@ -8004,7 +8004,7 @@ struct Surface {
 			return;
 		}
 		if (son == 1 && c.combine() == CB_MORPH) {
-			say("MORPH: SON 2 has SON 1's");
+			say("MORPH: SOUND 2 has SOUND 1's");
 			return;
 		}
 		int l = c.sonLayer(son);
@@ -8044,7 +8044,7 @@ struct Surface {
 				if (c.lines.duo() || stepPages() > 1)  // (2026-11-19, MIX) or the pages of 32 steps
 					stepRow(up ? core::ROW_PAGE_NEXT : core::ROW_PAGE_BACK, ctx);
 				else
-					say("LINE: one sequence (PAS 1, Lines)");
+					say("LINE: one sequence (SEQ 1, Lines)");
 				break;
 			case 1: {
 				Seq& q = line();
@@ -8401,7 +8401,7 @@ struct Surface {
 		takeInstrument(l, e2);
 		engineChanged();
 		if (l == kLower && c.combine() == CB_ONE)
-			guide.say("SON 2: %s (off: COMBINE)", instrumentAt(e2).name);
+			guide.say("SOUND 2: %s (off: COMBINE)", instrumentAt(e2).name);
 		else
 			guide.say("%s: %s", kSonNames[c.sonEdited()], instrumentAt(e2).name);
 	}
@@ -10689,7 +10689,7 @@ struct Surface {
 				l.setHint("SHIFT + enc = set 2 (Rev Echo Cho Fine)  +scene = now");
 			else
 				l.setHint("SHIFT: fine  +strip = bend  +scene = now  +Accent = FILL");
-			l.setHint2(c.combine() == CB_ONE ? "Shift+Out = DOUBLE (SON 1 onto SON 2, ENSEMBLE)" : "Shift+In = SON 2 onto SON 1  Shift+Out = SON 1 onto SON 2");
+			l.setHint2(c.combine() == CB_ONE ? "Shift+Out = DOUBLE (SOUND 1 onto SOUND 2, ENSEMBLE)" : "Shift+In = SOUND 2 onto SOUND 1  Shift+Out = SOUND 1 onto SOUND 2");
 			return;
 		}
 		if (paged() || mode == M_STEP) {  // Clip too (2026-11-04): the tabs
@@ -10710,9 +10710,9 @@ struct Surface {
 			else if (sendPage())  // (2026-11-05)
 				l.setHint("1-2 REVERB ECHO (Core)  3-8 duck  Device = CORE BUSES  own: FX 1");
 			else if (clipPage())  // (2026-11-04) the row of Clip, on the encoders
-				l.setHint("PAS CLIP: LINE LEN REST TIE OCT  (REST/TIE: step record)");
+				l.setHint("SEQ CLIP: LINE LEN REST TIE OCT  (REST/TIE: step record)");
 			else if (stepPage())
-				l.setHint("PAS STEP: hold a step: NOTE VEL LENGTH PROB COND MICRO RATCH SLIDE");
+				l.setHint("SEQ STEP: hold a step: NOTE VEL LENGTH PROB COND MICRO RATCH SLIDE");
 			else if (chainPage())  // (2026-11-04)
 				l.setHint("CHAIN: Next Times  AUTO: Trig Every Chance Mode (5-8)");
 			else if (mode == M_STEP)
@@ -10737,13 +10737,13 @@ struct Surface {
 		}
 		else {
 			if (mode == M_TRACK)
-				l.setHint("col 1 SON 1, 2 SON 2: row 1 mute, 2 solo, 3-8 level  Shift+row=mute");
+				l.setHint("col 1 SOUND 1, 2 SOUND 2: row 1 mute, 2 solo, 3-8 level  Shift+row=mute");
 			else if (c.empty())
 				l.setHint("EMPTY: Shift+New = GEN  Browse = a sound  Device > SOURCE = an engine");
 			else
 				l.setHint("strip = %s  SHIFT+strip = bend  Select+scene = reload", stripName());
 		}
-		l.setHint2("In/Out = SON 1/2  User = save  Double + scene = RATE (now %s)", core::kRateNames[core::clampRate(c.rateClock.rate)]);
+		l.setHint2("In/Out = SOUND 1/2  User = save  Double + scene = RATE (now %s)", core::kRateNames[core::clampRate(c.rateClock.rate)]);
 		(void) ctx;
 	}
 

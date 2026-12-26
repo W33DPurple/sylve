@@ -247,7 +247,7 @@ constexpr FamilyNatives kFamilyNatives[] = {
 	  {"Vib Wait", 0.f, 1.5f, 0.35f, false, nullptr},
 	  {"Formant", 0.f, 1.f, 0.4f, false, nullptr},
 	  {"Range", 1.f, 3.f, 2.f, true, "1 OCT|2 OCT|3 OCT", false},
-	  {"Snap", 0.f, 4.f, 0.f, true, "LIBRE|SOFT|HALF|FIRM|CALE", false},
+	  {"Snap", 0.f, 4.f, 0.f, true, "FREE|SOFT|HALF|FIRM|CALE", false},
 	  {"Hand", 0.f, 1.f, 0.85f, false, nullptr, false}}},
 	// (lot 0412 rares2) POLIVOKS, KOBOL, XPANDER, ported from RACINE (its natives
 	// as they are there: a sound copied keeps its meaning).

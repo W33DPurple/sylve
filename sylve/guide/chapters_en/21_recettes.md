@@ -78,11 +78,11 @@ Sequences of gestures, all on the Push, without a mouse. Each recipe starts from
 
 **Pitfalls (Windows)**: no sound = Settings > Privacy > **Microphone** > "Let desktop apps access your microphone"; only one program can hold a card in exclusive WASAPI or in ASIO.
 
-## Voice on the microphone (VOIX chain)
+## Voice on the microphone (VOICE chain)
 
 1. **SETTINGS** > "Card inputs to channels": the microphone input to a Core channel, gain of the card halfway.
 2. On the Push, **Volume**: the "IN Audio" column shows "IN -12dB"; aim for −18 to −6 dB when speaking loudly.
-3. **Add Effect** (the INSERT page of this channel), then **Shift + New** = **VOIX** (voice) chain: 100 Hz high-pass, COMP, DE-ESS in A, PITCH TUNE in B, send A (reverb) 15 %. Shift + New again = the GUITARE (guitar) chain.
+3. **Add Effect** (the INSERT page of this channel), then **Shift + New** = **VOICE** (voice) chain: 100 Hz high-pass, COMP, DE-ESS in A, PITCH TUNE in B, send A (reverb) 15 %. Shift + New again = the GUITARE (guitar) chain.
 4. Effects while playing: hold **VOICE FX**, row 8 = **THROW A** (a word thrown into the reverb).
 5. The console Undo takes the chain back. Feedback: lower the monitor of the sound card or move away from the speakers.
 

@@ -44,7 +44,7 @@
 | Delete + New | the track as at the last SEND, Browse or GEN |
 | Undo / Shift + Undo | 16 levels, sounds and notes; Redo |
 
-What New and Shift + New touch is chosen on **PAS (steps), encoder 4**: `NOTES` (at the start), `SOUND` or `ALL`.
+What New and Shift + New touch is chosen on **SEQ, encoder 4**: `NOTES` (at the start), `SOUND` or `ALL`.
 
 ## The encoders
 
@@ -65,7 +65,7 @@ No page open, for the chosen track: **Volume, Cutoff, Reso, Decay, Release, Snd 
 
 Next page, **MIX**: the four volumes, the four pans.
 
-**The other pages** have the ATELIER names, for the chosen track: SOURCE (levels and positions; one oscillator; its unison; SUB NOISE), FILTRE (filter) (1, 2, DRIVE), AMPLI (amp) (ENV 1-2, 3, 4), FX (slot, effect, mix, FX MIX, then its settings), MOD (VLFO, macros Snd M1-8, CV IN, CV OUT), PAS (the sequence; **ARP**: arpeggiator of the track, HOLD on 6, **chord under one finger** on 8), +LISIERE (ECO, voices, legato, glide, SEND to). The matrix, the curves and the tables are set in ATELIER. An empty track does not show fake settings: it says what to do.
+**The other pages** have the ATELIER names, for the chosen track: SOURCE (levels and positions; one oscillator; its unison; SUB NOISE), FILTER (1, 2, DRIVE), AMP (ENV 1-2, 3, 4), FX (slot, effect, mix, FX MIX, then its settings), MOD (VLFO, macros Snd M1-8, CV IN, CV OUT), SEQ (the sequence; **ARP**: arpeggiator of the track, HOLD on 6, **chord under one finger** on 8), +LISIERE (ECO, voices, legato, glide, SEND to). The matrix, the curves and the tables are set in ATELIER. An empty track does not show fake settings: it says what to do.
 
 **Clip** works as in ATELIER: tap an empty step = the last note played, in Core's scale (nothing played yet = the root); hold step + keys = its notes; hold step + encoders = NOTE, VEL, GATE, PROB, COND, SLIDE (with a page open: the locks); hold step + a later step = TIE.
 
