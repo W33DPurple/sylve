@@ -1,18 +1,16 @@
 # Sylve
 
-**Une pièce pleine de machines, dans une seule appli Windows gratuite.** Batterie, basse, accords, mélodie, bourdons, sampler, effets sur le mélange, modulation et images : 21 machines qui jouent ensemble, sur une seule horloge et une seule gamme.
+**21 machines qui se jouent comme du matériel, dans une seule appli Windows gratuite.** Batterie, basse, synthés, mélodies, bourdons, sampler, effets et images, sur une seule horloge et une seule gamme. On tourne les boutons et on construit le morceau à la main, en direct, à la souris ou avec un contrôleur.
 
-On y joue comme sur du matériel : les machines ont leurs boutons, leurs motifs et leurs scènes, et on construit le morceau en direct, à la main, avec un Ableton Push 1, une Launch Control XL 3, ou simplement la souris.
+[![21 machines, jouées en direct : voir la visite](images/hero.jpg)](https://youtu.be/OE4i1nitx1g)
 
-![Sylve avec une session qui joue](images/sylve.png)
+<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="images/download.png" width="520" alt="Télécharger Sylve, gratuit, pour Windows"></a></p>
 
-### [Télécharger Sylve pour Windows](https://github.com/W33DPurple/sylve/releases/latest)
+Prendre le fichier qui finit par `-windows.zip`. Windows 10 ou 11. Sans compte, rien à installer, code ouvert.
 
-Prendre le fichier qui finit par `-windows.zip`. Gratuit, code ouvert, sans compte, rien à installer.
+[Voir la visite](https://youtu.be/OE4i1nitx1g) · [Les autres vidéos](https://www.youtube.com/@sylvemachines) · [Read in English](../README.md)
 
-[Voir et écouter](https://www.youtube.com/@sylvemachines) · [Read in English](../README.md)
-
-L'appli est en anglais. Le dossier contient le guide en français (`Guide-FR.html`) et une notice d'une page (`LISEZMOI-FR.txt`).
+L'appli et la vidéo sont en anglais. Le dossier contient le guide en français (`Guide-FR.html`) et une notice d'une page (`LISEZMOI-FR.txt`).
 
 ## Le premier son, en une minute
 
@@ -26,21 +24,63 @@ Ensuite, couper quelque chose, attendre huit mesures, le rendre. C'est déjà du
 
 Pas de son ? `SETTINGS`, première ligne : choisir la carte son. Le guide commence par dix leçons courtes, faites pour la souris, et consacre un chapitre à chaque machine : comment commencer, et quelques essais à faire.
 
+## Les 21 machines
+
+Cliquer une machine pour l'entendre : l'image ouvre la vidéo au moment où elle joue. FRICHE, LISIÈRE, GRAINE et SENTIER ouvrent leur fiche, en anglais.
+
+<table>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=22"><img src="images/machines/foret.jpg" alt="FORÊT"></a><br>Boîte à rythmes : huit pistes, plus de 450 sons.<br><sub>À essayer : un kit fait avec un téléphone</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=330"><img src="images/machines/rosee.jpg" alt="ROSÉE"></a><br>Des percussions qui décident quand frapper.<br><sub>À essayer : Espace, puis ne rien toucher</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=364"><img src="images/machines/liane.jpg" alt="LIANE"></a><br>Des polyrythmies qui jouent les autres machines.<br><sub>À essayer : POLY, puis envoyer une ligne sur un tambour</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=523"><img src="images/machines/epine.jpg" alt="ÉPINE"></a><br>64 pads, 64 sons courts.<br><sub>À essayer : PSYCHILL, puis DARKPSY</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=170"><img src="images/machines/racine.jpg" alt="RACINE"></a><br>Basse : un sub propre, et un corps par-dessus.<br><sub>À essayer : GEN, puis fermer et ouvrir Cutoff</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=443"><img src="images/machines/spore.jpg" alt="SPORE"></a><br>Un lead qui crie.<br><sub>À essayer : GEN, puis changer le cri</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=261"><img src="images/machines/canopee.jpg" alt="CANOPÉE"></a><br>81 instruments, deux à la fois.<br><sub>À essayer : glisser d'un son vers l'autre</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=398"><img src="images/machines/chant.jpg" alt="CHANT"></a><br>Écrit des mélodies sur les accords.<br><sub>À essayer : GEN jusqu'à pouvoir la fredonner</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=466"><img src="images/machines/source.jpg" alt="SOURCE"></a><br>Un vocodeur, un jouet qui parle, un chœur.<br><sub>À essayer : SPEAK, phrase TEKNO</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=489"><img src="images/machines/pollen.jpg" alt="POLLEN"></a><br>Mange une autre machine et la rejoue en poussière.<br><sub>À essayer : FROM sur FORÊT, tenir une note</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=546"><img src="images/machines/brume.jpg" alt="BRUME"></a><br>Des bourdons en huit couches.<br><sub>À essayer : GEN, puis bouger ENERGY lentement</sub></td>
+<td width="33%" valign="top"><a href="MACHINES.md#friche-the-factory"><img src="images/machines/friche.jpg" alt="FRICHE"></a><br>Grondements et tôle, calés sur le tempo.<br><sub>À essayer : un kit techno, puis GEN</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=569"><img src="images/machines/atelier.jpg" alt="ATELIER"></a><br>Fabriquer des sons par tables d'ondes.<br><sub>À essayer : FREEDOM dix fois, en garder un</sub></td>
+<td width="33%" valign="top"><a href="MACHINES.md#lisière-four-of-those-sounds-played"><img src="images/machines/lisiere.jpg" alt="LISIÈRE"></a><br>Quatre sons d'ATELIER, avec leurs séquences.<br><sub>À essayer : remplir deux pistes depuis ATELIER</sub></td>
+<td width="33%" valign="top"><a href="MACHINES.md#graine-the-sampler"><img src="images/machines/graine.jpg" alt="GRAINE"></a><br>Un sampler qui trouve le tempo et la tonalité.<br><sub>À essayer : y déposer un de ses fichiers WAV</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=591"><img src="images/machines/recolte.jpg" alt="RÉCOLTE"></a><br>Un looper qui rattrape ce qui vient d'être joué.<br><sub>À essayer : RETRO, puis STUTTER</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=625"><img src="images/machines/orage.jpg" alt="ORAGE"></a><br>48 effets et transitions sur tout le mélange.<br><sub>À essayer : monter Tension pendant quatre mesures</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=705"><img src="images/machines/ecorce.jpg" alt="ÉCORCE"></a><br>Le master : égaliseur, compresseur, limiteur.<br><sub>À essayer : A/B, au même volume</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=682"><img src="images/machines/seve.jpg" alt="SÈVE"></a><br>Des mouvements qui tournent n'importe quel bouton.<br><sub>À essayer : un LFO sur un filtre</sub></td>
+<td width="33%" valign="top"><a href="MACHINES.md#sentier-the-order-of-the-night"><img src="images/machines/sentier.jpg" alt="SENTIER"></a><br>Enchaîne les scènes en un morceau.<br><sub>À essayer : à la souris, commencer par la page ARRANGEMENT</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=728"><img src="images/machines/luciole.jpg" alt="LUCIOLE"></a><br>Une image qui suit la musique.<br><sub>À essayer : la mettre sur un autre écran</sub></td>
+</tr>
+</table>
+
+## Dire ce qui ne va pas
+
+Le bouton **FEEDBACK**, en haut de l'appli (ou dans le menu de session sur un petit écran), ne demande aucun compte.
+
 ## Si Windows affiche un avertissement bleu
 
 « Windows a protégé votre ordinateur » apparaît parce que le programme n'est pas signé : un certificat se paie chaque année, et Sylve est gratuit. Cliquer **Informations complémentaires**, puis **Exécuter quand même**. Pour vérifier avant : `SHA256.txt`, sur la page de téléchargement, permet de contrôler le fichier, et tout le code est ici.
-
-## Comment l'IA a servi
-
-Sylve est « vibe-codé » : plus d'un demi-million de lignes de C++, écrites avec Claude, le modèle d'IA d'Anthropic, sur le moteur ouvert de VCV Rack (600 000 lignes de plus avec ses bibliothèques, écrites par des gens). Je choisis ce que font les machines, je les joue sur de vrais contrôleurs et je renvoie ce qui sonne mal jusqu'à ce que ce soit juste. Les sons fournis sont synthétisés par nos propres outils.
 
 ## Ce qu'il faut
 
 Windows 10 ou 11 en 64 bits et un processeur avec AVX2 (Intel depuis 2013, AMD depuis 2015). Aucun contrôleur n'est nécessaire. Sylve ne charge pas les plugins VST et n'existe pas sur Mac ni sur Linux.
 
-## Dire ce qui ne va pas
+## Comment l'IA a servi
 
-Le bouton **FEEDBACK**, en haut de l'appli (ou dans le menu de session sur un petit écran), ne demande aucun compte.
+Sylve est « vibe-codé » : plus d'un demi-million de lignes de C++, écrites avec Claude, le modèle d'IA d'Anthropic, sur le moteur ouvert de VCV Rack (600 000 lignes de plus avec ses bibliothèques, écrites par des gens). Je choisis ce que font les machines, je les joue sur de vrais contrôleurs et je renvoie ce qui sonne mal jusqu'à ce que ce soit juste. Les sons fournis sont synthétisés par nos propres outils.
 
 ## Vie privée
 

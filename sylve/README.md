@@ -1,16 +1,14 @@
 # Sylve
 
-**A room full of hardware, in one free Windows app.** Drums, bass, chords, melody, drones, a sampler, master effects, modulation and visuals: 21 machines that play together, on one clock and one scale.
+**21 machines you play like hardware, in one free Windows app.** Drums, bass, synths, melodies, drones, a sampler, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller.
 
-You play it like hardware: the machines have their own knobs, patterns and scenes, and you build the track live, by hand, with an Ableton Push 1, a Launch Control XL 3, or just the mouse.
+[![21 machines, play them live: watch the tour](app/images/hero.jpg)](https://youtu.be/OE4i1nitx1g)
 
-![Sylve with a session playing](app/images/sylve.png)
+<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="app/images/download.png" width="520" alt="Download Sylve, free, for Windows"></a></p>
 
-### [Download Sylve for Windows](https://github.com/W33DPurple/sylve/releases/latest)
+Take the file that ends in `-windows.zip`. Windows 10 or 11. No account, nothing to install, open source.
 
-Take the file that ends in `-windows.zip`. Free, open source, no account, nothing to install.
-
-[Watch it play](https://www.youtube.com/@sylvemachines) · [The 21 machines, one by one](app/MACHINES.md) · [Lire en français](app/README-FR.md)
+[Watch the tour](https://youtu.be/OE4i1nitx1g) · [Tell me what sounds wrong](app/MACHINES.md) · [More videos](https://www.youtube.com/@sylvemachines) · [Lire en français](app/README-FR.md)
 
 ## Your first sound, in one minute
 
@@ -24,26 +22,51 @@ Then mute something, wait eight bars, and bring it back. You are playing live.
 
 No sound? `SETTINGS`, first line: choose your sound card. The `Guide.html` in the folder begins with ten short lessons made for the mouse, and has a chapter for every machine: how to start, and a few things to try.
 
-## If Windows shows a blue warning
+## The 21 machines
 
-"Windows protected your PC" appears because the program is not signed: a signing certificate costs money every year, and Sylve is free. Click **More info**, then **Run anyway**. If you would rather check first: `SHA256.txt` on the download page lets you verify your file, and all the source code is here.
+Click a machine to hear it: the picture opens the video where it plays. FRICHE, LISIÈRE, GRAINE and SENTIER open their page instead.
 
-## What is in the room
+<table>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=22"><img src="app/images/machines/foret.jpg" alt="FORÊT"></a><br>Drum machine: eight tracks, more than 450 sounds.<br><sub>Try: a kit made of a telephone</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=330"><img src="app/images/machines/rosee.jpg" alt="ROSÉE"></a><br>Percussion that decides when to strike.<br><sub>Try: press Space, touch nothing</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=364"><img src="app/images/machines/liane.jpg" alt="LIANE"></a><br>Polyrhythms that play the other machines.<br><sub>Try: POLY, then send a lane to a drum</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=523"><img src="app/images/machines/epine.jpg" alt="ÉPINE"></a><br>64 pads, 64 short sounds.<br><sub>Try: PSYCHILL, then DARKPSY</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=170"><img src="app/images/machines/racine.jpg" alt="RACINE"></a><br>Bass: a clean sub, and a body on top.<br><sub>Try: GEN, then close and open Cutoff</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=443"><img src="app/images/machines/spore.jpg" alt="SPORE"></a><br>A lead that screams.<br><sub>Try: GEN, then change the cry</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=261"><img src="app/images/machines/canopee.jpg" alt="CANOPÉE"></a><br>81 instruments, two at a time.<br><sub>Try: slide from one sound into the other</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=398"><img src="app/images/machines/chant.jpg" alt="CHANT"></a><br>Writes melodies over your chords.<br><sub>Try: GEN until you can hum it</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=466"><img src="app/images/machines/source.jpg" alt="SOURCE"></a><br>A vocoder, a talking toy, a choir.<br><sub>Try: SPEAK, phrase TEKNO</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=489"><img src="app/images/machines/pollen.jpg" alt="POLLEN"></a><br>Eats another machine, plays it back as dust.<br><sub>Try: FROM set to FORÊT, hold a note</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=546"><img src="app/images/machines/brume.jpg" alt="BRUME"></a><br>Drones in eight layers.<br><sub>Try: GEN, then move ENERGY slowly</sub></td>
+<td width="33%" valign="top"><a href="app/MACHINES.md#friche-the-factory"><img src="app/images/machines/friche.jpg" alt="FRICHE"></a><br>Rumble and sheet metal, locked to the tempo.<br><sub>Try: a techno kit, then GEN</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=569"><img src="app/images/machines/atelier.jpg" alt="ATELIER"></a><br>Wavetable sound design.<br><sub>Try: FREEDOM ten times, keep one</sub></td>
+<td width="33%" valign="top"><a href="app/MACHINES.md#lisière-four-of-those-sounds-played"><img src="app/images/machines/lisiere.jpg" alt="LISIÈRE"></a><br>Four ATELIER sounds, with their sequences.<br><sub>Try: fill two tracks from ATELIER</sub></td>
+<td width="33%" valign="top"><a href="app/MACHINES.md#graine-the-sampler"><img src="app/images/machines/graine.jpg" alt="GRAINE"></a><br>A sampler that finds the tempo and the key.<br><sub>Try: drop one of your WAV files on it</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=591"><img src="app/images/machines/recolte.jpg" alt="RÉCOLTE"></a><br>A looper that catches what you already played.<br><sub>Try: RETRO, then STUTTER</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=625"><img src="app/images/machines/orage.jpg" alt="ORAGE"></a><br>48 effects and transitions on the whole mix.<br><sub>Try: push Tension up over four bars</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=705"><img src="app/images/machines/ecorce.jpg" alt="ÉCORCE"></a><br>The master: equaliser, compressor, limiter.<br><sub>Try: A/B, at the same volume</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=682"><img src="app/images/machines/seve.jpg" alt="SÈVE"></a><br>Movements that can turn any knob.<br><sub>Try: an LFO on a filter</sub></td>
+<td width="33%" valign="top"><a href="app/MACHINES.md#sentier-the-order-of-the-night"><img src="app/images/machines/sentier.jpg" alt="SENTIER"></a><br>Chains your scenes into a song.<br><sub>Try: with a mouse, begin with the ARRANGEMENT page</sub></td>
+<td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=728"><img src="app/images/machines/luciole.jpg" alt="LUCIOLE"></a><br>A picture that follows the music.<br><sub>Try: put it on another screen</sub></td>
+</tr>
+</table>
 
-| | |
-| --- | --- |
-| **FORÊT** | Drums: eight tracks, kits with their patterns, probability, fills |
-| **RACINE**, **SPORE** | Basses, from sub to acid |
-| **CANOPÉE** | Two polyphonic synths and the morph between them, chords, arpeggios |
-| **CHANT** | Writes melodies that follow the chords |
-| **ROSÉE**, **POLLEN**, **SOURCE**, **BRUME**, **FRICHE**, **LIANE**, **ÉPINE** | Percussion that never quite repeats, grains, voices, drones, textures |
-| **ATELIER**, **LISIÈRE** | Wavetable sound design, and four tracks to play what you made |
-| **RÉCOLTE**, **GRAINE** | Live looping and sampling |
-| **ORAGE**, **ÉCORCE** | Effects and transitions on the whole mix, mastering |
-| **SÈVE**, **SENTIER** | What moves the rest: modulation, and the shape of the evening |
-| **LUCIOLE** | Visuals that follow the music |
+## How it plays
 
-![The drum machine](app/images/foret.png)
+![Sylve with a session playing](app/images/sylve.png)
 
 - **Everything stays in time and in key.** You cannot fall out of the scale by accident.
 - **GEN and MUTATE** write a pattern, then variations of it. ANCHOR takes you back.
@@ -52,6 +75,14 @@ No sound? `SETTINGS`, first line: choose your sound card. The `Guide.html` in th
 - **Any machine can move another one**: click LINKS, choose a source, click a setting.
 
 ![A link between two machines](app/images/links.png)
+
+## Tell me what is wrong
+
+The **FEEDBACK** button at the top of the app (in the session menu on a small screen) needs no account. Or start [a discussion](https://github.com/W33DPurple/sylve/discussions) to talk about it, or [open an issue](https://github.com/W33DPurple/sylve/issues) for something broken. "I did not understand this screen" is a useful report.
+
+## If Windows shows a blue warning
+
+"Windows protected your PC" appears because the program is not signed: a signing certificate costs money every year, and Sylve is free. Click **More info**, then **Run anyway**. If you would rather check first: `SHA256.txt` on the download page lets you verify your file, and all the source code is here.
 
 ## What you need
 
@@ -72,10 +103,6 @@ If that bothers you, now you know. If you are curious, the code is all here.
 Sylve sends nothing by itself. The FEEDBACK window sends what you wrote in it, the version and the machine on screen to a Google form that the author reads, and only when you click SEND. Ableton Link, off by default, talks to your local network.
 
 Sessions, sounds and recordings are in `%LOCALAPPDATA%\Sylve`. To remove everything, delete the Sylve folder and that one.
-
-## Tell me what is wrong
-
-The **FEEDBACK** button at the top of the app (in the session menu on a small screen) needs no account. Or start [a discussion](https://github.com/W33DPurple/sylve/discussions) to talk about it, or [open an issue](https://github.com/W33DPurple/sylve/issues) for something broken. "I did not understand this screen" is a useful report.
 
 ## Build
 
