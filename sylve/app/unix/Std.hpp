@@ -1,6 +1,11 @@
 #pragma once
 // Read before every C++ file on Linux and macOS (app/Makefile: -include). The code is written against MinGW's library,
 // whose headers bring one another; those of the other systems do not in the same places.
+// The system's P_ALL (waitid(), read by <stdlib.h> on macOS): ORAGE, FORET, RACINE and SPORE have theirs.
+#define P_ALL sys_P_ALL
+#include <sys/wait.h>
+#include <stdlib.h>
+#undef P_ALL
 #include <algorithm>
 #include <array>
 #include <atomic>
