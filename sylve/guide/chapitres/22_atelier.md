@@ -70,7 +70,27 @@ LIBERTÉ (rangée du bas) et les GEN de Session suivent ces deux pages. Elles so
 
 ## Les styles
 
-**+ATELIER, encodeur 1 (Style)** : 14 styles. PSY, CHILL, TECHNO, FREE, DARK, AMBIENT ont chacun leur couleur (TECHNO court, sec et serré ; DARK grave, saturé et long ; CHILL chaud ; AMBIENT lent et large), puis ACID, HOUSE, FUNK, JAZZ, CLASSIC, SWING, LO-FI, TRANCE. Chaque style a **4 recettes** que la graine tire à chaque GEN (JAZZ : piano électrique FM, vibraphone, orgue, cuivre doux ; CLASSIC : cordes, bois, orgue d'église, harpe ; SWING : clarinette, trompette bouchée, contrebasse, vibraphone…). La famille (encodeur 2) reste le rôle (registre, enveloppe) ; la recette est l'instrument. L'écran dit `GEN LEAD JAZZ EP`. Le style du rack (Session, Shift + New tenu + un pad) trouve le sien par son nom : JAZZ, SWING, CLASSIC, FUNK (et DISCO), HOUSE, ACID, TRANCE, LO-FI (trip hop, hip hop). Depuis le 21/12, quatre genres trouvent un voisin plus juste : DNB, HARDTECHNO, HARDTEK et HARDCORE → DARK (avant : TECHNO) ; IDM → AMBIENT ; DOWNTEMPO → LO-FI (avant : CHILL).
+**+ATELIER, encodeur 1 (Style)** : 19 styles. PSY, CHILL, TECHNO, FREE, DARK, AMBIENT ont chacun leur couleur (TECHNO court, sec et serré ; DARK grave, saturé et long ; CHILL chaud ; AMBIENT lent et large), puis ACID, HOUSE, FUNK, JAZZ, CLASSIC, SWING, LO-FI, TRANCE, DUB, DNB, BREAKS, GARAGE, AMAPIANO. Chaque style a **4 recettes** que la graine tire à chaque GEN (JAZZ : piano électrique FM, vibraphone, orgue, cuivre doux ; CLASSIC : cordes, bois, orgue d'église, harpe ; SWING : clarinette, trompette bouchée, contrebasse, vibraphone…). La famille (encodeur 2) reste le rôle (registre, enveloppe) ; la recette est l'instrument. L'écran dit `GEN LEAD JAZZ EP`. Le style du rack (Session, Shift + New tenu + un pad) trouve le sien par son nom : JAZZ, SWING, CLASSIC, FUNK (et DISCO), HOUSE, ACID, TRANCE, LO-FI (trip hop, hip hop). Depuis le 21/12, trois genres trouvent un voisin plus juste : HARDTECHNO, HARDTEK et HARDCORE → DARK (avant : TECHNO) ; IDM → AMBIENT ; DOWNTEMPO → LO-FI (avant : CHILL).
+
+**+ATELIER, encodeur 2 (Family)** : 24 familles en quatre groupes ; **Shift + encodeur** saute d'un groupe à l'autre. **NOTES** : les dix de toujours, PAD à FX. Les quatorze autres ont leurs propres recettes (cinq à sept chacune, tirées par la graine) ; le style y met sa couleur, une de ses tables, un de ses effets.
+
+| Groupe | Famille | Ce qu'elle tire |
+| ------ | ------- | --------------- |
+| **ONE SHOT** (un tap joue tout) | ZAP | lasers, pew, chirps qui montent, ricochets, sync |
+| | PERC | blip, tom, bois, métal, verre, shaker, log drum |
+| | HIT | boom, impact, cuivres de film, coup d'orchestre, chute de sub, tonnerre |
+| | STAB | un accord sur une touche : rave, dub, house, voix, verre, à l'envers |
+| | WHOOSH | passage de souffle, aspiration jusqu'à la coupure, vent, avion, tourbillon |
+| **TRIPPY** (tenu ou en rythme) | GLITCH | bégaiements, données, modem, cassé, bande rembobinée, disque rayé, console 8 bits |
+| | BUBBLE | gouttes, bouillon, résonance liquide, grenouille, sonar |
+| | TRIPPY | montée sans fin, notes qui fondent, phases, voix qui se changent, sitar, kaléidoscope, vortex |
+| | ALIEN | robot, langue inconnue, fantôme, insecte, bête, essaim |
+| | SIREN | sirène dub, hurlement, alarme en mesure, soucoupe, pistolet laser |
+| **MOTION** (note tenue) | RISER, FALLER | montée ou chute sur 1, 2 ou 4 mesures au tempo ; `Length` de la page GEN change le nombre de mesures ; FALLER a aussi l'arrêt de bande |
+| | PULSE | une note tenue fait le rythme : gate, pompe, octaves, wobble, 303, trois temps à la fois, seize pas tirés au hasard |
+| | DRONE | tanpura, moteur, espace, gorge, fond marin, bol |
+
+GEN de notes suit la famille : RISER et FALLER = une note tenue aussi longue que la montée ; DRONE = une note (et sa quinte) ; PULSE et TRIPPY = une note par mesure ; HIT et WHOOSH = un coup par mesure ; les autres prennent le rythme du style. LISIÈRE a les mêmes familles.
 
 ## Device
 
@@ -78,10 +98,10 @@ LIBERTÉ (rangée du bas) et les GEN de Session suivent ces deux pages. Elles so
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SOURCE (8)   | OSC et UNI (**In / Out = l'oscillateur 1, 2, 3**, écrit dans le titre : `OSC 2`), SUB NOISE, FOLD, MORPH, OSC MORE, GEN TABLES, USER (tables du joueur : 1 Slot, 2 File, 3 RND, 4 Clear)                                |
 | FILTRE (3)   | FILTER 1, FILTER 2 (les circuits de RACINE dans les types ; F Morph : LP > BP > HP), FILT DRIVE (DrvTyp1, DrvTyp2)                                                              |
-| AMPLI (3)    | ENV 1 2, ENV 3, ENV 4                                                                                                                                                           |
+| AMP (4)      | AMP ENV (ENV 1 et Level), FILTER ENV (ENV 2, les deux Env Amt), MOD ENV 3, MOD ENV 4 : une enveloppe par page |
 | FX (8)       | 1 : encodeurs 1-6 = l'effet de chaque emplacement, un par un (tout le catalogue) ; Shift + encodeur = une famille à la fois ; Delete + encodeur = emplacement vidé ; 7 = FX MIX ; 2 : le MIX de chaque effet ; 3 à 8 : les réglages de l'effet 1 à 6 |
 | MOD (6)      | MATRIX, VLFO (**In / Out ou encodeur 8 = le LFO 1 à 8** ; Shape, Rate, Mode, Fade, Delay, Smooth), MOD, MOD 2, CV IN, CV OUT                                                                                                       |
-| PAS (2)      | 1 : Length, Rate (1/32 à 1/4), Transp, Pattern (8 patterns, la suivante attend la fin) ; 2 ARP                                                                                  |
+| PAS (2)      | 1 : Length, Rate (1/32 à 1/4), Transp, Pattern (32, A1 à D8, la suivante attend la fin) ; 2 ARP                                                                                  |
 | CURVES (8)   | A 1-8, A 9-16, B 1-8, B 9-16, puis le temps de chaque point (TA 1-8 … TB 9-16)                                                                                                  |
 | +ATELIER (4) | Style, Family, Mut Amt, History (chaque GEN / MUTATE / LIBERTÉ rejoué), Send to, Rnd Key, Rnd Len, Cost (le coût du son en % d'un cœur) ; 2 GEN ; 3 KEEP ; 4 OPTIONS : A Timed, B Timed, Oversmp |
 
@@ -107,6 +127,6 @@ L'éditeur du panneau, à la souris, garde une page par oscillateur et par paire
 
 **La mesure du rack** (21/12) : un pattern vide fait une mesure de la mesure de Core en 1/16 (12 pas en 3/4 et 6/8, 24 en 12/8). Un pattern qui existe garde sa longueur ; quand la mesure change en jouant, il repart du pas 1 sur cette barre.
 
-**Session** : ses 8 patterns sont des clips ; le GEN et le MUTATE du rack (une scène tenue + New, + Shift + New) lui demandent un son.
+**Session** : ses 32 patterns sont des clips ; le GEN et le MUTATE du rack (une scène tenue + New, + Shift + New) lui demandent un son.
 
-**Ce qu'il n'a pas encore** : page LIVE ; table tirée d'un sample importé (hors fichiers de tables).
+**Un sample en table** : un WAV déposé sur le panneau (ou le menu *Load a sample*) devient la table GEN SAMPLE. **Page LIVE** : comme sur les autres machines, huit réglages sous la main quand aucune page n'est ouverte.

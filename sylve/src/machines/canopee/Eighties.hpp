@@ -9,6 +9,9 @@
 // (2026-12-25, moteurs 5) then, after them in every list that is saved:
 //   TRIDENT   the brass of the Korg Trident: one filter for the whole chord  eighty/Trident.hpp
 //   OMNI      the Suzuki Omnichord: the chord and its strum plate            eighty/Omni.hpp
+// (2026-12-26, lot 2612) and
+//   GRUNGE    the DSI Evolver: digital waves, and a tuned feedback into the filter  eighty/Grunge.hpp
+//   PARTIALS  the DK Synergy: each partial falls to its place on its own     eighty/Partials.hpp
 // Each has its own seven settings on the first Device page, which follows MODEL (EightiesHost:
 // pages()); then what they share: FILTER (four poles, a voice; MEMORY its own ladder),
 // AMP, MOD, laid out as RARITIES'. The settings of the others keep their place while one plays.
@@ -17,11 +20,13 @@
 // Pure C++17, no Rack header, nothing allocated after construction, no preset copied.
 #include "../juno106/Chorus.hpp"
 #include "OwnPoly.hpp"
+#include "eighty/Grunge.hpp"
 #include "eighty/House.hpp"
 #include "eighty/Hybrid.hpp"
 #include "eighty/Linear.hpp"
 #include "eighty/Memory.hpp"
 #include "eighty/Omni.hpp"
+#include "eighty/Partials.hpp"
 #include "eighty/Trident.hpp"
 #include "eighty/WaveSeq.hpp"
 
@@ -29,7 +34,7 @@ namespace eighty {
 
 using ownpoly::clampf;
 
-enum Model { M_LINEAR, M_HOUSE, M_HYBRID, M_MEMORY, M_WAVESEQ, M_TRIDENT, M_OMNI, M_COUNT };
+enum Model { M_LINEAR, M_HOUSE, M_HYBRID, M_MEMORY, M_WAVESEQ, M_TRIDENT, M_OMNI, M_GRUNGE, M_PARTIALS, M_COUNT };
 constexpr int kModelsBefore = M_TRIDENT;  // the list the locks of before were written over; their settings keep their places
 enum Param {
 	P_MODEL,
@@ -65,7 +70,7 @@ struct Poles {
 
 struct Engine {
 	static constexpr int kCount = P_COUNT;
-	static constexpr const char* kModelSteps = "LINEAR|HOUSE|HYBRID|MEMORY|WAVE SEQ|TRIDENT|OMNI";
+	static constexpr const char* kModelSteps = "LINEAR|HOUSE|HYBRID|MEMORY|WAVE SEQ|TRIDENT|OMNI|GRUNGE|PARTIALS";
 #define E80_PCT(name, def) {name, 0.f, 1.f, def, false, core::DEV_PERCENT, nullptr}
 #define E80_DIAL(name, def) {name, 0.f, 1.f, def, false, core::DEV_DIAL, nullptr}
 #define E80_STEP(name, top, def, names) {name, 0.f, top, def, true, core::DEV_SWITCH, names}
@@ -101,15 +106,21 @@ struct Engine {
 		// OMNI
 		E80_STEP("Chord", 3.f, 0.f, Omni::kChords), E80_PCT("Organ", 0.45f), E80_PCT("Harp", 0.85f), E80_DIAL("Finger", 0.45f),
 		E80_STEP("Sweep", 3.f, 0.f, Omni::kSweeps), E80_DIAL("Sustain", 0.55f), E80_PCT("Glass", 0.35f),
+		// (lot 2612) GRUNGE
+		E80_DIAL("Wave", 0.35f), E80_PCT("Digital", 0.4f), E80_PCT("FM", 0.15f), E80_PCT("Ring", 0.f),
+		E80_PCT("Feedbk", 0.45f), E80_STEP("Fb Tune", 7.f, 3.f, Grunge::kTunes), E80_PCT("Fold", 0.15f),
+		// PARTIALS
+		E80_DIAL("Spectrum", 0.3f), E80_PCT("Scatter", 0.4f), E80_DIAL("Fall", 0.4f), E80_PCT("Stagger", 0.4f),
+		E80_PCT("Phase", 0.2f), E80_PCT("Wander", 0.15f), E80_PCT("Triangle", 0.f),
 	};
 #undef E80_PCT
 #undef E80_DIAL
 #undef E80_STEP
 	static constexpr int kPages = M_COUNT + 3;  // EightiesHost shows four: the model's, then these three
-	static constexpr const char* kPageNames[kPages] = {"LINEAR", "HOUSE", "HYBRID", "MEMORY", "WAVE SEQ", "TRIDENT", "OMNI", "FILTER", "AMP", "MOD"};
+	static constexpr const char* kPageNames[kPages] = {"LINEAR", "HOUSE", "HYBRID", "MEMORY", "WAVE SEQ", "TRIDENT", "OMNI", "GRUNGE", "PARTIALS", "FILTER", "AMP", "MOD"};
 #define E80_PAGE(m) {P_MODEL, own(m, 0), own(m, 1), own(m, 2), own(m, 3), own(m, 4), own(m, 5), own(m, 6)}
 	static constexpr int kPageParams[kPages][8] = {
-		E80_PAGE(0), E80_PAGE(1), E80_PAGE(2), E80_PAGE(3), E80_PAGE(4), E80_PAGE(5), E80_PAGE(6),
+		E80_PAGE(0), E80_PAGE(1), E80_PAGE(2), E80_PAGE(3), E80_PAGE(4), E80_PAGE(5), E80_PAGE(6), E80_PAGE(7), E80_PAGE(8),
 		{P_CUTOFF, P_RESO, P_ENVAMT, P_FATTACK, P_FDECAY, P_FSUS, P_KEYTRK, P_PRESS},
 		{P_ATTACK, P_DECAY, P_SUSTAIN, P_RELEASE, P_VEL, P_SPREAD, P_TUNE, P_LEVEL},
 		{P_LFORATE, P_VIBRATO, P_VIBDLY, P_MOTION, P_CHORUS, -1, -1, -1},
@@ -120,7 +131,7 @@ struct Engine {
 	static constexpr const char* kHint = "MODEL the instrument, its page is next  MOTION moves it";
 	static constexpr const char* kPressWhat = "each key: filter, vibrato (PRESS)";
 	static constexpr bool kPerVoice = true;
-	static constexpr int kFactoryCount = 20;
+	static constexpr int kFactoryCount = 26;
 	static constexpr ownpoly::Factory kFactory[kFactoryCount] = {
 		{"Breath Glass", {{P_MODEL, M_LINEAR}, {own(0, 0), 1.f}, {own(0, 1), 0.5f}, {own(0, 6), 0.6f}, {own(0, 4), 0.25f}, {P_ATTACK, 0.2f}, {P_SUSTAIN, 0.9f}, {P_RELEASE, 0.7f}, {P_CHORUS, 1.f}, {P_CUTOFF, 0.75f}, {P_SPREAD, 0.7f}, {P_MOTION, 0.4f}, {P_LFORATE, 0.3f}}},
 		{"Ring Dance", {{P_MODEL, M_LINEAR}, {own(0, 0), 7.f}, {own(0, 1), 0.4f}, {own(0, 4), 0.75f}, {own(0, 5), 5.f}, {own(0, 6), 0.5f}, {P_ATTACK, 0.f}, {P_DECAY, 0.68f}, {P_SUSTAIN, 0.35f}, {P_RELEASE, 0.6f}, {P_CHORUS, 1.f}}},
@@ -143,6 +154,13 @@ struct Engine {
 		{"Omni Harp", {{P_MODEL, M_OMNI}, {P_ATTACK, 0.f}, {P_SUSTAIN, 1.f}, {P_RELEASE, 0.6f}, {P_CUTOFF, 0.95f}, {P_SPREAD, 0.5f}}},
 		{"Chord Button", {{P_MODEL, M_OMNI}, {own(6, 0), 1.f}, {own(6, 1), 0.7f}, {own(6, 3), 0.35f}, {own(6, 5), 0.5f}, {P_ATTACK, 0.02f}, {P_SUSTAIN, 1.f}, {P_RELEASE, 0.5f}, {P_CUTOFF, 0.9f}, {P_CHORUS, 1.f}}},
 		{"Endless Strum", {{P_MODEL, M_OMNI}, {own(6, 1), 0.2f}, {own(6, 2), 1.f}, {own(6, 3), 0.75f}, {own(6, 4), 3.f}, {own(6, 5), 0.75f}, {own(6, 6), 0.6f}, {P_ATTACK, 0.f}, {P_SUSTAIN, 1.f}, {P_RELEASE, 0.75f}, {P_CUTOFF, 0.9f}, {P_CHORUS, 2.f}, {P_SPREAD, 0.7f}}},
+		// (lot 2612)
+		{"Tuned Bass", {{P_MODEL, M_GRUNGE}, {own(7, 0), 0.18f}, {own(7, 1), 0.35f}, {own(7, 2), 0.f}, {own(7, 4), 0.5f}, {own(7, 5), 1.f}, {own(7, 6), 0.f}, {P_CUTOFF, 0.45f}, {P_RESO, 0.3f}, {P_ENVAMT, 0.45f}, {P_FDECAY, 0.45f}, {P_FSUS, 0.1f}, {P_ATTACK, 0.f}, {P_SUSTAIN, 0.7f}, {P_RELEASE, 0.2f}, {P_SPREAD, 0.f}}},
+		{"Loop Howl", {{P_MODEL, M_GRUNGE}, {own(7, 0), 0.6f}, {own(7, 1), 0.3f}, {own(7, 4), 0.8f}, {own(7, 5), 5.f}, {own(7, 6), 0.35f}, {P_CUTOFF, 0.62f}, {P_RESO, 0.2f}, {P_ENVAMT, 0.3f}, {P_FATTACK, 0.45f}, {P_FSUS, 0.6f}, {P_ATTACK, 0.1f}, {P_SUSTAIN, 0.9f}, {P_MOTION, 0.4f}, {P_PRESS, 0.7f}}},
+		{"Broken Wire", {{P_MODEL, M_GRUNGE}, {own(7, 0), 0.85f}, {own(7, 1), 0.75f}, {own(7, 2), 0.5f}, {own(7, 3), 0.55f}, {own(7, 4), 0.6f}, {own(7, 5), 0.f}, {own(7, 6), 0.8f}, {P_CUTOFF, 0.7f}, {P_ENVAMT, 0.2f}, {P_ATTACK, 0.f}, {P_SUSTAIN, 0.8f}, {P_MOTION, 0.5f}, {P_LFORATE, 0.3f}}},
+		{"Falling In", {{P_MODEL, M_PARTIALS}, {own(8, 0), 0.5f}, {own(8, 1), 0.75f}, {own(8, 2), 0.75f}, {own(8, 3), 0.7f}, {own(8, 4), 0.f}, {own(8, 5), 0.3f}, {P_ATTACK, 0.25f}, {P_SUSTAIN, 1.f}, {P_RELEASE, 0.7f}, {P_CUTOFF, 0.9f}, {P_SPREAD, 0.6f}, {P_CHORUS, 1.f}}},
+		{"Scatter Bell", {{P_MODEL, M_PARTIALS}, {own(8, 0), 1.f}, {own(8, 1), 0.4f}, {own(8, 2), 0.2f}, {own(8, 3), 0.55f}, {own(8, 4), 0.3f}, {own(8, 5), 0.05f}, {P_ATTACK, 0.f}, {P_DECAY, 0.72f}, {P_SUSTAIN, 0.f}, {P_RELEASE, 0.65f}, {P_CUTOFF, 1.f}, {P_SPREAD, 0.5f}}},
+		{"Loose Organ", {{P_MODEL, M_PARTIALS}, {own(8, 0), 0.f}, {own(8, 1), 0.2f}, {own(8, 2), 0.1f}, {own(8, 3), 0.15f}, {own(8, 4), 0.35f}, {own(8, 5), 0.55f}, {own(8, 6), 0.4f}, {P_ATTACK, 0.02f}, {P_SUSTAIN, 1.f}, {P_RELEASE, 0.2f}, {P_CUTOFF, 0.88f}, {P_FSUS, 1.f}, {P_CHORUS, 1.f}}},
 	};
 
 	float v[P_COUNT] = {};
@@ -161,12 +179,15 @@ struct Engine {
 		WaveSeq ws;
 		Trident tr;
 		Omni om;
+		Grunge gu;
+		Partials pa;
 	} voice[kVoices];
 	TridentBox brass;      // (moteurs 5) TRIDENT's one filter, its one envelope
+	bool brassClean = true;  // (corr3) nothing went through it since its last reset
 	ownpoly::Adsr brassEnv;
 	int newest = 0;
 	float tail = 0.f, brassPress = 0.f;
-	bool drawNew = false;  // the law of the draw: GEN gives TRIDENT and OMNI too
+	bool drawNew = false, drawNew2 = false;  // the laws of the draw: GEN gives TRIDENT and OMNI too, then GRUNGE and PARTIALS
 	ownpoly::Alloc<kVoices> alloc;
 	ownpoly::Rng rng;
 	juno::Chorus chorus;
@@ -183,6 +204,7 @@ struct Engine {
 	Engine() {
 		Rom::get();
 		HouseWaves::get();
+		GrungeWaves::get();
 		vecsyn::bank();
 		for (int i = 0; i < P_COUNT; i++)
 			v[i] = kParams[i].def;
@@ -207,10 +229,23 @@ struct Engine {
 			case M_MEMORY: vo.me.reset(); break;
 			case M_WAVESEQ: vo.ws.reset(); break;
 			case M_TRIDENT: vo.tr.reset(); break;
-			default: vo.om.reset(); break;
+			case M_OMNI: vo.om.reset(); break;
+			case M_GRUNGE: vo.gu.reset(); break;
+			default: vo.pa.reset(); break;
 		}
 		vo.filter.reset();
 		vo.fresh = true;
+	}
+	/// Struck again before it is silent: what an attack starts, the phases and the filter going on.
+	void strike(Voice& vo) {
+		switch (model) {
+			case M_LINEAR: vo.li.struck = false; break;
+			case M_HOUSE: vo.ho.strike(); break;
+			case M_WAVESEQ: vo.ws.strike(); break;
+			case M_OMNI: vo.om.strike(); break;
+			case M_PARTIALS: vo.pa.time = 0.f; break;
+			default: break;
+		}
 	}
 	void slowVoice(int i) {
 		Voice& vo = voice[i];
@@ -249,7 +284,9 @@ struct Engine {
 			case M_MEMORY: vo.me.slow(a); break;
 			case M_WAVESEQ: vo.ws.slow(a); break;
 			case M_TRIDENT: vo.tr.slow(a); break;
-			default: vo.om.slow(a); break;
+			case M_OMNI: vo.om.slow(a); break;
+			case M_GRUNGE: break;  // after the filter's corner, which its loop is tuned against
+			default: vo.pa.slow(a); break;
 		}
 		float cut = v[P_CUTOFF] + stripCut;
 		if (vmOn)
@@ -259,6 +296,8 @@ struct Engine {
 		vo.kTo = 3.9f * clamp01(v[P_RESO] + (vm.noteMask ? vm.offset(i, P_RESO) : 0.f));
 		if (vo.fresh)
 			vo.g = vo.gTo, vo.k = vo.kTo;
+		if (model == M_GRUNGE)
+			vo.gu.slow(a, vo.gTo, vo.kTo);
 		vo.fresh = false;
 		const float pan = vmOn ? vm.pan(i, clamp01(v[P_SPREAD]) * vo.pan) : clamp01(v[P_SPREAD]) * vo.pan;
 		vo.gl = std::sqrt(0.5f * (1.f - pan));
@@ -274,6 +313,8 @@ struct Engine {
 			vo.press = 0.f;
 			vo.fenv.reset();
 		}
+		else
+			strike(vo);
 		vo.key = key;
 		vo.vel = clampf(static_cast<float>(velocity) / 127.f, 0.05f, 1.f);
 		vo.delay = 0.f;
@@ -315,7 +356,7 @@ struct Engine {
 	}
 	/// The level of each instrument, brought together (tests/moteurs/eighties.cpp).
 	static float trim(int m) {
-		static constexpr float k[M_COUNT] = {0.95f, 0.85f, 0.9f, 0.75f, 0.8f, 1.25f, 0.8f};
+		static constexpr float k[M_COUNT] = {0.95f, 0.85f, 0.9f, 0.75f, 0.8f, 1.25f, 0.8f, 0.68f, 0.51f};
 		return k[m];
 	}
 	void slow() {
@@ -368,7 +409,13 @@ struct Engine {
 			}
 			case M_WAVESEQ: return vo.filter.step(vo.ws.next(), vo.g, vo.k);
 			case M_TRIDENT: return vo.tr.next();  // the filter is after the sum
-			default: return vo.filter.step(vo.om.next(), vo.g, vo.k);
+			case M_OMNI: return vo.filter.step(vo.om.next(), vo.g, vo.k);
+			case M_GRUNGE: {
+				const float y = vo.filter.step(vo.gu.next(), vo.g, vo.k);
+				vo.gu.feed(y);
+				return y;
+			}
+			default: return vo.filter.step(vo.pa.next(), vo.g, vo.k);
 		}
 	}
 	void process(const canopee::Pressure& p, float& l, float& r) {
@@ -385,6 +432,9 @@ struct Engine {
 				for (Voice& vo : voice)
 					start(vo);
 				brass.reset();
+				brassEnv.reset();
+				if (want == M_TRIDENT && gated() > 0)
+					brassEnv.on();  // (corr3) the chord held opens TRIDENT's filter too
 				slowCount = 0;
 			}
 		}
@@ -426,14 +476,17 @@ struct Engine {
 			brassEnv.next(faC, fdC, fsus, rC);
 			tail = sl != 0.f || sR != 0.f ? 0.4f * sr : tail - 1.f;  // the flanger rings, then nothing
 			if (tail > 0.f) {
+				brassClean = false;
 				brass.glide();
 				sl = brass.process(0, sl);
 				sR = brass.process(1, sR);
 				if (tail < 0.2f * sr)
 					sl *= tail / (0.2f * sr), sR *= tail / (0.2f * sr);
 			}
-			else
+			else if (!brassClean) {
 				brass.reset();
+				brassClean = true;
+			}
 		}
 		if (chorus.mode != 0 || chorus.running) {  // its delayed copies, added to each side
 			const float mid = 0.7071f * (sl + sR);
@@ -497,9 +550,22 @@ struct Engine {
 			{M_WAVESEQ, M_WAVESEQ, M_HYBRID, M_HYBRID, M_LINEAR, M_OMNI, M_WAVESEQ, M_HYBRID},    // texture
 			{M_WAVESEQ, M_HYBRID, M_MEMORY, M_LINEAR, M_WAVESEQ, M_OMNI, M_HYBRID, M_TRIDENT},    // fx
 		};
+		// (lot 2612) the same, GRUNGE and PARTIALS among them
+		static constexpr int8_t kNew2[R_COUNT][10] = {
+			{M_LINEAR, M_LINEAR, M_MEMORY, M_MEMORY, M_WAVESEQ, M_HYBRID, M_TRIDENT, M_OMNI, M_PARTIALS, M_PARTIALS},         // pad
+			{M_MEMORY, M_MEMORY, M_LINEAR, M_LINEAR, M_MEMORY, M_HYBRID, M_TRIDENT, M_TRIDENT, M_PARTIALS, M_LINEAR},         // strings
+			{M_MEMORY, M_MEMORY, M_HYBRID, M_LINEAR, M_WAVESEQ, M_HYBRID, M_TRIDENT, M_LINEAR, M_GRUNGE, M_GRUNGE},           // lead
+			{M_MEMORY, M_HYBRID, M_HOUSE, M_HOUSE, M_MEMORY, M_HYBRID, M_TRIDENT, M_HOUSE, M_GRUNGE, M_GRUNGE},               // bass
+			{M_HOUSE, M_HOUSE, M_HOUSE, M_LINEAR, M_HYBRID, M_OMNI, M_OMNI, M_HOUSE, M_PARTIALS, M_PARTIALS},                 // keys
+			{M_LINEAR, M_HOUSE, M_HYBRID, M_WAVESEQ, M_LINEAR, M_OMNI, M_OMNI, M_MEMORY, M_PARTIALS, M_GRUNGE},               // pluck
+			{M_LINEAR, M_LINEAR, M_HYBRID, M_HYBRID, M_OMNI, M_OMNI, M_LINEAR, M_HYBRID, M_PARTIALS, M_PARTIALS},             // bell
+			{M_TRIDENT, M_TRIDENT, M_TRIDENT, M_MEMORY, M_MEMORY, M_LINEAR, M_HYBRID, M_MEMORY, M_PARTIALS, M_GRUNGE},        // brass
+			{M_WAVESEQ, M_WAVESEQ, M_HYBRID, M_HYBRID, M_LINEAR, M_OMNI, M_WAVESEQ, M_HYBRID, M_PARTIALS, M_GRUNGE},          // texture
+			{M_WAVESEQ, M_HYBRID, M_MEMORY, M_LINEAR, M_WAVESEQ, M_OMNI, M_HYBRID, M_TRIDENT, M_GRUNGE, M_PARTIALS},          // fx
+		};
 		role = role < 0 || role >= R_COUNT ? 0 : role;
 		const float die = rng.uni();
-		const int m = drawNew ? kNew[role][static_cast<int>(die * 7.999f)] : kFor[role][static_cast<int>(die * 5.999f)];
+		const int m = drawNew2 ? kNew2[role][static_cast<int>(die * 9.999f)] : drawNew ? kNew[role][static_cast<int>(die * 7.999f)] : kFor[role][static_cast<int>(die * 5.999f)];
 		const bool held = role == R_PAD || role == R_STRINGS || role == R_TEXTURE, struck = role == R_KEYS || role == R_PLUCK || role == R_BELL, bass = role == R_BASS;
 		v[P_MODEL] = static_cast<float>(m);
 		auto o = [&](int k) -> float& { return v[own(m, k)]; };
@@ -573,6 +639,31 @@ struct Engine {
 				lowest = 0.75f, highest = 1.f;
 				break;
 			}
+			case M_GRUNGE: {
+				static constexpr int8_t kLoop[8] = {1, 1, 3, 3, 4, 5, 6, 0}, kDeep[4] = {0, 1, 1, 3};
+				const bool wild = role == R_FX || role == R_TEXTURE;
+				o(Grunge::WAVE) = rng.uni();
+				o(Grunge::DIGITAL) = rng.in(0.15f, 0.8f);
+				o(Grunge::FM) = wild ? rng.in(0.2f, 0.7f) : rng.uni() < 0.5f ? 0.f : rng.in(0.05f, 0.35f);
+				o(Grunge::RING) = wild || rng.uni() < 0.3f ? rng.in(0.2f, 0.8f) : 0.f;
+				o(Grunge::FEEDBACK) = wild ? rng.in(0.45f, 0.9f) : rng.in(0.25f, 0.7f);
+				o(Grunge::TUNE) = bass ? pick(kDeep) : pick(kLoop);
+				o(Grunge::FOLD) = rng.uni() < 0.4f ? rng.in(0.2f, wild ? 0.9f : 0.5f) : 0.f;
+				lowest = 0.45f, highest = 0.72f;
+				break;
+			}
+			case M_PARTIALS: {
+				const bool calm = held || role == R_FX;
+				o(Partials::SPECTRUM) = role == R_BELL ? rng.in(0.7f, 1.f) : role == R_BRASS ? rng.in(0.42f, 0.55f) : rng.uni();
+				o(Partials::SCATTER) = calm ? rng.in(0.3f, 0.9f) : rng.in(0.1f, 0.45f);
+				o(Partials::FALL) = calm ? rng.in(0.4f, 0.85f) : rng.in(0.05f, 0.35f);  // struck, it lands before the ear asks for the note
+				o(Partials::STAGGER) = rng.in(0.1f, 0.9f);
+				o(Partials::PHASE) = rng.uni() < 0.5f ? rng.in(0.1f, 0.5f) : 0.f;
+				o(Partials::WANDER) = held ? rng.in(0.1f, 0.5f) : rng.in(0.f, 0.25f);
+				o(Partials::TRIANGLE) = rng.uni() < 0.4f ? rng.uni() : 0.f;
+				lowest = 0.72f, highest = 1.f;
+				break;
+			}
 			default: {
 				static constexpr int8_t kFast[6] = {1, 2, 2, 3, 4, 4}, kSlow[4] = {4, 5, 6, 7}, kLength[6] = {4, 6, 8, 8, 12, 16};
 				const bool calm = role == R_PAD || role == R_STRINGS;
@@ -590,7 +681,7 @@ struct Engine {
 		v[P_SPREAD] = bass ? 0.f : rng.in(0.3f, 0.7f);
 		v[P_CUTOFF] = bass ? rng.in(0.4f, 0.6f) : rng.in(lowest, highest);
 		v[P_RESO] = rng.in(0.f, 0.35f);
-		v[P_ENVAMT] = m == M_TRIDENT ? rng.in(0.4f, 0.75f) : m == M_MEMORY ? rng.in(0.2f, 0.6f) : rng.in(0.f, 0.4f);
+		v[P_ENVAMT] = m == M_TRIDENT ? rng.in(0.4f, 0.75f) : m == M_MEMORY || m == M_GRUNGE ? rng.in(0.2f, 0.6f) : rng.in(0.f, 0.4f);
 		v[P_FATTACK] = held ? rng.in(0.3f, 0.7f) : 0.f;
 		v[P_FDECAY] = rng.in(0.35f, 0.6f);
 		v[P_FSUS] = held ? rng.in(0.4f, 0.9f) : rng.in(0.f, 0.5f);
@@ -633,11 +724,13 @@ struct EightiesHost : OwnHost<eighty::Engine> {
 	}
 	int modelNow() const { return e.iv(eighty::P_MODEL); }
 	int modelsBefore() const override { return eighty::kModelsBefore; }
-	void genLaw(int law) override { e.drawNew = law >= 12; }
+	void genLaw(int law) override { e.drawNew = law >= 12, e.drawNew2 = law >= 13; }
 	int modelParam() const override { return eighty::P_MODEL; }
 	int paramModel(int p) const override { return eighty::modelOf(p); }
 	int presetModel(int i) const override { return factoryStep(i, eighty::P_MODEL); }
 	const core::DeviceMap& pages() const override { return maps[modelNow()]; }
+	int pageMaps() const override { return eighty::M_COUNT; }  // (lot 7)
+	const core::DeviceMap& pageMap(int i) const override { return maps[i < 0 || i >= eighty::M_COUNT ? 0 : i]; }
 	const core::DeviceMap& allPages() const override { return map; }
 	int livePage(int pg) const override { return pg <= eighty::M_COUNT ? 1 : pg - eighty::M_COUNT + 1; }
 	void tick(int64_t, const Context&) override {  // Core's ticks (24 a beat), as ONDE counts them
@@ -651,6 +744,8 @@ struct EightiesHost : OwnHost<eighty::Engine> {
 	void transportReset() override { sinceTick = 0; }
 	void process(const Context& c, const Pressure& p, float& l, float& r) override {
 		sinceTick = sinceTick < 1000000 ? sinceTick + 1 : sinceTick;
+		if (!c.running && freeBpm > 0.f)
+			e.bpm = freeBpm;
 		OwnHost<eighty::Engine>::process(c, p, l, r);
 	}
 };

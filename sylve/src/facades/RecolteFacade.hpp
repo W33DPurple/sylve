@@ -17,9 +17,9 @@
 //                done fill), the head red while it overdubs. A click on the
 //                waveform = that slice (on the next 1/16), as a pad
 //   the track    (top right) the track chosen big in its colour, its state
-//   SCENES       the eight scenes as keys: a click = on the next bar, right
-//                click = store what plays, Ctrl + click = "Chain to..."
-//                (core/SceneChain.hpp); the tempo under them
+//   SCENES       the eight scenes as keys (EditorScenes, as on every machine): a
+//                click = on the next bar, Shift + click = now, hold = store, right
+//                click = the rest; the tempo under them
 //   the editor   (right, magnified 1.5) every tab of Device for each track
 //                (1-8), the LIVE tab, the machine's buttons (Undo there)
 //   the foot     IN L / R, MOD 1-4 with their AMOUNT (on the panel now) and
@@ -33,6 +33,7 @@
 #include "InsertMenu.hpp"
 #include "ModMenu.hpp"
 #include "Look.hpp"  // (2026-11-19, CERNES)
+#include "SlotNames.hpp"
 #include "../core/cernes/RecolteGeom.hpp"
 
 #include <osdialog.h>  // (2026-11-13, ultime) "Load a WAV into a track..."
@@ -133,7 +134,14 @@ void recoltePlate(NVGcontext* vg) {
 	vline(vg, (footTrackX(7) + footOutX(0)) / 2.f, y0, y1, ink(0.08f));
 }
 
-struct RecolteView : widget::Widget {
+struct RecolteView : widget::Widget APP_SPOTS {
+#ifdef PUSHRACK_APP
+	/// "#loop 3": the loop of the track 3.
+	bool spot(const char* word, math::Rect& out) override {
+		const int t = numbered(word, "#loop") - 1;
+		return t >= 0 && t < recolte::kTracks && place(this, laneRect(t), out);
+	}
+#endif
 	// (2026-11-19, r4 perf, screens) painted into a framebuffer only when what it
 	// shows changes (facades/Facade.hpp FbCache).
 	facade::FbCache cache{0.f};
@@ -142,8 +150,12 @@ struct RecolteView : widget::Widget {
 		if (module) {
 			const pushrecolte::Surface::Shown& s = module->surface_->front();
 			g.addBytes(&s, sizeof(s));
+			bool waits = s.queuedScene >= 0;
+			for (bool armed : s.armed)
+				waits = waits || armed;
+			if (waits)  // a scene or a take that waits: nothing else blinks
+				g.addBlink(system::getTime(), 0.5);
 		}
-		g.addBlink(system::getTime(), 0.5);
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
 		widget::Widget::step();
@@ -173,21 +185,10 @@ struct RecolteView : widget::Widget {
 		c.track = static_cast<int8_t>(track);
 		c.arg = static_cast<int8_t>(arg);
 		module->surface_->mouse.push(c);
-	}
-
-	/// (2026-11-04) Ctrl + click a scene: what it chains to (the same as hold
-	/// it + tap the other on the Push; core/SceneChain.hpp).
-	void chainMenu(int s) {
-		int now = module->surface_->front().chainNext[s];
-		ui::Menu* menu = createMenu();
-		menu->addChild(createMenuLabel(string::f("Scene %s: chain to...", session::sceneTag(s))));
-		menu->addChild(createCheckMenuItem("No chain", "", [=]() { return now < 0; }, [=]() { send(pushrecolte::MouseCmd::CHAIN, s, -1); }));
-		for (int t = 0; t < recolte::kScenes; t++)
-			if (t != s)
-				menu->addChild(createCheckMenuItem(string::f("Scene %s", session::sceneTag(t)), "", [=]() { return now == t; }, [=]() {
-					send(pushrecolte::MouseCmd::CHAIN, s, t);  // (2026-11-04) a set: the machine checks
-				}));
-		menu->addChild(createMenuLabel("Device > SEQ 3/3 CHAIN: the bars before it"));
+		// What chooses its track brings the editor of the panel to it.
+		using C = pushrecolte::MouseCmd;
+		if (k == C::SELECT || k == C::TOGGLE || k == C::SLICE || k == C::CAPTURE || k == C::RETRO || k == C::DUB)
+			module->surface_->editor.panelElement.store(track, std::memory_order_relaxed);
 	}
 
 	void onButton(const ButtonEvent& e) override {
@@ -200,24 +201,12 @@ struct RecolteView : widget::Widget {
 			Widget::onButton(e);
 			return;
 		}
-		for (int bs = 0; bs < 8; bs++)
-			if (sceneRect(bs).contains(e.pos)) {
-				const int s = session::buttonPattern(bs);  // (patterns32) the rack's page shown
-				if (!right && (e.mods & RACK_MOD_MASK) == RACK_MOD_CTRL) {
-					chainMenu(s);
-					e.consume(this);
-					return;
-				}
-				send(pushrecolte::MouseCmd::SCENE, 0, right ? -s - 1 : s);
-				e.consume(this);
-				return;
-			}
 		if (right) {
 			Widget::onButton(e);  // the module's menu
 			return;
 		}
 		// (lot 0812G recolte2) A step of the selected track: empty = the slice it is in, full = off.
-		for (int k = 0; k < recolte::kLaneLoopSteps; k++)
+		for (int k = 0; k < module->surface_->front().laneCount; k++)
 			if (stepRect(k).contains(e.pos)) {
 				send(pushrecolte::MouseCmd::STEP, module->surface_->front().selected, k);
 				e.consume(this);
@@ -234,8 +223,12 @@ struct RecolteView : widget::Widget {
 				}
 			Rect lane = laneRect(t);
 			if (lane.contains(e.pos)) {
-				int k = static_cast<int>((e.pos.x - lane.pos.x) / lane.size.x * recolte::kSlices);
-				send(pushrecolte::MouseCmd::SLICE, t, std::max(0, std::min(recolte::kSlices - 1, k)));
+				// The mark at the left of the mouse (SLICES onsets move them): the slice drawn there.
+				const float u = (e.pos.x - lane.pos.x) / lane.size.x;
+				int k = recolte::kSlices - 1;
+				while (k > 0 && module->surface_->front().mark[t][k] > u)
+					k--;
+				send(pushrecolte::MouseCmd::SLICE, t, k);
 				e.consume(this);
 				return;
 			}
@@ -293,7 +286,7 @@ struct RecolteView : widget::Widget {
 	static void stepLane(NVGcontext* vg, const pushrecolte::Surface::Shown& s, NVGcolor tc) {
 		using namespace cernes;
 		using P = pushrecolte::Surface;
-		for (int k = 0; k < recolte::kLaneLoopSteps; k++) {  // (lot2012 recolte2) the page shown
+		for (int k = 0; k < s.laneCount; k++) {  // (lot2012 recolte2) the page shown (12 in 3/4)
 			Rect r = stepRect(k);
 			const uint8_t m = s.laneMark[k], f = s.laneFlags[k];
 			const bool on = m & P::SM_ON, cut = f & recolte::LF_CUT;
@@ -579,11 +572,36 @@ inline void recolteFormat(const core::EditCell& cell, float v, char* out, size_t
 	pushrecolte::Surface::formatValue(recolte::param(id), v, out, size);
 }
 
+/// (app, souris) A track's source as the Push writes it (Surface::sourceName), the machine of a slot by its name.
+inline void recolteSource(int src, const Recolte* module, char* out, size_t size) {
+	using namespace recolte;
+	if (src == kSrcMaster)
+		std::snprintf(out, size, "MASTER");
+	else if (src == kSrcMasterMinus)
+		std::snprintf(out, size, "MST-REC");
+	else if (src == kSrcJacks)
+		std::snprintf(out, size, "IN");
+	else if (src >= kSrcBus1)
+		std::snprintf(out, size, "BUS %c", 'A' + std::min(src - kSrcBus1, kSrcBuses - 1));
+	else if (trackSource(src) >= 0)
+		std::snprintf(out, size, "T%d OUT", trackSource(src) + 1);
+	else if (src >= kSrcChIn1)
+		std::snprintf(out, size, "CH%d %s", (src - kSrcChIn1) % kSrcChs + 1, src >= kSrcChFx1 ? "FX" : "IN");
+	else {
+		const std::string n = facade::slotMachine(src - kSrcSlot1, module);
+		if (n.empty())
+			std::snprintf(out, size, "slot%d -", src);
+		else
+			std::snprintf(out, size, "%d %s", src, n.c_str());
+	}
+}
+
 inline facade::EditorConfig recolteEditor(Recolte* module) {
 	facade::EditorConfig c;
 	pushrecolte::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
 	c.mods = &pushrecolte::modTable();
+	c.mod = s ? &s->mod : nullptr;  // (corr3) what plays on a cell, and its menu
 	c.withLive(s ? &s->liveSet : nullptr, module);
 	for (int t = 0; t < recolte::kTracks; t++)
 		c.element[t] = trackColor(t, 1.f);
@@ -606,7 +624,39 @@ inline facade::EditorConfig recolteEditor(Recolte* module) {
 	c.metrics.gapX = 16.f;
 	c.build = [](core::EditorTable& t) { pushrecolte::editorBuild(t); };
 	c.key = []() { return 1u; };
-	c.format = recolteFormat;
+	// (app, souris) Source: the words of the Push, the machine of a slot by its name.
+	auto isSource = [](const core::EditCell& cell) { return cell.t.ref >= 0 && cell.t.ref < recolte::kGlobalBase && cell.t.ref % recolte::T_COUNT == recolte::T_SOURCE; };
+	c.format = [module, isSource](const core::EditCell& cell, float v, char* out, size_t size) {
+		if (isSource(cell))
+			recolteSource(static_cast<int>(std::lround(v)), module, out, size);
+		else
+			recolteFormat(cell, v, out, size);
+	};
+	c.listMenu = [module, isSource](const core::EditCell& cell, float value, ui::Menu* menu, const std::function<void(float)>& set) {
+		if (!isSource(cell))
+			return false;
+		const int now = static_cast<int>(std::lround(value));
+		auto item = [now, set](ui::Menu* to, int src, const std::string& right) {
+			char n[24];
+			recolteSource(src, nullptr, n, sizeof(n));
+			to->addChild(createCheckMenuItem(n, right, [now, src]() { return now == src; }, [set, src]() { set(static_cast<float>(src)); }));
+		};
+		auto rows = [now, item, menu](const char* label, int first, int count) {
+			menu->addChild(createSubmenuItem(label, now >= first && now < first + count ? CHECKMARK_STRING : "", [item, first, count](ui::Menu* sub) {
+				for (int k = first; k < first + count; k++)
+					item(sub, k, "");
+			}));
+		};
+		menu->addChild(createMenuLabel("This track records"));
+		item(menu, recolte::kSrcMaster, "the whole mix");
+		item(menu, recolte::kSrcMasterMinus, "the mix without RECOLTE");
+		item(menu, recolte::kSrcJacks, "the IN jacks");
+		facade::slotRows(menu, "One machine", recolte::kSrcSlot1, now, module, set);
+		rows("A channel of the console", recolte::kSrcChIn1, 2 * recolte::kSrcChs);
+		rows("A track of RECOLTE", recolte::kSrcTrack1, recolte::kTracks);
+		rows("A return of the console", recolte::kSrcBus1, recolte::kSrcBuses);
+		return true;
+	};
 	c.buttons = kRecolteButtons;
 	c.buttonCount = static_cast<int>(sizeof(kRecolteButtons) / sizeof(kRecolteButtons[0]));
 	return c;
@@ -636,7 +686,7 @@ const facade::Help kRecolteHelp = {
 		"Device: SOURCE, FILTER, AMP, FX, SEQ, MACHINE. AMP encoder 5 FADE (off, 1 beat, 1 bar, 2, 4, 8 bars): the track's start fades "
 		"in and its stop fades out over that long (a scene, the track's button, Clip); tapped again while it fades out, it comes back. User = the eight loops into your bank as WAV files. The loops are saved "
 		"with the patch (16-bit WAV files in its folder). The panel: click a lane = a slice; the buttons PLAY, REC, RETRO, CLEAR; "
-		"scenes on top (right click = store if empty or playing, Ctrl + click = chain to another). "
+		"scenes on top (click = next bar, Shift + click = now, hold = store, right click = copy, clear, chain). "
 		"Hold a scene + tap another = the first chains to the second after its bars (Device > SEQ 3/3 CHAIN: Next, Bars).",
 		"Device > SOURCE 2/2 GENES (after the Make Noise Morphagene): the take in splices, free of the clock. V.Speed (middle = "
 		"stopped, left = backwards), GeneSize (whole splice, then shorter), Slide, Morph (a hole, then up to four genes at once, "
@@ -714,6 +764,8 @@ struct RecolteWidget : ModuleWidget {
 		view->module = module;
 		view->box.size = Vec(kRecolteWidth, G::kFootY);
 		addChild(view);
+		// The scenes' clicks: as on the other machines (Shift = now, hold = store, right click = the rest).
+		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(G::kScenesX, G::kSceneY), Vec(8 * G::kScenePitch, G::kSceneH), 0.f, G::kScenePitch);
 		look::addTag(this, module, Vec(kRecolteWidth - cernes::kMargin - 240.f, 10.f), 240.f);
 		// (2026-11-05) The editor, magnified (its words at 12 px): everything the Push sets, with the mouse.
 		look::addEditor(this, recolteEditor(module), Vec(G::kRightX + 5.f, G::kEditorY + 5.f), Vec(G::kRightW - 10.f, G::kEditorH - 10.f), G::kEditorZoom);

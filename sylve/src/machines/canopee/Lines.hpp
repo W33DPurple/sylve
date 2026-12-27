@@ -382,7 +382,11 @@ inline uint32_t lineHash(const Seq::Step* st, int length) {
 			uint32_t b;
 			std::memcpy(&b, &s.locks.value[k], sizeof(b));
 			mix(b);
+			if (s.locks.id[k] >= 0 && s.locks.cond[k] != 0)  // (corr3) set only: the hashes saved stay
+				mix(0x10000u | static_cast<uint32_t>(s.locks.cond[k]));
 		}
+		if (s.glide != 0)
+			mix(0x20000u | static_cast<uint32_t>(s.glide));
 	}
 	return h;
 }

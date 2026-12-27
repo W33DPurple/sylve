@@ -42,9 +42,9 @@ constexpr const char* kStyleNames[ST_COUNT] = {"MINIMAL", "AMBIENT", "DUB", "TEC
                                                "TRIBE", "HARDTEK", "HARDCORE", "MENTAL", "ACIDCORE", "FREE"};
 /// (v2 styles melo) The styles whose climate takes a hard drive (the insert CLIP).
 /// (v4 balayage) TRIBE, HARDTEK and HARDCORE too.
-/// (v6) The marks of a CLIP GEN put in the climate's insert (InsertState::spare[0]).
+/// (v6) The marks of a CLIP GEN put in the climate's insert (InsertState::spare[2], saved: "gen=").
 constexpr uint8_t kGenClipA = 1, kGenClipB = 2;
-constexpr uint8_t kGenAirA = 4, kGenAirB = 8;  // (corr melodie, M13) the EQ of air GEN put (same mark, not saved)
+constexpr uint8_t kGenAirA = 4, kGenAirB = 8;  // (corr melodie, M13) the EQ of air GEN put (same mark)
 /// (corr melodie, M10) The share of the CLIP GEN puts on a hard climate (the insert's MIX).
 constexpr float kGenClipBlend = 0.15f;
 constexpr bool styleHard(int s) {
@@ -392,8 +392,8 @@ inline void generate(Climate& c, uint32_t seed, const Knobs& k, uint8_t keep, in
 			// (corr melodie, M10) blended with the dry climate: the eight hard climates came
 			// out a wall (PLR 1.0 to 5.4 dB); the grind stays under the strikes.
 			(slot == &c.ins.fx ? c.ins.mix : c.ins.mix2) = kGenClipBlend;
-			// (v6) marked as GEN's (InsertState::spare[0], not saved): a soft GEN takes it off
-			c.ins.spare[0] |= slot == &c.ins.fx ? kGenClipA : kGenClipB;
+			// (v6) marked as GEN's (InsertState::spare[2]): a soft GEN takes it off
+			c.ins.spare[2] |= slot == &c.ins.fx ? kGenClipA : kGenClipB;
 			float* q = c.ins.p[core::IFX_CLIP];
 			q[0] = static_cast<float>(kTypes[d.below(4)]);
 			// DRIVE: (v4 balayage) HARDTEK harder, HARDCORE the hardest (the others as before)
@@ -413,15 +413,15 @@ inline void generate(Climate& c, uint32_t seed, const Knobs& k, uint8_t keep, in
 	// first GEN (an empty module: ALL) drew the sound, and AMBIENT after HARDCORE
 	// by the hand's gesture kept the CLIP (v8: -24.6 LUFS, crest 1.55 V).
 	else if (!styleHard(k.style)) {
-		if ((c.ins.spare[0] & kGenClipA) && c.ins.fx == core::IFX_CLIP) {
+		if ((c.ins.spare[2] & kGenClipA) && c.ins.fx == core::IFX_CLIP) {
 			c.ins.fx = core::IFX_NONE;
 			c.ins.mix = 1.f;  // (corr melodie, M10) the blend goes with it
 		}
-		if ((c.ins.spare[0] & kGenClipB) && c.ins.fx2 == core::IFX_CLIP) {
+		if ((c.ins.spare[2] & kGenClipB) && c.ins.fx2 == core::IFX_CLIP) {
 			c.ins.fx2 = core::IFX_NONE;
 			c.ins.mix2 = 1.f;
 		}
-		c.ins.spare[0] &= static_cast<uint8_t>(~(kGenClipA | kGenClipB));
+		c.ins.spare[2] &= static_cast<uint8_t>(~(kGenClipA | kGenClipB));
 	}
 	static const float kPan[kVoices] = {-0.55f, 0.5f, -0.3f, 0.3f, -0.7f, 0.65f, -0.1f, 0.15f};
 	int voices = clampi(k.voices, 1, kVoices);
@@ -439,6 +439,7 @@ inline void generate(Climate& c, uint32_t seed, const Knobs& k, uint8_t keep, in
 			int s = sr.sounds[q.below(6)];
 			loadSound(s, kv);
 			c.sound[v] = static_cast<int8_t>(s);
+			c.soundDb[v] = 0.f;  // the level of the sound loaded before goes with it
 			c.src[v] = static_cast<int8_t>(q.chance(clampf(k.sources, 0.f, 1.f)) ? sr.sourcePool[q.below(3)] : OS_259);
 			// (LOT0312) LYRA in the styles of textures and the psy, on its own draw (q's
 			// untouched): a voice next to one that plays it takes it more often, so
@@ -534,19 +535,21 @@ inline void openBright(float* kv) {
 /// takes off the one GEN put (marked); one the hand put stays.
 inline void airEq(Climate& c, int style) {
 	core::InsertState& ins = c.ins;
-	if ((ins.spare[0] & kGenAirA) && ins.fx == core::IFX_EQ)
+	if ((ins.spare[2] & kGenAirA) && ins.fx == core::IFX_EQ)
 		ins.fx = core::IFX_NONE;
-	if ((ins.spare[0] & kGenAirB) && ins.fx2 == core::IFX_EQ)
+	if ((ins.spare[2] & kGenAirB) && ins.fx2 == core::IFX_EQ)
 		ins.fx2 = core::IFX_NONE;
-	ins.spare[0] &= static_cast<uint8_t>(~(kGenAirA | kGenAirB));
+	ins.spare[2] &= static_cast<uint8_t>(~(kGenAirA | kGenAirB));
 	if (style != ST_BELLS && style != ST_FULLON)
 		return;  // GLITCH, HI-TECH: their open gate is enough (7.1, 4.1 %; +9 dB took them to 24, 17 %)
+	if (ins.fx == core::IFX_EQ || ins.fx2 == core::IFX_EQ)
+		return;  // the hand's EQ: A and B share its settings, a second one would double them
 	const bool second = ins.fx != core::IFX_NONE;
 	if (second && ins.fx2 != core::IFX_NONE)
 		return;
 	(second ? ins.fx2 : ins.fx) = core::IFX_EQ;
 	(second ? ins.mix2 : ins.mix) = 1.f;
-	ins.spare[0] |= second ? kGenAirB : kGenAirA;
+	ins.spare[2] |= second ? kGenAirB : kGenAirA;
 	float* e = ins.p[core::IFX_EQ];
 	for (int i = 0; i < 5; i++)
 		e[i] = 0.5f;  // LOW, MID flat
@@ -611,9 +614,21 @@ inline void genBrains(Climate& c, uint32_t seed, int style, uint8_t keep) {
 	}
 }
 inline void generateHeard(Climate& c, uint32_t seed, const Knobs& k, uint8_t keep, int target) {
+	auto lent = [&c](int v) {  // CELLS and PARROT read the controls of the other brains their own way
+		const int b = static_cast<int>(std::lround(c.v[v][V_BRAIN]));
+		return b == B_CELLS || b == B_PARROT;
+	};
+	bool was[kVoices];
+	for (int v = 0; v < kVoices; v++)
+		was[v] = lent(v);
 	generate(c, seed, k, keep, target);
-	if (target != GT_SOUND)
+	if (target != GT_SOUND) {
 		genBrains(c, seed, k.style, keep);
+		for (int v = 0; v < kVoices; v++)  // a voice that leaves them: these controls back where they start
+			if (was[v] && !((keep >> v) & 1u) && !lent(v))
+				for (int p : {V_STRANS, V_UBITS, V_USRC, V_URANGE, V_FCOUNT})
+					c.v[v][p] = kVoiceParams[p].def;
+	}
 	if (target == GT_NOTES)
 		return;
 	airEq(c, k.style);  // (corr melodie, M13)
@@ -673,6 +688,7 @@ struct VoiceState {
 	int8_t sound = -1;
 	float soundDb = 0.f;  // (lot 0812B) the level of a starting point the hand gave (Climates.hpp soundTrimDb)
 	float fmodel = 0.f, fcut = 0.7f, fres = 0.2f;  // (corrfiltres, M1) its filter's MODEL, cutoff, resonance
+	float own[4] = {-1.f, -1.f, -1.f, -1.f};  // its source's own settings (kOwnMap; -1: the control plays)
 };
 /// (corrfiltres, M1) MUTATE of the SOUND, or ALL: the voice's MODEL changes now and then.
 inline void mutateFilter(VoiceState& out, float amount, int kind, uint32_t seed, int style) {
@@ -714,9 +730,22 @@ inline void mutate(VoiceState& out, const VoiceState& anchor, float amount, int 
 	}
 	auto jitter = [&](int p, float span) {
 		const ParamDef& d = kVoiceParams[p];
-		float v = out.k[p] + (d.max - d.min) * span * amount * r.bipolar();
+		const float x = r.bipolar(), v = out.k[p] + (d.max - d.min) * span * amount * x;
 		out.k[p] = clampf(v, d.min, d.max);
+		// The own setting that plays in its place moves as much (EXT's From: a place, not a sound).
+		const int src = clampi(out.src, 0, OS_COUNT - 1);
+		for (int j = src == OS_EXT ? 1 : 0; j < 4; j++)
+			if (kOwnMap[src].param[j] == p && out.own[j] >= 0.f)
+				out.own[j] = clampf(out.own[j] + span * amount * x, 0.f, 1.f);
 	};
+	if (static_cast<int>(std::lround(anchor.k[V_BRAIN])) != B_STEPS) {  // no stages: the controls that say the same
+		if (kind == MK_ACCENTS)
+			jitter(V_VELO, 0.15f);
+		if (kind == MK_FILL) {
+			jitter(V_DENSITY, 0.15f);
+			out.k[V_DENSITY] = clampf(anchor.k[V_DENSITY] + std::fabs(out.k[V_DENSITY] - anchor.k[V_DENSITY]), kVoiceParams[V_DENSITY].min, kVoiceParams[V_DENSITY].max);
+		}
+	}
 	if (all || kind == MK_RHYTHM) {
 		for (int p : {V_URATE, V_RRATE, V_FRATE, V_SRATE})
 			jitter(p, 0.15f);

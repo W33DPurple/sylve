@@ -28,8 +28,10 @@ namespace graine {
 struct SlotInfo {
 	bool has = false;
 	int bars = 0;       // its bars on the tempo (0 = no tempo)
+	int steps = 0;      // their sixteenths (0 = 16 a bar)
 	float seconds = 0.f;
 	float low = 0.f;    // (corr rythme, C12) the part of its power under 150 Hz (0..1): a kick
+	int cues = kSlicesMax;  // the slices its file really gives (CUT on ATTACKS: fewer than SLICES when it has fewer)
 };
 /// (corr rythme, C12, E13) A slot GEN treats as the kick: a short file (2 s at
 /// most) played ONE, half its power or more under 150 Hz, or one the hand
@@ -187,9 +189,17 @@ inline void genTrack(Track& tr, const Sound& s, const SlotInfo& info, int st, ui
 	const int mode = s.step(K_MODE);
 	const float dens = clamp01(d.dens * (0.5f + density));
 	if (mode == M_LOOP) {
-		int len = info.bars > 0 ? info.bars * 16 : 16;
+		// Longer than the 128 steps: its hit one pass in 2, 4 or 8 (it started again every 8 bars).
+		const int all = info.bars <= 0 ? 16 : info.steps > 0 ? info.steps : info.bars * 16;
+		int len = all, every = 1;
+		while (len > kStepsMax && every < 8) {
+			every *= 2;
+			len = all / every;
+		}
 		out.length = static_cast<uint8_t>(len > kStepsMax ? kStepsMax : len);
 		out.step[0].vel = 110;
+		if (every > 1)
+			out.step[0].cond = static_cast<uint8_t>(core::trigRatioCond(1, every));
 		tr = out;
 		return;
 	}
@@ -206,7 +216,7 @@ inline void genTrack(Track& tr, const Sound& s, const SlotInfo& info, int st, ui
 	const char* grid = meter ? mgrid : grid16;
 	auto beatAt = [&](int i) { return meter ? barmap::isBeat(meter, i) : i % 4 == 0; };
 	if (gs && mode == M_SLICE) {  // (lot2012 graine3) the grid's places, the style's dice on the slices
-		const int n = s.step(K_SLICES);
+		const int n = std::max(1, std::min(s.step(K_SLICES), info.cues));
 		int prev = 0;
 		for (int i = 0; i < nb; i++) {
 			const char c = grid[i];
@@ -230,7 +240,7 @@ inline void genTrack(Track& tr, const Sound& s, const SlotInfo& info, int st, ui
 		return;
 	}
 	if (mode == M_SLICE) {
-		const int n = s.step(K_SLICES);
+		const int n = std::max(1, std::min(s.step(K_SLICES), info.cues));
 		int prev = 0;
 		for (int i = 0; i < nb; i++) {
 			Step& p = out.step[i];
@@ -292,7 +302,7 @@ inline void genTrack(Track& tr, const Sound& s, const SlotInfo& info, int st, ui
 			continue;
 		Step& p = out.step[i];
 		p.vel = 100;
-		p.cue = static_cast<int8_t>(info.seconds > 4.f ? r.below(kCues) : -1);
+		p.cue = static_cast<int8_t>(info.seconds > 4.f ? r.below(std::max(1, std::min(static_cast<int>(kCues), info.cues))) : -1);
 		if (r.chance(d.ghost * 0.5f))
 			p.prob = 60;
 	}
@@ -514,6 +524,12 @@ inline void genKit(Kit& kit, const SlotInfo* info, int st, uint32_t seed) {
 			s.k[K_CYCXF] = c.range(0.05f, 0.8f);
 		}
 		genKind(s, genKickSlot(s, info[t]), seed + static_cast<uint32_t>(t) * 0x9E37u + 0x7A9Eu);  // (moteurs)
+		// A loop plays until it is stopped: a HOLD drawn silenced it after a part of a beat (drawn all the same: the other slots stay).
+		const int pad = s.step(K_PADMODE);
+		if (s.step(K_MODE) == M_LOOP || pad == PM_LOOP || pad == PM_TOGGLE) {
+			s.k[K_HOLD] = static_cast<float>(H_FREE);
+			s.k[K_DECAY] = 1.f;
+		}
 		for (int k = 0; k < K_COUNT; k++)
 			s.k[k] = clampKnob(k, s.k[k]);
 	}
@@ -549,7 +565,7 @@ inline void mutateSeq(Seq& q, const Kit& kit, const SlotInfo* info, float amt, u
 		Rng r(hash32(seed + static_cast<uint32_t>(t) * 0x3779u) | 1u);
 		const int len = tr.length;
 		const int from = len - len / 4;  // the last quarter
-		const int n = cueCount(kit.slot[t]);  // (graine3)
+		const int n = std::max(1, std::min(cueCount(kit.slot[t]), info[t].cues));  // (graine3)
 		// (an2212) What a step plays, as GEN writes it: a NOTES slot a degree of the key near one
 		// of the phrase's (the cue of a slice was a note 9 to 16 degrees under the root); a
 		// short ONE its whole file (a cue cut its attack); else a cue.

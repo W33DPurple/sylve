@@ -140,13 +140,14 @@ struct Resolved {
 inline float c01(float x) { return x < 0.f ? 0.f : (x > 1.f ? 1.f : x); }
 inline float cbi(float x) { return x < -1.f ? -1.f : (x > 1.f ? 1.f : x); }
 /// `g` = the machine's controls (Settings::v), `vel` 0..1, `press` 0..1.
-inline Resolved resolve(const Sound& s, const float* g, float vel, float press) {
+inline Resolved resolve(const Sound& s, const float* g, float vel, float press, bool wantLen = true) {
 	Resolved r;
 	float pd = g[P_PRESS] * press;
 	float pitch = s.k[K_PITCH] + g[P_GPITCH] + 2.f * pd;
 	r.f0 = kFamBase[s.fam < F_COUNT ? s.fam : 0] * std::exp2(clampf(pitch, -48.f, 48.f) / 12.f);
 	r.sweep = cbi(s.k[K_SWEEP] + g[P_GSWEEP]);
-	r.len = lengthSeconds(c01(s.k[K_LENGTH] + 0.5f * g[P_GLENGTH]));
+	if (wantLen)  // (corr3) not at the control points: the length is the strike's
+		r.len = lengthSeconds(c01(s.k[K_LENGTH] + 0.5f * g[P_GLENGTH]));
 	r.space = c01(s.k[K_SPACE] + g[P_GSPACE]);
 	r.drive = c01(s.k[K_DRIVE] + g[P_GDRIVE]);
 	r.tone = c01(s.k[K_TONE] + g[P_GTONE] + g[P_VELTONE] * (vel - 0.7f) * 0.5f + 0.35f * pd);
@@ -212,6 +213,8 @@ struct Voice {
 	int n = 0, total = 1;        // samples since the strike, samples of LENGTH
 	float sr = 48000.f, dt = 1.f / 48000.f;
 	float bpmNow = 120.f;        // (lot 0412) Core's tempo (the hosts that play on it)
+	float volSemis = 0.f, volPan = 0.f;  // (corr3) what a BURST adds to this hit (volleyRun), kept by retune()
+	float driveTanh = 1.f;       // (corr3) DRIVE's own peak, from the control points
 	// control rate
 	int ctl = 0;
 	float env0 = 0.f, env1 = 0.f, envStep = 0.f, env = 0.f;  // the level, interpolated between control points
@@ -238,6 +241,8 @@ struct Voice {
 	float haas[kHaas] = {};
 	int haasW = 0;
 	bool haasRight = true;
+	int lineLeft = 0;              // samples of the strike before still in the far side's line
+	int over = 0;                  // > 0: the voice is over, its far side has these samples to say
 	float last = 0.f;              // the last sample out (mono), for the next strike's declick
 	float click = 0.f;             // the old sound of a voice taken, fading out over 2 ms
 	// (lot 0412) a hosted family: the engines this voice owns (the Engine's), what they get
@@ -273,12 +278,17 @@ struct Voice {
 	/// The strike: `g` the machine's controls.
 	void strike(int padIndex, const Sound& s, float velocity, const float* g, uint32_t ord) {
 		click = active ? last : 0.f;
+		// The same pad struck again: what the far side has still to say stays in its line.
+		const bool line = active && pad == padIndex && haasRight == ((hash32(s.seed) & 1u) != 0);
+		lineLeft = line ? farDelay() : 0;
+		over = 0;
 		active = true;
 		pad = padIndex;
 		layer = 0;
 		wait = 0;
 		order = ord;
 		snd = s;
+		volSemis = volPan = 0.f;
 		vel = c01(velocity);
 		press = 0.f;
 		r = resolve(snd, g, vel, press);
@@ -312,9 +322,11 @@ struct Voice {
 		choking = false;
 		panPh = unit01(hash32(s.seed * 7u + 3u));
 		haasRight = (hash32(s.seed) & 1u) != 0;
-		for (float& h : haas)
-			h = 0.f;
-		haasW = 0;
+		if (!line) {
+			for (float& h : haas)
+				h = 0.f;
+			haasW = 0;
+		}
 		last = 0.f;
 		side = 0.f;
 		dcSide.reset();
@@ -361,8 +373,10 @@ struct Voice {
 	/// offsets move a sounding pad), the pitch, the filters, the level.
 	void control(const float* g) {
 		float lenWas = r.len;
-		r = resolve(snd, g, vel, press);
+		r = resolve(snd, g, vel, press, false);
 		r.len = lenWas;  // the length is the strike's: the progress stays smooth
+		if (r.drive > 0.005f)
+			driveTanh = std::tanh(1.f + 12.f * r.drive);  // (corr3) r moves here alone
 		if (penvSemis != 0.f)  // (lot1512 sounddesign) the pitch envelope of MOD:PITCH (0 at rest: as before)
 			r.f0 *= std::exp2(penvSemis / 12.f);
 		float p = static_cast<float>(n) / static_cast<float>(total);
@@ -849,10 +863,28 @@ struct Voice {
 	void process(const float* g, float& l, float& rr, float& sl, float& sr2) {
 		if (!active)
 			return;
-		if (wait > 0) {  // (lot 0412) layer B waits its delay
-			if (choking)
+		if (over > 0) {
+			last = 0.f;
+			place(0.f, 0.f, l, rr, sl, sr2);
+			if (--over == 0)
 				active = false;
-			wait--;
+			return;
+		}
+		if (wait > 0) {  // (lot 0412) layer B waits its delay
+			if (!choking)
+				wait--;
+			if (click != 0.f || lineLeft > 0) {  // the B of before fades out now, not at the end of the wait
+				last = click;
+				place(click, 0.f, l, rr, sl, sr2);
+				clickFade();
+				if (lineLeft > 0)
+					lineLeft--;
+			}
+			else {
+				last = 0.f;
+				if (choking)
+					active = false;
+			}
 			return;
 		}
 		if (ctl <= 0) {
@@ -1002,7 +1034,8 @@ struct Voice {
 					evPrevHz = r.f0 * std::exp2(0.5f * rng.bi());
 				}
 				float sp = 1.f - static_cast<float>(evLeft) / static_cast<float>(evLen);
-				syll = std::sqrt(std::fmax(0.f, std::sin(kPi * sp)));
+				if (ctl <= 0)  // (corr3) the sample the next control point reads
+					syll = std::sqrt(std::fmax(0.f, std::sin(kPi * sp)));
 				ph[0] = wrap01(ph[0] + hzDt);
 				float w = pulseWave(ph[0], hzDt, 0.1f + 0.4f * r.shape);
 				if (r.fm > 0.001f) {
@@ -1120,7 +1153,7 @@ struct Voice {
 		// DRIVE (peak kept), CRUSH, DC.
 		if (r.drive > 0.005f && snd.fam != F_ACID && snd.fam != F_IMPACT) {
 			float gd = 1.f + 12.f * r.drive;
-			y = std::tanh(gd * y) / std::tanh(gd);
+			y = std::tanh(gd * y) / driveTanh;
 		}
 		if (r.crush > 0.01f) {
 			int hold = 1 + static_cast<int>(r.crush * r.crush * 30.f);
@@ -1138,7 +1171,7 @@ struct Voice {
 			choke -= dt / 0.005f;
 			if (choke <= 0.f) {
 				choke = 0.f;
-				active = false;
+				finish();
 			}
 		}
 		float velAmp = 0.25f + 0.75f * vel * vel;
@@ -1147,36 +1180,49 @@ struct Voice {
 			out = 0.f;
 		if (click != 0.f) {
 			out += click;
-			click *= 1.f - dt / 0.002f;
-			if (std::fabs(click) < 1e-5f)
-				click = 0.f;
+			clickFade();
 		}
 		last = out;
-		// PAN and SPREAD: the sound wanders, its far side late.
+		float sd = 0.f;
+		if (side != 0.f) {  // (lot 0412) a stereo engine's width, beside the pan
+			sd = dcSide.process(side * env) * kFamGain[snd.fam < F_COUNT ? snd.fam : 0] * velAmp * r.level * choke * kOutVolts;
+			if (!std::isfinite(sd))
+				sd = 0.f;
+		}
+		place(out, sd, l, rr, sl, sr2);
+		n++;
+		if (n >= total && active && over == 0)
+			finish();
+	}
+	void clickFade() {
+		click *= 1.f - dt / 0.002f;
+		if (std::fabs(click) < 1e-5f)
+			click = 0.f;
+	}
+	/// The far side's delay (SPREAD), samples.
+	int farDelay() const {
+		const int d = static_cast<int>(r.spread * 0.006f * sr);
+		return d >= kHaas ? kHaas - 1 : d;
+	}
+	/// The voice is over: its far side says its last samples (6 ms at most), nothing else runs.
+	void finish() {
+		over = farDelay();
+		active = over > 0;
+	}
+	/// PAN and SPREAD: the sound wanders, its far side late; `sd` a stereo engine's width.
+	void place(float out, float sd, float& l, float& rr, float& sl, float& sr2) {
 		panPh = wrap01(panPh + (0.3f + 2.f * r.spread) * dt);
 		float pan = cbi(r.pan + r.spread * 0.8f * orage::fastSin01(panPh));
 		float gl = std::cos(0.25f * kPi * (1.f + pan)), gr = std::sin(0.25f * kPi * (1.f + pan));
 		haas[haasW] = out;
-		int d = static_cast<int>(r.spread * 0.006f * sr);
-		d = d >= kHaas ? kHaas - 1 : d;
-		float late = haas[(haasW - d) & (kHaas - 1)];
+		float late = haas[(haasW - farDelay()) & (kHaas - 1)];
 		haasW = (haasW + 1) & (kHaas - 1);
 		float lo = haasRight ? out : late, ro = haasRight ? late : out;
-		float vl = kOutVolts * 1.41f * gl * lo, vr = kOutVolts * 1.41f * gr * ro;
-		if (side != 0.f) {  // (lot 0412) a stereo engine's width, beside the pan
-			float sd = dcSide.process(side * env) * kFamGain[snd.fam < F_COUNT ? snd.fam : 0] * velAmp * r.level * choke * kOutVolts;
-			if (!std::isfinite(sd))
-				sd = 0.f;
-			vl += sd;
-			vr -= sd;
-		}
+		float vl = kOutVolts * 1.41f * gl * lo + sd, vr = kOutVolts * 1.41f * gr * ro - sd;
 		l += vl;
 		rr += vr;
 		sl += vl * r.space;
 		sr2 += vr * r.space;
-		n++;
-		if (n >= total)
-			active = false;
 	}
 };
 
@@ -1191,6 +1237,8 @@ struct Space {
 	float rvLp[kLines] = {};
 	float eLpL = 0.f, eLpR = 0.f;
 	float eTime = 12000.f;        // samples, glided
+	float sizeNow = 0.f;          // (corr3) SIZE as the lines read it, glided (0: taken at once)
+	int fadeLeft = 0, fadeLen = 1;  // (corr3) cut(): the space fades out, then it is empty
 	float quiet = 10.f;           // seconds the space has been silent
 	bool idle = true;
 
@@ -1216,11 +1264,19 @@ struct Space {
 		eLpL = eLpR = 0.f;
 		quiet = 10.f;
 		idle = true;
+		fadeLeft = 0;
+	}
+	/// (corr3) Emptied in 10 ms, without a click (Stop again).
+	void cut() {
+		if (!idle)
+			fadeLeft = fadeLen = static_cast<int>(sr * 0.01f) + 1;
 	}
 	/// `inL`, `inR` the sends (volts); `g` the machine's controls; adds the wet to `l`, `r`.
 	void process(float inL, float inR, const float* g, float bpm, float energyBoost, float& l, float& r) {
 		bool in = std::fabs(inL) + std::fabs(inR) > 1e-7f;
 		if (in) {
+			if (idle)
+				sizeNow = 0.f;
 			idle = false;
 			quiet = 0.f;
 		}
@@ -1239,7 +1295,12 @@ struct Space {
 		el.push(mono * echo + fb * eLpR);  // ping-pong: left takes the right's return
 		er.push(fb * eLpL);
 		// The reverb, fed by the dry sends and the echo.
-		float size = 0.6f + 0.9f * c01(g[P_SIZE]);
+		const float sizeTo = 0.6f + 0.9f * c01(g[P_SIZE]);
+		if (sizeNow <= 0.f || std::fabs(sizeTo - sizeNow) < 1e-6f)
+			sizeNow = sizeTo;
+		else
+			sizeNow += (sizeTo - sizeNow) * 0.0005f;  // (corr3) glided, as the echo's time: no click
+		const float size = sizeNow;
 		float decay = clampf(0.55f + 0.42f * c01(g[P_DECAY] + 0.3f * energyBoost), 0.f, 0.97f);
 		float damp = 0.15f + 0.6f * c01(g[P_DAMP]);
 		float o[kLines];
@@ -1262,11 +1323,20 @@ struct Space {
 			reset();
 			return;
 		}
+		if (fadeLeft > 0) {  // (corr3) cut()
+			const float k = static_cast<float>(--fadeLeft) / static_cast<float>(fadeLen);
+			l += wl * k;
+			r += wr * k;
+			if (fadeLeft == 0)
+				reset();
+			return;
+		}
 		l += wl;
 		r += wr;
 		if (!in && std::fabs(wl) + std::fabs(wr) < 2e-5f) {
 			quiet += dt;
-			if (quiet > 0.5f) {
+			// The echo waits in its line, unheard, for as long as its time.
+			if (quiet > (echo > 0.f ? std::fmax(0.5f, eTime * dt + 0.02f) : 0.5f)) {
 				idle = true;
 				reset();
 			}
@@ -1320,6 +1390,19 @@ struct Engine {
 			b.pad = -1;
 		space.reset();
 	}
+	/// (corr3) The BURSTS on their way stop there; what sounds ends as it would.
+	void volleyStop() {
+		for (Volley& b : volley)
+			b.pad = -1;
+	}
+	/// (corr3) Silence without a click: the voices in 5 ms, the space in 10 (Stop again).
+	void silence() {
+		volleyStop();
+		for (Voice& v : voice)
+			if (v.active)
+				v.cut5ms();
+		space.cut();
+	}
 	/// (lot 2512, machines) A pad's BURST on its way: the hits after the first.
 	struct Volley {
 		int pad = -1, next = 0;  // the hit that comes
@@ -1360,7 +1443,10 @@ struct Engine {
 			h.k[K_PITCH] = clampKnob(K_PITCH, h.k[K_PITCH] + static_cast<float>(i * h.burst.climb));
 			h.k[K_PAN] = clampKnob(K_PAN, h.k[K_PAN] + (i & 1 ? 0.6f : -0.6f) * c01(h.k[K_SPREAD]));
 			const int pick = take(b.pad, 0, h.fam, -1);
+			voice[pick].bpmNow = bpm;  // (corr3) a SAMPLE's slices are planned at the strike
 			voice[pick].strike(b.pad, h, b.vel * h.burst.level(i), g, ++order);
+			voice[pick].volSemis = h.k[K_PITCH] - b.s.k[K_PITCH];
+			voice[pick].volPan = h.k[K_PAN] - b.s.k[K_PAN];
 			if (b.next >= b.s.burst.hits())
 				b.pad = -1;
 			else
@@ -1382,7 +1468,7 @@ struct Engine {
 			int sum = 0, old = -1;
 			uint32_t oldest = 0xFFFFFFFFu;
 			for (int i = 0; i < kVoices; i++)
-				if (voice[i].active && !voice[i].choking && i != pick) {
+				if (voice[i].active && !voice[i].choking && voice[i].over == 0 && i != pick) {
 					sum += hostDef(voice[i].snd.fam).cost;
 					if (i != keep && voice[i].order < oldest) {
 						oldest = voice[i].order;
@@ -1401,11 +1487,13 @@ struct Engine {
 				}
 		if (pick < 0) {
 			uint32_t oldest = 0xFFFFFFFFu;
-			for (int i = 0; i < kVoices; i++)
-				if (i != keep && voice[i].order < oldest) {
-					oldest = voice[i].order;
+			for (int i = 0; i < kVoices; i++) {
+				const uint32_t age = voice[i].over > 0 ? 0u : voice[i].order;  // one that is over first
+				if (i != keep && age < oldest) {
+					oldest = age;
 					pick = i;
 				}
+			}
 		}
 		return pick;
 	}
@@ -1416,12 +1504,14 @@ struct Engine {
 			return -1;
 		volleyStart(pad, s, vel, choke, bpmNow);
 		int pick = take(pad, 0, s.fam, -1);
+		voice[pick].bpmNow = bpmNow;  // (corr3) the tempo of now, not that of its last sound
 		voice[pick].strike(pad, s, vel * s.burst.level(0), g, ++order);
 		int pickB = -1;
 		if (s.layer.on) {
 			Sound b = layerSound(s);
 			pickB = take(pad, 1, b.fam, pick);
 			if (pickB >= 0) {
+				voice[pickB].bpmNow = bpmNow;
 				voice[pickB].strike(pad, b, vel, g, ++order);
 				voice[pickB].layer = 1;
 				voice[pickB].wait = static_cast<int>(clampDelay(s.layer.delay) * sr);
@@ -1458,6 +1548,10 @@ struct Engine {
 				continue;
 			float len = v.r.len;
 			v.snd = to;
+			if (v.volSemis != 0.f || v.volPan != 0.f) {  // (corr3) a hit of a BURST keeps its climb and its side
+				v.snd.k[K_PITCH] = clampKnob(K_PITCH, v.snd.k[K_PITCH] + v.volSemis);
+				v.snd.k[K_PAN] = clampKnob(K_PAN, v.snd.k[K_PAN] + v.volPan);
+			}
 			v.r.len = len;
 		}
 	}

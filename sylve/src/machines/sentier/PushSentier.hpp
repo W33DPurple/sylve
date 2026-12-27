@@ -42,6 +42,7 @@
 #include "../../push/Push1.hpp"
 #include "Song.hpp"
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -154,6 +155,11 @@ struct Surface {
 	int recSongIdx = -1;
 	bool recSongStarted = false;
 	uint8_t varyShown = 0;  // what was published to Core last (core::SongLink::vary)
+	uint8_t heldVary = 0;   // the OUT of the section PLAY put on HOLD: it stays until the hand's scene, or the section again
+	uint8_t varyNow = 0;    // what the section wants, read again at each tick (not each sample)
+	int64_t varyTick = -2;
+	bool varyRuns = false;
+	int varyState = -1, varySection = -2, varySong = -2;
 	// --- the player ---
 	Player player;
 	core::UndoStack<Set> undo;
@@ -171,6 +177,8 @@ struct Surface {
 	int page = 0;              // the page of songs on the scene buttons (A-D)
 	bool rec = false;          // REC: each scene launched by the hand is added
 	int64_t recBar = -1;       // the bar the last scene recorded landed on
+	int recInto = 0;           // the song REC writes, whatever song is shown
+	bool recWrote = false;     // its last section is REC's own (its length to close)
 	uint32_t landSeen = 0;
 	bool landPrimed = false;
 	int64_t lastBar = -1;
@@ -182,6 +190,7 @@ struct Surface {
 	// --- what the module reads after a call ---
 	bool gateSection = false, gateBar = false, gateEnd = false;  // a pulse to send
 	bool tempoAsk = false;
+	bool tempoNow = false;  // turned by the hand: at once, no ramp
 	float tempoBpm = 0.f;
 	int64_t moduleId = 0;
 	// --- messages ---
@@ -236,8 +245,16 @@ struct Surface {
 		char msg[64];
 		scratch = set;
 		const int was = set.derived;
-		if (redo ? undo.redo(scratch, msg, sizeof msg) : undo.undo(scratch, msg, sizeof msg))
+		const int ps = player.active() ? player.song : -1;
+		const Song before = ps >= 0 ? set.song[ps] : Song();
+		if (redo ? undo.redo(scratch, msg, sizeof msg) : undo.undo(scratch, msg, sizeof msg)) {
 			set = scratch;
+			if (ps >= 0) {
+				songUndone(ps, before);
+				if (set.song[ps].bpm != before.bpm)
+					askTempoNow(set.song[ps]);
+			}
+		}
 		// (corrjeu) The scenes the GEN derived go and come back with it.
 		if (set.derived != was && !redo) {
 			core::SongLink::get().askUnderive(was);
@@ -249,6 +266,80 @@ struct Surface {
 		clampSel();
 		say("%s", msg);
 	}
+	/// GEN or the anchor put another song under the player (it stopped on the
+	/// next bar, or went on in the middle of the new one): the section that
+	/// plays ends, then section 1.
+	void songSwapped(int sg) {
+		if (!player.active() || set.song[sg].empty())
+			return;
+		if (player.jumpSong == sg)
+			player.jump = 0;
+		const bool asked = player.pendSection >= 0 && player.pendSong == sg;
+		if (player.song == sg) {
+			std::memset(player.jumped, 0, sizeof(player.jumped));
+			player.loop = false;
+			if (player.state != Player::PLAY)
+				player.section = 0;  // ARMED, HOLD: from its top
+			else {
+				if (player.section >= set.song[sg].count)
+					player.section = set.song[sg].count - 1;
+				if (player.jumpSong < 0) {
+					player.jump = asked ? -1 : 0;
+					player.jumpLate = false;
+				}
+			}
+		}
+		if (asked) {
+			player.pendSection = 0;
+			player.handAsk = false;
+			Out o;
+			player.askAgain(set, player.lastBar, o);
+			send(o);
+		}
+	}
+	/// Undo gave back the song that plays: the player follows its section (the
+	/// same one, the nearest), or stays within the song.
+	void songUndone(int sg, const Song& before) {
+		const Song& now = set.song[sg];
+		if (now.empty() || now.sameSections(before))
+			return;
+		auto follow = [&](int& idx) {
+			if (idx < 0)
+				return;
+			if (before.valid(idx))
+				for (int d = 0; d < kSections; d++)
+					for (int at : {idx - d, idx + d})
+						if (now.valid(at) && !(now.s[at] != before.s[idx])) {
+							idx = at;
+							return;
+						}
+			if (idx >= now.count)
+				idx = now.count - 1;
+		};
+		bool any = false;  // a section of the one is in the other: an edit, not another song
+		for (int i = 0; i < before.count && !any; i++)
+			for (int k = 0; k < now.count && !any; k++)
+				any = !(now.s[k] != before.s[i]);
+		if (!any) {
+			songSwapped(sg);
+			return;
+		}
+		if (now.count == before.count)
+			return;  // a setting undone: every section is where it was
+		follow(player.section);
+		if (player.pendSong == sg)
+			follow(player.pendSection);
+		if (player.jumpSong == sg || player.jumpSong < 0)
+			follow(player.jump);
+	}
+	/// TEMPO turned on the song that plays: heard now (0: the rack's).
+	void askTempoNow(const Song& sg) {
+		if (player.song < 0 || &sg != &set.song[player.song] || bridgeSong >= 0
+		    || (player.state != Player::PLAY && player.state != Player::ARMED))
+			return;
+		tempoAsk = tempoNow = true;
+		tempoBpm = sg.bpm >= kTempoMin ? static_cast<float>(sg.bpm) : 0.f;
+	}
 	void clampSel() {
 		if (sel >= cur().count)
 			sel = cur().count > 0 ? cur().count - 1 : 0;
@@ -258,8 +349,11 @@ struct Surface {
 
 	// --- the link to Push Core ---
 	void send(const Out& o) {
-		if (o.ask)
+		if (o.ask) {
 			core::SongLink::get().ask(o.scene, o.kind, o.bars, o.curve, o.now);
+			player.askedScene = o.scene;
+			player.askedKind = o.kind;
+		}
 		if (recSong)
 			recSongFollow(o);  // (lot 1212 jointures)
 		if (o.sectionStarted)
@@ -314,6 +408,8 @@ struct Surface {
 		return l;
 	}
 	int64_t barOf(const Ctx& c) const { return c.tick < 0 ? 0 : core::meter::barIndex(c.tick); }
+	/// Less than a beat before the bar line: a transition lands a bar later (core::Transition::landingTick).
+	bool lateIn(const Ctx& c) const { return c.tick >= 0 && core::meter::nextBar(c.tick) - c.tick < core::kPPQN; }
 
 	// --- the transport, every sample ---
 	void process(const Ctx& c) {
@@ -355,6 +451,16 @@ struct Surface {
 			if (o.sectionStarted)
 				renewLand(was, wasSong);
 			send(o);
+			// The bridge called back (LOOP, HOLD, another section): the tempo of the song that stays.
+			if (bridgeSong >= 0 && player.pendSong != bridgeSong && player.song != bridgeSong) {
+				bridgeSong = -1;
+				if (player.song >= 0) {
+					const Song& sg = set.song[player.song];
+					tempoAsk = true;
+					tempoBpm = sg.bpm >= kTempoMin ? static_cast<float>(sg.bpm) : 0.f;
+				}
+			}
+			link.sectionEnd.store(sectionEndTick(c), std::memory_order_relaxed);
 		}
 		wasRunning = c.running;
 		// The rack scenes that landed: the hand, REC.
@@ -368,6 +474,10 @@ struct Surface {
 			int scene = link.playing.load(std::memory_order_relaxed);
 			bool songs = player.playing();
 			bool took = player.handTook(set, scene);
+			if (scene == player.askedScene)
+				player.askedScene = -1;  // it landed
+			if (player.state == Player::HOLD)
+				heldVary = 0;  // the hand's scene: its own mutes
 			if (took) {
 				holdSong();
 				say("HAND took over: HOLD");
@@ -380,7 +490,23 @@ struct Surface {
 		// (lot 1212 jointures) The section's mutes and FILL, to Core (it lets
 		// them go by itself once the song is no longer alive).
 		{
-			const uint8_t v = c.running && player.playing() ? player.vary(set, barOf(c)) : 0;
+			if (c.tick != varyTick || c.running != varyRuns || player.state != varyState || player.section != varySection || player.song != varySong) {
+				varyTick = c.tick;
+				varyRuns = c.running;
+				varyState = player.state;
+				varySection = player.section;
+				varySong = player.song;
+				varyNow = c.running && player.playing() ? player.vary(set, barOf(c)) : 0;
+			}
+			uint8_t v = varyNow;
+			// HOLD asked in a break made by OUT: the break lasts, up to the section again.
+			if (heldVary && link.owner.load(std::memory_order_relaxed) == moduleId
+			    && (player.state == Player::HOLD || (player.playing() && player.section < 0))) {
+				v = c.running ? heldVary : 0;
+				link.heldFrame.store(c.frame, std::memory_order_relaxed);
+			}
+			else
+				heldVary = 0;
 			if (v != varyShown) {
 				varyShown = v;
 				link.vary.store(v, std::memory_order_relaxed);
@@ -391,11 +517,30 @@ struct Surface {
 		else
 			link.quiet(moduleId);
 	}
+	/// The tick the section that plays ends at, when another scene comes after it; -1.
+	int64_t sectionEndTick(const Ctx& c) const {
+		if (!player.playing() || player.song < 0 || !set.song[player.song].valid(player.section))
+			return -1;
+		int ts = player.pendSong, tx = player.pendSection;
+		int64_t end = player.pendBar;
+		if (tx < 0) {
+			if (!player.following(set, ts, tx))
+				return -1;
+			end = player.endsAt(set);
+		}
+		if (ts < 0 || !set.song[ts].valid(tx))
+			return -1;
+		const int next = set.song[ts].s[tx].scene, own = set.song[player.song].s[player.section].scene;
+		if (next < 0 || next == (own >= 0 ? own : player.playingScene) || end <= lastBar)
+			return -1;
+		return core::meter::barStart(c.tick) + core::meter::bars(end - lastBar);
+	}
 	/// (lot 2512, machines) END EVOLVE / FRESH. On the bar the last section is under way, the
 	/// song that follows is made: its first section goes in the place of the one played
 	/// first (long gone), so that its scene and its transition are asked as any other; the
 	/// rest comes in when it lands. A song of one section only loops.
 	Song renewSong;
+	Song renewLeft;          // the song as renewReady left it: one the hand edits since is kept
 	int renewFor = -1;       // the song it is for, -1 = none ready
 	int64_t renewBar = -1;   // the start of the section it was made under
 	void renewReady(int section) {
@@ -421,13 +566,18 @@ struct Surface {
 			return;
 		renewFor = player.song;
 		renewBar = player.startBar;
+		if (anchor[player.song].empty()) {  // a song of the hand or of REC: Delete + New gives it back
+			anchor[player.song] = sg;
+			anchorDerived[player.song] = set.derived;
+		}
 		sg.s[0] = renewSong.s[0];
+		renewLeft = sg;
 	}
 	void renewLand(int was, int wasSong) {
 		if (renewFor < 0)
 			return;
 		const bool mine = renewFor == player.song && wasSong == player.song && player.section == 0 && was > 0;
-		if (mine && endRenews(set.song[player.song].end) && set.song[player.song].s[0] == renewSong.s[0]) {
+		if (mine && endRenews(set.song[player.song].end) && set.song[player.song].sameSections(renewLeft)) {
 			renewSong.end = set.song[player.song].end;
 			renewSong.bpm = set.song[player.song].bpm;
 			std::memcpy(renewSong.name, set.song[player.song].name, sizeof(renewSong.name));
@@ -448,6 +598,8 @@ struct Surface {
 	void recStart(const Ctx& c) {
 		keep("REC into %s", songLabel(song).s);
 		rec = true;
+		recInto = song;
+		recWrote = false;
 		recBar = c.running ? barOf(c) : 0;
 		int playing = core::SongLink::get().playing.load(std::memory_order_relaxed);
 		if (playing >= 0 && cur().count < kSections) {
@@ -456,18 +608,37 @@ struct Surface {
 			x.bars = 8;
 			cur().insert(cur().count, x);
 			sel = cur().count - 1;
+			recWrote = true;
 		}
 		say("REC into %s  REC=end", songLabel(song).s);
 	}
 	/// The section written last gets the bars it really played.
 	void recClose(int64_t bar) {
-		if (cur().count <= 0 || recBar < 0)
+		Song& sg = set.song[recInto];
+		if (sg.count <= 0 || recBar < 0 || !recWrote)
 			return;
 		int64_t n = bar - recBar;
 		if (n >= 1) {
-			Section& x = cur().s[cur().count - 1];
-			x.bars = static_cast<uint8_t>(n > kBarsMax ? kBarsMax : n);
-			x.reps = 1;
+			Section& x = sg.s[sg.count - 1];
+			int64_t bars = n, reps = 1;
+			if (n > kBarsMax) {  // over 64 bars: in passes (100 = 50 x2)
+				for (reps = 2; reps <= kRepsMax && (n % reps != 0 || n / reps > kBarsMax); reps++) {}
+				if (reps <= kRepsMax)
+					bars = n / reps;
+				else {  // no such passes: 64 bars, and the rest in a section that keeps the scene
+					bars = kBarsMax;
+					const bool room = sg.count < kSections;
+					reps = std::min<int64_t>((room ? n : n + kBarsMax / 2) / kBarsMax, kRepsMax);
+					if (room) {
+						Section rest;
+						rest.scene = -1;
+						rest.bars = static_cast<uint8_t>(std::min<int64_t>(n - bars * reps, kBarsMax));
+						sg.insert(sg.count, rest);
+					}
+				}
+			}
+			x.bars = static_cast<uint8_t>(bars);
+			x.reps = static_cast<uint8_t>(reps);
 		}
 	}
 	void recLanded(int scene, int64_t bar) {
@@ -475,23 +646,26 @@ struct Surface {
 			return;
 		recClose(bar);
 		recBar = bar;
-		if (cur().count < kSections) {
+		Song& sg = set.song[recInto];
+		recWrote = sg.count < kSections;
+		if (recWrote) {
 			Section x;
 			x.scene = static_cast<int8_t>(scene);
 			x.bars = 8;
-			cur().insert(cur().count, x);
-			sel = cur().count - 1;
+			sg.insert(sg.count, x);
+			if (song == recInto)
+				sel = sg.count - 1;
 			char tag[4];
 			sceneTag(scene, tag, sizeof(tag));
-			say("REC: %s added (section %d)", tag, cur().count);
+			say("REC: %s added (section %d)", tag, sg.count);
 		}
 		else
-			say("REC: %s full (64)", songLabel(song).s);  // (v10) 34 characters at most
+			say("REC: %s full (64)", songLabel(recInto).s);  // (v10) 34 characters at most
 	}
 	void recStop(int64_t bar) {
 		recClose(bar);
 		rec = false;
-		say("REC: %s, %d sections", songLabel(song).s, cur().count);
+		say("REC: %s, %d sections", songLabel(recInto).s, set.song[recInto].count);
 	}
 
 	/// (v10 console, pass 2) The song held or stopped: the scene it asked is
@@ -503,6 +677,7 @@ struct Surface {
 	}
 	void stopSong() {
 		recSongCut();
+		heldVary = 0;
 		player.stopSong();
 		core::SongLink::get().withdraw();
 	}
@@ -531,14 +706,17 @@ struct Surface {
 		if (otherPlays(c))
 			return;
 		if (player.state == Player::PLAY || player.state == Player::ARMED) {
+			heldVary = static_cast<uint8_t>(varyShown & ~kVaryFill);
 			holdSong();
 			core::SongLink::get().quiet(moduleId);
 			say("HOLD at section %d  PLAY=on", player.section + 1);
 			return;
 		}
-		if (player.state == Player::HOLD && player.song >= 0 && !set.song[player.song].empty()) {
+		if (player.state == Player::HOLD && !c.shift && player.song >= 0 && !set.song[player.song].empty()) {
 			player.resume(set, c.running, barOf(c), o);
 			send(o);
+			song = player.song;  // the song that goes on is shown
+			clampSel();
 			say("PLAY %s sec %d%s", songLabel(player.song).s, player.section < 0 ? player.pendSection + 1 : player.section + 1,
 			    c.running ? " next bar" : "");
 			return;
@@ -558,7 +736,7 @@ struct Surface {
 		if (set.song[sg].empty() || otherPlays(c))
 			return;
 		Out o;
-		player.jumpTo(set, sg, 0, c.shift, c.running, barOf(c), o);
+		player.jumpTo(set, sg, 0, c.shift, c.running, barOf(c), o, lateIn(c));
 		send(o);
 		say("RESTART %s%s", songLabel(sg).s, c.shift || !c.running ? "" : " next bar");
 	}
@@ -568,10 +746,13 @@ struct Surface {
 		if (player.playing() && player.song >= 0 && !set.song[player.song].empty()) {
 			int ps = player.song;
 			const Song& sg = set.song[ps];
-			int at = (player.pendSection >= 0 && player.pendSong == ps ? player.pendSection : player.section) + d;
+			// From the section that plays; from the one the hand asked already (or
+			// the first one, not landed yet): twice goes two on.
+			const bool fromAsked = player.pendSection >= 0 && player.pendSong == ps && (player.handAsk || player.section < 0);
+			int at = (fromAsked ? player.pendSection : player.section) + d;
 			at = at < 0 ? 0 : (at >= sg.count ? sg.count - 1 : at);
 			Out o;
-			player.jumpTo(set, ps, at, c.shift, c.running, barOf(c), o);
+			player.jumpTo(set, ps, at, c.shift, c.running, barOf(c), o, lateIn(c));
 			send(o);
 			if (ps == song)
 				sel = at;
@@ -591,6 +772,8 @@ struct Surface {
 		}
 		keep("section inserted");
 		Section x = cur().valid(sel) ? cur().s[sel] : Section();
+		x.jumpTo = -1;  // the copy does not jump too
+		x.jumpTimes = 1;
 		int at = cur().empty() ? 0 : sel + 1;
 		if (cur().empty())
 			x.scene = static_cast<int8_t>(core::SongLink::get().playing.load(std::memory_order_relaxed) >= 0
@@ -621,6 +804,29 @@ struct Surface {
 			fix(player.pendSection);
 		if ((player.jumpSong < 0 && player.song == song) || player.jumpSong == song)
 			fix(player.jump);
+		// The JUMPs are numbers too: they go on aiming at the same section.
+		Song& sg = cur();
+		for (int k = 0; k < sg.count; k++) {
+			int8_t& to = sg.s[k].jumpTo;
+			if (d > 0 && to >= at && to < sg.count - 1)
+				to++;
+			else if (d < 0 && to > at && to <= sg.count)
+				to--;
+			else if (d < 0 && to == at && to >= sg.count)
+				to = -1;
+		}
+		if (player.song == song) {
+			if (d > 0) {
+				for (int k = kSections - 1; k > at; k--)
+					player.jumped[k] = player.jumped[k - 1];
+				player.jumped[at] = 0;
+			}
+			else {
+				for (int k = at; k + 1 < kSections; k++)
+					player.jumped[k] = player.jumped[k + 1];
+				player.jumped[kSections - 1] = 0;
+			}
+		}
 	}
 	void clearPress() {
 		if (cur().empty())
@@ -638,7 +844,7 @@ struct Surface {
 		if (!cur().valid(i) || otherPlays(c))
 			return;
 		Out o;
-		player.jumpTo(set, song, i, c.shift, c.running, barOf(c), o);
+		player.jumpTo(set, song, i, c.shift, c.running, barOf(c), o, lateIn(c));
 		send(o);
 		if (!c.running && !c.shift)
 			say("SECTION %d: from there with Play", i + 1);
@@ -746,6 +952,7 @@ struct Surface {
 			if (der.ask[k].role < kRoles && der.ask[k].from >= 0 && !((roleSounds[der.ask[k].role] >> der.ask[k].from) & 1u))
 				silent = kRoleNames[der.ask[k].role];
 		sel = 0;
+		songSwapped(song);
 		// (lot 0812B) the rack's tempo kept: the style's is said (TEMPO up = it), 34 at most
 		if (silent)
 			say("GEN %s +%d: %s is SILENT", kStyleNames[style], der.n, silent);
@@ -793,6 +1000,7 @@ struct Surface {
 		keep("back to the anchor");
 		cur() = anchor[song];
 		clampSel();
+		songSwapped(song);
 		// (corrjeu) After GEN then Undo, the scenes the GEN derived are gone: they come back with
 		// the song (a scene filled or named since stays as it is), and go again with this Undo.
 		const int id = anchorDerived[song];
@@ -982,6 +1190,7 @@ struct Surface {
 		keepGesture(101, "TEMPO");
 		if (deleteHeld) {  // (lot 0812B) Delete + TEMPO = RACK (116 detents from TEKNO before)
 			sg.bpm = 0;
+			askTempoNow(sg);
 			say("TEMPO: RACK (the rack's)");
 			return;
 		}
@@ -991,12 +1200,19 @@ struct Surface {
 			if (delta <= 0)
 				return;
 			sg.bpm = static_cast<uint16_t>(kStyleTempo[style < 0 || style >= kStyles ? 0 : style]);
+			if (player.active() && player.state != Player::HOLD && &sg == &set.song[player.song < 0 ? 0 : player.song] && bpmNow > 1.f) {
+				// it plays: from the tempo heard, not a jump to the style's
+				const int now = static_cast<int>(bpmNow + 0.5f);
+				sg.bpm = static_cast<uint16_t>(now < kTempoMin ? kTempoMin : (now > kTempoMax ? kTempoMax : now));
+			}
+			askTempoNow(sg);
 			return;
 		}
 		b += delta;
 		if (b < kTempoMin)
 			b = 0;
 		sg.bpm = static_cast<uint16_t>(b > kTempoMax ? kTempoMax : b);
+		askTempoNow(sg);
 	}
 
 	// --- the device pages ---
@@ -1172,10 +1388,14 @@ struct Surface {
 	}
 	void insertAtEnd() {
 		keep("section added");
-		Section x = cur().count > 0 ? cur().s[cur().count - 1] : Section();
-		if (cur().count > 0 && x.scene >= 0 && x.scene < 31)
-			x.scene = static_cast<int8_t>(x.scene + 1);
-		else if (cur().count == 0) {
+		Section x;
+		if (cur().count > 0) {  // the next scene, as long: not its OUT, FILL, JUMP, CHANCE
+			const Section& last = cur().s[cur().count - 1];
+			x.scene = static_cast<int8_t>(last.scene >= 0 && last.scene < 31 ? last.scene + 1 : last.scene);
+			x.bars = last.bars;
+			x.reps = last.reps;
+		}
+		else {
 			int p = core::SongLink::get().playing.load(std::memory_order_relaxed);
 			x.scene = static_cast<int8_t>(p >= 0 ? p : 0);
 		}
@@ -1201,8 +1421,22 @@ struct Surface {
 					player.jump = player.jumpSong = -1;
 					player.jumpLate = false;
 					int sc = set.song[player.song].s[player.section].scene;
-					if (sc >= 0)
+					if (sc >= 0) {
 						core::SongLink::get().ask(sc, 0, 1, false, false);
+						player.askedScene = sc;
+						player.askedKind = K_NONE;
+					}
+				}
+				// LOOP off with this section asked again: called back, the real next
+				// one is asked with the bars that are left (it went round once more).
+				else if (!player.loop && player.playing() && player.pendSection >= 0 && player.pendSong == player.song
+				         && player.pendSection == player.section) {
+					player.pendSong = player.pendSection = -1;
+					player.pendBar = -1;
+					renewReady(player.section);
+					Out o;
+					player.onBar(set, player.lastBar, o);
+					send(o);
 				}
 				say(player.loop ? "LOOP: this section goes round" : "LOOP off: the song goes on");
 				break;
@@ -1291,8 +1525,15 @@ struct Surface {
 			recSongPress(c);
 			return;
 		}
-		if (rec)
-			recStop(c.running ? barOf(c) : recBar + 8);
+		if (rec) {
+			int64_t bar = recBar + 8;
+			if (c.running) {  // the nearest bar line
+				bar = barOf(c);
+				if (c.tick >= 0 && core::meter::nextBar(c.tick) - c.tick <= core::meter::ticksPerBar() / 2)
+					bar++;
+			}
+			recStop(bar);
+		}
 		else
 			recStart(c);
 	}
@@ -1716,7 +1957,7 @@ struct Surface {
 	// --- the panel's asks (the mouse, UI thread -> the audio thread) ---
 	enum EditOp : uint8_t {
 		E_SELECT, E_SCENE, E_BARS, E_REPS, E_KIND, E_TLEN, E_CURVE, E_INSERT, E_REMOVE, E_JUMP, E_SONG, E_END, E_TEMPO,
-		E_STYLE, E_GEN, E_MUTATE, E_ANCHOR, E_CLEARSONG, E_LOWER, kEditOps
+		E_STYLE, E_GEN, E_MUTATE, E_ANCHOR, E_CLEARSONG, E_LOWER, E_UNDO, kEditOps
 	};
 	struct Edit {
 		uint8_t op = E_SELECT;
@@ -1735,6 +1976,7 @@ struct Surface {
 			case E_SELECT:
 				if (valid)
 					sel = e.section;
+				clampSel();
 				break;
 			case E_SCENE:
 			case E_BARS:
@@ -1796,6 +2038,7 @@ struct Surface {
 			case E_TEMPO:
 				keep("TEMPO");
 				sg.bpm = static_cast<uint16_t>(e.value >= kTempoMin && e.value <= kTempoMax ? e.value : 0);
+				askTempoNow(sg);
 				break;
 			case E_STYLE:
 				style = e.value >= 0 && e.value < kStyles ? e.value : 0;
@@ -1803,11 +2046,14 @@ struct Surface {
 			case E_GEN:
 				if (e.value >= 0 && e.value < kStyles)
 					style = e.value;
+				if (e.section > 0)  // (app) an example of the help: the same song each time
+					dice = 0x9E3779B9u * static_cast<uint32_t>(e.section);
 				genPress();
 				break;
 			case E_MUTATE: mutatePress(); break;
 			case E_ANCHOR: anchorPress(); break;
 			case E_CLEARSONG: clearPress(); break;
+			case E_UNDO: undoPress(e.value != 0); break;  // (app)
 			case E_LOWER: {
 				Ctx cc = c;
 				cc.shift = e.section != 0;

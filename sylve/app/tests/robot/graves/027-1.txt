@@ -1,0 +1,30 @@
+# LINKS ouvert sur SOUND, la même session rouverte dix fois : la page ne lit pas un panneau détruit, et la dose des Dips bouge encore.
+accueil 0
+bulle 0
+neuve
+gen Racine DUB 5
+gen Foret TECHNO 3
+attendre 300
+sauver @/a.vcv
+vue liens
+attendre 300
+clic "SOUND"
+attendre 400
+photo a
+glisser "dips RACINE" 25 0
+attendre 200
+attendu autre Racine a
+dire VERDICT
+fois 10
+ouvrir @/a.vcv
+attendre 500
+photo b
+reel 700
+glisser "dips RACINE" -25 0
+attendre 200
+attendu autre Racine b
+reel 700
+glisser "dips RACINE" 25 0
+attendre 200
+memoire
+fin

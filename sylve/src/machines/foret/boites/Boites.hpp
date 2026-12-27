@@ -1,5 +1,5 @@
 #pragma once
-// FORÊT — thirty-one drum boxes and drum synthesizers (lot 2412, 2026-12-24): the Vermona DRM1, the
+// FORÊT — thirty-seven drum boxes and drum synthesizers (lot 2412, 2026-12-24): the Vermona DRM1, the
 // Korg Mini Pops 7, ER-1 and KPR-77, the Boss DR-110, the SOMA Pulsar-23, the Tama Techstar TS-305;
 // then the Elektron Machinedrum (four families: TRX, EFM, E12, P-I) and Analog Rytm, the Nord Drum, the
 // Korg Volca Kick and Volca Beats. (lot 2512) The Jomox XBase 09, the Erica Synths Perkons, the Ciat-Lonbarde
@@ -7,6 +7,7 @@
 // in the numbers but with their boxes in the lists (kRuns). (lot 2512c) Six boxes no one sells: valves, a rewired
 // memory, a mouth, a vactrol's gate, a mesh of points, motors and relays. (lot 2512d) Eight more, matters and places: water,
 // glass, paper, wires, the telephone, the radio between its stations, the animals, the hands and heels of flamenco.
+// (lot 2612) Six more: the drum synthesizers of 1976, feedback, a prepared piano, scrap, the rooms of 1980 behind their gate, a swarm.
 // Pure C++17, no Rack: tests/moteurs/boites.cpp includes this file alone.
 //
 // Each box has its file: its sources, its voices (one line each: the number, the name on the display,
@@ -51,6 +52,12 @@
 #include "Radio.hpp"
 #include "Fauna.hpp"
 #include "Palmas.hpp"
+#include "Disco.hpp"
+#include "Larsen.hpp"
+#include "Prepared.hpp"
+#include "Scrap.hpp"
+#include "Gated.hpp"
+#include "Swarm.hpp"
 
 #define BOITES_2412(X) \
 	BOITE_VERMONA(X) \
@@ -84,6 +91,13 @@
 	BOITE_RADIO(X) \
 	BOITE_FAUNA(X) \
 	BOITE_PALMAS(X)
+#define BOITES_2612(X) \
+	BOITE_DISCO(X) \
+	BOITE_LARSEN(X) \
+	BOITE_PREPARED(X) \
+	BOITE_SCRAP(X) \
+	BOITE_GATED(X) \
+	BOITE_SWARM(X)
 /// (lot 2512) The late ones: in the voices of FORÊT they come after the percussion of the world (Perc.hpp).
 #define BOITES_2512(X) \
 	BOITE_MD_PLUS(X) \
@@ -94,7 +108,8 @@
 	BOITE_HARD(X) \
 	BOITE_DMX(X) \
 	BOITES_2512C(X) \
-	BOITES_2512D(X)
+	BOITES_2512D(X) \
+	BOITES_2612(X)
 #define BOITES(X) \
 	BOITES_2412(X) \
 	BOITES_2512(X)
@@ -107,23 +122,26 @@ namespace boites {
 enum Kind { BOITES(BOITE_ID) kKinds };
 
 /// The boxes, for the lists by machine (Sounds.hpp).
-constexpr int kBoxes = 31;
+constexpr int kBoxes = 37;
 constexpr const char* kBoxName[kBoxes] = {"DRM1", "MINIPOPS", "ER-1", "DR-110", "PULSAR23", "KPR-77", "TECHSTAR",
                                        "MACHDRUM", "RYTM", "NORDDRUM", "VOLCA K", "VOLCA B", "XBASE", "PERKONS", "PLUMBUTT", "HARDCORE", "DMX",
                                        "TUBES", "BENT", "MOUTH", "VACTROL", "MESH", "MOTORS",
-                                       "WATER", "GLASS", "PAPER", "WIRES", "PHONE", "RADIO", "FAUNA", "PALMAS"};
+                                       "WATER", "GLASS", "PAPER", "WIRES", "PHONE", "RADIO", "FAUNA", "PALMAS",
+                                       "DISCO", "LARSEN", "PREPARED", "SCRAP", "GATED", "SWARM"};
 constexpr const char* kBoxLong[kBoxes] = {"Vermona DRM1", "Korg Mini Pops 7", "Korg ER-1", "Boss DR-110", "SOMA Pulsar-23", "Korg KPR-77", "Tama Techstar",
                                        "Elektron Machinedrum", "Elektron Analog Rytm", "Nord Drum", "Korg Volca Kick", "Korg Volca Beats",
                                        "Jomox XBase 09", "Erica Synths Perkons", "Ciat-Lonbarde Plumbutter", "Hardcore (the studio's clippers)", "Oberheim DMX",
                                        "Tubes (a box of valves of 1959)", "Bent (a rewired sample memory)", "Mouth (beatbox)", "Vactrol (gates of light)", "Mesh (a skin, a gong, a sheet)", "Motors (relays, steppers, solenoids)",
                                        "Water (bubbles, drops, a stream)", "Glass (goblets, a pane, shards)", "Paper (a carton, sheets, tape)", "Wires (what falls along a cable)",
-                                       "Phone (a telephone and its exchange)", "Radio (between the stations)", "Fauna (who plays in a forest)", "Palmas (hands, heels, a chest)"};
+                                       "Phone (a telephone and its exchange)", "Radio (between the stations)", "Fauna (who plays in a forest)", "Palmas (hands, heels, a chest)",
+                                       "Disco (the drum synthesizers of 1976)", "Larsen (drums made of feedback)", "Prepared (a piano with bolts in its strings)", "Scrap (a breaker's yard)", "Gated (the rooms of 1980, shut)", "Swarm (seven tones that listen to one another)"};
 
 /// The engine a voice runs on: its box, the Machinedrum's four families apart, the late voices of the
 /// Machinedrum and the Rytm.
 enum Part { PT_VERMONA, PT_MINIPOPS, PT_ER1, PT_DR110, PT_PULSAR, PT_KPR, PT_TAMA, PT_TRX, PT_EFM, PT_E12, PT_PI, PT_RYTM, PT_NORD, PT_VOLCAK, PT_VOLCAB,
             PT_PLUS, PT_XBASE, PT_PERKONS, PT_PLUMB, PT_HARD, PT_DMX, PT_TUBES, PT_BENT, PT_MOUTH, PT_VACTROL, PT_MESH, PT_MOTORS,
-            PT_WATER, PT_GLASS, PT_PAPER, PT_WIRES, PT_PHONE, PT_RADIO, PT_FAUNA, PT_PALMAS };
+            PT_WATER, PT_GLASS, PT_PAPER, PT_WIRES, PT_PHONE, PT_RADIO, PT_FAUNA, PT_PALMAS,
+            PT_DISCO, PT_LARSEN, PT_PREPARED, PT_SCRAP, PT_GATED, PT_SWARM };
 /// The runs of the list: from this voice on, that box, that engine.
 struct Run {
 	int first, box, part;
@@ -133,7 +151,8 @@ constexpr Run kRuns[] = {
 	{MD_BD, 7, PT_TRX}, {EFM_BD, 7, PT_EFM}, {E12_BD, 7, PT_E12}, {PI_BD, 7, PT_PI}, {AR_BDHD, 8, PT_RYTM}, {ND_KICK, 9, PT_NORD}, {VK_KICK, 10, PT_VOLCAK}, {VB_KICK, 11, PT_VOLCAB},
 	{E12_CP, 7, PT_E12}, {PI_RS, 7, PT_PLUS}, {AR_BDAC, 8, PT_PLUS}, {XB_BD, 12, PT_XBASE}, {PK_FOLD, 13, PT_PERKONS}, {PB_GONG, 14, PT_PLUMB}, {HC_GAB, 15, PT_HARD}, {DMX_BD, 16, PT_DMX},
 	{TB_KICK, 17, PT_TUBES}, {BN_BD, 18, PT_BENT}, {MT_KICK, 19, PT_MOUTH}, {LG_THUD, 20, PT_VACTROL}, {MS_KICK, 21, PT_MESH}, {MO_STEP, 22, PT_MOTORS},
-	{WTR_KICK, 23, PT_WATER}, {GLS_JAR, 24, PT_GLASS}, {PAP_BOX, 25, PT_PAPER}, {WIR_KICK, 26, PT_WIRES}, {PHO_STEP, 27, PT_PHONE}, {RAD_TWEK, 28, PT_RADIO}, {FAU_GROU, 29, PT_FAUNA}, {PAL_HEEL, 30, PT_PALMAS}};
+	{WTR_KICK, 23, PT_WATER}, {GLS_JAR, 24, PT_GLASS}, {PAP_BOX, 25, PT_PAPER}, {WIR_KICK, 26, PT_WIRES}, {PHO_STEP, 27, PT_PHONE}, {RAD_TWEK, 28, PT_RADIO}, {FAU_GROU, 29, PT_FAUNA}, {PAL_HEEL, 30, PT_PALMAS},
+	{DSC_KICK, 31, PT_DISCO}, {LRS_KICK, 32, PT_LARSEN}, {PRP_LOW, 33, PT_PREPARED}, {SCR_DRUM, 34, PT_SCRAP}, {GAT_KICK, 35, PT_GATED}, {SWM_KICK, 36, PT_SWARM}};
 constexpr const Run& runOf(int kind) {
 	int at = 0;
 	for (int i = 0; i < static_cast<int>(sizeof(kRuns) / sizeof(kRuns[0])); i++)
@@ -147,6 +166,7 @@ constexpr int partOf(int kind) { return runOf(kind).part; }
 constexpr int kLot2512 = E12_CP;
 constexpr int kLot2512c = TB_KICK;
 constexpr int kLot2512d = WTR_KICK;
+constexpr int kLot2612 = DSC_KICK;
 
 struct Pitch {
 	float hz, semis;
@@ -164,9 +184,9 @@ constexpr float kLevel[kKinds] = {
 #include "Niveaux.inl"
 };
 
-/// The controls that are switches: the ER-1's TYPE and WAVE, the Perkons' MODE, BENT's ADDR and DATA, the PHONE's KEY and CALL. How many places control `i`
+/// The controls that are switches: the ER-1's TYPE and WAVE, the Perkons' MODE, BENT's ADDR and DATA, the PHONE's KEY and CALL, the CHORD of GT HIT and SW RISE. How many places control `i`
 /// (0 TUNE .. 9) of voice `kind` has, 0 = a knob; and the word of a value.
-constexpr int stepsOf(int kind, int i) { return kind == PHO_KEYS ? (i == 4 ? 16 : 0) : kind == PHO_TONE ? (i == 4 ? 4 : 0) : kind >= BN_BD && kind <= BN_CB ? (i == 4 ? 8 : i == 5 ? 6 : 0) : kind >= PK_FOLD && kind <= PK_RIDE ? (i == 4 ? 3 : 0) : kind >= ER_KICK && kind <= ER_RING ? (i == 4 ? 6 : i == 5 ? 2 : 0) : 0; }
+constexpr int stepsOf(int kind, int i) { return kind == PK_FM && i == 3 ? 9 : kind == GAT_HIT ? (i == 4 ? 4 : 0) : kind == SWM_RISE ? (i == 5 ? 4 : 0) : kind == PHO_KEYS ? (i == 4 ? 16 : 0) : kind == PHO_TONE ? (i == 4 ? 4 : 0) : kind >= BN_BD && kind <= BN_CB ? (i == 4 ? 8 : i == 5 ? 6 : 0) : kind >= PK_FOLD && kind <= PK_RIDE ? (i == 4 ? 3 : 0) : kind >= ER_KICK && kind <= ER_RING ? (i == 4 ? 6 : i == 5 ? 2 : 0) : 0; }
 inline int stepAt(int steps, float v) {
 	int s = static_cast<int>(sat01(v) * static_cast<float>(steps));
 	return s >= steps ? steps - 1 : s;
@@ -180,7 +200,13 @@ inline const char* stepWord(int kind, int i, float v) {
 	static const char* const data[6] = {"WIRED", "NO SIGN", "D14xD13", "D15xD9", "D12 LOW", "MIRROR"};
 	static const char* const keys[16] = {"1", "2", "3", "A", "4", "5", "6", "B", "7", "8", "9", "C", "*", "0", "#", "D"};
 	static const char* const calls[4] = {"DIAL", "RING", "BUSY", "ERROR"};
+	static const char* const chords[2][4] = {{"OCTAVES", "FIFTH", "MINOR", "MAJOR"}, {"UNISON", "OCTAVES", "FIFTH", "MINOR"}};
+	static const char* const ratios[9] = {"0.5", "1", "1.5", "2", "3", "4", "5", "7", "11"};
 	int n = stepsOf(kind, i);
+	if (n && kind == PK_FM && i == 3)
+		return ratios[stepAt(n, v)];  // (relecture) RATIO (Perkons.hpp)
+	if (n && kind >= kLot2612)
+		return chords[kind == SWM_RISE][stepAt(n, v)];
 	if (n && kind >= kLot2512d)
 		return kind == PHO_KEYS ? keys[stepAt(n, v)] : calls[stepAt(n, v)];
 	if (n && kind >= BN_BD)
@@ -208,7 +234,7 @@ struct Voice {
 	Register reg, chaos;
 	int hits = 0, next = 0, pos = 0;  // pos: the sample the E12 reads
 	long age = 0;  // samples since the hit
-	float line[2048] = {};  // the string of PK PLUCK, the sheet of MESH
+	float line[4096] = {};  // the string of PK PLUCK, the sheet of MESH (the first 2048); the loop of LARSEN
 	float lit = 0.f, meshE = 0.f;  // VACTROL: the lamp; MESH: how far it is stretched
 	int meshOf = -1, meshAt = 0;   // MESH: whose sheet `line` holds, which half is now
 	bool again_ = false;           // the voice struck again while it rang
@@ -291,6 +317,12 @@ struct Voice {
 			case PT_RADIO: startRadio(); break;
 			case PT_FAUNA: startFauna(); break;
 			case PT_PALMAS: startPalmas(); break;
+			case PT_DISCO: startDisco(); break;
+			case PT_LARSEN: startLarsen(); break;
+			case PT_PREPARED: startPrepared(); break;
+			case PT_SCRAP: startScrap(); break;
+			case PT_GATED: startGated(); break;
+			case PT_SWARM: startSwarm(); break;
 			default: startDmx();
 		}
 	}
@@ -343,6 +375,12 @@ struct Voice {
 				case PT_RADIO: tickRadio(); break;
 				case PT_FAUNA: tickFauna(); break;
 				case PT_PALMAS: tickPalmas(); break;
+				case PT_DISCO: tickDisco(); break;
+				case PT_LARSEN: tickLarsen(); break;
+				case PT_PREPARED: tickPrepared(); break;
+				case PT_SCRAP: tickScrap(); break;
+				case PT_GATED: tickGated(); break;
+				case PT_SWARM: tickSwarm(); break;
 				default: tickDmx();
 			}
 			// Rest: the envelopes under -80 dB and nothing heard for a while.
@@ -388,6 +426,12 @@ struct Voice {
 			case PT_RADIO: y = runRadio(); break;
 			case PT_FAUNA: y = runFauna(); break;
 			case PT_PALMAS: y = runPalmas(); break;
+			case PT_DISCO: y = runDisco(); break;
+			case PT_LARSEN: y = runLarsen(); break;
+			case PT_PREPARED: y = runPrepared(); break;
+			case PT_SCRAP: y = runScrap(); break;
+			case PT_GATED: y = runGated(); break;
+			case PT_SWARM: y = runSwarm(); break;
 			default: y = runDmx();
 		}
 		age++;
@@ -467,6 +511,27 @@ private:
 			for (float& x : line)
 				x = 0.f;
 	}
+	// (lot 2612) A filter whose corner moves at every sample: a sweep with no steps. `damp` = 1 / Q.
+	void glide(Filt& q, float hertz, float damp) const {
+		float x = 0.5f * kTau * hertz * dt;
+		x = x > 1.25f ? 1.25f : x;
+		const float x2 = x * x;
+		q.g = x * (15.f - x2) / (15.f - 6.f * x2);
+		q.k = damp;
+		q.h = 1.f / (1.f + q.g * (q.g + damp));
+	}
+	/// `line` as it was `back` samples ago, between the samples too (four points); put() writes the sample that is now.
+	float tap(float back) const {
+		back = back < 2.f ? 2.f : (back > 4092.f ? 4092.f : back);
+		const int i = static_cast<int>(back);
+		const float t = back - static_cast<float>(i);
+		const float a = line[(meshAt - i + 1) & 4095], b = line[(meshAt - i) & 4095], c = line[(meshAt - i - 1) & 4095], d = line[(meshAt - i - 2) & 4095];
+		return b + 0.5f * t * (c - a + t * (2.f * a - 5.f * b + 4.f * c - d + t * (3.f * (b - c) + d - a)));
+	}
+	void put(float x) {
+		line[meshAt & 4095] = x;
+		meshAt = (meshAt + 1) & 4095;
+	}
 #define BOITES_CORPS
 #undef BOITE_ER1_L
 #undef BOITE_ND_L
@@ -505,6 +570,12 @@ private:
 #include "Radio.hpp"
 #include "Fauna.hpp"
 #include "Palmas.hpp"
+#include "Disco.hpp"
+#include "Larsen.hpp"
+#include "Prepared.hpp"
+#include "Scrap.hpp"
+#include "Gated.hpp"
+#include "Swarm.hpp"
 #undef BOITES_CORPS
 };
 

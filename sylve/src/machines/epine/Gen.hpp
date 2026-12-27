@@ -535,6 +535,48 @@ inline float monoSpread(int fam, float pitch, float spread) {
 /// (lot 2412 accord) The 303's Tone 2 is its Tuning (+-5 semitones, the middle = the pad's PITCH): GEN
 /// and DICE leave it in the middle, MUTATE where the hand put it (the dice thrown as before).
 inline bool tone2Tunes(int fam) { return fam == F_303; }
+/// (corr3) Core's key, for the families that hold one clear note: GEN and DICE put them on a
+/// note of it, MUTATE moves them from one to the next. The pitch the hand sets stays free.
+struct GenKey {
+	int root = 0, size = 0;  // size 0: no key, the pitch as drawn
+	int semis[16] = {};
+};
+inline bool tunedFam(int f) { return f == F_STAB || f == F_MBIRA || f == F_BELLS || f == F_GAMELAN || f == F_TANPURA || f == F_PLONK; }
+/// PITCH `pitch` of family `fam` on the nearest note of the key.
+inline float snapPitch(const GenKey& key, int fam, float pitch) {
+	const int base = static_cast<int>(std::lround(69.f + 12.f * std::log2(kFamBase[fam] / 440.f)));
+	const int m = static_cast<int>(std::lround(static_cast<float>(base) + pitch));
+	for (int i = 0; i <= 24; i++) {
+		const int n = m + (i & 1 ? (i + 1) / 2 : -(i / 2));
+		const int pc = ((n - key.root) % 12 + 12) % 12;
+		for (int k = 0; k < key.size && k < 16; k++)
+			if (key.semis[k] % 12 == pc) {
+				float p = static_cast<float>(n - base);
+				while (p > knob(K_PITCH).max)
+					p -= 12.f;
+				while (p < knob(K_PITCH).min)
+					p += 12.f;
+				return p;
+			}
+	}
+	return pitch;
+}
+inline void snapLayer(Sound& s, const GenKey& key) {
+	if (s.layer.on && tunedFam(s.layer.fam))
+		s.layer.trans = clampTrans(snapPitch(key, s.layer.fam, s.k[K_PITCH] + s.layer.trans) - s.k[K_PITCH]);
+}
+/// A pad just drawn, on the key (no SWEEP: it would only reach its note at the end).
+inline void tunePad(Sound& s, const GenKey* key) {
+	if (!key || key->size <= 0 || !s.on)
+		return;
+	if (tunedFam(s.fam)) {
+		s.k[K_PITCH] = snapPitch(*key, s.fam, s.k[K_PITCH]);
+		s.k[K_SWEEP] = 0.f;
+	}
+	if (s.layer.on && tunedFam(s.layer.fam))
+		s.layer.k[K_SWEEP] = 0.f;
+	snapLayer(s, *key);
+}
 /// One take of family `fam` in style `st`, column `col` (the pitch climbs with it).
 inline void drawSound(Sound& s, int fam, int st, int col, Rng& r) {
 	const Recipe& rc = recipe(fam);
@@ -615,6 +657,7 @@ inline void padFilterTake(Sound& s, int st, int row, core::genfilter::Dice& d) {
 }
 inline void genPadFilter(Sound& s, int st, int row, uint32_t seed) {
 	s.model = 0;
+	s.fenv = 0.f;  // (corr3) the ENV of the pad before goes with its model
 	core::genfilter::Dice d(seed ^ 0x50414446u);
 	if (d.chance(0.33f) && s.k[K_TONE] >= 0.45f)
 		padFilterTake(s, st, row, d);
@@ -646,7 +689,7 @@ inline void genPadBurst(Sound& s, int st, int row, uint32_t seed) {
 
 /// GEN: the pads (not the locked ones) in style `st` with dice `seed`. Each
 /// row keeps its role; each pad draws a family of it and its own recipe.
-inline void genKit(Kit& kit, int st, uint32_t seed) {
+inline void genKit(Kit& kit, int st, uint32_t seed, const GenKey* key = nullptr) {
 	for (int row = 0; row < kRows; row++) {
 		uint8_t fams[kCols];
 		rowFamilies(st, row, seed, fams);
@@ -657,6 +700,7 @@ inline void genKit(Kit& kit, int st, uint32_t seed) {
 				continue;
 			drawSound(s, fams[col], st, col, r);
 			genLayer(s, st, row, r);
+			tunePad(s, key);  // (corr3)
 			genPadFilter(s, st, row, r.next());
 			genPadBurst(s, st, row, seed ^ hash32(static_cast<uint32_t>(padOf(row, col)) + 0x4275u));
 		}
@@ -983,9 +1027,10 @@ inline void libertySeq(Seq& q, uint32_t seed, float amt) {
 }
 /// MUTATE pad `s` by `amount` (0..1). (lot 0812, A17) A SAMPLE pad is left
 /// alone, as GEN and DICE leave it (padKept): its take, START and SLICES stay.
-inline void mutateSound(Sound& s, float amount, Rng& r) {
+inline void mutateSound(Sound& s, float amount, Rng& r, const GenKey* key = nullptr) {
 	if (!s.on || s.lock || padKept(s))
 		return;
+	const float pitchWas = s.k[K_PITCH], sweepWas = s.k[K_SWEEP], sweepWasB = s.layer.k[K_SWEEP];
 	const float resoWas = s.k[K_RESO], fmWas = s.k[K_FM], fmWasB = s.layer.k[K_FM];
 	for (int k = 0; k < K_COUNT; k++) {
 		const KnobDef& d = knob(k);
@@ -1006,6 +1051,18 @@ inline void mutateSound(Sound& s, float amount, Rng& r) {
 				s.layer.k[k] = clampKnob(k, s.layer.k[k] + r.bi() * amount * 0.2f * (knob(k).max - knob(k).min));
 		if (tone2Tunes(s.layer.fam))
 			s.layer.k[K_FM] = fmWasB;
+	}
+	if (key && key->size > 0) {  // (corr3) the melodic ones stay on the key
+		if (tunedFam(s.fam)) {
+			s.k[K_SWEEP] = sweepWas;
+			if (s.k[K_PITCH] != pitchWas)
+				s.k[K_PITCH] = snapPitch(*key, s.fam, s.k[K_PITCH]);
+		}
+		if (s.layer.on && tunedFam(s.layer.fam)) {
+			s.layer.k[K_SWEEP] = sweepWasB;
+			if (s.k[K_PITCH] != pitchWas)
+				snapLayer(s, *key);
+		}
 	}
 }
 /// (corrfiltres, M1) MUTATE's: the MODEL of pad `pad` changes now and then (style `st`).
@@ -1035,17 +1092,17 @@ inline void mutatePadBurst(Sound& s, int pad, int st, float amount, uint32_t see
 			s.burst.gap = was.gap, s.burst.climb = was.climb;
 	}
 }
-inline void mutateKit(Kit& kit, float amount, uint32_t seed, int st = -1) {
+inline void mutateKit(Kit& kit, float amount, uint32_t seed, int st = -1, const GenKey* key = nullptr) {
 	Rng r(hash32(seed + 0x1D2Eu));
 	for (Sound& s : kit.pad)
-		mutateSound(s, amount, r);
+		mutateSound(s, amount, r, key);
 	for (int p = 0; p < kPads && st >= 0; p++) {
 		mutatePadFilter(kit.pad[p], p, st, amount, seed);
 		mutatePadBurst(kit.pad[p], p, st, amount, seed);
 	}
 }
 /// DICE: pad `pad` drawn again in one of the families of its row's role.
-inline void dicePad(Kit& kit, int pad, int st, uint32_t seed) {
+inline void dicePad(Kit& kit, int pad, int st, uint32_t seed, const GenKey* key = nullptr) {
 	Sound& s = kit.pad[pad < 0 ? 0 : (pad >= kPads ? kPads - 1 : pad)];
 	if (s.lock || padKept(s))
 		return;
@@ -1054,6 +1111,7 @@ inline void dicePad(Kit& kit, int pad, int st, uint32_t seed) {
 	int fam = pickFamily(pool, st, r);  // (lot 0812C) by the style's weights
 	drawSound(s, fam, st, colOf(pad), r);
 	genLayer(s, st, rowOf(pad), r);
+	tunePad(s, key);  // (corr3)
 	genPadFilter(s, st, rowOf(pad), r.next());
 	genPadBurst(s, st, rowOf(pad), seed ^ 0x4275u);
 }

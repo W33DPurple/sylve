@@ -1,0 +1,57 @@
+#! duree 170
+# CANOPÉE, SOUND 2 en solo dans un ENSEMBLE, puis une scène en 1 SOUND, puis une en MORPH : elle s'entend toujours.
+accueil 0
+bulle 0
+neuve
+bpm 140
+haut Canopee
+gen Canopee GOA 2
+attendre 300
+onglet 1 1
+jusqua 1 ENSEMB
++scene 0
+attendre 800
+-scene 0
++scene 1
+attendre 800
+-scene 1
+onglet 1 1
+jusqua 1 1 SOUND
++scene 1
+attendre 800
+-scene 1
++scene 2
+attendre 800
+-scene 2
+onglet 1 1
+jusqua 1 MORPH
++scene 2
+attendre 800
+-scene 2
+scene 0
+attendre 600
+Track
++Solo
+bas 1
+-Solo
+attendre 200
+ecran solo
+lecture 1
+mesures 2
+son
+mesures 2
+son
+attendu son Canopee -45 10
+dire VERDICT
+scene 1
+mesures 2
+son
+mesures 2
+son
+attendu son Canopee -45 10
+scene 2
+mesures 2
+son
+mesures 2
+son
+attendu son Canopee -45 10

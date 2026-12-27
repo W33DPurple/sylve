@@ -156,11 +156,9 @@ struct Sampler {
 		s.len = grabLen;
 		grabSlot = -1;
 	}
-	/// The slot for a take into a pad: `own` (the pad's, -1 = none) if any, else
-	/// one `used` does not mark, else the oldest.
+	/// The slot for a take into a pad: one `used` does not mark (the oldest of them),
+	/// else `own` (the pad's, -1 = none or played elsewhere too), else the oldest.
 	int pickSlot(int own, const bool used[kSmpSlots]) const {
-		if (own >= 0 && own < kSmpSlots)
-			return own;
 		int best = -1;
 		uint32_t oldest = 0xFFFFFFFFu;
 		for (int i = 0; i < kSmpSlots; i++)
@@ -170,6 +168,8 @@ struct Sampler {
 			}
 		if (best >= 0)
 			return best;
+		if (own >= 0 && own < kSmpSlots)
+			return own;
 		for (int i = 0; i < kSmpSlots; i++)
 			if (slot[i].stamp < oldest) {
 				oldest = slot[i].stamp;

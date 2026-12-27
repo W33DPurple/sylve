@@ -64,7 +64,7 @@ struct House {
 	float ph[2] = {}, sub = 0.f, inc[2] = {}, incSub = 0.f, start = 1.f, bright = 1.f, fall = 1.f;
 	float cStart = 0.f, cBright = 0.f, cFall = 0.f, organ = 1.f, piano = 0.f, click = 0.f, low = 0.f, fifth = 0.f, hard = 0.f, push = 1.f;
 	float keep = 1.f, wait = 0.f, held = 0.f, bits = 0.f;
-	int mip = 0;
+	int mip = 0, lift = 0;
 	Shot hammer;
 	bool struck = false;
 	void reset() {
@@ -72,6 +72,11 @@ struct House {
 		start = bright = fall = 1.f;
 		wait = held = 0.f;
 		struck = false;
+		lift = 0;
+	}
+	void strike() {  // while it rings: its three falls back at their top in 2 ms, no step
+		struck = false;
+		lift = 7;
 	}
 	void slow(const In& in) {
 		if (!struck) {
@@ -91,6 +96,17 @@ struct House {
 		cStart = std::exp(-quick / (0.085f * in.sr));
 		cBright = std::exp(-quick / ((0.10f + 0.45f * in.q[HARD]) * in.sr));
 		cFall = std::exp(-quick / (1.9f * in.sr));
+		if (lift > 0 && --lift == 0)
+			start = bright = fall = 1.f;
+		else if (lift > 0) {
+			auto rise = [&](float& x) {
+				x = x < 1e-3f ? 1e-3f : x;
+				return std::exp(-std::log(x) / (16.f * static_cast<float>(lift)));
+			};
+			cStart = rise(start);
+			cBright = rise(bright);
+			cFall = rise(fall);
+		}
 		const float b = clamp01(in.q[BLEND]);
 		organ = std::sqrt(1.f - b);
 		piano = std::sqrt(b);

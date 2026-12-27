@@ -3,7 +3,7 @@ The drums: eight tracks, one sound each, up to 128 steps.
 
 ## Start
 1. Click **KIT**, then **Kit + pattern**, and choose one. Press Space.
-2. Click a strip at the bottom right to choose a track. Its steps are in the large screen: click to write, click to erase.
+2. Click a strip at the bottom right to choose a track: the tabs and the large screen go to it. The screen is its steps: click to write, click to erase.
 3. Click **MUTATE** for a variation, **UNDO** to come back.
 
 ## The tabs
@@ -32,6 +32,7 @@ Listen: the ghost notes, the quiet hits between the loud ones.
 Then: right click on one of them, set its probability to 50 %. It will not always come.
 
 ## Good to know
+- Once there is a kit, **GEN** writes a new pattern and keeps the sounds. For new sounds too: in the **SEQ** tab, **Target** on ALL (click the word here: its page opens).
 - The tabs edit the track lit among the numbers **1** to **8** beside them. Clicking a strip does not change it: click its number too.
 - A track with no sound says NONE: choose its sound before its steps.
 - Shift + click writes a soft hit. Turn the wheel over a hit to set how loud it is.

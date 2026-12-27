@@ -38,12 +38,15 @@ struct Source {
 	float ph[kCopies] = {}, drift[kCopies] = {}, aim[kCopies] = {}, inc[kCopies] = {}, lvl[kCopies] = {1.f, 0.f, 0.f};
 	float env[kPartials] = {}, dec[kPartials] = {}, bash = 0.f, bashDec = 0.f, sweep = 0.f, sweepDec = 0.f;
 	float sm[5] = {}, smashNow = 1.f, sawNow = 1.f, norm = 1.f, wet = 0.f;
+	float decayOf = -1.f;  // the last Decay worked out
 	bool fresh = true;
 	int left = 0, wander = 0;
 	void setSampleRate(float s) {
 		sr = s;
 		isr = 1.f / s;
 		k = 1.f - std::exp(-1.f / (0.002f * s));
+		sweepDec = std::exp(-isr / 0.045f);
+		decayOf = -1.f;
 		duck.setSampleRate(s);
 		dc.setSampleRate(s);
 		reset();
@@ -104,11 +107,13 @@ struct Source {
 			lp[1].set(cut * isr, 0.7f);
 			wet += (f > 0.985f ? -0.02f : 0.02f);
 			wet = clampf(wet, 0.f, 1.f);
-			const float t = 0.03f * pow2(decay * 8.f);  // 30 ms .. 8 s
-			for (int i = 0; i < kPartials; i++)
-				dec[i] = decay > 0.97f ? 1.f : std::exp(-isr * (1.f + 0.6f * i) / t);
-			bashDec = std::exp(-isr / std::min(t, 0.6f));
-			sweepDec = std::exp(-isr / 0.045f);
+			if (decay != decayOf) {
+				decayOf = decay;
+				const float t = 0.03f * pow2(decay * 8.f);  // 30 ms .. 8 s
+				for (int i = 0; i < kPartials; i++)
+					dec[i] = decay > 0.97f ? 1.f : std::exp(-isr * (1.f + 0.6f * i) / t);
+				bashDec = std::exp(-isr / std::min(t, 0.6f));
+			}
 		}
 		bash *= bashDec;
 		sweep *= sweepDec;

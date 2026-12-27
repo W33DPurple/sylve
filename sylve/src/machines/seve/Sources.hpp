@@ -82,8 +82,8 @@ constexpr int kSteps = 8;    // the steps that are Rack params
 constexpr int kMaxSteps = 64;
 constexpr int kMoreSteps = kMaxSteps - kSteps;
 // (lot 0812H, modules) TURING after CURVE: no number moves.
-enum Type : uint8_t { T_LFO, T_FREE, T_ENV, T_RANDOM, T_FOLLOW, T_SEQ, T_CURVE, T_TURING, T_COMBO, T_WOGGLE, T_FRIENDS, T_DEJAVU, T_MUSE, T_SHIFT, T_GRID, kTypes };
-constexpr const char* kTypeNames[kTypes] = {"LFO", "FREE", "ENV", "RANDOM", "FOLLOW", "SEQ", "CURVE", "TURING", "COMBO", "WOGGLE", "FRIENDS", "DEJAVU", "MUSE", "SHIFT", "GRID"};
+enum Type : uint8_t { T_LFO, T_FREE, T_ENV, T_RANDOM, T_FOLLOW, T_SEQ, T_CURVE, T_TURING, T_COMBO, T_WOGGLE, T_FRIENDS, T_DEJAVU, T_MUSE, T_SHIFT, T_GRID, T_SLOPE, kTypes };
+constexpr const char* kTypeNames[kTypes] = {"LFO", "FREE", "ENV", "RANDOM", "FOLLOW", "SEQ", "CURVE", "TURING", "COMBO", "WOGGLE", "FRIENDS", "DEJAVU", "MUSE", "SHIFT", "GRID", "SLOPE"};
 /// The settings of a source (each a Rack param 0..1, OFFSET and the steps -1..1).
 enum Knob : uint8_t { K_TYPE, K_RATE, K_SHAPE, K_DEPTH, K_OFFSET, K_SMOOTH, K_PHASE, K_AUX, kKnobs };
 constexpr int kPerSource = kKnobs + kSteps;  // 16 params a source
@@ -259,6 +259,18 @@ inline int stageOf(float shape) {
 	const int i = 1 + static_cast<int>(shape * (kStages - 1) + 0.5f);
 	return i < 1 ? 1 : (i > kStages ? kStages : i);
 }
+/// (lot 6, effets) SLOPE: another source, its rises and its falls each at their own
+/// speed (RISE = RATE, FALL = SHAPE: the seconds of the whole travel, 0 = at once;
+/// FROM = PHASE), and MODE (AUX, tenths): that; its PEAKs, held for RISE, let down over
+/// FALL; MOVE, what is left of it once that is taken away (0 when it stays where it is);
+/// GATE, 1 while it is over that. Ref: ref/moteurs/slope/SOURCES.md.
+enum SlopeMode : uint8_t { SL_SLOPE, SL_PEAK, SL_MOVE, SL_GATE, kSlopes };
+constexpr const char* kSlopeNames[kSlopes] = {"SLOPE", "PEAK", "MOVE", "GATE"};
+inline int slopeOf(float aux) {
+	const int i = static_cast<int>(aux / kFollowStep + 0.5f);
+	return i < 0 || i >= kSlopes ? 0 : i;
+}
+inline float slopeSec(float v) { return v <= 0.005f ? 0.f : 0.005f * std::pow(4000.f, v > 1.f ? 1.f : v); }  // 5 ms .. 20 s
 /// GRID: sixteen steps; PATH: the two clocks; a snake (both clocks push it); there
 /// and back; the rows pushed by the columns too (a diagonal).
 constexpr int kGridSteps = 16;
@@ -340,14 +352,28 @@ struct Settings {
 	/// The steps a source has on its page: a SEQ's LENGTH, a GRID's sixteen.
 	int stepCount(int s) const { return type(s) == T_GRID ? kGridSteps : type(s) == T_MUSE ? static_cast<int>(muse::kSliders) : seqLen(s); }
 	/// The eight sliders of a MUSE; none set: a tune of its own.
-	void museTaps(int s, uint8_t* t) const {
-		static constexpr uint8_t kFirst[muse::kSliders] = {9, 11, 14, 6, 11, 14, 4, 0};
-		bool set_ = false;
+	static constexpr uint8_t kMuseFirst[muse::kSliders] = {9, 11, 14, 6, 11, 14, 4, 0};
+	bool museUnset(int s) const {
 		for (int i = 0; i < muse::kSliders; i++)
-			set_ = set_ || step(s, i) != 0.f;
+			if (step(s, i) != 0.f)
+				return false;
+		return true;
+	}
+	/// A slider as the screen shows it: the places that play (TUNE left out).
+	float shownStep(int s, int i) const {
+		return i < muse::kSliders && type(s) == T_MUSE && museUnset(s) ? museStepOf(kMuseFirst[i]) : stepAt(s, i);
+	}
+	/// Before a first slider is set: the others stay where they play.
+	void museSet(int s) {
+		if (type(s) == T_MUSE && museUnset(s))
+			for (int i = 0; i < muse::kSliders; i++)
+				step(s, i) = museStepOf(kMuseFirst[i]);
+	}
+	void museTaps(int s, uint8_t* t) const {
+		const bool set_ = !museUnset(s);
 		const int turn = museTuneOf(at(s, K_SHAPE));
 		for (int i = 0; i < muse::kSliders; i++) {
-			int k = set_ ? museTapOf(step(s, i)) : kFirst[i];
+			int k = set_ ? museTapOf(step(s, i)) : kMuseFirst[i];
 			if ((i == muse::W || i == muse::X) && k >= 9)
 				k = 9 + (k - 9 + turn) % 31;
 			t[i] = static_cast<uint8_t>(k);
@@ -594,6 +620,8 @@ struct Source {
 	int museAt = -1;          // the pulse it is at, in its loop
 	float shiftIn = 0.f, line[kStages] = {};  // SHIFT: what it reads, the values that went in
 	int lineAt = 0;
+	float slope = 0.f, slopeFor = 0.f, slopeUp = 0.f, slopeDown = 0.f, slopeR = -1.f, slopeF = -1.f;  // SLOPE: where it is, since when
+	bool slopeOver = false;
 	float xDepthAdd = 0.f;
 	bool xOn = false, xPrimed = false;
 	double xPos = 0.0, xTicks = 0.0;
@@ -1027,6 +1055,43 @@ struct Source {
 			default: return static_cast<float>(note) * (2.f / 15.f) - 1.f;
 		}
 	}
+	/// SLOPE.
+	float slopeTick(const Settings& st, int s, const World& w, bool entered) {
+		const float in = shiftIn, r = st.at(s, K_RATE), f = st.at(s, K_SHAPE);
+		if (r != slopeR || f != slopeF) {
+			slopeUp = slopeSec(r), slopeDown = slopeSec(f);
+			slopeR = r, slopeF = f;
+		}
+		if (entered) {
+			slope = in;
+			slopeFor = 0.f;
+			slopeOver = false;
+		}
+		const int mode = slopeOf(st.at(s, K_AUX));
+		auto most = [&](float sec) { return sec <= 0.f ? 4.f : 2.f * static_cast<float>(w.dt) / sec; };
+		if (mode == SL_PEAK) {
+			if (in >= slope) {
+				slope = in;
+				slopeFor = 0.f;
+			}
+			else if (slopeFor < slopeUp)
+				slopeFor += static_cast<float>(w.dt);
+			else
+				slope = std::max(in, slope - most(slopeDown));
+			return slope;
+		}
+		const float d = in - slope;
+		slope += d > 0.f ? std::min(d, most(slopeUp)) : std::max(d, -most(slopeDown));
+		if (mode == SL_MOVE) {
+			const float y = 2.f * (in - slope);
+			return y < -1.f ? -1.f : (y > 1.f ? 1.f : y);
+		}
+		if (mode == SL_GATE) {
+			slopeOver = in - slope > (slopeOver ? 0.01f : 0.04f);
+			return slopeOver ? 1.f : 0.f;
+		}
+		return slope;
+	}
 	/// GRID.
 	float gridTick(const Settings& st, int s, const World& w) {
 		double whole = 0.0;
@@ -1268,6 +1333,7 @@ struct Source {
 				seqPos = static_cast<float>(stageOf(shape) - 1);
 				break;
 			case T_GRID: raw = gridTick(st, s, w); break;
+			case T_SLOPE: raw = slopeTick(st, s, w, entered); break;
 			case T_FRIENDS:
 				if (entered)
 					curveFire = friendLed = false;
@@ -1331,7 +1397,7 @@ struct Engine {
 				o.comboA = a == s ? 0.f : (a < s ? was[a] : shown[a]);
 				o.comboB = b == s ? 0.f : (b < s ? was[b] : shown[b]);
 			}
-			if (st.type(s) == T_SHIFT) {
+			if (st.type(s) == T_SHIFT || st.type(s) == T_SLOPE) {
 				const int a = comboSourceOf(st.at(s, K_PHASE));
 				o.shiftIn = a == s ? 0.f : (a < s ? was[a] : shown[a]);
 			}

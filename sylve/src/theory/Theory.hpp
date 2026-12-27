@@ -439,6 +439,8 @@ inline int degreeFamily(const Scale& s, int degree) {
 
 /// Build a chord on scale degree `degree` (stacked thirds = every other
 /// scale step; chordSteps() for the scales that are not stacked), with a flavor. `octave` shifts the whole chord.
+/// The four rows of chords of a mood: CANOPEE's pads, the chords written with the mouse.
+inline constexpr ChordFlavor kChordRows[4] = {ChordFlavor::Basic, ChordFlavor::Wide, ChordFlavor::Seventh, ChordFlavor::Ninth};
 inline Chord buildChord(const Scale& s, int root, int degree, ChordFlavor flavor, int octave = 0) {
 	Chord c;
 	int base = 12 * octave;

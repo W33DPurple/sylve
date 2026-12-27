@@ -36,6 +36,9 @@
 #include "AppLinks.hpp"
 #ifdef PUSHRACK_APP
 #include "../core/AppSpot.hpp"
+#define APP_SPOTS , appcore::Spots
+#else
+#define APP_SPOTS
 #endif
 #include "Facade.hpp"
 #include "InsertMenu.hpp"
@@ -48,6 +51,8 @@
 #include "../core/PaintCache.hpp"  // (r4 perf) drawn into a framebuffer, again only when it changed
 #include "../core/ScenePages.hpp"  // (patterns32) the scene cells = the page of rack scenes shown
 
+#include <algorithm>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <string>
@@ -98,6 +103,7 @@ struct EditorConfig {
 	std::function<void(const core::EditCell&, float, char*, size_t)> format;
 	const EditorButton* buttons = nullptr;
 	int buttonCount = 0;
+	bool undoIsKey = false;  // UNDO and REDO are keys of the panel, not of this bar (ROSEE): the app's own bar shows them
 	/// The menu of an EB_MENU button `id`.
 	std::function<void(int id, ui::Menu*)> buttonMenu;
 	/// A label with its state ("OCT +1"); false = the button's own label.
@@ -220,24 +226,178 @@ struct ValueField : ui::TextField {
 
 #ifdef PUSHRACK_APP
 struct EditorWidget : widget::OpaqueWidget, appcore::Spots {
-	bool spot(const char* word, math::Rect& out) override {
-		math::Rect r;
-		for (int t = 0; t < core::TAB_COUNT; t++) {
-			const float tw = (box.size.x - kFollowW - tabsX()) / core::TAB_COUNT;
-			char name[24] = "";
-			if (table->tabs) table->tabs->tabName(t, name, sizeof(name));
-			if (tabOn(t) && std::string(name) == word)
-				r = math::Rect(Vec(tabsX() + t * tw, 0.f), Vec(tw - 2.f, kTabsH));
-		}
-		for (int i = 0, k = 0; i < cfg.buttonCount && k < barN; i++)
-			if (cfg.buttons[i].tab < 0) {
-				if (std::string(cfg.buttons[i].label) == word)
-					r = math::Rect(Vec(barEdge[k], kTabsH + kGap), Vec(barEdge[k + 1] - barEdge[k] - 2.f, kBarH));
-				k++;
-			}
+	math::Rect tabRect(int t) const {
+		const float tw = (box.size.x - kFollowW - tabsX()) / core::TAB_COUNT;
+		return t == core::kEditTabLive ? math::Rect(Vec(tabsX() - liveW(), 0.f), Vec(liveW() - 2.f, kTabsH)) : math::Rect(Vec(tabsX() + t * tw, 0.f), Vec(tw - 2.f, kTabsH));
+	}
+	bool onScreen(const math::Rect& r, math::Rect& out) {
 		out = math::Rect(getAbsoluteOffset(r.pos), r.size.mult(getAbsoluteZoom()));
 		return r.size.x > 0.f;
 	}
+	/// "SEQ tab": the tab SEQ. -1: not such a word, or not here.
+	int tabNamed(const char* word) const {
+		char name[24], is[24] = "";
+		if (tabWord(word, name, sizeof(name)))
+			for (int t = 0; t < core::TAB_COUNT; t++) {
+				if (table->tabs) table->tabs->tabName(t, is, sizeof(is));
+				if (tabOn(t) && same(is, name)) return t;
+			}
+		return -1;
+	}
+	bool spot(const char* word, math::Rect& out) override {
+		if (same(word, "#editor"))
+			return onScreen(box.zeroPos(), out);
+		math::Rect r;
+		if (const int t = tabNamed(word); t >= 0)
+			return onScreen(tabRect(t), out);
+		auto inBody = [&](const core::EditBox& b) { return math::Rect(Vec(b.x, b.y + bodyY()), Vec(b.w, b.h)); };
+		// What is shown now first: the buttons, the tabs, then the controls of the tab.
+		for (int i = 0, k = 0; i < cfg.buttonCount && k < barN; i++)
+			if (cfg.buttons[i].tab < 0) {
+				if (same(cfg.buttons[i].label, word))
+					r = math::Rect(Vec(barEdge[k], kTabsH + kGap), Vec(barEdge[k + 1] - barEdge[k] - 2.f, kBarH));
+				k++;
+			}
+		// "Source" written so is RECOLTE's control, "SOURCE" the tab.
+		for (int i = 0; i < placed.cells && r.size.x <= 0.f && std::any_of(word, word + std::strlen(word), [](char c) { return c >= 'a' && c <= 'z'; }); i++)
+			if (!liveTab() && !std::strcmp(live[i].cell.t.name, word))
+				r = inBody(placed.cell[i].box);
+		for (int t = 0; t < core::TAB_COUNT && r.size.x <= 0.f; t++) {
+			char name[24] = "";
+			if (table->tabs) table->tabs->tabName(t, name, sizeof(name));
+			if (tabOn(t) && same(name, word))
+				r = tabRect(t);
+		}
+		if (r.size.x <= 0.f && liveOn() && same(word, "LIVE"))
+			r = tabRect(core::kEditTabLive);
+		for (int i = 0, n = 0; i < cfg.buttonCount && r.size.x <= 0.f && placed.actions.w > 0.f; i++)
+			if (cfg.buttons[i].tab == tab) {
+				if (same(cfg.buttons[i].label, word))
+					r = inBody(tabButtonBox(n));
+				n++;
+			}
+		for (int i = 0; i < placed.cells && r.size.x <= 0.f; i++)
+			if (!liveTab() && same(live[i].cell.t.name, word))
+				r = inBody(placed.cell[i].box);
+		if (r.size.x <= 0.f && elements() > 1)
+			for (int e = 0; e < elements(); e++)
+				if (same(table->elementName[e], word))
+					r = math::Rect(Vec(e * elemW(), 0.f), Vec(elemW() - 1.f, kTabsH));
+		return onScreen(r, out);
+	}
+	bool elsewhere(const char* word, math::Rect& out, bool go) override {
+		int in = -1, page = -1;
+		if (const int t = tabNamed(word); t >= 0) {
+			if (go && t != tab)
+				setTab(t);
+			return onScreen(tabRect(t), out);
+		}
+		for (int i = 0; i < table->count && in < 0; i++)
+			if (same(table->c[i].t.name, word) && tabOn(table->c[i].t.tab))
+				in = table->c[i].t.tab, page = table->c[i].page;
+		for (int i = 0; i < cfg.buttonCount && in < 0; i++)
+			if (cfg.buttons[i].tab >= 0 && same(cfg.buttons[i].label, word) && tabOn(cfg.buttons[i].tab))
+				in = cfg.buttons[i].tab;
+		if (in < 0)
+			return false;
+		if (go) {
+			if (in != tab)
+				setTab(in);
+			const int perRow = std::max(1, static_cast<int>((box.size.x - 12.f + cfg.metrics.gapX) / (core::kEditCols * cfg.metrics.cellW + cfg.metrics.gapX)));
+			scroll = page > 0 && table->tabs ? table->tabs->subOf(page) / perRow : 99;
+		}
+		return onScreen(tabRect(in), out);
+	}
+	bool says(const char* word, std::string& out) override {
+		const bool all = same(word, "*");
+		auto text = [&](const core::EditCell& c, float v) {
+			char w[24] = "";
+			format(c, v, w, sizeof(w));
+			return std::string(w);
+		};
+		std::string seen;
+		for (int i = 0; i < table->count; i++) {
+			const core::EditCell& c = table->c[i];
+			if (!all) {
+				if (!same(c.t.name, word) || (c.t.prefix[0] && c.element != element))
+					continue;
+				return out = text(c, cfg.link ? cfg.link->shown(c.t.ref) : c.deflt()), true;
+			}
+			const int n = c.positions();
+			if (n < 2)
+				continue;
+			int bare = 0;
+			std::string list;
+			for (int k = 0; k < n; k++) {
+				const std::string w = text(c, c.t.min + static_cast<float>(k));
+				bare += !w.empty() && w.find_first_not_of("+-0123456789") == std::string::npos;
+				if (k < 6 || k == n - 1)
+					list += (k ? " " : "") + (k == n - 1 && k > 6 ? "... " + w : w);
+			}
+			char tabName[24] = "";
+			if (table->tabs)
+				table->tabs->tabName(c.t.tab, tabName, sizeof(tabName));
+			const std::string line = std::string(tabName) + " / " + c.t.name + " (" + std::to_string(n) + "): " + list + "\n";
+			if (bare > n / 2 && seen.find(line) == std::string::npos)
+				seen += line;
+		}
+		out = seen;
+		return true;
+	}
+	bool button(const char* word, bool press, std::string* tip) override {
+		for (int i = 0; i < cfg.buttonCount; i++)
+			if (cfg.buttons[i].tab < 0 && same(cfg.buttons[i].label, word)) {
+				if (press)
+					pressButton(i);
+				if (tip)
+					*tip = cfg.buttons[i].tip ? cfg.buttons[i].tip : "";
+				return true;
+			}
+		if (const bool redo = same(word, "REDO"); cfg.undoIsKey && cfg.link && (redo || same(word, "UNDO"))) {
+			if (press)
+				cfg.link->undo(redo);
+			if (tip)
+				*tip = redo ? "Redo" : "Undo";
+			return true;
+		}
+		return false;
+	}
+	bool pages(int& now, int& all) override {
+		now = placed.scroll, all = placed.rows - placed.rowsShown + 1;
+		return placed.scrolls();
+	}
+	void pageBy(int by) override {
+		const int all = placed.rows - placed.rowsShown + 1;
+		if (all > 1)
+			scroll = ((placed.scroll + by) % all + all) % all;
+	}
+	int grip() const override {
+		return (hover >= 0 && hover < placed.cells && live[hover].cell.kind == core::EK_KNOB && live[hover].target != T_TEXT) || hoverHit.what == 6 ? 1 : 0;
+	}
+	/// What the mouse is on, in words: the tabs, the elements, the arrows (the controls and the buttons have their own).
+	std::string hitTip(int what, int index) const {
+		char n[24] = "";
+		switch (what) {
+			case 1: return string::f("%s: what the controls below change", index >= 0 && index < core::kEditElementsMax ? table->elementName[index] : "");
+			case 2: {
+				if (!table->tabs || !tabOn(index))
+					return "";
+				table->tabs->tabName(index, n, sizeof(n));
+				const bool here = index == tab;
+				if (here && placed.scrolls())
+					return string::f("%s, page %d of %d\nclick again = the next page, wheel below = the pages", n, placed.scroll + 1, placed.rows - placed.rowsShown + 1);
+				return std::string(n) + (here ? ": the page shown" : "\nclick = this page, wheel = from page to page");
+			}
+			case 3: return string::f("The panel follows the page the Push shows: %s\nclick = change", cfg.link && cfg.link->follow.load() ? "yes" : "no");
+			case 4: return index >= 0 && index < cfg.buttonCount && !cfg.buttons[index].tip ? std::string(cfg.buttons[index].label) : "";
+			case 6: return "Drag the points";
+			case 7: return index < 0 ? "Page before" : "Next page";
+			case 8: return "Click = done with this step";
+			case 9: return "LIVE: eight controls to play with\nright click on one = choose what it turns";
+			default: return "";
+		}
+	}
+	appcore::Tip hoverTip;
 #else
 struct EditorWidget : widget::OpaqueWidget {
 #endif
@@ -268,6 +428,7 @@ struct EditorWidget : widget::OpaqueWidget {
 	Live live[core::EditPlaced::kMaxCells];
 	char shownText[core::EditPlaced::kMaxCells][24] = {};
 	uint32_t textHash = 0;
+	int wordsIn = 0, wordsSerial = 0;  // the words asked again now and then (Core's key moves a name)
 
 	// The LIVE tab: the eight encoders of Note, big (cell n = LIVE n). A cell
 	// of the editor when it turns one (the same ask as its tab), else turned
@@ -314,6 +475,12 @@ struct EditorWidget : widget::OpaqueWidget {
 	int hoverButton = -1;  // (accueil) a button: its tooltip says what it does
 	float dragNorm = 0.f, dragAcc = 0.f;
 	int gesture = 0;
+	int dragKey = 0;           // the setting (or the view) taken: cellKey(), viewKey()
+	float viewAt[4] = {};      // the settings of the view dragged, as asked (0..1)
+	uint8_t viewMoved = 0;     // which of them this drag moved
+	int wheelKey = 0;          // the last notch of the wheel: its setting, when, the value asked
+	double wheelTime = -1.0;
+	float wheelValue = 0.f;
 	ui::Tooltip* tip = nullptr;
 	int tipCell = -2;
 
@@ -394,10 +561,14 @@ struct EditorWidget : widget::OpaqueWidget {
 	uint32_t paintSignature() const {
 		core::PaintSig g;
 		g.add(textHash);
+		g.addInt(wordsSerial);
 		g.addInt(tab), g.addInt(element), g.addInt(scroll);
 		g.addInt(hover), g.addInt(pressed), g.addInt(dragCell), g.addInt(dragView), g.addInt(dragHandle);
 		g.addInt(placed.cells), g.addInt(placed.sections), g.addInt(placed.views), g.addInt(placed.rows);
 		g.addBool(coreFx), g.addBool(liveTab());
+#ifdef PUSHRACK_APP
+		g.addInt(hoverHit.what == 7 ? hoverHit.index : 0), g.addInt(placed.rowsShown);
+#endif
 		g.addFloat(box.size.x), g.addFloat(box.size.y);
 		for (int i = 0; i < placed.cells; i++) {
 			g.addBool(live[i].modulated);
@@ -481,6 +652,9 @@ struct EditorWidget : widget::OpaqueWidget {
 			cfg.format(c, v, out, size);
 		else
 			core::editPlainText(c, v, out, size);
+		if (c.t.stepped && c.t.min == 0.f && c.t.max == 1.f)  // a switch the machine wrote as a number
+			if (const char* n = out + (*out == '+'); (*n == '0' || *n == '1') && !n[1])
+				std::snprintf(out, size, "%s", *n == '1' ? "ON" : "OFF");
 	}
 
 	/// What placed cell `i` is now.
@@ -576,6 +750,15 @@ struct EditorWidget : widget::OpaqueWidget {
 				c.def = 1.f;
 				l.value = st.editMix();
 			}
+			else if (slot == -1 && st.edit) {  // slot B shown: its BAND, not the POSITION of both
+				l.slot = core::kInsertBandB;
+				c.t.ref = core::kInsertBandB;
+				c.kind = core::EK_KNOB;
+				c.turned = true;
+				c.t.stepped = true;
+				c.t.max = static_cast<float>(core::band::kWalk - 1);
+				l.value = static_cast<float>(core::band::walkOf(st.bandMode(), st.bandHz, st.bandOct));
+			}
 			else if (slot == -1) {
 				c.kind = core::EK_SWITCH;
 				c.t.stepped = true;
@@ -659,7 +842,13 @@ struct EditorWidget : widget::OpaqueWidget {
 			if (l.slot == -2)
 				std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(v * 100.f)));
 			else if (l.slot == -1)
-				std::snprintf(out, size, "%s", v >= 0.5f ? "POST" : "PRE");
+				std::snprintf(out, size, "%s%s", v >= 0.5f ? "POST" : "PRE", st.slideOff() ? " cut" : "");
+			else if (l.slot == core::kInsertBandB) {
+				int m = 0;
+				float hz = 1000.f, oct = 2.f;
+				core::band::fromWalk(static_cast<int>(std::lround(v)), m, hz, oct);
+				core::band::text(m, hz, oct, out, size);
+			}
 			else if (l.slot == core::kInsertSlotAB)  // (v2)
 				std::snprintf(out, size, "%s", v >= 0.5f ? "B" : "A");
 			else
@@ -679,6 +868,21 @@ struct EditorWidget : widget::OpaqueWidget {
 
 	// --- asking --------------------------------------------------------------------------
 	int newGesture() { return core::kEditGestureBase + (++gesture & 0xFFFF); }
+	/// The setting a cell shows (its place on the screen may show another one a frame later).
+	int cellKey(const Live& l) const {
+		const int ref = l.target == T_TABLE ? l.cell.t.ref + 1 : ((l.cell.page & 0xFF) << 5) + ((l.slot + 4) & 0x1F);
+		return (l.target << 25) | ((ref & 0x1FFF) << 12) | ((element & 0xF) << 8) | ((lockStep() + 1) & 0xFF);
+	}
+	int viewKey(int v) const { return ((placed.view[v].index * 64 + element) << 8) + ((lockStep() + 1) & 0xFF); }
+	/// The mouse lets go of what it holds: the place shows another setting.
+	void dropDrag() {
+		if (dragCell < 0 && dragView < 0)
+			return;
+		APP->window->cursorUnlock();
+		if (cfg.link)
+			cfg.link->end(core::kEditGestureBase + (gesture & 0xFFFF));
+		dragCell = dragView = -1;
+	}
 	void send(const Live& l, float v, int g) {
 		if (!cfg.link)
 			return;
@@ -885,6 +1089,9 @@ struct EditorWidget : widget::OpaqueWidget {
 	struct Hit {
 		int what = 0, index = -1;
 	};
+#ifdef PUSHRACK_APP
+	Hit hoverHit;
+#endif
 	Hit hitAt(Vec p) const {
 		Hit h;
 		if (p.y < kTabsH) {
@@ -1038,7 +1245,16 @@ struct EditorWidget : widget::OpaqueWidget {
 #endif
 		switch (h.what) {
 			case 1: setElement(h.index); break;
+#ifdef PUSHRACK_APP
+			case 2:
+				if (h.index == tab)
+					pageBy(1);
+				else
+					setTab(h.index);
+				break;
+#else
 			case 2: setTab(h.index); break;
+#endif
 			case 9: setTab(core::kEditTabLive); break;
 			case 3:
 				if (cfg.link)
@@ -1053,6 +1269,7 @@ struct EditorWidget : widget::OpaqueWidget {
 			case 5: {
 				pressed = h.index;
 				const Live& l = live[h.index];
+				dragKey = cellKey(l);
 #ifdef PUSHRACK_APP
 				if (linkPress(h.index, e.pos))
 					break;
@@ -1081,6 +1298,8 @@ struct EditorWidget : widget::OpaqueWidget {
 			case 6: {
 				dragView = h.index;
 				dragHandle = viewHandle(h.index, Vec(e.pos.x, e.pos.y - bodyY()));
+				dragKey = viewKey(h.index);
+				viewMoved = 0;
 				gesture = gesture + 1;
 				break;
 			}
@@ -1095,9 +1314,21 @@ struct EditorWidget : widget::OpaqueWidget {
 			APP->window->cursorLock();
 #endif
 	}
+#ifdef PUSHRACK_APP
+	/// The mouse turns cell `l` to `v`: a LEARN of the window (app/ui/Xl.inl) wants to know which.
+	void turnSeen(const Live& l, float v) const {
+		if (l.target != T_TABLE || v == l.value)
+			return;
+		AppLinks& a = AppLinks::get();
+		a.turned = cfg.mods && cfg.mods->valid(l.cell.mod) ? cfg.mods->t[l.cell.mod].autoId : -1;
+		a.turns++;
+	}
+#endif
 	void onDragMove(const DragMoveEvent& e) override {
 		if (e.button != GLFW_MOUSE_BUTTON_LEFT)
 			return;
+		if (e.mouseDelta.x == 0.f && e.mouseDelta.y == 0.f)
+			return;  // sent at each frame while the button is held: a click alone writes nothing
 		bool fine = (APP->window->getMods() & RACK_MOD_MASK) == GLFW_MOD_SHIFT;
 		int g = core::kEditGestureBase + (gesture & 0xFFFF);
 #ifdef PUSHRACK_APP
@@ -1130,6 +1361,9 @@ struct EditorWidget : widget::OpaqueWidget {
 				if (steps != 0) {
 					dragAcc -= steps * (fine ? 24.f : 8.f);
 					float v = l.cell.clamp(std::lround(l.value) + static_cast<float>(steps));
+#ifdef PUSHRACK_APP
+					turnSeen(l, v);
+#endif
 					live[dragCell].value = v;
 					send(l, v, g);
 				}
@@ -1138,6 +1372,9 @@ struct EditorWidget : widget::OpaqueWidget {
 				dragNorm += -e.mouseDelta.y / (fine ? 1500.f : 150.f);
 				dragNorm = dragNorm < 0.f ? 0.f : (dragNorm > 1.f ? 1.f : dragNorm);
 				float v = l.cell.denorm(dragNorm);
+#ifdef PUSHRACK_APP
+				turnSeen(l, v);
+#endif
 				live[dragCell].value = v;
 				send(l, v, g);
 			}
@@ -1164,7 +1401,15 @@ struct EditorWidget : widget::OpaqueWidget {
 	}
 	void onDoubleClick(const DoubleClickEvent& e) override {
 		if (pressed >= 0 && pressed < placed.cells && live[pressed].cell.kind == core::EK_KNOB && live[pressed].target != T_TEXT && live[pressed].target != T_LIVE) {
-			sendOnce(live[pressed], live[pressed].cell.deflt());
+			const float v = live[pressed].cell.deflt();
+			if (dragCell == pressed) {  // held by the second press: the drag goes on from the default, one gesture
+				send(live[pressed], v, core::kEditGestureBase + (gesture & 0xFFFF));
+				dragNorm = live[pressed].cell.norm(v);
+				dragAcc = 0.f;
+				live[pressed].value = v;
+			}
+			else
+				sendOnce(live[pressed], v);
 			e.consume(this);
 		}
 	}
@@ -1189,10 +1434,17 @@ struct EditorWidget : widget::OpaqueWidget {
 				e.consume(this);
 				return;
 			}
-			float v = l.cell.t.stepped ? l.value + d : l.value + d * (l.cell.t.max - l.cell.t.min) * (fine ? 0.001f : 0.01f);
-			// One gesture a cell: a second without a notch ends it (the Undo's own rule).
-			send(l, v, core::kEditGestureBase + 0x10000 + h.index);
-			live[h.index].value = l.cell.clamp(v);
+			// A quick notch starts from the last one: a machine publishes 30 times a second.
+			const int key = cellKey(l);
+			const double now = system::getTime();
+			const float from = key == wheelKey && now - wheelTime < 0.2 ? wheelValue : l.value;
+			float v = l.cell.t.stepped ? from + d : from + d * (l.cell.t.max - l.cell.t.min) * (fine ? 0.001f : 0.01f);
+			// One gesture a setting: a second without a notch ends it (the Undo's own rule).
+			send(l, v, 0x20000000 | key);
+			wheelKey = key;
+			wheelTime = now;
+			wheelValue = l.cell.clamp(v);
+			live[h.index].value = wheelValue;
 			e.consume(this);
 		}
 		else if (h.what == 2 || h.what == 1) {
@@ -1217,11 +1469,19 @@ struct EditorWidget : widget::OpaqueWidget {
 		Hit h = hitAt(e.pos);
 		hover = h.what == 5 ? h.index : -1;
 		hoverButton = h.what == 4 ? h.index : -1;
+#ifdef PUSHRACK_APP
+		hoverHit = h;
+		hoverTip.say(h.what == 5 ? "" : hitTip(h.what, h.index));
+#endif
 		OpaqueWidget::onHover(e);
 	}
 	void onLeave(const LeaveEvent& e) override {
 		hover = hoverButton = -1;
 		dropTip();
+#ifdef PUSHRACK_APP
+		hoverHit = Hit();
+		hoverTip.say("");
+#endif
 		OpaqueWidget::onLeave(e);
 	}
 	static constexpr int kTipButton = 1000;  // tipCell: a button
@@ -1247,6 +1507,8 @@ struct EditorWidget : widget::OpaqueWidget {
 	}
 
 	// --- the views --------------------------------------------------------------------------
+	/// Handle `k` of view `v` sets something (FORET's FILTER ENV has no decay, no sustain).
+	bool handleOn(int v, int k) const { return table->v[placed.view[v].index].kind != core::EV_ADSR || k != 1 || viewCell(v, 1) || viewCell(v, 2); }
 	/// The handle of view `v` near `p` (body coordinates).
 	int viewHandle(int v, Vec p) const {
 		Vec pts[4];
@@ -1255,7 +1517,7 @@ struct EditorWidget : widget::OpaqueWidget {
 		float bd = 1e9f;
 		for (int k = 0; k < n; k++) {
 			float d = pts[k].minus(p).norm();
-			if (d < bd) {
+			if (d < bd && handleOn(v, k)) {
 				bd = d;
 				best = k;
 			}
@@ -1268,7 +1530,12 @@ struct EditorWidget : widget::OpaqueWidget {
 	}
 	float viewNorm(int v, int k, float dflt = 0.f) const {
 		const core::EditCell* c = viewCell(v, k);
-		return c ? c->norm(value(c->t.ref)) : dflt;
+		if (!c)
+			return dflt;
+		if (v == dragView && ((viewMoved >> k) & 1))
+			return viewAt[k];  // what the hand asked
+		float x = 0.f;
+		return c->norm(lockStep() >= 0 && cfg.link->lockOf(c->t.ref, x) ? x : value(c->t.ref));
 	}
 	core::EditBox viewInner(int v) const {
 		core::EditBox b = placed.view[v].box;
@@ -1305,12 +1572,15 @@ struct EditorWidget : widget::OpaqueWidget {
 	}
 	void viewSet(int v, int k, float dn, int g) {
 		const core::EditCell* c = viewCell(v, k);
-		if (!c)
+		if (!c || dn == 0.f)
 			return;
 		Live l;
 		l.cell = *c;
 		l.target = T_TABLE;
-		send(l, c->denorm(c->norm(value(c->t.ref)) + dn), g);
+		const float at = viewNorm(v, k) + dn;
+		viewAt[k] = at < 0.f ? 0.f : (at > 1.f ? 1.f : at);
+		viewMoved |= 1 << k;
+		send(l, c->denorm(viewAt[k]), g);
 	}
 	void viewDrag(int v, int handle, Vec delta, bool fine, int g) {
 		if (v < 0 || v >= placed.views || handle < 0)
@@ -1324,19 +1594,19 @@ struct EditorWidget : widget::OpaqueWidget {
 			if (handle == 0)
 				viewSet(v, 0, dx / q, g);
 			else if (handle == 1) {
-				viewSet(v, 1, dx / q, g + 0x100);
-				viewSet(v, 2, -dy / b.h, g + 0x200);
+				viewSet(v, 1, dx / q, g);  // one gesture: the two settings under one Undo
+				viewSet(v, 2, -dy / b.h, g);
 			}
 			else
 				viewSet(v, 3, dx / q, g);
 		}
 		else if (w.kind == core::EV_FILTER) {
 			viewSet(v, 0, dx / b.w, g);
-			viewSet(v, 1, -dy / (0.5f * b.h), g + 0x100);
+			viewSet(v, 1, -dy / (0.5f * b.h), g);
 		}
 		else {
 			viewSet(v, 0, dx / (0.8f * b.w), g);
-			viewSet(v, 2, -dy / (0.5f * b.h), g + 0x100);
+			viewSet(v, 2, -dy / (0.5f * b.h), g);
 		}
 	}
 
@@ -1350,12 +1620,30 @@ struct EditorWidget : widget::OpaqueWidget {
 			restyled = true;
 		}
 		rebuild();
+		// (relecture) A machine that is not on the screen: its page waits (the table stays
+		// built, the LINKS page reads it), only its messages go out.
+		if (app::ModuleWidget* mw = getAncestorOfType<app::ModuleWidget>(); mw && !mw->visible) {
+#ifdef PUSHRACK_APP
+			if (cfg.link && cfg.link->says.load(std::memory_order_relaxed))
+				if (const char* s = cfg.link->says.exchange(nullptr, std::memory_order_acq_rel); s && AppLinks::get().say)
+					AppLinks::get().say(s);
+#endif
+			dropDrag();
+			dropTip();
+			hover = hoverButton = -1;
+			return;
+		}
 		coreFx = inst && inst->sendDuckPage() > 0;  // (fx2) CORE FX at the end of FX
 		if (cfg.link) {
 			int t = cfg.link->panelTab.load(std::memory_order_relaxed);
 			if (t >= 0 && t != tab && (tabOn(t) || (t == core::kEditTabLive && liveOn())))
 				tab = t;
 			element = cfg.link->panelElement.load(std::memory_order_relaxed);
+#ifdef PUSHRACK_APP
+			if (cfg.link->says.load(std::memory_order_relaxed))
+				if (const char* s = cfg.link->says.exchange(nullptr, std::memory_order_acq_rel); s && AppLinks::get().say)
+					AppLinks::get().say(s);
+#endif
 			if (cfg.link->follow.load(std::memory_order_relaxed) && table->tabs) {
 				int page = cfg.link->pushPage.load(std::memory_order_relaxed);
 				int pt = core::editorPushTab(*table->tabs, page);
@@ -1398,13 +1686,32 @@ struct EditorWidget : widget::OpaqueWidget {
 				live[i].value = keep;
 			uint32_t bits;
 			std::memcpy(&bits, &live[i].value, sizeof(bits));
-			h = (h ^ bits ^ static_cast<uint32_t>(live[i].locked) ^ (static_cast<uint32_t>(live[i].text[0]) << 8)) * 16777619u;
-			h = (h ^ static_cast<uint32_t>(live[i].text[1] + 31 * live[i].text[2])) * 16777619u;
+			h = (h ^ bits ^ static_cast<uint32_t>(live[i].locked)) * 16777619u;
+			for (const char* t = live[i].text; *t; t++)
+				h = (h ^ static_cast<uint8_t>(*t)) * 16777619u;
 		}
-		if (h != textHash) {
+		// The place held shows another setting now (the Push changed the tab or the track).
+		if ((dragCell >= 0 && (dragCell >= placed.cells || cellKey(live[dragCell]) != dragKey))
+		    || (dragView >= 0 && (dragView >= placed.views || viewKey(dragView) != dragKey)))
+			dropDrag();
+#ifdef PUSHRACK_APP
+		if (linkCell >= 0 && (linkCell >= placed.cells || cellKey(live[linkCell]) != dragKey)) {
+			APP->window->cursorUnlock();
+			linkCell = -1;
+		}
+#endif
+		// Twice a second even if no value moved: the key of Core changes a word (TUNE of FORET).
+		if (h != textHash || --wordsIn <= 0) {
 			textHash = h;
-			for (int i = 0; i < placed.cells; i++)
-				words(live[i], live[i].value, shownText[i], sizeof(shownText[i]));
+			wordsIn = 20;
+			for (int i = 0; i < placed.cells; i++) {
+				char w[sizeof(shownText[0])] = {};
+				words(live[i], live[i].value, w, sizeof(w));
+				if (std::strcmp(w, shownText[i])) {
+					std::memcpy(shownText[i], w, sizeof(w));
+					wordsSerial++;
+				}
+			}
 		}
 		// The tooltip: the whole name and the value.
 		const int tipOf = hover >= 0 ? hover : hoverButton >= 0 ? kTipButton + hoverButton : -1;
@@ -1688,7 +1995,8 @@ struct EditorWidget : widget::OpaqueWidget {
 			nvgStrokeWidth(vg, 1.5f);
 			nvgStroke(vg);
 			for (int k = 0; k < n; k++)
-				editor_detail::box(vg, p[k].x - 2.5f, p[k].y - 2.5f, 5.f, 5.f, cfg.ink, 2.5f);
+				if (handleOn(v, k))
+					editor_detail::box(vg, p[k].x - 2.5f, p[k].y - 2.5f, 5.f, 5.f, cfg.ink, 2.5f);
 		}
 		else if (w.kind == core::EV_FILTER) {
 			float c = viewNorm(v, 0), r = viewNorm(v, 1);
@@ -1812,13 +2120,17 @@ struct EditorWidget : widget::OpaqueWidget {
 				nvgStrokeWidth(vg, 0.8f);
 				nvgStroke(vg);
 			}
-			char name[12];
+			char name[24];
 			if (table->tabs)  // (2026-11-05) the machine's own names (ECORCE)
 				table->tabs->tabName(t, name, sizeof(name));
 			else if (t == core::TAB_PLUS)
 				std::snprintf(name, sizeof(name), "+");
 			else
 				std::snprintf(name, sizeof(name), "%s", core::kTabNames[t]);
+#ifdef PUSHRACK_APP
+			if (on && placed.scrolls())
+				std::snprintf(name + std::strlen(name), sizeof(name) - std::strlen(name), " %d/%d", placed.scroll + 1, placed.rows - placed.rowsShown + 1);
+#endif
 			editor_detail::fit(vg, Vec(tx + t * tw + tw / 2.f - 1.f, kTabsH / 2.f + 0.5f), name, tw - 4.f, core::kEditFont, core::kEditFontMin,
 			                   on ? cfg.bg : (active ? cfg.ink : editor_detail::alpha(cfg.dim, 0.45f)));
 		}
@@ -1901,6 +2213,20 @@ struct EditorWidget : widget::OpaqueWidget {
 			float x = box.size.x - 9.f;
 			text(vg, Vec(x + 4.f, 6.f), "^", 8.f, placed.scroll > 0 ? cfg.ink : cfg.off);
 			text(vg, Vec(x + 4.f, bodyH() - 6.f), "v", 8.f, placed.scroll < placed.rows - placed.rowsShown ? cfg.ink : cfg.off);
+#ifdef PUSHRACK_APP
+			for (int up = 0; up < 2; up++) {  // the two halves of the column are its buttons
+				const bool lit = hoverHit.what == 7 && (hoverHit.index < 0) == (up == 1), can = up ? placed.scroll > 0 : placed.scroll < placed.rows - placed.rowsShown;
+				const float y0 = up ? 0.f : bodyH() / 2.f + 6.f, hh = bodyH() / 2.f - 6.f, cy = up ? 10.f : bodyH() - 10.f, d = up ? 1.f : -1.f;
+				editor_detail::box(vg, x - 1.f, y0, 10.f, hh, editor_detail::alpha(can ? hue : cfg.off, lit && can ? 0.9f : 0.35f), 2.f);
+				nvgBeginPath(vg);
+				nvgMoveTo(vg, x + 1.f, cy + 2.5f * d);
+				nvgLineTo(vg, x + 4.f, cy - 2.5f * d);
+				nvgLineTo(vg, x + 7.f, cy + 2.5f * d);
+				nvgStrokeWidth(vg, 1.6f);
+				nvgStrokeColor(vg, can ? cfg.ink : cfg.dim);
+				nvgStroke(vg);
+			}
+#endif
 			char r[8];
 			std::snprintf(r, sizeof(r), "%d/%d", placed.scroll + 1, placed.rows - placed.rowsShown + 1);
 			editor_detail::fit(vg, Vec(x + 4.f, bodyH() / 2.f), r, 12.f, core::kEditFontNote, core::kEditFontMin, cfg.dim);
@@ -1931,7 +2257,30 @@ inline EditorWidget* addEditor(ModuleWidget* w, const EditorConfig& cfg, Vec pos
 /// the menu (go, now, store as the hold, replace, clear, the scene that plays copied there). Only asks (EditorLink::scene); the machine draws them.
 /// (patterns32) The eight cells are the page of rack scenes shown (Push Core,
 /// Shift + Up / Down on the Session page): cell 3 on page B asks scene B3.
+#ifdef PUSHRACK_APP
+struct EditorScenes : widget::OpaqueWidget, appcore::Spots {
+	bool spot(const char* word, math::Rect& out) override {
+		for (int i = 0; i < count; i++)
+			if (same(session::sceneTag(session::buttonPattern(i)), word)) {
+				const math::Rect r(Vec(x0 + i * pitch, 0.f), Vec(pitch - 1.f, box.size.y));
+				out = math::Rect(getAbsoluteOffset(r.pos), r.size.mult(getAbsoluteZoom()));
+				return true;
+			}
+		return false;
+	}
+	appcore::Tip hoverTip;
+	void onHover(const HoverEvent& e) override {
+		const int i = at(e.pos);
+		hoverTip.say(i < 0 ? "" : string::f("Scene %s\nclick = there at the next bar, Shift + click = now\nhold = keep what plays there, right click = the rest", session::sceneTag(session::buttonPattern(i))));
+		OpaqueWidget::onHover(e);
+	}
+	void onLeave(const LeaveEvent& e) override {
+		hoverTip.say("");
+		OpaqueWidget::onLeave(e);
+	}
+#else
 struct EditorScenes : widget::OpaqueWidget {
+#endif
 	core::EditorLink* link = nullptr;
 	float x0 = 0.f, pitch = 19.f;  // the first cell, the step between two (local)
 	int count = 8;

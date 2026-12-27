@@ -1785,6 +1785,7 @@ struct Core {
 		uint8_t mute, solo;
 		core::SceneChain<kSlots> sceneChain;  // (2026-11-04) the table (the counter is not taken back)
 		int cur;
+		int64_t origin;  // (corr3) where its passes started
 		bool playOn;
 		core::ModAssign mod;  // the assignable jacks (not in the scenes nor the bank)
 		core::LiveAssign live;  // the LIVE page (core/Live.hpp): the same
@@ -1904,6 +1905,7 @@ struct Core {
 	// STEP RECORD (Record with the clock stopped, in Clip).
 	bool stepRec = false, stepRecKept = false;
 	core::RecTaps recTaps;  // (2026-11-04) STEP REC: Delete alone = rest, Duplicate alone = tie
+	push::NotePlaces places;  // (clavier) the pads that hold a note of a MIDI keyboard
 
 	// Clip (the steps).
 	int page = 0;             // 32 steps a page
@@ -2144,6 +2146,7 @@ struct Core {
 		s.mute = mute;
 		s.solo = solo;
 		s.cur = cur;
+		s.origin = origin;
 		s.playOn = playOn;
 		s.flow = flowLoop[cur][0];
 		s.flowStamp = flowStamp;
@@ -2192,6 +2195,8 @@ struct Core {
 			p[P_ENERGY] = energyNow;
 		vowelBase = s.vowel;
 		sing = s.sing;
+		if (s.cur != cur || s.slot[s.cur].offset != slot[cur].offset)
+			origin = s.origin;  // (corr3) another scene, or a take's own start: the passes where they were
 		for (int i = 0; i < kSlots; i++) {
 			slot[i] = s.slot[i];
 			slot[i].fit();
@@ -2361,6 +2366,18 @@ struct Core {
 		return handHas[s] && slot[s] == handSlot[s] && slotRate[s] == handRate[s] && std::strcmp(slotName[s], handName[s]) == 0
 		       && (!sceneHas[s] || std::memcmp(sceneP[s], handP[s], sizeof(handP[s])) == 0);
 	}
+	/// (corr3) The phrase that plays was replaced (GEN, a paste, a reload); `raw`, `loop` = the offset and the loop of
+	/// the one before. Another offset (a take keeps where its first note fell): its passes from the bar, then its own.
+	void offsetFrom(int raw, int loop) {
+		const Phrase& ph = slot[cur];
+		if (ph.offset == raw)
+			return;
+		const int L = ph.loopTicks();
+		int64_t base = origin - (loop > 0 ? raw % loop : 0);
+		if (!core::meter::isBarLine(base))
+			base = core::meter::barStart(origin);
+		origin = base + (L > 0 ? ph.offset % L : 0);
+	}
 	/// (2026-11-05) Select + scene button (and Instrument::reloadStoredScene):
 	/// scene `s` as it was stored by hand, what AUTO STORE kept since dropped;
 	/// one entry of Undo ("S3 RELOADED"). The scene that plays: at once, from
@@ -2374,8 +2391,11 @@ struct Core {
 			return false;
 		}
 		keep("scene reloaded");
+		const int offWas = slot[s].offset, loopWas = slot[s].loopTicks();
 		slot[s] = handSlot[s];
 		slot[s].fit();
+		if (s == cur)
+			offsetFrom(offWas, loopWas);
 		std::memcpy(sceneP[s], handP[s], sizeof(sceneP[s]));
 		sceneHas[s] = true;
 		slotRate[s] = handRate[s];
@@ -2393,11 +2413,12 @@ struct Core {
 			sayf("%s RELOADED", session::sceneTag(s));
 			return true;
 		}
-		if (!w.running || !playOn || !sounds()) {
-			switchTo(s, w.running ? w.tick : 0, false, false);  // in the reload's entry
+		if (!w.running) {
+			switchTo(s, 0, false, false);  // in the reload's entry
 			sayf("%s RELOADED", session::sceneTag(s));
 			return true;
 		}
+		now = now || !playOn || !sounds();  // (corr3) on the next sixteenth (machineTick)
 		queued = s;
 		queuedNow = now;
 		reloadKept = true;
@@ -2407,7 +2428,7 @@ struct Core {
 	/// (2026-11-05) Shift + tap on the scene that plays: from its start, now
 	/// (its settings as they are: nothing recalled, no entry of Undo).
 	void restartNow() {
-		origin = w.running ? w.tick : 0;
+		origin = w.running ? (w.tick / 6 + 1) * 6 : 0;  // (corr3) the next sixteenth, as RACINE
 		releasePhrase();
 		counter.reset();
 		morphing = false;
@@ -2422,6 +2443,30 @@ struct Core {
 	/// both already (before it put the new scene's RATE in).
 	void switchTo(int s, int64_t t, bool fromStart = false, bool recall = true, bool leftKept = false) {
 		core::tempLeave();  // (corrjeu) TEMP
+		// (corr3) Record goes with the scene heard: a take ends in the scene it was played on, an overdub goes on
+		// in the new one, a Record that waits stays on an empty one only (a take would write over its phrase).
+		bool recOff = false;
+		if (s != rec.slot && rec.on && !rec.overdub)
+			recFinish(w.tick);
+		else if (s != rec.slot && rec.on) {
+			rec.open = -1;
+			rec.slot = s;
+		}
+		else if (s != rec.slot && rec.armed) {
+			if (s >= 0 && s < kSlots && !slot[s].has())
+				rec.slot = s;
+			else {
+				rec.armed = false;
+				recOff = true;
+			}
+		}
+		if (xfActive()) {  // launched with the crossfader between the two
+			if (s != cur)
+				rackXfadeEnd(core::XF_DROP);
+			xfPattern = -1;
+		}
+		if (!leftKept && xfTaken && xfDropAt >= 0 && xfDropAt != static_cast<int64_t>(undo.serial))
+			xfTaken = false;  // an edit since: what plays is the scene's own
 		int left = cur;
 		diceMemo.clear();  // (lot 0812F) the dice of another phrase
 		if (recall && !leftKept && !reloadKept)
@@ -2459,7 +2504,9 @@ struct Core {
 		counter.reset();
 		fillMade = false;  // (2026-11-05) a FILL held: made again from the new scene
 		fillUpdate();
-		if (!autoStore)
+		if (recOff)
+			sayf("SCENE %s, RECORD: off", session::sceneTag(s));
+		else if (!autoStore)
 			sayf("SCENE %s%s%s", session::sceneTag(s), ph.has() ? " " : ": empty", ph.has() ? slotName[s] : "");
 		else if (left == s)
 			sayf("SCENE %s kept > from the top", session::sceneTag(s));
@@ -2520,12 +2567,12 @@ struct Core {
 			}
 		}
 		if (!w.running || now || !playOn || !sounds()) {
-			if (w.running && now) {
+			if (w.running) {  // (corr3) on the next sixteenth (machineTick), nothing playing too
 				queued = s;
 				queuedNow = true;
 			}
 			else
-				switchTo(s, w.running ? w.tick : 0);
+				switchTo(s, 0);
 			return;
 		}
 		// (fix4) Said as it is: the scene that plays tapped while another waits
@@ -2551,6 +2598,10 @@ struct Core {
 		if (pv.on && nHeld == 0) {
 			mel.off();
 			ctr.off();
+		}
+		if (ansOff >= 0 && nHeld == 0) {  // an answer, played while the melody is silent
+			ctr.off();
+			ansOff = -1;
 		}
 		if (nHeld == 0)
 			bass.off();
@@ -3064,7 +3115,9 @@ struct Core {
 		else
 			bump++;
 		anchorWas.on = false;  // (lot2012 retourB) heard now: its anchor stands
+		const int offWas = slot[cur].offset, loopWas = slot[cur].loopTicks();
 		slot[pending.slot] = pending.ph;
+		offsetFrom(offWas, loopWas);  // (corr3) GEN after a take: on the bar again
 		if (pending.what == THistory) {
 			genSet = takeSet;
 			std::memcpy(genForm, takeForm, sizeof(genForm));
@@ -3141,6 +3194,10 @@ struct Core {
 		sayf("GEN %s > %s (not played)", style(sty).name, session::sceneTag(s));
 	}
 	void rackMutate(uint32_t sd, int kind, float amount, const char* label) {
+		if (flowOwn()) {  // (corr3) as rackGen: the phrase under FLOW stays
+			flowNew(false, sd, amount);
+			return;
+		}
 		xSeed = sd;
 		xKind = kind;
 		xAmount = amount;
@@ -3414,6 +3471,16 @@ struct Core {
 			return;
 		}
 		keep("quantize");
+		// (corr3) A take starts where its first note fell: that too, on the grid of the bar.
+		const int gt = gridTicks(), bar = core::meter::ticksPerBar(), L = ph.loopTicks();
+		const auto snap = [&](int rel) { return std::min((rel + gt / 2) / gt * gt, bar); };
+		if (L > 0 && ph.offset % L != 0) {
+			const int64_t b0 = core::meter::barStart(origin);
+			if (origin >= b0)
+				origin = b0 + snap(static_cast<int>(origin - b0));
+			const int off = ph.offset % L;
+			ph.offset = static_cast<int16_t>((off / bar * bar + snap(off % bar)) % L);
+		}
 		int g = gridTicks() / ph.stepTicks();
 		if (g < 1)
 			g = 1;
@@ -3856,10 +3923,8 @@ struct Core {
 			}
 		}
 		pitch += 12 * chaosNow.octave;
-		while (chaos > 0.f && pitch < 12)
-			pitch += 12;
-		while (chaos > 0.f && pitch > 115)
-			pitch -= 12;
+		if (chaos > 0.f)  // (corr3) C1..C7 as every note (0 = C4), no longer all of them up over C5
+			pitch = foldPitch(pitch, pitchHi(lockedInt(n, P_OCTAVE)));
 		if (nHeld == 0) {
 			curLocks = n.locks;  // the locks of this note play while it sounds
 			if (strike == 0) {
@@ -3991,6 +4056,7 @@ struct Core {
 	void originAsWritten() { origin = slot[cur].loopTicks() > 0 ? slot[cur].offset % slot[cur].loopTicks() : 0; }
 	void onTransportReset() {
 		rateClock.stop();
+		capCount = 0;  // CAPTURE: the ticks begin again at 0
 		sceneChain.start(cur);  // (2026-11-04) the passes of the chain from 0
 		autoPass = 0;           // (2026-12-10) Every's too
 		originAsWritten();
@@ -4050,23 +4116,31 @@ struct Core {
 		core::tempLeave();  // (corrjeu) TEMP
 		if (s < 0 || s >= kSlots)
 			return;
+		if (xfActive()) {  // launched with the crossfader between the two
+			if (s != cur)
+				rackXfadeEnd(core::XF_DROP);
+			xfPattern = -1;
+		}
+		if (xfTaken && xfDropAt >= 0 && xfDropAt != static_cast<int64_t>(undo.serial))
+			xfTaken = false;  // an edit since: what plays is the scene's own
 		coreNow = c;
+		if (s != rec.slot && rec.on && !rec.overdub)
+			recFinish(w.tick);  // (corr3) the take ends in its scene, before that scene is kept
 		// AUTO STORE: the scene left keeps what it played (its RATE too) before
 		// the new scene's RATE comes in; one entry of Undo with the recall.
 		bool leftKept = autoStore;
 		if (reloadKept && s != queued)
 			reloadKept = false;  // (2026-11-05) Session launched another: its own entry
-		if (leftKept) {
-			if (!reloadKept)
-				keep("scene recalled");
+		if (!reloadKept)
+			keep("scene recalled");  // (corr3) AUTO STORE off too: Undo brings the old RATE back
+		if (leftKept)
 			keepLeaving();
-		}
 		if (slotRate[s] >= 0)
 			p[P_RATE] = static_cast<float>(slotRate[s]);
 		rateClock.ask(playedi(P_RATE), w.running);
 		int64_t t = rateClock.realign(c, [&](int64_t v) { machineTick(v); });
 		w.tick = t;
-		switchTo(s, t, false, true, leftKept);
+		switchTo(s, t, false, false, leftKept);
 	}
 	/// The tick of CHANT's own time last played (Core's at NORMAL): where a key
 	/// played now goes.
@@ -4091,7 +4165,7 @@ struct Core {
 		tickSec.tick();  // (lot 0812F, glisse) how long a tick lasts
 		w.tick = t;
 		lastTick = t;
-		if (queued >= 0 && queuedNow)
+		if (queued >= 0 && queuedNow && t % 6 == 0)  // (corr3) on the sixteenth, in time with the others
 			switchTo(queued, t, true, !reloadKept);
 		if (rec.on && !rec.overdub && w.fixedBars > 0 && t - rec.origin >= core::meter::bars(recBars(t)))
 			recFinish(t);
@@ -4296,8 +4370,9 @@ struct Core {
 	float xfFrom[kParams] = {};  // the settings when the hand came
 	int xfPattern = -1;          // the scene it goes to, -1 = not crossfading
 	float xfX = 0.f;
-	bool xfTaken = false;        // TAKE: the scene left keeps xfFrom (AUTO STORE)
+	bool xfTaken = false;        // TAKE, DROP: the scene left keeps xfFrom (AUTO STORE)
 	int xfTakenFrom = -1;
+	int64_t xfDropAt = -1;       // DROP: the serial of Undo then, -1 = TAKE
 	bool xfActive() const { return xfPattern >= 0; }
 	/// Audio thread: the hand at `x` between what played (0) and scene `s`'s settings (1).
 	void rackXfade(int s, float x) {
@@ -4336,6 +4411,12 @@ struct Core {
 			rackXfade(xfPattern, 1.f);
 			xfTaken = cur != xfPattern;  // already there: nothing to keep
 			xfTakenFrom = cur;
+			xfDropAt = -1;
+		}
+		else {  // DROP: what is heard stays, the scene left keeps what played before the slide
+			xfTaken = cur != xfPattern;
+			xfTakenFrom = cur;
+			xfDropAt = static_cast<int64_t>(undo.serial);
 		}
 		xfPattern = -1;
 	}
@@ -4382,8 +4463,11 @@ struct Core {
 			endPulse -= dt;
 		if (previewLeft > 0.f) {
 			previewLeft -= dt;
-			if (previewLeft <= 0.f && nHeld == 0 && !pv.on)
+			if (previewLeft <= 0.f && nHeld == 0 && !pv.on) {
 				melodyOff();
+				if (!w.running)
+					bass.off();  // (bassIdle counts with the clock)
+			}
 		}
 		// A scene button held (core::kSceneStoreSeconds): what plays is stored
 		// there (not over another filled scene).
@@ -4395,7 +4479,7 @@ struct Core {
 	}
 	/// Volts of the melody: the note, its ornament, the bend, the vibrato.
 	float vibrato() const {
-		if (effi(P_PRESS_TO) != 0)
+		if (pressureSm == 0.f || effi(P_PRESS_TO) != 0)  // (corr3) no pressure: nothing, and no sine
 			return 0.f;
 		return std::sin(vibPhase * 6.2831853f) * pressureSm * eff(P_EXPR_DEPTH) * 0.7f;
 	}
@@ -4781,6 +4865,11 @@ struct Core {
 			default: return genPageValue(id, lo, hi, v);  // (chant2)
 		}
 	}
+	/// The length or the division set by hand: GEN writes in it now (lot 0812B, C6).
+	void shapeByHand() {
+		genShape = true;
+		genShapeStyle = genStyleNow();
+	}
 	void extraSet(int id, float v) {
 		if (id == X_MASTER) {
 			master = v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
@@ -4792,15 +4881,13 @@ struct Core {
 			keepGesture(300, "length");
 			ph.length = static_cast<uint8_t>(n < 1 ? 1 : (n > kMaxSteps ? kMaxSteps : n));
 			ph.fit();
-			genShape = true;  // (lot 0812B, C6) GEN writes in it now
-			genShapeStyle = genStyleNow();
+			shapeByHand();
 		}
 		else if (id == X_DIV && n != ph.div) {
 			keepGesture(301, "division");
 			ph.div = static_cast<uint8_t>(n < 0 ? 0 : (n > 4 ? 4 : n));
 			ph.fit();
-			genShape = true;  // (lot 0812B, C6) GEN writes in it now
-			genShapeStyle = genStyleNow();
+			shapeByHand();
 		}
 		else if (id == X_SEED)
 			seed = static_cast<uint32_t>(n > 0 ? n : 10000);  // the seed shown is the one set (seed % 10000)
@@ -5781,12 +5868,15 @@ struct Core {
 		mod.setJacks(volts, wired, outWired);
 		if (modOn)
 			std::memset(modOff, 0, sizeof(modOff));
+		const bool was = modOn;
 		modOn = mod.any();
 		// (2026-11-05) The routes of MOD: CHANT's LFO is the vibrato's (Vib Rate).
 		mod.lfoNow = std::sin(vibPhase * 6.2831853f);
-		float shown[kParams];
-		std::memcpy(shown, p, sizeof(shown));
-		mod.apply(t, shown);  // what the display shows with '~'
+		if (modOn || was || mod.seenTable != &t) {  // (corr3) nothing aimed: once is enough
+			float shown[kParams];
+			std::memcpy(shown, p, sizeof(shown));
+			mod.apply(t, shown);  // what the display shows with '~'
+		}
 		if (!modOn)
 			return;
 		for (int s = 0; s < core::kModIns; s++)
@@ -5804,6 +5894,14 @@ struct Core {
 	}
 	/// Every sample, after the voices: the two CV OUT, the sources chosen.
 	void cvOuts(float* out) {
+		bool any = false;
+		for (int k = 0; k < core::kCvOuts; k++)
+			any = any || mod.a.source[k] != core::CVS_OFF;
+		if (!any) {  // (corr3) both OFF: 0 V, nothing to prepare
+			for (int k = 0; k < core::kCvOuts; k++)
+				out[k] = mod.outVolts[k] = 0.f;
+			return;
+		}
 		const core::ModTable& t = modTable();
 		const Phrase& ph = now();
 		cvFrame.lfo = std::sin(vibPhase * 6.2831853f);  // the vibrato's LFO, at Vib Rate
@@ -6013,6 +6111,8 @@ struct Core {
 		}
 		if (fixedHeld) {
 			keep("length");
+			if (ph.length != st + 1)
+				shapeByHand();
 			ph.length = static_cast<uint8_t>(st + 1);
 			ph.fit();
 			if (cursor > st)
@@ -6177,6 +6277,8 @@ struct Core {
 				int len = ph.length + (i == core::ROW_LEN_UP ? n : -n);
 				len = len < 1 ? 1 : (len > kMaxSteps ? kMaxSteps : len);
 				keepGesture(310, "length");
+				if (len != ph.length)
+					shapeByHand();
 				ph.length = static_cast<uint8_t>(len);
 				ph.fit();
 				sayf("LENGTH: %d steps", len);
@@ -6392,6 +6494,8 @@ struct Core {
 				break;
 			case PO_LAST:
 				keep("length");
+				if (ph.length != st + 1)
+					shapeByHand();
 				ph.length = static_cast<uint8_t>(st + 1);
 				ph.fit();
 				sayf("LAST STEP: %d", st + 1);
@@ -6567,7 +6671,7 @@ struct Core {
 			}
 			case PO_CHAIN:
 				if (e.a >= 0 && e.a < kSlots)
-					stylePad(6, e.a);
+					chainToggle(e.a);
 				break;
 			case PO_PHRASE:
 				if (e.a == X_ROTATE) {
@@ -6645,6 +6749,7 @@ struct Core {
 							keepGesture(e.gesture, "length");
 							ph.length = static_cast<uint8_t>(clampi(n, 1, kMaxSteps));
 							ph.fit();
+							shapeByHand();
 						}
 						break;
 					case X_DIV:
@@ -6652,6 +6757,7 @@ struct Core {
 							keepGesture(e.gesture, "division");
 							ph.div = static_cast<uint8_t>(clampi(n, 0, kDivisions - 1));
 							ph.fit();
+							shapeByHand();
 						}
 						break;
 					case X_SEED: {
@@ -6797,7 +6903,7 @@ struct Core {
 			case PA_ORNAMENT: styleAction(7); break;
 			case PA_CHAIN:
 				if (arg >= 0 && arg < kSlots)
-					stylePad(6, arg);
+					chainToggle(arg);
 				break;
 			default: break;
 		}
@@ -6950,6 +7056,11 @@ struct Core {
 	}
 
 	// --- + STYLE (its pads) ----------------------------------------------------------------------
+	void chainToggle(int ps) {
+		keep("chain");
+		chain = chain ^ (1u << ps);
+		sayf("CHAIN: phrase %s %s", session::sceneTag(ps), (chain >> ps) & 1 ? "in" : "out");
+	}
 	/// (lot2012 chant3) + STYLE's pads: the 26 styles at once, where Shift + New has them
 	/// (rows 1, 3, 4, 5 on its first page: one map), no arrow, no page. Row 2 = the kind
 	/// of MUTATE (Shift + New's row 2; here it chooses Mut Kind, no MUTATE); row 5 pads
@@ -6969,12 +7080,8 @@ struct Core {
 			if (col < 2)
 				styleAction(col);  // CONTINUE, KEEP (row 5 pads 1-2 before)
 		}
-		else if (row == 6) {
-			keep("chain");
-			const int ps = session::buttonPattern(col);  // (patterns32) the phrase of the rack's page shown
-			chain = chain ^ (1u << ps);
-			sayf("CHAIN: phrase %s %s", session::sceneTag(ps), (chain >> ps) & 1 ? "in" : "out");
-		}
+		else if (row == 6)
+			chainToggle(session::buttonPattern(col));  // (patterns32) the phrase of the rack's page shown
 		else if (row == 5) {
 			keep("counter-melody");
 			if (col < CtrModes) {
@@ -7214,6 +7321,10 @@ struct Core {
 	void mutateKind(int kind) {
 		if (kind < 0 || kind >= MutKinds)
 			return;
+		if (flowOwn()) {  // (corr3) the phrase under FLOW stays
+			flowNew(false);
+			return;
+		}
 		xKind = kind;
 		transform(now().has() ? static_cast<int>(TMutate) : static_cast<int>(TNew));
 	}
@@ -7319,6 +7430,13 @@ struct Core {
 			case T::PadDown:
 			case T::PadUp: {
 				bool down = e.type == T::PadDown;
+				if (places.mine(e)) {  // (clavier) a MIDI keyboard: its own note, whatever the pads show
+					if (down)
+						handOnPitch(e.row, e.col, foldPitch(e.note - 60, pitchHi(3)), e.value);
+					else
+						handOff(e.row, e.col);
+					break;
+				}
 				// Shift + New held: the bottom row = GEN in a style, row 2 = a kind of MUTATE.
 				if (down && newPad(e.row, e.col))
 					break;
@@ -7606,11 +7724,19 @@ struct Core {
 			sayf("SCENE %s: empty", session::sceneTag(s));
 			return;
 		}
+		// (corr3) What waited for the bar to land in it (a GEN, a MUTATE) goes too.
+		if (gw.on && (gw.into >= 0 ? gw.into : gw.slot) == s)
+			gw.on = false;
+		if (pending.on && pending.slot == s)
+			dropPending();
 		keep("scene cleared");
 		Phrase empty;
 		empty.div = slot[s].div;
 		empty.length = slot[s].length;
+		const int offWas = slot[s].offset, loopWas = slot[s].loopTicks();
 		slot[s] = empty;
+		if (s == cur)
+			offsetFrom(offWas, loopWas);
 		slotRate[s] = -1;
 		sceneHas[s] = false;
 		slotName[s][0] = 0;
@@ -7752,10 +7878,11 @@ struct Core {
 			}
 			if (recHeld) {
 				recUsed = true;
-				rec.armed = rec.on = false;
-				choose(s, true, false);
-				if (!w.running)
-					switchTo(s, 0);
+				rec.armed = rec.on = rec.overdub = false;
+				reloadKept = queuedNow = false;
+				queued = -1;
+				if (s != cur || !playOn)
+					switchTo(s, w.running ? w.tick : 0, true);  // now: what is recorded goes there
 				recToggle();
 				return;
 			}
@@ -7874,8 +8001,10 @@ struct Core {
 	}
 	void userApply(const char* name) {
 		keep("phrase loaded");
+		const int offWas = slot[cur].offset, loopWas = slot[cur].loopTicks();
 		slot[cur] = userIn.ph;
 		slot[cur].fit();
+		offsetFrom(offWas, loopWas);
 		for (int i = 0; i < kParams; i++)
 			if (!sceneGlobal(i))
 				p[i] = userIn.p[i];
@@ -7938,15 +8067,15 @@ struct Core {
 		else
 			std::snprintf(out, size, "%s", kModeNames[mode]);
 	}
-	/// The first line, the header of every machine: "CHANT  P1:SUNRISE  CLIP P1  /2 REC".
+	/// The first line, the header of every machine: "CHANT  A1:SUNRISE  CLIP P1  /2 REC".
 	void header(core::Canvas& c) const {
 		char edited[16], at[20], badges[24];
 		if (twinPage(devPage) && twinOn())
 			std::snprintf(edited, sizeof(edited), "> %.8s", w.twin->machine);  // whose controls (twinned)
 		else if (slotName[cur][0])
-			std::snprintf(edited, sizeof(edited), "P%d:%.8s", cur + 1, slotName[cur]);
+			std::snprintf(edited, sizeof(edited), "%s:%.8s", session::sceneTag(cur), slotName[cur]);
 		else
-			std::snprintf(edited, sizeof(edited), "P%d", cur + 1);
+			std::snprintf(edited, sizeof(edited), "%s", session::sceneTag(cur));
 		where(at, sizeof(at));
 		const char* rb = core::kRateBadge[core::clampRate(rateClock.rate)];
 		bool recOn = rec.on || rec.armed;
@@ -8095,7 +8224,7 @@ struct Core {
 		else if (rec.on && !rec.overdub)
 			std::snprintf(buf, sizeof(buf), "REC %d, stop=%d bar", static_cast<int>((lastTick - rec.origin) / core::meter::ticksPerBar()) + 1, recBars(lastTick + 1));
 		else if (rec.on)
-			std::snprintf(buf, sizeof(buf), "OVERDUB P%d", rec.slot + 1);
+			std::snprintf(buf, sizeof(buf), "OVERDUB %s", session::sceneTag(rec.slot));
 		else if (rec.armed)
 			std::snprintf(buf, sizeof(buf), "REC: play a note");
 		else if (pending.on) {
@@ -8499,7 +8628,8 @@ struct Core {
 			// (lot2012 chant3) row 8: CONTINUE and KEEP (row 5 pads 1-2 before), as row 5 lights them
 			c.setPad(7, col, col == 0 ? (pending.on && pending.what == TContinue ? PushColor::Green : PushColor::GreenDark)
 			                 : col == 1 ? (proposing ? PushColor::Green : PushColor::DarkGrey) : PushColor::Off);
-			c.setPad(6, col, (chain >> col) & 1 ? kTonic : slot[col].has() ? PushColor::SkyDark : PushColor::Off);
+			const int ps = session::buttonPattern(col);  // (corr3) the page of scenes shown, as the pad acts
+			c.setPad(6, col, (chain >> ps) & 1 ? kTonic : slot[ps].has() ? PushColor::SkyDark : PushColor::Off);
 			PushColor ctrPad;
 			if (col < CtrModes)
 				ctrPad = col == counterMode() ? kCounterHue : PushColor::PinkDark;
@@ -8819,10 +8949,13 @@ struct Core {
 			r = -1;  // a patch from before RATE: no phrase changes it
 		for (const char* pp = std::strchr(text, ' '); pp; pp = std::strchr(pp, ' ')) {
 			pp++;
-			if (*pp == 'R') {
+			if (*pp == 'R' && (pp[1] == '-' || (pp[1] >= '0' && pp[1] <= '9'))) {
 				const char* d = pp + 1;
 				for (int s = 0; s < kSlots && *d && *d != ' '; s++) {
+					const char* at = d;
 					long r = std::strtol(d, const_cast<char**>(&d), 10);
+					if (d == at)
+						break;
 					slotRate[s] = static_cast<int8_t>(r < -1 ? -1 : (r >= core::kRates ? core::kRates - 1 : r));
 					if (*d == ',')
 						d++;
@@ -8884,7 +9017,7 @@ struct Core {
 				unsigned mk = 0;
 				int used = 0;
 				if (std::sscanf(pp, "V%u%n", &mk, &used) == 1 && (pp[used] == ' ' || pp[used] == 0))
-					handNone = mk & 0xFFu;
+					handNone = mk;  // (corr3) the 32 scenes (a patch of before wrote eight bits)
 				continue;
 			}
 			if (*pp == 'B') {
@@ -8928,6 +9061,7 @@ struct Core {
 						n++;
 					}
 					handName[s][n] = 0;
+					pp = nm + std::strcspn(nm, ";");  // a name has spaces: "GOA RIFF" is no list of rates
 				}
 				continue;
 			}
@@ -8941,6 +9075,7 @@ struct Core {
 						n++;
 					}
 					slotName[s][n] = 0;
+					pp = nm + std::strcspn(nm, ";");
 				}
 				continue;
 			}

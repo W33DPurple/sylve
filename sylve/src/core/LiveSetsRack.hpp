@@ -16,6 +16,7 @@
 // not wait for the disk nor for the parse: they were done before).
 #include "../plugin.hpp"
 #include "LiveSets.hpp"
+#include "JsonFile.hpp"
 #include "Rate.hpp"  // (trous) setsLanded()
 #include "Instrument.hpp"  // (lot 1212 jointures) RECOLTE IN: its loops beside the set
 
@@ -249,7 +250,7 @@ private:
 		for (std::string& n : names_)
 			n.clear();
 		json_error_t err;
-		json_t* j = json_load_file(system::join(folder, "names.json").c_str(), 0, &err);
+		json_t* j = core::jsonRead(system::join(folder, "names.json"), &err);
 		if (!j)
 			return;
 		json_t* a = json_object_get(j, "names");
@@ -275,7 +276,7 @@ private:
 			json_array_append_new(inf, json_string(infos_[s].c_str()));
 		json_object_set_new(j, "info", inf);
 		std::string tmp = system::join(folder, "names.json.tmp");
-		if (json_dump_file(j, tmp.c_str(), JSON_INDENT(1)) == 0)
+		if (core::jsonWrite(j, tmp, JSON_INDENT(1)))
 			system::rename(tmp, system::join(folder, "names.json"));
 		json_decref(j);
 	}
@@ -411,7 +412,7 @@ private:
 		saveOk_ = false;
 		saver_ = std::thread([this, root, path]() {
 			std::string tmp = path + ".tmp";
-			bool ok = json_dump_file(root, tmp.c_str(), JSON_COMPACT) == 0 && system::rename(tmp, path);
+			bool ok = core::jsonWrite(root, tmp, JSON_COMPACT) && system::rename(tmp, path);
 			json_decref(root);
 			saveOk_ = ok;
 			saveDone_.store(true, std::memory_order_release);
@@ -459,7 +460,7 @@ private:
 		std::string path = slot == kBeforeSlot ? beforeLoad_ : pathOf(slot);  // (corr flux F2)
 		loader_ = std::thread([this, path]() {
 			json_error_t err;
-			json_t* j = json_load_file(path.c_str(), 0, &err);
+			json_t* j = core::jsonRead(path, &err);
 			if (j && !json_is_array(json_object_get(j, "modules"))) {
 				json_decref(j);
 				j = nullptr;

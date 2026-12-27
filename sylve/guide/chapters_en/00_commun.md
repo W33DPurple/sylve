@@ -24,7 +24,7 @@ Chords, Knobs, Turing, Keys, Steps, Chance, Grain and Keybed placed against a ma
 | Up / Down                    | Previous / next machine                                               |
 | ◄ ► (no page open)           | Machines 1-8 / 9-16 (except a machine that takes the arrows: LUCIOLE) |
 | Mute / Solo + machine button | Mute / solo, on the bar (Shift = right away)                          |
-| Shift + Mute + button        | Stops the machine on the bar; again = it resumes                      |
+| Delete + button              | Stops the machine on the bar; again = it resumes                      |
 | Shift + Solo + button        | CUE: the machine in the headphones                                    |
 | Hold Pan & Send              | ORAGE on top of any machine                                           |
 
@@ -70,7 +70,9 @@ Colours: green = in front; full = it is sounding; dim = silent; red = muted; bli
 | Hold scene + another scene          | Chain; + Shift = "?" chain (a scene drawn at random; its LED blinks amber before it arrives)                                 |
 | Hold scene + encoder 1 / 2          | To which scene / after how many passes                                                                                       |
 | Hold Double + scene                 | Speed: 1/4 TIME … NORMAL … QUAD (step machines)                                                                              |
-| Hold Double + bottom button 1-4     | Direction: FORWARD, REVERSE, PENDULUM, RANDOM (step machines, including ÉPINE, GRAINE, ATELIER, LISIÈRE; not ROSÉE or LIANE) |
+| Hold Double + bottom button 1-4     | Direction: FORWARD, REVERSE, PENDULUM, RANDOM (step machines, including ÉPINE, GRAINE, ATELIER, LISIÈRE, LIANE; not ROSÉE) |
+
+**ALL SCENES (hold Shift + tap Select, or the ALL SCENES button on the screen; the same gesture turns it off)**: lit, Select blinks and a sound setting you turn changes in every filled scene of the machine, by the same distance for a knob, to the same value for a choice; one Undo gives all the scenes back, and Select + scene still recalls the version stored by hand (FORÊT, RACINE, SPORE, CANOPÉE, POLLEN, SOURCE, ROSÉE, BRUME, FRICHE, ORAGE, ÉPINE, ÉCORCE, LIANE, GRAINE; the others answer `not on this machine`).
 
 AUTO STORE (ON on a new machine) stores the scene you leave. **The finger wins**: an encoder you are touching keeps its value when a scene arrives (`CUTOFF held: hand kept`, hardware Push only). Colours: green = playing, blinking green = waiting, blinking yellow = next in the chain, dim amber = filled.
 
@@ -88,7 +90,7 @@ AUTO STORE (ON on a new machine) stores the scene you leave. **The finger wins**
 
 **BAKE = hold Fixed Length + New** (freeze the dice) on FORÊT, RACINE, SPORE, CHANT, CANOPÉE, POLLEN, SOURCE, ROSÉE, ÉPINE: what the dice decided on the last pass (PROB, A:B, PRE, NEI) is written into the steps; a step that played becomes "always", a silent step is cleared. One Undo entry. `BAKE: N steps written`, `BAKE: play it a pass first`, `BAKE: no dice on this pass`.
 
-**Recording.** Record in an empty pattern (FORÊT, RACINE, SPORE; CANOPÉE in Clip): what you play becomes steps, the loop grows to 1, 2 or 4 bars. **Shift + Record = CAPTURE**: what you have just played without recording becomes the pattern. **Automation** = arms the recording of the encoders; Delete + Automation = clear everything; **hold Fixed Length + scene** = length of this automation pass (1-32 bars): it is not the length of a take (except RÉCOLTE and ORAGE). Hold Shift + Accent = FILL of the machine.
+**Recording.** Record in an empty pattern (FORÊT, RACINE, SPORE; CANOPÉE): what you play becomes steps, the loop grows to 1, 2 or 4 bars. **Shift + Record = CAPTURE**: what you have just played without recording becomes the pattern. **Automation** = arms the recording of the encoders; Delete + Automation = clear everything; **hold Fixed Length + scene** = length of this automation pass (1-32 bars): it is not the length of a take (except RÉCOLTE and ORAGE). Hold Shift + Accent = FILL of the machine.
 
 ## The time signature of the rack
 
@@ -127,7 +129,7 @@ The details are in each chapter.
 | ------------------------------------ | -------------------------- | -------------------------------- | --------------------------------------- | --------------------------- | ------------------------ | ------------------------------------------------------ | -------------------------------- |
 | FORÊT                                | everything full            | roll                             | —                                       | take                        | x2 / grid                | Note, Clip: console (enc. n = track n); elsewhere fine | ENERGY / —                       |
 | RACINE, SPORE                        | everything accented        | roll                             | keyboard                                | take                        | x2 / micro to 0          | fine; Clip with no step: octave                        | A<>B amount / bend               |
-| CANOPÉE, POLLEN, SOURCE              | —                          | roll                             | keyboard                                | Note: Core loop; Clip: take | Core loop                | fine; Track: 2nd set                                   | ENERGY or MORPH / engine gesture |
+| CANOPÉE, POLLEN, SOURCE              | —                          | roll                             | keyboard                                | take into the sequence      | CAPTURE, a free loop     | fine; Track: 2nd set                                   | ENERGY or MORPH / engine gesture |
 | CHANT                                | everything accented        | roll                             | keyboard                                | phrase / overdub            | x2 / tightens the phrase | fine; Track 1-3: octave                                | ENERGY / bend                    |
 | ROSÉE                                | everything accented        | roll                             | octave of the voice                     | CATCH                       | x2 / Grid 100 %          | Note, Track: voice console; Source: all                | ENERGY / —                       |
 | BRUME, FRICHE                        | ABSORB                     | FREEZE (Delete + Repeat = TAILS) | octave of the layer (FRICHE GATE: page) | tape                        | —                        | Note: layer console                                    | ENERGY / —                       |

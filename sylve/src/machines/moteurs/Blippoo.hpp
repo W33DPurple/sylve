@@ -55,6 +55,7 @@ struct Source {
 	uint8_t r1 = 0x35, r2 = 0x5A;
 	bool above = false;
 	float left[2] = {}, f[2] = {}, sm[6] = {}, rate = 0.f, loud = 0.f, inc1 = 0.f, inc2 = 0.f, g[2] = {}, was[2] = {};
+	float gOf[2] = {-1.f, -1.f};  // the place each filter was last worked out for
 	int tick = 0;
 	bool fresh = true, owed = false;
 	float turn = 0.f;
@@ -67,6 +68,7 @@ struct Source {
 		kSlow = 1.f - std::exp(-1.f / (0.05f * s));
 		fall = std::exp(-1.f / (0.35f * s));
 		dc.setSampleRate(s);
+		gOf[0] = gOf[1] = -1.f;
 		reset();
 	}
 	void reset() {
@@ -117,7 +119,10 @@ struct Source {
 					x *= 0.5f;
 				low = x;
 				f[i] = fresh ? x : f[i] + std::min(1.f, 4.f * k2) * (x - f[i]);
-				g[i] = std::tan(3.14159265f * f[i] * isr) * (1.f / kTurn);
+				if (f[i] != gOf[i]) {
+					gOf[i] = f[i];
+					g[i] = std::tan(3.14159265f * f[i] * isr) * (1.f / kTurn);
+				}
 			}
 			fresh = false;
 		}

@@ -113,7 +113,7 @@ Before you start: on the first screen choose **Start empty** (later: session men
 
 1. **+ Add a machine**, choose **ORAGE**. It places itself on the whole mix, and changes nothing yet.
 2. Open its **MACHINE** tab. Drag **Tension** up slowly, over four bars: the lows leave, the sound tightens and moves away.
-3. Turn the wheel over the tab until its last page, **BUTTONS**, and click **TEN TO 0**: everything comes back on the next downbeat.
+3. Click **MACHINE** again until its last page, **BUTTONS**, and click **TEN TO 0**: everything comes back on the next downbeat.
 4. Do it again, and while it rises click the A2 scenes of FORÊT and RACINE. They wait for the bar too: the change and the release fall together.
 5. Now let one be written for you: **MODEL**, then **BUILD**. It starts on the next bar.
 6. And the smallest of all: in the chain at the top, click **KILL LO**. The lows go. Click it again: they return.

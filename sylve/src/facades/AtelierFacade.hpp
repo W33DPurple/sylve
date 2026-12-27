@@ -49,9 +49,43 @@ void paintAtelierPanel(NVGcontext* vg) {
 	text(vg, bayCol(5), kBay2LabelY, "R", kFontLabel, aResin(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 }
 
-/// The live part of the well (redrawn every frame; it reads, never writes).
-struct AtelierDisplay : widget::Widget {
+// The patterns' keys in the well: the eight of the rack's page shown (their clicks: EditorScenes).
+const float kPatX = kWellX + 10.f, kPatY = kWellY + 90.f, kPatPitch = (kWellW - 20.f) / 8.f, kPatH = 14.f;
+
+/// The live part of the well (a framebuffer, painted again when it changed; it reads, never writes).
+struct AtelierDisplay : widget::TransparentWidget {
+	facade::FbCache cache{0.f};
 	Atelier* module = nullptr;
+	uint32_t used = 0;  // the patterns with notes or a sound
+	void step() override {
+		core::PaintSig g;
+		if (module) {
+			const atelier::Atelier& a = *module->at_;
+			const atelier::Atelier::Pub& sh = a.shown();
+			const atelier::Seq& sq = module->surface_->seq;
+			const atelier::Pattern& pt = sq.now();
+			used = sq.used() | sh.occupied;
+			g.addInt(sh.family), g.addInt(sh.style), g.addInt(sh.undos), g.addInt(sh.hist);
+			g.addInt(static_cast<int>(std::lround(pushatelier::costOf(sh.s.v))));
+			g.addBytes(sh.s.v + onde::P_CURVEA, sizeof(float) * onde::kCurvePts);
+			g.addBytes(sh.s.v + onde::P_CURVEB, sizeof(float) * onde::kCurvePts);
+			g.addInt(sq.cur), g.addInt(sq.queued), g.addInt(sq.rate), g.addInt(pt.len), g.addInt(sq.readStep());
+			g.add(used);
+			for (int i = 0; i < pt.len && i < atelier::kSeqSteps; i++)
+				g.addBool(pt.s[i].on());
+			if (sq.queued >= 0)
+				g.addBlink(system::getTime(), 0.5);
+			g.addBytes(a.saidText, sizeof(a.saidText));
+			g.addText(a.smp.name.c_str());
+		}
+		g.addInt(session::shownPage());
+		cache.step(this, g.h);
+		widget::TransparentWidget::step();
+	}
+	void draw(const DrawArgs& args) override {
+		if (!cache.draw(args))
+			paint(args);
+	}
 	void curve(NVGcontext* vg, const float* v, float x, float y, float w, float h, NVGcolor c) const {
 		nvgBeginPath(vg);
 		for (int i = 0; i < onde::kCurvePts; i++) {
@@ -66,7 +100,7 @@ struct AtelierDisplay : widget::Widget {
 		nvgStrokeWidth(vg, 1.6f);
 		nvgStroke(vg);
 	}
-	void draw(const DrawArgs& args) override {
+	void paint(const DrawArgs& args) {
 		using namespace cernes;
 		NVGcontext* vg = args.vg;
 		const float x = kWellX + 10.f, w = kWellW - 20.f;
@@ -87,16 +121,23 @@ struct AtelierDisplay : widget::Widget {
 		              static_cast<int>(std::lround(pushatelier::costOf(sh.s.v))));
 		text(vg, x, kWellY + 34.f, b, kFontLabel, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		// CURVE A, CURVE B
-		const float cy = kWellY + 44.f, ch = 40.f;
+		const float cy = kWellY + 44.f, ch = 28.f;
 		text(vg, x, cy + 6.f, "CURVE A", kFontLabel, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		text(vg, x + w * 0.52f, cy + 6.f, "CURVE B", kFontLabel, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		curve(vg, sh.s.v + onde::P_CURVEA, x, cy + 14.f, w * 0.46f, ch, aResin());
 		curve(vg, sh.s.v + onde::P_CURVEB, x + w * 0.52f, cy + 14.f, w * 0.46f, ch, rgb(0x60D0E0));
-		// the pattern: 16 steps a row
+		// the patterns: the one that plays lit, the next one blinking, an empty one off
 		const atelier::Seq& sq = module->surface_->seq;
+		for (int b8 = 0; b8 < 8; b8++) {
+			const int p = session::buttonPattern(b8);
+			const bool now = p == sq.cur, blink = p == sq.queued && std::fmod(system::getTime(), 0.5) < 0.25;
+			key(vg, kPatX + kPatPitch * static_cast<float>(b8), kPatY, kPatPitch - 4.f, kPatH - 1.f, now || blink, now ? aResin() : aResin(0.55f), session::sceneTag(p), kFontMin,
+			    !((used >> p) & 1u));
+		}
+		// the pattern: 16 steps a row
 		const atelier::Pattern& pt = sq.now();
 		const float sy = kWellY + 112.f, cell = w / 16.f;
-		std::snprintf(b, sizeof(b), "PATTERN %d  \xC2\xB7  %d steps  \xC2\xB7  %s", sq.cur + 1, pt.len, atelier::kRateNames[sq.rate]);
+		std::snprintf(b, sizeof(b), "PATTERN %s  \xC2\xB7  %d steps  \xC2\xB7  %s", session::sceneTag(sq.cur), pt.len, atelier::kRateNames[sq.rate]);
 		text(vg, x, sy, b, kFontLabel, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		const int rows = (pt.len + 15) / 16;
 		for (int i = 0; i < pt.len; i++) {
@@ -156,6 +197,7 @@ const facade::Help kAtelierHelp = {
 };
 
 // --- the panel's editor (charter § 10) -----------------------------------------------------------
+enum AtelierMenu { AM_USER = 1000 };
 const facade::EditorButton kAtelierButtons[] = {
 	{"GEN", "A new sound in the style and family of +ATELIER (Shift + New)", pushatelier::PA_GEN, facade::EB_BUTTON, -1, 0, false},
 	{"MUTATE", "The sound moved, by the amount of +ATELIER (New)", pushatelier::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
@@ -164,6 +206,7 @@ const facade::EditorButton kAtelierButtons[] = {
 	{"RENDER", "A WAV of the note and length of +ATELIER", pushatelier::PA_RENDER, facade::EB_BUTTON, -1, 0, false},
 	{"UNDO", "Undo (16 levels)", 0, facade::EB_UNDO, -1, 0, false},
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
+	{"USER", "Your bank: save, load (User)", AM_USER, facade::EB_MENU, -1, 0, false},
 };
 /// A value as the Push writes it (ONDE's words; ATELIER's own settings).
 inline void atelierFormat(Atelier* module, const core::EditCell& cell, float v, char* out, size_t size) {
@@ -206,11 +249,11 @@ inline void atelierFormat(Atelier* module, const core::EditCell& cell, float v, 
 	else if (id == pushatelier::kEditPas + 2)
 		std::snprintf(out, size, "%+d st", x);
 	else if (id == pushatelier::kEditPas + 3)
-		std::snprintf(out, size, "%d", x + 1);
+		std::snprintf(out, size, "%s", session::sceneTag(x));
 	else if (id == pushatelier::kEditPlus + pushatelier::PE_STYLE)
 		pick(atelier::kStyleNames, atelier::kStyles);
 	else if (id == pushatelier::kEditPlus + pushatelier::PE_FAMILY)
-		pick(atelier::kFamilyNames, onde::R_COUNT);
+		pick(atelier::kFamilyNames, atelier::kFamilies);
 	else if (id == pushatelier::kEditPlus + pushatelier::PE_MUTAMT)
 		std::snprintf(out, size, "%d %%", static_cast<int>(std::lround(v * 100.f)));
 	else if (id == pushatelier::kEditPlus + pushatelier::PE_HISTORY)
@@ -262,6 +305,17 @@ inline facade::EditorConfig atelierEditor(Atelier* module) {
 	c.format = [module](const core::EditCell& cell, float v, char* out, size_t size) { atelierFormat(module, cell, v, out, size); };
 	c.buttons = kAtelierButtons;
 	c.buttonCount = static_cast<int>(sizeof(kAtelierButtons) / sizeof(kAtelierButtons[0]));
+	c.buttonMenu = [module](int id, ui::Menu* menu) {  // as on the other machines
+		if (id != AM_USER || !module)
+			return;
+		menu->addChild(createMenuItem("Save the sound that plays", "User", [module]() { module->userBank_.askSaveNamed(""); }));
+		module->serviceUser();
+		const int n = module->userBank_.count();
+		if (n > 0)
+			menu->addChild(new MenuSeparator);
+		for (int i = 0; i < n; i++)
+			menu->addChild(createMenuItem(std::string("Load ") + module->userBank_.name(i), "", [module, i]() { module->userBank_.askLoad(i); }));
+	};
 	// (lot2012 atelier2) Right click on a filter's Drive: its TYPE and place (the
 	// Push's FILTRE > DRIVE page, encoders 1, 2): SOFT>F, F>SOFT, HARD>F ... (onde::P_DRIVEX).
 	c.cellMenuMore = [module](const core::EditCell& cell, ui::Menu* menu, const std::function<void(int, float)>& set) {
@@ -310,6 +364,7 @@ struct AtelierWidget : ModuleWidget {
 		d->module = module;
 		d->box.size = box.size;
 		addChild(d);
+		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(kPatX, kPatY), Vec(8.f * kPatPitch, kPatH), 0.f, kPatPitch);
 		look::addTag(this, module, Vec(kAtelierW - cernes::kMargin - 110.f, 10.f), 110.f);
 		look::addEditor(this, atelierEditor(module), Vec(kEditorX + 5.f, kEditorY + 5.f), Vec(kEditorW - 10.f, kEditorH - 10.f), kEditorZoom);
 		core::ModIn* mod = module ? &module->surface_->mod : nullptr;
@@ -350,7 +405,8 @@ struct AtelierWidget : ModuleWidget {
 		if (!mod || e.paths.empty())
 			return;
 		std::string err;
-		mod->at_->loadSample(e.paths[0], err);
+		if (!mod->at_->loadSample(e.paths[0], err))  // (corr3) said
+			osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, string::f("GEN SAMPLE: %s", err.c_str()).c_str());
 		e.consume(this);
 	}
 	void appendContextMenu(ui::Menu* menu) override {
@@ -373,7 +429,8 @@ struct AtelierWidget : ModuleWidget {
 			osdialog_filters_free(filters);
 			if (path) {
 				std::string err;
-				mod->at_->loadSample(path, err);
+				if (!mod->at_->loadSample(path, err))  // (corr3) said
+					osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, string::f("GEN SAMPLE: %s", err.c_str()).c_str());
 				std::free(path);
 			}
 		}));

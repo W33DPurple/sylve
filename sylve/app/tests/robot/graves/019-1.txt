@@ -1,0 +1,41 @@
+#! juge
+# CHANT : la phrase GOA RIFF de Browse dans la scène 1, une autre dans la 2 ; la session rouverte, RATE reste NORMAL partout.
+accueil 0
+bulle 0
+neuve
+haut Chant
+gen Chant GOA 4
+attendre 300
++scene 1
+attendre 800
+-scene 1
+scene 0
+attendre 300
+Browse
+enc 8 4
+attendu ecran GOA RIFF
+ecran riff
+bas 1
+attendre 300
+Browse
+attendre 300
+ecran
++scene 0
+attendre 800
+-scene 0
+sauver @/a.vcv
+onglet 7 1
+ecran avant
+attendu ecran NORMAL
+ouvrir @/a.vcv
+haut Chant
+attendre 300
+sauver @/c.vcv
+lecture 1
+mesures 1
+scene 1
+mesures 2
+dire VERDICT
+onglet 7 1
+ecran
+attendu ecran NORMAL

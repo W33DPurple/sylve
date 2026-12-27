@@ -36,7 +36,7 @@ Red pad (or Record on SETS): a dated WAV in `%LOCALAPPDATA%\Sylve\PushRack\recor
 
 ## What PANIC empties
 
-- **PANIC** (hold Delete + hold Stop 1 s): besides the silence, Core empties its returns and inserts, each machine its tails (FORÊT, RACINE, SPORE, BRUME, ÉPINE, RÉCOLTE), ORAGE lets go of what HOLD was latching. Play brings back no endless tail. Nothing saved is touched.
+- **PANIC** (hold Delete + hold Stop 1 s): besides the silence, Core empties its returns and inserts, each machine its tails (FORÊT, RACINE, SPORE, BRUME, CANOPÉE, ROSÉE, ATELIER, ÉPINE, RÉCOLTE), ORAGE lets go of what HOLD was latching. Play brings back no endless tail. Nothing saved is touched.
 
 ## Test run
 

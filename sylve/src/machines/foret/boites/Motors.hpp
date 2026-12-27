@@ -27,6 +27,8 @@
 		next = 1;
 		s[0] = s[1] = s[2] = s[3] = 0.f;
 		w[6] = 1.f;  // how hard the next blow is
+		if (kind == MO_STEP || kind == MO_PRNT)
+			ph[0] = 1.f;  // (relecture) the first step at the hit, not one period later
 	}
 	float motorLen() const {
 		static const float len[7] = {0.17f, 0.4f, 0.05f, 0.14f, 0.32f, 0.09f, 0.3f};
@@ -154,7 +156,7 @@
 				if (ph[0] >= 1.f) {
 					ph[0] -= 1.f;
 					// A column of dots: some needles strike, others not (INK).
-					if (on && 0.5f + 0.5f * rnd.next() < 0.15f + 0.85f * p[3]) {
+					if (on && (age == 0 || 0.5f + 0.5f * rnd.next() < 0.15f + 0.85f * p[3])) {
 						const float hard = 0.5f + 0.25f * (rnd.next() + 1.f);
 						knock(0.75f * hard, 0.9f);
 						e[1] = hard;

@@ -16,6 +16,7 @@
 #include "Facade.hpp"
 #include "InsertMenu.hpp"  // (lot 1212 graine2) each slot's insert
 #include "Look.hpp"
+#include "SlotNames.hpp"
 #include "../core/cernes/GraineGeom.hpp"
 
 #include <cmath>
@@ -54,7 +55,7 @@ const facade::EditorButton kGraineButtons[] = {
 	{"GEN", "A new phrase in the style of MACHINE (Shift + New)", pushgraine::EA_GEN, facade::EB_BUTTON, -1, 0, false},
 	{"MUTATE", "The phrase varied, its start kept (New)", pushgraine::EA_MUTATE, facade::EB_BUTTON, -1, 0, false},
 	{"ANCHOR", "The phrase that plays becomes the anchor (Delete + New)", pushgraine::EA_ANCHOR, facade::EB_BUTTON, -1, 0, false},
-	{"RESAMP", "RESAMPLE into the slot shown: 4 bars from the next bar (Record)", pushgraine::EA_RESAMPLE, facade::EB_TOGGLE, -1, 0, true},
+	{"RESAMP", "RESAMPLE into the slot shown: 4 bars from the next bar (Record). While no slot has a file: of the other machines", pushgraine::EA_RESAMPLE, facade::EB_TOGGLE, -1, 0, true},
 	{"USER", "The eight slots into your bank (User)", pushgraine::EA_USER_SAVE, facade::EB_BUTTON, -1, 0, false},
 	{"UNDO", "Undo", 0, facade::EB_UNDO, -1, 0, false},
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
@@ -70,6 +71,16 @@ inline void graineFormat(const core::EditCell& cell, float v, char* out, size_t 
 		std::snprintf(out, size, "%s", v > 0.5f ? "MUTED" : "off");
 	else if (id == pushgraine::kEditStyle)
 		std::snprintf(out, size, "%s", graine::kGenNames[pushgraine::clampi(static_cast<int>(std::lround(v)), 0, graine::GS_COUNT - 1)]);
+	else if (id == pushgraine::kEditResSrc)  // (app, souris) the words of the Push
+		pushgraine::Surface::resSourceName(static_cast<int>(std::lround(v)), out, size);
+	else if (id == pushgraine::kEditGenFiles)
+		std::snprintf(out, size, "%s", pushgraine::kGenFilesNames[pushgraine::clampi(static_cast<int>(std::lround(v)), 0, pushgraine::GF_COUNT - 1)]);
+	else if (id == pushgraine::kEditResDest)
+		std::snprintf(out, size, "%s", pushgraine::kResDestNames[pushgraine::clampi(static_cast<int>(std::lround(v)), 0, pushgraine::RD_COUNT - 1)]);
+	else if (id == pushgraine::kEditResLen)
+		std::snprintf(out, size, "%s", pushgraine::kResLenNames[pushgraine::clampi(static_cast<int>(std::lround(v)), 0, pushgraine::RL_COUNT - 1)]);
+	else if (id == pushgraine::kEditResMute)
+		std::snprintf(out, size, "%s", v > 0.5f ? "on" : "off");
 	else if (id == pushgraine::kEditChain + pushgraine::CH_NEXT && v < 0.f)
 		std::snprintf(out, size, "--");
 	else if (id == pushgraine::kEditChain + pushgraine::CH_NEXT)
@@ -103,6 +114,32 @@ inline facade::EditorConfig graineEditor(Graine* module) {
 	c.build = [](core::EditorTable& t) { pushgraine::editorBuild(t); };
 	c.key = []() { return 1u; };
 	c.format = graineFormat;
+	// (app, souris) Res.Src: what RESAMP records, said in full, the machines by their name.
+	c.listMenu = [module](const core::EditCell& cell, float value, ui::Menu* menu, const std::function<void(float)>& set) {
+		if (cell.t.ref != pushgraine::kEditResSrc)
+			return false;
+		const int now = static_cast<int>(std::lround(value));
+		auto item = [now, set](ui::Menu* to, int src, const std::string& right) {
+			char n[16];
+			pushgraine::Surface::resSourceName(src, n, sizeof(n));
+			to->addChild(createCheckMenuItem(n, right, [now, src]() { return now == src; }, [set, src]() { set(static_cast<float>(src)); }));
+		};
+		menu->addChild(createMenuLabel("RESAMP records"));
+		item(menu, pushgraine::RS_OWN, "what GRAINE plays");
+		item(menu, pushgraine::RS_MASTER, "the whole mix");
+		item(menu, pushgraine::RS_MINUS, "the mix without GRAINE");
+		item(menu, pushgraine::RS_IN, "the IN jacks");
+		facade::slotRows(menu, "One machine", pushgraine::RS_SLOT1, now, module, set);
+		menu->addChild(createSubmenuItem("A track of RECOLTE", now >= pushgraine::RS_REC1 && now < pushgraine::RS_BUS1 ? CHECKMARK_STRING : "", [item](ui::Menu* sub) {
+			for (int k = pushgraine::RS_REC1; k < pushgraine::RS_BUS1; k++)
+				item(sub, k, "");
+		}));
+		menu->addChild(createSubmenuItem("A return of the console", now >= pushgraine::RS_BUS1 ? CHECKMARK_STRING : "", [item](ui::Menu* sub) {
+			for (int k = pushgraine::RS_BUS1; k < pushgraine::RS_COUNT; k++)
+				item(sub, k, "");
+		}));
+		return true;
+	};
 	c.buttons = kGraineButtons;
 	c.buttonCount = static_cast<int>(sizeof(kGraineButtons) / sizeof(kGraineButtons[0]));
 	return c;
@@ -194,7 +231,12 @@ struct GraineDisplay : widget::TransparentWidget {
 };
 
 /// A place of the panel that answers a click.
-struct GraineHit : widget::OpaqueWidget {
+struct GraineHit : widget::OpaqueWidget APP_SPOTS {
+	int number = 0;
+#ifdef PUSHRACK_APP
+	/// "#slot 3".
+	bool spot(const char* word, math::Rect& out) override { return number > 0 && numbered(word, "#slot") == number && place(this, box.zeroPos(), out); }
+#endif
 	std::function<void()> click;
 	void onButton(const event::Button& e) override {
 		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && click) {
@@ -250,7 +292,74 @@ const facade::Help kGraineHelp = {
 	false,
 };
 
+#ifdef PUSHRACK_APP
+struct GraineWidget : ModuleWidget, appcore::Does {
+	/// (app) The example of the help "Play your own music again": four bars of the other machines into an
+	/// empty slot, then played. The settings of RESAMP are as before at the end (Surface::takeEnds).
+	int takeSlot = -1;
+	bool takeBegan = false;
+	double takeAt = 0.0, takeOver = 0.0;
+	bool appDo(const char* verb, const char*, int, std::string& said) override {
+		if (!m)
+			return false;
+		pushgraine::Surface& s = *m->surface_;
+		const pushgraine::Surface::Shown& f = s.front();
+		const bool on = s.editor.actionState(pushgraine::EA_RESAMPLE) != 0;
+		const double now = system::getTime();
+		if (!std::strcmp(verb, "resamp")) {
+			if (on)
+				return said = "RESAMP is already recording.", false;
+			int to = pushgraine::clampi(s.editor.panelElement.load(std::memory_order_relaxed), 0, graine::kSlots - 1);
+			if (f.file[to][0])
+				for (to = 0; to < graine::kSlots && f.file[to][0]; to++) {
+				}
+			if (to >= graine::kSlots)
+				return said = "The eight slots have a file: empty one first. Nothing was changed.", false;
+			takeSlot = to;
+			takeBegan = false;
+			takeAt = now;
+			takeOver = 0.0;
+			s.editor.panelElement.store(to, std::memory_order_relaxed);
+			s.editor.act(pushgraine::EA_TAKE, to);
+			said = string::f("Slot %d records four bars of the other machines, from the next bar...", to + 1);
+			return true;
+		}
+		if (takeSlot < 0)
+			return false;
+		if (!std::strcmp(verb, "more")) {
+			if (on)
+				return takeBegan = true;
+			if (!takeBegan)
+				return now - takeAt < 3.0;
+			if (takeOver <= 0.0)
+				takeOver = now;
+			return !f.file[takeSlot][0] && now - takeOver < 5.0;  // the file is read, then in its slot
+		}
+		if (!std::strcmp(verb, "end")) {
+			if (!f.file[takeSlot][0])
+				return said = "Nothing was recorded.", false;
+			int peak = 0;
+			for (uint8_t w : f.wave[takeSlot])
+				peak = std::max(peak, static_cast<int>(w));
+			if (peak < 1) {  // under -48 dB
+				s.editor.act(pushgraine::EA_DROP, takeSlot);
+				takeSlot = -1;
+				return said = "The other machines were silent: there was nothing to record. Start one, then try again.", false;
+			}
+			s.editor.act(pushgraine::EA_PLAY, takeSlot);
+			said = string::f("Slot %d holds four bars of the other machines, and plays them.", takeSlot + 1);
+			return true;
+		}
+		if (!std::strcmp(verb, "back")) {
+			s.editor.act(pushgraine::EA_DROP, takeSlot);
+			takeSlot = -1;
+			return true;
+		}
+		return false;
+	}
+#else
 struct GraineWidget : ModuleWidget {
+#endif
 	Graine* m = nullptr;
 	bool roomMade = false;
 	static const look::Chrome& chrome() {
@@ -281,11 +390,14 @@ struct GraineWidget : ModuleWidget {
 		                GG::kEditorZoom);  // (graine2)
 		for (int c = 0; c < graine::kSlots; c++) {
 			GraineHit* h = new GraineHit;
+			h->number = c + 1;
 			h->box.pos = Vec(GG::colX(c), GG::kSlotsY + 4.f);
 			h->box.size = Vec(GG::kColW - 6.f, GG::kSlotsH - 24.f);
 			h->click = [module, c]() {
-				if (module)
-					module->askSlot.store(c, std::memory_order_release);
+				if (!module)
+					return;
+				module->askSlot.store(c, std::memory_order_release);
+				module->surface_->editor.panelElement.store(c, std::memory_order_relaxed);  // the editor goes to the slot clicked
 			};
 			addChild(h);
 			// (graine2) the slot's insert: its effect named, a click = the menu (A, or B when shown)

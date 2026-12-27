@@ -107,6 +107,8 @@ struct KeysHostBase : Host {
 			if (i >= 0 && i < buttonCount)
 				toggle(buttons[i].param);
 		}
+		else if (e.type == T::Strip)  // (corr3) Shift + strip = the bender (it did nothing)
+			bendSet(0.5f * canopee::stripBendSemis(e.strip));
 	}
 	bool lit(int param) const {
 		if (param < 0 || param >= count)

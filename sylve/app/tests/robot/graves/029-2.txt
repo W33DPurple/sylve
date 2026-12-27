@@ -1,0 +1,50 @@
+#! duree 170
+# FORÊT gardée dans un set en train de jouer, puis arrêtée ; le set rappelé la fait rejouer.
+accueil 0
+bulle 0
+neuve
+bpm 140
+gen Foret TECHNO 3
+gen Canopee GOA 2
+lecture 1
+mesures 2
+Session
+User
++Duplicate
+pad 8 1
+-Duplicate
+attendre 400
+reel 300
+ecran set
+Note
+son
+mesures 2
+son
+attendu son Foret -40 10
+attendu son Canopee -45 10
+haut Foret
++Delete
+haut 0
+-Delete
+ecran arret
+haut Canopee
+ecran
+mesures 2
+son
+mesures 2
+son
+attendu son Foret -130 -50
+Session
+User
+pad 8 1
+pad 8 1
+attendre 600
+reel 300
+Note
+dire VERDICT
+mesures 3
+son
+mesures 2
+son
+ecran
+attendu son Foret -40 10

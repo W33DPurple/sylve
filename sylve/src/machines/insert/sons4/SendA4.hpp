@@ -75,9 +75,8 @@ struct SendA4 {
 		bank = 0;
 	}
 	// --- GATED ----------------------------------------------------------------------------
-	/// The recipe's 224 for GATED.
-	void gated224(lex224::Params& rp, const float* kn) const {
-		int type = pos(kn[GK4_TYPE], kGatedTypes);
+	/// The recipe's 224 for GATED (`type`: the TYPE that sounds, the caller's).
+	void gated224(lex224::Params& rp, const float* kn, int type) const {
 		rp.net.program = type == 1 ? lex224::VOCAL_PLATE : (type == 2 ? lex224::SMALL_HALL_A : lex224::ROOM_A);
 		float t = expMap(kn[GK4_SIZE], 1.f, 5.f);
 		rp.net.midTime = rp.net.bassTime = t;
@@ -87,11 +86,11 @@ struct SendA4 {
 		rp.net.modeEnhancement = false;
 	}
 	/// The gate on what the 224 gave, keyed by what goes in.
-	void gatedApply(const float* kn, float inL, float inR, float& yl, float& yr) {
+	void gatedApply(const float* kn, int type, float inL, float inR, float& yl, float& yr) {
 		float a = std::max(std::fabs(inL), std::fabs(inR));
 		det = a > det ? a : det * 0.9995f;
 		float thr = 5.f * dbToGain(-50.f + 40.f * clamp01(kn[GK4_THRESH]));
-		bool nonlin = pos(kn[GK4_TYPE], kGatedTypes) == 3;
+		bool nonlin = type == 3;
 		if (det > thr) {
 			if (!open)
 				gate = std::max(gate, 0.f);

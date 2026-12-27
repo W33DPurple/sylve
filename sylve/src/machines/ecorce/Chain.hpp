@@ -89,6 +89,7 @@ struct EngineParams {
 	bool truePeak = true;  // the ceiling: the true-peak limiter (or the old soft one)
 	int ceilRelease = kCeilReleaseAuto;
 	float clip = 0.f;      // dB of drive into the clipper, 0 = out
+	float clipGain = 1.f;  // (corr3) the same, a gain
 	// (2026-11-18, SONS4) MULTI: in, and its settings as the insert MULTIBAND takes them.
 	bool mbIn = false;
 	float mb[sons4::kMbcKnobs] = {};
@@ -267,6 +268,7 @@ inline void engineParams(const Settings& s, float energy, EngineParams& p) {
 	p.truePeak = s.on(P_CEIL_TYPE);
 	p.ceilRelease = s.step(P_CEIL_REL);
 	p.clip = s.v[P_CLIP];
+	p.clipGain = dbToGain(p.clip);  // (corr3) once, not at every sample
 	// (2026-11-18, SONS4) MULTI, into the insert's units (0..1).
 	p.mbIn = s.on(P_MB_IN);
 	p.mb[sons4::MC_DEPTH] = s.v[P_MB_DEPTH];
@@ -352,6 +354,7 @@ struct Chain {
 	TruePeak truePeak;
 	float abGainDb = 0.f, cAbGain = 0.f;  // A's gain, glided over half a second
 	Glide gAb;                            // 0 = B, 1 = A (15 ms)
+	Glide gDelta, gMono, gBass;           // (corr3) the other listening aids: 15 ms too, stepped only while they are heard
 	// Readouts.
 	float glueGr = 0.f, limGr = 0.f, ceilGr = 0.f;
 	float peakIn = 0.f, peakOut[2] = {0.f, 0.f}, fall = 0.9999f;
@@ -392,6 +395,10 @@ struct Chain {
 		clipper.reset();
 		tpRunning = false;
 		gAb.set(0.015f, sr);
+		for (Glide* g : {&gDelta, &gMono, &gBass}) {
+			g->set(0.015f, sr);
+			g->started = true;  // from 0, the first time too
+		}
 		cAbGain = 1.f - std::exp(-1.f / (0.5f * sr));
 		inMeter.setSampleRate(sr);
 		outMeter.setSampleRate(sr);
@@ -452,6 +459,13 @@ struct Chain {
 		const bool probe = doze.asleep;
 		processAwake(s, energy, m, l, r);
 		doze.heard(std::fmax(std::fabs(l), std::fabs(r)), dt);
+		if (!probe && doze.asleep) {  // (corr3) just asleep: the meters down with the sound (INTEGRATED and the highest peak stay)
+			peakOut[0] = peakOut[1] = 0.f;
+			ceilGr = glueGr = limGr = 0.f;
+			truePeak.held = truePeak.heldFor = 0.f;
+			inMeter.rest();
+			outMeter.rest();
+		}
 		if (probe && doze.asleep)  // (lot 0812E dormir) a probe under the floor: computed, not heard
 			l = r = 0.f;
 	}
@@ -471,6 +485,12 @@ struct Chain {
 		for (Glide* g : {&gIn, &gDrive, &gOut})
 			g->set(seconds, sampleRate);
 		slowLeft = static_cast<int>(4.f * seconds * sampleRate);
+	}
+	/// (corr3) The hand on INPUT, PUSH or OUTPUT meanwhile: that one answers at once.
+	void handLevel(int id) {
+		Glide* g = id == P_INPUT ? &gIn : id == P_DRIVE ? &gDrive : id == P_OUT ? &gOut : nullptr;
+		if (g && slowLeft > 0)
+			g->set(0.05f, sampleRate);
 	}
 	void processAwake(const Settings& s, float energy, const Monitor& m, float& l, float& r) {
 		if (slowLeft > 0 && --slowLeft == 0)
@@ -700,7 +720,7 @@ struct Chain {
 				tpRunning = true;
 			}
 			float on = gClipOn.step(p.clip > 0.f ? 1.f : 0.f);
-			float drive = gClipDrive.step(dbToGain(p.clip));
+			float drive = gClipDrive.step(p.clipGain);
 			clipper.process(on, drive, ceil, t0, t1);
 			ceiling.process(ceil, p.ceilRelease, t0, t1);
 		}
@@ -711,7 +731,8 @@ struct Chain {
 			z1 = sfx::softCeiling(z1, ceil);
 		}
 		float after = std::fmax(std::fabs(z0), std::fabs(z1));
-		float gr = most > 1e-4f && after > 1e-6f ? 20.f * std::log10(most / after) : 0.f;
+		// (corr3) the logarithm only where the soft ceiling played (else 0, or the true-peak stage's below)
+		float gr = tpw <= 0.f && p.safe && !p.truePeak && most > 1e-4f && after > 1e-6f ? 20.f * std::log10(most / after) : 0.f;
 		if (tpw > 0.f) {
 			gr = tpw * ceiling.reductionDb;
 			if (tpw >= 1.f) {
@@ -748,15 +769,17 @@ struct Chain {
 			z0 += ab * (dry[0][at] * ga - z0);
 			z1 += ab * (dry[1][at] * ga - z1);
 		}
-		if (m.delta) {
+		const float dl = m.delta || gDelta.now > 0.f ? gDelta.step(m.delta ? 1.f : 0.f) : 0.f;  // (corr3) faded, as A / B
+		if (dl > 0.f) {
 			// (v6, E5) DELTA: what the chain takes away (the input as late as the
 			// chain, at the master's loudness, minus the master).
 			float ga = dbToGain(abGainDb);
 			int at = (dryPos - latency) & (kDryMax - 1);
-			z0 = dry[0][at] * ga - z0;
-			z1 = dry[1][at] * ga - z1;
+			const float d0 = dry[0][at] * ga - z0, d1 = dry[1][at] * ga - z1;
+			z0 = dl >= 1.f ? d0 : z0 + dl * (d0 - z0);
+			z1 = dl >= 1.f ? d1 : z1 + dl * (d1 - z1);
 		}
-		if ((ab > 0.f || m.delta) && p.safe) {
+		if ((ab > 0.f || dl > 0.f) && p.safe) {
 			// (v6, E6) A and DELTA come after the ceiling, with up to +24 dB of
 			// match: they keep under it too (A could pass 0 dBTP in the PA).
 			float ceil = p.ceiling;
@@ -765,13 +788,16 @@ struct Chain {
 		}
 
 		// The listening aids.
-		if (m.mono) {
-			float mid = 0.5f * (z0 + z1);
-			z0 = z1 = mid;
+		if (m.mono || gMono.now > 0.f) {
+			const float w1 = gMono.step(m.mono ? 1.f : 0.f), mid = 0.5f * (z0 + z1);
+			z0 = w1 >= 1.f ? mid : z0 + w1 * (mid - z0);
+			z1 = w1 >= 1.f ? mid : z1 + w1 * (mid - z1);
 		}
-		if (m.bass) {
-			z0 = static_cast<float>(bassLp[0].process(z0));
-			z1 = static_cast<float>(bassLp[1].process(z1));
+		if (m.bass || gBass.now > 0.f) {
+			const float wb = gBass.step(m.bass ? 1.f : 0.f);
+			const float b0 = static_cast<float>(bassLp[0].process(z0)), b1 = static_cast<float>(bassLp[1].process(z1));
+			z0 = wb >= 1.f ? b0 : z0 + wb * (b0 - z0);
+			z1 = wb >= 1.f ? b1 : z1 + wb * (b1 - z1);
 		}
 		else {
 			bassLp[0].reset();

@@ -33,6 +33,9 @@ struct Arrangement : Listener {
 	bool keeping() const { return keep_.load(); }
 	void keeping(bool on) { keep_ = on; }
 	void refresh() { again_ = true; }  // the take was emptied: everything said again
+	void wipe();                       // the take emptied by hand: kept until the next time
+	bool unwipe();                     // it comes back, what was played since after it
+	bool canUnwipe() const { return !wiped_.empty(); }
 	/// From the bar of `at`. Not empty: why not.
 	std::string play(Source s, int32_t at);
 	void stop();
@@ -98,6 +101,7 @@ private:
 	Plan* newest_ = nullptr;
 	uint32_t serial_ = 0;
 	std::vector<arr::Song> undo_, redo_;
+	arr::Song wiped_;
 	bool cleared_ = false;
 	// between
 	std::atomic<Plan*> next_{nullptr};

@@ -30,6 +30,29 @@ struct Dev {  // a machine that has settings to move
 	std::string name;
 	NVGcolor color;
 };
+/// Lower case, no accents: "foret" finds FORÊT.
+static std::string fold(const std::string& s) {
+	std::string r;
+	for (size_t i = 0; i < s.size(); i++) {
+		const uint8_t c = uint8_t(s[i]);
+		if (c != 0xC3 || i + 1 >= s.size()) {
+			r += char(c >= 'A' && c <= 'Z' ? c + 32 : c);
+			continue;
+		}
+		const uint8_t d = uint8_t(s[++i]) | 0x20;  // À..Þ as à..þ
+		r += d <= 0xA6 ? 'a' : d == 0xA7 ? 'c' : d <= 0xAB ? 'e' : d <= 0xAF ? 'i' : d == 0xB1 ? 'n' : d <= 0xB8 ? 'o' : d <= 0xBC ? 'u' : 'y';
+	}
+	return r;
+}
+/// Every word of `asked` is in `text`, in any order.
+static bool holds(const std::string& text, const std::string& asked) {
+	for (size_t a = 0; a < asked.size();) {
+		const size_t b = std::min(asked.find(' ', a), asked.size());
+		if (b > a && text.find(asked.c_str() + a, 0, b - a) == std::string::npos) return false;
+		a = b + 1;
+	}
+	return true;
+}
 static std::vector<Dev> devs;
 static void look() {
 	devs.clear();
@@ -209,10 +232,8 @@ static std::string label(const Dev& d, int target) {
 
 // ----------------------------------------------------------------- what is asked
 
-static int64_t asked_ = -1;  // the machine the last link was asked of
 static void ask(const Dev& d, int target, int source, float amount, int curve = -1, bool off = false, bool going = false) {
 	core::ModIn::AppRoute r;
-	asked_ = d.id;
 	r.target = int16_t(target), r.source = uint8_t(source), r.curve = int8_t(curve), r.amount = amount, r.off = off, r.going = going;
 	if (!d.mod->appRoutes.push(r) && !going) H().notice(d.name + " does not answer: is it switched off?", true);
 }
@@ -250,13 +271,6 @@ static void connect(const Src& k, const Dev& d, int target, float amount) {
 	H().notice(srcName(k) + " → " + d.name + " " + label(d, target));
 }
 
-/// The Undo of the machine last linked (its own, the Push's): Ctrl + Z on the page.
-bool linksUndo(bool redo) {
-	Item* i = H().find(asked_);
-	auto* w = i ? i->mw->getFirstDescendantOfType<facade::EditorWidget>() : nullptr;
-	return w && w->cfg.link && w->cfg.link->undo(redo);
-}
-
 // ------------------------------------------------------------------ the armed one
 
 static Src armed;
@@ -281,9 +295,10 @@ struct Link {
 
 // -------------------------------------------------------------------- the page
 
-struct Links : widget::OpaqueWidget {
+struct Links : widget::OpaqueWidget, appcore::Spots {
 	struct Zone {
 		Rect r;
+		std::string word;  // what is written there
 		Fn click, menu;
 		std::function<void(float, bool)> drag;  // pixels to the right, the same drag goes on
 		Fn twice;
@@ -316,7 +331,14 @@ struct Links : widget::OpaqueWidget {
 		search->placeholder = "Find a setting (cutoff…)";
 	}
 
+	/// What is written, the leftmost column first; "to FILTER": in the column of where it goes.
+	bool spot(const char* word, Rect& out) override {
+		for (const Zone& z : zones) if (!z.word.empty() && z.r.size.y > 8.f && same(word, z.word.c_str())) return place(this, z.r, out);
+		return false;
+	}
+
 	// --- the zones
+	std::string side;  // before the words of the column being drawn
 	bool over(Rect r) const { return r.contains(mouse) && clip.contains(mouse) && !holding; }
 	Zone& zone(Rect r, Fn f) {
 		Zone z;
@@ -329,7 +351,8 @@ struct Links : widget::OpaqueWidget {
 	Zone& btn(Rect r, const std::string& s, bool lit, Fn f, NVGcolor tint = hex(kAccent), float size = 13.f, bool ok = true) {
 		kit::box(vg, r, lit ? tint : hex(over(r) && ok ? kHover : kRaised), 5.f);
 		text(vg, r.getCenter().x, r.getCenter().y + 0.5f, s, size, lit ? hex(kGround) : hex(ok ? kText : kFaint), NVG_ALIGN_CENTER, lit, r.size.x - 8.f);
-		return zone(r, ok ? std::move(f) : Fn());
+		Zone& z = zone(r, ok ? std::move(f) : Fn());
+		return z.word = side + s, z;
 	}
 	/// Labels one after the other, on as many rows as it takes. The height.
 	struct Chip { std::string s; bool lit; NVGcolor tint; Fn f; };
@@ -341,7 +364,7 @@ struct Links : widget::OpaqueWidget {
 			const Rect r(Vec(cx, cy), Vec(cw, h));
 			kit::box(vg, r, c.lit ? c.tint : hex(over(r) ? kHover : kRaised), 5.f);
 			text(vg, r.getCenter().x, r.getCenter().y + 0.5f, c.s, size, c.lit ? hex(kGround) : c.tint, NVG_ALIGN_CENTER, c.lit, cw - 6.f);
-			zone(r, c.f);
+			zone(r, c.f).word = side + c.s;
 			cx += cw + 4.f;
 		}
 		return v.empty() ? 0.f : cy + h - y;
@@ -489,8 +512,8 @@ struct Links : widget::OpaqueWidget {
 		if ((view == 1 && !inside) || (view == 2 && inside) || (view == 3 && !(l.src == src))) return false;
 		if (asked.empty()) return true;
 		const Dev* d = dev(l.dev);
-		const std::string s = string::lowercase((d ? d->name + " " + (l.target >= 0 ? label(*d, l.target) + " " + where(*d, l.target) : l.to) : l.to) + " " + srcName(l.src));
-		return s.find(asked) != std::string::npos;
+		const std::string s = fold((d ? d->name + " " + (l.target >= 0 ? label(*d, l.target) + " " + where(*d, l.target) : l.to) : l.to) + " " + srcName(l.src));
+		return holds(s, asked);
 	}
 	void linkRow(const Link& l, Rect r) {
 		const Dev* d = dev(l.dev);
@@ -635,7 +658,7 @@ struct Links : widget::OpaqueWidget {
 			cell(MP_NOTE, 0, 7, "Start", [](int v) { return std::string(ph[math::clamp(v, 0, 4)]); });
 		}
 		else if (s == MSRC_PENV) {
-			cell(MP_PITCH, 0, 0, "Amount", [](int v) { return string::f("%+d demi-tons", v); });
+			cell(MP_PITCH, 0, 0, "Amount", [](int v) { return string::f("%+d semitones", v); });
 			cell(MP_PITCH, 0, 1, "Decay", [](int v) { return std::string(ModSources::kPenvDecayNames[math::clamp(v, 0, 11)]); });
 		}
 		else if (s >= MSRC_MAC1 && s < MSRC_PENV)
@@ -697,7 +720,7 @@ struct Links : widget::OpaqueWidget {
 				text(vg, q.pos.x + 22, q.getCenter().y + 0.5f, srcName(k), 13.5f, hex(kText), NVG_ALIGN_LEFT, on, q.size.x - 116.f);
 				if (n) text(vg, q.pos.x + q.size.x - 74, q.getCenter().y + 0.5f, string::f("%d", n), 12.f, hex(kDim), NVG_ALIGN_RIGHT);
 				curve(k, Rect(Vec(q.pos.x + q.size.x - 68, q.pos.y + 5), Vec(62, 20)));
-				zone(q, [this, k] { src = src == k ? Src() : k; if (view == 3 && !src) view = 0; });
+				zone(q, [this, k] { src = src == k ? Src() : k; if (view == 3 && !src) view = 0; }).word = srcName(k);
 			}
 			at += 34.f;
 			if (on) at += sourceSettings(k, q.pos.x + 12.f, at, q.size.x - 12.f);
@@ -784,7 +807,7 @@ struct Links : widget::OpaqueWidget {
 				if (asked.empty() && q.id != to) continue;
 				for (int i = 0; i < q.t->count && hits.size() < 400; i++)
 					if (asked.empty() ? elem == q.t->t[i].prefix && tabNo == q.t->t[i].tab
-					                  : string::lowercase(q.name + " " + where(q, i) + " " + label(q, i)).find(asked) != std::string::npos)
+					                  : holds(fold(q.name + " " + where(q, i) + " " + label(q, i)), asked))
 						hits.push_back({q.id, i});
 			}
 		}
@@ -830,6 +853,7 @@ struct Links : widget::OpaqueWidget {
 			if (now) only = t, onlyDev = id;
 			else connect(k, *q, t, 0.5f);
 		});
+		z.word = side + label(*d, t);
 		if (s >= 0 && can) {
 			auto at = std::make_shared<float>(now ? now->amount : 0.f);
 			const float half = r.size.x / 2.f;
@@ -859,7 +883,7 @@ struct Links : widget::OpaqueWidget {
 		const Rect l(Vec(r.pos.x, r.pos.y + 28), r.size.minus(Vec(0, 28)));
 		float y = begin(3, l);
 		const float top = y;
-		static const char* const givers[] = {"Racine", "Spore", "Canopee", "Chant", "Rosee"};
+		static const char* const givers[] = {"Racine", "Spore", "Canopee", "Pollen", "Source", "Chant", "Rosee"};
 		std::vector<const Dev*> give;
 		for (const Dev& d : devs)
 			for (const char* g : givers)
@@ -928,16 +952,17 @@ struct Links : widget::OpaqueWidget {
 
 	// --- SON
 	/// The dose of the machine's duck, through its panel (its Undo).
-	struct DuckAt { facade::EditorWidget* w = nullptr; core::EditCell c; };
+	struct DuckAt { WeakPtr<facade::EditorWidget> w; const void* none = nullptr; core::EditCell c; };  // `none`: this panel has no such dose
 	std::map<int64_t, DuckAt> ducks;
 	DuckAt duckOf(const Item& i) {
 		auto f = ducks.find(i.id);
-		if (f != ducks.end()) return f->second;
+		if (f != ducks.end() && (f->second.w.get() || f->second.none == i.mw)) return f->second;  // another session, the same numbers: another panel
 		DuckAt a;
 		if (auto* w = i.mw->getFirstDescendantOfType<facade::EditorWidget>())
 			if (w->cfg.link && w->table)
-				for (int k = 0; k < w->table->count && !a.w; k++)
+				for (int k = 0; k < w->table->count && !a.w.get(); k++)
 					if (!std::strcmp(w->table->c[k].t.name, "Duck") && !w->table->c[k].t.prefix[0]) a.w = w, a.c = w->table->c[k];
+		if (!a.w.get()) a.none = i.mw;
 		return ducks[i.id] = a;
 	}
 	void sound(Rect r) {
@@ -949,7 +974,19 @@ struct Links : widget::OpaqueWidget {
 			engine::ParamQuantity* pq = p >= 0 ? c->getParamQuantity(p) : nullptr;
 			if (!pq) return;
 			const float v = pq->getScaledValue();
-			dose(q, v, false, col, v < 0.001f ? "–" : string::f("%.0f %%", v * 100.f), [=](float x, bool) { if (coreM()) if (auto* k = coreM()->getParamQuantity(p)) k->setScaledValue(x); }, 0.f);
+			dose(q, v, false, col, v < 0.001f ? "–" : string::f("%.0f %%", v * 100.f), [=](float x, bool g) {
+				engine::ParamQuantity* k = coreM() ? coreM()->getParamQuantity(p) : nullptr;
+				if (!k) return;
+				static history::ParamChange* h = nullptr;  // one entry a drag, as a knob of the panel
+				if (!g || APP->history->actions.empty() || APP->history->actions.back() != h) {
+					h = new history::ParamChange;
+					h->name = "move " + k->getLabel();
+					h->moduleId = coreM()->id, h->paramId = p, h->oldValue = k->getValue();
+					APP->history->push(h);
+				}
+				k->setScaledValue(x);
+				h->newValue = k->getValue();
+			}, 0.f);
 		};
 		text(vg, r.pos.x, r.pos.y + 11, "Sends to", 13.f, hex(kDim));
 		text(vg, r.pos.x, r.pos.y + 36, "Return", 13.f, hex(kDim));
@@ -972,13 +1009,15 @@ struct Links : widget::OpaqueWidget {
 				for (int k = 0; k < 4; k++) level(Rect(Vec(l.pos.x + nw + k * cw, y + 6), Vec(cw - 6, 22)), appcore::sendParam(k, i.ch.index), i.color);
 				const DuckAt du = duckOf(i);
 				const Rect dq(Vec(l.pos.x + nw + 4 * cw, y + 6), Vec(cw - 6, 22));
-				if (du.w) {
+				if (du.w.get()) {
 					const float v = du.c.norm(du.w->cfg.link->shown(du.c.t.ref));
 					dose(dq, v, false, hex(0xFF7A3C), v < 0.001f ? "–" : string::f("%.0f %%", v * 100.f), [du](float x, bool g) {
 						static int gesture = 0;
+						if (!du.w.get()) return;
 						if (!g) gesture = (gesture + 1) & 0x3FFF;
 						du.w->cfg.link->set(du.c.t.ref, du.c.denorm(x), core::kEditGestureBase + 0x20000 + gesture, du.c.element);
 					}, 0.f);
+					zones.back().word = "dips " + i.name;
 				}
 				if (const Dev* d = dev(i.id)) {
 					const core::SoundStage& s = d->mod->stage;
@@ -1011,7 +1050,7 @@ struct Links : widget::OpaqueWidget {
 		if (!dev(to)) to = devs.empty() ? -1 : devs.front().id;
 		if (src.dev >= 0 && !dev(src.dev)) src = Src();
 		if (view == 3 && !src) view = 0;
-		asked = string::lowercase(string::trim(search->text));
+		asked = fold(string::trim(search->text));
 		if (asked.size() < 2) asked.clear();
 		search->visible = tab == 0;
 		search->box = Rect(Vec(box.size.x - 306.f, 9), Vec(218, 28));
@@ -1030,7 +1069,7 @@ struct Links : widget::OpaqueWidget {
 			x += w + 5.f;
 		}
 		btn(Rect(Vec(x, 9), Vec(122, 28)), "XL AND MACROS", false, [] { links(false), page(4); });
-		if (tab == 0) btn(Rect(Vec(box.size.x - 392, 9), Vec(78, 28)), "Undo", false, [] { linksUndo(false); }, hex(kAccent), 13.f, dev(asked_) != nullptr);
+		btn(Rect(Vec(box.size.x - 392, 9), Vec(78, 28)), "Undo", false, [] { undoLast(false); }, hex(kAccent), 13.f, undoCan(false));
 		btn(Rect(Vec(box.size.x - 80, 9), Vec(66, 28)), "Close", false, [] { links(false); });
 		const Rect r(Vec(16, 50), box.size.minus(Vec(32, 60)));
 		if (devs.empty()) text(vg, 16, 70, "No machine in this session", 15.f, hex(kText));
@@ -1041,7 +1080,7 @@ struct Links : widget::OpaqueWidget {
 			sources(Rect(r.pos, Vec(l, r.size.y)));
 			for (float gx : {r.pos.x + l + g / 2, r.pos.x + l + g * 1.5f + m}) kit::box(vg, Rect(Vec(gx, r.pos.y), Vec(1, r.size.y)), hex(kLine), 0.f);
 			middle(Rect(r.pos.plus(Vec(l + g, 0)), Vec(m, r.size.y)));
-			targets(Rect(r.pos.plus(Vec(l + m + 2 * g, 0)), Vec(t, r.size.y)));
+			side = "to ", targets(Rect(r.pos.plus(Vec(l + m + 2 * g, 0)), Vec(t, r.size.y))), side.clear();
 		}
 		OpaqueWidget::draw(a);
 	}
@@ -1075,6 +1114,7 @@ struct Banner : widget::OpaqueWidget {
 
 widget::Widget* createLinks() {
 	auto& a = facade::AppLinks::get();
+	a.say = [](const char* s) { H().notice(s); };
 	a.armed = armedIn;
 	a.turn = [](core::ModIn* m, int target, int source, float amount, bool going) {
 		const Dev* d = devOf(m);
@@ -1153,7 +1193,7 @@ bool linksTest() {
 		case 20: say("relié", s, true), ask(b, t, s, -0.25f), ask(b, t, in, 0.8f); break;
 		case 40: say("dose changée", s, true), say("deuxième source", in, true), ask(b, t, s, -0.25f, 1, true); break;
 		case 60: say("coupé", s, true), ask(b, t, s, 0.f); break;
-		case 80: say("enlevé", s, false), linksUndo(false); break;
+		case 80: say("enlevé", s, false), undoLast(false); break;
 		case 100: say("annulé", s, true); for (Item& i : H().items) if (i.id == a.id) set(a, core::ModIn::AS_PAGE, core::kAutoPageBit + core::MP_LFO2 * 64, 1.f), set(b, core::ModIn::AS_AMPFROM, core::AF_MACH1 + a.place), set(b, core::ModIn::AS_STAGEFROM, core::AF_MACH1 + a.place), set(b, core::ModIn::AS_FROM, a.place); break;
 		case 120:
 			std::printf("liens : LFO 2 de %s, vitesse %s ; suiveur écoute %s ; scène %s ; notes de %d (état %d)\n", a.name.c_str(), core::ModLfo::kRateNames[a.mod->src.lfo2.rate], Links::heard(b.mod->src.amp[0].from, true).c_str(), Links::heard(b.mod->stage.from, true).c_str(), b.mod->followFrom, b.mod->followState);

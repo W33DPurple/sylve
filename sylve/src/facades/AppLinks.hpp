@@ -17,6 +17,12 @@ struct AppLinks {
 	NVGcolor (*ink)(const core::ModIn* mod, int source) = nullptr;
 	/// A mark clicked: the links of that control.
 	void (*open)(const core::ModIn* mod, int target) = nullptr;
+	/// What a button of a panel did besides (core::EditorLink::says), at the foot of the window.
+	void (*say)(const char* text) = nullptr;
+	/// The setting of a panel's table the mouse turned last (core::ModTarget::autoId, -1 = it has
+	/// none), for the LEARN of the macros and of the XL; `turns` counts.
+	int turned = -1;
+	unsigned turns = 0;
 	static AppLinks& get() {
 		static AppLinks l;
 		return l;

@@ -58,6 +58,7 @@
 // milliseconds: the click of a tight sixteenth. Each engine takes it where it
 // takes a pitch.
 #include "Filters.hpp"
+#include "../../core/FastMath.hpp"  // KeptExp2
 #include "../../core/Drive.hpp"  // (v1 drives) the types of drive
 #include "../tr1000/Voices.hpp"
 #include "../jp8000/SuperSaw.hpp"
@@ -108,6 +109,7 @@
 #include "../moteurs/Manis.hpp"  // (lot 2412 moteurs 2) MANIS
 #include "../moteurs/Cursus.hpp"  // (lot 2412 moteurs 2) CURSUS
 #include "../../core/Analog.hpp"
+#include "PhaseSeam.hpp"
 
 namespace racine {
 
@@ -164,15 +166,24 @@ struct Sub808Source {
 	void setSampleRate(float rate) { sr = rate; }
 	void reset() { drum = r1000::Bd808(); }
 	void strike(float velocity) { drum.trigger(velocity); }
+	float tuneAt = -1e30f, tuneIs = 0.f, decayAt = -1e30f, decayIs = 0.f;
 	/// `hz` the pitch with the glide, `ring` seconds for the ring to fall by 1/e.
 	float process(float hz, float ring, float click, float satur, float tone = 0.5f, float satGain = 4.f) {
 		r1000::Controls c;
 		// The tune control is +/-6 semitones around 49.5 Hz on the machine:
 		// beyond its travel the same law gives any note.
-		c.tune = 0.5f + std::log2(std::max(hz, 8.f) / 49.5f);
+		if (hz != tuneAt) {  // (relecture) once per move of the pitch, the same to the bit
+			tuneAt = hz;
+			tuneIs = 0.5f + std::log2(std::max(hz, 8.f) / 49.5f);
+		}
+		c.tune = tuneIs;
 		// Decay sets the Q of the bridged-T: tau = Q / (pi f).
 		float q = 3.14159265f * std::max(hz, 8.f) * std::max(ring, 0.01f);
-		c.decay = std::log(std::max(q, 0.5f) / 2.3f) / std::log(300.f / 2.3f);
+		if (q != decayAt) {
+			decayAt = q;
+			decayIs = std::log(std::max(q, 0.5f) / 2.3f) / std::log(300.f / 2.3f);
+		}
+		c.decay = decayIs;
 		c.c1 = tone;  // (r2) NATIVE Tone
 		c.c2 = click;
 		float y = drum.step(c, sr);
@@ -432,12 +443,13 @@ struct SawSource {
 		if (fixed)
 			reset();
 	}
+	core::fast::KeptExp2 detuned;  // (relecture)
 	float process(float hz, float detune, float mix, float detMax = 50.f) {
 		float cents = detMax * detune * detune;
 		osc[0].process(hz * dt, 0.5f, sh101::SUB_1OCT);
 		float y = osc[0].saw;
 		if (mix > 0.001f) {
-			osc[1].process(hz * std::exp2(cents / 1200.f) * dt, 0.5f, sh101::SUB_1OCT);
+			osc[1].process(hz * detuned(cents / 1200.f) * dt, 0.5f, sh101::SUB_1OCT);
 			y = (y + mix * osc[1].saw) / (1.f + 0.6f * mix);
 		}
 		return 4.f * y;
@@ -523,8 +535,9 @@ struct SyncSource {
 			b.restart(0.5f);
 		}
 	}
+	core::fast::KeptExp2 synced;  // (relecture)
 	float process(float hz, float sync, float mixB, float octaves = 3.f) {
-		float ratio = std::exp2(octaves * clampf(sync, 0.f, 1.f));
+		float ratio = synced(octaves * clampf(sync, 0.f, 1.f));
 		b.process(hz * dt, 0.5f);
 		a.process(hz * ratio * dt, 0.5f, b.fell, b.fellAgo);
 		mixB = clampf(mixB, 0.f, 1.f);
@@ -1007,10 +1020,11 @@ struct OdysseySource {
 			v2.restart(0.5f);
 		}
 	}
+	core::fast::KeptExp2 synced;  // (relecture)
 	float process(float hz, float sync, float mix, float octaves = 2.f) {
 		hz = clampf(hz, 0.f, 15000.f);
 		v1.process(hz * dt, 0.5f);
-		v2.process(hz * std::exp2(octaves * clampf(sync, 0.f, 1.f)) * dt, 0.5f, v1.fell, v1.fellAgo);
+		v2.process(hz * synced(octaves * clampf(sync, 0.f, 1.f)) * dt, 0.5f, v1.fell, v1.fellAgo);
 		float m = clampf(mix, 0.f, 1.f);
 		float y = (1.f - m) * (2.f * v1.saw - 1.f) + m * (2.f * v2.saw - 1.f);
 		return 4.f * dc.process(y);
@@ -1777,7 +1791,10 @@ struct Body {
 		xm.reset();  // (lot2012 basses)
 		preType = -1;
 		gateWas = false;
+		phaseSeam.reset();
+		accEnv = 0.f;
 		out = 0.f;
+		envShown = 0.f;
 	}
 
 	/// The family of the sound; another one starts from rest.
@@ -1796,6 +1813,36 @@ struct Body {
 		}
 	}
 	float famWas = 0.f, famSeam = 0.f;
+	PhaseSeam phaseSeam;  // (2026-12-26) PHASE RESET over a note that still sounds
+	bool seamOn = false;
+	core::fast::KeptExp2 keptBasic, keptRing;  // (relecture)
+	float accGain = 1.f, accEnv = 0.f;
+	/// (2026-12-26) The gain of the accent, 1 to 1.6: there at once for a note that starts from silence, in 2 ms over a
+	/// tail (`a`, the amplitude contour, 5 % and over): in one sample it was a click at each repeated note.
+	float accentGain(float a, float accent) {
+		const float to = 1.f + 0.6f * accent, d = to - accGain;
+		// (the fall at the end of a note comes smoothed from the engine: its steps are under 0.004)
+		if (accEnv < 0.05f || std::fabs(d) < 0.004f)
+			accGain = to;
+		else
+			accGain += d * std::min(1.f, dt / 0.002f);
+		accEnv = a;
+		return accGain;
+	}
+	/// The families whose note is struck or plucked: PHASE RESET does nothing there.
+	bool startsPhase() const {
+		switch (family) {
+			case F_SUB808:
+			case F_PLUCKED:
+			case F_BASIMILUS:
+			case F_DPO:
+			case F_BASSGTR:
+			case F_KICKBASS:
+				return false;
+			case F_DUB: return Ni(5) > 0;  // the Minitaur's Note Sync only
+			default: return true;
+		}
+	}
 
 	float whistleAt = -1.f, whistleGain = 1.f;  // (fix2) familyWhistleTrim() as last computed
 	int whistleFam = -1;
@@ -1818,8 +1865,16 @@ struct Body {
 		c.set(virusb::SAT_SOFT, clampf(amount, 0.f, 1.f), 100.f, 1.f / 48000.f);
 		double s2 = 0.0;
 		constexpr int n = 32;
+		struct Sine {  // (relecture) the same 32 values, made once
+			float x[n];
+			Sine() {
+				for (int k = 0; k < n; k++)
+					x[k] = std::sin(2.f * 3.14159265f * (k + 0.5f) / n);
+			}
+		};
+		static const Sine sine;
 		for (int k = 0; k < n; k++) {
-			float x = std::sin(2.f * 3.14159265f * (k + 0.5f) / n);  // 5 V, in the curve's units of 1
+			float x = sine.x[k];  // 5 V, in the curve's units of 1
 			float y = c.post * virusb::kSoftCeiling * std::tanh(c.pre * x / virusb::kSoftCeiling);
 			s2 += static_cast<double>(y) * y;
 		}
@@ -2153,7 +2208,7 @@ struct Body {
 					case F_SUB808: {
 						if (retrig && !n.slide)
 							sub808.strike(0.6f + 0.4f * accent);
-						float ring = 0.05f * std::exp2(6.f * s[S_DECAY]);
+						float ring = 0.05f * keptRing(6.f * s[S_DECAY]);
 						src = sub808.process(hz, ring, tone1, s[S_TONE2], N(0), N(1));
 						break;
 					}
@@ -2209,7 +2264,7 @@ struct Body {
 					case F_BASIC:
 						if (retrig && !n.slide)
 							basic.start(phaseReset);
-						src = basic.process(hz, tone1, s[S_TONE2], natMoved(0) ? std::exp2(N(0) / 1200.f) : 1.004631f);
+						src = basic.process(hz, tone1, s[S_TONE2], natMoved(0) ? keptBasic(N(0) / 1200.f) : 1.004631f);
 						break;
 					case F_CZ:
 						if (retrig && !n.slide)
@@ -2483,7 +2538,7 @@ struct Body {
 					const float a = aenv.process(n.gate, retrig && !n.slide, s[S_ATTACK], n.gate ? s[S_ADECAY] : s[S_RELEASE], s[S_SUSTAIN], true)
 					              / modeld::kLoudnessContourPeak;
 					envShown = a;
-					y *= a * (1.f + 0.6f * accent);
+					y *= a * accentGain(a, accent);
 					break;
 				}
 				if (family == F_MOTHER32 || family == F_SUB37 || family == F_MICROBRUTE || family == F_TRAVELER || family == F_CS30) {  // (lot 2412 basses) whole voices: their own filters
@@ -2504,7 +2559,7 @@ struct Body {
 					const float a = aenv.process(n.gate, retrig && !n.slide, s[S_ATTACK], n.gate ? s[S_ADECAY] : s[S_RELEASE], s[S_SUSTAIN], true)
 					              / modeld::kLoudnessContourPeak;
 					envShown = a;
-					y *= a * (1.f + 0.6f * accent);
+					y *= a * accentGain(a, accent);
 					break;
 				}
 				if (family == F_XPANDER) {  // (lot 0312 rares) a whole voice: its own filter, its Mode
@@ -2521,7 +2576,7 @@ struct Body {
 					float a = aenv.process(n.gate, retrig && !n.slide, s[S_ATTACK], n.gate ? s[S_ADECAY] : s[S_RELEASE], s[S_SUSTAIN], true)
 					        / modeld::kLoudnessContourPeak;
 					envShown = a;
-					y *= a * (1.f + 0.6f * accent);
+					y *= a * accentGain(a, accent);
 					if (mxOn && xm[xpm::DS_LEVEL] != 0.f)
 						y *= clampf(1.f + xm[xpm::DS_LEVEL], 0.f, 2.f);
 					break;
@@ -2586,7 +2641,7 @@ struct Body {
 				float a = aenv.process(n.gate, retrig && !n.slide, s[S_ATTACK], n.gate ? s[S_ADECAY] : s[S_RELEASE], s[S_SUSTAIN], true)
 				        / modeld::kLoudnessContourPeak;
 				envShown = a;
-				y *= a * (1.f + 0.6f * accent);
+				y *= a * accentGain(a, accent);
 				break;
 			}
 		}
@@ -2604,6 +2659,15 @@ struct Body {
 			reset();
 			y = 0.f;
 		}
+		if (phaseReset && !seamOn) {  // (relecture) on again (a lock): from what sounds now, not where it stood when it went off
+			phaseSeam.reset();
+			phaseSeam.now = phaseSeam.before = out;
+			phaseSeam.last = std::fabs(out);
+			phaseSeam.peak = std::max(phaseSeam.last, 1.f);
+		}
+		seamOn = phaseReset;
+		if (phaseReset)
+			y = phaseSeam.process(y, retrig && !n.slide && startsPhase(), dt);
 		if (famWas != 0.f) {  // (an2212 moteurs) see choose(): from where it stood to the new one, 6 ms
 			y += famSeam * famSeam * (3.f - 2.f * famSeam) * (famWas - y);
 			famSeam -= dt / 0.006f;

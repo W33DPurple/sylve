@@ -10,6 +10,7 @@ struct MouseLearn {
 	std::vector<float> seen;    // ... of the machine shown, the frame before
 	std::vector<double> moved;  // when each last moved by itself (a lane, a macro)
 	int64_t seenId = -1;
+	unsigned turns = 0;  // facade::AppLinks::turns before the drag
 
 	static bool on() { return coreM() && (appcore::xl(coreM()).learn || appcore::macroLearning(coreM()) >= 0); }
 	static void stop() {  // the one that is open only: the Push says which one ended
@@ -21,7 +22,7 @@ struct MouseLearn {
 		for (size_t k = 0; k < v.size(); k++) v[k] = m->params[k].getValue();
 	}
 	void step() {
-		if (!on()) return void((module = seenId = -1));
+		if (!on()) return void((module = seenId = -1, turns = facade::AppLinks::get().turns));
 		widget::Widget* d = APP->event->getDraggedWidget();
 		auto* mw = d ? d->getAncestorOfType<app::ModuleWidget>() : nullptr;
 		const double now = system::getTime();
@@ -35,9 +36,11 @@ struct MouseLearn {
 			Item* i = H().find(module);
 			module = seenId = -1;
 			if (i && i->m->params.size() == was.size()) give(i->m, now);
+			turns = facade::AppLinks::get().turns;
 			return;
 		}
 		if (module >= 0) return;
+		turns = facade::AppLinks::get().turns;
 		Item* i = cur();
 		if (!i) return;
 		if (seenId != i->id) seenId = i->id, read(i->m, seen), moved.assign(seen.size(), -10.0);
@@ -55,13 +58,20 @@ struct MouseLearn {
 			const float span = q->getMaxValue() - q->getMinValue(), d = span > 0.f ? std::fabs(m->params[k].getValue() - was[k]) / span : 0.f;
 			if (d > most) most = d, best = k;
 		}
-		if (best < 0) return;  // a click, or a drawing: nothing turned
+		const facade::AppLinks& panel = facade::AppLinks::get();
+		if (best < 0 && panel.turns == turns) return;  // a click, or a drawing: nothing turned
 		engine::Module* c = coreM();
 		const int n = appcore::macroLearning(c);
 		if (n < 0 && appcore::xl(c).picked < 0) return H().notice("Choose a control of the XL first", true);
-		const std::string name = m->getParamQuantity(best)->name;
-		if (n >= 0 ? appcore::macroTake(c, n, m, best) : appcore::xlTake(c, m, best)) H().notice("Learnt: " + name);
-		else H().notice(name + " cannot be learnt", true);
+		std::string name = "This setting";
+		appcore::Take did;
+		if (best < 0) did = appcore::settingTake(c, n, m, panel.turned, name);  // CANOPÉE, ATELIER: no param of Rack
+		else {
+			name = m->getParamQuantity(best)->name;
+			did = n >= 0 ? appcore::macroTake(c, n, m, best) : appcore::xlTake(c, m, best) ? appcore::TAKE_DONE : appcore::TAKE_NO;
+		}
+		if (did == appcore::TAKE_DONE) H().notice("Learnt: " + name);
+		else H().notice(did == appcore::TAKE_FULL ? "This macro is full (8 settings): take one out first" : name + " cannot be learnt", true);
 	}
 };
 static MouseLearn& mouseLearn() {
@@ -150,7 +160,7 @@ struct XlPage : widget::Widget {
 			f->text = m.named ? m.name : "";
 			f->placeholder = m.name;
 			f->enter = [n, f] {
-				appcore::macroName(coreM(), n, string::uppercase(f->text).substr(0, 8));
+				appcore::macroName(coreM(), n, string::uppercase(f->text));
 				if (auto* o = f->getAncestorOfType<ui::MenuOverlay>()) o->requestDelete();
 			};
 			u->addChild(new ui::MenuSeparator);
@@ -172,11 +182,17 @@ struct XlPage : widget::Widget {
 
 	Surface* surface;
 	Row* rows[8];
-	Btn *learn, *forget;
+	Btn *learn, *forget, *bank[2];
 	XlPage() {
 		auto is = [](std::function<bool(const appcore::Xl&)> f) { return [f] { return coreM() && f(appcore::xl(coreM())); }; };
 		Btn* s = button(this, 170, 10, 70, 24, "Search", [] { appcore::xlSearch(coreM()); });
 		s->size = 12.f;
+		for (int k = 0; k < 2; k++) {
+			bank[k] = button(this, 82 + k * 80, 39, 78, 19, k ? "9-16" : "1-8", [k] { appcore::xlBank(coreM(), k); });
+			bank[k]->lit = is([k](const appcore::Xl& x) { return (x.base >= 8) == (k == 1); });
+			bank[k]->tip = "The channels the eight columns play";
+			bank[k]->size = 12.f, bank[k]->visible = false;
+		}
 		for (int k = 0; k < 8; k++) {
 			Btn* b = button(this, 16 + (k % 2) * 114, 62 + (k / 2) * 27, 110, 24, string::f("%d  %s", k + 1, appcore::xlModeName(k)), [k] { appcore::xlMode(coreM(), k); });
 			b->lit = is([k](const appcore::Xl& x) { return x.mode == k; });
@@ -207,6 +223,7 @@ struct XlPage : widget::Widget {
 		const float room = box.size.x - kX - 24.f - 16.f;
 		surface->box.size.x = math::clamp(room * 0.62f, 400.f, 760.f);
 		forget->box.pos.x = kX + surface->box.size.x - 98.f;
+		bank[0]->visible = bank[1]->visible = visible && coreM() && appcore::xl(coreM()).more;
 		for (int k = 0; k < 8; k++)
 			rows[k]->box = Rect(Vec(macrosX(), 32.f + k * 24.f), Vec(std::min(520.f, box.size.x - macrosX() - 16.f), 22));
 		Widget::step();

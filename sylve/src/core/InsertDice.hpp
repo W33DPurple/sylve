@@ -107,11 +107,11 @@ inline int groupOf(int genre) {
 
 /// The effects a role draws from (keys of kInsertSpecs, nullptr-ended).
 inline const char* const* roleList(int role) {
-	static const char* const drums[] = {"COMP", "TRANSIENT", "TAPE", "FILTERP", "PHASER", "FLANGER", "SYNCDLY", "PLATE", "EQ", "BIASTUBE", "NONLIN", "RESEQ", "HAMMER", "DISPERSE", "SUBWOOF", nullptr};
-	static const char* const bass[] = {"FILTERP", "SCREAMER", "TAPE", "COMP", "PHASE90", "JUNO", "FILTER", "BIASTUBE", "PLL", "HAMMER", "SUBWOOF", nullptr};
-	static const char* const lead[] = {"DELAY2", "SYNCDLY", "ECHOREC", "PHASER", "FLANGER", "PLATE", "VIBE", "FILTERP", "ADT", "ECHOPHN", "DUOSHIFT", "TARECHO", "NONLIN", "ROOM250", "RESEQ", "PLL", "VARICLK", "SPECDLY", "FLYBY", "HOSE", "FORMANT", nullptr};
-	static const char* const pad[] = {"LEX224", "PLATE", "JUNO", "DIM320", "TREMOLO", "FILTERP", "GRAINDLY", "SHIMMER", "WIDTH", "ERBE", "BLACKHL", "MIST", "MEMDRIFT", "STRETCH", "DUOSHIFT", "ROOM250", "RESEQ", "GRISTLE", "CODEC", "SPECDLY", "FORMANT", "FLYBY", "DISPERSE", nullptr};
-	static const char* const voice[] = {"DEESS", "COMP", "PLATE", "DELAY2", "ADT", "EQ", "DUOSHIFT", "ROOM250", "CODEC", "HOSE", "FORMANT", "HAMMER", nullptr};
+	static const char* const drums[] = {"COMP", "TRANSIENT", "TAPE", "FILTERP", "PHASER", "FLANGER", "SYNCDLY", "PLATE", "EQ", "BIASTUBE", "NONLIN", "RESEQ", "HAMMER", "DISPERSE", "SUBWOOF", "REEL", "BITSEQ", nullptr};
+	static const char* const bass[] = {"FILTERP", "SCREAMER", "TAPE", "COMP", "PHASE90", "JUNO", "FILTER", "BIASTUBE", "PLL", "HAMMER", "SUBWOOF", "SWEEPSYN", nullptr};
+	static const char* const lead[] = {"DELAY2", "SYNCDLY", "ECHOREC", "PHASER", "FLANGER", "PLATE", "VIBE", "FILTERP", "ADT", "ECHOPHN", "DUOSHIFT", "TARECHO", "NONLIN", "ROOM250", "RESEQ", "PLL", "VARICLK", "SPECDLY", "FLYBY", "HOSE", "FORMANT", "TRIECHO", "DIVE", "SWEEPSYN", nullptr};
+	static const char* const pad[] = {"LEX224", "PLATE", "JUNO", "DIM320", "TREMOLO", "FILTERP", "GRAINDLY", "SHIMMER", "WIDTH", "ERBE", "BLACKHL", "MIST", "MEMDRIFT", "STRETCH", "DUOSHIFT", "ROOM250", "RESEQ", "GRISTLE", "CODEC", "SPECDLY", "FORMANT", "FLYBY", "DISPERSE", "REEL", "TRIECHO", "BITSEQ", nullptr};
+	static const char* const voice[] = {"DEESS", "COMP", "PLATE", "DELAY2", "ADT", "EQ", "DUOSHIFT", "ROOM250", "CODEC", "HOSE", "FORMANT", "HAMMER", "TRIECHO", nullptr};
 	static const char* const any[] = {"FILTERP", "PHASER", "DELAY2", "PLATE", "TAPE", "COMP", "JUNO", "SYNCDLY", "WEARLOOP", "GRISTLE", "TIMEBEND", "VARICLK", nullptr};
 	switch (role) {
 		case R_DRUMS: return drums;
@@ -124,10 +124,10 @@ inline const char* const* roleList(int role) {
 }
 /// What the style adds to it.
 inline const char* const* groupList(int group) {
-	static const char* const psy[] = {"PHASER", "SYNCDLY", "FILTERP", "FLANGER", "MICROLP", "GRISTLE", "TIMEBEND", "FLYBY", nullptr};
+	static const char* const psy[] = {"PHASER", "SYNCDLY", "FILTERP", "FLANGER", "MICROLP", "GRISTLE", "TIMEBEND", "FLYBY", "DIVE", "TRIECHO", nullptr};
 	static const char* const chill[] = {"DUBECHO", "SPRING", "TAPE", "SPACEST", "GENLOSS", "WEARLOOP", "TARECHO", "CODEC", "HOSE", "VARICLK", "SPECDLY", nullptr};
-	static const char* const hard[] = {"CRUSH", "COMP", "TAPE", "TRANSIENT", "GRISTLE", "NONLIN", "CHAINSAW", "HAMMER", "TIMEBEND", nullptr};
-	static const char* const acid[] = {"FILTERP", "SCREAMER", "DELAY2", "RAT", "XONE", "PLL", "UNSTABLE", "DISPERSE", nullptr};
+	static const char* const hard[] = {"CRUSH", "COMP", "TAPE", "TRANSIENT", "GRISTLE", "NONLIN", "CHAINSAW", "HAMMER", "TIMEBEND", "FLIPDYN", "BITSEQ", nullptr};
+	static const char* const acid[] = {"FILTERP", "SCREAMER", "DELAY2", "RAT", "XONE", "PLL", "UNSTABLE", "DISPERSE", "SWEEPSYN", "DIVE", nullptr};
 	static const char* const own[] = {nullptr};
 	switch (group) {
 		case GR_PSY: return psy;
@@ -179,9 +179,9 @@ inline void drawSettings(InsertState& s, int f, int role, Rng& rng) {
 			hi = 0.6f;
 		if (keyHas(p.key, "DRIVE") || keyHas(p.key, "GAIN") || keyHas(p.key, "FUZZ") || keyHas(p.key, "DIST"))
 			hi = 0.5f;
-		if (keyHas(p.key, "RES"))
+		if (keyHas(p.key, "RESO") || !std::strcmp(p.key, "RES"))  // not THRESHOLD
 			hi = 0.4f;  // (a ladder loses its bass as it rings)
-		if (keyHas(p.key, "CUTOFF") || keyHas(p.key, "FREQ"))
+		if (keyHas(p.key, "CUTOFF") || (keyHas(p.key, "FREQ") && sp.family == IFAM_FILTER))  // an EQ's stay near their own
 			x = 0.68f + 0.26f * rng.uniform();  // (a low-pass that keeps the body: the level stays)
 		v = x < 0.05f ? 0.05f : (x > hi ? hi : x);
 	}
@@ -320,6 +320,50 @@ inline void drawSettings(InsertState& s, int f, int role, Rng& rng) {
 		s.p[f][2] = rng.below(4) == 0 ? 0.5f * rng.uniform() : 0.f;
 		s.p[f][4] = 1.f;
 	}
+	// (lot 6, effets) What a draw near the defaults would not show, the notes in the key.
+	if (f == IFX_FLIPDYN) {
+		s.p[f][0] = 0.74f + 0.2f * rng.uniform();
+		s.p[f][1] = 0.4f + 0.15f * rng.uniform();
+	}
+	if (f == IFX_TENSION) {  // a little of it: the hand takes it further
+		s.p[f][0] = rng.below(3) == 0 ? 0.3f + 0.12f * rng.uniform() : 0.58f + 0.12f * rng.uniform();
+		s.p[f][1] = static_cast<float>(1 + rng.below(4));
+	}
+	if (f == IFX_REEL) {
+		static const float kSpeeds[] = {0.75f, 0.625f, 0.25f, 0.5f, 0.75f};
+		s.p[f][0] = kSpeeds[rng.below(5)];
+		s.p[f][1] = static_cast<float>(rng.below(ins29::kReelSnaps));
+		s.p[f][3] = 0.6f * rng.uniform();
+		s.p[f][5] = role == R_DRUMS ? 0.f : static_cast<float>(rng.below(2));
+	}
+	if (f == IFX_SWEEPSYN) {
+		s.p[f][0] = static_cast<float>(role == R_BASS ? 0 : rng.below(ins29::kSynVoices));
+		const float a = 0.72f + 0.25f * rng.uniform(), b = 0.25f + 0.3f * rng.uniform();
+		const bool opens = rng.below(4) == 0;
+		s.p[f][3] = opens ? b : a;
+		s.p[f][4] = opens ? a : b;
+		s.p[f][5] = 0.2f + 0.45f * rng.uniform();
+	}
+	if (f == IFX_TRIECHO) {
+		s.p[f][0] = static_cast<float>(1 + rng.below(ins29::kTriTimes - 1));
+		s.p[f][1] = static_cast<float>(rng.below(ins29::kTriChords));
+		s.p[f][2] = static_cast<float>(rng.below(ins29::kTriWalks));
+		s.p[f][4] = rng.below(4) == 0 ? 1.f : 0.f;
+	}
+	if (f == IFX_DIVE) {
+		static const int kTo[] = {36, 12, 31, 48, 0, 24 + 12, 24 - 12};
+		s.p[f][0] = static_cast<float>(kTo[rng.below(7)]);
+		s.p[f][1] = 0.f;
+		s.p[f][4] = static_cast<float>(1 + rng.below(ins29::kDiveEvery - 1));
+		s.p[f][5] = static_cast<float>(rng.below(ins29::kDiveWays));
+	}
+	if (f == IFX_BITSEQ) {
+		s.p[f][0] = static_cast<float>(rng.below(ins29::kSeqLines));
+		s.p[f][1] = static_cast<float>(1 + rng.below(3));
+		s.p[f][2] = static_cast<float>(rng.below(ins29::kSeqLens));
+		s.p[f][4] = 0.2f + 0.7f * rng.uniform();
+		s.p[f][7] = 0.4f + 0.5f * rng.uniform();  // under 0.4 the line hides behind the crusher (CRUSH 4.1 dB away, 6.1 at 0.7)
+	}
 	if (f == IFX_MICROLP)
 		s.p[f][0] = static_cast<float>(rng.below(ins25::MC_COUNT));
 	if (f == IFX_FPLUS) {
@@ -344,7 +388,8 @@ inline bool silentName(const char* name) { return name && (nameIs(name, "SEVE") 
 inline bool costly(int f) {
 	switch (f) {
 		case IFX_RAT: case IFX_808: case IFX_FUZZ: case IFX_RE201: case IFX_FILTER: case IFX_FPLUS:
-		case IFX_SCREAM: case IFX_RAIN: case IFX_N2254: return true;
+		case IFX_SCREAM: case IFX_RAIN: case IFX_N2254:
+		case IFX_SWEEPSYN: return true;  // (lot 6, effets) 3 to 7 % on a bass and on drums, read in the application (a reading that moves by some percent)
 		default: return false;
 	}
 }
@@ -404,7 +449,7 @@ inline int dice(InsertState& s, int genre, int role, uint32_t seed, bool lean = 
 inline bool diceNever(int f) {
 	switch (f) {
 		case IFX_NONE: case IFX_GATE: case IFX_HARDGATE: case IFX_GTRGATE: case IFX_REPEAT: case IFX_VINYL: case IFX_SHUFFLE:
-		case IFX_GLITCH: case IFX_SPECTRAL: case IFX_VOCODER: case IFX_LARSEN: case IFX_SCREAM: case IFX_PUMP: case IFX_GTRCAB:
+		case IFX_GLITCH: case IFX_SPECTRAL: case IFX_VOCODER: case IFX_LARSEN: case IFX_SCREAM: case IFX_PUMP: case IFX_GTRCAB: case IFX_LASTBAR:
 			return true;
 		default: return false;
 	}

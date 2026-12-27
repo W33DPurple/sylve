@@ -33,6 +33,7 @@ struct Recorder : Listener {
 	bool start(const std::vector<Source>& sources, const Options& o);
 	void stop();    // on the bar when it started on the bar
 	void stopNow();
+	void follow(int64_t from, int64_t to);  // UI thread: the machine `to` takes the place of `from` in the take
 	State state() const { return state_.load(); }
 	double seconds() const;
 	int barsDone() const { return bars_.load(); }

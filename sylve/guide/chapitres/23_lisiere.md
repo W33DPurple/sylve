@@ -65,7 +65,7 @@ Aucune page ouverte, pour la piste choisie : **Volume, Cutoff, Reso, Decay, Rele
 
 Page suivante, **MIX** : les quatre volumes, les quatre pans.
 
-**Les autres pages** portent les noms d'ATELIER, pour la piste choisie : SOURCE (niveaux et positions ; un oscillateur ; son unisson ; SUB NOISE), FILTRE (1, 2, DRIVE), AMPLI (ENV 1-2, 3, 4), FX (emplacement, effet, mix, FX MIX, puis ses réglages), MOD (VLFO, macros Snd M1-8, CV IN, CV OUT), PAS (la séquence ; **ARP** : arpégiateur de la piste, HOLD en 6, **accord sous un doigt** en 8), +LISIERE (ECO, voix, legato, glide, SEND to). La matrice, les courbes et les tables se règlent dans ATELIER. Une piste vide n'affiche pas de faux réglages : elle dit quoi faire.
+**Les autres pages** portent les noms d'ATELIER, pour la piste choisie : SOURCE (niveaux et positions ; un oscillateur ; son unisson ; SUB NOISE), FILTRE (1, 2, DRIVE), AMP (AMP ENV, FILTER ENV, MOD ENV 3, MOD ENV 4), FX (emplacement, effet, mix, FX MIX, puis ses réglages), MOD (VLFO, macros Snd M1-8, CV IN, CV OUT), PAS (la séquence ; **ARP** : arpégiateur de la piste, HOLD en 6, **accord sous un doigt** en 8), +LISIERE (ECO, voix, legato, glide, SEND to). La matrice, les courbes et les tables se règlent dans ATELIER. Une piste vide n'affiche pas de faux réglages : elle dit quoi faire.
 
 **Clip** marche comme dans ATELIER : tap sur un pas vide = la dernière note jouée, dans la gamme de Core (rien de joué encore = la tonique) ; pas tenu + touches = ses notes ; pas tenu + encodeurs = NOTE, VEL, GATE, PROB, COND, SLIDE (une page ouverte : les verrous) ; pas tenu + un pas plus loin = TIE.
 

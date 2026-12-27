@@ -117,6 +117,8 @@ struct Atelier : Instrument {
 			servedChanges_.notify_all();
 			std::this_thread::sleep_for(std::chrono::milliseconds(2));
 		}
+		while (at_->rendering)  // the machine leaves: the file asked for is finished
+			at_->service();
 	}
 	// --- (lot2012 atelier3) USER 1-8: the folders of the shelf, its copies in the patch -----------
 	void onAdd(const AddEvent& e) override {
@@ -174,6 +176,9 @@ struct Atelier : Instrument {
 	void libertySet(float dose) override { surface_->liberty = dose; }
 	bool libertyFree() const override { return surface_->style == atelier::AS_FREE; }
 	bool rackIntoHas() const override { return true; }
+#ifdef PUSHRACK_APP
+	ExampleHow exampleHow() const override { return EX_ASK; }  // (souris) its sounds are made by its worker
+#endif
 	bool rackTargetCan(int t, bool) const override {
 		return t == core::rackgen::T_ALL || t == core::rackgen::T_NOTES || t == core::rackgen::T_SOUND;
 	}
@@ -198,10 +203,14 @@ struct Atelier : Instrument {
 	bool playDirHas() const override { return true; }  // (corrjeu, M9) DIRECTION
 	// (corrjeu, M10) Duplicate + Clip: the pattern edited, in and out (atelier/SeqClip.hpp).
 	bool stepsHas() const override { return true; }
+#ifdef PUSHRACK_APP
+	int appPlaying() const override { return surface_->seq.readStep(); }
+	appcore::NoteGrid appNotes() const override { return {48 + 12 * surface_->octave, push::kPadRows, pushatelier::kRowDegrees}; }
+#endif
 	core::StepTarget stepsTarget() const override { return atelier::seqClipTarget(); }
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override {
 		const atelier::Seq& q = surface_->seq;
-		if (!q.now().any()) {
+		if (!q.now().any() && !out.edit) {
 			std::snprintf(why, whySize, "no steps in P%d", q.cur + 1);
 			return false;
 		}
@@ -210,8 +219,8 @@ struct Atelier : Instrument {
 	}
 	bool stepsPaste(const core::StepClip& in, char* why, size_t whySize) override {
 		atelier::Pattern p;
-		atelier::seqClipIn(in, p);
-		if (in.empty() || !surface_->seqPaste(p)) {
+		atelier::seqClipIn(in, p, &surface_->seq.now());
+		if (in.empty() || !surface_->seqPaste(p, in.edit)) {
 			std::snprintf(why, whySize, in.empty() ? "nothing to paste" : "busy, again");
 			return false;
 		}
@@ -261,7 +270,7 @@ struct Atelier : Instrument {
 	int tempKept(int) const override { return TK_NOWHERE; }  // the engine's copy; the sound saved is `cur`
 	float tempRead(int p) const override {
 		const onde::ParamDef& d = onde::params()[p];
-		return (at_->eng->v[p] - d.lo) / (d.hi - d.lo);
+		return (surface_->baseOf(p) - d.lo) / (d.hi - d.lo);
 	}
 	void tempWrite(int p, float x) override {
 		const onde::ParamDef& d = onde::params()[p];
@@ -368,9 +377,16 @@ struct Atelier : Instrument {
 			ctx_.shift = e.down;
 		surface_->onEvent(e, ctx_);
 	}
+	void onTransportReset() override { surface_->transportStopped(); }  // from step 1 with the rack
+	void onPanic() override {  // the effects emptied too
+		surface_->panic();
+		for (auto& i : at_->chain->ins)
+			i->flush();
+	}
 	void onTick(int64_t tick) override {
 		context();
 		surface_->seq.dir = playDir();  // (corrjeu, M9) DIRECTION
+		surface_->rackFill = rackFillNow();
 		surface_->tick(tick, ctx_);
 	}
 	void takePanelAsks() {
@@ -379,8 +395,8 @@ struct Atelier : Instrument {
 			case 0: surface_->genPress(); break;
 			case 1: surface_->mutatePress(); break;
 			case 2: surface_->libertePress(); break;
-			case 3: surface_->lower(pushatelier::L_SEND); break;
-			case 4: surface_->lower(pushatelier::L_RENDER); break;
+			case 3: surface_->panelAction(pushatelier::PA_SEND); break;  // whatever page the Push shows
+			case 4: surface_->panelAction(pushatelier::PA_RENDER); break;
 			case 5: surface_->initPress(); break;
 			default: break;
 		}
@@ -404,6 +420,7 @@ struct Atelier : Instrument {
 					freezeThaw(core::FZW_EDIT);  // (corrlis) another sound: SEND's return, the bank, a GEN
 				surface_->fadeApply();
 				surface_->owedAgain();  // (corrmod)
+				surface_->historyFollow();
 				surface_->locksAgain();
 			}  // (lot2012 atelier4) the locks of the step playing stay
 			surface_->seqUndoSync();  // (lot2012 atelier4) an Undo of the sequence
@@ -411,6 +428,7 @@ struct Atelier : Instrument {
 			if (!ctx_.running)  // (lot2012 arp) clock stopped: the arpeggio on its own clock
 				surface_->arpIdle(32.f * args.sampleTime, transport().bpm.load(std::memory_order_relaxed), ctx_);
 			at_->envFollow();
+			at_->eng->bpm = std::max(20.f, transport().bpm.load(std::memory_order_relaxed));  // (lot8) its LFOs in time: they ran at 120
 			pushatelier::Surface& s = *surface_;
 			for (int i = 0; i < core::kModIns; i++) {  // the trims, both ways
 				const float p = params[MODAMT_PARAM + i].getValue();
@@ -476,6 +494,7 @@ struct Atelier : Instrument {
 		surface_->recordOff();  // (atelier6)
 		surface_->genSet = atelier::GenSet();  // (atgen)
 		surface_->libertyTurned = false;
+		surface_->octave = 0;
 		surface_->arpLoad(nullptr);  // (corr 2212) ARP off, its defaults
 		surface_->seq = atelier::Seq();
 		for (atelier::Pattern& pt : surface_->seq.pat)  // (lot2012 mesure2b) a bar of the rack's meter
@@ -564,6 +583,8 @@ struct Atelier : Instrument {
 			surface_->genSet.write(gs, sizeof(gs));
 			json_object_set_new(pl, "genSet", json_string(gs));
 		}
+		if (surface_->octave)  // the keyboard's
+			json_object_set_new(pl, "octave", json_integer(surface_->octave));
 		json_object_set_new(rootJ, "plus", pl);
 		if (!a.smp.path.empty())  // (part C) GEN SAMPLE's file, read again with the patch
 			json_object_set_new(rootJ, "sample", json_string(a.smp.path.c_str()));
@@ -598,8 +619,11 @@ struct Atelier : Instrument {
 			if (path && !a.loadSampleHeld(path, err, false))
 				a.smp.path = path;  // kept: the file may come back
 		}
+		const int lenWas = surface_->seq.now().len, rateWas = surface_->seq.rate;
 		surface_->seq.read(json_string_value(json_object_get(rootJ, "seq")));
 		surface_->seq.queued = -1;
+		if (surface_->seq.now().len != lenWas || surface_->seq.rate != rateWas)
+			surface_->rejoin.store(true);  // it plays: back on the bar at the next tick
 		surface_->retryRecall = -1;
 		surface_->fade.end();
 		a.active = surface_->seq.cur;
@@ -628,9 +652,10 @@ struct Atelier : Instrument {
 		};
 		surface_->genSet.read(json_string_value(json_object_get(json_object_get(rootJ, "plus"), "genSet")));  // (atgen)
 		surface_->libertyTurned = false;
+		surface_->octave = math::clamp(geti(json_object_get(rootJ, "plus"), "octave", 0), -3, 3);
 		if (json_t* pl = json_object_get(rootJ, "plus")) {
 			surface_->style = math::clamp(geti(pl, "style", 0), 0, atelier::kStyles - 1);
-			surface_->family = math::clamp(geti(pl, "family", 2), 0, onde::R_COUNT - 1);
+			surface_->family = math::clamp(geti(pl, "family", 2), 0, atelier::kFamilies - 1);
 			surface_->sendTo = math::clamp(geti(pl, "sendTo", 0), 0, onde::kSendTargets - 1);
 			surface_->renderKey = math::clamp(geti(pl, "renderKey", 60), 24, 96);
 			if (json_t* x = json_object_get(pl, "mutAmt"))

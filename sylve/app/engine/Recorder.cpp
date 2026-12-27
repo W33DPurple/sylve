@@ -11,7 +11,7 @@ namespace appeng {
 
 struct Recorder::Track {
 	static constexpr uint32_t kSize = 1u << 19;  // 10 s at 48 kHz: a disk that wakes up
-	int64_t id;
+	std::atomic<int64_t> id{-1};
 	std::string path;
 	FILE* f = nullptr;
 	std::vector<float> ring = std::vector<float>(size_t(kSize) * 2);
@@ -123,6 +123,9 @@ void Recorder::stop() {
 }
 void Recorder::stopNow() {
 	if (state_ == RECORDING || state_ == WAIT_BAR) state_ = ENDING;
+}
+void Recorder::follow(int64_t from, int64_t to) {
+	for (auto& t : tracks_) if (t->id == from) t->id = to;
 }
 double Recorder::seconds() const { return double(frames_.load()) / std::max(sampleRate_, 1.f); }
 std::string Recorder::error() {

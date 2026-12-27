@@ -11,6 +11,7 @@
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/VirtualPush.hpp"
 #include "../../src/push/PushLink.hpp"
+#include "../../src/facades/AppLinks.hpp"
 #include <app/RackScrollWidget.hpp>
 #include <app/RailWidget.hpp>
 #include <patch.hpp>
@@ -31,6 +32,17 @@ static Root* root = nullptr;
 static int64_t chosen = -1;
 static int deck = 0;
 static bool rackMode = false, fit = true;
+static int cursorWant = 0;
+void cursor(int shape) { cursorWant = shape; }
+void refit() { fit = true; }
+/// How high the deck is: as it was dragged, or as it comes; the panel keeps some room.
+static bool sizing = false;
+static float deckHigh(float h) {
+	if (deck < 0) return kTabs;
+	const float own = deck == 6 ? H().notesHeight : H().deckHeight, comes = deck == 6 ? math::clamp(0.36f * h, 330.f, 520.f) : kDeck;
+	const float least = deck == 6 ? 200.f : deck == 0 ? 170.f : kDeck;
+	return std::round(math::clamp(own > 0.f ? own : comes, least, std::max(least, h - kTop - kFoot - 190.f)));
+}
 
 static Item* cur() { return H().find(chosen); }
 static float param(int id) { return H().core && id >= 0 ? H().core->m->params[id].getValue() : 0.f; }
@@ -64,6 +76,7 @@ static void machineMenu(int64_t id) {
 	if (!i) return;
 	ui::Menu* m = menuHere();
 	m->addChild(createMenuLabel(i->name));
+	m->addChild(createMenuItem("Help, with examples to try", "H", [=] { select(id), help(true); }));
 	m->addChild(createMenuItem("Record this machine only", "", [=] { H().recordOnly(id); }, H().rec->state() != appeng::Recorder::IDLE || !(i->sounds || i->core)));
 	m->addChild(createMenuItem("Arm for recording", CHECKMARK(H().armed.count(id)), [=] {
 		if (!H().armed.erase(id)) H().armed.insert(id);
@@ -102,9 +115,17 @@ static void machineMenu(int64_t id) {
 
 // ------------------------------------------------------------- the machines
 
-struct Card : widget::OpaqueWidget {
+struct Card : widget::OpaqueWidget, appcore::Spots {
 	int64_t id = -1;
 	bool hover = false;
+	/// "RACINE", "RACINE M", "RACINE S".
+	bool spot(const char* word, Rect& out) override {
+		Item* i = H().find(id);
+		if (!i) return false;
+		if (same(word, i->name.c_str())) return place(this, Rect(Vec(30, 6), Vec(90, 24)), out);
+		for (int k : {0, 1}) if (same(word, (i->name + (k ? " S" : " M")).c_str())) return place(this, key(k), out);
+		return false;
+	}
 	void onEnter(const EnterEvent&) override { hover = true; }
 	void onLeave(const LeaveEvent&) override { hover = false; }
 	Rect key(int k) const { return Rect(Vec(box.size.x - 26.f * (3 - k) - 4.f, 7), Vec(22, 20)); }
@@ -200,8 +221,37 @@ struct List : ui::ScrollWidget {
 
 struct Dial : widget::OpaqueWidget {  // the tempo: drag, wheel, double click = typed
 	float grab = 0.f;
+	Field* typed;
+	int ask = 0;
+	double last = -1.0;
+	Dial() {
+		typed = put(this, new Field, 0, 0, 104, 32);
+		typed->visible = false;
+		typed->enter = [this] {
+			std::string s = typed->text;
+			std::replace(s.begin(), s.end(), ',', '.');
+			if (const float v = float(std::atof(s.c_str())); v > 0.f) T().askBpm(math::clamp(v, 20.f, 300.f));
+			APP->event->setSelectedWidget(nullptr);
+		};
+	}
+	void step() override {
+		if (ask > 0 && !--ask) APP->event->setSelectedWidget(typed);  // after the click that opened it
+		else if (!ask && typed->visible && APP->event->getSelectedWidget() != typed) typed->visible = false;
+		OpaqueWidget::step();
+	}
+	void onButton(const ButtonEvent& e) override {
+		OpaqueWidget::onButton(e);
+		if (e.action != GLFW_PRESS || e.getTarget() != this) return;
+		const double now = system::getTime();
+		if (e.button == GLFW_MOUSE_BUTTON_RIGHT || (e.button == GLFW_MOUSE_BUTTON_LEFT && now - last < 0.3)) {
+			typed->setText(string::f("%.1f", T().bpm.load())), typed->selectAll();
+			typed->visible = true, ask = 2;
+		}
+		last = now;
+	}
 	void onDragStart(const DragStartEvent&) override { grab = T().bpm.load(); }
 	void onDragMove(const DragMoveEvent& e) override {
+		if (typed->visible) return;
 		grab = math::clamp(grab - e.mouseDelta.y * ((APP->window->getMods() & GLFW_MOD_SHIFT) ? 0.02f : 0.2f), 20.f, 300.f);
 		T().askBpm(std::round(grab * 10.f) / 10.f);
 	}
@@ -213,6 +263,7 @@ struct Dial : widget::OpaqueWidget {  // the tempo: drag, wheel, double click = 
 		kit::box(a.vg, box.zeroPos(), hex(kGround), 5.f);
 		text(a.vg, 10, box.size.y / 2 + 0.5f, string::f("%.1f", T().bpm.load()), 20.f, hex(kText), NVG_ALIGN_LEFT, true);
 		text(a.vg, box.size.x - 9, box.size.y / 2 + 1.5f, "BPM", 11.f, hex(kDim), NVG_ALIGN_RIGHT);
+		OpaqueWidget::draw(a);
 	}
 };
 
@@ -269,6 +320,7 @@ struct Top : widget::OpaqueWidget {
 			m->addChild(new ui::MenuSeparator);
 			m->addChild(createMenuItem("Welcome screen: something that plays", "", [] { welcome(true); }));
 			m->addChild(createMenuItem("Show me around: five hints", "", [] { tour(true); }));
+			m->addChild(createMenuItem("Help on the machine shown", "H", [] { help(true); }));
 			m->addChild(createMenuItem("Read the guide", "", [] { system::openBrowser(asset::system("Guide.html")); }, !system::exists(asset::system("Guide.html"))));
 			m->addChild(createMenuItem("Feedback: a problem, an idea", "", [] { feedback(true); }));
 			m->addChild(createSubmenuItem("About Sylve", "", [](ui::Menu* s) {
@@ -349,9 +401,14 @@ struct Top : widget::OpaqueWidget {
 
 // ----------------------------------------------------------------- the deck
 
-struct Strip : widget::OpaqueWidget {
+struct Strip : widget::OpaqueWidget, appcore::Spots {
 	int64_t id = -1;
 	Fader *fader, *pan;
+	/// "fader RACINE".
+	bool spot(const char* word, Rect& out) override {
+		Item* i = it();
+		return i && same(word, ("fader " + (i->core ? std::string("MASTER") : i->name)).c_str()) && place(fader, fader->box.zeroPos(), out);
+	}
 	Item* it() const { return H().find(id); }
 	int level() const { Item* i = it(); return !i ? -1 : i->core ? appcore::coreParams().master : i->ch.level; }
 	Strip() {
@@ -378,6 +435,8 @@ struct Strip : widget::OpaqueWidget {
 		pan->box = Rect(Vec(8, 29), Vec(box.size.x - 16, 9));
 		Item* i = it();
 		pan->visible = i && !i->core;
+		if (const int p = level(); p >= 0 && H().core)
+			if (engine::ParamQuantity* q = H().core->m->getParamQuantity(p)) fader->home = q->getDefaultValue();  // MASTER and a channel start at different places
 		OpaqueWidget::step();
 	}
 	void onButton(const ButtonEvent& e) override {
@@ -456,8 +515,8 @@ struct Sounds : widget::Widget {
 		name->enter = [this] { keep(); };
 		Btn* b = button(this, 16, 76, 210, 34, "Keep this sound", [this] { keep(); });
 		b->bold = true;
-		button(this, 16, 116, 102, 28, "Undo", [] { APP->history->undo(); })->enabled = [] { return APP->history->canUndo(); };
-		button(this, 124, 116, 102, 28, "Redo", [] { APP->history->redo(); })->enabled = [] { return APP->history->canRedo(); };
+		button(this, 16, 116, 102, 28, "Undo", [] { undoLast(false); })->enabled = [] { return undoCan(false); };
+		button(this, 124, 116, 102, 28, "Redo", [] { undoLast(true); })->enabled = [] { return undoCan(true); };
 		button(this, 16, 152, 210, 28, "Open the sounds folder", [] {
 			if (Item* i = cur()) system::createDirectories(H().soundDir(*i)), system::openDirectory(H().soundDir(*i));
 		});
@@ -465,6 +524,7 @@ struct Sounds : widget::Widget {
 	}
 	void keep() {
 		if (Item* i = cur()) H().saveSound(*i, name->getText()), name->setText(""), readAt = 0.0;
+		APP->event->setSelectedWidget(nullptr);  // Space and the letters are the music's again
 	}
 	void step() override {
 		grid->box.size = box.size.minus(Vec(256, 12));
@@ -485,9 +545,14 @@ struct Sounds : widget::Widget {
 						ui::Menu* m = menuHere();
 						m->addChild(createMenuLabel(system::getStem(p)));
 						m->addChild(createMenuItem("Replace with the current sound", "", [this, p] {
-							if (Item* k = cur()) H().saveSound(*k, system::getStem(p));
+							if (Item* k = cur()) H().saveSound(*k, system::getStem(p), true);
 						}));
-						m->addChild(createMenuItem("Delete", "", [this, p] { system::remove(p), readAt = 0.0; }));
+						m->addChild(new ui::MenuSeparator);
+						m->addChild(createMenuItem("Delete", "", [this, p] {
+							const bool gone = H().putAside(p);
+							H().notice(gone ? "“" + system::getStem(p) + "” is in the Replaced folder, beside the sounds" : "“" + system::getStem(p) + "” cannot be moved", !gone);
+							readAt = 0.0;
+						}));
 					};
 				}
 			}
@@ -680,7 +745,8 @@ struct Settings : widget::Widget {
 			for (int k : {100, 110, 125, 150, 175, 200})
 				m->addChild(createMenuItem(string::f("%d %%", k), CHECKMARK(std::round(H().uiScale * 100.f) == k), [k] { H().uiScale = k / 100.f; }));
 		});
-		row(300, 127, [] { return std::string(APP->window->isFullScreen() ? "Leave full screen (F11)" : "Full screen (F11)"); }, [] { APP->window->setFullScreen(!APP->window->isFullScreen()); });
+		row(300, 127, [] { return std::string(APP->window->isFullScreen() ? "Window (F11)" : "Full screen (F11)"); }, [] { APP->window->setFullScreen(!APP->window->isFullScreen()); }, 122.f);
+		row(428, 127, [] { return std::string(H().helpFrench ? "Help: French" : "Help: English"); }, [] { H().helpFrench = !H().helpFrench; }, 122.f);
 		row(584, 189, [] { return std::string(H().followPush ? "The panel follows the Push: yes" : "The panel follows the Push: no"); }, [] { H().followPush = !H().followPush; }, 216.f);
 		row(300, 158, [] { return std::string("Reset counters"); }, [] { appeng::meter().late = 0, H().audio->clips = 0; }, 122.f);
 		row(428, 158, [] { return std::string(H().door ? "Door: open" : "Door: closed"); }, [] {  // Porte.hpp
@@ -733,27 +799,65 @@ struct Settings : widget::Widget {
 #include "Xl.inl"
 
 struct Deck : widget::OpaqueWidget {
-	static constexpr int kPages = 6;
+	static constexpr int kPages = 7;
 	widget::Widget* pages[kPages];
 	Btn* tabs[kPages];
+	/// The top of the deck: dragged, it is higher or lower; a double click puts it back.
+	struct Grip : widget::OpaqueWidget {
+		float grab = 0.f;
+		double last = -1.0;
+		bool hover = false;
+		static float& own() { return deck == 6 ? H().notesHeight : H().deckHeight; }
+		void onEnter(const EnterEvent&) override { hover = true; }
+		void onLeave(const LeaveEvent&) override { hover = false; }
+		void onHover(const HoverEvent& e) override {
+			OpaqueWidget::onHover(e);
+			if (deck >= 0) shell::cursor(1);
+		}
+		void onButton(const ButtonEvent& e) override {
+			OpaqueWidget::onButton(e);
+			if (e.action != GLFW_PRESS || e.button != GLFW_MOUSE_BUTTON_LEFT || deck < 0) return;
+			const double now = system::getTime();
+			if (now - last < 0.3) own() = 0.f, fit = true;
+			last = now;
+		}
+		void onDragStart(const DragStartEvent& e) override { grab = deckHigh(APP->scene->box.size.y) + APP->scene->mousePos.y, sizing = deck >= 0; }
+		void onDragMove(const DragMoveEvent& e) override {
+			if (!sizing || std::fabs(e.mouseDelta.y) < 0.01f) return;
+			own() = std::max(1.f, grab - APP->scene->mousePos.y);
+			own() = deckHigh(APP->scene->box.size.y);
+			shell::cursor(1);
+		}
+		void onDragEnd(const DragEndEvent& e) override { sizing = false, fit = true; }
+		void draw(const DrawArgs& a) override {
+			if (deck < 0 || box.size.y < kTabs) return;  // the edge above the tabs is taken too, without the drawing
+			const float x = std::max(box.size.x - 70.f, 0.f);
+			for (int k = 0; k < 3; k++) kit::box(a.vg, Rect(Vec(x, 11.f + k * 5.f), Vec(40, 2)), hex(hover || sizing ? kAccent : kFaint), 1.f);
+		}
+	};
+	Grip *grip, *edge;
 	Deck() {
-		const char* n[kPages] = {"MIXER", "SOUNDS", "RECORDING", "SETTINGS", "XL AND MACROS", "KEYBOARD"};
-		const float w[kPages] = {78, 64, 138, 92, 118, 88};
+		const char* n[kPages] = {"MIXER", "SOUNDS", "RECORDING", "SETTINGS", "XL AND MACROS", "KEYBOARD", "NOTES"};
+		const float w[kPages] = {72, 70, 92, 80, 118, 88, 66};
 		float x = 12;
-		for (int k : {0, 1, 4, 2, 3, 5}) {
+		for (int k : {0, 6, 1, 4, 2, 3, 5}) {
 			Btn* b = button(this, x, 5, w[k], 25, n[k], [k] { page(deck == k ? -1 : k); });
 			b->lit = [k] { return deck == k; };
 			b->flat = true, b->size = 13.f;
 			tabs[k] = b;
 			x += w[k] + 4;
 		}
-		pages[0] = new Mixer, pages[1] = new Sounds, pages[2] = new Recording, pages[3] = new Settings, pages[4] = new XlPage, pages[5] = createPlay();
-		for (auto* p : pages) addChild(p);
+		pages[0] = new Mixer, pages[1] = new Sounds, pages[2] = new Recording, pages[3] = new Settings, pages[4] = new XlPage, pages[5] = createPlay(), pages[6] = createNotes();
+		static const char* const say[kPages] = {"How loud each machine is, left or right, mute, solo", "The sounds you kept, and the factory ones", "Record what plays, keep what was just played", "The sound card, the CPU, the screen, the help",
+		                                        "The Launch Control XL and the macros", "Play the machine shown with the letters of the keyboard", "The notes of the machine shown, big: click to write"};
+		for (int k = 0; k < kPages; k++) addChild(pages[k]), pages[k]->visible = false, tabs[k]->tip = say[k];
+		grip = put(this, new Grip, x, 0, 10, kTabs), edge = put(this, new Grip, 0, 0, 10, 5);
 	}
 	void step() override {
-		playShown(deck == 5);
+		playShown(deck == 5), notesShown(deck == 6);
+		grip->box.size.x = std::max(0.f, box.size.x - grip->box.pos.x), edge->box.size.x = grip->box.pos.x;
 		for (int k = 0; k < kPages; k++) {
-			pages[k]->visible = deck == k;
+			pages[k]->visible = deck == k && (k != 3 || H().audio);  // the robot renders the sound itself: no card to set
 			pages[k]->box = Rect(Vec(0, kTabs), box.size.minus(Vec(0, kTabs)));
 		}
 		OpaqueWidget::step();
@@ -768,9 +872,10 @@ struct Deck : widget::OpaqueWidget {
 // -------------------------------------------------------------- the gallery
 
 struct Gallery : widget::OpaqueWidget {
-	struct Tile : widget::OpaqueWidget {
+	struct Tile : widget::OpaqueWidget, appcore::Spots {
 		plugin::Model* model;
 		bool hover = false;
+		bool spot(const char* word, Rect& out) override { return same(word, host::label(model).c_str()) && place(this, box.zeroPos(), out); }
 		void onEnter(const EnterEvent&) override { hover = true; }
 		void onLeave(const LeaveEvent&) override { hover = false; }
 		void onButton(const ButtonEvent& e) override {
@@ -832,7 +937,7 @@ struct Feedback : widget::OpaqueWidget {
 	static constexpr const char* kKinds[3] = {"Problem", "Idea", "I like"};
 	Feedback() {
 		for (int k = 0; k < 3; k++) {
-			Btn* b = button(this, 0, 0, 0, 0, kKinds[k], [this, k] { kind = k; });
+			Btn* b = button(this, 0, 0, 0, 0, kKinds[k], [this, k] { kind = k, focus = 2; });
 			b->lit = [this, k] { return kind == k; };
 			kinds[k] = b;
 		}
@@ -897,7 +1002,7 @@ struct Foot : widget::OpaqueWidget {
 		if (age < 12.0) text(a.vg, 12, y, H().noticeText, 13.f, alpha(hex(H().noticeBad ? kRed : kText), age > 11.0 ? float(12.0 - age) : 1.f), NVG_ALIGN_LEFT, false, box.size.x - 24);
 		else if (lost()) text(a.vg, 12, y, "No sound: no sound card is open. Click here to choose one.", 13.f, hex(kRed), NVG_ALIGN_LEFT, true, box.size.x - 24);
 		else if (playOpen()) text(a.vg, 12, y, "The letters and the digits play     Shift: harder     Left / right: octave     Up / down: rows     Space: play / stop     Tab: next machine     Ctrl+Z: undo     The other shortcuts come back when KEYBOARD is closed", 13.f, hex(kFaint), NVG_ALIGN_LEFT, false, box.size.x - 24);
-		else text(a.vg, 12, y, "Space: play / stop     R: record     Tab: next machine     F4: whole rack     L: links     S: sève     A: arrangement     K: catch up     G: freeze     Ctrl + wheel: zoom     Right click: every setting", 13.f, hex(kFaint), NVG_ALIGN_LEFT, false, box.size.x - 24);
+		else text(a.vg, 12, y, "H: help     Space: play / stop     R: record     Tab: next machine     F4: whole rack     L: links     S: sève     A: arrangement     K: catch up     G: freeze     Ctrl + wheel: zoom     Right click: every setting", 13.f, hex(kFaint), NVG_ALIGN_LEFT, false, box.size.x - 24);
 	}
 };
 
@@ -910,10 +1015,11 @@ struct Root : app::Scene {
 	Foot* foot;
 	Gallery* gal;
 	Feedback* fb;
-	widget::Widget *linksW, *arrW, *seveW, *banner, *wel, *tourW;
+	widget::Widget *linksW, *arrW, *seveW, *banner, *wel, *tourW, *barW, *helpW, *soundsW, *light;
 	Btn* addB;
 	widget::Widget* rail = nullptr;
 	Rect stage;
+	bool fitted = false;  // in this frame
 	double saveAt = 0.0, startAt = system::getTime() + 5.0;
 	Root() {
 		for (Widget* w : rack->children)
@@ -924,9 +1030,13 @@ struct Root : app::Scene {
 		arrW = createArrangement(), addChild(arrW), arrW->hide();
 		seveW = createSeve(), addChild(seveW), seveW->hide();
 		banner = createBanner(), addChild(banner), banner->hide();
+		barW = createBar(), addChild(barW);
+		helpW = createHelp(), addChild(helpW), helpW->hide();
 		deckW = new Deck, addChild(deckW);
 		top = new Top, addChild(top);
 		foot = new Foot, addChild(foot);
+		light = createLight(), addChild(light);
+		soundsW = createSoundList(), addChild(soundsW), soundsW->hide();
 		tourW = createTour(), addChild(tourW);
 		gal = new Gallery, addChild(gal);
 		gal->hide();
@@ -941,6 +1051,7 @@ struct Root : app::Scene {
 		H().refresh();
 		H().keepSeve();
 		H().keep();
+		undoLook();
 		if (!cur() && !H().items.empty()) {
 			Item* first = nullptr;
 			for (Item& i : H().items)
@@ -953,20 +1064,27 @@ struct Root : app::Scene {
 			keys::target(i ? i->id : -1, i ? i->m->model->slug : "");
 			keys::step(system::getTime());
 		}
-		const float w = box.size.x, h = box.size.y, d = deck >= 0 ? kDeck : kTabs;
+		const float w = box.size.x, h = box.size.y, d = deckHigh(h);
 		top->box = Rect(Vec(), Vec(w, kTop));
 		foot->box = Rect(Vec(0, h - kFoot), Vec(w, kFoot));
 		list->box = Rect(Vec(0, kTop), Vec(kSide, h - kTop - kFoot - 46));
 		addB->box = Rect(Vec(8, h - kFoot - 40), Vec(kSide - 16, 32));
 		deckW->box = Rect(Vec(kSide, h - kFoot - d), Vec(w - kSide, d));
-		gal->box = fb->box = wel->box = tourW->box = Rect(Vec(), box.size);
+		gal->box = fb->box = wel->box = tourW->box = light->box = soundsW->box = Rect(Vec(), box.size);
+		soundsW->visible = soundListOpen();
 		tourW->visible = tourOpen() && !gal->visible && !fb->visible && !wel->visible;
 		if (const int st = feedbackpost::state(); st > 1) {  // the answer came
 			feedbackpost::seen();
 			if (st == 2) fb->words->setText(""), feedback(false);
 			H().notice(st == 2 ? "Thank you, it is sent." : "No answer from the internet: your words stay in the window and in feedback.txt. SEND tries again.", st != 2);
 		}
-		const Rect s(Vec(kSide, kTop), Vec(w - kSide, h - kTop - kFoot - d));
+		helpW->visible = helpOpen() && !linksOpen() && !arrangementOpen();
+		const float hw = helpW->visible ? std::min(H().helpWidth, std::max(280.f, w - kSide - 430.f)) : 0.f;
+		helpW->box = Rect(Vec(w - hw, kTop), Vec(hw, h - kTop - kFoot - d));
+		barW->visible = !rackMode && !linksOpen() && !arrangementOpen() && !seveOpen();
+		barW->box = Rect(Vec(kSide, kTop), Vec(w - kSide - hw, 38));
+		const float bh = barW->visible ? barW->box.size.y : 0.f;
+		const Rect s(Vec(kSide, kTop + bh), Vec(w - kSide - hw, h - kTop - bh - kFoot - d));
 		if (!(s.size.x == stage.size.x && s.size.y == stage.size.y)) fit = true;
 		stage = s;
 		rackScroll->box = s;
@@ -988,7 +1106,8 @@ struct Root : app::Scene {
 			for (auto& p : v.m->inputs) wired = wired || p.isConnected();
 			v.mw->visible = rackMode && wired;
 		}
-		if (fit && s.size.x > 50 && s.size.y > 50) {
+		fitted = fit && s.size.x > 50 && s.size.y > 50;
+		if (fitted) {
 			fit = false;
 			if (rackMode) {  // all of them, but the SÈVE that is not shown
 				Rect b;
@@ -996,7 +1115,7 @@ struct Root : app::Scene {
 					if (m->visible) b = b.size.x > 0.f ? b.expand(m->box) : m->box;
 				if (b.size.x > 0.f) rackScroll->zoomToBound(b);
 			}
-			else if (Item* i = cur()) rackScroll->zoomToBound(i->mw->box);
+			else if (Item* i = cur()) rackScroll->zoomToBound(shownPart(i));
 		}
 		settings::frameRateLimit = playOpen() && H().fps > 0.f ? std::max(H().fps, 60.f) : H().fps;  // a key is heard at the next image
 		if (settings::pixelRatio != H().uiScale) settings::pixelRatio = H().uiScale, fit = true;
@@ -1011,6 +1130,7 @@ struct Root : app::Scene {
 			INFO("Late block: %.0f %%, wait %.0f %%, the longest %s %.0f %% in a quantum of %d", pct(l.used), pct(l.wait), i ? i->name.c_str() : "?", pct(l.top), l.quantum);
 		}
 		holdMachine();
+		shape();
 		mouseLearn().step();
 		if (H().raiseAt > 0.0 && now > H().raiseAt) H().raise();
 		if (H().audio) H().audio->service(now);
@@ -1025,6 +1145,43 @@ struct Root : app::Scene {
 		}
 		Widget::step();
 	}
+	/// The part of a panel that fills the screen: all of it, or its editor and what is above it.
+	Rect shownPart(Item* i) {
+		const Rect b = i->mw->box;
+		if (!H().closeUp) return b;
+		std::function<Widget*(Widget*)> editor = [&](Widget* w) -> Widget* {
+			Rect r;
+			if (auto* s = dynamic_cast<appcore::Spots*>(w))
+				if (s->spot("#editor", r)) return w;
+			for (Widget* c : w->children)
+				if (Widget* got = c->visible ? editor(c) : nullptr) return got;
+			return nullptr;
+		};
+		Widget* e = editor(i->mw);
+		if (!e) return b;
+		const Vec o = b.pos.plus(e->getRelativeOffset(Vec(), i->mw));
+		const float bottom = o.y + e->box.size.y, tall = math::clamp(e->box.size.x * stage.size.y / stage.size.x, e->box.size.y, std::max(e->box.size.y, bottom - b.pos.y));
+		return Rect(Vec(o.x, bottom - tall), Vec(e->box.size.x, tall));
+	}
+	/// The mouse has the shape of what it can do there.
+	void shape() {
+		static GLFWcursor* made[4] = {};
+		static const int kind[4] = {GLFW_ARROW_CURSOR, GLFW_VRESIZE_CURSOR, GLFW_HRESIZE_CURSOR, GLFW_HAND_CURSOR};
+		static int now = 0;
+		const int want = math::clamp(cursorWant, 0, 3);
+		if (want == now || APP->window->isCursorLocked()) return;
+		now = want;
+		if (want && !made[want]) made[want] = glfwCreateStandardCursor(kind[want]);
+		glfwSetCursor(APP->window->win, want ? made[want] : nullptr);
+	}
+	void onHover(const HoverEvent& e) override {
+		cursorWant = 0;
+		Scene::onHover(e);
+		Widget* t = cursorWant ? nullptr : e.getTarget();
+		if (!t) return;
+		if (auto* s = dynamic_cast<appcore::Spots*>(t)) cursorWant = s->grip();
+		else if (auto* k = dynamic_cast<app::Knob*>(t)) cursorWant = k->horizontal ? 2 : 1;
+	}
 	/// The machine the Push goes to is the one shown (and the one G freezes). A click
 	/// on another card holds until the Push goes elsewhere.
 	void follow() {
@@ -1033,9 +1190,9 @@ struct Root : app::Scene {
 		for (Item& i : H().items)
 			if (auto* m = dynamic_cast<Instrument*>(i.m))
 				if (m->focused.load()) now = i.id;
-		if (now < 0 || now == seen) return;
+		if (now < 0 || now == seen || APP->event->getDraggedWidget()) return;  // held by the mouse: seen when it lets go
 		seen = now;
-		if (!H().followPush || APP->event->getDraggedWidget() || now == chosen) return;
+		if (!H().followPush || now == chosen) return;
 		chosen = now;
 		if (!rackMode) fit = true;
 	}
@@ -1047,6 +1204,10 @@ struct Root : app::Scene {
 		if (rackMode) return;
 		widget::Widget* d = APP->event->getDraggedWidget();
 		static bool pulled = false;  // the frame after too: Rack's scroll comes later in the frame
+		if (fitted) {  // the stage has just changed, under the mouse too: the deck, the help dragged
+			kept = rackScroll->offset, pulled = false;
+			return;
+		}
 		if ((d && d != rackScroll) || (pulled && !d)) rackScroll->offset = kept;
 		pulled = d && d != rackScroll;
 		kept = rackScroll->offset;
@@ -1072,12 +1233,17 @@ struct Root : app::Scene {
 		select(v[(k + dir + v.size()) % v.size()].id);
 	}
 	void onHoverKey(const HoverKeyEvent& e) override {
+		if (fb->visible && e.action != GLFW_RELEASE) {  // what is typed there never plays with the music behind
+			if (e.isKeyCommand(GLFW_KEY_ESCAPE)) feedback(false);
+			return e.consume(this);
+		}
 		if (e.action == GLFW_PRESS) {
 			auto is = [&](int key, int mods = 0) { return e.isKeyCommand(key, mods); };
 			bool done = true;
 			if (is(GLFW_KEY_ESCAPE) && gal->visible) gallery(false);
-			else if (is(GLFW_KEY_ESCAPE) && fb->visible) feedback(false);
 			else if (is(GLFW_KEY_ESCAPE) && wel->visible) welcome(false);
+			else if (is(GLFW_KEY_ESCAPE) && soundListOpen()) soundList(false);
+			else if (is(GLFW_KEY_F1)) help(!helpOpen());
 			else if (is(GLFW_KEY_ESCAPE) && linkArmed()) disarm();
 			else if (is(GLFW_KEY_ESCAPE) && MouseLearn::on()) MouseLearn::stop();
 			else if (is(GLFW_KEY_ESCAPE) && linksOpen()) links(false);
@@ -1085,16 +1251,17 @@ struct Root : app::Scene {
 			else if (arrangementKey(e)) {}
 			else if (is(GLFW_KEY_ESCAPE) && seveOpen()) seve(false);
 			else if (is(GLFW_KEY_ESCAPE) && tourOpen()) tour(false);
+			else if (is(GLFW_KEY_ESCAPE) && helpOpen()) help(false);
 			else if (seveOpen() && is(GLFW_KEY_Z, RACK_MOD_CTRL)) seveUndo(false);
-			else if (seveOpen() && is(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT)) seveUndo(true);
+			else if (seveOpen() && (is(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT) || is(GLFW_KEY_Y, RACK_MOD_CTRL))) seveUndo(true);
 			else if (is(GLFW_KEY_S, RACK_MOD_CTRL)) H().save();
 			else if (is(GLFW_KEY_S, RACK_MOD_CTRL | GLFW_MOD_SHIFT)) H().saveAs();
 			else if (is(GLFW_KEY_O, RACK_MOD_CTRL)) H().openDialog();
-			else if (is(GLFW_KEY_N, RACK_MOD_CTRL)) H().newSession();
-			else if (linksOpen() && is(GLFW_KEY_Z, RACK_MOD_CTRL)) linksUndo(false);
-			else if (linksOpen() && is(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT)) linksUndo(true);
-			else if (is(GLFW_KEY_Z, RACK_MOD_CTRL)) APP->history->undo();
-			else if (is(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT) || is(GLFW_KEY_Y, RACK_MOD_CTRL)) APP->history->redo();
+			else if (is(GLFW_KEY_N, RACK_MOD_CTRL)) {
+				if (H().sureToStop(1, "It is playing: Ctrl+N again within 3 seconds to stop it and start a new session")) H().newSession();
+			}
+			else if (is(GLFW_KEY_Z, RACK_MOD_CTRL)) undoLast(false);
+			else if (is(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT) || is(GLFW_KEY_Y, RACK_MOD_CTRL)) undoLast(true);
 			else if (is(GLFW_KEY_F11)) APP->window->setFullScreen(!APP->window->isFullScreen());
 			else if (is(GLFW_KEY_F4)) rackView(!rackMode);
 			else if (is(GLFW_KEY_SPACE)) T().askRun(!T().running.load());
@@ -1103,7 +1270,7 @@ struct Root : app::Scene {
 			else done = false;
 			if (done) return e.consume(this);
 		}
-		if ((e.action == GLFW_RELEASE || !(gal->visible || fb->visible || wel->visible)) && playKey(e)) return e.consume(this);
+		if ((e.action == GLFW_RELEASE || !(gal->visible || wel->visible)) && playKey(e)) return e.consume(this);
 		OpaqueWidget::onHoverKey(e);
 		if (e.isConsumed()) return;
 		if (e.action == GLFW_PRESS && e.isKeyCommand(GLFW_KEY_R)) toggleRec(), e.consume(this);
@@ -1112,6 +1279,7 @@ struct Root : app::Scene {
 		if (e.action == GLFW_PRESS && e.isKeyCommand(GLFW_KEY_L)) links(!linksOpen()), e.consume(this);
 		if (e.action == GLFW_PRESS && e.isKeyCommand(GLFW_KEY_A)) arrangement(!arrangementOpen()), e.consume(this);
 		if (e.action == GLFW_PRESS && e.isKeyCommand(GLFW_KEY_S)) seve(!seveOpen()), e.consume(this);
+		if (e.action == GLFW_PRESS && e.isKeyCommand(GLFW_KEY_H)) help(!helpOpen()), e.consume(this);
 	}
 	void onPathDrop(const PathDropEvent& e) override {
 		if (!e.paths.empty() && system::getExtension(e.paths[0]) == ".vcv") {

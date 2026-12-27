@@ -47,7 +47,7 @@ struct Voice {
 	Chip chip;
 	Reader reader;
 	int phraseNow = 2, readNow = 0;
-	bool asked = false;
+	bool asked = false, first = true;
 	void setSampleRate(float s) {
 		chip.setSampleRate(s);
 		reset();
@@ -55,9 +55,14 @@ struct Voice {
 	void reset() {
 		chip.reset();
 		reader.reset();
+		asked = first = true;
+	}
+	void start(bool) {
+		if (first)  // the word said before any note, unheard: the first note begins the phrase
+			reader.reset();
+		first = false;
 		asked = true;
 	}
-	void start(bool) { asked = true; }
 	float run(int phrase, int read) {
 		phraseNow = phrase;
 		readNow = read;

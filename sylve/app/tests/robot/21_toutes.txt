@@ -1,0 +1,145 @@
+# Every machine added, its GEN, played: each one is heard (short trial of a new Sylve.exe)  Sylve --robot 21_toutes.txt
+accueil 0
+bulle 0
+
+dire the first eleven
+neuve
+accueil 0
+bulle 0
+ajouter Spore
+ajouter Pollen
+ajouter Source
+ajouter Rosee
+ajouter Brume
+ajouter Epine
+ajouter Liane
+gen Foret -1 3
+gen Racine -1 4
+gen Canopee -1 5
+gen Chant -1 6
+gen Spore -1 7
+gen Pollen -1 8
+gen Source -1 9
+gen Rosee -1 10
+gen Brume -1 11
+gen Epine -1 12
+gen Liane -1 13
+attendre 1500
+lecture 1
+mesures 4
+son
+mesures 4
+son
+attendu son Foret -50 6
+attendu son Racine -50 6
+attendu son Canopee -50 6
+attendu son Spore -50 6
+attendu son Pollen -50 6
+attendu son Source -50 6
+attendu son Rosee -50 6
+attendu son Brume -50 6
+attendu son Epine -50 6
+attendu son Liane -50 6
+attendu vu MUTATE
+lecture 0
+
+dire the others
+neuve
+accueil 0
+bulle 0
+ajouter Graine
+ajouter Atelier
+ajouter Lisiere
+ajouter Friche
+ajouter Recolte
+ajouter Ecorce
+ajouter Orage
+gen Foret -1 3
+gen Racine -1 4
+gen Graine -1 5
+gen Atelier -1 6
+gen Lisiere -1 7
+gen Friche -1 8
+gen Recolte -1 9
+gen Ecorce -1 10
+gen Orage -1 11
+attendre 1500
+lecture 1
+mesures 4
+son
+mesures 4
+son
+attendu son Foret -50 6
+attendu son Racine -50 6
+attendu son Atelier -50 6
+attendu son Friche -50 6
+attendu vu MUTATE
+lecture 0
+
+# The three that make no sound of their own: what they do to the others, or their page.
+dire SENTIER, LUCIOLE, SEVE
+neuve
+accueil 0
+bulle 0
+gen Foret -1 3
+gen Racine -1 4
+ajouter Sentier
+ajouter Luciole
+attendre 500
+choisir Sentier
+photo chemin
+# its own panel, without words for the robot: GEN is there at 1280x720
+clic 842 328
+attendre 500
+attendu autre Sentier chemin
+choisir Luciole
+photo lumiere
+gen Luciole FOREST 4
+attendre 800
+attendu autre Luciole lumiere
+lecture 1
+mesures 4
+son
+attendu son Foret -50 6
+attendu son Racine -50 6
+vue seve
+attendre 500
+photo seve
+# a view without words for the robot: Randomize all, then Close, at 1280x720
+clic 493 77
+attendre 500
+attendu autre Seve seve
+clic 1232 77
+lecture 0
+
+# LISIERE starts empty and GEN leaves it alone: it holds sounds made in ATELIER.
+dire LISIERE: a sound of ATELIER, sent
+neuve
+accueil 0
+bulle 0
+ajouter Lisiere
+ajouter Atelier
+choisir Atelier
+gen Atelier -1 6
+attendre 1500
+clic "+ATELIER tab"
+attendre 200
+feuille "Send to"
+clic "Send to"
+attendre 200
+clic "LISIERE"
+attendre 200
+clic "SEND"
+attendre 800
+choisir Lisiere
+photo recu
+clic "GEN"
+attendre 800
+attendu autre Lisiere recu
+lecture 1
+mesures 4
+son
+mesures 4
+son
+attendu son Lisiere -50 6
+lecture 0

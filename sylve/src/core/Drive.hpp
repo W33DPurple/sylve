@@ -253,6 +253,7 @@ struct Set {
 		type = newType;
 		amount = newAmount;
 		tone = newTone;
+		const float srWas = sr;
 		sr = rate > 1000.f ? rate : 48000.f;
 		g = gainOf(type, amount);
 		comp = compOf(type, amount);
@@ -264,10 +265,14 @@ struct Set {
 		float hi = 2.f * sr;
 		// STACK: a low-pass 1.2 .. 7 kHz on TONE, lower as the gain rises (a
 		// stack darkens as it is pushed); a high-pass at 140 Hz (it stays tight).
-		float lpHz = 1200.f * std::pow(7000.f / 1200.f, tone) * (1.f - 0.35f * amount);
-		lpCoef = 1.f - std::exp(-2.f * kPi * lpHz / hi);
-		hpCoef = 1.f - std::exp(-2.f * kPi * 140.f / hi);
-		dcCoef = 1.f - std::exp(-2.f * kPi * 5.f / sr);
+		if (type == DT_STACK) {  // (relecture) STACK alone reads it
+			float lpHz = 1200.f * std::pow(7000.f / 1200.f, tone) * (1.f - 0.35f * amount);
+			lpCoef = 1.f - std::exp(-2.f * kPi * lpHz / hi);
+		}
+		if (sr != srWas) {  // (relecture) of the rate alone: an amount that moves does not remake them
+			hpCoef = 1.f - std::exp(-2.f * kPi * 140.f / hi);
+			dcCoef = 1.f - std::exp(-2.f * kPi * 5.f / sr);
+		}
 		return true;
 	}
 };

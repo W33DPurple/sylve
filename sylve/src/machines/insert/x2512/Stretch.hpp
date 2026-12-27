@@ -46,6 +46,8 @@ struct StretchFx {
 	float gPh = 0.f, gLen = 4800.f;
 	// QUALITY
 	float qPh = 1.f, held[2] = {}, lp[2][2] = {}, wow = 0.f, flut = 0.f, drift = 0.f;
+	int cutOf = -1;  // the QUALITY its filter was worked out for
+	float cutC = 1.f;
 	// SMEAR: one frame of kN, made a piece at a time (never more than a stage a sample)
 	int kN = 8192, job = 0, wait = 0, hopAt = 0;
 	sons3::Fft fft;
@@ -61,6 +63,7 @@ struct StretchFx {
 		sr = s > 1000.f ? s : 48000.f;
 		ring.prepare(kMemory, sr);
 		lagC = 1.f / (0.02f * sr);
+		cutOf = -1;
 		kN = sr > 60000.f ? 16384 : 8192;  // (6 Hz a bin: a bass note keeps its place)
 		fft.init(kN);
 		z.assign(static_cast<size_t>(kN), sons3::Cpx());
@@ -73,8 +76,10 @@ struct StretchFx {
 		}
 		reset();
 	}
+	sons4::Fed fed;
 	void reset() {
 		ring.clear();
+		fed.reset();
 		live = 1.f;
 		smear = 0.f;
 		head = 0.0;
@@ -105,7 +110,11 @@ struct StretchFx {
 		}
 		const float hz = q == 1 ? 32000.f : 24000.f;
 		// COLD: a hold, its images left in; the tapes: filtered before and after.
-		const float a = 1.f - std::exp(-6.2831853f * (q == 1 ? 13000.f : q == 2 ? 9000.f : 5500.f) / sr);
+		if (q != cutOf) {
+			cutOf = q;
+			cutC = 1.f - std::exp(-6.2831853f * (q == 1 ? 13000.f : q == 2 ? 9000.f : 5500.f) / sr);
+		}
+		const float a = cutC;
 		float x[2] = {l, r};
 		for (int c = 0; c < 2; c++) {
 			lp[c][0] += a * (x[c] - lp[c][0]);
@@ -229,7 +238,8 @@ struct StretchFx {
 	int frameSteps() const { return 8 + 2 * (fft.logn + 1) + 8; }
 	/// q: SPEED, EVERY, PITCH, SIZE, MODE, QUALITY, SPREAD, FREEZE.
 	void process(float& l, float& r, const float* q, bool, const sons4::Ctx& c) {
-		const bool frozen = q[7] > 0.5f;
+		const bool waited = !fed.full;
+		const bool frozen = fed.ok(l, r, static_cast<int>(0.3f * sr), sr) && q[7] > 0.5f;
 		const int quality = sons4::pos(q[5], kQualities);
 		if ((count++ & 15) == 0) {
 			rate = std::exp2(semis(q[2]) / 12.f);
@@ -249,6 +259,8 @@ struct StretchFx {
 		cell = now;
 		if (!frozen)
 			head += speed;
+		else if (waited)  // FREEZE was on before any sound (a session opened, a Stop): on the loudest heard, not where the head walked in silence
+			head = static_cast<double>(ring.w) - static_cast<double>(fed.since) - 0.05 * sr;
 		// The tape under SCORCHED: wow and flutter on what is read.
 		float bend = 0.f;
 		if (quality == 3) {

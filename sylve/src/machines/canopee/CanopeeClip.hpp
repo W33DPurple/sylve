@@ -56,7 +56,8 @@ inline bool clipCopy(Surface& s, core::StepClip& out) {
 	out.length = len;
 	int r = s.c.seq.rate;
 	std::snprintf(out.division, sizeof(out.division), "%s", canopee::kRateNames[r < 0 ? 0 : (r >= canopee::kRates ? canopee::kRates - 1 : r)]);
-	s.recTaps.armed = 0;  // Duplicate let go is no TIE of step record
+	if (!out.edit)
+		s.recTaps.armed = 0;  // Duplicate let go is no TIE of step record
 	for (int i = 0; i < len; i++) {
 		const canopee::Seq::Step& st = q.step[i];
 		core::ClipStep& d = out.step[i];
@@ -85,30 +86,54 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 	if (in.empty())
 		return false;
 	int len = in.length < 1 ? 1 : (in.length > canopee::Seq::kSteps ? canopee::Seq::kSteps : in.length);
-	s.c.keep("steps pasted");
+	s.c.keep(in.edit ? "notes" : "steps pasted");
 	canopee::Seq& q = s.line();
-	for (int i = 0; i < canopee::Seq::kSteps; i++)
-		q.step[i] = canopee::Seq::Step();
+	if (in.edit) {  // (souris) the grid of the application: what was not touched stays as it is
+		const canopee::Seq was = q;
+		for (int i = 0; i < len; i++) {
+			const core::ClipStep& d = in.step[i];
+			const int b = in.base(d, canopee::Seq::kSteps);
+			q.step[i] = b >= 0 ? was.step[b] : canopee::Seq::Step();
+		}
+	}
+	else
+		for (int i = 0; i < canopee::Seq::kSteps; i++)
+			q.step[i] = canopee::Seq::Step();
 	for (int i = 0; i < len; i++) {
 		const core::ClipStep& d = in.step[i];
 		canopee::Seq::Step& st = q.step[i];
-		if (d.kind == core::ClipStep::NOTE)
-			for (int k = 0; k < d.count; k++)
-				st.note[st.count++] = static_cast<int8_t>(d.note[k]);
-		st.tie = d.kind == core::ClipStep::TIE ? 1 : 0;
-		st.vel = static_cast<uint8_t>(d.vel < 1 ? 1 : (d.vel > 127 ? 127 : d.vel));
-		st.gate = static_cast<uint8_t>(d.gate == 0 ? 0 : (d.gate < 5 ? 5 : (d.gate > 100 ? 100 : d.gate)));
-		st.accent = d.accent ? 1 : 0;
-		st.slide = d.slide ? 1 : 0;
-		st.prob = static_cast<uint8_t>(d.prob > 100 ? 100 : d.prob);
-		st.cond = static_cast<uint8_t>(clipCondIn(d.cond));
+		if (in.sets(d, core::ClipStep::T_NOTE)) {
+			for (int8_t& n : st.note)
+				n = -1;
+			st.count = 0;
+			if (d.kind == core::ClipStep::NOTE)
+				for (int k = 0; k < d.count; k++)
+					st.note[st.count++] = static_cast<int8_t>(d.note[k]);
+			st.tie = d.kind == core::ClipStep::TIE ? 1 : 0;
+		}
+		if (in.sets(d, core::ClipStep::T_VEL))
+			st.vel = static_cast<uint8_t>(d.vel < 1 ? 1 : (d.vel > 127 ? 127 : d.vel));
+		if (in.sets(d, core::ClipStep::T_GATE))
+			st.gate = static_cast<uint8_t>(d.gate == 0 ? 0 : (d.gate < 5 ? 5 : (d.gate > 100 ? 100 : d.gate)));
+		if (in.sets(d, core::ClipStep::T_ACCENT))
+			st.accent = d.accent ? 1 : 0;
+		if (in.sets(d, core::ClipStep::T_SLIDE))
+			st.slide = d.slide ? 1 : 0;
+		if (in.sets(d, core::ClipStep::T_PROB))
+			st.prob = static_cast<uint8_t>(d.prob > 100 ? 100 : d.prob);
+		if (in.sets(d, core::ClipStep::T_COND))
+			st.cond = static_cast<uint8_t>(clipCondIn(d.cond));
 		int m = d.micro;
-		st.micro = static_cast<int8_t>(m < -canopee::Seq::kMicroMax ? -canopee::Seq::kMicroMax : (m > canopee::Seq::kMicroMax ? canopee::Seq::kMicroMax : m));
-		st.ratch = static_cast<uint8_t>(d.ratch < 1 ? 1 : (d.ratch > canopee::Seq::kRatchMax ? canopee::Seq::kRatchMax : d.ratch));
+		if (in.sets(d, core::ClipStep::T_MICRO))
+			st.micro = static_cast<int8_t>(m < -canopee::Seq::kMicroMax ? -canopee::Seq::kMicroMax : (m > canopee::Seq::kMicroMax ? canopee::Seq::kMicroMax : m));
+		if (in.sets(d, core::ClipStep::T_RATCH))
+			st.ratch = static_cast<uint8_t>(d.ratch < 1 ? 1 : (d.ratch > canopee::Seq::kRatchMax ? canopee::Seq::kRatchMax : d.ratch));
 	}
 	q.length = len;
 	if (q.cursor >= len)
 		q.cursor = 0;
+	if (in.edit)
+		return true;
 	s.heldStep = -1;
 	s.dupSource = -1;
 	s.recTaps.armed = 0;

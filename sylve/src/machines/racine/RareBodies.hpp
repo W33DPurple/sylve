@@ -54,6 +54,7 @@
 // (1-H)^2, phase = (2H-1)^3 ...), the resonance from the fourth pole as on
 // the Xpander. The brief said three VCOs per voice: the Xpander has two.
 // Figures marked (est.) are judgement.
+#include "../../core/FastMath.hpp"  // KeptExp2
 #include "XpanderMatrix.hpp"  // (lot 0412 rares2) the Xpander's matrix in full
 
 #include <cmath>
@@ -195,10 +196,11 @@ struct PolivoksSource {
 	/// `tune2` semitones, `xmod` 0..1 (generator 2 into generator 1's
 	/// exponential FM, up to two octaves either way (est.)), `noiseLvl` 0..1,
 	/// `mix` 0..1 the mixer's levels together (0.5 = unity; up to x2.8 into the filter).
+	core::fast::KeptExp2 inter2, gain;  // (relecture) generator 2's interval, the mixer's gain
 	float process(float hz, float tone, float level2, int wave2, int foot2, float tune2, float xmod, float noiseLvl, float mix, float fmMul = 1.f) {
 		hz = std::fmin(std::fmax(hz, 0.f), 15000.f);
 		level2 = rare::clamp01(level2);
-		float inc2 = hz * fmMul * std::exp2(static_cast<float>(foot2 - 2) + tune2 / 12.f) * dt;
+		float inc2 = hz * fmMul * inter2(static_cast<float>(foot2 - 2) + tune2 / 12.f) * dt;
 		float inc1 = hz * fmMul * dt;
 		if (xmod > 0.001f)
 			inc1 *= std::exp2(2.f * rare::clamp01(xmod) * o2Last);
@@ -209,7 +211,7 @@ struct PolivoksSource {
 		if (noiseLvl > 0.001f)
 			y += 0.8f * rare::clamp01(noiseLvl) * noise.next();
 		y /= 1.f + 0.6f * level2;
-		float g = std::exp2(3.f * (rare::clamp01(mix) - 0.5f));
+		float g = gain(3.f * (rare::clamp01(mix) - 0.5f));
 		return 4.f * g * dc.process(y);
 	}
 };
@@ -262,6 +264,7 @@ struct KobolSource {
 	/// by the caller), `level2` VCO 2; `wave2` VCO 2's knob against VCO 1's,
 	/// `semi2` its semitones, `detune` 0..1 (up to 25 cents), `sync` VCO 2
 	/// slaved to VCO 1, `noiseLvl` 0..1.
+	core::fast::KeptExp2 inter2;  // (relecture) VCO 2's interval
 	float process(float hz, float wave, float level2, float wave2, float semi2, float detune, bool sync, float noiseLvl, float fmMul = 1.f) {
 		hz = std::fmin(std::fmax(hz, 0.f), 15000.f) * fmMul;
 		level2 = rare::clamp01(level2);
@@ -270,7 +273,7 @@ struct KobolSource {
 		float o1 = v1.process(inc1, a.saw, a.tri, a.pul, a.width);
 		float y = o1;
 		if (level2 > 0.001f || sync) {
-			float inc2 = inc1 * std::exp2(semi2 / 12.f + 25.f * rare::clamp01(detune) / 1200.f);
+			float inc2 = inc1 * inter2(semi2 / 12.f + 25.f * rare::clamp01(detune) / 1200.f);
 			float o2 = v2.process(inc2, b.saw, b.tri, b.pul, b.width, sync && v1.wrapped, v1.wrapX);
 			y += level2 * o2;
 		}
@@ -478,6 +481,7 @@ struct XpanderSource {
 	/// linear, an index up to 2 (est.)).
 	/// (lot 0412 rares2) `ratio1`, `ratio2` the matrix's PITCH 1 / PITCH 2 (and
 	/// PITCH on both), `lvl2` its VCO2 LVL: at 1 the sound of before, to the bit.
+	core::fast::KeptExp2 detuned;  // (relecture)
 	float process(float hz, float width, float level2, int wave1, int wave2, float detune, bool sync, float fm, float fmMul = 1.f,
 	              float ratio1 = 1.f, float ratio2 = 1.f, float lvl2 = 1.f) {
 		hz = std::fmin(std::fmax(hz, 0.f), 15000.f) * fmMul;
@@ -500,7 +504,7 @@ struct XpanderSource {
 			}
 			else {
 				weights(wave2, sa, tr, pu);
-				float inc2 = hz * dt * std::exp2(30.f * rare::clamp01(detune) / 1200.f) * ratio2;
+				float inc2 = hz * dt * detuned(30.f * rare::clamp01(detune) / 1200.f) * ratio2;
 				o2 = v2.process(inc2, sa, tr, pu, pw, sync && v1.wrapped, v1.wrapX);
 			}
 			o2Last = o2;

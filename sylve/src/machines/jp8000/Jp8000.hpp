@@ -52,6 +52,7 @@ struct Arp {
 	float sinceClock = -1.f;   // seconds since the last external clock; negative before the first one
 	float period = 0.125f;     // seconds between the last two external clocks
 	bool clockHigh = false;
+	bool fresh = false;        // a chord was just played with the arpeggio at rest
 	Noise random;
 
 	void reset() {
@@ -59,7 +60,7 @@ struct Arp {
 			down[c] = member[c] = false;
 		position = -1;
 		direction = 1;
-		sounding = false;
+		sounding = fresh = false;
 		gateLeft = clockTime = 0.f;
 		random.seed(0x7A3C91E5u);
 	}
@@ -89,6 +90,7 @@ struct Arp {
 				position = -1;
 				direction = 1;
 				clockTime = 0.f;
+				fresh = true;
 			}
 		}
 		down[c] = member[c] = true;
@@ -467,10 +469,18 @@ struct Engine {
 		if (in.clockOn) {
 			// A cable in CLOCK: one step at each rising edge, whatever TEMPO
 			// and the beat pattern say.
-			if (clockEdge)
+			// (2026-12-26) A chord that comes just after its edge, the arpeggio at
+			// rest, starts on it: a sequencer's note goes down a sample after the
+			// edge of the same tick, and one shorter than a step was never heard
+			// ("Arp Pluck Delay" silent on CANOPEE's sequence). Up to a quarter of a
+			// step late; later, the next edge as before.
+			const bool late = arp.fresh && arp.sinceClock >= 0.f && arp.sinceClock < 0.25f * arp.period;
+			arp.fresh = false;
+			if (clockEdge || late)
 				arpStep(p, arp.period);
 			return;
 		}
+		arp.fresh = false;
 		// Until two pulses of a cable have been seen, a step lasts what TEMPO
 		// gives it.
 		arp.period = stepSeconds;

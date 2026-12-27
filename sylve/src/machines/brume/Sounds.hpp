@@ -79,7 +79,7 @@ inline const Sound& sound(int kind, int i) {
 			{"Taurus", {{TA_PRESET, 1.f}}, 1},
 			{"Tuba", {{TA_PRESET, 2.f}, {TA_FILTER, 0.6f}}, 2},
 			{"Bass", {{TA_PRESET, 3.f}, {TA_FILTER, 0.4f}}, 2},
-			{"Pedal", {{TA_PRESET, 0.f}, {TA_CUTOFF, 0.45f}, {TA_EMPHASIS, 0.55f}, {TA_CONTOUR, 0.5f}, {TA_CDECAY, 0.9f}, {TA_OSCB, 0.53f}}, 6},
+			{"Pedal", {{TA_PRESET, 0.f}, {TA_CUTOFF, 0.45f}, {TA_EMPHASIS, 0.55f}, {TA_CONTOUR, 0.5f}, {TA_CDECAY, 0.9f}, {TA_OSCB, 0.5597f}}, 6},  // (2026-12-26) oscillator B a fifth up (0.53: 6.6 semitones)
 		},
 		{   // FM ((lot 0812G enquetes) INDEX and BRIGHT raised: at their old values the
 			// modulator sat 50 dB down (DX7 levels), Glass, Reed and Bell came out

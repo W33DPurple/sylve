@@ -171,7 +171,7 @@ struct Seve : Instrument, pushseve::AppPage {
 				int id = SET_PARAM + pid(s, k);
 				if (k == K_TYPE)
 					configSwitch<SeveTypeQuantity>(id, 0.f, kTypeMappedMax, Settings::defOf(pid(s, k)), name,
-					                               {"LFO", "FREE", "ENV", "RANDOM", "FOLLOW", "SEQ", "CURVE", "TURING", "COMBO", "WOGGLE", "FRIENDS", "DEJAVU", "MUSE", "SHIFT", "GRID"});
+					                               {"LFO", "FREE", "ENV", "RANDOM", "FOLLOW", "SEQ", "CURVE", "TURING", "COMBO", "WOGGLE", "FRIENDS", "DEJAVU", "MUSE", "SHIFT", "GRID", "SLOPE"});
 				else
 					configParam<SeveQuantity>(id, Settings::minOf(k), Settings::maxOf(k), Settings::defOf(pid(s, k)), name);
 			}
@@ -422,7 +422,10 @@ struct Seve : Instrument, pushseve::AppPage {
 	}
 	void onPushEvent(const push::PushEvent& e) override {
 		readPanel();
+		const unsigned undoWas = surface_->undo.serial;
 		surface_->onEvent(e, ctx());
+		if (e.type == push::PushEvent::Type::Encoder)  // at its end: no empty entry
+			surface_->undo.dropIdle(undoWas, [this](auto& s) { surface_->capture(s); });
 		if (surface_->dirty)
 			writePanel();
 		// (corr2 surface, S8) LIBERTE turned on the page: the Instrument's dose too (saved)
@@ -790,17 +793,17 @@ struct Seve : Instrument, pushseve::AppPage {
 	const Shown& shown() const { return shown_[shownFront_.load(std::memory_order_acquire)]; }
 
 	// --- the UI thread: LEARN turns from the Push (a replica's page), the mouse ---
+	int askedSource_[pushseve::kTargets] = {};  // of a handle bound here, until process() takes its target (a fast turn: several asks a frame)
 	/// A target of its own for (module, param): an existing slot of `source`, or a free one bound now.
 	void learnTarget(int64_t moduleId, int paramId, int source, float depthTurn, bool remove) {
 		if (moduleId < 0 || moduleId == id || source < 0 || source >= seve::kSources)
 			return;
-		int slot = -1, free = -1, other = -1;
+		int slot = -1, free = -1;
 		for (int i = 0; i < pushseve::kTargets; i++) {
 			const engine::ParamHandle& h = handles_[i];
-			if (h.moduleId == moduleId && h.paramId == paramId && surface_->target[i].t.source == source)
+			const seve::TargetTrack& now = surface_->target[i].t;
+			if (h.moduleId == moduleId && h.paramId == paramId && (now.used() ? now.source : askedSource_[i]) == source)
 				slot = i;
-			else if (h.moduleId == moduleId && h.paramId == paramId)
-				other = i;
 			if (free < 0 && h.moduleId < 0 && !surface_->target[i].t.used())
 				free = i;
 		}
@@ -821,16 +824,10 @@ struct Seve : Instrument, pushseve::AppPage {
 			targetAsks_.push(f);
 			return;
 		}
-		if (other >= 0) {
-			// (v6, V8) held by another source: that one is let go (it stayed counted, a ghost).
-			pushseve::TargetAsk r;
-			r.slot = other;
-			r.source = surface_->target[other].t.source;
-			r.remove = true;
-			targetAsks_.push(r);
-		}
-		// A handle can hold a param only once: one already held by another of SEVE's sources is taken over.
+		// A handle can hold a param only once: one already held by another of SEVE's sources is taken over
+		// (takeTargetAsk lets that one go and keeps its centre).
 		APP->engine->updateParamHandle(&handles_[free], moduleId, paramId, true);
+		askedSource_[free] = source;
 		a.slot = free;
 		a.fresh = true;
 		a.module = moduleId;  // (v10)
@@ -895,9 +892,12 @@ struct Seve : Instrument, pushseve::AppPage {
 		s.liveSet.cancel();
 		for (seve::Settings& sc : s.scene)
 			sc = seve::Settings();
+		for (pushseve::Loops& l : s.loops)
+			l = pushseve::Loops();
 		s.used = 0;
 		s.now = s.queued = -1;
 		s.autoStore = true;
+		s.genAll = true;
 		s.anchored = false;
 		s.learning = -1;
 		s.undo.clear();
@@ -1059,6 +1059,8 @@ static void stepsFromJson(json_t* a, seve::Settings& st) {
 		json_object_set_new(root, "scene", json_integer(s.now));
 		json_object_set_new(root, "autoStore", json_boolean(s.autoStore));
 		json_object_set_new(root, "style", json_integer(s.style));
+		if (!s.genAll)  // GEN on the source chosen (absent = ALL)
+			json_object_set_new(root, "genAll", json_boolean(false));
 		json_object_set_new(root, "mutate", json_real(s.mutateAmount));
 		json_object_set_new(root, "sel", json_integer(s.sel));
 		if (s.anchored) {
@@ -1179,20 +1181,49 @@ static void stepsFromJson(json_t* a, seve::Settings& st) {
 				json_array_append_new(a, s.eng.src[k].turPrimed ? json_integer(s.eng.src[k].turReg) : json_null());
 			json_object_set_new(root, "turing", a);
 		}
-		json_t* dejas = nullptr;  // DEJAVU: the values, then the rhythm's draws
-		for (int k = 0; k < seve::kSources; k++) {
-			const seve::DejaLoop& d = s.eng.src[k].deja.loop;
-			if (!d.primed || s.set.type(k) != seve::T_DEJAVU)
-				continue;
+		auto dejaJson = [](const seve::DejaLoop& d) {
 			json_t* a = json_array();
 			for (int i = 0; i < 2 * seve::kDejaMax; i++)
 				json_array_append_new(a, json_integer(i < seve::kDejaMax ? d.x[i] : d.r[i - seve::kDejaMax]));
+			return a;
+		};
+		json_t* dejas = nullptr;  // DEJAVU: the values, then the rhythm's draws
+		for (int k = 0; k < seve::kSources; k++) {
+			const seve::DejaLoop& d = s.eng.src[k].deja.loop;
+			if (!d.primed)  // whatever the TYPE in the scene that plays: another scene may have it
+				continue;
+			json_t* a = dejaJson(d);
 			if (!dejas)
 				dejas = json_object();
 			json_object_set_new(dejas, string::f("%d", k).c_str(), a);
 		}
 		if (dejas)
 			json_object_set_new(root, "dejavu", dejas);
+		json_t* sceneLoops = nullptr;  // by scene, then by source: a number (TURING) or the list of a DEJAVU
+		for (int p = 0; p < pushseve::kScenes; p++) {
+			const pushseve::Loops& l = s.loops[p];
+			if (!((s.used >> p) & 1u) || !l.has)
+				continue;
+			json_t* o = nullptr;
+			for (int k = 0; k < seve::kSources; k++) {
+				const int type = s.scene[p].type(k);
+				json_t* x = type == seve::T_TURING && l.turPrimed[k]      ? json_integer(l.turReg[k])
+				            : type == seve::T_DEJAVU && l.deja[k].primed ? dejaJson(l.deja[k])
+				                                                         : nullptr;
+				if (!x)
+					continue;
+				if (!o)
+					o = json_object();
+				json_object_set_new(o, string::f("%d", k).c_str(), x);
+			}
+			if (!o)
+				continue;
+			if (!sceneLoops)
+				sceneLoops = json_object();
+			json_object_set_new(sceneLoops, string::f("%d", p).c_str(), o);
+		}
+		if (sceneLoops)
+			json_object_set_new(root, "sceneLoops", sceneLoops);
 		json_t* targets = json_array();
 		for (int i = 0; i < pushseve::kTargets; i++) {
 			const seve::TargetTrack& t = s.target[i].t;
@@ -1255,6 +1286,7 @@ static void stepsFromJson(json_t* a, seve::Settings& st) {
 		json_t* as = json_object_get(root, "autoStore");
 		s.autoStore = !as || json_is_true(as);
 		s.style = math::clamp(static_cast<int>(json_integer_value(json_object_get(root, "style"))), 0, pushseve::kStyles - 1);
+		s.genAll = !json_is_false(json_object_get(root, "genAll"));
 		if (json_t* m = json_object_get(root, "mutate"))
 			s.mutateAmount = math::clamp(static_cast<float>(json_number_value(m)), 0.f, 1.f);
 		s.sel = math::clamp(static_cast<int>(json_integer_value(json_object_get(root, "sel"))), 0, seve::kSources - 1);
@@ -1305,18 +1337,37 @@ static void stepsFromJson(json_t* a, seve::Settings& st) {
 			s.eng.src[k].turPrimed = json_is_integer(x);
 			s.eng.src[k].turReg = json_is_integer(x) ? static_cast<uint16_t>(json_integer_value(x) & 0xFFFF) : 0;
 		}
-		json_t* dejas = json_object_get(root, "dejavu");
-		for (int k = 0; k < seve::kSources; k++) {
-			seve::DejaLoop& d = s.eng.src[k].deja.loop;
+		auto dejaFrom = [](json_t* a, seve::DejaLoop& d) {
 			d = seve::DejaLoop();
-			json_t* a = json_object_get(dejas, string::f("%d", k).c_str());
 			if (json_array_size(a) != 2 * seve::kDejaMax)
-				continue;
+				return;
 			for (int i = 0; i < 2 * seve::kDejaMax; i++) {
 				const json_int_t x = json_integer_value(json_array_get(a, i)), low = i < seve::kDejaMax ? -32767 : 0;
 				(i < seve::kDejaMax ? d.x[i] : d.r[i - seve::kDejaMax]) = static_cast<int16_t>(x < low ? low : (x > 32767 ? 32767 : x));
 			}
 			d.primed = true;
+		};
+		json_t* sceneLoops = json_object_get(root, "sceneLoops");  // absent: the loops that play go on
+		for (int p = 0; p < pushseve::kScenes; p++) {
+			pushseve::Loops& l = s.loops[p];
+			l = pushseve::Loops();
+			json_t* o = json_object_get(sceneLoops, string::f("%d", p).c_str());
+			if (!json_is_object(o))
+				continue;
+			l.has = true;
+			for (int k = 0; k < seve::kSources; k++) {
+				json_t* x = json_object_get(o, string::f("%d", k).c_str());
+				l.turCount[k] = s.eng.src[k].turCount;
+				l.turPrimed[k] = json_is_integer(x);
+				if (l.turPrimed[k])
+					l.turReg[k] = static_cast<uint16_t>(json_integer_value(x) & 0xFFFF);
+				else
+					dejaFrom(x, l.deja[k]);
+			}
+		}
+		json_t* dejas = json_object_get(root, "dejavu");
+		for (int k = 0; k < seve::kSources; k++) {
+			dejaFrom(json_object_get(dejas, string::f("%d", k).c_str()), s.eng.src[k].deja.loop);
 		}
 		curves_.publish(s.set.curve);
 		// The targets of its own: their handles bound again by the panel (UI thread).

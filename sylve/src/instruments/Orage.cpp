@@ -41,7 +41,12 @@
 #include "../facades/ModMenu.hpp"  // (2026-11-05) the routes of MOD in the patch
 #include "../machines/orage/PushOrage.hpp"
 
+#ifdef PUSHRACK_APP
+struct Orage : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(*surface_, readPanel(), writePanel(), PANEL_PARAM)
+#else
 struct Orage : Instrument {
+#endif
 	enum ParamId {
 		ENUMS(PANEL_PARAM, orage::P_COUNT),
 		ENUMS(MODAMT_PARAM, core::kModIns),  // the assignable jacks (appended)
@@ -382,6 +387,7 @@ struct Orage : Instrument {
 			json_array_append_new(knobs, json_real(v));
 		json_object_set_new(rootJ, "knobs", knobs);
 		json_object_set_new(rootJ, "latched", json_string(hex64(u.latched).c_str()));
+		dosesToJson(rootJ, u.dose);
 		json_object_set_new(rootJ, "fam", json_integer(u.fam));
 		json_object_set_new(rootJ, "solo", json_integer(u.solo));
 		json_object_set_new(rootJ, "scenes", scenesToJson(u.scene));
@@ -404,6 +410,7 @@ struct Orage : Instrument {
 			u.knob[i] = v ? math::clamp(static_cast<float>(json_number_value(v)), r.min, r.max) : r.def;
 		}
 		u.latched = parse64(json_object_get(rootJ, "latched"));
+		dosesFromJson(rootJ, u.dose);
 		json_t* fam = json_object_get(rootJ, "fam");
 		u.fam = static_cast<uint8_t>(fam ? json_integer_value(fam) & 0x3F : 0x3F);
 		u.solo = static_cast<uint8_t>(json_integer_value(json_object_get(rootJ, "solo")) & 0x3F);
@@ -802,6 +809,28 @@ struct Orage : Instrument {
 		return b;
 	}
 	static uint64_t parse64(json_t* j) { return pushorage::parse64(j ? json_string_value(j) : nullptr); }
+	/// "doses": [effect, percent, ...] of the latched effects KEEP froze; none, no key (a patch of before).
+	static void dosesToJson(json_t* o, const uint8_t* dose) {
+		json_t* arr = nullptr;
+		for (int e = 0; e < orage::kEffects; e++) {
+			if (!dose[e])
+				continue;
+			if (!arr)
+				json_object_set_new(o, "doses", arr = json_array());
+			json_array_append_new(arr, json_integer(e));
+			json_array_append_new(arr, json_integer(dose[e] - 1));
+		}
+	}
+	static void dosesFromJson(json_t* o, uint8_t* dose) {
+		std::memset(dose, 0, orage::kEffects);
+		json_t* arr = json_object_get(o, "doses");
+		for (size_t i = 0; i + 1 < json_array_size(arr); i += 2) {
+			const int e = static_cast<int>(json_integer_value(json_array_get(arr, i)));
+			const int d = static_cast<int>(json_integer_value(json_array_get(arr, i + 1)));
+			if (e >= 0 && e < orage::kEffects)
+				dose[e] = static_cast<uint8_t>(1 + math::clamp(d, 0, 100));
+		}
+	}
 	static json_t* scenesToJson(const pushorage::Scene* scenes) {
 		json_t* arr = json_array();
 		// (patterns32) The eight of before always, more only up to the last scene
@@ -816,6 +845,7 @@ struct Orage : Instrument {
 			json_object_set_new(o, "used", json_boolean(sc.used));
 			if (sc.used) {
 				json_object_set_new(o, "latched", json_string(hex64(sc.latched).c_str()));
+				dosesToJson(o, sc.dose);
 				json_object_set_new(o, "energy", json_real(sc.energy));
 				json_t* v = json_array();
 				for (float x : sc.value)
@@ -860,6 +890,7 @@ struct Orage : Instrument {
 			if (!sc.used)
 				continue;
 			sc.latched = parse64(json_object_get(o, "latched"));
+			dosesFromJson(o, sc.dose);
 			sc.energy = static_cast<float>(json_number_value(json_object_get(o, "energy")));
 			sc.energy = std::isfinite(sc.energy) ? (sc.energy < 0.f ? 0.f : (sc.energy > 1.f ? 1.f : sc.energy)) : 0.f;  // (v10)
 			json_t* v = json_object_get(o, "values");
@@ -1056,6 +1087,9 @@ struct Orage : Instrument {
 		json_object_set_new(root, "sendC", sc);
 		json_object_set_new(root, "autoStore", json_boolean(s.autoStore));  // (v1 coherence)
 		json_object_set_new(root, "latched", json_string(hex64(s.latchedMask()).c_str()));
+		uint8_t doses[orage::kEffects];
+		s.dosesTo(doses);
+		dosesToJson(root, doses);
 		json_object_set_new(root, "holdEnergy", json_real(s.holdEnergy));
 		json_object_set_new(root, "rollRate", json_integer(s.rollRate));
 		json_object_set_new(root, "sceneNow", json_integer(s.sceneNow));
@@ -1172,7 +1206,9 @@ struct Orage : Instrument {
 		// Loading into an existing module replaces its latches, including
 		// a pending crossfade and any frozen doses from the previous patch.
 		s.unlatchAll();
-		s.applyLatched(parse64(json_object_get(root, "latched")));
+		uint8_t doses[orage::kEffects];
+		dosesFromJson(root, doses);
+		s.applyLatched(parse64(json_object_get(root, "latched")), doses);
 		// The assignable jacks: a patch from before them assigns nothing.
 		const core::ModTable& mt = pushorage::modTable();
 		s.mod.a.clear();

@@ -289,7 +289,7 @@ constexpr int stepOfFilter(int ft) {
 	return 0;
 }
 /// The filter a whole voice has inside it, for the display and the panel.
-constexpr const char* kOwnFilter[] = {"", "303 DIODE", "MOOG LADDER", "TAURUS LADDER", "", "", "", "",
+constexpr const char* kOwnFilter[] = {"", "303 DIODE", "MOOG LADDER", "", "", "TAURUS LADDER", "", "",
 	"", "", "", "", "", "", "", "", "", "", "",
 	"", "", "", "", "101 IR3109", "", "", "", "", "",
 	"",  // (SONS3) NEURO (fusion: its entry was missing)

@@ -16,14 +16,17 @@ struct Omni {
 	static constexpr const char* kSweeps = "UP|DOWN|UP DOWN|AGAIN";
 	static constexpr int kTones = 4, kOctaves = 4, kPlates = kTones * kOctaves;
 	float ph[kTones] = {}, inc[kTones] = {}, organ = 0.5f, harp = 0.7f, glass = 0.3f, sr = 48000.f;
-	float bell[kPlates] = {}, amp[kPlates] = {}, rise[kPlates] = {}, bInc[kPlates] = {}, fall[kPlates] = {}, gone = 0.f, was = -1.f;
+	float bell[kPlates] = {}, amp[kPlates] = {}, rise[kPlates] = {}, bInc[kPlates] = {}, fall[kPlates] = {}, finger = 0.f, was = -1.f;  // `finger`: where it is, 1 = the four octaves crossed
 	int tones = 1;
 	void reset() {
 		for (int i = 0; i < kTones; i++)
 			ph[i] = 0.23f * static_cast<float>(i);
 		for (int i = 0; i < kPlates; i++)
 			bell[i] = amp[i] = rise[i] = 0.f;
-		gone = 0.f;
+		strike();
+	}
+	void strike() {  // the finger from the start; the plates that ring go on
+		finger = 0.f;
 		was = -1.f;
 	}
 	void slow(const In& in) {
@@ -40,35 +43,42 @@ struct Omni {
 		// the finger: seconds for the four octaves, there; then what SWEEP says
 		const float cross = 0.08f * exp2(5.3f * in.q[FINGER]);
 		const int sweep = static_cast<int>(in.q[SWEEP] + 0.5f);
-		float now = gone / cross;
-		if (sweep == 3)  // the hand comes back for another one, a rest of half its length
-			now -= 1.5f * std::floor(now * (1.f / 1.5f));
+		bool lap = false;
+		if (sweep == 3 && finger >= 1.5f) {  // the hand comes back for another one, a rest of half its length
+			finger -= 1.5f * std::floor(finger * (1.f / 1.5f));
+			lap = true;
+		}
+		const float now = finger;
 		const float decay = 0.12f * exp2(5.5f * in.q[SUST]);
+		float fallOf[kOctaves];  // (corr3) one an octave, not one a plate
+		for (int o = 0; o < kOctaves; o++)
+			fallOf[o] = std::exp(-1.f / (decay * (1.3f - 0.2f * static_cast<float>(o)) * sr));
 		for (int k = 0; k < tones; k++) {
 			inc[k] = clamp(in.inc * exp2(static_cast<float>(kChord[c][k]) / 12.f), 0.f, 0.4f);
 			const int pc = ((in.key + kChord[c][k]) % 12 + 12) % 12;
 			for (int o = 0; o < kOctaves; o++) {
 				const int p = k * kOctaves + o, midi = 48 + 12 * o + pc;
 				bInc[p] = clamp(in.inc * exp2(static_cast<float>(midi - in.key) / 12.f), 0.f, 0.45f);
-				fall[p] = std::exp(-1.f / (decay * (1.3f - 0.2f * static_cast<float>(o)) * sr));
+				fall[p] = fallOf[o];
 				const float place = static_cast<float>(midi - 48) / 48.f;  // 0 the lowest plate, 1 the highest
 				const float at = sweep == 1 ? 1.f - place : place;
-				const bool hit = passes(at, now) || (sweep == 2 && passes(2.05f - place, now));
+				const bool hit = passes(at, now, lap) || (sweep == 2 && passes(2.05f - place, now, lap));
 				if (hit) {
 					amp[p] = 0.55f + 0.45f * in.vel;
-					rise[p] = 0.f;
+					if (sweep == 3 || rise[p] < 1e-4f)
+						rise[p] = 0.f;
 				}
 			}
 		}
 		for (int p = tones * kOctaves; p < kPlates; p++)
 			fall[p] = 0.995f;
 		was = now;
-		gone += dt;
-		if (gone > 600.f && sweep != 3)  // it left the plate long ago
-			gone = 600.f;
+		finger += dt / cross;  // (its time over CROSS went back as FINGER slowed: every plate struck again)
+		if (finger > 4.f && sweep != 3)  // it left the plate long ago
+			finger = 4.f;
 	}
 	/// The finger went over `at` since the last look (or came round again).
-	bool passes(float at, float now) const { return now >= was ? at > was && at <= now : at > was || at <= now; }
+	bool passes(float at, float now, bool lap) const { return lap ? at > was || at <= now : at > was && at <= now; }
 	float next() {
 		float y = 0.f;
 		if (organ > 1e-4f)

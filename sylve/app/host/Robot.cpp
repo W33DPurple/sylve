@@ -16,17 +16,36 @@
 //   attendu egal NAME | change NAME  nothing (something) differs since photo NAME, the machine shown on the Push
 //   son [NAME]                       level of every machine since the last "son": dB, peak, the longest hole
 //   attendu son SLUG MIN MAX         the last "son" of a machine, dB
+//   attendu bouge SLUG MIN MAX       the same less the "son" before it, dB
+//   attendu autre SLUG NAME | pareil SLUG NAME    a machine by its name: something (nothing) differs since photo NAME
+//   attendu piste SLUG N             the editor of its panel is on the track (the voice, the sound) N
+//   attendu dit WORD : TEXT          the control WORD of the panel shown says TEXT (its value, as written there)
+//   nombres                          the controls of the panel shown whose positions are bare numbers
+//   si "WORD" COMMAND                the command, if the word is on the screen
 //   wav FILE | wav -                 the master and the machines, float 32, to FILE.raw (FILE.txt: the names)
 //   film FILE | film -               the window, 30 images a second of the sound, to FILE through ffmpeg (start it beside wav)
 //   marque TEXT                      written beside the wav with its frame
 //   ajouter SLUG [HOST] | enlever SLUG | eteindre SLUG | choisir SLUG | geler SLUG BARS | degeler SLUG
 //   neuve | ouvrir F | sauver F | auto | quitter     sessions; quitter = what closing the window writes
-//   vue liens|arr|seve|rack|machine | page N | touche K [mods] | clic X Y [d] | capture F
-//   +touche K | -touche K            the key held, let go (gauche droite haut bas: the arrows)
+//   vue liens|arr|seve|rack|machine | page N | touche K [mods] | capture F
+//   +touche K | -touche K            the key held, let go (gauche droite haut bas: the arrows; suppr, entree, f1)
+// The mouse, by the way of the real one (hover, enter, press, drag, let go). WHERE is "A WORD" of the screen (a row of the
+// menu open, a button, a tab or a setting of the panel; its first letters are enough; "WORD#2" the second one), or X Y in
+// pixels of the window. MODS: maj ctrl alt; d: the right button.
+//   clic WHERE [d] [MODS] | double WHERE [MODS] | survol WHERE [MS] | maintenir WHERE MS
+//   glisser WHERE X2 Y2 [MODS]       from there to there; with a word, X2 Y2 are how far
+//   molette WHERE N [MODS]           N notches, up or down (-N)
+//   lieu WHERE | attendu vu WORD | attendu vu pas WORD    where it is; is it on the screen?
+//   feuille WORD                     the > of the bar over the panel until the page that holds WORD is shown
+//   dessin N                         N images, the time each takes (all there is on the screen), beside the sound
 //   accueil 0/1 | bulle N            the welcome; the Nth hint (1 = the first, 0 = none)
+//   aide 0/1 | mots | dit | essai N  the help beside the panel; its bold words that are nowhere; its last answer; its Nth example, 0: put back
 //   gen SLUG STYLE SEED [AMOUNT]     its GEN, as the rack's asks it: a genre by name (HOUSE, DUB...) or its own style by number (-1: as it is)
 //   depart                           the session that plays of the welcome
 //   lecture 0/1 | bpm V | message | charge | memoire | xl 0/1 | xlmsg HEX... | param SLUG NAME VALUE | valeur SLUG NAME
+//   clavier 0/1/2 | midi HEX...      a false MIDI keyboard, not a real one: unplugged, plugged, held by another program (Keys.cpp
+//                                    looks every two seconds: "reel 2500" after it); a message it sends
+//   attendu clavier NAME | - | pris NAME    what the application hears of it: open, none, held by another program
 //   jusqua E TEXT                    encoder E one step at a time until its column says TEXT (up first, then down)
 //   onglet T [P]                     tab T (1-8) of Device, page P (1 = the first)
 //   balaye R C [P Q]                 every encoder of the page shown (of the pages P to Q of its tab) from end to end while pad R C
@@ -40,11 +59,12 @@
 //   gestes [N]                       the last gestures of the Push, and how long ago
 //   son [MS]                         listens that long (2 s), then the levels
 //   prise FILE [MS]                  the master and the machines, float 32, to FILE.raw (FILE.txt: the names)
-//   neuve and ouvrir keep a copy of the session first; rythme, wav, xl, xlmsg, quitter: not there
+//   neuve and ouvrir keep a copy of the session first; rythme, wav, xl, xlmsg, clavier, midi, quitter: not there
 // A script named *.direct is read as it grows, a line at a time, until "stop" (or 5 minutes without one):
 // the application played from another window. Time stands still in between.
 #include "Robot.hpp"
 #include "Host.hpp"
+#include "Keys.hpp"
 #include "../ui/Shell.hpp"
 #include "../../src/core/GestureLog.hpp"
 #include "../../src/core/Instrument.hpp"
@@ -64,6 +84,7 @@ using namespace rack;
 using push::PushEvent;
 
 namespace robot {
+Mouse mouse;
 namespace {
 
 /// What the commands say: printed, or the answer of the door.
@@ -168,6 +189,17 @@ struct FakeXl : midi::Driver {
 	void unsubscribeOutput(int i, midi::Output* p) override { if (i >= 0 && i <= 1) out[i].unsubscribe(p); }
 };
 
+/// A MIDI keyboard as Windows lists it (a driver's number from 0 up: Keys.cpp takes no other).
+struct FakeKeys : midi::Driver {
+	struct In : midi::InputDevice { std::string getName() override { return "keys"; } } in;
+	int state = 0;  // 0 unplugged, 1 plugged, 2 held by another program
+	std::string getName() override { return "robot keys"; }
+	std::vector<int> getInputDeviceIds() override { return state ? std::vector<int>{0} : std::vector<int>{}; }
+	std::string getInputDeviceName(int) override { return "Robot Keys 0"; }
+	midi::InputDevice* subscribeInput(int i, midi::Input* p) override { if (state != 1 || i) return nullptr; in.subscribe(p); return &in; }
+	void unsubscribeInput(int i, midi::Input* p) override { if (!i) in.unsubscribe(p); }
+};
+
 std::string scal(json_t* j) {
 	if (!j) return "-";
 	if (json_is_string(j)) return json_string_value(j);
@@ -221,11 +253,12 @@ struct Player {
 	engine::Engine* e = APP->engine;
 	Ear ear;
 	FakeXl* xl = nullptr;
+	FakeKeys* clavier = nullptr;
 	bool paced = false;
 	double clock = 0.0;  // when paced
 	int tick = 0, failed = 0, checks = 0, line = 0;
 	std::map<std::string, std::map<int64_t, json_t*>> kept;
-	std::map<int64_t, std::pair<std::string, Ear::M>> heard;
+	std::map<int64_t, std::pair<std::string, Ear::M>> heard, before;  // the last "son", the one before it
 	std::string marks, rawName;
 
 	engine::Module* coreModule() { return h.core ? h.core->m : nullptr; }
@@ -313,6 +346,36 @@ struct Player {
 			}
 		}
 	}
+	/// The mouse goes there, an image at each step.
+	void move(Vec to, int steps = 4) {
+		if (!mouse.on) mouse.pos = mouse.last = APP->scene->mousePos, mouse.on = true;
+		const Vec from = mouse.pos;
+		for (int k = 1; k <= steps; k++) mouse.pos = from.plus(to.minus(from).mult(float(k) / steps)).round(), play(22);
+	}
+	/// `"A WORD"` of the screen, or X Y.
+	bool where(std::istringstream& in, Vec& at, std::string& word) {
+		in >> std::ws;
+		if (in.peek() != '"') return bool(in >> at.x >> at.y);
+		in.get(), std::getline(in, word, '"');
+		std::string w = word;
+		int nth = 1;
+		if (const size_t k = w.rfind('#'); k != std::string::npos && k > 0 && k + 1 < w.size() && std::isdigit(uint8_t(w[k + 1]))) nth = std::atoi(w.c_str() + k + 1), w.resize(k);
+		math::Rect r;
+		int turns = 0;
+		for (; turns < 80; turns++) {  // further down a page or a tall menu: the wheel, as a hand does
+			math::Rect over;
+			if (shell::spot(w, r, std::max(1, nth), nullptr, &over)) break;
+			if (over.size.x <= 0.f) return false;
+			const Vec to(over.getCenter().x, math::clamp(mouse.on ? mouse.pos.y : over.getCenter().y, over.pos.y + 4.f, over.getBottom() - 4.f));
+			if (!turns) move(Vec(to.x, mouse.on ? mouse.pos.y : to.y)), move(to);
+			APP->event->handleScroll(mouse.pos, Vec(0.f, r.getCenter().y > over.getCenter().y ? -50.f : 50.f)), play(24);
+		}
+		if (turns == 80) return false;
+		if (turns) tell("  %d crans de molette pour voir « %s »\n", turns, word.c_str());
+		at = r.getCenter();
+		tell("  « %s » en %.0f %.0f, %.0f x %.0f\n", word.c_str(), r.pos.x, r.pos.y, r.size.x, r.size.y);
+		return true;
+	}
 	void send(const PushEvent& x) { if (auto* p = vp()) p->virtualEvent(x); play(6.0); }
 	std::string screen() {
 		std::string s;
@@ -353,6 +416,7 @@ struct Player {
 		auto flat = [](std::string s) { std::string r; for (char c : s) if (std::isalnum(uint8_t(c))) r += char(std::tolower(c)); return r; };
 		if (n == "Oct+") return push::Button::OctaveUp;
 		if (n == "Oct-") return push::Button::OctaveDown;
+		if (n == "Duplicate") return push::Button::Duplicate;  // "Dup" in the list
 		n = flat(n);
 		for (push::Button b : push::kAllButtons) if (flat(push::buttonName(b)) == n) return b;
 		return push::Button::None;
@@ -377,7 +441,7 @@ struct Player {
 		auto m = std::move(ear.m);
 		ear.m.clear();
 		again();
-		heard.clear();
+		before = heard, heard.clear();
 		tell("  son %s :", name.c_str());
 		for (host::Item& i : h.items) {
 			auto k = m.find(i.id);
@@ -470,7 +534,7 @@ struct Player {
 			turn(e, 160);
 			const std::string hi = col(2, e);
 			const Heard b = hear(row, c);
-			undo();  // one gesture: more took the engine's own entry back
+			if (lo != was || hi != was) undo();  // one gesture, and only if there was one: more took the engine's own entry back
 			for (int k = 0; k < 6 && col(2, e) != was; k++) undo();
 			const float d = std::max(apart(a, b), std::max(apart(h0, a), apart(h0, b)));
 			swept++;
@@ -538,6 +602,7 @@ bool Player::command(std::string c, std::istringstream& in) {
 		double n; in >> n;
 		auto& t = core::Registry::get().transport;
 		const int64_t to = t.tick.load() + int64_t(n * core::meter::bars(1));
+		if (!t.running.load()) play(n * 2000.0);  // stopped: the time of as many bars at 120, a drone is heard too
 		for (int k = 0; k < 400000 && !(open && closing()) && t.running.load() && t.tick.load() < to; k++) play(5.0);
 	}
 	else if (c == "barre") {  // to the Nth bar line from here
@@ -595,6 +660,12 @@ bool Player::command(std::string c, std::istringstream& in) {
 			check(ok, k + (no ? " sans « " : " « ") + w + " »");
 			if (!ok) tell("%s\n", s.c_str());
 		}
+		else if (k == "vu") {
+			const bool no = w.rfind("pas ", 0) == 0;
+			if (no) w = w.substr(4);
+			math::Rect r;
+			check(shell::spot(w, r) != no, "« " + w + (no ? " » n'est pas à l'écran" : " » est à l'écran"));
+		}
 		else if (k == "egal" || k == "change") {
 			host::Item* i = focused();
 			const auto v = i ? since(w, i->id) : std::vector<std::string>{"aucune machine au Push"};
@@ -606,6 +677,70 @@ bool Player::command(std::string c, std::istringstream& in) {
 			for (auto& x : heard) if (x.second.first == slug) { const double v = db(x.second.second); return check(v >= lo && v <= hi, string::f("%s %.1f dB entre %.0f et %.0f", slug.c_str(), v, lo, hi)), true; }
 			check(false, slug + " pas entendue");
 		}
+		else if (k == "bouge") {
+			std::istringstream q(w);
+			std::string slug; double lo, hi; q >> slug >> lo >> hi;
+			for (auto& x : heard) if (auto b = before.find(x.first); x.second.first == slug && b != before.end()) {
+				const double v = db(x.second.second) - db(b->second.second);
+				return check(v >= lo && v <= hi, string::f("%s a bougé de %+.1f dB, entre %.0f et %.0f", slug.c_str(), v, lo, hi)), true;
+			}
+			check(false, slug + " pas entendue deux fois");
+		}
+		else if (k == "dit") {
+			const size_t s = w.find(" : ");
+			std::string v;
+			const bool there = s != std::string::npos && shell::panelSays(w.substr(0, s), v);
+			check(there && v == w.substr(s + 3), w + (there ? " (« " + v + " »)" : " (pas là)"));
+		}
+		else if (k == "notes") {  // "attendu notes 1 : C4 E4 G4", in the page NOTES
+			const size_t s = w.find(" : ");
+			const std::string n = shell::notesOf(std::atoi(w.c_str()));
+			check(s != std::string::npos && n == w.substr(s + 3), "notes " + w + " (« " + n + " »)");
+		}
+		else if (k == "piste") {
+			std::istringstream q(w);
+			std::string slug; int n = 0; q >> slug >> n;
+			host::Item* i = item(slug);
+			json_t* j = i ? e->moduleToJson(i->m) : nullptr;
+			const int at = 1 + int(json_integer_value(json_object_get(json_object_get(json_object_get(j, "data"), "editor"), "element")));
+			json_decref(j);
+			check(i && at == n, string::f("l'éditeur de %s sur %d (attendu %d)", slug.c_str(), at, n));
+		}
+		else if (k == "clavier") {
+			const std::string hears = keys::playing(), busy = keys::busy(), now = !hears.empty() ? hears : !busy.empty() ? "pris " + busy : "-";
+			check(now == w, "clavier MIDI « " + now + " » (attendu « " + w + " »)");
+		}
+		else if (k == "autre" || k == "pareil") {
+			std::istringstream q(w);
+			std::string slug, n; q >> slug >> n;
+			host::Item* i = item(slug);
+			auto v = i ? since(n, i->id) : std::vector<std::string>{};
+			for (std::string but; q >> but;)  // "sauf /data/trim": what the machine sets by itself (_ = a space)
+				if (std::replace(but.begin(), but.end(), '_', ' '); but != "sauf") v.erase(std::remove_if(v.begin(), v.end(), [&](const std::string& x) { return x.rfind(but, 0) == 0; }), v.end());
+			v.erase(std::remove_if(v.begin(), v.end(), [](const std::string& x) { return x.rfind("/data/genLevel", 0) == 0; }), v.end());  // how far the ear is in matching a level: no setting
+			check(i && (k == "autre") == !v.empty(), slug + (k == "autre" ? " autrement que " : " comme ") + n + (v.empty() ? "" : " : " + v[0].substr(0, 120)));
+		}
+	}
+	else if (c == "nombres") {
+		std::string v;
+		host::Item* i = h.find(shell::current());
+		if (shell::panelSays("*", v)) tell("%s\n%s", i ? i->name.c_str() : "?", v.c_str());
+	}
+	else if (c == "feuille") {
+		std::string w; in >> std::ws, in.get(), std::getline(in, w, '"');
+		math::Rect r, to;
+		int n = 0;
+		for (; n < 12 && !shell::spot(w, r) && (shell::spot(">", to, 2) || shell::spot(">", to, 1)); n++) {
+			move(to.getCenter());
+			for (int down : {GLFW_PRESS, GLFW_RELEASE}) APP->event->handleButton(mouse.pos, GLFW_MOUSE_BUTTON_LEFT, down, 0), play(60);
+			play(60);
+		}
+		check(shell::spot(w, r), "page de « " + w + " », " + std::to_string(n) + " clics");
+	}
+	else if (c == "si") {  // what follows, if the word is on the screen
+		std::string w, d; in >> std::ws, in.get(), std::getline(in, w, '"');
+		math::Rect r;
+		if (shell::spot(w, r) && in >> d) return command(d, in);
 	}
 	else if (c == "jusqua") {
 		int k; in >> k;
@@ -614,7 +749,7 @@ bool Player::command(std::string c, std::istringstream& in) {
 		auto there = [&] { play(80); return col(2, k - 1).find(w) != std::string::npos; };
 		for (int way : {1, -1}) {
 			std::string last;
-			for (int n = 0, still = 0; n < 200 && !ok && still < 8; n++) { last = col(2, k - 1), turn(k - 1, way), ok = col(2, k - 1).find(w) != std::string::npos, still = col(2, k - 1) == last ? still + 1 : 0; }
+			for (int n = 0, still = 0; n < 900 && !ok && still < 8; n++) { last = col(2, k - 1), turn(k - 1, way), ok = col(2, k - 1).find(w) != std::string::npos, still = col(2, k - 1) == last ? still + 1 : 0; }
 			if (ok && !there()) turn(k - 1, -way), ok = there();  // the screen was a turn late
 		}
 		engineNow = w;
@@ -692,6 +827,13 @@ bool Player::command(std::string c, std::istringstream& in) {
 	else if (c == "vue") { const std::string s = rest(); if (s == "liens") shell::links(true); else if (s == "arr") shell::arrangement(true); else if (s == "seve") shell::seve(true); else shell::links(false), shell::arrangement(false), shell::seve(false), shell::rackView(s == "rack"); play(60); }
 	else if (c == "page") { int n; in >> n; shell::page(n), play(60); }
 	else if (c == "accueil") { int n; in >> n; shell::welcome(n != 0), play(60); }
+	else if (c == "aide") {  // aide 1 | 0 | mots | dit
+		const std::string s = rest();
+		if (s == "mots") tell("  aide %s\n", shell::helpWords().c_str());
+		else if (s == "dit") tell("  aide dit : %s\n", shell::helpSaid().c_str());
+		else if (s.rfind("essai ", 0) == 0) { const int n = std::atoi(s.c_str() + 6), all = shell::helpTry(n); check(n <= all, string::f("exemple %d de %d", n, all)), play(120); }
+		else shell::help(s == "1"), play(120);
+	}
 	else if (c == "bulle") { int n; in >> n; shell::tour(n > 0, n - 1), play(120); }
 	else if (c == "depart") { ear.mods.clear(), h.startSession(), play(300); }
 	else if (c == "gen") {
@@ -706,16 +848,46 @@ bool Player::command(std::string c, std::istringstream& in) {
 	}
 	else if (c == "touche") {
 		std::string k; int mods = 0; in >> k >> mods;
-		const int key = k == "espace" ? GLFW_KEY_SPACE : k == "echap" ? GLFW_KEY_ESCAPE : k == "tab" ? GLFW_KEY_TAB : k == "f4" ? GLFW_KEY_F4 : k == "gauche" ? GLFW_KEY_LEFT : k == "droite" ? GLFW_KEY_RIGHT : k == "haut" ? GLFW_KEY_UP : k == "bas" ? GLFW_KEY_DOWN : std::toupper(k[0]);
+		const int key = k == "espace" ? GLFW_KEY_SPACE : k == "echap" ? GLFW_KEY_ESCAPE : k == "tab" ? GLFW_KEY_TAB : k == "f4" ? GLFW_KEY_F4 : k == "gauche" ? GLFW_KEY_LEFT : k == "droite" ? GLFW_KEY_RIGHT : k == "haut" ? GLFW_KEY_UP : k == "bas" ? GLFW_KEY_DOWN : k == "suppr" ? GLFW_KEY_DELETE : k == "entree" ? GLFW_KEY_ENTER : k == "f1" ? GLFW_KEY_F1 : std::toupper(k[0]);
 		for (int a : {GLFW_PRESS, GLFW_RELEASE})
 			if (way == 0 || way == (a == GLFW_PRESS ? 1 : -1)) APP->event->handleKey(APP->scene->mousePos, key, 0, a, mods), play(30);
 	}
 	else if (c == "texte") { for (unsigned char ch : rest()) APP->event->handleText(APP->scene->getMousePos(), ch); play(60); }  // ASCII, where the cursor is
-	else if (c == "clic") {
-		float x, y; std::string d; in >> x >> y >> d;
-		const int b = d == "d" ? GLFW_MOUSE_BUTTON_RIGHT : GLFW_MOUSE_BUTTON_LEFT;
-		APP->event->handleHover(Vec(x, y), Vec()), APP->event->handleButton(Vec(x, y), b, GLFW_PRESS, 0), play(40);
-		APP->event->handleButton(Vec(x, y), b, GLFW_RELEASE, 0), play(60);
+	else if (c == "clic" || c == "double" || c == "survol" || c == "maintenir" || c == "glisser" || c == "molette" || c == "lieu") {
+		Vec at;
+		std::string word;
+		if (!where(in, at, word)) return check(false, "« " + word + " » n'est pas à l'écran"), true;
+		float a = 0.f, b = 0.f;
+		if (c == "glisser") in >> a >> b;
+		else if (c == "maintenir" || c == "molette") in >> a;
+		else if (c == "survol" && !(in >> a)) a = 60.f, in.clear();
+		int button = GLFW_MOUSE_BUTTON_LEFT, mods = 0;
+		for (std::string w; in >> w;) {
+			if (w == "d") button = GLFW_MOUSE_BUTTON_RIGHT;
+			else if (w == "maj") mods |= GLFW_MOD_SHIFT;
+			else if (w == "ctrl") mods |= GLFW_MOD_CONTROL;
+			else if (w == "alt") mods |= GLFW_MOD_ALT;
+		}
+		if (c == "lieu") return true;
+		auto press = [&](int action, double ms) { APP->event->handleButton(mouse.pos, button, action, mods), play(ms); };
+		move(at);
+		mouse.mods = mods;
+		if (c == "clic") press(GLFW_PRESS, 45), press(GLFW_RELEASE, 60);
+		else if (c == "double") press(GLFW_PRESS, 6), press(GLFW_RELEASE, 6), press(GLFW_PRESS, 6), press(GLFW_RELEASE, 60);
+		else if (c == "survol") play(a);
+		else if (c == "maintenir") {  // the widgets count a hold on the clock of the wall
+			press(GLFW_PRESS, 0);
+			for (const double t = system::getTime() + a * 1e-3; system::getTime() < t;) play(5.0), system::sleep(0.004);
+			press(GLFW_RELEASE, 60);
+		}
+		else if (c == "molette") for (int k = 0; k < std::abs(int(a)); k++) APP->event->handleScroll(mouse.pos, Vec(0.f, a > 0.f ? 50.f : -50.f)), play(24);
+		else {
+			press(GLFW_PRESS, 24);
+			move(word.empty() ? Vec(a, b) : at.plus(Vec(a, b)), 12);
+			press(GLFW_RELEASE, 60);
+		}
+		mouse.mods = 0;
+		if (open) mouse.on = false;  // the hand of who plays has it back
 	}
 	else if (c == "capture") { play(60), APP->window->screenshot(rest()); }
 	else if (c == "lecture") { int v; in >> v; core::Registry::get().transport.askRun(v != 0), play(30); }
@@ -726,6 +898,18 @@ bool Player::command(std::string c, std::istringstream& in) {
 		for (host::Item& i : h.items) if (auto* s = appeng::slotOf(i.m)) tell("  %s %.1f", i.name.c_str(), s->load * 100.f);
 		tell("\n");
 	}
+	else if (c == "dessin") {
+		int n = 60; in >> n;
+		std::vector<double> ms;
+		for (int k = 0; k < n; k++) {
+			play(28);
+			const double t = system::getTime();
+			APP->window->step(), h.refresh();
+			ms.push_back((system::getTime() - t) * 1e3);
+		}
+		std::sort(ms.begin(), ms.end());
+		if (!ms.empty()) tell("  dessin : %.1f ms l'image du milieu, %.1f ms à 95 %%\n", ms[ms.size() / 2], ms[size_t(ms.size() * 0.95)]);
+	}
 	else if (c == "memoire") { PROCESS_MEMORY_COUNTERS_EX p{}; K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&p), sizeof(p)); tell("  mémoire %.1f Mo\n", p.PrivateUsage / 1048576.0); }
 	else if (c == "xl") { int v; in >> v; if (!xl) midi::addDriver(-77, xl = new FakeXl); xl->plugged = v != 0; }
 	else if (c == "xlmsg") {
@@ -735,6 +919,14 @@ bool Player::command(std::string c, std::istringstream& in) {
 		if (xl && xl->plugged) xl->in[1].onMessage(m);
 		play(12);
 	}
+	else if (c == "clavier") { int v; in >> v; if (!clavier) midi::addDriver(77, clavier = new FakeKeys); clavier->state = v; }
+	else if (c == "midi") {
+		midi::Message m;
+		m.bytes.clear();
+		for (std::string b; in >> b;) m.bytes.push_back(uint8_t(std::strtoul(b.c_str(), nullptr, 16)));
+		if (clavier && clavier->state == 1) clavier->in.onMessage(m);
+		play(12);
+	}
 	else if (c == "xletat") { const auto x = appcore::xl(coreModule()); tell("  xl : état %d, %s, mode %s, %d appris, envoyés %ld\n", int(x.state), x.model.c_str(), appcore::xlModeName(x.mode), x.learnt, xl ? xl->sent.load() : 0); }
 	else if (c == "param" || c == "valeur") {
 		std::string s, n; in >> s >> n;
@@ -742,7 +934,7 @@ bool Player::command(std::string c, std::istringstream& in) {
 		if (!i) return check(false, "pas de " + s), true;
 		for (char& k : n) if (k == '_') k = ' ';
 		for (size_t k = 0; k < i->m->paramQuantities.size(); k++)
-			if (engine::ParamQuantity* q = i->m->paramQuantities[k]; q && q->name == n) {
+			if (engine::ParamQuantity* q = i->m->paramQuantities[k]; q && (q->name == n || q->name.rfind(n + " (", 0) == 0)) {  // "Tension (the strip...)"
 				double v;
 				if (c == "param" && in >> v) q->setValue(float(v)), play(30);
 				else tell("  %s %s = %s (%.5g)\n", i->name.c_str(), n.c_str(), q->getDisplayValueString().c_str(), q->getValue());
@@ -862,7 +1054,7 @@ std::string gesture(const PushEvent& e) {
 /// What only the application open has, or has otherwise.
 bool Player::openOnly(const std::string& c, std::istringstream& in) {
 	auto rest = [&] { std::string s; std::getline(in >> std::ws, s); return s; };
-	if (c == "rythme" || c == "wav" || c == "xl" || c == "xlmsg" || c == "quitter") { check(false, c + " : pas par la porte"); return true; }
+	if (c == "rythme" || c == "wav" || c == "xl" || c == "xlmsg" || c == "clavier" || c == "midi" || c == "quitter") { check(false, c + " : pas par la porte"); return true; }
 	if (c == "neuve" || c == "ouvrir") {
 		const std::string f = rest();
 		h.autoSave(), h.keepCopy();
@@ -924,7 +1116,7 @@ bool Player::openOnly(const std::string& c, std::istringstream& in) {
 	return false;
 }
 std::string Player::live(const std::string& text) {
-	static const std::set<std::string> reads = {"etat", "reglages", "gestes", "son", "prise", "ecran", "pads", "leds", "photo", "diff", "attendu", "attendre", "mesures", "message", "charge", "memoire", "valeur", "xletat", "capture", "dire"};
+	static const std::set<std::string> reads = {"etat", "reglages", "gestes", "son", "prise", "ecran", "pads", "leds", "photo", "diff", "attendu", "attendre", "mesures", "message", "charge", "memoire", "valeur", "xletat", "capture", "dire", "dessin"};
 	std::istringstream f(text);
 	std::vector<std::string> lines;
 	std::vector<int> number;

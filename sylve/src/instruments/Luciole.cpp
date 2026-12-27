@@ -256,8 +256,9 @@ struct Luciole : Instrument {
 		(void) amount;
 		(void) label;
 		readPanel();
-		surface_->keepText("GEN (rack)");
-		surface_->gen(style >= 0 ? style % luciole::GS_COUNT : surface_->genStyle, seed);
+		if (seed)
+			surface_->genSeed = seed;
+		surface_->genAsk(style >= 0 ? style % luciole::GS_COUNT : surface_->genStyle);  // (corr3) on the bar line while it runs, as New
 		writePanel();
 	}
 	// (lot 0812F, scenes) The scene held that does not play: its image drawn
@@ -281,8 +282,7 @@ struct Luciole : Instrument {
 		readPanel();
 		if (seed)
 			surface_->genSeed = seed;
-		surface_->keepText("MUTATE (rack)");
-		surface_->mutate();
+		surface_->mutateAsk();
 		writePanel();
 	}
 
@@ -395,11 +395,11 @@ struct Luciole : Instrument {
 
 	void takePanelAsks() {
 		pushluciole::Surface& s = *surface_;
-		int a = askAction.exchange(-1, std::memory_order_acq_rel);
+		int a = askAction.load(std::memory_order_relaxed) < 0 ? -1 : askAction.exchange(-1, std::memory_order_acq_rel);  // (corr3) read first
 		if (a >= 0 && a < luciole::GS_COUNT)
-			s.genPress(a);
+			s.genAsk(a);  // (corr3) on the bar line, as New
 		else if (a == kAskMutate)
-			s.mutatePress();
+			s.mutateAsk();
 		else if (a == kAskUserSave)
 			s.userSaveAsked = true;
 		s.takeLiveAsk();  // (lot 0712) the panel's menus and editor
@@ -518,19 +518,20 @@ struct Luciole : Instrument {
 		outputs[THRU_R_OUTPUT].setVoltage(jr);
 		if (followed_ > 0)
 			hearMachine(args);
-		s.process(l, r, have);
+		const bool moved = s.process(l, r, have);
 		ring.write(l * 0.2f, r * 0.2f);
 		// The CV outputs.
-		const luciole::Analyser& a = s.an;
-		for (int b = 0; b < luciole::B_COUNT; b++)
-			outputs[BAND_OUTPUT + b].setVoltage(math::clamp(a.band[b] * 20.f, 0.f, 10.f));
-		outputs[KICK_OUTPUT].setVoltage(a.kick.pulse > 0.92f ? 10.f : 0.f);
-		outputs[CAISSE_OUTPUT].setVoltage(a.snare.pulse > 0.92f ? 10.f : 0.f);
-		outputs[CHARLEY_OUTPUT].setVoltage(a.hat.pulse > 0.85f ? 10.f : 0.f);
-		outputs[BRILL_OUTPUT].setVoltage(math::clamp(a.centroid * 15.f, 0.f, 10.f));
-		outputs[MONTEE_OUTPUT].setVoltage(math::clamp(a.build * 10.f, 0.f, 10.f));
-		outputs[DROP_OUTPUT].setVoltage(a.drop > 0.98f ? 10.f : 0.f);
-		{  // (corr flux F18, T54) the same ten for the routes and SEVE's FOLLOW, no cable
+		if (moved) {  // (corr3) one sample in sixteen: in between they are the same
+			const luciole::Analyser& a = s.an;
+			for (int b = 0; b < luciole::B_COUNT; b++)
+				outputs[BAND_OUTPUT + b].setVoltage(math::clamp(a.band[b] * 20.f, 0.f, 10.f));
+			outputs[KICK_OUTPUT].setVoltage(a.kick.pulse > 0.92f ? 10.f : 0.f);
+			outputs[CAISSE_OUTPUT].setVoltage(a.snare.pulse > 0.92f ? 10.f : 0.f);
+			outputs[CHARLEY_OUTPUT].setVoltage(a.hat.pulse > 0.85f ? 10.f : 0.f);
+			outputs[BRILL_OUTPUT].setVoltage(math::clamp(a.centroid * 15.f, 0.f, 10.f));
+			outputs[MONTEE_OUTPUT].setVoltage(math::clamp(a.build * 10.f, 0.f, 10.f));
+			outputs[DROP_OUTPUT].setVoltage(a.drop > 0.98f ? 10.f : 0.f);
+			// (corr flux F18, T54) the same ten for the routes and SEVE's FOLLOW, no cable
 			float pub[core::kLucioleValues];
 			luciole::rackValues(a, pub);
 			core::RackMod::get().publishLuciole(pub);

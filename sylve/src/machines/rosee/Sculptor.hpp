@@ -181,6 +181,8 @@ struct Grains {
 		cloudMul = std::exp(-6.9f / (seconds * sr));
 		cloud = 1.f;
 		rng.seed(seed);
+		for (Grain& k : g)
+			k.on = false;  // those of a strike cut short here would go on from the middle
 		// The first grain at once: a cloud is heard when it is struck.
 		spawn();
 	}
@@ -239,6 +241,8 @@ struct Event {
 	bool strike = true;  // false: the pitch moves, the gate is not struck
 	int8_t stage = -1;   // the stage of Steps it comes from (its locks), -1 = none
 	bool tie = false;    // a tie of Steps: the note before goes on, the gate stays up
+	int8_t note = -1;    // (clavier) the MIDI note a keyboard plays as it is, -1 = the degree's
+	float tied = 0.f;    // seconds the ties written after it add (how long OPEN holds)
 };
 
 /// The settings a strike plays with, read from the voice's controls when it
@@ -292,7 +296,7 @@ inline Settings settingsOf(const float* k, const Event& e, float timbreOffset = 
 		default:
 			s.attack = 0.002f + 2.f * attack * attack;
 			s.decay = 0.05f * std::exp2(decay * 7.f);
-			s.hold = std::max(0.f, e.dur) * clampf(k[V_HOLD], 0.f, 1.f) * 2.f;
+			s.hold = (std::max(0.f, e.dur) + e.tied) * clampf(k[V_HOLD], 0.f, 1.f) * 2.f;
 			break;
 	}
 	s.drive = 0.5f + 1.5f * clampf(k[V_DRIVE], 0.f, 1.f);
@@ -501,6 +505,18 @@ struct Voice {
 	// per source (Sources.hpp) was right on one voice only (+4 to +17 dB on the
 	// others). The gain glides (~7 ms): no click. The 259 itself untouched.
 	float srcGain = 1.f, srcGainTo = 1.f;
+	float srcGains[OS_COUNT] = {};  // the last one measured of each source (0 = not yet): taken at once when the source changes
+	// (2026-12-26) RESONA's strike is a burst of noise 4 to 8 dB over the string it
+	// starts, and the match above, on the RMS of its lows, lifts it with the rest:
+	// peaks at the ceiling of the output for a sound of -28 LUFS. What is over the
+	// 259's own peak by more than 3 dB is held at 4 to 1, a gain and not a curve (at
+	// once, back in 15 ms): the string under it is not touched.
+	float srcTop = 1.f, matchTop = 0.f, tameGain = 1.f;
+	float tame(float x) {
+		const float a = std::fabs(x), want = a > srcTop ? (srcTop + 0.25f * (a - srcTop)) / a : 1.f;
+		tameGain = want < tameGain ? want : tameGain + (want - tameGain) * std::min(1.f, 1.f / (0.015f * sampleRate));
+		return x * tameGain;
+	}
 	// (v1-rosee) EXT: the sound from elsewhere (volts), handed by the surface at
 	// each sample; how much of what passes the gate excites the body (the
 	// resonator, tuned to the note: the synth through the resonators), fixed at
@@ -577,6 +593,16 @@ struct Voice {
 	float fComp = 1.f;
 	int matchLeft = 0;
 	int matchSkip = 0;
+	int matchWin = 0;  // the samples measured of that window, its skip left out
+	void matchDone() {
+		if (matchSrc > 1e-12) {
+			srcGainTo = clampf(static_cast<float>(std::sqrt(match259 / matchSrc)), 0.05f, 16.f);
+			if (srcNow >= 0 && srcNow < OS_COUNT)
+				srcGains[srcNow] = srcGainTo;
+		}
+		if (matchTop > 0.01f)
+			srcTop = 1.4f * matchTop;
+	}
 	double matchSrc = 0.0, match259 = 0.0;
 	float matchLpS = 0.f, matchLp2 = 0.f, matchCoef = 0.1f;  // both through a gentle low pass (~1.5 kHz) first: the gate after them is one
 
@@ -679,6 +705,12 @@ struct Voice {
 			}
 			else {
 				// (ULTIME) another source: the same OSC controls turn it.
+				// DPO struck fast never reached the end of its window: 10 ms measured are enough
+				if (srcNow == OS_DPO && matchLeft > 0 && matchSkip == 0 && matchWin - matchLeft >= static_cast<int>(0.01f * sampleRate))
+					matchDone();
+				// The first strike of another source came out at the level of the one before.
+				if (source != srcNow && source >= 0 && source < OS_COUNT && srcGains[source] > 0.f)
+					srcGain = srcGainTo = srcGains[source];
 				SourceSet ss;
 				ss.kind = source;
 				ss.semis = s.semis;
@@ -703,7 +735,7 @@ struct Voice {
 				oscPanel(s, op, oi);  // (r1, S1) the 259 as it would play, measured beside
 				float hz = racine::kC4 * std::exp2(s.semis / 12.f);
 				int win = static_cast<int>(std::max(0.05f * sampleRate, 4.f * sampleRate / std::max(hz, 1.f)));
-				matchLeft = std::min(win, static_cast<int>(0.15f * sampleRate));
+				matchWin = matchLeft = std::min(win, static_cast<int>(0.15f * sampleRate));
 				// (v1-rosee) DPO: the strike of its vactrol doubles its first ~50 ms;
 				// measured on them, it came out 7 to 20 dB under the 259 after them
 				// (from one voice to the next): the match starts 60 ms in.
@@ -714,6 +746,7 @@ struct Voice {
 				// closing, keeps the lows, and DPO came out 7 to 19 dB under. Matched
 				// on its lows (400 Hz) instead.
 				matchSrc = match259 = 0.0;
+				matchTop = 0.f;
 				matchLpS = matchLp2 = 0.f;
 				matchCoef = 1.f - std::exp(-6.2831853f * (source == OS_DPO ? 700.f : 1500.f) / sampleRate);
 			}
@@ -895,14 +928,17 @@ struct Voice {
 					if (matchSkip > 0)
 						matchSkip--;  // (v1-rosee) DPO: its strike not measured
 					else {
+						matchTop = std::max(matchTop, std::fabs(ref));
 						match259 += static_cast<double>(matchLp2) * matchLp2;
 						matchSrc += static_cast<double>(matchLpS) * matchLpS;
 					}
-					if (--matchLeft == 0 && matchSrc > 1e-12)
-						srcGainTo = clampf(static_cast<float>(std::sqrt(match259 / matchSrc)), 0.05f, 16.f);
+					if (--matchLeft == 0)
+						matchDone();
 				}
 				srcGain += (srcGainTo - srcGain) * 0.003f;
 				x = raw * srcGain;
+				if (srcNow == OS_RESONA)
+					x = tame(x);
 				lastOsc = x;
 			}
 		}

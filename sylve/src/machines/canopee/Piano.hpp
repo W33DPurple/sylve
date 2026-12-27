@@ -100,6 +100,8 @@ struct Voice {
 	int nextNote = -1;
 	float nextVel = 0.f;
 	float tunedBend = 0.f;
+	int made = -1, rev = 0;  // (corr3) its instrument, the settings it was tuned with
+	float disp[3] = {}, dispF[3] = {}, dispB[3] = {};  // (corr3) the dispersion found, and for what
 };
 
 struct Engine {
@@ -118,6 +120,8 @@ struct Engine {
 	float lidL = 0.f, lidR = 0.f;
 	float sympGain = 0.f;
 	int ctl = 0;
+	float heard[3] = {};  // (corr3) Tone, Decay, Release, as the strings have them
+	int heardWait = 0, rev = 0;
 	int lastModel = -1;
 	float lastLid = -1.f;
 
@@ -166,6 +170,8 @@ struct Engine {
 			x.on = false;
 			x.key = false;
 			x.note = -1;
+			for (float& f : x.dispF)
+				f = 0.f;
 			for (StringLoop& s : x.s)
 				s.clear();
 		}
@@ -285,7 +291,12 @@ struct Engine {
 		for (int k = 0; k < x.strings; k++) {
 			float pitch = static_cast<float>(note) + tune + bend + x.detune[k];
 			float f0 = noteHz(pitch);
-			float disp = dispersionFor(f0, b);
+			if (x.dispF[k] != f0 || x.dispB[k] != b) {
+				x.disp[k] = dispersionFor(f0, b);
+				x.dispF[k] = f0;
+				x.dispB[k] = b;
+			}
+			const float disp = x.disp[k];
 			float tk = t60 * x.t60[k];
 			StringTune st = tuneString(f0, sr, tk, tk * share, 3000.f, disp, 4, prep * 0.82f, 0.08f + 0.42f * clamp01(p[PP_PREPPOS]),
 			                           kRoom[k], kPrep[k] - 2);
@@ -298,6 +309,7 @@ struct Engine {
 			x.gDamp[k] = gd < st.g ? gd : st.g;
 		}
 		x.tunedBend = bend;
+		x.rev = rev;
 	}
 	/// The hammer's blow into the voice's excitation (the pulse and the comb of the striking point).
 	void strike(Voice& x, float vel) {
@@ -421,6 +433,7 @@ struct Engine {
 			x.panR = std::sin((pan + 1.f) * kPi * 0.25f);
 			x.gain = noteGain(note);
 			x.quiet.reset();
+			x.made = model();
 			tuneVoice(x, bendSemis + ownSemis(x));
 			for (int k = 0; k < x.strings; k++)
 				x.gNow[k] = x.gOpen[k];
@@ -499,11 +512,21 @@ struct Engine {
 	void control() {
 		setupShared();
 		const float ped = pedal();
+		if (++heardWait >= 4) {  // (corr3) turned while strings ring: heard on them too, every 128 samples at most
+			heardWait = 0;
+			const float now[3] = {p[PP_TONE], p[PP_DECAY], p[PP_RELEASE]};
+			bool moved = false;
+			for (int k = 0; k < 3; k++) {
+				moved = moved || now[k] != heard[k];
+				heard[k] = now[k];
+			}
+			rev += moved ? 1 : 0;
+		}
 		for (Voice& x : v) {
 			if (!x.on || x.fade > 0)
 				continue;
 			const float bent = bendSemis + ownSemis(x);
-			if (std::fabs(x.tunedBend - bent) > (vm.noteMask ? 0.012f : 0.002f))
+			if (std::fabs(x.tunedBend - bent) > (vm.noteMask ? 0.012f : 0.002f) || (x.rev != rev && x.made == model()))
 				tuneVoice(x, bent);
 			// The dampers: a key let go, the pedal up (half-pedalling: half).
 			float damp = 0.f;
@@ -564,12 +587,13 @@ struct Engine {
 					continue;
 				}
 			}
+			const float rings = sum;  // a level by note at 0 does not end the string
 			if (vm.ampOn)
 				sum *= vm.amp(static_cast<int>(&x - v));  // (parnote)
 			busL += sum * x.panL;
 			busR += sum * x.panR;
 			mech += m;
-			if (x.quiet.step(sum, 2e-5f, static_cast<int>(0.1f * sr)) && x.excPos >= x.excLen) {
+			if (x.quiet.step(rings, 2e-5f, static_cast<int>(0.1f * sr)) && x.excPos >= x.excLen) {
 				x.on = false;
 				x.note = -1;
 			}

@@ -170,6 +170,12 @@ std::string roseeNote(int semis) {
 }
 bool modShift(int mods) { return (mods & RACK_MOD_MASK) & GLFW_MOD_SHIFT; }
 
+/// The mouse chooses a voice: the stages and the editor of the panel go to it.
+void roseePick(Rosee* m, int v) {
+	roseeAsk(m, pushrosee::PO_SELECT, v);
+	m->surface_->editor.panelElement.store(v, std::memory_order_relaxed);
+}
+
 /// The menu of a voice (a right click on its lane): its brain, what the Push
 /// does to its sequence (New, Double, Delete, Duplicate, Record), mute, solo.
 void roseeVoiceMenu(Rosee* m, int v) {
@@ -182,7 +188,7 @@ void roseeVoiceMenu(Rosee* m, int v) {
 	bool caught = w.caught;
 	ui::Menu* menu = createMenu();
 	menu->addChild(createMenuLabel(string::f("Voice %d - %s", v + 1, rosee::kBrainNames[o.brain])));
-	menu->addChild(createMenuItem("Select (the Push edits it)", "click", [=]() { roseeAsk(m, PO_SELECT, v); }));
+	menu->addChild(createMenuItem("Select (the Push and the editor edit it)", "click", [=]() { roseePick(m, v); }));
 	menu->addChild(createSubmenuItem("Brain", rosee::kBrainNames[o.brain], [=](ui::Menu* sub) {
 		for (int b = 0; b < rosee::B_COUNT; b++)
 			sub->addChild(createCheckMenuItem(rosee::kBrainNames[b], "", [=]() { return o.brain == b; }, [=]() { roseeAsk(m, PO_BRAIN, v, -1, b); }));
@@ -273,7 +279,14 @@ const pushrosee::View& roseeDemo() {
 /// The lanes' screen: the sky of the day at its top, the climate and the
 /// weather on its first line, a lane a voice. A click on a lane = that voice,
 /// a right click = its menu.
-struct RoseeLanes : widget::OpaqueWidget {
+struct RoseeLanes : widget::OpaqueWidget APP_SPOTS {
+#ifdef PUSHRACK_APP
+	/// "#lane 3": the voice 3.
+	bool spot(const char* word, math::Rect& out) override {
+		const int v = numbered(word, "#lane") - 1;
+		return v >= 0 && v < rosee::kVoices && place(this, math::Rect(Vec(WG::kLaneX0 + v * WG::kLaneW, WG::kLaneNameY - 8.f), Vec(WG::kLaneW, 40.f)), out);
+	}
+#endif
 	facade::FbCache cache{1.f / 30.f};
 	Rosee* module = nullptr;
 	void step() override {
@@ -295,7 +308,7 @@ struct RoseeLanes : widget::OpaqueWidget {
 		if (v < 0 || v >= rosee::kVoices || e.pos.y < WG::kLaneNameY - 8.f)
 			return;
 		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
-			roseeAsk(module, pushrosee::PO_SELECT, v);
+			roseePick(module, v);
 		else if (e.button == GLFW_MOUSE_BUTTON_RIGHT)
 			roseeVoiceMenu(module, v);
 		e.consume(this);
@@ -457,7 +470,19 @@ struct RoseeLanes : widget::OpaqueWidget {
 
 /// The 32 stages of the voice selected: click, Shift + click, Alt + click, the
 /// wheel, the right click (the menu of the stage).
+#ifdef PUSHRACK_APP
+struct RoseeSteps : widget::OpaqueWidget, appcore::StepMenu {
+	void appStepMenu(int unit) override {  // the grid counts in units, a stage lasts one to sixteen
+		if (!module)
+			return;
+		const pushrosee::View& w = module->surface_->view();
+		for (int s = 0; s < w.selLen && s < rosee::kStagesMax; s++)
+			if ((unit -= std::max(1, static_cast<int>(w.stage[s].dur))) < 0)
+				return stageMenu(s);
+	}
+#else
 struct RoseeSteps : widget::OpaqueWidget {
+#endif
 	facade::FbCache cache{0.f};
 	Rosee* module = nullptr;
 	int hover = -1;
@@ -786,10 +811,12 @@ struct RoseeKeys : widget::Widget {
 			const pushrosee::View& w = module->surface_->view();
 			for (int x : {w.climate, w.pending, w.sel, w.penSemis})
 				g.addInt(x);
+			g.addInt(static_cast<int>(w.used));
 			g.addBool(w.undoable), g.addBool(w.redoable);
 			g.addFloat(w.weather);
 		}
-		g.addBlink(system::getTime(), 0.6);
+		if (module && module->surface_->view().pending >= 0)  // only a climate that waits blinks
+			g.addBlink(system::getTime(), 0.6);
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
 		Widget::step();
@@ -850,7 +877,7 @@ struct RoseeKeys : widget::Widget {
 			const int i = session::buttonPattern(b);
 			bool on = i == w.climate, next = i == w.pending && blink;
 			std::snprintf(n, sizeof(n), "%s", session::sceneTag(i));
-			key(vg, lx(WG::kSceneX + b * WG::kScenePitch), 0.f, WG::kSceneW, WG::kKeyH, on || next, on ? wResin() : wResin(0.5f), n, kFontLabel);
+			key(vg, lx(WG::kSceneX + b * WG::kScenePitch), 0.f, WG::kSceneW, WG::kKeyH, on || next, on ? wResin() : wResin(0.5f), n, kFontLabel, module && !((w.used >> i) & 1u));
 		}
 		static const char* const kWords[WG::kTools] = {nullptr, nullptr, "\xE2\x88\x92", "+", "REST", "TIE", "\xE2\x88\x92", "+", "NEW", "DOUBLE", "UNDO", "REDO", ""};
 		for (int t = 0; t < WG::kTools; t++) {
@@ -980,6 +1007,7 @@ facade::EditorConfig roseeEditor(Rosee* module) {
 		}
 	};
 	c.buttons = kRoseeButtons;
+	c.undoIsKey = true;
 	c.buttonCount = static_cast<int>(sizeof(kRoseeButtons) / sizeof(kRoseeButtons[0]));
 	c.buttonMenu = [module, link](int id, ui::Menu* menu) {
 		if (!link)
@@ -1043,7 +1071,7 @@ const facade::Help kRoseeHelp = {
 		"each voice's VOICE, GATE, PITCH under its number in its colour; POLY VEL / GATE / PITCH; IN: TRIG, V/OCT, ENERGY; MIX: L, R.",
 		facade::kEditorHelp,
 		"ROSEE's editor: the selector 1-8 = the voice it shows (its own: the Push's selection does not move; a click on a lane selects "
-		"for the Push). SOURCE 1/4 shows the six controls of the voice's brain. The bar = NEW ALL, CLEAR, COPY, "
+		"for the Push, the stages and the editor). SOURCE 1/4 shows the six controls of the voice's brain. The bar = NEW ALL, CLEAR, COPY, "
 		"MUTE, SOLO, FREEZE (of the voice shown), PEDAL, ACCENT, CATCH, SOUND, CLIMATE, USER (save, load); AMP adds MUTE SOLO FREEZE, "
 		"SEQ NEW x2 CLEAR COPY (of the voice shown; the keys NEW DOUBLE UNDO REDO under the stages act on the voice selected), MACHINE CATCH EXPORT FORGET PEDAL, + CLIMATE SOUND CLIMATE NEW. The climates under the stages: click = next "
 		"bar, Shift + click = now, held = store (if empty, or it plays), right click = go, store, copy, clear. A stage's locks: right click on the stage > Locks, "
@@ -1072,7 +1100,22 @@ const facade::Help kRoseeHelp = {
 	true,
 };
 
+#ifdef PUSHRACK_APP
+struct RoseeWidget : ModuleWidget, appcore::Does {
+	/// (app) A factory climate by its name into the scene `n`, played.
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		Rosee* m = dynamic_cast<Rosee*>(module);
+		if (!m || std::strcmp(verb, "climate"))
+			return false;
+		for (int k = 0; k < rosee::kFactoryClimates; k++)
+			if (appcore::Spots::same(rosee::climateRecipe(k).name, word))
+				return m->surface_->editor.act(pushrosee::PA_FACTORY, k | (n + 1) << 8);
+		said = std::string("No climate named ") + word;
+		return false;
+	}
+#else
 struct RoseeWidget : ModuleWidget {
+#endif
 	bool roomMade = false;  // look::makeRoom, once
 	static const look::Chrome& chrome() {
 		static const look::Chrome c = look::chromeOf(roseeId());

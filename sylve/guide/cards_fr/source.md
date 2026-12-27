@@ -23,4 +23,5 @@ Ensuite : le baisser jusqu'à ne plus être sûr de l'entendre.
 Ensuite : ne la garder qu'une mesure sur seize.
 
 ## Bon à savoir
+- Une fois qu'il y a un son, **GEN** écrit des notes et garde le son. Pour un nouveau son : **STYLE** au-dessus du panneau, puis « A new sound, the notes stay ».
 - Une voix attire toute l'attention. S'en servir quand il ne se passe rien d'autre.

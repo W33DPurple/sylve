@@ -187,6 +187,8 @@ def geste(ligne, slug, fr):
         return ("**%s** à %s" if fr else "**%s** at %s") % (nom, valeur)
     if mot == "play":
         return "Espace" if fr else "Space"
+    if mot == "resamp":  # GRAINE : quatre mesures des autres machines, puis jouées
+        return "**RESAMP**, attendre l'onde, puis **PLAY**" if fr else "**RESAMP**, wait for the wave, then **PLAY**"
     raise ValueError("commande inconnue dans la fiche %s : %s" % (slug, ligne))
 
 

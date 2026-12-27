@@ -225,12 +225,14 @@ struct SampleVoice {
 	float spTick = 1.f, spHeld = 0.f, spFEnv = 1.f, spFK = 1.f, spG = 0.f;
 	float spLad[4] = {};
 	int spCount = 0;
+	bool stretchWas = false;  // SYNC STRETCH read the sample before
 
 	/// The hit (audio thread). `s` null or empty: silent (a sample missing).
 	void strike(const SampleData* s, float velocity) {
 		velocity = velocity < 0.f ? 0.f : (velocity > 1.f ? 1.f : velocity);
-		if (active && src && !fadingOut) {
-			// The hit before fades out over 2 ms, then this one starts.
+		if (active && src) {
+			// The hit before fades out over 2 ms, then this one starts. (relecture) Fading already
+			// (a closed hat on the same step, two hits within 2 ms): from where it is, not cut.
 			next = s;
 			nextVel = velocity;
 			fadingOut = true;
@@ -332,6 +334,20 @@ struct SampleVoice {
 			spCount = 0;
 			for (float& l : spLad)
 				l = 0.f;
+			stretchWas = timeScale > 0.f && spNow == SP_OFF;
+		}
+		const bool stretching = timeScale > 0.f && spNow == SP_OFF;
+		if (stretching != stretchWas) {  // (relecture) STRETCH turned on while it sounds: the grains from here
+			stretchWas = stretching;
+			if (stretching) {
+				grainPos[0] = grainPos[1] = pos;
+				grainPhase[0] = 0.f;
+				grainPhase[1] = 0.5f;
+				atkOn = false;
+				oldFade = 1.f;
+				onsetNext = -1.0;
+				scanAt = static_cast<int>(pos);
+			}
 		}
 		if (sampleRate != srAt) {
 			srAt = sampleRate;

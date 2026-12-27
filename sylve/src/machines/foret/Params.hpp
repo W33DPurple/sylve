@@ -217,9 +217,9 @@ inline const FxDef& fxDef(int k) {
 		{{"echo", "ECHO SEND (FORET)", 0.f, 1.f, 0.f, false}, core::words::kOwnEcho, SHOW_PERCENT, nullptr},
 		{{"verb", "REVERB SEND (FORET)", 0.f, 1.f, 0.f, false}, "Own Rvb", SHOW_PERCENT, nullptr},
 		{{"duck", "DUCK (kick side-chain)", 0.f, 1.f, 0.f, false}, "Duck", SHOW_PERCENT, nullptr},
-		{{"low", "EQ GRAVE", 0.f, 1.f, 0.5f, false}, "Low", SHOW_BIPOLAR, nullptr},
-		{{"high", "EQ AIGU", 0.f, 1.f, 0.5f, false}, "High", SHOW_BIPOLAR, nullptr},
-		{{"choke", "GROUPE DE CHOKE", 0.f, 5.f, 0.f, true}, "Choke", SHOW_SWITCH, kChokeSteps},
+		{{"low", "LOW EQ", 0.f, 1.f, 0.5f, false}, "Low", SHOW_BIPOLAR, nullptr},
+		{{"high", "HIGH EQ", 0.f, 1.f, 0.5f, false}, "High", SHOW_BIPOLAR, nullptr},
+		{{"choke", "CHOKE GROUP", 0.f, 5.f, 0.f, true}, "Choke", SHOW_SWITCH, kChokeSteps},
 		{{"retrig", "RETRIG", 0.f, 6.f, 0.f, true}, "Retrig", SHOW_SWITCH, kRetrigSteps},
 		{{"rlen", "RETRIG LENGTH", 0.f, 1.f, 0.25f, false}, "R.Len", SHOW_PERCENT, nullptr},
 		{{"lspeed", "LFO SPEED", 0.f, 1.f, 0.5f, false}, core::words::kLfoRate, SHOW_PERCENT, nullptr},
@@ -230,8 +230,8 @@ inline const FxDef& fxDef(int k) {
 		{{"lfade", "LFO FADE (- = in, + = out)", 0.f, 1.f, 0.5f, false}, "Fade", SHOW_BIPOLAR, nullptr},
 		{{"lmode", "LFO MODE", 0.f, kLfoModes - 1.f, 0.f, true}, "Mode", SHOW_SWITCH, kModeSteps},
 		{{"lphase", "LFO PHASE", 0.f, 1.f, 0.f, false}, "Phase", SHOW_PERCENT, nullptr},
-		{{"pdest", "PRESSION >", 0.f, kPressDests - 1.f, 0.f, true}, core::words::kPressTo, SHOW_SWITCH, kPressSteps},
-		{{"pamt", "PRESSION, PROFONDEUR", 0.f, 1.f, 0.4f, false}, core::words::kPress, SHOW_PERCENT, nullptr},
+		{{"pdest", "PRESSURE >", 0.f, kPressDests - 1.f, 0.f, true}, core::words::kPressTo, SHOW_SWITCH, kPressSteps},
+		{{"pamt", "PRESSURE AMOUNT", 0.f, 1.f, 0.4f, false}, core::words::kPress, SHOW_PERCENT, nullptr},
 	};
 	return table[k < 0 ? 0 : (k >= TF_COUNT ? TF_COUNT - 1 : k)];
 }
@@ -249,7 +249,7 @@ inline const FxDef& machineDef(int id) {
 		{{"glue", "GLUE (bus compressor)", 0.f, 1.f, 0.f, false}, "Glue", SHOW_PERCENT, nullptr},
 		{{"tape", "TAPE (bus saturation)", 0.f, 1.f, 0.f, false}, "Tape", SHOW_PERCENT, nullptr},
 		{{"sctrack", "SIDE-CHAIN: SOURCE TRACK", 0.f, 7.f, 0.f, true}, "SC Trk", SHOW_SWITCH, kScSteps},
-		{{"screl", "SIDE-CHAIN : RELACHE", 0.f, 1.f, 0.4f, false}, "SC Rel", SHOW_PERCENT, nullptr},
+		{{"screl", "SIDE-CHAIN: RELEASE", 0.f, 1.f, 0.4f, false}, "SC Rel", SHOW_PERCENT, nullptr},
 	};
 	int i = id - kMachineFirst;
 	return table[i < 0 ? 0 : (i >= kMachineCount ? kMachineCount - 1 : i)];

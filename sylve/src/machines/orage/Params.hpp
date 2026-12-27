@@ -71,6 +71,7 @@ using core::DEV_PERCENT;
 using core::DEV_SWITCH;
 
 constexpr const char* kBars = "1 BAR|2 BARS|4 BARS|8 BARS|16 BARS";
+constexpr const char* kOldNames = "CUT|1 BAR|2 BARS|4 BARS";  // (lot 6, effets) OldBar.hpp
 constexpr FxParamDef kNone = {nullptr, DEV_DIAL, nullptr, 0.f};
 
 constexpr FxDef kFx[kEffects] = {
@@ -96,7 +97,7 @@ constexpr FxDef kFx[kEffects] = {
 	{"REVERB", {{"Rvb Time", DEV_DIAL, nullptr, 0.5f}, {"Rvb Tone", DEV_DIAL, nullptr, 0.6f}, {"Rvb Pre", DEV_DIAL, nullptr, 0.2f}, {"Rvb Levl", DEV_PERCENT, nullptr, 0.8f}}},
 	{"DELAY", {{"Dly Time", DEV_SWITCH, "1/16|1/8|1/8D|1/4|1/4D|1/2", 2.f}, {"Dly Fdbk", DEV_DIAL, nullptr, 0.55f}, {"Dly Tone", DEV_DIAL, nullptr, 0.5f}, {"Dly Levl", DEV_PERCENT, nullptr, 0.7f}}},
 	{"DUB", {{"Dub Time", DEV_SWITCH, "1/8|1/8D|1/4|1/4D", 1.f}, {"Dub Ints", DEV_DIAL, nullptr, 0.6f}, {"Dub Tone", DEV_DIAL, nullptr, 0.5f}, {"Dub Levl", DEV_PERCENT, nullptr, 0.8f}}},
-	{"FREEZE", {{"Frz Grab", DEV_SWITCH, "1/16|1/8|1/4", 1.f}, {"Frz Tone", DEV_DIAL, nullptr, 0.6f}, {"Frz Rel", DEV_DIAL, nullptr, 0.3f}, {"Frz Levl", DEV_PERCENT, nullptr, 0.8f}}},
+	{"FREEZE", {{"Frz Grab", DEV_SWITCH, "1/16|1/8|1/4|SPECTRUM", 1.f}, {"Frz Tone", DEV_DIAL, nullptr, 0.6f}, {"Frz Rel", DEV_DIAL, nullptr, 0.3f}, {"Frz Levl", DEV_PERCENT, nullptr, 0.8f}}},
 	{"SHIMMER", {{"Shm Time", DEV_DIAL, nullptr, 0.6f}, {"Shm Shft", DEV_SWITCH, "OCTAVE|FIFTH|2 OCT", 0.f}, {"Shm Fdbk", DEV_DIAL, nullptr, 0.5f}, {"Shm Levl", DEV_PERCENT, nullptr, 0.7f}}},
 	{"SPRING", {{"Spr Tone", DEV_DIAL, nullptr, 0.5f}, kNone, kNone, {"Spr Levl", DEV_PERCENT, nullptr, 0.8f}}},
 	{"WASH", {{"Wsh Time", DEV_DIAL, nullptr, 0.7f}, {"Wsh Low", DEV_DIAL, nullptr, 0.4f}, {"Wsh Tone", DEV_DIAL, nullptr, 0.5f}, {"Wsh Levl", DEV_PERCENT, nullptr, 0.8f}}},
@@ -120,9 +121,10 @@ constexpr FxDef kFx[kEffects] = {
 	{"ROLL", {{"Ro Bars", DEV_SWITCH, kBars, 1.f}, {"Ro Tone", DEV_DIAL, nullptr, 0.5f}, {"Ro Levl", DEV_PERCENT, nullptr, 0.6f}, {"Ro Pitch", DEV_DIAL, nullptr, 0.5f}}},
 	{"REVCYM", {{"Rc Bars", DEV_SWITCH, kBars, 0.f}, {"Rc Tone", DEV_DIAL, nullptr, 0.6f}, {"Rc Levl", DEV_PERCENT, nullptr, 0.5f}, {"Rc Kind", DEV_SWITCH, "CYMBAL|SIREN UP|SIREN DN|TRILL", 0.f}}},
 	// --- CUTS ----------------------------------------------------------------------
-	{"KILL LO", {{"KL Freq", DEV_DIAL, nullptr, 0.6f}, kNone, kNone, {"KL Kill", DEV_PERCENT, nullptr, 1.f}}},
-	{"KILL MID", {kNone, kNone, kNone, {"KM Kill", DEV_PERCENT, nullptr, 1.f}}},
-	{"KILL HI", {{"KH Freq", DEV_DIAL, nullptr, 0.5f}, kNone, kNone, {"KH Kill", DEV_PERCENT, nullptr, 1.f}}},
+	// (lot 6, effets) Old: the bar before in place of the band cut (OldBar.hpp); Fade: it wears.
+	{"KILL LO", {{"KL Freq", DEV_DIAL, nullptr, 0.6f}, {"KL Old", DEV_SWITCH, kOldNames, 0.f}, {"KL Fade", DEV_DIAL, nullptr, 0.f}, {"KL Kill", DEV_PERCENT, nullptr, 1.f}}},
+	{"KILL MID", {kNone, {"KM Old", DEV_SWITCH, kOldNames, 0.f}, {"KM Fade", DEV_DIAL, nullptr, 0.f}, {"KM Kill", DEV_PERCENT, nullptr, 1.f}}},
+	{"KILL HI", {{"KH Freq", DEV_DIAL, nullptr, 0.5f}, {"KH Old", DEV_SWITCH, kOldNames, 0.f}, {"KH Fade", DEV_DIAL, nullptr, 0.f}, {"KH Kill", DEV_PERCENT, nullptr, 1.f}}},
 	{"SILENCE", {{"Sil Q", DEV_SWITCH, "FREE|1/16|1/8|1/4", 1.f}, {"Sil Fade", DEV_DIAL, nullptr, 0.2f}, kNone, {"Sil Dpth", DEV_PERCENT, nullptr, 1.f}}},
 	{"CLOSE", {{"Cls Flr", DEV_DIAL, nullptr, 0.3f}, {"Cls Reso", DEV_DIAL, nullptr, 0.3f}, kNone, {"Cls Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"MONO", {{"Mon Freq", DEV_DIAL, nullptr, 1.f}, kNone, kNone, {"Mon Dpth", DEV_PERCENT, nullptr, 1.f}}},

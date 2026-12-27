@@ -146,7 +146,7 @@ void readSound(json_t* rootJ, Intern&& intern, Sound& s, int& style, int& family
 		s.settled = s.hand = 0;
 	}
 	style = math::clamp(geti(rootJ, "style", 0), 0, kStyles - 1);
-	family = math::clamp(geti(rootJ, "family", 0), 0, onde::R_COUNT - 1);
+	family = math::clamp(geti(rootJ, "family", 0), 0, kFamilies - 1);
 	seed = static_cast<uint32_t>(geti(rootJ, "seed", 1));
 	std::memset(s.user, 0, sizeof(s.user));  // (lot2012 atelier3) absent: USER 1-8 empty
 	if (json_t* list = json_object_get(rootJ, "userTables"))

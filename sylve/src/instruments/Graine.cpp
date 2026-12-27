@@ -12,6 +12,7 @@
 // CV OUT 1-2 as every machine.
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
+#include "../core/JsonFile.hpp"
 #include "../core/ChannelTap.hpp"  // (lot1512 resample, nuit) BUS A-D, REC T1-T8
 #include "../core/Sidechain.hpp"
 #include "../core/MasterInsert.hpp"  // (graine2) RESAMPLE from the master
@@ -33,7 +34,12 @@
 
 using namespace push;
 
+#ifdef PUSHRACK_APP
+struct Graine : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(*surface_, readPanel(), writePanel(), PANEL_PARAM)
+#else
 struct Graine : Instrument {
+#endif
 	enum ParamId {
 		ENUMS(PANEL_PARAM, graine::P_COUNT),
 		ENUMS(MODAMT_PARAM, core::kModIns),
@@ -182,6 +188,7 @@ struct Graine : Instrument {
 	int ownDevicePageShown() const override { return surface_->devPage; }
 	void ownDevicePage(int page) override { surface_->devicePage(page); }
 	const core::TabSet* deviceTabs() const override { return &pushgraine::kTabs; }
+	const char* subPageNames(int tab) const override { return tab == core::TAB_AMPLI ? "AMPENV|FPMENV" : nullptr; }  // (lot 7)
 	int sendDuckPage() const override { return pushgraine::kTabs.page(core::TAB_FX, pushgraine::kFxSendDuck); }
 	bool surfaceLegend(bool shiftLayer) const override {
 		core::Legend l;
@@ -295,6 +302,27 @@ struct Graine : Instrument {
 	void onRackXfadeEnd(int how) override { surface_->rackXfadeEnd(how); }
 	// (corrjeu) Duplicate + Clip: the steps of the slot chosen, in and out (graine/GraineClip.hpp).
 	bool stepsHas() const override { return true; }
+#ifdef PUSHRACK_APP
+	int appPlaying() const override {
+		const auto& s = *surface_;
+		return s.dirPos(currentTick() / machine::kTicksPerStep, math::clamp(static_cast<int>(s.seq.track[s.sel].length), 1, pushgraine::kStepsMax), s.sel);
+	}
+	appcore::NoteGrid appNotes() const override {  // a slot in NOTES: rows 1-4, a row an octave of the scale
+		const auto& s = *surface_;
+		if (!s.noteKeys())
+			return {};
+		const int home = s.noteHome();
+		return {home - theory::floorMod(root(), 12) + 12 * (s.noteOct - 1), 4, scale().size > 0 ? scale().size : 7};
+	}
+	int appTracks() const override { return pushgraine::kSlots; }
+	int appTrack() const override { return surface_->sel; }
+	void appTrackPick(int t) override {
+		surface_->sel = math::clamp(t, 0, pushgraine::kSlots - 1);
+		surface_->sayFile(surface_->sel);
+		surface_->editor.panelElement.store(surface_->sel, std::memory_order_relaxed);
+	}
+	void appTrackName(int t, char* out, size_t size) const override { std::snprintf(out, size, "SAMPLE %d", t + 1); }
+#endif
 	core::StepTarget stepsTarget() const override { return pushgraine::clipTarget(); }
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override { return pushgraine::clipCopy(*surface_, out, why, whySize); }
 	bool stepsPaste(const core::StepClip& in, char*, size_t) override {
@@ -311,7 +339,7 @@ struct Graine : Instrument {
 		return surface_->genFiles == pushgraine::GF_OFF ? "GRAINE: no sample" : nullptr;
 	}
 	int rackTargetHere() const {
-		return rackTarget() == core::rackgen::T_NOTES ? graine::GT_SEQ : rackTarget() == core::rackgen::T_SOUND ? graine::GT_SOUNDS : -1;
+		return rackTarget() == core::rackgen::T_NOTES ? graine::GT_SEQ : rackTarget() == core::rackgen::T_SOUND ? graine::GT_SOUNDS : rackTarget() == core::rackgen::T_BOTH ? graine::GT_ALL : -1;
 	}
 	bool rackTargetCan(int, bool) const override { return true; }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
@@ -321,11 +349,14 @@ struct Graine : Instrument {
 		readPanel();
 		if (seed)
 			surface_->genSeed = seed;
-		surface_->targetAsk = rackTargetHere();
-		surface_->genPress(style >= 0 ? style % graine::GS_COUNT : surface_->genStyle);
-		surface_->targetAsk = -1;
+		const int st = style >= 0 ? style % graine::GS_COUNT : surface_->genStyle;
+		if (surface_->genCan(st))
+			surface_->genAsk(st, rackTargetHere());  // (corr3) on the bar line while it runs, as New
+		else
+			surface_->genPress(st);  // says NO BANK
 		writePanel();
-		rackIdleIfNoKeep(stamp);  // (lot2012 retourD) no bank: idle (the rack's Undo leaves it)
+		if (!surface_->genBar.waiting())
+			rackIdleIfNoKeep(stamp);  // (lot2012 retourD) no bank: idle (the rack's Undo leaves it)
 	}
 	bool rackIntoHas() const override { return true; }
 	void rackGenInto(int pattern, uint32_t seed, int style) override {
@@ -363,10 +394,14 @@ struct Graine : Instrument {
 		float was = surface_->set.v[graine::P_MUTAMT];
 		if (amount >= 0.f)
 			surface_->set.v[graine::P_MUTAMT] = amount < 1.f ? amount : 1.f;
-		surface_->mutatePress();
+		if (amount < 0.f)
+			surface_->mutateAsk();  // (corr3) on the bar line while it runs, as New
+		else
+			surface_->mutatePress();
 		surface_->set.v[graine::P_MUTAMT] = was;
 		writePanel();
-		rackIdleIfNoKeep(stamp);  // (lot2012 retourD)
+		if (!surface_->genBar.waiting())
+			rackIdleIfNoKeep(stamp);  // (lot2012 retourD)
 	}
 	void rackAnchor(const char* label) override {
 		(void) label;
@@ -510,14 +545,17 @@ struct Graine : Instrument {
 				FileAsk a;
 				a.slot = static_cast<int8_t>(loadIndex(e.index));
 				a.index = fileAt_;
+				surface_->prevStop = true;  // heard: loaded now
 				if (fileAsks_.push(a))
 					flash(a.slot >= graine::kSlots ? "LAYER S%d: %.16s..." : "LOAD S%d: %.18s...", e.index + 1, fileOf(L, fileAt_).stem.c_str());
 			}
 			return true;
 		}
 		if (e.type == T::Button && e.down &&
-		    (e.button == push::Button::Note || e.button == push::Button::Clip || e.button == push::Button::Track || e.button == push::Button::Device))
+		    (e.button == push::Button::Note || e.button == push::Button::Clip || e.button == push::Button::Track || e.button == push::Button::Device)) {
 			filesOpen_ = false;
+			surface_->prevStop = true;
+		}
 		return false;
 	}
 	/// (graine3, point 9) UI thread: the slots GEN or MUTATE asked a file for, a
@@ -687,7 +725,7 @@ struct Graine : Instrument {
 	std::string tagPath() const { return asset::user("PushRack/GraineTags.json"); }
 	void restoreTags(graine::FolderLib& bank) {
 		json_error_t error{};
-		json_t* root = json_load_file(tagPath().c_str(), 0, &error);
+		json_t* root = core::jsonRead(tagPath(), &error);
 		if (!root)
 			return;
 		for (size_t i = 0; i < bank.files.size(); ++i) {
@@ -702,7 +740,7 @@ struct Graine : Instrument {
 		system::createDirectories(asset::user("PushRack"));
 		const auto file = tagPath();
 		json_error_t error{};
-		json_t* root = json_load_file(file.c_str(), 0, &error);
+		json_t* root = core::jsonRead(file, &error);
 		if (!root && !system::exists(file))
 			root = json_object();
 		if (!json_is_object(root)) {
@@ -718,7 +756,7 @@ struct Graine : Instrument {
 		else
 			json_object_set_new(root, path.c_str(), json_integer(value));
 		const auto tmp = file + ".tmp";
-		if (json_dump_file(root, tmp.c_str(), JSON_INDENT(2)) == 0 && system::rename(tmp, file))
+		if (core::jsonWrite(root, tmp, JSON_INDENT(2)) && system::rename(tmp, file))
 			bank.tags[i].store(value, std::memory_order_relaxed);
 		else
 			flash("TAG: cannot save");
@@ -922,12 +960,18 @@ struct Graine : Instrument {
 				continue;
 			}
 			const std::string path = f.path;
+			const uint32_t leaves = surface_->fileId[s].load(std::memory_order_acquire);
 			loadFileInto(s, path, (id & 1u) != 0, id);
-			if (cutFor_[s] == id) {  // (uifin) Delete + slot undone: its layers too
-				cutFor_[s] = 0;
-				for (int i = s + graine::kSlots; i < graine::kLoadSlots; i += graine::kSlots)
+			if (cutFor_[s] == id) {  // (uifin) Delete + slot (or a User entry) undone: its layers too
+				cutFor_[s] = leaves;  // and those of now wait for Redo
+				for (int i = s + graine::kSlots; i < graine::kLoadSlots; i += graine::kSlots) {
+					const std::string now = paths_[i];
 					if (!cutLay_[i].empty() && system::isFile(cutLay_[i]))
 						loadFileInto(i, std::string(cutLay_[i]));
+					else
+						layerOut(i);
+					cutLay_[i] = now;
+				}
 			}
 			back++;
 		}
@@ -936,11 +980,52 @@ struct Graine : Instrument {
 		else if (gone)
 			flash("FILES KEPT (not found)");
 	}
+	/// UI thread: layer `i` goes, its buffer too.
+	void layerOut(int i) {
+		if (!paths_[i].empty()) {
+			surface_->loader.cancel(i);
+			surface_->layOff[i % graine::kSlots][i / graine::kSlots - 1] = true;
+		}
+		paths_[i].clear();
+		layGone_ &= ~(1u << i);
+	}
+	/// What a slot (or a layer) held when a file was asked for it: a file that cannot be
+	/// read leaves the sound of before, and the patch keeps its path (not for a patch or
+	/// a User entry read: its own path stays, the file may come back).
+	struct Before {
+		std::string path;
+		uint32_t id = 0;
+		bool hand = false, on = false;
+	};
+	Before before_[graine::kLoadSlots];
+	void serviceFailures() {
+		for (const std::pair<int, std::string>& f : surface_->loader.takeFailures()) {
+			const int i = f.first;
+			if (i < 0 || i >= graine::kLoadSlots || paths_[i] != f.second)
+				continue;  // another file asked since
+			flash("S%d: cannot read this file", i % graine::kSlots + 1);
+			if (!before_[i].on)
+				continue;
+			paths_[i] = before_[i].path;
+			if (i < graine::kSlots) {
+				surface_->fileHand[i].store(before_[i].hand, std::memory_order_release);
+				surface_->fileId[i].store(before_[i].id, std::memory_order_release);
+			}
+			before_[i].on = false;
+		}
+	}
 	/// UI thread: a file into a slot (read by the loader's thread). `drawn`: GEN FILES's;
 	/// `back`: the id it had (Undo, the anchor), else a new one.
 	void loadFileInto(int slot, const std::string& path, bool drawn = false, uint32_t back = 0) {
 		if (slot < 0 || slot >= graine::kLoadSlots || path.empty())  // (graine3) a layer too
 			return;
+		Before was;
+		was.path = paths_[slot];
+		was.on = true;
+		if (slot < graine::kSlots) {
+			was.id = surface_->fileId[slot].load(std::memory_order_acquire);
+			was.hand = surface_->fileHand[slot].load(std::memory_order_acquire);
+		}
 		if (back)
 			fileIdSet(slot, path, drawn, back);  // (lot2012 retourB) its id again, even when kept
 		// (corr flux F4, analyse finale E29) A set (or a patch) with the file the slot
@@ -950,6 +1035,7 @@ struct Graine : Instrument {
 		if (!((layGone_ >> slot) & 1u) && graine::fileKept(paths_[slot], slot >= graine::kSlots || surface_->has(slot), path))
 			return;
 		layGone_ &= ~(1u << slot);
+		before_[slot] = was;
 		paths_[slot] = path;
 		pathKept_ &= ~(1u << slot);
 		if (!back)
@@ -1060,6 +1146,7 @@ struct Graine : Instrument {
 		}
 		serviceFileGen();  // (graine3)
 		serviceFileBack();  // (lot2012 retourB)
+		serviceFailures();
 		surface_->loader.freeTrash();
 		serviceResample();
 	}
@@ -1207,6 +1294,8 @@ struct Graine : Instrument {
 	void onFocusChanged(bool f) override {
 		if (!f) {
 			surface_->releaseAll();
+			if (filesOpen_)
+				surface_->prevStop = true;
 			filesOpen_ = false;
 		}
 	}
@@ -1250,12 +1339,7 @@ struct Graine : Instrument {
 			if (json_is_string(f) && system::isFile(json_string_value(f)))
 				loadFileInto(i, json_string_value(f));  // (corr flux F4) the same file: kept, not read again
 			else {
-				if (!paths_[i].empty()) {  // (corr 2212) the layer of before goes, its buffer too
-					surface_->loader.cancel(i);
-					surface_->layOff[i % graine::kSlots][i / graine::kSlots - 1] = true;
-				}
-				paths_[i].clear();
-				layGone_ &= ~(1u << i);
+				layerOut(i);  // (corr 2212) the layer of before goes, its buffer too
 				if (json_is_string(f)) {  // (corrlis) not there (its disk away): kept, as the slot's own
 					paths_[i] = json_string_value(f);
 					layGone_ |= 1u << i;
@@ -1263,6 +1347,56 @@ struct Graine : Instrument {
 				}
 			}
 		}
+	}
+	/// The files of a patch, or of a User entry (`user`: Undo gives those of before back).
+	void filesFromJson(json_t* rootJ, bool user) {
+		pushgraine::Surface& s = *surface_;
+		// (corr 2212) Every slot is the patch's: one it leaves empty (or whose file is gone)
+		// gives up the file of before (a set recalled kept it, and saved it).
+		s.filesMissing.store(0, std::memory_order_release);
+		pathKept_ = 0;
+		json_t* files = json_object_get(rootJ, "files");
+		for (int i = 0; i < graine::kSlots; i++) {
+			json_t* f = json_array_get(files, static_cast<size_t>(i));
+			const uint32_t was = s.fileId[i].load(std::memory_order_acquire);
+			if (user) {
+				s.userIn.fileWas[i] = was;
+				if (was) {
+					cutFor_[i] = was;
+					for (int j = i + graine::kSlots; j < graine::kLoadSlots; j += graine::kSlots)
+						cutLay_[j] = paths_[j];
+				}
+			}
+			if (json_is_string(f) && system::isFile(json_string_value(f))) {
+				s.unloadAsk[i] = false;  // (a set just before had emptied it)
+				uint32_t bits = 0;
+				for (int j = 0; j < graine::kLayers; j++)
+					bits |= 1u << (i + graine::kSlots * j);
+				s.dropped.fetch_and(~bits, std::memory_order_acq_rel);
+				loadFileInto(i, json_string_value(f), user);  // `user`: as a file drawn, one Undo takes back
+				if (user && s.fileId[i].load(std::memory_order_acquire) == was)
+					cutFor_[i] = 0;  // the same file: kept
+				continue;
+			}
+			if (s.has(i) || !paths_[i].empty()) {
+				if (user)
+					s.cutId[i].store(was, std::memory_order_release);
+				paths_[i].clear();
+				fileIdSet(i, std::string(), false);
+				s.unloadSlot(i);
+			}
+			if (json_is_string(f)) {
+				paths_[i] = json_string_value(f);  // kept: the file may come back
+				pathKept_ |= 1u << i;
+				s.filesMissing.fetch_or(1 << i, std::memory_order_acq_rel);  // (graine2) said on the display
+			}
+		}
+		layersFromJson(rootJ);  // (graine3)
+		for (int i = graine::kSlots; i < graine::kLoadSlots; i++)
+			if (((pathKept_ >> (i % graine::kSlots)) & 1u) && !paths_[i].empty())
+				pathKept_ |= 1u << i;
+		for (Before& b : before_)
+			b.on = false;
 	}
 	/// (corrlis) Bit i: layer i's file is not there: its path is in the patch, no buffer holds it.
 	uint32_t layGone_ = 0;
@@ -1288,20 +1422,7 @@ struct Graine : Instrument {
 			return false;
 		pushgraine::Surface::userRead(json_string_value(st), surface_->userIn);
 		// The files: those found go to the loader now; a file moved is said on the display.
-		int missing = 0;
-		json_t* files = json_object_get(rootJ, "files");
-		for (int i = 0; i < graine::kSlots; i++) {
-			json_t* f = json_array_get(files, static_cast<size_t>(i));
-			if (!json_is_string(f))
-				continue;
-			if (system::isFile(json_string_value(f)))
-				loadFileInto(i, json_string_value(f));
-			else
-				missing |= 1 << i;
-		}
-		if (missing)
-			surface_->filesMissing.fetch_or(missing, std::memory_order_acq_rel);
-		layersFromJson(rootJ);  // (graine3)
+		filesFromJson(rootJ, true);
 		return true;
 	}
 	void userApply() override {
@@ -1334,6 +1455,7 @@ struct Graine : Instrument {
 		context();
 		surface_->setRunning(running());
 		surface_->dir = playDir();  // (corrjeu, M9) DIRECTION
+		surface_->straightTicks = transport().beatTicks.load(std::memory_order_relaxed);
 		surface_->onTick(tick);
 	}
 
@@ -1398,6 +1520,7 @@ struct Graine : Instrument {
 		if (s.resWantsSource())  // (graine2) RESAMPLE from elsewhere: fetched only while armed or recording
 			fetchResSource(args);
 		float l = 0.f, r = 0.f;
+		s.prevAllowed = filesOpen_ && preview_;
 		s.process(voiceOn(), l, r);
 		s.cvOutputs();
 		outputs[TRIG_OUTPUT].setVoltage(s.trigLeft > 0 ? 10.f : 0.f);
@@ -1498,6 +1621,14 @@ struct Graine : Instrument {
 		s.kit = graine::Kit();
 		s.seq = graine::Seq();
 		s.resSrc = pushgraine::RS_OWN;  // (graine2)
+		s.resLen = pushgraine::RL_4;
+		s.resDest = pushgraine::RD_SEL;
+		s.resMute = s.recWrite = false;
+		s.slotMute = s.slotSolo = 0;
+		s.mutesAsked.clear();
+		s.engine.audible = s.audibleMask();
+		s.genTrimSet(1.f);  // the level of the GEN of before, its measure stopped
+		s.genDrawn = s.genDrawnDone = 0;
 		for (int k = 0; k < graine::kSlots; k++)  // (graine2) no insert
 			s.insPut(k, core::InsertState());
 		s.set.defaults();
@@ -1591,37 +1722,7 @@ struct Graine : Instrument {
 		}
 		if (json_t* st = json_object_get(rootJ, "state"))
 			s.load(json_string_value(st));
-		// (corr 2212) Every slot is the patch's: one it leaves empty (or whose file is gone)
-		// gives up the file of before (a set recalled kept it, and saved it).
-		s.filesMissing.store(0, std::memory_order_release);
-		pathKept_ = 0;
-		json_t* files = json_object_get(rootJ, "files");
-		for (int i = 0; i < graine::kSlots; i++) {
-			json_t* f = json_array_get(files, static_cast<size_t>(i));
-			if (json_is_string(f) && system::isFile(json_string_value(f))) {
-				s.unloadAsk[i] = false;  // (a set just before had emptied it)
-				uint32_t bits = 0;
-				for (int j = 0; j < graine::kLayers; j++)
-					bits |= 1u << (i + graine::kSlots * j);
-				s.dropped.fetch_and(~bits, std::memory_order_acq_rel);
-				loadFileInto(i, json_string_value(f));
-				continue;
-			}
-			if (s.has(i) || !paths_[i].empty()) {
-				paths_[i].clear();
-				fileIdSet(i, std::string(), false);
-				s.unloadSlot(i);
-			}
-			if (json_is_string(f)) {
-				paths_[i] = json_string_value(f);  // kept: the file may come back
-				pathKept_ |= 1u << i;
-				s.filesMissing.fetch_or(1 << i, std::memory_order_acq_rel);  // (graine2) said on the display
-			}
-		}
-		layersFromJson(rootJ);  // (graine3)
-		for (int i = graine::kSlots; i < graine::kLoadSlots; i++)
-			if (((pathKept_ >> (i % graine::kSlots)) & 1u) && !paths_[i].empty())
-				pathKept_ |= 1u << i;
+		filesFromJson(rootJ, false);
 		json_t* chainJ = json_object_get(rootJ, "sceneChain");
 		s.chainLoad(chainJ ? json_string_value(chainJ) : nullptr);
 		facade::liveFromJson(json_object_get(rootJ, "live"), s.liveSet, pushgraine::modTable());

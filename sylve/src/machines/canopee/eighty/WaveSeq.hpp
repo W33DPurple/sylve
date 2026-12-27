@@ -31,6 +31,11 @@ struct WaveSeq {
 		place = -1;
 		fresh = true;
 	}
+	void strike() {  // while it rings: the row from its first step, faded in from the one that plays
+		place = -1;
+		at = 0.f;
+		fresh = true;
+	}
 	static uint32_t dice(int seq, int i, int k) {
 		uint32_t h = static_cast<uint32_t>(seq * 73 + 11) * 2654435761u ^ static_cast<uint32_t>(i * 19 + k * 131 + 7) * 2246822519u;
 		h ^= h >> 15;

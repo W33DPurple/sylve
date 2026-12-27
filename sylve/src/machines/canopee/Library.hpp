@@ -166,7 +166,8 @@ constexpr FactoryTags kFactoryTags[E_COUNT] = {
 	// garage bass, gravel choir, metal growl, rain keys, fat memory, voice swarm, audio rate, station
 	// beat, slow morph, step acid.
 	// (moteurs 5) trident brass, one swell, omni harp, chord button, endless strum.
-	{20, {P, BE, ST, K, K, B, P, B, BE, BR, P, L, T, P, B, BR, P, PL, K, T}},
+	// (lot 2612) tuned bass, loop howl, broken wire, falling in, scatter bell, loose organ.
+	{26, {P, BE, ST, K, K, B, P, B, BE, BR, P, L, T, P, B, BR, P, PL, K, T, B, L, L, P, BE, K}},
 	// (2026-12-25, moteurs 5) Digital: mega bass, blast lead, loop bell, mod strings, rave stab, demo arp,
 	// poly rasp, latch lead, gravel pit, envelope bass, sync buzz, timer pad, hand held, rewriter, engine
 	// bell, beeper, wire choir, xor growl, random walk, la legende, stair lead, shaped vowel, wrapped saw,

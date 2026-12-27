@@ -52,6 +52,7 @@ struct ArrangePage : widget::OpaqueWidget {
 	uint32_t takeSerial = 0;
 	int32_t takeGone = 0;
 	arr::Clip clip;
+	int32_t clipBar = 0;  // the time signature it was copied from
 
 	bool selOn = false;
 	int32_t selA = 0, selB = 0;
@@ -60,6 +61,7 @@ struct ArrangePage : widget::OpaqueWidget {
 	enum Drag { NONE, RULER, RECT, MOVE, STRETCH, OVERVIEW } drag = NONE;
 	bool moved = false;
 	Vec at, pressed;
+	double grabT = 0.0;  // what was under the mouse when it was pressed
 	int32_t dragT = 0, dragTo = 0;
 	int dragTrack = -1;
 	int32_t blockA = 0, blockB = 0;
@@ -93,7 +95,7 @@ struct ArrangePage : widget::OpaqueWidget {
 			if (l.kind != arr::PATTERN || H().find(l.id)) continue;  // (SESSION is there, with nothing to show)
 			bool there = false;
 			for (const Track& t : tracks) there |= t.what == Track::MACHINE && t.id == l.id;
-			if (!there) tracks.push_back({Track::MACHINE, l.id, l.name + " (absente)", hex(kFaint), 42.f, nullptr});
+			if (!there) tracks.push_back({Track::MACHINE, l.id, l.name + " (missing)", hex(kFaint), 42.f, nullptr});
 		}
 		tracks.push_back({Track::TEMPO, -1, "TEMPO", hex(kDim), 28.f, nullptr});
 		for (int k = 0; k < appcore::kMacros; k++) {
@@ -185,12 +187,16 @@ struct ArrangePage : widget::OpaqueWidget {
 		if (!selOn) say("First choose a block, or drag a zone", true);
 		return selOn;
 	}
-	void copy() { if (need()) clip = song().copy(selA, selB, picked()), say(string::f("Copied: %d bar(s)", int(std::ceil((selB - selA) / bar())))); }
+	void copy() { if (need()) clip = song().copy(selA, selB, picked()), clipBar = song().bar, say(string::f("Copied: %d bar(s)", int(std::ceil((selB - selA) / bar())))); }
 	void erase() { if (need()) edit([&](Song& s) { s.erase(selA, selB, picked()); }); }
 	void cut() { if (need() && edits()) copy(); erase(); }
 	void paste(int32_t t) {
 		if (!clip) return say("Nothing is copied", true);
-		edit([&](Song& s) { s.paste(t, clip); });
+		if (edits() && !A().song.empty() && A().song.bar != clipBar) return say("What you copied does not have the song's time signature", true);
+		edit([&](Song& s) {
+			if (s.empty()) s.bar = clipBar;
+			s.paste(t, clip);
+		});
 		selOn = false, place = t;
 	}
 	void twice() {
@@ -251,11 +257,14 @@ struct ArrangePage : widget::OpaqueWidget {
 					s->addChild(createMenuItem("The scene's own", "", [this] { paint(arr::PATTERN, arr::kNone); }));
 				}));
 			}
-			m->addChild(createMenuItem("Muted here", "", [this] { paint(arr::MUTE, 1.f); }));
-			m->addChild(createMenuItem("Not muted here", "", [this] { paint(arr::MUTE, 0.f); }));
-			if (Item* i = H().find(q.id))
-				if (H().core && i->ch.level >= 0) {
-					const float v = H().core->m->params[i->ch.level].getValue();
+			Item* i = H().find(q.id);
+			if (!i || i->ch.mute >= 0) {  // MASTER and a machine without a channel have no mute
+				m->addChild(createMenuItem("Muted here", "", [this] { paint(arr::MUTE, 1.f); }));
+				m->addChild(createMenuItem("Not muted here", "", [this] { paint(arr::MUTE, 0.f); }));
+			}
+			if (i)
+				if (const int level = i->core ? appcore::coreParams().master : i->ch.level; H().core && level >= 0) {
+					const float v = H().core->m->params[level].getValue();
 					m->addChild(createMenuItem("The mixer's level now", string::f("%.0f %%", v * 100.f), [this, v] { paint(arr::LEVEL, v); }));
 				}
 		}
@@ -291,7 +300,7 @@ struct ArrangePage : widget::OpaqueWidget {
 		}
 		if (e.pos.x > r.pos.x + r.size.x) return;
 		const double t = tOf(e.pos.x);
-		dragT = dragTo = snap(t, false), dragTrack = k;
+		dragT = dragTo = snap(t, false), dragTrack = k, grabT = t;
 		if (e.pos.y >= kRuler && e.pos.y < r.pos.y) {
 			if (leftB) drag = RULER;
 			else if (rightB) song().loop = false, A().loopChanged(tab);
@@ -342,7 +351,7 @@ struct ArrangePage : widget::OpaqueWidget {
 				if (i >= 0 && i < int(tracks.size()) && j >= 0) select(a, b, std::vector<Track>(tracks.begin() + std::min(i, j), tracks.begin() + std::max(i, j) + 1));
 			}
 		}
-		else if (drag == MOVE) dragTo = std::max(0, snap(selA + (at.x - pressed.x) * bar() / ppb, true));
+		else if (drag == MOVE) dragTo = std::max(0, snap(selA + t - grabT, true));
 		else if (drag == STRETCH) dragTo = std::max(blockA + (mod(GLFW_MOD_SHIFT) ? arr::kBeat : int32_t(bar())), snap(t, true));
 	}
 	void onDragEnd(const DragEndEvent& e) override {
@@ -395,11 +404,15 @@ struct ArrangePage : widget::OpaqueWidget {
 		const double n = std::max(8.0, std::ceil((b - a) / bar()));
 		ppb = math::clamp(float(lane().size.x / (n + 1.0)), 1.5f, 120.f), left = a;
 	}
+	void takeBack() {  // Undo, of the page shown: the song's, or the take cleared
+		if (edits()) A().undo(false);
+		else if (A().unwipe()) selOn = false;
+	}
 	bool key(const HoverKeyEvent& e) {
 		auto is = [&](int k, int m = 0) { return e.isKeyCommand(k, m); };
 		if (e.action != GLFW_PRESS) return false;
-		if (is(GLFW_KEY_Z, RACK_MOD_CTRL)) A().undo(false);
-		else if (is(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT) || is(GLFW_KEY_Y, RACK_MOD_CTRL)) A().undo(true);
+		if (is(GLFW_KEY_Z, RACK_MOD_CTRL)) takeBack();
+		else if (is(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT) || is(GLFW_KEY_Y, RACK_MOD_CTRL)) { if (edits()) A().undo(true); }
 		else if (is(GLFW_KEY_C, RACK_MOD_CTRL)) copy();
 		else if (is(GLFW_KEY_X, RACK_MOD_CTRL)) cut();
 		else if (is(GLFW_KEY_V, RACK_MOD_CTRL)) paste(place);
@@ -534,12 +547,12 @@ struct ArrangePage : widget::OpaqueWidget {
 			q.loop = !q.loop, A().loopChanged(tab);
 		});
 		put(62, 9, "Follow", follow, [this] { follow = !follow; });
-		btn(Rect(Vec(box.size.x - 156, 9), Vec(72, 28)), "Undo", false, [] { A().undo(false); }, A().canUndo());
+		btn(Rect(Vec(box.size.x - 156, 9), Vec(72, 28)), "Undo", false, [this] { takeBack(); }, edits() ? A().canUndo() : A().canUnwipe() && !mine);
 		btn(Rect(Vec(box.size.x - 79, 9), Vec(63, 28)), "Close", false, [] { arrangement(false); });
 		x = 16.f;
 		if (tab == Arr::TAKE) {
 			put(198, 44, selOn ? "Put the zone into the song" : "Put everything into the song", false, [this] { toPiece(); }, !s.empty());
-			put(60, 44, "Clear", false, [] { A().take.clear(), A().refresh(); }, !s.empty() && !mine);
+			put(60, 44, "Clear", false, [] { A().wipe(); }, !s.empty() && !mine);
 		}
 		else {
 			put(66, 44, "Copy", false, [this] { copy(); }, selOn);

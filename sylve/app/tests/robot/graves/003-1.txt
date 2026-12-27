@@ -1,0 +1,21 @@
+#! juge
+# CANOPÉE, DIGITAL TRACKER, son Rave Stab (Loop OFF) : la même note seize fois, chaque coup sonne comme le deuxième.
+accueil 0
+bulle 0
+neuve
+haut Canopee
+onglet 1 1
+jusqua 3 TRACKER
+jusqua 4 Rave
+attendre 300
+ecran
+Note
+attendre 300
+wav @/oreille
+fois 16
+marque coup
+pad 3 3
+attendre 40
+fin
+wav -
+dire VERDICT

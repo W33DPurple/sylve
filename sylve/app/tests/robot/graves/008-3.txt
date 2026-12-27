@@ -1,0 +1,17 @@
+#! chez Jérôme
+#! juge
+#! chute
+# Un nom de dossier Windows avec un accent : la session s'enregistre, se rouvre, et sylve.json est relu.
+accueil 0
+bulle 0
+neuve
+gen Racine DUB 5
+attendre 300
+sauver @/local/Jérôme/essai.vcv
+quitter
+=== relance
+dire VERDICT
+ouvrir @/local/Jérôme/essai.vcv
+attendre 300
+attendu vu Racine
+quitter

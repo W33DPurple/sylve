@@ -186,7 +186,16 @@ struct Hit : widget::OpaqueWidget {
 
 /// A family of the chain: its name = the family heard or not (Track, row 1); one
 /// of its effects = taken, again = let go (Shift + its pad).
-struct ChainHit : widget::OpaqueWidget {
+struct ChainHit : widget::OpaqueWidget APP_SPOTS {
+#ifdef PUSHRACK_APP
+	/// An effect by its name.
+	bool spot(const char* word, math::Rect& out) override {
+		for (int k = 0; module && k < orage::kPerFamily; k++)
+			if (same(orage::kFx[family() * orage::kPerFamily + k].name, word))
+				return place(this, math::Rect(Vec(5.f + (k % 2) * (box.size.x / 2.f), G::kFxRow0 + G::kFxRowPitch * (k / 2) - 7.f), Vec(box.size.x / 2.f - 8.f, 14.f)), out);
+		return false;
+	}
+#endif
 	M* module = nullptr;
 	int pos = 0;
 	Vec at = Vec(-1.f, -1.f);
@@ -245,6 +254,15 @@ struct OrageDisplay : widget::Widget {
 		}
 	}
 
+	/// Another machine is on the screen: Sylve hides this one's panel, Rack steps its
+	/// widgets all the same. Nothing is worked out for a picture nobody sees.
+	static bool offScreen(const widget::Widget* w) {
+		for (; w; w = w->parent)
+			if (!w->visible)
+				return true;
+		return false;
+	}
+	float bandSr = 0.f, bandW[24] = {};  // the 24 bands' coefficients, for that sample rate
 	/// Goertzel energy of 24 bands (log, 40 Hz to 16 kHz) over the last 512
 	/// samples of a ring, smoothed for the eye.
 	void spectrum(const std::atomic<float>* ringL, const std::atomic<float>* ringR, int pos, float* out, float sr, float* last) {
@@ -275,9 +293,15 @@ struct OrageDisplay : widget::Widget {
 			}
 			return;
 		}
+		if (sr != bandSr) {
+			bandSr = sr;
+			for (int b = 0; b < 24; b++) {
+				float hz = 40.f * std::pow(400.f, b / 23.f);
+				bandW[b] = 2.f * std::cos(2.f * M_PI * hz / sr);
+			}
+		}
 		for (int b = 0; b < 24; b++) {
-			float hz = 40.f * std::pow(400.f, b / 23.f);
-			float w = 2.f * std::cos(2.f * M_PI * hz / sr);
+			const float w = bandW[b];
 			float s1 = 0.f, s2 = 0.f;
 			for (int i = 0; i < n; i++) {
 				float s0 = x[i] + w * s1 - s2;
@@ -566,9 +590,13 @@ struct OrageDisplay : widget::Widget {
 	/// whole screen, its 220 letters, was painted again 30 times a second.
 	bool scopeApart = false;
 	void step() override {
+		if (offScreen(this))
+			return;
 		core::PaintSig g;
+		bool waits = false;  // a scene waits for the bar: its button blinks
 		if (module) {
 			const pushorage::Shown& sh = module->surface_->shown;
+			waits = sh.sceneNext.load(std::memory_order_relaxed) >= 0;
 			int pos = sh.ringPos.load(std::memory_order_relaxed);
 			float sr = module->surface_->sr;
 			if ((spectrumFrame++ & 1) == 0) {
@@ -596,7 +624,8 @@ struct OrageDisplay : widget::Widget {
 			g.addBytes(s.mapSlot, sizeof(s.mapSlot));
 			g.addBytes(s.mapOnly, sizeof(s.mapOnly));
 		}
-		g.addBlink(system::getTime(), 0.5);
+		if (waits)
+			g.addBlink(system::getTime(), 0.5);
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
 		widget::Widget::step();
@@ -627,6 +656,8 @@ struct OrageScope : widget::Widget {
 	OrageDisplay* d = nullptr;
 	facade::FbCache cache{1.f / 30.f};
 	void step() override {
+		if (OrageDisplay::offScreen(this))
+			return;
 		core::PaintSig g;
 		if (d && d->module) {
 			const pushorage::Shown& sh = d->module->surface_->shown;
@@ -691,16 +722,16 @@ const facade::Help kOrageHelp = {
 		"Clip = the transition editor: rows 8-5 = the time (a row a bar, a pad an eighth), row 4 = the family of the lane drawn (7 = "
 		"ENERGY), row 3 = its effect, rows 2-1 = the slots. Tap = draw (the pad's velocity), a short tap = erase, hold a pad + another = "
 		"a line, hold + encoder 2 = the level. Row = the eight tabs of Device; Left / Right = the pages, Fixed Length + a pad = the "
-		"length, Delete + a lane pad = CLR LANE, Delete + a slot = CLEAR, Shift + a slot = PLAY, + COURBES 4 = LAND.",
+		"length, Delete + a lane pad = CLR LANE, Delete + a slot = CLEAR, Shift + a slot = PLAY, +TRANS 1/7 encoder 4 = LAND.",
 		"Track = the families: a column each, row 1 mute, row 2 solo, rows 3-8 the level; column 7 the transition sounds, 8 TENSION. "
-		"Device = the eight tabs (SOURCE the effect selected, FILTER filters and kills, AMP destroy and dynamics, FX the spaces, "
-		"MOD its LFO, SEQ the repeats, MACHINE settings / families / chain, + TRANSIT the slot, Clip's tools and the risers). "
+		"Device = the eight tabs (SOURCE the effect selected, FILTER filters and kills, DESTROY destroy and dynamics, SPACE the "
+		"spaces, MOD its LFO, REPEAT the repeats, MACHINE settings / families / chain, +TRANS the slot, Clip's tools and the risers). "
 		"Add Effect = FX.",
-		"Scene buttons: eight ORAGE scenes (the whole machine). Tap = on the next bar (Shift = now), hold = store (empty, or the one that plays), Delete = clear, "
+		"Scene buttons: 32 ORAGE scenes, A1 to D8, eight at a time (the whole machine). Tap = on the next bar (Shift = now), hold = store (empty, or the one that plays), Delete = clear, "
 		"Duplicate = the scene that plays copied there. Session moves them with the rack. Undo = sixteen levels, Shift + Undo = redo. "
 		"User = save the set (scenes + slots) in the bank; Browse, User = the bank.",
 		"Row above the pads (Note, Track): UNLATCH, TAILS (cut the reverbs), QUANT, TRANS, -, BYPASS, HOLD, ORDER, lit when on "
-		"(also in Device). SEND is in Device (MACHINE 2). Scenes: tap the one that plays = nothing (Shift + it = again, now); "
+		"(also in Device). SEND is in Device (MACHINE 3/3). Scenes: tap the one that plays = nothing (Shift + it = again, now); "
 		"Select + scene = as stored; a scene held + encoders 1-2 = Next and Bars of its chain. Favourites: Duplicate + an effect + "
 		"a favourite = it goes there; Delete + that favourite = the factory one.",
 		"Jacks: SC = PUMP and DUCK (nothing there: FORET's kick on the side-chain bus); ENERGY CV; GATE holds an effect (the menu: which; "
@@ -708,9 +739,10 @@ const facade::Help kOrageHelp = {
 		facade::kEditorHelp,
 		facade::kInitHelp,
 		"ORAGE's editor (left, under the chain): SOURCE = the effect selected (Effect chooses it; the last pad played too), its four controls, its "
-		"family's level, BASE, QUANT, RESET; FILTER / AMP / FX / SEQ = the 48 effects two by two (scroll: wheel, arrows), LP and HP as "
-		"curves; AMP 1 = the family levels, SEND, BYPASS; MOD = the LFO of the effect selected (drag its crest), CV IN, CV OUT; "
-		"MACHINE = ENERGY, MORPH, TRANS, TRANS AMT, CEILING, ORDER, RACK NRG, HOLD and the families on / SOLO; + COURBES = the slot "
+		"family's level, BASE, QUANT, RESET; FILTER / DESTROY / SPACE / REPEAT = the 48 effects two by two (scroll: wheel, arrows), LP and HP as "
+		"curves; MOD = the LFO of the effect selected (drag its crest), CV IN, CV OUT; "
+		"MACHINE = 1/3 TENSION, COLOR, ECHO, TRANS, TRANS AMT, CEILING, ORDER, RACK NRG, 2/3 the family levels, 3/3 the chain, MORPH, HOLD, "
+		"AUTO STORE, SEND, BYPASS, and the families on / SOLO; +TRANS = the slot "
 		"edited (slot, stretch, depth, land, lane), PLAY LAND LEN -/+ CLR LANE CLEAR SLOTS. The bar: UNDO REDO UNLATCH TAILS, LATCH "
 		"(the effect selected), FX (latch any effect), PRESET, USER. Scenes: click = next bar, Shift + click = now, held = store (if empty, or it plays), right "
 		"click = the menu. Drawing the curves stays on the Push (Clip).",

@@ -36,7 +36,12 @@
 
 using namespace push;
 
+#ifdef PUSHRACK_APP
+struct Canopee : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(core(), (void)0, (void)0, 0)
+#else
 struct Canopee : Instrument {
+#endif
 	enum ParamId {
 		MORPH_PARAM,  // the morph slider of the panel: the touch strip's twin
 		RATE_PARAM,   // CANOPEE's clock against Core's (core/Rate.hpp), added last
@@ -196,6 +201,7 @@ struct Canopee : Instrument {
 		surface_->genNative = 0.5f;
 		surface_->genEngines = pushcanopee::GE_STYLE;
 		surface_->drawLaw = pushcanopee::kDrawLawLast;  // (corr2 melodie, M2) the draws of now, written in the patch
+		core().oldCommon[canopee::kUpper] = core().oldCommon[canopee::kLower] = false;  // (lot 7)
 		core().duckRelDefault = canopee::Canopee::kDuckRelNew;  // (corr2 melodie, M12) a duck that breathes (150 ms)
 		core().masterOut = true;  // (corr2 melodie, M11) MACHINE 1 = the output's gain
 		core().master = 1.f;
@@ -228,6 +234,10 @@ struct Canopee : Instrument {
 	// (2026-11-04) Duplicate + Clip: the steps into another machine (machines/canopee/CanopeeClip.hpp).
 	bool stepsHas() const override { return true; }
 	void stepsAbort() override { surface_->recTaps.armed = 0; }
+#ifdef PUSHRACK_APP
+	int appPlaying() const override { return surface_->seqShown.at.load(std::memory_order_relaxed); }
+	int appChord(int row, int degree, int* out) const override { return surface_->chordNotes(degree, row, context(), out); }
+#endif
 	core::StepTarget stepsTarget() const override { return pushcanopee::clipTarget(); }
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override {
 		(void) why;
@@ -243,6 +253,7 @@ struct Canopee : Instrument {
 	// Automation (core/PlayWrite.hpp): what the encoders turn in the mode and on
 	// the page shown, with ids of CANOPÉE's (pushcanopee::kAuto*).
 	int autoTarget(int encoder) const override { return surface_->autoTarget(encoder); }
+	int learnOnly(int encoder) const override { return surface_->viewTarget(encoder); }
 	// (corrmod) What MOD takes and has no lane (Octave, Semi, Detune, the insert, the echo's detail...).
 	const core::ModTable* refTable() const override { return &pushcanopee::modTable(); }
 	bool refShown(int i, char* out, size_t size) const override {
@@ -272,14 +283,27 @@ struct Canopee : Instrument {
 		const canopee::Canopee& c = core();
 		const int l = c.focus;
 		switch (knob) {
-			case 0: return canopee::commonMapped(c.editedEngine(l), canopee::C_CUTOFF) ? pushcanopee::kAutoCommon + l * 100 + canopee::C_CUTOFF : -1;
+			case 0:
+				if (surface_->lfSlot(l, canopee::C_CUTOFF) >= 0)  // (lot 7) the layer's filter, as on FILTRE
+					return pushcanopee::kAutoLayer + l * 100 + surface_->lfSlot(l, canopee::C_CUTOFF);
+				return canopee::commonMapped(c.editedEngine(l), canopee::C_CUTOFF) ? pushcanopee::kAutoCommon + l * 100 + canopee::C_CUTOFF : -1;
 			case 1: return pushcanopee::kAutoGlobal + 0;
 			case 2: return pushcanopee::kAutoLayer + l * 100 + 5;  // "Own Rvb" (canopee::Canopee::kFxNames)
 			default: return -1;
 		}
 	}
 	float autoRead(int target) const override { return surface_->autoRead(target); }
-	void autoWrite(int target, float value) override { surface_->autoWrite(target, value); }
+	void autoWrite(int target, float value) override {
+		// (lot 7) The XL, a macro of the rack: a hand, as an encoder. A lane of the session of
+		// before on that slot writes nothing (Canopee::oldCommon).
+		if (const int l = surface_->autoHeld(target); l >= 0) {
+			for (const core::AutoLane& lane : play_.bank.lane)
+				if (lane.used() && lane.target == target)
+					return;
+			core().oldCommon[l] = false;
+		}
+		surface_->autoWrite(target, value);
+	}
 	int tempKept(int) const override { return TK_DATA; }  // (corrjeu) its targets are not its Rack params
 	// A patch saved before 2026-11-03 may hold lanes whose id was cut to 16
 	// bits (FX, Level, MACHINE, + ENGINE): they never moved anything and filled
@@ -307,12 +331,15 @@ struct Canopee : Instrument {
 	bool recordOwnNow() const override { return surface_->mode == pushcanopee::M_STEP || !shiftHeld() || surface_->c.seq.record; }
 	// (lot 0812I, gestes2) In Clip, Quantize is the line's (charter § 14), as Record.
 	bool quantizeOwnNow() const override { return surface_->mode == pushcanopee::M_STEP; }
+#ifdef PUSHRACK_APP
+	appcore::NoteGrid appNotes() const override { return {48 + 12 * surface_->octave, pushcanopee::kKeyRows, pushcanopee::kRowDegrees}; }
+#endif
 	bool loopPad(int row, int col) const override { return surface_->playsNotes(row, col); }
 	void onLoopEvent(const PushEvent& e) override {
 		machine::Context c = context();
 		core().recordMute = true;  // (lot 2012, record) the loop plays them: not written into the steps
 		if (e.type == PushEvent::Type::PadDown)
-			surface_->playPad(e.row, e.col, e.value, c, core().machineNow(currentTick()));
+			surface_->playPad(e.row, e.col, e.value, c, core().machineNow(currentTick()), e.note);
 		else if (e.type == PushEvent::Type::PadUp)
 			surface_->releasePad(e.row, e.col, c);
 		core().recordMute = false;
@@ -450,8 +477,10 @@ struct Canopee : Instrument {
 		const pushcanopee::Surface& s = *surface_;
 		int l = s.c.linkLayer();  // (final) the sound edited, or the one CHANT aims at (setLinkEntry)
 		const int e = s.c.editedEngine(l);
+		if (k >= 0 && s.lfSlot(l, k) >= 0)
+			k = -1 - s.lfSlot(l, k);  // (lot 7) the layer's filter takes it
 		if (k >= 0) {
-			if (!pushcanopee::commonMapped(e, k))
+			if (s.c.commonEmpty(l, s.c.editSnap(l), k))
 				return false;
 			cell.on = true;
 			std::snprintf(cell.name, sizeof(cell.name), "%s", pushcanopee::kCommonLabels[k]);
@@ -485,6 +514,8 @@ struct Canopee : Instrument {
 		}
 		int k = sub == 0 ? twinControl(t, enc) : -100;
 		const int l = s.c.linkLayer();  // (final) the sound edited, or the one CHANT aims at
+		if (k >= 0 && s.lfSlot(l, k) >= 0)
+			k = -1 - s.lfSlot(l, k);  // (lot 7)
 		if (k >= 0) {
 			if (pushcanopee::commonMapped(s.c.editedEngine(l), k))
 				s.commonSet(l, k, norm);
@@ -624,6 +655,14 @@ struct Canopee : Instrument {
 			c.copyScene(c.scene, scene);  // as PushCanopee's Duplicate + scene
 	}
 	void onTransportReset() override { core().onTransportReset(); }
+	void onPanic() override {  // LATCH let go, the echoes, the reverbs and the inserts emptied
+		surface_->releaseLatched(context());
+		core().hushHosts(true);
+		for (auto& L : core().layer) {
+			L.fx.clear();
+			L.ins.flush();
+		}
+	}
 	// --- (v3 POLLEN) GRAINS' memory ---------------------------------------------------------
 	// A WAV loaded from the menu into a sound's GRAINS (FROM = FILE), or a frozen
 	// cloud / a file read back from the patch's storage: decoded on the UI thread,
@@ -668,6 +707,8 @@ struct Canopee : Instrument {
 	/// The audio thread: a file waiting goes into the engine.
 	void grainsTake() {
 		for (int l = 0; l < canopee::kLayers; l++) {
+			if (!grainsIn_[l].load(std::memory_order_relaxed))
+				continue;  // (corr3) nothing waits: no locked exchange at each sample (as below)
 			if (grainsTrash_[l].load(std::memory_order_acquire))
 				continue;  // the one of before not collected yet (corrlis: nothing freed here)
 			GrainsIn* s = grainsIn_[l].exchange(nullptr, std::memory_order_acq_rel);
@@ -842,7 +883,9 @@ struct Canopee : Instrument {
 	/// What the mouse asked on the panel (the audio thread).
 	void takePanelAsks() {
 		canopee::Canopee& c = core();
-		int a = askEngine_.exchange(-1);
+		// (corr3) read first: an exchange locks the bus, and there is almost never an ask
+		auto take = [](std::atomic<int>& x) { return x.load(std::memory_order_relaxed) < 0 ? -1 : x.exchange(-1); };
+		int a = take(askEngine_);
 		if (a >= 0) {
 			const int son = a / 1000, i = a % 1000;  // SON 1 / SON 2 (2026-11-04), an entry of kInstruments
 			c.editSon(son);
@@ -855,25 +898,25 @@ struct Canopee : Instrument {
 				c.wakeLayer(l);  // (2026-11-05) SON 2 in 1 SON: prepared, not heard
 			surface_->engineChanged();
 		}
-		int f = askFocus_.exchange(-1);
+		int f = take(askFocus_);
 		if (f >= 0 && f < canopee::kLayers) {
 			c.editSon(f);
 			surface_->engineChanged();
 		}
-		int s = askSound_.exchange(-1);
+		int s = take(askSound_);
 		if (s >= 0)
 			surface_->loadItem(s);
-		int sc = askScene_.exchange(-1);
+		int sc = take(askScene_);
 		if (sc >= 0) {
 			c.callScene(sc, false, true);
 			surface_->engineChanged();
 		}
-		if (askInit_.exchange(false)) {
+		if (askInit_.load(std::memory_order_relaxed) && askInit_.exchange(false)) {
 			c.allNotesOff();
 			c.loadSound(c.initSound(), "init");
 			surface_->engineChanged();
 		}
-		if (askEmpty_.exchange(false))
+		if (askEmpty_.load(std::memory_order_relaxed) && askEmpty_.exchange(false))
 			surface_->startEmpty();  // (2026-11-05) Initialize: empty
 	}
 
@@ -911,6 +954,8 @@ struct Canopee : Instrument {
 
 	void processAudio(const ProcessArgs& args) override {
 		canopee::Canopee& c = core();
+		if (c.keyHold > 0)
+			c.keyHold--;
 		machine::Context ctx = context();
 		c.notesOff = notesOff.load(std::memory_order_relaxed);  // (corr2 melodie, M1) Core's musical mute, before any note
 		surface_->runningNow = ctx.running;  // (ultime) a GEN waiting for a bar that will not come lands at once
@@ -927,7 +972,7 @@ struct Canopee : Instrument {
 		}
 		else
 			grainsTake();  // (v3 POLLEN) after the patch's sound: FROM and FREEZE are the file's
-		if (int n = legacyNotice_.exchange(0))
+		if (int n = legacyNotice_.load(std::memory_order_relaxed) ? legacyNotice_.exchange(0) : 0)
 			flash("OLD PATCH: %d SOUNDS > 2", n);  // the others kept in the patch (2026-11-04 fix)
 		if (extrasReady_.load(std::memory_order_acquire)) {
 			for (int l = 0; l < canopee::kLayers; l++)
@@ -1260,7 +1305,7 @@ struct Canopee : Instrument {
 		// engine, so the tab and its sub-page say where Device was.
 		json_object_set_new(rootJ, "devTab", json_integer(s.paged() ? s.tabShown() : -1));
 		json_object_set_new(rootJ, "devSub", json_integer(s.paged() ? s.subShown() : 0));
-		json_object_set_new(rootJ, "plusPages", json_integer(2));  // (corr2 onde, O7) "+" without the tabs' pages
+		json_object_set_new(rootJ, "plusPages", json_integer(3));  // (corr2 onde, O7) 2: "+" without the tabs' pages; (lot 7) 3: the envelopes behind AMPLI
 		json_object_set_new(rootJ, "autoStore", json_boolean(c.autoStore));
 		json_object_set_new(rootJ, "ensembleComp", json_boolean(c.ensembleComp));  // (final)
 		// (ultime) ARP<LINK, row 2 of Shift + New with ALL first, the LFO of the routes (written when not the old one).
@@ -1288,6 +1333,8 @@ struct Canopee : Instrument {
 		}
 		if (s.drawLaw > pushcanopee::kDrawLaw1)
 			json_object_set_new(rootJ, "drawLaw", json_integer(s.drawLaw));  // (corr2 melodie, M2) absent = law 1
+		// (lot 7) The sounds still as a session of before heard them (Canopee::oldCommon), a bit each; absent = all.
+		json_object_set_new(rootJ, "oldCommon", json_integer((c.oldCommon[canopee::kUpper] ? 1 : 0) | (c.oldCommon[canopee::kLower] ? 2 : 0)));
 		// (2026-12-10) AUTO (PAS CHAIN 5-8): Trig, Every, Chance, Mode
 		s.autoToJson([&](const char* key, double v) { json_object_set_new(rootJ, key, json_real(v)); });
 		{
@@ -1555,8 +1602,11 @@ struct Canopee : Instrument {
 			s.refreshTabs();
 			// (corr2 onde, O7, contract 7) Saved when "+" showed every page of the
 			// engine again: the page it showed, where it is now.
-			if (tab == core::TAB_PLUS && !json_object_get(rootJ, "plusPages"))
+			const int dealt = integer("plusPages", 0, 0, 9);
+			if (dealt == 0 && tab == core::TAB_PLUS)
 				sub = s.plusSubFromBefore(sub, tab, soundRead ? pendingSound_->a[c.focus].engine : -1);
+			else if (dealt < 3)  // (lot 7) the envelopes were not all behind AMPLI: the page it showed
+				sub = s.engineSubFromBefore(sub, tab, soundRead ? pendingSound_->a[c.focus].engine : -1);
 			if (tab >= 0 && tab < core::TAB_COUNT)
 				s.devicePage(s.tabs.page(tab, sub));
 		}
@@ -1603,6 +1653,12 @@ struct Canopee : Instrument {
 			s.genNative = gn ? clamp(static_cast<float>(json_number_value(gn)), 0.f, 1.f) : 0.f;
 			s.genEngines = integer("genEngines", 0, 0, pushcanopee::GE_COUNT - 1);
 			s.drawLaw = integer("drawLaw", pushcanopee::kDrawLaw1, pushcanopee::kDrawLaw1, pushcanopee::kDrawLawLast);  // (corr2 melodie, M2)
+			{  // (lot 7) absent: a session of before
+				const int old = integer("oldCommon", 3, 0, 3);
+				c.oldCommon[canopee::kUpper] = (old & 1) != 0;
+				c.oldCommon[canopee::kLower] = (old & 2) != 0;
+				s.heldSeen_ = -1;
+			}
 			{  // (corr2 melodie, M11, M12) absent: a patch of before (Master = Level, the duck at 1 ms)
 				json_t* dr = json_object_get(rootJ, "duckRelDef");
 				c.duckRelDefault = json_is_number(dr) ? clamp(static_cast<float>(json_number_value(dr)), 1.f, 2000.f) : 1.f;
@@ -1617,6 +1673,7 @@ struct Canopee : Instrument {
 			});
 			s.mutePend[0] = s.mutePend[1] = -1;
 			s.soloPend = pushcanopee::Surface::kNoSoloPend;  // (fix4)
+			s.seqPend = false;
 			json_t* d = json_object_get(rootJ, "genDensity");
 			s.genDensity = d ? clamp(static_cast<float>(json_number_value(d)), 0.f, 1.f) : 0.5f;
 		}
@@ -1638,6 +1695,7 @@ struct Canopee : Instrument {
 			for (int l = 0; l < canopee::kLayers; l++)
 				c.mute[l] = json_is_array(m) && json_is_true(json_array_get(m, l));
 			c.solo = -1;  // (an2212 robot) not in the patch: a layer soloed kept the set recalled silent
+			c.loMute = false;  // the same
 			c.rackNrg = integer("rackNrg", canopee::RN_OFF, 0, canopee::RN_COUNT - 1);
 			json_t* e = json_object_get(rootJ, "energyOwn");
 			c.energyOwn = e ? clamp(static_cast<float>(json_number_value(e)), -1.f, 1.f) : 0.f;
@@ -1702,6 +1760,7 @@ struct Canopee : Instrument {
 			c.keyRoot = json_is_integer(kr) ? clamp(static_cast<int>(json_integer_value(kr)), 0, 11) : -1;
 			c.keyMood = json_is_integer(km) ? clamp(static_cast<int>(json_integer_value(km)), 0, theory::kMoodCount - 1) : -1;
 			c.keyDrift = 0;
+			c.keyHold = c.keyRoot >= 0 && c.keyMood >= 0 ? 12000 : 0;  // (clavier) a quarter of a second
 		}
 		// The assignable jacks: absent (a patch of before) = nothing assigned.
 		const core::ModTable& mt = pushcanopee::modTable();
@@ -1735,6 +1794,10 @@ struct Canopee : Instrument {
 			s.editor.panelElement.store(ed ? clamp(static_cast<int>(json_integer_value(json_object_get(ed, "element"))), 0, canopee::kLayers - 1) : 0);
 		}
 		c.undo.clear();
+		c.resting = false;  // silenced from Session before a set came: the set plays
+		c.wakeTo = c.sceneQueued = -1;
+		c.queuedQuiet = false;
+		s.releaseLatched(context());
 		s.pendKind = pushcanopee::Surface::PEND_NONE;  // (corr 2212) a GEN waiting was the patch's of before
 		{  // (corrlis)
 			const char* level = json_string_value(json_object_get(rootJ, "genLevel"));
@@ -1779,6 +1842,28 @@ struct Canopee : Instrument {
 	bool libertyFree() const override { return surface_->c.lines.style % canopee::GS_COUNT == canopee::GS_FREE; }  // (lot2012 retourA)
 	bool genPageShown() const override { return surface_->paged() && surface_->pageTab() == core::TAB_PAS && surface_->subShown() == pushcanopee::kPasGen; }  // (lot1512 surface) PAS 2/6 GEN
 	bool rackIntoHas() const override { return true; }
+#ifdef PUSHRACK_APP
+	ExampleHow exampleHow() const override { return EX_HERE; }  // (souris) its scene GEN writes the notes alone
+	void exampleGo(int scene) override {
+		canopee::Canopee& c = core();
+		c.keep("an example");
+		if (!c.sceneUsed(scene)) {  // an empty scene is not launched: it takes what plays, then the example over it
+			c.fillScene(c.scenes[scene]);
+			c.hand[scene] = c.scenes[scene];
+		}
+		running() ? launchPattern(scene) : selectPattern(scene);
+	}
+	void exampleGen(uint32_t seed, int style) override {
+		surface_->rackSeed(seed, core::seedlaw::givenBack(seed, id));
+		surface_->moodFrom(context());
+		surface_->genExample(style);
+		canopee::Canopee& c = core();
+		if (c.scene >= 0) {  // AUTO STORE off: the scene is not kept when it is left
+			c.fillScene(c.scenes[c.scene]);
+			c.hand[c.scene] = c.scenes[c.scene];
+		}
+	}
+#endif
 	void rackGenInto(int pattern, uint32_t seed, int style) override {
 		surface_->moodFrom(context());
 		surface_->rackGenInto(pattern, seed, style);

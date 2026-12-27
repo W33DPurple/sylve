@@ -1,0 +1,58 @@
+# Epine : le crossfader du rack laissé à 0.7 vers la scène 2, puis la scène 3, puis la 1 : la scène 1 est comme avant.
+accueil 0
+bulle 0
+neuve
+ajouter Epine
+haut Epine
+lecture 0
+gen Epine GOA 1
+attendre 400
++scene 0
+attendre 800
+-scene 0
++scene 1
+attendre 800
+-scene 1
+gen Epine TECHNO 7
+attendre 400
++scene 1
+attendre 800
+-scene 1
++scene 2
+attendre 800
+-scene 2
+gen Epine DUB 9
+attendre 400
++scene 2
+attendre 800
+-scene 2
+attendre 200
+scene 0
+attendre 400
+photo a
+scene 1
+attendre 400
+attendu autre Epine a
+Session
+attendre 100
+scene 0
+attendre 400
+lecture 1
+mesures 1.5
+ecran
+attendu pareil Epine a
+dire VERDICT
++Shift
++bande
+bande 0.7
+-bande
+-Shift
+ecran fondu
+mesures 2
+scene 2
+mesures 2
+scene 0
+mesures 2.5
+ecran
+diff a 6
+attendu pareil Epine a

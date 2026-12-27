@@ -1,0 +1,106 @@
+# GRAINE with the mouse alone: the words of the MACHINE tab, RESAMP on an empty machine, the example of its help.
+neuve
+accueil 0
+bulle 0
+page 0
+gen Foret TECHNO 3
+gen Racine TECHNO 3
+ajouter Graine
+choisir Graine
+attendre 200
+
+dire the words of the Push, not numbers
+clic "MACHINE"
+attendre 100
+attendu dit Res.Src : OWN
+attendu dit Res.Dst : SLOT
+attendu dit Res.Len : 4 bars
+attendu dit Res.Mute : off
+nombres
+clic "Res.Src"
+attendre 100
+attendu vu MST-GRN
+clic "One machine"
+attendre 100
+attendu vu FORET
+clic "FORET"
+attendre 100
+attendu dit Res.Src : SLOT 1
+clic "Res.Src"
+clic "MASTER"
+attendre 100
+attendu dit Res.Src : MASTER
+clic "Res.Src"
+clic "OWN"
+attendre 100
+attendu dit Res.Src : OWN
+
+dire RESAMP on an empty machine: the others, and it is said
+lecture 1
+mesures 1
+clic "RESAMP"
+attendre 200
+attendu message MST-GRN
+attendu dit Res.Src : MST-GRN
+mesures 6
+attendre 500
+photo plein
+son
+mesures 2
+son
+attendu son Graine -120 -70
+clic "PLAY"
+mesures 3
+son
+attendu son Graine -40 3
+clic "STOP"
+mesures 2
+
+dire a slot has a file: OWN stays OWN
+clic "Res.Src"
+clic "OWN"
+attendre 100
+clic "#slot 2"
+clic "RESAMP"
+attendre 200
+attendu dit Res.Src : OWN
+clic "RESAMP"
+attendre 200
+
+dire the example of the help: an empty slot, the settings as they were, put back
+photo avant
+aide 1
+attendre 300
+aide mots
+aide essai 1
+attendre 500
+aide dit
+mesures 6
+aide dit
+attendu dit Res.Src : OWN
+son
+mesures 2
+son
+attendu son Graine -40 3
+aide essai 0
+attendre 1000
+aide dit
+son
+mesures 1
+son
+attendu son Graine -120 -60
+aide 0
+lecture 0
+
+dire RECOLTE: the source of a track, the machine by its name
+ajouter Recolte
+choisir Recolte
+attendre 700
+attendu dit Source : MST-REC
+clic "Source"
+attendre 100
+clic "One machine"
+attendre 100
+clic "FORET"
+attendre 100
+attendu dit Source : 1 FORET

@@ -134,8 +134,10 @@
 		if (age == 0 && !bd)
 			e[2] = 1.f;
 		turn(0, hz * fexp2(w[1] * e[1]));
+		if (!bd)
+			turn(1, 1.593f * hz);  // (relecture) its own phase: hz * age jumped each time TUNE moved
 		float d = hz * dt;
-		y = e[0] * (bd ? 1.05f * arBlend(p[5], 6, ph[0], d) : 0.75f * sine(ph[0]) + 0.2f * sine(1.593f * hz * t));
+		y = e[0] * (bd ? 1.05f * arBlend(p[5], 6, ph[0], d) : 0.75f * sine(ph[0]) + 0.2f * sine(ph[1]));
 		// IMPACT: 0.8 ms of push into the beater's three modes, and its brush of noise.
 		float x = mallet(0.0008f), n = white();
 		f[0].run(n * w[3]);

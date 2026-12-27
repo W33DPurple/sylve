@@ -443,6 +443,9 @@ inline float halfTempoTo(float bpm, bool halved) {
 /// machine as its own GEN does it (its own TARGET: as before, the default).
 /// A machine that cannot do NOTES or SOUND alone is left as it plays then.
 enum Target { T_NOTES, T_SOUND, T_ALL, T_COUNT };
+/// (souris) Asked by the help of the application alone (Instrument::exampleDo): the notes AND a
+/// sound, whatever the machine's own TARGET says. Push and Core never send it.
+constexpr int T_BOTH = T_COUNT;
 inline const char* targetName(int t) {
 	static const char* const n[T_COUNT] = {"NOTES", "SOUND", "ALL"};
 	return t >= 0 && t < T_COUNT ? n[t] : "ALL";

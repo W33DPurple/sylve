@@ -69,8 +69,11 @@ inline int ondeStyleOf(int gs) {
 
 struct OndeHost : Host {
 	std::unique_ptr<onde::Engine> e = std::make_unique<onde::Engine>();
-	// (lot2012 drive) the sixteen, then FILT DRIVE (onde::kPageDrive)
-	static constexpr int kHostPages = onde::kPages + 1;
+	// (lot2012 drive) the sixteen, then FILT DRIVE (onde::kPageDrive); (lot 7) then ENV 4, which the
+	// sounds of ATELIER use by the MATRIX and nothing reached here
+	static constexpr int kHostPages = onde::kPages + 2;
+	static constexpr int kPageEnv4 = 22;
+	static_assert(onde::kPageParams[kPageEnv4][0] == onde::envP(3, 0), "ONDE: ENV 4 is another page");
 	core::DevicePage pageData[kHostPages];
 	core::DeviceMap map;
 	int style = -1;
@@ -85,7 +88,7 @@ struct OndeHost : Host {
 		for (int p = 0; p < onde::P_COUNT; p++)
 			range(p, d[p].lo, d[p].hi, static_cast<uint8_t>((onde::soundParam(p) ? PF_SOUND : 0) | (d[p].stepped ? PF_STEPPED : 0)));
 		for (int hp = 0; hp < kHostPages; hp++) {
-			const int pg = hp < onde::kPages ? hp : onde::kPageDrive;
+			const int pg = hp < onde::kPages ? hp : hp == onde::kPages ? onde::kPageDrive : kPageEnv4;
 			pageData[hp].name = onde::kPageNames[pg];
 			for (int k = 0; k < push::kEncoders; k++) {
 				int id = onde::kPageParams[pg][k];
@@ -179,7 +182,9 @@ struct OndeHost : Host {
 		const int a = mod->src.attack, d = mod->src.decay;
 		e->common(x, MS::kAttack[a < 0 ? 0 : (a >= MS::kTimes ? MS::kTimes - 1 : a)], MS::kDecay[d < 0 ? 0 : (d >= MS::kTimes ? MS::kTimes - 1 : d)]);
 	}
-	void process(const Context&, const Pressure& p, float& l, float& r) override {
+	void process(const Context& c, const Pressure& p, float& l, float& r) override {
+		if (!c.running && freeBpm > 0.f)
+			e->bpm = freeBpm;
 		if (sinceTick < (1 << 30))
 			sinceTick++;
 		// (corr2 onde, O5) the sources handed at the start of the engine's own block

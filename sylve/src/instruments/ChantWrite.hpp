@@ -103,6 +103,11 @@ struct HarmonyMemory {
 			r++;
 		return r;
 	}
+	/// (corr3) `P` bars of the rack's meter in beats of the memory (quarters); 0 = not a whole number.
+	static int beatsOf(int P) {
+		const int t = P * core::meter::ticksPerBar();
+		return t % 24 == 0 ? t / 24 : 0;
+	}
 	/// The period of the chords heard, in bars (two cycles heard alike at
 	/// 85 % of the beats); 0 = none (nothing heard, or no repetition yet).
 	int period() const {
@@ -110,7 +115,9 @@ struct HarmonyMemory {
 			return 0;
 		int r = run();
 		for (int P : {1, 2, 4, 8}) {
-			int n = 4 * P;
+			int n = beatsOf(P);
+			if (n <= 0)
+				continue;
 			if (r < 2 * n)
 				break;
 			int same = 0, tot = 0;
@@ -132,7 +139,7 @@ struct HarmonyMemory {
 		int P = period();
 		if (P <= 0 || beats <= 0)
 			return false;
-		int n = 4 * P;
+		int n = beatsOf(P);
 		out.beats = beats > kPlanBeats ? kPlanBeats : beats;
 		bool any = false;
 		for (int j = 0; j < out.beats; j++) {
@@ -661,7 +668,7 @@ inline void planFor(const Key& k, const Harmony& h, const HarmonyMemory* mem, in
 	const Voice v = voiceFor(st, seed);  // (lot2012 schant) its sub-genre
 	int S = write::stepsPerBeat(div >= 0 ? div : v.div);
 	int beats = (lenSteps > 0 ? write::shapeSteps(lenSteps) : write::phraseSteps(v)) / S;
-	beats = beats < 1 ? 1 : beats;
+	beats = beats < 1 ? 1 : (beats > kPlanBeats ? kPlanBeats : beats);  // (corr3) Length 128 at 1/4: past the arrays
 	out = ChordPlan();
 	if (mem && mem->plan(beat0, beats, out))
 		return;
@@ -1760,8 +1767,9 @@ inline bool answerDense(const Phrase& ph, const AnswerSet& a) {
 inline bool answerDenseNote(const Phrase& ph, int s, const AnswerSet& a, const Key& k, const Harmony& h, int& degree, int& lenSteps, int& vel) {
 	if (!ph.has() || s < 0 || s >= ph.length)
 		return false;
-	const int L = ph.length, bar = ph.barSteps() > 0 ? ph.barSteps() : L;
-	const int beat = bar / 4 > 0 ? bar / 4 : 1;
+	// (corr3) A phrase under a bar long answers in its own last beat; the beat is the meter's.
+	const int L = ph.length, bar = ph.barSteps() > 0 && ph.barSteps() < L ? ph.barSteps() : L;
+	const int half = bar / 2 > 0 ? bar / 2 : 1, beat = ph.beatSteps() < half ? ph.beatSteps() : half;
 	const int bars = L / bar > 0 ? L / bar : 1;
 	const int b = s / bar;
 	const uint32_t barNo = static_cast<uint32_t>(b) + a.pass * static_cast<uint32_t>(bars);

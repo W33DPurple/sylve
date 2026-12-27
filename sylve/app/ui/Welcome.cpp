@@ -72,8 +72,8 @@ struct Welcome : widget::OpaqueWidget {
 			if (!a || !a->device) return std::string("No sound card found. Plug in headphones or speakers, or choose one here");
 			return "Sound: " + a->getDeviceName(a->deviceId) + ". Another one?";
 		};
-		const char* local = std::getenv("LOCALAPPDATA");
-		if (local && system::exists(system::join(std::string(local), "Rack2/autosave/patch.json"))) {
+		const std::string local = host::localAppData();
+		if (!local.empty() && system::exists(system::join(local, "Rack2/autosave/patch.json"))) {
 			mine = button(this, 0, 0, 0, 0, "Bring the rack left open in VCV Rack (its PushRack machines)", [] { welcome(false), H().importRack(); });
 			mine->flat = mine->left = true;
 		}

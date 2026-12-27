@@ -3,8 +3,6 @@
 // the params of that channel. Included at the end of PushCore.cpp.
 #include <rack.hpp>
 
-namespace core { struct Instrument; }
-
 namespace appcore {
 struct Channel {
 	int index = -1;  // 0..15, -1 = the machine has no channel of Core
@@ -71,7 +69,11 @@ void macroName(rack::engine::Module* core, int n, const std::string& name);
 void macroClear(rack::engine::Module* core, int n);
 void macroRemove(rack::engine::Module* core, int n, int index);
 void macroDepth(rack::engine::Module* core, int n, int index, float depth);
-bool macroTake(rack::engine::Module* core, int n, rack::engine::Module* machine, int param);
+enum Take { TAKE_NO, TAKE_DONE, TAKE_FULL };  // FULL: the macro has its 8 settings
+Take macroTake(rack::engine::Module* core, int n, rack::engine::Module* machine, int param);
+/// A setting that is no param of Rack, by its core::ModTarget::autoId: macro `n` takes it, or (-1) the
+/// control picked of the XL. `name`: what the machine calls it.
+Take settingTake(rack::engine::Module* core, int n, rack::engine::Module* machine, int setting, std::string& name);
 
 // --- the arrangement (app/engine/Arrangement.cpp). Audio thread, no module playing.
 float macroNow(rack::engine::Module* core, int n);

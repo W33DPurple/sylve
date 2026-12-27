@@ -113,7 +113,7 @@ Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard :
 
 1. **+ Add a machine**, choisir **ORAGE**. Il se pose sur tout le mélange, et ne change encore rien.
 2. Ouvrir son onglet **MACHINE**. Monter **Tension** lentement, sur quatre mesures : les graves s'en vont, le son se resserre et s'éloigne.
-3. Tourner la molette sur l'onglet jusqu'à sa dernière page, **BUTTONS**, et cliquer **TEN TO 0** : tout revient au premier temps suivant.
+3. Cliquer encore **MACHINE** jusqu'à sa dernière page, **BUTTONS**, et cliquer **TEN TO 0** : tout revient au premier temps suivant.
 4. Recommencer, et pendant la montée cliquer les scènes A2 de FORÊT et de RACINE. Elles attendent la mesure aussi : le changement et le relâchement tombent ensemble.
 5. En laisser écrire une : **MODEL**, puis **BUILD**. Elle part à la mesure suivante.
 6. Et la plus petite de toutes : dans la chaîne, en haut, cliquer **KILL LO**. Les graves disparaissent. Recliquer : ils reviennent.

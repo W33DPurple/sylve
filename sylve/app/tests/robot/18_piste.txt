@@ -1,0 +1,73 @@
+# A click on a track of a panel brings the editor of that panel to it. The other way round, nothing moves.
+neuve
+accueil 0
+bulle 0
+page 0
+ajouter Rosee
+ajouter Recolte
+ajouter Graine
+ajouter Liane
+attendre 200
+
+dire FORET: a strip, a row of the tracks, the menu of a sound
+choisir Foret
+attendre 100
+attendu piste Foret 1
+clic "#track 3"
+attendu piste Foret 3
+clic "#row 6"
+attendu piste Foret 6
+clic "#strip 2"
+attendu piste Foret 2
+touche echap
+clic "#strip 4" d
+attendu piste Foret 4
+touche echap
+page 6
+clic "#5:1"
+attendu piste Foret 5
+page 0
+
+dire the editor's own 1-8: the steps stay on the track 5
+clic "7"
+attendu piste Foret 7
+photo a
+clic "#step 2"
+diff a 4
+clic "#track 5"
+attendu piste Foret 5
+
+dire the Push chooses: the editor stays (it does not follow)
+haut Foret
+Track
+pad 8 2
+attendu piste Foret 5
+
+dire the voices, the loops, the slots, the sounds, the lianes
+choisir Rosee
+attendre 100
+clic "#lane 4"
+attendu piste Rosee 4
+choisir Recolte
+attendre 100
+clic "#loop 3"
+attendu piste Recolte 3
+choisir Graine
+attendre 100
+clic "#slot 5"
+attendu piste Graine 5
+choisir Canopee
+attendre 100
+clic "SOUNDS#2"
+attendu piste Canopee 2
+touche echap
+clic "SOUNDS"
+attendu piste Canopee 1
+touche echap
+choisir Liane
+attendre 100
+clic "#liane 3"
+attendu piste Liane 4
+attendu vu SEQ
+clic "M"
+attendu piste Liane 1

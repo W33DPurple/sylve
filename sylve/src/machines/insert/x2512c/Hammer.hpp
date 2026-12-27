@@ -19,6 +19,7 @@ constexpr const char* kLabelsHammerDet[] = {"FLAT", "NO BASS", "BITE", "BOTH"};
 struct HammerFx {
 	float sr = 48000.f, env = -60.f, slow = -60.f, gr = 0.f, c2 = 0.f, c3 = 0.f, in = 1.f, out = 1.f, dcK = 0.f;
 	int tick = 0;
+	float atOf = -1.f, atS = 0.f, relOf = -1.f, relS = 0.f;  // the last ATTACK and RELEASE worked out
 	Knobs<7> k;
 	OnePole dc[2];
 	sons4::Biquad hp, bite;
@@ -61,7 +62,11 @@ struct HammerFx {
 			x = bite.process(x);
 		const float db = 8.6859f * std::log(std::fabs(x) + 1e-5f);
 		// The detector falls in decibels a second; the opto forgets fast at first, then slowly.
-		const float at = attack(k[1]) * (ratio == 5 ? 6.f : 1.f), rel = release(k[2]);
+		if (k[1] != atOf)
+			atOf = k[1], atS = attack(k[1]);
+		if (k[2] != relOf)
+			relOf = k[2], relS = release(k[2]);
+		const float at = atS * (ratio == 5 ? 6.f : 1.f), rel = relS;
 		if (db > env)
 			env += (db - env) * std::min(1.f, 1.f / (at * sr));
 		else

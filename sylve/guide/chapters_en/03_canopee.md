@@ -61,6 +61,7 @@ It loads when you let go, with a first sound you can hear; one press of **Undo**
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | SOURCE                         | Combine, Son, Engine, Sound, On, Octave, Semi, Detune                                                                  |
 | FILTER / AMP  | Cutoff, Reso, Env Amt / Attack, Decay, Sustain, Release, Level, InsDose, Pan, Fine                                     |
+| AMP 2/n and next | The engine's envelopes, one a page: AMP ENV, FILTER ENV, PITCH ENV, MOD ENV (CZ-101: `Env` chooses which of the six; DX7: `Op` chooses the operator) |
 | FILTER, last page LAYER FILTER | Model (OFF, then the 19: LADDER, 303, MS-20… BP 12), Cutoff, Reso, KeyTrk, Env                                         |
 | FX 1/6                         | Chorus, ChoMode, `Own Echo`, EchoTim, Feedback, `Own Rvb`, Decay, Duck                                                 |
 | FX 2/6, 3/6                    | INSERT, INSERT 2                                                                                                       |
@@ -161,7 +162,7 @@ You need: Play running. FORÊT with a kick for step 14.
 44. **ALL 29.** SEQ 2 GEN, encoder `Engines`. _Expected:_ `ALL 29`.
 45. **GEN's chorus.** GEN PSYCHILL `Target` SOUND on a Prophet-5. _Expected:_ FX 1/6 shows a chorus in place.
 46. **Conditions 1:5 to 8:8.** Hold a step + COND. _Expected:_ the list goes up to 8:8.
-47. **Core's loop in Note.** Note, Record, play, Record. _Expected:_ a loop of Core notes (not Clip steps).
+47. **Free loop.** Note, SEQ stopped, play, Shift + Record. _Expected:_ a loop of Core notes (not Clip steps).
 48. **SLIDE LOCK.** Step 1 low Cutoff lock, step 2 high lock; hold step 1 + encoder 8 LOCK. _Expected:_ the filter glides from step 1 to step 2; can you hear a staircase?
 49. **FILL condition.** Hold a step + COND FILL, then hold Shift + Accent. _Expected:_ the step plays only during the FILL.
 50. **Freeze the dice.** Steps at 50 %, one pass, hold Fixed Length + New. _Expected:_ `BAKE: N steps written`; the pass you heard becomes fixed.
@@ -177,7 +178,8 @@ You need: Play running. FORÊT with a kick for step 14.
 - `Engine` on the engine already in place does not turn the sound on: pick another engine, or Browse.
 - In MORPH, SOUND 2 takes SOUND 1's effects, octave and level; `Lines` is refused.
 - A chord wider than the engine, played by hand, loses notes (MonoPoly 4, Prophet5 5); GEN and MUTATE reduce the chord beforehand.
-- Solina, DX7, CZ-101: no filter (`--`), except the layer filter (LAYER FILTER, Model other than OFF).
+- Solina: no filter (`--`), except the layer filter (LAYER FILTER, Model other than OFF).
+- CZ-101 and DX7 have no filter either, but the common page holds what stands for it. CZ-101: Cutoff and Env Amt = how open the DCW is and how far it moves, Attack to Release = the eight-step loudness envelope (DCA); Reso stays `--`, and so does Release when the sound has no SUS step. DX7: Cutoff = the level of the modulators (the brightness), Reso = the feedback, Attack to Release = the carriers; Env Amt stays `--`.
 - "Per note" pressure is the same for all notes without the Poly aftertouch option.
 - Record writes into the sequence, in Note too; the free loop is on Shift + Record.
 - JP-8000 plucks drawn with Natives can come out silent; GEN draws a silent sound again after 3 s.

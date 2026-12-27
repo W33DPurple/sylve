@@ -51,8 +51,10 @@ struct MicroFx {
 		lagC = 1.f / (0.02f * sr);
 		reset();
 	}
+	sons4::Fed fed;
 	void reset() {
 		ring.clear();
+		fed.reset();
 		verb.reset();
 		for (Voice& x : v)
 			x.on = false;
@@ -247,7 +249,7 @@ struct MicroFx {
 	}
 	/// q: EFFECT, ACTIVITY, REPEATS, TIME, FILTER, SHAPE, SPACE, HOLD.
 	void process(float& l, float& r, const float* q, bool, const sons4::Ctx& c) {
-		const bool hold = q[7] > 0.5f;
+		const bool hold = fed.ok(l, r, static_cast<int>(sr), sr) && q[7] > 0.5f;
 		live += ((hold ? 0.f : 1.f) - live) * lagC;
 		if (!hold || live > 0.01f)
 			ring.put(l * live, r * live);

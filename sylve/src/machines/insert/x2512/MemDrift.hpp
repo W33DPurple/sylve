@@ -17,7 +17,7 @@ struct MemDriftFx {
 	static constexpr float kRatio[4] = {1.f, 0.8347f, 0.6911f, 0.5439f};
 	Ring ring[2];  // lines 0 and 1, lines 2 and 3
 	Rng rng;
-	float sr = 48000.f, lagC = 0.f, walk[4] = {}, mid[4] = {}, to[4] = {}, lp[4] = {}, hp[4] = {}, inEnv = 0.f, base = -1.f, g = 0.f, live = 1.f, level = 0.f, turnS = 0.f, turnC = 1.f, damp = 0.5f, slow = 0.f, drift = 0.f, angle = 0.f, want = 0.f;
+	float sr = 48000.f, lagC = 0.f, walk[4] = {}, mid[4] = {}, to[4] = {}, lp[4] = {}, hp[4] = {}, inEnv = 0.f, base = -1.f, g = 0.f, live = 1.f, level = 0.f, turnS = 0.f, turnC = 1.f, damp = 0.5f, slow = 0.f, drift = 0.f, angle = 0.f, want = 0.f, still[4] = {};
 	int next[4] = {}, count = 0;
 
 	void setSampleRate(float s) {
@@ -27,14 +27,16 @@ struct MemDriftFx {
 		lagC = 1.f / (0.02f * sr);
 		reset();
 	}
+	sons4::Fed fed;
 	void reset() {
+		fed.reset();
 		for (Ring& r : ring)
 			r.clear();
 		for (int i = 0; i < 4; i++) {
 			walk[i] = mid[i] = to[i] = lp[i] = hp[i] = 0.f;
 			next[i] = 0;
 		}
-		inEnv = g = level = slow = drift = angle = 0.f;
+		inEnv = g = level = slow = drift = angle = still[0] = still[1] = still[2] = still[3] = 0.f;
 		base = -1.f;
 		live = 1.f;
 		count = 0;
@@ -42,7 +44,6 @@ struct MemDriftFx {
 	static float seconds(float v) { return 0.15f * std::exp2(4.9f * clamp01(v)); }  // 0.15 .. 4.5 s
 	/// q: TIME, MEMORY, DRIFT, CROSS, YIELD, TONE, LEVEL, HOLD.
 	void process(float& l, float& r, const float* q, bool, const sons4::Ctx&) {
-		const bool hold = q[7] > 0.5f;
 		if ((count++ & 15) == 0) {
 			want = seconds(q[0]) * sr;
 			const float a = angle += (0.7853982f * clamp01(q[3]) - angle) * std::min(1.f, 16.f * lagC);
@@ -63,6 +64,7 @@ struct MemDriftFx {
 		// TIME bends it, as a tape: two and a half times as fast at most
 		base += clampf((want - base) * (1.f / (0.35f * sr)), -1.5f, 1.5f);
 		drift += (clamp01(q[2]) * std::min(0.06f * sr, 0.12f * base) - drift) * (1.f / (0.3f * sr));  // 60 ms: under a semitone as it goes
+		const bool hold = fed.ok(l, r, static_cast<int>(want), sr) && q[7] > 0.5f;
 		live += ((hold ? 0.f : 1.f) - live) * lagC;
 		float y[4];
 		for (int i = 0; i < 4; i++) {
@@ -91,8 +93,16 @@ struct MemDriftFx {
 		ring[0].put(w[0], w[1]);
 		ring[1].put(w[2], w[3]);
 		level += (0.9f * clamp01(q[6]) - level) * lagC;
-		l += level * (y[0] + 0.8f * y[2]);
-		r += level * (y[1] + 0.8f * y[3]);
+		// TIME going longer: the head of a line may come to a stop on its tape, and hold there what it
+		// reads (0.8 V of direct current while it travels): under 12 Hz, nothing goes out (two
+		// poles: one alone left 0.24 V).
+		float out[2] = {y[0] + 0.8f * y[2], y[1] + 0.8f * y[3]};
+		for (int c = 0; c < 4; c++) {
+			still[c] += (6.2831853f * 12.f / sr) * (out[c & 1] - still[c]);
+			out[c & 1] -= still[c];
+		}
+		l += level * out[0];
+		r += level * out[1];
 	}
 };
 

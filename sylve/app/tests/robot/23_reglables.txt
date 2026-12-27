@@ -1,0 +1,825 @@
+# (lot 7) Every envelope of a machine is behind AMP, its loudness first; the common page of the CZ-101, the DX7 and the PS-3100
+# turns their own envelopes. A pad held, each setting from end to end ("balaye": FIGÉ, INAUDIBLE ? or UNDO is a fault), its
+# locks; attacks and releases by the level heard; then the session saved, opened again: the same settings, the same level.
+# ("Env" of the CZ-101 and "Op" of the DX7 choose what the page shows: inaudible, rightly.)
+# ROBOT_TOUT=1: the measure of every setting.  DUREE=600 app/tests/robot/run.sh 23_reglables
+accueil 0
+bulle 0
+
+dire CZ-101: Cutoff, Env Amt, the ADSR; the envelope chosen on the pages after
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 CZ-101
+attendre 300
+onglet 2 1
+ecran
+balaye 5 3
+onglet 3 1
+ecran
+attendu ecran Attack
+balaye 5 3
+onglet 3 2
+ecran
+attendu ecran DCA1
+enc 1 1
+attendre 100
+ecran
+attendu ecran DCW1
+enc 1 -1
+onglet 3 2
+balaye 5 3 2 4
+onglet 3 1
+verrous 1 3
+dire CZ-101: a slow attack is heard slow
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 CZ-101
+attendre 300
+onglet 3 1
+enc 1 -160
+attendre 2500
+son
+onglet 3 1
+enc 1 -160
+attendre 2500
++pad 5 3
+attendre 150
+-pad 5 3
+attendre 50
+son bas
+onglet 3 1
+enc 1 160
+attendre 2500
++pad 5 3
+attendre 150
+-pad 5 3
+attendre 50
+son haut
+attendu bouge Canopee -80 -6
+Undo
+attendre 100
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Canopee
+attendu pareil Canopee s
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son apres
+
+dire DX7: the modulators under Cutoff, the feedback under Reso; the operator chosen on the pages after
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 DX7
+attendre 300
+onglet 2 1
+ecran
+balaye 5 3
+onglet 3 1
+balaye 5 3
+onglet 3 2
+ecran
+attendu ecran Rate 1
+balaye 5 3 2 6
+onglet 2 1
+verrous 1 1
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 DX7
+attendre 300
+onglet 3 1
+enc 1 -160
+attendre 2500
+son
++pad 5 3
+attendre 150
+-pad 5 3
+attendre 50
+son bas
+enc 1 160
+attendre 2500
+son bas
++pad 5 3
+attendre 150
+-pad 5 3
+attendre 50
+son haut
+attendu son Canopee -120 -40
+onglet 2 1
+enc 1 -20
+enc 2 20
+attendre 200
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Canopee
+attendu pareil Canopee s
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son apres
+
+dire PS-3100: the release rings on, and stops
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 PS-3100
+attendre 300
+onglet 3 1
+ecran
+balaye 5 3 1 3
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 PS-3100
+attendre 300
+onglet 3 1
+enc 4 -160
+attendre 2500
+son
++pad 5 3
+attendre 300
+-pad 5 3
+attendre 300
+son touche
+attendre 1200
+son bas
+attendu son Canopee -130 -70
+enc 4 160
+attendre 2500
+son
++pad 5 3
+attendre 300
+-pad 5 3
+attendre 300
+son touche
+attendre 1200
+son haut
+attendu son Canopee -45 0
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Canopee
+attendu pareil Canopee s
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son apres
+
+dire the other instruments: the first envelope is the loudness, the others are behind
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Juno-106
+attendre 300
+dire Juno-106
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Prophet5
+attendre 300
+dire Prophet5
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Jupiter8
+attendre 300
+dire Jupiter8
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 PPG Wave
+attendre 300
+dire PPG Wave
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Virus B
+attendre 300
+dire Virus B
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 JP-8000
+attendre 300
+dire JP-8000
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 MonoPoly
+attendre 300
+dire MonoPoly
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 NordLd 2
+attendre 300
+dire NordLd 2
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Vector
+attendre 300
+dire Vector
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 CS-80
+attendre 300
+dire CS-80
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 TX81Z
+attendre 300
+dire TX81Z
+onglet 3 2
+ecran
+balaye 5 3 2 6
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Onde
+attendre 300
+dire Onde
+onglet 3 2
+ecran
+balaye 5 3 2 6
+
+dire POLLEN and SOURCE: the same pages
+neuve
+accueil 0
+bulle 0
+ajouter Pollen
+haut Pollen
+Note
+attendre 200
+onglet 1 1
+jusqua 3 CZ-101
+attendre 300
+onglet 3 2
+ecran
+balaye 5 3 2 3
+neuve
+accueil 0
+bulle 0
+ajouter Source
+haut Source
+Note
+attendre 200
+onglet 1 1
+jusqua 3 DX7
+attendre 300
+onglet 3 2
+ecran
+balaye 5 3 2 3
+
+dire RACINE, SPORE: AMP, FILTER, PITCH+SUB, MOD
+neuve
+accueil 0
+bulle 0
+haut Racine
+Note
+attendre 200
+onglet 3 2
+ecran
+attendu ecran AMP:FILTER ENV
+onglet 3 3
+ecran
+attendu ecran PITCH+SUB ENV
+onglet 3 1
+balaye 6 3 1 4
+onglet 3 1
+verrous 1 3
+onglet 3 1
+enc 1 -160
+attendre 2500
+son
+onglet 3 1
+enc 1 -160
+attendre 2500
++pad 6 3
+attendre 120
+-pad 6 3
+attendre 50
+son bas
+onglet 3 1
+enc 1 160
+attendre 2500
++pad 6 3
+attendre 120
+-pad 6 3
+attendre 50
+son haut
+attendu bouge Racine -80 -3
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 6 3
+attendre 600
+-pad 6 3
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Racine
+attendu pareil Racine s
+onglet 3 1
+attendre 1500
+son
++pad 6 3
+attendre 600
+-pad 6 3
+attendre 400
+son apres
+neuve
+accueil 0
+bulle 0
+ajouter Spore
+haut Spore
+Note
+attendre 200
+onglet 3 2
+ecran
+attendu ecran AMP:FILTER ENV
+onglet 3 3
+ecran
+attendu ecran PITCH+SUB ENV
+onglet 3 1
+balaye 6 3 1 4
+onglet 3 1
+verrous 1 3
+onglet 3 1
+enc 1 -160
+attendre 2500
+son
+onglet 3 1
+enc 1 -160
+attendre 2500
++pad 6 3
+attendre 120
+-pad 6 3
+attendre 50
+son bas
+onglet 3 1
+enc 1 160
+attendre 2500
++pad 6 3
+attendre 120
+-pad 6 3
+attendre 50
+son haut
+attendu bouge Spore -80 -3
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 6 3
+attendre 600
+-pad 6 3
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Spore
+attendu pareil Spore s
+onglet 3 1
+attendre 1500
+son
++pad 6 3
+attendre 600
+-pad 6 3
+attendre 400
+son apres
+
+dire ROSEE: the voice, its mix, the drop and the noise
+neuve
+accueil 0
+bulle 0
+ajouter Rosee
+haut Rosee
+Note
+attendre 200
+onglet 3 1
+ecran
+attendu ecran AMP:AMP ENV
+onglet 3 2
+attendu ecran AMP:MIX
+onglet 3 3
+attendu ecran DROP+NOISE
+onglet 3 1
+verrous 1 3
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 1 1
+attendre 600
+-pad 1 1
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Rosee
+attendu pareil Rosee s
+onglet 3 1
+attendre 1500
+son
++pad 1 1
+attendre 600
+-pad 1 1
+attendre 400
+son apres
+
+dire ATELIER, LISIERE: an envelope a page
+neuve
+accueil 0
+bulle 0
+ajouter Atelier
+haut Atelier
+Note
+attendre 200
+onglet 3 1
+attendu ecran AMP:AMP ENV
+onglet 3 2
+attendu ecran AMP:FILTER ENV
+onglet 3 3
+attendu ecran AMP:MOD ENV 3
+onglet 3 4
+attendu ecran AMP:MOD ENV 4
+onglet 3 1
+balaye 5 3 1 2
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Atelier
+attendu pareil Atelier s
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son apres
+neuve
+accueil 0
+bulle 0
+ajouter Lisiere
+haut Lisiere
+Note
+attendre 200
+onglet 3 1
+attendu ecran AMP:AMP ENV
+onglet 3 2
+attendu ecran FILTER ENV
+onglet 3 3
+attendu ecran MOD ENV 3
+onglet 3 4
+attendu ecran MOD ENV 4
+onglet 3 1
+balaye 5 3 1 2
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Lisiere
+attendu pareil Lisiere s
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son apres
+
+dire EPINE, LIANE, BRUME, GRAINE, FORET
+neuve
+accueil 0
+bulle 0
+ajouter Epine
+haut Epine
+Note
+attendre 200
+onglet 3 1
+ecran
+attendu ecran Length
+attendu ecran Curve
+verrous
+neuve
+accueil 0
+bulle 0
+ajouter Liane
+haut Liane
+Note
+attendre 200
+onglet 3 2
+ecran
+attendu ecran AMP:FLT+BRASS ENV
+balaye 0 1 2 2
+neuve
+accueil 0
+bulle 0
+ajouter Brume
+haut Brume
+Note
+attendre 200
+onglet 1 1
+jusqua 1 Taurus
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP:MOD ENV
+attendu ecran Sustain
+attendu ecran Contour
+enc 1 20
+attendre 100
+onglet 3 1
+attendu ecran pas AMP:MOD ENV
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Brume
+attendu pareil Brume s
+onglet 3 1
+attendre 1500
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son apres
+neuve
+accueil 0
+bulle 0
+ajouter Graine
+haut Graine
+Note
+attendre 200
+onglet 3 2
+ecran
+attendu ecran FLT PIT MOD ENV
+attendu ecran M.Dec
+neuve
+accueil 0
+bulle 0
+haut Foret
+Note
+attendre 200
+onglet 3 2
+ecran
+attendu ecran FLT PITCH ENV
+attendu ecran S.Decay
+balaye 1 1 2 2
+onglet 3 2
+verrous 2 2
+dire saved, opened again: the same
+onglet 3 1
+attendre 1500
+son
++pad 1 1
+attendre 600
+-pad 1 1
+attendre 400
+son avant
+photo s
+sauver reglables.vcv
+neuve
+attendre 300
+ouvrir reglables.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Foret
+attendu pareil Foret s
+onglet 3 1
+attendre 1500
+son
++pad 1 1
+attendre 600
+-pad 1 1
+attendre 400
+son apres
+charge

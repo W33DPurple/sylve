@@ -56,6 +56,7 @@
 				f[0].set(1900.f * tuneBy(36.f), expo(0.7f, 14.f, p[5]), sr);
 				f[1].set(400.f, 0.7f, sr);
 				w[0] = expo(4000.f, 25.f, p[2]) * dt;           // the dust: from sand to grains
+				w[1] = std::fmin(6.f, 0.55f / std::sqrt(w[0] * sr / 4000.f));
 				break;
 			case PB_ULTR:
 				k[1] = fall(expo(0.05f, 2.f, d));
@@ -112,7 +113,7 @@
 				float n = white();
 				if (0.5f + 0.5f * rnd.next() < w[0])
 					s[0] = rnd.next() > 0.f ? 1.f : -1.f;
-				float dust = s[0] * std::fmin(6.f, 0.55f / std::sqrt(w[0] * sr / 4000.f));
+				float dust = s[0] * w[1];
 				s[0] *= 0.6f;
 				f[0].run(e[0] * (0.75f * p[3] * n + 1.7f * p[2] * dust));
 				turn(0, 165.f * (1.f + 1.1f * e[2]) * std::exp2(pitch));

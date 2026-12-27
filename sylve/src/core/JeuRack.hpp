@@ -120,8 +120,10 @@ inline std::string scalesFolder() {
 	fs::path base;
 	if (!docs.empty())
 		base = fs::u8path(docs);
-	else if (const char* home = std::getenv("USERPROFILE"))
-		base = fs::u8path(home) / "Documents";
+#ifdef _WIN32
+	else if (const wchar_t* home = _wgetenv(L"USERPROFILE"))  // wide: a profile "Hélène"
+		base = fs::path(home) / "Documents";
+#endif
 	else
 		return std::string();
 	return (base / "PushRack" / "Scales").u8string();

@@ -106,10 +106,15 @@ static void playModule(Core& c, appeng::Slot& s, qt::Now& now) {
 			if (outs > 1) m->outputs[1].voltages[0] = s.outR[k];
 		}
 		else {
-		m->doProcess(a);
-		// Off: its tap keeps its last sample (a constant in the tracks recorded); its outputs are at zero, or let its input through (ORAGE).
+		// Off: its tap keeps its last sample (a constant in the tracks recorded and on its meter), and so
+		// do its outputs without a cable (Port::setChannels leaves them): zero, then what its input lets
+		// through (ORAGE).
 		const bool off = m->isBypassed();
-		if (off) s.outL[k] = s.outR[k] = 0.f;
+		if (off) {
+			s.outL[k] = s.outR[k] = 0.f;
+			for (int o = 0; o < outs; o++) m->outputs[o].voltages[0] = 0.f;
+		}
+		m->doProcess(a);
 		if (off || !s.tap || !appeng::tapHook().read(s.tap, a.frame, s.outL[k], s.outR[k])) {
 			if (outs > 0) s.outL[k] = m->outputs[0].voltages[0];
 			if (outs > 1) s.outR[k] = m->outputs[1].voltages[0];

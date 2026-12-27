@@ -109,6 +109,7 @@ constexpr int kWorldVoiceFirst = kPercFirst + perc::kWorldKind;
 constexpr int kLateVoiceFirst = kPercFirst + perc::kLateKind;  // then the late boxes
 constexpr int kVoice2512cFirst = kPercFirst + perc::ofBox(boites::kLot2512c);  // (lot 2512c) TUBES to MOTORS
 constexpr int kVoice2512dFirst = kPercFirst + perc::ofBox(boites::kLot2512d);  // (lot 2512d) WATER to PALMAS
+constexpr int kVoice2612First = kPercFirst + perc::ofBox(boites::kLot2612);  // (lot 2612) DISCO to SWARM
 constexpr bool worldVoice(int voice) { return voice >= kWorldVoiceFirst && voice < kLateVoiceFirst; }
 constexpr bool boxVoice(int voice) { return voice >= kPercFirst && voice < kAllVoices && perc::isBox(voice - kPercFirst); }
 /// The voice as boites::Kind (a drum box's: boxVoice()), and back.
@@ -436,10 +437,12 @@ struct CircuitLayer {
 	int biaKind = 0;
 	float biaVel = 0.f;
 	float metlAt = 0.42f, metlGain = 1.f;  // (v10) BIA METL's level by its DECAY
-	// (r2) The controls the Basimilus last played as the track's voice, and
-	// whether the track has left it (the engine says so at each sample).
-	lib::Controls biaLast;
-	bool biaLeft = false;
+	lib::Controls biaLast;  // (r2) the controls the Basimilus last played as the track's voice
+	// (relecture) The instrument struck last, and whether the track has another voice since (the
+	// engine says so when the value of VOICE it read last, `voiceAt`, changes).
+	int struck = -1;
+	bool left = false;
+	float voiceAt = -1.f;
 	const SampleData* nextSample = nullptr;  // what a strike of SAMPLE plays (null: silent)
 	// (SONS4) The PERCUSSION block: its voice, and whether it is the track's.
 	perc::Voice percVoice;
@@ -464,6 +467,9 @@ struct CircuitLayer {
 	}
 	void strike(int instrument, float velocity, const acoustic::Key& key = acoustic::Key()) {
 		again = std::fabs(was) > 0.01f && ringsTonal(instrument) && instrument == this->instrument();
+		struck = instrument;
+		left = false;
+		voiceAt = -1.f;
 		percOn = isPerc(instrument);  // (SONS4) the others ring out under it
 		if (percOn) {
 			sampleOn = biaOn = false;
@@ -578,11 +584,11 @@ struct CircuitLayer {
 			return circuits(c, sampleRate);
 		float y = sampleOn || biaOn || percOn ? tails(c, sampleRate) : circuits(c, sampleRate);
 		if (percVoice.active)  // (SONS4)
-			y += percVoice.step(c, sampleRate, percOn);
+			y += percVoice.step(c, sampleRate, percOn && !left);
 		if (sampleVoice.active) {
-			if (sampleOn)
+			if (sampleOn && !left)
 				sampleVoice.timeScale = c.timeScale;  // (lot1512 liste, 17) SYNC STRETCH
-			y += sampleVoice.step(c.tune, c.decay, c.c1, c.c2, c.x[0], c.x[1], c.pitch, sampleRate, sampleOn, c.x[2], c.x[3]);  // (sons2, breaks) SLICE; (lot 0312, percus) SP-1200
+			y += sampleVoice.step(c.tune, c.decay, c.c1, c.c2, c.x[0], c.x[1], c.pitch, sampleRate, sampleOn && !left, c.x[2], c.x[3]);  // (sons2, breaks) SLICE; (lot 0312, percus) SP-1200
 		}
 		if (biaTrig || biaVoice.active)
 			y += biaStep(c, sampleRate);
@@ -598,7 +604,7 @@ struct CircuitLayer {
 		// instrument struck), the Basimilus rings out with the controls it last
 		// had as itself: the new voice's TUNE / DECAY / CTRL no longer jump its
 		// tail (son.md S7: BIA TOM > 808 BD jumped 2.55 V).
-		if ((biaOn && !biaLeft) || biaTrig)
+		if ((biaOn && !left) || biaTrig)
 			biaLast = in;
 		const lib::Controls& c = biaLast;
 		bia::Controls b;
@@ -654,7 +660,7 @@ private:
 		if (!acousticOn) {
 			if (libShape.def >= 0)
 				m = variant::mapped(c, variant::kDefs[libShape.def]);
-			float y = voice.step(m, sampleRate, true);
+			float y = voice.step(m, sampleRate, !left);
 			if (libShape.def >= 0)
 				y = libShape.step(y, sampleRate);
 			if (acousticVoice.active) {
@@ -665,7 +671,7 @@ private:
 		}
 		if (acousticShape.def >= 0)
 			m = variant::mapped(c, variant::kDefs[acousticShape.def]);
-		float y = acousticVoice.step(m, sampleRate, true);
+		float y = acousticVoice.step(m, sampleRate, !left);
 		if (acousticShape.def >= 0)
 			y = acousticShape.step(y, sampleRate);
 		if (libTail) {
@@ -679,12 +685,12 @@ private:
 	/// The layer as it was before the variants (no variant anywhere).
 	float plain(const lib::Controls& c, float sampleRate) {
 		if (!acousticOn) {
-			float y = voice.step(c, sampleRate, true);
+			float y = voice.step(c, sampleRate, !left);
 			if (acousticVoice.active)
 				y += acousticVoice.step(c, sampleRate, false);
 			return y;
 		}
-		float y = acousticVoice.step(c, sampleRate, true);
+		float y = acousticVoice.step(c, sampleRate, !left);
 		if (libTail) {
 			y += voice.step(c, sampleRate, false);
 			libTail = voice.recent > 1e-4f;

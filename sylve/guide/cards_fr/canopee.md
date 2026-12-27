@@ -31,6 +31,8 @@ Ensuite : raccourcir **Decay** jusqu'à en faire presque une percussion.
 Ensuite : tourner **Cutoff** très lentement pendant une minute entière. C'est tout le morceau.
 
 ## Bon à savoir
+- Une fois qu'il y a un son, **GEN** écrit des accords et garde le son. Pour un nouveau son : **STYLE** au-dessus du panneau, puis « A new sound, the notes stay ».
 - Tout le monde écoute ces accords : RACINE, SPORE, CHANT et BRUME les suivent.
+- Ses propres accords : ouvrir **NOTES** en bas, choisir **TRIAD**, **WIDE**, **7TH** ou **9TH**, et cliquer une ligne : l'accord entier s'écrit, dans la gamme. **NOTE** écrit une note à la fois.
 - **ARP** joue les notes de l'accord l'une après l'autre.
 - La baisser jusqu'à ne la remarquer que lorsqu'elle s'arrête. C'est souvent le bon niveau.

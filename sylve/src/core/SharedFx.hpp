@@ -616,6 +616,35 @@ struct Reverb {
 	float plateComp = 1.f, plateTo = 1.f, plateFor[2] = {-1.f, -1.f};
 	int plateNow = -1;      // (an2212 moteurs) the plate that sounds, its dip while another is asked
 	float plateDip = 1.f;
+	int gatedNow = -1;      // the same for GATED's TYPE
+	float gatedDip = 1.f;
+	// The laws of `knob` (a pow each), worked out again only when the setting moves.
+	struct Mapped {
+		int engine = -1;
+		float knob = 0.f, value = 0.f;
+	} mappedAt[kEngineKnobs];
+	float mapped(int k) {
+		Mapped& m = mappedAt[k];
+		if (m.engine != engine || m.knob != knob[k]) {
+			m.engine = engine;
+			m.knob = knob[k];
+			m.value = fxKnobMap(kReverbKnobs[engine][k], knob[k]);
+		}
+		return m.value;
+	}
+	float lofiKnob = -1.f, lofiCut = 0.f, lofiTone = 0.f;  // the same for lofiPost (HI CUT)
+	// recipeTail()'s laws, kept too.
+	mutable int tailLawEngine = -1;
+	mutable float tailLawKnob[kEngineKnobs] = {}, tailLaw = 0.f;
+	template <typename F>
+	float tailKept(F law) const {
+		if (tailLawEngine != engine || std::memcmp(tailLawKnob, knob, sizeof(tailLawKnob)) != 0) {
+			tailLawEngine = engine;
+			std::memcpy(tailLawKnob, knob, sizeof(tailLawKnob));
+			tailLaw = law();
+		}
+		return tailLaw;
+	}
 	float easelSize = -1.f, easelDip = 1.f;
 	static float plateCompOf(float decay, float bass) {
 		float d = clampf(decay, 0.f, 1.f) - kReverbKnobs[RV_PLATE][1].def, b = clampf(bass, 0.f, 1.f) - kReverbKnobs[RV_PLATE][4].def;
@@ -859,15 +888,19 @@ struct Reverb {
 	/// LO-FI after its 224: the CRUSH (BITS, RATE up to a fifth of its travel,
 	/// DRIVE, its tone at HI CUT), then HI CUT once more (a narrower band).
 	void lofiPost(const float* kn, float& yl, float& yr) {
-		const FxKnob* kk = kReverbKnobs[RV_LOFI];
-		float hc = fxKnobMap(kk[4], kn[4]);
+		if (kn[4] != lofiKnob) {
+			lofiKnob = kn[4];
+			lofiCut = fxKnobMap(kReverbKnobs[RV_LOFI][4], kn[4]);
+			lofiTone = std::log(lofiCut / 1000.f) / std::log(20.f);
+		}
+		const float hc = lofiCut;
 		if (hc != lofiHz[1]) {
 			lofiHz[1] = hc;
 			lofiLp[0].set(hc, sr);
 			lofiLp[1].set(hc, sr);
 		}
 		const float q[4] = {clampf(kn[1], 0.f, 1.f), 0.2f * clampf(kn[2], 0.f, 1.f), clampf(kn[5], 0.f, 1.f),
-		                    std::log(hc / 1000.f) / std::log(20.f)};
+		                    lofiTone};
 		crush.process(yl, yr, q, false);
 		yl = lofiLp[0].process(yl);
 		yr = lofiLp[1].process(yr);
@@ -941,6 +974,10 @@ struct Reverb {
 			erbe.audio->setSampleRate(sr);
 		if (hole.audio)
 			hole.audio->setSampleRate(sr);
+		if (nonlin.audio)
+			nonlin.audio->setSampleRate(sr);
+		if (room250.audio)
+			room250.audio->setSampleRate(sr);
 	}
 	void set(const ReverbSet& s) {
 		programAsked = static_cast<int>(std::lround(clampf(s.program, 0.f, lex224::PROGRAMS - 1.f)));
@@ -1010,6 +1047,8 @@ struct Reverb {
 		wait = TailWait();
 		plateNow = -1;
 		plateDip = 1.f;
+		gatedNow = -1;
+		gatedDip = 1.f;
 		easelSize = -1.f;
 		easelDip = 1.f;
 		cur->reset();
@@ -1147,13 +1186,15 @@ struct Reverb {
 			return t > 0.f ? t + 2.f * knob[2] : 1e9f;
 		}
 		if (engine == RV_NONLIN)  // (lot 2512b)
-			return ins27::NonLin::tailSeconds(nonlinSet(knob));
+			return tailKept([this] { return ins27::NonLin::tailSeconds(nonlinSet(knob)); });
 		if (engine == RV_ROOM250)
-			return quiet < 1.f ? 2.f : 1.6f * ins27::Room250::tailSeconds(room250Set(knob));
+			return quiet < 1.f ? 2.f : 1.6f * tailKept([this] { return ins27::Room250::tailSeconds(room250Set(knob)); });
 		if (engine == RV_STATION || engine == RV_ERBE) {  // (lot 2412) 0: it never ends
 			if (quiet < 1.f)
 				return 2.f;  // (their laws are not worked out while it plays)
-			const float t = engine == RV_ERBE ? ins24::Erbe::tailSeconds(erbeSet(knob)) + 0.5f : ins24::Station::tailSeconds(stationSet(knob));
+			const float t = tailKept([this] {
+				return engine == RV_ERBE ? ins24::Erbe::tailSeconds(erbeSet(knob)) + 0.5f : ins24::Station::tailSeconds(stationSet(knob));
+			});
 			return (engine == RV_ERBE ? t > 0.5f : t > 0.f) ? 1.6f * t : 1e9f;
 		}
 		if (engine == RV_CONV)
@@ -1233,8 +1274,8 @@ struct Reverb {
 		switch (engine) {
 			case RV_ROOM: {
 				rp.net.program = lex224::ROOM_A;
-				rp.net.midTime = rp.net.bassTime = fxKnobMap(kk[0], knob[0]);
-				rp.net.trebleHz = fxKnobMap(kk[1], knob[1]);
+				rp.net.midTime = rp.net.bassTime = mapped(0);
+				rp.net.trebleHz = mapped(1);
 				rp.net.predelayMs = static_cast<int>(std::lround(kk[2].hi * clampf(knob[2], 0.f, 1.f)));
 				rp.net.diffusion = static_cast<int>(std::lround(1.f + 62.f * clampf(knob[3], 0.f, 1.f)));
 				modOf(knob[4]);
@@ -1242,7 +1283,7 @@ struct Reverb {
 				break;
 			}
 			case RV_WASH: {
-				float hz = fxKnobMap(kk[1], knob[1]);
+				float hz = mapped(1);
 				float il = l, ir = r;
 				if (hz != filtHz[0]) {
 					filtHz[0] = hz;
@@ -1256,8 +1297,8 @@ struct Reverb {
 				il = washHp[0][1].process(washHp[0][0].process(il));
 				ir = washHp[1][1].process(washHp[1][0].process(ir));
 				rp.net.program = lex224::SMALL_HALL_A;
-				rp.net.midTime = rp.net.bassTime = fxKnobMap(kk[0], knob[0]);
-				rp.net.trebleHz = fxKnobMap(kk[2], knob[2]);
+				rp.net.midTime = rp.net.bassTime = mapped(0);
+				rp.net.trebleHz = mapped(2);
 				rp.net.predelayMs = static_cast<int>(std::lround(kk[3].hi * clampf(knob[3], 0.f, 1.f)));
 				rp.net.diffusion = 63;
 				modOf(knob[4]);
@@ -1271,8 +1312,8 @@ struct Reverb {
 				float mono = 0.5f * (l + r);
 				float shifted = shifter.process(mono + 0.6f * fbguard::shimmerAmount(clampf(knob[2], 0.f, 1.f)) * shmFb, kShimmerRatio[iv]);  // (v10) FbGuard
 				rp.net.program = lex224::VOCAL_PLATE;
-				rp.net.midTime = rp.net.bassTime = fxKnobMap(kk[0], knob[0]);
-				rp.net.trebleHz = fxKnobMap(kk[3], knob[3]);
+				rp.net.midTime = rp.net.bassTime = mapped(0);
+				rp.net.trebleHz = mapped(3);
 				rp.net.predelayMs = static_cast<int>(std::lround(kk[4].hi * clampf(knob[4], 0.f, 1.f)));
 				rp.net.diffusion = 63;
 				modOf(knob[5]);
@@ -1287,8 +1328,8 @@ struct Reverb {
 					freezeFed += dt;
 				bool held = knob[0] > 0.5f && freezeFed >= 0.1f;
 				rp.net.program = lex224::SMALL_HALL_B;
-				rp.net.midTime = rp.net.bassTime = held ? 70.f : fxKnobMap(kk[1], knob[1]);
-				rp.net.trebleHz = fxKnobMap(kk[2], knob[2]);
+				rp.net.midTime = rp.net.bassTime = held ? 70.f : mapped(1);
+				rp.net.trebleHz = mapped(2);
 				rp.net.predelayMs = static_cast<int>(std::lround(kk[3].hi * clampf(knob[3], 0.f, 1.f)));
 				rp.net.diffusion = 63;
 				modOf(0.f);
@@ -1301,7 +1342,7 @@ struct Reverb {
 				float mono = 0.5f * (l + r);
 				float x = mono * 0.4f * std::max(clampf(knob[1], 0.f, 1.f), 0.1f);  // (FIX2) DRIVE 0 was silence
 				float s0 = springs[0]->step(x), s1 = springs[1]->step(x), s2 = springs[2]->step(x);
-				float tone = fxKnobMap(kk[0], knob[0]), cut = fxKnobMap(kk[3], knob[3]);
+				float tone = mapped(0), cut = mapped(3);
 				float w = clampf(knob[2], 0.f, 1.f);
 				float mid = 0.5f * (s0 + s2);
 				float a = mid + w * (s0 - mid) + 0.5f * s1, b = mid + w * (s2 - mid) + 0.5f * s1;
@@ -1318,11 +1359,27 @@ struct Reverb {
 				break;
 			}
 			case RV_CONV: runConv(knob, l, r, yl, yr); break;  // (SONS3)
-			case RV_GATED:  // (SONS4)
-				a4.gated224(rp, knob);
+			case RV_GATED: {  // (SONS4)
+				// another TYPE: 30 ms out, changed, 30 ms in, as PLATE (the 224 was emptied at once: a click)
+				const int gtAsked = sons4::pos(knob[sons4::GK4_TYPE], sons4::kGatedTypes);
+				if (gatedNow < 0)
+					gatedNow = gtAsked;
+				if (gtAsked != gatedNow) {
+					gatedDip -= dt / 0.03f;
+					if (gatedDip <= 0.f) {
+						gatedDip = 0.f;
+						gatedNow = gtAsked;
+					}
+				}
+				else if (gatedDip < 1.f)
+					gatedDip = std::min(1.f, gatedDip + dt / 0.03f);
+				a4.gated224(rp, knob, gatedNow);
 				run224(l, r);
-				a4.gatedApply(knob, l, r, yl, yr);
+				a4.gatedApply(knob, gatedNow, l, r, yl, yr);
+				yl *= gatedDip;
+				yr *= gatedDip;
 				break;
+			}
 			case RV_REVERSE:  // (SONS4)
 				a4.reverse224(rp, knob);
 				run224(l, r);
@@ -1344,9 +1401,9 @@ struct Reverb {
 				else if (plateDip < 1.f)
 					plateDip = std::min(1.f, plateDip + dt / 0.03f);
 				rp.net.program = kPlateProgram[plateNow];
-				rp.net.midTime = fxKnobMap(kk[1], knob[1]);
+				rp.net.midTime = mapped(1);
 				rp.net.bassTime = rp.net.midTime * (0.5f + 1.5f * clampf(knob[4], 0.f, 1.f));
-				rp.net.trebleHz = fxKnobMap(kk[2], knob[2]);
+				rp.net.trebleHz = mapped(2);
 				rp.net.predelayMs = static_cast<int>(std::lround(kk[3].hi * clampf(knob[3], 0.f, 1.f)));
 				rp.net.diffusion = static_cast<int>(std::lround(1.f + 62.f * clampf(knob[5], 0.f, 1.f)));
 				modOf(knob[6]);
@@ -1379,9 +1436,9 @@ struct Reverb {
 			case RV_HOLE: runLot2412(engine, knob, l, r, yl, yr); break;  // (lot 2412)
 			case RV_DARKHALL:
 				rp.net.program = lex224::LARGE_HALL_B;
-				rp.net.midTime = fxKnobMap(kk[0], knob[0]);
+				rp.net.midTime = mapped(0);
 				rp.net.bassTime = rp.net.midTime * (0.5f + 1.5f * clampf(knob[2], 0.f, 1.f));
-				rp.net.trebleHz = fxKnobMap(kk[1], knob[1]);
+				rp.net.trebleHz = mapped(1);
 				rp.net.predelayMs = static_cast<int>(std::lround(kk[3].hi * clampf(knob[3], 0.f, 1.f)));
 				rp.net.diffusion = static_cast<int>(std::lround(1.f + 62.f * clampf(knob[4], 0.f, 1.f)));
 				modOf(knob[5]);
@@ -1389,9 +1446,9 @@ struct Reverb {
 				break;
 			case RV_CHAMBER:
 				rp.net.program = lex224::CHAMBER;
-				rp.net.midTime = fxKnobMap(kk[0], knob[0]);
+				rp.net.midTime = mapped(0);
 				rp.net.bassTime = rp.net.midTime * (0.5f + 1.5f * clampf(knob[3], 0.f, 1.f));
-				rp.net.trebleHz = fxKnobMap(kk[1], knob[1]);
+				rp.net.trebleHz = mapped(1);
 				rp.net.predelayMs = static_cast<int>(std::lround(kk[2].hi * clampf(knob[2], 0.f, 1.f)));
 				rp.net.diffusion = 63;
 				modOf(knob[4]);
@@ -1399,8 +1456,8 @@ struct Reverb {
 				break;
 			case RV_PADVERB:
 				rp.net.program = lex224::LARGE_HALL_B;
-				rp.net.midTime = rp.net.bassTime = fxKnobMap(kk[0], knob[0]);
-				rp.net.trebleHz = fxKnobMap(kk[3], knob[3]);
+				rp.net.midTime = rp.net.bassTime = mapped(0);
+				rp.net.trebleHz = mapped(3);
 				rp.net.predelayMs = static_cast<int>(std::lround(kk[4].hi * clampf(knob[4], 0.f, 1.f)));
 				rp.net.diffusion = 63;
 				modOf(knob[5]);
@@ -1408,7 +1465,7 @@ struct Reverb {
 				padPost(knob, yl, yr);
 				break;
 			case RV_LOFI: {
-				float lc = fxKnobMap(kk[3], knob[3]);
+				float lc = mapped(3);
 				if (lc != lofiHz[0]) {
 					lofiHz[0] = lc;
 					for (int c = 0; c < 2; c++)
@@ -1418,8 +1475,8 @@ struct Reverb {
 				float il = lofiHp[0][1].process(lofiHp[0][0].process(l));
 				float ir = lofiHp[1][1].process(lofiHp[1][0].process(r));
 				rp.net.program = lex224::SMALL_HALL_B;
-				rp.net.midTime = rp.net.bassTime = fxKnobMap(kk[0], knob[0]);
-				rp.net.trebleHz = fxKnobMap(kk[4], knob[4]);
+				rp.net.midTime = rp.net.bassTime = mapped(0);
+				rp.net.trebleHz = mapped(4);
 				rp.net.predelayMs = 10;
 				rp.net.diffusion = 63;
 				modOf(0.2f);
@@ -2010,6 +2067,16 @@ struct Echo {
 		float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
 		return ((c3 * t + c2) * t + c1) * t + y1;
 	}
+	float tailFb = -1.f, tailTime = -1.f, tailBpm = -1.f, tailWas = 0.f;  // tailSeconds() for those
+	float tailKept(const EchoSet& s, float bpm) {
+		if (s.feedback != tailFb || s.time != tailTime || bpm != tailBpm) {
+			tailFb = s.feedback;
+			tailTime = s.time;
+			tailBpm = bpm;
+			tailWas = tailSeconds(s, bpm);
+		}
+		return tailWas;
+	}
 	float tailSeconds(const EchoSet& s, float bpm) const {
 		float fb = fbguard::echoFeedback(clampf(s.feedback, 0.f, 1.1f));  // (2026-11-17) under 1: it dies away
 		if (fb >= 0.98f)
@@ -2027,7 +2094,7 @@ struct Echo {
 		}
 		else
 			quiet += 1.f / sr;
-		if (!awake || wait.over(quiet, tailSeconds(s, bpm))) {
+		if (!awake || wait.over(quiet, tailKept(s, bpm))) {
 			awake = false;
 			ol = orr = 0.f;
 			return;
@@ -2688,7 +2755,8 @@ inline const char* busTypeName(const BusRef& b) { return kBusTypeList[busType(b)
 /// Two letters a TYPE, for the columns of Volume > SENDS ("RV 40%").
 constexpr const char* kBusTypeTags[kBusTypes] = {"--", "RV", "PL", "SP", "SH", "RM", "WA", "FZ", "CV", "GT",
                                                  "RE", "EC", "SE", "MI", "MM", "DM", "RN", "GR", "CH", "PT", "CB",
-                                                 "ES", "GP", "DK", "CM", "PD", "LF", "RK", "SS", "EB", "BH"};
+                                                 "ES", "GP", "DK", "CM", "PD", "LF", "RK", "SS", "EB", "BH", "NL", "R2"};
+static_assert(kBusTypeTags[kBusTypes - 1] != nullptr, "a tag for every TYPE");
 inline int clampBusType(int t) { return t < 0 ? 0 : (t >= kBusTypes ? kBusTypes - 1 : t); }
 /// The word of TYPE `t`: REVERB (the 224), ECHO (the tape echo), else its name; OFF.
 inline const char* busWordOf(int t) {
@@ -2709,7 +2777,8 @@ inline const char* busTagOf(int t) { return kBusTypeTags[clampBusType(t)]; }
 /// Three letters a TYPE: the console's "RET REV", "SND DLY" (7 at most).
 constexpr const char* kBusTypeTag3[kBusTypes] = {"OFF", "REV", "PLT", "SPR", "SHM", "ROM", "WSH", "FRZ", "CNV", "GAT", "RVS",
                                                  "DLY", "SPC", "MIM", "MEM", "DM2", "RAN", "GRN", "CHO", "PLX", "CHR",
-                                                 "ESP", "GRM", "DRK", "CHM", "PAD", "LOF", "RNM", "SST", "ERB", "BLH"};
+                                                 "ESP", "GRM", "DRK", "CHM", "PAD", "LOF", "RNM", "SST", "ERB", "BLH", "NLN", "R25"};
+static_assert(kBusTypeTag3[kBusTypes - 1] != nullptr, "a word for every TYPE");
 inline const char* busTag3Of(int t) { return kBusTypeTag3[clampBusType(t)]; }
 /// The word of TYPE `t` in 7 letters at most: REVERB, ECHO (the tape echo), the
 /// TYPE's name (PLATE, GRAINS, SHIMMER), "SPACE" (SPACE EC), "MEMORY" (MEM MAN),
@@ -2915,6 +2984,7 @@ struct BusFx {
 	juno::Chorus chorus;
 	int famNow = -1;
 	float famGain = 1.f;
+	float offGain = 0.f;  // TYPE put on OFF: the return goes in 30 ms, then rest()
 	float quiet = 1e9f;  // GRAINS / CHORUS: seconds of silence in
 	bool awake = false;
 	float sr = 48000.f;
@@ -2937,9 +3007,17 @@ struct BusFx {
 		fx.follow(rate);
 		sr = rate > 1000.f ? rate : sr;
 	}
+	/// OFF: process() is still wanted, the return is going.
+	bool leaving() const { return offGain > 0.f; }
 	/// The bus does not run (OFF, a cable, an ORAGE): no tail. The family of
 	/// before (A REVERB, B ECHO) rests as it did.
 	void rest(int family, float dt) {
+		offGain = 0.f;
+		// Emptied, once: what rang would go on from here when the TYPE comes back.
+		if (fx.reverb.awake)
+			fx.reverb.flushNow();
+		if (fx.echo.engine == EC_ECHO ? fx.echo.awake : fx.echo.engAwake)
+			fx.echo.flushNow();
 		if (family == FAM_REVERB || fx.reverb.tail.engine != RV_OFF)
 			fx.reverb.rest();
 		if (family == FAM_ECHO || fx.echo.tailEngine != EC_OFF || fx.echo.space || fx.echo.mim || fx.echo.rain)
@@ -2971,11 +3049,17 @@ struct BusFx {
 	void process(const BusRef& b, float bpm, double beats, float l, float r, float& ol, float& orr) {
 		float dt = 1.f / sr;
 		int f = b.family();
-		if (busType(b) == 0) {  // OFF: no tail, nothing runs
-			rest(famNow < 0 ? f : famNow, dt);
-			ol = orr = 0.f;
-			return;
+		if (busType(b) == 0) {  // OFF: no tail, then nothing runs
+			offGain -= dt / 0.03f;
+			if (offGain <= 0.f) {
+				rest(famNow < 0 ? f : famNow, dt);
+				ol = orr = 0.f;
+				return;
+			}
+			l = r = 0.f;
 		}
+		else
+			offGain = offGain <= 0.f ? 1.f : std::min(1.f, offGain + dt / 0.03f);
 		if (famNow < 0)
 			famNow = f;
 		if (f != famNow) {
@@ -3025,9 +3109,9 @@ struct BusFx {
 				break;
 			}
 		}
-		if (famGain < 1.f) {
-			ol *= famGain;
-			orr *= famGain;
+		if (famGain < 1.f || offGain < 1.f) {
+			ol *= famGain * offGain;
+			orr *= famGain * offGain;
 		}
 		if (!std::isfinite(ol) || !std::isfinite(orr))
 			ol = orr = 0.f;

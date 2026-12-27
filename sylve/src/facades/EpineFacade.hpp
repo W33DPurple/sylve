@@ -66,6 +66,8 @@ struct EpineDisplay : widget::TransparentWidget {
 		core::PaintSig g;
 		if (module) {
 			const pushepine::Surface::Shown& s = module->surface_->front();
+			if (s.queued >= 0)
+				g.addBlink(system::getTime(), 0.5);  // the scene that waits
 			g.add(s.paintSig());
 		}
 		g.addInt(session::shownPage());
@@ -94,6 +96,8 @@ struct EpineDisplay : widget::TransparentWidget {
 			r->cell[0][0] = 1;
 			r->cell[0][10] = 3;
 			r->genStyle = GS_PSY;
+			for (int8_t& n : r->chainNext)
+				n = -1;
 			return r;
 		}();
 		const pushepine::Surface::Shown& s = module ? module->surface_->front() : *rest;
@@ -171,6 +175,19 @@ struct EpineDisplay : widget::TransparentWidget {
 		std::snprintf(b, sizeof(b), "ENERGY %d%%%s%s%s%s%s", static_cast<int>(std::lround(s.energy * 100.f)), s.autoStore ? "  \xC2\xB7  AUTO STORE" : "",
 		              s.rec ? "  \xC2\xB7  REC" : "", s.mod ? "  \xC2\xB7  MOD" : "", s.seqView ? "  \xC2\xB7  SEQ" : "", lenTxt);
 		textCut(vg, x, y0 + EG::kPadsH - 12.f, b, kFontSection, dim(), EG::kInfoW, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		// The scenes of the page shown (their clicks: addEditorScenes): the one that plays lit,
+		// the next one blinking, an empty one off; a chain says where it goes.
+		for (int b8 = 0; b8 < 8; b8++) {
+			const int i = session::buttonPattern(b8);
+			const bool now = s.sceneNow == i, blink = s.queued == i && std::fmod(system::getTime(), 0.5) < 0.25;
+			char word[12];
+			if (s.chainNext[i] >= 0)
+				std::snprintf(word, sizeof(word), "%s\xE2\x80\xBA%s", session::sceneTag(i), session::sceneTag(s.chainNext[i]));
+			else
+				std::snprintf(word, sizeof(word), "%s", session::sceneTag(i));
+			key(vg, EG::kSceneX + b8 * EG::kScenePitch, EG::kKeysY, EG::kSceneW, EG::kKeyH, now || blink, now ? eResin() : eResin(0.55f), word,
+			    std::strlen(word) > 3 ? kFontMin * 0.8f : kFontMin, !((s.used >> i) & 1));
+		}
 		// GEN: the eight styles of the page shown, MUTATE, DICE, the page.
 		int gp = module ? module->genPanelPage : 0;
 		int pages = (GS_COUNT + 7) / 8;
@@ -225,6 +242,14 @@ inline facade::EditorConfig epineEditor(Epine* module) {
 	pushepine::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
 	c.mods = &pushepine::modTable();
+	c.mod = s ? &s->mod : nullptr;  // (corr3) what plays on a cell, and its menu
+	c.modulated = [s](int ref, float& v) {  // a knob of the pad chosen: that pad's own target
+		if (!s)
+			return false;
+		if (ref >= pushepine::kEditPad && ref < pushepine::kEditPad + epine::K_COUNT)
+			ref = pushepine::knobModRef(s->front().sel, ref - pushepine::kEditPad);
+		return s->mod.shownModulated(ref, v);
+	};
 	c.withLive(s ? &s->liveSet : nullptr, module);
 	c.element[0] = eResin();
 	c.bg = cernes::rgb(cernes::kWell);
@@ -236,8 +261,18 @@ inline facade::EditorConfig epineEditor(Epine* module) {
 	c.liveInk = cernes::rgb(0xF0B0E0);
 	c.metrics.cellW = std::floor(((EG::kEditorW - 10.f) / EG::kEditorZoom - 14.f) / core::kEditCols);
 	c.metrics.gapX = 16.f;
-	c.build = [](core::EditorTable& t) { pushepine::editorBuild(t); };
-	c.key = []() { return 1u; };
+	c.build = [s](core::EditorTable& t) {
+		if (!s)
+			return pushepine::editorBuild(t);
+		const pushepine::Surface::Shown& f = s->front();
+		pushepine::editorBuild(t, f.sel, f.fam[f.sel]);
+	};
+	c.key = [s]() -> uint32_t {  // (corr3) the pad chosen, its family: the names and the targets of its knobs
+		if (!s)
+			return 1u;
+		const pushepine::Surface::Shown& f = s->front();
+		return 2u + static_cast<uint32_t>(f.sel) * 256u + static_cast<uint32_t>(f.fam[f.sel] + 1);
+	};
 	c.familyList = [](const core::EditCell& cell) { return cell.t.ref == pushepine::kEditFamily ? epine::kFamTable.list() : core::families::List(); };  // (familles)
 	c.format = [](const core::EditCell& cell, float v, char* out, size_t size) {
 		int id = cell.t.ref;
@@ -260,6 +295,18 @@ inline facade::EditorConfig epineEditor(Epine* module) {
 			std::snprintf(out, size, "%s", epine::kGenNames[n < 0 ? 0 : (n >= epine::GS_COUNT ? epine::GS_COUNT - 1 : n)]);
 		else if (id >= pushepine::kEditPad && id < pushepine::kEditPad + epine::K_COUNT)
 			epine::knobText(id - pushepine::kEditPad, v, out, size);
+		else if (id >= pushepine::kEditLayer && id < pushepine::kEditLayer + pushepine::LC_COUNT)  // (corr3) all as on the Push
+			pushepine::layerValueText(id - pushepine::kEditLayer, v, out, size);
+		else if (id >= pushepine::kEditBurst && id < pushepine::kEditBurst + pushepine::BU_COUNT)
+			pushepine::burstValueText(id - pushepine::kEditBurst, n, out, size);
+		else if (id == pushepine::kEditSmpLen)
+			std::snprintf(out, size, "%.2fs", static_cast<double>(v));
+		else if (id == pushepine::kEditFEnv)
+			std::snprintf(out, size, "%+d%%", static_cast<int>(std::lround(v * 100.f)));
+		else if (id == pushepine::kEditSmpSrc)
+			std::snprintf(out, size, "%s", epine::kSmpSourceNames[n < 0 ? 0 : (n >= epine::kSmpSources ? epine::kSmpSources - 1 : n)]);
+		else if (id == pushepine::kEditFModel)
+			std::snprintf(out, size, "%s", n > 0 ? core::ownFilterName(n) : "ORIG");
 		else if (id >= 0 && id < epine::P_COUNT)
 			epine::valueText(id, v, out, size);
 		else
@@ -338,6 +385,21 @@ struct EpineWidget : ModuleWidget {
 				};
 				addChild(h);
 			}
+		for (int i = 0; i < epine::kSteps; i++) {  // (corr3) the lane of the pad's row: a click writes a step, or clears it
+			EpineHit* h = new EpineHit;
+			const float cw = EG::kInfoW / 16.f;
+			h->box.pos = Vec(EG::kInfoX + i * cw, EG::kPadsY + 92.f - 8.f);
+			h->box.size = Vec(cw, 16.f);
+			h->click = [module, i]() {
+				if (!module)
+					return;
+				const pushepine::Surface::Shown& s = module->surface_->front();
+				const int st = s.seqWin + i;
+				if (st < s.seqLen)
+					module->askStep.store(epine::rowOf(s.sel) * epine::kStepsMax + st, std::memory_order_release);
+			};
+			addChild(h);
+		}
 		for (int g = 0; g < EG::kGenKeys; g++) {
 			EpineHit* h = new EpineHit;
 			h->box.pos = Vec(EG::kGenX + g * EG::kGenPitch, EG::kGenY);

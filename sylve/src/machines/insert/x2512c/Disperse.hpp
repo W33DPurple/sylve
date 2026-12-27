@@ -18,6 +18,7 @@ struct DisperseFx {
 	int whole = 0;
 	bool start = true;
 	int tick = 0;
+	float amountOf = -1.f, stages = 0.f;  // the last AMOUNT worked out
 	Knobs<6> k;
 	struct Side {
 		float z1[kStages] = {}, z2[kStages] = {}, c1 = 0.f, c2 = 0.f, last = 0.f, dc = 0.f;
@@ -55,7 +56,11 @@ struct DisperseFx {
 		}
 		// A stage is there or not: between the two it would dig a notch, so one at a time comes
 		// in or goes, 2 ms each.
-		const int want = static_cast<int>(std::lround(static_cast<float>(kStages) * std::pow(k[1], 1.4f)));
+		if (k[1] != amountOf) {
+			amountOf = k[1];
+			stages = static_cast<float>(kStages) * std::pow(k[1], 1.4f);
+		}
+		const int want = static_cast<int>(std::lround(stages));
 		if (start) {
 			whole = want;
 			start = false;

@@ -1123,6 +1123,16 @@ constexpr int kPageParams[kPagesAll][8] = {
 	{P_DRIVEX, P_DRIVEX + 1, -1, -1, -1, -1, -1, -1},  // (lot2012 drive) FILT DRIVE
 };
 #undef ONDE_OSC_PAGES
+/// (lot 7) The four envelopes, a page each, for the machines that are ONDE alone (ATELIER, LISIERE): AMP opens on
+/// ENV 1 (the loudness), then ENV 2 (the filters), ENV 3 and ENV 4 (MATRIX). The settings of "ENV 1 2", "ENV 3" and
+/// "ENV 4" above, all of them, with the level and what ENV 2 does to the filters.
+constexpr int kEnvPageParams[kEnvsAll][8] = {
+	{envP(0, 0), envP(0, 1), envP(0, 2), envP(0, 3), P_CRV1, P_VELAMP, P_LEVEL, -1},
+	{envP(1, 0), envP(1, 1), envP(1, 2), envP(1, 3), P_CRV2, filtP(0, FP_ENVAMT), filtP(1, FP_ENVAMT), -1},
+	{envP(2, 0), envP(2, 1), envP(2, 2), envP(2, 3), P_CRV3, P_ENVMODE, -1, -1},
+	{envP(3, 0), envP(3, 1), envP(3, 2), envP(3, 3), P_CRV4, P_E4VEL, P_ENVMODE + 1, -1},
+};
+constexpr const char* kEnvPageNames[kEnvsAll] = {"AMP ENV", "FILTER ENV", "MOD ENV 3", "MOD ENV 4"};
 /// The first page: the eight that shape it most.
 constexpr int kFirst[8] = {oscP(0, OP_TABLE), oscP(0, OP_POS), oscP(0, OP_WARPAMT), oscP(0, OP_UNISON), oscP(0, OP_DETUNE),
                            filtP(0, FP_CUTOFF), filtP(0, FP_RESO), P_M1};

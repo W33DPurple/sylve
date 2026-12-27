@@ -75,6 +75,12 @@ struct ClipStep {
 	uint8_t cond = CC_ALWAYS;
 	int8_t micro = 0;             // 1/24 of a step, - early
 	uint8_t ratch = 1;            // 1..4
+	// (souris) A step edited in the application's grid (StepClip::edit): the step it comes from in the
+	// sequence as it is (-1 = a new one) and what was changed of it. All the rest of that step stays
+	// (its locks, its envelope, its ornaments).
+	enum Touch : uint16_t { T_NOTE = 1, T_VEL = 2, T_GATE = 4, T_ACCENT = 8, T_SLIDE = 16, T_PROB = 32, T_COND = 64, T_MICRO = 128, T_RATCH = 256 };
+	int16_t from = -1;
+	uint16_t touch = 0;
 	int lowest() const {
 		int v = 128;
 		for (int i = 0; i < count; i++)
@@ -110,6 +116,16 @@ struct StepClip {
 	char source[12] = {};    // "RACINE"
 	char division[8] = {};   // "1/16"
 	int64_t sourceId = -1;   // the module copied from
+	const void* scale = nullptr;  // (relecture) RACINE, SPORE: the scale and the root it was copied in
+	int root = -1;                // (pasted in the same ones, a note out of the scale stays itself)
+	// (souris) The grid of the application: a copy asked with it gives an empty sequence too and lets the
+	// Push's gestures alone; a paste with it changes the steps edited only (ClipStep::from, touch).
+	bool edit = false;
+	bool sets(const ClipStep& s, int what) const { return !edit || s.from < 0 || (s.touch & what) != 0; }
+	/// Step `i`, past the end of the sequence as it was (`len` steps) and back inside: what it had, had not been cleared.
+	bool back(int i, int len) const { return edit && i >= len && i < length && step[i].from == i && !step[i].touch; }
+	/// The step of the sequence as it was that `s` starts from, -1 = a new step.
+	int base(const ClipStep& s, int steps) const { return edit && s.from >= 0 && s.from < steps ? s.from : -1; }
 	bool empty() const { return length <= 0; }
 	int notes() const {
 		int n = 0;
@@ -123,6 +139,9 @@ struct StepClip {
 		length = 0;
 		source[0] = division[0] = 0;
 		sourceId = -1;
+		scale = nullptr;
+		root = -1;
+		edit = false;
 	}
 };
 

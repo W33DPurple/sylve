@@ -184,8 +184,8 @@ void sporeStepMenu(RM* m, int st, int* copied) {
 	const pushspore::Shown& sh = m->surface_->shown;
 	uint32_t v = sh.steps[st].load(std::memory_order_relaxed), more = sh.stepMore[st].load(std::memory_order_relaxed);
 	int kind = static_cast<int>(v & 3), degree = static_cast<int>(v >> 8) - 64;
-	int vel = static_cast<int>(more & 127), prob = static_cast<int>((more >> 7) & 127), cond = static_cast<int>((more >> 14) & 31);
-	int ratch = static_cast<int>((more >> 19) & 7), octave = static_cast<int>((more >> 22) & 7) - 2;
+	int vel = static_cast<int>(more & 127), prob = static_cast<int>((more >> 7) & 127), cond = static_cast<int>((more >> 14) & 63);
+	int ratch = static_cast<int>((more >> 20) & 7), octave = static_cast<int>((more >> 23) & 7) - 2;
 	int size = std::max(1, sh.scaleSize.load(std::memory_order_relaxed));
 	char title[48], semis[8];
 	noteText(sh.stepSemi[st].load(std::memory_order_relaxed), semis, sizeof(semis));
@@ -277,7 +277,17 @@ void sporeDemo(int i, uint32_t& v, int& semi, int& reg, int& vel) {
 	vel = k % 4 == 0 ? 120 : k % 2 ? 70 : 96;
 }
 
+#ifdef PUSHRACK_APP
+struct SporeScreen : widget::OpaqueWidget, appcore::StepMenu, appcore::Spots {
+	bool spot(const char* word, math::Rect& out) override {
+		const int st = numbered(word, "#note") - 1;  // "#note 5": the step 5, if it holds a note
+		const int i = (st >= 0 && st < spore::kSteps && m && int(m->surface_->shown.steps[st].load(std::memory_order_relaxed) & 3) == spore::ST_NOTE ? st + 1 : numbered(word, "#step")) - 1 - base;
+		return i >= 0 && i < 16 * rows && place(this, math::Rect(cellOrigin(i), Vec(RG::kCellW, RG::cellH(rows))), out);
+	}
+	void appStepMenu(int st) override { sporeStepMenu(m, st, &copied); }
+#else
 struct SporeScreen : widget::OpaqueWidget {
+#endif
 	facade::FbCache cache{0.f};
 	RM* m = nullptr;
 	int hover = -1;
@@ -413,7 +423,7 @@ struct SporeScreen : widget::OpaqueWidget {
 			if (kind == spore::ST_NOTE) {
 				char nn[8];
 				noteText(s->stepSemi[hv].load(r), nn, sizeof(nn));
-				int prob = static_cast<int>((more >> 7) & 127), cond = static_cast<int>((more >> 14) & 31), ratch = static_cast<int>((more >> 19) & 7);
+				int prob = static_cast<int>((more >> 7) & 127), cond = static_cast<int>((more >> 14) & 63), ratch = static_cast<int>((more >> 20) & 7);
 				std::string t = string::f("STEP %d  \xC2\xB7  %s  \xC2\xB7  VEL %d", hv + 1, nn, static_cast<int>(more & 127));
 				if (prob < 100)
 					t += string::f("  \xC2\xB7  %d %%", prob);
@@ -535,8 +545,9 @@ struct SporeKeys : widget::Widget {
 			for (int a : kPlayActions)
 				g.addInt(l.actionState(a));
 			g.addInt(l.actionState(pushspore::PA_OCT_UP));
+			if (s.pendingScene.load() >= 0)  // (corr3) it blinks only while one waits
+				g.addBlink(system::getTime(), 0.5);
 		}
-		g.addBlink(system::getTime(), 0.5);
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
 		Widget::step();
@@ -821,13 +832,13 @@ const facade::EditorButton kSporeButtons[] = {
 	{"MUTATE", "MUTATE the pattern (New)", pushspore::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
 	{"DICE", "Another seed for MUTATE", pushspore::PA_DICE, facade::EB_BUTTON, -1, 0, false},
 	{"ANCHOR", "MUTATE: back to the anchor, the line before the variations (Delete + New)", pushspore::PA_ANCHOR, facade::EB_BUTTON, -1, 0, false},
-	{"GEN", "GEN: a new bass line by the GEN settings, SEQ:GEN (Shift + New)", pushspore::PA_GEN, facade::EB_BUTTON, -1, 0, false},
+	{"GEN", "GEN: a new line by the GEN settings, SEQ:GEN (Shift + New)", pushspore::PA_GEN, facade::EB_BUTTON, -1, 0, false},
 	{"x2", "The pattern twice (Double)", pushspore::PA_DOUBLE, facade::EB_BUTTON, -1, 0, false},
 	{"QUANT", "Micro-timing back on the grid (Quantize)", pushspore::PA_QUANTIZE, facade::EB_BUTTON, -1, 0, false},
 	// (2026-11-20, CERNES) LATCH, ROLL, SEQ, ACCENT and OCT - + left the bar: they
 	// are keys under the pattern screen (PLAY, OCTAVE), and the bar's words were cut.
 	{"LINES", "The 24 typical lines (PATTERNS)", RM_LINES, facade::EB_MENU, -1, 0, false},
-	{"PATCH", "The 48 factory patches (Browse)", RM_PATCH, facade::EB_MENU, -1, 0, false},
+	{"PATCH", "The factory patches (Browse): the sound, Shift + click = with its line", RM_PATCH, facade::EB_MENU, -1, 0, false},
 	{"USER", "Your bank: save, load (User)", RM_USER, facade::EB_MENU, -1, 0, false},
 	// PAS: what the row of PATTERNS does.
 	{"STOP", "The line stops, back to the pattern (STOP)", pushspore::PA_LINE_STOP, facade::EB_BUTTON, core::TAB_PAS, 0, false},
@@ -836,7 +847,7 @@ const facade::EditorButton kSporeButtons[] = {
 	{"SYNC", "A line lands on the bar / the beat (SYNC)", pushspore::PA_SYNC, facade::EB_TOGGLE, core::TAB_PAS, 0, false},
 	{"LINES", "The 24 typical lines", RM_LINES, facade::EB_MENU, core::TAB_PAS, 0, false},
 	// PAS 2/2: GEN, the bass line generator.
-	{"GEN", "GEN: a new bass line by the settings below (Shift + New)", pushspore::PA_GEN, facade::EB_BUTTON, core::TAB_PAS, 0, false},
+	{"GEN", "GEN: a new line by the settings below (Shift + New)", pushspore::PA_GEN, facade::EB_BUTTON, core::TAB_PAS, 0, false},
 	{"STYLE", "GEN: a style, and a new line in it (Shift + New + a pad of the bottom row)", RM_GENSTYLE, facade::EB_MENU, core::TAB_PAS, 0, false},
 	{"MUT KIND", "MUTATE of one kind: notes, rhythm, accents and slides, fill, octaves (Shift + New + a pad of row 2)", RM_MUTKIND, facade::EB_MENU, core::TAB_PAS, 0, false},
 	// + SOUND: FAM INIT of the sound shown.
@@ -914,7 +925,7 @@ facade::EditorConfig sporeEditor(RM* module) {
 		else if (ref >= pushspore::kSubXRef && ref < pushspore::kSubXRef + 2 * spore::SX_COUNT)  // (2026-11-13) SUB+
 			spore::subXText((ref - pushspore::kSubXRef) % spore::SX_COUNT, v, out, size);
 		else if (ref == pushspore::kLayerRef)  // (2026-11-13) LAYER: MORPH, STACK
-			std::snprintf(out, size, "%s", spore::kLayerNames[v >= 0.5f ? 1 : 0]);
+			std::snprintf(out, size, "%s", spore::kLayerNames[spore::clampi(static_cast<int>(std::lround(v)), 0, spore::kLayerModes - 1)]);
 		else if (pushspore::yIsTable(pushspore::yIndex(ref))) {  // (fm_wt) FACTORY, or the slot and its file
 			const int src = static_cast<int>(std::lround(std::max(0.f, v)));
 			if (src > 0 && shelf)
@@ -956,7 +967,7 @@ facade::EditorConfig sporeEditor(RM* module) {
 				const spore::FactoryPatch& p = spore::factory().p[i];
 				menu->addChild(createCheckMenuItem(std::string(p.name) + "  (" + p.style + ")", "",
 				                                   [link, i]() { return link->actionState(pushspore::PA_PATCH) == i; },
-				                                   [link, i]() { link->act(pushspore::PA_PATCH, i); }));
+				                                   [link, i]() { link->act(pushspore::PA_PATCH, i | (APP->window->getMods() & GLFW_MOD_SHIFT ? pushspore::Surface::kPickLine : 0)); }));
 			}
 		}
 		else if (id == RM_GENSTYLE) {
@@ -986,8 +997,8 @@ facade::EditorConfig sporeEditor(RM* module) {
 }
 
 const facade::Help kSporeHelp = {
-	"SPORE: the bass machine for the Push. A SUB (a clean sine, its phase reset at each note) and a BODY of nineteen families "
-	"(eight characters and eleven oscillators: CZ phase distortion, Easel west coast, 2600 cross mod...) through fourteen filters, two sounds A and B with an LFO each, the touch strip morphs from one to the other.",
+	"SPORE: the machine of leads that scream, for the Push. A BODY of many families "
+	"(CMOS, SYNTHI, FM, chaos, chips...) with its CRY and its DIRT, through many filters, a SUB under it; row 8 of the pads held = SCREECH, DIVE, SIREN and the others; two sounds A and B with an LFO each, the touch strip morphs from one to the other.",
 	"No cable needed: heard through Push Core. V/OCT and GATE (or a Chords next door) play it; SC IN ducks it.",
 	{
 		"In / Out = edit A / B; strip = the dose A<>B. (Lit = the one edited, named on the display: A:REESE; the header says the dose, "
@@ -1062,7 +1073,7 @@ const facade::Help kSporeHelp = {
 		"Device: SOURCE (2/2 = SUB), FILTER, AMP, FX (echo, glue, duck), MOD (LFO, pressure), SEQ, MACHINE, + = SOUND (the families "
 		"on the pads, row 6 the filter; Shift held = their second page: CZ PD, EASEL, X-MOD and the filters JUPITER to BANDPASS), as tabs on "
 		"the row above the pads; Device again = the next sub-page. Hold a step + turn = its lock (Delete too = unlock). "
-		"Add Effect = FX. Browse: 56 factory patches, seven pages by style, User in Browse = your own; User = save what you edit (USER 01...).",
+		"Add Effect = FX. Browse: the factory patches, in pages by style, User in Browse = your own; User = save what you edit (USER 01...).",
 		"THE PANEL (CERNES, 72 HP). Top left, the pattern screen: 64 steps as discs (of 128: the half of the Push's page) (the bigger, the louder; red / amber / yellow = under / in / "
 		"above the root's octave), each note named, a tie a bar, a slide a yellow glide to the next step, a white dot = locks; only the rows the "
 		"length needs. Its first line: the pattern (or the line) that plays, the view, the sound; at the right the step under the mouse (note, "
@@ -1206,14 +1217,14 @@ struct SporeWidget : ModuleWidget {
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [link]() { return link->follow.load(); },
 		                                  [link](bool on) { link->follow.store(on); }));
 		// A click loads the patch, as Browse does on the Push (on the audio
-		// thread: Spore::menuPatch), its line into the pattern edited; Undo
+		// thread: Spore::menuPatch), its line with Shift or into an empty pattern; Undo
 		// on the Push takes it back.
 		menu->addChild(createSubmenuItem("Factory patch", "", [m](ui::Menu* sub) {
 			for (int i = 0; i < spore::factory().count; i++) {
 				const spore::FactoryPatch& p = spore::factory().p[i];
 				sub->addChild(createCheckMenuItem(std::string(p.name) + "  (" + p.style + ")", "",
 				                                  [m, i]() { return m->surface_->sound == i; },
-				                                  [m, i]() { m->menuPatch.store(i, std::memory_order_release); }));
+				                                  [m, i]() { m->menuPatch.store(i | (APP->window->getMods() & GLFW_MOD_SHIFT ? pushspore::Surface::kPickLine : 0), std::memory_order_release); }));
 			}
 		}));
 		facade::addLiveMenu(menu, &m->surface_->liveSet, &pushspore::jackTable(), m);

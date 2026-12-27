@@ -1,0 +1,46 @@
+#! duree 170
+# GRAINE : une boucle coupée par Mute puis remise s'entend de nouveau.
+accueil 0
+bulle 0
+neuve
+bpm 140
+gen Foret TECHNO 3
+ajouter Graine
+choisir Graine
+haut Graine
+lecture 1
+mesures 1
+clic "MACHINE"
+clic "RESAMP"
+mesures 7
+onglet 1 1
+enc 2 3
+ecran pad
+Note
+clic "PLAY"
+mesures 3
+son
+mesures 2
+son
+attendu son Graine -40 6
+dire VERDICT
+Track
+attendre 100
++Mute
+bas 0
+-Mute
+mesures 2
+son
+mesures 1
+son
+ecran mute
+attendu son Graine -130 -50
++Mute
+bas 0
+-Mute
+mesures 2
+son
+mesures 2
+son
+ecran remis
+attendu son Graine -40 6

@@ -266,6 +266,21 @@ void Arrangement::loopChanged(Source s) {
 	played_.loop = f.loop, played_.loopA = f.loopA, played_.loopB = f.loopB;
 	publish();
 }
+void Arrangement::wipe() {
+	wiped_ = take.s;
+	take.clear(), refresh();
+}
+bool Arrangement::unwipe() {
+	if (wiped_.empty() || (!take.s.empty() && take.s.bar != wiped_.bar)) return false;
+	const arr::Clip since = take.s.copy(0, take.s.len, [](const arr::Lane&) { return true; });
+	const int32_t at = wiped_.ceilBar(wiped_.len);
+	take.s = std::move(wiped_), wiped_ = arr::Song();
+	take.s.append(since);
+	take.zero -= at;  // the clock goes on where it is
+	take.trim(T().bpm.load());
+	refresh();
+	return true;
+}
 bool Arrangement::undo(bool redo) {
 	auto &a = redo ? redo_ : undo_, &b = redo ? undo_ : redo_;
 	if (a.empty()) return false;
@@ -321,7 +336,7 @@ void Arrangement::load(json_t* rootJ) {
 	const uint32_t serial = take.serial + 1;
 	take = arr::Take(), take.serial = serial;
 	song = played_ = arr::Song();
-	undo_.clear(), redo_.clear();
+	undo_.clear(), redo_.clear(), wiped_ = arr::Song();
 	if (json_t* j = json_object_get(rootJ, "arrangement")) song = songFrom(j);
 	if (json_t* j = json_object_get(rootJ, "arrangementTake")) take.s = songFrom(j);
 	keep_ = !json_is_false(json_object_get(rootJ, "arrangementKeep"));

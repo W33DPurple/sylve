@@ -32,6 +32,8 @@
 #include "qpas/Qpas.hpp"
 #include "spaceecho/SpaceEcho.hpp"
 #include "../clairiere/Strip.hpp"  // the isolator of Core's console: KILL LO / MID / HI
+#include "OldBar.hpp"  // (lot 6, effets) the bar before, under a kill
+#include "../insert/sons3/Spectral.hpp"  // (lot 6, effets) FREEZE at SPECTRUM
 #include "Risers2.hpp"  // (SONS4) SHEPARD, WHOOSH, SIREN
 
 #include <cstring>  // (corr console, A7) memset
@@ -170,6 +172,13 @@ struct Chain {
 	clairiere::Isolator iso;
 	int isoCount = 0;
 	float isoFade = 0.f;  // 0 = dry (not run), 1 = the isolator
+	OldBar old;  // (lot 6, effets) KL / KM / KH Old
+	int oldTaken = 0;  // the Old whose length it holds
+	// (lot 6, effets) FREEZE at SPECTRUM: the insert SPECTRAL's engine, held; its share, its release.
+	std::unique_ptr<sons3::Spectral> spec;
+	bool specFrz = false, specOn = false, lexOn = true;
+	float specDose = 0.f, specRel = 0.f;
+	OnePole specTone[2][2];
 	Svf close1[2], close2[2];
 	OnePole monoLp;
 	Glide pumpGain, gapGain, gateGain, silenceGain;
@@ -195,6 +204,9 @@ struct Chain {
 		bool rev = false;
 		double sliceLen = 0.0, fadeDir = 1.0;
 		float stutG = 1.f;  // (corr2 console, A16) STUTTER's level as its slices shorten, glided
+		// Another repeat takes over: the dose heard last, what is left of it, the old one going out.
+		float last = 0.f, carry = 0.f;
+		bool leaving = false;
 	} rep;
 	Noise shuf{0x5EED1E5u};  // (reana3) the draws of SHUFFLE
 	double gaterDue = 0.0;
@@ -394,6 +406,9 @@ struct Chain {
 #ifndef ORAGE_DUB_TRIM
 #define ORAGE_DUB_TRIM 0.8f  // DUB +3.0 dB
 #endif
+#ifndef ORAGE_SPEC_TRIM
+#define ORAGE_SPEC_TRIM 0.9f  // (lot 6, effets) FREEZE at SPECTRUM: 3.0 dB under what plays, held still (the hall of 1/8: 5.7 under at 3 s, 9.8 at 6 s)
+#endif
 #ifndef ORAGE_FRZ_TRIM
 #define ORAGE_FRZ_TRIM 0.85f  // FREEZE +2.1 dB
 #endif
@@ -431,6 +446,7 @@ struct Chain {
 		shm = std::make_unique<lex224::Engine>();
 		wash = std::make_unique<lex224::Engine>();
 		room = std::make_unique<lex224::Engine>();
+		spec = std::make_unique<sons3::Spectral>();
 		setSampleRate(48000.f);
 	}
 
@@ -465,6 +481,8 @@ struct Chain {
 			springs[i]->configure(re201::kSpringTime[i], sr, 0x1234567u + 0x1111111u * i);
 		for (lex224::Engine* e : {rvb.get(), frz.get(), shm.get(), wash.get(), room.get()})
 			e->setSampleRate(sr);
+		old.setSampleRate(sr);
+		spec->setSampleRate(sr);
 		int64_t n = 1;
 		while (n < static_cast<int64_t>(8.f * sr))
 			n <<= 1;
@@ -509,6 +527,7 @@ struct Chain {
 	void empty() {
 		reset();
 		isoFade = 0.f;
+		old.reset();
 		rollAmount = 0.f;
 		colorOn = false;  // COLOR's filter starts clean too
 		for (SpaceTail& t : tail)
@@ -518,7 +537,17 @@ struct Chain {
 	float k(int effect, int control) const { return knob ? knob[fxParam(effect, control)] : kFx[effect].p[control].def; }
 	int ks(int effect, int control) const { return static_cast<int>(core::fast::lroundExact(k(effect, control))); }
 	float g(int id) const { return knob ? knob[id] : paramRange(id).def; }
-	float level(int family) const { return famOn[family] ? g(G_LEVEL + family) : 0.f; }
+	float famLev[kFamilies] = {};  // the level heard: over 5 ms to the one asked (a family muted, in solo, dosed on the pads)
+	bool famLevSet = false;        // false: the chain was a wire, no glide
+	float level(int family) {
+		const float to = famOn[family] ? g(G_LEVEL + family) : 0.f;
+		float& v = famLev[family];
+		if (v != to) {
+			const float step = 200.f / sr;
+			v = v < to ? std::min(to, v + step) : std::max(to, v - step);
+		}
+		return v;
+	}
 	bool sendOnly() const { return !noSend && g(G_SEND) > 0.5f; }
 
 	/// Something is running: the chain must process (otherwise it is a wire).
@@ -535,7 +564,11 @@ struct Chain {
 
 	/// The input of the repeat stage when the chain is a wire, so that REVERSE
 	/// finds the last beat the moment it is pressed.
-	void idle(float l, float r) { writeRing(l, r); }
+	void idle(float l, float r) {
+		famLevSet = false;
+		writeRing(l, r);
+		old.idle(l, r);
+	}
 	void writeRing(float l, float r) {
 		ringL[static_cast<size_t>(w & ringMask)] = l;
 		ringR[static_cast<size_t>(w & ringMask)] = r;
@@ -612,6 +645,11 @@ struct Chain {
 	// =========================================================================
 	void process(float& l, float& r, const Clock& c) {
 		float inL = l, inR = r;
+		if (!famLevSet) {
+			for (int f = 0; f < kFamilies; f++)
+				famLev[f] = famOn[f] ? g(G_LEVEL + f) : 0.f;
+			famLevSet = true;
+		}
 		colorStage(l, r);
 		int order = clampi(static_cast<int>(core::fast::lroundExact(g(G_ORDER))), 0, kOrders - 1);
 		for (int s = 0; s < kFamilies; s++) {
@@ -735,7 +773,25 @@ struct Chain {
 			case E_DRIVE: drive[0].reset(); drive[1].reset(); agDrive.reset(); driveDc[0].reset(); driveDc[1].reset(); break;
 			case E_FUZZ: fuzz[0].reset(); fuzz[1].reset(); agFuzz.prime(); wetIn[E_FUZZ] = 0.f; break;
 			case E_GLITCH: glitch->reset(); armGlitch(); break;
-			case E_WOW: wow[0].clear(); wow[1].clear(); break;
+			case E_WOW:  // read 8 ms back: the lines begin with what has just played (the ring), not with a hole
+				for (int ch = 0; ch < 2; ch++) {
+					const std::vector<float>& ring = ch ? ringR : ringL;
+					DryAlign& dry = alignWow[ch];
+					const bool fresh = !dry.live;
+					if (fresh) {
+						dry.live = true;
+						dry.mix = 0.f;
+					}
+					for (int n = static_cast<int>(0.014f * sr); n > 1; n--) {
+						const float x = ring[static_cast<size_t>((w - n) & ringMask)];
+						wow[ch].push(x);
+						if (fresh) {
+							dry.buf[static_cast<size_t>(dry.w)] = x;
+							dry.w = (dry.w + 1) & dry.mask;
+						}
+					}
+				}
+				break;
 			case E_TAPESTOP: stopRead = static_cast<double>(stopW); stopT = 0.f; break;
 			case E_RADIO: radio[0].reset(); radio[1].reset(); agRadio.reset(); keepRadio.reset(); break;
 			case E_REVERB: rvb->reset(); tail[0] = SpaceTail(); break;
@@ -749,7 +805,15 @@ struct Chain {
 				tail[1] = SpaceTail();
 				break;
 			case E_DUB: dub->reset(); dubEnv = 0.f; tail[2] = SpaceTail(); break;
-			case E_FREEZE: frz->reset(); tail[3] = SpaceTail(); break;
+			case E_FREEZE:
+				frz->reset();
+				tail[3] = SpaceTail();
+				specFrz = ks(E_FREEZE, 0) == 3;  // (lot 6, effets)
+				lexOn = !specFrz;
+				specOn = false;
+				if (specFrz)
+					specStart();
+				break;
 			case E_SHIMMER: shm->reset(); shifter.reset(); shmFb = 0.f; shmEnv = 0.f; tail[4] = SpaceTail(); break;
 			case E_SPRING:
 				for (auto& s : springs)
@@ -1001,6 +1065,7 @@ struct Chain {
 			for (int e = E_KILLLO; e <= E_GAP; e++)
 				running[e] = false;
 			isoFade = 0.f;
+			old.idle(l, r);
 			return;
 		}
 		bool kl = engage(E_KILLLO), km = engage(E_KILLMID), kh = engage(E_KILLHI);
@@ -1010,10 +1075,28 @@ struct Chain {
 			isoCount = 0;
 		}
 		isoFade = killing ? std::min(1.f, isoFade + 1.f / (0.01f * sr)) : std::max(0.f, isoFade - 1.f / (0.01f * sr));
+		// (lot 6, effets) A band cut with Old on: the bar before is held (the first band says how long).
+		int oldBars = 0;
+		for (int b = 0; b < 3 && !oldBars; b++)
+			if (running[E_KILLLO + b])
+				oldBars = ks(E_KILLLO + b, 1);
+		// Another length asked while one is held: the old one goes out (7 ms), then it is taken.
+		const bool other = old.held && oldBars > 0 && oldBars != oldTaken;
+		if (oldBars > 0 && (!old.held || (other && old.give[0] < 0.01f && old.give[1] < 0.01f && old.give[2] < 0.01f))) {
+			oldTaken = oldBars;
+			old.hold(static_cast<double>(1 << (clampi(oldBars, 1, 3) - 1)) * core::meter::current().ticksPerBar() * c.spt);
+			isoCount = 0;
+		}
+		else if (isoFade <= 0.f)
+			old.held = false;
+		float ol, orr;
+		old.step(l, r, ol, orr);
 		if (isoFade > 0.f) {
 			if (isoCount-- <= 0) {
 				isoCount = 32;
 				iso.set(expMap(k(E_KILLLO, 0), 60.f, 600.f), expMap(k(E_KILLHI, 0), 1500.f, 10000.f), sr);
+				if (old.held)
+					old.iso.set(expMap(k(E_KILLLO, 0), 60.f, 600.f), expMap(k(E_KILLHI, 0), 1500.f, 10000.f), sr);
 			}
 			// What is left of each band (1 = all of it, 0 = killed).
 			const float left[3] = {1.f - clampf(lv * amount[E_KILLLO] * k(E_KILLLO, 3), 0.f, 1.f),
@@ -1022,6 +1105,12 @@ struct Chain {
 			float il = iso.process(0, l, left), ir = iso.process(1, r, left);
 			l += isoFade * (il - l);
 			r += isoFade * (ir - r);
+			if (old.held) {
+				for (int b = 0; b < 3; b++)
+					old.give[b] += ((ks(E_KILLLO + b, 1) > 0 && (oldBars <= 0 || oldBars == oldTaken) ? (1.f - left[b]) * old.worn(k(E_KILLLO + b, 2)) : 0.f) - old.give[b]) * std::min(1.f, 1.f / (0.0015f * sr));
+				l += isoFade * old.iso.process(0, ol, old.give);
+				r += isoFade * old.iso.process(1, orr, old.give);
+			}
 		}
 		if (engage(E_CLOSE)) {
 			float a = amount[E_CLOSE];
@@ -1149,14 +1238,33 @@ struct Chain {
 	/// Is the grid of the repeat at this tick? The rates of a sixteenth and a
 	/// thirty-second follow the swing; a stutter counts from where it started.
 	bool repeatDue(int owner, int64_t tick, float swing, int rate, bool swing8 = false) const {
-		if (owner == E_STUTTER && rep.playing)
+		const bool on = rep.playing && rep.owner == owner;
+		if (owner == E_STUTTER && on)
 			return (tick - rep.startTick) % rate == 0;
-		if (swing8 && swing > 0.f && (rate == 2 * kStep || rate == kStep || rate == kStep / 2))
-			return eighthsDue(tick, swing, rate);
+		if (owner == E_HALF)  // on the next beat, not the next bar (a pad lit and mute); then its own length
+			return on ? (tick - rep.startTick) % rate == 0 : tick % kPPQN == 0;
 		if (rate == 36)  // (lot2012 mesure) a dotted beat, counted from the rack's bar line
 			return core::meter::tickInBar(tick) % rate == 0;
+		return placeDue(tick, swing, rate, swing8);
+	}
+	/// A place of the grid, with Core's swing in sixteenths or in eighths.
+	static bool placeDue(int64_t tick, float swing, int rate, bool swing8) {
+		if (swing8 && swing > 0.f && (rate == 2 * kStep || rate == kStep || rate == kStep / 2))
+			return eighthsDue(tick, swing, rate);
 		return gridDue(tick, swing, rate);
 	}
+	/// Where the place due at `tick` stands without that swing (eighths).
+	static int64_t eighthsHome(int64_t tick, float swing) {
+		const int64_t six = tick / kStep;
+		if (static_cast<int>(tick % kStep) == eighthsLate(six, swing))
+			return six * kStep;
+		for (int64_t s = six - 1; s <= six; s++)
+			if (s >= 0 && tick == (s * kStep + eighthsLate(s, swing) + (s + 1) * kStep + eighthsLate(s + 1, swing)) / 2)
+				return s * kStep + kStep / 2;
+		return tick;
+	}
+	/// The four RPT and Repeat's roll: one slice, said at another rate.
+	static bool sameSlice(int owner) { return owner < 0 || (owner >= E_RPT4 && owner <= E_RPT32); }
 	/// (lot2012 orage2) Core's swing in eighths (JAZZ, SWING): the "and" of each
 	/// beat late (the third sixteenth by swing x 4 ticks, the fourth by x 2, as
 	/// core::swingTicks). RPT 1/8 stayed straight under it; now the eighths, the
@@ -1189,13 +1297,44 @@ struct Chain {
 		float lv = level(F_REPEAT);
 		int owner = repeatOwner;
 		float a = owner >= 0 ? amount[owner] : rollAmount;
+		// Another repeat takes the buffer while one plays. RPT to RPT (and Repeat's roll): the
+		// slice goes on, its rate changes at the next place. The others: at their place at once,
+		// or the slice goes out in 4 ms (it was cut in one sample).
+		double was = -1.0;
+		if (rep.playing && owner != rep.owner && a > 0.f && lv > 0.f) {
+			if (!rep.leaving)
+				rep.carry = rep.last;
+			rep.leaving = true;
+			if (sameSlice(owner) && sameSlice(rep.owner) && !(rep.rev && owner < 0)) {
+				if (rep.owner < 0)
+					rep.home = rep.sliceStart;
+				rep.owner = owner;
+				rep.leaving = false;
+			}
+			else if (c.tickNow && repeatDue(owner, c.tick, c.swing, repeatRate(owner, c.tick), c.swing8))
+				was = readIndex(rep.readPos);
+			else if (rep.carry > 0.f) {
+				owner = rep.owner;
+				a = rep.carry;
+				rep.carry -= 250.f / sr;
+			}
+		}
+		else
+			rep.leaving = false;
+		const double wasDir = rep.owner == E_REVERSE || rep.rev ? -1.0 : 1.0;
 		for (int e = E_RPT4; e <= E_HALF; e++)
 			running[e] = e == owner && a > 0.f && lv > 0.f;
 		if (lv > 0.f && a > 0.f) {
 			if (owner != rep.owner || (!rep.armed && !rep.playing)) {
+				const float carry = was >= 0.0 ? rep.carry : 0.f;
 				rep = Repeat();
 				rep.owner = owner;
 				rep.armed = true;
+				rep.carry = carry;
+			}
+			if (rep.carry > 0.f && !rep.leaving) {  // the dose of the one before, until the new one is up
+				a = std::max(a, rep.carry);
+				rep.carry -= 50.f / sr;
 			}
 			if (c.tickNow) {
 				int rate = repeatRate(owner, c.tick);
@@ -1206,6 +1345,11 @@ struct Chain {
 						rep.fadeDir = owner == E_REVERSE || rep.rev ? -1.0 : 1.0;
 						rep.fadeLeft = 48;
 						rep.count++;
+					}
+					else if (was >= 0.0) {  // out of the slice of the one before
+						rep.fadeFrom = was;
+						rep.fadeDir = wasDir;
+						rep.fadeLeft = 48;
 					}
 					rep.armed = false;
 					rep.playing = true;
@@ -1261,6 +1405,7 @@ struct Chain {
 					gain *= rep.stutG;
 				}
 				float wgt = mix * a * lv;
+				rep.last = a;
 				l = mixIn(l, yl * gain, wgt);
 				r = mixIn(r, yr * gain, wgt);
 				rep.readPos += 1.0;
@@ -1272,13 +1417,17 @@ struct Chain {
 			float ga = amount[E_GATER] * k(E_GATER, 3) * lv;
 			static const int kRate[3] = {12, 6, 3};
 			int rate = kRate[clampi(ks(E_GATER, 0), 0, 2)];
-			if (c.tickNow && gridDue(c.tick, c.swing, rate)) {
+			const int patt = clampi(ks(E_GATER, 2), 0, 5);
+			if (c.tickNow && placeDue(c.tick, c.swing, rate, c.swing8)) {
 				gaterDue = c.pos;
-				gaterStep = static_cast<int>(core::meter::tickInBar(c.tick) / rate);  // (lot2012 mesure) its pattern from the rack's bar line
+				const int64_t home = c.swing8 && c.swing > 0.f ? eighthsHome(c.tick, c.swing) : c.tick;  // its place, not the swing's delay
+				gaterStep = static_cast<int>(core::meter::tickInBar(home) / rate);  // (lot2012 mesure) its pattern from the rack's bar line
+				const int steps = core::meter::ticksPerBar() / rate;
+				if (patt == 5 && steps <= 8 && (core::meter::barIndex(home) & 1))  // CLAVE in eighths: two bars long
+					gaterStep += steps;
 			}
 			float ph = static_cast<float>((c.pos - gaterDue) / rate);
 			bool open = ph < lerpf(0.1f, 0.9f, k(E_GATER, 1));
-			int patt = clampi(ks(E_GATER, 2), 0, 5);
 			if (patt == 1)
 				open = open && ((0xB6B6u >> (gaterStep & 15)) & 1u);
 			else if (patt == 2)
@@ -1410,10 +1559,20 @@ struct Chain {
 			l = mixIn(alignFuzz[0].process(l, pedalLatency, on), ol, wgt);
 			r = mixIn(alignFuzz[1].process(r, pedalLatency, on), orr, wgt);
 		}
+		const bool glitchNew = !running[E_GLITCH];
 		if (engage(E_GLITCH)) {
 			float a = amount[E_GLITCH];
 			static const int kDiv[4] = {6, 12, 24, 48};
 			int div = kDiv[clampi(ks(E_GLITCH, 0), 0, 3)];
+			if (glitchNew) {  // it begins on what has just played (the ring), not on an empty memory
+				const double period = div * static_cast<double>(c.spt);
+				const int64_t n = std::min<int64_t>(static_cast<int64_t>(period) + 8, ringMask);
+				glitch->prime(n, period, [&](int64_t i, float& x, float& y) {
+					const size_t j = static_cast<size_t>((w - n + i) & ringMask);
+					x = 0.5f * ringL[j];
+					y = 0.5f * ringR[j];
+				});
+			}
 			if (c.tickNow && c.tick % div == 0)
 				glitchClock = static_cast<int>(0.002f * sr);
 			databender::Frame f;
@@ -1700,7 +1859,7 @@ struct Chain {
 				}
 				case E_ROLL: {
 					int rate = p < 0.25f ? 24 : p < 0.5f ? 12 : p < 0.75f ? 6 : 3;
-					if (c.tickNow && c.tick >= v.startTick && (c.tick - v.startTick) % rate == 0) {
+					if (c.tickNow && c.tick >= v.startTick && (static_cast<int64_t>(std::llround(v.land)) - c.tick) % rate == 0) {  // on the grid of its landing, not of the press
 						v.hit = 1.f;
 						v.phase[0] = 0.f;
 					}
@@ -1837,6 +1996,43 @@ struct Chain {
 			return false;
 		return true;
 	}
+	void specStart() {
+		specOn = true;
+		spec->reset();
+		specDose = specRel = 0.f;
+		for (auto& ch : specTone)
+			for (OnePole& p : ch)
+				p.reset();
+	}
+	/// (lot 6, effets) FREEZE at SPECTRUM: the partials of the moment held still, each at its
+	/// own frequency (a tone, where the 224's hall is a room that hums), then let die over Frz Rel.
+	void spectrum(float l, float r, float a, float lv, float& wetL, float& wetR) {
+		constexpr float set[sons3::kSpecKnobs] = {1.f, 0.6f, 0.5f, 0.f, 0.32f, 0.5f, 0.f, 0.f};
+		float q[sons3::kSpecKnobs];
+		for (int i = 0; i < sons3::kSpecKnobs; i++)
+			q[i] = set[i];
+		q[sons3::SK_FREEZE] = freezeGrab && specFrz ? 0.f : 1.f;  // it listens for an eighth, then holds
+		spec->process(l, r, q);
+		if (a > 0.f) {
+			specDose += (a - specDose) * std::min(1.f, 1.f / (0.02f * sr));
+			specRel += (1.f - specRel) * std::min(1.f, 1.f / (0.02f * sr));
+		}
+		else
+			specRel *= std::exp(-6.9078f / (lerpf(1.f, 8.f, k(E_FREEZE, 2)) * sr));
+		const float hz = expMap(k(E_FREEZE, 1), 2000.f, 10000.f), gain = spec->fz * specDose * specRel * k(E_FREEZE, 3) * lv * ORAGE_SPEC_TRIM * tailFade[E_FREEZE - E_REVERB];
+		float y[2] = {l, r};
+		for (int ch = 0; ch < 2; ch++)
+			for (OnePole& p : specTone[ch]) {
+				p.set(hz, sr);
+				y[ch] = p.lp(y[ch]);
+			}
+		wetL += gain * y[0];
+		wetR += gain * y[1];
+		if (a <= 0.f && specRel < 0.0005f && !freezeGrab) {
+			specOn = false;
+			running[E_FREEZE] = lexOn;
+		}
+	}
 	void space(float& l, float& r, const Clock& c) {
 		float lv = level(F_SPACE);
 		float dryL = l, dryR = r;
@@ -1966,10 +2162,29 @@ struct Chain {
 		if (engage(E_FREEZE)) {
 			float a = amount[E_FREEZE];
 			bool held = a > 0.f;
-			lex224::Params p;
-			lexSet(p, lex224::SMALL_HALL_B, held ? 70.f : lerpf(1.f, 8.f, k(E_FREEZE, 2)), expMap(k(E_FREEZE, 1), 2000.f, 10000.f), 24);
-			float send = freezeGrab ? a : 0.f;
-			lexRun(E_FREEZE, *frz, p, l * send, r * send, k(E_FREEZE, 3) * lv * (autoLevel ? ORAGE_FRZ_TRIM : 1.f));  // (lot2012 orage2)
+			// (lot 6, effets) SPECTRUM, or the hall; the one pressed before rings out under the other.
+			if (freezeGrab && held) {
+				const bool want = ks(E_FREEZE, 0) == 3;
+				if (want && !specOn)
+					specStart();
+				lexOn = lexOn || !want;
+				specFrz = want;
+			}
+			if (specOn)
+				spectrum(l, r, specFrz ? a : 0.f, lv, wetL, wetR);
+			if (lexOn) {
+				held = held && !specFrz;
+				if (specFrz)
+					a = 0.f;
+				lex224::Params p;
+				lexSet(p, lex224::SMALL_HALL_B, held ? 70.f : lerpf(1.f, 8.f, k(E_FREEZE, 2)), expMap(k(E_FREEZE, 1), 2000.f, 10000.f), 24);
+				float send = freezeGrab ? a : 0.f;
+				lexRun(E_FREEZE, *frz, p, l * send, r * send, k(E_FREEZE, 3) * lv * (autoLevel ? ORAGE_FRZ_TRIM : 1.f));  // (lot2012 orage2)
+				if (!running[E_FREEZE]) {
+					lexOn = false;
+					running[E_FREEZE] = specOn;
+				}
+			}
 		}
 		if (engage(E_SHIMMER)) {
 			float a = amount[E_SHIMMER];

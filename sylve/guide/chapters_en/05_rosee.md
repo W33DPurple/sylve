@@ -10,7 +10,7 @@
 
 **6 bodies**: WOOD, METAL, GLASS, SKIN, WATER, STRING. **9 starting sounds**: drop, bubble, blop, bip, bell, pluck, cricket, glitch, texture. **11 factory climates**: Morning dew, Cave, Tin roof, Night swamp, Greenhouse, Tropical, Under canopy, Bamboo, Min dots, Min wood, Min glass.
 
-**At the start**: a new ROSÉE plays **Morning dew at ENERGY 0.3** as soon as Play runs. The brains only run with Play.
+**At the start**: a new ROSÉE is **empty and silent** (the screen says `EMPTY`): Shift + New or Browse fills it. The brains only run with Play.
 
 ## The buttons
 
@@ -31,7 +31,9 @@
 | SOURCE 5/6 SOUND, 6/6 SOUND+          | Source, Octave, Timbre, ModRat, ModIndx, Symmtry, Order, Osc; settings of the source, Filter, Cutoff, Reso                         |
 | FILTER 1/2               | LPG Mode (BLOP / PLUCK / OPEN), Decay, Strike, Attack, Hold (Shift = Glide), Tails (Shift = Voices), Timbre, Order                 |
 | FILTER 2/2                        | Model, Filter (OFF / LP / BP / HP), Cutoff, Reso, Fold, Symm, F.Env of the chosen voice                                            |
-| AMP                       | Level, Pan, Velocity, Drive, Body, Drop, Source                                                                                    |
+| AMP 1/3 AMP ENV           | Attack, Decay, Hold, Tails, LPG Mode, Strike, Level, Velocity                                                                      |
+| AMP 2/3 MIX               | Level, Pan, Velocity, Drive, Body, Drop, Source                                                                                    |
+| AMP 3/3 DROP+NOISE ENV    | Drop, Rise, DropSz, Noise, NoiseDec, Body, B Decay                                                                                 |
 | FX 1/9                            | Own Echo, Space, Duck, DuckRel, EchoRet, Rvb Ret, `REVERB`, `ECHO`                                                                 |
 | FX 2/9 OWN ECHO, 3/9 OWN VERB     | Zone, EchoTim, EchoFbk, Color, Halo, Ec Ping, Sync, Ec Hold; Program, RvDecay, Predelay, Rv Tone, Diffusn, Rvb Ret, Rv Bass, Ec>Rv |
 | FX 4/9, 5/9                       | INSERT, INSERT 2 (all eight voices)                                                                                                |
@@ -81,7 +83,7 @@ Settings of the brains: STEPS Length, Rate, Dir, Gate, Transp, Spread; UNCERT Mu
 
 ## Slides, frozen dice and GEN in another scene
 
-- **SLIDE** (step held + encoder 8): LOCK makes the locks that are read continuously (cutoff and resonance of the voice's filter, `REVERB` / `ECHO`) glide to the next step; not the settings read at the strike, nor the filter type, nor the inserts. ON+LOCK = LOCK (a step has no pitch that slides). No glide in RANDOM mode.
+- **SLIDE** (step held + encoder 8): LOCK makes the locks that are read continuously (cutoff and resonance of the voice's filter, `REVERB` / `ECHO`) glide to the next step; not the settings read at the strike, nor the filter type, nor the inserts. ON: the note still ringing goes to the step's pitch without a new strike (at once, or sliding with Glide when Voices is not POLY); if nothing rings, the step strikes. No glide in RANDOM mode.
 - **Hold Fixed Length + New = freeze the dice**: what the conditions and probabilities decided on the last pass is written into the steps (`BAKE: N steps written`; `BAKE: play it a pass first`; `BAKE: no dice on this pass`). One Undo entry. On ROSÉE the probability counts too; a silent step is switched off.
 - **MENTAL and ACIDCORE**: page 3 of the styles, pads 4-5. MENTAL: CZ, SYNC, RING, degrees 0-3-7-b2; ACIDCORE: CZ, NOISE, RING, rolls, the driest.
 - **GEN in a scene that is not playing** (Session, hold a scene + Shift + New): ROSÉE writes that climate without launching it, with its target and its KEPT voices, its ENERGY kept.
@@ -94,7 +96,7 @@ Settings of the brains: STEPS Length, Rate, Dir, Gate, Transp, Spread; UNCERT Mu
 
 Prerequisite: Play running.
 
-1. **Starting state.** _Expected:_ (older empty patch) `EMPTY`; a new ROSÉE plays Morning dew softly.
+1. **Starting state.** _Expected:_ `EMPTY`, nothing plays; Shift + New or Browse brings a climate.
 2. **Factory climate.** Browse, F1 `Morning dew`. _Expected:_ rain, bubbles, bell, fireflies.
 3. **The weather.** Strip `dew` then `storm`.
 4. **Other climates.** `Tin roof`, `Min dots`.
@@ -137,7 +139,7 @@ Prerequisite: Play running.
 41. **Another style = another sound.** DUB pad. _Expected:_ new patterns and sources.
 42. **Conditions.** Hold a step + COND 1:4. _Expected:_ it only plays one bar out of four.
 43. **"?" chain.** Hold scene 1 + Shift + scene 2, scene 3 filled. _Expected:_ after 1, either 2 or 3.
-44. **New ROSÉE.** Add a ROSÉE, Play. _Expected:_ Morning dew softly, with no gesture.
+44. **New ROSÉE.** Add a ROSÉE, Play. _Expected:_ `EMPTY`, silence; Shift + New = a climate.
 45. **SLIDE LOCK.** Step 1 Cutoff lock low, step 2 high; hold step 1 + encoder 8 LOCK. _Expected:_ the filter glides from one to the other.
 46. **Freeze the dice.** Steps at PROB 50 %, one pass, hold Fixed Length + New. _Expected:_ `BAKE: N steps written`; the silent steps are switched off.
 47. **MENTAL.** ►►, pad 4, at 190 bpm. _Expected:_ a hard, accented climate, at the level of HARDTEK.
@@ -148,10 +150,10 @@ Prerequisite: Play running.
 
 ## Pitfalls
 
-- The mute from the bottom button row is immediate; the one in Track waits for the bar.
-- Record = CATCH, not a recording of the pads; Quantize does nothing.
+- Both mutes (the bottom button row and Track) wait for the bar.
+- Record = CATCH, not a recording of the pads; Quantize sets the Grid of the voice to 100 %, again = the Grid of before, Shift = the eight voices.
 - Shift + New on the same style keeps the sound: to change sound, use another style or `Target` SOUND.
-- A scene stored by hand takes the name of the factory climate of its slot, followed by `*`.
+- A scene stored by hand takes the name of what plays (7 letters), followed by `*`.
 - EXT stays silent without its external sound.
 - Delay, Dist, Hyper of LYRA cannot be locked or modulated.
 - After a GEN, the small level correction (at about 12 s) is made slowly (1.5 dB at most, over 8 s).

@@ -280,28 +280,27 @@ Undo
 attendre 100
 attendu egal a
 haut Canopee
-dire LFO Lev
+dire LFO Lev: a lever of playing, no session keeps it, so it is read on the screen
 Device
 +bas 4
 scene 0
 -bas 4
 attendre 60
-photo a
+attendu ecran 52%      0%
 enc 2 6
 attendre 100
-attendu change a
-photo b
+attendu ecran 52%      42%
 Undo
 attendre 100
-attendu egal a
+attendu ecran 52%      0%
 +Shift
 Undo
 -Shift
 attendre 100
-attendu egal b
+attendu ecran 52%      42%
 Undo
 attendre 100
-attendu egal a
+attendu ecran 52%      0%
 dire Arp<Lnk
 Device
 +bas 5
@@ -309,7 +308,7 @@ scene 2
 -bas 5
 attendre 60
 photo a
-enc 7 -6
+enc 7 6
 attendre 100
 attendu change a
 photo b

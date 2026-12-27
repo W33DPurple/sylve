@@ -136,6 +136,8 @@ struct Analyser {
 	// MONTEE / DROP.
 	Follower lowS, lowRef, restS;
 	float awayTime = 0.f;
+	float hush = 0.f;  // seconds of silence while the low is away
+	float back = 0.f;  // (corr3) seconds the low is back, too weak for a DROP
 	bool away = false;
 
 	Analyser() { setSampleRate(48000.f); }
@@ -259,17 +261,25 @@ struct Analyser {
 		drop *= std::exp(-dt / 0.6f);
 		// MONTEE / DROP.
 		float low = lowS.run(band[B_SUB] + band[B_GRAVE]);
-		float ref = lowRef.run(low);
+		// (corr3) While the low is away its usual level waits: run on, it fell to what was left
+		// of it, and a DROP came in the middle of a long break.
+		const float ref = away ? lowRef.y : lowRef.run(low);
 		float rest = restS.run(band[B_MEDIUM] + band[B_AIGU]);
 		const bool heard = ref > 0.02f;
 		if (heard && low < 0.3f * ref && rest > 0.25f * low + 0.005f) {
 			away = true;
 			awayTime += dt;
+			back = 0.f;
 			// Toward 1 in about eight seconds, faster when the rest grows (a riser).
 			float push = rest > 0.01f ? 1.f : 0.3f;
 			build += dt / 8.f * push * (1.f - build) * 2.f;
 			if (build > 1.f)
 				build = 1.f;
+			if (awayTime > 90.f) {  // (corr3) no break: the music has less low now
+				away = false;
+				awayTime = 0.f;
+				lowRef.y = low;
+			}
 		}
 		else if (away && low > 0.6f * ref) {
 			if (awayTime > 2.f) {
@@ -277,11 +287,29 @@ struct Analyser {
 				drops++;
 			}
 			away = false;
-			awayTime = 0.f;
+			awayTime = back = 0.f;
 			build = 0.f;
 		}
 		else if (!away)
 			build *= std::exp(-dt / 0.5f);
+		else if (low >= 0.3f * ref && (back += dt) > 4.f) {  // (corr3) it went on with a lower low: no DROP, the climb over
+			away = false;
+			awayTime = back = 0.f;
+			lowRef.y = low;
+		}
+		// All silent under a break: a beat or two keeps the climb for its DROP; past 1.5 s it
+		// falls, past 4 s the break is over.
+		if (away && rest < 0.005f) {
+			hush += dt;
+			if (hush > 1.5f)
+				build *= std::exp(-dt / 0.8f);
+			if (hush > 4.f) {
+				away = false;
+				awayTime = 0.f;
+			}
+		}
+		else
+			hush = 0.f;
 	}
 	/// The value of a source (the matrix's rows), 0..1; `beat` = Core's beats.
 	float source(int s, double beat) const {
@@ -382,6 +410,10 @@ struct Look {
 	uint32_t kicks = 0, snares = 0, hats = 0, drops = 0;
 	float centroid = 0.f, build = 0.f, drop = 0.f, level = 0.f;
 	double beat = 0.0;  // Core's beats (24 ticks), between ticks too
+	// (corr3) The same in the rack's meter: where in the bar (0..1) and in its beat, the quarter
+	// notes since the bar line, the number of the bar.
+	float barPhase = 0.f, beatPhase = 0.f;
+	double barBeat = 0.0, barNumber = 0.0;
 	float bpm = 120.f;
 	bool running = false;
 	int root = 0;

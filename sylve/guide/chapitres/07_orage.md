@@ -15,13 +15,15 @@
 | 2      | Favoris | GATE, STUTTER, TAPESTOP, SIREN UP, FREEZE, NOISE UP, SHEPARD, IMPACT  |
 | 1      | Favoris | LP, HP, KILL LO, RPT 1/8, RPT 1/16, REVERB, DELAY, DUB                |
 
-Duplicate + un effet, puis un favori = ce favori joue cet effet (variantes du riser : SIREN DN, TRILL, SHEP DN, WHOOSH).
+Duplicate + un effet, puis un favori = ce favori joue cet effet (variantes : SIREN DN, TRILL, SHEP DN, WHOOSH, OLD LOW, OLD MID, OLD HIGH, SPECTRUM).
 
 ## Les boutons
 
 **Note** : pad tenu = effet (plus fort = plus profond) ; Shift + pad = verrouillé (pulse) ; **pad tenu + tap sur Shift = KEEP** (l'effet reste tel qu'il joue) ; **pédale 1 + pads = KEEP** aussi. **Accent tenu = tout à 100 %.** Strip : pad tenu = dose ; rien tenu = TENSION ; Shift + strip = fondu entre deux scènes (Shift + strip + scène = l'autre bout du fondu). Encodeurs 1-4 = l'effet tenu ; 5 Tension ; 6 Color (filtre DJ) ; 7 profondeur du LFO ; 8 Echo. Double = pad XY ; **en XY, Select + encodeur 3 = l'effet que joue le pad XY** (Select + encodeurs 1-2 = ses axes ; l'écran le rappelle : `Select+enc 3=fx`) ; des pads tenus en Note quand Double ouvre le pad XY = plusieurs effets sous un doigt (le dernier appuyé donne les axes) ; XY Dose (MOD page 1, encodeur 8 : FULL ou PRESS) revient avec Undo et voyage dans la banque. Repeat tenu = roulement du master (boutons de scène = sa vitesse, dont 1/4t, 1/8t, 1/16t, 1/32t en triolets) ; RPT et roulement suivent le swing de Core, aussi en croches ; **Delete + Repeat = TAILS**. Un riser tenu (rangée 4) affiche la mesure en cours : `RISE 2/4 100%` (les deux premières mesures sont presque muettes).
 
 **Réglages du 25/12** (à 0 = le son d'avant) : **CRUSH** `Cr Fold` (l'onde repliée sur elle-même derrière les bits) ; **DOWNSMP** `Ds Ring` et `Ds Note` (modulation en anneau, accordée sur la tonique) ; **ROOM** `Rm Gate` (la pièce coupée net après chaque frappe, de 0,45 s à 80 ms) ; **TAPESTOP** `Ts Kind` : STOP, SPIN UP (la bande démarre), YOYO (elle ralentit puis rattrape, à chaque Time) ; **GATE** `Gat Patt` : 3-3-2, GALLOP, CLAVE en plus. LFO, MOD, scènes et MUTATE les prennent.
+
+**Réglages du 26/12** (à CUT, le son d'avant) : **KILL LO, MID, HI** `Old` : CUT, 1 BAR, 2 BARS, 4 BARS ; la bande coupée est remplacée par ce qu'elle jouait une, deux ou quatre mesures plus tôt, en boucle et en place, tant que le pad est tenu. Pour passer d'une scène à l'autre par les graves : KILL LO tenu, changer la scène, lâcher sur le temps. `Fade` = elle s'use à chaque tour (0 = jamais). Sous 88 BPM, 4 BARS n'en garde que deux. Les trois KILL tenus = toute l'ancienne mesure. **FREEZE** `Frz Grab` sur **SPECTRUM** : écoute une croche, puis tient chaque partiel à sa hauteur (`Frz Rel` = il s'éteint au lâcher). MUTATE laisse un KILL sur CUT s'il y est.
 
 **La mesure du rack** (21/12) : **GAP** coupe aux places de la mesure de Core (le dernier temps ; les temps pairs : 2 et 4 en 4/4, le 2 en 3/4, le 2e temps pointé en 6/8 ; les croches à contretemps, en 6/8 et 12/8 la croche du milieu de chaque temps ; la dernière croche). **GATE** part de la barre. En 6/8 et 12/8, **RPT 1/4** répète le temps pointé (une noire pointée) ; 1/8, 1/16, 1/32 le divisent déjà. Les transitions, les risers et les slots de Clip comptent en mesures du rack ; en Clip, les rangées restent de 8 croches et les temps de la mesure sont allumés. **Restent en 4 temps** : les « 1 BAR » de STUTTER, HALF, TAPESTOP, SUBDROP (des rondes) et les LFO « 1 BAR ».
 
@@ -44,7 +46,7 @@ Rangée du bas : 1 UNLATCH (Shift = tout s'éteint sur le prochain 1), 2 TAILS, 
 | MOD (3 pages)                          | LFO Rate, LFO Shp, LFO Dest, LFO Dpth, Effect, XY X, XY Y, XY Dose (FULL / PRESS) ; CV IN ; CV OUT |
 | MACHINE 1/3                            | Tension, Color, Echo, Trans, TransAmt, Ceiling, Order, Rack Nrg                                    |
 | MACHINE 2/3, 3/3                       | Niveaux des familles ; Next, Bars, Morph, Hold, AutoStor, —, Send, Bypass                          |
-| +TRANSIT 1/7 … 7/7                     | Slot, Stretch, Depth, Land, Lane, Knobs, Plays, Sound ; CLIP, LIBERTÉ (enc. 8) ; les risers ; SEND C par machine |
+| +TRANS 1/7 … 7/7                       | Slot, Stretch, Depth, Land, Lane, Knobs, Plays, Sound ; CLIP, LIBERTÉ (enc. 8) ; les risers ; SEND C par machine |
 
 **Browse** : 4 pages de scènes A1-D8 (32), puis 21 presets : DUB ECHO, LO-FI, TELEPHON, PUMPING, BIG HALL, SHIMMER, SPRINGS, TAPE, GATE 16, HALFTIME, NIGHT, PHASE 90, ROBOT, WIDE OFF, DESERT, SCREAMER, BUILD303, TRANCEGT, PRE DROP, DUB END, RPT SHUF. Charger = régler sans lancer ; Shift + preset = verrouillé. **User** = tout le set.
 

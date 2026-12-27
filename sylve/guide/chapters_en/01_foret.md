@@ -36,7 +36,8 @@
 | SOURCE 1/2                    | Voice settings 1-4, LEVEL, PAN, VOICE, FAMILY (Shift = fine)                                                                    |
 | SOURCE 2/2                    | Settings 5-10, P.Env, P.Time                                                                                                    |
 | FILTER               | Filter, Cutoff, Reso, Env Amt, F.Atk, F Decay, Vel>F, Key                                                                       |
-| AMP                   | Attack, Hold, Decay (turning it sets Hold back to 0), Vel>Amp, Drive, Bits, Crush, `Type`                                       |
+| AMP 1/2               | Attack, Hold, Decay (turning it sets Hold back to 0), Vel>Amp, Drive, Bits, Crush, `Type`                                       |
+| AMP 2/2 FLT PITCH ENV | F.Atk, FDecay, EnvAmt, Vel>F; P.Env, P.Time; S.Decay, M.Decay (the layers): the same settings as on FILTER, SOURCE 2/2 and KIT  |
 | FX 1/7 TRACK                  | `Own Echo`, `Own Rvb`, Duck, Low, High, Choke, Retrig, R.Len                                                                    |
 | FX 2/7, 3/7                   | The track's INSERT (encoder 3 = SLOT A / B)                                                                                     |
 | FX 4/7 DYN                    | `REVERB`, `ECHO`, then DUCK / GATE / GLUE / GLUE+; SENDS view: `GRAINS`, `SHIMMER`                                              |

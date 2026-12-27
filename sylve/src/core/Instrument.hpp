@@ -36,6 +36,10 @@
 #include "SurfaceUndo.hpp"  // (corr2 surface, T12) one gesture back on a replica with no Undo
 #include "NamePage.hpp"
 #include "StepClip.hpp"
+#ifdef PUSHRACK_APP
+#include "AppLink.hpp"
+#include "PadAsk.hpp"
+#endif
 #include "Feel.hpp"  // (2026-11-17, SONS3 jeu) HUMAN
 #include "Tuning.hpp"  // (2026-11-17, SONS3 jeu) TUNING
 #include "MachineFreeze.hpp"  // (freeze, 22/11) FREEZE
@@ -227,6 +231,27 @@ struct Instrument : Module {
 	}
 	int rackTarget() const { return rackTarget_; }
 	int rackTarget_ = core::rackgen::T_ALL;
+#ifdef PUSHRACK_APP
+	/// (souris) AN EXAMPLE OF THE HELP: askRack(RACKGEN_GEN, seed, genre, scene, T_BOTH). On the
+	/// bar (at once when stopped) the machine goes to `scene`, empty, and writes there the notes and
+	/// a sound, as its first GEN does: one entry of its Undo. How it can:
+	enum ExampleHow {
+		EX_ASK,   // the scene written, then launched by whoever asked (its GEN takes several blocks)
+		EX_INTO,  // rackGenInto() writes the sound too: written, then launched
+		EX_HERE,  // rackGenInto() writes the notes alone: exampleGo(), then exampleGen()
+	};
+	virtual ExampleHow exampleHow() const { return rackIntoHas() ? EX_INTO : EX_HERE; }
+	/// The scene plays, empty (what played stays in its own).
+	virtual void exampleGo(int scene) { running() ? launchPattern(scene) : selectPattern(scene); }
+	/// GEN of what plays, at once: the notes and a sound.
+	virtual void exampleGen(uint32_t seed, int style) { rackGen(seed, style, -1.f, "example"); }
+	void exampleDo();
+	struct Example {
+		uint32_t seed = 1;
+		int style = -1, into = -1;
+		bool on = false;
+	} example_;
+#endif
 	/// (2026-11-13, ultime) The insert of Core's channel this machine is heard
 	/// on, from the machine (its SEND/DUCK page, a next wave): Push Core opens
 	/// the console there (Volume > INSERT, that channel selected). `sub` 0 =
@@ -678,6 +703,12 @@ struct Instrument : Module {
 			return m ? modPages_.target(*m, enc) : -1;
 		}
 		return sharedFxPage_.open() ? -1 : pageTarget(enc);
+	}
+	/// (lot 7) A target encoder `enc` turns that a LEARN (a macro of the rack, a knob of the XL)
+	/// takes and that no lane records: a choice of what a page shows. -1 = none.
+	virtual int learnOnly(int enc) const {
+		(void) enc;
+		return -1;
 	}
 	/// What the machine's encoder `enc` turns, its page of controls aside.
 	int ownTarget(int enc) const {
@@ -1155,7 +1186,15 @@ struct Instrument : Module {
 	std::atomic<int> userStageOut_{-1};
 	int userStageIn_ = -1;
 	int userStageNow();
-	void userStageApply();
+	void userStageApply(int value);
+	/// The two of before a load and after it, with the place of the load in the Undo: they go with it.
+	struct UserStage {
+		int pos = 0, before = -1, after = -1;
+	};
+	UserStage userStages_[8];
+	int nUserStages_ = 0;
+	void userStageKeep(int pos, int before);
+	void userStageUndo(int pos, bool redo);
 	/// User on the NAME page: the bank renames the file (or the old name stays).
 	void nameConfirm();
 
@@ -1186,6 +1225,25 @@ struct Instrument : Module {
 	/// (2026-11-04) Audio thread: a Duplicate + Clip came (done or not): the
 	/// machine forgets the Duplicate tap of its step record (no TIE at its release).
 	virtual void stepsAbort() {}
+#ifdef PUSHRACK_APP
+	// (souris) The window of the application: the grid of the page NOTES, the sounds beside the name.
+	core::AppLink app;
+	/// The step of stepsCopy() heard now, -1 = stopped.
+	virtual int appPlaying() const { return -1; }
+	/// The chord `row` (theory::kChordRows) on degree `degree` of the mood, for a step: its notes in `out`
+	/// (ClipStep::kNotes at most), how many; 0 = this machine writes no chord.
+	virtual int appChord(int row, int degree, int* out) const;
+	/// The tracks (voices, slots) whose steps are edited one at a time: how many, which one, its name.
+	virtual int appTracks() const { return 1; }
+	virtual int appTrack() const { return 0; }
+	virtual void appTrackPick(int t) { (void) t; }
+	virtual void appTrackName(int t, char* out, size_t size) const { std::snprintf(out, size, "%d", t + 1); }
+	/// (clavier) Its pads as a keyboard, for the notes of a MIDI keyboard played as they are
+	/// (push::PushEvent::note). Rows 0 = the machine takes no such note now: a key is a pad.
+	virtual appcore::NoteGrid appNotes() const { return appcore::NoteGrid(); }
+	void appTake();       // audio thread, when app.want says so
+	bool appHole(int i) const;  // a place of the list with no sound in it (a hole, a dice)
+#endif
 	/// The Rack menu (any thread): 1 = copy, 2 = paste, taken by process().
 	std::atomic<int> stepClipAsk{0};
 	/// Audio thread: copy (core::CLIP_COPY) or paste (core::CLIP_PASTE), and the display says it.
@@ -1747,6 +1805,7 @@ protected:
 	/// solo, its fader at 0, the 5 ms or GLIDE fade over) and not in the cue;
 	/// or it is heard (anything else: a direct out, a cue, a level).
 public:  // (lot 0812E dormir) written by Push Core
+	std::atomic<bool> userDrop{false};  // User let go under one of Core's pages: no sound saved
 	/// (corrlis, S4) Neither a NaN, nor an infinity, nor a level no sound has (it
 	/// would overflow in a filter further on).
 	static bool soundSane(float a, float b) { return std::fabs(a) + std::fabs(b) < 1e6f; }

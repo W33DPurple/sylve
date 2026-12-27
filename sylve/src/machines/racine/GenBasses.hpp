@@ -112,7 +112,7 @@ inline void natives(int engine, bool lead, uint32_t seed, Put&& put) {
 		case B_MONO: {  // the model; VO-6 mostly up high
 			static constexpr int kBass[10] = {0, 0, 1, 3, 4, 5, 7, 7, 8, 9}, kLead[12] = {0, 1, 2, 3, 3, 4, 5, 6, 8, 9, 10, 10};
 			put(0, static_cast<float>(lead ? kLead[d.pick(12)] : kBass[d.pick(10)]));
-			put(5, a < 0.75f ? 0.f : 0.15f + 0.4f * b);
+			put(4, a < 0.75f ? 0.f : 0.15f + 0.4f * b);  // Bits
 			break;
 		}
 		case B_MOTHER:

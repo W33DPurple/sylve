@@ -139,6 +139,7 @@ struct Tracker {
 	double at = 0.0;                       // values of the table
 	float rate = 0.1f, cur = 0.f, vol = 1.f, arpT = 0.f, arpInc = 0.f, base = 0.1f, gain = 1.f, cut = 0.f;
 	float g1 = 0.3f, a1 = 0.3f, s0 = 0.f, s1 = 0.f, s2 = 0.f, scan = 0.f;
+	float srOf = -1.f;  // the rate its filters were worked out for
 	int stepBy = 1, loopLen = 0, loopAt = kSize / 2, arp = 0, arpN = 0, retrig = 0, ticks = 0, filter = 0, sample = -1;
 	bool fresh = true;
 
@@ -172,8 +173,11 @@ struct Tracker {
 		retrig = kRe[pos(a.q[RETRIG], 6)];
 		arpInc = clamp(a.bpm, 30.f, 300.f) * 0.4f / a.sr;
 		filter = pos(a.q[FILTER], 3);
-		a1 = 1.f - std::exp(-6.2831853f * 4900.f / a.sr);
-		g1 = racine::basse::warp(3275.f, a.sr);
+		if (a.sr != srOf) {
+			srOf = a.sr;
+			a1 = 1.f - std::exp(-6.2831853f * 4900.f / a.sr);
+			g1 = racine::basse::warp(3275.f, a.sr);
+		}
 		tuneNow();
 		if (fresh) {
 			fresh = false;
@@ -256,5 +260,13 @@ struct Tracker {
 		return gain * vol * dc.process(y);
 	}
 };
+/// A new note while the voice still rings (Corps.hpp has the others): the sample from its place when it ends
+/// (LOOP off, or it dies), the ones that go round go on.
+inline void touch(Tracker& e) {
+	if (e.loopLen && e.sample != Tracker::S_BASS && e.sample != Tracker::S_BELL && e.sample != Tracker::S_STAB && e.sample != Tracker::S_HIT)
+		return;
+	e.enter();
+	e.arpN = e.ticks = 0;
+}
 
 }  // namespace puces

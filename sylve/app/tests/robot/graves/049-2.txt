@@ -1,0 +1,63 @@
+#! juge
+#! duree 170
+# ÉPINE : une prise sur le pad 5 dans le pattern 1, copié en 2 ; une autre prise en 2 ; de retour en 1 le pad 5 joue la première.
+accueil 0
+bulle 0
+neuve
+bpm 140
+gen Racine TECHNO 3
+ajouter Epine
+haut Epine
+lecture 0
+onglet 7 1
+ecran
+jusqua 2 RACINE
+Note
+lecture 1
+mesures 1
++pad 1 5
+Rec
+-pad 1 5
+ecran prise
+mesures 3
+lecture 0
+attendre 1500
++scene 0
+attendre 800
+-scene 0
+Note
+wav @/un
+pad 1 5
+attendre 900
+wav -
++Duplicate
+scene 0
+scene 1
+-Duplicate
+attendre 200
+ecran copie
+scene 1
+attendre 400
+gen Racine DUB 9
+attendre 200
+lecture 1
+mesures 1
++pad 1 5
+Rec
+-pad 1 5
+ecran prise2
+mesures 3
+lecture 0
+attendre 1500
+wav @/deux
+pad 1 5
+attendre 900
+wav -
+scene 0
+attendre 600
+ecran retour
+wav @/trois
+pad 1 5
+attendre 900
+wav -
+dire VERDICT

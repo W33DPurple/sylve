@@ -269,6 +269,7 @@ struct CaptureRing {
 		uint8_t pad;
 		uint8_t vel;
 		bool down;
+		int8_t note;  // (clavier) push::PushEvent::note
 	};
 	Ev ev[kEvents];
 	int head = 0;   // where the next one goes
@@ -280,6 +281,7 @@ struct CaptureRing {
 		x.pad = static_cast<uint8_t>(e.row * push::kPadCols + e.col);
 		x.down = e.type == push::PushEvent::Type::PadDown;
 		x.vel = static_cast<uint8_t>(x.down ? e.value : 0);
+		x.note = static_cast<int8_t>(x.down ? e.note : -1);
 		head = (head + 1) % kEvents;
 		if (count < kEvents)
 			count++;
@@ -318,6 +320,7 @@ struct NoteLoop {
 		uint16_t t;   // ticks from the start of the loop
 		uint8_t pad;  // row * 8 + col, bit 7 = down, bit 6 = a mark of the instrument
 		uint8_t vel;  // a mark: its value (Chords: 0 = a rest, else the pressure that grew the chord)
+		int8_t note = -1;  // (clavier) a press: the MIDI note a keyboard played as it is, -1 = the pad's
 		bool aux() const { return (pad & 0x40) != 0; }
 		bool down() const { return (pad & 0xC0) == 0x80; }
 		bool up() const { return (pad & 0xC0) == 0; }
@@ -338,12 +341,13 @@ struct NoteLoop {
 		int64_t p = (tick - origin) % length;
 		return static_cast<int>(p < 0 ? p + length : p);
 	}
-	bool add(int t, int padIndex, bool down, int vel) {
+	bool add(int t, int padIndex, bool down, int vel, int note = -1) {
 		if (count >= kEvents)
 			return false;
 		ev[count].t = static_cast<uint16_t>(t);
 		ev[count].pad = static_cast<uint8_t>((padIndex & 0x3F) | (down ? 0x80 : 0));
 		ev[count].vel = static_cast<uint8_t>(vel);
+		ev[count].note = static_cast<int8_t>(note);
 		count++;
 		return true;
 	}
@@ -354,6 +358,7 @@ struct NoteLoop {
 		ev[count].t = static_cast<uint16_t>(t);
 		ev[count].pad = static_cast<uint8_t>((padIndex & 0x3F) | 0x40);
 		ev[count].vel = static_cast<uint8_t>(value);
+		ev[count].note = -1;
 		count++;
 		return true;
 	}
@@ -1015,7 +1020,7 @@ struct PlayWrite {
 				return;
 			if (recHeldPads & bit)
 				l.add(t, p, false, 0);  // struck again without a release in between
-			l.add(t, p, true, e.value);
+			l.add(t, p, true, e.value, e.note);
 			recNotes++;
 			recHeldPads |= bit;
 			recDownT[p] = static_cast<uint16_t>(t);
@@ -1190,7 +1195,9 @@ struct PlayWrite {
 					if (recHeldPads & bit)
 						continue;  // the hand is on this pad right now
 					playHeld |= bit;
-					h.replay(push::PushEvent::padDown(p / push::kPadCols, p % push::kPadCols, e.vel ? e.vel : 1));
+					push::PushEvent d = push::PushEvent::padDown(p / push::kPadCols, p % push::kPadCols, e.vel ? e.vel : 1);
+					d.note = e.note;  // (clavier)
+					h.replay(d);
 				}
 				else if (playHeld & bit) {
 					playHeld &= ~bit;
@@ -1216,6 +1223,7 @@ struct PlayWrite {
 			const CaptureRing::Ev& c = capture.at(i);
 			push::PushEvent e = c.down ? push::PushEvent::padDown(c.pad / push::kPadCols, c.pad % push::kPadCols, c.vel ? c.vel : 1)
 			                           : push::PushEvent::padUp(c.pad / push::kPadCols, c.pad % push::kPadCols);
+			e.note = c.note;  // (clavier)
 			recordPad(e, c.tick);
 		}
 		finishLoop(tick, h, lastTick);
@@ -1587,7 +1595,7 @@ struct PlayWrite {
 			}
 			case T::PadDown:
 			case T::PadUp:
-				if (mode != RecordMode::Loop || !h.loopPad(e.row, e.col))
+				if (mode != RecordMode::Loop || (e.note < 0 && !h.loopPad(e.row, e.col)))
 					return false;
 				if (e.type == T::PadDown && recArmed && !recording && running)
 					startLoopRecording(tick, h);
@@ -1979,6 +1987,16 @@ struct PlayWrite {
 				hex(out, l.ev[i].pad, 2);
 				hex(out, l.ev[i].vel, 2);
 			}
+			// (clavier) The notes a MIDI keyboard played as they are, an event each (ff = the pad's).
+			bool own = false;
+			for (int i = 0; i < l.count; i++)
+				own = own || l.ev[i].note >= 0;
+			if (own) {
+				std::snprintf(buf, sizeof(buf), " K%d:", s);
+				out += buf;
+				for (int i = 0; i < l.count; i++)
+					hex(out, static_cast<uint8_t>(l.ev[i].note), 2);
+			}
 		}
 	}
 	/// (an2212 robot) Nothing recorded, the grid of a new module (a patch without "pushPlay", Initialize).
@@ -2036,6 +2054,15 @@ struct PlayWrite {
 			}
 			else if (*p == 'T')
 				takeFree = p[1] == '1';
+			else if (*p == 'K') {  // (clavier) after the loop it is of
+				int index, used = 0;
+				if (std::sscanf(p, "K%d:%n", &index, &used) != 1 || used == 0 || index < 0 || index >= kLoops)
+					continue;
+				const char* d = p + used;
+				uint32_t n;
+				for (int i = 0; i < loops[index].count && unhex(d, 2, n); i++)
+					loops[index].ev[i].note = static_cast<int8_t>(n < 128 ? static_cast<int>(n) : -1);
+			}
 			else if (*p == 'N') {
 				int index, length, origin = 0, used = 0;
 				// (lot 1212, longueurs) "N<s>,<len>,<origin>:" a loop of FREE length

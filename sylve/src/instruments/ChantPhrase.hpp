@@ -605,13 +605,15 @@ inline int roulette(const float (&w)[N], Rng& rng) {
 	if (total <= 0.f)
 		return 0;
 	float x = rng.uniform() * total;
+	int last = 0;  // (corr3) the rounding let none be found: the last that has a weight
 	for (int i = 0; i < N; i++) {
 		float v = w[i] > 0.f ? w[i] : 0.f;
 		if (x < v)
 			return i;
 		x -= v;
+		last = v > 0.f ? i : last;
 	}
-	return N - 1;
+	return last;
 }
 
 /// The nearest degree to `d` that is a stable note (the tonic preferred when as near).

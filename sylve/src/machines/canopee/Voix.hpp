@@ -326,6 +326,8 @@ struct Talker {
 	void push(float f1, float f2, float f3, float av_, float ah_, float af_, float ff_, float fbw_, float ms, bool fast = false) {
 		if (segCount >= kMaxSegs)
 			return;
+		if (av_ >= 0.5f)
+			voicedTo = segCount;
 		Segment& s = seg[segCount++];
 		s.f[0] = f1;
 		s.f[1] = f2;
@@ -344,7 +346,7 @@ struct Talker {
 		if (w < 0 || w >= kWordCount)
 			return;
 		word = w;
-		segCount = segAt = 0;
+		segCount = segAt = voicedTo = 0;
 		segPos = 0.f;
 		const int8_t* ph = d.ph[w];
 		int n = d.phCount[w];
@@ -387,11 +389,15 @@ struct Talker {
 		talking = true;
 		progress = 0.f;
 	}
-	/// Holds the word where it is (FREEZE): the segment playing lasts.
+	/// Holds the word where it is (FREEZE): the segment playing lasts. (corr3) A
+	/// consonant goes on to the next vowel first (its closure is a silence), and
+	/// the silence of the end ends.
 	bool frozen = false;
+	int voicedTo = 0;  // the last voiced segment of the word
+	bool holds() const { return frozen && segAt < segCount - 1 && (seg[segAt].av >= 0.5f || segAt > voicedTo); }
 	/// One sample (about 0.4 RMS, peaks under 3).
 	float next() {
-		if (talking && !frozen) {
+		if (talking && !holds()) {
 			segPos += 1.f;
 			if (segPos >= seg[segAt].len) {
 				segPos = 0.f;

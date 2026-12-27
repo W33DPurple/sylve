@@ -78,6 +78,21 @@ struct Space {
 		setLowCut(hz < 0.f ? 0.f : hz);
 	}
 
+	/// PANIC (audio thread): the echo's memory is emptied by pieces as it runs (20 ms, its
+	/// loop held shut meanwhile: emptying()), the reverb at once.
+	void cutTails() {
+		echo.clearPos = 0;
+		echo.sRepeats = frame.repeats = 0.f;
+		for (int c = 0; c < 2; c++) {
+			echo.color[c].reset();
+			echo.env[c] = 0.f;
+		}
+		cutEcho.reset();
+		cutVerb.reset();
+		verb.reset();
+	}
+	bool emptying() const { return echo.clearPos >= 0; }
+
 	/// Core's beat, for the echo's TEMPO input (Sync on).
 	void beat() { tempoPulse = 0.005f; }
 

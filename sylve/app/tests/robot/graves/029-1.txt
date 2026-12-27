@@ -1,0 +1,42 @@
+#! juge
+# RACINE, VOICES POLY : un accord sur le pas 1, la ligne gardée sur VAR 1, la session rouverte, VAR 1 rappelée : l'accord est là.
+accueil 0
+bulle 0
+neuve
+lecture 0
+haut Racine
+gen Racine HOUSE 1
+attendre 300
+onglet 7 1
+jusqua 6 POLY
+Clip
+attendre 100
++pad 8 1
++pad 2 1
++pad 2 3
++pad 2 5
+attendre 100
+ecran accord
+-pad 2 1
+-pad 2 3
+-pad 2 5
+-pad 8 1
+attendre 100
+sauver @/a.vcv
+Track
+pad 3 5
+attendre 100
+ecran var
+gen Racine TECHNO 9
+attendre 300
+sauver @/b.vcv
+ouvrir @/b.vcv
+haut Racine
+lecture 0
+attendre 300
+Track
+pad 3 5
+attendre 300
+ecran rappel
+sauver @/c.vcv
+dire VERDICT

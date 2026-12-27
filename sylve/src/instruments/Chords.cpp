@@ -268,6 +268,12 @@ struct Chords : Instrument {
 
 	// --- clock --------------------------------------------------------------------
 	void onTransportReset() override { core_.player.onTransportReset(); }
+	/// Stop, PANIC: the chord is let go, or the synth next door holds it for ever (LATCH stays on).
+	void onPanic() override {
+		core_.player.offAt = -1;
+		core_.perf.release();
+	}
+	bool ran_ = false;
 	void onTick(int64_t tick) override { core_.onTick(tick, world(tick)); }
 
 	// --- the synths next door -------------------------------------------------------
@@ -341,6 +347,11 @@ struct Chords : Instrument {
 		float release = params[LENGTH_PARAM].getValue();
 		chordscore::Settings set = settings();
 		chordscore::Performer& perf = core_.perf;
+		if (const bool run = running(); run != ran_) {
+			ran_ = run;
+			if (!run)
+				onPanic();
+		}
 		bool voice = voiceOn();
 		for (int v = 0; v < kVoices; v++)
 			perf.line[v].tail = voice && voices_[v].env.active();
@@ -410,8 +421,12 @@ struct Chords : Instrument {
 		}
 		if (voice)
 			sampled_.process(args.sampleTime, l, r);
-		outputs[LEFT_OUTPUT].setVoltage(softClip(l * 0.5f) * 5.f);
-		outputs[RIGHT_OUTPUT].setVoltage(softClip(r * 0.5f) * 5.f);
+		const float outL = softClip(l * 0.5f) * 5.f, outR = softClip(r * 0.5f) * 5.f;
+		outputs[LEFT_OUTPUT].setVoltage(outL);
+		outputs[RIGHT_OUTPUT].setVoltage(outR);
+		// (corr3) No cable: Core mixes the built-in voice (its channel, Space). Never switched on: no channel taken.
+		if (voice || audioLink.used())
+			shareAudio(args, outL, outR, outputs[LEFT_OUTPUT].isConnected() || outputs[RIGHT_OUTPUT].isConnected());
 		outputs[BASS_VOCT_OUTPUT].setVoltage(perf.bass);
 		outputs[LEAD_VOCT_OUTPUT].setVoltage(perf.lead);
 		outputs[BASS_GATE_OUTPUT].setVoltage(perf.anyGate() ? 10.f : 0.f);
@@ -538,7 +553,7 @@ struct Chords : Instrument {
 		c.setBlock(0, 3, buf);
 		bool voice = voiceOn();
 		for (int i = 0; i < 8; i++)
-			c.setColumn(1, i, chordscore::encoderLabel(i, voice));
+			c.setColumn(1, i, i == 7 && !voice ? "" : chordscore::encoderLabel(i, voice));  // (corr3) Space: the voice's
 		std::snprintf(buf, sizeof(buf), "%d", static_cast<int>(std::lround(params[TENSION_PARAM].getValue())));
 		c.setColumn(2, 0, buf);
 		std::snprintf(buf, sizeof(buf), "%d", static_cast<int>(std::lround(params[SPREAD_PARAM].getValue())));
@@ -562,7 +577,7 @@ struct Chords : Instrument {
 			c.setColumn(2, 6, buf);
 		}
 		std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(params[SPACE_PARAM].getValue() * 100.f));
-		c.setColumn(2, 7, buf);
+		c.setColumn(2, 7, voice ? buf : "");
 		// The panel: what it plays next door, then the chord.
 		char chord[20];
 		if (resting)
@@ -623,6 +638,7 @@ struct Chords : Instrument {
 		json_object_set_new(rootJ, "genOn", json_boolean(core_.player.genOn));
 		json_object_set_new(rootJ, "genSeed", json_integer(core_.player.seed));
 		json_object_set_new(rootJ, "genProg", json_integer(core_.player.genOn ? core_.player.playing : -1));
+		json_object_set_new(rootJ, "playingProg", json_integer(core_.player.playing));  // GEN off too
 		// What a captured or played step has more since the progressions keep
 		// what was played: the tension pressure added.
 		json_t* tens = json_array();
@@ -729,6 +745,11 @@ struct Chords : Instrument {
 		if (json_t* v = json_object_get(rootJ, "genProg")) {
 			int p = static_cast<int>(json_integer_value(v));
 			if (core_.player.genOn && p >= 0 && p < kProgressions && bank.prog[p].len > 0)
+				core_.player.playing = core_.player.lastPlayed = p;
+		}
+		if (json_t* v = json_object_get(rootJ, "playingProg")) {
+			int p = static_cast<int>(json_integer_value(v));
+			if (p >= 0 && p < kProgressions && bank.prog[p].len > 0)
 				core_.player.playing = core_.player.lastPlayed = p;
 		}
 		core_.player.resync = true;

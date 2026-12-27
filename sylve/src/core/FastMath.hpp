@@ -21,6 +21,18 @@
 namespace core {
 namespace fast {
 
+/// (relecture) The library's exp2() of a setting that rests, kept: the same to the bit, computed when it moves.
+struct KeptExp2 {
+	float at = 0.f, is = 1.f;  // exp2(0) = 1
+	float operator()(float x) {
+		if (x != at) {
+			at = x;
+			is = std::exp2(x);
+		}
+		return is;
+	}
+};
+
 /// 2^x, x float.
 inline float exp2(float x) {
 	if (!(x > -125.5f))

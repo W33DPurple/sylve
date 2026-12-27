@@ -47,8 +47,10 @@ struct WearLoopFx {
 		meanC = 1.f / (0.5f * sr);
 		reset();
 	}
+	sons4::Fed fed;
 	void reset() {
 		ring.clear();
+		fed.reset();
 		now = before = Tap();
 		fade = live = level = 1.f;
 		keep = inEnv = loopEnv = wow = flut = 0.f;
@@ -67,7 +69,6 @@ struct WearLoopFx {
 	}
 	/// q: LENGTH, KEEP, WEAR, TRICK, AMOUNT, TONE, LEVEL, HOLD.
 	void process(float& l, float& r, const float* q, bool, const sons4::Ctx& c) {
-		const bool hold = q[7] > 0.5f;
 		const float wear = clamp01(q[2]), beats = kLoopBeats[sons4::pos(q[0], kLoopLens)];
 		if ((count++ & 15) == 0) {
 			dampC = 1.f - std::exp(-6.2831853f * std::min(20000.f * std::exp2(-3.f * wear), 0.45f * sr) / sr);
@@ -76,13 +77,21 @@ struct WearLoopFx {
 			while (2.0 * want > static_cast<double>(ring.size()) - 0.1 * sr)
 				want *= 0.5;
 			want = std::max(std::floor(want + 0.5), 0.05 * sr);
-			if (std::fabs(want - len) > 1.0) {
+			if (std::fabs(want - len) > 1.0 && std::fabs(want - len) < 0.02 * len) {
+				// The tempo slides: the head follows, the turn that plays goes on (one 5 ms fade at a time).
+				if (fade >= 1.f) {
+					go(now.at + len - want, now.step, now.gain);
+					len = want;
+				}
+			}
+			else if (std::fabs(want - len) > 1.0) {
 				len = want;
 				go(static_cast<double>(ring.w) - len, 1.f, 1.f);
 				plain = true;
 				slice = -1;
 			}
 		}
+		const bool hold = fed.ok(l, r, static_cast<int>(len), sr) && q[7] > 0.5f;
 		live += ((hold ? 0.f : 1.f) - live) * lagC;
 		// An eighth of the loop begins: played as it is, or not.
 		const double turn = c.beats / static_cast<double>(beats);

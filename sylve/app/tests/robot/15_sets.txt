@@ -1,0 +1,60 @@
+# SETS called again and again while everything plays (two sets, a machine shut in the second): nothing falls, every machine is still there.
+bpm 138
+haut Racine
++Shift
+New
+-Shift
+haut Foret
++Shift
+New
+-Shift
+haut Canopee
++Shift
+New
+-Shift
+Play
+attendre 14000
+Session
+User
++Duplicate
+pad 8 1
+-Duplicate
+attendre 400
+reel 300
+Note
+# its button under Mute: shut, the Push stays where it was
++Mute
+haut 2
+-Mute
+attendre 2500
+Session
+User
++Duplicate
+pad 8 2
+-Duplicate
+attendre 400
+reel 300
+ecran
+fois 12
+pad 8 1
+pad 8 1
+attendre 600
+reel 60
+attendre 3500
+pad 8 2
+pad 8 2
+attendre 600
+reel 60
+attendre 3500
+fin
+son
+pad 8 1
+pad 8 1
+attendre 600
+reel 60
+attendre 7000
+ecran
+son
+attendu son Racine -40 20
+attendu son Foret -40 20
+attendu son Canopee -40 20

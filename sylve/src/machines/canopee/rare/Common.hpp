@@ -20,6 +20,7 @@ struct In {
 	float vel = 1.f;
 	float t = 0.f;            // (moteurs 5) seconds, one clock for all the notes, round at 64
 	int key = 60, from = 60;  // the note, the one before it
+	float disc = 0.f, discHz = 0.f;  // (corr3) OPTI: where Turn left the disc, in turns; its speed
 };
 
 inline float clamp01(float x) { return clamp(x, 0.f, 1.f); }

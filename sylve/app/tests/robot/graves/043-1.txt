@@ -1,0 +1,34 @@
+# SPORE, VOICES POLY, horloge arrêtée : un accord tenu, l'arpège allumé, les pads lâchés : silence.
+accueil 0
+bulle 0
+neuve
+ajouter Spore
+haut Spore
+lecture 0
+onglet 7 1
+jusqua 6 POLY
+ecran voices
+Note
+attendre 200
++pad 2 1
++pad 2 3
++pad 2 5
+attendre 500
+son
+attendre 300
+son
+attendu son Spore -45 10
+onglet 6 7
+ecran arp
+enc 1 1
+attendre 100
+ecran arp
+-pad 2 1
+-pad 2 3
+-pad 2 5
+dire VERDICT
+attendre 4000
+son
+attendre 1000
+son
+attendu son Spore -130 -60

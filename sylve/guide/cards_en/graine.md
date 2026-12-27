@@ -4,7 +4,7 @@ A sampler with eight slots: your own WAV files, in time and in key.
 ## Start
 1. Drop a WAV file on the panel: it goes into the slot you chose. Tempo and key are found for you.
 2. Click **PLAY**. It starts in time with the rest.
-3. No file? In the **MACHINE** tab, turn **Res.Src** to **2** (all the other machines), then click **RESAMP**: it records four bars of what is playing.
+3. No file? Click **RESAMP** while the other machines play: it records four bars of them.
 
 ## The tabs
 - **SOURCE**: which part of the file, its speed, its pitch
@@ -13,10 +13,12 @@ A sampler with eight slots: your own WAV files, in time and in key.
 
 ## Try
 ### Play your own music again
-!play
-Listen: with **Res.Src** at 2, click **RESAMP** while something plays, wait for the wave to appear, then click **PLAY**.
+!resamp
+Listen: four bars of the other machines go into an empty slot, their wave appears, then the slot plays them.
 Then: mute everything else, and click **GEN**: your music, cut and played differently.
 
 ## Good to know
+- Click a slot: it plays, and the tabs go to it.
+- What **RESAMP** records is chosen in the **MACHINE** tab, with **Res.Src**: MST-GRN is all the other machines, OWN is GRAINE itself.
 - It starts empty: nothing to hear until a slot has a file.
 - The original file is never changed.

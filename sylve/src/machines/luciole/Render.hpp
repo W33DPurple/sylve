@@ -348,8 +348,8 @@ struct Renderer {
 		f1(U_KICKN, static_cast<float>(s.kickN));
 		f1(U_SNAREN, static_cast<float>(s.snareN));
 		f1(U_HATN, static_cast<float>(s.hatN));
-		f1(U_BEAT, static_cast<float>(s.k.beat - std::floor(s.k.beat)));
-		f1(U_BAR, static_cast<float>(s.k.beat * 0.25 - std::floor(s.k.beat * 0.25)));
+		f1(U_BEAT, s.k.beatPhase);
+		f1(U_BAR, s.k.barPhase);
 		f1(U_NOTE, s.k.note);
 		f1(U_NOTEON, s.k.noteOn ? 1.f : 0.f);
 		f1(U_LINK, s.k.link);

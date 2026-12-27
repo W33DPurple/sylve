@@ -278,6 +278,9 @@ struct PushEvent {
 	Encoder encoder = Encoder::E1;
 	Button button = Button::None;
 	float strip = 0.f;   // 0..1
+	/// (clavier) A pad pressed or let go: the MIDI note a keyboard plays as it is (60 = C4),
+	/// the pad only its place. -1 = the pad's own note: a Push, the mouse, the letters.
+	int8_t note = -1;
 
 	static PushEvent padDown(int row, int col, int vel);
 	static PushEvent padUp(int row, int col);
@@ -291,6 +294,24 @@ struct PushEvent {
 	static PushEvent stripValue(float v);
 	static PushEvent stripTouch(bool down);
 	static PushEvent pedal(int index, bool down);
+};
+
+/// (clavier) The pads that hold a note of a keyboard (PushEvent::note): their release
+/// lets that note go whatever the pads show by then.
+struct NotePlaces {
+	uint64_t at = 0;
+	/// True: `e` presses or releases such a place, not a pad.
+	bool mine(const PushEvent& e) {
+		const uint64_t bit = uint64_t(1) << ((e.row & 7) * kPadCols + (e.col & 7));
+		if (e.type == PushEvent::Type::PadDown) {
+			at = e.note >= 0 ? at | bit : at & ~bit;
+			return e.note >= 0;
+		}
+		if (e.type != PushEvent::Type::PadUp || !(at & bit))
+			return false;
+		at &= ~bit;
+		return true;
+	}
 };
 
 /// Decode one raw MIDI message (2/3 bytes or sysex, any channel). Returns

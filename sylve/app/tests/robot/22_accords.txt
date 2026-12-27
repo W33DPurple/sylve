@@ -1,0 +1,294 @@
+# A chord written with the mouse: NOTE / TRIAD / WIDE / 7TH / 9TH over the grid of NOTES, one click, one UNDO; with NOTE the
+# notes of a step pile up, a click takes one away, a full step says so. ATELIER has four voices. RACINE and SPORE: one note at a time, no choice.
+accueil 0
+bulle 0
+
+dire Canopee: a chord in one click
+neuve
+accueil 0
+bulle 0
+choisir Canopee
+attendre 300
+clic "NOTES"
+attendre 300
+attendu vu TRIAD
+attendu vu 9TH
+photo a
+clic "TRIAD"
+clic "#C4:1"
+attendre 200
+attendu notes 1 : C4 E4 G4
+clic "UNDO"
+attendre 200
+attendu notes 1 : -
+attendu pareil Canopee a
+clic "7TH"
+clic "#D4:3"
+attendre 200
+attendu notes 3 : D4 F4 A4 C5
+clic "TRIAD"
+clic "#G4:3"
+attendre 200
+attendu notes 3 : G4 B4 D5
+clic "#B4:3"
+attendre 200
+attendu notes 3 : -
+clic "9TH"
+clic "#C4:5"
+attendre 200
+attendu notes 5 : C4 E4 G4 B4 D5
+clic "WIDE"
+clic "#C4:7"
+attendre 200
+attendu notes 7 : C4 G4 E5 C6
+clic "NOTE"
+clic "#C4:9"
+attendre 150
+clic "#E4:9"
+attendre 150
+clic "#A4:9"
+attendre 200
+attendu notes 9 : C4 E4 A4
+clic "#E4:9"
+attendre 200
+attendu notes 9 : C4 A4
+clic "UNDO"
+attendre 200
+attendu notes 9 : C4 E4 A4
+clic "#F4:9"
+attendre 150
+clic "#G4:9"
+attendre 150
+clic "#B4:9"
+attendre 150
+clic "#D4:9"
+attendre 150
+message
+attendu notes 9 : C4 E4 F4 G4 A4 B4
+clic "NOTES"
+
+dire Pollen: a chord in one click
+neuve
+accueil 0
+bulle 0
+ajouter Pollen
+choisir Pollen
+attendre 300
+clic "NOTES"
+attendre 300
+attendu vu TRIAD
+attendu vu 9TH
+photo a
+clic "TRIAD"
+clic "#C4:1"
+attendre 200
+attendu notes 1 : C4 E4 G4
+clic "UNDO"
+attendre 200
+attendu notes 1 : -
+attendu pareil Pollen a
+clic "7TH"
+clic "#D4:3"
+attendre 200
+attendu notes 3 : D4 F4 A4 C5
+clic "TRIAD"
+clic "#G4:3"
+attendre 200
+attendu notes 3 : G4 B4 D5
+clic "#B4:3"
+attendre 200
+attendu notes 3 : -
+clic "9TH"
+clic "#C4:5"
+attendre 200
+attendu notes 5 : C4 E4 G4 B4 D5
+clic "WIDE"
+clic "#C4:7"
+attendre 200
+attendu notes 7 : C4 G4 E5 C6
+clic "NOTE"
+clic "#C4:9"
+attendre 150
+clic "#E4:9"
+attendre 150
+clic "#A4:9"
+attendre 200
+attendu notes 9 : C4 E4 A4
+clic "#E4:9"
+attendre 200
+attendu notes 9 : C4 A4
+clic "UNDO"
+attendre 200
+attendu notes 9 : C4 E4 A4
+clic "#F4:9"
+attendre 150
+clic "#G4:9"
+attendre 150
+clic "#B4:9"
+attendre 150
+clic "#D4:9"
+attendre 150
+message
+attendu notes 9 : C4 E4 F4 G4 A4 B4
+clic "NOTES"
+
+dire Source: a chord in one click
+neuve
+accueil 0
+bulle 0
+ajouter Source
+choisir Source
+attendre 300
+clic "NOTES"
+attendre 300
+attendu vu TRIAD
+attendu vu 9TH
+photo a
+clic "TRIAD"
+clic "#C4:1"
+attendre 200
+attendu notes 1 : C4 E4 G4
+clic "UNDO"
+attendre 200
+attendu notes 1 : -
+attendu pareil Source a
+clic "7TH"
+clic "#D4:3"
+attendre 200
+attendu notes 3 : D4 F4 A4 C5
+clic "TRIAD"
+clic "#G4:3"
+attendre 200
+attendu notes 3 : G4 B4 D5
+clic "#B4:3"
+attendre 200
+attendu notes 3 : -
+clic "9TH"
+clic "#C4:5"
+attendre 200
+attendu notes 5 : C4 E4 G4 B4 D5
+clic "WIDE"
+clic "#C4:7"
+attendre 200
+attendu notes 7 : C4 G4 E5 C6
+clic "NOTE"
+clic "#C4:9"
+attendre 150
+clic "#E4:9"
+attendre 150
+clic "#A4:9"
+attendre 200
+attendu notes 9 : C4 E4 A4
+clic "#E4:9"
+attendre 200
+attendu notes 9 : C4 A4
+clic "UNDO"
+attendre 200
+attendu notes 9 : C4 E4 A4
+clic "#F4:9"
+attendre 150
+clic "#G4:9"
+attendre 150
+clic "#B4:9"
+attendre 150
+clic "#D4:9"
+attendre 150
+message
+attendu notes 9 : C4 E4 F4 G4 A4 B4
+clic "NOTES"
+
+dire Atelier: a chord in one click
+neuve
+accueil 0
+bulle 0
+ajouter Atelier
+choisir Atelier
+attendre 300
+clic "NOTES"
+attendre 300
+attendu vu TRIAD
+attendu vu 9TH
+photo a
+clic "TRIAD"
+clic "#C4:1"
+attendre 200
+attendu notes 1 : C4 E4 G4
+clic "UNDO"
+attendre 200
+attendu notes 1 : -
+attendu pareil Atelier a sauf /data/genHeard
+clic "7TH"
+clic "#D4:3"
+attendre 200
+attendu notes 3 : D4 F4 A4 C5
+clic "TRIAD"
+clic "#G4:3"
+attendre 200
+attendu notes 3 : G4 B4 D5
+clic "#B4:3"
+attendre 200
+attendu notes 3 : -
+clic "9TH"
+clic "#C4:5"
+attendre 200
+attendu notes 5 : C4 E4 G4 D5
+clic "WIDE"
+clic "#C4:7"
+attendre 200
+attendu notes 7 : C4 G4 E5 C6
+clic "NOTE"
+clic "#C4:9"
+attendre 150
+clic "#E4:9"
+attendre 150
+clic "#A4:9"
+attendre 200
+attendu notes 9 : C4 E4 A4
+clic "#E4:9"
+attendre 200
+attendu notes 9 : C4 A4
+clic "UNDO"
+attendre 200
+attendu notes 9 : C4 E4 A4
+clic "#F4:9"
+attendre 150
+clic "#G4:9"
+attendre 150
+message
+attendu notes 9 : C4 E4 F4 A4
+clic "NOTES"
+
+dire Racine: one note at a time
+neuve
+accueil 0
+bulle 0
+choisir Racine
+attendre 300
+clic "NOTES"
+attendre 300
+attendu vu pas TRIAD
+clic "#C2:1"
+attendre 150
+attendu notes 1 : C2
+clic "#E2:1"
+attendre 150
+attendu notes 1 : E2
+clic "NOTES"
+
+dire Spore: one note at a time
+neuve
+accueil 0
+bulle 0
+ajouter Spore
+choisir Spore
+attendre 300
+clic "NOTES"
+attendre 300
+attendu vu pas TRIAD
+clic "#C2:1"
+attendre 150
+attendu notes 1 : C2
+clic "#E2:1"
+attendre 150
+attendu notes 1 : E2
+clic "NOTES"

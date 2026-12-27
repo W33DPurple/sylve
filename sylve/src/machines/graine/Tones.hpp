@@ -66,6 +66,17 @@ struct Shifter {
 		}
 		return static_cast<float>(xy / std::sqrt(xx * yy));
 	}
+	/// corr() against a wave read once: `ref`, and `yy` its energy (the same sums).
+	template <class Src>
+	static float corrRef(const Src& src, double a, double pitch, int n, int stride, const double* ref, double yy) {
+		double xy = 0.0, xx = 1e-9;
+		for (int i = 0; i < n; i += stride) {
+			const double x = src.mono(a + i * pitch);
+			xy += x * *ref++;
+			xx += x * x;
+		}
+		return static_cast<float>(xy / std::sqrt(xx * yy));
+	}
 	/// One sample: the time pointer at `at` (frames of the file), read at
 	/// `pitch` (signed: backwards when negative). `reach` = the frames of the
 	/// file in 12 ms (the search of TONES).
@@ -114,18 +125,32 @@ struct Shifter {
 		const int n = hop;
 		double best = at;
 		float bc = -2.f;
+		double ref[2400];  // the window that goes on, read once instead of once a place (a long one: as before)
+		const bool once = n <= 4800;
+		auto refRead = [&](int stride) {
+			double yy = 1e-9;
+			int k = 0;
+			for (int i = 0; once && i < n; i += stride) {
+				ref[k] = src.mono(follow + i * pitch);
+				yy += ref[k] * ref[k];
+				k++;
+			}
+			return yy;
+		};
+		double yy = refRead(4);
 		for (int d = -range; d <= range; d += 4) {
-			const float c = corr(src, at + d, follow, pitch, n, 4);
+			const float c = once ? corrRef(src, at + d, pitch, n, 4, ref, yy) : corr(src, at + d, follow, pitch, n, 4);
 			if (c > bc) {
 				bc = c;
 				best = at + d;
 			}
 		}
 		const double coarse = best;
+		yy = refRead(2);
 		for (int d = -3; d <= 3; d++) {
 			if (d == 0)
 				continue;
-			const float c = corr(src, coarse + d, follow, pitch, n, 2);
+			const float c = once ? corrRef(src, coarse + d, pitch, n, 2, ref, yy) : corr(src, coarse + d, follow, pitch, n, 2);
 			if (c > bc) {
 				bc = c;
 				best = coarse + d;

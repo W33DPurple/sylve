@@ -86,7 +86,7 @@ constexpr int kOverview = 128;  // peaks per take, for the panel and the pads
 // (lot1512 resample, nuit) + 3 for AUDIO UNDO (Engine::attic): made only when
 // UNDO asks more than one take kept (none: the memory of before).
 constexpr int kAttic = 3;
-constexpr int kBuffers = kTracks + 2 + kAttic;
+constexpr int kBuffers = kTracks + 2 + kAttic + kTracks;  // the last ones: Engine::userOut (empty until a User entry comes)
 constexpr int kDefaultFrames = 64 * 48000;
 constexpr float kFullScale = 10.f;  // volts at the 16-bit full scale
 constexpr int kBarChoices[5] = {1, 2, 4, 8, 16};
@@ -524,9 +524,13 @@ struct Track {
 	double ovStart = 0.0, ovLen = 0.0, ovPos = 0.0;
 	int pendSlice = -1;
 	bool pendHold = false;
+	bool sliceWait = false;  // started by a slice: silent until it comes
+	double overP = -1.0, overFr = -1.0, over = 0.0;  // fmod(timeline, take), kept until one of them moves
 	// The crossfade of a jump: the old head, read on for xfLeft samples.
 	double xfPos = 0.0, xfStep = 0.0;
 	int xfLeft = 0, xfLen = 1;
+	int xfBuf = -1;  // the old head reads another take (Undo, RETRO: takeTurns()); -1: the track's own
+	Take xfTake;
 	float gain = 0.f;          // the play gain, ramped (start, stop, mute)
 	float meter = 0.f;
 	float outL = 0.f, outR = 0.f;
@@ -610,7 +614,21 @@ struct DeformState {
 	float count = 0.f;
 	double ringPh = 0.0, wowPh = 0.0;
 	int combPos = 0, wowPos = 0;
+	float wowMix = 0.f, wowAmt = 0.f;  // WOW comes and goes over 5 ms (it moved the track 12 ms at once), its last depth
+	int wowFresh = 0;                  // samples in its line since the deformations woke
 };
+/// 2^(n/12), n semitones: worked out once (it was at every sample of a track transposed).
+struct SemiTable {
+	double v[97];  // -32 .. +64: TRANSPOSE and a pad of KEYS
+	SemiTable() {
+		for (int n = -32; n <= 64; n++)
+			v[n + 32] = std::pow(2.0, n / 12.0);
+	}
+};
+inline const SemiTable kSemiTable;
+inline double semiRatio(int n) { return n >= -32 && n <= 64 ? kSemiTable.v[n + 32] : std::pow(2.0, n / 12.0); }
+/// fmod(x, m), without the division where its answer is known exactly (as readFrom()).
+inline double modTake(double x, double m) { return x > -m && x < m ? x : (x >= m && x < 2.0 * m ? x - m : std::fmod(x, m)); }
 constexpr int kGrainsMax = 24;  // grains a track at once
 /// (lot 0812C live, ANALYSE_0712 D5) A budget for the whole machine: 64 grains
 /// at once over its eight tracks (it was 24 a track, 192: eight tracks of
@@ -657,6 +675,14 @@ struct Engine {
 	std::atomic<int> atticCount{0};
 	std::atomic<std::vector<int16_t>*> atticReserve{nullptr};  // made by the UI thread (serviceBuffers)
 	std::atomic<std::vector<int16_t>*> atticSpent{nullptr};    // the empty vector handed back
+	/// The loops the last User entry replaced, a place a track: Undo finds them
+	/// (restoreTake); the next entry gives them to the UI thread (load).
+	struct UserOut {
+		int buf = -1;
+		Take take;
+		bool on = false;  // an entry came
+	};
+	UserOut userOut[kTracks];
 	int undoLevels() const { return 1 + std::max(0, std::min(kAttic, ki(pUndo))); }
 	/// A buffer nobody holds (a track, the spare, the ring, the attic): -1 none.
 	int unheldBuffer() const {
@@ -666,6 +692,8 @@ struct Engine {
 		held[spareBuf] = held[ringBuf] = true;
 		for (int i = 0; i < atticCount.load(std::memory_order_relaxed); i++)
 			held[attic[i].buf] = true;
+		for (const UserOut& u : userOut)
+			held[u.buf] = true;
 		for (int i = 0; i < kBuffers; i++)
 			if (!held[i])
 				return i;
@@ -720,6 +748,9 @@ struct Engine {
 	int64_t tick = 0;
 	bool tickSeen = false;
 	int sinceTick = 0;  // samples since the last tick
+	double straight = -1.0;  // Core's position without the swing nor the GROOVE, in ticks, set before each tick (< 0: unknown)
+	double barLate = 0.0;    // how far behind it the last bar line came (a NUDGE), in ticks
+	double tickLate = 0.0;   // how much further behind this tick came (SWING, GROOVE): the loops follow the straight clock
 
 	// The ring: the last frames of the source of `ringTrack()`.
 	int ringSrc = -1;
@@ -742,6 +773,7 @@ struct Engine {
 		bool armed = false, active = false;
 		int64_t startTick = 0, startTotal = 0;
 		int8_t meter = 0;  // (lot2012 mesure2) the rack's meter when it started
+		int src = 0;       // the source it records to its end (SOURCE turned meanwhile: the next capture's)
 	} cap_;
 	struct Dub {
 		int track = -1;
@@ -951,8 +983,10 @@ struct Engine {
 		deformMem.assign(static_cast<size_t>(kTracks) * 4 * kDeformBuf, 0.f);  // (lot 0812H, modules) 512 KB
 		hitLog.assign(onsetEnv.size(), 0.f);  // (sons2, breaks)
 		liveMem.assign(static_cast<size_t>(kTracks) * kLiveFrames * 2, 0.f);  // (lot1512 resample) THRU's grains: 4 MB
-		for (int t = 0; t < kTracks; t++)
+		for (int t = 0; t < kTracks; t++) {
 			track[t].buf = t;
+			userOut[t].buf = kTracks + 2 + kAttic + t;
+		}
 		for (int t = 0; t < kTracks; t++)  // (r1) GRAINS: off
 			for (int g = 0; g < GR_EVERY; g++)
 				grain[t][g] = grainDefault(g);
@@ -990,7 +1024,7 @@ struct Engine {
 	/// (corr flux F9) The tempo the take was played at (its bars at its rate).
 	double takeBpm(int t) const {
 		const double fpb = takeBarFrames(t);
-		return fpb > 0.0 ? 240.0 * track[t].take.recRate / fpb : bpm;
+		return fpb > 0.0 ? 240.0 * track[t].take.recRate / fpb * barSteps(t) / 16.0 : bpm;  // a bar of its meter
 	}
 	/// (corr flux F9) An IN take that plays at "keeps IN" now.
 	bool inKeeps(int t) const {
@@ -1437,6 +1471,22 @@ struct Engine {
 	Grain1 grains[kTracks][kGrainsMax];
 	double grainClock[kTracks] = {};
 	int grainCount[kTracks] = {};  // (lot 0812C live) the grains of each track sounding (last sample)
+	float grainMix[kTracks] = {};  // 0 = the head, 1 = the cloud (5 ms from one to the other, as geneMix)
+	/// The cloud's share of track `t` at this sample; `rest`: the track is silent (turned at once).
+	float grainTurn(int t, float ramp, bool rest) {
+		const float to = grainsHeard(t) ? 1.f : 0.f;
+		if (grainMix[t] != to) {
+			if (grainMix[t] <= 0.f) {  // on: none of the grains left from the last time, the first one now
+				for (Grain1& g : grains[t])
+					g.on = false;
+				grainCount[t] = 0;
+				if (!rest)
+					grainClock[t] = 1.0;
+			}
+			grainMix[t] = rest ? to : (to > grainMix[t] ? std::min(to, grainMix[t] + ramp) : std::max(to, grainMix[t] - ramp));
+		}
+		return grainMix[t];
+	}
 	uint32_t grainRng = 0x1234567u;
 	bool grainsHeard(int t) const { return grain[t][GR_ON] > 0.5f; }
 	// --- (lot 0812H, modules) the deformations of Grain ---------------------------------------
@@ -1447,7 +1497,7 @@ struct Engine {
 	float rootHz = 261.62558f;  // Core's root (0 = C), set by the module: RING and COMB are tuned to it
 	bool deformed(int t) const {
 		const float* g = grain[t];
-		return g[GR_CRUSH] > 0.f || g[GR_RING] > 0.f || g[GR_COMB] > 0.f || g[GR_WOW] > 0.f;
+		return g[GR_CRUSH] > 0.f || g[GR_RING] > 0.f || g[GR_COMB] > 0.f || g[GR_WOW] > 0.f || deformSt[t].wowMix > 0.f;  // WOW on its way out
 	}
 	static float deformSoft(float v) {  // a soft clip of the comb's loop, in volts (10 V = the full scale)
 		float x = v * 0.1f;
@@ -1467,21 +1517,33 @@ struct Engine {
 			rootHz = 261.62558f * fastd::powF(2.f, static_cast<float>(((keyRoot % 12) + 12) % 12) / 12.f);
 		}
 		const float wowA = g[GR_WOW], crush = g[GR_CRUSH], ring = g[GR_RING], comb = g[GR_COMB];
-		{  // WOW: the delay line always written (no stale tail when it is turned up)
+		{  // WOW: the delay line written as soon as one of the four is on, heard once it holds no old sound
 			wowL[d.wowPos] = l;
 			wowR[d.wowPos] = r;
-			if (wowA > 0.f) {
+			const int full = std::min(kDeformBuf, static_cast<int>(0.022f * sr) + 2);
+			if (d.wowFresh < full)
+				d.wowFresh++;
+			if (wowA > 0.f)
+				d.wowAmt = wowA;
+			const float to = wowA > 0.f && d.wowFresh >= full ? 1.f : 0.f;
+			if (d.wowMix != to) {
+				const float step = 1.f / (0.005f * sr);
+				d.wowMix = to > d.wowMix ? std::min(to, d.wowMix + step) : std::max(to, d.wowMix - step);
+			}
+			if (d.wowMix > 0.f) {
 				d.wowPh += 0.7 / sr;
 				d.wowPh -= std::floor(d.wowPh);
 				const float ph = static_cast<float>(d.wowPh) * 6.2831853f;
 				const float m = std::sin(ph) * (1.f + 0.5f * std::sin(ph * 3.3f)) / 1.5f;  // -1..1
-				float dl = (0.012f + 0.010f * wowA * m) * sr;  // 2 .. 22 ms: about 8 % of pitch at the top (Grain: 12)
+				float dl = (0.012f + 0.010f * d.wowAmt * m) * sr;  // 2 .. 22 ms: about 8 % of pitch at the top (Grain: 12)
 				dl = dl < 1.f ? 1.f : (dl > kDeformBuf - 2 ? static_cast<float>(kDeformBuf - 2) : dl);
 				const int i0 = static_cast<int>(dl);
 				const float fr = dl - static_cast<float>(i0);
 				const int a = (d.wowPos - i0 + kDeformBuf) % kDeformBuf, b = (a - 1 + kDeformBuf) % kDeformBuf;
-				l = wowL[a] + (wowL[b] - wowL[a]) * fr;
-				r = wowR[a] + (wowR[b] - wowR[a]) * fr;
+				const float wl = wowL[a] + (wowL[b] - wowL[a]) * fr;
+				const float wr = wowR[a] + (wowR[b] - wowR[a]) * fr;
+				l = d.wowMix >= 1.f ? wl : l + (wl - l) * d.wowMix;
+				r = d.wowMix >= 1.f ? wr : r + (wr - r) * d.wowMix;
 			}
 			d.wowPos = (d.wowPos + 1) % kDeformBuf;
 		}
@@ -1594,7 +1656,7 @@ struct Engine {
 	float geneMix[kTracks] = {};  // 0 = the clock's head, 1 = the genes (5 ms from one to the other)
 	bool genesHeard(int t) const { return grain[t][GN_ON] > 0.5f; }
 	/// The splices of the takes a track, the spare or the attic can hold.
-	static constexpr int kMarkSets = kTracks + 1 + kAttic + 3;
+	static constexpr int kMarkSets = kTracks + 1 + kAttic + kTracks + 3;
 	genes::Marks marks[kMarkSets];
 	int64_t ringMark[genes::kSplicesMax] = {};  // the marks of what is being recorded (ringTotal)
 	int ringMarks = 0;
@@ -1615,6 +1677,8 @@ struct Engine {
 				held = held || (m.gen != 0 && track[t].take.gen == m.gen);
 			for (int i = 0; i < atticCount.load(std::memory_order_relaxed); i++)
 				held = held || (m.gen != 0 && attic[i].take.gen == m.gen);
+			for (const UserOut& u : userOut)
+				held = held || (m.gen != 0 && u.take.gen == m.gen);
 			if (!held) {
 				m = genes::Marks();
 				m.gen = gen;
@@ -1701,7 +1765,7 @@ struct Engine {
 		spliceSpan(t, spliceNow(t), from, to);
 		double sp = gene[t].speedFor(grain[t][GN_SPEED]) * k.recRate / sr * (rev(t) ? -1.0 : 1.0) * (half(t) ? 0.5 : 1.0);
 		if (const int semis = transpose(t))
-			sp *= std::pow(2.0, semis / 12.0);
+			sp *= semiRatio(semis);
 		// (moteurs) SHIFT
 		const float shift = grain[t][GN_SHIFT];
 		if (!(shift > 0.02f))
@@ -1782,14 +1846,21 @@ struct Engine {
 	}
 	/// The slice of the timeline position `tl`.
 	int sliceOfTl(int t, double tl) const {
-		double P = playFrames(t);
 		const int n = nSl(t);
 		if (!onsetsOn(t))
-			return std::max(0, std::min(n - 1, static_cast<int>(tl / P * n)));
-		int k = 0;
-		while (k < n - 1 && sliceTl(t, k + 1) <= tl)
-			k++;
-		return k;
+			return std::max(0, std::min(n - 1, static_cast<int>(tl / playFrames(t) * n)));
+		// By halves: sliceTl() grows with the slice (it was read from the first one, twice a sample).
+		const int s = startSlice(t);
+		const double from = sliceContent(t, s);
+		int a = 0, b = n - 1;
+		while (a < b) {
+			const int m = (a + b) / 2;
+			if (sliceContent(t, m + 1 + s) - from <= tl)
+				a = m + 1;
+			else
+				b = m;
+		}
+		return a;
 	}
 	/// Content frames of slice `k` of the take as recorded (no START, no REV):
 	/// the copy for FORET, the one-shots, the panel's marks.
@@ -2037,14 +2108,60 @@ struct Engine {
 	/// A jump: the old head fades out over the crossfade while the new one comes in.
 	void beginJump(int t) {
 		Track& tr = track[t];
+		tr.xfBuf = -1;
 		tr.xfPos = contentOf(t, timeline(t));
 		tr.xfStep = stepOf(t);
 		tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
 		tr.xfLeft = tr.gain > 0.f ? tr.xfLen : 0;
 	}
+	/// Track `t` plays slices, no clock (PLAY one-shot, KEYS).
+	bool shotPath(int t) const { return kb(pOneShot(t)) || keysTrack == t; }
+	/// Before track `t`'s take is replaced: what sounds fades out over the
+	/// crossfade from where it is, in its own buffer (its audio stays there).
+	void takeTurns(int t) {
+		Track& tr = track[t];
+		tr.xfLeft = 0;
+		tr.xfBuf = -1;
+		const bool shots = shotPath(t);
+		if (tr.gain <= 0.f || tr.take.empty() || tr.copying || tr.thruCur || (shots && !tr.os))
+			return;
+		tr.xfTake = tr.take;
+		tr.xfBuf = tr.buf;
+		tr.xfPos = shots ? tr.osPos : tr.lastPos + tr.lastStep;
+		tr.xfStep = shots ? shotStep(t) : tr.lastStep;
+		tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
+		tr.xfLeft = tr.xfLen;
+	}
+	/// The crossfade's old head at xfPos.
+	void readOld(int t, float& l, float& r) const {
+		const Track& tr = track[t];
+		if (tr.xfBuf >= 0)
+			readFrom(tr.xfTake, tr.xfBuf, tr.xfPos, l, r);
+		else
+			readTake(t, tr.xfPos, l, r);
+	}
+	/// Before track `t`'s take leaves it empty: what sounds fades out over 5 ms where it was.
+	void ghostStart(int t) {
+		Track& tr = track[t];
+		if (tr.gain <= 0.f || !running || tr.take.empty() || tr.copying || tr.thruCur || shotPath(t))
+			return;
+		tr.ghostTake = tr.take;
+		tr.ghostBuf = tr.buf;  // its audio stays there (the spare after the swap)
+		tr.ghostPos = tr.lastPos + tr.lastStep;
+		tr.ghostStep = tr.lastStep;
+		tr.ghostLen = std::max(1, static_cast<int>(0.005f * sr));
+		tr.ghostLeft = tr.ghostLen;
+		float level = kv(pT(t, T_LEVEL)) * tr.gain * xfGain(t) * tr.fade * tr.fade * tr.take.make;
+		float pan = kv(pT(t, T_PAN));
+		tr.ghostGL = level * std::min(1.f, 1.f - pan);
+		tr.ghostGR = level * std::min(1.f, 1.f + pan);
+	}
 	double expectedPhase(int t, int64_t at) const {
 		int c = cycleTicks(t);
-		return c > 0 ? floorMod64(at - track[t].startTick, c) / static_cast<double>(c) : 0.0;
+		if (c <= 0)
+			return 0.0;
+		double p = (floorMod64(at - track[t].startTick, c) + tickLate) / static_cast<double>(c);
+		return p - std::floor(p);
 	}
 	/// The phase the clock asks for at this very sample (the samples since the tick counted).
 	double phaseNow(int t) const {
@@ -2052,7 +2169,7 @@ struct Engine {
 		if (c <= 0)
 			return 0.0;
 		double frac = std::min(1.0, sinceTick / samplesPerTick());
-		double p = (floorMod64(tick - track[t].startTick, c) + frac) / c;
+		double p = (floorMod64(tick - track[t].startTick, c) + tickLate + frac) / c;
 		return p - std::floor(p);
 	}
 	/// (v10) START, HALF and REV in one number (what resync() last played).
@@ -2063,10 +2180,12 @@ struct Engine {
 		tr.seenKey = playKey(t);  // (v10)
 		if (!tr.playing)
 			return;
-		beginJump(t);
-		// (v10) the old head is where it read, not where the new settings put it
-		tr.xfPos = tr.lastPos + tr.lastStep;
-		tr.xfStep = tr.lastStep;
+		if (tr.xfBuf < 0 || tr.xfLeft <= 0) {  // else the take has just been replaced: its old head goes on
+			beginJump(t);
+			// (v10) the old head is where it read, not where the new settings put it
+			tr.xfPos = tr.lastPos + tr.lastStep;
+			tr.xfStep = tr.lastStep;
+		}
 		tr.phase = phaseNow(t);
 		tr.corr = 0.0;
 	}
@@ -2083,7 +2202,11 @@ struct Engine {
 	}
 	/// (2026-11-05) A capture or an overdub records its track's source; else
 	/// the memory's own (memSrc), whatever track is selected.
-	int ringSource() const { return cap_.armed || cap_.active || dub.on ? sourceOf(ringTrack()) : memSrc; }
+	int ringSource() const {
+		if (cap_.active)
+			return cap_.src;
+		return cap_.armed || dub.on ? sourceOf(ringTrack()) : memSrc;
+	}
 	/// The selected track's Source turned (anywhere): the memory follows it;
 	/// another track selected: it does not. Called before each sample.
 	void followSelection() {
@@ -2131,6 +2254,7 @@ struct Engine {
 		Track& tr = track[t];
 		if (!dub.on)
 			atticPush();  // (lot1512 resample, nuit) UNDO > 1: the spare's take kept
+		takeTurns(t);
 		int old = tr.buf;
 		spareTake = tr.take;
 		tr.buf = ringBuf;
@@ -2150,7 +2274,7 @@ struct Engine {
 		tr.take.meter = static_cast<int8_t>(grabMeter >= 0 ? grabMeter : core::meter::id());  // (lot2012 mesure2)
 		grabMeter = -1;
 		tr.take.recRate = sr;
-		tr.take.fromIn = sourceOf(t) == kSrcJacks;  // (corr flux F9)
+		tr.take.fromIn = ringSrc == kSrcJacks;  // (corr flux F9)
 		tr.take.make = makeOf(ringSrc);  // what the ring recorded (RETRO: maybe not the track's source)
 		tr.bars = bars;
 		tr.playing = true;
@@ -2158,9 +2282,10 @@ struct Engine {
 		tr.startTick = startTick;
 		tr.ov = false;
 		tr.pendSlice = -1;
+		tr.sliceWait = false;
 		tr.phase = phaseNow(t);
 		tr.corr = 0.0;
-		tr.xfLeft = 0;
+		fadeStart(t, false);  // a FADE going out ends here: the new take plays
 		if (ringMarks > 0)  // (moteurs) the splices marked while it recorded
 			if (genes::Marks* m = marksFor(tr.take.gen))
 				for (int i = 0; i < ringMarks; i++)
@@ -2278,7 +2403,10 @@ struct Engine {
 			dub = Dub{};
 		}
 		else {
-			// The next pass writes the spare at once: no Undo of this one past it.
+			// The next pass writes the spare at once: the take before this one goes
+			// to the attic (AUDIO UNDO past 1), else no Undo of this one past it.
+			spareTake = passOld;
+			atticPush();
 			spareTake = Take{};
 			dub.written = 0;
 		}
@@ -2311,6 +2439,13 @@ struct Engine {
 			copy = Copy{};
 		}
 		if (want.gen == 0) {
+			ghostStart(t);
+			if (userOut[t].on && userOut[t].take.gen == 0) {  // empty in the User entry (its Redo), or before it (its Undo)
+				std::swap(tr.buf, userOut[t].buf);
+				std::swap(tr.take, userOut[t].take);
+				tr.playing = tr.queuedStart = tr.queuedStop = false;
+				return true;
+			}
 			// Back to empty: the take waits in the spare (Redo).
 			if (!dub.on)
 				atticPush();  // (lot1512 resample, nuit)
@@ -2327,6 +2462,7 @@ struct Engine {
 			const int n = atticCount.load(std::memory_order_relaxed);
 			for (int i = 0; i < n; i++)
 				if (attic[i].take.gen == want.gen && want.gen != 0) {
+					takeTurns(t);
 					std::swap(tr.buf, attic[i].buf);
 					std::swap(tr.take, attic[i].take);
 					tr.ov = false;
@@ -2334,8 +2470,19 @@ struct Engine {
 					resync(t);
 					return true;
 				}
+			for (UserOut& u : userOut)
+				if (u.take.gen == want.gen) {  // replaced by a User entry (the one now takes its place: Redo)
+					takeTurns(t);
+					std::swap(tr.buf, u.buf);
+					std::swap(tr.take, u.take);
+					tr.ov = false;
+					tr.copying = false;
+					resync(t);
+					return true;
+				}
 			return false;
 		}
+		takeTurns(t);
 		std::swap(tr.buf, spareBuf);
 		std::swap(tr.take, spareTake);
 		tr.ov = false;
@@ -2343,8 +2490,8 @@ struct Engine {
 		resync(t);
 		return true;
 	}
-	/// Delete: the track's take goes to the spare (Undo brings it back).
-	void clear(int t) {
+	/// Delete: the track's take goes to the spare (Undo brings it back); `user`: to userOut.
+	void clear(int t, bool user = false) {
 		Track& tr = track[t];
 		if (cap_.track == t)
 			cancelCapture();
@@ -2352,22 +2499,21 @@ struct Engine {
 			dub = Dub{};
 		if (copy.dst == t || copy.src == t)
 			copy = Copy{};
+		if (user) {
+			userOut[t].on = true;
+			if (tr.take.empty())
+				userOut[t].take = Take{};  // nothing to find there
+		}
 		if (tr.take.empty())
 			return;
 		// (v10 console) A take that sounds fades out over 5 ms where it was.
-		if (tr.gain > 0.f && running) {
-			tr.ghostTake = tr.take;
-			tr.ghostBuf = tr.buf;  // its audio stays there (the spare after the swap below)
-			tr.ghostPos = tr.lastPos + tr.lastStep;
-			tr.ghostStep = tr.lastStep;
-			tr.ghostLen = std::max(1, static_cast<int>(0.005f * sr));
-			tr.ghostLeft = tr.ghostLen;
-			float level = kv(pT(t, T_LEVEL)) * tr.gain * xfGain(t) * tr.fade * tr.fade * tr.take.make;
-			float pan = kv(pT(t, T_PAN));
-			tr.ghostGL = level * std::min(1.f, 1.f - pan);
-			tr.ghostGR = level * std::min(1.f, 1.f + pan);
+		ghostStart(t);
+		if (user) {
+			std::swap(tr.buf, userOut[t].buf);
+			userOut[t].take = tr.take;
+			tr.take = Take{};
 		}
-		if (dub.on) {
+		else if (dub.on) {
 			// (v6, R1) a dub on another track writes the spare: the take is let
 			// go without passing by it (no Undo of the audio), the dub goes on.
 			tr.take = Take{};
@@ -2397,6 +2543,8 @@ struct Engine {
 		if (track[src].take.frames > roomOf(spareBuf) || buffer[spareBuf].empty())
 			return R_BUSY;  // the attic's buffer not ready yet
 		Track& d = track[dst];
+		ghostStart(dst);
+		d.gain = 0.f;  // it rests until it starts (the copy was heard at the level left)
 		int old = d.buf;
 		d.buf = spareBuf;
 		spareBuf = old;
@@ -2526,6 +2674,8 @@ struct Engine {
 		Track& tr = track[t];
 		if (play && tr.take.empty())
 			return;
+		if (play)
+			tr.sliceWait = false;
 		// (v2) Asked to play while it fades out: it comes back from where it
 		// is, in phase (fading in again when it fades).
 		if (play && tr.fadingOut) {
@@ -2565,6 +2715,7 @@ struct Engine {
 			tr.startTick = core::meter::barStart(tick);
 			tr.phase = phaseNow(t);
 			tr.corr = 0.0;
+			tr.sliceWait = !stutter;  // the loop was heard from the clock's place until the slice
 		}
 		tr.pendSlice = std::max(0, std::min(nSl(t) - 1, k));
 		tr.pendHold = hold;
@@ -2574,6 +2725,34 @@ struct Engine {
 		tr.pendHold = false;
 		tr.ovHold = false;
 	}
+	/// FILL held or let go: a step already drawn ahead that asks for it is drawn again.
+	void fillIs(bool on) {
+		if (on == laneFill)
+			return;
+		laneFill = on;
+		for (int t = 0; t < kTracks; t++) {
+			const Track& tr = track[t];
+			if (!laneOn[t] || !tr.playing || tr.laneK < 0)
+				continue;
+			const int n = laneN(t), next = (tr.laneK + 1) % n;
+			const LaneStep& s = ls(t, next);
+			if (s.cond != core::TC_FILL && s.cond != core::TC_NOT_FILL)
+				continue;
+			const int64_t c = std::max(1, cycleTicks(t));
+			const int64_t pass = tick >= tr.startTick ? (tick - tr.startTick) / c : 0;
+			laneDraw(t, next, next == 0 ? pass + 1 : pass, c / n);
+		}
+	}
+	/// The tracks with a step on FILL or !FILL: FILL plays those, not the STUTTER over them.
+	uint8_t fillLanes() const {
+		uint8_t m = 0;
+		for (int t = 0; t < kTracks; t++)
+			for (int k = 0; laneOn[t] && k < laneN(t); k++)
+				if (lane[t][k].on() && (lane[t][k].cond == core::TC_FILL || lane[t][k].cond == core::TC_NOT_FILL))
+					m = static_cast<uint8_t>(m | (1u << t));
+		return m;
+	}
+	uint8_t stutSkip = 0;  // the tracks this STUTTER leaves alone (FILL's), until it ends
 	void setStutter(bool on) {
 		if (on == stutter)
 			return;
@@ -2581,9 +2760,13 @@ struct Engine {
 		stutterTicks = core::kRepeatRateTicks[std::max(0, std::min(7, ki(pG(G_STUT))))];
 		for (int t = 0; t < kTracks; t++) {
 			Track& tr = track[t];
-			if (!tr.playing || tr.take.empty())
+			if (on)
+				tr.sliceWait = false;  // a slice waits for the STUTTER's end: not in silence
+			if (!tr.playing || tr.take.empty() || ((stutSkip >> t) & 1u))
 				continue;
 			if (on) {
+				if (!shotPath(t))
+					beginJump(t);  // the head goes on under the 1.5 ms edge (it fell to 0 at once)
 				double P = playFrames(t);
 				double len = static_cast<double>(stutterTicks) / cycleTicks(t) * P;
 				tr.ovStart = timeline(t);
@@ -2597,6 +2780,8 @@ struct Engine {
 				tr.ov = false;
 			}
 		}
+		if (!on)
+			stutSkip = 0;
 	}
 
 	// --- (reana3) SCRATCH (Scratch.hpp) ----------------------------------------------
@@ -2703,6 +2888,10 @@ struct Engine {
 		tickSeen = true;
 		sinceTick = 0;
 		bool bar = core::meter::isBarLine(now);
+		const double late = straight >= 0.0 ? straight - static_cast<double>(now) : 0.0;
+		if (bar)
+			barLate = late;
+		tickLate = std::fabs(late - barLate) * samplesPerTick() < 1.5 ? 0.0 : late - barLate;  // under a sample and a half: the whole ticks
 		if (bar) {
 			// Capture: ends here (the ring then starts again on this bar line), or starts here.
 			if (cap_.active && now - cap_.startTick >= static_cast<int64_t>(cap_.bars) * barmap::steps(cap_.meter) * (core::kPPQN / 4)) {  // (lot2012 mesure2) bars of its meter
@@ -2737,6 +2926,7 @@ struct Engine {
 				cap_.active = true;
 				cap_.startTick = now;
 				cap_.startTotal = ringTotal;
+				cap_.src = sourceOf(cap_.track);
 				cap_.meter = static_cast<int8_t>(core::meter::id());  // (lot2012 mesure2) its bars: the rack's meter's
 				event = EV_CAPTURE_STARTED;
 				eventTrack = cap_.track;
@@ -2778,7 +2968,7 @@ struct Engine {
 			err -= std::floor(err + 0.5);
 			double P = playFrames(t);
 			if (std::fabs(err) * P > 0.01 * sr * std::fabs(stepOf(t))) {
-				if (!tr.ov)
+				if (!tr.ov && !shotPath(t))  // its slices have no clock: the loop waits in phase, unheard
 					beginJump(t);
 				tr.phase = want;
 				tr.corr = 0.0;
@@ -2802,6 +2992,11 @@ struct Engine {
 				tr.ov = true;
 				tr.ovHold = tr.pendHold;
 				tr.pendSlice = -1;
+				if (tr.sliceWait) {
+					tr.sliceWait = false;
+					if (audible(t) && !busy() && !tr.thruCur)
+						tr.gain = 1.f;  // the attack is the slice's own (its 1.5 ms edge), as a one-shot's
+				}
 			}
 		}
 	}
@@ -2890,6 +3085,8 @@ struct Engine {
 				track[t].fEnv = kv(pFEnv(t));
 				track[t].fOct = (filtSm[t] + 1.f) * 5.1f;
 				track[t].fReso = resoSm[t];
+				if (!deformed(t))
+					deformSt[t].wowFresh = 0;  // its line rests: old sound
 			}
 			glide(sweepSm, sw);
 			smInit = true;
@@ -2915,6 +3112,13 @@ struct Engine {
 		float cAL = 0.f, cAR = 0.f, cBL = 0.f, cBR = 0.f;  // (2026-11-05) to Core's shared FX
 		float cCD[4] = {};  // (v1 coherence) C L, C R, D L, D R
 		const float ramp = 1.f / (0.005f * sr);
+		if (scr.on() && !scr.held) {  // SCRATCH let go on a track nobody hears (muted, THRU, one-shot, KEYS): no fade to wait for
+			const int t = scr.track;
+			if (track[t].thruCur || shotPath(t) || (track[t].gain <= 0.f && !((tapWant >> t) & 1u))) {
+				scr.mix = 0.f;
+				scr.track = -1;
+			}
+		}
 		for (int t = 0; t < kTracks; t++) {
 			Track& tr = track[t];
 			{  // (lot1512 resample) THRU: its source live (off: as before)
@@ -2943,7 +3147,7 @@ struct Engine {
 				fadeSample(t);
 			bool active = running && tr.playing && !tr.take.empty() && !tr.copying;
 			// (lot1512 resample) a track captured from its own output plays on (the take changes at the end)
-			bool on = active && audible(t) && !((cap_.armed || cap_.active) && cap_.track == t && tapTrack != t) && !tr.thruSw;
+			bool on = active && audible(t) && !((cap_.armed || cap_.active) && cap_.track == t && tapTrack != t) && !tr.thruSw && !tr.sliceWait;
 			float target = on ? 1.f : 0.f;
 			tr.gain += tr.gain < target ? std::min(ramp, target - tr.gain) : -std::min(ramp, tr.gain - target);
 			if (tr.gain <= 0.f)
@@ -2962,6 +3166,7 @@ struct Engine {
 				tr.xfLeft = 0;
 				tr.st.reset();  // (sons2, breaks)
 				tr.laneK = -1;  // (lot 0812F recolte) its next start draws its step again
+				grainTurn(t, ramp, true);
 				xfRest(t);  // (r2)
 				if (scr.track == t)
 					scr.track = -1;  // (reana3) a stopped track lets the record go
@@ -2985,7 +3190,7 @@ struct Engine {
 			if (tr.gain > 0.f || tapped) {
 				// A dip of a millisecond where the take or the timeline wraps.
 				const double d = 0.0015 * tr.take.recRate;
-				double a = std::fmod(pos, static_cast<double>(tr.take.frames));
+				double a = modTake(pos, static_cast<double>(tr.take.frames));
 				if (a < 0.0)
 					a += tr.take.frames;
 				// (2026-11-05, son) With the frames before the bar line in the
@@ -2999,7 +3204,7 @@ struct Engine {
 					readTake(t, at, ol, orr);
 					if (jf <= 0.0)
 						return;
-					double b = std::fmod(at, fr);
+					double b = modTake(at, fr);
 					if (b < 0.0)
 						b += fr;
 					if (b > fr - jf) {
@@ -3028,11 +3233,12 @@ struct Engine {
 				bool keeps = kb(pPitch(t)) || (inKeeps(t) && !half(t));
 				int semis = transpose(t);
 				if (semis != 0)
-					natural = (keeps ? natural : step) * std::pow(2.0, semis / 12.0);
+					natural = (keeps ? natural : step) * semiRatio(semis);
 				// (sons2, breaks) PITCH stretch (Stretch.hpp): from the first sample the
 				// head's speed is not the take's (or TRANSPOSE moves), then for good
 				// (until the track rests, another take, another PITCH, REV).
-				bool stretch = ki(pPitch(t)) == 2 && !rev(t) && !grainsHeard(t);
+				const float cloud = grainTurn(t, ramp, false);
+				bool stretch = ki(pPitch(t)) == 2 && !rev(t) && cloud < 1.f;
 				if (!stretch || tr.stGen != tr.take.gen) {
 					tr.st.reset();
 					tr.stGen = tr.take.gen;
@@ -3046,7 +3252,7 @@ struct Engine {
 				}
 				if (geneMix[t] >= 1.f)
 					tr.grainsOn = false;
-				else if (grainsHeard(t)) {  // (r1) GRAINS: the cloud around the head (TRANSPOSE = its pitch)
+				else if (cloud >= 1.f) {  // (r1) GRAINS: the cloud around the head (TRANSPOSE = its pitch)
 					tr.grainsOn = false;
 					grainSample(t, pos, natural, l, r);
 				}
@@ -3101,13 +3307,24 @@ struct Engine {
 					tr.grainsOn = false;
 					readLoop(pos, l, r);
 				}
+				if (cloud > 0.f && cloud < 1.f && geneMix[t] < 1.f) {  // GRAINS being turned on or off
+					float gl, gr;
+					grainSample(t, pos, natural, gl, gr);
+					l += (gl - l) * cloud;
+					r += (gr - r) * cloud;
+				}
 				if (laneTakes[t] && laneOn[t] && !tr.ov)  // (lot1512 resample, nuit) a step plays another track
 					stepTake(t, tl, l, r);
 				if (jf <= 0.0 && !tr.take.joined)
 					env = std::min({env, a / d, (fr - a) / d});
 				// The timeline's wrap: a seam only when the loop is not a whole
 				// number of takes (LENGTH shorter than the take, START moved it).
-				double over = std::fmod(P, fr);
+				if (tr.overP != P || tr.overFr != fr) {
+					tr.overP = P;
+					tr.overFr = fr;
+					tr.over = std::fmod(P, fr);
+				}
+				const double over = tr.over;
 				if (over > 1.0 && over < fr - 1.0)
 					env = std::min({env, tl / d, (P - tl) / d});
 				if (tr.ov)
@@ -3121,7 +3338,7 @@ struct Engine {
 				r *= static_cast<float>(env);
 				if (tr.xfLeft > 0) {
 					float ol, orr;
-					readTake(t, tr.xfPos, ol, orr);
+					readOld(t, ol, orr);
 					float g = static_cast<float>(tr.xfLeft) / tr.xfLen;
 					l = l * (1.f - g) + ol * g;
 					r = r * (1.f - g) + orr * g;
@@ -3245,8 +3462,18 @@ struct Engine {
 	}
 	void keysEnd() {
 		if (keysTrack >= 0) {
-			track[keysTrack].os = false;
-			track[keysTrack].osSemis = 0;
+			Track& tr = track[keysTrack];
+			if (tr.os && tr.gain > 0.f) {  // the slice fades into the loop (or the next slice)
+				tr.xfBuf = -1;
+				tr.xfPos = tr.osPos;
+				tr.xfStep = shotStep(keysTrack);
+				tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
+				tr.xfLeft = tr.xfLen;
+			}
+			if (tr.playing)
+				tr.phase = phaseNow(keysTrack);
+			tr.os = false;
+			tr.osSemis = 0;
 		}
 		keysTrack = -1;
 	}
@@ -3257,6 +3484,7 @@ struct Engine {
 		int a, b;
 		sliceSpan(t, k, a, b);
 		if (tr.os && tr.gain > 0.f) {
+			tr.xfBuf = -1;
 			tr.xfPos = tr.osPos;
 			tr.xfStep = shotStep(t);
 			tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
@@ -3286,7 +3514,7 @@ struct Engine {
 		double s = track[t].take.recRate / sr;
 		int semis = transpose(t) + track[t].osSemis;  // (r2) KEYS: + the pad's
 		if (semis != 0)
-			s *= std::pow(2.0, semis / 12.0);
+			s *= semiRatio(semis);
 		return rev(t) ? -s : s;
 	}
 	/// One sample of a one-shot track (the tail as the loops': filter, level, pan, the mix).
@@ -3310,6 +3538,8 @@ struct Engine {
 			tr.outL = tr.outR = 0.f;
 			tr.meter *= 0.9995f;
 			tr.xfLeft = 0;
+			xfRest(t);
+			xfg[t] = xfgT[t];  // silent: the next hit at the crossfader's place
 			return;
 		}
 		float l = 0.f, r = 0.f;
@@ -3327,20 +3557,26 @@ struct Engine {
 		}
 		if (tr.xfLeft > 0) {
 			float ol, orr;
-			readTake(t, tr.xfPos, ol, orr);
+			readOld(t, ol, orr);
 			float g = static_cast<float>(tr.xfLeft) / tr.xfLen;
 			l = l * (1.f - g) + ol * g;
 			r = r * (1.f - g) + orr * g;
 			tr.xfPos += tr.xfStep;
 			tr.xfLeft--;
 		}
+		if (!wear[t].rests(grain[t][GN_WEAR])) {  // WEAR, as the loops: what plays of the take wears it
+			const double all = std::max(1.0, static_cast<double>(tr.take.frames)), in = tr.osPos / all;
+			wear[t].sample(grain[t][GN_WEAR], tr.take.gen, st / all, in - std::floor(in), sr, l, r);
+		}
+		if (deformed(t))  // CRUSH RING COMB WOW, as the loops
+			deformRun(t, l, r);
 		trackFilter(tr, l, r);  // (lot2012 filtres3) its MODEL or its filter
 		insertRun(t, l, r);
 		if ((tapWant >> t) & 1u) {  // (lot1512 resample) RECOLTE T n
 			tapL[t] = l;
 			tapR[t] = r;
 		}
-		float level = kv(pT(t, T_LEVEL)) * tr.gain * tr.take.make;
+		float level = kv(pT(t, T_LEVEL)) * tr.gain * xfGain(t) * tr.take.make;  // the rack crossfader, as the loops
 		float pan = kv(pT(t, T_PAN));
 		float gl = level * std::min(1.f, 1.f - pan), gr = level * std::min(1.f, 1.f + pan);
 		tr.outL = l * gl;
@@ -3374,6 +3610,7 @@ struct Engine {
 		tr.gain += tr.gain < target ? std::min(ramp, target - tr.gain) : -std::min(ramp, tr.gain - target);
 		if (tr.gain <= 0.f && !tapped) {
 			xfRest(t);
+			grainTurn(t, ramp, true);
 			tapL[t] = tapR[t] = 0.f;
 			tr.outL = tr.outR = 0.f;
 			tr.meter *= 0.9995f;
@@ -3397,8 +3634,13 @@ struct Engine {
 			m[p * 2 + 1] = r;
 			livePos[t] = (p + 1) % kLiveFrames;
 		}
-		if (grainsHeard(t))
-			liveGrainSample(t, l, r);
+		const float cloud = grainTurn(t, ramp, false);
+		if (cloud > 0.f) {
+			float gl, gr;
+			liveGrainSample(t, gl, gr);
+			l = cloud < 1.f ? l + (gl - l) * cloud : gl;
+			r = cloud < 1.f ? r + (gr - r) * cloud : gr;
+		}
 		if (deformed(t))
 			deformRun(t, l, r);
 		if (tr.fModel != 0 || tr.own.needPlus())
@@ -3438,7 +3680,7 @@ struct Engine {
 		const float* m = liveMem.data() + static_cast<size_t>(t) * kLiveFrames * 2;
 		double size = grainSizeSeconds(grain[t][GR_SIZE]);
 		double dens = grainDensityHz(grain[t][GR_DENS]);
-		double speed = std::pow(2.0, transpose(t) / 12.0);
+		double speed = semiRatio(transpose(t));
 		// A grain and the room it needs behind the head stay inside the live frames.
 		int len = std::max(16, std::min(static_cast<int>(kLiveFrames / (2.0 * (speed + 1.0))), static_cast<int>(size * sr)));
 		int inGrains = 0;
@@ -3650,7 +3892,8 @@ struct Engine {
 	/// Audio thread: `data` (cap * 2 samples, read on the UI thread) becomes
 	/// track `t`'s buffer; `data` gets the old one back (the UI frees it).
 	/// (2026-12-11) `data` may be longer than cap (a long file: its own size).
-	bool load(int t, std::vector<int16_t>& data, int frames, float rate, int recBars, int bars) {
+	/// `user`: the old take goes to userOut (Undo), `data` gets what waited there.
+	bool load(int t, std::vector<int16_t>& data, int frames, float rate, int recBars, int bars, bool user = false) {
 		if (!bufferOk(data, frames))
 			return false;
 		Track& tr = track[t];
@@ -3659,6 +3902,11 @@ struct Engine {
 		if (dub.on && dub.track == t)
 			dub = Dub{};
 		cancelCopyOf(t);  // (2026-11-13, ultime, bug D.12) a Duplicate into it would go on writing the take loaded
+		if (user) {
+			std::swap(tr.buf, userOut[t].buf);
+			userOut[t].take = tr.take;
+			userOut[t].on = true;
+		}
 		buffer[tr.buf].swap(data);
 		tr.take.gen = ++genCounter;
 		tr.take.frames = frames;
@@ -3735,6 +3983,15 @@ struct Engine {
 		tr.phase = phaseNow(t);
 		tr.corr = 0.0;
 		tr.xfLeft = 0;
+		// The head jumps (another length, the same phase): the old one goes on under it.
+		// Not on the stretch (its own fade), nor when the head read another take.
+		if (running && tr.playing && tr.gain > 0.f && !tr.st.on && tr.stGen == k.gen && !tr.thruCur && !shotPath(t)) {
+			tr.xfBuf = -1;
+			tr.xfPos = tr.lastPos + tr.lastStep;
+			tr.xfStep = tr.lastStep;
+			tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
+			tr.xfLeft = tr.xfLen;
+		}
 		return true;
 	}
 	/// The speed a file plays at now (1 = its own; RAW: 1).
@@ -3785,6 +4042,11 @@ struct Engine {
 		bool wasPlaying = tr.playing && !tr.take.empty();
 		tr.xfLeft = 0;  // the old head cannot be read once the buffers turn: the new take comes in over 5 ms
 		tr.gain = 0.f;
+		for (Track& u : track) {  // nor what another track still reads of the buffer going out
+			if (u.xfBuf >= 0)
+				u.xfLeft = 0;
+			u.ghostLeft = 0;
+		}
 		if (!dub.on) {
 			atticPush(false);  // (lot1512 resample, nuit) the file brings its own buffer
 			buffer[spareBuf].swap(data);
@@ -3806,10 +4068,12 @@ struct Engine {
 		tr.ov = false;
 		tr.os = false;
 		tr.pendSlice = -1;
+		tr.sliceWait = false;
 		tr.copying = false;
 		if (wasPlaying) {
 			tr.phase = phaseNow(t);
 			tr.corr = 0.0;
+			fadeStart(t, false);  // a FADE going out ends here: the file plays
 		}
 		else
 			askPlay(t, true, false, false);  // (v2) a file loaded: no fade

@@ -24,9 +24,10 @@
 // (corr2 console, A1-A3, 14/12) The musical mute, Core's side of the rule
 // (CORRECTIONS_FINALE2/COMMUN.md, contract 1):
 //  - `notesOff` armed before the line: a mute waiting for MUTE QUANT's line arms
-//    the machine's notesOff during the last tick before the line (willMute,
-//    armBefore), so the note on the 1 is never started; it is taken off at the
+//    the machine's notesOff during the last tick before the line (landing,
+//    aheadSeconds), so the note on the 1 is never started; it is taken off at the
 //    unmute (and when the ask is taken back), not when the channel closes.
+//    (lot6) An unmute that waits takes it off as early: the note on the 1 plays.
 //  - K_FADE (new, at the end): a machine without notes (BRUME, FRICHE, RECOLTE,
 //    ORAGE, ECORCE, a cable, a machine that never reported a note) fades over
 //    `fadeSec` (Core's menu "muteFade", absent = 1 s) instead of 5 ms.
@@ -213,32 +214,39 @@ inline Press pressOf(bool shift, bool xl, bool waits, double& last, double t) {
 	return P_NOW;
 }
 
-/// (corr2 console, A1) Which channels a landing of PendingMix would mute that
-/// are not muted now (a mute asked, or a solo asked that leaves them out):
-/// their machines' notesOff is armed during the last tick before the line.
-/// mute / solo: the channels now; pendMute / pendSolo: -1 nothing waits, 0 / 1
-/// the value asked. Bit i of the result: channel i.
-inline uint32_t willMute(int n, const bool* mute, const bool* solo, const int8_t* pendMute, const int8_t* pendSolo) {
+/// (corr2 console, A1; (lot6) both ways) What the landing of the mutes and solos that wait
+/// changes: `shuts` the channels heard now and not after it (a mute asked, or a solo asked that
+/// leaves them out: their machines' notesOff is armed just before the line), `opens` those muted
+/// now and heard after it (their notes come back just before the line: the one on the 1 plays).
+/// mute / solo: the channels now; pendMute / pendSolo: -1 nothing waits, 0 / 1 the value asked.
+/// Bit i of each: channel i.
+inline void landing(int n, const bool* mute, const bool* solo, const int8_t* pendMute, const int8_t* pendSolo, uint32_t& shuts, uint32_t& opens) {
 	bool anyNow = false, anyAfter = false;
 	for (int i = 0; i < n && i < 32; i++) {
 		anyNow = anyNow || solo[i];
 		anyAfter = anyAfter || (pendSolo[i] >= 0 ? pendSolo[i] > 0 : solo[i]);
 	}
-	uint32_t bits = 0;
+	shuts = opens = 0;
 	for (int i = 0; i < n && i < 32; i++) {
 		bool now = mute[i] || (anyNow && !solo[i]);
 		bool soloAfter = pendSolo[i] >= 0 ? pendSolo[i] > 0 : solo[i];
 		bool after = (pendMute[i] >= 0 ? pendMute[i] > 0 : mute[i]) || (anyAfter && !soloAfter);
 		if (after && !now)
-			bits |= 1u << i;
+			shuts |= 1u << i;
+		if (now && !after)
+			opens |= 1u << i;
 	}
-	return bits;
 }
-/// (corr2 console, A1) The last tick before the line of `step` ticks (MUTE
-/// QUANT's): a note there would start with the line, notesOff is armed now.
-inline bool armBefore(int64_t tick, int64_t step) {
-	return step > 0 && tick >= 0 && (tick + 1) % step == 0;
+/// (lot6) How long before its line a channel changes, in seconds. The machine saw the mute
+/// taken off one sample after the tick of the line: the note on the 1 was lost, and a held or
+/// tied line came in a bar later. `honored`: a machine silent while muted: the last tick, or as
+/// early as the 1 itself may come (`human`: HUMAN, 25 ms at most; `nudgeMs` < 0: a voice ahead
+/// of Core). Another one plays on behind its mute: only its 5 ms ramp, over when the 1 comes.
+inline float aheadSeconds(bool honored, float tickSeconds, bool human, int nudgeMs) {
+	if (!honored)
+		return kDryFade;
+	float s = kDryFade + (human ? 0.025f : 0.f) + (nudgeMs < 0 ? -0.001f * static_cast<float>(nudgeMs) : 0.f);
+	return s > tickSeconds ? s : tickSeconds;
 }
-
 }  // namespace mutehold
 }  // namespace core

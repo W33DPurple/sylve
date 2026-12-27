@@ -26,26 +26,34 @@ struct VariClockFx {
 	float sr = 48000.f, rate = 1.f, fade = 0.f, ph = 0.f, wave = 0.f, env = 0.f, rec = 1.f;
 	bool held = false, start = true;
 	int div = -1;
+	float phOf = -1.f, phBy = 0.f, klOf = -1.f, kl = 1.f;  // the last RATE and clock worked out
 	Knobs<8> k;
 	OnePole lp[2][2], hp[2];
 	void setSampleRate(float r) {
 		sr = r > 1000.f ? r : 48000.f;
 		uint32_t n = 1024;
-		while (static_cast<float>(n) < 5.2f * sr)
+		while (static_cast<float>(n) < 10.4f * sr)
 			n <<= 1;
 		if (at.size() != n) {
 			d.assign(2u * n, 0.f);
 			at.assign(n, 0.0);
 			mask = n - 1u;
+			for (size_t i = 0; i < at.size(); i++)
+				at[i] = static_cast<double>(i);
+			w = static_cast<int64_t>(n);
 		}
+		phOf = klOf = -1.f;
 		reset();
 	}
+	sons4::Fed fed;
 	void reset() {
-		std::fill(d.begin(), d.end(), 0.f);
-		// An empty memory, its clock already regular.
-		w = static_cast<int64_t>(mask) + 1;
-		for (int64_t i = 0; i < w; i++)
+		fed.reset();
+		// An empty memory, its clock already regular: the cells written since (from the first on).
+		const int64_t all = static_cast<int64_t>(mask) + 1, used = std::max<int64_t>(0, std::min(w - all, all));
+		std::fill(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(2 * used), 0.f);
+		for (int64_t i = 0; i < used; i++)
 			at[static_cast<size_t>(i)] = static_cast<double>(i);
+		w = all;
 		now = static_cast<double>(w);
 		cells = 0.0;
 		fade = ph = wave = env = 0.f;
@@ -95,20 +103,24 @@ struct VariClockFx {
 		k.run(q, sr);
 		const int clock = pos(q[2], kClocks), shape = pos(q[5], 3), want = pos(q[0], kDivs);
 		// The writing goes out in 5 ms before it stops, and comes back in 5: no crack is kept.
-		const bool asked = q[6] > 0.5f;
+		const bool asked = fed.ok(l, r, start ? 1 << 30 : static_cast<int>(cells), sr) && q[6] > 0.5f;
 		rec = clampf(rec + (asked ? -200.f : 200.f) / sr, 0.f, 1.f);
 		const bool hold = asked && rec <= 0.f;
 		const float in = 0.2f * std::max(std::fabs(l), std::fabs(r));
 		env += (in > env ? 0.01f : 12.f / sr) * (in - env);
-		ph += expMap(k[4], 0.05f, 14.f) / sr;
+		if (k[4] != phOf) {
+			phOf = k[4];
+			phBy = expMap(k[4], 0.05f, 14.f) / sr;
+		}
+		ph += phBy;
 		ph -= std::floor(ph);
 		const float aim = shape == 0 ? std::sin(6.2831853f * ph) : shape == 1 ? (ph < 0.5f ? 1.f : -1.f) : std::min(1.f, 1.6f * env);
 		wave += (aim - wave) * std::min(1.f, 350.f / sr);
-		const float go = ratio(clock) * std::exp2(k[3] * wave);
+		const float go = k[3] == 0.f ? ratio(clock) : ratio(clock) * std::exp2(k[3] * wave);
 		rate += (go - rate) * (start ? 1.f : std::min(1.f, 200.f / sr));
 		// TIME: another count of cells, the two places crossfaded. The tempo moving moves it too.
 		double n = divSeconds(want, c.bpm) * sr;
-		while (n > 1.35 * sr)
+		while (n > 2.7 * sr)
 			n *= 0.5;
 		const double place = held ? now - cells + loopAt : now - cells;
 		bool jump = false;
@@ -154,7 +166,11 @@ struct VariClockFx {
 		}
 		if (!held) {
 			const float fb = std::min(1.02f * k[1], sons4::feedbackCap(static_cast<float>(cells) / (sr * rate), 0.97f));
-			const float kl = poleOf(15000.f * std::min(rate, 1.2f), sr), kh = 40.f / sr;
+			const float kh = 40.f / sr;
+			if (rate != klOf) {
+				klOf = rate;
+				kl = poleOf(15000.f * std::min(rate, 1.2f), sr);
+			}
 			float* io[2] = {&l, &r};
 			const size_t j = slot(w);
 			for (int s = 0; s < 2; s++) {

@@ -1131,9 +1131,10 @@ struct Engine {
 				pb.fmMul = 1.f;
 				polyRan[v] = true;
 				yb[bb] += polyGain * weight[bb] * lineLevel[bb] * pb.process(s, n, *modsOf[bb]);
-				// The end of its release: a voice let go and under -80 dB for 20 ms stops.
-				if (!pl.gate && std::fabs(pb.envShown) < 1e-4f) {
-					if (++polyQuiet[v] > static_cast<int>(0.02f * sr)) {
+				// The end of its release: a voice let go and under -80 dB for 50 ms stops (its
+				// sound: ACID, DEVIL, MOOG, SH-101 and TAURUS do not say their envelope).
+				if (!pl.gate && std::fabs(pb.out) < 5e-4f) {
+					if (++polyQuiet[v] > static_cast<int>(0.05f * sr)) {
 						pb.reset();
 						polyRan[v] = false;
 					}

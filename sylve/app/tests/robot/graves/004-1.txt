@@ -1,0 +1,39 @@
+# Un GEN de RACINE, puis SPORE ajoutée et son GEN : Ctrl+Z défait le GEN de SPORE, puis SPORE, puis le GEN de RACINE.
+accueil 0
+bulle 0
+neuve
+lecture 0
+choisir Racine
+gen Racine HOUSE 1
+attendre 600
+photo a
+gen Racine HOUSE 2
+attendre 600
+attendu autre Racine a
+photo r
+ajouter Spore
+attendre 300
+reel 700
+photo s
+gen Spore HOUSE 3
+attendre 600
+attendu autre Spore s
+photo b
+dire VERDICT
+touche z 2
+attendre 200
+reel 700
+attendu pareil Spore s sauf /data/spore_mot
+attendu pareil Racine r
+touche z 2
+attendre 200
+reel 700
+attendu pareil Racine r
+touche z 2
+attendre 200
+reel 700
+diff a 4
+attendu pareil Racine a sauf /data/racine_mot
+touche y 2
+attendre 200
+attendu pareil Racine r sauf /data/racine_mot

@@ -172,6 +172,9 @@ struct Engine {
 	DcBlock dc[2];
 	Noise noise;
 	int block = 0;
+	// (corr3) the exp() of process() and processRubbed(), made again when a setting moves
+	float keptAt = -1.f, keptRel = -1.f, keptSr = 0.f, keptA = 0.f, keptR = 0.f;
+	float rubAt = -1.f, rubSr = 0.f, rubA = 0.f, rubR = 0.f;
 	float bendSemis = 0.f, stripAmount = 0.f, wheel = 1.f;
 	int bodyMade = -1;
 	float woodMade = -1.f;
@@ -193,12 +196,15 @@ struct Engine {
 	int players() const { return static_cast<int>(clampf(std::round(v[P_PLAYERS]), 1.f, static_cast<float>(kPlayers))); }
 	bool pizz() const { return v[P_STYLE] >= 0.5f; }
 	int strip() const { return static_cast<int>(clampf(std::round(v[P_STRIP]), 0.f, 2.f)); }
-	float bend() const { return strip() == STRIP_BEND ? bendSemis : 0.f; }
+	float bend() const { return bendSemis; }  // (corr3) Fine, the glides and the links, whatever Strip says
 
 	// --- notes ---------------------------------------------------------------------------
 	bool sounding(int i) const { return voice[i].active; }
 	void noteOn(int key, int velocity) {
-		keys.setMode(static_cast<int>(std::round(v[P_PLAY])));
+		const int play = static_cast<int>(clampf(std::round(v[P_PLAY]), 0.f, PLAY_COUNT - 1.f));
+		if (play != keys.mode)
+			allOff();  // PLAY turned with a chord held: its voices are let go, nothing else would
+		keys.setMode(play);
 		keys.on(key, velocity, [&](int i) { return sounding(i); }, [&](int i, int k, int vel, int art) { start(i, k, vel, art); });
 	}
 	void noteOff(int key) {
@@ -485,8 +491,13 @@ struct Engine {
 				}
 		}
 		const float dt = 1.f / sr;
-		const float aC = 1.f - std::exp(-dt / (0.004f + 0.6f * v[P_ATTACK] * v[P_ATTACK]));
-		const float rC = 1.f - std::exp(-dt / 0.02f);
+		if (v[P_ATTACK] != rubAt || sr != rubSr) {
+			rubAt = v[P_ATTACK], rubSr = sr;
+			rubA = std::exp(-dt / (0.004f + 0.6f * v[P_ATTACK] * v[P_ATTACK]));
+			rubR = std::exp(-dt / 0.02f);
+		}
+		const float aC = 1.f - rubA;
+		const float rC = 1.f - rubR;
 		const float force = clamp01(v[P_FORCE]), speed = clamp01(v[P_SPEED]), accentAmt = clamp01(v[P_ACCENT]);
 		const float pd = clamp01(v[P_PRESS]), rosin = clamp01(v[P_ROSIN]);
 		const float wheelK = 0.3f + 0.7f * clamp01(wheel);
@@ -582,9 +593,14 @@ struct Engine {
 			slow(pressNote, pressMost);
 		}
 		float att = 0.004f + 0.6f * v[P_ATTACK] * v[P_ATTACK];
-		float aC = 1.f - std::exp(-1.f / (att * sr));
 		float bowOff = 0.015f + 0.2f * clamp01(v[P_RELEASE]);
-		float rC = 1.f - std::exp(-1.f / (bowOff * sr));
+		if (att != keptAt || bowOff != keptRel || sr != keptSr) {
+			keptAt = att, keptRel = bowOff, keptSr = sr;
+			keptA = std::exp(-1.f / (att * sr));
+			keptR = std::exp(-1.f / (bowOff * sr));
+		}
+		float aC = 1.f - keptA;
+		float rC = 1.f - keptR;
 		float force = clamp01(v[P_FORCE]);
 		float speed = clamp01(v[P_SPEED]);
 		float accentAmt = clamp01(v[P_ACCENT]);

@@ -1,0 +1,47 @@
+#! duree 170
+# ORAGE, une transition (SILENCE tenu 4 mesures) lancée horloge arrêtée puis Play : elle finit, le master revient.
+accueil 0
+bulle 0
+neuve
+bpm 140
+gen Foret TECHNO 3
+ajouter Orage
+haut Orage
+Note
+lecture 1
+mesures 1
+son
+mesures 2
+son
+Rec
+mesures 0.8
++pad 3 4
+mesures 4.5
+-pad 3 4
+mesures 1
+ecran pris
+Clip
+ecran clip
+mesures 1
+son
+mesures 2
+son
+attendu son PushCore -40 10
+lecture 0
+attendre 10000
++Shift
+pad 2 1
+-Shift
+attendre 4500
+ecran lance
+son
+attendre 300
+son
+lecture 1
+mesures 8
+dire VERDICT
+son
+mesures 2
+son
+ecran apres
+attendu son PushCore -40 10

@@ -1,0 +1,16 @@
+# Neuve : six Ctrl+Z n'enlèvent pas les machines de départ.
+accueil 0
+bulle 0
+neuve
+attendre 300
+photo n
+attendu pareil Foret n
+dire VERDICT
+fois 6
+touche z 2
+attendre 60
+fin
+attendu pareil Foret n
+attendu pareil Racine n
+attendu pareil Canopee n
+attendu pareil Chant n

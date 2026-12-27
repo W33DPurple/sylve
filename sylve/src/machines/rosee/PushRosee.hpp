@@ -209,6 +209,7 @@
 #include "../../core/Tabs.hpp"
 #include "../../core/MeterGen.hpp"  // (lot2012 mesure2b) the rack's meter
 #include "../../core/Undo.hpp"
+#include "../../core/AllScenes.hpp"
 #include "../Machine.hpp"
 #include "Brains.hpp"
 #include "Climates.hpp"
@@ -240,8 +241,8 @@ constexpr float kStepHoldSeconds = 0.3f; // a step held this long is looked at, 
 constexpr int kSoftVelocity = 40;        // Shift + step: a soft note (the charter)
 constexpr float kStoreSeconds = core::kSceneStoreSeconds;  // a scene button held this long stores
 constexpr float kFrameSeconds = 0.05f;   // the pads are redrawn 20 times a second
-constexpr int kHistory = 256;            // strikes remembered per voice
-constexpr int kLoopMax = 256;
+constexpr int kHistory = 1024;           // strikes remembered per voice (32 bars of 1/16 are 512)
+constexpr int kLoopMax = 1024;
 constexpr int kPending = 8;
 
 /// What the module tells the surface at each call.
@@ -287,14 +288,16 @@ struct Played {
 	Event e;
 };
 
-/// A loop of strikes: what played in [start, start + len), played again at
-/// t + len, t + 2 len...
+/// A loop of strikes: what played in the last `len` samples, turned so that it starts on a
+/// bar line (`at` of its strikes: samples from there), read by a head of its own: at the
+/// tempo it was taken at (`bpm`) one sample a sample, back at 0 with the transport.
 struct Loop {
 	Played ev[kLoopMax];
 	int n = 0;
-	int64_t start = 0, len = 1;
+	int64_t len = 1;
+	double pos = 0.0, by = 1.0;
+	float bpm = 0.f;  // 0: not known yet (a patch)
 	int next = 0;
-	int64_t lap = 0;
 	bool on = false;
 	void clear() {
 		n = 0;
@@ -453,6 +456,8 @@ struct Kept {
 	} coreFx;
 	Fin fin;  // (FINAL) the final batch's settings
 	Ult ult;  // (ULTIME) GEN's settings, KEEP, the gesture of New
+	uint32_t anchors = 0;  // the GEN whose voices are the anchors of MUTATE (anchorsNow)
+	bool empty = false;  // silent with no climate: a new ROSEE
 };
 
 /// What the panel draws, published 30 times a second (Rosee.cpp, the façade).
@@ -485,6 +490,7 @@ struct View {
 	float weather = 0.3f, day = 0.5f, sync = 0.f, morph = -1.f;
 	bool dayOn = false, caught = false, running = false;
 	int climate = -1, pending = -1, page = PAGE_NOTE;
+	uint32_t used = 0;  // the scenes that hold a climate
 	char climateName[16] = {};
 	char word[12] = {};
 	// (2026-10-26) The Steps of the voice selected, whole, for the step grid of
@@ -568,14 +574,16 @@ inline const char* weatherWord(float w) {
 // (2026-11-05, sound batch) FX 6/6 DUCK: the Duck in detail (DP_DUCK), and
 // FX 1/3 encoders 7-8 the voice's SEND A / SEND B to Push Core's shared
 // reverb / echo (core/SharedFx.hpp).
-enum DevPage { DP_NONE, DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DP_FILTRE, DP_AMPLI, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DP_DUCK, DP_MOD, DP_CVIN, DP_CVOUT, DP_PAS, DP_PASCLIP, DP_PASSTEP, DP_PASCHAIN, DP_MACHINE, DP_CLIMAT, DP_COUNT };
+enum DevPage { DP_NONE, DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DP_FILTRE, DP_AMPENV, DP_AMPLI, DP_AMPMOD, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DP_DUCK, DP_MOD, DP_CVIN, DP_CVOUT, DP_PAS, DP_PASCLIP, DP_PASSTEP, DP_PASCHAIN, DP_MACHINE, DP_CLIMAT, DP_COUNT };
 constexpr int kDevPages = DP_COUNT - 1;
+// (lot 7) AMP opens on the envelope of the voice (the gate's function, on FILTER too), then its MIX, then the
+// other envelopes: the drop (its pitch), the noise, the body (on BODY and AIR too). The same settings.
 // (2026-11-04) PAS 2/3 CLIP and 3/3 STEP: what left the row of Clip, on the
 // encoders (core/StepGrammar.hpp kClipPageName, kStepPageName).
 // (2026-11-04) PAS 4/4 CHAIN: the chain of the climates (core/SceneChain.hpp),
 // after STEP: Next, Times (bars).
-constexpr core::TabSet kTabs = {{4, 1, 1, 6, 3, 4, 1, 1}, "CLIMATE"};
-constexpr const char* kPageNames[DP_COUNT] = {"", "BRAIN", "OSC", "BODY", "AIR", "FILTER", "AMP", "FX", "OWN ECHO", "OWN VERB", "INSERT", "INSERT 2", "DUCK", "MOD", "CV IN", "CV OUT", "SEQ", "CLIP", "STEP", "CHAIN", "MACHINE", "CLIMATE"};
+constexpr core::TabSet kTabs = {{4, 1, 3, 6, 3, 4, 1, 1}, "CLIMATE"};
+constexpr const char* kPageNames[DP_COUNT] = {"", "BRAIN", "OSC", "BODY", "AIR", "FILTER", "AMP ENV", "MIX", "DROP+NOISE ENV", "FX", "OWN ECHO", "OWN VERB", "INSERT", "INSERT 2", "DUCK", "MOD", "CV IN", "CV OUT", "SEQ", "CLIP", "STEP", "CHAIN", "MACHINE", "CLIMATE"};
 /// What a slot of a page is: a control of the voice selected (0..VP_COUNT-1),
 /// kG + a global control, RATE, kE + a control added with the charter, the
 /// MOD of the stage under the cursor (Steps), or the n-th control of the
@@ -614,8 +622,12 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{V_RISE, V_DSIZE, V_NOISE, V_NTONE, V_NDECAY, V_GRAINS, V_GRATE, V_GSIZE},
 	// FILTRE: the low pass gate (the 292) is ROSEE's filter; the wavefolder's timbre and order.
 	{V_LPG, V_DECAY, V_STRIKE, V_ATTACK, V_HOLD, V_TAILS, V_TIMBRE, V_ORDER},
+	// (lot 7) AMPLI 1/3 AMP ENV: the envelope of the voice, its level.
+	{V_ATTACK, V_DECAY, V_HOLD, V_TAILS, V_LPG, V_STRIKE, V_LEVEL, V_VELO},
 	// AMPLI: level, pan, velocity, drive, the levels of the body and the drop.
 	{V_LEVEL, V_PAN, V_VELO, V_DRIVE, V_BODY, V_DROP, kSourceSlot, -1},  // (ULTIME) + the source
+	// (lot 7) AMPLI 3/3: the drop, how far and how long its pitch falls; the noise, the body, how long they last.
+	{V_DROP, V_RISE, V_DSIZE, V_NOISE, V_NDECAY, V_BODY, V_BDECAY, -1},
 	// FX 1/3: the sends, the duck (the side-chain bus), the returns.
 	{V_ECHO, V_SPACE, kE + E_DUCK, kE + E_DUCKREL, kG + G_ECHO_LEVEL, kG + G_VERB_LEVEL, kSendASlot, kSendBSlot},
 	// FX 2/3 ECHO (Mimeophon). (2026-11-05, son) Its PING PONG in the place of
@@ -739,15 +751,15 @@ constexpr int kXPageSlots[DPX_END - DPX_FIRST][push::kEncoders] = {
 // second in PAS, as the rule of every machine; a patch of before: GEN last.
 // (r2, P1) SOURCE 6/6 SON+ in both EXPERTs (the sources' own settings, the filter): one page more.
 // (v1-rosee) FX + V INSERT, V INSERT 2 after INSERT 2; (v1 coherence) FX SENDS A-D before SEND/DUCK (still the last).
-constexpr core::TabSet kTabsExpert = {{6, 2, 1, 10, 4, 5, 2, 1}, "CLIMATE"};
-constexpr int kExpertPages[31] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DP_FILTRE, DPX_FILT, DP_AMPLI, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DP_DUCK, DPX_SENDS, DPX_SENDDUCK,
+constexpr core::TabSet kTabsExpert = {{6, 2, 3, 10, 4, 5, 2, 1}, "CLIMATE"};
+constexpr int kExpertPages[33] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DP_FILTRE, DPX_FILT, DP_AMPENV, DP_AMPLI, DP_AMPMOD, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DP_DUCK, DPX_SENDS, DPX_SENDDUCK,
                                   DP_MOD, DP_CVIN, DP_CVOUT, DPX_LFO, DP_PAS, DP_PASCLIP, DP_PASSTEP, DP_PASCHAIN, DPX_GEN, DP_MACHINE, DPX_SETUP, DP_CLIMAT};
 // (r1, jeu.md § 2.1 n. 5) EXPERT of a new ROSEE: FX 1-6, no DUCK page: SEND/DUCK
 // shows the same Duck, and DUCK's FX CUT and InsMIX are on MACHINE SETUP (7, 8).
-constexpr core::TabSet kTabsExpertGen2 = {{6, 2, 1, 9, 4, 5, 2, 1}, "CLIMATE"};
-constexpr int kExpertPagesGen2[30] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DP_FILTRE, DPX_FILT, DP_AMPLI, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DPX_SENDS, DPX_SENDDUCK,
+constexpr core::TabSet kTabsExpertGen2 = {{6, 2, 3, 9, 4, 5, 2, 1}, "CLIMATE"};
+constexpr int kExpertPagesGen2[32] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DP_FILTRE, DPX_FILT, DP_AMPENV, DP_AMPLI, DP_AMPMOD, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DPX_SENDS, DPX_SENDDUCK,
                                       DP_MOD, DP_CVIN, DP_CVOUT, DPX_LFO, DP_PAS, DPX_GEN, DP_PASCLIP, DP_PASSTEP, DP_PASCHAIN, DP_MACHINE, DPX_SETUP, DP_CLIMAT};
-static_assert(sizeof(kExpertPages) / sizeof(int) == 31, "the layout and its tabs");
+static_assert(sizeof(kExpertPages) / sizeof(int) == 6 + 2 + 3 + 10 + 4 + 5 + 2 + 1 && DP_COUNT <= DPX_FIRST, "the layout and its tabs");
 
 // --- the assignable jacks (core/ModIn.hpp) -------------------------------------------
 /// Stable keys of the global controls and of those added with the charter
@@ -1151,7 +1163,11 @@ inline void editorBuild(core::EditorTable& t, const int* brains = nullptr) {
 	t.setPage(DP_PASSTEP, core::EP_EMPTY, "SEQ:STEP");  // the stage held, on the Push
 	t.setPage(DP_PASCHAIN, core::EP_CELLS, "SEQ:CHAIN");
 	for (int v = 0; v < kVoices; v++)
-		t.addView(core::EV_ADSR, DP_FILTRE, v, "GATE FUNCTION", vp(v, V_ATTACK), vp(v, V_DECAY), -1, -1);
+		for (int page : {static_cast<int>(DP_FILTRE), static_cast<int>(DP_AMPENV)})
+			t.addView(core::EV_ADSR, page, v, "GATE FUNCTION", vp(v, V_ATTACK), vp(v, V_DECAY), -1, -1);
+	t.setPage(DP_AMPENV, core::EP_CELLS, "AMP:AMP ENV");  // (lot 7)
+	t.setPage(DP_AMPLI, core::EP_CELLS, "AMP:MIX");
+	t.setPage(DP_AMPMOD, core::EP_CELLS, "AMP:DROP+NOISE ENV");
 	t.linkMods(modTable());
 }
 
@@ -1216,6 +1232,7 @@ struct Surface {
 		Played hist[kHistory];
 		int histHead = 0, histCount = 0;
 		float gateLeft = 0.f, pitch = 0.f, vel = 0.f;
+		int64_t behindTill = -1;  // (lot6) the end of a strike the mute of Core kept silent (play())
 		bool gateRetrig = false;  // a strike while the gate was high: one sample low first
 		float flash[8] = {};
 		float meter = 0.f;
@@ -1387,6 +1404,7 @@ struct Surface {
 	static float duckAttackMs(float x) { return 1.f + 49.f * x * x; }
 	static float duckHoldMs(float x) { return 500.f * x * x; }
 	static float duckReleaseMs(float x) { return 20.f * core::fast::pow(40.f, clampf(x, 0.f, 1.f)); }  // (r4 perf)
+	float duckRelFor = -1.f, duckRelMs = 20.f;  // the release last worked out (process)
 	// Each climate as it was stored BY HAND (a hold of its button, Duplicate +
 	// it, a factory climate of Browse brought into it), apart from what AUTO
 	// STORE keeps: Select + its button brings that copy back (reloadScene). In
@@ -1411,6 +1429,7 @@ struct Surface {
 		bool switched = false;
 		int target = -1;
 		Climate from, to;
+		float wrote[kParamCount] = {};  // the controls as the glide left them: another value is the hand's
 	} morph;
 
 	// --- the Push ---------------------------------------------------------------------------
@@ -1423,6 +1442,7 @@ struct Surface {
 	float spx[SX_COUNT];    // (2026-11-05, son) the space's settings (Rack params after the MOD amounts)
 	bool deleteHeld = false, duplicateHeld = false, muteHeld = false, soloHeld = false, repeatHeld = false;
 	core::RecTaps recTaps;  // (2026-11-04) STEP REC: Delete alone = rest, Duplicate alone = tie
+	push::NotePlaces places;  // (clavier) the pads that hold a note of a MIDI keyboard
 	bool fixedHeld = false;
 	bool recordHeld = false, recordUsed = false, accent = false;
 	int rollRate = 4;  // index of core::kRepeatRateTicks: 1/16
@@ -1527,6 +1547,8 @@ struct Surface {
 	int64_t now = 0;
 	int blockPos = 0;
 	int64_t lastTick = 0, tickSample = 0;
+	int64_t coreAt = 0;    // the sample of Core's last tick (coreNow)
+	int64_t lineNow = -1;  // the last 1/16 line of ROSEE's own time
 	bool hadTick = false;
 	double tickAcc = 0.0;
 	int64_t ownTick = 0;
@@ -1804,6 +1826,18 @@ struct Surface {
 		else
 			std::snprintf(out, size, "%s", d.name);
 	}
+	/// The same for the lanes as they play: a source's own setting that plays in the place of a
+	/// control goes back where that control starts.
+	float autoDefaultNow(int lane) const {
+		const int id = lane - kAutoVirt;
+		if (autoOwn(lane) && isVxId(id)) {
+			const int v = clampi((id - kVxRef) / VX_COUNT, 0, kVoices - 1), j = (id - kVxRef) % VX_COUNT - VX_OWN0;
+			const int src = clampi(st.src[v], 0, OS_COUNT - 1);
+			if (j >= 0 && j < 4 && kOwnMap[src].param[j] >= 0 && !(src == OS_EXT && j == 0))
+				return clampf(kVoiceParams[kOwnMap[src].param[j]].def, 0.f, 1.f);
+		}
+		return autoDefaultOf(lane);
+	}
 	void setId(int id, float value) {
 		if (id >= 0 && id < kParamCount) {
 			set(id, value);
@@ -1885,13 +1919,22 @@ struct Surface {
 		for (int v = 0; v < kVoices; v++)
 			c.vx[v] = st.vx[v];  // (r2, P1)
 	}
+	/// The step locks on the insert: of the last strike of each voice, not of a climate that left.
+	void insLocksOff() {
+		for (Run& r : run)
+			for (float& x : r.lockIns)
+				x = -1.f;
+	}
 	/// Takes a climate at once (`all`: the controls that are not the
 	/// climate's too, for a new module).
 	void apply(const Climate& c, bool all = false) {
+		insLocksOff();
 		for (int v = 0; v < kVoices; v++) {
 			std::memcpy(vk(v), c.v[v], sizeof(float) * VP_COUNT);
-			if (!(st.seq[v].st[0].dur == c.seq[v].st[0].dur && std::memcmp(&st.seq[v], &c.seq[v], sizeof(Sequence)) == 0))
+			if (!(st.seq[v].st[0].dur == c.seq[v].st[0].dur && std::memcmp(&st.seq[v], &c.seq[v], sizeof(Sequence)) == 0)) {
 				st.seq[v] = c.seq[v];
+				run[v].steps.forgetDice();
+			}
 			if (st.seed[v] != c.seed[v]) {
 				st.seed[v] = c.seed[v];
 				run[v].brain = -1;  // its brain starts again from the seed
@@ -1909,7 +1952,17 @@ struct Surface {
 		levelStop();
 		for (int v = 0; v < kVoices; v++)
 			st.vx[v] = c.vx[v];  // (r2, P1)
+		brainsNow();
 		dirty = true;
+	}
+	/// Under a MOD jack the brains read `live`, written at the next block only: what says
+	/// which brain steps, and how, is there at once (a climate that lands on a bar line).
+	void brainsNow() {
+		if (!liveOn)
+			return;
+		for (int v = 0; v < kVoices; v++)
+			for (int p : {V_BRAIN, V_GRID, V_SLEN})
+				live[v * VP_COUNT + p] = vk(v)[p];
 	}
 	double barSamples() const {
 		float bpm = ctx.bpm > 1.f ? ctx.bpm : 120.f;
@@ -1930,6 +1983,13 @@ struct Surface {
 			guide.say(holdStores(i) ? "SCENE %s: empty (hold=store)" : "SCENE %s: empty", session::sceneTag(i));
 			return;
 		}
+		if (xfActive()) {  // launched with the crossfader between the two
+			if (i != climate)
+				rackXfadeEnd(core::XF_DROP);
+			xfPattern = -1;
+		}
+		if (xfTaken && xfDropAt >= 0 && xfDropAt != static_cast<int64_t>(undo.serial))
+			xfTaken = false;
 		if (kept && !reloadPending)
 			keepF("climate %s recalled", session::sceneTag(i));
 		reloadPending = false;
@@ -1954,9 +2014,12 @@ struct Surface {
 		morph.t = 0.0;
 		morph.switched = false;
 		morph.on = !jump && morph.dur > 0.0;
+		std::memcpy(morph.wrote, st.knob, sizeof(morph.wrote));
 		levelStop();  // (corrjeu, S14) the measure was of the climate left
-		if (!morph.on)
+		if (!morph.on) {
 			apply(morph.to);
+			firstHeard(0.5f * st.trim);
+		}
 		if (kept2 && left != i)
 			guide.say("SC %s kept > SC %s %.8s", session::sceneTag(left), session::sceneTag(i), slot[i].name);
 		else
@@ -2051,6 +2114,8 @@ struct Surface {
 			morph.on = false;
 			pending = -1;
 			reloadPending = false;
+			forgetAnchors();
+			ultWait.op = 0;
 			apply(slot[i]);
 			if (climateRate[i] >= 0)
 				rateKnob = climateRate[i];
@@ -2113,6 +2178,8 @@ struct Surface {
 			return;
 		resting = true;
 		pending = -1;
+		reloadPending = false;
+		insLocksOff();
 		for (Run& r : run)
 			for (Pending& p : r.pend)
 				p.used = false;  // what was scheduled is not to strike
@@ -2160,46 +2227,112 @@ struct Surface {
 		else
 			goClimate(i);
 	}
+	/// The switches of a glide (the sequences, the seeds, the sounds, the stepped controls):
+	/// while the clock runs on the bar line nearest to its middle (onTick()), else half way.
+	/// What the hand changed since the glide began (a stage, a sound, a source...) stays.
+	void morphSwitch() {
+		insLocksOff();
+		morphHands();
+		morph.switched = true;
+		auto differ = [](const auto& a, const auto& b) { return std::memcmp(&a, &b, sizeof(a)) != 0; };
+		for (int v = 0; v < kVoices; v++) {
+			for (int i = 0; i < kStagesMax; i++)
+				if (differ(st.seq[v].st[i], morph.from.seq[v].st[i]))
+					morph.to.seq[v].st[i] = st.seq[v].st[i];
+			if (st.seed[v] != morph.from.seed[v])
+				morph.to.seed[v] = st.seed[v];
+			if (st.src[v] != morph.from.src[v])
+				morph.to.src[v] = st.src[v];
+			if (st.sound[v] != morph.from.sound[v]) {
+				morph.to.sound[v] = st.sound[v];
+				morph.to.soundDb[v] = st.soundDb[v];
+			}
+			constexpr int kX = static_cast<int>(sizeof(VoiceX) / sizeof(float));  // (all floats)
+			float x[kX], from[kX], to[kX];
+			std::memcpy(x, &st.vx[v], sizeof(x));
+			std::memcpy(from, &morph.from.vx[v], sizeof(from));
+			std::memcpy(to, &morph.to.vx[v], sizeof(to));
+			for (int i = 0; i < kX; i++)
+				if (x[i] != from[i])
+					to[i] = x[i];
+			std::memcpy(&morph.to.vx[v], to, sizeof(to));
+		}
+		if (!(ins.s == morph.from.ins))
+			morph.to.ins = ins.s;
+		for (int v = 0; v < kVoices; v++) {
+			for (int p = 0; p < VP_COUNT; p++)
+				if (stepped(kVoiceParams[p]))
+					vk(v)[p] = morph.wrote[v * VP_COUNT + p] = morph.to.v[v][p];
+			st.seq[v] = morph.to.seq[v];
+			run[v].steps.forgetDice();
+			if (st.seed[v] != morph.to.seed[v]) {
+				st.seed[v] = morph.to.seed[v];
+				run[v].brain = -1;
+			}
+			st.sound[v] = morph.to.sound[v];
+			st.soundDb[v] = morph.to.soundDb[v];  // (lot 0812B)
+			st.src[v] = morph.to.src[v];  // (ULTIME) half way, as the sound
+		}
+		st.trim = morph.to.trim;  // (r2) half way too (heard gliding over 150 ms)
+		st.drawn = morph.to.drawn;
+		for (int v = 0; v < kVoices; v++)
+			st.vx[v] = morph.to.vx[v];  // (r2, P1) half way, as the sources
+		ins.s = morph.to.ins;  // the climate's insert, half way (a change fades over 5 ms)
+		brainsNow();
+	}
+	/// A control that is not as the glide left it: the hand has it (an encoder, the strip, the
+	/// panel, an automation, a sound loaded), the glide keeps it there.
+	void morphHands() {
+		for (int id = 0; id < kParamCount; id++)
+			if (st.knob[id] != morph.wrote[id]) {
+				morph.wrote[id] = st.knob[id];
+				if (id < kGlobalBase)
+					morph.from.v[id / VP_COUNT][id % VP_COUNT] = morph.to.v[id / VP_COUNT][id % VP_COUNT] = st.knob[id];
+				else
+					morph.from.g[id - kGlobalBase] = morph.to.g[id - kGlobalBase] = st.knob[id];
+			}
+	}
+	/// Voice `v` written whole while a climate glides in (a MUTATE, a voice copied, a loop into
+	/// its stages): it stays as it is.
+	void morphVoice(int v) {
+		if (!morph.on || morph.switched)
+			return;
+		for (Climate* c : {&morph.from, &morph.to}) {
+			c->seq[v] = st.seq[v];
+			c->seed[v] = st.seed[v];
+			c->sound[v] = st.sound[v];
+			c->soundDb[v] = st.soundDb[v];
+			c->src[v] = st.src[v];
+			c->vx[v] = st.vx[v];
+		}
+	}
 	void morphStep(double samples) {
 		if (!morph.on)
 			return;
+		morphHands();
 		morph.t += samples / morph.dur;
 		double t = morph.t >= 1.0 ? 1.0 : morph.t;
+		if (!morph.switched && (t >= 1.0 || (t >= 0.5 && !clockRuns())))
+			morphSwitch();
 		float s = static_cast<float>(t * t * (3.0 - 2.0 * t));
 		for (int v = 0; v < kVoices; v++)
 			for (int p = 0; p < VP_COUNT; p++) {
 				const ParamDef& d = kVoiceParams[p];
 				float a = morph.from.v[v][p], b = morph.to.v[v][p];
-				vk(v)[p] = stepped(d) ? (t < 0.5 ? a : b) : a + (b - a) * s;
+				vk(v)[p] = morph.wrote[v * VP_COUNT + p] = stepped(d) ? (morph.switched ? b : a) : a + (b - a) * s;
 			}
 		for (int i = 0; i < G_COUNT; i++) {
 			if (!inClimate(i))
 				continue;
 			const ParamDef& d = kGlobalParams[i];
 			float a = morph.from.g[i], b = morph.to.g[i];
-			st.knob[gp(i)] = stepped(d) ? (t < 0.5 ? a : b) : a + (b - a) * s;
-		}
-		if (t >= 0.5 && !morph.switched) {
-			morph.switched = true;
-			for (int v = 0; v < kVoices; v++) {
-				st.seq[v] = morph.to.seq[v];
-				if (st.seed[v] != morph.to.seed[v]) {
-					st.seed[v] = morph.to.seed[v];
-					run[v].brain = -1;
-				}
-				st.sound[v] = morph.to.sound[v];
-				st.soundDb[v] = morph.to.soundDb[v];  // (lot 0812B)
-				st.src[v] = morph.to.src[v];  // (ULTIME) half way, as the sound
-			}
-			st.trim = morph.to.trim;  // (r2) half way too (heard gliding over 150 ms)
-			st.drawn = morph.to.drawn;
-			for (int v = 0; v < kVoices; v++)
-				st.vx[v] = morph.to.vx[v];  // (r2, P1) half way, as the sources
-			ins.s = morph.to.ins;  // the climate's insert, half way (a change fades over 5 ms)
+			st.knob[gp(i)] = morph.wrote[gp(i)] = stepped(d) ? (morph.switched ? b : a) : a + (b - a) * s;
 		}
 		dirty = true;
-		if (morph.t >= 1.0)
+		if (morph.t >= 1.0) {
 			morph.on = false;
+			firstHeard(st.trim);
+		}
 	}
 	// --- (2026-11-05) wave 4: the rack crossfader (core/RackXfade.hpp) ----------------
 	// Session, Shift + the strip: the hand slides ROSEE from what it played
@@ -2215,12 +2348,15 @@ struct Surface {
 	bool xfHalf = false;   // the sequences, seeds, insert on B's side
 	bool xfTaken = false;  // TAKE: the climate left keeps xfFrom (AUTO STORE)
 	int xfTakenFrom = -1;
+	int64_t xfDropAt = -1;  // DROP: undo.serial then (an edit since: what plays is the climate's), -1 = TAKE
 	bool xfActive() const { return xfPattern >= 0; }
 	static float xfMix(float a, float b, float t) { return t <= 0.f ? a : (t >= 1.f ? b : a + (b - a) * t); }
 	/// The sequences, the seeds, the starting points and the insert of `c`.
 	void xfSwitch(const Climate& c) {
+		insLocksOff();
 		for (int v = 0; v < kVoices; v++) {
 			st.seq[v] = c.seq[v];
+			run[v].steps.forgetDice();
 			if (st.seed[v] != c.seed[v]) {
 				st.seed[v] = c.seed[v];
 				run[v].brain = -1;
@@ -2228,7 +2364,11 @@ struct Surface {
 			st.sound[v] = c.sound[v];
 			st.soundDb[v] = c.soundDb[v];  // (lot 0812B)
 			st.src[v] = c.src[v];  // (ULTIME)
+			st.vx[v] = c.vx[v];    // its filter, FOLD, VOICES, the sources' own settings
 		}
+		levelStop();  // a match still listening would write the trim over it
+		st.trim = c.trim;
+		st.drawn = c.drawn;
 		ins.s = c.ins;  // a change of effect fades over 5 ms
 	}
 	/// Audio thread: the hand at `x` between what played (0) and climate `p` (1).
@@ -2273,6 +2413,12 @@ struct Surface {
 			rackXfade(xfPattern, 1.f);
 			xfTaken = climate != xfPattern;  // already there: nothing to keep
 			xfTakenFrom = climate;
+			xfDropAt = -1;
+		}
+		else {  // DROP: what is heard stays, the climate left keeps what played before the slide
+			xfTaken = climate != xfPattern;
+			xfTakenFrom = climate;
+			xfDropAt = static_cast<int64_t>(undo.serial);
 		}
 		xfPattern = -1;
 	}
@@ -2286,14 +2432,32 @@ struct Surface {
 		climateRate[i] = -1;
 		handHas[i] = false;  // (2026-11-05) nothing stored by hand any more
 		chain.unlink(i);  // (2026-11-04) it chains to nothing any more
-		if (pending == i)
+		if (pending == i) {
 			pending = -1;
+			reloadPending = false;
+		}
 		guide.say("SCENE %s: cleared", session::sceneTag(i));
 	}
 	/// Duplicate + scene: the climate that plays copied there.
 	void copyScene(int i) {
-		if (i >= 0 && i < kClimates)
+		if (i < 0 || i >= kClimates || climate < 0 || climate >= kClimates)
+			return;
+		if (resting && cleared[climate]) {
+			guide.say("ROSEE: nothing plays to copy");
+			return;
+		}
+		if ((i == climate && !cleared[i]) || resting || morph.on) {  // as it is stored: silent, or on its way there
 			copyClimate(climate, i);
+			return;
+		}
+		keepF("scene copied to %d", i + 1);
+		capture(slot[i]);
+		user[i] = true;
+		cleared[i] = false;
+		climateRate[i] = static_cast<int8_t>(rateKnob);
+		chain.link[i] = chain.link[climate];
+		storeHand(i);  // a copy is a store by hand
+		guide.say("SCENE %s copied to %s", session::sceneTag(climate), session::sceneTag(i));
 	}
 	void copySceneFrom(int from, int i) {
 		if (from < 0 || from >= kClimates || i < 0 || i >= kClimates || from == i || cleared[from])
@@ -2548,7 +2712,12 @@ struct Surface {
 		rateClock.stop();
 		chain.start(climate);  // (2026-11-04) the bars of the chain from Core's first
 		chainFrom = coreNow = 0;
+		coreAt = now;
+		lineNow = -1;
+		insLocksOff();
 		for (Run& r : run) {
+			r.caught.pos = r.freeze.pos = 0.0;  // the loops from their bar line, as the other machines
+			r.caught.next = r.freeze.next = 0;
 			r.steps.reset();
 			r.cells.pos = -1;
 			r.parrot.reset();
@@ -2567,6 +2736,9 @@ struct Surface {
 		if (core::meter::isBarLine(tick) && wakeOnBar)
 			wake();  // out of a silence, as it was (2026-11-02)
 		coreNow = tick;
+		coreAt = now;
+		if (morph.on && !morph.switched && core::meter::isBarLine(tick) && morph.t + 0.4 * barSamples() / morph.dur > 0.5)
+			morphSwitch();  // the bar nearest to the middle of the glide
 		if (core::meter::isBarLine(tick) && ultWait.op)
 			ultLand();  // (ULTIME) a GEN / MUTATE waiting for the bar
 		if (core::meter::isBarLine(tick) && mutesWait())
@@ -2624,24 +2796,42 @@ struct Surface {
 				if (run[v].held > 0 && run[v].heldRow >= 0)
 					tapStrike(v, run[v].heldRow, accent ? 1.f : 0.8f);
 		int64_t sixteenth;
-		if (machine::stepStarts(tick, c.swing, sixteenth))
+		if (machine::stepStarts(tick, c.swing, sixteenth)) {
+			lineNow = sixteenth;
 			onLine();
+		}
 		// (FINAL) GRIDRATE: a voice locked on another division than the 1/16
 		// steps on its own ticks (straight: the swing is the 1/16's).
 		for (int v = 0; v < kVoices; v++) {
 			int div = gridTicks(v);
-			if (div == 6 || tick % div != 0 || !brainRuns(v) || !clocked(brainOf(v)))
+			if (div == 6 || tick % div != 0 || !clocked(brainOf(v)))
 				continue;
-			Run& r = run[v];
-			BrainOut out;
-			BrainIn in = brainIn(v);
-			clockedStep(v, in, out);
-			schedule(v, out, true);
+			gridStep(v);
 		}
 	}
 
+	/// A clocked brain on its line. Frozen, under CATCH or in a CUT of the rack it goes on
+	/// unheard: it comes back on the bar, where the other machines are.
+	void gridStep(int v) {
+		const bool heard = brainRuns(v);
+		if (!heard && (!clockRuns() || resting))
+			return;
+		BrainOut out;
+		BrainIn in = brainIn(v);
+		if (heard) {
+			clockedStep(v, in, out);
+			schedule(v, out, true);
+			return;
+		}
+		StepsBrain& s = run[v].steps;  // the loop that plays keeps the locks of its stages
+		uint8_t off[kStagesMax];
+		std::memcpy(off, s.lockOff, sizeof(off));
+		clockedStep(v, in, out);
+		std::memcpy(s.lockOff, off, sizeof(off));
+	}
 	/// One unit of a clocked brain, on its line.
 	void clockedStep(int v, const BrainIn& in, BrainOut& out) {
+		ensureBrain(v);  // a climate or a GEN landed on this very line: its first stage now, not a line later
 		Run& r = run[v];
 		switch (brainOf(v)) {
 			case B_STEPS: r.steps.advance(1.f, st.seq[v], in, r.rng, out); break;
@@ -2681,12 +2871,9 @@ struct Surface {
 						q.used = false;
 				play(v, p.degree, p.e);
 			}
-			if (!brainRuns(v) || !clocked(brainOf(v)) || !locked(v) || gridTicks(v) != 6)  // (FINAL) another division: machineTick
+			if (!clocked(brainOf(v)) || !locked(v) || gridTicks(v) != 6)  // (FINAL) another division: machineTick
 				continue;
-			BrainOut out;
-			BrainIn in = brainIn(v);
-			clockedStep(v, in, out);
-			schedule(v, out, true);
+			gridStep(v);
 		}
 	}
 
@@ -2727,6 +2914,7 @@ struct Surface {
 			e.strike = h.strike;
 			e.stage = static_cast<int8_t>(h.stage);
 			e.tie = h.tie;
+			e.tied = h.tied * unit;
 			if (h.delay <= 0.f && onGrid) {
 				brainPlay(v, h.degree, e);
 				continue;
@@ -2921,8 +3109,23 @@ struct Surface {
 	// module): no strike and no tie meanwhile; a voice's gate up ends, its release plays.
 	bool notesOff = false;
 	void play(int v, int degree, Event e, bool remember = true) {
-		if (notesOff && (e.strike || e.tie))
-			return;
+		if (!e.strike && !e.tie && (notesOff || !voice[v].canLegato()))
+			e.strike = true;  // SLIDE with nothing that rings: struck, not lost
+		{  // (lot6) a strike lost to the mute, then its ties: the first tie heard is the strike
+			int64_t& till = run[v].behindTill;
+			const bool goesOn = e.tie && now <= till;
+			if (notesOff && (e.strike || e.tie)) {
+				if (goesOn || !e.tie)
+					till = now + static_cast<int64_t>((std::max(0.002f, e.tie ? e.dur : e.dur / clampf(lk(v)[V_SGATE], 0.02f, 1.f)) + 0.005f) * rate);  // its whole stage
+				return;
+			}
+			if (e.strike || e.tie)
+				till = -1;
+			if (goesOn) {
+				e.tie = false;
+				e.strike = true;
+			}
+		}
 		// (crash test, 17/11) At most kMaxStrikesPerSec strikes a second from a
 		// free brain (RAIN, FIREFLY: RAIN with everything at 1 struck 622 a second, 90 % of a core;
 		// the hand, the clip, Steps and Uncertainty untouched):
@@ -2992,6 +3195,12 @@ struct Surface {
 		{
 			int src = clampi(voice[v].source, 0, OS_COUNT - 1);
 			const VoiceX& w = st.vx[v];
+			auto lockedHere = [&](int p) {  // the stage locks this control: the lock plays, not the own setting
+				if (e.stage < 0 || e.stage >= kStagesMax)
+					return false;
+				const int i = st.seq[v].st[e.stage].lockOf(p);
+				return i >= 0 && !((r.steps.lockOff[e.stage] >> i) & 1u);
+			};
 			for (int j = 0; j < 4; j++) {
 				int p = kOwnMap[src].param[j];
 				if (p < 0)
@@ -3001,8 +3210,8 @@ struct Surface {
 					k2[p] = xv[VX_OWN0 + j];
 				else if (vxModded(id))
 					k2[p] = clampf(live[id], 0.f, 1.f);
-				else if (w.own[src][j] >= 0.f)
-					k2[p] = w.own[src][j];
+				else if (w.own[src][j] >= 0.f && !lockedHere(p))
+					k2[p] = liveOn ? clampf(w.own[src][j] + (k[p] - vk(v)[p]), 0.f, 1.f) : w.own[src][j];  // a jack or a route on the control moves it as much
 			}
 			// (lot 0412) LYRA's Delay, Dist, Hyper (the machine's: LyraSource.hpp).
 			if (src == OS_LYRA)
@@ -3022,6 +3231,8 @@ struct Surface {
 			int p = theory::degreePitch(*ctx.scale, ctx.root, degree + tune, octave);
 			if (chordFollows())  // (lot2012 rosee4) CHORD FOLLOW: onto the chord heard
 				p = core::chordSnap(p, ctx.chord.mask);
+			if (e.note >= 0)
+				p = e.note - 60;  // (clavier)
 			e.semis = static_cast<float>(p);
 		}
 		e.semis = core::tuning::semis(e.semis, theory::floorMod(ctx.root, 12));  // (2026-11-17, SONS3 jeu) Core's tuning
@@ -3037,6 +3248,7 @@ struct Surface {
 			h.at = now;
 			h.degree = degree;
 			h.e = e;
+			h.e.vel = hit;  // before the weather: a loop goes through it again as it plays
 			r.histHead = (r.histHead + 1) % kHistory;
 			r.histCount = r.histCount < kHistory ? r.histCount + 1 : kHistory;
 		}
@@ -3049,8 +3261,6 @@ struct Surface {
 			r.tied = true;
 			return;
 		}
-		if (!e.strike)
-			return;
 		// (lot2012 rosee2) VOICES: POLY (its Tails, as before), MONO (one strike),
 		// LEGATO (one strike; a note over the gate of the last one that still rings
 		// moves its pitch: no new strike, its gate goes on).
@@ -3065,6 +3275,11 @@ struct Surface {
 			const ParamDef& d = kVxDefs[VX_GLIDE];
 			const float lv = xv[VX_GLIDE];
 			voice[v].glideMs = vmode == VM_POLY ? 0.f : clampf(lv >= 0.f ? d.min + (d.max - d.min) * lv : liveValue(vxId(v, VX_GLIDE)), 0.f, d.max);
+		}
+		if (!e.strike) {  // SLIDE: the note that rings moves to this one (over Glide), its gate goes on
+			r.gateLeft = std::max(r.gateLeft, 0.f) + std::max(0.002f, e.dur);
+			voice[v].legato(k2, e);
+			return;
 		}
 		const bool legato = vmode == VM_LEGATO && r.gateLeft > 0.f && voice[v].canLegato();
 		// A new strike retriggers the gate: if it was still high, one sample
@@ -3221,6 +3436,22 @@ struct Surface {
 		handStrike = false;
 	}
 
+	/// (clavier) A key of a MIDI keyboard: its own note on the voice chosen (its Octave and Tune
+	/// left out). CATCH and the TRIG inputs, which count in degrees, keep the nearest one.
+	void noteStruck(int note, float vel) {
+		const int v = selected, size = scaleSize();
+		const int tune = clampi(static_cast<int>(std::lround(vk(v)[V_TUNE])), -7, 7), octave = clampi(static_cast<int>(std::lround(vk(v)[V_OCTAVE])), -4, 4);
+		const int degree = theory::pitchToDegree(*ctx.scale, ctx.root, note - 60) - tune - octave * size;
+		Event e;
+		e.vel = vel;
+		e.dur = 0.15f;
+		e.row = static_cast<int8_t>(clampi(degree, 0, 7));
+		e.note = static_cast<int8_t>(note);
+		handStrike = true;
+		play(v, degree, e);
+		handStrike = false;
+	}
+
 	// =====================================================================================
 	// Freeze and Catch
 	// =====================================================================================
@@ -3228,16 +3459,30 @@ struct Surface {
 	void take(int v, int64_t len, Loop& l) {
 		Run& r = run[v];
 		l.clear();
-		l.start = now - len;
 		l.len = len > 0 ? len : 1;
-		int count = r.histCount;
-		for (int i = count; i >= 1; i--) {
-			const Played& p = r.hist[(r.histHead - i + kHistory * 2) % kHistory];
-			if (p.at >= l.start && p.at < now && l.n < kLoopMax)
-				l.ev[l.n++] = p;
-		}
+		l.bpm = ctx.bpm > 1.f ? ctx.bpm : 120.f;
+		l.by = 1.0;
+		// `place`: from the bar line before the first strike it may hold, that is where `now` is in it.
+		int64_t place = 0;
+		if (clockRuns())
+			place = static_cast<int64_t>(std::llround(static_cast<double>(core::meter::tickInBar(coreNow)) * barSamples() / core::meter::ticksPerBar())) + (now - coreAt);
+		place = place > 0 ? place % l.len : 0;
+		const int64_t slack = static_cast<int64_t>(0.003f * rate);  // a strike a hair before the line is on it
+		for (int pass = 0; pass < 2; pass++)  // first those past the end of the loop's last bar line
+			for (int i = r.histCount; i >= 1; i--) {
+				const Played& p = r.hist[(r.histHead - i + kHistory * 2) % kHistory];
+				if (p.at < now - l.len || p.at >= now || l.n >= kLoopMax)
+					continue;
+				const int64_t at = p.at - (now - l.len) + place;
+				if ((at + slack >= l.len) != (pass == 0))
+					continue;
+				l.ev[l.n] = p;
+				l.ev[l.n++].at = pass == 0 ? std::max<int64_t>(0, at - l.len) : at;
+			}
+		l.pos = static_cast<double>(place);
 		l.next = 0;
-		l.lap = 1;
+		while (l.next < l.n && l.ev[l.next].at < place)
+			l.next++;
 		l.on = true;
 	}
 	void freeze(int v, bool on) {
@@ -3290,15 +3535,14 @@ struct Surface {
 	void writeLoopToSteps(int v, const Loop& l) {
 		// (lot2012 mesure2b) the sixteenths of a bar of the meter (16 in 4/4, 12 in 3/4, 24 in 12/8)
 		const int spb = core::meter::stepsPerBar() < kStagesMax ? core::meter::stepsPerBar() : kStagesMax;
-		double q = barSamples() / static_cast<double>(core::meter::stepsPerBar());
+		double q = barSamples() * l.by / static_cast<double>(core::meter::stepsPerBar());  // (at the loop's own tempo)
 		Sequence s;
 		for (Stage& x : s.st) {
 			x = Stage();
 			x.on = false;
 		}
 		for (int i = 0; i < l.n; i++) {
-			double off = static_cast<double>(l.ev[i].at - l.start);
-			int stage = static_cast<int>(std::floor(off / q));
+			int stage = static_cast<int>(std::floor(static_cast<double>(l.ev[i].at) / q + 0.1));
 			if (stage < 0 || stage >= spb || s.st[stage].on)
 				continue;
 			s.st[stage].on = true;
@@ -3311,7 +3555,18 @@ struct Surface {
 		vk(v)[V_SDIR] = DIR_FWD;
 		vk(v)[V_GRID] = 1.f;
 		vk(v)[V_DENSITY] = 0.5f;
+		vk(v)[V_STRANS] = vk(v)[V_SSPREAD] = 0.f;  // the degrees are as they were heard
+		vk(v)[V_SRATE] = 0.5f;                     // 1/16
 		run[v].brain = -1;
+		brainsNow();
+		if (clockRuns() && lineNow >= 0) {  // at its place in the bar, not from its first stage
+			ensureBrain(v);
+			StepsBrain& b = run[v].steps;
+			b.started = true;
+			b.pos = static_cast<int>(lineNow % spb);
+			b.inStage = 0.f;
+		}
+		morphVoice(v);
 		dirty = true;
 	}
 	/// Duplicate + Record (reanalyse 4; Shift + Record before): the first bar of the caught loop written into Steps.
@@ -3342,25 +3597,27 @@ struct Surface {
 		guide.say("CATCH: voice %d > 16 stages STEPS", v + 1);
 	}
 	/// One sample of a loop.
-	void loopStep(int v, Loop& l) {
+	void loopStep(int v, Loop& l, bool heard) {
 		if (!l.on || l.n == 0)
 			return;
-		// The strike at t plays again at t + lap * len.
-		int guard = 0;
-		while (guard++ < 8) {
-			const Played& p = l.ev[l.next];
-			int64_t at = p.at + l.lap * l.len;
-			if (at > now)
-				break;
-			if (at == now) {
-				Event e = p.e;
-				play(v, p.degree, e, true);
-			}
-			if (++l.next >= l.n) {
-				l.next = 0;
-				l.lap++;
-			}
+		const double to = l.pos + l.by;
+		while (l.next < l.n && static_cast<double>(l.ev[l.next].at) < to) {
+			const Played& p = l.ev[l.next++];
+			if (heard)
+				play(v, p.degree, p.e, true);
 		}
+		l.pos = to;
+		if (l.pos >= static_cast<double>(l.len)) {
+			l.pos -= static_cast<double>(l.len);
+			l.next = 0;
+		}
+	}
+	/// At each block: the loops of a voice at the tempo that plays.
+	void loopTempo(Loop& l) {
+		const float bpm = ctx.bpm > 1.f ? ctx.bpm : 120.f;
+		if (!(l.bpm > 0.f))
+			l.bpm = bpm;
+		l.by = static_cast<double>(bpm) / static_cast<double>(l.bpm);
 	}
 
 	// =====================================================================================
@@ -3446,6 +3703,8 @@ struct Surface {
 		// at storm it added 0.13 past the folded top, the loop went over unity (1.04)
 		// and the echo rang for ever after Stop (-17 dB at +110 s, the reverb fed by it).
 		space.frame.repeats = std::min(clampf(space.frame.repeats + (weather() - 0.35f) * 0.2f, 0.f, 0.95f), Space::repeatsTop(space.frame.color));
+		if (space.emptying())
+			space.frame.repeats = 0.f;  // PANIC: nothing written again in the memory being emptied
 
 		// The swarm: every fly of every Firefly voice.
 		double re = 0.0, im = 0.0;
@@ -3484,6 +3743,10 @@ struct Surface {
 		for (int v = 0; v < kVoices; v++) {
 			Run& r = run[v];
 			ensureBrain(v);
+			if (st.caught && clockRuns())
+				loopTempo(r.caught);
+			if (r.freeze.on)
+				loopTempo(r.freeze);
 			voice[v].follow(lk(v));
 			glideControl(v);  // (lot 0812F, glisse) the locks of a stage that slides
 			{  // (r2, P1) the voice's filter: a lock of the last strike, a jack, the voice's own
@@ -3570,7 +3833,7 @@ struct Surface {
 					break;
 				default: {
 					float coupling = clampf(lk(v)[V_FCOUPLE] + 0.5f * busyOf(v) + 0.5f * (in.weather - 0.35f), 0.f, 1.f);
-					r.fly.advance(du, mre, mim, coupling, bs, in, out);
+					r.fly.advance(du, mre, mim, coupling, bs, in, r.rng, out);
 					break;
 				}
 			}
@@ -3633,21 +3896,21 @@ struct Surface {
 				if (ins.s.on() || voiceIns)
 					stopDipPhase = 1;
 				else
-					ins.flush();
+					ins.flush(true);
 				if (!voiceIns)
 					for (core::Insert& vi : vins)
 						if (vi.sounding())
-							vi.flush();
+							vi.flush(true);
 			}
 			ranBefore = runs;
 			if (stopDipPhase == 1) {
 				stopDip -= 1.f / (0.005f * rate);
 				if (stopDip <= 0.f) {
 					stopDip = 0.f;
-					ins.flush();
+					ins.flush(true);
 					for (core::Insert& vi : vins)  // (v1-rosee)
 						if (vi.sounding())
-							vi.flush();
+							vi.flush(true);
 					stopDipPhase = 2;
 				}
 			}
@@ -3695,11 +3958,11 @@ struct Surface {
 			lyra.step(voice, kVoices);  // (LOT0312) LYRA: the Lyra-8's voices, crossed by pairs, before the voices
 		for (int v = 0; v < kVoices; v++) {
 			Run& r = run[v];
-			if (runs && !resting) {  // silent: a loop caught or frozen waits too
+			if (runs) {  // silent: a loop caught or frozen goes on unheard, in its place
 				if (st.caught)
-					loopStep(v, r.caught);
-				else if (r.freeze.on)
-					loopStep(v, r.freeze);
+					loopStep(v, r.caught, !resting);
+				if (r.freeze.on)
+					loopStep(v, r.freeze, !resting && !st.caught);
 			}
 			if (voice[v].srcNow == OS_EXT) {  // (v1-rosee) the sound from elsewhere, this sample
 				int pl = extResolve(r.extPlace);
@@ -3747,6 +4010,10 @@ struct Surface {
 					cAR += aR * pr * sa;
 					cBL += aL * pl * sb;
 					cBR += aR * pr * sb;
+					cCL += aL * pl * coreFx.sendC[v];
+					cCR += aR * pr * coreFx.sendC[v];
+					cDL += aL * pl * coreFx.sendD[v];
+					cDR += aR * pr * coreFx.sendD[v];
 				}
 				out.voice[v] = 5.f * 0.5f * (aL + aR);  // its own output is mono: the two sides summed
 			}
@@ -3905,7 +4172,12 @@ struct Surface {
 		ds.depth = clampf(lx(E_DUCK), 0.f, 1.f);
 		ds.attackMs = 0.f;
 		ds.holdMs = duckHoldMs(liveOn ? clampf(live[kVirtId + VI_DUCKHOLD], 0.f, 1.f) : coreFx.duckHold);  // (ULTIME) a jack over it
-		ds.releaseMs = duckReleaseMs(lx(E_DUCKREL));
+		const float duckRel = lx(E_DUCKREL);
+		if (duckRel != duckRelFor) {
+			duckRelFor = duckRel;
+			duckRelMs = duckReleaseMs(duckRel);
+		}
+		ds.releaseMs = duckRelMs;
 		ds.curve = liveOn ? clampf(live[kVirtId + VI_DUCKCURVE], 0.f, 1.f) : coreFx.duckCurve;
 		float dw = duckDyn.process(ds, clampf(ctx.sidechain, 0.f, 1.f));
 		if (dw < duckDown)
@@ -4086,6 +4358,19 @@ struct Surface {
 		genCheck.stop();
 		checkSeen = checkTo = 0.f;
 		checkAsk = false;
+	}
+	/// A GEN drawn into a scene that did not play (genInto) is heard for the first
+	/// time: its level is measured then, from `from`, as the first GEN's.
+	uint32_t asideDrawn[kClimates] = {};
+	void firstHeard(float from) {
+		const uint32_t d = st.drawn;
+		if (!d || climate < 0 || climate >= kClimates || d != asideDrawn[climate])
+			return;
+		asideDrawn[climate] = 0;
+		levelStart(from);
+		for (Climate* c : {&slot[climate], &hand[climate]})
+			if (c->drawn == d)
+				c->drawn = st.drawn;
 	}
 	void levelStop() {
 		genMatch.stop();
@@ -4586,17 +4871,19 @@ struct Surface {
 	void takeInsertAsk() {
 		int f;
 		for (int v = 0; v < kVoices; v++)  // (v1-rosee) the voices' inserts, from the module's menu
-			if (vins[v].takeAsk(f) && f != vins[v].s.fx) {
+			if (vins[v].takeAsk(f) && (f != vins[v].s.fx || vins[v].diced())) {
 				keep("voice insert");
 				vins[v].s.fx = static_cast<uint8_t>(f);
+				vins[v].diceNow();
 				char msg[48];
 				vins[v].sayText(msg, sizeof(msg));
 				guide.say("V%d %s", v + 1, msg);
 			}
-		if (!ins.takeAsk(f) || f == ins.s.fx)
+		if (!ins.takeAsk(f) || (f == ins.s.fx && !ins.diced()))
 			return;
 		keep("insert");
 		ins.s.fx = static_cast<uint8_t>(f);
+		ins.diceNow();
 		char msg[48];
 		ins.sayText(msg, sizeof(msg));
 		guide.say("%s", msg);
@@ -4922,7 +5209,12 @@ struct Surface {
 				return;
 			keepGesture(740 + 8 * sub + i, "voice insert");
 			uint8_t was = vi.s.fx;
-			core::insertTurn(vi.s, sub, i, delta, fine, false);
+			core::insertTurn(vi.s, sub, i, delta, fine, false, false);  // no step locks there: Shift + encoder 3 = B's BAND
+			if (fine && sub == 0 && i == 2 && vi.s.edit) {
+				char say[40];
+				core::insertSlotText(vi.s, say, sizeof(say));
+				guide.say("V%d %s", selected + 1, say);
+			}
 			if (vi.s.fx != was) {
 				char msg[48];
 				vi.sayText(msg, sizeof(msg));
@@ -5053,6 +5345,73 @@ struct Surface {
 	bool pedalFreeze = false;
 	Loop scratchLoop;  // a voice caught into its stages (Record in Clip)
 
+#ifdef PUSHRACK_APP
+	// --- ALL SCENES (core/AllScenes.hpp): the settings of a climate's sound (capture(Climate&)) -
+	Climate allKept, allLive;
+	core::AllMark allMark;
+	void allTake() {
+		allMark.still = 4e-4f;  // a setting under a modulation comes back 0.0003 beside; the finest turn is 0.002
+		capture(allKept);
+	}
+	const Climate& allNow() {
+		capture(allLive);
+		return allLive;
+	}
+	int allScene() const { return climate; }
+	void allCapture(Kept& k) const { captureKept(k); }
+	float* allAt(int id) {
+		return id < 0 || id >= kParamCount ? nullptr : id >= kGlobalBase ? &allKept.g[id - kGlobalBase] : &allKept.v[id / VP_COUNT][id % VP_COUNT];
+	}
+	template <class F>
+	void allEach(F f) {
+		for (int i = 0; i < kClimates; i++)
+			if (!cleared[i]) {
+				f(slot[i]);
+				user[i] = true;  // in the patch from now on
+			}
+		if (morph.on && climate >= 0 && climate < kClimates && !cleared[climate])
+			morph.to = slot[climate];  // MORPH on its way: it ends on the scene as it is now, not as it was
+	}
+	/// Not what writes the notes: density, grid, brain and its settings, ENERGY.
+	template <class M>
+	static void allVisit(M& m) {
+		auto one = [](auto& q, const ParamDef& d, auto at) { q.set(at, d.min, d.max, d.kind == K_SWITCH); };
+		for (int v = 0; v < kVoices; v++) {
+			for (int p = 0; p < VP_COUNT; p++)
+				if (p != V_DENSITY && p != V_GRID && p != V_BRAIN && !(p >= V_SLEN && p <= V_FSTARTLE))
+					one(m, kVoiceParams[p], [v, p](auto& s) -> auto& { return s.v[v][p]; });
+			m.family([v](auto& s) -> auto& { return s.src[v]; }, [&](auto& q) {
+				const int src = clampi(q.now.src[v], 0, OS_COUNT - 1);
+				for (int j = 0; j < 4; j++)
+					q.follow([=](auto& s) -> auto& { return s.vx[v].own[src][j]; }, [=](const Climate& s) {
+						const float o = s.vx[v].own[src][j];
+						const int p = kOwnMap[src].param[j];
+						return o >= 0.f ? o : (p < 0 || (src == OS_EXT && j == 0) ? 0.f : clampf(s.v[v][p], 0.f, 1.f));
+					}, 0.f, 1.f);
+				if (src == OS_LYRA)
+					for (int k = 0; k < LF_COUNT; k++)
+						q.set([v, k](auto& s) -> auto& { return s.vx[v].lyra[k]; }, -1.f, 1.f, true);
+				if (src == OS_ONDE)
+					for (int k = 0; k < 6; k++)
+						q.set([v, k](auto& s) -> auto& { return s.vx[v].sent[k]; }, 0.f, 0.f, true);
+			});
+			one(m, kVxDefs[VX_FILT], [v](auto& s) -> auto& { return s.vx[v].filt; });
+			one(m, kVxDefs[VX_CUT], [v](auto& s) -> auto& { return s.vx[v].cut; });
+			one(m, kVxDefs[VX_RES], [v](auto& s) -> auto& { return s.vx[v].res; });
+			one(m, kVxDefs[VX_MODEL], [v](auto& s) -> auto& { return s.vx[v].model; });
+			one(m, kVxDefs[VX_VMODE], [v](auto& s) -> auto& { return s.vx[v].vmode; });
+			one(m, kVxDefs[VX_FOLD], [v](auto& s) -> auto& { return s.vx[v].fold; });
+			one(m, kVxDefs[VX_FSYM], [v](auto& s) -> auto& { return s.vx[v].fsym; });
+			one(m, kVxDefs[VX_FENV], [v](auto& s) -> auto& { return s.vx[v].fenv; });
+			one(m, kVxDefs[VX_GLIDE], [v](auto& s) -> auto& { return s.vx[v].glide; });
+			m.set([v](auto& s) -> auto& { return s.sound[v]; }, 0.f, 0.f, true);
+			m.set([v](auto& s) -> auto& { return s.soundDb[v]; }, 0.f, 0.f, true);
+		}
+		for (int g = G_ECHO_ZONE; g <= G_VERB_LEVEL; g++)
+			one(m, kGlobalParams[g], [g](auto& s) -> auto& { return s.g[g]; });
+		core::allInsert(m, [](auto& s) -> auto& { return s.ins; });
+	}
+#endif
 	// --- Undo: sixteen levels, Shift + Undo = redo (core::UndoStack) ------------------------
 	void captureKept(Kept& k) const {
 		k.routeLfo = routeLfo.pack();
@@ -5082,8 +5441,11 @@ struct Surface {
 		k.coreFx = coreFx;  // (2026-11-05)
 		k.fin = fin;  // (FINAL)
 		k.ult = ult;  // (ULTIME)
+		k.anchors = anchorsNow;
+		k.empty = resting && usedClimates() == 0;
 	}
 	void applyKept(const Kept& k) {
+		const bool empty = resting && usedClimates() == 0;
 		if (k.routeLfo != routeLfo.pack())
 			routeLfo.unpack(k.routeLfo);
 		if (k.st.drawn != st.drawn)
@@ -5118,11 +5480,19 @@ struct Surface {
 		coreFx = k.coreFx;  // (2026-11-05)
 		fin = k.fin;  // (FINAL)
 		ult = k.ult;
+		if (k.anchors != anchorsNow) {  // a GEN taken back is no longer what New varies
+			forgetAnchors();
+			anchorsNow = k.anchors;
+		}
 		ultWait.op = 0;
 		morph.on = false;
 		pending = -1;
 		reloadPending = false;
 		levelSpread();  // (corrjeu, S14) kept while it was still measured: the trim found since
+		if (k.empty)
+			rest();  // before the first GEN: the silence again
+		else if (empty)
+			wake();
 		dirty = true;
 	}
 	/// Before a gesture that changes the machine: one entry of the sixteen.
@@ -5181,10 +5551,21 @@ struct Surface {
 			return;
 		keep("sound");
 		loadSound(s, vk(v));
+		soundAlone(v);
 		st.sound[v] = static_cast<int8_t>(s);
 		st.soundDb[v] = soundTrimDb(s);  // (lot 0812B) at the level of the others
 		dirty = true;
 		guide.say("VOICE %d: %s", v + 1, kSoundNames[s]);
+	}
+	/// A starting point given to voice `v`: the own settings of the sources and the filter a GEN
+	/// left do not play over it, and New varies it (not the sound of the GEN before).
+	void soundAlone(int v) {
+		VoiceX& x = st.vx[v];
+		for (int src = 0; src < OS_COUNT; src++)
+			for (int j = src == OS_EXT ? 1 : 0; j < 4; j++)  // EXT keeps where it listens
+				x.own[src][j] = -1.f;
+		x.filt = x.model = 0.f;
+		anchorHas[v] = false;
 	}
 	/// (ergo) A lock INIT leaves on a stage: its note, its level, its brain.
 	static bool initKeepsLock(int id) {
@@ -5247,6 +5628,14 @@ struct Surface {
 		st.sound[to] = st.sound[from];
 		st.soundDb[to] = st.soundDb[from];  // (lot 0812B)
 		st.src[to] = st.src[from];  // (ULTIME)
+		st.vx[to] = st.vx[from];    // the rest of its sound: its filter, its source's own settings, its insert, its sends
+		vins[to].s = vins[from].s;
+		coreFx.sendA[to] = coreFx.sendA[from];
+		coreFx.sendB[to] = coreFx.sendB[from];
+		coreFx.sendC[to] = coreFx.sendC[from];
+		coreFx.sendD[to] = coreFx.sendD[from];
+		anchorHas[to] = false;
+		morphVoice(to);
 		run[to].brain = -1;
 		dirty = true;
 		guide.say("VOICE %d copied to %d", from + 1, to + 1);
@@ -5336,9 +5725,10 @@ struct Surface {
 			return -1;
 		if (isXPage(devPage))
 			return kXPageSlots[devPage - DPX_FIRST][enc];  // (ULTIME)
-		if (devPage == DP_FILTRE && shift && kPageSlots[DP_FILTRE][enc] == V_TAILS)
+		const bool gate = devPage == DP_FILTRE || devPage == DP_AMPENV;  // (lot 7) the same envelope on both
+		if (gate && shift && kPageSlots[devPage][enc] == V_TAILS)
 			return kVxSlot + VX_VMODE;  // (lot2012 rosee2) Shift + Tails = VOICES (POLY / MONO / LEGATO)
-		if (devPage == DP_FILTRE && shift && kPageSlots[DP_FILTRE][enc] == V_HOLD)
+		if (gate && shift && kPageSlots[devPage][enc] == V_HOLD)
 			return kVxSlot + VX_GLIDE;  // (lot2012 rosee3) Shift + Hold = GLIDE (MONO / LEGATO), beside VOICES
 		return devPage > DP_NONE && devPage < DP_COUNT ? kPageSlots[devPage][enc] : -1;
 	}
@@ -5438,6 +5828,7 @@ struct Surface {
 	// --- the anchors of MUTATE, a GEN waiting for the bar --------------------------------
 	gen::VoiceState anchor[kVoices];
 	bool anchorHas[kVoices] = {};
+	uint32_t anchorsNow = 0, anchorsMade = 0;  // the GEN they come from (Undo: another one = forgotten)
 	uint32_t ultSerial = 1;  // a new seed at each press
 	struct UltWait {
 		int op = 0;  // 0 nothing, 1 MUTATE (voice), 2 GEN (the climate), 3 MUTATE of the voices in `many` (r1, the rack)
@@ -5451,6 +5842,7 @@ struct Surface {
 	Climate genBase;          // what GEN started from (the retouch: the same seed, other knobs)
 	uint32_t genSeed = 0;
 	bool genValid = false;    // a GEN to retouch (until the climate changes)
+	int genTarget = gen::GT_ALL;  // what it wrote (Target turned since: that)
 	bool newHeld = false, newShift = false, newUsed = false;
 	core::StylePager stylePager;  // (v2 styles melo) Shift + New + arrows: the page of styles of row 1
 	bool ultPending() const { return ultWait.op != 0; }
@@ -5466,6 +5858,8 @@ struct Surface {
 		s.fmodel = st.vx[v].model;  // (corrfiltres, M1)
 		s.fcut = st.vx[v].cut;
 		s.fres = st.vx[v].res;
+		for (int j = 0; j < 4; j++)
+			s.own[j] = st.vx[v].own[clampi(s.src, 0, OS_COUNT - 1)][j];
 		return s;
 	}
 	void setVoiceState(int v, const gen::VoiceState& s) {
@@ -5481,6 +5875,9 @@ struct Surface {
 		st.vx[v].model = s.fmodel;  // (corrfiltres, M1)
 		st.vx[v].cut = s.fcut;
 		st.vx[v].res = s.fres;
+		for (int j = 0; j < 4; j++)
+			st.vx[v].own[clampi(s.src, 0, OS_COUNT - 1)][j] = s.own[j];
+		morphVoice(v);
 		dirty = true;
 	}
 	void forgetAnchors() {
@@ -5496,18 +5893,24 @@ struct Surface {
 		if (kept)
 			keep(ultWait.op == 2 ? "GEN" : "MUTATE");
 		float heard = levelmatch::lufsOf(liveE);  // (r4)
+		auto mixed = [this](int v, gen::VoiceState& s) {  // MUTATE leaves the mix where the hand has it now
+			for (int p : {V_LEVEL, V_PAN, V_ECHO, V_SPACE})
+				s.k[p] = vk(v)[p];
+			setVoiceState(v, s);
+		};
 		if (ultWait.op == 1) {
-			setVoiceState(ultWait.voice, ultWait.v);
+			mixed(ultWait.voice, ultWait.v);
 			mutateKeepLevel(heard);
 		}
 		else if (ultWait.op == 3) {
 			for (int v = 0; v < kVoices; v++)
 				if ((ultWait.many >> v) & 1u)
-					setVoiceState(v, ultWait.vs[v]);
+					mixed(v, ultWait.vs[v]);
 			mutateKeepLevel(heard);
 		}
 		else {
 			float was = st.trim;
+			morph.on = false;  // a climate still gliding in would write itself over it
 			apply(ultWait.c);
 			anchorsFrom(ultWait.c);  // (r2, J4) what GEN made: the anchors of MUTATE, once it lands
 			levelStart(was);         // (r2, S3) its loudness, from the trim it had
@@ -5518,6 +5921,7 @@ struct Surface {
 	/// What GEN made, the anchors of MUTATE (the voices not KEPT).
 	void anchorsFrom(const Climate& a) {
 		genValid = true;
+		anchorsNow = ++anchorsMade;
 		for (int v = 0; v < kVoices; v++)
 			if (!((ult.keep >> v) & 1u)) {
 				for (int p = 0; p < VP_COUNT; p++)
@@ -5530,6 +5934,8 @@ struct Surface {
 				anchor[v].fmodel = a.vx[v].model;  // (corrfiltres, M1)
 				anchor[v].fcut = a.vx[v].cut;
 				anchor[v].fres = a.vx[v].res;
+				for (int j = 0; j < 4; j++)
+					anchor[v].own[j] = a.vx[v].own[clampi(a.src[v], 0, OS_COUNT - 1)][j];
 				anchorHas[v] = true;
 			}
 	}
@@ -5540,18 +5946,37 @@ struct Surface {
 			guide.say("V%d KEPT: SEQ GEN row 8 frees it", v + 1);
 			return;
 		}
+		if (kind == gen::MK_NOTES && brainOf(v) == B_FIREFLY) {
+			guide.say("V%d FIREFLY: no notes to vary", v + 1);
+			return;
+		}
+		if (ultWait.op == 2) {
+			guide.say("GEN waits for the bar (Undo=cancel)");
+			return;
+		}
 		if (!anchorHas[v]) {
 			anchor[v] = voiceState(v);
 			anchorHas[v] = true;
 		}
-		ultWait.op = 1;
-		ultWait.voice = v;
-		gen::mutate(ultWait.v, anchor[v], kind == gen::MK_SEED ? 1.f : ult.mutate, kind, ultSerial++ * 7919u + static_cast<uint32_t>(v));
-		gen::mutateFilter(ultWait.v, ult.mutate, kind, ultSerial * 7919u + static_cast<uint32_t>(v), ult.gen.style);  // (corrfiltres, M1)
+		if (ultWait.op == 1 && ultWait.voice != v) {  // another voice waits for the bar: both land
+			ultWait.vs[ultWait.voice] = ultWait.v;
+			ultWait.many = static_cast<uint8_t>(1u << ultWait.voice);
+			ultWait.op = 3;
+		}
+		const bool joins = ultWait.op == 3;
+		if (joins)
+			ultWait.many = static_cast<uint8_t>(ultWait.many | (1u << v));
+		else {
+			ultWait.op = 1;
+			ultWait.voice = v;
+		}
+		gen::VoiceState& out = joins ? ultWait.vs[v] : ultWait.v;
+		gen::mutate(out, anchor[v], kind == gen::MK_SEED ? 1.f : ult.mutate, kind, ultSerial++ * 7919u + static_cast<uint32_t>(v));
+		gen::mutateFilter(out, ult.mutate, kind, ultSerial * 7919u + static_cast<uint32_t>(v), ult.gen.style);  // (corrfiltres, M1)
 		std::snprintf(ultWait.say, sizeof(ultWait.say), "MUTATE %s %d%%  Del+New=back", gen::kKindNames[kind], static_cast<int>(std::lround(ult.mutate * 100.f)));
 		if (kind == gen::MK_SEED)
 			std::snprintf(ultWait.say, sizeof(ultWait.say), "MUTATE SEED: V%d re-rolled  Del+New=back", v + 1);
-		if (waitsForBar(v))
+		if (joins || waitsForBar(v))
 			guide.say("%s ... on the bar", kind == gen::MK_SEED ? "SEED" : "MUTATE");
 		else
 			ultLand();
@@ -5643,7 +6068,20 @@ struct Surface {
 				genBase.v[v][V_LEVEL] = kVoiceParams[V_LEVEL].def;
 		Climate c = genBase;
 		int tg = empty ? gen::GT_ALL : target;
-		const float energy = c.g[G_WEATHER];
+		if (fresh || empty)
+			genTarget = tg;
+		else  // a retouch: a voice KEPT since stays as it plays, not as it was before the GEN
+			for (int v = 0; v < kVoices; v++)
+				if ((ult.keep >> v) & 1u) {
+					std::memcpy(c.v[v], vk(v), sizeof(float) * VP_COUNT);
+					c.seq[v] = st.seq[v];
+					c.seed[v] = st.seed[v];
+					c.sound[v] = st.sound[v];
+					c.soundDb[v] = st.soundDb[v];
+					c.src[v] = st.src[v];
+					c.vx[v] = st.vx[v];
+				}
+		const float energy = g(G_WEATHER);  // the one of now: a retouch starts from the climate of the GEN
 		gen::generateHeard(c, genSeed, ult.gen, ult.keep, tg);
 		gen::libertyClimate(c, genSeed, ult.keep, tg, core::libertyDose(genLiberty, ult.gen.style == gen::ST_FREE));  // (lot 1212 styles) LIBERTE (FREE: 50 % at least)
 		// (lot 0812C) a ROSEE that plays keeps its ENERGY (the touch strip, G_WEATHER):
@@ -5715,6 +6153,11 @@ struct Surface {
 		c.g[G_WEATHER] = energy;  // its ENERGY, as a GEN of what plays keeps it
 		std::snprintf(c.name, sizeof(c.name), "GEN %s", gen::kStyleNames[clampi(ult.gen.style, 0, gen::ST_COUNT - 1)]);
 		c.drawn = 0;  // another sound than the one it was drawn from
+		asideDrawn[i] = 0;
+		if (tg != gen::GT_NOTES) {  // other sounds: the level its style ends on, measured when it is heard
+			c.trim = firstGenTrim(ult.gen.style) * (ult.gen.style == gen::ST_BELLS || ult.gen.style == gen::ST_HITECH ? 1.25f : 2.f);
+			c.drawn = asideDrawn[i] = ++drawnLast;
+		}
 		slot[i] = c;
 		user[i] = true;
 		cleared[i] = false;
@@ -5780,11 +6223,11 @@ struct Surface {
 			case GE_SOURCES: k.sources = clampf(k.sources + f, 0.f, 1.f); break;
 			case GE_SPACE: k.space = clampf(k.space + f, 0.f, 1.f); break;
 			case GE_VOICES: k.voices = clampi(k.voices + d, 1, kVoices); break;
-			case GE_TARGET: ult.target = clampi(ult.target + d, 0, gen::GT_COUNT - 1); break;
+			case GE_TARGET: genTarget = ult.target = clampi(ult.target + d, 0, gen::GT_COUNT - 1); break;
 			default: ult.mutate = clampf(ult.mutate + f, 0.f, 1.f); break;
 		}
 		if (genValid && i < GE_TARGET && !ultPending())
-			genRun(ult.target, false);  // the retouch: at once, same seed
+			genRun(genTarget, false);  // the retouch: at once, same seed
 	}
 	void genText(int i, char* out, size_t size) const {
 		const gen::Knobs& k = ult.gen;
@@ -5849,6 +6292,7 @@ struct Surface {
 		r.seed(ultSerial++ * 2654435761u + static_cast<uint32_t>(v));
 		int s = r.below(S_COUNT);
 		loadSound(s, vk(v));
+		soundAlone(v);
 		st.sound[v] = static_cast<int8_t>(s);
 		st.soundDb[v] = soundTrimDb(s);  // (lot 0812B) at the level of the others
 		// (v1-rosee) never EXT: silent without a sound from elsewhere; (lot 0312) CHAOS and (croise) LYRA after it
@@ -6620,6 +7064,9 @@ struct Surface {
 	/// encoder 8 turns the stage held, or the cursor's).
 	int stepModStage() const { return clampi(cursor, 0, kStagesMax - 1); }
 	void editorAsk(const core::EditAsk& e) {
+#ifdef PUSHRACK_APP
+		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
+#endif
 		switch (e.op) {
 			case core::EA_SET: {
 				int ref = e.a;
@@ -6792,7 +7239,7 @@ struct Surface {
 				guide.say("CATCH: forgotten");
 				break;
 			case PA_SOUND: loadSoundInto(v, arg >> 4); break;
-			case PA_FACTORY: factoryBack(clampi(arg, 0, kFactoryClimates - 1)); break;  // (FINAL) + the minimal three
+			case PA_FACTORY: factoryBack(clampi(arg & 255, 0, kFactoryClimates - 1), (arg >> 8) - 1); break;  // (FINAL) + the minimal three
 			case PA_SELECT: select(v); break;
 			case PA_USER_SAVE: userSaveAsked = true; break;
 			default: break;
@@ -7155,7 +7602,7 @@ struct Surface {
 	/// of the voice, row 5 its brain (four pads), rows 4-1 a keyboard to hear.
 	void climatPad(int row, int col, int vel) {
 		if (row == 7)
-			askClimate(col);
+			askClimate(session::buttonPattern(col));  // the rack's page shown, as the scene buttons
 		else if (row == 6 || (row == 5 && col == 0))
 			loadSoundInto(selected, row == 6 ? col : 8);
 		else if (row == 4 && col < B_COUNT)
@@ -7297,6 +7744,10 @@ struct Surface {
 			stepRow(tap);
 		switch (e.type) {
 			case T::PadDown: {
+				if (places.mine(e)) {
+					noteStruck(e.note, accent ? 1.f : e.value / 127.f);
+					break;
+				}
 				int v = e.col;
 				if (newPad(e.row, e.col))  // (ULTIME) Shift + New held + row 1 / 2
 					break;
@@ -7341,6 +7792,8 @@ struct Surface {
 				break;
 			}
 			case T::PadUp: {
+				if (places.mine(e))
+					break;  // a strike: nothing to let go
 				Run& r = run[e.col];
 				if ((r.padRows >> e.row) & 1u) {  // (uifin) held in Note: let go, whatever page is up now
 					r.padRows = static_cast<uint8_t>(r.padRows & ~(1u << e.row));
@@ -7632,6 +8085,7 @@ struct Surface {
 					guide.say("KEYS OCTAVE: %+d", keyOctave);
 				}
 				else {
+					keepGesture(1000 + vp(selected, V_OCTAVE), "Octave");
 					set(vp(selected, V_OCTAVE), vk(selected)[V_OCTAVE] + d);
 					guide.say("VOICE %d OCTAVE: %+d", selected + 1, static_cast<int>(std::lround(vk(selected)[V_OCTAVE])));
 				}
@@ -7942,7 +8396,8 @@ struct Surface {
 			// "+" CLIMAT: the climates, the sounds of the voice, its brain, a keyboard.
 			PushColor hue = hueOf(selected);
 			for (int c = 0; c < 8; c++) {
-				next[7 * 8 + c].color = c == pending ? PushColor::White : c == climate ? PushColor::Green : cleared[c] ? PushColor::Off : PushColor::DarkGrey;
+				const int i = session::buttonPattern(c);
+				next[7 * 8 + c].color = i == pending ? PushColor::White : i == climate ? PushColor::Green : cleared[i] ? PushColor::Off : PushColor::DarkGrey;
 				next[6 * 8 + c].color = c == st.sound[selected] ? push::light(hue) : push::dark(hue);
 			}
 			next[5 * 8 + 0].color = st.sound[selected] == S_TEXTURE ? push::light(hue) : push::dark(hue);
@@ -8068,6 +8523,8 @@ struct Surface {
 			std::snprintf(out, size, "FX:%s", core::kSendDuckPageName);  // (ultime v2_b) its name, as on every machine
 		else if (devPage == DPX_SENDS)
 			std::snprintf(out, size, "FX:%s", core::kSendsPageName);  // (v1 coherence)
+		else if (devPage == DP_AMPENV || devPage == DP_AMPLI || devPage == DP_AMPMOD)  // (lot 7) which envelope
+			std::snprintf(out, size, "AMP:%s", kPageNames[devPage]);
 		else if (devPage > DP_NONE)
 			tabs().title(devicePageFlat(), out, size);  // (ULTIME) the layout's
 		else
@@ -8229,6 +8686,7 @@ struct Surface {
 		}
 		if (vinsPage()) {  // (v1-rosee) the voice's insert: the machine's layout, encoder 3 names the voice (one place)
 			core::insertDraw(cv, vins[selected].s, insSub(), false);
+			vins[selected].markShown();  // finger on encoder 1 + New = its DICE
 			if (insSub() == 0) {
 				char who[12];
 				std::snprintf(who, sizeof(who), "V%d", selected + 1);
@@ -8400,12 +8858,12 @@ struct Surface {
 			// (v1-rosee) SOURCE SON and OSC: the OSC controls named after what they
 			// do in the voice's source ("--" where it does not hear them); EXT's
 			// ModRatio is its From.
-			if (devPage == DP_FILTRE && p == V_HOLD && static_cast<int>(std::lround(vk(selected)[V_LPG])) != LPG_OPEN) {
+			if ((devPage == DP_FILTRE || devPage == DP_AMPENV) && p == V_HOLD && static_cast<int>(std::lround(vk(selected)[V_LPG])) != LPG_OPEN) {
 				cv.setColumn(1, e, "(Hold)");  // (v1-rosee) Hold is OPEN's: BLOP and PLUCK do not hear it
 				cv.setColumn(2, e, "--");
 				continue;
 			}
-			if (devPage == DP_FILTRE && p == V_TAILS && static_cast<int>(std::lround(vxValue(selected, VX_VMODE))) != VM_POLY) {
+			if ((devPage == DP_FILTRE || devPage == DP_AMPENV) && p == V_TAILS && static_cast<int>(std::lround(vxValue(selected, VX_VMODE))) != VM_POLY) {
 				cv.setColumn(1, e, "(Tails)");  // (lot2012 rosee2) MONO / LEGATO: one strike, Tails not heard
 				cv.setColumn(2, e, static_cast<int>(std::lround(vxValue(selected, VX_VMODE))) == VM_MONO ? "MONO" : "LEGATO");
 				continue;
@@ -8579,7 +9037,7 @@ struct Surface {
 		else if (fillOn())  // (2026-11-05)
 			std::snprintf(buf, sizeof(buf), "FILL %s", fillHeld ? "(held)" : "(rack)");
 		else if (voiceHeld >= 0 && devPage == DP_NONE && page != PAGE_CLIP)
-			std::snprintf(buf, sizeof(buf), "V%d scn1-4=brain", voiceHeld + 1);
+			std::snprintf(buf, sizeof(buf), "V%d scn1-6=brain", voiceHeld + 1);
 		else if (resting)
 			std::snprintf(buf, sizeof(buf), "silent");
 		else
@@ -8716,20 +9174,20 @@ struct Surface {
 				l.setHint("SHIFT + stage = soft note (vel 40)  + enc = octave  + Undo = redo");
 			else
 				l.setHint("SHIFT: pad = freeze the voice  enc = %s of the 8  scene = now", kVoiceParams[consoleParam].name);
-			l.setHint2("SHIFT + Record = the catch into Steps  + New = all  + Undo = redo");
+			l.setHint2("SHIFT + Record = CATCH  + New = %s  + Undo = redo", ult.newMode == NM_REROLL ? "all" : "GEN");
 		}
 		else if (devPage == DP_CVIN)
 			l.setHint("%s", core::kModInHint);
 		else if (devPage == DP_CVOUT)
 			l.setHint("%s", core::kCvOutHint);
 		else if (vinsPage())  // (v1-rosee)
-			l.setHint("%s", insSub() == 1 ? core::kInsert2Hint : "V INSERT: enc 1 effect (Shift: family)  2 mix  4-8 its settings  (the voice selected's)");
+			l.setHint("%s", insSub() == 1 ? core::kInsert2Hint : "V INSERT: 1 effect (Sh: family) 2 mix 3 A/B (Sh: B's band) 4-8 settings");
 		else if (insPage())
 			l.setHint("%s", devPage == DP_INSERT2 ? core::kInsert2Hint : core::kInsertHint);
 		else if (devPage == DP_PASCLIP)  // (2026-11-04) the row of Clip, on the encoders
 			l.setHint("SEQ CLIP: PAGE LEN REST TIE OCT  (REST/TIE: step record)");
 		else if (devPage == DP_PASSTEP)
-			l.setHint("SEQ STEP: hold a stage: NOTE VEL LENGTH PROB RATCH SLIDE");
+			l.setHint("SEQ STEP: hold a stage: NOTE VEL LENGTH PROB COND RATCH SLIDE");
 		else if (devPage == DP_PASCHAIN)
 			l.setHint("CHAIN: Next  Times (bars)   hold scene + scene = chain");
 		else if (devPage > DP_NONE && page == PAGE_CLIP)
@@ -8800,6 +9258,7 @@ struct Surface {
 		w.caught = st.caught;
 		w.running = clockRuns();
 		w.climate = climate;
+		w.used = usedClimates();
 		w.pending = pending;
 		w.page = page;
 		// The Steps of the voice selected, whole (the step grid of the panel).
@@ -8981,6 +9440,7 @@ struct Surface {
 		keep("sound");
 		float* kv = vk(v);
 		loadSound(S_PLUCK, kv);
+		soundAlone(v);
 		float p[plonk::P_COUNT];
 		plonk::defaultParams(p);
 		for (const plonk::PresetValue& x : pr.values)
@@ -9005,10 +9465,11 @@ struct Surface {
 	/// Factory climate k into scene k again, and played.
 	/// (FINAL) The minimal ones (F9-F11) have no scene of their own: the first
 	/// empty scene, else the one that plays.
-	void factoryBack(int k) {
+	/// (app) `into`: into that scene (the help asks for an empty one), -1 = its own.
+	void factoryBack(int k, int into = -1) {
 		k = clampi(k, 0, kFactoryClimates - 1);
-		int s = k;
-		if (k >= 8) {
+		int s = into >= 0 && into < kClimates ? into : k;
+		if (k >= 8 && into < 0) {
 			s = -1;
 			for (int i = 0; i < 8 && s < 0; i++)
 				if (cleared[i])
@@ -9023,7 +9484,7 @@ struct Surface {
 		if (autoStore && s == climate)
 			skipLeave = true;  // (2026-11-05) the climate brought in is not overwritten by what played
 		factoryClimate(k, slot[s], r2.dewWarm);  // (lot0712) Morning dew at 0.3 on a new ROSEE
-		user[s] = k >= 8;  // (FINAL) not the factory climate of its scene: saved in the patch
+		user[s] = k >= 8 || s != k;  // (FINAL) not the factory climate of its scene: saved in the patch
 		cleared[s] = false;
 		climateRate[s] = -1;  // a factory climate keeps the RATE that plays
 		storeHand(s);  // (2026-11-05) Browse into a scene is a store by hand
@@ -9213,7 +9674,100 @@ struct Surface {
 			out += " W";
 			putVx(out, c.vx);
 		}
+		putMore(out, c);
 		return out;
+	}
+	/// What putClimate(), " U" and " W" leave out: " E <n> <voice>:<stage>:<what>:<value> ..."
+	/// (what: the place of a lock, its condition; -1 the stage's condition; -2 its locks
+	/// slide), " O <8 dB>" (soundDb), " Z <trim>". Each absent: none.
+	static void putMore(std::string& out, const Climate& c) {
+		std::string items;
+		int n = 0;
+		char b[48];
+		auto put = [&](int v, int i, int what, int value) {
+			std::snprintf(b, sizeof(b), " %d:%d:%d:%d", v, i, what, value);
+			items += b;
+			n++;
+		};
+		for (int v = 0; v < kVoices; v++)
+			for (int i = 0; i < kStagesMax; i++) {
+				const Stage& x = c.seq[v].st[i];
+				if (x.cond != 0 && x.cond < core::kTrigConds)
+					put(v, i, -1, x.cond);
+				if (x.glide)
+					put(v, i, -2, 1);
+				int place = 0;
+				for (int k = 0; k < kStageLocks; k++) {
+					if (x.lockId[k] < 0 || (x.lockId[k] >= kLockIdsR2 && !pseudoLock(x.lockId[k])))
+						continue;  // not written (putSeq)
+					if (x.lockCond[k] && x.lockCond[k] < core::kTrigConds)
+						put(v, i, place, x.lockCond[k]);
+					place++;
+				}
+			}
+		if (n) {
+			std::snprintf(b, sizeof(b), " E %d", n);
+			out += b;
+			out += items;
+		}
+		bool db = false;
+		for (float d : c.soundDb)
+			db = db || d != 0.f;
+		if (db) {
+			out += " O";
+			for (float d : c.soundDb) {
+				std::snprintf(b, sizeof(b), " %.4g", static_cast<double>(d));
+				out += b;
+			}
+		}
+		if (c.trim != 1.f) {
+			std::snprintf(b, sizeof(b), " Z %.5f", static_cast<double>(c.trim));
+			out += b;
+		}
+	}
+	/// One tag of putMore(). False: not one.
+	static bool getMore(Reader& r, char tag, Climate& c) {
+		if (tag == 'E') {
+			const int n = static_cast<int>(r.i());
+			for (int k = 0; k < n && r.ok; k++) {
+				char w[40];
+				r.word(w, sizeof(w));
+				if (!w[0])
+					break;
+				int v = 0, i = 0, what = 0, value = 0;
+				if (std::sscanf(w, "%d:%d:%d:%d", &v, &i, &what, &value) != 4 || v < 0 || v >= kVoices || i < 0 || i >= kStagesMax || value <= 0
+				    || value >= core::kTrigConds)
+					continue;
+				Stage& x = c.seq[v].st[i];
+				if (what == -1)
+					x.cond = static_cast<uint8_t>(value);
+				else if (what == -2)
+					x.glide = true;
+				else
+					for (int q = 0, at = 0; q < kStageLocks; q++) {
+						if (x.lockId[q] < 0)
+							continue;
+						if (at++ == what) {
+							x.lockCond[q] = static_cast<uint8_t>(value);
+							break;
+						}
+					}
+			}
+			return true;
+		}
+		if (tag == 'O') {
+			for (float& d : c.soundDb) {
+				const float x = r.f();
+				d = r.ok && std::isfinite(x) ? x : 0.f;
+			}
+			return true;
+		}
+		if (tag == 'Z') {
+			const float t = r.f();
+			c.trim = r.ok && std::isfinite(t) ? clampf(t, levelmatch::Matcher::kGainMin, levelmatch::Matcher::kGainMax) : 1.f;
+			return true;
+		}
+		return false;
 	}
 	static bool climateFromText(const char* text, Climate& c) {
 		if (!text || std::strncmp(text, "ROSEEC ", 7) != 0)
@@ -9227,18 +9781,20 @@ struct Surface {
 		if (!r.ok)
 			return false;
 		char tag[4];
-		r.word(tag, sizeof(tag));
-		if (tag[0] == 'U') {  // (ULTIME) its sources
-			for (int8_t& s : in.src)
-				s = static_cast<int8_t>(clampi(static_cast<int>(r.i()), 0, OS_COUNT - 1));
-			r.word(tag, sizeof(tag));
-		}
-		if (tag[0] == 'W' && r.ok) {  // (lot2012 restes2) the voices' extra settings
-			VoiceX w[kVoices];
-			getVx(r, w);
-			if (r.ok)
-				for (int v = 0; v < kVoices; v++)
-					in.vx[v] = w[v];
+		for (r.word(tag, sizeof(tag)); r.ok && tag[0]; r.word(tag, sizeof(tag))) {
+			if (tag[0] == 'U') {  // (ULTIME) its sources
+				for (int8_t& s : in.src)
+					s = static_cast<int8_t>(clampi(static_cast<int>(r.i()), 0, OS_COUNT - 1));
+			}
+			else if (tag[0] == 'W') {  // (lot2012 restes2) the voices' extra settings
+				VoiceX w[kVoices];
+				getVx(r, w);
+				if (r.ok)
+					for (int v = 0; v < kVoices; v++)
+						in.vx[v] = w[v];
+			}
+			else if (!getMore(r, tag[0], in))
+				break;  // a later ROSEE's
 		}
 		c = in;
 		return true;
@@ -9256,6 +9812,9 @@ struct Surface {
 		keep("user climate loaded");
 		morph.on = false;
 		pending = -1;
+		wake();  // an empty or a silent ROSEE plays it
+		forgetAnchors();
+		ultWait.op = 0;
 		apply(userIn);
 		guide.say("%s: hold empty = keep", userIn.name);
 	}
@@ -9294,7 +9853,7 @@ struct Surface {
 				out += b;
 				for (int i = 0; i < l.n; i++) {
 					const Played& p = l.ev[i];
-					std::snprintf(b, sizeof(b), " %lld %d %.5g %.5g %d %.4g %.4g %d", static_cast<long long>(p.at - l.start), p.degree,
+					std::snprintf(b, sizeof(b), " %lld %d %.5g %.5g %d %.4g %.4g %d", static_cast<long long>(p.at), p.degree,
 					              static_cast<double>(p.e.vel), static_cast<double>(p.e.dur), p.e.row, static_cast<double>(p.e.timbre),
 					              static_cast<double>(p.e.grains), p.e.strike ? 1 : 0);
 					out += b;
@@ -9350,6 +9909,12 @@ struct Surface {
 		}
 		uint32_t noHand = 0;
 		std::string mine, theirs;
+		auto more = [](const Climate& c) {  // what is written after " H": the filters, FOLD, the conditions, the slides, the levels
+			std::string s;
+			putVx(s, c.vx);
+			putMore(s, c);
+			return s;
+		};
 		for (int i = 0; i < saved; i++) {
 			if (cleared[i])
 				continue;
@@ -9363,7 +9928,8 @@ struct Surface {
 			putClimate(theirs, slot[i]);
 			// (r1, M3) The sources too (" U" writes them, but without " H" the
 			// load would copy the climate's over them with storeHand).
-			if (mine == theirs && handRate[i] == climateRate[i] && std::memcmp(hand[i].src, slot[i].src, sizeof(hand[i].src)) == 0)
+			if (mine == theirs && handRate[i] == climateRate[i] && std::memcmp(hand[i].src, slot[i].src, sizeof(hand[i].src)) == 0
+			    && more(hand[i]) == more(slot[i]))
 				continue;
 			std::snprintf(b, sizeof(b), " H %d %d", i, handRate[i]);
 			out += b;
@@ -9410,6 +9976,45 @@ struct Surface {
 		if (fin.chordFollow != CHF_OFF) {
 			std::snprintf(b, sizeof(b), " D 1 %d", fin.chordFollow);
 			out += b;
+		}
+		saveSoundDb(out);  // " B", last
+	}
+	/// " B <n> <where>:<voice>:<dB> ...": " O" of the climates (where 0..31) and of
+	/// the hand's copies (100 + i). Absent: none (a patch of before).
+	void saveSoundDb(std::string& out) const {
+		std::string items;
+		int n = 0;
+		char b[40];
+		auto put = [&](int where, const float* db) {
+			for (int v = 0; v < kVoices; v++)
+				if (db[v] != 0.f) {
+					std::snprintf(b, sizeof(b), " %d:%d:%.4g", where, v, static_cast<double>(db[v]));
+					items += b;
+					n++;
+				}
+		};
+		for (int i = 0; i < kClimates; i++) {
+			put(i, slot[i].soundDb);
+			put(100 + i, hand[i].soundDb);
+		}
+		if (!n)
+			return;
+		std::snprintf(b, sizeof(b), " B %d", n);
+		out += b;
+		out += items;
+	}
+	void loadSoundDb(Reader& r) {
+		int n = static_cast<int>(r.i());
+		for (int k = 0; k < n && r.ok; k++) {
+			char w[40];
+			r.word(w, sizeof(w));
+			int where = 0, v = 0;
+			float db = 0.f;
+			if (std::sscanf(w, "%d:%d:%f", &where, &v, &db) != 3 || v < 0 || v >= kVoices || !std::isfinite(db))
+				continue;
+			float* to = where >= 0 && where < kClimates ? slot[where].soundDb : where >= 100 && where < 100 + kClimates ? hand[where - 100].soundDb : nullptr;
+			if (to)
+				to[v] = clampf(db, -30.f, 30.f);
 		}
 	}
 	/// (lot 0812F, glisse, G2) " J <n> <where>:<voice>:<stage> ...": the stages
@@ -9816,11 +10421,12 @@ struct Surface {
 				Loop& l = run[v].caught;
 				l.clear();
 				l.len = std::max<long long>(1, r.ll());
-				l.start = now - l.len;
+				l.pos = 0.0;
+				l.bpm = 0.f;
 				int n = static_cast<int>(r.i());
 				for (int i = 0; i < n && r.ok; i++) {
 					Played p;
-					p.at = l.start + r.ll();
+					p.at = r.ll();
 					p.degree = static_cast<int>(r.i());
 					p.e.vel = r.f();
 					p.e.dur = r.f();
@@ -9832,7 +10438,6 @@ struct Surface {
 						l.ev[l.n++] = p;
 				}
 				l.next = 0;
-				l.lap = 1;
 				l.on = true;
 				caught = true;
 			}
@@ -9881,6 +10486,8 @@ struct Surface {
 				if (r.i() >= 1)
 					fin.chordFollow = clampi(static_cast<int>(r.i()), 0, CHF_COUNT - 1);
 			}
+			else if (tag[0] == 'B')
+				loadSoundDb(r);
 			else if (tag[0] == 'O') {  // (lot 0812B) the level of the starting points the hand gave
 				for (float& d : st.soundDb)
 					d = clampf(r.f(), -30.f, 30.f);

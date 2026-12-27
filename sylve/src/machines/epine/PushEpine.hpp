@@ -66,6 +66,7 @@
 #include "../../core/StepGrammar.hpp"  // (lot 0812F, glisse) COND (kAttrNames), trig conditions, FREEZE
 #include "../../core/Tabs.hpp"
 #include "../../core/Undo.hpp"
+#include "../../core/AllScenes.hpp"
 #include "../../core/StripDose.hpp"  // (corrjeu) the strip at rest
 #include "Gen.hpp"
 #include "../LevelMatch.hpp"  // (lot 0812I, niveaux) the GEN matched in level
@@ -135,6 +136,12 @@ inline void burstText(const Burst& b, int c, char* out, size_t size) {
 	else
 		std::snprintf(out, size, c == BU_CLIMB ? "%+dst" : "%+d%%", c == BU_CLIMB ? b.climb : b.accel);
 }
+/// (corr3) The same from the value alone: the panel's editor.
+inline void burstValueText(int c, int v, char* out, size_t size) {
+	Burst b;
+	burstSet(b, c, v);
+	burstText(b, c, out, size);
+}
 constexpr const char* kFModelSteps = "ORIG|" OWN_FILTER_TAIL;
 enum ChainCtl { CH_NEXT, CH_BARS, CH_COUNT };
 constexpr const char* kChainCtlNames[CH_COUNT] = {"Next", "Bars"};
@@ -145,7 +152,9 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{X_FAMILY, kPad + K_SHAPE, kPad + K_RATE, kPad + K_CURVE, kPad + K_RESO, kPad + K_FM, kPad + K_NOISE, kPad + K_CRUSH},
 	{kPad + K_PAN, X_LOCK, X_FMODEL, X_FENV, X_BURST + BU_N, X_BURST + BU_GAP, X_BURST + BU_CLIMB, X_BURST + BU_ACCEL},  // (lot2012 filtres3) + the pad's filter MODEL
 	{X_LAYER + LC_FAM, X_LAYER + LC_MIX, X_LAYER + LC_DELAY, X_LAYER + LC_TRANS, X_LAYER + LC_LENGTH, X_LAYER + LC_TONE, X_LAYER + LC_SWEEP, X_LAYER + LC_DRIVE},
-	{-1, P_CHOKE, P_VELTONE, P_PRESS, -1, -1, -1, -1},  // (corr2 surface, S15) AMPLI: Master on MACHINE 1 alone
+	// (corr2 surface, S15) AMPLI: Master on MACHINE 1 alone. (lot 7) + the envelopes of the pad chosen on the free
+	// encoders, SOURCE's own knobs: its length and curve, its pitch's sweep, its filter's ENV, its level.
+	{kPad + K_LENGTH, P_CHOKE, P_VELTONE, P_PRESS, kPad + K_CURVE, kPad + K_SWEEP, X_FENV, kPad + K_LEVEL},
 	{P_SIZE, P_DECAY, P_DAMP, P_WIDTH, P_ECHO, P_ETIME, P_EFB, -1},
 	{P_SENDA, P_SENDB, P_SENDC, P_SENDD, P_DUCK, -1, P_DUCKREL, -1},  // (corrlis) + DUCK
 	{P_ENERGY, P_NRG_SEQ, P_NRG_SPACE, -1, -1, -1, -1, -1},
@@ -224,7 +233,10 @@ constexpr int kEditSmpLen = kEditSmpSrc + 1;
 constexpr int kEditFModel = kEditSmpLen + 1;  // (lot2012 filtres3) the pad's filter MODEL
 constexpr int kEditFEnv = kEditFModel + 1;  // (corrfiltres) its ENV
 constexpr int kEditBurst = kEditFEnv + 1;  // (lot 2512, machines) + BurstCtl
-constexpr int kEditLast = kEditBurst + BU_COUNT - 1;
+constexpr int kEditPulses = kEditBurst + BU_COUNT;  // (corr3) the row of the pad chosen, on the panel; the length
+constexpr int kEditRotate = kEditPulses + 1;
+constexpr int kEditLength = kEditRotate + 1;
+constexpr int kEditLast = kEditLength;
 /// (lot 0412) Layer B's controls: their range, their value, set.
 inline void layerRange(int c, float& lo, float& hi) {
 	switch (c) {
@@ -279,22 +291,26 @@ inline void layerSet(Sound& s, int c, float v, int pad) {
 			break;
 	}
 }
+/// (corr3) A control of layer B in words from its value: the Push and the panel's editor.
+inline void layerValueText(int c, float v, char* out, size_t size) {
+	switch (c) {
+		case LC_FAM: std::snprintf(out, size, "%s", v < -0.5f ? "OFF" : kFamNames[clampi(static_cast<int>(std::lround(v)), 0, F_COUNT - 1)]); break;
+		case LC_MIX: std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(v * 100.f))); break;
+		case LC_DELAY: std::snprintf(out, size, "%dms", static_cast<int>(std::lround(v * 1000.f))); break;
+		case LC_TRANS: std::snprintf(out, size, "%+.1fst", static_cast<double>(v)); break;
+		default: knobText(kLayerKnob[c], v, out, size); break;
+	}
+}
 inline void layerText(const Sound& s, int c, char* out, size_t size) {
-	const Layer& L = s.layer;
-	if (!L.on && c != LC_FAM) {
+	if (!s.layer.on && c != LC_FAM) {
 		std::snprintf(out, size, "--");
 		return;
 	}
-	switch (c) {
-		case LC_FAM: std::snprintf(out, size, "%s", L.on ? kFamNames[L.fam] : "OFF"); break;
-		case LC_MIX: std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(L.mix * 100.f))); break;
-		case LC_DELAY: std::snprintf(out, size, "%dms", static_cast<int>(std::lround(L.delay * 1000.f))); break;
-		case LC_TRANS: std::snprintf(out, size, "%+.1fst", static_cast<double>(L.trans)); break;
-		default: knobText(kLayerKnob[c], L.k[kLayerKnob[c]], out, size); break;
-	}
+	layerValueText(c, layerValue(s, c), out, size);
 }
-inline void editorBuild(core::EditorTable& t) {
-	t.build(kTabs, 1, [](int page, int enc, int el, core::EditCell& c) {
+/// `pad`, `fam`: the pad chosen and its family (-1: empty), what the knobs of SOUND name and move.
+inline void editorBuild(core::EditorTable& t, int pad = 0, int fam = -1) {
+	t.build(kTabs, 1, [fam](int page, int enc, int el, core::EditCell& c) {
 		if (el != 0)
 			return false;
 		if (page == DP_CHAIN) {
@@ -311,10 +327,20 @@ inline void editorBuild(core::EditorTable& t) {
 		if (page <= 0 || page >= DP_COUNT || enc < 0 || enc >= push::kEncoders)
 			return false;
 		int code = kPageSlots[page][enc];
+		if (code == X_PULSES || code == X_ROTATE || (page == DP_PAS && enc == 6)) {  // (corr3) the panel had no way to them
+			const bool pulses = code == X_PULSES, rotate = code == X_ROTATE;
+			c.t.set(pulses ? "PULSES" : rotate ? "ROTATE" : "LENGTH", "", pulses ? "Pulses" : rotate ? "Rotate" : "Length",
+			        pulses ? kEditPulses : rotate ? kEditRotate : kEditLength, pulses ? 0.f : rotate ? -32.f : 1.f,
+			        rotate ? 32.f : static_cast<float>(kStepsMax), true);
+			c.def = pulses || rotate ? 0.f : 16.f;
+			c.turned = true;
+			return true;
+		}
 		if (code >= kPad && code < kPad + K_COUNT) {
 			int k = code - kPad;
 			const KnobDef& d = knob(k);
-			c.t.set(kKnobKeys[k], "", d.shortName, kEditPad + k, d.min, d.max, false);
+			const char* own = fam >= 0 ? hostKnobName(fam, k) : nullptr;  // (corr3) as the Push names it
+			c.t.set(kKnobKeys[k], "", own ? own : d.shortName, kEditPad + k, d.min, d.max, false);
 			c.def = d.def;
 			return true;
 		}
@@ -388,6 +414,14 @@ inline void editorBuild(core::EditorTable& t) {
 	t.setPage(DP_CVOUT, core::EP_EMPTY, "MOD:CV OUT (jacks)");
 	t.setPage(DP_CHAIN, core::EP_CELLS, "SEQ:CHAIN");
 	t.linkMods(modTable());
+	for (int i = 0; i < t.count; i++) {  // (corr3) the knobs of a pad: its own targets ("12_CUTOFF")
+		const int k = t.c[i].t.ref - kEditPad;
+		if (k < 0 || k >= K_COUNT)
+			continue;
+		char key[24];
+		std::snprintf(key, sizeof(key), "%d_%s", pad + 1, kKnobKeys[k]);
+		t.c[i].mod = static_cast<int16_t>(modTable().find(key));
+	}
 }
 /// The buttons of the panel's editor: GEN in a style, MUTATE, DICE, the bank.
 enum PanelAction { PA_GEN, PA_MUTATE = PA_GEN + GS_COUNT, PA_DICE, PA_USER_SAVE, PA_COUNT };
@@ -838,6 +872,8 @@ struct Surface {
 	core::CvFrame cvFrame;
 	// GEN.
 	bool newHeld = false, newUsed = false;
+	bool muteHeld = false;      // (corr3) Mute held: a pad cuts its row
+	epine::GenKey coreKey;      // (corr3) Core's key, for the melodic families (the module writes it)
 	int genStyle = GS_PSY;
 	core::StylePager genPager;
 	uint32_t genSeed = 0x6E1A7F35u;
@@ -864,6 +900,7 @@ struct Surface {
 		core::ModAssign mod;
 		int smpSource;  // (jeu, 25/12) MACHINE: an Undo there took the gesture before
 		float smpLen;
+		bool xfKept;
 	};
 	core::UndoStack<State> undo;
 	State scratch;
@@ -1039,6 +1076,71 @@ struct Surface {
 	}
 	bool cvPage() const { return devPage == DP_CVIN || devPage == DP_CVOUT; }
 
+#ifdef PUSHRACK_APP
+	// --- ALL SCENES (core/AllScenes.hpp): the settings of a pattern (keepInto()) ----------------
+	struct AllKept {
+		float v[P_COUNT];
+		Kit kit;
+	};
+	struct AllView {
+		float (&v)[P_COUNT];
+		Kit& kit;
+	};
+	AllKept allKept;
+	core::AllMark allMark;
+	void allTake() {
+		for (int i = 0; i < P_COUNT; i++)
+			allKept.v[i] = set.v[i];
+		allKept.kit = kit;
+	}
+	AllView allNow() { return {set.v, kit}; }
+	int allScene() const { return sceneNow; }
+	void allCapture(State& s) const { capture(s); }
+	float* allAt(int i) { return i >= 0 && i < P_COUNT ? &allKept.v[i] : nullptr; }
+	template <class F>
+	void allEach(F f) {
+		for (int s = 0; s < kScenes; s++)
+			if (scene[s].used) {
+				AllView v{scene[s].v, scene[s].kit};
+				f(v);
+			}
+	}
+	/// Not the sequence (Seq, Mutes, Quant) nor ENERGY, MUTATE, GEN.
+	template <class M>
+	static void allVisit(M& m) {
+		for (int i = 0; i < P_COUNT; i++) {
+			if (i == P_QUANT || i == P_SEQ || i == P_MUTES || i == P_ENERGY || i == P_NRG_SEQ || i == P_NRG_SPACE || i == P_MUTAMT || i == P_GENTARGET)
+				continue;
+			const ParamDef& d = epine::param(i);
+			m.set([i](auto& s) -> auto& { return s.v[i]; }, d.min, d.max, d.unit == U_SWITCH || d.unit == U_BITS);
+		}
+#define ALL_SET(field, ...) m.set([p](auto& s) -> auto& { return s.kit.pad[p].field; }, __VA_ARGS__)
+		for (int p = 0; p < kPads; p++) {
+			ALL_SET(fam, 0.f, 0.f, true);
+			ALL_SET(on, 0.f, 0.f, true);
+			ALL_SET(seed, 0.f, 0.f, true);
+			ALL_SET(slot, 0.f, 0.f, true);
+			ALL_SET(model, 0.f, 0.f, true);
+			ALL_SET(fenv, -1.f, 1.f);
+			ALL_SET(layer.on, 0.f, 0.f, true);
+			ALL_SET(layer.fam, 0.f, 0.f, true);
+			ALL_SET(layer.seed, 0.f, 0.f, true);
+			ALL_SET(layer.mix, 0.f, 1.f);
+			ALL_SET(layer.delay, 0.f, kLayerDelayMax);
+			ALL_SET(layer.trans, -24.f, 24.f);
+			ALL_SET(burst.n, 0.f, 0.f, true);
+			ALL_SET(burst.gap, 0.f, 0.f, true);
+			ALL_SET(burst.climb, -12.f, 12.f);
+			ALL_SET(burst.accel, -50.f, 50.f);
+			for (int k = 0; k < K_COUNT; k++) {
+				const KnobDef& d = epine::knob(k);
+				m.set([p, k](auto& s) -> auto& { return s.kit.pad[p].k[k]; }, d.min, d.max, d.unit == U_SWITCH);
+				m.set([p, k](auto& s) -> auto& { return s.kit.pad[p].layer.k[k]; }, d.min, d.max, d.unit == U_SWITCH);
+			}
+		}
+#undef ALL_SET
+	}
+#endif
 	// --- undo -----------------------------------------------------------------------------
 	void capture(State& s) const {
 		s.set = set;
@@ -1053,6 +1155,7 @@ struct Surface {
 		s.mod = mod.a;
 		s.smpSource = smpSource;
 		s.smpLen = smpLen;
+		s.xfKept = xfKept;
 	}
 	void apply(const State& s) {
 		float e = set.v[P_ENERGY];
@@ -1071,6 +1174,8 @@ struct Surface {
 		mod.a = s.mod;
 		smpSource = s.smpSource;
 		smpLen = s.smpLen;
+		xfKept = s.xfKept;
+		xfDropAt = static_cast<int64_t>(undo.serial);
 		queued = -1;
 		dirty = true;
 	}
@@ -1114,7 +1219,13 @@ struct Surface {
 		kit = scene[s].kit;
 		genMatch.stop();  // (lot 0812I, niveaux)
 		seq = scene[s].seq;
+		for (int r = 0; r < kRows; r++) {  // (corr3) a step of the pattern left waiting for its MICRO
+			if (microQ[r].st >= 0)
+				microQ[r].st = -1, early[r] = -1;
+			recSkip[r] = -1;
+		}
 		sceneNow = s;
+		xfKept = false;
 		dirty = true;
 	}
 	void keepInto(epine::Scene& sc) const {
@@ -1141,9 +1252,16 @@ struct Surface {
 	core::XfadeBlend<epine::P_COUNT> xf;
 	epine::Kit xfKit;
 	bool xfKept = false;
+	int64_t xfDropAt = -1;  // DROP: undo.serial then; -1 = TAKE (its launch comes)
+	/// After a DROP, an edit of the hand makes what plays the pattern's own again.
+	void xfSettle() {
+		if (xfKept && xfDropAt >= 0 && xfDropAt != static_cast<int64_t>(undo.serial))
+			xfKept = false;
+	}
 	void rackXfade(int p, float x) {
 		if (!xf.active()) {
-			xfKept = false;
+			xfSettle();
+			xfHalf = false;
 			xfKit = kit;
 		}
 		xf.begin(set.v, epine::P_COUNT, p < 0 ? kScenes : p);
@@ -1174,13 +1292,17 @@ struct Surface {
 			if (xfHalf)
 				kit = xfKit;
 		}
-		else if (how == core::XF_TAKE && autoStore && sceneNow >= 0 && sceneNow != p && scene[sceneNow].used) {
-			for (int k = 0; k < epine::P_COUNT; k++)
-				if (k != epine::P_ENERGY)
-					scene[sceneNow].v[k] = xf.from[k];
-			scene[sceneNow].kit = xfKit;
-			scene[sceneNow].seq = seq;
+		else if (autoStore && sceneNow >= 0 && sceneNow != p && scene[sceneNow].used) {
+			// TAKE, and DROP (what is heard stays): the pattern left keeps what played before the slide.
+			if (!xfKept) {
+				for (int k = 0; k < epine::P_COUNT; k++)
+					if (k != epine::P_ENERGY)
+						scene[sceneNow].v[k] = xf.from[k];
+				scene[sceneNow].kit = xfKit;
+				scene[sceneNow].seq = seq;
+			}
 			xfKept = true;
+			xfDropAt = how == core::XF_DROP ? static_cast<int64_t>(undo.serial) : -1;
 		}
 		xfHalf = false;
 		dirty = true;
@@ -1203,6 +1325,12 @@ struct Surface {
 		queued = -1;
 		if (s < 0 || s >= kScenes || !scene[s].used)
 			return;
+		if (xf.active()) {  // launched with the crossfader between the two
+			if (s != sceneNow)
+				rackXfadeEnd(core::XF_DROP);
+			xf.end();
+		}
+		xfSettle();
 		if (kept)
 			keep("pattern %s recalled", session::sceneTag(s));
 		if (s != sceneNow)
@@ -1213,9 +1341,8 @@ struct Surface {
 	}
 	void onTick(int64_t tick) {
 		tickNow = tick;
-		if (sinceTick > 0.f)  // (lot2012 recolte2) the samples of a tick, for RATCH
-			tickSamples = tickSamples > 0.f ? 0.75f * tickSamples + 0.25f * sinceTick : sinceTick;
-		sinceTick = 0.f;
+		// (lot2012 recolte2) the samples of a tick, for RATCH and MICRO (24 ticks a beat)
+		tickSamples = sampleRate * 60.f / ((bpm > 20.f ? bpm : 120.f) * 24.f);
 		if (queued >= 0 && core::meter::isBarLine(tick))
 			launch(queued);
 		else if (core::meter::isBarLine(tick))
@@ -1233,8 +1360,12 @@ struct Surface {
 		if (run != running) {
 			sceneChain.start(sceneNow);
 			chainOrigin = -1;
+			lastSix = -1;
+			for (int r = 0; r < kRows; r++)
+				recSkip[r] = early[r] = -1;
 			if (!run) {
 				seqStep = -1;
+				hitsDrop();     // (corr3) the hits of the sequence left to come
 				firePending();  // stopped: what waited plays now
 			}
 		}
@@ -1606,7 +1737,35 @@ struct Surface {
 			int64_t six = (tickNow + machine::kTicksPerStep / 2) / machine::kTicksPerStep;
 			seqFitEmpty();
 			recordHit(pad, seqPos(six), vel);
+			recorded(pad, six);
 		}
+	}
+	/// (corr3) A tap written into a step still to come was heard already: that step stays
+	/// silent on this pass (it struck twice).
+	int64_t recSkip[kRows] = {-1, -1, -1, -1, -1, -1, -1, -1};
+	int64_t lastSix = -1;  // the last sixteenth the sequence played
+	void recorded(int pad, int64_t six) {
+		if (six > lastSix)
+			recSkip[rowOf(pad)] = six;
+	}
+	/// (corr3) The hits of a step or of a BURST still to come: none (Core's mute, Stop).
+	void hitsDrop() {
+		engine.volleyStop();
+		for (int r = 0; r < kRows; r++) {
+			ratchN[r] = ratchDone[r] = 0;
+			microQ[r].st = -1;
+		}
+	}
+	int stopAgain = 0;  // (corr3) Stop while stopped: samples before the silence (a Play cancels it)
+	void onTransportReset() {
+		if (!running)
+			stopAgain = 48;
+	}
+	void panic() {
+		engine.reset();
+		hitsDrop();
+		for (float& p : pending)
+			p = 0.f;
 	}
 	/// (lot2012 mesure2) The step of the sequence sixteenth `six` plays, and its pass:
 	/// counted from the bar line the rack's meter counts from, over the sequence's
@@ -1663,6 +1822,8 @@ struct Surface {
 	void recordHit(int pad, int step, float vel) {
 		int r = rowOf(pad);
 		keepGesture(4000, "REC");
+		if (!seq.cell[r][step])  // (corr3) nothing left of the step cleared there
+			clearStep(r, step);
 		seq.cell[r][step] = static_cast<int8_t>(colOf(pad) + 1);
 		seq.vel[r][step] = static_cast<uint8_t>(clampi(static_cast<int>(std::lround(vel * 127.f)), 1, 127));
 	}
@@ -1680,9 +1841,16 @@ struct Surface {
 				return true;
 		return false;
 	}
+	/// (corr3) QUANT's grid: Core's swing in eighths too (the "and" of the beat late), as the steps play.
+	bool quantDue(int64_t tick, int rate) const {
+		if (rate > 2 * machine::kTicksPerStep || !core::swingEighths())
+			return orage::gridDue(tick, swing, rate);
+		const int64_t six = tick / machine::kTicksPerStep;
+		return six * machine::kTicksPerStep % rate == 0 && static_cast<int>(tick % machine::kTicksPerStep) == core::swingTicks(six, swing);
+	}
 	void runTick(int64_t tick) {
 		int q = clampi(set.step(P_QUANT), 0, Q_COUNT - 1);
-		if (q != Q_OFF && anyPending() && orage::gridDue(tick, swing, kQuantTicks[q])) {
+		if (anyPending() && (q == Q_OFF || quantDue(tick, kQuantTicks[q]))) {  // (corr3) QUANT off: what waited, now
 			seqFitEmpty();
 			int step = seqPos(tick / machine::kTicksPerStep);
 			for (int p = 0; p < kPads; p++)
@@ -1690,14 +1858,17 @@ struct Surface {
 					float v = pending[p];
 					pending[p] = 0.f;
 					strike(p, v);
-					if (rec)
+					if (rec) {
 						recordHit(p, step, v);
+						recorded(p, tick / machine::kTicksPerStep);
+					}
 				}
 		}
 		int64_t six = 0;
 		if (!machine::stepStarts(tick, swing, six))
 			return;
 		seqStep = seqPos(six);
+		lastSix = six;
 		if (pageFollow && stepHeldRow < 0)  // (lot2012 epine64) Shift + arrow: the page of the step that plays (a step held: it stays)
 			seqPage = seqStep / kCols;
 		const float* v = now();
@@ -1719,9 +1890,12 @@ struct Surface {
 				stepFire(r, seqStep, six, mutes, drop);
 			else if (m > 0)  // (early: taken at the sixteenth before)
 				microWait(r, seqStep, six, static_cast<int>(std::lround(m * S / kMicroPerSix)));
+			else if (early[r] != six)  // (corr3) no sixteenth before (Play, a pattern): on time
+				stepFire(r, seqStep, six, mutes, drop);
 			const int mn = seq.micro[r][nx];
 			if (mn < 0 && S > 0.0) {
 				const double gap = S * (6.0 + core::swingDelayTicks(six + 1, swing, eighths, fine) - core::swingDelayTicks(six, swing, eighths, fine)) / 6.0;
+				early[r] = six + 1;
 				microWait(r, nx, six + 1, std::max(1, static_cast<int>(std::lround(gap + mn * S / kMicroPerSix))));
 			}
 		}
@@ -1748,6 +1922,10 @@ struct Surface {
 			return;
 		if (!probOk)
 			return;
+		if (recSkip[r] == six) {  // (corr3) the hand played it
+			recSkip[r] = -1;
+			return;
+		}
 		int pad = padOf(r, clampi(c - 1, 0, kCols - 1));
 		float vel = seq.vel[r][st] / 127.f;
 		strike(pad, vel > 0.f ? vel : 0.8f, r, st);
@@ -1767,6 +1945,7 @@ struct Surface {
 		float drop = 0.f;
 	};
 	MicroWait microQ[kRows];
+	int64_t early[kRows] = {-1, -1, -1, -1, -1, -1, -1, -1};  // (corr3) the sixteenth each row took early
 	void microWait(int r, int st, int64_t six, int wait) {
 		MicroWait& q = microQ[r];
 		if (q.st >= 0)
@@ -1790,13 +1969,12 @@ struct Surface {
 		}
 	}
 	// (lot2012 recolte2) RATCH: the hits left of each row's step, timed in samples
-	// (a step = six ticks of the last measured tick).
+	// (a step = six ticks at Core's tempo).
 	int ratchN[kRows] = {}, ratchDone[kRows] = {}, ratchPad[kRows] = {};
 	int ratchStep[kRows] = {};  // (lot2012 restes3) the step whose locks they take
 	float ratchVel[kRows] = {}, ratchPos[kRows] = {};
-	float tickSamples = 0.f, sinceTick = 0.f;
+	float tickSamples = 0.f;
 	void ratchSample() {
-		sinceTick += 1.f;
 		const float stepLen = tickSamples * machine::kTicksPerStep;
 		if (stepLen <= 0.f)
 			return;
@@ -1836,7 +2014,7 @@ struct Surface {
 						continue;
 					}
 					if (!plays)
-						seq.cell[r][st] = 0;
+						clearStep(r, st);  // (corr3) with all it carries
 					seq.cond[r][st] = seq.drop[r][st] = 0;
 				}
 			if (pass == 0) {
@@ -1872,14 +2050,34 @@ struct Surface {
 			return;
 		}
 		Sound& s = kit.pad[p];
-		bool used[kSmpSlots] = {};
-		for (int i = 0; i < kPads; i++)
-			if (i != p && kit.pad[i].on && kit.pad[i].fam == F_SAMPLE)
-				used[kit.pad[i].slot % kSmpSlots] = true;
-		int own = s.on && s.fam == F_SAMPLE ? s.slot : -1;
-		if (own >= 0 && used[own])
-			own = -1;  // shared with another pad (a copy): a slot of its own
+		// The takes of every pattern stay as long as a slot is free, the pad's own too (its Undo).
+		bool used[kSmpSlots] = {}, elsewhere[kSmpSlots] = {};
+		int holder[kSmpSlots];  // the pattern left without its take, if it comes to that
+		for (int& h : holder)
+			h = -1;
+		auto mark = [&](const Kit& k, int from) {  // `from`: its pattern, -1 = what plays, kScenes = the anchor
+			for (int i = 0; i < kPads; i++)
+				if (k.pad[i].on && k.pad[i].fam == F_SAMPLE) {
+					const int at = k.pad[i].slot % kSmpSlots;
+					used[at] = true;
+					if (i != p || (from != -1 && from != sceneNow))
+						elsewhere[at] = true;
+					if (from >= 0 && from < kScenes && from != sceneNow && holder[at] < 0)
+						holder[at] = from;
+				}
+		};
+		mark(kit, -1);
+		mark(anchor, kScenes);
+		if (xf.active())
+			mark(xfKit, -1);
+		for (int i = 0; i < kScenes; i++)
+			if (scene[i].used)
+				mark(scene[i].kit, i);
+		int own = s.on && s.fam == F_SAMPLE ? s.slot % kSmpSlots : -1;
+		if (own >= 0 && elsewhere[own])
+			own = -1;  // shared with another pad or pattern (a copy): a slot of its own
 		int sl = engine.sampler.pickSlot(own, used);
+		const int lost = used[sl] && sl != own ? holder[sl] : -1;
 		keep("SAMPLE pad");
 		bool quiet = engine.sampler.inLevel < 0.01f;
 		engine.sampler.grab(sl, smpLen, sampleSourceName());
@@ -1905,7 +2103,9 @@ struct Surface {
 		s.layer.on = false;
 		sel = p;
 		dirty = true;
-		if (quiet)
+		if (lost >= 0)
+			guide.say("8 takes full: %s loses one", session::sceneTag(lost));
+		else if (quiet)
 			guide.say("SAMPLE %s: silent?", sampleSourceName());
 		else
 			guide.say("SAMPLE %s > pad %d", sampleSourceName(), p + 1);
@@ -1931,6 +2131,10 @@ struct Surface {
 			padsMoved = 0;
 		}
 		modRetune();
+		if (stopAgain > 0 && --stopAgain == 0 && !running) {  // (corr3) Stop again: the tails out in 10 ms
+			hitsDrop();
+			engine.silence();
+		}
 		l = r = 0.f;
 		if (engineFrozen || !voiceOn)
 			return;
@@ -2091,7 +2295,7 @@ struct Surface {
 			tg = GT_ALL;  // an empty pattern: filled all, as the first GEN
 		const uint32_t sd = seed ? seed : genSeed * 1664525u + 1013904223u;
 		if (tg != GT_SEQ)
-			genKit(sc.kit, st, sd);
+			genKit(sc.kit, st, sd, &coreKey);
 		if (tg != GT_SOUNDS) {
 			genSeq(sc.seq, st, sd, core::meter::id());  // (lot2012 mesure2) a bar of the rack's meter
 			libertySeq(sc.seq, sd, core::libertyDose(genLiberty, st == GS_FREE));  // (lot 1212 styles) LIBERTE
@@ -2122,7 +2326,7 @@ struct Surface {
 		if (machineEmpty())
 			target = GT_ALL;
 		if (target != GT_SEQ) {
-			genKit(kit, st, genSeed);
+			genKit(kit, st, genSeed, &coreKey);
 			anchor = kit;
 			anchorSet = true;
 		}
@@ -2161,6 +2365,10 @@ struct Surface {
 		return -1;
 	}
 	void mutatePress(int pad = -1) {
+		if (pad >= 0 && kit.pad[pad].lock) {  // (corr3) as DICE: nothing moved, nothing to undo
+			guide.say("pad %d locked: Shift+pad", pad + 1);
+			return;
+		}
 		genSeed = genSeed * 1664525u + 1013904223u;
 		float amt = set.v[P_MUTAMT];
 		if (pad >= 0 && padKept(kit.pad[pad])) {  // (lot 0812, A17) as DICE: a take is not mutated
@@ -2174,14 +2382,14 @@ struct Surface {
 		if (pad >= 0) {
 			keep("MUTATE pad");
 			Rng r(hash32(genSeed + 0x77u));
-			mutateSound(kit.pad[pad], amt, r);
+			mutateSound(kit.pad[pad], amt, r, &coreKey);
 			mutatePadFilter(kit.pad[pad], pad, genStyle, amt, genSeed);  // (corrfiltres, M1)
 			engine.retune(pad, kit.pad[pad]);
 			guide.say("MUTATE pad %d", pad + 1);
 		}
 		else {
 			keep("MUTATE");
-			mutateKit(kit, amt, genSeed, genStyle);
+			mutateKit(kit, amt, genSeed, genStyle, &coreKey);
 			guide.say("MUTATE  Delete+New=back");
 		}
 		// (corr rythme, C7) matched again as it plays, to the GEN's level (the
@@ -2209,7 +2417,7 @@ struct Surface {
 		}
 		genSeed = genSeed * 1664525u + 1013904223u;
 		keep("DICE pad");
-		dicePad(kit, pad, genStyle, genSeed);
+		dicePad(kit, pad, genStyle, genSeed, &coreKey);
 		sel = pad;
 		guide.say("DICE pad %d: %s", pad + 1, kFamNames[kit.pad[pad].fam]);
 		dirty = true;
@@ -2217,11 +2425,13 @@ struct Surface {
 	// (lot 0812C, gestes, E4) New's GEN, MUTATE and DICE on the next bar line
 	// while the clock runs (stopped: at once), as every machine; New blinks.
 	core::GenBar genBar;
-	void genAsk(int st) {
+	int barTarget = -1;  // (corr3) the rack's target (GenTarget) of the GEN that waits, -1 = TARGET
+	void genAsk(int st, int target = -1) {
+		barTarget = target;
 		if (genBar.ask(core::GenBar::GEN, st, running))
 			guide.say("GEN %s on the bar", kGenNames[st < 0 || st >= GS_COUNT ? 0 : st]);
 		else
-			genPress(st);
+			genBarLand(core::GenBar::GEN, st);
 	}
 	void mutateAsk(int pad = -1) {
 		if (genBar.ask(core::GenBar::MUTATE, pad, running)) {
@@ -2240,8 +2450,11 @@ struct Surface {
 			dicePress(pad);
 	}
 	void genBarLand(core::GenBar::Kind k, int a) {
-		if (k == core::GenBar::GEN)
+		if (k == core::GenBar::GEN) {
+			targetAsk = barTarget;
 			genPress(a);
+			targetAsk = -1;
+		}
 		else if (k == core::GenBar::MUTATE)
 			mutatePress(a);
 		else if (k == core::GenBar::DICE)
@@ -2265,6 +2478,13 @@ struct Surface {
 
 	// --- the pads ------------------------------------------------------------------------------
 	void padDown(int row, int col, int velocity) {
+		if (muteHeld) {  // (corr3) Mute held + a pad: its row cut or back
+			keepText("mute row");
+			set.v[P_MUTES] = static_cast<float>(set.step(P_MUTES) ^ (1 << row));
+			dirty = true;
+			guide.say("ROW %d %s", row + 1, (set.step(P_MUTES) >> row) & 1 ? "muted" : "plays");
+			return;
+		}
 		if (newHeld && (row == 0 || (row == 2 && genPager.styleAtRow3(col, GS_COUNT) >= 0))) {  // (lot 1212 styles) row 3: the page after
 			newUsed = true;
 			int st = row == 2 ? genPager.styleAtRow3(col, GS_COUNT) : genPager.styleAt(col, GS_COUNT);
@@ -2312,25 +2532,43 @@ struct Surface {
 			}
 			return;
 		}
+		tapPad(pad, velocity / 127.f);
+	}
+	/// Pad `pad` chosen and played: a tap with nothing held, and (corr3) a click on the panel
+	/// (in Clip too, where a tap of the Push writes a step).
+	void tapPad(int pad, float vel) {
+		const int col = colOf(pad);
 		sel = pad;
-		penCol[row] = col;
+		penCol[rowOf(pad)] = col;
 		const Sound& s = kit.pad[pad];
 		if (!s.on) {
 			guide.say("empty: Shift+New=GEN");
 			return;
 		}
-		play(pad, velocity / 127.f);
+		play(pad, vel);
 		char n[12];
 		knobText(K_PITCH, s.k[K_PITCH], n, sizeof(n));
 		guide.say("%.10s %d  %.10s%.10s", kFamNames[s.fam], col + 1, n, s.lock ? " LOCK" : "");
+	}
+	/// (corr3) A click on step `st` of row `r` on the panel: written with the row's pad, or cleared.
+	void panelStep(int r, int st) {
+		if (r < 0 || r >= kRows || st < 0 || st >= seq.steps())
+			return;
+		const bool full = seq.cell[r][st] != 0;
+		keepText(full ? "step cleared" : "step");
+		clearStep(r, st);
+		if (!full) {
+			seq.cell[r][st] = static_cast<int8_t>((rowOf(sel) == r ? colOf(sel) : penCol[r]) + 1);
+			seq.vel[r][st] = 100;
+		}
+		guide.say("row %d step %d %s", r + 1, st + 1, full ? "off" : "on");
 	}
 	void padUp(int row, int col) {
 		if (seqView) {
 			if (stepHeldRow == row && stepHeldStep % 8 == col) {  // (lot2012 epine64) the finger's pad, whatever the page now
 				if (stepWasFull && !stepTurned) {
 					keepText("step cleared");
-					seq.cell[row][stepHeldStep] = 0;
-					seq.clearExtras(row, stepHeldStep);  // (lot2012 restes3)
+					clearStep(row, stepHeldStep);  // (corr3) its COND, PROB and RATCH too
 					guide.say("row %d step %d off", row + 1, stepHeldStep + 1);
 				}
 				stepHeldRow = stepHeldStep = -1;
@@ -2352,8 +2590,7 @@ struct Surface {
 		int8_t& c = seq.cell[row][step];
 		if (deleteHeld) {
 			keepText("step cleared");
-			c = 0;
-			seq.clearExtras(row, step);  // (lot2012 restes3)
+			clearStep(row, step);  // (corr3) its COND, PROB and RATCH too
 			guide.say("row %d step %d cleared", row + 1, step + 1);  // (uifin)
 			return;
 		}
@@ -2380,10 +2617,9 @@ struct Surface {
 			return;
 		int pc = rowOf(sel) == row ? colOf(sel) : penCol[row];
 		keepText("step");
+		clearStep(row, step);  // (corr3) a new step: always, one hit, on time, no condition, no lock
 		c = static_cast<int8_t>(pc + 1);
 		seq.vel[row][step] = static_cast<uint8_t>(shift ? 60 : 100);
-		seq.drop[row][step] = seq.ratch[row][step] = 0;  // (lot2012 recolte2) a new step: always, one hit
-		seq.clearExtras(row, step);  // (lot2012 restes3) on time, no lock
 		const Sound& s = kit.pad[padOf(row, pc)];
 		guide.say("step %d: %s %d%s", step + 1, s.on ? kFamNames[s.fam] : "empty", pc + 1, shift ? " soft" : "");
 	}
@@ -2552,28 +2788,38 @@ struct Surface {
 	/// that stays a hit keeps all it holds, a new one plays the pad chosen. Rotate: the row's
 	/// steps turned by one, with what they hold. One entry of Undo a run.
 	void euclidTurn(bool rotate, int delta) {
-		const int r = rowOf(sel), len = seq.steps();
 		int first = -1;
 		const int n = euclidCount(first);
-		keepGesture(4600 + (rotate ? kRows : 0) + r, rotate ? "Rotate" : "Pulses");
-		if (rotate) {
-			auto turn = [&](auto* a) {
-				if (delta > 0)
-					std::rotate(a, a + len - 1, a + len);
-				else
-					std::rotate(a, a + 1, a + len);
-			};
-			turn(seq.cell[r]);
-			turn(seq.vel[r]);
-			turn(seq.cond[r]);
-			turn(seq.drop[r]);
-			turn(seq.ratch[r]);
-			turn(seq.micro[r]);
-			turn(seq.lockAt[r]);
-			guide.say("ROW %d ROTATE: hit 1 on %d", r + 1, euclidCount(first) ? first + 1 : 0);
-			return;
-		}
-		const int to = clampi(n + (delta > 0 ? 1 : -1), 0, len);
+		keepGesture(4600 + (rotate ? kRows : 0) + rowOf(sel), rotate ? "Rotate" : "Pulses");
+		if (rotate)
+			rowRotate(delta);
+		else
+			euclidTo(n + (delta > 0 ? 1 : -1));
+	}
+	void rowRotate(int delta) {
+		const int r = rowOf(sel), len = seq.steps();
+		int first = -1;
+		auto turn = [&](auto* a) {
+			if (delta > 0)
+				std::rotate(a, a + len - 1, a + len);
+			else
+				std::rotate(a, a + 1, a + len);
+		};
+		turn(seq.cell[r]);
+		turn(seq.vel[r]);
+		turn(seq.cond[r]);
+		turn(seq.drop[r]);
+		turn(seq.ratch[r]);
+		turn(seq.micro[r]);
+		turn(seq.lockAt[r]);
+		guide.say("ROW %d ROTATE: hit 1 on %d", r + 1, euclidCount(first) ? first + 1 : 0);
+	}
+	int rotDial = 0, rotRow = -1;  // (corr3) the panel's Rotate: what it turned the row of the pad chosen by
+	void euclidTo(int to) {
+		const int r = rowOf(sel), len = seq.steps();
+		int first = -1;
+		euclidCount(first);
+		to = clampi(to, 0, len);
 		const uint8_t vel = first < 0 ? static_cast<uint8_t>(100) : seq.vel[r][first];
 		const int from = first < 0 ? 0 : first;
 		for (int k = 0; k < len; k++) {
@@ -2805,6 +3051,7 @@ struct Surface {
 					doubleSeq();
 				break;
 			case B::Accent: accentHeld = down; break;      // (lot 0812F) Shift + Accent held = FILL
+			case B::Mute: muteHeld = down; break;          // (corr3) + a pad = its row cut
 			case B::Duplicate:
 				duplicateHeld = down;
 				if (!down)
@@ -2910,7 +3157,7 @@ struct Surface {
 		}
 	}
 	void releaseAll() {
-		shift = deleteHeld = duplicateHeld = false;
+		shift = deleteHeld = duplicateHeld = muteHeld = false;
 		dupFrom = dupStep = -1;
 		touched = -1;
 		newHeld = false;
@@ -2955,6 +3202,15 @@ struct Surface {
 	}
 
 	// --- the bank (User) ---------------------------------------------------------------------
+	/// (corr3) The pads of `k` that play a take (`emptyOnly`: one that is not in this session): a
+	/// bank keeps their knobs, not the sound taken.
+	int takePads(const Kit& k, bool emptyOnly) const {
+		int n = 0;
+		for (const Sound& s : k.pad)
+			if (s.on && s.fam == F_SAMPLE)
+				n += !emptyOnly || engine.sampler.slot[s.slot < kSmpSlots ? s.slot : 0].len <= 0;
+		return n;
+	}
 	void userCapture() {
 		userSnap.set = set;
 		userSnap.kit = kit;
@@ -3164,6 +3420,23 @@ struct Surface {
 			rec = n != 0;
 			return;
 		}
+		if (ref == kEditPulses) {  // (corr3)
+			euclidTo(n);
+			return;
+		}
+		if (ref == kEditRotate) {
+			if (rotRow != rowOf(sel))
+				rotRow = rowOf(sel), rotDial = 0;
+			n = clampi(n, -32, 32);
+			for (; rotDial != n; rotDial += n > rotDial ? 1 : -1)
+				rowRotate(n > rotDial ? 1 : -1);
+			return;
+		}
+		if (ref == kEditLength) {
+			seq.len = static_cast<uint8_t>(clampi(n, 1, kStepsMax));
+			seqPage = viewPage();
+			return;
+		}
 		if (ref == kEditStyle) {
 			genStyle = clampi(n, 0, GS_COUNT - 1);
 			return;
@@ -3171,6 +3444,9 @@ struct Surface {
 		setValue(ref, v);
 	}
 	void editorAsk(const core::EditAsk& e) {
+#ifdef PUSHRACK_APP
+		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
+#endif
 		switch (e.op) {
 			case core::EA_SET:
 				if (e.a < 0 || e.a > kEditLast)
@@ -3208,12 +3484,12 @@ struct Surface {
 		}
 	}
 	void panelAction(int a) {
-		if (a >= PA_GEN && a < PA_GEN + GS_COUNT)
-			genPress(a - PA_GEN);
+		if (a >= PA_GEN && a < PA_GEN + GS_COUNT)  // (corr3) on the bar line while it runs, as New
+			genAsk(a - PA_GEN);
 		else if (a == PA_MUTATE)
-			mutatePress();
+			mutateAsk();
 		else if (a == PA_DICE)
-			dicePress(sel);
+			diceAsk(sel);
 		else if (a == PA_USER_SAVE)
 			userSaveAsked = true;
 	}
@@ -3238,6 +3514,12 @@ struct Surface {
 		editor.show(kEditFEnv, kit.pad[sel].fenv);
 		for (int c = 0; c < BU_COUNT; c++)
 			editor.show(kEditBurst + c, static_cast<float>(burstGet(kit.pad[sel].burst, c)));
+		if (rotRow != rowOf(sel))  // (corr3)
+			rotRow = rowOf(sel), rotDial = 0;
+		int first = -1;
+		editor.show(kEditPulses, static_cast<float>(euclidCount(first)));
+		editor.show(kEditRotate, static_cast<float>(rotDial));
+		editor.show(kEditLength, static_cast<float>(seq.steps()));
 		editor.pushPage.store(devPage, std::memory_order_relaxed);
 		editor.pushElement.store(0, std::memory_order_relaxed);
 		for (int g = 0; g < GS_COUNT; g++)
@@ -3331,6 +3613,8 @@ struct Surface {
 		machine::drawHeld(cv, push::Button::Shift, shift);
 		cv.setButton(push::Button::Undo, undo.canUndo() || undo.canRedo() ? Led::Dim : Led::Off);
 		cv.setButton(push::Button::Delete, deleteHeld ? Led::Full : Led::Dim);
+		if (muteHeld || set.step(P_MUTES))  // (corr3) a row cut
+			cv.setButton(push::Button::Mute, Led::Full);
 		cv.setButton(push::Button::In, sel > 0 ? Led::Dim : Led::Off);  // (corr surface, B20) the pad before / after
 		cv.setButton(push::Button::Out, sel < kPads - 1 ? Led::Dim : Led::Off);
 		cv.setButton(push::Button::Duplicate, duplicateHeld ? Led::Full : Led::Dim);
@@ -3586,7 +3870,7 @@ struct Surface {
 			char buf[40];
 			sceneChain.text(hs, true, buf, sizeof(buf), 'P');
 			cv.setBlock(0, 2, buf);
-			cv.setBlock(0, 3, "enc1 Next enc2 Bars");
+			cv.setBlock(0, 3, "1 Next  2 Bars");
 			for (int i = 0; i < push::kEncoders; i++) {
 				cv.setColumn(1, i, i < CH_COUNT ? kChainCtlNames[i] : "");
 				if (i < CH_COUNT)

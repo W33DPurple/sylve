@@ -20,5 +20,6 @@ Ensuite : **INTACT** les remet comme elles étaient.
 
 ## Bon à savoir
 - **REC** part à la mesure suivante. **RETRO** prend ce qui a déjà été joué : rien à préparer.
+- Cliquer une boucle : elle saute à cet endroit, et les onglets passent sur sa piste.
 - **DUB** ajoute une couche sur la même boucle.
 - Les boucles ne suivent pas les scènes des autres machines : elles restent jusqu'à ce qu'on les arrête.

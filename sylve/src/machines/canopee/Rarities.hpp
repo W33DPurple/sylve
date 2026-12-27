@@ -202,6 +202,7 @@ struct Engine {
 	VoxBox vox[2];
 	StringBox strings;
 	float clock = 0.f, tail = 0.f;
+	float discHz = -1.f, discAt = 0.f;  // (corr3) OPTI: the speed of its disc, where Turn left it
 	int lastKey = 60;
 	bool drawNew = false;  // (moteurs 5) the law of the draw: GEN gives the models added after ADD 8BIT too
 	juno::Chorus chorus;
@@ -275,6 +276,8 @@ struct Engine {
 		a.env = vo.fenv.v;
 		a.vel = vo.vel;
 		a.t = clock;
+		a.disc = discAt;
+		a.discHz = discHz;
 		a.key = vo.key;
 		a.from = vo.from;
 		a.lfo = v[P_MOTION] * ownpoly::sin01(lfo + 0.11f * static_cast<float>(i));
@@ -375,6 +378,14 @@ struct Engine {
 		clock += dt;
 		if (clock >= 64.f)
 			clock -= 64.f;
+		if (model == M_OPTI) {
+			const float now = Optical::turnHz(clamp01(v[own(M_OPTI, Optical::TURN)]));
+			if (discHz >= 0.f && now != discHz) {
+				discAt += (discHz - now) * clock;
+				discAt -= std::floor(discAt);
+			}
+			discHz = now;
+		}
 		reeds.tick(dt, hz);
 		outGain = 4.f * trim(model) * clamp01(v[P_LEVEL]);
 		chorus.setMode(iv(P_CHORUS));
@@ -696,6 +707,8 @@ struct RareHost : OwnHost<rare::Engine> {
 	int paramModel(int p) const override { return rare::modelOf(p); }
 	int presetModel(int i) const override { return factoryStep(i, rare::P_MODEL); }
 	const core::DeviceMap& pages() const override { return maps[modelNow()]; }
+	int pageMaps() const override { return rare::M_COUNT; }  // (lot 7)
+	const core::DeviceMap& pageMap(int i) const override { return maps[i < 0 || i >= rare::M_COUNT ? 0 : i]; }
 	const core::DeviceMap& allPages() const override { return map; }
 	int livePage(int pg) const override { return pg <= rare::M_COUNT ? 1 : pg - rare::M_COUNT + 1; }
 };

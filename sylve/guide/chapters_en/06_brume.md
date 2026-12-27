@@ -34,6 +34,7 @@
 | SOURCE 1                      | Engine, Octave, Partials, Spread, Source, Src Lvl, Position, Timbre (`--` = not heard)                                             |
 | SOURCE 2+                     | The engine's settings (Synthi: SOURCE 5/5 MATRIX; Xpander: its matrix)                                                             |
 | FILTER / AMP | Tone, Timbre, the engine's filter; last page: Model, Tone, Reso, XFM / Level, Swell, Release, Pan, Mute, Vel to, Press to, RackNrg |
+| AMP 2/2 MOD ENV | The engine's own envelopes when it has some (Mangrove, Solina, PS-3100, Plonk, Taurus, FM, Subharm, Metal, Rumble, Xpander, Synthi): the same settings as on SOURCE |
 | FX 1/7                        | `Space`, `REVERB`, `ECHO`, Duck, `Own Rvb`, `EchoRet`, LInsMIX, InsMIX                                                             |
 | FX 2/7, 3/7                   | General insert                                                                                                                     |
 | FX 4/7, 5/7                   | The layer's insert (Add Effect leads there)                                                                                        |

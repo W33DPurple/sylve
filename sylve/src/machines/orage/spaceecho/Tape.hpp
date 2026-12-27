@@ -94,8 +94,13 @@ struct Tape {
 
 	/** A blank tape. */
 	void clear() {
-		std::fill(audio.begin(), audio.end(), 0.f);
-		std::fill(place.begin(), place.end(), pos);
+		// Only what the heads can read before it is recorded again: they start at
+		// writeIdx - 2, never pass writeIdx - 1 and read one cell before to two after;
+		// the rest is written over before they come to it. (16 MB at every Stop.)
+		for (int k = -8; k <= 8; k++) {
+			audio[(writeIdx + k) & kMask] = 0.f;
+			place[(writeIdx + k) & kMask] = pos;
+		}
 		fraction = 0.0;
 		for (int k = 0; k < kHeads; k++)
 			readIdx[k] = (writeIdx - 2) & kMask;

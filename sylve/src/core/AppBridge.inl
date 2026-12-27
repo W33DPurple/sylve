@@ -171,17 +171,55 @@ void macroName(rack::engine::Module* core, int n, const std::string& s) { askMac
 void macroClear(rack::engine::Module* core, int n) { askMacro(core, core::MacroAsk::CLEAR, n); }
 void macroRemove(rack::engine::Module* core, int n, int i) { askMacro(core, core::MacroAsk::REMOVE, n, i); }
 void macroDepth(rack::engine::Module* core, int n, int i, float d) { askMacro(core, core::MacroAsk::DEPTH, n, i, d); }
-bool macroTake(rack::engine::Module* core, int n, rack::engine::Module* machine, int param) {
+static bool macroRoom(PushCore* c, int n, int64_t module, int target, int kind) {
+	if (!core::MacroSet::valid(n)) return false;
+	for (const core::MacroTarget& t : c->macro_.set.m[n].t)
+		if (!t.used() || t.same(module, target, kind)) return true;
+	return false;
+}
+Take macroTake(rack::engine::Module* core, int n, rack::engine::Module* machine, int param) {
 	PushCore* c = coreOf(core);
 	auto* inst = dynamic_cast<Instrument*>(machine);
 	rack::engine::ParamQuantity* p = machine && param >= 0 && param < int(machine->params.size()) ? machine->getParamQuantity(param) : nullptr;
-	if (!c || !inst || !p) return false;
+	if (!c || !inst || !p) return TAKE_NO;
+	if (!macroRoom(c, n, machine->id, param, core::MK_PARAM)) return TAKE_FULL;
 	core::MacroAsk a;
 	a.op = core::MacroAsk::ADD, a.macro = int8_t(n), a.module = machine->id, a.target = param, a.v = p->getScaledValue();
 	std::snprintf(a.who, sizeof(a.who), "%s", inst->pushName());
 	std::snprintf(a.name, sizeof(a.name), "%s", p->name.c_str());
 	c->macroAsks_.push(a);
-	return true;
+	return TAKE_DONE;
+}
+Take settingTake(rack::engine::Module* core, int n, rack::engine::Module* machine, int setting, std::string& name) {
+	PushCore* c = coreOf(core);
+	auto* inst = dynamic_cast<Instrument*>(machine);
+	const core::ModTable* t = inst ? inst->refTable() : nullptr;
+	const int i = t && setting >= 0 ? t->findAuto(setting) : -1;
+	if (!c || i < 0) return TAKE_NO;
+	const core::ModTarget& r = t->t[i];
+	char say[24] = "";
+	if (!inst->refShown(i, say, sizeof(say)))
+		std::snprintf(say, sizeof(say), "%s%s%s", r.prefix, r.prefix[0] ? ":" : "", r.name);
+	name = say;
+	float v = 0.f;
+	if (!inst->refGet(r.ref, v) || !(r.max > r.min)) return TAKE_NO;
+	if (n < 0) {
+		PushCore::XlAsk q;
+		q.op = XA::TAKE;
+		q.turn.module = machine->id, q.turn.target = setting, q.turn.kind = core::MK_AUTO;
+		std::snprintf(q.turn.who, sizeof(q.turn.who), "%s", inst->pushName());
+		std::snprintf(q.turn.name, sizeof(q.turn.name), "%.16s", say);
+		c->xlAsks_.push(q);
+		return TAKE_DONE;
+	}
+	if (!macroRoom(c, n, machine->id, setting, core::MK_AUTO)) return TAKE_FULL;
+	core::MacroAsk a;
+	a.op = core::MacroAsk::ADD, a.macro = int8_t(n), a.module = machine->id, a.target = setting, a.kind = core::MK_AUTO;
+	a.v = rack::math::clamp((v - r.min) / (r.max - r.min), 0.f, 1.f);
+	std::snprintf(a.who, sizeof(a.who), "%s", inst->pushName());
+	std::snprintf(a.name, sizeof(a.name), "%.16s", say);
+	c->macroAsks_.push(a);
+	return TAKE_DONE;
 }
 // --- the arrangement
 float macroNow(rack::engine::Module* core, int n) {

@@ -223,6 +223,7 @@ inline LayerFilt handOver(LayerFilt to, const LayerFilt& from, const LayerFilt& 
 		handKeeps(to.model[l], from.model[l], now.model[l]);
 		handKeeps(to.reso[l], from.reso[l], now.reso[l]);
 		handKeeps(to.xfm[l], from.xfm[l], now.xfm[l]);
+		handKeeps(to.env[l], from.env[l], now.env[l]);  // (corr3) ENV too
 	}
 	return to;
 }
@@ -632,6 +633,10 @@ struct Engine {
 		// 4 minutes (to the output's ceiling): past three notes held in a column,
 		// -3 dB each time they double (gliding over 50 ms). A patch of before: off.
 		bool voiceComp = false;
+		// (corr3) The level shared between the notes the engine really adds up: a landscape
+		// (Nature, Storm) or the Mimeophon no longer falls when notes are added. A patch of
+		// before: off, its level stays.
+		bool kindNotes = false;
 		static Fin fresh() {
 			Fin f;
 			f.lowCut = kLowCutFresh;  // 30 Hz (fix2; was 80)
@@ -640,6 +645,7 @@ struct Engine {
 			f.limitHold = true;
 			f.fastTone = true;
 			f.voiceComp = true;
+			f.kindNotes = true;
 			f.rackNrg = kRackNrgSoft;  // (2026-11-17, fix; was OFF)
 			return f;
 		}
@@ -973,7 +979,10 @@ struct Engine {
 			case K_FM: fm[l].process(in, a, b); break;
 			case K_WAVE: wave[l].process(in, a, b); break;
 			case K_MIMEO: mimeo.process(in, a, b); break;
-			case K_NATURE: natureL[l].process(in, a, b); break;  // (SONS4)
+			case K_NATURE:  // (SONS4)
+				natureL[l].crest = 0.f;
+				natureL[l].process(in, a, b);
+				break;
 			case K_ADDITIVE: additiveL[l].process(in, a, b); break;
 			case K_VOX: voxL[l].process(in, a, b); break;  // (reana3)
 			case K_SUBHARM:  // (v2 FRICHE)
@@ -991,14 +1000,9 @@ struct Engine {
 			case K_LYRA: lyraL[l].process(in, a, b); break;
 			case K_SPECTRAL: spectralL[l].process(in, a, b); break;
 			case K_STORM: {  // NATURE's engine; its storm scene in the dark (tone low) brought up to the others
+				natureL[l].stormGain = 4.4f;  // (v6: x2, it sat 6 dB under the other engines)
+				natureL[l].crest = kCrest;    // (v6) its crests rounded, as SUBHARM's
 				natureL[l].process(in, a, b);
-				float g = std::lround(in.native[nature::NA_SCENE]) == nature::SC_STORM ? 4.4f : 1.f;  // (v6: x2, it sat 6 dB under the other engines)
-				a *= g;
-				b *= g;
-				if (g > 1.f) {  // (v6) its crests rounded, as SUBHARM's
-					a = kCrest * indus::soft(a * (1.f / kCrest));
-					b = kCrest * indus::soft(b * (1.f / kCrest));
-				}
 				break;
 			}
 			case K_TANPURA: tanpuraL[l].process(in, a, b); break;  // (lot 0312)
@@ -1192,6 +1196,8 @@ struct Engine {
 	/// atmosphere's. Off, or no atmosphere playing: nothing.
 	void keepLeaving(int step) {
 		core::tempLeave();  // (corrjeu) TEMP
+		if (xfActive())
+			rackXfadeEnd(core::XF_DROP);  // another comes with the crossfader between the two
 		// (2026-11-05) wave 4: the rack crossfader took the atmosphere that
 		// comes: the one left keeps what it played before the hand slid it.
 		bool xfKept = xfTaken && xfTakenFrom == current;
@@ -1374,6 +1380,15 @@ struct Engine {
 			}
 		}
 	}
+	/// (corr3) How many notes an engine adds up (Nature, Storm, Mimeo: the loudest one alone).
+	static int notesAdded(int kind) {
+		return kind == K_NATURE || kind == K_STORM || kind == K_MIMEO ? 1 : (kind >= 0 && kind < K_COUNT ? kKindVoices[kind] : kRows);
+	}
+	/// (corr3) A sound or a blank given to layer l by the hand during a morph: all its natives stay.
+	void handMovedSound(int l) {
+		for (int n = 0; n < kNativeMax; n++)
+			handMovedNative(l, n);
+	}
 	/// The hand moved a control during a morph: it keeps it.
 	void handMoved(int id) {
 		if (morph.active && id >= 0 && id < kParamCount)
@@ -1408,7 +1423,7 @@ struct Engine {
 	int xfPattern = -1;    // the atmosphere it goes to, -1 = not crossfading
 	float xfX = 0.f;
 	bool xfHalf = false;   // the notes, engines, inserts on B's side
-	bool xfTaken = false;  // TAKE: the atmosphere left keeps xfFrom (AUTO STORE)
+	bool xfTaken = false;  // TAKE, DROP: the atmosphere left keeps xfFrom (AUTO STORE)
 	int xfTakenFrom = -1;
 	bool xfActive() const { return xfPattern >= 0; }
 	static float xfMix(float a, float b, float t) { return t <= 0.f ? a : (t >= 1.f ? b : a + (b - a) * t); }
@@ -1482,6 +1497,10 @@ struct Engine {
 		else if (how == core::XF_TAKE) {
 			rackXfade(xfPattern, 1.f);
 			xfTaken = current != xfPattern;  // already there: nothing to keep
+			xfTakenFrom = current;
+		}
+		else {  // DROP: what is heard stays, the one left keeps what played before the slide
+			xfTaken = current != xfPattern;
 			xfTakenFrom = current;
 		}
 		xfPattern = -1;
@@ -1678,6 +1697,8 @@ struct Engine {
 				int n = 0;
 				for (int r = 0; r < kRows; r++)
 					n += voice[l][r].on ? 1 : 0;
+				if (fin.kindNotes && n > notesAdded(L.kind))
+					n = notesAdded(L.kind);
 				if (n > kNotesFree)
 					g *= std::sqrt(static_cast<float>(kNotesFree) / static_cast<float>(n));
 			}
@@ -2037,7 +2058,10 @@ struct Engine {
 				runKind(l, in, a, b);
 			}
 			if (fin.voiceComp) {  // (v6) see Fin::voiceComp
-				float want = held > 3 ? std::sqrt(3.f / static_cast<float>(held)) : 1.f;
+				int nn = held;
+				if (nn > 3 && fin.kindNotes && nn > notesAdded(L.kind))
+					nn = notesAdded(L.kind);
+				float want = nn > 3 ? std::sqrt(3.f / static_cast<float>(nn)) : 1.f;
 				L.voiceComp += (want - L.voiceComp) * (20.f / sr);
 				a *= L.voiceComp;
 				b *= L.voiceComp;

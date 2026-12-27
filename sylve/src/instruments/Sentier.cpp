@@ -12,6 +12,9 @@
 // D8 = 10 V, the scene of the section that plays).
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppSpot.hpp"
+#endif
 #include "../core/FbCache.hpp"
 #include "../core/PaintCache.hpp"
 #include "../core/SongLink.hpp"
@@ -37,6 +40,10 @@ struct Sentier : Instrument {
 	dsp::SchmittTrigger nextTrig_, resetTrig_, holdTrig_;
 	bool holdHigh_ = false;
 	float rackBpm_ = 0.f;  // (v6, S13) the tempo before a song set its own (0 = none kept)
+	// The tempo asked of Core last (0 = none), and whether it got there (a ramp of
+	// 8 bars): away from it after that, the hand turned the rack's, rackBpm_ is let go.
+	float askedBpm_ = 0.f;
+	bool askedThere_ = false;
 	// (lot 0812F gensons) The style of the rack chosen on Session (core/RackStyleNow.hpp):
 	// SENTIER has no column there, so it is told; a choice before this module was made is not.
 	uint32_t rackStyleSeen_ = core::rackgen::styleNow().serial.load(std::memory_order_relaxed);
@@ -53,6 +60,8 @@ struct Sentier : Instrument {
 		sentier::Song cur;
 		bool full[sentier::kSongs] = {};
 		char names[sentier::kSongs][sentier::kNameLen + 1] = {};
+		uint16_t bpm[sentier::kSongs] = {};
+		uint8_t end[sentier::kSongs] = {};
 		int style = 0;
 	};
 	Shown shown_[2];
@@ -122,7 +131,10 @@ struct Sentier : Instrument {
 			surface_->releaseAll();
 	}
 	void onPushEvent(const push::PushEvent& e) override {
+		const unsigned undoWas = surface_->undo.serial;
 		surface_->onEvent(e, ctx());
+		if (e.type == push::PushEvent::Type::Encoder)  // at its end: no empty entry
+			surface_->undo.dropIdle(undoWas, [this](auto& s) { s = surface_->set; });
 		sayAll();
 	}
 
@@ -193,6 +205,14 @@ struct Sentier : Instrument {
 		if (--lookCountdown_ <= 0) {
 			lookCountdown_ = static_cast<int>(args.sampleRate / 10.f);
 			lookAtTheRack();
+			if (askedBpm_ > 0.f) {
+				if (std::fabs(s.bpmNow - askedBpm_) <= 0.05f)
+					askedThere_ = true;
+				else if (askedThere_) {
+					rackBpm_ = askedBpm_ = 0.f;
+					askedThere_ = false;
+				}
+			}
 			// (lot 0812F gensons) the style of the rack: SENTIER's STYLE by name (MENTAL included)
 			int genre = core::rackgen::kOwn;
 			if (core::rackgen::styleSince(rackStyleSeen_, genre) && genre >= 0)
@@ -202,6 +222,10 @@ struct Sentier : Instrument {
 		s.advance(args.sampleTime);
 		if (s.tempoAsk) {
 			s.tempoAsk = false;
+			const bool atOnce = s.tempoNow;  // TEMPO turned on the song that plays
+			s.tempoNow = false;
+			askedBpm_ = 0.f;
+			askedThere_ = false;
 			core::Transport& tr = core::Registry::get().transport;
 			// (lot 0812C live, ANALYSE_0712 D4) from one song to the next (a
 			// song tempo already in force, or back to the rack's): the tempo
@@ -209,16 +233,20 @@ struct Sentier : Instrument {
 			// first song tempo of a set still jumps, as before.
 			if (s.tempoBpm > 0.f) {
 				// (v6, S13) the rack's tempo kept before the first song tempo.
-				const bool next = rackBpm_ > 0.f;
+				const bool next = !atOnce && (rackBpm_ > 0.f || s.bridgeSong >= 0);
 				if (rackBpm_ <= 0.f)
 					rackBpm_ = tr.bpm.load(std::memory_order_relaxed);
+				askedBpm_ = s.tempoBpm;
 				if (next)
 					tr.askBpmGlide(s.tempoBpm);
 				else
 					tr.askBpm(s.tempoBpm);
 			}
 			else if (rackBpm_ > 0.f) {
-				tr.askBpmGlide(rackBpm_);
+				if (atOnce)
+					tr.askBpm(rackBpm_);
+				else
+					tr.askBpmGlide(rackBpm_);
 				rackBpm_ = 0.f;
 			}
 		}
@@ -240,7 +268,8 @@ struct Sentier : Instrument {
 		// Where the song is.
 		const sentier::Player& p = s.player;
 		float pos = 0.f, scene = 0.f;
-		if (p.active() && p.song >= 0 && s.set.song[p.song].valid(p.section)) {
+		if ((outputs[POS_OUTPUT].isConnected() || outputs[SCENE_OUTPUT].isConnected()) && p.active() && p.song >= 0
+		    && s.set.song[p.song].valid(p.section)) {
 			const sentier::Song& sg = s.set.song[p.song];
 			int total = sg.totalBars();
 			int inSec = 0, pass = 0, inPass = 0;
@@ -280,6 +309,8 @@ struct Sentier : Instrument {
 		for (int i = 0; i < sentier::kSongs; i++) {
 			sh.full[i] = !s.set.song[i].empty();
 			std::memcpy(sh.names[i], s.set.song[i].name, sizeof(sh.names[i]));
+			sh.bpm[i] = s.set.song[i].bpm;
+			sh.end[i] = s.set.song[i].end;
 		}
 		shownFront_.store(back, std::memory_order_release);
 		const char* st = s.player.state == sentier::Player::PLAY ? "PLAY" : s.player.state == sentier::Player::HOLD ? "HOLD"
@@ -302,6 +333,7 @@ struct Sentier : Instrument {
 	void onReset() override {
 		pushsentier::Surface& s = *surface_;
 		core::SongLink::get().quiet(id);
+		rackBpm_ = askedBpm_ = 0.f;
 		for (sentier::Song& sg : s.set.song)
 			sg.clear();
 		for (sentier::Song& sg : s.anchor)
@@ -395,6 +427,7 @@ struct Sentier : Instrument {
 	}
 	void dataFromJson(json_t* root) override {
 		pushsentier::Surface& s = *surface_;
+		rackBpm_ = askedBpm_ = 0.f;
 		json_t* songs = json_object_get(root, "songs");
 		json_t* anchors = json_object_get(root, "anchors");
 		for (int i = 0; i < sentier::kSongs; i++) {
@@ -456,7 +489,8 @@ const facade::Help kSentierHelp = {
         "first bar). A scene you launch by hand while the song plays puts it on HOLD: PLAY takes it back from its section. "
         "While a song plays, the chains of the rack's scenes wait.",
         "On the panel: click a section = edit it, double-click = go there, the wheel = its bars, right-click = everything "
-        "(scene, bars, repeat, transition, insert, remove). Click a song = show it, right-click = END, TEMPO, GEN, MUTATE.",
+        "(scene, bars, repeat, transition, insert, remove). Click a song = show it, double-click = it plays after "
+        "this section, right-click = END, TEMPO, GEN, MUTATE.",
         "Jacks: NEXT (a gate = the next section), RESET (the top), HOLD (high = waits); out SECTION, BAR, END (pulses), "
         "POS (0-10 V along the song), SCENE (A1 = 0 V ... D8 = 10 V).",
     },
@@ -589,15 +623,16 @@ struct SentierScreen : widget::OpaqueWidget {
 		char lab[16];
 		std::snprintf(lab, sizeof(lab), "%s", s.names[song][0] ? s.names[song] : "");
 		menu->addChild(createMenuLabel(string::f("Song %c%d %s", 'A' + song / 8, song % 8 + 1, lab)));
-		menu->addChild(createMenuItem("Show it", "", [m, song]() { m->ask(pushsentier::Surface::E_SONG, song, 0, 0); }));
-		bool same = s.song == song;
-		int end = same ? s.cur.end : 0;
-		menu->addChild(createSubmenuItem("At its end", same ? sentier::kEndNames[end] : "", [m, song, end, same](ui::Menu* sub) {
+		menu->addChild(createMenuItem("Show it", "", [m, song]() { m->ask(pushsentier::Surface::E_SELECT, song, -1, 0); }));
+		if (s.state == sentier::Player::PLAY && s.full[song] && s.playSong != song)
+			menu->addChild(createMenuItem("Play it after this section", "", [m, song]() { m->ask(pushsentier::Surface::E_SONG, song, 0, 0); }));
+		int end = s.end[song] < sentier::kEnds ? s.end[song] : 0;
+		menu->addChild(createSubmenuItem("At its end", sentier::kEndNames[end], [m, song, end](ui::Menu* sub) {
 			for (int k = 0; k < sentier::kEnds; k++)
-				sub->addChild(createCheckMenuItem(sentier::kEndNames[k], "", [same, end, k]() { return same && end == k; },
+				sub->addChild(createCheckMenuItem(sentier::kEndNames[k], "", [end, k]() { return end == k; },
 				                                  [m, song, k]() { m->ask(pushsentier::Surface::E_END, song, 0, k); }));
 		}));
-		int bpm = same ? s.cur.bpm : 0;
+		int bpm = s.bpm[song];
 		menu->addChild(createSubmenuItem("Tempo", bpm ? string::f("%d", bpm) : "RACK", [m, song, bpm](ui::Menu* sub) {
 			sub->addChild(createCheckMenuItem("the rack's (Core's)", "", [bpm]() { return bpm == 0; },
 			                                  [m, song]() { m->ask(pushsentier::Surface::E_TEMPO, song, 0, 0); }));
@@ -631,11 +666,16 @@ struct SentierScreen : widget::OpaqueWidget {
 		}
 		if (e.button != GLFW_MOUSE_BUTTON_LEFT)
 			return;
+		double t = system::getTime();
 		if (song >= 0) {
-			module->ask(pushsentier::Surface::E_SONG, song, 0, 0);
+			// One click shows it; two: it plays after this section. The song that
+			// plays: the change that waits is let go, as its button on the Push.
+			const bool twice = lastRow == -2 - song && t - lastClick < 0.35;
+			module->ask(twice || s.playSong == song ? pushsentier::Surface::E_SONG : pushsentier::Surface::E_SELECT, song, twice || s.playSong == song ? 0 : -1, 0);
+			lastClick = t;
+			lastRow = -2 - song;
 			return;
 		}
-		double t = system::getTime();
 		if (row == lastRow && t - lastClick < 0.35)
 			module->ask(pushsentier::Surface::E_JUMP, s.song, row, 0);
 		else if (row == s.cur.count)
@@ -820,7 +860,38 @@ constexpr const char* SentierKey::kWords[SG::kKeys];
 
 }  // namespace
 
+#ifdef PUSHRACK_APP
+struct SentierWidget : ModuleWidget, appcore::Does {
+	/// (app) The examples of the help: a song in a style of the rack, into an empty place.
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		using S = pushsentier::Surface;
+		Sentier* m = dynamic_cast<Sentier*>(module);
+		if (!m)
+			return false;
+		const Sentier::Shown& s = m->shown();
+		if (!std::strcmp(verb, "undo"))
+			return m->ask(S::E_UNDO, -1, 0, 0), true;
+		if (!std::strcmp(verb, "play")) {
+			if (s.state == sentier::Player::OFF || s.state == sentier::Player::HOLD)
+				m->ask(S::E_LOWER, s.song, 0, pushsentier::L_PLAY);
+			return true;
+		}
+		if (std::strcmp(verb, "gen"))
+			return false;
+		int to = s.song;
+		if (s.full[to])
+			for (to = 0; to < sentier::kSongs && s.full[to]; to++) {
+			}
+		if (to >= sentier::kSongs)
+			return said = "The 32 songs are all written: empty one first.", false;
+		const int st = m->rackStyleFor(core::rackgen::genreOfName(word));
+		m->ask(S::E_GEN, to, math::clamp(n, 1, 127), st >= 0 ? st : s.style);
+		said = to == s.song ? string::f("In song %d.", to + 1) : string::f("In song %d, which was empty. Song %d is as it was.", to + 1, s.song + 1);
+		return true;
+	}
+#else
 struct SentierWidget : ModuleWidget {
+#endif
 	bool roomMade = false;
 	static const look::Chrome& chrome() {
 		static const look::Chrome c = look::chromeOf(sentierId());

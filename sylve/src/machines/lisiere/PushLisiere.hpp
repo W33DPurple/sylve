@@ -65,9 +65,9 @@ using push::PushColor;
 
 constexpr PushColor kHueOf[kTracks] = {PushColor::Orchid, PushColor::Cyan, PushColor::Lime, PushColor::Amber};
 constexpr const char* kTabOwn[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "PLAY", ""};
-constexpr core::TabSet kTabs = {{4, 3, 3, 2, 4, 2, 3, 1}, "LISIERE", kTabOwn};
-constexpr int kDevPages = 22;
-constexpr const char* kSubNames[core::TAB_COUNT] = {"MAIN|OSC|UNI|SUB", "FILT1|FILT2|DRIVE", "ENV12|ENV3|ENV4", "FX|SET", "VLFO|MACRO|CV IN|CV OUT", "SEQ|ARP", "PLAY|MIX|DUCK", "LISIERE"};
+constexpr core::TabSet kTabs = {{4, 3, 4, 2, 4, 2, 3, 1}, "LISIERE", kTabOwn};
+constexpr int kDevPages = 23;
+constexpr const char* kSubNames[core::TAB_COUNT] = {"MAIN|OSC|UNI|SUB", "FILT1|FILT2|DRIVE", "AMPENV|FLTENV|MODENV3|MODENV4", "FX|SET", "VLFO|MACRO|CV IN|CV OUT", "SEQ|ARP", "PLAY|MIX|DUCK", "LISIERE"};
 constexpr int kKeyRows = 4, kRowDegrees = 3;
 
 // A ref: the track (0-3) x kRefs + ONDE's param, or one of these.
@@ -86,7 +86,6 @@ constexpr int kPlusPage[push::kEncoders] = {-2, onde::P_VOICES, onde::P_LEGATO, 
 constexpr int kDrivePage[push::kEncoders] = {onde::P_DRIVEX, onde::P_DRIVEX + 1, onde::P_FMORPH, onde::P_FMORPH + 1, onde::P_FOLD, onde::P_FOLDSYM, -1, -1};
 constexpr int kMacroPage[push::kEncoders] = {onde::P_M1, onde::P_M2, onde::P_M3, onde::P_M4, onde::P_M5, onde::P_M6, onde::P_M7, onde::P_M8};
 constexpr int kLfoPages[4] = {12, 13, 18, 19};  // ONDE's pages of VLFO 1-2, 3-4, 5-6, 7-8
-constexpr int kEnvPages[3] = {10, 11, 22};
 constexpr const char* kSendToNames[2] = {"TRACK", "EMPTY"};
 constexpr const char* kStepNames[push::kEncoders] = {"NOTE", "VEL", "GATE", "PROB", "COND", "", "", "SLIDE"};
 constexpr const char* kPasNames[push::kEncoders] = {"Length", "Rate", "Transp", "New does", "Style", "Family", "Mut Amt", ""};
@@ -101,7 +100,7 @@ inline int pageId(int page, int e, int osc = 0, int lfo = 0) {
 	switch (t) {
 		case core::TAB_SOURCE: return sub == 0 ? kSourcePage[e] : onde::kPageParams[sub == 3 ? 7 : 2 * osc + sub - 1][e];
 		case core::TAB_FILTRE: return sub == 2 ? kDrivePage[e] : onde::kPageParams[8 + sub][e];
-		case core::TAB_AMPLI: return onde::kPageParams[kEnvPages[sub]][e];
+		case core::TAB_AMPLI: return onde::kEnvPageParams[sub][e];  // (lot 7) an envelope a page, the loudness first
 		case core::TAB_MOD: return sub == kSubVlfo ? onde::kPageParams[kLfoPages[lfo]][e] : sub == kSubMacro ? kMacroPage[e] : -1;
 		case core::TAB_FX: return sub == 0 && e == 3 ? static_cast<int>(onde::P_FXMIX) : -1;
 		case core::TAB_PLUS: return kPlusPage[e];
@@ -249,6 +248,7 @@ struct Surface {
 	int heldStep = -1, stepPage = 0;
 	int heldPad = -1;  // the pad that holds it: its release ends it, whatever the pads show then
 	bool heldUsed = false, heldWasOn = false, stepKept = false;
+	bool heldPen = false;  // the step held was empty: it got the last note played, the first key takes its place
 	int runParam = -1;
 	float runLeft = 0.f;
 	core::EncFire fire;
@@ -498,7 +498,8 @@ struct Surface {
 					break;
 				}
 				keepRun(3005, "the family");
-				m->slot(track).family = static_cast<uint8_t>(machine::nudgeStepped(m->slot(track).family, d, 0, onde::R_COUNT - 1));
+				m->slot(track).family = static_cast<uint8_t>(atelier::familyTurn(std::min<int>(m->slot(track).family, atelier::kFamilies - 1), d, fine));  // (lot8) Shift: the group after
+				guide.say("FAMILY %s: %s", atelier::kGroupNames[atelier::groupOf(m->slot(track).family)], atelier::kFamilyNames[m->slot(track).family]);
 				break;
 			case 6: mutAmt = onde::clampf(mutAmt + 0.01f * static_cast<float>(delta), 0.05f, 1.f); break;
 			default: break;
@@ -950,15 +951,17 @@ struct Surface {
 		c.amount = kind == lisiere::C_GEN ? core::libertyDose(liberty, st == atelier::AS_FREE) : mutAmt;
 		return m->post(c);
 	}
-	void writeNotes(int t, int scene, const atelier::Pattern& p) {
+	/// `cut`: what sounds stops; not for an edit of the application's grid (souris).
+	void writeNotes(int t, int scene, const atelier::Pattern& p, bool cut = true) {
 		Lisiere::Edition e(m->edition);
-		if (scene == m->cur)
+		if (cut && scene == m->cur)
 			m->quietIfOther(t, p);
 		m->seq[t].pat[scene] = p;
 		m->scenes[scene].used = 1;
 	}
 	/// A line for the family of track `t` in style `st`.
-	atelier::Pattern line(int t, int scene, int st, uint32_t sd, const Context& c) const {
+	/// (lot8) `soundSeed`: the GEN of sound asked with it (0: the notes alone), for a RISER's length.
+	atelier::Pattern line(int t, int scene, int st, uint32_t sd, const Context& c, uint32_t soundSeed = 0) const {
 		const int fam = m->scenes[scene].s[t].family;
 		const atelier::Pattern& was = m->seq[t].pat[scene];
 		atelier::Pattern p;
@@ -982,6 +985,13 @@ struct Surface {
 					p.s[j].tie = 1;
 			}
 			return p;
+		}
+		if (atelier::fams::own(fam)) {
+			const float beats = !atelier::fams::travels(fam) ? 0.f
+			                    : soundSeed ? onde::kDivBeats[atelier::fams::travelDiv(fam, soundSeed, 0.f)]
+			                                : atelier::fams::beatsOf(m->scenes[scene].s[t].s.v);
+			if (atelier::fams::line(p, fam, beats > 0.f ? beats : 4.f, barLen(), d, freedom, *c.scale, c.root))
+				return p;
 		}
 		const int base = fam == onde::R_BASS ? 36 : 60;
 		if (fam != onde::R_FX) {
@@ -1079,7 +1089,7 @@ struct Surface {
 			if (!((mask >> t) & 1u))
 				continue;
 			if (what != T_SOUND)
-				writeNotes(t, scene, line(t, scene, st, seed, c));
+				writeNotes(t, scene, line(t, scene, st, seed, c, what == T_NOTES ? 0u : std::max(1u, seed + 7919u * static_cast<uint32_t>(t))));
 			if (what != T_NOTES)
 				askSound(t, scene, lisiere::C_GEN, st, seed + 7919u * static_cast<uint32_t>(t));
 		}
@@ -1510,12 +1520,13 @@ struct Surface {
 			std::snprintf(value, vs, "%s%d", theory::noteName(s.note[0] % 12), s.note[0] / 12 - 1);
 	}
 	void turnStep(int i, int delta) {
-		atelier::SeqStep& st = seq().now().s[heldStep];
-		stepKeep("a step");
+		atelier::SeqStep& own = seq().now().s[heldStep];
+		atelier::SeqStep st = own;
 		heldUsed = true;
 		const int d = delta > 0 ? 1 : -1;
 		switch (i) {
 			case 0:
+				heldPen = false;  // its note turned: chosen
 				for (int8_t& n : st.note)
 					if (n >= 0)
 						n = static_cast<int8_t>(machine::nudgeStepped(n, d, 0, 127));
@@ -1533,6 +1544,12 @@ struct Surface {
 				break;
 			default: break;
 		}
+		// (corr3) at its end, nothing moved: no empty entry of Undo
+		if (std::equal(st.note, st.note + atelier::kStepNotes, own.note) && st.vel == own.vel && st.gate == own.gate && st.prob == own.prob && st.cond == own.cond &&
+		    st.slide == own.slide)
+			return;
+		stepKeep("a step");
+		own = st;
 	}
 	void lockTurn(int p, int delta, bool fine) {
 		if (!m->slot(track).full)
@@ -1598,6 +1615,7 @@ struct Surface {
 		heldPad = pad;
 		heldUsed = stepKept = false;
 		heldWasOn = s.on() || s.tie;
+		heldPen = !heldWasOn;
 		if (!heldWasOn) {
 			stepKeep("a step");
 			s.note[0] = static_cast<int8_t>(pen[track]);
@@ -1924,6 +1942,11 @@ struct Surface {
 		guide.onEvent(e, c.shift);
 		switch (e.type) {
 			case T::PadDown: {
+				if (e.note >= 0) {  // (clavier) a MIDI keyboard: its own note on the track chosen, whatever the pads show
+					keyOff(e.row * push::kPadCols + e.col);
+					keyOn(e.row * push::kPadCols + e.col, track, e.note, e.value, c);
+					break;
+				}
 				if (cvPage() && e.row == core::kModPadRow) {
 					modPadDown(e.col);
 					break;
@@ -1940,9 +1963,10 @@ struct Surface {
 				if (clip && heldStep >= 0) {
 					atelier::SeqStep& st = seq().now().s[heldStep];
 					stepKeep("a step");
-					if (!heldUsed && heldWasOn)
+					if ((!heldUsed && heldWasOn) || heldPen)
 						for (int8_t& n : st.note)
 							n = -1;
+					heldPen = false;
 					st.tie = 0;
 					const Hand& h = hand[e.row * push::kPadCols + e.col];
 					for (int x : h.note)
@@ -2289,7 +2313,7 @@ struct Surface {
 						arp::arpPageValue(m->play.arp[track], i, value, vs);
 					return;
 				}
-				std::snprintf(name, ns, "%s", i == 4 ? core::families::styleFamily(atelier::kStyleNames[style]) : kPasNames[i]);
+				std::snprintf(name, ns, "%s", i == 4 ? core::families::styleFamily(atelier::kStyleNames[style]) : i == 5 && m->slot(track).full ? atelier::kGroupNames[atelier::groupOf(m->slot(track).family)] : kPasNames[i]);
 				switch (i) {
 					case 0: std::snprintf(value, vs, "%d", seq().now().len); break;
 					case 1: std::snprintf(value, vs, "%s", atelier::kRateNames[m->now().rate[track]]); break;
@@ -2340,7 +2364,7 @@ struct Surface {
 		else if (tab() == core::TAB_MOD && sub() == kSubVlfo)
 			std::snprintf(out, n, "VLFO %d-%d", 2 * lfoPair + 1, 2 * lfoPair + 2);
 		else if (tab() == core::TAB_AMPLI)  // (corrjeu) whose four settings these are
-			std::snprintf(out, n, "%s", sub() == 0 ? "AMP ENV 1-2" : sub() == 1 ? "AMP ENV 3" : "AMP ENV 4");
+			std::snprintf(out, n, "AMP:%s", onde::kEnvPageNames[sub() < 0 || sub() >= onde::kEnvsAll ? 0 : sub()]);
 		else if (devPage > 0)
 			kTabs.title(devPage, out, n);
 		else
@@ -2545,7 +2569,7 @@ struct Surface {
 			}
 			if (tab == core::TAB_PAS) {
 				static constexpr float lo[8] = {1.f, 0.f, -24.f, 0.f, 0.f, 0.f, 0.05f, 0.f};
-				static constexpr float hi[8] = {atelier::kSeqSteps, atelier::kRates - 1, 24.f, T_COUNT - 1, atelier::kStyles - 1, onde::R_COUNT - 1, 1.f, 0.f};
+				static constexpr float hi[8] = {atelier::kSeqSteps, atelier::kRates - 1, 24.f, T_COUNT - 1, atelier::kStyles - 1, atelier::kFamilies - 1, 1.f, 0.f};
 				static constexpr float def[8] = {16.f, 1.f, 0.f, 0.f, 0.f, onde::R_LEAD, 0.3f, 0.f};
 				return e < 7 && own("SEQ", kPasNames[e], R_PAS + e, lo[e], hi[e], def[e], e != 6, e == 0 || e == 2);
 			}
@@ -2582,6 +2606,8 @@ struct Surface {
 			t.addView(core::EV_FILTER, kTabs.page(core::TAB_FILTRE, 0), el, "FILTER 1", el * kRefs + onde::filtP(0, onde::FP_CUTOFF), el * kRefs + onde::filtP(0, onde::FP_RESO));
 			t.addView(core::EV_ADSR, kTabs.page(core::TAB_AMPLI, 0), el, "ENV 1", el * kRefs + onde::envP(0, 0), el * kRefs + onde::envP(0, 1), el * kRefs + onde::envP(0, 2),
 			          el * kRefs + onde::envP(0, 3));
+			t.addView(core::EV_ADSR, kTabs.page(core::TAB_AMPLI, 1), el, "ENV 2", el * kRefs + onde::envP(1, 0), el * kRefs + onde::envP(1, 1), el * kRefs + onde::envP(1, 2),
+			          el * kRefs + onde::envP(1, 3));  // (lot 7)
 		}
 		char b[24];
 		for (int u = 0; u < 2; u++) {
@@ -2621,7 +2647,7 @@ struct Surface {
 		else if (p == R_PAS + 4)
 			std::snprintf(out, n, "%s", atelier::kStyleNames[std::max(0, std::min(atelier::kStyles - 1, i))]);
 		else if (p == R_PAS + 5)
-			std::snprintf(out, n, "%s", atelier::kFamilyNames[std::max(0, std::min(onde::R_COUNT - 1, i))]);
+			std::snprintf(out, n, "%s", atelier::kFamilyNames[std::max(0, std::min(atelier::kFamilies - 1, i))]);
 		else if (p == R_FXMIX || p == R_PAS + 6 || p == R_ARP + 3)
 			std::snprintf(out, n, "%d %%", static_cast<int>(std::lround(v * 100.f)));
 		else if (p == R_PAS + 2)
@@ -2700,7 +2726,7 @@ struct Surface {
 			}
 			char what[20];
 			std::snprintf(what, sizeof(what), "T%d %.8s", t + 1, nameOf(p));
-			if (firstOfRun(t * 10000 + p))
+			if (firstOfRun(editGesture >= 0 ? 500000 : t * 10000 + p))  // a drag of the mouse: one entry, whatever it moves
 				keepTurn(what);
 			if (p == R_VOL)
 				m->now().vol[t] = onde::clampf(v, 0.f, lisiere::kVolMax);
@@ -2765,7 +2791,7 @@ struct Surface {
 			else if (p == R_PAS + 2)
 				m->now().transpose[t] = static_cast<int8_t>(std::max(-24, std::min(24, i)));
 			else
-				m->slot(t).family = static_cast<uint8_t>(std::max(0, std::min(onde::R_COUNT - 1, i)));
+				m->slot(t).family = static_cast<uint8_t>(std::max(0, std::min(atelier::kFamilies - 1, i)));
 			m->rates();
 		}
 		else if (p >= R_ARP && p < R_ARP + 8) {

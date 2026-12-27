@@ -91,6 +91,7 @@ struct Chan {
 struct Fx {
 	Chan ch[kMaxCh];
 	uint32_t active = 0;  // a bit a channel with something armed or ringing
+	float rateWas = 0.f, fast = 0.f, slow = 0.f, riseIn = 0.f, riseOut = 0.f, riserOut = 0.f;  // process()'s glides at `rateWas`
 
 	bool any() const { return active != 0; }
 	static bool valid(int c) { return c >= 0 && c < kMaxCh; }
@@ -175,6 +176,16 @@ struct Fx {
 		active = 0;
 	}
 
+	/// The clock stopped, or put elsewhere: nothing waits nor plays any more; what sounds fades as when it is taken back.
+	void release() {
+		for (Chan& h : ch) {
+			h.thrFrom = h.thrTo = h.brkFrom = h.brkTo = -1.0;
+			h.riseFrom = h.riseTo = h.riserFrom = h.riserTo = -1.0;
+			h.thrPick = h.brkPick = -1;
+			h.riseBars = h.riserBars = 0;
+		}
+	}
+
 	/// BREAK: channel `c` muted at `beats`.
 	bool muted(int c, double beats) const {
 		const Chan& h = ch[c];
@@ -186,6 +197,8 @@ struct Fx {
 		const Chan& h = ch[c];
 		return h.brkFrom >= 0.0 && beats < h.brkFrom && beats >= h.brkFrom - 1.0 / 24.0;
 	}
+	/// (lot6) BREAK: the beats left before channel `c` comes back (Core opens it just before: its first note plays).
+	double breakLeft(int c, double beats) const { return ch[c].brkTo - beats; }
 	/// What the gestures say on line 1 of Session / the machine: armed or playing.
 	bool waits(int c, double beats) const {
 		const Chan& h = ch[c];
@@ -199,8 +212,14 @@ struct Fx {
 	void process(int c, float& l, float& r, float& tl, float& tr, double beats, float gl, float gr, float rate) {
 		tl = tr = 0.f;
 		Chan& h = ch[c];
-		const float fast = 1.f - std::exp(-1.f / (0.003f * rate));
-		const float slow = 1.f - std::exp(-1.f / (0.030f * rate));
+		if (rate != rateWas) {  // (an exp each: once a sample rate, not a sample)
+			rateWas = rate;
+			fast = 1.f - std::exp(-1.f / (0.003f * rate));
+			slow = 1.f - std::exp(-1.f / (0.030f * rate));
+			riseIn = 1.f - std::exp(-1.f / (0.010f * rate));  // in 10 ms, out ~15 ms
+			riseOut = 1.f - std::exp(-1.f / (0.004f * rate));
+			riserOut = 1.f - std::exp(-1.f / (0.005f * rate));  // ~20 ms to nothing
+		}
 		// BREAK: done (Core reads muted())
 		if (h.brkFrom >= 0.0 && beats >= h.brkTo) {
 			h.brkFrom = h.brkTo = -1.0;
@@ -224,8 +243,7 @@ struct Fx {
 				h.riseFrom = h.riseTo = -1.0;
 				h.riseBars = 0;
 			}
-			const float in = 1.f - std::exp(-1.f / (0.010f * rate)), out = 1.f - std::exp(-1.f / (0.004f * rate));  // in 10 ms, out ~15 ms
-			h.riseW += ((on ? 1.f : 0.f) - h.riseW) * (on ? in : out);
+			h.riseW += ((on ? 1.f : 0.f) - h.riseW) * (on ? riseIn : riseOut);
 			if (!on && h.riseW < 1e-4f && h.riseW != 0.f) {
 				h.riseW = 0.f;
 				h.ic1[0] = h.ic1[1] = h.ic2[0] = h.ic2[1] = 0.f;
@@ -234,10 +252,11 @@ struct Fx {
 				float x = on ? static_cast<float>((beats - h.riseFrom) / (h.riseTo - h.riseFrom)) : h.riseX;
 				x = x < 0.f ? 0.f : (x > 1.f ? 1.f : x);
 				h.riseX = x;
-				float hz = 40.f * std::pow(75.f, std::pow(x, 1.4f));
-				hz = std::fmin(hz, 0.45f * rate);
-				if ((h.tick & 7) == 0 || h.riseG == 0.f)
+				if ((h.tick & 7) == 0 || h.riseG == 0.f) {
+					float hz = 40.f * std::pow(75.f, std::pow(x, 1.4f));
+					hz = std::fmin(hz, 0.45f * rate);
 					h.riseG = std::tan(3.14159265f * hz / rate);
+				}
 				const float g = h.riseG, k = 1.3f - 0.75f * x;
 				const float a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
 				float* io[2] = {&l, &r};
@@ -264,23 +283,23 @@ struct Fx {
 				h.riserFrom = h.riserTo = -1.0;
 				h.riserBars = 0;
 			}
-			const float out = 1.f - std::exp(-1.f / (0.005f * rate));  // ~20 ms to nothing
 			float x = on ? static_cast<float>((beats - h.riserFrom) / (h.riserTo - h.riserFrom)) : h.riserX;
 			x = x < 0.f ? 0.f : (x > 1.f ? 1.f : x);
 			h.riserX = x;
 			if (on)
 				h.riserW = 1.f;
 			else
-				h.riserW += (0.f - h.riserW) * out;
+				h.riserW += (0.f - h.riserW) * riserOut;
 			if (!on && h.riserW < 1e-4f && h.riserW != 0.f) {
 				h.riserW = 0.f;
 				h.nc1[0] = h.nc1[1] = h.nc2[0] = h.nc2[1] = 0.f;
 			}
 			if (h.riserW > 0.f) {
-				float hz = 400.f * std::pow(22.5f, std::pow(x, 1.3f));
-				hz = std::fmin(hz, 0.45f * rate);
-				if ((h.tick & 7) == 0 || h.riserG == 0.f)
+				if ((h.tick & 7) == 0 || h.riserG == 0.f) {
+					float hz = 400.f * std::pow(22.5f, std::pow(x, 1.3f));
+					hz = std::fmin(hz, 0.45f * rate);
 					h.riserG = std::tan(3.14159265f * hz / rate);
+				}
 				const float g = h.riserG, k = 0.9f - 0.5f * x;
 				const float a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
 				const float amp = kRiserVolts * x * x * h.riserW;

@@ -122,6 +122,7 @@
 #include "../../core/ScenePages.hpp"  // (patterns32) 32 masters, the rack page on the buttons
 #include "../../core/Tabs.hpp"
 #include "../../core/Undo.hpp"
+#include "../../core/AllScenes.hpp"
 #include "Chain.hpp"
 #include "Styles.hpp"  // (v2 styles melo) GEN: a master in a style
 #include "../../core/StylePages.hpp"  // (v4 balayage) New held + Left / Right: the page of styles
@@ -441,6 +442,7 @@ struct Surface {
 	float learnFor = 0.f;
 	float learnPrevIn = 0.f, learnPrevOut = 0.f;
 	bool learnHasPrev = false;
+	bool learnRan = false;  // the transport ran during this LEARN: a Stop makes it wait
 	// (v10 console, pass 2) LEARN by itself after a GEN that plays: the GEN
 	// wrote its TARGET, not the INPUT that reaches it (up to 5 LU over it with
 	// a rack at -13 LUFS). After the GEN's glide, three measures at most, in the
@@ -464,6 +466,7 @@ struct Surface {
 		learnRound = 0;
 		learnFor = -kGenGlideSeconds;  // the levels come over first
 		learnHasPrev = false;
+		learnRan = running;
 		learnParam = P_OUT;
 	}
 	/// (lot 0812) A new ECORCE waiting for the sound: three seconds of it in
@@ -479,6 +482,7 @@ struct Surface {
 		learnRound = 0;
 		learnFor = 0.f;
 		learnHasPrev = false;
+		learnRan = running;
 		learnParam = P_OUT;
 	}
 	/// Shift + RESET: LEARN starts (or stops when it runs).
@@ -503,6 +507,7 @@ struct Surface {
 		learnRound = 0;
 		learnFor = 0.f;
 		learnHasPrev = false;
+		learnRan = running;
 		guide.say("LEARN: listening (target %d)", static_cast<int>(std::lround(set.v[P_TARGET])));
 	}
 	void learnStop() {
@@ -572,10 +577,12 @@ struct Surface {
 	}
 
 	// --- the controls ---------------------------------------------------------------------
-	float energy() const {
+	float energy() const { return energy(set.v[P_ENERGY]); }
+	/// (corr3) `base`: the ENERGY of the controls as MOD plays them (process()).
+	float energy(float base) const {
 		if (stagesOut())  // (v2) BYPASS: the strip moves nothing
 			return 0.f;
-		float e = set.v[P_ENERGY] + rackOffset + cvEnergy;
+		float e = base + rackOffset + cvEnergy;
 		return e < 0.f ? 0.f : (e > 1.f ? 1.f : e);
 	}
 	/// An encoder turn: a switch one position, a knob 2 % of its travel (a tenth
@@ -586,6 +593,7 @@ struct Surface {
 		const ParamDef& d = param(id);
 		if ((id == P_INPUT || id == P_OUT) && (learning() || learnWait))  // (v2) the hand takes INPUT back ((lot 0812) OUTPUT too)
 			learnStop();
+		chain.handLevel(id);  // (corr3)
 		float v = set.v[id];
 		if (stepped(id))
 			v = std::round(v) + (delta > 0 ? 1.f : -1.f);
@@ -631,6 +639,36 @@ struct Surface {
 		return true;
 	}
 
+#ifdef PUSHRACK_APP
+	// --- ALL SCENES (core/AllScenes.hpp): the settings of a master -------------------------------
+	struct AllKept {
+		float v[P_COUNT];
+	};
+	AllKept allKept;
+	core::AllMark allMark;
+	void allTake() {
+		for (int i = 0; i < P_COUNT; i++)
+			allKept.v[i] = set.v[i];
+	}
+	auto& allNow() { return set; }
+	int allScene() const { return sceneNow; }
+	void allCapture(State& s) const { capture(s); }
+	float* allAt(int i) { return i >= 0 && i < P_COUNT ? &allKept.v[i] : nullptr; }
+	template <class F>
+	void allEach(F f) {
+		for (int s = 0; s < kScenes; s++)
+			if (scene[s].used)
+				f(scene[s]);
+	}
+	template <class M>
+	static void allVisit(M& m) {
+		for (int i = 0; i < P_COUNT; i++) {
+			const ParamDef& d = ecorce::param(i);
+			if (i != P_ENERGY)
+				m.set([i](auto& s) -> auto& { return s.v[i]; }, d.min, d.max, d.unit == U_SWITCH);
+		}
+	}
+#endif
 	// --- undo -----------------------------------------------------------------------------
 	void capture(State& s) const {
 		s.set = set;
@@ -653,8 +691,16 @@ struct Surface {
 		liveSet.a = s.live;
 		mod.a = s.mod;
 		queued = -1;
+		glideDrop();
 		dirty = true;
 	}
+	/// Another master comes: the levels no longer take a GEN's time (1.5 s without
+	/// its limiter), a GEN / MUTATE that waits for its bar is let go.
+	void glideDrop() {
+		if (chain.slowLeft > 0)
+			chain.glideLevels(0.02f);
+	}
+	void genDrop() { genQueued = genFull = false; }
 	void keep(const char* fmt, int n = 0) {
 		if (State* s = undo.keep(fmt, n))
 			capture(*s);
@@ -678,6 +724,7 @@ struct Surface {
 		return !(id == P_INPUT || id == P_BALANCE || id == P_ENERGY || (id >= P_LIM_IN && id <= P_MATCH && id != P_DRIVE) || id == P_CEIL_TYPE || id == P_CEIL_REL);
 	}
 	void soundInit() {
+		genDrop();
 		keepText("INIT master");
 		for (int i = 0; i < P_COUNT; i++)
 			if (initParam(i))
@@ -709,6 +756,8 @@ struct Surface {
 	/// A master's controls into the chain (ENERGY stays the hand's).
 	void recall(int s) {
 		learnStop();  // (v2) a master: its own INPUT
+		genDrop();
+		glideDrop();
 		float e = set.v[P_ENERGY];
 		for (int k = 0; k < P_COUNT; k++)
 			set.v[k] = scene[s].v[k];
@@ -752,6 +801,7 @@ struct Surface {
 			return;
 		}
 		if (running && !now) {
+			genDrop();  // it landed on the bar in place of this one
 			queued = s;
 			guide.say("%s %s: next bar", session::sceneTag(s), scene[s].name);
 			return;
@@ -971,6 +1021,8 @@ struct Surface {
 		keep("master copied to %s", session::sceneTag(s));
 		if (sceneNow >= 0 && sceneNow != s && scene[sceneNow].used) {
 			scene[s] = scene[sceneNow];
+			for (int k = 0; k < P_COUNT; k++)
+				scene[s].v[k] = set.v[k];  // as it plays, touched up
 			sceneChain.link[s] = sceneChain.link[sceneNow];
 		}
 		else {
@@ -1043,8 +1095,12 @@ struct Surface {
 			return;
 		// (2026-11-05) The master that plays: a tap = nothing (said); Shift +
 		// tap = recalled again now (the edits dropped: its start).
+		sceneTap(s, shift);
+	}
+	/// (corr3) The same for a click on its key of the panel.
+	void sceneTap(int s, bool again) {
 		if (s == sceneNow && scene[s].used && queued != s) {
-			if (shift) {
+			if (again) {
 				launch(s);
 				guide.say("%s %s again, now", session::sceneTag(s), scene[s].name);
 			}
@@ -1052,7 +1108,7 @@ struct Surface {
 				guide.say("%s %s plays Shift=again", session::sceneTag(s), scene[s].name);
 			return;
 		}
-		askScene(s, shift);
+		askScene(s, again);
 	}
 
 	// --- the pads ---------------------------------------------------------------------------
@@ -1092,14 +1148,21 @@ struct Surface {
 			return;
 		}
 		if (t == T_AB && shift) {  // (v6, E5) Shift + A/B = DELTA: what the chain takes away ((lot 0812) pad red, badge)
-			mon.delta = !mon.delta;
-			toolTurnedOn[t] = false;
-			guide.say(mon.delta ? "DELTA: what it takes away" : "DELTA off");
+			deltaPress();
 			return;
 		}
 		aid(t) = !aid(t);
+		if (t == T_AB && mon.before)
+			mon.delta = false;
 		toolTurnedOn[t] = aid(t);
 		sayAid(t);
+	}
+	void deltaPress() {  // (corr3) the panel's too (Shift + click on A/B, the menu)
+		mon.delta = !mon.delta;
+		if (mon.delta)
+			mon.before = false;  // both: the sound before less itself, silence
+		toolTurnedOn[T_AB] = false;
+		guide.say(mon.delta ? "DELTA: what it takes away" : "DELTA off");
 	}
 	void toolUpAt(int t) {
 		if (!toolDown[t])
@@ -1325,7 +1388,7 @@ struct Surface {
 		}
 		if (genAnchorScene >= 0 && scene[genAnchorScene].used) {
 			launch(genAnchorScene);
-			chain.glideLevels(kGenGlideSeconds);  // (lot 0812) as the GEN came: no jump back
+			glideBack();
 			return;
 		}
 		keep("back to the anchor");
@@ -1334,9 +1397,12 @@ struct Surface {
 		set.v[P_ENERGY] = e;
 		sceneNow = -1;
 		dirty = true;
-		chain.glideLevels(kGenGlideSeconds);
+		glideBack();
 		guide.say("back to before the GEN");
 	}
+	/// (lot 0812) As the GEN came: no jump back; at once to a master without a limiter
+	/// nor a ceiling (the levels stayed up 2 s with nothing to hold them).
+	void glideBack() { chain.glideLevels(set.on(P_LIM_IN) || set.on(P_SAFE) ? kGenGlideSeconds : 0.02f); }
 	void padDown(int row, int col) {
 		if (newHeld && (row == 0 || (row == 2 && stylePager.styleAtRow3(col, styles::MS_COUNT) >= 0))) {  // (v2 styles melo)  // (lot 1212 styles) row 3: the page after
 			newUsed = true;
@@ -1365,14 +1431,25 @@ struct Surface {
 		if (mode != MODE_TRACK && row == 0)
 			toolUpAt(col);
 	}
+	static constexpr int kOutZeroRow = 4;  // Output's pad at -0.75 dB: 0 dB instead
 	/// Track: column c is kMain[c], row r (0 = bottom) sets it to (r + 1) / 8 of its range.
 	void fader(int row, int col) {
-		int id = kMain[col];
+		const int id = liveParam(col);  // (corr3) what the display names over the column (kMain, or LEARN's)
+		if (id < 0 || id >= P_COUNT)
+			return;
 		const ParamDef& d = param(id);
 		float f = static_cast<float>(row + 1) / 8.f;
 		float v = d.min + f * (d.max - d.min);
 		if (stepped(id))
 			v = std::round(v);
+		const float lit = 8.f * (set.v[id] - d.min) / (d.max - d.min);
+		if (row == 0 && lit > 0.01f && lit <= 1.01f)  // (corr3) the lowest pad lit, again: the minimum (as BRUME, ROSEE)
+			v = d.min;
+		if (id == P_OUT && row == kOutZeroRow)  // its 0 dB, between two pads
+			v = 0.f;
+		if (id == P_INPUT || id == P_OUT)
+			learnStop();
+		chain.handLevel(id);
 		keepText(param(id).shortName);
 		set.v[id] = v;
 		dirty = true;
@@ -1541,8 +1618,15 @@ struct Surface {
 	void advance(float dt) {
 		guide.advance(dt);
 		undo.advance(dt);
-		if (learning() && (learnFor += dt) >= kLearnRoundSeconds)  // (v2) LEARN
-			learnStep();
+		if (learning()) {  // (v2) LEARN
+			learnRan = learnRan || running;
+			if ((learnRan && !running) || chain.doze.asleep) {
+				learnFor = 0.f;  // stopped, or nothing comes in: a whole round again when it plays
+				learnHasPrev = false;
+			}
+			else if ((learnFor += dt) >= kLearnRoundSeconds)
+				learnStep();
+		}
 		learnWaitStep();  // (lot 0812) a new ECORCE: when the sound comes
 		for (int t = 0; t < T_COUNT; t++)
 			if (toolDown[t])
@@ -1574,7 +1658,7 @@ struct Surface {
 			for (int k = 0; k < core::kModRoutes; k++)
 				if (mod.routeRef[k] >= 0 && stepped(mod.routeRef[k]))
 					played.v[mod.routeRef[k]] = mod.routeModded[k] = std::round(played.v[mod.routeRef[k]]);
-			chain.process(played, energy(), mon, l, r);
+			chain.process(played, energy(played.v[P_ENERGY]), mon, l, r);
 			return;
 		}
 		for (int k = 0; k < core::kModRoutes; k++)
@@ -1620,6 +1704,8 @@ struct Surface {
 	void browseLoad(int index) {
 		if (index < kPresetCount) {
 			learnStop();  // (lot 0812) its own INPUT
+			genDrop();
+			glideDrop();
 			keep("factory master loaded");
 			float e = set.v[P_ENERGY];
 			presetInto(index, set);
@@ -1639,6 +1725,8 @@ struct Surface {
 	}
 	void userApply() {
 		learnStop();  // (lot 0812) its own INPUT
+		genDrop();
+		glideDrop();
 		keep("user master loaded");
 		float e = set.v[P_ENERGY];
 		set = userIn;
@@ -1766,6 +1854,7 @@ struct Surface {
 			return;
 		if (ref == P_INPUT || ref == P_OUT)  // (lot 0812) the panel takes the level: LEARN stops
 			learnStop();
+		chain.handLevel(ref);  // (corr3)
 		const ParamDef& d = param(ref);
 		v = std::isfinite(v) ? v : d.def;
 		if (stepped(ref))
@@ -1774,6 +1863,9 @@ struct Surface {
 		dirty = true;
 	}
 	void editorAsk(const core::EditAsk& e) {
+#ifdef PUSHRACK_APP
+		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
+#endif
 		switch (e.op) {
 			case core::EA_SET:
 				if (e.a < 0 || e.a >= kEditEnd)
@@ -1787,8 +1879,8 @@ struct Surface {
 			case core::EA_SCENE: {
 				int i = clampi(e.b, 0, kScenes - 1);
 				switch (e.a) {
-					case core::SC_GO: askScene(i, false); break;
-					case core::SC_NOW: askScene(i, true); break;
+					case core::SC_GO: sceneTap(i, false); break;  // (corr3) the master that plays: its edits stay
+					case core::SC_NOW: sceneTap(i, true); break;
 					case core::SC_STORE: storeScene(i); break;
 					case core::SC_HOLD: holdScene(i); break;
 					case core::SC_CLEAR: clearScene(i); break;
@@ -1881,24 +1973,23 @@ struct Surface {
 	void renderPads(core::Canvas& cv) const {
 		if (mode == MODE_TRACK) {
 			for (int c = 0; c < push::kPadCols; c++) {
-				int id = kMain[c];
+				const int id = liveParam(c);  // (corr3) as fader()
+				if (id < 0 || id >= P_COUNT) {
+					for (int r = 0; r < push::kPadRows; r++)
+						cv.setPad(r, c, PushColor::Off);
+					continue;
+				}
 				const ParamDef& d = param(id);
 				float norm = (set.v[id] - d.min) / (d.max - d.min);
+				const bool zero = id == P_OUT && std::fabs(set.v[id]) < 0.01f;  // Output at 0 dB: its pad on top
 				for (int r = 0; r < push::kPadRows; r++)
-					cv.setPad(r, c, norm * 8.f > static_cast<float>(r) + 0.01f ? (c == touched ? PushColor::White : PushColor::Sky) : PushColor::Off);
+					cv.setPad(r, c, (zero ? r <= kOutZeroRow : norm * 8.f > static_cast<float>(r) + 0.01f) ? (c == touched ? PushColor::White : PushColor::Sky) : PushColor::Off);
 			}
+			renderStyles(cv);
 			return;
 		}
 		for (int t = 0; t < T_COUNT; t++)
 			cv.setPad(0, t, toolColor(t));
-		if (newHeld)  // (v2 styles melo) the styles of GEN, the last one white
-			for (int c = 0; c < push::kPadCols; c++)
-			{
-				const int st = stylePager.styleAt(c, styles::MS_COUNT);  // (v4 balayage) the page shown
-				cv.setPad(0, c, st < 0 ? PushColor::Off : st == genStyle ? PushColor::White : stylePager.page ? PushColor::Amber : st < 5 ? PushColor::Orange : PushColor::Sky);
-			}
-		if (newHeld)
-			core::drawStyleRow3(cv, stylePager, styles::MS_COUNT, genStyle, PushColor::Amber);  // (lot 1212 styles) row 3: the page after
 		for (int c = 0; c < M_COUNT; c++) {
 			int n = meterRows(c);
 			for (int r = 0; r < 7; r++) {
@@ -1911,6 +2002,18 @@ struct Surface {
 				cv.setPad(r + 1, c, lit ? meterColor(c, colourRow) : (c >= M_MOM && r == 5 ? PushColor::GreenDark : PushColor::Off));
 			}
 		}
+		renderStyles(cv);
+	}
+	/// New held: the styles of GEN, the last one white, over what the pads show ((corr3) in Track
+	/// too; row 3 was drawn under the meter).
+	void renderStyles(core::Canvas& cv) const {
+		if (!newHeld)
+			return;
+		for (int c = 0; c < push::kPadCols; c++) {
+			const int st = stylePager.styleAt(c, styles::MS_COUNT);  // (v4 balayage) the page shown
+			cv.setPad(0, c, st < 0 ? PushColor::Off : st == genStyle ? PushColor::White : stylePager.page ? PushColor::Amber : st < 5 ? PushColor::Orange : PushColor::Sky);
+		}
+		core::drawStyleRow3(cv, stylePager, styles::MS_COUNT, genStyle, PushColor::Amber);  // (lot 1212 styles) row 3: the page after
 	}
 	void renderButtons(core::Canvas& cv) const {
 		core::drawTabs(cv, kTabs, devPage, ButtonColor::Green, ButtonColor::Yellow);
@@ -2055,7 +2158,7 @@ struct Surface {
 			char buf[40];
 			sceneChain.text(hs, true, buf, sizeof(buf), 'M');
 			cv.setBlock(0, 2, buf);
-			cv.setBlock(0, 3, "enc1 Next enc2 Bars");
+			cv.setBlock(0, 3, "1 Next  2 Bars");
 			for (int i = 0; i < CH_COUNT; i++) {
 				cv.setColumn(1, i, kChainCtlNames[i]);
 				chainCtlText(i, buf, sizeof(buf), hs);
@@ -2141,12 +2244,12 @@ struct Surface {
 
 	// --- the patch ------------------------------------------------------------------------------
 	// One text field (the module saves it as "state"), version 1: the master
-	// recalled, the mode, then the eight masters. The controls are Rack params,
+	// recalled, the mode, GEN's style and MUTATE's amount, then the eight masters. The controls are Rack params,
 	// saved by Rack. Not saved: A/B, MONO, BASSES (listening aids) and the meter.
 	// The UI thread calls these (they allocate).
 	void save(std::string& out) const {
 		char b[64];
-		std::snprintf(b, sizeof(b), "ecorce 3 %d %d\n", sceneNow, mode);  // (2026-11-17) 2: after factoryUpdate(); (FIX5) 3: after factoryUpdate5()
+		std::snprintf(b, sizeof(b), "ecorce 3 %d %d %d %.4g\n", sceneNow, mode, genStyle, static_cast<double>(mutateAmount));  // (2026-11-17) 2: after factoryUpdate(); (FIX5) 3: after factoryUpdate5()
 		out = b;
 		// (patterns32) The eight of before always, more only up to the last master
 		// that holds something (a light patch; the reader stops at the first line
@@ -2197,6 +2300,11 @@ struct Surface {
 		bool got = false;
 		int now = static_cast<int>(num(-1.0, got));
 		int m = static_cast<int>(num(0.0, got));
+		const double style = num(genStyle, got), amount = num(static_cast<double>(mutateAmount), got);  // absent (a patch of before): as they are
+		if (style >= 0.0 && style < styles::MS_COUNT)
+			genStyle = static_cast<int>(style);
+		if (amount >= 0.0 && amount <= 1.0)
+			mutateAmount = static_cast<float>(amount);
 		for (int i = 0; i < kScenes; i++) {
 			while (*p && *p != '\n')
 				p++;

@@ -1,0 +1,42 @@
+# SENTIER : un morceau écrit à la main, END sur EVOLVE ; après un tour Delete + New le rend.
+accueil 0
+bulle 0
+neuve
+bpm 170
+ajouter Sentier
+haut Sentier
+Note
+pad 8 1
+pad 8 2
+pad 8 3
+attendre 100
+fois 3
++pad 8 $i
+attendre 500
+enc 2 -30
+enc 2 3
+-pad 8 $i
+attendre 100
+fin
+ecran sections
+jusqua 7 EVOLVE
+ecran fin
+photo s
+sauver @/avant.vcv
+bas 0
+lecture 1
+mesures 45
+ecran evolue
+lecture 0
+attendre 300
+diff s 6
+attendu autre Sentier s sauf /data/play
+dire VERDICT
++Delete
+New
+-Delete
+attendre 200
+ecran retour
+attendu ecran pas none
+sauver @/apres.vcv
+diff s 6

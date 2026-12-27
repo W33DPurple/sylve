@@ -28,7 +28,8 @@
 | SOURCE 8/8 X-MOD        | X-Mod (OFF / AM / RING / SYNC), X Amt, X Ratio                                                             |
 | FILTER 1/2     | Filter, Cutoff, Reso, Env Amt, `F Decay`, Key Trk, F Attack, F Sustn                                       |
 | FILTER 2/2 FOLD         | The fold (Fold, Symm, Place, Fld Env, Fld Vel); MUTATE never touches it                                    |
-| AMP             | Attack, A Decay, Sustain, Release, Vel>Acc, Accent, Drive, `DrvType` (curve and place)                     |
+| AMP 1/4         | Attack, A Decay, Sustain, Release, Vel>Acc, Accent, Drive, `DrvType` (curve and place)                     |
+| AMP 2/4 to 4/4  | FILTER ENV (F Attack, Decay, F Sustain, Env Amt); PITCH+SUB ENV (P.ENV, P.TIME, the sub's pitch and loudness); MOD ENV (the family's own envelopes, if it has any) |
 | FX 1/5                  | OwnEcho, EchoTim, EchoFbk, Glue, Duck, DuckRel (7-8 empty)                                                 |
 | FX 2/5, 3/5             | INSERT, INSERT 2                                                                                           |
 | FX 4/5 DYN              | GLUE or duck; SENDS view: the 4 sends (`GRAINS`, `SHIMMER` included)                                       |

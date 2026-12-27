@@ -116,6 +116,9 @@ struct Seq {
 	RecHold hold[128];
 	uint64_t early[2] = {};
 	int64_t clock = 0;                // Core's last tick
+	int64_t stepDone = -1;            // the step of the grid (tick / its ticks) played last
+	int rtWas = 0;                    // the ticks of a step then, 0 = unknown (the place is where it was put)
+	bool skipped = false;             // ticks did not come (a bypass): the place goes where it would be
 	int64_t stepAt = 0, nextAt = 0;   // when the step playing started, when the next does (swing and all)
 
 	/// (corrjeu, M9) The step read at place `p` of pass `lp` (FORWARD: `p`, as before).
@@ -190,6 +193,7 @@ struct Seq {
 	/// with no new attack (false: none plays `from`, `to` is attacked).
 	template <class On, class Off, class Step, class Slide>
 	void onTick(int64_t tick, float swing, On&& on, Off&& off, Step&& onStep, Slide&& slide) {
+		const bool follows = tick == clock + 1;
 		clock = tick;
 		for (Playing& p : playing)
 			if (p.key >= 0 && --p.left <= 0) {
@@ -200,8 +204,27 @@ struct Seq {
 		const int64_t step = tick / rt;
 		const int phase = static_cast<int>(tick % rt);
 		const int delay = rt == machine::kTicksPerStep ? core::swingTicks(step, swing) : 0;
-		if (phase != delay)
+		if (rt != rtWas || !follows) {
+			// A start, another RATE, or ticks that did not come: a step under way is not
+			// played late, and the pass goes on from where it began (step 1 on its bar).
+			const bool under = phase > delay;
+			const int64_t done = under ? step : step - 1;
+			if (pos >= 0 && rtWas > 0 && (rt != rtWas || skipped)) {
+				const int64_t len = now().len < 1 ? 1 : now().len, d = done * rt - (stepDone - pos) * rtWas;
+				const int64_t p = d >= 0 ? d / rt : -((rt - 1 - d) / rt);
+				pos = static_cast<int>((p % len + len) % len);
+			}
+			if (under) {
+				stepAt = step * rt + delay;
+				nextAt = (step + 1) * rt + (rt == machine::kTicksPerStep ? core::swingTicks(step + 1, swing) : 0);
+			}
+			stepDone = done;
+			rtWas = rt;
+			skipped = false;
+		}
+		if (step == stepDone || phase < delay)  // once a step, whatever SWING becomes meanwhile
 			return;
+		stepDone = step;
 		if (queued >= 0 && queued < kSeqPatterns && (pos < 0 || (pos + 1) % now().len == 0)) {  // a pattern waits for the end of the one playing
 			allOff(off);
 			cur = queued;

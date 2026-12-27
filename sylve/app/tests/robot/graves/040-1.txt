@@ -1,0 +1,37 @@
+#! juge
+# BRUME : en Clip, un pas du Voyage tenu, avec ses verrous : l'écran dit le nom de l'atmosphère, ses mesures, ses verrous.
+accueil 0
+bulle 0
+neuve
+ajouter Brume
+haut Brume
+onglet 6 2
+ecran gen
+jusqua 4 on
++Shift
+New
+-Shift
+attendre 500
+Clip
+attendre 200
+ecran clip
++pad 8 1
+attendre 200
+enc 1 -8
+attendre 200
+ecran verrou
+-pad 8 1
+attendre 1500
+dire VERDICT
+fois 3
++pad 8 1
+attendre 400
+ecran tenu
+-pad 8 1
+attendre 400
++pad 8 2
+attendre 400
+ecran tenu2
+-pad 8 2
+attendre 400
+fin

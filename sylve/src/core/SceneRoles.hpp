@@ -90,7 +90,7 @@ inline Class classOf(const char* name) {
 	return C_OTHER;
 }
 /// The machines that make no sound of their own (a scene with only them is silent).
-inline bool soundless(const char* name) { return nameIs(name, "ORAGE") || nameIs(name, "ECORCE") || nameIs(name, "SEVE") || nameIs(name, "SENTIER"); }
+inline bool soundless(const char* name) { return nameIs(name, "ORAGE") || nameIs(name, "ECORCE") || nameIs(name, "SEVE") || nameIs(name, "SENTIER") || nameIs(name, "LUCIOLE"); }
 /// The machines whose low end SENTIER's "Out = BASS" cuts and its GEN counts as bass:
 /// the class BASS, and SPORE (a lead, but its bass styles sit in the same octave).
 inline bool holdsBass(const char* name) { return classOf(name) == C_BASS || nameIs(name, "SPORE"); }

@@ -1,0 +1,24 @@
+#! juge
+# ATELIER : RENDER, une autre session, RENDER : le premier WAV est encore là, tel quel.
+accueil 0
+bulle 0
+neuve
+ajouter Atelier
+choisir Atelier
+attendre 300
+clic "RENDER"
+attendre 3000
+reel 3000
+message
+=== relance
+accueil 0
+bulle 0
+neuve
+ajouter Atelier
+choisir Atelier
+attendre 300
+clic "RENDER"
+attendre 3000
+reel 3000
+message
+dire VERDICT

@@ -41,8 +41,8 @@ struct Ring {
 		}
 		clear();
 	}
-	void clear() {
-		std::fill(d.begin(), d.end(), 0.f);
+	void clear() {  // what was written since, from the first frame on
+		std::fill(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(2 * std::min(w, size())), 0.f);
 		w = 0;
 	}
 	int64_t size() const { return static_cast<int64_t>(mask) + 1; }

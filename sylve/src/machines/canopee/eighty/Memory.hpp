@@ -15,6 +15,11 @@ struct Memory {
 	float slowPh = 0.f, incSlow = 0.f, inc[3] = {}, saw = 1.f, tri = 0.f, pul = 0.f, drive = 1.f, vf = 0.f, vw = 0.f, vc = 0.f, width = 0.5f;
 	float third = 1.f, mod = 0.f, bend = 0.f;  // bend: octaves for the filter, this sample
 	bool low = false;
+	// The third oscillator on the note moves the pitch, the width and the filter in step with it:
+	// up to 1 V of direct current (tests/moteurs/memory_continu.cpp). Taken off after the ladder, as
+	// far as it modulates; not at all with LOW or with the three at 0.
+	racine::basse::Dc dc;
+	float dcOff = 0.f;
 	float s[4] = {};
 	void reset() {
 		a.reset();
@@ -22,6 +27,7 @@ struct Memory {
 		c.reset(0.71f);
 		s[0] = s[1] = s[2] = s[3] = 0.f;
 		mod = bend = 0.f;
+		dc.reset();
 	}
 	void slow(const In& in) {
 		static constexpr float kThird[7] = {0.f, -24.f, -12.f, 0.f, 7.f, 12.f, 19.f};
@@ -40,6 +46,8 @@ struct Memory {
 		vf = low ? 0.03f * in.q[V_FREQ] * in.q[V_FREQ] : 0.85f * in.q[V_FREQ] * in.q[V_FREQ];
 		vw = 0.44f * in.q[V_WIDTH];
 		vc = (low ? 2.5f : 3.f) * in.q[V_FILT];
+		dc.setSampleRate(in.sr);
+		dcOff = low ? 0.f : clamp(20.f * (in.q[V_FREQ] + in.q[V_WIDTH] + in.q[V_FILT]), 0.f, 1.f);
 	}
 	float next() {
 		// one sample late; around its middle, so that the pitch stays the note
@@ -69,7 +77,8 @@ struct Memory {
 			s[i] = y + v;
 			u = i == 1 ? 1.6f * sat(y * (1.f / 1.6f)) : y;
 		}
-		return u * (1.f + 0.4f * k) / (0.55f + 0.45f * drive);
+		u *= (1.f + 0.4f * k) / (0.55f + 0.45f * drive);
+		return u + dcOff * (dc.process(u) - u);
 	}
 };
 

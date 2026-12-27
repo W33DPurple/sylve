@@ -1,0 +1,48 @@
+#! juge
+#! duree 170
+# RÉCOLTE : une entrée USER chargée par-dessus une boucle, puis Undo : la boucle d'avant revient au bit.
+accueil 0
+bulle 0
+neuve
+bpm 140
+gen Foret TECHNO 3
+ajouter Recolte
+haut Recolte
+lecture 1
+mesures 1
+New
+mesures 6
+lecture 0
+attendre 1000
+User
+attendre 800
+reel 800
+ecran user1
+gen Foret HOUSE 8
+lecture 1
+mesures 1
+New
+mesures 6
+lecture 0
+attendre 1000
+sauver @/a.vcv
+Browse
+attendre 100
+User
+attendre 200
+reel 300
+ecran liste
+bas 0
+attendre 1500
+reel 1000
+ecran charge
+Browse
+attendre 200
+sauver @/b.vcv
+Undo
+attendre 1500
+reel 1000
+ecran undo
+sauver @/c.vcv
+dire VERDICT
+attendu ecran pas audio lost

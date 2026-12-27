@@ -20,5 +20,6 @@ Then: **INTACT** puts them back as they were.
 
 ## Good to know
 - **REC** starts at the next bar. **RETRO** takes what has already been played: nothing to prepare.
+- Click a loop: it jumps to that place, and the tabs go to its track.
 - **DUB** adds a layer onto the same loop.
 - Loops do not travel with the scenes of the other machines: they stay until you stop them.

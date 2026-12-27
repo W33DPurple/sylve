@@ -127,6 +127,8 @@ struct StringLoop {
 	Ramp dl, pos, disp, comp, back;
 	float x1 = 0.f, x2 = 0.f, damp = 0.f, bri = 0.f, noise = 0.f, noiseK = 0.f, bridge = 0.f, dcx = 0.f, dcy = 0.f, dcK = 0.999f, aux = 0.f;
 	Svf iir;
+	// What the heavy sums below were last made of: they are made again only when it moves.
+	float backOf = 1e9f, backIs = 0.f, tone[4] = {-1.f, 0.f, 0.f, 0.f}, lag = 1.f;
 	void clear() {
 		line.clear();
 		stretch.clear();
@@ -147,27 +149,38 @@ struct StringLoop {
 		disp.to(dispersion, inv);
 		{	// (est.) what the all-pass takes from the loop at the fundamental, given back:
 			// the module's string goes up to a third of a semitone sharp with STRUCT
-			const float di = std::max(dispersion, 0.f), k = -0.618f * di / (0.15f + di), th = 6.2831853f * di * (2.f - di) * 0.475f;
-			const float b = -std::atan2(k * std::sin(th), 1.f - k * std::cos(th)) / 3.14159265f;
+			if (dispersion != backOf) {
+				backOf = dispersion;
+				const float di = std::max(dispersion, 0.f), k = -0.618f * di / (0.15f + di), th = 6.2831853f * di * (2.f - di) * 0.475f;
+				backIs = -std::atan2(k * std::sin(th), 1.f - k * std::cos(th)) / 3.14159265f;
+			}
+			const float b = backIs;
 			if (comp.v == 0.f)
 				back.snap(b);
 			back.to(b, inv);
 		}
-		const float lf = damping * (2.f - damping), rt = 0.07f * pow2(lf * 8.f) * sr;
-		damp = pow2(std::max(-10.f * d / rt, -10.5f));
-		bri = brightness * brightness;
-		noiseK = pow2((brightness - 1.f) * 4.f);
-		float cut = std::min(24.f + damping * damping * 48.f + bri * 24.f, 84.f), df = std::min(f * pow2(cut / 12.f), 0.499f);
-		if (damping >= 0.95f) {
-			const float inf = 20.f * (damping - 0.95f);
-			damp += inf * (1.f - damp);
-			bri += inf * (1.f - bri);
-			df += inf * (0.4999f - df);
-			cut += inf * (128.f - cut);
+		if (f != tone[0] || brightness != tone[1] || damping != tone[2] || sr != tone[3]) {
+			tone[0] = f;
+			tone[1] = brightness;
+			tone[2] = damping;
+			tone[3] = sr;
+			const float lf = damping * (2.f - damping), rt = 0.07f * pow2(lf * 8.f) * sr;
+			damp = pow2(std::max(-10.f * d / rt, -10.5f));
+			bri = brightness * brightness;
+			noiseK = pow2((brightness - 1.f) * 4.f);
+			float cut = std::min(24.f + damping * damping * 48.f + bri * 24.f, 84.f), df = std::min(f * pow2(cut / 12.f), 0.499f);
+			if (damping >= 0.95f) {
+				const float inf = 20.f * (damping - 0.95f);
+				damp += inf * (1.f - damp);
+				bri += inf * (1.f - bri);
+				df += inf * (0.4999f - df);
+				cut += inf * (128.f - cut);
+			}
+			iir.set(df, 0.5f);
+			// the filter's own lag, from where it really stands (the module: from where it is asked)
+			lag = 1.f - std::atan(std::tan(3.14159265f * std::min(f, 0.25f)) / std::tan(3.14159265f * df)) / 3.14159265f;
 		}
-		iir.set(df, 0.5f);
-		// the filter's own lag, from where it really stands (the module: from where it is asked)
-		const float c = 1.f - std::atan(std::tan(3.14159265f * std::min(f, 0.25f)) / std::tan(3.14159265f * df)) / 3.14159265f;
+		const float c = lag;
 		if (comp.v == 0.f)
 			comp.snap(c);
 		comp.to(c, inv);
@@ -279,7 +292,7 @@ struct Voice {
 	static constexpr int kBowed = 8, kLoop = 2048;
 	float loop[kBowed][kLoop] = {}, loopLen[kBowed] = {}, br[kBowed] = {}, bh[kBowed] = {}, b1[kBowed] = {}, b2[kBowed] = {};
 	int loopAt = 0, bowed = 0;
-	float pull = 0.f, bowOut = 0.f, breathTo = 0.f, bowUp = 1.f;
+	float pull = 0.f, bowOut = 0.f, breathTo = 0.f, bowUp = 1.f, bowOf = -1.f;
 	bool loopUsed = false;
 
 	Voice() { (void)ratios(); }
@@ -287,6 +300,7 @@ struct Voice {
 		sr = s;
 		isr = 1.f / s;
 		tick = std::max(1, static_cast<int>(s / 2000.f + 0.5f));
+		bowOf = -1.f;
 		duck.setSampleRate(s);
 		reset();
 	}
@@ -324,8 +338,11 @@ struct Voice {
 		// (est.) the darker the filter, the more air: BREATH stays about as loud from note to note
 		// (est.) under a quarter of its strength the bow holds no mode: BREATH starts there; up high it is thinner
 		breathTo = std::min(1.f, 20.f * p.breath) * (0.28f + 0.72f * p.breath);
-		bowUp = clampf(std::pow(f * sr / 262.f, 0.33f), 0.6f, 2.5f);
-		breathNow = p.breath * p.breath * 0.25f * clampf(std::pow(0.1f / cutNow, 0.35f), 0.7f, 8.f);
+		if (f != bowOf) {
+			bowOf = f;
+			bowUp = clampf(std::pow(f * sr / 262.f, 0.33f), 0.6f, 2.5f);
+		}
+		breathNow = p.breath == 0.f ? 0.f : p.breath * p.breath * 0.25f * clampf(std::pow(0.1f / cutNow, 0.35f), 0.7f, 8.f);
 		switch (duck.now) {
 			case MODAL:
 			case BOWED: {

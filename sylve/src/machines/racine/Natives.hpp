@@ -39,6 +39,7 @@ struct NativeInfo {
 	bool draw = true;   // GEN SOUND and MUTATE move it (false: a level, which the level fit of GEN does not see)
 	bool secs = false;  // (lot 0812H, modules) a time 0..1 shown in seconds (slowacid::seconds: 10 ms .. 30 s)
 	int old = 0;  // (lot 2412 moteurs 3) a list grown at its end: how many it had when sounds were first saved on it (natSpan)
+	bool semis = false;  // (relecture) half tones without steps: shown to the hundredth, "+0.07st"
 };
 
 struct FamilyNatives {
@@ -326,7 +327,7 @@ constexpr FamilyNatives kFamilyNatives[] = {
 	{6,
 	 {{"MultiDrv", 0.f, 1.f, 0.25f, false, nullptr},
 	  {"Slope", 0.f, 3.f, 3.f, true, "6 DB|12 DB|18 DB|24 DB", false},
-	  {"Osc2 Frq", -7.f, 7.f, 0.07f, false, nullptr, false},
+	  {"Osc2 Frq", -7.f, 7.f, 0.07f, false, nullptr, false, false, 0, true},
 	  {"Sync", 0.f, 1.f, 0.f, true, "OFF|ON"},
 	  {"Sub", 0.f, 1.f, 0.35f, false, nullptr},
 	  {"Feedbk", 0.f, 1.f, 0.f, false, nullptr, false}}},
@@ -374,7 +375,7 @@ constexpr FamilyNatives kFamilyNatives[] = {
 	// semitones, the ring, the noise, the slide into the note, the speed of the two chorus waves.
 	{6,
 	 {{"HiPass", 0.f, 1.f, 0.35f, false, nullptr},
-	  {"Osc2 Frq", -12.f, 12.f, 0.f, false, nullptr, false},
+	  {"Osc2 Frq", -12.f, 12.f, 0.f, false, nullptr, false, false, 0, true},
 	  {"Ring", 0.f, 1.f, 0.f, false, nullptr, false},
 	  {"Noise", 0.f, 1.f, 0.f, false, nullptr, false},
 	  {"Bend", 0.f, 1.f, 0.f, false, nullptr, false},
@@ -470,14 +471,25 @@ inline float natOffset(int family, int k, float v) {
 /// (lot 2412 accord) The natives that tune an oscillator to the note: MUTATE leaves them where the hand put
 /// them, GEN draws an interval (tunedDraw), never a place between two.
 inline bool natTunes(int family, int k) {
-	return (family == F_DUB && (k == 0 || k == 4)) || (family == F_MOOG && k == 4) || (family == F_DPO && k == 1) || (family == F_POLIVOKS && k == 3) || (family == F_KICKBASS && k == 5);
+	return (family == F_DUB && (k == 0 || k == 4)) || (family == F_MOOG && k == 4) || (family == F_DPO && k == 1) || (family == F_POLIVOKS && (k == 2 || k == 3)) || (family == F_SYRINX && k == 4) || (family == F_KICKBASS && k == 5);
 }
 /// What GEN plays there for the die `a`: the TAURUS' Osc B in unison, a fifth or an octave over oscillator A
 /// (taurus::oscBRatio = 1, 1.5, 2; its own middle is 6 semitones up); the others at their default, on the note
 /// (the TAURUS' Tune, the Model D's Osc3 Frq, the DPO's B Fine, the POLIVOKS' X-Mod, which sharpens generator 1,
 /// the Fall of KICKBASS' tail).
+/// (relecture) The SYRINX' Detune and the POLIVOKS' Tune 2 beat by 5 to 20 cents.
 inline float tunedDraw(int family, int k, float a) {
+	if (family == F_SYRINX)
+		return natOffset(family, k, std::cbrt((0.05f + 0.15f * a) / 10.f));  // semitones = 10 x Detune cubed (Syrinx.hpp)
+	if (family == F_POLIVOKS && k == 2)
+		return natOffset(family, k, 0.05f + 0.15f * a);
 	return family == F_DUB && k == 0 ? natOffset(family, k, a < 0.6f ? 0.1053f : (a < 0.75f ? 0.5597f : 0.8938f)) : 0.f;
+}
+/// (2026-12-26) The offset native `k` starts from: the TAURUS' Osc B never touched is in unison with
+/// oscillator A. Its slider has no place of the factory's, and the middle it was given is 6 semitones up:
+/// every TAURUS opened by the hand or by Browse was out of key. The Minitaur's middle is the unison: as it is.
+inline float natBase(int family, int k, const float* off) {
+	return family == F_DUB && k == 0 && off[0] == 0.f && off[5] == 0.f ? natOffset(F_DUB, 0, 0.1053f) : off[k];
 }
 /// (r2) GEN SOUND: the natives of a family drawn around its own values with
 /// `next()` (a die 0..1): a dial within a quarter of its travel either way,
@@ -491,7 +503,8 @@ inline void drawNatives(float* off, int family, Dice&& next) {
 		if (!n.draw)
 			continue;
 		float a = next(), b = next();
-		if (natTunes(family, k))
+		// (the SYRINX on a SYN wave: Detune is the sweep of the sync, it tunes nothing)
+		if (natTunes(family, k) && !(family == F_SYRINX && natValue(family, 3, off[3]) >= 3.5f))
 			off[k] = tunedDraw(family, k, a);
 		else if (n.stepped)
 			off[k] = a < 0.33f ? natOffset(family, k, n.lo + std::floor(b * (natSpan(n) + 0.999f))) : 0.f;
@@ -504,7 +517,10 @@ inline float natMutated(int family, int k, float off, float r, float amount) {
 	const NativeInfo& n = natInfo(family, k);
 	if (!n.draw || n.stepped || k >= natCount(family) || natTunes(family, k))
 		return off;
-	return clampf(off + r * 0.15f * clampf(amount, 0.f, 1.f), -1.f, 1.f);
+	const float span = n.hi - n.lo;
+	if (span <= 0.f)
+		return off;
+	return clampf(off + r * 0.15f * clampf(amount, 0.f, 1.f), std::max(-1.f, (n.lo - n.def) / span), std::min(1.f, (n.hi - n.def) / span));
 }
 /// As the display writes it.
 inline void natText(int family, int k, float v, char* out, size_t size) {
@@ -536,6 +552,8 @@ inline void natText(int family, int k, float v, char* out, size_t size) {
 		std::snprintf(out, size, "%d", static_cast<int>(std::lround(v)));
 	else if (n.hi - n.lo <= 0.06f)
 		std::snprintf(out, size, "%.2f%%", static_cast<double>(v * 100.f));
+	else if (n.semis)
+		std::snprintf(out, size, "%+.2fst", static_cast<double>(v));
 	else if (n.hi - n.lo > 10.f)
 		std::snprintf(out, size, "%.0f", static_cast<double>(v));
 	else

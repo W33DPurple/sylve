@@ -33,6 +33,7 @@ Ensuite : monter **Reso** petit à petit. S'arrêter juste avant que ça siffle 
 Ensuite : effacer encore une note. Est-ce mieux ?
 
 ## Bon à savoir
+- Une fois qu'il y a un son, **GEN** écrit une ligne et garde le son. Pour un nouveau son aussi : dans l'onglet **SEQ**, **Target** sur ALL (cliquer le mot ici : sa page s'ouvre).
 - **B>A** et **A>B** copient un son sur l'autre : changer B, puis glisser de A vers B.
 - Si le kick disparaît, effacer les notes qui tombent dessous, ou monter le recul dans **FX**.
 - RACINE suit toute seule les accords de CANOPÉE.

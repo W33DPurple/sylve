@@ -71,7 +71,7 @@ inline void takeParcel(Atelier& a, const Parcel& p) {
 	a.style = p.style;
 	a.family = p.family;
 	a.seed = p.seed;
-	a.recipeNow = recipeOf(p.style, p.seed);
+	a.recipeNow = recipeIn(p.style, p.family, p.seed);
 	std::string err;
 	if (!p.sample.empty() && p.sample != a.smp.path)
 		a.loadSampleHeld(p.sample, err, false);

@@ -188,6 +188,7 @@
 #include "Lines.hpp"
 #include "Patches.hpp"
 #include "../../core/Guide.hpp"
+#include "Speak.hpp"  // (2026-12-26) the notes of a GEN held until the sound speaks
 #include "FirstLevel.hpp"  // (lot2012 premiere) the level of a sound drawn, rendered off the audio thread
 #include "../onde/OndeSend.hpp"  // (lot2012 atelier2) the sounds ATELIER sends
 #include "../../core/StylePages.hpp"  // (v1 coherence) the rule of the pages of styles
@@ -224,9 +225,7 @@ constexpr theory::ChordFlavor kAllFlavors[8] = {
 	theory::ChordFlavor::Basic, theory::ChordFlavor::Seventh, theory::ChordFlavor::Ninth, theory::ChordFlavor::Sus,
 	theory::ChordFlavor::Wide, theory::ChordFlavor::Sparse, theory::ChordFlavor::Low, theory::ChordFlavor::High,
 };
-constexpr theory::ChordFlavor kRowFlavors[4] = {
-	theory::ChordFlavor::Basic, theory::ChordFlavor::Wide, theory::ChordFlavor::Seventh, theory::ChordFlavor::Ninth,
-};
+constexpr const theory::ChordFlavor (&kRowFlavors)[4] = theory::kChordRows;
 constexpr int kKeyRows = 4;
 constexpr int kRowDegrees = 3;
 constexpr int kChordNotes = 8;
@@ -686,7 +685,16 @@ constexpr int kDrawLaw9 = 9;
 constexpr int kDrawLaw11 = 11;
 /// (2026-12-25, moteurs 5) Law 12: the laws before, and the instruments added that day: the models added to RARITIES, EIGHTIES
 /// and WINDS (Host::genLaw), the factory sounds of BOWED and PLUCK after the fourteenth.
-constexpr int kDrawLaw12 = 12, kDrawLawLast = kDrawLaw12;
+constexpr int kDrawLaw12 = 12;
+/// (2026-12-26, lot 2612) Law 13: law 12, plus GRUNGE and PARTIALS among the instruments of EIGHTIES.
+constexpr int kDrawLaw13 = 13;
+/// (lot 7) Law 14: law 13, and GEN moves the common controls the CZ-101, the DX7 and the PS-3100 got then
+/// (commonNew) round a factory sound; DRAW draws them when Natives is at 0 (their own GEN draws the envelopes else).
+constexpr int kDrawLaw14 = 14;
+/// (corr3) Law 15: law 14, plus the six factory sounds of GRUNGE and PARTIALS, missing in the library until then.
+constexpr int kDrawLaw15 = 15, kDrawLawLast = kDrawLaw15;
+constexpr int soundsBefore15(int e) { return e == E_EIGHTY ? 20 : 1 << 15; }
+static_assert(kFactoryTags[E_EIGHTY].count == eighty::Engine::kFactoryCount, "EIGHTIES: a factory sound has no category (Library.hpp)");
 constexpr int soundsBefore12(int e) { return e == E_BOWED || e == E_PLUCK || e == E_RARE ? 14 : e == E_WINDS ? 10 : e == E_EIGHTY ? 15 : 1 << 15; }
 static_assert(WindsHost::kStyleWorld == GS_WORLD && GS_AFRO == GS_WORLD + 1, "WindsHost: the styles of the world");
 /// (corr2 melodie, M3, U36) Law 2: ONDE in two places in the 7 styles that name it, and
@@ -1093,7 +1101,7 @@ inline int enginePageTab(int e, const char* name) {
 		{E_RARE, "ADD 8BIT", S}, {E_RARE, "VOX HUM", S}, {E_RARE, "ENSEMBLE", S}, {E_RARE, "STYLO", S}, {E_RARE, "OPTI", S}, {E_RARE, "FILTER", F}, {E_RARE, "AMP", A}, {E_RARE, "MOD", M},
 		{E_SCANNED, "STRING", S}, {E_SCANNED, "MOTION", M}, {E_SCANNED, "AMP", A},  // (lot 2412 moteurs 3)
 		// (2026-12-25, moteurs 4) its first page has the name of the instrument MODEL gives
-		{E_EIGHTY, "LINEAR", S}, {E_EIGHTY, "HOUSE", S}, {E_EIGHTY, "HYBRID", S}, {E_EIGHTY, "MEMORY", S}, {E_EIGHTY, "WAVE SEQ", S}, {E_EIGHTY, "TRIDENT", S}, {E_EIGHTY, "OMNI", S},
+		{E_EIGHTY, "LINEAR", S}, {E_EIGHTY, "HOUSE", S}, {E_EIGHTY, "HYBRID", S}, {E_EIGHTY, "MEMORY", S}, {E_EIGHTY, "WAVE SEQ", S}, {E_EIGHTY, "TRIDENT", S}, {E_EIGHTY, "OMNI", S}, {E_EIGHTY, "GRUNGE", S}, {E_EIGHTY, "PARTIALS", S},
 		{E_EIGHTY, "FILTER", F}, {E_EIGHTY, "AMP", A}, {E_EIGHTY, "MOD", M},
 		// (2026-12-25, moteurs 5) the same
 		{E_DIGITAL, "FM DAC", S}, {E_DIGITAL, "TRACKER", S}, {E_DIGITAL, "RASP", S}, {E_DIGITAL, "BUZZER", S}, {E_DIGITAL, "WAVE RAM", S},
@@ -1104,6 +1112,11 @@ inline int enginePageTab(int e, const char* name) {
 	for (const Row& r : kRows)
 		if (r.e == e && !std::strcmp(r.name, name))
 			return r.tab;
+	// (lot 7) The envelopes CANOPEE brings behind AMPLI (EnvPages.hpp).
+	static const char* const kEnvelopes[] = {"AMP ENV", "FILTER ENV", "PITCH ENV", "MOD ENV", "SPECT ENV", "LAYER2 ENV", "OP RATES", "OP LEVELS"};
+	for (const char* n : kEnvelopes)
+		if (!std::strncmp(n, name, std::strlen(n)))  // "MOD ENV 3"
+			return A;
 	// A page of no row (the JP-8000 changes its pages with its waves): by its name.
 	auto has = [name](const char* w) { return std::strstr(name, w) != nullptr; };
 	if (has("FILT") || has("VCF"))
@@ -1119,17 +1132,61 @@ inline int enginePageTab(int e, const char* name) {
 	return -1;
 }
 
+/// (lot 7) The pages of map `m` of engine `e` dealt to the tabs, in their order:
+/// visit(k, tab, rank), k = 1.., rank = 0.. in that tab; "+" takes what no tab does.
+template <class Visit>
+inline void dealEnginePages(int e, const core::DeviceMap& m, Visit visit) {
+	int n[core::TAB_COUNT] = {};
+	for (int k = 1; k <= m.count && k < kMaxEnginePages; k++) {
+		int t = enginePageTab(e, m.pages[k - 1].name);
+		// (r1, D10) The engine's own effects (the JP-8000's EFFECTS) stay on
+		// "+" only: FX's last sub-page is SEND/DUCK with every engine.
+		if (t < 0 || t >= core::TAB_PLUS || t == core::TAB_FX || n[t] + kBasePages[t] >= kMaxEnginePages)
+			t = core::TAB_PLUS;  // (corr2 onde, O7) no tab took it: "+"
+		if (t == core::TAB_PLUS && n[t] + 1 >= kMaxEnginePages)
+			continue;
+		visit(k, t, n[t]);
+		n[t]++;
+	}
+}
+/// (lot 7) The engine page behind AMPLI's sub-page `sub` (1.. after the main one) of `h`, 0 = none; how many it has.
+inline int envPageAt(const Host& h, int sub) {
+	int at = 0;
+	dealEnginePages(h.engine, h.shownPages(), [&](int k, int tab, int rank) {
+		if (tab == core::TAB_AMPLI && rank == sub - 1)
+			at = k;
+	});
+	return at;
+}
+inline int envPageCount(const Host& h) {
+	int n = 0;
+	dealEnginePages(h.engine, h.shownPages(), [&](int, int tab, int) { n += tab == core::TAB_AMPLI ? 1 : 0; });
+	return n;
+}
+
 // Automation targets (Instrument::autoTarget): ids that stay in the patch.
 constexpr int kAutoCommon = 10000;    // + layer * 100 + slot
 constexpr int kAutoNative = 100000;   // + layer * 20000 + engine * 1000 + param
 // (fusion, 18/11) engine * 1000 under layer * 20000 held 20 engines: from 20 on
 // (WINDS, PIANO...) they go after the two layers, 140000-179999 (ids of before unchanged).
 constexpr int kAutoNativeLo = 20;
+// From 40 on (DIGITAL...): 180000 + layer * 10000 + (engine - 40) * 1000 + param, ten engines.
+constexpr int kAutoNativeHi = 40;
+static_assert(E_COUNT <= kAutoNativeHi + 10, "CANOPEE: more engines than automation ids");
 inline int autoNativeId(int l, int e, int p) {
+	if (e >= kAutoNativeHi)
+		return kAutoNative + 2 * kLayers * 20000 + l * 10000 + (e - kAutoNativeHi) * 1000 + p;
 	return e < kAutoNativeLo ? kAutoNative + l * 20000 + e * 1000 + p : kAutoNative + (kLayers + l) * 20000 + (e - kAutoNativeLo) * 1000 + p;
 }
 inline void autoNativeOf(int id, int& l, int& e, int& p) {
 	int r = id - kAutoNative;
+	if (r >= 2 * kLayers * 20000) {
+		r -= 2 * kLayers * 20000;
+		l = r / 10000;
+		e = kAutoNativeHi + r % 10000 / 1000;
+		p = r % 1000;
+		return;
+	}
 	bool hi = r >= kLayers * 20000;
 	if (hi)
 		r -= kLayers * 20000;
@@ -1459,11 +1516,18 @@ constexpr int editMachineRef(int k) { return kEditMachine + k; }
 /// (2026-11-04) PAS 3/3 CHAIN on the panel too (the chain of the scene
 /// playing): "+" one page further.
 // (2026-11-05) FX 4/5 SEND/DUCK and (son) FX 5/5 ECHO+RVB on the panel too: "+" two pages further.
-constexpr int kEditPlusPage = 19;  // (lot1512 ondebasse) + MACHINE 3/3  // (v1 coherence) FX + SENDS A-D
+// (lot 7) AMPLI has the envelopes of the engine too, after its main page, as on
+// the Push: "+" starts where they end, a cell says which page is behind it (EditCell::own).
 constexpr uint8_t kEditBasePages[core::TAB_PLUS] = {1, 1, 1, 6, 3, 3, 3};  // (lot1512 ondebasse) MACHINE 3/3 VOICES  // (v1 coherence) FX + SENDS A-D
 
 /// The editor's ref of a target of the ModTable (a control of UP or LO, the
 /// machine's), -1 = none (the sound edited "*" is not an element of the panel).
+/// (corr3) The cell of FX setting `fx` (Canopee::kFx*): the seventeen of before, the sends (SEND/DUCK
+/// for A and B), FOLD; -1 = no cell here (the layer's filter).
+constexpr int editFxCell(int fx) {
+	return fx < 0 ? -1 : fx < Canopee::kFxLockCount ? EL_FX + fx : fx <= Canopee::kFxSendB ? EL_SD + fx - Canopee::kFxSendA
+	       : fx <= Canopee::kFxSendD ? EL_SENDC + fx - Canopee::kFxSendC : fx <= Canopee::kFxFoldEnv ? EL_FOLD + fx - Canopee::kFxFold : -1;
+}
 inline int editRefOfMod(int ref) {
 	if (ref >= Canopee::kModMachineRef) {
 		switch (ref - Canopee::kModMachineRef) {
@@ -1483,12 +1547,8 @@ inline int editRefOfMod(int ref) {
 		return -1;
 	if (k < C_COUNT)
 		return editLayerRef(el, k);
-	if (Canopee::fxOfMk(k) == Canopee::kFxSendA || Canopee::fxOfMk(k) == Canopee::kFxSendB)  // (final) the cells of SEND/DUCK
-		return editLayerRef(el, EL_SD + Canopee::fxOfMk(k) - Canopee::kFxSendA);
-	if (Canopee::fxOfMk(k) >= Canopee::kFxFold && Canopee::fxOfMk(k) <= Canopee::kFxFoldEnv)  // (lot1512 son, 1) the cells of FOLD
-		return editLayerRef(el, EL_FOLD + Canopee::fxOfMk(k) - Canopee::kFxFold);
 	if (Canopee::fxOfMk(k) >= 0)
-		return editLayerRef(el, EL_FX + Canopee::fxOfMk(k));
+		return editFxCell(Canopee::fxOfMk(k)) < 0 ? -1 : editLayerRef(el, editFxCell(Canopee::fxOfMk(k)));
 	if (k == Canopee::MK_OCTAVE)
 		return editLayerRef(el, EL_OCTAVE);
 	if (k == Canopee::MK_SEMI)
@@ -1541,7 +1601,7 @@ inline int editNativeParam(const Host& h, int sub, int enc, const core::DeviceCo
 	int p = -1;
 	if (sub <= 0)
 		p = h.firstParam(enc);
-	else if (const core::DeviceControl* d = h.pages().control(sub, enc)) {
+	else if (const core::DeviceControl* d = h.shownPages().control(sub, enc)) {
 		p = h.pageParam(d->param);
 		if (dc)
 			*dc = d;
@@ -1564,7 +1624,7 @@ inline uint32_t editorKey(const Canopee* c, const int* engine, int shown) {
 		if (!c)
 			continue;
 		const Host& host = c->hostOf(c->sonLayer(l), e);  // the element is SON 1 / SON 2
-		int pages = host.pages().count;
+		int pages = host.shownPages().count;
 		for (int sub = 0; sub <= pages && sub < kMaxEnginePages; sub++)
 			for (int enc = 0; enc < push::kEncoders; enc++)
 				h = (h ^ static_cast<uint32_t>(editNativeParam(host, sub, enc) + 2)) * 16777619u;
@@ -1590,8 +1650,10 @@ inline void editorBuild(core::EditorTable& t, core::TabSet& tabs, const Canopee*
 	for (int l = 0; l < kLayers; l++)
 		eng[l] = engine[l] < 0 || engine[l] >= E_COUNT ? 0 : engine[l];
 	shown = shown == kLower ? kLower : kUpper;
-	int plus = c ? 1 + c->hostOf(c->sonLayer(shown), eng[shown]).pages().count : 1;
-	tabs = core::TabSet{{kEditBasePages[0], kEditBasePages[1], kEditBasePages[2], kEditBasePages[3], kEditBasePages[4], kEditBasePages[5],
+	int plus = c ? 1 + c->hostOf(c->sonLayer(shown), eng[shown]).shownPages().count : 1;
+	// (lot 7) AMPLI: its main page, then every envelope of the engine, in the Push's order.
+	const int envs = c ? envPageCount(c->hostOf(c->sonLayer(shown), eng[shown])) : 0;
+	tabs = core::TabSet{{kEditBasePages[0], kEditBasePages[1], static_cast<uint8_t>(kEditBasePages[2] + envs), kEditBasePages[3], kEditBasePages[4], kEditBasePages[5],
 	                     kEditBasePages[6], static_cast<uint8_t>(plus > kMaxEnginePages ? kMaxEnginePages : plus)},
 	                    "ENGINE"};
 	static const LayerSettings kLayer0;
@@ -1600,6 +1662,13 @@ inline void editorBuild(core::EditorTable& t, core::TabSet& tabs, const Canopee*
 		const bool masterOut = c && c->masterOut;  // (corr2 melodie, M11) a new module: the output's gain
 		if (tab == core::TAB_MACHINE && sub == 0 && enc == 0 && !masterOut)
 			enc = 7;  // (corr surface, B6) Master = the Level of encoder 8
+		const Host* h = c ? &c->hostOf(c->sonLayer(el), eng[el]) : nullptr;  // the element is SON 1 / SON 2
+		if (tab == core::TAB_AMPLI && sub > 0) {  // (lot 7) a page of the engine
+			sub = h ? envPageAt(*h, sub) : 0;
+			if (sub <= 0)
+				return false;
+			tab = core::TAB_PLUS;
+		}
 		const char* pre = kModElements[el];
 		char key[24];
 		auto own = [&](int k, const char* keyName, const char* name, float lo, float hi, bool stepped, float def) {
@@ -1653,7 +1722,6 @@ inline void editorBuild(core::EditorTable& t, core::TabSet& tabs, const Canopee*
 				return true;
 			}
 		}
-		const Host* h = c ? &c->hostOf(c->sonLayer(el), eng[el]) : nullptr;  // the element is SON 1 / SON 2
 		switch (tab) {
 			case core::TAB_FX: {  // (2026-11-05) FX 4/4 SEND/DUCK
 				if (sub == kFxSendsSub) {  // (v6) SENDS A-D: the sound's four sends to Core's buses
@@ -1804,6 +1872,7 @@ inline void editorBuild(core::EditorTable& t, core::TabSet& tabs, const Canopee*
 				bool stepped = h->stepped(p) || (dc && (dc->kind == core::DEV_SWITCH || dc->kind == core::DEV_NUMBER));
 				cell.t.set(key, pre, name, editNativeRef(el, p), h->lo[p], h->hi[p], stepped);
 				cell.def = engineFacts(eng[el]).def[p];
+				cell.own = static_cast<int16_t>(sub);  // (lot 7)
 				if (stepped && cell.positions() > 24)
 					cell.kind = core::EK_KNOB;  // a long number: turned, not listed
 				return true;
@@ -1821,9 +1890,19 @@ inline void editorBuild(core::EditorTable& t, core::TabSet& tabs, const Canopee*
 	// "+": the engine's tag, then the names of its pages, as the Push says them.
 	for (int sub = 0; sub < tabs.pages[core::TAB_PLUS]; sub++) {
 		char title[16];
-		const char* name = sub == 0 || !c ? (c ? c->sonInfo(shown).tag : kEngines[eng[shown]].tag) : c->hostOf(c->sonLayer(shown), eng[shown]).pages().pages[sub - 1].name;
-		std::snprintf(title, sizeof(title), "+%d/%d %s", sub + 1, static_cast<int>(tabs.pages[core::TAB_PLUS]), name);
+		char name[16];
+		std::snprintf(name, sizeof(name), "%s", c ? c->sonInfo(shown).tag : kEngines[eng[shown]].tag);
+		if (sub > 0 && c)
+			c->hostOf(c->sonLayer(shown), eng[shown]).pageTitle(sub, name, sizeof(name));  // (lot 7) "OP3 RATES"
+		std::snprintf(title, sizeof(title), "+%d/%d %.10s", sub + 1, static_cast<int>(tabs.pages[core::TAB_PLUS]), name);
 		t.setPage(tabs.page(core::TAB_PLUS, sub), core::EP_CELLS, title);
+	}
+	for (int sub = 1; c && sub < tabs.pages[core::TAB_AMPLI]; sub++) {  // (lot 7) "AMP ENV", "FILTER ENV", "DCA1 ST1-3"
+		const Host& h = c->hostOf(c->sonLayer(shown), eng[shown]);
+		char name[16], title[24];
+		h.pageTitle(envPageAt(h, sub), name, sizeof(name));
+		std::snprintf(title, sizeof(title), "%s %d/%d %.10s", core::kTabNames[core::TAB_AMPLI], sub + 1, static_cast<int>(tabs.pages[core::TAB_AMPLI]), name);
+		t.setPage(tabs.page(core::TAB_AMPLI, sub), core::EP_CELLS, title);
 	}
 	for (int l = 0; l < kLayers; l++) {
 		t.addView(core::EV_FILTER, tabs.page(core::TAB_FILTRE), l, "FILTER", editLayerRef(l, C_CUTOFF), editLayerRef(l, C_RESO),
@@ -1905,9 +1984,9 @@ struct StepView {
 /// (Surface::publishSeq): atomics only, read by the UI thread.
 struct SeqShown {
 	// count (3 bits) | tie << 3 | accent << 4 | slide << 5 | locks << 6 (4) |
-	// vel << 10 (7) | prob << 17 (7) | cond << 24 (4) | ratch << 28 (3)
+	// vel << 10 (7) | prob << 17 (7) | ratch << 28 (3)
 	std::atomic<uint32_t> look[Seq::kSteps];
-	// gate (7) | (micro + 12) << 7 (5)
+	// gate (7) | (micro + 12) << 7 (5) | cond << 12 (6)
 	std::atomic<uint32_t> more[Seq::kSteps];
 	// six notes, a byte each (0xFF = none)
 	std::atomic<uint64_t> notes[Seq::kSteps];
@@ -1915,6 +1994,7 @@ struct SeqShown {
 	std::atomic<float> lockValue[Seq::kSteps][StepLocks::kMax];
 	std::atomic<int> at{-1}, length{16}, cursor{0}, rate{3}, held{-1}, octave{0}, scaleSize{7};
 	std::atomic<int> page{0};  // (2026-11-19, MIX) the page of 32 steps the Push shows
+	std::atomic<int> line{0};  // (corr3) the line shown (lineNow) | the lines there are << 2 (a bit each, 0: only one)
 	std::atomic<int> pen[Seq::kNotes];
 	std::atomic<float> gate{0.6f};
 	std::atomic<bool> playing{false}, record{false}, running{false}, canUndo{false}, canRedo{false};
@@ -1937,9 +2017,9 @@ struct SeqShown {
 		const std::memory_order r = std::memory_order_relaxed;
 		uint32_t lk = static_cast<uint32_t>(s.count & 7) | (s.tie ? 1u << 3 : 0u) | (s.accent ? 1u << 4 : 0u) | (s.slide ? 1u << 5 : 0u) |
 		              static_cast<uint32_t>(s.locks.count() & 15) << 6 | static_cast<uint32_t>(s.vel & 127) << 10 |
-		              static_cast<uint32_t>(s.prob & 127) << 17 | static_cast<uint32_t>(s.cond & 15) << 24 | static_cast<uint32_t>(s.ratch & 7) << 28;
+		              static_cast<uint32_t>(s.prob & 127) << 17 | static_cast<uint32_t>(s.ratch & 7) << 28;
 		look[i].store(lk, r);
-		more[i].store(static_cast<uint32_t>(s.gate & 127) | static_cast<uint32_t>((s.micro + Seq::kMicroMax) & 31) << 7, r);
+		more[i].store(static_cast<uint32_t>(s.gate & 127) | static_cast<uint32_t>((s.micro + Seq::kMicroMax) & 31) << 7 | static_cast<uint32_t>(s.cond & 63) << 12, r);
 		uint64_t n = ~0ull;
 		for (int k = 0; k < s.count && k < Seq::kNotes; k++) {
 			n &= ~(0xFFull << (8 * k));
@@ -1966,7 +2046,7 @@ struct SeqShown {
 		v.locks = static_cast<int>((lk >> 6) & 15);
 		v.vel = static_cast<int>((lk >> 10) & 127);
 		v.prob = static_cast<int>((lk >> 17) & 127);
-		v.cond = static_cast<int>((lk >> 24) & 15);
+		v.cond = static_cast<int>((mo >> 12) & 63);
 		v.ratch = static_cast<int>((lk >> 28) & 7);
 		v.gate = static_cast<int>(mo & 127);
 		v.micro = static_cast<int>((mo >> 7) & 31) - Seq::kMicroMax;
@@ -2019,6 +2099,7 @@ enum PanelOp : uint8_t {
 	PO_SCENE_COPY,   // Duplicate + scene `a`: the scene playing copied there
 	PO_SCENE_CLEAR,  // Delete + scene `a`
 	PO_SCENE_CHAIN,  // (2026-11-04) scene `a` chains to scene `b` (the same again: off; -1: no chain)
+	PO_LINE,         // (corr3) the line `a` edited: 0 S1's sequence, 1 its MELODY, 2 S2's (lineNow)
 };
 struct PanelEdit {
 	uint8_t op = PO_TAP;
@@ -2043,6 +2124,9 @@ struct Surface {
 	mutable uint8_t engCount[core::TAB_COUNT] = {};
 	mutable const core::DevicePage* engPagesOf = nullptr;  // the pages they were sorted from
 	mutable int engPagesCount = -1;
+	mutable int engPagesE = -1;  // (lot 7) of which engine
+	mutable const core::DevicePage* panelEnvOf = nullptr;  // (lot 7) panelEnvPages
+	mutable int panelEnvN = 0;
 	// (corr2 onde, O7, T2 / B7, contract 7) "+" keeps only what has no other place:
 	// the engine's first page, then its pages no tab took (the JP-8000's EFFECTS...).
 	// Before: "+" showed every page of the engine again (ONDE 54 pages, 16 twice).
@@ -2132,6 +2216,7 @@ struct Surface {
 	// The pads.
 	int8_t padNotes[push::kPadCount][kChordNotes];
 	bool padDown[push::kPadCount] = {};
+	push::NotePlaces places;  // (clavier) the pads that hold a note of a MIDI keyboard
 	uint8_t refs[128] = {};
 	bool latchedNote[128] = {};
 	bool latch = false;
@@ -2265,6 +2350,8 @@ struct Surface {
 	bool muteHeld = false, soloHeld = false;  // Mute / Solo held (Push Core forwards them): + Track's row
 	bool fillByAccent = false, fillByRow = false;  // FILL held: Shift + Accent, Note's 8th button
 	int pendingEngine = -1;   // SOURCE, Engine turned: shown, loaded when the encoder is let go
+	int pendingScene = -1;    // (corr3) ... for this scene: another came, it is dropped
+	bool shiftNow = false;    // (corr3) Shift as the last event had it (autoTarget: the second set of Track)
 	float pendingLeft = 0.f;  // ... or after this long without a turn
 	static constexpr float kEngineWait = 0.6f;
 	int splitLearn = 0;       // a finger on MACHINE Split (1) / VelSplit (2): a key played sets it
@@ -2340,6 +2427,20 @@ struct Surface {
 			c.hand[i] = c.scenes[i];
 		}
 	}
+	/// The empty sound of this machine. (v3 POLLEN / SOURCE) Empty too, but the engines waiting are
+	/// theirs (POLLEN: GRAINS twice; SOURCE: the VP-330, then CHOIR) and the pads are KEYS+GEST:
+	/// Device > SOURCE, Browse or GEN turn SON 1 on in its engine.
+	Sound startSound() const {
+		Sound s = c.emptySound();
+		if (variant == VAR_CANOPEE)
+			return s;
+		const int home[2] = {variant == VAR_POLLEN ? E_GRAINS : E_VOCODER, variant == VAR_POLLEN ? E_GRAINS : E_CHOIR};
+		for (int l = 0; l < kLayers; l++) {
+			s.a[l].engine = home[l];
+			std::memcpy(s.a[l].v, c.opening[home[l]], sizeof(s.a[l].v));
+		}
+		return s;
+	}
 	/// (2026-11-05, the charter § live 9) A new CANOPEE (the module added,
 	/// Initialize): no sound (both off, emptySound), no scene, no step, no
 	/// arpeggio, nothing chained; the display says how to fill it. No entry of
@@ -2347,22 +2448,11 @@ struct Surface {
 	void startEmpty() {
 		c.allNotesOff();
 		c.stopGlides();
+		c.loadSound(startSound(), "empty");
 		if (variant != VAR_CANOPEE) {
-			// (v3 POLLEN / SOURCE) Empty too, but the engines waiting are theirs
-			// (POLLEN: GRAINS twice; SOURCE: the VP-330, then CHOIR) and the pads
-			// are KEYS+GEST: Device > SOURCE, Browse or GEN turn SON 1 on in its engine.
-			Sound s = c.emptySound();
-			const int home[2] = {variant == VAR_POLLEN ? E_GRAINS : E_VOCODER, variant == VAR_POLLEN ? E_GRAINS : E_CHOIR};
-			for (int l = 0; l < kLayers; l++) {
-				s.a[l].engine = home[l];
-				std::memcpy(s.a[l].v, c.opening[home[l]], sizeof(s.a[l].v));
-			}
-			c.loadSound(s, "empty");
 			layout = PL_GESTES;
 			gestHeld = gestKept = 0;
 		}
-		else
-			c.loadSound(c.emptySound(), "empty");
 		for (int i = 0; i < Canopee::kScenes; i++) {
 			c.scenes[i].used = false;
 			c.hand[i].used = false;
@@ -2391,6 +2481,10 @@ struct Surface {
 			soundIndex[l] = -1;
 		}
 		c.solo = -1;
+		c.loMute = false;
+		mutePend[0] = mutePend[1] = -1;
+		soloPend = kNoSoloPend;
+		seqPend = false;
 		c.setArp(false);
 		c.arp.latch = false;
 		c.morphTarget = c.morph = 0.f;
@@ -2462,22 +2556,20 @@ struct Surface {
 	/// name gives it (enginePageTab). The tab and sub-page shown stay where they
 	/// are when the counts change (another engine): the flat page follows.
 	void refreshTabs() const {
-		const core::DeviceMap& m = edited().pages();
+		const core::DeviceMap& m = edited().shownPages();  // (lot 7) every envelope behind AMPLI
 		int shownTab = tabs.tabOf(devPage), shownSub = tabs.subOf(devPage);
-		if (m.pages != engPagesOf || m.count != engPagesCount) {
+		if (m.pages != engPagesOf || m.count != engPagesCount || edited().engine != engPagesE) {
 			engPagesOf = m.pages;
 			engPagesCount = m.count;
+			engPagesE = edited().engine;
 			std::memset(engCount, 0, sizeof(engCount));
 			plusCount = 0;
-			for (int k = 1; k <= m.count && k < kMaxEnginePages; k++) {
-				int t = enginePageTab(edited().engine, m.pages[k - 1].name);
-				// (r1, D10) The engine's own effects (the JP-8000's EFFECTS) stay on
-				// "+" only: FX's last sub-page is SEND/DUCK with every engine.
-				if (t >= 0 && t < core::TAB_PLUS && t != core::TAB_FX && engCount[t] + kBasePages[t] < kMaxEnginePages)
+			dealEnginePages(engPagesE, m, [&](int k, int t, int) {
+				if (t == core::TAB_PLUS)
+					plusPage[plusCount++] = static_cast<int8_t>(k);
+				else
 					engPage[t][engCount[t]++] = static_cast<int8_t>(k);
-				else if (plusCount + 1 < kMaxEnginePages)
-					plusPage[plusCount++] = static_cast<int8_t>(k);  // (corr2 onde, O7) no tab took it: "+"
-			}
+			});
 		}
 		core::TabSet was = tabs;
 		// (2026-11-05) Tab 8 is named after the engine edited ("+JUNO", "+DX7").
@@ -2507,25 +2599,42 @@ struct Surface {
 		// The pages of the engine the patch edits (its sound may not be loaded yet:
 		// `engineNow`), dealt as refreshTabs deals them.
 		const int e = engineNow >= 0 && engineNow < E_COUNT ? engineNow : edited().engine;
-		const core::DeviceMap& m = c.hostOf(c.focus, e).pages();
-		uint8_t count[core::TAB_COUNT] = {};
-		int plus = 0;
-		for (int k = 1; k <= m.count && k < kMaxEnginePages; k++) {
-			int t = enginePageTab(e, m.pages[k - 1].name);
-			if (t >= 0 && t < core::TAB_PLUS && t != core::TAB_FX && count[t] + kBasePages[t] < kMaxEnginePages) {
-				if (k == sub) {
-					tab = t;
-					return kBasePages[t] + count[t];
-				}
-				count[t]++;
-			}
-			else if (plus + 1 < kMaxEnginePages) {
-				plus++;
-				if (k == sub)
-					return plus;
-			}
-		}
-		return 0;
+		const Host& h = c.hostOf(c.focus, e);
+		const int want = canopee::shownFromOwn(h, sub);  // (lot 7) the page that has now what it had
+		int found = 0;
+		dealEnginePages(e, h.shownPages(), [&](int k, int t, int rank) {
+			if (k != want)
+				return;
+			tab = t;
+			found = t == core::TAB_PLUS ? 1 + rank : kBasePages[t] + rank;
+		});
+		return found;
+	}
+	/// (lot 7) A tab and sub-page of a patch saved before the envelopes were behind
+	/// AMPLI ("plusPages": 2): the page of the engine it showed, where it is now.
+	int engineSubFromBefore(int sub, int& tab, int engineNow = -1) const {
+		if (tab < 0 || tab >= core::TAB_COUNT || tab == core::TAB_FX)
+			return sub;
+		const int base = tab == core::TAB_PLUS ? 1 : kBasePages[tab];
+		if (sub < base)
+			return sub;
+		const int e = engineNow >= 0 && engineNow < E_COUNT ? engineNow : edited().engine;
+		const Host& h = c.hostOf(c.focus, e);
+		int was = 0, hadThere = 0;
+		dealEnginePages(e, h.pages(), [&](int k, int t, int rank) {
+			if (t != tab)
+				return;
+			hadThere++;
+			if (rank == sub - base)
+				was = k;
+		});
+		if (was > 0)
+			return plusSubFromBefore(was, tab, e);
+		if (tab != core::TAB_FILTRE)
+			return sub;
+		int hasNow = 0;  // the layer's filter, after the engine's pages of FILTRE
+		dealEnginePages(e, h.shownPages(), [&](int, int t, int) { hasNow += t == core::TAB_FILTRE ? 1 : 0; });
+		return sub - hadThere + hasNow;
 	}
 	bool paged() const { return devPage > 0; }
 	int tabShown() const { return tabs.tabOf(devPage); }
@@ -2601,11 +2710,9 @@ struct Surface {
 	/// (lot2012 filtres2) FILTRE's common page of an engine with no filter of its own (DX7,
 	/// CZ-101...): Cutoff and Reso turn the layer's filter while its MODEL is not OFF.
 	int lfRedirect(int i) const {
-		if (!paged() || tabShown() != core::TAB_FILTRE || baseSub() != 0 || i < 0 || i > 1 || commonMapped(engine(), C_CUTOFF + i))
+		if (!paged() || tabShown() != core::TAB_FILTRE || baseSub() != 0 || i < 0 || i > 1)
 			return -1;
-		if (core::ownFilterModel(c.sound.layer[c.focus].lfModel) == 0)
-			return -1;
-		return i == 0 ? Canopee::kFxLfCut : Canopee::kFxLfReso;
+		return lfSlot(c.focus, C_CUTOFF + i);
 	}
 	/// (lot2012 filtres2) The FX setting encoder `i` of FILTRE turns (its last page, or a redirect), -1 = none.
 	int filtreFx(int i) const { return lfPage() ? fxAt(i) : lfRedirect(i); }
@@ -2715,22 +2822,29 @@ struct Surface {
 	int skipEmpty(int page) const { return emptyBase(page) ? page + 1 : page; }
 	/// (2026-11-05) The name of the next page of the tab shown, when a common
 	/// page has the engine's own after it ("> HPF+VCF"), "" = none.
-	const char* nextEnginePage() const {
+	bool nextEnginePage(char* buf, size_t size) const {
 		int t = tabShown(), sub = subShown();
+		buf[0] = 0;
 		if (!paged() || t < 0 || t >= core::TAB_PLUS || sub != 0 || engCount[t] == 0)
-			return "";
-		int k = engPage[t][0];
-		const core::DeviceMap& m = edited().pages();
-		return k >= 1 && k <= m.count ? m.pages[k - 1].name : "";
+			return false;
+		nativeName(engPage[t][0], buf, size);
+		return buf[0] != 0;
 	}
 	/// The name of page `p` of the engine edited: its first page is its tag.
 	void nativeName(int p, char* buf, size_t size) const {
 		if (p <= 0)
 			std::snprintf(buf, size, "%s", instrument().tag);
-		else if (p - 1 < edited().pages().count)
-			std::snprintf(buf, size, "%s", edited().pages().pages[p - 1].name);
-		else if (size)
-			buf[0] = 0;
+		else
+			edited().pageTitle(p, buf, size);  // (lot 7) "OP3 RATES", "DCA1 ST1-3"; "" = none
+	}
+	/// (lot 7) Encoder `i` turns the VIEW of the engine's page shown (the operator, the envelope), no setting of the sound.
+	bool viewTurned(int i) const { return edited().viewParam() >= 0 && pageTab() == core::TAB_PLUS && nativeParam(i) == edited().viewParam(); }
+	/// What the view says once turned ("LINE 2 is silent"); nothing otherwise.
+	void viewSay() {
+		char msg[40];
+		edited().viewHint(msg, sizeof(msg));
+		if (msg[0])
+			say(msg);
 	}
 	/// (ergo) INIT (Delete + Browse): Canopee::soundInit, its routes off; what still moves it said.
 	void soundInit() {
@@ -2911,7 +3025,8 @@ struct Surface {
 			return !(layout == PL_GESTES && row == push::kPadRows - 1);  // (v3) the gestures' row
 		return mode == M_STEP && row < kKeyRows;
 	}
-	void playPad(int row, int col, int vel, const Context& ctx, int64_t tick) {
+	/// `note`: (clavier) a MIDI keyboard's own note (MIDI, 60 = C4), the pad only its place.
+	void playPad(int row, int col, int vel, const Context& ctx, int64_t tick, int note = -1) {
 		int index = row * push::kPadCols + col;
 		if (padDown[index])
 			return;
@@ -2919,7 +3034,12 @@ struct Surface {
 			releaseLatched(ctx);
 		bool first = !anyPadDown();
 		int8_t* notes = padNotes[index];
-		notesOf(row, col, ctx, notes);
+		if (note >= 0) {
+			std::fill(notes, notes + kChordNotes, int8_t(-1));
+			notes[0] = static_cast<int8_t>(note);
+		}
+		else
+			notesOf(row, col, ctx, notes);
 		padDown[index] = true;
 		// (2026-11-05) A finger on MACHINE Split / VelSplit: the key shows the point.
 		if (splitLearn == 1 && notes[0] >= 0) {
@@ -3004,6 +3124,7 @@ struct Surface {
 	void onEvent(const push::PushEvent& e, const Context& ctx, int64_t tick = 0) {
 		using T = push::PushEvent::Type;
 		guide.onEvent(e, ctx.shift);
+		shiftNow = ctx.shift;
 		moodFrom(ctx);
 		c.recStepOk = mode == M_STEP;  // (lot 2012, record) clock stopped: only Clip step-records
 		// (2026-11-04) STEP REC: Delete alone = a rest, Duplicate alone = a tie.
@@ -3011,8 +3132,18 @@ struct Surface {
 		if (tap >= 0 && stepRecording(ctx))
 			stepRow(tap, ctx);
 		switch (e.type) {
-			case T::PadDown: padDownEvent(e.row, e.col, e.value, ctx, tick); break;
-			case T::PadUp: padUpEvent(e.row, e.col, ctx); break;
+			case T::PadDown:
+				if (places.mine(e))
+					playPad(e.row, e.col, e.value, ctx, tick, e.note);  // (clavier) whatever the pads show
+				else
+					padDownEvent(e.row, e.col, e.value, ctx, tick);
+				break;
+			case T::PadUp:
+				if (places.mine(e))
+					releasePad(e.row, e.col, ctx);
+				else
+					padUpEvent(e.row, e.col, ctx);
+				break;
 			case T::PadPressure: padPressure(e.row, e.col, e.value); break;
 			case T::ChannelPressure: c.setChannelPressure(anyPadDown() ? static_cast<float>(e.value) / 127.f : 0.f); break;
 			case T::StripTouch:
@@ -3111,6 +3242,7 @@ struct Surface {
 				}
 				if (e.down) {
 					char msg[64];
+					pendingEngine = -1;  // (corr3) an engine turned and not loaded yet: dropped
 					c.undoPress(ctx.shift, msg, sizeof(msg));  // Shift + Undo = redo
 					if (!latch)
 						releaseLatched(ctx);  // (jeu) LATCH taken back
@@ -3232,7 +3364,7 @@ struct Surface {
 	/// that played plays always, one that did not is emptied (its locks kept).
 	/// FILL and FIRST stay. One entry of Undo. Returns the steps written.
 	int freezeDice() {
-		Seq& q = c.seq;
+		Seq& q = line();  // (corr3) the line Clip shows (S1's chords, its MELODY, S2's)
 		int n = 0;
 		for (int i = 0; i < Seq::kSteps; i++) {
 			bool plays = false;
@@ -3263,7 +3395,7 @@ struct Surface {
 		q.diceMemo.clear();
 		std::memset(q.lockSeen, 0, sizeof(q.lockSeen));  // (lot 1512, verrous)
 		char msg[40];
-		std::snprintf(msg, sizeof(msg), "BAKE: %d steps written", n);
+		std::snprintf(msg, sizeof(msg), "BAKE%s: %d steps written", !lineArrows() ? "" : lineNow() == 2 ? " S2" : lineNow() == 1 ? " S1 MEL" : " S1", n);
 		say(msg);
 		return n;
 	}
@@ -3419,6 +3551,97 @@ struct Surface {
 		}
 		c.seq.playing = true;
 	}
+	/// (2026-12-26) Seconds before the sounds that play a line are heard, a key down: the
+	/// quicker one's (a chord of two sounds is heard as soon as one speaks). `lower`: LOWER's
+	/// own line; `apart`: LOWER has one (the others are UPPER's alone).
+	float speakOf(const Sound& snd, bool lower, bool apart) const {
+		float best = -1.f;
+		for (int l = 0; l < kLayers; l++) {
+			const int e = snd.a[l].engine;
+			if (e < 0 || e >= E_COUNT || !snd.layer[l].on || (apart && (l == kLower) != lower))
+				continue;
+			const Slot& slot = kCommon[e].slot[C_ATTACK];
+			float n = 0.f;
+			if (slot.count > 0) {
+				const Host& h = c.hostOf(l, e);
+				const int p = slot.t[0].param;
+				n = h.hi[p] > h.lo[p] ? (snd.a[l].v[p] - h.lo[p]) / (h.hi[p] - h.lo[p]) : 0.f;
+				if (slot.t[0].invert)
+					n = 1.f - n;
+			}
+			const float t = speakSeconds(e, n);
+			if (best < 0.f || t < best)
+				best = t;
+		}
+		return best < 0.f ? 0.f : best;
+	}
+	/// The machines whose GEN holds its notes until the sound speaks and keeps its level.
+	bool holdsNotes() const {
+		switch (variant) {
+			// CANOPEE: 5 GEN of notes in 45 came out more than 10 dB under the sound
+			// they had kept, its flutes and its wavetables mostly.
+			case VAR_CANOPEE:
+				return true;
+			// SOURCE: 30 GEN of notes measured, none more than 2 dB under the sound:
+			// its lines stay as the style has them.
+			case VAR_SOURCE:
+				return false;
+			// POLLEN: the clouds of AMBIENT and PSYCHILL, and every STRETCH, an
+			// Attack of 45 to 80 %, take 40 to 630 ms to open.
+			// The same lines as CANOPEE are played on them.
+			case VAR_POLLEN:
+				return true;
+			default:
+				return false;
+		}
+	}
+	/// The notes just written last until the sound speaks (Speak.hpp). POLLEN holds
+	/// them less, a quarter of a step always left before the next: a rhythm stays one.
+	void holdLine(Seq::Step* s, int len, int rate, const Sound& snd, bool lower, bool apart) {
+		if (!holdsNotes())
+			return;
+		const bool pulsed = variant != VAR_CANOPEE;
+		const float bpm = c.bpm > 20.f ? c.bpm : 120.f;
+		const float stepSeconds = static_cast<float>(kRateTicks[rate < 0 ? 0 : (rate >= kRates ? kRates - 1 : rate)]) * 60.f / (bpm * 24.f);
+		holdToSpeak(s, len, stepSeconds, (pulsed ? kSpeakHoldPulsed : kSpeakHold) * speakOf(snd, lower, apart), pulsed ? 0.25f : 0.f);
+	}
+	/// The lines genLines just wrote (its own `lowerOnly`), on the sound they are for: the one
+	/// kept, or the one drawn after them.
+	void holdLines(bool lowerOnly) {
+		const bool apart = c.lines.duo(), melOnly = c.editsMel() && !lowerOnly && !genWhole_;
+		if (!melOnly && (!lowerOnly || !apart))
+			holdLine(c.seq.step, c.seq.len(), c.seq.rate, c.sound, false, apart);
+		if (c.melTwo() && (!lowerOnly || melOnly))
+			holdLine(c.seqMel.step, c.seqMel.len(), c.seq.rate, c.sound, false, apart);
+		if (apart && !melOnly)
+			holdLine(c.seqLo.step, c.seqLo.len(), c.seq.rate, c.sound, true, true);
+	}
+	/// (2026-12-26) A GEN that keeps the sound: the measure still running listens to the new
+	/// notes alone, and may bring the trim down, not over what it was (it took the gaps of the
+	/// new line for the sound: +19 dB when the GEN came 3 s after the sound, nothing at 24 s).
+	/// Several GEN in a row: the level of before the first. A match that has heard nothing yet
+	/// (a sound this GEN has just drawn, the clock stopped) hears the new notes only: left alone.
+	/// Under a CLIP of GEN the match goes on, as before.
+	void levelKept(bool lowerOnly) {
+		if (!holdsNotes())
+			return;
+		for (int l = 0; l < kLayers; l++) {
+			if (lowerOnly && c.lines.duo() && l != kLower)
+				continue;
+			Layer& L = c.layer[l];
+			if (L.clipLift || !(L.match.active || L.look.active) || (L.match.active && L.match.blocks <= L.firstSeed))
+				continue;
+			if (!(L.roof > 0.f))
+				L.roof = c.sound.layer[l].trim;
+			if (L.match.active) {
+				L.match.again();
+				L.firstSeed = 0;
+				L.firstFast = false;
+			}
+			else
+				L.look.again();
+		}
+	}
 	/// (lot 0812C, genrack) The rack's GEN into scene `p` that does not play
 	/// (Session, the scene held): new chords (and LOWER's line) of style
 	/// `style` (-1 its own; it stays chosen, as Shift + New + a pad) written
@@ -3490,9 +3713,15 @@ struct Surface {
 		}
 		if (sc.lines.up == UP_BOTH) {  // (lot1512 liste) the scene's MELODY over its chords
 			genMelodyOverM(*moodScale, moodRoot, st, genSeed ^ 0x3E1Du, amount, sc.steps, len, mutOut, sub);
+			libertySteps(*moodScale, moodRoot, mutOut, len, core::libertyDose(genLiberty, st == GS_FREE), genSeed ^ 0x20u);  // (corr3) as genLines
 			put(sc.melSteps, mutOut);
 			sc.melLength = len;
+			holdLine(sc.melSteps, len, rate, sc.sound, false, sc.lines.duo());
 		}
+		// (2026-12-26) after the lines that answer the chords: they read them as written
+		holdLine(sc.steps, len, rate, sc.sound, false, sc.lines.duo());
+		if (sc.lines.duo())
+			holdLine(sc.loSteps, len, rate, sc.sound, true, true);
 		genSeed = genSeed * 1664525u + 1013904223u;
 		sc.keyRoot = c.keyRoot;
 		sc.keyMood = c.keyMood;
@@ -3546,6 +3775,21 @@ struct Surface {
 		genNewTarget(style, lower);
 		genTarget = savedTarget;
 	}
+	/// (souris) An example of the help: what the first GEN of an empty CANOPEE does (chords and a sound
+	/// drawn), whatever was in the machine: its sound, its lines and its arpeggio start anew first.
+	void genExample(int style) {
+		if (!c.empty()) {
+			c.loadSound(startSound(), "an example");
+			c.lines = LineSettings();
+			c.editMel = false;
+			c.setArp(false);
+			c.focus = kUpper;
+			c.morphTarget = c.morph = 0.f;
+			soundIndex[kUpper] = soundIndex[kLower] = -1;
+			engineChanged();
+		}
+		genNew(style, true);
+	}
 	void genNewTarget(int style, bool lower) {
 		if (genTarget != GT_SOUND) {
 			genLines(genSeed, style, genDensity, lower ? "GEN: S2's line" : (c.lines.up == UP_MELO || c.editsMel() ? "GEN: new melody" : "GEN: new chords"), lower);
@@ -3554,6 +3798,10 @@ struct Surface {
 		else if (style >= 0)
 			c.lines.style = static_cast<uint8_t>(style % GS_COUNT);
 		bool sound = genTarget != GT_NOTES && soundGen(genTarget == GT_SOUND);
+		if (genTarget != GT_SOUND) {  // (2026-12-26) on the sound that plays them, kept or just drawn
+			holdLines(lower);
+			levelKept(lower);
+		}
 		char stBuf[24];
 		const char* st = genTarget == GT_SOUND ? kGenStyleNames[c.lines.style % GS_COUNT] : genStyleText(stBuf, sizeof(stBuf));  // (lot2012 styles2) + its sub-genre
 		const bool melo = c.lines.up == UP_MELO;  // (2026-12-10) S1 Line MELODY
@@ -3589,10 +3837,10 @@ struct Surface {
 		int cat = soundRole();
 		// The replicas' sounds (CANOPEE's own are two sounds at once: not a sound of the one edited).
 		// (moteurs 5) By the laws before the twelfth, the list as it was: a seed kept gives its sound back.
-		const bool all = lawNow() >= kDrawLaw12;
+		const bool all = lawNow() >= kDrawLaw12, last = lawNow() >= kDrawLaw15;
 		auto fits = [&](int i) {
 			const LibraryItem& it = c.library.item[i];
-			return it.category == cat && it.machine != kOwnMachine && (all || it.index < soundsBefore12(it.machine));
+			return it.category == cat && it.machine != kOwnMachine && (all || it.index < soundsBefore12(it.machine)) && (last || it.index < soundsBefore15(it.machine));
 		};
 		int n = 0;
 		for (int i = 0; i < c.library.count; i++)
@@ -3624,7 +3872,7 @@ struct Surface {
 		if (lift > 0.f && c.editSnap(l) == 0)  // B keeps A's trim (loadFactory)
 			c.sound.layer[l].trim *= std::pow(10.f, -lift / 20.f);
 		for (int k = 0; k < C_COUNT; k++) {
-			if (!commonMapped(e, k))
+			if (!commonMapped(e, k) || (commonNew(e, k) && lawNow() < kDrawLaw14))
 				continue;
 			float j = (static_cast<float>(next() % 2001u) / 1000.f - 1.f) * 0.12f;
 			float v = commonShown(l, k) + j;
@@ -3743,7 +3991,7 @@ struct Surface {
 		// style (a word must not fade in over a second): the commons stay theirs.
 		const bool ownCommons = variant != VAR_CANOPEE && genNative > 0.f && (c.hostOf(l, e).drawsOwn() || e == E_CHOIR);
 		for (int k = 0; k < C_COUNT && !ownCommons; k++) {
-			if (!commonMapped(e, k))
+			if (!commonMapped(e, k) || (commonNew(e, k) && (genNative > 0.f || lawNow() < kDrawLaw14)))
 				continue;
 			float lo = kStyleCommonLo[st][k], hi = kStyleCommonHi[st][k];
 			float u = static_cast<float>(next() % 10001u) / 10000.f;
@@ -4344,12 +4592,9 @@ struct Surface {
 				ev.on = static_cast<int>(t * j.sampleRate);
 				// The steps after it that tie (TIE): its notes go on through them.
 				int ties = 0;
-				const Seq::Step* last = &st;
-				while (ties < len - 1 && q.step[(first + k + ties + 1) % len].tie) {
+				while (ties < len - 1 && q.step[(first + k + ties + 1) % len].tie)
 					ties++;
-					last = &q.step[(first + k + ties) % len];
-				}
-				ev.off = static_cast<int>((t + stepSec * (ties + q.stepGate(*last))) * j.sampleRate);
+				ev.off = static_cast<int>((t + stepSec * (ties + q.stepGate(st))) * j.sampleRate);  // (2026-12-26) its own gate, as Seq::noteTicks
 				if (ev.off <= ev.on)
 					ev.off = ev.on + 1;
 				j.events++;
@@ -4376,6 +4621,8 @@ struct Surface {
 		const bool silent = L.heardNotes == 0 && L.match.peakIn < 1e-3f;
 		L.match.want = g;
 		c.sound.layer[l].trim = g;
+		if (L.roof > 0.f)  // (2026-12-26) a GEN of notes came before the sound's first level: that one
+			L.roof = g;
 		// The match goes on from the render's blocks: what the sound itself plays next refines
 		// the level by a block's share, the first notes do not start it again (SOURCE's voices
 		// came 10 dB over then under on their first syllables). Not under a CLIP GEN put there
@@ -4402,6 +4649,7 @@ struct Surface {
 		c.sound.layer[l].trim = from;
 		c.layer[l].match.start(kDrawLufs + styleDb, from);
 		c.layer[l].look.stop();  // (corrfiltres, S5)
+		c.layer[l].roof = 0.f;  // (2026-12-26) another sound: nothing of the one before
 		c.layer[l].shift = 0.f;
 		c.layer[l].firstSeed = 0;  // (lot2012 premiere)
 		// (21/12, review) an answer still on its way was rendered for the sound before: a number
@@ -4441,7 +4689,7 @@ struct Surface {
 		// own for the style's role (below), no factory sound.
 		const bool own = c.hostOf(l, e).drawsOwn();
 		int nCat = 0, nAll = 0;
-		const int most = lawNow() >= kDrawLaw12 ? 1 << 15 : lawNow() >= kDrawLaw5 ? soundsBefore12(e) : soundsBefore5(e);  // (2026-12-25)
+		const int most = lawNow() >= kDrawLaw12 ? (lawNow() >= kDrawLaw15 ? 1 << 15 : soundsBefore15(e)) : lawNow() >= kDrawLaw5 ? soundsBefore12(e) : soundsBefore5(e);  // (2026-12-25)
 		for (int i = 0; i < c.library.count && !own; i++)
 			if (c.library.item[i].machine == e && c.library.item[i].index < most) {
 				nAll++;
@@ -4483,7 +4731,8 @@ struct Surface {
 			static_cast<ChoirHost&>(h).gen(next(), kSourceChoirStyle[st % GS_COUNT]);
 		// (moteurs 5) law 12: the pages of the instrument drawn; before, of the one that was there
 		const core::DeviceMap& m = lawNow() >= kDrawLaw12 ? h.pages() : *was;
-		for (int i = 0; i < m.count; i++)
+		const int drawn = e == E_ONDE ? OndeHost::kHostPages - 1 : m.count;  // (lot 7) ENV 4's page came last: no die for it
+		for (int i = 0; i < drawn; i++)
 			for (const core::DeviceControl& k : m.pages[i].control) {
 				int p = k.param;
 				if (p < 0 || p >= h.count || !h.sound(p) || h.stepped(p) || !k.name || !nativeDrawable(k.name))
@@ -4871,8 +5120,8 @@ struct Surface {
 	/// hand: the next MUTATE takes it as its anchor).
 	int homeDistance() const {
 		const int l = c.editsLower() ? 1 : 0;
-		const Seq& q = l ? c.seqLo : c.seq;
-		const LineAnchor& a = c.anchor[l];
+		const Seq& q = c.editsMel() ? c.seqMel : l ? c.seqLo : c.seq;
+		const LineAnchor& a = c.editsMel() ? c.melAnchor : c.anchor[l];
 		if (!a.set || lineHash(q.step, q.length) != a.out)
 			return 0;
 		return core::leashPercent(lineDistance(a.step, a.length, q.step, q.length));
@@ -4885,32 +5134,26 @@ struct Surface {
 	/// entry of Undo. (r1, D6) `whole` (the rack): every line, both sounds.
 	void mutatePress(int kind, bool whole = false, bool drift = false) {
 		bool notes = genTarget != GT_SOUND && genKeep != GK_CHORDS, sound = genTarget != GT_NOTES && genKeep != GK_SOUND;  // (r1) KEEP
-		if (c.editsMel() && notes && !whole) {  // (lot1512 liste) CH+MEL, Clip on the MELODY: a variation of its anchor
-			if (!c.seqMel.any() && !c.melAnchor.set) {
-				say("MUTATE: empty line (Shift+New=GEN)");
-				return;
-			}
-			c.keep(drift ? "DRIFT melody" : "MUTATE melody");
-			mutateLine(2, mutSeed, kind, c.lines.mutate, drift);
-			mutSeed = mutSeed * 1664525u + 1013904223u;
-			guide.say("MUTATE melody %d%% Del+New=back", static_cast<int>(std::lround(c.lines.mutate * 100.f)));
-			return;
-		}
-		int l = c.editsLower() ? 1 : 0;
-		bool lines[kLayers] = {false, false};
+		// (corr3) Line 2 = the MELODY of CH+MEL (lot1512 liste), varied, sent home and leashed as the other two.
+		constexpr int kLines = 3;
+		Seq* const seqs[kLines] = {&c.seq, &c.seqLo, &c.seqMel};
+		LineAnchor* const homes[kLines] = {&c.anchor[0], &c.anchor[1], &c.melAnchor};
+		int l = c.editsMel() ? 2 : c.editsLower() ? 1 : 0;
+		bool lines[kLines] = {false, false, false};
 		if (notes) {
 			if (whole) {
 				lines[0] = c.seq.any() || c.anchor[0].set;
 				lines[1] = c.lines.duo() && (c.seqLo.any() || c.anchor[1].set);
+				lines[2] = c.melTwo() && (c.seqMel.any() || c.melAnchor.set);
 			}
 			else
-				lines[l] = (l ? c.seqLo : c.seq).any() || c.anchor[l].set;
+				lines[l] = seqs[l]->any() || homes[l]->set;
 		}
 		bool sounds[kLayers] = {false, false};
 		if (sound)
 			for (int q = 0; q < kLayers; q++)
 				sounds[q] = (whole ? c.sound.layer[q].on : q == c.focus) && soundMutable(q);
-		if (!lines[0] && !lines[1] && !sounds[0] && !sounds[1]) {
+		if (!lines[0] && !lines[1] && !lines[2] && !sounds[0] && !sounds[1]) {
 			if (whole)
 				return;  // the rack: nothing here to vary
 			say(notes ? "MUTATE: empty line (Shift+New=GEN)" : "MUTATE: no sound (Browse = one)");
@@ -4921,21 +5164,21 @@ struct Surface {
 		// hand) since the last one starts the count again.
 		const int every = core::homeEveryOf(c.homeEvery);
 		if (drift && every > 0) {
-			for (int q = 0; q < kLayers; q++)
-				if (lines[q] && (!c.anchor[q].set || lineHash((q ? c.seqLo : c.seq).step, (q ? c.seqLo : c.seq).length) != c.anchor[q].out))
+			for (int q = 0; q < kLines; q++)
+				if (lines[q] && (!homes[q]->set || lineHash(seqs[q]->step, seqs[q]->length) != homes[q]->out))
 					homeCount.reset();
 			if (homeCount.due(every)) {
 				c.keep("DRIFT: home again");
-				for (int q = 0; q < kLayers; q++) {
-					if (lines[q] && c.anchor[q].set) {
-						Seq& s = q ? c.seqLo : c.seq;
-						LineAnchor& a = c.anchor[q];
+				for (int q = 0; q < kLines; q++) {
+					if (lines[q] && homes[q]->set) {
+						Seq& s = *seqs[q];
+						LineAnchor& a = *homes[q];
 						for (int i = 0; i < Seq::kSteps; i++)
 							s.step[i] = a.step[i];
 						s.length = a.length;
 						a.out = lineHash(s.step, s.length);
 					}
-					if (sounds[q])
+					if (q < kLayers && sounds[q])
 						soundBack(q);
 				}
 				homeCount.reset();
@@ -4947,9 +5190,9 @@ struct Surface {
 		}
 		c.keep(kind == MUT_ALL ? "MUTATE" : "MUTATE (one kind)");
 		float pulled = -1.f;
-		for (int q = 0; q < kLayers; q++)
+		for (int q = 0; q < kLines; q++)
 			if (lines[q]) {
-				float p = mutateLine(q, q && whole ? mutSeed ^ 0x9E3779B9u : mutSeed, kind, c.lines.mutate, drift);
+				float p = mutateLine(q, q && whole ? mutSeed ^ (q == 2 ? 0x3E1D9B5Fu : 0x9E3779B9u) : mutSeed, kind, c.lines.mutate, drift);
 				pulled = p > pulled ? p : pulled;
 			}
 		for (int q = 0; q < kLayers; q++)
@@ -4975,7 +5218,7 @@ struct Surface {
 		if (!whole && !notes)
 			guide.say("%s %s snd %d%% Del+New", verb, c.focus ? "S2" : "S1", pct);
 		else if (!whole && l)
-			guide.say("%s S2 %.9s %d%% Del+New", verb, what, pct);
+			guide.say("%s %s %.9s %d%% Del+New", verb, l == 2 ? "MEL" : "S2", what, pct);
 		else
 			guide.say("%s %.12s %d%% Del+New", verb, what, pct);
 	}
@@ -4988,11 +5231,33 @@ struct Surface {
 		bool set = false;
 		int engine = -1;
 		float v[C_COUNT] = {};
+		float live[2 * kLiveScopeMax] = {};  // (lot 7) the params behind the slots that follow the sound (CZ-101, DX7)
 		uint32_t out = 0;  // the mark of what MUTATE last wrote
 		float filt[5] = {};  // (corrfiltres, M1) the layer's own filter
 	} sndAnchor[kLayers];
+	/// (lot 7) Every param the live slots of sound `q` may move, kept in `x` or put back: their
+	/// shape does not come back from the eight positions alone.
+	void liveKeep(int q, float* x) const {
+		int n = 0;
+		for (bool times : {false, true})
+			liveScope(c.editedEngine(q), times, [&](int p) { x[n++] = editShown(q, p); });
+	}
+	void livePut(int q, const float* x) {
+		if (!commonLive(c.editedEngine(q), C_CUTOFF))
+			return;
+		Host& h = c.hostOf(q, c.editedEngine(q));
+		int n = 0;
+		c.locksAside();
+		for (bool times : {false, true})
+			liveScope(h.engine, times, [&](int p) { h.set(p, h.get(p) + (x[n++] - editShown(q, p))); });
+		h.heldFollow();
+		c.sync(q);
+		c.locksBack();
+	}
 	uint32_t soundMark(int q) const {
 		uint32_t h = 2166136261u ^ static_cast<uint32_t>(c.editedEngine(q) + 1);
+		for (bool times : {false, true})
+			liveScope(c.editedEngine(q), times, [&](int p) { h = (h ^ static_cast<uint32_t>(std::lround(editShown(q, p)))) * 16777619u; });
 		for (int k = 0; k < C_COUNT; k++) {
 			uint32_t b = static_cast<uint32_t>(std::lround(commonShown(q, k) * 100000.f));
 			h = (h ^ b) * 16777619u;
@@ -5019,6 +5284,7 @@ struct Surface {
 		a.engine = c.editedEngine(q);
 		for (int k = 0; k < C_COUNT; k++)
 			a.v[k] = commonShown(q, k);
+		liveKeep(q, a.live);
 		for (int k = 0; k < 5; k++)
 			a.filt[k] = Canopee::fxGet(c.sound.layer[q], Canopee::kFxLfModel + k);
 		a.out = soundMark(q);
@@ -5030,6 +5296,8 @@ struct Surface {
 		SoundAnchor& a = sndAnchor[q];
 		int e = c.editedEngine(q);
 		amount = amount < 0.f ? 0.f : (amount > 1.f ? 1.f : amount);
+		if (!drift)
+			livePut(q, a.live);  // (lot 7) then each of them from there
 		for (int k = 0; k < C_COUNT; k++) {
 			if (!commonMapped(e, k))
 				continue;
@@ -5037,7 +5305,7 @@ struct Surface {
 			soundSeed ^= soundSeed >> 17;
 			soundSeed ^= soundSeed << 5;
 			float j = (static_cast<float>(soundSeed % 2001u) / 1000.f - 1.f) * 0.4f * amount;
-			float v = (drift ? commonShown(q, k) : a.v[k]) + j;  // (2026-12-10) DRIFT: from where it is
+			float v = (drift || commonLive(e, k) ? commonShown(q, k) : a.v[k]) + j;  // (2026-12-10) DRIFT: from where it is
 			// (corrfiltres) POLLEN's Attack past 0.6 outlasts the short stabs of HARDTEK, HARDCORE,
 			// MINIMAL: a MUTATE at 100 % left them silent (-59 dBFS). Never further than that, or the anchor.
 			if (k == C_ATTACK && variant == VAR_POLLEN && v > 0.6f)
@@ -5065,8 +5333,9 @@ struct Surface {
 		if (!a.set || a.engine != c.editedEngine(q) || soundMark(q) != a.out)
 			return false;
 		for (int k = 0; k < C_COUNT; k++)
-			if (commonMapped(a.engine, k))
+			if (commonMapped(a.engine, k) && !commonLive(a.engine, k))
 				commonSet(q, k, a.v[k]);
+		livePut(q, a.live);  // (lot 7)
 		for (int k = 0; k < 5; k++)  // (corrfiltres, M1)
 			Canopee::fxSet(c.sound.layer[q], Canopee::kFxLfModel + k, a.filt[k]);
 		a.out = soundMark(q);
@@ -5076,32 +5345,35 @@ struct Surface {
 	/// light whatever it was). As on FORET: the steps of the line edited (SON 1
 	/// or SON 2's line, as Clip shows it) back on the grid, their micro-timing
 	/// to 0; Shift = both lines. One entry of Undo; nothing off the grid: said.
-	int offGrid(int q) const {
-		const Seq& s = q ? c.seqLo : c.seq;
+	/// (corr3) The MELODY of CH+MEL too, when it is the line shown.
+	static int offGrid(const Seq& s) {
 		int n = 0;
 		for (int i = 0; i < Seq::kSteps; i++)
 			n += s.step[i].micro != 0 && !s.step[i].empty();
 		return n;
 	}
 	void quantizePress(bool both) {
-		int l = c.editsLower() ? 1 : 0;
+		Seq* q[3] = {&line(), nullptr, nullptr};
+		int lines = 1;
+		if (both) {
+			q[0] = &c.seq;
+			q[lines++] = &c.seqLo;
+			if (c.melTwo())
+				q[lines++] = &c.seqMel;
+		}
 		int n = 0;
-		for (int q = 0; q < kLayers; q++)
-			if (both || q == l)
-				n += offGrid(q);
+		for (int k = 0; k < lines; k++)
+			n += offGrid(*q[k]);
 		if (n == 0) {
 			say(both ? "QUANTIZE: both lines on the grid" : "QUANTIZE: the line is on the grid");
 			return;
 		}
 		c.keep("quantize");
-		for (int q = 0; q < kLayers; q++)
-			if (both || q == l) {
-				Seq& s = q ? c.seqLo : c.seq;
-				for (int i = 0; i < Seq::kSteps; i++)
-					s.step[i].micro = 0;
-			}
+		for (int k = 0; k < lines; k++)
+			for (int i = 0; i < Seq::kSteps; i++)
+				q[k]->step[i].micro = 0;
 		char b[48];
-		std::snprintf(b, sizeof(b), "QUANTIZE: %d step%s on the grid", n, n > 1 ? "s" : "");
+		std::snprintf(b, sizeof(b), "QUANTIZE%s: %d step%s on the grid", both || !c.melTwo() ? "" : lineNow() == 1 ? " MEL" : lineNow() == 2 ? " S2" : " S1", n, n > 1 ? "s" : "");
 		say(b);
 	}
 	/// Delete + New: the line edited back to its anchor, as it was before the
@@ -5110,59 +5382,49 @@ struct Surface {
 	/// line and both sounds (the rack).
 	void anchorPress(bool whole = false) {
 		bool notes = genTarget != GT_SOUND && genKeep != GK_CHORDS, sound = genTarget != GT_NOTES && genKeep != GK_SOUND;  // (r1) KEEP
-		if (c.editsMel() && notes && !whole) {  // (lot1512 liste) the MELODY back to its anchor
-			LineAnchor& a = c.melAnchor;
-			if (!a.set || lineHash(c.seqMel.step, c.seqMel.length) != a.out) {
-				say("MUTATE: already the anchor");
-				return;
-			}
-			c.keep("back to the anchor");
-			for (int i = 0; i < Seq::kSteps; i++)
-				c.seqMel.step[i] = a.step[i];
-			c.seqMel.length = a.length;
-			a.out = lineHash(c.seqMel.step, c.seqMel.length);
-			say("S1 melody: back to the anchor");
-			return;
-		}
-		int l = c.editsLower() ? 1 : 0;
-		auto lineVaried = [&](int q) {
-			const Seq& s = q ? c.seqLo : c.seq;
-			return c.anchor[q].set && lineHash(s.step, s.length) == c.anchor[q].out;
-		};
+		constexpr int kLines = 3;  // (corr3) 2 = the MELODY of CH+MEL, as the other two
+		Seq* const seqs[kLines] = {&c.seq, &c.seqLo, &c.seqMel};
+		LineAnchor* const homes[kLines] = {&c.anchor[0], &c.anchor[1], &c.melAnchor};
+		int l = c.editsMel() ? 2 : c.editsLower() ? 1 : 0;
+		auto lineVaried = [&](int q) { return homes[q]->set && lineHash(seqs[q]->step, seqs[q]->length) == homes[q]->out; };
 		auto soundVaried = [&](int q) {
 			const SoundAnchor& a = sndAnchor[q];
 			return a.set && a.engine == c.editedEngine(q) && soundMark(q) == a.out;
 		};
-		bool lines[kLayers] = {false, false}, sounds[kLayers] = {false, false};
-		for (int q = 0; q < kLayers; q++) {
-			lines[q] = notes && (whole || q == l) && lineVaried(q);
+		bool lines[kLines] = {false, false, false}, sounds[kLayers] = {false, false};
+		for (int q = 0; q < kLines; q++)
+			lines[q] = notes && (whole ? q < 2 || c.melTwo() : q == l) && lineVaried(q);
+		for (int q = 0; q < kLayers; q++)
 			sounds[q] = sound && (whole || q == c.focus) && soundVaried(q);
-		}
-		if (!lines[0] && !lines[1] && !sounds[0] && !sounds[1]) {
+		if (!lines[0] && !lines[1] && !lines[2] && !sounds[0] && !sounds[1]) {
 			if (!whole)
 				say("MUTATE: already the anchor");
 			return;
 		}
 		c.keep("back to the anchor");
 		homeCount.reset();  // (2026-12-10) home: Home every counts again
-		for (int q = 0; q < kLayers; q++) {
+		for (int q = 0; q < kLines; q++) {
 			if (lines[q]) {
-				Seq& s = q ? c.seqLo : c.seq;
-				LineAnchor& a = c.anchor[q];
+				Seq& s = *seqs[q];
+				LineAnchor& a = *homes[q];
 				for (int i = 0; i < Seq::kSteps; i++)
 					s.step[i] = a.step[i];
 				s.length = a.length;
 				a.out = lineHash(s.step, s.length);
 			}
-			if (sounds[q])
+			if (q < kLayers && sounds[q])
 				soundBack(q);
 		}
-		say("MUTATE: back to the anchor");
+		say(!whole && lines[2] ? "S1 melody: back to the anchor" : "MUTATE: back to the anchor");
 	}
 	/// GEN of the rack (wave 2: the Session page, a GEN of every machine):
 	/// `style` < 0 = CANOPEE's own, `amount` 0..1 (plain .. coloured), one entry
 	/// of Undo named `label`; both lines. Safe on the audio thread.
-	void rackGen(uint32_t seed, int style, float amount, const char* label) { genLines(seed, style, amount, label, false); }
+	void rackGen(uint32_t seed, int style, float amount, const char* label) {
+		genLines(seed, style, amount, label, false);
+		holdLines(false);  // (2026-12-26)
+		levelKept(false);
+	}
 	/// MUTATE of the rack: every line of CANOPEE (the sequence, LOWER's line
 	/// when it has one), a variation of each anchor at `amount` (< 0: the
 	/// Mutate of PAS 1/2); `style` >= 0 sets the style MUTATE draws from. One
@@ -5276,6 +5538,8 @@ struct Surface {
 	/// takes it back).
 	void editSon(int son, bool copy) {
 		son = son == 1 ? 1 : 0;
+		if (pendingEngine >= 0)
+			applyEngine();  // (corr3) the engine turned is for the sound edited until now
 		if (copy) {
 			copySonPress(1 - son, son);
 			return;
@@ -5350,7 +5614,7 @@ struct Surface {
 		if (cb == CB_MORPH)
 			setEnergy(x);
 		else if (cb == CB_ONE)
-			c.energyOwn = 2.f * x - 1.f;
+			c.energyHand(2.f * x - 1.f);
 		else {
 			float b = 2.f * x - 1.f;
 			c.sound.balance = std::fabs(b) < 0.06f ? 0.f : b;  // (2026-11-05) a dead zone: both at full in the middle
@@ -5471,11 +5735,29 @@ struct Surface {
 	// --- "+" from Note or Track: the engine's own buttons on the pads ---------------------
 	/// Row 8 = its row above the pads, row 7 = the same with Shift, row 6 = its
 	/// scene buttons: down and up, as on its instrument.
+	/// (corr3) Pad (`r` 0 = row 8, 1 = row 7) is a replica's own LATCH: its notes are
+	/// CANOPEE's here, so CANOPEE's LATCH holds them.
+	bool hostLatchPad(int r, int col) const {
+		const int e = edited().engine;
+		if (e < E_JUNO || e > E_NORDLEAD || col != (e == E_DX7 || e == E_SOLINA || e == E_CZ101 ? 7 : 0))
+			return false;
+		return r == 0 || (r == 1 && (e == E_JUNO || e == E_SOLINA));  // these two: Shift or not, the same button
+	}
 	void hostPadEvent(int row, int col, bool down, const Context& ctx) {
 		int r = 7 - row;  // 0 = row 8
 		if (r < 0 || r > 2)
 			return;
 		hostPad[r * push::kPadCols + col] = down;
+		if (hostLatchPad(r, col)) {
+			if (down) {
+				keepPlay(PK_LATCH, "LATCH");
+				latch = !latch;
+				if (!latch)
+					releaseLatched(ctx);
+				say(latch ? "LATCH: on" : "LATCH: off");
+			}
+			return;
+		}
 		Context x = ctx;
 		x.shift = r == 1;
 		push::PushEvent e = r == 2 ? push::PushEvent::sceneButton(col, down) : push::PushEvent::lowerButton(col, down);
@@ -5540,6 +5822,12 @@ struct Surface {
 				c.rollRate = b;
 				guide.say("ROLL %s", core::kRepeatRateNames[b]);
 			}
+			else  // (corr3) held before Repeat, let go under it: no longer held (nor launched)
+				for (int j = 0; j < Canopee::kScenes; j++)
+					if (sceneHeld[j] >= 0.f && session::rowOfScene(j) == b) {
+						sceneHeld[j] = -1.f;
+						sceneChained[j] = false;
+					}
 			return;
 		}
 		int i = session::buttonPattern(b);
@@ -5720,6 +6008,7 @@ struct Surface {
 			}
 			c.keep("send of a sound");
 			Canopee::fxSet(c.sound.layer[l], sendColFx(col), sendLevel(row));
+			c.glideHandFx(l, sendColFx(col));
 			guide.say("%s %s %d%%", kSonNames[l], col < 4 ? "REVERB" : "ECHO", static_cast<int>(std::lround(sendLevel(row) * 100.f)));  // (dekel vue) once SEND A / B
 			return;
 		}
@@ -5760,6 +6049,7 @@ struct Surface {
 		else {
 			c.keep("level of a sound");
 			c.sound.layer[l].level = faderLevel(row);
+			c.glideHandFx(l, 8);  // (corr3) Level
 			guide.say("%s LEVEL %d%%", kSonNames[l], static_cast<int>(std::lround(c.sound.layer[l].level * 100.f)));
 		}
 	}
@@ -6235,13 +6525,24 @@ struct Surface {
 					guide.say("STEP REC > step %d", q.cursor + 1);
 					break;
 				}
+				if (i == core::ROW_PAGE_BACK || i == core::ROW_PAGE_NEXT) {  // (corr3) with the mouse the pages only: a line by its name (PO_LINE)
+					if (stepPages() > 1)
+						showStepPage(viewPage() + (i == core::ROW_PAGE_NEXT ? 1 : -1));
+					else
+						guide.say("PAGE: %d steps (LEN+ = more)", line().len());
+					break;
+				}
 				Context x = ctx;
 				x.shift = e.b != 0;
 				stepRow(i, x);
 				break;
 			}
+			case PO_LINE:
+				for (int k = 0; k < 2 && lineNow() != e.a; k++)
+					lineStep(e.a > lineNow() ? 1 : -1);
+				break;
 			case PO_PLAY:
-				c.keep("the sequence on / off");
+				keepPlay(PK_SEQ, "the sequence on / off");
 				seqToggle();
 				break;
 			case PO_RECORD: recordToggle(ctx.running); break;
@@ -6347,6 +6648,11 @@ struct Surface {
 	/// Common control `slot` of layer `l` as the panel shows it (0..1, its first
 	/// target as a dial, upside down for an inverted one).
 	float commonShown(int l, int slot) const {
+		if (commonLive(c.editedEngine(l), slot)) {  // (lot 7) CZ-101, DX7
+			LiveSlot v;
+			liveSlot(c.editedEngine(l), slot, [&](int p) { return editShown(l, p); }, v);
+			return v.shown;
+		}
 		const Slot& s = kCommon[c.editedEngine(l)].slot[slot];
 		if (s.count == 0)
 			return 0.f;
@@ -6356,6 +6662,12 @@ struct Surface {
 		float n = hi > lo ? (editShown(l, p) - lo) / (hi - lo) : 0.f;
 		return s.t[0].invert ? 1.f - n : n;
 	}
+	/// (lot 7) The setting of the layer's own filter that common slot `slot` of layer `l` turns
+	/// instead (its MODEL is not OFF: Canopee::layerFilterTakes), -1 = the engine's own. The same
+	/// under the Push's encoders, the mouse, the XL, a lock and a lane.
+	int lfSlot(int l, int slot) const {
+		return c.layerFilterTakes(l, c.editedEngine(l), slot) ? (slot == C_CUTOFF ? Canopee::kFxLfCut : Canopee::kFxLfReso) : -1;
+	}
 	/// A param of the engine layer `l` edits, set by the panel: the move goes
 	/// into the snapshot edited (as a turn of the Push's encoder), the locks
 	/// and the jacks set aside meanwhile.
@@ -6364,6 +6676,7 @@ struct Surface {
 		if (p < 0 || p >= h.count)
 			return;
 		c.locksAside();
+		h.heldFollow();
 		if (h.sound(p))
 			h.set(p, h.get(p) + (v - editShown(l, p)));
 		else
@@ -6374,6 +6687,15 @@ struct Surface {
 	/// Common control `slot` of layer `l` to `v` (0..1): each target moves by
 	/// what the first one moves, an inverted one the other way (as a turn).
 	void commonSet(int l, int slot, float v) {
+		if (commonNew(c.editedEngine(l), slot))
+			c.oldCommon[l] = false;  // (lot 7) a hand on it
+		if (commonLive(c.editedEngine(l), slot)) {
+			c.locksAside();
+			c.liveMove(l, slot, v, false);
+			c.sync(l);
+			c.locksBack();
+			return;
+		}
 		const Slot& s = kCommon[c.editedEngine(l)].slot[slot];
 		if (s.count == 0)
 			return;
@@ -6430,6 +6752,8 @@ struct Surface {
 		int l = g.layer(), k = (ref - kEditLayer) % kEditLayerRefs;
 		if (k < C_COUNT) {
 			n = v;
+			if (lfSlot(l, k) >= 0)
+				return Canopee::fxLock(l, lfSlot(l, k));  // (lot 7) 0..1 too
 			return commonMapped(c.editedEngine(l), k) ? Canopee::commonLock(l, c.editedEngine(l), k) : -1;
 		}
 		if (k >= EL_FX && k < EL_FX + Canopee::kFxLockCount) {
@@ -6486,6 +6810,7 @@ struct Surface {
 		bool st;
 		Canopee::sdRange(enc, lo, hi, st);
 		Canopee::sdSet(c.sound.layer[c.linkLayer()].fx, enc, lo + (hi - lo) * clamp01(norm));
+		c.glideHandSd(c.linkLayer(), enc);
 	}
 	bool twinInsertCell(int enc, core::TwinCell& cell) const {
 		const core::InsertState& ins = c.sound.layer[c.linkLayer()].ins;
@@ -6538,6 +6863,9 @@ struct Surface {
 			editorAsk(e, ctx);
 	}
 	void editorAsk(const core::EditAsk& e, const Context& ctx) {
+#ifdef PUSHRACK_APP
+		core::AllHand<canopee::Canopee> all(c, e.op == core::EA_SET || e.op == core::EA_INSERT);
+#endif
 		auto lim = [](int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); };
 		auto limf = [](float v, float lo, float hi) { return !std::isfinite(v) ? lo : (v < lo ? lo : (v > hi ? hi : v)); };
 		int i = std::isfinite(e.v) ? static_cast<int>(std::lround(e.v)) : 0;
@@ -6547,9 +6875,12 @@ struct Surface {
 				if (ref < 0 || ref >= kEditRefs)
 					break;
 				if (ref < kEditLayer) {
-					c.keepGesture(e.gesture, "a control of the engine");
 					{
 						SonScope g(c, ref / kMaxParams);  // the element is SON 1 / SON 2
+						// (lot 7) the operator, the envelope shown: a view, nothing to undo
+						const bool view = ref % kMaxParams == c.hostOf(g.layer(), c.editedEngine(g.layer())).viewParam();
+						if (!view)
+							c.keepGesture(e.gesture, "a control of the engine");
 						nativeSet(g.layer(), ref % kMaxParams, e.v);
 					}
 					engineChanged();  // its first page may choose another set of pages (the JP-8000's waves)
@@ -6562,16 +6893,18 @@ struct Surface {
 					int l = g.layer();
 					LayerSettings& L = c.sound.layer[l];
 					c.keepGesture(e.gesture, k < C_COUNT ? kCommonLabels[k] : "a setting of the layer");
-					if (k < C_COUNT)
+					if (k < C_COUNT && lfSlot(l, k) >= 0)
+						Canopee::fxSetNorm(L, lfSlot(l, k), limf(e.v, 0.f, 1.f)), c.glideHandFx(l, lfSlot(l, k));  // (lot 7)
+					else if (k < C_COUNT)
 						commonSet(l, k, limf(e.v, 0.f, 1.f));
 					else if (k >= EL_FX && k < EL_FX + Canopee::kFxLockCount)
-						Canopee::fxSet(L, k - EL_FX, e.v);
+						Canopee::fxSet(L, k - EL_FX, e.v), c.glideHandFx(l, k - EL_FX);
 					else if (k >= EL_SD && k < EL_SD + Canopee::kSendDuckCount)
-						Canopee::sdSet(L.fx, k - EL_SD, e.v);  // (2026-11-05)
+						Canopee::sdSet(L.fx, k - EL_SD, e.v), c.glideHandSd(l, k - EL_SD);  // (2026-11-05)
 					else if (k == EL_SENDC || k == EL_SENDD)  // (v6)
-						Canopee::fxSet(L, Canopee::kFxSendC + k - EL_SENDC, limf(e.v, 0.f, 1.f));
+						Canopee::fxSet(L, Canopee::kFxSendC + k - EL_SENDC, limf(e.v, 0.f, 1.f)), c.glideHandFx(l, Canopee::kFxSendC + k - EL_SENDC);
 					else if (k >= EL_FOLD && k <= EL_FOLDENV)  // (lot1512 son, 1)
-						Canopee::fxSet(L, Canopee::kFxFold + k - EL_FOLD, e.v);
+						Canopee::fxSet(L, Canopee::kFxFold + k - EL_FOLD, e.v), c.glideHandFx(l, Canopee::kFxFold + k - EL_FOLD);
 					else
 						switch (k) {
 							case EL_OCTAVE: L.octave = lim(i, -3, 3); break;
@@ -6661,7 +6994,7 @@ struct Surface {
 							c.setChain(c.scene, c.chain.next(c.scene), lim(i, 1, core::kChainPassesMax));
 						break;
 					case EM_RACKNRG: c.rackNrg = lim(i, 0, RN_COUNT - 1); break;  // (2026-11-05)
-					case EM_NRGOWN: c.energyOwn = limf(e.v, -1.f, 1.f); break;
+					case EM_NRGOWN: c.energyHand(limf(e.v, -1.f, 1.f)); break;
 					case EM_STRUM: c.sound.strum = lim(i, 0, kStrumSteps - 1); break;  // (SONS4)
 					case EM_MASTER: c.master = limf(e.v, 0.f, Canopee::kMasterMax); break;  // (corr2 melodie, M11)
 					case EM_S1LINE:  // (lot1512 liste)
@@ -6833,7 +7166,7 @@ struct Surface {
 			for (int p = 0; p < h.count && p < kMaxParams; p++)
 				editor.show(editNativeRef(son, p), editShown(l, p));
 			for (int k = 0; k < C_COUNT; k++)
-				editor.show(editLayerRef(son, k), commonShown(l, k));
+				editor.show(editLayerRef(son, k), lfSlot(l, k) >= 0 ? Canopee::fxNorm(c.sound.layer[l], lfSlot(l, k)) : commonShown(l, k));
 			const LayerSettings& L = c.sound.layer[l];
 			for (int k = 0; k < Canopee::kFxLockCount; k++)
 				editor.show(editLayerRef(son, EL_FX + k), Canopee::fxGet(L, k));
@@ -6920,14 +7253,21 @@ struct Surface {
 								editor.showLock(n++, editLayerRef(son, t.index), val);
 						break;
 					case Canopee::LK_FX: {
-						if (t.index >= Canopee::kFxLfModel)
-							break;  // (lot2012 filtres2) the layer's filter: no cell on the panel
+						if (t.index >= Canopee::kFxLfModel) {
+							// (lot2012 filtres2) the layer's filter: no cell of its own on the panel, (lot 7)
+							// but those of Cutoff and Reso when it takes them
+							const int slot = t.index == Canopee::kFxLfCut ? C_CUTOFF : t.index == Canopee::kFxLfReso ? C_RESO : -1;
+							for (int son = 0; son < kLayers && slot >= 0; son++)
+								if (c.sonLayer(son) == t.layer && c.layerFilterTakes(t.layer, c.snap(t.layer, c.sonSnap(son)).engine, slot))
+									editor.showLock(n++, editLayerRef(son, slot), val);
+							break;
+						}
 						float lo, hi;
 						bool stp;
 						Canopee::fxRange(t.index, lo, hi, stp);
 						for (int son = 0; son < kLayers; son++)
-							if (c.sonLayer(son) == t.layer)
-								editor.showLock(n++, editLayerRef(son, t.index >= Canopee::kFxFold && t.index <= Canopee::kFxFoldEnv ? EL_FOLD + t.index - Canopee::kFxFold : EL_FX + t.index), lo + (hi - lo) * val);  // (lot1512 son, 1)
+							if (c.sonLayer(son) == t.layer && editFxCell(t.index) >= 0)
+								editor.showLock(n++, editLayerRef(son, editFxCell(t.index)), lo + (hi - lo) * val);
 						break;
 					}
 					default: break;
@@ -6959,10 +7299,14 @@ struct Surface {
 					if (l >= 0 && !(l == kLower && c.combine() == CB_MORPH)) {
 						at = editRefOfMod(Canopee::modLayerRef(l, k));  // UPPER = SON 1, LOWER = SON 2 (but in MORPH)
 						if (k < C_COUNT) {
-							const Host& h = c.hostOf(l, c.editedEngine(l));
-							const Slot& sl = kCommon[h.engine].slot[k];
-							float n = sl.count ? h.norm(sl.t[0].param) : 0.f;
-							v = sl.count && sl.t[0].invert ? 1.f - n : n;
+							if (const int f = lfSlot(l, k); f >= 0) {  // (lot 7)
+								float lo, hi;
+								bool stp;
+								Canopee::fxRange(f, lo, hi, stp);
+								v = hi > lo ? (c.fxPlayed(l, f) - lo) / (hi - lo) : 0.f;
+							}
+							else
+								v = Canopee::commonPlayed(c.hostOf(l, c.editedEngine(l)), k);
 						}
 						else
 							v = c.modValue(ref);
@@ -6998,7 +7342,11 @@ struct Surface {
 			// An engine's param: as its Device page writes it, or as a dial.
 			const Host* h = cp ? &cp->hostOf(hl, e) : nullptr;
 			const core::DeviceControl* dc = nullptr;
-			int p = h ? editNativeParam(*h, cell.page - kEditPlusPage, cell.enc, &dc) : -1;
+			int p = h ? editNativeParam(*h, cell.own < 0 ? 0 : cell.own, cell.enc, &dc) : -1;  // (lot 7) the engine's page, on "+" or behind AMPLI
+			if (h && !dc && p >= 0 && cell.t.stepped)  // the first page writes the same param as a page that names its positions (SOURCE: Phrase, Carrier)
+				for (int k = 0; k < h->shownPages().count * push::kEncoders && !dc; k++)
+					if (const core::DeviceControl* d = h->shownPages().control(1 + k / push::kEncoders, k % push::kEncoders); d && d->kind == core::DEV_SWITCH && d->steps && h->pageParam(d->param) == p)
+						dc = d;
 			if (dc && p == ref - editNativeRef(el, 0)) {
 				struct One : core::DeviceParams {
 					float lo = 0.f, hi = 1.f, at = 0.f;
@@ -7021,7 +7369,9 @@ struct Surface {
 		if (ref < kEditMachine) {
 			int k = (ref - kEditLayer) % kEditLayerRefs;
 			if (k < C_COUNT) {
-				if (commonMapped(e, k))
+				if (cp && cp->layerFilterTakes(hl, e, k))  // (lot 7)
+					fxText(k == C_CUTOFF ? Canopee::kFxLfCut : Canopee::kFxLfReso, v, out, size);
+				else if (cp ? !cp->commonEmpty(hl, cp->sonSnap(el), k) : commonMapped(e, k))
 					core::fmtValue(core::FMT_PCT, v, out, size);  // (corr surface) percent, as the NOTE page
 				else
 					std::snprintf(out, size, "--");
@@ -7109,6 +7459,20 @@ struct Surface {
 			default: std::snprintf(out, size, "%d", i); break;
 		}
 	}
+	/// (lot 7) How many envelopes the panel has behind AMPLI: those of the sound IT shows, maybe not the Push's.
+	int panelEnvPages() const {
+		const int son = editor.panelElement.load(std::memory_order_relaxed) == kLower ? kLower : kUpper;
+		if (son == c.sonEdited())
+			return engCount[core::TAB_AMPLI];
+		SonScope g(c, son);
+		const Host& h = c.hostOf(g.layer(), c.editedEngine(g.layer()));
+		const core::DeviceMap& m = h.shownPages();
+		if (m.pages != panelEnvOf) {
+			panelEnvOf = m.pages;
+			panelEnvN = envPageCount(h);
+		}
+		return panelEnvN;
+	}
 	/// The page of the panel's editor that shows what the Push shows (its
 	/// "follow the Push"): the same tab and sub-page, a page of the engine in a
 	/// standard tab = that page on the editor's "+" (which keeps them all).
@@ -7116,13 +7480,13 @@ struct Surface {
 		if (!paged())
 			return 0;
 		// (corr2 onde, O7) the editor's "+" keeps every page of the engine (editorBuild), the Push's no longer
-		const int every = 1 + edited().pages().count;
-		core::TabSet ed = {{kEditBasePages[0], kEditBasePages[1], kEditBasePages[2], kEditBasePages[3], kEditBasePages[4], kEditBasePages[5],
+		const int every = 1 + edited().shownPages().count;
+		core::TabSet ed = {{kEditBasePages[0], kEditBasePages[1], static_cast<uint8_t>(kEditBasePages[2] + panelEnvPages()), kEditBasePages[3], kEditBasePages[4], kEditBasePages[5],
 		                    kEditBasePages[6], static_cast<uint8_t>(every > kMaxEnginePages ? kMaxEnginePages : every)},
 		                   "ENGINE"};
 		int ns = nativeSub();
-		if (ns >= 0)
-			return ed.page(core::TAB_PLUS, ns);
+		if (ns >= 0)  // (lot 7) an envelope behind AMPLI: there on the editor too
+			return tabShown() == core::TAB_AMPLI ? ed.page(core::TAB_AMPLI, subShown()) : ed.page(core::TAB_PLUS, ns);
 		if (chainPage())
 			return ed.page(core::TAB_PAS, 2);  // PAS 5/5 CHAIN: the panel's PAS 3/3 (2026-11-04)
 		if (tabShown() == core::TAB_PAS && subShown() == kPasArp)
@@ -7141,6 +7505,7 @@ struct Surface {
 		seqShown.at.store(q.playing && ctx.running ? q.at : -1, r);
 		seqShown.length.store(q.len(), r);
 		seqShown.page.store(viewPage(), r);
+		seqShown.line.store(lineNow() | (lineArrows() ? 1 | (c.melTwo() ? 2 : 0) | (c.lines.duo() && c.combine() != CB_MORPH ? 4 : 0) : 0) << 2, r);
 		seqShown.cursor.store(q.cursor, r);
 		seqShown.rate.store(q.rate, r);
 		seqShown.gate.store(q.gate, r);
@@ -7381,7 +7746,7 @@ struct Surface {
 				say(c.arp.on ? "ARP: on (SEQ 2)" : "ARP: off");
 				break;
 			case PLO_SEQ:
-				c.keep("sequence");
+				keepPlay(PK_SEQ, "sequence");
 				seqToggle();
 				break;
 			case PLO_FILL:
@@ -7410,7 +7775,7 @@ struct Surface {
 	}
 	// (jeu, 25/12) The settings of playing: an Undo gives one back only when its own
 	// gesture is the one taken back (Undo after a GEN moves no mute). In MACHINE 2/2's order.
-	enum PlayKind { PK_NONE, PK_LATCH, PK_LAYOUT, PK_VOICING, PK_FLAVOR, PK_LEAD, PK_RACKNRG, PK_ENERGY, PK_MASTER, PK_ARPLINK, PK_WHEEL, PK_MUTE = PK_WHEEL + kLayers };  // WHEEL, MUTE: + the layer
+	enum PlayKind { PK_NONE, PK_LATCH, PK_LAYOUT, PK_VOICING, PK_FLAVOR, PK_LEAD, PK_RACKNRG, PK_ENERGY, PK_MASTER, PK_ARPLINK, PK_WHEEL, PK_MUTE = PK_WHEEL + kLayers, PK_SEQ = PK_MUTE + kLayers };  // WHEEL, MUTE: + the layer
 	void keepPlay(int kind, const char* what) {
 		c.playNext = kind;
 		c.keep(what);
@@ -7442,6 +7807,7 @@ struct Surface {
 			case PK_ENERGY: return c.energyOwn;
 			case PK_MASTER: return c.master;
 			case PK_ARPLINK: return c.arpLink;
+			case PK_SEQ: return seqPend;  // its on / off is in the state itself
 			case PK_WHEEL: case PK_WHEEL + 1: return wheelHost(k - PK_WHEEL).wheelGet();
 			default: {
 				const int l = k - PK_MUTE;  // as asked, when it waits for the bar
@@ -7462,6 +7828,7 @@ struct Surface {
 			case PK_ENERGY: c.energyOwn = v; break;
 			case PK_MASTER: c.master = v; break;
 			case PK_ARPLINK: c.arpLink = n != 0; break;
+			case PK_SEQ: seqPend = n != 0; break;
 			case PK_WHEEL: case PK_WHEEL + 1:
 				c.locksAside();
 				wheelHost(k - PK_WHEEL).wheelSet(v);
@@ -7523,6 +7890,10 @@ struct Surface {
 			return;
 		}
 		int l = c.sonLayer(son);
+		if (son == 1 && c.combine() == CB_ONE && c.solo != l) {
+			say("1 SOUND: SOUND 2 is off (COMBINE)");
+			return;
+		}
 		int want = c.solo == l ? -1 : l;
 		if (muteBar && runningNow) {
 			if (soloPend != kNoSoloPend && soloPend == want) {
@@ -7611,13 +7982,26 @@ struct Surface {
 		c.locksBack();
 	}
 	void commonEncoder(int slot, int delta, bool fine) {
+		if (lfSlot(c.focus, slot) >= 0) {  // (lot 7) in Note too, as on FILTRE
+			lfTurn(c.focus, lfSlot(c.focus, slot), delta, fine);
+			return;
+		}
 		if (!commonMapped(engine(), slot))
 			return;
+		if (commonNew(engine(), slot))
+			c.oldCommon[c.focus] = false;
+		if (commonLive(engine(), slot)) {  // (lot 7)
+			bool moved = false;
+			soundEdit([&] { moved = c.liveMove(c.focus, slot, 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f), true); });
+			if (!moved)
+				guide.say("%s: %s", kCommonLabels[slot], liveNothing(engine(), slot));
+			return;
+		}
 		soundEdit([&] { commonTurn(edited(), slot, delta, fine); });
 		// (crash test, 17/11) Env Amt on a filter already open at its top has
 		// nothing to move (Prophet-5 sound 1: 230 > 233 Hz over the whole travel):
 		// the screen says so instead of an encoder that seems dead.
-		if (slot == C_ENVAMT && commonMapped(engine(), C_CUTOFF)) {
+		if (slot == C_ENVAMT && kCommon[engine()].slot[C_CUTOFF].count > 0) {
 			const Host& h = edited();
 			const Slot& cs = kCommon[h.engine].slot[C_CUTOFF];
 			float n = h.norm(cs.t[0].param);
@@ -7641,6 +8025,7 @@ struct Surface {
 		else
 			v += (hi - lo) * 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f);
 		Canopee::fxSet(L, k, v);
+		c.glideHandFx(l, k);  // (corr3) a scene gliding in: the hand has it
 	}
 	/// The lock encoder `i` of the page shown writes (a step held), -1 = none here.
 	int lockIdOf(int i) const {
@@ -7690,7 +8075,7 @@ struct Surface {
 			return -1;
 		if (sub == 0)
 			return edited().firstParam(i);
-		int id = edited().pages().target(sub, i);
+		int id = edited().shownPages().target(sub, i);
 		return id >= 0 ? edited().pageParam(id) : -1;
 	}
 	// --- (lot 1512, verrous) a condition by lock ------------------------------------------
@@ -7935,6 +8320,10 @@ struct Surface {
 			}
 			// A step held (the pads of Clip): the lock of that control on it.
 			if (mode == M_STEP && heldStep >= 0) {
+				if (viewTurned(i)) {  // (lot 7) the operator, the envelope to lock is chosen there too
+					pageTurn(i, delta, fine, ctx, e);
+					return;
+				}
 				int id = lockIdOf(i);
 				if (id < 0) {
 					say(c.editsLower() ? "no lock on S2's line (seq only)" : "no lock (a setting of the machine)");
@@ -7955,7 +8344,7 @@ struct Surface {
 			if (ondeMatrixDelete(i))  // (inserts6)
 				return;
 			c.playNext = playKindOf(i);
-			if (!(pageTab() == core::TAB_SOURCE && i == 2))  // (2026-11-05) Engine: its own entry, as it loads
+			if (!(pageTab() == core::TAB_SOURCE && i == 2) && !viewTurned(i))  // (2026-11-05) Engine: its own entry, as it loads; (lot 7) a view: none
 				c.keepGesture(1000 + 8 * devPage + i, "a control");
 			pageTurn(i, delta, fine, ctx, e);
 			return;
@@ -8041,7 +8430,7 @@ struct Surface {
 		bool up = delta > 0;
 		switch (i) {
 			case 0:
-				if (c.lines.duo() || stepPages() > 1)  // (2026-11-19, MIX) or the pages of 32 steps
+				if (c.lines.duo() || c.melTwo() || stepPages() > 1)  // (2026-11-19, MIX) or the pages of 32 steps
 					stepRow(up ? core::ROW_PAGE_NEXT : core::ROW_PAGE_BACK, ctx);
 				else
 					say("LINE: one sequence (SEQ 1, Lines)");
@@ -8095,6 +8484,7 @@ struct Surface {
 						// each instrument of a host under its own name.
 						const int e2 = variantInstrumentTurn(variant, from, delta, fine);
 						pendingEngine = e2;
+						pendingScene = c.scene;
 						pendingLeft = kEngineWait;
 						guide.say("%s > %s (let go)", kInstruments.list().name(e2), instrumentAt(e2).label);  // (v10) the display's name: under 34
 						break;
@@ -8123,11 +8513,13 @@ struct Surface {
 						}
 						break;
 					}
-					case 4:
+					case 4: {
 						// (2026-11-05) On = not muted (1 SON / two sounds is COMBINE).
-						if (!c.editSnap(l) && (d > 0) == c.mute[l])  // SON 2 of a MORPH: no mute of its own
+						const bool asked = mutePend[l] >= 0 ? mutePend[l] != 0 : c.mute[l];  // (corr3) the state ASKED: a 2nd click took it back
+						if (!c.editSnap(l) && (d > 0) == asked)  // SON 2 of a MORPH: no mute of its own
 							toggleMute(c.sonEdited(), true);
 						break;
+					}
 					case 5: nudgeI(L.octave, -3, 3, delta); break;
 					case 6: nudgeI(L.transpose, -12, 12, delta); break;
 					default: detuneTurn(delta, fine); break;
@@ -8157,6 +8549,7 @@ struct Surface {
 					if (i == 6)  // (corr2 melodie, M12) the release turned from the one heard
 						f.duckRelease = c.duckRelOf(f.duckRelease);
 					Canopee::sdTurn(f, i, delta, fine);
+					c.glideHandSd(l, i);
 				}
 				else if (fxAt(i) >= 0)
 					fxTurn(l, fxAt(i), delta, fine);
@@ -8165,7 +8558,11 @@ struct Surface {
 				if (i == 0)
 					commonEncoder(C_LFO, delta, fine);
 				else if (i == 1 && edited().wheelName()) {
-					float v = edited().wheelGet() + 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f);
+					float dv = 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f);
+					const float least = edited().wheelStep();  // (corr3) a wheel in steps moves by one at least
+					if (std::fabs(dv) < least)
+						dv = delta < 0 ? -least : least;
+					float v = edited().wheelGet() + dv;
 					soundEdit([&] { edited().wheelSet(v < 0.f ? 0.f : (v > 1.f ? 1.f : v)); });
 				}
 				else if (i >= 3 && i <= 5 && subShown() == 0) {
@@ -8342,7 +8739,7 @@ struct Surface {
 					engineChanged();  // its first page may choose another set of pages (the JP-8000's waves)
 				}
 				else {
-					const core::DeviceControl* dc = edited().pages().control(sub, i);
+					const core::DeviceControl* dc = edited().shownPages().control(sub, i);
 					if (dc && edited().engine == E_ONDE && (onde::isLinkSource(dc->param) || onde::isLinkDest(dc->param))) {
 						// (corr2 onde, O2) the MATRIX's Source: ONDE's own first, Shift = the next family;
 						// (familles) Aux and Dest too
@@ -8362,6 +8759,8 @@ struct Surface {
 							HostParams hp(edited());
 							core::deviceNudge(*dc, hp, delta, fine);
 						});
+					if (viewTurned(i))  // (lot 7)
+						viewSay();
 				}
 				break;
 			}
@@ -8382,7 +8781,7 @@ struct Surface {
 		int e2 = pendingEngine;
 		pendingEngine = -1;
 		pendingLeft = 0.f;
-		if (e2 < 0 || e2 >= kInstrumentCount)
+		if (e2 < 0 || e2 >= kInstrumentCount || pendingScene != c.scene)
 			return;
 		int l = c.focus;
 		if (e2 == c.editedInstrument(l)) {
@@ -8397,9 +8796,21 @@ struct Surface {
 			}
 			return;
 		}
+#ifdef PUSHRACK_APP
+		const bool all = core::AllScenes::lit();  // (app, all scenes) it loads once the encoder is let go
+		if (all)
+			core::allOpen(c);  // before keep(): one entry of Undo for the sound and the scenes
+#endif
 		c.keep("engine");
 		takeInstrument(l, e2);
 		engineChanged();
+#ifdef PUSHRACK_APP
+		char say[64];
+		if (all && core::allText(say, sizeof(say), core::allClose(c), &c, 8200, 0.0, false)) {
+			guide.say("%s", say);
+			return;
+		}
+#endif
 		if (l == kLower && c.combine() == CB_ONE)
 			guide.say("SOUND 2: %s (off: COMBINE)", instrumentAt(e2).name);
 		else
@@ -8595,7 +9006,7 @@ struct Surface {
 	bool ondeMatrixDelete(int i) {
 		if (!deleteHeld || i > 3 || pageTab() != core::TAB_PLUS || edited().engine != E_ONDE || nativeSub() <= 0)
 			return false;
-		const core::DeviceControl* dc = edited().pages().control(nativeSub(), 0);
+		const core::DeviceControl* dc = edited().shownPages().control(nativeSub(), 0);
 		if (!dc || dc->param != onde::V_SRC)
 			return false;
 		const int k = static_cast<OndeHost&>(edited()).e->iv(onde::P_LINK);
@@ -8720,10 +9131,14 @@ struct Surface {
 	void takeInsertAsk() {
 		for (int l = 0; l < kLayers; l++) {
 			int f;
-			if (!c.layer[l].ins.takeAsk(f) || f == c.sound.layer[l].ins.fx)
+			core::Insert& li = c.layer[l].ins;
+			if (!li.takeAsk(f) || (f == c.sound.layer[l].ins.fx && !li.diced()))
 				continue;
 			c.keep("insert");
-			c.sound.layer[l].ins.fx = static_cast<uint8_t>(f);
+			if (li.diced())  // the state is the sound's: laid there, copied into the insert after
+				li.diceInto(c.sound.layer[l].ins);
+			else
+				c.sound.layer[l].ins.fx = static_cast<uint8_t>(f);
 			char msg[48];
 			core::insertSayText(c.sound.layer[l].ins, msg, sizeof(msg));
 			guide.say("%s %s", l == kUpper ? "S1" : "S2", msg);
@@ -8750,7 +9165,9 @@ struct Surface {
 	void modJacks(const float* volts, const bool* wired, const bool* outWired) {
 		const core::ModTable& t = modTable();
 		c.mod.setJacks(volts, wired, outWired);
-		for (int s = 0; s < core::kModIns; s++) {
+		// (corr3) modPass() reads what follows every 16 samples: written for that sample (and now and then, asleep, for the panel)
+		const bool wanted = c.glideCount + 1 >= 16 || (hitAge_++ & 255) == 0;
+		for (int s = 0; s < core::kModIns && wanted; s++) {
 			int i = c.mod.a.target[s];
 			bool on = c.mod.active(s) && t.valid(i);
 			c.modHit[s].ref = on ? t.t[i].ref : -1;
@@ -8760,7 +9177,7 @@ struct Surface {
 		// engines have theirs), they take a sine of one bar at the tempo
 		// (core::ModLfo); the pressure of the pads.
 		c.mod.lfoNow = routeLfo.advance(1.f / (c.sampleRate > 1000.f ? c.sampleRate : 48000.f), c.bpm);
-		for (int r = 0; r < core::kModRoutes; r++) {
+		for (int r = 0; r < core::kModRoutes && wanted; r++) {
 			int i = c.mod.a.route[r].target;
 			bool on = c.mod.routeActive(r) && t.valid(i);
 			Canopee::ModHit& h = c.modHit[core::kModIns + r];
@@ -8779,17 +9196,43 @@ struct Surface {
 	/// have (Cutoff on the DX7): "DX7: no filter" once, when it is assigned (the CV IN page
 	/// says "idle" over it, ROUTES a '-': Instrument::modTargetIdle). Looked every 512 samples.
 	int deadTick_ = 0, deadSeen_ = 0;
+	uint32_t hitAge_ = 0;
+	int heldSeen_ = -1;  // (lot 7) the routes a session of before had on a slot its engine got since; -1 = to count
+	/// (lot 7) The view under encoder `i` (the operator of the DX7, the envelope of the CZ-101), for a
+	/// knob of the XL or a macro (Instrument::learnOnly); -1 = another control.
+	int viewTarget(int i) const {
+		if (!paged() || i < 0 || i >= push::kEncoders || (mode == M_STEP && heldStep >= 0))
+			return -1;
+		const int p = nativeParam(i);
+		return p >= 0 && p == edited().viewParam() ? autoNativeId(c.focus, engine(), p) : -1;
+	}
+	/// (lot 7) The layer whose slot target `id` of a lane, the XL, a macro does not move yet (Canopee::oldCommon), -1 = none.
+	int autoHeld(int id) const {
+		if (id < kAutoCommon || id >= kAutoNative)
+			return -1;
+		const int l = (id - kAutoCommon) / 100, slot = (id - kAutoCommon) % 100;
+		if (l < 0 || l >= kLayers || slot >= C_COUNT)
+			return -1;
+		const int e = c.editedEngine(l);
+		return commonMapped(e, slot) && !c.commonPlays(l, e, slot) ? l : -1;
+	}
 	void deadWarn(const core::ModTable& t) {
 		if (++deadTick_ < 512)
 			return;
 		deadTick_ = 0;
 		int dead = 0, slot = -1, eng = -1;
+		int held = 0, heldAt = -1;
 		auto look = [&](int i) {
 			if (!t.valid(i))
 				return;
 			const int k = c.modRefDeadSlot(t.t[i].ref);
 			if (k < 0)
 				return;
+			if (commonMapped(c.modRefEngine(t.t[i].ref), k)) {  // (lot 7) a sound of a session of before
+				held++;
+				heldAt = c.modLayerOf(t.t[i].ref);
+				return;
+			}
 			dead++;
 			slot = k;
 			eng = c.modRefEngine(t.t[i].ref);
@@ -8798,6 +9241,14 @@ struct Surface {
 			look(c.mod.a.target[s]);
 		for (int r = 0; r < core::kModRoutes; r++)
 			look(c.mod.a.route[r].target);
+		// (lot 7) A route aimed there since the session was opened: by a hand, it plays.
+		if (heldSeen_ >= 0 && held > heldSeen_ && heldAt >= 0) {
+			c.oldCommon[heldAt] = false;
+			held = 0;
+			heldSeen_ = -1;
+		}
+		else
+			heldSeen_ = held;
 		if (dead > deadSeen_ && slot >= 0 && eng >= 0) {
 			if (slot <= C_ENVAMT)
 				guide.say("%s: no filter", c.infoOn(c.focus, eng).tag);
@@ -8817,17 +9268,27 @@ struct Surface {
 		const int64_t M = 12;  // 1/12 of a tick: every RATE lands on it
 		const int64_t cap = static_cast<int64_t>(core::kFreezeMeasureBars) * core::meter::ticksPerBar() * M;  // (lot2012 mesure2b) bars of the meter
 		int64_t loop = 0;
-		for (const Seq* q : {&c.seq, &c.seqLo}) {
-			if (!q->playing)
+		const Seq* const all[3] = {&c.seq, &c.seqLo, c.melTwo() ? &c.seqMel : nullptr};  // (corr3) the MELODY has its own length
+		for (const Seq* q : all) {
+			if (!q || !q->playing)
 				continue;
 			int64_t len = std::max(1, std::min(q->length, Seq::kSteps));
 			int passes = 1;
-			for (int i = 0; i < len; i++)
-				if (q->step[i].count > 0 && q->step[i].cond < kConds) {
-					int a, b;  // condPasses' B ((lot 0812D) 1:5 .. 8:8 too)
+			for (int i = 0; i < len; i++) {
+				if (q->step[i].count <= 0)
+					continue;
+				int a, b;  // condPasses' B ((lot 0812D) 1:5 .. 8:8 too)
+				if (q->step[i].cond < kConds) {
 					condAB(q->step[i].cond, a, b);
 					passes = static_cast<int>(core::freezeLcm(passes, b, 64));
 				}
+				const StepLocks& lk = q->step[i].locks;  // (corr3) the locks have conditions of their own
+				for (int k = 0; k < StepLocks::kMax; k++)
+					if (lk.id[k] >= 0 && lk.cond[k] > 0 && lk.cond[k] < kConds) {
+						condAB(lk.cond[k], a, b);
+						passes = static_cast<int>(core::freezeLcm(passes, b, 64));
+					}
+			}
 			loop = core::freezeLcm(loop, len * passes * q->stepTicks() * core::kRateDen[r] * M / core::kRateNum[r], cap);
 		}
 		return loop <= 0 ? core::kTicksPer16Steps : (loop + M - 1) / M;
@@ -8838,6 +9299,8 @@ struct Surface {
 	void freezeMods(core::FreezeMods& m) const { c.mod.freezeRouteLfo(routeLfo, m); }
 	/// After CANOPEE's process(): what CV OUT `o` gives, in volts.
 	float cvOut(int o) {
+		if (o >= 0 && o < core::kCvOuts && c.mod.a.source[o] == core::CVS_OFF)  // (corr3) nothing to prepare
+			return c.mod.outVolts[o] = 0.f;
 		core::CvFrame f;
 		f.energy = c.energy();
 		float g = c.glideProgress();
@@ -8874,8 +9337,15 @@ struct Surface {
 				moved = c.modMoves(t.layer, t.engine, t.index);
 			}
 			else if (Canopee::modIsLayer(ref) && (ref - Canopee::kModLayerRef) % 100 < C_COUNT) {
-				const Slot& s = kCommon[engine()].slot[(ref - Canopee::kModLayerRef) % 100];
-				moved = s.count > 0 && c.modMoves(l, engine(), s.t[0].param);
+				const int slot = (ref - Canopee::kModLayerRef) % 100;
+				if (lfSlot(l, slot) >= 0)  // (lot 7)
+					moved = c.modMovesSetting(ref);
+				else if (commonLive(engine(), slot))
+					moved = c.modMovesSetting(ref) && c.commonPlays(l, engine(), slot);
+				else {
+					const Slot& s = kCommon[engine()].slot[slot];
+					moved = s.count > 0 && c.modMoves(l, engine(), s.t[0].param);
+				}
 			}
 			else if (Canopee::modIsLayer(ref) && (ref - Canopee::kModLayerRef) % 100 == Canopee::MK_DETUNE) {
 				int d = kCommon[c.sound.a[l].engine].detune;
@@ -9026,7 +9496,7 @@ struct Surface {
 					}
 				case core::TAB_PLUS: {
 					int p = nativeParam(i);
-					return p >= 0 ? autoNativeId(l, engine(), p) : -1;  // (fusion)
+					return p >= 0 && p != edited().viewParam() ? autoNativeId(l, engine(), p) : -1;  // (fusion); (lot 7) a view: no lane
 				}
 				default: return -1;
 			}
@@ -9039,10 +9509,12 @@ struct Surface {
 						liveOnPage(*m, [&](Surface& s, int e) { code = e >= 0 ? s.autoTarget(e) : -1; });
 					return code;
 				}
+				if (lfSlot(l, i) >= 0 && noteNative(i) < 0)
+					return kAutoLayer + l * 100 + lfSlot(l, i);  // (lot 7)
 				return commonMapped(engine(), i) ? kAutoCommon + l * 100 + i : -1;
 			case M_TRACK: {  // (2026-11-05) the table of the two sounds
 				int son, k;
-				trackControl(i, false, son, k);
+				trackControl(i, shiftNow, son, k);  // (corr3) Shift: Reverb, Echo, Chorus, Fine
 				if (k == -3)
 					return kAutoGlobal + 1;
 				if (k == -2 || (son == 1 && c.combine() == CB_MORPH))
@@ -9096,11 +9568,13 @@ struct Surface {
 		if (id >= kAutoNative) {
 			int l, e, p;
 			autoNativeOf(id, l, e, p);  // (fusion)
-			return autoNorm(l, e, p);
+			return l < kLayers && e < E_COUNT ? autoNorm(l, e, p) : 0.f;
 		}
 		if (id >= kAutoCommon) {
 			int l = (id - kAutoCommon) / 100, slot = (id - kAutoCommon) % 100;
 			const Host& h = c.hostOf(l, c.editedEngine(l));
+			if (commonLive(h.engine, slot))
+				return commonShown(l, slot);  // (lot 7)
 			const Slot& s = kCommon[h.engine].slot[slot];
 			if (s.count == 0)
 				return 0.f;
@@ -9179,12 +9653,15 @@ struct Surface {
 				return;
 			int fx = k == 7 ? 8 : (k == 8 ? 7 : k);
 			Canopee::fxSetNorm(c.sound.layer[l], fx, v);
+			c.glideHandFx(l, fx);
 			return;
 		}
 		if (id >= kAutoNative) {
 			int l, e, p;
 			autoNativeOf(id, l, e, p);  // (fusion)
 			// A lane of an engine the layer no longer plays writes nothing.
+			if (l >= kLayers || e >= E_COUNT)
+				return;
 			if (c.sound.a[l].engine != e && c.sound.b[l].engine != e)
 				return;
 			autoSet(l, e, p, v);
@@ -9193,6 +9670,15 @@ struct Surface {
 		if (id >= kAutoCommon) {
 			int l = (id - kAutoCommon) / 100, slot = (id - kAutoCommon) % 100;
 			Host& h = c.hostOf(l, c.editedEngine(l));
+			if (!c.commonPlays(l, h.engine, slot))
+				return;
+			if (commonLive(h.engine, slot)) {  // (lot 7) as a hand
+				c.locksAside();
+				c.liveMove(l, slot, v, false);
+				c.sync(l);
+				c.locksBack();
+				return;
+			}
 			const Slot& s = kCommon[h.engine].slot[slot];
 			if (s.count == 0)
 				return;
@@ -9212,6 +9698,8 @@ struct Surface {
 	// macros of the rack said "PARAM", and a double tap reset nothing.
 	/// The label of native param `p` of engine `e` on its own pages ("" = none found).
 	const char* nativeLabel(int l, int e, int p) const {
+		if (core::DeviceControl dc; p == c.hostOf(l, e).viewParam() && c.hostOf(l, e).viewControl(p, dc))
+			return dc.name;  // (lot 7) the operator, the envelope shown
 		const core::DeviceMap& m = c.hostOf(l, e).allPages();
 		for (int i = 0; i < m.count; i++)
 			for (const core::DeviceControl& k : m.pages[i].control)
@@ -9284,6 +9772,11 @@ struct Surface {
 		int e = c.editedEngine(l);
 		if (e < 0 || e >= E_COUNT)
 			return -1.f;
+		if (commonLive(e, slot)) {  // (lot 7)
+			LiveSlot v;
+			liveSlot(e, slot, [&](int p) { return c.opening[e][p]; }, v);
+			return v.count > 0 ? v.shown : -1.f;
+		}
 		const Slot& s = kCommon[e].slot[slot];
 		if (s.count == 0)
 			return -1.f;
@@ -9331,6 +9824,7 @@ struct Surface {
 		for (float& h : sceneHeld)
 			h = -1.f;
 		stripTouched = stripBend = false;
+		shiftNow = false;
 		gestHeld = 0;  // (v3) a gesture held when the hand left: let go (a kept one stays)
 		c.setChannelPressure(0.f);
 		endPreview();
@@ -9523,6 +10017,9 @@ struct Surface {
 			cv.setPad(6, col, hostPad[push::kPadCols + col] ? push::PushColor::White : padOfButton(shifted.lower[col]));
 			cv.setPad(5, col, hostPad[2 * push::kPadCols + col] ? push::PushColor::White : padOfButton(own.scene[col]));
 			cv.setPad(4, col, push::PushColor::Off);
+			for (int r = 0; r < 2; r++)
+				if (hostLatchPad(r, col) && !hostPad[r * push::kPadCols + col])
+					cv.setPad(7 - r, col, latch ? push::PushColor::Green : push::PushColor::GreenDark);
 		}
 	}
 	static void morphBar(char* buf, size_t size, float m) {
@@ -9601,8 +10098,8 @@ struct Surface {
 			std::snprintf(out, size, "FX:OWN ECHO+RVB");  // (dekel vue) the sound's own, not Core's
 		else if (paged())
 			tabs.title(devPage, out, size);
-		else if (mode == M_STEP && c.lines.duo())
-			std::snprintf(out, size, "%s %s", kModeNames[mode], c.focus == kLower ? "S2" : "S1");
+		else if (mode == M_STEP && (c.lines.duo() || c.melTwo()))
+			std::snprintf(out, size, "%s %s", kModeNames[mode], lineNow() == 2 ? "S2" : lineNow() == 1 ? "S1 MEL" : "S1");
 		else
 			std::snprintf(out, size, "%s", kModeNames[mode]);
 	}
@@ -9639,7 +10136,7 @@ struct Surface {
 		where(w, sizeof(w));
 		const char* rate = core::kRateBadge[core::clampRate(c.rateClock.rate)];
 		std::snprintf(badges, sizeof(badges), "%s%s%s%s%s%s", rate, c.seq.record ? (rate[0] ? " REC" : "REC") : "",
-		              latch ? (rate[0] || c.seq.record ? " LATCH" : "LATCH") : "", c.solo >= 0 ? " SOLO" : "",
+		              latch ? (rate[0] || c.seq.record ? " LATCH" : "LATCH") : "", c.soloOn() >= 0 ? " SOLO" : "",
 		              c.mute[0] || c.mute[1] ? " MUTE" : "", c.filling() ? " FILL" : "");  // (2026-11-05)
 		core::modBadge(c.mod, badges, sizeof(badges));  // a cabled MOD jack has a target
 		// A tab with the engine's pages is "FILTRE 1/2": squeezed to "FILTRE1/2"
@@ -9696,8 +10193,8 @@ struct Surface {
 		else if (paged() && tabShown() == core::TAB_FILTRE && baseSub() == 0 && !commonMapped(engine(), C_CUTOFF) &&
 		         !commonMapped(engine(), C_RESO) && !commonMapped(engine(), C_ENVAMT))
 			std::snprintf(buf, sizeof(buf), "%s: no filter", instrument().tag);  // (2026-11-05) not three "--" alone
-		else if (nextEnginePage()[0])  // (2026-11-05) a common page: the engine's next
-			std::snprintf(buf, sizeof(buf), "Device> %s", nextEnginePage());
+		else if (char next[16]; nextEnginePage(next, sizeof(next)))  // (2026-11-05) a common page: the engine's next
+			std::snprintf(buf, sizeof(buf), "Device> %s", next);
 		else
 			std::snprintf(buf, sizeof(buf), "%s", c.sound.name);
 		squeezeBlock(buf);  // (corr2 onde, O8) "STEP REC > step 12" -> "STEP REC>step 12": the number kept
@@ -9961,7 +10458,7 @@ struct Surface {
 			}
 			std::snprintf(name, ns, "%s", i >= 0 && i < push::kEncoders ? kCommonLabels[i] : core::Live::page2(i) ? "--" : "");
 			if (i >= 0 && i < push::kEncoders)
-				commonValue(edited(), i, value, vs);
+				commonText(i, value, vs);
 			return -1;
 		}
 		core::Live::nameOf(*m, name, ns);
@@ -10088,6 +10585,13 @@ struct Surface {
 			default: std::snprintf(buf, size, "%.0f%%", static_cast<double>(v * 100.f)); break;
 		}
 	}
+	/// The value of common control `slot` of the sound edited, or (lot 7) of the layer's filter that takes it.
+	void commonText(int slot, char* value, size_t vs) const {
+		if (const int f = lfSlot(c.focus, slot); f >= 0)
+			fxText(f, Canopee::fxGet(c.sound.layer[c.focus], f), value, vs);
+		else
+			commonValue(edited(), slot, value, vs);
+	}
 	/// The label and the value of encoder `i` of the page shown (no lock).
 	void pageColumn(int i, char* label, size_t ls, char* value, size_t vs) const {
 		if (insPage()) {
@@ -10101,7 +10605,7 @@ struct Surface {
 		label[0] = value[0] = 0;
 		auto common = [&](int slot) {
 			std::snprintf(label, ls, "%s", kCommonLabels[slot]);
-			commonValue(edited(), slot, value, vs);
+			commonText(slot, value, vs);
 		};
 		auto fx = [&](int k) {
 			std::snprintf(label, ls, "%s", Canopee::kFxNames[k]);
@@ -10122,7 +10626,7 @@ struct Surface {
 						break;
 					// (2026-11-05) On = not muted; SON 2 in 1 SON: off (COMBINE)
 					case 4:
-						std::snprintf(value, vs, "%s", c.editSnap(l) ? "--" : (!L.on ? "off" : (c.mute[l] ? "MUTE" : "on")));
+						std::snprintf(value, vs, "%s", c.editSnap(l) ? "--" : (!L.on ? "off" : mutePend[l] >= 0 ? (mutePend[l] ? "MUTE>bar" : "on>bar") : (c.mute[l] ? "MUTE" : "on")));
 						break;
 					case 5: std::snprintf(value, vs, "%+d", L.octave); break;
 					case 6: std::snprintf(value, vs, "%+d", L.transpose); break;
@@ -10350,7 +10854,7 @@ struct Surface {
 			for (int e = 0; e < push::kEncoders; e++) {
 				value[0] = 0;
 				switch (e) {
-					case 0: std::snprintf(value, sizeof(value), "%s", c.lines.duo() ? (c.focus == kLower ? "S2" : "S1") : "--"); break;
+					case 0: std::snprintf(value, sizeof(value), "%s", c.lines.duo() || c.melTwo() ? (lineNow() == 2 ? "S2" : lineNow() == 1 ? "MEL" : "S1") : "--"); break;
 					case 1: std::snprintf(value, sizeof(value), "%d", line().length); break;
 					case 2:
 					case 3: std::snprintf(value, sizeof(value), "%s", stepRecording(ctx) ? "rec" : "--"); break;
@@ -10390,7 +10894,7 @@ struct Surface {
 				std::memcpy(cv.lines[1], own.lines[1], sizeof(cv.lines[1]));
 				std::memcpy(cv.lines[2], own.lines[2], sizeof(cv.lines[2]));
 			}
-			else if (const core::DevicePage* pg = edited().pages().at(sub)) {
+			else if (const core::DevicePage* pg = edited().shownPages().at(sub)) {
 				HostParams hp(const_cast<Host&>(edited()));
 				for (int e = 0; e < push::kEncoders; e++) {
 					const core::DeviceControl& dc = pg->control[e];
@@ -10409,6 +10913,8 @@ struct Surface {
 				cv.setColumn(1, e, label);
 				cv.setColumn(2, e, value);
 			}
+		if (insPage())
+			c.layer[c.focus].ins.markShown();  // finger on encoder 1 + New = its DICE
 		// (fix4, gestes) INSERT 2 with no effect chosen stayed blank: it says where
 		// to choose one, in the words of every machine (core/Insert.hpp).
 		if (insPage())
@@ -10465,14 +10971,14 @@ struct Surface {
 		cv.setButton(push::Button::Clip, mode == M_STEP ? Led::Full : Led::Dim);
 		cv.setButton(push::Button::Track, mode == M_TRACK ? Led::Full : Led::Dim);
 		cv.setButton(push::Button::Repeat, repeatHeld ? Led::Full : Led::Dim);
-		cv.setButton(push::Button::Quantize, offGrid(c.editsLower() ? 1 : 0) > 0 ? Led::Full : Led::Dim);  // (réanalyse 3) lit: steps off the grid
+		cv.setButton(push::Button::Quantize, offGrid(line()) > 0 ? Led::Full : Led::Dim);  // (réanalyse 3) lit: steps off the grid
 		cv.setButton(push::Button::Record, c.seq.record ? (ctx.running ? Led::Blink : Led::Full) : Led::Dim);  // (lot 2012, record) every mode
 		// In = SON 1, Out = SON 2: the sound edited lit.
 		cv.setButton(push::Button::In, c.sonEdited() == 0 ? Led::Full : Led::Dim);
 		// (2026-11-05) 1 SON: Out dark (no second sound), full while SON 2 is prepared.
 		cv.setButton(push::Button::Out, c.sonEdited() == 1 ? Led::Full : (c.combine() == CB_ONE ? Led::Off : Led::Dim));
 		cv.setButton(push::Button::Mute, muteHeld || c.mute[0] || c.mute[1] ? Led::Full : Led::Dim);
-		cv.setButton(push::Button::Solo, soloHeld || c.solo >= 0 ? Led::Full : Led::Dim);
+		cv.setButton(push::Button::Solo, soloHeld || c.soloOn() >= 0 ? Led::Full : Led::Dim);
 		if (fillByAccent || c.filling())
 			cv.setButton(push::Button::Accent, Led::Full);
 
@@ -10514,7 +11020,13 @@ struct Surface {
 			// shown, all dim); a line per layer: Left / Right = UPPER's, LOWER's.
 			core::drawTabs(cv, tabs, 0, c.editSnap(c.focus) ? ButtonColor::Red : ButtonColor::Amber);
 			core::tabsLine(cv, tabs, 0);
-			if (c.lines.duo() && c.combine() != CB_MORPH) {  // (fix4) MORPH: one line, the arrows do nothing (dark, Core's)
+			if (c.melTwo()) {  // (corr3) the MELODY line is reached by the arrows too: lit = a line that way
+				const bool low = c.lines.duo() && c.combine() != CB_MORPH;
+				cv.arrows = true;
+				cv.setButton(push::Button::Left, lineNow() > 0 ? Led::Full : Led::Dim);
+				cv.setButton(push::Button::Right, lineNow() == 0 || (lineNow() == 1 && low) ? Led::Full : Led::Dim);
+			}
+			else if (c.lines.duo() && c.combine() != CB_MORPH) {  // (fix4) MORPH: one line, the arrows do nothing (dark, Core's)
 				cv.arrows = true;
 				cv.setButton(push::Button::Left, c.focus == kUpper ? Led::Full : Led::Dim);
 				cv.setButton(push::Button::Right, c.focus == kLower ? Led::Full : Led::Dim);
@@ -10729,7 +11241,7 @@ struct Surface {
 		else if (mode == M_STEP && heldStep >= 0)
 			l.setHint("keys = the notes of the step (a chord)  step further = tie");
 		else if (mode == M_STEP) {
-			l.setHint(c.lines.duo() && c.combine() != CB_MORPH ? "rows 8-5 = steps  4-1 = keys  Left/Right = S1/S2 line"
+			l.setHint(c.melTwo() ? "rows 8-5 = steps  4-1 = keys  Left/Right = chords/melody/S2" : c.lines.duo() && c.combine() != CB_MORPH ? "rows 8-5 = steps  4-1 = keys  Left/Right = S1/S2 line"
 			                        : "rows 8-5 = steps  4-1 = keys  hold step: enc = NOTE..SLIDE");
 			l.setHint2("New = MUTATE  Shift+New = GEN  Delete+New = the anchor");
 			(void) ctx;

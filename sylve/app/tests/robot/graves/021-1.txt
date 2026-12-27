@@ -1,0 +1,74 @@
+# Liane : le crossfader du rack laissé à 1 vers la scène 2, puis la scène 3, puis la 1 : la scène 1 est comme avant.
+accueil 0
+bulle 0
+neuve
+ajouter Liane
+haut Liane
+lecture 0
+gen Liane GOA 1
+attendre 400
++scene 0
+attendre 800
+-scene 0
++scene 1
+attendre 800
+-scene 1
+gen Liane TECHNO 7
+attendre 400
++scene 1
+attendre 800
+-scene 1
++scene 2
+attendre 800
+-scene 2
+gen Liane DUB 9
+attendre 400
++scene 2
+attendre 800
+-scene 2
+attendre 200
+scene 0
+attendre 400
+photo a
+scene 1
+attendre 400
+attendu autre Liane a
+Session
+attendre 100
+scene 0
+attendre 400
+lecture 1
+mesures 1.5
+ecran
+haut Liane
+onglet 4 2
+jusqua 1 CRUSH
+ecran insert
+Clip
++pad 8 1
+enc 4 25
+ecran verrou
+-pad 8 1
+attendre 100
+attendu autre Liane a
+photo a
+Session
+attendre 100
+dire VERDICT
++Shift
++bande
+bande 1
+-bande
+-Shift
+ecran fondu
+mesures 2
+scene 2
+mesures 2
+scene 0
+mesures 2.5
+ecran
+diff a 6
+haut Liane
+onglet 4 2
+ecran retour
+attendu ecran CRUSH

@@ -1,5 +1,28 @@
 # What is new in Sylve
 
+## 1.2
+
+Playing
+- ALL SCENES, a button over the panel (Push: Shift + Select). Lit: a sound setting you turn changes in every filled scene of the machine, not only in the one that plays.
+- AMP holds every envelope of every synth: the loudness on its first page, the others (filter, pitch, modulation) on the pages behind. The envelopes of the CZ-101 and the DX7 can be set by hand.
+- ATELIER and LISIÈRE: fourteen more GEN families (one-shots, trippy, movements). ATELIER's tempo-synced LFOs now follow the project tempo.
+- In a small window, the words of the bar over the panel that have no room are in MORE.
+
+Put right
+- 151 faults found by reading the code again. Among them: a filter or envelope curve drawn with the mouse is one step of Undo and no longer wipes the ones before; a sound listened to while the scenes change no longer stays in them; Clip on a step of BRUME with locks says the right thing.
+- FREEZE and HOLD saved on are heard when the session opens again.
+- Ctrl+Z after another session was opened.
+- About 500 smaller faults, found in the same reading. The ones you will notice:
+- Closing the window or Ctrl+N while it plays: a red line first, the same gesture again within 3 seconds stops the music.
+- GEN and MUTATE clicked while it plays fall on the bar, on every machine that writes a pattern. BRUME and FRICHE: the GEN over the panel draws at once, it no longer opens the list of styles.
+- A double click on a fader of the mixer puts it back where it starts. Typing in FEEDBACK or naming a sound no longer commands the music. A sound replaced or deleted goes to the Replaced folder.
+- LEARN with the mouse takes the settings of CANOPÉE, POLLEN, SOURCE and ATELIER.
+- RACINE and SPORE: a note added to a chord no longer strikes the others again. ROSÉE: a GEN after a sound was loaded is no longer far too loud.
+- ORAGE: no click from one RPT to the next, ROLL and QUANT on the grid, transitions whole in 3/4 and 6/8. SPECDLY, VARICLK and LAST BAR follow the tempo.
+
+Sounds a little different from before, where the old sound was a fault
+- ROSÉE (ties with the gate open, step locks after a GEN), SPORE (Attack on ACID), GRAINE (REVERSE, loops at the tempo), RÉCOLTE (one-shots through their effects), the bird and frog scenes of BRUME and FRICHE (no longer quieter with more notes), ÉCORCE (modulation of ENERGY), ORAGE and the inserts above.
+
 ## 1.1
 
 Starting

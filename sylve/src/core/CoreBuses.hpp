@@ -69,6 +69,10 @@ struct BusesLink {
 		}
 		stamp_.store(frame, std::memory_order_release);
 	}
+	/// Does publish() write at `frame`?
+	bool due(int64_t frame) const {
+		return lastPublish_ == INT64_MIN || frame < lastPublish_ || frame - lastPublish_ >= kPublishEvery;
+	}
 	bool pending() const {
 		for (int r = 0; r < kCoreBusRoles; r++)
 			if (coarse_[r].load(std::memory_order_relaxed) != 0 || fine_[r].load(std::memory_order_relaxed) != 0)
@@ -99,6 +103,8 @@ struct BusesLink {
 	bool drainSets(Fn fn) {
 		bool any = false;
 		for (int r = 0; r < kCoreBusRoles; r++) {
+			if (set_[r].load(std::memory_order_relaxed) < 0.f)
+				continue;
 			const float v = set_[r].exchange(-1.f, std::memory_order_acq_rel);
 			if (v >= 0.f)
 				fn(r, v), any = true;

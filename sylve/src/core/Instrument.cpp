@@ -1,10 +1,14 @@
 #include "LibertyPlace.hpp"  // (lot1512 surface)
 #include "Instrument.hpp"
 #include <thread>
+#ifdef PUSHRACK_APP
+#include "HarmonyLink.hpp"
+#endif
 #include "JeuRack.hpp"  // (2026-11-17, SONS3 jeu) "pushFeel"
 #include "ScenePages.hpp"  // (patterns32) the scene buttons = the rack page shown
 #include "RackNrg.hpp"  // (lot 0812B) the rack's reach of its ENERGY
 #include "Drive.hpp"  // (lot 0812C live) its table, warmed below
+#include "AllScenes.hpp"
 
 // (corr2 flux F5, contract 6) MOD:ALL reads the machine's links through this
 // (Instrument::modLinkCount / modLinkText / modLinkDelete, declared by onde).
@@ -251,6 +255,10 @@ void Instrument::dropBefore() {
 	freezeThaw(core::FZW_EDIT);
 	userUndo_ = false;
 	surfaceUndo_.armed = false;
+	modUndo_.clear();  // (ATELIER and LISIERE count on: their stamp does not say another state came)
+	modUndo_.primed = false;
+	xlKept_ = XlKept();
+	nUserStages_ = 0;
 	tempExit();  // (fus2412) not from process(): TEMP's lock is not kept
 }
 
@@ -392,6 +400,36 @@ void Instrument::fromJson(json_t* rootJ) {
 	}
 }
 
+#ifdef PUSHRACK_APP
+void Instrument::exampleDo() {
+	const Example x = example_;
+	example_.on = false;
+	tempOpen();
+	freezeThaw(core::FZW_RACK);
+	macroRx_.rebase();
+	rackIdle_ = false;
+	rackTarget_ = core::rackgen::T_BOTH;
+	{
+		core::UndoFold one;
+		const bool go = x.into >= 0 && x.into < patternCount() && x.into != currentPattern();
+		if (go && exampleHow() == EX_INTO) {
+			rackGenInto(x.into, x.seed, x.style);
+			if (!rackIdle_)
+				running() ? launchPattern(x.into) : selectPattern(x.into);
+		}
+		else {
+			if (go)
+				exampleGo(x.into);
+			const int asks = one.asks;
+			exampleGen(x.seed, x.style);
+			if (one.asks > asks)  // the machine looks for a new entry of its Undo: it is the one of exampleGo()
+				rackIdle_ = false;
+		}
+	}
+	rackTarget_ = core::rackgen::T_ALL;
+	rackDid.store(rackIdle_ ? 0 : 1, std::memory_order_release);
+}
+#endif
 void Instrument::act(const core::Launcher::Act& a, bool isLoops, bool run, Host& host) {
 	using core::Launcher;
 	// (2026-11-12, final) A scene recalled: the rack macros take over softly
@@ -448,6 +486,8 @@ bool Instrument::macroLearnEvent(const push::PushEvent& e) {
 	t.module = id;
 	bool paged = devicePage_ > 0 && !modPages_.open();  // a page of the DeviceMap: its Rack param
 	t.target = hereTarget(enc);  // (corrmod) a page of MOD, a setting of the table too
+	if (t.target < 0 && !paged)
+		t.target = learnOnly(enc);  // (lot 7) a choice of the page: a knob may turn it, no lane
 	t.kind = paged ? core::MK_PARAM : core::MK_AUTO;
 	t.delta = e.delta;
 	t.fine = shift_ ? 1 : 0;
@@ -639,6 +679,66 @@ bool Instrument::nextEvent(push::PushEvent& e) {
 	return events.pop(e);
 }
 
+#ifdef PUSHRACK_APP
+// (app, all scenes) core/AllScenes.hpp: the switch by the Push, the knob the mouse holds.
+namespace {
+/// Shift held, Select tapped alone (nothing in between): ALL SCENES on, off.
+const char* allTap(Instrument& in, const push::PushEvent& e, bool shift, double now) {
+	using T = push::PushEvent::Type;
+	core::AllScenes& a = core::AllScenes::get();
+	if (e.type != T::Button || e.button != push::Button::Select) {
+		if (e.down || e.type == T::Encoder || e.type == T::PadDown || (e.type == T::Button && e.button == push::Button::Shift))
+			a.tapArmed = false;
+		return nullptr;
+	}
+	if (e.down) {
+		a.tapArmed = shift, a.tapAt = now;
+		return nullptr;
+	}
+	if (!a.tapArmed || now - a.tapAt > 0.7)
+		return nullptr;
+	a.tapArmed = false;
+	const bool on = !core::AllScenes::lit();
+	a.on.store(on, std::memory_order_relaxed);
+	return !on ? "ALL SCENES: off" : dynamic_cast<core::AllScenesMachine*>(&in) ? "ALL SCENES: on" : "ALL SCENES: not on this machine";
+}
+/// A Rack param held by the mouse: what it moved since the last look, into the scenes. True: `say` for the display.
+bool allMouse(Instrument& in, double now, char* say, size_t size) {
+	core::AllScenes::Mouse& m = core::AllScenes::get().mouse;
+	if (m.module.load(std::memory_order_acquire) != in.id || ++m.wait < 256)
+		return false;
+	m.wait = 0;
+	const int p = m.param.load(std::memory_order_relaxed);
+	if (!core::AllScenes::lit() || p < 0 || p >= static_cast<int>(in.params.size()))
+		return false;
+	const uint32_t press = m.press.load(std::memory_order_relaxed);
+	if (press != m.seen)
+		m.seen = press, m.last = m.from.load(std::memory_order_relaxed);
+	const float v = in.params[p].getValue();
+	if (v == m.last)
+		return false;
+	core::AllScenesMachine* all = dynamic_cast<core::AllScenesMachine*>(&in);
+	if (!all) {
+		m.last = v;
+		std::snprintf(say, size, "ALL SCENES: not on this machine");
+		return true;
+	}
+	const int gesture = 9000 + static_cast<int>(press & 1023u);
+	in.params[p].setValue(m.last);  // its Undo: the sound of before
+	all->allKeep(gesture, in.paramQuantities[p] ? in.paramQuantities[p]->name.c_str() : "");
+	in.params[p].setValue(v);
+	const core::AllDone d = all->allKnob(p, m.last);
+	if (!d.moved)
+		all->allKeepIdle();
+	m.last = v;
+	return core::allText(say, size, d, &in, gesture, now, true);
+}
+}  // namespace
+#define ALL_TAP(e) [&] { if (const char* say = allTap(*this, e, shift_, eventClock_)) flash("%s", say); }()
+#else
+#define ALL_TAP(e) void()
+#endif
+
 void Instrument::process(const ProcessArgs& args) {
 	// (lot 0812C live) cpuShare: one call in 16 timed, whatever path returns.
 	// (corr flux F22) core/CpuShare.hpp: drawn, not every 16th.
@@ -745,6 +845,7 @@ void Instrument::process(const ProcessArgs& args) {
 			shift_ = false;
 			dupHeld_ = clipTaken_ = false;  // Duplicate + Clip (core/StepClip.hpp)
 			tempKey_ = false;  // (corrjeu) TEMP: it comes back
+			userArmed_ = false;  // User still held: let go elsewhere, it saves nothing
 			guide_.hush("TEMP");
 			libNewShift_ = libNewTurned_ = initDelete_ = initTaken_ = false;  // (ergo) let go elsewhere: nothing stays held
 			rateGesture_.release();
@@ -823,7 +924,7 @@ void Instrument::process(const ProcessArgs& args) {
 				sm->src.strip = e.strip < 0.f ? 0.f : (e.strip > 1.f ? 1.f : e.strip);
 		if (replayAt < replayCount)
 			e = replay[replayAt++];
-		else if ((selectMapEvent(e), freezeEvent(e)))
+		else if ((selectMapEvent(e), ALL_TAP(e), freezeEvent(e)))
 			continue;  // (freeze, 22/11; lot 0812I, gestes2) Select + Record held 1 s: BOUNCE / back live
 		else if ((rateParam() >= 0 || rateAbsent()) && !browse_.open) {
 			// (reanalyse 4, manques) Double held + lower button 1-4: DIRECTION.
@@ -1070,6 +1171,9 @@ void Instrument::process(const ProcessArgs& args) {
 		// first encoder, the row above the pads and the scene buttons.
 		if (!browse_.open && ownBrowseEvent(e, shift_))
 			continue;
+		if (e.type == push::PushEvent::Type::Button && e.button == push::Button::User && !e.down
+		    && userDrop.exchange(false, std::memory_order_relaxed))
+			userArmed_ = false;  // a page of Core came while it was held
 		if (browse_.open && e.type == push::PushEvent::Type::Button && e.down
 		    && (e.button == push::Button::Note || e.button == push::Button::Clip || e.button == push::Button::Track))
 			browse_.close(false, sounds);  // (corrjeu) another view: the list goes, nothing loaded
@@ -1118,6 +1222,7 @@ void Instrument::process(const ProcessArgs& args) {
 					                      [this](int i) { return userExtra(i); }, [this](int i, float v) { userExtraSet(i, v); });
 					userLoaded();
 					userUndone_ = !userUndone_;
+					userStageUndo(play_.place.pos - (userUndone_ ? 0 : 1), !userUndone_);
 					modUndo_.machineDid(!userUndone_, undoStampHere());
 					flash("%s: %s loaded", userUndone_ ? "UNDO" : "REDO", userUndoName_);
 				}
@@ -1149,8 +1254,10 @@ void Instrument::process(const ProcessArgs& args) {
 		}
 		if (play_.onEvent(e, shift_, t.running.load(std::memory_order_relaxed), t.tick.load(std::memory_order_relaxed), host))
 			continue;
-		if (e.type == push::PushEvent::Type::Button && e.button == push::Button::Undo && e.down)
+		if (e.type == push::PushEvent::Type::Button && e.button == push::Button::Undo && e.down) {
 			feelSet.undo(shift_);  // (corrjeu) the machine's own Undo: the player of HUMAN with the notes
+			userStageUndo(play_.place.pos, shift_);
+		}
 
 		guide_.onEvent(e, shift_);
 		// A page of controls is shown: the eight encoders are the page's, the
@@ -1160,8 +1267,23 @@ void Instrument::process(const ProcessArgs& args) {
 			const core::DeviceMap* map = deviceMap();
 			const core::DeviceControl* c = map ? map->control(devicePage_, static_cast<int>(e.encoder)) : nullptr;
 			if (c && e.type == push::PushEvent::Type::Encoder) {
+#ifdef PUSHRACK_APP
+				core::AllScenesMachine* all = e.delta != 0 && core::AllScenes::lit() ? dynamic_cast<core::AllScenesMachine*>(this) : nullptr;
+				if (all)
+					all->allKeep(8100 + c->param, c->name), all->allOpen();
+#endif
 				PageParams pp(this);
 				core::deviceNudge(*c, pp, e.delta, shift_);
+#ifdef PUSHRACK_APP
+				if (all) {
+					char say[64];
+					const core::AllDone d = all->allClose();
+					if (!d.moved)
+						all->allKeepIdle();
+					if (core::allText(say, sizeof(say), d, this, 8100 + c->param, eventClock_, true))
+						flash("%s", say);
+				}
+#endif
 			}
 			continue;
 		}
@@ -1199,7 +1321,27 @@ void Instrument::process(const ProcessArgs& args) {
 			core::ModAssign was;
 			if (km)
 				was = km->a;
+#ifdef PUSHRACK_APP
+			// (app, all scenes) The turn of an encoder, and what it moved into the other scenes.
+			const bool allLit = core::AllScenes::lit() && e.type == push::PushEvent::Type::Encoder && e.delta != 0 && static_cast<int>(e.encoder) < push::kEncoders;
+			core::AllScenesMachine* all = allLit ? dynamic_cast<core::AllScenesMachine*>(this) : nullptr;
+			const uint32_t allStamp = allLit ? undoStampHere() : 0;
+			char allName[push::kDisplayColumnWidth + 1] = "";
+			if (all) {
+				columnName(autoNameLine(), static_cast<int>(e.encoder), allName, sizeof(allName));
+				all->allOpen();
+			}
+#endif
 			onPushEvent(e);
+#ifdef PUSHRACK_APP
+			if (all) {
+				char say[64];
+				if (core::allText(say, sizeof(say), all->allClose(), this, static_cast<int>(e.encoder), eventClock_, undoStampHere() != allStamp, allName))
+					flash("%s", say);
+			}
+			else if (allLit)
+				flash("ALL SCENES: not on this machine");
+#endif
 			modRefusalAfter();
 			modTouch(e);
 			if (km && !km->a.same(was)) {
@@ -1262,6 +1404,10 @@ void Instrument::process(const ProcessArgs& args) {
 	// (2026-11-20, perf) Each ask is read first (a plain load) and exchanged
 	// only when there is one: a locked exchange at every sample, 19 of them
 	// per machine, cost 2-4 % of the engine in the rack (rackprof).
+#ifdef PUSHRACK_APP
+	if (app.want.load(std::memory_order_relaxed) != 0)
+		appTake();
+#endif
 	if (stepClipAsk.load(std::memory_order_relaxed) != 0)
 	if (int ask = stepClipAsk.exchange(0, std::memory_order_acq_rel))
 		if (stepsHas())
@@ -1296,6 +1442,12 @@ void Instrument::process(const ProcessArgs& args) {
 		rackIdle_ = false;  // (lot2012 retourA) a relay that does nothing says so (rackIdle)
 		// (lot 0812F, scenes) The target of the rack, read by the relays during the call.
 		rackTarget_ = a == core::RACKGEN_GEN ? rackAskTarget.load(std::memory_order_relaxed) : core::rackgen::T_ALL;
+#ifdef PUSHRACK_APP
+		const bool example = rackTarget_ == core::rackgen::T_BOTH;
+		if (example)
+			example_ = {seed, style, into, true};  // (souris) on the bar, or below when stopped
+		else
+#endif
 		if (a == core::RACKGEN_GEN && into >= 0 && into != currentPattern() && rackIntoHas())
 			rackGenInto(into, seed, style);  // what plays (its feel too) goes on as it is
 		else if (rackTarget_ != core::rackgen::T_ALL && !rackTargetCan(rackTarget_, false)) {
@@ -1314,6 +1466,9 @@ void Instrument::process(const ProcessArgs& args) {
 				rackAnchor("rack: back to the anchor");
 		}
 		rackTarget_ = core::rackgen::T_ALL;
+#ifdef PUSHRACK_APP
+		if (!example)
+#endif
 		rackDid.store(rackIdle_ ? 0 : 1, std::memory_order_release);  // (lot2012 retourA) read by the rack's Undo
 	}
 
@@ -1409,6 +1564,10 @@ void Instrument::process(const ProcessArgs& args) {
 			// tick of the bar is played.
 			act(loopLauncher_.onTick(lastTick_), true, run, host);
 			act(launcher_.onTick(lastTick_), false, run, host);
+#ifdef PUSHRACK_APP
+			if (example_.on && core::meter::isBarLine(lastTick_))
+				exampleDo();
+#endif
 			// A rack transition: its progress, after the scene of the landing bar.
 			transition_.onTick(transition::shared(), lastTick_, [this](int k, float p) {
 				if (k != 0)
@@ -1442,6 +1601,10 @@ void Instrument::process(const ProcessArgs& args) {
 		}
 		act(loopLauncher_.onStopped(), true, run, host);
 		act(launcher_.onStopped(), false, run, host);
+#ifdef PUSHRACK_APP
+		if (example_.on)
+			exampleDo();
+#endif
 		transition_.onStopped([this](int k, float p) { onTransition(k, p); });
 	}
 	wasRunning_ = run;
@@ -1472,6 +1635,11 @@ void Instrument::process(const ProcessArgs& args) {
 		// (2026-11-14, r2 B3) Learnt over a control whose range has grown since.
 		return macroMaxValue(kind, target, v, lmax);
 		}, [&](int, int target) { return run && play_.lanePlays(host, target, lastTick_); });  // (corrmod)
+#ifdef PUSHRACK_APP
+	char allSay[64];
+	if (allMouse(*this, eventClock_, allSay, sizeof(allSay)))  // (app, all scenes) a knob of the panel turned by the mouse
+		flash("%s", allSay);
+#endif
 	xlStep();  // (lot 0612, lcxl2) the Launch Control XL's knobs on this machine
 	// (lot 0612, xlultime) The XL's free controls on this machine (one atomic load while none).
 	xlfree::step(id, xlfree::bus(), xlFree_, [this](int kind, int target, float v) {
@@ -1497,8 +1665,20 @@ void Instrument::process(const ProcessArgs& args) {
 		m->noteCtx = this;
 		m->feed = &guestFeed;  // (réanalyse 4) a guest machine feeds the jacks with no cable
 #ifdef PUSHRACK_APP
+		if (m->askDone) {  // (app LIENS) a link asked by the screen: kept, as the Push's
+			m->askDone = false;
+			if (modKeptByBase() && !m->a.same(m->askWas)) {
+				core::ModKept before;
+				before.take(*m);
+				before.a = m->askWas;
+				modUndo_.see(undoStampHere());
+				modUndo_.made((1 << 22) + (m->askRun & 0xFFFF), eventClock_, before, "MOD links", true);
+			}
+		}
 		core::ModIn::AppSet q;  // (app LIENS)
-		while (m->appSets.pop(q))
+		while (m->appSets.pop(q)) {
+			core::ModKept before;
+			before.take(*m);
 			switch (q.op) {
 				case core::ModIn::AS_PAGE: core::modPageWrite(*m, q.id, q.v); break;
 				case core::ModIn::AS_FROM: m->followFrom = q.id >= 0 && q.id < core::kRackMachines ? q.id : -1; break;
@@ -1513,7 +1693,30 @@ void Instrument::process(const ProcessArgs& args) {
 					if (core::SoundStage::fromOk(q.id) && q.id != core::AF_MACH1 + m->stage.selfCell)
 						m->stage.from = q.id;
 					break;
+				case core::ModIn::AS_UNDO:
+				case core::ModIn::AS_REDO: {  // Ctrl+Z (app/ui/Undo.cpp): the last gesture is one of these
+					const bool redo = q.op == core::ModIn::AS_REDO;
+					modUndo_.see(undoStampHere());
+					if (redo && modUndo_.nRedo > 0)
+						modUndo_.redo[modUndo_.nRedo - 1].at = modUndo_.clock;
+					if (!redo && modUndo_.nUndo > 0)
+						modUndo_.undo[modUndo_.nUndo - 1].at = modUndo_.clock;
+					if (const char* what = redo ? modUndo_.again(*m) : modUndo_.back(*m)) {
+						flash("%s: %s", redo ? "REDO" : "UNDO", what);
+						play_.place.pressed(redo);
+					}
+					break;
+				}
 			}
+			if (q.op == core::ModIn::AS_UNDO || q.op == core::ModIn::AS_REDO || q.op == core::ModIn::AS_UNLINK)
+				continue;  // (UNLINK: the machine keeps its own links)
+			core::ModKept now;
+			now.take(*m);
+			if (!now.same(before)) {
+				modUndo_.see(undoStampHere());
+				modUndo_.made((1 << 23) + (q.op << 20) + (q.id & 0xFFFFF), eventClock_, before, "MOD");
+			}
+		}
 #endif
 		float vel = 0.f;
 		bool note = modNoteNow(vel);
@@ -1606,8 +1809,10 @@ void Instrument::process(const ProcessArgs& args) {
 		if (userBank_.holdIncoming(index)) {
 			freezeThaw(core::FZW_EDIT);  // (freeze) a sound of the bank
 			userIncoming_ = index;
+			const int stageWas = userStageNow(), place = play_.place.peek(undoStampHere() + modUndo_.serial);
 			userApply();
-			userStageApply();  // (lot2012 effets2) its WIDTH and MONO<, when it has them
+			userStageApply(userStageIn_);  // (lot2012 effets2) its WIDTH and MONO<, when it has them
+			userStageKeep(place + 1, stageWas);
 			userIncoming_ = -1;
 			userBank_.incomingDone();  // (2026-11-04) only now may the UI thread decode the next one
 			flash("USER: %s loaded (Undo = back)", userBank_.name(index));
@@ -1737,6 +1942,21 @@ void Instrument::process(const ProcessArgs& args) {
 		if (guide_.saying())
 			canvas_[back].setBlock(0, 2, "");
 		guide_.apply(canvas_[back], shift_, [this](core::Legend& l, bool shiftLayer) { legend(l, shiftLayer); });
+#ifdef PUSHRACK_APP
+		if (core::AllScenes::lit()) {  // (app, all scenes) lit: Select blinks, and line 1 says it where it is free
+			canvas_[back].setButton(push::Button::Select, push::Led::Blink);
+			for (int b = push::kDisplayWidth / push::kDisplayBlockWidth - 1; b > 0 && !guide_.saying(); b--) {
+				const char* at = canvas_[back].lines[0] + b * push::kDisplayBlockWidth;
+				int k = 0;
+				while (k < push::kDisplayBlockWidth && (at[k] == ' ' || at[k] == 0))
+					k++;
+				if (k == push::kDisplayBlockWidth) {
+					canvas_[back].setBlock(0, b, "   ALL SCENES ON");
+					break;
+				}
+			}
+		}
+#endif
 		// RATE: Double held, the scene buttons are the eight rates.
 		if (rateParam() >= 0)
 			rateGesture_.draw(canvas_[back], pushName(), rateAsked(), ratePlaying());
@@ -2131,12 +2351,33 @@ int Instrument::userStageNow() {
 	core::ModIn* m = modGesture();
 	return m ? ((m->stage.width & 0xFF) | ((m->stage.mono & 0xF) << 8)) : -1;
 }
-void Instrument::userStageApply() {
+void Instrument::userStageApply(int value) {
 	core::ModIn* m = modGesture();
-	if (!m || userStageIn_ < 0)
+	if (!m || value < 0)
 		return;
-	m->stage.width = userStageIn_ & 0xFF;
-	m->stage.mono = (userStageIn_ >> 8) & 0xF;
+	m->stage.width = value & 0xFF;
+	m->stage.mono = (value >> 8) & 0xF;
+}
+void Instrument::userStageKeep(int pos, int before) {
+	while (nUserStages_ > 0 && userStages_[nUserStages_ - 1].pos >= pos)
+		nUserStages_--;  // undone, and loaded over
+	const int after = userStageNow();
+	if (after == before)
+		return;
+	if (nUserStages_ == 8) {
+		for (int i = 1; i < 8; i++)
+			userStages_[i - 1] = userStages_[i];
+		nUserStages_--;
+	}
+	UserStage& k = userStages_[nUserStages_++];
+	k.pos = pos;
+	k.before = before;
+	k.after = after;
+}
+void Instrument::userStageUndo(int pos, bool redo) {
+	for (int i = 0; i < nUserStages_; i++)
+		if (userStages_[i].pos == pos + (redo ? 1 : 0))
+			userStageApply(redo ? userStages_[i].after : userStages_[i].before);
 }
 
 void Instrument::userCapture() {
@@ -2334,6 +2575,130 @@ void Instrument::stepClipDo(int act) {
 	}
 	flash("PASTED from %s %d steps", stepIn_.source, stepFit_.length);
 }
+
+#ifdef PUSHRACK_APP
+// --- the window of the application (core/AppLink.hpp) ---------------------------------------
+bool Instrument::appHole(int i) const {
+	if (browseGap(i))
+		return true;
+	char id[16] = {}, name[40] = {};
+	browseItem(i, id, sizeof(id), name, sizeof(name));
+	return id[0] == '?' || name[0] == '?' || !std::strcmp(name, "DICE");
+}
+int Instrument::appChord(int row, int degree, int* out) const {
+	if (stepsTarget().voices < 3)
+		return 0;
+	const theory::Chord c = theory::buildChord(scale(), root(), degree, theory::kChordRows[row & 3]);
+	int n = 0;
+	for (; n < c.size && n < core::ClipStep::kNotes; n++)
+		out[n] = c.pitches[n];
+	return n;
+}
+void Instrument::appTake() {
+	using L = core::AppLink;
+	uint32_t w = app.want.exchange(0, std::memory_order_acq_rel);
+	if (w & L::W_TRACK)
+		appTrackPick(app.trackTo.load(std::memory_order_relaxed));
+	if (w & L::W_GO) {
+		const int by = app.go.exchange(0, std::memory_order_acq_rel), to = app.goTo.exchange(-1, std::memory_order_acq_rel);
+		const int n = browseCount();
+		int i = to;
+		if (by && n > 0) {
+			i = browseCurrent();
+			if (i < 0 || i >= n)
+				i = by > 0 ? -1 : n;
+			for (int left = by < 0 ? -by : by; left > 0; left--)
+				for (int k = 0; k < n; k++) {
+					i = (i + (by > 0 ? 1 : n - 1) + (i < 0 ? n : 0)) % n;
+					if (!appHole(i))
+						break;
+				}
+		}
+		if (i >= 0 && i < n) {
+			freezeThaw(core::FZW_KNOB);
+			tempOpen();
+			browseLoad(i);
+		}
+	}
+	w &= L::W_STEPS | L::W_SOUND | L::W_LIST | L::W_EDIT;
+	if (!w)
+		return;
+	if (!app.lock()) {
+		app.ask(w);  // the window reads: at the next sample
+		return;
+	}
+	if ((w & L::W_EDIT) && stepsHas()) {
+		freezeThaw(core::FZW_KNOB);
+		app.edit.edit = true;
+		char why[40] = {};
+		if (!stepsPaste(app.edit, why, sizeof(why)))
+			flash("%s", why[0] ? why : "not here");
+	}
+	if (w & L::W_STEPS) {
+		app.steps.clear();
+		app.steps.edit = true;
+		app.why[0] = 0;
+		app.has = stepsHas() && stepsCopy(app.steps, app.why, sizeof(app.why)) && app.steps.length > 0;
+		app.target = stepsTarget();
+		app.playing = running() ? appPlaying() : -1;
+		app.root = theory::floorMod(root(), 12);
+		uint16_t m = 0;
+		const theory::Scale& s = scale();
+		for (int k = 0; k < s.size; k++)
+			m = static_cast<uint16_t>(m | 1u << ((app.root + s.semis[k]) % 12));
+		app.scale = m ? m : 0xFFF;
+		for (int r = 0; r < L::kPiles; r++) {
+			for (L::Pile& p : app.pile[r])
+				p.n = 0;
+			for (int k = 0; k < s.size; k++) {
+				int notes[core::ClipStep::kNotes], low = 1 << 20;
+				const int n = appChord(r, k, notes);
+				for (int i = 0; i < n; i++)
+					low = notes[i] < low ? notes[i] : low;
+				L::Pile& p = app.pile[r][(app.root + s.semis[k]) % 12];
+				for (int i = 0; i < n; i++)
+					if (notes[i] - low < 60)
+						p.up[p.n++] = static_cast<int8_t>(notes[i] - low);
+			}
+		}
+		core::HarmonyFrame f;
+		app.chord = core::HarmonyBus::get().read(rackFrameNow_, f) && f.chord ? f.mask : 0;
+		app.tracks = appTracks();
+		app.track = appTrack();
+		appTrackName(app.track, app.trackName, sizeof(app.trackName));
+		app.stepsSerial++;
+	}
+	auto item = [this](int i, char* id, size_t idSize, char* name, size_t nameSize) {
+		id[0] = name[0] = 0;
+		browseItem(i, id, idSize, name, nameSize);
+	};
+	if (w & L::W_SOUND) {
+		app.count = browseCount();
+		app.current = app.count > 0 ? browseCurrent() : -1;
+		std::snprintf(app.what, sizeof(app.what), "%s", browseWhat());
+		app.name[0] = 0;
+		if (app.current >= 0 && app.current < app.count) {
+			char id[12], name[24];
+			item(app.current, id, sizeof(id), name, sizeof(name));
+			std::snprintf(app.name, sizeof(app.name), name[0] ? "%s  %s" : "%s", id, name);
+		}
+		app.soundSerial++;
+	}
+	if (w & L::W_LIST) {
+		const int n = browseCount(), from = app.listFrom.load(std::memory_order_relaxed);
+		app.listAt = from;
+		app.listN = 0;
+		for (int i = from; i >= 0 && i < n && app.listN < L::kList; i++) {
+			L::Item& x = app.list[app.listN++];
+			item(i, x.id, sizeof(x.id), x.name, sizeof(x.name));
+			x.hole = appHole(i);
+		}
+		browsePageName(from / core::Browse::kPage, app.page, sizeof(app.page));
+		app.listSerial++;
+	}
+	app.unlock();
+}
+#endif
 
 // --- MOD by gesture (2026-11-05) ----------------------------------------------------------
 // Add Track = MOD. Held + an encoder that turns a setting = that setting
@@ -3218,11 +3583,29 @@ void Instrument::xlStep() {
 			const float v = xlAskValue[k].load(std::memory_order_relaxed);
 			if (t >= 0) {
 				freezeThaw(core::FZW_KNOB);  // (freeze) the XL turned it
+#ifdef PUSHRACK_APP
+				core::AllScenesMachine* all = core::AllScenes::lit() ? dynamic_cast<core::AllScenesMachine*>(this) : nullptr;
+				if (all)  // (app, all scenes) its Undo is the machine's: every scene at once
+					all->allKeep(8000 + k, xlplay::label(e, k)), all->allOpen();
+				else
+#endif
 				xlKeep(k, t, param);
 				if (param)
 					setParamNorm(t, v);
 				else
 					targetWrite(t, v);
+#ifdef PUSHRACK_APP
+				if (all) {
+					char say[64];
+					const core::AllDone d = all->allClose();
+					if (!d.moved)
+						all->allKeepIdle();
+					if (core::allText(say, sizeof(say), d, this, 8000 + k, eventClock_, true))
+						flash("%s", say);
+				}
+				else if (core::AllScenes::lit())
+					flash("ALL SCENES: not on this machine");
+#endif
 			}
 		}
 		const float now = t >= 0 ? (param ? paramNorm(t) : targetRead(t)) : -1.f;

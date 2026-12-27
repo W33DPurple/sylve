@@ -1,0 +1,43 @@
+#! juge
+# LUCIOLE : le crossfader du rack mené jusqu'à la scène 2, puis la scène 1 : son Zoom est encore le sien.
+accueil 0
+bulle 0
+neuve
+ajouter Luciole
+haut Luciole
+lecture 0
+param Luciole Zoom 0.1
+attendre 200
++scene 0
+attendre 800
+-scene 0
++scene 1
+attendre 800
+-scene 1
+param Luciole Zoom 0.9
+attendre 200
++scene 1
+attendre 800
+-scene 1
+scene 0
+attendre 600
+valeur Luciole Zoom
+Session
+attendre 100
+scene 0
+attendre 400
+lecture 1
+mesures 1.5
+valeur Luciole Zoom
+dire VERDICT
++Shift
++bande
+bande 1
+-bande
+-Shift
+ecran fondu
+mesures 2
+valeur Luciole Zoom
+scene 0
+mesures 2.5
+valeur Luciole Zoom

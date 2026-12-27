@@ -19,6 +19,7 @@
 #include "../../core/FastMathD.hpp"  // (corrlis) per sample: the library's floats without its x87
 #include "../../core/FastMath.hpp"  // (r4 perf)
 #include "../../core/Device.hpp"
+#include "../../core/GrownSwitch.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -425,7 +426,19 @@ struct NativeDef {
 	uint8_t kind;       // core::DeviceKind
 	const char* steps;
 	bool shown;         // on a Device page (false: BRUME sets it itself, see `why`)
+	int old = 0;        // (lot 2612) a switch whose list grew: its entries of before, 0 = none (core/GrownSwitch.hpp)
 };
+/// A native control as 0..1 (a macro, a lane), and back: a list that grew keeps the places of its entries of before.
+inline float nativeNorm(const NativeDef& d, float v) {
+	if (d.old > 0)
+		return core::grownNorm(static_cast<int>(std::lround(v - d.min)), d.old);
+	const float x = d.max > d.min ? (v - d.min) / (d.max - d.min) : 0.f;
+	return x < 0.f ? 0.f : (x > 1.f ? 1.f : x);
+}
+inline float nativeAt(const NativeDef& d, float x) {
+	x = x < 0.f ? 0.f : (x > 1.f ? 1.f : x);
+	return d.old > 0 ? d.min + static_cast<float>(core::grownIndex(x, d.old, static_cast<int>(d.max - d.min + 1.5f))) : d.min + (d.max - d.min) * x;
+}
 struct NativeTable {
 	const NativeDef* defs;
 	int count;          // the engine's own array (index = the engine's param id)

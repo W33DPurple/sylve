@@ -1,0 +1,31 @@
+# A machine switched off in the middle of a note reads zero on its meter (1.5 V held on RACINE, 0.5 V on BRUME before), and plays again once back.
+ajouter Brume
+haut Racine
++Shift
+New
+-Shift
+haut Brume
++Shift
+New
+-Shift
+Play
+attendre 6000
+son
+attendu son Racine -40 20
+attendu son Brume -50 20
+eteindre Racine
+eteindre Brume
+attendre 3000
+son
+attendre 3000
+son
+attendu son Racine -400 -90
+attendu son Brume -400 -90
+eteindre Racine
+eteindre Brume
+attendre 3000
+son
+attendre 6000
+son
+attendu son Racine -40 20
+attendu son Brume -50 20

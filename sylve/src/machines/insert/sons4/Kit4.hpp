@@ -226,12 +226,33 @@ struct Lazy {
 	}
 };
 
+/// FREEZE and HOLD left on through a Stop, or saved on: the memory is empty, and held it stays empty.
+/// They are believed once `need` samples of sound went in since it was emptied (the gaps of a rhythm count),
+/// one of them loud: the faint end of what was stopped is not what to keep. Two seconds more of a soft sound do.
+struct Fed {
+	int n = 0, quiet = 1 << 30, since = 0;  // since: samples since the loudest one, `top`
+	float top = 0.f;
+	bool full = false;
+	void reset() { *this = Fed(); }
+	bool ok(float l, float r, int need, float sr) {
+		if (full)
+			return true;
+		const float a = std::fabs(l) + std::fabs(r);
+		since = a >= top ? 0 : std::min(since + 1, 1 << 30);
+		top = std::max(top, a);
+		quiet = a > 0.02f ? 0 : std::min(quiet + 1, 1 << 30);  // -60 dBFS
+		n += static_cast<float>(quiet) < 0.25f * sr ? 1 : 0;
+		return full = n > 0 && n >= need && (top > 0.4f || static_cast<float>(n - need) >= 2.f * sr);
+	}
+};
+
 /// What the synced effects read of Push Core, each sample.
 struct Ctx {
 	double beats = 0.0;  // where the music is (housefx::TempoClock)
 	float bpm = 120.f;
 	int root = 0;        // Core's KEY (0 = C)
 	int mood = 0;        // its MOOD (theory::mood)
+	bool running = true; // (lot 6, effets) the transport; told to the inserts of x2612 only
 };
 
 /// The note of Core's scale nearest to `semis` (fractional semitones from

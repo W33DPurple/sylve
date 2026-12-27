@@ -219,6 +219,8 @@ struct Voice {
 	float glide = 0.f;                  // per control block
 	float bend = 0.f;                   // the pressure's, smoothed
 	float tuned = -1000.f;              // the pitch it was tuned at
+	int made = -1, rev = 0;             // (corr3) its instrument, the settings it was tuned with
+	float disp[kStrings] = {}, dispF[kStrings] = {}, dispB[kStrings] = {};  // (corr3) the dispersion found, and for what
 	float vel = 0.f;
 	float gOpen[kStrings] = {}, gDamp[kStrings] = {}, gNow[kStrings] = {};
 	float swell = 0.f;                  // (moteurs 5) the guzheng's hand: seconds since the pluck
@@ -239,6 +241,7 @@ struct Voice {
 struct Engine {
 	float p[PL_COUNT] = {};
 	float sr = 48000.f;
+	float glideSr = 0.f, glideE = 0.f;  // (corr3) an exp() of process(), made once a sample rate
 	float bendSemis = 0.f;   // the bender (CANOPEE's fine, a link's bend)
 	const float* press = nullptr;  // pressure per note (the host's), may be null
 	float pressAll = 0.f;
@@ -255,6 +258,8 @@ struct Engine {
 	int lastPickupModel = -1;
 	float lastNote = -1.f;
 	int ctl = 0;
+	float heard[5] = {};  // (corr3) Tone, Damp, Decay, Release, Jawari, as the strings have them
+	int heardWait = 0, rev = 0;
 	float sympPitch[SympBank::kMax] = {};
 	int sympCount = 0;
 	bool sympDirty = true;
@@ -287,6 +292,8 @@ struct Engine {
 			x.on = false;
 			x.key = false;
 			x.note = -1;
+			for (float& f : x.dispF)
+				f = 0.f;
 			for (StringLoop& s : x.s)
 				s.clear();
 		}
@@ -367,7 +374,7 @@ struct Engine {
 		float jaw = clamp01(d.jaw + (clamp01(p[PL_JAWARI]) - 0.5f) * 2.f * (p[PL_JAWARI] > 0.5f ? 1.f - d.jaw : d.jaw));
 		if (model() == M_SHAMISEN)  // the lowest string alone has the sawari: gone two octaves up
 			jaw *= clampf((72.f - x.target) / 18.f, 0.f, 1.f);
-		const int ns = strings();
+		const int ns = x.courseGain > 0.001f ? strings() : 1;  // (corr3) process() reads no other
 		for (int k = 0; k < ns; k++) {
 			float pk = pitch;
 			if (k == 1)
@@ -380,7 +387,9 @@ struct Engine {
 			float b = d.stiff;
 			// One allpass stage of dispersion is enough for a few low partials' stretch.
 			float disp = 0.f;
-			if (b > 1e-6f) {
+			if (b > 1e-6f && x.dispF[k] == f0 && x.dispB[k] == b)
+				disp = x.disp[k];  // (corr3) the same pitch: found already
+			else if (b > 1e-6f) {
 				float w0 = kTwoPi * f0 / sr, w3 = 3.f * w0 * std::sqrt((1.f + 9.f * b) / (1.f + b));
 				if (w3 < 2.5f) {
 					float want = sr / f0 * (1.f - 3.f * w0 / w3);
@@ -395,6 +404,9 @@ struct Engine {
 					}
 					disp = 0.5f * (lo + hi);
 				}
+				x.disp[k] = disp;
+				x.dispF[k] = f0;
+				x.dispB[k] = b;
 			}
 			float tk = t60 * (k == 1 ? 0.85f : (k > 1 ? 0.93f : 1.f));
 			StringTune st = tuneString(f0, sr, tk, tk * share, 3000.f, disp, b > 1e-6f ? 2 : 0, 0.f, 0.f, kRoom, 2);
@@ -407,6 +419,7 @@ struct Engine {
 			x.gDamp[k] = gd < st.g ? gd : st.g;
 		}
 		x.tuned = pitch;
+		x.rev = rev;
 	}
 	/// The pluck (or the tangent) into the voice's excitation.
 	void pluckInto(Voice& x, float vel) {
@@ -554,6 +567,7 @@ struct Engine {
 		x.gain = noteGain(x.target);
 		float c = clamp01(d.courseLevel + (clamp01(p[PL_COURSE]) - 0.5f) * 1.6f);
 		x.courseGain = c;
+		x.made = model();
 		tuneVoice(x);
 		for (int k = 0; k < kStrings; k++)
 			x.gNow[k] = x.gOpen[k];
@@ -631,6 +645,16 @@ struct Engine {
 	void control() {
 		setupShared();
 		const ModelDef& d = def();
+		if (++heardWait >= 8) {  // (corr3) turned while strings ring: heard on them too, every 128 samples at most
+			heardWait = 0;
+			const float now[5] = {p[PL_TONE], p[PL_DAMP], p[PL_DECAY], p[PL_RELEASE], p[PL_JAWARI]};
+			bool moved = false;
+			for (int k = 0; k < 5; k++) {
+				moved = moved || now[k] != heard[k];
+				heard[k] = now[k];
+			}
+			rev += moved ? 1 : 0;
+		}
 		float bendRange = d.bend * around(p[PL_BEND], 1.f) * (p[PL_BEND] <= 0.001f ? 0.f : 1.f);
 		for (int i = 0; i < kVoices; i++) {
 			Voice& x = v[i];
@@ -673,7 +697,7 @@ struct Engine {
 			float pitch = x.pitch + x.bend + bendSemis + (clamp01(p[PL_TUNE]) - 0.5f);
 			if (vm.noteMask)
 				pitch += ownSemis(x);  // (parnote)
-			if (std::fabs(pitch - x.tuned) > (vm.noteMask ? 0.012f : 0.003f))
+			if (std::fabs(pitch - x.tuned) > (vm.noteMask ? 0.012f : 0.003f) || (x.rev != rev && x.made == model()))
 				tuneVoice(x);
 			bool damp = !x.key || x.hushed;
 			if (damp && !x.damped) {
@@ -700,7 +724,11 @@ struct Engine {
 			control();
 		}
 		const ModelDef& d = def();
-		const float glide = 1.f - std::exp(-1.f / (0.004f * sr));
+		if (sr != glideSr) {
+			glideSr = sr;
+			glideE = std::exp(-1.f / (0.004f * sr));
+		}
+		const float glide = 1.f - glideE;
 		// The pickups: where on the string (share of its length).
 		int pu = static_cast<int>(p[PL_PICKUP] + 0.5f);
 		static const float kAt[PU_COUNT] = {0.26f, 0.17f, 0.08f, 0.f, 0.f};
@@ -758,12 +786,13 @@ struct Engine {
 					continue;
 				}
 			}
+			const float rings = y;  // a level by note at 0 does not end the string
 			if (vm.ampOn)
 				y *= vm.amp(i);  // (parnote)
 			busL += y * x.panL;
 			busR += y * x.panR;
 			mech += mk;
-			if (x.quiet.step(y, 2e-5f, static_cast<int>(0.1f * sr)) && x.excPos >= x.excLen) {
+			if (x.quiet.step(rings, 2e-5f, static_cast<int>(0.1f * sr)) && x.excPos >= x.excLen) {
 				x.on = false;
 				x.note = -1;
 			}

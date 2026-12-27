@@ -1,0 +1,436 @@
+# One example of the help = the notes AND a sound, and one UNDO takes it all back: on each machine, with something in it
+# already (a GEN), stopped then playing.  Sylve --robot 20_exemples.txt
+accueil 0
+bulle 0
+
+dire Canopee
+neuve
+accueil 0
+bulle 0
+choisir Canopee
+gen Canopee AMBIENT 4
+attendre 400
+aide 1
+attendre 300
+lecture 0
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Canopee avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Canopee avant
+lecture 1
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Canopee avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Canopee avant
+lecture 0
+aide 0
+
+dire Racine
+neuve
+accueil 0
+bulle 0
+choisir Racine
+gen Racine TECHNO 5
+attendre 400
+aide 1
+attendre 300
+lecture 0
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Racine avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Racine avant
+lecture 1
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Racine avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Racine avant
+lecture 0
+aide 0
+
+dire Spore
+neuve
+accueil 0
+bulle 0
+ajouter Spore
+choisir Spore
+gen Spore TRANCE 2
+attendre 400
+aide 1
+attendre 300
+lecture 0
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Spore avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Spore avant
+lecture 1
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Spore avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Spore avant
+lecture 0
+aide 0
+
+dire Foret
+neuve
+accueil 0
+bulle 0
+choisir Foret
+gen Foret HOUSE 3
+attendre 400
+aide 1
+attendre 300
+lecture 0
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Foret avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Foret avant sauf /data/foret_mot_118_(1)
+lecture 1
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Foret avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Foret avant sauf /data/foret_mot_118_(1)
+lecture 0
+aide 0
+
+dire Brume
+neuve
+accueil 0
+bulle 0
+ajouter Brume
+choisir Brume
+gen Brume AMBIENT 2
+# its layers glide to the new weather for a few bars
+mesures 12
+aide 1
+attendre 300
+lecture 0
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Brume avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Brume avant sauf /data/state_mot_11122
+lecture 1
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Brume avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Brume avant sauf /data/state_mot_11122
+lecture 0
+aide 0
+
+dire Epine
+neuve
+accueil 0
+bulle 0
+ajouter Epine
+choisir Epine
+gen Epine DUB 7
+attendre 400
+aide 1
+attendre 300
+lecture 0
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Epine avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Epine avant sauf /data/state_mot_5_(1)
+lecture 1
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Epine avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Epine avant sauf /data/state_mot_5_(1)
+lecture 0
+aide 0
+
+dire Liane
+neuve
+accueil 0
+bulle 0
+ajouter Liane
+choisir Liane
+gen Liane TECHNO 2
+attendre 400
+aide 1
+attendre 300
+lecture 0
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Liane avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Liane avant
+lecture 1
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Liane avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Liane avant
+lecture 0
+aide 0
+
+dire Pollen
+neuve
+accueil 0
+bulle 0
+ajouter Pollen
+choisir Pollen
+gen Pollen PSYCHILL 3
+attendre 400
+aide 1
+attendre 300
+lecture 0
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Pollen avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Pollen avant
+lecture 1
+mesures 1
+photo avant
+aide essai 1
+mesures 3
+aide dit
+attendu autre Pollen avant
+clic "UNDO"
+mesures 1
+diff avant 6
+attendu pareil Pollen avant
+lecture 0
+aide 0
+
+# The setting the cards name: SEQ tab (a button SEQ is there too on some), Target (its words)
+
+dire Foret
+neuve
+accueil 0
+bulle 0
+choisir Foret
+clic "SEQ tab"
+attendre 100
+feuille "Target"
+attendu dit Target : NOTES
+
+dire Racine
+neuve
+accueil 0
+bulle 0
+choisir Racine
+clic "SEQ tab"
+attendre 100
+feuille "Target"
+attendu dit Target : NOTES
+
+dire Canopee
+neuve
+accueil 0
+bulle 0
+choisir Canopee
+gen Canopee AMBIENT 3
+attendre 800
+clic "NOTES"
+attendre 200
+photo son
+clic "STYLE"
+attendre 200
+clic "A new sound"
+attendre 1000
+attendu autre Canopee son
+diff son 12
+clic "UNDO"
+attendre 400
+attendu pareil Canopee son sauf /pushFeel_-_>_{}
+clic "STYLE"
+attendre 200
+clic "New notes"
+attendre 1000
+attendu autre Canopee son
+diff son 12
+clic "UNDO"
+attendre 400
+attendu pareil Canopee son sauf /pushFeel_-_>_{}
+clic "MIXER"
+
+dire Spore
+neuve
+accueil 0
+bulle 0
+ajouter Spore
+choisir Spore
+clic "SEQ tab"
+attendre 100
+feuille "Target"
+attendu dit Target : ALL
+
+dire Pollen
+neuve
+accueil 0
+bulle 0
+ajouter Pollen
+choisir Pollen
+gen Pollen AMBIENT 3
+attendre 800
+clic "NOTES"
+attendre 200
+photo son
+clic "STYLE"
+attendre 200
+clic "A new sound"
+attendre 1000
+attendu autre Pollen son
+diff son 12
+clic "UNDO"
+attendre 400
+attendu pareil Pollen son sauf /pushFeel_-_>_{}
+clic "STYLE"
+attendre 200
+clic "New notes"
+attendre 1000
+attendu autre Pollen son
+diff son 12
+clic "UNDO"
+attendre 400
+attendu pareil Pollen son sauf /pushFeel_-_>_{}
+clic "MIXER"
+
+dire Source
+neuve
+accueil 0
+bulle 0
+ajouter Source
+choisir Source
+gen Source AMBIENT 3
+attendre 800
+clic "NOTES"
+attendre 200
+photo son
+clic "STYLE"
+attendre 200
+clic "A new sound"
+attendre 1000
+attendu autre Source son
+diff son 12
+clic "UNDO"
+attendre 400
+attendu pareil Source son sauf /pushFeel_-_>_{}
+clic "STYLE"
+attendre 200
+clic "New notes"
+attendre 1000
+attendu autre Source son
+diff son 12
+clic "UNDO"
+attendre 400
+attendu pareil Source son sauf /pushFeel_-_>_{}
+clic "MIXER"
+
+# While it plays its GEN waits for the bar, and its entry of Undo with it: Put back before that bar, then after two examples.
+dire Ecorce
+neuve
+accueil 0
+bulle 0
+gen Racine TECHNO 3
+gen Foret TECHNO 3
+ajouter Ecorce
+choisir Ecorce
+aide 1
+lecture 1
+# a new ECORCE first sets its level by ear, by itself
+mesures 12
+photo avant
+aide essai 1
+attendre 200
+aide essai 0
+mesures 2
+aide dit
+attendu pareil Ecorce avant sauf /pushFeel_-_>_{} /data/state_mot_4
+aide essai 1
+mesures 3
+aide essai 2
+mesures 3
+aide essai 0
+mesures 2
+aide dit
+attendu pareil Ecorce avant sauf /pushFeel_-_>_{} /data/state_mot_4

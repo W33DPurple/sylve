@@ -4,7 +4,7 @@ Fait jouer les autres sur plusieurs rythmes à la fois : un coup sur trois, un s
 ## Commencer
 1. Cliquer un style (**TRIBE**, **CHILL**, **EUCLID**…). Espace pour jouer.
 2. Quatre rangées de huit ronds : cliquer un rond pour allumer ou éteindre un coup.
-3. Le nom à côté de chaque rangée dit quelle machine elle joue.
+3. Le nom à côté de chaque rangée dit quelle machine elle joue. Le cliquer : les onglets passent sur cette rangée.
 
 ## Essayer
 ### Trois contre quatre

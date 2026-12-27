@@ -3,7 +3,7 @@ La batterie : huit pistes, un son chacune, jusqu'à 128 pas.
 
 ## Commencer
 1. Cliquer **KIT**, puis **Kit + pattern**, et en choisir un. Espace pour jouer.
-2. Cliquer une tranche en bas à droite pour choisir une piste. Ses pas sont dans le grand écran : clic pour écrire, clic pour effacer.
+2. Cliquer une tranche en bas à droite pour choisir une piste : les onglets et le grand écran passent sur elle. L'écran, ce sont ses pas : clic pour écrire, clic pour effacer.
 3. **MUTATE** pour une variation, **UNDO** pour revenir.
 
 ## Les onglets
@@ -32,6 +32,7 @@ Ensuite : baisser un peu le kick. Le mouvement est toujours là : il vit dans le
 Ensuite : clic droit sur l'une d'elles, probabilité à 50 %. Elle ne viendra pas toujours.
 
 ## Bon à savoir
+- Une fois qu'il y a un kit, **GEN** écrit un motif et garde les sons. Pour de nouveaux sons aussi : dans l'onglet **SEQ**, **Target** sur ALL (cliquer le mot ici : sa page s'ouvre).
 - Les onglets règlent la piste allumée parmi les chiffres **1** à **8**, à leur gauche. Cliquer une tranche ne la change pas : cliquer aussi son chiffre.
 - Une piste sans son affiche NONE : choisir son son avant ses pas.
 - Shift + clic écrit un coup doux. La molette sur un coup règle sa force.

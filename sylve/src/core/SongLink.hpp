@@ -56,6 +56,16 @@ struct SongLink {
 	/// Fill): Core takes the kick out of FORET, RACINE / SPORE out of its mix,
 	/// the rack FILL on, while the song is alive; 0 otherwise.
 	qt::Timed<uint8_t> vary{0};
+	/// The song waits on HOLD (asked by PLAY) in a section with an OUT: the
+	/// frame SENTIER last said its mutes stay, though no song plays.
+	qt::Stamp heldFrame{-1000000};
+	bool varyHeld(int64_t frame) const {
+		int64_t f = heldFrame.load(std::memory_order_relaxed);
+		return frame - f >= 0 && frame - f < kAliveFrames;
+	}
+	/// The tick the section that plays ends at, when another scene follows (-1
+	/// if not): the steps on LAST (Core's sceneEnd).
+	qt::Timed<int64_t> sectionEnd{-1};
 	/// The scenes SENTIER's GEN asks Core to derive (batch << 24 | from << 16 | to << 8 |
 	/// role), a ring; `derives` counts them (Core keeps how many it took).
 	/// (corrjeu) `batch`: the GEN (1..255); role kUnderive = that GEN's scenes back (Undo).

@@ -32,7 +32,7 @@ inline float lookSource(const Look& k, int s) {
 		case SRC_BRILL: return clamp01(k.centroid * 1.5f);
 		case SRC_MONTEE: return clamp01(k.build);
 		case SRC_TEMPS: {
-			double f = k.beat - std::floor(k.beat);
+			double f = k.beatPhase;
 			return static_cast<float>((1.0 - f) * (1.0 - f));
 		}
 		case SRC_MACHINE: return clamp01(k.link * 2.f);  // (lot mot5)
@@ -62,7 +62,10 @@ inline Mods computeMods(const Look& k) {
 	m.energy = energyOf(k);
 	const float depth = v[P_DEPTH] * (0.4f + 1.2f * m.energy);
 	m.react = clampTo(v[P_DEPTH] / 0.7f * (0.4f + 1.2f * m.energy), 0.f, 1.5f);
-	m.strike = std::max(k.kick, k.linkOn ? k.strike * v[P_FOLLOWAMT] : 0.f);
+	// (corr3) A machine followed takes the master's kick's place, as much as FolwAmt says (the two
+	// together struck twice a beat).
+	const float follow = k.linkOn && v[P_FOLLOWAMT] > 0.05f ? v[P_FOLLOWAMT] : 0.f;
+	m.strike = follow > 0.f ? std::max(k.kick * (1.f - follow), k.strike * follow) : k.kick;
 	for (int r = 0; r < kRoutes; r++) {
 		int s = static_cast<int>(std::lround(v[P_SRC1 + r]));
 		float x = lookSource(k, s);
@@ -71,8 +74,8 @@ inline Mods computeMods(const Look& k) {
 		for (int d = 0; d < D_COUNT; d++)
 			m.route[d] += v[cellParam(r, d)] * x * depth;
 	}
-	double f = k.beat - std::floor(k.beat);
-	double fb = k.beat * 0.25 - std::floor(k.beat * 0.25);
+	double f = k.beatPhase;  // (corr3) the rack's meter (4/4: as before)
+	double fb = k.barPhase;
 	m.beatPulse = static_cast<float>((1.0 - f) * (1.0 - f) * (1.0 - f));
 	m.barPulse = static_cast<float>((1.0 - fb) * (1.0 - fb) * (1.0 - fb) * (1.0 - fb));
 	const float sync = v[P_BEATSYNC];
@@ -80,7 +83,7 @@ inline Mods computeMods(const Look& k) {
 	                 0.4f * k.ev[EV_ZOOM]);
 	m.speed = v[P_SPEED] * (0.4f + 1.2f * m.energy) * (1.f + sync * 0.8f * m.beatPulse) + 0.8f * m.route[D_SPEED];
 	m.warp = clamp01(v[P_WARP] + m.route[D_WARP]);
-	m.hue = v[P_HUE] + 0.5f * m.route[D_HUE] + v[P_HUEBEAT] * static_cast<float>(std::floor(k.beat * 0.25)) * 0.125f;
+	m.hue = v[P_HUE] + 0.5f * m.route[D_HUE] + v[P_HUEBEAT] * static_cast<float>(k.barNumber) * 0.125f;
 	if (k.linkOn)  // (lot mot5) the colour of the note played, a turn an octave
 		m.hue += v[P_FOLLOWAMT] * 0.6f * (k.note / 12.f - std::floor(k.note / 12.f));
 	m.hue -= std::floor(m.hue);
@@ -698,6 +701,7 @@ struct Stage {
 		k = look;
 		aspect = asp > 0.1f ? asp : 1.f;
 		dt = first ? 1.f / 60.f : clampTo(dtReal, 0.f, 0.1f);
+		dtFree = dt;
 		if (first) {
 			seenKicks = k.kicks;
 			seenSnares = k.snares;
@@ -719,7 +723,7 @@ struct Stage {
 		bass = clamp01((k.band[B_SUB] + k.band[B_GRAVE]) * 1.1f * soft);
 		mid = clamp01(k.band[B_MEDIUM] * 1.6f * soft);
 		high = clamp01(k.band[B_AIGU] * 1.6f * soft);
-		const bool hitK = k.kicks != seenKicks || (k.linkOn && k.linkHits != seenHits && k.v[P_FOLLOWAMT] > 0.05f);
+		const bool hitK = k.linkOn && k.v[P_FOLLOWAMT] > 0.05f ? k.linkHits != seenHits : k.kicks != seenKicks;  // (corr3) one of the two, not both
 		const bool hitS = k.snares != seenSnares, hitH = k.hats != seenHats, hitD = k.drops != seenDrops;
 		kickT = hitK ? 0.f : std::min(9.f, kickT + dt);
 		run = std::max(run * std::exp(-dt * 2.8f), kick);
@@ -832,6 +836,8 @@ private:
 		else
 			modeMix = std::min(1.f, modeMix + dt / 0.22f);
 	}
+	float dtFree = 0.f;       // (corr3) the frame's time, FREEZE or not
+	double strobeBeat = 0.0;  // STROBE's own beats while the rack is stopped
 	void events() {
 		const float* ev = k.ev;
 		invert = ev[EV_INVERT] > 0.01f ? ev[EV_INVERT] : 0.f;
@@ -839,9 +845,13 @@ private:
 		float strobe = 0.f;
 		if (ev[EV_STROBE] > 0.01f) {
 			int d = static_cast<int>(std::lround(k.v[P_STROBEDIV]));
-			const double ph = k.beat / kStrobeBeats[d < 0 ? 0 : (d > 4 ? 4 : d)];
+			if (!k.running)
+				strobeBeat += dtFree * k.bpm / 60.f;
+			const double ph = (k.running ? k.barBeat : strobeBeat) / kStrobeBeats[d < 0 ? 0 : (d > 4 ? 4 : d)];
 			strobe = (ph - std::floor(ph)) < 0.18 ? ev[EV_STROBE] : 0.f;
 		}
+		else
+			strobeBeat = 0.0;
 		flash = clamp01(std::max(ev[EV_FLASH], strobe) + 0.5f * drop * drop * mods.energy);
 	}
 	/// One corner; x in -aspect..aspect, y in -1..1.

@@ -158,6 +158,8 @@ def program(d):
     copy("app/res/start.vcv", d + "/res/start.vcv")
     tree(RACK + "/translations", d + "/translations")
     tree("res", d + "/machines/res")
+    for f in ("cards_en", "cards_fr"):  # l'aide de chaque machine (app/ui/Help.cpp)
+        tree("guide/" + f, d + "/guide/" + f)
     manifest(d + "/machines/plugin.json")
     licences(d + "/licences")
     for f in ("README.txt", "LISEZMOI-FR.txt"):
@@ -179,8 +181,8 @@ def sources(d):
     tree("guide/chapters_en", s + "/guide/chapters_en")
     tree("guide/chapitres", s + "/guide/chapitres", lambda p: not p.endswith(("00_nouveautes.md", "99_essayer.md")))
     tree("guide/images", s + "/guide/images")
-    tree("guide/cards_en", s + "/guide/cards_en")
-    tree("guide/cards_fr", s + "/guide/cards_fr")
+    for f in ("cards_en", "cards_fr"):
+        tree("guide/" + f, s + "/guide/" + f)
     for t in ("tools/render_bank.cpp", "tools/lot0812c_make_wavetables.py", "LICENSE", "ref/moteurs/cluster/SOURCES.md"):
         copy(t, s + "/" + t)
     copy("app/README.md", s + "/README.md")

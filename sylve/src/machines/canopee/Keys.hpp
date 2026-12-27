@@ -172,6 +172,7 @@ struct EpEngine {
 	Noise noise;
 	halfband::Oversampler down;  // from the inner 2x to the rate (only down is used)
 	float bassLp = 0.f, toneLp[2] = {}, bodyBp1 = 0.f, bodyBp2 = 0.f;
+	float toneAt = -1.f, toneX = 1.f;  // (corr3) TONE and its exp2(), made again when it moves
 	float tremPhase = 0.f;
 	float pressure = 0.f, wheel = 0.f;  // CANOPEE's: pressure and the MOD tab's wheel (added to TREM DEPTH)
 	float dcDrive = 0.f, dcDriveY = 0.f;
@@ -282,7 +283,13 @@ struct EpEngine {
 		float pick = 0.15f + 1.05f * clamp01(p[EPP_PICKUP]);
 		float treble = std::exp2(-(static_cast<float>(note) - 55.f) / 30.f);
 		treble = treble > 1.6f ? 1.6f : treble;
+		const float was = x.swing;
 		x.swing = pick * loud * treble;
+		if (!fresh)  // what still rings keeps its size under the new force
+			for (int m = 0; m < 3; m++) {
+				x.re[m] *= was / x.swing;
+				x.im[m] *= was / x.swing;
+			}
 		float bark = clamp01(p[EPP_BARK]);
 		if (tine) {
 			x.u0 = 0.62f - 0.40f * bark;  // nearer the pole's middle: the curve bends more (the 2nd)
@@ -475,7 +482,11 @@ struct EpEngine {
 		}
 		float mono = down.down(o2);
 		// TONE: the treble of the amp.
-		float fc = 900.f * std::exp2(clamp01(p[EPP_TONE]) * 4.3f);  // 0.9 .. 18 kHz
+		if (p[EPP_TONE] != toneAt) {
+			toneAt = p[EPP_TONE];
+			toneX = std::exp2(clamp01(p[EPP_TONE]) * 4.3f);
+		}
+		float fc = 900.f * toneX;  // 0.9 .. 18 kHz
 		toneLp[0] += onePole(fc, sr) * (mono - toneLp[0]);
 		mono = toneLp[0];
 		// The tremolo.
@@ -556,7 +567,10 @@ struct OrganEngine {
 	int held = 0;
 	float drawNow[9] = {};
 	float percEnv = 0.f, percCoef = 0.999f;
+	bool percRise = false;  // struck again while a contact still closes: up in 1 ms
 	float busGain = 1.f;
+	// (corr3) settings and the exp(), exp2(), pow() they give, made again when they move
+	float percAt = -1.f, percSr = 0.f, percE = 0.f, scanAt = -1.f, scanX = 1.f, toneAt = -1.f, toneX = 1.f, powAt = 0.f, powX = 1.f;
 	float contactStep = 1.f;
 	Noise noise;
 	// The scanner.
@@ -615,7 +629,9 @@ struct OrganEngine {
 			sts[w] = std::sin(a);
 		}
 	}
+	int8_t at[128];  // (corr3) the key of the manual each note holds, -1 = none (two notes an octave apart may share one)
 	void reset() {
+		std::memset(at, -1, sizeof(at));
 		for (Key& k : key) {
 			k.down = k.live = false;
 			for (int d = 0; d < 9; d++)
@@ -623,6 +639,7 @@ struct OrganEngine {
 		}
 		held = 0;
 		percEnv = 0.f;
+		percRise = false;
 		std::memset(scanBuf, 0, sizeof(scanBuf));
 		os.reset();
 		toneLp = dcX = dcY = clickLp = clickHp = scanLp = 0.f;
@@ -636,6 +653,8 @@ struct OrganEngine {
 	}
 	void noteOn(int note, float velocity) {
 		Key& k = key[keyOf(note)];
+		if (note >= 0 && note < 128)
+			at[note] = static_cast<int8_t>(keyOf(note));
 		if (k.down)
 			return;
 		k.down = true;
@@ -650,12 +669,23 @@ struct OrganEngine {
 		}
 		k.click = click * (0.25f + 0.75f * k.vel);
 		// Single trigger: only when no key was held.
-		if (held == 0 && p[OGP_PERC] >= 0.5f)
-			percEnv = 1.f;
+		if (held == 0 && p[OGP_PERC] >= 0.5f) {
+			const int d = p[OGP_PERCHARM] >= 0.5f ? 4 : 3;
+			percRise = false;
+			for (const Key& o : key)
+				percRise = percRise || (o.live && o.g[d] > 0.f);  // a contact still closing: 1 ms up, no step in it
+			if (!percRise)
+				percEnv = 1.f;
+		}
 		held++;
 	}
 	void noteOff(int note) {
 		Key& k = key[keyOf(note)];
+		if (note >= 0 && note < 128)
+			at[note] = -1;
+		for (int8_t other : at)
+			if (other == keyOf(note))
+				return;  // (corr3) another finger holds it
 		if (!k.down)
 			return;
 		k.down = false;
@@ -668,6 +698,7 @@ struct OrganEngine {
 		k.click = 0.4f * clamp01(p[OGP_CLICK]);
 	}
 	void allOff() {
+		std::memset(at, -1, sizeof(at));
 		for (int n = 0; n < kOrganKeys; n++)
 			if (key[n].down)
 				noteOff(kOrganLowest + n);
@@ -729,7 +760,7 @@ struct OrganEngine {
 					moving = true;
 				}
 			}
-			if (perc && k.down)
+			if (perc)  // let go too: its contact closes it
 				percBus += ws[k.wheel[percD]] * k.g[percD] * kv;
 			if (k.click > 1e-4f) {
 				clickIn += k.click;
@@ -747,7 +778,20 @@ struct OrganEngine {
 		// The percussion.
 		float pd = clamp01(p[OGP_PERCDECAY]);
 		float percT = 0.18f + 1.1f * pd * pd;  // seconds to 1/e: FAST .. SLOW
-		percEnv *= std::exp(-1.f / (percT * sr));
+		if (percRise) {
+			percEnv += 1.f / (0.001f * sr);
+			if (percEnv >= 1.f) {
+				percEnv = 1.f;
+				percRise = false;
+			}
+		}
+		else {
+			if (percT != percAt || sr != percSr) {
+				percAt = percT, percSr = sr;
+				percE = std::exp(-1.f / (percT * sr));
+			}
+			percEnv *= percE;
+		}
 		x += percBus * percEnv * (soft ? 0.5f : 1.0f);
 		// The contacts' noise.
 		float nz = noise.next() * clickIn;
@@ -763,7 +807,11 @@ struct OrganEngine {
 		}
 		// The load of the generator: past three full keys the bus grows slower.
 		float loadPow = load * (total2 > 0.f ? total2 : 0.f);
-		float target = loadPow > 3.f ? std::pow(3.f / loadPow, 0.4f) : 1.f;
+		if (loadPow > 3.f && loadPow != powAt) {
+			powAt = loadPow;
+			powX = std::pow(3.f / loadPow, 0.4f);
+		}
+		float target = loadPow > 3.f ? powX : 1.f;
 		busGain += 0.0008f * (target - busGain);
 		x *= kOrganBus * busGain;
 		// The scanner.
@@ -772,7 +820,11 @@ struct OrganEngine {
 		mode = mode < 0 ? 0 : (mode > 6 ? 6 : mode);
 		float y = x;
 		if (mode > 0) {
-			float rate = 6.86f * std::exp2((p[OGP_SCAN] - 0.5f) * 1.2f);
+			if (p[OGP_SCAN] != scanAt) {
+				scanAt = p[OGP_SCAN];
+				scanX = std::exp2((p[OGP_SCAN] - 0.5f) * 1.2f);
+			}
+			float rate = 6.86f * scanX;
 			scanPhase += rate / sr;
 			scanPhase -= std::floor(scanPhase);
 			float tri = scanPhase < 0.5f ? 4.f * scanPhase - 1.f : 3.f - 4.f * scanPhase;  // -1 .. 1
@@ -807,7 +859,11 @@ struct OrganEngine {
 			dcY = hp;
 			in = hp;
 		}
-		float fc = 1500.f * std::exp2(clamp01(p[OGP_TONE]) * 3.6f);  // 1.5 .. 18 kHz
+		if (p[OGP_TONE] != toneAt) {
+			toneAt = p[OGP_TONE];
+			toneX = std::exp2(clamp01(p[OGP_TONE]) * 3.6f);
+		}
+		float fc = 1500.f * toneX;  // 1.5 .. 18 kHz
 		toneLp += onePole(fc, sr) * (in - toneLp);
 		float lvl = p[OGP_LEVEL] < 0.f ? 0.f : (p[OGP_LEVEL] > 2.f ? 2.f : p[OGP_LEVEL]);
 		float o = outputStage(toneLp * lvl);

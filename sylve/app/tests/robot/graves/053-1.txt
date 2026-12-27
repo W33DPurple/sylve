@@ -1,0 +1,43 @@
+#! juge
+# ROSÉE : un bip dans la scène 1, un glitch dans la 2 ; la session rouverte, la scène 2 a le même niveau.
+accueil 0
+bulle 0
+neuve
+ajouter Rosee
+haut Rosee
+onglet 7 1
+enc 2 -40
+ecran morph
+onglet 8 1
+pad 7 4
+attendre 200
++scene 0
+attendre 800
+-scene 0
++scene 1
+attendre 800
+-scene 1
+onglet 8 1
+pad 7 8
+attendre 200
++scene 1
+attendre 800
+-scene 1
+scene 0
+attendre 600
+scene 1
+attendre 600
+photo b
+ecran s2
+sauver @/x.vcv
+scene 0
+attendre 600
+ecran s1
+sauver @/a.vcv
+ouvrir @/a.vcv
+haut Rosee
+attendre 300
+scene 1
+attendre 600
+dire VERDICT
+sauver @/c.vcv

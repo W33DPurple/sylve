@@ -79,6 +79,31 @@ struct UndoSlot {
 /// (190 -> 308, Son::ond[2][P_COUNT] x 65 sounds: 1.07 MB) and kept its 16 levels
 /// (+6.4 MB); the big ones (1.6 MB and more) keep 10.
 constexpr int kUndoBigState = 1280 * 1024;
+#ifdef PUSHRACK_APP
+/// (souris) SEVERAL GESTURES, ONE ENTRY. While one is open on this thread, the first entry a
+/// machine keeps holds the state before them all, and the ones after it are not kept (keep()
+/// gives no slot, as a turn of a gesture under way does): one Undo takes everything back.
+struct UndoFold {
+	const void* stack = nullptr;
+	int asks = 0;  // the entries asked for: what followed did something
+	static UndoFold*& open() {
+		static thread_local UndoFold* f = nullptr;
+		return f;
+	}
+	UndoFold() { open() = this; }
+	~UndoFold() { open() = nullptr; }
+	UndoFold(const UndoFold&) = delete;
+	UndoFold& operator=(const UndoFold&) = delete;
+	bool joins(const void* s) {
+		asks++;
+		if (!stack)
+			stack = s;
+		else if (stack == s)
+			return true;
+		return false;
+	}
+};
+#endif
 template <typename T, int N = (sizeof(T) > kUndoBigState ? 10 : 16)>
 struct UndoStack {
 	static_assert(std::is_trivially_copyable<T>::value, "the state of an undo is a plain struct");
@@ -91,6 +116,8 @@ struct UndoStack {
 	};
 	Entry entry[N];
 	T spare{};            // dropIdle()
+	Entry aside{};        // the Redo a gesture opened wrote over, given back by dropIdle()
+	int asideRedo = 0;    // `redoable` then
 	int first = 0;        // ring index of the oldest entry
 	int count = 0;        // entries that Undo can reach
 	int redoable = 0;     // entries after them that Redo can reach
@@ -107,7 +134,7 @@ struct UndoStack {
 	}
 
 	/// Before a destructive gesture: the slot to fill with the state now
-	/// (nullptr never: the oldest entry is forgotten when the ring is full).
+	/// (the oldest entry is forgotten when the ring is full; nullptr: only while an UndoFold is open).
 	T* keep(const char* fmt, ...) {
 		va_list ap;
 		va_start(ap, fmt);
@@ -124,6 +151,10 @@ struct UndoStack {
 		idle = 0.f;
 		if (id >= 0 && id == gesture && count > 0)
 			return nullptr;
+		// The entry of Redo this one writes over, for dropIdle: an encoder at its end lost it.
+		asideRedo = redoable;
+		if (redoable > 0)
+			std::memcpy(&aside, &entry[(first + count) % N], sizeof(Entry));
 		va_list ap;
 		va_start(ap, fmt);
 		T* s = keepV(fmt, ap);
@@ -152,6 +183,10 @@ struct UndoStack {
 		count--;
 		serial--;
 		gesture = -1;
+		if (asideRedo > 0) {
+			std::memcpy(&entry[(first + count) % N], &aside, sizeof(Entry));
+			redoable = asideRedo;
+		}
 	}
 	/// Time passes (a block or a sample): a gesture with no turn for a second ends.
 	void advance(float seconds) {
@@ -204,6 +239,10 @@ struct UndoStack {
 private:
 	T* keepV(const char* fmt, va_list ap) {
 		tempLeave();  // (corrjeu) TEMP: the entry holds the settings, not what is bent
+#ifdef PUSHRACK_APP
+		if (UndoFold* f = UndoFold::open(); f && f->joins(this))
+			return nullptr;
+#endif
 		redoable = 0;
 		if (count == N) {
 			first = (first + 1) % N;  // the oldest is forgotten

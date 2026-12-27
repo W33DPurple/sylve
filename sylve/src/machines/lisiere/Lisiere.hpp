@@ -531,6 +531,22 @@ struct Lisiere {
 		redoN = 0;
 		stamp++;
 	}
+	/// (corr3) A turn kept an entry and moved nothing (a setting at its end): no entry, and Redo as it was.
+	Snap idle;
+	bool dropIdle(uint32_t stampWas, int redoWas) {
+		if (stamp != stampWas + 1 || undoN <= 0)
+			return false;
+		const Snap& top = undo[(undoHead + kUndo - 1) % kUndo];
+		std::memcpy(static_cast<void*>(&idle), &top, sizeof(Snap));  // the holes between the fields the same
+		snap(idle, top.scene);
+		if (std::memcmp(&idle, &top, sizeof(Snap)) != 0)
+			return false;
+		undoHead = (undoHead + kUndo - 1) % kUndo;
+		undoN--;
+		stamp--;
+		redoN = redoWas;
+		return true;
+	}
 	void put(const Snap& s) {
 		Edition e(edition);
 		Scene& sc = scenes[s.scene];
@@ -921,8 +937,13 @@ struct Lisiere {
 	bool plays(int t) const { return slot(t).full && !muted(t) && !play.shut(t) && !play.deaf; }
 	/// The deck that took it (nullptr: an empty or muted track).
 	Deck* noteOn(int t, int key, int vel) {
-		if (!plays(t))
+		if (!plays(t)) {
+			if (play.deaf && key >= 0 && key < 128) {
+				behindVel[t][key] = static_cast<uint8_t>(std::max(1, std::min(127, vel)));
+				behindAny = true;
+			}
 			return nullptr;
+		}
 		tr[t].on().noteOn(key, vel);
 		play.lastKey[t] = key;
 		play.lastVel[t] = vel;
@@ -1000,10 +1021,24 @@ struct Lisiere {
 	/// (corrlis) BOUNCE let go: the notes the sequences hold now start on the engine (they were
 	/// played on the tape), or a long chord would be missing until its next step.
 	void soundHeld() {
+		std::memset(behindVel, 0, sizeof(behindVel));
+		behindAny = false;
 		for (int t = 0; t < kTracks; t++)
 			for (const auto& p : seq[t].playing)
 				if (p.key >= 0 && !play.arp[t].on && !play.dropped[t])
 					noteOn(t, p.key, std::max(1, play.seqVel[t]));
+	}
+	/// (lot6) The same after a mute of Core's: the notes the sequences started meanwhile (their
+	/// velocity in behindVel) and hold for a sixteenth more at least, at the first sixteenth heard.
+	uint8_t behindVel[kTracks][128] = {};
+	bool behindAny = false;
+	void behindIn() {
+		for (int t = 0; t < kTracks; t++)
+			for (const auto& p : seq[t].playing)
+				if (p.key >= 0 && p.key < 128 && behindVel[t][p.key] && !play.arp[t].on && !play.dropped[t] && (p.hold || p.left >= machine::kTicksPerStep))
+					noteOn(t, p.key, behindVel[t][p.key]);
+		std::memset(behindVel, 0, sizeof(behindVel));
+		behindAny = false;
 	}
 	/// ... and when the tape starts: every voice at silence, no old note rings at the thaw.
 	void voicesOut() {
@@ -1076,6 +1111,8 @@ struct Lisiere {
 				step(i, t, swing);
 			arpTick(i, t);
 		}
+		if (behindAny && !play.deaf && t % machine::kTicksPerStep == 0)
+			behindIn();
 		return launched;
 	}
 	/// The clock did not come here tick after tick: a bypass (the sequences go on where they would
@@ -1087,10 +1124,8 @@ struct Lisiere {
 		}
 		for (int i = 0; i < kTracks; i++) {
 			atelier::Seq& q = seq[i];
-			const int rt = atelier::kRateTicks[q.rate], len = std::max(1, q.now().len);
 			q.allOff([&](int k) { seqOff(i, k); });
-			if (q.pos >= 0)
-				q.pos = static_cast<int>((q.pos + (t - 1) / rt - lastTick / rt) % len);
+			q.skipped = true;
 		}
 	}
 	/// The sequences where tick `t` (played already) is in its bar: a Set read while the clock runs lands
@@ -1104,7 +1139,11 @@ struct Lisiere {
 			const int64_t first = (bar + rt - 1) / rt, at = t < 0 ? -1 : t / rt;
 			q.allOff([&](int k) { seqOff(i, k); });
 			q.loop = 0;
-			q.pos = at < first || (at + 1) * rt >= next ? -1 : static_cast<int>((at - first) % len);
+			q.rtWas = 0;
+			// (corr3) a step the swing still holds back has not begun: it plays in its time (as ATELIER's joinBar)
+			const int late = rt == machine::kTicksPerStep && t >= 0 ? core::swingTicks(at, play.swing) : 0;
+			const int64_t begun = t >= 0 && t % rt < late ? at - 1 : at;
+			q.pos = begun < first || (begun + 1) * rt >= next ? -1 : static_cast<int>((begun - first) % len);
 			if (at == first && t - at * rt <= rt / 2 && q.pos == 0 && !play.halted) {
 				q.pos = -1;
 				step(i, at * rt, play.swing);
@@ -1348,7 +1387,7 @@ struct Lisiere {
 	Slot genSlot(const Slot& base, int style, int family, uint32_t seed, float dose) {
 		Slot s = base;
 		s.style = static_cast<uint8_t>(style < 0 || style >= atelier::kStyles ? 0 : style);
-		s.family = static_cast<uint8_t>(family < 0 || family >= onde::R_COUNT ? 0 : family);
+		s.family = static_cast<uint8_t>(family < 0 || family >= atelier::kFamilies ? 0 : family);
 		s.seed = seed;
 		maker->draw(s.s, s.style, s.family, seed, 1.f + 1.2f * dose, dose);
 		// Four of them play at once: GEN keeps to what is light here (SEND and Browse bring any sound).

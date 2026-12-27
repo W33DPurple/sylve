@@ -1297,6 +1297,9 @@ inline void dress(const Ctx& c, uint32_t ds, const Line& L, const int16_t* lens,
 			nn.slide = w.slide && lens[i] >= next - s ? 1 : 0;
 			nn.orn = w.orn;
 			nn.ratch = w.ratch;
+			nn.cond = w.cond;
+			nn.glide = w.glide;
+			nn.locks = w.locks;
 			nn.chroma = w.degree == nn.degree ? w.chroma : static_cast<int8_t>(0);
 			nn.len = static_cast<uint8_t>(w.len < next - s ? w.len : next - s);
 			continue;

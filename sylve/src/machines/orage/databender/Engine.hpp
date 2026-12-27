@@ -228,8 +228,8 @@ struct Engine {
 
 	/** Clears the memory and the playback, keeps the states. */
 	void reset() {
-		std::fill(ringL.begin(), ringL.end(), 0.f);
-		std::fill(ringR.begin(), ringR.end(), 0.f);
+		// The ring is left as it is (24 MB): nothing is read of it before it is
+		// written again (readRing: from 0 to wAbs - 1).
 		wAbs = 0;
 		capEnd = 0;
 		tPos = 0.0;
@@ -248,6 +248,21 @@ struct Engine {
 		rng.seed(0x5EEDu);
 		corrupt.rng.seed(0xC0FFEEu);
 		dcL = dcR = 0.f;
+	}
+
+	/** Just after reset(): `n` samples (volts, `at(i, l, r)`) are the captured
+	buffer already, one external period long; the first pulse measures nothing. */
+	template <typename F>
+	void prime(long long n, double periodSamples, F at) {
+		n = std::max(0LL, std::min(n, ringSize - 8));
+		for (long long i = 0; i < n; i++) {
+			float l = 0.f, r = 0.f;
+			at(i, l, r);
+			ringL[(size_t) i] = clampf(l / kVolts, -1.f, 1.f);
+			ringR[(size_t) i] = clampf(r / kVolts, -1.f, 1.f);
+		}
+		wAbs = capEnd = n;
+		clockPeriod = periodSamples;
 	}
 
 	/** Shift+Break: "restore all settings back to their defaults" [Manual p.15]. */

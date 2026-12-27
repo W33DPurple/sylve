@@ -23,5 +23,6 @@ Ensuite : allonger **Release** : les accords coulent l'un dans l'autre.
 Ensuite : le poser doucement sous de vrais charleys.
 
 ## Bon à savoir
+- Une fois qu'il y a un son, **GEN** écrit des accords et garde le son. Pour un nouveau son : **STYLE** au-dessus du panneau, puis « A new sound, the notes stay ».
 - On peut y mettre son propre WAV : clic droit sur le panneau.
 - Un nuage prend beaucoup de place. Un seul suffit.

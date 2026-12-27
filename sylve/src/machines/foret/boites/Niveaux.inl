@@ -31,3 +31,9 @@
 	1.310f, 3.780f, 2.565f, 0.997f, 0.709f, 0.466f, 0.864f, 1.321f, 0.897f,  // Radio
 	1.373f, 0.398f, 0.223f, 0.075f, 0.705f, 0.711f, 0.648f, 0.907f, 0.527f,  // Fauna
 	1.973f, 0.971f, 1.034f, 0.671f, 0.460f, 0.974f, 0.571f, 0.351f,  // Palmas
+	0.836f, 0.513f, 1.090f, 1.342f, 0.726f, 0.675f, 0.502f,  // Disco (lot 2612: measured in Sylve)
+	0.553f, 0.338f, 1.388f, 0.585f, 0.869f, 0.914f, 1.247f,  // Larsen (lot 2612: measured in Sylve)
+	2.655f, 0.330f, 0.450f, 1.900f, 0.520f, 0.209f, 1.998f, 0.850f,  // Prepared (lot 2612: measured in Sylve)
+	0.743f, 0.723f, 0.297f, 1.404f, 0.373f, 3.000f, 0.291f,  // Scrap (lot 2612: measured in Sylve)
+	0.900f, 0.690f, 0.635f, 0.442f, 0.488f, 0.422f, 0.763f, 1.429f,  // Gated (lot 2612: measured in Sylve)
+	1.295f, 1.072f, 0.825f, 1.182f, 1.256f, 1.714f,  // Swarm (lot 2612: measured in Sylve)

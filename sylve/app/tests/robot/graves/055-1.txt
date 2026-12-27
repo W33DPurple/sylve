@@ -1,0 +1,41 @@
+#! juge
+# ORAGE, MORPH de 4 mesures lancé horloge arrêtée puis Play : un réglage reste entre ses deux valeurs.
+accueil 0
+bulle 0
+neuve
+ajouter Orage
+haut Orage
+param Orage Scene_morph 5
+param Orage FILTER_level 0.4
+param Orage Depth_of_a_pad_pressed_lightly 0.4
+attendre 200
++scene 0
+attendre 800
+-scene 0
++scene 1
+attendre 800
+-scene 1
+param Orage FILTER_level 0.6
+param Orage Depth_of_a_pad_pressed_lightly 0.6
+attendre 200
++scene 1
+attendre 800
+-scene 1
+scene 0
+attendre 12000
+valeur Orage FILTER_level
+valeur Orage Depth_of_a_pad_pressed_lightly
+attendre 10000
+scene 1
+attendre 1000
+dire VERDICT
+lecture 1
+attendre 500
+valeur Orage FILTER_level
+valeur Orage Depth_of_a_pad_pressed_lightly
+attendre 1500
+valeur Orage FILTER_level
+valeur Orage Depth_of_a_pad_pressed_lightly
+mesures 5
+valeur Orage FILTER_level
+valeur Orage Depth_of_a_pad_pressed_lightly

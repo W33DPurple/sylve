@@ -35,6 +35,8 @@
 		w[6] = 0.f;
 		hush();
 		s[3] = 0.f;
+		if (kind == FAU_SNAK)
+			ph[0] = s[0] = 1.f;  // (relecture) the first ring claps at the hit
 	}
 	void tickFauna() {
 		static const float len[9] = {0.3f, 0.26f, 0.1f, 0.13f, 0.34f, 0.09f, 0.22f, 0.4f, 0.24f};

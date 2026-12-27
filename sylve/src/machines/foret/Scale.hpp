@@ -73,6 +73,8 @@ enum Law : uint8_t { LAW_NONE, LAW_EXP, LAW_LIN, LAW_ROOT, LAW_GE, LAW_KEYED };
 struct Pitch {
 	uint8_t law = LAW_NONE;
 	float a = 0.f, b = 0.f;  // EXP: Hz at 0.5, +/- semitones; LIN: Hz at 0 and at 1
+	bool bells = false;  // (relecture) AGOGO: CTRL 2 past its middle is the bell a fourth over
+	bool readsC2() const { return law == LAW_GE || bells; }
 	bool pitched() const { return law != LAW_NONE && law != LAW_KEYED; }
 };
 
@@ -112,6 +114,7 @@ inline Pitch pitchOf(int instrument) {
 			exp(l.hz, l.semis);
 		else if (l.law == 2)
 			p.law = LAW_KEYED;
+		p.bells = percKind(instrument) == perc::AGOGO;
 		return p;
 	}
 	if (isBia(instrument)) {  // (ultime) the Basimilus: +-2 octaves around C2 (BASS) or C4 (ALTO)
@@ -244,20 +247,38 @@ inline Range rangeOf(const Pitch& p, const acoustic::Key& k, float c2) {
 	}
 	return r;
 }
+/// (relecture) The high bell of the AGOGO: the note of the key nearest a fourth over the low one's.
+inline int highBell(const acoustic::Key& k, int low) {
+	const int size = k.size < 1 || k.size > acoustic::Key::kMax ? 7 : k.size, root = ((k.root % 12) + 12) % 12;
+	int best = 0, far = 99;
+	for (int i = 0; i < size; i++) {
+		const int e = ((k.semis[i] + root - low - 5) % 12 + 18) % 12 - 6;  // -6 .. 5
+		if ((e < 0 ? -e : e) < far) {
+			far = e < 0 ? -e : e;
+			best = e;
+		}
+	}
+	return low + 5 + best;
+}
 /// The free TUNE of degree value `v` (a track ON): the note of its degree,
 /// kept in the voice's travel. A voice with no pitch: `v` as it is.
 inline float freeTune(const Pitch& p, float v, const acoustic::Key& k, float c2) {
 	Range r = rangeOf(p, k, c2);
 	if (!r.any)
 		return v;
-	float m = static_cast<float>(degreeNote(k, r.root, r.clamp(degreeOf(v))));
+	const bool high = p.bells && c2 >= 0.5f;
+	const int note = degreeNote(k, r.root, r.clamp(degreeOf(v)));
+	float m = static_cast<float>(high ? highBell(k, note) : note);
 	m = 60.f + core::tuning::semis(m - 60.f, ((k.root % 12) + 12) % 12);  // (2026-11-17, SONS3 jeu) Core's tuning
-	return tuneAt(p, hzOf(m), k, c2);
+	return tuneAt(p, hzOf(high ? m - 5.f : m), k, c2);  // (TUNE is the low bell's)
 }
 /// The MIDI note a degree value plays (-1: no pitch).
 inline int degreeMidi(const Pitch& p, float v, const acoustic::Key& k, float c2) {
 	Range r = rangeOf(p, k, c2);
-	return r.any ? degreeNote(k, r.root, r.clamp(degreeOf(v))) : -1;
+	if (!r.any)
+		return -1;
+	const int note = degreeNote(k, r.root, r.clamp(degreeOf(v)));
+	return p.bells && c2 >= 0.5f ? highBell(k, note) : note;
 }
 /// The degree whose note is nearest `hz`, in the voice's travel.
 inline int nearestDegree(const Pitch& p, float hz, const acoustic::Key& k, float c2) {

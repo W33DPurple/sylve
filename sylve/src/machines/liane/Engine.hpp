@@ -96,10 +96,17 @@ struct Lianes {
 	int stepNow[kLanes] = {-1, -1, -1, -1};
 	float flash[kLanes] = {};
 	bool playedNow[kLanes] = {};
+	int held[kLanes] = {};       // (lot 6, effets) PASS: the number each liane struck last (muted too)
+	bool hasHeld[kLanes] = {};
 	// The bits and notes as CHAOS plays them this turn (shown on the pads).
 	uint8_t liveBits[kLanes] = {};
 	int8_t liveStep[kLanes][kSteps] = {};
 	int64_t turnOf[kLanes] = {-1, -1, -1, -1};
+	// What the last turnLine() read: an edit plays and lights up at the next pulse, no
+	// longer at the next turn of the liane (up to 5 s).
+	int64_t lineOrigin[kLanes] = {};
+	float lineChaos[kLanes] = {};
+	float lineRead[kLanes][kSteps + 1] = {};
 	uint32_t seed = 0x11A2E5u;
 	// ENERGY's roll: a second hit waiting (the tick it falls on).
 	int64_t rollAt[kLanes] = {-1, -1, -1, -1};
@@ -115,6 +122,7 @@ struct Lianes {
 			flash[l] = 0.f;
 			turnOf[l] = -1;
 			rollAt[l] = -1;
+			hasHeld[l] = false;
 		}
 		lastTick = -1;
 	}
@@ -136,7 +144,11 @@ struct Lianes {
 	/// written ones, CHAOS over them.
 	void turnLine(const float* v, int l, int64_t origin, int64_t turn, float chaos) {
 		int bits = static_cast<int>(std::lround(v[laneParam(l, LP_BITS)])) & 0xFF;
+		lineOrigin[l] = origin;
+		lineChaos[l] = chaos;
+		lineRead[l][kSteps] = v[laneParam(l, LP_BITS)];
 		for (int s = 0; s < kSteps; s++) {
+			lineRead[l][s] = v[stepParam(l, s)];
 			int n = static_cast<int>(std::lround(v[stepParam(l, s)]));
 			if (chaos > 0.f) {
 				uint32_t h = hashOf(seed, static_cast<uint32_t>(origin) * 31u + static_cast<uint32_t>(l), static_cast<uint32_t>(turn), static_cast<uint32_t>(s));
@@ -157,6 +169,16 @@ struct Lianes {
 		turnOf[l] = turn;
 	}
 
+	/// The bits or the notes written changed since turnLine() read them.
+	bool lineEdited(const float* v, int l) const {
+		if (lineRead[l][kSteps] != v[laneParam(l, LP_BITS)])
+			return true;
+		for (int s = 0; s < kSteps; s++)
+			if (lineRead[l][s] != v[stepParam(l, s)])
+				return true;
+		return false;
+	}
+
 	/// The pitch of a step's number `n` on liane `l` (volts), and its degree.
 	static float pitchOf(const float* v, int l, int n, const Clock& c, int& degree) {
 		int mode = static_cast<int>(std::lround(v[laneParam(l, LP_MODE)]));
@@ -175,19 +197,29 @@ struct Lianes {
 		return (static_cast<float>(semis) + tr) / 12.f;
 	}
 
+	/// A liane put on MUSE with eight notes alike (they would hold one note): the sliders of
+	/// a tune to start from, written, so that the screen shows what plays. true = written.
+	static bool museFirst(float* v, int l) {
+		static constexpr uint8_t kFirst[muse::kSliders] = {9, 11, 14, 6, 11, 14, 4, 0};
+		if (static_cast<int>(std::lround(v[laneParam(l, LP_MODE)])) != MD_MUSE)
+			return false;
+		const int first = museTapOf(static_cast<int>(std::lround(v[stepParam(l, 0)])));
+		for (int s = 1; s < kSteps; s++)
+			if (museTapOf(static_cast<int>(std::lround(v[stepParam(l, s)]))) != first)
+				return false;
+		for (int s = 0; s < kSteps; s++)
+			v[stepParam(l, s)] = static_cast<float>(museNumberOf(kFirst[s]));
+		return true;
+	}
+
 	/// MUSE: the degree at the liane's `k`-th fire, counted from the start of the clock:
 	/// RESET starts the rhythm again, not the tune (it would only play its first notes,
 	/// on a register still empty). Its state is that of `k` alone
 	/// (a jump: gone through again from the start; it starts again every 4096).
 	int museNote(int l, int64_t k, const theory::Scale& sc) {
-		static constexpr uint8_t kFirst[muse::kSliders] = {9, 11, 14, 6, 11, 14, 4, 0};
-		uint8_t t[muse::kSliders];
-		bool same = true;  // eight alike would hold one note: a tune of its own
-		for (int s = 0; s < kSteps; s++) {
-			t[s] = static_cast<uint8_t>(museTapOf(liveStep[l][s]));
-			same = same && t[s] == t[0];
-		}
-		const uint8_t* taps = same ? kFirst : t;
+		uint8_t taps[muse::kSliders];
+		for (int s = 0; s < kSteps; s++)
+			taps[s] = static_cast<uint8_t>(museTapOf(liveStep[l][s]));
 		const int n = static_cast<int>(k % 4096);
 		if (museAt[l] < 0 || n < museAt[l])
 			mus[l].start();
@@ -211,12 +243,22 @@ struct Lianes {
 		}
 	}
 	/// ... and on the notes: the number liane `l` plays at its `k`-th fire, `own` its own.
-	int linkNote(const float* v, int l, int own, int64_t k) const {
+	/// `next`, `struck`: the notes of this tick, those of the lianes before `l` worked out.
+	int linkNote(const float* v, int l, int own, int64_t k, const int* next, const bool* struck) const {
 		const int link = linkOf(v, l), p = l ? l - 1 : kLanes - 1;
 		if (link < LN_TUNE)
 			return own;
+		if (link != LN_PASS && static_cast<int>(std::lround(v[laneParam(p, LP_MODE)])) == MD_MUSE) {
+			// the one before composes (MUSE): the note it plays, not the places of its sliders
+			if (!(p < l && struck[p]) && !hasHeld[p])
+				return own;
+			const int n = p < l && struck[p] ? next[p] : held[p];
+			return link == LN_ADD ? own + n : link == LN_TUNE ? n : -n;
+		}
 		const int len = clampi(static_cast<int>(std::lround(v[laneParam(p, LP_LEN)])), 1, kSteps);
 		auto at = [&](int s) { return turnOf[p] >= 0 ? static_cast<int>(liveStep[p][s]) : static_cast<int>(std::lround(v[stepParam(p, s)])); };
+		if (link == LN_PASS)
+			return hasHeld[p] ? held[p] : own;
 		if (link == LN_ADD)
 			return own + at(stepNow[p] < 0 ? 0 : stepNow[p] % kSteps);
 		const int n = at(static_cast<int>(k % len));
@@ -274,6 +316,8 @@ struct Lianes {
 			const int rate = laneRate(v, l);
 			if (!isPulse[rate])
 				continue;
+			if (turnOf[l] >= 0 && lineEdited(v, l))  // CHAOS' dice are a hash: the same ones
+				turnLine(v, l, lineOrigin[l], turnOf[l], lineChaos[l]);
 			const int pt = kRateTicks[rate];
 			const int64_t pulse = pulseOf[rate];
 			// (lot2012 mesure2b) RESET counts bars of the rack's meter from its origin (4/4
@@ -311,13 +355,19 @@ struct Lianes {
 				strikes[l] = unit01(h) < dens;
 			}
 		}
+		int next[kLanes] = {};
+		bool struck[kLanes] = {};
 		for (int l = 0; l < kLanes; l++) {
 			if (!here[l])
 				continue;
 			const int pt = kRateTicks[laneRate(v, l)], div = divAt[l], len = lenAt[l], s = stepAt[l];
 			const int64_t k = kAt[l];
-			const int number = linkNote(v, l, static_cast<int>(std::lround(v[laneParam(l, LP_MODE)])) == MD_MUSE ? museNote(l, pulseAt[l] / div, *c.scale) : liveStep[l][s], k);
-			if (v[laneParam(l, LP_MUTE)] > 0.5f || !strikes[l] || !linkOpen(v, l, strikes[l ? l - 1 : kLanes - 1], tick, meterNow))
+			const int number = linkNote(v, l, static_cast<int>(std::lround(v[laneParam(l, LP_MODE)])) == MD_MUSE ? museNote(l, pulseAt[l] / div, *c.scale) : liveStep[l][s], k, next, struck);
+			if (!strikes[l] || !linkOpen(v, l, strikes[l ? l - 1 : kLanes - 1], tick, meterNow))
+				continue;
+			next[l] = number;
+			struck[l] = true;
+			if (v[laneParam(l, LP_MUTE)] > 0.5f)
 				continue;
 			Fire f;
 			f.lane = l;
@@ -351,6 +401,9 @@ struct Lianes {
 				rollAt[l] = tick + pt / 2;
 			}
 		}
+		for (int l = 0; l < kLanes; l++)  // all of them at once, as the stages of a register
+			if (struck[l])
+				held[l] = next[l], hasHeld[l] = true;
 	}
 	void advance(float dt) {
 		for (float& f : flash)
@@ -392,9 +445,13 @@ struct Voice {
 	int gateLeft = 0;
 	float vel = 0.f;
 	float level = 0.f;  // a follower, for the panel
+	// The last knob of GLIDE and the last pitches, and what they gave (std::exp and exp2 only when they move).
+	float glideAt = -1.f, glideIs = 1.f;
+	float pitchAt[2] = {-1e9f, -1e9f}, pitchHz[2] = {};
 
 	void setSampleRate(float sr) {
 		sampleRate = sr > 1000.f ? sr : 48000.f;
+		glideAt = -1.f;
 		ladder.setSampleRate(sampleRate);
 		own.setSampleRate(sampleRate);
 	}
@@ -437,7 +494,11 @@ struct Voice {
 		else if (!has[0] && has[1])
 			tgt[0] = tgt[1] - interval;
 		float glide = v[P_GLIDE];
-		float a = glide <= 0.001f ? 1.f : 1.f - std::exp(-dt / (0.002f + 0.5f * glide * glide));
+		if (glide != glideAt) {
+			glideAt = glide;
+			glideIs = glide <= 0.001f ? 1.f : 1.f - std::exp(-dt / (0.002f + 0.5f * glide * glide));
+		}
+		const float a = glideIs;
 		for (int o = 0; o < 2; o++)
 			now[o] += (tgt[o] - now[o]) * a;
 		int wave = static_cast<int>(std::lround(v[P_WAVE]));
@@ -446,8 +507,13 @@ struct Voice {
 			d = d < 1 ? 1 : (d > 16 ? 16 : d);
 		float mixV = 0.f, mixS = 0.f;
 		for (int o = 0; o < 2; o++) {
-			float hz = subh::kFreqC4 * std::exp2(penvOct == 0.f ? now[o] : now[o] + penvOct);  // (lot1512 sounddesign) + P ENV
-			hz = hz < 8.f ? 8.f : (hz > 12000.f ? 12000.f : hz);
+			const float pitch = penvOct == 0.f ? now[o] : now[o] + penvOct;  // (lot1512 sounddesign) + P ENV
+			if (pitch != pitchAt[o]) {
+				pitchAt[o] = pitch;
+				const float f = subh::kFreqC4 * std::exp2(pitch);
+				pitchHz[o] = f < 8.f ? 8.f : (f > 12000.f ? 12000.f : f);
+			}
+			const float hz = pitchHz[o];
 			float out[3];
 			vco[o].process(hz * dt, div, wave, false, 0.f, out);
 			mixV += out[0];
@@ -725,13 +791,6 @@ inline void genNotes(Rng& r, int style, int lane, float* v, const theory::Scale&
 	}
 }
 
-/// (v6) The RATE a GEN of a style lent the machine, and the hand's it took:
-/// the next GEN of a style without a RATE of its own gives the hand's back
-/// (unless the hand turned RATE since). HI-TECH left 1/32 for every style after it.
-struct GenRateLoan {
-	int hand = -1;   // the RATE before the loan (-1: no loan)
-	int wrote = -1;  // the RATE the loan wrote
-};
 /// (v6) The RATE a style plays at (-1: the hand's, kept).
 /// (lot2012 liane) JAZZ, SWING and AFRO on the eighth triplets (1/8T): the swing
 /// and the 12/8 are written in the bits (a bar = 12 pulses).
@@ -745,7 +804,8 @@ inline bool genStyleShifts(int style) {
 
 /// GEN: the four lianes in a style (their targets and lanes stay the hand's).
 /// (v6) RATE and SHIFT stay the hand's too, except where the style has its
-/// own (HI-TECH's 1/32, lent: see GenRateLoan; the polyrhythms draw SHIFT).
+/// own (HI-TECH's 1/32, the polyrhythms' SHIFT and POLY's SUB, lent: see GenRateLoan).
+/// The mutes stay the hand's (four lianes mute: all back, a GEN is heard).
 /// (lot 0812, A8) MODE stays the hand's too (a SUB set for RACINE stays SUB):
 /// only POLY turns a SCALE liane to SUB, as it drew before. `sc`: the scale
 /// that plays (nullptr: Core's first, natural minor), the notes' degrees.
@@ -764,6 +824,14 @@ inline void genLianes(int style, uint32_t seed, float* v, GenRateLoan* loan = nu
 	Rng rw(seed * 2654435789u + static_cast<uint32_t>(style) * 374761393u + 17u);
 	auto oneOf = [&rw](std::initializer_list<int> a) { return a.begin()[rw.in(0, static_cast<int>(a.size()) - 1)]; };
 	const int bell = rw.in(0, 3);
+	bool allMute = true;
+	for (int l = 0; l < kLanes; l++) {
+		allMute = allMute && v[laneParam(l, LP_MUTE)] > 0.5f;
+		if (loan && loan->sub[l] && static_cast<int>(std::lround(v[laneParam(l, LP_MODE)])) == MD_SUB)
+			L(l, LP_MODE, static_cast<float>(MD_SCALE));
+		if (loan)
+			loan->sub[l] = false;
+	}
 	for (int l = 0; l < kLanes; l++) {
 		int div = 1, len = 8, bits = 0xFF, oct = l == 2 ? -2 : (l == 3 ? 0 : -1), mode = MD_SCALE;
 		int shift = -1;  // (lot2012 liane) >= 0: the style's own SHIFT (two lianes that interlock)
@@ -1090,18 +1158,33 @@ inline void genLianes(int style, uint32_t seed, float* v, GenRateLoan* loan = nu
 		}
 		L(l, LP_DIV, static_cast<float>(div));
 		if (genStyleShifts(style))  // (v6) apart from lane 1, each by a part of its divider
-			L(l, LP_SHIFT, l == 0 || div <= 1 ? 0.f : static_cast<float>(rs.in(0, div - 1)));
-		else if (shift >= 0)  // (lot2012 liane) LATIN's clave, AFRO's bell: the second liane one pulse after
+			shift = l == 0 || div <= 1 ? 0 : rs.in(0, div - 1);
+		// (else, lot2012 liane) LATIN's clave, AFRO's bell: the second liane one pulse after
+		const int shiftWas = static_cast<int>(std::lround(v[laneParam(l, LP_SHIFT)]));
+		if (shift >= 0) {
+			if (loan && (loan->shift[l] < 0 || shiftWas != loan->shiftWrote[l]))
+				loan->shift[l] = shiftWas;
+			if (loan)
+				loan->shiftWrote[l] = shift;
 			L(l, LP_SHIFT, static_cast<float>(shift));
+		} else if (loan) {
+			if (loan->shift[l] >= 0 && shiftWas == loan->shiftWrote[l])
+				L(l, LP_SHIFT, static_cast<float>(loan->shift[l]));
+			loan->shift[l] = -1;
+		}
 		L(l, LP_LEN, static_cast<float>(len));
 		L(l, LP_BITS, static_cast<float>(bits & 0xFF));
 		L(l, LP_DENS, dens);
 		L(l, LP_OCT, static_cast<float>(oct));
-		if (mode != MD_SCALE && static_cast<int>(std::lround(v[laneParam(l, LP_MODE)])) == MD_SCALE)  // (lot 0812, A8)
+		if (mode != MD_SCALE && static_cast<int>(std::lround(v[laneParam(l, LP_MODE)])) == MD_SCALE) {  // (lot 0812, A8)
 			L(l, LP_MODE, static_cast<float>(mode));
+			if (loan)
+				loan->sub[l] = true;
+		}
 		L(l, LP_GATE, gate);
 		L(l, LP_VEL, vel);
-		L(l, LP_MUTE, 0.f);
+		if (allMute)
+			L(l, LP_MUTE, 0.f);
 		genNotes(r, style, l, v, scale);
 		if (style == GS_CLASSIC && l == 0) {  // (lot2012 liane) the Alberti bass in order: root, fifth, third, fifth
 			static const int alberti[4] = {0, 7, 4, 7};
@@ -1138,7 +1221,7 @@ inline void genLianes(int style, uint32_t seed, float* v, GenRateLoan* loan = nu
 	} else if (loan && loan->hand >= 0) {
 		if (now == loan->wrote)
 			v[P_RATE] = static_cast<float>(loan->hand);
-		*loan = GenRateLoan();
+		loan->hand = loan->wrote = -1;
 	}
 	v[P_RESET] = static_cast<float>(reset);
 	v[P_CHAOS] = chaos;
@@ -1187,9 +1270,9 @@ inline void genLinks(int st, uint32_t seed, float* v) {
 		const int a = static_cast<int>(std::lround(v[laneParam(l, LP_DIV)])), b = static_cast<int>(std::lround(v[laneParam(l - 1, LP_DIV)]));
 		const bool meet = laneRate(v, l) == laneRate(v, l - 1) && a > 0 && b > 0 && (a % b == 0 || b % a == 0) && v[laneParam(l, LP_SHIFT)] == v[laneParam(l - 1, LP_SHIFT)];
 		const bool notes = std::lround(v[laneParam(l, LP_MODE)]) == MD_SCALE && std::lround(v[laneParam(l - 1, LP_MODE)]) == MD_SCALE;
-		static constexpr uint8_t kNote[4] = {LN_TUNE, LN_TUNE, LN_MIRROR, LN_ADD};
+		static constexpr uint8_t kNote[5] = {LN_TUNE, LN_TUNE, LN_MIRROR, LN_ADD, LN_PASS};
 		static constexpr uint8_t kHit[6] = {LN_GAPS, LN_GAPS, LN_BAR12, LN_BAR22, LN_BAR22, LN_BAR44};
-		int k = notes && r.chance(0.55f) ? kNote[r.in(0, 3)] : meet && r.chance(0.3f) ? static_cast<int>(LN_WITH) : kHit[r.in(0, 5)];
+		int k = notes && r.chance(0.55f) ? kNote[r.in(0, 4)] : meet && r.chance(0.3f) ? static_cast<int>(LN_WITH) : kHit[r.in(0, 5)];
 		if ((st == GS_AMBIENT || st == GS_CHILL || st == GS_PSYCHILL) && k >= LN_BAR12 && k <= LN_BAR44)
 			k = notes ? LN_TUNE : LN_GAPS;  // no bar cut in the slow ones
 		v[P_LINK + l] = static_cast<float>(k);

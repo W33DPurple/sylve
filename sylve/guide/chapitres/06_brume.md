@@ -4,6 +4,7 @@
 
 **37 moteurs** (Engine, par familles) : Mangrove (3 notes), Easel (2), Solina, PS-3100, SMR (6), Plonk (3), **Resona**, Baschet, Scanned, ANS, DroneCmd, 3Sisters, FM (4), PPG, **Xpander** (6) ; Nature, **Storm**, Additive, Drones, **Tanpura** (1), **Chaos** (4) ; Subharm, Feedback, Metal, Shepard, Rumble, Hum, Lyra, **Fourses** (quatre pentes qui rebondissent ; `Lock` = juste), **Weird** (deux carrés qui se retiennent), Spectral, **Synthi** (2), **Binaural** ; Taurus (1) ; Grains, Tape, Mimeo (`needs a SOURCE`, une colonne chacun). Les autres jouent 8 notes.
 
+- **Nature** (et **Storm**), `Scene` : wind, rain, sea, fire, storm, stream, birds, night, et depuis le 26/12 **swamp** (deux à six grenouilles sur tes notes ; chacune se cale dans le silence des autres), **roof** (la pluie sur une tôle accordée sur la note la plus grave) et **cicada** (une à quatre cigales qui finissent par chanter ensemble). `Density` = combien, `Size` = la taille des bêtes ou de la tôle, `Tone` = leur hauteur.
 - **Tanpura** : tenir la tonique ; quatre cordes se pincent seules sur le tempo (Rate, Jawari, String 1 PA / MA / NI, Damp, Symp, Bright, Spread, Drift).
 - **Chaos** : Attract (ROSSLER, CHUA, LOGISTIC), Chaos, Lock (1 = note juste).
 - **Xpander** : six voix qui respirent chacune ; dernière page de SOURCE = sa **matrice** (encodeur 1 View MATRIX / LFO / ENV / RAMP, 2 la case ; MATRIX : Source, Dest, Amount, `Used n/20`).
@@ -34,6 +35,7 @@
 | SOURCE 1                | Engine, Octave, Partials, Spread, Source, Src Lvl, Position, Timbre (`--` = pas entendu)                                         |
 | SOURCE 2+               | Les réglages du moteur (Synthi : SOURCE 5/5 MATRIX ; Xpander : sa matrice)                                                       |
 | FILTRE / AMPLI          | Tone, Timbre, filtre du moteur ; dernière page : Model, Tone, Reso, XFM / Level, Swell, Release, Pan, Mute, Vel to, Press to, RackNrg |
+| AMP 2/2 MOD ENV         | Les enveloppes du moteur quand il en a (Mangrove, Solina, PS-3100, Plonk, Taurus, FM, Subharm, Metal, Rumble, Xpander, Synthi) : les mêmes réglages que sur SOURCE |
 | FX 1/7                  | `Space`, `REVERB`, `ECHO`, Duck, `Own Rvb`, `EchoRet`, LInsMIX, InsMIX                                                          |
 | FX 2/7, 3/7             | Insert général                                                                                                                   |
 | FX 4/7, 5/7             | Insert de la couche (Add Effect y mène)                                                                                          |

@@ -1,0 +1,45 @@
+#! juge
+# SPORE, horloge arrêtée : la scène 2 du rack rend le son de la scène 2.
+accueil 0
+bulle 0
+neuve
+ajouter Spore
+haut Spore
+lecture 0
+gen Spore DUB 1
+attendre 400
++scene 0
+attendre 800
+-scene 0
++scene 1
+attendre 800
+-scene 1
+gen Spore TECHNO 7
+attendre 400
+param Spore A_Cutoff 0.77
+attendre 200
++scene 1
+attendre 800
+-scene 1
+attendre 200
+scene 0
+attendre 400
+photo a
+scene 1
+attendre 400
+photo b
+attendu autre Spore a
+valeur Spore A_Cutoff
+scene 0
+attendre 400
+valeur Spore A_Cutoff
+dire VERDICT
+Session
+attendre 200
+ecran
+scene 1
+attendre 600
+Note
+haut Spore
+attendre 200
+valeur Spore A_Cutoff

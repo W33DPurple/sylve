@@ -681,8 +681,11 @@ struct Grain : Instrument {
 			mixL += inL / 5.f;
 			mixR += inR / 5.f;
 		}
-		outputs[LEFT_OUTPUT].setVoltage(voice::softClip(mixL) * 5.f);
-		outputs[RIGHT_OUTPUT].setVoltage(voice::softClip(mixR) * 5.f);
+		const float outL = voice::softClip(mixL) * 5.f, outR = voice::softClip(mixR) * 5.f;
+		outputs[LEFT_OUTPUT].setVoltage(outL);
+		outputs[RIGHT_OUTPUT].setVoltage(outR);
+		if (voiceOn() || audioLink.used())  // (corr3) no cable: Core mixes it
+			shareAudio(args, outL, outR, outputs[LEFT_OUTPUT].isConnected() || outputs[RIGHT_OUTPUT].isConnected());
 		outputs[POS_OUTPUT].setVoltage(math::clamp(lastPos_, 0.f, 1.f) * 10.f);
 		outputs[GATE_OUTPUT].setVoltage(anyPlaying ? 10.f : 0.f);
 		outputs[ENV_OUTPUT].setVoltage(math::clamp(envIn_, 0.f, 1.f) * 10.f);

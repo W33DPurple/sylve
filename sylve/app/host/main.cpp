@@ -521,8 +521,8 @@ static int run(int argc, char** argv) {
 	system::init();
 	system::resetFpuFlags();
 	if (o.user.empty()) {
-		const char* local = std::getenv("LOCALAPPDATA");
-		o.user = system::join(std::string(local ? local : "."), "Sylve");
+		const std::string local = host::localAppData();
+		o.user = system::join(local.empty() ? "." : local, "Sylve");
 	}
 	system::createDirectories(o.user);
 	{  // sessions and settings go there: said now rather than when a set is lost
@@ -564,8 +564,8 @@ static int run(int argc, char** argv) {
 	host::Host& h = host::get();
 
 	// The banks, sets and wavetables kept with VCV Rack: a copy, once. Rack's are only read.
-	const char* local = std::getenv("LOCALAPPDATA");
-	const std::string mine = asset::user("PushRack"), theirs = system::join(std::string(local ? local : "."), "Rack2/PushRack");
+	const std::string local = host::localAppData();
+	const std::string mine = asset::user("PushRack"), theirs = system::join(local.empty() ? "." : local, "Rack2/PushRack");
 	if (!system::isDirectory(mine) && system::isDirectory(theirs)) {
 		INFO("Copy of VCV Rack's banks");
 		try { system::copy(theirs, mine); }
@@ -603,7 +603,13 @@ static int run(int argc, char** argv) {
 	// The session. One that brought the application down twice in a row is put aside.
 	const std::string flag = asset::user("chargement.txt"), autosave = asset::user("autosave");
 	if (o.seed) random::local().seed(o.seed, o.seed ^ 0x9E3779B97F4A7C15ull);  // the same chance twice (one thread)
-	if (!o.session.empty()) h.open(o.session);
+	std::string refused;
+	if (!o.session.empty()) {
+		h.keepLast();  // it goes when the file opens
+		h.open(o.session), h.refresh();
+		if (h.items.empty()) refused = h.noticeText;
+	}
+	if (!h.items.empty()) {}
 	else if (o.fresh) h.newSession();
 	else if (system::exists(system::join(autosave, "patch.json"))) {
 		if (!test && system::exists(flag)) {
@@ -629,6 +635,7 @@ static int run(int argc, char** argv) {
 		}
 	}
 	else h.newSession();  // the very first time: the welcome is over it
+	if (!refused.empty()) h.notice(refused, true);
 
 	int code = 0;
 	if (o.welcome) h.firstRun = true, shell::welcome(true);
@@ -656,7 +663,7 @@ static int run(int argc, char** argv) {
 		if (!o.mute && h.firstRun) h.audio->autoSelect();
 		if (h.firstRun && !test) shell::welcome(true);
 		else if (!h.firstRun && !test && h.before != SYLVE_VERSION && !h.noticeBad)
-			h.notice("Sylve " SYLVE_VERSION ". New: KEYBOARD plays the machines with the computer's letters, the mouse or a MIDI keyboard; the session menu has five hints and something that plays");
+			h.notice("Sylve " SYLVE_VERSION ". New: ALL SCENES over the panel turns a sound in every scene at once, AMP holds every envelope, GEN and MUTATE fall on the bar; CHANGES.txt has the whole list");
 		if (test) {
 			shell::page(o.deck), shell::rackView(o.rackAuto), shell::gallery(o.gallery);
 			const double t0 = system::getTime();
@@ -704,10 +711,21 @@ static int run(int argc, char** argv) {
 		else {
 			const double t0 = system::getTime();
 			bool safe = false;
-			while (!glfwWindowShouldClose(APP->window->win)) {
+			for (;;) {
+				if (glfwWindowShouldClose(APP->window->win)) {  // the cross, Alt+F4: not by mistake in the middle of a set
+					if (h.sureToStop(0, "It is playing: close again within 3 seconds to stop it and leave")) break;
+					glfwSetWindowShouldClose(APP->window->win, GLFW_FALSE);
+				}
 				APP->window->step();
 				porte::step(h.door || !o.door.empty(), o.door.empty() ? "sylve" : o.door);
 				if (!safe && system::getTime() - t0 > 8.0) safe = true, system::remove(flag);
+				// Played from the Push, nobody is there for Windows: the screen went off. Told again when F11 changes, GLFW takes its own word back.
+				static double heardAt = -1e9;
+				static int told = 0;
+				if (core::Registry::get().transport.running.load() || h.audio->peakL.load() > 1e-4f) heardAt = system::getTime();
+				const bool full = APP->window->isFullScreen();
+				if (const int want = (full || system::getTime() - heardAt < 300.0 ? 1 : 0) + (full ? 2 : 0); want != told)
+					told = want, SetThreadExecutionState(ES_CONTINUOUS | (want ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0));
 			}
 			system::remove(flag);
 			h.audio->quiet(true);

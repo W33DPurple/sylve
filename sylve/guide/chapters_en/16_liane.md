@@ -6,7 +6,7 @@
 
 ## The buttons
 
-**Note**: rows 8-5 = the four lianes (row 8 = liane 1): tap = the step plays / is silent (**on release**); Shift + tap = length; **Delete + step = cleared**; **hold step + encoder = lock** (FILTER 1-3, AMP 2-3, FX 1/3 1-4, SEQ 1/3 7-8; Delete + hold step + encoder = lock removed; hold step + Accent = accent of the step, VEL lock at 100 %; hold step + **Shift + Accent** = SLIDE). Row 4: 1-4 = choose the liane, 5-8 = mute it. Row 3 = the target (Shift = CV). Rows 2-1 = the division (1 to 16; Shift = offset). Encoders = the eight notes of the liane (`+2 B` = degree and name). Strip = ENERGY. ◄ ► = liane. Scenes = 32 patterns, common gestures.
+**Note**: rows 8-5 = the four lianes (row 8 = liane 1): tap = the step plays (**on press**) / is silent (**on release**); Shift + tap = length; **Delete + step = cleared**; **hold step + encoder = lock** (FILTER 1-3, AMP 2-3, FX 1/4 1-4, SEQ 1/3 7-8; Delete + hold step + encoder = lock removed; hold step + Accent = accent of the step, VEL lock at 100 %; hold step + **Shift + Accent** = SLIDE). Row 4: 1-4 = choose the liane, 5-8 = mute it. Row 3 = the target (Shift = CV). Rows 2-1 = the division (1 to 16; Shift = offset). Encoders = the eight notes of the liane (`+2 B` = degree and name). Strip = ENERGY. ◄ ► = liane. Scenes = 32 patterns, common gestures.
 
 **Device** (the tabs of all machines: SOURCE = the voice, FILTER, AMP, FX = the sends, MOD, SEQ = the lianes, MACHINE, +LIANES; names prefixed with the liane, `1:Div`)
 
@@ -15,8 +15,10 @@
 | SOURCE 1/2                | Wave, Sub 1, Sub 2, Intrval, SubMix, Glide, Transp                                                                                                 |
 | SOURCE 2/2 BRASS | Cuivre, Level, Brill, Swell, Attack, Detune, Chorus, Chord (5TH, TRIAD, 7TH, SUS4)                                                                 |
 | FILTER / AMP            | Cutoff, Reso, Env Amt, attack and decay, 6 Model / Attack, Decay, Drive, Type, Master                                                              |
-| FX 1/3                    | 1-4 = Send A-D of the target machine; 5-8 = those of LIANE's own voice                                                                             |
-| FX 2/3, 3/3               | INSERT, INSERT 2 (locks on encoders 2 and 4-8; LIVE, MOD, CV OUT take them: `INS_…`)                                                               |
+| AMP 2/2                 | The filter's envelope (F.Atk, FDecay, Env Amt) and the attack of the BRASS                                                                         |
+| FX 1/4                    | The OWN voice only: 1-4 = its Send A-D; 5-8 = the dose of the chosen liane in each                                                                 |
+| FX 2/4, 3/4               | INSERT, INSERT 2 (locks on encoders 2 and 4-8; LIVE, MOD, CV OUT take them: `INS_…`)                                                               |
+| FX 4/4 DUCK               | 4 Duck, 7 Duck Shape: the OWN voice ducks under the kick                                                                                           |
 | MOD (3 pages)             | Energy, Nrg>Den, Nrg>Cha; CV IN; CV OUT                                                                                                            |
 | SEQ 1/3                   | Div, Shift, Length, Density, Octave, Mode (SCALE / SUB / FIX / MUSE: the 8 steps become the 8 sliders of a register that composes), Gate, velocity |
 | SEQ 2/3, 3/3              | Target, Lane, Bits, Mute, Pulses, Rotate, L.Rate, AutoStor; Next, Bars, **Link**, GEN Target (enc. 7), FREEDOM (freedom, enc. 8)                   |
@@ -25,9 +27,9 @@
 
 **Pulses** (SEQ 2/3, encoder 5) spreads the hits of the liane in Euclidean fashion over its length; **Rotate** (6) turns the steps around; **L.Rate** (7) puts the liane on its own pulse (MACH = the machine's). **Model** (FILTER, encoder 6): SUBH = the Subharmonicon ladder, then the 19 common models, same cutoff and same Reso.
 
-**Link** (SEQ 3/3, encoder 3): what the chosen liane does with the previous one. FREE = on its own; WITH = hits only with it; GAPS = only in its gaps; BAR 1/2, 2/2, 4/4 = one bar in two, the other one, the fourth (question, answer); TUNE = takes its note; MIRROR = its note upside down around the root; ADD = its note added to its own. **GEN Target** (encoder 7): LINES (rhythms, notes and links), SOUND (LIANE's voice alone), ALL.
+**Link** (SEQ 3/3, encoder 3): what the chosen liane does with the previous one. FREE = on its own; WITH = hits only with it; GAPS = only in its gaps; BAR 1/2, 2/2, 4/4 = one bar in two, the other one, the fourth (question, answer); TUNE = takes its note; MIRROR = its note upside down around the root; ADD = its note added to its own; PASS = the note the other one held just before: from liane to liane the note goes down, each at its own pace. **GEN Target** (encoder 7): LINES (rhythms, notes and links), SOUND (LIANE's voice and its filter), ALL. LINES leaves the voice and its filter alone. GEN leaves a mute liane mute, unless all four are.
 
-Add Effect = INSERT or FX 1/3. The bank keeps locks and insert. 16 levels of Undo.
+Add Effect = INSERT or FX 1/4. The bank keeps locks and insert. 16 levels of Undo.
 
 **The time signature of the rack**: **Reset** (MACHINE) counts bars of Core's time signature, from the bar line where it changed: in 3/4, Reset 1 sends the lianes back to the start every 3 beats. LIANE's BOUNCE also lasts whole bars of the time signature. The divisions (one in 3, in 5…) do not change: they count pulses, not bars.
 
@@ -60,9 +62,9 @@ You need: Play.
 12. **Brass chord.** 7TH, SUS4.
 13. **Step lock.** Hold step 3 of liane 1 + FILTER Cutoff. _Expected:_ only that hit is more open.
 14. **Lock removed.** Delete + hold step 3 + Cutoff. _Expected:_ the lock goes away.
-15. **Sends of the target.** Liane → FORÊT, FX 1/3 encoder 1. _Expected:_ the target track goes into the reverb.
+15. **Sends of the voice.** Liane on OWN, FX 1/4 encoder 1. _Expected:_ LIANE's voice goes into the reverb; encoder 5 sets its dose for that liane alone.
 16. **Insert.** Add Effect, an effect, lock on encoder 4 of a step.
-17. **Tap on release.** Hold an off step 1 s. _Expected:_ it only lights up on release.
+17. **Tap.** An off step lights up on press; a lit step goes off on release. While it plays, it is heard from the next pulse.
 18. **SLIDE LOCK.** Step 1 Cutoff lock low, step 3 high; hold step 1 + Shift + Accent. _Expected:_ `L1 S1: SLIDE LOCK ON`; the filter slides to step 3. Does the Accent gesture feel natural?
 19. **Euclid.** Liane 1, SEQ 2/3 Pulses 5 on Length 8, then Rotate. _Expected:_ 5 hits spread out, going round.
 20. **LATIN.** Hold New, page 4, LATIN; lianes 1 and 2 to the same FORÊT track. _Expected:_ the clave.

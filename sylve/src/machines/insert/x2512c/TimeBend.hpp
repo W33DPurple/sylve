@@ -26,7 +26,7 @@ struct TimeBendFx {
 	Knobs<6> k;
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;
-		m.prepare(5.f, sr);
+		m.prepare(10.f, sr);
 		reset();
 	}
 	void reset() {
@@ -119,7 +119,7 @@ struct TimeBendFx {
 		const int piece = !on ? -1 : (static_cast<int>(now & 1) << 8) + (kind << 9) + s;
 		m.put(l, r);
 		double want = static_cast<double>(d) * len * beat;
-		want = want < 0.0 ? 0.0 : std::min(want, 4.8);
+		want = want < 0.0 ? 0.0 : std::min(want, 9.8);
 		// A fade is shorter than the shortest piece (1/32 of the length).
 		const float xf = std::min(0.002f + 0.05f * k[5] * k[5], 0.0125f * static_cast<float>(len) * beat);
 		bool cut = false;

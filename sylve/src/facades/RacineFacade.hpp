@@ -183,8 +183,8 @@ void racineStepMenu(RM* m, int st, int* copied) {
 	const pushracine::Shown& sh = m->surface_->shown;
 	uint32_t v = sh.steps[st].load(std::memory_order_relaxed), more = sh.stepMore[st].load(std::memory_order_relaxed);
 	int kind = static_cast<int>(v & 3), degree = static_cast<int>(v >> 8) - 64;
-	int vel = static_cast<int>(more & 127), prob = static_cast<int>((more >> 7) & 127), cond = static_cast<int>((more >> 14) & 31);
-	int ratch = static_cast<int>((more >> 19) & 7), octave = static_cast<int>((more >> 22) & 7) - 2;
+	int vel = static_cast<int>(more & 127), prob = static_cast<int>((more >> 7) & 127), cond = static_cast<int>((more >> 14) & 63);
+	int ratch = static_cast<int>((more >> 20) & 7), octave = static_cast<int>((more >> 23) & 7) - 2;
 	int size = std::max(1, sh.scaleSize.load(std::memory_order_relaxed));
 	char title[48], semis[8];
 	noteText(sh.stepSemi[st].load(std::memory_order_relaxed), semis, sizeof(semis));
@@ -276,7 +276,17 @@ void racineDemo(int i, uint32_t& v, int& semi, int& reg, int& vel) {
 	vel = k % 4 == 0 ? 120 : k % 2 ? 70 : 96;
 }
 
+#ifdef PUSHRACK_APP
+struct RacineScreen : widget::OpaqueWidget, appcore::StepMenu, appcore::Spots {
+	bool spot(const char* word, math::Rect& out) override {
+		const int st = numbered(word, "#note") - 1;  // "#note 5": the step 5, if it holds a note
+		const int i = (st >= 0 && st < racine::kSteps && m && int(m->surface_->shown.steps[st].load(std::memory_order_relaxed) & 3) == racine::ST_NOTE ? st + 1 : numbered(word, "#step")) - 1 - base;
+		return i >= 0 && i < 16 * rows && place(this, math::Rect(cellOrigin(i), Vec(RG::kCellW, RG::cellH(rows))), out);
+	}
+	void appStepMenu(int st) override { racineStepMenu(m, st, &copied); }
+#else
 struct RacineScreen : widget::OpaqueWidget {
+#endif
 	facade::FbCache cache{0.f};
 	RM* m = nullptr;
 	int hover = -1;
@@ -412,7 +422,7 @@ struct RacineScreen : widget::OpaqueWidget {
 			if (kind == racine::ST_NOTE) {
 				char nn[8];
 				noteText(s->stepSemi[hv].load(r), nn, sizeof(nn));
-				int prob = static_cast<int>((more >> 7) & 127), cond = static_cast<int>((more >> 14) & 31), ratch = static_cast<int>((more >> 19) & 7);
+				int prob = static_cast<int>((more >> 7) & 127), cond = static_cast<int>((more >> 14) & 63), ratch = static_cast<int>((more >> 20) & 7);
 				std::string t = string::f("STEP %d  \xC2\xB7  %s  \xC2\xB7  VEL %d", hv + 1, nn, static_cast<int>(more & 127));
 				if (prob < 100)
 					t += string::f("  \xC2\xB7  %d %%", prob);
@@ -534,8 +544,9 @@ struct RacineKeys : widget::Widget {
 			for (int a : kPlayActions)
 				g.addInt(l.actionState(a));
 			g.addInt(l.actionState(pushracine::PA_OCT_UP));
+			if (s.pendingScene.load() >= 0)  // (corr3) it blinks only while one waits
+				g.addBlink(system::getTime(), 0.5);
 		}
-		g.addBlink(system::getTime(), 0.5);
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
 		Widget::step();
@@ -826,7 +837,7 @@ const facade::EditorButton kRacineButtons[] = {
 	// (2026-11-20, CERNES) LATCH, ROLL, SEQ, ACCENT and OCT - + left the bar: they
 	// are keys under the pattern screen (PLAY, OCTAVE), and the bar's words were cut.
 	{"LINES", "The 24 typical lines (PATTERNS)", RM_LINES, facade::EB_MENU, -1, 0, false},
-	{"PATCH", "The 48 factory patches (Browse)", RM_PATCH, facade::EB_MENU, -1, 0, false},
+	{"PATCH", "The factory patches (Browse): the sound, Shift + click = with its line", RM_PATCH, facade::EB_MENU, -1, 0, false},
 	{"USER", "Your bank: save, load (User)", RM_USER, facade::EB_MENU, -1, 0, false},
 	// PAS: what the row of PATTERNS does.
 	{"STOP", "The line stops, back to the pattern (STOP)", pushracine::PA_LINE_STOP, facade::EB_BUTTON, core::TAB_PAS, 0, false},
@@ -913,7 +924,7 @@ facade::EditorConfig racineEditor(RM* module) {
 		else if (ref >= pushracine::kSubXRef && ref < pushracine::kSubXRef + 2 * racine::SX_COUNT)  // (2026-11-13) SUB+
 			racine::subXText((ref - pushracine::kSubXRef) % racine::SX_COUNT, v, out, size);
 		else if (ref == pushracine::kLayerRef)  // (2026-11-13) LAYER: MORPH, STACK
-			std::snprintf(out, size, "%s", racine::kLayerNames[v >= 0.5f ? 1 : 0]);
+			std::snprintf(out, size, "%s", racine::kLayerNames[racine::clampi(static_cast<int>(std::lround(v)), 0, racine::kLayerModes - 1)]);
 		else if (pushracine::yIsTable(pushracine::yIndex(ref))) {  // (fm_wt) FACTORY, or the slot and its file
 			const int src = static_cast<int>(std::lround(std::max(0.f, v)));
 			if (src > 0 && shelf)
@@ -955,7 +966,7 @@ facade::EditorConfig racineEditor(RM* module) {
 				const racine::FactoryPatch& p = racine::factory().p[i];
 				menu->addChild(createCheckMenuItem(std::string(p.name) + "  (" + p.style + ")", "",
 				                                   [link, i]() { return link->actionState(pushracine::PA_PATCH) == i; },
-				                                   [link, i]() { link->act(pushracine::PA_PATCH, i); }));
+				                                   [link, i]() { link->act(pushracine::PA_PATCH, i | (APP->window->getMods() & GLFW_MOD_SHIFT ? pushracine::Surface::kPickLine : 0)); }));
 			}
 		}
 		else if (id == RM_GENSTYLE) {
@@ -985,8 +996,8 @@ facade::EditorConfig racineEditor(RM* module) {
 }
 
 const facade::Help kRacineHelp = {
-	"RACINE: the bass machine for the Push. A SUB (a clean sine, its phase reset at each note) and a BODY of nineteen families "
-	"(eight characters and eleven oscillators: CZ phase distortion, Easel west coast, 2600 cross mod...) through fourteen filters, two sounds A and B with an LFO each, the touch strip morphs from one to the other.",
+	"RACINE: the bass machine for the Push. A SUB (a clean sine, its phase reset at each note) and a BODY of many families "
+	"(CZ phase distortion, Easel west coast, 2600 cross mod...) through many filters, two sounds A and B with an LFO each, the touch strip morphs from one to the other.",
 	"No cable needed: heard through Push Core. V/OCT and GATE (or a Chords next door) play it; SC IN ducks it.",
 	{
 		"In / Out = edit A / B; strip = the dose A<>B. (Lit = the one edited, named on the display: A:REESE; the header says the dose, "
@@ -1055,7 +1066,7 @@ const facade::Help kRacineHelp = {
 		"Device: SOURCE (SUB on its page 2), FILTER, AMP, FX (echo, glue, duck), MOD (LFO, pressure), SEQ, MACHINE, + = SOUND (the families "
 		"on the pads, row 6 the filter; Shift held = their second page: CZ PD, EASEL, X-MOD and the filters JUPITER to BANDPASS), as tabs on "
 		"the row above the pads; Device again = the next sub-page. Hold a step + turn = its lock (Delete too = unlock). "
-		"Add Effect = FX. Browse: 56 factory patches, seven pages by style, User in Browse = your own; User = save what you edit (USER 01...).",
+		"Add Effect = FX. Browse: the factory patches, in pages by style, User in Browse = your own; User = save what you edit (USER 01...).",
 		"THE PANEL (CERNES, 72 HP). Top left, the pattern screen: 64 steps as discs (of 128: the half of the Push's page) (the bigger, the louder; red / amber / yellow = under / in / "
 		"above the root's octave), each note named, a tie a bar, a slide a yellow glide to the next step, a white dot = locks; only the rows the "
 		"length needs. Its first line: the pattern (or the line) that plays, the view, the sound; at the right the step under the mouse (note, "
@@ -1199,14 +1210,14 @@ struct RacineWidget : ModuleWidget {
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [link]() { return link->follow.load(); },
 		                                  [link](bool on) { link->follow.store(on); }));
 		// A click loads the patch, as Browse does on the Push (on the audio
-		// thread: Racine::menuPatch), its line into the pattern edited; Undo
+		// thread: Racine::menuPatch), its line with Shift or into an empty pattern; Undo
 		// on the Push takes it back.
 		menu->addChild(createSubmenuItem("Factory patch", "", [m](ui::Menu* sub) {
 			for (int i = 0; i < racine::factory().count; i++) {
 				const racine::FactoryPatch& p = racine::factory().p[i];
 				sub->addChild(createCheckMenuItem(std::string(p.name) + "  (" + p.style + ")", "",
 				                                  [m, i]() { return m->surface_->sound == i; },
-				                                  [m, i]() { m->menuPatch.store(i, std::memory_order_release); }));
+				                                  [m, i]() { m->menuPatch.store(i | (APP->window->getMods() & GLFW_MOD_SHIFT ? pushracine::Surface::kPickLine : 0), std::memory_order_release); }));
 			}
 		}));
 		facade::addLiveMenu(menu, &m->surface_->liveSet, &pushracine::jackTable(), m);

@@ -5,12 +5,14 @@
 #include "Version.hpp"
 #include "../../src/core/CernesGeom.hpp"
 #include "../../src/core/Instrument.hpp"
+#include "../../src/core/JsonFile.hpp"
 #include "../../src/core/Meter.hpp"
 #include "../../src/core/Guests.hpp"
 #include "../../src/core/KnobsMachines.hpp"
 #include "../../src/push/PushLink.hpp"
 #include <osdialog.h>
 #include <patch.hpp>
+#include <filesystem>
 
 using namespace rack;
 
@@ -34,6 +36,10 @@ void installTap() {
 	};
 }
 Host& get() { static Host* h = new Host; return *h; }
+std::string localAppData() {
+	const wchar_t* w = _wgetenv(L"LOCALAPPDATA");  // getenv speaks the code page of Windows: "Jérôme" is no path of Rack
+	return w ? string::UTF16toUTF8(w) : "";
+}
 
 struct Known { const char* slug; const char* name; uint32_t color; const char* about; };
 static const Known kKnown[] = {
@@ -137,6 +143,11 @@ void Host::refresh() {
 	static Module* told = nullptr;
 	Module* now = core ? core->m : nullptr;
 	if (audio && now != told) audio->setCore(now), told = now;
+	static int64_t master = -1;
+	if (core && core->id != master) {  // another session: a take of the master goes on with its PUSH CORE
+		if (rec && master >= 0) rec->follow(master, core->id);
+		master = core->id;
+	}
 	for (auto it = armed.begin(); it != armed.end();)
 		it = find(*it) ? std::next(it) : armed.erase(it);
 }
@@ -174,6 +185,16 @@ void Host::keepSeve() {
 	refresh();
 }
 
+bool Host::sureToStop(int what, const char* again) {
+	static int asked = -1;
+	static double at = -100.0;
+	const double now = system::getTime();
+	if (!core::Registry::get().transport.running.load() && (!rec || rec->state() == appeng::Recorder::IDLE)) return true;
+	if (asked == what && now - at < 3.0) return asked = -1, true;
+	asked = what, at = now;
+	notice(again, true);
+	return false;
+}
 void Host::notice(std::string s, bool bad) {
 	INFO("%s", s.c_str());
 	noticeText = std::move(s), noticeBad = bad, noticeAt = system::getTime();
@@ -282,6 +303,52 @@ void Host::selfRecord(double now) {
 	}
 	was = runs;
 }
+static std::string asideOf(int64_t id) { return system::join(asset::user("removed"), std::to_string(id)); }
+/// The sounds a machine holds (its loops, its takes) are written when it is saved only: before it goes, they are, and
+/// kept out of the session's folder, which forgets the machines gone.
+static void setAside(Module* m) {
+	try {
+		APP->engine->prepareSaveModule(m);
+		const std::string from = m->getPatchStorageDirectory(), to = asideOf(m->id);
+		system::removeRecursively(to);
+		if (!system::isDirectory(from)) return;
+		system::createDirectories(to);
+		system::copy(from, to);
+	}
+	catch (std::exception& e) {
+		WARN("Sounds of a machine taken away: %s", e.what());
+	}
+}
+static void bringBack(int64_t id) {
+	const std::string from = asideOf(id), to = system::join(APP->patch->autosavePath, "modules", std::to_string(id));
+	if (!system::isDirectory(from)) return;
+	try {
+		system::removeRecursively(to);
+		system::createDirectories(to);
+		system::copy(from, to);
+	}
+	catch (std::exception& e) {
+		WARN("Sounds of a machine brought back: %s", e.what());
+	}
+}
+struct SoundsBack : history::ModuleAction {  // last in the action that takes a machine away: undone first
+	void undo() override { bringBack(moduleId); }
+	void redo() override {}
+};
+struct Added : history::ModuleAdd {  // a machine added: taken back, then given again, it is as it was when it went
+	void undo() override {
+		app::ModuleWidget* mw = APP->scene->rack->getModule(moduleId);
+		if (!mw) return;
+		setAside(mw->getModule());
+		json_decref(moduleJ), moduleJ = nullptr;
+		setModule(mw);
+		history::ModuleAdd::undo();
+	}
+	void redo() override {
+		bringBack(moduleId);
+		history::ModuleAdd::redo();
+	}
+};
 void Host::keep() {
 	const double now = system::getTime();
 	if (soundAt > 0.0 && now > soundAt) {
@@ -297,7 +364,15 @@ void Host::keep() {
 		it = leaving.erase(it);
 		if (!i) continue;
 		const std::string n = i->name;
-		if (away) i->mw->removeAction(), notice(n + " removed (Ctrl+Z brings it back)"), refresh();
+		if (away) {
+			auto* back = new SoundsBack;
+			back->moduleId = i->id;
+			setAside(i->m);
+			i->mw->removeAction();
+			if (auto* h = dynamic_cast<history::ComplexAction*>(APP->history->actions.back())) h->push(back), h->name = "remove " + n;
+			else delete back;
+			notice(n + " removed (Ctrl+Z brings it back)"), refresh();
+		}
 		else i->mw->bypassAction(true), notice(n + " switched off: it no longer computes");
 	}
 	for (auto it = frozen.begin(); it != frozen.end();) {
@@ -347,11 +422,12 @@ Module* Host::add(const std::string& slug) {
 		if (o != seve.mw) pos.y = std::max(pos.y, o->box.pos.y);  // (SÈVE stays under them all)
 	for (app::ModuleWidget* o : rack->getModules())
 		if (o->box.pos.y == pos.y) pos.x = std::max(pos.x, o->box.pos.x + o->box.size.x);
-	if (pos.x + mw->box.size.x - RACK_OFFSET.x > 3400.f) pos = Vec(RACK_OFFSET.x, pos.y + RACK_GRID_HEIGHT);
+	// CHANT has no sound, it plays the machine that touches it: it stays in the row, beside it.
+	if (pos.x + (slug == "Chant" ? 0.f : mw->box.size.x) - RACK_OFFSET.x > 3400.f) pos = Vec(RACK_OFFSET.x, pos.y + RACK_GRID_HEIGHT);
 	rack->updateModuleOldPositions();
 	rack->addModule(mw);
 	rack->setModulePosNearest(mw, pos);
-	auto* h = new history::ModuleAdd;
+	auto* h = new Added;
 	h->name = "add " + label(model);
 	h->setModule(mw);
 	APP->history->push(h);
@@ -395,7 +471,7 @@ Module* Host::addGuest(const std::string& slug, int64_t hostId) {
 	mw->box.pos = Vec(right ? from : from + RACK_GRID_WIDTH, hb.pos.y);
 	rack->addModule(mw);
 	rack->updateExpanders();
-	auto* a = new history::ModuleAdd;
+	auto* a = new Added;
 	a->setModule(mw);
 	all->push(a);
 	APP->history->push(all);
@@ -417,15 +493,26 @@ static std::string safeName(std::string s) {
 		if (std::strchr("\\/:*?\"<>|", c) || uint8_t(c) < 32) c = '-';
 	return string::trim(s);
 }
-void Host::saveSound(Item& i, std::string name) {
+void Host::saveSound(Item& i, std::string name, bool over) {
 	name = safeName(name);
 	const std::string dir = soundDir(i);
 	system::createDirectories(dir);
-	if (name.empty())
-		for (int k = 1; name.empty(); k++)
-			if (!system::exists(system::join(dir, string::f("Sound %02d.vcvm", k)))) name = string::f("Sound %02d", k);
-	i.mw->save(system::join(dir, name + ".vcvm"));
-	notice(i.name + ": sound “" + name + "” saved");
+	const std::string first = name;
+	for (int k = first.empty() ? 1 : 2; name.empty() || (!over && system::exists(system::join(dir, name + ".vcvm"))); k++)
+		name = first.empty() ? string::f("Sound %02d", k) : first + string::f(" %d", k);
+	const std::string file = system::join(dir, name + ".vcvm");
+	const bool before = system::exists(file);
+	if (before && !putAside(file)) return notice(i.name + ": “" + name + "” is not replaced, the old one cannot be put aside", true);
+	i.mw->save(file);
+	notice(i.name + ": sound “" + name + "” saved" + (before ? ", the old one is in the Replaced folder" : ""));
+}
+bool Host::putAside(const std::string& path) {
+	const std::string dir = system::join(system::getDirectory(path), "Replaced");
+	system::createDirectories(dir);
+	const std::time_t t = std::time(nullptr);
+	char when[40];
+	std::strftime(when, sizeof(when), "%Y-%m-%d %Hh%M %S", std::localtime(&t));
+	return system::rename(path, system::join(dir, system::getStem(path) + " " + when + ".vcvm"));
 }
 void Host::loadSound(Item& i, const std::string& path) {
 	try {
@@ -449,6 +536,38 @@ static std::string sessionsDir() {
 	return d;
 }
 static std::string copiesDir() { return asset::user("Sessions/Automatic copies"); }
+static std::string copyPath(const std::string& name) {
+	system::createDirectories(copiesDir());
+	const std::time_t t = std::time(nullptr);
+	char when[40];
+	std::strftime(when, sizeof(when), "%Y-%m-%d %Hh%M %S", std::localtime(&t));
+	return system::join(copiesDir(), std::string(when) + " " + name + ".vcv");
+}
+void Host::keepLast() {
+	if (!system::exists(system::join(APP->patch->autosavePath, "patch.json"))) return;
+	try {
+		system::archiveDirectory(copyPath("Last session"), APP->patch->autosavePath, 1);
+	}
+	catch (std::exception& e) {
+		WARN("Copy of the last session: %s", e.what());
+	}
+}
+/// The session written beside, then put in its place: a crash or a full disk leaves the file of before. Throws.
+static void writeSession(const std::string& path) {
+	const std::string beside = path + ".tmp";
+	try {
+		APP->patch->save(beside);
+		// The archive does not say that the disk was full: it is cut short.
+		std::error_code none;
+		const auto dir = std::filesystem::u8path(system::getAbsolute(path)).parent_path();  // space() of an empty path ends the application
+		if (!dir.empty() && std::filesystem::space(dir, none).available < (uint64_t(4) << 20) && !none) throw Exception("the disk is full, the file of before is as it was");
+		if (!system::rename(beside, path)) throw Exception("the file cannot be replaced");
+	}
+	catch (...) {
+		system::remove(beside);
+		throw;
+	}
+}
 /// A copy of the session as it is now, when it differs from the last copy: what
 /// is turned on the Push or the XL is in no Undo, so nothing says "not saved".
 void Host::keepCopy() {
@@ -459,15 +578,15 @@ void Host::keepCopy() {
 		const std::vector<uint8_t> now = system::readFile(system::join(APP->patch->autosavePath, "patch.json"));
 		std::string text(now.begin(), now.end());
 		if (text == last) return;
-		system::createDirectories(copiesDir());
-		const std::time_t t = std::time(nullptr);
-		char when[40];
-		std::strftime(when, sizeof(when), "%Y-%m-%d %Hh%M %S", std::localtime(&t));
-		const std::string name = APP->patch->path.empty() ? "Untitled" : system::getStem(APP->patch->path);
-		system::archiveDirectory(system::join(copiesDir(), std::string(when) + " " + name + ".vcv"), APP->patch->autosavePath, 1);
+		APP->engine->prepareSave(), APP->patch->saveAutosave();  // the loops and the takes, beside patch.json
+		system::archiveDirectory(copyPath(APP->patch->path.empty() ? "Untitled" : system::getStem(APP->patch->path)), APP->patch->autosavePath, 1);
 		last = std::move(text);
 		std::vector<std::string> all = copies();
-		for (size_t k = 60; k < all.size(); k++) system::remove(all[k]);
+		uint64_t bytes = 0;
+		for (size_t k = 0; k < all.size(); k++) {
+			bytes += system::getFileSize(all[k]);
+			if (k >= 60 || (k > 0 && bytes > (uint64_t(2) << 30))) system::remove(all[k]);  // 60, and 2 GB
+		}
 	}
 	catch (std::exception& e) {
 		WARN("Copy of the session: %s", e.what());
@@ -479,14 +598,12 @@ void Host::autoSave() {
 	static std::string last, lastPath;
 	const std::string path = APP->patch->path;
 	if (!autoSaveOn || path.empty() || !system::exists(path)) return;
-	const std::string beside = path + ".tmp";
 	try {
 		APP->patch->saveAutosave();
 		const std::vector<uint8_t> now = system::readFile(system::join(APP->patch->autosavePath, "patch.json"));
 		std::string text(now.begin(), now.end());
 		if (path == lastPath && text == last) return;
-		APP->patch->save(beside);
-		system::rename(beside, path);
+		writeSession(path);
 		last = std::move(text), lastPath = path;
 		APP->history->setSaved();
 		INFO("Session saved by itself: %s", path.c_str());
@@ -512,7 +629,7 @@ static void keepRackPatches() {
 	const bool copy = system::getDirectory(p) == copiesDir();
 	if (!copy && missing().empty() && (ours() || system::getDirectory(p) == sessionsDir())) return;
 	std::string stem = system::getStem(p);
-	if (copy && stem.size() > 21) stem = stem.substr(21);  // without its date
+	if (copy && stem.size() > 20) stem = stem.substr(20);  // without its date
 	std::string to = system::join(sessionsDir(), stem + ".vcv");
 	for (int k = 2; system::exists(to); k++) to = system::join(sessionsDir(), stem + string::f(" (%d).vcv", k));
 	p = to;
@@ -526,9 +643,9 @@ static void sayMissing(Host& h, const std::string& done) {
 	h.notice(s);
 }
 bool Host::importRack() {
-	const char* local = std::getenv("LOCALAPPDATA");
-	if (!local) return false;
-	const std::string from = system::join(std::string(local), "Rack2/autosave"), to = asset::user("autosave");
+	const std::string local = localAppData();
+	if (local.empty()) return false;
+	const std::string from = system::join(local, "Rack2/autosave"), to = asset::user("autosave");
 	if (!system::exists(system::join(from, "patch.json"))) return notice("No rack to import", true), false;
 	autoSave(), keepCopy();
 	Quiet q;
@@ -561,6 +678,7 @@ void Host::newSession() {
 	APP->patch->clearAutosave();
 	refresh();
 	for (const char* s : {"PushCore", "Foret", "Racine", "Canopee", "Chant", "Session"}) add(s), refresh();
+	APP->history->clear();  // Ctrl+Z does not take its machines away
 	APP->history->setSaved();
 	notice("New session");
 }
@@ -598,7 +716,7 @@ static std::string broken(const std::string& path) {
 			json = system::join(dir, "patch.json");
 		}
 		json_error_t err;
-		json_t* j = json_load_file(json.c_str(), 0, &err);
+		json_t* j = core::jsonRead(json, &err);
 		if (!j) why = "not a session, or it is damaged";
 		else if (!json_is_array(json_object_get(j, "modules"))) why = "no machine in it";
 		json_decref(j);
@@ -636,9 +754,9 @@ void Host::openDialog() {
 }
 static bool write(Host& h, const std::string& path) {
 	try {
-		APP->patch->save(path);
+		writeSession(path);
 	}
-	catch (Exception& e) {
+	catch (std::exception& e) {
 		return h.notice(std::string("Session not saved: ") + e.what(), true), false;
 	}
 	APP->patch->path = path;
@@ -671,7 +789,8 @@ std::string Host::sessionName() const {
 
 void Host::loadSettings() {
 	json_error_t err;
-	json_t* j = json_load_file(asset::user("sylve.json").c_str(), 0, &err);
+	json_t* j = core::jsonRead(asset::user("sylve.json"), &err);
+	system::removeRecursively(asset::user("removed"));  // (setAside)
 	firstRun = !j;
 	push::encoderPercent() = 80;
 	if (!j) return;
@@ -683,6 +802,12 @@ void Host::loadSettings() {
 	if (json_t* v = json_object_get(j, "recSelf")) recSelf = json_is_true(v);
 	if (json_t* v = json_object_get(j, "followPush")) followPush = json_is_true(v);
 	if (json_t* v = json_object_get(j, "door")) door = json_is_true(v);
+	if (json_t* v = json_object_get(j, "helpOpen")) helpOpen = json_is_true(v);
+	if (json_t* v = json_object_get(j, "helpFrench")) helpFrench = json_is_true(v);
+	if (json_t* v = json_object_get(j, "closeUp")) closeUp = json_is_true(v);
+	if (json_t* v = json_object_get(j, "helpWidth")) helpWidth = math::clamp(float(json_number_value(v)), 280.f, 560.f);
+	if (json_t* v = json_object_get(j, "deckHeight")) deckHeight = math::clamp(float(json_number_value(v)), 0.f, 2000.f);
+	if (json_t* v = json_object_get(j, "notesHeight")) notesHeight = math::clamp(float(json_number_value(v)), 0.f, 2000.f);
 	if (json_t* v = json_object_get(j, "uiScale")) uiScale = math::clamp(float(json_number_value(v)), 0.75f, 3.f);
 	if (json_t* v = json_object_get(j, "encoders")) push::encoderPercent() = math::clamp(int(json_integer_value(v)), 20, 100);
 	if (json_t* v = json_object_get(j, "recFolder")) recOpt.folder = json_string_value(v);
@@ -692,6 +817,7 @@ void Host::loadSettings() {
 	if (json_t* v = json_object_get(j, "rewindAll")) rewindAll = json_is_true(v);
 	if (json_t* v = json_object_get(j, "recBars")) recOpt.bars = json_integer_value(v);
 	if (json_t* v = json_object_get(j, "midiKeyboard")) keys::midi = json_string_value(v);
+	if (json_t* v = json_object_get(j, "midiInKey")) keys::asPlayed = !json_is_true(v);
 	if (json_t* v = json_object_get(j, "version")) before = json_string_value(v);
 	if (json_t* v = json_object_get(j, "audio"))
 		if (audio) audio->load(v);
@@ -705,6 +831,12 @@ void Host::saveSettings() {
 	json_object_set_new(j, "recSelf", json_boolean(recSelf));
 	json_object_set_new(j, "followPush", json_boolean(followPush));
 	json_object_set_new(j, "door", json_boolean(door));
+	json_object_set_new(j, "helpOpen", json_boolean(helpOpen));
+	json_object_set_new(j, "helpFrench", json_boolean(helpFrench));
+	json_object_set_new(j, "closeUp", json_boolean(closeUp));
+	json_object_set_new(j, "helpWidth", json_real(helpWidth));
+	json_object_set_new(j, "deckHeight", json_real(deckHeight));
+	json_object_set_new(j, "notesHeight", json_real(notesHeight));
 	json_object_set_new(j, "uiScale", json_real(uiScale));
 	json_object_set_new(j, "encoders", json_integer(push::encoderPercent()));
 	json_object_set_new(j, "recFolder", json_string(recOpt.folder.c_str()));
@@ -714,10 +846,11 @@ void Host::saveSettings() {
 	json_object_set_new(j, "rewindAll", json_boolean(rewindAll));
 	json_object_set_new(j, "recBars", json_integer(recOpt.bars));
 	json_object_set_new(j, "midiKeyboard", json_string(keys::midi.c_str()));
+	json_object_set_new(j, "midiInKey", json_boolean(!keys::asPlayed));
 	json_object_set_new(j, "version", json_string(SYLVE_VERSION));
 	if (audio) json_object_set_new(j, "audio", audio->save());
 	const std::string p = asset::user("sylve.json");
-	if (json_dump_file(j, (p + ".tmp").c_str(), JSON_INDENT(2)) == 0) system::rename(p + ".tmp", p);
+	if (core::jsonWrite(j, p + ".tmp", JSON_INDENT(2))) system::rename(p + ".tmp", p);
 	json_decref(j);
 }
 }  // namespace host

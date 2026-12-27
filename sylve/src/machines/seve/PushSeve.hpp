@@ -85,6 +85,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 
@@ -127,6 +128,7 @@ inline PushColor typeHue(int t) {
 		case T_DEJAVU: return PushColor::Cyan;
 		case T_MUSE: return PushColor::Ocean;
 		case T_SHIFT: return PushColor::Pink;  // reads another, as COMBO
+		case T_SLOPE: return PushColor::Pink;
 		case T_GRID: return PushColor::Green;
 		default: return PushColor::Yellow;  // SEQ
 	}
@@ -391,11 +393,22 @@ inline const core::ModTable& liveTable() {
 	return table;
 }
 
+/// The loops of TURING and DEJAVU a scene plays: they went on from one scene to
+/// the next, and a DICE in scene 2 changed the locked pattern of scene 1.
+struct Loops {
+	uint16_t turReg[kSources] = {};
+	uint32_t turCount[kSources] = {};
+	bool turPrimed[kSources] = {};
+	DejaLoop deja[kSources];
+	bool has = false;  // none kept (a session of before): the loops that play stay
+};
+
 /// What Undo brings back: the settings, the scenes.
 struct State {
 	core::LiveAssign live;
 	Settings set;
 	Settings scene[kScenes];
+	Loops loops[kScenes];
 	uint32_t used = 0;
 	TargetSave target[kTargets];  // (v10 console) the targets of its own too
 	int now = -1;                 // (an2212 robot) the scene that played
@@ -405,6 +418,7 @@ struct State {
 	uint32_t turCount[kSources] = {};
 	bool turPrimed[kSources] = {};
 	DejaLoop deja[kSources];  // DEJAVU's, put back the same way
+	bool xfKept = false;
 };
 
 struct Ctx {
@@ -422,6 +436,7 @@ struct Surface {
 	}
 	Settings set;  // = the Rack params (the module copies both ways)
 	Settings scene[kScenes];
+	Loops loops[kScenes];
 	uint32_t used = 0;
 	int now = -1, queued = -1;
 	bool autoStore = true;
@@ -437,6 +452,7 @@ struct Surface {
 	int stepPage = 0;    // (app_seve) the eight steps shown of a long SEQ
 	CurvePoint draft[kCurvePoints] = {};  // the curve the mouse draws (AP_DRAFT)
 	Settings clip;       // Copy: the settings of `clipFrom`
+	Loops clipLoops;
 	int clipFrom = -1;
 	int curvePoint = 0;  // (02/12) the point chosen of the curve of `sel`
 	int curveView = 0;
@@ -477,14 +493,42 @@ struct Surface {
 		return dice;
 	}
 	float rnd01() { return static_cast<float>(roll() % 10001u) / 10000.f; }
+	Loops loopsNow() const {
+		Loops l;
+		for (int i = 0; i < kSources; i++) {
+			l.turReg[i] = eng.src[i].turReg;
+			l.turCount[i] = eng.src[i].turCount;
+			l.turPrimed[i] = eng.src[i].turPrimed;
+			l.deja[i] = eng.src[i].deja.loop;
+		}
+		l.has = true;
+		return l;
+	}
+	/// Once `set` is the scene's: its loops, in time (a source that had none keeps the one that plays).
+	void loopsBack(const Loops& l) {
+		if (!l.has)
+			return;
+		for (int i = 0; i < kSources; i++) {
+			if (!l.turPrimed[i] && !l.deja[i].primed)
+				continue;
+			turEdit[i] = ++turEdits;  // Undo of the recall gives the other one back
+			if (l.turPrimed[i])
+				eng.src[i].turingBack(l.turReg[i], true, l.turCount[i], turingLenOf(set.at(i, K_PHASE)));
+			if (l.deja[i].primed)
+				eng.src[i].deja.loop = l.deja[i];
+		}
+	}
 	void capture(State& s) const {
 		s.live = liveSet.a;
 		s.set = set;
 		for (int i = 0; i < kScenes; i++)
-			if ((used >> i) & 1u)  // (app_seve) an empty one is never read
+			if ((used >> i) & 1u) {  // (app_seve) an empty one is never read
 				s.scene[i] = scene[i];
+				s.loops[i] = loops[i];
+			}
 		s.used = used;
 		s.now = now;
+		s.xfKept = xfKept;
 		for (int i = 0; i < kSources; i++) {  // (uifin)
 			s.turReg[i] = eng.src[i].turReg;
 			s.turPrimed[i] = eng.src[i].turPrimed;
@@ -546,12 +590,16 @@ struct Surface {
 		mousePoint = -1;
 		set = s.set;
 		for (int i = 0; i < kScenes; i++)
-			if ((s.used >> i) & 1u)
+			if ((s.used >> i) & 1u) {
 				scene[i] = s.scene[i];
+				loops[i] = s.loops[i];
+			}
 		used = s.used;
 		// (an2212 robot) The scene that plays goes back with its sources: Undo of a recall left `now` on
 		// the scene recalled, and AUTO STORE wrote the sources of the other one over it at the next recall.
 		now = s.now;
+		xfKept = s.xfKept;
+		xfDropAt = static_cast<int64_t>(undo.serial);
 		queued = -1;
 		for (int i = 0; i < kSources; i++)  // (uifin)
 			if (s.turEdit[i] != turEdit[i]) {
@@ -593,15 +641,22 @@ struct Surface {
 		core::tempLeave();  // (corrjeu) TEMP
 		if (p < 0 || p >= kScenes)
 			return;
+		if (xfTo != -2)  // recalled with the crossfader between the two
+			rackXfadeEnd(core::XF_DROP);
+		// After a DROP, an edit of the hand (an entry of Undo besides this recall's) makes what plays the scene's own.
+		if (xfKept && xfDropAt >= 0 && static_cast<int64_t>(undo.serial) > xfDropAt + 1)
+			xfKept = false;
 		if (xfKept)  // (lot1512 surface) the crossfader kept the scene left already
 			xfKept = false;
 		else if (autoStore && now >= 0 && now != p) {
 			scene[now] = set;
+			loops[now] = loopsNow();
 			used |= 1u << now;
 		}
 		if ((used >> p) & 1u) {
 			mousePoint = -1;
 			set = scene[p];
+			loopsBack(loops[p]);
 			dirty = true;
 		}
 		now = p;
@@ -616,6 +671,7 @@ struct Surface {
 	Settings xfFrom;
 	int xfTo = -2;  // -2: not crossfading, -1: B asks nothing
 	bool xfKept = false, xfHalf = false;
+	int64_t xfDropAt = -1;  // DROP: undo.serial then; -1 = TAKE (its launch comes)
 	static bool xfSmooth(int id) {
 		const int k = id % kPerSource;
 		return k == K_DEPTH || k == K_OFFSET || k == K_SMOOTH || k >= kKnobs;
@@ -623,7 +679,9 @@ struct Surface {
 	void rackXfade(int p, float x) {
 		if (xfTo == -2) {
 			xfFrom = set;
-			xfKept = xfHalf = false;
+			xfHalf = false;
+			if (xfDropAt >= 0 && static_cast<int64_t>(undo.serial) != xfDropAt)
+				xfKept = false;
 		}
 		const bool valid = p >= 0 && p < kScenes && ((used >> p) & 1u);
 		xfTo = valid ? p : -1;
@@ -653,10 +711,15 @@ struct Surface {
 		xfTo = -2;
 		if (how == core::XF_BACK || p < 0)
 			set = xfFrom;
-		else if (how == core::XF_TAKE && autoStore && now >= 0 && now != p) {
-			scene[now] = xfFrom;
-			used |= 1u << now;
+		else if (autoStore && now >= 0 && now != p) {
+			// TAKE, and DROP (what is heard stays): the scene left keeps what played before the slide.
+			if (!xfKept) {
+				scene[now] = xfFrom;
+				loops[now] = loopsNow();
+				used |= 1u << now;
+			}
 			xfKept = true;
+			xfDropAt = how == core::XF_DROP ? static_cast<int64_t>(undo.serial) : -1;
 		}
 		xfHalf = false;
 		dirty = true;
@@ -681,6 +744,7 @@ struct Surface {
 			return;
 		keep("copy to %s", session::sceneTag(p));
 		scene[p] = set;
+		loops[p] = loopsNow();
 		used |= 1u << p;
 		say("SEVE copied to %s", session::sceneTag(p));
 	}
@@ -697,6 +761,7 @@ struct Surface {
 		}
 		keep("copy to %s", session::sceneTag(to));
 		scene[to] = scene[from];
+		loops[to] = loops[from];
 		used |= 1u << to;
 		say("SEVE copied to %s", session::sceneTag(to));
 	}
@@ -713,6 +778,7 @@ struct Surface {
 			return;
 		keep("scene %s stored", session::sceneTag(p));
 		scene[p] = set;
+		loops[p] = loopsNow();
 		used |= 1u << p;
 		now = p;
 		say("SCENE %s stored", session::sceneTag(p));
@@ -723,6 +789,7 @@ struct Surface {
 		keep("scene %s cleared", session::sceneTag(p));
 		used &= ~(1u << p);
 		scene[p] = Settings();
+		loops[p] = Loops();
 		say("SCENE %s cleared (Undo = back)", session::sceneTag(p));
 	}
 
@@ -795,17 +862,32 @@ struct Surface {
 			return a.slot;
 		}
 		if (a.fresh) {
+			// The setting another source held: its centre goes on, not where that source pushed it.
+			int held = -1;
+			for (int i = 0; i < kTargets; i++)
+				if (i != a.slot && target[i].t.used() && target[i].module == a.module && target[i].param == a.param)
+					held = i;
 			if (targetsOf(a.source) >= kTargetsPerSource) {
+				if (held >= 0) {
+					keep("target off");
+					writeBack = target[held].t.release();
+					target[held].name[0] = 0;
+				}
 				say("SEVE %d: 8 targets, the most", a.source + 1);
 				return a.slot;
 			}
 			keepGesture(3000 + a.slot, "target");  // (v10) learnt, its depth turned: one entry
+			if (held >= 0) {
+				paramNow = target[held].t.release();
+				target[held].name[0] = 0;
+			}
 			t.module = a.module;
 			t.param = a.param;
 			t.t = TargetTrack();
 			t.t.source = a.source;
 			t.t.depth = a.depth;
 			t.t.base = paramNow;
+			t.t.restored = held >= 0;
 			std::snprintf(t.name, sizeof(t.name), "%s", a.name);
 			say("SEVE %d > %.18s %+d%%", a.source + 1, t.name, static_cast<int>(a.depth * 100.f));  // (v10) 34 at most
 			return -1;
@@ -1167,7 +1249,7 @@ struct Surface {
 			// A FRIENDS drawn just before goes on for a slope or two more.
 			const bool goes = s > kColumns && set.type(s - 1) == T_FRIENDS && s - set.friendLead(s - 1) < 4;
 			if (odds < 0.35f || (goes && odds < 0.8f)) {
-				set.at(s, K_TYPE) = goes || odds < 0.3f ? T_FRIENDS : odds < 0.325f ? T_DEJAVU : T_WOGGLE;
+				set.at(s, K_TYPE) = goes || odds < 0.3f ? T_FRIENDS : odds < 0.325f && !genAside ? T_DEJAVU : T_WOGGLE;  // (aside: the loop heard stays)
 				moverRoll(s);
 				return;
 			}
@@ -1296,6 +1378,21 @@ struct Surface {
 		for (int k : {K_RATE, K_SHAPE, K_SMOOTH, K_PHASE, K_AUX})
 			set.at(s + 1, k) = set.at(s, k);
 	}
+	/// TYPE turned by the hand: AUX (encoder 8) means another thing for each, it starts at 0.
+	/// FOLLOW finds the machine it listened to again when TYPE comes back to it.
+	float followAux[kSources] = {};
+	void typeAux(int s, int to) {
+		if (set.type(s) == to)
+			return;
+		if (set.type(s) == T_FOLLOW)
+			followAux[s] = set.at(s, K_AUX);
+		set.at(s, K_AUX) = to == T_FOLLOW ? followAux[s] : 0.f;
+	}
+	/// Does source `s` read SEVE > SEVE's RATE (WOGGLE: its draws)? The app's page hides it for the others too.
+	bool rated(int s) const {
+		const int t = set.type(s);
+		return t == T_LFO || t == T_FREE || t == T_WOGGLE || (t == T_FRIENDS && set.friendLead(s) == s);
+	}
 	/// (circuits) MUSE, SHIFT, GRID drawn from `seed` (dice of their own).
 	void circuitRoll(int s, uint32_t seed) {
 		uint32_t z = seed | 1u;
@@ -1326,6 +1423,17 @@ struct Surface {
 				set.at(s, K_RATE) = division(6, kDivs - 1);
 				set.at(s, K_SHAPE) = static_cast<float>(1 + static_cast<int>(u() * 5.f)) / static_cast<float>(kStages - 1);
 				set.at(s, K_AUX) = 0.f;
+				break;
+			}
+			case T_SLOPE: {  // (lot 6, effets) one side quick, the other slow
+				int from = static_cast<int>(u() * static_cast<float>(kColumns));
+				from = from == s ? (from + 1) % kColumns : from;
+				set.at(s, K_PHASE) = comboSourceNorm(from);
+				const float m = u(), slow = 0.5f + 0.35f * u(), quick = u() < 0.5f ? 0.f : 0.4f * u();
+				const bool climbs = u() < 0.6f;
+				set.at(s, K_AUX) = kFollowStep * static_cast<float>(m < 0.55f ? SL_SLOPE : m < 0.75f ? SL_PEAK : m < 0.9f ? SL_MOVE : SL_GATE);
+				set.at(s, K_RATE) = climbs ? slow : quick;
+				set.at(s, K_SHAPE) = climbs ? quick : slow;
 				break;
 			}
 			default:
@@ -1368,6 +1476,15 @@ struct Surface {
 		set.at(s, K_PHASE) = in < 0.5f ? 0.f : (in < 0.7f ? 1.f : rnd01());
 		set.at(s, K_SMOOTH) = rnd01() < 0.5f ? 0.f : rnd01();
 		set.at(s, K_AUX) = kFollowStep * static_cast<float>(kPlays[(roll() >> 8) % 8]);
+	}
+	/// A source struck by the hand (its pad, TRIG): DEJAVU draws another loop, which Undo takes back.
+	void strike(int s, float amp) {
+		if (set.type(s) == T_DEJAVU) {
+			keep("TRIG: the loop");
+			dejaDraw(s);
+		}
+		else
+			eng.src[s].trigger(amp);
 	}
 	/// Another loop for a DEJAVU (Undo gives the one of before back).
 	void dejaDraw(int s) {
@@ -1486,6 +1603,7 @@ struct Surface {
 			case T_FRIENDS: moverRoll(s); break;
 			case T_MUSE:
 			case T_SHIFT:
+			case T_SLOPE:
 			case T_GRID: circuitRoll(s, roll()); break;
 			default: break;
 		}
@@ -1506,8 +1624,10 @@ struct Surface {
 				if (v == set.at(to, a.k))
 					break;
 				keepGesture(1000 + to * 32 + a.k, "knob");
-				if (a.k == K_TYPE)
+				if (a.k == K_TYPE) {
 					friendLeave(s);
+					typeAux(s, typeOf(v));
+				}
 				set.at(to, a.k) = v;
 				if (s == sel && a.k == K_TYPE)
 					stepPage = 0;
@@ -1528,6 +1648,7 @@ struct Surface {
 			case AP_STEP:
 				if (a.k < kMaxSteps) {
 					keepGesture(10000 + s * 64, "steps");  // a whole stroke = one Undo
+					set.museSet(s);
 					set.setStep(s, a.k, a.x);
 				}
 				break;
@@ -1612,6 +1733,7 @@ struct Surface {
 			}
 			case AP_COPY:
 				clip = set;
+				clipLoops = loopsNow();
 				clipFrom = s;
 				say("SEVE %d copied", s + 1);
 				break;
@@ -1623,7 +1745,7 @@ struct Surface {
 					say("SEVE %d pasted on %d", clipFrom + 1, s + 1);
 				}
 				break;
-			case AP_TRIG: eng.src[s].trigger(a.x > 0.f ? a.x : 1.f); break;
+			case AP_TRIG: strike(s, a.x > 0.f ? a.x : 1.f); break;
 			case AP_HOLD: eng.frozen = !eng.frozen; break;
 			case AP_SYNC: eng.syncAll(); break;
 			case AP_GEN:
@@ -1663,6 +1785,16 @@ struct Surface {
 		set.pace[s] = clip.pace[f];
 		std::memcpy(set.pulses[s], clip.pulses[f], sizeof(set.pulses[s]));
 		std::memcpy(set.more[s], clip.more[f], sizeof(set.more[s]));
+		const int type = set.type(s);  // its loop too
+		if (type == T_TURING && clipLoops.turPrimed[f]) {
+			turEdit[s] = ++turEdits;
+			eng.src[s].turReg = clipLoops.turReg[f];
+			eng.src[s].turPrimed = true;
+		}
+		else if (type == T_DEJAVU && clipLoops.deja[f].primed) {
+			turEdit[s] = ++turEdits;
+			eng.src[s].deja.loop = clipLoops.deja[f];
+		}
 		set.extra[s] = clip.extra[f];
 		const bool self = static_cast<int>(clip.xFrom[f] + 0.5f) == s + 1;  // (never from itself)
 		set.xFrom[s] = self ? 0.f : clip.xFrom[f];
@@ -1685,6 +1817,7 @@ struct Surface {
 		return kSteps * (stepPage > last ? last : (stepPage < 0 ? 0 : stepPage));
 	}
 	bool stepsShown() const { return encPage() == kPageSeq && !curveShown() && !turingShown(); }
+	static constexpr int kMuseRows[push::kPadRows] = {0, 3, 4, 5, 7, 9, 13, 23};  // the places of MUSE the pads give
 	float genLiberty = 0.f;  // (lot 1212 styles) Instrument's LIBERTE (libertySet)
 	// (corr2 surface, S8 / G16) LIBERTE turned where the page shows it (1 % a detent): the next
 	// GEN takes it at once; the Instrument adopts it (askLiberty: saved, the same dose as
@@ -1708,6 +1841,8 @@ struct Surface {
 		intoLive = set;
 		if ((used >> p) & 1u)
 			set = scene[p];
+		else
+			loops[p] = loopsNow();
 		drawFrame(style);  // (lot2012 console2)
 		genAside = true;
 		for (int s = 0; s < kSources; s++)
@@ -1750,7 +1885,7 @@ struct Surface {
 				nudge(K_DEPTH, 0.3f, 0.2f, 1.f);
 				continue;
 			}
-			if (type == T_LFO || type == T_RANDOM || type == T_SEQ || type == T_TURING || type >= T_WOGGLE) {  // (lot 0812H) TURING
+			if (type == T_LFO || type == T_RANDOM || type == T_SEQ || type == T_TURING || (type >= T_WOGGLE && type != T_SLOPE)) {  // (lot 0812H) TURING
 				if (rnd01() < a) {  // a division slower or faster
 					float r = set.at(s, K_RATE) + (rnd01() < 0.5f ? -kDv : kDv);
 					set.at(s, K_RATE) = r < 0.f ? 0.f : (r > 1.f ? 1.f : r);
@@ -1842,6 +1977,7 @@ struct Surface {
 		}
 		uint8_t t[muse::kSliders];
 		muse::draw(t, [this] { return rnd01(); });
+		set.museSet(s);
 		const int one = static_cast<int>(roll() >> 8) % muse::kSliders;
 		for (int i = 0; i < kSteps; i++)
 			if (i == one || rnd01() < 0.4f * a)
@@ -1853,9 +1989,9 @@ struct Surface {
 		if (x >= 1.f / 6.f) {
 			if (x < 5.f / 6.f)
 				return false;
-			friendLeave(s);  // (circuits) and one in six a MUSE, a SHIFT or a GRID
+			friendLeave(s);  // (circuits) and one in six a MUSE, a SHIFT, a GRID or a SLOPE
 			set.defaultsOf(s);
-			set.at(s, K_TYPE) = static_cast<float>(T_MUSE + (roll() >> 8) % 3u);
+			set.at(s, K_TYPE) = static_cast<float>(T_MUSE + (roll() >> 8) % 4u);
 			circuitRoll(s, roll());
 			return true;
 		}
@@ -1925,7 +2061,7 @@ struct Surface {
 		float v = set.at(s, k);
 		int type = set.type(s);
 		if (k == K_TYPE) {  // (lot 0812H) the turn: ... SEQ TURING CURVE, CURVE still one back from LFO
-			static constexpr uint8_t kTurn[kTypes] = {T_LFO, T_FREE, T_ENV, T_RANDOM, T_FOLLOW, T_SEQ, T_GRID, T_FRIENDS, T_WOGGLE, T_TURING, T_DEJAVU, T_MUSE, T_COMBO, T_SHIFT, T_CURVE};
+			static constexpr uint8_t kTurn[kTypes] = {T_LFO, T_FREE, T_ENV, T_RANDOM, T_FOLLOW, T_SEQ, T_GRID, T_FRIENDS, T_WOGGLE, T_TURING, T_DEJAVU, T_MUSE, T_COMBO, T_SHIFT, T_SLOPE, T_CURVE};
 			// Shift: a family further (movements, played, chance, steps, tied, mixed, drawn).
 			static constexpr uint8_t kHeads[] = {T_LFO, T_ENV, T_RANDOM, T_SEQ, T_FRIENDS, T_COMBO, T_CURVE};
 			int at = 0;
@@ -1937,10 +2073,11 @@ struct Surface {
 			while (fine && std::find(std::begin(kHeads), std::end(kHeads), kTurn[at]) == std::end(kHeads));
 			v = static_cast<float>(kTurn[at]);
 			friendLeave(s);
+			typeAux(s, kTurn[at]);
 		}
-		else if (k == K_RATE && (type == T_LFO || type == T_RANDOM || type == T_SEQ || type == T_TURING || type >= T_WOGGLE))
+		else if (k == K_RATE && (type == T_LFO || type == T_RANDOM || type == T_SEQ || type == T_TURING || (type >= T_WOGGLE && type != T_SLOPE)))
 			v += (delta > 0 ? 1.f : -1.f) * kDv;
-		else if (type >= T_MUSE && k != K_DEPTH && k != K_OFFSET && k != K_SMOOTH) {
+		else if (type >= T_MUSE && k != K_DEPTH && k != K_OFFSET && k != K_SMOOTH && !(type == T_SLOPE && (k == K_RATE || k == K_SHAPE))) {
 			if (!circuitTurn(s, k, type, delta, fine, v))
 				return;
 		}
@@ -1995,7 +2132,7 @@ struct Surface {
 			v += way * (type == T_MUSE ? 1.f / 30.f : type == T_SHIFT ? 1.f / (kStages - 1) : kDv);
 		else if (k == K_PHASE && type == T_MUSE)
 			v += way / static_cast<float>(kMuseLoops - 1);
-		else if (k == K_PHASE && type == T_SHIFT) {
+		else if (k == K_PHASE && (type == T_SHIFT || type == T_SLOPE)) {
 			int o = comboSourceOf(v) + (delta > 0 ? 1 : -1);
 			o += o == s ? (delta > 0 ? 1 : -1) : 0;
 			if (o < 0 || o >= kSources)
@@ -2005,8 +2142,8 @@ struct Surface {
 		else if (k == K_PHASE)
 			v += way * (fine ? 0.002f : 0.01f) * std::fabs(static_cast<float>(delta));
 		else if (k == K_AUX && type != T_SHIFT) {
-			const int n = type == T_MUSE ? static_cast<int>(kMuseOuts) : static_cast<int>(kGridPaths);
-			const int i = (type == T_MUSE ? museOutOf(v) : gridPathOf(v)) + (delta > 0 ? 1 : -1);
+			const int n = type == T_MUSE ? static_cast<int>(kMuseOuts) : type == T_SLOPE ? static_cast<int>(kSlopes) : static_cast<int>(kGridPaths);
+			const int i = (type == T_MUSE ? museOutOf(v) : type == T_SLOPE ? slopeOf(v) : gridPathOf(v)) + (delta > 0 ? 1 : -1);
 			v = kFollowStep * static_cast<float>(i < 0 ? 0 : (i >= n ? n - 1 : i));
 		}
 		else
@@ -2015,6 +2152,15 @@ struct Surface {
 	}
 	/// Their names and values.
 	bool circuitText(int s, int k, int type, float v, char* name, size_t ns, char* value, size_t vs) const {
+		if (type == T_SLOPE && (k == K_RATE || k == K_SHAPE)) {  // (lot 6, effets)
+			const float sec = slopeSec(v);
+			std::snprintf(name, ns, k == K_SHAPE ? "FALL" : slopeOf(set.at(s, K_AUX)) == SL_PEAK ? "HOLD" : "RISE");
+			if (sec < 1.f)
+				std::snprintf(value, vs, sec <= 0.f ? "at once" : "%dms", static_cast<int>(sec * 1000.f + 0.5f));
+			else
+				std::snprintf(value, vs, "%.1fs", static_cast<double>(sec));
+			return true;
+		}
 		switch (k) {
 			case K_RATE:
 				std::snprintf(name, ns, type == T_GRID ? "COLUMNS" : "RATE");
@@ -2028,17 +2174,17 @@ struct Surface {
 					std::snprintf(value, vs, "%d", type == T_MUSE ? museTuneOf(v) : stageOf(v));
 				return true;
 			case K_PHASE:
-				std::snprintf(name, ns, type == T_MUSE ? "LOOP" : type == T_SHIFT ? "FROM" : "GLIDE");
+				std::snprintf(name, ns, type == T_MUSE ? "LOOP" : type == T_SHIFT || type == T_SLOPE ? "FROM" : "GLIDE");
 				if (type == T_MUSE)
 					std::snprintf(value, vs, "%s", kMuseLoopNames[museLoopOf(v)]);
-				else if (type == T_SHIFT)
+				else if (type == T_SHIFT || type == T_SLOPE)
 					std::snprintf(value, vs, comboSourceOf(v) == s ? "--" : "SEVE %d", comboSourceOf(v) + 1);
 				else
 					std::snprintf(value, vs, "%d%%", static_cast<int>(v * 100.f + 0.5f));
 				return true;
 			case K_AUX:
-				std::snprintf(name, ns, type == T_MUSE ? "OUT" : type == T_SHIFT ? "AUX" : "PATH");
-				std::snprintf(value, vs, "%s", type == T_MUSE ? kMuseOutNames[museOutOf(v)] : type == T_SHIFT ? "--" : kGridPathNames[gridPathOf(v)]);
+				std::snprintf(name, ns, type == T_MUSE ? "OUT" : type == T_SHIFT ? "AUX" : type == T_SLOPE ? "MODE" : "PATH");
+				std::snprintf(value, vs, "%s", type == T_MUSE ? kMuseOutNames[museOutOf(v)] : type == T_SHIFT ? "--" : type == T_SLOPE ? kSlopeNames[slopeOf(v)] : kGridPathNames[gridPathOf(v)]);
 				return true;
 			default: return false;
 		}
@@ -2064,6 +2210,7 @@ struct Surface {
 			turnKnob(s, k, delta, fine);
 		else {
 			keepGesture(10000 + s * 64 + k - kKnobs, "step");
+			set.museSet(s);
 			set.v[ref] = Settings::clampKnob(k, set.v[ref] + delta * (fine ? 0.005f : 0.025f));
 			dirty = true;
 		}
@@ -2119,6 +2266,7 @@ struct Surface {
 		if (pg == kPageSeq) {
 			const int at = stepBase() + enc;  // (app_seve) the eight steps shown
 			keepGesture(10000 + sel * 64 + at, "step");
+			set.museSet(sel);
 			float v = set.stepAt(sel, at) + delta * (fine ? 0.005f : 0.025f);
 			if (set.type(sel) == T_MUSE) {  // a place of the slider a click
 				const int t = museTapOf(set.stepAt(sel, at)) + (delta > 0 ? 1 : -1);
@@ -2157,6 +2305,8 @@ struct Surface {
 				if (f && set.xRate[sel] == 0.f && set.xDepth[sel] == 0.f)
 					say("SEVE %d > %d: turn RATE or DEPTH", f, sel + 1);
 			}
+			else if (enc == 1 && !rated(sel))
+				return;  // "--"
 			else if (enc == 1 || enc == 2) {
 				keepGesture(6000 + sel * 4 + enc, "cross");
 				float& a = enc == 1 ? set.xRate[sel] : set.xDepth[sel];
@@ -2443,7 +2593,7 @@ struct Surface {
 			if (set.type(sel) == T_MUSE) {
 				static const char* const kSlider[muse::kSliders] = {"Note A", "Note B", "Note C", "Note D", "Theme W", "Theme X", "Theme Y", "Theme Z"};
 				std::snprintf(name, ns, "%s", kSlider[enc & 7]);
-				std::snprintf(value, vs, "%s", muse::kTapNames[museTapOf(set.stepAt(sel, at))]);
+				std::snprintf(value, vs, "%s", muse::kTapNames[museTapOf(set.shownStep(sel, at))]);
 				return;
 			}
 			std::snprintf(name, ns, "Step %d", at + 1);
@@ -2486,7 +2636,10 @@ struct Surface {
 				// (corr2 surface, S15) how far the other SEVE moves this one's RATE / DEPTH (not
 				// the RATE / DEPTH of SOURCE: the same names on two pages read as one setting)
 				std::snprintf(name, ns, enc == 1 ? "Rate Md" : "DepthMd");
-				std::snprintf(value, vs, "%+d%%", static_cast<int>(std::lround((enc == 1 ? set.xRate[sel] : set.xDepth[sel]) * 100.f)));
+				if (enc == 1 && !rated(sel))
+					std::snprintf(value, vs, "--");
+				else
+					std::snprintf(value, vs, "%+d%%", static_cast<int>(std::lround((enc == 1 ? set.xRate[sel] : set.xDepth[sel]) * 100.f)));
 			}
 			return;
 		}
@@ -2601,9 +2754,9 @@ struct Surface {
 				if (encPage() == kPageSeq) {  // a column a step, a row a value
 					keep("step %d", stepBase() + col + 1);
 					if (set.type(sel) == T_MUSE) {  // eight of the forty places
-						static constexpr uint8_t kRows[push::kPadRows] = {0, 3, 4, 5, 7, 9, 13, 23};
-						set.setStep(sel, col, museStepOf(kRows[row]));
-						say("%s", muse::kTapNames[kRows[row]]);
+						set.museSet(sel);
+						set.setStep(sel, col, museStepOf(kMuseRows[row]));
+						say("%s", muse::kTapNames[kMuseRows[row]]);
 					}
 					else
 						set.setStep(sel, stepBase() + col, static_cast<float>(row) / 3.5f - 1.f);
@@ -2624,7 +2777,7 @@ struct Surface {
 				}
 				selectSource(col);
 				if (set.type(col) == T_ENV || set.type(col) == T_WOGGLE || set.type(col) == T_FRIENDS || set.type(col) == T_DEJAVU || (set.type(col) == T_CURVE && set.curve[col].once)) {
-					eng.src[col].trigger(static_cast<float>(e.value) / 127.f);
+					strike(col, static_cast<float>(e.value) / 127.f);
 					return;
 				}
 				break;
@@ -2696,8 +2849,24 @@ struct Surface {
 				break;
 			case L_DICE: dicePress(); break;
 			case L_TRIG:
-				eng.src[sel].trigger(1.f);
-				say("TRIG: SEVE %d", sel + 1);
+				switch (set.type(sel)) {
+					case T_RANDOM: case T_FOLLOW: case T_COMBO: case T_SHIFT: case T_SLOPE: case T_TURING:
+						say("SEVE %d: nothing to trigger", sel + 1);
+						break;
+					case T_LFO: case T_FREE: case T_SEQ: case T_GRID: case T_MUSE:
+						eng.src[sel].restart();
+						say("TRIG: SEVE %d from its start", sel + 1);
+						break;
+					default:
+						if (set.type(sel) == T_CURVE && !set.curve[sel].once) {  // in LOOP
+							eng.src[sel].restart();
+							say("TRIG: SEVE %d from its start", sel + 1);
+							break;
+						}
+						strike(sel, 1.f);
+						say("TRIG: SEVE %d", sel + 1);
+						break;
+				}
 				break;
 			case L_AUTOST:
 				autoStore = !autoStore;
@@ -2807,8 +2976,10 @@ struct Surface {
 			std::snprintf(right, sizeof(right), "%s", routeText[0] ? routeText : "routes: none");
 		else if (encPage() == kPageCross) {  // (corr flux F19)
 			const int f = set.crossOf(sel);
-			if (f >= 0)
+			if (f >= 0 && rated(sel))
 				std::snprintf(right, sizeof(right), "S%d moves S%d: rate x%.2f", f + 1, sel + 1, eng.src[sel].xRateMul);
+			else if (f >= 0)
+				std::snprintf(right, sizeof(right), "S%d moves S%d", f + 1, sel + 1);
 			else
 				std::snprintf(right, sizeof(right), "S%d: another SEVE moves it", sel + 1);
 		}
@@ -2870,11 +3041,19 @@ struct Surface {
 			const int len = set.stepCount(sel), first = stepBase();  // (app_seve)
 			int playing = set.type(sel) == T_MUSE ? -1 : static_cast<int>(eng.src[sel].seqPos);
 			for (int col = 0; col < push::kPadCols; col++) {
-				float v = set.stepAt(sel, first + col);
+				float v = set.shownStep(sel, first + col);
 				int level = static_cast<int>((v + 1.f) * 3.5f + 0.5f);
+				const bool places = set.type(sel) == T_MUSE;
+				if (places) {  // the row whose place is the nearest: a bar from the bottom up to it
+					const int tap = museTapOf(v);
+					level = 0;
+					for (int row = 1; row < push::kPadRows; row++)
+						if (std::abs(kMuseRows[row] - tap) < std::abs(kMuseRows[level] - tap))
+							level = row;
+				}
 				for (int row = 0; row < push::kPadRows; row++) {
 					PushColor hue = first + col >= len ? PushColor::DarkGrey : (first + col == playing ? PushColor::White : PushColor::Yellow);
-					bool lit = (v >= 0.f) ? (row >= 4 && row <= level) || row == level : (row <= 3 && row >= level);
+					bool lit = places ? row <= level : (v >= 0.f) ? (row >= 4 && row <= level) || row == level : (row <= 3 && row >= level);
 					cv.setPad(row, col, lit ? hue : PushColor::Off);
 				}
 			}

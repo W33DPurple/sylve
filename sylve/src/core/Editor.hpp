@@ -93,6 +93,7 @@ struct EditCell {
 	uint8_t kind = EK_KNOB;
 	int16_t mod = -1;     // the same setting in the ModTable (the menu "Modulate by"), -1 = none
 	bool turned = false;  // stepped, but a knob all the same (a length: too many positions to list)
+	int16_t own = -1;     // (lot 7) the machine's own number of the page behind it (CANOPEE: the engine's page), -1 = none
 
 	int positions() const { return t.stepped ? static_cast<int>(std::lround(t.max - t.min)) + 1 : 0; }
 	float deflt() const { return std::isnan(def) ? t.min : def; }
@@ -496,6 +497,9 @@ struct EditorLink {
 	// machine publishes them (showChain()).
 	std::atomic<bool> chains{false};
 	std::atomic<int> sceneNext[32];  // (patterns32) the 32 scenes of a machine
+	uint32_t asked[2] = {};  // UI only: the Undo, the Redo asked so far (app/ui/Undo.cpp)
+	// (app) Audio -> UI: what a button of the panel did besides what it says, a literal for the foot of the window.
+	std::atomic<const char*> says{nullptr};
 
 	EditorLink() {
 		for (auto& x : sceneNext)
@@ -555,7 +559,10 @@ struct EditorLink {
 		EditAsk e;
 		e.op = EA_UNDO;
 		e.a = redo ? 1 : 0;
-		return ask(e);
+		if (!ask(e))
+			return false;
+		asked[redo]++;
+		return true;
 	}
 	float shown(int ref) const { return ref >= 0 && ref < kEditValuesMax ? value[ref].load(std::memory_order_relaxed) : 0.f; }
 	int actionState(int id) const { return id >= 0 && id < kEditActionsMax ? action[id].load(std::memory_order_relaxed) : 0; }

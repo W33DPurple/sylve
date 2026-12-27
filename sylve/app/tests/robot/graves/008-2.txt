@@ -1,0 +1,27 @@
+#! juge
+#! duree 170
+# RÉCOLTE dans une session sans nom, puis New session : la copie automatique a le son de la boucle.
+accueil 0
+bulle 0
+neuve
+bpm 140
+gen Foret TECHNO 3
+ajouter Recolte
+haut Recolte
+lecture 1
+mesures 1
+New
+mesures 6
+lecture 0
+attendre 1500
+son
+lecture 1
+mesures 2
+son
+attendu son Recolte -40 6
+lecture 0
+dire VERDICT
+auto
+attendre 300
+neuve
+attendre 500

@@ -54,7 +54,7 @@
 // Everywhere: the scene buttons = the 32 patterns (the rack's page shown),
 //   the common gestures (core/SceneHold.hpp); New = MUTATE; New held + a pad
 //   of row 1 = GEN in that style (FORET PSY DARK CHILL TRANCE SPORE COSMOS
-//   TRIBE; row 3: ACID TECHNO RAVE DUB AMBIENT DISCO GLITCH RITUEL); Shift + New = GEN again; Delete + New = Undo. Undo = sixteen
+//   TRIBE; row 3: ACID TECHNO RAVE DUB AMBIENT DISCO GLITCH RITUEL); Shift + New = GEN again; Delete + New = back to the anchor. Undo = sixteen
 //   levels (ten: the state is big), Shift + Undo = redo. User = the bank.
 //   MOD (Add Track) held + an encoder = a route of the LFO (a sine of one bar)
 //   on that control (core/ModIn.hpp); Shift + MOD = the MOD tab. All but the
@@ -65,6 +65,7 @@
 #include "../../core/GenBar.hpp"  // (lot 0812C, gestes) GEN / MUTATE on the bar
 #include "../../core/Guide.hpp"
 #include "../../core/Live.hpp"
+#include "../../core/Meter.hpp"
 #include "../../core/ModIn.hpp"
 #include "../../core/SceneChain.hpp"
 #include "../../core/SceneHold.hpp"
@@ -353,6 +354,7 @@ struct Surface {
 		core::SceneChain<kScenes> chain;
 		core::LiveAssign live;  // (lot 0712) in the Undo, not in the patterns nor the bank
 		core::ModAssign mod;
+		bool xfKept;
 	};
 	core::UndoStack<State> undo;
 	State scratch;
@@ -436,8 +438,10 @@ struct Surface {
 		s.chain.copyFrom(sceneChain);
 		s.live = liveSet.a;
 		s.mod = mod.a;
+		s.xfKept = xfKept;
 	}
 	void apply(const State& s) {
+		autoScene = rackShown = -1;  // (corr3)
 		for (int k = 0; k < P_COUNT; k++)
 			if (!machineOnly(k))  // the strip and the machine stay the hand's
 				set.v[k] = s.set.v[k];
@@ -448,6 +452,8 @@ struct Surface {
 		sceneChain.copyFrom(s.chain);
 		liveSet.a = s.live;
 		mod.a = s.mod;
+		xfKept = s.xfKept;
+		xfDropAt = static_cast<int64_t>(undo.serial);
 		queued = -1;
 		dirty = true;
 	}
@@ -493,10 +499,12 @@ struct Surface {
 
 	// --- the patterns (scene buttons) --------------------------------------------------------
 	void recall(int s) {
+		autoScene = rackShown = -1;  // (corr3)
 		for (int k = 0; k < P_COUNT; k++)
 			if (!machineOnly(k))
 				set.v[k] = clampParam(k, scene[s].v[k]);
 		sceneNow = s;
+		xfKept = false;
 		anchored = false;  // (lot 0812C, gestes) a pattern recalled: the next MUTATE anchors there
 		dirty = true;
 	}
@@ -508,7 +516,16 @@ struct Surface {
 	// settings stay. TAKE: B's (Core launches it on the bar), BACK: what played,
 	// DROP: what is there.
 	core::XfadeBlend<luciole::P_COUNT> xf;
+	bool xfKept = false;
+	int64_t xfDropAt = -1;  // DROP: undo.serial then; -1 = TAKE (its launch comes)
+	/// After a DROP, an edit of the hand makes what plays the pattern's own again.
+	void xfSettle() {
+		if (xfKept && xfDropAt >= 0 && xfDropAt != static_cast<int64_t>(undo.serial))
+			xfKept = false;
+	}
 	void rackXfade(int p, float x) {
+		if (!xf.active())
+			xfSettle();
 		xf.begin(set.v, luciole::P_COUNT, p < 0 ? kScenes : p);
 		const bool valid = p >= 0 && p < kScenes && scene[p].used;
 		x = x < 0.f ? 0.f : (x > 1.f ? 1.f : x);
@@ -526,21 +543,38 @@ struct Surface {
 			for (int k = 0; k < luciole::P_COUNT; k++)
 				if (!machineOnly(k))
 					set.v[k] = xf.from[k];
+		if (how != core::XF_BACK && p < kScenes && scene[p].used && autoStore && sceneNow >= 0 && sceneNow != p && scene[sceneNow].used) {
+			// TAKE, and DROP (what is shown stays): the pattern left keeps what it showed before the slide.
+			if (!xfKept)
+				for (int k = 0; k < luciole::P_COUNT; k++)
+					if (!machineOnly(k))
+						scene[sceneNow].v[k] = xf.from[k];
+			xfKept = true;
+			xfDropAt = how == core::XF_DROP ? static_cast<int64_t>(undo.serial) : -1;
+		}
 		dirty = true;
 	}
+	/// (corr3) AUTO SCENE and DropScn change the image shown, not the pattern: it keeps the scene
+	/// the hand had chosen. -1: the scene shown is the hand's.
+	int handScene = -1, autoScene = -1;
+	float ownValue(int k) const { return k == P_SCENE && autoScene >= 0 && set.step(P_SCENE) == autoScene ? static_cast<float>(handScene) : set.v[k]; }
 	bool edited() const {
 		if (sceneNow < 0 || !scene[sceneNow].used)
 			return false;
 		for (int k = 0; k < P_COUNT; k++)
-			if (!machineOnly(k) && std::fabs(scene[sceneNow].v[k] - set.v[k]) > 1e-5f)
+			if (!machineOnly(k) && std::fabs(scene[sceneNow].v[k] - ownValue(k)) > 1e-5f)
 				return true;
 		return false;
 	}
 	void autoKeep() {
 		core::tempLeave();  // (corrjeu) TEMP
+		if (xfKept) {  // the crossfader kept it already
+			xfKept = false;
+			return;
+		}
 		if (autoStore && sceneNow >= 0 && scene[sceneNow].used && edited())
 			for (int k = 0; k < P_COUNT; k++)
-				scene[sceneNow].v[k] = set.v[k];
+				scene[sceneNow].v[k] = ownValue(k);
 	}
 	void askScene(int s, bool now) {
 		if (s < 0 || s >= kScenes)
@@ -587,6 +621,11 @@ struct Surface {
 	void rackDraw(int s) {
 		queued = -1;
 		const bool whole = set.step(P_RACKSCN) == RS_GEN;
+		if (xf.active()) {
+			rackXfadeEnd(core::XF_DROP);
+			xf.end();
+		}
+		xfSettle();
 		keep("image of rack scene %s", session::sceneTag(s));
 		autoKeep();
 		sceneNow = -1;
@@ -615,6 +654,12 @@ struct Surface {
 		queued = -1;
 		if (s < 0 || s >= kScenes || !scene[s].used)
 			return;
+		if (xf.active()) {  // launched with the crossfader between the two
+			if (s != sceneNow)
+				rackXfadeEnd(core::XF_DROP);
+			xf.end();
+		}
+		xfSettle();
 		if (kept)
 			keep("pattern %s recalled", session::sceneTag(s));
 		if (s != sceneNow)
@@ -667,6 +712,7 @@ struct Surface {
 	}
 	void storeScene(int s) {
 		keep("pattern %s stored", session::sceneTag(s));
+		autoScene = -1;  // (corr3) what one sees is what one stores
 		luciole::Scene& sc = scene[s];
 		char name[9];
 		if (sc.used && sc.name[0])
@@ -868,9 +914,10 @@ struct Surface {
 
 	// --- what it hears (audio thread, every sample) ---------------------------------------------
 	/// One sample of what LUCIOLE listens to (volts). `have`: a signal source exists.
-	void process(float l, float r, bool have) {
+	/// True: what it hears moved (one sample in sixteen).
+	bool process(float l, float r, bool have) {
 		listening = have;
-		an.process(l, r);
+		const bool moved = an.process(l, r);
 		const double perBeat = 60.0 / (bpm > 1.f ? bpm : 120.f) * sampleRate;
 		samplesSinceTick++;
 		if (running) {
@@ -885,6 +932,7 @@ struct Surface {
 			if (set.on(P_DROPSCENE))
 				nextVisual(1, false);
 		}
+		return moved;
 	}
 	// --- (lot 0712) MOD 1-4, the routes, CV OUT ----------------------------------------------------
 	bool modOn = false;  // a cabled jack has a target, or a route moves something
@@ -937,7 +985,14 @@ struct Surface {
 
 	/// The scene `delta` after the one shown (AUTO SCENE, a drop, the arrows).
 	void nextVisual(int delta, bool say) {
-		int s = (set.step(P_SCENE) + delta + SC_COUNT) % SC_COUNT;
+		const int was = set.step(P_SCENE), s = (was + delta + SC_COUNT) % SC_COUNT;
+		if (say)
+			autoScene = -1;  // (corr3) the hand's
+		else {
+			if (was != autoScene)
+				handScene = was;
+			autoScene = s;
+		}
 		setValue(P_SCENE, static_cast<float>(s));
 		if (say)
 			guide.say("SCENE %s", kVisualNames[s]);
@@ -967,6 +1022,7 @@ struct Surface {
 			}
 		}
 	}
+	double barNumber = 0.0;  // (corr3) the bar that plays, or the last one
 	/// What the image reads: the controls, what it hears, the clock (the back buffer, then swapped).
 	void publishLook(float rackE) {
 		int back = 1 - lookFront.load(std::memory_order_relaxed);
@@ -988,6 +1044,31 @@ struct Surface {
 		k.drop = an.drop;
 		k.level = an.level;
 		k.beat = beat;
+		if (running) {  // (corr3) in the rack's meter
+			const core::meter::State m = core::meter::current();
+			const double at = beat * core::kPPQN, tpb = m.ticksPerBar(), in = at - m.barStartD(at);
+			barNumber = static_cast<double>(m.originBar) + std::floor((at - static_cast<double>(m.origin)) / tpb);
+			k.barPhase = static_cast<float>(in / tpb);
+			k.barBeat = in / core::kPPQN;
+			const core::meter::Def& d = core::meter::def(m.id);
+			double from = 0.0, to = tpb;
+			for (int b = 0; b < d.beats; b++) {
+				const double t = d.beatAt[b] * core::meter::kStepTicks;
+				if (t <= in)
+					from = t;
+				else {
+					to = t;
+					break;
+				}
+			}
+			k.beatPhase = static_cast<float>((in - from) / (to - from));
+		}
+		else {  // at rest at the end of the bar: every pulse of the beat is 0
+			k.barPhase = 0.9997f;
+			k.beatPhase = 0.999f;
+			k.barBeat = 0.0;
+		}
+		k.barNumber = barNumber;
 		k.bpm = bpm;
 		k.running = running;
 		k.root = root;
@@ -1297,7 +1378,7 @@ struct Surface {
 	}
 	void padPressure(int row, int col, int value) {
 		if (row == kEventRow && evHeld[col])
-			evLevel[col] = 0.15f + 0.85f * static_cast<float>(value) / 127.f;
+			evLevel[col] = 0.31f + 0.69f * static_cast<float>(value) / 127.f;  // (corr3) over 0.3: a light finger let FREEZE go
 	}
 
 	// --- events ------------------------------------------------------------------------------
@@ -1308,6 +1389,10 @@ struct Surface {
 			case T::PadDown: padDown(e.row, e.col, e.value); break;
 			case T::PadUp: padUp(e.row, e.col); break;
 			case T::PadPressure: padPressure(e.row, e.col, e.value); break;
+			case T::ChannelPressure:  // (corr3) the Push as it opens: one pressure for all
+				for (int c = 0; c < EV_COUNT; c++)
+					padPressure(kEventRow, c, e.value);
+				break;
 			case T::LowerButton:
 				if (e.down) {
 					tabPress(e.index);
@@ -1673,9 +1758,9 @@ struct Surface {
 	/// The panel's buttons: the same functions as the Push's.
 	void panelAction(int a) {
 		if (a >= PA_GEN && a < PA_GEN + GS_COUNT)
-			genPress(a - PA_GEN);
+			genAsk(a - PA_GEN);  // (corr3) on the bar line while it runs, as New
 		else if (a == PA_MUTATE)
-			mutatePress();
+			mutateAsk();
 		else if (a == PA_USER_SAVE)
 			userSaveAsked = true;
 		else if (a == PA_SCENE_BACK || a == PA_SCENE_NEXT) {
@@ -1731,6 +1816,7 @@ struct Surface {
 	}
 	void userApply() {
 		keepText("user image loaded");
+		autoScene = rackShown = -1;  // (corr3)
 		for (int k = 0; k < P_COUNT; k++)
 			if (!machineOnly(k))
 				set.v[k] = userIn.v[k];
@@ -1908,21 +1994,17 @@ struct Surface {
 		if (cellHeld >= 0) {
 			char t[34];
 			int r = cellHeld / D_COUNT, d = cellHeld % D_COUNT;
-			std::snprintf(t, sizeof(t), "%s>%s %d%%", kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)], kDestNames[d],
-			              static_cast<int>(std::lround(set.cell(r, d) * 100.f)));
+			std::snprintf(t, sizeof(t), "%s>%s", kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)], kDestNames[d]);
 			cv.setBlock(0, 2, t);
-			cv.setBlock(0, 3, "an encoder = amount");
-		}
-		if (shift && devPage == 0 && !newHeld && heldScene() < 0 && cellHeld < 0) {  // (lot mot5) the scenes behind the top row, by name
-			for (int c = 0; c < kSceneCols; c++)
-				cv.setColumn(1, c, kVisualNames[sceneBehind(c)]);
+			std::snprintf(t, sizeof(t), "turn = %d%%", static_cast<int>(std::lround(set.cell(r, d) * 100.f)));  // (corr3) 17 letters a block
+			cv.setBlock(0, 3, t);
 		}
 		int hs = heldScene();
 		if (hs >= 0) {
 			char buf[40];
 			sceneChain.text(hs, true, buf, sizeof(buf), 'P');
 			cv.setBlock(0, 2, buf);
-			cv.setBlock(0, 3, "enc1 Next enc2 Bars");
+			cv.setBlock(0, 3, "1 Next  2 Bars");
 			for (int i = 0; i < push::kEncoders; i++) {
 				cv.setColumn(1, i, i < CH_COUNT ? kChainCtlNames[i] : "");
 				if (i < CH_COUNT)
@@ -1933,6 +2015,10 @@ struct Surface {
 			}
 		}
 		guide.apply(cv, shift, [&](core::Legend& l, bool shiftLayer) { legend(l, shiftLayer); });
+		if (shift && !guide.select && devPage == 0 && !newHeld && heldScene() < 0 && cellHeld < 0) {  // (lot mot5) the scenes behind the top row, by name
+			for (int c = 0; c < kSceneCols; c++)  // (corr3) after the legend of Shift, which wrote over them
+				cv.setColumn(1, c, kVisualNames[sceneBehind(c)]);
+		}
 		if (newHeld) {
 			core::showStylePage(cv, genPager, GS_COUNT, [](int i) { return kGenNames[i]; });
 			cv.setLine(1, "GEN: pad of row 1 or 3");  // all sixteen are named: no page, the arrows stay the scene's
@@ -2012,6 +2098,7 @@ struct Surface {
 			return v;
 		};
 		int now = static_cast<int>(num(-1.0));
+		autoScene = rackShown = -1;  // (corr3)
 		autoStore = num(1.0) > 0.5;
 		genStyle = clampi(static_cast<int>(num(0.0)), 0, GS_COUNT - 1);
 		genBar.cancel();  // (corr 2212) a GEN waiting was the patch's of before

@@ -264,7 +264,12 @@ inline chant::View demoView() {
 /// erased, drag a note to a step further = it lasts up to there, Shift + click
 /// = soft, Alt + click = the last step, wheel = its pitch (Shift: an octave),
 /// right click = the menu of the step, Ctrl + click = a span.
+#ifdef PUSHRACK_APP
+struct Seq : widget::OpaqueWidget, appcore::StepMenu {
+	void appStepMenu(int st) override { if (module) stepMenu(st); }
+#else
 struct Seq : widget::OpaqueWidget {
+#endif
 	facade::FbCache cache{0.f};
 	Chant* module = nullptr;
 	int hover = -1;
@@ -570,7 +575,7 @@ struct Seq : widget::OpaqueWidget {
 		const chant::View& v = *view();
 		const chant::Phrase& ph = v.ph;
 		ui::Menu* menu = createMenu();
-		menu->addChild(createMenuLabel(string::f("Phrase %d (Device > SEQ)", v.slot + 1)));
+		menu->addChild(createMenuLabel(string::f("Phrase %s (Device > SEQ)", session::sceneTag(v.slot))));
 		int len = ph.length, div = ph.div;
 		menu->addChild(createSubmenuItem("Length", string::f("%d steps", len), [=](ui::Menu* sub) {
 			sub->addChild(createMenuLabel("or Alt + click on a step, LEN - / +"));
@@ -619,7 +624,7 @@ struct Seq : widget::OpaqueWidget {
 		// --- the first line: the phrase (P1 and its name), its length, the page; at the right the step under the mouse.
 		const float ty = 16.f;
 		std::string name = v.names[v.slot][0] ? std::string(v.names[v.slot], strnlen(v.names[v.slot], sizeof(v.names[v.slot]))) : std::string();
-		std::string title = string::f("P%d%s%s", v.slot + 1, name.empty() ? "" : "  ", name.c_str());
+		std::string title = string::f("%s%s%s", session::sceneTag(v.slot), name.empty() ? "" : "  ", name.c_str());
 		light(vg, CG::kGridX + 4.f, ty, v.running && v.playing, resin(), 4.f);
 		text(vg, CG::kGridX + 14.f, ty + 1.f, title.c_str(), kFontBig, resin(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.6f);
 		float nx = CG::kGridX + 14.f + width(vg, title.c_str(), kFontBig, 0.6f) + 10.f;
@@ -765,7 +770,16 @@ struct Seq : widget::OpaqueWidget {
 /// The live part of the song: drawn on the light layer, in a framebuffer
 /// repainted only when the view changes. A click on a transform = that
 /// transform on the bar (on the span's notes when one is chosen).
-struct Song : widget::Widget {
+struct Song : widget::Widget APP_SPOTS {
+#ifdef PUSHRACK_APP
+	/// The keys that change the melody ("THIN", "ANSWER").
+	bool spot(const char* word, math::Rect& out) override {
+		for (int i = 0; i < 8; i++)
+			if (same(word, chant::kTransformNames[i]))
+				return place(this, math::Rect(Vec(trX(i), trY(i)), Vec(CG::kTrW, CG::kTrH)), out);
+		return false;
+	}
+#endif
 	facade::FbCache cache{0.f};
 	Chant* module = nullptr;
 	Seq* seq = nullptr;  // the span
@@ -774,10 +788,11 @@ struct Song : widget::Widget {
 		if (module) {
 			const chant::View& v = module->view();
 			g.addBytes(&v, sizeof(v));
+			if (v.pending >= 0)  // (corr3) it blinks only while one waits
+				g.addBlink(system::getTime(), 0.5);
 		}
 		if (seq)
 			g.addInt(seq->spanA), g.addInt(seq->spanB);
-		g.addBlink(system::getTime(), 0.5);
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
 		widget::Widget::step();
@@ -819,7 +834,7 @@ struct Song : widget::Widget {
 		// --- the first line: the chord big (the harmony's gold), the phrase at the right.
 		const float ty = 16.f;
 		text(vg, LX, ty + 1.f, v.chord[0] ? v.chord : "\xE2\x88\x92", kFontBig, kGold, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.6f);
-		std::string info = string::f("P%d  \xC2\xB7  %s", v.slot + 1, chant::kModeNames[v.mode % 3]);
+		std::string info = string::f("%s  \xC2\xB7  %s", session::sceneTag(v.slot), chant::kModeNames[v.mode % 3]);
 		text(vg, CG::kSongW - 14.f, ty + 1.5f, info.c_str(), kFontScreen, ink(), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, 0.f, true);
 		float cw = width(vg, v.chord[0] ? v.chord : "-", kFontBig, 0.6f);
 		if (v.last[0]) {
@@ -936,7 +951,17 @@ struct Song : widget::Widget {
 
 // --- the keys: the phrases, ENERGY, the row of Clip, the pen, the phrase, the grid -------------
 
-struct Keys : widget::Widget {
+struct Keys : widget::Widget APP_SPOTS {
+#ifdef PUSHRACK_APP
+	/// The scenes ("A1").
+	bool spot(const char* word, math::Rect& out) override {
+		for (int b = 0; b < 8; b++) {
+			if (same(word, session::sceneTag(session::buttonPattern(b))))
+				return place(this, math::Rect(Vec(lx(CG::kSceneX + b * CG::kScenePitch), 0.f), Vec(CG::kSceneW, CG::kKeyH)), out);
+		}
+		return false;
+	}
+#endif
 	facade::FbCache cache{0.f};
 	Chant* module = nullptr;
 	Seq* seq = nullptr;  // its menus (pen, phrase, grid)
@@ -945,8 +970,9 @@ struct Keys : widget::Widget {
 		if (module) {
 			const chant::View& v = module->view();
 			g.addBytes(&v, sizeof(v));
+			if (v.queued >= 0)
+				g.addBlink(system::getTime(), 0.5);
 		}
-		g.addBlink(system::getTime(), 0.5);
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
 		widget::Widget::step();
@@ -978,8 +1004,11 @@ struct Keys : widget::Widget {
 		if (s >= 0) {
 			if (right)
 				sceneMenu(module, s);
-			else
-				ask(module, chant::PO_SCENE, -1, s, (e.mods & RACK_MOD_MASK) == GLFW_MOD_SHIFT ? chant::SO_NOW : chant::SO_NEXT);
+			else {  // (corr3) it acts on the release, as on the other panels
+				sceneDown = s;
+				sceneSince = system::getTime();
+				sceneShift = (e.mods & RACK_MOD_MASK) == GLFW_MOD_SHIFT;
+			}
 			e.consume(this);
 			return;
 		}
@@ -1002,6 +1031,18 @@ struct Keys : widget::Widget {
 			return;
 		}
 		widget::Widget::onButton(e);
+	}
+	/// (corr3) A scene held half a second: what plays is kept there, if it is empty (EditorScenes).
+	int sceneDown = -1;
+	double sceneSince = 0.0;
+	bool sceneShift = false;
+	void onDragEnd(const DragEndEvent& e) override {
+		if (e.button != GLFW_MOUSE_BUTTON_LEFT || sceneDown < 0)
+			return;
+		if (module)
+			ask(module, chant::PO_SCENE, -1, sceneDown,
+			    system::getTime() - sceneSince >= core::kSceneStoreSeconds ? chant::SO_HOLD : sceneShift ? chant::SO_NOW : chant::SO_NEXT);
+		sceneDown = -1;
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
 		if (module && toolAt(e.pos) == 8 && e.scrollDelta.y != 0.f) {
@@ -1181,7 +1222,7 @@ inline facade::EditorConfig chantEditor(Chant* module) {
 		}
 		else if (id == CM_CHAIN) {
 			for (int s = 0; s < chant::kSlots; s++)
-				menu->addChild(createCheckMenuItem(string::f("Phrase %d in the chain", s + 1), "",
+				menu->addChild(createCheckMenuItem(string::f("Phrase %s in the chain", session::sceneTag(s)), "",
 				                                   [link, s]() { return ((link->actionState(chant::PA_CHAIN) >> s) & 1) != 0; },
 				                                   [link, s]() { link->act(chant::PA_CHAIN, s); }));
 		}
@@ -1316,7 +1357,7 @@ struct ChantWidget : ModuleWidget {
 				"On for a new CHANT, off for a patch saved before it.",
 				"Strip = ENERGY; Shift + strip = pitch bend. Shift + pad = the ornament. Repeat held = roll.",
 				"THE PANEL (CERNES, 80 HP). Top left, the song: the phrase as a line (the melody in rose, the counter-melody blue, the "
-				"playhead), the chord big in gold, the phrase (P1, its mode), the last transform; under the line the harmony guide (the chord gold, its "
+				"playhead), the chord big in gold, the phrase (A1, its mode), the last transform; under the line the harmony guide (the chord gold, its "
 				"root brighter, the mood blue, the note that sounds cream); at its right the eight TRANSFORMS (on the bar; Shift + SEQ + = SEQ -; "
 				"on the span only when one is chosen).",
 				"Top right, the steps: 64 steps of the phrase that plays (of 128: the half where the Push's page is) as discs (the bigger, the louder), each note named, a long note a bar, "
@@ -1381,10 +1422,11 @@ struct ChantWidget : ModuleWidget {
 				return;
 			std::string bytes = m->phraseMidi();
 			FILE* f = std::fopen(path, "wb");
-			if (f) {
-				std::fwrite(bytes.data(), 1, bytes.size(), f);
-				std::fclose(f);
-			}
+			bool ok = f && std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+			if (f)
+				ok = std::fclose(f) == 0 && ok;
+			if (!ok)
+				osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, "The MIDI file could not be written there.");
 			std::free(path);
 		}));
 	}

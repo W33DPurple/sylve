@@ -114,6 +114,12 @@ struct GestHost : OwnHost<E> {
 		this->e.tick(t);
 	}
 	void transportReset() override { this->e.transportReset(); }
+	/// (corr3) No clock (Play pressed again, a MIDI stop): the free mode, as after Stop.
+	void process(const Context& c, const Pressure& p, float& l, float& r) override {
+		if (!c.running)
+			this->e.clock.tick = -1;
+		OwnHost<E>::process(c, p, l, r);
+	}
 	void gestures(uint8_t held) override { this->e.gestures(held); }
 	int stripParam() const override { return E::kStripParam; }
 	void genStyle(int st) override { this->e.genStyle = st; }

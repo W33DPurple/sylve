@@ -79,7 +79,8 @@ struct PeriodDetector {
 		conf = 0.f;
 		voiced = false;
 	}
-	void feed(float x) {
+	/// `look` false: what comes in is kept, nothing is looked for (nobody reads it now).
+	void feed(float x, bool look = true) {
 		x = aa.process(x);
 		if (++cnt < decim)
 			return;
@@ -88,7 +89,8 @@ struct PeriodDetector {
 		w = (w + 1) & (kRing - 1);
 		if (++hop >= kHop) {
 			hop = 0;
-			analyse();
+			if (look)
+				analyse();
 		}
 	}
 	void analyse() {

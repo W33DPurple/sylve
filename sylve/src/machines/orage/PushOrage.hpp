@@ -189,6 +189,7 @@
 #include "../../core/StepGrammar.hpp"
 #include "../../core/Tabs.hpp"
 #include "../../core/Undo.hpp"
+#include "../../core/AllScenes.hpp"
 #include "Chain.hpp"
 #include "KnobLanes.hpp"
 #include "Styles.hpp"  // (v2 styles melo) GEN: the transitions of a style
@@ -283,10 +284,13 @@ struct FavVariant {
 	int effect, control, value;
 	const char* name;  // what the display and the panel call the favourite (8 characters)
 };
-enum FavVar : int { FV_NONE = -1, FV_SIREN_UP, FV_SIREN_DN, FV_TRILL, FV_SHEPARD, FV_SHEP_DN, FV_WHOOSH, kFavVars };
+enum FavVar : int { FV_NONE = -1, FV_SIREN_UP, FV_SIREN_DN, FV_TRILL, FV_SHEPARD, FV_SHEP_DN, FV_WHOOSH,
+	FV_OLD_LO, FV_OLD_MID, FV_OLD_HI, FV_SPECTRUM,  // (lot 6, effets) the bar before under a kill, the frozen spectrum
+	kFavVars };
 constexpr FavVariant kFavVar[kFavVars] = {
 	{E_REVCYM, 3, RCK_SIREN_UP, "SIREN UP"}, {E_REVCYM, 3, RCK_SIREN_DN, "SIREN DN"}, {E_REVCYM, 3, RCK_TRILL, "TRILL"},
 	{E_PITCHUP, 1, kPitchUpShepard, "SHEPARD"}, {E_DOWNLIFT, 3, DLK_SHEPARD, "SHEP DN"}, {E_DOWNLIFT, 3, DLK_WHOOSH, "WHOOSH"},
+	{E_KILLLO, 1, 1, "OLD LOW"}, {E_KILLMID, 1, 1, "OLD MID"}, {E_KILLHI, 1, 1, "OLD HIGH"}, {E_FREEZE, 0, 3, "SPECTRUM"},
 };
 /// The variants of the factory's favourites (FV_NONE = the effect as its knobs say).
 constexpr int kFavVarsFactory[2][8] = {
@@ -294,10 +298,12 @@ constexpr int kFavVarsFactory[2][8] = {
 	{FV_NONE, FV_NONE, FV_NONE, FV_SIREN_UP, FV_NONE, FV_NONE, FV_SHEPARD, FV_NONE},
 };
 /// (v4 balayage) The variant effect `e` plays in Shown::variants (FV_NONE: none).
+constexpr int kVarEffects[7] = {E_PITCHUP, E_DOWNLIFT, E_REVCYM, E_KILLLO, E_KILLMID, E_KILLHI, E_FREEZE};  // (lot 6, effets) the last four
 inline int shownVariant(uint32_t packed, int e) {
-	if (e < E_PITCHUP || e > E_REVCYM)
-		return FV_NONE;
-	return static_cast<int>((packed >> (4 * (e - E_PITCHUP))) & 0xFu) - 1;
+	for (int i = 0; i < 7; i++)
+		if (kVarEffects[i] == e)
+			return static_cast<int>((packed >> (4 * i)) & 0xFu) - 1;
+	return FV_NONE;
 }
 /// Variant `v` belongs to `effect`.
 constexpr bool favVarFits(int v, int effect) { return v >= 0 && v < kFavVars && kFavVar[v].effect == effect; }
@@ -708,6 +714,7 @@ struct Scene {
 	float lfo[kLfoCount] = {};
 	float glob[kSceneGlobalCount] = {};
 	uint8_t fam = 0x3F, solo = 0;
+	uint8_t dose[kEffects] = {};  // of each latched effect KEEP froze: 1 + its percent, 0 = none (BASE and the strip)
 };
 struct Event {
 	uint16_t tick;
@@ -728,6 +735,8 @@ struct Slot {
 	void empty() {
 		bars = 0;
 		count = 0;
+		depth = 1.f;
+		land = true;
 		knobs.clear();
 	}
 };
@@ -800,7 +809,7 @@ struct Shown {
 	std::atomic<float> preL[kRing], preR[kRing], postL[kRing], postR[kRing];
 	std::atomic<int> ringPos{0};
 	std::atomic<uint64_t> active{0}, latched{0}, held{0};
-	std::atomic<uint32_t> variants{0};  // (v4 balayage) the variant each effect plays: (v + 1) in 4 bits, at 4 * (e - E_PITCHUP)
+	std::atomic<uint32_t> variants{0};  // (v4 balayage) the variant each effect plays: (v + 1) in 4 bits, at 4 * its place in kVarEffects
 	std::atomic<uint32_t> scenesUsed{0};
 	std::atomic<int> sceneNow{-1}, sceneNext{-1};
 	std::atomic<float> energy{0.f};
@@ -863,6 +872,7 @@ struct Surface {
 		bool held = false, latched = false;
 		bool cvHeld = false;  // the GATE input holds it
 		bool waiting = false, releaseWaiting = false;  // QUANT: for the grid
+		bool shot = false;  // IMPACT, SUBDROP let go before the grid: struck there all the same, then off
 		float pressure = 0.f;
 		int velocity = 100;
 		uint32_t serial = 0;  // order of the presses
@@ -881,6 +891,7 @@ struct Surface {
 	uint32_t serial = 0;
 	float trans[kEffects] = {}, transS[kEffects] = {};    // a rack transition
 	float replay[kEffects] = {}, replayS[kEffects] = {};  // a recorded one
+	uint32_t replaySn[kEffects] = {}, replaySerial = 0;    // its lanes in the order they came up
 	float user[kEffects] = {};                            // this sample: env x depth
 	int lastFocus = E_LP;
 	// (2026-11-04) Note: the row of pads touched last (row 0 = the lowest; the
@@ -1012,6 +1023,7 @@ struct Surface {
 
 	// The scene crossfader (Shift + strip).
 	bool xfTouch = false, xfOn = false;
+	bool xfNew = false;  // the crossfade began with the touch that lasts
 	int xfB = -1, xfPick = -1;
 	float xfPos = 0.f;
 	float xfFrom[P_COUNT] = {}, xfTo[P_COUNT] = {};
@@ -1094,6 +1106,7 @@ struct Surface {
 		Scene scene[kScenes];
 		Slot slot[kSlots];
 		uint64_t latched;
+		uint8_t dose[kEffects];  // as a scene's
 		uint8_t fam, solo;
 		int sceneNow, selected;
 		core::ModAssign mod;  // the jacks: Undo takes a change of target back (the bank leaves them)
@@ -1105,6 +1118,8 @@ struct Surface {
 		int8_t favVar[2][8];                   // (v4 balayage) their variants
 		int8_t xyAxis[kEffects][2];            // (2026-11-05) wave 3: the axes of the XY pad
 		bool xyFull;                           // (lot2012 orage2) XY Dose (MOD 1/3 encoder 8): Undo and the bank
+		bool autoStore;                        // AUTO STORE and the SEND C: Undo (not the bank)
+		float sendC[8];
 	};
 	core::UndoStack<State> undo;
 	State scratch;  // the state now, while an Undo swaps it
@@ -1349,11 +1364,68 @@ struct Surface {
 			m |= famOn[f] ? 1u << f : 0u;
 		return m;
 	}
+#ifdef PUSHRACK_APP
+	// --- ALL SCENES (core/AllScenes.hpp): the settings of a scene (storeInto()) -----------------
+	Scene allKept, allLive;
+	core::AllMark allMark;
+	void allFill(Scene& s) const {
+		std::memcpy(s.value, knob, sizeof(s.value));
+		std::memcpy(s.lfo, knob + G_LFO, sizeof(s.lfo));
+		for (int i = 0; i < kSceneGlobalCount; i++)
+			s.glob[i] = knob[kSceneGlobals[i]];
+	}
+	void allTake() { allFill(allKept); }
+	const Scene& allNow() {
+		allFill(allLive);
+		return allLive;
+	}
+	int allScene() const { return sceneNow; }
+	void allCapture(State& st) const { capture(st); }
+	float* allAt(int id) {
+		if (id >= 0 && id < kEffects * kFxParams)
+			return &allKept.value[id];
+		if (id >= G_LFO && id < G_LFO + kLfoCount)
+			return &allKept.lfo[id - G_LFO];
+		for (int i = 0; i < kSceneGlobalCount; i++)
+			if (kSceneGlobals[i] == id)
+				return &allKept.glob[i];
+		return nullptr;
+	}
+	template <class F>
+	void allEach(F f) {
+		for (int s = 0; s < kScenes; s++) {
+			if (!scene[s].used)
+				continue;
+			if (scene[s].full)
+				f(scene[s]);
+			else {  // a scene of an older patch keeps its effects only
+				Scene t = scene[s];
+				f(t);
+				std::memcpy(scene[s].value, t.value, sizeof(t.value));
+			}
+		}
+	}
+	/// Not what the pads hold (latches, solo, families) nor ENERGY.
+	template <class M>
+	static void allVisit(M& m) {
+		auto one = [&m](int id, auto at) {
+			const ParamRange r = paramRange(id);
+			m.set(at, r.min, r.max, paramSwitch(id));
+		};
+		for (int i = 0; i < kEffects * kFxParams; i++)
+			one(i, [i](auto& s) -> auto& { return s.value[i]; });
+		for (int i = 0; i < kLfoCount; i++)
+			one(G_LFO + i, [i](auto& s) -> auto& { return s.lfo[i]; });
+		for (int i = 0; i < kSceneGlobalCount; i++)
+			one(kSceneGlobals[i], [i](auto& s) -> auto& { return s.glob[i]; });
+	}
+#endif
 	void capture(State& st) const {
 		std::memcpy(st.knob, knob, sizeof(knob));
 		std::memcpy(st.scene, scene, sizeof(scene));
 		std::memcpy(st.slot, slot, sizeof(slot));
 		st.latched = latchedMask();
+		dosesTo(st.dose);
 		st.fam = famMask();
 		st.solo = solo;
 		st.sceneNow = sceneNow;
@@ -1367,6 +1439,8 @@ struct Surface {
 		std::memcpy(st.favVar, favVar, sizeof(favVar));  // (v4 balayage)
 		std::memcpy(st.xyAxis, xyAxis, sizeof(xyAxis));  // (2026-11-05) wave 3
 		st.xyFull = xyFull;  // (lot2012 orage2)
+		st.autoStore = autoStore;
+		std::memcpy(st.sendC, sendC, sizeof(sendC));
 	}
 	static bool sameSlot(const Slot& a, const Slot& b) {
 		if (a.bars != b.bars || a.count != b.count || a.depth != b.depth || a.land != b.land || !a.knobs.same(b.knobs))
@@ -1383,7 +1457,7 @@ struct Surface {
 		if (playSlot >= 0 && !sameSlot(slot[playSlot], st.slot[playSlot]))
 			stopReplay();
 		std::memcpy(slot, st.slot, sizeof(slot));
-		applyLatched(st.latched);
+		applyLatched(st.latched, st.dose);
 		for (int f = 0; f < kFamilies; f++)
 			famOn[f] = (st.fam >> f) & 1u;
 		solo = st.solo;
@@ -1391,6 +1465,8 @@ struct Surface {
 		selected = st.selected >= 0 && st.selected < kSlots ? st.selected : 0;
 		morphing = false;
 		sceneNext = -1;
+		xfOnlyA &= ~st.latched;  // what comes back latched stays
+		xfOnlyB &= ~st.latched;
 		xfDrop();
 		for (int i = 0; i < core::kModIns; i++)
 			dirty = dirty || mod.a.amount[i] != st.mod.amount[i];  // the amounts are Rack params
@@ -1412,14 +1488,29 @@ struct Surface {
 			for (int k = 0; k < 2; k++)
 				xyAxis[e][k] = xyAxisValid(e, st.xyAxis[e][k]) ? st.xyAxis[e][k] : kXyDefault[e][k];
 		xyFull = st.xyFull;  // (lot2012 orage2) XY Dose
+		autoStore = st.autoStore;
+		std::memcpy(sendC, st.sendC, sizeof(sendC));
 	}
-	void applyLatched(uint64_t mask) {
+	/// The doses KEEP froze, as a scene and the patch hold them.
+	uint8_t doseOf(int e) const {
+		const Pad& p = pad[e];
+		return p.latched && p.lockDose >= 0.f ? static_cast<uint8_t>(1 + std::lround(100.f * clampf(p.lockDose, 0.f, 1.f))) : 0;
+	}
+	void dosesTo(uint8_t* d) const {
+		for (int e = 0; e < kEffects; e++)
+			d[e] = doseOf(e);
+	}
+	void applyLatched(uint64_t mask, const uint8_t* dose) {
 		for (int e = 0; e < kEffects; e++) {
 			bool want = (mask >> e) & 1u;
-			if (want && !pad[e].latched)
+			if (want && (!pad[e].latched || pad[e].barRelease)) {  // RETURN was to let it go on the 1: it stays
+				pad[e].barRelease = false;
 				latch(e, clk, 100);
+			}
 			else if (!want && pad[e].latched)
 				unlatch(e);
+			if (want && doseOf(e) != dose[e])  // latched already too: its dose is the one asked for
+				pad[e].lockDose = 0.01f * static_cast<float>(static_cast<int>(dose[e]) - 1);
 		}
 	}
 	/// Before a gesture that changes the machine: one entry of the sixteen.
@@ -1478,7 +1569,8 @@ struct Surface {
 		styles::Plan& pl = transPlan;  // a member (1.3 kB): two ORAGE never share it
 		int bars = 4;
 		bool land = true;
-		styles::plan(st, seed, pl, bars, land, genLiberty);  // (lot 1212 styles) LIBERTE
+		constexpr int kTicks16 = kWholeTicks / 16;
+		styles::plan(st, seed, pl, bars, land, genLiberty, barT() / kTicks16, core::meter::beatTicks() / kTicks16);  // (lot 1212 styles) LIBERTE
 		int s = selected >= 0 && selected < kSlots ? selected : 0;
 		writePlan(s, "GEN T%d", pl, bars, land);
 		transStyle = st;
@@ -1800,8 +1892,8 @@ struct Surface {
 		if (e == E_SILENCE)
 			attack = release = 0.001f + 0.03f * k(E_SILENCE, 1);
 		p.env.setTimes(attack, release, sr);
-		p.releaseWaiting = false;
-		if (!now && (quantised(e) || (e == E_SILENCE && silenceRate() > 0))) {
+		p.releaseWaiting = p.shot = false;
+		if (!now && ((quantised(e) && on(G_QUANT)) || (e == E_SILENCE && silenceRate() > 0))) {
 			p.waiting = true;
 			return;
 		}
@@ -1825,8 +1917,8 @@ struct Surface {
 	}
 	double freezeGrabUntil = -1.0;
 	double grabTicks() const {
-		static const int kGrab[3] = {6, 12, 24};
-		return kGrab[Chain::clampi(static_cast<int>(std::lround(k(E_FREEZE, 0))), 0, 2)];
+		static const int kGrab[4] = {6, 12, 24, 12};  // (lot 6, effets) SPECTRUM: an eighth
+		return kGrab[Chain::clampi(static_cast<int>(std::lround(k(E_FREEZE, 0))), 0, 3)];
 	}
 	/// (lot 0812B basse) `landAt` >= 0: the tick it lands on (a slot played
 	/// back: the slot's end, the drop), not its own Bars.
@@ -1862,6 +1954,10 @@ struct Surface {
 	}
 	void gateOff(int e) {
 		Pad& p = pad[e];
+		if (isOneShot(e) && p.waiting) {  // a short tap: it sounds on the grid (tickEvent closes it)
+			p.shot = true;
+			return;
+		}
 		p.waiting = false;
 		if (e == E_SILENCE && silenceRate() > 0 && p.env.gate) {
 			p.releaseWaiting = true;
@@ -1876,8 +1972,22 @@ struct Surface {
 		p.velocity = velocity;
 		gateOn(e, c, false);
 	}
+	/// IMPACT, SUBDROP with HOLD, Shift or the mouse: struck at every press, never latched.
+	void strike(int e, int velocity) {
+		Pad& p = pad[e];
+		p.latched = p.barRelease = false;
+		p.lockDose = -1.f;
+		p.pressure = 0.f;
+		p.velocity = velocity;
+		p.env.gate = false;
+		gateOn(e, clk, false);
+		p.shot = true;
+		guide.say("%s", kFx[e].name);
+	}
 	void unlatch(int e) {
 		Pad& p = pad[e];
+		if (isOneShot(e))
+			p.waiting = false;
 		p.latched = false;
 		p.lockDose = -1.f;
 		p.barRelease = false;
@@ -1993,7 +2103,7 @@ struct Surface {
 	/// An effect off now, whoever held it (the hand, a latch, a RETURN waiting).
 	void releaseNow(int e) {
 		Pad& p = pad[e];
-		p.held = p.latched = p.redose = p.riserRun = p.barRelease = false;
+		p.held = p.latched = p.redose = p.riserRun = p.barRelease = p.shot = false;
 		p.lockDose = -1.f;
 		if (p.cvHeld)
 			return;  // the GATE input still holds it
@@ -2208,6 +2318,10 @@ struct Surface {
 			int id = fxParam(e, k2);
 			ParamRange r = paramRange(id);
 			float v = mutAnchor[e][k2];
+			if (d.steps == kOldNames && v < 0.5f)
+				continue;  // (lot 6, effets) a kill stays a kill
+			if (d.steps == kOldNames)
+				r.min = 1.f;
 			if (d.kind == DEV_SWITCH && (std::strstr(d.name, "Kind") || std::strstr(d.name, "Range"))) {
 				// (2026-11-18, fix2) A KIND (Pu Range, Dl Kind, Rc Kind): any other
 				// position, not only the neighbours of the anchor (WHOOSH, SIREN DN,
@@ -2326,6 +2440,10 @@ struct Surface {
 			return;
 		}
 		if (c.shift || on(G_HOLD)) {
+			if (isOneShot(e)) {
+				strike(e, velocity);
+				return;
+			}
 			if (p.latched) {
 				unlatch(e);
 				guide.say("%s: off", kFx[e].name);
@@ -3487,6 +3605,7 @@ struct Surface {
 		}
 		sc.used = true;
 		sc.latched = latchedMask();
+		dosesTo(sc.dose);
 		std::memcpy(sc.value, k, sizeof(sc.value));
 		sc.energy = knob[G_ENERGY];
 		sc.full = true;
@@ -3552,14 +3671,19 @@ struct Surface {
 		const Scene& sc = scene[s];
 		if (!sc.used)
 			return;
+		// The rack crossfader left it between the two: it keeps what played before the slide (an edit since: what plays).
+		const bool slid = autoStore && xfLeftOf >= 0 && xfLeftOf == sceneNow && sceneNow != s && (rackXf || xfDropAt == static_cast<int64_t>(undo.serial));
+		xfLeftOf = -1;
 		xfDrop();
 		if (kept)
 			keep("scene %s recalled", session::sceneTag(s));
 		// (v1 coherence) AUTO STORE: the scene left (another one launched; the scene that
 		// plays tapped again comes back as stored, the gesture of an effect machine).
-		if (autoStore && sceneNow >= 0 && sceneNow < kScenes && sceneNow != s && scene[sceneNow].used)
+		if (slid)
+			scene[sceneNow] = xfLeft;
+		else if (autoStore && sceneNow >= 0 && sceneNow < kScenes && sceneNow != s && scene[sceneNow].used)
 			storeInto(sceneNow);
-		applyLatched(sc.latched);
+		applyLatched(sc.latched, sc.dose);
 		sceneTargets(sc, morphTo, morphMask);
 		int morph = kMorphTicks[Chain::clampi(static_cast<int>(std::lround(g(G_MORPH))), 0, kMorphSteps - 1)];
 		if (morph > 0) {
@@ -3672,7 +3796,11 @@ struct Surface {
 			sceneDone[s] = true;
 			sceneDown[s] = -1.0;
 			xfPick = s;
-			xfBegin(true);
+			const bool same = xfOn && xfNew;  // this touch began it: what played stays the left end, the finger where it is
+			const float at = xfPos;
+			xfBegin(true, same);
+			if (same)
+				xfMove(at);
 			return;
 		}
 		if (repeatHeld) {
@@ -3847,13 +3975,18 @@ struct Surface {
 	}
 	/// The strip touched with Shift: the left end is what plays now, the
 	/// right end the scene. `retarget`: a scene button picked another one.
-	void xfBegin(bool retarget = false) {
+	/// `toLeft`: the one it replaces goes back to its left end, wherever the finger is.
+	void xfBegin(bool retarget = false, bool toLeft = false) {
 		if (xfOn && !retarget)
 			return;  // the mix stays where it was left: the strip goes on from it
-		if (xfOn)
-			xfCommit(xfPos >= 0.5f);
+		if (xfOn) {
+			const int pick = xfPick;  // xfCommit forgets it
+			xfCommit(!toLeft && xfPos >= 0.5f);
+			xfPick = pick;
+		}
 		int b = xfTarget();
 		if (b < 0) {
+			xfPick = -1;
 			guide.say("XFADE: store a second scene first");
 			return;
 		}
@@ -3867,8 +4000,14 @@ struct Surface {
 		xfOnlyA = a & ~bm;
 		xfOnlyB = bm & ~a;
 		for (int e = 0; e < kEffects; e++)
-			if ((xfOnlyB >> e) & 1u)
+			if (((a & bm) >> e) & 1u)
+				pad[e].barRelease = false;  // both ends want it: a RETURN asked no longer takes it
+		for (int e = 0; e < kEffects; e++)
+			if ((xfOnlyB >> e) & 1u) {
 				latch(e, clk, 100);
+				if (scene[b].dose[e])
+					pad[e].lockDose = 0.01f * static_cast<float>(scene[b].dose[e] - 1);
+			}
 		morphing = false;
 		xfOn = true;
 		xfMove(0.f);
@@ -3945,6 +4084,9 @@ struct Surface {
 	// controls glide (the switches at half way). Before r2 ORAGE stayed as it
 	// was and jumped to the scene when the hand let go at the top (jeu.md).
 	bool rackXf = false;  // the crossfade is the rack's (not ORAGE's own strip)
+	Scene xfLeft;           // the scene that plays as it was when the hand came (AUTO STORE)
+	int xfLeftOf = -1;      // which one, -1 = none
+	int64_t xfDropAt = -1;  // DROP: the serial of Undo then
 	void rackXfade(int p, float x) {
 		if (p < 0 || p >= kScenes || !scene[p].used || (p == sceneNow && !xfOn)) {
 			if (xfOn && rackXf)
@@ -3952,6 +4094,16 @@ struct Surface {
 			return;
 		}
 		if (!xfOn || xfB != p) {
+			if (!xfOn && !(xfLeftOf >= 0 && xfLeftOf == sceneNow && xfDropAt == static_cast<int64_t>(undo.serial))) {
+				xfLeftOf = -1;
+				if (autoStore && sceneNow >= 0 && sceneNow < kScenes && scene[sceneNow].used) {
+					const Scene stored = scene[sceneNow];
+					storeInto(sceneNow);
+					xfLeft = scene[sceneNow];
+					scene[sceneNow] = stored;
+					xfLeftOf = sceneNow;
+				}
+			}
 			xfPick = p;
 			xfBegin(xfOn);
 			if (!xfOn)
@@ -3965,12 +4117,20 @@ struct Surface {
 		if (!xfOn || !rackXf)
 			return;
 		rackXf = false;
-		if (how == core::XF_TAKE)
+		if (how == core::XF_TAKE) {
+			if (xfLeftOf >= 0 && xfLeftOf == sceneNow && xfB != sceneNow)
+				scene[xfLeftOf] = xfLeft;  // the scene left keeps what played before the slide
+			xfLeftOf = -1;
 			xfCommit(true);  // rack scene B is launched (on the bar): the sound is there already
-		else if (how == core::XF_BACK)
+		}
+		else if (how == core::XF_BACK) {
+			xfLeftOf = -1;
 			xfCommit(false);
-		else
+		}
+		else {
 			xfDrop();
+			xfDropAt = static_cast<int64_t>(undo.serial);
+		}
 	}
 
 	// --- events ----------------------------------------------------------------------------
@@ -4093,8 +4253,10 @@ struct Surface {
 				if (e.down) {
 					xfTouch = c.shift;
 					stripTouched = !xfTouch;
-					if (xfTouch)
+					if (xfTouch) {
+						xfNew = !xfOn;
 						xfBegin();
+					}
 				}
 				else {
 					if (xfTouch)
@@ -4506,6 +4668,9 @@ struct Surface {
 			editorAsk(e, c);
 	}
 	void editorAsk(const core::EditAsk& e, const Context& c) {
+#ifdef PUSHRACK_APP
+		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
+#endif
 		switch (e.op) {
 			case core::EA_SET: {
 				if (!std::isfinite(e.v))
@@ -4630,6 +4795,8 @@ struct Surface {
 				}
 				break;
 			case X_SC0: case X_SC0 + 1: case X_SC0 + 2: case X_SC0 + 3: case X_SC0 + 4: case X_SC0 + 5: case X_SC0 + 6: case X_SC7:
+				if (sendC[x - X_SC0] != clampf(v, 0.f, 1.f))
+					keepGesture(gesture, "send C");
 				sendC[x - X_SC0] = clampf(v, 0.f, 1.f);  // (r2)
 				break;
 			case X_AUTOSTORE:  // (v1 coherence)
@@ -4654,6 +4821,10 @@ struct Surface {
 			return;
 		Pad& p = pad[e];
 		lastFocus = e;
+		if (isOneShot(e)) {
+			strike(e, 100);
+			return;
+		}
 		if (p.latched) {
 			unlatch(e);
 			guide.say("%s: off", kFx[e].name);
@@ -4761,7 +4932,7 @@ struct Surface {
 		editor.show(kExtra + X_DEPTH, s.depth);
 		editor.show(kExtra + X_LAND, s.land ? 1.f : 0.f);
 		editor.show(kExtra + X_LANE, static_cast<float>(lane));
-		for (int x : {X_KNOBS, X_PLAYS, X_SOUND, X_PAGE, X_LEN, X_PLAY, X_CLRLANE, X_CLEAR, X_CHNEXT, X_CHBARS, X_XYX, X_XYY})
+		for (int x : {X_KNOBS, X_PLAYS, X_SOUND, X_PAGE, X_LEN, X_PLAY, X_CLRLANE, X_CLEAR, X_CHNEXT, X_CHBARS, X_XYX, X_XYY, X_AUTOSTORE, X_XYDOSE})
 			editor.show(kExtra + x, extraValue(x));
 		for (int x = X_SC0; x <= X_SC7; x++)  // (r2)
 			editor.show(kExtra + x, extraValue(x));
@@ -4821,8 +4992,11 @@ struct Surface {
 				break;
 			case X_CHBARS: std::snprintf(out, size, "%d bar%s", n, n > 1 ? "s" : ""); break;
 			case X_XYDOSE: std::snprintf(out, size, "%s", n > 0 ? "FULL" : "PRESS"); break;  // (lot1512 liste)
+			case X_AUTOSTORE: std::snprintf(out, size, "%s", n > 0 ? "on" : "off"); break;
 			default:
-				if (size)
+				if (x >= X_SC0 && x <= X_SC7)  // SEND C
+					std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(v * 100.f)));
+				else if (size)
 					out[0] = 0;
 				break;
 		}
@@ -5006,6 +5180,48 @@ struct Surface {
 			stopAgain = 48;
 	}
 	int stopAgain = 0;  // (reana3) samples before a Stop again is judged
+	/// The ticks went back to `to` (Play: Core's begin again at 0, and ORAGE counts
+	/// alone while the clock is stopped): what was counted from an old tick goes on
+	/// where it was. Called before `tick` changes.
+	void clockBack(int64_t to) {
+		const int64_t by = to - tick;
+		if (recOn && recSlot >= 0) {
+			Slot& s = slot[recSlot];
+			if (s.count <= 1 && !s.knobs.count && core::meter::isBarLine(to)) {  // nothing played yet: it starts with the Play
+				recStart = to;
+				s.count = 0;
+				std::memset(recLast, 0, sizeof(recLast));
+			}
+			else
+				finishRecording(true);
+		}
+		if (replaying() && !playArmed && !playStretch) {  // the slot from its start, on the bar
+			const int s = playSlot;
+			stopReplay();
+			playSlot = s;
+			playArmed = true;
+		}
+		morphStart += by;
+		tenStart += by;
+		tenEnd = barAfter(tenEnd + by);
+		if (freezeGrabUntil >= 0.0)
+			freezeGrabUntil = std::max(0.0, freezeGrabUntil + by);
+		for (int e = E_NOISEUP; e <= E_REVCYM; e++) {
+			RiserVoice& v = chain.voice[e - E_NOISEUP];
+			if (!v.on || v.external)
+				continue;
+			v.start += by;
+			v.startTick += by;
+			v.land = isRiser(e) && e != E_DOWNLIFT ? barAfter(v.land + by) : v.land + by;
+		}
+		chain.rep.startTick += by;
+		for (CapEv& e : capEv)
+			e.tick += by;
+	}
+	double barAfter(double pos) const {  // the bar line at `pos` or after
+		const double bar = core::meter::current().barStartD(pos);
+		return pos - bar > 1e-3 ? bar + barT() : bar;
+	}
 	/// (lot 0812F finitions) Core's PANIC: what HOLD (or Shift) latched let go,
 	/// the risers stopped, the spaces emptied (a latched FREEZE, DELAY, DUB rang
 	/// on for ever). HOLD itself stays as set.
@@ -5019,12 +5235,17 @@ struct Surface {
 	void tickEvent(const Clock& c) {
 		int64_t t = c.tick;
 		// QUANT: what waited for the sixteenth.
-		bool sixteenth = gridDue(t, c.swing, kStep);
+		bool sixteenth = Chain::placeDue(t, c.swing, kStep, c.swing8);
 		int silRate = silenceRate();
 		for (int e = 0; e < kEffects; e++) {
 			Pad& p = pad[e];
 			int rate = e == E_SILENCE ? silRate : kStep;
-			bool due = e == E_SILENCE ? (rate > 0 && gridDue(t, c.swing, rate)) : sixteenth;
+			bool due = e == E_SILENCE ? (rate > 0 && Chain::placeDue(t, c.swing, rate, c.swing8)) : sixteenth;
+			if (p.shot && !p.waiting) {  // struck a tick ago (long enough for a recording to hold it)
+				p.shot = false;
+				if (!p.held && !p.latched && !p.cvHeld)
+					p.env.gate = false;
+			}
 			if (p.waiting && due)
 				open(e, c);
 			if (p.releaseWaiting && due) {
@@ -5116,7 +5337,13 @@ struct Surface {
 			if (ev.lane == kEnergyLane)
 				replayEnergy = v;
 			else if (ev.lane < kEffects) {
-				replay[ev.lane] = clampf(v * s.depth, 0.f, 1.f);
+				const float was = replay[ev.lane], to = clampf(v * s.depth, 0.f, 1.f);
+				replay[ev.lane] = to;
+				if (was <= 0.f && to > 0.f) {
+					replaySn[ev.lane] = ++replaySerial;
+					if (ev.lane == E_FREEZE)  // as its pad: it takes what plays now
+						freezeGrabUntil = c.pos + grabTicks();
+				}
 				// A riser played back starts its voice, counted from here.
 				// (lot 0812B basse) It lands on the slot's end (the drop): with its own
 				// Bars (4 from the factory) the PITCH UP of an 8-bar FULL-ON landed
@@ -5178,8 +5405,10 @@ struct Surface {
 		bool any = false;
 		for (int e = 0; e < kEffects; e++) {
 			float depth = live[lfoParam(e, LFO_DEPTH)];
+			if (depth <= 0.f)
+				continue;
 			int dest = static_cast<int>(core::fast::lroundExact(live[lfoParam(e, LFO_DEST)]));
-			if (depth <= 0.f || dest <= 0 || !kFx[e].p[dest - 1].name)
+			if (dest <= 0 || !kFx[e].p[dest - 1].name)
 				continue;
 			if (!any) {
 				std::memcpy(playKnob, live, sizeof(playKnob));
@@ -5236,7 +5465,7 @@ struct Surface {
 	}
 	void variantControls() {
 		bool copied = chain.knob == playKnob;
-		for (int e : {static_cast<int>(E_PITCHUP), static_cast<int>(E_DOWNLIFT), static_cast<int>(E_REVCYM)}) {
+		for (int e : kVarEffects) {
 			int v = variantOn[e];
 			if (v < 0)
 				continue;
@@ -5279,6 +5508,8 @@ struct Surface {
 		clk.busLive = in.busLive;
 		clk.tickNow = false;
 		if (extTick && c.running) {
+			if (extTickValue < tick)
+				clockBack(extTickValue);
 			tick = extTickValue;
 			tickPhase = 0.f;
 			clk.tickNow = true;
@@ -5322,7 +5553,7 @@ struct Surface {
 			}
 		// --- the morph of a scene.
 		if (morphing) {
-			float x = static_cast<float>((clk.pos - morphStart) / morphLen);
+			float x = std::max(0.f, static_cast<float>((clk.pos - morphStart) / morphLen));
 			if (x >= 1.f) {
 				x = 1.f;
 				morphing = false;
@@ -5409,7 +5640,9 @@ struct Surface {
 				a *= lfoAmount(e);
 			chain.amount[e] = a;
 			if (isRepeat(e) && a > 0.f) {
-				uint32_t sn = p.held || p.latched ? p.serial + 1 : 1;
+				// The hand first (the last pad), then the lane of a slot that came up last;
+				// one that only fades out gives the buffer to any other.
+				uint32_t sn = p.held || p.latched ? 0x40000000u + p.serial : replay[e] > 0.f ? 1u + replaySn[e] : replayS[e] > 0.f ? 0u : 1u;
 				if (repeatOwner < 0 || sn > best) {
 					repeatOwner = e;
 					best = sn;
@@ -5589,6 +5822,10 @@ struct Surface {
 	}
 	/// The two CV OUT, at the end of the sample.
 	void cvOuts() {
+		if (mod.a.source[0] == core::CVS_OFF && mod.a.source[1] == core::CVS_OFF) {  // nothing asks
+			mod.outVolts[0] = mod.outVolts[1] = 0.f;
+			return;
+		}
 		int e = focusA();
 		float u = lfoValue(static_cast<int>(std::lround(live[lfoParam(e, LFO_SHAPE)])), static_cast<int>(std::lround(live[lfoParam(e, LFO_RATE)])), e,
 		                   clk.pos);
@@ -5699,9 +5936,9 @@ struct Surface {
 		shown.active.store(act, std::memory_order_relaxed);
 		shown.held.store(held, std::memory_order_relaxed);
 		uint32_t vars = 0;  // (v4 balayage)
-		for (int e = E_PITCHUP; e <= E_REVCYM; e++)
-			if (variantOn[e] >= 0)
-				vars |= static_cast<uint32_t>(variantOn[e] + 1) << (4 * (e - E_PITCHUP));
+		for (int i = 0; i < 7; i++)
+			if (variantOn[kVarEffects[i]] >= 0)
+				vars |= static_cast<uint32_t>(variantOn[kVarEffects[i]] + 1) << (4 * i);
 		shown.variants.store(vars, std::memory_order_relaxed);
 		shown.latched.store(latchedMask(), std::memory_order_relaxed);
 		shown.scenesUsed.store(usedScenes(), std::memory_order_relaxed);
@@ -6508,10 +6745,8 @@ struct Surface {
 		factoryFavs();
 		std::memcpy(xyAxis, kXyDefault, sizeof(xyAxis));  // (2026-11-05) wave 3
 		for (Slot& sl : slot) {
-			sl.bars = 0;
-			sl.count = 0;
-			sl.depth = 1.f;
-			sl.land = true;
+			sl.empty();
+			sl.knobs.keep = false;
 		}
 		for (bool& f : famOn)
 			f = true;
@@ -6544,6 +6779,8 @@ struct Surface {
 		std::memcpy(userIn.xyAxis, xyAxis, sizeof(xyAxis));  // (2026-11-05) wave 3: the XY pad's axes are the machine's (not in the bank)
 		if (!userInXy)  // (lot2012 orage2) a set of before has no XY Dose: it stays
 			userIn.xyFull = xyFull;
+		userIn.autoStore = autoStore;  // never in the bank: they stay
+		std::memcpy(userIn.sendC, sendC, sizeof(sendC));
 		core::ModAssign jacks = mod.a;  // the jacks are the player's cabling: the bank leaves them
 		userIn.mod = jacks;
 		userIn.live = liveSet.a;  // the LIVE page too

@@ -23,7 +23,8 @@
 | SOURCE 6/9 FM, 7/9 TABLE, 8/9 MATRIX | As on RACINE (FM From does not offer SPORE)                                                                 |
 | SOURCE 9/9 X-MOD                     | X-Mod (OFF / AM / RING / SYNC), X Amt, X Ratio: as on RACINE                                                |
 | FILTER 1/2, 2/2 FOLD                 | Filter, Cutoff, Reso, Env Amt, `F Decay`, Key Trk, F Attack, F Sustn; the fold (MUTATE pushes it on SPORE)  |
-| AMP 1/2, 2/2 DIRT          | Attack, A Decay, Sustain, Release, Vel>Acc, Accent, Drive, DrvType; `Dirt`, `DirtTyp`, Crush, `Space`, echo |
+| AMP 1/5, 5/5 DIRT          | Attack, A Decay, Sustain, Release, Vel>Acc, Accent, Drive, DrvType; `Dirt`, `DirtTyp`, Crush, `Space`, echo |
+| AMP 2/5 to 4/5             | FILTER ENV; PITCH+SUB ENV; MOD ENV, as on RACINE                                                            |
 | FX 1/5 … 5/5                         | Echo, Glue, SC; INSERT; INSERT 2; DYN; `REVERB` / `ECHO` / duck                                             |
 | MOD (4 pages)                        | LFO and pressure; CV IN; CV OUT; LFO+ (`FAST`)                                                              |
 | SEQ 1/7 … 7/7                | Length…; GEN (row 8 = KEEP SOUND A / B / LINE); ENV; CHAIN; CLIP; STEP; ARP (as on RACINE)                  |

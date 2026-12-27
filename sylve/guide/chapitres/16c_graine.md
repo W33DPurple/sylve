@@ -48,7 +48,7 @@ Le temps (SOURCE 1/9, encodeur 4) : FREE, REPITCH (la vitesse, comme un disque),
 
 ## Device
 
-Onglets SOURCE (9 pages), FILTRE (2), AMPLI, FX (4), MOD (5), PAS (3), MACHINE, +SLICE.
+Onglets SOURCE (9 pages), FILTRE (2), AMP (2), FX (4), MOD (5), PAS (3), MACHINE, +SLICE.
 
 | Onglet / page    | Encodeurs 1 à 8                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------ |
@@ -63,7 +63,8 @@ Onglets SOURCE (9 pages), FILTRE (2), AMPLI, FX (4), MOD (5), PAS (3), MACHINE, 
 | SOURCE 9/9 ELASTIC | E.Form, E.Time, E.Size, E.Flat, E.Track                                              |
 | FILTRE 1/2       | Cutoff, Reso, Env Amt (ferme après la frappe), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
 | FILTRE 2/2       | Type, Drv Type, Downsmp, Low, High                                             |
-| AMPLI            | Attack, Hold (sur le tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO`                  |
+| AMP 1/2          | Attack, Hold (sur le tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO`                  |
+| AMP 2/2          | FDecay, EnvAmt (le filtre) ; P.Dec, P.Env (la hauteur) ; M.Att, M.Dec, M.Amt, M.To        |
 | FX 1/4 ENVOIS    | Master, `REVERB`, `ECHO`, `GRAINS`, `SHIMMER`                                                                     |
 | FX 2/4, 3/4      | INSERT, INSERT 2 du slot (Add Effect y mène)                                         |
 | FX 4/4 SEND/DUCK | `REVERB`, `ECHO`, Duck, DuckRel                                                        |

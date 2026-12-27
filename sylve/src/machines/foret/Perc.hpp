@@ -328,6 +328,7 @@ struct Voice {
 	lib::Svf nf;
 	// The wires (snare, brush): noise opened by the motion of the head.
 	float buzz = 0.f, follow = 0.f, followK = 0.f, bG = 0.f, bG2 = 0.f;
+	float wireRel = 0.1f, wireKey = 1.f;  // the wires' own fall, what DECAY and DAMP make of it (1: whole)
 	lib::Svf bf, bf2;
 	// The sizzle of the cymbals: a noise with its envelope (attack = the bloom).
 	float sizzle = 0.f, sEnv = 0.f, sGoal = 0.f, sAtk = 0.f, sT60 = 1.f, sK = 0.f, sG = 0.f, sG2 = 0.f;
@@ -426,7 +427,7 @@ private:
 			p2.clear();
 			of1.clear();
 			of2.clear();
-			energy = sound = follow = sEnv = bEnv = bLp = oEnv = sweep = 0.f;
+			energy = sound = follow = sEnv = bEnv = bLp = oEnv = oSweep = sweep = 0.f;  // (relecture) oSweep: SIMMONS leaves semitones there, CUICA reads its envelope
 			glide = bend = slide = 0.f;
 			box.active = false;
 			world.active = false;
@@ -734,6 +735,8 @@ private:
 		bG = svfG(hz, sr);
 		bG2 = svfG(lpHz, sr);
 		followK = std::exp(-1.f / (release * sr));
+		wireRel = release;
+		wireKey = 1.f;
 	}
 	void setSizzle(float level, float hpHz, float bpHz, float attack, float seconds, float sr) {
 		sizzle = level * (0.35f + 0.65f * vel);  // a hard hit washes more
@@ -1100,7 +1103,7 @@ private:
 			case AGOGO: {
 				// Two cone bells on a handle: BELL below 0.5 the low one, above
 				// the high one (a fourth up, est.); DAMP the hand squeezing them.
-				float hz = c2 < 0.5f ? 784.f : 1046.f;
+				float hz = c2 < 0.5f ? 784.f : 1046.5149f;  // 5 semitones, as Scale.hpp counts them
 				baseHz = free12(hz);
 				static const float r[5] = {1.f, 2.42f, 3.95f, 5.63f, 7.4f};
 				static const float g[5] = {1.f, 0.55f, 0.35f, 0.2f, 0.1f};
@@ -1486,6 +1489,15 @@ private:
 		// The sizzle, the bloom and the oscillators fall with the same times.
 		if (sizzle > 0.f && !sRising)
 			sK = std::exp(-6.9f * dt / std::max(0.01f, sT60 * stretch * mul) / kBlock);
+		if (buzz > 0.f) {  // the wires fall with the head when DECAY or the hand shorten it
+			float whole = std::min(1.f, stretch * mul);
+			if (whole > 0.999f)
+				whole = 1.f;
+			if (whole != wireKey) {
+				wireKey = whole;
+				followK = std::exp(-1.f / (std::max(0.001f, wireRel * whole) * sr));
+			}
+		}
 		if (bloom > 0.f && damp > 0.3f)
 			bRising = false;  // the hand stops the swell too
 		if (bloom > 0.f)
@@ -1553,7 +1565,7 @@ private:
 		}
 		// Rest: the voice stops computing.
 		bool busy = malletAt < malletLen || nEnv > 1e-6f || rehitWhich >= 0 || (sizzle > 0.f && sEnv * sizzle > 1e-6f) || (bloom > 0.f && bEnv > 1e-5f)
-		            || oEnv > 1e-6f || sweep > 1e-5f || energy > 1e-5f || sound > 1e-7f;
+		            || oEnv > 1e-6f || sweep > 1e-5f || energy > 1e-5f || sound > 1e-7f || (buzz > 0.f && buzz * follow > 3e-3f);  // the wires still open
 		for (int i = 0; i < kRehits && !busy; i++)
 			busy = rehitAt[i] >= 0;
 		if (c1k == C1_SHAKE && !particlesModal && energy < 1e-5f && sound < 1e-7f && n == 0) {
@@ -1575,7 +1587,7 @@ private:
 	void reset() {
 		for (int i = 0; i < kModes; i++)
 			zr[i] = zi[i] = 0.f;
-		energy = sound = sEnv = bEnv = oEnv = sweep = hand = 0.f;
+		energy = sound = follow = sEnv = bEnv = oEnv = sweep = hand = 0.f;
 		knockNow = false;
 		active = false;
 	}

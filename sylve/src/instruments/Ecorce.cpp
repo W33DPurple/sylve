@@ -32,7 +32,12 @@
 
 #include <memory>
 
+#ifdef PUSHRACK_APP
+struct Ecorce : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(*surface_, readPanel(), writePanel(), 0)
+#else
 struct Ecorce : Instrument {
+#endif
 	enum ParamId {
 		ENUMS(PANEL_PARAM, ecorce::P_COUNT),
 		PARAMS_LEN
@@ -56,11 +61,11 @@ struct Ecorce : Instrument {
 	std::atomic<bool> insertWanted{true};
 	std::atomic<bool> insertOn{false};  // for the panel
 	// What the panel asks (UI thread), taken in processAudio().
-	std::atomic<int> askScene{-1};  // n = recall master n, 100 + n = store it
+
 	std::atomic<int> askTool{-1};   // a pad of row 1 (pushecorce::Tool), kAskLearn = LEARN
 	static constexpr int kAskLearn = 100;  // (v2)
-	// (2026-11-04) The panel's "Chain to...": from * 16 + to + 1 (to -1 = none).
-	std::atomic<int> askChain{-1};
+	static constexpr int kAskDelta = 101, kAskDeltaOff = 102;  // (corr3) Shift + A/B; the panel hidden
+
 	std::atomic<bool> askUserSave{false};
 	int editorCountdown_ = 0;  // (2026-11-05) the editor of the panel, 30 times a second
 	uint32_t rackStyleSeen_ = core::rackgen::styleNow().serial.load(std::memory_order_relaxed);  // (lot 0812I kickbasse)
@@ -365,29 +370,20 @@ struct Ecorce : Instrument {
 	/// What the panel asked for (the UI thread), on the audio thread.
 	void takePanelAsks() {
 		pushecorce::Surface& s = *surface_;
-		int sc = askScene.exchange(-1, std::memory_order_acq_rel);
-		if (sc >= 100 && sc < 100 + ecorce::kScenes) {
-			readPanel();
-			s.holdScene(sc - 100);  // (2026-12-01) not over another filled scene
-		}
-		else if (sc >= 0 && sc < ecorce::kScenes) {
-			readPanel();
-			s.askScene(sc, true);
-		}
-		int ch = askChain.exchange(-1, std::memory_order_acq_rel);
-		if (ch >= 0 && (ch % 64 - 1 < 0 || s.sceneChain.next(ch / 64) != ch % 64 - 1))  // (2026-11-04) a set ((patterns32) 64 a master)
-			s.chainScenes(ch / 64, ch % 64 - 1);
-		int t = askTool.exchange(-1, std::memory_order_acq_rel);
+
+		int t = askTool.load(std::memory_order_relaxed) < 0 ? -1 : askTool.exchange(-1, std::memory_order_acq_rel);  // (corr3) read first
 		if (t == kAskLearn) {  // (v2) Shift + click on RESET, or the menu: LEARN
 			readPanel();
 			s.learnPress();
 		}
+		else if (t == kAskDelta || (t == kAskDeltaOff && s.mon.delta))
+			s.deltaPress();
 		else if (t >= 0 && t < pushecorce::T_COUNT) {
 			readPanel();
 			s.toolDownAt(t);
 			s.toolDown[t] = false;  // a click is a tap
 		}
-		if (askUserSave.exchange(false, std::memory_order_acq_rel) && !userBank_.saving()) {
+		if (askUserSave.load(std::memory_order_relaxed) && askUserSave.exchange(false, std::memory_order_acq_rel) && !userBank_.saving()) {
 			userCapture();
 			userBank_.askSave();
 		}

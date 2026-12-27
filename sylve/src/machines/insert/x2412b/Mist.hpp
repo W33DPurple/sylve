@@ -59,6 +59,7 @@ struct MistFx {
 		lagC = 1.f / (0.02f * sr);
 		reset();
 	}
+	sons4::Fed fed;
 	void reset() {
 		ring.clear();
 		for (Grain& g : grain)
@@ -69,6 +70,7 @@ struct MistFx {
 		verb.reset();
 		fbL = fbR = hpL = hpR = wait = blurAt = room = 0.f;
 		live = norm = 1.f;
+		fed.reset();
 		count = playing = 0;
 	}
 	void sow(const float* q) {
@@ -112,9 +114,10 @@ struct MistFx {
 			for (const Grain& g : grain)
 				playing += g.on;
 		}
-		live += ((q[7] > 0.5f ? 0.f : 1.f) - live) * lagC;
+		const bool frozen = fed.ok(l, r, static_cast<int>(sr), sr) && q[7] > 0.5f;
+		live += ((frozen ? 0.f : 1.f) - live) * lagC;
 		fbG += (clamp01(q[5]) * live - fbG) * lagC;
-		if (q[7] <= 0.5f || live > 0.01f) {
+		if (!frozen || live > 0.01f) {
 			// The memory: what plays, and the cloud itself (held, its lows taken out).
 			hpL += hpC * (fbL - hpL);
 			hpR += hpC * (fbR - hpR);

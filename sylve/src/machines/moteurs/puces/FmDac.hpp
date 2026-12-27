@@ -41,6 +41,7 @@ struct FmDac {
 	float ph[4] = {}, inc[4] = {}, clock = 0.f, rate = 1.f;
 	float index = 0.f, feed = 0.f, env = 1.f, envC = 0.9f, turn = 0.f, turnInc = 0.f, dac = 0.f, bits = 8192.f, gap = 0.f;
 	float f1 = 0.f, f2 = 0.f, cur = 0.f, depth = 0.f;
+	float decayOf = -1.f;  // the last Mod Dec worked out
 	int algo = 0, loop = 0;
 	bool fresh = true;
 
@@ -69,9 +70,12 @@ struct FmDac {
 		const float keep = a.hz > 523.f ? std::sqrt(523.f / a.hz) : 1.f;
 		index = 1.6f * x * x * keep;  // cycles
 		feed = 0.32f * a.q[FEED] * a.q[FEED] * keep;
-		const float secs = 0.004f * std::pow(1500.f, clamp01(a.q[DECAY]));
-		envC = a.q[DECAY] > 0.995f ? 1.f : std::exp(-3.f / (secs * kRate));
-		turnInc = 1.f / (secs * kRate);
+		if (a.q[DECAY] != decayOf) {
+			decayOf = a.q[DECAY];
+			const float secs = 0.004f * std::pow(1500.f, clamp01(a.q[DECAY]));
+			envC = a.q[DECAY] > 0.995f ? 1.f : std::exp(-3.f / (secs * kRate));
+			turnInc = 1.f / (secs * kRate);
+		}
 		dac = clamp01(a.q[DAC]);
 		// 0: 14 bits. 0.6: the chip, 9 bits (256 a side) and 4 of them each side of zero. 1: 6 bits, a wider gap
 		bits = dac < 0.6f ? exp2(13.f - 5.f * dac / 0.6f) : exp2(8.f - 3.f * (dac - 0.6f) / 0.4f);

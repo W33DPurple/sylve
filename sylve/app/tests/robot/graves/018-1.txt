@@ -1,0 +1,67 @@
+#! juge
+# CHANT : des notes jouées, Stop, Play, rien : Shift + Record dit « nothing played ». Puis trois autres notes : la phrase n'a que celles-là.
+accueil 0
+bulle 0
+neuve
+bpm 140
+haut Chant
+lecture 1
+mesures 8
+fois 3
+pad 5 $i
+attendre 150
+fin
+lecture 0
+attendre 200
+lecture 1
+mesures 1
+dire VERDICT
++Shift
+Rec
+-Shift
+attendre 60
+ecran rien
+attendu ecran nothing played
+lecture 0
+attendre 200
+neuve
+haut Chant
+lecture 1
+mesures 8
+fois 3
+pad 5 $i
+attendre 150
+fin
+lecture 0
+attendre 200
+lecture 1
+barre 2
+fois 3
+pad 6 $i
+attendre 150
+fin
+mesures 0.5
++Shift
+Rec
+-Shift
+attendre 60
+ecran prise
+mesures 1
+sauver @/essai.vcv
+lecture 0
+neuve
+haut Chant
+lecture 1
+barre 2
+fois 3
+pad 6 $i
+attendre 150
+fin
+mesures 0.5
++Shift
+Rec
+-Shift
+attendre 60
+ecran reference
+mesures 1
+sauver @/reference.vcv

@@ -1,0 +1,34 @@
+#! juge
+#! duree 170
+# GRAINE : une boucle au tempo joue pareil avec SWING 0 et SWING 15 %.
+accueil 0
+bulle 0
+neuve
+bpm 120
+gen Foret TECHNO 3
+ajouter Graine
+choisir Graine
+haut Graine
+tourne 11 -60
+lecture 1
+mesures 1
+clic "MACHINE"
+clic "RESAMP"
+mesures 7
+onglet 1 1
+jusqua 1 BOUCLE
+enc 2 3
+ecran pad
+Note
+clic "PLAY"
+barre 3
+wav @/droit
+mesures 2
+wav -
+enc 11 15
+valeur PushCore Swing
+barre 2
+wav @/swing
+mesures 2
+wav -
+dire VERDICT

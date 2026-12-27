@@ -1,0 +1,26 @@
+#! juge
+# CHANT, lecture en marche : Record tenu + la scène 2 vide : les notes vont dans la scène 2, la 1 ne change pas.
+accueil 0
+bulle 0
+neuve
+bpm 140
+haut Chant
+gen Chant GOA 4
+attendre 300
+lecture 1
+mesures 1
+sauver @/avant.vcv
+dire VERDICT
++Rec
+scene 1
+-Rec
+ecran
+mesures 1.2
+fois 4
+pad 5 $i
+attendre 150
+fin
+Rec
+mesures 1.5
+ecran
+sauver @/apres.vcv

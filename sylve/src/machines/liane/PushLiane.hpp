@@ -93,6 +93,7 @@
 #include "../../core/ScenePages.hpp"
 #include "../../core/Tabs.hpp"
 #include "../../core/Undo.hpp"
+#include "../../core/AllScenes.hpp"
 #include "../../core/StripDose.hpp"  // (corrjeu) the strip at rest
 #include "Brass.hpp"
 #include "Engine.hpp"
@@ -118,9 +119,9 @@ inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v
 // (corr2 surface, S1 / T11 / X3) the charter's tabs (were VOIX, ENVOIS, LIANE): the same pages, the same numbers
 constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "MACHINE", "+"};
 // (lot 0612) FX 2/3 INSERT, 3/3 INSERT 2 (the pages are not saved: their numbers may move)
-constexpr core::TabSet kTabs = {{2, 1, 1, 4, 3, 3, 1, 1}, "LIANES", kTabTitles};  // (lot 0312) SOURCE 2/2 = CUIVRE
-enum DevPage { DP_NONE, DP_SOURCE, DP_CUIVRE, DP_FILTRE, DP_AMPLI, DP_FX, DP_INSERT, DP_INSERT2, DP_DUCK, DP_MOD, DP_CVIN, DP_CVOUT, DP_PAS, DP_PAS2, DP_CHAIN, DP_MACHINE, DP_PLUS, DP_COUNT };
-static_assert(DP_COUNT == 17, "sixteen pages");
+constexpr core::TabSet kTabs = {{2, 1, 2, 4, 3, 3, 1, 1}, "LIANES", kTabTitles};  // (lot 0312) SOURCE 2/2 = CUIVRE
+enum DevPage { DP_NONE, DP_SOURCE, DP_CUIVRE, DP_FILTRE, DP_AMPLI, DP_AMPENV, DP_FX, DP_INSERT, DP_INSERT2, DP_DUCK, DP_MOD, DP_CVIN, DP_CVOUT, DP_PAS, DP_PAS2, DP_CHAIN, DP_MACHINE, DP_PLUS, DP_COUNT };
+static_assert(DP_COUNT == 18, "seventeen pages");
 constexpr int kFxSendDuck = 3;  // (corrlis) FX 4/4: REVERB/ECHO/DUCK, the last of FX as everywhere
 /// A code of the pages: a param id, or the liane chosen's control k (kSel + k), or AUTO STORE.
 constexpr int kSel = 1000;
@@ -144,6 +145,7 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{P_BRASS, P_BR_LEVEL, P_BR_BRILL, P_BR_SWELL, P_BR_ATTACK, P_BR_DETUNE, P_BR_CHORUS, P_BR_CHORD},  // (lot 0312) CUIVRE
 	{P_CUTOFF, P_RESO, P_FENV, P_FATK, P_FDEC, P_FMODEL, -1, -1},  // (lot2012 filtres) 6 the filter's MODEL
 	{P_ATK, P_DEC, P_DRIVE, P_DTYPE, P_LEVEL, -1, -1, -1},
+	{P_FATK, P_FDEC, P_FENV, P_BR_ATTACK, -1, -1, -1, -1},  // (lot 7) AMPLI 2/2: the other envelopes, FILTRE's and CUIVRE's own settings
 	{P_SENDA, P_SENDB, P_SENDC, P_SENDD, kSelSend + 0, kSelSend + 1, kSelSend + 2, kSelSend + 3},  // (lot 0612) + the liane chosen's
 	{-1, -1, -1, -1, -1, -1, -1, -1},  // (lot 0612) INSERT: the insert's own
 	{-1, -1, -1, -1, -1, -1, -1, -1},  // (lot 0612) INSERT 2
@@ -284,6 +286,7 @@ inline void editorBuild(core::EditorTable& t) {
 	}
 	t.setPage(DP_CVIN, core::EP_EMPTY, "MOD:CV IN (jacks)");
 	t.setPage(DP_CVOUT, core::EP_EMPTY, "MOD:CV OUT (jacks)");
+	t.setPage(DP_AMPENV, core::EP_CELLS, "AMP:FILTER+BRASS ENV");  // (lot 7)
 	t.setPage(DP_CHAIN, core::EP_CELLS, "SEQ:CHAIN");  // (corr2 surface, S1)
 	t.setPage(DP_INSERT, core::EP_INSERT, "FX:INSERT");  // (lot 0612) (corr2 surface, S1)
 	t.setPage(DP_INSERT2, core::EP_INSERT2, "FX:INSERT 2");
@@ -435,6 +438,8 @@ struct Surface {
 		core::InsertState ins;                  // (lot 0612)
 		core::InsertState sceneIns[kScenes];
 		StepLocks locks;
+		bool xfKept;
+		liane::GenRateLoan loan;
 	};
 	core::UndoStack<State> undo;
 	State scratch;
@@ -561,6 +566,9 @@ struct Surface {
 		if (id < 0 || id >= P_COUNT)
 			return;
 		set.v[id] = clampParam(id, v);
+		for (int l = 0; l < kLanes; l++)
+			if (id == laneParam(l, LP_MODE))
+				Lianes::museFirst(set.v, l);
 		dirty = true;
 	}
 	/// What encoder `enc` turns now (the automation reads it too), -1 = none.
@@ -594,6 +602,46 @@ struct Surface {
 	}
 	bool cvPage() const { return devPage == DP_CVIN || devPage == DP_CVOUT; }
 
+#ifdef PUSHRACK_APP
+	// --- ALL SCENES (core/AllScenes.hpp): the voice, the brass, the sends of a pattern ----------
+	struct AllKept {
+		float v[P_COUNT];
+		core::InsertState ins;
+	} allKept;
+	struct AllView {
+		float (&v)[P_COUNT];
+		core::InsertState& ins;
+	};
+	core::AllMark allMark;
+	void allTake() {
+		for (int i = 0; i < P_COUNT; i++)
+			allKept.v[i] = set.v[i];
+		allKept.ins = ins.s;
+	}
+	AllView allNow() { return {set.v, ins.s}; }
+	int allScene() const { return sceneNow; }
+	void allCapture(State& s) const { capture(s); }
+	float* allAt(int i) { return i >= 0 && i < P_COUNT ? &allKept.v[i] : nullptr; }
+	template <class F>
+	void allEach(F f) {
+		for (int s = 0; s < kScenes; s++)
+			if (scene[s].used) {
+				AllView v{scene[s].v, sceneIns[s]};
+				f(v);
+			}
+	}
+	/// Not the lianes (their steps, lengths, rates, mutes), CHAOS nor ENERGY.
+	template <class M>
+	static void allVisit(M& m) {
+		for (int i = 0; i < P_COUNT; i++) {
+			if (!((i >= P_WAVE && i <= P_SENDD) || (i >= P_BRASS && i <= P_FMODEL) || i == P_DUCK || i == P_DUCKREL))
+				continue;
+			const ParamDef& d = liane::param(i);
+			m.set([i](auto& s) -> auto& { return s.v[i]; }, d.min, d.max, d.unit == U_SWITCH);
+		}
+		core::allInsert(m, [](auto& s) -> auto& { return s.ins; });
+	}
+#endif
 	// --- undo -----------------------------------------------------------------------------
 	void capture(State& s) const {
 		s.set = set;
@@ -608,6 +656,8 @@ struct Surface {
 		for (int i = 0; i < kScenes; i++)
 			s.sceneIns[i] = sceneIns[i];
 		s.locks = locks;
+		s.xfKept = xfKept;
+		s.loan = rateLoan;
 	}
 	void apply(const State& s) {
 		float e = set.v[P_ENERGY];
@@ -625,6 +675,9 @@ struct Surface {
 		for (int i = 0; i < kScenes; i++)
 			sceneIns[i] = s.sceneIns[i];
 		locks = s.locks;
+		xfKept = s.xfKept;
+		rateLoan = s.loan;
+		xfDropAt = static_cast<int64_t>(undo.serial);
 		queued = -1;
 		dirty = true;
 	}
@@ -701,7 +754,9 @@ struct Surface {
 		set.v[P_ENERGY] = e;
 		locks = scene[s].locks;  // (lot 0612)
 		ins.s = sceneIns[s];
+		rateLoan = scene[s].loan;
 		sceneNow = s;
+		xfKept = false;
 		anchored = false;  // (lot 0812C, gestes) a pattern recalled: the next MUTATE anchors there
 		dirty = true;
 	}
@@ -716,6 +771,7 @@ struct Surface {
 			for (int k = 0; k < P_COUNT; k++)
 				scene[sceneNow].v[k] = set.v[k];
 			scene[sceneNow].locks = locks;  // (lot 0612)
+			scene[sceneNow].loan = rateLoan;
 			sceneIns[sceneNow] = ins.s;
 		}
 	}
@@ -737,6 +793,12 @@ struct Surface {
 		queued = -1;
 		if (s < 0 || s >= kScenes || !scene[s].used)
 			return;
+		if (xf.active()) {  // launched with the crossfader between the two
+			if (s != sceneNow)
+				rackXfadeEnd(core::XF_DROP);
+			xf.end();
+		}
+		xfSettle();
 		if (kept)
 			keep("pattern %s recalled", session::sceneTag(s));
 		if (s != sceneNow)
@@ -752,9 +814,15 @@ struct Surface {
 	// STORE), BACK: what played, DROP: what is there. Untouched: nothing runs.
 	core::XfadeBlend<liane::P_COUNT> xf;
 	bool xfKept = false;
+	int64_t xfDropAt = -1;  // DROP: undo.serial then; -1 = TAKE (its launch comes)
+	/// After a DROP, an edit of the hand makes what plays the pattern's own again.
+	void xfSettle() {
+		if (xfKept && xfDropAt >= 0 && xfDropAt != static_cast<int64_t>(undo.serial))
+			xfKept = false;
+	}
 	void rackXfade(int p, float x) {
 		if (!xf.active())
-			xfKept = false;
+			xfSettle();
 		xf.begin(set.v, liane::P_COUNT, p < 0 ? kScenes : p);
 		const bool valid = p >= 0 && p < kScenes && scene[p].used;
 		const float* to = valid ? scene[p].v : xf.from;
@@ -775,13 +843,19 @@ struct Surface {
 				set.v[k] = xf.from[k];
 			set.v[liane::P_ENERGY] = e;
 		}
-		else if (how == core::XF_TAKE) {
-			if (autoStore && sceneNow >= 0 && sceneNow != p && scene[sceneNow].used) {
+		else if (autoStore && sceneNow >= 0 && sceneNow != p && scene[sceneNow].used) {
+			// TAKE, and DROP (what is heard stays): the pattern left keeps what played before the slide,
+			// its locks and its insert too (the slide does not touch them).
+			if (!xfKept) {
 				for (int k = 0; k < liane::P_COUNT; k++)
 					if (k != liane::P_ENERGY)
 						scene[sceneNow].v[k] = xf.from[k];
-				xfKept = true;
+				scene[sceneNow].locks = locks;
+				scene[sceneNow].loan = rateLoan;
+				sceneIns[sceneNow] = ins.s;
 			}
+			xfKept = true;
+			xfDropAt = how == core::XF_DROP ? static_cast<int64_t>(undo.serial) : -1;
 		}
 		dirty = true;
 	}
@@ -806,7 +880,7 @@ struct Surface {
 			chainOrigin = -1;
 			if (!run) {
 				lianes.reset();
-				ins.flush();  // (lot 0612) Stop empties the insert's tail (core::Insert::flush, as every machine)
+				ins.flush(true);  // (lot 0612) Stop empties the insert's tail (core::Insert::flush, as every machine)
 			}
 		}
 		running = run;
@@ -844,6 +918,7 @@ struct Surface {
 		for (int k = 0; k < P_COUNT; k++)
 			sc.v[k] = set.v[k];
 		sc.locks = locks;  // (lot 0612)
+		sc.loan = rateLoan;
 		sceneIns[s] = ins.s;
 		sceneNow = s;
 		guide.say("PATTERN %s stored (%s)", session::sceneTag(s), sc.name);
@@ -989,6 +1064,7 @@ struct Surface {
 				std::snprintf(scene[s].name, sizeof(scene[s].name), "LIANE%s", session::sceneTag(s));
 		}
 		scene[s].locks = locks;  // (lot 0612) what plays, as its controls
+		scene[s].loan = rateLoan;
 		sceneIns[s] = ins.s;
 		guide.say("PATTERN %s: a copy", session::sceneTag(s));
 	}
@@ -1068,7 +1144,7 @@ struct Surface {
 		const float* v = playedNow();
 		lianes.tick(tick, v, c, [&](const Fire& f) { hit(f, v); });
 		if (core::meter::isBarLine(tick))  // (lot 0312) CUIVRE's chord, after the bar line's hits
-			brass.bar(v, running, *scale, root);
+			brass.bar(v, running && !notesOff, *scale, root);
 	}
 	/// (corr2 rythme, R1) Core's musical mute (Instrument::notesOff, set by the
 	/// module): LIANE's own voice, CUIVRE and the GATE / PITCH jacks take no new
@@ -1242,7 +1318,7 @@ struct Surface {
 		sendsOf(v);
 		bool vco1 = false, vco2 = false;
 		for (int l = 0; l < kLanes; l++)
-			if (static_cast<int>(std::lround(v[laneParam(l, LP_TARGET)])) == TG_OWN && !(v[laneParam(l, LP_MUTE)] > 0.5f))
+			if (aimsAt(v, l, TG_OWN) && !(v[laneParam(l, LP_MUTE)] > 0.5f))
 				(l & 1 ? vco2 : vco1) = true;
 		voice.playedBy(vco1, vco2);
 		float y = 0.f;
@@ -1254,7 +1330,7 @@ struct Surface {
 			voice.gateLeft = 0;
 		// (lot 0312) CUIVRE: off, nothing computed and brassL / brassR stay 0.
 		brassL = brassR = 0.f;
-		const bool brassOn = v[P_BRASS] > 0.5f && running && !engineFrozen && voiceOn;
+		const bool brassOn = v[P_BRASS] > 0.5f && running && !engineFrozen && voiceOn && !notesOff;
 		if (brassOn || brass.awake)
 			brass.process(v, brassOn, mod.pressNow, *scale, root, brassL, brassR);
 		return y;
@@ -1421,7 +1497,7 @@ struct Surface {
 	}
 
 	// --- GEN and MUTATE ------------------------------------------------------------------------
-	liane::GenRateLoan rateLoan;  // (v6) HI-TECH's 1/32, given back by the next GEN
+	liane::GenRateLoan rateLoan;  // (v6) HI-TECH's 1/32, given back by the next GEN; the pattern's that plays (Scene::loan)
 	float genLiberty = 0.f;  // (lot 1212 styles) Instrument's LIBERTE (libertySet)
 	int libertyTurns = 0;    // (ergo) detents of the page's LIBERTE, taken by the Instrument after the event
 	// Session GEN writes the target directly. A filled pattern keeps its own
@@ -1432,16 +1508,15 @@ struct Surface {
 		const int st = style >= 0 && style < GS_COUNT ? style : clampi(genStyle, 0, GS_COUNT - 1);
 		keep("GEN %s", session::sceneTag(s));
 		auto& dst = scene[s];
-		GenRateLoan loan;
 		if (!dst.used) {
 			for (int k = 0; k < P_COUNT; ++k)
 				dst.v[k] = set.v[k];
 			dst.locks = locks;
 			sceneIns[s] = ins.s;
-			loan = rateLoan;
+			dst.loan = rateLoan;
 		}
 		const uint32_t draw = (seed ? seed : genSeed) * 1664525u + 1013904223u;
-		genAll(st, draw, dst.v, &loan);
+		genAll(st, draw, dst.v, &dst.loan);
 		dst.used = true;
 		std::snprintf(dst.name, sizeof(dst.name), "%.5s%.3s", kGenNames[st], session::sceneTag(s));
 		guide.say("GEN %s into %s", kGenNames[st], session::sceneTag(s));
@@ -1458,7 +1533,8 @@ struct Surface {
 		if (what != GW_LINES)
 			liane::genVoice(st, draw, v);
 		liane::Brass::gen(st, draw, v);  // (lot 0312) CUIVRE dosed in the style, when it is on
-		liane::genFilterModel(st, draw, v);  // (corrfiltres, M1)
+		if (what != GW_LINES)  // the filter is the sound's: LINES leaves it
+			liane::genFilterModel(st, draw, v);  // (corrfiltres, M1)
 	}
 	void genPress(int st) {
 		if (st < 0 || st >= GS_COUNT)
@@ -1490,7 +1566,8 @@ struct Surface {
 		if (what != GW_LINES)
 			liane::mutateVoice(genSeed, 0.5f, set.v);
 		liane::Brass::mutate(genSeed, set.v);
-		liane::mutateFilterModel(genStyle, genSeed, 0.5f, set.v);  // (corrfiltres, M1)
+		if (what != GW_LINES)
+			liane::mutateFilterModel(genStyle, genSeed, 0.5f, set.v);  // (corrfiltres, M1)
 		mutBase.done(set.v);
 		dirty = true;
 		guide.say("MUTATE  Delete+New=back");
@@ -1876,10 +1953,11 @@ struct Surface {
 	/// here on the audio thread, with its entry of Undo.
 	void takeInsertAsk() {
 		int f;
-		if (!ins.takeAsk(f) || f == ins.s.fx)
+		if (!ins.takeAsk(f) || (f == ins.s.fx && !ins.diced()))
 			return;
 		keep("insert");
 		ins.s.fx = static_cast<uint8_t>(f);
+		ins.diceNow();
 		char msg[48];
 		ins.sayText(msg, sizeof(msg));
 		guide.say("%s", msg);
@@ -2024,7 +2102,7 @@ struct Surface {
 				keepGesture(1000 + id, param(id).shortName);
 				turn(id, e.delta, shift);
 				if (id >= P_LINK && id < P_LINK + kLanes) {  // (lot 2512, machines)
-					static constexpr const char* kSays[LN_COUNT] = {"on its own", "only with it", "only when it rests", "bar 1 of 2", "bar 2 of 2", "bar 4 of 4", "its tune", "its tune turned over", "its note + mine"};
+					static constexpr const char* kSays[LN_COUNT] = {"on its own", "only with it", "only when it rests", "bar 1 of 2", "bar 2 of 2", "bar 4 of 4", "its tune", "its tune turned over", "its note + mine", "the note it leaves"};
 					const int l = id - P_LINK;
 					guide.say("L%d <- L%d: %s", l + 1, l ? l : kLanes, kSays[linkOf(set.v, l)]);
 				}
@@ -2339,6 +2417,9 @@ struct Surface {
 		setValue(ref, v);
 	}
 	void editorAsk(const core::EditAsk& e) {
+#ifdef PUSHRACK_APP
+		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
+#endif
 		switch (e.op) {
 			case core::EA_SET:
 				if (e.a < 0 || e.a > kEditAutoStore)
@@ -2389,9 +2470,9 @@ struct Surface {
 			}
 			case core::EA_ACTION:
 				if (e.a >= PA_GEN && e.a < PA_GEN + GS_COUNT)
-					genPress(e.a - PA_GEN);
+					genAsk(e.a - PA_GEN);  // (corr3) on the bar line while it runs, as New
 				else if (e.a == PA_MUTATE)
-					mutatePress();
+					mutateAsk();
 				else if (e.a == PA_USER_SAVE)
 					userSaveAsked = true;
 				break;
@@ -2544,6 +2625,8 @@ struct Surface {
 	void where(char* out, size_t size) const {
 		if (insPage())
 			core::Insert::title(insSub(), out, size);  // (lot 0612) "FX:INSERT", "FX:INSERT 2"
+		else if (devPage == DP_AMPENV)  // (lot 7)
+			std::snprintf(out, size, "AMP:FLT+BRASS ENV");
 		else if (devPage > 0)
 			kTabs.title(devPage, out, size);
 		else
@@ -2727,7 +2810,7 @@ struct Surface {
 			char buf[40];
 			sceneChain.text(hs, true, buf, sizeof(buf), 'P');
 			cv.setBlock(0, 2, buf);
-			cv.setBlock(0, 3, "enc1 Next enc2 Bars");
+			cv.setBlock(0, 3, "1 Next  2 Bars");
 			for (int i = 0; i < push::kEncoders; i++) {
 				cv.setColumn(1, i, i < CH_COUNT ? kChainCtlNames[i] : "");
 				if (i < CH_COUNT)
@@ -2888,6 +2971,7 @@ struct Surface {
 		autoStore = num(1.0) > 0.5;
 		genStyle = clampi(static_cast<int>(num(0.0)), 0, GS_COUNT - 1);
 		genBar.cancel();  // (corr 2212) a GEN waiting was the patch's of before
+		anchored = false;  // Delete + New brought back the lianes of the set of before
 		for (liane::Scene& sc : scene)
 			sc = liane::Scene();
 		for (core::InsertState& si : sceneIns)  // (lot 0612) the module reads "sceneInserts" after

@@ -147,6 +147,8 @@ struct Voice {
 	bool gate = false, active = false;
 	float env = 0.f, vel = 1.f, pitch = 0.f;
 	int loopWait = 0;
+	uint32_t onset = 0;  // (corr3) the attack that started it (STUTTER)
+	bool cut = false;    // (corr3) let go by Stop or PANIC (hush)
 };
 
 struct Engine {
@@ -204,6 +206,7 @@ struct Engine {
 	Voice voice[kVoices];
 	ownpoly::Alloc<kVoices> alloc;
 	WordCounter words;
+	uint32_t onset = 0;
 	vox::Clock clock;
 	LoFi lofi;
 	ownpoly::Svf tl, tr;
@@ -241,6 +244,13 @@ struct Engine {
 		return n > 0 ? d.words[p][((k % n) + n) % n] : 0;
 	}
 	void sayNext(Voice& vo, bool sameOnset) {
+		vo.cut = false;
+		vo.t.chip = iv(P_CHIP);  // (corr3) TALK with no key too: the word goes to the chip that will say it
+		if (gest & (vox::SG_AAH | vox::SG_OOH)) {  // (corr3) a key played under the pad: its vowel too
+			vo.t.say(voix::wordIndex((gest & vox::SG_AAH) ? "AAH" : "OOH"));
+			vo.t.frozen = true;
+			return;
+		}
 		int n = phraseWords();
 		int k = iv(P_MODE) == M_ONE ? iv(P_WORD) - 1 : words.next(n, sameOnset);
 		vo.t.say(wordOf(k));
@@ -265,8 +275,10 @@ struct Engine {
 				vo.t.frozen = true;
 		if (rise & vox::SG_TALK) {
 			bool any = false;
+			onset++;
 			for (Voice& vo : voice)
 				if (vo.active) {
+					vo.onset = onset;
 					sayNext(vo, any);
 					any = true;
 				}
@@ -277,6 +289,7 @@ struct Engine {
 				vo.gate = false;
 				vo.active = true;
 				vo.pitch = -12.f;
+				vo.onset = onset;
 				sayNext(vo, false);
 			}
 		}
@@ -295,6 +308,9 @@ struct Engine {
 		vo.active = true;
 		vo.loopWait = 0;
 		vo.t.chip = iv(P_CHIP);
+		if (!same)
+			onset++;
+		vo.onset = onset;
 		sayNext(vo, same);
 		words.sinceNote = 0;
 	}
@@ -309,6 +325,11 @@ struct Engine {
 			alloc.held[i] = false;
 			voice[i].gate = false;
 		}
+	}
+	void hush(bool all) {  // (corr3) a word held by FREEZE, AAH or OOH has no end
+		for (Voice& vo : voice)
+			if (all || !vo.gate)
+				vo.cut = true;
 	}
 	int gated() const { return alloc.gated(); }
 	void bend(float semis) { bendSemi = semis; }
@@ -393,10 +414,11 @@ struct Engine {
 					vo.loopWait = 0;
 				}
 			}
-			if ((gest & vox::SG_STUTTER) && sixteenth && vo.t.word >= 0) {
+			// (corr3) the keys held and the last attack: the notes gone by finish their word
+			if ((gest & vox::SG_STUTTER) && sixteenth && vo.t.word >= 0 && (vo.gate || vo.onset == onset)) {
 				vo.t.say(vo.t.word);
 			}
-			bool open = vo.gate || vo.t.busy();
+			bool open = !vo.cut && (vo.gate || vo.t.busy());
 			vo.env += (open ? aC : rC) * ((open ? 1.f : 0.f) - vo.env);
 			if (!open && vo.env < 1e-4f) {
 				vo.active = false;
@@ -627,6 +649,7 @@ struct Engine {
 	housefx::VocBp ana[kMaxBands][2];
 	housefx::VocBp syn[2][kMaxBands][2];
 	float envMod[kMaxBands] = {}, envCar[2][kMaxBands] = {}, hz[kMaxBands] = {};
+	bool carRest = false;  // (corr3) no carrier and its filters rung out: the synthesis is not run
 	int bands = 16;
 	float atBands = -1.f, atShift = -99.f, atWidth = -1.f;
 	float up = 0.f, down = 0.f, carUp = 0.f, carDown = 0.f;
@@ -672,6 +695,11 @@ struct Engine {
 		return n > 0 ? d.words[p][((k % n) + n) % n] : 0;
 	}
 	void sayNext(bool same) {
+		if (gest & (vox::SG_AAH | vox::SG_OOH)) {  // (corr3) a key played under the pad: its vowel too
+			talker.say(voix::wordIndex((gest & vox::SG_AAH) ? "AAH" : "OOH"));
+			talker.frozen = true;
+			return;
+		}
 		const voix::Dictionary& d = voix::Dictionary::get();
 		talker.say(wordOf(words.next(d.wordCount[iv(P_PHRASE)], same)));
 		talker.frozen = false;
@@ -872,6 +900,23 @@ struct Engine {
 		}
 		else
 			carFeed.read(car, cl, cr);
+		if (cl != 0.f || cr != 0.f)
+			carRest = false;
+		else if (!carRest && slowCount == 16) {
+			float most = 0.f;
+			for (int c = 0; c < 2; c++)
+				for (int b = 0; b < bands; b++)
+					most = most > envCar[c][b] ? most : envCar[c][b];
+			if (most < 1e-15f) {  // far under the last digit of what plays
+				carRest = true;
+				for (int c = 0; c < 2; c++)
+					for (int b = 0; b < kMaxBands; b++) {
+						syn[c][b][0].reset();
+						syn[c][b][1].reset();
+						envCar[c][b] = 0.f;
+					}
+			}
+		}
 		// The talking modulators are the keys' voice: with another carrier, the keys open it.
 		const bool keyed = car != kCarOwn && mod <= kModVowels;
 		gateEnv += (gate > gateEnv ? 0.05f : 0.002f) * (gate - gateEnv);
@@ -889,7 +934,7 @@ struct Engine {
 			float ax = std::fabs(x);
 			if (!hold)
 				envMod[b] += (ax > envMod[b] ? up : down) * (ax - envMod[b]);
-			for (int c = 0; c < 2; c++) {
+			for (int c = 0; c < 2 && !carRest; c++) {
 				float y = syn[c][b][1].process(syn[c][b][0].process(c ? cr : cl));
 				float ay = std::fabs(y);
 				float& e = envCar[c][b];
@@ -898,6 +943,9 @@ struct Engine {
 			}
 		}
 		float sib = clamp01(v[P_SIBIL] + 0.3f * pressNow);
+		// VOWELS never stops talking: its hiss goes with the last key's release (a buzz stayed at -40 dB, clock stopped).
+		if (mod == kModVowels)
+			sib *= clampf(20.f * gateEnv, 0.f, 1.f);
 		float unvoiced = envAll > 1e-4f ? clampf(envHi / envAll * 2.5f, 0.f, 1.f) : 0.f;
 		float hiss = hpNoise.process(white());
 		for (int c = 0; c < 2; c++)
@@ -1014,6 +1062,7 @@ enum Mode { M_SHIFT, M_TUNE };
 struct Voice {
 	int key = -1;
 	float vel = 1.f, phase = 0.f, ratio = 1.f;
+	float fold = 1.f;  // (corr3) TUNE: the octaves brought back, 1 = none
 	ownpoly::Adsr amp;
 };
 
@@ -1074,6 +1123,8 @@ struct Engine {
 	int talkGap = 0, wordAt = -1;
 	vox::Feed feed;
 	bool fedNow = false;  // (v10) From reads a machine that sends something
+	bool talkShot = false;  // (corr3) the word TALK asked for is being said
+	float dryEnv = 0.f;     // (corr3) DRY of the engine's own voice: open with the keys
 	vox::Clock clock;
 	ownpoly::Svf tl, tr;
 	ownpoly::Rng rng;
@@ -1110,8 +1161,10 @@ struct Engine {
 	void gestures(uint8_t m) {
 		uint8_t rise = static_cast<uint8_t>(m & ~gest);
 		gest = m;
-		if (rise & vox::SG_TALK)
+		if (rise & vox::SG_TALK) {
 			nextWord();
+			talkShot = true;
+		}
 		if (rise & (vox::SG_AAH | vox::SG_OOH)) {
 			talker.say(voix::wordIndex((rise & vox::SG_AAH) ? "AAH" : "OOH"));
 			talker.frozen = true;
@@ -1130,6 +1183,7 @@ struct Engine {
 		vm.start(i, velocity, vo.amp.stage != ownpoly::Adsr::OFF);  // (parnote)
 		if (vo.amp.stage == ownpoly::Adsr::OFF)
 			vo.phase = rng.uni();
+		vo.fold = 1.f;
 		vo.key = key;
 		vo.vel = clampf(static_cast<float>(velocity) / 127.f, 0.05f, 1.f);
 		vo.amp.on();
@@ -1186,10 +1240,20 @@ struct Engine {
 			if (tune) {  // the key's pitch over what comes in (the talking voice's own, or the one found)
 				float from = !fedNow ? talker.pitchHz : inHz;  // (v10) nothing on the bus: its own voice
 				target = noteHz(semis) / from;
+				// (corr3) Over two octaves from the voice: brought back by whole octaves
+				// (every key past C5 played C5). The key alone decides (no bend, no
+				// Detune), with a margin, so the octave never moves under a held note.
+				const float only = noteHz(static_cast<float>(vo.key - 60) + oct) / from;
+				if (only > 0.26f && only < 3.9f)
+					vo.fold = 1.f;
+				while (only * vo.fold > 4.3f)
+					vo.fold *= 0.5f;
+				while (only * vo.fold < 0.23f && vo.fold < 256.f)
+					vo.fold *= 2.f;
+				target = clampf(target * vo.fold, 0.2f, 5.f);
 			}
 			else
-				target = ownpoly::fastExp2(semis / 12.f);
-			target = clampf(target, 0.25f, 4.f);
+				target = clampf(ownpoly::fastExp2(semis / 12.f), 0.25f, 4.f);
 			vo.ratio += ((gest & vox::SG_ROBOT) ? 1.f : glideC) * (target - vo.ratio);
 		}
 	}
@@ -1204,12 +1268,13 @@ struct Engine {
 			voiced = false;
 			return;
 		}
+		float line[kDetN];  // (corr3) the oldest first: no remainder at each turn
+		for (int i = 0; i < kDetN; i++)
+			line[i] = dec[(decW + i) % kDetN];
 		for (int L = kLagMin; L <= kLagMax; L++) {
 			float s = 0.f;
-			for (int i = 0; i < kDetN - kLagMax; i += 2) {
-				int a = (decW + i) % kDetN, b = (decW + i + L) % kDetN;
-				s += std::fabs(dec[a] - dec[b]);
-			}
+			for (int i = 0; i < kDetN - kLagMax; i += 2)
+				s += std::fabs(line[i] - line[i + L]);
 			if (s < best) {
 				best = s;
 				lag = L;
@@ -1243,7 +1308,10 @@ struct Engine {
 		// a set). The screen still says NO SIGNL.
 		const int fromAsked = iv(P_FROM);
 		float fa = 0.f, fb = 0.f;
-		fedNow = fromAsked != 0 && feed.read(fromAsked, fa, fb);
+		const bool frozen = (gest & vox::SG_FREEZE) != 0;
+		const bool fed = fromAsked != 0 && feed.read(fromAsked, fa, fb);
+		if (!frozen)  // (corr3) FREEZE holds what came in, so its pitch too
+			fedNow = fed;
 		const int from = fedNow ? fromAsked : 0;
 		float x = 0.f;
 		if (from == 0) {
@@ -1263,12 +1331,11 @@ struct Engine {
 			x = 0.5f * (fa + fb) * inGain;
 		}
 		inLevel += 0.001f * (std::fabs(x) - inLevel);
-		const bool frozen = (gest & vox::SG_FREEZE) != 0;
 		if (!frozen) {
 			ring[static_cast<size_t>(w)] = x;
 			w = (w + 1) & (kRing - 1);
 		}
-		if (from != 0 && iv(P_MODE) == M_TUNE) {
+		if (from != 0 && !frozen && iv(P_MODE) == M_TUNE) {
 			decAcc += x;
 			if (++decCount >= kDec) {
 				dec[decW] = decAcc / kDec;
@@ -1284,7 +1351,8 @@ struct Engine {
 		// The voices: two taps of the line a voice, sweeping in opposite phase.
 		const float W = winSamples;
 		const float spread = clamp01(v[P_SPREAD] + 0.3f * pressNow);
-		float sl = 0.f, sr2 = 0.f;
+		const float still = frozen ? 0.f : 1.f;  // (corr3) FREEZE: the line stands still, the tap alone moves
+		float sl = 0.f, sr2 = 0.f, keys = 0.f;
 		for (int i = 0; i < kVoices; i++) {
 			Voice& vo = voice[i];
 			if (vo.amp.stage == ownpoly::Adsr::OFF)
@@ -1294,7 +1362,8 @@ struct Engine {
 				alloc.held[i] = false;
 				continue;
 			}
-			vo.phase += (1.f - vo.ratio) / W;
+			keys = e > keys ? e : keys;
+			vo.phase += (still - vo.ratio) / W;
 			vo.phase -= std::floor(vo.phase);
 			float p1 = vo.phase, p2 = vo.phase + 0.5f;
 			p2 -= std::floor(p2);
@@ -1310,6 +1379,12 @@ struct Engine {
 			sr2 += y * g * (1.f + 0.5f * pan);
 		}
 		float dry = clamp01(v[P_DRY]);
+		// (corr3) Its own phrase loops for ever: DRY lets it by with the keys, and
+		// under AAH, OOH and TALK. A machine of From goes by as it comes.
+		talkShot = talkShot && talker.busy();
+		dryEnv += 0.005f * ((talkShot || (gest & (vox::SG_AAH | vox::SG_OOH)) ? 1.f : keys) - dryEnv);
+		if (from == 0)
+			dry *= dryEnv;
 		sl = 0.32f * (sl + dry * x);
 		sr2 = 0.32f * (sr2 + dry * x);
 		tl.step(sl, tg, 1.4f);
@@ -1363,7 +1438,10 @@ struct Engine {
 }  // namespace srcvox
 
 namespace canopee {
-using SpeakHost = GestHost<srcvox::speak::Engine>;
+struct SpeakHost : GestHost<srcvox::speak::Engine> {
+	explicit SpeakHost(int id) : GestHost<srcvox::speak::Engine>(id) {}
+	void hush(bool all) override { e.hush(all); }
+};
 using VocoderHost = GestHost<srcvox::vocod::Engine>;
 using HarmoHost = GestHost<srcvox::harmo::Engine>;
 inline std::unique_ptr<Host> makeSpeakHost(int id) { return std::make_unique<SpeakHost>(id); }

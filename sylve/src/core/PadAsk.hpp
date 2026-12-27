@@ -12,6 +12,13 @@ struct PadAsk {
 	bool notes = false;    // its page of notes, if it shows another one
 	push::PushEvent e;     // None: only the two above
 };
+/// The pads of a machine as a keyboard in the scale (Instrument::appNotes), for the notes
+/// of a MIDI keyboard played as they are (push::PushEvent::note).
+struct NoteGrid {
+	int low = 0;     // the MIDI note of the lowest pad, the tonic not added
+	int rows = 0;    // rows of pads from the lowest, 0 = none
+	int across = 3;  // steps of the scale from a row to the next
+};
 /// Audio thread: the next one due at `frame`, false = none (app/host/Keys.cpp).
 bool nextPad(int64_t frame, PadAsk& out);
 }  // namespace appcore

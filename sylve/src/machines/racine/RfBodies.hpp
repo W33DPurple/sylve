@@ -30,6 +30,7 @@
 //             hit, so that it rolls between the notes. TONE 1 Punch, TONE 2
 //             Rumble (its level).
 // Figures marked (est.) are judgement.
+#include "../../core/FastMath.hpp"  // KeptExp2
 #include "../virus/Osc.hpp"
 #include "../wasp/Voice.hpp"
 
@@ -107,6 +108,7 @@ struct VirusSource {
 	/// oscillator 2; `semi2` its semitones, `detune` 0..1 (up to 30 cents, the
 	/// square of the knob), `sync`, `fm` 0..1 (FM AMOUNT, from oscillator 1's
 	/// positive triangle), `punchAmt` 0..1, `wave` the wave of the left of SHAPE.
+	core::fast::KeptExp2 inter2;  // (relecture) oscillator 2's interval
 	float process(float hz, float tone, float mix, float semi2, float detune, bool sync, float fm, float punchAmt, int wave) {
 		float sh = 127.f * rf::clamp01(tone);
 		if (sh != shapeAt || wave != waveAt) {
@@ -120,7 +122,7 @@ struct VirusSource {
 		float y = o1;
 		if (mix > 0.001f) {
 			float cents = 30.f * detune * detune;
-			float dt2 = dt1 * std::exp2(semi2 / 12.f + cents / 1200.f);
+			float dt2 = dt1 * inter2(semi2 / 12.f + cents / 1200.f);
 			if (fm > 0.001f)
 				dt2 *= 1.f + virusb::fmDepth(127.f * fm) * 0.5f * (virusb::triAt(osc[0].phase) + 1.f);
 			dt2 = std::fmin(dt2, 0.45f);

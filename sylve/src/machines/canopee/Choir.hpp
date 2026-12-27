@@ -165,6 +165,7 @@ struct Engine {
 	float fNow[4] = {700.f, 1200.f, 2600.f, 3300.f}, aNow[4] = {1.f, 0.5f, 0.4f, 0.1f};
 	float vowelGain = 1.f;  // the vowels brought nearer one level (an O is louder than an I)
 	int mouthCount = 0;
+	float keptAt = -1.f, keptDec = -1.f, keptRel = -1.f, keptSr = 0.f, keptA = 0.f, keptD = 0.f, keptR = 0.f;  // (corr3) the exp() of process(), made again when a setting moves
 	float motPhase = 0.f;
 	float vowelNow = 0.f;   // where the vowel is (0..1), for the display
 	float sung = -1.f;      // the vowel CHANT sings, -1 = none (set by the host)
@@ -172,6 +173,7 @@ struct Engine {
 	// (2026-12-25) TALKBOX, CHOPS
 	float say = 1.f;          // 1 at a note's start, falling: how far the syllable has gone
 	int said = 0;             // the syllables said since the first
+	int sinceSaid = 1 << 20;  // (corr3) samples since the last one, by 16
 	int syllable = 0;
 	float burst = 0.f;        // the consonant, dying
 	housefx::VocBp spit;
@@ -182,6 +184,16 @@ struct Engine {
 	int type() const { return static_cast<int>(clampf(std::round(v[P_TYPE]), 0.f, 2.f)); }
 	/// A syllable starts (a note, a chop).
 	void speak(float vel) {
+		// (corr3) CHOPS: one mouth for the chord. Its other notes, struck or cut within a
+		// quarter of the chop, say nothing more (four notes said two syllables out of eight).
+		if (type() == TY_CHOPS) {
+			int held = 0;
+			for (const Note& o : note)
+				held += o.gate ? 1 : 0;
+			if (held > 1 && static_cast<float>(sinceSaid) * 2.f * std::pow(8.f, clampf(v[P_MOT_RATE], 0.f, 1.f)) < 0.25f * sr)
+				return;
+			sinceSaid = 0;
+		}
 		const int walk = v[P_MOTION] > 0.02f ? said : 0;
 		syllable = (static_cast<int>(clampf(v[P_VOWEL], 0.f, 0.999f) * 8.f) + walk) & 7;
 		said++;
@@ -312,8 +324,9 @@ struct Engine {
 			fNow[n] += glide * (hz - fNow[n]);
 			aNow[n] += glide * (amp - aNow[n]);
 			float q = clampf(fNow[n] / (bw * (1.f + 0.3f * shift)) * sharp, 0.8f, 40.f);
-			for (int c = 0; c < 2; c++)
-				mouth[c][n].set(fNow[n], q, sr);
+			mouth[0][n].set(fNow[n], q, sr);
+			// (corr3) the right side: the same filter, its own state
+			mouth[1][n].k = mouth[0][n].k, mouth[1][n].a1 = mouth[0][n].a1, mouth[1][n].a2 = mouth[0][n].a2, mouth[1][n].a3 = mouth[0][n].a3;
 			// What this formant lets through of a glottis falling 12 dB an octave.
 			loud += aNow[n] * aNow[n] * (fNow[n] / q) / (fNow[n] * fNow[n]);
 		}
@@ -328,16 +341,24 @@ struct Engine {
 		bool slow = false;  // the pitches and the vibratos: every 16 samples
 		if (--mouthCount <= 0) {
 			mouthCount = 16;
+			sinceSaid += sinceSaid < (1 << 20) ? 16 : 0;
 			shapeMouth();
 			slow = true;
 		}
 		const int ty = type();
-		const float chopHz = 2.f * std::pow(8.f, clampf(v[P_MOT_RATE], 0.f, 1.f)), cut = ty == TY_CHOPS ? clampf(1.5f * v[P_MOTION], 0.f, 1.f) : 0.f;
+		const float cut = ty == TY_CHOPS ? clampf(1.5f * v[P_MOTION], 0.f, 1.f) : 0.f;
+		const float chopHz = cut > 0.f ? 2.f * std::pow(8.f, clampf(v[P_MOT_RATE], 0.f, 1.f)) : 0.f;  // (corr3) CHOPS alone reads it
 		int nv = voices();
 		float att = 0.003f + 1.5f * v[P_ATTACK] * v[P_ATTACK];
 		float dec = 0.02f + 2.f * v[P_DECAY] * v[P_DECAY];
 		float rel = 0.01f + 3.f * v[P_RELEASE] * v[P_RELEASE];
-		float aC = 1.f - std::exp(-1.f / (att * sr)), dC = 1.f - std::exp(-1.f / (dec * sr)), rC = 1.f - std::exp(-1.f / (rel * sr));
+		if (att != keptAt || dec != keptDec || rel != keptRel || sr != keptSr) {
+			keptAt = att, keptDec = dec, keptRel = rel, keptSr = sr;
+			keptA = std::exp(-1.f / (att * sr));
+			keptD = std::exp(-1.f / (dec * sr));
+			keptR = std::exp(-1.f / (rel * sr));
+		}
+		float aC = 1.f - keptA, dC = 1.f - keptD, rC = 1.f - keptR;
 		float sus = clampf(v[P_SUSTAIN], 0.f, 1.f);
 		float vibDepth = 0.012f * clampf(v[P_VIBRATO], 0.f, 1.f);  // up to +/- 20 cents
 		float vibHz = 3.5f + 3.5f * clampf(v[P_VIB_RATE], 0.f, 1.f);

@@ -103,9 +103,9 @@ struct InsertFx {
 /// Seconds of nothing in and nothing out before it may sleep: what a memory may still say.
 inline float idleSeconds(int p) {
 	switch (p) {
-		case P_VARICLK: return 6.f;   // 1.35 s of cells at a quarter of the clock
+		case P_VARICLK: return 11.f;  // 2.7 s of cells at a quarter of the clock
 		case P_SPECDLY: return 2.4f;
-		case P_TIMEBEND: return 5.f;
+		case P_TIMEBEND: return 10.f;
 		case P_FLYBY: return 1.2f;
 		case P_DISPERSE: return 0.8f;
 		case P_FORMANT: case P_SUBWOOF: return 0.4f;
@@ -197,7 +197,7 @@ inline bool valueText(int p, int k, float v, char* out, size_t size) {
 	  {"SPREAD", "SPREAD", 0.0f, 0, nullptr}, \
 	  {"FEED", "FEED", 0.0f, 0, nullptr}}, \
 	 {0, 1, 2, 3, 5}}, \
-	{"SPECDLY", "SPECDLY", "An echo for each band, on the tempo (a chord comes back as a line that climbs, falls, scatters)", IFAM_DELAYS, 6, {{"TIME", "TIME", 10.0f, ins28::kDivs, ins28::kLabelsDiv}, \
+	{"SPECDLY", "SPECDLY", "An echo for each band, on the tempo (a chord comes back as a line that climbs, falls, scatters)", IFAM_DELAYS, 6, {{"TIME", "TIME", 10.0f, ins28::kDivs, ins28::kLabelsSpecTime}, \
 	  {"SHAPE", "SHAPE", 0.0f, 5, ins28::kLabelsSpecShape}, \
 	  {"SPREAD", "SPREAD", 0.85f, 0, nullptr}, \
 	  {"REPEATS", "REPEATS", 0.4f, 0, nullptr}, \

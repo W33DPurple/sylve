@@ -1,0 +1,36 @@
+#! duree 120
+# CANOPÉE, moteur WINDS : un accord tenu en POLY, Play mis sur LEGATO, une note de plus, tout lâché : silence.
+accueil 0
+bulle 0
+neuve
+haut Canopee
+onglet 1 1
+jusqua 3 Winds
+attendre 300
+onglet 8 1
+jusqua 8 POLY
+ecran winds
+Note
+son
++pad 1 1
++pad 1 3
++pad 1 5
+attendre 600
+son
+attendu son Canopee -45 10
+onglet 8 1
+jusqua 8 LEGATO
+ecran legato
++pad 2 1
+attendre 400
+-pad 2 1
+-pad 1 1
+-pad 1 3
+-pad 1 5
+Note
+attendre 8000
+dire VERDICT
+son
+attendre 1000
+son
+attendu son Canopee -130 -70

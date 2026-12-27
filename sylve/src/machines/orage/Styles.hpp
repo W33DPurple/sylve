@@ -246,15 +246,23 @@ inline bool taken(const Move* mv, int m, int fx) {
 /// (lot 1212 styles) `liberty` (core/Liberty.hpp): 0 = the style's, to the
 /// bit; higher, another effect at a move, its place and depth pulled; FREE
 /// draws every effect among all and takes at least 50 %.
-inline void plan(int st, uint32_t seed, Plan& out, int& bars, bool& land, float liberty = 0.f) {
+/// `perBar`, `beat`: the sixteenths of a bar and of a beat of the rack's meter (4/4: as
+/// before, to the bit); elsewhere the moves begin and end on its beats.
+inline void plan(int st, uint32_t seed, Plan& out, int& bars, bool& land, float liberty = 0.f, int perBar = 16, int beat = 4) {
+	if (perBar < 1)
+		perBar = 16;
+	if (beat < 1 || perBar % beat)  // 7/8: its eighths
+		beat = 2;
+	const bool square = perBar == 16;
 	core::Liberty L(core::libertyDose(liberty, st == TS_FREE), seed ^ 0x0A6Eu);
 	const Recipe& r = recipe(st);
 	Dice d(seed ^ (static_cast<uint32_t>(st) * 0x9E37u));
 	bars = r.bars[d.below(2)];
 	land = r.land;
 	out = Plan();
-	out.steps = bars * 16;
+	out.steps = bars * perBar < Plan::kMaxSteps ? bars * perBar : Plan::kMaxSteps;
 	const int n = out.steps;
+	auto onBeat = [&](float at) { return square ? static_cast<int>(at + 0.5f) : static_cast<int>(at / static_cast<float>(beat) + 0.5f) * beat; };
 	// (lot 2512, machines) Two draws in five of a style were the same four moves: now one in two
 	// borrows one or two of them from a neighbour (dice of its own: the other half is as before).
 	Move moves[kMoves];
@@ -277,13 +285,15 @@ inline void plan(int st, uint32_t seed, Plan& out, int& bars, bool& land, float 
 			fx = L.below(kEffects - kPerFamily);
 		fx = L.pick(fx, kEffects - kPerFamily);  // (lot 1212 styles) LIBERTE: another one (never a cut: a silence of bars)
 		// When it comes in: a beat sooner or later (never past the end, never before the start).
-		int jitter = mv.from > 0.f && mv.from < 0.9f ? (d.below(3) - 1) * 4 : 0;
+		int jitter = mv.from > 0.f && mv.from < 0.9f ? (d.below(3) - 1) * (square ? 4 : beat) : 0;
 		// (lot 0812B basse) A riser starts on its bar (the dice drawn as before):
 		// a beat off, it rose beside the bar line, and it lands on the slot's end.
 		if (familyOf(fx) == F_RISER)
 			jitter = 0;
-		int a = static_cast<int>(mv.from * static_cast<float>(n) + 0.5f) + jitter;
-		int b = static_cast<int>(mv.to * static_cast<float>(n) + 0.5f);
+		int a = onBeat(mv.from * static_cast<float>(n)) + jitter;
+		int b = onBeat(mv.to * static_cast<float>(n));
+		if (!square && b <= a)
+			b = a + beat;
 		a = a < 0 ? 0 : (a > n - 1 ? n - 1 : a);
 		b = b <= a ? a + 1 : (b > n ? n : b);
 		float depth = 0.8f + 0.2f * d.unit();

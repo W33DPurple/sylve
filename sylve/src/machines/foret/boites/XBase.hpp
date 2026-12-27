@@ -40,6 +40,7 @@
 		pos = 0;
 		s[0] = 1.f;
 		s[1] = 0.f;
+		next = -1;  // the metals: the word read last
 		if (kind == XB_RV)
 			e[0] = e[1] = 0.f, e[2] = 1.f;
 	}
@@ -108,7 +109,13 @@
 				pos += jump;
 				// Backwards the sample is read from its end; its numbers only have to run down.
 				const int word = pos - pos % static_cast<int>(w[4]);
-				s[1] = xbAt(kind == XB_RV ? 400000 - (word % 400000) : word, w[1]);
+				const int at = kind == XB_RV ? 400000 - (word % 400000) : word;
+				if (at != next || p[2] != w[5] || w[1] != w[6]) {  // (relecture) CRUSH: the same word w[4] times
+					next = at;
+					w[5] = p[2];
+					w[6] = w[1];
+					s[1] = xbAt(at, w[1]);
+				}
 			}
 			f[0].run(s[1]);
 			y = 0.9f * f[0].hp;

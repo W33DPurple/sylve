@@ -228,6 +228,12 @@ struct BrumeSky : widget::Widget {
 		textCache.painter = [this](const DrawArgs& a) { paintPart(a, 1); };
 	}
 	void step() override {
+		// (corr3) Hidden (Sylve shows one machine): the sky waits, the image is made again when it is back.
+		const widget::Widget* shown = this;
+		while (shown && shown->visible)
+			shown = shown->parent;
+		if (shown)
+			return;
 		// (2026-11-20, perf GPU) the mist moves while a layer sounds; all silent,
 		// it stands still (it drifted at 30 images a second, sound or not).
 		bool heard = !module;
@@ -409,8 +415,9 @@ struct BrumeSide : widget::Widget {
 		if (module) {
 			const pushbrume::Surface::Shown& s = module->surface_->front();
 			g.addInt(s.current), g.addInt(s.queued), g.addInt(s.used), g.addFloat(s.breath);
+			if (s.queued >= 0)  // (corr3) only a scene that waits blinks
+				g.addBlink(system::getTime(), 0.5);
 		}
-		g.addBlink(system::getTime(), 0.5);
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
 		widget::Widget::step();
@@ -579,7 +586,7 @@ facade::EditorConfig brumeEditor(Brume* module, bool friche = false) {
 				return;
 			}
 			const brume::NativeDef& d = t.defs[i];
-			float x = ref >= pushbrume::kEditNative ? v : d.min + v * (d.max - d.min);  // a macro: 0..1 of its travel
+			float x = ref >= pushbrume::kEditNative ? v : brume::nativeAt(d, v);  // a macro: 0..1 of its travel
 			pushbrume::Surface::formatValue(d.kind, d.steps, d.min, d.max, x, out, size);
 			return;
 		}
@@ -725,7 +732,7 @@ const facade::Help kBrumeHelp = {
 		"Respnse, Trapez. Saved, in the atmospheres and the Undo.",
 		"Clip = TIME: row 8 the voyage steps, row 7 the atmosphere of a step, row 6 the modulators, row 5 their targets, rows 4-1 the field; "
 		"the row above the pads = the eight tabs of Device (VOYAGE = Shift + Clip, FREEZE = Repeat). Track = the console: row 1 mute, row 2 solo, rows 3-8 level. Device = SOURCE (engine, macros, its controls), FILTER, AMP, "
-		"FX (Space, Reverb, Echo, Duck, Own Rvb, Own Echo, the doses; 2/5 INSERT, 3/5 INSERT 2, 4/5 LAYER INSERT, 5/5), MOD, SEQ (the voyage; 3/3 GEN), MACHINE, + SPACE (reverb, echo; 2/3 Detail, 3/3 Absorb, Freeze).",
+		"FX (Space, Reverb, Echo, Duck, Own Rvb, Own Echo, the doses; then INSERT, INSERT 2, LAYER INSERT, LAYER INSERT 2, SENDS, SEND/DUCK), MOD, SEQ (the voyage; GEN; CLIP), MACHINE, + SPACE (reverb, echo; then Detail, Absorb and Freeze, PULSE).",
 		"Scene buttons: the 32 atmospheres (A1-D8: the buttons = the rack's page shown). Tap: on the next bar, then the morph. Shift + tap: now. Hold: store (empty, or the one that plays). Delete + tap: clear. "
 		"Duplicate + tap: copy. Undo takes a recall back (sixteen levels, Shift + Undo = redo). User = the atmosphere into your bank.",
 		"Accent = ABSORB (held + encoder 1 = its source: the jacks, a slot of the Push, a layer; the display says when nothing comes), "
@@ -735,12 +742,12 @@ const facade::Help kBrumeHelp = {
 		"DUB DARK DAWN CHOIR RISE; Shift + New + Right = page 2: PSYCHILL AMBIENT DOWNTMPO GOA FULL-ON TRIBE DARKPSY HI-TECH; "
 		"Right again = page 3, the hard ones: TEKNO HARDTEK HRDTECHN HARDCORE, dark beds over the rolling tail, driven), of row 2 = one kind of MUTATE (HARMONY = a new chord, LAYERS, VOYAGE, MOTION, SPACE).",
 		"Clip: a step of the voyage held + an encoder (a Device tab, or the layer's eight) = that control locked on the step; Delete too = "
-		"unlocked; Delete + a step = its locks off. FX 4/5 LAYER INSERT: an insert on the selected layer (FX 1/5: the doses). MACHINE 8: AUTO STORE.",
+		"unlocked; Delete + a step = its locks off. FX > LAYER INSERT: an insert on the selected layer (FX, its first page: the doses). MACHINE 8: AUTO STORE.",
 		facade::kEditorHelp,
 		"BRUME's editor: the selector 1-8 = the layer it shows (its own: the Push's selection does not move). SOURCE is as long as "
 		"the engine of the layer shown (1 its setup, 2 its eight macros, then its controls), named as on the display. The bar = UNDO, "
-		"REDO, NOTES (the pads of the layer's column: a click = it sounds and stays, again = it fades), NEW, CLEAR, SOLO, ABSORB, FREEZE, "
-		"TAPE, VOYAGE, PEDAL, ATMOS, SOUND, USER (save, load); SOURCE adds SOUND NOTES NEW, AMP SOLO CLEAR NOTES PEDAL, MOD TARGETS "
+		"REDO, NOTES (the pads of the layer's column: a click = it sounds and stays, again = it fades), MUTATE, ANCHOR, GEN, CLEAR, SOLO, ABSORB, FREEZE, "
+		"TAPE, VOYAGE, PEDAL, ATMOS, SOUND, USER (save, load); SOURCE adds SOUND NOTES CHORD, AMP SOLO CLEAR NOTES PEDAL, MOD TARGETS "
 		"(what the modulator moves, ALL layers), SEQ VOYAGE, + SPACE ABSORB FREEZE TAPE. The scenes at the top right: click = next bar, "
 		"Shift + click = now, held = store (if empty, or it plays), right click = go, store, copy, clear.",
 		facade::kModHelp,
@@ -892,7 +899,7 @@ struct BrumeWidget : ModuleWidget {
 				return;
 			std::string err;
 			if (!m->loadGrains(path, err))
-				osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, string::f("Grains : %s", err.c_str()).c_str());
+				osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, string::f("Grains: %s", err.c_str()).c_str());
 			std::free(path);
 		}));
 		if (m->surface_->engine.grains.held)

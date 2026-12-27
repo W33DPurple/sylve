@@ -33,7 +33,12 @@
 
 using namespace push;
 
+#ifdef PUSHRACK_APP
+struct Liane : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(*surface_, readPanel(), writePanel(), param - allIndex(param))
+#else
 struct Liane : Instrument {
+#endif
 	enum ParamId {
 		ENUMS(PANEL_PARAM, liane::P_COUNT_V1),
 		ENUMS(MODAMT_PARAM, core::kModIns),
@@ -77,6 +82,13 @@ struct Liane : Instrument {
 	std::atomic<int> askPad{-1};     // the panel: a click on a step or a name = the pad row * 8 + col, a tap
 
 	/// The Rack param of LIANE's control `i` (liane::Param).
+	/// The control a Rack param is, -1 none.
+	static int allIndex(int param) {
+		int i = 0;
+		while (i < liane::P_COUNT && rackParam(i) != param)
+			i++;
+		return i < liane::P_COUNT ? i : -1;
+	}
 	static int rackParam(int i) {
 		return i < liane::P_COUNT_V1 ? PANEL_PARAM + i
 		     : i < liane::P_COUNT_V2 ? BRASS_PARAM + (i - liane::P_COUNT_V1)
@@ -170,6 +182,7 @@ struct Liane : Instrument {
 	int ownDevicePageShown() const override { return surface_->devPage; }
 	void ownDevicePage(int page) override { surface_->devicePage(page); }
 	const core::TabSet* deviceTabs() const override { return &pushliane::kTabs; }
+	const char* subPageNames(int tab) const override { return tab == core::TAB_AMPLI ? "AMPENV|FLTBRS" : nullptr; }  // (lot 7)
 	int sendDuckPage() const override { return pushliane::kTabs.page(core::TAB_FX, pushliane::kFxSendDuck); }  // (corrlis)
 	bool surfaceLegend(bool shiftLayer) const override {
 		core::Legend l;
@@ -313,7 +326,25 @@ struct Liane : Instrument {
 		if (seed)
 			surface_->genSeed = seed;
 		const int own = surface_->genStyle >= 0 ? surface_->genStyle : liane::GS_POLY;
-		surface_->genPress(style >= 0 && style < liane::GS_COUNT ? style : own);
+		surface_->genAsk(style >= 0 && style < liane::GS_COUNT ? style : own);  // (corr3) on the bar line while it runs, as New
+		writePanel();
+	}
+	void rackMutate(uint32_t seed, int kind, float amount, const char* label) override {
+		(void) kind;
+		(void) amount;
+		(void) label;
+		readPanel();
+		if (seed)
+			surface_->genSeed = seed;
+		surface_->mutateAsk();
+		writePanel();
+	}
+	void rackAnchor(const char* label) override {
+		const uint32_t stamp = undoStamp();
+		(void) label;
+		readPanel();
+		surface_->anchorPress();
+		rackIdleIfNoKeep(stamp);  // no anchor: idle (the rack's Undo leaves it)
 		writePanel();
 	}
 	bool rackIntoHas() const override { return true; }
@@ -526,12 +557,11 @@ struct Liane : Instrument {
 		for (int t = 0; t < TG_COUNT; t++) {
 			if (!targetLinked(t))
 				continue;
-			Instrument* inst = ref_[t] ? reg.resolve(ref_[t]) : nullptr;
 			core::NoteFrame f;
 			int newest = -1;
 			uint32_t newestOrder = 0;
 			for (int l = 0; l < kLanes; l++) {
-				if (static_cast<int>(std::lround(v[laneParam(l, LP_TARGET)])) != t || v[laneParam(l, LP_MUTE)] > 0.5f)
+				if (!aimsAt(v, l, t) || v[laneParam(l, LP_MUTE)] > 0.5f)
 					continue;
 				const pushliane::LaneOut& o = s.lane[l];
 				if (f.channels < core::kLinkVoices) {
@@ -544,6 +574,7 @@ struct Liane : Instrument {
 				if (o.gate() && (newest < 0 || o.order > newestOrder))
 					newest = f.channels - 1, newestOrder = o.order;
 			}
+			Instrument* inst = ref_[t] && (f.channels > 0 || linked_[t]) ? reg.resolve(ref_[t]) : nullptr;  // nobody aims there: not asked
 			bool wants = inst && f.channels > 0 && s.running;
 			if (wants && inst->linkVoices() == 1 && f.channels > 1) {
 				// A mono synth: the newest note that sounds (else the first channel).
@@ -594,20 +625,20 @@ struct Liane : Instrument {
 	/// What the panel asked for (the UI thread), on the audio thread.
 	void takePanelAsks() {
 		pushliane::Surface& s = *surface_;
-		int a = askAction.exchange(-1, std::memory_order_acq_rel);
+		int a = askAction.load(std::memory_order_relaxed) < 0 ? -1 : askAction.exchange(-1, std::memory_order_acq_rel);  // (corr3) read first
 		if (a >= pushliane::PA_GEN && a < pushliane::PA_GEN + liane::GS_COUNT)
-			s.genPress(a - pushliane::PA_GEN);
+			s.genAsk(a - pushliane::PA_GEN);  // (corr3) on the bar line while it runs, as New
 		else if (a == pushliane::PA_MUTATE)
-			s.mutatePress();
+			s.mutateAsk();
 		else if (a == pushliane::PA_USER_SAVE)
 			s.userSaveAsked = true;
-		int pad = askPad.exchange(-1, std::memory_order_acq_rel);
+		int pad = askPad.load(std::memory_order_relaxed) < 0 ? -1 : askPad.exchange(-1, std::memory_order_acq_rel);  // (corr3) read first
 		if (pad >= 0 && pad < push::kPadRows * push::kPadCols) {
 			readPanel();
 			s.onEvent(PushEvent::padDown(pad / 8, pad % 8, 100));
 			s.onEvent(PushEvent::padUp(pad / 8, pad % 8));
 		}
-		int sc = askScene.exchange(-1, std::memory_order_acq_rel);
+		int sc = askScene.load(std::memory_order_relaxed) < 0 ? -1 : askScene.exchange(-1, std::memory_order_acq_rel);  // (corr3) read first
 		if (sc >= 100 && sc < 100 + liane::kScenes)
 			s.holdScene(sc - 100);  // (2026-12-01) not over another filled scene
 		else if (sc >= 0 && sc < liane::kScenes)
@@ -708,6 +739,8 @@ struct Liane : Instrument {
 			sc = liane::Scene();
 		s.sceneNow = s.queued = -1;
 		s.genBar.cancel();  // (corr 2212)
+		s.anchored = false;
+		s.rateLoan = liane::GenRateLoan();
 		s.sceneChain.clear();
 		s.liveSet.a.clear();
 		s.liveSet.learning = -1;
@@ -738,6 +771,36 @@ struct Liane : Instrument {
 	}
 
 	// --- the patch -------------------------------------------------------------------------
+	static json_t* loanToJson(const liane::GenRateLoan& g) {
+		json_t* a = json_array();
+		if (!g.any())
+			return a;
+		json_array_append_new(a, json_integer(g.hand));
+		json_array_append_new(a, json_integer(g.wrote));
+		for (int l = 0; l < liane::kLanes; l++) {
+			json_array_append_new(a, json_integer(g.shift[l]));
+			json_array_append_new(a, json_integer(g.shiftWrote[l]));
+			json_array_append_new(a, json_integer(g.sub[l] ? 1 : 0));
+		}
+		return a;
+	}
+	static liane::GenRateLoan loanFromJson(json_t* a) {
+		liane::GenRateLoan g;
+		if (!json_is_array(a) || json_array_size(a) < 2 + 3 * static_cast<size_t>(liane::kLanes))
+			return g;
+		auto at = [a](int i, int hi) {
+			const int n = static_cast<int>(json_integer_value(json_array_get(a, i)));
+			return n < -1 ? -1 : (n > hi ? hi : n);
+		};
+		g.hand = at(0, liane::RT_COUNT - 1);
+		g.wrote = at(1, liane::RT_COUNT - 1);
+		for (int l = 0; l < liane::kLanes; l++) {
+			g.shift[l] = at(2 + 3 * l, liane::kDivMax - 1);
+			g.shiftWrote[l] = at(3 + 3 * l, liane::kDivMax - 1);
+			g.sub[l] = at(4 + 3 * l, 1) > 0;
+		}
+		return g;
+	}
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "voice", voiceToJson());
@@ -798,6 +861,18 @@ struct Liane : Instrument {
 				json_object_set_new(rootJ, "sceneLocks", sl);
 			}
 		}
+		{  // what the GEN lent (RATE, SHIFT, SUB): what plays, then each pattern; none: no key
+			bool any = surface_->rateLoan.any();
+			for (int i = 0; i < liane::kScenes; i++)
+				any = any || surface_->scene[i].loan.any();
+			if (any) {
+				json_t* loans = json_array();
+				json_array_append_new(loans, loanToJson(surface_->rateLoan));
+				for (int i = 0; i < liane::kScenes; i++)
+					json_array_append_new(loans, loanToJson(surface_->scene[i].loan));
+				json_object_set_new(rootJ, "genLoan", loans);
+			}
+		}
 		json_t* ed = json_object();
 		json_object_set_new(ed, "follow", json_boolean(surface_->editor.follow.load()));
 		json_object_set_new(ed, "tab", json_integer(surface_->editor.panelTab.load()));
@@ -814,6 +889,20 @@ struct Liane : Instrument {
 		}
 		if (json_t* st = json_object_get(rootJ, "state"))
 			s.load(json_string_value(st));
+		s.anchored = false;
+		{
+			json_t* loans = json_object_get(rootJ, "genLoan");
+			s.rateLoan = loanFromJson(json_array_get(loans, 0));
+			for (int i = 0; i < liane::kScenes; i++)
+				s.scene[i].loan = loanFromJson(json_array_get(loans, 1 + i));
+		}
+		for (int l = 0; l < liane::kLanes; l++) {  // MUSE on eight notes alike: its tune written, as it played
+			if (liane::Lianes::museFirst(s.set.v, l))
+				s.dirty = true;
+			for (int i = 0; i < liane::kScenes; i++)
+				if (s.scene[i].used)
+					liane::Lianes::museFirst(s.scene[i].v, l);
+		}
 		for (int64_t& t : s.lianes.turnOf)
 			t = -1;  // (trous) a set recalled in march: its steps now, not those of before to the end of their turn (up to 2.5 s heard)
 		json_t* chainJ = json_object_get(rootJ, "sceneChain");

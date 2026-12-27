@@ -258,6 +258,8 @@ struct Hit {
 	float xsemis = 0.f;        // (graine3) semitones in any mode (16 LEVELS of pitch)
 	bool hand = false;         // (hiphop) DISC: the hand's own hit (the strip, D.HAND turned)
 	bool slide = false;        // (lot2012 graine3) a step's SLIDE: the pitch glides from the slot's note before
+	float shift = 0.f;         // a step's: its slot's KEY as it was then, set when it is struck (it may wait: MICRO, a roll)
+	bool shifted = false;
 };
 /// (lot2012 graine3) SLIDE's glide at least (the 303's is about 60 ms).
 constexpr float kSlideSeconds = 0.06f;
@@ -309,6 +311,21 @@ struct LockView {
 		return 0.f;
 	}
 };
+/// computeCues() as a hit plays them: START, END, CUT, THRESH as its step locks them.
+inline int hitCues(const SlotBuf& b, const Sound& s, const LockView& lv, int n, double* at, bool onTempo) {
+	for (int i = 0; i < kStepLocks; i++) {
+		const int k = lv.lockK[i];
+		if (k != K_START && k != K_END && k != K_CUT && k != K_THRESH)
+			continue;
+		Sound own = s;
+		own.k[K_START] = lv.knobOf(s, K_START);
+		own.k[K_END] = lv.knobOf(s, K_END);
+		own.k[K_CUT] = lv.knobOf(s, K_CUT);
+		own.k[K_THRESH] = lv.knobOf(s, K_THRESH);
+		return computeCues(b, own, n, at, onTempo);
+	}
+	return computeCues(b, s, n, at, onTempo);
+}
 
 struct Voice {
 	bool on = false;
@@ -321,12 +338,17 @@ struct Voice {
 	float glideCoef = 1.f;
 	float semis = 0.f;
 	float xsemis = 0.f;  // (graine3) Hit::xsemis
+	float sendA = 0.f, sendB = 0.f;  // its sends (a step's lock: one hit thrown in the echo)
+	bool still = false;  // a loop muted: its place goes on, nothing is read
 	// BOUCLE on the tempo
 	bool synced = false, stretch = false;
 	double head = 0.0, headStep = 0.0, len = 0.0;
 	int64_t launchTick = -1;
 	double framesPerTick = 0.0;
 	double startHead = 0.0;
+	bool flip = false;   // REVERSE turned while it plays: 2 ms down, the loop the other way, 2 ms up
+	float turn = 1.f;
+	double launchLate = 0.0;  // Engine::tickLate at the launch
 	int rel[kMaxHits] = {};
 	int nrel = 0;
 	breakcut::Stretch st;
@@ -375,11 +397,21 @@ struct Voice {
 	};
 	/// The head's read: the file, or through the converter's clock (`head` 1 = a loop's seam).
 	void headSample(double at, double step, int head, float& l, float& r);
+	/// The attacks of a loop on the tempo read from its end (0 stays the first).
+	void mirrorHits() {
+		const int n = static_cast<int>(len);
+		for (int a = 1, b = nrel - 1; a <= b; a++, b--) {
+			const int x = n - rel[a], y = n - rel[b];
+			rel[a] = y;
+			rel[b] = x;
+		}
+	}
 	// (graine3) The loop inside the region (L.DIR, L.START, L.XFADE): after the
 	// first pass it goes round [loopA, loopB), forward or back and forth, its
 	// seam crossfaded (equal power) over `xf` frames. Off (`fancy` false) at the
 	// defaults: the loop of before, to the bit.
 	bool fancy = false, ping = false;
+	bool wrapped = false;  // it went past its loop's end once
 	int dir = 1;
 	double loopA = 0.0, loopB = 0.0, xf = 0.0;
 	float loopMod = 0.f;  // (graine3, MOD) START modulated: the loop's start moves (fraction of the region)
@@ -477,6 +509,7 @@ struct SlotFx {
 	bool awake = false;  // it runs: voices, or a tail not yet silent
 	int quiet = 0;       // samples of silence with no voice
 	float l = 0.f, r = 0.f;  // this sample's voices (volts)
+	float sendA = 0.f, sendB = 0.f;  // the sends of its youngest voice, kept for the tail
 	// (graine3, point 12) While what comes in is the same left and right (a mono
 	// file, PAN in the middle), the right chain is the left one's twin: it is not
 	// run, its output is the left's (the same sum, the same state: the sound to the
@@ -538,6 +571,9 @@ struct Engine {
 	int control = 0;         // the control rate: every 16 samples
 	int playingVoices = 0;
 	uint32_t strikes = 0;    // tests
+	uint32_t late = 0;       // the steps struck late since the surface looked, the last one's velocity and pitch, their slots
+	float lateVel = 0.f, lateSemis = 0.f;
+	uint8_t lateSlots = 0;
 	// Rolls: hits waiting their sample.
 	struct Pending {
 		int64_t left = -1;
@@ -651,7 +687,7 @@ struct Engine {
 				y = &v;
 		if (!y || !y->buf || y->buf->frames <= 0)
 			return -1.f;
-		double p = y->synced ? y->from + y->head : y->pos;
+		double p = y->synced ? y->from + (y->reverse ? mirror(y->head, y->len) : y->head) : y->pos;
 		return static_cast<float>(p / y->buf->frames);
 	}
 	/// A hit `delay` samples from now (a roll).
@@ -690,7 +726,8 @@ struct Engine {
 		if (!buf[h.slot] || !buf[h.slot]->ok())
 			return false;
 		const Sound& s = soundAt(kit, h.slot);
-		const SlotBuf* b = pickLayer(h.slot, h.vel, s.step(K_LAYER));  // (graine3) the layer of this hit
+		if (h.shifted)
+			keyShift[h.slot] = h.shift;
 		LockView tmp;
 		tmp.moves = moves.count ? &moves : nullptr;
 		tmp.slot = h.slot;
@@ -698,6 +735,7 @@ struct Engine {
 			tmp.lockK[i] = lockKnown(h.lockK[i]) ? h.lockK[i] : 0xFF;
 			tmp.lockV[i] = h.lockV[i];
 		}
+		const SlotBuf* b = pickLayer(h.slot, h.vel, static_cast<int>(std::lround(tmp.knobOf(s, K_LAYER))));  // (graine3) the layer of this hit
 		const int mode = static_cast<int>(std::lround(tmp.knobOf(s, K_MODE)));
 		const int padMode = static_cast<int>(std::lround(tmp.knobOf(s, K_PADMODE)));
 		const int sync = static_cast<int>(std::lround(tmp.knobOf(s, K_SYNC)));
@@ -765,6 +803,7 @@ struct Engine {
 		v.loop = padMode == PM_LOOP || padMode == PM_TOGGLE || mode == M_LOOP;
 		v.gateLeft = h.gateSamples;
 		v.synced = false;
+		v.still = false;
 		v.stretch = false;
 		v.st.reset();
 		// (moteurs) VOICE: a transwave and a tape are never put on the tempo.
@@ -791,7 +830,7 @@ struct Engine {
 		// The region.
 		if (mode == M_LOOP && onTempo) {
 			// On the tempo: START / END on the sixteenths of the loop's bars.
-			const int n16 = std::max(1, b->bars * 16);
+			const int n16 = std::max(1, b->loopTicks() / 6);
 			int a = static_cast<int>(std::lround(clamp01(v.knobOf(s, K_START)) * n16));
 			int e = static_cast<int>(std::lround(clamp01(v.knobOf(s, K_END)) * n16));
 			if (e <= a) {
@@ -805,15 +844,18 @@ struct Engine {
 			v.synced = true;
 			v.stretch = sync == SY_STRETCH;
 			v.headStep = tempo * fileRate;
-			v.framesPerTick = b->loopFrames / (b->bars * 96.0);
+			v.framesPerTick = b->loopFrames / static_cast<double>(b->loopTicks());
 			v.launchTick = h.launchTick;
+			v.launchLate = h.launchTick >= 0 ? tickLate : 0.0;
 			double start = h.startFrac > 0.0 ? std::floor(clamp01(static_cast<float>(h.startFrac)) * (e - a)) * six : 0.0;
 			if (h.cue >= 0) {  // a cue pad: from that cue of the loop
 				double at[kSlicesMax + 1];
-				int n = computeCues(*b, s, cueCount(s), at, true);
+				int n = hitCues(*b, s, tmp, cueCount(s), at, true);
 				if (h.cue < n)
 					start = std::max(0.0, std::floor((at[h.cue] - v.from) / six + 0.5) * six);
 			}
+			if (v.reverse && start > 0.0)
+				start = v.len - start;  // backwards from there
 			v.startHead = start;
 			v.head = start;
 			v.pos = v.from + v.head;
@@ -830,12 +872,16 @@ struct Engine {
 				v.rel[0] = 0;
 				v.nrel = n + 1;
 			}
+			v.flip = false;
+			v.turn = 1.f;
+			if (v.reverse)
+				v.mirrorHits();
 		}
 		else {
 			double at[kSlicesMax + 1];
 			if (mode == M_SLICE || (mode != M_NOTES && h.cue >= 0)) {
 				int want = mode == M_SLICE ? static_cast<int>(std::lround(v.knobOf(s, K_SLICES))) : cueCount(s);
-				int n = computeCues(*b, s, want, at, false);
+				int n = hitCues(*b, s, tmp, want, at, false);
 				int c = h.cue < 0 ? 0 : (h.cue >= n ? n - 1 : h.cue);
 				v.from = at[c];
 				v.to = mode == M_SLICE ? at[c + 1] : at[n];
@@ -870,6 +916,7 @@ struct Engine {
 			if (h.cue < 0 && v.knobOf(s, K_CUEMODE) > 0.5f && cueAt[h.slot] > v.from && cueAt[h.slot] < v.to - 64.0)
 				v.pos = cueAt[h.slot];
 			v.dir = v.reverse ? -1 : 1;
+			v.wrapped = false;
 			loopShape(v, s);
 		}
 		// The envelope.
@@ -879,7 +926,8 @@ struct Engine {
 		const int hold = static_cast<int>(std::lround(v.knobOf(s, K_HOLD)));
 		v.holdLeft = hold > H_FREE && hold < H_COUNT ? static_cast<int64_t>(kHoldBeats[hold] * 60.f / std::max(20.f, bpm) * sr) : -1;
 		const float dk = v.knobOf(s, K_DECAY);
-		v.decayCoef = decayEndless(dk) ? 1.f : std::exp(std::log(0.001f) / (decaySeconds(dk) * sr));
+		// WHOLE after a HOLD: closed in 30 ms (its level never came down, HOLD did nothing).
+		v.decayCoef = decayEndless(dk) ? (v.holdLeft >= 0 ? std::exp(std::log(0.001f) / (0.03f * sr)) : 1.f) : std::exp(std::log(0.001f) / (decaySeconds(dk) * sr));
 		// The release (gate let go): the decay, at least 20 ms (WHOLE: 30 ms).
 		float rel = decayEndless(dk) ? 0.03f : std::max(0.02f, decaySeconds(dk));
 		v.releaseCoef = std::exp(std::log(0.001f) / (rel * sr));
@@ -913,8 +961,21 @@ struct Engine {
 			}
 		}
 		updateVoice(v, s);
+		// A modulation of START moves where a hit read once starts (loops, grains and the
+		// readings of their own follow it as they play).
+		if (v.mStart != 0.f && !v.synced && !v.loop && !v.grainOn && v.kind != VK_TRANS && v.kind != VK_ELAST && v.kind != VK_DISC)
+			v.pos = std::max(v.from, std::min(v.to - 64.0, v.pos + static_cast<double>(v.mStart) * (v.to - v.from)));
 		strikes++;
 		return true;
+	}
+	/// `straight`: Core's position without the swing nor the GROOVE, in ticks (< 0: unknown).
+	/// The tick comes later (or sooner) than it by tickLate: a loop follows the straight clock.
+	/// Under a sample and a half, none: the whole ticks.
+	double tickLate = 0.0;
+	void tickAt(int64_t tick, double straight) {
+		tickLate = straight >= 0.0 ? straight - static_cast<double>(tick) : 0.0;
+		if (std::fabs(tickLate) < 1.5 * 0.4 * static_cast<double>(bpm) / sr)
+			tickLate = 0.0;
 	}
 	/// BOUCLE on the tempo: at every tick of Core, each loop's head put back
 	/// where the bars say (the drift of a sample, never more).
@@ -923,8 +984,10 @@ struct Engine {
 		for (Voice& v : voice) {
 			if (!v.on || !v.synced || v.launchTick < 0 || tick < v.launchTick)
 				continue;
-			double want = v.startHead + static_cast<double>(tick - v.launchTick) * v.framesPerTick;
+			double want = v.startHead + (static_cast<double>(tick - v.launchTick) + tickLate - v.launchLate) * v.framesPerTick;
 			want = std::fmod(want, v.len);
+			if (want < 0.0)
+				want += v.len;
 			double d = want - v.head;
 			if (d > 0.5 * v.len)
 				d -= v.len;
@@ -938,7 +1001,8 @@ struct Engine {
 	// --- the control rate -----------------------------------------------------------------------
 	/// (graine3) The slot's modulations of voice `v`, one control period on (none at the hit).
 	void modulate(Voice& v, const Sound& s) {
-		const int d1 = s.step(K_L1DEST), d2 = s.step(K_L2DEST), de = s.step(K_MEDEST);
+		auto stepOf = [&](int k) { return static_cast<int>(std::lround(v.knobOf(s, k))); };  // a step may lock them
+		const int d1 = stepOf(K_L1DEST), d2 = stepOf(K_L2DEST), de = stepOf(K_MEDEST);
 		const float pe = v.knobOf(s, K_PEAMT);
 		v.modOn = d1 != MD_OFF || d2 != MD_OFF || de != MD_OFF || std::fabs(pe) > 1e-4f;
 		if (!v.modOn) {
@@ -961,7 +1025,7 @@ struct Engine {
 			v.lfoPh[i] = ph == 0.0 ? 1e-9 : ph;
 			const float x = static_cast<float>(ph);
 			float y;
-			switch (s.step(i ? K_L2SHAPE : K_L1SHAPE)) {
+			switch (stepOf(i ? K_L2SHAPE : K_L1SHAPE)) {
 				case LS_TRI: y = x < 0.5f ? 4.f * x - 1.f : 3.f - 4.f * x; break;
 				case LS_SAW: y = 1.f - 2.f * x; break;
 				case LS_SQUARE: y = x < 0.5f ? 1.f : -1.f; break;
@@ -1050,6 +1114,8 @@ struct Engine {
 		float g = lvl * velG * std::max(0.f, 1.f + v.mLevel);  // (graine3) MOD
 		v.gainL = g * std::sqrt(0.5f * (1.f - pan)) * 1.41421356f;
 		v.gainR = g * std::sqrt(0.5f * (1.f + pan)) * 1.41421356f;
+		v.sendA = v.knobOf(s, K_SENDA);
+		v.sendB = v.knobOf(s, K_SENDB);
 		// (graine3) GRAIN: Arbhar's laws. G.SIZE = its Length (4 ms .. 0.75 s at the
 		// middle .. 3 s), G.DENS = the grains that overlap (2 .. 44: Intensity),
 		// G.SPRAY = how far behind the head (up to 2 s, Arbhar's bias), G.WIN its
@@ -1093,16 +1159,17 @@ struct Engine {
 			float tune = v.knobOf(s, K_TUNE) + v.knobOf(s, K_FINE) + keyShift[v.slot] + v.xsemis + v.mPitch;
 			double r = fileRate * std::pow(2.0, (tune + (v.mode == M_NOTES ? v.semis : 0.f)) / 12.0);
 			const bool tempoOn = v.mode == M_SLICE && v.kind != VK_TRANS && v.kind != VK_TAPE && v.kind != VK_DISC && v.kind != VK_ELAST && v.buf->bpm > 0.f && v.buf->loopFrames > 0.0;
-			if (tempoOn && static_cast<int>(std::lround(s.k[K_SYNC])) == SY_VARI)
+			if (tempoOn && static_cast<int>(std::lround(v.knobOf(s, K_SYNC))) == SY_VARI)
 				r *= static_cast<double>(bpm) / v.buf->bpm;
 			v.rateTarget = r;
 			if (v.keep)  // (graine3)
-				v.timeRate = fileRate * (tempoOn && static_cast<int>(std::lround(s.k[K_SYNC])) != SY_FREE ? static_cast<double>(bpm) / v.buf->bpm
+				v.timeRate = fileRate * (tempoOn && static_cast<int>(std::lround(v.knobOf(s, K_SYNC))) != SY_FREE ? static_cast<double>(bpm) / v.buf->bpm
 				                         : 1.0 / cyclic::stretchTimes(v.knobOf(s, K_STRETCH)));  // (moteurs) STRETCH off the tempo
 		}
 		else {
 			const double fileRate = v.buf->rate / static_cast<double>(sr);
 			v.headStep = static_cast<double>(bpm) / v.buf->bpm * fileRate;
+			v.flip = (v.knobOf(s, K_REVERSE) > 0.5f) != v.reverse;
 			if (v.stretch || v.keep) {
 				float tune = v.knobOf(s, K_TUNE) + v.knobOf(s, K_FINE) + keyShift[v.slot] + v.xsemis + v.mPitch;
 				v.rate = fileRate * std::pow(2.0, tune / 12.0);
@@ -1307,7 +1374,8 @@ struct Engine {
 		if (v.loopB < v.loopA + 64.0)
 			v.loopB = std::min(v.to, v.loopA + 64.0);
 		const double len = v.loopB - v.loopA;
-		v.xf = v.ping ? 0.0 : std::min(static_cast<double>(lx) * len, v.reverse ? v.to - v.loopB : v.loopA - 0.0);
+		// (TONES, TEXTURE, CYCLIC: their windows cross at the seam already; the fade read the head at the file's own pitch)
+		v.xf = v.ping || v.keep ? 0.0 : std::min(static_cast<double>(lx) * len, v.reverse ? v.to - v.loopB : v.loopA - 0.0);
 		v.xf = std::max(0.0, std::min(v.xf, len * 0.5));
 	}
 	/// (graine3) One sample of a loop with its own segment (`fancy`), the head moved.
@@ -1324,10 +1392,14 @@ struct Engine {
 				v.dir = 1;
 			}
 		}
-		else if (!v.reverse && v.pos >= v.loopB)
+		else if (!v.reverse && v.pos >= v.loopB) {
 			v.pos -= len;
-		else if (v.reverse && v.pos < v.loopA)
+			v.wrapped = true;
+		}
+		else if (v.reverse && v.pos < v.loopA) {
 			v.pos += len;
+			v.wrapped = true;
+		}
 		const int sign = v.ping ? v.dir : (v.reverse ? -1 : 1);  // the way the head goes
 		if (v.keep)
 			v.keepSample(*v.buf, v.pos, sign * v.rate, l, r);
@@ -1344,40 +1416,81 @@ struct Engine {
 				r = r * ga + b * gb;
 			}
 		}
+		else if (!v.ping && !v.keep) {  // nothing before the loop to fade into (or L.XFADE at 0): the plain loop's dips at its seam
+			const double left = v.reverse ? v.pos - v.loopA : v.loopB - v.pos, done = v.reverse ? v.loopB - v.pos : v.pos - v.loopA;
+			const double edge = std::min(0.002 * v.buf->rate, 0.1 * len), seam = 0.75 * edge;  // a very short loop keeps its level
+			double w = left < edge ? std::max(0.0, left / edge) : 1.0;
+			if (v.wrapped && done < seam)
+				w *= std::max(0.0, done / seam);
+			if (w < 1.0) {
+				l *= static_cast<float>(w);
+				r *= static_cast<float>(w);
+			}
+		}
 		v.pos += sign * adv;
 	}
 
 	// --- the sound --------------------------------------------------------------------------------
+	/// Place `p` of a loop of `len` frames read from its end.
+	static double mirror(double p, double len) {
+		const double m = len - 1.0 - p;
+		return m < 0.0 ? m + len : m;
+	}
 	struct Src {
 		const SlotBuf* b;
 		double from, len;
+		bool back = false;  // from its end
 		void read(double pos, float& l, float& r) const {
-			double p = std::fmod(pos, len);
-			if (p < 0.0)
-				p += len;
-			b->read(from + p, l, r);
+			double p = pos;
+			if (p < 0.0 || p >= len) {  // (std::fmod gives back what is inside as it is)
+				p = std::fmod(pos, len);
+				if (p < 0.0)
+					p += len;
+			}
+			b->read(from + (back ? mirror(p, len) : p), l, r);
 		}
 		float mono(double pos) const {
-			double p = std::fmod(pos, len);
-			if (p < 0.0)
-				p += len;
-			return b->mono(from + p);
+			double p = pos;
+			if (p < 0.0 || p >= len) {
+				p = std::fmod(pos, len);
+				if (p < 0.0)
+					p += len;
+			}
+			return b->mono(from + (back ? mirror(p, len) : p));
 		}
 	};
 	/// One voice, one sample (int16 units, before the gains). False: it ended.
 	bool voiceSample(Voice& v, float& l, float& r) {
 		l = r = 0.f;
 		if (v.synced) {
+			if (v.flip) {
+				v.turn -= 1.f / (0.002f * sr);
+				if (v.turn <= 0.f) {
+					v.turn = 0.f;
+					v.flip = false;
+					v.reverse = !v.reverse;
+					v.mirrorHits();
+					v.st.reset();
+					v.ts.reset();
+					v.cs.reset();
+				}
+			}
+			else if (v.turn < 1.f)
+				v.turn = std::min(1.f, v.turn + 1.f / (0.002f * sr));
 			if (v.keep) {  // (graine3) TONES / TEXTURE on the tempo
-				Src src{v.buf, v.from, v.len};
+				Src src{v.buf, v.from, v.len, v.reverse};
 				v.keepSample(src, v.head, v.rate, l, r);
 			}
 			else if (v.stretch) {
-				Src src{v.buf, v.from, v.len};
+				Src src{v.buf, v.from, v.len, v.reverse};
 				v.st.sample(src, v.head, v.headStep, v.rate, v.rel, v.nrel, static_cast<int>(v.len), sr, l, r);
 			}
 			else
-				v.headSample(v.from + v.head, v.headStep, 0, l, r);  // (corr rythme, C11)
+				v.headSample(v.from + (v.reverse ? mirror(v.head, v.len) : v.head), v.reverse && v.clocks() ? -v.headStep : v.headStep, 0, l, r);  // (corr rythme, C11)
+			if (v.turn < 1.f) {
+				l *= v.turn;
+				r *= v.turn;
+			}
 			v.head += v.headStep;
 			if (v.head >= v.len)
 				v.head -= v.len;
@@ -1549,8 +1662,12 @@ struct Engine {
 		for (Pending& p : pending)
 			if (p.left >= 0 && p.left-- == 0) {
 				p.left = -1;
-				if (!notesOff)  // (corr2 rythme, R1) a roll's next hit: not while muted
-					strike(p.hit, kit);
+				if (!notesOff && strike(p.hit, kit) && p.hit.shifted) {  // (corr2 rythme, R1) a roll's next hit: not while muted
+					late++;  // told to the surface (MOD, TRIG, FOLLOW), as the hits it plays itself
+					lateVel = p.hit.vel;
+					lateSemis = p.hit.semis + p.hit.xsemis + keyShift[p.hit.slot];
+					lateSlots = static_cast<uint8_t>(lateSlots | (1u << p.hit.slot));
+				}
 			}
 		if (playingVoices == 0) {
 			bool any = false;
@@ -1575,6 +1692,7 @@ struct Engine {
 			slotControl(kit);  // (graine2) the slots' chains
 		int alive = 0;
 		unsigned voiced = 0;  // (graine2) the slots with a voice this sample
+		const Voice* newest[kSlots] = {};  // youngest() of each slot, found on the way
 		if (mixMoving || audible != 0xFF || notesOff) {  // (graine3) the mutes of Track glide
 			mixMoving = false;
 			const float step = 1.f / (0.005f * sr);
@@ -1601,6 +1719,8 @@ struct Engine {
 					g = want > g ? std::min(want, g + step) : std::max(want, g - st);
 					mixMoving = true;
 				}
+				if (g < 1.f)
+					mixMoving = true;  // closed: looked at until it is open again (all the mutes may be off)
 			}
 		}
 		for (Voice& v : voice) {
@@ -1615,10 +1735,24 @@ struct Engine {
 				if (!v.synced && v.cue < 0 && s.k[K_CUEMODE] > 0.5f && v.fadeStep == 0.f)  // (graine3) CUE
 					cueAt[v.slot] = v.pos;
 			}
-			float l, r;
-			if (!voiceHeard(v, l, r)) {
-				v.on = false;
-				continue;
+			float l = 0.f, r = 0.f;
+			if (v.synced && mixGain[v.slot] == 0.f) {  // a loop muted: its place on the clock goes on, nothing is read
+				v.head += v.headStep;
+				if (v.head >= v.len)
+					v.head -= v.len;
+				v.still = true;
+			}
+			else {
+				if (v.still) {  // heard again: its windows start where it is now
+					v.still = false;
+					v.st.reset();
+					v.ts.reset();
+					v.cs.reset();
+				}
+				if (!voiceHeard(v, l, r)) {
+					v.on = false;
+					continue;
+				}
 			}
 			l *= 1.f / 32768.f;
 			r *= 1.f / 32768.f;
@@ -1701,6 +1835,8 @@ struct Engine {
 			float gl = e * v.gainL * kFullScaleVolts, gr = e * v.gainR * kFullScaleVolts;
 			float ol = l * gl, orr = r * gr;
 			alive++;
+			if (!newest[v.slot] || v.age > newest[v.slot]->age)
+				newest[v.slot] = &v;
 			SlotFx& sf = sfx[v.slot];
 			if (sf.on) {  // (graine2) through the slot's chain, below
 				sf.l += ol;
@@ -1711,15 +1847,15 @@ struct Engine {
 			}
 			outL += ol;
 			outR += orr;
-			sendAL += ol * s.k[K_SENDA];
-			sendAR += orr * s.k[K_SENDA];
-			sendBL += ol * s.k[K_SENDB];
-			sendBR += orr * s.k[K_SENDB];
+			sendAL += ol * v.sendA;
+			sendAR += orr * v.sendA;
+			sendBL += ol * v.sendB;
+			sendBR += orr * v.sendB;
 		}
 		playingVoices = alive;
 		for (int si = 0; si < kSlots; si++)  // (graine2) the chains that run
 			if (sfx[si].awake)
-				slotSample(si, soundAt(kit, si), (voiced >> si) & 1u, outL, outR);
+				slotSample(si, newest[si], (voiced >> si) & 1u, outL, outR);
 		// The duck under the kick (the side-chain bus).
 		if (duckDepth > 0.001f) {
 			duckEnv = sc > duckEnv ? sc : duckEnv * duckRelCoef;
@@ -1814,8 +1950,13 @@ struct Engine {
 		}
 	}
 	/// One sample of slot `si`'s chain and insert, added to the output and its sends.
-	void slotSample(int si, const Sound& so, bool voiced, float& outL, float& outR) {
+	/// `y`: the slot's youngest voice (null: its tail alone, at the sends of its last one).
+	void slotSample(int si, const Voice* y, bool voiced, float& outL, float& outR) {
 		SlotFx& f = sfx[si];
+		if (y) {
+			f.sendA = y->sendA;
+			f.sendB = y->sendB;
+		}
 		float l, r;
 		if (f.mono && f.l == f.r)  // (graine3) one chain for both sides
 			l = r = f.ch[0].process(f.l * (1.f / kFullScaleVolts)) * kFullScaleVolts;
@@ -1840,7 +1981,6 @@ struct Engine {
 		f.l = f.r = 0.f;
 		core::Insert& in = ins[si];
 		if (in.sounding()) {
-			const Voice* y = youngest(si);
 			insertLocks(in, y, true, si);
 			in.pre(l, r);
 			in.post(l, r);
@@ -1850,10 +1990,10 @@ struct Engine {
 			l = r = 0.f;
 		outL += l;
 		outR += r;
-		sendAL += l * so.k[K_SENDA];
-		sendAR += r * so.k[K_SENDA];
-		sendBL += l * so.k[K_SENDB];
-		sendBR += r * so.k[K_SENDB];
+		sendAL += l * f.sendA;
+		sendAR += r * f.sendA;
+		sendBL += l * f.sendB;
+		sendBR += r * f.sendB;
 		if (voiced || std::fabs(l) + std::fabs(r) > 1e-5f)
 			f.quiet = 0;
 		else if (++f.quiet > static_cast<int>(kSlotRest * sr)) {
@@ -1944,6 +2084,7 @@ struct Engine {
 			insLockWas[insLocked] = *p;
 			insLocked++;
 			*p = lockValue(k, y->lockV[i]);
+			(b ? in.lockedB : in.lockedA) = true;  // SLIDE OFF: a lock, not the hand
 		}
 	}
 

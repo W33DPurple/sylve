@@ -1,0 +1,46 @@
+#! duree 170
+# SPORE, insert STRETCH, FREEZE sur FROZEN : après Stop et Play (deux fois) la machine s'entend encore ; après sauver et ouvrir aussi.
+accueil 0
+bulle 0
+neuve
+bpm 140
+ajouter Spore
+gen Spore TECHNO 5
+haut Spore
+onglet 4 2
+jusqua 1 STRETCH
+attendre 200
+lecture 1
+mesures 3
+son
+mesures 1
+son
+attendu son Spore -45 10
+onglet 4 3
+jusqua 8 FROZEN
+ecran
+mesures 2
+son
+mesures 1
+son
+attendu son Spore -50 10
+dire VERDICT
+fois 2
+lecture 0
+attendre 1500
+lecture 1
+mesures 3
+son
+mesures 1
+son
+attendu son Spore -55 10
+fin
+sauver @/a.vcv
+lecture 0
+ouvrir @/a.vcv
+lecture 1
+mesures 3
+son
+mesures 1
+son
+attendu son Spore -55 10

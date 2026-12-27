@@ -1,0 +1,65 @@
+#pragma once
+// (app, souris) What the application's window reads of a machine and asks of it, whatever the machine:
+//   its steps (the grid of the page NOTES), its sounds (the arrows beside its name), its tracks.
+// The window sets bits of `want`; process() takes them (one plain load a sample when there is none),
+// answers in the fields below under the try-lock, one at a time, nobody waits. An edit is the clip of
+// the steps with what was changed of each (ClipStep::from, touch): one entry of the machine's Undo.
+#include "StepClip.hpp"
+
+#include <atomic>
+#include <cstdint>
+
+namespace core {
+
+struct AppLink {
+	enum Want : uint32_t {
+		W_STEPS = 1,   // the steps edited, the key, the step that plays
+		W_SOUND = 2,   // the sound that plays: its place and its name
+		W_LIST = 4,    // kList sounds of the list, from `listFrom`
+		W_EDIT = 8,    // `edit` into the steps
+		W_GO = 16,     // `go` sounds further (skipping the holes), or the sound `goTo`
+		W_TRACK = 32,  // the track `trackTo` chosen
+	};
+	std::atomic<uint32_t> want{0};
+	std::atomic<int> go{0}, goTo{-1}, trackTo{0}, listFrom{0};
+	void ask(uint32_t w) { want.fetch_or(w, std::memory_order_release); }
+
+	std::atomic<bool> busy{false};
+	bool lock() { return !busy.exchange(true, std::memory_order_acquire); }
+	void unlock() { busy.store(false, std::memory_order_release); }
+
+	// Under the lock.
+	StepClip steps, edit;
+	uint32_t stepsSerial = 0, soundSerial = 0, listSerial = 0;  // one more each answer
+	bool has = false;       // it has steps to show now
+	char why[40] = {};      // else, why
+	StepTarget target;
+	int playing = -1;       // the step heard, -1 = stopped
+	int root = 0;           // 0..11
+	uint16_t scale = 0xFFF; // the notes of the mood, from C
+	uint16_t chord = 0;     // the notes of the chord that sounds, from C; 0 = none known
+	/// The chords of the mood, to write with one click: row 0 triad, 1 wide, 2 seventh, 3 ninth, on the
+	/// note `pc` (0 = C): `n` notes, in semitones over the lowest. n = 0: not a note of the mood, or no
+	/// chord on this machine.
+	struct Pile {
+		uint8_t n = 0;
+		int8_t up[ClipStep::kNotes] = {};
+	};
+	static constexpr int kPiles = 4;
+	Pile pile[kPiles][12];
+	int tracks = 1, track = 0;
+	char trackName[20] = {};
+	int count = 0, current = -1;
+	char what[12] = {};     // "SOUND", "KIT"...
+	char name[40] = {};     // "A3 DEEP ACID"
+	static constexpr int kList = 32;
+	struct Item {
+		char id[10], name[24];
+		bool hole;
+	};
+	Item list[kList] = {};
+	int listAt = 0, listN = 0;
+	char page[24] = {};     // what the first eight of the list have in common
+};
+
+}  // namespace core

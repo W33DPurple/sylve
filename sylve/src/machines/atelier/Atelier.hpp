@@ -39,6 +39,7 @@
 #include "Drawn.hpp"  // (lot2012 atelier3) the table DRAWN
 
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
@@ -55,8 +56,32 @@ namespace atelier {
 
 constexpr int kUndo = 16;
 constexpr int kHistory = 64;
-/// The families of GEN: ONDE's roles (CANOPÉE's categories).
-constexpr const char* kFamilyNames[onde::R_COUNT] = {"PAD", "STRINGS", "LEAD", "BASS", "KEYS", "PLUCK", "BELL", "BRASS", "TEXTURE", "FX"};
+/// The families of GEN: ONDE's roles (CANOPÉE's categories), then ATELIER's own (lot8, Families.hpp).
+enum Family {
+	FAM_ZAP = onde::R_COUNT, FAM_PERC, FAM_HIT, FAM_STAB, FAM_WHOOSH,
+	FAM_GLITCH, FAM_BUBBLE, FAM_TRIPPY, FAM_ALIEN, FAM_SIREN,
+	FAM_RISER, FAM_FALLER, FAM_PULSE, FAM_DRONE,
+	kFamilies
+};
+constexpr const char* kFamilyNames[kFamilies] = {"PAD", "STRINGS", "LEAD", "BASS", "KEYS", "PLUCK", "BELL", "BRASS", "TEXTURE", "FX",
+                                                 "ZAP", "PERC", "HIT", "STAB", "WHOOSH", "GLITCH", "BUBBLE", "TRIPPY", "ALIEN", "SIREN",
+                                                 "RISER", "FALLER", "PULSE", "DRONE"};
+/// Their groups: the name over the family, Shift + the encoder goes from one to the next.
+constexpr int kFamilyGroups = 4;
+constexpr int kGroupAt[kFamilyGroups + 1] = {0, FAM_ZAP, FAM_GLITCH, FAM_RISER, kFamilies};
+constexpr const char* kGroupNames[kFamilyGroups] = {"NOTES", "ONE SHOT", "TRIPPY", "MOTION"};
+inline int groupOf(int fam) {
+	int g = 0;
+	while (g < kFamilyGroups - 1 && fam >= kGroupAt[g + 1])
+		g++;
+	return g;
+}
+/// One family on (or back); `group`: the first of the group after (or before). Round.
+inline int familyTurn(int fam, int d, bool group) {
+	if (!group)
+		return (fam + (d > 0 ? 1 : kFamilies - 1)) % kFamilies;
+	return kGroupAt[(groupOf(fam) + (d > 0 ? 1 : kFamilyGroups - 1)) % kFamilyGroups];
+}
 // (lot2012 atelier5) the styles: Styles.hpp (original six first)
 
 /// What a sound is: ONDE's params (the GEN tables' settings among them) and its effects.
@@ -181,6 +206,7 @@ inline int insRoleOf(int family) {
 }  // namespace atelier
 #include "Styles.hpp"  // (lot2012 atelier5) each style its colour, four recipes each
 #include "GenSet.hpp"  // (atgen) the settings of GEN: Mod Speed Length Bright Dirt Rich FX, KEEP
+#include "Families.hpp"  // (lot8) fourteen families more: one-shots, trippy, movements
 namespace atelier {
 
 /// What the audio thread asks the worker (Atelier::post, Atelier::service).
@@ -246,6 +272,7 @@ struct Atelier {
 		int active = 0;
 		uint32_t serial = 0;  // the asks served when it was written
 		int style = 0, family = 0, undos = 0, redos = 0, hist = 0;  // what the surface shows
+		uint32_t histGestures = 0, histLost = 0;  // the gestures logged (the edits aside), the entries dropped, since the start
 	};
 	std::unique_ptr<Pub[]> pub{new Pub[3]};
 	static constexpr int kFresh = 4;
@@ -276,7 +303,7 @@ struct Atelier {
 		style = s.style;
 		family = s.family;
 		seed = s.seed;
-		recipeNow = recipeOf(style, seed);
+		recipeNow = recipeIn(style, family, seed);
 	}
 	void recall(int i) {
 		if (!validSlot(i) || i == active)
@@ -333,7 +360,11 @@ struct Atelier {
 	// (null: none kept), so that a replay makes the same sound whatever came after.
 	GenSet histSet[kHistory];
 	std::shared_ptr<const Sound> histKept[kHistory];
+	std::shared_ptr<const Sound> histSound[kHistory];  // what a MUTATE gave (it starts from the sound of then)
 	int histN = 0;
+	uint32_t histGestures = 0, histLost = 0;  // Pub's
+	bool idleRun = false;    // a run of turns began against its end: its entry of Undo is owed to the first that moves
+	bool replayRun = false;  // the last entry of Undo is the sound before this run of History
 	int style = onde::ST_PSY, family = onde::R_LEAD;
 	uint32_t seed = 1;
 	int recipeNow = 0;  // (lot2012 atelier5) the recipe of the style the last GEN drew (its line)
@@ -668,6 +699,15 @@ struct Atelier {
 			s.match = 0;
 			return;
 		}
+		if (fams::own(fam)) {  // (lot8) heard at its loudest, its crest held: nothing left for the ear to look for
+			double crest = 0.;
+			const double loud = loudest(s, fam, &crest);
+			const double g = loud > 1e-4 ? kGenVolts / loud : 4.;
+			s.trim = onde::clampf(static_cast<float>(std::min(g, crest > 1e-4 ? kOwnCrest / crest : g)), 0.2f, 6.f);
+			s.match = 0;
+			s.settled = s.hand = 0;
+			return;
+		}
 		float now = static_cast<float>(loudness(s, fam));
 		// A draw next to silent: its filter lets nothing through (a band above a plucked note's
 		// partials: FUNK, TECHNO). The band comes down, a low-pass opens, until it speaks.
@@ -696,6 +736,7 @@ struct Atelier {
 		s.settled = s.hand = 0;
 	}
 	static constexpr float kGenVolts = 0.8f;  // RMS of the render for kGenLufs, near enough for the first note
+	static constexpr float kOwnCrest = 6.f;   // (lot8) volts, the crest of a one-shot
 	void process(float& l, float& r) {
 		sound(l, r);
 		levelStep(l, r);
@@ -733,6 +774,7 @@ struct Atelier {
 			undo.erase(undo.begin());
 		undo.push_back({sceneAt(slot), slot, notes, sound});
 		redo.clear();
+		replayRun = idleRun = false;
 	}
 	void remember(bool seqEdit = false) { rememberSlot(active, seqEdit, !seqEdit); }
 	std::atomic<uint32_t> seqUndos{0}, seqRedos{0};
@@ -753,6 +795,7 @@ struct Atelier {
 		if (u.notes)
 			counter.fetch_add(1, std::memory_order_release);
 		from.pop_back();
+		replayRun = false;
 		changed();
 		return true;
 	}
@@ -770,11 +813,15 @@ struct Atelier {
 				hist[i - 1] = hist[i];
 				histSet[i - 1] = histSet[i];
 				histKept[i - 1] = std::move(histKept[i]);
+				histSound[i - 1] = std::move(histSound[i]);
 			}
 			histN--;
+			histLost++;
 		}
+		histGestures += g != G_EDIT;
 		histSet[histN] = set;
 		histKept[histN] = std::move(kept);
+		histSound[histN] = g == G_MUTATE ? std::make_shared<const Sound>(cur) : nullptr;
 		hist[histN++] = s;
 	}
 	/// `cur` handed to the audio thread (the worker's, or a thread holding `bench`).
@@ -795,6 +842,8 @@ struct Atelier {
 		pub[back].undos = static_cast<int>(undo.size());
 		pub[back].redos = static_cast<int>(redo.size());
 		pub[back].hist = histN;
+		pub[back].histGestures = histGestures;
+		pub[back].histLost = histLost;
 		back = latest.exchange(back | kFresh, std::memory_order_acq_rel) & 3;
 	}
 	void changed() { publish(); }
@@ -812,6 +861,7 @@ struct Atelier {
 	/// Every ask posted, served in order; the sound published after each one; the GEN
 	/// tables and the effects' buffers kept. The module's thread calls it every 2 ms.
 	void service() {
+		std::unique_ptr<Rendering> whole;
 		{
 			std::lock_guard<std::mutex> lock(bench);
 			Ask a;
@@ -826,6 +876,23 @@ struct Atelier {
 				publish();
 			serviceUi();
 			syncDrawn();  // (lot2012 atelier3) a build put off (the audio thread had not taken the last)
+			if (rendering && renderSome(*rendering, 0.01))
+				whole = std::move(rendering);
+		}
+		if (whole) {
+			char name[64];
+			std::string path;
+			std::error_code ec;
+			do {  // the first number no file has: a render of another session stays
+				std::snprintf(name, sizeof(name), "%s_%03d.wav", whole->name.c_str(), ++renderN);
+				path = renderDir + "/" + name;
+			} while (std::filesystem::exists(std::filesystem::u8path(path), ec));
+			const bool ok = writeWav(path, std::move(whole->out), 48000.f);
+			std::lock_guard<std::mutex> lock(bench);
+			if (ok)
+				say("%.34s", name);
+			else
+				say("RENDER: not written");
 		}
 		shelf->service();  // (lot2012 atelier3) the files of USER 1-8 read, the tables handed back freed
 	}
@@ -874,7 +941,7 @@ struct Atelier {
 				gen(a.a, a.b, a.seed, a.x, a.set);
 				anchorHere();
 				soundName(n, sizeof(n));
-				say("GEN %s %s", n, recipe(style, recipeNow).name);  // (lot2012 atelier5) its recipe
+				say("GEN %s %s", n, recipeName(style, family, recipeNow));  // (lot2012 atelier5) its recipe
 				break;
 			}
 			case A_MUTATE:
@@ -944,8 +1011,10 @@ struct Atelier {
 				renderFile(a.p, a.x);
 				break;
 			case A_REPLAY:
-				if (replay(a.p))
+				if (replay(a.p, a.first != 0))
 					say("HISTORY %d: %s", a.p + 1, kGestureNames[hist[a.p].gesture]);
+				else if (a.p >= 0 && a.p < histN)
+					say("HISTORY %d: by hand, not played", a.p + 1);
 				break;
 			case A_USERFILE:
 				userFile(a.a, a.p, a.b != 0, a.seed);
@@ -992,7 +1061,7 @@ struct Atelier {
 				if (!validSlot(dst) || (a.kind == A_COPY && !validSlot(a.a)))
 					break;
 				const bool notes = a.first != 0;
-				const bool sound = a.kind == A_COPY || a.b < onde::R_COUNT;
+				const bool sound = a.kind == A_COPY || a.b < kFamilies;
 				rememberSlot(dst, notes, sound);
 				if (sound) {
 					sceneMode = true;
@@ -1102,16 +1171,26 @@ struct Atelier {
 		const core::InsertSpec& sp = core::insertSpec(s.fx);
 		if (i < 0 || i >= sp.count)
 			return;
+		const float to = core::InsertState::clampSetting(x, sp.p[i].steps);
+		if (to == s.p[s.fx][i]) {  // at its end: no empty entry of Undo
+			fxOwed = fxOwed || firstOfRun;
+			return;
+		}
 		fxKeep(firstOfRun);
-		s.p[s.fx][i] = core::InsertState::clampSetting(x, sp.p[i].steps);
+		s.p[s.fx][i] = to;
 		changed();
 	}
 	void fxMix(int k, float x, bool firstOfRun) {
 		if (k < 0 || k >= onde::kFxSlots || cur.fx.slot[k].fx == core::IFX_NONE)
 			return;
-		if (firstOfRun)
+		x = onde::clampf(x, 0.f, 1.f);
+		if (x == cur.fx.slot[k].mix) {
+			idleRun = idleRun || firstOfRun;
+			return;
+		}
+		if (firstOfRun || idleRun)
 			remember();
-		cur.fx.slot[k].mix = onde::clampf(x, 0.f, 1.f);
+		cur.fx.slot[k].mix = x;
 		changed();
 	}
 	void (*sendWhole)(const Atelier&) = nullptr;  // (lisiere) the module's: SoundBus.hpp postWhole
@@ -1135,21 +1214,34 @@ struct Atelier {
 		sendN++;
 		say("SENT > %s", onde::kSendNames[sendTarget]);
 	}
-	/// RENDER: the sound played on `key`, `seconds` long (held 70 %), into a WAV of renderDir.
+	/// A render under way: its own engine, and a copy of the tables it reads (they are
+	/// made again, or freed, between two slices).
+	struct Rendering {
+		std::unique_ptr<onde::Engine> e;
+		std::unique_ptr<onde::OndeModels> mo;
+		std::unique_ptr<onde::FxChain> fx;
+		std::vector<float> gen[onde::kGenTables], drawn;
+		neurotable::Table user[onde::kUserSlots];
+		std::vector<float> out;
+		int key = 60, at = 0, n = 0, off = 0;
+		float trim = 1.f;
+		std::string name;  // its file's, without the number
+	};
+	std::unique_ptr<Rendering> rendering;
+	/// RENDER: the sound played on `key`, `seconds` long (held 70 %), into a WAV of renderDir. Begun
+	/// here, a slice at each service() (the asks and a save of the patch go in between).
 	void renderFile(int key, float seconds) {
+		if (rendering) {
+			say("RENDER: busy, wait for its file");
+			return;
+		}
 		if (renderDir.empty()) {
 			say("RENDER: no folder");
 			return;
 		}
 		seconds = onde::clampf(seconds, 0.5f, 30.f);
-		char name[64];
-		std::snprintf(name, sizeof(name), "ATELIER_%s_%s_%03d.wav", kStyleNames[style], kFamilyNames[family], ++renderN % 1000);
-		const std::string path = renderDir + "/" + name;
-		const bool ok = writeWav(path, render(key, 0.7f * seconds, seconds, 48000.f), 48000.f);
-		if (ok)
-			say("%.34s", name);
-		else
-			say("RENDER: not written");
+		rendering = renderStart(key, 0.7f * seconds, seconds, 48000.f);
+		rendering->name = std::string("ATELIER_") + kStyleNames[style] + "_" + kFamilyNames[family];
 	}
 
 	/// GEN: a sound of family `fam` in style `st` from `sd` (the same three, the same sound).
@@ -1159,7 +1251,7 @@ struct Atelier {
 		const Sound was = cur;
 		auto kept = keptNow(set);
 		style = st < 0 || st >= kStyles ? 0 : st;
-		family = fam < 0 || fam >= onde::R_COUNT ? 0 : fam;
+		family = fam < 0 || fam >= kFamilies ? 0 : fam;
 		seed = sd;
 		recipeNow = draw(cur, style, family, seed, 1.f + 1.2f * dose, dose, set, kept.get());
 		levelAsk(cur, family, was, set);
@@ -1238,7 +1330,7 @@ struct Atelier {
 		auto kept = keptNow(set);
 		Dice d(sd ^ 0x7F4A7C15u);
 		style = d.below(kStyles);
-		family = d.below(onde::R_COUNT);
+		family = d.below(kFamilies);
 		seed = sd;
 		recipeNow = draw(cur, style, family, seed, 2.2f, 0.f, set, kept.get());
 		levelAsk(cur, family, was, set);
@@ -1263,38 +1355,50 @@ struct Atelier {
 	void extra(int k, float x, bool firstOfRun) {
 		if (k < 0 || k >= kExtras)
 			return;
-		if (firstOfRun) {
+		const bool opt = k >= kExtraTimes && k < kExtraDuck;
+		const int o = opt ? std::max(0, std::min(kOptMax[k - kExtraTimes], static_cast<int>(std::lround(x)))) : 0;
+		float* const f = opt ? nullptr : k < kExtraTimes ? &cur.ct[k / onde::kCurvePts][k % onde::kCurvePts] : &cur.duck[k - kExtraDuck];
+		if (opt ? o == cur.opt[k - kExtraTimes] : onde::clamp01(x) == *f) {  // at its end: no empty entry of Undo
+			idleRun = idleRun || firstOfRun;
+			return;
+		}
+		if (firstOfRun || idleRun) {
 			remember();
 			log(G_EDIT);
 		}
-		if (k < kExtraTimes)
-			cur.ct[k / onde::kCurvePts][k % onde::kCurvePts] = onde::clamp01(x);
-		else if (k >= kExtraDuck)
-			cur.duck[k - kExtraDuck] = onde::clamp01(x);
+		if (opt)
+			cur.opt[k - kExtraTimes] = static_cast<uint8_t>(o);
 		else
-			cur.opt[k - kExtraTimes] = static_cast<uint8_t>(std::max(0, std::min(kOptMax[k - kExtraTimes], static_cast<int>(std::lround(x)))));
+			*f = onde::clamp01(x);
 		changed();
 	}
 	/// A source held, an encoder turned: the link from it to that param (ONDE's linkTurn).
 	int linkTurn(int src, int p, float amount, bool firstOfRun) {
-		if (firstOfRun) {
+		auto e = scratch(cur);
+		const int at = e->linkTurn(src, p, amount);
+		if (!std::memcmp(cur.v, e->v, sizeof(cur.v))) {  // at its end, or no link free: no empty entry of Undo
+			idleRun = idleRun || firstOfRun;
+			return at;
+		}
+		if (firstOfRun || idleRun) {
 			remember();
 			log(G_EDIT);
 		}
-		auto e = scratch(cur);
-		const int at = e->linkTurn(src, p, amount);
 		std::memcpy(cur.v, e->v, sizeof(cur.v));
 		changed();
 		return at;
 	}
-	/// The history replayed up to step `n` (its GEN, its MUTATEs: the same sound).
-	bool replay(int n) {
+	/// The history replayed up to step `n` (its GEN, its MUTATEs: the same sound). One entry
+	/// of Undo a run of turns (`first`): sixteen notches do not push the player's sound out.
+	bool replay(int n, bool first = true) {
 		if (n < 0 || n >= histN || hist[n].gesture == G_EDIT)
 			return false;
 		const Step s = hist[n];
 		const GenSet set = histSet[n];
 		const std::shared_ptr<const Sound> kept = histKept[n];
-		remember();
+		if (first || !replayRun)
+			remember();
+		replayRun = true;
 		const Sound was = cur;
 		style = s.style;
 		family = s.family;
@@ -1305,6 +1409,8 @@ struct Atelier {
 			recipeNow = draw(cur, style, family, seed, 1.f + 1.2f * s.amount, s.amount, set, kept.get());
 		else if (s.gesture == G_INIT)
 			initSound(cur);
+		else if (histSound[n])
+			cur = *histSound[n];  // the sound of then, its effects and its level with it
 		else {
 			auto e = scratch(cur);
 			e->mutate(s.seed, s.amount);
@@ -1727,32 +1833,70 @@ struct Atelier {
 	/// The sound played offline: `key` held `hold` seconds then let go, `total` seconds,
 	/// through its effects (stereo, interleaved; for GRAINE, FORÊT SAMPLE, RÉCOLTE).
 	std::vector<float> render(int key, float hold, float total, float rate) const {
-		auto e = scratch(cur);
-		e->setSampleRate(rate);
-		auto mo = std::make_unique<onde::OndeModels>();
-		mo->setSampleRate(rate);
-		e->models = mo.get();
-		handTables(*e);
-		auto fx = std::make_unique<onde::FxChain>();
-		fx->setSampleRate(rate);
-		fx->serviceUi();
-		fx->take(cur.fx);
-		fx->serviceUi();
-		const int n = static_cast<int>(total * rate), off = static_cast<int>(hold * rate);
-		std::vector<float> out(static_cast<size_t>(2 * n));
-		e->noteOn(key, 100);
-		for (int i = 0; i < n; i++) {
-			if (i == off)
-				e->noteOff(key);
-			if ((i & 4095) == 0)
-				fx->serviceUi();
-			float l, r;
-			e->process(nullptr, l, r);
-			fx->process(l, r);
-			out[static_cast<size_t>(2 * i)] = l * cur.trim;  // as it is heard
-			out[static_cast<size_t>(2 * i + 1)] = r * cur.trim;
+		auto r = renderStart(key, hold, total, rate);
+		renderSome(*r, 0.0);
+		return std::move(r->out);
+	}
+	std::unique_ptr<Rendering> renderStart(int key, float hold, float total, float rate) const {
+		auto r = std::make_unique<Rendering>();
+		r->e = scratch(cur);
+		r->e->setSampleRate(rate);
+		r->mo = std::make_unique<onde::OndeModels>();
+		r->mo->setSampleRate(rate);
+		r->e->models = r->mo.get();
+		r->e->bpm = eng->bpm;  // (lot8) its LFOs in time run at the rack's tempo there too
+		handTables(*r->e);
+		constexpr size_t house = static_cast<size_t>(onde::kFrames) * onde::kHouseFrame;
+		for (int g = 0; g < onde::kGenTables; g++)
+			if (const float* t = r->e->genTable[g]) {
+				r->gen[g].assign(t, t + house);
+				r->e->genTable[g] = r->gen[g].data();
+			}
+		if (const float* t = r->e->drawnTable) {
+			r->drawn.assign(t, t + house);
+			r->e->drawnTable = r->drawn.data();
 		}
-		return out;
+		for (int s = 0; s < onde::kUserSlots; s++)
+			if (r->e->user[s]) {
+				r->user[s] = *r->e->user[s];
+				r->e->user[s] = &r->user[s];
+			}
+		r->fx = std::make_unique<onde::FxChain>();
+		r->fx->setSampleRate(rate);
+		r->fx->serviceUi();
+		r->fx->take(cur.fx);
+		r->fx->serviceUi();
+		r->key = key;
+		r->n = static_cast<int>(total * rate);
+		r->off = static_cast<int>(hold * rate);
+		r->trim = cur.trim;
+		r->out.resize(static_cast<size_t>(2 * r->n));
+		r->e->noteOn(key, 100);
+		return r;
+	}
+	/// `seconds` of work on it at most (0: to its end). True: the whole of it is there.
+	static bool renderSome(Rendering& w, double seconds) {
+		const auto from = std::chrono::steady_clock::now();
+		for (; w.at < w.n; w.at++) {
+			const int i = w.at;
+			if (seconds > 0.0 && (i & 63) == 63 && std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count() > seconds)
+				return false;
+			if (i == w.off)
+				w.e->noteOff(w.key);
+			if ((i & 4095) == 0)
+				w.fx->serviceUi();
+			float l, r;
+			w.e->process(nullptr, l, r);
+			const float dl = l, dr = r, m = onde::clamp01(w.e->v[onde::P_FXMIX]);
+			w.fx->process(l, r);
+			if (m < 1.f) {  // FX MIX, as sound()
+				l = dl + (l - dl) * m;
+				r = dr + (r - dr) * m;
+			}
+			w.out[static_cast<size_t>(2 * i)] = l * w.trim;  // as it is heard
+			w.out[static_cast<size_t>(2 * i + 1)] = r * w.trim;
+		}
+		return true;
 	}
 	/// 24-bit WAV, full scale 10 V (Rack's +-10 V), the tail of silence cut.
 	static bool writeWav(const std::string& path, std::vector<float> lr, float rate) {
@@ -1823,8 +1967,56 @@ struct Atelier {
 		e->oversample = 1 << (s.opt[OPT_OVERSAMPLE] > 2 ? 2 : s.opt[OPT_OVERSAMPLE]);
 		return e;
 	}
+	/// (lot8) One note of `s` (no effects), heard as LevelMatch hears (the K weighting): the RMS of
+	/// its loudest 200 ms, and its crest. A RISER runs over its bars at four times the tempo.
+	double loudest(const Sound& s, int fam, double* crest = nullptr) const {
+		auto e = scratch(s);
+		constexpr float rate = 48000.f;
+		constexpr int kHop = 2400, kWin = 4;
+		e->setSampleRate(rate);
+		auto mo = std::make_unique<onde::OndeModels>();
+		mo->setSampleRate(rate);
+		e->models = mo.get();
+		handTables(*e);
+		const float beats = fams::beatsOf(s.v);
+		e->bpm = beats > 0.f ? 480.f : 120.f;
+		const float held = beats > 0.f ? beats * 60.f / 480.f + 0.25f
+		                               : (fam == FAM_WHOOSH ? 2.6f : groupOf(fam) == 1 ? 1.6f : fam == FAM_DRONE ? 0.6f + onde::Engine::seconds(s.v[onde::envP(0, 0)]) : 2.f);
+		levelmatch::Biquad shelf[2], pass[2];
+		for (int c = 0; c < 2; c++) {
+			shelf[c].highShelf(rate, 1681.974f, 3.999843f, 0.7071752f);
+			pass[c].highPass(rate, 38.13547f, 0.5003270f);
+		}
+		e->noteOn(60, 100);
+		double part[kWin] = {}, best = 0., top = 0.;
+		const int hops = std::max(kWin, static_cast<int>(held * rate) / kHop);
+		for (int h = 0; h < hops; h++) {
+			double sum = 0.;
+			for (int i = 0; i < kHop; i++) {
+				float x[2];
+				e->process(nullptr, x[0], x[1]);
+				top = std::max(top, static_cast<double>(std::max(std::fabs(x[0]), std::fabs(x[1]))));
+				for (int c = 0; c < 2; c++) {
+					const float y = pass[c].process(shelf[c].process(x[c]));
+					sum += 0.5 * static_cast<double>(y) * y;
+				}
+			}
+			part[h % kWin] = sum / kHop;
+			double w = 0.;
+			for (double p : part)
+				w += p / kWin;
+			best = std::max(best, w);
+			if (h >= kWin && !e->sounding())
+				break;
+		}
+		if (crest)
+			*crest = top;
+		return std::sqrt(best);
+	}
 	/// RMS of 0.4 s of a chord (or a bass note) of sound `s` (no effects).
 	double loudness(const Sound& s, int fam) const {
+		if (fams::own(fam))
+			return loudest(s, fam);
 		auto e = scratch(s);
 		e->setSampleRate(48000.f);
 		auto mo = std::make_unique<onde::OndeModels>();
@@ -1848,6 +2040,8 @@ struct Atelier {
 	/// (atgen) `set` moves what was drawn (GenSet.hpp: nothing at its defaults), `kept` = the
 	/// sound whose parts KEEP keeps (null: `s`).
 	int draw(Sound& s, int st, int fam, uint32_t sd, float more, float dose = 0.f, const GenSet& set = GenSet(), const Sound* kept = nullptr) const {
+		if (fams::own(fam))
+			return drawOwn(s, st, fam, sd, more, dose, set, kept);
 		auto e = scratch(s);
 		e->gen(sd, fam, ondeStyleOf(st));
 		Sound out;
@@ -1949,6 +2143,60 @@ struct Atelier {
 		s = out;
 		return rc;
 	}
+	/// (lot8) A sound of ATELIER's own families (Families.hpp): the recipe the seed draws, the
+	/// style on it, its effects. LENGTH also changes how many bars a RISER takes.
+	int drawOwn(Sound& s, int st, int fam, uint32_t sd, float more, float dose, const GenSet& set, const Sound* kept) const {
+		Sound out;
+		out.opt[OPT_OVERSAMPLE] = s.opt[OPT_OVERSAMPLE];
+		std::memcpy(out.duck, s.duck, sizeof(out.duck));
+		std::memcpy(out.user, s.user, sizeof(out.user));
+		out.drawn = s.drawn;
+		{
+			auto e = scratch(s);
+			e->defaults();
+			for (int i = 0; i < onde::kLinks; i++)
+				e->clearLink(i);
+			std::memcpy(out.v, e->v, sizeof(out.v));
+		}
+		float* v = out.v;
+		Dice d(sd ^ (static_cast<uint32_t>(st) << 20) ^ (static_cast<uint32_t>(fam) << 12));
+		const int rc = fams::recipeOf(fam, sd);
+		fams::body(v, fam, rc, sd, 0.01f * static_cast<float>(set.k[GK_LENGTH]), d);
+		fams::colour(v, st, fam, more, d);
+		if (dose > 0.f) {
+			core::Liberty liberty(dose, sd);
+			for (int param : {onde::P_F1 + onde::FP_CUTOFF, onde::P_F1 + onde::FP_RESO, onde::oscP(0, onde::OP_POS), onde::oscP(0, onde::OP_DETUNE)}) {
+				const auto& range = onde::params()[param];
+				v[param] = liberty.pull(v[param], range.lo, range.hi);
+			}
+		}
+		tameReso(v, nullptr);
+		genset::sane(v);
+		fams::effects(out.fx, st, fam, more, d);
+		// LEVEL: as loud as the others for one note; what is out of its reach is the trim's (levelAsk).
+		auto level = [&]() {
+			const double now = loudest(out, fam);
+			v[onde::P_LEVEL] = onde::clampf(v[onde::P_LEVEL] * static_cast<float>(now > 1e-4 ? kGenVolts / now : 2.), 0.12f, 1.f);
+			return now;
+		};
+		// Next to silent (a band that lets nothing of it through): it opens.
+		for (int turn = 0; turn < 3 && level() < 0.06; turn++)
+			for (int f = 0; f < 2; f++) {
+				const int t = static_cast<int>(std::lround(v[onde::filtP(f, onde::FP_TYPE)]));
+				if (t == onde::F_OFF)
+					continue;
+				if (turn == 2)
+					v[onde::filtP(f, onde::FP_TYPE)] = onde::F_OFF;
+				else if (genset::lowpass(v, f))
+					v[onde::filtP(f, onde::FP_CUTOFF)] = onde::clampf(v[onde::filtP(f, onde::FP_CUTOFF)] + 0.15f, 0.f, 1.f);
+				else
+					v[onde::filtP(f, onde::FP_RESO)] *= 0.5f;
+			}
+		if (!set.neutral())
+			shape(out, kept ? *kept : s, st, fam, rc, sd, set, loudest(out, fam));
+		s = out;
+		return rc;
+	}
 	/// (atgen) The settings of GEN on the sound drawn; `was` = the one KEEP takes its parts
 	/// from. The level: as loud as GEN alone made it (`target`), both heard with GEN's envelopes (a
 	/// longer attack or a shorter decay is not made louder for it).
@@ -1987,7 +2235,8 @@ struct Atelier {
 				genset::mod(v, fam, way(GK_MOD), sd);
 			if (set.k[GK_SPEED])
 				genset::speed(v, way(GK_SPEED));
-			genset::boundVibrato(v);
+			if (!fams::own(fam))  // (lot8) there an LFO on the pitch is the sound itself
+				genset::boundVibrato(v);
 		}
 		if (set.keeps(KEEP_FX))
 			out.fx = was.fx;

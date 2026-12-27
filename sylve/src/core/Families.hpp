@@ -27,7 +27,7 @@
 namespace core {
 namespace families {
 
-constexpr int kMax = 128;      // the choices of a list, at most
+constexpr int kMax = 256;      // the choices of a list, at most (lot 6: the inserts passed 128)
 constexpr int kLongList = 16;  // up to here a list stays one row, without families
 
 struct List {

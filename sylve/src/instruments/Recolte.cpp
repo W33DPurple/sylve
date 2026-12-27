@@ -516,7 +516,10 @@ struct Recolte : Instrument {
 			surface_->undo.dropIdle(undoWas, [this](auto& s) { surface_->capture(s); });
 		writePanel();
 	}
-	void onTick(int64_t tick) override { surface_->onTick(tick); }
+	void onTick(int64_t tick) override {
+		surface_->engine.straight = transport().beatTicks.load(std::memory_order_relaxed);
+		surface_->onTick(tick);
+	}
 	void onTransportReset() override { surface_->engine.onTransportReset(); }
 	void onPanic() override {  // (lot 0812F finitions) the tracks' inserts emptied
 		for (core::Insert& ti : surface_->engine.trackIns)
@@ -629,12 +632,12 @@ struct Recolte : Instrument {
 		for (int t = 0; t < recolte::kTracks; t++) {
 			Incoming* in = userTakes_[t];
 			if (userHas_[t] && in) {
-				s.engine.load(t, in->data, in->frames, in->rate, s.userIn.recBars[t], s.userIn.bars[t]);
+				s.engine.load(t, in->data, in->frames, in->rate, s.userIn.recBars[t], s.userIn.bars[t], true);  // the loops there: Undo
 				userTakes_[t] = nullptr;
 				toTrash(in);  // (2026-11-13, ultime, D.4) the UI frees it
 			}
 			else
-				s.engine.clear(t);
+				s.engine.clear(t, true);
 			userHas_[t] = false;
 		}
 		s.userApply();

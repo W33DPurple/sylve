@@ -1,0 +1,32 @@
+# CANOPÉE, moteur DIGITAL sur SOUND 2 : un encodeur de sa page touché ne fait pas tomber Sylve, et le réglage bouge.
+accueil 0
+bulle 0
+neuve
+haut Canopee
+onglet 1 1
+jusqua 2 SOUND 2
+jusqua 3 TRACKER
+attendre 300
+onglet 8 1
+ecran page
+photo a
+dire VERDICT
+fois 8
+enc $i 3
+attendre 100
++enc $i
+attendre 100
+-enc $i
+fin
+ecran apres
+attendu change a
+lecture 1
+Autom
++enc 1
+enc 1 4
+-enc 1
+mesures 1
+Autom
+mesures 2
+lecture 0
+attendre 200

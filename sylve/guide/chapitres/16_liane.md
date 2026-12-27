@@ -2,11 +2,11 @@
 
 **Ce que c'est.** LIANE fait jouer les autres. Quatre **lianes** comptent les pulsations de Core et frappent toutes les _n_ (une sur 3, sur 4, sur 5, sur 7 : le rack roule en polyrythmie, comme le Subharmonicon). Chaque liane a **huit pas** (allumés ou non, une note chacun) ; **CHAOS** en retourne et en déplace à chaque tour, puis revient à ce que tu as écrit. **Dans tes genres** : les percussions tribales qui se croisent, la basse en sous-harmoniques, le roulement hard techno, la polyrythmie lente du psychill.
 
-**Brancher, sans câble** : la **cible** de chaque liane = FORÊT (`Lane` = la piste), RACINE, CANOPÉE, ROSÉE (`Lane` = la voix), BRUME, SPORE, FRICHE, ou **OWN** (deux VCO du Subharmonicon, sous-harmoniques, ladder) ; CV = ses prises GATE et PITCH. **Au départ** : vide, `EMPTY  Brws=STYLES` / `Shift+New=GEN`.
+**Brancher, sans câble** : la **cible** de chaque liane = FORÊT (`Lane` = la piste), RACINE, CANOPÉE, ROSÉE (`Lane` = la voix), BRUME, SPORE, FRICHE, ÉPINE (un pad), GRAINE (un slot), POLLEN, SOURCE (ces quatre par le réglage `Target`, SEQ 2/3), ou **OWN** (deux VCO du Subharmonicon, sous-harmoniques, ladder) ; CV = ses prises GATE et PITCH. **Au départ** : vide, `EMPTY  Brws=STYLES` / `Shift+New=GEN`.
 
 ## Les boutons
 
-**Note** : rangées 8-5 = les quatre lianes (rangée 8 = liane 1) : tap = le pas joue / se tait (**au relâché**) ; Shift + tap = longueur ; **Delete + pas = effacé** ; **pas tenu + encodeur = verrou** (FILTRE 1-3, AMPLI 2-3, FX 1/3 1-4, PAS 1/3 7-8 ; Delete + pas tenu + encodeur = verrou retiré ; pas tenu + Accent = accent du pas, verrou VEL à 100 % ; pas tenu + **Shift + Accent** = SLIDE). Rangée 4 : 1-4 = choisir la liane, 5-8 = la couper. Rangée 3 = la cible (Shift = CV). Rangées 2-1 = la division (1 à 16 ; Shift = décalage). Encodeurs = les huit notes de la liane (`+2 B` = degré et nom). Strip = ENERGY. ◄ ► = liane. Scènes = 32 patterns, gestes communs.
+**Note** : rangées 8-5 = les quatre lianes (rangée 8 = liane 1) : tap = le pas joue (**à l'appui**) / se tait (**au relâché**) ; Shift + tap = longueur ; **Delete + pas = effacé** ; **pas tenu + encodeur = verrou** (FILTRE 1-3, AMPLI 2-3, FX 1/4 1-4, PAS 1/3 7-8 ; Delete + pas tenu + encodeur = verrou retiré ; pas tenu + Accent = accent du pas, verrou VEL à 100 % ; pas tenu + **Shift + Accent** = SLIDE). Rangée 4 : 1-4 = choisir la liane, 5-8 = la couper. Rangée 3 = la cible (Shift = CV). Rangées 2-1 = la division (1 à 16 ; Shift = décalage). Encodeurs = les huit notes de la liane (`+2 B` = degré et nom). Strip = ENERGY. ◄ ► = liane. Scènes = 32 patterns, gestes communs.
 
 **Device** (les onglets de toutes les machines : SOURCE = la voix, FILTRE, AMPLI, FX = les envois, MOD, PAS = les lianes, MACHINE, +LIANES ; noms préfixés par la liane, `1:Div`)
 
@@ -15,8 +15,10 @@
 | SOURCE 1/2        | Wave, Sub 1, Sub 2, Intrval, SubMix, Glide, Transp                                           |
 | SOURCE 2/2 CUIVRE | Cuivre, Level, Brill, Swell, Attack, Detune, Chorus, Chord (5TH, TRIAD, 7TH, SUS4)            |
 | FILTRE / AMPLI    | Cutoff, Reso, Env Amt, attaque et chute, 6 Model / Attack, Decay, Drive, Type, Master           |
-| FX 1/3            | 1-4 = Send A-D de la machine visée ; 5-8 = ceux de la voix de LIANE                           |
-| FX 2/3, 3/3       | INSERT, INSERT 2 (verrous sur l'encodeur 2 et 4-8 ; LIVE, MOD, CV OUT les prennent : `INS_…`) |
+| AMP 2/2           | L'enveloppe du filtre (F.Atk, FDecay, Env Amt) et l'attaque du CUIVRE                          |
+| FX 1/4            | La voix OWN seule : 1-4 = ses Send A-D ; 5-8 = la dose de la liane choisie dans chacun        |
+| FX 2/4, 3/4       | INSERT, INSERT 2 (verrous sur l'encodeur 2 et 4-8 ; LIVE, MOD, CV OUT les prennent : `INS_…`) |
+| FX 4/4 DUCK       | 4 Duck, 7 Duck Shape : la voix OWN s'efface sous le kick                                       |
 | MOD (3 pages)     | Energy, Nrg>Den, Nrg>Cha ; CV IN ; CV OUT                                                     |
 | PAS 1/3           | Div, Shift, Length, Density, Octave, Mode (SCALE / SUB / FIX / MUSE : les 8 pas deviennent les 8 curseurs d'un registre qui compose), Gate, vélocité                 |
 | PAS 2/3, 3/3      | Target, Lane, Bits, Mute, Pulses, Rotate, L.Rate, AutoStor ; Next, Bars, **Link**, Target du GEN (enc. 7), LIBERTÉ (enc. 8)      |
@@ -25,9 +27,9 @@
 
 **Pulses** (PAS 2/3, encodeur 5) répartit les coups de la liane en Euclide sur sa longueur ; **Rotate** (6) fait tourner les pas ; **L.Rate** (7) met la liane sur son propre pouls (MACH = celui de la machine). **Model** (FILTRE, encodeur 6) : SUBH = l'échelle d'avant, puis les 19 modèles communs, même coupure et même Reso.
 
-**Link** (25/12, PAS 3/3, encodeur 3) : ce que la liane choisie fait de la précédente. FREE = seule, comme avant ; WITH = ne frappe qu'avec elle ; GAPS = seulement dans ses trous ; BAR 1/2, 2/2, 4/4 = une mesure sur deux, l'autre, la quatrième (question, réponse) ; TUNE = prend sa note ; MIRROR = sa note à l'envers autour de la tonique ; ADD = sa note ajoutée à la sienne. **GEN Target** (encodeur 7) : LINES (rythmes, notes et liens), SOUND (la voix de LIANE seule), ALL.
+**Link** (25/12, PAS 3/3, encodeur 3) : ce que la liane choisie fait de la précédente. FREE = seule, comme avant ; WITH = ne frappe qu'avec elle ; GAPS = seulement dans ses trous ; BAR 1/2, 2/2, 4/4 = une mesure sur deux, l'autre, la quatrième (question, réponse) ; TUNE = prend sa note ; MIRROR = sa note à l'envers autour de la tonique ; ADD = sa note ajoutée à la sienne ; PASS (26/12) = la note que l'autre tenait juste avant : de liane en liane, la note descend, chacune à son pas. **GEN Target** (encodeur 7) : LINES (rythmes, notes et liens ; ni la voix ni son filtre), SOUND (la voix de LIANE et son filtre), ALL. GEN laisse les lianes coupées coupées, sauf si les quatre le sont.
 
-Add Effect = INSERT ou FX 1/3. La banque garde verrous et insert. 16 niveaux d'Undo.
+Add Effect = INSERT ou FX 1/4. La banque garde verrous et insert. 16 niveaux d'Undo.
 
 **La mesure du rack** (21/12) : **Reset** (MACHINE) compte des mesures de la mesure de Core, depuis la barre où elle a changé : en 3/4, Reset 1 remet les lianes au départ tous les 3 temps. Le BOUNCE de LIANE dure aussi des mesures entières de la mesure. Les divisions (une sur 3, sur 5…) ne changent pas : elles comptent les pulsations, pas les mesures.
 
@@ -60,9 +62,9 @@ Prérequis : Play.
 12. **Accord du cuivre.** 7TH, SUS4.
 13. **Verrou de pas.** Pas 3 de la liane 1 tenu + FILTRE Cutoff. _Attendu :_ ce coup seul plus ouvert.
 14. **Verrou retiré.** Delete + pas 3 tenu + Cutoff. _Attendu :_ le verrou part.
-15. **Envois de la cible.** Liane → FORÊT, FX 1/3 encodeur 1. _Attendu :_ la piste visée part en réverbe.
+15. **Envois de la voix.** Liane sur OWN, FX 1/4 encodeur 1. _Attendu :_ la voix de LIANE part en réverbe ; l'encodeur 5 en règle la dose pour cette liane seule.
 16. **Insert.** Add Effect, un effet, verrou sur l'encodeur 4 d'un pas.
-17. **Tap au relâché.** Tenir un pas éteint 1 s. _Attendu :_ il s'allume au relâché seulement.
+17. **Tap.** Un pas éteint s'allume à l'appui ; un pas allumé s'éteint au relâché. En marche, il joue dès la pulsation suivante.
 18. **SLIDE LOCK.** Pas 1 verrou Cutoff bas, pas 3 haut ; pas 1 tenu + Shift + Accent. _Attendu :_ `L1 S1: SLIDE LOCK ON` ; le filtre glisse jusqu'au pas 3. Le geste Accent est-il naturel ?
 19. **Euclide.** Liane 1, PAS 2/3 Pulses 5 sur Length 8, puis Rotate. _Attendu :_ 5 coups répartis, qui tournent.
 20. **LATIN.** New tenu, page 4, LATIN ; lianes 1 et 2 vers la même piste de FORÊT. _Attendu :_ la clave.

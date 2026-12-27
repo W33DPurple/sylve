@@ -10,11 +10,15 @@ Everything in this guide can be done with the mouse and the keyboard, with no co
 | --- | --- |
 | Top | PLAY, tempo (drag it, turn the wheel over it, or TAP), CLICK, the session menu, ARRANGEMENT, SÈVE, LINKS, MACHINE / WHOLE RACK, ● REC, FEEDBACK, the sound card, the CPU |
 | Left | One card per machine: click = show it; M = mute, S = solo; the dot = record this machine apart; right click = everything else. At the bottom, **+ Add a machine** |
-| Middle | The panel of the machine shown |
-| Bottom | MIXER, SOUNDS, XL AND MACROS, RECORDING, SETTINGS, KEYBOARD |
+| Middle | The panel of the machine shown. The bar above it is the same for all: its help, its sound, GEN, MUTATE, UNDO, the pages of its tab, CLOSE UP |
+| Bottom | MIXER, SOUNDS, XL AND MACROS, RECORDING, SETTINGS, KEYBOARD, NOTES |
 | Last line | What Sylve has just done, or why it did not |
 
 No sound? SETTINGS, first line: choose the sound card. Nothing has to be wired. Rest the mouse on a button: it says what it does. The session menu holds five short hints, **Show me around**.
+
+## The help of each machine
+
+Click **?** above the panel, or press H. It says what the machine is for, how to begin, and gives examples: **Try it** plays one at once, in an empty scene, and **Put back what I had** takes it away. Rest the mouse on a word in bold: the button it speaks of lights up; click the word and its tab opens.
 
 ## The steps
 
@@ -30,6 +34,22 @@ The grids of FORÊT, RACINE, SPORE, CANOPÉE, CHANT and ROSÉE answer to the sam
 
 You cannot play out of key by accident: the wheel only stops on the notes of the scale.
 
+## The notes, big
+
+The **NOTES** tab, at the bottom, shows the steps of the machine in large: the eight tracks of FORÊT together, or one row for each note of the key. Drag the top edge of the tab to make it higher.
+
+| Gesture | Effect |
+| --- | --- |
+| Click an empty place | Writes a note; drag to write several |
+| Click a note | Erases it |
+| Drag a note, or its right end | Moves it, or makes it longer (Alt + drag: a copy). On FORÊT, take it first with Ctrl + drag |
+| Drag in the strip under the notes | How hard they play |
+| Ctrl + drag, then Ctrl + C, Ctrl + V | Takes several notes, puts them under the mouse |
+| Shift + wheel, Ctrl + wheel | Along the steps; more or fewer of them on the screen |
+| Right click | Everything about this step |
+
+**Chords in one click.** On CANOPÉE, POLLEN, SOURCE, ATELIER and LISIÈRE, five buttons above the notes choose what a click writes: **NOTE** (one note), **TRIAD**, **WIDE**, **7TH** or **9TH** (the whole chord). The row you click is the root, and the chord stays in the key: a frame shows it before you click. One UNDO takes it back. With **NOTE**, click other rows on the same step to build a chord of your own; click one of its notes to take that one away. RACINE and SPORE play one note at a time.
+
 ## The knobs
 
 ![The panel of RACINE: the steps, the scenes, then the tabs and their knobs](panel.jpg)
@@ -43,7 +63,7 @@ You cannot play out of key by accident: the wheel only stops on the notes of the
 | Right click | Type a value, put it on LIVE, have it moved by something else |
 | Drag a drawing | The envelope, the filter curve and the LFO are set by their points |
 
-**The tabs** go from left to right as the sound does: SOURCE (what makes it), FILTER, AMP (its shape in time), FX, MOD (what moves by itself), SEQ (the notes), MACHINE (the rest). A tab has more settings than you see: turn the wheel, or click the small arrow at its bottom right. **LIVE** gathers the eight settings worth playing.
+**The tabs** go from left to right as the sound does: SOURCE (what makes it), FILTER, AMP (its shape in time), FX, MOD (what moves by itself), SEQ (the notes), MACHINE (the rest). A tab has more settings than you see: click it again, or use the arrows of the bar above. The wheel over an empty place between the knobs does it too. **LIVE** gathers the eight settings worth playing.
 
 ## The scenes
 
@@ -68,7 +88,7 @@ The scene you leave keeps your changes. So, to try something without losing what
 | x2 | The same pattern, twice as long, ready to be changed in its second half |
 | UNDO, REDO | Sixteen steps back, machine by machine |
 
-While the music plays, GEN waits for the next bar. It never writes the same thing twice: what you like, keep it in a scene. The style it writes in is chosen in the **SEQ** tab on most machines; each chapter says where.
+While the music plays, GEN waits for the next bar. It never writes the same thing twice: what you like, keep it in a scene. The style it writes in is chosen in the **SEQ** tab on most machines; each chapter says where. FORÊT, RACINE and CANOPÉE keep the sound they have and write new notes only: **Target** on ALL, on the same page, changes the sound too.
 
 ## The keys
 
@@ -79,6 +99,7 @@ While the music plays, GEN waits for the next bar. It never writes the same thin
 | R | Record |
 | K | Keep the last eight bars you have just played, even if you were not recording |
 | G | Freeze the machine shown: it plays in a loop and costs almost nothing. Again = give it back |
+| H | The help of the machine shown |
 | L, S, A | LINKS, SÈVE, ARRANGEMENT |
 | F4 | All the machines side by side |
 | Ctrl + S, O, N | Save, open, new session |
@@ -88,7 +109,7 @@ While the music plays, GEN waits for the next bar. It never writes the same thin
 
 ## Playing notes by hand
 
-The **KEYBOARD** tab, at the bottom, puts the notes of the machine shown under the letters of the computer, always in the scale. Shift plays harder, the left and right arrows change the octave, and **RECORD WHAT I PLAY** writes it into the pattern. A MIDI keyboard you plug in plays the machine shown.
+The **KEYBOARD** tab, at the bottom, puts the notes of the machine shown under the letters of the computer, always in the scale. Shift plays harder, the left and right arrows change the octave, and **RECORD WHAT I PLAY** writes it into the pattern. A MIDI keyboard you plug in plays the machine shown, every key its own note, in the scale or not; **IN KEY**, in the same tab, brings every key to the nearest note of the scale (FORÊT, ÉPINE and RÉCOLTE: one key a pad, from C2 up; BRUME and FRICHE: from C3).
 
 ## What only the Push does
 

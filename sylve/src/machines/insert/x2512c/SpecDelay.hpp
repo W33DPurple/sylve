@@ -11,6 +11,8 @@
 #include "Common.hpp"
 
 namespace ins28 {
+// Shorter than its transform it cannot be: the first three places are the same 24 ms.
+constexpr const char* kLabelsSpecTime[kDivs] = {"24 MS", "24 MS", "24 MS", "40 MS", "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/8D", "1/4", "1/4D", "1/2", "1 BAR"};
 constexpr const char* kLabelsSpecShape[] = {"CLIMB", "FALL", "ARCH", "SCATTER", "STAIRS"};
 
 struct SpecDelayFx {
@@ -102,22 +104,29 @@ struct SpecDelayFx {
 			const float turn = -6.2831853f * static_cast<float>(hop) / static_cast<float>(n) * clampf(asked - static_cast<float>(d), -0.5f, 0.5f);
 			float tc = std::cos(turn * static_cast<float>(edge[b])), ts = std::sin(turn * static_cast<float>(edge[b]));
 			const float dc = std::cos(turn), ds = std::sin(turn);
-			const float g = std::exp2(2.2f * tone * (static_cast<float>(b) / static_cast<float>(kBands - 1) - 0.5f)), keep = std::min(fb * std::min(1.f, g), sons4::feedbackCap(static_cast<float>(d * hop) / sr, 0.97f));
+			const float g = std::exp2(2.2f * tone * (static_cast<float>(b) / static_cast<float>(kBands - 1) - 0.5f)), round = static_cast<float>(d * hop + n) / sr, keep = std::min(fb * std::min(1.f, g), sons4::feedbackCap(round, 0.97f));
 			int from = at - d;
 			if (from < 0)
 				from += frames;
 			const float* old = &ring[static_cast<size_t>(from) * wide];
+			// What goes round again is not late by the transform: taken a frame's length further
+			// back, so that every echo falls on the time, not the first one alone.
+			from = at - std::min(frames - 1, d + n / hop);
+			if (from < 0)
+				from += frames;
+			const float* again = &ring[static_cast<size_t>(from) * wide];
 			for (int i = edge[b]; i < edge[b + 1]; i++) {
 				const size_t p = static_cast<size_t>(i), m = static_cast<size_t>(n - i);
 				const sons3::Cpx a = z[p], e = z[m];
 				const float lr = 0.5f * (a.re + e.re), li = 0.5f * (a.im - e.im), rr = 0.5f * (a.im + e.im), ri = 0.5f * (e.re - a.re);
 				const float* o = old + 4 * p;
 				const float y[4] = {o[0], o[1], o[2], o[3]};
+				const float* t4 = again + 4 * p;
 				float* v = now + 4 * p;
-				v[0] = lr + keep * y[0];
-				v[1] = li + keep * y[1];
-				v[2] = rr + keep * y[2];
-				v[3] = ri + keep * y[3];
+				v[0] = lr + keep * (t4[0] * tc - t4[1] * ts);
+				v[1] = li + keep * (t4[0] * ts + t4[1] * tc);
+				v[2] = rr + keep * (t4[2] * tc - t4[3] * ts);
+				v[3] = ri + keep * (t4[2] * ts + t4[3] * tc);
 				for (int c = 0; c < 4; c++)
 					v[c] = std::fabs(v[c]) < 1e-9f ? 0.f : v[c];
 				const float u[4] = {y[0] * tc - y[1] * ts, y[0] * ts + y[1] * tc, y[2] * tc - y[3] * ts, y[2] * ts + y[3] * tc};

@@ -5,9 +5,9 @@
 **Choisir l'instrument** (SOURCE, encodeur 3 `Engine`) : **tourner = l'instrument suivant**, **Shift + tourner = la famille suivante**. Chaque instrument est à son nom, dans la famille de son son :
 
 - **ANALOG** : Juno-106, Prophet5, Jupiter8, Polysix, PS-3100, MonoPoly, Poly SEM, CS-80, CROSS PW, MEMORY, VOX HUM, TRIDENT
-- **VIRTUAL** : Virus B, JP-8000, NordLd 2, Hoover
+- **VIRTUAL** : Virus B, JP-8000, NordLd 2, Hoover, GRUNGE
 - **FM PD** : DX7, CZ-101, TX81Z, FORMANT, HYBRID, FM DAC
-- **WAVES** : PPG Wave, Vector, Additive, Terrain, Onde, Grains, Scanned, LINEAR, WAVE SEQ
+- **WAVES** : PPG Wave, Vector, Additive, Terrain, Onde, Grains, Scanned, LINEAR, WAVE SEQ, PARTIALS
 - **CHIPS** : Chiptune, TRACKER, RASP, BUZZER, WAVE RAM, 1 BIT, GENDY, CHAIN
 - **KEYS** : Tine EP, Wurli EP, Organ, Piano, Farfisa, Mallet, NOVA, ONDIO, HOUSE
 - **TOYS** : VAL TONE, ADD 8BIT, STYLO, OPTI, OMNI
@@ -41,6 +41,11 @@ Il charge au lâcher, avec un premier son audible ; un appui d'**Undo** rend l'a
 - **NEY** (souffle, vibrato de tête) et **ZURNA** (anche forte ; `ORNAMENT` = le trille).
 - **KORA, GUZHENG, PIPA, SHAMISEN, SANTUR, BOUZOUKI, MANDOLIN, SAZ** : `Ornament` est le geste de chacun (plaque qui frise, note pressée, roulement, plectre sur la peau). Note tenue et **pressée** = roulement ou trémolo sur PIPA, SANTUR, BOUZOUKI, MANDOLIN.
 
+**Ajoutés le 26/12** :
+
+- **GRUNGE** (le principe de l'Evolver) : une scie et deux ondes numériques (`Wave`, `Digital`, qui se modulent par `FM` et `Ring`), et une boucle accordée de la sortie vers le filtre. `Feedbk` = de la corde au larsen, `Fb Tune` = sa note par rapport à la tienne, `Fold` = il se replie au lieu de saturer.
+- **PARTIALS** (le principe de la Synergy) : dix harmoniques qui ont chacun leur enveloppe de hauteur. `Scatter` = d'où ils partent, `Fall` = le temps pour tomber en place, `Stagger` = l'un après l'autre, `Wander` = ils restent libres, `Phase` = le dernier module les autres.
+
 **COMBINE** : 1 SON (SON 2 préparé, muet), ENSEMBLE (les deux sur chaque note), MORPH (la strip glisse de 1 à 2), SPLIT (SON 2 sous le point), VELSPLIT (SON 2 sur les notes douces).
 
 **Au départ** : vide et muette (`EMPTY Brws=SOUND`). Shift + New, Browse, ou SOURCE encodeur 3 `Engine`.
@@ -61,6 +66,7 @@ Il charge au lâcher, avec un premier son audible ; un appui d'**Undo** rend l'a
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | SOURCE                             | Combine, Son, Engine, Sound, On, Octave, Semi, Detune                                                                  |
 | FILTRE / AMPLI                     | Cutoff, Reso, Env Amt / Attack, Decay, Sustain, Release, Level, InsDose, Pan, Fine                                     |
+| AMP 2/n et suivantes               | Les enveloppes du moteur, une par page : AMP ENV, FILTER ENV, PITCH ENV, MOD ENV (CZ-101 : `Env` choisit laquelle des six ; DX7 : `Op` choisit l'opérateur) |
 | FILTRE, dernière page LAYER FILTER | Model (OFF, puis les 19 : LADDER, 303, MS-20… BP 12), Cutoff, Reso, KeyTrk, Env                                        |
 | FX 1/6                             | Chorus, ChoMode, `Own Echo`, EchoTim, Feedback, `Own Rvb`, Decay, Duck                                                 |
 | FX 2/6, 3/6                        | INSERT, INSERT 2                                                                                                       |
@@ -76,7 +82,7 @@ Il charge au lâcher, avec un premier son audible ; un appui d'**Undo** rend l'a
 | MACHINE 2/3                        | AutoStor, Latch, Layout, Voicing, Flavour, V.Lead, RackNrg, Energy                                                     |
 | + (`+JUNO`, `+DX7`…)               | Toutes les pages du moteur (au-delà de 8 pages : Device répété)                                                        |
 
-**Les moteurs à connaître.** **CS-80** : deux canaux par voix, pages LAYERS+, II ENV, RING+TREM, SUB OSC ; une 9e note attend une voix libre. **Vector** : MOTION fait tourner la croix. **Additive** : SPEC ENV. **Poly SEM** : MODE LP > NOTCH > HP, BP. **Terrain** : Orbit (ELLIPSE, LISSAJOU, CHAOS), Size, Terrain (SINES … HYPER), Rotate, Warp, Fold. **Winds** : DUDUK, SHAKU (strip vers le bas = le meri), BANSURI ; **Drones** : HURDY (le chien) ; **Mallet** : MBIRA. La pression par note (CS-80, Vector, Poly SEM, Terrain, Duduk…) demande l'option Poly aftertouch de Core.
+**Les moteurs à connaître.** **CS-80** : deux canaux par voix, pages LAYERS+, II ENV, RING+TREM, SUB OSC ; une 9e note attend une voix libre. **Vector** : MOTION fait tourner la croix. **Additive** : SPEC ENV. **Poly SEM** : MODE LP > NOTCH > HP, BP. **Terrain** : Orbit (ELLIPSE, LISSAJOU, CHAOS), Size, Terrain (SINES … HYPER), Rotate, Warp, Fold. **Winds** : DUDUK, SHAKU (Shift + strip vers le bas = le meri), BANSURI ; **Drones** : HURDY (le chien) ; **Mallet** : MBIRA. La pression par note (CS-80, Vector, Poly SEM, Terrain, Duduk…) demande l'option Poly aftertouch de Core.
 
 **31 styles** (4 pages de 8 ; la rangée 3 montre la page suivante) : 1 PSYCHILL, FOREST, DUB, AMBIENT, TRANCE, GOA, DOWNTMPO, PROG ; 2 TRIBE, TEKNO, HARDTEK, HRDTECHN, HARDCORE, FULL-ON, DARKPSY, HI-TECH ; 3 MENTAL, ACIDCORE, TECHNO, FREE, HOUSE, FUNK, DISCO, JAZZ ; 4 SWING, LOFI, CLASSIC, WORLD, AFRO, DNB, BREAKS. Les styles durs posent un CLIP dans un insert libre ; sur les pads de moteurs mono le GEN pose un chorus (FX 1/6 le montre : tourne-le et le GEN suivant le laisse). Vector, Additive, Poly SEM, CS-80 inventent un son neuf pour le rôle du style. **Un style ne garantit pas un moteur** : AMBIENT peut tirer presque tout (9 fois sur 10 autre chose que des cordes).
 
@@ -153,7 +159,7 @@ Prérequis : Play en marche. FORÊT avec un kick pour l'étape 14.
 36. **CS-80, la pression.** Vangelis Pad, presser un pad. _Attendu :_ seule cette note bouge (avec Poly aftertouch).
 37. **CS-80, pages neuves.** RING+TREM Ring 50 %, Tremolo CHORUS.
 38. **Terrain.** Size, Rotate. _Attendu :_ rond à riche, balayage.
-39. **Shakuhachi.** Strip vers le bas. _Attendu :_ le meri.
+39. **Shakuhachi.** Shift + strip vers le bas. _Attendu :_ le meri.
 40. **Vielle.** Petits coups de pression. _Attendu :_ le chien « crrr ».
 41. **Virus, Forest Squelch.** Doubles croches. _Attendu :_ le passe-bande saute à chaque note.
 42. **GOA.** Plusieurs GEN. _Attendu :_ parfois Terrain ou un duduk.
@@ -161,7 +167,7 @@ Prérequis : Play en marche. FORÊT avec un kick pour l'étape 14.
 44. **ALL 29.** PAS 2 GEN, encodeur `Engines`. _Attendu :_ `ALL 29`.
 45. **Chorus du GEN.** GEN PSYCHILL `Target` SOUND sur un Prophet-5. _Attendu :_ FX 1/6 montre un chorus posé.
 46. **Conditions 1:5 à 8:8.** Pas tenu + COND. _Attendu :_ la liste va jusqu'à 8:8.
-47. **Boucle de Core en Note.** Note, Record, jouer, Record. _Attendu :_ une boucle de notes de Core (pas des pas de Clip).
+47. **Boucle libre.** Note, SEQ arrêté, jouer, Shift + Record. _Attendu :_ une boucle de notes de Core (pas des pas de Clip).
 48. **SLIDE LOCK.** Pas 1 verrou Cutoff bas, pas 2 verrou haut ; pas 1 tenu + encodeur 8 LOCK. _Attendu :_ le filtre glisse du pas 1 au pas 2 ; entend-on un escalier ?
 49. **Condition FILL.** Pas tenu + COND FILL, puis Shift + Accent tenu. _Attendu :_ le pas ne joue que pendant le FILL.
 50. **Figer les dés.** Pas à 50 %, une passe, Fixed Length tenu + New. _Attendu :_ `BAKE: N steps written` ; la passe entendue devient fixe.
@@ -177,7 +183,8 @@ Prérequis : Play en marche. FORÊT avec un kick pour l'étape 14.
 - `Engine` sur le moteur déjà en place n'allume pas le son : un autre moteur, ou Browse.
 - En MORPH, SON 2 prend effets, octave et niveau de SON 1 ; `Lines` est refusé.
 - Un accord plus large que le moteur, joué à la main, perd des notes (MonoPoly 4, Prophet5 5) ; le GEN et MUTATE, eux, réduisent l'accord avant.
-- Solina, DX7, CZ-101 : pas de filtre (`--`), sauf le filtre de couche (LAYER FILTER, Model autre que OFF).
+- Solina : pas de filtre (`--`), sauf le filtre de couche (LAYER FILTER, Model autre que OFF).
+- CZ-101 et DX7 n'ont pas de filtre non plus, mais la page commune y tient leur équivalent. CZ-101 : Cutoff et Env Amt = l'ouverture et le mouvement de la DCW, Attack à Release = l'enveloppe de volume (DCA) à huit pas ; Reso reste `--`, et Release aussi quand le son n'a pas de pas SUS. DX7 : Cutoff = le niveau des modulateurs (la brillance), Reso = le feedback, Attack à Release = les porteuses ; Env Amt reste `--`.
 - La pression « par note » est la même pour toutes les notes sans l'option Poly aftertouch.
 - Record écrit dans la séquence, en Note aussi (20/12) ; la boucle libre est sur Shift + Record.
 - Les plucks du JP-8000 tirés avec Natives peuvent sortir muets ; GEN retire un son muet au bout de 3 s.

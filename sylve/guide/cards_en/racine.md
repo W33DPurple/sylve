@@ -33,6 +33,7 @@ Listen: how few notes there are, and how long the silence is.
 Then: erase one more note. Is it better?
 
 ## Good to know
+- Once there is a sound, **GEN** writes a new line and keeps the sound. For a new sound too: in the **SEQ** tab, **Target** on ALL (click the word here: its page opens).
 - **B>A** and **A>B** copy one sound onto the other: change B, then slide from A to B.
 - If the kick disappears, erase the notes under it, or raise the duck in **FX**.
 - RACINE follows the chords of CANOPÉE by itself.

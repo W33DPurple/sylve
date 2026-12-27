@@ -28,7 +28,7 @@
 | SOURCE 2/4                | Family, SHAPE, RATE, CURVE, RESO, FM, NOISE, CRUSH (renommés selon le moteur)         |
 | SOURCE 3/4                | PAN, Lock, **Model** (le filtre à modèle du pad), —, **Burst, Gap, Climb, Accel**     |
 | SOURCE 4/4 LAYER B        | B Family (OFF…), B Mix, B Delay, B Trans, B Length, B Tone, B Sweep, B Drive          |
-| AMPLI                     | —, Choke, Vel>Ton, Press                                                              |
+| AMP                       | Length, Choke, Vel>Ton, Press, Curve, Sweep, ENV du filtre, Level                     |
 | FX 1/2 ESPACE, 2/2 ENVOIS | Size, Decay, Damp, Width, OwnEcho, EchoTim, EchoFbk ; `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
 | MOD (3 pages)             | Energy, Nrg>Seq, Nrg>Spc ; CV IN ; CV OUT                                             |
 | PAS 1/3                   | Seq, Quant, Rec, Mutes, **Pulses**, **Rotate** (la rangée du pad), —, AutoStor         |

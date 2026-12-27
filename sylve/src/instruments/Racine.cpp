@@ -30,7 +30,12 @@ namespace foret {
 std::string sampleDocumentsFolder();  // SampleFolders.cpp: Windows' Documents (fm_wt)
 }
 
+#ifdef PUSHRACK_APP
+struct Racine : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(*surface_, readPanel(), writePanel(), PANEL_PARAM)
+#else
 struct Racine : Instrument {
+#endif
 	// The assignable jacks (core/ModIn.hpp, 2026-10-25) are added at the end of
 	// each list: the amounts of MOD 1-4, the four MOD inputs, the two CV OUT.
 	enum ParamId { ENUMS(PANEL_PARAM, racine::kParamCount), ENUMS(MODAMT_PARAM, core::kModIns), PARAMS_LEN };
@@ -347,6 +352,8 @@ struct Racine : Instrument {
 	void browsePageName(int page, char* out, size_t size) const override {
 		if (page >= 0 && page < racine::kFactoryPages)
 			std::snprintf(out, size, "%s", racine::kFactoryPageNames[page]);
+		else if (page == racine::kFactoryPages && 8 * page < racine::factory().count)  // (relecture) the 89th, then the row of DICE
+			std::snprintf(out, size, "MORSING / DICE");
 		else if (page >= racine::kFactoryPages && 8 * page >= racine::factory().count)  // (v9) the row of DICE may take two pages
 			std::snprintf(out, size, "? DICE");
 		else
@@ -465,6 +472,15 @@ struct Racine : Instrument {
 		// DUO (2026-11-02): B's own line, and its locks by key.
 		json_object_set_new(rootJ, "patternB", json_string(pushracine::Surface::pack(u.patternB).c_str()));
 		json_object_set_new(rootJ, "locksB", json_string(pushracine::Surface::locksOf(u.patternB).c_str()));
+		// The chords of its steps (absent = none), VOICES, the tables of ATELIER it plays.
+		const std::string ca = pushracine::Surface::chordsOf(u.pattern), cb = pushracine::Surface::chordsOf(u.patternB);
+		if (!ca.empty())
+			json_object_set_new(rootJ, "chords", json_string(ca.c_str()));
+		if (!cb.empty())
+			json_object_set_new(rootJ, "chordsB", json_string(cb.c_str()));
+		json_object_set_new(rootJ, "voices", json_string(u.voices > 0 ? "POLY" : "MONO"));
+		if (u.ondeSent.any())
+			json_object_set_new(rootJ, "ondeSent", json_string(u.ondeSent.text().c_str()));
 		char ins[core::kInsertTextMax];
 		u.ins.write(ins, sizeof(ins));
 		json_object_set_new(rootJ, "insert", json_string(ins));  // core/Insert.hpp, by key
@@ -502,6 +518,12 @@ struct Racine : Instrument {
 			pushracine::Surface::unpack(json_string_value(p), u.patternB);
 		if (json_t* l = json_object_get(rootJ, "locksB"))
 			pushracine::Surface::readLocksInto(u.patternB, json_string_value(l));
+		pushracine::Surface::readChordsInto(u.pattern, json_string_value(json_object_get(rootJ, "chords")));
+		pushracine::Surface::readChordsInto(u.patternB, json_string_value(json_object_get(rootJ, "chordsB")));
+		// A sound saved before them: VOICES and the tables of ATELIER stay as they are.
+		const char* voices = json_string_value(json_object_get(rootJ, "voices"));
+		u.voices = !voices ? -1 : std::string(voices) == "POLY" ? 1 : 0;
+		u.ondeSent.fromText(json_string_value(json_object_get(rootJ, "ondeSent")));
 		// A sound saved before the insert: none.
 		json_t* ins = json_object_get(rootJ, "insert");
 		u.ins.read(json_is_string(ins) ? json_string_value(ins) : "");
@@ -559,6 +581,10 @@ struct Racine : Instrument {
 	// (2026-11-04) Duplicate + Clip: the steps into another machine (machines/racine/RacineClip.hpp).
 	bool stepsHas() const override { return true; }
 	void stepsAbort() override { surface_->recTaps.armed = 0; }
+#ifdef PUSHRACK_APP
+	int appPlaying() const override { return surface_->shown.step.load(std::memory_order_relaxed); }
+	appcore::NoteGrid appNotes() const override { return {surface_->keysLow() + 12 * surface_->keyOctave, push::kPadRows, 3}; }
+#endif
 	core::StepTarget stepsTarget() const override { return pushracine::clipTarget(); }
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override {
 		(void) why;
@@ -774,7 +800,7 @@ struct Racine : Instrument {
 			panelCountdown_ = kPanelBlock;
 			syncPanel();
 		}
-		int asked = menuPatch.exchange(-1, std::memory_order_acq_rel);
+		int asked = menuPatch.load(std::memory_order_relaxed) < 0 ? -1 : menuPatch.exchange(-1, std::memory_order_acq_rel);  // (corr3) read first
 		if (asked >= 0) {
 			surface_->pickPatch(asked);  // (v9 gen browse) GEN's style with it
 			writePanel();
@@ -1015,6 +1041,12 @@ struct Racine : Instrument {
 						json_object_set_new(v, "la", json_string(la.c_str()));
 					if (!lb.empty())
 						json_object_set_new(v, "lb", json_string(lb.c_str()));
+					// VOICES POLY: their chords too (absent = none).
+					const std::string ca = pushracine::Surface::chordsOf(s.varLine[0][p][k]), cb = pushracine::Surface::chordsOf(s.varLine[1][p][k]);
+					if (!ca.empty())
+						json_object_set_new(v, "ca", json_string(ca.c_str()));
+					if (!cb.empty())
+						json_object_set_new(v, "cb", json_string(cb.c_str()));
 					json_array_append_new(vars, v);
 				}
 			if (vars)
@@ -1028,6 +1060,9 @@ struct Racine : Instrument {
 			std::string al = s.anchorLocksText();
 			if (!al.empty())
 				json_object_set_new(rootJ, "mutateAnchorLocks", json_string(al.c_str()));
+			al = s.anchorLocksText(pushracine::Surface::chordsOf);  // and their chords
+			if (!al.empty())
+				json_object_set_new(rootJ, "mutateAnchorChords", json_string(al.c_str()));
 		}
 		json_object_set_new(rootJ, "scene", json_integer(s.scene));
 		json_t* scenes = json_array();
@@ -1285,6 +1320,8 @@ struct Racine : Instrument {
 					pushracine::Surface::readLocksInto(s.varLine[0][p][k], la);
 				if (const char* lb = json_string_value(json_object_get(v, "lb")))
 					pushracine::Surface::readLocksInto(s.varLine[1][p][k], lb);
+				pushracine::Surface::readChordsInto(s.varLine[0][p][k], json_string_value(json_object_get(v, "ca")));
+				pushracine::Surface::readChordsInto(s.varLine[1][p][k], json_string_value(json_object_get(v, "cb")));
 				s.varUsed[p] = static_cast<uint8_t>(s.varUsed[p] | (1u << k));
 			}
 		}
@@ -1294,6 +1331,7 @@ struct Racine : Instrument {
 			s.readAnchorsText(json_is_string(anchorsJ) ? json_string_value(anchorsJ) : nullptr);
 			json_t* anchorLocksJ = json_object_get(rootJ, "mutateAnchorLocks");  // (v2_a) absent: as before
 			s.readAnchorLocksText(json_is_string(anchorLocksJ) ? json_string_value(anchorLocksJ) : nullptr);
+			s.readAnchorLocksText(json_string_value(json_object_get(rootJ, "mutateAnchorChords")), pushracine::Surface::readChordsInto);
 		}
 		integer("scene", 0, racine::kUserPatterns - 1, s.scene);
 		if (json_t* scenes = json_object_get(rootJ, "scenes"))
@@ -1545,6 +1583,19 @@ struct Racine : Instrument {
 	bool genPageShown() const override { return surface_->devPage == pushracine::DP_GEN; }  // (lot1512 surface) PAS:GEN
 	int rackGenPhase() const override { return 1; }
 	bool rackIntoHas() const override { return true; }
+#ifdef PUSHRACK_APP
+	ExampleHow exampleHow() const override { return EX_HERE; }  // (souris) its scene GEN writes the notes alone
+	void exampleGen(uint32_t seed, int style) override {
+		readPanel();
+		const int was = surface_->edit;
+		surface_->edit = 0;  // line A, whichever is shown
+		surface_->seedAsk = seed;
+		surface_->targetAsk = racine::GT_ALL;
+		surface_->genNew(style >= 0 && style < racine::GS_COUNT ? style : -1);
+		surface_->edit = was;
+		writePanel();
+	}
+#endif
 	void rackGenInto(int pattern, uint32_t seed, int style) override {
 		readPanel();
 		surface_->rackGenInto(pattern, seed, style);

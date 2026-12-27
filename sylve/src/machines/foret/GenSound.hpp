@@ -150,6 +150,13 @@ inline bool styleNewKit(int style, int kit) {
 		case kKitRadio: return style == GS_DUBTECH || style == GS_INDUS || style == GS_DARKPSY || style == GS_TECHNO || style == GS_AMBIENT || style == GS_FREE;
 		case kKitFauna: return style == GS_FOREST || style == GS_PSY || style == GS_GOA || style == GS_TRIBE || style == GS_PSYCHILL || style == GS_FREE;
 		case kKitPalmas: return style == GS_LATIN || style == GS_ORIENT || style == GS_REGGAETON || style == GS_SWING || style == GS_FREE;
+		// (lot 2612) The six of 2612: seeds of pool 5 (soundOfBox2612).
+		case kKitDiscoBox: return style == GS_DISCO || style == GS_HOUSE || style == GS_FUNK || style == GS_PSY || style == GS_DUB || style == GS_FREE;
+		case kKitLarsen: return style == GS_TECHNO || style == GS_HARDTECH || style == GS_INDUS || style == GS_TEKNO || style == GS_ACIDCORE || style == GS_MENTAL || style == GS_FREE;
+		case kKitPrepared: return style == GS_AMBIENT || style == GS_DOWNTEMPO || style == GS_MINIMAL || style == GS_PSYCHILL || style == GS_CLASSIC || style == GS_FREE;
+		case kKitScrap: return style == GS_INDUS || style == GS_TRIBE || style == GS_BREAK || style == GS_DARKPSY || style == GS_HARDTEK || style == GS_FREE;
+		case kKitGated: return style == GS_BOOMBAP || style == GS_FUNK || style == GS_DISCO || style == GS_BREAK || style == GS_TRAP || style == GS_FREE;
+		case kKitSwarm: return style == GS_PSY || style == GS_GOA || style == GS_FULLON || style == GS_HITECH || style == GS_TRANCE || style == GS_FREE;
 		default: break;
 	}
 	switch (style) {
@@ -172,6 +179,8 @@ inline bool soundOfLateBox(const SoundItem& it) { return it.kit >= kLateKitFirst
 inline bool soundOfBox2512c(const SoundItem& it) { return it.kit >= kKitTubes || it.voice >= kVoice2512cFirst; }
 /// (lot 2512d) A sound the seeds of pool 3 (up to the MOTORS) could not draw either.
 inline bool soundOfBox2512d(const SoundItem& it) { return it.kit >= kKitWater || it.voice >= kVoice2512dFirst; }
+/// (lot 2612) A sound the seeds of pool 4 (up to the PALMAS) could not draw either.
+inline bool soundOfBox2612(const SoundItem& it) { return it.kit >= kKitDiscoBox || it.voice >= kVoice2612First; }
 /// May GEN SOUND of `style` take a sound of factory kit `kit`?
 inline bool styleKitFits(int style, int kit) {
 	style = style < 0 || style >= kGenStyles ? 0 : style;
@@ -294,6 +303,12 @@ constexpr KitStyle kKitGenStyle[kKits] = {
 	{GS_DUBTECH, false},    // RADIO     dub between the stations
 	{GS_FOREST, false},     // FAUNA     a clearing at night
 	{GS_LATIN, false},      // PALMAS    a buleria
+	{GS_DISCO, false},      // DISCO BX  (lot 2612) four on the floor, the falls at the end of the phrase
+	{GS_TECHNO, false},     // LARSEN    the loop that takes over
+	{GS_DOWNTEMPO, false},  // PREPARED  rows of unequal lengths
+	{GS_INDUS, false},      // SCRAP     the yard at work
+	{GS_BOOMBAP, false},    // GATED     two and four, the great room
+	{GS_GOA, false},        // SWARM     seven tones that meet
 };
 /// GEN's style for factory kit `kit` (-1 = none: the style stays).
 inline int kitGenStyle(int kit) { return kit >= 0 && kit < kKits ? kKitGenStyle[kit].style : -1; }
@@ -426,7 +441,7 @@ inline int genSoundPick(const SoundLibrary& L, int style, int role, uint32_t see
 	int kitN = 0, bareN = 0;
 	for (int i = 0; i < L.count; i++) {
 		const SoundItem& it = L.item[i];
-		if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)))
+		if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)))
 			continue;
 		if (it.bare())
 			bareN++;
@@ -443,7 +458,7 @@ inline int genSoundPick(const SoundLibrary& L, int style, int role, uint32_t see
 	want = want >= n ? n - 1 : want;
 	for (int i = 0; i < L.count; i++) {
 		const SoundItem& it = L.item[i];
-		if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)))
+		if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)))
 			continue;
 		bool ok = fromKits ? (!it.bare() && fits(it.kit)) : it.bare();
 		if (ok && want-- == 0)

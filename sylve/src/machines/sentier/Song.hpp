@@ -258,6 +258,12 @@ struct Player {
 	// (lot2012 core2) The jumps each section has made (Section::jumpTo), counted
 	// again when it goes on in order, and at every start.
 	uint8_t jumped[kSections] = {};
+	bool handAsk = false;  // the section asked is the hand's (SEC> twice goes two on), not the song's order
+	bool songMoved = false;  // the clock stopped on a change of song: said at the next Play
+	// The scene asked of Core last, not landed yet (-1 none), and its kind: a
+	// section's scene may be turned after that.
+	int askedScene = -1;
+	int askedKind = K_NONE;
 
 	bool playing() const { return state == PLAY; }
 	bool active() const { return state != OFF; }
@@ -334,6 +340,8 @@ struct Player {
 		}
 		song = sg;
 		jump = jumpSong = -1;
+		handAsk = false;
+		askedScene = -1;
 		loop = false;
 		std::memset(jumped, 0, sizeof(jumped));  // (lot2012 core2)
 		const Section& x = set.song[sg].s[from];
@@ -360,6 +368,7 @@ struct Player {
 			}
 		}
 		o.songChanged = true;
+		songMoved = false;
 	}
 	/// HOLD: the song waits at its section (the rack plays on); PLAY again =
 	/// resume: the section's scene on the next bar line, the section from its start.
@@ -369,6 +378,8 @@ struct Player {
 			pendSong = pendSection = -1;
 			pendBar = -1;
 			jump = jumpSong = -1;
+			handAsk = false;
+			askedScene = -1;
 		}
 	}
 	void resume(const Set& set, bool running, int64_t curBar, Out& o) {
@@ -376,19 +387,28 @@ struct Player {
 		if (state != HOLD)
 			return;
 		int from = section >= 0 ? section : 0;
+		const bool goesRound = loop;  // LOOP and the JUMPs made stay: it is the same turn
+		const bool moved = songMoved;
+		uint8_t made[kSections];
+		std::memcpy(made, jumped, sizeof(made));
 		start(set, song, from, running, curBar, o);
-		o.songChanged = false;
+		loop = goesRound;
+		std::memcpy(jumped, made, sizeof(made));
+		o.songChanged = moved;
 	}
 	void stopSong() {
 		state = OFF;
 		pendSong = pendSection = -1;
 		pendBar = -1;
 		jump = jumpSong = -1;
+		handAsk = false;
+		askedScene = -1;
 		loop = false;
 	}
 	/// The hand: section `to` (of song `toSong`, -1 = this one) next. `now`: at
 	/// once (its scene now, the section from this bar); else on the next bar line.
-	void jumpTo(const Set& set, int toSong, int to, bool now, bool running, int64_t curBar, Out& o) {
+	/// `late`: less than a beat is left before that line.
+	void jumpTo(const Set& set, int toSong, int to, bool now, bool running, int64_t curBar, Out& o, bool late = false) {
 		o.clear();
 		int sg = toSong >= 0 ? toSong : song;
 		if (sg < 0 || sg >= kSongs || !set.song[sg].valid(to))
@@ -429,13 +449,16 @@ struct Player {
 			// line, as before. Shift (`now`) cuts at once, as before.
 			int len = 1;
 			bool trans = false;
+			int wait = 0;  // less than a beat before the bar line: Core lands a transition a bar later (Transition::landingTick)
 			if (!changed && x.kind != K_NONE && x.scene >= 0 && set.song[song].valid(section)) {
 				len = x.transBars();
-				trans = len >= 1 && curBar + len <= startBar + set.song[song].s[section].total();
+				wait = late ? 1 : 0;
+				trans = len >= 1 && curBar + len + wait <= startBar + set.song[song].s[section].total();
 			}
 			pendSong = sg;
 			pendSection = to;
-			pendBar = curBar + (trans ? len : 1);
+			pendBar = curBar + (trans ? len + wait : 1);
+			handAsk = true;
 			if (x.scene >= 0) {
 				o.ask = true;
 				o.scene = x.scene;
@@ -450,7 +473,7 @@ struct Player {
 				o.scene = playingScene;
 			}
 		}
-		o.songChanged = changed;
+		o.songChanged = changed && now;  // else said when it lands (onBar)
 	}
 
 	/// The clock stopped: what was asked has landed (Core lands it at once);
@@ -458,13 +481,18 @@ struct Player {
 	void onStop() {
 		if (state == PLAY) {
 			if (pendSection >= 0) {
-				song = pendSong;
-				section = pendSection;
+				songMoved = songMoved || pendSong != song;
+				if (pendBar <= lastBar + 1 || section < 0) {
+					song = pendSong;
+					section = pendSection;
+				}
+				// else a transition far from its end, Core let it go: the section that plays starts again
 			}
 			if (section < 0)
 				section = 0;
 			pendSong = pendSection = -1;
 			pendBar = -1;
+			handAsk = false;
 			state = ARMED;
 		}
 	}
@@ -493,12 +521,15 @@ struct Player {
 			if (section < 0)
 				section = 0;
 			o.sectionStarted = true;
+			o.songChanged = songMoved;
+			songMoved = false;
 			askOwn();
 		}
 		else if (state == PLAY && back) {
 			// (v6, S8) Continue / Song Position earlier: the section starts again
 			// from this bar (it waited for the old bar count to come back).
 			if (pendSection >= 0) {
+				o.songChanged = pendSong != song;
 				song = pendSong;
 				section = pendSection;
 			}
@@ -517,6 +548,7 @@ struct Player {
 			startBar = bar;
 			pendSong = pendSection = -1;
 			pendBar = -1;
+			handAsk = false;
 			if (!jumpLate)
 				jump = jumpSong = -1;
 			jumpLate = false;
@@ -556,8 +588,10 @@ struct Player {
 			}
 			return;
 		}
-		if (pendSection >= 0)
-			return;  // the next one is asked already
+		if (pendSection >= 0) {  // the next one is asked already
+			askAgain(set, bar, o);
+			return;
+		}
 		int ts = -1, tx = -1;
 		bool byJump = false;
 		if (!following(set, ts, tx, &byJump))
@@ -582,6 +616,7 @@ struct Player {
 		pendSong = ts;
 		pendSection = tx;
 		pendBar = end;
+		handAsk = false;
 		countJump(byJump);
 		bool same = ts == song && tx == section;  // LOOP on itself: no new scene
 		if (nx.scene >= 0 && !same) {
@@ -598,6 +633,20 @@ struct Player {
 			if (o.kind == K_NONE)
 				o.bars = 1;
 		}
+	}
+	/// The section that comes has another scene than the one asked (turned, a
+	/// section removed, GEN): this one is asked, for the same bar line.
+	void askAgain(const Set& set, int64_t bar, Out& o) const {
+		if (askedScene < 0 || pendSong < 0 || pendSection < 0 || !set.song[pendSong].valid(pendSection))
+			return;
+		const int sc = set.song[pendSong].s[pendSection].scene;
+		const int64_t left = pendBar - bar;
+		if (sc < 0 || sc == askedScene || left < 1 || left > 16 || (askedKind == K_NONE && left > 1))
+			return;
+		o.ask = true;
+		o.scene = sc;
+		o.kind = askedKind;
+		o.bars = static_cast<int>(left);
 	}
 	/// (lot2012 core2) The section that plays leaves: by its JUMP (one more), or
 	/// in order (its count starts again: the song played again jumps again).
@@ -659,7 +708,7 @@ struct Player {
 		expected(set, a, b);
 		if (a < 0 && b < 0)
 			return false;  // a section that keeps the scene: anything goes
-		return scene != a && scene != b;
+		return scene != a && scene != b && scene != askedScene;
 	}
 };
 

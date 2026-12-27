@@ -187,8 +187,9 @@ struct Core {
 		return clampf(1.f - cut, 0.f, 1.f);
 	}
 
-	/** Writes the current step of an envelope to the chip. */
-	void writeStep(Slot& n, int line, int kind) {
+	/** Writes the current step of an envelope to the chip; `least`: its rate at
+	least (0 = the tone's own). */
+	void writeStep(Slot& n, int line, int kind, int least = 0) {
 		const LineData& d = tone.line[n.data[line]];
 		const EnvData& e = d.env[kind];
 		EnvRun& r = n.env[line][kind];
@@ -202,7 +203,7 @@ struct Core {
 		// the counter is on the other side, the chip jumps [MAME].
 		const bool down = level < previous;
 		const bool sustain = e.sustain == k + 1 && k != end && !r.released;
-		int rate = rateToMachine(kind, e.rate[k]);
+		int rate = rateToMachine(kind, std::max<int>(e.rate[k], least));
 		int m = levelToMachine(kind, level);
 		const int v = n.voice[line];
 		if (kind == ENV_DCA) {
@@ -219,6 +220,39 @@ struct Core {
 			chip.setDco(v, down, rate, sustain, m);
 		}
 	}
+
+	/** The notes that sound follow an edit of the envelopes: the steps they are
+	on, when the rate or the level of that step is not what it was in `was`, go
+	to their level from where the counter is. The CZ-101 itself takes an edit at
+	the next step (applyTone): only who asks for it calls this (CANOPEE's
+	common page, a hand on its pages). */
+	void refreshSteps(const Tone& was) {
+		for (int s = 0; s < slots(); s++) {
+			Slot& n = slot[s];
+			if (!n.running)
+				continue;
+			for (int j = 0; j < n.lines; j++) {
+				for (int kind = 0; kind < 3; kind++) {
+					const EnvRun& r = n.env[j][kind];
+					if (r.done)
+						continue;
+					const EnvData& e = tone.line[n.data[j]].env[kind];
+					const EnvData& o = was.line[n.data[j]].env[kind];
+					const int end = clampi(e.end, 1, kSteps) - 1;
+					const int k = clampi(r.step, 0, end);
+					if (e.rate[k] == o.rate[k] && (k == end || e.level[k] == o.level[k]))
+						continue;
+					const int v = n.voice[j];
+					Upd933::Env& c = kind == ENV_DCA ? chip.dca[v] : kind == ENV_DCW ? chip.dcw[v] : chip.dco[v];
+					// Held on the sustain step: its level moves without waiting for a slow rate.
+					const bool holds = e.sustain == k + 1 && k != end && !r.released && c.current == c.target;
+					writeStep(n, j, kind, holds ? kHeldRate : 0);
+					c.direction = c.current > c.target ? 1 : 0;
+				}
+			}
+		}
+	}
+	static constexpr int kHeldRate = 75;  // about 40 ms over the whole travel
 
 	/** The chip has reached the level of a step: the next one, or the end. */
 	void advance(Slot& n, int line, int kind) {

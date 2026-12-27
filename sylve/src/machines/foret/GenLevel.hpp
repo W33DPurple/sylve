@@ -38,7 +38,6 @@ struct GenLevel {
 	/// (corr rythme, C3) The style's place against kEmptyTarget (dB; the caller's,
 	/// before start(): genStyleLevelDb). 0 = as before.
 	float emptyOffsetDb = 0.f;
-	levelmatch::KWeight kw[kTracks];
 	double sum[kTracks] = {};
 	double loud[kTracks] = {};  // mean K power of the track's blocks with sound (0 = never heard)
 	int n = 0, len = 4800;
@@ -67,9 +66,22 @@ struct GenLevel {
 		long n = 0;
 		int blocks = 0, need = 20;
 		float want = 1.f, peakIn = 0.f;
+		bool struck = false;  // struck since it listens (not kept in the patch)
 	};
 	PlainMatch plain[kTracks];
 	uint8_t plainOn = 0;
+	/// (relecture) The blocks where each track was struck, as allRing: a crash every four bars has
+	/// two bars with its tail alone, or nothing, and those are not like for like (LEVEL went to
+	/// twice or half of itself). Such a track is matched on its blocks with sound (match[]).
+	bool hitRing[kTracks][kAllBlocks] = {};
+	uint8_t struckNow = 0;  // the tracks struck in this block
+	int sceneAt = -1;       // the scene the tracks are matched in (-1: at the next sample)
+	bool struckIn(int t, int blocks) const {
+		for (int i = 1; i <= blocks; i++)
+			if (hitRing[t][(allAt[t] - i + kAllBlocks) % kAllBlocks])
+				return true;
+		return false;
+	}
 	// (v10) Then the MIX: eight tracks each at its own loudness do not sum to
 	// the mix of before (the duck, the sends, sounds that share a band: HARDTECH
 	// and DARKPSY came out up to 4 LU over it). Once the tracks are matched, the
@@ -136,10 +148,8 @@ struct GenLevel {
 			return;
 		sr = rate;
 		len = static_cast<int>(rate * 0.1f);
-		for (int t = 0; t < kTracks; t++) {
-			kw[t].setRate(rate);
+		for (int t = 0; t < kTracks; t++)
 			match[t].setRate(rate);
-		}
 		mix.setRate(rate);
 	}
 	void cancel() {
@@ -166,6 +176,7 @@ struct GenLevel {
 		const float raise = same(aimContext, context) && patternBefore == patternAt ? shortDb : 0.f;
 		patternAt = patternAfter;
 		cancel();
+		sceneAt = -1;
 		mixSpan = spanBlocks();
 		if (!empty && mask && (again || aimed || mixReady())) {
 			if (aimed)
@@ -199,7 +210,7 @@ struct GenLevel {
 			// (v10) the whole mean of the track over its last two bars, when heard that long
 			const int span = spanBlocks();
 			const double all = loudAll(t, span);
-			if (all > 1e-12) {
+			if (all > 1e-12 && struckIn(t, span)) {
 				PlainMatch& pm = plain[t];
 				pm = PlainMatch();
 				pm.active = true;
@@ -254,6 +265,7 @@ struct GenLevel {
 		if (t < 0 || t >= kTracks)
 			return;
 		cancel();
+		sceneAt = -1;
 		double med = heardMedian(static_cast<uint8_t>(1u << t));
 		pidx[t] = TP_C2;
 		base[t] = wrote[t] = param[trackParam(t, TP_C2)];
@@ -286,8 +298,10 @@ struct GenLevel {
 			if (A::reads)
 				pidx[t] = pidx[t] == TP_C2 ? TP_C2 : TP_LEVEL;
 		}
-		if (A::reads)
+		if (A::reads) {
 			waits = busy();
+			sceneAt = -1;
+		}
 	}
 	/// After keep(): the LEVELs where the match left them; false: one moved (the hand's), nothing goes on.
 	bool kept(const float* param) {
@@ -389,9 +403,11 @@ struct GenLevel {
 		}
 		return true;
 	}
-	/// One sample: `track` each track's own signal (volts), `l`/`r` the mix;
-	/// `param` the module's (the LEVELs written here). True: a LEVEL changed.
-	bool feed(const float* track, float l, float r, float* param, double mixPower = 0.0) {
+	/// One sample: `track` each track's own signal (volts), `kw` the same K-weighted (0.1 of it),
+	/// `hit` over 0 where a track is struck, `l`/`r` the mix; `param` the module's (the LEVELs
+	/// written here). `shut`: the tracks that cannot be heard now (a mute, a solo, a drop): they
+	/// are not listened to, and listened to again once they are back. True: a LEVEL changed.
+	bool feed(const float* track, const float* kw, const float* hit, float l, float r, float* param, double mixPower = 0.0, uint8_t shut = 0) {
 		bool changed = false;
 		if (context & kRuns)
 			ran = true;
@@ -405,13 +421,37 @@ struct GenLevel {
 				mixContext = context;
 		}
 		mixBlk += mixPower;
+		if (on && !mixOn) {  // (relecture) another scene: its LEVELs are its own, what is written stays
+			const int scene = static_cast<int>(context & 0xFF);
+			if (sceneAt >= 0 && scene != sceneAt) {
+				on = plainOn = 0;
+				for (PlainMatch& m : plain)
+					m.active = false;
+				for (levelmatch::Matcher& m : match)
+					m.stop();
+				mixStop();
+			}
+			sceneAt = scene;
+		}
 		// The followers.
 		bool blockEnd = false;
 		for (int t = 0; t < kTracks; t++) {
-			float k = kw[t].process(0.1f * track[t]);
+			const float k = kw[t];
 			sum[t] += static_cast<double>(k) * k;
+			if (hit[t] > 0.f)
+				struckNow = static_cast<uint8_t>(struckNow | (1u << t));
 			if ((plainOn >> t) & 1u) {  // (v10) the new sound, before its trim, silences in
 				PlainMatch& pm = plain[t];
+				if ((shut >> t) & 1u) {  // (relecture) its silence is the hand's, not the sound's
+					pm.sum = 0.0;
+					pm.n = 0;
+					pm.blocks = 0;
+					pm.peakIn = 0.f;
+					pm.struck = false;
+					continue;
+				}
+				if (hit[t] > 0.f)
+					pm.struck = true;
 				float g = pm.want > 1e-6f ? pm.want : 1.f;
 				float kk = k / g, pk = std::fabs(track[t]) / g;
 				pm.sum += static_cast<double>(kk) * kk;
@@ -446,6 +486,7 @@ struct GenLevel {
 				if (mixStage != MS_OFF && ((mixMask >> t) & 1u))
 					continue;
 				allRing[t][allAt[t]] = b;  // (v10) every block, silent or not
+				hitRing[t][allAt[t]] = (struckNow >> t) & 1u;
 				allAt[t] = (allAt[t] + 1) % kAllBlocks;
 				if (allCount[t] < kAllBlocks)
 					allCount[t]++;
@@ -453,6 +494,7 @@ struct GenLevel {
 					loud[t] = loud[t] <= 0.0 ? b : loud[t] * 0.9 + b * 0.1;
 			}
 			n = 0;
+			struckNow = 0;
 		}
 		if (!on)
 			return changed;
@@ -501,15 +543,28 @@ struct GenLevel {
 			if (!((on >> t) & 1u))
 				continue;
 			if ((plainOn >> t) & 1u) {  // (v10) the whole mean, block by block
-				if (!blockEnd)
+				if (!blockEnd || ((shut >> t) & 1u))
 					continue;
 				PlainMatch& pm = plain[t];
 				pm.blocks++;
 				if (pm.blocks < pm.need / 2 || pm.n <= 0)
 					continue;  // a bar heard before the first estimate
+				if (!pm.struck) {  // (relecture) not struck yet: nothing to compare
+					if (pm.blocks < pm.need)
+						continue;
+					pm.active = false;
+					plainOn = static_cast<uint8_t>(plainOn & ~(1u << t));
+					if (loud[t] > 0.0) {  // its next strike, on its blocks with sound
+						match[t].ceiling = kCeiling;
+						match[t].start(levelmatch::lufsOf(2.0 * loud[t]), pm.want);
+					}
+					else
+						on = static_cast<uint8_t>(on & ~(1u << t));
+					continue;
+				}
 				double now = pm.sum / static_cast<double>(pm.n);
 				float g = pm.want;
-				float ng = now > 1e-14 ? static_cast<float>(std::sqrt(pm.target / now)) : kTrimMax;
+				float ng = now > 1e-14 && pm.peakIn > 1e-6f ? static_cast<float>(std::sqrt(pm.target / now)) : g;
 				if (pm.peakIn > 1e-6f && ng * pm.peakIn > kCeiling)
 					ng = kCeiling / pm.peakIn;
 				ng = ng < kTrimMin ? kTrimMin : (ng > kTrimMax ? kTrimMax : ng);

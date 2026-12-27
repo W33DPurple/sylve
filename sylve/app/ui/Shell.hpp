@@ -7,11 +7,15 @@ namespace shell {
 /// middle, the deck (mixer, sounds, recording, settings) at the bottom.
 rack::app::Scene* create();
 void select(int64_t moduleId);
-void page(int deck);      // 0 mixer, 1 sounds, 2 recording, 3 settings, 4 XL and macros, 5 keyboard, -1 closed
+void page(int deck);      // 0 mixer, 1 sounds, 2 recording, 3 settings, 4 XL and macros, 5 keyboard, 6 notes, -1 closed
 void rackView(bool on);   // every machine and its cables, or the one chosen
 void gallery(bool open);
 void feedback(bool open);  // the window that writes to the author
 int64_t current();        // the machine chosen
+// the last gesture made, on a machine or on the window (Undo.cpp)
+void undoLook();          // once a frame, after the machines
+void undoLast(bool redo);
+bool undoCan(bool redo);
 int64_t played();         // the one the keyboard plays: the machine chosen, else the one that has the Push
 // the first time (Welcome.cpp)
 void welcome(bool open);
@@ -21,6 +25,32 @@ bool tourOpen();
 rack::widget::Widget* createTour();
 void hintShown(int hint);             // what it speaks of is brought on the screen
 rack::math::Rect hintAim(int hint);   // and where it is, in the window
+/// Where a word is on the screen (Spot.cpp): a row of the menu open, a button, a word of a panel. `nth` from 1; `in`: only there.
+bool spot(const std::string& word, rack::math::Rect& out, int nth = 1, rack::widget::Widget* in = nullptr, rack::math::Rect* wheel = nullptr);  // not seen but further in a page: `out`, and over what to turn the wheel
+/// The shape of the mouse until it moves: 1 what it is on is dragged up and down, 2 sideways, 3 it opens something.
+void cursor(int shape);
+void refit();             // the panel at its best size again
+// the page NOTES of the deck (Notes.cpp)
+rack::widget::Widget* createNotes();
+void notesShown(bool on);
+std::string notesOf(int step);  // tests: the notes of a step (from 1) in the grid shown, "C4 E4 G4"
+// the bar over the panel, the list of its sounds (Bar.cpp)
+rack::widget::Widget* createBar();
+rack::widget::Widget* createSoundList();
+bool soundListOpen();
+void soundList(bool open);
+/// The button `word` of the bar of a machine's panel: is it there; pressed; its tooltip.
+bool panelButton(int64_t id, const char* word, bool press = false, std::string* tip = nullptr);
+// the help of the machine shown, beside its panel (Help.cpp)
+rack::widget::Widget* createHelp();
+rack::widget::Widget* createLight();  // over the window: what a word of the help speaks of
+bool helpOpen();
+void help(bool open);
+rack::math::Rect helpBox();
+std::string helpWords();  // tests: the bold words of its card that nothing on the screen answers for
+std::string helpSaid();   // tests: what the last example said
+bool panelSays(const std::string& word, std::string& out);  // tests: what a control of the panel shown says (appcore::Spots::says)
+int helpTry(int n);        // tests: its Nth example (0: put back). How many it has
 // the page KEYBOARD of the deck (Play.cpp)
 rack::widget::Widget* createPlay();
 void playShown(bool on);
@@ -43,7 +73,6 @@ void linksShown(bool on);
 bool linksOpen();
 int linksTab(int tab);    // 0 modulation, 1 notes, 2 sound
 bool linkArmed();
-bool linksUndo(bool redo);
 void linksShake(int a, int b, int c);  // tests: one thing at random
 bool linksTest();         // tests: a link made, dosed, cut, undone, one a frame. true = over
 void disarm();

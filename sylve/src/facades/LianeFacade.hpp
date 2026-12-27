@@ -74,6 +74,8 @@ struct LianeDisplay : widget::TransparentWidget {
 		core::PaintSig g;
 		if (module) {
 			const pushliane::Surface::Shown& s = module->surface_->front();
+			if (s.queued >= 0)
+				g.addBlink(system::getTime(), 0.5);  // the scene that waits
 			g.add(s.paintSig());  // (v10, perf) the flashes as drawn (lit or not), not the falling floats
 		}
 		g.addInt(session::shownPage());
@@ -102,6 +104,8 @@ struct LianeDisplay : widget::TransparentWidget {
 			}
 			for (bool& p : r->present)
 				p = true;
+			for (int8_t& n : r->chainNext)
+				n = -1;
 			return r;
 		}();
 		const pushliane::Surface::Shown& s = module ? module->surface_->front() : *rest;
@@ -148,6 +152,19 @@ struct LianeDisplay : widget::TransparentWidget {
 		std::snprintf(foot, sizeof(foot), "ENERGY %d%%%s%s", static_cast<int>(std::lround(s.energy * 100.f)), s.autoStore ? "  \xC2\xB7  AUTO STORE" : "",
 		              s.mod ? "  \xC2\xB7  MOD" : "");
 		text(vg, x0 + LG::kNameX, y0 + LG::kLanesH - 10.f, foot, kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, kSectionSpacing);
+		// The scenes of the page shown (their clicks: addEditorScenes): the one that plays lit,
+		// the next one blinking, an empty one off; a chain says where it goes.
+		for (int b8 = 0; b8 < 8; b8++) {
+			const int i = session::buttonPattern(b8);
+			const bool now = s.sceneNow == i, blink = s.queued == i && std::fmod(system::getTime(), 0.5) < 0.25;
+			char word[12];
+			if (s.chainNext[i] >= 0)
+				std::snprintf(word, sizeof(word), "%s\xE2\x80\xBA%s", session::sceneTag(i), session::sceneTag(s.chainNext[i]));
+			else
+				std::snprintf(word, sizeof(word), "%s", session::sceneTag(i));
+			key(vg, LG::kSceneX + b8 * LG::kScenePitch, LG::kKeysY, LG::kSceneW, LG::kKeyH, now || blink, now ? lResin() : lResin(0.55f), word,
+			    std::strlen(word) > 3 ? kFontMin * 0.8f : kFontMin, !((s.used >> i) & 1));
+		}
 		// GEN: the eight styles of the page shown, MUTATE, the page (v4 balayage).
 		int gp = module ? module->genPanelPage : 0;
 		int pages = (GS_COUNT + 7) / 8;
@@ -169,7 +186,12 @@ struct LianeDisplay : widget::TransparentWidget {
 };
 
 /// A place of the panel that answers a click.
-struct LianeHit : widget::OpaqueWidget {
+struct LianeHit : widget::OpaqueWidget APP_SPOTS {
+	int number = 0;
+#ifdef PUSHRACK_APP
+	/// "#liane 3": its name.
+	bool spot(const char* word, math::Rect& out) override { return number > 0 && numbered(word, "#liane") == number && place(this, box.zeroPos(), out); }
+#endif
 	std::function<void()> click;
 	std::function<void(ui::Menu*)> menu;  // (lot 0712) right click (a step: its locks)
 	void onButton(const event::Button& e) override {
@@ -186,6 +208,23 @@ struct LianeHit : widget::OpaqueWidget {
 		OpaqueWidget::onButton(e);
 	}
 };
+
+/// The mouse chooses liane `l`: the editor of the panel goes to it. A step clicked: only when the editor shows a
+/// liane already (M, the voice, stays). Its name clicked: always, on a tab that has settings of a liane.
+inline void lianePick(Liane* m, int l, bool name) {
+	core::EditorLink& e = m->surface_->editor;
+	if (!name && e.panelElement.load(std::memory_order_relaxed) < 1)
+		return;
+	e.panelElement.store(1 + l, std::memory_order_relaxed);
+	bool has = false;
+	core::ModTarget t;
+	for (int p = 1; p < pushliane::DP_COUNT; p++)
+		if (pushliane::kTabs.tabOf(p) == e.panelTab.load(std::memory_order_relaxed))
+			for (int k = 0; k < push::kEncoders; k++)
+				has = has || pushliane::describeControl(p, k, 1, t);
+	if (!has)
+		e.panelTab.store(core::TAB_PAS, std::memory_order_relaxed);
+}
 
 const facade::EditorButton kLianeButtons[] = {
 	{"POLY", "GEN: the Subharmonicon's polyrhythm", pushliane::PA_GEN + liane::GS_POLY, facade::EB_BUTTON, -1, 0, false},
@@ -207,6 +246,7 @@ inline facade::EditorConfig lianeEditor(Liane* module) {
 	pushliane::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
 	c.mods = &pushliane::modTable();
+	c.mod = s ? &s->mod : nullptr;  // (corr3) what plays on a cell, and its menu
 	c.withLive(s ? &s->liveSet : nullptr, module);
 	c.ins = s ? &s->ins : nullptr;  // (lot 0612) ENVOIS 2/3 INSERT, 3/3 INSERT 2
 	c.element[0] = lResin();
@@ -256,13 +296,14 @@ inline facade::EditorConfig lianeEditor(Liane* module) {
 const facade::Help kLianeHelp = {
 	"LIANE \xC2\xB7 four lianes divide Core's clock (the Subharmonicon) and walk eight steps that CHAOS turns (the Labyrinth); "
 	"each plays a machine of the rack with no cable",
-	"Nothing to patch: a liane's TARGET is FORET (a track), RACINE, CANOPEE, ROSEE (a voice), BRUME, SPORE, FRICHE, or its own voice (OWN), "
+	"Nothing to patch: a liane's TARGET is FORET (a track), RACINE, CANOPEE, ROSEE (a voice), BRUME, SPORE, FRICHE, EPINE (a pad), GRAINE (a slot), POLLEN, SOURCE, or its own voice (OWN), "
 	"or only its GATE / PITCH jacks (CV)",
 	{
 		"Note: rows 5-8 of the pads = the four lianes (row 8 = liane 1), a pad a step: tap = the step on / off, Shift + tap = the length "
 		"ends there; the step that plays is white, the colour is its target's. Row 4: pads 1-4 choose the liane, 5-8 mute it. Rows 1-2: "
 		"the DIVISION of the liane chosen (every 1 to 16 pulses: 3 against 4 against 5...), Shift + pad = its SHIFT. Row 3: its TARGET "
-		"(OWN FORET RACINE CANOPEE ROSEE BRUME SPORE FRICHE; a machine missing from the rack is dark; Shift + a pad = CV only).",
+		"(OWN FORET RACINE CANOPEE ROSEE BRUME SPORE FRICHE; a machine missing from the rack is dark; Shift + a pad = CV only; EPINE, GRAINE, POLLEN and SOURCE by the Target "
+		"setting, SEQ 2/3).",
 		"Encoders (the LIVE page): the eight notes of the liane chosen, degrees of Core's scale (SUB mode: the subharmonics 1/1 to 1/16 "
 		"of the root; FIX: the root, for drums; MUSE: the eight steps are the eight sliders of the Triadex Muse, whose shift register composes the line). Touch strip: ENERGY (below the middle the lianes thin out, above it CHAOS rises and, "
 		"near the top, every hit rolls).",
@@ -273,8 +314,9 @@ const facade::Help kLianeHelp = {
 		"(FREE, WITH it, in its GAPS, BAR 1/2 2/2 4/4, or its notes: TUNE, MIRROR, ADD), and what GEN draws: LINES, SOUND, ALL), MACHINE (RATE of the pulse, RESET in bars, CHAOS, transpose), "
 		"+ LIANES (the four divisions and densities at once).",
 		"New = MUTATE (a few bits, a few notes); New held + a pad of row 1 = GEN in a style (POLY TRIBE TEKNO PSY DARKPSY CHILL LABY "
-		"EUCLID; New held + Right = the second page: HARDCORE HI-TECH GOA FOREST AMBIENT DOWNTMPO HARDTEK FULL-ON, Left = back; "
-		"divisions, steps, notes; your targets stay; on the panel the key 1/2 > shows the other page); Shift + New = GEN again; Delete + New = back. The synths keep their rules: "
+		"EUCLID; New held + Right = the next of four pages, Left = back: HARDCORE HI-TECH GOA FOREST AMBIENT DOWNTMPO HARDTEK FULL-ON, "
+		"DUB INDUS HARDTECH PSYCHILL TECHNO MENTAL ACIDCORE FREE, HOUSE DISCO FUNK JAZZ SWING LATIN AFRO CLASSIC; "
+		"divisions, steps, notes; your targets stay; on the panel the key 1/4 > shows the next page); Shift + New = GEN again; Delete + New = back. The synths keep their rules: "
 		"a cable in their GATE keeps the jack, a pad of their own held wins, a synth another driver plays refuses LIANE (red).",
 		"Scene buttons: the 32 patterns (A1-D8). Tap: on the next bar; Shift + tap: now; hold: store (empty, or the one that plays); Delete + tap: clear; Duplicate "
 		"+ tap: copy; hold one + tap another: the first chains to the second. AUTO STORE (LIANE 2/3): a pattern left keeps what was "
@@ -325,8 +367,10 @@ struct LianeWidget : ModuleWidget {
 				h->box.pos = Vec(LG::kLanesX + LG::kDiscX + k * LG::kDiscPitch - LG::kDiscR - 2.f, y - LG::kDiscR - 2.f);
 				h->box.size = Vec(2.f * LG::kDiscR + 4.f, 2.f * LG::kDiscR + 4.f);
 				h->click = [module, l, k]() {
-					if (module)
-						module->askPad.store((push::kPadRows - 1 - l) * 8 + k, std::memory_order_release);
+					if (!module)
+						return;
+					module->askPad.store((push::kPadRows - 1 - l) * 8 + k, std::memory_order_release);
+					lianePick(module, l, false);
 				};
 				// (lot 0712) right click: the step's locks in the editor (as RACINE's step grid)
 				h->menu = [module, l, k](ui::Menu* menu) {
@@ -345,11 +389,14 @@ struct LianeWidget : ModuleWidget {
 				addChild(h);
 			}
 			LianeHit* n = new LianeHit;
+			n->number = l + 1;
 			n->box.pos = Vec(LG::kLanesX + LG::kNameX - 4.f, y - 10.f);
 			n->box.size = Vec(LG::kDiscX - LG::kNameX - 12.f, 20.f);
 			n->click = [module, l]() {
-				if (module)
-					module->askPad.store(pushliane::Surface::kChooseRow * 8 + l, std::memory_order_release);
+				if (!module)
+					return;
+				module->askPad.store(pushliane::Surface::kChooseRow * 8 + l, std::memory_order_release);
+				lianePick(module, l, true);
 			};
 			addChild(n);
 		}

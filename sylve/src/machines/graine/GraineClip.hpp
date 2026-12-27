@@ -34,6 +34,8 @@ inline bool clipCopy(const Surface& s, core::StepClip& out, char* why, size_t wh
 		for (int k = 0; k < kStepLocks; k++)
 			if (x.lockK[k] == kLockSemi)
 				semi = static_cast<int>(std::lround(lockValue(kLockSemi, x.lockV[k])));
+		if (x.cue >= 0 && s.kit.slot[x.smp >= 0 && x.smp < kSlots ? x.smp : s.sel].step(K_MODE) == M_NOTES)  // NOTES: its degree of the key
+			semi += static_cast<int>(theory::degreeToSemitone(*s.scale, x.cue - kNoteCue0));
 		d.add(clampi(60 + semi, 0, 127));
 		d.vel = static_cast<uint8_t>(clampi(x.vel, 1, 127));
 		d.prob = x.prob;
@@ -45,38 +47,55 @@ inline bool clipCopy(const Surface& s, core::StepClip& out, char* why, size_t wh
 		if (x.slide && i > 0)
 			out.step[i - 1].slide = 1;
 	}
-	out.length = hits ? len : 0;
-	if (!hits && whySize)
+	out.length = hits || out.edit ? len : 0;
+	if (!out.length && whySize)
 		std::snprintf(why, whySize, "slot %d has no step", s.sel + 1);
-	return hits > 0;
+	return out.length > 0;
 }
 inline bool clipPaste(Surface& s, const core::StepClip& in) {
 	if (in.empty())
 		return false;
-	s.keep("T%d steps pasted", s.sel + 1);
+	s.keep(in.edit ? "T%d notes" : "T%d steps pasted", s.sel + 1);
 	Track& tr = s.seq.track[s.sel];
-	for (Step& x : tr.step)
-		x = Step();
+	const Track was = tr;
+	const int many = in.edit ? clampi(in.length, 1, kStepsMax) : kStepsMax;
+	for (int i = 0; i < many; i++)
+		if (!in.back(i, was.length))
+			tr.step[i] = Step();
 	tr.length = static_cast<uint8_t>(clampi(in.length, 1, kStepsMax));
 	for (int i = 0; i < tr.length; i++) {
 		const core::ClipStep& d = in.step[i];
 		if (d.kind != core::ClipStep::NOTE || !d.count)
 			continue;
 		Step& x = tr.step[i];
-		x.vel = static_cast<uint8_t>(clampi(d.vel, 1, 127));
-		x.prob = static_cast<uint8_t>(d.prob > 100 ? 100 : d.prob);
-		x.cond = static_cast<uint8_t>(core::clipToTrig(d.cond));
-		x.micro = static_cast<int8_t>(clampi(d.micro * 10, -kMicroMax, kMicroMax));
-		x.retrig = static_cast<uint8_t>(clampi(d.ratch, 1, 4));
+		if (const int b = in.base(d, kStepsMax); b >= 0)
+			x = was.step[b];
+		if (in.sets(d, core::ClipStep::T_VEL) || !x.on())
+			x.vel = static_cast<uint8_t>(clampi(d.vel, 1, 127));
+		if (in.sets(d, core::ClipStep::T_PROB))
+			x.prob = static_cast<uint8_t>(d.prob > 100 ? 100 : d.prob);
+		if (in.sets(d, core::ClipStep::T_COND))
+			x.cond = static_cast<uint8_t>(core::clipToTrig(d.cond));
+		if (in.sets(d, core::ClipStep::T_MICRO))
+			x.micro = static_cast<int8_t>(clampi(d.micro * 10, -kMicroMax, kMicroMax));
+		if (in.sets(d, core::ClipStep::T_RATCH))
+			x.retrig = static_cast<uint8_t>(clampi(d.ratch, 1, 4));
 		x.slide = i > 0 && in.step[i - 1].slide ? 1 : 0;
 		int n = 1;
 		while (i + n < tr.length && in.step[i + n].kind == core::ClipStep::TIE)
 			n++;
 		if (n > 1)
 			x.len = static_cast<uint8_t>(n);
+		else if (x.len > 1)
+			x.len = 0;
 		const int semi = d.highest() - 60;
-		if (semi)
+		if (in.edit && !in.sets(d, core::ClipStep::T_NOTE)) {
+		}
+		else if (semi || in.edit) {
+			if (s.kit.slot[x.smp >= 0 && x.smp < kSlots ? x.smp : s.sel].step(K_MODE) == M_NOTES)
+				x.cue = -1;  // the whole pitch is in the lock
 			x.lockSlot(kLockSemi, lockQuant(kLockSemi, static_cast<float>(semi)));
+		}
 	}
 	s.dirty = true;
 	return true;

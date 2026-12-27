@@ -26,7 +26,7 @@
 | Double | the pattern twice as long, copied: 16 → 32 → 64 |
 | Duplicate + step + step | (SEQ) the first step copied onto the next one, with its locks, COND, SLIDE, TIE |
 | In / Out | on the OSC, UNI, VLFO pages: the next oscillator or LFO |
-| Shift + encoder | on Table, Tbl B, Dest and Filter: the next group of the list, with its name |
+| Shift + encoder | on Table, Tbl B, Dest, Filter, Style and Family: the next group of the list, with its name |
 | Octave - / + | the keyboard by octaves |
 | Touch strip | amount of Snd M1; it follows once your finger passes over its value, and stays where you leave it; one touch = one Undo |
 | Shift + touch strip | bend, two semitones each way; held notes follow; let go = back |
@@ -70,7 +70,27 @@ FREEDOM (bottom row) and the GENs from Session follow these two pages. They are 
 
 ## The styles
 
-**+ATELIER, encoder 1 (Style)**: 14 styles. PSY, CHILL, TECHNO, FREE, DARK, AMBIENT each have their color (TECHNO short, dry and tight; DARK low, saturated and long; CHILL warm; AMBIENT slow and wide), then ACID, HOUSE, FUNK, JAZZ, CLASSIC, SWING, LO-FI, TRANCE. Each style has **4 recipes** that the seed draws at each GEN (JAZZ: FM electric piano, vibraphone, organ, soft brass; CLASSIC: strings, woodwinds, church organ, harp; SWING: clarinet, muted trumpet, double bass, vibraphone…). The family (encoder 2) is still the role (register, envelope); the recipe is the instrument. The screen says `GEN LEAD JAZZ EP`. The rack style (Session, hold Shift + New + a pad) finds its own by name: JAZZ, SWING, CLASSIC, FUNK (and DISCO), HOUSE, ACID, TRANCE, LO-FI (trip hop, hip hop). Other genres take the closest neighbor: DNB, HARDTECHNO, HARDTEK and HARDCORE → DARK; IDM → AMBIENT; DOWNTEMPO → LO-FI.
+**+ATELIER, encoder 1 (Style)**: 19 styles. PSY, CHILL, TECHNO, FREE, DARK, AMBIENT each have their color (TECHNO short, dry and tight; DARK low, saturated and long; CHILL warm; AMBIENT slow and wide), then ACID, HOUSE, FUNK, JAZZ, CLASSIC, SWING, LO-FI, TRANCE, DUB, DNB, BREAKS, GARAGE, AMAPIANO. Each style has **4 recipes** that the seed draws at each GEN (JAZZ: FM electric piano, vibraphone, organ, soft brass; CLASSIC: strings, woodwinds, church organ, harp; SWING: clarinet, muted trumpet, double bass, vibraphone…). The family (encoder 2) is still the role (register, envelope); the recipe is the instrument. The screen says `GEN LEAD JAZZ EP`. The rack style (Session, hold Shift + New + a pad) finds its own by name: JAZZ, SWING, CLASSIC, FUNK (and DISCO), HOUSE, ACID, TRANCE, LO-FI (trip hop, hip hop). Other genres take the closest neighbor: HARDTECHNO, HARDTEK and HARDCORE → DARK; IDM → AMBIENT; DOWNTEMPO → LO-FI.
+
+**+ATELIER, encoder 2 (Family)**: 24 families in four groups; **Shift + encoder** jumps from one group to the next. **NOTES**: the ten of always, PAD to FX. The fourteen others have recipes of their own (five to seven each, drawn by the seed); the style puts its color on them, one of its tables, one of its effects.
+
+| Group | Family | What it draws |
+| ----- | ------ | ------------- |
+| **ONE SHOT** (a tap plays it all) | ZAP | lasers, pews, chirps that rise, ricochets, sync |
+| | PERC | blip, tom, wood, metal, glass, shaker, log drum |
+| | HIT | boom, impact, film brass, orchestra hit, sub drop, thunder |
+| | STAB | a chord on one key: rave, dub, house, voices, glass, backwards |
+| | WHOOSH | a breath that passes, one sucked up to the cut, wind, jet, spin |
+| **TRIPPY** (held or in rhythm) | GLITCH | stutters, data, modem, broken, tape rewound, skipping disc, 8-bit console |
+| | BUBBLE | drops, boil, liquid resonance, frog, sonar |
+| | TRIPPY | endless climb, melting notes, phases, voices that change, sitar, kaleidoscope, vortex |
+| | ALIEN | robot, unknown language, ghost, insect, beast, hive |
+| | SIREN | dub siren, wail, alarm in time, saucer, ray gun |
+| **MOTION** (a held note) | RISER, FALLER | a rise or a fall over 1, 2 or 4 bars at the tempo; `Length` on the GEN page changes how many bars; FALLER also has the tape stop |
+| | PULSE | one held note makes the rhythm: gate, pump, octaves, wobble, 303, three times at once, sixteen steps drawn at random |
+| | DRONE | tanpura, engine, space, throat, deep sea, bowl |
+
+GEN of notes follows the family: RISER and FALLER = one held note as long as the rise; DRONE = one note (and its fifth); PULSE and TRIPPY = a note a bar; HIT and WHOOSH = one hit a bar; the others take the rhythm of the style. LISIÈRE has the same families.
 
 ## Device
 
@@ -78,10 +98,10 @@ FREEDOM (bottom row) and the GENs from Session follow these two pages. They are 
 | --- | --- |
 | SOURCE (8) | OSC and UNI (**In / Out = oscillator 1, 2, 3**, written in the title: `OSC 2`), SUB NOISE, FOLD, MORPH, OSC MORE, GEN TABLES, USER (your own tables: 1 Slot, 2 File, 3 RND, 4 Clear) |
 | FILTER (3) | FILTER 1, FILTER 2 (the RACINE circuits among the types; F Morph: LP > BP > HP), FILT DRIVE (DrvTyp1, DrvTyp2) |
-| AMP (3) | ENV 1 2, ENV 3, ENV 4 |
+| AMP (4) | AMP ENV (ENV 1 and Level), FILTER ENV (ENV 2, both Env Amt), MOD ENV 3, MOD ENV 4: one envelope a page |
 | FX (8) | 1: encoders 1-6 = the effect in each slot, one by one (the whole catalog); Shift + encoder = one family at a time; Delete + encoder = slot emptied; 7 = FX MIX; 2: the MIX of each effect; 3 to 8: the settings of effects 1 to 6 |
 | MOD (6) | MATRIX, VLFO (**In / Out or encoder 8 = LFO 1 to 8**; Shape, Rate, Mode, Fade, Delay, Smooth), MOD, MOD 2, CV IN, CV OUT |
-| SEQ (2) | 1: Length, Rate (1/32 to 1/4), Transp, Pattern (8 patterns, the next one waits for the end); 2 ARP |
+| SEQ (2) | 1: Length, Rate (1/32 to 1/4), Transp, Pattern (32, A1 to D8, the next one waits for the end); 2 ARP |
 | CURVES (8) | A 1-8, A 9-16, B 1-8, B 9-16, then the time of each point (TA 1-8 … TB 9-16) |
 | +ATELIER (4) | Style, Family, Mut Amt, History (each GEN / MUTATE / FREEDOM replayed), Send to, Rnd Key, Rnd Len, Cost (the cost of the sound in % of one core); 2 GEN; 3 KEEP; 4 OPTIONS: A Timed, B Timed, Oversmp |
 
@@ -107,6 +127,6 @@ The panel editor, with the mouse, keeps one page per oscillator and per pair of 
 
 **The time signature of the rack**: an empty pattern is one bar long in Core's time signature, in 1/16 (12 steps in 3/4 and 6/8, 24 in 12/8). A pattern that exists keeps its length; when the time signature changes while playing, it starts again from step 1 on that bar.
 
-**Session**: its 8 patterns are clips; the rack's GEN and MUTATE (hold a scene + New, + Shift + New) ask it for a sound.
+**Session**: its 32 patterns are clips; the rack's GEN and MUTATE (hold a scene + New, + Shift + New) ask it for a sound.
 
-**What it does not have yet**: a LIVE page; a table taken from an imported sample (other than table files).
+**A sample as a table**: a WAV dropped on the panel (or the menu *Load a sample*) becomes the table GEN SAMPLE. **LIVE page**: as on the other machines, eight settings at hand when no page is open.

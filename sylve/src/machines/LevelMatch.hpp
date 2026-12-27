@@ -158,6 +158,18 @@ struct Matcher {
 		quick = false;  // (lot2012 niveaux3)
 	}
 	void stop() { active = false; }
+	/// (2026-12-26) The same sound on other notes: what it heard is dropped, its target, its
+	/// ceiling, its settings and the gain it had found stay.
+	void again() {
+		kl.reset();
+		kr.reset();
+		subAt = subCount = subN = 0;
+		subSum = 0.0;
+		blocks = 0;
+		seen = 0;
+		peakIn = 0.f;
+		pk1 = pk2 = subPk = 0.f;
+	}
 	// (corrlis) Read from a patch: it waits for the first sound (a patch opened with the
 	// clock stopped), then goes on with the blocks it had.
 	bool waits = false;

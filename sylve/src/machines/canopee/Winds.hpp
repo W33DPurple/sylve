@@ -206,6 +206,7 @@ struct Engine {
 	Keys<kVoices> keys;
 	Noise noise;
 	int block = 0;
+	float keptAt = -1.f, keptRel = -1.f, keptSr = 0.f, keptA = 0.f, keptR = 0.f, keptDip = 0.f, keptBurst = 0.f;  // (corr3) the exp() of process(), made again when a setting moves
 	float bendSemis = 0.f, stripAmount = 0.f, wheel = 1.f;
 
 	Engine() {
@@ -220,11 +221,14 @@ struct Engine {
 	}
 	int model() const { return static_cast<int>(clampf(std::round(v[P_MODEL]), 0.f, M_COUNT - 1.f)); }
 	int strip() const { return static_cast<int>(clampf(std::round(v[P_STRIP]), 0.f, 1.f)); }
-	float bend() const { return strip() == STRIP_BEND ? bendSemis : 0.f; }
+	float bend() const { return bendSemis; }  // (corr3) Fine, the glides and the links, whatever Strip says
 
 	bool sounding(int i) const { return voice[i].active; }
 	void noteOn(int key, int velocity) {
-		keys.setMode(static_cast<int>(std::round(v[P_PLAY])));
+		const int play = static_cast<int>(clampf(std::round(v[P_PLAY]), 0.f, PLAY_COUNT - 1.f));
+		if (play != keys.mode)
+			allOff();  // PLAY turned with a chord held: its voices are let go, nothing else would
+		keys.setMode(play);
 		keys.on(key, velocity, [&](int i) { return sounding(i); }, [&](int i, int k, int vel, int art) { start(i, k, vel, art); });
 	}
 	void noteOff(int key) {
@@ -405,7 +409,7 @@ struct Engine {
 		if (worldModel(m)) {
 			const WorldShape& w = world(m);
 			if (m == M_SHAKU)
-				meri = clamp01(-bend() / 2.f);
+				meri = strip() == STRIP_BEND ? clamp01(-stripAmount) : 0.f;  // (corr3) the finger's own, not a line going down
 			lpMix = clamp01((w.lossOpen + (w.lossDark - w.lossOpen) * (1.f - br) + 0.f * meri) * std::sqrt(sr / 48000.f));
 			toneSet.set(w.toneHz * std::exp2(w.toneOct * br) * (1.f - 0.8f * meri), sr);
 		}
@@ -450,10 +454,17 @@ struct Engine {
 		const int m = model();
 		const ModelInfo& mi = kModels[m];
 		float att = 0.006f + 0.5f * v[P_ATTACK] * v[P_ATTACK];
-		float aC = 1.f - std::exp(-1.f / (att * sr));
 		float rel = 0.02f + 1.2f * v[P_RELEASE] * v[P_RELEASE];
-		float rC = 1.f - std::exp(-1.f / (rel * sr));
-		float dipC = 1.f - std::exp(-1.f / (0.018f * sr));
+		if (att != keptAt || rel != keptRel || sr != keptSr) {
+			keptAt = att, keptRel = rel, keptSr = sr;
+			keptA = std::exp(-1.f / (att * sr));
+			keptR = std::exp(-1.f / (rel * sr));
+			keptDip = std::exp(-1.f / (0.018f * sr));
+			keptBurst = std::exp(-1.f / (0.12f * sr));  // (lot 0312) the muraiki dies in ~0.12 s
+		}
+		float aC = 1.f - keptA;
+		float rC = 1.f - keptR;
+		float dipC = 1.f - keptDip;
 		float breath = clamp01(v[P_BREATH]);
 		float pd = clamp01(v[P_PRESS]);
 		float air = clamp01(v[P_AIR]);
@@ -465,7 +476,7 @@ struct Engine {
 		float ob = clamp01(v[P_OVERBLOW]);
 		float thrUp = 1.22f - 0.62f * ob, thrDown = thrUp - 0.14f;
 		float dt = 1.f / sr;
-		const float burstC = std::exp(-1.f / (0.12f * sr));  // (lot 0312) the muraiki dies in ~0.12 s
+		const float burstC = keptBurst;
 		float sumL = 0.f, sumR = 0.f;
 		int slotIndex = 0;
 		for (Voice& vo : voice) {

@@ -269,6 +269,16 @@ struct MacroSet {
 			return;
 		char buf[kMacroNameLen + 1];
 		std::snprintf(buf, sizeof(buf), "%s", name ? name : "");
+		// a last letter of several bytes cut in two: out (the patch would lose the whole name)
+		const int bytes = static_cast<int>(std::strlen(buf));
+		int lead = bytes - 1;
+		while (lead > 0 && (static_cast<unsigned char>(buf[lead]) & 0xC0) == 0x80)
+			lead--;
+		if (lead >= 0) {
+			const unsigned char c = static_cast<unsigned char>(buf[lead]);
+			if (bytes - lead < (c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1))
+				buf[lead] = 0;
+		}
 		// trailing spaces dropped
 		for (int k = static_cast<int>(std::strlen(buf)) - 1; k >= 0 && buf[k] == ' '; k--)
 			buf[k] = 0;
@@ -590,6 +600,7 @@ struct MacroAsk {
 	float v = 0.f;
 	int64_t module = -1;
 	int32_t target = -1;
+	uint8_t kind = MK_PARAM;  // ADD: MK_AUTO, a setting of the machine's table
 	char who[kMacroNameLen + 1] = {};
 	char name[17] = {};
 };
@@ -752,7 +763,8 @@ struct MacroPage {
 			case MacroAsk::DEPTH: {
 				if (a.index < 0 || a.index >= kMacroTargets || !set.m[n].t[a.index].used())
 					break;
-				if (MacroSet* s = undo.keep("%s range", name))
+				// a drag of the dose is one entry (its number is past those of take())
+				if (MacroSet* s = undo.keepGesture(100000 + n * kMacroTargets + a.index, "%s range", name))
 					*s = set;
 				MacroTarget& t = set.m[n].t[a.index];
 				set.setDepth(n, a.index, a.v, t.at(set.m[n].value));
@@ -762,7 +774,7 @@ struct MacroPage {
 			case MacroAsk::ADD: {
 				if (MacroSet* s = undo.keep("%s learn", name))
 					*s = set;
-				int r = set.add(n, a.module, a.target, MK_PARAM, a.v, 0.5f, a.who, a.name);
+				int r = set.add(n, a.module, a.target, a.kind, a.v, 0.5f, a.who, a.name);
 				std::snprintf(said, sizeof(said), r == MacroSet::L_FULL ? "%s: full (8 controls)" : "%s > %s %s +50%%", name, a.who, a.name);
 				break;
 			}

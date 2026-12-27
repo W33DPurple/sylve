@@ -230,6 +230,7 @@ struct Engine {
 	Note note[kNotes];
 	uint32_t clock = 0, rng = 0x2545F491u, noise = 0x9E3779B9u;
 	int slowCount = 0;
+	float keptAt = -1.f, keptRel = -1.f, keptSr = 0.f, keptA = 0.f, keptR = 0.f, keptCoup = 0.f;  // (corr3) the exp() of process(), made again when a setting moves
 	Svf body[2][2], mouth[2][3];
 	float mouthAmp[3] = {1.f, 0.5f, 0.45f};
 	float toneL = 0.f, toneR = 0.f, toneA = 0.5f;
@@ -389,7 +390,13 @@ struct Engine {
 		}
 		float att = 0.008f + 1.5f * v[P_ATTACK] * v[P_ATTACK];
 		float rel = 0.02f + 3.f * v[P_RELEASE] * v[P_RELEASE];
-		float aC = 1.f - std::exp(-1.f / (att * sr)), rC = 1.f - std::exp(-1.f / (rel * sr));
+		if (att != keptAt || rel != keptRel || sr != keptSr) {
+			keptAt = att, keptRel = rel, keptSr = sr;
+			keptA = std::exp(-1.f / (att * sr));
+			keptR = std::exp(-1.f / (rel * sr));
+			keptCoup = std::exp(-1.f / (0.07f * sr));
+		}
+		float aC = 1.f - keptA, rC = 1.f - keptR;
 		float sl = 0.f, sr2 = 0.f, envSum = 0.f;
 		// (lot 0312) HURDY: the wheel's speed (the pressure, the crank), the coup.
 		const bool hurdy = model() == M_HURDY;
@@ -401,7 +408,7 @@ struct Engine {
 			two = clampf(4.f * v[P_MUSETTE], 0.f, 1.f);
 			grain = 0.25f * clampf(v[P_BREATH], 0.f, 1.f) * white();
 		}
-		const float coupC = std::exp(-1.f / (0.07f * sr));
+		const float coupC = keptCoup;
 		for (Note& n : note) {
 			if (n.stage == 0)
 				continue;
@@ -737,6 +744,10 @@ struct DronesHost : Host {
 			std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(norm(id) * 100.f)));
 	}
 	void event(const push::PushEvent& ev, const Context& c) override {
+		if (ev.type == push::PushEvent::Type::Strip) {  // (corr3) Shift + strip = the bender (it did nothing)
+			bendSet(0.5f * canopee::stripBendSemis(ev.strip));
+			return;
+		}
 		if (ev.type != push::PushEvent::Type::Encoder)
 			return;
 		int i = static_cast<int>(ev.encoder);

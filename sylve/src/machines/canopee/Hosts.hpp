@@ -44,6 +44,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <vector>
 
 namespace canopee {
 
@@ -217,6 +218,7 @@ struct HostExtras {
 	int jp8ArpKept = 1;
 	// The wheels and levers that are no params (Shift + strip on their instruments).
 	float virusWheel = 0.f, jp8kLever = 0.f, czVibrato = 1.f, solinaPedal = 1.f;
+	float junoLever = 0.f, jp8Pad = 0.f;
 	// CZ-101: its 32 memories (16 internal, 16 of the cartridge), as its bytes.
 	bool czMemory = false;  // false: as the instrument opens (not written)
 	uint8_t czBytes[32][128] = {};
@@ -224,6 +226,16 @@ struct HostExtras {
 		std::memset(ppgLower, 128, sizeof(ppgLower));
 		std::memset(ppgUpper, 128, sizeof(ppgUpper));
 	}
+};
+
+/// The part of it an engine's own button changes in play (the row above the pads): each entry of Undo has one a layer.
+struct HostPlay {
+	int p6Mode = 0, p6ChordSize = 1;
+	bool p6Hold = false, p6Arp = false;
+	float p6Chord[6] = {};
+	bool mpOn[4] = {true, true, true, true};
+	float mpOffset[4] = {};
+	bool jp8Pressure = false, jp8kPressure = false, nlPressure = false;
 };
 
 /// One hosted engine: its instrument's surface and what its module does
@@ -312,6 +324,57 @@ struct Host {
 	/// where page `pg` (1..) of allPages() stands in pages().
 	virtual const core::DeviceMap& allPages() const { return pages(); }
 	virtual int livePage(int pg) const { return pg; }
+	/// (lot 7) How many different maps pages() can give (the JP-8000: one per pair of waves),
+	/// and each of them.
+	virtual int pageMaps() const { return 1; }
+	virtual const core::DeviceMap& pageMap(int i) const {
+		(void) i;
+		return pages();
+	}
+	/// (lot 7) The pages as CANOPEE shows them: those of pages(), every envelope of the engine
+	/// brought behind AMPLI (EnvPages.hpp). Made once with the host (makeHost), then only read.
+	struct PageSet {
+		const core::DevicePage* own = nullptr;  // the map it was made from
+		std::vector<core::DevicePage> page;
+		core::DeviceMap map;
+	};
+	std::vector<PageSet> pageSets;
+	const core::DeviceMap& shownPages() const {
+		const core::DeviceMap& own = pages();
+		for (const PageSet& s : pageSets)
+			if (s.own == own.pages)
+				return s.map;
+		return own;
+	}
+	/// (lot 7) THE VIEW: which operator (DX7), which envelope of which line (CZ-101) those pages
+	/// show. A param of the host that is no setting of the sound: it changes nothing one hears,
+	/// takes no lock, no route, no lane, and no patch keeps it. -1 = none.
+	virtual int viewParam() const { return -1; }
+	/// The control `id` this host adds to the instrument's own (the view; the sustain step of the
+	/// envelope it shows). False: none of that name.
+	virtual bool viewControl(int id, core::DeviceControl& dc) const {
+		(void) id;
+		(void) dc;
+		return false;
+	}
+	/// True: control `id` of the instrument's pages is under one of viewControl()'s.
+	virtual bool viewCovers(int id) const {
+		(void) id;
+		return false;
+	}
+	/// The name of page `pg` (1..) of shownPages(), what the view chose in it ("OP3 RATES").
+	virtual void pageTitle(int pg, char* buf, size_t size) const {
+		const core::DevicePage* p = shownPages().at(pg);
+		std::snprintf(buf, size, "%s", p ? p->name : "");
+	}
+	/// (lot 7) The next move of its params is heard on the notes held too, for an engine that
+	/// would wait for the next note or the next step of an envelope (CZ-101).
+	virtual void heldFollow() {}
+	/// What to say when the view was turned ("DCA 2: line 2 is silent"), "" = nothing.
+	virtual void viewHint(char* buf, size_t size) const {
+		if (size)
+			buf[0] = 0;
+	}
 	/// What a control of those pages is right now (the operator, the line, the
 	/// envelope the instrument has chosen), as its module's pageParam().
 	virtual int pageParam(int id) const { return id; }
@@ -332,6 +395,9 @@ struct Host {
 	virtual void noteOff(int note) = 0;
 	/// Every note this host was given, let go (an engine change, a layer off).
 	virtual void releaseNotes() = 0;
+	/// What the engine's own HOLD keeps after its keys came up, let go too (after releaseNotes(): ALL OFF,
+	/// another engine). The button stays as it is.
+	virtual void dropHeld() {}
 	virtual int gated() const = 0;
 
 	// --- time ----------------------------------------------------------------------
@@ -375,6 +441,7 @@ struct Host {
 	virtual const char* wheelName() const { return nullptr; }
 	virtual float wheelGet() const { return 0.f; }
 	virtual void wheelSet(float v) { (void) v; }
+	virtual float wheelStep() const { return 0.f; }  // (corr3) a wheel in steps: the size of one
 	/// The bend of its bender, -1..1 of its own range (a note received with a
 	/// bend, NoteKeys::feedExpressive). Its instrument's strip, without Shift.
 	virtual void bendSet(float amount) { (void) amount; }
@@ -387,6 +454,8 @@ struct Host {
 	virtual float linkReach() const { return 1.f; }
 	/// What it holds that is no param, out and in (HostExtras: only its own fields).
 	virtual void extrasTo(HostExtras& x) const { (void) x; }
+	virtual void playTo(HostPlay& x) const { (void) x; }
+	virtual void playFrom(const HostPlay& x) { (void) x; }  // an Undo: nothing to do when nothing moved
 	virtual void extrasFrom(const HostExtras& x) { (void) x; }
 
 	// --- (2026-11-23, lot v2 moteurs) its own GEN ------------------------------------------
@@ -404,6 +473,9 @@ struct Host {
 	/// The held gestures of POLLEN's / SOURCE's top row (vox::Gesture bits).
 	/// An engine that knows none ignores them (the default).
 	virtual void gestures(uint8_t held) { (void) held; }
+	/// (corr3) What sounds with no key held and no end (SPEAK's word under FREEZE):
+	/// let go, Release closes it; `all` (PANIC) = the keys held too.
+	virtual void hush(bool all) { (void) all; }
 	/// The param the touch strip moves in POLLEN / SOURCE (POSITION, VOWEL),
 	/// -1 = none (the strip then does what it does in CANOPEE).
 	virtual int stripParam() const { return -1; }
@@ -450,6 +522,7 @@ struct Host {
 	virtual ownpoly::VoiceMod* noteVoices() { return nullptr; }
 	const core::NoteMod* noteMod = nullptr;  // their settings, the tempo, the display (the machine's)
 	float noteBpm = 120.f;
+	float freeBpm = 0.f;  // (corr3) the tempo with Core stopped (no tick comes to measure it), 0 = not said
 	float* noteShow = nullptr;
 	/// Each pass of MOD (16 samples), before the routes: those of the pass before
 	/// let go; `attack` / `decay` the ENV's (seconds, MOD:ENV) each voice follows.
@@ -596,6 +669,15 @@ struct JunoHost : SurfaceHost<pushjuno::Surface> {
 	const char* wheelName() const override { return "LFO Lev"; }
 	float wheelGet() const override { return s->lever; }
 	void wheelSet(float v) override { s->lever = v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
+	/// The strip is its bender here: the lever stays where MOD put it (its instrument lets it go too).
+	void event(const push::PushEvent& e, const Context& c) override {
+		const float kept = s->lever;
+		SurfaceHost<pushjuno::Surface>::event(e, c);
+		if (e.type == push::PushEvent::Type::StripTouch)
+			s->lever = kept;
+	}
+	void extrasTo(HostExtras& x) const override { x.junoLever = s->lever; }
+	void extrasFrom(const HostExtras& x) override { wheelSet(x.junoLever); }
 };
 
 // --- Prophet-5 (Prophet5.cpp) ----------------------------------------------------
@@ -668,6 +750,10 @@ struct Jupiter8Host : SurfaceHost<pushjupiter8::Surface> {
 		// Pressure: the VCF jack, the eight filters together.
 		in.jacks.vcf = kPressureOctaves * p.most;
 		voiceMods();  // (lot1512 son, 10) VEL / ENV voice by voice (Jupiter8VoicesHost)
+		if (dropFor > 0) {  // (its panel is read again within a few samples)
+			dropFor--;
+			s->controls.hold = false;
+		}
 		pushjupiter8::Out out = s->process(in, c, true);
 		l = out.left;
 		r = out.right;
@@ -676,19 +762,38 @@ struct Jupiter8Host : SurfaceHost<pushjupiter8::Surface> {
 	void presetName(int i, char* buf, size_t size) const override { std::snprintf(buf, size, "%s", s->soundName[i]); }
 	void loadPreset(int i) override { s->callSound(i); }
 	const char* pressureWhat() const override { return "VCF jack, all notes"; }
+	int dropFor = 0;  // samples: a key tapped is still seen down for one
+	void dropHeld() override { dropFor = 8; }
 	const char* wheelName() const override { return "LFO Pad"; }
 	float wheelGet() const override { return s->stripPad ? s->stripLevel : 0.f; }
 	void wheelSet(float v) override {
+		if (v > 0.f && v < pushjupiter8::kStripPadFloor)
+			v = v < wheelGet() ? 0.f : pushjupiter8::kStripPadFloor;  // (corr3) turned down under the floor: off
 		s->stripPad = v > 0.f;
-		s->stripLevel = v <= 0.f ? 0.f : (v < pushjupiter8::kStripPadFloor ? pushjupiter8::kStripPadFloor : (v > 1.f ? 1.f : v));
+		s->stripLevel = v <= 0.f ? 0.f : (v > 1.f ? 1.f : v);
+	}
+	/// The BENDER itself: on its instrument the strip is the LFO pad while that one is on, and MOD holds it on.
+	void bendSet(float amount) override { s->bend = amount < -1.f ? -1.f : (amount > 1.f ? 1.f : amount); }
+	void event(const push::PushEvent& e, const Context& c) override {
+		const float rest = push::stripValue(8192);
+		if (e.type == push::PushEvent::Type::Strip)
+			bendSet(e.strip < rest ? (e.strip - rest) / rest : (e.strip - rest) / (1.f - rest));
+		else if (e.type != push::PushEvent::Type::StripTouch)
+			SurfaceHost<pushjupiter8::Surface>::event(e, c);
+		else if (!e.down)
+			s->bend = 0.f;
 	}
 	void extrasTo(HostExtras& x) const override {
 		x.jp8Pressure = s->pressureOn;
 		x.jp8ArpKept = s->arpKept;
+		x.jp8Pad = wheelGet();
 	}
+	void playTo(HostPlay& x) const override { x.jp8Pressure = s->pressureOn; }
+	void playFrom(const HostPlay& x) override { s->pressureOn = x.jp8Pressure; }
 	void extrasFrom(const HostExtras& x) override {
 		s->pressureOn = x.jp8Pressure;
 		s->arpKept = x.jp8ArpKept;
+		wheelSet(x.jp8Pad);
 	}
 };
 
@@ -734,6 +839,7 @@ struct WaveHost : SurfaceHost<pushwave::Surface> {
 	const char* wheelName() const override { return "ModWheel"; }
 	float wheelGet() const override { return norm(wave22::P_MOD_WHEEL); }
 	void wheelSet(float v) override { set(wave22::P_MOD_WHEEL, std::round(63.f * (v < 0.f ? 0.f : (v > 1.f ? 1.f : v)))); }
+	float wheelStep() const override { return 1.f / 63.f; }
 	void extrasTo(HostExtras& x) const override {
 		const wave22::UserWaves& u = s->engine.user;
 		x.ppgLoaded = u.loaded;
@@ -753,7 +859,7 @@ struct WaveHost : SurfaceHost<pushwave::Surface> {
 // --- DX7 (DX7.cpp) ---------------------------------------------------------------
 struct DX7Host : SurfaceHost<pushdx7::Surface> {
 	DX7Host() {
-		attach(E_DX7, pushdx7::device::kRackParams, pushdx7::P_COUNT);
+		attach(E_DX7, kView + 1, pushdx7::P_COUNT);
 		s->level.off = true;  // (lot 0812B) the twin's trim: Levels.hpp sets CANOPEE's
 		for (int id = 0; id < fm7::PARAMS_TOTAL; id++) {
 			fm7::ParamSpec spec = fm7::paramSpec(id);  // allocates a name: here only, once
@@ -763,9 +869,58 @@ struct DX7Host : SurfaceHost<pushdx7::Surface> {
 			range(id, spec.min, spec.max, f);
 		}
 		flags[fm7::PARAM_WHEEL] |= PF_SOUND;
+		for (int id = pushdx7::device::kRackParams; id < kView; id++)
+			range(id, 0.f, 1.f, 0);  // the names of the pages' controls (X_OP...): no param behind them
+		range(kView, 0.f, 5.f, PF_STEPPED);
+		extra[kView] = viewSeen = static_cast<float>(s->panel.op);
+	}
+	// --- (lot 7) THE OPERATOR the pages show ------------------------------------------
+	// Before, only the buttons of the DX7 chose it (rows 6-8 of the pads on "+"):
+	// from the pages, the mouse or the XL one operator of six could be reached.
+	static constexpr int kView = pushdx7::device::X_END;
+	static_assert(kView < kMaxParams, "DX7: no room for the operator shown");
+	float viewSeen = 0.f;
+	int opShown() const { return fm7::clampi(static_cast<int>(std::lround(extra[kView])), 0, 5); }
+	/// The operator chosen on a page and the one the DX7's own buttons chose are one thing.
+	void follow() {
+		if (extra[kView] != viewSeen)
+			s->panel.op = opShown();
+		else if (s->panel.op != opShown())
+			extra[kView] = static_cast<float>(s->panel.op);
+		viewSeen = extra[kView];
+	}
+	int viewParam() const override { return kView; }
+	bool viewControl(int id, core::DeviceControl& dc) const override {
+		if (id != kView)
+			return false;
+		dc = core::DeviceControl{kView, "Op", core::DEV_SWITCH, "OP 1|OP 2|OP 3|OP 4|OP 5|OP 6"};
+		return true;
+	}
+	bool paramText(int id, char* out, size_t size) const override {
+		if (id != kView)
+			return false;
+		std::snprintf(out, size, "%d %s", opShown() + 1, s->role(opShown()));  // "3 mod", "1 car", "5 off"
+		return true;
+	}
+	void pageTitle(int pg, char* buf, size_t size) const override {
+		const core::DevicePage* p = shownPages().at(pg);
+		const char* name = p ? p->name : "";
+		if (std::strcmp(name, "OPERATOR") == 0)
+			std::snprintf(buf, size, "OPERATOR %d", opShown() + 1);
+		else if (std::strcmp(name, "OP SCALING") == 0)
+			std::snprintf(buf, size, "OP%d SCALE", opShown() + 1);
+		else if (std::strncmp(name, "OP ", 3) == 0)
+			std::snprintf(buf, size, "OP%d %s", opShown() + 1, name + 3);
+		else
+			std::snprintf(buf, size, "%s", name);
+	}
+	void event(const push::PushEvent& e, const Context& c) override {
+		follow();  // a view the mouse just chose, before the buttons
+		SurfaceHost::event(e, c);
+		follow();
 	}
 	const core::DeviceMap& pages() const override { return pushdx7::device::kMap; }
-	int pageParam(int id) const override { return pushdx7::device::paramOf(id, s->panel.op); }
+	int pageParam(int id) const override { return id == kView ? id : pushdx7::device::paramOf(id, opShown()); }
 	int firstParam(int e) const override { return pushdx7::kEncoderParam[e]; }
 	void legend(core::Legend& l, bool shift, const Context&) const override { s->legend(l, shift); }
 	void noteOn(int note, int v) override { s->noteOn(note, v); }
@@ -778,6 +933,7 @@ struct DX7Host : SurfaceHost<pushdx7::Surface> {
 			for (int b = 0; b < fm7::B_COUNT; b++)
 				down[b] = knob[fm7::PARAM_BUTTON + b] > 0.5f;
 			s->panelPass(down, knob[fm7::PARAM_DATA]);
+			follow();  // (lot 7)
 		}
 		// Pressure: AFTERTOUCH, the DX7's own (one value for the keyboard).
 		s->channelPressure = p.most;
@@ -861,6 +1017,10 @@ struct PolysixHost : SurfaceHost<pushp6::Surface> {
 	void loadPreset(int i) override { s->callProgram(i); }
 	bool pressurePerVoice() const override { return true; }
 	const char* pressureWhat() const override { return "VCF of each voice"; }
+	void dropHeld() override {
+		s->engine.assigner.dropKept();
+		s->engine.assigner.settle();
+	}
 	const char* wheelName() const override { return "MG Wheel"; }
 	float wheelGet() const override { return norm(pushp6::P_MGWHEEL); }
 	void wheelSet(float v) override { setNorm(pushp6::P_MGWHEEL, v); }
@@ -881,6 +1041,32 @@ struct PolysixHost : SurfaceHost<pushp6::Surface> {
 		a.chordSize = x.p6ChordSize < 1 ? 1 : (x.p6ChordSize > 6 ? 6 : x.p6ChordSize);
 		for (int v = 0; v < 6; v++)
 			a.chord[v] = x.p6Chord[v];
+	}
+	void playTo(HostPlay& x) const override {
+		const p6::Assigner& a = s->engine.assigner;
+		x.p6Mode = static_cast<int>(a.mode);
+		x.p6Hold = a.hold;
+		x.p6Arp = a.arp;
+		x.p6ChordSize = a.chordSize;
+		for (int v = 0; v < 6; v++)
+			x.p6Chord[v] = a.chord[v];
+	}
+	/// By its own switches: no voice stays open.
+	void playFrom(const HostPlay& x) override {
+		p6::Assigner& a = s->engine.assigner;
+		bool chord = a.chordSize != x.p6ChordSize;
+		a.chordSize = x.p6ChordSize;
+		for (int v = 0; v < 6; v++) {
+			chord = chord || a.chord[v] != x.p6Chord[v];
+			a.chord[v] = x.p6Chord[v];
+		}
+		const p6::AssignMode mode = static_cast<p6::AssignMode>(x.p6Mode);
+		if (a.mode != mode)
+			a.setMode(mode);
+		else if (chord && mode == p6::CHORD)
+			a.restrike();
+		a.setArp(x.p6Arp);
+		a.setHold(x.p6Hold);
 	}
 };
 
@@ -931,6 +1117,15 @@ struct SolinaHost : SurfaceHost<pushsolina::Surface> {
 	float wheelGet() const override { return s->pedal; }
 	void wheelSet(float v) override { s->pedal = v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
 	void bendSet(float) override {}  // its strip is the pedal: no bender
+	float pedalWas = 1.f;
+	void event(const push::PushEvent& e, const Context& c) override {
+		const bool touch = e.type == push::PushEvent::Type::StripTouch;
+		if (touch && e.down)
+			pedalWas = s->pedal;
+		SurfaceHost<pushsolina::Surface>::event(e, c);
+		if (touch && !e.down)
+			s->pedal = pedalWas;  // back where MOD put it, not full open
+	}
 	void extrasTo(HostExtras& x) const override { x.solinaPedal = s->pedal; }
 	void extrasFrom(const HostExtras& x) override { s->pedal = x.solinaPedal; }
 };
@@ -984,6 +1179,8 @@ struct JP8000Host : SurfaceHost<pushjp8000::Surface> {
 	// Its pages are named after the waveforms of the two oscillators (the same
 	// params at the same places in every set), as its module asks.
 	const core::DeviceMap& pages() const override { return pushjp8000::device::mapFor(s->wave1(), s->wave2()); }
+	int pageMaps() const override { return jp8000::W1_COUNT * jp8000::W2_COUNT; }  // (lot 7)
+	const core::DeviceMap& pageMap(int i) const override { return pushjp8000::device::mapFor(i / jp8000::W2_COUNT, i % jp8000::W2_COUNT); }
 	int firstParam(int e) const override { return pushjp8000::kEncoderParam[e]; }
 	void legend(core::Legend& l, bool shift, const Context& c) const override { s->legend(l, shift, c); }
 	void noteOn(int note, int v) override { s->noteOn(note, pushjp8000::padVelocity(v)); }
@@ -997,12 +1194,18 @@ struct JP8000Host : SurfaceHost<pushjp8000::Surface> {
 		// Pressure: the modulation lever (its MOD jack), all notes.
 		in.jacks.mod = 10.f * p.most;
 		pushjp8000::Out out = s->process(in, c, true);
+		if (dropFor > 0) {
+			dropFor--;
+			s->engine.arp.release();
+		}
 		l = out.left;
 		r = out.right;
 	}
 	int presets() const override { return s->sounds; }
 	void presetName(int i, char* buf, size_t size) const override { std::snprintf(buf, size, "%s", s->soundName[i]); }
 	void loadPreset(int i) override { s->callSound(i); }
+	int dropFor = 0;  // samples: a key tapped is still seen down for one
+	void dropHeld() override { dropFor = 8; }
 	const char* pressureWhat() const override { return "MOD lever, all notes"; }
 	const char* wheelName() const override { return "Lever"; }
 	float wheelGet() const override { return s->lever; }
@@ -1015,13 +1218,15 @@ struct JP8000Host : SurfaceHost<pushjp8000::Surface> {
 		s->pressureOn = x.jp8kPressure;
 		s->lever = x.jp8kLever;
 	}
+	void playTo(HostPlay& x) const override { x.jp8kPressure = s->pressureOn; }
+	void playFrom(const HostPlay& x) override { s->pressureOn = x.jp8kPressure; }
 };
 
 // --- CZ-101 (CZ101.cpp) ----------------------------------------------------------
 struct CZ101Host : SurfaceHost<pushcz101::Surface> {
 	int division = 1;
 	CZ101Host() {
-		attach(E_CZ101, pushcz101::device::kRackParams, pushcz101::P_COUNT);
+		attach(E_CZ101, kView + 1, pushcz101::P_COUNT);
 		s->level.off = true;  // (lot 0812B) the twin's trim: Levels.hpp sets CANOPEE's
 		for (int id = 0; id < cz101::PARAMS_TOTAL; id++) {
 			cz101::ParamSpec spec = cz101::paramSpec(id);  // allocates a name: here only, once
@@ -1032,10 +1237,98 @@ struct CZ101Host : SurfaceHost<pushcz101::Surface> {
 		}
 		for (int b = 0; b < cz101::B_COUNT; b++)
 			range(cz101::PARAM_BUTTON + b, 0.f, 1.f, PF_STEPPED);
+		for (int id = pushcz101::device::kRackParams; id < kView; id++)
+			range(id, 0.f, 1.f, 0);  // the names of the pages' controls (X_ENV, X_LINE...): no param behind them
+		range(kView, 0.f, 5.f, PF_STEPPED);
+		// The amplitude of line 1: what one looks for first (the panel opens on the DCW).
+		extra[kView] = viewSeen = 0.f;
+		s->panel.line = 0;
+		s->panel.kind = cz101::ENV_DCA;
+		selectSeen = s->lineSelect();
+	}
+	// --- (lot 7) THE ENVELOPE the pages show -------------------------------------------
+	// Six envelopes of eight steps: the amplitude (DCA), the wave (DCW: its
+	// brightness) and the pitch (DCO) of each line. Before, only the buttons of
+	// the CZ-101 chose it (rows 6-8 of the pads on "+"), and it opened on the DCW
+	// of line 1: from the pages, the mouse or the XL the DCA was out of reach.
+	static constexpr int kView = pushcz101::device::X_END;
+	static constexpr int kViewSus = kView + 1, kViewEnd = kView + 2;  // the sustain and the last step of the envelope shown
+	static_assert(kView < kMaxParams, "CZ-101: no room for the envelope shown");
+	static constexpr const char* kViewNames = "DCA1 AMP|DCW1 WAV|DCO1 PIT|DCA2 AMP|DCW2 WAV|DCO2 PIT";
+	float viewSeen = 0.f;
+	int selectSeen = 0;
+	int viewNow() const { return cz101::clampi(static_cast<int>(std::lround(extra[kView])), 0, 5); }
+	int lineShown() const { return viewNow() / 3; }
+	int kindShown() const { return cz101::ENV_DCA - viewNow() % 3; }
+	/// The envelope chosen on a page and the one the CZ-101's own buttons chose are one thing;
+	/// a sound that plays the other line only brings the view to that line.
+	void heldFollow() override { s->heldFollows = true; }
+	float turned(int id, float from, float to) override {  // a hand on its pages: heard on the notes held too
+		heldFollow();
+		return SurfaceHost::turned(id, from, to);
+	}
+	void follow() {
+		if (extra[kView] != viewSeen) {
+			s->panel.line = lineShown();
+			s->panel.kind = kindShown();
+		}
+		else if (s->line() != lineShown() || s->kind() != kindShown())
+			extra[kView] = static_cast<float>(3 * s->line() + cz101::ENV_DCA - s->kind());
+		if (s->lineSelect() != selectSeen) {
+			selectSeen = s->lineSelect();
+			if (!s->lineHeard(lineShown()) && s->lineHeard(1 - lineShown())) {
+				extra[kView] = static_cast<float>(3 * (1 - lineShown()) + viewNow() % 3);
+				s->panel.line = lineShown();
+			}
+		}
+		viewSeen = extra[kView];
+	}
+	int viewParam() const override { return kView; }
+	bool viewControl(int id, core::DeviceControl& dc) const override {
+		if (id == kView)
+			dc = core::DeviceControl{kView, "Env", core::DEV_SWITCH, kViewNames};
+		else if (id == kViewSus)
+			dc = core::DeviceControl{kViewSus, "Sus Step", core::DEV_SWITCH, pushcz101::device::kSustain};
+		else if (id == kViewEnd)
+			dc = core::DeviceControl{kViewEnd, "End Step", core::DEV_SWITCH, pushcz101::device::kEnd};
+		else
+			return false;
+		return true;
+	}
+	bool viewCovers(int id) const override { return id >= pushcz101::device::xline(2) && id <= pushcz101::device::xline(7); }
+	void pageTitle(int pg, char* buf, size_t size) const override {
+		static const char* const kKind[3] = {"DCO", "DCW", "DCA"};
+		const core::DevicePage* p = shownPages().at(pg);
+		const char* name = p ? p->name : "";
+		if (std::strncmp(name, "ENV ST", 6) == 0)  // "DCA1 ST1-3"
+			std::snprintf(buf, size, "%s%d %s", kKind[kindShown()], lineShown() + 1, name + 4);
+		else if (std::strcmp(name, "LINE") == 0)
+			std::snprintf(buf, size, "LINE %d", lineShown() + 1);
+		else
+			std::snprintf(buf, size, "%s", name);
+	}
+	void viewHint(char* buf, size_t size) const override {
+		if (size)
+			buf[0] = 0;
+		if (!s->lineHeard(lineShown()))
+			std::snprintf(buf, size, "LINE %d is silent (Line Sel)", lineShown() + 1);
+	}
+	void event(const push::PushEvent& e, const Context& c) override {
+		follow();  // a view the mouse just chose, before the buttons
+		SurfaceHost::event(e, c);
+		follow();
 	}
 	const core::DeviceMap& pages() const override { return pushcz101::device::kMap; }
-	int pageParam(int id) const override { return pushcz101::device::paramOf(id, s->line(), s->kind()); }
-	int firstParam(int e) const override { return pushcz101::encoderParam(e, s->line()); }
+	int pageParam(int id) const override {
+		if (id == kView)
+			return id;
+		if (id == kViewSus)
+			return cz101::sustainParam(lineShown(), kindShown());
+		if (id == kViewEnd)
+			return cz101::endParam(lineShown(), kindShown());
+		return pushcz101::device::paramOf(id, lineShown(), kindShown());
+	}
+	int firstParam(int e) const override { return pushcz101::encoderParam(e, lineShown()); }
 	void legend(core::Legend& l, bool shift, const Context&) const override { s->legend(l, shift); }
 	void noteOn(int note, int v) override { s->noteOn(note, pushcz101::Surface::velocityVolts(v)); }
 	void noteOff(int note) override { s->noteOff(note); }
@@ -1054,6 +1347,7 @@ struct CZ101Host : SurfaceHost<pushcz101::Surface> {
 			for (int b = 0; b < cz101::B_COUNT; b++)
 				down[b] = knob[cz101::PARAM_BUTTON + b] > 0.5f;
 			s->panelPass(down);
+			follow();  // (lot 7)
 		}
 		// Pressure: the depth of the vibrato, as on its instrument.
 		s->channelPressure = p.most;
@@ -1126,6 +1420,10 @@ struct PS3100Host : SurfaceHost<pushps3100::Surface> {
 	int presets() const override { return pushps3100::kPresetCount; }
 	void presetName(int i, char* buf, size_t size) const override { std::snprintf(buf, size, "%s", pushps3100::kPresets[i].name); }
 	void loadPreset(int i) override { s->loadPreset(i); }
+	void dropHeld() override {
+		for (auto& k : s->engine.keys)
+			k.unlatch();
+	}
 	const char* pressureWhat() const override { return "resonator sweep, all"; }
 	const char* wheelName() const override { return "Wheel"; }
 	float wheelGet() const override { return norm(ps3100::WHEEL_PARAM); }
@@ -1157,12 +1455,21 @@ struct MonoPolyHost : SurfaceHost<pushmonopoly::Surface> {
 		pushmonopoly::In in;
 		// Pressure: VCF CM IN, the one filter of the machine.
 		in.jacks.fcmIn = 2.f * p.most;
+		float& hold = s->knob[monopoly::HOLD_PARAM];
+		const float held = hold;
+		if (dropFor > 0) {
+			dropFor--;
+			hold = 0.f;
+		}
 		monopoly::Outputs out = s->process(in, c, true);
+		hold = held;
 		l = r = out.audio;
 	}
 	int presets() const override { return pushmonopoly::kPresetCount; }
 	void presetName(int i, char* buf, size_t size) const override { std::snprintf(buf, size, "%s", pushmonopoly::kPresets[i].name); }
 	void loadPreset(int i) override { s->loadPreset(i); }
+	int dropFor = 0;  // samples: a key tapped is still seen down for one
+	void dropHeld() override { dropFor = 8; }
 	const char* pressureWhat() const override { return "VCF (one filter)"; }
 	const char* wheelName() const override { return "MG1 Whl"; }
 	float wheelGet() const override { return norm(monopoly::MG_WHEEL_PARAM); }
@@ -1174,6 +1481,18 @@ struct MonoPolyHost : SurfaceHost<pushmonopoly::Surface> {
 		}
 	}
 	void extrasFrom(const HostExtras& x) override {
+		for (int i = 0; i < 4; i++) {
+			s->engine.assigner.chordOn[i] = x.mpOn[i];
+			s->engine.assigner.chordOffset[i] = x.mpOffset[i];
+		}
+	}
+	void playTo(HostPlay& x) const override {
+		for (int i = 0; i < 4; i++) {
+			x.mpOn[i] = s->engine.assigner.chordOn[i];
+			x.mpOffset[i] = s->engine.assigner.chordOffset[i];
+		}
+	}
+	void playFrom(const HostPlay& x) override {
 		for (int i = 0; i < 4; i++) {
 			s->engine.assigner.chordOn[i] = x.mpOn[i];
 			s->engine.assigner.chordOffset[i] = x.mpOffset[i];
@@ -1217,6 +1536,8 @@ struct NordLeadHost : SurfaceHost<pushnordlead::Surface> {
 	float wheelGet() const override { return norm(lead2::P_WHEEL); }
 	void wheelSet(float v) override { setNorm(lead2::P_WHEEL, v); }
 	void extrasTo(HostExtras& x) const override { x.nlPressure = s->pressureOn; }
+	void playTo(HostPlay& x) const override { x.nlPressure = s->pressureOn; }
+	void playFrom(const HostPlay& x) override { s->pressureOn = x.nlPressure; }
 	void extrasFrom(const HostExtras& x) override { s->pressureOn = x.nlPressure; }
 };
 
@@ -1260,7 +1581,7 @@ inline std::unique_ptr<Host> makeJupiter8Host();        // (lot1512 son, 10) Own
 inline std::unique_ptr<Host> makePolysixHost();         // (lot1512 son, 10) OwnPoly.hpp
 
 /// A host of each engine: built once, on the thread that builds the module.
-inline std::unique_ptr<Host> makeHost(int engine) {
+inline std::unique_ptr<Host> makeBareHost(int engine) {
 	switch (engine) {
 		case E_JUNO: return makeJunoHost();  // (lot1512 son, 10) JunoVoicesHost, OwnPoly.hpp
 		case E_PROPHET5: return makeProphet5Host();  // (lot1512 son, 10) OwnPoly.hpp
@@ -1306,6 +1627,13 @@ inline std::unique_ptr<Host> makeHost(int engine) {
 		default: return nullptr;
 	}
 }
+inline void arrangePages(Host& h);  // (lot 7) EnvPages.hpp: the pages as CANOPEE shows them
+inline std::unique_ptr<Host> makeHost(int engine) {
+	std::unique_ptr<Host> h = makeBareHost(engine);
+	if (h)
+		arrangePages(*h);
+	return h;
+}
 
 }  // namespace canopee
 #include "Choir.hpp"  // (SONS2 voix) the CHOIR engine, after Host
@@ -1340,3 +1668,5 @@ inline std::unique_ptr<Host> makeHost(int engine) {
 #include "ScannedPoly.hpp"
 #include "Digital.hpp"
 #include "Eighties.hpp"
+// (lot 7) the pages as CANOPEE shows them: every envelope behind AMPLI (arrangePages).
+#include "EnvPages.hpp"

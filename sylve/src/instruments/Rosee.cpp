@@ -27,7 +27,12 @@
 
 using namespace push;
 
+#ifdef PUSHRACK_APP
+struct Rosee : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(*surface_, allIn(), allIn(), 0)
+#else
 struct Rosee : Instrument {
+#endif
 	// RATE after the table (core/Rate.hpp), then the controls added with the
 	// unified charter (rosee::ExtParam), never moved. The assignable jacks
 	// (core/ModIn.hpp, 2026-10-25) are added at the end of each list: the
@@ -204,12 +209,36 @@ struct Rosee : Instrument {
 
 	// --- identity ------------------------------------------------------------------------
 	const char* pushName() const override { return "Rosee"; }
+	void onPanic() override { surface_->space.cutTails(); }  // the echo and the reverb emptied (the inserts are at each Stop)
 	PushColor pushColor() const override { return PushColor::Sky; }
 	ButtonColor slotColor() const override { return ButtonColor::Green; }
 	// (2026-11-04) Duplicate + Clip: the stages of the voice selected into
 	// another machine, and back (machines/rosee/RoseeClip.hpp).
 	bool stepsHas() const override { return true; }
 	void stepsAbort() override { surface_->recTaps.armed = 0; }
+#ifdef PUSHRACK_APP
+	int appPlaying() const override {  // in units, as stepsCopy()
+		const auto& r = surface_->run[surface_->selected].steps;
+		if (!r.started)
+			return -1;
+		int n = 0;
+		for (int i = 0; i < r.pos && i < surface_->stepLen(); i++)
+			n += surface_->seqSel().st[i].dur;
+		return n;
+	}
+	appcore::NoteGrid appNotes() const override { return {48, push::kPadRows, 3}; }  // struck on the voice chosen
+	int appTracks() const override { return pushrosee::kVoices; }
+	int appTrack() const override { return surface_->selected; }
+	void appTrackPick(int t) override {
+		surface_->select(t);
+		surface_->editor.panelElement.store(surface_->selected, std::memory_order_relaxed);
+	}
+	void appTrackName(int t, char* out, size_t size) const override {
+		char n[12];
+		surface_->voiceName(t, n, sizeof(n));
+		std::snprintf(out, size, "%d  %s", t + 1, n);
+	}
+#endif
 	core::StepTarget stepsTarget() const override { return pushrosee::clipTarget(); }
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override {
 		if (!surface_->dirty)
@@ -239,7 +268,7 @@ struct Rosee : Instrument {
 		return core::chainAnyDue(surface_->chain);
 	}
 	int autoTarget(int encoder) const override {
-		int id = encoder >= 0 && encoder < kEncoders ? surface_->encoderParam(encoder) : -1;
+		int id = surface_->heardId(encoder >= 0 && encoder < kEncoders ? surface_->encoderParam(encoder) : -1);  // what the encoder turns
 		if (id >= PARAMS_LEN)  // (r1) the source, the sends, the insert's settings: a lane of their own
 			return pushrosee::Surface::autoLaneOf(id);
 		return id;
@@ -262,7 +291,7 @@ struct Rosee : Instrument {
 	// tap) and their name ("V3 Source", not "PARAM"; the macros' list too).
 	float autoDefault(int target) const override {
 		if (pushrosee::Surface::autoOwn(target))
-			return pushrosee::Surface::autoDefaultOf(target);
+			return surface_->autoDefaultNow(target);
 		return Instrument::autoDefault(target);
 	}
 	void autoName(int target, char* out, size_t size) const override {
@@ -474,6 +503,15 @@ struct Rosee : Instrument {
 	void onTransportReset() override { surface_->onTransportReset(); }
 	void onSampleRateChange(const SampleRateChangeEvent& e) override { surface_->setSampleRate(e.sampleRate); }
 
+#ifdef PUSHRACK_APP
+	/// (app, all scenes) The panel and the surface alike, whichever moved last.
+	void allIn() {
+		if (surface_->dirty)
+			writePanel();
+		else
+			readPanel();
+	}
+#endif
 	void onPushEvent(const PushEvent& e) override {
 		if (!surface_->dirty)
 			readPanel();
@@ -909,7 +947,7 @@ struct Rosee : Instrument {
 		readPanel();
 		if (seed)
 			surface_->ultSerial = seed;
-		const int tg = rackTarget() == core::rackgen::T_NOTES ? rosee::gen::GT_NOTES : rackTarget() == core::rackgen::T_SOUND ? rosee::gen::GT_SOUND : -1;
+		const int tg = rackTarget() == core::rackgen::T_NOTES ? rosee::gen::GT_NOTES : rackTarget() == core::rackgen::T_SOUND ? rosee::gen::GT_SOUND : rackTarget() == core::rackgen::T_BOTH ? rosee::gen::GT_ALL : -1;
 		if (tg >= 0) {  // (lot 0812F, scenes) the target of the rack: that alone, whatever the style
 			if (style >= 0 && style < rosee::gen::ST_COUNT)
 				surface_->ult.gen.style = style;
@@ -929,7 +967,7 @@ struct Rosee : Instrument {
 	void rackGenInto(int pattern, uint32_t seed, int style) override {
 		const uint32_t stamp = undoStamp();  // (lot2012 retourD)
 		readPanel();
-		const int tg = rackTarget() == core::rackgen::T_NOTES ? rosee::gen::GT_NOTES : rackTarget() == core::rackgen::T_SOUND ? rosee::gen::GT_SOUND : -1;
+		const int tg = rackTarget() == core::rackgen::T_NOTES ? rosee::gen::GT_NOTES : rackTarget() == core::rackgen::T_SOUND ? rosee::gen::GT_SOUND : rackTarget() == core::rackgen::T_BOTH ? rosee::gen::GT_ALL : -1;
 		if (!surface_->genInto(pattern, seed, style >= 0 && style < rosee::gen::ST_COUNT ? style : -1, tg))
 			rackGen(seed, style, -1.f, "rack GEN");
 		writePanel();

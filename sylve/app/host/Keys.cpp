@@ -1,5 +1,6 @@
 #include "Keys.hpp"
 #include "Host.hpp"
+#include "../../src/core/Instrument.hpp"
 #include "../../src/core/Shared.hpp"
 #include "../../src/core/SpscQueue.hpp"
 #include "../../src/core/XlDevice.hpp"
@@ -15,21 +16,29 @@ namespace keys {
 
 // What a pad does on each machine, in Note (guide/): a keyboard in the scale on
 // so many rows from the lowest, or something else.
+static const char kOwn[] = "On a MIDI keyboard every key is its own note.";
+static const char kLow[] = "On a MIDI keyboard every key is its own note, the last one pressed; a bass is played low, under C3. A small keyboard starts higher: press its Octave - button.";
+static const char kLayers[] = "On a MIDI keyboard the keys are the pads, not notes: C3 is the lower left one, then one key a pad.";
+static const char kPads[] = "On a MIDI keyboard C2 is the lower left pad, then one key a pad, from left to right. A small keyboard starts higher: press its Octave - button.";
 static const struct { const char* slug; Layout l; } kLayouts[] = {
-	{"Foret", {0, 36, 4, 16, "The eight drums: Z X C V and A S D F, or the lower left pads. The upper rows are the steps."}},
-	{"Racine", {8, 48, 8, 64, "A keyboard in the scale, low at the bottom left. One note at a time."}},
-	{"Spore", {7, 48, 8, 64, "A keyboard in the scale, low at the bottom left. The top row: the cries of the acid."}},
-	{"Chant", {8, 48, 8, 64, "A keyboard in the scale: the machines that follow the melody play it."}},
-	{"Canopee", {4, 48, 8, 64, "The four lower rows: a keyboard in the scale. The four upper ones: chords, one pad each."}},
-	{"Pollen", {4, 48, 8, 64, "The four lower rows: a keyboard in the scale. The four upper ones: chords, one pad each."}},
-	{"Source", {4, 48, 8, 64, "The four lower rows: a keyboard in the scale. The four upper ones: chords, one pad each."}},
-	{"Atelier", {8, 48, 8, 64, "A keyboard in the scale, low at the bottom left."}},
-	{"Lisiere", {8, 48, 8, 64, "A keyboard in the scale for the track chosen, low at the bottom left."}},
-	{"Rosee", {0, 48, 8, 64, "A column is a voice: a pad strikes it, low at the bottom."}},
-	{"Brume", {0, 48, 8, 64, "A column is a layer: a pad gives it its note, and it stays."}},
-	{"Friche", {0, 48, 8, 64, "A column is a layer: a pad gives it its note, and it stays."}},
-	{"Graine", {0, 36, 8, 64, "The two lower rows play the sample chosen; the top row, the eight samples."}},
-	{"Recolte", {0, 36, 8, 64, "Each pad is a slice of the loop."}},
+	{"Foret", {0, 36, 4, 16, "The eight drums: Z X C V and A S D F, or the lower left pads. The upper rows are the steps.",
+	           "On a MIDI keyboard C2 is the first drum, G2 the eighth; from G#2 their other hits. A small keyboard starts higher: press its Octave - button."}},
+	{"Epine", {0, 36, 8, 64, "Each pad is a sound, a row for each role.", kPads}},
+	{"Racine", {8, 48, 8, 64, "A keyboard in the scale, low at the bottom left. One note at a time.", kLow}},
+	{"Spore", {7, 48, 8, 64, "A keyboard in the scale, low at the bottom left. The top row: the cries of the acid.", kLow}},
+	{"Chant", {8, 48, 8, 64, "A keyboard in the scale: the machines that follow the melody play it.", kOwn}},
+	{"Canopee", {4, 48, 8, 64, "The four lower rows: a keyboard in the scale. The four upper ones: chords, one pad each.", kOwn}},
+	{"Pollen", {4, 48, 8, 64, "The four lower rows: a keyboard in the scale. The four upper ones: chords, one pad each.", kOwn}},
+	{"Source", {4, 48, 8, 64, "The four lower rows: a keyboard in the scale. The four upper ones: chords, one pad each.", kOwn}},
+	{"Atelier", {8, 48, 8, 64, "A keyboard in the scale, low at the bottom left.", kOwn}},
+	{"Lisiere", {8, 48, 8, 64, "A keyboard in the scale for the track chosen, low at the bottom left.", kOwn}},
+	{"Rosee", {0, 48, 8, 64, "A column is a voice: a pad strikes it, low at the bottom.", "On a MIDI keyboard, AS PLAYED: every key is its own note, struck on the voice chosen. IN KEY: C3 is the lower left pad, then one key a pad."}},
+	{"Brume", {0, 48, 8, 64, "A column is a layer: a pad gives it its note, and it stays.", kLayers}},
+	{"Friche", {0, 48, 8, 64, "A column is a layer: a pad gives it its note, and it stays.", kLayers}},
+	{"Graine", {0, 36, 8, 64, "The two lower rows play the sample chosen; the top row, the eight samples.",
+	            "On a MIDI keyboard C2 is the lower left pad, then one key a pad. AS PLAYED, a sample whose Mode is NOTES: every key is its own note, C4 the sample as it is."}},
+	{"Recolte", {0, 36, 8, 64, "A column is a loop, its eight slices from top to bottom.",
+	             "On a MIDI keyboard C2 to G2 are the loops 1 to 8, their last slice; eight keys higher, the slice before it. A small keyboard starts higher: press its Octave - button."}},
 	{"Orage", {0, 36, 8, 64, "A pad held is an effect on everything. The two lower rows: the favourites."}},
 	{"Luciole", {0, 36, 8, 64, "The pads choose the image: scenes, styles, colours."}},
 };
@@ -58,11 +67,22 @@ void target(int64_t id, const std::string& slug) {
 }
 void show() { ask(PushEvent(), true); }
 void pad(bool down, int r, int c, int v) { ask(down ? PushEvent::padDown(r, c, v) : PushEvent::padUp(r, c)); }
+void chord(int64_t to, push::Button held, const PushEvent& down, const PushEvent& up) {
+	appcore::PadAsk q;
+	q.machine = to, q.notes = true;
+	fromUi.push(q);  // it takes the Push, on its notes
+	q.notes = false;
+	const bool two = held != push::Button::None;
+	if (two) q.e = PushEvent::buttonPress(held, true), fromUi.push(q);
+	q.e = down, fromUi.push(q), q.e = up, fromUi.push(q);
+	if (two) q.e = PushEvent::buttonPress(held, false), fromUi.push(q);
+}
 void press(push::Button b) { ask(PushEvent::buttonPress(b, true)), ask(PushEvent::buttonPress(b, false)); }
 
 // ------------------------------------------------------------- a MIDI keyboard
 
 std::string midi;
+std::atomic<bool> asPlayed{true};
 struct Port {
 	rack::midi::InputQueue in;
 	std::string name;
@@ -70,6 +90,7 @@ struct Port {
 static constexpr int kPorts = 4;
 static std::atomic<Port*> ports[kPorts];
 static std::atomic<uint32_t> notes{0};
+static std::atomic<bool> gone{false};  // a port was closed: what its keys held is let go
 
 static bool mayBe(const std::string& n) {
 	const std::string l = string::lowercase(n);
@@ -112,6 +133,8 @@ std::string playing() {
 		if (Port* p = a.load(); p && !p->name.empty()) s += (s.empty() ? "" : ", ") + bare(p->name);
 	return s;
 }
+static std::string taken;
+std::string busy() { return taken; }
 static double lookAt = 0.0;
 void step(double now) {
 	static std::string asked;
@@ -124,11 +147,17 @@ void step(double now) {
 		if (!p || p->name.empty()) continue;
 		bool here = false;
 		for (const Found& x : f) here = here || (x.name == p->name && wanted(x));
-		if (!here) INFO("MIDI keyboard closed: %s", p->name.c_str()), p->in.setDeviceId(-1), p->name.clear();
+		if (!here) INFO("MIDI keyboard closed: %s", p->name.c_str()), p->in.setDeviceId(-1), p->name.clear(), gone.store(true, std::memory_order_release);
 	}
 	static std::map<std::string, double> refused;  // held by another program: asked again half a minute later
+	std::string held;
+	auto no = [&](const Found& x) { held += (held.empty() ? "" : ", ") + bare(x.name); };
 	for (const Found& x : f) {
-		if (!wanted(x) || (refused.count(x.name) && now < refused[x.name])) continue;
+		if (!wanted(x)) continue;
+		if (refused.count(x.name) && now < refused[x.name]) {
+			no(x);
+			continue;
+		}
 		bool open = false;
 		for (auto& a : ports)
 			if (Port* p = a.load()) open = open || p->name == x.name;
@@ -142,11 +171,12 @@ void step(double now) {
 			}
 			catch (Exception& e) { WARN("MIDI keyboard %s: %s", x.name.c_str(), e.what()); }
 			if (p->in.getDeviceId() == x.device) p->name = x.name, INFO("MIDI keyboard: %s", x.name.c_str());
-			else refused[x.name] = now + 30.0;
+			else refused[x.name] = now + 30.0, no(x);
 			a.store(p, std::memory_order_release);
 			break;
 		}
 	}
+	taken = held;
 }
 void close() {
 	for (auto& a : ports)
@@ -167,10 +197,11 @@ struct Hands {
 	int first = 0, count = 0;
 	int8_t padOf[128];         // of a note held, -1 = none
 	uint8_t held[push::kPadCount] = {};
+	int8_t own[push::kPadCount];  // the note a pad plays as it is, -1 = the pad's
 	bool pedal = false, waits[128] = {};
 	int64_t of = -1;
 	rack::midi::Message m;
-	Hands() { std::fill(padOf, padOf + 128, int8_t(-1)); }
+	Hands() { std::fill(padOf, padOf + 128, int8_t(-1)), std::fill(own, own + push::kPadCount, int8_t(-1)); }
 
 	void give(const PushEvent& e) {
 		if (count >= kOut) return;
@@ -194,8 +225,43 @@ struct Hands {
 		const int r = math::clamp((d - 2) / 3, 0, n - 1);
 		return r * push::kPadCols + d - 3 * r;
 	}
+	/// The pads of the machine as a keyboard, when the keys play their own notes.
+	appcore::NoteGrid grid() const {
+		appcore::NoteGrid g;
+		if (asPlayed.load(std::memory_order_relaxed))
+			core::Registry::get().forEach([&](Instrument* i) {
+				if (i->id == of) g = i->appNotes();
+			});
+		return g;
+	}
+	/// The place of a note played as it is: the pad of the scale nearest to it, else the
+	/// nearest one free. Every pad held (the pedal): the nearest one, taken over.
+	int place(int note, const appcore::NoteGrid& g) {
+		const core::Transport& t = core::Registry::get().transport;
+		const theory::Scale& s = theory::mood(t.mood.load(std::memory_order_relaxed));
+		const int n = std::min(g.rows, push::kPadRows), top = g.across * (n - 1) + push::kPadCols - 1;
+		int d = theory::pitchToDegree(s, t.root.load(std::memory_order_relaxed), note - g.low);
+		while (d < 0) d += s.size;
+		while (d > top) d -= s.size;
+		int best = -1, any = 0, near = 1 << 20, nearAny = 1 << 20;
+		for (int p = 0; p < n * push::kPadCols; p++) {
+			const int c = p % push::kPadCols, gap = 16 * std::abs(p / push::kPadCols * g.across + c - d) + std::abs(c - 3);
+			if (gap < nearAny) nearAny = gap, any = p;
+			if (!held[p] && gap < near) near = gap, best = p;
+		}
+		if (best >= 0) return best;
+		for (int k = 0; k < 128; k++)
+			if (padOf[k] == any) padOf[k] = -1, waits[k] = false;
+		held[any] = 1, up(any);
+		return any;
+	}
+	void let(int p) {
+		PushEvent e = PushEvent::padUp(p / push::kPadCols, p % push::kPadCols);
+		e.note = own[p], own[p] = -1;
+		give(e);
+	}
 	void up(int p) {
-		if (p >= 0 && held[p] && !--held[p]) give(PushEvent::padUp(p / push::kPadCols, p % push::kPadCols));
+		if (p >= 0 && held[p] && !--held[p]) let(p);
 	}
 	void off(int n) {
 		if (pedal) waits[n] = padOf[n] >= 0;
@@ -203,12 +269,15 @@ struct Hands {
 	}
 	void on(int n, int v) {
 		up(padOf[n]), padOf[n] = -1, waits[n] = false;
-		const int p = find(n);
+		const appcore::NoteGrid g = grid();
+		const int p = g.rows > 0 ? place(n, g) : find(n);
 		notes.fetch_add(1, std::memory_order_relaxed);
 		if (p < 0) return;
-		if (held[p]) give(PushEvent::padUp(p / push::kPadCols, p % push::kPadCols));  // struck again
+		if (held[p]) let(p);  // struck again
 		held[p]++, padOf[n] = int8_t(p);
-		give(PushEvent::padDown(p / push::kPadCols, p % push::kPadCols, v));
+		PushEvent e = PushEvent::padDown(p / push::kPadCols, p % push::kPadCols, v);
+		if (g.rows > 0) e.note = own[p] = int8_t(n);
+		give(e);
 	}
 	void sustain(bool on) {
 		pedal = on;
@@ -253,9 +322,14 @@ bool nextPad(int64_t frame, PadAsk& out) {
 	if (!h.count && !(frame & 15)) {
 		const int64_t now = machine.load(std::memory_order_acquire);
 		if (now != h.of) h.silence(), h.of = now;  // what is held is let go where it was struck
+		const bool shut = gone.load(std::memory_order_relaxed) && gone.exchange(false, std::memory_order_acquire);
 		for (auto& a : ports)
-			if (keys::Port* p = a.load(std::memory_order_acquire))
+			if (keys::Port* p = a.load(std::memory_order_acquire)) {
+				if (shut)
+					while (p->in.tryPop(&h.m, INT64_MAX)) {}  // what it sent last is not played after it
 				while (h.count < Hands::kOut / 2 && p->in.tryPop(&h.m, frame)) h.take();
+			}
+		if (shut) h.silence();
 	}
 	if (!h.count) return false;
 	out = h.out[h.first];

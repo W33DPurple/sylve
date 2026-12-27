@@ -601,9 +601,10 @@ struct Surface {
 	bool fillHand = false, fillRack = false, fillStut = false;
 	void fillUpdate() {
 		bool want = fillHand || fillRack;
-		engine.laneFill = want;  // (lot 0812F recolte) the steps' FILL condition
+		engine.fillIs(want);  // (lot 0812F recolte) the steps' FILL condition
 		if (want && !fillStut && !engine.stutter) {
 			fillStut = true;  // a STUTTER already on (Repeat) is not the FILL's to stop
+			engine.stutSkip = engine.fillLanes();  // the tracks with FILL steps play them
 			engine.setStutter(true);
 			guide.say("FILL: STUTTER %s", core::kRepeatRateNames[clampi(engine.ki(pG(G_STUT)), 0, 7)]);
 		}
@@ -646,7 +647,10 @@ struct Surface {
 	}
 	static int keysSemis(int row, int col) { return col + 5 * (7 - row) - 5; }
 	void keysBegin(int t, int k) {
+		const bool loop = !engine.shotPath(t);
 		engine.keysEnd();
+		if (loop)
+			engine.beginJump(t);  // the loop fades out (it stopped dead)
 		engine.keysTrack = t;
 		engine.keysSlice = clampi(k, 0, engine.nSl(t) - 1);
 		engine.selected = t;
@@ -667,10 +671,12 @@ struct Surface {
 	// Before r2 RECOLTE stayed as it was and jumped at 90 % (jeu.md).
 	int xfScene = -1;
 	uint8_t xfA = 0, xfStarted = 0, xfUnmuted = 0;
+	/// Track `t` plays its take by hits: heard whether its loop is started or not.
+	bool shots(int t) const { return engine.shotPath(t) && !engine.track[t].take.empty(); }
 	uint8_t audibleMask() const {
 		uint8_t m = 0;
 		for (int t = 0; t < kTracks; t++) {
-			if (engine.goingOn(t) && engine.knob[pT(t, T_MUTE)] <= 0.5f)  // (v2)
+			if ((engine.goingOn(t) || shots(t)) && engine.knob[pT(t, T_MUTE)] <= 0.5f)  // (v2)
 				m = static_cast<uint8_t>(m | (1u << t));
 		}
 		return m;
@@ -726,10 +732,13 @@ struct Surface {
 		if (!valid)
 			x = 0.f;
 		uint8_t b = valid ? static_cast<uint8_t>(scene[p].play & ~scene[p].mute) : xfA;
+		for (int t = 0; valid && t < kTracks; t++)
+			if (shots(t) && !((scene[p].mute >> t) & 1))
+				b = static_cast<uint8_t>(b | (1u << t));
 		for (int t = 0; t < kTracks; t++) {
 			bool inA = (xfA >> t) & 1, inB = (b >> t) & 1;
 			if (inB && !inA && x > 0.f && !engine.track[t].take.empty()) {
-				if (!engine.track[t].playing) {
+				if (!engine.track[t].playing && !shots(t)) {
 					engine.askPlay(t, true, true, false);  // (v2) the crossfader is the fade
 					xfStarted = static_cast<uint8_t>(xfStarted | (1u << t));
 				}
@@ -1318,6 +1327,7 @@ struct Surface {
 		uint8_t laneFlags[kLaneLoopSteps] = {};
 		uint8_t laneMark[kLaneLoopSteps] = {};
 		int8_t laneNow = -1;
+		int8_t laneCount = kLaneLoopSteps;  // the steps there on the page shown (12 in 3/4)
 		bool laneAny = false;
 	};
 	enum StepMark : uint8_t { SM_ON = 1, SM_LOCK = 2, SM_DICE = 4, SM_SLIDE = 8 };
@@ -1387,7 +1397,12 @@ struct Surface {
 			return;
 		keepGesture(4000 + (t * 2 + sub) * push::kEncoders + e, core::insertNameOf(st, sub, e, false));
 		uint8_t was = st.fx;
-		core::insertTurn(st, sub, e, delta, shift, false);
+		core::insertTurn(st, sub, e, delta, shift, false, false);  // no step locks there: Shift + encoder 3 = B's BAND
+		if (shift && sub == 0 && e == 2 && st.edit) {
+			char say[40];
+			core::insertSlotText(st, say, sizeof(say));
+			guide.say("T%d %s", t + 1, say);
+		}
 		if (st.fx != was)
 			insSay(t);
 	}
@@ -1401,10 +1416,11 @@ struct Surface {
 		for (int t = 0; t < kTracks; t++) {
 			int f;
 			core::Insert& ti = engine.trackIns[t];
-			if (!ti.takeAsk(f) || f == ti.s.fx)
+			if (!ti.takeAsk(f) || (f == ti.s.fx && !ti.diced()))
 				continue;
 			keep("T%d insert", t + 1);
 			ti.s.fx = static_cast<uint8_t>(f);
+			ti.diceNow();
 			insSay(t);
 		}
 	}
@@ -2307,6 +2323,16 @@ struct Surface {
 		if (size > 8)
 			out[8] = 0;
 	}
+	/// HALF, REV and PLAY of the track an overdub writes: refused (startDub() refuses them too).
+	bool dubHolds(int id) {
+		if (!engine.dub.on)
+			return false;
+		const int t = engine.dub.track;
+		if (id != pT(t, T_HALF) && id != pT(t, T_REV) && id != pOneShot(t))
+			return false;
+		guide.say("T%d: stop the overdub first", t + 1);
+		return true;
+	}
 	/// A turn: 2 % of the travel a step (a tenth with `fine`), a switch one position.
 	void turn(int id, int delta, bool fine) {
 		if (isGrRef(id) && delta != 0) {  // (r1) GRAINS
@@ -2317,7 +2343,7 @@ struct Surface {
 				v = clamp01(v + 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f));
 			return;
 		}
-		if (id < 0 || id >= kParamCount || delta == 0)
+		if (id < 0 || id >= kParamCount || delta == 0 || dubHolds(id))
 			return;
 		const ParamDef& d = param(id);
 		float v = kv(id);
@@ -2364,6 +2390,10 @@ struct Surface {
 			if (c == T_SOURCE) {
 				char n[16];
 				sourceName(engine.sourceOf(t), n, sizeof(n));
+				if (engine.cap_.active && engine.cap_.track == t) {  // the capture goes on with the source it began with
+					guide.say("T%d SOURCE %.8s: next capture", t + 1, n);
+					return;
+				}
 				// (2026-11-05) The memory follows the Source of the selected track:
 				// what it held of another source is gone, the display says so.
 				if (t == sel() && engine.sourceOf(t) != engine.memSrc && engine.ringBars() > 0) {
@@ -3258,6 +3288,8 @@ struct Surface {
 			guide.say("T%d: plays %dbar (rec %d)", t + 1, tr.bars, tr.take.recBars);
 	}
 	void toggleKnob(int id, const char* name) {
+		if (dubHolds(id))
+			return;
 		if (State* s = undo.keep("%s", name))
 			capture(*s);
 		k(id) = kv(id) > 0.5f ? 0.f : 1.f;
@@ -4278,13 +4310,17 @@ struct Surface {
 		switch (c.kind) {
 			case MouseCmd::SELECT: select(t); break;
 			case MouseCmd::TOGGLE: engine.selected = t; togglePlay(t, false); break;
-			case MouseCmd::SLICE:
+			case MouseCmd::SLICE: {
+				// `arg` = the mark clicked, an eighth of the marks: slice j of the take as
+				// drawn; the loop counts from START, and from the end in REV.
 				engine.selected = t;
+				const int n = engine.nSl(t), j = clampi(c.arg, 0, kSlices - 1) * (n / kSlices), st = engine.startSlice(t);
 				if (!engine.track[t].take.empty() && engine.kb(pOneShot(t)))  // (2026-11-13, ultime)
-					engine.shot(t, clampi(c.arg, 0, engine.nSl(t) - 1));
+					engine.shot(t, j);
 				else if (!engine.track[t].take.empty() && engine.running)
-					engine.slice(t, clampi(c.arg, 0, engine.nSl(t) - 1), false);
+					engine.slice(t, (engine.rev(t) ? n - 1 - j + st : j - st + n) % n, false);
 				break;
+			}
 			case MouseCmd::CAPTURE: engine.selected = t; capturePress(t); break;
 			case MouseCmd::RETRO: retroPress(t); break;
 			case MouseCmd::CLEAR: clearTrack(t); break;
@@ -4295,7 +4331,10 @@ struct Surface {
 					askScene(clampi(c.arg, 0, kScenes - 1), false);
 				break;
 			case MouseCmd::UNDO: undoPress(false); break;
-			case MouseCmd::STEP: stepTap(t, clampi(c.arg + (t == sel() ? 16 * stepPageShown() : 0), 0, engine.laneN(t) - 1)); break;  // (lot2012 recolte2) + the page shown  // (lot 0812G recolte2)
+			case MouseCmd::STEP:
+				if (const int k = c.arg + (t == sel() ? 16 * stepPageShown() : 0); k >= 0 && k < engine.laneN(t))  // past the last step (3/4): nothing
+					stepTap(t, k);
+				break;  // (lot2012 recolte2) + the page shown  // (lot 0812G recolte2)
 			case MouseCmd::DUB: engine.selected = t; recordPress(t); break;
 			case MouseCmd::SLICE_COPY: sliceCopy(t, clampi(c.arg, 0, engine.nSl(t) - 1)); break;  // (2026-11-05) wave 3
 			case MouseCmd::SLICE_ALL: sliceCopyAll(t); break;                               // (2026-11-13, ultime)
@@ -5388,7 +5427,7 @@ struct Surface {
 		if (liveSet.learning >= 0)
 			core::liveLearnLine(liveSet, cv);  // (2026-11-05) LIVE 3: TURN A CONTROL
 		if (insertSub() >= 0)  // (2026-11-13, ultime) the track's insert, as FORET draws it
-			core::insertDraw(cv, engine.trackIns[sel()].s, insertSub(), false);
+			core::insertDraw(cv, engine.trackIns[sel()].s, insertSub(), false), engine.trackIns[sel()].markShown();  // finger on encoder 1 + New = its DICE
 		else if (cvPage()) {  // (r1) the jacks
 			if (cvOutPage())
 				mod.drawOutPage(cv, modTable());
@@ -5438,7 +5477,7 @@ struct Surface {
 			char t[40];
 			sceneChain.text(hs, true, t, sizeof(t));
 			cv.setBlock(0, 2, t);
-			cv.setBlock(0, 3, "enc1 Next enc2 Bars");
+			cv.setBlock(0, 3, "1 Next  2 Bars");
 			for (int c = 0; c < CH_COUNT; c++) {
 				cv.setColumn(1, c, kChainCtlNames[c]);
 				chainCtlText(c, buf, sizeof(buf), hs);
@@ -5522,7 +5561,7 @@ struct Surface {
 			s.queued[t] = tr.queuedStart || tr.queuedStop;
 			s.muted[t] = kv(pT(t, T_MUTE)) > 0.5f;
 			s.solo[t] = engine.solo[t];
-			s.bars[t] = tr.bars;
+			s.bars[t] = capturing(t) ? engine.cap_.bars : tr.bars;  // a take under way: its own length
 			s.bar[t] = engine.barNow(t);
 			s.meter[t] = tr.meter;
 			s.rec[t] = capturing(t) && engine.cap_.active;
@@ -5551,6 +5590,7 @@ struct Surface {
 			const Track& tr = engine.track[t];
 			s.laneAny = engine.laneOn[t];
 			const int pg = 16 * stepPageShown();  // (lot2012 recolte2) the page shown
+			s.laneCount = static_cast<int8_t>(clampi(engine.laneN(t) - pg, 0, kLaneLoopSteps));
 			s.laneNow = static_cast<int8_t>(tr.playing && engine.running && !tr.take.empty() ? engine.laneStepAt(t, tr.phase * engine.playFrames(t)) - pg : -1);
 			for (int k = 0; k < kLaneLoopSteps; k++) {
 				const LaneStep& q = engine.lane[t][pg + k];

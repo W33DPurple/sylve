@@ -123,23 +123,26 @@ struct Pads : widget::OpaqueWidget {
 
 struct Play : widget::Widget {
 	Pads* pads;
-	Btn *low, *high, *less, *more, *notes, *steps, *rec, *midiB;
+	Btn *low, *high, *less, *more, *notes, *steps, *track, *rec, *midiB, *own, *inKey;
 	Fader* f;
 	int64_t of = -2;
 	keys::Layout l;
 	Play() {
 		pads = put(this, new Pads, 16, 8, 500, 210);
-		less = button(this, 0, 0, 92, 27, "Octave -", [] { keys::press(push::Button::OctaveDown); });
-		more = button(this, 0, 0, 92, 27, "Octave +", [] { keys::press(push::Button::OctaveUp); });
-		low = button(this, 0, 0, 92, 27, "Lower rows", [] { rows(0); });
+		less = button(this, 0, 0, 92, 25, "Octave -", [] { keys::press(push::Button::OctaveDown); });
+		more = button(this, 0, 0, 92, 25, "Octave +", [] { keys::press(push::Button::OctaveUp); });
+		low = button(this, 0, 0, 92, 25, "Lower rows", [] { rows(0); });
 		low->lit = [] { return from == 0; };
-		high = button(this, 0, 0, 92, 27, "Upper rows", [] { rows(4); });
+		high = button(this, 0, 0, 92, 25, "Upper rows", [] { rows(4); });
 		high->lit = [] { return from == 4; };
-		notes = button(this, 0, 0, 92, 27, "NOTES", [] { keys::press(push::Button::Note); });
-		notes->lit = [this] { return !steps->lit(); };
-		steps = button(this, 0, 0, 92, 27, "STEPS", [] { keys::press(push::Button::Clip); });
+		notes = button(this, 0, 0, 60, 25, "NOTES", [] { keys::press(push::Button::Note); });
+		notes->lit = [this] { return !steps->lit() && !track->lit(); };
+		track = button(this, 0, 0, 60, 25, "TRACK", [] { keys::press(push::Button::Track); });
+		track->lit = [] { VirtualPushHost* v = vp(); return v && v->surface().button(push::Button::Track) == push::Led::Full; };
+		track->tip = "RACINE, SPORE: pads that change the line while it plays (higher, half, double, holes, loops). The others: mute, solo, level";
+		steps = button(this, 0, 0, 60, 25, "STEPS", [] { keys::press(push::Button::Clip); });
 		steps->lit = [] { VirtualPushHost* v = vp(); return v && v->surface().button(push::Button::Clip) == push::Led::Full; };
-		rec = button(this, 0, 0, 188, 27, "● RECORD WHAT I PLAY", [] { keys::press(push::Button::Record); });
+		rec = button(this, 0, 0, 188, 25, "● RECORD WHAT I PLAY", [] { keys::press(push::Button::Record); });
 		rec->tint = hex(kRed);
 		rec->lit = [] { VirtualPushHost* v = vp(); const push::Led l = v ? v->surface().button(push::Button::Record) : push::Led::Off; return l != push::Led::Off && l != push::Led::Dim; };
 		f = put(this, new Fader, 0, 0, 188, 22);
@@ -147,7 +150,7 @@ struct Play : widget::Widget {
 		f->set = [](float v) { force = std::max(v, 0.01f); };
 		f->home = 100.f / 127.f;
 		f->value = [] { return string::f("How hard: %d %%", int(std::lround(force * 100.f))); };
-		midiB = button(this, 0, 0, 188, 27, "", [] {
+		midiB = button(this, 0, 0, 188, 25, "", [] {
 			ui::Menu* m = createMenu();
 			m->addChild(createMenuLabel("A MIDI keyboard plays the machine shown"));
 			m->addChild(createMenuItem("Any keyboard plugged in", CHECKMARK(keys::midi.empty()), [] { keys::midi.clear(); }));
@@ -158,18 +161,25 @@ struct Play : widget::Widget {
 		});
 		midiB->dynamic = [] {
 			const std::string p = keys::playing();
-			return (keys::midi == "-" ? std::string("MIDI keyboard: none") : p.empty() ? std::string("MIDI keyboard: not found") : p) + "  ▾";
+			return (keys::midi == "-" ? std::string("MIDI keyboard: none") : !p.empty() ? p : !keys::busy().empty() ? std::string("MIDI keyboard: in use") : std::string("MIDI keyboard: not found")) + "  ▾";
 		};
 		midiB->lit = [] { return keys::heard(); };
 		midiB->left = true;
+		own = button(this, 0, 0, 92, 25, "AS PLAYED", [] { keys::asPlayed = true; });
+		own->lit = [] { return keys::asPlayed.load(); };
+		own->tip = "A key of the MIDI keyboard plays its own note, in the scale or not";
+		inKey = button(this, 0, 0, 92, 25, "IN KEY", [] { keys::asPlayed = false; });
+		inKey->lit = [] { return !keys::asPlayed; };
+		inKey->tip = "A key of the MIDI keyboard plays the nearest note of the scale";
 	}
 	void step() override {
 		const float w = math::clamp(box.size.x - 470.f, 330.f, 640.f), x = 16 + w + 14;
 		pads->box = Rect(Vec(16, 8), Vec(w, box.size.y - 16));
-		less->box.pos = Vec(x, 34), more->box.pos = Vec(x + 96, 34);
-		low->box.pos = Vec(x, 65), high->box.pos = Vec(x + 96, 65);
-		notes->box.pos = Vec(x, 96), steps->box.pos = Vec(x + 96, 96);
-		rec->box.pos = Vec(x, 127), f->box.pos = Vec(x, 160), midiB->box.pos = Vec(x, 189);
+		less->box.pos = Vec(x, 26), more->box.pos = Vec(x + 96, 26);
+		low->box.pos = Vec(x, 54), high->box.pos = Vec(x + 96, 54);
+		notes->box.pos = Vec(x, 82), steps->box.pos = Vec(x + 64, 82), track->box.pos = Vec(x + 128, 82);
+		rec->box.pos = Vec(x, 110), f->box.pos = Vec(x, 139);
+		midiB->box.pos = Vec(x, 165), own->box.pos = Vec(x, 193), inKey->box.pos = Vec(x + 96, 193);
 		host::Item* i = H().find(played());
 		if (const int64_t id = i ? i->id : -1; id != of) {
 			of = id;
@@ -183,7 +193,7 @@ struct Play : widget::Widget {
 		const float x = pads->box.getRight() + 14;
 		host::Item* i = H().find(played());
 		if (!H().core || !i) return text(a.vg, 16, 30, "Choose a machine on the left: the keyboard plays it.", 16.f, hex(kText));
-		text(a.vg, x, 19, i->name, 15.f, i->color, NVG_ALIGN_LEFT, true, 188);
+		text(a.vg, x, 14, i->name, 15.f, i->color, NVG_ALIGN_LEFT, true, 188);
 		const float tx = x + 204, w = box.size.x - tx - 14;
 		if (w > 110.f) {
 			nvgSave(a.vg);
@@ -192,9 +202,12 @@ struct Play : widget::Widget {
 			nvgTextAlign(a.vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 			nvgTextLineHeight(a.vg, 1.3f);
 			float y = 23.f;
-			for (const std::string& s : {std::string(l.what), std::string("While this page is open the letters play; Shift = harder. Left and right arrows: octave. Up and down: rows. Space still plays and stops."),
+			const std::string busy = keys::busy(), hears = keys::playing();
+			const std::string midi = !busy.empty() ? busy + ": another program is using it. Close that program: Sylve hears it within half a minute." : hears.empty() ? "" : !keys::asPlayed && l.rows > 0 ? "On a MIDI keyboard every key is the nearest note of the scale." : l.midi;
+			for (const std::string& s : {std::string(l.what), midi, std::string("While this page is open the letters play; Shift = harder. Left and right arrows: octave. Up and down: rows. Space still plays and stops."),
 			                             std::string("RECORD writes what you play into the pattern of the machine, while Sylve plays.")}) {
-				nvgFillColor(a.vg, hex(y < 24.f ? kText : kDim));
+				if (s.empty()) continue;
+				nvgFillColor(a.vg, hex(y < 24.f || (s == midi && !busy.empty()) ? kText : kDim));
 				nvgTextBox(a.vg, tx, y, w, s.c_str(), nullptr);
 				float b[4];
 				nvgTextBoxBounds(a.vg, tx, y, w, s.c_str(), nullptr, b);

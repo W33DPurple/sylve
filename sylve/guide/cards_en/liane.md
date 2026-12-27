@@ -4,7 +4,7 @@ Makes the others play in several rhythms at once: one hit in three, one in four,
 ## Start
 1. Click a style (**TRIBE**, **CHILL**, **EUCLID**…). Press Space.
 2. Four rows of eight discs: click a disc to turn a hit on or off.
-3. The name beside each row says which machine it plays.
+3. The name beside each row says which machine it plays. Click it: the tabs go to that row.
 
 ## Try
 ### Three against four

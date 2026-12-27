@@ -23,7 +23,7 @@ inline bool hasWord(const std::string& low, const char* const* words) {
 }
 /// The role of a file from its lowered path: RO_VOICE, RO_LOOP, RO_HIT, RO_TEXTURE, or RO_AUTO (unknown).
 inline int roleOfText(const std::string& low) {
-	static const char* const kVoice[] = {"vox", "vocal", "voice", "chant", "speech", "spoken", "choir", "sing", "mantra", "talk", nullptr};
+	static const char* const kVoice[] = {"vox", "vocal", "voice", "chant", "speech", "spoken", "choir", "singing", "singer", "sung", "mantra", "talk", nullptr};
 	static const char* const kLoop[] = {"loop", "bpm", "break", "groove", "beat", nullptr};
 	static const char* const kHit[] = {"kick", "snare", "hat", "clap", "perc", "tom", "rim", "shaker", "cymbal", "crash", "ride",
 	                                   "hit", "shot", "stab", "drum", "bd_", "sd_", "hh_", nullptr};

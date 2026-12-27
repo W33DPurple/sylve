@@ -98,10 +98,10 @@ constexpr const char* kTabOwn[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX
 /// that order: its ref is ONDE's param, its key in the patch names ONDE's page (keyOf), not its place.
 /// (atelier6) One page for the three oscillators, one for their unison, one for the eight
 /// VLFO (Delay and Smooth with them): In / Out choose which. SOURCE 12 -> 8, MOD 11 -> 6.
-constexpr core::TabSet kTabs = {{8, 3, 3, 8, 6, 2, 8, 4}, "ATELIER", kTabOwn};  // (lot2012 arp) PAS 2/2 ARP
-constexpr int kDevPages = 8 + 3 + 3 + 8 + 6 + 2 + 8 + 4;
+constexpr core::TabSet kTabs = {{8, 3, 4, 8, 6, 2, 8, 4}, "ATELIER", kTabOwn};  // (lot2012 arp) PAS 2/2 ARP
+constexpr int kDevPages = 8 + 3 + 4 + 8 + 6 + 2 + 8 + 4;
 /// (atelier6) The panel's editor keeps a page for each: the mouse sees them all, no choice to make first.
-constexpr core::TabSet kPanelTabs = {{12, 3, 3, 8, 11, 2, 8, 4}, "ATELIER", kTabOwn};
+constexpr core::TabSet kPanelTabs = {{12, 3, 4, 8, 11, 2, 8, 4}, "ATELIER", kTabOwn};
 constexpr int kSubArp = 1;  // (lot2012 arp) PAS 2/2: the arpeggiator of the keyboard
 constexpr int kSubTimes = 4;
 constexpr int kSubGen = 1, kSubKeep = 2, kSubOptions = 3;  // (atgen)
@@ -111,11 +111,14 @@ constexpr int kPanelCvIn = 9, kPanelCvOut = 10;
 constexpr int kSubFxSet = 2;  // (atelier fx) FX 3/8 .. 8/8: the settings of the effect of slot 1-6
 /// (atelier6) The pages of several: the oscillator, the VLFO chosen.
 constexpr int8_t kPgOsc = -2, kPgUni = -3, kPgVlfo = -4;
+/// (lot 7) AMP: an envelope a page (onde::kEnvPageParams), + 0..3.
+constexpr int8_t kPgEnv = 100;
+static_assert(kPgEnv > onde::kPagesAll, "past ONDE's pages");
 /// ONDE's page of each sub-page (-1: a page of ATELIER's own).
 constexpr int8_t kOndePage[core::TAB_COUNT][8] = {
 	{kPgOsc, kPgUni, 7, 6, 17, 16, 28, -1},  // (lot2012 atelier3) 8: USER (ATELIER's own)
 	{8, 9, onde::kPageDrive, -1, -1, -1, -1, -1},
-	{10, 11, 22, -1, -1, -1, -1, -1},
+	{kPgEnv, kPgEnv + 1, kPgEnv + 2, kPgEnv + 3, -1, -1, -1, -1},
 	{-1, -1, -1, -1, -1, -1, -1, -1},
 	{15, kPgVlfo, 14, 23, -1, -1, -1, -1},
 	{-1, -1, -1, -1, -1, -1, -1, -1},
@@ -126,7 +129,7 @@ constexpr int8_t kOndePage[core::TAB_COUNT][8] = {
 constexpr int8_t kPanelPage[core::TAB_COUNT][12] = {
 	{0, 1, 2, 3, 7, 6, 4, 5, 17, 16, 28, -1},
 	{8, 9, onde::kPageDrive, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-	{10, 11, 22, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+	{kPgEnv, kPgEnv + 1, kPgEnv + 2, kPgEnv + 3, -1, -1, -1, -1, -1, -1, -1, -1},
 	{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
 	{15, 12, 13, 14, 23, 18, 19, 20, 21, -1, -1, -1},
 	{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
@@ -134,7 +137,7 @@ constexpr int8_t kPanelPage[core::TAB_COUNT][12] = {
 	{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
 };
 constexpr const char* kSubNames[core::TAB_COUNT] = {
-	"OSC|UNI|SUBNOIS|FOLD|MORPH|MORE|GENTAB|USER", "FILT1|FILT2|DRIVE", "ENV12|ENV3|ENV4", "FX|MIX|SET1|SET2|SET3|SET4|SET5|SET6",
+	"OSC|UNI|SUBNOIS|FOLD|MORPH|MORE|GENTAB|USER", "FILT1|FILT2|DRIVE", "AMPENV|FLTENV|MODENV3|MODENV4", "FX|MIX|SET1|SET2|SET3|SET4|SET5|SET6",
 	"MATRIX|VLFO|MOD|MOD2|CVIN|CVOUT", "SEQ|ARP", "A1-8|A9-16|B1-8|B9-16|TA1-8|TA9-16|TB1-8|TB9-16", "ATELIER|GEN|KEEP|OPTIONS"};
 
 enum View { V_PLAY, V_SEQ, V_DRAW, V_COUNT };
@@ -236,7 +239,7 @@ inline int pageOnde(int page, int enc, int el) {
 		return onde::kPageParams[2 * el + (pg == kPgUni ? 1 : 0)][enc];
 	if (pg == kPgVlfo)
 		return enc < onde::LF_COUNT ? onde::lfoP(el, enc) : enc == 4 ? onde::P_LFODLY + el : enc == 5 ? onde::P_LFOSMTH + el : -1;
-	return pg < 0 ? -1 : onde::kPageParams[pg][enc];
+	return pg < 0 ? -1 : pg >= kPgEnv ? onde::kEnvPageParams[pg - kPgEnv][enc] : onde::kPageParams[pg][enc];
 }
 /// The same for the panel's flat page `page`.
 inline int panelOnde(int page, int enc) {
@@ -244,7 +247,7 @@ inline int panelOnde(int page, int enc) {
 	if (t < 0 || enc < 0 || enc >= push::kEncoders)
 		return -1;
 	const int pg = kPanelPage[t][kPanelTabs.subOf(page)];
-	return pg < 0 ? -1 : onde::kPageParams[pg][enc];
+	return pg < 0 ? -1 : pg >= kPgEnv ? onde::kEnvPageParams[pg - kPgEnv][enc] : onde::kPageParams[pg][enc];
 }
 /// The panel's page of what the Push shows (the editor follows it).
 inline int panelPageOf(int page, int el) {
@@ -428,7 +431,7 @@ inline void editorBuild(core::EditorTable& t, const int* fx = nullptr) {
 		}
 		if (tab == core::TAB_PLUS && enc < PE_COST) {
 			static const float lo[7] = {0.f, 0.f, 0.05f, 0.f, 0.f, 24.f, 0.5f};
-			static const float hi[7] = {static_cast<float>(atelier::kStyles - 1), static_cast<float>(onde::R_COUNT - 1), 1.f, static_cast<float>(atelier::kHistory - 1),
+			static const float hi[7] = {static_cast<float>(atelier::kStyles - 1), static_cast<float>(atelier::kFamilies - 1), 1.f, static_cast<float>(atelier::kHistory - 1),
 			                            static_cast<float>(onde::kSendTargets - 1), 96.f, 30.f};
 			static const float def[7] = {static_cast<float>(onde::ST_PSY), static_cast<float>(onde::R_LEAD), 0.3f, 0.f, 0.f, 60.f, 4.f};
 			c.t.set(kPlusKeys[enc], "", kPlusNames[enc], kEditPlus + enc, lo[enc], hi[enc], enc != PE_MUTAMT && enc != PE_RLEN);
@@ -482,6 +485,32 @@ struct Surface {
 	// next step), Fixed Length held (a lock's condition).
 	int lockedNow[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
 	float lockedVal[8] = {};  // (lot2012 atelier4) their values (played again over a publication)
+	// The sound's own value under a lock that plays: what the worker published, or, when an edit
+	// is still on its way there (lockedMoved), the value kept here.
+	float lockedBase[8] = {};
+	bool lockedMoved[8] = {};
+	float baseOf(int p) const {
+		for (int k = 0; k < 8; k++)
+			if (lockedNow[k] == p) {
+				for (const Owed& o : owed)
+					if (o.p == p)
+						return o.x;
+				return lockedMoved[k] ? lockedBase[k] : at->shown().s.v[p];
+			}
+		return eng().v[p];
+	}
+	/// The sound's value turned: heard at once, or under the lock until its step ends.
+	/// True: a lock of the step plays over it.
+	bool setBase(int p, float x) {
+		for (int k = 0; k < 8; k++)
+			if (lockedNow[k] == p) {
+				lockedBase[k] = x;
+				lockedMoved[k] = true;
+				return true;
+			}
+		eng().v[p] = x;
+		return false;
+	}
 	// (lot2012 atelier4) The Undo of the sequence: each gesture that edits it keeps the
 	// pattern before (seqKeep) and posts A_SEQKEEP, an entry in ATELIER's Undo; when
 	// the worker takes that entry back (or forward), seqUndos / seqRedos move and
@@ -504,6 +533,7 @@ struct Surface {
 	bool seqKept = false;  // this gesture has its entry
 	bool fixedHeld = false;
 	bool heldUsed = false, heldWasOn = false;
+	bool heldPen = false;  // the step held was empty: it got the last note played, the first key takes its place
 	int stepPage = 0;
 	// (atelier6) RECORD: the pads write; the pattern whose entry of Undo is this take's
 	// (-1: none yet, the next note opens one), what it wrote and could not.
@@ -568,13 +598,13 @@ struct Surface {
 	// --- pages ---------------------------------------------------------------------------------
 	int tab() const { return kTabs.tabOf(devPage); }
 	int sub() const { return kTabs.subOf(devPage); }
-	/// ONDE's page up (-1: none, a page of ATELIER's own, or VLFO).
+	/// ONDE's page up (-1: none, a page of ATELIER's own, VLFO, or an envelope's).
 	int ondePage() const {
 		const int t = tab();
 		if (t < 0)
 			return -1;
 		const int pg = kOndePage[t][sub()];
-		return pg == kPgOsc ? 2 * oscSel : pg == kPgUni ? 2 * oscSel + 1 : pg < 0 ? -1 : pg;
+		return pg == kPgOsc ? 2 * oscSel : pg == kPgUni ? 2 * oscSel + 1 : pg < 0 || pg >= kPgEnv ? -1 : pg;
 	}
 	// --- (atelier6) OSC, UNI, VLFO: which one ------------------------------------------------
 	bool vlfoPage() const { return tab() == core::TAB_MOD && sub() == kSubVlfo; }
@@ -777,7 +807,7 @@ struct Surface {
 		const int p = eng().pageParam(ref);
 		if (p < 0 || p >= onde::P_COUNT)
 			return false;
-		v = eng().v[p];
+		v = baseOf(p);
 		return true;
 	}
 	void refSet(int ref, float x) {
@@ -786,9 +816,9 @@ struct Surface {
 			return;
 		const onde::ParamDef& d = onde::params()[p];
 		x = onde::clampf(d.stepped ? std::round(x) : x, d.lo, d.hi);
-		if (x == eng().v[p])
+		if (x == baseOf(p))
 			return;
-		eng().v[p] = x;
+		setBase(p, x);
 		for (Owed& o : owed)
 			if (o.p == p || o.p < 0) {
 				o.p = p;
@@ -809,9 +839,25 @@ struct Surface {
 	}
 	/// After Atelier::take(): what the worker does not have yet stays heard.
 	void owedAgain() {
+		for (bool& m : lockedMoved)
+			m = false;  // the publication has the edits posted
 		for (const Owed& o : owed)
 			if (o.p >= 0)
 				eng().v[o.p] = o.x;
+	}
+	uint32_t histGestures = 0, histLost = 0;
+	/// After Atelier::take(): the history stands on the gesture just made, and goes back
+	/// with its entry when the oldest one drops.
+	void historyFollow() {
+		const atelier::Atelier::Pub& sh = at->shown();
+		if (sh.histLost != histLost) {
+			history = std::max(0, history - static_cast<int>(sh.histLost - histLost));
+			histLost = sh.histLost;
+		}
+		if (sh.histGestures != histGestures) {
+			histGestures = sh.histGestures;
+			history = std::max(0, sh.hist - 1);
+		}
 	}
 	bool firstOfRun(int key) {
 		const bool first = key != runParam || runLeft <= 0.f;
@@ -881,11 +927,16 @@ struct Surface {
 		x = onde::clampf(x, d.lo, d.hi);
 		if (d.stepped)
 			x = std::round(x);
-		x = onde::shapesTurn(eng().v, p, eng().v[p], x);  // (lot2012 onde) ANALOG's Pos stops on its shapes
-		if (x == eng().v[p])
+		const float was = baseOf(p);
+		x = onde::shapesTurn(eng().v, p, was, x);  // (lot2012 onde) ANALOG's Pos stops on its shapes
+		if (x == was)
 			return;  // at its end: no empty entry of Undo
 		const bool first = firstOfRun(p);
-		eng().v[p] = x;
+		if (setBase(p, x)) {  // the display shows the lock: the sound's own value, said
+			char b[24];
+			eng().textOf(p, x, b, sizeof(b));
+			guide.say("%s: %s (a lock plays)", d.name, b);
+		}
 		post(atelier::A_EDIT, p, x, 0, 0, first);
 	}
 	/// LEARN (LIVE, a MOD jack, a route of MOD held): the setting turned becomes the
@@ -945,7 +996,7 @@ struct Surface {
 			return;
 		}
 		const onde::ParamDef& d = onde::params()[p];
-		float x = e.v[p];
+		float x = baseOf(p);
 		{  // (atelier6, familles) a long list: in its family, Shift = the next one, and its name
 			const atelier::Jump j = atelier::jumpOf(p, static_cast<int>(std::lround(x)), delta, fine);
 			if (j.to >= 0) {
@@ -1011,8 +1062,16 @@ struct Surface {
 	void turnPas(int i, int delta) {
 		atelier::Pattern& pt = seq.now();
 		const int d = delta > 0 ? 1 : -1;
-		if (i <= 2 && firstOfRun(4200 + i))  // (lot2012 atelier4) LEN, RATE, TRANSPOSE: one Undo a run of turns
-			seqKeep();
+		if (i <= 2) {
+			const int was = i == 0 ? pt.len : i == 1 ? seq.rate : seq.transpose;
+			const int to = i == 0   ? machine::nudgeStepped(pt.len, d, 1, atelier::kSeqSteps)
+			               : i == 1 ? machine::nudgeStepped(seq.rate, d, 0, atelier::kRates - 1)
+			                        : machine::nudgeStepped(seq.transpose, d, -24, 24);
+			if (to == was)
+				return;  // at its end: no empty entry of Undo
+			if (firstOfRun(4200 + i))  // (lot2012 atelier4) LEN, RATE, TRANSPOSE: one Undo a run of turns
+				seqKeep();
+		}
 		switch (i) {
 			case 0:
 				pt.len = machine::nudgeStepped(pt.len, d, 1, atelier::kSeqSteps);
@@ -1039,14 +1098,17 @@ struct Surface {
 				style = core::families::styleTurn(atelier::kStyleNames, style, d, fine);
 				guide.say("STYLE %s: %s", core::families::styleFamily(atelier::kStyleNames[style]), atelier::kStyleNames[style]);
 				break;
-			case PE_FAMILY: family = (family + d + onde::R_COUNT) % onde::R_COUNT; break;
+			case PE_FAMILY:  // (lot8) Shift: the group after
+				family = atelier::familyTurn(family, d, fine);
+				guide.say("FAMILY %s: %s", atelier::kGroupNames[atelier::groupOf(family)], atelier::kFamilyNames[family]);
+				break;
 			case PE_MUTAMT: mutAmt = onde::clampf(mutAmt + 0.05f * static_cast<float>(d), 0.05f, 1.f); break;
 			case PE_HISTORY: {
 				const int n = at->shown().hist;
 				if (n <= 0)
 					return;
 				history = machine::nudgeStepped(history, d, 0, n - 1);
-				post(atelier::A_REPLAY, history);
+				post(atelier::A_REPLAY, history, 0.f, 0, 0, firstOfRun(kNoteRun + 1000));  // one Undo a run of turns
 				break;
 			}
 			case PE_SEND: sendTo = (sendTo + d + onde::kSendTargets) % onde::kSendTargets; break;
@@ -1442,12 +1504,12 @@ struct Surface {
 		else if (ref >= kEditPlus && ref < kEditPlus + PE_COST) {
 			switch (ref - kEditPlus) {
 				case PE_STYLE: style = x < 0 ? 0 : (x >= atelier::kStyles ? atelier::kStyles - 1 : x); break;
-				case PE_FAMILY: family = x < 0 ? 0 : (x >= onde::R_COUNT ? onde::R_COUNT - 1 : x); break;
+				case PE_FAMILY: family = x < 0 ? 0 : (x >= atelier::kFamilies ? atelier::kFamilies - 1 : x); break;
 				case PE_MUTAMT: mutAmt = onde::clampf(std::isfinite(v) ? v : 0.3f, 0.05f, 1.f); break;
 				case PE_HISTORY:
 					if (at->shown().hist > 0 && x != history) {
 						history = x < 0 ? 0 : (x >= at->shown().hist ? at->shown().hist - 1 : x);
-						post(atelier::A_REPLAY, history);
+						post(atelier::A_REPLAY, history, 0.f, 0, 0, first);
 					}
 					break;
 				case PE_SEND: sendTo = x < 0 ? 0 : (x >= onde::kSendTargets ? onde::kSendTargets - 1 : x); break;
@@ -1475,7 +1537,37 @@ struct Surface {
 				break;
 			case core::EA_UNDO: post(e.a ? atelier::A_REDO : atelier::A_UNDO); break;
 			case core::EA_ACTION: panelAction(e.a); break;
-			default: break;  // no step locks, no scenes, no insert of Core's: ATELIER has none
+			case core::EA_SCENE: panelScene(e.a, e.b); break;
+			default: break;  // no step locks, no insert of Core's: ATELIER has none
+		}
+	}
+	/// A pattern's key of the panel (`op`: core's SC_*), as a scene button of the Push.
+	void panelScene(int op, int p) {
+		if (p < 0 || p >= atelier::kSeqPatterns)
+			return;
+		const char* tag = session::sceneTag(p);
+		switch (op) {
+			case core::SC_GO:
+				askPattern(p, true);
+				guide.say(seq.queued == p ? "%s next" : "%s plays", tag);
+				break;
+			case core::SC_NOW:
+				askPattern(p, false);
+				guide.say("%s plays", tag);
+				break;
+			case core::SC_HOLD:
+				if (p != seq.cur && slotUsed(p))
+					guide.say("%s is full: not written over", tag);
+				else
+					copySlot(seq.cur, p);
+				break;
+			case core::SC_STORE:
+			case core::SC_COPY: copySlot(seq.cur, p); break;
+			case core::SC_CLEAR:
+				if (clearSlot(p))
+					guide.say("%s: emptied", tag);
+				break;
+			default: break;
 		}
 	}
 	/// A button of the panel's editor: the same functions as the Push's.
@@ -1497,9 +1589,12 @@ struct Surface {
 		const float* v = eng().v;
 		for (int p = 0; p < onde::P_COUNT; p++)
 			editor.show(p, v[p]);
+		for (int p : lockedNow)  // a lock plays: the panel turns the sound's own value
+			if (p >= 0)
+				editor.show(p, baseOf(p));
 		for (int id = onde::V_SRC; id <= onde::V_AUX; id++) {
 			const int p = eng().pageParam(id);
-			editor.show(id, p >= 0 && p < onde::P_COUNT ? v[p] : 0.f);
+			editor.show(id, p >= 0 && p < onde::P_COUNT ? baseOf(p) : 0.f);
 		}
 		const onde::FxState& fx = at->shown().s.fx;
 		for (int k = 0; k < onde::kFxSlots; k++) {
@@ -1674,6 +1769,8 @@ struct Surface {
 		a.p = to;
 		return sceneEdit(a, &seq.pat[from]);
 	}
+	/// (lot8) How long the RISER or FALLER that plays runs, in beats (0: none).
+	float playedBeats() const { return atelier::fams::beatsOf(eng().v); }
 	bool generateScene(int dst, uint32_t sd, int st, bool notes, bool sound, const Context& c) {
 		if (!atelier::Atelier::validSlot(dst) || (!notes && !sound) || (notes && !c.scale))
 			return false;
@@ -1683,7 +1780,7 @@ struct Surface {
 		a.kind = atelier::A_INTO;
 		a.p = dst;
 		a.a = static_cast<uint8_t>(st);
-		a.b = static_cast<uint8_t>(sound ? family : onde::R_COUNT);
+		a.b = static_cast<uint8_t>(sound ? family : static_cast<int>(atelier::kFamilies));
 		a.seed = sd;
 		a.x = core::libertyDose(liberty, st == atelier::AS_FREE);
 		a.set = genSet;
@@ -1693,7 +1790,12 @@ struct Surface {
 		line.len = seq.pat[dst].any() ? seq.pat[dst].len : barLen();
 		atelier::Dice d(sd ^ 0xB42FCDA5u);
 		core::Liberty freedom(a.x, sd);
-		atelier::lines::write(line, st, family == onde::R_BASS ? 36 : 60, d, freedom, *c.scale, c.root);
+		// (lot8) a RISER's line is as long as its rise: the one this seed draws, or the scene's own sound
+		const float beats = !atelier::fams::travels(family) ? 0.f
+		                    : sound ? onde::kDivBeats[atelier::fams::travelDiv(family, sd, 0.01f * static_cast<float>(genSet.k[atelier::GK_LENGTH]))]
+		                            : playedBeats();
+		if (!atelier::fams::line(line, family, beats > 0.f ? beats : 4.f, barLen(), d, freedom, *c.scale, c.root))
+			atelier::lines::write(line, st, family == onde::R_BASS ? 36 : 60, d, freedom, *c.scale, c.root);
 		return sceneEdit(a, &line);
 	}
 	void askPattern(int p, bool queue) {
@@ -1795,28 +1897,37 @@ struct Surface {
 	}
 	void turnStep(int i, int delta) {
 		atelier::SeqStep& st = seq.now().s[heldStep];
-		seqTouch();
 		heldUsed = true;
 		const int d = delta > 0 ? 1 : -1;
-		switch (i) {
-			case 0:
-				for (int8_t& n : st.note)
-					if (n >= 0)
-						n = static_cast<int8_t>(machine::nudgeStepped(n, d, 0, 127));
-				break;
-			case 1: st.vel = static_cast<uint8_t>(machine::nudgeStepped(st.vel, d * 4, 1, 127)); break;
-			case 2: st.gate = static_cast<uint8_t>(machine::nudgeStepped(st.gate, d, 1, 16)); break;
-			case 3: st.prob = static_cast<uint8_t>(machine::nudgeStepped(st.prob, d * 5, 0, 100)); break;
-			case 4:  // (lot2012 atelier3) the trig condition, the common list
-				st.cond = static_cast<uint8_t>(machine::nudgeStepped(st.cond, d, 0, core::kTrigConds - 1));
-				guide.say("STEP %d: %s", heldStep + 1, st.cond ? core::trigCondName(st.cond) : "always");
-				break;
-			case 7:  // (lot2012 atelier4) SLIDE: its notes glide into the next step's
-				st.slide = d > 0 ? 1 : 0;
-				guide.say("STEP %d: SLIDE %s", heldStep + 1, st.slide ? "ON" : "off");
-				break;
-			default: break;
+		auto turn = [i, d](atelier::SeqStep& s) {
+			switch (i) {
+				case 0:
+					for (int8_t& n : s.note)
+						if (n >= 0)
+							n = static_cast<int8_t>(machine::nudgeStepped(n, d, 0, 127));
+					break;
+				case 1: s.vel = static_cast<uint8_t>(machine::nudgeStepped(s.vel, d * 4, 1, 127)); break;
+				case 2: s.gate = static_cast<uint8_t>(machine::nudgeStepped(s.gate, d, 1, 16)); break;
+				case 3: s.prob = static_cast<uint8_t>(machine::nudgeStepped(s.prob, d * 5, 0, 100)); break;
+				case 4:  // (lot2012 atelier3) the trig condition, the common list
+					s.cond = static_cast<uint8_t>(machine::nudgeStepped(s.cond, d, 0, core::kTrigConds - 1));
+					break;
+				case 7: s.slide = d > 0 ? 1 : 0; break;  // (lot2012 atelier4) SLIDE: its notes glide into the next step's
+				default: break;
+			}
+		};
+		if (i == 0)
+			heldPen = false;  // its note turned: chosen
+		atelier::SeqStep to = st;
+		turn(to);
+		if (std::memcmp(&to, &st, sizeof(to))) {  // at its end: no empty entry of Undo
+			seqTouch();
+			turn(st);
 		}
+		if (i == 4)
+			guide.say("STEP %d: %s", heldStep + 1, st.cond ? core::trigCondName(st.cond) : "always");
+		else if (i == 7)
+			guide.say("STEP %d: SLIDE %s", heldStep + 1, st.slide ? "ON" : "off");
 	}
 	// --- (lot2012 atelier4) the Undo of the sequence ------------------------------------------
 	SeqSnap seqSnapNow(int idx, bool only = false) const {
@@ -1851,9 +1962,13 @@ struct Surface {
 	void seqKeep() { seqKeepOf(seq.cur, false); }
 	/// (corrjeu, M10) The steps of another machine in the place of the pattern edited, one Undo.
 	/// False: the worker is busy, nothing written.
-	bool seqPaste(const atelier::Pattern& p) {
+	bool seqPaste(const atelier::Pattern& p, bool edit = false) {
 		if (!seqKeepOf(seq.cur, true))
 			return false;
+		if (edit) {  // (souris) the grid of the application: what sounds goes on
+			seq.now() = p;
+			return true;
+		}
 		seq.allOff([&](int k) { seqNoteOff(k); });
 		applyLocks(nullptr);
 		seq.now() = p;
@@ -2013,12 +2128,12 @@ struct Surface {
 	/// the lock off; Fixed Length: the lock's condition). Heard at once.
 	void lockTurn(int p, int delta, bool fine) {
 		atelier::SeqStep& st = seq.now().s[heldStep];
-		seqTouch();
 		heldUsed = true;
 		const onde::ParamDef& d = onde::params()[p];
 		const int l = st.locks.find(p);
 		if (deleteHeld) {
 			if (l >= 0) {
+				seqTouch();
 				st.locks.remove(p);
 				guide.say("STEP %d: %.8s unlocked", heldStep + 1, d.name);
 			}
@@ -2027,12 +2142,13 @@ struct Surface {
 		if (fixedHeld) {
 			if (l < 0)
 				return;
+			seqTouch();
 			st.locks.cond[l] = static_cast<uint8_t>(machine::nudgeStepped(st.locks.cond[l], delta > 0 ? 1 : -1, 0, core::kTrigConds - 1));
 			guide.say("STEP %d %.8s: %s", heldStep + 1, d.name, st.locks.cond[l] ? core::trigCondName(st.locks.cond[l]) : "always");
 			return;
 		}
 		const float span = d.hi - d.lo > 0.f ? d.hi - d.lo : 1.f;
-		float v = l >= 0 ? st.locks.value[l] : onde::lockNorm(p, eng().v[p]);
+		float v = l >= 0 ? st.locks.value[l] : onde::lockNorm(p, baseOf(p));
 		const atelier::Jump j = atelier::jumpOf(p, static_cast<int>(std::lround(lockReal(p, v))), delta, fine);  // (atelier6)
 		if (j.to >= 0)
 			v = onde::lockNorm(p, static_cast<float>(j.to));
@@ -2042,9 +2158,14 @@ struct Surface {
 			v += static_cast<float>(delta > 0 ? 1 : -1) / span;
 		else
 			v += static_cast<float>(delta) * (fine ? 0.001f : 0.01f);
-		if (!st.locks.set(p, v)) {
+		auto to = st.locks;
+		if (!to.set(p, v)) {
 			guide.say("LOCKS: eight on this step already");
 			return;
+		}
+		if (std::memcmp(&to, &st.locks, sizeof(to))) {  // at its end: no empty entry of Undo
+			seqTouch();
+			st.locks.set(p, v);
 		}
 		lockHear(p, lockReal(p, st.locks.get(p, v)));
 		if (j.to >= 0)
@@ -2057,8 +2178,11 @@ struct Surface {
 			if (q == p)
 				free = &q;
 		for (int& q : lockedNow)
-			if (!free && q < 0)
+			if (!free && q < 0) {
 				free = &q;
+				lockedBase[&q - lockedNow] = eng().v[p];
+				lockedMoved[&q - lockedNow] = !fade.active() && static_cast<int32_t>(at->shown().serial - at->postedN.load(std::memory_order_relaxed)) < 0;
+			}
 		if (!free)
 			return;
 		*free = p;
@@ -2067,10 +2191,10 @@ struct Surface {
 	}
 	/// The locks of the step before released (the sound's values back), those of `st` played.
 	void applyLocks(const atelier::SeqStep* st) {
-		const atelier::Atelier::Pub& sh = at->shown();
 		for (int& q : lockedNow)
 			if (q >= 0) {
-				eng().v[q] = sh.s.v[q];
+				const float base = baseOf(q);
+				eng().v[q] = base;
 				q = -1;
 			}
 		if (!st)
@@ -2119,6 +2243,7 @@ struct Surface {
 		heldUsed = false;
 		seqKept = false;  // (lot2012 atelier4) a new gesture
 		heldWasOn = s.on() || s.tie;
+		heldPen = !heldWasOn;
 		if (!s.on() && !s.tie) {
 			seqTouch();
 			s.note[0] = static_cast<int8_t>(pen);
@@ -2249,6 +2374,27 @@ struct Surface {
 	/// (lot2012 mesure2b) An empty pattern's length: a bar of the rack's meter at 1/16
 	/// (16 in 4/4, as before; 12 in 3/4 and 6/8, 24 in 12/8).
 	static int barLen() { return core::metergen::barLength(16, atelier::kSeqSteps); }
+	std::atomic<bool> rejoin{false};  // a pattern of another length or RATE was read (the patch, a Set) while it plays
+	/// The clock ran before the pattern came (a machine added, a Set read), or it went back: the
+	/// step under way at tick `t` of its bar, so that the next one falls where it is written.
+	/// From a bar line (Play): step 1, as ever.
+	void joinBar(int64_t t, float swing) {
+		rejoin.store(false, std::memory_order_relaxed);
+		if (seq.pos >= 0) {
+			if (recOn)
+				seq.recFlush();
+			seq.allOff([&](int k) { seqNoteOff(k); });
+		}
+		const int rt = atelier::kRateTicks[seq.rate < 0 || seq.rate >= atelier::kRates ? 1 : seq.rate], len = std::max(1, static_cast<int>(seq.now().len));
+		const int64_t step = t / rt;
+		const int delay = rt == machine::kTicksPerStep ? core::swingTicks(step, swing) : 0;
+		const int64_t begun = static_cast<int>(t % rt) > delay ? step : step - 1;  // the last step begun (Seq::onTick's rule)
+		const int64_t first = (core::meter::barStart(t) + rt - 1) / rt;
+		seq.loop = 0;
+		seq.rtWas = 0;
+		seq.pos = begun < first || (begun + 1) * rt >= core::meter::nextBar(t) ? -1 : static_cast<int>((begun - first) % len);
+	}
+	bool fillHand = false, rackFill = false;  // FILL: Shift + Accent held, the rack's (Session, Accent)
 	void tick(int64_t t, const Context& c) {
 		penKey.follow(c.scale, c.root, &pen, 1);
 		// (lot2012 mesure2b) The meter changed on this bar line (Core): the pattern starts
@@ -2261,7 +2407,14 @@ struct Surface {
 					seq.pos = seq.now().len - 1;  // the next step is the first (a pattern queued starts there)
 			}
 		}
+		if (seq.pos < 0 || t <= seq.clock || rejoin.load(std::memory_order_relaxed))
+			joinBar(t, c.swing);
+		if (seq.pos >= 0 && t > seq.clock + 1) {  // switched off meanwhile: it goes on where it would be
+			seq.allOff([&](int k) { seqNoteOff(k); });
+			seq.skipped = true;
+		}
 		// The sequence first: its step's key is in the arpeggio when the arpeggio reads its own grid.
+		seq.fill = fillHand || rackFill;
 		const int before = seq.cur;
 		seq.onTick(t, c.swing, [&](int k, int v) { seqNoteOn(k, v); }, [&](int k) { seqNoteOff(k); }, [&](const atelier::SeqStep* st) { applyLocks(st); },
 		           [&](int from, int to, int v) { return arpA.on ? false : at->slideTo(from, to, v); });  // (lot2012 atelier4) SLIDE (none through the arpeggio)
@@ -2277,6 +2430,19 @@ struct Surface {
 			arpA.swing = c.swing;
 			arpA.onTick(t, sk);
 		}
+	}
+	/// Core's PANIC: the voices and the arpeggio's keys let go (ARP, its Hold and the pattern stay).
+	void panic() {
+		seq.allOff([&](int k) { seqNoteOff(k); });
+		ArpSink sk = arpSink();
+		arpA.stop(sk);
+		arpA.clear();
+		for (bool& b : seqArpKey)
+			b = false;
+		at->eng->kill();
+		for (bool& d : at->keyDown)
+			d = false;
+		at->heldN = 0;
 	}
 	void transportStopped() {
 		if (recOn) {  // (atelier6) the take ends, Record stays armed
@@ -2432,14 +2598,15 @@ struct Surface {
 	}
 	bool bendTouch = false;
 	core::StripDose strip;  // (corrjeu) the strip alone = Snd M1
-	bool stripTurns(float v) const { return bendTouch ? !core::stripAtRest(v) : strip.turns(v, eng().v[onde::P_M1]); }
+	bool stripTurns(float v) const { return bendTouch ? !core::stripAtRest(v) : strip.turns(v, baseOf(onde::P_M1)); }
 	void stripTo(float v) {
-		if (strip.follow(v, eng().v[onde::P_M1]) && v != eng().v[onde::P_M1])
+		const float at1 = baseOf(onde::P_M1);
+		if (strip.follow(v, at1) && v != at1)
 			editParam(onde::P_M1, v);
 		stripSay();
 	}
 	void stripSay() {
-		guide.say(strip.caught || strip.last < 0.f ? "STRIP = Snd M1   %d%%" : "STRIP = Snd M1   slide to %d%%", static_cast<int>(std::lround(100.f * eng().v[onde::P_M1])));
+		guide.say(strip.caught || strip.last < 0.f ? "STRIP = Snd M1   %d%%" : "STRIP = Snd M1   slide to %d%%", static_cast<int>(std::lround(100.f * baseOf(onde::P_M1))));
 	}
 	void bendBy(float semis) { eng().handBend = semis; }
 	void onEvent(const push::PushEvent& e, const Context& c) {
@@ -2449,6 +2616,17 @@ struct Surface {
 		switch (e.type) {
 			case T::PadDown: {
 				const int pad = e.row * push::kPadCols + e.col;
+				if (e.note >= 0) {  // (clavier) a MIDI keyboard: its own note, whatever the pads show
+					if (padKey[pad] >= 0) {
+						seq.recOff(padKey[pad]);
+						keyOff(padKey[pad]);
+					}
+					padKey[pad] = e.note;
+					pen = e.note;
+					recordKey(e.note, e.value, c.running);
+					keyOn(e.note, e.value);
+					break;
+				}
 				if (cvPage() && e.row == core::kModPadRow) {
 					modPadDown(e.col);
 					break;
@@ -2481,9 +2659,10 @@ struct Surface {
 				if (view == V_SEQ && heldStep >= 0) {
 					atelier::SeqStep& st = seq.now().s[heldStep];
 					seqTouch();  // (lot2012 atelier4)
-					if (!heldUsed && heldWasOn)
+					if ((!heldUsed && heldWasOn) || heldPen)
 						for (int8_t& n : st.note)
 							n = -1;
+					heldPen = false;
 					st.tie = 0;  // (lot2012 atelier4) a note on a TIE: a step of its own
 					st.toggle(k);
 					if (!st.on())
@@ -2585,6 +2764,12 @@ struct Surface {
 		}
 		if (b == B::FixedLength) {  // (lot2012 atelier3) held + a step held + a locked setting: its condition
 			fixedHeld = down;
+			return;
+		}
+		if (b == B::Accent) {  // Shift + Accent held = FILL, as everywhere
+			fillHand = down && c.shift;
+			if (fillHand)
+				guide.say("FILL");
 			return;
 		}
 		if (!down)
@@ -2702,6 +2887,7 @@ struct Surface {
 		drawHeld = 0;
 		padDraw = 0;
 		deleteHeld = fixedHeld = false;
+		fillHand = false;
 		mod.learning = -1;
 		liveSet.learning = -1;
 		liveSet.untouch();
@@ -2839,7 +3025,8 @@ struct Surface {
 			return;
 		}
 		if (t == core::TAB_PLUS) {
-			std::snprintf(name, ns, "%s", i == PE_STYLE ? core::families::styleFamily(atelier::kStyleNames[style]) : kPlusNames[i]);
+			std::snprintf(name, ns, "%s", i == PE_STYLE ? core::families::styleFamily(atelier::kStyleNames[style])
+			                                  : i == PE_FAMILY ? atelier::kGroupNames[atelier::groupOf(family)] : kPlusNames[i]);
 			switch (i) {
 				case PE_STYLE: std::snprintf(value, vs, "%s", atelier::kStyleNames[style]); break;
 				case PE_FAMILY: std::snprintf(value, vs, "%s", atelier::kFamilyNames[family]); break;
@@ -2874,7 +3061,7 @@ struct Surface {
 		else if (elementsOf(devPage) > 1)  // (atelier6) "OSC 2": what In / Out chose
 			elementName(out, n);
 		else if (tab() == core::TAB_AMPLI)  // (corrjeu) whose four settings these are
-			std::snprintf(out, n, "%s", sub() == 0 ? "AMP ENV 1-2" : sub() == 1 ? "AMP ENV 3" : "AMP ENV 4");
+			std::snprintf(out, n, "AMP:%s", onde::kEnvPageNames[sub() < 0 || sub() >= onde::kEnvsAll ? 0 : sub()]);
 		else if (devPage > 0)
 			kTabs.title(devPage, out, n);
 		else if (view == V_SEQ)
@@ -2970,6 +3157,7 @@ struct Surface {
 		}
 		cv.setButton(push::Button::Double, 2 * seq.now().len <= atelier::kSeqSteps ? Led::Dim : Led::Off);
 		cv.setButton(push::Button::Undo, sh.undos > 0 ? Led::Full : Led::Dim);
+		cv.setButton(push::Button::Accent, fillHand || rackFill ? Led::Full : Led::Dim);
 		cv.setButton(push::Button::OctaveUp, octave < 3 ? Led::Full : Led::Dim);
 		cv.setButton(push::Button::OctaveDown, octave > -3 ? Led::Full : Led::Dim);
 		cv.setButton(push::Button::Clip, view == V_SEQ ? Led::Full : Led::Dim);  // (2026-12-22)

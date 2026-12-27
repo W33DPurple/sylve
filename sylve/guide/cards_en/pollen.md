@@ -23,5 +23,6 @@ Listen: the cloud keeps time like a hat.
 Then: put it quietly under real hats.
 
 ## Good to know
+- Once there is a sound, **GEN** writes new chords and keeps the sound. For a new sound: **STYLE** above the panel, then "A new sound, the notes stay".
 - You can load your own WAV: right click on the panel.
 - A cloud takes a lot of room. One is enough.

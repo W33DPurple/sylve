@@ -80,6 +80,7 @@ struct XfadeBlend {
 	float x = 0.f;
 	bool taken = false;  // TAKE: the scene left keeps `from` (AUTO STORE)
 	int takenFrom = -1;  // ... which scene that is
+	int64_t dropAt = -1;  // DROP: the serial of the machine's Undo then, -1 = TAKE
 
 	bool active() const { return pattern >= 0; }
 	static float mix(float a, float b, float t, bool stepped) { return stepped ? (t >= 0.5f ? b : a) : a + (b - a) * t; }
@@ -93,6 +94,16 @@ struct XfadeBlend {
 		pattern = scene;
 	}
 	void end() { pattern = -1; }
+	/// TAKE or DROP: `scene`, when it is left, keeps `from`, not the mix. After a DROP (`undoSerial`
+	/// given) an edit of the hand makes what plays the scene's own again.
+	void leave(int scene, int64_t undoSerial = -1) {
+		taken = true;
+		takenFrom = scene;
+		dropAt = undoSerial;
+	}
+	bool leaves(int scene, unsigned undoSerial) const {
+		return taken && takenFrom == scene && (dropAt < 0 || dropAt == static_cast<int64_t>(undoSerial));
+	}
 };
 
 /// Core's side of the gesture (Session, Shift + the strip).

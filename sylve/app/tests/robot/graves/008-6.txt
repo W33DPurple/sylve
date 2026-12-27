@@ -1,0 +1,39 @@
+#! duree 170
+# RÉCOLTE : une boucle, la machine enlevée, Ctrl+Z : la boucle sonne encore. Session nommée puis sans nom.
+accueil 0
+bulle 0
+neuve
+bpm 140
+gen Foret TECHNO 3
+ajouter Recolte
+haut Recolte
+lecture 1
+mesures 1
+New
+mesures 6
+ecran prise
+lecture 0
+attendre 1500
+enlever Foret
+attendre 400
+lecture 1
+mesures 1
+son
+mesures 2
+son
+attendu son Recolte -40 6
+dire VERDICT
+enlever Recolte
+attendre 600
+auto
+touche z 2
+attendre 1500
+reel 500
+haut Recolte
+ecran apres
+lecture 1
+mesures 1
+son
+mesures 2
+son
+attendu son Recolte -40 6

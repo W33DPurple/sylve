@@ -38,7 +38,8 @@ inline void clipVoice(const Surface& s, int v, int& octave, int& degrees) {
 
 inline bool clipCopy(Surface& s, core::StepClip& out, char* why, size_t whySize) {
 	int v = s.selected;
-	s.recTaps.armed = 0;  // Duplicate let go is no TIE of step record
+	if (!out.edit)
+		s.recTaps.armed = 0;  // Duplicate let go is no TIE of step record
 	if (s.brainOf(v) != B_STEPS) {
 		if (whySize)
 			std::snprintf(why, whySize, "voice %d plays %s", v + 1, kBrainNames[s.brainOf(v)]);
@@ -81,12 +82,27 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 	if (in.empty())
 		return false;
 	int v = s.selected;
-	s.keepF("%d steps pasted", in.length);
+	s.keepF(in.edit ? "notes" : "%d steps pasted", in.length);
 	s.toSteps();
 	const theory::Scale& sc = s.ctx.scale ? *s.ctx.scale : theory::mood(0);
 	int octave = 0, add = 0;
 	clipVoice(s, v, octave, add);
 	Sequence& q = s.seqSel();
+	// (souris) The grid of the application: the stage each unit belongs to, and the stages as they are.
+	const Sequence was = q;
+	int8_t stageOf[core::StepClip::kMaxSteps];
+	bool first[core::StepClip::kMaxSteps];
+	for (int n = 0; n < core::StepClip::kMaxSteps; n++)
+		stageOf[n] = -1, first[n] = false;
+	if (in.edit)
+		for (int i = 0, n = 0, len = s.stepLen(); i < len; i++)
+			for (int u = 0; u < clampi(was.st[i].dur, 1, 16) && n < core::StepClip::kMaxSteps; u++, n++)
+				stageOf[n] = static_cast<int8_t>(i), first[n] = u == 0;
+	// A unit that goes on in the same stage: in an edit, one that starts a stage of its own stays apart.
+	auto goes = [&](int n, uint8_t kind) {
+		const core::ClipStep& d = in.step[n];
+		return d.kind == kind && !(in.edit && first[n] && !d.touch && d.from == n);
+	};
 	for (int i = 0; i < kStagesMax; i++)
 		q.st[i] = Stage();
 	int stages = 0;
@@ -95,25 +111,34 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 		const core::ClipStep& d = in.step[i];
 		Stage x;
 		int dur = 1;
+		if (const int b = in.base(d, core::StepClip::kMaxSteps); b >= 0 && stageOf[b] >= 0)
+			x = was.st[stageOf[b]], x.on = true, x.tie = false;  // its locks, its condition, its timbre
 		if (d.kind == core::ClipStep::NOTE && d.count > 0) {
-			while (i + dur < in.length && dur < 16 && in.step[i + dur].kind == core::ClipStep::TIE)
+			while (i + dur < in.length && dur < 16 && goes(i + dur, core::ClipStep::TIE))
 				dur++;
-			x.degree = static_cast<int8_t>(clampi(theory::pitchToDegree(sc, s.ctx.root, d.highest() - 60 - 12 * octave) - add, -24, 36));
-			x.vel = static_cast<uint8_t>(clampi(d.vel, 1, 127));
-			x.prob = static_cast<uint8_t>(d.prob > 100 ? 100 : d.prob);
-			x.ratchet = static_cast<uint8_t>(clampi(d.ratch, 1, 4));
-			x.strike = !slideIn;
+			if (in.sets(d, core::ClipStep::T_NOTE))
+				x.degree = static_cast<int8_t>(clampi(theory::pitchToDegree(sc, s.ctx.root, d.highest() - 60 - 12 * octave) - add, -24, 36));
+			if (in.sets(d, core::ClipStep::T_VEL))
+				x.vel = static_cast<uint8_t>(clampi(d.vel, 1, 127));
+			if (in.sets(d, core::ClipStep::T_PROB))
+				x.prob = static_cast<uint8_t>(d.prob > 100 ? 100 : d.prob);
+			if (in.sets(d, core::ClipStep::T_RATCH))
+				x.ratchet = static_cast<uint8_t>(clampi(d.ratch, 1, 4));
+			// An edit sends the whole grid back: a stage nobody touched keeps its SLIDE.
+			const int b = in.base(d, core::StepClip::kMaxSteps);
+			if (!(b == i && stageOf[b] >= 0 && (i == 0 || !(in.step[i - 1].touch & core::ClipStep::T_SLIDE))))
+				x.strike = !slideIn;
 			slideIn = in.step[i + dur - 1].slide != 0;
 		}
 		else if (d.kind == core::ClipStep::TIE) {
 			// A tie with no note before it in the clip (it starts on one): a held stage.
-			while (i + dur < in.length && dur < 16 && in.step[i + dur].kind == core::ClipStep::TIE)
+			while (i + dur < in.length && dur < 16 && goes(i + dur, core::ClipStep::TIE))
 				dur++;
 			x.tie = true;
 			slideIn = false;
 		}
 		else {
-			while (i + dur < in.length && dur < 16 && in.step[i + dur].kind == core::ClipStep::REST)
+			while (i + dur < in.length && dur < 16 && goes(i + dur, core::ClipStep::REST))
 				dur++;
 			x.on = false;
 			slideIn = false;
@@ -123,6 +148,8 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 		i += dur;
 	}
 	s.set(vp(v, V_SLEN), static_cast<float>(stages < 1 ? 1 : stages));
+	if (in.edit)
+		return true;
 	s.stepHeld = -1;
 	s.cursor = 0;
 	s.recTaps.armed = 0;

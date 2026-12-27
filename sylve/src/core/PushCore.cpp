@@ -3,6 +3,7 @@
 #include "../plugin.hpp"
 #include "../push/Push1.hpp"
 #include "../theory/Theory.hpp"
+#include "AllScenes.hpp"
 #include "Words.hpp"  // (corr2 surface) fit7, the buses by their real word
 #include "UndoPick.hpp"  // (corr2 surface, S9) Undo on Volume: the newer gesture
 #include "Console.hpp"
@@ -951,8 +952,57 @@ struct PushCore : Module, VirtualPushHost {
 	core::mutehold::Hold muteHold_[kChannels];  // (corr console, A1) the musical mute of each channel
 	double mutePressAt_[livecore::kMixChannels] = {};  // (corr console, A1) the dry cut: the last press of each channel
 	double xlTrackPressAt_[8] = {};  // (corr2 console, A2) the XL's TRACKS: the last press of each
-	uint32_t notesPreArm_ = 0;
-	uint32_t takenWas_ = 0;          // (lot1512 resample, nuit) channels whose machine a MUTED TAKE held at the last sample       // (corr2 console, A1) channels whose notesOff Core armed before the line
+	uint32_t notesPreArm_ = 0;       // (corr2 console, A1) channels whose notesOff Core armed before the line
+	uint32_t notesOpen_ = 0;         // (lot6) muted channels (GLIDE on) whose notes Core gave back before the line
+	uint32_t takenWas_ = 0;          // (lot1512 resample, nuit) channels whose machine a MUTED TAKE held at the last sample
+	/// (lot6) What the line just ahead does to the mutes (core/MuteHold.hpp landing): a hand's that
+	/// wait for MUTE QUANT, a scene's that lands on its bar with its own. `secs`: before that line.
+	struct MuteAhead {
+		uint32_t shuts = 0, opens = 0;
+		float secs = 1e9f;
+	};
+	MuteAhead mutesAhead() const {
+		MuteAhead a;
+		const int64_t tick = transport_.tick.load(std::memory_order_relaxed), t = tick - meterOrigin();
+		if (!running_ || !isPrimary() || t < 0)
+			return a;
+		constexpr int64_t kNear = 8;  // ticks: more than aheadSeconds() at any tempo
+		const int64_t step = volume::quantTicks(muteQuant_, core::meter::ticksPerBar(), core::kPPQN);
+		int64_t mix = step > 0 ? step - t % step : kNear + 1, land = kNear + 1;
+		const int64_t bar = core::meter::nextBar(tick) - tick;
+		if (mix > kNear && bar > kNear)
+			return a;
+		if (mix <= kNear && !pendingMix_.any())
+			mix = kNear + 1;
+		const int scene = sceneMutesOn_ ? chainRun_.waiting() : -1;
+		const session::SceneMap& m = session::sharedMap();
+		if (bar <= kNear && session::validScene(scene) && m.hasMutes(scene) && core::meter::barIndex(tick) + 1 >= chainRun_.pendingBar)
+			land = bar;
+		const int64_t left = std::min(mix, land);
+		if (left > kNear)
+			return a;
+		bool mu[kChannels], so[kChannels];
+		int8_t pm[kChannels], ps[kChannels];
+		for (int c = 0; c < kChannels; c++) {
+			mu[c] = params[muteP(c)].value > 0.5f;
+			so[c] = params[soloP(c)].value > 0.5f;
+			pm[c] = mix == left ? pendingMix_.mute[livecore::coreIndex(c)] : static_cast<int8_t>(-1);
+			ps[c] = mix == left ? pendingMix_.solo[livecore::coreIndex(c)] : static_cast<int8_t>(-1);
+			if (land == left) {  // the scene's win (applySceneMutes)
+				pm[c] = static_cast<int8_t>((m.mutes[scene] >> c) & 1u);
+				ps[c] = static_cast<int8_t>((m.solos[scene] >> c) & 1u);
+			}
+		}
+		core::mutehold::landing(kChannels, mu, so, pm, ps, a.shuts, a.opens);
+		a.secs = static_cast<float>((static_cast<double>(tick + left) - beat_ * core::kPPQN) * tickSeconds());
+		return a;
+	}
+	double tickSeconds() const { return 60.0 / (static_cast<double>(core::kPPQN) * std::max(20.f, params[BPM_PARAM].value)); }
+	/// (lot6) How long before the line channel `i` changes (core/MuteHold.hpp aheadSeconds).
+	float muteAheadSeconds(int i, const Instrument* src) const {
+		const bool human = src && src->feelUsed.load(std::memory_order_relaxed) && src->feelSet.amount() > 0.f;
+		return core::mutehold::aheadSeconds(src && src->notesOffHonored(), static_cast<float>(tickSeconds()), human, groove::Set::unpack(chGroove_[i]).nudge);
+	}
 	float muteFade_ = core::mutehold::kFadeDefault;  // (corr2 console, A3) "muteFade": K_FADE's seconds
 	// (corr2 console, A10, U11) Each channel's sends: PRE (before its fader, after its
 	// mute) and muted, a bit per bus ("sendPre", "sendMute"; absent = POST, open: to
@@ -2224,6 +2274,9 @@ struct PushCore : Module, VirtualPushHost {
 				int i = e.row * kPadCols + e.col;
 				padHeld_[i] = false;
 				padPressure_[i] = 0.f;
+				if (e.row == kPadRows - 1)  // Volume's boost goes with the finger, whatever page is up by then
+					for (int c = e.col; c < kChannels; c += kPadCols)
+						boost_[c] = 0.f;
 				break;
 			}
 			case PushEvent::Type::PadPressure:
@@ -3083,8 +3136,11 @@ struct PushCore : Module, VirtualPushHost {
 			default: break;
 		}
 		if (!down) {
-			if (fwdButtonHeld_[static_cast<uint8_t>(b)])
+			if (fwdButtonHeld_[static_cast<uint8_t>(b)]) {
+				if (b == push::Button::User && focused_)
+					focused_->userDrop.store(true, std::memory_order_relaxed);
 				forward(PushEvent::buttonPress(b, down));  // a press the machine had before the page came
+			}
 			return;
 		}
 		if (b == push::Button::User && pages_.up(Overlay::Session))
@@ -3799,9 +3855,10 @@ struct PushCore : Module, VirtualPushHost {
 		for (int i = 0; i < kChannels; i++) {
 			core::Insert& ins = *chIns_[i];
 			int f;
-			if (ins.takeAsk(f) && f != ins.s.fx) {
+			if (ins.takeAsk(f) && (f != ins.s.fx || ins.diced())) {
 				keepMix("ch %d insert", i + 1);
 				ins.s.fx = static_cast<uint8_t>(f);
+				ins.diceNow();
 				say("Core ch %d INSERT: %s   (Volume > INSERT = its settings)", i + 1, core::insertSpec(f).name);
 			}
 			ins.publish();
@@ -8052,7 +8109,7 @@ struct PushCore : Module, VirtualPushHost {
 	/// SENTIER's section (core/SongLink.hpp vary): the kick out of FORET, the
 	/// bass machines out of Core's mix, the rack FILL; nothing once the song is gone.
 	void processSongVary(core::SongLink& sl) {
-		const uint8_t v = sl.songPlays(rackFrame_) ? sl.vary.load(std::memory_order_relaxed) : 0;
+		const uint8_t v = sl.songPlays(rackFrame_) || sl.varyHeld(rackFrame_) ? sl.vary.load(std::memory_order_relaxed) : 0;
 		if (v != songVary_) {
 			songVary_ = v;
 			transition::shared().songFill.store((v & 4u) != 0, std::memory_order_relaxed);
@@ -8112,8 +8169,23 @@ struct PushCore : Module, VirtualPushHost {
 		}
 		if (!took || !session::validScene(a.scene))
 			return;
+		// The song's own transition, its section's scene changed since: another target, the rise goes on.
+		const bool retarget = running_ && a.kind != transition::None && a.kind == stage_.conductor.kind
+		                      && songAsk_.ownsTransition(stage_.conductor.active(), stage_.conductor.scene)
+		                      && stage_.conductor.landing == core::meter::nextBar(tick) + core::meter::bars(a.bars - 1);
 		songAsk_.asked(a.scene, chainRun_.landings);
 		fillSession();
+		if (retarget) {
+			stage_.retarget(a.scene, session_);
+			if (stage_.relaunched >= 0) {  // asked already: Core counts the new scene
+				stage_.relaunched = -1;
+				chainRun_.launched(a.scene, tick, true);
+				rackScene_ = a.scene;
+				followScene(a.scene);
+			}
+			sessionSay("SENTIER > SCENE %s, same bar", session::sceneTag(a.scene));
+			return;
+		}
 		// A transition of before under way (the song's or the hand's): this ask replaces it.
 		if (stage_.conductor.active())
 			stage_.cancel(session_);
@@ -8214,18 +8286,23 @@ struct PushCore : Module, VirtualPushHost {
 			if (isPrimary()) {
 				// (v3 SENTIER) While a song plays, the chains of the rack wait: the song decides.
 				static const session::SceneMap kNoChains{};
-				bool song = core::SongLink::get().songPlays(rackFrame_) || appArranges();
+				const bool songLives = core::SongLink::get().songPlays(rackFrame_);
+				bool song = songLives || appArranges();
 				// (lot 0812F, scenes, ANALYSE_0712 g_core_session B4) A transition under
 				// way: the chains wait too (the build-up keeps the scene it left until
 				// the drop; the countdown says true).
 				bool rising = stage_.conductor.active();
 				const session::SceneMap& chains = song || rising ? kNoChains : session::sharedMap();
 				int n = chainRun_.onTick(tick, true, chains);
-				if (core::meter::isBarLine(tick)) {  // (corrjeu) LAST: where the chain leaves this scene
+				if (songLives && !rising)  // SENTIER says it on each bar line, before or after Core
+					transport_.sceneEnd.store(core::SongLink::get().sectionEnd.load(std::memory_order_relaxed), std::memory_order_relaxed);
+				else if (core::meter::isBarLine(tick)) {  // (corrjeu) LAST: where the chain leaves this scene
 					int bar = 0, total = 0;
 					const int from = chainRun_.playing(), to = chains.next(from);
 					int64_t end = -1;
-					if (n >= 0)
+					if (rising)  // a transition: the tick it lands on
+						end = stage_.conductor.scene != from ? stage_.conductor.landing : -1;
+					else if (n >= 0)
 						end = core::meter::nextBar(tick);
 					else if (chainRun_.waiting() < 0 && to >= 0 && to != from && chainRun_.position(tick, chains, bar, total))
 						end = core::meter::barStart(tick) + core::meter::bars(total - bar + 1);
@@ -8451,10 +8528,6 @@ struct PushCore : Module, VirtualPushHost {
 				for (int c = 0; c < volume::kBank && volPage_ == volume::P_VOLUME && !inView_; c++)
 					if (padHeld_[(kPadRows - 1) * kPadCols + c])
 						boost_[base + c] = e.value / 127.f;
-				break;
-			case PushEvent::Type::PadUp:
-				if (e.row == kPadRows - 1)
-					boost_[base + e.col] = 0.f;
 				break;
 			case PushEvent::Type::LowerButton:
 				if (!e.down)
@@ -10370,6 +10443,10 @@ struct PushCore : Module, VirtualPushHost {
 	void writeKey(const livecore::Key& k) {
 		params[ROOT_PARAM].setValue(static_cast<float>(math::clamp(k.root, 0, 11)));
 		params[MOOD_PARAM].setValue(static_cast<float>(scalepages::clampMood(k.mood)));
+		if (isPrimary()) {  // (lot6) the machines read it with the tick it lands on, not a sample after: the note on the 1 played in the key of before
+			transport_.root.store(static_cast<int>(params[ROOT_PARAM].getValue()), std::memory_order_relaxed);
+			transport_.mood.store(moodNow(), std::memory_order_relaxed);
+		}
 	}
 	/// Key `k`: on the next bar while the clock runs, else (or `now`) at once.
 	void askKey(const livecore::Key& k, bool now) {
@@ -10419,8 +10496,11 @@ struct PushCore : Module, VirtualPushHost {
 	// Clock
 	// -------------------------------------------------------------------------
 	void setRunning(bool run) {
-		if (!run)
+		if (!run) {
 			linkArmed_ = false;
+			if (liveFx_.any())  // (also a second Stop: a RISER asked with the clock stopped)
+				liveFx_.release();
+		}
 		if (run == running_)
 			return;
 		const bool linkMode = syncMode_.load(std::memory_order_relaxed) == midisync::LINK;
@@ -10469,6 +10549,8 @@ struct PushCore : Module, VirtualPushHost {
 	/// (corr 2212) The clock was put at `tick`: what waits for a bar of the old count (the
 	/// rack's scene, a genre, the machines that follow) lands on the bars of the new one.
 	void waitsMoved(int64_t tick) {
+		if (liveFx_.any())
+			liveFx_.release();
 		chainRun_.clockMoved(tick);
 		if (genreBar_.waiting())
 			genreBar_.ask(genreBar_.genre, tick);
@@ -10691,25 +10773,12 @@ struct PushCore : Module, VirtualPushHost {
 		bool anySolo = false;
 		for (int i = 0; i < kChannels; i++)
 			anySolo |= params[soloP(i)].getValue() > 0.5f;
-		// (corr2 console, A1) The last tick before MUTE QUANT's line: the channels a
-		// landing would mute get their machine's notesOff now (core/MuteHold.hpp).
-		// `stillArm`: those whose ask still waits (an armed one whose ask was taken
-		// back, or the clock stopped, gets its notes back).
-		uint32_t preArm = 0, stillArm = 0;
-		{
-			const bool edge = running_ && isPrimary()
-			               && core::mutehold::armBefore(transport_.tick.load(std::memory_order_relaxed) - meterOrigin(),
-			                                            volume::quantTicks(muteQuant_, core::meter::ticksPerBar(), core::kPPQN));
-			if ((edge || notesPreArm_) && pendingMix_.any()) {
-				bool mu[kChannels], so[kChannels];
-				for (int i = 0; i < kChannels; i++) {
-					mu[i] = params[muteP(i)].getValue() > 0.5f;
-					so[i] = params[soloP(i)].getValue() > 0.5f;
-				}
-				stillArm = core::mutehold::willMute(kChannels, mu, so, pendingMix_.mute, pendingMix_.solo);
-				preArm = edge ? stillArm : 0u;
-			}
-		}
+		// (corr2 console, A1; (lot6) both ways) Just before the line where mutes land: the channels it
+		// shuts get their machine's notesOff, those it opens get their notes back (core/MuteHold.hpp).
+		// `stillArm`: those whose ask still waits (an armed one whose ask was taken back, or the
+		// clock stopped, gets its notes back).
+		const MuteAhead ahead = mutesAhead();
+		uint32_t preArm = 0, stillArm = ahead.shuts;
 		// (lot1512 effets) LIVE FX: their clock, BREAK's mute, its notesOff armed in the tick before
 		uint32_t liveMute = 0;
 		if (liveFx_.any()) {
@@ -10860,9 +10929,23 @@ struct PushCore : Module, VirtualPushHost {
 				continue;
 			}
 			bool muted = params[muteP(i)].getValue() > 0.5f
-			          || (anySolo && params[soloP(i)].getValue() < 0.5f)
-			          || ((songBass_ >> i) & 1u)  // (lot 1212 jointures) SENTIER's section: the bass out
-			          || ((liveMute >> i) & 1u);  // (lot1512 effets) LIVE FX BREAK
+			          || (anySolo && params[soloP(i)].getValue() < 0.5f);
+			bool live = (liveMute >> i) & 1u;  // (lot1512 effets) LIVE FX BREAK
+			// (lot6) The line that opens it is near: open, so that the note on the 1 plays, whole.
+			// GLIDE: the notes alone, the channel fades in from the line.
+			bool notesBack = false;
+			if (live || (((ahead.shuts | ahead.opens) >> i) & 1u)) {
+				const float early = muteAheadSeconds(i, src);
+				if (((ahead.shuts >> i) & 1u) && ahead.secs <= early)
+					preArm |= 1u << i;
+				if (((ahead.opens >> i) & 1u) && ahead.secs <= early) {
+					notesBack = glide_ > 0;
+					muted = notesBack;
+				}
+				if (live && liveFx_.breakLeft(i, liveClock_.beats) * 60.0 / std::max(20.f, params[BPM_PARAM].value) <= early)
+					live = false;
+			}
+			muted = muted || live || ((songBass_ >> i) & 1u);  // (lot 1212 jointures) SENTIER's section: the bass out
 			// (corr console, A1) The musical mute (core/MuteHold.hpp): muted, the
 			// channel is still heard until its machine starts a new note (or falls
 			// silent); the dry cut, a cable, a drone: the ramp of before. GLIDE: its fade.
@@ -10886,6 +10969,12 @@ struct PushCore : Module, VirtualPushHost {
 			}
 			if (muted)
 				notesPreArm_ &= ~(1u << i);
+			if (src && !taken && (notesBack || ((notesOpen_ >> i) & 1u)) && src->notesOffHonored()) {  // (lot6) GLIDE
+				if (notesBack != (((notesOpen_ >> i) & 1u) != 0)) {
+					src->notesOff.store(muted && !notesBack, std::memory_order_relaxed);
+					notesOpen_ ^= 1u << i;
+				}
+			}
 			core::mutehold::Kind mk = (muted == mh.was && !mh.open) || ramp_[i].armed > 0.f || (songBassDry_ && ((songBass_ >> i) & 1u)) ? core::mutehold::K_RAMP : muteKindOf(src);  // (looked up at the edge only; (corr2 genres, N9) SENTIER's dry cut)
 			{  // (lot1512 resample, nuit) MUTED TAKE (core/MuteHold.hpp mutedTake): never taken, untouched
 				const bool wasTaken = (takenWas_ >> i) & 1u;
@@ -11159,7 +11248,7 @@ struct PushCore : Module, VirtualPushHost {
 				// declared on it, or a cable brings the hand's own effect back.
 				core::sfx::BusRef ref = bus_.ref(b);
 				bool on = core::sfx::busType(ref) != 0;
-				bool run = fx && on && !returnCabled(b) && bus.owner() < 0;
+				bool run = fx && (on || fx->leaving()) && !returnCabled(b) && bus.owner() < 0;
 				// (2026-11-23, plateau) A module of the rack on this bus (core/ModuleBus.hpp).
 				bool carry = modCarries(b);
 				sfxRunning_[b].store(run, std::memory_order_relaxed);
@@ -11379,7 +11468,7 @@ struct PushCore : Module, VirtualPushHost {
 			for (int c = 0; c < n && c < 16; c++)
 				outputs[QUANT_OUTPUT].setVoltage(chordquant::quantizeMix(inputs[QUANT_INPUT].getVoltage(c), s, root, chord, h, beat, quantHold_[c]), c);
 		}
-		else
+		else if (outputs[QUANT_OUTPUT].isConnected())
 			for (int c = 0; c < n; c++)
 				outputs[QUANT_OUTPUT].setVoltage(chord ? chordquant::snap(inputs[QUANT_INPUT].getVoltage(c), h.mask)
 				                                       : theory::quantizeVolts(s, root, inputs[QUANT_INPUT].getVoltage(c)), c);
@@ -11516,7 +11605,7 @@ struct PushCore : Module, VirtualPushHost {
 		                                         : (focused_ ? Led::Dim : Led::Off));  // (2026-11-05) Volume, Scales: to the machine
 		surface_.setButton(push::Button::PanSend, overlay_.held ? Led::Full : firstOrage() >= 0 ? Led::Dim : Led::Off);  // (2026-11-05) ORAGE
 		surface_.setButton(push::Button::AddTrack, Led::Off);  // (2026-11-05) MOD: the machine's (kForwardedButtons) below
-		surface_.setButton(push::Button::Select, selectHeld_ ? Led::Full : Led::Dim);
+		surface_.setButton(push::Button::Select, selectHeld_ ? Led::Full : core::AllScenes::lit() ? Led::Blink : Led::Dim);  // (app) ALL SCENES lit: it blinks
 		// On the wall they are its own; on the Session page, held with a button
 		// of the row above the pads, they are that column's machine.
 		surface_.setButton(push::Button::Mute, wall || sessionUp ? (muteHeld_ ? Led::Full : Led::Dim) : Led::Off);
@@ -13143,8 +13232,10 @@ struct PushCore : Module, VirtualPushHost {
 		core::BusesLink& link = core::busesLink();
 		int type[kBuses], state[kBuses];
 		float ret[kBuses];
-		busesNow(type, ret, state);
-		bool moved = core::busesService(link, frame, type, ret, state,
+		const bool read = link.due(frame) || link.pending();  // else nothing to publish, no turn to take
+		if (read)
+			busesNow(type, ret, state);
+		bool moved = read && core::busesService(link, frame, type, ret, state,
 			[this]() {
 				clairiere::Mix m;
 				readMix(m);
@@ -13192,7 +13283,7 @@ struct PushCore : Module, VirtualPushHost {
 				macro_.take(t);
 		}
 		// (2026-11-13, r1) The macros that target Core's common effects.
-		{
+		if (bus.generation.load(std::memory_order_acquire) != fxMacroRx_.seen) {
 			core::corefx::Fx fx = coreFx();
 			fxMacroRx_.take(id, bus, [&fx](int, int target, float v) { core::corefx::write(fx, target, v); },
 			                [&fx](int, int target) { return core::corefx::read(fx, target); });
@@ -13425,11 +13516,13 @@ struct PushCore : Module, VirtualPushHost {
 		processClock(args);
 		sets_.lander.step(transport_.tick.load(std::memory_order_relaxed), running_);  // (v3-live) SETS: GO near the line
 		undo_.advance(args.sampleTime);  // a turn of the console's encoders ends after a second
+		// (lot6) Before the mixer: what lands on this tick (the mutes, SENTIER's bass, the key) is there
+		// for its first note; it came one sample after it.
+		processTransitions();
 		processMixer(args.frame);
 		loudResult();  // (2026-11-19, REANALYSE4 console)
 		loudCeilingWatch();  // (v10 console)
 		processQuantizer();
-		processTransitions();
 		rackFollowTick();  // (lot 0812C, genrack) the rack's GEN, its second time
 		processRackMix();
 		processBusesLink(args.frame);  // (2026-11-22, console) CORE BUSES (CORE FX before: processSharedFxLink, no machine reads it now)  // (2026-11-05) wave 3: macros (LEARN, the menu), the crossfader dropped
@@ -14004,6 +14097,19 @@ struct PushCore : Module, VirtualPushHost {
 		jeurack::coreFromJson(rootJ, jeu_);  // (2026-11-17, SONS3 jeu) absent = 12-TET, HUMAN 0
 		quantChord_.store(json_is_true(json_object_get(rootJ, "quantChord")));  // (lot 0812H, modules)
 		quantMix_.store(json_is_true(json_object_get(rootJ, "quantMix")));  // (lot1512 liste)
+		{  // (lot 1212 jointures) VCA GROUPS: absent = none, 0 dB
+			vca::Groups v;
+			json_t* vj = json_object_get(rootJ, "vcaGroups");
+			for (int c = 0; c < vca::kChannels; c++) {
+				json_t* x = vj ? json_array_get(json_object_get(vj, "of"), c) : nullptr;
+				v.of[c] = static_cast<uint8_t>(x ? math::clamp(static_cast<int>(json_integer_value(x)), 0, vca::kGroups) : 0);
+			}
+			for (int g = 0; g < vca::kGroups; g++) {
+				json_t* x = vj ? json_array_get(json_object_get(vj, "db"), g) : nullptr;
+				v.setDb(g, x ? static_cast<float>(json_number_value(x)) : 0.f);
+			}
+			vca_ = v;
+		}
 		{  // (corr console, A16) the group buses (absent: they do nothing) and their rack scenes
 			auto readGroups = [](json_t* o, float* comp, core::InsertState* ins) {
 				json_t* c = o ? json_object_get(o, "comp") : nullptr;
@@ -14177,19 +14283,6 @@ struct PushCore : Module, VirtualPushHost {
 			}
 		if (!setRecall) {
 			recordFromJson(json_object_get(rootJ, "record"));
-		{  // (lot 1212 jointures) VCA GROUPS: absent = none, 0 dB
-			vca::Groups v;
-			json_t* vj = json_object_get(rootJ, "vcaGroups");
-			for (int c = 0; c < vca::kChannels; c++) {
-				json_t* x = vj ? json_array_get(json_object_get(vj, "of"), c) : nullptr;
-				v.of[c] = static_cast<uint8_t>(x ? math::clamp(static_cast<int>(json_integer_value(x)), 0, vca::kGroups) : 0);
-			}
-			for (int g = 0; g < vca::kGroups; g++) {
-				json_t* x = vj ? json_array_get(json_object_get(vj, "db"), g) : nullptr;
-				v.setDb(g, x ? static_cast<float>(json_number_value(x)) : 0.f);
-			}
-			vca_ = v;
-		}
 			syncFromJson(json_object_get(rootJ, "sync"));
 			xlFromJson(json_object_get(rootJ, "launchXl"));  // (lot 0612) absent: found by its name
 			setsFromJson(json_object_get(rootJ, "sets"));

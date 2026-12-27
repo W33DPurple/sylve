@@ -4,6 +4,8 @@
 #include <functional>
 #include <string>
 
+namespace shell { void cursor(int shape); }  // Shell.hpp
+
 namespace kit {
 using namespace rack;
 using math::Vec;
@@ -78,12 +80,27 @@ struct Btn : widget::OpaqueWidget {
 	NVGcolor tint = hex(kAccent);
 	float size = 14.f;
 	bool bold = false, flat = false, left = false;
-	std::string tip;
+	std::string tip;  // what it does, said while the mouse rests on it
 	bool hover = false;
+	double hoverAt = 0.0;
+	ui::Tooltip* said = nullptr;
 
-	void onEnter(const EnterEvent& e) override { hover = true; }
-	void onLeave(const LeaveEvent& e) override { hover = false; }
+	~Btn() override { hush(); }
+	void hush() {
+		if (!said) return;
+		if (said->parent) said->parent->removeChild(said);
+		delete said;
+		said = nullptr;
+	}
+	void onEnter(const EnterEvent& e) override { hover = true, hoverAt = system::getTime(); }
+	void onLeave(const LeaveEvent& e) override { hover = false, hush(); }
+	void step() override {
+		if (hover && !tip.empty() && !said && system::getTime() > hoverAt + 0.35) APP->scene->addChild(said = new ui::Tooltip), said->text = tip;
+		if (said && (!hover || said->text != tip)) hush();
+		OpaqueWidget::step();
+	}
 	void onButton(const ButtonEvent& e) override {
+		if (e.action == GLFW_PRESS) hush(), hoverAt = 1e18;  // pressed: it has been understood
 		if (e.action == GLFW_PRESS && (!enabled || enabled())) {
 			if (e.button == GLFW_MOUSE_BUTTON_LEFT && action) action();
 			if (e.button == GLFW_MOUSE_BUTTON_RIGHT && right) right();
@@ -135,6 +152,10 @@ struct Fader : widget::OpaqueWidget {
 			if (now - last < 0.3) set(home);
 			last = now;
 		}
+	}
+	void onHover(const HoverEvent& e) override {
+		OpaqueWidget::onHover(e);
+		if (ok()) shell::cursor(vertical ? 1 : 2);
 	}
 	void onDragStart(const DragStartEvent& e) override { grab = get ? get() : 0.f; }
 	void onDragMove(const DragMoveEvent& e) override {

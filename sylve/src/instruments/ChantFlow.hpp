@@ -122,8 +122,16 @@ public:
 		const uint64_t m = core::meter::current().pack();
 		if (ready_ && st == st_ && seed == seed_ && div == div_ && m == meter_ && std::memcmp(set.k, set_.k, sizeof(set.k)) == 0) {
 			c_.k = &k;
+			if (k.scale != scale_ || k.root != root_) {  // (corr3) Core's key moved: the notes of the chords with it
+				scale_ = k.scale;
+				root_ = k.root;
+				for (int d = -32; d < 48; d++)
+					c_.pcs[d + 32] = static_cast<int8_t>(k.pc(k.pitch(d)));
+			}
 			return;
 		}
+		scale_ = k.scale;
+		root_ = k.root;
 		if (div != div_ || m != meter_)
 			forget();
 		ready_ = true;
@@ -412,6 +420,8 @@ private:
 	uint64_t meter_ = 0;
 	uint16_t stable_ = 0;
 	float mean_ = 0.f;
+	const theory::Scale* scale_ = nullptr;  // the key c_.pcs is written in
+	int root_ = 0;
 	int st_ = -1, div_ = 1, sec_ = 16, ring_ = 64;
 	bool ready_ = false;
 };

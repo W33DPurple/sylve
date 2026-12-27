@@ -10,7 +10,7 @@
 
 **6 corps** : WOOD, METAL, GLASS, SKIN, WATER, STRING. **9 sons de départ** : drop, bubble, blop, bip, bell, pluck, cricket, glitch, texture. **11 climats d'usine** : Morning dew, Cave, Tin roof, Night swamp, Greenhouse, Tropical, Under canopy, Bamboo, Min dots, Min wood, Min glass.
 
-**Au départ** : une ROSÉE neuve joue **Morning dew à ENERGY 0,3** dès que Play tourne. Les cerveaux ne tournent qu'avec Play.
+**Au départ** : une ROSÉE neuve est **vide et muette** (l'écran dit `EMPTY`) : Shift + New ou Browse la remplit. Les cerveaux ne tournent qu'avec Play.
 
 ## Les boutons
 
@@ -31,7 +31,9 @@
 | SOURCE 5/6 SON, 6/6 SON+          | Source, Octave, Timbre, ModRat, ModIndx, Symmtry, Order, Osc ; réglages de la source, Filter, Cutoff, Reso                           |
 | FILTRE 1/2                        | LPG Mode (BLOP / PLUCK / OPEN), Decay, Strike, Attack, Hold (Shift = Glide), Tails (Shift = Voices), Timbre, Order                   |
 | FILTRE 2/2                        | Model, Filter (OFF / LP / BP / HP), Cutoff, Reso, Fold, Symm, F.Env de la voix choisie |
-| AMPLI                             | Level, Pan, Velocity, Drive, Body, Drop, Source                                                                                      |
+| AMP 1/3 AMP ENV                   | Attack, Decay, Hold, Tails, LPG Mode, Strike, Level, Velocity                                                                        |
+| AMP 2/3 MIX                       | Level, Pan, Velocity, Drive, Body, Drop, Source                                                                                      |
+| AMP 3/3 DROP+NOISE ENV            | Drop, Rise, DropSz, Noise, NoiseDec, Body, B Decay                                                                                   |
 | FX 1/9                            | Own Echo, Space, Duck, DuckRel, EchoRet, Rvb Ret, `REVERB`, `ECHO`                                                                  |
 | FX 2/9 OWN ECHO, 3/9 OWN VERB     | Zone, EchoTim, EchoFbk, Color, Halo, Ec Ping, Sync, Ec Hold ; Program, RvDecay, Predelay, Rv Tone, Diffusn, Rvb Ret, Rv Bass, Ec>Rv     |
 | FX 4/9, 5/9                       | INSERT, INSERT 2 (les huit voix)                                                                                                     |
@@ -81,7 +83,7 @@ Réglages des cerveaux : STEPS Length, Rate, Dir, Gate, Transp, Spread ; UNCERT 
 
 ## Nouveau du 09/12 (lot 0812F)
 
-- **SLIDE** (étape tenue + encodeur 8) : LOCK fait glisser jusqu'à l'étape suivante les verrous lus en continu (coupure et résonance du filtre de la voix, `REVERB` / `ECHO`) ; pas les réglages lus à la frappe, ni le type de filtre, ni les inserts. ON+LOCK = LOCK (une étape n'a pas de hauteur qui glisse). Pas de glissé en mode RANDOM.
+- **SLIDE** (étape tenue + encodeur 8) : LOCK fait glisser jusqu'à l'étape suivante les verrous lus en continu (coupure et résonance du filtre de la voix, `REVERB` / `ECHO`) ; pas les réglages lus à la frappe, ni le type de filtre, ni les inserts. ON : la note qui sonne encore va à la hauteur de l'étape sans refrapper (d'un coup, ou en glissant avec Glide hors POLY) ; si rien ne sonne, l'étape frappe. Pas de glissé en mode RANDOM.
 - **Fixed Length tenu + New = figer les dés** : ce que les conditions et probabilités ont décidé à la dernière passe est écrit dans les pas (`BAKE: N steps written` ; `BAKE: play it a pass first` ; `BAKE: no dice on this pass`). Une entrée d'Undo. Sur ROSÉE la probabilité compte aussi ; une étape muette est éteinte.
 - **MENTAL et ACIDCORE** : page 3 des styles, pads 4-5. MENTAL : CZ, SYNC, RING, degrés 0-3-7-b2 ; ACIDCORE : CZ, NOISE, RING, rolls, le plus sec.
 - **GEN dans une scène qui ne joue pas** (Session, scène tenue + Shift + New) : ROSÉE écrit ce climat sans le lancer, avec sa cible et ses voix KEPT, son ENERGY gardée.
@@ -94,7 +96,7 @@ Réglages des cerveaux : STEPS Length, Rate, Dir, Gate, Transp, Spread ; UNCERT 
 
 Prérequis : Play en marche.
 
-1. **État de départ.** _Attendu :_ (vieux patch vide) `EMPTY` ; une ROSÉE neuve joue Morning dew doucement.
+1. **État de départ.** _Attendu :_ `EMPTY`, rien ne joue ; Shift + New ou Browse met un climat.
 2. **Climat d'usine.** Browse, F1 `Morning dew`. _Attendu :_ pluie, bulles, cloche, lucioles.
 3. **La météo.** Strip `dew` puis `storm`.
 4. **Autres climats.** `Tin roof`, `Min dots`.
@@ -137,7 +139,7 @@ Prérequis : Play en marche.
 41. **Autre style = autre son.** Pad DUB. _Attendu :_ motifs et sources neufs.
 42. **Conditions.** Étape tenue + COND 1:4. _Attendu :_ elle ne joue qu'une mesure sur quatre.
 43. **Chaîne « ? ».** Scène 1 tenue + Shift + scène 2, scène 3 remplie. _Attendu :_ après 1, la 2 ou la 3.
-44. **ROSÉE neuve.** Ajouter une ROSÉE, Play. _Attendu :_ Morning dew doucement, sans geste.
+44. **ROSÉE neuve.** Ajouter une ROSÉE, Play. _Attendu :_ `EMPTY`, silence ; Shift + New = un climat.
 45. **SLIDE LOCK.** Étape 1 verrou Cutoff bas, étape 2 haut ; étape 1 tenue + encodeur 8 LOCK. _Attendu :_ le filtre glisse de l'une à l'autre.
 46. **Figer les dés.** Étapes à PROB 50 %, une passe, Fixed Length tenu + New. _Attendu :_ `BAKE: N steps written` ; les étapes muettes sont éteintes.
 47. **MENTAL.** ►►, pad 4, à 190 bpm. _Attendu :_ un climat dur, accentué, au niveau de HARDTEK.
@@ -148,10 +150,10 @@ Prérequis : Play en marche.
 
 ## Pièges
 
-- Le mute par la rangée du bas est immédiat ; celui de Track attend la mesure.
-- Record = CATCH, pas un enregistrement des pads ; Quantize ne fait rien.
+- Les deux mutes (rangée du bas et Track) attendent la mesure.
+- Record = CATCH, pas un enregistrement des pads ; Quantize met le Grid de la voix à 100 %, encore = le Grid d'avant, Shift = les huit voix.
 - Shift + New sur le même style garde le son : pour changer de son, autre style ou `Target` SOUND.
-- Une scène rangée à la main prend le nom du climat d'usine de sa place, suivi de `*`.
+- Une scène rangée à la main prend le nom de ce qui joue (7 lettres), suivi de `*`.
 - EXT reste muette sans son extérieur.
 - Delay, Dist, Hyper de LYRA ne se verrouillent pas et ne se modulent pas.
 - Après un GEN, la petite correction de niveau (vers 12 s) se fait lentement (1,5 dB au plus, sur 8 s).

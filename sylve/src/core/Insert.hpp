@@ -140,6 +140,7 @@
 #include "../machines/insert/x2512/X2512.hpp"  // (lot 2512) STRETCH, WEARLOOP, MEMDRIFT, TARECHO, DUOSHIFT, BIASTUBE
 #include "../machines/insert/x2512b/X2512b.hpp"  // (lot 2512b) NONLIN, ROOM 250, GRISTLE, RES EQ, CODEC, PLL
 #include "../machines/insert/x2512c/X2512c.hpp"  // (lot 2512c) CHAINSAW .. FORMANT
+#include "../machines/insert/x2612/X2612.hpp"  // (lot 6, effets) FLIPDYN .. BITSEQ
 #include "../machines/insert/x0812h/Guitar.hpp"  // (2026-12-09, lot 0812H entree) GTR AMP, GTR CAB, GTR GATE
 
 #include <atomic>
@@ -205,6 +206,8 @@ enum InsertFx : uint8_t {
 	IFX_NONLIN, IFX_ROOM250, IFX_GRISTLE, IFX_RESEQ, IFX_CODEC, IFX_PLL,
 	// (lot 2512c, machines/insert/x2512c/)
 	IFX_CHAINSAW, IFX_UNSTABLE, IFX_VARICLK, IFX_HOSE, IFX_HAMMER, IFX_SUBWOOF, IFX_DISPERSE, IFX_SPECDLY, IFX_FLYBY, IFX_TIMEBEND, IFX_FORMANT,
+	// (lot 6, effets, machines/insert/x2612/)
+	IFX_FLIPDYN, IFX_LASTBAR, IFX_TENSION, IFX_REEL, IFX_SWEEPSYN, IFX_TRIECHO, IFX_DIVE, IFX_BITSEQ,
 	IFX_COUNT
 };
 static_assert(IFX_PULTEC - IFX_SMILE == insv2::kV2Fx, "the v2 inserts: one entry each");
@@ -217,7 +220,8 @@ static_assert(IFX_XONE - IFX_ERBE == ins24::kX24Fx, "(lot 2412) the inserts of t
 static_assert(IFX_STRETCH - IFX_XONE == ins25::kX25Fx, "(lot 2412) the six of x2412b: one entry each");
 static_assert(IFX_NONLIN - IFX_STRETCH == ins26::kX26Fx, "(lot 2512) the six of x2512: one entry each");
 static_assert(IFX_CHAINSAW - IFX_NONLIN == ins27::kX27Fx, "(lot 2512b) the six of x2512b: one entry each");
-static_assert(IFX_COUNT - IFX_CHAINSAW == ins28::kX28Fx, "(lot 2512c) the eleven of x2512c: one entry each");
+static_assert(IFX_FLIPDYN - IFX_CHAINSAW == ins28::kX28Fx, "(lot 2512c) the eleven of x2512c: one entry each");
+static_assert(IFX_COUNT - IFX_FLIPDYN == ins29::kX29Fx, "(lot 6, effets) the eight of x2612: one entry each");
 enum InsertFamily : uint8_t { IFAM_NONE, IFAM_MODFX, IFAM_CLASSIC, IFAM_DRIVE, IFAM_ECHO, IFAM_FILTER, IFAM_RHYTHM, IFAM_LOFI, IFAM_SPACE, IFAM_DYN, IFAM_DOWNTEMPO,
                               IFAM_VOICE, IFAM_ROTARY, IFAM_DESIGN, IFAM_MOTION, IFAM_PITCH, IFAM_MIXTOOLS, IFAM_TAPEAMP, IFAM_DELAYS,
                               IFAM_FUZZGATE, IFAM_GLITCH, IFAM_CLIP, IFAM_REVERB, IFAM_SCREAM, IFAM_GUITAR, IFAM_COUNT };
@@ -612,6 +616,7 @@ constexpr InsertSpec kInsertSpecs[IFX_COUNT] = {
 	// --- (lot 2512b, machines/insert/x2512b/X2512b.hpp) ---
 	X2512B_INSERT_SPECS,
 	X2512C_INSERT_SPECS,
+	X2612_INSERT_SPECS,
 };
 /// (2026-11-17, Dekel) A big engine made on the UI thread the first time it is
 /// wanted, handed to the audio thread through `ready`, kept until the insert
@@ -690,7 +695,7 @@ constexpr uint8_t insertShelfOf(int f) {
 		case IFX_NONE: return ISH_NONE;
 		case IFX_VIBE: case IFX_DIM: case IFX_P90: case IFX_JUNO: case IFX_ENSEMBLE: case IFX_LESLIE: case IFX_TREMOLO: case IFX_FLANGER: case IFX_PHASER: case IFX_ADT: case IFX_GRISTLE: case IFX_FLYBY:
 			return ISH_MOD;
-		case IFX_MEMORY: case IFX_DM2: case IFX_RE201: case IFX_SYNCDLY: case IFX_GRAINDLY: case IFX_ECHOREC: case IFX_EP3: case IFX_DUB: case IFX_REVDLY: case IFX_ECHOPHN: case IFX_MEMDRIFT: case IFX_TARECHO: case IFX_VARICLK: case IFX_HOSE: case IFX_SPECDLY:
+		case IFX_MEMORY: case IFX_DM2: case IFX_RE201: case IFX_SYNCDLY: case IFX_GRAINDLY: case IFX_ECHOREC: case IFX_EP3: case IFX_DUB: case IFX_REVDLY: case IFX_ECHOPHN: case IFX_MEMDRIFT: case IFX_TARECHO: case IFX_VARICLK: case IFX_HOSE: case IFX_SPECDLY: case IFX_LASTBAR: case IFX_TRIECHO:
 			return ISH_DELAY;
 		case IFX_SPRING: case IFX_CONV: case IFX_PLATE: case IFX_LEX224: case IFX_GATEDREV: case IFX_RAIN: case IFX_GRAMPIAN: case IFX_SHIMMER: case IFX_ERBE: case IFX_SPACEST: case IFX_BLACKHL: case IFX_NONLIN: case IFX_ROOM250:
 			return ISH_REVERB;
@@ -698,17 +703,17 @@ constexpr uint8_t insertShelfOf(int f) {
 			return ISH_DRIVE;
 		case IFX_TAPE: case IFX_AMP: case IFX_GTRAMP: case IFX_GTRCAB: case IFX_GTRGATE: case IFX_GENLOSS:
 			return ISH_AMP;
-		case IFX_FILTER: case IFX_FPLUS: case IFX_DJ: case IFX_WAH: case IFX_VOWEL: case IFX_COMB: case IFX_SMILE: case IFX_MURF: case IFX_SHERMAN: case IFX_MORPH: case IFX_XONE: case IFX_DISPERSE:
+		case IFX_FILTER: case IFX_FPLUS: case IFX_DJ: case IFX_WAH: case IFX_VOWEL: case IFX_COMB: case IFX_SMILE: case IFX_MURF: case IFX_SHERMAN: case IFX_MORPH: case IFX_XONE: case IFX_DISPERSE: case IFX_SWEEPSYN:
 			return ISH_FILTER;
-		case IFX_GATE: case IFX_PUMP: case IFX_REPEAT: case IFX_BOUNCE: case IFX_REVERSE: case IFX_SHUFFLE: case IFX_GLITCH: case IFX_MICROLP: case IFX_WEARLOOP: case IFX_TIMEBEND:
+		case IFX_GATE: case IFX_PUMP: case IFX_REPEAT: case IFX_BOUNCE: case IFX_REVERSE: case IFX_SHUFFLE: case IFX_GLITCH: case IFX_MICROLP: case IFX_WEARLOOP: case IFX_TIMEBEND: case IFX_REEL:
 			return ISH_RHYTHM;
-		case IFX_CRUSH: case IFX_RING: case IFX_SHIFT: case IFX_VINYL: case IFX_RADIO: case IFX_BODE: case IFX_BISCUIT: case IFX_CODEC:
+		case IFX_CRUSH: case IFX_RING: case IFX_SHIFT: case IFX_VINYL: case IFX_RADIO: case IFX_BODE: case IFX_BISCUIT: case IFX_CODEC: case IFX_BITSEQ:
 			return ISH_LOFI;
-		case IFX_COMP: case IFX_LIMIT: case IFX_TRANSIENT: case IFX_MULTIBAND: case IFX_HARDGATE: case IFX_LA2A: case IFX_N2254: case IFX_1176: case IFX_670: case IFX_SPLIT: case IFX_DEESS: case IFX_HAMMER:
+		case IFX_COMP: case IFX_LIMIT: case IFX_TRANSIENT: case IFX_MULTIBAND: case IFX_HARDGATE: case IFX_LA2A: case IFX_N2254: case IFX_1176: case IFX_670: case IFX_SPLIT: case IFX_DEESS: case IFX_HAMMER: case IFX_FLIPDYN:
 			return ISH_DYN;
 		case IFX_EQ: case IFX_API550: case IFX_PULTEC: case IFX_DYNEQ: case IFX_WIDTH: case IFX_EXCITER: case IFX_RESEQ: case IFX_SUBWOOF:
 			return ISH_TONE;
-		case IFX_GROWL: case IFX_VOCODER: case IFX_SPECTRAL: case IFX_KEYRES: case IFX_GRAINS: case IFX_PITCH: case IFX_LARSEN: case IFX_PANHARM: case IFX_MIST: case IFX_STRETCH: case IFX_DUOSHIFT: case IFX_FORMANT:
+		case IFX_GROWL: case IFX_VOCODER: case IFX_SPECTRAL: case IFX_KEYRES: case IFX_GRAINS: case IFX_PITCH: case IFX_LARSEN: case IFX_PANHARM: case IFX_MIST: case IFX_STRETCH: case IFX_DUOSHIFT: case IFX_FORMANT: case IFX_TENSION: case IFX_DIVE:
 			return ISH_DESIGN;
 		default: return families::NO_FAMILY;
 	}
@@ -775,7 +780,7 @@ struct InsertState {
 	uint8_t fx2 = IFX_NONE;  // (was a spare byte: no padding, the layout of before)
 	float mix = 1.f;
 	uint8_t edit = 0;
-	uint8_t spare[3] = {0, 0, 0};
+	uint8_t spare[3] = {0, 0, 0};  // [0] SLIDE OFF, [1] the scale of the models, [2] ROSEE's marks of GEN (not saved)
 	float mix2 = 1.f;
 	float p[IFX_COUNT][kInsertParams];
 	// (2026-11-23, lot v3 couches) The LAYERS of a FORET track (machines/foret/
@@ -797,6 +802,8 @@ struct InsertState {
 	/// once (1 sample), not glided over 10 ms (25 ms for a cut-off). spare[0]
 	/// (compared, copied, no change of layout); saved "slide=OFF".
 	bool slideOff() const { return spare[0] != 0; }
+	/// spare[2] (compared, copied): what a GEN put itself (ROSEE's, Gen.hpp): bits 0 and 2
+	/// slot A, 1 and 3 slot B. Written "gen=" when set; the effect turned by hand: cleared.
 	/// (lot2012 restes) FILTER+'s MODEL on the scale of before (17 models) for the
 	/// locks, lanes, macros of this insert: a line of before that holds FILTER+
 	/// (chosen, or a setting of it moved) and no "fpw" key. 0 (a new insert, a
@@ -901,6 +908,8 @@ struct InsertState {
 				put(" lay%d=%.5f", i, lay[i]);
 		if (slideOff())  // (corr2 console, A12) only when set (a patch of before: the glide)
 			put(" slide=OFF");
+		if (spare[2])
+			put(" gen=%d", spare[2]);
 		// (FIX2) the effect chosen first: a short room loses the others, never it
 		// ((v2) then B's)
 		for (int pass = 0; pass < 2; pass++) {
@@ -965,6 +974,8 @@ struct InsertState {
 			}
 			else if (!std::strcmp(tok, "slide"))  // (corr2 console, A12)
 				spare[0] = !std::strcmp(v, "OFF") ? 1 : 0;
+			else if (!std::strcmp(tok, "gen"))
+				spare[2] = static_cast<uint8_t>(std::atoi(v) & 15);
 			else if (!std::strcmp(tok, "fpw"))  // (lot2012 restes)
 				wide = std::atoi(v);
 			else if (!std::strcmp(tok, "bandOct")) {
@@ -1030,6 +1041,8 @@ inline void insertValueText(int f, int k, float v, char* out, size_t size) {
 		return;  // (lot 2512b) a time, Hz, dB
 	else if (f >= IFX_CHAINSAW && f < IFX_CHAINSAW + ins28::kX28Fx && ins28::valueText(f - IFX_CHAINSAW, k, v, out, size))
 		return;  // (lot 2512b) a time, Hz, dB
+	else if (f >= IFX_FLIPDYN && f < IFX_FLIPDYN + ins29::kX29Fx && ins29::valueText(f - IFX_FLIPDYN, k, v, out, size))
+		return;  // (lot 6, effets)
 	else if (q.labels == kInsertBipolar)
 		std::snprintf(out, size, "%+d%%", static_cast<int>(std::lround((2.f * v - 1.f) * 100.f)));
 	else
@@ -1045,6 +1058,7 @@ inline void insertValueText(int f, int k, float v, char* out, size_t size) {
 // encoder 3 = SLOT. Nothing in B (every patch of before): the pages as they were.
 constexpr int kInsertNothing = -100;
 constexpr int kInsertSlotAB = -4;  // (v2) the slot shown, A / B
+constexpr int kInsertBandB = -5;   // the panel's: slot B's BAND, its place on band::walkOf (insertSet() alone)
 /// What encoder `enc` of sub-page `sub` turns: -3 the effect, -2 MIX, -1
 /// POSITION, -4 SLOT (v2), 0..7 a setting of the effect, kInsertNothing none.
 /// `positioned` false (2026-11-02, FORET's track inserts: one place, after
@@ -1072,12 +1086,26 @@ inline int insertStep(int f, int d) {
 	int i = w.at[f >= 0 && f < IFX_COUNT ? f : 0] + (d > 0 ? 1 : -1);
 	return i < 0 || i >= IFX_COUNT ? f : w.order[i];
 }
+/// Slot B's BAND to place `w` of its walk. True when it moved.
+inline bool insertBandTo(InsertState& s, int w) {
+	const int was = band::walkOf(s.bandMode(), s.bandHz, s.bandOct);
+	w = w < 0 ? 0 : (w >= band::kWalk ? band::kWalk - 1 : w);
+	if (w == was)
+		return false;
+	int m = band::B_ALL;
+	band::fromWalk(w, m, s.bandHz, s.bandOct);
+	s.band = static_cast<float>(m);
+	return true;
+}
 /// Turns encoder `enc` of sub-page `sub` (0 INSERT, 1 INSERT 2): the law of
 /// every encoder (2 % of the travel a step, Shift a tenth; a list or a
 /// switch one position a turn event; the effect with Shift: a family a turn
 /// event; (v2) POSITION with Shift: the SLOT). True when something moved. The machine
 /// keeps its Undo before (insertSlotOf() != kInsertNothing: it does something).
-inline bool insertTurn(InsertState& s, int sub, int enc, int delta, bool fine, bool positioned = true) {
+/// With no POSITION (encoder 3 = the SLOT), Shift + encoder 3 turns what POSITION's
+/// ends and slot B's encoder 3 give elsewhere: A shown, SLIDE of its step locks
+/// (`slides` false: none there, the SLOT as without Shift); B shown, its BAND.
+inline bool insertTurn(InsertState& s, int sub, int enc, int delta, bool fine, bool positioned = true, bool slides = true) {
 	int slot = insertSlotOf(s, sub, enc, positioned);
 	if (slot == kInsertNothing || delta == 0)
 		return false;
@@ -1088,6 +1116,16 @@ inline bool insertTurn(InsertState& s, int sub, int enc, int delta, bool fine, b
 		if (f == fx)
 			return false;
 		fx = static_cast<uint8_t>(f);
+		s.spare[2] &= static_cast<uint8_t>(s.edit ? ~10 : ~5);
+		return true;
+	}
+	if (slot == kInsertSlotAB && fine && s.edit)
+		return insertBandTo(s, band::walkOf(s.bandMode(), s.bandHz, s.bandOct) + d);
+	if (slot == kInsertSlotAB && fine && slides) {
+		const uint8_t cut = d > 0 ? 1 : 0;
+		if (cut == s.spare[0])
+			return false;
+		s.spare[0] = cut;
 		return true;
 	}
 	if (slot == kInsertSlotAB || (slot == -1 && fine)) {
@@ -1097,17 +1135,8 @@ inline bool insertTurn(InsertState& s, int sub, int enc, int delta, bool fine, b
 		s.edit = e;
 		return true;
 	}
-	if (slot == -1 && s.edit) {  // (corr console, A6) slot B shown: encoder 3 = its BAND
-		int w = band::walkOf(s.bandMode(), s.bandHz, s.bandOct), was = w;
-		w += d;
-		w = w < 0 ? 0 : (w >= band::kWalk ? band::kWalk - 1 : w);
-		if (w == was)
-			return false;
-		int m = band::B_ALL;
-		band::fromWalk(w, m, s.bandHz, s.bandOct);
-		s.band = static_cast<float>(m);
-		return true;
-	}
+	if (slot == -1 && s.edit)  // (corr console, A6) slot B shown: encoder 3 = its BAND
+		return insertBandTo(s, band::walkOf(s.bandMode(), s.bandHz, s.bandOct) + d);
 	if (slot == -1) {
 		// (corr2 console, A12) POSITION walks PRE cut, PRE, POST, POST cut: "cut" =
 		// SLIDE OFF of the step locks (past the ends of PRE / POST, as before between them).
@@ -1161,14 +1190,17 @@ inline void insertColumn(const InsertState& s, int sub, int enc, char* name, siz
 	}
 	else if (slot == -1) {
 		n = "POSITION";
-		if (chain)
-			std::snprintf(value, vs, "%s %c%s", s.pos == INS_POST ? "POST" : "PRE", s.edit ? 'B' : 'A', s.slideOff() ? " cut" : "");
+		if (chain && !s.slideOff())  // (eight letters: "POST A cut" lost its end; encoders 1 and 2 say A)
+			std::snprintf(value, vs, "%s %c", s.pos == INS_POST ? "POST" : "PRE", s.edit ? 'B' : 'A');
 		else
 			std::snprintf(value, vs, "%s%s", s.pos == INS_POST ? "POST" : "PRE", s.slideOff() ? " cut" : "");  // (corr2 console, A12)
 	}
 	else if (slot == kInsertSlotAB) {
-		n = "SLOT";
-		std::snprintf(value, vs, "%s", s.edit ? "B" : (s.fx2 != IFX_NONE ? "A (+B)" : "A"));
+		n = s.edit && s.bandMode() != band::B_ALL ? "SLOT B" : "SLOT";
+		if (s.edit && s.bandMode() != band::B_ALL)
+			band::text(s.bandMode(), s.bandHz, s.bandOct, value, vs);
+		else
+			std::snprintf(value, vs, "%s", s.edit ? "B" : s.slideOff() ? "A cut" : (s.fx2 != IFX_NONE ? "A (+B)" : "A"));
 	}
 	else if (slot >= 0) {
 		n = sp.p[slot].name;
@@ -1213,8 +1245,17 @@ inline void insertDraw(Canvas& c, const InsertState& s, int sub, bool positioned
 /// The name of what encoder `enc` of sub-page `sub` shows (a message, the Undo).
 inline const char* insertNameOf(const InsertState& s, int sub, int enc, bool positioned = true) {
 	int slot = insertSlotOf(s, sub, enc, positioned);
-	return slot == -3 ? (s.edit ? "INSERT B" : "INSERT") : slot == -2 ? "MIX" : slot == -1 ? "POSITION" : slot == kInsertSlotAB ? "SLOT" :
+	return slot == -3 ? (s.edit ? "INSERT B" : "INSERT") : slot == -2 ? "MIX" : slot == -1 ? (s.edit ? "BAND B" : "POSITION") : slot == kInsertSlotAB ? "SLOT" :
 	       slot >= 0 ? insertSpec(s.editFx()).p[slot].name : "";
+}
+/// What Shift + encoder 3 has just set where there is no POSITION, for a message.
+inline void insertSlotText(const InsertState& s, char* out, size_t size) {
+	char b[16];
+	band::text(s.bandMode(), s.bandHz, s.bandOct, b, sizeof(b));
+	if (s.edit)
+		std::snprintf(out, size, "SLOT B   BAND %s", b);
+	else
+		std::snprintf(out, size, "SLOT A   step locks %s", s.slideOff() ? "CUT (no slide)" : "SLIDE");
 }
 /// "INSERT: Vibe (Uni-Vibe)", for a message; (v2) "INSERT: CLIP > RAT" with B.
 inline void insertSayText(const InsertState& s, char* out, size_t size) {
@@ -1251,6 +1292,8 @@ inline bool insertSet(InsertState& s, int slot, float v) {
 		s.pos = p;
 		return true;
 	}
+	if (slot == kInsertBandB)
+		return insertBandTo(s, static_cast<int>(std::lround(std::max(0.f, std::min(v, static_cast<float>(band::kWalk))))));
 	if (slot == kInsertSlotAB) {
 		uint8_t e = v >= 0.5f ? 1 : 0;
 		if (e == s.edit)
@@ -1275,6 +1318,8 @@ struct InsertShown {
 	std::atomic<float> p[kInsertParams];  // (v2) the settings of the slot shown
 	std::atomic<int> fx2{IFX_NONE}, edit{0};  // (v2) SLOT B
 	std::atomic<float> mix2{1.f};
+	std::atomic<float> band{0.f}, bandHz{1000.f}, bandOct{2.f};  // slot B's BAND
+	std::atomic<int> cut{0};                                     // SLIDE OFF
 	InsertShown() {
 		for (auto& x : p)
 			x.store(0.f, std::memory_order_relaxed);
@@ -1286,6 +1331,10 @@ struct InsertShown {
 		fx2.store(s.fx2, std::memory_order_relaxed);
 		edit.store(s.edit, std::memory_order_relaxed);
 		mix2.store(s.mix2, std::memory_order_relaxed);
+		band.store(s.band, std::memory_order_relaxed);
+		bandHz.store(s.bandHz, std::memory_order_relaxed);
+		bandOct.store(s.bandOct, std::memory_order_relaxed);
+		cut.store(s.spare[0], std::memory_order_relaxed);
 		int e = s.editFx() < IFX_COUNT ? s.editFx() : IFX_NONE;
 		for (int k = 0; k < kInsertParams; k++)
 			p[k].store(s.p[e][k], std::memory_order_relaxed);
@@ -1302,6 +1351,10 @@ struct InsertShown {
 		s.pos = pos.load(std::memory_order_relaxed) == INS_POST ? INS_POST : INS_PRE;
 		s.mix = mix.load(std::memory_order_relaxed);
 		s.mix2 = mix2.load(std::memory_order_relaxed);
+		s.band = band.load(std::memory_order_relaxed);
+		s.bandHz = bandHz.load(std::memory_order_relaxed);
+		s.bandOct = bandOct.load(std::memory_order_relaxed);
+		s.spare[0] = cut.load(std::memory_order_relaxed) ? 1 : 0;
 		for (int k = 0; k < kInsertParams; k++)
 			s.p[s.editFx()][k] = p[k].load(std::memory_order_relaxed);
 		return s;
@@ -1351,6 +1404,8 @@ inline float insertAllow(int f) {
 				return ins27::allow(f - IFX_NONLIN);
 			if (f >= IFX_CHAINSAW && f < IFX_CHAINSAW + ins28::kX28Fx)  // (lot 2512c)
 				return ins28::allow(f - IFX_CHAINSAW);
+			if (f >= IFX_FLIPDYN && f < IFX_FLIPDYN + ins29::kX29Fx)  // (lot 6, effets)
+				return ins29::allow(f - IFX_FLIPDYN);
 			return 2.f;  // +6 dB (an effect added later too)
 	}
 }
@@ -1407,6 +1462,8 @@ inline float insertIdleSeconds(int f) {
 				return ins27::idleSeconds(f - IFX_NONLIN);
 			if (f >= IFX_CHAINSAW && f < IFX_CHAINSAW + ins28::kX28Fx)  // (lot 2512c)
 				return ins28::idleSeconds(f - IFX_CHAINSAW);
+			if (f >= IFX_FLIPDYN && f < IFX_FLIPDYN + ins29::kX29Fx)  // (lot 6, effets)
+				return ins29::idleSeconds(f - IFX_FLIPDYN);
 			return 0.05f;
 	}
 }
@@ -1550,6 +1607,8 @@ struct Insert {
 	static int x27Place(int f) { return f >= IFX_NONLIN && f < IFX_NONLIN + ins27::kX27Fx ? f - IFX_NONLIN : -1; }
 	ins28::InsertFx x28;  // (lot 2512c) CHAINSAW .. FORMANT, the same way
 	static int x28Place(int f) { return f >= IFX_CHAINSAW && f < IFX_CHAINSAW + ins28::kX28Fx ? f - IFX_CHAINSAW : -1; }
+	ins29::InsertFx x29;  // (lot 6, effets) FLIPDYN .. BITSEQ, the same way
+	static int x29Place(int f) { return f >= IFX_FLIPDYN && f < IFX_FLIPDYN + ins29::kX29Fx ? f - IFX_FLIPDYN : -1; }
 	// (2026-11-23, lot v2 moteurs) SLOT B: a second insert of its own (every
 	// engine again), made on the UI thread the first time B is chosen (about
 	// 100 kB and what its effect needs), kept until the insert goes. It plays
@@ -1686,6 +1745,7 @@ struct Insert {
 		x26.serviceUi(x26Place(s.fx), x26Place(a), srShared.load(std::memory_order_relaxed));
 		x27.serviceUi(x27Place(s.fx), x27Place(a), srShared.load(std::memory_order_relaxed));
 		x28.serviceUi(x28Place(s.fx), x28Place(a), srShared.load(std::memory_order_relaxed));
+		x29.serviceUi(x29Place(s.fx), x29Place(a), srShared.load(std::memory_order_relaxed));
 		// (v2) SLOT B: its insert, then what its effect needs (its own serviceUi).
 		if (!chainReady.load(std::memory_order_acquire) && (s.fx2 != IFX_NONE || chainWanted.load(std::memory_order_relaxed))) {
 			Insert* c = new Insert;
@@ -1742,6 +1802,8 @@ struct Insert {
 			return x27.ready(x27Place(f));
 		if (x28Place(f) >= 0)
 			return x28.ready(x28Place(f));
+		if (x29Place(f) >= 0)
+			return x29.ready(x29Place(f));
 		if (insertNeedsBig(f)) {
 			if (!big)
 				big = bigReady.load(std::memory_order_acquire);
@@ -1803,6 +1865,7 @@ struct Insert {
 		x26.setSampleRate(sr);
 		x27.setSampleRate(sr);
 		x28.setSampleRate(sr);
+		x29.setSampleRate(sr);
 		if (Insert* c = chainReady.load(std::memory_order_acquire))
 			c->setSampleRate(sr);  // (v2) SLOT B (not on the audio thread: where the machine sets its rate)
 		fadeStep = 1.f / (0.005f * sr);
@@ -1880,6 +1943,10 @@ struct Insert {
 		if (x28Place(f) >= 0) {  // (lot 2512c) FORMANT: its frame; the half bands of two
 			x28.reset(x28Place(f));
 			dryLag = std::min(x28.latency(x28Place(f)), kDryMax - 1);
+		}
+		if (x29Place(f) >= 0) {  // (lot 6, effets) FLIPDYN: it looks 2 ms ahead
+			x29.reset(x29Place(f));
+			dryLag = std::min(x29.latency(x29Place(f)), kDryMax - 1);
 		}
 		if (x25Place(f) >= 0) {  // (lot 2412) GENLOSS: its head's delay
 			x25.reset(x25Place(f));
@@ -2003,11 +2070,12 @@ struct Insert {
 	/// sound under MIX goes on). Audio thread, any number of times; nothing
 	/// with no effect. The machines call it where they stop their own effects.
 	bool flushing = false;
-	void flush() {
-		if (cur != IFX_NONE)
+	/// `stop`: the first Stop, that LAST BAR's HOLD goes over (Stop again empties it).
+	void flush(bool stop = false) {
+		if (cur != IFX_NONE && !(stop && x29.holds(x29Place(cur))))
 			flushing = true;
 		if (chain)
-			chain->flush();  // (v2)
+			chain->flush(stop);  // (v2)
 	}
 
 	// --- (v2) SLOT B ------------------------------------------------------------------------
@@ -2019,30 +2087,33 @@ struct Insert {
 			chainWanted.store(true, std::memory_order_relaxed);
 		return chain != nullptr;
 	}
-	/// B sounds (or fades out).
-	bool chainLive() const { return s.fx2 != IFX_NONE || (chain && chain->cur != IFX_NONE); }
+	/// B sounds (or fades out, or the split of its BAND closes after it).
+	bool chainLive() const { return s.fx2 != IFX_NONE || (chain && (chain->cur != IFX_NONE || bandSplit.modeNow != band::B_ALL)); }
 	/// B's insert told what s says: its effect (none while the chain moves to
 	/// the other position: out, moved, back in), its MIX, its settings.
 	void chainSync() {
 		uint8_t want = s.fx2;
 		if (s.pos != chainPos) {
 			want = IFX_NONE;
-			if (chain->cur == IFX_NONE)
+			if (chain->cur == IFX_NONE && bandSplit.modeNow == band::B_ALL)
 				chainPos = s.pos;
 		}
 		chain->s.fx = want;
 		chain->s.pos = INS_PRE;
 		chain->s.mix = s.mix2;
 		chain->s.spare[0] = s.spare[0];  // (corr2 console, A12) B's locks as A's
+		chain->lockedA = lockedB;
 		if (want != IFX_NONE)
 			std::memcpy(chain->s.p[want], s.p[want], sizeof(s.p[want]));
 	}
 	/// One sample of B where it sits (`at` PRE or POST), its fades moved by post().
 	void chainApply(float& l, float& r, int at, bool mono = false) {
-		if (chain && chainPos == at && chain->cur != IFX_NONE) {
+		if (chain && chainPos == at && (chain->cur != IFX_NONE || bandSplit.modeNow != band::B_ALL)) {
 			// (corr console, A6) BAND: only its band through B, the rest round it
-			// (as late as B's latency), summed again. ALL: as before.
-			int bm = s.bandMode();
+			// (as late as B's latency), summed again. ALL: as before. B gone: the
+			// split closes over its 10 ms (its two halves are not the sound as it came).
+			const bool there = chain->cur != IFX_NONE;
+			int bm = there ? s.bandMode() : static_cast<int>(band::B_ALL);
 			if (bandSplit.idle(bm)) {
 				chain->apply(l, r, mono);
 				return;
@@ -2051,7 +2122,8 @@ struct Insert {
 				bandSplit.setSampleRate(sr);
 			float x[2] = {l, r}, in[2], rest[2];
 			bandSplit.process(bm, s.bandHz, s.bandOct, x, in, rest);
-			chain->apply(in[0], in[1], mono);
+			if (there)
+				chain->apply(in[0], in[1], mono);
 			int lag = chain->dryLag;
 			if (bandLag < 0)
 				bandLag = lag;
@@ -2116,7 +2188,7 @@ struct Insert {
 	/// True: pre() changes the sound now (a machine that feeds its own effects
 	/// from elsewhere takes the insert's sound only then).
 	bool preActive() const {
-		return (cur != IFX_NONE && curPos == INS_PRE) || (chain && chainPos == INS_PRE && chain->cur != IFX_NONE);
+		return (cur != IFX_NONE && curPos == INS_PRE) || (chain && chainPos == INS_PRE && (chain->cur != IFX_NONE || bandSplit.modeNow != band::B_ALL));
 	}
 
 	// --- audio ---------------------------------------------------------------------------
@@ -2145,6 +2217,7 @@ struct Insert {
 		bool b = chainLive();
 		if (cur == IFX_NONE && s.fx == IFX_NONE && !b) {
 			playedMask = 0;  // (2026-11-13)
+			lockedA = lockedB = false;
 			return;
 		}
 		advance();
@@ -2156,6 +2229,7 @@ struct Insert {
 			apply(l, r);
 		chainApply(l, r, INS_POST);  // (v2)
 		playedMask = 0;  // (2026-11-13) the MOD and the locks: this sample only
+		lockedA = lockedB = false;
 	}
 	/// Where the machine's own effects start, on a mono sound: what the insert
 	/// gives on its two sides (a stereo effect, a Dimension D, widens it). The
@@ -2463,6 +2537,10 @@ struct Insert {
 	int smLeft[kInsertParams] = {};
 	int smFx = -1, smTick = 0;
 	bool smoothDry = false;
+	/// A step's locks lent straight into s.p for this sample (FORET, GRAINE: not
+	/// through play()), of slot A, of slot B; post() clears them.
+	bool lockedA = false, lockedB = false;
+	bool cutBefore = false;  // the sample before played a lock with SLIDE OFF
 	// A resonant cut-off swept in 10 ms sings: the settings that move a filter
 	// (CUTOFF, FREQ, FILTER, ENV) glide over 25 ms (not DJ FILTER: LP to HP
 	// through its middle, shorter is cleaner).
@@ -2653,7 +2731,10 @@ struct Insert {
 			ql[lk] = std::max(q[lk], insertLevelFloor(f));  // untouched above the floor
 			q = ql;
 		}
-		smoothDry = s.slideOff() && playedMask && playedFx == f;  // (corr2 console, A12) SLIDE OFF: the locks at once
+		// (corr2 console, A12) SLIDE OFF: the locks at once, and the way back from the last one too.
+		const bool cut = s.slideOff() && (lockedA || (playedMask && playedFx == f));
+		smoothDry = cut || cutBefore;
+		cutBefore = cut;
 		q = smooth(f, q);  // (corr console, A3) a jump of a setting glides
 		q = stepDip(f, q);  // (corr2 console, A4) a stepped setting: a dip of 3 ms
 		switch (f) {
@@ -3079,6 +3160,15 @@ struct Insert {
 					c.mood = t.mood.load(std::memory_order_relaxed);
 					x28.process(x28Place(f), l, r, q, mono, c);
 				}
+				else if (x29Place(f) >= 0) {  // (lot 6, effets) Core's clock and key
+					sons4::Ctx c;
+					c.beats = h.clock.beats;
+					c.bpm = h.clock.bpm;
+					c.root = t.root.load(std::memory_order_relaxed);
+					c.mood = t.mood.load(std::memory_order_relaxed);
+					c.running = t.running.load(std::memory_order_relaxed);
+					x29.process(x29Place(f), l, r, q, mono, c);
+				}
 				else if (x25Place(f) >= 0) {  // (lot 2412) Core's clock and key
 					sons4::Ctx c;
 					c.beats = h.clock.beats;
@@ -3170,6 +3260,33 @@ struct Insert {
 			s.p[d.fx][k] = d.p[k];
 		diceState.store(0, std::memory_order_release);
 	}
+	/// Right after takeAsk(): it is a DICE, its settings to lay on even when it drew the effect already
+	/// there; diceNow(): laid at once, before the machine lends the MIX to a lock or a jack.
+	bool diced() const { return diceState.load(std::memory_order_relaxed) == 2; }
+	void diceNow() {
+		if (!diced())
+			return;
+		s.fx = diceAsk.fx;
+		diceLand();
+	}
+	/// A DICE taken, laid on a state kept elsewhere (CANOPEE's layer, copied into `s` after).
+	void diceInto(InsertState& t) {
+		const DiceAsk& d = diceAsk;
+		if (d.slot) {
+			t.fx2 = d.fx;
+			t.mix2 = d.mix;
+			t.band = d.band;
+			t.bandHz = d.bandHz;
+			t.bandOct = d.bandOct;
+		}
+		else {
+			t.fx = d.fx;
+			t.mix = d.mix;
+		}
+		for (int k = 0; k < kInsertParams; k++)
+			t.p[d.fx][k] = d.p[k];
+		diceState.store(0, std::memory_order_release);
+	}
 	/// (lot1512 effets) The insert whose INSERT page the Push shows (draw() marks
 	/// it): Core's New with a finger on encoder 1 DICEs it. Cleared when it goes.
 	static std::atomic<const Insert*>& shownLast() {
@@ -3259,7 +3376,10 @@ constexpr const char* kInsertHelp =
     "Res EQ (bands that ring, FEED), Codec (too few bits, packets lost), PLL (an oscillator that chases the note), "
     "Chainsaw (the Swedish wall of distortion), Unstable (a fuzz that sings when you let go; KEY in tune), VariClk (a delay played by its clock, HOLD = a loop at seven speeds), Hose (tubes of air), "
     "Hammer (a compressor from nothing to NUKE), Subwoof (an octave under), Disperse (every frequency at its own time), SpecDly (an echo for each band), Flyby (it goes past, on the tempo), "
-    "TimeBend (the last bar under a hand), Formant (the size of the body, the note kept), Sherman Filterbank, Biscuit (8 bits cut or inverted), Panharmonium (spectral resynthesis), "
+    "TimeBend (the last bar under a hand), Formant (the size of the body, the note kept), "
+    "Flip Dyn (dynamics turned over: loud comes out under quiet), Last Bar (its last bar goes on when the machine falls silent), Tension (one knob: it climbs or sinks for ever), "
+    "Reel (the hand on the reel, back on the beat), SweepSyn (each note starts a filter's sweep), Tri Echo (a note comes back as an arpeggio of the scale), Dive (a pitch bend that lands on the one), "
+    "Bit Seq (a crusher whose clock plays a line), Sherman Filterbank, Biscuit (8 bits cut or inverted), Panharmonium (spectral resynthesis), "
     "each in its family), 2 = MIX, 3 = POSITION (PRE: before the "
     "machine's own echo and reverb; POST: at its output), 4-8 = its main settings; INSERT 2 = all of them. "
     "SLOT B: a second effect right after the first: Shift + encoder 3 (encoder 3 alone where there is no POSITION) "

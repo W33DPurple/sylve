@@ -37,7 +37,12 @@ std::string sampleDocumentsFolder();    // SampleFolders.cpp (2026-11-04, fiabil
 std::string sampleProgramDataFolder();
 }  // namespace foret
 
+#ifdef PUSHRACK_APP
+struct Foret : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(surface_, readKnobs(), writeKnobs(), 0)
+#else
 struct Foret : Instrument {
+#endif
 	enum ParamId {
 		ENUMS(TRACK_PARAM, foret::kTracks * foret::TP_COUNT),
 		MASTER_PARAM,
@@ -1072,17 +1077,26 @@ struct Foret : Instrument {
 		surface_.engine.current = 0;
 		surface_.engine.queued = -1;
 		surface_.engine.switchAt16 = -1;
+		surface_.engine.resting = false;
+		surface_.wakeTo = -1;
+		surface_.coreQueued = false;
 		// (an2212 robot) what startEmpty() leaves: the strip's ENERGY, the scenes' RATE, the roll, the latches
 		surface_.param[foret::P_ENERGY] = foret::paramDefault(foret::P_ENERGY);
 		for (int p = 0; p < foret::kPatterns; p++)
 			surface_.sceneRate[p] = surface_.sceneHandRate[p] = -1;
 		surface_.repeatRate = 4;  // 1/16
-		surface_.repeatLatch = surface_.accentLatch = false;
+		surface_.repeatLatch = surface_.accentLatch = surface_.fillLatch = false;
+		for (int8_t& g : surface_.sceneGrid)
+			g = -1;
+		for (int8_t& g : surface_.sceneMeter)
+			g = -1;
 		surface_.startEmpty();  // Initialize: the empty machine, as a new FORET (2026-11-03)
 		browseSound_ = true;    // (ultime) as a new FORET
 		// (corr 2212) what waited, the anchors, GEN, KICK BASS and AUTO FILL too
 		surface_.genWaiting = surface_.mutWaiting = false;
 		surface_.gen = foret::GenSettings();
+		surface_.gen.seed = rack::random::u32() | 1u;  // its own dice, as a new machine's
+		surface_.gen.mutateSeed = rack::random::u32() | 1u;
 		surface_.genShaped = -1;
 		surface_.anchorsClear();
 		for (float& k : surface_.kickKeyed)
@@ -1410,6 +1424,31 @@ struct Foret : Instrument {
 	bool genPageShown() const override { return surface_.devPage == pushforet::DP_GEN; }  // (lot1512 surface) PAS:GEN
 	bool libertyFree() const override { return surface_.gen.style == foret::GS_FREE; }  // (lot2012 retourD)
 	bool rackIntoHas() const override { return true; }
+#ifdef PUSHRACK_APP
+	ExampleHow exampleHow() const override { return EX_HERE; }  // (souris) its scene GEN writes the notes alone
+	void exampleGo(int scene) override {
+		if (surface_.gen.keep == 0xFF)
+			return;  // every track kept: exampleGen() says so, nothing moves
+		readKnobs();
+		surface_.setContext(context());
+		surface_.keep("an example");  // the state with the scene that plays
+		if (running())
+			surface_.launch(scene, currentTick());
+		else
+			surface_.selectPattern(scene);
+		writeKnobs();
+	}
+	void exampleGen(uint32_t seed, int style) override {
+		readKnobs();
+		if (seed)
+			surface_.gen.seed = seed;
+		surface_.setContext(context());
+		surface_.genExample(style);
+		if (surface_.gen.keep == 0xFF)
+			rackIdle();
+		writeKnobs();
+	}
+#endif
 	void rackGenInto(int pattern, uint32_t seed, int style) override {
 		const uint32_t stamp = undoStamp();  // (lot2012 retourD)
 		readKnobs();
@@ -1488,6 +1527,7 @@ struct Foret : Instrument {
 	}
 	const char* subPageNames(int tab) const override {
 		switch (tab) {
+			case core::TAB_AMPLI: return "AMPENV|FLTPIT";  // (lot 7)
 			case core::TAB_FX: return "FX|TRKINS|INS 2|DYN|OWN EC|OWN RV|RV/EC/DK";  // (fx2) FORET's own echo and reverb, in FX ("5 OWN EC": 8 characters)
 			case core::TAB_MOD: return "LFO|PRESS|CV IN|CV OUT";
 			case core::TAB_PAS: return "SEQ|GEN|EUCLID|STEP";

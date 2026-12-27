@@ -24,7 +24,7 @@ Chords, Knobs, Turing, Keys, Steps, Chance, Grain et Keybed collés contre une m
 | Haut / Bas                      | Machine précédente / suivante                                          |
 | ◄ ► (sans page ouverte)         | Machines 1-8 / 9-16 (sauf une machine qui prend les flèches : LUCIOLE) |
 | Mute / Solo + bouton de machine | Coupe / solo, sur la mesure (Shift = tout de suite)                    |
-| Shift + Mute + bouton           | Arrêt de la machine sur la mesure ; encore = elle reprend              |
+| Delete + bouton                 | Arrêt de la machine sur la mesure ; encore = elle reprend              |
 | Shift + Solo + bouton           | CUE : la machine au casque                                             |
 | Pan & Send tenu                 | ORAGE par-dessus n'importe quelle machine                              |
 
@@ -70,7 +70,9 @@ Couleurs : vert = au premier plan ; plein = elle sonne ; faible = muette ; rouge
 | Scène tenue + autre scène           | Chaîne ; + Shift = chaîne « ? » (une scène tirée au hasard ; sa LED clignote ambre avant d'arriver) |
 | Scène tenue + encodeur 1 / 2        | Vers quelle scène / après combien de passages                                                       |
 | Double tenu + scène                 | Vitesse : 1/4 TIME … NORMAL … QUAD (machines à pas)                                                 |
-| Double tenu + bouton 1-4 du bas     | Sens : FORWARD, REVERSE, PENDULUM, RANDOM (machines à pas, ÉPINE, GRAINE, ATELIER, LISIÈRE compris ; pas ROSÉE ni LIANE)                               |
+| Double tenu + bouton 1-4 du bas     | Sens : FORWARD, REVERSE, PENDULUM, RANDOM (machines à pas, ÉPINE, GRAINE, ATELIER, LISIÈRE compris ; LIANE aussi ; pas ROSÉE)                               |
+
+**ALL SCENES (Shift tenu + Select tapé, ou le bouton ALL SCENES de l'écran ; le même geste l'éteint)** : allumé, Select clignote et un réglage de son tourné change dans toutes les scènes remplies de la machine, le même écart partout pour un bouton, la même valeur pour un choix ; un seul Undo rend toutes les scènes, Select + scène rappelle toujours la version rangée à la main (FORÊT, RACINE, SPORE, CANOPÉE, POLLEN, SOURCE, ROSÉE, BRUME, FRICHE, ORAGE, ÉPINE, ÉCORCE, LIANE, GRAINE ; les autres répondent `not on this machine`).
 
 AUTO STORE (ON sur une machine neuve) range la scène qu'on quitte. **Le doigt gagne** : un encodeur touché garde sa valeur quand une scène arrive (`CUTOFF held: hand kept`, Push matériel seulement). Couleurs : vert = joue, vert clignotant = attend, jaune clignotant = suivante de la chaîne, ambre faible = remplie.
 
@@ -88,7 +90,7 @@ AUTO STORE (ON sur une machine neuve) range la scène qu'on quitte. **Le doigt g
 
 **BAKE = Fixed Length tenu + New** (figer les dés) sur FORÊT, RACINE, SPORE, CHANT, CANOPÉE, POLLEN, SOURCE, ROSÉE, ÉPINE : ce que les dés ont décidé à la dernière passe (PROB, A:B, PRE, NEI) est écrit dans les pas ; un pas qui a joué devient « toujours », un pas muet est vidé. Une entrée d'Undo. `BAKE: N steps written`, `BAKE: play it a pass first`, `BAKE: no dice on this pass`.
 
-**Enregistrer.** Record dans un pattern vide (FORÊT, RACINE, SPORE ; CANOPÉE en Clip) : ce qu'on joue devient des pas, la boucle s'allonge à 1, 2 ou 4 mesures. **Shift + Record = CAPTURE** : ce qu'on vient de jouer sans enregistrer devient le motif. **Automation** = arme l'enregistrement des encodeurs ; Delete + Automation = tout effacer ; **Fixed Length tenu + scène** = longueur de cette passe d'automation (1-32 mesures) : ce n'est pas la longueur d'une prise (sauf RÉCOLTE et ORAGE). Shift + Accent tenu = FILL de la machine.
+**Enregistrer.** Record dans un pattern vide (FORÊT, RACINE, SPORE ; CANOPÉE) : ce qu'on joue devient des pas, la boucle s'allonge à 1, 2 ou 4 mesures. **Shift + Record = CAPTURE** : ce qu'on vient de jouer sans enregistrer devient le motif. **Automation** = arme l'enregistrement des encodeurs ; Delete + Automation = tout effacer ; **Fixed Length tenu + scène** = longueur de cette passe d'automation (1-32 mesures) : ce n'est pas la longueur d'une prise (sauf RÉCOLTE et ORAGE). Shift + Accent tenu = FILL de la machine.
 
 ## La mesure du rack (21/12)
 
@@ -127,7 +129,7 @@ Le détail est dans chaque chapitre.
 | ------------------------------------ | ------------------- | -------------------------------- | ---------------------------------------- | ------------------------------------ | ------------------- | ------------------------------------------------------ | --------------------------------- |
 | FORÊT                                | tout à fond         | roulement                        | —                                        | prise                                | x2 / grille         | Note, Clip : console (enc. n = piste n) ; ailleurs fin | ENERGY / —                        |
 | RACINE, SPORE                        | tout accentué       | roulement                        | clavier                                  | prise                                | x2 / micro à 0      | fin ; Clip sans pas : octave                           | dose A<>B / bend                  |
-| CANOPÉE, POLLEN, SOURCE              | —                   | roulement                        | clavier                                  | Note : boucle de Core ; Clip : prise | boucle de Core      | fin ; Track : 2e jeu                                   | ENERGY ou MORPH / geste du moteur |
+| CANOPÉE, POLLEN, SOURCE              | —                   | roulement                        | clavier                                  | prise dans la séquence               | CAPTURE, boucle libre | fin ; Track : 2e jeu                                   | ENERGY ou MORPH / geste du moteur |
 | CHANT                                | tout accentué       | roulement                        | clavier                                  | phrase / overdub                     | x2 / cale la phrase | fin ; Track 1-3 : octave                               | ENERGY / bend                     |
 | ROSÉE                                | tout accentué       | roulement                        | octave de la voix                        | CATCH                                | x2 / Grid 100 %     | Note, Track : console des voix ; Source : toutes       | ENERGY / —                        |
 | BRUME, FRICHE                        | ABSORB              | FREEZE (Delete + Repeat = TAILS) | octave de la couche (FRICHE GATE : page) | bande                                | —                   | Note : console des couches                             | ENERGY / —                        |

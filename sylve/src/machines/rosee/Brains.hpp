@@ -148,13 +148,14 @@ struct BrainOut {
 		float delay;  // units after now (a ratchet)
 		int stage;    // the stage of Steps it comes from (its locks), -1 = none
 		bool tie;     // a tie: the note before goes on
+		float tied;   // units the ties written after it add to it
 	} hit[kMax];
 	int n = 0;
 	void add(int degree, float vel, float dur, int row, float timbre = 0.f, float grains = 0.f, bool strike = true, float delay = 0.f,
 	         int stage = -1, bool tie = false) {
 		if (n >= kMax)
 			return;
-		hit[n++] = {degree, vel, dur, timbre, grains, row, strike, delay, stage, tie};
+		hit[n++] = {degree, vel, dur, timbre, grains, row, strike, delay, stage, tie, 0.f};
 	}
 };
 
@@ -189,8 +190,15 @@ struct StepsBrain {
 	// locks with a condition decided then and those that played.
 	uint8_t lockOff[kStagesMax] = {}, lockSeen[kStagesMax] = {}, lockPlayed[kStagesMax] = {};
 
-	void reset() {
+	/// Another sequence comes: what the dice decided was for the stages of the one before (FREEZE).
+	void forgetDice() {
 		dice.clear();
+		std::memset(lockOff, 0, sizeof(lockOff));
+		std::memset(lockSeen, 0, sizeof(lockSeen));
+		std::memset(lockPlayed, 0, sizeof(lockPlayed));
+	}
+	void reset() {
+		forgetDice();
 		pos = -1;
 		dir = 1;
 		inStage = 0.f;
@@ -320,6 +328,26 @@ struct StepsBrain {
 		for (int i = 0; i < r; i++)
 			out.add(degree, vel / 127.f, dur / r, rowOf(st.degree), st.mod / 64.f, 0.f, st.strike || i > 0,
 			        static_cast<float>(st.dur) * i / r, pos);
+		if (out.n > 0)
+			out.hit[out.n - 1].tied = tiedAfter(s, in.k, rng);
+	}
+	/// The units of the ties written after the stage that plays, in the way it reads (RANDOM: not
+	/// known, none): the strike must know how long it holds before they come.
+	float tiedAfter(const Sequence& s, const float* k, Rng& rng) {
+		if (clampi(static_cast<int>(std::lround(k[V_SDIR])), 0, DIR_COUNT - 1) == DIR_RANDOM)
+			return 0.f;
+		const int pos0 = pos, dir0 = dir, len = length(k);
+		float u = 0.f;
+		for (int i = 1; i < len; i++) {
+			pos = nextPos(k, rng);  // (no die thrown out of RANDOM)
+			const Stage& x = s.st[pos];
+			if (!x.on || !x.tie || x.prob < 100 || x.cond != core::TC_NONE)
+				break;
+			u += x.dur;
+		}
+		pos = pos0;
+		dir = dir0;
+		return u;
 	}
 
 	/// `du` units have gone by.
@@ -398,7 +426,7 @@ struct UncertBrain {
 				break;
 			case SRC_FLUCT: v = fluct; break;
 			case SRC_DRIFT: v = drift; break;
-			default: v = (reg & 0xFFu) / 255.f; break;
+			default: v = (reg & 0xFFu) / static_cast<float>((1 << std::min(len, 8)) - 1); break;  // Bits under 8: the whole of Range too
 		}
 		int degree = static_cast<int>(std::lround(v * range));
 		out.add(degree, bit ? 0.85f : 0.55f, 1.f, rowOf(degree * 7 / std::max(range, 7)));
@@ -571,7 +599,7 @@ struct FireflyBrain {
 
 	/// `du` units; `meanRe`, `meanIm`: the mean of e^(2 pi i theta) over every
 	/// fly of every Firefly voice (the swarm); `coupling` 0..1.
-	void advance(float du, float meanRe, float meanIm, float coupling, float decaySeconds, const BrainIn& in, BrainOut& out) {
+	void advance(float du, float meanRe, float meanIm, float coupling, float decaySeconds, const BrainIn& in, Rng& rng, BrainOut& out) {
 		int n = count(in.k);
 		float f0 = rate(in.k) * (0.6f + 0.8f * in.weather);
 		float spread = 0.35f * clampf(in.k[V_FDETUNE], 0.f, 1.f);
@@ -591,6 +619,9 @@ struct FireflyBrain {
 				f.theta -= std::floor(f.theta);
 				f.glow = 1.f;
 				flashes++;
+				// Under 1/6 of Density (the velocity at its floor) some flashes do not strike: none at 0.
+				if (in.density < 1.f / 6.f && rng.uniform() >= 6.f * in.density)
+					continue;
 				float vel = clampf(in.density * 1.2f, 0.2f, 1.f) * (0.55f + 0.45f * r);
 				out.add(f.row, vel, 0.6f, f.row);
 			}

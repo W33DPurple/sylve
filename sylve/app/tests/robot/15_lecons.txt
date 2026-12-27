@@ -1,0 +1,298 @@
+# The ten first lessons (guide/chapters_en/00_ab_lessons.md) from an empty session, with the mouse and the
+# letters the guide gives: no Push, no word that is not on the screen. A sound measured at the end of each.
+neuve
+accueil 0
+bulle 0
+attendre 500
+photo vide
+son
+
+dire 1. A kick, and nothing else
+clic "FORÊT"
+attendre 300
+clic "#strip 1"
+survol "By instrument" 500
+survol "KICK" 500
+# the first opening reads the folders of samples
+attendre 2500
+clic "TECHNO"
+touche espace
+clic "#step 1"
+clic "#step 5"
+clic "#step 9"
+clic "#step 13"
+attendu autre Foret vide
+mesures 1
+son
+mesures 2
+son
+attendu son Foret -40 0
+clic "#strip 1"
+clic "HOUSE"
+attendre 1000
+clic "#strip 1"
+clic "DUB"
+mesures 1
+son
+attendu son Foret -40 0
+
+dire 2. What makes it move
+clic "#track 2"
+clic "#strip 2"
+survol "By instrument" 500
+survol "CH (closed hat)" 500
+clic "TECHNO"
+clic "#step 3"
+clic "#step 7"
+clic "#step 11"
+clic "#step 15"
+photo quatre
+clic "#step 2" maj
+clic "#step 4" maj
+clic "#step 6" maj
+clic "#step 8" maj
+clic "#step 10" maj
+clic "#step 12" maj
+clic "#step 14" maj
+clic "#step 16" maj
+attendu autre Foret quatre
+photo doux
+molette "#step 2" 3
+molette "#step 10" 3
+attendu autre Foret doux
+mesures 1
+son
+attendu son Foret -40 0
+
+dire 3. A bass that leaves room for the kick
+clic "RACINE"
+attendre 300
+clic "GEN"
+mesures 1
+son
+mesures 2
+son
+attendu son Racine -45 0
+photo basse
+si "#note 1" clic "#note 1"
+si "#note 5" clic "#note 5"
+si "#note 9" clic "#note 9"
+si "#note 13" clic "#note 13"
+attendre 300
+attendu vu pas #note 1
+attendu vu pas #note 5
+attendu vu pas #note 9
+attendu vu pas #note 13
+photo trous
+si "#note 3" molette "#note 3" 2
+si "#note 4" molette "#note 4" 2
+si "#note 7" molette "#note 7" 2
+si "#note 8" molette "#note 8" 2
+si "#note 11" molette "#note 11" 2
+attendu autre Racine trous
+mesures 2
+son
+attendu son Racine -50 0
+
+dire 4. The filter: hiding and showing
+clic "FILTER"
+valeur Racine A_Cutoff
+glisser "Cutoff" 0 160
+valeur Racine A_Cutoff
+mesures 1
+son
+mesures 2
+son
+glisser "Cutoff" 0 -120
+mesures 1
+son
+mesures 2
+son
+attendu bouge Racine -3 60
+photo filtre
+glisser "Reso" 0 -30
+glisser "Env Amt" 0 -30
+attendu autre Racine filtre
+mesures 2
+son
+attendu son Racine -50 0
+
+dire 5. Chords: the colour of the room
+clic "CANOPÉE"
+attendre 300
+clic "GEN"
+mesures 1
+son
+mesures 2
+son
+attendu son Canopee -50 0
+photo accords
+clic "SOUNDS"
+survol "PAD" 500
+clic "Prophet-5 · DriftPad"
+attendre 500
+attendu autre Canopee accords
+clic "AMP"
+photo attaque
+glisser "Attack" 0 -40
+attendu autre Canopee attaque
+glisser "fader CANOPÉE" 0 30
+mesures 2
+son
+attendu son Canopee -60 0
+clic "CANOPÉE M"
+clic "CANOPÉE M"
+
+dire 6. A melody, and its silences
+clic "CHANT"
+attendre 300
+clic "GEN"
+mesures 2
+son
+mesures 4
+son
+attendu son Canopee -60 0
+photo phrase
+clic "THIN"
+mesures 1
+clic "THIN"
+mesures 1
+attendu autre Chant phrase
+photo creux
+clic "ANSWER"
+mesures 1
+attendu autre Chant creux
+mesures 4
+son
+attendu son Canopee -60 0
+
+dire 7. Two versions are enough
+clic "FORÊT"
+attendre 300
+photo une
+maintenir "A2" 900
+attendu autre Foret une
+clic "A2"
+mesures 1
+photo copie
+clic "MUTATE"
+mesures 1
+attendu autre Foret copie
+clic "A1"
+mesures 1
+clic "A2"
+mesures 1
+clic "RACINE"
+attendre 300
+photo une
+maintenir "A2" 900
+attendu autre Racine une
+clic "A2"
+mesures 1
+clic "MUTATE"
+mesures 1
+son
+mesures 2
+son
+attendu son Foret -40 0
+attendu son Racine -50 0
+
+dire 8. Play by taking away
+clic "RACINE M"
+mesures 1
+son
+mesures 2
+son
+clic "RACINE M"
+clic "FORÊT M"
+mesures 1
+son
+mesures 2
+son
+attendu bouge PushCore -60 -0.5
+clic "FORÊT"
+barre 3.75
+clic "FORÊT M"
+maintenir "HOLD" 480
+mesures 1
+son
+mesures 2
+son
+attendu bouge PushCore 0.5 60
+
+dire 9. Announcing the change
+clic "+  Add a machine"
+clic "ORAGE"
+attendre 500
+clic "ORAGE"
+mesures 1
+son
+mesures 2
+son
+clic "MACHINE"
+valeur Orage Tension
+glisser "Tension" 0 -160
+valeur Orage Tension
+mesures 1
+clic "FORÊT"
+clic "A1"
+clic "RACINE"
+clic "A1"
+clic "ORAGE"
+clic "MACHINE"
+clic "MACHINE"
+clic "MACHINE"
+clic "TEN TO 0"
+mesures 2
+valeur Orage Tension
+clic "+TRANS"
+clic "MODEL"
+clic "BUILD"
+mesures 2
+son
+attendu son PushCore -40 6
+mesures 8
+son
+clic "KILL LO"
+mesures 1
+son
+mesures 2
+son
+clic "KILL LO"
+mesures 1
+son
+mesures 2
+son
+attendu son PushCore -40 6
+
+dire 10. One thing moves another, and you record it
+touche L
+attendre 200
+clic "SOUND"
+photo creuse
+glisser "dips RACINE" -60 0
+attendu autre Racine creuse
+glisser "dips RACINE" 60 0
+clic "MODULATION"
+clic "CANOPÉE#2"
+clic "LFO 1"
+clic "to CANOPÉE"
+clic "to S1"
+clic "to FILTER"
+photo lien
+clic "to Cutoff"
+attendu autre Canopee lien
+glisser "to Cutoff" 30 0
+touche L
+touche R
+mesures 1
+clic "A2"
+mesures 2
+son
+attendu son PushCore -40 6
+touche R
+attendre 500
+clic "RECORDING"
+attendu vu Open it
+memoire
+charge

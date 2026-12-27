@@ -140,6 +140,16 @@ struct Loudness {
 		momentary_ = shortTerm_ = kNoLoudness;
 		resetIntegrated();
 	}
+	/// (corr3) The sound stopped for good: the blocks of the momentary and of the short term
+	/// emptied at once (the integrated and the filters stay).
+	void rest() {
+		subFill = 0;
+		subSum = 0.0;
+		for (double& s : sub)
+			s = 0.0;
+		subHead = subCount = 0;
+		momentary_ = shortTerm_ = kNoLoudness;
+	}
 	/// The integrated loudness starts again (momentary and short term go on).
 	void resetIntegrated() {
 		for (uint32_t& c : binCount)

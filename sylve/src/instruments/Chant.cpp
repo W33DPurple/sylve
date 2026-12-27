@@ -237,6 +237,10 @@ struct Chant : Instrument {
 		k.root = root();
 		return k;
 	}
+#ifdef PUSHRACK_APP
+	int appPlaying() const override { return core_.playStep; }
+	appcore::NoteGrid appNotes() const override { return {60 + 12 * (core_.octave() + core_.octaveShift - 1), push::kPadRows, std::max(1, core_.playedi(chant::P_ROWS))}; }
+#endif
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override {
 		(void) why;
 		(void) whySize;
@@ -653,6 +657,9 @@ struct Chant : Instrument {
 	// (lot 0812F, scenes) CHANT's GEN writes the phrase only: the target NOTES (or ALL).
 	bool rackTargetCan(int t, bool) const override { return t != core::rackgen::T_SOUND; }
 	bool rackIntoHas() const override { return true; }
+#ifdef PUSHRACK_APP
+	ExampleHow exampleHow() const override { return EX_ASK; }  // (souris) its GEN is written over several blocks
+#endif
 	void rackGenInto(int pattern, uint32_t seed, int style) override {
 		syncIn();
 		const RackWas was = rackWas();  // (lot2012 retourD) after the knobs read
@@ -941,7 +948,9 @@ struct Chant : Instrument {
 		}
 		if (askPaste.load(std::memory_order_acquire)) {
 			core_.keep("phrase pasted");
+			const int offWas = core_.now().offset, loopWas = core_.now().loopTicks();
 			core_.now() = pasteIn;
+			core_.offsetFrom(offWas, loopWas);
 			core_.slotName[core_.cur][0] = 0;
 			askPaste.store(false, std::memory_order_release);
 			core_.sayf("PHRASE %s: pasted", session::sceneTag(core_.cur));
@@ -1023,12 +1032,13 @@ struct Chant : Instrument {
 		outputs[VOCT_OUTPUT].setChannels(2);
 		outputs[GATE_OUTPUT].setChannels(2);
 		outputs[VEL_OUTPUT].setChannels(2);
-		outputs[VOCT_OUTPUT].setVoltage(core_.melVolts(), 0);
-		outputs[VOCT_OUTPUT].setVoltage(core_.ctrVolts(), 1);
+		const float melV = core_.melVolts(), ctrV = core_.ctrVolts();  // (corr3) once a sample
+		outputs[VOCT_OUTPUT].setVoltage(melV, 0);
+		outputs[VOCT_OUTPUT].setVoltage(ctrV, 1);
 		// (corr2 melodie, M1) Core's musical mute: no new note on the jacks either.
 		const bool off = notesOff.load(std::memory_order_relaxed);
-		const bool melG = muteMel_.pass(core_.melGate(), core_.mel.serial, core_.melVolts(), off);
-		const bool ctrG = muteCtr_.pass(core_.ctrGate(), core_.ctr.serial, core_.ctrVolts(), off);
+		const bool melG = muteMel_.pass(core_.melGate(), core_.mel.serial, melV, off);
+		const bool ctrG = muteCtr_.pass(core_.ctrGate(), core_.ctr.serial, ctrV, off);
 		outputs[GATE_OUTPUT].setVoltage(melG ? 10.f : 0.f, 0);
 		outputs[GATE_OUTPUT].setVoltage(ctrG ? 10.f : 0.f, 1);
 		// (2026-11-17, SONS2 voix) The vowel the melody sings, for the CHOIR of CANOPEE.
@@ -1037,7 +1047,7 @@ struct Chant : Instrument {
 		outputs[VEL_OUTPUT].setVoltage(core_.ctrVel() * 10.f, 1);
 		outputs[PRESS_OUTPUT].setVoltage(core_.pressOut() * 10.f);
 		outputs[EXPR_OUTPUT].setVoltage(core_.exprOut() * 10.f);
-		outputs[CTR_VOCT_OUTPUT].setVoltage(core_.ctrVolts());
+		outputs[CTR_VOCT_OUTPUT].setVoltage(ctrV);
 		outputs[CTR_GATE_OUTPUT].setVoltage(ctrG ? 10.f : 0.f);
 		outputs[CLOCK_OUTPUT].setVoltage(core_.clockPulse > 0.f ? 10.f : 0.f);
 		outputs[END_OUTPUT].setVoltage(core_.endPulse > 0.f ? 10.f : 0.f);
@@ -1081,7 +1091,7 @@ struct Chant : Instrument {
 			setStatus("%s%s%s%s%s  %s", side_[0].name ? "< " : "", side_[0].name ? side_[0].name : "", side_[0].bass && core_.pi(chant::P_BASS_MODE) ? " bass" : "",
 			          side_[1].name ? "  > " : "", side_[1].name ? side_[1].name : "", chord);
 		else
-			setStatus("P%d %s  %s", core_.cur + 1, chant::kModeNames[core_.mode], chord);
+			setStatus("%s %s  %s", session::sceneTag(core_.cur), chant::kModeNames[core_.mode], chord);
 	}
 	const chant::View& view() const { return views_[viewFront_.load(std::memory_order_acquire)]; }
 

@@ -1,0 +1,115 @@
+# The help, the bar over the panel, the page NOTES: with the mouse and the letters
+neuve
+accueil 0
+bulle 0
+attendre 400
+clic "FORÊT"
+attendre 400
+
+dire the help
+attendu vu ?
+touche H
+attendre 300
+attendu vu The whole guide
+aide mots
+photo vide
+clic "Try it"
+attendre 1500
+aide dit
+attendu autre Foret vide
+attendu vu Put back what I had
+mesures 1
+son
+mesures 2
+son
+attendu son Foret -40 0
+clic "Put back what I had"
+mesures 2
+aide dit
+# but the STYLE of GEN and its marks, three words: they stay on the example's, as after the machine's own Undo
+attendu pareil Foret vide sauf /data/foret_mot_97_(3)
+clic "The whole guide"
+clic "FR"
+attendre 300
+attendu vu Le guide entier
+clic "EN"
+attendre 300
+touche H
+attendre 200
+attendu vu pas The whole guide
+
+dire an example does not touch what is written
+gen Foret HOUSE 3
+attendre 1500
+photo sien
+touche f1
+attendre 300
+clic "Try it"
+mesures 2
+aide dit
+clic "Put back what I had"
+mesures 2
+aide dit
+# but one word, the mark of a GEN
+attendu pareil Foret sien sauf /data/foret_mot_118_(1)
+touche echap
+attendre 200
+attendu vu pas The whole guide
+
+dire the bar
+clic "RACINE"
+attendre 400
+photo son0
+clic ">"
+attendre 400
+attendu autre Racine son0
+clic "GEN"
+attendre 800
+clic "CLOSE UP"
+attendre 300
+clic "WHOLE PANEL"
+attendre 300
+
+dire the page NOTES of the bass
+clic "NOTES"
+attendre 300
+photo n0
+clic "#C2:3"
+attendre 200
+attendu autre Racine n0
+touche Z 2
+attendre 200
+attendu pareil Racine n0
+photo n1
+clic "#C2:5"
+glisser "#C2:5" 60 0
+molette "#C2:5" 2
+clic "#C2:5" d
+touche echap
+attendre 200
+
+dire the page NOTES of the drums
+clic "FORÊT"
+attendre 300
+photo t0
+clic "#1:3"
+attendre 200
+attendu autre Foret t0
+touche Z 2
+attendre 200
+attendu pareil Foret t0
+clic "#track 3"
+attendre 100
+photo t1
+glisser "#3:1" 200 0
+attendre 200
+attendu autre Foret t1
+touche Z 2
+attendre 200
+attendu pareil Foret t1
+lecture 1
+attendre 1000
+charge
+page 0
+attendre 2000
+charge

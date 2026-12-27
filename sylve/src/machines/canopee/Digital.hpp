@@ -20,6 +20,7 @@
 #include "../juno106/Chorus.hpp"
 #include "../moteurs/puces/Buzzer.hpp"
 #include "../moteurs/puces/Chain.hpp"
+#include "../moteurs/puces/Corps.hpp"
 #include "../moteurs/puces/FmDac.hpp"
 #include "../moteurs/puces/Gendy.hpp"
 #include "../moteurs/puces/OneBit.hpp"
@@ -269,6 +270,8 @@ struct Engine {
 			vo.press = 0.f;
 			vo.fenv.reset();
 		}
+		else
+			vo.with(model, [](auto& x) { puces::touch(x); });  // struck again before it is silent
 		vo.key = key;
 		vo.vel = clampf(static_cast<float>(velocity) / 127.f, 0.05f, 1.f);
 		vo.delay = 0.f;
@@ -593,6 +596,8 @@ struct DigitalHost : OwnHost<digital::Engine> {
 	int paramModel(int p) const override { return p >= digital::P_OWN && p < digital::P_CUTOFF ? (p - digital::P_OWN) / digital::kOwn : -1; }
 	int presetModel(int i) const override { return factoryStep(i, digital::P_MODEL); }
 	const core::DeviceMap& pages() const override { return maps[modelNow()]; }
+	int pageMaps() const override { return digital::M_COUNT; }  // (lot 7)
+	const core::DeviceMap& pageMap(int i) const override { return maps[i < 0 || i >= digital::M_COUNT ? 0 : i]; }
 	const core::DeviceMap& allPages() const override { return map; }
 	int livePage(int pg) const override { return pg <= digital::M_COUNT ? 1 : pg - digital::M_COUNT + 1; }
 	void tick(int64_t, const Context&) override {  // Core's ticks (24 a beat), as ONDE counts them
@@ -606,6 +611,8 @@ struct DigitalHost : OwnHost<digital::Engine> {
 	void transportReset() override { sinceTick = 0; }
 	void process(const Context& c, const Pressure& p, float& l, float& r) override {
 		sinceTick = sinceTick < 1000000 ? sinceTick + 1 : sinceTick;
+		if (!c.running && freeBpm > 0.f)
+			e.bpm = freeBpm;
 		OwnHost<digital::Engine>::process(c, p, l, r);
 	}
 };

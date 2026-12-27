@@ -36,6 +36,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -66,6 +67,7 @@ struct SlotBuf {
 	float bpmConf = 0.f;        // 1 = from the name
 	bool bpmNamed = false;
 	int bars = 0;
+	int ticks = 0;              // its bars' clock ticks when a RESAMPLE counted another meter than 4/4 (0 = 96 a bar)
 	double loopFrames = 0.0;    // the bars on the tempo, in frames of the file (0 = no tempo)
 	std::vector<int> hits;      // first frames of the attacks, in order, hits[0] = 0
 	std::vector<float> hitDb;   // (graine3) how loud each is (dB under the file's peak, its 20 ms): THRESH
@@ -78,7 +80,9 @@ struct SlotBuf {
 	pitchmap::Map pitch;        // (puces) its pitch along the file (VOICE ELASTIC)
 	uint8_t wave[kWavePoints] = {};
 	bool cut = false;           // longer than kMaxSeconds: its start only
+	float low = -1.f;           // the part of its power under 150 Hz (GEN: a kick), -1 = not read
 
+	int loopTicks() const { return ticks > 0 ? ticks : bars * 96; }
 	double seconds() const { return rate > 0.f ? frames / static_cast<double>(rate) : 0.0; }
 	bool ok() const { return frames > 1 && data.size() >= static_cast<size_t>(frames + kGuardFrames) * 2u; }
 	/// One frame, any fractional position: 4-point Hermite (stereo, volts / kFullScaleVolts units of the int16).
@@ -254,9 +258,27 @@ inline int keyOfChroma(const double chroma[12], bool& minor, float& conf) {
 }
 
 // --- the analysis --------------------------------------------------------------------------------
+/// (corr rythme, C12) The part of file `b`'s power under 150 Hz (its first
+/// 2 s, a 2-pole low pass): what tells GEN a kick. Read with the file.
+inline float lowShare(const SlotBuf& b) {
+	if (!b.ok())
+		return 0.f;
+	const int n = std::min(b.frames, static_cast<int>(2.f * b.rate));
+	const double a = 1.0 - std::exp(-2.0 * 3.14159265358979 * 150.0 / b.rate);
+	double l1 = 0.0, l2 = 0.0, low = 0.0, all = 0.0;
+	for (int i = 0; i < n; i++) {
+		const double x = 0.5 * (static_cast<double>(b.data[static_cast<size_t>(i) * 2]) + b.data[static_cast<size_t>(i) * 2 + 1]);
+		l1 += a * (x - l1);
+		l2 += a * (l1 - l2);
+		low += l2 * l2;
+		all += x * x;
+	}
+	return all > 0.0 ? static_cast<float>(low / all) : 0.f;
+}
 inline void analyse(SlotBuf& b) {
 	if (!b.ok())
 		return;
+	b.low = lowShare(b);
 	// The peak and the wave.
 	int pk = 0;
 	for (int i = 0; i < kWavePoints; i++) {
@@ -292,6 +314,14 @@ inline void analyse(SlotBuf& b) {
 		if (beats < 3.0)  // under a bar: a hit, no loop on the tempo
 			b.bars = 0;
 		b.loopFrames = b.bars > 0 ? b.bars * 4.0 * 60.0 / b.bpm * b.rate : 0.0;
+		// A RESAMPLE of a rack in 3/4, 6/8...: its file's name says its ticks (takeResample()).
+		const char* t = std::strncmp(b.name, "graine_res", 10) == 0 ? std::strstr(b.name, "BPM_t") : nullptr;
+		const int ticks = t ? std::atoi(t + 5) : 0;
+		if (ticks >= 24 && ticks <= 96 * 64) {
+			b.ticks = ticks;
+			b.bars = std::max(1, static_cast<int>(std::lround(ticks / 96.0)));
+			b.loopFrames = ticks / 24.0 * 60.0 / b.bpm * b.rate;
+		}
 	}
 	// The hits.
 	b.hits.clear();
@@ -530,6 +560,23 @@ struct Loader {
 	std::atomic<int> busy{0};        // jobs asked and not done (the panel says "loading")
 	std::atomic<int> failed{-1};     // the last slot that could not be read
 	char failText[64] = {};
+	std::vector<std::pair<int, std::string>> failures;  // what could not be read (mutex_), for the UI thread
+	void fail(int slot, const std::string& path) {
+		{
+			std::lock_guard<std::mutex> g(mutex_);
+			failures.emplace_back(slot, path);
+		}
+		failed.store(slot, std::memory_order_release);
+	}
+	/// UI thread: the files that could not be read since the last call.
+	std::vector<std::pair<int, std::string>> takeFailures() {
+		std::vector<std::pair<int, std::string>> out;
+		if (failed.exchange(-1, std::memory_order_acq_rel) >= 0) {
+			std::lock_guard<std::mutex> g(mutex_);
+			out.swap(failures);
+		}
+		return out;
+	}
 
 	Loader() {
 		for (auto& r : ready)
@@ -615,7 +662,7 @@ struct Loader {
 		SlotBuf* b = loadFile(path, err);
 		if (!b) {
 			std::snprintf(failText, sizeof(failText), "%s", err.c_str());
-			failed.store(slot);
+			fail(slot, path);
 			return false;
 		}
 		put(slot, b, asked);
@@ -657,7 +704,7 @@ private:
 			catch (const std::exception&) {  // (corr 2212) no memory left: said, Rack goes on
 				std::snprintf(failText, sizeof(failText), "not enough memory");
 				if (job.slot >= 0)
-					failed.store(job.slot);
+					fail(job.slot, job.path);
 			}
 			busy.fetch_sub(1);
 			freeTrash();

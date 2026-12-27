@@ -18,14 +18,15 @@ namespace shell {
 static host::Host& H() { return host::get(); }
 static AppPage* sap() { return H().seve.m ? dynamic_cast<AppPage*>(H().seve.m) : nullptr; }
 
-static const char* const kTypesFr[seve::kTypes] = {"LFO", "FREE", "ENVELOPE", "RANDOM", "FOLLOWER", "STEPS", "CURVE", "TURING", "MIX", "WOGGLE", "LINKED", "DÉJÀ VU", "MUSE", "DELAY", "GRID"};
+static const char* const kTypesFr[seve::kTypes] = {"LFO", "FREE", "ENVELOPE", "RANDOM", "FOLLOWER", "STEPS", "CURVE", "TURING", "MIX", "WOGGLE", "LINKED", "DÉJÀ VU", "MUSE", "DELAY", "GRID", "SLOPE"};
 static const char* const kSlidersFr[8] = {"Note A", "Note B", "Note C", "Note D", "Theme W", "Theme X", "Theme Y", "Theme Z"};
-static const uint8_t kTypeOrder[seve::kTypes] = {T_LFO, T_FREE, T_FRIENDS, T_CURVE, T_SEQ, T_GRID, T_RANDOM, T_WOGGLE, T_TURING, T_DEJAVU, T_MUSE, T_ENV, T_FOLLOW, T_COMBO, T_SHIFT};
+static const uint8_t kTypeOrder[seve::kTypes] = {T_LFO, T_FREE, T_FRIENDS, T_CURVE, T_SEQ, T_GRID, T_RANDOM, T_WOGGLE, T_TURING, T_DEJAVU, T_MUSE, T_ENV, T_FOLLOW, T_COMBO, T_SHIFT, T_SLOPE};
 static const char* const kWogglesFr[WO_COUNT] = {"Chase", "Smooth", "Stepped", "Bursts", "Ring"};
 static const char* const kPlaysFr[kFriendPlays] = {"Looping", "One shot: by hand", "One shot: 1/4", "One shot: 1/2", "One shot: 1 bar", "One shot: 2 bars", "One shot: 4 bars", "One shot: 8 bars", "One shot: scene", "One shot: kick", "One shot: TRIG input", "Hold: 1/2", "Hold: 1 bar", "Hold: 2 bars", "Hold: kick", "3 shots: 1/2", "6 shots: 1 bar", "6 shots: 2 bars", "6 shots: 4 bars", "6 shots: kick"};
 static const char* const kDejasFr[kDejaRhythms] = {"Every step", "Every other step", "Bursts", "Late"};
 static const char* const kShapesFr[kShapes] = {"Sine", "Triangle", "Ramp", "Fall", "Square", "Stairs"};
 static const char* const kCombosFr[kCombos] = {"A × B", "A + B", "The highest", "A held by B"};
+static const char* const kSlopesFr[kSlopes] = {"Follows, slopes apart", "Keeps the peaks", "What moves", "Gate"};
 static const char* const kFillsFr[kFills] = {"Random", "Up", "Down", "Wave", "Rhythm", "Walk", "Invert", "Reverse", "Clear"};
 static const char* const kStartsFr[kCurveStarts] = {"Plucked", "Bounce", "Swell", "Staircase", "Gate", "Wobble", "Straight"};
 static const char* const kFormsFr[kCurveForms] = {"Straight", "Starts fast", "Starts slowly", "Step"};
@@ -90,7 +91,14 @@ struct Sap : widget::OpaqueWidget {
 		return m() ? m()->params[seve::pid(s, k)].getValue() : 0.f;
 	}
 	int len(int s) const { if (type(s) == T_GRID) return kGridSteps; if (type(s) == T_MUSE) return muse::kSliders; const int n = seve::seqLenOf(at(s, K_PHASE)); return n < kSteps ? n : n + b.extra[s]; }
-	float stepOf(int s, int i) const { return i < kSteps ? (m() ? m()->params[seve::stepPid(s, i)].getValue() : 0.f) : b.more[s][i - kSteps] / 32767.f; }
+	float stepOf(int s, int i) const {
+		if (type(s) == T_MUSE && m() && i < int(muse::kSliders)) {  // none set: the places that play
+			bool unset = true;
+			for (int k = 0; k < int(muse::kSliders); k++) unset = unset && m()->params[seve::stepPid(s, k)].getValue() == 0.f;
+			if (unset) return seve::museStepOf(seve::Settings::kMuseFirst[i]);
+		}
+		return i < kSteps ? (m() ? m()->params[seve::stepPid(s, i)].getValue() : 0.f) : b.more[s][i - kSteps] / 32767.f;
+	}
 	static bool ask(int op, int s, int k = 0, int value = 0, float x = 0.f, float y = 0.f) {
 		AppPage* p = sap();
 		AppAsk a;
@@ -393,6 +401,11 @@ struct Sap : widget::OpaqueWidget {
 			text(vg, g.pos.x + 10, g.pos.y + 14, string::f("A : source %d", a + 1), 12.5f, seveColor(a));
 			text(vg, g.pos.x + 10, g.pos.y + 32, string::f("B : source %d", d + 1), 12.5f, seveColor(d));
 		}
+		if (t == T_SLOPE) {
+			const int a = comboSourceOf(at(cur, K_PHASE));
+			traceOf(g, a, alpha(seveColor(a), 0.5f), 1.2f);
+			text(vg, g.pos.x + 10, g.pos.y + 14, string::f("Source %d", a + 1), 12.5f, seveColor(a));
+		}
 		if (t == T_FRIENDS) {
 			const int a = lead(cur), n = run(a);
 			for (int r = 0; r < n; r++) {
@@ -426,9 +439,13 @@ struct Sap : widget::OpaqueWidget {
 		int n = 0;
 		auto cell = [&] { const Rect r(Vec(x + (n % cols) * (cw + g), y + (n / cols) * ch), Vec(cw, ch)); n++; return r; };
 		auto source = [](int i) { return string::f("Source %d", i + 1); };
-		const bool tempo = t == T_LFO || t == T_RANDOM || t == T_SEQ || t == T_TURING || t >= T_WOGGLE;
+		const bool tempo = t == T_LFO || t == T_RANDOM || t == T_SEQ || t == T_TURING || (t >= T_WOGGLE && t != T_SLOPE);
 		// the first two are the type's own
-		if (t == T_COMBO) {
+		if (t == T_SLOPE) {
+			among(cell(), "Follows", K_PHASE, kSources, comboSourceOf(at(cur, K_PHASE)), [this, source](int i) { return i == cur ? std::string() : source(i); }, [](int i) { return comboSourceNorm(i); });
+			plain(cell(), slopeOf(at(cur, K_AUX)) == SL_PEAK ? "Hold" : "Rise", K_RATE, false, 0.f), plain(cell(), "Fall", K_SHAPE, false, 0.f);
+		}
+		else if (t == T_COMBO) {
 			among(cell(), "Source A", K_RATE, kSources, comboSourceOf(at(cur, K_RATE)), [this, source](int i) { return i == cur ? std::string() : source(i); }, [](int i) { return comboSourceNorm(i); });
 			among(cell(), "Source B", K_PHASE, kSources, comboSourceOf(at(cur, K_PHASE)), [this, source](int i) { return i == cur ? std::string() : source(i); }, [](int i) { return comboSourceNorm(i); });
 		}
@@ -449,7 +466,7 @@ struct Sap : widget::OpaqueWidget {
 		if (t == T_MUSE) {
 			among(cell(), "Air", K_SHAPE, 31, museTuneOf(at(cur, K_SHAPE)), [](int i) { return string::f("%d", i); }, [](int i) { return i / 30.f; });
 			among(cell(), "Loop", K_PHASE, kMuseLoops, museLoopOf(at(cur, K_PHASE)), [](int i) { return i ? string::f("%d steps", kMuseLoopOf[i]) : std::string("none"); }, [](int i) { return float(i) / (kMuseLoops - 1); });
-			static const char* const on[kMuseOuts] = {"16 niveaux", "Notes (1 V/oct)", "All or nothing"};
+			static const char* const on[kMuseOuts] = {"16 levels", "Notes (1 V/oct)", "All or nothing"};
 			among(cell(), "Output", K_AUX, kMuseOuts, museOutOf(at(cur, K_AUX)), [](int i) { return std::string(on[i]); }, [](int i) { return i * kFollowStep; });
 		}
 		if (t == T_SHIFT) {
@@ -484,7 +501,7 @@ struct Sap : widget::OpaqueWidget {
 		if (t == T_TURING) {
 			among(cell(), "Length", K_PHASE, kTuringBits - 1, turingLenOf(at(cur, K_PHASE)) - 2, [](int i) { return string::f("%d", i + 2); }, [](int i) { return float(i) / (kTuringBits - 2); });
 			const int l = turingLevelsOf(at(cur, K_AUX));
-			among(cell(), "Stairs", K_AUX, kTuringSteps, l ? l - 1 : 0, [](int i) { return i ? string::f("%d niveaux", i + 1) : std::string("free"); }, [](int i) { return i * kFollowStep; });
+			among(cell(), "Stairs", K_AUX, kTuringSteps, l ? l - 1 : 0, [](int i) { return i ? string::f("%d levels", i + 1) : std::string("free"); }, [](int i) { return i * kFollowStep; });
 		}
 		if (t == T_FOLLOW) among(cell(), "Listens to", K_AUX, kFollows, followOf(at(cur, K_AUX)), hears, [](int i) { return i * kFollowStep; });
 		if (pacesOf(t) > 1) {
@@ -518,6 +535,8 @@ struct Sap : widget::OpaqueWidget {
 			for (int k = 0; k < kShapes; k++) v.push_back({kShapesFr[k], shapeOf(at(cur, K_SHAPE)) == k, [this, k] { knob(K_SHAPE, float(k) / (kShapes - 1)); }, true});
 		if (t == T_COMBO)
 			for (int k = 0; k < kCombos; k++) v.push_back({kCombosFr[k], comboOf(at(cur, K_SHAPE)) == k, [this, k] { knob(K_SHAPE, float(k) / (kCombos - 1)); }, true});
+		if (t == T_SLOPE)
+			for (int k = 0; k < kSlopes; k++) v.push_back({kSlopesFr[k], slopeOf(at(cur, K_AUX)) == k, [this, k] { knob(K_AUX, k * kFollowStep); }, true});
 		if (t == T_WOGGLE)
 			for (int k = 0; k < WO_COUNT; k++) v.push_back({kWogglesFr[k], woggleIndex(at(cur, K_AUX)) == k, [this, k] { knob(K_AUX, k * kFollowStep); }, true});
 		if (t == T_DEJAVU) {
@@ -670,14 +689,13 @@ struct Sap : widget::OpaqueWidget {
 	void read() {
 		AppPage* p = sap();
 		if (!p) return void(known = false);
-		known = p->beside(b) || known;
-		p->curve(cur, shown);
+		if (open_) known = p->beside(b) || known, p->curve(cur, shown);
 		traceAt = (traceAt + 1) % 96;
 		for (int s = 0; s < kSources; s++) trace[s][traceAt] = math::clamp(core::RackMod::get().seve[s].latest(), -1.f, 1.f);
 	}
 	void step() override {
 		read();
-		links_ = seveLinks();
+		if (open_) links_ = seveLinks();
 		OpaqueWidget::step();
 	}
 	void draw(const DrawArgs& a) override {

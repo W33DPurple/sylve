@@ -580,12 +580,12 @@ struct Engine {
 	/// tails of the inserts (each track's, the master bus's) go, faded over
 	/// 5 ms (core::Insert::flush, TrackChain::flushFilter). The voices' own
 	/// tails and the machine's echo and reverb ring on.
-	void flushTails() {
+	void flushTails(bool stop = false) {
 		for (int t = 0; t < kTracks; t++) {
 			voice[t].fx.flushFilter();
-			trackIns[t].flush();
+			trackIns[t].flush(stop);
 		}
-		ins.flush();
+		ins.flush(stop);
 	}
 	/// (2026-11-18, fix2) Stop again, the clock stopped (Core's TAILS EMPTIED):
 	/// the filters and the inserts as flushTails(), the voices' own tails
@@ -1584,7 +1584,7 @@ struct Engine {
 		scale::Pitch p = scale::pitchOf(inst);
 		if (!p.pitched())
 			return clampF(raw + jack, 0.f, 1.f);
-		float c2 = p.law == scale::LAW_GE ? v.value(params, t, TP_C2) : 0.f;
+		float c2 = p.readsC2() ? v.value(params, t, TP_C2) : 0.f;
 		uint32_t stamp = keyStamp + core::tuning::live().generation.load(std::memory_order_relaxed) * 0x10001u;  // (SONS3 jeu) a tuning moves it too
 		if (raw != v.scaleIn || inst != v.scaleInst || stamp != v.scaleStamp || c2 != v.scaleC2) {
 			v.scaleIn = raw;
@@ -1599,6 +1599,7 @@ struct Engine {
 	struct Out {
 		float left = 0.f, right = 0.f;
 		float track[kTracks] = {};   // each track after its level, before the pan
+		float trackK[kTracks] = {};  // 0.1 of it K-weighted (hitKw), for GenLevel
 		float hit[kTracks] = {};     // velocity on the sample a track is struck
 		// (2026-11-05) What the tracks send to Core's shared reverb (A) and echo (B), volts.
 		float sendAL = 0.f, sendAR = 0.f, sendBL = 0.f, sendBR = 0.f;
@@ -1919,9 +1920,13 @@ struct Engine {
 				c.pitch = fx.pitch + v.hitPitch + v.rollPitch;
 				if (v.hitDecay != 0.f)
 					c.decay = clampF(c.decay + v.hitDecay, 0.f, 1.f);
-				// (r2) A Basimilus ringing: is the track still that voice? (its tail keeps its controls)
-				if (v.circuit.biaOn || v.circuit.biaVoice.active)
-					v.circuit.biaLeft = !v.circuit.biaOn || voiceInstrument(static_cast<int>(std::lround(v.value(params, t, TP_VOICE)))) != v.circuit.instrument();
+				// (r2, relecture) What rings: is the track still that voice? (a scene, a kit, VOICE: a
+				// tail keeps the controls it was struck with, it does not take the new sound's)
+				const float voiceNow = v.value(params, t, TP_VOICE);
+				if (voiceNow != v.circuit.voiceAt) {
+					v.circuit.voiceAt = voiceNow;
+					v.circuit.left = v.circuit.struck >= 0 && voiceInstrument(static_cast<int>(std::lround(voiceNow))) != v.circuit.struck;
+				}
 				y = v.circuit.step(c, sampleRate);
 				// (v3 couches) The layers summed, then the effects. At rest (C.LEVEL 1,
 				// nothing struck on the others) the circuit as it was, to the sample.
@@ -2033,6 +2038,8 @@ struct Engine {
 				// The track's insert, on the track before its level (the level,
 				// the duck and a mute do not move what a drive hears), in volts.
 				float l, r;
+				if (insLocks | insBLocks)  // SLIDE OFF: the insert told these are locks
+					ti.lockedA = insLocks != 0, ti.lockedB = insBLocks != 0;
 				ti.preMono(voiceOn ? kTrackVolts * y : 0.f, l, r);
 				ti.post(l, r);
 				s = level * l;
@@ -2057,7 +2064,7 @@ struct Engine {
 			// The track's own output is mono: the two sides of a stereo insert, summed.
 			out.track[t] = stereo ? 0.5f * (s + sR) : s;
 			{  // (r4)
-				float k = hitKw[t].process(0.1f * out.track[t]);
+				float k = out.trackK[t] = hitKw[t].process(0.1f * out.track[t]);
 				hitE[t] += static_cast<double>(k) * k;
 			}
 			float a = stereo ? std::max(std::fabs(s), std::fabs(sR)) : std::fabs(s);

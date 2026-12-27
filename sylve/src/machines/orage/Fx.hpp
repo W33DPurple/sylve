@@ -57,7 +57,13 @@ struct Svf {
 	float g = 0.1f, k = 1.4142f, a1 = 0.f, a2 = 0.f, a3 = 0.f;
 	float lp = 0.f, bp = 0.f, hp = 0.f;
 	void reset() { ic1 = ic2 = lp = bp = hp = 0.f; }
+	float setHz = -1.f, setQ = 0.f, setSr = 0.f;  // what g .. a3 were last made for
 	void set(float hz, float q, float sr) {
+		if (hz == setHz && q == setQ && sr == setSr)
+			return;
+		setHz = hz;
+		setQ = q;
+		setSr = sr;
 		hz = clampf(hz, 5.f, 0.45f * sr);
 		g = std::tan(kPi * hz / sr);
 		k = 1.f / std::max(q, 0.05f);
@@ -81,7 +87,14 @@ struct Svf {
 
 struct OnePole {
 	float z = 0.f, a = 1.f;
-	void set(float hz, float sr) { a = 1.f - std::exp(-kTwoPi * clampf(hz, 1.f, 0.49f * sr) / sr); }
+	float setHz = -1.f, setSr = 0.f;  // what `a` was last made for
+	void set(float hz, float sr) {
+		if (hz == setHz && sr == setSr)
+			return;
+		setHz = hz;
+		setSr = sr;
+		a = 1.f - std::exp(-kTwoPi * clampf(hz, 1.f, 0.49f * sr) / sr);
+	}
 	float lp(float x) { return z += a * (x - z); }
 	float hp(float x) { return x - lp(x); }
 	void reset() { z = 0.f; }

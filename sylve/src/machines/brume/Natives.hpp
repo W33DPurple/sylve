@@ -321,7 +321,7 @@ inline const NativeTable& taurusTable() {
 		{"Glide", 0.f, 1.f, 0.55f, core::DEV_DIAL, nullptr, true},
 		{"Range", 0.f, 2.f, 0.f, core::DEV_SWITCH, "LO|MED|HI", true},
 		{"B-Mix-A", 0.f, 1.f, 0.5f, core::DEV_DIAL, nullptr, true},
-		{"Osc B", 0.f, 1.f, 0.5f, core::DEV_BIPOLAR, nullptr, true},
+		{"Osc B", 0.f, 1.f, 0.1053f, core::DEV_BIPOLAR, nullptr, true},  // (2026-12-26) unison (taurus::oscBRatio; 0.5: 6.1 semitones up), on VARIABLE
 		{"Attack", 0.f, 1.f, 0.35f, core::DEV_DIAL, nullptr, true},
 		{"Sustain", 0.f, 1.f, 1.f, core::DEV_DIAL, nullptr, true},
 		{"Decay", 0.f, 1.f, 0.5f, core::DEV_DIAL, nullptr, true},
@@ -392,7 +392,7 @@ inline const NativeTable& mimeoTable() {
 // the colour, the width, the crossfade when the scene changes.
 inline const NativeTable& natureTable() {
 	static const NativeDef d[nature::NA_COUNT] = {
-		{"Scene", 0.f, 7.f, 0.f, core::DEV_SWITCH, nature::kSceneSteps, true},
+		{"Scene", 0.f, nature::SC_COUNT - 1.f, 0.f, core::DEV_SWITCH, nature::kSceneSteps, true, nature::SC_SWAMP},
 		{"Density", 0.f, 1.f, 0.5f, core::DEV_DIAL, nullptr, true},
 		{"Size", 0.f, 1.f, 0.5f, core::DEV_DIAL, nullptr, true},
 		{"Gust", 0.f, 1.f, 0.5f, core::DEV_DIAL, nullptr, true},
@@ -575,7 +575,7 @@ inline const NativeTable& spectralTable() {
 }
 inline const NativeTable& stormTable() {
 	static const NativeDef d[nature::NA_COUNT] = {
-		{"Scene", 0.f, 7.f, static_cast<float>(nature::SC_STORM), core::DEV_SWITCH, nature::kSceneSteps, true},
+		{"Scene", 0.f, nature::SC_COUNT - 1.f, static_cast<float>(nature::SC_STORM), core::DEV_SWITCH, nature::kSceneSteps, true, nature::SC_SWAMP},
 		{"Density", 0.f, 1.f, 0.65f, core::DEV_DIAL, nullptr, true},
 		{"Size", 0.f, 1.f, 0.75f, core::DEV_DIAL, nullptr, true},
 		{"Gust", 0.f, 1.f, 0.6f, core::DEV_DIAL, nullptr, true},

@@ -237,7 +237,15 @@ struct LucioleView : widget::OpenGlWidget {
 			const float aspect = other ? static_cast<float>(w) / static_cast<float>(h) : box.size.x / std::max(1.f, box.size.y);
 			// The ring runs at half the engine's rate.
 			const float rate = (APP->engine ? APP->engine->getSampleRate() : 48000.f) * 0.5f;
-			stage->advance(k, module->ring, rate, dt, aspect);
+			bool seen = other;  // (corr3) hidden (Sylve shows one machine): its time runs on, its image waits
+			if (!seen) {
+				const widget::Widget* w0 = this;
+				while (w0 && w0->visible)
+					w0 = w0->parent;
+				seen = !w0;
+			}
+			if (seen)
+				stage->advance(k, module->ring, rate, dt, aspect);
 			if (other) {
 				GLint bound = 0, vp[4];
 				glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
@@ -434,13 +442,14 @@ const facade::Help kLucioleHelp = {
 		"Device: SCENE, REACT (the sources, the gain, the smoothing, the onsets, the depth; then a row of the matrix a page), "
 		"COLOR, LIGHT (the halo, the relief, the trails that grow or turn, the prism, the grain, the time and the way of a change of scene), MOD (1/2 CV IN: what MOD 1-4 move and how much; 2/2 CV OUT: what CV OUT 1-2 give), MOTION, MACHINE "
 		"(1/2 AUTO SCENE every n bars, a scene a drop, CAPTURE, INPUT, AUTO STORE; 2/2 LINK).",
-		"LINK (MACHINE 2/2): Follow = a machine of the rack: its hits strike with the kick, its note turns the colour and chooses CHLADNI's "
+		"LINK (MACHINE 2/2): Follow = a machine of the rack: its hits strike in place of the kick, its note turns the colour and chooses CHLADNI's "
 		"figure, FolwAmt how much; MACHINE and NOTE are sources of the matrix too (REACT 1/5). RackScn = a scene of the rack that has no "
 		"pattern here draws an image of its own on the bar (SCENE: another scene, your controls stay; GEN: a whole image; OFF: nothing moves). "
 		"Quality AUTO = fewer pixels when the graphics card is late. Screen = the image alone on a second screen, or in a window; Escape or "
 		"a double click closes it.",
 		"The scene buttons are the 32 patterns, as everywhere. New = MUTATE, New held + a pad of row 1 = GEN in a style "
-		"(FORET PSY DARK CHILL TRANCE SPORE COSMOS TRIBE; row 3: ACID TECHNO RAVE DUB AMBIENT DISCO GLITCH RITUEL), Shift + New = GEN again, Delete + New = Undo.",
+		"(FORET PSY DARK CHILL TRANCE SPORE COSMOS TRIBE; row 3: ACID TECHNO RAVE DUB AMBIENT DISCO GLITCH RITUEL), Shift + New = GEN again, Delete + New = back to the anchor "
+		"(the last GEN, or what played before the first MUTATE); Undo = the last gesture.",
 		"For the stream: the menu's Width (up to 120 HP) and CAPTURE (the image alone, no jack, no word, no editor), then crop Rack's "
 		"window in OBS. The image is drawn on the graphics card: a shader that fails is said in Rack's log and its scene draws bars.",
 		facade::kModHelp,

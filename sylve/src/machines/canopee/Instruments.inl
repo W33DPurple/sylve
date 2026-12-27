@@ -88,6 +88,9 @@ constexpr ModelRow kModelRows[] = {
 	{E_PLUCK, 17, EG_WORLD, "BOUZOUKI", "BOUZ", "BOUZKI"},
 	{E_PLUCK, 18, EG_WORLD, "MANDOLIN", "MAND", "MANDLN"},
 	{E_PLUCK, 19, EG_WORLD, "SAZ", "SAZ", "SAZ"},
+	// (lot 2612) at the end: the entries before keep their place. ANALOG has its dozen.
+	{E_EIGHTY, 7, EG_VIRTUAL, "GRUNGE", "GRNG", "GRUNGE"},
+	{E_EIGHTY, 8, EG_WAVES, "PARTIALS", "PART", "PARTLS"},
 };
 constexpr int kModelRowCount = static_cast<int>(sizeof(kModelRows) / sizeof(kModelRows[0]));
 constexpr int instrumentCount() {

@@ -271,6 +271,10 @@ struct CordesHost : Host {
 		void deviceSet(int id, float v) override { h.set(id, v); }
 	};
 	void event(const push::PushEvent& ev, const Context& c) override {
+		if (ev.type == push::PushEvent::Type::Strip) {  // (corr3) Shift + strip = the bender (it did nothing)
+			bendSet(0.5f * canopee::stripBendSemis(ev.strip));
+			return;
+		}
 		if (ev.type != push::PushEvent::Type::Encoder)
 			return;
 		int i = static_cast<int>(ev.encoder);

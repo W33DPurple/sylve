@@ -12,9 +12,13 @@
 // no copy, no macro. Where an engine has a separate filter envelope, Attack,
 // Decay, Sustain and Release move it together with the loudness one (the
 // loudness envelope is the value shown). Where an engine has nothing of the
-// kind the slot is empty and the display says `--`: the DX7 has no filter, the
-// CZ-101 has eight-step envelopes and a DCW in place of a filter, the Solina has
-// a CRESCENDO (its attack) and a SUSTAIN (its release) and nothing else.
+// kind the slot is empty and the display says `--`: the Solina has a CRESCENDO
+// (its attack) and a SUSTAIN (its release) and nothing else, a struck string
+// has no attack.
+//
+// (lot 7) The CZ-101 (envelopes of eight steps, a DCW in place of a filter) and
+// the brightness of the DX7 (its modulators) depend on the sound: LiveSlots.hpp.
+// Their rows below have none() there, and commonMapped() says yes.
 //
 // A target may be `invert`ed: on the DX7 a higher EG rate is a faster stage,
 // so more Attack turns the six RATE 1 down.
@@ -23,10 +27,10 @@
 // where it has one: CANOPÉE has no pitch of its own.
 #include "../../core/FmtValue.hpp"  // (corr surface) one way to write a value
 #include "Hosts.hpp"
+#include "LiveSlots.hpp"  // (lot 7) the slots that follow the sound (CZ-101, DX7), the enum CommonSlot
 
 namespace canopee {
 
-enum CommonSlot { C_CUTOFF, C_RESO, C_ENVAMT, C_ATTACK, C_DECAY, C_SUSTAIN, C_RELEASE, C_LFO, C_COUNT };
 constexpr const char* kCommonLabels[C_COUNT] = {"Cutoff", "Reso", "Env Amt", "Attack", "Decay", "Sustain", "Release", "LFORate"};
 
 constexpr int kMaxTargets = 6;
@@ -67,8 +71,9 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	{{one(16), one(17), one(19), two(28, 24), two(29, 25), two(30, 26), two(31, 27), one(35)}, 47},
 	// PPG Wave 2.2: envelope 2 (loudness), then envelope 1 (filter and waves).
 	{{one(3), one(4), one(5), two(12, 8), two(13, 9), two(14, 10), two(15, 11), one(18)}, 56},
-	// DX7: no filter; the stages of the six operator envelopes.
-	{{none(), none(), none(), sixOps(fm7::OP_RATE + 0, true), sixOps(fm7::OP_RATE + 1, true), sixOps(fm7::OP_LEVEL + 2, false),
+	// DX7: no filter; Cutoff = its modulators (LiveSlots.hpp), Reso = the FEEDBACK (as the
+	// TX81Z); the stages of the six operator envelopes.
+	{{none(), one(fm7::PARAM_FEEDBACK), none(), sixOps(fm7::OP_RATE + 0, true), sixOps(fm7::OP_RATE + 1, true), sixOps(fm7::OP_LEVEL + 2, false),
 	  sixOps(fm7::OP_RATE + 3, true), one(fm7::PARAM_LFO_SPEED)},
 	 fm7::PARAM_MASTER_TUNE},
 	// Polysix: one envelope; MG FREQ.
@@ -79,10 +84,11 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	{{one(16), one(17), one(18), two(32, 24), two(33, 25), two(34, 26), two(36, 28), one(64)}, -1},
 	// JP-8000: amplifier envelope, then filter envelope; LFO 1.
 	{{one(16), one(17), one(19), two(28, 24), two(29, 25), two(30, 26), two(31, 27), one(36)}, -1},
-	// CZ-101: no filter, no ADSR (eight-step envelopes); the vibrato rate.
+	// CZ-101: no filter, no ADSR: its eight-step envelopes and its DCW (LiveSlots.hpp); the vibrato rate.
 	{{none(), none(), none(), none(), none(), none(), none(), one(10)}, 134},
-	// PS-3100: EXPAND is its envelope on the filters; RELEASE is a switch (its page).
-	{{one(0), one(1), one(2), one(4), one(5), one(6), none(), one(31)}, 20},
+	// PS-3100: EXPAND is its envelope on the filters; RELEASE is a switch of three places
+	// (DAMPED, HALF, RELEASE from the shortest: upside down).
+	{{one(0), one(1), one(2), one(4), one(5), one(6), Slot{1, {{7, true}}}, one(31)}, 20},
 	// Mono/Poly: VCA envelope, then VCF envelope; MG1.
 	{{one(0), one(1), one(2), two(8, 4), two(9, 5), two(10, 6), two(11, 7), one(41)}, 31},
 	// Nord Lead 2: amplifier envelope, then filter envelope; LFO 1.
@@ -225,11 +231,25 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	 digital::P_TUNE},
 };
 
-inline bool commonMapped(int engine, int slot) { return kCommon[engine].slot[slot].count > 0; }
+inline bool commonMapped(int engine, int slot) { return kCommon[engine].slot[slot].count > 0 || commonLive(engine, slot); }
+/// (lot 7) The slots that were "--" before it: a sound of a session saved until then may have a
+/// route, a lane or ENERGY aimed at them, which moved nothing (Canopee::oldCommon).
+constexpr bool commonNew(int engine, int slot) {
+	return commonLive(engine, slot) || (engine == E_DX7 && slot == C_RESO) || (engine == E_PS3100 && slot == C_RELEASE);
+}
 
 /// The value the common control shows: its first target as a dial, 0.0-10.0
 /// over its travel (upside down for an inverted one), or "--".
 inline void commonValue(const Host& h, int slot, char* buf, size_t size) {
+	if (commonLive(h.engine, slot)) {
+		LiveSlot v;
+		liveSlot(h.engine, slot, [&h](int p) { return h.get(p); }, v);
+		if (v.count == 0)
+			std::snprintf(buf, size, "--");
+		else
+			core::fmtValue(core::FMT_PCT, v.shown, buf, size);
+		return;
+	}
 	const Slot& s = kCommon[h.engine].slot[slot];
 	if (s.count == 0) {
 		std::snprintf(buf, size, "--");
@@ -249,7 +269,19 @@ inline void commonValue(const Host& h, int slot, char* buf, size_t size) {
 /// instruments (2 % of its travel per step, a tenth with Shift), in its own
 /// range; a stepped one by one position at least.
 constexpr float kCutoffFloor = 0.2f;
+/// (corr3) Where Cutoff is a TONE, a BRIGHT or the INDEX of FM, its low end is heard: no floor.
+constexpr bool cutoffIsTone(int e) { return e == E_TINE || e == E_REED || e == E_ORGAN || e == E_CHIP || e == E_FARFISA || e == E_TX81Z; }
 inline void commonTurn(Host& h, int slot, int delta, bool fine) {
+	if (commonLive(h.engine, slot)) {  // (a hand's turn goes through Canopee::liveMove, which remembers the shape)
+		LiveSlot v;
+		liveSlot(h.engine, slot, [&h](int p) { return h.get(p); }, v);
+		const float d = 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f);
+		for (int i = 0; i < v.count; i++) {
+			const int id = v.t[i].param;
+			h.set(id, h.get(id) + d * v.t[i].way * (h.hi[id] - h.lo[id]));
+		}
+		return;
+	}
 	const Slot& s = kCommon[h.engine].slot[slot];
 	for (int i = 0; i < s.count; i++) {
 		int id = s.t[i].param;
@@ -260,7 +292,7 @@ inline void commonTurn(Host& h, int slot, int delta, bool fine) {
 		// there to the top in its 50 steps and stops there going down. A sound
 		// set lower (its own page, a preset) keeps its value until turned up
 		// (its first step up lands on the floor).
-		const bool floored = slot == C_CUTOFF && !h.stepped(id) && span > 0.f && !s.t[i].invert;
+		const bool floored = slot == C_CUTOFF && !cutoffIsTone(h.engine) && !h.stepped(id) && span > 0.f && !s.t[i].invert;
 		const float floor = h.lo[id] + kCutoffFloor * span;
 		float travel = floored ? h.hi[id] - floor : span;
 		float step = travel * 0.02f * static_cast<float>(d) * (fine ? 0.1f : 1.f);

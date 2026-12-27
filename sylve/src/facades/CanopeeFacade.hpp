@@ -134,7 +134,7 @@ const facade::Help kCanopeeHelp = {
 		"is written on its first line. Under it the keys of the row of Clip (LEN - / + : Shift = 16), SEQ, REC, UNDO, REDO; right click on the title = rate, gate, length. A right click "
 		"on a scene = store, copy, clear. Every click is one entry of the Undo, as on the Push.",
 		facade::kEditorHelp,
-		"CANOPEE's editor (under SOUND 1, left of the sequence): S1 / S2 on the left = the sound edited on the panel (the Push's In / Out does not move; "
+		"CANOPEE's editor (under SOUND 1, left of the sequence): S1 / S2 on the left = the sound edited on the panel (a click on the engine or on SOUNDS of a card goes there too; the Push's In / Out does not move; "
 		"PUSH = follow it). SOURCE: COMBINE, Engine, Sound, On, Octave, Semi, Detune, and S2>S1, S1>S2; FILTER, "
 		"AMP = the common controls of the engine edited (the filter and the envelope drawn, their points dragged); FX, its INSERT and "
 		"INSERT 2 (one insert a sound); MOD: LFO Rate, the engine's wheel, what the pressure moves, CV IN, CV OUT; SEQ: the sequence, "
@@ -255,7 +255,11 @@ struct MorphSlider : app::SliderKnob {
 };
 
 /// A place of the panel the mouse clicks (an engine, a sound, a scene, INIT).
-struct CanopeeClick : widget::OpaqueWidget {
+struct CanopeeClick : widget::OpaqueWidget APP_SPOTS {
+	const char* word_ = "";  // what is written there
+#ifdef PUSHRACK_APP
+	bool spot(const char* word, math::Rect& out) override { return word_[0] && same(word, word_) && place(this, box.zeroPos(), out); }
+#endif
 	std::function<void()> action;
 	std::function<void()> menu;  // a right click (a scene: store, copy, clear)
 	void onButton(const ButtonEvent& e) override {
@@ -446,7 +450,8 @@ struct CanopeeDisplay : widget::Widget {
 			// holds a sound: a silent ring draws the same flat line wherever it is.
 			if (!scopeApart)
 				addScope(g);
-			g.addBlink(system::getTime(), 0.5);
+			if (c->sceneQueued >= 0)  // (corr3) it blinks only while one waits
+				g.addBlink(system::getTime(), 0.5);
 		}
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
@@ -694,7 +699,16 @@ inline std::string stepNotesText(const pushcanopee::StepView& v) {
 
 /// The panel's sequence (right of the editor): the 32 steps as the pads of
 /// Clip, four rows of eight (row 8 = steps 1-8); the keys under them.
+#ifdef PUSHRACK_APP
+struct CanopeeSeq : widget::OpaqueWidget, appcore::StepMenu, appcore::Spots {
+	bool spot(const char* word, math::Rect& out) override {
+		const int i = numbered(word, "#step") - 1;
+		return i >= 0 && i / 32 == shownPage() && place(this, math::Rect(cellPos(i), Vec(G::kSeqCellW, G::kSeqCellH)), out);
+	}
+	void appStepMenu(int st) override { if (module) stepMenu(st); }
+#else
 struct CanopeeSeq : widget::OpaqueWidget {
+#endif
 	facade::FbCache cache{0.f};
 	void step() override {
 		core::PaintSig g;
@@ -737,13 +751,23 @@ struct CanopeeSeq : widget::OpaqueWidget {
 			x += keyW(i) + 3.f;
 		return x;
 	}
-	enum Hit { H_NONE, H_STEP, H_TOOL, H_PLAY, H_REC, H_UNDO, H_REDO, H_TITLE };
+	enum Hit { H_NONE, H_STEP, H_TOOL, H_PLAY, H_REC, H_UNDO, H_REDO, H_TITLE, H_LINE };
+	// (corr3) More than one line (S2's own, S1's MELODY): their names in the place of the title, the one shown lit.
+	static float lineX(int k) { return k == 0 ? 14.f : k == 1 ? 38.f : 96.f; }
+	static float lineW(int k) { return k == 1 ? 54.f : 20.f; }
+	int linesShown() const { return module ? module->surface_->seqShown.line.load(std::memory_order_relaxed) : 0; }
 	Hit hitAt(Vec p, int& arg) const {
 		arg = stepAt(p);
 		if (arg >= 0)
 			return H_STEP;
-		if (p.y < G::kSeqGridY - 2.f)
+		if (p.y < G::kSeqGridY - 2.f) {
+			for (int k = 0; k < 3; k++)
+				if ((linesShown() >> (2 + k)) & 1 && p.x >= lineX(k) && p.x < lineX(k) + lineW(k)) {
+					arg = k;
+					return H_LINE;
+				}
 			return H_TITLE;
+		}
 		if (p.y >= G::kSeqKeysY && p.y < G::kSeqKeysY + G::kSeqKeyH)
 			for (int k = 0; k < kKeys; k++)
 				if (p.x >= keyX(k) && p.x < keyX(k) + keyW(k)) {
@@ -788,6 +812,7 @@ struct CanopeeSeq : widget::OpaqueWidget {
 					case H_UNDO: askSeq(module, pushcanopee::PO_UNDO, -1, 0); break;
 					case H_REDO: askSeq(module, pushcanopee::PO_UNDO, -1, 1); break;
 					case H_TITLE: seqMenu(); break;
+					case H_LINE: askSeq(module, pushcanopee::PO_LINE, -1, arg); break;
 					default: break;
 				}
 			}
@@ -958,7 +983,15 @@ struct CanopeeSeq : widget::OpaqueWidget {
 		bool playing = live && sh->playing.load(r), record = live && sh->record.load(r);
 		const NVGcolor hue = resin();
 		// The first line: the title, then what the step under the mouse holds, or the sequence's state.
-		section(vg, 14.f, 12.f, "SEQUENCE");
+		const int lines = live ? linesShown() : 0;
+		if (lines >> 2) {
+			static const char* const kLines[3] = {"S1", "MELODY", "S2"};
+			for (int k = 0; k < 3; k++)
+				if ((lines >> (2 + k)) & 1)
+					section(vg, lineX(k), 12.f, kLines[k], 0.f, (lines & 3) == k ? hue : dim());
+		}
+		else
+			section(vg, 14.f, 12.f, "SEQUENCE");
 		std::string info;
 		if (live && hover >= 0) {
 			StepView v = sh->view(hover);
@@ -974,7 +1007,7 @@ struct CanopeeSeq : widget::OpaqueWidget {
 			}
 			if (v.locks)
 				info += string::f("  \xC2\xB7  %d LOCK%s", v.locks, v.locks > 1 ? "S" : "");
-			textCut(vg, G::kSeqW - 14.f, 12.5f, info.c_str(), kFontLabel, hue, G::kSeqW - 110.f, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+			textCut(vg, G::kSeqW - 14.f, 12.5f, info.c_str(), kFontLabel, hue, G::kSeqW - (lines >> 2 ? 134.f : 110.f), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 		}
 		else {
 			info = live ? string::f("%s  \xC2\xB7  %d / %d  P%d  \xC2\xB7  %s  \xC2\xB7  GATE %d %%", playing ? "PLAYS" : "STOPPED", length, canopee::Seq::kSteps, shownPage() + 1,
@@ -1324,6 +1357,7 @@ struct CanopeeWidget : ModuleWidget {
 			engine->action = [=]() {
 				if (!module)
 					return;
+				pick(module, l);
 				ui::Menu* menu = createMenu();
 				menu->addChild(createMenuLabel(string::f("%s: the engine", canopee::kSonNames[l])));
 				facade::familyMenu(menu, canopee::kInstruments.list(), [=]() { return module->core().sonInstrument(l); },
@@ -1333,6 +1367,7 @@ struct CanopeeWidget : ModuleWidget {
 			CanopeeClick* sound = new CanopeeClick;
 			sound->box.pos = Vec(x0 + G::kCardW - 98.f, G::kCardY + 31.f);
 			sound->box.size = Vec(82.f, 22.f);
+			sound->word_ = "SOUNDS";
 			sound->action = [=]() {
 				if (module)
 					soundMenu(module, l);
@@ -1432,8 +1467,11 @@ struct CanopeeWidget : ModuleWidget {
 	}
 
 
+	/// The mouse on SOUND 1 or SOUND 2: the editor of the panel shows that one.
+	static void pick(Canopee* m, int l) { m->surface_->editor.panelElement.store(l, std::memory_order_relaxed); }
 	/// The library by category, for layer `l` (a sound of CANOPEE: both layers).
 	static void soundMenu(Canopee* m, int l) {
+		pick(m, l);
 		ui::Menu* menu = createMenu();
 		menu->addChild(createMenuLabel(string::f("%s: a sound of the library", canopee::kSonNames[l])));
 		for (int cat = 0; cat < canopee::CAT_COUNT; cat++)

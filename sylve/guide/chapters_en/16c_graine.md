@@ -48,7 +48,7 @@ Time (SOURCE 1/9, encoder 4): FREE, REPITCH (the speed, like a record), BEATS (t
 
 ## Device
 
-Tabs SOURCE (9 pages), FILTER (2), AMP, FX (4), MOD (5), SEQ (3), MACHINE, +SLICE.
+Tabs SOURCE (9 pages), FILTER (2), AMP (2), FX (4), MOD (5), SEQ (3), MACHINE, +SLICE.
 
 | Tab / page | Encoders 1 to 8 |
 | --- | --- |
@@ -63,7 +63,8 @@ Tabs SOURCE (9 pages), FILTER (2), AMP, FX (4), MOD (5), SEQ (3), MACHINE, +SLIC
 | SOURCE 9/9 ELASTIC | E.Form, E.Time, E.Size, E.Flat, E.Track |
 | FILTER 1/2 | Cutoff, Reso, Env Amt (closes after the hit), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
 | FILTER 2/2 | Type, Drv Type, Downsmp, Low, High |
-| AMP | Attack, Hold (on the tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO` |
+| AMP 1/2 | Attack, Hold (on the tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO` |
+| AMP 2/2 | FDecay, EnvAmt (the filter); P.Dec, P.Env (the pitch); M.Att, M.Dec, M.Amt, M.To |
 | FX 1/4 SENDS (sends) | Master, `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
 | FX 2/4, 3/4 | INSERT, INSERT 2 of the slot (Add Effect goes there) |
 | FX 4/4 SEND/DUCK | `REVERB`, `ECHO`, Duck, DuckRel |

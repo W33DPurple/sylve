@@ -2140,7 +2140,7 @@ struct ModIn {
 		float amount = 0.f;
 		bool off = false, going = false;
 	};
-	enum AppSetOp : int { AS_PAGE, AS_FROM, AS_DELAY, AS_COND, AS_UNLINK, AS_AMPFROM, AS_STAGEFROM };  // AMPFROM: follower << 8 | from
+	enum AppSetOp : int { AS_PAGE, AS_FROM, AS_DELAY, AS_COND, AS_UNLINK, AS_AMPFROM, AS_STAGEFROM, AS_UNDO, AS_REDO };  // AMPFROM: follower << 8 | from
 	struct AppSet {
 		int op = AS_PAGE, id = 0;
 		float v = 0.f;
@@ -2149,6 +2149,9 @@ struct ModIn {
 	SpscQueue<AppSet, 64> appSets;
 	AppRoute appAsk_;
 	bool appAsking_ = false;
+	ModAssign askWas;         // before the link asked last, for the Undo of a machine that does not hold its links
+	bool askDone = false;     // (Instrument, modKeptByBase)
+	int askRun = 0;           // the turns of one drag: one entry
 #endif
 	/// UI thread: the amount of `source` on `target` as published (0 = none).
 	float shownRoute(int target, int source) const {
@@ -2398,6 +2401,10 @@ struct ModIn {
 	}
 	void applyAsk(int slot, int index, const ModTable& table) {
 #ifdef PUSHRACK_APP
+		if (!appAsking_ || !appAsk_.going)
+			askRun++;
+		askWas = a;
+		askDone = true;
 		if (appAsking_) {
 			appAsking_ = false;
 			gestureKept = learning >= kModSlots;

@@ -1,4 +1,4 @@
-SYLVE 1.1: LICENCES
+SYLVE 1.2: LICENCES
 =====================
 
 Sylve is free software: you can redistribute it and modify it under the terms of the GNU General Public License

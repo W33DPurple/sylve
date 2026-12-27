@@ -76,8 +76,9 @@ struct Host {
 	// sounds: a .vcvm a sound, in Sons/<machine>/
 	std::string soundDir(const Item& i) const;
 	std::vector<std::string> sounds(const Item& i) const;  // full paths
-	void saveSound(Item& i, std::string name);
+	void saveSound(Item& i, std::string name, bool over = false);  // `over`: the one of that name is replaced
 	void loadSound(Item& i, const std::string& path);
+	bool putAside(const std::string& path);  // a sound's file goes to the folder Replaced, beside
 
 	// sessions (.vcv)
 	void newSession();
@@ -91,8 +92,12 @@ struct Host {
 	void autoSave();  // the session into its own file, when it has one and changed
 	bool autoSaveOn = true;
 	void keepCopy();  // of the session, dated, in Sessions/Copies automatiques (the last 60)
+	void keepLast();  // the session left the last time, before a file is opened in its place
 	std::vector<std::string> copies() const;  // full paths, the last one first
 
+	/// What stops the sound (the cross, Ctrl+N) while the clock or REC runs: refused once,
+	/// said in red; the same thing again within 3 seconds goes through.
+	bool sureToStop(int what, const char* again);
 	void notice(std::string s, bool bad = false);
 	std::string noticeText;
 	bool noticeBad = false;
@@ -108,8 +113,12 @@ struct Host {
 	float fps = 40.f, uiScale = 1.f;
 	bool recSelf = false;     // the master is recorded from each Play to ten seconds after Stop
 	bool followPush = true;  // the panel shown is the machine the Push goes to
+	bool helpOpen = false, helpFrench = false;
+	bool closeUp = false;     // the part of the panel one plays, bigger
+	float helpWidth = 350.f, deckHeight = 0.f, notesHeight = 0.f;  // 0: as it comes
 };
 Host& get();
+std::string localAppData();  // %LOCALAPPDATA% in UTF-8, "" = none
 void installTap();  // before the first machine
 std::string label(rack::plugin::Model* m);  // "FORÊT"
 NVGcolor color(rack::plugin::Model* m);

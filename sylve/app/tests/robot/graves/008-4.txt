@@ -1,0 +1,26 @@
+#! juge
+#! duree 120
+# REC du master, une autre session ouverte : la suite du WAV n'est pas du silence.
+accueil 0
+bulle 0
+neuve
+bpm 140
+gen Foret TECHNO 3
+attendre 300
+sauver @/a.vcv
+neuve
+gen Foret TECHNO 5
+rythme 1
+lecture 1
+mesures 1
+clic "● REC"
+mesures 2
+attendu message Recording
+dire VERDICT
+ouvrir @/a.vcv
+lecture 1
+mesures 3
+clic "■"
+attendre 1500
+reel 800
+message

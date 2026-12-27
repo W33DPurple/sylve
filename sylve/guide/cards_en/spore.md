@@ -26,6 +26,7 @@ Listen: it says very little, and leaves.
 Then: put it in a scene of its own, and bring it every sixteen bars.
 
 ## Good to know
+- **GEN** changes the line and the sound. To keep the sound you like: in the **SEQ** tab, **Target** on NOTES (click the word here: its page opens).
 - Next to CHANT, it sings CHANT's melody instead of its own.
 - It takes the same place as a voice: when it plays, lower the chords.
 - **ANCHOR** takes you back to the line before the variations.

@@ -25,7 +25,12 @@
 
 using namespace push;
 
+#ifdef PUSHRACK_APP
+struct Epine : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(*surface_, readPanel(), writePanel(), param < rackParam(epine::P_DUCK) ? PANEL_PARAM : DUCK_PARAM - epine::P_DUCK)
+#else
 struct Epine : Instrument {
+#endif
 	enum ParamId {
 		ENUMS(PANEL_PARAM, epine::P_DUCK),  // the params of before the duck
 		ENUMS(MODAMT_PARAM, core::kModIns),
@@ -59,6 +64,7 @@ struct Epine : Instrument {
 	std::atomic<int> askAction{-1};  // the panel: a PanelAction
 	int genPanelPage = 0;             // the panel: the page of GEN keys shown (UI thread only)
 	std::atomic<int> askPad{-1};     // the panel: a click on a pad = its index, a tap
+	std::atomic<int> askStep{-1};    // (corr3) the panel: a click on a step of the lane, row * kStepsMax + step
 
 	Epine() {
 		epine::famWeight(0, 0);  // (corrlis) GEN's tables made here, not on the audio thread
@@ -147,7 +153,27 @@ struct Epine : Instrument {
 	// --- Instrument -----------------------------------------------------------------------
 	const char* pushName() const override { return "Epine"; }
 	// (lot 0812F finitions) Core's PANIC (Core silent already): the space emptied.
-	void onPanic() override { surface_->engine.space.reset(); }
+	void onPanic() override { surface_->panic(); }  // (corr3) the voices and what waits too
+	void onTransportReset() override { surface_->onTransportReset(); }  // (corr3) Stop while stopped: silence
+	/// (corr3) Core's key for the melodic families of GEN (looked at with the controls).
+	void readKey() {
+		const theory::Scale& sc = scale();
+		epine::GenKey& k = surface_->coreKey;
+		if (&sc == keyScale_ && k.root == root())
+			return;
+		keyScale_ = &sc;
+		k.root = root();
+		k.size = sc.size < 16 ? sc.size : 16;
+		for (int i = 0; i < k.size; i++)
+			k.semis[i] = sc.semis[i];
+	}
+	const theory::Scale* keyScale_ = nullptr;
+	/// (corr3) After the message of the bank: the takes it does not hold.
+	int takesSay_ = 0, takesWait_ = 0;  // > 0 saved, < 0 loaded; in redraws of the editor
+	void takesLater(int n) {
+		takesSay_ = n;
+		takesWait_ = n ? 75 : 0;
+	}
 	PushColor pushColor() const override { return PushColor::Magenta; }
 	ButtonColor slotColor() const override { return ButtonColor::Red; }
 	int autoTarget(int encoder) const override {
@@ -393,16 +419,15 @@ struct Epine : Instrument {
 		readPanel();
 		if (seed)
 			surface_->genSeed = seed;
-		surface_->targetAsk = rackTargetHere();  // (lot 0812F, scenes) the target of the rack
-		surface_->genPress(style >= 0 ? style % epine::GS_COUNT : surface_->genStyle);
-		surface_->targetAsk = -1;
+		// (corr3) on the bar line while it runs, as New; (lot 0812F, scenes) the target of the rack waits with it
+		surface_->genAsk(style >= 0 ? style % epine::GS_COUNT : surface_->genStyle, rackTargetHere());
 		writePanel();
 	}
 	// (lot 0812F, scenes) The target of the rack in EPINE's words (SEQ = the
 	// notes, SOUNDS = the pads; -1 = its own TARGET). The scene held that does
 	// not play: its pads / sequence drawn there, not played.
 	int rackTargetHere() const {
-		return rackTarget() == core::rackgen::T_NOTES ? epine::GT_SEQ : rackTarget() == core::rackgen::T_SOUND ? epine::GT_SOUNDS : -1;
+		return rackTarget() == core::rackgen::T_NOTES ? epine::GT_SEQ : rackTarget() == core::rackgen::T_SOUND ? epine::GT_SOUNDS : rackTarget() == core::rackgen::T_BOTH ? epine::GT_ALL : -1;
 	}
 	bool rackTargetCan(int, bool) const override { return true; }
 	bool rackIntoHas() const override { return true; }
@@ -439,7 +464,10 @@ struct Epine : Instrument {
 		float was = surface_->set.v[epine::P_MUTAMT];
 		if (amount >= 0.f)
 			surface_->set.v[epine::P_MUTAMT] = amount < 1.f ? amount : 1.f;
-		surface_->mutatePress();
+		if (amount < 0.f)
+			surface_->mutateAsk();  // (corr3) on the bar line while it runs, as New
+		else
+			surface_->mutatePress();
 		surface_->set.v[epine::P_MUTAMT] = was;
 		writePanel();
 	}
@@ -457,6 +485,7 @@ struct Epine : Instrument {
 	void userCapture() override {
 		readPanel();
 		surface_->userCapture();
+		takesLater(surface_->takePads(surface_->kit, false));
 	}
 	json_t* userEncode() override {
 		json_t* rootJ = json_object();
@@ -493,6 +522,7 @@ struct Epine : Instrument {
 	void userApply() override {
 		readPanel();
 		surface_->userApply();
+		takesLater(-surface_->takePads(surface_->kit, true));
 		writePanel();
 	}
 
@@ -558,15 +588,17 @@ struct Epine : Instrument {
 	/// What the panel asked for (the UI thread), on the audio thread.
 	void takePanelAsks() {
 		pushepine::Surface& s = *surface_;
-		int a = askAction.exchange(-1, std::memory_order_acq_rel);
+		int a = askAction.load(std::memory_order_relaxed) < 0 ? -1 : askAction.exchange(-1, std::memory_order_acq_rel);  // (corr3) read first
 		if (a >= 0)
 			s.panelAction(a);
-		int pad = askPad.exchange(-1, std::memory_order_acq_rel);
+		int pad = askPad.load(std::memory_order_relaxed) < 0 ? -1 : askPad.exchange(-1, std::memory_order_acq_rel);  // (corr3) read first
 		if (pad >= 0 && pad < epine::kPads) {
 			readPanel();
-			s.onEvent(PushEvent::padDown(epine::rowOf(pad), epine::colOf(pad), 100));
-			s.onEvent(PushEvent::padUp(epine::rowOf(pad), epine::colOf(pad)));
+			s.tapPad(pad, 100 / 127.f);  // (corr3) in Clip too: the pad, not a step
 		}
+		const int st = askStep.load(std::memory_order_relaxed) < 0 ? -1 : askStep.exchange(-1, std::memory_order_acq_rel);  // (corr3) read first
+		if (st >= 0)
+			s.panelStep(st / epine::kStepsMax, st % epine::kStepsMax);
 		s.takeLiveAsk();
 		s.takeJackAsk();
 		s.takeEditorAsks();
@@ -590,9 +622,14 @@ struct Epine : Instrument {
 			if (s.dirty)
 				writePanel();
 			readPanel();
+			readKey();
+			s.engine.bpmNow = s.bpm = transport().bpm.load(std::memory_order_relaxed);  // (corr3) stopped too
 		}
 		takePanelAsks();
-		s.notesOff = notesOff.load(std::memory_order_relaxed);  // (corr2 rythme, R1)
+		const bool off = notesOff.load(std::memory_order_relaxed);  // (corr2 rythme, R1)
+		if (off && !s.notesOff)
+			s.hitsDrop();  // (corr3) the hits left of a BURST, of a RATCH
+		s.notesOff = off;
 		s.setRunning(running());
 		s.mod.lfoNow = s.routeLfo.advance(args.sampleTime, s.bpm);
 		{
@@ -660,6 +697,8 @@ struct Epine : Instrument {
 		if (--editorCountdown_ <= 0) {
 			editorCountdown_ = static_cast<int>(args.sampleRate / 30.f);
 			s.publishEditor();
+			if (takesWait_ > 0 && --takesWait_ == 0)
+				flash(takesSay_ > 0 ? "USER: %d takes stay in the session" : "USER: %d SAMPLE pads empty here", takesSay_ > 0 ? takesSay_ : -takesSay_);
 		}
 		if (++publishCount_ >= 512) {
 			publishCount_ = 0;

@@ -173,6 +173,7 @@ struct Voice {
 	bool damped = false;
 	bool hushed = false;  // (FIX2) ALL OFF caught it ringing: the fast damp, this voice only
 	float tunedBend = 0.f;
+	int made = -1, rev = 0;  // (corr3) its instrument, the settings it was built with
 	Quiet quiet;
 	uint32_t age = 0;
 	float drop = 0.f;  // (2026-12-25) LOG: semitones above its note, falling
@@ -191,6 +192,9 @@ struct Engine {
 	Body box[2];
 	int lastModel = -1;
 	int ctl = 0;
+	float heard[3] = {};  // (corr3) Decay, Bright, Release, as the bars have them
+	int heardWait = 0, rev = 0;
+	int8_t at[128];  // (corr3) the bar each key holds, -1 = none (two keys an octave apart may share one)
 	// The motor: its phase, the clock's tempo when it is on the clock.
 	float tremPhase = 0.f;
 	double samplesPerTick = 0.0;  // measured between Core's ticks (24 a beat)
@@ -217,6 +221,7 @@ struct Engine {
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;
 		lastModel = -1;
+		std::memset(at, -1, sizeof(at));
 		for (Voice& x : v) {
 			x.on = false;
 			x.note = -1;
@@ -296,7 +301,7 @@ struct Engine {
 		float t60 = std::exp(lerpf(std::log(d.t60Lo), std::log(d.t60Hi), clampf((note - 48.f) / 48.f, -0.5f, 1.5f)));
 		t60 *= around(p[MP_DECAY], 1.5f);
 		// A short note heard as loud as a long one (its energy goes as a^2 T60): partly.
-		float level = std::pow(clampf(1.5f / t60, 0.2f, 8.f), 0.3f);
+		float level = strike ? std::pow(clampf(1.5f / t60, 0.2f, 8.f), 0.3f) : 0.f;  // (corr3) the strike alone reads it
 		float alpha = d.alpha * around(1.f - clamp01(p[MP_BRIGHT]), 0.8f);
 		float tube = clamp01(d.tube + (clamp01(p[MP_TUBE]) - 0.5f) * 1.2f);
 		float rel = clamp01(p[MP_RELEASE]);
@@ -324,7 +329,8 @@ struct Engine {
 			float f = f0 * ratio;
 			if (f > 0.45f * sr || f < 15.f)
 				continue;
-			a *= contactGain(f, tau);
+			if (strike)
+				a *= contactGain(f, tau);
 			// Higher partials die faster than the note's own, lower ones (a bell's hum) last longer.
 			float tk = t60 / std::pow(ratio / d.pitchMode, alpha);
 			if (tk > 1.6f * t60)
@@ -367,7 +373,9 @@ struct Engine {
 			}
 		}
 		x.tunedBend = bendSemis + own;
+		x.rev = rev;
 		if (strike) {
+			x.made = model();
 			float noise = clamp01(p[MP_NOISE]);
 			x.click = 0.04f * noise * hard * vv;
 		}
@@ -394,7 +402,9 @@ struct Engine {
 			return;
 		setupShared();
 		const ModelDef& d = def();
+		const int key = note;
 		note = fold(note, d);
+		at[key] = static_cast<int8_t>(note);
 		Voice* x = pick(note);
 		bool again = x->on && x->note == note;
 		vm.start(static_cast<int>(x - v), static_cast<int>(vel * 127.f + 0.5f), again);  // (parnote) a stolen bar starts from rest
@@ -421,8 +431,14 @@ struct Engine {
 		build(*x, vel, true);
 	}
 	void noteOff(int note) {
-		const ModelDef& d = def();
-		note = fold(note, d);
+		if (note < 0 || note > 127 || at[note] < 0)
+			return;
+		const int key = note;
+		note = at[key];  // the bar it struck, MODEL turned since or not
+		at[key] = -1;
+		for (int8_t other : at)
+			if (other == note)
+				return;  // (corr3) another key holds it
 		for (Voice& x : v)
 			if (x.on && x.note == note)
 				x.key = false;
@@ -432,6 +448,7 @@ struct Engine {
 	// so the next sound's notes were damped too (Vibraphone after a 9-note
 	// chord -49 dB instead of -25 dB).
 	void allOff() {
+		std::memset(at, -1, sizeof(at));
 		for (Voice& x : v) {
 			x.key = false;
 			if (x.on) {
@@ -456,6 +473,16 @@ struct Engine {
 		setupShared();
 		const ModelDef& d = def();
 		float ped = pedal();
+		if (++heardWait >= 4) {  // (corr3) turned while bars ring: heard on them too, every 128 samples at most
+			heardWait = 0;
+			const float now[3] = {p[MP_DECAY], p[MP_BRIGHT], p[MP_RELEASE]};
+			bool moved = false;
+			for (int k = 0; k < 3; k++) {
+				moved = moved || now[k] != heard[k];
+				heard[k] = now[k];
+			}
+			rev += moved ? 1 : 0;
+		}
 		for (Voice& x : v) {
 			if (!x.on)
 				continue;
@@ -464,7 +491,10 @@ struct Engine {
 				if (x.drop < 0.01f)
 					x.drop = 0.f;
 			}
-			if (std::fabs(x.tunedBend - (bendSemis + ownSemis(x))) > 0.003f)
+			const bool turned = x.rev != rev && x.made == model();
+			if (turned)
+				x.damped = false;  // a bar let go: damped again below, with the new Release
+			if (turned || std::fabs(x.tunedBend - (bendSemis + ownSemis(x))) > 0.003f)
 				build(x, 0.f, false);
 			// A partial rung off is set to zero (no denormal while the others ring).
 			for (int k = 0; k < x.count; k++)
@@ -546,11 +576,12 @@ struct Engine {
 				x.click *= 0.985f;
 			}
 			y *= x.gain;
+			const float rings = y;  // a level by note at 0 does not end the bar
 			if (vm.ampOn)
 				y *= vm.amp(static_cast<int>(&x - v));  // (parnote)
 			busL += y * x.panL;
 			busR += y * x.panR;
-			if (x.quiet.step(y, 1e-5f, static_cast<int>(0.05f * sr)))
+			if (x.quiet.step(rings, 1e-5f, static_cast<int>(0.05f * sr)))
 				x.on = false;
 		}
 		if (model() == M_MBIRA)

@@ -179,6 +179,18 @@ inline const char* hostKnobName(int f, int k) {
 				case K_SHAPE: return "Density";
 				case K_RATE: return "Size";
 				case K_FM: return "Gust";
+				case K_NOISE: return "-";
+				default: return nullptr;
+			}
+		case H_DRUM:  // (corr3) NOISEFX: its pitch, LENGTH and TONE alone
+			switch (k) {
+				case K_SHAPE: case K_RATE: case K_FM: case K_NOISE: return "-";
+				default: return nullptr;
+			}
+		case H_SIREN:
+			switch (k) {
+				case K_SHAPE: return "Kind";
+				case K_FM: case K_NOISE: return "-";
 				default: return nullptr;
 			}
 		case H_TANPURA:
@@ -254,6 +266,7 @@ struct Hosts {
 	// MALLET
 	canopee::cordes::mallet::Engine mallet;
 	int malletNote = 60;
+	float pvNow = 0.f, semisNow = 0.f, toneNow = 0.f;  // (corr3) the pitch as each host takes it (control())
 
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;
@@ -360,6 +373,18 @@ struct Hosts {
 	/// Every control point (8 samples): the knobs into the engine's settings.
 	void control(const HostIn& in) {
 		const HostDef& d = hostDef(fam);
+		if (d.host == H_BODY || d.host == H_CRY) {  // (corr3) in.hz moves here alone: its log once, not at every sample
+			pvNow = std::log2(std::fmax(in.hz, 4.f) / spore::kC4);
+			pvNow = pvNow < -6.f ? -6.f : (pvNow > 6.f ? 6.f : pvNow);
+		}
+		else if (d.host == H_DRUM) {
+			semisNow = 12.f * std::log2(std::fmax(in.hz, 1.f) / drums::kSoundDefs[d.sub].basePitch);
+			semisNow = semisNow < -48.f ? -48.f : (semisNow > 48.f ? 48.f : semisNow);
+		}
+		else if (d.host == H_SIREN) {
+			toneNow = std::log2(std::fmax(in.hz, 1.f) / 220.f) / std::log2(1500.f / 220.f);
+			toneNow = toneNow < 0.f ? 0.f : (toneNow > 1.f ? 1.f : toneNow);
+		}
 		switch (d.host) {
 			case H_BODY:
 			case H_CRY: {
@@ -464,8 +489,7 @@ struct Hosts {
 			case H_BODY:
 			case H_CRY: {
 				spore::NoteIn n;
-				float pv = std::log2(std::fmax(in.hz, 4.f) / spore::kC4);
-				pv = pv < -6.f ? -6.f : (pv > 6.f ? 6.f : pv);
+				const float pv = pvNow;
 				float cp = 0.f;
 				if (d.host == H_CRY) {
 					cry.gestures(0);
@@ -493,18 +517,14 @@ struct Hosts {
 			}
 			case H_DRUM: {
 				const drums::SoundDef& def = drums::kSoundDefs[d.sub];
-				float semis = 12.f * std::log2(std::fmax(in.hz, 1.f) / def.basePitch);
-				semis = semis < -48.f ? -48.f : (semis > 48.f ? 48.f : semis);
-				m = drum.process(dt, sr, def, semis, in.len01, in.tone, 0.f, drumRng);
+				m = drum.process(dt, sr, def, semisNow, in.len01, in.tone, 0.f, drumRng);
 				break;
 			}
 			case H_SIREN: {
 				sirenPh += in.rateHz * 0.25f * dt;
 				sirenPh -= std::floor(sirenPh);
 				int kind = in.shape < 0.34f ? orage::RCK_SIREN_UP : (in.shape < 0.67f ? orage::RCK_SIREN_DN : orage::RCK_TRILL);
-				float tone = std::log2(std::fmax(in.hz, 1.f) / 220.f) / std::log2(1500.f / 220.f);
-				tone = tone < 0.f ? 0.f : (tone > 1.f ? 1.f : tone);
-				m = orage::sirenSample(siren, sirenPh, kind, tone, sr);
+				m = orage::sirenSample(siren, sirenPh, kind, toneNow, sr);
 				break;
 			}
 			case H_BINAURAL:

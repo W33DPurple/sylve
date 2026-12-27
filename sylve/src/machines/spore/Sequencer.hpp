@@ -174,6 +174,7 @@ struct Step {
 	// (corr rythme, C16) A half step off the degree (-1, 0, +1): the chromatic
 	// approach of the walking bass (GEN WALKING, its fourth beat). Saved in bits
 	// 6-7 of the flags: a pattern of before reads 0, as it played.
+	// (clavier) +2: a note a MIDI keyboard played under a wide step of the scale.
 	int8_t semi = 0;
 	// (lot 1512, verrous) The trig condition of each lock (its place in lock[]):
 	// Cond, the list of the step's COND; C_ALWAYS = always, as every lock of

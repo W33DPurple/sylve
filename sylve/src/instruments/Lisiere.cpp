@@ -170,6 +170,9 @@ struct Lisiere : Instrument {
 	void libertySet(float dose) override { surface_->liberty = dose; }
 	bool libertyFree() const override { return surface_->style == atelier::AS_FREE; }
 	bool rackIntoHas() const override { return true; }
+#ifdef PUSHRACK_APP
+	ExampleHow exampleHow() const override { return EX_ASK; }  // (souris) its Undo is by scene
+#endif
 	bool rackTargetCan(int t, bool) const override {
 		return t == core::rackgen::T_ALL || t == core::rackgen::T_NOTES || t == core::rackgen::T_SOUND;
 	}
@@ -395,12 +398,22 @@ struct Lisiere : Instrument {
 	// The steps of the track chosen, to and from the other machines (Duplicate + Clip).
 	bool stepsHas() const override { return true; }
 	void stepsAbort() override { surface_->dupStep = -1; }
+#ifdef PUSHRACK_APP
+	int appPlaying() const override { return m_->seq[surface_->track].readStep(); }
+	appcore::NoteGrid appNotes() const override { return {48 + 12 * surface_->octave[surface_->track], push::kPadRows, pushlisiere::kRowDegrees}; }
+	int appTracks() const override { return pushlisiere::kTracks; }
+	int appTrack() const override { return surface_->track; }
+	void appTrackPick(int t) override { surface_->selectTrack(t); }
+	void appTrackName(int t, char* out, size_t size) const override {
+		std::snprintf(out, size, "%d  %.12s", t + 1, m_->slot(t).full ? m_->slot(t).name : "no sound");
+	}
+#endif
 	core::StepTarget stepsTarget() const override {
 		return atelier::seqClipTarget();
 	}
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override {
 		const atelier::Seq& q = m_->seq[surface_->track];
-		if (!q.now().any()) {
+		if (!q.now().any() && !out.edit) {
 			std::snprintf(why, whySize, "no steps on track %d", surface_->track + 1);
 			return false;
 		}
@@ -413,10 +426,11 @@ struct Lisiere : Instrument {
 			return false;
 		}
 		atelier::Pattern p;
-		atelier::seqClipIn(in, p);
+		atelier::seqClipIn(in, p, &m_->seq[surface_->track].now());
 		surface_->keep("steps pasted");
-		surface_->writeNotes(surface_->track, m_->cur, p);
-		surface_->heldStep = surface_->dupStep = -1;
+		surface_->writeNotes(surface_->track, m_->cur, p, !in.edit);
+		if (!in.edit)
+			surface_->heldStep = surface_->dupStep = -1;
 		return true;
 	}
 	bool playDirHas() const override { return true; }  // (corrjeu, M9) DIRECTION
@@ -476,7 +490,13 @@ struct Lisiere : Instrument {
 		if (e.type == PushEvent::Type::Button && e.button == push::Button::Shift)
 			ctx_.shift = e.down;
 		surface_->running = ctx_.running;
+		const uint32_t undoWas = m_->stamp;
+		const int redoWas = m_->redoN;
 		surface_->onEvent(e, ctx_);
+		if (e.type == PushEvent::Type::Encoder && m_->dropIdle(undoWas, redoWas)) {  // (corr3) at its end: no empty entry
+			surface_->runLeft = 0.f;
+			surface_->stepKept = false;
+		}
 	}
 	void onTick(int64_t tick) override {
 		bounceSync();

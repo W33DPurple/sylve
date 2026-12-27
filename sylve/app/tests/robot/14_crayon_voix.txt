@@ -1,0 +1,54 @@
+# A step tapped in Clip with no pad played is the root of the rack (ATELIER, LISIERE); the key changed, the next one follows.
+# FORET: a turn of VOICE from the circuits into the files is one Undo.
+dire CRAYON : la tonalité du rack
+Scales
+pad 1 2
+Scales
+attendre 200
+ajouter Atelier
+haut Atelier
+Clip
++pad 8 1
+attendre 100
+ecran
+attendu ecran D
+-pad 8 1
+Scales
+pad 1 5
+Scales
+attendre 200
++pad 8 3
+attendre 100
+ecran
+-pad 8 3
+ajouter Lisiere
+haut Lisiere
+Clip
++pad 8 1
+attendre 100
+ecran
+attendu ecran G
+-pad 8 1
+dire VOIX : des circuits aux fichiers, un Undo
+haut Foret
+gen Foret TECHNO 3
+attendre 500
+Note
+enc 7 80
+attendre 3000
+reel 3000
+attendre 1500
+enc 7 -200
+attendre 1500
+photo v
+enc 7 120
+attendre 1500
+reel 500
+attendre 1000
+ecran
+attendu change v
+Undo
+attendre 400
+reel 200
+ecran
+attendu pareil Foret v

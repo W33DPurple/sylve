@@ -1,0 +1,75 @@
+#! duree 170
+# FORÊT : un son écouté (Shift + Browse) pendant que la scène 1 s'enchaîne sur la 2 : les deux scènes gardent leur piste 3.
+accueil 0
+bulle 0
+neuve
+bpm 140
+lecture 0
+haut Foret
+gen Foret TECHNO 3
+attendre 300
++scene 0
+attendre 800
+-scene 0
++scene 1
+attendre 800
+-scene 1
+gen Foret HOUSE 8
+attendre 300
++scene 1
+attendre 800
+-scene 1
+# le niveau du GEN se règle quand il joue : les deux scènes jouent d'abord
+scene 0
+attendre 300
+lecture 1
+mesures 6
+lecture 0
+attendre 200
+scene 1
+attendre 300
+lecture 1
+mesures 6
+lecture 0
+attendre 200
+scene 0
+attendre 400
+Note
+photo un
+scene 1
+attendre 400
+photo deux
+attendu autre Foret un
+scene 0
+attendre 400
+attendu pareil Foret un sauf /data/foret_mot
++scene 0
+scene 1
+-scene 0
+attendre 200
+ecran chaine
+lecture 1
+mesures 0.3
++Shift
+Browse
+-Shift
+enc 2 3
+attendre 60
+ecran essai
+mesures 4
+ecran passe
+Browse
+attendre 200
+lecture 0
+attendre 300
+dire VERDICT
+scene 1
+attendre 400
+diff deux 6
+scene 0
+attendre 400
+diff un 6
+attendu pareil Foret un sauf /data/foret_mot /data/sceneChain
+scene 1
+attendre 400
+attendu pareil Foret deux sauf /data/foret_mot /data/sceneChain

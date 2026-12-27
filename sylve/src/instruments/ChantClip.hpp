@@ -56,7 +56,8 @@ inline bool clipCopy(Core& c, const Key& key, core::StepClip& out) {
 	int len = ph.length < 1 ? 1 : (ph.length > kMaxSteps ? kMaxSteps : ph.length);
 	out.length = len;
 	std::snprintf(out.division, sizeof(out.division), "%s", kDivNames[ph.div < kDivisions ? ph.div : kDefaultDiv]);
-	c.recTaps.armed = 0;  // Duplicate let go is no TIE of step record
+	if (!out.edit)
+		c.recTaps.armed = 0;  // Duplicate let go is no TIE of step record
 	for (int i = 0; i < len; i++)
 		out.step[i] = core::ClipStep();
 	int st = ph.stepTicks();
@@ -67,7 +68,7 @@ inline bool clipCopy(Core& c, const Key& key, core::StepClip& out) {
 		core::ClipStep& d = out.step[n.start];
 		d.kind = core::ClipStep::NOTE;
 		d.count = 0;
-		d.add(60 + key.pitch(n.degree, n.chroma));
+		d.add(60 + key.pitch(n.degree + c.lockedInt(n, P_TRANSPOSE), n.chroma));  // (corr3) Transp in, as it is heard
 		d.vel = n.vel;
 		d.prob = n.prob;
 		d.cond = static_cast<uint8_t>(clipCondOut(n.cond));
@@ -87,11 +88,19 @@ inline bool clipPaste(Core& c, const Key& key, const core::StepClip& in) {
 		return false;
 	int s = c.cur < 0 || c.cur >= kSlots ? 0 : c.cur;
 	int len = in.length < 1 ? 1 : (in.length > kMaxSteps ? kMaxSteps : in.length);
-	c.keep("steps pasted");
+	c.keep(in.edit ? "notes" : "steps pasted");
 	if (c.pending.on && c.pending.slot == s)
 		c.pending.on = false;  // a transform waiting there: the paste wins
 	Phrase& ph = c.slot[s];
-	ph.clear();
+	const Phrase was = ph;
+	if (in.edit) {
+		ph.count = 0;
+		for (int i = 0; i < was.count && ph.count < kMaxNotes; i++)
+			if (was.n[i].start >= len || in.back(was.n[i].start, was.length))  // past the end: kept, as LAST does
+				ph.n[ph.count++] = was.n[i];
+	}
+	else
+		ph.clear();
 	ph.length = static_cast<uint8_t>(len);
 	for (int d = 0; d < kDivisions; d++)
 		if (std::strcmp(in.division, kDivNames[d]) == 0)
@@ -102,25 +111,40 @@ inline bool clipPaste(Core& c, const Key& key, const core::StepClip& in) {
 		if (d.kind != core::ClipStep::NOTE || d.count == 0)
 			continue;
 		Note n;
+		if (const int b = in.base(d, kMaxSteps); b >= 0)  // (souris) its ornaments and its locks stay
+			for (int k = 0; k < was.count; k++)
+				if (was.n[k].start == b)
+					n = was.n[k];
 		n.start = static_cast<uint8_t>(i);
 		int l = 1;
 		while (i + l < len && in.step[i + l].kind == core::ClipStep::TIE)
 			l++;
 		n.len = static_cast<uint8_t>(l);
-		int deg = 0, chroma = 0;
-		key.fromPitch(d.highest() - 60, deg, chroma);
-		n.degree = static_cast<int8_t>(deg);
-		n.chroma = static_cast<int8_t>(chroma);
-		n.vel = static_cast<uint8_t>(d.vel < 1 ? 1 : (d.vel > 127 ? 127 : d.vel));
-		n.prob = static_cast<uint8_t>(d.prob > 100 ? 100 : d.prob);
-		n.cond = static_cast<uint8_t>(clipCondIn(d.cond));
-		n.ratch = static_cast<uint8_t>(d.ratch < 1 ? 1 : (d.ratch > kMaxRatchet ? kMaxRatchet : d.ratch));
+		if (in.sets(d, core::ClipStep::T_NOTE)) {
+			int deg = 0, chroma = 0;
+			key.fromPitch(d.highest() - 60, deg, chroma);
+			n.degree = static_cast<int8_t>(deg - c.lockedInt(n, P_TRANSPOSE));  // (corr3) read back with Transp
+			n.chroma = static_cast<int8_t>(chroma);
+		}
+		if (in.sets(d, core::ClipStep::T_VEL))
+			n.vel = static_cast<uint8_t>(d.vel < 1 ? 1 : (d.vel > 127 ? 127 : d.vel));
+		if (in.sets(d, core::ClipStep::T_PROB))
+			n.prob = static_cast<uint8_t>(d.prob > 100 ? 100 : d.prob);
+		if (in.sets(d, core::ClipStep::T_COND))
+			n.cond = static_cast<uint8_t>(clipCondIn(d.cond));
+		if (in.sets(d, core::ClipStep::T_RATCH))
+			n.ratch = static_cast<uint8_t>(d.ratch < 1 ? 1 : (d.ratch > kMaxRatchet ? kMaxRatchet : d.ratch));
 		// The slide of the last step of the note (a tie keeps the one it ends on).
-		n.slide = in.step[i + l - 1].slide || d.slide ? 1 : 0;
-		n.micro = static_cast<int8_t>(std::lround(static_cast<float>(d.micro) * static_cast<float>(st) / 24.f));
+		if (in.sets(d, core::ClipStep::T_SLIDE))
+			n.slide = in.step[i + l - 1].slide || d.slide ? 1 : 0;
+		if (in.sets(d, core::ClipStep::T_MICRO))
+			n.micro = static_cast<int8_t>(std::lround(static_cast<float>(d.micro) * static_cast<float>(st) / 24.f));
 		ph.n[ph.count++] = n;
 	}
 	ph.fit();  // the micro-timing kept within half a step, one voice
+	c.offsetFrom(was.offset, was.loopTicks());  // (corr3) pasted over a take: on the bar again
+	if (in.edit)
+		return true;
 	c.heldStep = -1;
 	c.spanEnd = -1;
 	c.dupSource = -1;

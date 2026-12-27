@@ -28,14 +28,17 @@ inline bool clipCopy(Surface& s, const machine::Context& c, core::StepClip& out)
 	int root = theory::floorMod(c.root, 12);
 	out.length = len;
 	std::snprintf(out.division, sizeof(out.division), "1/16");
-	s.recTaps.armed = 0;  // Duplicate let go is no TIE of step record
+	out.scale = c.scale;
+	out.root = root;
+	if (!out.edit)
+		s.recTaps.armed = 0;  // Duplicate let go is no TIE of step record
 	for (int i = 0; i < len; i++) {
 		const racine::Step& st = p.step[i];
 		core::ClipStep& d = out.step[i];
 		d = core::ClipStep();
 		d.kind = st.kind == racine::ST_NOTE ? core::ClipStep::NOTE : st.kind == racine::ST_TIE ? core::ClipStep::TIE : core::ClipStep::REST;
 		if (d.kind == core::ClipStep::NOTE)
-			d.add(24 + root + theory::degreeToSemitone(*c.scale, st.degree) + 12 * st.octave);
+			d.add(24 + root + theory::degreeToSemitone(*c.scale, st.degree) + 12 * st.octave + st.semi);  // the note itself, the half tone GEN or a keyboard put too
 		d.vel = st.vel;
 		d.gate = st.gate;
 		d.accent = st.accent;
@@ -55,40 +58,61 @@ inline bool clipPaste(Surface& s, const machine::Context& c, const core::StepCli
 	if (in.empty())
 		return false;
 	int len = racine::clampi(in.length, 1, racine::kSteps);
-	s.keep("%d steps pasted", len);
+	s.keep(in.edit ? "notes" : "%d steps pasted", len);
 	if (s.selected == racine::kLineSlot)
 		s.selected = s.lastUser;
 	racine::Pattern& p = s.editing();
 	int root = theory::floorMod(c.root, 12);
 	const theory::Scale& sc = *c.scale;
-	for (int i = 0; i < racine::kSteps; i++)
+	const racine::Pattern was = p;
+	const bool sameKey = in.scale == c.scale && in.root == root;  // (relecture) copied from a RACINE or a SPORE in this key
+	for (int i = 0; i < (in.edit ? len : racine::kSteps); i++)
 		p.step[i] = racine::Step();
 	for (int i = 0; i < len; i++) {
 		const core::ClipStep& d = in.step[i];
 		racine::Step& st = p.step[i];
-		if (d.kind == core::ClipStep::NOTE && d.count > 0) {
+		if (const int b = in.base(d, racine::kSteps); b >= 0)
+			st = was.step[b];
+		if (!in.sets(d, core::ClipStep::T_NOTE)) {
+		}
+		else if (d.kind == core::ClipStep::NOTE && d.count > 0) {
+			st.semi = 0;
 			st.kind = racine::ST_NOTE;
 			int deg = theory::pitchToDegree(sc, root, d.lowest() - 24);
 			int n = sc.size > 0 ? sc.size : 7;
 			int oct = theory::floorDiv(deg, n);
 			oct = racine::clampi(oct, -2, 2);
+			// (relecture) its half tone out of the scale comes back; the grid keeps it on a step that had one
+			const int off = d.lowest() - 24 - root - theory::degreeToSemitone(sc, deg);
+			if (off >= -1 && off <= 2 && (in.edit ? in.base(d, racine::kSteps) >= 0 && was.step[in.base(d, racine::kSteps)].semi != 0 : sameKey))
+				st.semi = static_cast<int8_t>(off);
 			st.degree = static_cast<int8_t>(deg - oct * n);
 			st.octave = static_cast<int8_t>(oct);
 		}
 		else
 			st.kind = d.kind == core::ClipStep::TIE ? racine::ST_TIE : racine::ST_REST;
-		st.vel = static_cast<uint8_t>(racine::clampi(d.vel, 1, 127));
-		st.gate = static_cast<uint8_t>(d.gate == 0 ? 0 : racine::clampi(d.gate, 5, 100));
-		st.accent = d.accent ? 1 : 0;
-		st.slide = d.slide ? 1 : 0;
-		st.prob = static_cast<uint8_t>(racine::clampi(d.prob, 0, 100));
-		st.cond = d.cond == core::CC_LAST ? static_cast<uint8_t>(racine::C_LAST) : d.cond < core::CC_LAST ? d.cond : static_cast<uint8_t>(racine::C_ALWAYS);
-		st.micro = static_cast<int8_t>(racine::clampi(d.micro, -12, 12));
-		st.ratchet = static_cast<uint8_t>(racine::clampi(d.ratch, 1, 4));
+		if (in.sets(d, core::ClipStep::T_VEL))
+			st.vel = static_cast<uint8_t>(racine::clampi(d.vel, 1, 127));
+		if (in.sets(d, core::ClipStep::T_GATE))
+			st.gate = static_cast<uint8_t>(d.gate == 0 ? 0 : racine::clampi(d.gate, 5, 100));
+		if (in.sets(d, core::ClipStep::T_ACCENT))
+			st.accent = d.accent ? 1 : 0;
+		if (in.sets(d, core::ClipStep::T_SLIDE))
+			st.slide = d.slide ? 1 : 0;
+		if (in.sets(d, core::ClipStep::T_PROB))
+			st.prob = static_cast<uint8_t>(racine::clampi(d.prob, 0, 100));
+		if (in.sets(d, core::ClipStep::T_COND))
+			st.cond = d.cond == core::CC_LAST ? static_cast<uint8_t>(racine::C_LAST) : d.cond < core::CC_LAST ? d.cond : static_cast<uint8_t>(racine::C_ALWAYS);
+		if (in.sets(d, core::ClipStep::T_MICRO))
+			st.micro = static_cast<int8_t>(racine::clampi(d.micro, -12, 12));
+		if (in.sets(d, core::ClipStep::T_RATCH))
+			st.ratchet = static_cast<uint8_t>(racine::clampi(d.ratch, 1, 4));
 	}
 	p.length = static_cast<uint8_t>(len);
 	if (s.genTarget == s.editKey())
 		s.genTarget = -1;  // the line pasted: a GEN setting turned no longer re-shapes it
+	if (in.edit)
+		return true;
 	s.heldStep = -1;
 	s.dupSource = -1;
 	s.recTaps.armed = 0;  // Duplicate let go is no TIE of step record

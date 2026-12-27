@@ -313,6 +313,7 @@ struct Surface : cz101::PanelHost {
 	// What the engine was last given: the tone, and the values it was made from.
 	cz101::Tone current;
 	float applied[cz101::PARAM_BEND];
+	bool heldFollows = false;  // (lot 7) the next edit is heard on the notes held (CANOPEE's)
 
 	// The cable the engine reads: who holds each of its eight channels.
 	enum Source : uint8_t { K_FREE, K_PAD, K_CABLE, K_LINK };
@@ -460,13 +461,18 @@ struct Surface : cz101::PanelHost {
 	/// The params into the engine, when one of them moved: the tone (only when it
 	/// is another one, as the replica's module does) and the EFFECT section.
 	void applyPanel() {
+		const bool follow = heldFollows;
+		heldFollows = false;
 		if (std::memcmp(knob, applied, sizeof(applied)) == 0)
 			return;
 		std::memcpy(applied, knob, sizeof(applied));
 		cz101::Tone t = readTone();
 		if (!same(t, current)) {
+			const cz101::Tone was = current;
 			current = t;
 			engine.setTone(t);
+			if (follow)
+				engine.core.refreshSteps(was);
 		}
 		cz101::valuesToSettings(knob, engine.core.fx);
 	}

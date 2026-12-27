@@ -762,8 +762,8 @@ struct Player {
 		waitBar = false;
 		gen.restart(seed);
 		if (s == None) {
-			if (before == Loop)
-				sink.release();  // the loop's own release was not played
+			if (before != None)
+				sink.release();  // its own release was not played (a loop, a progression gone with a set)
 			return;
 		}
 		refresh(c);

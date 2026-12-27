@@ -1,0 +1,24 @@
+#! juge
+# POLLEN ajoutée, un réglage touché (dans aucun Undo) ; elle part par Ctrl+Z et revient par Ctrl+Y avec ce réglage et son motif.
+accueil 0
+bulle 0
+neuve
+ajouter Pollen
+attendre 300
+gen Pollen AMBIENT 4
+attendre 600
+param Pollen Morph_A_→_B 0.4
+attendre 300
+sauver @/avant.vcv
+photo p
+dire VERDICT
+fois 6
+si "POLLEN" touche z 2
+attendre 300
+fin
+attendu vu pas POLLEN
+touche y 2
+attendre 400
+attendu vu POLLEN
+valeur Pollen Morph_A_→_B
+sauver @/apres.vcv

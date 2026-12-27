@@ -18,11 +18,13 @@ struct FlybyFx {
 	ins25::Line line;
 	float sr = 48000.f, pan = 0.f, swell = 1.f, d1 = 0.f, d2 = 0.f;
 	bool start = true;
+	float vOf = -1.f, vIs = 0.f, nOf = -1.f, nIs = 1.f, wallC = 1.f;  // the last SPEED and NEAR worked out
 	Knobs<7> k;
 	OnePole air, wall;
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;
 		line.prepare(static_cast<int>(1.1f * sr) + 8);
+		wallC = poleOf(2600.f, sr);
 		reset();
 	}
 	void reset() {
@@ -46,7 +48,11 @@ struct FlybyFx {
 		const int way = pos(q[6], 3);
 		const float to = way == 0 ? 1.f : way == 1 ? -1.f : (lap & 1 ? -1.f : 1.f);
 		// Nearest in the middle of the lap; at its ends as far one side as the other.
-		const float sec = static_cast<float>(len) * 60.f / clampf(c.bpm, 20.f, 400.f), v = perSecond(k[1]), n = metres(k[2]);
+		if (k[1] != vOf)
+			vOf = k[1], vIs = perSecond(k[1]);
+		if (k[2] != nOf)
+			nOf = k[2], nIs = metres(k[2]);
+		const float sec = static_cast<float>(len) * 60.f / clampf(c.bpm, 20.f, 400.f), v = vIs, n = nIs;
 		float x = v * sec * static_cast<float>(p - 0.5);
 		const float reach = 300.f;  // the memory's end, reached softly
 		x = x / std::sqrt(1.f + (x * x) / (reach * reach));
@@ -69,7 +75,7 @@ struct FlybyFx {
 		line.put(0.5f * (l + r));
 		const float cap = static_cast<float>(line.cap - 4);
 		float y = line.read(std::min(d1, cap));
-		const float z = wall.lp(line.read(std::min(d2, cap)), poleOf(2600.f, sr));
+		const float z = wall.lp(line.read(std::min(d2, cap)), wallC);
 		const float dull = k[4] * k[4];
 		y = y + 0.75f * k[3] * z * dist / low;
 		y = air.lp(y, dull < 1e-4f ? 1.f : std::min(1.f, 1.f / (1.f + 0.5f * dull * (dist / (1.f + dist / 50.f)) * (sr / 48000.f))));

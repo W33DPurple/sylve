@@ -94,6 +94,19 @@ struct AcousticHost : Host {
 			std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(norm(id) * 100.f)));
 	}
 	void event(const push::PushEvent& ev, const Context& c) override {
+		// (corr3) Shift + strip: the bender, or the bow / the breath as Strip says (it did nothing).
+		if (ev.type == push::PushEvent::Type::StripTouch) {
+			if (!ev.down)
+				e.stripAmount = 0.f;
+			return;
+		}
+		if (ev.type == push::PushEvent::Type::Strip) {
+			const float b = canopee::stripBendSemis(ev.strip);
+			e.stripAmount = 0.5f * b;
+			if (e.strip() == 0)
+				e.bendSemis = b;
+			return;
+		}
 		if (ev.type != push::PushEvent::Type::Encoder)
 			return;
 		int i = static_cast<int>(ev.encoder);
@@ -132,13 +145,12 @@ struct AcousticHost : Host {
 	void wheelSet(float v) override { e.wheel = v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
 	/// The bend: CANOPEE sends it over two semitones a side (Canopee::kLinkBendRange);
 	/// a slide of CHANT goes further (its glide rides on the bend): kept, up to
-	/// two octaves. STRIP = BOW / POS / BREATH: the strip plays that instead.
+	/// two octaves. STRIP = BOW / POS / BREATH: the finger on the strip plays that instead (event).
 	bool glides() const override { return true; }      // (lot1512 ondebasse) CANOPEE's GLIDE rides on the bend
 	float linkReach() const override { return 12.f; }  // (lot1512 ondebasse) a link's bend reaches two octaves here, as before
 	void bendSet(float amount) override {
 		float a = amount < -12.f ? -12.f : (amount > 12.f ? 12.f : amount);
 		e.bendSemis = 2.f * a;
-		e.stripAmount = a < -1.f ? -1.f : (a > 1.f ? 1.f : a);
 	}
 	/// GEN and MUTATE of the engine's own (CANOPEE's DRAW and MUTATE of SOUND
 	/// go through the common page and the factory sounds, as for every engine).
@@ -205,7 +217,7 @@ struct WindsHost : AcousticHost<winds::Engine, winds::P_COUNT, acoustic::kWindsP
 	void legend(core::Legend& l, bool shift, const Context&) const override {
 		const int m = e.model();
 		l.setHint(shift ? "SHIFT = fine"
-		          : m == winds::M_SHAKU   ? "SHAKU  press = the breath  strip down = meri  hard pad = muraiki"
+		          : m == winds::M_SHAKU   ? "SHAKU  press = the breath  SHIFT+strip = meri  hard pad = muraiki"
 		          : m == winds::M_BANSURI ? "BANSURI  press = the breath  hard pad = the kan  LEGATO = meend"
 		          : m == winds::M_NEY     ? "NEY  press = the breath  AIR  VIBRATO = the head  ORNAMENT = from under"
 		          : m == winds::M_ZURNA   ? "ZURNA  press = the breath  ORNAMENT = the finger's trill  BRIGHT"

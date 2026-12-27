@@ -88,7 +88,7 @@ struct LShown {
 		int fx = 0;
 		for (int k = 0; k < onde::kFxSlots; k++)
 			fx += s.s.fx.slot[k].fx != core::IFX_NONE ? 1 : 0;
-		std::snprintf(out, n, "%s %s", atelier::kFamilyNames[s.family < onde::R_COUNT ? s.family : 0], atelier::kStyleNames[s.style < atelier::kStyles ? s.style : 0]);
+		std::snprintf(out, n, "%s %s", atelier::kFamilyNames[s.family < atelier::kFamilies ? s.family : 0], atelier::kStyleNames[s.style < atelier::kStyles ? s.style : 0]);
 		char nm[17];
 		name(t, nm, sizeof(nm));
 		if (!strcasecmp(nm, out))  // a sound of GEN bears them already
@@ -265,13 +265,13 @@ struct LisiereDisplay : widget::OpaqueWidget {
 			const int mask = module ? (used || cur ? module->m_->filled(i) : 0) : i < 3 ? 7 : 0;
 			for (int t = 0; t < lisiere::kTracks; t++) {
 				if ((mask >> t) & 1)
-					disc(vg, x + 24.f + 7.f * static_cast<float>(t), my, 2.4f, cur ? rgb(kWell) : lTrack(t));
+					disc(vg, x + 22.f + 6.f * static_cast<float>(t), my, 2.4f, cur ? rgb(kWell) : lTrack(t));
 				else if (used)
-					disc(vg, x + 24.f + 7.f * static_cast<float>(t), my, 1.f, cur ? rgb(kWell, 0.5f) : faint());
+					disc(vg, x + 22.f + 6.f * static_cast<float>(t), my, 1.f, cur ? rgb(kWell, 0.5f) : faint());
 			}
 			const int next = module ? module->surface_->editor.chainShown(i) : -1;
 			if (next >= 0) {
-				std::snprintf(b, sizeof(b), ">%d", next + 1);
+				std::snprintf(b, sizeof(b), ">%s", session::sceneTag(next));  // (corr3) as the buttons are named
 				text(vg, x + w - 4.f, my, b, kFontSection, c, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 			}
 		}
@@ -387,7 +387,7 @@ struct LisiereStrip : widget::OpaqueWidget {
 		gesture = newGesture();
 	}
 	void onDragMove(const DragMoveEvent& e) override {
-		if (!turning)
+		if (!turning || e.mouseDelta.y == 0.f)  // (corr3) the mouse still: nothing turned, no entry of Undo
 			return;
 		const float k = (APP->window->getMods() & RACK_MOD_MASK) == GLFW_MOD_SHIFT ? 0.0012f : 0.008f;
 		send(turning, value - k * (turning == 2 ? 2.f : 1.f) * e.mouseDelta.y / getAbsoluteZoom());
@@ -403,6 +403,7 @@ struct LisiereStrip : widget::OpaqueWidget {
 		gesture = newGesture();
 		send(pending, pending == 2 ? 0.f : 1.f);
 		module->surface_->editor.end(gesture);
+		turning = 0;  // (corr3) the drag this press began is over
 	}
 };
 

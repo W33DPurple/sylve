@@ -77,6 +77,12 @@ enum LaneParam {
 	LP_COUNT
 };
 constexpr int laneParam(int lane, int k) { return lane * LP_COUNT + k; }
+/// Liane `l` aims at target `t` (what std::lround answers for a value never negative, without
+/// its call: asked at every sample).
+inline bool aimsAt(const float* v, int l, int t) {
+	const float d = v[laneParam(l, LP_TARGET)] - static_cast<float>(t);
+	return d >= -0.5f && d < 0.5f;
+}
 constexpr int stepParam(int lane, int s) { return lane * LP_COUNT + LP_S1 + s; }
 constexpr int laneOf(int id) { return id >= 0 && id < kLanes * LP_COUNT ? id / LP_COUNT : -1; }
 constexpr int laneKind(int id) { return id >= 0 && id < kLanes * LP_COUNT ? id % LP_COUNT : -1; }
@@ -130,10 +136,12 @@ constexpr int P_COUNT_V6 = P_LINK;
 /// LINK: a liane hears the one before it (1 hears 4). Its hits: WITH = only when both
 /// strike, GAPS = only when the other does not, BAR 1/2, 2/2, 4/4 = its bars of every two or
 /// four. Its notes: TUNE = the other's tune at its own pace (a canon by prolation), MIRROR =
-/// that tune upside down, ADD = its own numbers over the note the other stands on. The other
+/// that tune upside down, ADD = its own numbers over the note the other stands on, PASS (lot 6, effets) = the note
+/// the other held just before (a shift register: a note goes down from liane to liane, each
+/// at its own pace). The other
 /// counts even muted: a muted liane is a hidden clock.
-enum Link { LN_FREE, LN_WITH, LN_GAPS, LN_BAR12, LN_BAR22, LN_BAR44, LN_TUNE, LN_MIRROR, LN_ADD, LN_COUNT };
-constexpr const char* kLinkSteps = "FREE|WITH|GAPS|BAR 1/2|BAR 2/2|BAR 4/4|TUNE|MIRROR|ADD";
+enum Link { LN_FREE, LN_WITH, LN_GAPS, LN_BAR12, LN_BAR22, LN_BAR44, LN_TUNE, LN_MIRROR, LN_ADD, LN_PASS, LN_COUNT };
+constexpr const char* kLinkSteps = "FREE|WITH|GAPS|BAR 1/2|BAR 2/2|BAR 4/4|TUNE|MIRROR|ADD|PASS";
 inline int linkOf(const float* v, int lane) {
 	const int k = static_cast<int>(std::lround(v[P_LINK + lane]));
 	return k < 0 || k >= LN_COUNT ? static_cast<int>(LN_FREE) : k;
@@ -486,11 +494,28 @@ struct StepLocks {
 	bool operator!=(const StepLocks& o) const { return !(*this == o); }
 };
 
+/// What a GEN of a style lent (RATE, a SHIFT, POLY's SUB) over the hand's: the
+/// next GEN of a style without its own gives the hand's back, unless the hand
+/// turned it since. HI-TECH left 1/32 for every style after it. Each pattern has its own.
+struct GenRateLoan {
+	int hand = -1;   // the RATE before the loan (-1: no loan)
+	int wrote = -1;  // the RATE the loan wrote
+	int shift[kLanes] = {-1, -1, -1, -1}, shiftWrote[kLanes] = {-1, -1, -1, -1};  // the same for SHIFT
+	bool sub[kLanes] = {};  // POLY turned this SCALE liane to SUB
+	bool any() const {
+		bool a = hand >= 0;
+		for (int l = 0; l < kLanes; l++)
+			a = a || shift[l] >= 0 || sub[l];
+		return a;
+	}
+};
+
 struct Scene {
 	bool used = false;
 	char name[9] = {};
 	float v[P_COUNT] = {};
 	StepLocks locks;  // (lot 0612) the pattern's locks ("sceneLocks" in the patch)
+	GenRateLoan loan;  // what its GEN lent ("genLoan")
 };
 
 }  // namespace liane

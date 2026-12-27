@@ -5,6 +5,7 @@
 // Instruments' Rings, (c) Emilie Gillet, MIT licence: moteurs/Resona.hpp has the
 // notice; ref/moteurs/resona/SOURCES.md says what each part comes from.
 #include "../moteurs/Resona.hpp"
+#include "Memo.hpp"
 
 namespace brume {
 namespace resona {
@@ -22,6 +23,7 @@ struct Pad {
 	bool on[kV] = {}, live[kV] = {};
 	long at = -1;     // the strike last given
 	int turn = 0;     // the notes struck one after the other when the tempo strikes
+	Memo bent;        // (corr3) the PITCH target and the pitch envelope
 	float sr = 48000.f;
 	void setSampleRate(float rate) {
 		sr = rate;
@@ -72,6 +74,7 @@ struct Pad {
 			at = -1;
 		const float src = in.srcOn ? (in.srcL + in.srcR) * in.feed : 0.f;
 		const float wide = clamp01(n[RE_WIDE]);
+		const float pitch = in.pitchCents == 0.f ? 1.f : bent.exp2(in.pitchCents / 1200.f);
 		for (int i = 0; i < kV; i++) {
 			const auto& x = in.v[i];
 			const bool rise = x.on && !on[i];
@@ -89,8 +92,9 @@ struct Pad {
 			else if (i == struck)
 				v[i].hit(0.7f);
 			float a = 0.f, b = 0.f;
-			v[i].process(x.hz, s, src, a, b);
-			const float g = kLevel[s.model] * x.amp, mid = (a - b) * g, side = (a + b) * g * wide * (i & 1 ? -1.f : 1.f);
+			v[i].process(x.hz * pitch, s, src, a, b);
+			// (corr3) the level of the model heard: the old one until its duck ends
+			const float g = kLevel[v[i].duck.now] * x.amp, mid = (a - b) * g, side = (a + b) * g * wide * (i & 1 ? -1.f : 1.f);
 			l += mid + side;
 			r += mid - side;
 		}

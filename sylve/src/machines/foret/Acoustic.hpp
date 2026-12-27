@@ -196,7 +196,7 @@ struct Voice {
 	float buzz = 0.f, follow = 0.f, followK = 0.f, bG = 0.f;
 	lib::Svf bf;
 	// The shaker (PhISEM): the energy of the shake, the sound of the beads.
-	float energy = 0.f, sound = 0.f, sysK = 0.f, soundK = 0.f, density = 0.f;
+	float energy = 0.f, sound = 0.f, sysK = 0.f, soundK = 0.f, density = 0.f, struckAgo = 0.f;
 	float sG1 = 0.f, sG2 = 0.f;
 	lib::Svf s1, s2;
 
@@ -573,6 +573,7 @@ private:
 				// (an2212 moteurs) Rolled on a long DECAY the shakes piled up with no ceiling (65 V):
 				// two and a half shakes at most, what sixteenths reach at the default DECAY.
 				energy = std::min(energy, 2.5f);
+				struckAgo = 0.f;
 				float hz = 4200.f * std::exp2((tune - 0.5f) * 3.f) * (0.9f + 0.2f * vel);
 				sG1 = svfG(hz, sr);
 				sG2 = svfG(1.62f * hz, sr);
@@ -672,7 +673,11 @@ private:
 			// (v10) SHAKE held fed it up to 18 LU over a stroke (one that never
 			// falls): less and less as it opens. (Not a gain on the output: let
 			// go, the beads still moving would jump.)
-			const float shake = clampBend(c.c1);
+			// The knob's part lasts 5 s after a strike, the hand's as long as it presses: struck once with
+			// SHAKE up (a GEN draws it), the shaker hissed for ever, the clock stopped.
+			struckAgo += dt;
+			const float goesOn = struckAgo < 5.f ? 1.f : std::exp((5.f - struckAgo) / 0.4f);
+			const float shake = clampBend(c.press + (c.c1 - c.press) * goesOn);
 			energy += 12.f * shake / (1.f + 6.5f * shake) * dt;  // (v10, merge) the pressure (0.4) x1.57, the top +5.7 LU
 			if (c.c2 != grainAt) {
 				grainAt = c.c2;

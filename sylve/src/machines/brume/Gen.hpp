@@ -980,6 +980,17 @@ inline void generate(Material& out, const Material& base, int scene, uint32_t se
 	const Recipe& R = recipe(style);
 	Rng g(seed * 0x85EBCA6Bu + static_cast<uint32_t>(style) * 31u + 5u);
 	out.a = tmp.a;
+	{  // (corr3) FRICHE's rhythm goes with its notes: the gates stay, the dirt and the space are the GEN's
+		friche::Pulse p = base.a.pulse;
+		if (p.on && tmp.a.pulse.on) {
+			p.grit = tmp.a.pulse.grit;
+			p.low = tmp.a.pulse.low;
+			p.metal = tmp.a.pulse.metal;
+			p.motion = tmp.a.pulse.motion;
+			p.dark = tmp.a.pulse.dark;
+		}
+		out.a.pulse = p;
+	}
 	std::memcpy(out.a.name, base.a.name, sizeof(out.a.name));
 	for (int l = 0; l < kLayers; l++) {
 		out.a.notes[l] = base.a.notes[l];

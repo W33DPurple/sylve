@@ -1,0 +1,29 @@
+# SPORE, ligne de 64 pas, un pas tenu pendant que la page tourne : lâché, il n'est plus tenu ; un tap plus loin ne change qu'un pas.
+accueil 0
+bulle 0
+neuve
+bpm 140
+ajouter Spore
+haut Spore
+gen Spore TECHNO 5
+attendre 300
+onglet 6 1
+jusqua 1 64
+Clip
+attendre 100
+ecran
+lecture 1
+mesures 1.5
+ecran page1
++pad 8 5
+mesures 1.5
+ecran page2
+-pad 8 5
+attendre 60
+photo p
+dire VERDICT
+pad 7 8
+attendre 100
+ecran
+attendu ecran pas TIED
+diff p 6

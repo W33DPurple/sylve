@@ -25,7 +25,7 @@
 
 namespace foret {
 
-constexpr int kKits = 94;  // (lot 2512) + the seven of the world (KitsMonde.hpp), then nineteen drum boxes (KitsBoites.hpp)
+constexpr int kKits = 100;  // (lot 2512) + the seven of the world (KitsMonde.hpp), then twenty-five drum boxes (KitsBoites.hpp)
 // (was 68)  // (lot 2412) + the twelve of the drum boxes (KitsBoites.hpp)
 // (was 56)  // (lot 0812D mental) + MENTAL, ACIDCORE (KitsMental.hpp); (lot 0312, percus) + SIMMONS, DRUMSYN (KitsSds.hpp); (v9 gen browse) + DUBSTEP (GEN's style that had no kit); (v4 balayage) + INDUS; (v2 styles rythme) + TRIBE, GABBER, RUMBLE, FULLON, DARKPSY, HITECH, DOWNTMPO (KitsRythme.hpp)
 // (was 43)  // (SONS4) + ACOUSTIC, JAZZ, LATIN, ORCHESTRA, WORLD (KitsPerc.hpp); (reana3) + HARDSTYL, BAZAAR, BATUCADA, TURNTBL (KitsPerc2.hpp); (v2 moteurs) + FREETEK, DFAM (KitsPerc3.hpp)
@@ -212,7 +212,8 @@ inline const char* kitName(int i) {
 	                                         "VERMONA", "MINIPOPS", "ER-1", "DR-110", "PULSAR23", "KPR-77", "TECHSTAR", "MACHDRUM", "RYTM", "NORDDRUM", "VOLCA K", "VOLCA B",
 	                                         "INDIA", "AFRICA", "DESERT", "CAPOEIRA", "CARIBE", "TAIKO", "BRUSHES",  // (lot 2512)
 	                                         "XBASE", "PERKONS", "PLUMBUTT", "HARDCORE", "DMX",
-	                                         "TUBES", "BENT", "MOUTH", "VACTROL", "MESH", "MOTORS", "WATER", "GLASS", "PAPER", "WIRES", "PHONE", "RADIO", "FAUNA", "PALMAS"};  // (lot 2512)
+	                                         "TUBES", "BENT", "MOUTH", "VACTROL", "MESH", "MOTORS", "WATER", "GLASS", "PAPER", "WIRES", "PHONE", "RADIO", "FAUNA", "PALMAS",
+	                                         "DISCO BX", "LARSEN", "PREPARED", "SCRAP", "GATED", "SWARM"};  // (lot 2512); (lot 2612) the last six
 	return names[i < 0 ? 0 : (i >= kKits ? kKits - 1 : i)];
 }
 
@@ -240,6 +241,7 @@ constexpr int kKitOrder[kKits] = {
 	75, 76, 77, 78, 79,              // (lot 2512) XBASE PERKONS PLUMBUTT HARDCORE DMX
 	80, 81, 82, 83, 84, 85,          // (lot 2512c) TUBES BENT MOUTH VACTROL MESH MOTORS
 	86, 87, 88, 89, 90, 91, 92, 93,  // (lot 2512d) WATER GLASS PAPER WIRES PHONE RADIO FAUNA PALMAS
+	94, 95, 96, 97, 98, 99,          // (lot 2612) DISCO BX LARSEN PREPARED SCRAP GATED SWARM
 };
 /// (v2 styles rythme) Some kits by name (GenSound.hpp kStyleKits): their indices.
 constexpr int kKitForest = 0, kKitPsychill = 1, kKitNight = 2, kKitDub = 5, kKitGlitch = 6, kKitTechno = 8, kKitAmbient = 13,
@@ -257,7 +259,8 @@ constexpr int kKitVermona = 56, kKitMinipops = 57, kKitEr1 = 58, kKitDr110 = 59,
               kKitMachdrum = 63, kKitRytm = 64, kKitNord = 65, kKitVolcaK = 66, kKitVolcaB = 67,
               kKitXbase = 75, kKitPerkons = 76, kKitPlumbutt = 77, kKitHardcore = 78, kKitDmx = 79,  // (lot 2512)
               kKitTubes = 80, kKitBent = 81, kKitMouth = 82, kKitVactrol = 83, kKitMesh = 84, kKitMotors = 85,  // (lot 2512c)
-              kKitWater = 86, kKitGlass = 87, kKitPaper = 88, kKitWires = 89, kKitPhone = 90, kKitRadio = 91, kKitFauna = 92, kKitPalmas = 93;  // (lot 2512d)
+              kKitWater = 86, kKitGlass = 87, kKitPaper = 88, kKitWires = 89, kKitPhone = 90, kKitRadio = 91, kKitFauna = 92, kKitPalmas = 93,  // (lot 2512d)
+              kKitDiscoBox = 94, kKitLarsen = 95, kKitPrepared = 96, kKitScrap = 97, kKitGated = 98, kKitSwarm = 99;  // (lot 2612)
 /// (v6) The kits the sixteen styles of before draw from (GenSound.hpp kStyleKits).
 constexpr int kKitOrganic = 3, kKitHouse = 9, kKitDnb = 10, kKitDubtech = 11, kKitElectro = 12, kKitOrient = 16, kKitRituel = 18,
               kKitAcid = 22, kKitDisco = 23, kKitAfro = 24, kKitJungle = 25, kKitBreaks = 26, kKitGarage = 27, kKitTrap = 28,
@@ -310,7 +313,8 @@ inline constexpr float kKitTrimDb[kKits] = {
     3.f, 0.f, 1.5f, 2.2f, 2.5f, 2.3f, 6.f,  // (lot 2512) INDIA AFRICA DESERT CAPOEIRA CARIBE TAIKO BRUSHES (tests/moteurs/foret_monde.cpp)
     0.8f, -1.f, 4.5f, -1.f, 2.f,  // (lot 2512) XBASE PERKONS PLUMBUTT HARDCORE DMX (tests/moteurs/foret_boites.cpp)
     2.f, 0.7f, 1.2f, 0.5f, 1.1f, 2.1f,  // (lot 2512c) TUBES BENT MOUTH VACTROL MESH MOTORS (the same bench)
-    1.2f, 0.8f, 2.4f, 1.7f, 0.8f, 1.3f, 1.4f, 2.5f};  // (lot 2512d) WATER GLASS PAPER WIRES PHONE RADIO FAUNA PALMAS
+    1.2f, 0.8f, 2.4f, 1.7f, 0.8f, 1.3f, 1.4f, 2.5f,  // (lot 2512d) WATER GLASS PAPER WIRES PHONE RADIO FAUNA PALMAS
+    0.f, -2.3f, 4.5f, -1.9f, 0.f, 0.f};  // (lot 2612) DISCO BX LARSEN PREPARED SCRAP GATED SWARM (the same bench)
     // (lot 2412) the line before those two: VERMONA MINIPOPS ER-1 DR-110 PULSAR23 KPR-77 TECHSTAR; MACHDRUM RYTM NORDDRUM VOLCA K, VOLCA B (tests/moteurs/foret_boites.cpp)
 inline void kitTrim(int index, KitSound& k);
 inline void factoryKit(int index, KitSound& k, Pattern& p);
@@ -1118,6 +1122,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.steps(6, ".xxx.xxx.xxx.xxx");
 			w.steps(7, "x...............................................................................................................................")
 			    .cond(7, 0, ratioCond(1, 2));
+			w.p.track[7].length = 64;  // (relecture) every 8 bars, as NIGHT's (the line is 128 long since kSteps is)
 			break;
 
 		case 21:  // HARDTECH: hard techno, 150. A 909 kick crushed and driven, the

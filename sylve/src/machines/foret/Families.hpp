@@ -42,12 +42,12 @@
 namespace foret {
 
 // --- the kits -----------------------------------------------------------------------------
-constexpr int kKitFamilies = 14;
+constexpr int kKitFamilies = 15;
 // (v2 styles rythme) The eighth family, INIT's alone before, is HARD/PSY: the
 // kits of the hard and psy styles of GEN's third page, INIT last (a bank file
 // that says "INIT" still falls there: bankFamilyByName).
 constexpr const char* kKitFamilyName[kKitFamilies] = {"FOREST PSY", "PSY CHILL", "ACOUSTIC", "TECHNO",
-                                                       "HOUSE", "BREAKS/DNB", "HIPHOP/LOFI", "HARD/PSY", "MACHINES", "MACHINES 2", "WORLD", "MACHINES 3", "MACHINES 4", "MATTER"};
+                                                       "HOUSE", "BREAKS/DNB", "HIPHOP/LOFI", "HARD/PSY", "MACHINES", "MACHINES 2", "WORLD", "MACHINES 3", "MACHINES 4", "MATTER", "MATTER 2"};
 constexpr int kKitHardPsy = 7;
 /// The kits of each family, the most useful first; -1 = an empty place of its page.
 constexpr int kKitFamilyKits[kKitFamilies][8] = {
@@ -62,9 +62,10 @@ constexpr int kKitFamilyKits[kKitFamilies][8] = {
 	{56, 57, 58, 59, 60, 61, 62, -1}, // (lot 2412) the drum boxes, one kit each: VERMONA MINIPOPS ER-1 DR-110 PULSAR23 KPR-77 TECHSTAR
 	{63, 64, 65, 66, 67, kKitXbase, kKitPerkons, -1}, // MACHDRUM RYTM NORDDRUM VOLCA K, VOLCA B; (lot 2512) XBASE PERKONS
 	{kMondeKitFirst, kMondeKitFirst + 1, kMondeKitFirst + 2, kMondeKitFirst + 3, kMondeKitFirst + 4, kMondeKitFirst + 5, kMondeKitFirst + 6, -1}, // (lot 2512) INDIA AFRICA DESERT CAPOEIRA CARIBE TAIKO BRUSHES
-	{kKitDmx, kKitPlumbutt, kKitHardcore, -1, -1, -1, -1, -1}, // (lot 2512) DMX PLUMBUTT HARDCORE
+	{kKitDmx, kKitPlumbutt, kKitHardcore, kKitDiscoBox, kKitLarsen, kKitGated, kKitSwarm, -1}, // (lot 2512) DMX PLUMBUTT HARDCORE; (lot 2612) DISCO BX LARSEN GATED SWARM
 	{kKitTubes, kKitBent, kKitMouth, kKitVactrol, kKitMesh, kKitMotors, kKitPhone, -1}, // (lot 2512c) the boxes no one sells; (lot 2512d) PHONE beside MOTORS
 	{kKitWater, kKitGlass, kKitPaper, kKitWires, kKitRadio, kKitFauna, kKitPalmas, -1}, // (lot 2512d) matters and places
+	{kKitPrepared, kKitScrap, -1, -1, -1, -1, -1, -1}, // (lot 2612) a prepared piano, a breaker's yard
 };
 /// The family of factory kit `kit`, -1 = none (out of range).
 inline int kitFamilyOf(int kit) {
@@ -78,8 +79,8 @@ inline int kitFamilyOf(int kit) {
 // Browse: a page a family, eight places a page; the first eight pages with the
 // pattern, the next eight the sound alone.
 constexpr int kKitSlots = 2 * kKitFamilies * 8;
-// (lot 2412) The ninth to fourteenth families (MACHINES, MACHINES 2, WORLD, MACHINES 3, MACHINES 4, MATTER) come after those sixteen pages, which
-// keep their scene buttons: pages 17, 19, 21, 23, 25 and 27 with the pattern, 18, 20, 22, 24, 26 and 28 the sound alone.
+// (lot 2412) The ninth to fifteenth families (MACHINES, MACHINES 2, WORLD, MACHINES 3, MACHINES 4, MATTER, MATTER 2) come after those sixteen pages, which
+// keep their scene buttons: pages 17, 19, 21, 23, 25, 27 and 29 with the pattern, 18, 20, 22, 24, 26, 28 and 30 the sound alone.
 constexpr int kKitScened = 8;  // the families of the sixteen first pages
 /// The family of page `page` (a page = eight places), and whether it brings the pattern.
 constexpr int kitPageFamily(int page) { return page < 2 * kKitScened ? page % kKitScened : kKitScened + (page - 2 * kKitScened) / 2; }
@@ -115,7 +116,7 @@ inline bool kitDicePlace(int slot) {
 	return kitOfSlot(slot) < 0;
 }
 static_assert(kKitFamilyKits[0][7] < 0 && kKitFamilyKits[1][7] < 0 && kKitFamilyKits[2][7] < 0 && kKitFamilyKits[3][7] < 0 && kKitFamilyKits[4][7] < 0
-                  && kKitFamilyKits[5][7] < 0 && kKitFamilyKits[6][7] < 0 && kKitFamilyKits[7][7] < 0 && kKitFamilyKits[8][7] < 0 && kKitFamilyKits[9][7] < 0 && kKitFamilyKits[10][7] < 0 && kKitFamilyKits[11][7] < 0 && kKitFamilyKits[12][7] < 0 && kKitFamilyKits[13][7] < 0,
+                  && kKitFamilyKits[5][7] < 0 && kKitFamilyKits[6][7] < 0 && kKitFamilyKits[7][7] < 0 && kKitFamilyKits[8][7] < 0 && kKitFamilyKits[9][7] < 0 && kKitFamilyKits[10][7] < 0 && kKitFamilyKits[11][7] < 0 && kKitFamilyKits[12][7] < 0 && kKitFamilyKits[13][7] < 0 && kKitFamilyKits[14][7] < 0,
               "the eighth place of every family is free: the page's DICE");
 /// The kit the DICE of place `slot` draws with the die `r` (any 32 bits), -1 = none.
 inline int kitDice(int slot, uint32_t r) {
@@ -452,8 +453,10 @@ inline int soundFamilyOf(const char* name, int voice) {
 		return SF_SNARE;
 	if (is("CLAP"))
 		return SF_CLAP;
-	if (is("RIM") || is("SNAP") || is("CLICK"))
+	if (is("RIM") || is("SNAP") || is("CLICK") || is("KNOCK"))
 		return SF_RIM;
+	if (is("PERC") && v == SF_KICK)  // (relecture) PULSAR23's: a short high hit on the kick's voice, no kick
+		return SF_TOM;
 	if (is("HAT C") || is("TICK"))
 		return SF_CH;
 	if (is("HAT O") || is("SWELL"))

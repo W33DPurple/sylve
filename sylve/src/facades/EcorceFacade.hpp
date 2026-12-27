@@ -17,8 +17,8 @@
 //                switches that change what one hears (MONO, BASSES)
 //   the jacks    (top right) IN L, IN R, ENERGY; TARGET (its knob), OUT L,
 //                OUT R; the ENERGY the strip gives
-//   MASTERS      the eight masters as keys (click = recall, Shift + click =
-//                store the controls there if empty or playing, right click = chain to...)
+//   MASTERS      the eight masters as keys (facade::addEditorScenes, as every machine:
+//                click = on the bar, Shift + click = now, held = store, right click = the rest)
 //   PADS         the row of the pads (CUT, EQ, GLUE, LIMIT in / out, MONO,
 //                BASSES, RESET, A/B: a click is a tap)
 //   the editor   (the foot, magnified 1.5) every tab of Device under its real
@@ -127,8 +127,10 @@ struct EcorceDisplay : widget::TransparentWidget {
 		if (module) {
 			const pushecorce::Surface::Shown& s = module->surface_->front();
 			g.addBytes(&s, sizeof(s));
-			g.addBlink(system::getTime(), 0.5);  // a scene waiting
-			g.addBlink(system::getTime(), 1.0);  // the match light
+			if (s.queued >= 0)  // (corr3) painted again only while something blinks
+				g.addBlink(system::getTime(), 0.5);  // a scene waiting
+			if (s.learn >= 0 || s.delta || s.before)
+				g.addBlink(system::getTime(), 1.0);  // the match light
 		}
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
@@ -335,6 +337,7 @@ inline facade::EditorConfig ecorceEditor(Ecorce* module) {
 	pushecorce::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
 	c.mods = &pushecorce::modTable();
+	c.mod = s ? &s->mod : nullptr;  // (corr3) what plays on a cell, and its menu
 	c.withLive(s ? &s->liveSet : nullptr, module);
 	// (2026-11-19, CERNES) the editor in the wood and the cream of the panel,
 	// magnified 1.5 (look::addEditor): one sub-page a row, its cells as wide as the room gives.
@@ -419,6 +422,7 @@ const facade::Help kEcorceHelp = {
 struct EcorceWidget : ModuleWidget {
 	Ecorce* m = nullptr;
 	bool roomMade = false;  // look::makeRoom, once (24 -> 50 HP)
+	bool deltaMouse = false;  // (corr3) DELTA asked here: it goes with the panel (nothing else would say it)
 	static const look::Chrome& chrome() {
 		static const look::Chrome c = look::chromeOf(ecorceId());
 		return c;
@@ -444,42 +448,17 @@ struct EcorceWidget : ModuleWidget {
 		addChild(display);
 		look::addTag(this, module, Vec(kEcorceWidth - cernes::kMargin - 200.f, 10.f), 200.f);
 
-		for (int bsc = 0; bsc < 8; bsc++) {  // (patterns32) the cells = the rack's page shown
-			EcorceHit* h = new EcorceHit;
-			h->box.pos = Vec(G::kKeysX + bsc * G::kKeyPitch, G::kMastersY);
-			h->box.size = Vec(G::kKeyW, G::kKeyH);
-			h->click = [module, bsc](bool shift) {
-				const int sc = session::buttonPattern(bsc);
-				if (module)
-					module->askScene.store(shift ? 100 + sc : sc, std::memory_order_release);
-			};
-			// (2026-11-04) Right click: what this master chains to (the gesture
-			// of the Push: hold it + tap the other; core/SceneChain.hpp).
-			h->rightClick = [module, bsc]() {
-				const int sc = session::buttonPattern(bsc);
-				if (!module)
-					return;
-				int now = module->surface_->front().chainNext[sc];
-				ui::Menu* menu = createMenu();
-				menu->addChild(createMenuLabel(string::f("Master %s: chain to...", session::sceneTag(sc))));
-				menu->addChild(createCheckMenuItem("No chain", "", [=]() { return now < 0; },
-				                                   [=]() { module->askChain.store(sc * 64, std::memory_order_release); }));
-				for (int t = 0; t < ecorce::kScenes; t++)
-					if (t != sc)
-						menu->addChild(createCheckMenuItem(string::f("Master %s", session::sceneTag(t)), "", [=]() { return now == t; }, [=]() {
-							module->askChain.store(sc * 64 + t + 1, std::memory_order_release);  // (2026-11-04) a set: the machine checks
-						}));
-				menu->addChild(createMenuLabel("Device > LIMIT 2/3 CHAIN: the bars before it"));
-			};
-			addChild(h);
-		}
+		// (corr3) The masters answer as the scenes of every machine (they were recalled at once, and Shift stored).
+		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(G::kKeysX, G::kMastersY), Vec(8 * G::kKeyPitch, G::kKeyH), 0.f, G::kKeyPitch);
 		for (int t = 0; t < pushecorce::T_COUNT; t++) {
 			EcorceHit* h = new EcorceHit;
 			h->box.pos = Vec(G::kKeysX + t * G::kKeyPitch, G::kPadsY);
 			h->box.size = Vec(G::kKeyW, G::kKeyH);
-			h->click = [module, t](bool shift) {  // (v2) Shift + click on RESET = LEARN
+			h->click = [this, module, t](bool shift) {  // (v2) Shift + click on RESET = LEARN, (corr3) on A/B = DELTA
+				const bool delta = shift && t == pushecorce::T_AB;
 				if (module)
-					module->askTool.store(shift && t == pushecorce::T_RESET ? Ecorce::kAskLearn : t, std::memory_order_release);
+					module->askTool.store(shift && t == pushecorce::T_RESET ? Ecorce::kAskLearn : delta ? Ecorce::kAskDelta : t, std::memory_order_release);
+				deltaMouse = deltaMouse || delta;
 			};
 			addChild(h);
 		}
@@ -502,6 +481,10 @@ struct EcorceWidget : ModuleWidget {
 		ModuleWidget::step();
 		if (m)
 			m->serviceUser();
+		if (deltaMouse && !visible && m) {
+			m->askTool.store(Ecorce::kAskDeltaOff, std::memory_order_release);
+			deltaMouse = false;
+		}
 	}
 
 	void appendContextMenu(ui::Menu* menu) override {
@@ -517,6 +500,11 @@ struct EcorceWidget : ModuleWidget {
 			[mod](bool v) { mod->insertWanted.store(v); }));
 		menu->addChild(createMenuItem("LEARN: set INPUT so that the master lands on TARGET", "Shift+RESET",  // (v2)
 			[mod]() { mod->askTool.store(Ecorce::kAskLearn, std::memory_order_release); }));
+		menu->addChild(createCheckMenuItem("DELTA: hear only what the chain takes away", "Shift+A/B", [mod]() { return mod->surface_->front().delta; },
+			[this, mod]() {  // (corr3)
+				mod->askTool.store(Ecorce::kAskDelta, std::memory_order_release);
+				deltaMouse = true;
+			}));
 		menu->addChild(createMenuItem("Save the controls in the bank", "",
 			[mod]() { mod->askUserSave.store(true, std::memory_order_release); }));
 		menu->addChild(createSubmenuItem("Load from the bank", "", [mod](ui::Menu* sub) {

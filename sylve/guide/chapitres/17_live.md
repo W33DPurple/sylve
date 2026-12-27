@@ -36,7 +36,7 @@ Pad rouge (ou Record sur SETS) : un WAV daté dans `%LOCALAPPDATA%\Sylve\PushRac
 
 ## Nouveau du 09/12 (lot 0812F)
 
-- **PANIC** (Delete tenu + Stop tenu 1 s) : en plus du silence, Core vide ses retours et inserts, chaque machine ses queues (FORÊT, RACINE, SPORE, BRUME, ÉPINE, RÉCOLTE), ORAGE lâche ce que HOLD verrouillait. Play ne ramène plus de queue infinie. Rien de sauvé n'est touché.
+- **PANIC** (Delete tenu + Stop tenu 1 s) : en plus du silence, Core vide ses retours et inserts, chaque machine ses queues (FORÊT, RACINE, SPORE, BRUME, CANOPÉE, ROSÉE, ATELIER, ÉPINE, RÉCOLTE), ORAGE lâche ce que HOLD verrouillait. Play ne ramène plus de queue infinie. Rien de sauvé n'est touché.
 
 ## Parcours d'essai
 

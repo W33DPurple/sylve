@@ -376,8 +376,11 @@ struct Keybed : Instrument {
 			l += vl * g * pl * 1.4f;
 			r += vr * g * pr * 1.4f;
 		}
-		outputs[LEFT_OUTPUT].setVoltage(voice::softClip(l * 0.8f) * 5.f);
-		outputs[RIGHT_OUTPUT].setVoltage(voice::softClip(r * 0.8f) * 5.f);
+		const float outL = voice::softClip(l * 0.8f) * 5.f, outR = voice::softClip(r * 0.8f) * 5.f;
+		outputs[LEFT_OUTPUT].setVoltage(outL);
+		outputs[RIGHT_OUTPUT].setVoltage(outR);
+		if (on || audioLink.used())  // (corr3) no cable: Core mixes it
+			shareAudio(args, outL, outR, outputs[LEFT_OUTPUT].isConnected() || outputs[RIGHT_OUTPUT].isConnected());
 		outputs[GATE_OUTPUT].setVoltage(any ? 10.f : 0.f);
 		spaceSend.store(params[SPACE_PARAM].getValue(), std::memory_order_relaxed);
 	}

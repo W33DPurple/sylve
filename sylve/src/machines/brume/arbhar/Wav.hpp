@@ -112,7 +112,7 @@ inline bool readWav(const std::string& path, WavData& out, float maxSeconds, std
 			int bytes = bits / 8;
 			bool okFormat = (format == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32)) || (format == 3 && (bits == 32 || bits == 64));
 			if (!okFormat || channels < 1 || channels > 64 || sampleRate < 1000 || sampleRate > 768000) {
-				error = "format WAV non pris en charge (PCM 8/16/24/32 bits ou flottant 32/64 bits)";
+				error = "WAV format not supported (PCM 8/16/24/32 bit or float 32/64 bit)";
 				return false;
 			}
 			if (blockAlign < bytes * channels)

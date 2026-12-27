@@ -37,6 +37,8 @@
 		next = 1;
 		s[0] = 0.f;
 		s[1] = 0.f;
+		if (!again_)
+			w[5] = 0.f;  // the finger's level: it held what another sound left there
 	}
 	float glassLen() const {
 		static const float len[8] = {0.5f, 1.5f, 0.3f, 0.26f, 1.f, 0.2f, 0.9f, 0.16f};

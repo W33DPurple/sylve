@@ -1,0 +1,34 @@
+#! taille 1920x1080
+# RACINE : le dessin FILTER ENV (page 4/4 de FILTER) tiré à la souris = une entrée d'Undo ; le GEN d'avant s'annule encore.
+accueil 0
+bulle 0
+neuve
+lecture 0
+choisir Racine
+haut Racine
+gen Racine TECHNO 3
+attendre 600
+photo k
+gen Racine HOUSE 5
+attendre 600
+photo h
+attendu autre Racine k
+clic "FILTER"
+attendre 300
+fois 6
+clic 1328 685
+attendre 200
+fin
+attendre 200
+attendu pareil Racine h sauf /data/editor
+glisser 410 697 560 640
+attendre 300
+diff h 4
+attendu autre Racine h
+dire VERDICT
+Undo
+attendre 300
+attendu pareil Racine h sauf /data/editor
+Undo
+attendre 300
+attendu pareil Racine k sauf /data/editor

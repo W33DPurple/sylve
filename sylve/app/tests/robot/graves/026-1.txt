@@ -1,0 +1,42 @@
+#! juge
+# CANOPÉE : la scène 1 garde son Strum quand on y revient avec un MORPH.
+accueil 0
+bulle 0
+neuve
+haut Canopee
+gen Canopee GOA 2
+attendre 300
+onglet 6 3
+enc 8 8
+attendre 200
+ecran strum1
+sauver @/un.vcv
+photo a
++scene 0
+attendre 800
+-scene 0
++scene 1
+attendre 800
+-scene 1
+onglet 6 3
+enc 8 -30
+attendre 200
+ecran strum2
++scene 1
+attendre 800
+-scene 1
+attendu autre Canopee a
+lecture 1
+scene 0
+mesures 2
+scene 1
+mesures 2
+scene 0
+mesures 2.5
+lecture 0
+attendre 300
+dire VERDICT
+onglet 6 3
+ecran retour
+sauver @/a.vcv
+diff a 8

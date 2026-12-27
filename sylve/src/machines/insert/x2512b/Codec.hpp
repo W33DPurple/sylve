@@ -30,6 +30,8 @@ struct CodecFx {
 	bool lost = false, had = false;
 	ins25::Rng rng;
 	ins25::SmallVerb verb;
+	float damp = 1.f;
+	bool room = false;  // SPACE is up, or going down
 	void setSampleRate(float s) {
 		sr = s > 1000.f ? s : 48000.f;
 		n = sr < 70000.f ? 1024 : (sr < 140000.f ? 2048 : 4096);
@@ -51,6 +53,7 @@ struct CodecFx {
 			band[b] = std::min(n / 2, static_cast<int>(kEdge[b] * static_cast<float>(n) / sr + 0.5f));
 		band[kBands] = n / 2;
 		verb.setSampleRate(sr);
+		damp = 1.f - std::exp(-6.2831853f * 6000.f / sr);
 		reset();
 	}
 	void reset() {
@@ -62,6 +65,7 @@ struct CodecFx {
 		std::fill(turn.begin(), turn.end(), 0.f);
 		std::fill(last.begin(), last.end(), sons3::Cpx());
 		verb.reset();
+		room = false;
 		w = since = packet = repeats = 0;
 		makeup = 1.f;
 		lost = had = false;
@@ -181,7 +185,16 @@ struct CodecFx {
 	void process(float& l, float& r, const float* q, bool mono, const sons4::Ctx&) {
 		space += (clamp01(q[6]) - space) * (50.f / sr);
 		float a = 0.f, b = 0.f;
-		verb.process(l, r, 0.84f, 1.f - std::exp(-6.2831853f * 6000.f / sr), a, b);
+		if (q[6] > 0.f || space >= 1e-9f) {
+			room = true;
+			verb.process(l, r, 0.84f, damp, a, b);
+		}
+		else {
+			space = 0.f;
+			if (room)
+				verb.reset();
+			room = false;
+		}
 		const size_t k = static_cast<size_t>(w);
 		in[0][k] = l + 0.8f * space * a;
 		in[1][k] = r + 0.8f * space * b;

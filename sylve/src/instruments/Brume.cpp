@@ -30,7 +30,12 @@
 
 using namespace push;
 
+#ifdef PUSHRACK_APP
+struct Brume : Instrument, core::AllScenesMachine {
+	ALL_SCENES_MODULE(*surface_, readPanel(), writePanel(), 0)
+#else
 struct Brume : Instrument {
+#endif
 	// The table (Params.hpp), then the controls added with the unified charter
 	// (brume::Extra) and the eight macros of each layer: never moved. The
 	// assignable jacks (core/ModIn.hpp, 2026-10-25) after them, at the end of
@@ -61,6 +66,7 @@ struct Brume : Instrument {
 	float syncedAmt_[core::kModIns] = {};
 	int namesScan_ = 0;  // the names of the instruments of the slots (Absorb), looked up twice a second
 	int panelCountdown_ = 0;  // the panel is read and written once a control block
+	float heldTime_ = 0.f;    // (corr3) the time since the last one
 	int editorCountdown_ = 0;  // the editor of the panel is published 30 times a second
 	// Absorb from another instrument of the rack, without a cable.
 	core::Registry::Ref absorbRef_ = 0;
@@ -77,6 +83,7 @@ struct Brume : Instrument {
 	const bool friche_;
 	explicit Brume(bool friche = false) : friche_(friche) {
 		brume::buildTables();
+		pushbrume::envNatives(0);  // (lot 7) the envelopes of every engine, off the audio thread too
 		surface_ = std::make_unique<pushbrume::Surface>();
 		surface_->genSeed = rack::random::u32() | 1u;  // (2026-12-10) a new machine: its own dice, not the same first GEN every time
 		surface_->mutateSeed = rack::random::u32() | 1u;
@@ -353,6 +360,7 @@ struct Brume : Instrument {
 		const std::string who = machine && json_string_value(machine) ? json_string_value(machine) : "";
 		if ((who != "Brume" && who != "Friche") || !text)  // (v2 FRICHE) the two machines read each other's atmospheres
 			return false;
+		surface_->userIn.degree = 0;  // a text of before has none
 		if (!pushbrume::Surface::atmosFromText(json_string_value(text), surface_->userIn))
 			return false;
 		// An atmosphere saved before the insert: none.
@@ -665,9 +673,12 @@ struct Brume : Instrument {
 			en.unheard = nobodyHears(args.frame, jacks);
 		}
 		s.process();
-		s.advance(args.sampleTime);
-		if (panelPass)
+		heldTime_ += args.sampleTime;
+		if (panelPass) {
+			s.advance(heldTime_);  // (corr3) how long the buttons are held: once a control block
+			heldTime_ = 0.f;
 			writePanel();
+		}
 
 		float l = voiceOn() ? en.outL : 0.f, r = voiceOn() ? en.outR : 0.f;
 		outputs[OUT_L_OUTPUT].setVoltage(l);
@@ -1050,6 +1061,7 @@ struct Brume : Instrument {
 			json_object_set_new(fj, "limitHold", json_boolean(f.limitHold));
 			json_object_set_new(fj, "fastTone", json_boolean(f.fastTone));
 			json_object_set_new(fj, "voiceComp", json_boolean(f.voiceComp));  // (v6) absent: off (a patch of before)
+			json_object_set_new(fj, "kindNotes", json_boolean(f.kindNotes));  // (corr3) absent: off
 			json_object_set_new(fj, "rackNrg", json_integer(f.rackNrg));
 			json_object_set_new(fj, "defaults2611", json_true());  // (2026-11-17, fix) saved after the new default (RACK NRG SOFT)
 			json_object_set_new(fj, "lowCut30", json_true());      // (2026-11-18, fix2) saved after LOW CUT 30 Hz
@@ -1238,6 +1250,7 @@ struct Brume : Instrument {
 			en.fin.limitHold = json_is_true(json_object_get(fj, "limitHold"));
 			en.fin.fastTone = json_is_true(json_object_get(fj, "fastTone"));
 			en.fin.voiceComp = json_is_true(json_object_get(fj, "voiceComp"));  // (v6)
+			en.fin.kindNotes = json_is_true(json_object_get(fj, "kindNotes"));  // (corr3)
 			en.fin.rackNrg = static_cast<int>(num("rackNrg", 0.f, brume::kRackNrgModes - 1.f));
 			// (2026-11-17, fix) A patch saved before the new default: the OFF it
 			// had was the default of then; it takes the SOFT of now.
@@ -1350,9 +1363,12 @@ struct Brume : Instrument {
 		if (seed)
 			surface_->genSeed = seed;
 		// (lot 0812F, scenes) the target of the rack (waits with the GEN; ALL: its own Target)
-		surface_->tgAsk = rackTarget() == core::rackgen::T_NOTES ? brume::gen::TG_NOTES : rackTarget() == core::rackgen::T_SOUND ? brume::gen::TG_SOUND : -1;
+		surface_->tgAsk = rackTarget() == core::rackgen::T_NOTES ? brume::gen::TG_NOTES : rackTarget() == core::rackgen::T_SOUND ? brume::gen::TG_SOUND : rackTarget() == core::rackgen::T_BOTH ? brume::gen::TG_ALL : -1;
 		// (lot 0812C) the style of the rack, as this BRUME / FRICHE names it (its pads' order)
+		const bool resting = surface_->engine.resting, wakes = surface_->wakeOnBar;  // (corr3) silent by Session: it stays so
 		surface_->genPress(style >= 0 && style < brume::gen::machineStyles(friche_) ? brume::gen::styleOf(friche_, style) : -1);
+		surface_->engine.resting = resting;
+		surface_->wakeOnBar = wakes;
 		writePanel();
 	}
 	// (lot 0812F, scenes) The scene held that does not play: its atmosphere
@@ -1360,7 +1376,7 @@ struct Brume : Instrument {
 	bool rackIntoHas() const override { return true; }
 	void rackGenInto(int pattern, uint32_t seed, int style) override {
 		readPanel();
-		const int tg = rackTarget() == core::rackgen::T_NOTES ? brume::gen::TG_NOTES : rackTarget() == core::rackgen::T_SOUND ? brume::gen::TG_SOUND : -1;
+		const int tg = rackTarget() == core::rackgen::T_NOTES ? brume::gen::TG_NOTES : rackTarget() == core::rackgen::T_SOUND ? brume::gen::TG_SOUND : rackTarget() == core::rackgen::T_BOTH ? brume::gen::TG_ALL : -1;
 		const int st = style >= 0 && style < brume::gen::machineStyles(friche_) ? brume::gen::styleOf(friche_, style) : -1;
 		const bool done = surface_->genInto(pattern, seed, st, tg);
 		writePanel();
@@ -1447,6 +1463,7 @@ struct Brume : Instrument {
 	}
 	const char* subPageNames(int tab) const override {
 		switch (tab) {
+			case core::TAB_AMPLI: return "AMPENV|MODENV";  // (lot 7) the engines with an envelope of their own
 			case core::TAB_FX: return "FX|INSERT|INS 2|L INS|L INS2|SENDS|RV/EC/DK";  // (v1 coherence) SENDS A-D
 			case core::TAB_PAS: return "LENGTH|GEN|ATMOS|CLIP";  // (LOT2211) LENGTH (DUREES: the only French word; six letters fit "1 LENGTH")  // (fusion4) four pages: the chain is in CLIP
 			case core::TAB_PLUS: return "SPACE|DETAIL|ABSORB";  // (LOT2211) DETAIL second

@@ -26,6 +26,7 @@ struct OneBit {
 	float ph[kNotes + 1] = {}, inc[kNotes + 1] = {}, w = 0.3f, cur = 0.f, sweep = 1.f, sweepC = 1.f, amount = 0.f, wide = 0.3f, turn = 0.f, turnInc = 0.f;
 	float gBox = 0.1f, b1 = 0.f, b2 = 0.f, c1 = 0.f, c2 = 0.f, gTin = 0.2f, box = 0.f, gain = 1.f, lp = 0.f;
 	float wi[kNotes + 1] = {};  // PIN: a pulse lasts as long whatever its note; the others: a part of its cycle
+	float srOf = -1.f;  // the rate its constants were worked out for
 	int mode = 0, notes = 1, who = 0;
 	bool up[kNotes + 1] = {}, phaser = false, fresh = true;
 
@@ -56,7 +57,12 @@ struct OneBit {
 		phaser = a.q[PHASER] > 0.005f;
 		inc[kNotes] = clamp(a.inc + 4.f * a.q[PHASER] * a.q[PHASER] / a.sr, 0.f, 0.45f);
 		amount = clamp01(a.q[SWEEP]);
-		sweepC = std::exp(-16.f / (0.15f * a.sr));
+		if (a.sr != srOf) {
+			srOf = a.sr;
+			sweepC = std::exp(-16.f / (0.15f * a.sr));
+			gBox = racine::basse::warp(1900.f, a.sr);
+			gTin = racine::basse::warp(4300.f, a.sr);
+		}
 		sweep = fresh ? 1.f : sweep * sweepC;
 		const float x = clamp01(a.q[WIDTH] + 0.6f * a.tone);
 		w = 0.5f * exp2(-6.f * (1.f - x));          // 1/128 of the cycle to a square
@@ -73,8 +79,6 @@ struct OneBit {
 		}
 		turnInc = clamp(21000.f / a.sr, 0.f, 0.9f);
 		box = clamp01(a.q[SPEAKER]);
-		gBox = racine::basse::warp(1900.f, a.sr);
-		gTin = racine::basse::warp(4300.f, a.sr);
 		// a thin pulse weighs little: brought up, not all the way (that is its volume)
 		gain = 0.9f / std::sqrt(0.16f + 1.7f * w);
 		dc.setSampleRate(a.sr);
@@ -100,6 +104,8 @@ struct OneBit {
 	float next(float) {
 		float left = 1.f;
 		const bool inTurn = mode == 2 && notes > 1;
+		if (!inTurn)
+			turn = 0.f;  // it counts in TURN only: from there on, not from the start of the note
 		for (int guard = 0; guard < 32; guard++) {
 			float d = inTurn ? until(turn, turnInc) : 1e9f;
 			int k = -1;
@@ -118,7 +124,7 @@ struct OneBit {
 			for (int i = 0; i <= kNotes; i++)
 				if (i != k)
 					ph[i] += inc[i] * d;
-			turn += turnInc * d;
+			turn += inTurn ? turnInc * d : 0.f;
 			if (k < 0) {
 				turn = 0.f;
 				who = who + 1 < notes ? who + 1 : 0;
@@ -139,7 +145,7 @@ struct OneBit {
 			if (ph[i] >= 1.f)
 				ph[i] -= 1.f;
 		}
-		turn += turnInc * left;
+		turn += inTurn ? turnInc * left : 0.f;
 		float y = gain * dc.process(e.out(cur));
 		if (box > 0.f) {  // two resonances, and no bass
 			auto band = [](float x, float g, float k, float& s1, float& s2) {

@@ -469,6 +469,7 @@ struct Seq {
 			return;
 		if (--down > 0)
 			return;
+		cursor = cursor < len() ? cursor : 0;  // (corr3) Length turned down since
 		StepLocks kept = step[cursor].locks;
 		clearStep(cursor);
 		step[cursor].locks = kept;  // a chord written over a step keeps its locks
@@ -579,12 +580,14 @@ struct Seq {
 	void rest() {  // step recording: an empty step, the cursor moves on
 		if (!record)
 			return;
+		cursor = cursor < len() ? cursor : 0;
 		clearStep(cursor);
 		advance();
 	}
 	void tieStep() {  // step recording: the step before goes on, the cursor moves on
 		if (!record)
 			return;
+		cursor = cursor < len() ? cursor : 0;
 		clearStep(cursor);
 		step[cursor].tie = 1;
 		advance();
