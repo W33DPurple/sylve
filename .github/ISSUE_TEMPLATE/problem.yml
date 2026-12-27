@@ -1,0 +1,21 @@
+name: Something is wrong
+description: A sound, a screen or a crash. One sentence is enough.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what sounds wrong?
+      placeholder: "RACINE: the bass disappears when I open the filter."
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Which machine or screen?
+      placeholder: "RACINE, FORÊT, the mixer, I don't know"
+  - type: input
+    id: version
+    attributes:
+      label: Which version of Sylve?
+      description: It is in the name of the file you downloaded.
+      placeholder: "1.2.1"

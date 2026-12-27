@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Talk about it
+    url: https://github.com/W33DPurple/sylve/discussions
+    about: A question, an idea, a sound you made. No need for a bug.
