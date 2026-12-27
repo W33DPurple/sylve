@@ -14,6 +14,7 @@ namespace {
 struct Door {
 	std::thread thread;
 	std::atomic<bool> quit{false}, over{true};
+	std::atomic<DWORD> tid{0};  // its Windows thread: native_handle() is winpthreads' own number, not a HANDLE
 	std::mutex lock;
 	std::condition_variable said;
 	std::string ask, answer;
@@ -21,6 +22,7 @@ struct Door {
 
 	/// One caller at a time: its text, then "LENGTH\n" and the answer.
 	void serve(std::wstring path) {
+		tid = GetCurrentThreadId();
 		HANDLE p = CreateNamedPipeW(path.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 1 << 16, 1 << 16, 0, nullptr);
 		if (p == INVALID_HANDLE_VALUE) WARN("Door: not open (%lu)", GetLastError());
 		else INFO("Door open");
@@ -66,15 +68,22 @@ void close() {
 	if (!open) return;
 	{ std::lock_guard<std::mutex> l(door.lock); door.quit = true, door.answer.clear(); }
 	door.said.notify_all();
-	while (!door.over) CancelSynchronousIo(reinterpret_cast<HANDLE>(door.thread.native_handle())), Sleep(5);
-	door.thread.join();
+	const HANDLE h = OpenThread(THREAD_TERMINATE, FALSE, door.tid);
+	for (int k = 0; k < 200 && !door.over; k++) {  // it waits for a caller: woken, a second at most
+		if (h) CancelSynchronousIo(h);
+		Sleep(5);
+	}
+	if (h) CloseHandle(h);
 	open = false;
+	if (!door.over) return door.thread.detach(), WARN("Door: left waiting");
+	door.thread.join();
 	INFO("Door closed");
 }
 void step(bool wanted, const std::string& name) {
 	if (busy) return;  // a command plays: it steps the window itself
 	if (!wanted) return close();
 	if (!open) {
+		if (!door.over) return;  // one left waiting still holds the name
 		door.quit = false, door.over = false, door.asked = door.answered = false, open = true;
 		door.thread = std::thread([path = rack::string::UTF8toUTF16("\\\\.\\pipe\\" + name)] { door.serve(path); });
 	}

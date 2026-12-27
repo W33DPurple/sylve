@@ -29,6 +29,7 @@
 #include <window/Window.hpp>
 #include <csignal>
 #include <random>
+#include <thread>
 #include <windows.h>
 
 using namespace rack;
@@ -468,6 +469,12 @@ static void shake(std::mt19937& g, const Options& o) {
 	}
 }
 
+/// Six seconds to leave by itself, no more.
+static void letGo(bool test) {
+	static bool said = false;
+	if (!test && !said) said = true, std::thread([] { system::sleep(6.0), TerminateProcess(GetCurrentProcess(), 0); }).detach();
+}
+
 static int run(int argc, char** argv) {
 	Options o;
 	for (int i = 1; i < argc; i++) {
@@ -712,10 +719,7 @@ static int run(int argc, char** argv) {
 			const double t0 = system::getTime();
 			bool safe = false;
 			for (;;) {
-				if (glfwWindowShouldClose(APP->window->win)) {  // the cross, Alt+F4: not by mistake in the middle of a set
-					if (h.sureToStop(0, "It is playing: close again within 3 seconds to stop it and leave")) break;
-					glfwSetWindowShouldClose(APP->window->win, GLFW_FALSE);
-				}
+				if (glfwWindowShouldClose(APP->window->win)) break;  // the cross, Alt+F4: at once, playing or not (the session is kept below)
 				APP->window->step();
 				porte::step(h.door || !o.door.empty(), o.door.empty() ? "sylve" : o.door);
 				if (!safe && system::getTime() - t0 > 8.0) safe = true, system::remove(flag);
@@ -728,6 +732,7 @@ static int run(int argc, char** argv) {
 					told = want, SetThreadExecutionState(ES_CONTINUOUS | (want ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0));
 			}
 			system::remove(flag);
+			glfwHideWindow(APP->window->win);
 			h.audio->quiet(true);
 			APP->patch->saveAutosave();
 			h.autoSave(), h.keepCopy();
@@ -737,6 +742,8 @@ static int run(int argc, char** argv) {
 		porte::close();
 		h.rec->stopNow();
 		for (int k = 0; k < 100 && h.rec->state() != appeng::Recorder::IDLE; k++) system::sleep(0.02);
+		// Once all is on the disk: a driver or a thread that does not let go must not leave Sylve hung, holding the card and the Push.
+		if (h.rec->state() == appeng::Recorder::IDLE) letGo(test);
 		h.audio->forget();
 		delete h.audio;
 		h.audio = nullptr;
@@ -744,6 +751,7 @@ static int run(int argc, char** argv) {
 	appeng::setListener(nullptr);
 	keys::close();
 	delete h.rec;
+	letGo(test);
 	delete h.rewind;
 	h.rewind = nullptr;
 	delete APP;

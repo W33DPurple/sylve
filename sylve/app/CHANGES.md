@@ -1,5 +1,10 @@
 # What is new in Sylve
 
+## 1.2.1
+
+- The cross closes Sylve at once, playing or not. The session is kept, as always.
+- Sylve no longer hangs when it is closed, or when the door is closed in SETTINGS, with "Door: open".
+
 ## 1.2
 
 Playing
@@ -13,7 +18,7 @@ Put right
 - FREEZE and HOLD saved on are heard when the session opens again.
 - Ctrl+Z after another session was opened.
 - About 500 smaller faults, found in the same reading. The ones you will notice:
-- Closing the window or Ctrl+N while it plays: a red line first, the same gesture again within 3 seconds stops the music.
+- Ctrl+N while it plays: a red line first, the same gesture again within 3 seconds stops the music.
 - GEN and MUTATE clicked while it plays fall on the bar, on every machine that writes a pattern. BRUME and FRICHE: the GEN over the panel draws at once, it no longer opens the list of styles.
 - A double click on a fader of the mixer puts it back where it starts. Typing in FEEDBACK or naming a sound no longer commands the music. A sound replaced or deleted goes to the Replaced folder.
 - LEARN with the mouse takes the settings of CANOPÉE, POLLEN, SOURCE and ATELIER.
