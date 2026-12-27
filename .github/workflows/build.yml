@@ -4,6 +4,12 @@ name: Linux and macOS
 
 on:
   workflow_dispatch:
+    inputs:
+      which:
+        description: Which systems
+        type: choice
+        options: [all, linux, mac, apple-silicon, intel]
+        default: all
 
 env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -20,6 +26,7 @@ defaults:
 jobs:
   linux:
     name: Linux x86_64
+    if: inputs.which == 'all' || inputs.which == 'linux'
     runs-on: ubuntu-24.04
     # Its glibc (2.35) is the oldest system Sylve opens on. GitHub's own 22.04 machine stops in April 2027, this image does not.
     container: ubuntu:22.04
@@ -86,19 +93,28 @@ jobs:
 
   mac:
     name: macOS ${{ matrix.name }}
+    if: inputs.which != 'linux'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { runner: macos-15, name: apple-silicon }
-          - { runner: macos-15-intel, name: intel }
+        include: ${{ fromJSON(inputs.which == 'apple-silicon' && '[{"runner":"macos-15","name":"apple-silicon"}]' || inputs.which == 'intel' && '[{"runner":"macos-15-intel","name":"intel"}]' || '[{"runner":"macos-15","name":"apple-silicon"},{"runner":"macos-15-intel","name":"intel"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
-      - name: GNU Make 4 (macOS has 3.81)
+      # ccache: its own program for both processors, Homebrew has none ready for Intel and would compile it for an hour.
+      - name: GNU Make 4 (macOS has 3.81) and ccache
         working-directory: .
-        run: brew install make ccache
+        timeout-minutes: 15
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tgz" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+          echo "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72  $RUNNER_TEMP/ccache.tgz" | shasum -a 256 -c
+          mkdir -p "$RUNNER_TEMP/ccache" && tar xzf "$RUNNER_TEMP/ccache.tgz" -C "$RUNNER_TEMP/ccache" --strip-components 1
+          echo "$RUNNER_TEMP/ccache" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/ccache/ccache" --version | head -1
+          brew install make
       - name: Folder of the libraries
         run: echo "LIB=$GITHUB_WORKSPACE/appli_lib" >> "$GITHUB_ENV"
       - uses: actions/cache@v6

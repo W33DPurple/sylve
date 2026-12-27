@@ -251,7 +251,7 @@ struct Engine {
 		if (vmOn)
 			cut += vm.offset(i, P_CUTOFF);
 		const float oct = 9.4f * clamp01(cut) + 6.f * v[P_ENVAMT] * vo.fenv.v * (0.5f + 0.5f * vo.vel) + v[P_KEYTRK] * static_cast<float>(vo.key - 60) / 12.f + 2.f * pr;
-		vo.gTo = racine::basse::warp(clampf(30.f * exp2(oct), 16.f, 21000.f), sr);
+		vo.gTo = racine::basse::warp(clampf(30.f * racine::basse::exp2(oct), 16.f, 21000.f), sr);
 		vo.kTo = 3.9f * clamp01(v[P_RESO] + (vm.noteMask ? vm.offset(i, P_RESO) : 0.f));
 		if (vo.fresh)
 			vo.g = vo.gTo, vo.k = vo.kTo;
