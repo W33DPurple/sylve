@@ -1242,6 +1242,41 @@ struct Instrument : Module {
 	/// (push::PushEvent::note). Rows 0 = the machine takes no such note now: a key is a pad.
 	virtual appcore::NoteGrid appNotes() const { return appcore::NoteGrid(); }
 	void appTake();       // audio thread, when app.want says so
+	// (courbes) Its settings, for the curves of the arrangement, the MIDI controllers and the window
+	// (app/engine/Setting.cpp), called as the rack's macros call them: a core::MacroKind and a target.
+	/// The number autoRead() / autoWrite() give entry `t` of modTableOf(). -1: refGet() reaches it, or
+	/// nothing does now (an effect, an engine that is not there).
+	virtual int appTarget(const core::ModTarget& t) const { (void) t; return -1; }
+	/// autoTarget() gives params of Rack, of this module.
+	virtual bool appParamTargets() const { return true; }
+	bool appParam(int target) const { return target >= 0 && target < static_cast<int>(paramQuantities.size()) && paramQuantities[target]; }
+	/// One name for a setting: a param of Rack is one, an encoder or the mouse having turned it.
+	int appKind(int kind, int target) const { return kind == core::MK_AUTO && appParamTargets() && appParam(target) ? static_cast<int>(core::MK_PARAM) : kind; }
+	/// Audio thread, no module playing. The setting itself (TEMP: not what is bent); < 0: it is not there.
+	float appRead(int kind, int target);
+	/// Audio thread, no module playing: as a rack macro. What it has already moves nothing (FREEZE stays).
+	void appWrite(int kind, int target, float v);
+	/// Audio thread, at each tick: a curve holds that setting, its lane (Record, Automation) waits.
+	void appHold(int target) {
+		if (const int i = play_.bank.find(target); i >= 0)
+			play_.bank.lane[i].wait(3);
+	}
+	/// Audio thread: a lane moves it now.
+	bool appLanePlays(int target) const {
+		Host h(const_cast<Instrument*>(this));
+		return play_.lanePlays(h, target, lastTick_);
+	}
+	/// Any thread: its lane, copied (a few points may be of a pass being recorded). False: none.
+	bool appLane(int target, core::AutoLane& out) const {
+		const int i = play_.bank.find(target);
+		if (i < 0 || !play_.bank.lane[i].has())
+			return false;
+		out = play_.bank.lane[i];
+		return out.target == target && out.length > 0 && out.res > 0 && out.count() <= core::AutoLane::kPoints;
+	}
+	void appTouched(int enc);              // a hand turns encoder `enc`: said, with the value before (core/AppTouch.hpp)
+	void appPost(int kind, int target);
+	const core::DeviceMap* appPages() const { return deviceMap(); }
 	bool appHole(int i) const;  // a place of the list with no sound in it (a hole, a dice)
 #endif
 	/// The Rack menu (any thread): 1 = copy, 2 = paste, taken by process().

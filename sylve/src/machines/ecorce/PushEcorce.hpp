@@ -113,6 +113,14 @@
 //   * MUTATE sets the anchor as GEN does (Delete + New = what played before
 //     the variations); Delete + New stops LEARN and glides; LEARN stops
 //     wherever INPUT or OUTPUT is set (Browse, User, the panel, the knobs).
+// (lot 9):
+//   * EQ 2/2: 7 = EQ M/S (the four bands on the whole, the middle or the
+//     sides), 8 = RefMatch;
+//   * +METER 2/2: the reference (Reference.hpp; the file is dropped on the
+//     panel). 1 Hear = in the place of the master, at its loudness, 2 RefMatch =
+//     how much of the tone correction, 3 Measure (a turn) = MATCH measured
+//     again. RefMatch turned up when nothing was measured yet measures first;
+//   * the panel's graph (Scope.hpp, Response.hpp): fed only while it is watched.
 #include "../Machine.hpp"
 #include "../../core/Editor.hpp"
 #include "../../core/Guide.hpp"
@@ -124,6 +132,8 @@
 #include "../../core/Undo.hpp"
 #include "../../core/AllScenes.hpp"
 #include "Chain.hpp"
+#include "Reference.hpp"  // (lot 9)
+#include "Scope.hpp"
 #include "Styles.hpp"  // (v2 styles melo) GEN: a master in a style
 #include "../../core/StylePages.hpp"  // (v4 balayage) New held + Left / Right: the page of styles
 #include "../../core/StripDose.hpp"  // (corrjeu) the strip at rest
@@ -181,9 +191,9 @@ constexpr const char* kTabTitles[core::TAB_COUNT] = {"INPUT", "CUT", "GLUE", "EQ
 // (2026-11-05, the sound batch) LIMIT 3/3 CEILING: the last stage.
 // (2026-11-18, SONS4) GLUE 2/2 MULTI: the multiband compressor.
 // (lot2012 console2) GLUE 3/3 BUS: the VCA bus compressor (GLUE MODE VCA).
-constexpr core::TabSet kTabs = {{1, 1, 3, 2, 1, 1, 3, 1}, "METER", kTabTitles};
-constexpr int kDevPages = 13;
-enum DevPage { DP_NONE, DP_SOURCE, DP_FILTRE, DP_AMPLI, DP_MULTI, DP_BUS, DP_FX1, DP_FX2, DP_MOD, DP_GEN, DP_MACHINE, DP_CHAIN, DP_CEIL, DP_MESURE, DP_COUNT };
+constexpr core::TabSet kTabs = {{1, 1, 3, 2, 1, 1, 3, 2}, "METER", kTabTitles};  // (lot 9) +METER 2/2: the reference
+constexpr int kDevPages = 14;
+enum DevPage { DP_NONE, DP_SOURCE, DP_FILTRE, DP_AMPLI, DP_MULTI, DP_BUS, DP_FX1, DP_FX2, DP_MOD, DP_GEN, DP_MACHINE, DP_CHAIN, DP_CEIL, DP_MESURE, DP_REF, DP_COUNT };
 enum ChainCtl { CH_NEXT, CH_BARS, CH_COUNT };
 constexpr const char* kChainCtlNames[CH_COUNT] = {"Next", "Bars"};
 constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
@@ -196,7 +206,7 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	// (lot2012 console2) GLUE 3/3 BUS: the mode (VCA puts it in), its law, the make-up, the mix, the SC HP it shares.
 	{P_GLUE_MODE, P_BUS_THR, P_BUS_RATIO, P_BUS_ATK, P_BUS_REL, P_GLUE_GAIN, P_GLUE_MIX, P_GLUE_SCHP},
 	{P_EQ_F1, P_EQ_G1, P_EQ_F2, P_EQ_G2, P_EQ_F3, P_EQ_G3, P_EQ_F4, P_EQ_G4},
-	{P_EQ_IN, P_EQ_LOSHELF, P_EQ_HISHELF, P_DEQ_FREQ, P_DEQ_THR, P_DEQ_DEPTH, -1, -1},  // (lot2012 console2) 4-6: the dynamic EQ
+	{P_EQ_IN, P_EQ_LOSHELF, P_EQ_HISHELF, P_DEQ_FREQ, P_DEQ_THR, P_DEQ_DEPTH, P_EQ_MS, P_RM_AMT},  // (lot2012 console2) 4-6: the dynamic EQ
 	{P_ENERGY, P_NRG_GLUE, P_NRG_AIR, P_NRG_DRIVE, P_NRG_WIDTH, -1, -1, -1},
 	// (v10, pass 2) GEN: Style, Mutate (not controls).
 	{-1, -1, -1, -1, -1, -1, -1, -1},
@@ -207,6 +217,8 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{P_SAFE, P_CEIL, P_CEIL_TYPE, P_CEIL_REL, P_CLIP, P_DRV_TYPE, -1, -1},  // (lot2012 console2) 6: the drive circuit
 	// MESURE: columns 1-6 are figures of the meter, not controls.
 	{-1, -1, -1, -1, -1, -1, P_TARGET, P_MATCH},
+	// (lot 9) +METER 2/2: 1 Hear, 3 Measure (not controls), 4-7 figures.
+	{-1, P_RM_AMT, -1, -1, -1, -1, -1, -1},
 };
 
 // --- (2026-11-05) the LIVE page and the editor: the settings of the tabs ------------------
@@ -219,7 +231,8 @@ inline void controlKey(int id, char* out, size_t size) {
 		"GLUE_SCHP", "CEIL_TYPE", "CEIL_REL", "CLIP",
 		"MB_IN", "MB_DEPTH", "MB_TIME", "MB_STYLE", "MB_LOX", "MB_HIX", "MB_LOW", "MB_HIGH",
 		"BUS_THR", "BUS_RATIO", "BUS_ATK", "BUS_REL", "WID_LO", "WID_HI", "WID_LOX", "WID_HIX",  // (lot2012 console2)
-		"DEQ_FREQ", "DEQ_THR", "DEQ_DEPTH", "DRV_TYPE"};
+		"DEQ_FREQ", "DEQ_THR", "DEQ_DEPTH", "DRV_TYPE",
+		"EQ_MS", "RM_AMT", "RM_B1", "RM_B2", "RM_B3", "RM_B4", "RM_B5", "RM_B6", "RM_B7", "RM_B8", "RM_B9"};  // (lot 9)
 	std::snprintf(out, size, "%s", id >= 0 && id < P_COUNT ? k[id] : "");
 }
 inline bool describeControl(int page, int enc, int el, core::ModTarget& m) {
@@ -246,8 +259,10 @@ inline const core::ModTable& modTable() {
 }
 /// The editor's refs past the params: the chain of the master playing (MACHINE 2/2).
 constexpr int kEditChain = P_COUNT;  // + CH_NEXT, CH_BARS
-constexpr int kEditGenStyle = kEditChain + CH_COUNT, kEditGenMutate = kEditGenStyle + 1, kEditEnd = kEditGenMutate + 1;  // (v10, pass 2)
+constexpr int kEditGenStyle = kEditChain + CH_COUNT, kEditGenMutate = kEditGenStyle + 1,  // (v10, pass 2)
+	kEditRefHear = kEditGenMutate + 1, kEditEnd = kEditRefHear + 1;  // (lot 9)
 constexpr int kGenStyleEnc = 0, kGenMutateEnc = 7;
+constexpr int kRefHearEnc = 0, kRefMeasureEnc = 2;  // (lot 9)
 inline void editorBuild(core::EditorTable& t) {
 	t.build(kTabs, 1, [](int page, int enc, int el, core::EditCell& c) {
 		if (page == DP_GEN) {  // (v10, pass 2)
@@ -259,6 +274,11 @@ inline void editorBuild(core::EditorTable& t) {
 				return false;
 			c.def = enc == kGenMutateEnc ? 0.35f : 0.f;
 			c.turned = true;
+			return true;
+		}
+		if (page == DP_REF && enc == kRefHearEnc) {  // (lot 9) MATCH is a button of the tab
+			c.t.set("REF_HEAR", "", "Hear", kEditRefHear, 0.f, 1.f, true);
+			c.def = 0.f;
 			return true;
 		}
 		if (page == DP_CHAIN) {
@@ -281,6 +301,7 @@ inline void editorBuild(core::EditorTable& t) {
 	});
 	t.setElement(0, "");
 	t.setPage(DP_CHAIN, core::EP_CELLS, "LIMIT:CHAIN");
+	t.setPage(DP_REF, core::EP_CELLS, "+METER:REF");  // (lot 9)
 	t.linkMods(modTable());
 }
 /// The buttons of the panel's editor: row 1 of the pads, the bank.
@@ -290,6 +311,8 @@ enum PanelAction {
 	PA_GEN,     // (v10, pass 2) Shift + New: a master of the style shown
 	PA_MUTATE,  // New
 	PA_ANCHOR,  // Delete + New: back to before the GENs
+	PA_REF_HEAR,   // (lot 9) the reference in the place of the master
+	PA_REF_MATCH,  // the tone measured against it
 	PA_COUNT
 };
 
@@ -344,6 +367,16 @@ struct Surface {
 	core::ModIn mod;
 	core::ModLfo routeLfo;
 	Settings played;
+	// (lot 9) The reference; the tone of the master for MATCH (measured only while there is
+	// one); what the panel's graph draws.
+	Reference ref;
+	ToneBank tone;
+	ScopeFeed scope;
+	float refOurs = kNoLoudness, refGain = 0.f;  // the loudness of the master (LUFS, slow), the gain of the reference
+	int refTick = 0;
+	double sinceTick = 0.0;                      // seconds since onTick()
+	float tempoNow = 120.f;                      // the module gives it
+	std::atomic<float> seekAsk{-1.f};            // the panel: a click on its wave
 	/// What Undo keeps: every control and the eight masters.
 	struct State {
 		Settings set;
@@ -372,6 +405,10 @@ struct Surface {
 		int8_t learn = -1;    // (v2) the round of LEARN, -1 = not learning
 		bool learnOut = false;  // (lot 0812) LEARN moves OUTPUT (after a GEN)
 		bool delta = false;     // (lot 0812) DELTA on
+		bool ref = false;       // (lot 9) the reference heard; its bars on the rack's; the loudness of the master beside its own
+		bool refBars = false;
+		float ours = kNoLoudness, toneFor = 0.f, dynCut = 0.f, sampleRate = 48000.f;
+		EngineParams engine;    // (lot 9) what the engines play: MOD and ENERGY in
 		char name[kScenes][9] = {};
 	};
 	Shown shown[2];
@@ -421,12 +458,132 @@ struct Surface {
 		learnAuto = false;
 	}
 
-	void setSampleRate(float sr) { chain.setSampleRate(sr); }
+	void setSampleRate(float sr) {
+		chain.setSampleRate(sr);
+		tone.setSampleRate(sr);  // (lot 9)
+	}
+
+	// --- (lot 9) the reference, MATCH ----------------------------------------------------------
+	/// The place in the bar of the rack now, 0..1.
+	double barPhase() const {
+		const double bar = core::meter::ticksPerBar(), t = core::meter::tickInBar(tickNow) + std::min(1.0, sinceTick * tempoNow * 24.0 / 60.0);
+		return bar > 0.0 ? t / bar : 0.0;
+	}
+	/// The length of a bar in the reference's frames when its bars can fall on the rack's, else 0.
+	double refBar() const { return running && core::meter::ticksPerBar() == 96 ? ref.barFrames(tempoNow) : 0.0; }
+	void refAlign(double over) {
+		const double bar = refBar();
+		if (bar > 0.0 && std::fabs(ref.drift(barPhase(), bar)) > over)
+			ref.align(barPhase(), bar);
+	}
+	void refHear(bool on) {
+		if (on == mon.ref)
+			return;
+		if (on && !ref.sound()) {
+			guide.say("REF: drop a WAV on the panel");
+			return;
+		}
+		mon.ref = on;
+		if (on) {
+			refAlign(0.0);
+			refGain = refGainWanted();
+			guide.say("REF: %.18s", ref.sound()->name.c_str());
+		}
+		else
+			guide.say("REF off: THE MASTER");
+	}
+	/// What brings the reference to the loudness of the master (to TARGET before anything was heard), in dB.
+	float refGainWanted() const {
+		const RefSound* s = ref.sound();
+		if (!s || s->lufs <= Loudness::kLowest)
+			return 0.f;
+		const float d = (refOurs > -60.f ? refOurs : set.v[P_TARGET]) - s->lufs;
+		return d < -24.f ? -24.f : (d > 24.f ? 24.f : d);
+	}
+	/// Before the chain, at every sample: the reference taken, its sample.
+	void refStep(float sampleRate) {
+		if (ref.take()) {
+			tone.restart();
+			if (!ref.sound())
+				mon.ref = false;
+			else if (mon.ref)
+				refAlign(0.0);
+		}
+		if (seekAsk.load(std::memory_order_relaxed) >= 0.f) {
+			ref.seek(seekAsk.exchange(-1.f, std::memory_order_acq_rel));
+			refAlign(0.0);
+		}
+		if (!mon.ref && chain.gRef.now <= 0.f)
+			return;
+		ref.next(sampleRate, mon.refL, mon.refR);
+		const float g = dbToGain(refGain);
+		mon.refL *= g;
+		mon.refR *= g;
+	}
+	/// After it: the loudness and the tone of the master, for the reference.
+	void refListen(float sampleRate) {
+		if (!ref.sound())
+			return;
+		if (!chain.doze.asleep)
+			tone.process(chain.tapOut[0], chain.tapOut[1]);
+		if (--refTick > 0)
+			return;
+		refTick = static_cast<int>(0.1f * sampleRate);
+		const float now = chain.outMeter.shortTerm();
+		if (now > -50.f)  // slowly, a break more slowly still: the reference does not move with every fill
+			refOurs = refOurs <= -60.f ? now : refOurs + (now > refOurs - 8.f ? 0.05f : 0.01f) * (now - refOurs);
+		refGain += 0.2f * (refGainWanted() - refGain);
+	}
+	/// MATCH: the nine bands from what was heard of the master and the reference's; one entry of
+	/// Undo (`kept` false: the gesture of RefMatch has it). False: it cannot, and it is said.
+	bool matchPress(bool kept = true) {
+		const RefSound* s = ref.sound();
+		if (!s) {
+			guide.say("MATCH: drop a reference first");
+			return false;
+		}
+		if (tone.seconds() < 2.f) {
+			guide.say("MATCH: let the rack play 2 s");
+			return false;
+		}
+		if (kept)
+			keepText("MATCH");
+		float ours[kMatchBands], now[kMatchBands], to[kMatchBands];
+		for (int i = 0; i < kMatchBands; i++) {
+			ours[i] = tone.db(i);
+			now[i] = set.v[P_RM_AMT] * set.v[P_RM_B1 + i];
+		}
+		matchGains(ours, s->tone, now, chain.sampleRate, to);
+		int most = 0;
+		for (int i = 0; i < kMatchBands; i++) {
+			set.v[P_RM_B1 + i] = to[i];
+			if (std::fabs(to[i]) > std::fabs(to[most]))
+				most = i;
+		}
+		if (kept && set.v[P_RM_AMT] < 0.01f)
+			set.v[P_RM_AMT] = 0.5f;
+		tone.restartMean();  // heard again with the correction in: another MATCH goes on from there
+		dirty = true;
+		guide.say("MATCH: %s %+.1f dB at most", kMatchNames[most], static_cast<double>(to[most]));
+		return true;
+	}
+	bool matchMeasured() const {
+		for (int i = 0; i < kMatchBands; i++)
+			if (set.v[P_RM_B1 + i] != 0.f)
+				return true;
+		return false;
+	}
+	/// RefMatch turned up with nothing measured yet: measured first.
+	void matchTurned(int id) {
+		if (id == P_RM_AMT && set.v[P_RM_AMT] > 0.f && !matchMeasured())
+			matchPress(false);
+	}
 
 	// --- (v2, 2026-11-23) BYPASS said, LEARN ------------------------------------------------
 	/// Every stage out: CUT, EQ, GLUE, MULTI, LIMIT and the safety ceiling.
 	bool stagesOut() const {
-		return !set.on(P_CUT_IN) && !set.on(P_EQ_IN) && !set.on(P_GLUE_IN) && !set.on(P_MB_IN) && !set.on(P_LIM_IN) && !set.on(P_SAFE);
+		return !set.on(P_CUT_IN) && !set.on(P_EQ_IN) && !set.on(P_GLUE_IN) && !set.on(P_MB_IN) && !set.on(P_LIM_IN) && !set.on(P_SAFE)
+		       && !(set.v[P_RM_AMT] > 0.f && matchMeasured());  // (lot 9)
 	}
 	/// ECORCE touches nothing: every stage out and every gain, the width, the
 	/// balance and the bass in mono at rest (the factory BYPASS).
@@ -454,11 +611,16 @@ struct Surface {
 	int learnParam = P_INPUT;
 	float learnOutAtGen = 0.f;  // OUTPUT as the GEN made it
 	bool learnWait = false;     // (lot 0812) a new ECORCE: LEARN starts when sound comes
-	static constexpr int kLearnAutoRounds = 3;
+	static constexpr int kLearnAutoRounds = 4;     // (lot 9) 3 before
 	static constexpr float kLearnAutoGlide = 1.f;  // INPUT comes over, no jump in the set
+	/// (lot 9) OUTPUT takes 4 dB of the way down, INPUT the rest: with a rack louder than the style
+	/// expects, OUTPUT alone went down by 8 dB behind a chain pushed as hard: a master crushed (5.9 dB
+	/// of crest) whose peaks stopped 5 dB under the ceiling, and quieter than its TARGET.
+	static constexpr float kLearnOutMost = 4.f;
 	bool learning() const { return learnRound >= 0; }
 	void learnAfterGen() {
 		learnStop();
+		chain.carryLimit(4.f * kGenGlideSeconds);  // (lot 9)
 		learnOutAtGen = set.v[P_OUT];
 		if (stagesOut() || chain.doze.asleep)
 			return;  // nothing to hear: INPUT as the GEN made it
@@ -520,7 +682,7 @@ struct Surface {
 	/// less than a decibel for a decibel).
 	void learnStep() {
 		float out = chain.outMeter.shortTerm(), target = set.v[P_TARGET];
-		learnFor = 0.f;
+		learnFor = learnAuto ? 0.4f - kLearnAutoGlide : 0.f;  // (lot 9) three seconds after the glide: the end of the louder ones counted, it stopped 0.7 LU too low
 		if (out <= -60.f) {
 			bool said = !learnAuto;
 			learnStop();
@@ -534,6 +696,9 @@ struct Surface {
 		int id = P_INPUT;
 		if (learnAuto && (gap < 0.f || set.v[P_OUT] < learnOutAtGen - 0.05f))
 			id = P_OUT;
+		const float outLeast = std::max(param(P_OUT).min, learnOutAtGen - kLearnOutMost);
+		if (learnAuto && gap < 0.f && set.v[P_OUT] <= outLeast + 0.05f)  // (lot 9)
+			id = P_INPUT;
 		if (id != learnParam) {
 			learnParam = id;
 			learnHasPrev = false;  // the slope of the other one says nothing
@@ -555,6 +720,11 @@ struct Surface {
 		next = next < d.min ? d.min : (next > d.max ? d.max : next);
 		if (id == P_OUT && next > learnOutAtGen)
 			next = learnOutAtGen;  // up: OUTPUT no higher than the GEN's (then INPUT)
+		if (learnAuto && id == P_OUT && next < outLeast) {  // (lot 9) the rest in the same round, by INPUT
+			const float rest = next - outLeast;
+			next = outLeast;
+			set.v[P_INPUT] = std::max(param(P_INPUT).min, set.v[P_INPUT] + rest);
+		}
 		learnPrevIn = in;
 		learnPrevOut = out;
 		learnHasPrev = true;
@@ -601,6 +771,7 @@ struct Surface {
 			v += (d.max - d.min) * 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f);
 		set.v[id] = v < d.min ? d.min : (v > d.max ? d.max : v);
 		dirty = true;
+		matchTurned(id);  // (lot 9)
 	}
 	/// What encoder `enc` turns now (the automation reads it too), -1 = none.
 	int encoderParam(int enc) const {
@@ -758,6 +929,7 @@ struct Surface {
 		learnStop();  // (v2) a master: its own INPUT
 		genDrop();
 		glideDrop();
+		chain.carryLimit(0.4f);  // (lot 9)
 		float e = set.v[P_ENERGY];
 		for (int k = 0; k < P_COUNT; k++)
 			set.v[k] = scene[s].v[k];
@@ -820,6 +992,9 @@ struct Surface {
 	}
 	void onTick(int64_t tick) {
 		tickNow = tick;
+		sinceTick = 0.0;  // (lot 9)
+		if (mon.ref && core::meter::isBarLine(tick))
+			refAlign(0.015);  // the tempo moved, or its end came: on the bar again
 		if (genQueued && core::meter::isBarLine(tick)) {
 			bool full = genFull;
 			genApply();  // (v6, E2) on the bar line
@@ -838,6 +1013,8 @@ struct Surface {
 		if (run != running) {  // (2026-11-04) Play, Stop: the chain counts again
 			sceneChain.start(sceneNow);
 			chainOrigin = -1;
+			if (run)  // (lot 9) Play is one's own mix (and the application writes its files so): the reference goes
+				refHear(false);
 		}
 		running = run;
 		if (!run && genQueued)
@@ -1284,8 +1461,9 @@ struct Surface {
 			// (lot2012 console2) what the hand chose of the new stages stays
 			case P_BUS_THR: case P_BUS_RATIO: case P_BUS_ATK: case P_BUS_REL: case P_WID_LO: case P_WID_HI: case P_WID_LOX: case P_WID_HIX:
 			case P_DEQ_FREQ: case P_DEQ_THR: case P_DEQ_DEPTH: case P_DRV_TYPE:
+			case P_EQ_MS: case P_RM_AMT:  // (lot 9)
 				return false;
-			default: return true;
+			default: return k < P_RM_B1 || k > P_RM_B9;
 		}
 	}
 	static constexpr float kMutateAmount = 0.35f;
@@ -1502,8 +1680,19 @@ struct Surface {
 					genTurn(i, e.delta, shift);
 					break;
 				}
+				if (devPage == DP_REF && (i == kRefHearEnc || i == kRefMeasureEnc)) {  // (lot 9)
+					if (i == kRefHearEnc)
+						refHear(e.delta > 0);
+					else if (e.delta != 0 && refMeasureRest <= 0.f) {
+						matchPress();
+						refMeasureRest = 1.f;  // the other detents of the same gesture
+					}
+					break;
+				}
 				int id = encoderParam(i);
 				if (id < 0) {
+					if (devPage == DP_REF)  // (lot 9)
+						guide.say("+METER 2/2: 4-7 read only");
 					if (devPage == DP_MESURE && i < 6)  // (corrjeu) a reading, said
 						guide.say("+METER 1-6:      read only");
 					break;
@@ -1615,7 +1804,10 @@ struct Surface {
 	}
 
 	/// Time passes (at every sample with 1 / rate, or a block).
+	float refMeasureRest = 0.f;  // (lot 9)
 	void advance(float dt) {
+		sinceTick += dt;  // (lot 9)
+		refMeasureRest -= refMeasureRest > 0.f ? dt : 0.f;
 		guide.advance(dt);
 		undo.advance(dt);
 		if (learning()) {  // (v2) LEARN
@@ -1650,6 +1842,12 @@ struct Surface {
 	}
 	/// One stereo sample through the chain.
 	void process(float& l, float& r) {
+		refStep(chain.sampleRate);  // (lot 9) nothing without a reference heard
+		chainStep(l, r);
+		refListen(chain.sampleRate);
+		scope.push(chain.tapIn, chain.tapOut, chain.glueGr, chain.limGr + chain.ceilGr, chain.sampleRate);
+	}
+	void chainStep(float& l, float& r) {
 		// (2026-11-05) The routes of MOD over the controls as they play.
 		if (mod.anyRoute()) {
 			played = set;
@@ -1677,6 +1875,7 @@ struct Surface {
 		for (int t = 0; t < T_COUNT; t++)
 			toolUpAt(t);
 		mon.delta = false;  // (lot 0812) the master no longer plays only what the chain takes away, unseen
+		mon.ref = false;    // (lot 9) nor the reference
 		for (bool& d : sceneDown)
 			d = false;
 		stripTouched = false;
@@ -1850,6 +2049,10 @@ struct Surface {
 			mutateAmount = !std::isfinite(v) ? kMutateAmount : (v < 0.f ? 0.f : (v > 1.f ? 1.f : v));
 			return;
 		}
+		if (ref == kEditRefHear) {  // (lot 9)
+			refHear(v > 0.5f);
+			return;
+		}
 		if (ref < 0 || ref >= P_COUNT)
 			return;
 		if (ref == P_INPUT || ref == P_OUT)  // (lot 0812) the panel takes the level: LEARN stops
@@ -1861,6 +2064,7 @@ struct Surface {
 			v = std::round(v);
 		set.v[ref] = v < d.min ? d.min : (v > d.max ? d.max : v);
 		dirty = true;
+		matchTurned(ref);  // (lot 9)
 	}
 	void editorAsk(const core::EditAsk& e) {
 #ifdef PUSHRACK_APP
@@ -1906,6 +2110,10 @@ struct Surface {
 					mutatePress();
 				else if (e.a == PA_ANCHOR)
 					genBack();
+				else if (e.a == PA_REF_HEAR)  // (lot 9)
+					refHear(!mon.ref);
+				else if (e.a == PA_REF_MATCH)
+					matchPress();
 				break;
 			default: break;
 		}
@@ -1919,6 +2127,9 @@ struct Surface {
 		editor.show(kEditChain + CH_BARS, static_cast<float>(sceneChain.times(s)));
 		editor.show(kEditGenStyle, static_cast<float>(genStyle));  // (v10, pass 2)
 		editor.show(kEditGenMutate, mutateAmount);
+		editor.show(kEditRefHear, mon.ref ? 1.f : 0.f);  // (lot 9)
+		editor.showAction(PA_REF_HEAR, mon.ref);
+		editor.showAction(PA_REF_MATCH, set.v[P_RM_AMT] > 0.f && matchMeasured());
 		editor.pushPage.store(devPage, std::memory_order_relaxed);
 		editor.pushElement.store(0, std::memory_order_relaxed);
 		for (int t = 0; t < T_COUNT; t++)
@@ -2066,7 +2277,7 @@ struct Surface {
 		where(w, sizeof(w));
 		// (v2) BYPASS said whatever the master is named (the factory's name says it already).
 		bool byp = bypassed() && !(sceneNow >= 0 && !std::strcmp(scene[sceneNow].name, "BYPASS") && !this->edited());
-		std::snprintf(badges, sizeof(badges), "%s%s%s%s%s%s", byp ? "BYPASS " : "", mon.delta ? "DELTA " : "", mon.before ? "A " : "",
+		std::snprintf(badges, sizeof(badges), "%s%s%s%s%s%s%s", byp ? "BYPASS " : "", mon.ref ? "REF " : "", mon.delta ? "DELTA " : "", mon.before ? "A " : "",
 		              mon.mono ? "MONO " : "", mon.bass ? "BASS " : "", insert ? "INS" : "");  // (lot 0812) DELTA
 		size_t n = std::strlen(badges);
 		if (n && badges[n - 1] == ' ')
@@ -2122,6 +2333,26 @@ struct Surface {
 			cv.setColumn(2, i, buf);
 		}
 	}
+	/// (lot 9) +METER 2/2: the reference, its figures beside the master's.
+	void renderRef(core::Canvas& cv) const {
+		char buf[16];
+		const RefSound* s = ref.sound();
+		cv.setColumn(1, kRefHearEnc, "Hear");
+		cv.setColumn(2, kRefHearEnc, !s ? "no file" : mon.ref ? "REF" : "master");
+		cv.setColumn(1, kRefMeasureEnc, "Measure");
+		cv.setColumn(2, kRefMeasureEnc, !s ? "--" : tone.seconds() < 2.f ? "wait" : "turn");
+		cv.setColumn(1, 3, "RefLUFS");
+		luText(s ? s->lufs : kNoLoudness, buf, sizeof(buf));
+		cv.setColumn(2, 3, buf);
+		cv.setColumn(1, 4, "OurLUFS");
+		luText(refOurs, buf, sizeof(buf));
+		cv.setColumn(2, 4, s ? buf : "--");
+		cv.setColumn(1, 5, "RefBPM");
+		std::snprintf(buf, sizeof(buf), s && s->tempo.bpm > 0.0 ? "%.1f" : "--", s ? s->tempo.bpm : 0.0);
+		cv.setColumn(2, 5, buf);
+		cv.setColumn(1, 6, "Bars");
+		cv.setColumn(2, 6, !s ? "--" : refBar() > 0.0 ? "aligned" : "free");
+	}
 	void render(core::Canvas& cv, const Context& c) {
 		(void) c;
 		renderPads(cv);
@@ -2131,6 +2362,8 @@ struct Surface {
 		renderControls(cv);
 		if (devPage == DP_MESURE)
 			renderMeasure(cv);
+		if (devPage == DP_REF)  // (lot 9)
+			renderRef(cv);
 		if (devPage == DP_GEN) {  // (v10, pass 2)
 			char buf[16];
 			cv.setColumn(1, kGenStyleEnc, core::families::styleFamily(styles::kStyleNames[genStyle]));
@@ -2236,6 +2469,13 @@ struct Surface {
 		s.learn = static_cast<int8_t>(learnRound);
 		s.learnOut = learnParam == P_OUT;  // (lot 0812)
 		s.delta = mon.delta;
+		s.ref = mon.ref;  // (lot 9)
+		s.refBars = refBar() > 0.0;
+		s.ours = refOurs;
+		s.toneFor = std::min(2.f, tone.seconds());
+		s.dynCut = chain.deqShown;
+		s.sampleRate = chain.sampleRate;
+		s.engine = chain.p;
 		for (int i = 0; i < kScenes; i++)
 			std::snprintf(s.name[i], sizeof(s.name[i]), "%s", scene[i].used ? scene[i].name : "");
 		shownFront.store(back, std::memory_order_release);
@@ -2357,7 +2597,7 @@ struct Surface {
 		luText(chain.outMeter.shortTerm(), a, sizeof(a));
 		luText(chain.outMeter.integrated(), b, sizeof(b));
 		std::snprintf(buf, size, "%s%s  S %s  I %s LUFS%s", sceneNow >= 0 ? scene[sceneNow].name : "custom", edited() ? "*" : "", a, b,
-		              mon.delta ? "  DELTA" : (mon.before ? "  A: BEFORE" : ""));  // (lot 0812) DELTA
+		              mon.ref ? "  REFERENCE" : mon.delta ? "  DELTA" : (mon.before ? "  A: BEFORE" : ""));  // (lot 0812) DELTA
 	}
 };
 

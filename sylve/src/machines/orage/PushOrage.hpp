@@ -185,6 +185,7 @@
 #include "../../core/Guide.hpp"
 #include "../../core/Live.hpp"
 #include "../../core/LiveLanes.hpp"
+#include "../../core/MasterInsert.hpp"  // (lot 9) who goes in
 #include "../../core/ModIn.hpp"
 #include "../../core/StepGrammar.hpp"
 #include "../../core/Tabs.hpp"
@@ -286,21 +287,26 @@ struct FavVariant {
 };
 enum FavVar : int { FV_NONE = -1, FV_SIREN_UP, FV_SIREN_DN, FV_TRILL, FV_SHEPARD, FV_SHEP_DN, FV_WHOOSH,
 	FV_OLD_LO, FV_OLD_MID, FV_OLD_HI, FV_SPECTRUM,  // (lot 6, effets) the bar before under a kill, the frozen spectrum
+	FV_SCRUB, FV_BACKSPIN, FV_FLANGE, FV_SPLASH, FV_REESE,  // (lot 9, orage2); fifteen at the most (Shown::variants)
 	kFavVars };
 constexpr FavVariant kFavVar[kFavVars] = {
 	{E_REVCYM, 3, RCK_SIREN_UP, "SIREN UP"}, {E_REVCYM, 3, RCK_SIREN_DN, "SIREN DN"}, {E_REVCYM, 3, RCK_TRILL, "TRILL"},
 	{E_PITCHUP, 1, kPitchUpShepard, "SHEPARD"}, {E_DOWNLIFT, 3, DLK_SHEPARD, "SHEP DN"}, {E_DOWNLIFT, 3, DLK_WHOOSH, "WHOOSH"},
 	{E_KILLLO, 1, 1, "OLD LOW"}, {E_KILLMID, 1, 1, "OLD MID"}, {E_KILLHI, 1, 1, "OLD HIGH"}, {E_FREEZE, 0, 3, "SPECTRUM"},
+	{E_REVERSE, 1, 1, "SCRUB"}, {E_TAPESTOP, 2, 4, "BACKSPIN"}, {E_PHASER, 2, 1, "FLANGE"}, {E_SPRING, 1, 1, "SPLASH"}, {E_DOWNLIFT, 3, DLK_REESE, "REESE"},
 };
+static_assert(kFavVars <= 15, "a variant in four bits");
 /// The variants of the factory's favourites (FV_NONE = the effect as its knobs say).
 constexpr int kFavVarsFactory[2][8] = {
 	{FV_NONE, FV_NONE, FV_NONE, FV_NONE, FV_NONE, FV_NONE, FV_NONE, FV_NONE},
 	{FV_NONE, FV_NONE, FV_NONE, FV_SIREN_UP, FV_NONE, FV_NONE, FV_SHEPARD, FV_NONE},
 };
 /// (v4 balayage) The variant effect `e` plays in Shown::variants (FV_NONE: none).
-constexpr int kVarEffects[7] = {E_PITCHUP, E_DOWNLIFT, E_REVCYM, E_KILLLO, E_KILLMID, E_KILLHI, E_FREEZE};  // (lot 6, effets) the last four
-inline int shownVariant(uint32_t packed, int e) {
-	for (int i = 0; i < 7; i++)
+constexpr int kVarFx = 11;
+constexpr int kVarEffects[kVarFx] = {E_PITCHUP, E_DOWNLIFT, E_REVCYM, E_KILLLO, E_KILLMID, E_KILLHI, E_FREEZE,  // (lot 6, effets) the last four
+	E_REVERSE, E_TAPESTOP, E_PHASER, E_SPRING};  // (lot 9, orage2)
+inline int shownVariant(uint64_t packed, int e) {
+	for (int i = 0; i < kVarFx; i++)
 		if (kVarEffects[i] == e)
 			return static_cast<int>((packed >> (4 * i)) & 0xFu) - 1;
 	return FV_NONE;
@@ -365,7 +371,7 @@ enum DevPage {
 	DP_FX, DP_FX_LAST = DP_FX + 4,  // (2026-11-05, son) + FX 5/5 "224": the character of the five 224s
 	DP_MOD,
 	DP_CVIN, DP_CVOUT,  // MOD 2/3 and 3/3: the assignable jacks (core/ModIn.hpp)
-	DP_PAS, DP_PAS_LAST = DP_PAS + 3,
+	DP_PAS, DP_PAS_LAST = DP_PAS + 4,  // (lot 9, orage2) + REPEAT 5/5 FEEL: triplets, dotted; COMB's tuning, the siren's bend
 	DP_MACHINE, DP_MACHINE_LAST = DP_MACHINE + 2,
 	DP_CURVES, DP_CURVES_LAST = DP_CURVES + 5,  // + TRANSIT: 1 the slot (the pads are the editor), 2 CLIP, 3-6 the risers
 	// (r2) + TRANSIT 7/7 SEND C: how much of each machine (its Push slot) ORAGE
@@ -379,11 +385,11 @@ constexpr int kDevPages = DP_COUNT - 1;
 // (FILTER, DESTROY, SPACE, REPEAT), as ECORCE (TabSet::names); "+" = TRANS (7 with
 // the "+", was "+TRANSI" cut). The places do not move.
 constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTER", "DESTROY", "SPACE", "MOD", "REPEAT", "MACHINE", "+"};
-constexpr core::TabSet kTabs = {{1, 6, 6, 5, 3, 4, 3, 6}, "TRANS", kTabTitles};
+constexpr core::TabSet kTabs = {{1, 6, 6, 5, 3, 5, 3, 6}, "TRANS", kTabTitles};
 // (r2) The tabs: every page of before at its place, + SEND C at the end of
 // + TRANSIT. (dekel vue) SIMPLE (MACHINE 3/3 encoder 5) is gone: every ORAGE
 // is EXPERT, a patch saved SIMPLE too ("layout" read, not kept).
-constexpr core::TabSet kTabsExpert = {{1, 6, 6, 5, 3, 4, 3, 7}, "TRANS", kTabTitles};
+constexpr core::TabSet kTabsExpert = {{1, 6, 6, 5, 3, 5, 3, 7}, "TRANS", kTabTitles};
 /// + TRANSIT 2/6 CLIP (2026-11-04 in PAS): what left the row of Clip, an encoder each.
 constexpr int DP_PASCLIP = DP_CURVES + 1;
 /// MACHINE 3/3 CHAIN (2026-11-04 in PAS, core/SceneChain.hpp): the scene that
@@ -398,7 +404,7 @@ inline const char* pageFamily(int page) {
 	if (page >= DP_FX && page <= DP_FX_LAST)
 		return "SPACE";
 	if (page >= DP_PAS && page <= DP_PAS_LAST)
-		return "REPEAT";
+		return page == DP_PAS_LAST ? "FEEL" : "REPEAT";
 	if (page == DP_MACHINE + 1)
 		return "FAMILIES";
 	if (page == DP_PASCHAIN)
@@ -466,6 +472,9 @@ constexpr PageSlots kPageSlots[DP_COUNT] = {
 	{{-1, -1, -1, -1, -1, -1, -1, -1}},
 	// PAS: the grid of the repeats (the roll, as on every machine).
 	fxPair(E_RPT4, E_RPT8), fxPair(E_RPT16, E_RPT32), fxPair(E_STUTTER, E_REVERSE), fxPair(E_HALF, E_GATER),
+	// (lot 9, orage2) PAS 5/5 FEEL: the six on the grid straight, in triplets or dotted;
+	// COMB in Core's scale (or its chord); the dose that bends the siren.
+	{{G_FEEL + 0, G_FEEL + 1, G_FEEL + 2, G_FEEL + 3, G_FEEL + 4, G_FEEL + 5, G_COMB_TUNE, G_SIREN_BEND}},
 	// MACHINE (2026-11-05): the settings (TENSION, COLOR and ECHO first), the
 	// families (their levels, SEND, BYPASS), the CHAIN of the scenes (with MORPH
 	// and HOLD).
@@ -485,8 +494,8 @@ constexpr PageSlots kPageSlots[DP_COUNT] = {
 	// (r2) SEND C: the send of each Push slot (1-8).
 	{{kExtra + X_SC0, kExtra + X_SC0 + 1, kExtra + X_SC0 + 2, kExtra + X_SC0 + 3, kExtra + X_SC0 + 4, kExtra + X_SC0 + 5, kExtra + X_SC0 + 6, kExtra + X_SC0 + 7}},
 };
-static_assert(1 + 6 + 6 + 5 + 3 + 4 + 3 + 7 == kDevPages, "the tabs count their pages");
-static_assert(1 + 6 + 6 + 5 + 3 + 4 + 3 + 6 + 1 == kDevPages, "kTabs counts the pages, SEND C after them (r2)");
+static_assert(1 + 6 + 6 + 5 + 3 + 5 + 3 + 7 == kDevPages, "the tabs count their pages");
+static_assert(1 + 6 + 6 + 5 + 3 + 5 + 3 + 6 + 1 == kDevPages, "kTabs counts the pages, SEND C after them (r2)");
 constexpr int extraOf(int page, int enc) {
 	return page <= DP_NONE || page >= DP_COUNT || enc < 0 || enc >= push::kEncoders || kPageSlots[page].s[enc] < kExtra
 	           ? -1
@@ -621,7 +630,16 @@ inline bool describeControl(int page, int enc, int el, core::ModTarget& m) {
 		case G_LEX_BASS: k = "LEX_BASS"; n = "224 Bass"; break;
 		case G_LEX_DIFF: k = "LEX_DIFF"; n = "224 Diff"; break;
 		case G_LEX_MOD: k = "LEX_MOD"; n = "224 Mod"; break;
+		case G_COMB_TUNE: k = "COMB_TUNE"; n = "Cmb Tune"; break;  // (lot 9)
+		case G_SIREN_BEND: k = "SIREN_BEND"; n = "Sir Bend"; break;
 		default:
+			if (s >= G_FEEL && s < G_FEEL + kFeels) {
+				fxKey(kFeelFx[s - G_FEEL], fk, sizeof(fk));
+				std::snprintf(key, sizeof(key), "FEEL_%s", fk);
+				k = key;
+				n = kFeelNames[s - G_FEEL];
+				break;
+			}
 			if (s >= G_LEVEL && s < G_LEVEL + kFamilies) {
 				std::snprintf(key, sizeof(key), "LEVEL_%s", kFamilyNames[s - G_LEVEL]);
 				std::snprintf(lv, sizeof(lv), "%s Lv", kFamilyNames[s - G_LEVEL]);
@@ -646,8 +664,8 @@ inline const core::ModTable& modTable() {
 	return *table;
 }
 /// 164 controls (SONS4: DOWNLIFT and REVCYM KIND), 192 LFO controls, 18 of the machine (COLOR and ECHO since
-/// 2026-11-05), 9 of '*', 3 of the 224 (FX 5/5, 2026-11-05 son).
-constexpr int kModTargetCount = 390;  // (reana3) + the four SHUFFLE of the RPT pads (386 before)
+/// 2026-11-05), 9 of '*', 3 of the 224 (FX 5/5, 2026-11-05 son), 12 of the lot 9 (FEEL, FLNG, SCRUB, HIT).
+constexpr int kModTargetCount = 402;  // (reana3) + the four SHUFFLE of the RPT pads (386 before)
 static_assert(device::kModAmounts == core::kModIns, "the amounts of the MOD jacks are Rack params");
 
 // --- presets of the Browse list -----------------------------------------------------
@@ -798,9 +816,66 @@ enum PanelAction {
 	PA_TEN_RETURN,  // (2026-11-12, final) RETURN with nothing held: TENSION to 0 by the next downbeat
 	PA_SLOT_GEN,    // (mouse) Shift + New: GEN into the slot edited, which plays at the next bar if the clock runs
 	PA_SLOT_FILL,   // (mouse) slot arg / 256 (the one edited past the last) filled: arg % 256 = 1-4 BUILD CUT BREAKDOWN FADE, 0 GEN, 16 + n GEN in style n
+	PA_WHO,         // (lot 9, orage2) who goes in: op * 32 + part (WhoOp); its state = the parts past ORAGE
+	PA_HOLD,        // (mouse) effect arg / 256 held by the mouse, arg % 256 - 100 = the drag in % (up +); its state = effect + 1, * 256, + its dose in %
+	PA_HOLD_END,    // (mouse) let go: arg / 2 the effect, arg % 2 = a click (latched / off, as before)
+	PA_DRAW,        // (mouse) a curve of the slot edited: drawArg()
+	PA_FAV,         // (mouse) favourite arg % 16 (row * 8 + column) = effect arg / 256, its variant arg / 16 % 16 - 1
 	PA_COUNT
 };
 static_assert(PA_COUNT <= core::kEditActionsMax, "the buttons of the editor");
+
+/// (lot 9, orage2) PA_DRAW: the stroke of lane `ln` (0-48, kEnergyLane) at eighth `cell` (0-127) and `v`
+/// (0..1); `first` = the mouse has just come down (an entry of Undo). Between two cells: a line.
+/// `erase`: the whole curve of that lane taken away.
+constexpr int drawArg(bool first, int ln, int cell, float v, bool erase = false) {
+	return (erase ? 1 << 21 : 0) | (first ? 1 << 20 : 0) | (ln & 63) << 14 | (cell & 127) << 7 | (v <= 0.f ? 0 : v >= 1.f ? 100 : static_cast<int>(v * 100.f + 0.5f));
+}
+/// (lot 9, orage2) What the panel draws of the slot edited (one lane a family, then TENSION),
+/// written by the audio thread while the panel asks (`wanted`, counted down).
+struct DrawView {
+	static constexpr int kRows = kFamilies + 1, kCells = 128;
+	std::atomic<int> wanted{0};
+	std::atomic<int> laneOf[kFamilies];  // the panel: the effect drawn on each family's line
+	std::atomic<int> slot{0}, bars{0}, cells{0}, at{-1};  // at: the eighth that plays, -1 = it does not
+	std::atomic<uint64_t> used{0};  // the lanes with a move
+	std::atomic<uint8_t> level[kRows][kCells];
+	DrawView() {
+		for (int f = 0; f < kFamilies; f++)
+			laneOf[f].store(f * kPerFamily);
+		for (auto& row : level)
+			for (auto& c : row)
+				c.store(0);
+	}
+};
+
+// --- (lot 9, orage2) what is held, as settings ----------------------------------------
+/// Each effect, then each variant of a favourite: 0 = let go, 1 = held in full.
+constexpr int kHolds = kEffects + kFavVars;
+constexpr int holdFx(int h) { return h < kEffects ? h : kFavVar[h - kEffects].effect; }
+inline const char* holdName(int h) { return h < kEffects ? kFx[h].name : kFavVar[h - kEffects].name; }
+
+// --- (lot 9, orage2) who goes in ------------------------------------------------------
+// As Core's master insert, ORAGE may leave some of the rack alone: a part of the
+// master (a channel of Core, or the returns of the sends) in ORAGE's effects, or past
+// them (core::MasterInsert::setBeside). Nobody past it = the whole master, as before.
+enum WhoOp { WHO_TOGGLE, WHO_ONLY, WHO_ALL, WHO_NOKICK };
+/// The parts there now, in Core's order: the channels somebody plays, the returns last.
+inline int partsThere(int8_t (&out)[core::MasterInsert::kReturns + 1]) {
+	int n = 0;
+	char name[9];
+	for (int ch = 0; ch < core::MasterInsert::kChannels; ch++)
+		if (core::masterInsert().channelName(ch, name))
+			out[n++] = static_cast<int8_t>(ch);
+	out[n++] = core::MasterInsert::kReturns;
+	return n;
+}
+inline void partName(int part, char (&out)[9]) {
+	if (part >= core::MasterInsert::kReturns)
+		std::snprintf(out, sizeof(out), "RETURNS");
+	else if (!core::masterInsert().channelName(part, out))
+		std::snprintf(out, sizeof(out), "CH %d", part + 1);
+}
 
 /// What the panel draws (written at the redraw and at every sample, read by the
 /// UI thread).
@@ -809,7 +884,7 @@ struct Shown {
 	std::atomic<float> preL[kRing], preR[kRing], postL[kRing], postR[kRing];
 	std::atomic<int> ringPos{0};
 	std::atomic<uint64_t> active{0}, latched{0}, held{0};
-	std::atomic<uint32_t> variants{0};  // (v4 balayage) the variant each effect plays: (v + 1) in 4 bits, at 4 * its place in kVarEffects
+	std::atomic<uint64_t> variants{0};  // (v4 balayage) the variant each effect plays: (v + 1) in 4 bits, at 4 * its place in kVarEffects
 	std::atomic<uint32_t> scenesUsed{0};
 	std::atomic<int> sceneNow{-1}, sceneNext{-1};
 	std::atomic<float> energy{0.f};
@@ -863,6 +938,7 @@ inline float lfoValue(int shape, int rate, int effect, double pos) {
 }
 
 struct Surface {
+	DrawView drawView;  // (lot 9, orage2) the curves of the slot edited, while the panel draws them (not in `shown`: the display is not painted for them)
 	Chain chain;
 	float knob[P_ALL];        // (2026-11-05) P_ALL: COLOR and ECHO after the MOD amounts' place
 	float playKnob[P_ALL];  // knob[] with the LFOs on the controls (what the chain reads then)
@@ -886,9 +962,26 @@ struct Surface {
 		// (2026-11-12, final) RETURN: latched until the next downbeat, it fades
 		// out over the tick before it and is off on the 1 (not saved: a gesture).
 		bool barRelease = false;
+		// (lot 9, orage2) Latched by the hand (not by a scene or a preset); the dose of the mouse, -1 = not its.
+		bool byHand = false;
+		float mouse = -1.f;
 	};
 	Pad pad[kEffects];
 	uint32_t serial = 0;
+	// (lot 9, orage2) WHAT IS HELD, AS SETTINGS: the module has a param an effect (and a
+	// variant), 0 = let go. The hand's holds are written there (handHolds()), what is
+	// written there by a curve of the arrangement or a MIDI map holds the effect (holdTo()).
+	float holdAsk[kHolds] = {};                      // written there by somebody else
+	float arr[kEffects] = {}, arrS[kEffects] = {};   // each effect's, glided
+	uint32_t arrSn[kEffects] = {};
+	bool arrAny = false;                             // something held that way (else: nothing to compute)
+	float holdShown[kHolds] = {};                    // the hand's, as the params have them
+	double holdSince[kHolds] = {}, holdDoseAt = 0.0;
+	bool holdAny = false;
+	bool playCurve = false;                          // the slot that plays was launched there
+	int mouseFx = -1;                                // the effect the mouse holds, its dose at the press
+	float mouseFrom = 0.f;
+	bool mouseWas = false, mouseDead = false;        // latched before; that press stopped a riser
 	float trans[kEffects] = {}, transS[kEffects] = {};    // a rack transition
 	float replay[kEffects] = {}, replayS[kEffects] = {};  // a recorded one
 	uint32_t replaySn[kEffects] = {}, replaySerial = 0;    // its lanes in the order they came up
@@ -956,6 +1049,11 @@ struct Surface {
 	float rollEnv = 0.f;
 	bool stripTouched = false;
 	bool insert = false;  // the module says: ORAGE is Core's master insert
+	// (lot 9, orage2) Who goes PAST ORAGE, a bit a part (core::MasterInsert): in the
+	// patch and the Undo, not in the scenes nor the bank. kickParts: the channels whose
+	// machine publishes a kick (the module looks). whoPage: Mute / Solo held + the row.
+	uint32_t beside = 0, kickParts = 0;
+	int whoPage = 0;
 	// (2026-11-12, final) Where the master comes from (the module says, every
 	// sample): a cable, the insert, a send bus, or nothing (and why). The
 	// display says it when nothing comes; SEND is ignored as the insert (it
@@ -1120,6 +1218,7 @@ struct Surface {
 		bool xyFull;                           // (lot2012 orage2) XY Dose (MOD 1/3 encoder 8): Undo and the bank
 		bool autoStore;                        // AUTO STORE and the SEND C: Undo (not the bank)
 		float sendC[8];
+		uint32_t beside;                       // (lot 9) who goes past ORAGE: the same
 	};
 	core::UndoStack<State> undo;
 	State scratch;  // the state now, while an Undo swaps it
@@ -1211,7 +1310,11 @@ struct Surface {
 			p = Pad();
 		std::memset(padFx, -1, sizeof(padFx));
 		for (int e = 0; e < kEffects; e++)
-			trans[e] = transS[e] = replay[e] = replayS[e] = 0.f;
+			trans[e] = transS[e] = replay[e] = replayS[e] = arr[e] = arrS[e] = 0.f;
+		std::memset(holdAsk, 0, sizeof(holdAsk));  // (lot 9)
+		std::memset(holdShown, 0, sizeof(holdShown));
+		arrAny = holdAny = playCurve = false;
+		mouseFx = -1;
 		recArmed = recOn = false;
 		recSlot = -1;
 		playSlot = -1;
@@ -1441,6 +1544,7 @@ struct Surface {
 		st.xyFull = xyFull;  // (lot2012 orage2)
 		st.autoStore = autoStore;
 		std::memcpy(st.sendC, sendC, sizeof(sendC));
+		st.beside = beside;  // (lot 9)
 	}
 	static bool sameSlot(const Slot& a, const Slot& b) {
 		if (a.bars != b.bars || a.count != b.count || a.depth != b.depth || a.land != b.land || !a.knobs.same(b.knobs))
@@ -1490,6 +1594,7 @@ struct Surface {
 		xyFull = st.xyFull;  // (lot2012 orage2) XY Dose
 		autoStore = st.autoStore;
 		std::memcpy(sendC, st.sendC, sizeof(sendC));
+		beside = st.beside;  // (lot 9)
 	}
 	/// The doses KEEP froze, as a scene and the patch hold them.
 	uint8_t doseOf(int e) const {
@@ -1526,6 +1631,96 @@ struct Surface {
 	void keepGesture(int id, const char* what) {
 		if (State* st = undo.keepGesture(id, "%s", what))
 			capture(*st);
+	}
+	/// (lot 9, orage2) Who goes in, by the mouse or the Push: a part in / past it, this one
+	/// only (again: all), all, all but the machines with a kick (again: all). A machine
+	/// that comes later goes in.
+	void who(int op, int part = 0) {
+		if (!insert) {
+			guide.say("WHO GOES IN: only as the insert");
+			return;
+		}
+		int8_t parts[core::MasterInsert::kReturns + 1];
+		const int n = partsThere(parts);
+		uint32_t there = 0;
+		for (int i = 0; i < n; i++)
+			there |= 1u << parts[i];
+		part = Chain::clampi(part, 0, core::MasterInsert::kReturns);
+		const uint32_t bit = 1u << part;
+		const uint32_t kick = kickParts & there;
+		uint32_t want = 0;
+		if (op == WHO_TOGGLE)
+			want = beside ^ bit;
+		else if (op == WHO_ONLY)
+			want = (beside & there) == (there & ~bit) ? 0u : there & ~bit;
+		else if (op == WHO_NOKICK) {
+			if (!kick) {
+				guide.say("NO KICK: no kick machine here");
+				return;
+			}
+			want = beside == kick ? 0u : kick;
+		}
+		if (want != beside)
+			keep("who goes in");
+		beside = want;
+		char name[9];
+		partName(part, name);
+		if (!(beside & there))
+			guide.say("INTO ORAGE: everybody");
+		else if (op == WHO_NOKICK)
+			guide.say("INTO ORAGE: all but the kick");
+		else if (op == WHO_ONLY)
+			guide.say("INTO ORAGE: %s only", name);
+		else
+			guide.say("%s: %s", name, beside & bit ? "past ORAGE, dry" : "into ORAGE");
+	}
+	/// Mute or Solo held: the part under button `i` of the row, -1 none, -2 the next page.
+	int whoAt(int i) const {
+		int8_t parts[core::MasterInsert::kReturns + 1];
+		const int n = partsThere(parts), last = push::kRowButtons - 1;
+		if (n <= push::kRowButtons)
+			return i < n ? parts[i] : -1;
+		if (i == last)
+			return -2;
+		const int k = (whoPage * last < n ? whoPage * last : 0) + i;
+		return k < n ? parts[k] : -1;
+	}
+	void whoPress(int i, bool only) {
+		const int part = whoAt(i);
+		if (part >= 0)
+			who(only ? WHO_ONLY : WHO_TOGGLE, part);
+		else if (part == -2) {
+			int8_t parts[core::MasterInsert::kReturns + 1];
+			whoPage = (whoPage + 1) * (push::kRowButtons - 1) < partsThere(parts) ? whoPage + 1 : 0;
+		}
+	}
+	/// Mute or Solo held: the row and the display say who goes in.
+	void drawWho(core::Canvas& cv) const {
+		cv.setLine(1, "");
+		cv.setLine(2, "");
+		char bottom[push::kDisplayWidth + 1];
+		std::snprintf(bottom, sizeof(bottom), "%s", !insert ? "ORAGE is not Core's master insert: who goes in is not played"
+		                                         : soloHeld ? "SOLO + a button: this one only goes into ORAGE (again: all)"
+		                                                    : "MUTE + a button: past ORAGE, dry (again: into it)");
+		for (int i = 0; i < push::kRowButtons; i++) {
+			const int part = whoAt(i);
+			if (part == -1) {
+				cv.setLower(i, push::ButtonColor::Off, push::Led::Off);
+				continue;
+			}
+			if (part == -2) {
+				cv.setLower(i, push::ButtonColor::Amber, push::Led::Dim);
+				cv.setColumn(1, i, "more");
+				continue;
+			}
+			char name[9];
+			partName(part, name);
+			const bool past = (beside >> part) & 1u;
+			cv.setLower(i, past ? push::ButtonColor::Amber : push::ButtonColor::Green, past ? push::Led::Dim : push::Led::Full);
+			cv.setColumn(1, i, name);
+			cv.setColumn(2, i, past ? "past" : "in");
+		}
+		cv.setBottom(bottom);
 	}
 	/// (corrmod, M18) INIT (Delete held + Browse), as on the machines that had it: the effect
 	/// the pages show: its controls, its LFO and its links; its family's level, the scenes
@@ -1968,6 +2163,7 @@ struct Surface {
 	void latch(int e, const Clock& c, int velocity) {
 		Pad& p = pad[e];
 		p.latched = true;
+		p.byHand = false;  // (lot 9) the hand says so after it
 		p.lockDose = -1.f;
 		p.velocity = velocity;
 		gateOn(e, c, false);
@@ -2059,6 +2255,8 @@ struct Surface {
 			return 1.f;
 		if (xyFull && xy.fx >= 0 && (xy.fx == e || isXyWith(e)) && p.held)  // (lot1512 liste) XY Dose FULL
 			return 1.f;
+		if (p.mouse >= 0.f && p.held)  // (lot 9) the height of the mouse
+			return p.mouse;
 		if (p.latched && !p.held && p.lockDose >= 0.f)
 			return p.lockDose;
 		return handDose(e, p.pressure);
@@ -2083,7 +2281,7 @@ struct Surface {
 			if (n == 0)
 				keep("kept as it plays");
 			p.lockDose = isSwitchFx(e) ? -1.f : depthOf(e);
-			p.latched = true;
+			p.latched = p.byHand = true;
 			p.riserRun = false;
 			p.redose = false;
 			p.barRelease = false;  // (2026-11-12, final) KEEP wins over a RETURN asked
@@ -2149,6 +2347,7 @@ struct Surface {
 				continue;
 			}
 			p.lockDose = isSwitchFx(e) ? -1.f : depthOf(e);
+			p.byHand = p.byHand || p.held;
 			p.latched = true;
 			p.redose = false;
 			p.riserRun = false;
@@ -2408,6 +2607,7 @@ struct Surface {
 		if (!p.latched) {
 			p.pressure = 0.f;
 			latch(e, clk, 100);
+			p.byHand = true;
 		}
 		p.barRelease = true;
 		lastFocus = e;
@@ -2451,6 +2651,7 @@ struct Surface {
 			else {
 				p.pressure = 0.f;
 				latch(e, clk, velocity);
+				p.byHand = true;
 				guide.say("%s: latched", kFx[e].name);
 			}
 			return;
@@ -2872,7 +3073,7 @@ struct Surface {
 	bool replaying() const { return playSlot >= 0 && !playArmed; }
 	void stopReplay(bool glide = false) {
 		playSlot = -1;
-		playArmed = false;
+		playArmed = playCurve = false;
 		for (float& r : replay)
 			r = 0.f;
 		replayEnergy = -1.f;
@@ -3139,7 +3340,31 @@ struct Surface {
 			guide.say("T%d FULL: %d moves", selected + 1, kMaxEvents);
 		return ok;
 	}
-	bool setCell(int cell, float v) { return setRange(slot[selected], lane, cell * kCellTicks, (cell + 1) * kCellTicks, v); }
+	bool setCell(int cell, float v) {
+		const bool ok = setRange(slot[selected], lane, cell * kCellTicks, (cell + 1) * kCellTicks, v);
+		slotMoved();
+		return ok;
+	}
+	/// The moves of the slot edited have changed. If it plays, it goes on from where it is: the next move is found
+	/// again, each effect stands where its curve says now (an effect whose curve is gone lets go).
+	void slotMoved() {
+		if (playSlot != selected || !replaying())
+			return;
+		const Slot& s = slot[selected];
+		const int64_t at = playStretch ? stretchAt : tick - playStart;
+		int now[kLanes];
+		std::fill(now, now + kLanes, -1);
+		for (playIndex = 0; playIndex < s.count && s.ev[playIndex].tick <= at; playIndex++)
+			if (s.ev[playIndex].lane < kLanes)
+				now[s.ev[playIndex].lane] = s.ev[playIndex].value;
+		for (int e = 0; e < kEffects; e++) {
+			const float to = clampf(static_cast<float>(std::max(0, now[e])) / 255.f * s.depth, 0.f, 1.f);
+			if (replay[e] <= 0.f && to > 0.f)
+				replaySn[e] = ++replaySerial;
+			replay[e] = to;
+		}
+		replayEnergy = now[kEnergyLane] < 0 ? -1.f : static_cast<float>(now[kEnergyLane]) / 255.f;
+	}
 	/// An empty slot drawn in: a transition of Fixed Length bars (4 when free).
 	void ensureSlot() {
 		Slot& s = slot[selected];
@@ -3161,6 +3386,7 @@ struct Surface {
 		float va = cellLevel(s, lane, a), vb = cellLevel(s, lane, b);
 		if (vb <= 0.f) {
 			setRange(s, lane, lo * kCellTicks, (hi + 1) * kCellTicks, va);
+			slotMoved();
 			guide.say("T%d: held up to %d.%d", selected + 1, b / 8 + 1, b % 8 + 1);
 			return;
 		}
@@ -3169,8 +3395,9 @@ struct Surface {
 		const int kStepTicks = kPPQN / 8;  // a thirty-second: smooth enough, a few moves a pad
 		for (int t = t0; t < t1; t += kStepTicks)
 			if (!setRange(s, lane, t, t + kStepTicks, vlo + (vhi - vlo) * static_cast<float>(t - t0) / static_cast<float>(t1 - t0)))
-				return;
+				return slotMoved();
 		setRange(s, lane, t1, t1 + kCellTicks, vhi);
+		slotMoved();
 		guide.say("T%d: a line %d.%d > %d.%d", selected + 1, a / 8 + 1, a % 8 + 1, b / 8 + 1, b % 8 + 1);
 	}
 	const char* laneName() const { return knobView >= 0 ? "KNOBS" : lane >= kEffects ? "TENSION" : kFx[lane].name; }
@@ -3332,6 +3559,7 @@ struct Surface {
 					s.ev[out++] = s.ev[n];
 			s.count = out;
 			s.knobs.cut(bars * barT());
+			slotMoved();
 		}
 		s.bars = bars;
 		clipPage = std::min(clipPage, core::pagesOf(slotCells(s)) - 1);
@@ -3376,6 +3604,7 @@ struct Surface {
 						if (s.ev[n].lane != lane)
 							s.ev[out++] = s.ev[n];
 					s.count = out;
+					slotMoved();
 					guide.say("T%d: %s cleared", selected + 1, laneName());
 				}
 				break;
@@ -4292,10 +4521,10 @@ struct Surface {
 			}
 			case T::LowerButton:
 				// (lot 0812, A12) Mute or Solo held (the charter: Mute + button = mute
-				// an element): ORAGE has none; the row's switch is not flipped by
-				// mistake (Mute + 6 was BYPASS of the master).
+				// an element): the row's switch is not flipped by mistake (Mute + 6 was
+				// BYPASS of the master). (lot 9) The elements: who goes into ORAGE.
 				if (e.down && (muteHeld || soloHeld))
-					guide.say("%s + row: nothing on ORAGE", muteHeld ? "MUTE" : "SOLO");
+					whoPress(e.index, soloHeld);
 				else if (e.down)
 					lowerDown(e.index, c.shift);
 				break;
@@ -4815,6 +5044,290 @@ struct Surface {
 			default: break;
 		}
 	}
+	// --- (lot 9, orage2) what is held, as settings (the module: Orage.cpp) -----------------
+	/// How much the hand holds effect `e` now, 0 = it does not. Not what a GATE input
+	/// holds, nor what a scene latched (the scene does it again).
+	float handHeld(int e) const {
+		const Pad& p = pad[e];
+		if (!p.env.gate || !(p.held || p.riserRun || p.shot || (p.latched && p.byHand)))
+			return 0.f;
+		return isOneShot(e) ? 1.f : std::max(0.01f, depthOf(e));
+	}
+	/// Once a block: tell(h, v) what the hand has changed. A press lasts two ticks at least
+	/// there (who writes it down looks once a tick), a dose moves at the pace of the panel.
+	template <class F>
+	void handHolds(F tell) {
+		float now[kHolds];
+		bool any = false;
+		for (int e = 0; e < kEffects; e++) {
+			const float v = handHeld(e);
+			if (v <= 0.f)
+				continue;
+			if (!any)
+				std::memset(now, 0, sizeof(now));
+			any = true;
+			now[favVarFits(variantOn[e], e) ? kEffects + variantOn[e] : e] = 0.01f * std::round(100.f * v);
+		}
+		if (!any && !holdAny)
+			return;
+		if (!any)
+			std::memset(now, 0, sizeof(now));
+		holdAny = any;
+		const bool dose = samples - holdDoseAt >= 256.0;
+		if (dose)
+			holdDoseAt = samples;
+		for (int h = 0; h < kHolds; h++) {
+			if (now[h] == holdShown[h])
+				continue;
+			if (now[h] > 0.f ? holdShown[h] > 0.f && !dose : samples - holdSince[h] < 2.2 * clk.spt) {
+				holdAny = true;
+				continue;
+			}
+			if (holdShown[h] <= 0.f)
+				holdSince[h] = samples;
+			holdShown[h] = now[h];
+			tell(h, now[h]);
+		}
+	}
+	/// A curve (or a MIDI map) holds `h` at `v` (0 = lets go): the effect of a pad, without
+	/// the pad. A riser starts then and counts its bars; an impact strikes.
+	void holdTo(int h, float v) {
+		v = clampf(v, 0.f, 1.f);
+		if (h < 0 || h >= kHolds || holdAsk[h] == v)
+			return;
+		holdAsk[h] = v;
+		const int e = holdFx(h);
+		float to = holdAsk[e];
+		int var = FV_NONE;
+		for (int i = 0; i < kFavVars; i++)
+			if (kFavVar[i].effect == e && holdAsk[kEffects + i] > to) {
+				to = holdAsk[kEffects + i];
+				var = i;
+			}
+		const Pad& p = pad[e];
+		const bool hand = p.held || p.latched || p.cvHeld || p.riserRun;
+		const float was = arr[e];
+		arr[e] = to;
+		if (to > 0.f) {
+			arrAny = true;
+			if (!hand) {
+				variantOn[e] = static_cast<int8_t>(var);
+				variantNow(e);
+			}
+			if (was <= 0.f) {
+				arrSn[e] = ++replaySerial;
+				if (e == E_FREEZE)
+					freezeGrabUntil = clk.pos + grabTicks();
+				if (isOneShot(e))
+					fire(e, clk, to);
+				else if (isRiser(e) && (!chain.riserOn(e) || chain.voice[e - E_NOISEUP].stopping))
+					startRiser(e, clk);
+			}
+		}
+		else if (was > 0.f && isRiser(e) && !hand)
+			chain.stopRiser(e);
+	}
+	/// The slot the hand launched and that plays now, 1-16 (0 = none).
+	int handSlot() const { return replaying() && !playStretch && !playCurve ? playSlot + 1 : 0; }
+	/// A curve launches slot `n` (1-16) at once, on the bar line it has just crossed; 0 stops it.
+	void playTo(int n) {
+		if (n <= 0) {
+			if (playCurve)
+				stopReplay(true);
+			return;
+		}
+		const int s = n - 1;
+		if (s >= kSlots || !slot[s].used())
+			return;
+		stopReplay();
+		const int64_t in = core::meter::tickInBar(clk.tick);
+		playSlot = s;
+		playCurve = true;
+		playStart = clk.tick - (in <= 2 ? in : 0);
+		playIndex = 0;
+		kplay.start(slot[s].knobs, [this](const KnobLane& l, int d) { knobSend(l, d); });
+		replayTo(slot[s], clk.tick - playStart, clk);
+	}
+	// --- (lot 9, orage2) an effect under the mouse ------------------------------------------
+	/// The mouse holds effect `e`: as its pad, at the dose a latch would have, then `drag`
+	/// (-1 .. 1, up = more). A switch is on in full; up = its pressure.
+	void mouseHold(int e, float drag) {
+		if (e < 0 || e >= kEffects)
+			return;
+		Pad& p = pad[e];
+		if (mouseFx != e) {
+			if (mouseFx >= 0)
+				mouseLet(mouseFx, false);
+			mouseFx = lastFocus = e;
+			mouseWas = p.latched;
+			mouseDead = p.riserRun;
+			if (mouseDead) {  // it runs on to its downbeat: stopped, as its pad does
+				p.riserRun = false;
+				gateOff(e);
+				chain.stopRiser(e);
+				guide.say("%s: stopped", kFx[e].name);
+				return;
+			}
+			if (!p.held && !anyHeld() && !latchedMask())
+				holdEnergy = 0.5f;
+			if (!p.held)
+				p.pressure = 0.f;
+			mouseFrom = depthOf(e);
+			if (!p.env.gate || p.releaseWaiting) {
+				p.velocity = 100;
+				gateOn(e, clk, false);
+			}
+			p.held = true;
+			p.serial = ++serial;
+		}
+		if (mouseDead)
+			return;
+		if (isSwitchFx(e))
+			p.pressure = clampf(drag, 0.f, 1.f);
+		else
+			p.mouse = clampf(mouseFrom + drag, 0.f, 1.f);
+	}
+	/// Let go. `click`: latched, or off when it was; else off (a latched one keeps the dose,
+	/// a riser runs on to its downbeat). A pad of the Push still on it keeps it.
+	void mouseLet(int e, bool click) {
+		if (mouseFx != e || e < 0)
+			return;
+		Pad& p = pad[e];
+		const float dose = p.mouse;
+		mouseFx = -1;
+		p.mouse = -1.f;
+		if (mouseDead || !p.held)
+			return;
+		p.pressure = 0.f;
+		for (const auto& row : padFx)
+			for (int8_t fx : row)
+				if (fx == e)
+					return;
+		if (isOneShot(e) || (!click && !mouseWas)) {
+			padUp(e);
+			return;
+		}
+		if (!click) {
+			if (dose >= 0.f && dose != mouseFrom) {
+				p.held = false;  // (the state before: latched, at its dose)
+				keep("a dose");
+				p.lockDose = dose;
+			}
+			padUpLatched(e);
+			return;
+		}
+		p.held = false;
+		if (mouseWas) {
+			keep("effect off");
+			unlatch(e);
+			guide.say("%s: off", kFx[e].name);
+			return;
+		}
+		keep("effect latched");
+		p.latched = p.byHand = true;
+		p.lockDose = -1.f;
+		p.barRelease = p.redose = false;
+		guide.say("%s: latched", kFx[e].name);
+	}
+	void padUpLatched(int e) { pad[e].held = pad[e].redose = false; }
+	/// (lot 9, orage2) A stroke of the mouse on a curve of the slot edited (drawArg()).
+	int drawnLane = -1, drawnCell = -1;
+	float drawnAt = 0.f;
+	double drawnWhen = -1e9;
+	void drawStroke(int arg) {
+		const bool first = (arg >> 20) & 1;
+		const int ln = (arg >> 14) & 63, cell = (arg >> 7) & 127;
+		const float v = std::min(1.f, 0.01f * static_cast<float>(arg & 127));
+		if (ln >= kLanes)
+			return;
+		if ((arg >> 21) & 1) {
+			Slot& was = slot[selected];
+			if (!was.used())
+				return;
+			if (drawnLane != ln || samples - drawnWhen > 0.7 * sr)  // (else the double click's first press kept it: one Undo)
+				keep("curve erased");
+			int out = 0;
+			for (int n = 0; n < was.count; n++)
+				if (was.ev[n].lane != ln)
+					was.ev[out++] = was.ev[n];
+			was.count = out;
+			slotMoved();
+			lane = ln;
+			drawnCell = -1;
+			guide.say("T%d: %s erased", selected + 1, laneName());
+			return;
+		}
+		drawnWhen = samples;
+		keepGesture(core::kEditGestureBase - 7, "curve drawn");
+		ensureSlot();
+		Slot& s = slot[selected];
+		const int last = slotCells(s) - 1, to = std::min(cell, last);
+		if (first || drawnLane != ln || drawnCell < 0)
+			drawnCell = to, drawnAt = v;
+		lane = ln;
+		drawnLane = ln;
+		const int a = std::min(drawnCell, last), n = std::abs(to - a);
+		if (n == 0)
+			setRange(s, ln, to * kCellTicks, (to + 1) * kCellTicks, v);
+		// A slope in thirty-seconds, as drawLine() (a filter in eighths would climb by steps).
+		const int parts = v == drawnAt || n > 16 ? 1 : 4, sub = kCellTicks / parts;
+		bool room = true;
+		for (int i = 1; i <= n && room; i++) {
+			const int c = a + (to > a ? i : -i);
+			for (int j = 0; j < parts && room; j++) {
+				const float x = (static_cast<float>(i - 1) + static_cast<float>(to > a ? j + 1 : parts - j) / static_cast<float>(parts)) / static_cast<float>(n);
+				room = setRange(s, ln, c * kCellTicks + j * sub, c * kCellTicks + (j + 1) * sub, drawnAt + (v - drawnAt) * x);
+			}
+		}
+		slotMoved();
+		drawnCell = to;
+		drawnAt = v;
+	}
+	/// The curves of the slot edited, for the panel that draws them (one pass over its moves).
+	void publishDraw() {
+		DrawView& d = drawView;
+		const Slot& s = slot[selected];
+		const int cells = s.used() ? std::min(slotCells(s), DrawView::kCells) : 0;
+		const int empty = (fixedBars > 0 ? std::min(fixedBars, 16) : 4) * barT() / kCellTicks;  // ensureSlot()'s
+		int rowOfLane[kLanes];
+		for (int& r : rowOfLane)
+			r = -1;
+		for (int f = 0; f < kFamilies; f++)
+			rowOfLane[Chain::clampi(d.laneOf[f].load(std::memory_order_relaxed), f * kPerFamily, f * kPerFamily + kPerFamily - 1)] = f;
+		rowOfLane[kEnergyLane] = kFamilies;
+		uint8_t top[DrawView::kRows][DrawView::kCells] = {}, held[DrawView::kRows] = {};
+		int from[DrawView::kRows] = {};
+		uint64_t used = 0;
+		// Each cell: the highest of what it holds at its start and of its moves.
+		auto holdUpTo = [&](int r, int cell) {
+			for (; from[r] <= cell && from[r] < cells; from[r]++)
+				top[r][from[r]] = std::max(top[r][from[r]], held[r]);
+		};
+		for (int n = 0; cells > 0 && n < s.count; n++) {
+			const Event& ev = s.ev[n];
+			if (ev.lane >= kLanes)
+				continue;
+			if (ev.value)
+				used |= uint64_t(1) << ev.lane;
+			const int r = rowOfLane[ev.lane], c = ev.tick / kCellTicks;
+			if (r < 0 || c >= cells)
+				continue;
+			holdUpTo(r, ev.tick % kCellTicks ? c : c - 1);
+			held[r] = ev.value;
+			top[r][c] = std::max(top[r][c], ev.value);
+			from[r] = std::max(from[r], ev.tick % kCellTicks ? c + 1 : c);
+		}
+		for (int r = 0; r < DrawView::kRows; r++) {
+			holdUpTo(r, cells - 1);
+			for (int c = 0; c < DrawView::kCells; c++)
+				d.level[r][c].store(top[r][c], std::memory_order_relaxed);
+		}
+		d.used.store(used, std::memory_order_relaxed);
+		d.slot.store(selected, std::memory_order_relaxed);
+		d.bars.store(s.used() ? s.bars : 0, std::memory_order_relaxed);
+		d.cells.store(s.used() ? cells : std::min(empty, DrawView::kCells), std::memory_order_relaxed);
+		d.at.store(replaying() && playSlot == selected && !playStretch ? static_cast<int>(tick - playStart) / kCellTicks : -1, std::memory_order_relaxed);
+	}
 	/// Shift + pad (or HOLD on): effect `e` latched, or off when it was.
 	void latchPress(int e) {
 		if (e < 0 || e >= kEffects)
@@ -4832,6 +5345,7 @@ struct Surface {
 		else {
 			p.pressure = 0.f;
 			latch(e, clk, 100);
+			p.byHand = true;
 			guide.say("%s: latched", kFx[e].name);
 		}
 	}
@@ -4879,6 +5393,18 @@ struct Surface {
 			case PA_SLOT_TAP: tapSlot(arg); break;
 			case PA_SLOT_GEN: slotFill(-1, 0); break;
 			case PA_SLOT_FILL: slotFill(arg / 256, arg % 256); break;
+			case PA_WHO: who(arg / 32, arg % 32); break;  // (lot 9)
+			case PA_HOLD: mouseHold(arg / 256, 0.01f * static_cast<float>(arg % 256 - 100)); break;
+			case PA_HOLD_END: mouseLet(arg / 2, arg % 2 != 0); break;
+			case PA_DRAW: drawStroke(arg); break;
+			case PA_FAV: {
+				const int row = (arg & 15) / 8, col = arg & 7, e = Chain::clampi(arg / 256, 0, kEffects - 1), v = ((arg >> 4) & 15) - 1;
+				keep("favourite");
+				favs[row][col] = static_cast<int8_t>(e);
+				favVar[row][col] = static_cast<int8_t>(favVarFits(v, e) ? v : FV_NONE);
+				guide.say("FAV %d.%d = %s", row + 1, col + 1, noteName(row, col));
+				break;
+			}
 			case PA_SLOT_COPY:
 				if (arg < 0 || arg >= kSlots || arg == selected)
 					break;
@@ -4951,6 +5477,13 @@ struct Surface {
 		editor.showAction(PA_SLOT_PLAY, playSlot == selected && playSlot >= 0 ? 1 : 0);
 		editor.showAction(PA_SLOT_LAND, s.land ? 1 : 0);
 		editor.showAction(PA_SLOT_TAP, playSlot);
+		editor.showAction(PA_WHO, static_cast<int>(beside));
+		editor.showAction(PA_HOLD, mouseFx < 0 ? 0 : (mouseFx + 1) * 256 + static_cast<int>(std::lround(100.f * depthOf(mouseFx))));
+		if (const int w = drawView.wanted.load(std::memory_order_relaxed); w > 0) {  // (lot 9) the panel draws the curves
+			drawView.wanted.store(w - 1, std::memory_order_relaxed);
+			if (w % 6 == 0)
+				publishDraw();
+		}
 		editor.showLocksEnd(-1, 0);
 	}
 	/// A setting of the editor that is no param, as the display writes it.
@@ -5448,7 +5981,7 @@ struct Surface {
 	bool variantAlive(int e) const {
 		const Pad& p = pad[e];
 		return p.held || p.latched || p.cvHeld || p.waiting || p.riserRun || p.env.gate || p.env.value > 0.f ||
-		       (familyOf(e) == F_RISER && chain.riserOn(e));
+		       (familyOf(e) == F_RISER && chain.riserOn(e)) || arr[e] > 0.f || arrS[e] > 0.f;
 	}
 	/// The press of a variant favourite: its KIND in what the chain reads at
 	/// once (a riser opened on the press reads it there: a siren from its
@@ -5502,6 +6035,8 @@ struct Surface {
 		clk.swing = c.swing;
 		clk.swing8 = core::swingEighths();  // (lot2012 orage2) the repeats follow it
 		clk.root = c.root;
+		clk.degrees = c.scale->semis;  // (lot 9) COMB in the scale
+		clk.degreeCount = c.scale->size;
 		clk.sc = in.sc;
 		clk.scConnected = in.scConnected;
 		clk.scBus = in.scBus;
@@ -5623,6 +6158,7 @@ struct Surface {
 		const float fast = coefFast;  // a cut: 1 ms
 		int repeatOwner = -1;
 		uint32_t best = 0;
+		bool arrLeft = false;
 		for (int e = 0; e < kEffects; e++) {
 			Pad& p = pad[e];
 			float env = p.env.step();
@@ -5632,6 +6168,12 @@ struct Surface {
 			float rp = replayS[e] + (replay[e] - replayS[e]) * glide;
 			replayS[e] = rp < 1e-4f && replay[e] <= 0.f ? 0.f : rp;
 			float a = std::max(user[e], std::max(transS[e], replayS[e]));
+			if (arrAny) {  // (lot 9, orage2) held by a curve
+				float ar = arrS[e] + (arr[e] - arrS[e]) * (e == E_SILENCE ? fast : glide);
+				arrS[e] = ar < 1e-4f && arr[e] <= 0.f ? 0.f : ar;
+				a = std::max(a, arrS[e]);
+				arrLeft |= arrS[e] > 0.f || arr[e] > 0.f;
+			}
 			if (e == E_DELAY && echoDelay > a)
 				a = echoDelay;
 			else if (e == E_DUB && echoDub > a)
@@ -5642,13 +6184,14 @@ struct Surface {
 			if (isRepeat(e) && a > 0.f) {
 				// The hand first (the last pad), then the lane of a slot that came up last;
 				// one that only fades out gives the buffer to any other.
-				uint32_t sn = p.held || p.latched ? 0x40000000u + p.serial : replay[e] > 0.f ? 1u + replaySn[e] : replayS[e] > 0.f ? 0u : 1u;
+				uint32_t sn = p.held || p.latched ? 0x40000000u + p.serial : arr[e] > 0.f ? 1u + arrSn[e] : replay[e] > 0.f ? 1u + replaySn[e] : replayS[e] > 0.f || arrS[e] > 0.f ? 0u : 1u;
 				if (repeatOwner < 0 || sn > best) {
 					repeatOwner = e;
 					best = sn;
 				}
 			}
 		}
+		arrAny = arrLeft;
 		// Repeat held: a roll of the buffer, unless a repeat pad has it.
 		rollEnv = repeatHeld ? std::min(1.f, rollEnv + 1.f / (0.003f * sr)) : std::max(0.f, rollEnv - 1.f / (std::max(0.005f, 1.5f * clk.spt / sr) * sr));
 		chain.repeatOwner = repeatOwner;
@@ -5935,10 +6478,10 @@ struct Surface {
 		}
 		shown.active.store(act, std::memory_order_relaxed);
 		shown.held.store(held, std::memory_order_relaxed);
-		uint32_t vars = 0;  // (v4 balayage)
-		for (int i = 0; i < 7; i++)
+		uint64_t vars = 0;  // (v4 balayage)
+		for (int i = 0; i < kVarFx; i++)
 			if (variantOn[kVarEffects[i]] >= 0)
-				vars |= static_cast<uint32_t>(variantOn[kVarEffects[i]] + 1) << (4 * i);
+				vars |= static_cast<uint64_t>(variantOn[kVarEffects[i]] + 1) << (4 * i);
 		shown.variants.store(vars, std::memory_order_relaxed);
 		shown.latched.store(latchedMask(), std::memory_order_relaxed);
 		shown.scenesUsed.store(usedScenes(), std::memory_order_relaxed);
@@ -6219,7 +6762,9 @@ struct Surface {
 		// (2026-11-05) wave 3: Double = the XY pad, in Note (lit = on; dark elsewhere).
 		cv.setButton(push::Button::Double, !paged() && view() == MODE_NOTE ? (xyOn ? Led::Full : Led::Dim) : Led::Off);
 		renderDisplay(cv);
-		if (c.shift && !guide.encoderBusy() && shiftMapShown())
+		if (muteHeld || soloHeld)
+			drawWho(cv);  // (lot 9)
+		else if (c.shift && !guide.encoderBusy() && shiftMapShown())
 			drawShiftMap(cv);
 		guide.apply(cv, c.shift, [&](core::Legend& l, bool shiftLayer) { legend(l, shiftLayer); });
 		// (02/12) Shift + New held: the arrows taken (Core forwards them only then; before, Shift +
@@ -6727,8 +7272,10 @@ struct Surface {
 				setKnob(t.param, t.value);
 		if (latchIt)
 			for (int e : p.fx)
-				if (e >= 0)
+				if (e >= 0) {
 					latch(e, c, 100);
+					pad[e].byHand = true;
+				}
 		guide.say(latchIt ? "PRESET %s: latched" : "PRESET %s: set, play it", p.name);
 	}
 	/// Everything back to the start: controls, scenes, slots, families (Undo takes it back).
@@ -6751,6 +7298,7 @@ struct Surface {
 		for (bool& f : famOn)
 			f = true;
 		solo = 0;
+		beside = 0;  // (lot 9) the whole master goes in
 		sceneNow = sceneNext = -1;
 		sceneChain.clear();  // (2026-11-04) nothing chains
 		selected = 0;
@@ -6770,7 +7318,8 @@ struct Surface {
 		userIn.knob[G_COLOR] = knob[G_COLOR];
 		userIn.knob[G_ECHO] = knob[G_ECHO];
 		// (2026-11-05, son) The 224's character is the machine's (a set has none).
-		for (int id : {static_cast<int>(G_LEX_BASS), static_cast<int>(G_LEX_DIFF), static_cast<int>(G_LEX_MOD)})
+		// (lot 9) The feel, COMB's tuning, the siren's bend too.
+		for (int id = G_LEX_BASS; id < P_ALL; id++)
 			userIn.knob[id] = knob[id];
 		if (!userInFavs) {
 			std::memcpy(userIn.favs, favs, sizeof(favs));
@@ -6780,6 +7329,7 @@ struct Surface {
 		if (!userInXy)  // (lot2012 orage2) a set of before has no XY Dose: it stays
 			userIn.xyFull = xyFull;
 		userIn.autoStore = autoStore;  // never in the bank: they stay
+		userIn.beside = beside;
 		std::memcpy(userIn.sendC, sendC, sizeof(sendC));
 		core::ModAssign jacks = mod.a;  // the jacks are the player's cabling: the bank leaves them
 		userIn.mod = jacks;

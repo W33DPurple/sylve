@@ -15,18 +15,24 @@
 //                on the Push counted from the bottom) and its eight effects in
 //                the order of the pads: dim at rest, in the family's hue when
 //                they play, cream held, a dot latched; OFF / SOLO. A click on a
-//                family = on / off
+//                family = on / off. (lot 9) A press on an effect plays it (up =
+//                more), a click latches it, right click = its settings
 //   the storm    (top right) a transition (or a riser) as a rising arc, its
 //                countdown inside, its kind under it; TENSION; what the slots
-//                record / play, how many effects are latched or held
+//                record / play, how many effects are latched or held; DRAW
+//                (lot 9) = the curves of the slot edited, in place of the chain
+//                and of the editor
 //   the editor   (left, magnified 1.5) everything the Push sets: the eight
 //                tabs of Device, the bar UNDO REDO UNLATCH TAILS LATCH FX PRESET
 //                USER; the knobs ENERGY, TRANS AMT, CEILING are in MACHINE
 //   SCENES       the eight ORAGE scenes as keys (click = next bar, Shift =
 //                now, held = store as the Push, right click = the menu); the mode or the
 //                scene crossfader beside them
+//   INTO ORAGE   (lot 9) who goes in: a key a machine of the rack and one for the
+//                returns of the sends, lit = in the effects, dark = past them,
+//                dry; ALL IN, NO KICK; right click = this one only...
 //   the scope    the master before (cream) and after (violet), left over
-//                right, the spectrum under it; UNLATCH, MASTER INSERT (lit when
+//                right, the spectrum beside it; UNLATCH, MASTER INSERT (lit when
 //                ORAGE is Core's master insert, no cable), what GATE plays
 //   the foot     IN L / R, SC, ENERGY, GATE, SLOT, VOX; IMPACT, PROGRESS; OUT
 //                L / R; MOD 1-4 with AMOUNT and target (right click = the menu
@@ -119,6 +125,10 @@ inline float modX(int i) { return G::kModX + i * G::kModPitch; }
 inline float cvX(int o) { return G::kCvX + o * G::kCvPitch; }
 inline float cardX(int pos) { return G::kChainX + G::kCardX + pos * G::kCardPitch; }
 const float kCardTop = G::kChainY + G::kCardY;
+/// (lot 9) Who goes in: the keys ALL IN (0) and NO KICK (1); a key a part, of `n`.
+inline float whoKeyX(int k) { return G::kRightX + G::kRightW - (2 - k) * G::kWhoKeyW - (1 - k) * G::kWhoGap; }
+inline float whoW(int n) { return std::min(G::kWhoMaxW, (G::kRightW + G::kWhoGap) / std::max(1, n) - G::kWhoGap); }
+inline float whoX(int i, int n) { return G::kRightX + i * (whoW(n) + G::kWhoGap); }
 
 // --- the painted panel (once, in a framebuffer) --------------------------------------------
 void paintPanel(NVGcontext* vg) {
@@ -139,8 +149,9 @@ void paintPanel(NVGcontext* vg) {
 	nvgLineCap(vg, NVG_BUTT);
 	section(vg, G::kTensionX, G::kTensionTitleY, "TENSION", G::kW - kMargin);
 	section(vg, G::kRightX, G::kSceneTitleY, "SCENES", G::kModeX - 10.f);
+	section(vg, G::kRightX, G::kWhoTitleY, "INTO ORAGE", whoKeyX(0) - 10.f);
 	// The scope's words.
-	text(vg, G::kScopeX + 9.f, G::kScopeY + 18.f, "L", kFontSection, faint());
+	text(vg, G::kScopeX + 9.f, G::kScopeY + 17.f, "L", kFontSection, faint());
 	text(vg, G::kScopeX + 9.f, G::kScopeY + 40.f, "R", kFontSection, faint());
 	text(vg, G::kScopeX + G::kScopeW - 10.f, G::kScopeY + 9.f, "AFTER", kFontSection, resin(), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, kSectionSpacing);
 	text(vg, G::kScopeX + G::kScopeW - 56.f, G::kScopeY + 9.f, "BEFORE", kFontSection, dim(), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, kSectionSpacing);
@@ -184,8 +195,103 @@ struct Hit : widget::OpaqueWidget {
 	}
 };
 
+/// (lot 9, orage2) A setting of an effect in a menu: a slider that turns it, one Undo a drag.
+struct FxQuantity : Quantity {
+	core::EditorLink* link = nullptr;
+	int id = 0, gesture = 0;
+	float v = 0.f;
+	void setValue(float x) override {
+		v = math::clamp(x, getMinValue(), getMaxValue());
+		link->set(id, v, gesture);
+	}
+	float getValue() override { return v; }
+	float getMinValue() override { return orage::paramRange(id).min; }
+	float getMaxValue() override { return orage::paramRange(id).max; }
+	float getDefaultValue() override { return orage::paramRange(id).def; }
+	std::string getLabel() override { return pushorage::Surface::paramName(id); }
+	std::string getDisplayValueString() override {
+		float k[orage::P_ALL];
+		for (int i = 0; i < orage::P_ALL; i++)
+			k[i] = orage::isParam(i) ? link->shown(i) : 0.f;
+		k[id] = v;
+		char t[24];
+		pushorage::Surface::paramValueIn(k, id, t, sizeof(t));
+		return t;
+	}
+};
+struct FxSlider : ui::Slider {
+	FxSlider(core::EditorLink* link, int id) {
+		static int serial = 0;
+		FxQuantity* q = new FxQuantity;
+		q->link = link;
+		q->id = id;
+		q->gesture = core::kEditGestureBase + 0x10000 + (++serial & 0xFFF);
+		q->v = link->shown(id);
+		quantity = q;
+		box.size.x = 220.f;
+	}
+	~FxSlider() override { delete quantity; }
+	void onDragEnd(const DragEndEvent& e) override {
+		ui::Slider::onDragEnd(e);
+		FxQuantity* q = static_cast<FxQuantity*>(quantity);
+		q->link->end(q->gesture);
+	}
+};
+/// A setting of an effect in a menu: a switch opens its places, a dial is a slider.
+inline void fxSettingItem(ui::Menu* menu, core::EditorLink* link, int id, const char* name, uint8_t kind, const char* steps) {
+	if (kind != core::DEV_SWITCH) {
+		menu->addChild(new FxSlider(link, id));
+		return;
+	}
+	std::vector<std::string> places;
+	char buf[24];
+	for (int i = 0; core::deviceStepName(steps, i, buf, sizeof(buf)); i++)
+		places.push_back(buf);
+	const float lo = orage::paramRange(id).min;
+	const size_t n = places.size();
+	menu->addChild(createIndexSubmenuItem(name, places,
+		[link, id, lo, n]() { return static_cast<size_t>(clamp(static_cast<int>(std::lround(link->shown(id) - lo)), 0, static_cast<int>(n) - 1)); },
+		[link, id, lo](size_t i) {
+			link->set(id, lo + static_cast<float>(i), core::kEditGestureBase + 0x11000);
+			link->end(core::kEditGestureBase + 0x11000);
+		}));
+}
+/// The menu of effect `e` (right click on it in the chain).
+inline void fxMenu(core::EditorLink* link, int e) {
+	ui::Menu* menu = createMenu();
+	menu->addChild(createMenuLabel(orage::kFx[e].name));
+	for (int k = 0; k < orage::kFxParams; k++) {
+		const orage::FxParamDef& d = orage::kFx[e].p[k];
+		if (d.name)
+			fxSettingItem(menu, link, orage::fxParam(e, k), d.name, d.kind, d.steps);
+	}
+	const int feel = orage::feelParam(e);
+	const int more = feel >= 0 ? feel : e == orage::E_COMB ? static_cast<int>(orage::G_COMB_TUNE) : e == orage::E_REVCYM ? static_cast<int>(orage::G_SIREN_BEND) : -1;
+	if (more >= 0) {
+		const orage::ExtraDef x = orage::extraDef(more);
+		fxSettingItem(menu, link, more, x.name, x.kind, x.steps);
+	}
+	menu->addChild(new ui::MenuSeparator);
+	menu->addChild(createCheckMenuItem("Latched", "click",
+		[link, e]() { return ((static_cast<uint32_t>(link->actionState(e < 32 ? pushorage::PA_LATCHED_LO : pushorage::PA_LATCHED_HI)) >> (e % 32)) & 1u) != 0; },
+		[link, e]() { link->act(pushorage::PA_LATCH, e); }));
+	menu->addChild(createMenuItem("Its settings back to the start", "", [link, e]() { link->act(pushorage::PA_FX_RESET, e); }));
+	// Its variants: a favourite of the Push plays one at once.
+	menu->addChild(createSubmenuItem("On a favourite pad", "", [link, e](ui::Menu* sub) {
+		for (int v = -1; v < pushorage::kFavVars; v++) {
+			if (v >= 0 && !pushorage::favVarFits(v, e))
+				continue;
+			sub->addChild(createSubmenuItem(v < 0 ? orage::kFx[e].name : pushorage::kFavVar[v].name, "", [link, e, v](ui::Menu* pads) {
+				for (int p = 0; p < 16; p++)
+					pads->addChild(createMenuItem(string::f("Row %d, pad %d", p / 8 + 1, p % 8 + 1), "", [link, e, v, p]() { link->act(pushorage::PA_FAV, e * 256 + (v + 1) * 16 + p); }));
+			}));
+		}
+	}));
+}
+
 /// A family of the chain: its name = the family heard or not (Track, row 1); one
-/// of its effects = taken, again = let go (Shift + its pad).
+/// of its effects = (lot 9) held while the button is down, as its pad (drag up =
+/// more); a click = latched, again = let go (Shift + its pad); right click = its settings.
 struct ChainHit : widget::OpaqueWidget APP_SPOTS {
 #ifdef PUSHRACK_APP
 	/// An effect by its name.
@@ -195,6 +301,7 @@ struct ChainHit : widget::OpaqueWidget APP_SPOTS {
 				return place(this, math::Rect(Vec(5.f + (k % 2) * (box.size.x / 2.f), G::kFxRow0 + G::kFxRowPitch * (k / 2) - 7.f), Vec(box.size.x / 2.f - 8.f, 14.f)), out);
 		return false;
 	}
+	int grip() const override { return at.y >= 0.f && cell(at) >= 0 ? 1 : 0; }
 #endif
 	M* module = nullptr;
 	int pos = 0;
@@ -205,17 +312,49 @@ struct ChainHit : widget::OpaqueWidget APP_SPOTS {
 		return p.y < G::kFxRow0 - G::kFxRowPitch / 2.f ? -1 : clamp(row, 0, 3) * 2 + (p.x >= G::kCardW / 2.f ? 1 : 0);
 	}
 	int family() const { return orage::kOrder[clamp(module->surface_->shown.order.load(std::memory_order_relaxed), 0, orage::kOrders - 1)][pos]; }
+	int pressed = -1;   // the effect the button holds
+	float rise = 0.f;   // how far up since the press, pixels of the panel
+	int said = 0;       // in %, as last asked
+	bool moved = false;
+	double since = 0.0;
 	void onButton(const event::Button& e) override {
-		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && module) {
-			int k = cell(e.pos);
-			if (k < 0)
-				module->askFamily.fetch_or(1u << family(), std::memory_order_acq_rel);
-			else
-				module->surface_->editor.act(pushorage::PA_LATCH, family() * orage::kPerFamily + k);
-			e.consume(this);
-			return;
+		if (e.action == GLFW_PRESS && module) {
+			const int k = cell(e.pos), fx = family() * orage::kPerFamily + k;
+			if (e.button == GLFW_MOUSE_BUTTON_RIGHT && k >= 0) {
+				fxMenu(&module->surface_->editor, fx);
+				e.consume(this);
+				return;
+			}
+			if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
+				if (k < 0)
+					module->askFamily.fetch_or(1u << family(), std::memory_order_acq_rel);
+				else {
+					pressed = fx;
+					rise = 0.f;
+					said = 0;
+					moved = false;
+					since = system::getTime();
+					module->surface_->editor.act(pushorage::PA_HOLD, fx * 256 + 100);
+				}
+				e.consume(this);
+				return;
+			}
 		}
 		OpaqueWidget::onButton(e);
+	}
+	void onDragMove(const DragMoveEvent& e) override {
+		if (pressed < 0 || !module)
+			return;
+		rise = clamp(rise - e.mouseDelta.y / std::max(0.01f, getAbsoluteZoom()), -80.f, 80.f);
+		moved = moved || std::fabs(rise) > 3.f;
+		const int pc = moved ? clamp(static_cast<int>(std::lround(rise * 1.6f)), -100, 100) : 0;
+		if (pc != said)
+			module->surface_->editor.act(pushorage::PA_HOLD, pressed * 256 + 100 + (said = pc));
+	}
+	void onDragEnd(const DragEndEvent& e) override {
+		if (pressed >= 0 && module)
+			module->surface_->editor.act(pushorage::PA_HOLD_END, pressed * 2 + (!moved && system::getTime() - since < 0.25 ? 1 : 0));
+		pressed = -1;
 	}
 	void onHover(const HoverEvent& e) override {
 		at = e.pos;
@@ -226,13 +365,102 @@ struct ChainHit : widget::OpaqueWidget APP_SPOTS {
 		OpaqueWidget::onLeave(e);
 	}
 	void draw(const DrawArgs& args) override {  // what a click would take
-		if (at.x < 0.f || !module)
+		if (!module)
+			return;
+		if (pressed >= 0) {  // its dose
+			const int k = pressed % orage::kPerFamily, st = module->surface_->editor.actionState(pushorage::PA_HOLD);
+			const float w = box.size.x / 2.f - 8.f, x = 5.f + (k % 2) * (box.size.x / 2.f), y = G::kFxRow0 + G::kFxRowPitch * (k / 2) - 7.f;
+			cernes::rrect(args.vg, x, y, w, 14.f, 3.f, cernes::ink(0.09f));
+			if (st / 256 == pressed + 1)
+				cernes::rrect(args.vg, x, y, std::max(3.f, w * clamp(st % 256, 0, 100) / 100.f), 14.f, 3.f, hueOf(pressed / orage::kPerFamily, 0.4f));
+			return;
+		}
+		if (at.x < 0.f)
 			return;
 		int k = cell(at);
 		if (k < 0)
 			cernes::rrect(args.vg, 4.f, 5.f, box.size.x - 8.f, 19.f, 4.f, cernes::ink(0.09f));
 		else
 			cernes::rrect(args.vg, 5.f + (k % 2) * (box.size.x / 2.f), G::kFxRow0 + G::kFxRowPitch * (k / 2) - 7.f, box.size.x / 2.f - 8.f, 14.f, 3.f, cernes::ink(0.09f));
+	}
+};
+
+/// (lot 9, orage2) Who goes into ORAGE: a click on a machine = in / past; right click =
+/// the menu (this one only, all, all but the kick). The display draws it.
+struct WhoHit : widget::OpaqueWidget APP_SPOTS {
+	M* module = nullptr;
+	Vec at = Vec(-1.f, -1.f);
+#ifdef PUSHRACK_APP
+	/// "INTO FORET", "INTO RETURNS", "ALL IN", "NO KICK".
+	bool spot(const char* word, math::Rect& out) override {
+		if (same(word, "ALL IN") || same(word, "NO KICK"))
+			return place(this, keyRect(same(word, "NO KICK") ? 1 : 0), out);
+		int8_t parts[core::MasterInsert::kReturns + 1];
+		const int n = pushorage::partsThere(parts);
+		char name[9], full[16];
+		for (int i = 0; i < n; i++) {
+			pushorage::partName(parts[i], name);
+			std::snprintf(full, sizeof(full), "INTO %s", name);
+			if (same(word, full))
+				return place(this, partRect(i, n), out);
+		}
+		return false;
+	}
+#endif
+	math::Rect keyRect(int k) const { return math::Rect(Vec(whoKeyX(k) - box.pos.x, G::kWhoKeyY - box.pos.y), Vec(G::kWhoKeyW, G::kWhoKeyH)); }
+	math::Rect partRect(int i, int n) const { return math::Rect(Vec(whoX(i, n) - box.pos.x, G::kWhoY - box.pos.y), Vec(whoW(n), G::kWhoH)); }
+	/// Under `p`: 100 + k a key, 0-16 a part, -1 nothing. `r`: its place.
+	int under(Vec p, math::Rect& r) const {
+		for (int k = 0; k < 2; k++)
+			if ((r = keyRect(k)).contains(p))
+				return 100 + k;
+		int8_t parts[core::MasterInsert::kReturns + 1];
+		const int n = pushorage::partsThere(parts);
+		for (int i = 0; i < n; i++)
+			if ((r = partRect(i, n)).contains(p))
+				return parts[i];
+		return -1;
+	}
+	static void ask(M* m, int op, int part = 0) { m->surface_->editor.act(pushorage::PA_WHO, op * 32 + part); }
+	void onButton(const event::Button& e) override {
+		math::Rect r;
+		const int what = module && e.action == GLFW_PRESS ? under(e.pos, r) : -1;
+		if (what < 0) {
+			OpaqueWidget::onButton(e);
+			return;
+		}
+		M* m = module;
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			ask(m, what == 100 ? pushorage::WHO_ALL : what == 101 ? pushorage::WHO_NOKICK : pushorage::WHO_TOGGLE, what < 100 ? what : 0);
+		else if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+			ui::Menu* menu = createMenu();
+			menu->addChild(createMenuLabel("Who goes into ORAGE's effects"));
+			if (what < 100) {
+				char name[9];
+				pushorage::partName(what, name);
+				const std::string s = name;
+				menu->addChild(createCheckMenuItem(s + " goes in", "click",
+				                                   [m, what]() { return !((static_cast<uint32_t>(m->surface_->editor.actionState(pushorage::PA_WHO)) >> what) & 1u); },
+				                                   [m, what]() { ask(m, pushorage::WHO_TOGGLE, what); }));
+				menu->addChild(createMenuItem(s + " only", "Solo + its button", [m, what]() { ask(m, pushorage::WHO_ONLY, what); }));
+			}
+			menu->addChild(createMenuItem("All", "", [m]() { ask(m, pushorage::WHO_ALL); }));
+			menu->addChild(createMenuItem("All but the machine with the kick", "", [m]() { ask(m, pushorage::WHO_NOKICK); }));
+		}
+		e.consume(this);
+	}
+	void onHover(const HoverEvent& e) override {
+		at = e.pos;
+		OpaqueWidget::onHover(e);
+	}
+	void onLeave(const LeaveEvent& e) override {
+		at = Vec(-1.f, -1.f);
+		OpaqueWidget::onLeave(e);
+	}
+	void draw(const DrawArgs& args) override {
+		math::Rect r;
+		if (at.x >= 0.f && module && under(at, r) >= 0)
+			cernes::rrect(args.vg, r.pos.x, r.pos.y, r.size.x, r.size.y, 4.f, cernes::ink(0.09f));
 	}
 };
 
@@ -319,14 +547,14 @@ struct OrageDisplay : widget::Widget {
 	void drawScope(NVGcontext* vg, const pushorage::Shown* sh, int pos) {
 		using namespace cernes;
 		const int n = pushorage::Shown::kRing;
-		const float x0 = G::kScopeX + 20.f, x1 = G::kScopeX + G::kScopeW - 8.f;
-		const float laneH = 18.f;
+		const float x0 = G::kScopeX + 20.f, x1 = G::kScopeX + 172.f;
+		const float laneH = 20.f;
 		for (int ch = 0; ch < 2; ch++) {
-			float cy = G::kScopeY + 18.f + ch * 22.f;
+			float cy = G::kScopeY + 17.f + ch * 23.f;
 			hline(vg, x0, x1, cy, ink(0.06f));
 			for (int which = 0; which < 2; which++) {
 				nvgBeginPath(vg);
-				const int pts = 200;
+				const int pts = 150;
 				for (int i = 0; i < pts; i++) {
 					float v;
 					if (sh) {
@@ -350,16 +578,16 @@ struct OrageDisplay : widget::Widget {
 				nvgStroke(vg);
 			}
 		}
-		// The spectrum under it: after in violet, before a cream line.
-		float base = G::kScopeY + G::kScopeH - 5.f, top = G::kScopeY + 54.f;
-		float bw = (x1 - x0) / 24.f;
+		// The spectrum beside it (lot 9; under it before): after in violet, before a cream line.
+		float base = G::kScopeY + G::kScopeH - 6.f, top = G::kScopeY + 19.f;
+		const float s0 = x1 + 12.f, bw = (G::kScopeX + G::kScopeW - 8.f - s0) / 24.f;
 		for (int b = 0; b < 24; b++) {
-			float x = x0 + b * bw;
+			float x = s0 + b * bw;
 			float post = sh ? postSpec[b] : 0.6f * std::exp(-(b - 6.f) * (b - 6.f) / 40.f) + 0.1f;
 			float pre = sh ? preSpec[b] : post * 0.8f;
 			float h = (base - top) * post;
-			rrect(vg, x + 1.f, base - h, bw - 2.f, h, 1.f, resin(0.7f));
-			hline(vg, x + 1.f, x + bw - 1.f, base - (base - top) * pre, ink(0.5f));
+			rrect(vg, x + 0.5f, base - h, bw - 1.f, h, 1.f, resin(0.7f));
+			hline(vg, x + 0.5f, x + bw - 0.5f, base - (base - top) * pre, ink(0.5f));
 		}
 	}
 
@@ -435,15 +663,17 @@ struct OrageDisplay : widget::Widget {
 		// The order of the chain, in words (the cards on the left run in it).
 		static const char* const kOrderWords[orage::kOrders] = {"FILTER FIRST", "REPEAT FIRST", "DESTROY LAST"};
 		int order = sh ? clamp(sh->order.load(std::memory_order_relaxed), 0, orage::kOrders - 1) : 0;
-		textCut(vg, gx + 14.f, G::kStateY + 40.f, kOrderWords[order], kFontScreen, dim(), sw, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
+		textCut(vg, gx + 14.f, G::kStateY + 40.f, kOrderWords[order], kFontScreen, dim(), G::kDrawKeyX - gx - 20.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
+		key(vg, G::kDrawKeyX, G::kDrawKeyY, G::kDrawKeyW, G::kDrawKeyH, curves, resin(), "DRAW", kFontLabel);
 	}
+	bool curves = false;  // (lot 9, orage2) DRAW is on: the curves of a slot in place of the chain
 
 	void drawChain(NVGcontext* vg, const pushorage::Shown* sh) {
 		using namespace cernes;
 		uint64_t act = sh ? sh->active.load(std::memory_order_relaxed) : 0;
 		uint64_t lat = sh ? sh->latched.load(std::memory_order_relaxed) : 0;
 		uint64_t held = sh ? sh->held.load(std::memory_order_relaxed) : 0;
-		uint32_t vars = sh ? sh->variants.load(std::memory_order_relaxed) : 0;  // (v4 balayage)
+		uint64_t vars = sh ? sh->variants.load(std::memory_order_relaxed) : 0;  // (v4 balayage)
 		uint32_t famOn = sh ? sh->famOn.load(std::memory_order_relaxed) : 0x3Fu, solo = sh ? sh->solo.load(std::memory_order_relaxed) : 0u;
 		int order = sh ? clamp(sh->order.load(std::memory_order_relaxed), 0, orage::kOrders - 1) : 0;
 		const float w = G::kCardW, h = G::kCardH;
@@ -517,6 +747,33 @@ struct OrageDisplay : widget::Widget {
 		else {
 			text(vg, fx, G::kSceneTitleY, "MODE", kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, kSectionSpacing);
 			text(vg, fx, my + 0.5f, kModes[mode], kFontScreen, resin());
+		}
+	}
+
+	/// (lot 9) Who goes in: lit = in the effects, dark = past them.
+	void drawWho(NVGcontext* vg) {
+		using namespace cernes;
+		int8_t parts[core::MasterInsert::kReturns + 1] = {0, 1, 2, core::MasterInsert::kReturns};
+		const int n = module ? pushorage::partsThere(parts) : 4;
+		const bool ins = !module || module->insertOn.load(std::memory_order_relaxed);
+		const uint32_t past = module ? static_cast<uint32_t>(module->surface_->editor.actionState(pushorage::PA_WHO)) : 1u;
+		uint32_t there = 0;
+		for (int i = 0; i < n; i++)
+			there |= 1u << parts[i];
+		key(vg, whoKeyX(0), G::kWhoKeyY, G::kWhoKeyW, G::kWhoKeyH, false, resin(), "ALL IN", kFontSection, !ins || !(past & there));
+		key(vg, whoKeyX(1), G::kWhoKeyY, G::kWhoKeyW, G::kWhoKeyH, false, resin(), "NO KICK", kFontSection, !ins);
+		static const char* const kDemo[3] = {"FORET", "RACINE", "CANOPEE"};
+		for (int i = 0; i < n; i++) {
+			char name[9];
+			if (module || parts[i] == core::MasterInsert::kReturns)
+				pushorage::partName(parts[i], name);
+			else
+				std::snprintf(name, sizeof(name), "%s", kDemo[i]);
+			const bool in = ins && !((past >> parts[i]) & 1u);
+			const float x = whoX(i, n), w = whoW(n);
+			key(vg, x, G::kWhoY, w, G::kWhoH, in, resin(0.8f), nullptr, kFontLabel, !ins);
+			textCut(vg, x + w / 2.f, G::kWhoY + G::kWhoH / 2.f + 0.5f, name, w < 44.f ? kFontSection : kFontLabel, in ? rgb(kWell) : dim(), w - 6.f,
+			        NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		}
 	}
 
@@ -620,6 +877,12 @@ struct OrageDisplay : widget::Widget {
 			g.add(static_cast<uint32_t>(module->lanes_.deckOn.load(std::memory_order_relaxed)));
 			g.addInt(module->lanes_.deckPins.load(std::memory_order_relaxed));
 			g.addInt(module->surface_->gateFx);
+			g.addInt(module->surface_->editor.actionState(pushorage::PA_WHO));  // (lot 9) who goes in
+			char name[9];
+			for (int ch = 0; ch < core::MasterInsert::kChannels; ch++) {
+				core::masterInsert().channelName(ch, name);
+				g.addBytes(name, sizeof(name));
+			}
 			const pushorage::Surface& s = *module->surface_;
 			g.addBytes(s.mapSlot, sizeof(s.mapSlot));
 			g.addBytes(s.mapOnly, sizeof(s.mapOnly));
@@ -627,6 +890,7 @@ struct OrageDisplay : widget::Widget {
 		if (waits)
 			g.addBlink(system::getTime(), 0.5);
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
+		g.addBool(curves);
 		cache.step(this, g.h);
 		widget::Widget::step();
 	}
@@ -639,9 +903,11 @@ struct OrageDisplay : widget::Widget {
 		NVGcontext* vg = args.vg;
 		const pushorage::Shown* sh = module ? &module->surface_->shown : nullptr;
 		int pos = sh ? sh->ringPos.load(std::memory_order_relaxed) : 0;
-		drawChain(vg, sh);
+		if (!curves)
+			drawChain(vg, sh);
 		drawStorm(vg, sh);
 		drawScenes(vg, sh);
+		drawWho(vg);
 		if (!scopeApart)
 			drawScope(vg, sh, pos);
 		drawSide(vg, sh);
@@ -696,9 +962,21 @@ const facade::Help kOrageHelp = {
 	"No cable: ORAGE is Push Core's master insert. Or cable Core's Main out into IN L/R and OUT L/R to the interface. "
 	"Or on a send of Core, no cable: menu On a send bus of Push Core = Send A > Return A (or B, C, D), SEND on",
 	{
-		"With the mouse: in the chain on the panel, a click on an effect keeps it on, another lets it go; a click on the title of a box "
-		"is its whole family. Below the tabs: GEN writes the transition of the slot shown, MODEL chooses its shape (BUILD, CUT, BREAKDOWN, "
+		"With the mouse: in the chain on the panel, press an effect and hold = it plays, drag up = more, down = less, let go = off; a click "
+		"keeps it on, another lets it go; right click = its settings, latched, on a favourite pad. A click on the title of a box "
+		"is its whole family. DRAW (under the storm) = the curves of a transition: a line a family (click its name to choose the effect) and "
+		"TENSION; drag = draw, double click = erase; T1-T16, GEN, MODEL, PLAY, LAND, LEN, CLEAR beside them. Below the tabs: GEN writes the transition of the slot shown, MODEL chooses its shape (BUILD, CUT, BREAKDOWN, "
 		"FADE, or GEN in a style); it plays from the next bar. SLOTS: a slot written plays, an empty one offers the same choices.",
+		"In the arrangement (Sylve): the effects you hold or latch, their dose, the transition you launch, TENSION and every control are "
+		"written down as you play and played back; draw the curve of \"LP held\" to hold it without a hand. When the arrangement stops, what it "
+		"held is let go. The pressure on a repeat is not kept: turn its Gate.",
+		"FEEL (REPEAT 5/5): RPT 1/4 to 1/32, STUTTER and GATE straight, in triplets or dotted, counted from the bar; Cmb Tune = COMB in "
+		"Core's scale, or a chord of it; Sir Bend = the siren rises with the dose. Phs Flng = a tape flange, Rev Kind SCRUB = the last "
+		"beats scrubbed back and forth, Spr Hit = the spring knocked, TAPESTOP VINYL and BACKSPIN, DOWNLIFT REESE.",
+		"INTO ORAGE (right of the tabs): who goes into the effects, a key a machine and one for the returns of the sends. A click = past "
+		"ORAGE: that machine plays dry and in time beside the rest (the kick whole under a filter or a repeat); again = in. ALL IN, NO KICK "
+		"(all but the machine with the kick), right click = this one only. Saved with the session, not in the scenes. On the Push: Mute held "
+		"+ a button of the row over the pads = in / past, Solo held + it = this one only. ORAGE's DUCK then ducks only what goes in.",
 		"Note: rows 3-8 of pads (from the bottom) are 48 effects, a family a row: filters, repeats, space, destroy, risers, cuts. "
 		"Hold = on, let go = off; Shift + pad = latched. Press harder = deeper; hit harder = it comes in faster. Several at once "
 		"run in a fixed order, shown on the display and on the panel. The bottom line of the display names the eight pads of the row "
@@ -714,7 +992,8 @@ const facade::Help kOrageHelp = {
 		"Rows 1-2 (the two lowest): the favourites, sixteen of the effects at hand (row 1: LP, HP, KILL LO, RPT 1/8, RPT 1/16, REVERB, "
 		"DELAY, DUB; row 2: GATER, STUTTER, TAPESTOP, SIREN UP, FREEZE, NOISE UP, SHEPARD, IMPACT on a new ORAGE), the same effects as "
 		"their pads above. A favourite can be a VARIANT: SIREN UP / SIREN DN / TRILL (REVCYM), SHEPARD (PITCH UP), SHEP DN / WHOOSH "
-		"(DOWNLIFT) play that sound at once, without turning Rc Kind, Pu Range or Dl Kind (they stay as they were). Duplicate + an "
+		"/ REESE (DOWNLIFT), OLD LOW / MID / HIGH, SPECTRUM (FREEZE), SCRUB (REVERSE), BACKSPIN, FLANGE (PHASE 90), SPLASH (SPRING) play "
+		"that sound at once, without turning the control it comes from. Duplicate + an "
 		"effect + a favourite keeps the variant in use (a variant favourite, or the KIND its knob is at). "
 		"The sixteen recorded transitions are in Clip (rows 2-1): hold one + Record, the pads turn into the effects, play for the bars "
 		"of Fixed Length (4 when free). Record in Note = the slot edited if empty, else the first empty one. Shift + slot in Clip = it "
@@ -725,7 +1004,7 @@ const facade::Help kOrageHelp = {
 		"length, Delete + a lane pad = CLR LANE, Delete + a slot = CLEAR, Shift + a slot = PLAY, +TRANS 1/7 encoder 4 = LAND.",
 		"Track = the families: a column each, row 1 mute, row 2 solo, rows 3-8 the level; column 7 the transition sounds, 8 TENSION. "
 		"Device = the eight tabs (SOURCE the effect selected, FILTER filters and kills, DESTROY destroy and dynamics, SPACE the "
-		"spaces, MOD its LFO, REPEAT the repeats, MACHINE settings / families / chain, +TRANS the slot, Clip's tools and the risers). "
+		"spaces, MOD its LFO, REPEAT the repeats and their feel, MACHINE settings / families / chain, +TRANS the slot, Clip's tools and the risers). "
 		"Add Effect = FX.",
 		"Scene buttons: 32 ORAGE scenes, A1 to D8, eight at a time (the whole machine). Tap = on the next bar (Shift = now), hold = store (empty, or the one that plays), Delete = clear, "
 		"Duplicate = the scene that plays copied there. Session moves them with the rack. Undo = sixteen levels, Shift + Undo = redo. "
@@ -745,7 +1024,7 @@ const facade::Help kOrageHelp = {
 		"AUTO STORE, SEND, BYPASS, and the families on / SOLO; +TRANS = the slot "
 		"edited (slot, stretch, depth, land, lane), PLAY LAND LEN -/+ CLR LANE CLEAR SLOTS. The bar: UNDO REDO UNLATCH TAILS, LATCH "
 		"(the effect selected), FX (latch any effect), PRESET, USER. Scenes: click = next bar, Shift + click = now, held = store (if empty, or it plays), right "
-		"click = the menu. Drawing the curves stays on the Push (Clip).",
+		"click = the menu. The curves: DRAW, or Clip on the Push.",
 		facade::kModHelp,
 		facade::kLiveHelp,
 		"ORAGE's targets: the four controls and the LFO of each of the 48 effects (LP:RANGE, LP:LFO RATE), or of the effect held last "
@@ -914,6 +1193,338 @@ inline facade::EditorConfig orageEditor(Orage* module) {
 	return c;
 }
 
+// --- (lot 9, orage2) DRAW: the curves of the slot edited, with the mouse -----------------------
+/// A line a family (the effect drawn: a click on its name chooses it), then TENSION; the
+/// time from left to right, a cell an eighth. A drag writes the curve (one Undo), a double
+/// click erases it, right click = the menu. The audio thread writes (PA_DRAW) and says what
+/// is there (Surface::drawView).
+struct OrageCurves : widget::OpaqueWidget APP_SPOTS {
+	using View = pushorage::DrawView;
+	static constexpr float kLabelW = 104.f, kTopH = 18.f, kPad = 6.f;
+	static constexpr int kGesture = core::kEditGestureBase - 7;  // Surface::drawStroke()'s
+	Orage* module = nullptr;
+	Vec at = Vec(-1.f, -1.f), pos;
+	int row = -1, cellWas = -1;  // the line being drawn
+	float vWas = -1.f;
+	double lastPress = -1.0;
+	Vec lastPos;
+	uint64_t usedWas = 0;
+	int slotWas = -1;
+
+	View* view() const { return module ? &module->surface_->drawView : nullptr; }
+	core::EditorLink* link() const { return &module->surface_->editor; }
+	float rowH() const { return (box.size.y - kTopH - kPad) / View::kRows; }
+	float rowY(int r) const { return kTopH + r * rowH(); }
+	int cells() const { return module ? std::max(1, view()->cells.load(std::memory_order_relaxed)) : 32; }
+	float gridX() const { return kLabelW; }
+	float cellW() const { return (box.size.x - kLabelW - kPad) / cells(); }
+	int laneOf(int r) const { return r >= orage::kFamilies ? pushorage::kEnergyLane : module ? view()->laneOf[r].load(std::memory_order_relaxed) : r * orage::kPerFamily; }
+	int rowAt(Vec p) const { return p.y < kTopH ? -1 : clamp(static_cast<int>((p.y - kTopH) / rowH()), 0, View::kRows - 1); }
+	int cellAt(Vec p) const { return clamp(static_cast<int>((p.x - gridX()) / cellW()), 0, cells() - 1); }
+	float levelAt(Vec p, int r) const {
+		const float v = (rowY(r) + rowH() - 4.f - p.y) / (rowH() - 8.f);
+		return v < 0.05f ? 0.f : v > 0.95f ? 1.f : v;
+	}
+	static const char* laneName(int ln) { return ln >= orage::kEffects ? "TENSION" : orage::kFx[ln].name; }
+#ifdef PUSHRACK_APP
+	/// "CURVE FILTER" ... "CURVE TENSION": the line; "LANE FILTER"...: its name.
+	bool spot(const char* word, math::Rect& out) override {
+		char w[24];
+		for (int r = 0; module && r < View::kRows; r++) {
+			const char* f = r < orage::kFamilies ? orage::kFamilyNames[r] : "TENSION";
+			std::snprintf(w, sizeof(w), "CURVE %s", f);
+			if (same(word, w))
+				return place(this, math::Rect(Vec(gridX(), rowY(r)), Vec(box.size.x - gridX() - kPad, rowH())), out);
+			std::snprintf(w, sizeof(w), "LANE %s", f);
+			if (same(word, w))
+				return place(this, math::Rect(Vec(4.f, rowY(r)), Vec(kLabelW - 8.f, rowH())), out);
+		}
+		return false;
+	}
+#endif
+	void step() override {
+		OpaqueWidget::step();
+		View* v = view();
+		if (!v || OrageDisplay::offScreen(this))
+			return;
+		v->wanted.store(60, std::memory_order_relaxed);
+		// Another slot, a GEN, an Undo: each family's line shows an effect that has a curve.
+		const uint64_t used = v->used.load(std::memory_order_relaxed), moved = used ^ usedWas;
+		const int slot = v->slot.load(std::memory_order_relaxed);
+		if (row < 0 && (slot != slotWas || (moved & (moved - 1)))) {
+			for (int f = 0; f < orage::kFamilies; f++) {
+				if ((used >> laneOf(f)) & 1u)
+					continue;
+				for (int k = 0; k < orage::kPerFamily; k++)
+					if ((used >> (f * orage::kPerFamily + k)) & 1u) {
+						v->laneOf[f].store(f * orage::kPerFamily + k, std::memory_order_relaxed);
+						break;
+					}
+			}
+		}
+		usedWas = used;
+		slotWas = slot;
+	}
+	void say(bool first, int r, int cell, float v) { link()->act(pushorage::PA_DRAW, pushorage::drawArg(first, laneOf(r), cell, v)); }
+	void erase(int r) { link()->act(pushorage::PA_DRAW, pushorage::drawArg(false, laneOf(r), 0, 0.f, true)); }
+	void onButton(const event::Button& e) override {
+		const int r = module && e.action == GLFW_PRESS ? rowAt(e.pos) : -1;
+		if (r < 0) {
+			OpaqueWidget::onButton(e);
+			return;
+		}
+		if (e.pos.x < gridX() - 2.f) {
+			if (r < orage::kFamilies)
+				laneMenu(r);
+		}
+		else if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+			ui::Menu* menu = createMenu();
+			menu->addChild(createMenuLabel(laneName(laneOf(r))));
+			menu->addChild(createMenuItem("Erase this curve", "double click", [this, r]() { erase(r); }));
+			menu->addChild(createMenuItem("Clear the whole slot", "", [l = link()]() { l->act(pushorage::PA_SLOT_CLEAR); }));
+		}
+		else if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
+			const double now = system::getTime();
+			if (now - lastPress < 0.35 && e.pos.minus(lastPos).norm() < 5.f) {  // a double click
+				lastPress = -1.0;
+				erase(r);
+			}
+			else {
+				lastPress = now;
+				lastPos = pos = e.pos;
+				row = r;
+				cellWas = cellAt(pos);
+				vWas = levelAt(pos, r);
+				say(true, r, cellWas, vWas);
+			}
+		}
+		e.consume(this);
+	}
+	void onDragMove(const DragMoveEvent& e) override {
+		if (row < 0 || !module)
+			return;
+		pos = pos.plus(e.mouseDelta.div(std::max(0.01f, getAbsoluteZoom())));
+		const int c = cellAt(pos);
+		const float v = 0.01f * std::round(100.f * clamp(levelAt(pos, row), 0.f, 1.f));
+		if (c == cellWas && v == vWas)
+			return;
+		say(false, row, cellWas = c, vWas = v);
+	}
+	void onDragEnd(const DragEndEvent& e) override {
+		if (row >= 0 && module)
+			link()->end(kGesture);
+		row = -1;
+	}
+	void laneMenu(int f) {
+		ui::Menu* menu = createMenu();
+		menu->addChild(createMenuLabel(std::string(orage::kFamilyNames[f]) + ": the effect drawn"));
+		View* v = view();
+		const uint64_t used = v->used.load(std::memory_order_relaxed);
+		for (int k = 0; k < orage::kPerFamily; k++) {
+			const int ln = f * orage::kPerFamily + k;
+			menu->addChild(createCheckMenuItem(orage::kFx[ln].name, (used >> ln) & 1u ? "a curve" : "",
+				[v, f, ln]() { return v->laneOf[f].load(std::memory_order_relaxed) == ln; },
+				[v, f, ln]() { v->laneOf[f].store(ln, std::memory_order_relaxed); }));
+		}
+	}
+	void onHover(const HoverEvent& e) override {
+		at = e.pos;
+		OpaqueWidget::onHover(e);
+	}
+	void onLeave(const LeaveEvent& e) override {
+		at = Vec(-1.f, -1.f);
+		OpaqueWidget::onLeave(e);
+	}
+	void draw(const DrawArgs& args) override {
+		using namespace cernes;
+		NVGcontext* vg = args.vg;
+		View* d = view();
+		well(vg, 0.f, 0.f, box.size.x, box.size.y, 8.f);
+		const int n = cells(), bars = d ? d->bars.load(std::memory_order_relaxed) : 4, play = d ? d->at.load(std::memory_order_relaxed) : -1;
+		const uint64_t used = d ? d->used.load(std::memory_order_relaxed) : 0;
+		const float cw = cellW(), x0 = gridX(), x1 = x0 + n * cw, bottom = rowY(View::kRows);
+		const int shownBars = bars > 0 ? bars : 4;
+		char t[24];
+		std::snprintf(t, sizeof(t), "T%d%s", (d ? d->slot.load(std::memory_order_relaxed) : 0) + 1, bars > 0 ? "" : "  EMPTY");
+		text(vg, 8.f, kTopH / 2.f + 1.f, t, kFontLabel, resin(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		for (int b = 0; b <= shownBars; b++) {
+			const float x = x0 + (x1 - x0) * b / shownBars;
+			vline(vg, x, kTopH - 6.f, bottom, ink(0.18f));
+			if (b < shownBars) {
+				std::snprintf(t, sizeof(t), "%d", b + 1);
+				text(vg, x + 4.f, kTopH / 2.f + 1.f, t, kFontSection, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+				for (int q = 1; q < 4 && shownBars <= 8; q++)
+					vline(vg, x + (x1 - x0) * q / (4.f * shownBars), kTopH, bottom, ink(0.05f));
+			}
+		}
+		for (int r = 0; r < View::kRows; r++) {
+			const float y = rowY(r), h = rowH();
+			const int ln = laneOf(r);
+			const NVGcolor hue = r < orage::kFamilies ? hueOf(r) : ink();
+			hline(vg, 6.f, x1, y + h, ink(0.08f));
+			if (at.x >= 0.f && rowAt(at) == r)
+				rrect(vg, at.x < x0 ? 4.f : x0, y + 1.f, at.x < x0 ? kLabelW - 8.f : x1 - x0, h - 2.f, 3.f, ink(0.05f));
+			int others = 0;
+			for (int k = 0; r < orage::kFamilies && k < orage::kPerFamily; k++)
+				others += r * orage::kPerFamily + k != ln && ((used >> (r * orage::kPerFamily + k)) & 1u);
+			const bool on = (used >> ln) & 1u;
+			textCut(vg, 10.f, y + h / 2.f + (r < orage::kFamilies ? 5.f : 0.f), laneName(ln), kFontLabel, on ? hue : dim(), kLabelW - (others ? 38.f : 16.f), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+			if (r < orage::kFamilies)
+				text(vg, 10.f, y + h / 2.f - 8.f, orage::kFamilyNames[r], kFontSection, faint(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, kSectionSpacing);
+			if (others) {
+				std::snprintf(t, sizeof(t), "+%d", others);
+				text(vg, kLabelW - 10.f, y + h / 2.f + 5.f, t, kFontSection, hue, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+			}
+			if (!d)
+				continue;
+			nvgBeginPath(vg);
+			bool any = false;
+			for (int c = 0; c < n; c++) {
+				const float v = d->level[r][c].load(std::memory_order_relaxed) / 255.f;
+				if (v <= 0.f)
+					continue;
+				any = true;
+				const float bh = std::max(1.5f, (h - 8.f) * v);
+				nvgRect(vg, x0 + c * cw, y + h - 4.f - bh, cw + 0.3f, bh);
+			}
+			if (any) {
+				nvgFillColor(vg, r < orage::kFamilies ? hueOf(r, 0.75f) : ink(0.7f));
+				nvgFill(vg);
+			}
+		}
+		if (play >= 0 && play < n)
+			rrect(vg, x0 + play * cw, kTopH - 4.f, std::max(2.f, cw), bottom - kTopH + 4.f, 1.f, ink(0.22f));
+		else if (d && !(used) && at.x < 0.f)
+			text(vg, (x0 + x1) / 2.f, rowY(3) + rowH() / 2.f, "DRAG TO DRAW, OR GEN", kFontScreen, faint(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+	}
+};
+
+/// Beside the curves: the sixteen slots, GEN, MODEL, PLAY, LAND, the length, CLEAR.
+struct OrageTools : widget::OpaqueWidget APP_SPOTS {
+	enum Key { K_GEN = 16, K_MODEL, K_PLAY, K_LAND, K_LESS, K_MORE, K_CLEAR, K_KEYS };
+	Orage* module = nullptr;
+	Vec at = Vec(-1.f, -1.f);
+	static const char* word(int k) {
+		static const char* const w[K_KEYS - K_GEN] = {"GEN", "MODEL", "PLAY", "LAND", "LEN -", "LEN +", "CLEAR"};
+		return w[k - K_GEN];
+	}
+	math::Rect rect(int k) const {
+		const float W = box.size.x;
+		if (k < 16)
+			return math::Rect(Vec((k % 8) * W / 8.f, k < 8 ? 6.f : 25.f), Vec(W / 8.f - 2.f, 17.f));
+		if (k <= K_LAND)
+			return math::Rect(Vec((k - K_GEN) * W / 4.f, 50.f), Vec(W / 4.f - 3.f, 18.f));
+		const float x = k == K_LESS ? 0.f : k == K_MORE ? W / 2.f : W * 3.f / 4.f;
+		return math::Rect(Vec(x, 74.f), Vec(W / 4.f - 3.f, 18.f));
+	}
+	int under(Vec p) const {
+		for (int k = 0; k < K_KEYS; k++)
+			if (rect(k).contains(p))
+				return k;
+		return -1;
+	}
+#ifdef PUSHRACK_APP
+	/// "DRAW T1" ... "DRAW GEN", "DRAW PLAY"...
+	bool spot(const char* w, math::Rect& out) override {
+		char t[24];
+		for (int k = 0; k < K_KEYS; k++) {
+			if (k < 16)
+				std::snprintf(t, sizeof(t), "DRAW T%d", k + 1);
+			else
+				std::snprintf(t, sizeof(t), "DRAW %s", word(k));
+			if (same(w, t))
+				return place(this, rect(k), out);
+		}
+		return false;
+	}
+#endif
+	void onButton(const event::Button& e) override {
+		const int k = module && e.action == GLFW_PRESS ? under(e.pos) : -1;
+		if (k < 0) {
+			OpaqueWidget::onButton(e);
+			return;
+		}
+		core::EditorLink* link = &module->surface_->editor;
+		e.consume(this);
+		if (k < 16) {
+			const int g = core::kEditGestureBase + 0x11001;
+			link->set(pushorage::kExtra + pushorage::X_SLOT, static_cast<float>(k), g);
+			link->end(g);
+			if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+				ui::Menu* menu = createMenu();
+				menu->addChild(createMenuLabel(string::f("T%d, filled with", k + 1)));
+				orageFillMenu(menu, link, k);
+			}
+			return;
+		}
+		switch (k) {
+			case K_GEN: link->act(pushorage::PA_SLOT_GEN); break;
+			case K_MODEL: {
+				ui::Menu* menu = createMenu();
+				orageFillMenu(menu, link, orage::kSlots);
+				break;
+			}
+			case K_PLAY: link->act(pushorage::PA_SLOT_PLAY); break;
+			case K_LAND: link->act(pushorage::PA_SLOT_LAND); break;
+			case K_LESS: link->act(pushorage::PA_LEN_DOWN); break;
+			case K_MORE: link->act(pushorage::PA_LEN_UP); break;
+			case K_CLEAR: link->act(pushorage::PA_SLOT_CLEAR); break;
+			default: break;
+		}
+	}
+	void onHover(const HoverEvent& e) override {
+		at = e.pos;
+		OpaqueWidget::onHover(e);
+	}
+	void onLeave(const LeaveEvent& e) override {
+		at = Vec(-1.f, -1.f);
+		OpaqueWidget::onLeave(e);
+	}
+	void draw(const DrawArgs& args) override {
+		using namespace cernes;
+		NVGcontext* vg = args.vg;
+		const pushorage::Surface* s = module ? module->surface_.get() : nullptr;
+		const int now = s ? s->drawView.slot.load(std::memory_order_relaxed) : 0, playing = s ? s->shown.slotPlaying.load(std::memory_order_relaxed) : -1;
+		const int bars = s ? s->drawView.bars.load(std::memory_order_relaxed) : 4;
+		char t[16];
+		for (int k = 0; k < K_KEYS; k++) {
+			const math::Rect r = rect(k);
+			if (k < 16) {
+				const bool used = s && s->slot[k].bars > 0;  // a glance, for the picture
+				std::snprintf(t, sizeof(t), "%d", k + 1);
+				key(vg, r.pos.x, r.pos.y, r.size.x, r.size.y, k == now || k == playing, k == playing && k != now ? rgb(kSolo) : resin(), t, kFontLabel, !used && k != now);
+			}
+			else {
+				const bool lit = (k == K_PLAY && s && playing == now) || (k == K_LAND && s && s->editor.actionState(pushorage::PA_SLOT_LAND) != 0);
+				key(vg, r.pos.x, r.pos.y, r.size.x, r.size.y, lit, resin(), word(k), kFontLabel, bars <= 0 && k >= K_PLAY);
+			}
+			if (at.x >= 0.f && r.contains(at))
+				rrect(vg, r.pos.x, r.pos.y, r.size.x, r.size.y, 4.f, ink(0.09f));
+		}
+		if (bars > 0)
+			std::snprintf(t, sizeof(t), "%d BAR%s", bars, bars > 1 ? "S" : "");
+		else
+			std::snprintf(t, sizeof(t), "EMPTY");
+		text(vg, box.size.x * 0.375f, 83.5f, t, kFontLabel, ink(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+	}
+};
+
+/// The key DRAW, under the storm.
+struct DrawHit : widget::OpaqueWidget APP_SPOTS {
+	std::function<void()> click;
+#ifdef PUSHRACK_APP
+	bool spot(const char* word, math::Rect& out) override { return same(word, "DRAW") && place(this, math::Rect(Vec(), box.size), out); }
+#endif
+	void onButton(const event::Button& e) override {
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && click) {
+			click();
+			e.consume(this);
+			return;
+		}
+		OpaqueWidget::onButton(e);
+	}
+};
+
 struct OrageWidget : ModuleWidget {
 	Orage* m = nullptr;
 	bool roomMade = false;  // look::makeRoom, once (58 -> 82 HP)
@@ -950,13 +1561,15 @@ struct OrageWidget : ModuleWidget {
 		look::addTag(this, module, Vec(kPanelWidth - cernes::kMargin - 240.f, 10.f), 240.f);
 
 		// The editor, magnified (its words at 12 px): everything the Push sets.
-		look::addEditor(this, orageEditor(module), Vec(G::kEditorX + 5.f, G::kRow2Y + 5.f), Vec(G::kEditorW - 10.f, G::kRow2H - 10.f), G::kEditorZoom);
+		facade::EditorWidget* editor = look::addEditor(this, orageEditor(module), Vec(G::kEditorX + 5.f, G::kRow2Y + 5.f), Vec(G::kEditorW - 10.f, G::kRow2H - 10.f), G::kEditorZoom);
 		// Clickable: the scenes (the grammar of every machine, facades/Editor.hpp),
 		// the families of the chain, UNLATCH.
 		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(G::kRightX, G::kSceneY), Vec(8 * G::kScenePitch, G::kSceneH), 0.f,
 		                        G::kScenePitch);
+		std::vector<widget::Widget*> chain = {editor->parent};  // what DRAW covers
 		for (int pos = 0; pos < orage::kFamilies; pos++) {
 			ChainHit* h = new ChainHit;
+			chain.push_back(h);
 			h->box.pos = Vec(cardX(pos), kCardTop);
 			h->box.size = Vec(G::kCardW, G::kCardH);
 			h->module = module;
@@ -970,6 +1583,36 @@ struct OrageWidget : ModuleWidget {
 			h->click = [module](bool) {
 				if (module)
 					module->askUnlatch.store(true, std::memory_order_release);
+			};
+			addChild(h);
+		}
+		{  // (lot 9) who goes in
+			WhoHit* h = new WhoHit;
+			h->box.pos = Vec(G::kRightX, G::kWhoKeyY);
+			h->box.size = Vec(G::kRightW, G::kWhoY + G::kWhoH - G::kWhoKeyY);
+			h->module = module;
+			addChild(h);
+		}
+		{  // (lot 9) DRAW: the curves of the slot edited, over the chain and the editor
+			OrageCurves* curves = new OrageCurves;
+			curves->module = module;
+			curves->box = math::Rect(Vec(G::kChainX, G::kChainY), Vec(G::kCurvesW, G::kCurvesH));
+			curves->hide();
+			addChild(curves);
+			OrageTools* tools = new OrageTools;
+			tools->module = module;
+			tools->box = math::Rect(Vec(G::kToolsX, G::kChainY), Vec(G::kToolsW, G::kChainH));
+			tools->hide();
+			addChild(tools);
+			DrawHit* h = new DrawHit;
+			h->box = math::Rect(Vec(G::kDrawKeyX, G::kDrawKeyY), Vec(G::kDrawKeyW, G::kDrawKeyH));
+			h->click = [display, curves, tools, chain]() {
+				const bool on = !curves->visible;
+				display->curves = on;
+				for (widget::Widget* w : {static_cast<widget::Widget*>(curves), static_cast<widget::Widget*>(tools)})
+					on ? w->show() : w->hide();
+				for (widget::Widget* w : chain)
+					on ? w->hide() : w->show();
 			};
 			addChild(h);
 		}

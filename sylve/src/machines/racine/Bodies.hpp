@@ -1294,7 +1294,9 @@ constexpr float kFamilyGain[] = {1.0f, 1.1f, 0.85f, 0.9f, 1.6f, 1.4f, 1.6f, 0.85
 	// (2026-12-25, moteurs 4) TRAVELER CS-30: measured against SAW (tests/moteurs/corps5.cpp).
 	0.52f, 0.42f,
 	// (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT: measured against SAW (tests/moteurs/corps6.cpp).
-	0.81f, 0.45f, 0.72f, 0.69f, 0.6f};
+	0.81f, 0.45f, 0.72f, 0.69f, 0.6f,
+	// (1.3) TB-303: ACID's (its models are at the level of ACID's voice, tools/tb303).
+	1.1f};
 static_assert(sizeof(kFamilyGain) / sizeof(kFamilyGain[0]) == F_COUNT, "kFamilyGain: one entry per family (lot 0812D)");
 
 /// (2026-11-18, fix2) dB taken off a family's whistle at RESO 1 (on top of
@@ -1319,7 +1321,8 @@ constexpr float kFamilyWhistleDb[] = {
 	0.f, 0.f, 10.f, 7.5f, 4.5f,  // (lot 2412 basses) DEVIL MONOMACH MOTHER32 SUB 37 MBRUTE ((mot5 son) +11.8, +9.4, +6.5 LU at RESO 1: tests/son)
 	0.f, 0.f, 0.f, 0.f,
 	0.f, 0.f,
-	0.f, 0.f, 0.f, 0.f, 0.f};  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT
+	0.f, 0.f, 0.f, 0.f, 0.f,  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT
+	0.f};
 static_assert(sizeof(kFamilyWhistleDb) / sizeof(kFamilyWhistleDb[0]) == F_COUNT, "kFamilyWhistleDb: one entry per family (lot 0812D)");
 inline float familyWhistleTrim(int family, float amount) {
 	if (family < 0 || family >= F_COUNT || amount <= 0.f || kFamilyWhistleDb[family] <= 0.f)
@@ -1365,7 +1368,7 @@ constexpr bool fmFamily(int family) {
 /// after it), not the whole voices (ACID, MOOG, SH-101, TAURUS: their filter inside) nor
 /// ONDE (its warps, its FM and its sync are its own).
 constexpr bool xmodFamily(int family) {
-	return family != F_ACID && family != F_MOOG && family != F_SH101 && family != F_DUB && family != F_ONDE && family != F_DEVIL;
+	return family != F_ACID && family != F_MOOG && family != F_SH101 && family != F_DUB && family != F_ONDE && family != F_DEVIL && family != F_BOARD;
 }
 
 /// One body: the nineteen adapters, of which the family of the sound runs.
@@ -1492,7 +1495,7 @@ struct Body {
 		}
 		return dvSec[k];
 	}
-	static bool wholeVoice4(int f) { return f == F_ACID || f == F_DEVIL || f == F_MOOG || f == F_SH101 || f == F_DUB; }
+	static bool wholeVoice4(int f) { return f == F_ACID || f == F_DEVIL || f == F_BOARD || f == F_MOOG || f == F_SH101 || f == F_DUB; }
 	/// SOFT on a whole voice: after it at both places (see preSet).
 	bool placeIgnored() const { return wholeVoice4(family) && (swPrimed ? drvOn : driveType) == core::drive::DT_SOFT; }
 	/// Arms the drive inside a whole voice when the place is PRE; false: the drive goes after it.
@@ -1690,6 +1693,7 @@ struct Body {
 		switch (family) {
 			case F_SUB808: sub808.reset(); break;
 			case F_ACID:
+			case F_BOARD:
 			case F_DEVIL: acid.reset(); break;  // (lot 2412 basses) the same voice
 			case F_MOOG: moog.reset(); break;
 			case F_REESE: reese.reset(); break;
@@ -2013,6 +2017,43 @@ struct Body {
 					acid.slow.reset();
 				const bool pre = armPre(v, post, driveAmount, acid.voice.osRate);  // (lot 0812, A7)
 				const bool fpre = foldOn && armFoldPre(v, pre, foldOn, acid.voice.osRate);  // (corr rythme, C13)
+				y = acid.voice.process(p, v);
+				y = pre ? y * preTrim(driveAmount, 0.5f) : drive(y, driveAmount);
+				if (foldOn && !fpre)
+					y = foldRun(y, rateNow);
+				break;
+			}
+			case F_BOARD: {  // (1.3) the 303 from its circuit: Model, Volume, Slow, Rise, Fall, Acc Dec
+				tb303::VoiceParams p;
+				p.model = tb303::MODEL_REAL + Ni(0);
+				p.tune = (s[S_TONE2] * 2.f - 1.f) * (5.f / 12.f);
+				p.cutoff = cutoffKnob;
+				p.resonance = reso;
+				p.envMod = s[S_ENVAMT];
+				p.decay = s[S_DECAY];
+				p.accent = s[S_ACCENT];
+				p.volume = N(1);
+				if (N(5) != natInfo(F_BOARD, 5).def)  // as ACID: off its own value only
+					p.accentDecay = 0.05f * std::exp2(5.3219281f * N(5));
+				p.softAttack = 0.1f * s[S_ATTACK] * s[S_ATTACK];
+				p.square = tone1 >= 0.5f;
+				tb303::VoiceInputs v;
+				const bool nativeSlide = s[S_GLIDE] < 0.02f;
+				v.pitch = (nativeSlide ? n.pitch : n.glided) + bendV;
+				v.slide = nativeSlide && n.slide;
+				v.gate = n.gate;
+				v.trigger = retrig && !n.slide;
+				v.accent = n.accent >= 0.5f;
+				v.fm = n.snap / 12.f + fmOct;
+				v.filterFm = ffmOct;
+				if (v.trigger && phaseReset)
+					acid.voice.phase = 0.f;
+				if (const int slowMode = Ni(2))
+					acid.slowInto(v, slowMode, N(3), N(4), 0.f, dt);
+				else if (acid.slow.phase > 0.f || acid.slow.vca > 0.f)
+					acid.slow.reset();
+				const bool pre = armPre(v, post, driveAmount, acid.voice.osRate);
+				const bool fpre = foldOn && armFoldPre(v, pre, foldOn, acid.voice.osRate);
 				y = acid.voice.process(p, v);
 				y = pre ? y * preTrim(driveAmount, 0.5f) : drive(y, driveAmount);
 				if (foldOn && !fpre)

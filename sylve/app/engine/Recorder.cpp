@@ -110,6 +110,7 @@ bool Recorder::start(const std::vector<Source>& sources, const Options& o) {
 	opt_ = o;
 	files_ = files;
 	tracks_ = tr;
+	fadeAt_ = -1, top_ = 0.f;
 	frames_ = 0, bars_ = 0, lost_ = 0, stopAsk_ = false, lastTick_ = -1, wasRunning_ = false;
 	const bool runs = core::Registry::get().transport.running.load();
 	opt_.onBar = o.onBar;
@@ -123,6 +124,15 @@ void Recorder::stop() {
 }
 void Recorder::stopNow() {
 	if (state_ == RECORDING || state_ == WAIT_BAR) state_ = ENDING;
+}
+uint32_t Recorder::room() const {
+	uint32_t n = Track::kSize;
+	for (const auto& t : tracks_) n = std::min(n, Track::kSize - (t->w.load(std::memory_order_acquire) - t->r.load(std::memory_order_acquire)));
+	return n;
+}
+void Recorder::fade(double seconds) {
+	fadeLen_ = std::max<int64_t>(1, int64_t(seconds * sampleRate_));
+	fadeAt_ = frames_.load();
 }
 void Recorder::follow(int64_t from, int64_t to) {
 	for (auto& t : tracks_) if (t->id == from) t->id = to;
@@ -172,6 +182,9 @@ void Recorder::quantum(int64_t, int n) {
 	}
 	if (st == WAIT_BAR) return;
 	const uint32_t len = uint32_t(to - from);
+	const int64_t fadeAt = fadeAt_.load(std::memory_order_relaxed);
+	const float fadeStep = 1.f / float(fadeLen_.load(std::memory_order_relaxed));
+	float top = top_.load(std::memory_order_relaxed);
 	for (auto& tr : tracks_) {
 		Module* m = APP->engine->getModule_NoLock(tr->id);
 		Slot* s = m ? slotOf(m) : nullptr;
@@ -184,9 +197,15 @@ void Recorder::quantum(int64_t, int n) {
 			float* p = &tr->ring[size_t((w + uint32_t(k - from)) % Track::kSize) * 2];
 			p[0] = s ? s->outL[k] : 0.f;
 			p[1] = s ? (s->stereo ? s->outR[k] : s->outL[k]) : 0.f;
+			if (fadeAt >= 0) {
+				const float g = math::clamp(1.f - float(done + (k - from) - fadeAt) * fadeStep, 0.f, 1.f);
+				p[0] *= g * g, p[1] *= g * g;
+			}
+			top = std::max(top, std::max(std::fabs(p[0]), std::fabs(p[1])));
 		}
 		tr->w.store(w + len, std::memory_order_release);
 	}
+	top_.store(top, std::memory_order_relaxed);
 	frames_.fetch_add(len);
 	if (end) state_ = ENDING;
 }

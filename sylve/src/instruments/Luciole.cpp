@@ -138,6 +138,9 @@ struct Luciole : Instrument {
 	const char* pushName() const override { return "Luciole"; }
 	PushColor pushColor() const override { return PushColor::Yellow; }
 	ButtonColor slotColor() const override { return ButtonColor::Amber; }
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override { return t.ref >= 0 && t.ref < luciole::P_COUNT ? idOf(t.ref) : -1; }
+#endif
 	int autoTarget(int encoder) const override {
 		const int c = surface_->encoderParam(encoder);
 		return c < 0 ? c : idOf(c);

@@ -267,6 +267,16 @@ struct Rosee : Instrument {
 		scenes = static_cast<int>(sizeof(surface_->chain.link) / sizeof(surface_->chain.link[0]));
 		return core::chainAnyDue(surface_->chain);
 	}
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override {
+		if (t.ref >= 0 && t.ref < PARAMS_LEN)
+			return t.ref;
+		int fx, k;
+		if (pushrosee::isInsId(t.ref) && !(pushrosee::Surface::insAt(t.ref, fx, k) && fx == surface_->ins.s.fx))
+			return -1;  // of an effect that is not there
+		return pushrosee::Surface::autoLaneOf(t.ref);
+	}
+#endif
 	int autoTarget(int encoder) const override {
 		int id = surface_->heardId(encoder >= 0 && encoder < kEncoders ? surface_->encoderParam(encoder) : -1);  // what the encoder turns
 		if (id >= PARAMS_LEN)  // (r1) the source, the sends, the insert's settings: a lane of their own

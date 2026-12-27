@@ -398,7 +398,7 @@ constexpr const char* kClipEncNames[CE_COUNT] = {"PAGE", "LEN", "REST", "TIE", "
 // CURVE; the settings of FX 1 and DYN shown again, their keys unmoved).
 // (corr rythme, C13) FILTRE 2/2 FOLD after FILTRE (the pages are not saved by number).
 /// (lot1512 ondebasse) The laws of GEN's draws (Surface::drawLaw).
-constexpr int kDrawLaw1 = 1, kDrawLaw2 = 2, kDrawLaw3 = 3, kDrawLaw4 = 4, kDrawLaw5 = 5, kDrawLaw6 = 6, kDrawLaw7 = 7, kDrawLaw8 = 8, kDrawLaw9 = 9, kDrawLawLast = kDrawLaw9;  // (moteurs 5) 9: racine/GenPuces.hpp; (moteurs 4) 8: racine/GenVintage.hpp; (moteurs 3) 7: natives7  // (lot 2412 basses) 5: GenBasses.hpp; (moteurs 2) 6: moteurs/GenOscillos.hpp  // (lot1512 ondebasse) 3: ETAGES; (lot 2412 moteurs) 4: GenMoteurs.hpp
+constexpr int kDrawLaw1 = 1, kDrawLaw2 = 2, kDrawLaw3 = 3, kDrawLaw4 = 4, kDrawLaw5 = 5, kDrawLaw6 = 6, kDrawLaw7 = 7, kDrawLaw8 = 8, kDrawLaw9 = 9, kDrawLaw10 = 10, kDrawLawLast = kDrawLaw10;  // (1.3) 10: racine/GenBoard.hpp  // (moteurs 5) 9: racine/GenPuces.hpp; (moteurs 4) 8: racine/GenVintage.hpp; (moteurs 3) 7: natives7  // (lot 2412 basses) 5: GenBasses.hpp; (moteurs 2) 6: moteurs/GenOscillos.hpp  // (lot1512 ondebasse) 3: ETAGES; (lot 2412 moteurs) 4: GenMoteurs.hpp
 /// (2026-12-25, moteurs 5) The families of genpuces::Engine, in its order.
 constexpr int kPuceFamily[] = {F_BUZZER, F_FMDAC, F_RASP, F_CHAIN, F_ONEBIT}, kPuceCount = 5;
 enum DevPage { DP_NONE, DP_SOURCE, DP_SUB, DP_SUBPLUS, DP_LAYER, DP_FM, DP_TABLE, DP_MATRIX, DP_XMOD, DP_FILTRE, DP_FOLD, DP_AMPLI, DP_AMPFILT, DP_AMPPITCH, DP_AMPMOD, DP_FX, DP_INSERT, DP_INSERT2, DP_DYN, DP_SENDDUCK, DP_MOD, DP_CVIN, DP_CVOUT, DP_LFOPLUS, DP_PAS, DP_GEN, DP_ENV, DP_CHAIN, DP_CLIP, DP_STEP, DP_ARP, DP_MACHINE, DP_SOUND, DP_COUNT };  // (lot2012 arp) PAS 7/7 ARP
@@ -3220,7 +3220,7 @@ struct Surface {
 		// a tick on a 50-100 Hz bass): the Release at least kGenReleaseFloor,
 		// ACID (the 303 as the hardware) left as it is. The hand still goes under.
 		for (int snd = 0; snd < 2; snd++)
-			if (familyOf(snd) != F_ACID) {
+			if (familyOf(snd) != F_ACID && familyOf(snd) != F_BOARD) {
 				float& rel = knob[soundId(snd, S_RELEASE)];
 				rel = std::max(rel, kGenReleaseFloor);
 			}
@@ -3248,6 +3248,7 @@ struct Surface {
 	int drawLaw = kDrawLaw1;
 	int oscilloDrawn = -1;  // (lot 2412 moteurs 2) as moteurDrawn, of law 6 (genoscillos::Engine)
 	int vintageDrawn = -1;  // (2026-12-25, moteurs 4) as moteurDrawn, of law 8 (genvintage::Engine)
+	int boardDrawn = -1;  // (1.3) the model of the TB-303 the last GEN drew (genboard::modelDraw)
 	int puceDrawn = -1;  // (2026-12-25, moteurs 5) as moteurDrawn, of law 9 (genpuces::Engine)
 	int moteurDrawn = -1;  // (lot 2412 moteurs) the engine of the last draw (genmoteurs::Engine), -1 = none
 	int ondeFlavour = -1;  // the flavour of the ONDE GEN drew last (-1: none)
@@ -3405,6 +3406,14 @@ struct Surface {
 				}
 			}
 		}
+		// (1.3) Law 10: the 303 drawn is the one of the circuit two times in three (racine/GenBoard.hpp), its knobs as drawn.
+		boardDrawn = -1;
+		if (drawLaw >= kDrawLaw10 && genSoundPatch() < 0 && (familyOf(0) == F_ACID || familyOf(1) == F_ACID)) {
+			boardDrawn = genboard::modelDraw(kGenStyleNames[clampi(gen.style, 0, GS_COUNT - 1)], hash32(seed ^ 0x54423331u));
+			for (int snd = 0; snd < 2 && boardDrawn >= 0; snd++)
+				if (familyOf(snd) == F_ACID)
+					knob[soundId(snd, S_FAMILY)] = static_cast<float>(F_BOARD);
+		}
 		for (int snd = 0; snd < 2; snd++)
 			for (int k = S_LFORATE; k <= S_LFORETRIG; k++)
 				knob[soundId(snd, k)] = spec(soundId(snd, k)).def;  // no LFO left from the sound of before
@@ -3427,25 +3436,29 @@ struct Surface {
 			if (moteurDrawn >= 0)  // (lot 2412 moteurs)
 				for (int snd = 0; snd < 2; snd++) {
 					const int f = familyOf(snd);
-					if (f > F_ONDE)
+					if (f > F_ONDE && f != F_BOARD)
 						genmoteurs::natives(moteurDrawn, false, hash32(seed ^ (0x4D4F5433u + static_cast<uint32_t>(snd))),
 						                    [&](int k, float v) { son.nat[snd][k] = natOffset(f, k, v); });
 				}
 			if (oscilloDrawn >= 0)  // (lot 2412 moteurs 2)
 				for (int snd = 0; snd < 2; snd++) {
 					const int f = familyOf(snd);
-					if (f >= F_MACRO)
+					if (f >= F_MACRO && f != F_BOARD)
 						genoscillos::natives(oscilloDrawn, false, hash32(seed ^ (0x4F534333u + static_cast<uint32_t>(snd))),
 						                     [&](int k, float v) { son.nat[snd][k] = natOffset(f, k, v); });
 				}
 			if (oscilloDrawn >= 0 && drawLaw >= kDrawLaw7)  // (lot 2412 moteurs 3) the models added since
 				for (int snd = 0; snd < 2; snd++) {
 					const int f = familyOf(snd);
-					if (f >= F_MACRO)
+					if (f >= F_MACRO && f != F_BOARD)
 						genoscillos::natives7(oscilloDrawn, false, hash32(seed ^ (0x4F534337u + static_cast<uint32_t>(snd))),
 						                      [&](int k, float v) { son.nat[snd][k] = natOffset(f, k, v); });
 				}
 		}
+		if (boardDrawn >= 0)  // (1.3)
+			for (int snd = 0; snd < 2; snd++)
+				if (familyOf(snd) == F_BOARD)
+					son.nat[snd][0] = natOffset(F_BOARD, 0, static_cast<float>(boardDrawn));
 		if (puceDrawn >= 0)  // (2026-12-25, moteurs 5)
 			for (int snd = 0; snd < 2; snd++) {
 				const int f = familyOf(snd);
@@ -6652,7 +6665,7 @@ struct Surface {
 		// (lot 0812D mental) MENTAL / ACIDCORE impose the 303: a GEN of theirs on
 		// a sound A that is no 303 draws the sound too (A not kept).
 		const int st = style >= 0 ? clampi(style, 0, GS_COUNT - 1) : static_cast<int>(gen.style);
-		if (isMental(st) && !keptSound(0) && familyOf(0) != F_ACID && familyOf(0) != F_DEVIL)
+		if (isMental(st) && !keptSound(0) && familyOf(0) != F_ACID && familyOf(0) != F_DEVIL && familyOf(0) != F_BOARD)
 			return true;
 		return machineEmpty() || (style >= 0 && clampi(style, 0, GS_COUNT - 1) != gen.style);
 	}
@@ -11815,7 +11828,7 @@ struct Surface {
 	bool ffmHeard(int snd) const {
 		const int f = familyOf(snd);
 		const int ft = clampi(static_cast<int>(std::lround(knob[soundId(snd, S_FILTER)])), 0, FT_COUNT - 1);
-		return f == F_ACID || f == F_DEVIL || (!wholeVoice(f) && (ft == FT_DIODE || ft == FT_LADDER));
+		return f == F_ACID || f == F_DEVIL || f == F_BOARD || (!wholeVoice(f) && (ft == FT_DIODE || ft == FT_LADDER));
 	}
 	/// The same from any set of the 94 controls `k` (the panel's editor: what
 	/// the surface published).

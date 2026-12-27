@@ -4,6 +4,10 @@
 
 **For it to act**: in the rack, nothing in IN L / R; it places itself on Core's master, after ORAGE (`INS`). **A new ÉCORCE does a FULL-ON GEN** and settles at −9 LUFS in about a dozen seconds. **Undo or Delete + New = BYPASS** (Core then keeps its +4 dB of input gain).
 
+**On the panel, the graph** (top left): the sound before ÉCORCE (cream line) and after it (copper), each at its own loudness, so that you compare the tone and not the level; over them, in white, the curve the chain really plays. Drag its handles: **1 to 4** = the EQ bands (sideways = frequency, up and down = gain), **LO** and **HI** = the two cuts, **D** = the dynamic EQ (down = it may dip further). The steps are those of the machine. Double-click = out; right-click = shelf, threshold of the dynamic EQ, middle or sides. One drag = one Undo. On its right: **REDUCTION**, the last 8 seconds of the level with what GLUE (copper) and LIMIT (red) take off it; **STEREO** and **LOWS**, from OPPOSED to MONO. **LOWS OUT OF PHASE** lights up when the lows cancel each other in mono: set `MonoBass` (INPUT).
+
+**The reference** (top right). Drop a finished track on ÉCORCE (WAV or AIFF, 10 minutes at most), or click the box to open one. **HEAR IT** = it plays in place of your master, at the same loudness, and on the bar when its tempo is the rack's (`ON THE BAR`); again = your master. Play, leaving ÉCORCE and an export always bring your master back. A click on its wave goes there. Its spectrum joins the graph in blue, its LUFS stand beside yours. **MATCH** brings your tone towards its tone: nine wide bands, 4 dB at most, measured on what has played (2 s at least, a whole loop is better); press again to measure again. The slider = how much, 0 % = nothing. The session keeps the place of the file, not the sound: if the file has moved, the box says NOT FOUND. This is not Push Core's own REF, which takes the files of a folder.
+
 **The factory masters** (scene buttons, 32 places): 1 CLUB (−11), 2 STREAM (−14), 3 CHILL (−16), 4 PSY LOUD (−11), 5 DUB (−12), 6 VINYL (−16), 7 LIVESAFE (−14), 8 BYPASS.
 
 ## The buttons
@@ -21,15 +25,16 @@
 | GLUE 1/3 | Glue, PeakRed, GlueGain, Glue Md, Emphasis, GlueMix, SC HP |
 | GLUE 2/3 MULTI | The multiband compressor |
 | GLUE 3/3 BUS | The bus compressor (Glue Md on VCA): BusThr, Ratio, Attack, Release |
-| EQ 1/2, 2/2 | LowFreq, LowGain, LMFreq, LMGain, HMFreq, HMGain, HighFreq, HighGain; EQ, LoShape, HiShape, DynFreq, DynThr, DynDepth |
+| EQ 1/2, 2/2 | LowFreq, LowGain, LMFreq, LMGain, HMFreq, HMGain, HighFreq, HighGain; EQ, LoShape, HiShape, DynFreq, DynThr, DynDepth, `EQ M/S`, `RefMatch` |
 | ENERGY | ENERGY, >Glue, >Air, `>Push`, >Width |
 | GEN | 1 Style, 8 Mutate |
 | LIMIT 1/3, 2/3, 3/3 | Limiter, `Push`, LimLevel, Recover, Safety, Ceiling, Target, Output; Next, Bars; Safety, Ceiling, CeilType, CeilRel, Clip, Circuit |
-| +METER | MOMENT, SHORT, INTEGR, TRUE PK, GLUE GR, LIM GR, Target, A/BMatch |
+| +METER 1/2 | MOMENT, SHORT, INTEGR, TRUE PK, GLUE GR, LIM GR, Target, A/BMatch |
+| +METER 2/2 | 1 `Hear` (the reference), 2 `RefMatch`, 3 `Measure` (turn it: measured again), 4-7 its LUFS, ours, its BPM, on the bar or not |
 
-**Bus, widths, dynamic EQ and circuit.** **GLUE 3/3 BUS**: Glue Md (GLUE 1/3, encoder 4) on **VCA** = an SSL-style bus compressor in place of the LA-2A: BusThr (−30 to 0 dBFS), Ratio 2:1 / 4:1 / 10:1, Attack 0.1 to 30 ms, Release 0.1 to 1.2 s or auto. You hear the fast glue of techno, the clean pumping of house. **INPUT 5-8**: WidLow and WidHigh (width of the lows and of the highs) and their crossover frequencies (WidLoX 120-500 Hz, WidHiX 2.5-10 kHz); WidLow at 0 % = lows in the center, WidHigh above 100 % = air on the sides. **EQ 2/2 4-6**: a dynamic EQ (DynFreq 2 to 6.5 kHz, DynThr, DynDepth 0 to 9 dB; 0 = out of circuit): the band only drops when it gets harsh. **LIMIT 3/3, encoder 6 Circuit**: clean, tube, tape or clip before the limiter.
+**Bus, widths, dynamic EQ and circuit.** **GLUE 3/3 BUS**: Glue Md (GLUE 1/3, encoder 4) on **VCA** = an SSL-style bus compressor in place of the LA-2A: BusThr (−30 to 0 dBFS), Ratio 2:1 / 4:1 / 10:1, Attack 0.1 to 30 ms, Release 0.1 to 1.2 s or auto. You hear the fast glue of techno, the clean pumping of house. **INPUT 5-8**: WidLow and WidHigh (width of the lows and of the highs) and their crossover frequencies (WidLoX 120-500 Hz, WidHiX 2.5-10 kHz); WidLow at 0 % = lows in the center, WidHigh above 100 % = air on the sides. **EQ 2/2 4-6**: a dynamic EQ (DynFreq 2 to 6.5 kHz, DynThr, DynDepth 0 to 9 dB; 0 = out of circuit): the band only drops when it gets harsh. **EQ 2/2 7 `EQ M/S`**: the four bands work on the whole sound (stereo), on the middle (kick, bass, voice) or on the sides (width, reverbs). **LIMIT 3/3, encoder 6 Circuit**: clean, tube, tape or clip before the limiter.
 
-**LEARN** (Shift + RESET): listens for about 3.5 s and sets **INPUT** to land on `Target` (`LEARN2 IN+3.5`, then `LEARNED: INPUT +4.1dB`). **After a GEN, LEARN starts by itself and sets OUTPUT** (three bars at most); turning the setting, recalling a master or Undo stops it. Start it on a representative passage.
+**LEARN** (Shift + RESET): listens for about 3.5 s and sets **INPUT** to land on `Target` (`LEARN2 IN+3.5`, then `LEARNED: INPUT +4.1dB`). **After a GEN, LEARN starts by itself and sets OUTPUT** (4 dB down at most, then INPUT; four measures at most); turning the setting, recalling a master or Undo stops it. Start it on a representative passage.
 
 **GEN per style**: Shift + New = a new master of the style; **hold New + row 1** = that style (► = page 2). Page 1: TEKNO (−9), HARD (−8), PSY (−10), DARKPSY, HI-TECH, PSYCHILL (−14), AMBIENT (−18), DOWNTMPO (−13). Page 2: TRIBE, HARDTEK, HARDCORE (−7), GOA, FULL-ON, FOREST, **TECHNO**, **MENTAL**. Page 3 (► again): **ACIDCORE** (−8), **ACID** (−9), **DUB** (−12), JAZZ, CLASSIC, HOUSE, DNB, **SWING** (club master −10). Page 4: **FUNK** (−11, slow VCA glue, tube). Genres of the rack: FUNK and HIPHOP take FUNK, SWING takes SWING; TRIPHOP takes DUB, IDM takes TECHNO. **ÉCORCE follows the rack**: the genre pad of Session gives it its style (`GEN DUB (rack) Shift+New`, nothing changes in the sound); scene + Shift + New in Session = a GEN of the master in the style of the rack, on the bar (Select + pad of its column = KEEP); scene + New = MUTATE; Delete + New = the master from before the GENs. Each GEN draws EQ, glue and push within the ranges of the style; the hard ones add the 4x clipper. GEN and MUTATE wait for the bar (1.5 s fade). `GEN HARDCORE: target -7` = a target, not a measurement. **New** = MUTATE (moves toward another master of the style; INPUT, OUTPUT, TARGET, CEILING do not move). **Delete + New** = BYPASS (the anchor).
 
@@ -80,6 +85,10 @@ Before you start: a rack that is playing, Play.
 33. **Width per band.** INPUT: WidLow 0 %, WidHigh 150 %. _Expected:_ lows in the center, highs wider.
 34. **Dynamic EQ.** EQ 2/2: DynFreq 4 kHz, DynDepth 6 dB, low DynThr. _Expected:_ the hard highs drop only when they get harsh.
 35. **Circuit.** LIMIT 3/3, Circuit tube then clip. _Expected:_ warmer, then harder.
+36. **The graph.** Drag handle 1 up, then sideways, then Undo. _Expected:_ the lows rise, the white curve follows; one Undo puts both back.
+37. **Middle and sides.** Right-click the graph, "the sides"; handle 4 up. _Expected:_ only the edges get brighter; in MONO, nothing changes.
+38. **Reference.** Drop a WAV on ÉCORCE, then HEAR IT. _Expected:_ the track at the volume of your master; again = your master.
+39. **MATCH.** Let the rack play a loop, press MATCH, then slider at 0 %. _Expected:_ the copper line comes closer to the blue one; at 0 % the sound of before.
 
 ## Pitfalls
 
@@ -89,4 +98,5 @@ Before you start: a rack that is playing, Play.
 - Core still applies its ceiling afterward (Volume > MASTER 2/3 CEILING).
 - A peak that is too high makes its button blink red.
 - Manual LEARN sets INPUT; LEARN after a GEN sets OUTPUT; neither touches `Push`.
-- No M/S EQ (but WidLow / WidHigh set the width per band). ÉCORCE sleeps when nothing reaches it.
+- MATCH copies a balance, not a mix: against a track of another style, keep the slider under 50 %.
+- WidLow / WidHigh set the width per band, `EQ M/S` the tone of the middle or of the sides. ÉCORCE sleeps when nothing reaches it.

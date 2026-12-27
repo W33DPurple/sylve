@@ -14,8 +14,27 @@ Channel channelOf(rack::engine::Module* core, rack::engine::Module* machine) {
 	c.mute = PushCore::muteP(r.channel), c.solo = PushCore::soloP(r.channel);
 	return c;
 }
+Channel channelAt(int index) {
+	Channel c;
+	if (index < 0 || index >= kChannels) return c;
+	c.index = index;
+	c.level = PushCore::levelP(index), c.pan = PushCore::panP(index), c.mute = PushCore::muteP(index), c.solo = PushCore::soloP(index);
+	return c;
+}
+bool channelFree(rack::engine::Module* core, int index) {
+	auto* pc = dynamic_cast<PushCore*>(core);
+	if (!pc || index < 0 || index >= kChannels) return false;
+	if (index < kInChannels && (pc->inputs[PushCore::IN_L_INPUT + index].isConnected() || pc->inputs[PushCore::IN_R_INPUT + index].isConnected())) return false;
+	const uint64_t link = pc->chLink_[index].load(std::memory_order_relaxed);
+	return !core::Registry::get().resolve(static_cast<core::Registry::Ref>(link >> 1));
+}
 CoreParams coreParams() {
 	return {PushCore::BPM_PARAM, PushCore::SWING_PARAM, PushCore::RUN_PARAM, PushCore::METRO_PARAM, PushCore::ROOT_PARAM, PushCore::MOOD_PARAM, PushCore::MASTER_PARAM};
+}
+int clockOf(rack::engine::Module* core) {
+	auto* c = dynamic_cast<PushCore*>(core);
+	const int m = c ? c->syncMode_.load(std::memory_order_relaxed) : int(midisync::OFF);
+	return m == midisync::LINK ? 2 : m == midisync::FOLLOW ? 1 : 0;
 }
 
 int sendParam(int b, int c) { return b >= 0 && b < 4 && c >= 0 && c < kChannels ? PushCore::sendP(b, c) : -1; }

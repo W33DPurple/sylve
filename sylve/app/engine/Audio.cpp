@@ -1,5 +1,6 @@
 #include "Audio.hpp"
 #include "AppEngine.hpp"
+#include "AudioTracks.hpp"
 #include <rack.hpp>
 #include <chrono>
 #include <rtaudio/RtAudio.h>
@@ -21,6 +22,7 @@ AudioIo::AudioIo() {
 	});
 }
 AudioIo::~AudioIo() {
+	hold(false);
 	setDeviceId(-1);
 	quit_ = true;
 	idle_.join();
@@ -60,8 +62,22 @@ void AudioIo::quiet(bool on) {
 	if (on && streaming_) system::sleep(0.045 + getBlockSize() / std::max(8000.f, getSampleRate()));
 }
 
+void AudioIo::hold(bool on) {
+	if (on == held_) return;
+	held_ = on;
+	if (on) quiet(true), own_.lock();
+	else own_.unlock(), quiet(false);
+}
+
 void AudioIo::processBuffer(const float* input, int inStride, float* output, int outStride, int frames) {
 	lastCall_.store(int64_t(system::getTime() * 1000.0), std::memory_order_relaxed);
+	std::unique_lock<std::mutex> mine(own_, std::try_to_lock);
+	if (!mine.owns_lock()) {
+		if (output) std::fill(output, output + size_t(frames) * outStride, 0.f);
+		now_ = fall_[0] = fall_[1] = 0.f;
+		peakL.store(0.f, std::memory_order_relaxed), peakR.store(0.f, std::memory_order_relaxed);
+		return;
+	}
 	engine::Module* core = core_.load(std::memory_order_acquire);
 	const float vol = hush_.load(std::memory_order_relaxed) ? 0.f : volume.load(std::memory_order_relaxed) * 0.1f;  // 10 V = full scale, as Rack's Audio module
 	const int main = outputOffset, cue = cueOut.load(std::memory_order_relaxed);
@@ -78,6 +94,7 @@ void AudioIo::processBuffer(const float* input, int inStride, float* output, int
 				if (side != 0) feeds[nf++] = Feed{core, gInR + ch, inBuf_[i].data(), 1};
 			}
 		setFeeds(feeds, nf);
+		if (input) AudioTracks::get().input(input + size_t(at) * inStride, inStride, n);  // the audio tracks record it as it comes
 		Out o;
 		o.mainL = l_.data(), o.mainR = r_.data(), o.cueL = cl_.data(), o.cueR = cr_.data();
 		render(APP->engine, n, core, o);
@@ -117,9 +134,18 @@ void AudioIo::idle() {
 			next = clock::now();
 			continue;
 		}
+		std::unique_lock<std::mutex> mine(own_, std::try_to_lock);
+		if (!mine.owns_lock()) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			next = clock::now();
+			continue;
+		}
 		const int n = 512;
-		if (APP && APP->engine && APP->engine->getSampleRate() > 0.f)
+		if (APP && APP->engine && APP->engine->getSampleRate() > 0.f) {
+			setFeeds(nullptr, 0);  // those of the card that was closed
 			render(APP->engine, n, core_.load(), Out());
+		}
+		mine.unlock();
 		next += std::chrono::microseconds(int64_t(n * 1e6 / std::max(APP->engine->getSampleRate(), 8000.f)));
 		if (next < clock::now()) next = clock::now();
 		std::this_thread::sleep_until(next);
@@ -131,6 +157,7 @@ float AudioIo::latencyMs() {
 	return streaming_ ? 1000.f * (getBlockSize() + 2 * settings().quantum.load()) / sr : 0.f;
 }
 
+#ifdef _WIN32
 /// The card Windows plays on, by its name ("" = not known): the first of WASAPI's list may be a screen with no speaker.
 static std::string windowsCard() {
 	RtAudio a(RtAudio::WINDOWS_WASAPI, [](RtAudioErrorType, const std::string&) {});
@@ -163,6 +190,40 @@ void AudioIo::autoSelect(bool asio) {
 				}
 	}
 }
+#else
+/// The card the system plays on, by its name ("" = not known).
+static std::string usualCard(RtAudio::Api api) {
+	RtAudio a(api, [](RtAudioErrorType, const std::string&) {});
+	a.showWarnings(false);
+	const unsigned int id = a.getDefaultOutputDevice();
+	return id ? a.getDeviceInfo(id).name : std::string();
+}
+
+void AudioIo::autoSelect(bool) {
+	automatic = true;
+	// Rack's numbers (rtaudio.cpp). PulseAudio first: PipeWire answers to it too, and it shares the card.
+	static const struct { int driver; RtAudio::Api api; } kOrder[] = {
+#ifdef __APPLE__
+		{5, RtAudio::MACOSX_CORE},
+#else
+		{2, RtAudio::LINUX_PULSE}, {4, RtAudio::UNIX_JACK}, {1, RtAudio::LINUX_ALSA},
+#endif
+	};
+	for (const auto& o : kOrder) {
+		setDriverId(o.driver);
+		if (!driver || driverId != o.driver) continue;
+		const std::vector<int> ids = getDeviceIds();
+		if (ids.empty()) continue;
+		const std::string usual = usualCard(o.api);
+		for (int pass = 0; pass < 2; pass++)  // the one the system plays on, else the first that has two outputs
+			for (int id : ids)
+				if (getDeviceNumOutputs(id) >= 2 && (pass == 1 || (!usual.empty() && getDeviceName(id) == usual))) {
+					setDeviceId(id);
+					if (device) return;
+				}
+	}
+}
+#endif
 
 void AudioIo::service(double now) {
 	if (now < checkAt_) return;

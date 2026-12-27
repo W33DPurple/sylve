@@ -2,13 +2,13 @@
 
 **A free, open source DAW for Windows: 21 machines you play like hardware.** Drums, bass, synths, melodies, drones, a sampler, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller.
 
-[![21 machines, play them live: watch the tour](app/images/hero.jpg)](https://youtu.be/OE4i1nitx1g)
-
 <p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="app/images/download.png" width="520" alt="Download Sylve, free, for Windows"></a></p>
 
-Take the file that ends in `-windows.zip`. Windows 10 or 11. No account, nothing to install, open source.
+Take the file that ends in `-windows.zip`. Windows 10 or 11. No account, nothing to install, a mouse is enough.
 
-[Watch the tour](https://youtu.be/OE4i1nitx1g) · [Tell me what sounds wrong](app/MACHINES.md) · [More videos](https://www.youtube.com/@sylvemachines) · [Lire en français](app/README-FR.md)
+[![FORÊT, RACINE, CANOPÉE, CHANT and LUCIOLE being played](app/images/play.gif)](https://youtu.be/OE4i1nitx1g)
+
+**[Hear it in 58 seconds](https://www.youtube.com/shorts/nEAcp_c48b8)** · [The whole tour, 13 minutes](https://youtu.be/OE4i1nitx1g) · [Tell me what sounds wrong](app/MACHINES.md) · [Lire en français](app/README-FR.md)
 
 ## Your first sound, in one minute
 
@@ -23,6 +23,8 @@ Rather start from nothing? Choose **Start empty**. Click **FORÊT**, then **KIT*
 No sound? `SETTINGS`, first line: choose your sound card. The `Guide.html` in the folder begins with ten short lessons made for the mouse, and has a chapter for every machine: how to start, and a few things to try.
 
 ## The 21 machines
+
+[![21 machines, play them live: watch the tour](app/images/hero.jpg)](https://youtu.be/OE4i1nitx1g)
 
 Click a machine to hear it: the picture opens the video where it plays. FRICHE, LISIÈRE, GRAINE and SENTIER open their page instead.
 

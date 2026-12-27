@@ -14,6 +14,10 @@
 //             square under an LFO on Core's clock (BARS = its period, 1 BAR ..
 //             16 BARS read as 1/16 .. 1 bar), TONE = its pitch. Played held:
 //             it does not land, the pad lets it go (the DUB pad behind it).
+//   REESE     (lot 9, orage2) DOWNLIFT's KIND at REESE: three saws a few cents apart on
+//             Core's root, that beat, dive an octave and close over the riser's bars.
+//             REVCYM's sirens: Sir Bend, the dose (the press, the strip, the mouse, a
+//             curve) raises the pitch, two octaves at the most.
 // The voices live in the RiserVoice of their pad (Chain.hpp); this file has the
 // state and the sample of each, pure C++17, nothing allocated.
 #include "Fx.hpp"
@@ -24,7 +28,7 @@ constexpr int kShepardTones = 8;
 /// PITCH UP's RANGE: the position of SHEPARD (after 1 OCT, 2 OCT, 3 OCT).
 constexpr int kPitchUpShepard = 3;
 /// DOWNLIFT's KIND (its fourth control) and REVCYM's KIND.
-enum DownliftKind { DLK_NOISE, DLK_SHEPARD, DLK_WHOOSH, kDownliftKinds };
+enum DownliftKind { DLK_NOISE, DLK_SHEPARD, DLK_WHOOSH, DLK_REESE, kDownliftKinds };
 enum RevcymKind { RCK_CYMBAL, RCK_SIREN_UP, RCK_SIREN_DN, RCK_TRILL, kRevcymKinds };
 /// The LFO period of the siren, in ticks, by REVCYM's BARS position.
 constexpr int kSirenTicks[5] = {6, 12, 24, 48, 96};
@@ -119,8 +123,10 @@ inline void whooshSample(RiserExtra& x, float p, float tone, float n1, float n2,
 
 /// One sample of the dub siren: `lfo` its phase 0..1 on the clock, `kind` the
 /// REVCYM kind (1..3), `tone` 0..1 the pitch. About 1 V RMS at amp 1.
-inline float sirenSample(RiserExtra& x, float lfo, int kind, float tone, float sr) {
+inline float sirenSample(RiserExtra& x, float lfo, int kind, float tone, float sr, float bend = 0.f) {
 	float base = expMap(tone, 220.f, 1500.f);
+	if (bend > 0.f)  // (lot 9) in octaves
+		base = std::min(base * std::exp2(bend), 5000.f);
 	float oct = 0.f;
 	switch (kind) {
 		case RCK_SIREN_UP: oct = lfo; break;               // a saw up over an octave, the classic wail

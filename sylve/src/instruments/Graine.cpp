@@ -112,6 +112,9 @@ struct Graine : Instrument {
 	void onPanic() override { surface_->engine.fadeAll(5.f); }
 	PushColor pushColor() const override { return PushColor::Lime; }
 	ButtonColor slotColor() const override { return ButtonColor::Yellow; }
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override { return t.ref >= 0 && t.ref < graine::P_COUNT ? PANEL_PARAM + t.ref : -1; }
+#endif
 	int autoTarget(int encoder) const override {
 		int id = surface_->encoderParam(encoder);
 		return id >= 0 && id < graine::P_COUNT ? PANEL_PARAM + id : -1;

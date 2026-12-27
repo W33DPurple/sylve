@@ -115,8 +115,10 @@ struct LowKeep {
 			mix[c].reset();
 		}
 	}
-	/// `l`, `r`: the effect's mix, the dry's low band put back in.
-	void apply(float dryL, float dryR, float& l, float& r, float sr) {
+	/// `l`, `r`: the effect's mix, the dry's low band put back in. `share`: 0..1, the effect
+	/// coming in and going out (lot 9: its two filters did not agree yet when it stopped at
+	/// once, a click of 0.4 V on every let-go of WAH, VOWEL, RADIO).
+	void apply(float dryL, float dryR, float& l, float& r, float sr, float share) {
 		if (sr != srFor) {
 			srFor = sr;
 			for (int c = 0; c < 2; c++) {
@@ -128,8 +130,8 @@ struct LowKeep {
 		mix[0].process(l);
 		dry[1].process(dryR);
 		mix[1].process(r);
-		l += dry[0].lp - mix[0].lp;
-		r += dry[1].lp - mix[1].lp;
+		l += (dry[0].lp - mix[0].lp) * share;
+		r += (dry[1].lp - mix[1].lp) * share;
 	}
 };
 

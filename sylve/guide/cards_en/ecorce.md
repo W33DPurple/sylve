@@ -23,6 +23,8 @@ Listen: the quiet passages must stay quiet.
 Then: click **MONO**: does anything disappear?
 
 ## Good to know
+- Drop a finished track on the panel. **HEAR IT** plays it in the place of yours, at the same loudness; **MATCH** brings your tone a little closer to it.
+- Drag the points of the EQ curve with the mouse. Behind it, you see your sound before and after.
 - It cannot repair a mix: if the bass is too loud, lower the bass.
 - **LOWS** lets you hear the low notes alone. Kick and bass should take turns.
 - Set it once, then forget it.

@@ -21,6 +21,11 @@
 // modulator on Core's root), ROOM GATE (the gated room: each hit opens it, then it is cut),
 // TAPESTOP KIND (SPIN UP: from nothing to its speed; YOYO: slows and catches up, over and
 // over); and three patterns more at the end of GATE's.
+// (lot 9, orage2) More of them, each at 0 = as before: PHASE 90 FLNG (a tape flange in its
+// place), REVERSE KIND and SPRD (SCRUB: the last beats under a hand that goes back and
+// forth, in grains), SPRING HIT (the tank knocked as the pad comes down); at the end of
+// their lists TAPESTOP VINYL and BACKSPIN, DOWNLIFT REESE. And eight controls with no room
+// left on their effect (G_FEEL .. G_SIREN_BEND, the page REPEAT 5/5).
 // PUMP's source: the clock, SC IN, or the side-chain bus (BUS: the kick FORET
 // publishes, core/Sidechain.hpp; the clock while nobody publishes).
 #include "../../core/Device.hpp"
@@ -80,7 +85,7 @@ constexpr FxDef kFx[kEffects] = {
 	{"HP", {{"HP Up to", DEV_DIAL, nullptr, 0.55f}, {"HP Reso", DEV_DIAL, nullptr, 0.4f}, {"HP Drive", DEV_DIAL, nullptr, 0.3f}, {"HP Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"SCREAM", {{"Scr Cut", DEV_DIAL, nullptr, 0.35f}, {"Scr Reso", DEV_DIAL, nullptr, 0.8f}, {"Scr Drv", DEV_DIAL, nullptr, 0.75f}, {"Scr Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"COMB", {{"Cmb Note", DEV_BIPOLAR, nullptr, 0.5f}, {"Cmb Fdbk", DEV_DIAL, nullptr, 0.8f}, {"Cmb Damp", DEV_DIAL, nullptr, 0.4f}, {"Cmb Mix", DEV_PERCENT, nullptr, 0.8f}}},
-	{"PHASE 90", {{"Phs Spd", DEV_DIAL, nullptr, 0.45f}, {"Phs Mode", DEV_SWITCH, "SCRIPT|BLOCK", 0.f}, kNone, {"Phs Mix", DEV_PERCENT, nullptr, 1.f}}},
+	{"PHASE 90", {{"Phs Spd", DEV_DIAL, nullptr, 0.45f}, {"Phs Mode", DEV_SWITCH, "SCRIPT|BLOCK", 0.f}, {"Phs Flng", DEV_PERCENT, nullptr, 0.f}, {"Phs Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"VOWEL", {{"Vow From", DEV_DIAL, nullptr, 0.f}, {"Vow To", DEV_DIAL, nullptr, 1.f}, {"Vow Reso", DEV_DIAL, nullptr, 0.5f}, {"Vow Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"SMILE", {{"Sml Freq", DEV_DIAL, nullptr, 0.5f}, {"Sml Q", DEV_DIAL, nullptr, 0.6f}, {"Sml Rad", DEV_DIAL, nullptr, 0.5f}, {"Sml Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"WAH", {{"Wah Rate", DEV_SWITCH, "1/16|1/8|1/4|1/2|1 BAR", 2.f}, {"Wah Rnge", DEV_DIAL, nullptr, 0.6f}, {"Wah Q", DEV_DIAL, nullptr, 0.6f}, {"Wah Mix", DEV_PERCENT, nullptr, 1.f}}},
@@ -90,7 +95,7 @@ constexpr FxDef kFx[kEffects] = {
 	{"RPT 1/16", {{"R16 Gate", DEV_PERCENT, nullptr, 1.f}, {"R16 Fade", DEV_DIAL, nullptr, 0.f}, {"R16 Shuf", DEV_PERCENT, nullptr, 0.f}, {"R16 Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"RPT 1/32", {{"R32 Gate", DEV_PERCENT, nullptr, 1.f}, {"R32 Fade", DEV_DIAL, nullptr, 0.f}, {"R32 Shuf", DEV_PERCENT, nullptr, 0.f}, {"R32 Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"STUTTER", {{"Stt From", DEV_SWITCH, "1/4|1/8|1/16", 1.f}, {"Stt To", DEV_SWITCH, "1/16|1/32|1/32T", 2.f}, {"Stt Time", DEV_SWITCH, "1/2 BAR|1 BAR|2 BARS", 1.f}, {"Stt Mix", DEV_PERCENT, nullptr, 1.f}}},
-	{"REVERSE", {{"Rev Len", DEV_SWITCH, "1/8|1/4|1/2|1 BAR", 1.f}, kNone, kNone, {"Rev Mix", DEV_PERCENT, nullptr, 1.f}}},
+	{"REVERSE", {{"Rev Len", DEV_SWITCH, "1/8|1/4|1/2|1 BAR", 1.f}, {"Rev Kind", DEV_SWITCH, "REVERSE|SCRUB", 0.f}, {"Rev Sprd", DEV_DIAL, nullptr, 0.f}, {"Rev Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"HALFSPD", {{"Hlf Spd", DEV_SWITCH, "1/2|1/4", 0.f}, {"Hlf Len", DEV_SWITCH, "1/2 BAR|1 BAR|2 BARS", 1.f}, kNone, {"Hlf Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"GATE", {{"Gat Rate", DEV_SWITCH, "1/8|1/16|1/32", 1.f}, {"Gat Duty", DEV_DIAL, nullptr, 0.5f}, {"Gat Patt", DEV_SWITCH, "STRAIGHT|TRANCE|OFFBEAT|3-3-2|GALLOP|CLAVE", 0.f}, {"Gat Dpth", DEV_PERCENT, nullptr, 1.f}}},
 	// --- SPACE ---------------------------------------------------------------------
@@ -99,7 +104,7 @@ constexpr FxDef kFx[kEffects] = {
 	{"DUB", {{"Dub Time", DEV_SWITCH, "1/8|1/8D|1/4|1/4D", 1.f}, {"Dub Ints", DEV_DIAL, nullptr, 0.6f}, {"Dub Tone", DEV_DIAL, nullptr, 0.5f}, {"Dub Levl", DEV_PERCENT, nullptr, 0.8f}}},
 	{"FREEZE", {{"Frz Grab", DEV_SWITCH, "1/16|1/8|1/4|SPECTRUM", 1.f}, {"Frz Tone", DEV_DIAL, nullptr, 0.6f}, {"Frz Rel", DEV_DIAL, nullptr, 0.3f}, {"Frz Levl", DEV_PERCENT, nullptr, 0.8f}}},
 	{"SHIMMER", {{"Shm Time", DEV_DIAL, nullptr, 0.6f}, {"Shm Shft", DEV_SWITCH, "OCTAVE|FIFTH|2 OCT", 0.f}, {"Shm Fdbk", DEV_DIAL, nullptr, 0.5f}, {"Shm Levl", DEV_PERCENT, nullptr, 0.7f}}},
-	{"SPRING", {{"Spr Tone", DEV_DIAL, nullptr, 0.5f}, kNone, kNone, {"Spr Levl", DEV_PERCENT, nullptr, 0.8f}}},
+	{"SPRING", {{"Spr Tone", DEV_DIAL, nullptr, 0.5f}, {"Spr Hit", DEV_DIAL, nullptr, 0.f}, kNone, {"Spr Levl", DEV_PERCENT, nullptr, 0.8f}}},
 	{"WASH", {{"Wsh Time", DEV_DIAL, nullptr, 0.7f}, {"Wsh Low", DEV_DIAL, nullptr, 0.4f}, {"Wsh Tone", DEV_DIAL, nullptr, 0.5f}, {"Wsh Levl", DEV_PERCENT, nullptr, 0.8f}}},
 	{"ROOM", {{"Rm Time", DEV_DIAL, nullptr, 0.3f}, {"Rm Tone", DEV_DIAL, nullptr, 0.6f}, {"Rm Gate", DEV_DIAL, nullptr, 0.f}, {"Rm Levl", DEV_PERCENT, nullptr, 0.8f}}},
 	// --- DESTROY -------------------------------------------------------------------
@@ -109,7 +114,7 @@ constexpr FxDef kFx[kEffects] = {
 	{"FUZZ", {{"Fz Dist", DEV_DIAL, nullptr, 0.6f}, {"Fz Filt", DEV_DIAL, nullptr, 0.4f}, {"Fz Levl", DEV_DIAL, nullptr, 0.4f}, {"Fz Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"GLITCH", {{"Gl Clock", DEV_SWITCH, "1/16|1/8|1/4|1/2", 1.f}, {"Gl Bend", DEV_DIAL, nullptr, 0.5f}, {"Gl Break", DEV_DIAL, nullptr, 0.5f}, {"Gl Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"WOW", {{"Wow Wow", DEV_DIAL, nullptr, 0.5f}, {"Wow Flut", DEV_DIAL, nullptr, 0.3f}, {"Wow Crak", DEV_DIAL, nullptr, 0.4f}, {"Wow Mix", DEV_PERCENT, nullptr, 1.f}}},
-	{"TAPESTOP", {{"Ts Time", DEV_SWITCH, "1/4|1/2|1 BAR|2 BARS", 1.f}, {"Ts Curve", DEV_DIAL, nullptr, 0.5f}, {"Ts Kind", DEV_SWITCH, "STOP|SPIN UP|YOYO", 0.f}, {"Ts Mix", DEV_PERCENT, nullptr, 1.f}}},
+	{"TAPESTOP", {{"Ts Time", DEV_SWITCH, "1/4|1/2|1 BAR|2 BARS", 1.f}, {"Ts Curve", DEV_DIAL, nullptr, 0.5f}, {"Ts Kind", DEV_SWITCH, "STOP|SPIN UP|YOYO|VINYL|BACKSPIN", 0.f}, {"Ts Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"RADIO", {{"Rad Band", DEV_DIAL, nullptr, 0.5f}, {"Rad Nois", DEV_DIAL, nullptr, 0.3f}, {"Rad Crsh", DEV_DIAL, nullptr, 0.4f}, {"Rad Mix", DEV_PERCENT, nullptr, 1.f}}},
 	// --- RISERS --------------------------------------------------------------------
 	{"NOISE UP", {{"Nz Bars", DEV_SWITCH, kBars, 2.f}, {"Nz Tone", DEV_DIAL, nullptr, 0.5f}, {"Nz Levl", DEV_PERCENT, nullptr, 0.6f}, {"Nz Width", DEV_DIAL, nullptr, 0.7f}}},
@@ -117,7 +122,7 @@ constexpr FxDef kFx[kEffects] = {
 	{"SWEEP", {{"Sw Bars", DEV_SWITCH, kBars, 2.f}, {"Sw Top", DEV_DIAL, nullptr, 0.6f}, {"Sw Reso", DEV_DIAL, nullptr, 0.4f}, {"Sw Mix", DEV_PERCENT, nullptr, 1.f}}},
 	{"IMPACT", {{"Im Size", DEV_DIAL, nullptr, 0.5f}, {"Im Tone", DEV_DIAL, nullptr, 0.5f}, {"Im Levl", DEV_PERCENT, nullptr, 0.7f}, {"Im Sub", DEV_DIAL, nullptr, 0.6f}}},
 	{"SUBDROP", {{"Sd Len", DEV_SWITCH, "1/2 BAR|1 BAR|2 BARS", 1.f}, {"Sd Pitch", DEV_DIAL, nullptr, 0.5f}, {"Sd Levl", DEV_PERCENT, nullptr, 0.7f}, {"Sd Drive", DEV_DIAL, nullptr, 0.3f}}},
-	{"DOWNLIFT", {{"Dl Bars", DEV_SWITCH, kBars, 1.f}, {"Dl Tone", DEV_DIAL, nullptr, 0.5f}, {"Dl Levl", DEV_PERCENT, nullptr, 0.6f}, {"Dl Kind", DEV_SWITCH, "NOISE|SHEPARD|WHOOSH", 0.f}}},
+	{"DOWNLIFT", {{"Dl Bars", DEV_SWITCH, kBars, 1.f}, {"Dl Tone", DEV_DIAL, nullptr, 0.5f}, {"Dl Levl", DEV_PERCENT, nullptr, 0.6f}, {"Dl Kind", DEV_SWITCH, "NOISE|SHEPARD|WHOOSH|REESE", 0.f}}},
 	{"ROLL", {{"Ro Bars", DEV_SWITCH, kBars, 1.f}, {"Ro Tone", DEV_DIAL, nullptr, 0.5f}, {"Ro Levl", DEV_PERCENT, nullptr, 0.6f}, {"Ro Pitch", DEV_DIAL, nullptr, 0.5f}}},
 	{"REVCYM", {{"Rc Bars", DEV_SWITCH, kBars, 0.f}, {"Rc Tone", DEV_DIAL, nullptr, 0.6f}, {"Rc Levl", DEV_PERCENT, nullptr, 0.5f}, {"Rc Kind", DEV_SWITCH, "CYMBAL|SIREN UP|SIREN DN|TRILL", 0.f}}},
 	// --- CUTS ----------------------------------------------------------------------
@@ -196,8 +201,26 @@ enum LiveGlobal {
 	G_LEX_BASS,
 	G_LEX_DIFF,
 	G_LEX_MOD,
-	P_ALL  // knob[] of the surface: the params, the MOD amounts' place (unused), COLOR, ECHO, the 224
+	// (lot 9, orage2) REPEAT 5/5: the feel of the six on the grid (RPT 1/4, 1/8, 1/16, 1/32,
+	// STUTTER, GATE: straight, triplet, dotted), COMB's note in Core's scale (or its chord),
+	// the dose that bends the siren. All at 0 = as before; an older patch has none.
+	G_FEEL,
+	G_COMB_TUNE = G_FEEL + 6,
+	G_SIREN_BEND,
+	P_ALL  // knob[] of the surface: the params, the MOD amounts' place (unused), COLOR, ECHO, the 224, the feel
 };
+constexpr int kFeels = 6;
+constexpr int kFeelFx[kFeels] = {E_RPT4, E_RPT8, E_RPT16, E_RPT32, E_STUTTER, E_GATER};
+constexpr const char* kFeelNames[kFeels] = {"R4 Feel", "R8 Feel", "R16 Feel", "R32 Feel", "Stt Feel", "Gat Feel"};
+constexpr const char* kFeelSteps = "STRAIGHT|TRIPLET|DOTTED";
+constexpr const char* kCombTunes = "FREE|SCALE|CHORD";
+/// The param of the feel of effect `e`, -1 = it has none.
+constexpr int feelParam(int e) { return e >= E_RPT4 && e <= E_STUTTER ? G_FEEL + e - E_RPT4 : e == E_GATER ? G_FEEL + 5 : -1; }
+/// `rate` ticks with a feel. Nothing falls between two ticks: a dotted thirty-second (4.5) is
+/// played 4, a triplet of 1/32T 2.
+constexpr int feelTicks(int rate, int feel) {
+	return feel == 1 ? (rate * 2 / 3 < 2 ? 2 : rate * 2 / 3) : feel == 2 ? rate * 3 / 2 : rate;
+}
 /// A param of the surface (knob[]): the P_COUNT of before and the two hand controls.
 constexpr bool isParam(int id) { return id >= 0 && (id < P_COUNT || (id >= G_COLOR && id < P_ALL)); }
 /// (2026-11-05, son) The 224's character: DIFF at rest is the network's 21 of 1..63.
@@ -252,8 +275,11 @@ inline ParamRange paramRange(int id) {
 		case G_LEX_BASS: return {0.f, 1.f, 0.5f};
 		case G_LEX_DIFF: return {0.f, 1.f, kLexDiffRest};
 		case G_LEX_MOD: return {0.f, kLexModSteps - 1.f, 2.f};
+		case G_COMB_TUNE: return {0.f, 2.f, 0.f};
 		default: break;
 	}
+	if (id >= G_FEEL && id < G_FEEL + kFeels)
+		return {0.f, 2.f, 0.f};
 	if (isLfoParam(id)) {
 		switch ((id - G_LFO) % kLfoParams) {
 			case LFO_RATE: return {0.f, kLfoRates - 1.f, 2.f};
@@ -272,7 +298,7 @@ inline bool paramSwitch(int id) {
 	if (isLfoParam(id))
 		return (id - G_LFO) % kLfoParams != LFO_DEPTH;
 	return id == G_MORPH || id == G_TRANS || id == G_QUANT || id == G_ORDER || id == G_SEND || id == G_BYPASS || id == G_HOLD
-	       || id == G_RACK_NRG || id == G_LEX_MOD;
+	       || id == G_RACK_NRG || id == G_LEX_MOD || (id >= G_FEEL && id <= G_COMB_TUNE);
 }
 /// The name and the positions of a global or LFO control that has no page of
 /// the old DeviceMap (the charter's tabs reach them: PushOrage.hpp).
@@ -287,7 +313,11 @@ inline ExtraDef extraDef(int id) {
 		static const char* const kSteps[kLfoParams] = {kLfoRateNames, kLfoShapeNames, kLfoDestNames, nullptr};
 		return {kLfoNames[k], static_cast<uint8_t>(k == LFO_DEPTH ? DEV_PERCENT : DEV_SWITCH), kSteps[k]};
 	}
+	if (id >= G_FEEL && id < G_FEEL + kFeels)
+		return {kFeelNames[id - G_FEEL], DEV_SWITCH, kFeelSteps};
 	switch (id) {
+		case G_COMB_TUNE: return {"Cmb Tune", DEV_SWITCH, kCombTunes};
+		case G_SIREN_BEND: return {"Sir Bend", DEV_DIAL, nullptr};
 		case G_DUCK: return {"Duck", DEV_PERCENT, nullptr};
 		case G_DUCK_REL: return {"Duck Rel", DEV_DIAL, nullptr};
 		case G_RACK_NRG: return {"Rack Nrg", DEV_SWITCH, kRackNrgNames};
@@ -312,7 +342,8 @@ using namespace core;
 /// jacks, core/ModIn.hpp; appended, the ids above never move).
 constexpr int kModAmounts = 4;
 static_assert(kModAmounts == kModAmountSlots, "COLOR and ECHO come after the MOD amounts");
-/// (2026-11-05) Then COLOR and ECHO.
+/// (2026-11-05) Then COLOR and ECHO. (lot 9, orage2) Then what is held (the transition that
+/// plays, the effects, their variants), for the curves of the arrangement: Orage.cpp.
 constexpr int kRackParams = P_ALL;
 
 constexpr DeviceControl fxc(int effect, int k) {

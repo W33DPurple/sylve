@@ -55,6 +55,8 @@ struct Clock {
 	bool scConnected = false;
 	float scBus = 0.f;       // the side-chain bus (core/Sidechain.hpp): the kick's envelope, 0..1
 	bool busLive = false;    // somebody publishes on it
+	const int* degrees = nullptr;  // (lot 9) Core's scale, semitones over the root (COMB in the scale)
+	int degreeCount = 0;
 };
 
 /// The order of the six stages (G_ORDER).
@@ -165,6 +167,25 @@ struct Chain {
 	OnePole combDamp[2];
 	Svf vowel[2][3];
 	int vowelCount = 0;
+	// (lot 9, orage2) Cmb Tune: the note in the scale (glided over 8 ms: no step), the third and
+	// the fifth of its chord. Phs Flng: two copies of the tape, one that drifts away and comes
+	// back over the other. Rev Kind SCRUB: two grains. Ts Kind VINYL: the needle. Spr Hit.
+	Line comb2[2][2];
+	OnePole comb2Damp[2][2];
+	float combSt[3] = {-1.f, -1.f, -1.f}, combGlide = 0.01f;
+	bool combChord = false;
+	Line flange[2];
+	float flangePh = 0.f;
+	bool flangeOn = false;
+	struct Grain {
+		double at = 0.0, dir = 1.0;
+		float age = 1.f;
+	} grain[2];
+	int grainNext = 0, grainLeft = 0, scrubIn = 0;
+	bool scrubOn = false;
+	OnePole stopTone[2];
+	float springA = 0.f, springHit = 0.f;
+	Noise knock{0x3C6EF35Fu};
 	// KILL LO / MID / HI: the isolator of Core's console (clairiere::Isolator,
 	// two Linkwitz-Riley crossovers whose bands add up to an all-pass: a kill
 	// is a real kill). It comes in over 10 ms when a kill starts and goes out
@@ -412,6 +433,9 @@ struct Chain {
 #ifndef ORAGE_FRZ_TRIM
 #define ORAGE_FRZ_TRIM 0.85f  // FREEZE +2.1 dB
 #endif
+#ifndef ORAGE_SPR_HIT
+#define ORAGE_SPR_HIT 3.f  // (lot 9) Spr Hit: volts into the tank
+#endif
 	static constexpr float kAutoGainShare = 0.85f;  // 85 % of the difference taken back (24 dB -> 3.6 dB)
 	AutoGain agDrive, agFuzz, agScream, agLp;
 	AutoGain agComb;   // (2026-11-19, reana3) COMB held: -7.0 dB at its default, -13.6 at 100 %
@@ -466,6 +490,9 @@ struct Chain {
 			fuzz[c].setSampleRate(sr);
 			pedalLatency = drivefx::Oversampler::factorFor(sr) == 4 ? 34 : 31;
 			comb[c].alloc(static_cast<int>(sr / 20.f));
+			for (auto& more : comb2)
+				more[c].alloc(static_cast<int>(sr / 20.f));
+			flange[c].alloc(static_cast<int>(0.012f * sr));
 			wow[c].alloc(static_cast<int>(0.05f * sr));
 			alignDrive[c].alloc(64, sr);
 			alignFuzz[c].alloc(64, sr);
@@ -504,6 +531,7 @@ struct Chain {
 		dlyTime.set(0.05f, sr);
 		limiter.set(sr);
 		agK = 1.f - std::exp(-1.f / (0.25f * sr));
+		combGlide = 1.f - std::exp(-1.f / (0.008f * sr));
 		rackDimK = 1.f - std::exp(-1.f / (0.05f * sr));
 		reset();
 	}
@@ -742,8 +770,8 @@ struct Chain {
 			case E_SMILE: qSmile.reset(); break;
 			case E_WAH: qWah.reset(); keepWah.reset(); agWah.reset(); break;
 			case E_SCREAM: scream[0].reset(); scream[1].reset(); agScream.prime(); wetIn[E_SCREAM] = 0.f; break;
-			case E_PHASER: phaser.reset(); agPhaser.reset(); break;
-			case E_COMB: comb[0].clear(); comb[1].clear(); combDamp[0].reset(); combDamp[1].reset(); agComb.reset(); combDc[0].reset(); combDc[1].reset(); break;
+			case E_PHASER: phaser.reset(); agPhaser.reset(); flangeOn = false; break;
+			case E_COMB: combSt[0] = -1.f; combChord = false; comb[0].clear(); comb[1].clear(); combDamp[0].reset(); combDamp[1].reset(); agComb.reset(); combDc[0].reset(); combDc[1].reset(); break;
 			case E_VOWEL:
 				for (auto& ch : vowel)
 					for (Svf& f : ch)
@@ -792,7 +820,7 @@ struct Chain {
 					}
 				}
 				break;
-			case E_TAPESTOP: stopRead = static_cast<double>(stopW); stopT = 0.f; break;
+			case E_TAPESTOP: stopRead = static_cast<double>(stopW); stopT = 0.f; stopTone[0].reset(); stopTone[1].reset(); break;
 			case E_RADIO: radio[0].reset(); radio[1].reset(); agRadio.reset(); keepRadio.reset(); break;
 			case E_REVERB: rvb->reset(); tail[0] = SpaceTail(); break;
 			case E_DELAY:
@@ -818,6 +846,7 @@ struct Chain {
 			case E_SPRING:
 				for (auto& s : springs)
 					s->clear();
+				springA = springHit = 0.f;
 				tail[5] = SpaceTail();
 				break;
 			case E_WASH: wash->reset(); washHp[0].reset(); washHp[1].reset(); tail[6] = SpaceTail(); break;
@@ -925,6 +954,33 @@ struct Chain {
 		if (engage(E_COMB)) {
 			float a = amount[E_COMB];
 			float semis = 48.f + static_cast<float>(c.root) + 24.f * (k(E_COMB, 0) - 0.5f);
+			// (lot 9) Cmb Tune: the note in Core's scale, or its chord (a third, a fifth of it).
+			const int tune = c.degreeCount > 0 ? clampi(static_cast<int>(core::fast::lroundExact(g(G_COMB_TUNE))), 0, 2) : 0;
+			float dMore[2] = {};
+			if (tune > 0) {
+				const int n = c.degreeCount, deg = nearestDegree(c, semis - 48.f - static_cast<float>(c.root));
+				const int third = n > 8 ? 4 : 2, fifth = n > 8 ? 7 : 4;
+				const bool fresh = combSt[0] < 0.f;
+				if (tune == 2 && !combChord)
+					for (int v = 0; v < 2; v++)
+						for (int ch = 0; ch < 2; ch++) {
+							comb2[v][ch].clear();
+							comb2Damp[v][ch].reset();
+						}
+				combChord = tune == 2;
+				const float to[3] = {degreeSemis(c, deg), degreeSemis(c, deg + third), degreeSemis(c, deg + fifth)};
+				for (int v = 0; v < 3; v++) {
+					const float at = 48.f + static_cast<float>(c.root) + to[v];
+					combSt[v] = fresh ? at : combSt[v] + (at - combSt[v]) * combGlide;
+				}
+				semis = combSt[0];
+				for (int v = 0; v < 2 && combChord; v++)
+					dMore[v] = sr / (440.f * std::exp2((combSt[v + 1] - 69.f) / 12.f));
+			}
+			else {
+				combSt[0] = -1.f;
+				combChord = false;
+			}
 			float hz = 440.f * std::exp2((semis - 69.f) / 12.f);
 			float d = sr / hz;
 			float fb = 0.97f * k(E_COMB, 1) * a;
@@ -935,6 +991,15 @@ struct Chain {
 				float y = x + fb * combDamp[ch].lp(comb[ch].tap(d));
 				y = soft(y, 12.f);
 				comb[ch].push(y);
+				if (combChord) {
+					for (int v = 0; v < 2; v++) {
+						comb2Damp[v][ch].set(expMap(1.f - k(E_COMB, 2), 1500.f, 16000.f), sr);
+						const float z = soft(x + fb * comb2Damp[v][ch].lp(comb2[v][ch].tap(dMore[v])), 12.f);
+						comb2[v][ch].push(z);
+						y += z;
+					}
+					y *= 0.58f;
+				}
 				wet[ch] = combDc[ch].process(y * (1.f - 0.8f * fb));
 			}
 			// (2026-11-19, reana3) The comb rings only on its own harmonics: on a
@@ -966,6 +1031,15 @@ struct Chain {
 			// stages pass it) cancelled the dry's: -10 dB at 60 Hz at 50 %. Put
 			// back in phase before the mix: the notches stay, the bass stays.
 			float pl = -po.audio[0], pr = -po.audio[1];
+			const float flng = k(E_PHASER, 2);
+			if (flng > 0.f) {
+				float fl, fr;
+				tapeFlange(l, r, fl, fr);
+				pl = mixIn(pl, fl, flng);
+				pr = mixIn(pr, fr, flng);
+			}
+			else
+				flangeOn = false;
 			if (autoLevel) {  // (lot2012 orage2) -3.8 dB at 100 %: back near the dry
 				float ag = agPhaser.step(l, r, pl, pr, agK) * ORAGE_PHS_MAKEUP;
 				pl *= ag;
@@ -1019,7 +1093,7 @@ struct Chain {
 				(ch ? r : l) = mixIn(x, (autoLevel ? ORAGE_VOW_WET : 0.5f) * y, wgt);  // (lot2012 orage2)
 			}
 			if (!(lowKeepOff & 2u))  // (lot 0812F finitions) Select + pad takes it off
-				keepVowel.apply(dryL, dryR, l, r, sr);  // (lot 0812B basse) the kick and the bass stay
+				keepVowel.apply(dryL, dryR, l, r, sr, std::min(1.f, a * 10.f));  // (lot 0812B basse) the kick and the bass stay
 		}
 		if (engage(E_SMILE)) {
 			float a = amount[E_SMILE];
@@ -1053,7 +1127,48 @@ struct Chain {
 			l = mixIn(l, wl, wgt);
 			r = mixIn(r, wr, wgt);
 			if (!(lowKeepOff & 1u))  // (lot 0812F finitions) Select + pad takes it off
-				keepWah.apply(dryL, dryR, l, r, sr);  // (lot 0812B basse) the kick and the bass stay
+				keepWah.apply(dryL, dryR, l, r, sr, std::min(1.f, a * 10.f));  // (lot 0812B basse) the kick and the bass stay
+		}
+	}
+
+	/// (lot 9, orage2) The degree of Core's scale nearest `semis` over the root (they go on past
+	/// the octave), and where a degree is.
+	static int nearestDegree(const Clock& c, float semis) {
+		const int oct = static_cast<int>(std::floor(semis / 12.f));
+		int best = 0;
+		float far = 1e9f;
+		for (int i = 0; i <= c.degreeCount; i++) {
+			const float d = std::fabs(degreeSemis(c, oct * c.degreeCount + i) - semis);
+			if (d < far)
+				far = d, best = i;
+		}
+		return oct * c.degreeCount + best;
+	}
+	static float degreeSemis(const Clock& c, int deg) {
+		int oct = deg / c.degreeCount, i = deg % c.degreeCount;
+		if (i < 0)
+			i += c.degreeCount, oct--;
+		return static_cast<float>(12 * oct + c.degrees[i]);
+	}
+	/// (lot 9, orage2) Two machines play the same tape, one drifts (up to 6 ms) and comes back
+	/// over the other: the jet, Phs Spd its turns (20 s .. half a second), the right a little after.
+	void tapeFlange(float l, float r, float& fl, float& fr) {
+		if (!flangeOn) {  // the lines begin with what has just played, not with a hole
+			for (int n = static_cast<int>(0.01f * sr); n > 1; n--) {
+				flange[0].push(ringL[static_cast<size_t>((w - n) & ringMask)]);
+				flange[1].push(ringR[static_cast<size_t>((w - n) & ringMask)]);
+			}
+			flangeOn = true;
+			flangePh = 0.25f;
+		}
+		flangePh += expMap(k(E_PHASER, 0), 0.05f, 2.f) / sr;
+		flangePh -= std::floor(flangePh);
+		flange[0].push(l);
+		flange[1].push(r);
+		for (int ch = 0; ch < 2; ch++) {
+			const float ph = flangePh + (ch ? 0.95f : 0.f);
+			const float s = 0.5f - 0.5f * fastSin01(ph + 0.25f - std::floor(ph + 0.25f));
+			(ch ? fr : fl) = 0.6f * (flange[ch].tap(2.f) + flange[ch].tapHermite(2.f + 0.006f * sr * s * s));
 		}
 	}
 
@@ -1204,6 +1319,11 @@ struct Chain {
 	}
 
 	// --- REPEATS -------------------------------------------------------------------
+	/// (lot 9, orage2) The feel of a repeat (REPEAT 5/5): 0 straight, 1 triplet, 2 dotted.
+	int feelOf(int e) const {
+		const int p = feelParam(e);
+		return p < 0 ? 0 : clampi(static_cast<int>(core::fast::lroundExact(g(p))), 0, 2);
+	}
 	/// The rate of the repeat that owns the buffer, at this tick.
 	int repeatRate(int owner, int64_t tick) const {
 		if (owner < 0)
@@ -1213,16 +1333,16 @@ struct Chain {
 				// (lot2012 mesure) In 6/8 and 12/8 the beat is a dotted quarter: RPT 1/4
 				// repeats the beat (36 ticks); 1/8, 1/16, 1/32 divide it already.
 				const int m = core::meter::id();
-				return m == core::meter::M68 || m == core::meter::M128 ? 3 * kRptTicks[E_RPT8 - E_RPT4] : kRptTicks[0];
+				return feelTicks(m == core::meter::M68 || m == core::meter::M128 ? 3 * kRptTicks[E_RPT8 - E_RPT4] : kRptTicks[0], feelOf(owner));
 			}
-			case E_RPT8: case E_RPT16: case E_RPT32: return kRptTicks[owner - E_RPT4];
+			case E_RPT8: case E_RPT16: case E_RPT32: return feelTicks(kRptTicks[owner - E_RPT4], feelOf(owner));
 			case E_STUTTER: {
 				int from = clampi(ks(E_STUTTER, 0), 0, 2), to = 2 + clampi(ks(E_STUTTER, 1), 0, 2);
 				static const int kTime[3] = {48, 96, 192};
 				int64_t held = tick - rep.startTick;
 				int span = to - from + 1;
 				int idx = from + static_cast<int>(held * span / kTime[clampi(ks(E_STUTTER, 2), 0, 2)]);
-				return kStutterTicks[clampi(idx, from, to)];
+				return feelTicks(kStutterTicks[clampi(idx, from, to)], feelOf(owner));
 			}
 			case E_REVERSE: {
 				static const int kLen[4] = {12, 24, 48, 96};
@@ -1243,7 +1363,7 @@ struct Chain {
 			return (tick - rep.startTick) % rate == 0;
 		if (owner == E_HALF)  // on the next beat, not the next bar (a pad lit and mute); then its own length
 			return on ? (tick - rep.startTick) % rate == 0 : tick % kPPQN == 0;
-		if (rate == 36)  // (lot2012 mesure) a dotted beat, counted from the rack's bar line
+		if (rate == 36 || feelOf(owner) > 0)  // (lot2012 mesure) a dotted beat, counted from the rack's bar line (lot 9: a triplet, a dotted rate too)
 			return core::meter::tickInBar(tick) % rate == 0;
 		return placeDue(tick, swing, rate, swing8);
 	}
@@ -1373,6 +1493,12 @@ struct Chain {
 			if (rep.playing) {
 				double idx = readIndex(rep.readPos);
 				float yl = ringAt(ringL, idx), yr = ringAt(ringR, idx);
+				if (owner == E_REVERSE && ks(E_REVERSE, 1) == 1) {  // (lot 9)
+					scrub(static_cast<double>(rep.rate) * c.spt, now, yl, yr);
+					rep.fadeLeft = 0;
+				}
+				else
+					scrubOn = false;
 				if (rep.fadeLeft > 0) {
 					float f = rep.fadeLeft / 48.f;
 					yl = yl * (1.f - f) + ringAt(ringL, rep.fadeFrom) * f;
@@ -1411,16 +1537,19 @@ struct Chain {
 				rep.readPos += 1.0;
 			}
 		}
-		else if (rep.armed || rep.playing)
+		else if (rep.armed || rep.playing) {
 			rep = Repeat();
+			scrubOn = false;
+		}
 		if (engage(E_GATER)) {
 			float ga = amount[E_GATER] * k(E_GATER, 3) * lv;
 			static const int kRate[3] = {12, 6, 3};
-			int rate = kRate[clampi(ks(E_GATER, 0), 0, 2)];
+			const int feel = feelOf(E_GATER);  // (lot 9)
+			int rate = feelTicks(kRate[clampi(ks(E_GATER, 0), 0, 2)], feel);
 			const int patt = clampi(ks(E_GATER, 2), 0, 5);
-			if (c.tickNow && placeDue(c.tick, c.swing, rate, c.swing8)) {
+			if (c.tickNow && (feel ? core::meter::tickInBar(c.tick) % rate == 0 : placeDue(c.tick, c.swing, rate, c.swing8))) {
 				gaterDue = c.pos;
-				const int64_t home = c.swing8 && c.swing > 0.f ? eighthsHome(c.tick, c.swing) : c.tick;  // its place, not the swing's delay
+				const int64_t home = !feel && c.swing8 && c.swing > 0.f ? eighthsHome(c.tick, c.swing) : c.tick;  // its place, not the swing's delay
 				gaterStep = static_cast<int>(core::meter::tickInBar(home) / rate);  // (lot2012 mesure) its pattern from the rack's bar line
 				const int steps = core::meter::ticksPerBar() / rate;
 				if (patt == 5 && steps <= 8 && (core::meter::barIndex(home) & 1))  // CLAVE in eighths: two bars long
@@ -1439,6 +1568,48 @@ struct Chain {
 			float gain = gateGain.step(open ? 1.f : 1.f - ga);
 			l *= gain;
 			r *= gain;
+		}
+	}
+	/// (lot 9, orage2) REVERSE at SCRUB: a hand on the tape goes back over the last slice and
+	/// comes again to its end, once a slice; heard in grains of 70 ms (the pitch stays, the way
+	/// changes), Rev Sprd throws them about the slice.
+	void scrub(double len, int64_t now, float& yl, float& yr) {
+		const int size = std::max(64, static_cast<int>(0.07f * sr));
+		auto spawn = [&](Grain& gr, float age) {
+			const double ph = std::min(1.0, rep.readPos / std::max(1.0, len));
+			const double head = len * (0.5 + 0.5 * std::cos(kTwoPi * static_cast<float>(ph)));
+			gr.dir = ph < 0.5 ? -1.0 : 1.0;
+			gr.at = static_cast<double>(rep.sliceStart) - len + head + len * k(E_REVERSE, 2) * (shuf.uni() - 0.5f);
+			gr.at = std::min(gr.at, static_cast<double>(now) - (gr.dir > 0.0 ? size + 2.0 : 2.0));
+			gr.age = age;
+		};
+		if (!scrubOn) {
+			scrubOn = true;
+			spawn(grain[0], 0.f);
+			grain[1].age = 1.f;
+			grainNext = 1;
+			grainLeft = scrubIn = size / 2;  // the sound that plays goes out under the first grain
+		}
+		else if (--grainLeft <= 0) {
+			spawn(grain[grainNext], 0.f);
+			grainNext ^= 1;
+			grainLeft = size / 2;
+		}
+		yl = yr = 0.f;
+		if (scrubIn > 0) {
+			scrubIn--;
+			const float dry = 0.5f - 0.5f * fastSin01(grain[0].age + 0.75f - std::floor(grain[0].age + 0.75f));
+			yl = dry * ringAt(ringL, static_cast<double>(now));
+			yr = dry * ringAt(ringR, static_cast<double>(now));
+		}
+		for (Grain& gr : grain) {
+			if (gr.age >= 1.f)
+				continue;
+			const float w1 = 0.5f + 0.5f * fastSin01(gr.age + 0.75f - std::floor(gr.age + 0.75f));
+			yl += w1 * ringAt(ringL, gr.at);
+			yr += w1 * ringAt(ringR, gr.at);
+			gr.at += gr.dir;
+			gr.age += 1.f / static_cast<float>(size);
 		}
 	}
 	/// (2026-11-19, reana3) SHUFFLE (the RPT pads' third control, the house's
@@ -1491,7 +1662,10 @@ struct Chain {
 		}
 		if (engage(E_CRUSH)) {
 			float a = amount[E_CRUSH];
-			float bits = lerpf(16.f, lerpf(10.f, 2.f, k(E_CRUSH, 0)), a);
+			// (lot 9) The dose comes sooner (at 100 % as before): a pad pressed as it comes (60 %)
+			// played ten bits: what it adds was 49 dB under the master, nothing to hear (30 now).
+			const float sooner = 1.f - (1.f - a) * (1.f - a) * (1.f - a);
+			float bits = lerpf(16.f, lerpf(10.f, 2.f, k(E_CRUSH, 0)), sooner);
 			float step = 10.f / std::exp2(bits - 1.f);
 			float wgt = k(E_CRUSH, 3) * std::min(1.f, a * 4.f) * lv;
 			const float fold = k(E_CRUSH, 1);
@@ -1628,28 +1802,51 @@ struct Chain {
 			float total = kTicks[clampi(ks(E_TAPESTOP, 0), 0, 3)] * c.spt;
 			stopT += 1.f;
 			float x = clampf(stopT / std::max(total, 1.f), 0.f, 1.f);
-			const int kind = clampi(ks(E_TAPESTOP, 2), 0, 2);
+			const int kind = clampi(ks(E_TAPESTOP, 2), 0, 4);
 			float speed;
 			if (kind == 0)
 				speed = 1.f - std::pow(x, lerpf(0.5f, 2.f, k(E_TAPESTOP, 1)));
 			else if (kind == 1)  // (lot 2512, machines) SPIN UP: the motor starts
 				speed = std::pow(x, lerpf(0.5f, 2.f, k(E_TAPESTOP, 1)));
+			else if (kind == 3) {  // (lot 9) VINYL: the motor cut, the platter runs down on a hole off its centre
+				const float run = std::pow(1.f - x, lerpf(0.7f, 2.4f, k(E_TAPESTOP, 1)));
+				speed = run * (1.f + 0.05f * (1.f - run) * std::sin(kTwoPi * 1.1f * stopT / sr));
+			}
+			else if (kind == 4) {  // BACKSPIN: the hand throws the record back (2 to 5 times its speed), it dies out
+				const float pull = 0.1f, back = lerpf(2.f, 5.f, k(E_TAPESTOP, 1));
+				speed = x < pull ? lerpf(1.f, -back, smoothstep(x / pull)) : -back * std::pow(1.f - (x - pull) / (1.f - pull), 1.7f);
+			}
 			else {  // YOYO: late by a bump that comes back to nothing at each Time; CURVE = how deep
 				const float ph = stopT / std::max(total, 1.f);
 				speed = 1.f - lerpf(0.3f, 0.97f, k(E_TAPESTOP, 1)) * std::sin(kTwoPi * (ph - std::floor(ph)));
 			}
 			float yl = 0.f, yr = 0.f;
-			if (speed > 0.f) {
+			if (speed != 0.f) {
 				stopRead += speed;
 				double latest = static_cast<double>(stopW - 1);
 				if (stopRead > latest)
 					stopRead = latest;
+				stopRead = std::max(stopRead, static_cast<double>(stopW - stopMask + 2));
 				int64_t i = static_cast<int64_t>(std::floor(stopRead));
 				float f = static_cast<float>(stopRead - static_cast<double>(i));
-				yl = stopL[static_cast<size_t>(i & stopMask)] * (1.f - f) + stopL[static_cast<size_t>((i + 1) & stopMask)] * f;
-				yr = stopR[static_cast<size_t>(i & stopMask)] * (1.f - f) + stopR[static_cast<size_t>((i + 1) & stopMask)] * f;
-				yl *= std::min(1.f, speed * 8.f);
-				yr *= std::min(1.f, speed * 8.f);
+				if (kind == 4) {  // the past: the repeats' buffer, written even when the chain is a wire
+					const double at = static_cast<double>(w) - (static_cast<double>(stopW) - stopRead);
+					yl = ringAt(ringL, at);
+					yr = ringAt(ringR, at);
+				}
+				else {
+					yl = stopL[static_cast<size_t>(i & stopMask)] * (1.f - f) + stopL[static_cast<size_t>((i + 1) & stopMask)] * f;
+					yr = stopR[static_cast<size_t>(i & stopMask)] * (1.f - f) + stopR[static_cast<size_t>((i + 1) & stopMask)] * f;
+				}
+				yl *= std::min(1.f, std::fabs(speed) * 8.f);
+				yr *= std::min(1.f, std::fabs(speed) * 8.f);
+			}
+			if (kind == 3) {  // the needle: the highs go with the speed
+				const float hz = 18000.f * std::pow(clampf(speed, 0.02f, 1.f), 1.4f);
+				stopTone[0].set(hz, sr);
+				stopTone[1].set(hz, sr);
+				yl = stopTone[0].lp(yl);
+				yr = stopTone[1].lp(yr);
 			}
 			float wgt = k(E_TAPESTOP, 3) * a * lv;
 			l = mixIn(l, yl, wgt);
@@ -1682,7 +1879,7 @@ struct Chain {
 			l = mixIn(l, wet[0], wgt);
 			r = mixIn(r, wet[1], wgt);
 			if (!(lowKeepOff & 4u))  // (lot 0812F finitions) Select + pad takes it off
-				keepRadio.apply(dryL, dryR, l, r, sr);  // (lot 0812B basse) the kick and the bass stay
+				keepRadio.apply(dryL, dryR, l, r, sr, std::min(1.f, a * 10.f));  // (lot 0812B basse) the kick and the bass stay
 		}
 	}
 
@@ -1846,6 +2043,19 @@ struct Chain {
 						yr *= amp;
 						break;
 					}
+					if (ks(e, 3) == DLK_REESE) {  // (lot 9) three saws that beat, an octave down, closing
+						const float base = 440.f * std::exp2((36.f + static_cast<float>(c.root) - 69.f) / 12.f - p);
+						const float s0 = v.saw[0].step(base * 0.9883f, sr), s1 = v.saw[1].step(base * 1.0125f, sr), s2 = v.saw[2].step(base * 1.0021f, sr);
+						const float cut = expMap(1.f - p, 90.f, expMap(k(e, 1), 400.f, 6000.f));
+						const float amp = 2.f * k(e, 2) * std::pow(1.f - p, 0.4f) * clampf(v.t / 0.006f, 0.f, 1.f) * a;
+						v.f[0].set(cut, 1.2f, sr);
+						v.f[1].set(cut, 1.2f, sr);
+						v.f[0].process(s0 + 0.8f * s2);
+						v.f[1].process(s1 + 0.8f * s2);
+						yl = v.f[0].lp * amp;
+						yr = v.f[1].lp * amp;
+						break;
+					}
 					float hz = expMap(1.f - p, 200.f, expMap(k(e, 1), 4000.f, 14000.f));
 					// (v6 textures) its noise comes in over 15 ms (5 before: a click on a held chord)
 					float amp = 2.5f * k(e, 2) * std::pow(1.f - p, 1.5f) * clampf(v.t / 0.015f, 0.f, 1.f) * a;
@@ -1880,7 +2090,7 @@ struct Chain {
 						double ph = (c.pos - v.start) / per;
 						if (siren(e))
 							v.sirenKind = ks(e, 3);
-						float y = sirenSample(v.x, static_cast<float>(ph - std::floor(ph)), v.sirenKind, k(e, 1), sr);
+						float y = sirenSample(v.x, static_cast<float>(ph - std::floor(ph)), v.sirenKind, k(e, 1), sr, 2.f * g(G_SIREN_BEND) * amount[e]);
 						yl = yr = y * 0.9f * k(e, 2) * clampf(v.t / 0.005f, 0.f, 1.f) * a;
 						break;
 					}
@@ -2208,6 +2418,14 @@ struct Chain {
 		if (engage(E_SPRING)) {
 			float a = amount[E_SPRING];
 			float x = 0.2f * mono * a;
+			const float hit = k(E_SPRING, 1);
+			if (hit > 0.f && a > 0.f && springA <= 0.f)  // (lot 9) Spr Hit: the tank knocked as the pad comes down
+				springHit = 1.f;
+			springA = a;
+			if (springHit > 0.f) {
+				x += springHit * hit * ORAGE_SPR_HIT * (0.5f + knock.white());
+				springHit = springHit < 1e-4f ? 0.f : springHit * 0.995f;
+			}
 			float s0 = springs[0]->step(x), s1 = springs[1]->step(x), s2 = springs[2]->step(x);
 			float hz = expMap(k(E_SPRING, 0), 2000.f, 9000.f);
 			springTone[0].set(hz, sr);

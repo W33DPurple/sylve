@@ -7,6 +7,8 @@
 // std::filesystem::u8path (a folder "Hélène" no longer fails on Windows); a
 // file is read up to kReadMax bytes (what 64 s of the biggest format take: a
 // huge file no longer fills the memory); 8-bit and 32-bit integer PCM read too.
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -87,8 +89,10 @@ struct Wav {
 	/// `padSeconds` of zeros after them, never fewer than `minFrames` (the
 	/// engine's buffer); `cut` (when given) says the file had more than
 	/// `capFrames` frames, or more bytes than kReadMax.
+	/// (1.3) `readMax`: another limit than kReadMax, for who takes longer files; `stop` (when given): true = the
+	/// reading is let go, between two pieces of 4 MB.
 	static bool read(const std::string& path, int capFrames, std::vector<int16_t>& out, int& frames, float& rate, int minFrames, float padSeconds,
-	                 bool* cut) {
+	                 bool* cut, uintmax_t readMax = kReadMax, const std::atomic<bool>* stop = nullptr) {
 		if (cut)
 			*cut = false;
 		std::vector<uint8_t> bytes;
@@ -102,12 +106,17 @@ struct Wav {
 			std::ifstream f(p, std::ios::binary);
 			if (!f)
 				return false;
-			if (cut && size > kReadMax)
+			if (cut && size > readMax)
 				*cut = true;
-			bytes.resize(static_cast<size_t>(size < kReadMax ? size : kReadMax));
-			if (!bytes.empty())
-				f.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-			bytes.resize(static_cast<size_t>(f.gcount() < 0 ? 0 : f.gcount()));
+			bytes.resize(static_cast<size_t>(size < readMax ? size : readMax));
+			size_t got = 0;
+			while (got < bytes.size() && f) {
+				if (stop && stop->load(std::memory_order_acquire))
+					return false;
+				f.read(reinterpret_cast<char*>(bytes.data() + got), static_cast<std::streamsize>(std::min(bytes.size() - got, size_t(4) << 20)));
+				got += static_cast<size_t>(f.gcount() < 0 ? 0 : f.gcount());
+			}
+			bytes.resize(got);
 		}
 		catch (...) {
 			return false;

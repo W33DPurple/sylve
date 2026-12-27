@@ -37,6 +37,14 @@
 //   molette WHERE N [MODS]           N notches, up or down (-N)
 //   lieu WHERE | attendu vu WORD | attendu vu pas WORD    where it is; is it on the screen?
 //   feuille WORD                     the > of the bar over the panel until the page that holds WORD is shown
+//   export FILE [A B] [machines] [boucle] [prise]    the song (prise: what was played) to FILE_MASTER.wav, faster than it plays: bars A to B, a file
+//                                    for each machine too, cut to the bar; waits for the end, says how long, how fast
+//   attendu export MIN MAX N [PEAK]  the last export: its length in seconds, its files, the peak of the master over PEAK dB (0 = full scale)
+//   audio FILE TRACK BAR             a WAV dropped on the song, at that bar, from 1; track 0: a new one
+//   attendu audio TEXT               what the audio tracks hold: "1 clics 96+192 in 0 loop 0 bpm 120 ch 1 | 2 ..." (ticks)
+//   attendu export refus TEXT        it was refused, or failed, with these words
+//   courbes [SLUG]                   every setting the curves of the arrangement can write, of every machine: written, read
+//                                    again, put back; those that are not there, do not answer, or answer later
 //   dessin N                         N images, the time each takes (all there is on the screen), beside the sound
 //   accueil 0/1 | bulle N            the welcome; the Nth hint (1 = the first, 0 = none)
 //   aide 0/1 | mots | dit | essai N  the help beside the panel; its bold words that are nowhere; its last answer; its Nth example, 0: put back
@@ -45,6 +53,10 @@
 //   lecture 0/1 | bpm V | message | charge | memoire | xl 0/1 | xlmsg HEX... | param SLUG NAME VALUE | valeur SLUG NAME
 //   clavier 0/1/2 | midi HEX...      a false MIDI keyboard, not a real one: unplugged, plugged, held by another program (Keys.cpp
 //                                    looks every two seconds: "reel 2500" after it); a message it sends
+//   controle apprendre|fini|oublier  the LEARN of the page MIDI, on, off; everything learnt forgotten. "controles": the list
+//   controle relire                  what is learnt written as in sylve.json, and read again
+//   attendu controle N TEXT          the Nth control learnt: "CC 21 > RACINE Cutoff (Knob or fader)" has TEXT in it; "attendu controle 0": none
+//   attendu regle SLUG NAME MIN MAX  a setting (Cutoff, Env_Amt) between the two, from 0 to 1
 //   attendu clavier NAME | - | pris NAME    what the application hears of it: open, none, held by another program
 //   jusqua E TEXT                    encoder E one step at a time until its column says TEXT (up first, then down)
 //   onglet T [P]                     tab T (1-8) of Device, page P (1 = the first)
@@ -59,12 +71,16 @@
 //   gestes [N]                       the last gestures of the Push, and how long ago
 //   son [MS]                         listens that long (2 s), then the levels
 //   prise FILE [MS]                  the master and the machines, float 32, to FILE.raw (FILE.txt: the names)
-//   neuve and ouvrir keep a copy of the session first; rythme, wav, xl, xlmsg, clavier, midi, quitter: not there
+//   neuve and ouvrir keep a copy of the session first; rythme, wav, xl, xlmsg, clavier, midi, export, quitter: not there
 // A script named *.direct is read as it grows, a line at a time, until "stop" (or 5 minutes without one):
 // the application played from another window. Time stands still in between.
 #include "Robot.hpp"
+#include "Control.hpp"
 #include "Host.hpp"
 #include "Keys.hpp"
+#include "../engine/Export.hpp"
+#include "../engine/Setting.hpp"
+#include "../engine/Setting.hpp"
 #include "../ui/Shell.hpp"
 #include "../../src/core/GestureLog.hpp"
 #include "../../src/core/Instrument.hpp"
@@ -74,8 +90,16 @@
 #include <history.hpp>
 #include <midi.hpp>
 #include <patch.hpp>
+#ifdef _WIN32
 #include <windows.h>
 #include <psapi.h>
+#elif defined __APPLE__
+#include <mach/mach_init.h>
+#include <mach/task.h>
+#include <mach/task_info.h>
+#else
+#include <unistd.h>
+#endif
 #include <fstream>
 #include <functional>
 #include <sstream>
@@ -86,6 +110,23 @@ using push::PushEvent;
 namespace robot {
 Mouse mouse;
 namespace {
+#ifndef _WIN32
+/// What the process holds for itself, in bytes.
+double held() {
+#ifdef __APPLE__
+	task_vm_info_data_t v{};
+	mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+	return task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&v), &n) == KERN_SUCCESS ? double(v.phys_footprint) : 0.0;
+#else
+	long all = 0, in = 0, shared = 0;
+	if (FILE* f = std::fopen("/proc/self/statm", "r")) {
+		if (std::fscanf(f, "%ld %ld %ld", &all, &in, &shared) != 3) in = shared = 0;
+		std::fclose(f);
+	}
+	return double(in - shared) * double(sysconf(_SC_PAGESIZE));
+#endif
+}
+#endif
 
 /// What the commands say: printed, or the answer of the door.
 std::string* answer = nullptr;
@@ -248,6 +289,38 @@ void differ(json_t* a, json_t* b, const std::string& p, std::vector<std::string>
 	out.push_back(p + " " + x + " > " + y);
 }
 
+/// A WAV of the recorder: its length in seconds, its highest sample.
+struct Wav { double seconds = 0.0, peak = 0.0; };
+Wav wavOf(const std::string& path) {
+	Wav r;
+	FILE* f = std::fopen(path.c_str(), "rb");
+	if (!f) return r;
+	uint8_t h[44] = {};
+	uint32_t rate = 0, bytes = 0;
+	if (std::fread(h, 1, 44, f) == 44) {
+		std::memcpy(&rate, h + 24, 4), std::memcpy(&bytes, h + 40, 4);
+		const int one = h[34] / 8;
+		std::vector<uint8_t> b(size_t(one) * 2 * 4096);
+		for (size_t n; one > 2 && (n = std::fread(b.data(), one, 8192, f)) > 0;)
+			for (size_t k = 0; k < n; k++) {
+				const uint8_t* p = &b[k * one];
+				float v = 0.f;
+				if (one == 4) std::memcpy(&v, p, 4);
+				else v = float(int32_t(uint32_t(p[0]) << 8 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 24) / 2147483648.0);
+				r.peak = std::max(r.peak, double(std::fabs(v)));
+			}
+		if (rate && one) r.seconds = double(bytes) / (2.0 * one * rate);
+	}
+	std::fclose(f);
+	return r;
+}
+
+std::string controlLine(int n) {
+	if (n < 0 || n >= int(control::maps().size())) return "";
+	const control::View v = control::view(n);
+	return v.control + " > " + v.target + " (" + control::wayName(control::maps()[n].way) + ")" + (v.there ? "" : " absent");
+}
+
 struct Player {
 	host::Host& h = host::get();
 	engine::Engine* e = APP->engine;
@@ -260,6 +333,7 @@ struct Player {
 	std::map<std::string, std::map<int64_t, json_t*>> kept;
 	std::map<int64_t, std::pair<std::string, Ear::M>> heard, before;  // the last "son", the one before it
 	std::string marks, rawName;
+	std::string refused;  // why the last export was not written
 
 	engine::Module* coreModule() { return h.core ? h.core->m : nullptr; }
 	VirtualPushHost* vp() { return dynamic_cast<VirtualPushHost*>(coreModule()); }
@@ -310,7 +384,11 @@ struct Player {
 		// the window goes off the screen: Rack reads the real mouse at every frame, so a cursor over it would show its tooltips
 		glfwSetWindowPos(APP->window->win, -20000, 0), APP->event->handleLeave();
 		reelPix.resize(size_t(reelW) * reelH * 4), reelBlocks = reelImages = 0;
+#ifdef _WIN32
 		reel = popen(string::f("ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r 30 -i - -vf vflip -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv444p \"%s\"", reelW, reelH, f.c_str()).c_str(), "wb");
+#else
+		reel = popen(string::f("ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba -s %dx%d -r 30 -i - -vf vflip -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv444p \"%s\"", reelW, reelH, f.c_str()).c_str(), "w");
+#endif
 		check(reel, "film ouvert");
 	}
 	void image() {
@@ -595,7 +673,8 @@ bool Player::command(std::string c, std::istringstream& in) {
 		if (way <= 0) send(f(false));
 		if (way == 0) play(30);
 	};
-	if (const push::Button b = buttonOf(c); b != push::Button::None) return both([&](bool d) { return PushEvent::buttonPress(b, d); }), true;
+	if (const push::Button b = c == "double" ? push::Button::None : buttonOf(c); b != push::Button::None) return both(  // (Double: the Push's; double WHERE: the mouse's)
+	    [&](bool d) { return PushEvent::buttonPress(b, d); }), true;
 	if (open && openOnly(c, in)) return true;
 	if (c == "attendre") { double v; in >> v; play(v); }
 	else if (c == "mesures") {
@@ -705,6 +784,50 @@ bool Player::command(std::string c, std::istringstream& in) {
 			const int at = 1 + int(json_integer_value(json_object_get(json_object_get(json_object_get(j, "data"), "editor"), "element")));
 			json_decref(j);
 			check(i && at == n, string::f("l'éditeur de %s sur %d (attendu %d)", slug.c_str(), at, n));
+		}
+		else if (k == "controle") {
+			std::istringstream q(w);
+			int n = 0;
+			q >> n;
+			std::string say;
+			std::getline(q >> std::ws, say);
+			const std::string now = controlLine(n - 1);
+			if (n <= 0) check(control::maps().empty(), string::f("aucun contrôle appris (%d)", int(control::maps().size())));
+			else check(!now.empty() && now.find(say) != std::string::npos, "contrôle " + std::to_string(n) + " « " + now + " » (attendu « " + say + " »)");
+		}
+		else if (k == "regle") {
+			std::istringstream q(w);
+			std::string slug, n;
+			float lo = 0.f, hi = 1.f, v = -1.f;
+			q >> slug >> n >> lo >> hi;
+			for (char& l : n) if (l == '_') l = ' ';
+			host::Item* i = item(slug);
+			if (Instrument* t = i ? dynamic_cast<Instrument*>(i->m) : nullptr)
+				for (const appeng::Setting& s : appeng::settingsOf(t))
+					if (s.name == n) { v = appeng::settingNow(t, s.how, s.key); break; }
+			check(v >= lo && v <= hi, string::f("%s %s à %.3f (attendu %g à %g)", slug.c_str(), n.c_str(), v, lo, hi));
+		}
+		else if (k == "export") {
+			const appeng::Export& x = appeng::Export::get();
+			if (w.rfind("refus", 0) == 0) {
+				const std::string say = string::trim(w.substr(5));
+				check(!refused.empty() && refused.find(say) != std::string::npos, "export refusé : « " + refused + " » (attendu « " + say + " »)");
+			}
+			else {
+				double lo = 0.0, hi = 0.0, db = -200.0; int n = 1;
+				std::istringstream q(w);
+				q >> lo >> hi >> n;
+				if (!(q >> db)) db = -200.0;
+				const Wav got = x.files.empty() ? Wav() : wavOf(x.files[0]);
+				const double top = 20.0 * std::log10(std::max(got.peak, 1e-9));
+				check(refused.empty() && got.seconds >= lo && got.seconds <= hi && int(x.files.size()) == n && top >= db,
+				      string::f("export : %.3f s, %d fichiers, crête %.1f dB (attendu %g à %g s, %d, %g dB)", got.seconds, int(x.files.size()), top, lo, hi, n, db));
+			}
+		}
+		else if (k == "audio") {  // "attendu audio 1 clics 96+192 in 0 loop 0 bpm 120 ch 1 | 2 ..."
+			for (const double from = system::getTime(); shell::arrangementAudio() == "…" && system::getTime() - from < 30.0;) APP->window->step(), play(10), system::sleep(0.004);  // a file is being read
+			const std::string now = shell::arrangementAudio();
+			check(now == w, "pistes audio « " + now + " » (attendu « " + w + " »)");
 		}
 		else if (k == "clavier") {
 			const std::string hears = keys::playing(), busy = keys::busy(), now = !hears.empty() ? hears : !busy.empty() ? "pris " + busy : "-";
@@ -898,6 +1021,35 @@ bool Player::command(std::string c, std::istringstream& in) {
 		for (host::Item& i : h.items) if (auto* s = appeng::slotOf(i.m)) tell("  %s %.1f", i.name.c_str(), s->load * 100.f);
 		tell("\n");
 	}
+	else if (c == "courbes") {  // no module plays between two play()
+		const std::string only = rest();
+		const host::Item* one = only.empty() ? nullptr : item(only);
+		if (!only.empty() && !one) return check(false, "pas de " + only), true;
+		for (host::Item& i : h.items) {
+			auto* inst = i.core ? nullptr : dynamic_cast<Instrument*>(i.m);
+			if (!inst || (one && one != &i)) continue;
+			int absent = 0, deaf = 0, late = 0;
+			std::string faults;
+			const std::vector<appeng::Setting> all = appeng::settingsOf(inst);
+			for (const appeng::Setting& s : all) {
+				const float was = appeng::settingRead(inst, s.how, s.key);
+				auto fault = [&](const char* what, float want, float got) { faults += string::f("\n      %s : %s (%s) how %d key %d, %d crans, de %.3f à %.3f : %.3f", what, s.name.c_str(), s.where.c_str(), s.how, int(s.key), s.steps, was, want, got); };
+				if (was < 0.f) { absent++, fault("absent", 0.f, was); continue; }
+				const float want = s.steps ? (was > 0.5f ? 0.f : 1.f) : was > 0.5f ? 0.25f : 0.75f, close = s.steps ? 0.4f / s.steps : 0.02f;
+				auto there = [&](float v) { return std::fabs(appeng::settingRead(inst, s.how, s.key) - v) <= close; };
+				appeng::settingWrite(inst, s.how, s.key, want);
+				if (!there(want)) {
+					const float got = appeng::settingRead(inst, s.how, s.key);
+					play(20);
+					there(want) ? (late++, fault("plus tard", want, got)) : (deaf++, fault("sourd", want, appeng::settingRead(inst, s.how, s.key)));
+				}
+				appeng::settingWrite(inst, s.how, s.key, was);
+				if (!there(was)) play(20);
+			}
+			tell("  %s : %d réglages, %d absents, %d sourds, %d plus tard%s\n", i.name.c_str(), int(all.size()), absent, deaf, late, faults.c_str());
+			play(40);
+		}
+	}
 	else if (c == "dessin") {
 		int n = 60; in >> n;
 		std::vector<double> ms;
@@ -910,7 +1062,11 @@ bool Player::command(std::string c, std::istringstream& in) {
 		std::sort(ms.begin(), ms.end());
 		if (!ms.empty()) tell("  dessin : %.1f ms l'image du milieu, %.1f ms à 95 %%\n", ms[ms.size() / 2], ms[size_t(ms.size() * 0.95)]);
 	}
+#ifdef _WIN32
 	else if (c == "memoire") { PROCESS_MEMORY_COUNTERS_EX p{}; K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&p), sizeof(p)); tell("  mémoire %.1f Mo\n", p.PrivateUsage / 1048576.0); }
+#else
+	else if (c == "memoire") tell("  mémoire %.1f Mo\n", held() / 1048576.0);
+#endif
 	else if (c == "xl") { int v; in >> v; if (!xl) midi::addDriver(-77, xl = new FakeXl); xl->plugged = v != 0; }
 	else if (c == "xlmsg") {
 		midi::Message m;
@@ -926,6 +1082,60 @@ bool Player::command(std::string c, std::istringstream& in) {
 		for (std::string b; in >> b;) m.bytes.push_back(uint8_t(std::strtoul(b.c_str(), nullptr, 16)));
 		if (clavier && clavier->state == 1) clavier->in.onMessage(m);
 		play(12);
+	}
+	else if (c == "audio") {  // audio FILE TRACK BAR: dropped there, from 1; track 0: a new one
+		std::string f;
+		int track = 0, bar = 1;
+		in >> f >> track >> bar;
+		shell::arrangementLay(system::getAbsolute(f), track - 1, bar - 1);
+		const double from = system::getTime();
+		do APP->window->step(), play(10), system::sleep(0.004);
+		while (shell::arrangementAudio() == "…" && system::getTime() - from < 30.0);
+		tell("  pistes audio : %s\n  message : %s\n", shell::arrangementAudio().c_str(), h.noticeText.c_str());
+	}
+	else if (c == "export") {
+		std::string f;
+		in >> f;
+		bool song = true, loop = false, machines = false;
+		int at[2] = {0, 0}, n = 0;
+		for (std::string w; in >> w;) {
+			if (w == "machines") machines = true;
+			else if (w == "boucle") loop = true;
+			else if (w == "prise") song = false;
+			else if (n < 2) at[n++] = std::atoi(w.c_str());
+		}
+		const int bar = song ? appeng::Arrangement::get().song.bar : appeng::Arrangement::get().take.s.bar;
+		const std::string dir = system::getDirectory(f);
+		refused = shell::exportStart(song, n == 2 ? (at[0] - 1) * bar : 0, n == 2 ? at[1] * bar : 0, loop, machines, dir.empty() ? "." : dir, system::getStem(f));
+		if (!refused.empty()) return tell("  export refusé : %s\n", refused.c_str()), true;
+		const double from = system::getTime();
+		while (shell::exporting()) {
+			if (system::getTime() - from > 900.0) shell::exportCancel();
+			APP->window->step(), system::sleep(0.004);
+		}
+		const appeng::Export& x = appeng::Export::get();
+		if (x.files.empty()) refused = x.said;
+		tell("  export : %s\n", x.said.c_str());
+		for (const std::string& p : x.files) {
+			const Wav got = wavOf(p);
+			tell("    %s : %.3f s, crête %.1f dB\n", system::getFilename(p).c_str(), got.seconds, 20.0 * std::log10(std::max(got.peak, 1e-9)));
+		}
+		tell("    écrit en %.1f s, %.1f fois plus vite que le jeu\n", x.seconds() / std::max(x.speed(), 1e-6), x.speed());
+		h.refresh(), play(30);
+	}
+	else if (c == "controle" || c == "controles") {
+		const std::string s = c == "controle" ? rest() : std::string();
+		if (s == "apprendre") control::learn(true);
+		else if (s == "fini") control::learn(false);
+		else if (s == "oublier") control::forget(-1);
+		else if (s == "relire") {
+			json_t* j = control::save();
+			control::forget(-1), control::load(j);
+			json_decref(j);
+		}
+		if (!s.empty()) play(60);
+		tell("  %s\n", control::says().c_str());
+		for (int n = 0; n < int(control::maps().size()); n++) tell("    %s = %s\n", controlLine(n).c_str(), control::view(n).value.c_str());
 	}
 	else if (c == "xletat") { const auto x = appcore::xl(coreModule()); tell("  xl : état %d, %s, mode %s, %d appris, envoyés %ld\n", int(x.state), x.model.c_str(), appcore::xlModeName(x.mode), x.learnt, xl ? xl->sent.load() : 0); }
 	else if (c == "param" || c == "valeur") {
@@ -1054,7 +1264,7 @@ std::string gesture(const PushEvent& e) {
 /// What only the application open has, or has otherwise.
 bool Player::openOnly(const std::string& c, std::istringstream& in) {
 	auto rest = [&] { std::string s; std::getline(in >> std::ws, s); return s; };
-	if (c == "rythme" || c == "wav" || c == "xl" || c == "xlmsg" || c == "clavier" || c == "midi" || c == "quitter") { check(false, c + " : pas par la porte"); return true; }
+	if (c == "rythme" || c == "wav" || c == "xl" || c == "xlmsg" || c == "clavier" || c == "midi" || c == "export" || c == "quitter") { check(false, c + " : pas par la porte"); return true; }
 	if (c == "neuve" || c == "ouvrir") {
 		const std::string f = rest();
 		h.autoSave(), h.keepCopy();

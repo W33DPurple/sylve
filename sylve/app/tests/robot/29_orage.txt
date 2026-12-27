@@ -1,0 +1,117 @@
+# ORAGE: who goes into it; an effect held, latched, set with the mouse; a transition drawn, undone, generated, played; what the
+# hand holds kept by the arrangement and played back, let go when it stops. Pictures: orage_1..3.png.
+depart
+accueil 0
+bulle 0
+ajouter Orage
+choisir Orage
+vue machine
+attendre 400
+
+dire who goes in: NO KICK, then everybody again
+photo tous
+clic "NO KICK"
+attendre 200
+attendu autre Orage tous
+message
+clic "ALL IN"
+attendre 200
+attendu pareil Orage tous
+capture ../robot/orage_1.png
+
+dire an effect: held it plays, let go it stops; a click latches it, another lets it go
+lecture 1
+mesures 1
+maintenir "LP" 700
+attendu regle Orage LP_held 0 0
+glisser "HP" 0 -40
+attendu regle Orage HP_held 0 0
+clic "LP"
+attendre 100
+attendu regle Orage LP_held 0.3 1
+clic "LP"
+attendre 100
+attendu regle Orage LP_held 0 0
+
+dire its menu: the settings, latched
+clic "REVERB" d
+attendre 200
+attendu vu Latched
+clic "Latched"
+attendre 100
+attendu regle Orage REVERB_held 0.3 1
+clic "REVERB"
+attendre 100
+attendu regle Orage REVERB_held 0 0
+
+dire a transition drawn: one drag, one Undo; GEN, PLAY
+clic "DRAW"
+attendre 300
+attendu vu CURVE FILTER
+clic "DRAW T3"
+attendre 200
+photo vide
+glisser "CURVE FILTER" 150 -14
+attendre 200
+attendu autre Orage vide
+touche Z 2
+attendre 200
+attendu pareil Orage vide sauf /data/lane
+glisser "CURVE FILTER" 150 -14
+glisser "CURVE TENSION" 120 -10
+double "CURVE TENSION"
+clic "DRAW GEN"
+attendre 300
+capture ../robot/orage_2.png
+# (GEN plays it by itself from the next bar while the clock runs; PLAY would stop it)
+mesures 1.5
+attendu regle Orage Transition_that_plays 0.1 0.3
+clic "DRAW PLAY"
+attendre 200
+attendu regle Orage Transition_that_plays 0 0
+mesures 5
+clic "DRAW"
+attendre 200
+attendu vu pas CURVE FILTER
+lecture 0
+
+dire what the hand holds is kept: LP from bar 2 to bar 4, played back, then stopped in the middle
+vue arr
+clic "WHAT I PLAY"
+attendre 100
+clic "Clear"
+attendre 100
+vue machine
+lecture 1
+barre 1
+clic "LP"
+barre 2
+clic "LP"
+barre 2
+lecture 0
+attendre 200
+vue arr
+clic "WHAT I PLAY"
+attendre 100
+capture ../robot/orage_3.png
+clic "Replay"
+barre 2
+attendu regle Orage LP_held 0.3 1
+barre 2
+attendu regle Orage LP_held 0 0
+clic "Stop"
+attendre 200
+attendu regle Orage LP_held 0 0
+# (the clock runs on: Replay waits for the next bar)
+clic "Replay"
+barre 3
+attendu regle Orage LP_held 0.3 1
+clic "Stop"
+attendre 300
+attendu regle Orage LP_held 0 0
+vue machine
+lecture 0
+
+dire every setting: written, read again, put back
+courbes Orage
+charge

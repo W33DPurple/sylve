@@ -125,9 +125,9 @@ inline const Recipe& recipe(int s) {
 		// HARDCORE
 		{0, {{P_TARGET, -7}, {P_CLIP, 5.f}, {P_MONOBASS, 4}, {P_GLUE_SCHP, 2}, {P_CEIL, -1.f}, {P_LIM_REC, 0}, {-1, 0}},
 		 {{P_EQ_G1, 7, 9}, {P_EQ_G3, 6, 8}, {P_EQ_G4, 6, 7}, {P_GLUE_PEAK, 0.5f, 0.65f}, {P_DRIVE, 12, 12}, {-1, 0, 0}}},
-		// GOA
+		// GOA ((lot 9) the high shelf +4 or +6 dB, up to +9 before: 5 dB more highs than the mix, 3 more than HI-TECH)
 		{3, {{P_TARGET, -10}, {P_CLIP, 1.f}, {P_MONOBASS, 4}, {P_EQ_HISHELF, 1}, {-1, 0}},
-		 {{P_EQ_G4, 7, 9}, {P_EQ_G3, 6, 7}, {P_WIDTH, 1.1f, 1.25f}, {P_GLUE_PEAK, 0.35f, 0.45f}, {P_DRIVE, 10, 11}, {-1, 0, 0}}},
+		 {{P_EQ_G4, 7, 8}, {P_EQ_G3, 6, 7}, {P_WIDTH, 1.1f, 1.25f}, {P_GLUE_PEAK, 0.35f, 0.45f}, {P_DRIVE, 10, 11}, {-1, 0, 0}}},
 		// FULL-ON
 		{3, {{P_TARGET, -9}, {P_CLIP, 1.5f}, {P_MONOBASS, 4}, {P_LIM_REC, 1}, {-1, 0}},
 		 {{P_EQ_G1, 6, 7}, {P_EQ_G4, 6, 8}, {P_WIDTH, 1.1f, 1.2f}, {P_GLUE_PEAK, 0.4f, 0.55f}, {P_DRIVE, 11, 12}, {-1, 0, 0}}},

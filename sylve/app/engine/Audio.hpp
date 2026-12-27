@@ -5,6 +5,7 @@
 #include <audio.hpp>
 #include <engine/Module.hpp>
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -23,6 +24,9 @@ struct AudioIo : rack::audio::Port {
 	std::atomic<float> volume{1.f};
 	/// The card fades to nothing and stays there (a session opened, the application closed) until quiet(false). UI thread.
 	void quiet(bool on);
+	/// Somebody else renders the engine (Export.hpp): the card plays silence and nothing here touches it. UI thread.
+	void hold(bool on);
+	bool held() const { return held_; }
 	/// The card's inputs into Core's channels: input `i` of the card -> channel, side (0 left, 1 right, 2 both); -1 none.
 	struct In { std::atomic<int> channel{-1}, side{2}; };
 	In in[8];
@@ -32,6 +36,8 @@ struct AudioIo : rack::audio::Port {
 	std::atomic<uint32_t> clips{0};             // samples cut at full scale
 	std::atomic<uint32_t> silentStops{0};       // the card stopped by itself
 	bool running() const { return streaming_.load(); }
+	/// Samples between what is heard and what is played with it, coming in: a block each way.
+	int roundTrip() { return 2 * getBlockSize(); }
 	/// Milliseconds: the card's buffer and the engine's two quanta.
 	float latencyMs();
 	bool automatic = false;  // the card was found by autoSelect(), not chosen: gone, another one takes its place
@@ -62,6 +68,8 @@ private:
 	int wantDriver_ = -1;
 	std::string wantName_;
 	std::atomic<bool> hush_{false};
+	std::mutex own_;     // of who renders: the card, the idle thread, or (hold) none of them
+	bool held_ = false;
 	std::vector<float> gain_;
 	float now_ = 0.f;  // the volume heard: it follows the fader in 5 ms, no steps
 	float fall_[2] = {};

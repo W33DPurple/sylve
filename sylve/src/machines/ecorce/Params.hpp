@@ -59,6 +59,12 @@ enum Param {
 	P_DEQ_FREQ, P_DEQ_THR, P_DEQ_DEPTH,
 	// (lot2012 console2) LIMIT 3/3: the circuit PUSH drives into the 2254.
 	P_DRV_TYPE,
+	// (lot 9) EQ 2/2: what the four bands work on (the whole, its middle, its
+	// sides). MATCH (Tone.hpp): how much of the correction towards the reference,
+	// then its nine bands (dB at 100 %), which the MATCH button writes: no page
+	// shows them, they are kept with the master.
+	P_EQ_MS, P_RM_AMT,
+	P_RM_B1, P_RM_B2, P_RM_B3, P_RM_B4, P_RM_B5, P_RM_B6, P_RM_B7, P_RM_B8, P_RM_B9,
 	P_COUNT
 };
 
@@ -138,6 +144,18 @@ inline const ParamDef& param(int id) {
 		{"Dynamic EQ threshold", "DynThr", -40.f, 0.f, -24.f, U_DBFS, nullptr},
 		{"Dynamic EQ depth (0 = out)", "DynDepth", 0.f, 9.f, 0.f, U_DB, nullptr},
 		{"Drive circuit into the limiter", "Circuit", 0.f, 5.f, 0.f, U_SWITCH, "clean|tube|tape|clip|iron|air"},
+		// (lot 9)
+		{"EQ on the whole, the middle or the sides", "EQ M/S", 0.f, 2.f, 0.f, U_SWITCH, "stereo|mid|sides"},
+		{"Match the tone of the reference", "RefMatch", 0.f, 1.f, 0.f, U_PCT, nullptr},
+		{"Match, sub (45 Hz)", "MatchSub", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 90 Hz", "Match90", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 180 Hz", "Match180", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 355 Hz", "Match355", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 710 Hz", "Match710", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 1.4 kHz", "Match1k4", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 2.8 kHz", "Match2k8", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 5.6 kHz", "Match5k6", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, air (11.2 kHz)", "MatchAir", -4.f, 4.f, 0.f, U_DB, nullptr},
 	};
 	return kTable[id >= 0 && id < P_COUNT ? id : 0];
 }
@@ -224,7 +242,13 @@ constexpr int kPresetCount = 8;
 /// INPUT lowered so they land as CLUB does (FIX2's measure on the real rack,
 /// about 1 dB over): STREAM, CHILL, DUB, LIVESAFE.
 constexpr const char* kFix5Names[4] = {"STREAM", "CHILL", "DUB", "LIVESAFE"};
-constexpr float kFix5Input[4] = {-2.f, -2.f, -3.f, -2.f};
+/// (lot 9) On the two racks of four machines below they still came out 0.4 to 4.6 dB over it, VINYL (0 before)
+/// 2.0 to 4.4: 1 to 3 dB lower. A master stored in a session keeps its own.
+constexpr float kFix5Input[4] = {-4.f, -5.f, -4.f, -4.f};
+/// (lot 9) PSY LOUD and the GENs made from it: INPUT +1 (+4 before). On two racks of four machines (HOUSE at
+/// -14.8 LUFS, FULL-ON at -16.4) its limiter held back 11 to 12 dB, 16 at the kicks, and it came out no louder
+/// than CLUB: the mix moved with the kick (1.8 dB) for nothing.
+constexpr float kPsyLoudInput = 1.f;
 inline const Preset& preset(int i) {
 	static const Preset kPresets[kPresetCount] = {
 		{"CLUB", {{P_EQ_LOSHELF, 1}, {P_EQ_F1, 2}, {P_EQ_G1, 6}, {P_EQ_HISHELF, 1}, {P_EQ_F4, 3}, {P_EQ_G4, 6},
@@ -235,12 +259,12 @@ inline const Preset& preset(int i) {
 		           {P_EQ_G4, 6}, {P_DRIVE, 7}, {P_LIM_LEVEL, 10}, {P_CEIL, -1.f}, {P_TARGET, -16}, {P_INPUT, kFix5Input[1]}, {-1, 0}}},
 		{"PSY LOUD", {{P_GLUE_PEAK, 0.45f}, {P_GLUE_MIX, 0.8f}, {P_EQ_LOSHELF, 1}, {P_EQ_F1, 2}, {P_EQ_G1, 6},
 		             {P_EQ_F2, 3}, {P_EQ_G2, 4}, {P_EQ_F3, 2}, {P_EQ_G3, 6}, {P_EQ_HISHELF, 1}, {P_EQ_F4, 5}, {P_EQ_G4, 7},
-		             {P_DRIVE, 12}, {P_INPUT, 4}, {P_LIM_LEVEL, 10}, {P_LIM_REC, 3}, {P_CEIL, -2.f}, {P_TARGET, -11}, {P_WIDTH, 1.1f},
+		             {P_DRIVE, 12}, {P_INPUT, kPsyLoudInput}, {P_LIM_LEVEL, 10}, {P_LIM_REC, 3}, {P_CEIL, -2.f}, {P_TARGET, -11}, {P_WIDTH, 1.1f},
 		             {P_MONOBASS, 4}, {P_GLUE_SCHP, 2}, {-1, 0}}},
 		{"DUB", {{P_CUT_HI, 8}, {P_EQ_LOSHELF, 1}, {P_EQ_F1, 3}, {P_EQ_G1, 7}, {P_GLUE_PEAK, 0.4f}, {P_DRIVE, 11}, {P_LIM_LEVEL, 10},
 		         {P_TARGET, -12}, {P_MONOBASS, 3}, {P_GLUE_SCHP, 2}, {P_INPUT, kFix5Input[2]}, {-1, 0}}},
 		{"VINYL", {{P_CUT_LO, 1}, {P_CUT_HI, 9}, {P_GLUE_PEAK, 0.3f}, {P_GLUE_EMPH, 0.5f}, {P_EQ_HISHELF, 1}, {P_EQ_F4, 4},
-		           {P_EQ_G4, 4}, {P_DRIVE, 6.5f}, {P_LIM_LEVEL, 8}, {P_CEIL, -2.f}, {P_TARGET, -16}, {P_WIDTH, 0.9f}, {P_MONOBASS, 5}, {-1, 0}}},
+		           {P_EQ_G4, 4}, {P_DRIVE, 6.5f}, {P_LIM_LEVEL, 8}, {P_CEIL, -2.f}, {P_TARGET, -16}, {P_WIDTH, 0.9f}, {P_MONOBASS, 5}, {P_INPUT, -3}, {-1, 0}}},
 		{"LIVESAFE", {{P_GLUE_PEAK, 0.3f}, {P_DRIVE, 8}, {P_LIM_LEVEL, 8}, {P_LIM_REC, 0}, {P_SAFE, 1}, {P_CEIL, -1.f},
 		              {P_TARGET, -14}, {P_INPUT, kFix5Input[3]}, {-1, 0}}},
 		{"BYPASS", {{P_CUT_IN, 0}, {P_GLUE_IN, 0}, {P_EQ_IN, 0}, {P_LIM_IN, 0}, {P_SAFE, 0}, {P_TARGET, -14}, {-1, 0}}},
@@ -265,7 +289,7 @@ inline bool factoryUpdate(const char* name, float* v) {
 	if (!std::strcmp(name, "CLUB"))
 		oldIn = 4.f, newIn = -2.f;
 	else if (!std::strcmp(name, "PSY LOUD"))
-		oldIn = 8.f, newIn = 4.f;
+		oldIn = 8.f, newIn = kPsyLoudInput;
 	else
 		return false;
 	if (v[P_CUT_LO] != 1.f)

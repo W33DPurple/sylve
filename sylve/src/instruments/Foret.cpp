@@ -550,6 +550,32 @@ struct Foret : Instrument {
 		scenes = static_cast<int>(sizeof(surface_.chain.link) / sizeof(surface_.chain.link[0]));
 		return core::chainAnyDue(surface_.chain);
 	}
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override {
+		namespace pd = pushforet::device;
+		if (t.ref >= 0 && t.ref < foret::kParams)
+			return t.ref;
+		const auto& e = surface_.engine;
+		if (t.ref >= pushforet::kLiveDose && t.ref < pushforet::kLiveDose + foret::kTracks)
+			return e.trackIns[t.ref - pushforet::kLiveDose].s.fx == core::IFX_NONE ? -1 : pd::kAutoExt + foret::XV_DOSE + t.ref - pushforet::kLiveDose;
+		const int x = t.ref - pushforet::kExtRef;
+		if (t.ref < pushforet::kExtRef || x >= foret::kModExt)
+			return -1;
+		int fx, k;
+		float lo, hi;
+		bool step;
+		if (x >= foret::XV_INS && x < foret::XV_BUS && !pd::autoInsRange(e.trackIns[(x - foret::XV_INS) / core::kInsertMain].s, (x - foret::XV_INS) % core::kInsertMain, k, lo, hi, step))
+			return -1;
+		if (x >= foret::XV_BUS && x < foret::XV_DOSEB && !(core::insertModAt(x - foret::XV_BUS, fx, k) && fx == e.ins.s.fx))
+			return -1;
+		if (x >= foret::XV_DOSEB) {
+			const int tr = x < foret::XV_INSB ? x - foret::XV_DOSEB : (x - foret::XV_INSB) / core::kInsertMain;
+			if (e.trackIns[tr].s.fx2 == core::IFX_NONE || (x >= foret::XV_INSB && surface_.insSlotMain(tr, 1, (x - foret::XV_INSB) % core::kInsertMain) < 0))
+				return -1;
+		}
+		return pd::kAutoExt + x;
+	}
+#endif
 	int autoTarget(int encoder) const override {
 		if (surface_.held || surface_.altHeld >= 0)
 			return -1;

@@ -188,6 +188,14 @@ struct Recolte : Instrument {
 		scenes = static_cast<int>(sizeof(surface_->sceneChain.link) / sizeof(surface_->sceneChain.link[0]));
 		return core::chainAnyDue(surface_->sceneChain);
 	}
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override {
+		int tr, n, fx, k;
+		if (t.ref >= 0 && t.ref < recolte::kParamCount)
+			return rackParam(t.ref);
+		return pushrecolte::isGrRef(t.ref) || surface_->insModParts(t.ref, tr, n, fx, k) ? pushrecolte::Surface::kAutoVirtual + t.ref : -1;
+	}
+#endif
 	int autoTarget(int encoder) const override {
 		// (r2) The inserts' main settings and the GRAINS record too, on a lane
 		// past every Rack param (as BRUME); the rest as before.

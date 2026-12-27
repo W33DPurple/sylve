@@ -65,6 +65,7 @@ struct Ecorce : Instrument {
 	std::atomic<int> askTool{-1};   // a pad of row 1 (pushecorce::Tool), kAskLearn = LEARN
 	static constexpr int kAskLearn = 100;  // (v2)
 	static constexpr int kAskDelta = 101, kAskDeltaOff = 102;  // (corr3) Shift + A/B; the panel hidden
+	std::atomic<bool> askRefOff{false};  // (lot 9) the panel that asked for the reference is hidden
 
 	std::atomic<bool> askUserSave{false};
 	int editorCountdown_ = 0;  // (2026-11-05) the editor of the panel, 30 times a second
@@ -142,6 +143,9 @@ struct Ecorce : Instrument {
 	push::PushColor pushColor() const override { return push::PushColor::Orange; }
 	push::ButtonColor slotColor() const override { return push::ButtonColor::Amber; }
 	float* tempCell(int t) override { return t >= PANEL_PARAM && t < PANEL_PARAM + ecorce::P_COUNT ? &surface_->set.v[t - PANEL_PARAM] : nullptr; }  // (corrjeu) TEMP
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override { return t.ref >= 0 && t.ref < ecorce::P_COUNT ? PANEL_PARAM + t.ref : -1; }
+#endif
 	int autoTarget(int encoder) const override { return surface_->encoderParam(encoder); }
 	// (corrmod) its settings are its Rack params: what moves one is said under the finger
 	const core::ModTable* refTable() const override { return &pushecorce::modTable(); }
@@ -383,6 +387,8 @@ struct Ecorce : Instrument {
 			s.toolDownAt(t);
 			s.toolDown[t] = false;  // a click is a tap
 		}
+		if (askRefOff.load(std::memory_order_relaxed) && askRefOff.exchange(false, std::memory_order_acq_rel))  // (lot 9)
+			s.refHear(false);
 		if (askUserSave.load(std::memory_order_relaxed) && askUserSave.exchange(false, std::memory_order_acq_rel) && !userBank_.saving()) {
 			userCapture();
 			userBank_.askSave();
@@ -428,7 +434,8 @@ struct Ecorce : Instrument {
 			r = inputs[IN_R_INPUT].isConnected() ? inputs[IN_R_INPUT].getVoltageSum() : l;
 		}
 		s.cvEnergy = inputs[ENERGY_INPUT].isConnected() ? math::clamp(inputs[ENERGY_INPUT].getVoltage() / 10.f, -1.f, 1.f) : 0.f;
-		s.mod.lfoNow = s.routeLfo.advance(args.sampleTime, transport().bpm.load(std::memory_order_relaxed));  // (2026-11-05) MOD
+		s.tempoNow = transport().bpm.load(std::memory_order_relaxed);  // (lot 9) the reference on the bar
+		s.mod.lfoNow = s.routeLfo.advance(args.sampleTime, s.tempoNow);  // (2026-11-05) MOD
 		s.process(l, r);
 		s.advance(args.sampleTime);
 		// (2026-11-05) The true peak over 0 dBTP: the upper row's button blinks red.
@@ -499,6 +506,8 @@ struct Ecorce : Instrument {
 		json_object_set_new(ed, "follow", json_boolean(surface_->editor.follow.load()));
 		json_object_set_new(ed, "tab", json_integer(surface_->editor.panelTab.load()));
 		json_object_set_new(root, "editor", ed);
+		if (!surface_->ref.path().empty())  // (lot 9) the reference: where its file is
+			json_object_set_new(root, "ref", json_string(surface_->ref.path().c_str()));
 		return root;
 	}
 	void dataFromJson(json_t* root) override {
@@ -524,6 +533,10 @@ struct Ecorce : Instrument {
 		json_t* ed = json_object_get(root, "editor");
 		surface_->editor.follow.store(ed && json_is_true(json_object_get(ed, "follow")));
 		surface_->editor.panelTab.store(ed ? core::editorTabSaved(json_integer_value(json_object_get(ed, "tab"))) : -1);
+		// (lot 9) The reference, read on its own thread; a file that is gone is said on the panel, and kept.
+		const char* refPath = json_string_value(json_object_get(root, "ref"));
+		if (surface_->ref.path() != (refPath ? refPath : ""))
+			surface_->ref.ask(refPath ? refPath : "");
 		readPanel();
 	}
 };

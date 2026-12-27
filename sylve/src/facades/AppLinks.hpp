@@ -2,6 +2,7 @@
 // (app LIENS) Between the page of the links (app/ui/Liens.cpp) and the panels
 // (facades/Editor.hpp): the source armed, what the marks of a control are.
 // UI thread only.
+#include <cstdint>
 #include <nanovg.h>
 
 namespace core { struct ModIn; }
@@ -23,6 +24,9 @@ struct AppLinks {
 	/// none), for the LEARN of the macros and of the XL; `turns` counts.
 	int turned = -1;
 	unsigned turns = 0;
+	/// A setting of the panel of machine `module` (its autoId) set with the mouse, `was` before, in its own units:
+	/// the arrangement keeps it (app/ui/Arrangement.cpp).
+	void (*touch)(int64_t module, int setting, float was) = nullptr;
 	static AppLinks& get() {
 		static AppLinks l;
 		return l;

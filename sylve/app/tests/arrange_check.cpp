@@ -14,12 +14,16 @@ static void check(bool ok, int line, const char* what) {
 
 /// Two machines, a mute, a tempo: patterns asked land on the bar line, a scene n asks pattern n of both.
 struct Fake : Port {
-	float pat[2] = {0, 0}, held[2] = {kNone, kNone}, mute = 0, bpm = 140;
+	float pat[2] = {0, 0}, held[2] = {kNone, kNone}, mute = 0, bpm = 140, knob = 0.5f;  // the knob: of machine 1, a sound a pattern
+	int writes = 0;
+	bool halted = false;
 	int scene = 0, sceneHeld = -1;
 	bool running = false, chain = false;
 	std::vector<int> asks;
-	float read(const PlayLane& l) override { return l.kind == PATTERN ? pat[l.id] : l.kind == SCENE ? float(scene) : l.kind == MUTE ? mute : bpm; }
-	void set(const PlayLane& l, float v) override { (l.kind == MUTE ? mute : bpm) = v; }
+	float read(const PlayLane& l) override { return l.kind == PATTERN ? pat[l.id] : l.kind == SCENE ? float(scene) : l.kind == MUTE ? mute : l.kind == CONTROL ? knob : bpm; }
+	void set(const PlayLane& l, float v) override { (l.kind == MUTE ? mute : l.kind == CONTROL ? knob : bpm) = v, writes += l.kind == CONTROL; }
+	float patternOf(const PlayLane& l) override { return pat[l.id]; }
+	void halt() override { halted = true; }
 	void askPattern(const PlayLane& l, float v, bool onBar) override { onBar && running ? held[l.id] = v : pat[l.id] = v; }
 	void askScene(int n, bool onBar) override {
 		for (int k = 0; k < 2; k++) onBar && running ? held[k] = float(n) : pat[k] = float(n);
@@ -30,7 +34,7 @@ struct Fake : Port {
 	void plays(bool) override {}
 	void run() override { running = true; }
 	bool bar() {
-		for (int k = 0; k < 2; k++) if (held[k] != kNone) pat[k] = held[k], held[k] = kNone;
+		for (int k = 0; k < 2; k++) if (held[k] != kNone) knob = k && held[k] != pat[k] ? 0.9f : knob, pat[k] = held[k], held[k] = kNone;
 		if (sceneHeld < 0) return false;
 		scene = sceneHeld, sceneHeld = -1;
 		return true;
@@ -45,7 +49,7 @@ struct Bench {
 	void load(const Song& s) {
 		lanes.reset(new PlayLane[s.lanes.size() + 1]);
 		p.count = 0, p.lanes = &lanes;
-		for (const Lane& l : s.lanes) lanes[p.count].kind = l.kind, lanes[p.count].id = l.id, lanes[p.count++].ev = l.ev;
+		for (const Lane& l : s.lanes) lanes[p.count].kind = l.kind, lanes[p.count].id = l.id, lanes[p.count].key = l.key, lanes[p.count].lines = true, lanes[p.count++].ev = l.ev;
 		p.len = s.len, p.loop = s.loop, p.loopA = s.loopA, p.loopB = s.loopB;
 	}
 	void start() { f.running = true, tick = -1, take.run(0, 0, 96); }
@@ -125,6 +129,79 @@ int main() {
 					if (l.ev[i].t <= l.ev[i - 1].t || l.ev[i].v == l.ev[i - 1].v) { OK(!"ordre"); k = 1 << 30; }
 		}
 		done++;
+	}
+	{  // lines: cut, moved, opened, closed, they say the same at every tick
+		Lane l;
+		l.kind = CONTROL, l.id = 1, l.key = 7;
+		l.ev = {{0, 0.2f, 0}, {96, 1.f, 50}, {192, 0.f, kHold}, {300, 0.4f, -70}, {500, 0.8f, kHold}, {600, kNone}};
+		OK(l.at(48) > 0.59f && l.at(48) < 0.61f && l.at(200) == 0.f && l.at(700) == kNone);
+		OK(fromText(toText(l.ev).c_str()) == l.ev && toText(l.ev) == "0:0.2~0,96:1~50,96:0,108:0.4~-70,200:0.8,100:-1");
+		float worst = 0.f;
+		auto near = [&](float a, float b) { worst = std::max(worst, std::fabs(a - b)); };
+		for (int a = 0; a < 640; a += 13)
+			for (int n : {1, 2, 50, 96, 311}) {
+				Lane q = l, c = l.bare(), o = l, w = l;
+				c.ev = l.read(a, a + n);
+				for (int t = 0; t < n; t++) near(c.at(t), l.at(a + t));
+				q.close(a, a + n), o.open(a, n);
+				w.write(a, a + n, {{0, 0.5f, 0}});
+				for (int t = 0; t < 800; t++) {
+					near(q.at(t), l.at(t < a ? t : t + n));
+					near(o.at(t), t < a ? l.at(t) : t < a + n ? kNone : l.at(t - n));
+					near(w.at(t), t >= a && t < a + n ? 0.5f : l.at(t));
+				}
+				for (const Lane* x : {&c, &q, &o, &w})
+					for (size_t i = 1; i < x->ev.size(); i++) if (x->ev[i].t <= x->ev[i - 1].t) OK(!"ordre");
+			}
+		OK(worst < 0.06f);  // a bent line cut: a few straight ones
+		std::printf("  lignes coupées : écart au pire %.3f\n", worst);
+	}
+	{  // a knob turned for ten seconds: a few points, within a half per cent
+		Lane l;
+		l.kind = CONTROL;
+		l.push(10, 0.3f);
+		for (int t = 100; t < 660; t++) l.push(t, 0.3f + 0.25f * float(std::sin((t - 100) * 0.011)));
+		l.push(900, 0.1f);
+		const Lane was = l;
+		l.smooth(100, 0.004f);
+		float worst = 0.f;
+		for (int t = 0; t < 1000; t++) worst = std::max(worst, std::fabs(l.at(t) - was.at(t)));
+		std::printf("  bouton tourné : %d valeurs, %d points, écart %.4f\n", int(was.ev.size()), int(l.ev.size()), worst);
+		OK(l.ev.size() < 40 && worst < 0.0045f && l.ev.front().bend == kHold && l.ev.back().bend == kHold);
+	}
+	{  // played: the line goes on between the ticks, a pattern's sound does not take the knob, a hand does
+		Song s;
+		s.len = 96 * 6;
+		s.lane(PATTERN, 1, "A").ev = {{0, 0}, {96 * 2, 3}};
+		Lane k;
+		k.kind = CONTROL, k.id = 1, k.key = 7;
+		s.lane(k).ev = {{0, 0.f, 0}, {96 * 4, 1.f, kHold}};
+		Bench b;
+		b.load(s), b.p.stops = true, b.p.play(0, false, b.f);
+		while (!b.f.running) b.p.idle(b.f);
+		b.start();
+		PlayLane& l = b.lane(CONTROL, 1);
+		float worst = 0.f;
+		while (b.tick < 96 * 3) {
+			b.step();
+			if (b.tick % 96 > 14 || b.tick < 96) worst = std::max(worst, std::fabs(b.f.knob - b.tick / 384.f));
+			b.p.glide(0.5, b.f), worst = std::max(worst, std::fabs(b.f.knob - (b.tick + 0.5f) / 384.f));
+		}
+		OK(worst < 1e-4f && !l.hand && b.f.pat[1] == 3);
+		b.f.knob = 0.1f, b.step();
+		OK(l.hand);
+		const int n = b.f.writes;
+		b.p.glide(0.7, b.f), b.step(), b.p.glide(0.7, b.f);
+		OK(b.f.writes == n && b.f.knob == 0.1f);
+		b.p.resume(b.f), OK(std::fabs(b.f.knob - valueAt(s.find(CONTROL, 1, 7)->ev, b.p.pos())) < 1e-4f);
+		b.step(), b.p.touched(1, 7, 0), b.p.glide(0.3, b.f), b.step();
+		OK(!l.hand);  // a finger that moves nothing
+		b.p.touched(1, 7, 0), b.f.knob += 0.0004f, b.p.glide(0.3, b.f);
+		OK(l.hand && b.p.says(l) == kNone);  // the least notch
+		b.p.resume(b.f), b.step();
+		OK(!l.hand && b.p.says(l) >= 0.f);
+		while (b.p.on()) b.step();
+		OK(b.f.halted && b.tick == 96 * 6 - 1);
 	}
 	Song first;
 	{  // played by hand, kept

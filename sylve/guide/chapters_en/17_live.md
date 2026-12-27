@@ -32,7 +32,31 @@ The screen: `> SET 05 in 1.3`, `REC 02:31`, `LINK 128.0 2p`, `FOLLOW 127.9`; Ses
 
 ## Recording
 
-Red pad (or Record on SETS): a dated WAV in `%LOCALAPPDATA%\Sylve\PushRack\recordings`; **STEMS** = one WAV per machine and per return, same length. A file is never overwritten.
+Red pad (or Record on SETS): a dated WAV in `%LOCALAPPDATA%\Sylve\PushRack\recordings`; **STEMS** = one WAV per machine and per return, same length. A file is never overwritten. The song of the ARRANGEMENT is written to a file faster than it plays: see “The song to a file” in “Play with the mouse”.
+
+## The arrangement and its curves
+
+In Sylve, key **A**. **WHAT I PLAY** keeps the last 20 minutes by itself: patterns, scenes, mutes, levels, macros, tempo, and **every knob you turn**, on the Push, the Launch Control XL or a panel. Each knob that moved has a line of its own under its machine; the small arrow beside the machine's name folds them. **Put into the song**, and you edit it in **SONG**.
+
+- **Add a curve**: right click a machine. The last knob you turned comes first, then the pages of its panel, then its level. In an empty song you get 8 bars to start with. Right click SCENES or TEMPO for a macro.
+- **Lines**: a click puts a point, a double click removes it, a drag moves it (on the grid chosen, Shift: anywhere). Alt + drag bends the line; right click for straight, slow then fast, fast then slow, or held.
+- **Steps**: drag from left to right and each step of the grid (1/4, 1/8, 1/16, 1/32) holds the value you draw; drag inside one step to change its height.
+- **Over a zone** (drag on empty space to choose it): Rise, Fall, The value now, Fewer points, and the same Copy, Paste and Repeat as the blocks. A block you move takes the curves of its machine with it.
+- **Where a curve says nothing**, the knob is left alone: the pattern plays with its own sound. "What I play" stops a curve by itself when another pattern brings its own value.
+- **The hand wins**: turn a knob whose curve plays and it is yours, "by hand", until **Take back**.
+- **Loops of the Push** (Record or Automation) stay as they are, but wait while a curve says something of the same knob. "Copy the Push loop here" writes the loop into the curve.
+
+## The audio tracks
+
+In the **SONG** of the arrangement, up to eight tracks of sound files among the machines. **+ Audio track**, or drop a WAV or an AIFF on the page: on an audio track it lands there, elsewhere it makes a track.
+
+- **It follows the tempo**, its pitch kept, even while the tempo is turned or drawn as a curve. Its own tempo is read in its name (`loop_128bpm.wav`), else found by ear; with none found, it plays as it is at the tempo of the song. Wrong by half, or not the right one: right click, **The file's tempo**, or say that the whole file lasts 4 bars. **Follow the tempo** off: it runs at its own speed from where it starts.
+- **Move** it by dragging: on the bars, with Shift on the grid chosen, to another audio track too. Ctrl copies. **Its ends** are pulled; past the end of the file it loops. **The two dots** at the top, when the mouse is on it, are the fades.
+- **Right click** a piece: cut it in two there, gain, loop, muted, another file in its place. Ctrl+E cuts at the white line. Copy, Paste, Repeat, Remove the bars and a zone dragged over several tracks take the sounds with the machines; a scene takes them too (Alt: the scene alone).
+- **Record** a guitar, a voice, another synth: press the red dot of the track, choose its input (**in 1**, or two for stereo), then **● Record**. It starts on the bar with the song, past its end if need be. **● End** stops on the next bar line, **Stop** at once. Several tracks at the same time if several dots are red. The delay of the card is taken out; still late or early: **What is recorded comes**, in the same menu.
+- **To hear yourself**: use the card's own monitoring, or **Hear it while its dot is red** (with a microphone, headphones: speakers would howl).
+- **Its channel** (**ch 3**) is one of the 16 of the mixer: level, sends, effects. By default the first one with nobody on it; on the channel of a machine, the two are heard together.
+- **The files**: what you record is in a folder beside the session, `<name> sounds`, and follows it with Save as. Before the first Save it is in `Audio tracks`, in the folder of the recordings. A file you drop stays where it is. When one is missing, its piece turns red and keeps its place: put the file back, or choose another one.
 
 ## What PANIC empties
 

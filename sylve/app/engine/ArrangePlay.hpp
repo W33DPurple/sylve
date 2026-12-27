@@ -7,6 +7,7 @@
 //                  pattern or a scene that starts on a bar line is asked in the
 //                  bar before ("on the bar"), the scene first, the patterns
 //                  after: a block of a machine wins over the scene's.
+//   glide()        between two ticks: the lines go on (a filter that opens, no steps).
 //   observe()      the same tick a little later, once everybody has answered:
 //                  a setting that is not where the arrangement left it was
 //                  touched. It stays the hand's until resume().
@@ -20,15 +21,22 @@ struct PlayLane {
 	Kind kind = SCENE;
 	int64_t id = -1;
 	int machine = -1;  // its place among the Plan's machines
+	int32_t key = -1;  // CONTROL: the setting (Lane)
+	uint8_t how = 0;
+	bool lines = false;  // some of it goes from one value to the next
 	std::vector<Ev> ev;
 	std::atomic<bool> hand{false};  // read by the screen
 	// the audio thread's
 	bool said = false;       // `expect` holds
 	float expect = 0.f;      // params: the value left there
+	float want = 0.f;        // params: the value asked
 	float before = kNone;    // params: what was there; Core may take a moment to answer
 	int fresh = 0;           // looks since then
 	float seen = kNone;      // SCENE, PATTERN: what played at the last look
 	float asked = kNone;     // SCENE, PATTERN: the last one asked
+	float under = kNone;     // CONTROL: the pattern its machine played at the last look
+	int grace = 0;           // CONTROL: looks during which what moves is that pattern's sound, not a hand
+	int finger = 0;          // CONTROL: looks during which a hand is known to turn it: the least move is the hand's
 	bool stepped() const { return kind == SCENE || kind == PATTERN; }
 };
 
@@ -42,16 +50,20 @@ struct Port {
 	virtual bool chains(const PlayLane& l) = 0;  // the machine goes from pattern to pattern by itself
 	virtual void plays(bool on) = 0;
 	virtual void run() = 0;                      // the clock
+	virtual void halt() {}                       // the clock, at the very end (`stops`)
+	virtual float patternOf(const PlayLane&) { return kNone; }  // CONTROL: of its machine
 };
 
 struct Player {
 	enum Mode { OFF, STARTING, ARMED, ON };
 	static constexpr int kLeadScene = 30, kLeadPattern = 18, kLeadFree = 3;  // ticks
+	static constexpr int kGrace = 12;  // looks: a pattern may slide to its sound
 
 	std::unique_ptr<PlayLane[]>* lanes = nullptr;
 	int count = 0;
 	int32_t len = 0, loopA = 0, loopB = 0;
 	bool loop = false;
+	bool stops = false;    // at the end the clock stops too (a file is written: Export.hpp)
 
 	Mode mode = OFF;
 	int32_t from = 0;      // where it starts
@@ -99,7 +111,11 @@ struct Player {
 	}
 	/// The lanes were replaced while it plays.
 	void fresh(Port& p) {
-		for (int i = 0; i < count; i++) lane(i).said = false, lane(i).asked = kNone, lane(i).seen = p.read(lane(i));
+		for (int i = 0; i < count; i++) {
+			PlayLane& l = lane(i);
+			l.said = false, l.asked = kNone, l.seen = p.read(l);
+			if (l.kind == CONTROL) l.under = p.patternOf(l);
+		}
 	}
 
 	/// The lanes were edited while it plays: what they say here, now.
@@ -129,10 +145,44 @@ struct Player {
 		else if (k > 20000) stop(p);  // the clock never came (an external one)
 	}
 	void apply(PlayLane& l, float v, Port& p) {
+		if (v == kNone && l.kind == CONTROL) l.said = false;  // from there it is anybody's
 		if (v == kNone || l.hand.load(std::memory_order_relaxed)) return;
 		l.before = p.read(l), l.fresh = 0;
 		p.set(l, v);
-		l.expect = v, l.said = true;
+		l.expect = l.want = v, l.said = true;
+		if (l.kind != CONTROL) return;
+		const float now = p.read(l);  // written at once: a list, a switch took the nearest place
+		if (now != kNone && !same(CONTROL, now, l.before)) l.expect = now;
+		else if (now != kNone && std::fabs(v - l.before) < 0.5f) l.expect = now;  // too small a step for it
+	}
+	/// A hand that turns it by as little as it likes; a lock of a step, an encoder at its end move nothing.
+	static bool turned(const PlayLane& l, float now) { return l.finger > 0 && l.said && now != kNone && std::fabs(now - l.expect) > 1e-6f; }
+	/// Along a line: unless what is there is no longer what was left there.
+	void follow(PlayLane& l, float v, Port& p) {
+		const float now = p.read(l);
+		if (turned(l, now) || (l.said && now != kNone && !same(l.kind, now, l.expect) && !same(l.kind, now, l.want) && !same(l.kind, now, l.before) && !(l.kind == CONTROL && l.grace > 0) && l.kind != TEMPO))
+			return l.hand.store(true, std::memory_order_relaxed), void(l.said = false);
+		apply(l, v, p);
+	}
+	/// The clock is `part` (0..1) of the way from the last tick to the next one.
+	void glide(double part, Port& p) {
+		if (mode != ON) return;
+		const double t = double(last - base) + std::min(0.98, std::max(0.0, part));
+		for (int i = 0; i < count; i++) {
+			PlayLane& l = lane(i);
+			float v;
+			if (l.lines && l.kind != TEMPO && !l.stepped() && l.said && slopeAt(l.ev, t, v)) follow(l, v, p);
+		}
+	}
+	/// What the curve of a setting says now, kNone: nothing, or the hand has it.
+	float says(const PlayLane& l) const {
+		if (l.kind != CONTROL || (mode != ON && mode != STARTING) || l.hand.load(std::memory_order_relaxed)) return kNone;
+		return valueAt(l.ev, pos());
+	}
+	/// A hand is on that setting: it is the hand's as soon as it moves, if a curve says something there.
+	void touched(int64_t id, int32_t key, uint8_t how) {
+		for (int i = 0; i < count; i++)
+			if (PlayLane& l = lane(i); l.kind == CONTROL && l.id == id && l.key == key && l.how == how && mode == ON && says(l) != kNone) l.finger = 4;
 	}
 	void scene(int32_t q, bool all, bool onBar, Port& p) {
 		for (int i = 0; i < count; i++) {
@@ -194,8 +244,9 @@ struct Player {
 			int32_t s = int32_t(t - base);
 			if (loop && loopB > loopA && s >= loopB && s - loopB < bar && loopWas < loopB) base += loopB - loopA, s -= loopB - loopA, all = true;
 			loopWas = s;
-			if (s >= len) {
+			if (s >= len - (stops ? 1 : 0)) {  // stopped a tick before: the bar that would follow does not start
 				ended = true;
+				if (stops) p.halt();
 				stop(p);
 				from = 0;
 				return;
@@ -203,8 +254,10 @@ struct Player {
 			for (int i = 0; i < count; i++) {
 				PlayLane& l = lane(i);
 				if (l.stepped()) continue;
+				float v;
 				if (all) apply(l, valueAt(l.ev, s), p);
 				else if (const Ev* e = eventAt(l.ev, s)) apply(l, e->v, p);
+				else if (l.lines && slopeAt(l.ev, s, v)) follow(l, v, p);
 			}
 			// what lands off the bar lines: the machine's own boundary
 			if (const int f = in + kLeadFree; f != bar && f % bar != 0) {
@@ -240,10 +293,19 @@ struct Player {
 		for (int i = 0; i < count; i++) {
 			PlayLane& l = lane(i);
 			const float v = p.read(l);
+			if (l.kind == CONTROL) {
+				if (const float n = p.patternOf(l); n != l.under) l.under = n, l.grace = kGrace;
+				else if (l.grace > 0) l.grace--;
+				if (sceneLanded) l.grace = kGrace;
+			}
+			if (l.finger > 0) {
+				if (!l.hand.load(std::memory_order_relaxed) && turned(l, v)) l.hand.store(true, std::memory_order_relaxed), l.said = false;
+				l.finger--;
+			}
 			if (!l.stepped()) {
-				if (!l.said || v == kNone || l.hand.load(std::memory_order_relaxed) || same(l.kind, v, l.expect)) continue;
+				if (!l.said || v == kNone || l.hand.load(std::memory_order_relaxed) || same(l.kind, v, l.expect) || same(l.kind, v, l.want)) continue;
 				if (l.fresh < 1 && same(l.kind, v, l.before)) { l.fresh++; continue; }
-				if (landed <= 2 && l.kind != LEVEL && l.kind != MACRO) p.set(l, l.expect);  // the scene's own mutes and tempo
+				if (l.kind == CONTROL ? l.grace > 0 : landed <= 2 && l.kind != LEVEL && l.kind != MACRO) p.set(l, l.expect);  // the scene's own mutes and tempo, the sound of a pattern
 				else l.hand.store(true, std::memory_order_relaxed), l.said = false;
 				continue;
 			}

@@ -1,0 +1,38 @@
+# The curves of the arrangement: every setting written and read again; a curve drawn step by step, one in points; what an
+# encoder of the Push does is kept as a curve. Pictures: courbes_1..3.png.
+depart
+accueil 0
+bulle 0
+dire each setting of each machine: written, read again, put back
+courbes
+dire an empty song: a tempo drawn step by step makes it eight bars
+vue arr
+clic "SONG"
+attendre 100
+clic "Steps"
+glisser "TEMPO line" 200 -12
+attendre 100
+capture ../robot/courbes_1.png
+dire points: two clicks, then Undo
+clic "Lines"
+clic "TEMPO line"
+attendre 100
+capture ../robot/courbes_2.png
+touche Z 2
+touche Z 2
+dire what an encoder does is kept as a curve
+clic "WHAT I PLAY"
+lecture 1
+mesures 1
+enc 1 8
+attendre 400
+enc 1 8
+attendre 400
+enc 1 -12
+mesures 2
+capture ../robot/courbes_3.png
+lecture 0
+attendre 100
+vue machine
+message
+charge

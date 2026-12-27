@@ -1,7 +1,9 @@
 // The engine's side of src/core/Quantum.hpp: the thread's slot, and the list of
 // the cells written from outside the engine (UI, workers).
 #include "../../src/core/Quantum.hpp"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
@@ -9,6 +11,7 @@
 
 namespace qt {
 
+#ifdef _WIN32
 // A constant: right even for a cell written before the constructor below.
 unsigned long gTlsIndex = kNoSlot;
 
@@ -27,6 +30,11 @@ struct Slot {
 // Before every other constructor of the program: the first slots are still free.
 Slot gSlot __attribute__((init_priority(101)));
 
+#else
+__thread Now* gNow = nullptr;
+
+namespace {
+#endif
 struct Posted {
 	std::mutex m;
 	std::vector<CellBase*> cells;
@@ -38,7 +46,11 @@ Posted& posted() {
 }
 }  // namespace
 
+#ifdef _WIN32
 void setNow(Now* n) { TlsSetValue(gTlsIndex, n); }
+#else
+void setNow(Now* n) { gNow = n; }
+#endif
 
 void postLive(CellBase* c) {
 	Posted& p = posted();

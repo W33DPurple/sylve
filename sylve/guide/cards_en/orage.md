@@ -25,6 +25,8 @@ Listen: the lows are gone, and everybody waits for them.
 Then: **TEN TO 0**. Count how long you dare to wait next time.
 
 ## Good to know
+- **NO KICK**: the effects take everything but the kick. Click a machine's name to leave it out too; **ALL IN** brings them all back.
+- **DRAW**: draw a transition with the mouse, one line a family. Double-click a line to erase it.
 - KILL LO, in the CUT family, is the most useful effect of all: remove the lows, wait, give them back.
 - One effect at a time. Two hide each other.
 - If the mix sounds strange, click **UNLATCH** first.

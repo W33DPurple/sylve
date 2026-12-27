@@ -1,0 +1,90 @@
+# ECORCE with the mouse: the graph (a drag of a handle = one UNDO, double click = out), the EQ on the sides, the masters on two
+# lines, the box of the reference. Pictures, to look at for a word cut: 28_ecorce/panneau.png, bandes.png, cotes.png.
+neuve
+accueil 0
+bulle 0
+gen Racine TECHNO 3
+gen Foret TECHNO 3
+ajouter Ecorce
+choisir Ecorce
+haut Ecorce
+attendre 500
+
+dire CLUB, then the first band to the top: one drag, one UNDO
+clic "A1"
+attendre 300
+attendu dit Band 1 : EQ 1  50 Hz  +2 dB
+attendu dit Low cut : Low cut  off
+photo club
+glisser "Band 1" 0 -400
+attendre 200
+attendu dit Band 1 : EQ 1  50 Hz  +12 dB
+attendu autre Ecorce club
+clic "UNDO"
+reel 300
+attendu dit Band 1 : EQ 1  50 Hz  +2 dB
+attendu pareil Ecorce club sauf /data/editor /pushFeel_-_>_{}
+
+dire sideways: the frequency, the gain kept
+glisser "Band 3" -700 0
+attendre 200
+attendu dit Band 3 : EQ 3  800 Hz  0 dB
+reel 350
+double "Band 1"
+reel 300
+attendu dit Band 1 : EQ 1  50 Hz  0 dB
+clic "UNDO"
+clic "UNDO"
+reel 300
+attendu dit Band 1 : EQ 1  50 Hz  +2 dB
+attendu dit Band 3 : EQ 3  5 kHz  0 dB
+
+dire the two cuts, the dynamic EQ
+glisser "Low cut" 900 0
+attendre 200
+attendu dit Low cut : Low cut  7.5 kHz
+reel 350
+double "Low cut"
+reel 300
+attendu dit Low cut : Low cut  off
+glisser "Dyn band" 0 300
+reel 300
+attendu dit Dyn band : Dynamic EQ  4 kHz  -9.0 dB at most
+clic "UNDO"
+reel 300
+attendu dit Dyn band : Dynamic EQ  4 kHz  off
+
+dire it plays: the two spectra, the reduction; a master of the second line
+lecture 1
+mesures 6
+capture ../robot/28_ecorce/panneau.png
+dessin 60
+clic "A6" maj
+attendre 300
+attendu dit Band 4 : EQ 4  12.5 kHz  -2 dB
+clic "A1" maj
+glisser "Band 1" 0 -60
+glisser "Band 4" 0 60
+mesures 2
+capture ../robot/28_ecorce/bandes.png
+
+dire the bands on the sides
+clic "Graph" d
+attendre 200
+clic "the sides"
+attendre 200
+mesures 1
+capture ../robot/28_ecorce/cotes.png
+onglet 4 2
+ecran
+attendu ecran sides
+
+dire the box of the reference, empty (it takes a file dropped on it, or a click: by hand)
+attendu vu Reference
+attendu vu pas Hear it
+son
+mesures 2
+son
+attendu son Foret -40 6
+message
+charge

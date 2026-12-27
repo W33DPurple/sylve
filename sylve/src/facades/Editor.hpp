@@ -887,6 +887,9 @@ struct EditorWidget : widget::OpaqueWidget {
 		if (!cfg.link)
 			return;
 		v = l.cell.clamp(v);
+#ifdef PUSHRACK_APP
+		touchSeen(l, v);
+#endif
 		switch (l.target) {
 			case T_TABLE: {
 				int st = lockStep();
@@ -1322,6 +1325,16 @@ struct EditorWidget : widget::OpaqueWidget {
 		AppLinks& a = AppLinks::get();
 		a.turned = cfg.mods && cfg.mods->valid(l.cell.mod) ? cfg.mods->t[l.cell.mod].autoId : -1;
 		a.turns++;
+		touchSeen(l, v);
+	}
+	/// (courbes) ... to `v` with the mouse, in any way: not a lock of a step.
+	void touchSeen(const Live& l, float v) const {
+		const AppLinks& a = AppLinks::get();
+		if (!a.touch || l.target != T_TABLE || v == l.value || lockStep() >= 0 || !cfg.mods || !cfg.mods->valid(l.cell.mod))
+			return;
+		auto* mw = const_cast<EditorWidget*>(this)->getAncestorOfType<app::ModuleWidget>();
+		if (mw && mw->module)
+			a.touch(mw->module->id, cfg.mods->t[l.cell.mod].autoId, l.value);
 	}
 #endif
 	void onDragMove(const DragMoveEvent& e) override {

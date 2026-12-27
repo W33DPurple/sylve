@@ -1,13 +1,25 @@
 // The page of the arrangement: what was played on a line of bars, a track a
-// machine. Two tabs: what is being played (the take, kept by itself) and the
-// piece (edited, saved). The data and the playback: app/engine/Arrangement.*.
+// machine, a line under it for each of its knobs that moves. Two tabs: what is
+// being played (the take, kept by itself) and the piece (edited, saved). The
+// data and the playback: app/engine/Arrangement.*. In the piece, audio tracks too:
+// files dropped, the card's inputs recorded (app/engine/AudioTracks.*).
 #include "Shell.hpp"
 #include "Kit.hpp"
 #include "../engine/Arrangement.hpp"
+#include "../engine/AudioTracks.hpp"
+#include "../engine/Setting.hpp"
 #include "../host/Host.hpp"
+#include "../../src/core/AllScenes.hpp"
+#include "../../src/core/AppSpot.hpp"
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/Session.hpp"
 #include "../../src/core/SongLink.hpp"
+#include "../../src/facades/AppLinks.hpp"
+#include <osdialog.h>
+#include <patch.hpp>
+#include <map>
+#include <set>
+#include <tuple>
 
 using namespace rack;
 using namespace kit;
@@ -20,27 +32,39 @@ static host::Host& H() { return host::get(); }
 static core::Transport& T() { return core::Registry::get().transport; }
 using Arr = appeng::Arrangement;
 static Arr& A() { return Arr::get(); }
+static appeng::AudioTracks& W() { return appeng::AudioTracks::get(); }
 static bool arrOpen = false;
 
 struct Track {
-	enum What { SCENES, TEMPO, MACRO, MACHINE } what = SCENES;
+	enum What { SCENES, TEMPO, MACRO, MACHINE, CURVE, AUDIO } what = SCENES;  // AUDIO: `id` is its number
 	int64_t id = -1;
 	std::string name;
 	NVGcolor color;
 	float h = 40.f;
 	Instrument* inst = nullptr;
+	// CURVE: of a setting of the machine, or of its level
+	arr::Kind kind = arr::CONTROL;
+	appeng::Setting set{};  // CONTROL: `name` is its name
+	std::string owner{};    // the machine's name
+	float lo = 0.f, hi = 1.f;
+	int curves = 0;        // MACHINE: under it
+	/// Its lane, with nothing in it.
+	Lane bare() const { return {main(), what == SCENES || what == TEMPO ? -1 : id, what == MACHINE ? name : owner, {}, set.key, set.how, what == CURVE && kind == arr::CONTROL ? name : ""}; }
+	bool lines() const { return what == CURVE || what == TEMPO || what == MACRO; }
 	bool has(const Lane& l) const {
-		return what == SCENES ? l.kind == arr::SCENE : what == TEMPO ? l.kind == arr::TEMPO : what == MACRO ? l.is(arr::MACRO, id) : l.kind >= arr::PATTERN && l.id == id;
+		if (what == CURVE) return l.is(kind, id, set.key, set.how);
+		return what == SCENES ? l.kind == arr::SCENE : what == TEMPO ? l.kind == arr::TEMPO : what == MACRO ? l.is(arr::MACRO, id) : what == AUDIO ? l.is(arr::AUDIO, id) : l.kind >= arr::PATTERN && l.kind != arr::AUDIO && l.id == id;
 	}
-	arr::Kind main() const { return what == SCENES ? arr::SCENE : what == TEMPO ? arr::TEMPO : what == MACRO ? arr::MACRO : arr::PATTERN; }
+	arr::Kind main() const { return what == SCENES ? arr::SCENE : what == TEMPO ? arr::TEMPO : what == MACRO ? arr::MACRO : what == CURVE ? kind : what == AUDIO ? arr::AUDIO : arr::PATTERN; }
 	bool blocks() const { return what == SCENES || what == MACHINE; }
-	bool same(const Track& b) const { return what == b.what && id == b.id; }
+	bool same(const Track& b) const { return what == b.what && id == b.id && (what != CURVE || (kind == b.kind && set.same(b.set.how, b.set.key))); }
 };
 
-struct ArrangePage : widget::OpaqueWidget {
+struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 	struct Zone { Rect r; Fn click; };
 	std::vector<Zone> zones;
 	std::vector<Track> tracks;
+	std::vector<std::pair<std::string, Rect>> words;  // where its buttons, its tracks ("TEMPO", "TEMPO line") are: the tests
 	NVGcontext* vg = nullptr;
 	Vec mouse{-1, -1};
 
@@ -58,7 +82,7 @@ struct ArrangePage : widget::OpaqueWidget {
 	int32_t selA = 0, selB = 0;
 	std::vector<Track> sel;
 
-	enum Drag { NONE, RULER, RECT, MOVE, STRETCH, OVERVIEW } drag = NONE;
+	enum Drag { NONE, RULER, RECT, MOVE, STRETCH, OVERVIEW, EDGE_A, EDGE_B, FADE_A, FADE_B, POINT, BEND, DRAW } drag = NONE;
 	bool moved = false;
 	Vec at, pressed;
 	double grabT = 0.0;  // what was under the mouse when it was pressed
@@ -66,6 +90,30 @@ struct ArrangePage : widget::OpaqueWidget {
 	int dragTrack = -1;
 	int32_t blockA = 0, blockB = 0;
 	float blockV = 0.f;
+
+	// the curves
+	bool drawing = false;      // the mouse writes a held value a step, not points and lines
+	int32_t grid = 6;          // of the steps and of the points: a sixteenth
+	std::set<int64_t> folded;  // machines whose curves are not shown
+	std::set<int64_t> levels;  // machines whose level has a line of its own
+	std::set<int64_t> macros;  // macros asked for
+	std::map<std::tuple<int64_t, int, int32_t>, appeng::Setting> names;
+	int namesAge = 0;
+	Track workT;               // the one under the mouse, and its lane while it is changed
+	Lane work;
+	int grab = -1;             // its event
+	bool added = false;
+	double addedAt = -1.0;
+	Vec off;
+	float bent = 0.f, drawnV = 0.f;
+	double drawnT = 0.0;
+	struct Near { int point = -1, seg = -1; bool line = false; } hit;  // `hit`: under the last right click
+
+	// the audio tracks
+	arr::AudioClip was, now;   // the piece under the mouse, before and as it is changed
+	int dragRow = -1;          // MOVE of a piece alone: the track it goes to
+	struct Drop { int track; int32_t t; std::vector<std::string> files; };
+	std::vector<Drop> drops;   // files being read, laid once they are
 
 	static constexpr float kNames = 128.f, kRuler = 82.f, kRows = 104.f, kUnder = 20.f;
 
@@ -88,22 +136,62 @@ struct ArrangePage : widget::OpaqueWidget {
 		tracks.push_back({Track::SCENES, -1, "SCENES", hex(kText), 30.f, nullptr});
 		for (Item& i : H().items) {
 			auto* inst = dynamic_cast<Instrument*>(i.m);
-			if (i.core ? !s.find(arr::LEVEL, i.id) : !inst || (inst->patterns.count.load() <= 0 && i.ch.level < 0)) continue;
-			tracks.push_back({Track::MACHINE, i.id, i.core ? "MASTER" : i.name, i.color, i.core ? 28.f : 42.f, i.core ? nullptr : inst});
+			bool said = false;
+			for (const Lane& l : s.lanes) said |= l.id == i.id && l.kind == arr::CONTROL;
+			if (i.core ? !edits() && !s.find(arr::LEVEL, i.id) : !inst || (inst->patterns.count.load() <= 0 && i.ch.level < 0 && !said)) continue;
+			const std::string name = i.core ? "MASTER" : i.name;
+			const size_t at = tracks.size();
+			tracks.push_back({Track::MACHINE, i.id, name, i.color, i.core ? 28.f : 42.f, i.core ? nullptr : inst});
+			int n = 0;
+			for (const Lane& l : s.lanes) {
+				if (l.id != i.id || (l.kind != arr::CONTROL && !(l.kind == arr::LEVEL && leveled(i.id)))) continue;
+				n++;
+				if (folded.count(i.id)) continue;
+				Track t{Track::CURVE, i.id, "Level", i.color, 46.f, i.core ? nullptr : inst};
+				t.kind = l.kind, t.owner = name;
+				if (l.kind == arr::CONTROL) {
+					t.set = named(inst, l.id, l.how, l.key);
+					t.name = t.set ? t.set.name : l.what;
+					if (!t.set) t.set.where = "not there now";
+					t.set.key = l.key, t.set.how = l.how;
+				}
+				tracks.push_back(t);
+			}
+			tracks[at].curves = n;
 		}
 		for (const Lane& l : s.lanes) {  // played by a machine that is no longer there
-			if (l.kind != arr::PATTERN || H().find(l.id)) continue;  // (SESSION is there, with nothing to show)
+			if ((l.kind != arr::PATTERN && l.kind != arr::CONTROL) || H().find(l.id)) continue;  // (SESSION is there, with nothing to show)
 			bool there = false;
 			for (const Track& t : tracks) there |= t.what == Track::MACHINE && t.id == l.id;
 			if (!there) tracks.push_back({Track::MACHINE, l.id, l.name + " (missing)", hex(kFaint), 42.f, nullptr});
 		}
-		tracks.push_back({Track::TEMPO, -1, "TEMPO", hex(kDim), 28.f, nullptr});
+		if (edits())
+			for (int k = 0; k < arr::kAudioTracks; k++)
+				if (const arr::AudioTrack& t = s.audio.tracks[k]; t.on) tracks.push_back({Track::AUDIO, k, t.name, nvgHSL(0.52f + 0.045f * k, 0.55f, 0.60f), 56.f, nullptr});
+		const float h = edits() ? 44.f : 28.f;
+		tracks.push_back({Track::TEMPO, -1, "TEMPO", hex(kDim), h, nullptr});
+		float lo = T().bpm.load(), hi = lo;
+		if (const Lane* l = s.find(arr::TEMPO, -1))
+			for (const arr::Ev& e : l->ev) if (e.v > 0.f) lo = std::min(lo, e.v), hi = std::max(hi, e.v);
+		tracks.back().lo = std::max(20.f, std::floor(lo - 10.f)), tracks.back().hi = std::ceil(hi + 10.f);
 		for (int k = 0; k < appcore::kMacros; k++) {
 			const Lane* l = s.find(arr::MACRO, k);
-			bool used = false;
+			bool used = macros.count(k);
 			if (l) for (const arr::Ev& e : l->ev) used |= e.v > 0.001f;
-			if (used) tracks.push_back({Track::MACRO, k, H().core ? appcore::macro(H().core->m, k).name : string::f("MACRO %d", k + 1), nvgHSL(0.05f + 0.012f * k, 0.80f, 0.60f), 28.f, nullptr});
+			if (used) tracks.push_back({Track::MACRO, k, H().core ? appcore::macro(H().core->m, k).name : string::f("MACRO %d", k + 1), nvgHSL(0.05f + 0.012f * k, 0.80f, 0.60f), h, nullptr});
 		}
+	}
+	/// Its level is drawn on a line of its own: asked for, or it does more than sit somewhere in the song.
+	bool leveled(int64_t id) const {
+		if (levels.count(id)) return true;
+		const Lane* l = edits() ? A().song.find(arr::LEVEL, id) : nullptr;
+		return l && l->ev.size() > 1;
+	}
+	/// Asked at each image: remembered for a second.
+	const appeng::Setting& named(Instrument* i, int64_t id, uint8_t how, int32_t key) {
+		auto it = names.find({id, how, key});
+		if (it == names.end()) it = names.emplace(std::make_tuple(id, int(how), key), appeng::settingOf(i, how, key)).first;
+		return it->second;
 	}
 	static std::string valueName(const Track& t, float v) {
 		if (v == arr::kStop) return "stop";
@@ -128,6 +216,10 @@ struct ArrangePage : widget::OpaqueWidget {
 	}
 	/// The block of track `k` at `t`. False: nothing there.
 	bool blockAt(int k, int32_t t, int32_t& a, int32_t& b, float& v) {
+		if (k >= 0 && tracks[k].what == Track::AUDIO) {
+			const arr::AudioClip* c = song().audio.at(int(tracks[k].id), t);
+			return c ? a = c->t, b = c->end(), v = 0.f, true : false;
+		}
 		if (k < 0 || !tracks[k].blocks()) return false;
 		const Lane* l = song().find(tracks[k].main(), tracks[k].id);
 		if (!l || t < 0 || t >= song().len) return false;
@@ -144,12 +236,602 @@ struct ArrangePage : widget::OpaqueWidget {
 		return [s = sel](const Lane& l) { for (const Track& t : s) if (t.has(l)) return true; return false; };
 	}
 	void select(int32_t a, int32_t b, std::vector<Track> t) { selOn = b > a && !t.empty(), selA = a, selB = b, sel = std::move(t); }
-	/// A scene takes the machines with it (Alt: the scene alone).
+	/// A scene takes the machines and the sounds with it (Alt: the scene alone).
 	std::vector<Track> withScene(int k) {
 		std::vector<Track> v{tracks[k]};
 		if (tracks[k].what == Track::SCENES && !mod(GLFW_MOD_ALT))
-			for (const Track& t : tracks) if (t.what == Track::MACHINE) v.push_back(t);
+			for (const Track& t : tracks) if (t.what == Track::MACHINE || t.what == Track::AUDIO) v.push_back(t);
 		return v;
+	}
+
+	// --- a curve
+	int32_t end() { return song().empty() ? 8 * int32_t(bar()) : song().ceilBar(song().len); }
+	const Lane* laneOf(const Track& t) {
+		if (drag >= POINT && workT.same(t)) return &work;
+		return song().find(t.main(), t.id, t.set.key, t.set.how);
+	}
+	Rect rowOf(int k) const {
+		const Rect r = lane();
+		float y = r.pos.y - down;
+		for (int i = 0; i < k; i++) y += tracks[i].h + 4.f;
+		return Rect(Vec(r.pos.x, y), Vec(r.size.x, tracks[k].h));
+	}
+	int rowOf(const Track& t) const {
+		for (size_t k = 0; k < tracks.size(); k++) if (tracks[k].same(t)) return int(k);
+		return -1;
+	}
+	static float yOf(const Track& t, Rect r, float v) { return r.pos.y + r.size.y - 6.f - math::clamp((v - t.lo) / (t.hi - t.lo), 0.f, 1.f) * (r.size.y - 12.f); }
+	static float vOf(const Track& t, Rect r, float y) {
+		float x = math::clamp((r.pos.y + r.size.y - 6.f - y) / (r.size.y - 12.f), 0.f, 1.f);
+		if (t.set.steps > 0) x = std::round(x * t.set.steps) / t.set.steps;
+		if (t.what == Track::TEMPO) return std::round((t.lo + x * (t.hi - t.lo)) * 10.f) / 10.f;
+		return x;
+	}
+	static std::string says(const Track& t, float v) {
+		if (v < 0.f) return "";
+		if (t.what == Track::TEMPO) return string::f("%.4g bpm", v);
+		if (t.what == Track::CURVE && t.kind == arr::CONTROL && t.inst) return appeng::settingSays(t.inst, t.set, v);
+		return string::f("%.0f %%", v * 100.f);
+	}
+	/// Its value now, kNone: not there.
+	static float nowOf(const Track& t) {
+		if (t.what == Track::TEMPO) return T().bpm.load();
+		if (t.what == Track::CURVE && t.kind == arr::CONTROL) return t.inst ? appeng::settingNow(t.inst, t.set.how, t.set.key) : arr::kNone;
+		if (!H().core) return arr::kNone;
+		if (t.what == Track::MACRO) return appcore::macro(H().core->m, int(t.id)).value;
+		const Item* i = H().find(t.id);
+		const int level = !i ? -1 : i->core ? appcore::coreParams().master : i->ch.level;
+		return level >= 0 ? H().core->m->params[level].getValue() : arr::kNone;
+	}
+	Near nearOf(int k, Vec p) {
+		Near n;
+		if (k < 0 || !tracks[k].lines()) return n;
+		const Track& t = tracks[k];
+		const Lane* l = laneOf(t);
+		if (!l) return n;
+		const Rect r = rowOf(k);
+		float best = 7.f;
+		for (size_t i = 0; i < l->ev.size(); i++) {
+			const arr::Ev& e = l->ev[i];
+			const float x = xOf(e.t);
+			if (x < p.x + 0.5f) n.seg = int(i);
+			if (e.v < 0.f || std::fabs(x - p.x) > 8.f) continue;
+			if (const float d = Vec(x, yOf(t, r, e.v)).minus(p).norm(); d < best) best = d, n.point = int(i);
+		}
+		const float v = l->at(tOf(p.x));
+		n.line = v >= 0.f && std::fabs(yOf(t, r, v) - p.y) < 7.f;
+		return n;
+	}
+	void begin(const Track& t) {
+		const Lane* l = song().find(t.main(), t.id, t.set.key, t.set.how);
+		work = l ? *l : t.bare(), workT = t, grab = -1, added = false;
+	}
+	int32_t onGrid(double t) { return math::clamp(mod(GLFW_MOD_SHIFT) ? int32_t(std::lround(t)) : int32_t(std::lround(t / grid)) * grid, 0, end()); }
+	/// A point of `work` there; its place.
+	int point(Rect r, Vec p) {
+		const int32_t t = onGrid(tOf(p.x));
+		const float v = vOf(workT, r, p.y);
+		auto& ev = work.ev;
+		auto it = std::lower_bound(ev.begin(), ev.end(), t, [](const arr::Ev& e, int32_t x) { return e.t < x; });
+		if (it != ev.end() && it->t == t) return it->v = v, int(it - ev.begin());
+		int8_t bend = workT.set.steps > 0 ? arr::kHold : 0;
+		if (it != ev.begin() && !bend) {
+			arr::Ev& was = *std::prev(it);
+			if (it == ev.end()) was.bend = was.bend == arr::kHold ? 0 : was.bend;  // the last one held: it goes there now
+			else if (was.v >= 0.f && was.bend == arr::kHold) bend = arr::kHold;    // a step cut in two
+		}
+		return int(ev.insert(it, {t, v, bend}) - ev.begin());
+	}
+	void start(Song& s) { if (s.empty()) s.bar = core::meter::ticksPerBar(), s.len = 8 * s.bar; }
+	void commit() {
+		edit([&](Song& s) {
+			start(s);
+			Lane& l = s.lane(work);
+			l.ev = work.ev, l.tidy();
+		});
+	}
+	/// The mouse on a curve of the song. False: it does something else there.
+	bool grabbed(int k, Vec p, bool in) {
+		if (drawing) {
+			if (in || mod(GLFW_MOD_ALT)) return false;
+			begin(tracks[k]), drag = DRAW, drawnT = tOf(p.x), drawnV = vOf(workT, rowOf(k), p.y);
+			return drawn(k, p), true;
+		}
+		const Near n = nearOf(k, p);
+		if (n.point < 0 && !n.line) return false;
+		begin(tracks[k]);
+		const auto& ev = work.ev;
+		if (mod(GLFW_MOD_ALT) && n.seg >= 0 && n.seg + 1 < int(ev.size()) && ev[n.seg].v >= 0.f && ev[n.seg + 1].v >= 0.f) {
+			grab = n.seg, drag = BEND, bent = ev[grab].bend == arr::kHold ? 0.f : ev[grab].bend;
+			return true;
+		}
+		added = n.point < 0, grab = added ? point(rowOf(k), p) : n.point;
+		off = Vec(xOf(work.ev[grab].t), yOf(workT, rowOf(k), work.ev[grab].v)).minus(p);
+		drag = POINT;
+		return true;
+	}
+	/// From where the mouse was to where it is: a value held on each step of the grid.
+	void drawn(int k, Vec p) {
+		const double most = end() - 1, t = std::max(0.0, std::min(tOf(p.x), most));
+		const float v = vOf(workT, rowOf(k), p.y);
+		const int a = int(std::max(0.0, std::min(drawnT, most)) / grid), b = int(t / grid);
+		for (int i = std::min(a, b); i <= std::max(a, b); i++) {
+			float x = a == b ? v : drawnV + (v - drawnV) * float(i - a) / float(b - a);
+			if (workT.set.steps > 0) x = std::round(x * workT.set.steps) / workT.set.steps;
+			if (i != a || a == b) work.write(i * grid, std::min(end(), (i + 1) * grid), {{0, x, arr::kHold}});
+		}
+		drawnT = t, drawnV = v;
+	}
+	void pulled() {
+		const int k = rowOf(workT);
+		if (k < 0) return;
+		const Rect r = rowOf(k);
+		if (drag == DRAW) return drawn(k, at);
+		auto& ev = work.ev;
+		if (grab < 0 || grab >= int(ev.size())) return;
+		arr::Ev& e = ev[grab];
+		if (drag == BEND) {
+			const float up = ev[grab + 1].v >= e.v ? 1.f : -1.f;
+			e.bend = int8_t(math::clamp(bent + (at.y - pressed.y) * up * 1.5f, -100.f, 100.f));
+			return;
+		}
+		const Vec p = at.plus(off);
+		e.v = vOf(workT, r, p.y);
+		if (!added && std::fabs(at.x - pressed.x) < 5.f) return;
+		const int32_t lo = grab > 0 ? ev[grab - 1].t + 1 : 0, hi = grab + 1 < int(ev.size()) ? ev[grab + 1].t - 1 : end();
+		if (hi >= lo) e.t = math::clamp(onGrid(tOf(p.x)), lo, hi);
+	}
+	void removePoint(const Track& t, int i) {
+		begin(t);
+		if (i < 0 || i >= int(work.ev.size())) return;
+		work.ev.erase(work.ev.begin() + i), commit();
+	}
+	void shape(const Track& t, int i, int8_t bend) {
+		begin(t);
+		if (i >= 0 && i < int(work.ev.size())) work.ev[i].bend = bend, commit();
+	}
+	void ramp(const Track& t, bool up) {
+		if (!need()) return;
+		edit([&](Song& s) {
+			start(s);
+			Lane& l = s.lane(t.bare());
+			float v = l.at(selA);
+			if (v < 0.f) v = nowOf(t);
+			const float to = up ? t.hi : t.lo;
+			if (v < 0.f || std::fabs(v - to) < 0.05f * (t.hi - t.lo)) v = up ? t.lo : t.hi;
+			l.write(selA, selB, {{0, v, 0}, {std::max(1, selB - selA - 1), to, arr::kHold}});
+		});
+	}
+	void fewer(const Track& t) {
+		if (!need()) return;
+		edit([&](Song& s) {
+			Lane& l = s.lane(t.bare());
+			Lane part;
+			for (int32_t k = 0; k < selB - selA; k += t.set.steps ? 1 : 2) part.push(k, l.at(selA + k));
+			if (t.set.steps) return;
+			part.smooth(0, 0.02f * (t.hi - t.lo));
+			if (!part.ev.empty()) l.write(selA, selB, part.ev);
+		});
+	}
+	/// What Record or Automation wrote on the Push for that setting, over the zone or the whole song.
+	void loopHere(const Track& t) {
+		auto g = std::make_unique<core::AutoLane>();
+		if (!t.inst || !t.inst->appLane(t.set.key, *g)) return say("The Push has no loop on this setting", true);
+		Lane one;
+		for (int32_t k = 0; k < g->length; k += t.set.steps ? 1 : 2) one.push(k, g->valueAt(k));
+		if (!t.set.steps) one.smooth(0, 0.004f);
+		const int32_t a = selOn ? selA : 0;
+		edit([&](Song& s) {
+			start(s);
+			const int32_t b = selOn ? selB : s.ceilBar(s.len);
+			std::vector<arr::Ev> in;
+			for (int32_t from = 0; from < b - a; from += g->length) {
+				for (const arr::Ev& e : one.ev) in.push_back({from + e.t, e.v, e.bend});
+				if (g->mode == core::AutoLane::Once) break;
+			}
+			s.lane(t.bare()).write(a, b, in);
+		});
+	}
+	void addCurve(const Lane& like, bool steps, float now) {
+		folded.erase(like.id);
+		if (like.kind == arr::LEVEL) levels.insert(like.id);
+		if (like.kind == arr::MACRO) macros.insert(like.id);
+		if (A().song.find(like.kind, like.id, like.key, like.how)) return;
+		edit([&](Song& s) {
+			start(s);
+			s.lane(like).ev = {{0, now >= 0.f ? now : 0.5f, steps ? arr::kHold : int8_t(0)}};
+		});
+	}
+	void addMenu(ui::Menu* m, const Track& q) {
+		m->addChild(createSubmenuItem("Add a curve", "", [this, q](ui::Menu* s) {
+			if (q.what != Track::MACHINE && q.what != Track::CURVE) {
+				if (H().core)
+					for (int k = 0; k < appcore::kMacros; k++) {
+						const appcore::Macro c = appcore::macro(H().core->m, k);
+						s->addChild(createMenuItem(c.name, string::f("%.0f %%", c.value * 100.f), [this, k, v = c.value] { addCurve(Lane{arr::MACRO, k, "", {}, -1, 0, ""}, false, v); }));
+					}
+				return;
+			}
+			const std::string owner = q.what == Track::MACHINE ? q.name : q.owner;
+			Instrument* inst = q.inst;
+			auto add = [=](ui::Menu* to, const appeng::Setting& c) {
+				const Lane like{arr::CONTROL, q.id, owner, {}, c.key, c.how, c.name};
+				const float now = appeng::settingNow(inst, c.how, c.key);
+				const bool there = A().song.find(arr::CONTROL, q.id, c.key, c.how);
+				to->addChild(createMenuItem(c.name, there ? CHECKMARK_STRING : appeng::settingSays(inst, c, now), [=] { addCurve(like, c.steps > 0, now); }));
+			};
+			if (inst) {
+				if (A().turned.module == q.id)
+					if (const appeng::Setting c = appeng::settingOf(inst, A().turned.how, A().turned.key)) {
+						s->addChild(createMenuLabel("The last one turned"));
+						add(s, c), s->addChild(new ui::MenuSeparator);
+					}
+				// a page of the panel a submenu; the pages of a sound, of a track together when there are many
+				struct Page { std::string top, name; std::vector<appeng::Setting> v; };
+				std::vector<Page> pages;
+				for (const appeng::Setting& c : appeng::settingsOf(inst)) {
+					size_t k = 0;
+					while (k < pages.size() && pages[k].name != c.where) k++;
+					if (k == pages.size()) pages.push_back({c.where.substr(0, c.where.find(" · ")), c.where, {}});
+					pages[k].v.push_back(c);
+				}
+				auto page = [=](ui::Menu* to, const Page& p) { to->addChild(createSubmenuItem(p.name, "", [=](ui::Menu* g) { for (const appeng::Setting& c : p.v) add(g, c); })); };
+				if (pages.size() <= 24) for (const Page& p : pages) page(s, p);
+				else {
+					std::vector<std::string> tops;
+					for (const Page& p : pages) if (std::find(tops.begin(), tops.end(), p.top) == tops.end()) tops.push_back(p.top);
+					for (const std::string& top : tops) {
+						std::vector<Page> in;
+						for (const Page& p : pages) if (p.top == top) in.push_back(p);
+						if (in.size() == 1) page(s, in[0]);
+						else s->addChild(createSubmenuItem(top, "", [=](ui::Menu* g) { for (const Page& p : in) page(g, p); }));
+					}
+				}
+				s->addChild(new ui::MenuSeparator);
+			}
+			Item* i = H().find(q.id);
+			if (const int level = !i ? -1 : i->core ? appcore::coreParams().master : i->ch.level; H().core && level >= 0) {
+				const float v = H().core->m->params[level].getValue();
+				s->addChild(createMenuItem("Level", string::f("%.0f %%", v * 100.f), [this, q, owner, v] { addCurve(Lane{arr::LEVEL, q.id, owner, {}, -1, 0, ""}, false, v); }));
+			}
+		}));
+	}
+	void curveMenu(ui::Menu* m, const Track q) {
+		const Lane* l = song().find(q.main(), q.id, q.set.key, q.set.how);
+		const int n = l ? int(l->ev.size()) : 0, p = hit.point, g = hit.seg;
+		if (p >= 0 && p < n) m->addChild(createMenuItem("Remove this point", says(q, l->ev[p].v), [=] { removePoint(q, p); }));
+		if (g >= 0 && g + 1 < n && l->ev[g].v >= 0.f && l->ev[g + 1].v >= 0.f) {
+			const int8_t now = l->ev[g].bend;
+			m->addChild(createSubmenuItem("To the next point", "", [=](ui::Menu* s) {
+				const struct { const char* name; int8_t bend; bool on; } ways[] = {{"Straight", 0, now == 0}, {"Slow, then fast", 45, now > 0}, {"Fast, then slow", -45, now < 0 && now != arr::kHold}, {"Held, then a jump", arr::kHold, now == arr::kHold}};
+				for (const auto& w : ways) s->addChild(createMenuItem(w.name, CHECKMARK(w.on), [=, bend = w.bend] { shape(q, g, bend); }));
+			}));
+		}
+		m->addChild(createMenuItem("Rise over the zone", "", [=] { ramp(q, true); }, !selOn));
+		m->addChild(createMenuItem("Fall over the zone", "", [=] { ramp(q, false); }, !selOn));
+		const float v = nowOf(q);
+		m->addChild(createMenuItem("The value now, held", says(q, v), [=] { edit([&](Song& s) { start(s), s.lane(q.bare()).write(selA, selB, {{0, v, arr::kHold}}); }); }, !selOn || v < 0.f));
+		m->addChild(createMenuItem("Fewer points", "", [=] { fewer(q); }, !selOn || !n));
+		if (q.what == Track::CURVE && q.kind == arr::CONTROL && q.inst) {
+			auto loop = std::make_unique<core::AutoLane>();
+			if (q.inst->appLane(q.set.key, *loop)) m->addChild(createMenuItem("Copy the Push loop here", string::f("%d ticks", int(loop->length)), [=] { loopHere(q); }));
+		}
+		m->addChild(createMenuItem(drawing ? "Points and lines" : "Draw step by step", "", [=] { drawing = !drawing; }));
+		if (n) m->addChild(createMenuItem("Remove this curve", "", [=] {
+			levels.erase(q.id);
+			if (q.what == Track::MACRO) macros.erase(q.id);
+			edit([&](Song& s) { s.lane(q.bare()).ev.clear(); });
+		}));
+	}
+
+	// --- the audio tracks
+	static bool file(const std::string& path) {
+		const std::string e = string::lowercase(system::getExtension(path));
+		return e == ".wav" || e == ".aif" || e == ".aiff";
+	}
+	static double tempoAt(const Song& s, int32_t t) {
+		const Lane* l = s.find(arr::TEMPO, -1);
+		const float v = l ? l->at(t) : 0.f;
+		return v > 1.f ? v : std::max(1.f, T().bpm.load());
+	}
+	/// How long the file is at that tempo: whole beats when it nearly is.
+	static int32_t ticksOf(const appeng::Sound& s, double bpm) {
+		const double b = s.seconds() * bpm / 60.0, whole = std::round(b);
+		return whole >= 1.0 && std::fabs(b - whole) < 0.06 ? int32_t(whole) * arr::kBeat : std::max(1, int32_t(std::ceil(b * arr::kBeat)));
+	}
+	/// The file's own tempo, `song` when it is not known. Found and not said by its name: twice or half as fast is the same to an ear.
+	static double tempoOf(const appeng::Sound& s, const std::string& f, double song) {
+		double b = s.bpm;
+		if (!(b > 0.0)) return song;
+		if (breakcut::bpmOfName(system::getStem(f).c_str()) > 0.f) return b;
+		while (b > song * 1.45) b /= 2.0;
+		while (b < song * 0.7) b *= 2.0;
+		return b;
+	}
+	/// The same sound under another tempo of its file: the bars it covers change, not what is heard of it.
+	static void retime(arr::AudioClip& c, double bpm) {
+		bpm = std::max(20.0, std::min(bpm, 999.0));
+		const double q = bpm / c.bpm;
+		auto x = [&](int32_t v) { return int32_t(std::lround(v * q)); };
+		c.in = x(c.in), c.loop = c.loop > 0 ? std::max(1, x(c.loop)) : 0, c.len = std::max(1, x(c.len)), c.fadeIn = std::min(c.len, x(c.fadeIn)), c.fadeOut = std::min(c.len - c.fadeIn, x(c.fadeOut));
+		c.bpm = bpm;
+	}
+	int newTrack(Song& s) {
+		start(s);
+		const int k = s.audio.add("");
+		engine::Module* core = H().core ? H().core->m : nullptr;
+		if (k < 0) return k;
+		const int c = s.audio.tracks[k].channel = W().freeChannel(s, core);
+		if (!appcore::channelFree(core, c)) return k;
+		const appcore::Channel ch = appcore::channelAt(c);  // as the last machine left it: at zero, or muted
+		if (core->params[ch.level].getValue() < 0.01f) APP->engine->setParamValue(core, ch.level, 0.7f);
+		if (core->params[ch.mute].getValue() > 0.5f) APP->engine->setParamValue(core, ch.mute, 0.f);
+		return k;
+	}
+	void addTrack() {
+		int k = -1;
+		edit([&](Song& s) { k = newTrack(s); });
+		if (k < 0) return say("There are eight audio tracks already", true);
+		look();
+		float y = 0.f;  // on the screen
+		for (const Track& t : tracks) {
+			y += t.h + 4.f;
+			if (t.what == Track::AUDIO && t.id == k) down = std::max(down, y - lane().size.y);
+		}
+		say(string::f("%s on channel %d of the mixer: drop a WAV on it, or press its red dot to record", A().song.audio.tracks[k].name.c_str(), A().song.audio.tracks[k].channel + 1));
+	}
+	/// Files, one after the other from `t` on; track -1: a new one.
+	void lay(int track, int32_t t, std::vector<std::string> files) {
+		files.erase(std::remove_if(files.begin(), files.end(), [](const std::string& f) { return !file(f); }), files.end());
+		if (files.empty()) return say("Not a WAV or AIFF file", true);
+		if (tab != Arr::SONG) tab = Arr::SONG, selOn = false, down = 0.f;
+		for (std::string& f : files) f = system::getAbsolute(f), W().sound(f);
+		say("Reading " + system::getFilename(files[0]) + "…");
+		drops.push_back({track, t, std::move(files)});
+	}
+	void laid() {
+		for (size_t k = 0; k < drops.size(); k++) {
+			bool reads = false;
+			for (const std::string& f : drops[k].files) reads |= W().sound(f)->state.load() == appeng::Sound::LOADING;
+			if (reads) continue;
+			const Drop d = drops[k];
+			drops.erase(drops.begin() + k);
+			std::string no, done;
+			std::vector<std::string> ok;
+			for (const std::string& f : d.files) {
+				const auto s = W().sound(f);
+				if (s->ready()) ok.push_back(f);
+				else no = system::getFilename(f) + ": " + s->why;
+			}
+			if (ok.empty()) return say(no, true);
+			Song& s = A().song;
+			A().keep();
+			start(s);
+			const int track = d.track >= 0 && s.audio.tracks[d.track].on ? d.track : newTrack(s);
+			if (track < 0) return A().changed(), say("There are eight audio tracks already", true);
+			int32_t t = d.t;
+			for (const std::string& f : ok) {
+				const auto q = W().sound(f);
+				arr::AudioClip c;
+				c.track = track, c.t = t, c.file = f, c.bpm = tempoOf(*q, f, tempoAt(s, t));
+				c.len = ticksOf(*q, c.bpm);
+				s.put(c), t = s.ceilBar(c.end());
+				done = string::f("%s: %s", system::getFilename(f).c_str(), q->bpm > 0.f ? string::f("%.4g bpm, it follows the song", c.bpm).c_str() : "no tempo found, it plays as it is at this one");
+			}
+			A().changed();
+			look();
+			say(no.empty() ? done : no, !no.empty());
+			return;
+		}
+	}
+	/// One piece changed: an Undo of its own.
+	void change(const arr::AudioClip& c, const std::function<void(arr::AudioClip&)>& f) {
+		edit([&](Song& s) {
+			auto& v = s.audio.clips;
+			auto it = std::find(v.begin(), v.end(), c);
+			if (it == v.end()) return;
+			v.erase(it);
+			arr::AudioClip q = c;
+			f(q), s.put(q);
+			if (selOn && selA == c.t && selB == c.end()) selA = q.t, selB = q.end();
+		});
+	}
+	/// As change(), but it does not eat into the piece that follows.
+	void retimed(const arr::AudioClip& c, double bpm, bool follow) {
+		change(c, [&](arr::AudioClip& q) {
+			retime(q, bpm), q.follow = follow;
+			for (const arr::AudioClip& o : A().song.audio.clips) if (o.track == q.track && o.t > c.t) q.len = std::min(q.len, o.t - q.t);
+			q.fadeIn = std::min(q.fadeIn, q.len), q.fadeOut = std::min(q.fadeOut, q.len - q.fadeIn);
+		});
+	}
+	void split(int32_t t) {
+		arr::AudioLanes& a = A().song.audio;
+		bool any = false;
+		for (const Track& q : sel) if (const arr::AudioClip* c = q.what == Track::AUDIO && edits() ? a.at(int(q.id), t) : nullptr) any |= c->t < t;
+		if (!any) return say("Click in a sound first: it is cut where the white line is", true);
+		A().keep();
+		for (const Track& q : sel) if (q.what == Track::AUDIO) a.split(int(q.id), t);
+		A().changed(), selOn = false;
+	}
+	/// The mouse on an end or a corner of a piece. False: on the piece itself, or beside.
+	bool grabbedPiece(int k, Vec p) {
+		const arr::AudioClip* c = song().audio.at(int(tracks[k].id), int32_t(std::max(0.0, tOf(p.x))));
+		if (!c) return false;
+		const float a = xOf(c->t), b = xOf(c->end());
+		if (b - a < 20.f) return false;
+		if (p.y < rowOf(k).pos.y + 14.f && b - a > 40.f && std::fabs(p.x - 5.f - xOf(c->t + c->fadeIn)) < 7.f) drag = FADE_A;
+		else if (p.y < rowOf(k).pos.y + 14.f && b - a > 40.f && std::fabs(p.x + 5.f - xOf(c->end() - c->fadeOut)) < 7.f) drag = FADE_B;
+		else if (p.x - a < 7.f) drag = EDGE_A;
+		else if (b - p.x < 7.f) drag = EDGE_B;
+		else return false;
+		was = now = *c;
+		select(c->t, c->end(), {tracks[k]});
+		return true;
+	}
+	void pulledPiece() {
+		const int32_t step = mod(GLFW_MOD_SHIFT) ? 1 : grid;
+		const double by = tOf(at.x) - grabT;
+		const int32_t t = std::max(0, int32_t(std::lround(((drag == EDGE_A ? was.t : was.end()) + by) / step)) * step);
+		arr::AudioClip& c = now;
+		c = was;
+		if (drag == EDGE_A) {
+			const int32_t x = math::clamp(t, c.loop > 0 ? 0 : std::max(0, c.t - c.in), c.end() - 3), less = x - c.t;
+			c.t = x, c.len -= less, c.in += less;
+			if (c.loop > 0) c.in = (c.in % c.loop + c.loop) % c.loop;
+		}
+		else if (drag == EDGE_B) {
+			c.len = std::max(3, t - c.t);
+			const auto s = W().sound(c.file);
+			if (const int32_t n = s->ready() ? ticksOf(*s, c.bpm) : 0; !c.loop && n > 0 && c.in + c.len > n) c.loop = n;  // past its end: it turns
+		}
+		else if (drag == FADE_A) c.fadeIn = math::clamp(c.fadeIn + int32_t(std::lround(by)), 0, c.len - c.fadeOut);
+		else c.fadeOut = math::clamp(c.fadeOut - int32_t(std::lround(by)), 0, c.len - c.fadeIn);
+		if (c.fadeIn < 2) c.fadeIn = 0;
+		if (c.fadeOut < 2) c.fadeOut = 0;
+		c.fadeIn = std::min(c.fadeIn, c.len), c.fadeOut = std::min(c.fadeOut, c.len - c.fadeIn);
+	}
+	/// One piece alone is moved: it may go to another audio track.
+	bool alone() const { return sel.size() == 1 && sel[0].what == Track::AUDIO; }
+	void movedPieces(int32_t to, bool keep) {
+		const int a = int(sel[0].id), b = dragRow >= 0 && dragRow < int(tracks.size()) && tracks[dragRow].what == Track::AUDIO ? int(tracks[dragRow].id) : a;
+		const int32_t n = selB - selA;
+		edit([&](Song& s) {
+			auto in = s.audio.copy(selA, selB, [&](int k) { return k == a; });
+			if (!keep) s.audio.erase(selA, selB, [&](int k) { return k == a; });
+			for (arr::AudioClip& c : in) c.t += to, c.track = b, s.put(c);
+		});
+		select(to, to + n, {b == a ? sel[0] : tracks[dragRow]});
+	}
+	void recordPressed() {
+		const auto r = W().recording();
+		if (r == appeng::AudioTracks::WAITING) return A().stop();
+		if (r == appeng::AudioTracks::ROLLING) return W().punchOut(), say("It stops on the next bar line. Stop: at once");
+		if (r != appeng::AudioTracks::NO) return;
+		if (exporting()) return;
+		int one = -1, n = 0;
+		for (int k = 0; k < arr::kAudioTracks; k++) if (A().song.audio.tracks[k].on) one = k, n++;
+		if (n == 1) W().armed = 1u << one;  // the only one there is
+		const std::string no = A().record(place, H().audio ? H().audio->getNumInputs() : 0, H().audio ? H().audio->roundTrip() : 0);
+		if (!no.empty()) return say(no, true);
+		follow = true;
+		say(T().running.load() ? "It records from the next bar line on" : "Recording");
+	}
+	void arm(int k) {
+		W().armed ^= 1u << k;
+		if (((W().armed >> k) & 1u) && (!H().audio || H().audio->getNumInputs() <= 0)) say("This sound card has no input: choose another one in SETTINGS", true);
+	}
+	void channelMenu(ui::Menu* m, int k) {
+		m->addChild(createMenuLabel("It goes to this channel of the mixer, over what is there"));
+		for (int c = 0; c < 16; c++) {
+			std::string who;
+			for (const Item& i : H().items) if (!i.core && i.ch.index == c) who += (who.empty() ? "" : ", ") + i.name;
+			for (int q = 0; q < arr::kAudioTracks; q++) if (const arr::AudioTrack& t = A().song.audio.tracks[q]; q != k && t.on && t.channel == c) who += (who.empty() ? "" : ", ") + t.name;
+			m->addChild(createMenuItem(string::f("Channel %d", c + 1) + (A().song.audio.tracks[k].channel == c ? "  " CHECKMARK_STRING : ""), who, [=] { edit([&](Song& s) { s.audio.tracks[k].channel = c; }); }));
+		}
+	}
+	void inputMenu(ui::Menu* m, int k) {
+		const int n = H().audio ? std::min(8, H().audio->getNumInputs()) : 0;
+		const arr::AudioTrack t = A().song.audio.tracks[k];
+		if (!n) m->addChild(createMenuLabel("This sound card has no input: choose another one in SETTINGS"));
+		auto set = [=](int in, bool two) { edit([&](Song& s) { s.audio.tracks[k].input = in, s.audio.tracks[k].stereo = two; }); };
+		for (int i = 0; i < n; i++) m->addChild(createMenuItem(string::f("Input %d", i + 1), CHECKMARK(t.input == i && !t.stereo), [=] { set(i, false); }));
+		for (int i = 0; i + 1 < n; i += 2) m->addChild(createMenuItem(string::f("Inputs %d and %d, stereo", i + 1, i + 2), CHECKMARK(t.input == i && t.stereo), [=] { set(i, true); }));
+		m->addChild(new ui::MenuSeparator);
+		m->addChild(createMenuItem("Hear it while its dot is red", CHECKMARK((W().hear >> k) & 1u), [k] { W().hear ^= 1u << k; }));
+		m->addChild(createSubmenuItem("What is recorded comes", string::f("%+.1f ms", 1000.0 * W().trim.load() / std::max(8000.f, APP->engine->getSampleRate())), [](ui::Menu* s) {
+			s->addChild(createMenuLabel("The card's own delay is taken out already. Still late: earlier"));
+			const float rate = std::max(8000.f, APP->engine->getSampleRate());
+			for (const float ms : {10.f, 1.f, -1.f, -10.f}) s->addChild(createMenuItem(string::f("%.0f ms %s", std::fabs(ms), ms > 0.f ? "earlier" : "later"), "", [=] { W().trim = math::clamp(W().trim.load() + int(std::lround(ms * 0.001f * rate)), -20000, 20000); }));
+			s->addChild(createMenuItem("As the card says", "", [] { W().trim = 0; }));
+		}));
+	}
+	static ui::TextField* fieldIn(ui::Menu* m, const std::string& now, std::function<void(std::string)> done) {
+		auto* f = new Field;
+		f->box.size = Vec(180, 28), f->text = now;
+		f->enter = [f, done = std::move(done)] {
+			const std::string s = string::trim(f->text);
+			if (auto* o = f->getAncestorOfType<ui::MenuOverlay>()) o->requestDelete();
+			if (!s.empty()) done(s);
+		};
+		m->addChild(f);
+		APP->event->setSelectedWidget(f), f->selectAll();
+		return f;
+	}
+	void gainMenu(ui::Menu* m, float now, std::function<void(float)> set) {
+		for (const float db : {12.f, 9.f, 6.f, 3.f, 0.f, -3.f, -6.f, -9.f, -12.f, -18.f, -24.f}) m->addChild(createMenuItem(string::f("%+.0f dB", db), CHECKMARK(std::fabs(now - db) < 0.05f), [=] { set(db); }));
+	}
+	static std::string askFile() {
+		osdialog_filters* f = osdialog_filters_parse("WAV or AIFF:wav,WAV,aif,aiff");
+		char* p = osdialog_file(OSDIALOG_OPEN, H().recordings().c_str(), nullptr, f);
+		osdialog_filters_free(f);
+		const std::string s = p ? p : "";
+		std::free(p);
+		return s;
+	}
+	void audioMenu(ui::Menu* m, const Track q, int32_t t) {
+		const int k = int(q.id);
+		const arr::AudioTrack track = A().song.audio.tracks[k];
+		if (const arr::AudioClip* p = t >= 0 ? A().song.audio.at(k, t) : nullptr) {
+			const arr::AudioClip c = *p;
+			const auto s = W().sound(c.file);
+			m->addChild(createMenuLabel(system::getFilename(c.file)));
+			const int32_t cutAt = math::clamp(int32_t(std::lround(double(t) / grid)) * grid, c.t, c.end());
+			m->addChild(createMenuItem("Cut it in two here", "Ctrl+E: at the white line", [=] { select(c.t, c.end(), {q}), split(cutAt); }, cutAt <= c.t || cutAt >= c.end()));
+			m->addChild(createMenuItem("Follow the tempo", CHECKMARK(c.follow), [=] {
+				if (c.follow) retimed(c, tempoAt(A().song, c.t), false);
+				else retimed(c, tempoOf(*s, c.file, c.bpm), true);
+			}));
+			if (c.follow)
+				m->addChild(createSubmenuItem("The file's tempo", string::f("%.5g bpm", c.bpm), [=](ui::Menu* g) {
+					g->addChild(createMenuLabel("Another one: type it, then Enter"));
+					fieldIn(g, string::f("%.5g", c.bpm), [=](std::string v) { if (const double b = std::atof(v.c_str()); b >= 20.0 && b <= 999.0) retimed(c, b, true); else say("A tempo from 20 to 999", true); });
+					if (s->bpm > 0.f) g->addChild(createMenuItem("As found in the file", string::f("%.5g", s->bpm), [=] { retimed(c, s->bpm, true); }));
+					g->addChild(createMenuItem("Twice as fast", string::f("%.5g", c.bpm * 2.0), [=] { retimed(c, c.bpm * 2.0, true); }));
+					g->addChild(createMenuItem("Half as fast", string::f("%.5g", c.bpm / 2.0), [=] { retimed(c, c.bpm / 2.0, true); }));
+					g->addChild(createMenuItem("The song's, here", string::f("%.5g", tempoAt(A().song, c.t)), [=] { retimed(c, tempoAt(A().song, c.t), true); }));
+					if (!s->ready()) return;
+					g->addChild(new ui::MenuSeparator);
+					g->addChild(createMenuLabel("The whole file lasts"));
+					for (const int n : {1, 2, 4, 8, 16, 32})
+						if (const double b = n * double(A().song.bar) / arr::kBeat * 60.0 / s->seconds(); b >= 40.0 && b <= 260.0) g->addChild(createMenuItem(string::f("%d bar%s", n, n > 1 ? "s" : ""), string::f("%.5g bpm", b), [=] { retimed(c, b, true); }));
+				}));
+			m->addChild(createMenuItem("Loop", CHECKMARK(c.loop > 0), [=] {
+				change(c, [&](arr::AudioClip& x) {
+					const int32_t n = s->ready() ? ticksOf(*s, c.bpm) : c.len;
+					if (!x.loop) return void(x.loop = n);
+					x.loop = 0, x.in = std::min(x.in, n - 1), x.len = std::min(x.len, n - x.in);
+				});
+			}));
+			m->addChild(createSubmenuItem("Gain", string::f("%+.0f dB", c.gain), [=](ui::Menu* g) { gainMenu(g, c.gain, [=](float v) { change(c, [&](arr::AudioClip& x) { x.gain = v; }); }); }));
+			m->addChild(createMenuItem("Muted", CHECKMARK(c.muted), [=] { change(c, [](arr::AudioClip& x) { x.muted = !x.muted; }); }));
+			if (c.fadeIn || c.fadeOut) m->addChild(createMenuItem("No fades", "", [=] { change(c, [](arr::AudioClip& x) { x.fadeIn = x.fadeOut = 0; }); }));
+			m->addChild(createMenuItem("Another file in its place…", "", [=] {
+				const std::string f = askFile();
+				if (!f.empty()) change(c, [&](arr::AudioClip& x) { x.file = system::getAbsolute(f); });
+			}));
+			m->addChild(new ui::MenuSeparator);
+		}
+		m->addChild(createMenuLabel(track.name));
+		m->addChild(createMenuItem("Put a file here…", "or drop it", [=] {
+			const std::string f = askFile();
+			if (!f.empty()) lay(k, t < 0 ? place : snap(t, false), {f});
+		}));
+		m->addChild(createSubmenuItem("Channel", string::f("%d", track.channel + 1), [=](ui::Menu* g) { channelMenu(g, k); }));
+		m->addChild(createSubmenuItem("Records", string::f("input %d", track.input + 1) + (track.stereo ? string::f(" and %d", track.input + 2) : ""), [=](ui::Menu* g) { inputMenu(g, k); }));
+		m->addChild(createSubmenuItem("Gain of the track", string::f("%+.0f dB", track.gain), [=](ui::Menu* g) { gainMenu(g, track.gain, [=](float v) { edit([&](Song& s) { s.audio.tracks[k].gain = v; }); }); }));
+		m->addChild(createSubmenuItem("Name", track.name, [=](ui::Menu* g) { fieldIn(g, track.name, [=](std::string v) {
+			size_t n = std::min<size_t>(v.size(), 40);
+			while (n < v.size() && n > 0 && (v[n] & 0xC0) == 0x80) n--;  // not in the middle of a letter
+			edit([&](Song& s) { s.audio.tracks[k].name = v.substr(0, n); });
+		}); }));
+		m->addChild(createMenuItem("Remove this track", "", [=] { W().armed &= ~(1u << k), selOn = false, edit([&](Song& s) { s.audio.remove(k); }); }));
+	}
+	void onPathDrop(const PathDropEvent& e) override {
+		e.consume(this);
+		if (exporting()) return;
+		const Rect r = lane();
+		const int k = edits() ? trackAt(e.pos.y) : -1;
+		lay(k >= 0 && tracks[k].what == Track::AUDIO ? int(tracks[k].id) : -1, e.pos.x >= r.pos.x && edits() ? snap(tOf(e.pos.x), false) : edits() ? place : 0, e.paths);
 	}
 
 	// --- what is asked
@@ -176,7 +858,10 @@ struct ArrangePage : widget::OpaqueWidget {
 		const arr::Clip c = t.copy(a, b, [](const Lane&) { return true; });
 		A().keep();
 		Song& s = A().song;
-		if (s.empty()) s = Song(), s.bar = t.bar;
+		if (s.empty()) {
+			Song none;
+			none.bar = t.bar, none.audio = s.audio, s = none;
+		}
 		const int32_t from = s.ceilBar(s.len);
 		s.append(c), A().changed();
 		tab = Arr::SONG, place = from, selOn = false, follow = false;
@@ -228,16 +913,21 @@ struct ArrangePage : widget::OpaqueWidget {
 			return;
 		}
 		m->addChild(createMenuItem("Cut", "Ctrl+X", [this] { cut(); }, !selOn));
-		m->addChild(createMenuItem("Paste here", "", [this, t] { paste(t); }, !clip));
+		const int32_t there = t < 0 ? place : k >= 0 && tracks[k].what == Track::AUDIO ? snap(t, false) : t;
+		m->addChild(createMenuItem("Paste here", "", [this, there] { paste(there); }, !clip));
 		m->addChild(createMenuItem("Repeat after itself", "Ctrl+D", [this] { twice(); }, !selOn));
 		m->addChild(createMenuItem("Remove", "Del", [this] { erase(); }, !selOn));
 		m->addChild(new ui::MenuSeparator);
 		m->addChild(createMenuItem("Remove these bars from every track", "", [this] { takeOut(); }, !selOn));
 		m->addChild(createMenuItem("Insert as many empty bars before", "", [this] { edit([&](Song& s) { s.insertTime(selA, selB - selA); }); }, !selOn));
 		m->addChild(createMenuItem("Loop over it", "", [this] { loopOn(selA, selB); }, !selOn));
-		if (!selOn || k < 0) return;
+		if (k < 0) return;
 		const Track q = tracks[k];
 		m->addChild(new ui::MenuSeparator);
+		if (q.what == Track::AUDIO) return audioMenu(m, q, t);
+		if (q.lines()) curveMenu(m, q);
+		if (q.id >= 0 || q.what == Track::SCENES || q.what == Track::TEMPO) addMenu(m, q);
+		if (!selOn || q.lines()) return;
 		if (q.what == Track::SCENES)
 			m->addChild(createSubmenuItem("Scene", "", [this, q](ui::Menu* s) {
 				for (int n = 0; n < session::kScenes; n++) s->addChild(createMenuItem(valueName(q, float(n)), "", [this, n] {
@@ -268,14 +958,6 @@ struct ArrangePage : widget::OpaqueWidget {
 					m->addChild(createMenuItem("The mixer's level now", string::f("%.0f %%", v * 100.f), [this, v] { paint(arr::LEVEL, v); }));
 				}
 		}
-		else if (q.what == Track::TEMPO) {
-			const float v = T().bpm.load();
-			m->addChild(createMenuItem("The tempo now", string::f("%.1f", v), [this, v] { paint(arr::TEMPO, v); }));
-		}
-		else if (H().core) {
-			const float v = appcore::macro(H().core->m, int(q.id)).value;
-			m->addChild(createMenuItem("The value now", string::f("%.0f %%", v * 100.f), [this, v] { paint(arr::MACRO, v); }));
-		}
 	}
 
 	// --- the mouse
@@ -287,7 +969,7 @@ struct ArrangePage : widget::OpaqueWidget {
 		if (e.getTarget() != this || e.action != GLFW_PRESS) return;
 		APP->event->setSelectedWidget(nullptr);
 		const bool leftB = e.button == GLFW_MOUSE_BUTTON_LEFT, rightB = e.button == GLFW_MOUSE_BUTTON_RIGHT;
-		at = pressed = e.pos, moved = false, drag = NONE;
+		at = pressed = e.pos, moved = false, drag = NONE, hit = Near();
 		if (leftB)
 			for (const Zone& z : zones)
 				if (z.r.contains(e.pos)) return Fn(z.click)();
@@ -295,7 +977,7 @@ struct ArrangePage : widget::OpaqueWidget {
 		const int k = trackAt(e.pos.y);
 		if (e.pos.x < r.pos.x) {  // a name: the whole track
 			if (k >= 0 && (leftB || rightB)) select(0, song().ceilBar(song().len), {tracks[k]});
-			if (rightB && k >= 0) menu(k, place);
+			if (rightB && k >= 0) menu(k, tracks[k].what == Track::AUDIO ? -1 : place);
 			return;
 		}
 		if (e.pos.x > r.pos.x + r.size.x) return;
@@ -312,12 +994,16 @@ struct ArrangePage : widget::OpaqueWidget {
 		}
 		const bool in = selOn && t >= selA && t < selB && k >= 0 && selected(tracks[k]);
 		const bool block = blockAt(k, int32_t(std::max(0.0, t)), blockA, blockB, blockV);
+		if (leftB && edits() && k >= 0 && tracks[k].lines() && grabbed(k, e.pos, in)) return;
+		if (leftB && k >= 0 && tracks[k].what == Track::AUDIO && grabbedPiece(k, e.pos)) return;
+		dragRow = k;
 		if (rightB) {
+			if (edits()) hit = nearOf(k, e.pos);
 			if (!in && k >= 0) block ? select(blockA, blockB, withScene(k)) : select(dragT, dragT + int32_t(bar()), {tracks[k]});
-			return menu(k, snap(t, false));
+			return menu(k, k >= 0 && tracks[k].what == Track::AUDIO ? int32_t(std::max(0.0, t)) : snap(t, false));
 		}
 		if (!leftB) return;
-		if (block && edits() && xOf(blockB) - e.pos.x < 7.f && xOf(blockB) - xOf(blockA) > 20.f) drag = STRETCH, dragTo = blockB;
+		if (block && edits() && tracks[k].what != Track::AUDIO && xOf(blockB) - e.pos.x < 7.f && xOf(blockB) - xOf(blockA) > 20.f) drag = STRETCH, dragTo = blockB;
 		else if (in || block) {
 			if (!in) select(blockA, blockB, withScene(k));
 			drag = edits() ? MOVE : RECT;
@@ -328,6 +1014,12 @@ struct ArrangePage : widget::OpaqueWidget {
 	}
 	void onDoubleClick(const DoubleClickEvent& e) override {
 		const Rect r = lane();
+		if (const int k = pressed.x >= r.pos.x ? trackAt(pressed.y) : -1; k >= 0 && edits() && tracks[k].lines()) {  // a point goes; not the one its first click has just put
+			const Near n = nearOf(k, pressed);
+			drag = NONE;
+			if (!drawing && n.point >= 0 && system::getTime() - addedAt > 0.8) removePoint(Track(tracks[k]), n.point);
+			return OpaqueWidget::onDoubleClick(e);
+		}
 		if (pressed.x >= r.pos.x && pressed.y >= kRuler && pressed.y < r.pos.y + r.size.y) put(song().floorBar(int32_t(std::max(0.0, tOf(pressed.x)))));
 		OpaqueWidget::onDoubleClick(e);
 	}
@@ -340,6 +1032,8 @@ struct ArrangePage : widget::OpaqueWidget {
 		if (drag == OVERVIEW) return slide(at.x);
 		if (at.x > r.pos.x + r.size.x - 12.f) left += bar() * 8.0 / ppb;  // at an edge: it scrolls
 		else if (at.x < r.pos.x + 12.f) left = std::max(0.0, left - bar() * 8.0 / ppb);
+		if (drag >= POINT) return pulled();
+		if (drag >= EDGE_A) return pulledPiece();
 		const double t = tOf(at.x);
 		if (drag == RULER || drag == RECT) {
 			const int32_t a = std::min(dragT, snap(t, false)), b = std::max(dragT, snap(t, false)) + (mod(GLFW_MOD_SHIFT) ? arr::kBeat : int32_t(bar()));
@@ -351,18 +1045,41 @@ struct ArrangePage : widget::OpaqueWidget {
 				if (i >= 0 && i < int(tracks.size()) && j >= 0) select(a, b, std::vector<Track>(tracks.begin() + std::min(i, j), tracks.begin() + std::max(i, j) + 1));
 			}
 		}
-		else if (drag == MOVE) dragTo = std::max(0, snap(selA + t - grabT, true));
+		else if (drag == MOVE) {
+			dragTo = std::max(0, snap(selA + t - grabT, true));
+			if (!alone()) return;
+			if (mod(GLFW_MOD_SHIFT)) dragTo = std::max(0, int32_t(std::lround((selA + t - grabT) / grid)) * grid);
+			if (const int j = trackAt(at.y); j >= 0 && tracks[j].what == Track::AUDIO) dragRow = j;
+		}
 		else if (drag == STRETCH) dragTo = std::max(blockA + (mod(GLFW_MOD_SHIFT) ? arr::kBeat : int32_t(bar())), snap(t, true));
 	}
 	void onDragEnd(const DragEndEvent& e) override {
 		const Drag d = drag;
 		drag = NONE;
 		if (d == NONE || d == OVERVIEW) return;
+		if (d >= POINT) {
+			if (moved || added || d == DRAW) commit();
+			addedAt = d == POINT && added && !moved ? system::getTime() : -1.0;
+			return;
+		}
+		if (d >= EDGE_A) {
+			if (!moved || now == was) return;
+			const arr::AudioClip to = now;
+			change(was, [&](arr::AudioClip& c) { c = to; });
+			return;
+		}
+		if (const int k = d == RECT && !moved && !selOn && edits() && !drawing ? trackAt(pressed.y) : -1; k >= 0 && tracks[k].lines()) {  // a click beside the line: a point there
+			begin(tracks[k]), point(rowOf(k), pressed), commit(), addedAt = system::getTime();
+			return;
+		}
 		if (!moved) {
 			if (d == RULER || (d == RECT && !selOn)) put(song().floorBar(dragT));
 			return;
 		}
 		if (d == RULER) loopOn(selA, selB);
+		else if (d == MOVE && alone()) {
+			if (dragTo != selA || dragRow != rowOf(sel[0]) || mod(GLFW_MOD_CONTROL)) movedPieces(dragTo, mod(GLFW_MOD_CONTROL));
+		}
 		else if (d == MOVE && (dragTo != selA || mod(GLFW_MOD_CONTROL))) {
 			const int32_t to = dragTo, n = selB - selA;
 			const bool keep = mod(GLFW_MOD_CONTROL);
@@ -417,10 +1134,20 @@ struct ArrangePage : widget::OpaqueWidget {
 		else if (is(GLFW_KEY_X, RACK_MOD_CTRL)) cut();
 		else if (is(GLFW_KEY_V, RACK_MOD_CTRL)) paste(place);
 		else if (is(GLFW_KEY_D, RACK_MOD_CTRL)) twice();
+		else if (is(GLFW_KEY_E, RACK_MOD_CTRL) && edits()) split(place);
 		else if (is(GLFW_KEY_A, RACK_MOD_CTRL)) select(0, song().ceilBar(song().len), tracks);
 		else if (is(GLFW_KEY_DELETE) || is(GLFW_KEY_BACKSPACE)) erase();
 		else return false;
 		return true;
+	}
+
+	bool spot(const char* word, Rect& out) override {
+		for (const auto& w : words)
+			if (w.first == word) {
+				const Vec a = getAbsoluteOffset(w.second.pos), b = getAbsoluteOffset(w.second.pos.plus(w.second.size));
+				return out = Rect(a, b.minus(a)), true;
+			}
+		return false;
 	}
 
 	// --- the picture
@@ -428,6 +1155,7 @@ struct ArrangePage : widget::OpaqueWidget {
 		kit::box(vg, r, lit ? tint : hex(over(r) && ok ? kHover : kRaised), 5.f);
 		text(vg, r.getCenter().x, r.getCenter().y + 0.5f, s, 13.f, lit ? hex(kGround) : hex(ok ? kText : kFaint), NVG_ALIGN_CENTER, lit, r.size.x - 8.f);
 		if (ok) zones.push_back({r, std::move(f)});
+		words.push_back({s, r});
 	}
 	void steps(const Lane& l, Rect r, NVGcolor c, float lo, float hi, bool fill) {
 		const double end = std::min<double>(song().len, tOf(r.pos.x + r.size.x));
@@ -449,6 +1177,71 @@ struct ArrangePage : widget::OpaqueWidget {
 		if (fill) nvgFillColor(vg, c), nvgFill(vg);
 		else nvgStrokeWidth(vg, 1.4f), nvgStrokeColor(vg, c), nvgStroke(vg);
 	}
+	void curve(const Track& t, Rect r) {
+		const Lane* l = laneOf(t);
+		const int k = mouse.x >= r.pos.x && drag == NONE ? trackAt(mouse.y) : -1;
+		const bool over = k >= 0 && tracks[k].same(t), mine = drag >= POINT && workT.same(t);
+		if (drawing && edits() && grid * ppb / bar() > 5.0)
+			for (double g = std::floor(left / grid) * grid; g < tOf(r.pos.x + r.size.x); g += grid) kit::box(vg, Rect(Vec(xOf(g), r.pos.y), Vec(1, r.size.y)), hex(kLine, 0.35f), 0.f);
+		if (!l || l->ev.empty()) {
+			if (edits()) text(vg, r.pos.x + 8, r.getCenter().y, drawing ? "Drag to draw it, step by step" : "Click to put a point", 11.5f, hex(kFaint));
+			return;
+		}
+		const auto& ev = l->ev;
+		const double end = std::min<double>(std::max(song().len, mine ? this->end() : 0), tOf(r.pos.x + r.size.x));
+		auto it = std::upper_bound(ev.begin(), ev.end(), int32_t(left), [](int32_t x, const arr::Ev& e) { return x < e.t; });
+		const size_t from = it == ev.begin() ? 0 : size_t(it - ev.begin()) - 1;
+		std::vector<Vec> run;
+		auto flush = [&] {
+			if (run.size() > 1) {
+				nvgBeginPath(vg), nvgMoveTo(vg, run[0].x, r.pos.y + r.size.y);
+				for (const Vec& p : run) nvgLineTo(vg, p.x, p.y);
+				nvgLineTo(vg, run.back().x, r.pos.y + r.size.y), nvgClosePath(vg);
+				nvgFillColor(vg, alpha(t.color, 0.16f)), nvgFill(vg);
+				nvgBeginPath(vg), nvgMoveTo(vg, run[0].x, run[0].y);
+				for (const Vec& p : run) nvgLineTo(vg, p.x, p.y);
+				nvgLineJoin(vg, NVG_ROUND), nvgStrokeWidth(vg, 1.6f), nvgStrokeColor(vg, t.color), nvgStroke(vg);
+			}
+			run.clear();
+		};
+		float px = -1e9f;
+		for (size_t i = from; i < ev.size() && ev[i].t <= end; i++) {
+			const bool last = i + 1 == ev.size();
+			const float a = xOf(ev[i].t), b = xOf(last ? end : std::min<double>(end, ev[i + 1].t));
+			if (b < px + 0.8f && !last) continue;  // many in a pixel: one
+			px = a;
+			if (ev[i].v < 0.f) { flush(); continue; }
+			run.push_back(Vec(a, yOf(t, r, ev[i].v)));
+			if (!last && arr::goes(ev[i], ev[i + 1]))
+				for (int q = 1, n = ev[i].bend ? 16 : 1; q <= n; q++) {
+					const double x = ev[i].t + double(ev[i + 1].t - ev[i].t) * q / n;
+					run.push_back(Vec(xOf(x), yOf(t, r, arr::between(ev[i], ev[i + 1], x))));
+				}
+			else run.push_back(Vec(std::max(b, a + 0.5f), run.back().y));
+		}
+		flush();
+		const Near n = over && edits() ? nearOf(k, mouse) : Near();
+		if (edits() && !drawing) {
+			float was = -1e9f;
+			for (size_t i = from; i < ev.size() && ev[i].t <= end; i++) {
+				const float x = xOf(ev[i].t);
+				const bool lit = mine ? int(i) == grab : int(i) == n.point;
+				if (ev[i].v < 0.f || (x < was + 6.f && !lit)) continue;
+				was = x;
+				dot(vg, Vec(x, yOf(t, r, ev[i].v)), lit ? 5.f : 3.2f, lit ? hex(kText) : t.color);
+			}
+		}
+		// its value, at the mouse
+		if (!over && !mine) return;
+		const Vec m = mine ? at : mouse;
+		const float v = mine && drag == POINT ? ev[std::min<size_t>(std::max(0, grab), ev.size() - 1)].v : l->at(std::max(0.0, tOf(m.x)));
+		if (v < 0.f || (!mine && tOf(m.x) > song().len)) return;
+		const std::string s = says(t, v);
+		const float w = textW(vg, s, 12.f, true) + 12.f, y = math::clamp(yOf(t, r, v) - 13.f, r.pos.y + 9.f, r.pos.y + r.size.y - 9.f);
+		const float x = std::min(m.x + 12.f, r.pos.x + r.size.x - w);
+		kit::box(vg, Rect(Vec(x, y - 8.f), Vec(w, 16.f)), hex(kGround, 0.85f), 4.f);
+		text(vg, x + 6.f, y, s, 12.f, hex(kText), NVG_ALIGN_LEFT, true);
+	}
 	/// Each stretch of the lane on the screen.
 	void spans(const Lane& l, const std::function<void(float, float, float)>& f) {
 		const Rect r = lane();
@@ -460,15 +1253,108 @@ struct ArrangePage : widget::OpaqueWidget {
 			f(xOf(it->t), xOf(n == l.ev.end() ? song().len : std::min(song().len, n->t)), it->v);
 		}
 	}
+	/// The sound of a piece between two places of the screen, as loud as it is heard.
+	void wave(const arr::AudioClip& c, const appeng::Sound& s, Rect r, float a, float b, NVGcolor color) {
+		constexpr float kStep = 2.f;
+		const int64_t n = int64_t(s.wave.size() / 2);
+		const double tick = 60.0 / (c.bpm * arr::kBeat) * s.rate / appeng::Sound::kWave, px = kStep * bar() / ppb;  // of the wave a tick; ticks a step
+		const float loud = s.scale * 32767.f * std::pow(10.f, (c.gain + song().audio.tracks[c.track].gain) / 20.f) / 127.f, mid = r.getCenter().y + 5.f, h = r.size.y / 2 - 8.f;
+		std::vector<Vec> up, low;
+		for (float x = a; x <= b; x += kStep) {
+			const double t = tOf(x), in = c.in + t - c.t;
+			float lo = 0.f, hi = 0.f;
+			const double from = (c.loop > 0 ? std::fmod(std::max(0.0, in), double(c.loop)) : in) * tick;
+			const int64_t i0 = int64_t(std::floor(from)), i1 = std::max(i0 + 1, int64_t(std::ceil(from + px * tick)));
+			for (int64_t i = std::max<int64_t>(0, i0), by = std::max<int64_t>(1, (i1 - i0) / 24); i < std::min(n, i1); i += by) lo = std::min(lo, float(s.wave[size_t(i) * 2])), hi = std::max(hi, float(s.wave[size_t(i) * 2 + 1]));
+			float g = loud;
+			if (c.fadeIn > 0) g *= std::sin(float(M_PI / 2) * math::clamp(float(t - c.t) / c.fadeIn, 0.f, 1.f));
+			if (c.fadeOut > 0) g *= std::sin(float(M_PI / 2) * math::clamp(float(c.end() - t) / c.fadeOut, 0.f, 1.f));
+			up.push_back(Vec(x, mid - std::max(0.6f, h * std::min(1.f, hi * g)))), low.push_back(Vec(x, mid + std::max(0.6f, h * std::min(1.f, -lo * g))));
+		}
+		if (up.size() < 2) return;
+		nvgBeginPath(vg), nvgMoveTo(vg, up[0].x, up[0].y);
+		for (const Vec& p : up) nvgLineTo(vg, p.x, p.y);
+		for (size_t k = low.size(); k-- > 0;) nvgLineTo(vg, low[k].x, low[k].y);
+		nvgClosePath(vg), nvgFillColor(vg, color), nvgFill(vg);
+	}
+	void piece(const Track& t, const arr::AudioClip& c, Rect r) {
+		const float a = xOf(c.t), b = xOf(c.end()), left = std::max(a, r.pos.x), right = std::min(b, r.pos.x + r.size.x);
+		if (right <= left) return;
+		const bool quiet = c.muted || song().audio.tracks[c.track].muted;
+		const std::string stem = system::getStem(c.file);
+		words.push_back({stem + " piece", Rect(Vec(left, r.pos.y), Vec(right - left, r.size.y))});
+		words.push_back({stem + " start", Rect(Vec(a, r.pos.y), Vec(6, r.size.y))}), words.push_back({stem + " end", Rect(Vec(b - 6, r.pos.y), Vec(6, r.size.y))});
+		const auto s = W().sound(c.file);
+		const int st = s->state.load(std::memory_order_acquire);
+		kit::box(vg, Rect(Vec(a + 0.5f, r.pos.y + 1), Vec(std::max(1.f, b - a - 1.f), r.size.y - 2)), st == appeng::Sound::MISSING ? hex(kRed, 0.18f) : alpha(t.color, quiet ? 0.10f : 0.26f), 3.f);
+		if (st == appeng::Sound::READY && right - left > 3.f) wave(c, *s, r, left, right, alpha(t.color, quiet ? 0.30f : 0.95f));
+		if (const float w = float(c.loop * ppb / bar()); c.loop > 0 && w > 6.f)  // where it comes round
+			for (float x = a + float((c.loop - c.in % c.loop) * ppb / bar()); x < right; x += w) if (x > left) kit::box(vg, Rect(Vec(x, r.pos.y + 1), Vec(1, r.size.y - 2)), hex(kGround, 0.9f), 0.f);
+		nvgBeginPath(vg);
+		if (c.fadeIn) nvgMoveTo(vg, a, r.pos.y + r.size.y - 2), nvgLineTo(vg, xOf(c.t + c.fadeIn), r.pos.y + 2);
+		if (c.fadeOut) nvgMoveTo(vg, xOf(c.end() - c.fadeOut), r.pos.y + 2), nvgLineTo(vg, b, r.pos.y + r.size.y - 2);
+		nvgStrokeWidth(vg, 1.2f), nvgStrokeColor(vg, hex(kText, 0.8f)), nvgStroke(vg);
+		if (right - left > 26.f) {
+			std::string say = stem;
+			if (st == appeng::Sound::MISSING) say += ": " + s->why;
+			else if (st == appeng::Sound::LOADING) say += ": reading…";
+			else {
+				say += c.follow ? string::f("  %.4g", c.bpm) : "  own speed";
+				if (std::fabs(c.gain) >= 0.05f) say += string::f("  %+.0f dB", c.gain);
+				if (quiet) say += "  muted";
+			}
+			text(vg, left + 6.f, r.pos.y + 9.f, say, 11.5f, st == appeng::Sound::MISSING ? hex(kRed) : hex(quiet ? kFaint : kText), NVG_ALIGN_LEFT, true, right - left - 10.f);
+		}
+		if (b - a <= 40.f || !(mouse.y >= r.pos.y && mouse.y < r.pos.y + r.size.y && mouse.x >= a && mouse.x < b) || (drag != NONE && drag < EDGE_A)) return;
+		dot(vg, Vec(xOf(c.t + c.fadeIn) + 5.f, r.pos.y + 6.f), 3.6f, hex(kText)), dot(vg, Vec(xOf(c.end() - c.fadeOut) - 5.f, r.pos.y + 6.f), 3.6f, hex(kText));  // the fades: pulled from there
+	}
+	void audioRow(const Track& t, Rect r) {
+		const arr::AudioLanes& l = song().audio;
+		const bool mine = drag >= EDGE_A && drag <= FADE_B;
+		bool any = false;
+		for (const arr::AudioClip& c : l.clips)
+			if (c.track == t.id && !(mine && c == was)) piece(t, c, r), any = true;
+		if (mine && was.track == t.id) piece(t, now, r), any = true;
+		const auto rec = W().recording();
+		if (((W().armed >> t.id) & 1u) && rec == appeng::AudioTracks::ROLLING && A().playing()) {
+			const float a = xOf(W().from()), b = xOf(A().pos());
+			if (b > a) kit::box(vg, Rect(Vec(a, r.pos.y + 1), Vec(b - a, r.size.y - 2)), hex(kRed, 0.45f), 3.f), any = true;
+		}
+		if (!any) text(vg, r.pos.x + 8, r.getCenter().y, "Drop a WAV here. Or press the red dot, then Record", 11.5f, hex(kFaint));
+	}
+	/// Under its name: record, mute, its channel, its input.
+	void audioName(const Track& t, Rect name) {
+		const int k = int(t.id);
+		const arr::AudioTrack q = song().audio.tracks[k];
+		const Rect r = lane();
+		const float y = name.pos.y + 28.f;
+		const bool armed = (W().armed >> k) & 1u;
+		float x = name.pos.x + 5.f;
+		auto cell = [&](float w, const std::string& s, bool lit, NVGcolor c, const char* word, Fn f) {
+			const Rect b(Vec(x, y), Vec(w, 20));
+			kit::box(vg, b, lit ? c : hex(over(b) ? kLine : kGround), 4.f);
+			if (s.empty()) dot(vg, b.getCenter(), 4.5f, lit ? hex(kGround) : hex(kRed));
+			else text(vg, b.getCenter().x, b.getCenter().y + 0.5f, s, 11.5f, lit ? hex(kGround) : hex(kDim), NVG_ALIGN_CENTER, true, w - 4.f);
+			if (b.pos.y > r.pos.y - 1.f && b.pos.y + b.size.y < r.pos.y + r.size.y + 1.f) zones.push_back({b, std::move(f)}), words.push_back({t.name + " " + word, b});
+			x += w + 3.f;
+		};
+		cell(22, "", armed, hex(kRed), "arm", [this, k] { arm(k); });
+		cell(20, "M", q.muted, hex(kAccent), "mute", [this, k] { edit([&](Song& s) { s.audio.tracks[k].muted = !s.audio.tracks[k].muted; }); });
+		cell(32, string::f("ch %d", std::max(0, q.channel) + 1), false, hex(kAccent), "channel", [this, k] { channelMenu(createMenu(), k); });
+		cell(32, q.stereo ? string::f("%d+%d", q.input + 1, q.input + 2) : string::f("in %d", q.input + 1), false, hex(kAccent), "input", [this, k] { inputMenu(createMenu(), k); });
+		if (!armed) return;  // what comes in
+		const Rect b(Vec(name.pos.x + 7.f, name.pos.y + name.size.y - 6.f), Vec(name.size.x - 12.f, 3));
+		const float v = 10.f * std::max(W().inPeak(q.input), q.stereo ? W().inPeak(q.input + 1) : 0.f);
+		kit::box(vg, b, hex(kGround), 1.f), kit::box(vg, Rect(b.pos, Vec(b.size.x * meterPos(v), 3)), meterColor(v), 1.f);
+	}
 	void row(const Track& t, Rect r) {
 		const Song& s = song();
 		kit::box(vg, r, hex(kGround, 0.55f), 3.f);
+		if (t.what == Track::AUDIO) return audioRow(t, r);
 		const Lane* l = s.find(t.main(), t.id);
+		if (t.lines()) curve(t, r);
 		if (t.what == Track::TEMPO) {
 			if (!l) return;
-			float lo = 1e9f, hi = 0.f;
-			for (const arr::Ev& e : l->ev) if (e.v > 0.f) lo = std::min(lo, e.v), hi = std::max(hi, e.v);
-			steps(*l, Rect(r.pos.plus(Vec(0, 4)), r.size.minus(Vec(0, 8))), hex(kDim), lo - 4.f, hi + 4.f, false);
 			float px = -100.f;
 			spans(*l, [&](float a, float, float v) {
 				a = std::max(a, r.pos.x);
@@ -476,10 +1362,7 @@ struct ArrangePage : widget::OpaqueWidget {
 			});
 			return;
 		}
-		if (t.what == Track::MACRO) {
-			if (l) steps(*l, Rect(r.pos.plus(Vec(0, 2)), r.size.minus(Vec(0, 3))), alpha(t.color, 0.55f), 0.f, 1.f, true);
-			return;
-		}
+		if (t.lines()) return;
 		if (l)
 			spans(*l, [&](float a, float b, float v) {
 				if (v == arr::kNone) return;
@@ -490,7 +1373,7 @@ struct ArrangePage : widget::OpaqueWidget {
 				if (b - x > 12.f) text(vg, x, r.pos.y + (t.what == Track::SCENES ? r.size.y / 2 : 11.f), valueName(t, v), 12.5f, hex(kText), NVG_ALIGN_LEFT, true, b - x - 2.f);
 			});
 		if (t.what != Track::MACHINE) return;
-		if (const Lane* v = s.find(arr::LEVEL, t.id)) steps(*v, Rect(r.pos.plus(Vec(0, 4)), r.size.minus(Vec(0, 6))), hex(kText, 0.6f), 0.f, 1.f, false);
+		if (const Lane* v = s.find(arr::LEVEL, t.id); v && !leveled(t.id)) steps(*v, Rect(r.pos.plus(Vec(0, 4)), r.size.minus(Vec(0, 6))), hex(kText, 0.6f), 0.f, 1.f, false);
 		if (const Lane* m = s.find(arr::MUTE, t.id))
 			spans(*m, [&](float a, float b, float v) {
 				if (v <= 0.5f) return;
@@ -503,13 +1386,17 @@ struct ArrangePage : widget::OpaqueWidget {
 	}
 	bool byHand(const Track& t) {
 		if (!A().playing() || A().source() != tab) return false;
-		if (t.what != Track::MACHINE) return A().hand(t.main(), t.id);
+		if (t.what != Track::MACHINE) return A().hand(t.main(), t.id, t.set.key, t.set.how);
 		for (arr::Kind k : {arr::PATTERN, arr::MUTE, arr::SOLO, arr::LEVEL}) if (A().hand(k, t.id)) return true;
+		if (folded.count(t.id))
+			for (const Lane& l : song().lanes) if (l.kind == arr::CONTROL && l.id == t.id && A().hand(l.kind, l.id, l.key, l.how)) return true;
 		return false;
 	}
 	void step() override {
 		OpaqueWidget::step();
+		laid();
 		if (!arrOpen) return;
+		if (++namesAge > 40) namesAge = 0, names.clear();
 		look();
 		if (tab == Arr::TAKE) {  // the oldest bars went
 			const arr::Take& t = A().take;
@@ -525,9 +1412,10 @@ struct ArrangePage : widget::OpaqueWidget {
 		}
 	}
 	void draw(const DrawArgs& a) override {
-		vg = a.vg, zones.clear();
+		vg = a.vg, zones.clear(), words.clear();
 		const Song& s = song();
 		const bool plays = A().playing(), mine = plays && A().source() == tab;
+		bool toolbar = true;  // "+ Audio track" is in it
 		kit::box(vg, box.zeroPos(), hex(kPanel), 0.f);
 		float x = 16.f;
 		text(vg, x, 23.5f, "ARRANGEMENT", 17.f, hex(kText), NVG_ALIGN_LEFT, true);
@@ -553,6 +1441,7 @@ struct ArrangePage : widget::OpaqueWidget {
 		if (tab == Arr::TAKE) {
 			put(198, 44, selOn ? "Put the zone into the song" : "Put everything into the song", false, [this] { toPiece(); }, !s.empty());
 			put(60, 44, "Clear", false, [] { A().wipe(); }, !s.empty() && !mine);
+			put(66, 44, "Export", false, [this] { exportMenu(false, selOn ? selA : 0, selOn ? selB : 0); }, !s.empty());
 		}
 		else {
 			put(66, 44, "Copy", false, [this] { copy(); }, selOn);
@@ -562,13 +1451,24 @@ struct ArrangePage : widget::OpaqueWidget {
 			put(70, 44, "Remove", false, [this] { erase(); }, selOn);
 			put(134, 44, "Remove the bars", false, [this] { takeOut(); }, selOn);
 			put(60, 44, "Clear", false, [this] { edit([](Song& q) { const int32_t b = q.bar; q = Song(), q.bar = b; }), selOn = false, place = 0; }, !s.empty());
+			put(66, 44, "Export", false, [this] { exportMenu(true, selOn ? selA : 0, selOn ? selB : 0); }, !s.empty());
+			x += 8.f;
+			put(56, 44, "Lines", !drawing, [this] { drawing = false; });
+			put(56, 44, "Steps", drawing, [this] { drawing = true; });
+			put(48, 44, grid == 24 ? "1/4" : grid == 12 ? "1/8" : grid == 6 ? "1/16" : "1/32", false, [this] { grid = grid == 3 ? 24 : grid / 2; });
+			x += 8.f, toolbar = box.size.x - x > 330.f;
+			if (toolbar) put(108, 44, "+ Audio track", false, [this] { addTrack(); });
+			const auto rec = W().recording();
+			bool any = false;
+			for (const arr::AudioTrack& t : s.audio.tracks) any |= t.on;
+			if (any) put(84, 44, rec == appeng::AudioTracks::NO ? "● Record" : rec == appeng::AudioTracks::WAITING ? "● Waits…" : rec == appeng::AudioTracks::ROLLING ? "● End" : "Writing…", rec != appeng::AudioTracks::NO, [this] { recordPressed(); }, true, hex(kRed));
 		}
 		const int32_t now = mine ? A().pos() : place;
 		const std::string where = string::f("bar %d . %d", int(now / s.bar) + 1, int(now % s.bar / arr::kBeat) + 1) + (s.empty() ? "" : string::f("  of %d", s.bars()));
 		text(vg, box.size.x - 16, 58, where, 14.f, hex(mine ? kText : kDim), NVG_ALIGN_RIGHT, true);
 		const float hx = x + 6.f, hw = box.size.x - 16.f - textW(vg, where, 14.f, true) - 16.f - hx;
 		if (hw > 80.f)
-			text(vg, hx, 58, tab == Arr::TAKE ? "The last 20 minutes, kept by themselves. Drag a zone to take only a passage." : "Drag a block to move it, Ctrl = copy, Shift = to the nearest beat. Right click: everything else.", 12.5f, hex(kFaint), NVG_ALIGN_LEFT, false, hw);
+			text(vg, hx, 58, tab == Arr::TAKE ? "The last 20 minutes, kept by themselves. Drag a zone to take only a passage." : "Drag a block to move it, Ctrl = copy. Right click a machine: Add a curve, and everything else. Drop a WAV: an audio track.", 12.5f, hex(kFaint), NVG_ALIGN_LEFT, false, hw);
 
 		const Rect r = lane();
 		nvgSave(vg);
@@ -598,9 +1498,24 @@ struct ArrangePage : widget::OpaqueWidget {
 			if (y + t.h > r.pos.y && y < r.pos.y + r.size.y) {
 				const Rect name(Vec(16, y), Vec(kNames - 6, t.h));
 				const bool hand = byHand(t);
+				words.push_back({t.name, name}), words.push_back({t.name + " line", Rect(Vec(r.pos.x, y), Vec(r.size.x, t.h))});
 				kit::box(vg, name, hex(over(name) ? kHover : kRaised), 4.f);
 				kit::box(vg, Rect(name.pos.plus(Vec(0, 4)), Vec(3, t.h - 8)), t.color, 1.f);
-				text(vg, 26, y + (hand && t.h > 34.f ? t.h / 2 - 7 : t.h / 2), t.name, 13.5f, t.what == Track::MACHINE ? t.color : hex(kText), NVG_ALIGN_LEFT, true, kNames - 22.f - (hand && t.h < 34.f ? 34.f : 0.f));
+				const bool sub = t.what == Track::CURVE && t.set && !hand;  // where it is on the panel
+				text(vg, t.what == Track::CURVE ? 30 : 26, y + (t.what == Track::AUDIO ? 14.f : (hand || sub) && t.h > 34.f ? t.h / 2 - 7 : t.h / 2), t.name, t.what == Track::CURVE ? 12.5f : 13.5f, t.what == Track::MACHINE ? t.color : hex(kText), NVG_ALIGN_LEFT, true, kNames - 22.f - (hand && t.h < 34.f ? 34.f : 0.f) - (t.curves ? 26.f : 0.f));
+				if (t.what == Track::AUDIO) audioName(t, name);
+				if (sub) text(vg, 30, y + t.h / 2 + 9, t.set.where, 11.f, hex(kFaint), NVG_ALIGN_LEFT, false, kNames - 26.f);
+				if (t.curves) {  // how many under it: folded, or not
+					const bool shut = folded.count(t.id);
+					const Rect q(Vec(name.pos.x + name.size.x - 28, y + t.h / 2 - 9), Vec(26, 18));
+					text(vg, q.pos.x + 11, q.getCenter().y, string::f("%d", t.curves), 11.5f, hex(kDim), NVG_ALIGN_RIGHT);
+					const Vec c(q.pos.x + 19, q.getCenter().y);
+					nvgBeginPath(vg);
+					if (shut) nvgMoveTo(vg, c.x - 2, c.y - 4), nvgLineTo(vg, c.x + 3, c.y), nvgLineTo(vg, c.x - 2, c.y + 4);
+					else nvgMoveTo(vg, c.x - 4, c.y - 2), nvgLineTo(vg, c.x + 4, c.y - 2), nvgLineTo(vg, c.x, c.y + 3);
+					nvgClosePath(vg), nvgFillColor(vg, hex(kDim)), nvgFill(vg);
+					if (q.pos.y > r.pos.y && q.pos.y + q.size.y < r.pos.y + r.size.y) zones.push_back({q, [this, id = t.id] { if (!folded.erase(id)) folded.insert(id); }});
+				}
 				if (hand) t.h > 34.f ? text(vg, 26, y + t.h / 2 + 9, "by hand", 11.f, hex(kRed)) : text(vg, 16 + kNames - 12, y + t.h / 2, "hand", 11.f, hex(kRed), NVG_ALIGN_RIGHT);
 				nvgSave(vg);
 				nvgIntersectScissor(vg, r.pos.x, y, r.size.x, t.h);
@@ -608,20 +1523,29 @@ struct ArrangePage : widget::OpaqueWidget {
 				if (selOn && selected(t)) {
 					const Rect q(Vec(xOf(selA), y), Vec(xOf(selB) - xOf(selA), t.h));
 					kit::box(vg, q, hex(kText, 0.10f), 3.f), frame(vg, q, hex(kText, 0.9f), 3.f, 1.4f);
-					if (drag == MOVE && moved) {
+					if (drag == MOVE && moved && !alone()) {
 						const Rect g(Vec(xOf(dragTo), y), q.size);
 						kit::box(vg, g, hex(kAccent, 0.25f), 3.f), frame(vg, g, hex(kAccent), 3.f, 1.4f);
 					}
+				}
+				if (drag == MOVE && moved && alone() && rowOf(t) == dragRow) {
+					const Rect g(Vec(xOf(dragTo), y), Vec(xOf(selB) - xOf(selA), t.h));
+					kit::box(vg, g, hex(kAccent, 0.25f), 3.f), frame(vg, g, hex(kAccent), 3.f, 1.4f);
 				}
 				if (drag == STRETCH && moved && dragTrack >= 0 && dragTrack < int(tracks.size()) && tracks[dragTrack].same(t)) frame(vg, Rect(Vec(xOf(blockA), y), Vec(xOf(dragTo) - xOf(blockA), t.h)), hex(kAccent), 3.f, 1.6f);
 				nvgRestore(vg);
 			}
 			y += t.h + 4.f, all += t.h + 4.f;
 		}
+		if (edits() && !toolbar) {  // no room above
+			const Rect q(Vec(16, y), Vec(kNames - 6, 26));
+			if (q.pos.y > r.pos.y - 1.f && q.pos.y + q.size.y < r.pos.y + r.size.y + 1.f) btn(q, "+ Audio track", false, [this] { addTrack(); });
+			all += 30.f;
+		}
 		downMax = std::max(0.f, all - r.size.y), down = std::min(down, downMax);
 		if (s.empty()) {
 			const char* l1 = tab == Arr::TAKE ? "Nothing kept yet." : "The song is empty.";
-			const char* l2 = tab == Arr::TAKE ? "Press play and perform: everything you change is written here." : "In “What I play”, take a passage: it lands here, after the rest.";
+			const char* l2 = tab == Arr::TAKE ? "Press play and perform: everything you change is written here." : "In “What I play”, take a passage: it lands here. Or right click a machine: Add a curve. Or drop a WAV here.";
 			text(vg, r.getCenter().x, r.pos.y + 70, l1, 15.f, hex(kText), NVG_ALIGN_CENTER, true);
 			text(vg, r.getCenter().x, r.pos.y + 92, l2, 14.f, hex(kDim), NVG_ALIGN_CENTER);
 		}
@@ -658,7 +1582,35 @@ void arrangementShown(bool on) {
 	if (A().take.s.empty() && !A().song.empty()) arrPage->tab = Arr::SONG;
 }
 bool arrangementKey(const widget::Widget::HoverKeyEvent& e) { return arrOpen && arrPage && arrPage->key(e); }
+/// A setting turned with the mouse: a cell of a panel, a knob of a panel.
+static void panelTouched(int64_t module, int setting, float was) {
+	const Item* i = H().find(module);
+	auto* inst = i && !i->core ? dynamic_cast<Instrument*>(i->m) : nullptr;
+	appcore::Touch t;
+	t.module = module, t.was = was;
+	if (inst && appeng::settingTurned(inst, setting, t.was, t.how, t.key)) appcore::Touched::get().post(t);
+}
+static void knobTouched() {
+	static const void* held = nullptr;
+	static float last = 0.f;
+	auto* w = dynamic_cast<app::ParamWidget*>(APP->event->getDraggedWidget());
+	auto* inst = w && w->module ? dynamic_cast<Instrument*>(w->module) : nullptr;
+	const engine::ParamQuantity* q = inst && w->paramId >= 0 ? inst->paramQuantities[w->paramId] : nullptr;
+	if (!q || !(q->maxValue > q->minValue)) return void(held = nullptr);
+	const float now = inst->params[w->paramId].getValue();
+	if (held != w) {
+		const auto& m = core::AllScenes::get().mouse;  // what it was right before the press
+		held = w, last = m.module.load() == inst->id && m.param.load() == w->paramId ? m.from.load() : now;
+	}
+	if (now == last) return;
+	appcore::Touch t;
+	t.module = inst->id, t.key = w->paramId, t.how = core::MK_PARAM, t.was = math::clamp((last - q->minValue) / (q->maxValue - q->minValue), 0.f, 1.f);
+	appcore::Touched::get().post(t);
+	last = now;
+}
 void arrangementStep() {
+	facade::AppLinks::get().touch = panelTouched;
+	knobTouched();
 	std::vector<Arr::Machine> v;
 	for (Item& i : H().items) {
 		Arr::Machine m;
@@ -667,19 +1619,59 @@ void arrangementStep() {
 		m.level = i.core ? appcore::coreParams().master : i.ch.level, m.mute = i.ch.mute, m.solo = i.ch.solo;
 		if (m.inst || m.level >= 0) v.push_back(m);
 	}
+	W().place(APP->patch->path, H().recordings());
 	A().step(H().core ? H().core->m : nullptr, v);
+	static int takes = 0;
+	if (A().audioTakes != takes) takes = A().audioTakes, H().notice(A().audioSaid);
+	static std::set<std::string> gone;  // the files that are not there: said once
+	static int often = 0;
+	if (++often % 60 == 0 && W().ready()) {
+		std::set<std::string> now;
+		for (const arr::AudioClip& c : A().song.audio.clips) if (const auto s = W().sound(c.file); s->state.load() == appeng::Sound::MISSING) now.insert(c.file);
+		std::string first;
+		for (const std::string& f : now) if (!gone.count(f) && first.empty()) first = f;
+		if (!first.empty()) H().notice(system::getFilename(first) + ": " + W().sound(first)->why + (now.size() > 1 ? string::f(", and %d more", int(now.size()) - 1) : "") + ". Its place is kept in the song: put the file back, or right click it", true);
+		gone = std::move(now);
+	}
 	if (A().ended()) H().notice("End of the arrangement: what plays goes on");
 	if (A().cleared()) H().notice("The time signature changed: what you play is kept from here");
 }
 
 // ------------------------------------------------------------------- the tests
 
+/// Two seconds of a sine, to shake.
+static void testWav(const std::string& path) {
+	FILE* f = std::fopen(path.c_str(), "wb");
+	if (!f) return;
+	const uint32_t rate = 44100, n = 2 * rate, head[] = {0x46464952, 36 + n * 2, 0x45564157, 0x20746d66, 16, 0x00010001, rate, rate * 2, 0x00100002, 0x61746164, n * 2};
+	std::fwrite(head, 4, 11, f);
+	for (uint32_t k = 0; k < n; k++) {
+		const int16_t v = int16_t(9000.0 * std::sin(2.0 * M_PI * 220.0 * k / rate));
+		std::fwrite(&v, 2, 1, f);
+	}
+	std::fclose(f);
+}
+/// The robot: a file laid at that bar (0: the first). `bpm` 0: as it is found. It is there some images later: arrangementAudio().
+void arrangementLay(const std::string& path, int track, int bar) {
+	if (!arrPage) return;
+	arrPage->tab = Arr::SONG;
+	arrPage->lay(track, int32_t(bar * arrPage->bar()), {path});
+}
+/// What is on the audio tracks, a line each; "…": a file is still being read.
+std::string arrangementAudio() {
+	if (arrPage && (!arrPage->drops.empty() || !W().ready())) return "…";
+	std::string r;
+	for (const arr::AudioClip& c : A().song.audio.clips)
+		r += string::f("%s%d %s %d+%d in %d loop %d bpm %.5g%s ch %d", r.empty() ? "" : " | ", c.track + 1, system::getStem(c.file).c_str(), int(c.t), int(c.len), int(c.in), int(c.loop), c.bpm, c.follow ? "" : " own speed", A().song.audio.tracks[c.track].channel + 1)
+		     + (W().sound(c.file)->ready() ? "" : " missing");
+	return r;
+}
 void arrangementShake(int a, int b, int c) {
 	if (!arrPage) return;
 	Song& s = A().song;
 	const int32_t t = b % 24 * 96, n = (1 + c % 8) * 48;
 	auto some = [&](const Lane& l) { return (l.id + b) % 3 != 0; };
-	switch (a % 12) {
+	switch (a % 18) {
 		case 0: arrangement(!arrOpen); break;
 		case 1: arrPage->tab = b % 2 ? Arr::SONG : Arr::TAKE; break;
 		case 2: arrPage->toPiece(); break;
@@ -691,6 +1683,56 @@ void arrangementShake(int a, int b, int c) {
 		case 9: s.loopA = t, s.loopB = t + 96 * (1 + c % 4), s.loop = c % 3 > 0, A().loopChanged(Arr::SONG); break;
 		case 10: A().undo(b % 2); break;
 		case 11: if (!(c % 4)) A().keeping(!A().keeping()); break;
+		case 12: {  // a curve on any setting of any machine
+			std::vector<Track> m;
+			for (const Track& q : arrPage->tracks) if (q.what == Track::MACHINE && q.inst) m.push_back(q);
+			if (m.empty()) break;
+			const Track& q = m[b % m.size()];
+			const auto all = appeng::settingsOf(q.inst);
+			if (all.empty()) break;
+			const appeng::Setting& k = all[c % all.size()];
+			A().keep(), arrPage->start(s);
+			s.lane(Lane{arr::CONTROL, q.id, q.name, {}, k.key, k.how, k.name}).write(t, t + n, {{0, (c % 10) / 9.f, b % 3 ? int8_t(0) : arr::kHold}, {n / 2, (b % 7) / 6.f, 40}, {n - 1, (c % 5) / 4.f, 0}});
+			A().changed();
+			break;
+		}
+		case 13: {
+			std::vector<Track> m;
+			for (const Track& q : arrPage->tracks) if (q.lines()) m.push_back(q);
+			if (m.empty() || !arrPage->edits()) break;
+			const Track q = m[c % m.size()];
+			arrPage->select(t, t + n, {q}), b % 3 ? arrPage->ramp(q, b % 2) : arrPage->fewer(q);
+			break;
+		}
+		case 14: arrPage->drawing = b % 2, arrPage->folded.clear(); break;
+		case 15: {  // a piece of sound anywhere
+			const std::string f = system::join(asset::user(""), "essai_audio.wav");
+			if (!system::exists(f)) testWav(f);
+			A().keep(), arrPage->start(s);
+			int q = b % arr::kAudioTracks;
+			if (!s.audio.tracks[q].on) q = arrPage->newTrack(s);
+			if (q >= 0) {
+				arr::AudioClip k;
+				k.track = q, k.t = t + b % 7, k.len = n + c % 50, k.file = c % 11 ? f : "not there.wav", k.in = c % 90, k.loop = b % 3 ? 0 : 12 + c % 200, k.bpm = 70 + c % 120, k.follow = b % 4;
+				if (k.loop) k.in %= k.loop;
+				k.fadeIn = b % 2 ? 0 : n / 4, k.fadeOut = c % 2 ? 0 : n / 4, s.put(k);
+			}
+			A().changed();
+			break;
+		}
+		case 16: {
+			if (s.audio.clips.empty()) break;
+			const arr::AudioClip k = s.audio.clips[size_t(b) % s.audio.clips.size()];
+			const Arr::Source was = arrPage->tab;
+			arrPage->tab = Arr::SONG;
+			if (c % 4 == 0) A().keep(), s.audio.split(k.track, k.t + k.len / 2), A().changed();
+			else if (c % 4 == 1) arrPage->retimed(k, 60 + b % 140, !k.follow);
+			else if (c % 4 == 2) arrPage->change(k, [&](arr::AudioClip& x) { x.gain = float(b % 24 - 12), x.muted = b % 5 == 0; });
+			else arrPage->sel = {}, arrPage->change(k, [&](arr::AudioClip& x) { x.t = t, x.track = b % arr::kAudioTracks; });
+			arrPage->tab = was;
+			break;
+		}
+		case 17: A().keep(), c % 3 ? void(s.audio.tracks[b % arr::kAudioTracks].channel = c % 16) : s.audio.remove(b % arr::kAudioTracks), A().changed(); break;
 	}
 }
 
@@ -700,6 +1742,7 @@ bool arrangementTest() {
 	static int32_t from = 0;
 	static Item m[2];
 	static Song kept;
+	static appeng::Setting knob;  // one of the second machine, turned by a hand
 	auto line = [&](const std::string& s, bool ok) { bad += !ok, std::printf("arrangement : %s%s\n", s.c_str(), ok ? "" : "   <<< FAUX"), std::fflush(stdout); };
 	auto set = [&](int p, float v) { APP->engine->setParamValue(H().core->m, p, v); };
 	auto get = [&](int p) { return H().core->m->params[p].getValue(); };
@@ -723,6 +1766,12 @@ bool arrangementTest() {
 			set(m[0].ch.mute, 0.f), set(m[1].ch.mute, 0.f), set(m[0].ch.solo, 0.f), set(m[1].ch.solo, 0.f), set(m[1].ch.level, 0.7f);
 			appcore::macroValue(H().core->m, 0, 0.f);
 			T().askBpm(170.f);
+			knob = appeng::Setting();
+			if (auto* i = dynamic_cast<Instrument*>(m[1].m)) {
+				const auto all = appeng::settingsOf(i);
+				for (const appeng::Setting& c : all) if (!knob && c.how == core::MK_PARAM && !c.steps) knob = c;
+				line(string::f("%s : %d réglages, tourné : %s (%s)", m[1].name.c_str(), int(all.size()), knob.name.c_str(), knob.where.c_str()), !all.empty());
+			}
 			phase = 2, k = 0;
 			return false;
 		case 2:
@@ -744,10 +1793,21 @@ bool arrangementTest() {
 				{96 * 7 + 10, [&] { appcore::macroValue(H().core->m, 0, 0.2f); }},
 			};
 			while (k < 10 && tick >= acts[k].t) acts[k++].f();
+			if (knob && tick >= 96 * 2 + 20 && tick < 96 * 3 + 20) {  // a bar of it, up
+				const engine::ParamQuantity* q = p->paramQuantities[knob.key];
+				appcore::Touch t;
+				t.module = m[1].id, t.key = knob.key, t.how = knob.how, t.was = appeng::settingNow(p, knob.how, knob.key);
+				appcore::Touched::get().post(t);
+				APP->engine->setParamValue(p, knob.key, q->minValue + (q->maxValue - q->minValue) * (0.2f + 0.6f * float(tick - 96 * 2 - 20) / 96.f));
+			}
 			if (tick < 96 * 8 + 6) return false;
 			arrPage->select(0, 96 * 8, arrPage->tracks), arrPage->toPiece();
 			kept = A().song;
 			line(string::f("pris : %d mesures, %d pistes, %d changements", kept.bars(), int(kept.lanes.size()), int(kept.events())), kept.bars() == 8 && kept.events() > 12);
+			if (knob) {
+				const Lane* l = kept.find(arr::CONTROL, m[1].id, knob.key, knob.how);
+				line(string::f("la courbe du bouton : %d points, « %s »", l ? int(l->ev.size()) : 0, l ? l->what.c_str() : ""), l && l->ev.size() > 1 && l->ev.size() < 40 && std::fabs(l->at(96 * 3 - 28) - 0.5f) < 0.05f);
+			}
 			T().askRun(false), phase = 4, k = 0;
 			return false;
 		}
@@ -773,7 +1833,14 @@ bool arrangementTest() {
 			if (t.len < from + kept.len && ++late < 60) return false;
 			line(string::f("relu : %d mesures", (t.len - from) / t.bar), t.len >= from + kept.len);
 			for (const Lane& l : kept.lanes) {
-				const Lane* q = t.find(l.kind, l.id);
+				const Lane* q = t.find(l.kind, l.id, l.key, l.how);
+				if (l.kind == arr::CONTROL) {  // a line: its values, not its points
+					float off = q ? 0.f : 1.f;
+					for (int32_t x = 0; q && x < kept.len; x += 6)
+						if (const float v = l.at(x); v >= 0.f && x > 3 && l.at(x - 3) >= 0.f && l.at(x + 3) >= 0.f) off = std::max(off, std::fabs(q->at(from + x) - v));
+					line(string::f("%s : courbe relue, écart %.3f", l.what.c_str(), off) + (off > 0.03f ? "\n     joué  " + arr::toText(l.ev) + "\n     relu  " + arr::toText(q ? q->read(from, from + kept.len) : std::vector<arr::Ev>()) : ""), off <= 0.03f);
+					continue;
+				}
 				std::vector<arr::Ev> a = l.read(0, kept.len), b = q ? q->read(from, from + kept.len) : std::vector<arr::Ev>();
 				// nothing known before the first change (no scene yet): what played then is not a fault
 				if (!a.empty() && !b.empty() && a[0].t > 0 && b[0].t == 0 && std::fabs(q->at(from + a[0].t) - a[0].v) < 0.02f) {

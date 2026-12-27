@@ -1,0 +1,9 @@
+GETTING STARTED
+  You need a 64-bit PC with a processor from 2013 or newer (AVX2), and a system of 2022 or newer (glibc 2.35: Ubuntu 22.04,
+  Debian 12, Fedora 36, Mint 21...), with X11 or XWayland. The windows that ask for a file need the program zenity.
+  Extract the whole folder, then open Sylve in it: from a terminal, ./Sylve
+  "./add-to-menu.sh" puts it among your applications. Nothing else is installed. Your sessions: ~/.local/share/Sylve
+  Sound: PulseAudio or PipeWire, chosen by itself; SETTINGS, first two lines, for JACK, ALSA or another card.
+  Clicks in the sound: give your account the right to real-time priority. In /etc/security/limits.d/audio.conf, the line
+  "@audio - rtprio 95", then sudo usermod -aG audio $USER, and log in again.
+  No controller is required. Recognised: Ableton Push 1, Novation Launch Control XL 3.

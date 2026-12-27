@@ -1,4 +1,5 @@
 #include "Keys.hpp"
+#include "Control.hpp"
 #include "Host.hpp"
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/Shared.hpp"
@@ -86,11 +87,14 @@ std::atomic<bool> asPlayed{true};
 struct Port {
 	rack::midi::InputQueue in;
 	std::string name;
+	std::atomic<uint32_t> tag{0};    // of its name (Control.hpp)
+	std::atomic<bool> plays{true};   // a keyboard; else its knobs only
 };
-static constexpr int kPorts = 4;
+static constexpr int kPorts = 8;
 static std::atomic<Port*> ports[kPorts];
 static std::atomic<uint32_t> notes{0};
 static std::atomic<bool> gone{false};  // a port was closed: what its keys held is let go
+static std::atomic<bool> away_{false};
 
 static bool mayBe(const std::string& n) {
 	const std::string l = string::lowercase(n);
@@ -130,28 +134,47 @@ std::vector<std::string> inputs() {
 std::string playing() {
 	std::string s;
 	for (auto& a : ports)
-		if (Port* p = a.load(); p && !p->name.empty()) s += (s.empty() ? "" : ", ") + bare(p->name);
+		if (Port* p = a.load(); p && !p->name.empty() && p->plays) s += (s.empty() ? "" : ", ") + bare(p->name);
 	return s;
 }
 static std::string taken;
 std::string busy() { return taken; }
 static double lookAt = 0.0;
+static bool every_ = false;
+static std::vector<std::string> named_;
+static std::vector<Seen> seen_;
+void controllers(bool every, const std::vector<std::string>& names) {
+	if (every == every_ && names == named_) return;
+	every_ = every, named_ = names, lookAt = 0.0;
+}
+std::vector<Seen> seen() { return seen_; }
+std::string nameOf(uint32_t tag) {
+	for (auto& a : ports)
+		if (Port* p = a.load(); p && !p->name.empty() && p->tag.load() == tag) return bare(p->name);
+	return "";
+}
+void away(bool on) { away_ = on, gone = true; }
 void step(double now) {
 	static std::string asked;
 	if (now < lookAt && asked == midi) return;
 	lookAt = now + 2.0, asked = midi;
 	const std::vector<Found> f = all();
-	auto wanted = [&](const Found& x) { return midi.empty() ? mainPort(x.name) : midi == bare(x.name); };
+	auto plays = [&](const Found& x) { return midi.empty() ? mainPort(x.name) : midi == bare(x.name); };
+	auto wanted = [&](const Found& x) { return plays(x) || (every_ && mainPort(x.name)) || std::find(named_.begin(), named_.end(), bare(x.name)) != named_.end(); };
 	for (auto& a : ports) {  // gone, or no longer wanted. The port itself stays: the audio thread may be reading it
 		Port* p = a.load();
 		if (!p || p->name.empty()) continue;
 		bool here = false;
 		for (const Found& x : f) here = here || (x.name == p->name && wanted(x));
+		for (const Found& x : f)
+			if (here && x.name == p->name && p->plays.exchange(plays(x)) != plays(x)) gone.store(true, std::memory_order_release);  // its knobs only, from here
 		if (!here) INFO("MIDI keyboard closed: %s", p->name.c_str()), p->in.setDeviceId(-1), p->name.clear(), gone.store(true, std::memory_order_release);
 	}
 	static std::map<std::string, double> refused;  // held by another program: asked again half a minute later
 	std::string held;
-	auto no = [&](const Found& x) { held += (held.empty() ? "" : ", ") + bare(x.name); };
+	auto no = [&](const Found& x) {
+		if (plays(x)) held += (held.empty() ? "" : ", ") + bare(x.name);
+	};
 	for (const Found& x : f) {
 		if (!wanted(x)) continue;
 		if (refused.count(x.name) && now < refused[x.name]) {
@@ -166,6 +189,7 @@ void step(double now) {
 			Port* p = a.load();
 			if (p && !p->name.empty()) continue;
 			if (!p) p = new Port;
+			p->tag = control::tagOf(bare(x.name)), p->plays = plays(x);
 			try {
 				p->in.setDriverId(x.driver), p->in.setDeviceId(x.device);
 			}
@@ -177,6 +201,14 @@ void step(double now) {
 		}
 	}
 	taken = held;
+	seen_.clear();
+	for (const Found& x : f) {
+		Seen s;
+		s.name = bare(x.name), s.state = refused.count(x.name) && now < refused[x.name] ? Seen::HELD : Seen::CLOSED;
+		for (auto& a : ports)
+			if (Port* p = a.load(); p && p->name == x.name) s.state = Seen::OPEN;
+		if (mainPort(x.name) || s.state == Seen::OPEN) seen_.push_back(s);
+	}
 }
 void close() {
 	for (auto& a : ports)
@@ -289,9 +321,15 @@ struct Hands {
 		pedal = false;
 		for (int n = 0; n < 128; n++) waits[n] = false, up(padOf[n]), padOf[n] = -1;
 	}
-	void take() {
+	void take(uint32_t tag, bool plays) {
 		if (m.getSize() < 2) return;
 		const int a = m.bytes[1] & 127, b = m.getSize() > 2 ? m.bytes[2] & 127 : 0;
+		if (m.bytes[0] >> 4 == 0xB && a < 120 && a != 64) {  // a knob, a fader, a button (Control.cpp)
+			control::Event e;
+			e.tag = tag, e.channel = m.bytes[0] & 15, e.cc = uint8_t(a), e.value = uint8_t(b);
+			return control::post(e);
+		}
+		if (!plays) return;
 		switch (m.bytes[0] >> 4) {
 			case 0x9: b ? on(a, b) : off(a); break;
 			case 0x8: off(a); break;
@@ -322,12 +360,12 @@ bool nextPad(int64_t frame, PadAsk& out) {
 	if (!h.count && !(frame & 15)) {
 		const int64_t now = machine.load(std::memory_order_acquire);
 		if (now != h.of) h.silence(), h.of = now;  // what is held is let go where it was struck
-		const bool shut = gone.load(std::memory_order_relaxed) && gone.exchange(false, std::memory_order_acquire);
+		const bool shut = gone.load(std::memory_order_relaxed) && gone.exchange(false, std::memory_order_acquire), deaf = away_.load(std::memory_order_relaxed);
 		for (auto& a : ports)
 			if (keys::Port* p = a.load(std::memory_order_acquire)) {
-				if (shut)
+				if (shut || deaf)
 					while (p->in.tryPop(&h.m, INT64_MAX)) {}  // what it sent last is not played after it
-				while (h.count < Hands::kOut / 2 && p->in.tryPop(&h.m, frame)) h.take();
+				while (h.count < Hands::kOut / 2 && p->in.tryPop(&h.m, frame)) h.take(p->tag.load(std::memory_order_relaxed), p->plays.load(std::memory_order_relaxed));
 			}
 		if (shut) h.silence();
 	}

@@ -542,6 +542,15 @@ constexpr FamilyNatives kFamilyNatives[] = {
 	  {"Smooth", 0.f, 1.f, 0.5f, false, nullptr},
 	  {"Lock", 0.f, 1.f, 1.f, false, nullptr, false},
 	  {"Env>Amp", -1.f, 1.f, 0.2f, false, nullptr}}},
+	// (1.3) TB-303 (tb303/Board.hpp): which one plays (LONG for long notes, DEEP opens lower and keeps the bass, WILD
+	// is driven and its accents pile up), then VOLUME, SLOW, RISE, FALL and ACC DEC as ACID's.
+	{6,
+	 {{"Model", 0.f, 3.f, 0.f, true, "REAL|LONG|DEEP|WILD"},
+	  {"Volume", 0.f, 1.f, 0.75f, false, nullptr, false},
+	  {"Slow", 0.f, 4.f, 0.f, true, "OFF|RISE|CLOSE|RISE VCA|CLS VCA", false},
+	  {"Rise", 0.f, 1.f, 0.66f, false, nullptr, false, true},
+	  {"Fall", 0.f, 1.f, 0.58f, false, nullptr, false, true},
+	  {"Acc Dec", 0.f, 1.f, 0.3758f, false, nullptr, false}}},
 };
 static_assert(sizeof(kFamilyNatives) / sizeof(kFamilyNatives[0]) == F_COUNT, "kFamilyNatives: one entry per family (lot 0812D)");
 

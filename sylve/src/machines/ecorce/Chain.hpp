@@ -45,11 +45,20 @@
 // 12 dB / octave) before the 9067B. CLUB and PSY LOUD cut at 70 Hz to remove
 // the DC of the rack (up to 100 mV) and took the kick's weight with it (sub
 // -8.4 -> -15.1 dB): they now leave LoCut off and the blocker does it.
+// (lot 9)
+//   EQ        for the whole sound, or its middle or its sides alone (P_EQ_MS):
+//             the other half comes out as it went in, as late. STEREO: as before,
+//             sample for sample;
+//   MATCH     after the dynamic EQ, the tone brought towards a reference
+//             (Tone.hpp). 0 %: a wire;
+//   reference (Reference.hpp) heard in the place of the master, after it and its
+//             meters, before the listening aids: MONO and LOWS judge it too.
 #include "../../core/Doze.hpp"  // (r4 perf)
 #include <cstring>
 #include "Ceiling.hpp"
 #include "Loudness.hpp"
 #include "Params.hpp"
+#include "Tone.hpp"  // (lot 9) MATCH
 #include "../insert/sons4/Multiband.hpp"  // (2026-11-18, SONS4) MULTI
 
 #include <cmath>
@@ -62,6 +71,8 @@ struct Monitor {
 	bool mono = false;
 	bool bass = false;
 	bool delta = false;  // (v6, E5) what the chain takes away: the input aligned, at equal loudness, minus the master
+	bool ref = false;    // (lot 9) the reference in the place of the master
+	float refL = 0.f, refR = 0.f;  // its sample now, at the loudness of the master (volts)
 };
 
 /// The knob of the LA-2A GAIN for a gain in dB (the inverse of its law).
@@ -102,7 +113,13 @@ struct EngineParams {
 	int deqFreq = 2;
 	float deqThr = -24.f, deqDepth = 0.f;
 	int drvType = 0;
+	// (lot 9)
+	int eqMs = 0;                     // EqPart
+	bool matchOn = false;
+	float match[kMatchBands] = {};    // dB, the amount in
 };
+enum EqPart { EQ_STEREO, EQ_MID, EQ_SIDE };
+static_assert(P_RM_B9 - P_RM_B1 + 1 == kMatchBands, "a param a band of MATCH");
 constexpr float kBusRatio[3] = {2.f, 4.f, 10.f};
 constexpr float kBusAtk[6] = {0.0001f, 0.0003f, 0.001f, 0.003f, 0.01f, 0.03f};
 constexpr float kBusRel[5] = {0.1f, 0.3f, 0.6f, 1.2f, -1.f};
@@ -112,25 +129,7 @@ constexpr float kDeqHz[5] = {2000.f, 3000.f, 4000.f, 5000.f, 6500.f};
 enum DriveCircuit { DC_CLEAN, DC_TUBE, DC_TAPE, DC_CLIP, DC_IRON, DC_AIR };  // (lot 2512, machines) IRON, AIR: BandDrive
 inline int clampStep(int v, int hi) { return v < 0 ? 0 : (v > hi ? hi : v); }
 
-/// (lot2012 console2) A biquad as RBJ's cookbook draws it: a band-pass (0 dB at
-/// its peak) or a peaking EQ of `db`.
-inline void rbjBandpass(Biquad& b, double hz, double q, double sr) {
-	double w = 2.0 * 3.14159265358979323846 * std::min(hz, 0.45 * sr) / sr, al = std::sin(w) / (2.0 * q), a0 = 1.0 + al;
-	b.b0 = al / a0;
-	b.b1 = 0.0;
-	b.b2 = -al / a0;
-	b.a1 = -2.0 * std::cos(w) / a0;
-	b.a2 = (1.0 - al) / a0;
-}
-inline void rbjPeak(Biquad& b, double hz, double q, double db, double sr) {
-	double A = std::pow(10.0, db / 40.0), w = 2.0 * 3.14159265358979323846 * std::min(hz, 0.45 * sr) / sr;
-	double al = std::sin(w) / (2.0 * q), c = std::cos(w), a0 = 1.0 + al / A;
-	b.b0 = (1.0 + al * A) / a0;
-	b.b1 = -2.0 * c / a0;
-	b.b2 = (1.0 - al * A) / a0;
-	b.a1 = -2.0 * c / a0;
-	b.a2 = (1.0 - al / A) / a0;
-}
+constexpr double kDeqQ = 1.4;  // of the dynamic EQ
 
 /// (lot2012 console2) The VCA bus compressor (an SSL G-Bus's law): feed-forward,
 /// the two sides linked, a soft knee of 4 dB, its gain reduction smoothed in dB
@@ -280,6 +279,13 @@ inline void engineParams(const Settings& s, float energy, EngineParams& p) {
 	p.mb[sons4::MC_LOW] = 0.5f + s.v[P_MB_LOW] / 24.f;
 	p.mb[sons4::MC_MID] = 0.5f;
 	p.mb[sons4::MC_HIGH] = 0.5f + s.v[P_MB_HIGH] / 24.f;
+	// (lot 9)
+	p.eqMs = clampStep(s.step(P_EQ_MS), EQ_SIDE);
+	p.matchOn = false;
+	for (int i = 0; i < kMatchBands; i++) {
+		p.match[i] = s.v[P_RM_AMT] * s.v[P_RM_B1 + i];
+		p.matchOn = p.matchOn || p.match[i] != 0.f;
+	}
 }
 
 /// A gain that glides (20 ms) and lands exactly on its target.
@@ -355,6 +361,12 @@ struct Chain {
 	float abGainDb = 0.f, cAbGain = 0.f;  // A's gain, glided over half a second
 	Glide gAb;                            // 0 = B, 1 = A (15 ms)
 	Glide gDelta, gMono, gBass;           // (corr3) the other listening aids: 15 ms too, stepped only while they are heard
+	// (lot 9)
+	Glide gRef;                           // the reference, as the listening aids
+	Glide gEqMs;                          // the EQ on a half of the sound (15 ms, by STEREO from one half to the other)
+	int eqMsNow = EQ_STEREO;
+	MatchEq matchEq;
+	float tapIn[2] = {}, tapOut[2] = {};  // what came in and the master, whatever one listens to (the panel, MATCH)
 	// Readouts.
 	float glueGr = 0.f, limGr = 0.f, ceilGr = 0.f;
 	float peakIn = 0.f, peakOut[2] = {0.f, 0.f}, fall = 0.9999f;
@@ -395,7 +407,9 @@ struct Chain {
 		clipper.reset();
 		tpRunning = false;
 		gAb.set(0.015f, sr);
-		for (Glide* g : {&gDelta, &gMono, &gBass}) {
+		gEqMs.set(0.015f, sr);  // (lot 9)
+		matchEq.reset();
+		for (Glide* g : {&gDelta, &gMono, &gBass, &gRef}) {
 			g->set(0.015f, sr);
 			g->started = true;  // from 0, the first time too
 		}
@@ -450,9 +464,10 @@ struct Chain {
 	}();
 	void process(const Settings& s, float energy, const Monitor& m, float& l, float& r) {
 		float dt = 1.f / std::fmax(sampleRate, 1000.f);
-		bool heardIn = !(std::fabs(l) <= kInFloor && std::fabs(r) <= kInFloor);
+		bool heardIn = !(std::fabs(l) <= kInFloor && std::fabs(r) <= kInFloor) || m.ref || gRef.now > 0.f;
 		if (!doze.run(heardIn, dt)) {
 			l = r = 0.f;
+			tapIn[0] = tapIn[1] = tapOut[0] = tapOut[1] = 0.f;
 			peakIn *= fall;
 			return;
 		}
@@ -486,6 +501,32 @@ struct Chain {
 			g->set(seconds, sampleRate);
 		slowLeft = static_cast<int>(4.f * seconds * sampleRate);
 	}
+	/// (lot 9) Another master comes: what the 2254 holds back goes down with what is pushed
+	/// into it. Its AUTO recovery takes ten seconds: after PSY LOUD, every other master came in 3 to 6 dB
+	/// too low, and climbed. For `seconds`, the time INPUT and PUSH take to come over.
+	int carryLeft = 0, carryLevel = 0;
+	float carryWas = 0.f;
+	void carryLimit(float seconds) {
+		carryLeft = static_cast<int>(seconds * sampleRate);
+		carryLevel = p.lim.limitLevel;
+		carryWas = gIn.now * gDrive.now;
+	}
+	void carryStep(float pushed) {
+		carryLeft--;
+		float drop = 0.f;
+		if (pushed > 1e-6f && pushed < carryWas)
+			drop = 20.f * std::log10(carryWas / pushed);
+		if (p.lim.limitLevel != carryLevel) {
+			drop += std::max(0.f, n2254::limitDbu(p.lim.limitLevel) - n2254::limitDbu(carryLevel));
+			carryLevel = p.lim.limitLevel;
+		}
+		carryWas = pushed;
+		if (drop > 0.f)
+			for (n2254::Store& k : lim.limit) {
+				k.v = std::max(0.f, k.v - drop);
+				k.big = std::max(0.f, k.big - drop);
+			}
+	}
 	/// (corr3) The hand on INPUT, PUSH or OUTPUT meanwhile: that one answers at once.
 	void handLevel(int id) {
 		Glide* g = id == P_INPUT ? &gIn : id == P_DRIVE ? &gDrive : id == P_OUT ? &gOut : nullptr;
@@ -515,8 +556,8 @@ struct Chain {
 		inMeter.process(inL, inR);
 		peakIn = std::fmax(peakIn * fall, std::fmax(std::fabs(inL), std::fabs(inR)));
 		dryPos = (dryPos + 1) & (kDryMax - 1);
-		dry[0][dryPos] = inL;
-		dry[1][dryPos] = inR;
+		dry[0][dryPos] = tapIn[0] = inL;
+		dry[1][dryPos] = tapIn[1] = inR;
 
 		// Input: gain, balance, width, bass in mono.
 		float g = gIn.step(p.inGain);
@@ -607,7 +648,9 @@ struct Chain {
 		ei.second = true;
 		api550::Outputs eo;
 		eq.process(p.eq, ei, eo);
+		eqHalf(ei, eo);  // (lot 9) STEREO: nothing touched
 		dynamicEq(eo.audio[0], eo.audio[1]);  // (lot2012 console2) DynDepth 0: nothing touched
+		matchEq.process(p.matchOn, p.match, sampleRate, eo.audio[0], eo.audio[1]);  // (lot 9) 0 %: nothing touched
 		la2a::Inputs gi;
 		gi.audio[0] = eo.audio[0];
 		gi.audio[1] = eo.audio[1];
@@ -679,6 +722,8 @@ struct Chain {
 
 		// 4 LIMIT: the drive into the 2254.
 		float d = gDrive.step(p.drive);
+		if (carryLeft > 0)  // (lot 9)
+			carryStep(gIn.now * d);
 		n2254::Inputs li;
 		li.audio[0] = y0 * d;
 		li.audio[1] = y1 * d;
@@ -751,6 +796,8 @@ struct Chain {
 		truePeak.process(z0, z1);
 		peakOut[0] = std::fmax(peakOut[0] * fall, std::fabs(z0));
 		peakOut[1] = std::fmax(peakOut[1] * fall, std::fabs(z1));
+		tapOut[0] = z0;
+		tapOut[1] = z1;
 
 		// A/B: A = the input, as late as the chain, at the output's loudness.
 		float matchDb = 0.f;
@@ -785,6 +832,12 @@ struct Chain {
 			float ceil = p.ceiling;
 			z0 = sfx::softCeiling(z0, ceil);
 			z1 = sfx::softCeiling(z1, ceil);
+		}
+
+		if (m.ref || gRef.now > 0.f) {  // (lot 9) the reference, faded; under the ceiling too
+			const float w1 = gRef.step(m.ref ? 1.f : 0.f), r0 = p.safe ? sfx::softCeiling(m.refL, p.ceiling) : m.refL, r1 = p.safe ? sfx::softCeiling(m.refR, p.ceiling) : m.refR;
+			z0 = w1 >= 1.f ? r0 : z0 + w1 * (r0 - z0);
+			z1 = w1 >= 1.f ? r1 : z1 + w1 * (r1 - z1);
 		}
 
 		// The listening aids.
@@ -823,6 +876,25 @@ struct Chain {
 			return x;
 		float y = 9.f + std::tanh(a - 9.f);
 		return x < 0.f ? -y : y;
+	}
+
+	/// (lot 9) The EQ on the middle or on the sides alone: the other half is taken
+	/// from what went in, as late as the EQ (its own delay line).
+	void eqHalf(const api550::Inputs& in, api550::Outputs& eo) {
+		const float w = gEqMs.step(p.eqMs != EQ_STEREO && p.eqMs == eqMsNow ? 1.f : 0.f);
+		if (w <= 0.f) {
+			eqMsNow = p.eqMs;
+			return;
+		}
+		float d[2] = {in.audio[0], in.audio[1]};
+		if (eq.latency() > 0)
+			for (int c = 0; c < 2; c++)
+				d[c] = eq.held[c][(eq.heldPos - eq.latency()) & 63];
+		// what the EQ changed in the half it must leave alone, taken back
+		const float ch0 = eo.audio[0] - d[0], ch1 = eo.audio[1] - d[1];
+		const float back = 0.5f * w * (eqMsNow == EQ_MID ? ch0 - ch1 : ch0 + ch1);
+		eo.audio[0] -= back;
+		eo.audio[1] -= eqMsNow == EQ_MID ? -back : back;
 	}
 
 	/// (2026-11-05) The glue's side chain high-passed: the LA-2A's own side
@@ -864,7 +936,7 @@ struct Chain {
 			deqShown = 0.f;
 			return;
 		}
-		const double q = 1.4;
+		const double q = kDeqQ;
 		if (!deqRunning) {
 			deqDet.reset();
 			deqPk[0].reset();

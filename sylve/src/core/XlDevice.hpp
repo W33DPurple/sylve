@@ -95,6 +95,28 @@ inline PortInfo classify(const char* name) {
 			s[--n] = 0;
 	};
 	trim();
+#ifdef __linux__
+	// ALSA, by RtMidi: "Launch Control XL 3:Launch Control XL 3 MIDI 1 24:0" (card:port, then their numbers).
+	int alsa = 0;  // the interface, from 1; 0 = its name says it
+	{
+		size_t k = n;
+		while (k && (std::isdigit(static_cast<unsigned char>(s[k - 1])) || s[k - 1] == ':'))
+			k--;
+		if (k && k < n && s[k - 1] == ' ' && std::strchr(s + k, ':')) {
+			s[n = k] = 0;
+			trim();
+		}
+		if (const char* c = std::strchr(s, ':')) {
+			n = std::strlen(c + 1);
+			std::memmove(s, c + 1, n + 1);
+		}
+		if (n > 7 && std::strncmp(s + n - 7, " midi ", 6) == 0 && std::isdigit(static_cast<unsigned char>(s[n - 1]))) {
+			alsa = s[n - 1] - '0';
+			s[n -= 7] = 0;
+			trim();
+		}
+	}
+#endif
 	const char* b = s;
 	while (*b == ' ')
 		b++;
@@ -137,6 +159,10 @@ inline PortInfo classify(const char* name) {
 			break;
 		}
 	}
+#ifdef __linux__
+	if (alsa)
+		p.iface = alsa == 2 ? I_DAW : (alsa >= 3 ? I_DIN : I_MAIN);
+#endif
 	if (hasWord(body, "daw"))
 		p.iface = I_DAW;
 	if (hasWord(body, "din"))

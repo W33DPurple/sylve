@@ -14,6 +14,7 @@
 #include "PushIO.hpp"
 #include "Shared.hpp"
 #ifdef PUSHRACK_APP
+#include "AppBridge.hpp"
 #include "GestureLog.hpp"
 #include "PadAsk.hpp"
 #endif
@@ -872,6 +873,8 @@ struct PushCore : Module, VirtualPushHost {
 	core::dyn::Sat masterSat_[2];
 	float masterSatG_ = 0.f;
 	core::InsertFade insertFade_;
+	core::Beside past_;     // (lot 9, orage2) what goes past ORAGE (core/MasterInsert.hpp)
+	ins25::Xone pastXone_;  // XONE on that part
 	float sfxSr_ = 0.f;
 	std::atomic<bool> sfxRunning_[kBuses] = {{false}, {false}, {false}, {false}};  // for the display
 	// (2026-11-12, final) The side-chain bus Core works out (Volume > DUCK 4/4
@@ -10848,7 +10851,8 @@ struct PushCore : Module, VirtualPushHost {
 		strips_.begin(chStrip_, bus_.master.colorIndex());
 		// (corr flux F8) The returns summed apart while REC SONG may write a tail too.
 		const bool stems = isPrimary() && recorder_.stems() > 0;  // (FIX5)
-		const bool split = stems || (isPrimary() && recGate_.active());
+		const bool past = isPrimary() && past_.begin(core::masterInsert().beside());  // (lot 9) some go past ORAGE
+		const bool split = past || stems || (isPrimary() && recGate_.active());
 		float retStemL = 0.f, retStemR = 0.f;
 		// (corr console, A16) The group buses: the members of a VCA group summed
 		// apart (a group that does nothing: none, the master's sum as before, to the bit).
@@ -10880,7 +10884,11 @@ struct PushCore : Module, VirtualPushHost {
 				}
 			}
 			// A machine with no cable in its outputs: its audio comes by itself.
-			else if (!src || !internal || !src->audioLink.read(frame - 1, l, r, true)) {
+			else if ((!src || !internal || !src->audioLink.read(frame - 1, l, r, true))
+#ifdef PUSHRACK_APP
+			         && !appcore::audioFed(this, i)  // an audio track of the arrangement alone there
+#endif
+			) {
 				if (jacks) {
 					outputs[DIRECT_L_OUTPUT + i].setVoltage(0.f);
 					outputs[DIRECT_R_OUTPUT + i].setVoltage(0.f);
@@ -10889,6 +10897,9 @@ struct PushCore : Module, VirtualPushHost {
 				strips_.feedKey(i, 0.f, 0.f);  // (2026-11-12) its DUCK+ key falls too
 				continue;
 			}
+#ifdef PUSHRACK_APP
+			appcore::audioAdd(this, i, frame, l, r);
+#endif
 			// (corrlis, S4) A NaN or an infinity stops here: the other channels go on,
 			// the display names the machine (which may have stopped its own already).
 			if (!Instrument::soundSane(l, r)) {
@@ -11084,10 +11095,14 @@ struct PushCore : Module, VirtualPushHost {
 			if (const int gk = grpAny ? group_.acting(i, grpOn) : -1; gk >= 0) {  // (corr console, A16)
 				grpL[gk] += l;
 				grpR[gk] += r;
+				if (past)
+					past_.member(gk, i, l, r);
 			}
 			else {
 				mainL += l;
 				mainR += r;
+				if (past)
+					past_.add(i, l, r);
 			}
 			if (stems) {
 				chStem_[i][0] = l;
@@ -11159,6 +11174,10 @@ struct PushCore : Module, VirtualPushHost {
 				group_.g[k].process(grpL[k], grpR[k]);
 				mainL += grpL[k];
 				mainR += grpR[k];
+				if (past) {
+					const core::group::GroupBus& g = group_.g[k];
+					past_.group(k, g.set.mask, (g.set.comp > 0.f ? g.glue.grGain * g.glue.makeup : 1.f) * g.gainNow, grpL[k], grpR[k]);
+				}
 			}
 		// (2026-11-20, volume2) The four returns, A-D.
 		float ret[kBuses];
@@ -11312,6 +11331,8 @@ struct PushCore : Module, VirtualPushHost {
 			for (int b = 0; b < kBuses; b++)
 				if (core::busTapWanted(b, frame))
 					core::busTap(b).write(frame, busTapL[b], busTapR[b], false);
+		if (past)  // (lot 9) the returns, a part like a channel
+			past_.add(core::MasterInsert::kReturns, retStemL, retStemR);
 		// (2026-11-05) wave 3: MASTER-RECOLTE (core/MasterMinus.hpp), RECOLTE's
 		// source without its own loops: the sum so far without its channels.
 		if (isPrimary()) {
@@ -11330,10 +11351,14 @@ struct PushCore : Module, VirtualPushHost {
 			masterGlue_.setSampleRate(1.f / sampleTime_);  // (nothing allocated)
 			masterXone_.setSampleRate(1.f / sampleTime_);
 			insertFade_.setSampleRate(1.f / sampleTime_);
+			past_.setSampleRate(1.f / sampleTime_);
+			pastXone_.setSampleRate(1.f / sampleTime_);
 		}
 		if (mb.glue > 0.f) {
 			core::dyn::GlueSet gs = mb.glueSet();
 			masterGlue_.process(gs, mainL, mainR);
+			if (past)
+				past_.scale(1.f + math::clamp(gs.mix, 0.f, 1.f) * (masterGlue_.grGain * masterGlue_.makeup - 1.f));
 		}
 		else
 			masterGlue_.reductionDb = 0.f;
@@ -11360,8 +11385,13 @@ struct PushCore : Module, VirtualPushHost {
 		// (lot 2412) XONE: a DJ table's filter on the whole; fully open it is not there.
 		{
 			const ins25::XoneSet xs = bus_.xone.set();
-			if (!masterXone_.open(xs))
+			if (past && past_.fresh)
+				pastXone_.reset();
+			if (!masterXone_.open(xs)) {
 				masterXone_.process(xs, mainL, mainR, beat_);
+				if (past)
+					pastXone_.process(xs, past_.l, past_.r, beat_);
+			}
 		}
 		float master = faderGain(params[MASTER_PARAM].getValue());
 		float outL = mainL * master, outR = mainR * master;
@@ -11372,6 +11402,11 @@ struct PushCore : Module, VirtualPushHost {
 		int masterSrc = 0;
 		if (isPrimary()) {
 			float rawL = outL, rawR = outR;
+			if (past) {  // (lot 9) what goes past ORAGE, beside the master
+				past_.scale(master);
+				if (Instrument::soundSane(past_.l, past_.r))
+					core::masterInsert().putSide(frame, past_.l, past_.r);
+			}
 			int src = core::masterInsert().apply(frame, outL, outR);
 			if (!Instrument::soundSane(outL, outR))  // (corrlis, S4) ORAGE or ECORCE broken: the rack without it
 				outL = rawL, outR = rawR;
@@ -15693,6 +15728,18 @@ struct PushCoreWidget : ModuleWidget {
 				m->chLink_[ch].store(0);
 			}
 		m->chNameFront_.store(back, std::memory_order_release);
+		if (m->isPrimary())  // (lot 9, orage2) ORAGE's row of names: who goes through it
+			for (int ch = 0; ch < kChannels; ch++) {
+				Instrument* inst = core::Registry::get().resolve(static_cast<core::Registry::Ref>(m->chLink_[ch].load(std::memory_order_relaxed) >> 1));
+				char name[9] = {};
+				if (m->chHasSource_[ch].load(std::memory_order_relaxed))
+					std::snprintf(name, sizeof(name), "%s", names[ch]);
+				else if (m->meter_[ch].value > 1e-3f || (core::masterInsert().channelName(ch, name) && !std::strncmp(name, "CH ", 3)))
+					std::snprintf(name, sizeof(name), "CH %d", ch + 1);  // no machine, heard once (an audio track)
+				else
+					name[0] = 0;
+				core::masterInsert().showChannel(ch, name, inst ? inst->id : -1);
+			}
 		// (lot 0612, lcxl2) ORAGE in the rack on no channel of its own: the XL's
 		// last empty column plays its Color, Echo, Tension.
 		{

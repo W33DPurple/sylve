@@ -63,7 +63,7 @@ size_t Rewind::memory() const {
 }
 
 void Rewind::quantum(int64_t, int n) {
-	if (!live_.load(std::memory_order_acquire)) return;
+	if (away.load(std::memory_order_relaxed) || !live_.load(std::memory_order_acquire)) return;
 	std::unique_lock<std::mutex> lock(retire_(), std::try_to_lock);
 	if (!lock.owns_lock() || !live_) return;
 	const int64_t head = head_.load(std::memory_order_relaxed);

@@ -251,6 +251,18 @@ struct Racine : Instrument {
 		return PANEL_PARAM + racine::soundId(surface_->edit == 1 ? 1 : 0, racine::localOfId(id));
 	}
 	bool playDirHas() const override { return true; }  // (reanalyse 4, manques) DIRECTION (its play page REVERSE goes over it)
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override {
+		const int r = t.ref, y = pushracine::yIndex(r);
+		if (r >= 0 && r < racine::kParamCount)
+			return PANEL_PARAM + r;
+		if (r >= pushracine::kOndeRef && r < pushracine::kOndeRef + 2 * pushracine::kOndeTargetMax)  // ONDE's, on a sound that is ONDE
+			return surface_->familyOf((r - pushracine::kOndeRef) / pushracine::kOndeTargetMax) == racine::F_ONDE ? kAutoX + pushracine::Surface::kAutoLanesOnde + r - pushracine::kOndeRef : -1;
+		if (y >= 0)
+			return kAutoX + pushracine::Surface::yLane(y);
+		return pushracine::xIndex(r) >= 0 ? kAutoX + pushracine::xIndex(r) : -1;
+	}
+#endif
 	int autoTarget(int encoder) const override {
 		// The strip is a hand on encoder 8 while it is touched: the morph is
 		// recorded as a lane like any control.

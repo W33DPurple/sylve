@@ -99,6 +99,8 @@ inline constexpr float kGenLevelFit[][kGenLevelFeatures + 1] = {
 	{-13.193f, -1.622f, 0.478f, -1.038f, -1.090f, 0.064f, -0.606f, 0.020f, 1.223f, -0.013f, -0.193f, 4.104f, 0.249f, -0.029f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
 	{-13.193f, -1.622f, 0.478f, -1.038f, -1.090f, 0.064f, -0.606f, 0.020f, 1.223f, -0.013f, -0.193f, 4.104f, 0.249f, -0.029f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
 	{-13.193f, -1.622f, 0.478f, -1.038f, -1.090f, 0.064f, -0.606f, 0.020f, 1.223f, -0.013f, -0.193f, 4.104f, 0.249f, -0.029f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
+	// (1.3) TB-303: ACID's row (the same knobs, the same level)
+	{-22.672f, -0.947f, 3.911f, 3.420f, 0.167f, 1.675f, 0.976f, 1.125f, 0.857f, 1.254f, -1.267f, -0.363f, 0.279f, -1.511f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
 };
 static_assert(sizeof(kGenLevelFit) / sizeof(kGenLevelFit[0]) == F_COUNT, "kGenLevelFit: one entry per family (lot 0812D)");
 // kGenPeakFit: the peak, dB of a volt.
@@ -196,5 +198,7 @@ inline constexpr float kGenPeakFit[][kGenLevelFeatures + 1] = {
 	{17.787f, 1.478f, 1.157f, 0.668f, -0.922f, 0.566f, -0.129f, 0.328f, 0.101f, 0.269f, 0.062f, -0.094f, -0.040f, 0.185f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
 	{17.787f, 1.478f, 1.157f, 0.668f, -0.922f, 0.566f, -0.129f, 0.328f, 0.101f, 0.269f, 0.062f, -0.094f, -0.040f, 0.185f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
 	{17.787f, 1.478f, 1.157f, 0.668f, -0.922f, 0.566f, -0.129f, 0.328f, 0.101f, 0.269f, 0.062f, -0.094f, -0.040f, 0.185f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
+	// (1.3) TB-303: ACID's row (the same knobs, the same level)
+	{10.876f, -1.489f, 4.109f, 1.149f, -0.613f, 2.033f, 1.453f, 0.726f, 0.682f, 0.186f, -0.405f, 0.493f, -0.001f, -2.418f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f},
 };
 static_assert(sizeof(kGenPeakFit) / sizeof(kGenPeakFit[0]) == F_COUNT, "kGenPeakFit: one entry per family (lot 0812D)");

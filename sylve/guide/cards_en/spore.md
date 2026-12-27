@@ -26,6 +26,7 @@ Listen: it says very little, and leaves.
 Then: put it in a scene of its own, and bring it every sixteen bars.
 
 ## Good to know
+- **TB-303**, the last family of the **SOURCE** tab, is the acid machine itself. Its **Model**: REAL, LONG for long notes, DEEP for more bass, WILD for more bite.
 - **GEN** changes the line and the sound. To keep the sound you like: in the **SEQ** tab, **Target** on NOTES (click the word here: its page opens).
 - Next to CHANT, it sings CHANT's melody instead of its own.
 - It takes the same place as a voice: when it plays, lower the chords.

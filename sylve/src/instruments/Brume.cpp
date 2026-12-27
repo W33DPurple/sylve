@@ -203,6 +203,21 @@ struct Brume : Instrument {
 		scenes = static_cast<int>(sizeof(surface_->chain.link) / sizeof(surface_->chain.link[0]));
 		return core::chainAnyDue(surface_->chain);
 	}
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override {
+		const int r = t.ref;
+		int l = 0, kd = 0, i = 0, fx, k;
+		float lo, hi;
+		bool step;
+		if (r >= 0 && r < brume::kRackParams)
+			return PANEL_PARAM + r;
+		if (pushbrume::Surface::isInsMod(r))
+			return surface_->insModParts(r, l, i, fx, k) ? pushbrume::Surface::kAutoVirtual + r : -1;  // the effect that is there
+		if (r >= pushbrume::kNatRef && r < pushbrume::kStarRef && !(brume::nativeRefParts(r, l, kd, i) && l < brume::kLayers && surface_->engine.layer[l].want == kd))
+			return -1;  // of an engine that layer does not play
+		return surface_->modValuePtr(r, lo, hi, step) ? pushbrume::Surface::kAutoVirtual + r : -1;
+	}
+#endif
 	int autoTarget(int encoder) const override {
 		// (r1) What has no Rack param (the natives past the macros, Send A/B,
 		// LOW CUT and the detail, a setting of an insert) records too, on a

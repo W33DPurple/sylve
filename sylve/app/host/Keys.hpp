@@ -24,6 +24,15 @@ extern std::atomic<bool> asPlayed;      // sylve.json: its keys play their own n
 std::vector<std::string> inputs();      // what may be one: no Push, no Launch Control
 std::string playing();                  // those that are open, "" = none
 std::string busy();                     // those another program holds, "" = none
+// the same ports heard for their knobs (Control.hpp), whether they are a keyboard or not
+void controllers(bool every, const std::vector<std::string>& names);  // every one found (LEARN), those named
+struct Seen {
+	std::string name;
+	enum { CLOSED, OPEN, HELD } state = CLOSED;  // HELD: by another program
+};
+std::vector<Seen> seen();               // what was found at the last look
+std::string nameOf(uint32_t tag);       // of a port open, by its control::tagOf
+void away(bool on);                     // nothing is heard: a file is being written (Export.hpp)
 bool heard();                           // a note came within the last half second
 
 struct Layout {

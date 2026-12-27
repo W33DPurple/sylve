@@ -1,5 +1,6 @@
 // Sylve: the ultimate machines without VCV Rack.
 #include "../../src/core/VirtualPush.hpp"
+#include "Control.hpp"
 #include "Host.hpp"
 #include "Keys.hpp"
 #include "Porte.hpp"
@@ -7,6 +8,8 @@
 #include "Version.hpp"
 #include "../ui/Shell.hpp"
 #include "../engine/Arrangement.hpp"
+#include "../engine/AudioTracks.hpp"
+#include "../engine/Export.hpp"
 #include "../../src/core/Shared.hpp"
 #include "../../src/core/Instrument.hpp"
 #include <rack.hpp>
@@ -30,21 +33,36 @@
 #include <csignal>
 #include <random>
 #include <thread>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <cerrno>
+#include <climits>
+#include <clocale>
+#include <cstring>
+#include <fcntl.h>
+#include <langinfo.h>
+#include <sys/file.h>
+#include <unistd.h>
+#include "../unix/Mac.hpp"
+#endif
 
 using namespace rack;
 
+#ifdef _WIN32
 // The laptop's own graphics card draws the window, not the audio thread's.
 extern "C" {
 __declspec(dllexport) DWORD NvOptimusEnablement = 1;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 }
+#endif
 
 static void fatal(int sig) {
 	signal(sig, SIG_DFL);
 	FATAL("Signal %d. Pile :\n%s", sig, system::getStackTrace().c_str());
 	raise(sig);
 }
+#ifdef _WIN32
 /// Where a fault comes from, by the frame pointers: addresses for
 /// addr2line -f -C -e Sylve.exe (as linked).
 static LONG WINAPI faulted(EXCEPTION_POINTERS* x) {
@@ -72,6 +90,21 @@ static LONG WINAPI crashed(EXCEPTION_POINTERS* x) {
 	}
 	return EXCEPTION_CONTINUE_SEARCH;
 }
+#else
+/// The screen stays on while it plays.
+static void stayAwake(bool on) {
+#ifdef __APPLE__
+	mac::stayAwake(on);
+#else  // asked again every 50 seconds, by the tool that knows each desktop
+	static double at = -1e9;
+	if (!on || system::getTime() - at < 50.0) return;
+	at = system::getTime();
+	std::thread([] { if (std::system("xdg-screensaver reset >/dev/null 2>&1")) {} }).detach();
+#endif
+}
+/// The files said on the command line, before the window: on macOS GLFW goes to the bundle's folder.
+static void absolute(std::string& p) { if (!p.empty() && p[0] != '/') p = system::getAbsolute(p); }
+#endif
 
 struct Options {
 	std::vector<std::string> guests;
@@ -472,7 +505,11 @@ static void shake(std::mt19937& g, const Options& o) {
 /// Six seconds to leave by itself, no more.
 static void letGo(bool test) {
 	static bool said = false;
+#ifdef _WIN32
 	if (!test && !said) said = true, std::thread([] { system::sleep(6.0), TerminateProcess(GetCurrentProcess(), 0); }).detach();
+#else
+	if (!test && !said) said = true, std::thread([] { system::sleep(6.0), _exit(0); }).detach();
+#endif
 }
 
 static int run(int argc, char** argv) {
@@ -518,11 +555,20 @@ static int run(int argc, char** argv) {
 	}
 	const bool test = o.bench > 0.0 || !o.capture.empty() || !o.robot.empty();
 	if (!test) {
+#ifdef _WIN32
 		CreateMutexW(nullptr, TRUE, L"SylveApp");
 		if (GetLastError() == ERROR_ALREADY_EXISTS) {
 			osdialog_message(OSDIALOG_INFO, OSDIALOG_OK, "Sylve is already open.");
 			return 1;
 		}
+#else
+		// a lock that goes with the process, however it ends: the file is never closed here
+		const int f = ::open(porte::place("sylve.lock").c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+		if (f >= 0 && ::flock(f, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK) {
+			osdialog_message(OSDIALOG_INFO, OSDIALOG_OK, "Sylve is already open.");
+			return 1;
+		}
+#endif
 	}
 	if (o.bench > 0.0 || !o.robot.empty()) o.mute = o.noMidi = true;
 	system::init();
@@ -531,13 +577,25 @@ static int run(int argc, char** argv) {
 		const std::string local = host::localAppData();
 		o.user = system::join(local.empty() ? "." : local, "Sylve");
 	}
+#ifndef _WIN32
+	for (std::string* p : {&o.user, &o.rec, &o.capture, &o.wav, &o.robot, &o.session}) absolute(*p);
+#ifndef __APPLE__  // (macOS: asset.cpp asks the bundle)
+	char exe[PATH_MAX];
+	if (const ssize_t n = ::readlink("/proc/self/exe", exe, sizeof(exe)); n > 0 && n < ssize_t(sizeof(exe)))
+		asset::systemDir = system::getDirectory(std::string(exe, size_t(n)));  // Rack takes the folder it is opened from
+#endif
+#endif
 	system::createDirectories(o.user);
 	{  // sessions and settings go there: said now rather than when a set is lost
 		const std::string p = system::join(o.user, "write.tmp");
 		FILE* f = std::fopen(p.c_str(), "w");
 		if (f) std::fclose(f), system::remove(p);
 		else if (test) std::printf("%s: not writable\n", o.user.c_str());
+#ifdef _WIN32
 		else if (!osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK_CANCEL, ("Sylve cannot write in its folder:\n" + o.user + "\n\nNothing would be saved: no session, no setting. The disk may be full, or an antivirus may protect the folder (in Windows Security: Ransomware protection, Allow an app).\n\nOK opens Sylve anyway.").c_str()))
+#else
+		else if (!osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK_CANCEL, ("Sylve cannot write in its folder:\n" + o.user + "\n\nNothing would be saved: no session, no setting. The disk may be full, or the folder may belong to another account.\n\nOK opens Sylve anyway.").c_str()))
+#endif
 			return 1;
 	}
 	asset::userDir = o.user;
@@ -545,8 +603,13 @@ static int run(int argc, char** argv) {
 	logger::logPath = asset::user("log.txt");
 	logger::init();
 	random::init();
+#ifdef _WIN32
 	AddVectoredExceptionHandler(1, faulted);
 	SetUnhandledExceptionFilter(crashed);
+#else
+	signal(SIGBUS, fatal);
+	signal(SIGPIPE, SIG_IGN);  // a caller of the door gone before its answer
+#endif
 	for (int s : {SIGABRT, SIGFPE, SIGILL, SIGSEGV, SIGTERM}) signal(s, fatal);
 	INFO("Sylve, data: %s", asset::userDir.c_str());
 	string::init();
@@ -562,10 +625,16 @@ static int run(int argc, char** argv) {
 	if (o.w > 0) settings::windowSize = Vec(o.w, o.h), settings::windowMaximized = false;
 	settings::autosaveInterval = 0.f;  // the shell does it
 	if (!system::isDirectory(asset::system("res")) || !system::isDirectory(asset::system("machines"))) {
+#ifdef _WIN32
 		const std::string here = string::lowercase(asset::system(""));
 		const bool zip = here.find(".zip") != std::string::npos || here.find("\\temp\\") != std::string::npos || here.find("/temp/") != std::string::npos;
 		osdialog_message(OSDIALOG_ERROR, OSDIALOG_OK, zip ? "Sylve was opened from inside its zip file.\n\nRight click the zip, choose “Extract all…”, then open Sylve.exe in the folder it makes."
 		                                                  : "The folders “res” and “machines” must be next to Sylve.exe. If you moved Sylve.exe alone, put it back in its folder; else extract the zip again.");
+#elif defined __APPLE__
+		osdialog_message(OSDIALOG_ERROR, OSDIALOG_OK, "The folders “res” and “machines” are missing from Sylve.app. Extract the zip again.");
+#else
+		osdialog_message(OSDIALOG_ERROR, OSDIALOG_OK, "The folders “res” and “machines” must be next to the program Sylve. If you moved it alone, put it back in its folder; else extract the archive again.");
+#endif
 		return 1;
 	}
 	host::Host& h = host::get();
@@ -589,7 +658,14 @@ static int run(int argc, char** argv) {
 	plugin::init();
 	if (!settings::headless) {
 		ui::init();
+#ifdef __APPLE__
+		const std::string from = system::getWorkingDirectory();
+		window::init();  // it goes to the bundle's folder (GLFW)
+		system::setWorkingDirectory(from);
+		if (argc < 2 && !asset::bundlePath.empty()) o.session = mac::opened();  // (with arguments, macOS takes them for files)
+#else
 		window::init();
+#endif
 	}
 	contextSet(new Context);
 	APP->midiLoopbackContext = new midiloopback::Context;
@@ -649,12 +725,12 @@ static int run(int argc, char** argv) {
 	if (o.scale > 0.f) h.uiScale = o.scale;
 	if (!o.robot.empty()) {
 		settings::frameRateLimit = h.fps = 0.f;
-		h.rec->next = h.rewind, h.rewind->next = &appeng::Arrangement::get(), appeng::setListener(h.rec);
+		h.rec->next = h.rewind, h.rewind->next = &appeng::Arrangement::get(), appeng::Arrangement::get().next = &control::get(), appeng::setListener(h.rec);
 		code = robot::run(o.robot) ? 1 : 0;
 	}
 	else if (o.bench > 0.0) code = bench(o);
 	else {
-		h.rec->next = h.rewind, h.rewind->next = &appeng::Arrangement::get(), robot::attach(), appeng::setListener(h.rec);
+		h.rec->next = h.rewind, h.rewind->next = &appeng::Arrangement::get(), appeng::Arrangement::get().next = &control::get(), robot::attach(), appeng::setListener(h.rec);
 		h.audio = new appeng::AudioIo;
 		if (o.silent) h.audio->volume = 0.f;
 		h.loadSettings();
@@ -721,7 +797,7 @@ static int run(int argc, char** argv) {
 			for (;;) {
 				if (glfwWindowShouldClose(APP->window->win)) break;  // the cross, Alt+F4: at once, playing or not (the session is kept below)
 				APP->window->step();
-				porte::step(h.door || !o.door.empty(), o.door.empty() ? "sylve" : o.door);
+				if (!shell::exporting()) porte::step(h.door || !o.door.empty(), o.door.empty() ? "sylve" : o.door);
 				if (!safe && system::getTime() - t0 > 8.0) safe = true, system::remove(flag);
 				// Played from the Push, nobody is there for Windows: the screen went off. Told again when F11 changes, GLFW takes its own word back.
 				static double heardAt = -1e9;
@@ -729,8 +805,15 @@ static int run(int argc, char** argv) {
 				if (core::Registry::get().transport.running.load() || h.audio->peakL.load() > 1e-4f) heardAt = system::getTime();
 				const bool full = APP->window->isFullScreen();
 				if (const int want = (full || system::getTime() - heardAt < 300.0 ? 1 : 0) + (full ? 2 : 0); want != told)
+#ifdef _WIN32
 					told = want, SetThreadExecutionState(ES_CONTINUOUS | (want ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0));
+#else
+					told = want;
+				stayAwake(told != 0);
+#endif
 			}
+			appeng::Export::get().quit();  // half a file is taken away
+			appeng::AudioTracks::get().quit(), appeng::Arrangement::get().layTakes();  // a recording under way is written, and laid on the song
 			system::remove(flag);
 			glfwHideWindow(APP->window->win);
 			h.audio->quiet(true);
@@ -765,6 +848,7 @@ static int run(int argc, char** argv) {
 	return code;
 }
 
+#ifdef _WIN32
 int wmain(int argc, wchar_t** argv) {
 	std::vector<std::string> s;
 	std::vector<char*> p;
@@ -772,3 +856,15 @@ int wmain(int argc, wchar_t** argv) {
 	for (auto& x : s) p.push_back(&x[0]);
 	return run(argc, p.data());
 }
+#else
+int main(int argc, char** argv) {
+	// The names in a session are in UTF-8, whatever the desktop says: libarchive asks the locale. Numbers stay as they are.
+	if (!std::setlocale(LC_CTYPE, "") || std::strcmp(nl_langinfo(CODESET), "UTF-8"))
+		for (const char* l : {"C.UTF-8", "en_US.UTF-8", "UTF-8"})
+			if (std::setlocale(LC_CTYPE, l)) break;
+	std::vector<char*> p;
+	for (int i = 0; i < argc; i++)
+		if (std::strncmp(argv[i], "-psn_", 5)) p.push_back(argv[i]);  // the Finder of old macOS
+	return run(int(p.size()), p.data());
+}
+#endif

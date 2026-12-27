@@ -252,6 +252,35 @@ struct Canopee : Instrument {
 
 	// Automation (core/PlayWrite.hpp): what the encoders turn in the mode and on
 	// the page shown, with ids of CANOPÉE's (pushcanopee::kAuto*).
+#ifdef PUSHRACK_APP
+	bool appParamTargets() const override { return false; }  // autoTarget(): numbers of its own
+	int appTarget(const core::ModTarget& t) const override {
+		using C = canopee::Canopee;
+		using namespace pushcanopee;
+		if (modNative(t)) {
+			const C::LockTarget n = C::lockTarget(t.ref);
+			if (n.kind != C::LK_NATIVE || n.layer < 0 || n.layer >= canopee::kLayers)
+				return -1;
+			const auto& s = core().sound;
+			return s.a[n.layer].engine == n.engine || s.b[n.layer].engine == n.engine ? autoNativeId(n.layer, n.engine, n.index) : -1;  // an engine played
+		}
+		if (C::modIsLayer(t.ref)) {
+			const int l = (t.ref - C::kModLayerRef) / 100, k = (t.ref - C::kModLayerRef) % 100, fx = C::fxOfMk(k);
+			if (l >= canopee::kLayers)
+				return -1;
+			if (k < canopee::C_COUNT && fx < 0)
+				return canopee::commonMapped(core().editedEngine(l), k) ? kAutoCommon + l * 100 + k : -1;
+			return fx < 0 ? -1 : kAutoLayer + l * 100 + (fx == 8 ? 7 : fx == 7 ? 8 : fx);
+		}
+		switch (t.ref - C::kModMachineRef) {
+			case C::MM_ENERGY: return kAutoGlobal;
+			case C::MM_BALANCE: return kAutoGlobal + 1;
+			case C::MM_SPLIT: return kAutoGlobal + 2;
+			case C::MM_VELSPLIT: return kAutoGlobal + 3;
+			default: return -1;
+		}
+	}
+#endif
 	int autoTarget(int encoder) const override { return surface_->autoTarget(encoder); }
 	int learnOnly(int encoder) const override { return surface_->viewTarget(encoder); }
 	// (corrmod) What MOD takes and has no lane (Octave, Semi, Detune, the insert, the echo's detail...).

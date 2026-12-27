@@ -1278,7 +1278,7 @@ struct Engine {
 		// alone as before (whole, to the bit).
 		{
 			float subKnob = stages ? A[S_SUBLVL] : dual || stack ? std::max(A[S_SUBLVL], B[S_SUBLVL]) : s[S_SUBLVL];
-			bool acidOnly = (weight[0] <= 1e-4f || body[0].family == F_ACID || body[0].family == F_DEVIL) && (weight[1] <= 1e-4f || body[1].family == F_ACID || body[1].family == F_DEVIL);
+			bool acidOnly = (weight[0] <= 1e-4f || body[0].family == F_ACID || body[0].family == F_DEVIL || body[0].family == F_BOARD) && (weight[1] <= 1e-4f || body[1].family == F_ACID || body[1].family == F_DEVIL || body[1].family == F_BOARD);
 			float want = subKnob < 0.001f && (!in.subZeroOld || acidOnly) ? 1.f : 0.f;  // (lot 0812I kickbasse) subZeroOld: ACID alone, as before
 			if (!levelPrimed)
 				fullLow = want;

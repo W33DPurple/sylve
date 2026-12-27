@@ -43,7 +43,7 @@ LEFT       one card per machine: level, share of a core, M, S, red dot = armed
            click: show it    right click: everything else
 MIDDLE     the panel of the machine (right click: its menus)
            it follows the machine chosen on the Push (SETTINGS to stop that)
-BOTTOM     MIXER, SOUNDS, XL AND MACROS, RECORDING, SETTINGS, KEYBOARD
+BOTTOM     MIXER, NOTES, SOUNDS, XL AND MACROS, MIDI, RECORDING, SETTINGS, KEYBOARD
 
 SESSIONS SAVE THEMSELVES
   Press Ctrl+S once; after that the file is written every minute
@@ -56,10 +56,42 @@ LAUNCH CONTROL XL AND MACROS
   Click a control, then turn a setting (mouse or Push): it is learnt.
   Macros: LEARN, turn the settings you want, LEARN again to finish.  Esc stops.
 
+ANY OTHER MIDI CONTROLLER: THE MIDI TAB (at the bottom)
+  Plug it in. LEARN, turn a setting (mouse or Push), then move a knob, a fader or a button of the
+  controller; or the knob first. LEARN again, or Esc, to finish.
+  It takes any setting of a machine, the levels, pan, mute, solo and sends of the MIXER, the macros,
+  the tempo; the four buttons of the tab give play, record and the scenes.
+  A knob does not jump: the setting leaves from where it is. Right click on a control: what it sends.
+  What is learnt stays for every session. The controller must send CC messages, not notes.
+
 THE ARRANGEMENT (key A)
   What you play is kept by itself (last 20 minutes): patterns, scenes, mutes,
-  levels, macros, tempo. Replay it, or "Put everything into the song" to edit it.
+  levels, macros, tempo, and every knob you turn (Push, XL, mouse).
+  Replay it, or "Put everything into the song" to edit it.
+  Curves: each knob that moves has a line under its machine. In SONG, right click
+  a machine > "Add a curve": the last knob turned comes first, then the pages of the panel.
+    click          puts a point       drag a point   moves it (Shift: off the grid)
+    double click   removes a point    Alt + drag     bends the line
+    "Steps"        drag from left to right: one held value a step (1/4 to 1/32)
+    right click    rise or fall over the zone, copy the Push loop here, remove the curve
+  A knob you turn while its curve plays is yours until "Take back".
+  A loop recorded on the Push waits while a curve says something of the same knob.
   The song and the take come back with the session.
+
+AUDIO TRACKS (in the SONG of the arrangement)
+  "+ Audio track", or drop a WAV or AIFF on the page: up to eight tracks.
+  A file follows the tempo, its pitch kept: its tempo is read in its name (loop_128bpm.wav), else found.
+  Not the right one: right click > "The file's tempo", or "The whole file lasts" 4 bars.
+    drag           moves it, on the bars (Shift: on the grid chosen), to another audio track too; Ctrl copies
+    its ends       pull them; past the end of the file, it loops
+    its two dots   the fades
+    right click    cut it in two, gain, loop, own speed, muted, another file
+  To record a guitar, a voice, a synth: press the red dot of the track, choose its input ("in 1"),
+  then "Record". It starts on the bar with the song; "End" stops on the next bar line, "Stop" at once.
+  You hear the input only with "Hear it while its dot is red" (use headphones with a microphone).
+  A track goes to a channel of the mixer ("ch 3"): its level, its sends and its effects are there.
+  What you record is in a folder beside the session, "<name> sounds"; before the first Save, in "Audio tracks"
+  in the folder of the recordings. A file you drop stays where it is: do not move it, or copy it beside the session first.
 
 ONE MODULATION PER NOTE
   On the Push: hold MOD (Add Track) + a pad of row 5 (ENV, LFO, VEL, KEY, PRES, RND),
@@ -77,6 +109,13 @@ RECORDING ONE MACHINE ONLY
   A machine is taken before its mixer channel; the master, as you hear it.
   "REC by itself on play": the master, from Play to ten seconds after Stop.
   Forgot to record: K catches the last minutes (5 at first, 15 at most).
+
+THE SONG TO A FILE, FASTER THAN IT PLAYS
+  Session menu > "Write the song to a WAV", or Export in the arrangement (the song, or what you played):
+  all of it with its tail, the zone chosen, or a loop cut to the bar;
+  the master alone, or a file for each machine too. Same folder and format as REC.
+  No sound meanwhile; leave the Push alone. Esc cancels and leaves no file.
+  With Ableton Link or a MIDI clock: switch it off first.
 
 KEEPING A SOUND
   SOUNDS tab > "Keep this sound": a full snapshot of the machine.
