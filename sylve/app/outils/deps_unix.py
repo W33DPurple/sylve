@@ -79,6 +79,14 @@ def main():
         fetch(url, sha)
     for d in ("glfw", "rtaudio", "rtmidi", "speexdsp"):
         shutil.copytree(RACK + "/" + d, SRC + "/" + d, dirs_exist_ok=True)
+    # A test (SYLVE_ESSAI) runs on machines without a graphics card: macOS then draws by software, if it is not forbidden to.
+    nsgl = SRC + "/glfw/src/nsgl_context.m"
+    s = open(nsgl, encoding="utf-8").read()
+    a = "    addAttrib(NSOpenGLPFAAccelerated);\n"
+    if s.count(a) != 1:
+        sys.exit("nsgl_context.m of glfw has changed")
+    with open(nsgl, "w", encoding="utf-8") as f:
+        f.write("#include <stdlib.h>\n" + s.replace(a, "    if (!getenv(\"SYLVE_ESSAI\"))\n" + a))
 
     cmake("jansson-2.12", "-DJANSSON_BUILD_DOCS=OFF", "-DJANSSON_WITHOUT_TESTS=ON", "-DJANSSON_EXAMPLES=OFF")
     cmake("glfw", "-DGLFW_BUILD_EXAMPLES=OFF", "-DGLFW_BUILD_TESTS=OFF", "-DGLFW_BUILD_DOCS=OFF", *([] if MAC else ["-DGLFW_BUILD_WAYLAND=OFF"]))

@@ -6,6 +6,10 @@
 #include <sys/wait.h>
 #include <stdlib.h>
 #undef P_ALL
+// W_OK of access(): the reader of the wavetables has its own. R_OK stays: <fcntl.h> looks at it before it writes them again.
+#include <unistd.h>
+#include <fcntl.h>
+#undef W_OK
 #include <algorithm>
 #include <array>
 #include <atomic>

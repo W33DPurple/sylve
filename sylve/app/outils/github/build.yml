@@ -74,12 +74,13 @@ jobs:
           SYLVE_ESSAI: 1
           LIBGL_ALWAYS_SOFTWARE: 1
         run: |
-          mkdir -p "$RUNNER_TEMP/essai/data"
+          mkdir -p "$RUNNER_TEMP/essai/data" "$RUNNER_TEMP/essai/results"
           tar xzf build_app/publication/Sylve-*-linux-x86_64.tar.gz -C "$RUNNER_TEMP/essai"
-          test="$PWD/app/tests/robot/14_accueil.txt"
+          test="$RUNNER_TEMP/essai/results/script.txt"
+          cat app/tests/robot/14_accueil.txt app/tests/robot/35_unix.txt | sed "s#@/#$RUNNER_TEMP/essai/results/#" > "$test"
           cd "$RUNNER_TEMP"/essai/Sylve-*/
           ldd ./Sylve
-          timeout 300 xvfb-run -a -s "-screen 0 1600x1000x24" ./Sylve --donnees "$RUNNER_TEMP/essai/data" --muet --sans-midi --taille 1280x720 --robot "$test"
+          timeout 900 xvfb-run -a -s "-screen 0 1600x1000x24" ./Sylve --donnees "$RUNNER_TEMP/essai/data" --muet --sans-midi --taille 1280x720 --robot "$test" 2>&1 | tee "$RUNNER_TEMP/essai/results/robot.txt"
       - name: Log of the test
         if: always()
         run: tail -n 200 "$RUNNER_TEMP/essai/data/log.txt" || true
@@ -89,6 +90,15 @@ jobs:
           path: sylve/build_app/publication/Sylve-*-linux-x86_64.tar.gz
           archive: false
           if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-linux
+          path: |
+            ${{ runner.temp }}/essai/results
+            ${{ runner.temp }}/essai/data/log.txt
+          if-no-files-found: warn
           retention-days: 30
 
   mac:
@@ -143,16 +153,17 @@ jobs:
       # The machine has no real graphics card: a refusal of OpenGL here says nothing about a Mac. Read the log.
       - name: Test, from the archive
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 15
         env:
           SYLVE_ESSAI: 1
         run: |
-          mkdir -p "$RUNNER_TEMP/essai/data"
+          mkdir -p "$RUNNER_TEMP/essai/data" "$RUNNER_TEMP/essai/results"
           ditto -x -k build_app/publication/Sylve-*-mac-${{ matrix.name }}.zip "$RUNNER_TEMP/essai"
-          test="$PWD/app/tests/robot/14_accueil.txt"
+          test="$RUNNER_TEMP/essai/results/script.txt"
+          cat app/tests/robot/14_accueil.txt app/tests/robot/35_unix.txt | sed "s#@/#$RUNNER_TEMP/essai/results/#" > "$test"
           cd "$RUNNER_TEMP"/essai/Sylve-*/
           otool -L Sylve.app/Contents/MacOS/Sylve
-          Sylve.app/Contents/MacOS/Sylve --donnees "$RUNNER_TEMP/essai/data" --muet --sans-midi --taille 1280x720 --robot "$test"
+          Sylve.app/Contents/MacOS/Sylve --donnees "$RUNNER_TEMP/essai/data" --muet --sans-midi --taille 1280x720 --robot "$test" 2>&1 | tee "$RUNNER_TEMP/essai/results/robot.txt"
       - name: Log of the test
         if: always()
         run: tail -n 200 "$RUNNER_TEMP/essai/data/log.txt" || true
@@ -162,4 +173,13 @@ jobs:
           path: sylve/build_app/publication/Sylve-*-mac-${{ matrix.name }}.zip
           archive: false
           if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-mac-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/essai/results
+            ${{ runner.temp }}/essai/data/log.txt
+          if-no-files-found: warn
           retention-days: 30
