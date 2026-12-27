@@ -1,4 +1,5 @@
 #include "Rewind.hpp"
+#include "../../src/core/Dither.hpp"
 #include "../../src/core/Meter.hpp"
 #include "../../src/core/Quantum.hpp"
 #include "../../src/core/Shared.hpp"
@@ -63,7 +64,7 @@ size_t Rewind::memory() const {
 }
 
 void Rewind::quantum(int64_t, int n) {
-	if (!live_.load(std::memory_order_acquire)) return;
+	if (away.load(std::memory_order_relaxed) || !live_.load(std::memory_order_acquire)) return;
 	std::unique_lock<std::mutex> lock(retire_(), std::try_to_lock);
 	if (!lock.owns_lock() || !live_) return;
 	const int64_t head = head_.load(std::memory_order_relaxed);
@@ -142,6 +143,7 @@ bool Rewind::save(int bars, double sec, const std::string& folder, bool f32, flo
 			u16(20, f32 ? 3 : 1), u16(22, 2), u32(24, uint32_t(sr)), u32(28, uint32_t(sr) * block), u16(32, block), u16(34, bps);
 			std::memcpy(h + 36, "data", 4), u32(40, data);
 			bool good = std::fwrite(h, 1, 44, f) == 44;
+			core::Dither dither;
 			for (int64_t a = from; a < to && good; a += 48000) {
 				const int64_t b = std::min(to, a + 48000);
 				out.clear();
@@ -154,7 +156,7 @@ bool Rewind::save(int bars, double sec, const std::string& folder, bool f32, flo
 							out.insert(out.end(), p, p + 4);
 						}
 						else {
-							const int32_t x = int32_t(std::lrint(math::clamp(v, -1.f, 1.f) * 8388607.f));
+							const int32_t x = dither.to(v);
 							out.push_back(x & 255), out.push_back((x >> 8) & 255), out.push_back((x >> 16) & 255);
 						}
 					}

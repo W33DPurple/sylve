@@ -37,6 +37,7 @@
 #include "../core/MasterInsert.hpp"
 #include "../core/SendBus.hpp"
 #include "../core/Sidechain.hpp"
+#include "../core/SongLink.hpp"  // (lot 9, orage2) does the arrangement play
 #include "../facades/LiveMenu.hpp"
 #include "../facades/ModMenu.hpp"  // (2026-11-05) the routes of MOD in the patch
 #include "../machines/orage/PushOrage.hpp"
@@ -55,6 +56,14 @@ struct Orage : Instrument {
 		LEXBASS_PARAM,  // (2026-11-05, son) the character of the five 224s, FX 5/5 (appended)
 		LEXDIFF_PARAM,
 		LEXMOD_PARAM,
+		ENUMS(FEEL_PARAM, orage::kFeels),  // (lot 9, orage2) REPEAT 5/5 (appended)
+		COMBTUNE_PARAM,
+		SIRENBEND_PARAM,
+		// (lot 9, orage2) What is held, for the curves of the arrangement (and a MIDI map):
+		// the slot that plays, each effect, each variant of a favourite. No setting of the
+		// sound: at 0 when nothing holds them, not in the scenes, 0 again in a patch opened.
+		PLAYS_PARAM,
+		ENUMS(HOLD_PARAM, pushorage::kHolds),  // a variant to come: at the end
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -166,6 +175,19 @@ struct Orage : Instrument {
 		configParam(LEXBASS_PARAM, 0.f, 1.f, 0.5f, "224 bass time (x the mid time)", "x", 4.f, 0.5f);
 		configParam(LEXDIFF_PARAM, 0.f, 1.f, orage::kLexDiffRest, "224 diffusion", "", 0.f, 62.f, 1.f);
 		configSwitch(LEXMOD_PARAM, 0.f, orage::kLexModSteps - 1.f, 2.f, "224 mode enhancement", {"off", "slow", "normal", "deep", "wide"});
+		for (int i = 0; i < kFeels; i++)
+			configSwitch(FEEL_PARAM + i, 0.f, 2.f, 0.f, std::string(kFx[kFeelFx[i]].name) + " feel", {"straight", "triplet", "dotted"});
+		configSwitch(COMBTUNE_PARAM, 0.f, 2.f, 0.f, "Comb tuning", {"free", "in the scale", "a chord of the scale"});
+		configParam(SIRENBEND_PARAM, 0.f, 1.f, 0.f, "Siren bend (the dose raises its pitch)", " octaves", 0.f, 2.f);
+		std::vector<std::string> plays = {"none"};
+		for (int i = 0; i < kSlots; i++)
+			plays.push_back(string::f("T%d", i + 1));
+		configSwitch(PLAYS_PARAM, 0.f, static_cast<float>(kSlots), 0.f, "Transition that plays", plays)->randomizeEnabled = false;
+		for (int h = 0; h < pushorage::kHolds; h++) {
+			engine::ParamQuantity* q = configParam(HOLD_PARAM + h, 0.f, 100.f, 0.f, std::string(pushorage::holdName(h)) + " held", " %");
+			q->snapEnabled = true;
+			q->randomizeEnabled = false;
+		}
 		configInput(IN_L_INPUT, "Master left (Push Core's Main out). Nothing here: ORAGE is Core's master insert, no cable");
 		configInput(IN_R_INPUT, "Master right (normalled to left)");
 		configInput(SC_INPUT, "Side chain of PUMP and DUCK (nothing here: the side-chain bus, FORET's kick)");
@@ -243,6 +265,9 @@ struct Orage : Instrument {
 		return core::chainAnyDue(surface_->sceneChain);
 	}
 	float* tempCell(int t) override { return t >= PANEL_PARAM && t < PANEL_PARAM + orage::P_COUNT ? &surface_->knob[t - PANEL_PARAM] : nullptr; }  // (corrjeu) TEMP
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override { return orage::isParam(t.ref) ? t.ref : -1; }
+#endif
 	int autoTarget(int encoder) const override {
 		// MOD 2/3 CV IN: encoders 5-8 are the amounts, Rack params too.
 		if (surface_->devPage == pushorage::DP_CVIN && encoder >= core::kModIns && encoder < push::kEncoders)
@@ -464,7 +489,7 @@ struct Orage : Instrument {
 			surface_->mod.a.amount[i] = params[MODAMT_PARAM + i].getValue();
 		surface_->knob[orage::G_COLOR] = seen_[orage::G_COLOR] = params[COLOR_PARAM].getValue();
 		surface_->knob[orage::G_ECHO] = seen_[orage::G_ECHO] = params[ECHO_PARAM].getValue();
-		for (int id = orage::G_LEX_BASS; id <= orage::G_LEX_MOD; id++)
+		for (int id = orage::G_LEX_BASS; id < orage::P_ALL; id++)
 			surface_->knob[id] = seen_[id] = params[id].getValue();
 	}
 	void writePanel() {
@@ -476,13 +501,100 @@ struct Orage : Instrument {
 		for (int i = 0; i < core::kModIns; i++)
 			if (params[MODAMT_PARAM + i].getValue() != surface_->mod.a.amount[i])
 				params[MODAMT_PARAM + i].setValue(surface_->mod.a.amount[i]);
-		for (int id : {static_cast<int>(orage::G_COLOR), static_cast<int>(orage::G_ECHO), static_cast<int>(orage::G_LEX_BASS),
-		               static_cast<int>(orage::G_LEX_DIFF), static_cast<int>(orage::G_LEX_MOD)})
+		for (int id = orage::G_COLOR; id < orage::P_ALL; id++)  // COLOR, ECHO, the 224, the feel
 			if (seen_[id] != surface_->knob[id]) {
 				params[id].setValue(surface_->knob[id]);
 				seen_[id] = surface_->knob[id];
 			}
 		surface_->dirty = false;
+	}
+	// --- (lot 9, orage2) what is held, as settings ------------------------------------------
+	float holdSeen_[pushorage::kHolds] = {};
+	float playsSeen_ = 0.f;
+	bool curves_ = false;  // the arrangement plays
+	void holdSay(int param, float v) {
+#ifdef PUSHRACK_APP
+		appPost(core::MK_PARAM, param);  // the hand's: what it was is read there, before it moves
+#endif
+		params[param].setValue(v);
+	}
+	/// Once a block (and at a tick: a repeat catches its grid): what a curve or a MIDI map
+	/// wrote there holds the effects and launches the slot; what the hand holds is written.
+	void holds(int64_t frame) {
+		pushorage::Surface& s = *surface_;
+#ifdef PUSHRACK_APP
+		const bool curves = running() && core::SongLink::get().arrangePlays(frame);
+#else
+		const bool curves = false;
+		(void) frame;
+#endif
+		if (curves_ && !curves) {  // it stopped: nothing stays held
+			for (int h = 0; h < pushorage::kHolds; h++)
+				if (s.holdAsk[h] > 0.f)
+					params[HOLD_PARAM + h].setValue(0.f);
+			if (playsCurve_)
+				params[PLAYS_PARAM].setValue(0.f);
+		}
+		curves_ = curves;
+		for (int h = 0; h < pushorage::kHolds; h++) {
+			const float v = params[HOLD_PARAM + h].getValue();
+			if (v != holdSeen_[h]) {
+				holdSeen_[h] = v;
+				s.holdTo(h, 0.01f * v);
+			}
+		}
+		const float plays = params[PLAYS_PARAM].getValue();
+		if (plays != playsSeen_) {
+			playsSeen_ = plays;
+			playsCurve_ = true;
+			s.playTo(static_cast<int>(std::lround(plays)));
+		}
+		s.handHolds([this, &s](int h, float v) {
+			holdSay(HOLD_PARAM + h, holdSeen_[h] = 100.f * v);
+			s.holdTo(h, 0.f);
+		});
+		const int slot = s.handSlot();
+		if (slot != playsHand_) {
+			playsHand_ = slot;
+			if (!s.playCurve) {
+				holdSay(PLAYS_PARAM, playsSeen_ = static_cast<float>(slot));
+				playsCurve_ = false;
+			}
+		}
+	}
+	int playsHand_ = 0;        // the slot the hand launched, as last said
+	bool playsCurve_ = false;  // written last by somebody else
+	/// Everything there let go (a patch opened, Initialize): those of a session saved while they were held.
+	void holdsClear() {
+		for (int h = 0; h < pushorage::kHolds; h++)
+			params[HOLD_PARAM + h].setValue(0.f);
+		params[PLAYS_PARAM].setValue(0.f);
+	}
+	/// The strip's TENSION and the faders of Track are no encoder: the arrangement is told here.
+	void sayTurned() {
+#ifdef PUSHRACK_APP
+		for (int id : {static_cast<int>(orage::G_ENERGY), static_cast<int>(orage::G_TRANS_AMT)})
+			if (surface_->knob[id] != seen_[id])
+				appPost(core::MK_PARAM, id);
+		for (int f = 0; f < orage::kFamilies; f++)
+			if (surface_->knob[orage::G_LEVEL + f] != seen_[orage::G_LEVEL + f])
+				appPost(core::MK_PARAM, orage::G_LEVEL + f);
+#endif
+	}
+	/// A setting turned in a menu of the panel, the four of an effect put back: the
+	/// arrangement is told (a preset, a set, an Undo move more than four: not those).
+	void sayEdited() {
+#ifdef PUSHRACK_APP
+		int moved[4], n = 0;
+		for (int id = 0; id < orage::P_ALL; id++)
+			if (orage::isParam(id) && surface_->knob[id] != seen_[id]) {
+				if (n == 4)
+					return;
+				moved[n++] = id;
+			}
+		for (int i = 0; i < n; i++)
+			appPost(core::MK_PARAM, moved[i]);
+#endif
 	}
 	void onFocusChanged(bool f) override {
 		if (!f)
@@ -494,6 +606,8 @@ struct Orage : Instrument {
 		surface_->onEvent(e, context());
 		if (e.type == push::PushEvent::Type::Encoder)  // at its end: no empty entry
 			surface_->undo.dropIdle(undoWas, [this](auto& s) { surface_->capture(s); });
+		else if (surface_->dirty && (e.type == push::PushEvent::Type::Strip || e.type == push::PushEvent::Type::PadDown))
+			sayTurned();
 		if (surface_->dirty)
 			writePanel();
 		if (surface_->libertyTurns != 0) {  // (ergo) LIBERTE on + TRANSIT 2/7 CLIP
@@ -593,17 +707,23 @@ struct Orage : Instrument {
 		// samples (as BRUME), not at every sample: a knob turned with the mouse
 		// is heard at most 16 samples (0.3 ms) later; what ORAGE sets itself is
 		// written back at once (dirty), as before.
-		if (--panelCountdown_ <= 0) {
+		const bool block = --panelCountdown_ <= 0;
+		if (block) {
 			panelCountdown_ = kPanelBlock;
 			if (!s.dirty)
 				readPanel();
 		}
+		if (block || s.extTick)
+			holds(args.frame);
 		takePanelAsks();
 		// A target / source chosen by right click (the UI thread), with its Undo.
 		s.takeModAsk();
 		// The editor of the panel (core/Editor.hpp): values, amounts, buttons,
 		// scenes, each with its Undo; SAVE = User.
+		const bool dirtyWas = s.dirty;
 		s.takeEditorAsks(context());
+		if (s.dirty && !dirtyWas)
+			sayEdited();
 		// The machines at hand (core/LiveLanes.hpp): the link, once the module has
 		// its id; the turns Core sent through ORAGE's deck (a slot recording).
 		if (!lanesClaimed_ && id >= 0)
@@ -643,10 +763,21 @@ struct Orage : Instrument {
 		s.insert = asInsert;
 		bool ecorceAfter = asInsert && ins.ownerPost() >= 0;  // (2026-11-05) ECORCE limits after ORAGE
 
-		float l = 0.f, r = 0.f;
-		bool have = true;
-		if (asInsert)
+		// (lot 9, orage2) Who goes past ORAGE: said to Core, which gives that part of its
+		// master apart; the effects play on the rest, and it comes back untouched in the
+		// same frame (Chain gives what it takes at the same sample: in phase).
+		const uint32_t beside = asInsert ? s.beside : 0u;
+		if (asInsert && ins.beside() != beside)
+			ins.setBeside(beside);
+
+		float l = 0.f, r = 0.f, pastL = 0.f, pastR = 0.f;
+		bool have = true, past = false;
+		if (asInsert) {
 			have = ins.take(args.frame, l, r);
+			past = have && ins.takeSide(args.frame, pastL, pastR);
+			if (past)
+				l -= pastL, r -= pastR;
+		}
 		else if (sb)
 			have = sb->take(args.frame, l, r);
 		else if (sendC)
@@ -696,6 +827,8 @@ struct Orage : Instrument {
 			in.cvOutWired[o] = outputs[CVOUT_OUTPUT + o].isConnected();
 		in.ecorceAfter = ecorceAfter;
 		s.process(l, r, in, context());
+		if (past)
+			l += pastL, r += pastR;
 		if (asInsert || sb) {
 			if (have) {
 				if (asInsert)
@@ -718,6 +851,13 @@ struct Orage : Instrument {
 			outputs[CVOUT_OUTPUT + o].setVoltage(s.mod.outVolts[o]);
 		if (++editorPublish_ >= 256) {
 			editorPublish_ = 0;
+			// (lot 9) The channels whose machine publishes a kick (every sample, struck or
+			// not): ALL BUT THE KICK.
+			for (int ch = 0; asInsert && ch < core::MasterInsert::kChannels; ch++) {
+				const int64_t who = ins.channelModule(ch);
+				const uint32_t bit = 1u << ch;
+				s.kickParts = who > 0 && bus.publishes(who, args.frame) ? s.kickParts | bit : s.kickParts & ~bit;
+			}
 			s.publishEditor();
 		}
 		if (s.dirty)
@@ -794,6 +934,7 @@ struct Orage : Instrument {
 			a = 0.f;
 		surface_->autoStore = true;  // (v1 coherence) a new ORAGE: AUTO STORE on
 		surface_->xyFull = true;     // (lot1512 liste) a new ORAGE: the XY pad at 100 % under the finger
+		surface_->beside = 0;        // (lot 9) the whole master goes in
 		sendCOn.store(false);
 		surface_->nav = core::TabNav();
 		surface_->devPage = pushorage::DP_NONE;
@@ -1071,6 +1212,7 @@ struct Orage : Instrument {
 		}
 		if (!has)
 			params[orage::G_RACK_NRG].setValue(0.f);
+		holdsClear();
 	}
 	json_t* dataToJson() override {
 		pushorage::Surface& s = *surface_;
@@ -1116,6 +1258,8 @@ struct Orage : Instrument {
 		}
 		if (s.xyFull)  // (lot1512 liste) XY Dose FULL (absent: the press, as before)
 			json_object_set_new(root, "xyFull", json_true());
+		if (s.beside)  // (lot 9) who goes past ORAGE (absent: nobody, as before)
+			json_object_set_new(root, "beside", json_integer(s.beside));
 		// (2026-11-04) The chain of the scenes (core/SceneChain.hpp), when one chains.
 		char chainText[core::kChainTextMax];
 		s.sceneChainSave(chainText, sizeof(chainText));
@@ -1203,6 +1347,7 @@ struct Orage : Instrument {
 		json_t* xyJ = json_object_get(root, "xyAxes");
 		orage::xyAxesParse(json_is_string(xyJ) ? json_string_value(xyJ) : nullptr, s.xyAxis);
 		s.xyFull = json_is_true(json_object_get(root, "xyFull"));  // (lot1512 liste)
+		s.beside = static_cast<uint32_t>(json_integer_value(json_object_get(root, "beside"))) & core::MasterInsert::kParts;  // (lot 9) absent: nobody
 		// Loading into an existing module replaces its latches, including
 		// a pending crossfade and any frozen doses from the previous patch.
 		s.unlatchAll();
@@ -1268,7 +1413,8 @@ struct Orage : Instrument {
 	}
 };
 
-static_assert(Orage::PARAMS_LEN == orage::device::kRackParams, "the params of the module are orage::P_COUNT, the MOD amounts, COLOR, ECHO");
+static_assert(static_cast<int>(Orage::PLAYS_PARAM) == orage::device::kRackParams, "the params of the module are orage::P_COUNT, the MOD amounts, COLOR, ECHO, the 224, the feel; then what is held");
+static_assert(static_cast<int>(Orage::FEEL_PARAM) == orage::G_FEEL && static_cast<int>(Orage::SIRENBEND_PARAM) == orage::G_SIREN_BEND, "(lot 9) the feel: params of the surface by the same id");
 static_assert(static_cast<int>(Orage::COLOR_PARAM) == orage::G_COLOR && static_cast<int>(Orage::ECHO_PARAM) == orage::G_ECHO,
               "(2026-11-05) COLOR and ECHO are params of the surface by the same id");
 static_assert(static_cast<int>(Orage::LEXBASS_PARAM) == orage::G_LEX_BASS && static_cast<int>(Orage::LEXMOD_PARAM) == orage::G_LEX_MOD,

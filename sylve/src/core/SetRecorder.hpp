@@ -28,6 +28,8 @@
 // the mix before the master bus). Their own ring (made by the writer thread
 // the first time stems are asked, ~19 MB, kept); a frame goes into both rings
 // or into neither (the files stay aligned). No stems: as before, to the byte.
+#include "Dither.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -80,7 +82,7 @@ inline void header(uint8_t* h, int format, uint32_t rate, uint32_t dataBytes) {
 }
 
 /// One sample in volts into the file's bytes (3 or 4), little-endian.
-inline int encode(float v, int format, uint8_t* out) {
+inline int encode(float v, int format, uint8_t* out, core::Dither& dither) {
 	float x = v / kFullScale;
 	if (format == F_FLOAT32) {
 		if (!std::isfinite(x))
@@ -91,7 +93,7 @@ inline int encode(float v, int format, uint8_t* out) {
 	if (!(x == x))
 		x = 0.f;
 	x = x > 1.f ? 1.f : (x < -1.f ? -1.f : x);
-	int32_t s = static_cast<int32_t>(std::lround(x * 8388607.f));
+	int32_t s = dither.to(x);
 	out[0] = uint8_t(s);
 	out[1] = uint8_t(s >> 8);
 	out[2] = uint8_t(s >> 16);
@@ -514,6 +516,7 @@ private:
 			recording_.store(false, std::memory_order_release);
 		constexpr size_t kChunk = 4096;
 		std::unique_ptr<float[]> in(new float[kChunk * 2]);
+		core::Dither dither;  // (lot 10)
 		std::unique_ptr<uint8_t[]> out(new uint8_t[kChunk * 8]);
 		std::unique_ptr<float[]> sin(nst > 0 ? new float[kChunk * 2 * kMaxStems] : nullptr);
 		int bpf = bytesPerFrame(format);
@@ -563,8 +566,8 @@ private:
 					size_t take = n - done < room ? n - done : room;
 					uint8_t* p = out.get();
 					for (size_t k = 0; k < take; k++) {
-						p += encode(in[2 * (done + k)], format, p);
-						p += encode(in[2 * (done + k) + 1], format, p);
+						p += encode(in[2 * (done + k)], format, p, dither);
+						p += encode(in[2 * (done + k) + 1], format, p, dither);
 					}
 					size_t bytes = take * static_cast<size_t>(bpf);
 					if (std::fwrite(out.get(), 1, bytes, file.f) != bytes) {
@@ -575,8 +578,8 @@ private:
 						p = out.get();
 						for (size_t k = 0; k < take; k++) {
 							const float* fr = &sin[(done + k) * 2 * kMaxStems + 2 * static_cast<size_t>(s)];
-							p += encode(fr[0], format, p);
-							p += encode(fr[1], format, p);
+							p += encode(fr[0], format, p, dither);
+							p += encode(fr[1], format, p, dither);
 						}
 						if (std::fwrite(out.get(), 1, bytes, st[s].f) != bytes) {
 							fail(E_WRITE);

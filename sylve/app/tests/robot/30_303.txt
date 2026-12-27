@@ -1,0 +1,100 @@
+# The TB-303 of RACINE and SPORE: reached by the FAMILY encoder beside ACID, its four models heard on a held note, every
+# setting of its pages swept and locked.
+accueil 0
+bulle 0
+ajouter Spore
+haut Racine
+Note
+onglet 1 1
+jusqua 1 ACID
+photo acid
+jusqua 1 TB-303
+onglet 1 1
+photo reel
+
+dire its four models (the sub of RACINE holds under them)
+onglet 1 4
+jusqua 1 LONG
+jusqua 1 DEEP
+jusqua 1 WILD
++pad 3 1 100
+attendre 600
+son wild
+-pad 3 1
+attendre 500
+attendu change reel
+jusqua 1 REAL
+
+dire its pages
+onglet 1 1
+balaye 6 3 1 4
+onglet 1 1
+verrous 1 2
+dire ACID is still there
+onglet 1 1
+jusqua 1 ACID
+
+dire Spore TB-303
+haut Spore
+Note
+onglet 1 1
+jusqua 1 TB-303
+
+dire a note held four seconds, no sub under it: REAL is nearly gone, LONG stays
+onglet 1 5
+jusqua 1 REAL
++pad 3 1 100
+attendre 300
+son
+attendre 300
+son
+attendu son Spore -30 3
+attendre 2600
+son
+attendre 600
+son real
+attendu son Spore -200 -20
+-pad 3 1
+attendre 1000
+jusqua 1 LONG
++pad 3 1 100
+attendre 300
+son
+attendre 300
+son
+attendu son Spore -30 3
+attendre 2600
+son
+attendre 600
+son long
+attendu son Spore -20 3
+-pad 3 1
+attendre 1000
+jusqua 1 REAL
+onglet 1 1
+balaye 6 3 1 5
+onglet 1 1
+verrous 1 2
+
+dire GEN draws it
+haut Racine
+gen Racine ACID 3
+valeur Racine A_Family
+gen Racine ACID 4
+valeur Racine A_Family
+gen Racine ACID 5
+valeur Racine A_Family
+gen Racine ACID 6
+valeur Racine A_Family
+gen Racine ACID 7
+valeur Racine A_Family
+gen Racine ACID 8
+valeur Racine A_Family
+gen Racine ACID 9
+valeur Racine A_Family
+gen Racine ACID 10
+valeur Racine A_Family
+gen Racine ACID 11
+valeur Racine A_Family
+message
+charge

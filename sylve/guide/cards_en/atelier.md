@@ -25,6 +25,11 @@ Then: **MUTATE** five times. Keep the third if it was the best: **UNDO** goes ba
 Listen: the first instant. Everything is there.
 Then: shorten it until only that instant is left.
 
+### A synth inside a kick
+1. Open **BLEND**, the last page of **+ATELIER**: a kick in A, your sound in B.
+2. Turn **Blend**. The kick keeps its weight, its colour changes.
+3. The **BLEND** button: a wavetable in **USER**, or a WAV for FORÊT.
+
 ## Good to know
 - **FREEDOM** throws anything at all. Good for surprises, not for a plan.
 - There are no presets: what you like, save it with **USER** or send it.

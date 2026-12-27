@@ -1,6 +1,6 @@
 # Sylve
 
-**A free, open source DAW for Windows: 21 machines you play like hardware.** Drums, bass, synths, melodies, drones, a sampler, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller.
+**A free, open source DAW for Windows: 22 machines you play like hardware.** Drums, bass, synths, melodies, drones, a sampler, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller.
 
 <p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="sylve/app/images/download.png" width="520" alt="Download Sylve, free, for Windows"></a></p>
 
@@ -22,11 +22,11 @@ Rather start from nothing? Choose **Start empty**. Click **FORÊT**, then **KIT*
 
 No sound? `SETTINGS`, first line: choose your sound card. The `Guide.html` in the folder begins with ten short lessons made for the mouse, and has a chapter for every machine: how to start, and a few things to try.
 
-## The 21 machines
+## The 22 machines
 
 [![21 machines, play them live: watch the tour](sylve/app/images/hero.jpg)](https://youtu.be/OE4i1nitx1g)
 
-Click a machine to hear it: the picture opens the video where it plays. FRICHE, LISIÈRE, GRAINE and SENTIER open their page instead.
+Click a machine to hear it: the picture opens the video where it plays. FRICHE, LISIÈRE, GRAINE, SENTIER and CONFLUENCE open their page instead.
 
 <table>
 <tr>
@@ -64,6 +64,9 @@ Click a machine to hear it: the picture opens the video where it plays. FRICHE, 
 <td width="33%" valign="top"><a href="sylve/app/MACHINES.md#sentier-the-order-of-the-night"><img src="sylve/app/images/machines/sentier.jpg" alt="SENTIER"></a><br>Chains your scenes into a song.<br><sub>Try: with a mouse, begin with the ARRANGEMENT page</sub></td>
 <td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=728"><img src="sylve/app/images/machines/luciole.jpg" alt="LUCIOLE"></a><br>A picture that follows the music.<br><sub>Try: put it on another screen</sub></td>
 </tr>
+<tr>
+<td width="33%" valign="top"><a href="sylve/app/MACHINES.md#confluence-the-dj-table"><img src="sylve/app/images/machines/confluence.jpg" alt="CONFLUENCE"></a><br>A DJ table: four decks, in step with your session.<br><sub>Try: a track on A, another on B, SYNC</sub></td>
+</tr>
 </table>
 
 ## How it plays
@@ -74,6 +77,7 @@ Click a machine to hear it: the picture opens the video where it plays. FRICHE, 
 - **GEN and MUTATE** write a pattern, then variations of it. ANCHOR takes you back.
 - **What you play is kept.** The last twenty minutes can be replayed, edited and turned into a song. `K` saves what you have just played, even if you were not recording.
 - **Recording machine by machine**, one WAV each, lined up.
+- **A song page**: scenes, audio tracks that follow the tempo, a curve on any setting. It exports to WAV faster than it plays, or to an MP4 film with LUCIOLE's picture.
 - **Any machine can move another one**: click LINKS, choose a source, click a setting.
 
 ![A link between two machines](sylve/app/images/links.png)
@@ -90,7 +94,7 @@ The **FEEDBACK** button at the top of the app (in the session menu on a small sc
 
 - Windows 10 or 11, 64-bit.
 - A processor with AVX2: Intel since 2013, AMD since 2015.
-- No controller. An Ableton Push 1 and a Novation Launch Control XL 3 are recognised when plugged in.
+- No controller. An Ableton Push 1 and a Novation Launch Control XL 3 are recognised when plugged in, about a hundred DJ controllers too, and any MIDI controller can be taught.
 
 Not in Sylve: it does not load VST plugins, and there is no Mac or Linux version.
 

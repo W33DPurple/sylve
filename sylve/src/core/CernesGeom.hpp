@@ -136,6 +136,9 @@ constexpr Identity kIdentities[] = {
 	// (LISIERE) The edge of the wood, where ATELIER's sounds are played: four rings, one
 	// a track, a clear-green resin, a grey-green wood, the leaves of ATELIER.
 	{"Lisiere", "LISI" "È" "RE", 4, false, 0xB4E070, 0x151A14, 0x0B0F0B, M_LEAVES},
+	// CONFLUENCE: the table of four decks, where the streams meet the session. Nine rings (it
+	// mixes the whole tree), a river blue, a wet wood, the sap of four veins.
+	{"Confluence", "CONFLUENCE", 9, false, 0x5AA8F0, 0x12171C, 0x0A0D11, M_SAP},
 };
 constexpr int kIdentityCount = static_cast<int>(sizeof(kIdentities) / sizeof(kIdentities[0]));
 constexpr int kIdRacine = 0, kIdForet = 1, kIdChant = 2, kIdCanopee = 3, kIdRosee = 4, kIdBrume = 5, kIdOrage = 6,

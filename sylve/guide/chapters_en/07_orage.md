@@ -15,13 +15,42 @@
 | 2   | Favourites | GATE, STUTTER, TAPESTOP, SIREN UP, FREEZE, NOISE UP, SHEPARD, IMPACT  |
 | 1   | Favourites | LP, HP, KILL LO, RPT 1/8, RPT 1/16, REVERB, DELAY, DUB                |
 
-Duplicate + an effect, then a favourite = that favourite plays that effect (variants: SIREN DN, TRILL, SHEP DN, WHOOSH, OLD LOW, OLD MID, OLD HIGH, SPECTRUM).
+Duplicate + an effect, then a favourite = that favourite plays that effect (variants: SIREN DN, TRILL, SHEP DN, WHOOSH, OLD LOW, OLD MID, OLD HIGH, SPECTRUM, SCRUB, BACKSPIN, FLANGE, SPLASH, REESE; with the mouse: right click on the effect, "On a favourite pad").
+
+## Who goes into it
+
+By default the whole mix goes through ORAGE. The row **INTO ORAGE** on its panel chooses: a key a machine, and RETURNS for the returns of the sends. A machine taken out plays dry, in time, beside the rest: the kick stays whole while everything else is filtered or repeated. ÉCORCE receives the sum.
+
+| Key         | Effect                                                                            |
+| ----------- | --------------------------------------------------------------------------------- |
+| A machine   | Out / in. Right click: **only** this one goes in                                  |
+| **ALL IN**  | Everybody, as before (the same sound, to the sample)                              |
+| **NO KICK** | All but the machine that plays the kick                                           |
+| **RETURNS** | The echoes and reverbs of the sends                                               |
+
+On the Push, on ORAGE's page: **hold Mute + a button of the row** = out / in, **hold Solo + the button** = this one only (again = everybody). More than eight parts: button 8 = the next ones.
+
+Good to know: the mutes, the solos and the levels act before the choice. DUCK only lowers what goes in; COLOR and the saturation of the master stay with that part. The CUE is not touched. The choice is saved with the session, not in the scenes. It is for the master insert: with a cable, a send bus or "Send C", ORAGE has what you send it.
+
+## With the mouse
+
+- **Press an effect in the chain and hold**: it plays; drag up = more, down = less; let go = off. A **click** latches it (dot), another lets it go. A riser or a hit starts on the press.
+- **Right click on an effect**: its settings, Latched, its settings back to the start, "On a favourite pad".
+- **DRAW** (top right, under TENSION): the curves of a transition, in place of the chain and the editor. One line a family, then TENSION; a click on the name of a line chooses the effect it draws (`+1` = another effect of the family has a curve too). **Drag = draw, double click = erase**, right click = the menu. Beside it: the slots 1 to 16, GEN, MODEL, PLAY, LAND, LEN − / +, CLEAR. One drag = one Undo. DRAW again = back.
+
+## In the arrangement
+
+What you hold is kept with the rest of what you play, and played back: each effect held or latched with its dose, the transition you launch, TENSION, COLOR, every setting. In the curves these are the settings called **LP held**, **DUB held**... (0 = let go) and **Transition that plays**: draw one to hold an effect with no hand on it. When the arrangement stops, whatever it was holding is let go. Your hand and a curve on the same effect: the deeper of the two is heard.
 
 ## The buttons
 
 **Note**: pad held = effect (harder = deeper); Shift + pad = latched (pulses); **pad held + tap on Shift = KEEP** (the effect stays as it is playing); **pedal 1 + pads = KEEP** too. **Hold Accent = everything at 100 %.** Strip: pad held = amount; nothing held = TENSION; Shift + strip = crossfade between two scenes (Shift + strip + scene = the other end of the crossfade). Encoders 1-4 = the held effect; 5 Tension; 6 Color (DJ filter); 7 LFO depth; 8 Echo. Double = XY pad; **in XY, Select + encoder 3 = the effect the XY pad plays** (Select + encoders 1-2 = its axes; the screen reminds you: `Select+enc 3=fx`); pads held in Note when Double opens the XY pad = several effects under one finger (the last one pressed gives the axes); XY Dose (MOD page 1, encoder 8: FULL or PRESS) comes back with Undo and travels in the bank. Hold Repeat = roll of the master (scene buttons = its speed, including 1/4t, 1/8t, 1/16t, 1/32t in triplets); RPT and the roll follow Core's swing, in 8th notes too; **Delete + Repeat = TAILS**. A held riser (row 4) shows the current bar: `RISE 2/4 100%` (the first two bars are almost silent).
 
-**Extra effect settings** (at 0 = no change to the sound): **CRUSH** `Cr Fold` (the wave folded back on itself behind the bits); **DOWNSMP** `Ds Ring` and `Ds Note` (ring modulation, tuned to the root); **ROOM** `Rm Gate` (the room cut off cleanly after each hit, from 0.45 s to 80 ms); **TAPESTOP** `Ts Kind`: STOP, SPIN UP (the tape starts), YOYO (it slows down then catches up, on every Time); **GATE** `Gat Patt`: 3-3-2, GALLOP, CLAVE as extras. LFO, MOD, scenes and MUTATE include them.
+**Extra effect settings** (at 0 = no change to the sound): **CRUSH** `Cr Fold` (the wave folded back on itself behind the bits); **DOWNSMP** `Ds Ring` and `Ds Note` (ring modulation, tuned to the root); **ROOM** `Rm Gate` (the room cut off cleanly after each hit, from 0.45 s to 80 ms); **TAPESTOP** `Ts Kind`: STOP, SPIN UP (the tape starts), YOYO (it slows down then catches up, on every Time), VINYL (a hand on the record: it slows down and loses its treble), BACKSPIN (the record thrown backwards); **GATE** `Gat Patt`: 3-3-2, GALLOP, CLAVE as extras. LFO, MOD, scenes and MUTATE include them.
+
+**More of them**: **PHASE 90** `Phs Flng` (a tape flange, two tapes that cross); **REVERSE** `Rev Kind` on SCRUB (the last beats scrubbed back and forth like a tape under the hand, `Rev Sprd` = the grains thrown about); **SPRING** `Spr Hit` (the spring is knocked when the pad goes down); **DOWNLIFT** `Dl Kind` on REESE (a low detuned bass that sinks); **COMB** `Cmb Tune`: FREE, SCALE (its note falls on Core's scale), CHORD; **REVCYM** `Sir Bend` (SIREN UP, SIREN DN: the siren rises with the dose, up to two octaves: play it with the pressure or the strip).
+
+**FEEL**: RPT 1/4, 1/8, 1/16, 1/32, STUTTER and GATE each go **straight, in triplets or dotted**, counted from the bar line, where they start again (Device, SEQ page 5, or the right click).
 
 **The bar before, under a kill** (at CUT, the sound as it was): **KILL LO, MID, HI** `Old`: CUT, 1 BAR, 2 BARS, 4 BARS; the band cut is replaced by what it played one, two or four bars earlier, looped and in time, for as long as the pad is held. To go from one scene to the next through the lows: hold KILL LO, change the scene, let go on the beat. `Fade` = it wears away at each turn (0 = never). Under 88 BPM, 4 BARS keeps two. All three KILLs held = the whole bar before. **FREEZE** `Frz Grab` on **SPECTRUM**: it listens for an 8th note, then holds each partial at its pitch (`Frz Rel` = it dies away when let go). MUTATE leaves a KILL on CUT if it is there.
 
@@ -37,12 +66,13 @@ Bottom button row: 1 UNLATCH (Shift = everything goes off on the next 1), 2 TAIL
 
 **Track**: columns 1-6 = families; 7 = transition sounds; 8 = TENSION.
 
-**Device** (35 pages; the fastest way: hold the pad, turn 1-4)
+**Device** (36 pages; the fastest way: hold the pad, turn 1-4)
 
 | Tab / page                                                    | Content                                                                                                                |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | SOURCE                                                        | The 4 settings of the chosen effect, Effect, family level, Base, Quant                                                 |
 | FILTER 1-6, AMP 1-6, FX 1-5, SEQ 1-4 | Two effects per page (4 settings each)                                                                                 |
+| SEQ 5 (FEEL)                                                  | RPT 1/4, 1/8, 1/16, 1/32, STUTTER, GATE: straight, triplet, dotted; Cmb Tune; Sir Bend                                  |
 | MOD (3 pages)                                                 | LFO Rate, LFO Shp, LFO Dest, LFO Dpth, Effect, XY X, XY Y, XY Dose (FULL / PRESS); CV IN; CV OUT                       |
 | MACHINE 1/3                                                   | Tension, Color, Echo, Trans, TransAmt, Ceiling, Order, Rack Nrg                                                        |
 | MACHINE 2/3, 3/3                                              | Family levels; Next, Bars, Morph, Hold, AutoStor, —, Send, Bypass                                                      |
@@ -119,6 +149,11 @@ Prerequisite: FORÊT + a bass, Play. ORAGE's button, Note.
 41. **LIVE FX from ORAGE.** ORAGE's page, hold RACINE's button + scene 4 (BREAK 1). _Expected:_ RACINE cuts out for one bar; ORAGE stays on screen.
 42. **VOWEL released.** Hold VOWEL hard, release. _Expected:_ no "wah" on release.
 43. **Swing transition.** Clip, hold Shift + New + SWING pad. _Expected:_ a transition in the slot; the RPTs follow Core's 8th-note swing.
+44. **NO KICK.** The row INTO ORAGE, NO KICK, then hold HP hard. _Expected:_ the kick keeps all its low end, the rest is thin; ALL IN = as before.
+45. **The mouse.** Press REVERB in the chain, drag up, let go. _Expected:_ it rises, then stops; a click latches it.
+46. **DRAW.** DRAW, slot 3, drag on the FILTER line, PLAY. _Expected:_ the filter follows the line from the next bar.
+47. **Kept.** Play, hold LP for two bars, stop; ARRANGEMENT, WHAT I PLAY, Replay. _Expected:_ LP comes and goes at the same places; Stop in the middle lets it go.
+48. **FEEL.** RPT 1/8 on TRIPLET. _Expected:_ three repeats a beat.
 
 ## Pitfalls
 
@@ -133,4 +168,6 @@ Prerequisite: FORÊT + a bass, Play. ORAGE's button, Note.
 - Shift used for something else (UNLATCH…) is not a KEEP.
 - Levels: PHASE 90, WAH, SCREAM, SMILE, VOWEL, GLITCH, RADIO, REVERB, DUB and FREEZE held alone stay within 1.5 dB of the dry sound, at 50 as at 100 %. The 48 effects held alone stay within 4 dB of the dry sound at most, without clipping or clicks, except those that remove sound by nature (HP, KILL, SILENCE, TAPESTOP, GATE).
 - VOWEL released: the vowel stays where it was, only the mix goes back down (no "wah" on release), like SCREAM.
+- The pressure on a repeat or a GATE held (it shortens them) is not kept by the arrangement: turn their gate setting.
+- An effect you let go goes on as long as a curve of the arrangement holds it.
 - No BOUNCE on ORAGE.

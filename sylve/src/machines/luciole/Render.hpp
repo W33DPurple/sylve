@@ -22,7 +22,7 @@ struct Renderer {
 	enum Prog {
 		PG_SCENE = 0,
 		PG_TRAIL = SC_COUNT, PG_DOWN, PG_UP, PG_FINAL, PG_COPY, PG_SPRITE, PG_BEAM, PG_FERN, PG_ATTRACT,
-		PG_MOVE, PG_CURL, PG_FORCE, PG_DIV, PG_PRESS, PG_GRAD, PG_REACT, PG_COUNT
+		PG_MOVE, PG_CURL, PG_FORCE, PG_DIV, PG_PRESS, PG_GRAD, PG_REACT, PG_METER, PG_BLEND, PG_COUNT
 	};
 	enum Uni {
 		U_RES, U_TIME, U_TRAVEL, U_ZOOM, U_WARP, U_SYM, U_DETAIL, U_VARIANT, U_ROT, U_FLOW, U_STEPS, U_MAXIT, U_SHAKE, U_BASS, U_MID,
@@ -30,7 +30,8 @@ struct Renderer {
 		U_NOTE, U_NOTEON, U_LINK, U_MACH, U_PA, U_PB, U_PC, U_PD, U_PREV, U_HIST, U_WAVE, U_SIM, U_HISTROW, U_CENTER, U_SCALE, U_C, U_MODE,
 		U_IMG, U_FROM, U_FB, U_TRZOOM, U_TRTURN, U_MIX, U_HOW, U_KALPOST, U_ADD, U_PX, U_FIRST, U_BLOOM, U_GLOW, U_RELIEF, U_CHROMA,
 		U_GRAIN, U_VIGNET, U_BRIGHT, U_CONTRAST, U_INVERT, U_FLASH, U_NOIR, U_SEED, U_A, U_B, U_DT, U_DISS, U_SP, U_SV, U_SPN, U_CURL,
-		U_LIFT, U_SEEDALL, U_PXSIZE, U_GAIN, U_ASPECT, U_COUNT
+		U_LIFT, U_SEEDALL, U_PXSIZE, U_GAIN, U_ASPECT,
+		U_OLD, U_METER, U_LPA, U_LPB, U_LPC, U_LPD, U_PIC, U_PICWAS, U_PICK, U_PICD, U_PICC, U_COUNT  // (lot 12)
 	};
 	static const char* uniName(int u) {
 		static const char* const n[U_COUNT] = {
@@ -39,11 +40,12 @@ struct Renderer {
 			"uNote", "uNoteOn", "uLink", "uMach", "uPA", "uPB", "uPC", "uPD", "uPrev", "uHist", "uWave", "uSim", "uHistRow", "uCenter", "uScale", "uC", "uMode",
 			"uImg", "uFrom", "uFb", "uTrZoom", "uTrTurn", "uMix", "uHow", "uKalPost", "uAdd", "uPx", "uFirst", "uBloom", "uGlow", "uRelief", "uChroma",
 			"uGrain", "uVignet", "uBright", "uContrast", "uInvert", "uFlash", "uNoir", "uSeed", "uA", "uB", "uDt", "uDiss", "uSp", "uSv", "uSpN", "uCurl",
-			"uLift", "uSeedAll", "uPxSize", "uGain", "uAspect"};
+			"uLift", "uSeedAll", "uPxSize", "uGain", "uAspect",
+			"uOld", "uMeter", "uLpA", "uLpB", "uLpC", "uLpD", "uPic", "uPicWas", "uPicK", "uPicD", "uPicC"};
 		return n[u];
 	}
 	static const char* progName(int p) {
-		static const char* const n[] = {"TRAIL", "DOWN", "UP", "FINAL", "COPY", "SPRITE", "BEAM", "FERN", "ATTRACTOR", "MOVE", "CURL", "FORCE", "DIV", "PRESS", "GRAD", "REACTION"};
+		static const char* const n[] = {"TRAIL", "DOWN", "UP", "FINAL", "COPY", "SPRITE", "BEAM", "FERN", "ATTRACTOR", "MOVE", "CURL", "FORCE", "DIV", "PRESS", "GRAD", "REACTION", "METER", "BLEND"};
 		return p < SC_COUNT ? kVisualNames[p] : n[p - SC_COUNT];
 	}
 	struct Program {
@@ -60,8 +62,23 @@ struct Renderer {
 	Say say = nullptr;
 	Program prog[PG_COUNT];
 	bool tried = false, ok = false, floats = true, parallel = false, timers = false;
+	bool patient = false;  // a film: every program is waited for, every image has all its detail
 	Target img, trail[2], from, bloom[5], fluid[2], ink[2], curl, divergence, press[2], react[2];
 	int now = 0, fl = 0, in = 0, pr = 0, re = 0;  // the front of each pair
+	// (lot 12) ECHO: the last images of the loop, half as wide, and when; the measure of its light; the pictures.
+	static constexpr int kEcho = 26, kPicTex = 6;
+	Target echo[kEcho], meter[2];
+	Target imgB, both;  // two scenes at once: the second, the two together
+	bool freshBWaits = false;
+	double echoAt[kEcho] = {}, clock = 0.0, echoIdle = 0.0;
+	int echoHead = -1, echoFull = 0, me = 0;
+	bool small = true;  // eleven bits a colour for the echoes
+	struct PicTex {
+		uint32_t serial = 0, used = 0;
+		GLuint tex = 0;
+	};
+	PicTex picTex[kPicTex];
+	GLuint picNow = 0, picWas = 0;  // this frame's
 	GLuint histTex = 0, waveTex = 0, cloud = 0;
 	GLuint query[4] = {};
 	int queryScene[4] = {};
@@ -99,6 +116,8 @@ struct Renderer {
 				case PG_DIV: frag = fc + kFluidCommon + kFluidDiv; break;
 				case PG_PRESS: frag = fc + kFluidCommon + kFluidPress; break;
 				case PG_GRAD: frag = fc + kFluidCommon + kFluidGrad; break;
+				case PG_METER: frag = fc + kMeter; break;
+			case PG_BLEND: frag = fc + kBlend; break;
 				default: frag = fc + kFluidCommon + kReact; break;
 			}
 	}
@@ -138,7 +157,7 @@ struct Renderer {
 		if (g.state == 0)
 			begin(p);
 		if (g.state == 1) {
-			if (!wait && parallel) {
+			if (!wait && !patient && parallel) {
 				GLint done = 0;
 				glGetProgramiv(g.id, GL_COMPLETION_STATUS_KHR, &done);
 				if (!done)
@@ -198,6 +217,56 @@ struct Renderer {
 	}
 
 	// --- the textures ---------------------------------------------------------------------------
+	/// (lot 12) An echo: eleven bits a colour, a quarter of the memory of the others; the card refuses: as they are.
+	void makeEcho(Target& t, int w, int h) {
+		if (t.tex && t.w == w && t.h == h)
+			return;
+		if (small && floats && (GLEW_VERSION_3_0 || GLEW_EXT_packed_float)) {
+			free(t);
+			glGenTextures(1, &t.tex);
+			glBindTexture(GL_TEXTURE_2D, t.tex);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, w, h, 0, GL_RGB, GL_FLOAT, nullptr);
+			smooth(GL_CLAMP_TO_EDGE);
+			glGenFramebuffers(1, &t.fbo);
+			glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.tex, 0);
+			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+				t.w = w;
+				t.h = h;
+				return;
+			}
+			drain();
+			small = false;
+		}
+		make(t, w, h);
+	}
+	/// (lot 12) The texture of a picture (the last six stay on the card).
+	GLuint pictureTexture(const Picture* p) {
+		if (!p || p->w < 1)
+			return 0;
+		PicTex* at = &picTex[0];
+		for (PicTex& t : picTex) {
+			if (t.tex && t.serial == p->serial) {
+				t.used = frames;
+				return t.tex;
+			}
+			if (at->tex && (!t.tex || t.used < at->used))
+				at = &t;
+		}
+		if (!at->tex)
+			glGenTextures(1, &at->tex);
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, at->tex);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+		glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+		glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, p->w, p->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, p->rgba.data());
+		smooth(GL_CLAMP_TO_EDGE);
+		at->serial = p->serial;
+		at->used = frames;
+		return at->tex;
+	}
 	bool make(Target& t, int w, int h, GLenum format = GL_RGBA16F) {
 		if (t.tex && t.w == w && t.h == h)
 			return false;
@@ -275,8 +344,13 @@ struct Renderer {
 			if (g.id)
 				glDeleteProgram(g.id);
 		for (Target* t : {&img, &trail[0], &trail[1], &from, &bloom[0], &bloom[1], &bloom[2], &bloom[3], &bloom[4], &fluid[0], &fluid[1], &ink[0], &ink[1], &curl,
-		                  &divergence, &press[0], &press[1], &react[0], &react[1]})
+		                  &divergence, &press[0], &press[1], &react[0], &react[1], &meter[0], &meter[1], &imgB, &both})
 			free(*t);
+		for (Target& t : echo)
+			free(t);
+		for (PicTex& t : picTex)
+			if (t.tex)
+				glDeleteTextures(1, &t.tex);
 		if (histTex)
 			glDeleteTextures(1, &histTex);
 		if (waveTex)
@@ -302,6 +376,10 @@ struct Renderer {
 	void f3(int u, const float* v) {
 		if (cur->u[u] >= 0)
 			glUniform3f(cur->u[u], v[0], v[1], v[2]);
+	}
+	void f4(int u, float a, float b, float c, float d) {
+		if (cur->u[u] >= 0)
+			glUniform4f(cur->u[u], a, b, c, d);
 	}
 	void tex(int u, int unit, GLuint t) {
 		if (cur->u[u] < 0)
@@ -370,6 +448,13 @@ struct Renderer {
 		tex(U_HIST, 4, histTex);
 		tex(U_WAVE, 5, waveTex);
 		f1(U_HISTROW, (static_cast<float>(s.histRow) + 0.5f) / Stage::kHistRows);
+		if (picNow) {  // (lot 12)
+			tex(U_PIC, 6, picNow);
+			tex(U_PICWAS, 7, picWas ? picWas : picNow);
+			auto shape = [](const Picture* p) { return p ? static_cast<float>(p->w) / static_cast<float>(p->h) : 1.f; };
+			const float k[3] = {shape(s.picNow.get()), shape(s.picWas ? s.picWas.get() : s.picNow.get()), picWas ? s.picMix * s.picMix * (3.f - 2.f * s.picMix) : 1.f};
+			f3(U_PICK, k);
+		}
 		return true;
 	}
 	/// The four corners of the image, into the framebuffer bound.
@@ -606,12 +691,14 @@ struct Renderer {
 		}
 		glColor4f(1.f, 1.f, 1.f, 1.f);
 	}
-	void drawScene(Stage& s, bool fresh, int w, int h) {
-		if (s.scene == SC_ENCRE)
+	void drawScene(Stage& s, bool fresh, int w, int h, const Target& to, bool again = false) {
+		if (again)  // both scenes are the same one: its liquid moved already
+			;
+		else if (s.scene == SC_ENCRE)
 			stepFluid(s, fresh);
 		else if (s.scene == SC_CORAIL)
 			stepReact(s, fresh);
-		into(img);
+		into(to);
 		if (use(PG_SCENE + s.scene, s, w, h)) {
 			tex(U_PREV, 0, trail[now].tex);
 			tex(U_SIM, 2, s.scene == SC_CORAIL ? react[re].tex : ink[in].tex);
@@ -624,6 +711,8 @@ struct Renderer {
 			f1(U_SCALE, static_cast<float>(scale));
 			if (cur->u[U_MODE] >= 0)
 				glUniform4fv(cur->u[U_MODE], 1, s.mode);
+			const float tone[3] = {1.333f * s.k.v[P_SAT], 6.2831853f * (s.k.v[P_HUE] + s.k.v[P_HUEBEAT] * static_cast<float>(std::fmod(s.k.barNumber, 8.0)) * 0.125f + 0.12f * s.mods.route[D_HUE]), s.k.v[P_PICTINT]};
+			f3(U_PICC, tone);
 			static const float jc[4][2] = {{0.f, 0.f}, {-0.8f, 0.156f}, {-0.123f, 0.745f}, {-0.4f, 0.6f}};
 			const float a = s.T * 0.3f + s.mods.route[D_WARP] * 1.5f, r = 0.7885f + 0.03f * s.mid;
 			if (s.variant == 0)
@@ -699,7 +788,8 @@ struct Renderer {
 					told = gpuMs;
 			}
 		}
-		if (static_cast<int>(std::lround(s.k.v[P_QUALITY])) == 0 && s.dt > 0.f && (told >= 0.f || !timers))
+		const int quality = static_cast<int>(std::lround(s.k.v[P_QUALITY]));
+		if (quality == 0 && !patient && s.dt > 0.f && (told >= 0.f || !timers))
 			s.quality.frame(s.scene, told, s.dt);
 		const bool timing = timers && !queryOn[queryAt];
 		if (timing)
@@ -711,11 +801,13 @@ struct Renderer {
 		if (!here && cutWaits)
 			s.mix = 0.f;  // the change waits for the driver
 		int w, h;
-		s.quality.size(s.scene, static_cast<int>(std::lround(s.k.v[P_QUALITY])), outW, outH, w, h);
+		s.quality.size(s.scene, patient && quality == 0 ? 1 : quality, outW, outH, w, h);
 		if (here && (!s.frozen || drawnW == 0)) {
 			drawnW = w;
 			drawnH = h;
 			sound(s);
+			picNow = pictureTexture(s.picNow.get());
+			picWas = pictureTexture(s.picWas.get());
 			if (cutWaits)
 				std::swap(from, trail[now]);  // the image shown leaves
 			make(img, w, h);
@@ -735,9 +827,40 @@ struct Renderer {
 			if (cutWaits) {
 				into(trail[now]);
 				glClear(GL_COLOR_BUFFER_BIT);
+				echoHead = -1;
+				echoFull = 0;
 			}
-			drawScene(s, freshWaits, w, h);
-			cutWaits = freshWaits = false;
+			cutWaits = false;
+			// (lot 12) Two scenes at once: all of B, A is not drawn.
+			freshBWaits = freshBWaits || s.freshB;
+			const bool two = s.sceneB >= 0 && s.ab > 0.004f && ready(PG_BLEND, false) && sceneReady(s.sceneB);
+			const bool drawA = !two || s.ab < 0.996f;
+			if (drawA) {
+				drawScene(s, freshWaits, w, h, img);
+				freshWaits = false;
+			}
+			if (two) {
+				make(imgB, w, h);
+				make(both, w, h);
+				const bool again = drawA && s.sceneB == s.scene;
+				s.turnTo(true);
+				drawScene(s, freshBWaits, w, h, imgB, again);
+				s.turnTo(false);
+				freshBWaits = false;
+				if (use(PG_BLEND, s, w, h)) {
+					into(both);
+					tex(U_A, 0, drawA ? img.tex : imgB.tex);
+					tex(U_B, 1, imgB.tex);
+					f1(U_MIX, drawA ? s.ab : 0.f);
+					f1(U_HOW, drawA ? std::round(s.k.v[P_ABHOW]) : 0.f);
+					quad();
+					std::swap(img, both);
+				}
+			}
+			else if (s.sceneB < 0 && imgB.tex) {
+				free(imgB);
+				free(both);
+			}
 			trails(s, w, h);
 			halo(s, w, h);
 			s.first = false;
@@ -759,7 +882,7 @@ struct Renderer {
 		if (parallel && here && warm < PG_COUNT && frames % 20 == 0)
 			begin(warm++);
 		glUseProgram(0);
-		for (int u = 5; u >= 0; u--) {
+		for (int u = 9; u >= 0; u--) {
 			glActiveTexture(GL_TEXTURE0 + u);
 			glBindTexture(GL_TEXTURE_2D, 0);
 		}
@@ -789,20 +912,98 @@ struct Renderer {
 			return;
 		const float* v = s.k.v;
 		const float dt = s.dt > 0.f ? s.dt : 1.f / 60.f;
-		const float fb = pointScene(s.scene) ? 0.55f + 0.43f * v[P_TRAIL] : s.mods.feedback;
+		// (lot 12) The loop: `turn` seconds between two passes of the same light (one image, or the echo's time).
+		clock += dt;
+		const int beats = static_cast<int>(std::lround(v[P_LPTIME])), sym = kSymValues[static_cast<int>(std::lround(v[P_LPSYM])) & 7];
+		const float late = beats > 0 ? clampTo(kLoopBeats[beats < LT_COUNT ? beats : LT_COUNT - 1] * 60.f / std::max(20.f, s.k.bpm), 0.05f, 4.f) : 0.f;
+		const float turn = beats > 0 ? late : dt, *l = s.mods.loop;
+		const bool moves = beats > 0 || l[L_X] != 0.f || l[L_Y] != 0.f || l[L_HUE] != 0.f || l[L_WARP] != 0.f || v[P_LPEDGE] > 0.5f || v[P_LPMIX] > 0.5f || v[P_LPSAT] != 0.f ||
+		                   v[P_LPSHARP] != 0.f || v[P_LPHOLD] > 0.f || v[P_LPIN] < 1.f || sym > 1;
+		float fb = pointScene(s.scene) ? 0.55f + 0.43f * v[P_TRAIL] : s.mods.feedback;
+		if (moves)  // the loop is Feedbck's in the scenes of points too
+			fb = std::max(fb, s.mods.feedback > 0.9f ? 0.9f + (s.mods.feedback - 0.9f) * 1.36f : s.mods.feedback);  // 100%: it lasts some seconds
+		GLuint before = trail[now].tex, older = trail[now].tex;
+		float between = 0.f, there = 1.f;
+		if (beats > 0) {
+			there = echoed(clock - late, before, older, between) ? 1.f : 0.f;
+			echoIdle = 0.0;
+		}
+		else if (echoHead >= 0 && (echoIdle += dt) > 3.0) {  // ECHO off for a while: its memory goes back
+			for (Target& t : echo)
+				free(t);
+			echoHead = -1;
+			echoFull = 0;
+			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		}
 		into(trail[1 - now]);
 		tex(U_IMG, 0, img.tex);
-		tex(U_PREV, 1, trail[now].tex);
+		tex(U_PREV, 1, before);
 		tex(U_FROM, 2, from.tex ? from.tex : trail[now].tex);
-		f1(U_FB, fb <= 0.f ? 0.f : std::pow(fb, dt * 45.f));  // the same trail at 30 or 144 images a second
-		f1(U_TRZOOM, std::exp(-v[P_TRZOOM] * 1.3f * dt));
-		f1(U_TRTURN, v[P_TRTURN] * 1.2f * dt);
+		f1(U_FB, fb <= 0.f ? 0.f : beats > 0 ? fb * there : std::pow(fb, dt * 45.f));  // the same trail at 30 or 144 images a second
+		f1(U_TRZOOM, std::exp(-l[L_ZOOM] * 1.3f * turn));
+		f1(U_TRTURN, l[L_TURN] * 1.2f * turn);
 		f1(U_MIX, from.tex ? s.mix : 1.f);
 		f1(U_HOW, static_cast<float>(s.how));
 		f1(U_KALPOST, pointScene(s.scene) && s.mods.sym > 1 ? 1.f : 0.f);
-		f1(U_ADD, 0.f);
+		f4(U_LPC, clamp01(v[P_LPHOLD]) * there, v[P_LPIN], static_cast<float>(sym), moves ? 1.f : 0.f);
+		const float dose[3] = {l[L_IMAGE], l[L_IMGWARP], s.scene == SC_IMAGE ? 0.f : v[P_PICTINT]}, none[3] = {};
+		f3(U_PICD, picNow ? dose : none);
+		if (moves) {
+			const float often = clamp01(turn * 60.f), sh = v[P_LPSHARP];
+			f4(U_LPA, l[L_X] * 0.6f * turn, l[L_Y] * 0.6f * turn, l[L_WARP] * std::fabs(l[L_WARP]) * 0.30f * turn, std::round(v[P_LPEDGE]));
+			f4(U_LPB, l[L_HUE] * std::fabs(l[L_HUE]) * 4.f * turn, std::exp(v[P_LPSAT] * 1.6f * turn), (sh < 0.f ? -sh * sh : 0.7f * sh * sh) * often, std::round(v[P_LPMIX]));
+			const float d[3] = {between, beats > 0 ? 1.f : 0.f, 1.f + std::min(0.35f, 2.5f * turn)};
+			f3(U_LPD, d);
+			tex(U_OLD, 3, older);
+			tex(U_METER, 8, meter[me].tex);
+		}
 		quad();
 		now = 1 - now;
+		if (moves)
+			measure(s, turn);
+		if (beats > 0)
+			keepEcho(s, w, h, late);
+	}
+	/// (lot 12) The two images of the loop around the moment `t`. False: none yet.
+	bool echoed(double t, GLuint& a, GLuint& b, float& k) const {
+		if (echoFull <= 0)
+			return false;
+		int i = echoHead, after = echoHead;
+		for (int n = 1; n < echoFull && echoAt[i] > t; n++) {
+			after = i;
+			i = (i + kEcho - 1) % kEcho;
+		}
+		a = echo[i].tex;
+		b = echo[after].tex;
+		const double span = echoAt[after] - echoAt[i];
+		k = span > 1e-6 ? clamp01(static_cast<float>((t - echoAt[i]) / span)) : 0.f;
+		return true;
+	}
+	void keepEcho(const Stage& s, int w, int h, float late) {
+		const double every = late / (kEcho - 3.0);
+		if (echoHead >= 0 && clock - echoAt[echoHead] < every)
+			return;
+		const int to = (echoHead + 1) % kEcho, ew = std::max(16, w / 2), eh = std::max(16, h / 2);
+		makeEcho(echo[to], ew, eh);
+		if (!use(PG_COPY, s, ew, eh))
+			return;
+		into(echo[to]);
+		tex(U_IMG, 0, trail[now].tex);
+		quad();
+		echoHead = to;
+		echoAt[to] = clock;
+		echoFull = std::min(kEcho, echoFull + 1);
+	}
+	void measure(const Stage& s, float turn) {
+		const bool made = make(meter[0], 1, 1) | make(meter[1], 1, 1);
+		if (!use(PG_METER, s, 1, 1))
+			return;
+		into(meter[1 - me]);
+		tex(U_IMG, 0, trail[now].tex);
+		tex(U_A, 1, meter[me].tex);
+		f1(U_DT, made ? 1.f : std::min(0.5f, 0.25f + turn));
+		quad();
+		me = 1 - me;
 	}
 	void halo(const Stage& s, int w, int h) {
 		int bw = w, bh = h;

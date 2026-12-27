@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include "Board.hpp"
 
 namespace tb303 {
 
@@ -34,8 +35,15 @@ static constexpr float kFreqC4 = 261.6256f;
 // real unit [Open303, calculateEnvModScalerAndOffset: c0 and c1].
 static constexpr float kCutoffLow = 313.8f, kCutoffHigh = 2394.4f;
 // Main envelope decay: 200 ms to 2 s on the Decay knob, 200 ms on every
-// accented note whatever the knob says [Whittle].
+// accented note whatever the knob says [Whittle]. The voice of before takes
+// them for a time constant, about twice too long; the board (Board.hpp) for
+// what they are, the time down to a tenth.
 static constexpr float kDecayMin = 0.2f, kDecayMax = 2.f, kAccentDecay = 0.2f;
+// The envelope's capacitor (1 uF) empties through DECAY: 68k is the shortest,
+// down to a tenth in 0.2 s; the resistance that goes with a second.
+static constexpr float kOhmsPerSecond = 340e3f;
+// The board's tap before the VCA, volts (est.).
+static constexpr float kTapFilter = 2.5f;
 // VCA envelope: a slow fixed decay while the gate is held [Open303: 1230 ms].
 static constexpr float kVcaDecay = 1.23f;
 // The VCA is opened and closed through a 200 Hz lowpass [Open303,
@@ -314,6 +322,7 @@ struct VoiceParams {
 	float accentDecay = kAccentDecay;  // seconds
 	float softAttack = 0.f;            // seconds; the notes without an accent
 	bool devil = false;                // the Devil Fish: false = the stock machine
+	int model = MODEL_CLASSIC;         // the stock machine: CLASSIC (the voice before 1.3), or one of the board's (Board.hpp)
 	DevilFish df;
 };
 
@@ -377,6 +386,13 @@ struct Voice {
 	LagCoef sweepFastCoef;
 	OnePole wideHighpass, mufflerLow;
 
+	// (2026-12-27) The stock machine: its circuit (Board.hpp).
+	Board board;
+	Decimator filterDecimator;  // for the tap before the VCA
+	float rateNow = -1.f, ampsNow = 0.f;
+	float decayAt = -1.f, decayOhms = 68e3f;
+	int modelNow = MODEL_REAL;
+
 	// Read by the tests and by the module.
 	float lastHz = 0.f, lastCutoff = 0.f;
 	// Taps, read-only on the signal path, in volts: the VCO before the filter
@@ -396,6 +412,8 @@ struct Voice {
 		filter.setSampleRate(osRate);
 		decimator.set(std::min(20000.f, 0.45f * sampleRate), osRate);
 		tapDecimator.set(std::min(20000.f, 0.45f * sampleRate), osRate);
+		filterDecimator.set(std::min(20000.f, 0.45f * sampleRate), osRate);
+		board.setRates(sampleRate, osRate);
 		// Coupling capacitors before and after the filter, and the phase shift
 		// of the output stage [Open303: 44.486 Hz, 24.167 Hz, 14.008 Hz]. Its
 		// notch at 7.5 Hz is left out.
@@ -418,6 +436,10 @@ struct Voice {
 		filter.reset();
 		decimator.reset();
 		tapDecimator.reset();
+		filterDecimator.reset();
+		board.reset();
+		rateNow = -1.f;
+		ampsNow = 0.f;
 		preHighpass.reset();
 		postHighpass.reset();
 		postAllpass.reset();
@@ -458,8 +480,107 @@ struct Voice {
 		return std::tanh(70.f * saw + 4.37f) - step;
 	}
 
-	/** One sample of audio, in volts. Two bodies, the stock machine's without a trace of the other's. */
-	float process(const VoiceParams& p, const VoiceInputs& in) { return p.devil ? run<true>(p, in) : run<false>(p, in); }
+	/** One sample of audio, in volts: the board's circuit, the Devil Fish, or the voice of before. */
+	float process(const VoiceParams& p, const VoiceInputs& in) {
+		return p.devil ? run<true>(p, in) : p.model == MODEL_CLASSIC ? run<false>(p, in) : stock(p, in);
+	}
+
+	/** The stock machine (Board.hpp). */
+	float stock(const VoiceParams& p, const VoiceInputs& in) {
+		if (p.model != modelNow) {
+			modelNow = p.model;
+			board.setParts(partsOf(p.model));
+		}
+		// --- Gate, envelopes, accent ----------------------------------------
+		if (in.gate)  // the accent line holds after the key, until the next note
+			board.accent = in.accent;
+		const float seconds = board.accent ? p.accentDecay * board.part.accentTime : board.part.decayMin * std::pow(board.part.decayMax / board.part.decayMin, clampf(p.decay, 0.f, 1.f));
+		if (seconds != decayAt) {
+			decayAt = seconds;
+			decayOhms = clampf(seconds, 0.005f, 20.f) * kOhmsPerSecond;
+		}
+		if (in.trigger || (in.gate && !gate))
+			board.strike(decayOhms);
+		gate = in.gate;
+		const float resKnob = clampf(p.resonance, 0.f, 1.f);
+		board.envelopes(gate, decayOhms, p.accent, resKnob);
+		meg = board.meg / board.part.megPeak;
+		vcaEnv = board.veg;
+		sweep = board.sweepWiper;
+
+		// --- Pitch --------------------------------------------------------
+		const float target = clampf(sane(in.pitch), -6.f, 6.f);
+		if (in.slide && cvValid)
+			cv += (target - cv) * slideCoef.get(board.part.slide, dt);
+		else
+			cv = target;
+		cvValid = true;
+		const float hz = clampf(kFreqC4 * std::exp2(cv + clampf(p.tune, -1.f, 1.f) + clampf(sane(in.fm), -6.f, 6.f) + drift), 4.f, 8000.f);
+		lastHz = hz;
+		const float inc = hz / osRate;
+
+		// --- Cutoff -------------------------------------------------------
+		// A patched envelope takes the place of the main one here; the accent
+		// sweep keeps the internal one.
+		const float env = in.filterEnvOn ? clampf(sane(in.filterEnv) * 0.1f, 0.f, 1.f) * board.part.megPeak : board.meg;
+		const float cutoff = board.part.cutoffLow * std::exp2(clampf(p.cutoff, 0.f, 1.f) * board.part.cutoffOctaves + board.octaves(p.envMod, env));
+		lastCutoff = cutoff;
+		const float rateNext = board.rate(cutoff);
+		if (rateNow < 0.f)
+			rateNow = rateNext;
+		const float wiper = Board::resonanceWiper(resKnob);
+
+		// --- VCA's current --------------------------------------------------
+		float amps = board.iVca;
+		// SOFT ATTACK: it rises through a lag and falls at once; an accent keeps its snap.
+		if (p.softAttack > 0.f && !board.accent && amps > softLevel)
+			amps = softLevel + (amps - softLevel) * softCoef.get(p.softAttack, dt);
+		softLevel = amps;
+		if (in.vcaEnvOn)
+			amps = 1.2f * Board::kVegAmps * clampf(sane(in.vcaEnvIn) * 0.1f, 0.f, 1.f);
+		board.open1 += (amps - board.open1) * board.openK;
+		board.open2 += (board.open1 - board.open2) * board.openK;
+		const float ampsNext = board.open2 * clampf(sane(in.vcaCv) * 0.1f, 0.f, 1.f);
+		amp = board.open2 * (1.f / Board::kVegAmps);
+
+		// --- VCO, filter, VCA -------------------------------------------------
+		if (in.sync)  // the ramp restarts, as when the VCO's reset transistor fires early
+			phase = 0.f;
+		const float ext = sane(in.filterIn) * 0.2f;
+		const float turn = 1.f / oversample, rateStep = (rateNext - rateNow) * turn, ampsStep = (ampsNext - ampsNow) * turn;
+		float out = 0.f, vco = 0.f, filtered = 0.f;
+		for (int i = 0; i < oversample; i++) {
+			phase += inc;
+			if (phase >= 1.f)
+				phase -= 1.f;
+			const float edge = blep(phase, inc);
+			vco = p.square ? board.square(phase, inc, hz, edge) : -(2.f * phase - 1.f - edge);
+			float x = vco + ext;
+			if (in.preFilter)
+				x = in.preFilter(in.preCtx, x);
+			rateNow += rateStep;
+			ampsNow += ampsStep;
+			const float r = in.filterFm != 0.f ? board.rate(cutoff * std::exp2(clampf(in.filterFm * vco, -6.f, 6.f))) : rateNow;
+			out = board.sound(x, r, wiper, ampsNow, cutoff, filtered);
+			if (oversample > 1) {
+				out = decimator.process(out);
+				vco = tapDecimator.process(vco);
+				filtered = filterDecimator.process(filtered);
+			}
+		}
+		rateNow = rateNext;
+		ampsNow = ampsNext;
+		tapVco = (p.square ? 8.f : 5.f) * vco;  // the square leaves the shaper at 0.6 of the saw; its jack keeps +-5 V
+		tapFilter = filtered * kTapFilter;
+		const float volume = clampf(p.volume, 0.f, 1.f) * (1.f / 0.75f);
+		out *= board.part.out * volume * volume;
+		if (!std::isfinite(out)) {
+			reset();
+			return 0.f;
+		}
+		return out;
+	}
+
 	template <bool devil>
 	float run(const VoiceParams& p, const VoiceInputs& in) {
 		// --- Gate and envelopes -------------------------------------------

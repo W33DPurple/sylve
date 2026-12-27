@@ -145,6 +145,17 @@ struct AutoLane {
 	int32_t length = 0;   // ticks, a whole number of bars; 0 = nothing to play (yet)
 	int32_t origin = 0;   // Loop: its first point is on the ticks origin + k * length
 	int64_t trig = 0;     // Once: the tick it started from
+#ifdef PUSHRACK_APP
+	/// A curve of the arrangement says something about that setting: ticks the lane still waits
+	/// (Instrument::appHold() at each tick). Nothing of it is saved, the lane goes on right after.
+	uint8_t curve = 0;
+	bool waits() const { return curve > 0; }
+	void wait(int ticks) { curve = static_cast<uint8_t>(ticks); }
+	void waited() { curve -= curve > 0; }
+#else
+	static constexpr bool waits() { return false; }
+	static void waited() {}
+#endif
 	uint16_t points[kPoints];
 
 	bool used() const { return target >= 0; }
@@ -163,6 +174,9 @@ struct AutoLane {
 		muted = false;
 		origin = 0;
 		trig = 0;
+#ifdef PUSHRACK_APP
+		curve = 0;
+#endif
 	}
 	/// A one-shot lane played to its end: it holds its last value.
 	bool done(int64_t tick) const { return mode == Once && tick - trig >= length; }
@@ -543,7 +557,7 @@ struct PlayWrite {
 	/// (corrmod) A lane plays `target` now (the hand not on it): it moves by itself.
 	bool lanePlays(const PlayHost& h, int target, int64_t tick) const {
 		const int i = bank.find(target);
-		return i >= 0 && bank.lane[i].has() && !bank.lane[i].muted && !bank.lane[i].done(tick) && !handOn(h, target);
+		return i >= 0 && bank.lane[i].has() && !bank.lane[i].muted && !bank.lane[i].waits() && !bank.lane[i].done(tick) && !handOn(h, target);
 	}
 	int laneOfEncoder(const PlayHost& h, int encoder) const { return bank.find(h.autoTarget(encoder)); }
 	bool handOn(const PlayHost& h, int target) const {
@@ -1686,7 +1700,9 @@ struct PlayWrite {
 		for (int i = 0; i < kAutoLanes; i++) {
 			AutoLane& l = bank.lane[i];
 			gliding[i] = false;
-			if (!l.has() || l.muted || l.done(tick) || handOn(h, l.target))
+			const bool waits = l.waits();
+			l.waited();
+			if (!l.has() || l.muted || waits || l.done(tick) || handOn(h, l.target))
 				continue;
 			float now = l.at(tick), next = l.at(tick + 1);
 			h.autoWrite(l.target, now);
@@ -1730,6 +1746,10 @@ struct PlayWrite {
 		for (int i = 0; i < kAutoLanes; i++) {
 			if (!gliding[i])
 				continue;
+			if (bank.lane[i].waits()) {
+				gliding[i] = false;
+				continue;
+			}
 			float v = glideOut[i] + glideStep[i];
 			if ((glideStep[i] > 0.f && v >= glideGoal[i]) || (glideStep[i] < 0.f && v <= glideGoal[i])) {
 				v = glideGoal[i];

@@ -98,13 +98,14 @@ constexpr const char* kTabOwn[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX
 /// that order: its ref is ONDE's param, its key in the patch names ONDE's page (keyOf), not its place.
 /// (atelier6) One page for the three oscillators, one for their unison, one for the eight
 /// VLFO (Delay and Smooth with them): In / Out choose which. SOURCE 12 -> 8, MOD 11 -> 6.
-constexpr core::TabSet kTabs = {{8, 3, 4, 8, 6, 2, 8, 4}, "ATELIER", kTabOwn};  // (lot2012 arp) PAS 2/2 ARP
-constexpr int kDevPages = 8 + 3 + 4 + 8 + 6 + 2 + 8 + 4;
+constexpr core::TabSet kTabs = {{8, 3, 4, 8, 6, 2, 8, 5}, "ATELIER", kTabOwn};  // (lot2012 arp) PAS 2/2 ARP
+constexpr int kDevPages = 8 + 3 + 4 + 8 + 6 + 2 + 8 + 5;
 /// (atelier6) The panel's editor keeps a page for each: the mouse sees them all, no choice to make first.
-constexpr core::TabSet kPanelTabs = {{12, 3, 4, 8, 11, 2, 8, 4}, "ATELIER", kTabOwn};
+constexpr core::TabSet kPanelTabs = {{12, 3, 4, 8, 11, 2, 8, 5}, "ATELIER", kTabOwn};
 constexpr int kSubArp = 1;  // (lot2012 arp) PAS 2/2: the arpeggiator of the keyboard
 constexpr int kSubTimes = 4;
 constexpr int kSubGen = 1, kSubKeep = 2, kSubOptions = 3;  // (atgen)
+constexpr int kSubBlend = 4;  // (1.4) +ATELIER 5/5: two sounds made one (Blender.hpp)
 constexpr int kSubOsc = 0, kSubUni = 1, kSubUser = 7;
 constexpr int kSubMatrix = 0, kSubVlfo = 1, kSubCvIn = 4, kSubCvOut = 5, kSubFxMix = 1;
 constexpr int kPanelCvIn = 9, kPanelCvOut = 10;
@@ -138,7 +139,7 @@ constexpr int8_t kPanelPage[core::TAB_COUNT][12] = {
 };
 constexpr const char* kSubNames[core::TAB_COUNT] = {
 	"OSC|UNI|SUBNOIS|FOLD|MORPH|MORE|GENTAB|USER", "FILT1|FILT2|DRIVE", "AMPENV|FLTENV|MODENV3|MODENV4", "FX|MIX|SET1|SET2|SET3|SET4|SET5|SET6",
-	"MATRIX|VLFO|MOD|MOD2|CVIN|CVOUT", "SEQ|ARP", "A1-8|A9-16|B1-8|B9-16|TA1-8|TA9-16|TB1-8|TB9-16", "ATELIER|GEN|KEEP|OPTIONS"};
+	"MATRIX|VLFO|MOD|MOD2|CVIN|CVOUT", "SEQ|ARP", "A1-8|A9-16|B1-8|B9-16|TA1-8|TA9-16|TB1-8|TB9-16", "ATELIER|GEN|KEEP|OPTIONS|BLEND"};
 
 enum View { V_PLAY, V_SEQ, V_DRAW, V_COUNT };
 enum Lower { L_PLAY, L_SEQ, L_DRAW, L_GEN, L_MUTATE, L_LIBERTE, L_SEND, L_RENDER };
@@ -188,6 +189,8 @@ constexpr int kEditGen = 1084;    // (atgen) +ATELIER 2/4: atelier::GenKnob, the
 constexpr int kEditKeep = 1092;   // (atgen) +ATELIER 3/4: atelier::KeepPart
 constexpr int kEditFxSet = 1100;   // (atelier fx) FX 3-8: setting 1-8 of slot 1-6 (in its own units)
 constexpr int kEditEnd = kEditFxSet + 8 * onde::kFxSlots;
+constexpr int kEditBlend = kEditEnd;  // (1.4) +ATELIER 5/5 BLEND: atelier::BlendKnob
+constexpr const char* kBlendKeys[atelier::kBlendKnobs] = {"BLEND_A", "BLEND_B", "BLEND_AMOUNT", "BLEND_LOCK", "BLEND_SHAPE", "BLEND_SPLIT", "BLEND_ROOM", "BLEND_PITCH"};
 constexpr const char* kOptNames[atelier::kOpts] = {"A Timed", "B Timed", "Oversmp"};
 constexpr const char* kOptKeys[atelier::kOpts] = {"OPT_TIMED_A", "OPT_TIMED_B", "OPT_OVERSAMPLE"};
 constexpr int kGenLiberty = atelier::kGenKnobs;  // (atgen) encoder 8 of the GEN page: the Instrument's LIBERTE
@@ -350,8 +353,8 @@ constexpr const char* kPasKeys[4] = {"PAS_LENGTH", "PAS_RATE", "PAS_TRANSP", "PA
 constexpr const char* kPlusKeys[7] = {"AT_STYLE", "AT_FAMILY", "AT_MUTAMT", "AT_HISTORY", "AT_SENDTO", "AT_RNDKEY", "AT_RNDLEN"};
 /// `fx` (atelier fx): the effect of each slot, whose settings FX 3-8 show (null: none);
 /// the panel builds the table again when one changes, always with eight cells a page.
-inline void editorBuild(core::EditorTable& t, const int* fx = nullptr) {
-	t.build(kPanelTabs, 1, [fx](int page, int enc, int el, core::EditCell& c) {
+inline void editorBuild(core::EditorTable& t, const int* fx = nullptr, int sounds = atelier::BP_FILES) {
+	t.build(kPanelTabs, 1, [fx, sounds](int page, int enc, int el, core::EditCell& c) {
 		if (el != 0)
 			return false;
 		const int tab = kPanelTabs.tabOf(page), sub = kPanelTabs.subOf(page);
@@ -420,6 +423,13 @@ inline void editorBuild(core::EditorTable& t, const int* fx = nullptr) {
 			        static_cast<float>(atelier::kGenHi[enc]), true);
 			c.def = static_cast<float>(atelier::kGenDef[enc]);
 			c.turned = true;
+			return true;
+		}
+		if (tab == core::TAB_PLUS && sub == kSubBlend) {  // (1.4)
+			const bool pick = enc <= atelier::BK_B, pitch = enc == atelier::BK_PITCH;
+			c.t.set(kBlendKeys[enc], "", atelier::kBlendNames[enc], kEditBlend + enc, pitch ? -24.f : 0.f, pick ? static_cast<float>(sounds - 1) : pitch ? 24.f : 1.f, pick || pitch);
+			c.def = atelier::kBlendDef[enc];
+			c.turned = pitch || (pick && sounds > 40);
 			return true;
 		}
 		if (tab == core::TAB_PLUS && sub == kSubKeep) {
@@ -580,6 +590,11 @@ struct Surface {
 	uint32_t fileSeen = 0;
 	char fileShown[40] = {};
 	core::EncFire userFire[2];  // RND, CLEAR: once a touch
+	// (1.4) BLEND: the sound the encoder went to last (-1: the worker's), what it named last.
+	int blendAt[2] = {-1, -1};
+	float blendLeft = 0.f;
+	uint32_t blendTitleSeen = 0;
+	bool blendUp = false;
 
 	Surface() {
 		for (int8_t& k : padKey)
@@ -780,7 +795,8 @@ struct Surface {
 			guide.say("ATELIER: busy, again");
 		else if (first || (kind != atelier::A_EDIT && kind != atelier::A_LINK && kind != atelier::A_USERSCAN && kind != atelier::A_USERPEEK && kind != atelier::A_UNDO
 		                   && kind != atelier::A_REDO && kind != atelier::A_RENDER && kind != atelier::A_SEND && kind != atelier::A_FXMIX && kind != atelier::A_FXTURN
-		                   && kind != atelier::A_FXSET && kind != atelier::A_DRAWN && kind != atelier::A_DRAWPT && kind != atelier::A_EXTRA))
+		                   && kind != atelier::A_FXSET && kind != atelier::A_DRAWN && kind != atelier::A_DRAWPT && kind != atelier::A_EXTRA
+		                   && kind != atelier::A_BLEND))
 			stamp++;
 	}
 	uint32_t stamp = 0;  // (corrmod) entries of Undo asked so far (Instrument::undoStamp)
@@ -792,7 +808,7 @@ struct Surface {
 	float owedLeft = 0.f;
 	/// The entry of the table under encoder `enc` now, -1 = none.
 	int modRefAt(int enc) const {
-		if (enc < 0 || enc >= push::kEncoders || cvPage() || userPage() || heldSrc >= 0 || (view == V_SEQ && heldStep >= 0) || (vlfoPage() && enc == kEncLfo)
+		if (enc < 0 || enc >= push::kEncoders || cvPage() || userPage() || blendPage() || heldSrc >= 0 || (view == V_SEQ && heldStep >= 0) || (vlfoPage() && enc == kEncLfo)
 		    || (devPage == 0 && drawTable()))
 			return -1;
 		if (devPage == 0) {
@@ -1119,6 +1135,64 @@ struct Surface {
 	}
 	// --- (atgen) +ATELIER GEN and KEEP: chosen before GEN, heard at the next one -------------
 	bool genPage() const { return tab() == core::TAB_PLUS && sub() == kSubGen; }
+	// --- (1.4) +ATELIER BLEND: A and B, how they melt; the pads of rows 8 and 7 hear and give ----
+	bool blendPage() const { return tab() == core::TAB_PLUS && sub() == kSubBlend; }
+	void turnBlend(int i, int delta, bool fine) {
+		const atelier::Blender& b = at->blend;
+		if (i <= atelier::BK_B) {  // Shift: ten sounds at a time
+			if (blendAt[i] < 0) blendAt[i] = static_cast<int>(b.shown[i].load());
+			blendAt[i] = std::max(0, std::min(b.count.load() - 1, blendAt[i] + delta * (fine ? 10 : 1)));
+			blendLeft = 1.f;
+			post(atelier::A_BLEND, blendAt[i], 0.f, atelier::BO_PICK, static_cast<uint8_t>(i));
+			return;
+		}
+		const float x = b.shown[i].load();
+		blendKnob(i, i == atelier::BK_PITCH ? x + static_cast<float>(delta * (fine ? 12 : 1)) : x + (fine ? 0.002f : 0.02f) * static_cast<float>(delta));
+	}
+	void blendKnob(int i, float x) {
+		x = i == atelier::BK_PITCH ? onde::clampf(x, -24.f, 24.f) : onde::clamp01(x);
+		at->blend.shown[i] = x;  // the next click starts from there
+		post(atelier::A_BLEND, 0, x, atelier::BO_KNOB, static_cast<uint8_t>(i));
+	}
+	void blendColumn(int i, char* name, size_t ns, char* value, size_t vs) const {
+		const atelier::Blender& b = at->blend;
+		std::snprintf(name, ns, "%s", atelier::kBlendNames[i]);
+		if (i <= atelier::BK_B) std::snprintf(value, vs, "%.8s", b.title[i]);
+		else if (i == atelier::BK_LOCK && b.ready.load() && !b.locks.load()) std::snprintf(value, vs, "no pitch");
+		else atelier::blendText(i, b.shown[i].load(), value, vs);
+	}
+	/// The pads of the page. Row 8: hear A, B, the blend; the blend as a WAV; the next sound of the rack into A, into B;
+	/// A and B swapped; another dose. Row 7: the blend as a wavetable in USER 1-8 (Shift: the whole sound with it).
+	bool blendPad(int row, int col, bool shift) {
+		atelier::Blender& b = at->blend;
+		if (row == push::kPadRows - 2) {
+			post(atelier::A_BLEND, 0, 0.f, shift ? atelier::BO_SOUND : atelier::BO_TABLE, static_cast<uint8_t>(col), true);
+			return true;
+		}
+		if (row != push::kPadRows - 1) return false;
+		switch (col) {
+			case 0: case 1: case 2: b.hear(col); break;
+			case 3: post(atelier::A_BLEND, 0, 0.f, atelier::BO_WAV); break;
+			case 4: case 5:
+				b.arm(col - 4);
+				guide.say(b.wants() ? "TAKE %c: play the sound, anywhere" : "TAKE %c: given up", 'A' + col - 4);
+				break;
+			case 6: post(atelier::A_BLEND, 0, 0.f, atelier::BO_SWAP); break;
+			default: post(atelier::A_BLEND, 0, 0.f, atelier::BO_DICE, 0, false, nextSeed()); break;
+		}
+		return true;
+	}
+	void blendPads(core::Canvas& cv) const {
+		const atelier::Blender& b = at->blend;
+		const bool wait = b.busy.load() || !b.ready.load();
+		for (int col = 0; col < push::kPadCols; col++) {
+			PushColor c = col == 0 ? PushColor::Amber : col == 1 ? PushColor::Cyan : col == 2 ? PushColor::White : col == 3 ? PushColor::Green : col < 6 ? PushColor::Red : kHue;
+			if (col < 4 && wait) c = push::dark(c);
+			if ((col == 4 || col == 5) && !(b.wants() && b.takeFor == col - 4)) c = push::dark(c);
+			cv.setPad(push::kPadRows - 1, col, c);
+			cv.setPad(push::kPadRows - 2, col, at->shown().s.user[col] ? PushColor::Green : push::dark(PushColor::Green));
+		}
+	}
 	bool keepPage() const { return tab() == core::TAB_PLUS && sub() == kSubKeep; }
 	void libertyHere(float x) {
 		liberty = onde::clamp01(x);
@@ -1219,6 +1293,8 @@ struct Surface {
 			turnGen(i, delta, fine);
 		else if (keepPage())
 			turnKeep(i, delta);
+		else if (blendPage())  // (1.4)
+			turnBlend(i, delta, fine);
 		else if (t == core::TAB_PLUS)
 			turnPlus(i, delta, fine);
 		else if (t == core::TAB_MACHINE && sub() >= kSubTimes)
@@ -1474,6 +1550,13 @@ struct Surface {
 			genSet.set(ref - kEditGen, std::isfinite(v) ? static_cast<int>(std::lround(v)) : atelier::kGenDef[ref - kEditGen]);
 			return;
 		}
+		if (ref >= kEditBlend && ref < kEditBlend + atelier::kBlendKnobs) {  // (1.4)
+			const int k = ref - kEditBlend;
+			const float to = std::isfinite(v) ? v : atelier::kBlendDef[k];
+			if (k <= atelier::BK_B) post(atelier::A_BLEND, static_cast<int>(std::lround(to)), 0.f, atelier::BO_PICK, static_cast<uint8_t>(k));
+			else blendKnob(k, to);
+			return;
+		}
 		if (ref >= kEditKeep && ref < kEditKeep + atelier::kKeeps) {
 			genSet.setKeep(ref - kEditKeep, v > 0.5f);
 			return;
@@ -1624,6 +1707,12 @@ struct Surface {
 			editor.show(kEditTime + k, at->ctNow[k / onde::kCurvePts][k % onde::kCurvePts]);
 		for (int o = 0; o < atelier::kOpts; o++)
 			editor.show(kEditOpt + o, static_cast<float>(at->optNow[o]));
+		for (int k = 0; k < atelier::kBlendKnobs; k++)  // (1.4)
+			editor.show(kEditBlend + k, at->blend.shown[k].load());
+		{  // BLEND works while its page is up, here or on the panel
+			const bool up = blendPage() || editor.panelTab.load(std::memory_order_relaxed) == kPanelTabs.page(core::TAB_PLUS, kSubBlend);
+			if (up != blendUp) post(atelier::A_BLEND, up ? 1 : 0, 0.f, atelier::BO_OPEN), blendUp = up;
+		}
 		editor.pushPage.store(panelPageOf(devPage, element()), std::memory_order_relaxed);
 		editor.pushElement.store(0, std::memory_order_relaxed);
 		mod.publish();
@@ -2627,6 +2716,8 @@ struct Surface {
 					keyOn(e.note, e.value);
 					break;
 				}
+				if (blendPage() && blendPad(e.row, e.col, c.shift))  // (1.4)
+					break;
 				if (cvPage() && e.row == core::kModPadRow) {
 					modPadDown(e.col);
 					break;
@@ -2858,6 +2949,12 @@ struct Surface {
 			userLoad();
 		if (userShowLeft > 0.f)
 			userShowLeft -= dt;
+		if (blendLeft > 0.f && (blendLeft -= dt) <= 0.f)  // (1.4)
+			blendAt[0] = blendAt[1] = -1;
+		if (const uint32_t tn = at->blend.titleN.load(std::memory_order_acquire); tn != blendTitleSeen) {
+			blendTitleSeen = tn;
+			if (blendPage()) guide.say("%.16s + %.16s", at->blend.title[0], at->blend.title[1]);
+		}
 		const uint32_t fn = at->fileN.load(std::memory_order_acquire);
 		if (fn != fileSeen) {
 			std::memcpy(fileShown, at->fileText, sizeof(fileShown));
@@ -3007,6 +3104,10 @@ struct Surface {
 			genColumn(i, name, ns, value, vs);
 			return;
 		}
+		if (blendPage()) {  // (1.4)
+			blendColumn(i, name, ns, value, vs);
+			return;
+		}
 		if (keepPage()) {
 			if (i < atelier::kKeeps) {
 				std::snprintf(name, ns, "%s", atelier::kKeepNames[i]);
@@ -3115,6 +3216,10 @@ struct Surface {
 			else
 				mod.drawInPage(cv, modTable());
 		}
+		if (blendPage() && !guide.saying()) {  // (1.4) what the pads do
+			cv.setBlock(0, 2, "Pads A  B  BLEND ");
+			cv.setBlock(0, 3, "WAV TK SWAP DICE ");
+		}
 		core::liveLearnLine(liveSet, cv);
 		if (mod.learning >= 0 && mod.learning < core::kModSlots) {
 			char t[40];
@@ -3147,6 +3252,8 @@ struct Surface {
 		renderPads(cv, c);
 		if (cvPage())
 			mod.drawPads(cv, cvOutPage(), kHue);
+		if (blendPage())  // (1.4)
+			blendPads(cv);
 		machine::drawHeld(cv, push::Button::Delete, deleteHeld);
 		machine::drawHeld(cv, push::Button::Duplicate, dupHeld);
 		cv.setButton(push::Button::New, Led::Full);

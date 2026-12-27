@@ -1,5 +1,8 @@
 #include "Recorder.hpp"
+#include "AppEngine.hpp"
+#include "../../src/core/MasterInsert.hpp"
 #include "../../src/core/Shared.hpp"
+#include "../../src/core/Dither.hpp"
 #include "../../src/core/Meter.hpp"
 #include "../../src/core/Quantum.hpp"
 #include <rack.hpp>
@@ -17,10 +20,12 @@ struct Recorder::Track {
 	std::vector<float> ring = std::vector<float>(size_t(kSize) * 2);
 	std::atomic<uint32_t> w{0}, r{0};
 	uint64_t written = 0;
+	int late = 0;  // samples: its sound comes that much after the clock
 	Slot* slot = nullptr;
 	bool float32 = false;
 	float gain = 0.1f;
 	std::vector<uint8_t> bytes;
+	core::Dither dither;
 
 	void header(float sr) {
 		const uint32_t bps = float32 ? 32 : 24, block = bps / 8 * 2;
@@ -48,7 +53,7 @@ struct Recorder::Track {
 					bytes.insert(bytes.end(), p, p + 4);
 				}
 				else {
-					const int32_t x = int32_t(std::lrint(math::clamp(v, -1.f, 1.f) * 8388607.f));
+					const int32_t x = dither.to(v);
 					bytes.push_back(x & 255), bytes.push_back((x >> 8) & 255), bytes.push_back((x >> 16) & 255);
 				}
 			}
@@ -58,6 +63,16 @@ struct Recorder::Track {
 		return true;
 	}
 };
+
+/// How late a source is on the bar line: a cable takes a quantum (Core to the machine, by its clock; the machine to Core,
+/// by its sound), and the master has its inserts and its ceiling after that. Cut on the bar line itself, a loop
+/// began with 3 ms of what came before it.
+static int lateBy(int64_t id) {
+	Module* m = APP->engine->getModule(id);
+	if (!m || !m->model) return 0;
+	const int q = settings().quantum.load();
+	return m->model->slug == "PushCore" ? 2 * q + core::masterInsert().late.load() : q;
+}
 
 Recorder::Recorder() {
 	writer_ = std::thread([this] { run(); });
@@ -92,6 +107,7 @@ bool Recorder::start(const std::vector<Source>& sources, const Options& o) {
 		auto t = std::make_shared<Track>();
 		t->id = s.moduleId;
 		t->float32 = o.float32;
+		t->late = o.onBar ? lateBy(s.moduleId) : 0;
 		t->gain = 0.1f * std::pow(10.f, o.gainDb / 20.f);
 		std::string base = system::join(o.folder, name + "_" + clean(s.name));
 		t->path = base + ".wav";
@@ -110,6 +126,9 @@ bool Recorder::start(const std::vector<Source>& sources, const Options& o) {
 	opt_ = o;
 	files_ = files;
 	tracks_ = tr;
+	fadeAt_ = -1, top_ = 0.f;
+	clock_ = 0, from_ = -1, to_ = INT64_MAX, late_ = 0;
+	for (auto& t : tr) late_ = std::max<int64_t>(late_, t->late);
 	frames_ = 0, bars_ = 0, lost_ = 0, stopAsk_ = false, lastTick_ = -1, wasRunning_ = false;
 	const bool runs = core::Registry::get().transport.running.load();
 	opt_.onBar = o.onBar;
@@ -123,6 +142,15 @@ void Recorder::stop() {
 }
 void Recorder::stopNow() {
 	if (state_ == RECORDING || state_ == WAIT_BAR) state_ = ENDING;
+}
+uint32_t Recorder::room() const {
+	uint32_t n = Track::kSize;
+	for (const auto& t : tracks_) n = std::min(n, Track::kSize - (t->w.load(std::memory_order_acquire) - t->r.load(std::memory_order_acquire)));
+	return n;
+}
+void Recorder::fade(double seconds) {
+	fadeLen_ = std::max<int64_t>(1, int64_t(seconds * sampleRate_));
+	fadeAt_ = frames_.load();
 }
 void Recorder::follow(int64_t from, int64_t to) {
 	for (auto& t : tracks_) if (t->id == from) t->id = to;
@@ -144,10 +172,10 @@ void Recorder::quantum(int64_t, int n) {
 	// The bar lines, from Core's clock, at the sample: [from, to) of this quantum is written.
 	const core::Transport& t = core::Registry::get().transport;
 	qt::Now* now = qt::now();
-	int from = st == RECORDING ? 0 : n, to = n;
-	bool end = false;
-	int64_t done = frames_.load(std::memory_order_relaxed);
-	for (int k = 0; k < n; k++) {
+	const int64_t at = clock_;
+	clock_ += n;
+	if (st == RECORDING && from_ < 0) from_ = at;
+	for (int k = 0; k < n && to_ == INT64_MAX; k++) {
 		if (now) now->offset = k;
 		const bool runs = t.running.load();
 		const int64_t tick = t.tick.load();
@@ -160,22 +188,28 @@ void Recorder::quantum(int64_t, int n) {
 			if (first && tick > 0) continue;
 			State was = WAIT_BAR;  // (or stopNow() meanwhile)
 			if (!state_.compare_exchange_strong(was, RECORDING)) return;
-			st = RECORDING, from = k;
+			st = RECORDING, from_ = at + k;
 		}
-		else if (done + k - from > 0) {
+		else if (at + k > from_) {
 			const int b = bars_.fetch_add(1) + 1;
 			if (stopAsk_ || (opt_.bars > 0 && b >= opt_.bars)) {
-				to = k, end = true;
+				to_ = at + k;
 				break;
 			}
 		}
 	}
 	if (st == WAIT_BAR) return;
-	const uint32_t len = uint32_t(to - from);
+	const int64_t fadeAt = fadeAt_.load(std::memory_order_relaxed);
+	const float fadeStep = 1.f / float(fadeLen_.load(std::memory_order_relaxed));
+	float top = top_.load(std::memory_order_relaxed);
 	for (auto& tr : tracks_) {
 		Module* m = APP->engine->getModule_NoLock(tr->id);
 		Slot* s = m ? slotOf(m) : nullptr;
 		const uint32_t w = tr->w.load(std::memory_order_relaxed);
+		const int64_t begin = from_ + tr->late, stop = to_ == INT64_MAX ? to_ : to_ + tr->late;
+		const int from = int(std::max<int64_t>(0, begin - at)), to = int(std::min<int64_t>(n, stop - at));
+		if (from >= to) continue;
+		const uint32_t len = uint32_t(to - from);
 		if (Track::kSize - (w - tr->r.load(std::memory_order_acquire)) < len) {
 			lost_.fetch_add(len);
 			continue;
@@ -184,11 +218,17 @@ void Recorder::quantum(int64_t, int n) {
 			float* p = &tr->ring[size_t((w + uint32_t(k - from)) % Track::kSize) * 2];
 			p[0] = s ? s->outL[k] : 0.f;
 			p[1] = s ? (s->stereo ? s->outR[k] : s->outL[k]) : 0.f;
+			if (fadeAt >= 0) {
+				const float g = math::clamp(1.f - float(at + k - begin - fadeAt) * fadeStep, 0.f, 1.f);
+				p[0] *= g * g, p[1] *= g * g;
+			}
+			top = std::max(top, std::max(std::fabs(p[0]), std::fabs(p[1])));
 		}
 		tr->w.store(w + len, std::memory_order_release);
 	}
-	frames_.fetch_add(len);
-	if (end) state_ = ENDING;
+	top_.store(top, std::memory_order_relaxed);
+	frames_ = std::max<int64_t>(0, std::min(clock_ - late_, to_) - from_);
+	if (to_ != INT64_MAX && clock_ >= to_ + late_) state_ = ENDING;
 }
 
 void Recorder::run() {
@@ -202,7 +242,11 @@ void Recorder::run() {
 		if (!end) continue;
 		live_ = false;
 		const bool empty = frames_ == 0;
+		uint64_t longest = 0;  // stopped at once: the least late has a few samples more
+		for (auto& t : tracks_) longest = std::max(longest, t->written);
 		for (auto& t : tracks_) {
+			const std::vector<uint8_t> rest(size_t(longest - t->written) * (t->float32 ? 8 : 6), 0);
+			if (!rest.empty() && !lost_) std::fwrite(rest.data(), 1, rest.size(), t->f), t->written = longest;
 			t->header(sampleRate_);
 			std::fclose(t->f);
 			if (empty) system::remove(t->path);

@@ -4,11 +4,21 @@
 
 **6 brains**: STEPS (written pattern, 32 steps), UNCERT (a pattern that drifts), RAIN (drops that bounce), FIREFLY (flashes that can synchronize), CELLS (a line of cells that gives birth to the next one: a phrase never quite the same, always the child of the previous one), PARROT (it plays nothing of its own: it repeats what another voice, or your hand, plays, later and lower).
 
-**Sources** (SOURCE > SOUND (sound), encoder 1, by families; Shift = the next family; Select = all eight voices): 259, FM 2OP, FORMANT, 808, SINE, PPG, SUPERSAW, CZ, SYNC, NOISE, ADDITIVE, DRONES, DPO, BIA (SKIN / LIQUID / METAL), RING, EXT, CHAOS (ROSSLER / CHUA / LOGISTIC), ONDE (an ONDE table, received from ATELIER), LYRA (cross-FM pairs; SOURCE 2/6: Delay enc. 4, Dist enc. 6, Hyper enc. 7, fully left = `off`), RESONA (a struck resonator: Bright, Model by quarters MODAL / SYMPA / STRING / FM, Breath, Struct, Damping). The encoder names follow the source (`(Ratio) --` when the source does not hear it). `? SOUND` never draws EXT.
+**Sources** (SOURCE > SOUND (sound), encoder 1, by families; Shift = the next family; Select = all eight voices): 259, FM 2OP, FORMANT, 808, SINE, PPG, SUPERSAW, CZ, SYNC, NOISE, ADDITIVE, DRONES, DPO, BIA (SKIN / LIQUID / METAL), RING, EXT, CHAOS (ROSSLER / CHUA / LOGISTIC), ONDE (an ONDE table, received from ATELIER), LYRA (cross-FM pairs; SOURCE 2/7: Delay enc. 4, Dist enc. 6, Hyper enc. 7, fully left = `off`), RESONA (a struck resonator: Bright, Model by quarters MODAL / SYMPA / STRING / FM, Breath, Struct, Damping). The encoder names follow the source (`(Ratio) --` when the source does not hear it). `? SOUND` never draws EXT.
 
 **EXT**: the voice makes a sound from elsewhere ring in its body, tuned to the note. `From` (SOUND enc. 4): AUTO, IN (EXT jack), FORET, RACINE, CANOPEE, CHANT, BRUME, ORAGE, RECOLTE, VOX, SPORE, SLOT 1-16. SOUND: Excite, From, Mallet, Input, Dry.
 
-**6 bodies**: WOOD, METAL, GLASS, SKIN, WATER, STRING. **9 starting sounds**: drop, bubble, blop, bip, bell, pluck, cricket, glitch, texture. **11 factory climates**: Morning dew, Cave, Tin roof, Night swamp, Greenhouse, Tropical, Under canopy, Bamboo, Min dots, Min wood, Min glass.
+**6 bodies**: WOOD, METAL, GLASS, SKIN, WATER, STRING, and **7 tuned ones** beside them (BodyKind). **9 starting sounds**: drop, bubble, blop, bip, bell, pluck, cricket, glitch, texture. **11 factory climates**: Morning dew, Cave, Tin roof, Night swamp, Greenhouse, Tropical, Under canopy, Bamboo, Min dots, Min wood, Min glass.
+
+**KINDS+PLACE** (SOURCE 7/7): what each voice is made of, and where its strikes land. Everything at its default = the ROSÉE of before.
+
+- **DropKind**: BUBBLE (the first one), PLOP (an impact, then its bubbles), GLUG (a bottle that fills), RILL (a brook), LEAF (rain on a leaf). Drop sets how much of it.
+- **GateKind**: 292 (the first one), GLOW (a gate lit by a lamp that remembers: strikes close together open it further and longer; `Memory`), BONGO (a gate that rings on the note; `Ring`), VCA (a plain amplifier, nothing dulled: the one for LPG Mode OPEN, where the 292 lets very little through unless it is struck hard). Decay, Attack and LPG Mode act on all four. Also Shift + the LPG Mode encoder.
+- **BodyKind**: PLONK (BodyType, the six), then BOWL, HANDPAN, BELL, GONG, KALIMBA, CUP, BAMBOO, tuned on the note: B Decay, B Pos, B Tone, B Inharm, B Hard and B Tune act on them. Struck again, a body goes on ringing. Also Shift + the BodyType encoder.
+- **Width**: the voice gets wide; in mono it stays what it was. **Scatter**: each strike lands somewhere else, left or right of Pan. **Distance**: some strikes fall farther: quieter, duller, more reverb.
+- **Vary**: no two strikes the same: strength, tone, length, a few cents.
+
+All of them lock on a step, take a MOD, are kept by the climates, and are drawn by GEN, MUTATE (SOUND, ALL) and `? SOUND`; MUTATE and `? SOUND` leave the place to you. A GEN picks two kinds of drop and two tuned bodies for the climate: its voices share them.
 
 **At the start**: a new ROSÉE is **empty and silent** (the screen says `EMPTY`): Shift + New or Browse fills it. The brains only run with Play.
 
@@ -24,11 +34,12 @@
 
 | Tab / page                        | Encoders 1 to 8                                                                                                                    |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| SOURCE 1/6 BRAIN (brain)        | Brain, Density, then the brain's 6 settings                                                                                        |
-| SOURCE 2/6 OSC                    | Octave, Tune, Osc, ModRat, ModIndx, ModDest, ModShape, Symmtry                                                                     |
-| SOURCE 3/6 BODY                   | BodyType, B Decay, B Pos, B Tone, B Inharm, B Hard, B Noise, B Tune                                                                |
-| SOURCE 4/6 AIR                    | Rise, DropSz, Noise, NoisTon, NoiseDec, Grains, GrainRat, GrainSiz                                                                 |
-| SOURCE 5/6 SOUND, 6/6 SOUND+          | Source, Octave, Timbre, ModRat, ModIndx, Symmtry, Order, Osc; settings of the source, Filter, Cutoff, Reso                         |
+| SOURCE 1/7 BRAIN (brain)        | Brain, Density, then the brain's 6 settings                                                                                        |
+| SOURCE 2/7 OSC                    | Octave, Tune, Osc, ModRat, ModIndx, ModDest, ModShape, Symmtry                                                                     |
+| SOURCE 3/7 BODY                   | BodyType, B Decay, B Pos, B Tone, B Inharm, B Hard, B Noise, B Tune                                                                |
+| SOURCE 4/7 AIR                    | Rise, DropSz, Noise, NoisTon, NoiseDec, Grains, GrainRat, GrainSiz                                                                 |
+| SOURCE 5/7 SOUND, 6/7 SOUND+          | Source, Octave, Timbre, ModRat, ModIndx, Symmtry, Order, Osc; settings of the source, Filter, Cutoff, Reso                         |
+| SOURCE 7/7 KINDS+PLACE            | DropKind, GateKind, GateAmt (`Memory`, `Ring`), BodyKind, Width, Scatter, Distance, Vary                                           |
 | FILTER 1/2               | LPG Mode (BLOP / PLUCK / OPEN), Decay, Strike, Attack, Hold (Shift = Glide), Tails (Shift = Voices), Timbre, Order                 |
 | FILTER 2/2                        | Model, Filter (OFF / LP / BP / HP), Cutoff, Reso, Fold, Symm, F.Env of the chosen voice                                            |
 | AMP 1/3 AMP ENV           | Attack, Decay, Hold, Tails, LPG Mode, Strike, Level, Velocity                                                                      |
@@ -60,13 +71,15 @@ Settings of the brains: STEPS Length, Rate, Dir, Gate, Transp, Spread; UNCERT Mu
 
 **Fold** (FX 8/9, encoders 5-7): Fold, Symm, F.Env of the chosen voice, the same fold as CANOPÉE (thickens without raising the level); 0 = nothing in the path.
 
-**Model filter**: **FILTER 2/2**, encoder 1 = Model of the voice (or SOURCE 6/6 SOUND+, Shift + encoder 6): ORIG (the basic filter), then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12, crossfaded in 15 ms. It replaces the voice's filter; the Filter cell shows its name; Cutoff and Reso (3-4 of FILTER 2/2) drive it. Lock: hold a step + the encoder; MOD target `3_MODEL`.
+**Model filter**: **FILTER 2/2**, encoder 1 = Model of the voice (or SOURCE 6/7 SOUND+, Shift + encoder 6): ORIG (the basic filter), then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12, crossfaded in 15 ms. It replaces the voice's filter; the Filter cell shows its name; Cutoff and Reso (3-4 of FILTER 2/2) drive it. Lock: hold a step + the encoder; MOD target `3_MODEL`.
 
 **Follow the chords** (MACHINE 2/2 SETUP, encoder 1 **Chords**): OFF (the default), STRONG (the notes on a beat land on a note of the chord played by CANOPÉE or a Push Chords), ALL (every note). The drops stay in the scale, but the chord can be heard; with no published chord, nothing changes.
 
 **ATELIER → ROSÉE** (ATELIER's SEND, target ROSEE or ALL): the chosen voice switches to the ONDE source with the table, position, fold and symmetry of ATELIER's OSC 1 (the rest of ATELIER's sound is not carried over): `V3 ONDE: name from ATELIER`, one Undo entry. **CHANT**: when ROSÉE follows CHANT (FOLLOW) and CHANT's GEN draws a sax, trumpet or vibraphone, voice V1 takes a close sound (breathy DRONES, BIA METAL), `CHANT > SAX on V1`; a voice in KEEP does not move.
 
 **The time signature of the rack**: CATCH counts bars in Core's time signature (hold Record + scene = 1 to 32 of those bars); Duplicate + Record writes the first bar into the steps, in 16th notes of the time signature (12 steps in 3/4 and 6/8, 24 in 12/8). MORPH glides over bars of the rack, and BOUNCE lasts whole bars. The beats of the bar are marked on the step pads.
+
+**With the mouse.** The lanes at the top left show each voice alive: a strike opens a ring on its row, where it lands from left to right (small and pale = far), that widens and fades for as long as the voice really rings; its note is over the scope, its level on the right edge. **Drag** a lane up or down = its Level, left or right = its Pan; the **wheel** = its Level (Shift: fine); **Shift + click** = mute; click = that voice, right click = its menu. The editor under them has every page of a voice, SOURCE:ITS OWN (the settings of its source, Voices, Glide), SOURCE:KINDS+PLACE, FILTER:ITS MODEL and FX:ITS SENDS (its four sends) among them; a lock is set there as anywhere (right click on a step > Locks, then turn).
 
 **Browse**: page 1 = climates F1-F8; 2 = F9-F11 and `? DICE`; 3 = the scenes; 4-5 = starting sounds; 6+ = Plonk bodies. **User** = the climate that is playing; it also keeps, voice by voice, the filter (FILTER, MODEL), VOICES, FOLD / SYMM / F.ENV and the source's own settings.
 
@@ -147,6 +160,9 @@ Prerequisite: Play running.
 49. **LEGATO and Glide.** Voice 1 in STEPS, FILTER Shift + encoder 6 on LEGATO, Shift + encoder 5 on 120 ms. _Expected:_ the tied notes glide without striking again.
 50. **Chords.** CANOPÉE playing chords; MACHINE 2/2 Chords ALL. _Expected:_ the drops outline the chord.
 51. **Model.** SOUND+, Shift + encoder 6 on 303, Reso high. _Expected:_ the Filter cell says 303; a squealing drop.
+52. **Tuned bodies.** SOURCE 7/7, Body high, BodyKind from BOWL to BAMBOO. _Expected:_ each one is on the note; struck again it goes on ringing.
+53. **The gate that remembers.** GateKind GLOW, Memory at 80 %, Density up, then down. _Expected:_ it opens and lasts longer when the strikes come close together.
+54. **Place.** Scatter and Distance at 60 %. _Expected:_ on the lanes, the rings land left and right, some small and pale; it is heard the same way.
 
 ## Pitfalls
 

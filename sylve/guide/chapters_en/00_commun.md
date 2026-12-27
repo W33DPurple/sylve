@@ -8,7 +8,7 @@ One page of grammar, then the table of what changes from one machine to the next
 
 - Nothing to wire: Sylve itself connects each machine to Core, and Core to the sound card (SETTINGS, first line).
 - **Fixed channels** on a new Core: 1 FORÊT, 2 RACINE, 3 CANOPÉE, 4 CHANT, 5 ROSÉE, 6 BRUME, 7 ORAGE, 8 RÉCOLTE; the others take the channel of an absent machine, otherwise 9 to 16.
-- **21 machines**: FORÊT, RACINE, CANOPÉE, CHANT, ROSÉE, BRUME, ORAGE, RÉCOLTE, ÉCORCE, SPORE, FRICHE, POLLEN, SOURCE, SENTIER, SÈVE, LIANE, ÉPINE, GRAINE, ATELIER, LISIÈRE and **LUCIOLE** (the picture, no sound). SENTIER, SÈVE and LUCIOLE make no sound; LIANE hardly any.
+- **22 machines**: FORÊT, RACINE, CANOPÉE, CHANT, ROSÉE, BRUME, ORAGE, RÉCOLTE, ÉCORCE, SPORE, FRICHE, POLLEN, SOURCE, SENTIER, SÈVE, LIANE, ÉPINE, GRAINE, ATELIER, LISIÈRE, **LUCIOLE** (the picture, no sound) and **CONFLUENCE** (the DJ table). SENTIER, SÈVE and LUCIOLE make no sound; LIANE hardly any.
 - ORAGE and ÉCORCE place themselves on the master. CHANT plays the synth placed right against it.
 - **DIRECT n** (jack on Core) outputs channel n before everything: no fader, sends, ORAGE, ÉCORCE, CEILING or set recording any more.
 

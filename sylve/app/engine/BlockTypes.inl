@@ -5,8 +5,12 @@
 #include "AppEngine.hpp"
 #include "Freeze.hpp"
 #include "../../src/core/Quantum.hpp"
+#ifdef _WIN32
 #include <windows.h>
 #include <avrt.h>
+#else
+#include "Unix.hpp"
+#endif
 #include <unordered_map>
 namespace appeng {
 struct CableOut {  // an output with a cable: what it gave at each sample of the last quantum

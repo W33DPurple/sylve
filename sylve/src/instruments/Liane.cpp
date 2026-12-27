@@ -150,6 +150,9 @@ struct Liane : Instrument {
 	const char* pushName() const override { return "Liane"; }
 	PushColor pushColor() const override { return PushColor::Lime; }
 	ButtonColor slotColor() const override { return ButtonColor::Green; }
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override { return t.ref >= 0 && t.ref < liane::P_COUNT ? rackParam(t.ref) : -1; }
+#endif
 	int autoTarget(int encoder) const override {
 		int id = surface_->encoderParam(encoder);
 		return id >= 0 && id < liane::P_COUNT ? rackParam(id) : -1;  // (lot 0712) LIVE on the insert: no param

@@ -87,6 +87,11 @@ static bool nameLooksLikeUserPort(const std::string& name, bool isInput) {
 	// Windows: "MIDIIN2 (Ableton Push)" / "MIDIOUT2 (Ableton Push)".  VERIFIED.
 	// macOS / Linux: TODO(verify) — Ableton names the pair "... Live Port" and
 	// "... User Port".
+#ifdef __linux__
+	// ALSA, by RtMidi: "Ableton Push:Ableton Push MIDI 2 24:1" when the kernel does not read the name of the port.
+	if (name.find("MIDI 2") != std::string::npos)
+		return true;
+#endif
 	const char* hint = isInput ? raw::kUserPortInHint : raw::kUserPortOutHint;
 	return name.find(hint) != std::string::npos || name.find("User") != std::string::npos;
 }

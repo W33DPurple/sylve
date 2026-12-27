@@ -12,6 +12,10 @@ bool isCore(rack::engine::Module* m);
 Channel channelOf(rack::engine::Module* core, rack::engine::Module* machine);
 struct CoreParams { int bpm, swing, run, metro, root, mood, master; };
 CoreParams coreParams();
+int clockOf(rack::engine::Module* core);  // who keeps the time: 0 the application, 1 a MIDI clock it follows, 2 Ableton Link
+Channel channelAt(int index);  // the params of that channel, whoever is on it
+/// Nobody on it: no machine, no cable.
+bool channelFree(rack::engine::Module* core, int index);
 int sendParam(int bus, int channel);  // of Core: the send A-D of a channel
 int returnParam(int bus);
 std::string busName(int type);
@@ -74,6 +78,23 @@ Take macroTake(rack::engine::Module* core, int n, rack::engine::Module* machine,
 /// A setting that is no param of Rack, by its core::ModTarget::autoId: macro `n` takes it, or (-1) the
 /// control picked of the XL. `name`: what the machine calls it.
 Take settingTake(rack::engine::Module* core, int n, rack::engine::Module* machine, int setting, std::string& name);
+
+// --- the audio tracks of the arrangement (app/engine/AudioTracks.cpp): their sound goes into the channels of
+// Core, any of the sixteen, on top of what is there. Written between two quanta, no module playing.
+struct AudioIn {
+	const rack::engine::Module* core = nullptr;
+	uint32_t on = 0;     // a bit a channel: a track is on it, silent or not
+	int64_t frame = -1;  // of the first sample
+	int n = 0;
+	alignas(32) float l[16][64], r[16][64];  // volts
+};
+inline AudioIn audioIn;
+inline bool audioFed(const rack::engine::Module* core, int channel) { return ((audioIn.on >> channel) & 1u) && audioIn.core == core; }
+inline void audioAdd(const rack::engine::Module* core, int channel, int64_t frame, float& l, float& r) {
+	if (!audioFed(core, channel)) return;
+	const int64_t k = frame - audioIn.frame;
+	if (k >= 0 && k < audioIn.n) l += audioIn.l[channel][k], r += audioIn.r[channel][k];
+}
 
 // --- the arrangement (app/engine/Arrangement.cpp). Audio thread, no module playing.
 float macroNow(rack::engine::Module* core, int n);

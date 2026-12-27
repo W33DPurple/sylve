@@ -70,4 +70,5 @@ extern Model* modelEpine;  // (lot 0312 EPINE)
 extern Model* modelGraine;  // (lot 1212 GRAINE)
 extern Model* modelAtelier;  // (lot1512 ATELIER)
 extern Model* modelLisiere;
+extern Model* modelConfluence;
 extern Model* modelLuciole;  // (lot 0612 LUCIOLE)

@@ -37,6 +37,7 @@
 #include "../../core/RackXfade.hpp"
 #include "Seq.hpp"
 #include "Drawn.hpp"  // (lot2012 atelier3) the table DRAWN
+#include "Blender.hpp"  // (1.4) BLEND: two sounds made one
 
 #include <atomic>
 #include <chrono>
@@ -231,6 +232,7 @@ enum AskKind : uint8_t { A_EDIT, A_LINK, A_GEN, A_MUTATE, A_LIBERTE, A_UNDO, A_R
 	A_CLEARSLOT, // (atgen) pattern `p` emptied (`first`: its notes, the surface's), its own sound with it
 	A_INIT,    // (atgen) the sound from nothing: one saw
 	A_ANCHOR,  // (fus2312) back to the anchor, one Undo
+	A_BLEND,   // (1.4) the page BLEND: `a` what (BlendOp), `b` which place, knob or slot, `p`, `x`, `seed`
 	A_COUNT };
 enum DrawOp : uint8_t { DO_VIEW, DO_POINTS, DO_FRAMES, DO_COPY, DO_FROM, DO_CLEAR };
 struct Ask {
@@ -740,6 +742,7 @@ struct Atelier {
 	void process(float& l, float& r) {
 		sound(l, r);
 		levelStep(l, r);
+		blend.play(l, r);  // (1.4) A, B or the two melted, heard from the page BLEND
 		// (mot5 son) a crest the match had not heard yet (it holds those it heard under 8 V): 10.4 V on a
 		// GEN of LO-FI, more while its first gain is still being worked out. Untouched under 8 V.
 		l = core::fbguard::softCeiling(l);
@@ -894,6 +897,7 @@ struct Atelier {
 			else
 				say("RENDER: not written");
 		}
+		blendService();  // (1.4)
 		shelf->service();  // (lot2012 atelier3) the files of USER 1-8 read, the tables handed back freed
 	}
 	void serve(const Ask& a) {
@@ -966,6 +970,9 @@ struct Atelier {
 				say("FREEDOM %s", n);
 				break;
 			}
+			case A_BLEND:  // (1.4)
+				blendServe(a);
+				break;
 			case A_ANCHOR:
 				if (a.a) {  // (corrlis) pattern a.a - 1
 					say(slotToAnchor(a.a - 1) ? "SOUND RELOADED  Undo = back" : "ANCHOR: none (GEN makes one)");
@@ -1228,6 +1235,229 @@ struct Atelier {
 		std::string name;  // its file's, without the number
 	};
 	std::unique_ptr<Rendering> rendering;
+	// --- (1.4) BLEND (Blender.hpp) ------------------------------------------------------------
+	Blender blend;
+	int blendGives = -1, blendSlot = 0;  // what was asked of it (BO_TABLE, BO_SOUND, BO_WAV), given once it is made
+	uint32_t blendKeySeen = 0;
+	std::chrono::steady_clock::time_point blendStill;
+	static constexpr int kBlendKey = 48;  // the note a place SOUND is played on
+	uint32_t curKey() const {
+		uint32_t k = cur.drawn.key() ^ 2166136261u;
+		auto add = [&k](const void* p, size_t n) {
+			const uint8_t* b = static_cast<const uint8_t*>(p);
+			for (size_t i = 0; i < n; i++) k = (k ^ b[i]) * 16777619u;
+		};
+		add(cur.v, sizeof(cur.v)), add(cur.user, sizeof(cur.user)), add(cur.opt, sizeof(cur.opt));
+		for (const core::InsertState& s : cur.fx.slot) add(&s.fx, sizeof(s.fx)), add(&s.mix, sizeof(s.mix)), add(s.p[s.fx], sizeof(s.p[s.fx]));
+		return k;
+	}
+	void blendServe(const Ask& a) {
+		blend.trouble.clear();
+		switch (a.a) {
+			case BO_KNOB: blend.set(a.b, a.x); break;
+			case BO_PICK: blend.pick(a.b, a.p); break;
+			case BO_SWAP: blend.swap(); break;
+			case BO_DICE: blend.dice(a.seed); break;
+			case BO_TABLE: case BO_SOUND: case BO_WAV: blendGives = a.a, blendSlot = a.b; break;
+			case BO_OPEN:
+				if (blend.open == (a.p != 0)) break;
+				blend.open = a.p != 0;
+				if (blend.open) blend.list();  // each time: files come and go
+				break;
+			case BO_TAKEN: {
+				const std::string path = freshFile("TAKE");
+				const size_t n = blend.takenFrames();
+				std::vector<float> lr(blend.taken.get(), blend.taken.get() + 2 * n);
+				for (float& v : lr) v *= 10.f;
+				if (writeWav(path, std::move(lr), sr)) {
+					blend.list(), blend.put(blend.takeFor, BP_FILES, path);
+					say("%s: %.2f s of the rack", blend.takeFor ? "B" : "A", static_cast<double>(n / sr));
+				}
+				else say("TAKE: not written");
+				blend.take = Blender::TK_OFF;
+				break;
+			}
+			default: break;
+		}
+	}
+	/// The UI thread (a menu, a drop): `path` into A or B.
+	void blendFile(int which, const std::string& path) {
+		std::lock_guard<std::mutex> lock(bench);
+		blend.put(which, BP_FILES, path);
+	}
+	/// The first name no file has, in the renders' folder: NAME_001.wav.
+	std::string freshFile(const std::string& name) const {
+		std::error_code ec;
+		std::string path;
+		char n[16];
+		for (int k = 1; k < 10000; k++) {
+			std::snprintf(n, sizeof(n), "_%03d.wav", k);
+			path = renderDir + "/" + name + n;
+			if (!std::filesystem::exists(std::filesystem::u8path(path), ec)) break;
+		}
+		return path;
+	}
+	std::string blendName() const {
+		std::string n = blend.place[0].name().substr(0, 14) + "+" + blend.place[1].name().substr(0, 14);
+		for (char& c : n)
+			if (std::strchr("\\/:*?\"<>|", c) || static_cast<unsigned char>(c) < 32) c = '-';
+		while (!n.empty() && (static_cast<unsigned char>(n.back()) & 0xC0u) == 0x80u) n.pop_back();  // a letter cut in two
+		if (!n.empty() && static_cast<unsigned char>(n.back()) >= 0xC0u) n.pop_back();
+		return n;
+	}
+	/// The worker, `bench` free: the two sounds read or rendered, melted, heard, given.
+	void blendService() {
+		std::shared_ptr<const Blender::Sound> s[2];
+		int kind[2];
+		std::string path[2], why;
+		std::unique_ptr<Rendering> ren;
+		core::blend::Settings set;
+		uint32_t job;
+		const float rate = sr;
+		{
+			std::lock_guard<std::mutex> lock(bench);
+			blend.sweep();
+			if (blend.result && blend.result->sound.rate != static_cast<double>(rate)) {  // the card has changed its rate: read again
+				for (auto& p : blend.place) p.sound.reset();
+				blend.result.reset(), blend.ready = false, blend.changed();
+			}
+			const bool mine = blend.place[0].pick == BP_SOUND || blend.place[1].pick == BP_SOUND;
+			if (blend.open && mine) {  // the sound of ATELIER moved, and stands still
+				const uint32_t k = curKey();
+				const auto now = std::chrono::steady_clock::now();
+				if (k != blendKeySeen) blendKeySeen = k, blendStill = now;
+				else if (k != blend.soundKey && std::chrono::duration<double>(now - blendStill).count() > 0.25) {
+					for (auto& p : blend.place) if (p.pick == BP_SOUND) p.sound.reset();
+					blend.changed();
+				}
+			}
+			if (blend.asked == blend.made || (!blend.open && blend.hearNext < 0 && blendGives < 0)) {
+				blendGive();
+				return;
+			}
+			job = blend.asked, set = blend.settings();
+			for (int k = 0; k < 2; k++) kind[k] = blend.place[k].pick, path[k] = blend.place[k].path, s[k] = blend.place[k].sound;
+			if ((!s[0] && kind[0] == BP_SOUND) || (!s[1] && kind[1] == BP_SOUND)) syncDrawn(), blend.soundKey = blendKeySeen = curKey(), ren = renderStart(kBlendKey, 1.f, 1.6f, rate);
+			blend.busy = true;
+		}
+		std::shared_ptr<const Blender::Sound> own;
+		if (ren) {
+			renderSome(*ren, 0.0);
+			auto x = std::make_shared<Blender::Sound>();
+			x->rate = rate, x->l.resize(static_cast<size_t>(ren->n)), x->r.resize(x->l.size());
+			for (size_t i = 0; i < x->l.size(); i++) x->l[i] = 0.1f * ren->out[2 * i], x->r[i] = 0.1f * ren->out[2 * i + 1];
+			own = x;
+		}
+		std::shared_ptr<core::blend::Result> r;
+		for (int k = 0; k < 2; k++)
+			if (!s[k]) s[k] = kind[k] == BP_SOUND ? own : blend.load(kind[k], path[k], rate, why);
+		if (s[0] && s[1]) r = std::make_shared<core::blend::Result>(core::blend::make(*s[0], *s[1], set));
+		std::lock_guard<std::mutex> lock(bench);
+		for (int k = 0; k < 2; k++)
+			if (blend.place[k].pick == kind[k] && blend.place[k].path == path[k]) blend.place[k].sound = s[k];
+		blend.made = job, blend.busy = false, blend.result = r, blend.ready = r != nullptr;
+		if (r) {
+			blend.locks = r->followed;
+			blend.hand(*s[0], *s[1], r->sound, blend.hearNext);
+		}
+		else {
+			blend.trouble = why;
+			say("BLEND: %.30s", why.empty() ? "not read" : why.c_str());
+		}
+		blend.hearNext = -1;
+		blendGive();
+	}
+	/// ATELIER is about to play the blend: a place that held its sound keeps the one it had, as a file. (Else the next
+	/// blend would be made of this one.)
+	void blendKeep() {
+		for (auto& p : blend.place) {
+			if (p.pick != BP_SOUND || !p.sound) continue;
+			const Blender::Sound& x = *p.sound;
+			std::vector<float> lr(2 * x.l.size());
+			for (size_t i = 0; i < x.l.size(); i++) lr[2 * i] = 10.f * x.l[i], lr[2 * i + 1] = 10.f * (x.r.empty() ? x.l[i] : x.r[i]);
+			const std::string path = freshFile("SOUND");
+			if (writeWav(path, std::move(lr), static_cast<float>(x.rate))) p.pick = BP_FILES, p.path = Blender::proper(path);
+		}
+		blend.list();
+	}
+	void blendGive() {
+		if (blendGives < 0 || blend.asked != blend.made) return;
+		const int what = blendGives;
+		blendGives = -1;
+		if (!blend.result) { say("BLEND: nothing to give"); return; }
+		const core::blend::Result& r = *blend.result;
+		if (what == BO_WAV) {
+			std::vector<float> lr(2 * r.sound.l.size());
+			for (size_t i = 0; i < r.sound.l.size(); i++) lr[2 * i] = 10.f * r.sound.l[i], lr[2 * i + 1] = 10.f * (r.sound.r.empty() ? r.sound.l[i] : r.sound.r[i]);
+			const std::string path = freshFile("BLEND_" + blendName());
+			if (!writeWav(path, std::move(lr), static_cast<float>(r.sound.rate))) { say("BLEND: not written"); return; }
+			blend.list();
+			say("WAV %.34s", Blender::stem(path).c_str());
+			return;
+		}
+		if (r.table.empty()) { say("A has no pitch: no table, a WAV only"); return; }
+		const std::string folder = shelf->folder();
+		if (folder.empty()) { say("BLEND: no folder for the tables"); return; }
+		std::string path;
+		std::error_code ec;
+		std::filesystem::create_directories(std::filesystem::u8path(folder), ec);
+		for (int k = 1; k < 10000; k++) {
+			path = folder + "/BLEND " + blendName() + " " + std::to_string(k) + ".wav";
+			if (!std::filesystem::exists(std::filesystem::u8path(path), ec)) break;
+		}
+		if (!writeCycles(path, r.table)) { say("BLEND: table not written"); return; }
+		scanFiles();
+		blendKeep();
+		const int slot = blendSlot < 0 || blendSlot >= onde::kUserSlots ? 0 : blendSlot;
+		userSet(slot, path);
+		if (what != BO_SOUND) {
+			say("USER %d plays the blend", slot + 1);
+			return;
+		}
+		blendSound(slot, r);  // the same entry of Undo
+		anchorHere();
+		changed();
+		const int key = static_cast<int>(std::lround(69.0 + 12.0 * std::log2(std::max(8.f, r.hz) / 440.0)));
+		static const char* const kNotes[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+		say("The whole sound: play %s%d", kNotes[((key % 12) + 12) % 12], key / 12 - 1);
+	}
+	/// ATELIER's sound made the blend itself: its table going by once, the fall of its pitch, its loudness.
+	void blendSound(int slot, const core::blend::Result& r) {
+		initSound(cur);
+		Dice d(1u);
+		fams::Kit k{cur.v, d};
+		cur.v[onde::oscP(0, onde::OP_TABLE)] = static_cast<float>(onde::kTables + slot);
+		cur.v[onde::oscP(0, onde::OP_LEVEL)] = 0.8f;
+		cur.v[onde::oscP(0, onde::OP_POS)] = 0.5f;
+		// A fall as an envelope draws it, (1 - t / T) ^ p: the T and the p nearest to what was heard
+		auto fit = [](const std::vector<float>& x, float top, float& T, float& p) {
+			double best = 1e30;
+			for (int i = 0; i < 48; i++)
+				for (int j = 0; j <= 16; j++) {
+					const double t = 0.02 * std::pow(200.0, i / 47.0), q = std::pow(2.0, 2.0 * (j - 8) / 8.0);
+					double e = 0.0;
+					for (size_t n = 0; n < x.size(); n++) {
+						const double at = 0.005 * n / t, y = at < 1.0 ? std::pow(1.0 - at, q) : 0.0, w = x[n] / top - y;
+						e += w * w;
+					}
+					if (e < best) best = e, T = static_cast<float>(t), p = static_cast<float>(0.5 * std::log2(q));
+				}
+		};
+		float T = 0.3f, c = 0.5f;
+		fit(r.loud, 1.f, T, c);
+		k.shot(T, c, 0.f);
+		const float up = r.fall.empty() ? 0.f : std::min(60.f, *std::max_element(r.fall.begin(), r.fall.begin() + static_cast<long>(std::min<size_t>(4, r.fall.size()))));
+		if (up > 0.5f) {
+			fit(r.fall, up, T, c);
+			k.env(2, 0.f, T, 0.f, T, c);
+			k.pitch(onde::SRC_ENV3, up);
+		}
+		if (r.cycles > 1) {
+			k.lfo(1, onde::SH_SAW, 1.f / std::max(0.05f, r.seconds), onde::LM_ONESHOT);
+			k.link(onde::SRC_LFO2, onde::oscP(0, onde::OP_POS), 0.5f);
+		}
+		cur.trim = 1.f, cur.match = 0;
+	}
 	/// RENDER: the sound played on `key`, `seconds` long (held 70 %), into a WAV of renderDir. Begun
 	/// here, a slice at each service() (the asks and a save of the patch go in between).
 	void renderFile(int key, float seconds) {

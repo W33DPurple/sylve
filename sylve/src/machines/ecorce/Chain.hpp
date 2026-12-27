@@ -45,11 +45,22 @@
 // 12 dB / octave) before the 9067B. CLUB and PSY LOUD cut at 70 Hz to remove
 // the DC of the rack (up to 100 mV) and took the kick's weight with it (sub
 // -8.4 -> -15.1 dB): they now leave LoCut off and the blocker does it.
+// (lot 9)
+//   EQ        for the whole sound, or its middle or its sides alone (P_EQ_MS):
+//             the other half comes out as it went in, as late. STEREO: as before,
+//             sample for sample;
+//   MATCH     after the dynamic EQ, the tone brought towards a reference
+//             (Tone.hpp). 0 %: a wire;
+//   reference (Reference.hpp) heard in the place of the master, after it and its
+//             meters, before the listening aids: MONO and LOWS judge it too.
 #include "../../core/Doze.hpp"  // (r4 perf)
 #include <cstring>
 #include "Ceiling.hpp"
+#include "Finish.hpp"  // (lot 10) the ceilings with a character
 #include "Loudness.hpp"
 #include "Params.hpp"
+#include "Peq.hpp"   // (lot 10) the precise bands
+#include "Tone.hpp"  // (lot 9) MATCH
 #include "../insert/sons4/Multiband.hpp"  // (2026-11-18, SONS4) MULTI
 
 #include <cmath>
@@ -62,6 +73,9 @@ struct Monitor {
 	bool mono = false;
 	bool bass = false;
 	bool delta = false;  // (v6, E5) what the chain takes away: the input aligned, at equal loudness, minus the master
+	bool ref = false;    // (lot 9) the reference in the place of the master
+	float refL = 0.f, refR = 0.f;  // its sample now, at the loudness of the master (volts)
+	int listen = -1;      // (lot 10) a precise band alone, its number
 };
 
 /// The knob of the LA-2A GAIN for a gain in dB (the inverse of its law).
@@ -102,7 +116,18 @@ struct EngineParams {
 	int deqFreq = 2;
 	float deqThr = -24.f, deqDepth = 0.f;
 	int drvType = 0;
+	// (lot 9)
+	int eqMs = 0;                     // EqPart
+	bool matchOn = false;
+	float match[kMatchBands] = {};    // dB, the amount in
+	// (lot 10)
+	PeqBand peq[kPeqBands];
+	bool peqOn = false;               // one of them at least
+	int finish = -1;                  // FinishStyle, -1 = one of the two ceilings of before
+	float link = 1.f;
 };
+static_assert(P_PQ1 + kPqFields * kPeqBands == P_COUNT && PQT_COUNT == 5, "the precise bands and their controls");
+static_assert(P_RM_B9 - P_RM_B1 + 1 == kMatchBands, "a param a band of MATCH");
 constexpr float kBusRatio[3] = {2.f, 4.f, 10.f};
 constexpr float kBusAtk[6] = {0.0001f, 0.0003f, 0.001f, 0.003f, 0.01f, 0.03f};
 constexpr float kBusRel[5] = {0.1f, 0.3f, 0.6f, 1.2f, -1.f};
@@ -112,25 +137,7 @@ constexpr float kDeqHz[5] = {2000.f, 3000.f, 4000.f, 5000.f, 6500.f};
 enum DriveCircuit { DC_CLEAN, DC_TUBE, DC_TAPE, DC_CLIP, DC_IRON, DC_AIR };  // (lot 2512, machines) IRON, AIR: BandDrive
 inline int clampStep(int v, int hi) { return v < 0 ? 0 : (v > hi ? hi : v); }
 
-/// (lot2012 console2) A biquad as RBJ's cookbook draws it: a band-pass (0 dB at
-/// its peak) or a peaking EQ of `db`.
-inline void rbjBandpass(Biquad& b, double hz, double q, double sr) {
-	double w = 2.0 * 3.14159265358979323846 * std::min(hz, 0.45 * sr) / sr, al = std::sin(w) / (2.0 * q), a0 = 1.0 + al;
-	b.b0 = al / a0;
-	b.b1 = 0.0;
-	b.b2 = -al / a0;
-	b.a1 = -2.0 * std::cos(w) / a0;
-	b.a2 = (1.0 - al) / a0;
-}
-inline void rbjPeak(Biquad& b, double hz, double q, double db, double sr) {
-	double A = std::pow(10.0, db / 40.0), w = 2.0 * 3.14159265358979323846 * std::min(hz, 0.45 * sr) / sr;
-	double al = std::sin(w) / (2.0 * q), c = std::cos(w), a0 = 1.0 + al / A;
-	b.b0 = (1.0 + al * A) / a0;
-	b.b1 = -2.0 * c / a0;
-	b.b2 = (1.0 - al * A) / a0;
-	b.a1 = -2.0 * c / a0;
-	b.a2 = (1.0 - al / A) / a0;
-}
+constexpr double kDeqQ = 1.4;  // of the dynamic EQ
 
 /// (lot2012 console2) The VCA bus compressor (an SSL G-Bus's law): feed-forward,
 /// the two sides linked, a soft knee of 4 dB, its gain reduction smoothed in dB
@@ -265,7 +272,10 @@ inline void engineParams(const Settings& s, float energy, EngineParams& p) {
 	p.ceiling = kFullScaleVolts * dbToGain(s.v[P_CEIL]);
 	p.monoBass = s.step(P_MONOBASS);
 	p.scHp = s.step(P_GLUE_SCHP);
-	p.truePeak = s.on(P_CEIL_TYPE);
+	const int type = clampStep(s.step(P_CEIL_TYPE), CT_SAFE);
+	p.truePeak = type != CT_SOFT;
+	p.finish = type >= CT_CLEAN ? type - CT_CLEAN : -1;  // (lot 10)
+	p.link = s.v[P_CEIL_LINK];
 	p.ceilRelease = s.step(P_CEIL_REL);
 	p.clip = s.v[P_CLIP];
 	p.clipGain = dbToGain(p.clip);  // (corr3) once, not at every sample
@@ -280,24 +290,29 @@ inline void engineParams(const Settings& s, float energy, EngineParams& p) {
 	p.mb[sons4::MC_LOW] = 0.5f + s.v[P_MB_LOW] / 24.f;
 	p.mb[sons4::MC_MID] = 0.5f;
 	p.mb[sons4::MC_HIGH] = 0.5f + s.v[P_MB_HIGH] / 24.f;
-}
-
-/// A gain that glides (20 ms) and lands exactly on its target.
-struct Glide {
-	float now = 0.f, c = 0.001f;
-	bool started = false;
-	void set(float seconds, float sr) { c = 1.f - std::exp(-1.f / (seconds * sr)); }
-	float step(float target) {
-		if (!started) {
-			now = target;
-			started = true;
-		}
-		now += c * (target - now);
-		if (std::fabs(target - now) < 1e-6f * (1.f + std::fabs(target)))
-			now = target;
-		return now;
+	// (lot 9)
+	p.eqMs = clampStep(s.step(P_EQ_MS), EQ_SIDE);
+	p.matchOn = false;
+	for (int i = 0; i < kMatchBands; i++) {
+		p.match[i] = s.v[P_RM_AMT] * s.v[P_RM_B1 + i];
+		p.matchOn = p.matchOn || p.match[i] != 0.f;
 	}
-};
+	// (lot 10) The precise bands: with the EQ (its rocker takes both out).
+	p.peqOn = false;
+	for (int k = 0; k < kPeqBands; k++) {
+		PeqBand& b = p.peq[k];
+		b.type = p.eq.in ? clampStep(s.step(peqParam(k, PQ_TYPE)), PQT_COUNT - 1) : PQT_OFF;
+		if (b.type == PQT_OFF)
+			continue;
+		p.peqOn = true;
+		b.hz = hzOfKnob(s.v[peqParam(k, PQ_FREQ)]);
+		b.gain = s.v[peqParam(k, PQ_GAIN)];
+		b.q = qOfKnob(s.v[peqParam(k, PQ_Q)]);
+		b.part = clampStep(s.step(peqParam(k, PQ_PART)), EQ_SIDE);
+		b.dyn = s.v[peqParam(k, PQ_DYN)];
+		b.thr = s.v[peqParam(k, PQ_THR)];
+	}
+}
 
 struct Chain {
 	cf9067::Engine cut;
@@ -316,6 +331,9 @@ struct Chain {
 	Clipper4x clipper;
 	TruePeakLimiter ceiling;
 	Glide gTp, gClipOn, gClipDrive;
+	Finish finish;  // (lot 10) the ceilings with a character
+	Glide gFin;
+	int finWarm = -1, finStyle = 0;  // samples before it is heard (its delay full); -1 = at rest
 	bool tpRunning = false;
 	// (v10 console) CUT's DC blocker and GLUE in / out crossfaded over 15 ms
 	// (they switched at once: CUT out +16 dB, 160 mV; GLUE out +16 dB, 168 mV;
@@ -347,14 +365,28 @@ struct Chain {
 	int drvShape = DC_CLEAN;
 	Biquad tapeLp[2];
 	// A: the input, as late as the chain.
-	static constexpr int kDryMax = 1024;
+	static constexpr int kDryMax = 4096;  // (lot 10) 1024: 5 ms more at 192 kHz
 	float dry[2][kDryMax] = {};
 	int dryPos = 0, latency = 0;
+	float dryEarly = 0.f, dryTaps[32] = {};  // (lot 10) see dryAt()
 	Loudness inMeter, outMeter;
 	TruePeak truePeak;
 	float abGainDb = 0.f, cAbGain = 0.f;  // A's gain, glided over half a second
 	Glide gAb;                            // 0 = B, 1 = A (15 ms)
 	Glide gDelta, gMono, gBass;           // (corr3) the other listening aids: 15 ms too, stepped only while they are heard
+	// (lot 9)
+	Glide gRef;                           // the reference, as the listening aids
+	Glide gListen;                        // (lot 10) a precise band alone
+	Biquad listenAt[2][2];
+	PeqBand listenOf;
+	int listenDraw = 0;
+	Glide gEqMs;                          // the EQ on a half of the sound (15 ms, by STEREO from one half to the other)
+	int eqMsNow = EQ_STEREO;
+	MatchEq matchEq;
+	Peq peq;                              // (lot 10) the precise bands, and the 550B's part under them
+	bool peqRunning = false;
+	float eqWet = 0.f;
+	float tapIn[2] = {}, tapOut[2] = {};  // what came in and the master, whatever one listens to (the panel, MATCH)
 	// Readouts.
 	float glueGr = 0.f, limGr = 0.f, ceilGr = 0.f;
 	float peakIn = 0.f, peakOut[2] = {0.f, 0.f}, fall = 0.9999f;
@@ -371,6 +403,11 @@ struct Chain {
 		for (Glide* g : {&gIn, &gDrive, &gOut, &gWidth, &gBalance, &gMix, &gCeil, &gClipOn, &gClipDrive})
 			g->set(0.02f, sr);
 		gTp.set(0.015f, sr);
+		gFin.set(0.015f, sr);
+		gFin.started = true;
+		gFin.now = 0.f;
+		finish.setSampleRate(sr);
+		finWarm = -1;
 		gDcW.set(0.015f, sr);  // (v10)
 		gGlueW.set(0.015f, sr);
 		gMb.set(0.015f, sr);  // (SONS4)
@@ -395,7 +432,11 @@ struct Chain {
 		clipper.reset();
 		tpRunning = false;
 		gAb.set(0.015f, sr);
-		for (Glide* g : {&gDelta, &gMono, &gBass}) {
+		gEqMs.set(0.015f, sr);  // (lot 9)
+		matchEq.reset();
+		peq.setSampleRate(sr, eq.twice);  // (lot 10)
+		peqRunning = false;
+		for (Glide* g : {&gDelta, &gMono, &gBass, &gRef, &gListen}) {
 			g->set(0.015f, sr);
 			g->started = true;  // from 0, the first time too
 		}
@@ -421,10 +462,10 @@ struct Chain {
 	int ceilingLatency() const { return Clipper4x::kLatency + ceiling.latency(); }
 	/// The 9067B and the 550B delay the same, in or out; the 2254 only when it
 	/// is in (out, its rocker is a wire).
-	void updateLatency(bool limiterIn, bool truePeakIn = false) {
+	void updateLatency(bool limiterIn, bool truePeakIn = false, bool finishIn = false) {
 		latency = static_cast<int>(std::lround(cut.latency() + static_cast<float>(eq.latency()) + (limiterIn ? lim.latency() : 0.f)));
 		if (truePeakIn)
-			latency += ceilingLatency();
+			latency += finishIn ? finish.latency() : ceilingLatency();
 		if (latency >= kDryMax)
 			latency = kDryMax - 1;
 	}
@@ -450,9 +491,10 @@ struct Chain {
 	}();
 	void process(const Settings& s, float energy, const Monitor& m, float& l, float& r) {
 		float dt = 1.f / std::fmax(sampleRate, 1000.f);
-		bool heardIn = !(std::fabs(l) <= kInFloor && std::fabs(r) <= kInFloor);
+		bool heardIn = !(std::fabs(l) <= kInFloor && std::fabs(r) <= kInFloor) || m.ref || gRef.now > 0.f;
 		if (!doze.run(heardIn, dt)) {
 			l = r = 0.f;
+			tapIn[0] = tapIn[1] = tapOut[0] = tapOut[1] = 0.f;
 			peakIn *= fall;
 			return;
 		}
@@ -486,6 +528,32 @@ struct Chain {
 			g->set(seconds, sampleRate);
 		slowLeft = static_cast<int>(4.f * seconds * sampleRate);
 	}
+	/// (lot 9) Another master comes: what the 2254 holds back goes down with what is pushed
+	/// into it. Its AUTO recovery takes ten seconds: after PSY LOUD, every other master came in 3 to 6 dB
+	/// too low, and climbed. For `seconds`, the time INPUT and PUSH take to come over.
+	int carryLeft = 0, carryLevel = 0;
+	float carryWas = 0.f;
+	void carryLimit(float seconds) {
+		carryLeft = static_cast<int>(seconds * sampleRate);
+		carryLevel = p.lim.limitLevel;
+		carryWas = gIn.now * gDrive.now;
+	}
+	void carryStep(float pushed) {
+		carryLeft--;
+		float drop = 0.f;
+		if (pushed > 1e-6f && pushed < carryWas)
+			drop = 20.f * std::log10(carryWas / pushed);
+		if (p.lim.limitLevel != carryLevel) {
+			drop += std::max(0.f, n2254::limitDbu(p.lim.limitLevel) - n2254::limitDbu(carryLevel));
+			carryLevel = p.lim.limitLevel;
+		}
+		carryWas = pushed;
+		if (drop > 0.f)
+			for (n2254::Store& k : lim.limit) {
+				k.v = std::max(0.f, k.v - drop);
+				k.big = std::max(0.f, k.big - drop);
+			}
+	}
 	/// (corr3) The hand on INPUT, PUSH or OUTPUT meanwhile: that one answers at once.
 	void handLevel(int id) {
 		Glide* g = id == P_INPUT ? &gIn : id == P_DRIVE ? &gDrive : id == P_OUT ? &gOut : nullptr;
@@ -509,14 +577,16 @@ struct Chain {
 			pCached = true;
 		}
 		p = pCache;
-		bool tpWanted = p.safe && p.truePeak;
-		updateLatency(p.lim.in, tpWanted);
+		const bool finWanted = p.safe && p.finish >= 0;  // (lot 10)
+		// the true-peak ceiling: its own type; and until a new one has taken over, or while one leaves
+		bool tpWanted = p.safe && p.truePeak && (!finWanted || (tpRunning && gFin.now < 1.f));
+		updateLatency(p.lim.in, p.safe && p.truePeak, finWanted);
 		float inL = sfx::sanitize(l), inR = sfx::sanitize(r);
 		inMeter.process(inL, inR);
 		peakIn = std::fmax(peakIn * fall, std::fmax(std::fabs(inL), std::fabs(inR)));
 		dryPos = (dryPos + 1) & (kDryMax - 1);
-		dry[0][dryPos] = inL;
-		dry[1][dryPos] = inR;
+		dry[0][dryPos] = tapIn[0] = inL;
+		dry[1][dryPos] = tapIn[1] = inR;
 
 		// Input: gain, balance, width, bass in mono.
 		float g = gIn.step(p.inGain);
@@ -606,8 +676,14 @@ struct Chain {
 		ei.audio[1] = co.audio[1];
 		ei.second = true;
 		api550::Outputs eo;
-		eq.process(p.eq, ei, eo);
+		if (p.peqOn || peqRunning)
+			eqPrecise(ei, eo);  // (lot 10) the 550B and the precise bands
+		else {
+			eq.process(p.eq, ei, eo);
+			eqHalf(ei, eo);  // (lot 9) STEREO: nothing touched
+		}
 		dynamicEq(eo.audio[0], eo.audio[1]);  // (lot2012 console2) DynDepth 0: nothing touched
+		matchEq.process(p.matchOn, p.match, sampleRate, eo.audio[0], eo.audio[1]);  // (lot 9) 0 %: nothing touched
 		la2a::Inputs gi;
 		gi.audio[0] = eo.audio[0];
 		gi.audio[1] = eo.audio[1];
@@ -679,6 +755,8 @@ struct Chain {
 
 		// 4 LIMIT: the drive into the 2254.
 		float d = gDrive.step(p.drive);
+		if (carryLeft > 0)  // (lot 9)
+			carryStep(gIn.now * d);
 		n2254::Inputs li;
 		li.audio[0] = y0 * d;
 		li.audio[1] = y1 * d;
@@ -726,7 +804,11 @@ struct Chain {
 		}
 		else
 			tpRunning = false;
-		if (p.safe && !p.truePeak) {
+		// (lot 10) The ceilings with a character, from the same sound: heard once their delay is full; the one that goes stays
+		// till the other is there (the sound is never without a ceiling).
+		float f0 = z0, f1 = z1;
+		const float fin = finWanted || gFin.now > 0.f || finWarm >= 0 ? finishStage(finWanted, tpw, ceil, f0, f1) : 0.f;
+		if (p.safe && (!p.truePeak || (finWanted && tpw <= 0.f && gFin.now < 1.f))) {  // (lot 10) also while a new one fills its delay
 			z0 = sfx::softCeiling(z0, ceil);
 			z1 = sfx::softCeiling(z1, ceil);
 		}
@@ -744,6 +826,11 @@ struct Chain {
 				z1 += tpw * (t1 - z1);
 			}
 		}
+		if (fin > 0.f) {  // (lot 10)
+			z0 = fin >= 1.f ? f0 : z0 + fin * (f0 - z0);
+			z1 = fin >= 1.f ? f1 : z1 + fin * (f1 - z1);
+			gr += fin * (finish.reductionDb - gr);
+		}
 		ceilGr = std::fmax(ceilGr * fall, gr);
 
 		// The meter: what goes out.
@@ -751,6 +838,8 @@ struct Chain {
 		truePeak.process(z0, z1);
 		peakOut[0] = std::fmax(peakOut[0] * fall, std::fabs(z0));
 		peakOut[1] = std::fmax(peakOut[1] * fall, std::fabs(z1));
+		tapOut[0] = z0;
+		tapOut[1] = z1;
 
 		// A/B: A = the input, as late as the chain, at the output's loudness.
 		float matchDb = 0.f;
@@ -765,17 +854,15 @@ struct Chain {
 		float ab = gAb.step(m.before ? 1.f : 0.f);
 		if (ab > 0.f) {
 			float ga = dbToGain(abGainDb);
-			int at = (dryPos - latency) & (kDryMax - 1);
-			z0 += ab * (dry[0][at] * ga - z0);
-			z1 += ab * (dry[1][at] * ga - z1);
+			z0 += ab * (dryAt(0) * ga - z0);
+			z1 += ab * (dryAt(1) * ga - z1);
 		}
 		const float dl = m.delta || gDelta.now > 0.f ? gDelta.step(m.delta ? 1.f : 0.f) : 0.f;  // (corr3) faded, as A / B
 		if (dl > 0.f) {
 			// (v6, E5) DELTA: what the chain takes away (the input as late as the
 			// chain, at the master's loudness, minus the master).
 			float ga = dbToGain(abGainDb);
-			int at = (dryPos - latency) & (kDryMax - 1);
-			const float d0 = dry[0][at] * ga - z0, d1 = dry[1][at] * ga - z1;
+			const float d0 = dryAt(0) * ga - z0, d1 = dryAt(1) * ga - z1;
 			z0 = dl >= 1.f ? d0 : z0 + dl * (d0 - z0);
 			z1 = dl >= 1.f ? d1 : z1 + dl * (d1 - z1);
 		}
@@ -787,6 +874,14 @@ struct Chain {
 			z1 = sfx::softCeiling(z1, ceil);
 		}
 
+		if (m.ref || gRef.now > 0.f) {  // (lot 9) the reference, faded; under the ceiling too
+			const float w1 = gRef.step(m.ref ? 1.f : 0.f), r0 = p.safe ? sfx::softCeiling(m.refL, p.ceiling) : m.refL, r1 = p.safe ? sfx::softCeiling(m.refR, p.ceiling) : m.refR;
+			z0 = w1 >= 1.f ? r0 : z0 + w1 * (r0 - z0);
+			z1 = w1 >= 1.f ? r1 : z1 + w1 * (r1 - z1);
+		}
+
+		if (m.listen >= 0 || gListen.now > 0.f)  // (lot 10)
+			listenStep(m.listen, z0, z1);
 		// The listening aids.
 		if (m.mono || gMono.now > 0.f) {
 			const float w1 = gMono.step(m.mono ? 1.f : 0.f), mid = 0.5f * (z0 + z1);
@@ -813,6 +908,76 @@ struct Chain {
 		l = z0;
 		r = z1;
 	}
+	/// (lot 10) A precise band alone: the master through a band-pass as wide as the band (under it, over it, for a
+	/// shelf), twice, on the part the band works on. It follows the band while it is dragged.
+	void listenStep(int k, float& l, float& r) {
+		const bool on = k >= 0 && k < kPeqBands && p.peq[k].type != PQT_OFF;
+		const float w = gListen.step(on ? 1.f : 0.f);
+		if (on && --listenDraw <= 0) {
+			listenDraw = 32;
+			const PeqBand& b = p.peq[k];
+			if (w < 0.1f || b.type != listenOf.type || b.hz != listenOf.hz || b.q != listenOf.q) {
+				Biquad f;
+				if (b.type == PQT_LOW || b.type == PQT_HIGH)
+					f.butterworth(b.hz, sampleRate, b.type == PQT_HIGH);
+				else
+					rbjBandpass(f, b.hz, std::max(0.5, 0.7 * static_cast<double>(b.q)), sampleRate);
+				for (auto& side : listenAt)
+					for (Biquad& s : side)
+						s.b0 = f.b0, s.b1 = f.b1, s.b2 = f.b2, s.a1 = f.a1, s.a2 = f.a2;
+			}
+			listenOf = b;
+		}
+		float x[2] = {l, r};
+		if (listenOf.part != EQ_STEREO)
+			x[0] = x[1] = 0.5f * (listenOf.part == EQ_MID ? l + r : l - r);
+		for (int c = 0; c < 2; c++)
+			x[c] = static_cast<float>(listenAt[c][1].process(listenAt[c][0].process(x[c])));
+		l += w * (x[0] - l);
+		r += w * (x[1] - r);
+		if (!on && w <= 0.f)
+			for (auto& side : listenAt)
+				for (Biquad& s : side)
+					s.reset();
+	}
+	/// The input as late as the chain. (lot 10) With a new stage on, to the fraction of a sample: the resamplings do not fall on whole
+	/// ones (the 9067B's, the 550B's 62.5 against the 63 counted), and half a sample left 10 kHz whole in DELTA.
+	float dryAt(int c) {
+		const int at = dryPos - latency;
+		if (!peqRunning && finWarm < 0)
+			return dry[c][at & (kDryMax - 1)];
+		const float whole = cut.latency() + static_cast<float>(eq.latency()) + (p.lim.in ? lim.latency() : 0.f);
+		const float early = static_cast<float>(std::lround(whole)) - whole + (peqRunning && eq.twice ? 0.5f * eq.mix : 0.f);
+		if (early != dryEarly || dryTaps[15] == 0.f) {
+			dryEarly = early;
+			for (int k = 0; k < 32; k++) {
+				const float x = static_cast<float>(k - 15) - early, w = x / 16.5f;
+				dryTaps[k] = (std::fabs(x) < 1e-5f ? 1.f : std::sin(3.14159265f * x) / (3.14159265f * x)) * (0.5f + 0.5f * std::cos(3.14159265f * w));
+			}
+		}
+		float y = 0.f;
+		for (int k = 0; k < 32; k++)
+			y += dryTaps[k] * dry[c][(at + k - 15) & (kDryMax - 1)];
+		return y;
+	}
+	/// (lot 10) One sample of Finish; returns how much of it is heard.
+	float finishStage(bool want, float others, float ceil, float& l, float& r) {
+		if (finWarm < 0) {
+			finish.reset();
+			finWarm = finish.latency();
+		}
+		if (p.finish >= 0)
+			finStyle = p.finish;
+		finish.process(finStyle, ceil, p.ceilRelease, p.link, p.clip, p.clipGain, l, r);
+		if (finWarm > 0)
+			finWarm--;
+		// leaving for the true-peak ceiling: not before it is there
+		const bool stay = want || (p.safe && p.truePeak && others < 1.f);
+		const float w = gFin.step(stay && finWarm == 0 ? 1.f : 0.f);
+		if (!stay && w <= 0.f)
+			finWarm = -1;
+		return w;
+	}
 	/// (v10) The last guard with SAFETY off: x under 9 V, then a tanh knee that
 	/// never passes 10 V (NaN gives 0).
 	static float outGuard(float x) {
@@ -823,6 +988,91 @@ struct Chain {
 			return x;
 		float y = 9.f + std::tanh(a - 9.f);
 		return x < 0.f ? -y : y;
+	}
+
+	/// (lot 9) The EQ on the middle or on the sides alone: the other half is taken
+	/// from what went in, as late as the EQ (its own delay line).
+	void eqHalf(const api550::Inputs& in, api550::Outputs& eo) {
+		const float w = eqHalfOn();
+		if (w <= 0.f)
+			return;
+		float d[2] = {in.audio[0], in.audio[1]};
+		if (eq.latency() > 0)
+			for (int c = 0; c < 2; c++)
+				d[c] = eq.held[c][(eq.heldPos - eq.latency()) & 63];
+		// what the EQ changed in the half it must leave alone, taken back
+		const float ch0 = eo.audio[0] - d[0], ch1 = eo.audio[1] - d[1];
+		const float back = 0.5f * w * (eqMsNow == EQ_MID ? ch0 - ch1 : ch0 + ch1);
+		eo.audio[0] -= back;
+		eo.audio[1] -= eqMsNow == EQ_MID ? -back : back;
+	}
+	float eqHalfOn() {
+		const float w = gEqMs.step(p.eqMs != EQ_STEREO && p.eqMs == eqMsNow ? 1.f : 0.f);
+		if (w <= 0.f)
+			eqMsNow = p.eqMs;
+		return w;
+	}
+	/// (lot 10) The 550B with the precise bands after it, inside its own resampling (up, its four sections, ours, down:
+	/// what its process() does, with the public parts of the engine): no more delay, and the bands are drawn at twice
+	/// the rate. With no band left, and once the 550B's own way out is where it would be, process() takes over again.
+	void eqPrecise(const api550::Inputs& in, api550::Outputs& eo) {
+		if (!peqRunning) {
+			peqRunning = true;
+			eqWet = eq.mix < 0.f ? 0.f : eq.mix;
+			peq.reset();
+		}
+		bool flat = true;
+		for (int i = 0; i < api550::kBands; i++) {
+			eq.update(i, p.eq);
+			flat = flat && eq.bands[i].flat;
+		}
+		auto glide = [this](float& v, float to) {
+			v += eq.cMix * (to - v);
+			if (std::fabs(to - v) < 1e-5f)
+				v = to;
+		};
+		const float own = p.eq.in && !flat ? 1.f : 0.f, x[2] = {sfx::sanitize(in.audio[0]), sfx::sanitize(in.audio[1])}, half = eqHalfOn();
+		glide(eqWet, own);
+		peq.control(p.peq, x[0], x[1]);
+		auto both = [&](double* v) {
+			const double was[2] = {v[0], v[1]};
+			eq.sections(v, 2);
+			for (int c = 0; c < 2; c++)
+				v[c] = was[c] + static_cast<double>(eqWet) * (v[c] - was[c]);
+			if (half > 0.f) {  // EQ M/S: the 550B's part in the other half taken back
+				const double c0 = v[0] - was[0], c1 = v[1] - was[1], back = 0.5 * static_cast<double>(half) * (eqMsNow == EQ_MID ? c0 - c1 : c0 + c1);
+				v[0] -= back;
+				v[1] -= eqMsNow == EQ_MID ? -back : back;
+			}
+			peq.run(v[0], v[1]);
+		};
+		float wet[2], late[2] = {x[0], x[1]};
+		if (eq.twice) {
+			float a[2], b[2];
+			for (int c = 0; c < 2; c++)
+				eq.resampler[c].up(x[c], a[c], b[c]);
+			double u[2] = {a[0], a[1]}, v[2] = {b[0], b[1]};
+			both(u);
+			both(v);
+			eq.heldPos = (eq.heldPos + 1) & 63;
+			for (int c = 0; c < 2; c++) {
+				wet[c] = eq.resampler[c].down(static_cast<float>(u[c]), static_cast<float>(v[c]));
+				eq.held[c][eq.heldPos] = x[c];
+				late[c] = eq.held[c][(eq.heldPos - api550::Engine::kDelay) & 63];
+			}
+		}
+		else {
+			double v[2] = {x[0], x[1]};
+			both(v);
+			for (int c = 0; c < 2; c++)
+				wet[c] = static_cast<float>(v[c]);
+		}
+		const bool heard = p.peqOn || peq.heard();
+		glide(eq.mix, heard ? 1.f : own);
+		for (int c = 0; c < 2; c++)
+			eo.audio[c] = late[c] + eq.mix * (sfx::clampf(wet[c], -eq.clip, eq.clip) - late[c]);
+		if (!heard && eqWet == own && eq.mix == own)
+			peqRunning = false;
 	}
 
 	/// (2026-11-05) The glue's side chain high-passed: the LA-2A's own side
@@ -864,7 +1114,7 @@ struct Chain {
 			deqShown = 0.f;
 			return;
 		}
-		const double q = 1.4;
+		const double q = kDeqQ;
 		if (!deqRunning) {
 			deqDet.reset();
 			deqPk[0].reset();

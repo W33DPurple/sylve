@@ -7,6 +7,7 @@
 // that follows the graphics card. Stage holds it all; Render.hpp draws it
 // (OpenGL), for the panel, a second screen and tools/luciole_planche.cpp.
 #include "Analyse.hpp"
+#include "Pictures.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -52,7 +53,10 @@ struct Mods {
 	float energy = 0.5f;
 	float react = 1.f;  // (lot mot5) how strongly the scenes answer the hits: DEPTH and ENERGY (1 at rest)
 	float strike = 0.f; // the kick, or a hit of the machine followed
+	float loop[L_COUNT] = {};  // (lot 12) the loop and the pictures as they move now (LoopDest)
 };
+/// (lot 12) A two-way control pushed by the sound: farther the way it already goes.
+inline float pushed(float v, float by) { return clampTo(v + (v < 0.f ? -by : by), -1.5f, 1.5f); }
 
 inline float energyOf(const Look& k) { return clamp01(k.v[P_ENERGY] + k.rackEnergy); }
 
@@ -73,7 +77,12 @@ inline Mods computeMods(const Look& k) {
 			continue;
 		for (int d = 0; d < D_COUNT; d++)
 			m.route[d] += v[cellParam(r, d)] * x * depth;
+		for (int d = 0; d < L_COUNT; d++)
+			m.loop[d] += v[loopCell(r, d)] * x * depth;
 	}
+	static const int base[L_COUNT] = {P_TRZOOM, P_TRTURN, P_LPX, P_LPY, P_LPHUE, P_LPWARP, P_PICLOOP, P_PICWARP};
+	for (int d = 0; d < L_COUNT; d++)
+		m.loop[d] = d < L_IMAGE ? pushed(v[base[d]], m.loop[d]) : clamp01(v[base[d]] + m.loop[d]);
 	double f = k.beatPhase;  // (corr3) the rack's meter (4/4: as before)
 	double fb = k.barPhase;
 	m.beatPulse = static_cast<float>((1.0 - f) * (1.0 - f) * (1.0 - f));
@@ -130,7 +139,8 @@ inline float hueOf(const float c[3]) {
 
 /// The palette of the frame: the base set, then the hue (the knob, the
 /// matrix, Core's key when KEYFOLLOW), the spread, the saturation.
-inline Pal paletteOf(const Look& k, float hue) {
+/// `pic`: the picture shown, ImgPal says how much of its colours.
+inline Pal paletteOf(const Look& k, float hue, const Picture* pic = nullptr) {
 	static const float base[PL_COUNT][4][3] = {
 		// a                  b                    c                  d
 		{{0.22f, 0.32f, 0.18f}, {0.25f, 0.35f, 0.2f}, {1.f, 1.f, 1.f}, {0.30f, 0.20f, 0.45f}},     // FORET: moss, fern, sap
@@ -159,6 +169,7 @@ inline Pal paletteOf(const Look& k, float hue) {
 		p.c[i] = base[pl][2][i];
 		p.d[i] = base[pl][3][i];
 	}
+	const float ofPic = pic ? k.v[P_PICPAL] : 0.f;
 	float shift = hue;
 	const bool follow = k.v[P_KEYFOLLOW] > 0.5f;
 	if (pl == PL_GAMME) {
@@ -171,6 +182,14 @@ inline Pal paletteOf(const Look& k, float hue) {
 			for (int i = 0; i < 3; i++)
 				p.a[i] *= 0.7f;
 	}
+	if (ofPic > 0.f)  // (lot 12)
+		for (int i = 0; i < 3; i++) {
+			p.a[i] += ofPic * (pic->pal[0][i] - p.a[i]);
+			p.b[i] += ofPic * (pic->pal[1][i] - p.b[i]);
+			p.c[i] += ofPic * (1.f - p.c[i]);
+			const float to = pic->pal[2][i] - p.d[i];
+			p.d[i] += ofPic * (to - std::round(to));
+		}
 	if (follow)
 		shift += static_cast<float>(k.root) / 12.f;
 	const float spread = 0.3f + 1.4f * k.v[P_SPREAD];
@@ -695,6 +714,15 @@ struct Stage {
 	int how = 0;
 	// What the pads put over it.
 	float flash = 0.f, invert = 0.f, noir = 0.f;
+	// (lot 12) The pictures: the list (the view's, nullptr: none), the one shown, the one that leaves.
+	const Pictures* book = nullptr;
+	PicturePtr picNow, picWas;
+	float picMix = 1.f;
+	// (lot 12) Two scenes at once: B (-1 none), how much of it now.
+	int sceneB = -1, variantB = 0;
+	bool freshB = false;
+	float ab = 0.f;
+	bool usesPicture() const { return scene == SC_IMAGE || sceneB == SC_IMAGE || mods.loop[L_IMAGE] > 0.f || mods.loop[L_IMGWARP] > 0.f || k.v[P_PICTINT] > 0.f || k.v[P_PICPAL] > 0.f; }
 
 	/// `dtReal`: seconds since the last frame; `rate` the ring's samples a second; `asp` width / height.
 	void advance(const Look& look, const ScopeRing& ring, float rate, float dtReal, float asp) {
@@ -713,7 +741,14 @@ struct Stage {
 		if (frozen)
 			dt = 0.f;
 		mods = computeMods(k);
-		pal = paletteOf(k, mods.hue);
+		{
+			const int b = static_cast<int>(std::lround(k.v[P_SCENEB])) - 1, vb = static_cast<int>(std::lround(k.v[P_VARIANTB])) & 3;
+			freshB = b >= 0 && (b != sceneB || vb != variantB);
+			sceneB = b < SC_COUNT ? b : -1;
+			variantB = vb;
+		}
+		scenePicture();
+		pal = paletteOf(k, mods.hue, picNow.get());
 		const float re = mods.react, soft = std::min(1.2f, re);
 		kick = clampTo(mods.strike * re, 0.f, 1.4f);
 		snare = clampTo(k.snare * re, 0.f, 1.4f);
@@ -739,6 +774,7 @@ struct Stage {
 		seenHits = k.linkHits;
 
 		change(static_cast<int>(std::lround(k.v[P_SCENE])), static_cast<int>(std::lround(k.v[P_VARIANT])));
+		fadeAB();
 
 		T += dt * (0.15f + 1.6f * mods.speed);
 		travel += dt * (0.2f + 1.7f * mods.speed) * (1.f + 1.1f * kick + 1.2f * build);
@@ -759,36 +795,89 @@ struct Stage {
 			histTime = histTime > 0.2f ? 0.f : std::max(0.f, histTime - 1.f / 40.f);
 			histRow = (histRow + 1) % kHistRows;
 		}
-		if (scene == SC_CHLADNI)
+		if (scene == SC_CHLADNI || sceneB == SC_CHLADNI)
 			figure(rate);
 		events();
-		quads = points = 0;
 		if (dt > 0.f || first) {
 			swarm.aspect = myc.aspect = aspect;
-			if (scene == SC_LUCIOLE) {
+			if (scene == SC_LUCIOLE || sceneB == SC_LUCIOLE) {
+				const int va = scene == SC_LUCIOLE ? variant : variantB;
 				if (hitK)
-					swarm.burst(0, mods.energy, variant);
+					swarm.burst(0, mods.energy, va);
 				if (hitS)
-					swarm.burst(1, mods.energy, variant);
+					swarm.burst(1, mods.energy, va);
 				if (hitH)
-					swarm.burst(2, mods.energy, variant);
+					swarm.burst(2, mods.energy, va);
 				if (hitD)
-					swarm.burst(3, mods.energy, variant);
-				swarm.update(dt, mods.speed, k.v[P_FLOW] + mods.warp * 0.5f, mods.energy, variant);
+					swarm.burst(3, mods.energy, va);
+				swarm.update(dt, mods.speed, k.v[P_FLOW] + mods.warp * 0.5f, mods.energy, va);
 			}
-			else if (scene == SC_MYCEL)
-				myc.grow(dt, mods.speed, mods.warp, hitK, variant);
+			if (scene == SC_MYCEL || sceneB == SC_MYCEL)
+				myc.grow(dt, mods.speed, mods.warp, hitK, scene == SC_MYCEL ? variant : variantB);
 		}
+		vertices();
+		first = false;
+	}
+	/// (lot 12) The drawer, between the two scenes: this is B now; then A again.
+	void turnTo(bool b) {
+		std::swap(scene, sceneB);
+		std::swap(variant, variantB);
+		if (b)
+			vertices();
+	}
+
+private:
+	/// What the processor draws of the scene.
+	void vertices() {
+		quads = points = 0;
 		if (scene == SC_LUCIOLE)
 			drawSwarm();
 		else if (scene == SC_MYCEL)
 			drawMycelium();
 		else if (scene == SC_SCOPE)
 			drawScope();
-		first = false;
 	}
-
-private:
+	/// (lot 12) From A to B: the hand's place; what moves it pushes it to the other side.
+	void fadeAB() {
+		const float x = clamp01(k.v[P_AB]);
+		float m = 0.f, soft = 0.012f;
+		const int64_t bar = static_cast<int64_t>(std::floor(k.barNumber));
+		switch (static_cast<int>(std::lround(k.v[P_ABMOVE]))) {
+			case AM_BEAT: m = k.running && (static_cast<int64_t>(std::floor(k.beat)) & 1) ? 1.f : 0.f; break;
+			case AM_BAR: m = k.running && (bar & 1) ? 1.f : 0.f; soft = 0.05f; break;
+			case AM_BARS4: m = k.running && (bar >> 2 & 1) ? 1.f : 0.f; soft = 0.25f; break;
+			case AM_SLOW: m = k.running ? 0.5f - 0.5f * static_cast<float>(std::cos(6.283185307 * (static_cast<double>(bar % 8) + k.barPhase) / 8.0)) : 0.f; soft = 0.05f; break;
+			case AM_KICK: m = clamp01(run); break;
+			case AM_SNARE: m = clamp01(snare); break;
+			case AM_BASS: m = bass; soft = 0.03f; break;
+			case AM_RISE: m = build; soft = 0.05f; break;
+			default: break;
+		}
+		const float to = x + (1.f - 2.f * x) * m;
+		ab = first || freshB ? to : ab + (to - ab) * (1.f - std::exp(-dt / soft));
+	}
+	/// (lot 12) The picture asked for; one that is not read yet, or cannot be: the one before stays.
+	void scenePicture() {
+		if (!usesPicture() && static_cast<int>(std::lround(k.v[P_SCENE])) != SC_IMAGE) {  // `scene` is still the one before
+			picNow.reset();
+			picWas.reset();
+			return;
+		}
+		const int n = book ? book->count() : 0;
+		PicturePtr want = n > 0 ? book->get(((k.picture % n) + n) % n) : nullptr;
+		if (!want)
+			want = picNow && (n > 0 || picNow == pictures::own()) ? picNow : pictures::own();
+		const float f = k.v[P_PICFADE], time = f * f * 4.f;
+		if (want != picNow) {
+			picWas = picNow;
+			picNow = want;
+			picMix = picWas && time > 0.01f ? 0.f : 1.f;
+		}
+		else if (picMix < 1.f)
+			picMix = std::min(1.f, picMix + dt / std::max(0.01f, time));
+		if (picMix >= 1.f)
+			picWas.reset();
+	}
 	void change(int sc, int va) {
 		sc = sc < 0 ? 0 : (sc >= SC_COUNT ? SC_COUNT - 1 : sc);
 		va = va < 0 ? 0 : (va > 3 ? 3 : va);

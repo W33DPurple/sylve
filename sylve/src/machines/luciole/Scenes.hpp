@@ -840,10 +840,101 @@ vec3 scene() {
 }
 )GLSL";
 
+/// (lot 12) IMAGE: the picture dropped on the panel (uPic, see kFragCommon). 1 the picture, alive: it has a depth, the
+/// kick crosses it; 2 a kaleidoscope one falls into; 3 a city of blocks, their height its light and the sound; 4 cut in
+/// strips by the spectrum. uPicC: its saturation, its hue turned, how much it takes the colours of the palette.
+constexpr const char* kImage = R"GLSL(
+uniform vec3 uPicC;
+vec3 tone(vec3 c) {
+	float l = lum(c); c = max(hueTurn(max(mix(vec3(l), c, uPicC.x), 0.0), uPicC.y), 0.0);
+	return mix(c, pal(0.08 + l * 0.85) * (0.10 + 1.25 * l), uPicC.z);
+}
+float fit() { float s = uRes.x / uRes.y, a = uPicK.x, all = max(a / s, s / a); return uZoom < 0.4 ? mix(all, 1.0, uZoom * 2.5) : mix(1.0, 0.35, (uZoom - 0.4) / 0.6); }
+vec2 slope(vec2 p) { float e = 0.010; return vec2(pic(p + vec2(e, 0.0)).a - pic(p - vec2(e, 0.0)).a, pic(p + vec2(0.0, e)).a - pic(p - vec2(0.0, e)).a); }
+
+vec3 alive(vec2 p) {
+	float z = fit(), r = length(p), w = r - uKickT * 1.5, front = exp(-w * w * 70.0) * uRun, w2 = w + 0.16, back = exp(-w2 * w2 * 90.0) * uRun;
+	p *= z * (1.0 - 0.07 * uBass + 0.22 * uBuild * r);
+	p -= p / max(r, 0.02) * (0.055 * front - 0.030 * back);
+	p += 0.05 * uFlow * vec2(sin(uTime * 0.21), cos(uTime * 0.17));
+	float cut = floor(p.y * 16.0), h = h21(vec2(cut, uSnareN)); p.x += (h21(vec2(cut + 9.0, uSnareN)) - 0.5) * 0.22 * uSnare * uSnare * step(0.62, h);  // the snare slips a few bands
+	vec2 eye = vec2(sin(uTime * 0.5), cos(uTime * 0.41)) * (0.012 + 0.05 * uWarp), o = p;
+	for (int i = 0; i < 3; i++) p = o + eye * (pic(p).a - 0.45);  // the light is the depth
+	vec2 g = slope(p); p += vec2(-g.y, g.x) * uWarp * 0.10 * sin(uTime * 0.35 + r * 3.0) + g * 0.05 * uMid * uWarp;
+	vec4 c = pic(p); vec3 col = tone(c.rgb); float l = lum(c.rgb), li = dot(g, vec2(-0.6, 0.8));
+	col *= (0.60 + 0.40 * uBass + 0.20 * uLevel) * (1.0 + (0.6 + 1.4 * uDetail) * clamp(li * 1.6, -0.5, 0.9));
+	col += col * 1.5 * front + pal(0.15 + r) * 0.10 * front;
+	col += pal(0.55 + c.a) * smoothstep(0.08, 0.45, length(g)) * uSnare * 1.1;                                    // and lights its outlines
+	col += (col + 0.25) * step(0.982, h21(floor(gl_FragCoord.xy / 3.0) + uHatN * 7.0)) * smoothstep(0.35, 0.8, l) * uHat * 3.0;
+	return mix(col, vec3(lum(col)) * 1.2, 0.5 * uBuild) + col * 1.2 * uDrop;
+}
+vec3 falling(vec2 p) {
+	float n = uSym < 1.5 ? 6.0 : uSym, r = length(p); vec3 col = vec3(0.0); float sum = 0.0;
+	p = rot2(p, uTime * 0.10 + 0.25 * uWarp * sin(r * 5.0 - uTime));
+	for (int i = 0; i < 4; i++) {  // four depths, each one grows, passes and starts again
+		float k = float(i) * 0.25 + uTravel * 0.045, f = fract(k), id = floor(k) + float(i) * 7.0, s = exp2(2.2 - 3.2 * f) * mix(1.4, 0.6, uZoom);
+		vec2 q = kal(rot2(p, id * 1.7), n) * s;
+		for (int j = 0; j < 3; j++) { if (float(j) > uDetail * 3.0) break; q = abs(q) - vec2(0.21, 0.13) * (1.0 + 0.25 * uBass); q = rot2(q, 0.55 + 0.8 * uWarp + 0.10 * sin(uTime * 0.23 + id)); }
+		vec4 c = pic(q * 0.75 + (h22(vec2(id, 3.0)) - 0.5) * 0.7);
+		float a = smoothstep(0.0, 0.30, f) * smoothstep(1.0, 0.72, f) * (0.25 + 1.1 * c.a), w = r - uKickT * 1.6 + 0.05 * float(i); a *= a * a;  // one is in front
+		vec3 k1 = tone(c.rgb); k1 *= 0.25 + 1.0 * lum(k1) + 0.35 * smoothstep(0.0, 0.05, abs(q.y)) - 0.35 * exp(-abs(q.x) * 30.0);
+		col += k1 * a * (1.0 + 2.0 * exp(-w * w * 40.0) * uRun + uSnare * step(0.5, fract(id * 0.5 + 0.25))); sum += a;
+	}
+	col /= max(sum, 0.06); float edge = abs(sin(atan(p.y, p.x) * n * 0.5));
+	col += pal(0.3 + r) * exp(-edge * 40.0 * r - r * 1.5) * uSnare * 0.8 + pal(0.1) * exp(-r * 9.0) * (0.25 * uBass + 1.4 * uKick);
+	col += (col + 0.2) * step(0.985, h21(floor(gl_FragCoord.xy / 3.0) + uHatN * 5.0)) * uHat * 2.5;
+	return col * (0.85 + 0.35 * uLevel + uDrop);
+}
+float gN, gZ;
+float high(vec2 cell) {
+	vec2 u = (cell + 0.5) / gN; float a = pic(u * gZ).a, r = length(u), w = r - uKickT * 1.3, s = spec(clamp(abs(u.x) / 0.95, 0.0, 1.0));
+	return gN * (0.015 + a * (0.07 + 0.10 * uWarp + 0.30 * s * s + 0.06 * uBass) + 0.09 * exp(-w * w * 45.0) * uRun * (0.35 + a));
+}
+vec3 city(vec2 p) {
+	gN = floor(26.0 + 54.0 * uDetail); gZ = min(1.0, fit() * 1.05);
+	float a = uTime * 0.13, tilt = 0.62 + 0.10 * sin(uTime * 0.11); vec3 to = vec3(0.10 * sin(a * 1.3), 0.02, 0.06);
+	vec3 ro = to + vec3(sin(a) * 0.34 * tilt, -(0.75 + 0.25 * cos(a * 0.7)) * tilt, 1.02 - 0.25 * uZoom - 0.08 * uKick + 0.1 * uBuild), f = normalize(to - ro), x = normalize(cross(f, vec3(0.0, 1.0, 0.0001))), y = cross(x, f);
+	vec3 rd = normalize(f * 1.25 + x * p.x + y * p.y); ro *= gN;
+	if (rd.z > -0.02) return pal(0.6) * 0.03;
+	float topz = gN * 0.62, t = max(0.0, (ro.z - topz) / -rd.z); vec3 q = ro + rd * t; vec2 cell = floor(q.xy), st = sign(rd.xy), inv = 1.0 / (abs(rd.xy) + 1e-5), side = ((cell - q.xy) * st + 0.5 + 0.5 * st) * inv; vec2 n = vec2(0.0); float h = 0.0, hit = 0.0, tz = 0.0, u = 0.0;
+	for (int i = 0; i < 90; i++) {
+		h = high(cell); float zin = q.z + rd.z * u, out1 = min(side.x, side.y);
+		if (zin <= h) { hit = 1.0; tz = u; break; }                              // a wall
+		if (q.z + rd.z * out1 <= h) { hit = 2.0; tz = (h - q.z) / rd.z; break; }  // a roof
+		u = out1; if (side.x < side.y) { side.x += inv.x; cell.x += st.x; n = vec2(1.0, 0.0); } else { side.y += inv.y; cell.y += st.y; n = vec2(0.0, 1.0); }
+	}
+	vec3 bg = pal(0.6 + p.y * 0.3) * (0.02 + 0.05 * uBass); if (hit < 0.5) return bg;
+	vec3 e = q + rd * tz; vec4 c = pic((cell + 0.5) / gN * gZ); vec3 col = tone(c.rgb); vec2 k = abs(fract(e.xy) - 0.5); float edge = max(k.x, k.y);
+	if (hit > 1.5) col *= (1.10 + 0.35 * smoothstep(0.36, 0.44, edge)) * smoothstep(0.50, 0.46, edge) + 0.05;
+	else col *= (n.x > 0.5 ? 0.30 : 0.55) * (0.25 + 0.9 * clamp(e.z / max(h, 0.01), 0.0, 1.0)) + 0.9 * uSnare * step(0.55, h21(cell + uSnareN)) * smoothstep(0.55, 1.0, e.z / max(h, 0.01));
+	col += (col + 0.1) * (2.2 * step(0.955, h21(cell + uHatN * 3.0)) * uHat + 1.3 * exp(-pow(length((cell + 0.5) / gN) - uKickT * 1.3, 2.0) * 60.0) * uRun) * step(1.5, hit);
+	float far = length(e.xy / gN - to.xy); return mix(col * (0.85 + 0.5 * uBass + uDrop), bg, smoothstep(0.9, 1.9, far));
+}
+vec3 strips(vec2 p) {
+	float half1 = 0.5 * uRes.x / uRes.y, n = floor(10.0 + 30.0 * uDetail), u = p.x / half1, sd = u < 0.0 ? -1.0 : 1.0, i = floor(abs(u) * n), f = fract(abs(u) * n), b = (i + 0.5) / n;
+	b = mix(b, h11(i + floor(uSnareN) * 3.0), step(0.80, h11(i * 3.7 + uSnareN)) * step(0.03, uSnare));  // the snare gives some strips another band
+	float s = spec(b), ago = hist(b, 0.10), way = mod(i, 2.0) * 2.0 - 1.0, go = (0.05 + 0.35 * uWarp) * s * s * way + 0.02 * way * sin(uTime * 0.7 + i);
+	float row = floor((p.y + go) * 7.0 + 0.5 * way), slip = step(0.70, h21(vec2(i + 40.0 * sd, row + uKickN))) * uKick * 0.12;
+	vec2 q = vec2(p.x + slip * way, p.y + go) * fit() * (1.0 - 0.22 * s); vec4 c = pic(q); vec3 col = tone(c.rgb);
+	float open = 0.10 + 0.62 * s + 0.14 * uBass, lit = smoothstep(open + 0.02, open - 0.02, abs(p.y)), rim = exp(-abs(abs(p.y) - open) * 70.0) * (0.25 + 1.4 * s);
+	float gap = smoothstep(0.0, 0.08, f) * smoothstep(1.0, 0.92, f);
+	col = col * (mix(0.10, 0.75 + 1.1 * s, lit) + 0.8 * uSnare * step(0.7, h11(i + uSnareN * 5.0)) * lit) + pal(0.1 + b * 0.8) * rim * (0.35 + 0.8 * uLevel);
+	col += pal(0.5 + b) * max(0.0, s - ago) * 1.2 * lit + (col + 0.15) * step(0.94, h21(vec2(i + 40.0 * sd, floor(p.y * 60.0)) + uHatN)) * uHat * lit * 1.6;
+	return col * (0.12 + 0.88 * gap) * (1.0 + 0.8 * uDrop);
+}
+vec3 scene() {
+	if (uVariant < 0.5) return alive(P());
+	if (uVariant < 1.5) return falling(screen());
+	if (uVariant < 2.5) return city(P());
+	return strips(P());
+}
+)GLSL";
+
 /// The body of every scene, in the order of luciole::Visual.
 constexpr const char* kScenes[SC_COUNT] = {kMandel,  kJulia,   kTunnel,  kSoil,    kClearing, kSpectre, kPlasma, kUnder,
                                                  kBulbe,   kNight,   kGrotte,  kChampis, kEtoiles,  kNight,   kEncre,  kSousbois,
-                                                 kKaleido, kChladni, kGrille,  kCorail,  kCellule,  kDunes,   kMoire,  kGlitch};
+                                                 kKaleido, kChladni, kGrille,  kCorail,  kCellule,  kDunes,   kMoire,  kGlitch,
+                                                 kImage};
 
 }  // namespace glsl
 }  // namespace luciole

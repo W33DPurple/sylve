@@ -331,6 +331,15 @@
       ]
     },
     {
+      "slug": "Confluence",
+      "name": "Confluence",
+      "description": "An original DJ table for the Push: four decks for music files, held to the clock of the session (tempo changed with the pitch kept, SYNC, slip, reverse), hot cues, loops, rolls and jumps on the grid, a mixer with a three-band isolator, a filter and an effect a deck, a crossfader, headphones, and a strip for everything else that plays in the rack.",
+      "tags": [
+        "Mixer",
+        "Sampler"
+      ]
+    },
+    {
       "slug": "Luciole",
       "name": "Luciole",
       "description": "An original audio-reactive visualizer, designed for the Push and for streaming: it listens to Push Core's master with no cable (or its IN jacks; it never changes the sound), analyses four bands, the kick, snare and hats, the brilliance, the build and the drop, and draws on the GPU inside Rack (OpenGL shaders): Mandelbrot and Julia fractals, a psychedelic tunnel, growing mycelium, fireflies on the onsets, a circular spectrum, plasma, an IFS fern. Pads choose the scene, fire events (flash, invert, freeze, zoom, strobe on the beat) with pressure, set the palette (or Core's scale) and a band-to-parameter routing matrix; GEN / MUTATE in styles, 32 patterns, a capture mode and widths up to 120 HP for OBS. CV outputs of the bands and onsets.",

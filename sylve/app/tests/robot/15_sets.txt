@@ -35,25 +35,26 @@ pad 8 2
 attendre 400
 reel 300
 ecran
+# one press each: a second one on a set that waits takes it back
 fois 12
 pad 8 1
-pad 8 1
 attendre 600
 reel 60
 attendre 3500
-pad 8 2
+attendu ecran SETS SET 01
 pad 8 2
 attendre 600
 reel 60
 attendre 3500
+attendu ecran SETS SET 02
 fin
 son
-pad 8 1
 pad 8 1
 attendre 600
 reel 60
 attendre 7000
 ecran
+attendu ecran SETS SET 01
 son
 attendu son Racine -40 20
 attendu son Foret -40 20

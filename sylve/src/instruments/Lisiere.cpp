@@ -298,6 +298,11 @@ struct Lisiere : Instrument {
 	}
 	int latchState() const override { return m_->play.arp[surface_->track].latch ? 1 : 0; }
 	void latchToggle() override { surface_->setHold(surface_->track, !m_->play.arp[surface_->track].latch); }
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override {
+		return t.ref >= pushlisiere::R_PLAY && t.ref < pushlisiere::R_PLAY + lisiere::PK_COUNT ? PLAY_PARAM + t.ref - pushlisiere::R_PLAY : -1;
+	}
+#endif
 	int autoTarget(int encoder) const override {
 		return surface_->tab() == core::TAB_MACHINE && surface_->sub() == pushlisiere::kSubPlay && encoder >= 0 && encoder < lisiere::PK_COUNT ? PLAY_PARAM + encoder : -1;
 	}

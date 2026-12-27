@@ -1,0 +1,84 @@
+# The audio tracks: files laid on the bars, moved, turned into loops, undone, saved; then written to files, which
+# audio.py measures (where each beat is, to the sample; the pitch once stretched). It makes the files first:
+#   python app/tests/robot/audio.py
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+dire PUSH CORE alone: nothing else is heard
+enlever Foret
+enlever Racine
+enlever Canopee
+enlever Chant
+enlever Session
+bpm 120
+vue arr
+clic "SONG"
+attendre 100
+clic "+ Audio track"
+attendre 100
+attendu message AUDIO 1 on channel 1
+touche Z 2
+attendre 100
+
+dire a file dropped on bar 2: its tempo is in its name
+audio ../robot/27_sons/clics_120bpm.wav 0 2
+attendu audio 1 clics_120bpm 96+192 in 0 loop 0 bpm 120 ch 1
+capture ../robot/27_audio/pose.png
+export ../robot/27_audio/memes 1 4 boucle
+attendu export 7.9999 8.0001 1 -40
+
+dire the same at 137, then while the tempo is another one again
+bpm 137
+export ../robot/27_audio/vite 1 4 boucle
+bpm 96
+export ../robot/27_audio/lent 1 4 boucle
+bpm 120
+
+dire moved by two bars, its end pulled by two more: it turns; Undo, twice
+glisser "clics_120bpm piece" 80 0
+attendu audio 1 clics_120bpm 288+192 in 0 loop 0 bpm 120 ch 1
+glisser "clics_120bpm end" 80 0
+attendu audio 1 clics_120bpm 288+384 in 0 loop 192 bpm 120 ch 1
+capture ../robot/27_audio/boucle.png
+export ../robot/27_audio/tourne 4 7 boucle
+touche Z 2
+touche Z 2
+attendu audio 1 clics_120bpm 96+192 in 0 loop 0 bpm 120 ch 1
+export ../robot/27_audio/encore 1 4 boucle
+
+dire muted: nothing
+clic "AUDIO 1 mute"
+export ../robot/27_audio/muet 1 4 boucle
+clic "AUDIO 1 mute"
+
+dire a sine at 100 bpm on another track, the song at 125
+clic "Clear"
+attendre 100
+bpm 125
+audio ../robot/27_sons/la_100bpm.wav 0 1
+attendu audio 1 la_100bpm 0+384 in 0 loop 0 bpm 100 ch 1
+export ../robot/27_audio/la 1 4 boucle
+
+dire a file at 44.1 kHz and stereo beside it; saved, opened again
+audio ../robot/27_sons/stereo_125bpm.wav 0 1
+attendu audio 1 la_100bpm 0+384 in 0 loop 0 bpm 100 ch 1 | 2 stereo_125bpm 0+192 in 0 loop 0 bpm 125 ch 2
+sauver ../robot/27_audio/pistes.vcv
+neuve
+attendre 300
+attendu audio 
+ouvrir ../robot/27_audio/pistes.vcv
+attendre 1500
+attendu audio 1 la_100bpm 0+384 in 0 loop 0 bpm 100 ch 1 | 2 stereo_125bpm 0+192 in 0 loop 0 bpm 125 ch 2
+
+dire no input on this card: it says so
+vue arr
+clic "SONG"
+clic "AUDIO 1 arm"
+attendre 60
+clic "● Record"
+attendu message no input
+message
+vue machine
+charge

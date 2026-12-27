@@ -1,6 +1,6 @@
-# The 21 machines, and what I need you to test
+# The 22 machines, and what I need you to test
 
-Sylve is a free Windows app where 21 machines play together, on one clock and in one scale. I need people who will play it and tell me what is wrong.
+Sylve is a free Windows app where 22 machines play together, on one clock and in one scale. I need people who will play it and tell me what is wrong.
 
 You do not have to try everything. **Pick one machine below, play it for ten minutes, and answer its question.** One honest sentence helps more than a review.
 
@@ -177,6 +177,13 @@ It chains the scenes of all the machines into a song, with transitions, and step
 
 - **Try:** right-click its panel > The image on another screen > A window.
 - **Tell me:** does it really follow, or is it only moving?
+
+### CONFLUENCE, the DJ table
+
+Four decks for your music files, in step with each other and with your session, which has its own strip in the mixer.
+
+- **Try:** a piece on A, another on B, SYNC, then swap the basses with the two Low knobs. Then `Start the session` and bring your machines in.
+- **Tell me:** a piece whose tempo or first beat was found wrong, and your DJ controller if it was not known.
 
 ## How to tell me
 

@@ -7,6 +7,7 @@
 // sample: 48000 rendezvous a second in place of 1500, and each module's code
 // and state leave the caches between two samples.
 
+#ifdef _WIN32
 static inline uint64_t tsc() { return __rdtsc(); }
 static double tscPerSecond() {
 	static const double hz = [] {
@@ -20,6 +21,10 @@ static double tscPerSecond() {
 	}();
 	return hz;
 }
+#else
+using unixsys::tsc;
+using unixsys::tscPerSecond;
+#endif
 
 void Core::add(Module* m) {
 	auto* s = new appeng::Slot;
@@ -168,6 +173,7 @@ void Core::work(int thread) {
 	}
 }
 
+#ifdef _WIN32
 /// Real-time class of the audio threads, one fast core each (a preference:
 /// Windows may still move the thread when the core is taken).
 static void audioThread(int id) {
@@ -188,11 +194,25 @@ static void audioThread(int id) {
 	else if (!sets.empty())
 		SetThreadSelectedCpuSets(GetCurrentThread(), sets.data(), sets.size());
 }
+#else
+/// Real-time class of the audio threads. No core of their own: Linux only knows how to tie a thread to it, and a
+/// thread tied waits when the core is taken; macOS goes by the class alone.
+static void audioThread(int id) {
+	system::resetFpuFlags();
+	static std::atomic<bool> said{false};
+	if (!unixsys::realTime(id) && !said.exchange(true))
+		INFO("Audio: no real-time priority for the threads (BUILDING.md, Linux: rtprio)");
+}
+#endif
 
 void Core::stop() {
 	quit.store(true);
 	gen.fetch_add(1);
+#ifdef _WIN32
 	WakeByAddressAll(&gen);
+#else
+	unixsys::wakeAll(gen);
+#endif
 	for (auto& t : threads)
 		t.join();
 	threads.clear();
@@ -225,7 +245,11 @@ void Core::launch(int count, Context* ctx) {
 					}
 					sleeping.fetch_add(1, std::memory_order_seq_cst);
 					if (gen.load(std::memory_order_seq_cst) == seen)
+#ifdef _WIN32
 						WaitOnAddress(&gen, &seen, sizeof(seen), INFINITE);
+#else
+						unixsys::sleepOn(gen, seen);
+#endif
 					sleeping.fetch_sub(1, std::memory_order_seq_cst);
 				}
 				seen = gen.load(std::memory_order_acquire);
@@ -244,7 +268,11 @@ void Core::quantum(Engine* e) {
 	ticket.store((uint64_t(epoch) << 32) | (0x80000000u - uint32_t(order.size())), std::memory_order_release);
 	gen.fetch_add(1, std::memory_order_seq_cst);
 	if (threadCount > 1 && sleeping.load(std::memory_order_seq_cst) > 0)
+#ifdef _WIN32
 		WakeByAddressAll(&gen);
+#else
+		unixsys::wakeAll(gen);
+#endif
 	qt::Now* outer = qt::now();
 	qt::setNow(&nows[0]);
 	work(0);
@@ -344,7 +372,11 @@ void render(Engine* e, int frames, Module* m, const Out& to) {
 	SharedLock<SharedMutex> lock(in->mutex);
 	rack::engine::Core& c = in->core;
 	const uint64_t t0 = tsc();
+#ifdef _WIN32
 	const uint32_t fp = _mm_getcsr();
+#else
+	const uint32_t fp = system::getFpuFlags();
+#endif
 	static thread_local bool raised = false;
 	if (!raised) {
 		raised = true;
@@ -421,7 +453,11 @@ void render(Engine* e, int frames, Module* m, const Out& to) {
 	}
 	c.hot.store(false, std::memory_order_relaxed);
 	in->block++;
+#ifdef _WIN32
 	_mm_setcsr(fp);
+#else
+	system::setFpuFlags(fp);
+#endif
 
 	const double used = double(tsc() - t0) / tscPerSecond() / (frames * in->sampleTime);
 	Meter& mt = meter();

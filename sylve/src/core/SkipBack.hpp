@@ -76,8 +76,8 @@ public:
 		if (!ready_.load(std::memory_order_acquire))
 			return;
 		uint8_t* p = buf_.get() + pos_ * kFrameBytes;
-		setrec::encode(l, setrec::F_PCM24, p);
-		setrec::encode(r, setrec::F_PCM24, p + 3);
+		setrec::encode(l, setrec::F_PCM24, p, dither_);
+		setrec::encode(r, setrec::F_PCM24, p + 3, dither_);
 		if (++pos_ >= capA_)
 			pos_ = 0;
 		w_.store(w_.load(std::memory_order_relaxed) + 1, std::memory_order_release);
@@ -136,6 +136,7 @@ private:
 	std::unique_ptr<uint8_t[]> buf_;  // (corr flux F5) the file's bytes, 24-bit stereo
 	std::atomic<size_t> w_{0};
 	std::atomic<size_t> cap_{0};  // frames of the ring
+	core::Dither dither_;         // (lot 10) the audio thread's
 	size_t capA_ = 0, pos_ = 0;   // the audio thread's copy, its write place
 	std::atomic<bool> want_{false}, ready_{false}, keep_{false}, writing_{false}, failed_{false};
 	std::atomic<float> rate_{48000.f};

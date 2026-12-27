@@ -47,7 +47,7 @@
 
 ## Set the GEN before drawing it
 
-**Shift + GEN** (bottom row, no page open) opens **+ATELIER 2/4 GEN**. The page stays open: set, Shift + New, listen, set again. **FREEDOM = encoder 8, alone** (hold Shift + New + encoder 8 still works, it is the same value).
+**Shift + GEN** (bottom row, no page open) opens **+ATELIER 2/5 GEN**. The page stays open: set, Shift + New, listen, set again. **FREEDOM = encoder 8, alone** (hold Shift + New + encoder 8 still works, it is the same value).
 
 | Encoder | From … to … | What it changes in the next GEN |
 | --- | --- | --- |
@@ -62,11 +62,31 @@
 
 One click = 5 %, with Shift 1 %; the encoder stops on the normal value. Everything at `normal` and 100 %: the plain GEN, unchanged. The level stays the one set by the GEN. A link to PITCH stays a vibrato of a quarter of a semitone at most.
 
-**+ATELIER 3/4 KEEP**: OSC, FILTER, ENV, MOD, FX on KEEP = this part of the sound stays, the GEN redraws the rest. MOD kept on new oscillators: a link to an oscillator that has become silent moves to OSC 1, a link to its tuning (Semi, Fine) is dropped.
+**+ATELIER 3/5 KEEP**: OSC, FILTER, ENV, MOD, FX on KEEP = this part of the sound stays, the GEN redraws the rest. MOD kept on new oscillators: a link to an oscillator that has become silent moves to OSC 1, a link to its tuning (Semi, Fine) is dropped.
 
 FREEDOM (bottom row) and the GENs from Session follow these two pages. They are in the patch, and each step of the history keeps its own: replaying it gives back the same sound.
 
 **INIT** (Delete + Browse, or Delete + GEN of the button row, or the panel menu): to make a sound from scratch. OSC 1 alone as a pure saw, filters OFF, no link, no effect, Sustain at 100 %, no glide, no drift, no unison. The **step locks** of the playing pattern go too (its notes, velocities, SLIDE, TIE and conditions stay); a single Undo gives back the sound and the locks. The MOD 1-4 jacks and the routes stay connected and the screen counts them (`INIT: one saw  (2 MOD still on)`): remove them in MOD > CV IN. The sequence, the USER and DRAWN tables and the GEN settings stay; Undo brings back the previous sound.
+
+## BLEND: two sounds made one
+
+**+ATELIER 5/5 BLEND** melts a sound **B** into the wave of a sound **A**. It is not a morph (from one to the other) and not two sounds on top of each other: B is read by the wave of A, so its harmonics are A's own, they fall with it, and nothing cancels from one hit to the next. The use it was made for: a sound of ATELIER melted into a kick.
+
+| Encoder | What it does |
+| --- | --- |
+| 1 `A leads`, 2 `B melts` | The two sounds: SOUND (what ATELIER plays), KICK, KICK LNG, KICK 808, then your files (the renders of ATELIER, `Documents/PushRack/Samples`, the samples of Sylve). Shift = ten at a time |
+| 3 `Blend` | How much of B, above the split |
+| 4 `Lock` | 100 %: B is read by the wave of A. 0 %: B at its own pitch. `no pitch`: A has none to follow (a noise, a snare), B is then only shaped and placed |
+| 5 `Shape` | B takes the loudness of A, its swell and its fall |
+| 6 `Split` | Under it, A alone: the weight of the kick stays whole |
+| 7 `Room` | 0: the two added. 100 %: band by band, the louder one takes the place, the other makes room |
+| 8 `B Pitch` | Locked: an interval over the note of A, always a pure one (12 = an octave, 7 = a fifth). Shift = an octave |
+
+**The pads.** Row 8: **A**, **B**, **BLEND** (heard at once), **WAV**, **TAKE A**, **TAKE B**, **SWAP**, **DICE** (another dose of the same two sounds). **TAKE** waits for the next sound the rack plays, whatever the machine, and keeps it (2.5 s at most): stop the clock, press TAKE A, then hit the kick of FORÊT. Row 7: **USER 1-8**, the blend as a **wavetable** in that slot, and OSC 1 plays it; **Shift + pad** = **the whole sound**: the table going by once, the fall of the pitch and the length of A. The screen says the note to play it on. A place that held SOUND keeps the sound it had, as a file (`SOUND_001`): the next blend is not made of this one.
+
+**With the mouse**: the page BLEND of the panel shows A, B and the blend one under the other; the **BLEND** button holds everything above; a file dropped on the left half of the panel goes to A, on the right half to B.
+
+**Where it goes.** The wavetable is a file (`Documents/PushRack/Wavetables`, `BLEND KICK+SOUND 1.wav`, 2048 samples a cycle, 32 cycles at most): **SEND** takes it to every machine that plays ONDE. The WAV (`BLEND_…`, beside the renders) goes on a track of FORÊT (Shift + Browse, ATELIER) or in GRAINE. A wavetable keeps the colour of the sound and how it moves, not the click of its attack: for a kick to put in a drum pattern, take the WAV.
 
 ## The styles
 
@@ -103,7 +123,7 @@ GEN of notes follows the family: RISER and FALLER = one held note as long as the
 | MOD (6) | MATRIX, VLFO (**In / Out or encoder 8 = LFO 1 to 8**; Shape, Rate, Mode, Fade, Delay, Smooth), MOD, MOD 2, CV IN, CV OUT |
 | SEQ (2) | 1: Length, Rate (1/32 to 1/4), Transp, Pattern (32, A1 to D8, the next one waits for the end); 2 ARP |
 | CURVES (8) | A 1-8, A 9-16, B 1-8, B 9-16, then the time of each point (TA 1-8 … TB 9-16) |
-| +ATELIER (4) | Style, Family, Mut Amt, History (each GEN / MUTATE / FREEDOM replayed), Send to, Rnd Key, Rnd Len, Cost (the cost of the sound in % of one core); 2 GEN; 3 KEEP; 4 OPTIONS: A Timed, B Timed, Oversmp |
+| +ATELIER (5) | Style, Family, Mut Amt, History (each GEN / MUTATE / FREEDOM replayed), Send to, Rnd Key, Rnd Len, Cost (the cost of the sound in % of one core); 2 GEN; 3 KEEP; 4 OPTIONS: A Timed, B Timed, Oversmp; 5 BLEND: A leads, B melts, Blend, Lock, Shape, Split, Room, B Pitch |
 
 Hold tab + scene n = its page n. No page open: the first eight ONDE settings (Table, Pos, WarpAmt, Unison, Detune, Cutoff, Reso, Snd M1).
 

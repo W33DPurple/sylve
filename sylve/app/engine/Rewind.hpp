@@ -18,6 +18,7 @@ struct Rewind : Listener {
 	/// UI thread, at each frame: what is kept (the first = the master).
 	void watch(const std::vector<Source>& s, float sampleRate);
 	std::atomic<int> minutes{5};  // 0 = nothing kept
+	std::atomic<bool> away{false};  // what is rendered now is not what is played (Export.hpp)
 	double seconds() const;       // kept now
 	int bars() const;             // whole bars kept, up to the last bar line
 	/// Writes the last bars, up to the last bar line (or the last `sec` seconds,

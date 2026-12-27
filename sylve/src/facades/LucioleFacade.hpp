@@ -25,12 +25,18 @@
 // 40 HP). GPU: a shader that fails when drawn is dropped (its scene draws
 // bars, the log says it). (lot mot5) The size computed follows the time the
 // graphics card takes (luciole::Quality): 6.5 ms an image, then fewer pixels.
+//
+// (lot 12) THE PICTURES: PNG and JPG files, or a folder, dropped anywhere on the
+// panel, or opened by the menu; what could not be read is written over the image
+// for a few seconds (LucioleWords), and in the menu.
 #include "Editor.hpp"
 #include "Facade.hpp"
 #include "ModMenu.hpp"
+#include "../core/ImageTap.hpp"
 #include "../machines/luciole/Render.hpp"
 
 #include <GLFW/glfw3.h>
+#include <osdialog.h>
 
 #include <cmath>
 #include <memory>
@@ -75,6 +81,15 @@ void lucioleShow(GLuint tex) {
 	glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDisable(GL_TEXTURE_2D);
+}
+
+/// An image of iw x ih over all of w x h, cut to its shape.
+static void lucioleCover(GLuint tex, int iw, int ih, int w, int h) {
+	const float k = std::max(static_cast<float>(w) / iw, static_cast<float>(h) / ih);
+	const int fw = static_cast<int>(std::ceil(iw * k)), fh = static_cast<int>(std::ceil(ih * k));
+	glViewport((w - fw) / 2, (h - fh) / 2, fw, fh);
+	lucioleShow(tex);
+	glViewport(0, 0, w, h);
 }
 
 /// (lot mot5) The image alone in a window of its own (MACHINE 2/2 > Screen): over a
@@ -179,17 +194,16 @@ struct LucioleScreen {
 		glfwGetFramebufferSize(win, &w, &h);
 		return w > 0 && h > 0;
 	}
-	void show(GLuint tex, int w, int h) {
+	void show(GLuint tex, int iw, int ih, int w, int h) {
 		glfwMakeContextCurrent(win);
-		glViewport(0, 0, w, h);
-		lucioleShow(tex);
+		lucioleCover(tex, iw, ih, w, h);
 		glfwSwapBuffers(win);
 		glfwMakeContextCurrent(APP->window->win);
 	}
 };
 
 /// The image.
-struct LucioleView : widget::OpenGlWidget {
+struct LucioleView : widget::OpenGlWidget, core::ImageTap::View {
 	Luciole* module = nullptr;
 	std::unique_ptr<luciole::Stage> stage{new luciole::Stage};
 	luciole::Renderer ren{lucioleSay};
@@ -197,6 +211,7 @@ struct LucioleView : widget::OpenGlWidget {
 	LucioleScreen screen;
 	double lastTime = -1.0;
 	bool outside = false;  // this frame's image is in `shown`
+	luciole::Quality kept;  // the detail before a film
 
 	void onContextCreate(const ContextCreateEvent& e) override {
 		forgetGl();
@@ -208,6 +223,8 @@ struct LucioleView : widget::OpenGlWidget {
 		OpenGlWidget::onContextDestroy(e);
 	}
 	~LucioleView() override {
+		std::vector<core::ImageTap::View*>& all = core::ImageTap::get().views;
+		all.erase(std::remove(all.begin(), all.end(), static_cast<core::ImageTap::View*>(this)), all.end());
 		// The context is Rack's window: still alive when a module is removed.
 		if (APP && APP->window) {
 			screen.close();
@@ -222,10 +239,50 @@ struct LucioleView : widget::OpenGlWidget {
 		shown = luciole::Renderer::Target();
 	}
 
+	/// The ring runs at half the engine's rate.
+	static float ringRate() { return (APP->engine ? APP->engine->getSampleRate() : 48000.f) * 0.5f; }
+	/// The image into `shown`.
+	void render(int w, int h) {
+		GLint bound = 0, vp[4];
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+		glGetIntegerv(GL_VIEWPORT, vp);
+		ren.make(shown, w, h, GL_RGBA8);
+		ren.draw(*stage, shown.fbo, w, h);
+		glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(bound));
+		glViewport(vp[0], vp[1], vp[2], vp[3]);
+	}
+	/// A film begins or ends.
+	void patience(bool film) {
+		if (film == ren.patient)
+			return;
+		if (film) {
+			kept = stage->quality;
+			stage->quality = luciole::Quality();
+		}
+		else
+			stage->quality = kept;
+		ren.patient = film;
+	}
+	unsigned image(int w, int h, float dt) override {
+		if (!module)
+			return 0;
+		patience(core::ImageTap::get().film);
+		const luciole::Look k = module->surface_->front();
+		stage->advance(k, module->ring, ringRate(), dt, static_cast<float>(w) / static_cast<float>(h));
+		render(w, h);
+		return shown.tex;
+	}
+
 	// --- each frame, before drawing: what is heard, the time, the scenes of points --------
 	void step() override {
 		outside = false;
-		if (module) {
+		core::ImageTap& tap = core::ImageTap::get();
+		patience(tap.film);
+		if (module && tap.film) {  // it asks for its images itself: the last one stays
+			lastTime = system::getTime();
+			outside = shown.tex != 0;
+		}
+		else if (module) {
 			const double t = system::getTime();
 			const float dt = lastTime < 0.0 ? 1.f / 60.f : static_cast<float>(t - lastTime);
 			lastTime = t;
@@ -233,11 +290,10 @@ struct LucioleView : widget::OpenGlWidget {
 			int w = 0, h = 0;
 			const int want = static_cast<int>(std::lround(k.v[luciole::P_SCREEN]));
 			wanted(want);
-			const bool other = screen.size(w, h);
-			const float aspect = other ? static_cast<float>(w) / static_cast<float>(h) : box.size.x / std::max(1.f, box.size.y);
-			// The ring runs at half the engine's rate.
-			const float rate = (APP->engine ? APP->engine->getSampleRate() : 48000.f) * 0.5f;
-			bool seen = other;  // (corr3) hidden (Sylve shows one machine): its time runs on, its image waits
+			const bool other = screen.size(w, h), asked = tap.w > 0 && tap.h > 0 && tap.give && !tap.views.empty() && tap.views.front() == this;
+			const int iw = asked ? tap.w : w, ih = asked ? tap.h : h;
+			const float aspect = other || asked ? static_cast<float>(iw) / static_cast<float>(ih) : box.size.x / std::max(1.f, box.size.y);
+			bool seen = other || asked;  // (corr3) hidden (Sylve shows one machine): its time runs on, its image waits
 			if (!seen) {
 				const widget::Widget* w0 = this;
 				while (w0 && w0->visible)
@@ -245,18 +301,16 @@ struct LucioleView : widget::OpenGlWidget {
 				seen = !w0;
 			}
 			if (seen)
-				stage->advance(k, module->ring, rate, dt, aspect);
-			if (other) {
-				GLint bound = 0, vp[4];
-				glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
-				glGetIntegerv(GL_VIEWPORT, vp);
-				ren.make(shown, w, h, GL_RGBA8);
-				ren.draw(*stage, shown.fbo, w, h);
-				glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(bound));
-				glViewport(vp[0], vp[1], vp[2], vp[3]);
-				glFlush();  // the other context reads it
-				screen.show(shown.tex, w, h);
+				stage->advance(k, module->ring, ringRate(), dt, aspect);
+			if (other || asked) {
+				render(iw, ih);
 				outside = true;
+			}
+			if (asked)
+				tap.give(shown.tex, iw, ih);
+			if (other) {
+				glFlush();  // the other context reads it
+				screen.show(shown.tex, iw, ih, w, h);
 			}
 		}
 		OpenGlWidget::step();  // dirty: drawn again
@@ -286,16 +340,62 @@ struct LucioleView : widget::OpenGlWidget {
 			return;
 		}
 		if (outside) {  // the other screen's image, cut to the panel's shape
-			const float k = std::max(static_cast<float>(w) / shown.w, static_cast<float>(h) / shown.h);
-			const int fw = static_cast<int>(std::ceil(shown.w * k)), fh = static_cast<int>(std::ceil(shown.h * k));
-			glViewport((w - fw) / 2, (h - fh) / 2, fw, fh);
-			lucioleShow(shown.tex);
-			glViewport(0, 0, w, h);
+			lucioleCover(shown.tex, shown.w, shown.h, w, h);
 			return;
 		}
 		GLint bound = 0;
 		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
 		ren.draw(*stage, static_cast<GLuint>(bound), w, h);
+	}
+};
+
+/// (lot 12) A few words over the image: a file that could not be read, how to bring
+/// a picture. Never in CAPTURE, never on the other screen.
+struct LucioleWords : widget::TransparentWidget {
+	Luciole* module = nullptr;
+	std::string said;
+	double until = -1.0;
+	void step() override {
+		std::string note;
+		if (module && module->pictures_->takeNote(note)) {
+			said = note;
+			until = system::getTime() + 7.0;
+		}
+		TransparentWidget::step();
+	}
+	void line(NVGcontext* vg, const char* text, float y, NVGcolor ink) {
+		float b[4];
+		nvgTextBounds(vg, box.size.x * 0.5f, y, text, nullptr, b);
+		const float w = std::min(box.size.x - 8.f, b[2] - b[0] + 16.f);
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, (box.size.x - w) * 0.5f, y - 10.f, w, 20.f, 4.f);
+		nvgFillColor(vg, nvgRGBA(0, 0, 0, 0xB8));
+		nvgFill(vg);
+		nvgSave(vg);
+		nvgIntersectScissor(vg, 4.f, y - 10.f, box.size.x - 8.f, 20.f);
+		nvgFillColor(vg, ink);
+		nvgText(vg, box.size.x * 0.5f, y, text, nullptr);
+		nvgRestore(vg);
+	}
+	void draw(const DrawArgs& args) override {
+		if (!module)
+			return;
+		const pushluciole::Surface& s = *module->surface_;
+		const bool now = until > system::getTime();
+		const bool empty = s.shelf.count.load(std::memory_order_relaxed) == 0 && !module->pictures_->busy() &&
+		                   std::lround(s.front().v[luciole::P_SCENE]) == luciole::SC_IMAGE;
+		if (!now && !empty)
+			return;
+		std::shared_ptr<window::Font> font = APP->window->uiFont;
+		if (!font || font->handle < 0)
+			return;
+		nvgFontFaceId(args.vg, font->handle);
+		nvgFontSize(args.vg, 13.f);
+		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		if (now)
+			line(args.vg, said.c_str(), box.size.y - 40.f, nvgRGB(0xFF, 0xC0, 0x60));
+		if (empty)
+			line(args.vg, "Drop pictures here: PNG, JPG, or a folder", box.size.y - 16.f, nvgRGB(0xE8, 0xE4, 0xC8));
 	}
 };
 
@@ -385,6 +485,8 @@ const facade::EditorButton kLucioleButtons[] = {
 	{"MUTATE", "A few controls move (New)", pushluciole::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
 	{"< SCN", "The scene before (Left)", pushluciole::PA_SCENE_BACK, facade::EB_BUTTON, -1, 0, false},
 	{"SCN >", "The scene after (Right)", pushluciole::PA_SCENE_NEXT, facade::EB_BUTTON, -1, 0, false},
+	{"IMAGE", "Open a picture, PNG or JPG (or drop files, or a folder, on the panel)", pushluciole::PA_PIC_OPEN, facade::EB_BUTTON, -1, 0, false},
+	{"IMG >", "The next picture", pushluciole::PA_PIC_NEXT, facade::EB_BUTTON, -1, 0, false},
 	{"SAVE", "The controls into your bank (User)", pushluciole::PA_USER_SAVE, facade::EB_BUTTON, -1, 0, false},
 	{"UNDO", "Undo", 0, facade::EB_UNDO, -1, 0, false},
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
@@ -434,14 +536,24 @@ const facade::Help kLucioleHelp = {
 	{
 		"Note: row 8 = the scenes: tap = MANDEL to FOUGERE, tap the pad lit again = the next variant (four), Shift + tap = the scene "
 		"behind that pad (BULBE ATTRACT GROTTE CHAMPIS ETOILES SCOPE ENCRE SOUSBOIS; again: KALEIDO CHLADNI GRILLE CORAIL CELLULE DUNES "
-		"MOIRE GLITCH; again: the first), its name on the display while Shift is held; Left / Right go through the twenty-four. Row 7 = the events, held, the pressure their strength "
+		"MOIRE GLITCH; again: the first; a fourth time on the first pad: IMAGE), its name on the display while Shift is held; Left / Right go through the twenty-five. Row 7 = the events, held, the pressure their strength "
 		"(FLASH INVERT FREEZE ZOOM STROBE SHAKE NOIR MIROIR; Shift + tap = latched); row 6 = the palettes (GAMME = the colour of "
 		"Core's scale; Shift + tap = the eight behind: NEON BRASS SAKURA GLACE LAVE TOXINE LUNE VITRAIL); row 5 = the symmetry; rows 1-4 = the routing matrix (a row a source, a column a destination: tap = on / off, "
 		"held + an encoder = how much, Shift + tap = the row's source). The strip = ENERGY. The encoders = the LIVE page "
 		"(Zoom Speed Warp Detail Hue Feedbck BeatSync Depth until you put others there).",
 		"Device: SCENE, REACT (the sources, the gain, the smoothing, the onsets, the depth; then a row of the matrix a page), "
-		"COLOR, LIGHT (the halo, the relief, the trails that grow or turn, the prism, the grain, the time and the way of a change of scene), MOD (1/2 CV IN: what MOD 1-4 move and how much; 2/2 CV OUT: what CV OUT 1-2 give), MOTION, MACHINE "
-		"(1/2 AUTO SCENE every n bars, a scene a drop, CAPTURE, INPUT, AUTO STORE; 2/2 LINK).",
+		"COLOR, LIGHT (the halo, the relief, the loop that grows or turns, the prism, the grain, the time and the way of a change of scene), MOD (1/2 CV IN: what MOD 1-4 move and how much; 2/2 CV OUT: what CV OUT 1-2 give), MOTION, MACHINE "
+		"(1/2 AUTO SCENE every n bars, a scene a drop, CAPTURE, INPUT, AUTO STORE; 2/2 LINK), +IMAGE (the pictures, the feedback loop).",
+		"PICTURES: drop PNG or JPG files, or a folder, on the panel (or the button IMAGE, or this menu): 32 at most, found again with the patch. "
+		"The scene IMAGE shows them four ways (Variant): alive, a kaleidoscope, a city of blocks, cut by the spectrum. In every other scene, "
+		"+IMAGE 1/7: ImgLoop puts the picture into the loop, ImgWarp bends the scene by it, ImgTint gives the scene its colours, ImgPal draws the "
+		"palette from it. NextOn = what brings the next one (the hand, a beat, bars, KICK, SNARE, DROP), Order, ImgFade. Rows 1-4 of the pads "
+		"are the pictures while that page is up.",
+		"THE LOOP (+IMAGE 2/7, 3/7): the image of before comes back under the new one, moved a little each time. Feedbck = how long it lasts; LpZoom LpTurn LpX LpY "
+		"= how it moves; LpWarp = its own light bends it (left: it swirls); LpEcho = the image of a quarter, a half, one or two beats ago; LpEdge = what "
+		"comes in past the edges; LpMix = the scene over it (MAX, ADD, SCREEN, DIFFER, KEY); LpHue LpSat LpSharp = its colours, blur or sharp; "
+		"LpHold = it keeps itself alive when the scene goes dark; LpIn = how much of the scene enters; LpSym = folded each turn. 4-7/7 = its matrix: "
+		"the same four sources as REACT, on the pads too while a loop page is up.",
 		"LINK (MACHINE 2/2): Follow = a machine of the rack: its hits strike in place of the kick, its note turns the colour and chooses CHLADNI's "
 		"figure, FolwAmt how much; MACHINE and NOTE are sources of the matrix too (REACT 1/5). RackScn = a scene of the rack that has no "
 		"pattern here draws an image of its own on the bar (SCENE: another scene, your controls stay; GEN: a whole image; OFF: nothing moves). "
@@ -464,6 +576,7 @@ struct LucioleWidget : ModuleWidget {
 	Luciole* m = nullptr;
 	LuciolePanel* panel = nullptr;
 	LucioleView* view = nullptr;
+	LucioleWords* words = nullptr;  // (lot 12)
 	std::vector<PortWidget*> ports;     // the strip's
 	std::vector<widget::Widget*> bay;   // (lot 0712) the drawer's: jacks, labels, trims
 	facade::EditorWidget* editor = nullptr;
@@ -481,7 +594,12 @@ struct LucioleWidget : ModuleWidget {
 		if (module) {
 			view = new LucioleView;
 			view->module = module;
+			view->stage->book = module->pictures_.get();
+			core::ImageTap::get().views.push_back(view);
 			addChild(view);
+			words = new LucioleWords;
+			words->module = module;
+			addChild(words);
 		}
 		auto in = [&](int i, int id) {
 			PortWidget* p = createInputCentered<PJ301MPort>(Vec(LuciolePanel::jackX(i), LuciolePanel::jackY(i)), module, id);
@@ -553,6 +671,8 @@ struct LucioleWidget : ModuleWidget {
 			view->box.pos = clean ? Vec(0, 0) : Vec(kStripW, 0);
 			view->box.size = Vec(box.size.x - (clean ? 0.f : kStripW), box.size.y - (drawer ? kDrawerH : 0.f));
 			view->setDirty();
+			words->box = view->box;
+			words->setVisible(!clean);
 		}
 		for (PortWidget* p : ports)
 			p->setVisible(!clean);
@@ -581,8 +701,39 @@ struct LucioleWidget : ModuleWidget {
 			if (panel->clean() != cleanShown || drawer != drawerShown)
 				layout();
 			m->serviceUser();
+			if (m->surface_->openAsked.exchange(false, std::memory_order_acq_rel))  // (lot 12) the button IMAGE
+				openFile(m, true);
 		}
 		ModuleWidget::step();
+	}
+	/// (lot 12) The pictures: files and folders from the system's window, or dropped.
+	static void openFile(Luciole* mod, bool add) {
+		osdialog_filters* filters = osdialog_filters_parse("Picture:png,jpg,jpeg,PNG,JPG,JPEG");
+		char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
+		osdialog_filters_free(filters);
+		if (path) {
+			mod->openPictures({path}, add);
+			std::free(path);
+		}
+	}
+	static void openFolder(Luciole* mod) {
+		char* path = osdialog_file(OSDIALOG_OPEN_DIR, nullptr, nullptr, nullptr);
+		if (path) {
+			mod->openPictures({path}, false);
+			std::free(path);
+		}
+	}
+	void onPathDrop(const PathDropEvent& e) override {
+		std::vector<std::string> files;
+		for (const std::string& p : e.paths)
+			if (luciole::pictures::pictureFile(p) || system::isDirectory(p))
+				files.push_back(p);
+		if (!m || files.empty()) {
+			ModuleWidget::onPathDrop(e);
+			return;
+		}
+		m->openPictures(files, true);
+		e.consume(this);
 	}
 	void appendContextMenu(ui::Menu* menu) override {
 		Luciole* mod = dynamic_cast<Luciole*>(module);
@@ -590,6 +741,20 @@ struct LucioleWidget : ModuleWidget {
 			return;
 		facade::appendMenu(menu, mod, kLucioleHelp);
 		facade::addLiveMenu(menu, &mod->surface_->liveSet, &pushluciole::modTable(), mod);  // (lot 0712)
+		const int pics = mod->pictures_->count();  // (lot 12)
+		menu->addChild(createSubmenuItem("Pictures", pics ? string::f("%d", pics) : "none", [mod](ui::Menu* sub) {
+			sub->addChild(createMenuItem("Add a picture...", "PNG, JPG", [mod]() { openFile(mod, true); }));
+			sub->addChild(createMenuItem("Open a folder of pictures...", "in their place", [mod]() { openFolder(mod); }));
+			sub->addChild(createMenuLabel("Or drop files, or a folder, on the panel"));
+			const int n = mod->pictures_->count();
+			if (n == 0)
+				return;
+			sub->addChild(createMenuItem("Remove them all", "", [mod]() { mod->pictures_->clear(); }));
+			sub->addChild(new ui::MenuSeparator);
+			for (int i = 0; i < n; i++)
+				sub->addChild(createCheckMenuItem(mod->pictures_->name(i), mod->pictures_->error(i), [mod, i]() { return mod->surface_->front().picture == i; },
+				                                  [mod, i]() { mod->askPicture.store(i, std::memory_order_release); }));
+		}));
 		menu->addChild(createBoolMenuItem("Editor and MOD jacks under the image", "", [mod]() { return mod->drawerShown.load(); },
 		                                  [mod](bool v) { mod->drawerShown.store(v); }));
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [mod]() { return mod->surface_->editor.follow.load(); },
@@ -609,6 +774,8 @@ struct LucioleWidget : ModuleWidget {
 				sub->addChild(createCheckMenuItem(names[i], "", [mod, i]() { return std::lround(mod->params[Luciole::idOf(luciole::P_SCREEN)].getValue()) == i; },
 				                                  [mod, i]() { mod->params[Luciole::idOf(luciole::P_SCREEN)].setValue(static_cast<float>(i)); }));
 		}));
+		if (core::ImageTap::get().menu)
+			core::ImageTap::get().menu(menu);
 		menu->addChild(createSubmenuItem("GEN in a style", "", [mod](ui::Menu* sub) {
 			for (int g = 0; g < luciole::GS_COUNT; g++)
 				sub->addChild(createMenuItem(luciole::kGenNames[g], "", [mod, g]() { mod->askAction.store(g, std::memory_order_release); }));

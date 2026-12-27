@@ -367,6 +367,7 @@ constexpr const char* kOwnPlayed[] = {
 	"Graine",  // (lot 1212 GRAINE)
 	"Atelier",  // (lot2012 restes2) a Knobs next to ATELIER: reached with Device, no button of its own
 	"Lisiere",
+	"Confluence",
 };
 inline bool ownMachine(const char* plugin, const char* model) {
 	if (!plugin || !model || std::strcmp(plugin, kOwnPlugin))

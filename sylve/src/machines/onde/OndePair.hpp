@@ -35,7 +35,11 @@ struct CircuitPair {
 	static void moogSlope(Lane4 sa, Lane4 sb, float xa, float xb, float k, float wa, float wb, Lane4& da, Lane4& db) {
 		const Lane4 ta = tanhFast(sa), tb = tanhFast(sb);
 		const Lane4 in = tanhFast(Lane4{xa - k * sa[3], xb - k * sb[3], 0.f, 0.f});
+#ifdef __clang__
+		const Lane4 pa = __builtin_shufflevector(ta, in, 4, 0, 1, 2), pb = __builtin_shufflevector(tb, in, 5, 0, 1, 2);
+#else
 		const Lane4 pa = __builtin_shuffle(ta, in, Mask4{4, 0, 1, 2}), pb = __builtin_shuffle(tb, in, Mask4{5, 0, 1, 2});
+#endif
 		da = wa * (pa - ta);
 		db = wb * (pb - tb);
 	}

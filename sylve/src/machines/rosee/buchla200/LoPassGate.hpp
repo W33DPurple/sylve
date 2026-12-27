@@ -132,7 +132,12 @@ struct LoPassGate {
 		float v = (control - vac) * g / (1.f + g);
 		float lit = vac + v;
 		vac = lit + v;
+		return stepLit(in, lit, mode, sampleRate);
+	}
 
+	/** The filter alone, for a light level worked out elsewhere (ROSEE's gate
+	that remembers, Dew.hpp). */
+	float stepLit(float in, float lit, int mode, float sampleRate) {
 		// Table 1: C3 closes the feedback loop in lowpass mode only, and the
 		// gate position shunts R with a small resistor.
 		const double C1 = kC1, C2 = 220e-12;

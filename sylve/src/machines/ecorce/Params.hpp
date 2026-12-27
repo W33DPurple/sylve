@@ -59,11 +59,27 @@ enum Param {
 	P_DEQ_FREQ, P_DEQ_THR, P_DEQ_DEPTH,
 	// (lot2012 console2) LIMIT 3/3: the circuit PUSH drives into the 2254.
 	P_DRV_TYPE,
-	P_COUNT
+	// (lot 9) EQ 2/2: what the four bands work on (the whole, its middle, its
+	// sides). MATCH (Tone.hpp): how much of the correction towards the reference,
+	// then its nine bands (dB at 100 %), which the MATCH button writes: no page
+	// shows them, they are kept with the master.
+	P_EQ_MS, P_RM_AMT,
+	P_RM_B1, P_RM_B2, P_RM_B3, P_RM_B4, P_RM_B5, P_RM_B6, P_RM_B7, P_RM_B8, P_RM_B9,
+	// (lot 10) LIMIT 3/3: how far the two sides are held back together by the new ceilings (Finish.hpp).
+	P_CEIL_LINK,
+	// (lot 10) EQ 3/8 to 8/8: the six precise bands (Peq.hpp), kPqFields a band: peqParam().
+	P_PQ1,
+	P_COUNT = P_PQ1 + 6 * 7
 };
+/// (lot 10) What a precise band is set by.
+enum PqField { PQ_TYPE, PQ_FREQ, PQ_GAIN, PQ_Q, PQ_PART, PQ_DYN, PQ_THR, kPqFields };
+constexpr int peqParam(int band, int field) { return P_PQ1 + kPqFields * band + field; }
+static_assert(peqParam(5, PQ_THR) + 1 == P_COUNT, "the precise bands are the last");
+/// The ceilings (P_CEIL_TYPE): the two of before, then those of Finish.hpp.
+enum CeilType { CT_SOFT, CT_TRUE, CT_CLEAN, CT_PUNCH, CT_LOUD, CT_SAFE };
 
 /// How a value reads on the display.
-enum Unit : uint8_t { U_DB, U_PCT, U_SWITCH, U_DBFS, U_LUFS, U_WIDTH, U_BAL };
+enum Unit : uint8_t { U_DB, U_PCT, U_SWITCH, U_DBFS, U_LUFS, U_WIDTH, U_BAL, U_OCT, U_Q };  // (lot 10) U_OCT: octaves over 20 Hz; U_Q: octaves over a Q of 1
 
 struct ParamDef {
 	const char* name;       // the Rack param's name
@@ -72,6 +88,13 @@ struct ParamDef {
 	Unit unit;
 	const char* steps;      // U_SWITCH: the positions, '|' between them
 };
+
+/// (lot 10) A frequency (20 Hz to 20 kHz) and a Q (0.3 to 12) as their knobs count them: in octaves.
+inline float hzOfKnob(float v) { return 20.f * std::exp2(v); }
+inline float knobOfHz(float hz) { return std::log2(hz / 20.f); }
+inline float qOfKnob(float v) { return std::exp2(v); }
+inline float knobOfQ(float q) { return std::log2(q); }
+constexpr float kOctMax = 9.9657843f, kLqMin = -1.7369656f, kLqMax = 3.5849625f;
 
 inline const ParamDef& param(int id) {
 	static const ParamDef kTable[P_COUNT] = {
@@ -114,7 +137,7 @@ inline const ParamDef& param(int id) {
 		{"Output gain", "Output", -12.f, 6.f, 0.f, U_DB, nullptr},
 		{"A/B at equal loudness", "A/BMatch", 0.f, 1.f, 1.f, U_SWITCH, "off|on"},
 		{"Glue side chain high-pass", "SC HP", 0.f, 4.f, 0.f, U_SWITCH, "off|60 Hz|90 Hz|120 Hz|150 Hz"},
-		{"Ceiling type", "CeilType", 0.f, 1.f, 1.f, U_SWITCH, "soft 1x|true pk"},
+		{"Ceiling type", "CeilType", 0.f, 5.f, 1.f, U_SWITCH, "soft 1x|true pk|clean|punch|loud|safe"},  // (lot 10) from clean on: Finish.hpp
 		{"Ceiling release", "CeilRel", 0.f, 4.f, 4.f, U_SWITCH, "10 ms|30 ms|100 ms|300 ms|auto"},
 		{"Clipper (4x) into the ceiling", "Clip", 0.f, 6.f, 0.f, U_DB, nullptr},
 		{"Multiband (MULTI) in", "Multi", 0.f, 1.f, 0.f, U_SWITCH, "out|in"},
@@ -138,6 +161,35 @@ inline const ParamDef& param(int id) {
 		{"Dynamic EQ threshold", "DynThr", -40.f, 0.f, -24.f, U_DBFS, nullptr},
 		{"Dynamic EQ depth (0 = out)", "DynDepth", 0.f, 9.f, 0.f, U_DB, nullptr},
 		{"Drive circuit into the limiter", "Circuit", 0.f, 5.f, 0.f, U_SWITCH, "clean|tube|tape|clip|iron|air"},
+		// (lot 9)
+		{"EQ on the whole, the middle or the sides", "EQ M/S", 0.f, 2.f, 0.f, U_SWITCH, "stereo|mid|sides"},
+		{"Match the tone of the reference", "RefMatch", 0.f, 1.f, 0.f, U_PCT, nullptr},
+		{"Match, sub (45 Hz)", "MatchSub", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 90 Hz", "Match90", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 180 Hz", "Match180", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 355 Hz", "Match355", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 710 Hz", "Match710", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 1.4 kHz", "Match1k4", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 2.8 kHz", "Match2k8", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, 5.6 kHz", "Match5k6", -4.f, 4.f, 0.f, U_DB, nullptr},
+		{"Match, air (11.2 kHz)", "MatchAir", -4.f, 4.f, 0.f, U_DB, nullptr},
+		// (lot 10)
+		{"Ceiling link of the two sides", "CeilLink", 0.f, 1.f, 1.f, U_PCT, nullptr},
+#define PQ_BAND(n, oct) \
+	{"Precise band " n " type", "P" n " Type", 0.f, 4.f, 0.f, U_SWITCH, "off|bell|loshelf|hishelf|notch"}, \
+	{"Precise band " n " frequency", "P" n " Freq", 0.f, kOctMax, oct, U_OCT, nullptr}, \
+	{"Precise band " n " gain", "P" n " Gain", -12.f, 12.f, 0.f, U_DB, nullptr}, \
+	{"Precise band " n " Q", "P" n " Q", kLqMin, kLqMax, 0.f, U_Q, nullptr}, \
+	{"Precise band " n " part", "P" n " Part", 0.f, 2.f, 0.f, U_SWITCH, "stereo|mid|sides"}, \
+	{"Precise band " n " dynamic depth (0 = still)", "P" n " Dyn", -12.f, 12.f, 0.f, U_DB, nullptr}, \
+	{"Precise band " n " dynamic threshold", "P" n " Thr", -60.f, 0.f, -30.f, U_DBFS, nullptr}
+		PQ_BAND("1", 1.5849625f),  // 60 Hz
+		PQ_BAND("2", 3.3219281f),  // 200 Hz
+		PQ_BAND("3", 4.9068906f),  // 600 Hz
+		PQ_BAND("4", 6.9657843f),  // 2.5 kHz
+		PQ_BAND("5", 8.2288187f),  // 6 kHz
+		PQ_BAND("6", 9.2288187f),  // 12 kHz
+#undef PQ_BAND
 	};
 	return kTable[id >= 0 && id < P_COUNT ? id : 0];
 }
@@ -170,6 +222,12 @@ inline void valueText(int id, float v, char* out, size_t size) {
 			else
 				std::snprintf(out, size, "%s%d", v < 0.f ? "L" : "R", static_cast<int>(std::lround(std::fabs(v) * 100.f)));
 			break;
+		case U_OCT: {
+			const double hz = static_cast<double>(hzOfKnob(v));
+			std::snprintf(out, size, hz < 99.95 ? "%.1fHz" : hz < 999.5 ? "%.0fHz" : hz < 9995.0 ? "%.2fkHz" : "%.1fkHz", hz < 999.5 ? hz : 0.001 * hz);
+			break;
+		}
+		case U_Q: std::snprintf(out, size, qOfKnob(v) < 9.995f ? "%.2f" : "%.1f", static_cast<double>(qOfKnob(v))); break;
 		default:
 			if (!core::deviceStepName(d.steps, static_cast<int>(std::lround(v - d.min)), out, size))
 				std::snprintf(out, size, "%d", static_cast<int>(std::lround(v)));
@@ -224,7 +282,13 @@ constexpr int kPresetCount = 8;
 /// INPUT lowered so they land as CLUB does (FIX2's measure on the real rack,
 /// about 1 dB over): STREAM, CHILL, DUB, LIVESAFE.
 constexpr const char* kFix5Names[4] = {"STREAM", "CHILL", "DUB", "LIVESAFE"};
-constexpr float kFix5Input[4] = {-2.f, -2.f, -3.f, -2.f};
+/// (lot 9) On the two racks of four machines below they still came out 0.4 to 4.6 dB over it, VINYL (0 before)
+/// 2.0 to 4.4: 1 to 3 dB lower. A master stored in a session keeps its own.
+constexpr float kFix5Input[4] = {-4.f, -5.f, -4.f, -4.f};
+/// (lot 9) PSY LOUD and the GENs made from it: INPUT +1 (+4 before). On two racks of four machines (HOUSE at
+/// -14.8 LUFS, FULL-ON at -16.4) its limiter held back 11 to 12 dB, 16 at the kicks, and it came out no louder
+/// than CLUB: the mix moved with the kick (1.8 dB) for nothing.
+constexpr float kPsyLoudInput = 1.f;
 inline const Preset& preset(int i) {
 	static const Preset kPresets[kPresetCount] = {
 		{"CLUB", {{P_EQ_LOSHELF, 1}, {P_EQ_F1, 2}, {P_EQ_G1, 6}, {P_EQ_HISHELF, 1}, {P_EQ_F4, 3}, {P_EQ_G4, 6},
@@ -235,12 +299,12 @@ inline const Preset& preset(int i) {
 		           {P_EQ_G4, 6}, {P_DRIVE, 7}, {P_LIM_LEVEL, 10}, {P_CEIL, -1.f}, {P_TARGET, -16}, {P_INPUT, kFix5Input[1]}, {-1, 0}}},
 		{"PSY LOUD", {{P_GLUE_PEAK, 0.45f}, {P_GLUE_MIX, 0.8f}, {P_EQ_LOSHELF, 1}, {P_EQ_F1, 2}, {P_EQ_G1, 6},
 		             {P_EQ_F2, 3}, {P_EQ_G2, 4}, {P_EQ_F3, 2}, {P_EQ_G3, 6}, {P_EQ_HISHELF, 1}, {P_EQ_F4, 5}, {P_EQ_G4, 7},
-		             {P_DRIVE, 12}, {P_INPUT, 4}, {P_LIM_LEVEL, 10}, {P_LIM_REC, 3}, {P_CEIL, -2.f}, {P_TARGET, -11}, {P_WIDTH, 1.1f},
+		             {P_DRIVE, 12}, {P_INPUT, kPsyLoudInput}, {P_LIM_LEVEL, 10}, {P_LIM_REC, 3}, {P_CEIL, -2.f}, {P_TARGET, -11}, {P_WIDTH, 1.1f},
 		             {P_MONOBASS, 4}, {P_GLUE_SCHP, 2}, {-1, 0}}},
 		{"DUB", {{P_CUT_HI, 8}, {P_EQ_LOSHELF, 1}, {P_EQ_F1, 3}, {P_EQ_G1, 7}, {P_GLUE_PEAK, 0.4f}, {P_DRIVE, 11}, {P_LIM_LEVEL, 10},
 		         {P_TARGET, -12}, {P_MONOBASS, 3}, {P_GLUE_SCHP, 2}, {P_INPUT, kFix5Input[2]}, {-1, 0}}},
 		{"VINYL", {{P_CUT_LO, 1}, {P_CUT_HI, 9}, {P_GLUE_PEAK, 0.3f}, {P_GLUE_EMPH, 0.5f}, {P_EQ_HISHELF, 1}, {P_EQ_F4, 4},
-		           {P_EQ_G4, 4}, {P_DRIVE, 6.5f}, {P_LIM_LEVEL, 8}, {P_CEIL, -2.f}, {P_TARGET, -16}, {P_WIDTH, 0.9f}, {P_MONOBASS, 5}, {-1, 0}}},
+		           {P_EQ_G4, 4}, {P_DRIVE, 6.5f}, {P_LIM_LEVEL, 8}, {P_CEIL, -2.f}, {P_TARGET, -16}, {P_WIDTH, 0.9f}, {P_MONOBASS, 5}, {P_INPUT, -3}, {-1, 0}}},
 		{"LIVESAFE", {{P_GLUE_PEAK, 0.3f}, {P_DRIVE, 8}, {P_LIM_LEVEL, 8}, {P_LIM_REC, 0}, {P_SAFE, 1}, {P_CEIL, -1.f},
 		              {P_TARGET, -14}, {P_INPUT, kFix5Input[3]}, {-1, 0}}},
 		{"BYPASS", {{P_CUT_IN, 0}, {P_GLUE_IN, 0}, {P_EQ_IN, 0}, {P_LIM_IN, 0}, {P_SAFE, 0}, {P_TARGET, -14}, {-1, 0}}},
@@ -265,7 +329,7 @@ inline bool factoryUpdate(const char* name, float* v) {
 	if (!std::strcmp(name, "CLUB"))
 		oldIn = 4.f, newIn = -2.f;
 	else if (!std::strcmp(name, "PSY LOUD"))
-		oldIn = 8.f, newIn = 4.f;
+		oldIn = 8.f, newIn = kPsyLoudInput;
 	else
 		return false;
 	if (v[P_CUT_LO] != 1.f)

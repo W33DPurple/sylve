@@ -1,0 +1,99 @@
+# CONFLUENCE: pieces on its decks, found, in step; a DJ controller known by its name, its lights; the mouse on its page.
+# The sounds: python platines.py build/tmp/dj/sons (nord.wav 128, sud.wav 140)
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+ajouter Confluence
+choisir Confluence
+attendre 400
+clic "BIG LIST"
+attendre 200
+attendu vu Add a folder
+capture ../robot/31_platines/platines_vide.png
+clic "BIG LIST"
+attendre 200
+attendu vu PLAY A
+
+dire two pieces: tempo and grid found
+disque ../../build/tmp/dj/sons/nord.wav 1
+disque ../../build/tmp/dj/sons/sud.wav 2
+attendu platines A stopped 128.00
+attendu platines B stopped 140.00
+capture ../robot/31_platines/platines_deux.png
+
+dire PLAY on A, SYNC and PLAY on B: the same tempo
+clic "PLAY A"
+attendre 1500
+attendu platines A plays 128.00
+attendu platines clock 128.00
+clic "SYNC B"
+clic "PLAY B"
+attendre 1500
+attendu platines B plays 128.00
+capture ../robot/31_platines/platines_jouent.png
+
+dire the mouse: a cue, a loop, the bass of B out
+clic "CUE 3 A"
+attendre 200
+attendu platines cues00100000
+clic "LOOP B"
+attendre 200
+attendu platines loop
+clic "LOOP B"
+glisser "Low B" 0 200
+attendre 200
+attendu platines low 0.00
+
+dire the files: a genre by the menu, a search kept as a list, all of them again
+clic "BIG LIST"
+reel 700
+attendu vu ROW 2
+clic "Genres…"
+attendre 200
+clic "Psy"
+reel 700
+attendu vu ROW 1
+attendu vu pas ROW 2
+clic "+ Keep this search"
+reel 700
+attendu vu pas ROW 2
+capture ../robot/31_platines/platines_liste.png
+clic "Everything"
+reel 700
+attendu vu ROW 2
+
+dire a DJ controller: known by its name, it plays, its lights answer
+clavier 1 DDJ-FLX4
+reel 3500
+attendu message plays the decks
+attendu voyant 90 0B 1
+midi 90 0B 7F
+midi 90 0B 00
+attendre 300
+attendu platines A stopped
+reel 200
+attendu voyant 90 0B 0
+midi B0 13 20
+midi B0 33 00
+attendre 200
+attendu platines vol 0.25
+midi 91 0B 7F
+midi 91 0B 00
+attendre 300
+attendu platines B stopped
+midi 97 00 7F
+midi 97 00 00
+attendre 300
+attendu platines cues10100000
+platines
+capture ../robot/31_platines/platines_controleur.png
+clic "BIG LIST"
+attendre 200
+attendu vu pas ROW 1
+midi B6 40 01
+reel 700
+attendu vu ROW 1
+capture ../robot/31_platines/platines_parcours.png
+clavier 0

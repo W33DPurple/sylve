@@ -1,5 +1,6 @@
 #include "Shell.hpp"
 #include "Kit.hpp"
+#include "../host/Control.hpp"
 #include "../host/Feedback.hpp"
 #include "../host/Host.hpp"
 #include "../host/Keys.hpp"
@@ -316,6 +317,7 @@ struct Top : widget::OpaqueWidget {
 					if (n++ < 20) s->addChild(createMenuItem(system::getStem(p), "", [p] { H().open(p); }));
 				if (!n) s->addChild(createMenuLabel("None yet (one every 3 minutes)"));
 			}));
+			m->addChild(createMenuItem("Write the song to a WAV…", "", [] { exportMenu(true, 0, 0); }));
 			m->addChild(createMenuItem("Import my rack from VCV Rack", "", [] { H().importRack(); }));
 			m->addChild(new ui::MenuSeparator);
 			m->addChild(createMenuItem("Welcome screen: something that plays", "", [] { welcome(true); }));
@@ -799,7 +801,7 @@ struct Settings : widget::Widget {
 #include "Xl.inl"
 
 struct Deck : widget::OpaqueWidget {
-	static constexpr int kPages = 7;
+	static constexpr int kPages = 8;
 	widget::Widget* pages[kPages];
 	Btn* tabs[kPages];
 	/// The top of the deck: dragged, it is higher or lower; a double click puts it back.
@@ -837,19 +839,19 @@ struct Deck : widget::OpaqueWidget {
 	};
 	Grip *grip, *edge;
 	Deck() {
-		const char* n[kPages] = {"MIXER", "SOUNDS", "RECORDING", "SETTINGS", "XL AND MACROS", "KEYBOARD", "NOTES"};
-		const float w[kPages] = {72, 70, 92, 80, 118, 88, 66};
+		const char* n[kPages] = {"MIXER", "SOUNDS", "RECORDING", "SETTINGS", "XL AND MACROS", "KEYBOARD", "NOTES", "MIDI"};
+		const float w[kPages] = {72, 70, 92, 80, 118, 88, 66, 52};
 		float x = 12;
-		for (int k : {0, 6, 1, 4, 2, 3, 5}) {
+		for (int k : {0, 6, 1, 4, 7, 2, 3, 5}) {
 			Btn* b = button(this, x, 5, w[k], 25, n[k], [k] { page(deck == k ? -1 : k); });
 			b->lit = [k] { return deck == k; };
 			b->flat = true, b->size = 13.f;
 			tabs[k] = b;
 			x += w[k] + 4;
 		}
-		pages[0] = new Mixer, pages[1] = new Sounds, pages[2] = new Recording, pages[3] = new Settings, pages[4] = new XlPage, pages[5] = createPlay(), pages[6] = createNotes();
+		pages[0] = new Mixer, pages[1] = new Sounds, pages[2] = new Recording, pages[3] = new Settings, pages[4] = new XlPage, pages[5] = createPlay(), pages[6] = createNotes(), pages[7] = createMidi();
 		static const char* const say[kPages] = {"How loud each machine is, left or right, mute, solo", "The sounds you kept, and the factory ones", "Record what plays, keep what was just played", "The sound card, the CPU, the screen, the help",
-		                                        "The Launch Control XL and the macros", "Play the machine shown with the letters of the keyboard", "The notes of the machine shown, big: click to write"};
+		                                        "The Launch Control XL and the macros", "Play the machine shown with the letters of the keyboard", "The notes of the machine shown, big: click to write", "The knobs, faders and buttons of any MIDI controller"};
 		for (int k = 0; k < kPages; k++) addChild(pages[k]), pages[k]->visible = false, tabs[k]->tip = say[k];
 		grip = put(this, new Grip, x, 0, 10, kTabs), edge = put(this, new Grip, 0, 0, 10, 5);
 	}
@@ -1001,6 +1003,7 @@ struct Foot : widget::OpaqueWidget {
 		const float y = box.size.y / 2 + 0.5f;
 		if (age < 12.0) text(a.vg, 12, y, H().noticeText, 13.f, alpha(hex(H().noticeBad ? kRed : kText), age > 11.0 ? float(12.0 - age) : 1.f), NVG_ALIGN_LEFT, false, box.size.x - 24);
 		else if (lost()) text(a.vg, 12, y, "No sound: no sound card is open. Click here to choose one.", 13.f, hex(kRed), NVG_ALIGN_LEFT, true, box.size.x - 24);
+		else if (control::learning()) text(a.vg, 12, y, "LEARN (MIDI) is on     " + control::says() + "     Esc: finish", 13.f, hex(kAccent), NVG_ALIGN_LEFT, false, box.size.x - 24);
 		else if (playOpen()) text(a.vg, 12, y, "The letters and the digits play     Shift: harder     Left / right: octave     Up / down: rows     Space: play / stop     Tab: next machine     Ctrl+Z: undo     The other shortcuts come back when KEYBOARD is closed", 13.f, hex(kFaint), NVG_ALIGN_LEFT, false, box.size.x - 24);
 		else text(a.vg, 12, y, "H: help     Space: play / stop     R: record     Tab: next machine     F4: whole rack     L: links     S: sève     A: arrangement     K: catch up     G: freeze     Ctrl + wheel: zoom     Right click: every setting", 13.f, hex(kFaint), NVG_ALIGN_LEFT, false, box.size.x - 24);
 	}
@@ -1015,7 +1018,7 @@ struct Root : app::Scene {
 	Foot* foot;
 	Gallery* gal;
 	Feedback* fb;
-	widget::Widget *linksW, *arrW, *seveW, *banner, *wel, *tourW, *barW, *helpW, *soundsW, *light;
+	widget::Widget *linksW, *arrW, *seveW, *decksW, *banner, *wel, *tourW, *barW, *helpW, *soundsW, *light, *exportW;
 	Btn* addB;
 	widget::Widget* rail = nullptr;
 	Rect stage;
@@ -1029,6 +1032,7 @@ struct Root : app::Scene {
 		linksW = createLinks(), addChild(linksW), linksW->hide();
 		arrW = createArrangement(), addChild(arrW), arrW->hide();
 		seveW = createSeve(), addChild(seveW), seveW->hide();
+		decksW = createDecks(), addChild(decksW), decksW->hide();
 		banner = createBanner(), addChild(banner), banner->hide();
 		barW = createBar(), addChild(barW);
 		helpW = createHelp(), addChild(helpW), helpW->hide();
@@ -1043,6 +1047,7 @@ struct Root : app::Scene {
 		fb = new Feedback, addChild(fb);
 		fb->hide();
 		wel = createWelcome(), addChild(wel), wel->hide();
+		exportW = createExport(), addChild(exportW), exportW->hide();
 		menuBar = new widget::Widget, menuBar->hide(), addChild(menuBar);
 		browser = new BrowserStub, browser->hide(), addChild(browser);
 		saveAt = system::getTime() + 20.0;
@@ -1070,7 +1075,7 @@ struct Root : app::Scene {
 		list->box = Rect(Vec(0, kTop), Vec(kSide, h - kTop - kFoot - 46));
 		addB->box = Rect(Vec(8, h - kFoot - 40), Vec(kSide - 16, 32));
 		deckW->box = Rect(Vec(kSide, h - kFoot - d), Vec(w - kSide, d));
-		gal->box = fb->box = wel->box = tourW->box = light->box = soundsW->box = Rect(Vec(), box.size);
+		gal->box = fb->box = wel->box = tourW->box = light->box = soundsW->box = exportW->box = Rect(Vec(), box.size);
 		soundsW->visible = soundListOpen();
 		tourW->visible = tourOpen() && !gal->visible && !fb->visible && !wel->visible;
 		if (const int st = feedbackpost::state(); st > 1) {  // the answer came
@@ -1081,19 +1086,32 @@ struct Root : app::Scene {
 		helpW->visible = helpOpen() && !linksOpen() && !arrangementOpen();
 		const float hw = helpW->visible ? std::min(H().helpWidth, std::max(280.f, w - kSide - 430.f)) : 0.f;
 		helpW->box = Rect(Vec(w - hw, kTop), Vec(hw, h - kTop - kFoot - d));
-		barW->visible = !rackMode && !linksOpen() && !arrangementOpen() && !seveOpen();
+		const bool decks = !rackMode && !linksOpen() && !arrangementOpen() && !seveOpen() && decksHere();  // CONFLUENCE: its page, over the whole place
+		barW->visible = !decks && !rackMode && !linksOpen() && !arrangementOpen() && !seveOpen();
 		barW->box = Rect(Vec(kSide, kTop), Vec(w - kSide - hw, 38));
 		const float bh = barW->visible ? barW->box.size.y : 0.f;
 		const Rect s(Vec(kSide, kTop + bh), Vec(w - kSide - hw, h - kTop - bh - kFoot - d));
 		if (!(s.size.x == stage.size.x && s.size.y == stage.size.y)) fit = true;
 		stage = s;
 		rackScroll->box = s;
-		rackScroll->visible = !linksOpen() && !arrangementOpen() && !seveOpen();
+		rackScroll->visible = !decks && !linksOpen() && !arrangementOpen() && !seveOpen();
 		linksW->visible = linksOpen(), linksW->box = s;
 		arrW->visible = arrangementOpen(), arrW->box = s;
 		arrangementStep();
+		midiStep();
+		{  // one LEARN at a time: the last one asked
+			static bool was = false, other = false;
+			const bool xl = MouseLearn::on();
+			if (control::learning() && xl && !was) MouseLearn::stop();
+			else if (control::learning() && xl && !other) control::learn(false);
+			was = control::learning(), other = xl;
+		}
+		exportStep();
+		imageStep();
 		banner->visible = linkArmed() && !linksOpen() && !arrangementOpen() && !seveOpen();
 		seveW->visible = seveOpen(), seveW->box = s;
+		decksW->visible = decks, decksW->box = s;
+		decksStep();
 		banner->box = Rect(s.pos.plus(Vec(12, 10)), Vec(std::min(760.f, s.size.x - 24.f), 34));
 		rackScroll->hideScrollbars = !rackMode;
 		if (rail) rail->visible = false;
@@ -1117,7 +1135,7 @@ struct Root : app::Scene {
 			}
 			else if (Item* i = cur()) rackScroll->zoomToBound(shownPart(i));
 		}
-		settings::frameRateLimit = playOpen() && H().fps > 0.f ? std::max(H().fps, 60.f) : H().fps;  // a key is heard at the next image
+		settings::frameRateLimit = (playOpen() || exporting()) && H().fps > 0.f ? std::max(H().fps, 60.f) : H().fps;  // a key is heard at the next image; an export waits for the machines' services
 		if (settings::pixelRatio != H().uiScale) settings::pixelRatio = H().uiScale, fit = true;
 		const double now = system::getTime();
 		if (startAt > 0.0 && now > startAt) startAt = 0.0, appeng::meter().late = 0;  // the first blocks, everything still cold
@@ -1133,8 +1151,8 @@ struct Root : app::Scene {
 		shape();
 		mouseLearn().step();
 		if (H().raiseAt > 0.0 && now > H().raiseAt) H().raise();
-		if (H().audio) H().audio->service(now);
-		if (H().audio && now > saveAt) {
+		if (H().audio && !exporting()) H().audio->service(now);  // a card found again would change the rate
+		if (H().audio && now > saveAt && !exporting()) {
 			saveAt = now + 20.0;
 			APP->patch->saveAutosave();
 			settings::save();
@@ -1233,6 +1251,10 @@ struct Root : app::Scene {
 		select(v[(k + dir + v.size()) % v.size()].id);
 	}
 	void onHoverKey(const HoverKeyEvent& e) override {
+		if (exporting() && e.action != GLFW_RELEASE) {
+			if (e.isKeyCommand(GLFW_KEY_ESCAPE)) exportCancel();
+			return e.consume(this);
+		}
 		if (fb->visible && e.action != GLFW_RELEASE) {  // what is typed there never plays with the music behind
 			if (e.isKeyCommand(GLFW_KEY_ESCAPE)) feedback(false);
 			return e.consume(this);
@@ -1246,6 +1268,7 @@ struct Root : app::Scene {
 			else if (is(GLFW_KEY_F1)) help(!helpOpen());
 			else if (is(GLFW_KEY_ESCAPE) && linkArmed()) disarm();
 			else if (is(GLFW_KEY_ESCAPE) && MouseLearn::on()) MouseLearn::stop();
+			else if (is(GLFW_KEY_ESCAPE) && control::learning()) control::learn(false);
 			else if (is(GLFW_KEY_ESCAPE) && linksOpen()) links(false);
 			else if (is(GLFW_KEY_ESCAPE) && arrangementOpen()) arrangement(false);
 			else if (arrangementKey(e)) {}
@@ -1282,6 +1305,7 @@ struct Root : app::Scene {
 		if (e.action == GLFW_PRESS && e.isKeyCommand(GLFW_KEY_H)) help(!helpOpen()), e.consume(this);
 	}
 	void onPathDrop(const PathDropEvent& e) override {
+		if (exporting()) return e.consume(this);
 		if (!e.paths.empty() && system::getExtension(e.paths[0]) == ".vcv") {
 			H().open(e.paths[0]);
 			return e.consume(this);

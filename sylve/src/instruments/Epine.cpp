@@ -176,6 +176,9 @@ struct Epine : Instrument {
 	}
 	PushColor pushColor() const override { return PushColor::Magenta; }
 	ButtonColor slotColor() const override { return ButtonColor::Red; }
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override { return t.ref >= 0 && t.ref < epine::P_COUNT ? rackParam(t.ref) : -1; }
+#endif
 	int autoTarget(int encoder) const override {
 		int id = surface_->encoderParam(encoder);
 		return id >= 0 && id < epine::P_COUNT ? rackParam(id) : -1;

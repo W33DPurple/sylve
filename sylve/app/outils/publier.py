@@ -84,6 +84,8 @@ def licences(d):
     copy("dep/link/GNU-GPL-v2.0.md", d + "/Ableton-Link-GPL-2.0.md")
     copy("dep/link/modules/asio-standalone/LICENSE_1_0.txt", d + "/asio-Boost.txt")
     copy("res/fonts/OFL-BarlowSemiCondensed.txt", d + "/Barlow-OFL.txt")
+    copy("dep/audio/LICENSE-dr_libs.txt", d + "/dr_libs.txt")
+    copy("dep/audio/LICENSE-stb.txt", d + "/stb_vorbis.txt")
     for f in os.listdir(RACK + "/res/fonts"):
         if f.endswith("LICENSE.txt"):
             copy(RACK + "/res/fonts/" + f, d + "/font-" + f)
@@ -113,6 +115,11 @@ ASIO: interface of Steinberg Media Technologies GmbH, used under the GPL version
 (https://github.com/audiosdk/asio). ASIO is a trademark and software of Steinberg Media Technologies GmbH.
 
 BARLOW SEMI CONDENSED, (c) 2017 The Barlow Project Authors, SIL Open Font License 1.1.
+
+DECODERS (MP3, FLAC, Ogg Vorbis): dr_mp3 and dr_flac by David Reid (dr_libs.txt), stb_vorbis by Sean Barrett (stb_vorbis.txt).
+
+DJ CONTROLLERS: the list of their knobs and buttons (machines/res/dj/controllers.txt) is made from the mappings of Mixxx,
+(c) the Mixxx development team and the authors of each mapping, GPL version 2 or later (https://github.com/mixxxdj/mixxx).
 
 CODE REUSED AND ADAPTED, MIT LICENCE (text below):
   Plaits, Braids, Rings, Elements, Warps, Clouds: Copyright 2012-2016 Emilie Gillet
@@ -178,6 +185,7 @@ def sources(d):
     tree("app", s + "/app")
     tree("res", s + "/res")
     tree("dep/link", s + "/dep/link")
+    tree("dep/audio", s + "/dep/audio")
     tree("guide/chapters_en", s + "/guide/chapters_en")
     tree("guide/chapitres", s + "/guide/chapitres", lambda p: not p.endswith(("00_nouveautes.md", "99_essayer.md")))
     tree("guide/images", s + "/guide/images")

@@ -393,7 +393,12 @@ constexpr const char* kLockInsKeys[LI_COUNT] = {"INSMIX", "INS1", "INS2", "INS3"
 // voice (core/MeloFold.hpp), after its filter. All at 0: not run, to the bit.
 // (lot2012 rosee3) + GLIDE (Shift + FILTRE encoder 5, Hold): MONO / LEGATO, the
 // pitch slides from the note before to the new one over Glide ms (0 = a jump).
-enum VoiceExtra { VX_OWN0, VX_OWN1, VX_OWN2, VX_OWN3, VX_FILT, VX_CUT, VX_RES, VX_MODEL, VX_VMODE, VX_FOLD, VX_FSYM, VX_FENV, VX_GLIDE, VX_COUNT };
+enum VoiceExtra { VX_OWN0, VX_OWN1, VX_OWN2, VX_OWN3, VX_FILT, VX_CUT, VX_RES, VX_MODEL, VX_VMODE, VX_FOLD, VX_FSYM, VX_FENV, VX_GLIDE,
+	// (lot14) the second drops, gates and bodies, the place of each strike (Dew.hpp), in the order of DewSet
+	VX_DEW, VX_COUNT = VX_DEW + 8 };
+/// (lot14) VoiceX::dew.
+enum DewSet { DS_DROP, DS_GATE, DS_AMT, DS_BODY, DS_WIDTH, DS_SCATTER, DS_DISTANCE, DS_VARY, DS_COUNT };
+static_assert(VX_COUNT == VX_DEW + DS_COUNT, "the settings of Dew.hpp, last of the voice's extra ones");
 enum VoiceMode { VM_POLY, VM_MONO, VM_LEGATO, VM_COUNT };
 /// The steps of MODEL: the voice's own filter, then FILTER+'s nineteen.
 constexpr const char* kVxModelSteps = "ORIG|" OWN_FILTER_TAIL;
@@ -412,8 +417,18 @@ constexpr ParamDef kVxDefs[VX_COUNT] = {
 	{"Symm", "Symmetry of the fold (the even harmonics)", -1.f, 1.f, 0.f, K_BIPOLAR, nullptr},
 	{"F.Env", "The fold follows the voice's level", -1.f, 1.f, 0.f, K_BIPOLAR, nullptr},
 	{"Glide", "Glide of MONO / LEGATO, ms (0 = the pitch jumps)", 0.f, 500.f, 0.f, K_DIAL, nullptr},  // (lot2012 rosee3)
+	// (lot14) A kind of drop, of gate or of body more goes to the end of its list, never between.
+	{"DropKind", "What falls: one bubble; an impact and its bubbles; a bottle that fills; a brook; rain on a leaf", 0.f, 4.f, 0.f, K_SWITCH, "BUBBLE|PLOP|GLUG|RILL|LEAF"},
+	{"GateKind", "The gate: the 292, GLOW (it remembers the strikes), BONGO (it rings on the note), VCA (no low pass)", 0.f, 3.f, 0.f, K_SWITCH, "292|GLOW|BONGO|VCA"},
+	{"GateAmt", "GLOW: how much the gate remembers; BONGO: how long it rings", 0.f, 1.f, 0.5f, K_PERCENT, nullptr},
+	{"BodyKind", "The body: Plonk's (BodyType), or a tuned one", 0.f, 7.f, 0.f, K_SWITCH, "PLONK|BOWL|HANDPAN|BELL|GONG|KALIMBA|CUP|BAMBOO"},
+	{"Width", "How wide the voice is (0 = a point)", 0.f, 1.f, 0.f, K_PERCENT, nullptr},
+	{"Scatter", "Each strike lands somewhere else, left or right of Pan", 0.f, 1.f, 0.f, K_PERCENT, nullptr},
+	{"Distance", "How far the strikes may fall: quieter, duller, more reverb", 0.f, 1.f, 0.f, K_PERCENT, nullptr},
+	{"Vary", "Each strike a little different: strength, tone, length, a few cents", 0.f, 1.f, 0.f, K_PERCENT, nullptr},
 };
-constexpr const char* kVxKeys[VX_COUNT] = {"OWN1", "OWN2", "OWN3", "OWN4", "FILT", "CUT", "RES", "MODEL", "VMODE", "VFOLD", "VFSYM", "VFENV", "VGLIDE"};
+constexpr const char* kVxKeys[VX_COUNT] = {"OWN1", "OWN2", "OWN3", "OWN4", "FILT", "CUT", "RES", "MODEL", "VMODE", "VFOLD", "VFSYM", "VFENV", "VGLIDE",
+	"DROPK", "GATEK", "GATEA", "BODYK", "WIDTH", "SCATTER", "DISTANCE", "VARY"};
 /// Lock ids of the voice's extra settings, after the insert's ("3:CUT=0.4").
 constexpr int kLockVxBase = kLockIdsAll;
 constexpr int kLockIdsR2 = kLockVxBase + VX_COUNT;
@@ -560,6 +575,8 @@ struct VoiceX {
 	// (0 none: the Table of before; SentType), [1] its key (a file, a drawing in the machine's
 	// SentPool; a table of the bank), [2..5] GEN's KIND SEED A B. Saved as source -1, k 6..11.
 	float sent[6] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
+	// (lot14) VX_DEW and after (DewSet). Saved as source -1, k 12..19, only when not at rest.
+	float dew[DS_COUNT] = {0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.f};
 	VoiceX() {
 		for (auto& s : own)
 			for (float& f : s)
@@ -570,6 +587,9 @@ struct VoiceX {
 			return false;
 		if (sent[0] != 0.f)  // (lot2012 rosee5)
 			return false;
+		for (int i = 0; i < DS_COUNT; i++)  // (lot14)
+			if (dew[i] != kVxDefs[VX_DEW + i].def)
+				return false;
 		for (float f : lyra)
 			if (f >= 0.f)
 				return false;

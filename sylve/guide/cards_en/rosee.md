@@ -24,6 +24,12 @@ Then: solo one voice at a time to know who does what.
 !play
 Listen: the silence between two notes.
 Then: mute four voices out of eight.
+### Bowls and bells
+!climate Morning dew
+!play
+In **SOURCE**, page KINDS+PLACE: turn **BodyKind** to BOWL, then HANDPAN, BELL. Raise **Body** if you hear too little of it.
+Listen: the body rings on the note, and goes on when it is struck again.
+Then: raise **Scatter**: every strike lands somewhere else, and the lanes show where.
 ### Drops in a cave
 !climate Cave
 !play
@@ -31,6 +37,6 @@ Listen: one drop, and its echoes.
 Then: **FREEZE** a voice: it repeats its last bar until you let it go.
 
 ## Good to know
-- The small lanes at the top left show each voice; click one to edit it.
+- The small lanes at the top left show each voice: the ring of each strike, its note, its level. Click one to edit it, drag it up for its level, sideways for its pan; Shift + click mutes it.
 - **NEW ALL** draws every voice again. **UNDO** brings the old ones back.
 - It sits above everything else: it needs very little volume.

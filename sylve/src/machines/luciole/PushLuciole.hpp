@@ -38,6 +38,10 @@
 //                    Speed Warp Detail Hue Feedbck BeatSync Depth; a finger on
 //                    one + Device, then a control of a tab = that control
 //                    there; Delete + the finger = back.
+//                    (lot 12) While a page of +IMAGE is up, rows 1-4 are its
+//                    own: page 1 the pictures (32: tap = that one; the one shown
+//                    tapped again = the scene IMAGE), the others the matrix of the
+//                    LOOP (the same rows and sources, the same gestures).
 //   touch strip      ENERGY: brighter, faster, deeper reactions upward.
 //   Left / Right     the scene before / after.
 // DEVICE: SCENE, REACT (1/5 the sources, the gain, the smoothing, the onsets,
@@ -50,7 +54,11 @@
 //   alone, INPUT, AUTO STORE; 2/2 LINK, lot mot5: the machine followed and how
 //   much, what a rack scene with no pattern here does, the quality, the image
 //   on another screen). LUMIERE (lot mot5): the halo, the relief, the trails
-//   that grow and turn, the prism, the grain, the change of scene.
+//   that grow and turn, the prism, the grain, the change of scene; 2/2 MIX (lot
+//   12): a second scene over the first, rows 1-4 choose it. +IMAGE (lot 12):
+//   1/7 the pictures dropped on the panel (which one, what brings the next,
+//   its part in the scene: loop, bends, colours, palette), 2/7 and 3/7 the
+//   feedback loop, 4-7/7 a row of its matrix each.
 // Everywhere: the scene buttons = the 32 patterns (the rack's page shown),
 //   the common gestures (core/SceneHold.hpp); New = MUTATE; New held + a pad
 //   of row 1 = GEN in that style (FORET PSY DARK CHILL TRANCE SPORE COSMOS
@@ -77,6 +85,7 @@
 #include "../../core/StripDose.hpp"  // (corrjeu) the strip at rest
 #include "Analyse.hpp"
 #include "Params.hpp"
+#include "Pictures.hpp"  // (lot 12) its Shelf
 
 #include <atomic>
 #include <cmath>
@@ -96,11 +105,12 @@ inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v
 inline float clampf(float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
 
 // --- the tabs -----------------------------------------------------------------------------
-constexpr const char* kTabTitles[core::TAB_COUNT] = {"SCENE", "REACT", "COLOR", "LIGHT", "MOD", "MOTION", "MACHINE", "+"};
+constexpr const char* kTabTitles[core::TAB_COUNT] = {"SCENE", "REACT", "COLOR", "LIGHT", "MOD", "MOTION", "MACHINE", "+IMAGE"};
 // (lot 0712) MOD 1/2 CV IN, 2/2 CV OUT (the pages are not saved: their numbers may move)
-constexpr core::TabSet kTabs = {{1, 5, 1, 1, 2, 1, 2, 0}, "", kTabTitles};
-enum DevPage { DP_NONE, DP_SCENE, DP_REACT, DP_ROW1, DP_ROW2, DP_ROW3, DP_ROW4, DP_COULEUR, DP_LUMIERE, DP_CVIN, DP_CVOUT, DP_MOUV, DP_MACHINE, DP_LINK, DP_COUNT };
-static_assert(DP_COUNT == 14, "thirteen pages");
+constexpr core::TabSet kTabs = {{1, 5, 1, 2, 2, 1, 2, 7}, "IMAGE", kTabTitles};
+enum DevPage { DP_NONE, DP_SCENE, DP_REACT, DP_ROW1, DP_ROW2, DP_ROW3, DP_ROW4, DP_COULEUR, DP_LUMIERE, DP_MIX, DP_CVIN, DP_CVOUT, DP_MOUV, DP_MACHINE, DP_LINK,
+               DP_IMAGE, DP_LOOP, DP_LPCOLOR, DP_LROW1, DP_LROW2, DP_LROW3, DP_LROW4, DP_COUNT };  // (lot 12)
+static_assert(DP_COUNT == 22, "twenty-one pages");
 constexpr int X_AUTOSTORE = 2000;
 constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{P_ZOOM, P_SPEED, P_WARP, P_DETAIL, P_HUE, P_FEEDBACK, P_BEATSYNC, P_DEPTH},  // NOTE
@@ -112,15 +122,25 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{cellParam(3, 0), cellParam(3, 1), cellParam(3, 2), cellParam(3, 3), cellParam(3, 4), cellParam(3, 5), cellParam(3, 6), cellParam(3, 7)},
 	{P_PALETTE, P_HUE, P_SPREAD, P_SAT, P_BRIGHT, P_CONTRAST, P_KEYFOLLOW, P_HUEBEAT},
 	{P_GLOW, P_RELIEF, P_TRZOOM, P_TRTURN, P_CHROMA, P_GRAIN, P_FADE, P_TRANSIT},  // (lot mot5)
+	{P_SCENE, P_VARIANT, P_SCENEB, P_VARIANTB, P_AB, P_ABHOW, P_ABMOVE, -1},  // (lot 12) two scenes at once
 	{-1, -1, -1, -1, -1, -1, -1, -1},  // (lot 0712) CV IN: the jacks
 	{-1, -1, -1, -1, -1, -1, -1, -1},  // (lot 0712) CV OUT
 	{P_BEATSYNC, P_STROBEDIV, P_ROTATE, P_SHAKE, P_FLOW, P_TRAIL, P_ZOOMBEAT, P_BARKICK},
 	{P_ENERGY, P_AUTOSCENE, P_DROPSCENE, P_CLEAN, P_INPUT, -1, -1, X_AUTOSTORE},
 	{P_FOLLOW, P_FOLLOWAMT, P_RACKSCN, P_QUALITY, P_SCREEN, -1, -1, -1},  // (lot mot5)
+	{P_PIC, P_PICNEXT, P_PICORDER, P_PICFADE, P_PICLOOP, P_PICWARP, P_PICTINT, P_PICPAL},  // (lot 12)
+	{P_FEEDBACK, P_TRZOOM, P_TRTURN, P_LPX, P_LPY, P_LPWARP, P_LPTIME, P_LPEDGE},
+	{P_LPMIX, P_LPHUE, P_LPSAT, P_LPSHARP, P_LPHOLD, P_LPIN, P_LPSYM, -1},
+	{loopCell(0, 0), loopCell(0, 1), loopCell(0, 2), loopCell(0, 3), loopCell(0, 4), loopCell(0, 5), loopCell(0, 6), loopCell(0, 7)},
+	{loopCell(1, 0), loopCell(1, 1), loopCell(1, 2), loopCell(1, 3), loopCell(1, 4), loopCell(1, 5), loopCell(1, 6), loopCell(1, 7)},
+	{loopCell(2, 0), loopCell(2, 1), loopCell(2, 2), loopCell(2, 3), loopCell(2, 4), loopCell(2, 5), loopCell(2, 6), loopCell(2, 7)},
+	{loopCell(3, 0), loopCell(3, 1), loopCell(3, 2), loopCell(3, 3), loopCell(3, 4), loopCell(3, 5), loopCell(3, 6), loopCell(3, 7)},
 };
 constexpr const char* kSubPages = "SOURCES|ROW 1|ROW 2|ROW 3|ROW 4";
 constexpr const char* kModSubPages = "CV IN|CV OUT";  // (lot 0712)
 constexpr const char* kMachineSubPages = "IMAGE|LINK";  // (lot mot5)
+constexpr const char* kLightSubPages = "LIGHT|MIX";
+constexpr const char* kImageSubPages = "IMAGE|LOOP|COLOR|ROW 1|ROW 2|ROW 3|ROW 4";  // (lot 12)
 enum ChainCtl { CH_NEXT, CH_BARS, CH_COUNT };
 constexpr const char* kChainCtlNames[CH_COUNT] = {"Next", "Bars"};
 
@@ -131,8 +151,34 @@ inline PushColor sceneColor(int s) {
 	                                      PushColor::Amber, PushColor::Cyan, PushColor::Ocean, PushColor::Spring,
 	                                      PushColor::Blue, PushColor::Lime, PushColor::Turquoise, PushColor::Green,
 	                                      PushColor::Lime, PushColor::Amber, PushColor::Pink, PushColor::Red,
-	                                      PushColor::Spring, PushColor::Yellow, PushColor::Magenta, PushColor::Cyan};
+	                                      PushColor::Spring, PushColor::Yellow, PushColor::Magenta, PushColor::Cyan,
+	                                      PushColor::Sky};
 	return c[clampi(s, 0, SC_COUNT - 1)];
+}
+/// (lot 12) The colour of the Push nearest to a picture's.
+inline PushColor nearColor(uint32_t rgb) {
+	static const PushColor all[] = {PushColor::Red, PushColor::Amber, PushColor::Yellow, PushColor::Lime, PushColor::Green, PushColor::Spring, PushColor::Turquoise,
+	                                PushColor::Cyan, PushColor::Sky, PushColor::Ocean, PushColor::Blue, PushColor::Orchid, PushColor::Magenta, PushColor::Pink};
+	const int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
+	const int mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+	if (mx - mn < 30)
+		return PushColor::Grey;
+	PushColor best = PushColor::Grey;
+	float least = 1e9f;
+	for (PushColor c : all) {  // by the hue: both at full light and full colour
+		const uint32_t p = push::paletteRgb(c);
+		const int pr = p >> 16 & 255, pg = p >> 8 & 255, pb = p & 255;
+		const int px = pr > pg ? (pr > pb ? pr : pb) : (pg > pb ? pg : pb), pn = pr < pg ? (pr < pb ? pr : pb) : (pg < pb ? pg : pb);
+		if (px <= pn)
+			continue;
+		auto off = [&](int v, int pv) { return static_cast<float>(v - mn) / static_cast<float>(mx - mn) - static_cast<float>(pv - pn) / static_cast<float>(px - pn); };
+		const float a = off(r, pr), b1 = off(g, pg), c1 = off(b, pb), d = a * a + b1 * b1 + c1 * c1;
+		if (d < least) {
+			least = d;
+			best = c;
+		}
+	}
+	return best;
 }
 inline PushColor eventColor(int e) {
 	static const PushColor c[EV_COUNT] = {PushColor::Yellow, PushColor::Grey, PushColor::Sky, PushColor::Turquoise,
@@ -150,6 +196,11 @@ inline PushColor destColor(int d) {
 	static const PushColor c[D_COUNT] = {PushColor::Sky, PushColor::Yellow, PushColor::Orchid, PushColor::Pink,
 	                                     PushColor::Amber, PushColor::Turquoise, PushColor::Ocean, PushColor::Red};
 	return c[clampi(d, 0, D_COUNT - 1)];
+}
+inline PushColor loopDestColor(int d) {
+	static const PushColor c[L_COUNT] = {PushColor::Sky, PushColor::Turquoise, PushColor::Lime, PushColor::Green,
+	                                     PushColor::Pink, PushColor::Orchid, PushColor::Yellow, PushColor::Amber};
+	return c[clampi(d, 0, L_COUNT - 1)];
 }
 /// A lit level 0..1 in the four shades of a hue (the palette of the Push 1: a group of four).
 inline PushColor shade(PushColor c, float level) {
@@ -227,7 +278,8 @@ inline void editorBuild(core::EditorTable& t) {
 	t.linkMods(modTable());
 }
 /// The buttons of the panel's editor: GEN in a style, MUTATE, the bank, the scene before / after.
-enum PanelAction { PA_GEN, PA_MUTATE = PA_GEN + GS_COUNT, PA_USER_SAVE, PA_SCENE_BACK, PA_SCENE_NEXT, PA_COUNT };
+/// (lot 12) Open pictures, the next one.
+enum PanelAction { PA_GEN, PA_MUTATE = PA_GEN + GS_COUNT, PA_USER_SAVE, PA_SCENE_BACK, PA_SCENE_NEXT, PA_PIC_OPEN, PA_PIC_NEXT, PA_COUNT };
 
 /// GEN: what each style draws. (lot mot5) Six scenes, four palettes; the scenes
 /// and the palettes that come twice come twice as often.
@@ -277,6 +329,34 @@ inline const StyleDef& styleDef(int s) {
 	return d[clampi(s, 0, GS_COUNT - 1)];
 }
 
+/// (lot 12) GEN: the loop of each style. How often it moves; how far (zoom, turn, slide, hue, bend); blur < 0 < sharp;
+/// its two mixes (the first twice as often), its edges, its echo.
+struct LoopStyle {
+	float often, zoom, turn, slide, hue, warp, sharp;
+	uint8_t mix[2], edge, echo;
+};
+inline const LoopStyle& loopStyle(int s) {
+	static const LoopStyle d[GS_COUNT] = {
+		{0.5f, 0.15f, 0.10f, 0.10f, 0.10f, 0.35f, -0.20f, {LM_MAX, LM_SCREEN}, LE_STRETCH, LT_OFF},   // FORET
+		{0.8f, 0.50f, 0.40f, 0.10f, 0.50f, 0.40f, 0.30f, {LM_MAX, LM_DIFFER}, LE_MIRROR, LT_OFF},     // PSY
+		{0.6f, 0.25f, 0.15f, 0.15f, 0.08f, 0.40f, 0.35f, {LM_MAX, LM_KEY}, LE_BLACK, LT_HALF},        // DARK
+		{0.6f, 0.10f, 0.08f, 0.15f, 0.15f, 0.25f, -0.35f, {LM_SCREEN, LM_MAX}, LE_STRETCH, LT_OFF},   // CHILL
+		{0.8f, 0.60f, 0.25f, 0.05f, 0.30f, 0.10f, 0.15f, {LM_ADD, LM_MAX}, LE_MIRROR, LT_HALF},       // TRANCE
+		{0.6f, 0.15f, 0.20f, 0.10f, 0.20f, 0.60f, -0.10f, {LM_MAX, LM_SCREEN}, LE_MIRROR, LT_OFF},    // SPORE
+		{0.7f, 0.35f, 0.30f, 0.05f, 0.25f, 0.20f, 0.00f, {LM_ADD, LM_SCREEN}, LE_BLACK, LT_OFF},      // COSMOS
+		{0.6f, 0.30f, 0.50f, 0.05f, 0.15f, 0.20f, 0.20f, {LM_MAX, LM_KEY}, LE_REPEAT, LT_HALF},       // TRIBE
+		{0.8f, 0.30f, 0.30f, 0.20f, 0.80f, 0.70f, 0.35f, {LM_DIFFER, LM_MAX}, LE_MIRROR, LT_QUARTER}, // ACID
+		{0.7f, 0.40f, 0.05f, 0.30f, 0.05f, 0.10f, 0.35f, {LM_MAX, LM_DIFFER}, LE_REPEAT, LT_QUARTER}, // TECHNO
+		{0.8f, 0.70f, 0.30f, 0.20f, 0.70f, 0.10f, 0.25f, {LM_ADD, LM_DIFFER}, LE_REPEAT, LT_QUARTER}, // RAVE
+		{0.9f, 0.15f, 0.05f, 0.20f, 0.05f, 0.30f, -0.30f, {LM_MAX, LM_SCREEN}, LE_STRETCH, LT_BEAT},  // DUB
+		{0.8f, 0.06f, 0.05f, 0.08f, 0.10f, 0.40f, -0.40f, {LM_SCREEN, LM_MAX}, LE_STRETCH, LT_OFF},   // AMBIENT
+		{0.5f, 0.40f, 0.50f, 0.05f, 0.50f, 0.05f, 0.15f, {LM_ADD, LM_MAX}, LE_MIRROR, LT_HALF},       // DISCO
+		{0.8f, 0.20f, 0.10f, 0.60f, 0.30f, 0.30f, 0.60f, {LM_DIFFER, LM_KEY}, LE_REPEAT, LT_QUARTER}, // GLITCH
+		{0.7f, 0.30f, 0.60f, 0.05f, 0.15f, 0.30f, 0.10f, {LM_MAX, LM_KEY}, LE_MIRROR, LT_BEAT},       // RITUEL
+	};
+	return d[clampi(s, 0, GS_COUNT - 1)];
+}
+
 struct Surface {
 	Settings set;
 	Settings played;       // (lot 0712) as they play: MOD and the routes over the controls
@@ -302,9 +382,20 @@ struct Surface {
 	core::Guide guide;
 	bool userSaveAsked = false;
 	// The matrix: a cell held (route * 8 + dest, -1 none) and the amount a tap gives back.
+	// (lot 12) The loop's cells follow: + kCells.
+	static constexpr int kCells = kRoutes * D_COUNT;
+	static_assert(static_cast<int>(D_COUNT) == static_cast<int>(L_COUNT), "the two matrices lie on the same pads");
 	int cellHeld = -1;
 	bool cellTurned = false;
-	float cellMemory[kRoutes * D_COUNT] = {};
+	float cellMemory[2 * kCells] = {};
+	static int idOfCell(int cell) { return cell < kCells ? P_CELL + cell : P_LCELL + cell - kCells; }
+	static const char* destOfCell(int cell) { return cell < kCells ? kDestNames[cell % D_COUNT] : kLoopDestLabels[cell % L_COUNT]; }
+	/// (lot 12) The pictures: how many there are (Pictures.hpp fills it), the one shown, what moves it.
+	Shelf shelf;
+	int picAt = 0, picBase = 0, picWay = 1;
+	bool picFresh = true;  // just chosen: the bar line it falls on does not bring the next
+	uint32_t picSeed = 0x2545F491u, picKicks = 0, picSnares = 0;
+	std::atomic<bool> openAsked{false};  // the panel's button: its widget opens the files
 	// The events (not saved): held, latched, their strength now.
 	float evLevel[EV_COUNT] = {};
 	bool evHeld[EV_COUNT] = {}, evLatch[EV_COUNT] = {};
@@ -366,6 +457,8 @@ struct Surface {
 		for (int r = 0; r < kRoutes; r++)
 			for (int d = 0; d < D_COUNT; d++)
 				cellMemory[r * D_COUNT + d] = kDefCells[r][d] > 0.f ? kDefCells[r][d] : 0.5f;
+		for (int c = 0; c < kCells; c++)
+			cellMemory[kCells + c] = 0.5f;
 		setSampleRate(48000.f);
 	}
 	void setSampleRate(float sr) {
@@ -382,6 +475,10 @@ struct Surface {
 	void turn(int id, int delta, bool fine) {
 		if (id < 0 || id >= P_COUNT || delta == 0)
 			return;
+		if (id == P_PIC) {  // (lot 12) from the one shown, among the ones there are
+			picGo(clampi(picShown() + (delta > 0 ? 1 : -1), 0, std::max(0, shelf.count.load(std::memory_order_relaxed) - 1)));
+			return;
+		}
 		const ParamDef& d = param(id);
 		float v = set.v[id];
 		if (stepped(id))
@@ -396,6 +493,107 @@ struct Surface {
 			return;
 		set.v[id] = clampParam(id, v);
 		dirty = true;
+	}
+	// --- (lot 12) the pictures ----------------------------------------------------------
+	int picShown() const {
+		const int n = shelf.count.load(std::memory_order_relaxed);
+		return n > 0 ? ((picAt % n) + n) % n : 0;
+	}
+	/// Picture `i`, chosen: the sequence goes on from there.
+	void picGo(int i) {
+		setValue(P_PIC, static_cast<float>(i));
+		picAt = picBase = set.step(P_PIC);
+		picWay = 1;
+		picFresh = true;
+	}
+	/// The next one, as Order says.
+	void picStep() {
+		const int n = shelf.count.load(std::memory_order_relaxed);
+		if (n < 2)
+			return;
+		const int at = picShown(), order = static_cast<int>(std::lround(playedV()[P_PICORDER]));
+		if (order == PO_RANDOM) {
+			picSeed ^= picSeed << 13;
+			picSeed ^= picSeed >> 17;
+			picSeed ^= picSeed << 5;
+			picAt = (at + 1 + static_cast<int>(picSeed % static_cast<uint32_t>(n - 1))) % n;
+		}
+		else if (order == PO_SWING) {
+			if (at + picWay < 0 || at + picWay >= n)
+				picWay = -picWay;
+			picAt = at + picWay;
+		}
+		else
+			picAt = (at + 1) % n;
+	}
+	int picNext() const { return static_cast<int>(std::lround(playedV()[P_PICNEXT])); }
+	void picTick(int64_t tick) {
+		bool on = false;
+		switch (picNext()) {
+			case PN_HALF: on = core::meter::isBeat(tick) || core::meter::tickInBar(tick) % (core::kPPQN / 2) == 0; break;
+			case PN_BEAT: on = core::meter::isBeat(tick); break;
+			case PN_BEATS2: on = core::meter::isBeat(tick) && core::meter::beatInBar(tick) % 2 == 0; break;
+			case PN_BAR: on = core::meter::isBarLine(tick); break;
+			case PN_BARS2: on = core::meter::isBarLine(tick) && core::meter::barIndex(tick) % 2 == 0; break;
+			case PN_BARS4: on = core::meter::isBarLine(tick) && core::meter::barIndex(tick) % 4 == 0; break;
+			default: break;
+		}
+		if (on && !picFresh)
+			picStep();
+		picFresh = false;
+	}
+	/// Something of the image comes from the picture.
+	bool picUsed() const {
+		return set.step(P_SCENE) == SC_IMAGE || set.step(P_SCENEB) == SC_IMAGE + 1 || set.v[P_PICLOOP] > 0.f || set.v[P_PICWARP] > 0.f || set.v[P_PICTINT] > 0.f || set.v[P_PICPAL] > 0.f;
+	}
+	/// Files dropped, or opened (the module): the first of them is shown.
+	void picDropped(int first) {
+		keepText("pictures");
+		picGo(clampi(first, 0, kPictures - 1));
+		if (!picUsed()) {
+			autoScene = -1;
+			setValue(P_SCENE, SC_IMAGE);
+		}
+		guide.say("PICTURE %d", set.step(P_PIC) + 1);
+	}
+	/// (lot 12) LIGHT 2/2: the pads of rows 1-4 choose scene B; the lit one: its next variant; the last one: OFF.
+	bool mixPads() const { return devPage == DP_MIX; }
+	static constexpr int kOffPad = kPictures - 1;
+	void mixPad(int i) {
+		if (i >= SC_COUNT && i != kOffPad)
+			return;
+		keepText("scene B");
+		if (i == kOffPad) {
+			setValue(P_SCENEB, 0.f);
+			guide.say("SCENE B off");
+		}
+		else if (set.step(P_SCENEB) == i + 1) {
+			setValue(P_VARIANTB, static_cast<float>((set.step(P_VARIANTB) + 1) % 4));
+			guide.say("B: %s variant %d", kVisualNames[i], set.step(P_VARIANTB) + 1);
+		}
+		else {
+			setValue(P_SCENEB, static_cast<float>(i + 1));
+			guide.say("B: %s  A>B %d%%", kVisualNames[i], static_cast<int>(std::lround(set.v[P_AB] * 100.f)));
+		}
+	}
+	bool picturePads() const { return devPage == DP_IMAGE; }
+	bool loopPads() const { return devPage >= DP_LOOP && devPage <= DP_LROW4; }
+	void picturePad(int i) {
+		const int n = shelf.count.load(std::memory_order_relaxed);
+		if (i >= std::max(1, n)) {
+			guide.say(n > 0 ? "PICTURES: %d (drop more)" : "NO PICTURE: drop some on the panel", n);
+			return;
+		}
+		keepText("picture");
+		if ((i == picShown() || !picUsed()) && set.step(P_SCENE) != SC_IMAGE) {
+			autoScene = -1;
+			setValue(P_SCENE, SC_IMAGE);
+		}
+		picGo(i);
+		if (n > 0)
+			guide.say("PICTURE %d OF %d", i + 1, n);
+		else
+			guide.say("SCENE IMAGE (drop a picture)");
 	}
 	int encoderParam(int enc) const {
 		if (enc < 0 || enc >= push::kEncoders || devPage < 0 || devPage >= DP_COUNT)
@@ -472,7 +670,7 @@ struct Surface {
 	/// (corrmod, M18) INIT (Delete held + Browse), as on the machines that had it: the picture
 	/// as a new module draws it; the scene, its variant and what it listens to stay; its links gone.
 	static bool initParam(int id) {
-		return (id > P_VARIANT && id != P_GAIN && id < P_ENERGY) || (id >= P_GLOW && id <= P_TRANSIT);
+		return (id > P_VARIANT && id != P_GAIN && id < P_ENERGY) || (id >= P_GLOW && id <= P_TRANSIT) || (id >= P_PICNEXT && id < P_COUNT);
 	}
 	void soundInit() {
 		keepText("INIT picture");
@@ -503,6 +701,7 @@ struct Surface {
 		for (int k = 0; k < P_COUNT; k++)
 			if (!machineOnly(k))
 				set.v[k] = clampParam(k, scene[s].v[k]);
+		picGo(set.step(P_PIC));  // (lot 12) its picture, not the one the sequence was at
 		sceneNow = s;
 		xfKept = false;
 		anchored = false;  // (lot 0812C, gestes) a pattern recalled: the next MUTATE anchors there
@@ -638,7 +837,7 @@ struct Surface {
 		}
 		else {
 			// Neighbours differ: 7 and 24 have no common divisor.
-			setValue(P_SCENE, static_cast<float>((s * 7 + 2) % SC_COUNT));
+			setValue(P_SCENE, static_cast<float>((s * 7 + 2) % kDrawnScenes));  // (lot 12) not IMAGE, which may have no picture
 			setValue(P_VARIANT, static_cast<float>((s / 3) % 4));
 		}
 		guide.say("RACK %s: %s", session::sceneTag(s), kVisualNames[clampi(set.step(P_SCENE), 0, SC_COUNT - 1)]);
@@ -687,12 +886,18 @@ struct Surface {
 		int a;
 		if (genBar.land(tick, k, a))  // (lot 0812C, gestes, E4)
 			genBarLand(k, a);
+		picTick(tick);
 	}
 	void setRunning(bool run) {
 		if (run != running) {
 			sceneChain.start(sceneNow);
 			chainOrigin = -1;
 			barsSince = 0;
+			if (run) {  // (lot 12) from the picture chosen
+				picAt = picBase;
+				picWay = 1;
+				picFresh = true;
+			}
 		}
 		running = run;
 		if (!run && queued >= 0)
@@ -931,6 +1136,19 @@ struct Surface {
 			dropsSeen = an.drops;
 			if (set.on(P_DROPSCENE))
 				nextVisual(1, false);
+			if (picNext() == PN_DROP)
+				picStep();
+		}
+		const uint32_t kicks = link.on || link.noteOn ? link.hit.count : an.kick.count;  // (lot 12) what strikes the image
+		if (kicks != picKicks) {
+			picKicks = kicks;
+			if (picNext() == PN_KICK)
+				picStep();
+		}
+		if (an.snare.count != picSnares) {
+			picSnares = an.snare.count;
+			if (picNext() == PN_SNARE)
+				picStep();
 		}
 		return moved;
 	}
@@ -985,7 +1203,10 @@ struct Surface {
 
 	/// The scene `delta` after the one shown (AUTO SCENE, a drop, the arrows).
 	void nextVisual(int delta, bool say) {
-		const int was = set.step(P_SCENE), s = (was + delta + SC_COUNT) % SC_COUNT;
+		const int was = set.step(P_SCENE);
+		int s = (was + delta + SC_COUNT) % SC_COUNT;
+		if (!say && s == SC_IMAGE && shelf.count.load(std::memory_order_relaxed) == 0)  // (lot 12) by itself, only with a picture
+			s = (s + (delta < 0 ? -1 : 1) + SC_COUNT) % SC_COUNT;
 		if (say)
 			autoScene = -1;  // (corr3) the hand's
 		else {
@@ -1076,6 +1297,12 @@ struct Surface {
 		k.minor = minor;
 		for (int e = 0; e < EV_COUNT; e++)
 			k.ev[e] = evLevel[e];
+		const int base = static_cast<int>(std::lround(k.v[P_PIC]));  // (lot 12) MOD, or Rack, chose another
+		if (base != picBase) {
+			picBase = picAt = base;
+			picWay = 1;
+		}
+		k.picture = picShown();
 		k.energy = energy();
 		k.rackEnergy = rackE;
 		k.serial = ++lookSerial;
@@ -1164,10 +1391,137 @@ struct Surface {
 			for (int c = 0; c < cells; c++)
 				v[cellParam(row, r.pick(D_COUNT))] = range(0.25f, 0.4f + 0.6f * d.react);
 		}
+		genLoop(r, st);
 		for (int k = 0; k < P_COUNT; k++)
 			v[k] = clampParam(k, v[k]);
 		genStyle = st;
 		dirty = true;
+	}
+	/// (lot 12) GEN: the loop in the way of the style, and the pictures when there are some.
+	void genLoop(Rng& r, int st) {
+		const LoopStyle& l = loopStyle(st);
+		const StyleDef& d = styleDef(st);
+		float* v = set.v;
+		auto range = [&](float lo, float hi) { return lo + (hi - lo) * r.uni(); };
+		auto both = [&](float most) { return (r.uni() < 0.5f ? -1.f : 1.f) * most * range(0.35f, 1.f); };
+		for (int k = P_PICLOOP; k <= P_LCELL_END; k++)
+			v[k] = param(k).def;
+		const bool moves = r.uni() < l.often;
+		if (moves) {
+			v[P_FEEDBACK] = std::max(v[P_FEEDBACK], range(0.72f, 0.96f));  // a loop is seen when it lasts
+			if (r.uni() < 0.7f)
+				v[P_TRZOOM] = (r.uni() < 0.25f ? -1.f : 1.f) * l.zoom * range(0.35f, 1.f);
+			if (r.uni() < 0.5f)
+				v[P_TRTURN] = both(l.turn);
+			if (r.uni() < 0.4f)
+				v[r.uni() < 0.5f ? P_LPX : P_LPY] = both(l.slide);
+			if (r.uni() < 0.6f)
+				v[P_LPHUE] = both(l.hue);
+			if (r.uni() < 0.5f)
+				v[P_LPWARP] = both(l.warp);
+			if (r.uni() < 0.7f)
+				v[P_LPSHARP] = l.sharp + range(-0.2f, 0.2f);
+			if (r.uni() < 0.5f)
+				v[P_LPSAT] = range(-0.08f, 0.25f);
+			v[P_LPMIX] = l.mix[r.pick(3) == 2 ? 1 : 0];
+			v[P_LPEDGE] = r.uni() < 0.7f ? l.edge : static_cast<float>(r.pick(LE_COUNT));
+			if (r.uni() < 0.45f)
+				v[P_LPTIME] = l.echo;
+			if (r.uni() < 0.25f)
+				v[P_LPHOLD] = range(0.3f, 0.9f);
+			if (r.uni() < 0.35f) {
+				v[P_LPIN] = range(0.3f, 0.9f);
+				v[P_LPHOLD] = std::max(v[P_LPHOLD], range(0.2f, 0.7f));
+			}
+			if (v[P_LPMIX] == LM_ADD || v[P_LPMIX] == LM_SCREEN) {  // these two pile up: less of the scene, more edge
+				v[P_LPIN] = std::min(v[P_LPIN], range(0.25f, 0.45f));
+				v[P_LPSHARP] = std::max(v[P_LPSHARP], range(0.25f, 0.6f));
+			}
+			else if (v[P_LPHOLD] > 0.f)  // what lasts needs edges, or it ends as flat colours
+				v[P_LPSHARP] = std::max(v[P_LPSHARP], range(0.2f, 0.5f));
+			if (r.uni() < 0.15f)
+				v[P_LPSYM] = d.syms[r.pick(3)];
+			for (int n = 1 + r.pick(3); n > 0; n--)
+				v[loopCell(r.pick(kRoutes), r.pick(L_IMAGE))] = range(0.2f, 0.35f + 0.45f * d.react);
+		}
+		const int n = shelf.count.load(std::memory_order_relaxed);
+		if (n > 0 && r.uni() < 0.6f) {
+			v[P_PIC] = static_cast<float>(r.pick(n));
+			static const uint8_t next[] = {PN_HAND, PN_BARS4, PN_BARS2, PN_BAR, PN_BEATS2, PN_SNARE, PN_KICK, PN_BEAT};
+			v[P_PICNEXT] = next[r.pick(3 + static_cast<int>(5.f * d.react))];
+			v[P_PICORDER] = static_cast<float>(r.pick(PO_COUNT));
+			v[P_PICFADE] = range(0.f, 0.6f - 0.5f * d.react);
+			const int how = r.pick(5);
+			if (how < 2) {
+				v[P_SCENE] = SC_IMAGE;
+				if (moves) {  // it covers everything: the loop shows where it lets it
+					const bool key = r.uni() < 0.4f;
+					if (key)
+						v[P_LPMIX] = LM_KEY;
+					v[P_LPIN] = key ? range(0.75f, 1.f) : range(0.3f, 0.6f);
+					v[P_LPHOLD] = range(0.2f, 0.7f);
+					v[P_LPSHARP] = std::max(v[P_LPSHARP], range(0.2f, 0.5f));
+				}
+			}
+			if (how == 0 || how == 2)
+				v[P_PICLOOP] = range(0.35f, 0.9f);
+			if (how == 3)
+				v[P_PICTINT] = range(0.5f, 1.f);
+			if (how == 2 || how == 4)
+				v[P_PICWARP] = range(0.25f, 0.8f);
+			if (r.uni() < 0.5f)
+				v[P_PICPAL] = range(0.5f, 1.f);
+			if (v[P_PICLOOP] > 0.f)
+				v[loopCell(r.pick(kRoutes), L_IMAGE)] = range(0.2f, 0.7f);
+		}
+		picFresh = true;
+		// Two scenes at once, now and then: another of the style.
+		for (int k = P_SCENEB; k <= P_ABMOVE; k++)
+			v[k] = param(k).def;
+		if (r.uni() < 0.15f + 0.2f * d.react) {
+			const int b = d.scenes[r.pick(6)];
+			if (b != static_cast<int>(v[P_SCENE])) {
+				v[P_SCENEB] = static_cast<float>(b + 1);
+				v[P_VARIANTB] = static_cast<float>(r.pick(4));
+				v[P_ABHOW] = static_cast<float>(1 + r.pick(AH_COUNT - 1));
+				v[P_AB] = range(0.3f, 0.65f);
+				if (r.uni() < 0.4f) {
+					v[P_ABMOVE] = static_cast<float>(1 + r.pick(AM_COUNT - 1));
+					v[P_AB] = range(0.f, 0.35f);
+				}
+			}
+		}
+	}
+	/// (lot 12) MUTATE: two or three controls of the loop move, sometimes how it mixes, a cell of its matrix, the picture.
+	void mutateLoop(Rng& r) {
+		float* v = set.v;
+		static const int of[] = {P_TRTURN, P_LPX, P_LPY, P_LPWARP, P_LPHUE, P_LPSAT, P_LPSHARP};
+		for (int n = 1 + r.pick(3); n > 0; n--) {
+			const int id = of[r.pick(static_cast<int>(sizeof(of) / sizeof(of[0])))];
+			v[id] = clampParam(id, v[id] * 0.85f + 0.3f * (r.uni() * 2.f - 1.f));
+		}
+		if (r.uni() < 0.15f)
+			v[P_LPMIX] = static_cast<float>(r.pick(LM_COUNT));
+		if (r.uni() < 0.15f)
+			v[P_LPEDGE] = static_cast<float>(r.pick(LE_COUNT));
+		if (r.uni() < 0.35f) {
+			const int c = loopCell(r.pick(kRoutes), r.pick(picUsed() ? static_cast<int>(L_COUNT) : static_cast<int>(L_IMAGE)));
+			v[c] = v[c] > 0.f ? (r.uni() < 0.3f ? 0.f : clampParam(c, v[c] + 0.2f * (r.uni() * 2.f - 1.f))) : 0.2f + 0.4f * r.uni();
+		}
+		static const int doses[] = {P_PICLOOP, P_PICWARP, P_PICTINT, P_PICPAL};
+		for (int id : doses)
+			if (v[id] > 0.f)
+				v[id] = clampParam(id, v[id] + 0.25f * (r.uni() * 2.f - 1.f));
+		if (set.step(P_SCENEB) > 0) {
+			v[P_AB] = clampParam(P_AB, v[P_AB] + 0.3f * (r.uni() * 2.f - 1.f));
+			if (r.uni() < 0.25f)
+				v[P_VARIANTB] = static_cast<float>(r.pick(4));
+			if (r.uni() < 0.25f)
+				v[P_ABHOW] = static_cast<float>(r.pick(AH_COUNT));
+		}
+		const int n = shelf.count.load(std::memory_order_relaxed);
+		if (n > 1 && picUsed() && r.uni() < 0.35f)
+			picGo((picShown() + 1 + r.pick(n - 1)) % n);
 	}
 	/// (lot 0812F, scenes) The rack's GEN into pattern `s` that does not play
 	/// (Session, a scene held + Shift + New): a new image in style `st` drawn
@@ -1220,6 +1574,7 @@ struct Surface {
 			int c = P_CELL + r.pick(kRoutes * D_COUNT);
 			v[c] = v[c] > 0.f ? (r.uni() < 0.3f ? 0.f : clampParam(c, v[c] + 0.2f * (r.uni() * 2.f - 1.f))) : 0.3f + 0.4f * r.uni();
 		}
+		mutateLoop(r);
 		dirty = true;
 	}
 	void mutatePress() {
@@ -1280,7 +1635,9 @@ struct Surface {
 	/// tap's), of the palettes: the second row and back.
 	int sceneBehind(int col) const {
 		const int sc = clampi(set.step(P_SCENE), 0, SC_COUNT - 1);
-		return sc % kSceneCols == col ? (sc + kSceneCols) % SC_COUNT : col + kSceneCols;
+		if (sc % kSceneCols != col)
+			return col + kSceneCols;
+		return sc + kSceneCols < SC_COUNT ? sc + kSceneCols : col;  // (lot 12) twenty-five: IMAGE after KALEIDO
 	}
 	int paletteBehind(int col) const { return set.step(P_PALETTE) == col + 8 ? col : col + 8; }
 	static int routeOfRow(int row) { return row >= 0 && row < kRoutes ? kRoutes - 1 - row : -1; }
@@ -1343,13 +1700,21 @@ struct Surface {
 		int r = routeOfRow(row);
 		if (r < 0)
 			return;
+		if (picturePads()) {  // (lot 12)
+			picturePad(r * push::kPadCols + col);
+			return;
+		}
+		if (mixPads()) {
+			mixPad(r * push::kPadCols + col);
+			return;
+		}
 		if (shift) {
 			keepText("source");
 			setValue(P_SRC1 + r, static_cast<float>(col));
 			guide.say("ROW %d listens to %s", r + 1, kSourceNames[col]);
 			return;
 		}
-		cellHeld = r * D_COUNT + col;
+		cellHeld = r * D_COUNT + col + (loopPads() ? kCells : 0);
 		cellTurned = false;
 	}
 	void padUp(int row, int col) {
@@ -1358,21 +1723,21 @@ struct Surface {
 			return;
 		}
 		int r = routeOfRow(row);
-		if (r < 0 || cellHeld != r * D_COUNT + col)
+		if (r < 0 || cellHeld < 0 || cellHeld % kCells != r * D_COUNT + col)
 			return;
+		const int cell = cellHeld, id = idOfCell(cell);
 		cellHeld = -1;
 		if (cellTurned)
 			return;
-		int id = cellParam(r, col);
 		keepText("route");
 		if (set.v[id] > 0.f) {
-			cellMemory[r * D_COUNT + col] = set.v[id];
+			cellMemory[cell] = set.v[id];
 			setValue(id, 0.f);
-			guide.say("%.13s > %.13s off", kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)], kDestNames[col]);
+			guide.say("%.13s > %.13s off", kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)], destOfCell(cell));
 		}
 		else {
-			setValue(id, cellMemory[r * D_COUNT + col]);
-			guide.say("%.13s > %.13s %d%%", kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)], kDestNames[col],
+			setValue(id, cellMemory[cell]);
+			guide.say("%.13s > %.13s %d%%", kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)], destOfCell(cell),
 			          static_cast<int>(std::lround(set.v[id] * 100.f)));
 		}
 	}
@@ -1424,12 +1789,12 @@ struct Surface {
 					break;
 				}
 				if (cellHeld >= 0) {  // a cell held: any encoder = how much
-					int id = P_CELL + cellHeld;
+					int id = idOfCell(cellHeld);
 					if (!cellTurned)
 						keepText("route amount");
 					cellTurned = true;
 					turn(id, e.delta, shift);
-					guide.say("ROW %d > %s %d%%", cellHeld / D_COUNT + 1, kDestNames[cellHeld % D_COUNT], static_cast<int>(std::lround(set.v[id] * 100.f)));
+					guide.say("ROW %d > %s %d%%", cellHeld % kCells / D_COUNT + 1, destOfCell(cellHeld), static_cast<int>(std::lround(set.v[id] * 100.f)));
 					break;
 				}
 				if (devPage > 0 && devPage < DP_COUNT && kPageSlots[devPage][i] == X_AUTOSTORE) {
@@ -1486,6 +1851,10 @@ struct Surface {
 		valueText(id, set.v[id], buf, sizeof(buf));
 		if (id >= P_CELL && id < P_PALETTE)
 			guide.say("ROW %d > %s %s", (id - P_CELL) / D_COUNT + 1, kDestNames[(id - P_CELL) % D_COUNT], buf);
+		else if (id >= P_LCELL && id <= P_LCELL_END)
+			guide.say("ROW %d > %s %s", (id - P_LCELL) / L_COUNT + 1, kLoopDestLabels[(id - P_LCELL) % L_COUNT], buf);
+		else if (id == P_PIC)
+			guide.say("PICTURE %d OF %d", picShown() + 1, shelf.count.load(std::memory_order_relaxed));
 		else
 			guide.say("%s %s", param(id).shortName, buf);
 	}
@@ -1697,6 +2066,14 @@ struct Surface {
 	}
 	/// A control's value as the display writes it: "~" and the value it plays at while MOD moves it.
 	void valueShown(int id, char* out, size_t size) const {
+		if (id == P_PIC) {  // (lot 12) the one shown, of how many
+			const int n = shelf.count.load(std::memory_order_relaxed);
+			if (n > 0)
+				std::snprintf(out, size, "%d/%d", picShown() + 1, n);
+			else
+				std::snprintf(out, size, "none");
+			return;
+		}
 		float v = set.v[id];
 		bool modded = modOn && mod.modulated(modTable(), id, v);
 		char buf[24];
@@ -1722,6 +2099,8 @@ struct Surface {
 				keepGesture(e.gesture, e.a < P_COUNT ? param(e.a).shortName : "AUTO STORE");
 				if (e.a == kEditAutoStore)
 					autoStore = e.v > 0.5f;
+				else if (e.a == P_PIC)
+					picGo(clampi(static_cast<int>(std::lround(e.v)), 0, std::max(0, shelf.count.load(std::memory_order_relaxed) - 1)));
 				else
 					setValue(e.a, e.v);
 				break;
@@ -1767,11 +2146,15 @@ struct Surface {
 			keepText("scene");
 			nextVisual(a == PA_SCENE_NEXT ? 1 : -1, true);
 		}
+		else if (a == PA_PIC_OPEN)
+			openAsked.store(true, std::memory_order_release);
+		else if (a == PA_PIC_NEXT)
+			picturePad((picShown() + 1) % std::max(1, shelf.count.load(std::memory_order_relaxed)));
 	}
 	/// What the panel reads (about 30 times a second, the audio thread): no allocation.
 	void publishEditor() {
 		for (int id = 0; id < P_COUNT; id++)
-			editor.show(id, set.v[id]);
+			editor.show(id, id == P_PIC ? static_cast<float>(picShown()) : set.v[id]);
 		editor.show(kEditAutoStore, autoStore ? 1.f : 0.f);
 		editor.pushPage.store(devPage, std::memory_order_relaxed);
 		editor.pushElement.store(0, std::memory_order_relaxed);
@@ -1841,13 +2224,32 @@ struct Surface {
 			cv.setPad(kPaletteRow, c, shift ? paletteColor(paletteBehind(c)) : c == pl % 8 ? push::light(paletteColor(pl)) : push::dark(paletteColor(c)));
 			cv.setPad(kSymRow, c, c == set.step(P_SYM) ? PushColor::SkyLight : (c <= set.step(P_SYM) ? PushColor::SkyDark : PushColor::Off));
 		}
+		const bool pics = picturePads(), loop = loopPads();  // (lot 12)
+		const int count = shelf.count.load(std::memory_order_relaxed), shownPic = picShown();
 		for (int row = 0; row < kRoutes; row++) {
 			int r = routeOfRow(row);
+			if (mixPads()) {
+				for (int c = 0; c < push::kPadCols; c++) {
+					const int i = r * push::kPadCols + c;
+					cv.setPad(row, c, i == kOffPad ? PushColor::RedDark : i >= SC_COUNT ? PushColor::Off : set.step(P_SCENEB) == i + 1 ? (pulse > 0.5f ? PushColor::White : push::light(sceneColor(i)))
+					                  : push::dark(sceneColor(i)));
+				}
+				continue;
+			}
+			if (pics) {
+				for (int c = 0; c < push::kPadCols; c++) {
+					const int i = r * push::kPadCols + c;
+					const uint32_t rgb = shelf.rgb[i].load(std::memory_order_relaxed);  // 0: not read yet, or never
+					cv.setPad(row, c, i >= std::max(1, count) ? PushColor::Off : i == shownPic ? (pulse > 0.5f ? PushColor::White : rgb ? push::light(nearColor(rgb)) : PushColor::Grey)
+					                  : rgb ? push::dim(nearColor(rgb)) : PushColor::DarkGrey);
+				}
+				continue;
+			}
 			float src = clampf(sourceNow(k, clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)));
 			for (int c = 0; c < D_COUNT; c++) {
-				float a = set.cell(r, c);
-				PushColor col = a <= 0.f ? PushColor::Off : shade(destColor(c), 0.1f + a * (0.25f + 0.75f * src));
-				if (cellHeld == r * D_COUNT + c)
+				float a = loop ? set.loop(r, c) : set.cell(r, c);
+				PushColor col = a <= 0.f ? PushColor::Off : shade(loop ? loopDestColor(c) : destColor(c), 0.1f + a * (0.25f + 0.75f * src));
+				if (cellHeld == r * D_COUNT + c + (loop ? kCells : 0))
 					col = PushColor::White;
 				cv.setPad(row, c, col);
 			}
@@ -1967,6 +2369,14 @@ struct Surface {
 			std::snprintf(t, sizeof(t), "ROW %d: %s >", r + 1, kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)]);
 			cv.setBlock(0, 2, t);
 		}
+		if (devPage >= DP_LROW1 && devPage <= DP_LROW4) {  // (lot 12)
+			const int r = devPage - DP_LROW1;
+			char t[34];
+			std::snprintf(t, sizeof(t), "ROW %d: %s >", r + 1, kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)]);
+			cv.setBlock(0, 2, t);
+		}
+		if (devPage == DP_IMAGE && shelf.count.load(std::memory_order_relaxed) == 0)
+			cv.setBlock(0, 2, "DROP PNG OR JPG");
 	}
 	/// (lot 0712) CV IN: the four targets and their amounts; CV OUT: the two sources.
 	void renderMod(core::Canvas& cv) const {
@@ -1993,10 +2403,10 @@ struct Surface {
 			core::liveLearnLine(liveSet, cv);
 		if (cellHeld >= 0) {
 			char t[34];
-			int r = cellHeld / D_COUNT, d = cellHeld % D_COUNT;
-			std::snprintf(t, sizeof(t), "%s>%s", kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)], kDestNames[d]);
+			int r = cellHeld % kCells / D_COUNT;
+			std::snprintf(t, sizeof(t), "%s>%s", kSourceNames[clampi(set.step(P_SRC1 + r), 0, SRC_COUNT - 1)], destOfCell(cellHeld));
 			cv.setBlock(0, 2, t);
-			std::snprintf(t, sizeof(t), "turn = %d%%", static_cast<int>(std::lround(set.cell(r, d) * 100.f)));  // (corr3) 17 letters a block
+			std::snprintf(t, sizeof(t), "turn = %d%%", static_cast<int>(std::lround(set.v[idOfCell(cellHeld)] * 100.f)));  // (corr3) 17 letters a block
 			cv.setBlock(0, 3, t);
 		}
 		int hs = heldScene();
@@ -2047,6 +2457,18 @@ struct Surface {
 		else if (cvPage()) {  // (lot 0712)
 			l.setHint(devPage == DP_CVIN ? core::kModInHint : core::kCvOutHint);
 			l.setHint2("MOD held + turn = LFO route  Shift+MOD = CV IN");  // (lot 0812C, gestes, E5) it has no LFO page
+		}
+		else if (picturePads()) {  // (lot 12)
+			l.setHint("rows 1-4: the pictures, the lit one again = scene IMAGE");
+			l.setHint2("drop PNG or JPG files, or a folder, on the panel");
+		}
+		else if (mixPads()) {
+			l.setHint("rows 1-4: scene B, the lit one again = its variant");
+			l.setHint2("last pad: B off  A > B: the fade  AB Move: what moves it");
+		}
+		else if (loopPads()) {
+			l.setHint("rows 1-4: matrix of the LOOP: tap, hold+encoder");
+			l.setHint2("SHIFT+matrix: source of the row  New: MUTATE");
 		}
 		else {
 			l.setHint("row8 scene row7 events row6 palette row5 sym");

@@ -13,7 +13,7 @@ Plugin* pluginInstance = nullptr;
 
 #define MACHINES(X) \
 	X(PushCore) X(Session) X(Foret) X(Chant) X(Racine) X(Spore) X(Canopee) X(Pollen) X(Source) X(Orage) X(Rosee) \
-	X(Brume) X(Friche) X(Ecorce) X(Recolte) X(Sentier) X(Seve) X(Liane) X(Epine) X(Graine) X(Atelier) X(Lisiere) X(Luciole) \
+	X(Brume) X(Friche) X(Ecorce) X(Recolte) X(Sentier) X(Seve) X(Liane) X(Epine) X(Graine) X(Atelier) X(Lisiere) X(Confluence) X(Luciole) \
 	X(Turing) X(Chords) X(Keys) X(Steps) X(Chance) X(Grain) X(Keybed) X(Knobs)
 #define X(m) extern Model* model##m;
 MACHINES(X)

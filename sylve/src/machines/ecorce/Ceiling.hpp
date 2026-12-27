@@ -30,18 +30,37 @@
 
 namespace ecorce {
 
-/// The curve of the clipper: linear to 70 % of `ceil`, then a tanh up to it.
-inline float clipCurve(float x, float ceil) {
-	float a = std::fabs(x), k = 0.7f * ceil;
+/// A gain that glides and lands exactly on its target (its time: set()).
+struct Glide {
+	float now = 0.f, c = 0.001f;
+	bool started = false;
+	void set(float seconds, float sr) { c = 1.f - std::exp(-1.f / (seconds * sr)); }
+	float step(float target) {
+		if (!started) {
+			now = target;
+			started = true;
+		}
+		now += c * (target - now);
+		if (std::fabs(target - now) < 1e-6f * (1.f + std::fabs(target)))
+			now = target;
+		return now;
+	}
+};
+
+/// The curve of the clipper: linear to 70 % of `ceil` (or `knee`), then a tanh up to it.
+inline float clipCurve(float x, float ceil, float knee = 0.7f) {
+	float a = std::fabs(x), k = knee * ceil;
 	if (a <= k)
 		return x;
-	float w = 0.3f * ceil;
+	float w = (1.f - knee) * ceil;
 	float y = k + w * std::tanh((a - k) / w);
 	return x < 0.f ? -y : y;
 }
 
 struct Clipper4x {
-	static constexpr int kLatency = 38;  // samples (the round trip is 38.5)
+	static constexpr int kLatency = 38;  // samples (the round trip is 37.75: measured, tests/moteurs/ecorce_mesures.cpp, change)
+	bool whole = false;                  // (lot 10) one of its four times faster samples more: 38 all right (Finish.hpp)
+	float last[2] = {};
 	static constexpr int kDryMask = 63;
 	sfx::Halfband2x<8> first[2];
 	sfx::Halfband2x<4> second[2];
@@ -55,13 +74,14 @@ struct Clipper4x {
 			second[c].reset();
 			for (float& v : dry[c])
 				v = 0.f;
+			last[c] = 0.f;
 		}
 		pos = 0;
 		running = false;
 	}
 	/// One stereo sample: `wet` 0 = the delay only, 1 = clipped; `drive` the
 	/// gain into the curve, `ceil` its ceiling (volts).
-	void process(float wet, float drive, float ceil, float& l, float& r) {
+	void process(float wet, float drive, float ceil, float& l, float& r, float knee = 0.7f) {
 		pos = (pos + 1) & kDryMask;
 		dry[0][pos] = l;
 		dry[1][pos] = r;
@@ -86,8 +106,13 @@ struct Clipper4x {
 			first[c].up(io[c] * drive, a, b);
 			second[c].up(a, a0, a1);
 			second[c].up(b, b0, b1);
-			float da = second[c].down(clipCurve(a0, ceil), clipCurve(a1, ceil));
-			float db = second[c].down(clipCurve(b0, ceil), clipCurve(b1, ceil));
+			if (whole) {
+				const float next = b1;
+				b1 = b0, b0 = a1, a1 = a0, a0 = last[c];
+				last[c] = next;
+			}
+			float da = second[c].down(clipCurve(a0, ceil, knee), clipCurve(a1, ceil, knee));
+			float db = second[c].down(clipCurve(b0, ceil, knee), clipCurve(b1, ceil, knee));
 			io[c] = first[c].down(da, db);
 		}
 		l = d0 + wet * (io[0] - d0);

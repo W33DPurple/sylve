@@ -11,7 +11,7 @@ Everything in this guide can be done with the mouse and the keyboard, with no co
 | Top | PLAY, tempo (drag it, turn the wheel over it, or TAP), CLICK, the session menu, ARRANGEMENT, SÈVE, LINKS, MACHINE / WHOLE RACK, ● REC, FEEDBACK, the sound card, the CPU |
 | Left | One card per machine: click = show it; M = mute, S = solo; the dot = record this machine apart; right click = everything else. At the bottom, **+ Add a machine** |
 | Middle | The panel of the machine shown. The bar above it is the same for all: its help, its sound, GEN, MUTATE, UNDO, the pages of its tab, CLOSE UP |
-| Bottom | MIXER, SOUNDS, XL AND MACROS, RECORDING, SETTINGS, KEYBOARD, NOTES |
+| Bottom | MIXER, NOTES, SOUNDS, XL AND MACROS, MIDI, RECORDING, SETTINGS, KEYBOARD |
 | Last line | What Sylve has just done, or why it did not |
 
 No sound? SETTINGS, first line: choose the sound card. Nothing has to be wired. Rest the mouse on a button: it says what it does. The session menu holds five short hints, **Show me around**.
@@ -110,6 +110,27 @@ While the music plays, GEN waits for the next bar. It never writes the same thin
 ## Playing notes by hand
 
 The **KEYBOARD** tab, at the bottom, puts the notes of the machine shown under the letters of the computer, always in the scale. Shift plays harder, the left and right arrows change the octave, and **RECORD WHAT I PLAY** writes it into the pattern. A MIDI keyboard you plug in plays the machine shown, every key its own note, in the scale or not; **IN KEY**, in the same tab, brings every key to the nearest note of the scale (FORÊT, ÉPINE and RÉCOLTE: one key a pad, from C2 up; BRUME and FRICHE: from C3).
+
+## The knobs of any MIDI controller
+
+The **MIDI** tab, at the bottom. Plug the controller in, click **LEARN**, turn a setting with the mouse or on the Push, then move a knob, a fader or a button: it is learnt. The other way round works too: the knob first, then the setting. Go on with the next one; LEARN again, or Esc, to finish.
+
+| What it can take | Where to turn it while LEARN is lit |
+| --- | --- |
+| Any setting of a machine | Its panel, or the Push |
+| Level, pan, mute, solo, sends, returns, master | The MIXER tab |
+| A macro, the tempo | XL AND MACROS, the tempo at the top |
+| Play, record, the next or the previous scene of the rack | The four buttons of the MIDI tab, then a button of the controller |
+
+- **No jump.** The setting leaves from where it is and has its whole travel. A button goes to the next place of a list, or on and off.
+- **Endless encoders** and buttons are recognised by what they send. If one is not, right click on it in the list: say what it is.
+- **For every session.** A control learnt on RACINE turns the RACINE of the session that is open; "not here" says that it has none.
+- A keyboard keeps playing its notes and its pedal: only its knobs and faders are learnt. The controller must send CC messages; a pad that sends notes plays, and is not learnt.
+- The Launch Control XL has its own tab, XL AND MACROS.
+
+## The song to a file
+
+**Export**, in the ARRANGEMENT (A) or in the session menu, writes a WAV faster than it plays: all of the song with its tail, the zone you chose, or a **loop** cut to the bar, to the sample. The master alone, or a file for each machine too (taken before the mixer, as with REC). What you played can be written the same way, without putting it into the song. The files go where REC puts them, in the format of the RECORDING tab. There is no sound meanwhile and the window waits: leave the Push alone. Esc cancels and leaves no file. With Ableton Link or a MIDI clock, switch it off first.
 
 ## What only the Push does
 

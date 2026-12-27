@@ -29,6 +29,8 @@
 #include "Params.hpp"
 #include "../studiofx/Common.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -119,6 +121,13 @@ struct Loudness {
 	uint32_t binCount[kBins] = {};
 	double binEnergy[kBins] = {};
 	uint32_t blocks = 0;
+	// (lot 10) The momentary moves by 10 ms (by 100 ms, a hit of 400 ms read up to 0.45 dB too low: EBU Tech 3341, signals
+	// 13 and 14); the short term of every 100 ms counted for the loudness range (EBU Tech 3342).
+	static constexpr int kFine = 40;
+	double fine[kFine] = {}, fineSum = 0.0;
+	int fineLength = 480, fineFill = 0, fineHead = 0;
+	uint32_t shortCount[kBins] = {};
+	float range_ = 0.f;
 
 	void setSampleRate(float sr) {
 		for (KWeighting& w : k)
@@ -126,6 +135,8 @@ struct Loudness {
 		subLength = static_cast<int>(std::lround(0.1 * sr));
 		if (subLength < 1)
 			subLength = 1;
+		fineLength = std::max(1, static_cast<int>(std::lround(0.01 * sr)));
+		binPower(0);  // its table, made here and not while it plays
 		reset();
 	}
 	/// Everything back to nothing (the filters too).
@@ -137,6 +148,9 @@ struct Loudness {
 		for (double& s : sub)
 			s = 0.0;
 		subHead = subCount = 0;
+		std::fill(fine, fine + kFine, 0.0);
+		fineSum = 0.0;
+		fineFill = fineHead = 0;
 		momentary_ = shortTerm_ = kNoLoudness;
 		resetIntegrated();
 	}
@@ -148,6 +162,9 @@ struct Loudness {
 		for (double& s : sub)
 			s = 0.0;
 		subHead = subCount = 0;
+		std::fill(fine, fine + kFine, 0.0);
+		fineSum = 0.0;
+		fineFill = fineHead = 0;
 		momentary_ = shortTerm_ = kNoLoudness;
 	}
 	/// The integrated loudness starts again (momentary and short term go on).
@@ -158,13 +175,27 @@ struct Loudness {
 			e = 0.0;
 		blocks = 0;
 		integrated_ = kNoLoudness;
+		std::fill(shortCount, shortCount + kBins, 0u);
+		range_ = 0.f;
 	}
 
 	/// One stereo sample, in volts.
 	void process(float left, float right) {
 		double l = k[0].process(static_cast<double>(left) / kFullScaleVolts);
 		double r = k[1].process(static_cast<double>(right) / kFullScaleVolts);
-		subSum += l * l + r * r;
+		const double both = l * l + r * r;
+		fineSum += both;
+		if (++fineFill >= fineLength) {
+			fine[fineHead] = fineSum / fineLength;
+			fineHead = (fineHead + 1) % kFine;
+			fineFill = 0;
+			fineSum = 0.0;
+			double e = 0.0;
+			for (double f : fine)
+				e += f;
+			momentary_ = loudnessOf(e / kFine);
+		}
+		subSum += both;
 		if (++subFill < subLength)
 			return;
 		// A sub-block of 100 ms: its mean square.
@@ -174,10 +205,51 @@ struct Loudness {
 			subCount++;
 		subFill = 0;
 		subSum = 0.0;
-		momentary_ = loudnessOf(meanOf(4));
 		shortTerm_ = loudnessOf(meanOf(subCount < kSubBlocks ? subCount : kSubBlocks));
 		if (subCount >= 4)
 			gate(meanOf(4));
+		if (subCount >= kSubBlocks && shortTerm_ > kLowest) {
+			shortCount[std::min(kBins - 1, static_cast<int>((shortTerm_ - kLowest) * 10.f))]++;
+			if (subHead % 10 == 0)
+				spread();
+		}
+	}
+	/// (lot 10) The loudness range, LU (EBU Tech 3342): the short terms over -70 LUFS, those over their mean - 20 LU
+	/// kept, from the 10th to the 95th hundredth of them.
+	void spread() {
+		double e = 0.0;
+		uint32_t count = 0;
+		for (int b = 0; b < kBins; b++) {
+			if (!shortCount[b])
+				continue;
+			e += shortCount[b] * binPower(b);
+			count += shortCount[b];
+		}
+		if (!count)
+			return;
+		const float relative = loudnessOf(e / count) - 20.f;
+		const int from = std::max(0, static_cast<int>(std::ceil((relative - kLowest) * 10.f)));
+		count = 0;
+		for (int b = from; b < kBins; b++)
+			count += shortCount[b];
+		auto at = [&](double part) {
+			uint32_t want = static_cast<uint32_t>(std::lround(part * (count - 1))) + 1, seen = 0;
+			for (int b = from; b < kBins; b++)
+				if ((seen += shortCount[b]) >= want)
+					return b;
+			return kBins - 1;
+		};
+		range_ = count ? 0.1f * static_cast<float>(at(0.95) - at(0.10)) : 0.f;
+	}
+	/// The mean square of the middle of a bin.
+	static double binPower(int b) {
+		static const auto kTable = [] {
+			std::array<double, kBins> t{};
+			for (int i = 0; i < kBins; i++)
+				t[static_cast<size_t>(i)] = std::pow(10.0, 0.1 * (-70.0 + 0.1 * (i + 0.5) + 0.691));
+			return t;
+		}();
+		return kTable[static_cast<size_t>(b)];
 	}
 	/// Mean square of the last `n` sub-blocks (fewer while there are not as many).
 	double meanOf(int n) const {
@@ -221,6 +293,7 @@ struct Loudness {
 	float momentary() const { return momentary_; }
 	float shortTerm() const { return shortTerm_; }
 	float integrated() const { return integrated_; }
+	float range() const { return range_; }
 };
 
 /// The approached true peak of a stereo signal (four times oversampled), in
@@ -230,6 +303,8 @@ struct TruePeak {
 	sfx::Halfband2x<8> first[2];
 	sfx::Halfband2x<4> second[2];
 	float held = 0.f, heldFor = 0.f, most = 0.f, sampleTime = 1.f / 48000.f;
+	float last[30] = {}, lastNow = 0.f, lastFor = 0.f;  // (lot 10) the most of each of the last thirty tenths of a second (PSR)
+	int lastAt = 0;
 
 	void setSampleRate(float sr) {
 		sampleTime = 1.f / sr;
@@ -241,6 +316,8 @@ struct TruePeak {
 	}
 	void reset() {
 		held = heldFor = most = 0.f;
+		std::fill(last, last + 30, 0.f);
+		lastNow = lastFor = 0.f;
 	}
 	/// One stereo sample, in volts; the peak of the four values in between, in volts.
 	float process(float left, float right) {
@@ -259,11 +336,36 @@ struct TruePeak {
 		}
 		if (peak > most)
 			most = peak;
+		lastNow = std::fmax(lastNow, peak);
+		lastFor += sampleTime;
+		if (lastFor >= 0.1f) {
+			last[lastAt] = lastNow;
+			lastAt = (lastAt + 1) % 30;
+			lastNow = lastFor = 0.f;
+		}
 		return peak;
 	}
+	/// (lot 10) The most of the last 3 s, dBTP.
+	float recentDb() const { return dbtp(std::max(lastNow, *std::max_element(last, last + 30))); }
 	static float dbtp(float volts) { return volts > 1e-6f ? 20.f * std::log10(volts / kFullScaleVolts) : kNoLoudness; }
 	float heldDb() const { return dbtp(held); }
 	float mostDb() const { return dbtp(most); }
 };
+
+/// (lot 10) What a place that plays every piece at the same loudness does to the level of one, dB, from its integrated
+/// loudness and its true peak. Read in December 2026, they change:
+///   song -14   Spotify: -14 LUFS, down or up, up only as far as leaves 1 dB under full scale
+///              (support.spotify.com/artists/article/loudness-normalization; it asks for -1 dBTP, -2 dBTP louder than -14);
+///   clip -14   YouTube: near -14 LUFS, down only (no figure of its own published; as measured by productionadvice.co.uk
+///              and masteringthemix.com);
+///   song -16   Apple Music, Sound Check: near -16 LUFS, down or up (no figure of its own published; as measured by
+///              meterplugs.com and production-expert.com). Up: taken as stopping at -1 dBTP too.
+enum Played { PL_SONG14, PL_CLIP14, PL_SONG16 };
+inline float playedAt(Played where, float lufs, float dbtp) {
+	const float by = (where == PL_SONG16 ? -16.f : -14.f) - lufs;
+	if (by <= 0.f)
+		return by;
+	return where == PL_CLIP14 ? 0.f : std::max(0.f, std::min(by, -1.f - dbtp));
+}
 
 }  // namespace ecorce

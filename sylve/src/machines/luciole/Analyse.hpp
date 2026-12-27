@@ -430,6 +430,7 @@ struct Look {
 	float link = 0.f, note = 0.f, strike = 0.f;
 	uint32_t linkHits = 0;
 	bool noteOn = false, linkOn = false;
+	int picture = 0;  // (lot 12) the one that plays, 0.. (the hand's, or as NextOn goes)
 };
 
 /// The signal for the image (the spectrum, the beam of SCOPE), left and right:

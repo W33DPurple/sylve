@@ -108,6 +108,7 @@ struct Host {
 	bool firstRun = false;
 	std::string before;   // the version that wrote sylve.json, "" = 1.0
 	bool door = false;  // Porte.hpp
+	bool obs = false;   // Obs.hpp
 	double raiseAt = 0.0;  // after an import: the faders left at zero in Rack go up, once the channels are known
 	void raise();
 	float fps = 40.f, uiScale = 1.f;

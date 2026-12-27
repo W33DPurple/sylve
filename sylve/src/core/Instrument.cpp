@@ -2,6 +2,7 @@
 #include "Instrument.hpp"
 #include <thread>
 #ifdef PUSHRACK_APP
+#include "AppTouch.hpp"
 #include "HarmonyLink.hpp"
 #endif
 #include "JeuRack.hpp"  // (2026-11-17, SONS3 jeu) "pushFeel"
@@ -1037,6 +1038,10 @@ void Instrument::process(const ProcessArgs& args) {
 		feelSet.onEvent(e, shift_);  // (2026-11-17, SONS3 jeu) New / Shift + New / Delete + New: the feel too
 		if (e.type == push::PushEvent::Type::Button && e.button == push::Button::Duplicate)
 			dupHeld_ = e.down;
+#ifdef PUSHRACK_APP
+		if (e.type == push::PushEvent::Type::Encoder && e.delta != 0)  // (courbes)
+			appTouched(static_cast<int>(e.encoder));
+#endif
 		// (corrmod) A LEARN open on a page of the rack: it learns, or says it does not;
 		// the lanes record the settings of MOD's pages; a source armed; the finger.
 		if ((modPages_.open() || sharedFxPage_.open()) && learnOnPage(e))
@@ -1645,6 +1650,9 @@ void Instrument::process(const ProcessArgs& args) {
 	xlfree::step(id, xlfree::bus(), xlFree_, [this](int kind, int target, float v) {
 		freezeThaw(core::FZW_KNOB);  // (freeze) the XL turned it
 		tempOpen();  // (corrmod)
+#ifdef PUSHRACK_APP
+		appPost(kind == xlfree::K_PARAM ? core::MK_PARAM : core::MK_AUTO, target);  // (courbes)
+#endif
 		if (kind == xlfree::K_PARAM)
 			setParamNorm(target, v);
 		else
@@ -3558,6 +3566,49 @@ bool Instrument::xlUndoEvent(const push::PushEvent& e, bool lanesOurs) {
 	return true;
 }
 
+#ifdef PUSHRACK_APP
+// --- (courbes) the settings as the arrangement and the MIDI controllers see them (app/engine/Setting.hpp)
+float Instrument::appRead(int kind, int target) {
+	if (kind == core::MK_PARAM)
+		return appParam(target) ? macroRead(kind, target) : -1.f;
+	if (isRefTarget(target)) {
+		const core::ModTarget* r = refOf(target);
+		float v = 0.f;
+		if (!r || !refGet(r->ref, v))
+			return -1.f;
+	}
+	return target >= 0 ? macroRead(kind, target) : -1.f;
+}
+void Instrument::appWrite(int kind, int target, float v) {
+	const float now = appRead(kind, target);
+	if (now < 0.f || !std::isfinite(v))
+		return;
+	v = math::clamp(v, 0.f, 1.f);
+	const int places = kind == core::MK_PARAM ? 0 : targetSteps(target);
+	if (kind == core::MK_PARAM ? params[target].getValue() == paramAt(target, v) : places > 0 ? std::lround(now * places) == std::lround(v * places) : std::fabs(now - v) < 1e-6f)
+		return;  // it is there
+	freezeThaw(core::FZW_KNOB);
+	if (kind == core::MK_PARAM)
+		setParamNorm(target, v);
+	else
+		targetWrite(target, v);
+}
+void Instrument::appPost(int kind, int target) {
+	appcore::Touch t;
+	t.module = id, t.key = target, t.how = static_cast<uint8_t>(appKind(kind, target));
+	if (!appLanePlays(target))  // its lane moved it until now: that is no value of its own
+		t.was = kind == core::MK_PARAM ? paramNorm(target) : targetRead(target);
+	appcore::Touched::get().post(t);
+}
+void Instrument::appTouched(int enc) {
+	if (enc < 0 || enc >= push::kEncoders || browse_.open || namePage_.open)
+		return;
+	const int t = hereTarget(enc);
+	if (t >= 0)
+		appPost(devicePage_ > 0 && !modPages_.open() ? core::MK_PARAM : core::MK_AUTO, t);
+}
+#endif
+
 void Instrument::xlStep() {
 	int e = xlEntry.load(std::memory_order_relaxed);
 	if (e == -2) {
@@ -3584,6 +3635,7 @@ void Instrument::xlStep() {
 			if (t >= 0) {
 				freezeThaw(core::FZW_KNOB);  // (freeze) the XL turned it
 #ifdef PUSHRACK_APP
+				appPost(param ? core::MK_PARAM : core::MK_AUTO, t);  // (courbes)
 				core::AllScenesMachine* all = core::AllScenes::lit() ? dynamic_cast<core::AllScenesMachine*>(this) : nullptr;
 				if (all)  // (app, all scenes) its Undo is the machine's: every scene at once
 					all->allKeep(8000 + k, xlplay::label(e, k)), all->allOpen();

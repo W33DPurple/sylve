@@ -28,11 +28,13 @@
 #include "buchla200/LoPassGate.hpp"
 #include "../racine/plonk/Plonk.hpp"  // one copy of the Plonk engine (racine/plonk)
 #include "Sources.hpp"  // (ULTIME) the other sources of a voice
+#include "Dew.hpp"  // (lot14) the second drops, gates and bodies, the place of a strike
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
 
 namespace rosee {
 
@@ -332,8 +334,17 @@ struct Strike {
 	float quiet = 0.f;  // seconds below the threshold
 	float gated = 0.f;  // (v1-rosee) what the gate gave this sample (before the drop and the grains)
 	int lpgMode = b292::MODE_COMBO;
+	// (lot14) The second set (Dew.hpp): not run at its defaults.
+	dew::Drips drips;
+	dew::Glow glow;
+	dew::Bongo bongo;
+	dew::Vca vca;
+	dew::Spot spot;
+	int gateModel = dew::GM_292;
+	float gateAmt = 0.5f;
+	float dripSide = 0.f;  // what its drops give to the left and take from the right
 
-	void start(const Settings& s, uint32_t n, float sr, uint32_t seed) {
+	void start(const Settings& s, uint32_t n, float sr, uint32_t seed, const dew::Set& d = dew::Set()) {
 		// A slot taken back from a strike that was fading: its gate starts
 		// dark again (the charge of the old filter would be heard as a click).
 		gate.reset();
@@ -348,7 +359,19 @@ struct Strike {
 		quiet = 0.f;
 		level = 1.f;
 		lpgMode = s.lpg == LPG_BLOP ? b292::MODE_COMBO : (s.lpg == LPG_PLUCK ? b292::MODE_LOPASS : b292::MODE_GATE);
-		drop.start(s.hz, s.drop * s.vel, s.dsize, s.rise, sr);
+		drop.start(s.hz, d.drop == dew::DM_BUBBLE ? s.drop * s.vel : 0.f, s.dsize, s.rise, sr);
+		drips.start(d.drop, s.hz, s.drop * s.vel, s.dsize, s.rise, 1.f, sr, seed * 1103515245u + 12345u);
+		dripSide = 0.f;
+		gateModel = d.gate;
+		gateAmt = d.gateAmt;
+		if (gateModel == dew::GM_GLOW)
+			glow.reset();
+		else if (gateModel == dew::GM_BONGO) {
+			bongo.reset();
+			bongo.strike(s.strike * s.vel, gateAmt);
+		}
+		else if (gateModel == dew::GM_VCA)
+			vca.a = 0.f;
 		noise.start(s.noise, s.ntone, s.ndecay, sr, seed);
 		grains.start(s.hz, s.grains * s.vel * 0.6f, s.grate, s.gsize, s.gdecay, sr, seed * 2654435761u + 1u);
 	}
@@ -361,8 +384,9 @@ struct Strike {
 		fadeStep = 1.f / (0.003f * sr);
 	}
 
-	/// `osc`: the voice's complex oscillator this sample (units of 5 V).
-	float process(float osc, float sr, float dt) {
+	/// `osc`: the voice's complex oscillator this sample (units of 5 V); `heat`:
+	/// what the gates of the voice remember (GLOW).
+	float process(float osc, float sr, float dt, float heat = 0.f) {
 		float x = osc * set.osc;
 		x += noise.process();
 		x *= set.drive;
@@ -374,13 +398,35 @@ struct Strike {
 		fn.step(fire, hold, false, set.attack, set.decay, dt);
 		fire = false;
 		float control = static_cast<float>(fn.out) * 0.1f * set.strike * set.vel;
-		float y = gate.step(x, control, lpgMode, sr);
+		float y;
+		if (gateModel == dew::GM_292)
+			y = gate.step(x, control, lpgMode, sr);
+		else if (gateModel == dew::GM_GLOW) {
+			gate.vac = glow.step(control, heat, gateAmt, dt);
+			y = lpgMode == b292::MODE_GATE ? x * dew::lit(gate.vac) : gate.stepLit(x, gate.vac, lpgMode, sr);
+			y *= 1.f / (1.f + 0.6f * gateAmt);  // it stays open longer: no louder than the 292 for it
+		}
+		else if (gateModel == dew::GM_VCA) {
+			gate.vac = vca.step(control, dt, lpgMode != b292::MODE_GATE);
+			y = 1.25f * x * gate.vac;
+		}
+		else {
+			y = bongo.step(x, control, set.hz, gateAmt, sr, dt);
+			gate.vac = bongo.open;  // how far it is from closed, for the end of the strike
+		}
 		if (!std::isfinite(y)) {
 			gate.reset();
 			y = 0.f;
 		}
 		gated = y;
 		y += drop.process(dt, sr) + grains.process();
+		if (drips.on) {
+			dripSide = 0.f;
+			y += drips.process(dripSide);
+			dripSide *= fadeGain;
+		}
+		else
+			dripSide = 0.f;
 		if (fading) {
 			fadeGain -= fadeStep;
 			if (fadeGain <= 0.f) {
@@ -392,7 +438,7 @@ struct Strike {
 		// Rung out: the function is done, the gate is dark and nothing is heard.
 		float a = std::fabs(y);
 		level = a > level ? a : level * 0.999f;
-		if (fn.stage == b281::IDLE && !drop.on && !grains.on && !noise.on && level < 2e-4f && gate.vac < 0.1f) {
+		if (fn.stage == b281::IDLE && !drop.on && !drips.on && !grains.on && !noise.on && level < 2e-4f && gate.vac < 0.1f) {
 			quiet += dt;
 			if (quiet > 0.02f)
 				active = false;
@@ -617,12 +663,200 @@ struct Voice {
 		body.setSampleRate(sr);
 		src.setSampleRate(sr);
 		own.setSampleRate(sr);  // (lot2012 filtres3)
+		chimes.setSampleRate(sr);  // (lot14)
+		wideLine.setSampleRate(sr);
+		spotK = 1.f / (0.012f * sr);  // what moves of a place glides over 12 ms
 	}
 	/// (lot2012 filtres3) The voice (units of 5 V) onto the volts FILTER+'s cells
 	/// are made for, and their level back to the filter above's: kOwnOut puts
 	/// LADDER at cutoff 0.7, Reso 0.2 on the LP's level (build/tmp/rf.cpp).
 	static constexpr float kOwnIn = 5.f;
 	static constexpr float kOwnOut = 1.f / 5.f;
+	// --- (lot14) The second set of the voice (Dew.hpp) ---------------------------
+	/// Set by the surface: the models and Gate Amt are taken at the strike, the
+	/// width is heard live.
+	dew::Set dewSet;
+	dew::Chimes chimes;        // the tuned bodies
+	dew::Heat heat;            // what its gates remember
+	dew::Wide wideLine;        // the width of what has none
+	dew::Dice dewDice;         // its own dice: those of before draw as before
+	dew::Spot bodySpot;        // where the Plonk body stands (the newest strike's place)
+	dew::Spot bankSpot[dew::Chimes::kBanks];
+	/// The two sides are apart: process() leaves them in outL, outR (else both are
+	/// what it returns), and what a far strike gives the reverb in roomL, roomR.
+	bool wide = false;
+	float outL = 0.f, outR = 0.f, roomL = 0.f, roomR = 0.f;
+	float widthNow = 0.f, spotK = 0.002f, panAt = 0.f;
+	float strikePlace = 0.f, strikeFar = 0.f;  // the newest strike's (the panel)
+	float fIc1R = 0.f, fIc2R = 0.f;            // the right side of the filter above
+	/// The chimes against the six Plonk bodies at the same BODY: their peaks 2 dB lower, some
+	/// 6 dB more over time (they ring for seconds; tests/moteurs/rosee_lieux.cpp levels).
+	static constexpr float kChimesGain = 0.32f;
+
+	/// Each strike a little different: its strength, its tone, its length, a few cents.
+	void varyStrike(Settings& s) {
+		const float v = dewSet.vary;
+		s.semis += 0.14f * v * dewDice.middle();
+		s.hz = kFreqC4 * std::exp2(s.semis / 12.f);
+		s.vel = clampf(s.vel * (1.f - 0.55f * v * dewDice.uniform()), 0.f, 1.f);
+		s.timbre = clampf(s.timbre + 0.22f * v * dewDice.middle(), 0.f, 1.f);
+		s.decay *= std::exp2(1.1f * v * dewDice.middle());
+		s.dsize = clampf(s.dsize + 0.35f * v * dewDice.middle(), 0.f, 1.f);
+		s.ntone = clampf(s.ntone + 0.2f * v * dewDice.middle(), 0.f, 1.f);
+	}
+	/// A strike of the tuned bodies, with the voice's BODY controls.
+	void strikeChimes(const float* k, const Settings& s, float semis, float strength, const dew::Spot& spot) {
+		dew::Hit h;
+		h.model = clampi(dewSet.body, dew::BM_BOWL, dew::BM_COUNT - 1);
+		h.hz = kFreqC4 * std::exp2((semis + bodyTune) / 12.f);  // its note, not the one Vary moved
+		h.vel = s.vel * strength;
+		h.decay = clampf(k[V_BDECAY], 0.f, 1.f);
+		h.pos = clampf(k[V_BPOS], 0.f, 1.f);
+		h.tone = clampf(k[V_BTONE], 0.f, 1.f);
+		h.inharm = clampf(k[V_BINHARM], 0.f, 1.f);
+		h.hard = clampf(k[V_BHARD], 0.f, 1.f);
+		h.noise = clampf(k[V_BNOISE], 0.f, 1.f);
+		if (dewSet.vary > 0.f) {
+			h.pos = clampf(h.pos + 0.4f * dewSet.vary * dewDice.middle(), 0.f, 1.f);
+			h.hard = clampf(h.hard + 0.3f * dewSet.vary * dewDice.middle(), 0.f, 1.f);
+		}
+		if (!bodyLive && !chimes.on)
+			bodyGain = clampf(k[V_BODY], 0.f, 1.f);  // nothing rings: BODY at once, the first strike whole
+		const bool again = chimes.strike(h);
+		bankSpot[chimes.newest].as(spot, again);
+	}
+	/// Once a control block, `pan` the voice's own (-1 .. 1), `seconds` since the last one.
+	void dewBlock(float pan, float seconds) {
+		if (heat.h > 1e-4f)
+			heat.rest(seconds);
+		else
+			heat.h = 0.f;
+		panAt = pan;
+		dewPlaces();
+	}
+	/// Where each sound of the voice goes, and whether its two sides are apart.
+	void dewPlaces() {
+		const float pan = panAt;
+		bool want = dewSet.stereo() || widthNow > 1e-4f;
+		// A strike that stands aside keeps its place until it has rung out.
+		for (Strike& s : slot)
+			if (s.active) {
+				s.spot.aim(pan);
+				want = want || s.spot.aside();
+			}
+		if (bodyLive) {
+			bodySpot.aim(pan);
+			want = want || bodySpot.aside();
+		}
+		for (int i = 0; i < dew::Chimes::kBanks; i++)
+			if (chimes.bank[i].on) {
+				bankSpot[i].aim(pan);
+				want = want || bankSpot[i].aside();
+			}
+		if (!want)
+			widthNow = 0.f;
+		if (want && !wide) {  // the right side starts as the left one is: no click
+			fIc1R = fIc1;
+			fIc2R = fIc2;
+			if constexpr (std::is_trivially_copyable<housefx::PlusCell>::value)
+				if (own.needPlus()) {
+					own.fp.f[1] = own.fp.f[0];
+					own.fp.g[1] = own.fp.g[0];
+				}
+		}
+		wide = want;
+	}
+	/// The filter() above on two sides (its weights and its coefficients moved once).
+	void filter2(float& l, float& r) {
+		const float x = r;
+		l = filter(l);
+		const float v3 = x - fIc2R;
+		const float v1 = fA1 * fIc1R + fA2 * v3;
+		const float v2 = fIc2R + fA2 * fIc1R + fA3 * v3;
+		fIc1R = 2.f * v1 - fIc1R;
+		fIc2R = 2.f * v2 - fIc2R;
+		if (!std::isfinite(fIc1R) || !std::isfinite(fIc2R)) {
+			fIc1R = fIc2R = 0.f;
+			r = 0.f;
+			return;
+		}
+		r = fW[VF_OFF] * x + fComp * (fW[VF_LP] * v2 + fW[VF_BP] * v1 + fW[VF_HP] * (x - fK * v1 - v2));
+	}
+	/// filterModel() below on two sides.
+	void filterModel2(float& l, float& r) {
+		own.step(fModel);
+		float yl = l, yr = r;
+		if (own.needOwn()) {
+			if (own.ownFresh())
+				fIc1 = fIc2 = fIc1R = fIc2R = 0.f;
+			if (!filterIdle())
+				filter2(yl, yr);
+		}
+		if (ownSr != sampleRate) {
+			ownSr = sampleRate;
+			ownTop = std::log2(0.45f * sampleRate / 20.f);
+		}
+		const float oct = std::min(fCut * 9.2f + 0.5849625f, ownTop);
+		float pl = kOwnIn * l, pr = kOwnIn * r;
+		own.plus(pl, pr, oct, fRes, false);
+		own.blend(yl, yr, pl * kOwnOut, pr * kOwnOut);
+		l = yl;
+		r = yr;
+	}
+	/// The strikes and the bodies on two sides (`x`: the source, this sample). What it
+	/// returns is their middle.
+	float processWide(float x, float dt) {
+		widthNow += (dewSet.width - widthNow) * spotK;
+		float l = 0.f, r = 0.f, rl = 0.f, rr = 0.f, plain = 0.f, excite = 0.f;
+		// One sound at its place: `v` its middle, `d` its difference.
+		auto put = [&](dew::Spot& p, float v, float d) {
+			p.glide(spotK);
+			const float a = p.air(v), e = p.now.nigh * d;
+			l += p.now.l * (a + e);
+			r += p.now.r * (a - e);
+			rl += p.now.room * p.now.l * v;
+			rr += p.now.room * p.now.r * v;
+			return a;
+		};
+		const bool ext = srcNow == OS_EXT && oscLive;
+		for (Strike& s : slot)
+			if (s.active) {
+				float v = s.process(x, sampleRate, dt, heat.h);
+				if (ext) {
+					v -= s.gated * (1.f - extDry);
+					excite += s.gated * bodyExcite;
+				}
+				plain += put(s.spot, v, widthNow * s.dripSide);
+			}
+		if (bodyLive)
+			plain += put(bodySpot, bodyStep(excite), 0.f);
+		if (chimes.on) {
+			chimes.feeding = ext;
+			const float g = kChimesGain * bodyMixStep();
+			const bool lone = chimes.plain();
+			chimes.each(kChimesExcite * excite, [&](int i, float v, float d) {
+				const float a = put(bankSpot[i], g * v, g * 0.8f * widthNow * d);
+				if (lone)
+					plain += a;
+			});
+		}
+		if (widthNow > 1e-4f) {
+			const float d = 0.6f * widthNow * wideLine.process(plain);
+			l += d;
+			r -= d;
+		}
+		if (fModel != 0 || own.needPlus())
+			filterModel2(l, r);
+		else if (!filterIdle())
+			filter2(l, r);
+		outL = l;
+		outR = r;
+		roomL = rl;
+		roomR = rr;
+		return 0.5f * (l + r);
+	}
+	static constexpr float kChimesExcite = 1.7f;
+
 	/// The voice's filter, its model or the one it always had.
 	float filterModel(float y) {
 		own.step(fModel);
@@ -652,7 +886,7 @@ struct Voice {
 		return n;
 	}
 	bool active() const {
-		if (bodyLive)
+		if (bodyLive || chimes.on)
 			return true;
 		for (const Strike& s : slot)
 			if (s.active)
@@ -664,6 +898,9 @@ struct Voice {
 	/// strikes may ring on under it.
 	void strike(const float* k, const Event& e, float timbreOffset = 0.f) {
 		Settings s = settingsOf(k, e, timbreOffset);
+		dewDice.seed((serial + 1u) * 2654435761u ^ seed);
+		if (dewSet.vary > 0.f)  // (lot14)
+			varyStrike(s);
 		// (lot2012 rosee3) MONO + Glide: the new strike starts from the pitch the
 		// voice had (a strike still sounding) and slides there (glideTo() below).
 		const bool slideIn = mono && glideMs > 0.f && canLegato();
@@ -692,8 +929,13 @@ struct Voice {
 				free = 0;
 		}
 		seed = seed * 1664525u + 1013904223u;
-		slot[free].start(s, ++serial, sampleRate, seed);
+		slot[free].start(s, ++serial, sampleRate, seed, dewSet);
 		newest = free;
+		slot[free].spot.land(dewSet.scatter, dewSet.distance, dewDice, sampleRate);  // (lot14)
+		strikePlace = slot[free].spot.x;
+		strikeFar = slot[free].spot.away;
+		if (dewSet.gate == dew::GM_GLOW)
+			heat.strike(s.strike * s.vel);
 		bodyExcite = 0.f;
 		gliding = false;
 		gSemis = s.semis;
@@ -754,7 +996,11 @@ struct Voice {
 		}
 		// The body.
 		float bodyMix = clampf(k[V_BODY], 0.f, 1.f);
-		if (bodyMix > 0.f) {
+		if (bodyMix > 0.f && dewSet.body != dew::BM_PLONK) {  // (lot14) a tuned body
+			strikeChimes(k, s, e.semis, srcNow == OS_EXT && source == OS_EXT ? s.index : 1.f, slot[free].spot);
+		}
+		else if (bodyMix > 0.f) {
+			bodySpot.as(slot[free].spot, bodyLive);  // (lot14)
 			bodyPanel(k, bodyParams);
 			bodyIn.pitchCv = (s.semis + std::round(k[V_BTUNE])) / 12.f;
 			bodyIn.vel = 5.f * s.vel;
@@ -765,6 +1011,8 @@ struct Voice {
 			bodyLive = true;
 		}
 		bodyLevel = bodyMix;
+		if (wide || dewSet.stereo())  // (lot14) before its first sample
+			dewPlaces();
 		if (slideIn && slideFrom != s.semis) {
 			pitchTo(slideFrom);
 			glideTo(s.semis);
@@ -838,6 +1086,8 @@ struct Voice {
 			bodyIn.pitchCv = (semis + bodyTune) / 12.f;
 			body.heldCv = bodyIn.pitchCv;
 		}
+		if (chimes.on)  // (lot14)
+			chimes.glide(kFreqC4 * std::exp2((semis + bodyTune) / 12.f));
 	}
 	void glideStep() {
 		float next = gSemis + gStep;
@@ -880,11 +1130,41 @@ struct Voice {
 		float l = 0.f;
 		for (const Strike& s : slot)
 			if (s.active)
-				l += 1.f + (s.grains.on ? 1.5f : 0.f) + (s.drop.on ? 0.3f : 0.f);
-		return l + (bodyLive ? 1.f : 0.f);
+				l += 1.f + (s.grains.on ? 1.5f : 0.f) + (s.drop.on ? 0.3f : 0.f) + (s.drips.on ? 0.6f : 0.f);
+		return l + (bodyLive ? 1.f : 0.f) + 0.3f * static_cast<float>(chimes.ringing());
 	}
 	/// The controls moved (a block of the control rate): the live mix level.
 	void follow(const float* k) { bodyLevel = clampf(k[V_BODY], 0.f, 1.f); }
+
+	/// BODY as it plays, gliding (once a sample: by the Plonk body when it rings).
+	float bodyMixStep() {
+		if (!bodyLive)
+			bodyGain += (bodyLevel - bodyGain) * 0.002f;
+		return bodyGain;
+	}
+	/// One sample of the Plonk body, `excite` what EXT feeds it.
+	float bodyStep(float excite) {
+		bodyIn.trig = bodyTrig ? 10.f : 0.f;
+		bodyTrig = false;
+		body.process(bodyIn, bodyOut);
+		if (excite != 0.f && body.newest >= 0) {
+			// Into the partials of the newest strike of the body, as its own
+			// noise feeds them (Plonk's gn: a partial's share): heard from the
+			// next sample, tuned to the note.
+			plonk::Voice& bv = body.voices[body.newest];
+			if (bv.active && !bv.choking) {
+				float e = kExciteGain * excite;
+				for (int k = 0; k < bv.nModes; k++)
+					bv.zr[k] += e * bv.g[k] * bv.gn[k];
+			}
+		}
+		bodyGain += (bodyLevel - bodyGain) * 0.002f;
+		bool any = false;
+		for (const plonk::Voice& v : body.voices)
+			any = any || v.active;
+		bodyLive = any;
+		return 0.2f * bodyOut.out * bodyGain;
+	}
 
 	/// One sample, in units of 5 V.
 	float process() {
@@ -942,9 +1222,11 @@ struct Voice {
 				lastOsc = x;
 			}
 		}
+		if (wide)  // (lot14) its two sides apart; else all as before
+			return processWide(x, dt);
 		for (Strike& s : slot)
 			if (s.active)
-				y += s.process(x, sampleRate, dt);
+				y += s.process(x, sampleRate, dt, heat.h);
 		// (v1-rosee) EXT: the gates are fed at full; Osc sets what is heard of
 		// them, Excite what rings the body.
 		float excite = 0.f;
@@ -956,27 +1238,12 @@ struct Voice {
 			y -= g * (1.f - extDry);
 			excite = g * bodyExcite;
 		}
-		if (bodyLive) {
-			bodyIn.trig = bodyTrig ? 10.f : 0.f;
-			bodyTrig = false;
-			body.process(bodyIn, bodyOut);
-			if (excite != 0.f && body.newest >= 0) {
-				// Into the partials of the newest strike of the body, as its own
-				// noise feeds them (Plonk's gn: a partial's share): heard from the
-				// next sample, tuned to the note.
-				plonk::Voice& bv = body.voices[body.newest];
-				if (bv.active && !bv.choking) {
-					float e = kExciteGain * excite;
-					for (int k = 0; k < bv.nModes; k++)
-						bv.zr[k] += e * bv.g[k] * bv.gn[k];
-				}
-			}
-			bodyGain += (bodyLevel - bodyGain) * 0.002f;
-			y += 0.2f * bodyOut.out * bodyGain;
-			bool any = false;
-			for (const plonk::Voice& v : body.voices)
-				any = any || v.active;
-			bodyLive = any;
+		if (bodyLive)
+			y += bodyStep(excite);
+		if (chimes.on) {  // (lot14)
+			chimes.feeding = srcNow == OS_EXT && oscLive;
+			const float g = kChimesGain * bodyMixStep();
+			chimes.each(kChimesExcite * excite, [&](int, float v, float) { y += g * v; });
 		}
 		if (fModel != 0 || own.needPlus())
 			y = filterModel(y);  // (lot2012 filtres3) a MODEL (or leaving one)

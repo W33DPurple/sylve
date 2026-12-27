@@ -1,8 +1,12 @@
 #include <ctime>
 #include "Host.hpp"
+#include "Control.hpp"
 #include "Keys.hpp"
 #include "StaticPlugin.hpp"
 #include "Version.hpp"
+#include "../engine/Arrangement.hpp"
+#include "../engine/AudioTracks.hpp"
+#include "../engine/Export.hpp"
 #include "../../src/core/CernesGeom.hpp"
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/JsonFile.hpp"
@@ -37,8 +41,20 @@ void installTap() {
 }
 Host& get() { static Host* h = new Host; return *h; }
 std::string localAppData() {
+#ifdef _WIN32
 	const wchar_t* w = _wgetenv(L"LOCALAPPDATA");  // getenv speaks the code page of Windows: "Jérôme" is no path of Rack
 	return w ? string::UTF16toUTF8(w) : "";
+#else
+	// Where VCV Rack 2 keeps its own folder too (asset.cpp)
+	const char* home = std::getenv("HOME");
+	const std::string h = home ? home : "";
+#ifdef __APPLE__
+	return h.empty() ? "" : h + "/Library/Application Support";
+#else
+	const char* data = std::getenv("XDG_DATA_HOME");
+	return data && *data == '/' ? data : h.empty() ? "" : h + "/.local/share";
+#endif
+#endif
 }
 
 struct Known { const char* slug; const char* name; uint32_t color; const char* about; };
@@ -61,6 +77,7 @@ static const Known kKnown[] = {
 	{"Recolte", "RÉCOLTE", 0xE8C25A, "The loops"},
 	{"Atelier", "ATELIER", 0xC890E8, "Wavetable sound design"},
 	{"Lisiere", "LISIÈRE", 0xB4E070, "Four tracks of ATELIER sounds"},
+	{"Confluence", "CONFLUENCE", 0x5AA8F0, "Four decks: your music files, mixed with the session"},
 	{"Orage", "ORAGE", 0xB088F8, "Transitions, on the master"},
 	{"Ecorce", "ÉCORCE", 0xC8885A, "Master processing"},
 	{"Sentier", "SENTIER", 0xD8B482, "The song: scenes one after the other"},
@@ -392,7 +409,7 @@ void Host::keep() {
 		}
 		++it;
 	}
-	if (rec) selfRecord(now);
+	if (rec && !appeng::Export::get().on()) selfRecord(now);
 	if (!rewind) return;
 	std::vector<appeng::Rewind::Source> v;
 	if (core) v.push_back({core->id, "MASTER"});
@@ -739,6 +756,7 @@ void Host::open(const std::string& path) {
 	APP->patch->path = path, firstRun = false;
 	APP->patch->pushRecentPath(path);
 	keepRackPatches();
+	appeng::AudioTracks::get().place(APP->patch->path, recordings());  // its sounds are beside it
 	APP->history->setSaved();
 	sayMissing(*this, "Session “" + system::getStem(path) + "” opened");
 	refresh(), keepCopy();  // as it was, before anything is turned
@@ -753,6 +771,7 @@ void Host::openDialog() {
 	open(path);
 }
 static bool write(Host& h, const std::string& path) {
+	const bool sounds = appeng::AudioTracks::get().moveTo(path, appeng::Arrangement::get().song);  // what was recorded goes with it
 	try {
 		writeSession(path);
 	}
@@ -762,7 +781,8 @@ static bool write(Host& h, const std::string& path) {
 	APP->patch->path = path;
 	APP->patch->pushRecentPath(path);
 	APP->history->setSaved();
-	h.notice("Session “" + system::getStem(path) + "” saved");
+	if (!sounds) h.notice("Session saved, but a recording of its audio tracks could not be copied beside it (is the disk full?): it is still read where it was", true);
+	else h.notice("Session “" + system::getStem(path) + "” saved");
 	return true;
 }
 void Host::save() {
@@ -802,6 +822,7 @@ void Host::loadSettings() {
 	if (json_t* v = json_object_get(j, "recSelf")) recSelf = json_is_true(v);
 	if (json_t* v = json_object_get(j, "followPush")) followPush = json_is_true(v);
 	if (json_t* v = json_object_get(j, "door")) door = json_is_true(v);
+	if (json_t* v = json_object_get(j, "obs")) obs = json_is_true(v);
 	if (json_t* v = json_object_get(j, "helpOpen")) helpOpen = json_is_true(v);
 	if (json_t* v = json_object_get(j, "helpFrench")) helpFrench = json_is_true(v);
 	if (json_t* v = json_object_get(j, "closeUp")) closeUp = json_is_true(v);
@@ -816,8 +837,10 @@ void Host::loadSettings() {
 	if (json_t* v = json_object_get(j, "rewindMinutes")) rewind->minutes = math::clamp(int(json_integer_value(v)), 0, 15);
 	if (json_t* v = json_object_get(j, "rewindAll")) rewindAll = json_is_true(v);
 	if (json_t* v = json_object_get(j, "recBars")) recOpt.bars = json_integer_value(v);
+	if (json_t* v = json_object_get(j, "audioOffset")) appeng::AudioTracks::get().trim = math::clamp(int(json_integer_value(v)), -20000, 20000);
 	if (json_t* v = json_object_get(j, "midiKeyboard")) keys::midi = json_string_value(v);
 	if (json_t* v = json_object_get(j, "midiInKey")) keys::asPlayed = !json_is_true(v);
+	control::load(json_object_get(j, "controllers"));
 	if (json_t* v = json_object_get(j, "version")) before = json_string_value(v);
 	if (json_t* v = json_object_get(j, "audio"))
 		if (audio) audio->load(v);
@@ -831,6 +854,7 @@ void Host::saveSettings() {
 	json_object_set_new(j, "recSelf", json_boolean(recSelf));
 	json_object_set_new(j, "followPush", json_boolean(followPush));
 	json_object_set_new(j, "door", json_boolean(door));
+	json_object_set_new(j, "obs", json_boolean(obs));
 	json_object_set_new(j, "helpOpen", json_boolean(helpOpen));
 	json_object_set_new(j, "helpFrench", json_boolean(helpFrench));
 	json_object_set_new(j, "closeUp", json_boolean(closeUp));
@@ -845,8 +869,10 @@ void Host::saveSettings() {
 	json_object_set_new(j, "rewindMinutes", json_integer(rewind->minutes));
 	json_object_set_new(j, "rewindAll", json_boolean(rewindAll));
 	json_object_set_new(j, "recBars", json_integer(recOpt.bars));
+	json_object_set_new(j, "audioOffset", json_integer(appeng::AudioTracks::get().trim.load()));
 	json_object_set_new(j, "midiKeyboard", json_string(keys::midi.c_str()));
 	json_object_set_new(j, "midiInKey", json_boolean(!keys::asPlayed));
+	json_object_set_new(j, "controllers", control::save());
 	json_object_set_new(j, "version", json_string(SYLVE_VERSION));
 	if (audio) json_object_set_new(j, "audio", audio->save());
 	const std::string p = asset::user("sylve.json");

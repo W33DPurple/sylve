@@ -1,0 +1,122 @@
+# A MIDI controller learnt: a setting turned with the mouse, then a knob; a knob, then a setting; an endless encoder, a
+# button, PLAY. No jump, the whole travel, and nothing lost when it is written and read again.
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+clavier 1
+reel 2500
+attendu clavier Robot Keys
+choisir Racine
+attendre 300
+clic "FILTER"
+attendre 300
+
+dire a setting with the mouse, then a knob
+page 7
+attendre 200
+controles
+attendu controle 0
+clic "LEARN"
+attendre 300
+glisser "Cutoff" 0 30
+attendre 300
+controles
+midi B0 15 40
+midi B0 15 41
+midi B0 15 42
+midi B0 15 43
+reel 1300
+controles
+attendu controle 1 CC 21 > RACINE A Cutoff (Knob or fader)
+
+dire a knob first, then a setting
+midi B0 16 10
+midi B0 16 11
+midi B0 16 12
+attendre 200
+controles
+glisser "Reso" 0 -30
+reel 1300
+attendu controle 2 CC 22 > RACINE
+
+dire an endless encoder, told by what it sends
+glisser "Cutoff" 0 10
+attendre 200
+midi B0 17 01
+midi B0 17 01
+midi B0 17 01
+midi B0 17 7F
+midi B0 17 7F
+reel 1300
+attendu controle 3 CC 23 > RACINE
+attendu controle 3 Endless encoder (1 / 127)
+
+dire PLAY on a button
+clic "PLAY / STOP"
+attendre 100
+midi B0 29 7F
+midi B0 29 00
+reel 1300
+controles
+attendu controle 4 CC 41 > Play / stop (Button: 127, then 0)
+capture ../robot/25_controleur/page.png
+clic "LEARN"
+attendre 200
+
+dire no jump at the first move, then from end to end
+param Racine A_Cutoff 0.5
+valeur Racine A_Cutoff
+midi B0 15 60
+valeur Racine A_Cutoff
+midi B0 15 7F
+attendre 100
+attendu regle Racine A_Cutoff 0.97 1
+midi B0 15 40
+attendre 100
+attendu regle Racine A_Cutoff 0.45 0.55
+midi B0 15 00
+attendre 100
+attendu regle Racine A_Cutoff 0 0.03
+fois 30
+midi B0 17 01
+fin
+attendre 100
+attendu regle Racine A_Cutoff 0.25 0.35
+
+dire the button plays, then stops
+midi B0 29 7F
+midi B0 29 00
+attendre 300
+charge
+son
+midi B0 29 7F
+midi B0 29 00
+attendre 300
+
+dire written, read again: the same
+controle relire
+attendu controle 1 CC 21 > RACINE
+attendu controle 3 Endless encoder (1 / 127)
+midi B0 15 00
+midi B0 15 7F
+attendre 100
+attendu regle Racine A_Cutoff 0.97 1
+
+dire the notes and the pedal of a keyboard are what they were
+gen Racine ACID 3
+midi 90 30 64
+attendre 200
+son
+midi 80 30 00
+midi B0 40 7F
+midi B0 40 00
+midi B0 7B 00
+
+dire its cross forgets one; then all
+clic "x CC 22"
+attendre 200
+controles
+controle oublier
+attendu controle 0

@@ -8,7 +8,7 @@ Une page de grammaire, puis le tableau de ce qui change d'une machine à l'autre
 
 - Rien à câbler : Sylve relie elle-même chaque machine à Core, et Core à la carte son (SETTINGS, première ligne).
 - **Canaux fixes** sur un Core neuf : 1 FORÊT, 2 RACINE, 3 CANOPÉE, 4 CHANT, 5 ROSÉE, 6 BRUME, 7 ORAGE, 8 RÉCOLTE ; les autres prennent le canal d'une machine absente, sinon 9 à 16.
-- **21 machines** : FORÊT, RACINE, CANOPÉE, CHANT, ROSÉE, BRUME, ORAGE, RÉCOLTE, ÉCORCE, SPORE, FRICHE, POLLEN, SOURCE, SENTIER, SÈVE, LIANE, ÉPINE, GRAINE, ATELIER, LISIÈRE et **LUCIOLE** (l'image, sans son). SENTIER, SÈVE et LUCIOLE ne sonnent pas ; LIANE presque pas.
+- **22 machines** : FORÊT, RACINE, CANOPÉE, CHANT, ROSÉE, BRUME, ORAGE, RÉCOLTE, ÉCORCE, SPORE, FRICHE, POLLEN, SOURCE, SENTIER, SÈVE, LIANE, ÉPINE, GRAINE, ATELIER, LISIÈRE, **LUCIOLE** (l'image, sans son) et **CONFLUENCE** (la table de DJ). SENTIER, SÈVE et LUCIOLE ne sonnent pas ; LIANE presque pas.
 - ORAGE et ÉCORCE se placent seules sur le master. CHANT joue le synthé collé contre elle.
 - **DIRECT n** (prise de Core) sort le canal n avant tout : plus de fader, envois, ORAGE, ÉCORCE, CEILING ni enregistrement du set.
 

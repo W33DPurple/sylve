@@ -533,7 +533,9 @@ inline void openBright(float* kv) {
 /// sources (0.4, 0.5 %; Index, Timbre, the filter moved it under 2 %): an EQ of air on the
 /// climate's insert (a free slot), HIGH +15 dB from 6 kHz. A climate of another style
 /// takes off the one GEN put (marked); one the hand put stays.
-inline void airEq(Climate& c, int style) {
+/// (lot14) `open`: the gates of its voices are true amplifiers (genDew, VCA): +8 dB are enough
+/// (+15 put a quarter of the sound over 6 kHz, tests/moteurs/rosee_lieux.cpp bright).
+inline void airEq(Climate& c, int style, bool open = false) {
 	core::InsertState& ins = c.ins;
 	if ((ins.spare[2] & kGenAirA) && ins.fx == core::IFX_EQ)
 		ins.fx = core::IFX_NONE;
@@ -553,7 +555,7 @@ inline void airEq(Climate& c, int style) {
 	float* e = ins.p[core::IFX_EQ];
 	for (int i = 0; i < 5; i++)
 		e[i] = 0.5f;  // LOW, MID flat
-	e[5] = 1.f;       // HIGH +15 dB
+	e[5] = open ? 0.767f : 1.f;  // HIGH +15 dB (+8)
 	e[6] = 0.586f;    // from 6 kHz (core::insdyn::eqHighHz)
 }
 /// (corrfiltres, M1) A voice's filter MODEL (VX_MODEL): in place of the filter drawn, or on
@@ -573,6 +575,60 @@ inline void genVoiceFilter(VoiceX& x, const float* kv, uint32_t seed, int style)
 	x.model = 0.f;
 	if (d.chance(0.4f))
 		voiceFilterTake(x.model, x.cut, x.res, kv, style, d);
+}
+/// (lot14) What a climate is made of: two kinds of drop and two of body that its voices
+/// share, the first more often. Eight voices of one place, not eight samples of a catalogue.
+struct DewPalette {
+	int drop[2], body[2];
+	explicit DewPalette(uint32_t seed) {
+		core::genfilter::Dice d(seed ^ 0x50414C45u);
+		auto two = [&d](int* to, int count) {  // two different ones, never the first of the list
+			to[0] = 1 + d.below(count - 1);
+			to[1] = 1 + (to[0] + d.below(count - 2)) % (count - 1);
+		};
+		two(drop, dew::DM_COUNT);
+		two(body, dew::BM_COUNT);
+	}
+};
+/// (lot14) The kinds of drop, gate and body, and the place of the strikes (Dew.hpp), dice of
+/// their own: what was drawn before is drawn the same. No style here: every kind may come in
+/// every one. `place` false: the sound alone, the mix stays the hand's.
+inline void genDew(VoiceX& x, float* kv, uint32_t seed, const DewPalette& of, bool place = true) {
+	core::genfilter::Dice d(seed ^ 0x44455753u);
+	auto rest = [&x](int i) { x.dew[i] = kVxDefs[VX_DEW + i].def; };
+	for (int i : {DS_DROP, DS_GATE, DS_AMT, DS_BODY, DS_VARY})
+		rest(i);
+	const bool low = kv[V_OCTAVE] <= -1.f;  // a bass stays a point in the middle of its place
+	if (kv[V_DROP] <= 0.05f && !low && d.chance(0.16f))
+		kv[V_DROP] = d.range(0.3f, 0.6f);
+	if (kv[V_DROP] > 0.05f && d.chance(0.68f))
+		x.dew[DS_DROP] = static_cast<float>(of.drop[d.chance(0.65f) ? 0 : 1]);
+	const float gate = d.range(0.f, 1.f);
+	x.dew[DS_GATE] = static_cast<float>(gate < 0.3f ? dew::GM_GLOW : gate < 0.46f ? dew::GM_BONGO : dew::GM_292);
+	// OPEN on the 292 lets nearly nothing of an oscillator through (Dew.hpp, Vca): the
+	// climates that open their gates to be bright are heard with a gate that opens.
+	if (static_cast<int>(std::lround(kv[V_LPG])) == LPG_OPEN && kv[V_OSC] > 0.f && x.dew[DS_GATE] == static_cast<float>(dew::GM_292))
+		x.dew[DS_GATE] = static_cast<float>(dew::GM_VCA);
+	x.dew[DS_AMT] = d.range(0.2f, 0.85f);
+	if (kv[V_BODY] > 0.1f && d.chance(0.62f)) {
+		const int b = of.body[d.chance(0.65f) ? 0 : 1];
+		x.dew[DS_BODY] = static_cast<float>(b);
+		// A bowl, a bell, a gong ring for seconds: shorter where the strikes are close.
+		if (dew::kSpecs[b].seconds > 5.f)
+			kv[V_BDECAY] = clampf(kv[V_BDECAY], 0.15f, 0.62f - 0.3f * clampf(kv[V_DENSITY], 0.f, 1.f));
+	}
+	if (d.chance(0.8f))
+		x.dew[DS_VARY] = d.range(0.12f, 0.6f);
+	if (!place)
+		return;
+	for (int i : {DS_WIDTH, DS_SCATTER, DS_DISTANCE})
+		rest(i);
+	if (d.chance(0.75f))
+		x.dew[DS_WIDTH] = low ? d.range(0.05f, 0.2f) : d.range(0.2f, 0.8f);
+	if (d.chance(0.6f) && !low)
+		x.dew[DS_SCATTER] = d.range(0.15f, 0.7f);
+	if (d.chance(0.45f) && !low)
+		x.dew[DS_DISTANCE] = d.range(0.1f, 0.6f);
 }
 /// (lot 2512, machines) CELLS and PARROT in a GEN, dice of their own: two climates in five
 /// give one or two voices (never the first) to them, a parrot only at the right of a voice
@@ -631,12 +687,15 @@ inline void generateHeard(Climate& c, uint32_t seed, const Knobs& k, uint8_t kee
 	}
 	if (target == GT_NOTES)
 		return;
-	airEq(c, k.style);  // (corr melodie, M13)
+	airEq(c, k.style, k.draw);  // (corr melodie, M13)
+	const DewPalette of(seed);
 	for (int v = 0; v < kVoices; v++)
 		if (!((keep >> v) & 1u)) {
 			if (brightClimate(k.style))
 				openBright(c.v[v]);  // (corr melodie, M13) before hearVoice: an open gate needs no least strike
 			hearVoice(c.v[v], k.draw ? &c.vx[v] : nullptr);
+			if (k.draw)
+				genDew(c.vx[v], c.v[v], seed ^ (0x0D0E0B0Du + static_cast<uint32_t>(v) * 0x9E3779B1u), of);  // (lot14)
 			if (k.draw)
 				genVoiceFilter(c.vx[v], c.v[v], seed ^ (0x46494C00u + static_cast<uint32_t>(v) * 0x9E3779B1u), k.style);
 		}
@@ -689,12 +748,36 @@ struct VoiceState {
 	float soundDb = 0.f;  // (lot 0812B) the level of a starting point the hand gave (Climates.hpp soundTrimDb)
 	float fmodel = 0.f, fcut = 0.7f, fres = 0.2f;  // (corrfiltres, M1) its filter's MODEL, cutoff, resonance
 	float own[4] = {-1.f, -1.f, -1.f, -1.f};  // its source's own settings (kOwnMap; -1: the control plays)
+	float dew[DS_COUNT] = {0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.f};  // (lot14) VoiceX::dew
 };
 /// (corrfiltres, M1) MUTATE of the SOUND, or ALL: the voice's MODEL changes now and then.
 inline void mutateFilter(VoiceState& out, float amount, int kind, uint32_t seed, int style) {
 	core::genfilter::Dice d(seed ^ 0x46494C4Du);
 	if ((kind == MK_ALL || kind == MK_SOUND) && core::genfilter::mutates(d, out.fmodel >= 0.5f, kind == MK_ALL ? 0.6f * amount : amount))
 		voiceFilterTake(out.fmodel, out.fcut, out.fres, out.k, style, d);
+}
+/// (lot14) MUTATE of the SOUND, or ALL: now and then another drop, another gate, another body
+/// (those the voice makes heard), the amounts move. Where the strikes land stays the hand's.
+inline void mutateDew(VoiceState& out, float amount, int kind, uint32_t seed) {
+	if (kind != MK_ALL && kind != MK_SOUND)
+		return;
+	core::genfilter::Dice d(seed ^ 0x44455732u);
+	const float a = kind == MK_ALL ? 0.6f * amount : amount;
+	// Another place of the list, never the one it has.
+	auto other = [&](int i, int count) {
+		const int now = clampi(static_cast<int>(std::lround(out.dew[i])), 0, count - 1);
+		out.dew[i] = static_cast<float>((now + 1 + d.below(count - 1)) % count);
+	};
+	const bool drop = d.chance(0.45f * a), gate = d.chance(0.35f * a), body = d.chance(0.45f * a);
+	if (drop && out.k[V_DROP] > 0.05f)
+		other(DS_DROP, dew::DM_COUNT);
+	if (gate)
+		other(DS_GATE, dew::GM_COUNT);
+	if (body && out.k[V_BODY] > 0.1f)
+		other(DS_BODY, dew::BM_COUNT);
+	out.dew[DS_AMT] = clampf(out.dew[DS_AMT] + 0.3f * a * d.range(-1.f, 1.f), 0.f, 1.f);
+	if (out.dew[DS_VARY] > 0.f)
+		out.dew[DS_VARY] = clampf(out.dew[DS_VARY] + 0.2f * a * d.range(-1.f, 1.f), 0.05f, 1.f);
 }
 
 /// MUTATE: `out` = `anchor` varied `amount` (0..1) of kind `kind`, from `seed`.

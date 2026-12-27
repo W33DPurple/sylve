@@ -24,15 +24,19 @@ enum Visual {
 	// (lot mot5) after them: the numbers saved never move
 	SC_BULBE, SC_ATTRACT, SC_GROTTE, SC_CHAMPIS, SC_ETOILES, SC_SCOPE, SC_ENCRE, SC_SOUSBOIS,
 	SC_KALEIDO, SC_CHLADNI, SC_GRILLE, SC_CORAIL, SC_CELLULE, SC_DUNES, SC_MOIRE, SC_GLITCH,
+	SC_IMAGE,  // (lot 12) the pictures dropped on the panel (Pictures.hpp)
 	SC_COUNT
 };
-constexpr int kSceneCols = 8, kSceneBanks = SC_COUNT / kSceneCols;
+constexpr int kSceneCols = 8;
+/// (lot 12) The scenes drawn from the sound alone: the image of a rack scene is one of them, as before IMAGE.
+constexpr int kDrawnScenes = SC_IMAGE;
 constexpr const char* kVisualSteps =
     "MANDEL|JULIA|TUNNEL|MYCELIUM|LUCIOLES|SPECTRE|PLASMA|FOUGERE|BULBE|ATTRACT|GROTTE|CHAMPIS|ETOILES|SCOPE|ENCRE|SOUSBOIS|"
-    "KALEIDO|CHLADNI|GRILLE|CORAIL|CELLULE|DUNES|MOIRE|GLITCH";
+    "KALEIDO|CHLADNI|GRILLE|CORAIL|CELLULE|DUNES|MOIRE|GLITCH|IMAGE";
 constexpr const char* kVisualNames[SC_COUNT] = {"MANDEL",  "JULIA",   "TUNNEL", "MYCELIUM", "LUCIOLES", "SPECTRE", "PLASMA", "FOUGERE",
                                                 "BULBE",   "ATTRACT", "GROTTE", "CHAMPIS",  "ETOILES",  "SCOPE",   "ENCRE",  "SOUSBOIS",
-                                                "KALEIDO", "CHLADNI", "GRILLE", "CORAIL",   "CELLULE",  "DUNES",   "MOIRE",  "GLITCH"};
+                                                "KALEIDO", "CHLADNI", "GRILLE", "CORAIL",   "CELLULE",  "DUNES",   "MOIRE",  "GLITCH",
+                                                "IMAGE"};
 /// The scenes made of points and lines: their trail is TRAIL (MOUVMT), not FEEDBACK.
 inline bool pointScene(int s) { return s == SC_MYCEL || s == SC_LUCIOLE || s == SC_FOUGERE || s == SC_ATTRACT || s == SC_SCOPE; }
 
@@ -49,6 +53,10 @@ constexpr const char* kDestNames[D_COUNT] = {"ZOOM", "SPEED", "WARP", "HUE", "BR
 /// seven letters); kDestNames stays the key ("R1_ZOOM": old patches).
 constexpr const char* kDestLabels[D_COUNT] = {"Zoom", "Speed", "Warp", "Hue", "Bright", "Sym", "Feedbck", "Shake"};
 constexpr int kRoutes = 4;  // the rows of the matrix
+/// (lot 12) The same four rows over the loop and the pictures (+LOOP 3-6; the pads while a page of +LOOP is up).
+enum LoopDest { L_ZOOM, L_TURN, L_X, L_Y, L_HUE, L_WARP, L_IMAGE, L_IMGWARP, L_COUNT };
+constexpr const char* kLoopDestNames[L_COUNT] = {"ZOOM", "TURN", "X", "Y", "HUE", "WARP", "IMAGE", "IMGWARP"};
+constexpr const char* kLoopDestLabels[L_COUNT] = {"LpZoom", "LpTurn", "LpX", "LpY", "LpHue", "LpWarp", "ImgLoop", "ImgWarp"};
 
 /// The events of the pads (row 6): held, the pressure is their strength.
 enum Event { EV_FLASH, EV_INVERT, EV_FREEZE, EV_ZOOM, EV_STROBE, EV_SHAKE, EV_NOIR, EV_MIROIR, EV_COUNT };
@@ -84,6 +92,28 @@ enum RackScn { RS_OFF, RS_SCENE, RS_GEN };
 constexpr const char* kRackScnSteps = "OFF|SCENE|GEN";
 constexpr const char* kQualitySteps = "AUTO|FULL|HALF|LOW";
 constexpr const char* kScreenSteps = "OFF|WINDOW|SCREEN 2";
+// (lot 12) The pictures, then the loop.
+constexpr int kPictures = 32;  // at most: the four rows of pads of SCENE 2/2
+constexpr const char* kPictureSteps = "1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32";
+enum PicNext { PN_HAND, PN_HALF, PN_BEAT, PN_BEATS2, PN_BAR, PN_BARS2, PN_BARS4, PN_KICK, PN_SNARE, PN_DROP, PN_COUNT };
+constexpr const char* kPicNextSteps = "HAND|1/2 BEAT|BEAT|2 BEATS|BAR|2 BARS|4 BARS|KICK|SNARE|DROP";
+enum PicOrder { PO_NEXT, PO_RANDOM, PO_SWING, PO_COUNT };
+constexpr const char* kPicOrderSteps = "IN ORDER|RANDOM|SWING";
+enum LoopTime { LT_OFF, LT_QUARTER, LT_HALF, LT_BEAT, LT_BEATS2, LT_COUNT };
+constexpr const char* kLoopTimeSteps = "OFF|1/4 BEAT|1/2 BEAT|BEAT|2 BEATS";
+constexpr float kLoopBeats[LT_COUNT] = {0.f, 0.25f, 0.5f, 1.f, 2.f};
+enum LoopEdge { LE_STRETCH, LE_BLACK, LE_REPEAT, LE_MIRROR, LE_COUNT };
+constexpr const char* kLoopEdgeSteps = "STRETCH|BLACK|REPEAT|MIRROR";
+enum LoopMix { LM_MAX, LM_ADD, LM_SCREEN, LM_DIFFER, LM_KEY, LM_COUNT };
+constexpr const char* kLoopMixSteps = "MAX|ADD|SCREEN|DIFFER|KEY";
+/// Two scenes at once: B (0 OFF, then the scenes), how it lies on A, what moves the fade.
+constexpr const char* kSceneBSteps =
+    "OFF|MANDEL|JULIA|TUNNEL|MYCELIUM|LUCIOLES|SPECTRE|PLASMA|FOUGERE|BULBE|ATTRACT|GROTTE|CHAMPIS|ETOILES|SCOPE|ENCRE|SOUSBOIS|"
+    "KALEIDO|CHLADNI|GRILLE|CORAIL|CELLULE|DUNES|MOIRE|GLITCH|IMAGE";
+enum AbHow { AH_FADE, AH_MAX, AH_ADD, AH_SCREEN, AH_DIFFER, AH_MASK, AH_KEY, AH_BEND, AH_COLOR, AH_COUNT };
+constexpr const char* kAbHowSteps = "FADE|MAX|ADD|SCREEN|DIFFER|MASK|KEY|BEND|COLOR";
+enum AbMove { AM_HAND, AM_BEAT, AM_BAR, AM_BARS4, AM_SLOW, AM_KICK, AM_SNARE, AM_BASS, AM_RISE, AM_COUNT };
+constexpr const char* kAbMoveSteps = "HAND|BEAT|BAR|4 BARS|SLOW|KICK|SNARE|BASS|RISE";
 
 /// GEN: the styles (New held + a pad of row 1).
 enum GenStyle { GS_FORET, GS_PSY, GS_DARK, GS_CHILL, GS_TRANCE, GS_SPORE, GS_COSMOS, GS_TRIBE,
@@ -108,11 +138,20 @@ enum Param {
 	// (lot mot5) LIGHT (the tab FX), then LINK (MACHINE 2/2)
 	P_GLOW, P_RELIEF, P_TRZOOM, P_TRTURN, P_CHROMA, P_GRAIN, P_FADE, P_TRANSIT,
 	P_FOLLOW, P_FOLLOWAMT, P_RACKSCN, P_QUALITY, P_SCREEN,
+	// (lot 12) the pictures (SCENE 2/2)
+	P_PIC, P_PICNEXT, P_PICORDER, P_PICFADE, P_PICLOOP, P_PICWARP, P_PICTINT, P_PICPAL,
+	// the loop (+LOOP 1-2/6; FEEDBACK, TRZOOM and TRTURN are there too)
+	P_LPX, P_LPY, P_LPWARP, P_LPTIME, P_LPEDGE, P_LPMIX, P_LPHUE, P_LPSAT, P_LPSHARP, P_LPHOLD, P_LPIN, P_LPSYM,
+	// its matrix (+LOOP 3-6/6): row r column d = P_LCELL + r * L_COUNT + d
+	P_LCELL, P_LCELL_END = P_LCELL + kRoutes * L_COUNT - 1,
+	// two scenes at once (LIGHT 2/2)
+	P_SCENEB, P_VARIANTB, P_AB, P_ABHOW, P_ABMOVE,
 	P_COUNT
 };
 /// The controls of the patches of before: the module keeps their Rack ids (the MOD amounts came after them).
 constexpr int kParamsV1 = P_INPUT + 1;
 constexpr int cellParam(int route, int dest) { return P_CELL + route * D_COUNT + dest; }
+constexpr int loopCell(int route, int dest) { return P_LCELL + route * L_COUNT + dest; }
 /// Not part of a pattern (the machine's, the hand's): the strip, the capture mode, the input.
 inline bool machineOnly(int id) { return id == P_ENERGY || id == P_CLEAN || id == P_INPUT || id == P_RACKSCN || id == P_QUALITY || id == P_SCREEN; }
 
@@ -197,8 +236,8 @@ inline const ParamDef& param(int id) {
 			set(P_INPUT, "Listen to", "Input", 0.f, 2.f, IN_AUTO, U_SWITCH, kInputSteps);
 			set(P_GLOW, "Glow (halo of the lights)", "Glow", 0.f, 1.f, 0.45f, U_PCT);
 			set(P_RELIEF, "Relief", "Relief", 0.f, 1.f, 0.3f, U_PCT);
-			set(P_TRZOOM, "Trails: out / in", "TrlZoom", -1.f, 1.f, 0.f, U_BIP);
-			set(P_TRTURN, "Trails: turn", "TrlTurn", -1.f, 1.f, 0.f, U_BIP);
+			set(P_TRZOOM, "Loop: out / in", "LpZoom", -1.f, 1.f, 0.f, U_BIP);
+			set(P_TRTURN, "Loop: turn", "LpTurn", -1.f, 1.f, 0.f, U_BIP);
 			set(P_CHROMA, "Colours pulled apart", "Prism", 0.f, 1.f, 0.35f, U_PCT);
 			set(P_GRAIN, "Grain", "Grain", 0.f, 1.f, 0.15f, U_PCT);
 			set(P_FADE, "Change of scene: time", "Fade", 0.f, 1.f, 0.4f, U_PCT);
@@ -208,6 +247,36 @@ inline const ParamDef& param(int id) {
 			set(P_RACKSCN, "A rack scene with no pattern here", "RackScn", 0.f, 2.f, RS_SCENE, U_SWITCH, kRackScnSteps);
 			set(P_QUALITY, "Quality", "Quality", 0.f, 3.f, 0.f, U_SWITCH, kQualitySteps);
 			set(P_SCREEN, "The image on another screen", "Screen", 0.f, 2.f, 0.f, U_SWITCH, kScreenSteps);
+			set(P_PIC, "Picture", "Picture", 0.f, kPictures - 1, 0.f, U_SWITCH, kPictureSteps);
+			set(P_PICNEXT, "Next picture on", "NextOn", 0.f, PN_COUNT - 1, PN_HAND, U_SWITCH, kPicNextSteps);
+			set(P_PICORDER, "Pictures: order", "Order", 0.f, PO_COUNT - 1, PO_NEXT, U_SWITCH, kPicOrderSteps);
+			set(P_PICFADE, "Pictures: fade", "ImgFade", 0.f, 1.f, 0.2f, U_PCT);
+			set(P_PICLOOP, "Picture into the loop", "ImgLoop", 0.f, 1.f, 0.f, U_PCT);
+			set(P_PICWARP, "Picture bends the scene", "ImgWarp", 0.f, 1.f, 0.f, U_PCT);
+			set(P_PICTINT, "Picture colours the scene", "ImgTint", 0.f, 1.f, 0.f, U_PCT);
+			set(P_PICPAL, "Palette from the picture", "ImgPal", 0.f, 1.f, 0.f, U_PCT);
+			set(P_LPX, "Loop: slides left / right", "LpX", -1.f, 1.f, 0.f, U_BIP);
+			set(P_LPY, "Loop: slides down / up", "LpY", -1.f, 1.f, 0.f, U_BIP);
+			set(P_LPWARP, "Loop: its light bends it", "LpWarp", -1.f, 1.f, 0.f, U_BIP);
+			set(P_LPTIME, "Loop: echo", "LpEcho", 0.f, LT_COUNT - 1, LT_OFF, U_SWITCH, kLoopTimeSteps);
+			set(P_LPEDGE, "Loop: past the edges", "LpEdge", 0.f, LE_COUNT - 1, LE_STRETCH, U_SWITCH, kLoopEdgeSteps);
+			set(P_LPMIX, "Loop: the scene over it", "LpMix", 0.f, LM_COUNT - 1, LM_MAX, U_SWITCH, kLoopMixSteps);
+			set(P_LPHUE, "Loop: the hue drifts", "LpHue", -1.f, 1.f, 0.f, U_BIP);
+			set(P_LPSAT, "Loop: greyer / more colour", "LpSat", -1.f, 1.f, 0.f, U_BIP);
+			set(P_LPSHARP, "Loop: blur / sharp", "LpSharp", -1.f, 1.f, 0.f, U_BIP);
+			set(P_LPHOLD, "Loop: keeps itself alive", "LpHold", 0.f, 1.f, 0.f, U_PCT);
+			set(P_LPIN, "Loop: the scene enters", "LpIn", 0.f, 1.f, 1.f, U_PCT);
+			set(P_LPSYM, "Loop: folded each turn", "LpSym", 0.f, kSymCount - 1, 0.f, U_SWITCH, kSymSteps);
+			for (int r = 0; r < kRoutes; r++)
+				for (int k = 0; k < L_COUNT; k++) {
+					std::snprintf(n, sizeof(n), "Row %d > %s", r + 1, kLoopDestLabels[k]);
+					set(loopCell(r, k), n, kLoopDestLabels[k], 0.f, 1.f, 0.f, U_PCT);
+				}
+			set(P_SCENEB, "Scene B (over the scene)", "Scene B", 0.f, SC_COUNT, 0.f, U_SWITCH, kSceneBSteps);
+			set(P_VARIANTB, "Variant of scene B", "Vari B", 0.f, 3.f, 0.f, U_SWITCH, "1|2|3|4");
+			set(P_AB, "Fade from A to B", "A > B", 0.f, 1.f, 0.5f, U_PCT);
+			set(P_ABHOW, "Scene B: how it mixes", "AB Mix", 0.f, AH_COUNT - 1, AH_FADE, U_SWITCH, kAbHowSteps);
+			set(P_ABMOVE, "Fade A to B: moved by", "AB Move", 0.f, AM_COUNT - 1, AM_HAND, U_SWITCH, kAbMoveSteps);
 		}
 	};
 	static const Table t;
@@ -233,14 +302,21 @@ inline void controlKey(int id, char* out, size_t size) {
 	                                   "BEATSYNC", "STROBEDIV", "ROTATE", "SHAKE", "FLOW", "TRAIL", "ZOOMBEAT", "BARKICK",
 	                                   "ENERGY", "AUTOSCENE", "DROPSCENE", "CLEAN", "INPUT",
 	                                   "GLOW", "RELIEF", "TRZOOM", "TRTURN", "CHROMA", "GRAIN", "FADE", "TRANSIT",
-	                                   "FOLLOW", "FOLLOWAMT", "RACKSCN", "QUALITY", "SCREEN"};
-	static_assert(sizeof(tail) / sizeof(tail[0]) == P_COUNT - P_PALETTE, "a key for every control");
+	                                   "FOLLOW", "FOLLOWAMT", "RACKSCN", "QUALITY", "SCREEN",
+	                                   "PICTURE", "PICNEXT", "PICORDER", "PICFADE", "PICLOOP", "PICWARP", "PICTINT", "PICPAL",
+	                                   "LPX", "LPY", "LPWARP", "LPTIME", "LPEDGE", "LPMIX", "LPHUE", "LPSAT", "LPSHARP", "LPHOLD", "LPIN", "LPSYM"};
+	static const char* const last[] = {"SCENEB", "VARIANTB", "AB", "ABHOW", "ABMOVE"};
+	static_assert(sizeof(tail) / sizeof(tail[0]) == P_LCELL - P_PALETTE && sizeof(last) / sizeof(last[0]) == P_COUNT - 1 - P_LCELL_END, "a key for every control");
 	if (id >= 0 && id < P_CELL)
 		std::snprintf(out, size, "%s", keys[id]);
 	else if (id >= P_CELL && id < P_PALETTE)
 		std::snprintf(out, size, "R%d_%s", (id - P_CELL) / D_COUNT + 1, kDestNames[(id - P_CELL) % D_COUNT]);
-	else if (id >= P_PALETTE && id < P_COUNT)
+	else if (id >= P_PALETTE && id < P_LCELL)
 		std::snprintf(out, size, "%s", tail[id - P_PALETTE]);
+	else if (id >= P_LCELL && id <= P_LCELL_END)
+		std::snprintf(out, size, "L%d_%s", (id - P_LCELL) / L_COUNT + 1, kLoopDestNames[(id - P_LCELL) % L_COUNT]);
+	else if (id > P_LCELL_END && id < P_COUNT)
+		std::snprintf(out, size, "%s", last[id - P_LCELL_END - 1]);
 	else if (size)
 		out[0] = 0;
 }
@@ -273,6 +349,7 @@ struct Settings {
 	int step(int id) const { return static_cast<int>(std::lround(v[id])); }
 	bool on(int id) const { return v[id] > 0.5f; }
 	float cell(int r, int d) const { return v[cellParam(r, d)]; }
+	float loop(int r, int d) const { return v[loopCell(r, d)]; }
 };
 
 struct Scene {

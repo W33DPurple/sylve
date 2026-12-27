@@ -294,6 +294,11 @@ inline void familySound(int family, float* s) {
 			break;
 		// (lot 2412 basses) DEVIL: the 303 pushed a little, its accent quick. MONOMACH: the SuperWave saw. MOTHER32: the
 		// saw and a little pulse. SUB 37: saw and VCO 2 a few cents up, the sub under it. MBRUTE: the saw's two shadows.
+		case F_BOARD:  // (1.3) the knobs where a 303 line usually sits
+			set({{S_CUTOFF, 0.35f}, {S_RESO, 0.75f}, {S_ENVAMT, 0.5f}, {S_DECAY, 0.45f}, {S_ACCENT, 0.7f}, {S_DRIVE, 0.12f},
+			     {S_DRVPOS, 1.f}, {S_TONE1, 0.f}, {S_TONE2, 0.5f}, {S_KEYTRK, 0.f}, {S_ATTACK, 0.f}, {S_ADECAY, 0.4f}, {S_SUSTAIN, 0.6f},
+			     {S_RELEASE, 0.08f}, {S_SUBLVL, 0.f}, {S_XOVER, 0.f}});
+			break;
 		case F_DEVIL:
 			set({{S_CUTOFF, 0.35f}, {S_RESO, 0.75f}, {S_ENVAMT, 0.45f}, {S_DECAY, 0.55f}, {S_ACCENT, 0.7f}, {S_DRIVE, 0.2f},
 			     {S_DRVPOS, 1.f}, {S_TONE1, 0.f}, {S_TONE2, 0.5f}, {S_KEYTRK, 0.f}, {S_ATTACK, 0.f}, {S_ADECAY, 0.41f}, {S_SUSTAIN, 0.6f},

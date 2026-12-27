@@ -248,6 +248,13 @@ const pushrosee::View& roseeDemo() {
 			for (int i = 0; i < 48; i++)
 				o.scope[i] = 0.45f * std::sin(i * (0.35f + 0.08f * v)) * std::exp(-i / 30.f);
 			o.selected = v == 2;
+			o.struck = true;
+			o.ring = 0.2f + 0.1f * v;
+			o.place = 0.3f * ((v * 3) % 7 - 3);
+			o.away = 0.25f * (v % 4);
+			o.row = (v * 3 + 1) % 8;
+			o.semis = (v * 7) % 24 - 12;
+			o.level = 0.7f;
 		}
 		std::snprintf(d.climateName, sizeof(d.climateName), "MORNING DEW");
 		std::snprintf(d.word, sizeof(d.word), "drizzle");
@@ -278,7 +285,9 @@ const pushrosee::View& roseeDemo() {
 
 /// The lanes' screen: the sky of the day at its top, the climate and the
 /// weather on its first line, a lane a voice. A click on a lane = that voice,
-/// a right click = its menu.
+/// a right click = its menu. (lot14) Shift + click = mute; dragged up or down its
+/// Level, left or right its Pan; the wheel its Level. Each strike opens a ring on its
+/// row, where it lands between left and right, that widens and fades as the voice rings.
 struct RoseeLanes : widget::OpaqueWidget APP_SPOTS {
 #ifdef PUSHRACK_APP
 	/// "#lane 3": the voice 3.
@@ -286,11 +295,103 @@ struct RoseeLanes : widget::OpaqueWidget APP_SPOTS {
 		const int v = numbered(word, "#lane") - 1;
 		return v >= 0 && v < rosee::kVoices && place(this, math::Rect(Vec(WG::kLaneX0 + v * WG::kLaneW, WG::kLaneNameY - 8.f), Vec(WG::kLaneW, 40.f)), out);
 	}
+	Vec at = Vec(-1.f, -1.f);
+	int grip() const override { return laneAt(at) >= 0 ? 1 : 0; }  // (lot14) a lane is dragged
+	void onHover(const HoverEvent& e) override {
+		at = e.pos;
+		OpaqueWidget::onHover(e);
+	}
 #endif
 	facade::FbCache cache{1.f / 30.f};
 	Rosee* module = nullptr;
+	// (lot14) The hand on a lane: its voice, what it moves (V_LEVEL, V_PAN; -1 = not known
+	// yet), its value (the machine publishes 30 times a second), until when its words show.
+	int handVoice = -1, handParam = -1, gesture = 0;
+	bool held = false;
+	Vec moved;
+	float handValue = 0.f;
+	double shownTill = 0.0;
+	core::EditorLink* link() const { return module ? &module->surface_->editor : nullptr; }
+	int gestureId() const { return core::kEditGestureBase + 0x10000 + (gesture & 0xFFFF); }
+	void handStart(int v, int param) {
+		handVoice = v;
+		handParam = param;
+		handValue = link()->shown(rosee::vp(v, param));
+	}
+	void handTurn(float by) {
+		const rosee::ParamDef& d = rosee::kVoiceParams[handParam];
+		const float was = handValue;
+		handValue = clamp(handValue + by * (d.max - d.min), d.min, d.max);
+		shownTill = system::getTime() + 0.9;
+		if (handValue == was)
+			return;
+		const int ref = rosee::vp(handVoice, handParam);
+#ifdef PUSHRACK_APP
+		// As a knob of the editor: the window may be learning it, or writing its curve.
+		const core::ModTable& t = pushrosee::modTable();
+		for (int k = 0; k < t.count; k++)
+			if (t.t[k].ref == ref) {
+				facade::AppLinks& a = facade::AppLinks::get();
+				a.turned = t.t[k].autoId;
+				a.turns++;
+				if (a.touch)
+					a.touch(module->id, t.t[k].autoId, was);
+				break;
+			}
+#endif
+		link()->set(ref, handValue, gestureId());
+	}
+	int laneAt(Vec p) const {
+		const int v = static_cast<int>(std::floor((p.x - WG::kLaneX0) / WG::kLaneW));
+		return module && v >= 0 && v < rosee::kVoices && p.y >= WG::kLaneNameY - 8.f ? v : -1;
+	}
+	void onDragStart(const DragStartEvent& e) override {
+		held = e.button == GLFW_MOUSE_BUTTON_LEFT && handVoice >= 0;
+		moved = Vec();
+	}
+	void onDragMove(const DragMoveEvent& e) override {
+		if (!held || !link())
+			return;
+		const bool fine = modShift(APP->window->getMods());
+		if (handParam < 0) {  // the first four pixels say which one: a click that trembles moves nothing
+			moved = moved.plus(e.mouseDelta);
+			if (std::max(std::fabs(moved.x), std::fabs(moved.y)) < 4.f)
+				return;
+			gesture++;
+			handStart(handVoice, std::fabs(moved.x) > std::fabs(moved.y) ? rosee::V_PAN : rosee::V_LEVEL);
+			APP->window->cursorLock();
+			return;
+		}
+		handTurn((handParam == rosee::V_PAN ? e.mouseDelta.x : -e.mouseDelta.y) / (fine ? 1500.f : 150.f));
+	}
+	void onDragEnd(const DragEndEvent& e) override {
+		if (held && handParam >= 0) {
+			APP->window->cursorUnlock();
+			link()->end(gestureId());
+		}
+		held = false;
+		handVoice = -1;
+	}
+	void onHoverScroll(const HoverScrollEvent& e) override {
+		const int v = laneAt(e.pos);
+		if (v < 0 || held || e.scrollDelta.y == 0.f) {
+			OpaqueWidget::onHoverScroll(e);
+			return;
+		}
+		const double now = system::getTime();
+		if (v != handVoice || handParam != rosee::V_LEVEL || now > shownTill) {  // another voice, or a pause: another entry of Undo
+			if (handVoice >= 0 && handParam >= 0)
+				link()->end(gestureId());
+			gesture++;
+			handStart(v, rosee::V_LEVEL);
+		}
+		handTurn((e.scrollDelta.y > 0.f ? 1.f : -1.f) * (modShift(APP->window->getMods()) ? 0.002f : 0.02f));
+		e.consume(this);
+	}
 	void step() override {
 		core::PaintSig g;
+		const bool shows = system::getTime() < shownTill;
+		g.addInt(shows ? 1 + handVoice : 0), g.addFloat(shows ? handValue : 0.f);
 		if (module) {
 			const pushrosee::View& w = module->surface_->view();
 			g.addBytes(&w.v, sizeof(w.v));
@@ -304,11 +405,18 @@ struct RoseeLanes : widget::OpaqueWidget APP_SPOTS {
 	void onButton(const ButtonEvent& e) override {
 		if (e.action != GLFW_PRESS || !module)
 			return;
-		int v = static_cast<int>(std::floor((e.pos.x - WG::kLaneX0) / WG::kLaneW));
-		if (v < 0 || v >= rosee::kVoices || e.pos.y < WG::kLaneNameY - 8.f)
+		const int v = laneAt(e.pos);
+		if (v < 0)
 			return;
-		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && modShift(e.mods)) {
+			handVoice = -1;
+			roseeAsk(module, pushrosee::PO_MUTE, v);  // (lot14) Shift + the voice's button
+		}
+		else if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
 			roseePick(module, v);
+			handVoice = v;
+			handParam = -1;
+		}
 		else if (e.button == GLFW_MOUSE_BUTTON_RIGHT)
 			roseeVoiceMenu(module, v);
 		e.consume(this);
@@ -433,6 +541,23 @@ struct RoseeLanes : widget::OpaqueWidget APP_SPOTS {
 		for (int r = 0; r < 8; r++)
 			if (o.flash[r] > 0.f)
 				glow(vg, cx, rowY(r), rowH * 0.6f, ink(0.7f * o.flash[r] * al));
+		// (lot14) The last strike as it still rings: where it landed, near or far, how long.
+		if (o.struck && o.ring > 0.f) {
+			const float px = cx + 0.36f * lw * o.place, py = rowY(o.row);
+			const float open = lw * (0.08f + 0.26f * (1.f - o.ring)) * (1.f - 0.4f * o.away);
+			nvgBeginPath(vg);
+			nvgEllipse(vg, px, py, open, 0.55f * open);
+			nvgStrokeColor(vg, ink((0.25f + 0.65f * o.ring) * (1.f - 0.55f * o.away) * al));
+			nvgStrokeWidth(vg, 1.2f);
+			nvgStroke(vg);
+			disc(vg, px, py, 1.3f, ink((1.f - 0.5f * o.away) * al));
+		}
+		// Its Level on the right edge, what it plays now over it.
+		{
+			const float h = bottom - top - 8.f, ex = x0 + lw - 3.f, lv = clamp(o.level, 0.f, 1.f);
+			rrect(vg, ex, bottom - 4.f - h * lv, 1.5f, h * lv, 0.75f, hueOf(v, 0.35f * al));
+			rrect(vg, ex, bottom - 4.f - h * o.ring, 1.5f, h * o.ring, 0.75f, hueOf(v, 0.95f * al));
+		}
 		// The hand: the lane brightens with the pressure.
 		if (o.activity > 0.01f)
 			rrect(vg, x0, top, lw, bottom - top, 4.f, hueOf(v, 0.18f * o.activity));
@@ -460,6 +585,15 @@ struct RoseeLanes : widget::OpaqueWidget APP_SPOTS {
 		nvgStrokeColor(vg, hue);
 		nvgStrokeWidth(vg, 1.f);
 		nvgStroke(vg);
+		// (lot14) The note it rings on, over its scope; the setting the hand moves, over its brain's name.
+		if (o.struck && o.ring > 0.f)
+			text(vg, x0 + 2.f, WG::kScopeTop + 5.f, roseeNote(o.semis).c_str(), kFontSection, ink((0.35f + 0.6f * o.ring) * al), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		if (v == handVoice && handParam >= 0 && system::getTime() < shownTill) {
+			const int pct = static_cast<int>(std::lround(100.f * handValue));
+			const std::string s = handParam == rosee::V_LEVEL ? string::f("LVL %d", pct) : pct == 0 ? "PAN C" : string::f("PAN %s%d", pct < 0 ? "L" : "R", std::abs(pct));
+			text(vg, cx, WG::kLaneNameY, s.c_str(), kFontSection, ink(), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+			return;
+		}
 		// The brain's name over the lane (red when muted), the voice's number in the selected one.
 		textCut(vg, cx, WG::kLaneNameY, rosee::kBrainNames[o.brain], kFontSection, o.muted ? rgb(kMute) : (o.selected ? hueOf(v) : dim()), lw + 4.f,
 		        NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
@@ -979,17 +1113,24 @@ facade::EditorConfig roseeEditor(Rosee* module) {
 	auto brainOf = [link](int v) {
 		return link ? std::max(0, std::min(rosee::B_COUNT - 1, static_cast<int>(std::lround(link->shown(rosee::vp(v, rosee::V_BRAIN)))))) : 0;
 	};
-	c.key = [brainOf]() {
-		uint32_t k = 0;
+	// (lot14) SOURCE:ITS OWN follows the source of each voice, GateAmt its gate.
+	auto shownInt = [link](int ref) { return link ? static_cast<int>(std::lround(link->shown(ref))) : 0; };
+	auto gateOf = [shownInt](int v) { return shownInt(pushrosee::vxId(v, rosee::VX_DEW + rosee::DS_GATE)); };
+	c.key = [brainOf, shownInt, gateOf]() {
+		uint32_t k = 2166136261u;
 		for (int v = 0; v < rosee::kVoices; v++)
-			k |= static_cast<uint32_t>(brainOf(v)) << (3 * v);
+			for (int x : {brainOf(v), shownInt(pushrosee::kEditSource + v), gateOf(v)})
+				k = (k ^ static_cast<uint32_t>(x)) * 16777619u;
 		return k;
 	};
-	c.build = [brainOf](core::EditorTable& t) {
-		int b[rosee::kVoices];
-		for (int v = 0; v < rosee::kVoices; v++)
+	c.build = [brainOf, shownInt, gateOf](core::EditorTable& t) {
+		int b[rosee::kVoices], src[rosee::kVoices], gate[rosee::kVoices];
+		for (int v = 0; v < rosee::kVoices; v++) {
 			b[v] = brainOf(v);
-		pushrosee::editorBuild(t, b);
+			src[v] = shownInt(pushrosee::kEditSource + v);
+			gate[v] = gateOf(v);
+		}
+		pushrosee::editorBuild(t, b, src, gate);
 	};
 	// The words of the Push (Surface::formatValue), from the values published.
 	c.familyList = [](const core::EditCell& cell) {  // (familles) the source of a voice
@@ -999,7 +1140,16 @@ facade::EditorConfig roseeEditor(Rosee* module) {
 		int ref = cell.t.ref;
 		if (pushrosee::Surface::chainEditText(ref, v, out, size))  // (2026-11-04) PAS 4/4 CHAIN
 			return;
-		if (ref >= pushrosee::kEditStepMod)
+		if (ref >= pushrosee::kEditSendC && ref < pushrosee::kEditSendsEnd)  // (lot14)
+			core::editPlainText(cell, v, out, size);
+		else if (pushrosee::isVxId(ref)) {  // (lot14)
+			const int x = pushrosee::vxOf(ref);
+			if (x == rosee::VX_GLIDE)
+				std::snprintf(out, size, "%d ms", static_cast<int>(std::lround(v)));
+			else
+				pushrosee::Surface::formatValue(rosee::kVxDefs[x], v, out, size);
+		}
+		else if (ref >= pushrosee::kEditStepMod)
 			std::snprintf(out, size, "%+d", static_cast<int>(std::lround(v)));
 		else {
 			const bool own = ref >= 0 && ref < rosee::kVoices * rosee::VP_COUNT;  // (lot 2512, machines) CELLS, PARROT: their own words
@@ -1059,7 +1209,14 @@ const facade::Help kRoseeHelp = {
 		"Touch strip: ENERGY, the weather from dew to storm. Record: catch the last bars and loop them.",
 		"THE PANEL (CERNES, 90 HP). Top left, the lanes: the eight voices alive under the sky of the day (night, dawn, noon at the top), "
 		"the climate big and the weather in words (CAUGHT, MORPH when so). A click on a lane = that voice, right click = its brain, re-roll, double, "
-		"clear, copy, catch its last bar into stages, mute, solo.",
+		"clear, copy, catch its last bar into stages, mute, solo. Each strike opens a ring on its row, where it lands from left to right (small and "
+		"pale = far): it widens and fades as the voice rings; the note is written over the scope, the level on the right edge. Drag a lane up or "
+		"down = its Level, left or right = its Pan, the wheel = its Level (Shift: fine), Shift + click = mute.",
+		"KINDS+PLACE (the last page of SOURCE, on the panel too): the kind of drop (BUBBLE the first one, PLOP an impact and its bubbles, GLUG a "
+		"bottle, RILL a brook, LEAF rain on a leaf), of gate (292, GLOW a lamp that remembers the strikes: close together they open it more and "
+		"longer, BONGO a gate that rings on the note, VCA a plain amplifier), of body (PLONK the six of before, BOWL HANDPAN BELL GONG KALIMBA CUP BAMBOO tuned on the "
+		"note); Width, Scatter (each strike lands somewhere else), Distance (some fall farther: quieter, duller, more reverb), Vary (none is "
+		"struck twice the same). GEN, MUTATE and ?SOUND draw them.",
 		"In the middle, the 32 stages of the voice selected as discs (the bigger, the louder; its colour), each note named, under it its "
 		"probability, ratchet, length; a tie a bar, a slide a yellow glide, a cream dot = locks. The first line: the voice and its brain, "
 		"its length; at the right the stage under the mouse, else the pen. Click = a note (the pen's) / erased, Shift + click = soft (40) / 100, "

@@ -1,5 +1,7 @@
 #pragma once
+#include "../engine/Film.hpp"
 #include <rack.hpp>
+#include <memory>
 #include <string>
 #include <vector>
 namespace shell {
@@ -7,7 +9,7 @@ namespace shell {
 /// middle, the deck (mixer, sounds, recording, settings) at the bottom.
 rack::app::Scene* create();
 void select(int64_t moduleId);
-void page(int deck);      // 0 mixer, 1 sounds, 2 recording, 3 settings, 4 XL and macros, 5 keyboard, 6 notes, -1 closed
+void page(int deck);      // 0 mixer, 1 sounds, 2 recording, 3 settings, 4 XL and macros, 5 keyboard, 6 notes, 7 MIDI controllers, -1 closed
 void rackView(bool on);   // every machine and its cables, or the one chosen
 void gallery(bool open);
 void feedback(bool open);  // the window that writes to the author
@@ -63,8 +65,24 @@ void arrangementShown(bool on);
 bool arrangementOpen();
 bool arrangementKey(const rack::widget::Widget::HoverKeyEvent& e);
 void arrangementStep();   // each frame, open or not: what is played is kept
+void arrangementLay(const std::string& path, int track, int bar);  // tests: a file dropped on the song; track -1: a new one
+std::string arrangementAudio();                    // tests: what the audio tracks hold
 void arrangementShake(int a, int b, int c);
 bool arrangementTest();   // tests: moves kept, played back, compared, one step a frame. true = over
+// the song written to files faster than it plays (Export.cpp)
+void exportMenu(bool song, int32_t a, int32_t b);  // what to write, at the mouse: the song or the take; [a, b) ticks = the zone chosen, a == b: none
+rack::widget::Widget* createExport();              // over the whole window while it writes
+/// Not empty: why it cannot. a == b: all of it; `loop`: cut on its last bar line; `machines`: a file for each one too;
+/// `w`, `h`: a film too, with the image of LUCIOLE at that size (Film.cpp).
+std::string exportStart(bool song, int32_t a, int32_t b, bool loop, bool machines, const std::string& folder, const std::string& name, int w = 0, int h = 0);
+std::shared_ptr<appeng::Film> makeFilm(int w, int h, bool float32);
+void imageStep();                                  // each frame: LUCIOLE's image for OBS (Image.cpp)
+void exportCancel();
+bool exporting();
+void exportStep();                                 // each frame
+// the page MIDI of the deck (Midi.cpp): the controls learnt of any controller
+rack::widget::Widget* createMidi();
+void midiStep();                                   // each frame, after arrangementStep()
 // the page of the links (Liens.cpp), in place of the panel
 void links(bool open);
 rack::widget::Widget* createLinks();
@@ -76,6 +94,14 @@ bool linkArmed();
 void linksShake(int a, int b, int c);  // tests: one thing at random
 bool linksTest();         // tests: a link made, dosed, cut, undone, one a frame. true = over
 void disarm();
+// the page of CONFLUENCE (Decks.cpp), in place of its panel
+rack::widget::Widget* createDecks();
+bool decksHere();         // it is the machine chosen
+void decksStep();         // each frame, seen or not: the files, what the decks give back
+void decksClose();        // before the end
+std::string decksSay();   // for the robot: a line a deck, what it plays, where, how fast
+void decksPut(const std::string& file, int deck);
+bool decksWait();         // a piece is being read
 // the page SÈVE (Seve.cpp), in place of the panel too: one of the two at a time
 void seve(bool open, int source = -1);
 rack::widget::Widget* createSeve();

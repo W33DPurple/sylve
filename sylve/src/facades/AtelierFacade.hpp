@@ -53,6 +53,8 @@ void paintAtelierPanel(NVGcontext* vg) {
 const float kPatX = kWellX + 10.f, kPatY = kWellY + 90.f, kPatPitch = (kWellW - 20.f) / 8.f, kPatH = 14.f;
 
 /// The live part of the well (a framebuffer, painted again when it changed; it reads, never writes).
+/// (1.4) The page BLEND of the panel's editor.
+inline int blendPanelPage() { return pushatelier::kPanelTabs.page(core::TAB_PLUS, pushatelier::kSubBlend); }
 struct AtelierDisplay : widget::TransparentWidget {
 	facade::FbCache cache{0.f};
 	Atelier* module = nullptr;
@@ -76,6 +78,12 @@ struct AtelierDisplay : widget::TransparentWidget {
 			if (sq.queued >= 0)
 				g.addBlink(system::getTime(), 0.5);
 			g.addBytes(a.saidText, sizeof(a.saidText));
+			g.addBool(blendShown());  // (1.4)
+			if (blendShown()) {
+				g.add(a.blend.titleN.load()), g.addBool(a.blend.busy.load()), g.addInt(a.blend.take.load());
+				for (const auto& row : a.blend.wave)
+					for (const auto& p : row) g.addInt(int(p.load() * 200.f));
+			}
 			g.addText(a.smp.name.c_str());
 		}
 		g.addInt(session::shownPage());
@@ -85,6 +93,31 @@ struct AtelierDisplay : widget::TransparentWidget {
 	void draw(const DrawArgs& args) override {
 		if (!cache.draw(args))
 			paint(args);
+	}
+	bool blendShown() const { return module && module->surface_->editor.panelTab.load() == blendPanelPage(); }
+	/// (1.4) A, B and the two melted, one over the other: where the curves are.
+	void blendWaves(NVGcontext* vg, const atelier::Blender& b, float x, float y, float w) const {
+		using namespace cernes;
+		static const char* const kWho[3] = {"A", "B", "BLEND"};
+		const NVGcolor c[3] = {aResin(), rgb(0x60D0E0), ink()};
+		const bool dimmed = b.busy.load() || !b.ready.load();
+		const int tk = b.take.load();
+		for (int k = 0; k < 3; k++) {
+			const float top = y + 20.f * static_cast<float>(k), mid = top + 9.f, from = x + 46.f, span = w - 46.f;
+			text(vg, x, mid, kWho[k], kFontLabel, c[k], NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+			nvgBeginPath(vg);
+			for (int i = 0; i < atelier::Blender::kPoints; i++) nvgLineTo(vg, from + span * static_cast<float>(i) / (atelier::Blender::kPoints - 1), mid - 8.5f * b.wave[k][i].load());
+			for (int i = atelier::Blender::kPoints - 1; i >= 0; i--) nvgLineTo(vg, from + span * static_cast<float>(i) / (atelier::Blender::kPoints - 1), mid + 8.5f * b.wave[k][i].load());
+			nvgClosePath(vg);
+			nvgFillColor(vg, nvgTransRGBAf(c[k], dimmed ? 0.3f : k == 2 ? 0.9f : 0.55f));
+			nvgFill(vg);
+			if (k < 2) {
+				char n[48];
+				const bool taking = tk != atelier::Blender::TK_OFF && b.takeFor == k;
+				std::snprintf(n, sizeof(n), "%s", !taking ? b.title[k] : tk == atelier::Blender::TK_WAITS ? "waits for a sound..." : "takes it");
+				text(vg, x + w, top + 3.f, n, kFontMin, dim(), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+			}
+		}
 	}
 	void curve(NVGcontext* vg, const float* v, float x, float y, float w, float h, NVGcolor c) const {
 		nvgBeginPath(vg);
@@ -122,10 +155,14 @@ struct AtelierDisplay : widget::TransparentWidget {
 		text(vg, x, kWellY + 34.f, b, kFontLabel, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		// CURVE A, CURVE B
 		const float cy = kWellY + 44.f, ch = 28.f;
+		if (blendShown())  // (1.4)
+			blendWaves(vg, a.blend, x, cy, w);
+		else {
 		text(vg, x, cy + 6.f, "CURVE A", kFontLabel, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		text(vg, x + w * 0.52f, cy + 6.f, "CURVE B", kFontLabel, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		curve(vg, sh.s.v + onde::P_CURVEA, x, cy + 14.f, w * 0.46f, ch, aResin());
 		curve(vg, sh.s.v + onde::P_CURVEB, x + w * 0.52f, cy + 14.f, w * 0.46f, ch, rgb(0x60D0E0));
+		}
 		// the patterns: the one that plays lit, the next one blinking, an empty one off
 		const atelier::Seq& sq = module->surface_->seq;
 		for (int b8 = 0; b8 < 8; b8++) {
@@ -164,10 +201,10 @@ const facade::Help kAtelierHelp = {
 		"New = MUTATE (its amount: +ATELIER encoder 3); Shift + New = GEN in the style and family of +ATELIER (encoders 1, 2); "
 		"Delete + New = back to the anchor (the last GEN, FREEDOM, INIT or sound loaded); FREEDOM (anything, every option more likely): its button of the lower row. Undo: 16 levels; Shift + Undo = Redo. +ATELIER encoder 4 = "
 		"the history: each GEN, MUTATE and FREEDOM replayed (the same seed, the same sound).",
-		"The settings of GEN, chosen before it: Shift + the GEN button (lower row, no page up) or +ATELIER 2/4. Encoder 8 alone = FREEDOM "
+		"The settings of GEN, chosen before it: Shift + the GEN button (lower row, no page up) or +ATELIER 2/5. Encoder 8 alone = FREEDOM "
 		"(Shift + New held + encoder 8 works too); 1 Mod (0 = no link, 200 = twice as many, deeper), 2 Speed of the LFOs, 3 Length, "
 		"4 Bright, 5 Dirt, 6 Rich, 7 FX (0 = none, 200 = twice as many). 5 % a detent, Shift 1 %. At normal and 100 %, GEN as ever. "
-		"Shift + New draws, the page stays up. +ATELIER 3/4 KEEP: OSC, FILTER, ENV, MOD, FX stay as they are through GEN and FREEDOM.",
+		"Shift + New draws, the page stays up. +ATELIER 3/5 KEEP: OSC, FILTER, ENV, MOD, FX stay as they are through GEN and FREEDOM.",
 		"INIT, to make a sound by hand from nothing: Delete + Browse, or Delete + the GEN button (lower row, no page up). One pure saw, no filter, no link, no effect; "
 		"the locks of the pattern playing go too (its notes stay); the tables USER and DRAWN and the settings of GEN stay. One Undo takes it all back. "
 		"The jacks MOD 1-4 and the routes stay plugged: the display counts them.",
@@ -190,6 +227,12 @@ const facade::Help kAtelierHelp = {
 		"MOD IN 1-4: a cable moves the setting chosen (right click on the jack, or MOD:CV IN: encoders 1-4 the target, "
 		"5-8 the amount; pads of row 8 = LEARN, then turn the setting). CV OUT 1-2: ENV, PITCH, GATE, VEL, the LFO or any "
 		"setting (MOD:CV OUT). FX 2/8: the mix of each slot.",
+		"BLEND (+ATELIER 5/5): B melted into the wave of A, not laid over it. B is read by the wave of A, so it falls with a kick and never "
+		"fights it. A and B: the sound of ATELIER, a kick, a file, or TAKE (the next sound the rack plays). Blend = how much B; Lock = to the wave of "
+		"A, 0 = at its own pitch; Shape = to the loudness of A; Split = under it, A alone; Room = each makes room for the other; B Pitch. "
+		"Pads of row 8: A, B, BLEND (heard), WAV, TAKE A, TAKE B, SWAP, DICE. Row 7: a wavetable in USER 1-8, for ATELIER and, by SEND, for every "
+		"machine that plays ONDE; with Shift, the whole sound with the fall and the length of A. With the mouse: the BLEND button, or a file dropped "
+		"on the left half (A) or the right half (B).",
 		facade::kLiveHelp,
 		facade::kEditorHelp,
 	},
@@ -197,7 +240,7 @@ const facade::Help kAtelierHelp = {
 };
 
 // --- the panel's editor (charter § 10) -----------------------------------------------------------
-enum AtelierMenu { AM_USER = 1000 };
+enum AtelierMenu { AM_USER = 1000, AM_BLEND };
 const facade::EditorButton kAtelierButtons[] = {
 	{"GEN", "A new sound in the style and family of +ATELIER (Shift + New)", pushatelier::PA_GEN, facade::EB_BUTTON, -1, 0, false},
 	{"MUTATE", "The sound moved, by the amount of +ATELIER (New)", pushatelier::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
@@ -207,6 +250,7 @@ const facade::EditorButton kAtelierButtons[] = {
 	{"UNDO", "Undo (16 levels)", 0, facade::EB_UNDO, -1, 0, false},
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
 	{"USER", "Your bank: save, load (User)", AM_USER, facade::EB_MENU, -1, 0, false},
+	{"BLEND", "Two sounds melted into one: a wavetable, a whole sound, a WAV", AM_BLEND, facade::EB_MENU, -1, 0, false},
 };
 /// A value as the Push writes it (ONDE's words; ATELIER's own settings).
 inline void atelierFormat(Atelier* module, const core::EditCell& cell, float v, char* out, size_t size) {
@@ -242,6 +286,17 @@ inline void atelierFormat(Atelier* module, const core::EditCell& cell, float v, 
 		std::snprintf(out, size, "%d %%", core::libertyPercent(v));
 	else if (id >= pushatelier::kEditGen && id < pushatelier::kEditGen + atelier::kGenKnobs)
 		atelier::genKnobText(id - pushatelier::kEditGen, x, out, size);
+	else if (id == pushatelier::kEditBlend || id == pushatelier::kEditBlend + 1) {  // (1.4) a sound of the list, by its name
+		std::string s = x < atelier::BP_FILES ? atelier::kBlendPicks[x < 0 ? 0 : x] : "";
+		if (module && x >= atelier::BP_FILES) {
+			std::lock_guard<std::mutex> lock(module->at_->bench);
+			const auto& f = module->at_->blend.files;
+			if (x - atelier::BP_FILES < static_cast<int>(f.size())) s = atelier::Blender::stem(f[static_cast<size_t>(x - atelier::BP_FILES)]);
+		}
+		std::snprintf(out, size, "%s", s.c_str());
+	}
+	else if (id > pushatelier::kEditBlend && id < pushatelier::kEditBlend + atelier::kBlendKnobs)
+		atelier::blendText(id - pushatelier::kEditBlend, v, out, size);
 	else if (id >= pushatelier::kEditKeep && id < pushatelier::kEditKeep + atelier::kKeeps)
 		std::snprintf(out, size, "%s", x ? "KEEP" : "off");
 	else if (id == pushatelier::kEditPas + 1)
@@ -267,6 +322,74 @@ inline void atelierFormat(Atelier* module, const core::EditCell& cell, float v, 
 	else
 		std::snprintf(out, size, "%d", x);
 }
+// --- (1.4) BLEND, with the mouse: the page +ATELIER 5/5, its menu, the picture of the three sounds --------------
+/// The sounds a place can take: ATELIER's, the kicks, the files by folder, one more, or the rack.
+inline void blendPlaceMenu(Atelier* m, int which, ui::Menu* menu) {
+	auto pick = [m, which](int kind, const std::string& path) {
+		std::lock_guard<std::mutex> lock(m->at_->bench);
+		m->at_->blend.put(which, kind, path);
+	};
+	std::vector<std::string> files;
+	int now;
+	std::string path;
+	{
+		std::lock_guard<std::mutex> lock(m->at_->bench);
+		if (!m->at_->blend.listed) m->at_->blend.list();
+		files = m->at_->blend.files, now = m->at_->blend.place[which].pick, path = m->at_->blend.place[which].path;
+	}
+	static const char* const kSaid[atelier::BP_FILES] = {"The sound of ATELIER", "A kick, short", "A kick, long", "A kick, 808"};
+	for (int k = 0; k < atelier::BP_FILES; k++) menu->addChild(createCheckMenuItem(kSaid[k], "", [=]() { return now == k; }, [=]() { pick(k, ""); }));
+	menu->addChild(createMenuItem("Take what the rack plays next", "the next sound, 2.5 s at most", [m, which]() { m->blendArm.store(which); }));
+	menu->addChild(createMenuItem("A file...", "", [m, which]() {
+		osdialog_filters* f = osdialog_filters_parse("Sound:wav,aif,aiff,flac,mp3,ogg");
+		char* p = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, f);
+		osdialog_filters_free(f);
+		if (p) m->at_->blendFile(which, p), std::free(p);
+	}));
+	menu->addChild(new MenuSeparator);
+	std::vector<std::pair<std::string, std::vector<std::string>>> folders;
+	for (const std::string& f : files) {
+		const std::string d = system::getDirectory(f);
+		if (folders.empty() || folders.back().first != d) folders.push_back({d, {}});
+		folders.back().second.push_back(f);
+	}
+	for (auto& d : folders)
+		menu->addChild(createSubmenuItem(system::getFilename(d.first), string::f("%d", int(d.second.size())), [=](ui::Menu* sub) {
+			for (const std::string& f : d.second)
+				sub->addChild(createCheckMenuItem(system::getStem(f), "", [=]() { return path == f; }, [=]() { pick(atelier::BP_FILES, f); }));
+		}));
+	if (folders.empty()) menu->addChild(createMenuLabel("Your WAVs in Documents/PushRack/Samples come here"));
+}
+inline void blendMenu(Atelier* m, ui::Menu* menu) {
+	auto ask = [m](int op, int b = 0, uint32_t seed = 0) {  // as a gesture of the pads
+		atelier::Ask a;
+		a.kind = atelier::A_BLEND, a.a = uint8_t(op), a.b = uint8_t(b), a.seed = seed;
+		std::lock_guard<std::mutex> lock(m->at_->bench);
+		m->at_->blendServe(a);
+	};
+	auto name = [m](int k) { return std::string(m->at_->blend.title[k]); };
+	menu->addChild(createMenuLabel("B melted into the wave of A"));
+	menu->addChild(createSubmenuItem("A, whose wave leads", name(0), [m](ui::Menu* s) { blendPlaceMenu(m, 0, s); }));
+	menu->addChild(createSubmenuItem("B, melted into it", name(1), [m](ui::Menu* s) { blendPlaceMenu(m, 1, s); }));
+	menu->addChild(createMenuItem("Swap A and B", "", [=]() { ask(atelier::BO_SWAP); }));
+	menu->addChild(createMenuItem("Another dose", "", [=]() { ask(atelier::BO_DICE, 0, random::u32() | 1u); }));
+	menu->addChild(new MenuSeparator);
+	static const char* const kHear[3] = {"Hear A", "Hear B", "Hear the blend"};
+	for (int k = 0; k < 3; k++) menu->addChild(createMenuItem(kHear[k], "", [m, k]() { m->blendHear(k); }, false, true));
+	menu->addChild(new MenuSeparator);
+	for (int op : {int(atelier::BO_TABLE), int(atelier::BO_SOUND)})
+		menu->addChild(createSubmenuItem(op == atelier::BO_TABLE ? "A wavetable, in USER" : "The whole sound: its table, its fall, its length", "", [=](ui::Menu* s) {
+			for (int k = 0; k < onde::kUserSlots; k++) {
+				std::string p;
+				{
+					std::lock_guard<std::mutex> lock(m->at_->bench);
+					p = m->at_->userPath(k);
+				}
+				s->addChild(createMenuItem(string::f("USER %d", k + 1), p.empty() ? "" : neurotable::stemOf(p), [=]() { ask(op, k); }));
+			}
+		}));
+	menu->addChild(createMenuItem("A WAV, for FORET and GRAINE", "PushRack/atelier", [=]() { ask(atelier::BO_WAV); }));
+}
 inline facade::EditorConfig atelierEditor(Atelier* module) {
 	facade::EditorConfig c;
 	pushatelier::Surface* s = module ? module->surface_.get() : nullptr;
@@ -289,14 +412,15 @@ inline facade::EditorConfig atelierEditor(Atelier* module) {
 		const int w = s ? static_cast<int>(std::lround(s->editor.shown(pushatelier::kEditFxFam + k))) : 0;
 		return static_cast<int>(core::insertWalk().order[w < 0 || w >= core::IFX_COUNT ? 0 : w]);
 	};
-	c.build = [fxOf](core::EditorTable& t) {
+	auto sounds = [module]() { return module ? module->at_->blend.count.load() : int(atelier::BP_FILES); };  // (1.4) A and B of BLEND
+	c.build = [fxOf, sounds](core::EditorTable& t) {
 		int fx[onde::kFxSlots];
 		for (int k = 0; k < onde::kFxSlots; k++)
 			fx[k] = fxOf(k);
-		pushatelier::editorBuild(t, fx);
+		pushatelier::editorBuild(t, fx, sounds());
 	};
-	c.key = [fxOf]() {
-		uint32_t h = 1u;
+	c.key = [fxOf, sounds]() {
+		uint32_t h = 1u + static_cast<uint32_t>(sounds());
 		for (int k = 0; k < onde::kFxSlots; k++)
 			h = h * 131u + static_cast<uint32_t>(fxOf(k));
 		return h;
@@ -306,6 +430,8 @@ inline facade::EditorConfig atelierEditor(Atelier* module) {
 	c.buttons = kAtelierButtons;
 	c.buttonCount = static_cast<int>(sizeof(kAtelierButtons) / sizeof(kAtelierButtons[0]));
 	c.buttonMenu = [module](int id, ui::Menu* menu) {  // as on the other machines
+		if (id == AM_BLEND && module)
+			blendMenu(module, menu);
 		if (id != AM_USER || !module)
 			return;
 		menu->addChild(createMenuItem("Save the sound that plays", "User", [module]() { module->userBank_.askSaveNamed(""); }));
@@ -399,11 +525,16 @@ struct AtelierWidget : ModuleWidget {
 		if (Atelier* m = dynamic_cast<Atelier*>(module))
 			m->serviceUser();
 	}
-	/// (part C) A WAV dropped on the panel: GEN SAMPLE's.
+	/// (part C) A WAV dropped on the panel: GEN SAMPLE's. (1.4) BLEND's page up: A, on the left half, or B.
 	void onPathDrop(const PathDropEvent& e) override {
 		Atelier* mod = dynamic_cast<Atelier*>(module);
 		if (!mod || e.paths.empty())
 			return;
+		if (mod->surface_->editor.panelTab.load() == blendPanelPage()) {
+			mod->at_->blendFile(e.pos.x < 0.5f * box.size.x ? 0 : 1, e.paths[0]);
+			e.consume(this);
+			return;
+		}
 		std::string err;
 		if (!mod->at_->loadSample(e.paths[0], err))  // (corr3) said
 			osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, string::f("GEN SAMPLE: %s", err.c_str()).c_str());
@@ -423,6 +554,7 @@ struct AtelierWidget : ModuleWidget {
 		                                     "INIT: one saw, no filter, no link, no FX (Delete + GEN)"};
 		for (int i = 0; i < 6; i++)
 			menu->addChild(createMenuItem(kAsk[i], "", [mod, i]() { mod->askAction.store(i, std::memory_order_release); }));
+		menu->addChild(createSubmenuItem("BLEND: two sounds melted into one", "", [mod](ui::Menu* sub) { blendMenu(mod, sub); }));
 		menu->addChild(createMenuItem("Load a sample: a table of it (GEN SAMPLE)...", mod->at_->smp.name, [mod]() {
 			osdialog_filters* filters = osdialog_filters_parse("WAV:wav,WAV");
 			char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);

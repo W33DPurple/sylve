@@ -21,7 +21,9 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#ifndef __aarch64__
 #include <xmmintrin.h>
+#endif
 
 namespace canopee {
 
@@ -230,7 +232,13 @@ private:
 	void run() {
 		// (21/12, review) as Rack's audio threads: denormals to zero (a filter's or a reverb's
 		// tail rendered here was many times slower without it)
+#ifndef __aarch64__
 		_mm_setcsr(_mm_getcsr() | 0x8040);
+#else  // FZ, the bit 24 of FPCR (Rack's system::resetFpuFlags)
+		uint64_t fpcr;
+		__asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+		__asm__ volatile("msr fpcr, %0" : : "r"(fpcr | (uint64_t(1) << 24)));
+#endif
 		for (;;) {
 			FirstLevel* pick = nullptr;
 			{

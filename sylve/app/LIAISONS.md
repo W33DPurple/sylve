@@ -38,6 +38,7 @@ Retard : N échantillons partout, sauf mention.
 | VoiceBus.hpp | toutes les voix, CHANT (voyelle) | CANOPÉE, ORAGE, suiveurs AMP | owner atomic, `frame readAt vowelFrame_` Stamp, reste Timed | « 256 lectures du même échantillon » : chaque échantillon a son numéro, juste |
 | VoiceBus.hpp `now_` | toutes, à chaque échantillon | Insert, Choir, Drones | sous `PUSHRACK_APP` : une base constante, chacun en tire SON échantillon | exact, retard nul |
 | MasterInsert.hpp, SendBus.hpp | Core, STUDIO FX, ORAGE | l'autre | son Timed, frame Stamp | `frame - 1` : comme AudioLink ; un aller-retour = 2 (N + 1) |
+| DeckBus.hpp | CONFLUENCE (casque, réglages de la voie SESSION), Core (niveaux du casque, crête), app/host/Dj.cpp (gestes d'un contrôleur) | l'autre | `cue` est un AudioLink ; réglages et niveaux atomic ; `hands` file à un écrivain et un lecteur | `cue` : comme AudioLink, retard N + 1 ; les réglages arrivent au bloc suivant |
 | EnvLink.hpp, NoteLink.hpp | SLOW ACID, CHORDS, CHANT, LIANE, claviers | invités | owner atomic, `frame_` Stamp, reste Timed | kStale 2 : juste |
 | LineBus.hpp (FOLLOW) | la machine suivie | celles qui suivent | `frame wanted followsAt` Stamp, reste Timed | `wanted != frame` : juste ; la première note suivie attend un aller-retour (2N) |
 | HarmonyLink.hpp, BassLink.hpp | CANOPÉE, CHORDS / RACINE, SPORE | mélodies, CANOPÉE | owner atomic, frame Stamp, mot Timed | juste |

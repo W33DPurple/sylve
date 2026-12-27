@@ -21,6 +21,12 @@
 //              the rack FILL (held), GEN, MUTATE, Undo of the selected channel's
 //              machine (5-8 SOLO); fader 8 = the rack crossfader
 //   8 LIBRE    nothing: every knob waits for a LEARN     -
+//   9 DECKS    CONFLUENCE (kDecks): columns 1-4 its decks, 5   the gain, the effect's place left to
+//              the session: high / mid / low, the volume;      LEARN; the same faders and buttons
+//              6-8 the filters, the headphones, the level;
+//              fader 6-7 the tempo of A and B, 8 its
+//              crossfader; buttons: the headphones, 6-8 SYNC
+//              A B, the split; below: the low cut out, KEY LOCK A B
 // Every mode: faders = the channels' levels, top buttons = MUTE, bottom =
 // SOLO (Record Arm held = now), Device held + a top button = that channel
 // selected (its machine on the Push). (corr2 console, U2) A MUTE pressed twice
@@ -32,6 +38,7 @@
 // else the first FORET of the rack. Side Solo held (out of LEARN) + a bottom
 // button = the rack scene of that column on the page Session shows (on the
 // bar, as its scene button; Record Arm held = now).
+#include "../machines/confluence/Params.hpp"
 #include "../machines/orage/Params.hpp"
 #include "LaunchXl.hpp"
 
@@ -41,8 +48,9 @@
 
 namespace xlmode {
 
-enum Mode : uint8_t { M_JEU, M_MIX, M_FILTRES, M_ESPACE, M_LIVE, M_ORAGE, M_MACROS, M_LIBRE, kModes };
-constexpr const char* kModeNames[kModes] = {"PLAY", "MIX", "FILTERS", "SPACE", "LIVE", "ORAGE", "MACROS", "FREE"};
+enum Mode : uint8_t { M_JEU, M_MIX, M_FILTRES, M_ESPACE, M_LIVE, M_ORAGE, M_MACROS, M_LIBRE, M_DECKS, kModes };
+constexpr const char* kModeNames[kModes] = {"PLAY", "MIX", "FILTERS", "SPACE", "LIVE", "ORAGE", "MACROS", "FREE", "DECKS"};
+constexpr int kOwnModes = 8;  // a template plays one of the first eight by itself; DECKS is asked for
 constexpr int kTemplates = 16;
 constexpr int kPlanes = 2;
 
@@ -52,7 +60,7 @@ inline int modeOf(int tpl, const int8_t* over) {
 	if (tpl < 0 || tpl >= kTemplates)
 		tpl = lcxl::kDefaultTemplate;
 	int m = over ? over[tpl] : -1;
-	return m >= 0 && m < kModes ? m : tpl % kModes;
+	return m >= 0 && m < kModes ? m : tpl % kOwnModes;
 }
 inline int modeStep(int mode, int dir) { return ((mode + dir) % kModes + kModes) % kModes; }
 
@@ -109,6 +117,7 @@ enum What : uint8_t {
 	B_PLAY,        // knob `arg` (0-2) of the machine's line (core/XlPlay.hpp)
 	B_LIVE,        // LIVE encoder `arg` of the machine (relative)
 	B_ORAGE,       // kOrage[arg]
+	B_DECK,        // kDecks[plane][arg]
 	B_MACRO,       // rack macro `arg`
 	B_MACRO_LFO,   // its RACK LFO depth (-1..1)
 	B_MUTE,
@@ -133,6 +142,33 @@ struct Builtin {
 inline bool bipolar(uint8_t w) {
 	return w == B_PAN || w == B_WIDTH || w == B_FILTER || w == B_EQ || w == B_MACRO_LFO || w == B_GSWING || w == B_GNUDGE;
 }
+
+// --- CONFLUENCE: its mixer, the 48 controls ------------------------------------------
+struct DeckKnob {
+	int16_t param;      // -1: nothing there
+	const char* label;  // <= 8 characters
+};
+#define DK_ROW(P, S, n) {confluence::deckParam(0, confluence::P), n " A"}, {confluence::deckParam(1, confluence::P), n " B"}, {confluence::deckParam(2, confluence::P), n " C"}, {confluence::deckParam(3, confluence::P), n " D"}, {confluence::sessionParam(confluence::S), n " S"}
+#define DK_ONE(d, P, n) {confluence::deckParam(d, confluence::P), n}
+#define DK_ALL(P, n) {confluence::globalParam(confluence::P), n}
+#define DK_FADERS DK_ROW(D_FADER, S_FADER, "Vol"), DK_ONE(0, D_TEMPO, "Tempo A"), DK_ONE(1, D_TEMPO, "Tempo B"), DK_ALL(G_XFADE, "X-Fade")
+#define DK_BUTTONS DK_ROW(D_CUE, S_CUE, "Phone"), DK_ONE(0, D_SYNC, "Sync A"), DK_ONE(1, D_SYNC, "Sync B"), DK_ALL(G_SPLIT, "Split"), \
+	DK_ONE(0, D_KLOW, "LowOut A"), DK_ONE(1, D_KLOW, "LowOut B"), DK_ONE(2, D_KLOW, "LowOut C"), DK_ONE(3, D_KLOW, "LowOut D"), {-1, ""}, DK_ONE(0, D_KEYLOCK, "KeyLck A"), DK_ONE(1, D_KEYLOCK, "KeyLck B"), {-1, ""}
+constexpr DeckKnob kDecks[kPlanes][kControls] = {
+	{DK_ROW(D_HIGH, S_HIGH, "High"), DK_ONE(0, D_FILTER, "Filter A"), DK_ONE(1, D_FILTER, "Filter B"), {confluence::sessionParam(confluence::S_FILTER), "Filter S"},
+	 DK_ROW(D_MID, S_MID, "Mid"), DK_ONE(2, D_FILTER, "Filter C"), DK_ONE(3, D_FILTER, "Filter D"), DK_ALL(G_MASTER, "Level"),
+	 DK_ROW(D_LOW, S_LOW, "Low"), DK_ALL(G_CUEMIX, "Cue/Mix"), DK_ALL(G_CUELEVEL, "Phones"), DK_ALL(G_CURVE, "X-Curve"),
+	 DK_FADERS, DK_BUTTONS},
+	{DK_ROW(D_TRIM, S_TRIM, "Gain"), {-1, ""}, {-1, ""}, {-1, ""},
+	 DK_ONE(0, D_KEY, "Key A"), DK_ONE(1, D_KEY, "Key B"), DK_ONE(2, D_KEY, "Key C"), DK_ONE(3, D_KEY, "Key D"), {-1, ""}, {-1, ""}, {-1, ""}, {-1, ""},
+	 DK_ONE(0, D_RESO, "Reso A"), DK_ONE(1, D_RESO, "Reso B"), DK_ONE(2, D_RESO, "Reso C"), DK_ONE(3, D_RESO, "Reso D"), {-1, ""}, {-1, ""}, {-1, ""}, {-1, ""},
+	 DK_FADERS, DK_BUTTONS},
+};
+#undef DK_ROW
+#undef DK_ONE
+#undef DK_ALL
+#undef DK_FADERS
+#undef DK_BUTTONS
 
 /// What `control` does in `mode` on `plane` (0 / 1), `pair` the sends the MIX's
 /// first two rows play (0 = A/B, 1 = C/D: Send Select).
@@ -160,6 +196,12 @@ inline Builtin builtin(int mode, int plane, int control, int pair) {
 			b.col = -1;
 			return b;
 		}
+	}
+	if (mode == M_DECKS) {
+		if (kDecks[plane ? 1 : 0][control].param >= 0)
+			make(B_DECK, control);
+		b.col = -1;
+		return b;
 	}
 	if (row == 3)
 		return make(B_LEVEL, -1);
@@ -222,6 +264,10 @@ inline void rowsText(int mode, int plane, int pair, char* out, size_t size) {
 	out[0] = 0;
 	if (mode == M_ORAGE && !plane) {  // 24 controls of their own, no rows
 		std::snprintf(out, size, "ORAGE x24");
+		return;
+	}
+	if (mode == M_DECKS) {
+		std::snprintf(out, size, "%s", plane ? "Gain Key Reso" : "High Mid Low");
 		return;
 	}
 	size_t n = 0;
@@ -361,8 +407,8 @@ constexpr uint8_t kYellowLow = 45;
 /// the ones that do not look alike (the machines: JEU, LIVE amber; the
 /// effects: FILTRES, ORAGE red; ESPACE, MACROS yellow; MIX, LIBRE green).
 inline uint8_t knobLed(int mode, int state) {
-	static const uint8_t kLow[kModes] = {lcxl::AmberLow, lcxl::GreenLow, lcxl::RedLow, kYellowLow, lcxl::AmberLow, lcxl::RedLow, kYellowLow, lcxl::GreenLow};
-	static const uint8_t kFull[kModes] = {lcxl::AmberFull, lcxl::GreenFull, lcxl::RedFull, lcxl::YellowFull, lcxl::AmberFull, lcxl::RedFull, lcxl::YellowFull, lcxl::GreenFull};
+	static const uint8_t kLow[kModes] = {lcxl::AmberLow, lcxl::GreenLow, lcxl::RedLow, kYellowLow, lcxl::AmberLow, lcxl::RedLow, kYellowLow, lcxl::GreenLow, lcxl::GreenLow};
+	static const uint8_t kFull[kModes] = {lcxl::AmberFull, lcxl::GreenFull, lcxl::RedFull, lcxl::YellowFull, lcxl::AmberFull, lcxl::RedFull, lcxl::YellowFull, lcxl::GreenFull, lcxl::GreenFull};
 	if (state <= 0 || mode < 0 || mode >= kModes)
 		return lcxl::Off;
 	return state >= 2 ? kFull[mode] : kLow[mode];
@@ -406,7 +452,7 @@ inline lcxl::Leds leds(const View& v, bool blinkOn, bool blinkFast) {
 	for (int c = 0; c < lcxl::kCols; c++) {
 		const lcxl::Column& k = v.cols[c];
 		uint8_t m;
-		if (v.plane2)
+		if (v.plane2 && v.mode != M_DECKS)
 			m = v.selected[c] ? lcxl::YellowFull : (k.has ? lcxl::AmberLow : lcxl::Off);
 		else {
 			m = k.mute ? (k.has ? lcxl::RedFull : lcxl::RedLow) : (k.has ? lcxl::GreenLow : lcxl::Off);
@@ -416,8 +462,8 @@ inline lcxl::Leds leds(const View& v, bool blinkOn, bool blinkFast) {
 		if (v.learn && v.learnControl == kFocus0 + c && !blinkFast)
 			m = lcxl::Off;
 		l.v[lcxl::kLedFocus + c] = m;
-		uint8_t s = v.plane2 ? lcxl::Off : (k.solo ? lcxl::GreenFull : (k.has ? lcxl::AmberLow : lcxl::Off));
-		if (v.plane2 && c < v.tracks)  // (lot 0812C live) FORET's tracks: red muted, green playing
+		uint8_t s = v.plane2 && v.mode != M_DECKS ? lcxl::Off : (k.solo ? lcxl::GreenFull : (k.has ? lcxl::AmberLow : lcxl::Off));
+		if (v.plane2 && v.mode != M_DECKS && c < v.tracks)  // (lot 0812C live) FORET's tracks: red muted, green playing
 			s = (v.trackMuted >> c) & 1u ? lcxl::RedFull : lcxl::GreenLow;
 		if (v.scenes)  // (lot 0812C live) the rack's scenes: the one that plays full
 			s = c == v.scenePlaying ? lcxl::GreenFull : lcxl::AmberLow;

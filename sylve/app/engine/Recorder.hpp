@@ -41,6 +41,10 @@ struct Recorder : Listener {
 	/// The files of the last take (complete once state() is IDLE).
 	std::vector<std::string> files();
 	uint32_t lost() const { return lost_.load(); }  // samples the disk did not take in time
+	// for who renders faster than it plays (Export.hpp), from its thread
+	uint32_t room() const;                      // samples every file can still take now
+	float top() { return top_.exchange(0.f); }  // the loudest one written since the last call, volts
+	void fade(double seconds);                  // what comes next goes down to nothing
 
 	void quantum(int64_t frame, int n) override;  // audio thread
 
@@ -55,8 +59,12 @@ private:
 	std::atomic<int64_t> frames_{0};
 	std::atomic<int> bars_{0};
 	std::atomic<uint32_t> lost_{0};
+	std::atomic<float> top_{0.f};
+	std::atomic<int64_t> fadeAt_{-1}, fadeLen_{1};  // samples of the take
 	Options opt_;
 	float sampleRate_ = 48000.f;
+	int64_t clock_ = 0, from_ = -1, to_ = INT64_MAX;  // audio thread: samples since start(); where the take begins and ends, before what each source is late by
+	int64_t late_ = 0;                                // the latest of them
 	int64_t lastTick_ = -1;
 	bool wasRunning_ = false;
 	std::string error_;

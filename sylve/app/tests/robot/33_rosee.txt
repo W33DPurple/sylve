@@ -1,0 +1,89 @@
+# ROSEE: KINDS+PLACE (drops, gates, tuned bodies, the place of the strikes), at the Push and with the mouse; the lanes
+# (drag, wheel, Shift + click); saved and opened again. Pictures in build_app/robot/33_rosee.
+accueil 0
+bulle 0
+lecture 0
+ajouter Rosee
+haut Rosee
+Note
+gen Rosee AMBIENT 12
+lecture 1
+attendre 3000
+dire the page: eight names, no bare number
+onglet 1 7
+attendre 200
+ecran
+attendu ecran DropKind
+attendu ecran BodyKind
+attendu ecran Scatter
+capture ../robot/33_rosee/lanes.png
+photo page
+dire every kind of body, a voice struck by hand
+son
+fois 7
+enc 4 1
+pad 5 1
+attendre 1500
+ecran
+son
+fin
+dire the gates, the drops
+fois 3
+enc 2 1
+pad 5 1
+attendre 1000
+son
+fin
+fois 4
+enc 1 1
+pad 5 1
+attendre 1000
+son
+fin
+attendu change page
+dire each setting from end to end
+balaye 5 1 7 7
+dire a lock on a step, given back by Undo
+verrous 7 7
+dire the lanes: level, pan, mute
+photo lanes
+glisser "#lane 2" 0 -30
+attendre 300
+attendu change lanes
+photo lanes
+glisser "#lane 2" 30 0
+attendre 300
+attendu change lanes
+photo lanes
+molette "#lane 3" 4
+attendre 300
+attendu change lanes
+touche Z 2
+attendre 300
+attendu egal lanes
+photo muette
+clic "#lane 4" maj
+attendre 2500
+attendu change muette
+capture ../robot/33_rosee/mute.png
+# the mute lands on the bar, as the Push's
+clic "#lane 4" maj
+attendre 2500
+attendu egal muette
+dire the editor: the page of the kinds
+clic "#lane 1"
+fois 5
+clic "SOURCE"
+attendre 200
+fin
+clic "CLOSE UP"
+attendre 400
+attendu vu DropKind
+capture ../robot/33_rosee/editor.png
+clic "WHOLE PANEL"
+dire the session, opened again: the same settings
+photo avant
+sauver rosee.vcv
+ouvrir rosee.vcv
+attendre 500
+attendu pareil Rosee avant

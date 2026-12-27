@@ -1,0 +1,47 @@
+# BLEND of ATELIER: a sound melted into a kick, heard, given to USER 3, made ATELIER's whole sound, a WAV; the page and its
+# menu with the mouse. Pictures in build_app/robot/32_blend.
+accueil 0
+bulle 0
+lecture 0
+ajouter Atelier
+haut Atelier
+Note
+dire the page: a kick and the sound of ATELIER
+onglet 8 5
+reel 1500
+capture ../robot/32_blend/page.png
+photo page
+dire A, B, then the two melted
+pad 8 1
+attendre 700
+son a
+pad 8 2
+attendre 700
+son b
+pad 8 3
+attendre 700
+son blend
+dire more of B, an octave up, another dose
+enc 3 10
+reel 900
+enc 8 12
+reel 900
+pad 8 8
+reel 900
+attendu change page
+capture ../robot/32_blend/dose.png
+dire a wavetable in USER 3, the whole sound in USER 4, a WAV
+pad 7 3
+reel 900
++Shift
+pad 7 4
+-Shift
+reel 900
+capture ../robot/32_blend/entier.png
+pad 8 4
+reel 900
+dire the menu
+clic "BLEND"
+attendre 400
+capture ../robot/32_blend/menu.png
+touche echap

@@ -1,6 +1,6 @@
 # Sylve
 
-**Un DAW gratuit et open source pour Windows : 21 machines qui se jouent comme du matériel.** Batterie, basse, synthés, mélodies, bourdons, sampler, effets et images, sur une seule horloge et une seule gamme. On tourne les boutons et on construit le morceau à la main, en direct, à la souris ou avec un contrôleur.
+**Un DAW gratuit et open source pour Windows : 22 machines qui se jouent comme du matériel.** Batterie, basse, synthés, mélodies, bourdons, sampler, effets et images, sur une seule horloge et une seule gamme. On tourne les boutons et on construit le morceau à la main, en direct, à la souris ou avec un contrôleur.
 
 [![21 machines, jouées en direct : voir la visite](images/hero.jpg)](https://youtu.be/OE4i1nitx1g)
 
@@ -24,9 +24,9 @@ Plutôt partir de rien ? Choisir **Start empty**. Cliquer **FORÊT**, puis **KIT
 
 Pas de son ? `SETTINGS`, première ligne : choisir la carte son. Le guide commence par dix leçons courtes, faites pour la souris, et consacre un chapitre à chaque machine : comment commencer, et quelques essais à faire.
 
-## Les 21 machines
+## Les 22 machines
 
-Cliquer une machine pour l'entendre : l'image ouvre la vidéo au moment où elle joue. FRICHE, LISIÈRE, GRAINE et SENTIER ouvrent leur fiche, en anglais.
+Cliquer une machine pour l'entendre : l'image ouvre la vidéo au moment où elle joue. FRICHE, LISIÈRE, GRAINE, SENTIER et CONFLUENCE ouvrent leur fiche, en anglais.
 
 <table>
 <tr>
@@ -63,6 +63,9 @@ Cliquer une machine pour l'entendre : l'image ouvre la vidéo au moment où elle
 <td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=682"><img src="images/machines/seve.jpg" alt="SÈVE"></a><br>Des mouvements qui tournent n'importe quel bouton.<br><sub>À essayer : un LFO sur un filtre</sub></td>
 <td width="33%" valign="top"><a href="MACHINES.md#sentier-the-order-of-the-night"><img src="images/machines/sentier.jpg" alt="SENTIER"></a><br>Enchaîne les scènes en un morceau.<br><sub>À essayer : à la souris, commencer par la page ARRANGEMENT</sub></td>
 <td width="33%" valign="top"><a href="https://youtu.be/OE4i1nitx1g?t=728"><img src="images/machines/luciole.jpg" alt="LUCIOLE"></a><br>Une image qui suit la musique.<br><sub>À essayer : la mettre sur un autre écran</sub></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="MACHINES.md#confluence-the-dj-table"><img src="images/machines/confluence.jpg" alt="CONFLUENCE"></a><br>Une table de DJ : quatre platines, calées sur ta session.<br><sub>À essayer : un morceau sur A, un autre sur B, SYNC</sub></td>
 </tr>
 </table>
 

@@ -4,8 +4,12 @@
 #include <cctype>
 #include <cstdio>
 #include <thread>
+#ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include <dlfcn.h>
+#endif
 
 namespace feedbackpost {
 static std::atomic<int> now{0};
@@ -22,6 +26,7 @@ static std::string encode(const std::string& t) {
 	return o;
 }
 
+#ifdef _WIN32
 static bool post(std::string body) {
 	bool ok = false;
 	HINTERNET s = WinHttpOpen(L"Sylve", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
@@ -40,6 +45,38 @@ static bool post(std::string body) {
 	WinHttpCloseHandle(s);
 	return ok;
 }
+#else
+static size_t drop(char*, size_t size, size_t n, void*) { return size * n; }
+
+/// By libcurl, opened only now: a system without it keeps the message in feedback.txt (send), and Sylve opens all the same.
+/// The numbers are those of curl/curl.h, which never change.
+static bool post(std::string body) {
+	void* lib = nullptr;
+	for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4", "/usr/lib/libcurl.4.dylib"})
+		if ((lib = dlopen(name, RTLD_NOW | RTLD_LOCAL))) break;
+	if (!lib) return false;
+	auto init = reinterpret_cast<void* (*)()>(dlsym(lib, "curl_easy_init"));
+	auto set = reinterpret_cast<int (*)(void*, int, ...)>(dlsym(lib, "curl_easy_setopt"));
+	auto perform = reinterpret_cast<int (*)(void*)>(dlsym(lib, "curl_easy_perform"));
+	auto info = reinterpret_cast<int (*)(void*, int, ...)>(dlsym(lib, "curl_easy_getinfo"));
+	auto cleanup = reinterpret_cast<void (*)(void*)>(dlsym(lib, "curl_easy_cleanup"));
+	if (!init || !set || !perform || !info || !cleanup) return false;
+	void* c = init();
+	if (!c) return false;
+	set(c, 10002, "https://docs.google.com/forms/d/e/1FAIpQLSc-iY8cuN8fzxHUn0HHa5tDgv_1vjrT0DKKbla4bduucwdxIA/formResponse");  // URL
+	set(c, 60, long(body.size()));  // POSTFIELDSIZE
+	set(c, 10015, body.c_str());    // POSTFIELDS: a form, urlencoded, by default
+	set(c, 20011, drop);            // WRITEFUNCTION: the page that answers is not read
+	set(c, 52, 1L);                 // FOLLOWLOCATION, as WinHTTP
+	set(c, 78, 8L);                 // CONNECTTIMEOUT, seconds
+	set(c, 13, 20L);                // TIMEOUT
+	set(c, 99, 1L);                 // NOSIGNAL: other threads play
+	long code = 0;
+	const bool ok = perform(c) == 0 && info(c, 0x200002, &code) == 0 && code == 200;  // RESPONSE_CODE
+	cleanup(c);
+	return ok;
+}
+#endif
 
 void send(const Note& n) {
 	int idle = 0;

@@ -267,6 +267,9 @@ struct Knobs : Instrument {
 	// --- automation -----------------------------------------------------------------
 	// The lanes are those of every instrument (core/PlayWrite.hpp): an encoder
 	// writes the lane of its own number, whatever it is mapped to.
+#ifdef PUSHRACK_APP
+	bool appParamTargets() const override { return false; }  // the number of the knob
+#endif
 	int autoTarget(int encoder) const override { return encoder < kKnobs && mapped(encoder) ? encoder : -1; }
 	float autoRead(int target) const override { return scaled_[target]; }
 	int tempTarget(int) const override { return -1; }  // (corrjeu) another module's param: its patch would keep it bent

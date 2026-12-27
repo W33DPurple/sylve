@@ -337,7 +337,11 @@ void openGuide(const std::string& page) {
 		if (!page.empty() && page != "lessons" && std::regex_search(s, q, std::regex("data-vue=\"([0-9]+[a-z]?_(?:[a-z]+_)?" + (page == "pushcore" ? std::string("core") : page) + ")\""))) at = q[1];
 		if (page == "lessons" && std::regex_search(s, q, std::regex("data-vue=\"(00_ab_[a-z]+)\""))) at = q[1];  // the first lessons
 	}
+#ifdef _WIN32
 	std::string url = "file:///";
+#else
+	std::string url = "file://";  // the path brings the third one
+#endif
 	for (const char ch : file) {
 		if (ch == '\\') url += '/';
 		else if (std::isalnum(uint8_t(ch)) || std::strchr("/:._-", ch)) url += ch;

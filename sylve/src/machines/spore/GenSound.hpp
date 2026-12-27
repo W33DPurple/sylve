@@ -13,6 +13,7 @@
 #include "../moteurs/GenCircuits.hpp"  // (lot 2512, circuits)
 #include "../racine/GenVintage.hpp"  // (2026-12-25, moteurs 4)
 #include "../racine/GenPuces.hpp"  // (2026-12-25, moteurs 5)
+#include "../racine/GenBoard.hpp"  // (1.3)
 #include "../moteurs/GenOscillos.hpp"  // (lot 2412 moteurs 2)
 #include "Generator.hpp"
 #include "Natives.hpp"
@@ -265,7 +266,7 @@ inline float drawIn(SoundDice& d, float init, float lo, float hi) {
 
 /// (lot 2412 accord) TONE 2 is the 303's Tuning on ACID and DEVIL (+-5 semitones, the middle = the note):
 /// GEN leaves it on the note, MUTATE where the hand put it.
-inline bool tone2Tunes(int f) { return f == F_ACID || f == F_DEVIL; }
+inline bool tone2Tunes(int f) { return f == F_ACID || f == F_DEVIL || f == F_BOARD; }
 /// Sound `snd` (its 32 controls at `s`) drawn for `r`, on family `f`.
 inline void drawOneSound(const SoundRecipe& r, int f, SoundDice& d, float* s, float level) {
 	familySound(f, s);

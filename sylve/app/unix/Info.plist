@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleName</key><string>Sylve</string>
+	<key>CFBundleDisplayName</key><string>Sylve</string>
+	<key>CFBundleIdentifier</key><string>app.sylve.Sylve</string>
+	<key>CFBundleVersion</key><string>{VERSION}</string>
+	<key>CFBundleShortVersionString</key><string>{VERSION}</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleExecutable</key><string>Sylve</string>
+	<key>CFBundleIconFile</key><string>sylve</string>
+	<key>LSMinimumSystemVersion</key><string>11.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSMicrophoneUsageDescription</key><string>Sylve can record and play the inputs of your sound card.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>Sylve reads your samples and wavetables in Documents/PushRack.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Ableton Link keeps Sylve in time with the other programs of your network.</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeExtensions</key><array><string>vcv</string></array>
+			<key>CFBundleTypeName</key><string>Sylve Session</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+		</dict>
+	</array>
+</dict>
+</plist>

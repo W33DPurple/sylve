@@ -5,8 +5,9 @@
 //
 // A scene (Scenes.hpp) is kCommon + kFragCommon + its body + kSceneMain: its
 // body gives `vec3 scene()`, a light that may pass 1. Then, over it:
-//   kTrail    the image before (moved, turned, faded) under the new one, and
-//             the change of scene (the old image leaves);
+//   kTrail    the loop: the image before (moved, turned, faded) under the new
+//             one, the picture's part in it, and the change of scene (the old
+//             image leaves);
 //   kDown/kUp the halo (five sizes);
 //   kFinal    the relief, the halo, the colours pulled apart, the contrast,
 //             the events of the pads, the grain: the image shown.
@@ -71,6 +72,12 @@ vec2 kal(vec2 p, float n) {
 vec2 P() { return kal(screen(), uSym); }
 float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 float tri(float x) { return abs(fract(x) - 0.5) * 2.0; }
+// (lot 12) The picture shown, and the one that leaves: p as screen() gives it; it covers the image and goes on past
+// its edges as in a mirror. rgb its colours, a its light, blurred. uPicK: their shapes (w / h), how much of the new one.
+uniform sampler2D uPic, uPicWas; uniform vec3 uPicK;
+vec2 picAt(vec2 p, float a) { float s = uRes.x / uRes.y; p = a > s ? vec2(p.x / a, p.y) : vec2(p.x, p.y * a) / s; p = abs(1.0 - mod(p + 1.5, 2.0)); return vec2(p.x, 1.0 - p.y); }
+vec4 pic(vec2 p) { vec4 c = texture2D(uPic, picAt(p, uPicK.x)); return uPicK.z < 1.0 ? mix(texture2D(uPicWas, picAt(p, uPicK.y)), c, uPicK.z) : c; }
+vec3 hueTurn(vec3 c, float a) { float s = sin(a), k = cos(a); return c * k + (c.brg - c.gbr) * s * 0.57735 + dot(c, vec3(0.33333)) * (1.0 - k); }
 )GLSL";
 constexpr const char* kSceneMain = R"GLSL(
 void main() { gl_FragColor = vec4(clamp(scene(), 0.0, 12.0), 1.0); }
@@ -78,18 +85,89 @@ void main() { gl_FragColor = vec4(clamp(scene(), 0.0, 12.0), 1.0); }
 
 // --- the passes after the scene --------------------------------------------------------------
 /// uImg the scene, uPrev the image before, uFrom the image of the scene that leaves.
+/// (lot 12) THE LOOP, as on a video synthesizer. Each turn the image before is moved (uTrZoom, uTrTurn, uLpA.xy),
+/// folded (uLpC.z), bent by its own light (uLpA.z), blurred or sharpened, its colours turned, then the scene
+/// lies over it (uLpB.w: LoopMix). ECHO: "before" is the image of a fraction of a beat ago (uPrev and uOld, the
+/// two kept around that moment). It neither burns nor dies: uMeter is its mean light, its gain follows it.
+/// All at rest (uLpC.w = 0): the trails of before, to the bit.
 constexpr const char* kTrail = R"GLSL(
-uniform sampler2D uImg, uFrom;
-uniform float uFb, uTrZoom, uTrTurn, uMix, uHow, uKalPost, uAdd;
+uniform sampler2D uImg, uFrom, uOld, uMeter;
+uniform float uFb, uTrZoom, uTrTurn, uMix, uHow, uKalPost;
+uniform vec4 uLpA;   // slides x, y; bends; past the edges (LoopEdge)
+uniform vec4 uLpB;   // the hue turns; the colours (a factor); blur < 0 < sharp; the scene over it (LoopMix)
+uniform vec4 uLpC;   // keeps itself alive; the scene enters; folds; 1 = something of this moves
+uniform vec3 uLpD;   // between uPrev and uOld; 1 = ECHO; the most it may climb in a turn
+uniform vec3 uPicD;  // the picture: into the loop, bends the scene, colours it
 vec3 from(vec2 q) { return texture2D(uFrom, q).rgb; }
+vec3 past(vec2 d) {
+	float in1 = 1.0;
+	if (uLpA.w > 2.5) d = abs(1.0 - mod(d + 1.0, 2.0));
+	else if (uLpA.w > 1.5) d = fract(d);
+	else if (uLpA.w > 0.5) { vec2 e = smoothstep(vec2(0.0), 2.0 / uRes, d) * smoothstep(vec2(0.0), 2.0 / uRes, 1.0 - d); in1 = e.x * e.y; }
+	vec3 c = texture2D(uPrev, d).rgb;
+	if (uLpD.y > 0.5) c = mix(c, texture2D(uOld, d).rgb, uLpD.x);
+	return c * in1;
+}
+vec2 folded(vec2 p, float n) { float s = 6.2831853 / n, a = atan(p.y, p.x); a = abs(mod(a + 0.5 * s, s) - 0.5 * s); return length(p) * vec2(cos(a), sin(a)); }
+vec3 turn(vec2 d, vec2 asp) {
+	vec2 c = (d - 0.5) * asp;
+	if (uLpC.z > 1.5) c = folded(c, uLpC.z);
+	d = (c - uLpA.xy) / asp + 0.5;
+	if (uLpA.z != 0.0) {  // + its lights spread along their slopes; - they swirl around them
+		vec2 e = 0.008 / asp;
+		vec2 g = vec2(lum(past(d + vec2(e.x, 0.0))) - lum(past(d - vec2(e.x, 0.0))), lum(past(d + vec2(0.0, e.y))) - lum(past(d - vec2(0.0, e.y))));
+		g /= length(g) + 0.06;
+		d += (uLpA.z > 0.0 ? g : vec2(-g.y, g.x)) * abs(uLpA.z) / asp;
+	}
+	vec3 o = past(d);
+	if (uLpB.z != 0.0) {
+		vec2 e = 1.6 / uRes; vec3 b = 0.25 * (past(d + vec2(e.x, 0.0)) + past(d - vec2(e.x, 0.0)) + past(d + vec2(0.0, e.y)) + past(d - vec2(0.0, e.y)));
+		if (uLpB.z < 0.0) o = mix(o, b, -uLpB.z);
+		else {  // against a ring around it: lines and spots grow, not the grain of the pixels
+			vec2 w = 0.0085 / asp, v = w * 0.7071;
+			vec3 r = 0.125 * (past(d + vec2(w.x, 0.0)) + past(d - vec2(w.x, 0.0)) + past(d + vec2(0.0, w.y)) + past(d - vec2(0.0, w.y)) + past(d + v) + past(d - v) + past(d + vec2(v.x, -v.y)) + past(d - vec2(v.x, -v.y)));
+			o = mix(o, b, min(1.0, uLpB.z)); float l = lum(o);
+			o = max(mix(o + (o - r) * uLpB.z, o * (1.0 + (l - lum(r)) / max(l, 0.03) * uLpB.z), 0.85), 0.0);  // by the light: the hues stay
+		}
+	}
+	vec2 m = max(texture2D(uMeter, vec2(0.5)).rg, 1e-4);  // its light, its colour
+	float full = uLpB.y < 1.0 ? uLpB.y : uLpB.y + uLpC.x * (uLpD.z - 1.0) * max(0.0, 0.6 - m.g / m.r);  // alive: its colours too
+	o = max(mix(vec3(lum(o)), o, full), 0.0);
+	if (uLpB.x != 0.0) o = max(hueTurn(o, uLpB.x), 0.0);
+	float y = lum(o), wide = smoothstep(0.20, 0.42, m.r);  // spread all over: what is under its mean goes down, shapes come back
+	o *= max(0.0, 1.0 + wide * 0.8 * (uLpD.z - 1.0) * clamp((y - m.r) / max(y, 0.05), -2.0, 0.6));
+	float k = 0.27 / m.r;
+	return o * mix(uFb * min(1.0, k), clamp(pow(k, 0.7), 0.4, uLpD.z), uLpC.x);
+}
 void main() {
 	vec2 q = gl_FragCoord.xy / uRes, asp = vec2(uRes.x / uRes.y, 1.0), s = q;
 	if (uKalPost > 0.5) s = kal(screen(), uSym) / asp + 0.5;
-	vec3 now = uKalPost > 0.5 && uSym > 1.5 ? texture2D(uImg, abs(1.0 - mod(s + 1.0, 2.0))).rgb : texture2D(uImg, q).rgb;
+	vec2 p0 = (q - 0.5) * asp; bool bent = uPicD.y > 0.0;
+	if (bent) {  // seen through the picture as through cut glass
+		float e = 0.012; vec2 g = vec2(pic(p0 + vec2(e, 0.0)).a - pic(p0 - vec2(e, 0.0)).a, pic(p0 + vec2(0.0, e)).a - pic(p0 - vec2(0.0, e)).a);
+		s += g / (0.25 + length(g)) * uPicD.y * 0.30 / asp;
+	}
+	vec3 now = bent || (uKalPost > 0.5 && uSym > 1.5) ? texture2D(uImg, abs(1.0 - mod(s + 1.0, 2.0))).rgb : texture2D(uImg, q).rgb;
+	if (uPicD.x > 0.0 || uPicD.z > 0.0) {
+		vec3 f = pic(p0).rgb; float t = max(f.r, max(f.g, f.b));
+		now = mix(now, lum(now) * (0.40 * f / max(t, 0.12) + 1.7 * f), uPicD.z);  // the scene lights the picture
+		now = max(now, f * uPicD.x);
+	}
 	vec2 d = rot2((q - 0.5) * asp, uTrTurn) / asp * uTrZoom + 0.5;
 	d += 0.0035 * uFlow * vec2(sin(q.y * 12.0 + uTime) + sin(q.y * 27.0 - uTime * 1.7) * 0.5, cos(q.x * 10.0 - uTime) + 0.5 * cos(q.x * 23.0 + uTime * 1.3));
-	vec3 old = texture2D(uPrev, d).rgb * uFb;
-	vec3 col = mix(max(now, old), now + old, uAdd);
+	vec3 old, col;
+	if (uLpC.w < 0.5) { old = texture2D(uPrev, d).rgb * uFb; col = max(now, old); }
+	else {
+		old = turn(d, asp);
+		float in1 = max(uLpC.y, uLpC.x * smoothstep(0.05, 0.01, texture2D(uMeter, vec2(0.5)).r)); vec3 n = now * in1;  // kept alive and gone dark: the scene lights it again
+		if (uLpB.w < 0.5) col = max(n, old);
+		else if (uLpB.w < 1.5) col = n + old;
+		else if (uLpB.w < 2.5) col = old + n * (1.0 - min(old, 1.0));
+		else if (uLpB.w < 3.5) col = abs(n - old);
+		else col = mix(old, now, smoothstep(0.12, 0.55, lum(now)) * in1 * in1 * in1);  // its lights cut out, the loop in the rest
+		float m = max(col.r, max(col.g, col.b));  // a light that piles up bends before it turns white
+		if (m > 0.9) col *= (0.9 + 0.8 * (1.0 - exp(-(m - 0.9) / 0.8))) / m;
+	}
 	if (uMix < 1.0) {  // the scene before leaves
 		float m = uMix, n = fbm(q * asp * 5.0 + 3.0), edge = 0.0, k;
 		vec2 c = (q - 0.5) * asp;
@@ -117,6 +195,38 @@ void main() {
 }
 )GLSL";
 
+/// (lot 12) Two scenes at once: uA, uB; uMix from one to the other, through what uHow (AbHow) makes of both.
+constexpr const char* kBlend = R"GLSL(
+uniform sampler2D uA, uB; uniform float uMix, uHow;
+void main() {
+	vec2 q = gl_FragCoord.xy / uRes; vec3 a = texture2D(uA, q).rgb, b = texture2D(uB, q).rgb, r;
+	if (uHow < 0.5) { gl_FragColor = vec4(mix(a, b, uMix), 1.0); return; }
+	if (uHow < 1.5) r = max(a, b);
+	else if (uHow < 2.5) r = a + b;
+	else if (uHow < 3.5) r = a + b * (1.0 - min(a, 1.0));
+	else if (uHow < 4.5) r = abs(a - b);
+	else if (uHow < 5.5) r = a * smoothstep(0.02, 0.40, lum(b)) * 1.25;             // A through the lights of B
+	else if (uHow < 6.5) r = mix(b, a, smoothstep(0.06, 0.40, lum(a)));             // B in the dark of A
+	else if (uHow < 7.5) {                                                          // B through A, as through cut glass
+		vec2 e = 5.0 / uRes; vec2 g = vec2(lum(texture2D(uA, q + vec2(e.x, 0.0)).rgb) - lum(texture2D(uA, q - vec2(e.x, 0.0)).rgb), lum(texture2D(uA, q + vec2(0.0, e.y)).rgb) - lum(texture2D(uA, q - vec2(0.0, e.y)).rgb));
+		vec2 s = q + g / (0.35 + length(g)) * 0.09; r = texture2D(uB, abs(1.0 - mod(s + 1.0, 2.0))).rgb * (0.85 + 0.5 * min(lum(a), 1.0)) + a * 0.22;
+	}
+	else { float t = max(b.r, max(b.g, b.b)); r = lum(a) * (0.6 * b / max(t, 0.10) + 1.6 * b); }  // the light of A, the colours of B
+	gl_FragColor = vec4(uMix < 0.5 ? mix(a, r, uMix * 2.0) : mix(r, b, uMix * 2.0 - 1.0), 1.0);
+}
+)GLSL";
+/// (lot 12) The mean light and colour of the loop, one pixel: uImg the loop, uA the measure before.
+constexpr const char* kMeter = R"GLSL(
+uniform sampler2D uImg, uA; uniform float uDt;
+void main() {
+	vec2 s = vec2(0.0);
+	for (int i = 0; i < 16; i++) for (int j = 0; j < 9; j++) {
+		vec3 c = texture2D(uImg, (vec2(float(i), float(j)) + 0.5) / vec2(16.0, 9.0)).rgb;
+		s += vec2(lum(c), max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)));
+	}
+	gl_FragColor = vec4(mix(texture2D(uA, vec2(0.5)).rg, s / 144.0, uDt), 0.0, 1.0);
+}
+)GLSL";
 constexpr const char* kDown = R"GLSL(
 uniform sampler2D uImg; uniform vec2 uPx; uniform float uFirst;
 void main() {

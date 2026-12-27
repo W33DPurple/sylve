@@ -1,5 +1,34 @@
 # What is new in Sylve
 
+## 1.4
+
+- CONFLUENCE, a DJ table: four decks and a mixer, for WAV, AIFF, MP3, FLAC, OGG and M4A. Tempo, beats, key and loudness are found; SYNC keeps the decks in step with each other and with your session, the pitch kept. Cues, loops, rolls, jumps, scratching, an effect a deck, three bands that cut to nothing, a filter, the headphones. Your session is a strip of the mixer.
+- Its library: folders, search by name, tempo, key and genre, lists, what mixes with what plays, and your lists from Traktor, rekordbox and M3U.
+- DJ controllers: about a hundred models are known by their name when they are plugged in, any other can be taught. The Launch Control XL has a mode DECKS.
+- ATELIER: BLEND melts a sound into the wave of another, a synth into a kick for example. What comes out: a wavetable for every machine that plays ONDE, the whole sound with the fall of the kick, or a WAV for FORÊT and GRAINE.
+- An exported file begins exactly on its bar line, each machine's too (it began 3 ms early).
+- ÉCORCE has a precise equalizer beside its four bands: six more, at any frequency, by a tenth of a dB. Double-click the curve to add one, drag it, the wheel sets how wide it is, Alt + drag plays it alone. Bell, shelf or notch, on the whole, the middle or the sides. Each can be dynamic: it moves only when its range gets too loud, down or up.
+- Four new ceilings in ÉCORCE: CLEAN (no distortion of the lows), PUNCH (the kick keeps its front), LOUD (the least loudness lost), SAFE (for a stage or an MP3). The two from before have not changed. CeilLink says how far the left and the right are held together.
+- GEN in ÉCORCE listens to your mix: it measures its balance, its peaks and its width, and corrects what is too far from the style, 3 dB at most, where you can see it and undo it.
+- ÉCORCE's meter says the loudness range, how squashed the piece is (PLR, PSR), and what services that play everything at one loudness will do to its level. The momentary loudness catches short peaks it read 0.4 dB too low.
+- 24-bit recordings, exports and REWIND carry a dither: the end of a fade stays smooth.
+- LUCIOLE takes your pictures: drop a PNG, a JPG or a folder on its panel. They are a scene of their own, they change with the bars, the kick, the snare or the drop, and they colour or bend the other scenes.
+- A film of your song: Export writes an MP4 with the image of LUCIOLE, wide (1920 x 1080) or upright (1080 x 1920), 60 images a second, none missing. The song or what you just played.
+- LUCIOLE in OBS without a window to capture: right click its panel, copy the address, paste it in a Browser source. Alone, or over the rest with its black see-through.
+- LUCIOLE's picture can feed itself: a loop with its zoom, its turn, its folds and its colours, each moved by the sound you choose. Two scenes at once, nine ways to mix them, by hand or by the music.
+- ROSÉE: a second set of sounds beside the first one: four new kinds of drop, three gates (GLOW remembers the strikes, BONGO rings on the note, VCA keeps the whole brightness), seven bodies tuned on the note (bowl, handpan, bell, gong, kalimba, cup, bamboo). Each voice has its width, its strikes can land left, right and far, and no two are quite the same. GEN, MUTATE and ? SOUND draw them.
+- ROSÉE's lanes show each strike: where it lands, its note, how long it rings. Drag a lane for its level and its pan. The editor reaches every setting of a voice with the mouse.
+
+## 1.3
+
+- The arrangement keeps every knob you turn, on the Push, the XL or a panel, and draws it as a curve under its machine. In the song: points and lines, bent or straight, or one value a step; any setting of any machine, the macros, the levels and the tempo.
+- Audio tracks in the song: drop a WAV on the arrangement, it follows the tempo, its pitch kept, even when the tempo moves. Move, cut, loop, fade. Record a guitar, a voice or another synth from the inputs of the card, on the bar, several tracks at once. Each track goes to a channel of the mixer.
+- EXPORT writes the song to a WAV faster than it plays: all of it with its tail, the zone chosen, or a loop cut to the bar; the master alone, or a file for each machine too. In the arrangement and in the session menu.
+- RACINE and SPORE have a new engine, TB-303: a 303 built from the machine's circuit and checked note by note against 400 notes of a real one. `Model` chooses it: REAL is the machine, LONG holds its notes and slides slowly, DEEP opens lower and keeps the bass, WILD is pushed into a pedal and its accents pile up. The 303 of before is still there, unchanged: ACID.
+- ÉCORCE shows the sound before and after under its real EQ curve, and you drag the bands, the cuts and the dynamic EQ with the mouse. Drop a finished track on it to hear it at the same loudness, on the bar, and MATCH brings your tone towards it (4 dB at most). The EQ can work on the middle or the sides, and the factory masters land closer to their target.
+- ORAGE: choose which machines go through it (NO KICK keeps the kick whole); the others play dry, in phase. Hold its effects with the mouse, draw its transitions, and what you hold is kept by the arrangement and played back. Triplet and dotted repeats, a comb in the scale, a playable siren, tape scrub, vinyl brake, backspin, tape flange, spring splash, reese; no more click when WAH, VOWEL and RADIO are let go.
+- Any MIDI controller: the MIDI tab. LEARN, turn a setting here or on the Push, move a knob, a fader or a button: it is learnt for every session. Machines, mixer, macros, tempo, play, record, scenes. A knob takes a setting from where it is, without a jump; endless encoders are recognised.
+
 ## 1.2.1
 
 - The cross closes Sylve at once, playing or not. The session is kept, as always.

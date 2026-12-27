@@ -265,6 +265,9 @@ struct Chant : Instrument {
 		scenes = static_cast<int>(sizeof(core_.sceneChain.link) / sizeof(core_.sceneChain.link[0]));
 		return core::chainAnyDue(core_.sceneChain);
 	}
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override { return t.ref >= 0 && t.ref < chant::kRackParams ? t.ref : -1; }
+#endif
 	int autoTarget(int encoder) const override {
 		// MOD 2/3 CV IN: encoders 5-8 are the amounts, Rack params too.
 		if (core_.devPage == chant::DP_CVIN && encoder >= core::kModIns && encoder < push::kEncoders)

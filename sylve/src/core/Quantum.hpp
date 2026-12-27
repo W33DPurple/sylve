@@ -88,6 +88,7 @@ struct Now {
 	std::vector<CellBase*> dirty;
 };
 
+#ifdef _WIN32
 // Thread-local storage without mingw's emulated TLS (a function call and a
 // lock each): one slot of the thread's block, read by one instruction. Until
 // the slot is taken (app/engine/Quantum.cpp, before the other constructors)
@@ -101,6 +102,12 @@ inline Now* now() {
 	__asm__("movq %%gs:0x1480(,%1,8), %0" : "=r"(p) : "r"(static_cast<uint64_t>(gTlsIndex)));
 	return static_cast<Now*>(p);
 }
+#else
+// Linux, macOS: the compiler's own, null until setNow(). __thread and not thread_local: no
+// constructor to look for at each access from another file.
+extern __thread Now* gNow;
+inline Now* now() { return gNow; }
+#endif
 void setNow(Now* n);
 /// A store from outside the engine: settled at the next barrier.
 void postLive(CellBase* c);

@@ -145,6 +145,8 @@ enum Family : int {
 	F_CHAIN,  // the wave-bending functions of VAST (moteurs/puces/Chain.hpp)
 	F_ONEBIT,  // the ZX Spectrum's beeper (moteurs/puces/OneBit.hpp)
 	F_GENDY,  // Xenakis's stochastic synthesis (moteurs/puces/Gendy.hpp)
+	// (2026-12-27, 1.3) after them:
+	F_BOARD,  // the TB-303 from its circuit, in four models (tb303/Board.hpp)
 	F_COUNT
 };
 constexpr const char* kFamilySteps =
@@ -164,7 +166,8 @@ constexpr const char* kFamilySteps =
 	"|CLUSTER"  // (lot 2412 moteurs 3)
 	"|BLIPPOO|PUNK|SPELL|MOUTH"  // (lot 2512, circuits)
 	"|TRAVELER|CS-30"  // (2026-12-25, moteurs 4)
-	"|BUZZER|FM DAC|RASP|CHAIN|1 BIT|GENDY";  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"|BUZZER|FM DAC|RASP|CHAIN|1 BIT|GENDY"  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"|TB-303";  // (1.3)
 /// (2026-12-24, familles) The engines by GROUPS, as the encoder walks them (core/Families.hpp): a turn = the
 /// next of the group, then the next group; Shift + a turn = the next / previous group. The numbers saved do not
 /// move. A new engine takes a `case` in its group, or nothing compiles.
@@ -173,7 +176,7 @@ constexpr uint8_t bodyGroupOf(int f) {
 	switch (f) {
 		case F_REESE: case F_SYNC: case F_SUPERSAW: case F_CMOS: case F_HYPER:
 			return 0;  // LEAD
-		case F_ACID: case F_SH101: case F_MS20: case F_WASP: case F_DEVIL: case F_MANIS:
+		case F_ACID: case F_SH101: case F_MS20: case F_WASP: case F_DEVIL: case F_MANIS: case F_BOARD:
 			return 1;  // ACID
 		case F_MOOG: case F_SEM: case F_ODYSSEY: case F_PROONE: case F_MONOPOLY: case F_ARP2600: case F_POLIVOKS: case F_KOBOL: case F_XPANDER: case F_SYRINX: case F_OSCAR: case F_MOTHER32: case F_SUB37: case F_MICROBRUTE: case F_TRAVELER: case F_CS30:
 			return 2;  // ANALOG
@@ -216,7 +219,8 @@ constexpr const char* kFamilyShort[] = {"SUB808", "ACID", "MOOG", "REESE", "FM",
 	"CLUSTR",  // (lot 2412 moteurs 3)
 	"BLIPPO", "PUNK", "SPELL", "MOUTH",  // (lot 2512, circuits)
 	"TRAVLR", "CS-30",
-	"BUZZER", "FM DAC", "RASP", "CHAIN", "1 BIT", "GENDY"};  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"BUZZER", "FM DAC", "RASP", "CHAIN", "1 BIT", "GENDY",  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"TB-303"};
 static_assert(sizeof(kFamilyShort) / sizeof(kFamilyShort[0]) == F_COUNT, "kFamilyShort: one entry per family (lot 0812D)");
 /// What Tone 1 and Tone 2 are on each family (eight characters).
 constexpr const char* kTone1Names[] = {"Click", "Wave", "Detune", "Detune", "Ratio", "Beat", "Position", "Formant",
@@ -236,7 +240,8 @@ constexpr const char* kTone1Names[] = {"Click", "Wave", "Detune", "Detune", "Rat
 	"Spread",  // (lot 2412 moteurs 3)
 	"Rate", "Length", "Clock", "Mouth",  // (lot 2512, circuits)
 	"Wave", "Wave",
-	"Gate", "Index", "Beat", "Drive", "Width", "Amp"};  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"Gate", "Index", "Beat", "Drive", "Width", "Amp",  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"Wave"};
 static_assert(sizeof(kTone1Names) / sizeof(kTone1Names[0]) == F_COUNT, "kTone1Names: one entry per family (lot 0812D)");
 constexpr const char* kTone2Names[] = {"Satur", "Tuning", "Osc 3", "Mix", "Index", "Osc Mix", "Stiff", "Barrel",
 	"Osc 2", "Sub Sqr", "Sine", "Osc B", "Sub Saw", "Table", "Oct Up", "Osc 2", "Wave", "FM Index", "Ratio",
@@ -255,7 +260,8 @@ constexpr const char* kTone2Names[] = {"Satur", "Tuning", "Osc 3", "Mix", "Index
 	"Warp",  // (lot 2412 moteurs 3)
 	"Rungler", "Punk 2", "Bend", "Throat",  // (lot 2512, circuits)
 	"Osc 2", "Osc 2",
-	"Sync", "DAC", "Chan 2", "Blend", "Phaser", "Time"};  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"Sync", "DAC", "Chan 2", "Blend", "Phaser", "Time",  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"Tuning"};
 static_assert(sizeof(kTone2Names) / sizeof(kTone2Names[0]) == F_COUNT, "kTone2Names: one entry per family (lot 0812D)");
 /// The SOUND view puts the families on two rows of pads, eight a row: the
 /// eight of the beginning on the top row, the plain oscillators on the row
@@ -270,7 +276,7 @@ constexpr bool wholeVoice(int family) {
 	return family == F_ACID || family == F_MOOG || family == F_DUB || family == F_SH101 || family == F_XPANDER ||
 	       family == F_BENJOLIN || family == F_SYRINX || family == F_SID || family == F_OSCAR ||
 	       family == F_DEVIL || family == F_MOTHER32 || family == F_SUB37 || family == F_MICROBRUTE ||
-	       family == F_TRAVELER || family == F_CS30;  // (lot 2412 moteurs) their filters are theirs
+	       family == F_TRAVELER || family == F_CS30 || family == F_BOARD;  // (lot 2412 moteurs) their filters are theirs
 }
 
 // --- the filters the other families go through ---------------------------------
@@ -345,7 +351,8 @@ constexpr const char* kOwnFilter[] = {"", "303 DIODE", "MOOG LADDER", "", "", "T
 	"",  // (lot 2412 moteurs 3)
 	"", "", "", "",  // (lot 2512, circuits)
 	"TRAVEL HP+LP", "TWO VCF",
-	"", "", "", "", "", ""};  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"", "", "", "", "", "",  // (2026-12-25, moteurs 5) BUZZER FM DAC RASP CHAIN 1 BIT GENDY
+	"303 BOARD"};
 static_assert(sizeof(kOwnFilter) / sizeof(kOwnFilter[0]) == F_COUNT, "kOwnFilter: one entry per family (lot 0812D)");
 
 // --- controls -------------------------------------------------------------------

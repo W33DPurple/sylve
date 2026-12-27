@@ -86,6 +86,8 @@ constexpr Machine kMachines[] = {
 	// LISIERE: the track selected, whatever the page shows (corrmod: its encoders of Note
 	// were read, that had no target).
 	{"Lisiere", "LISIERE", {O(0, "Cutoff"), O(1, "Reso"), O(2, "FX MIX")}},
+	// CONFLUENCE: the crossfader, the filters of the decks A and B (Confluence.cpp checks the numbers).
+	{"Decks", "CONFLUENCE", {P(100, "X-Fade"), P(14, "Filt A"), P(37, "Filt B")}},
 	// (corrmod) ATELIER: its first filter, the dose of its effects.
 	{"Atelier", "ATELIER", {O(0, "Cutoff"), O(1, "Reso"), O(2, "FX MIX")}},
 

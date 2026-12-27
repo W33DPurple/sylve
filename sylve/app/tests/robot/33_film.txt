@@ -1,0 +1,41 @@
+# LUCIOLE in a film (MP4) and in OBS. The film: python film.py build_app/robot/33_film/large.mp4 ... after it.
+# OBS: python obs.py started beside it, it plays the part of its Browser source.
+accueil 0
+bulle 0
+
+dire no LUCIOLE: the film says why
+depart
+accueil 0
+bulle 0
+lecture 0
+bpm 120
+attendre 500
+lecture 1
+mesures 6
+lecture 0
+attendre 2000
+export ../robot/33_film/rien 2 3 prise film
+attendu export refus Add LUCIOLE first
+
+dire two bars, wide, then upright
+ajouter Luciole
+choisir Luciole
+attendre 1500
+export ../robot/33_film/large 2 3 prise boucle film
+message
+export ../robot/33_film/debout 2 3 prise boucle debout
+message
+lecture 1
+attendre 1000
+son
+capture ../robot/33_film/film_apres.png
+
+dire the image for OBS: nobody looks, then obs.py does
+obs 1
+rythme 1
+attendre 2500
+attendu obs 640 x 360
+attendre 3500
+rythme 0
+obs 0
+attendu obs off

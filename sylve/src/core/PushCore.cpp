@@ -14,6 +14,7 @@
 #include "PushIO.hpp"
 #include "Shared.hpp"
 #ifdef PUSHRACK_APP
+#include "AppBridge.hpp"
 #include "GestureLog.hpp"
 #include "PadAsk.hpp"
 #endif
@@ -37,6 +38,7 @@
 #include "RackNrg.hpp"  // (lot 0812B) the rack's reach of its ENERGY (Volume > MIX, RACK NRG)
 // CLAIRIÈRE: the strips, the pages and the Undo of the console, the send buses.
 #include "../machines/clairiere/Console.hpp"
+#include "DeckBus.hpp"
 #include "Dyn.hpp"
 #include "SendBus.hpp"
 #include "../facades/InsertMenu.hpp"  // (FIX5) the channels' inserts in the menu
@@ -872,6 +874,8 @@ struct PushCore : Module, VirtualPushHost {
 	core::dyn::Sat masterSat_[2];
 	float masterSatG_ = 0.f;
 	core::InsertFade insertFade_;
+	core::Beside past_;     // (lot 9, orage2) what goes past ORAGE (core/MasterInsert.hpp)
+	ins25::Xone pastXone_;  // XONE on that part
 	float sfxSr_ = 0.f;
 	std::atomic<bool> sfxRunning_[kBuses] = {{false}, {false}, {false}, {false}};  // for the display
 	// (2026-11-12, final) The side-chain bus Core works out (Volume > DUCK 4/4
@@ -1222,6 +1226,7 @@ struct PushCore : Module, VirtualPushHost {
 	uint8_t xlFreeKind_[xlfree::kCells] = {};
 	uint32_t xlFreeAddr_[xlfree::kCells] = {};
 	uint32_t xlFreeAdopted_[xlfree::kCells] = {};
+	std::atomic<int64_t> xlDecksId_{-1};     // a CONFLUENCE of the rack, the same way
 	std::atomic<int64_t> xlOrageId_{-1};     // an ORAGE of the rack (UI thread), -1 = none
 	// (lot 0712, xl3) WHICH XL (core/XlDevice.hpp): the UI thread asks each port
 	// its identity and keeps the one that answers; the audio thread hears the
@@ -1312,6 +1317,8 @@ struct PushCore : Module, VirtualPushHost {
 	// The CUE (core/Cue.hpp): in the Mix (the console's Undo), CUE L/R.
 	core::CueSet cue_;
 	core::CueMix cueMix_;
+	confluence::Strip djSession_, djPast_;  // CONFLUENCE's strip SESSION (core/DeckBus.hpp), and what goes past ORAGE
+	bool djOn_ = false;
 
 	// --- clock ------------------------------------------------------------------
 	Transport& transport_ = core::Registry::get().transport;
@@ -5939,7 +5946,7 @@ struct PushCore : Module, VirtualPushHost {
 				if (q.a < 0 || q.a >= xlmode::kModes)
 					break;
 				const int tpl = xlTemplate_.load(std::memory_order_relaxed);
-				xlModeOver_[tpl] = static_cast<int8_t>(q.a == tpl % xlmode::kModes ? -1 : q.a);
+				xlModeOver_[tpl] = static_cast<int8_t>(q.a == tpl % xlmode::kOwnModes ? -1 : q.a);
 				xlLearnCtl_ = -1;
 				xlSayMode();
 				break;
@@ -6267,7 +6274,7 @@ struct PushCore : Module, VirtualPushHost {
 				// The template plays another mode (its own again: forgotten).
 				const int tpl = xlTemplate_.load(std::memory_order_relaxed);
 				const int to = xlmode::modeStep(mode, a.kind == K::Down ? 1 : -1);
-				xlModeOver_[tpl] = static_cast<int8_t>(to == tpl % xlmode::kModes ? -1 : to);
+				xlModeOver_[tpl] = static_cast<int8_t>(to == tpl % xlmode::kOwnModes ? -1 : to);
 				xlSayMode();
 				break;
 			}
@@ -6565,6 +6572,17 @@ struct PushCore : Module, VirtualPushHost {
 					return;
 				}
 				xlFreeControl(control, orage, xlmode::kOrage[b.arg].param, xlfree::K_PARAM, "ORAGE", xlmode::kOrage[b.arg].label, hw, prev, false);
+				return;
+			}
+			case xlmode::B_DECK: {
+				const int64_t decks = xlDecksId_.load(std::memory_order_relaxed);
+				if (decks < 0) {
+					if (xlFirstSay(control))
+						xlSay("XL DECKS: no CONFLUENCE");
+					return;
+				}
+				const xlmode::DeckKnob& k = xlmode::kDecks[plane][control];
+				xlFreeControl(control, decks, k.param, xlfree::K_PARAM, "DECKS", k.label, hw, prev, button);
 				return;
 			}
 			case xlmode::B_MACRO: {
@@ -6901,6 +6919,7 @@ struct PushCore : Module, VirtualPushHost {
 		xlModeShown_.store(mode, std::memory_order_relaxed);
 		xlPlaneShown_.store(plane, std::memory_order_relaxed);
 		xlBase_.store(base, std::memory_order_relaxed);
+		const int64_t decks = xlDecksId_.load(std::memory_order_relaxed);
 		const int64_t orage = xlOrageId_.load(std::memory_order_relaxed);
 		xlmode::View v;
 		v.mode = mode;
@@ -6955,6 +6974,19 @@ struct PushCore : Module, VirtualPushHost {
 						if (orage >= 0) {
 							xlFreeAddress(i, orage, xlmode::kOrage[b.arg].param, xlfree::K_PARAM);
 							st = xlFreeCatch_[i].caught ? xlmode::KS_FULL : xlmode::KS_LOW;
+						}
+						break;
+					case xlmode::B_DECK:
+						if (decks >= 0) {
+							xlFreeAddress(i, decks, xlmode::kDecks[plane][i].param, xlfree::K_PARAM);
+							st = xlFreeCatch_[i].caught ? xlmode::KS_FULL : xlmode::KS_LOW;
+							if (i >= xlmode::kFocus0) {  // its buttons: what they turned on
+								float now = 0.f;
+								lcxl::Column& k = v.cols[xlmode::colOf(i)];
+								const bool on = xlfree::bus().now(i, xlFreeAddr_[i], now) && now > 0.5f;
+								(i < xlmode::kControl0 ? k.mute : k.solo) = on;
+								k.has = true;
+							}
 						}
 						break;
 					case xlmode::B_MACRO:
@@ -10763,6 +10795,35 @@ struct PushCore : Module, VirtualPushHost {
 	// -------------------------------------------------------------------------
 	// Mixer and quantizer
 	// -------------------------------------------------------------------------
+	/// CONFLUENCE is there: everything but its own channels (`l`, `r` in the sum) goes through its strip SESSION.
+	/// `own`: how much of these goes past ORAGE.
+	void djSession(float l, float r, float own, bool past, float& mainL, float& mainR) {
+		core::DeckBus& b = core::DeckBus::get();
+		if (!djOn_) {
+			djOn_ = true, djWait_ = 0;
+			djSession_.setRate(1.f / sampleTime_), djPast_.setRate(1.f / sampleTime_);
+		}
+		if (--djWait_ <= 0) {
+			djWait_ = 32;
+			b.strip(djSession_), b.strip(djPast_);
+			djCross_ = b.cross.load(std::memory_order_relaxed);
+			b.peak.store(djSession_.peak, std::memory_order_relaxed);
+			if (const float v = b.askLevel.load(std::memory_order_relaxed); v >= 0.f) cue_.level = v, b.askLevel.store(-1.f, std::memory_order_relaxed);
+			if (const float v = b.askBlend.load(std::memory_order_relaxed); v >= 0.f) cue_.blend = v, b.askBlend.store(-1.f, std::memory_order_relaxed);
+			b.level.store(cue_.level, std::memory_order_relaxed), b.blend.store(cue_.blend, std::memory_order_relaxed);
+		}
+		float sl = mainL - l, sr = mainR - r;
+		djSession_.process(sl, sr, djCross_);
+		if (djSession_.cue) cueMix_.l += djSession_.preL, cueMix_.r += djSession_.preR;
+		mainL = sl + l, mainR = sr + r;
+		if (past) {
+			float pl = past_.l - own * l, pr = past_.r - own * r;
+			djPast_.process(pl, pr, djCross_);
+			past_.l = pl + own * l, past_.r = pr + own * r;
+		}
+	}
+	int djWait_ = 0;
+	float djCross_ = 1.f;
 	/// `frame` is Rack's frame counter: a machine without a cable is read one
 	/// sample late (core::AudioLink).
 	void processMixer(int64_t frame) {
@@ -10770,6 +10831,9 @@ struct PushCore : Module, VirtualPushHost {
 		float minusFader = 1.f;                  // its fader (core::masterMinusMake)
 		float sdInL = 0.f, sdInR = 0.f;  // (lot1512 sounddesign) the inputs from outside (guitar, mic), for the followers
 		cueMix_.clear();  // (2026-11-05) wave 3
+		float djCueL = 0.f, djCueR = 0.f, djL = 0.f, djR = 0.f;  // CONFLUENCE: its decks in the headphones, its own channels
+		float djPast = 0.f;
+		const bool dj = isPrimary() && core::DeckBus::get().cue.read(frame - 1, djCueL, djCueR, true);
 		bool anySolo = false;
 		for (int i = 0; i < kChannels; i++)
 			anySolo |= params[soloP(i)].getValue() > 0.5f;
@@ -10848,7 +10912,8 @@ struct PushCore : Module, VirtualPushHost {
 		strips_.begin(chStrip_, bus_.master.colorIndex());
 		// (corr flux F8) The returns summed apart while REC SONG may write a tail too.
 		const bool stems = isPrimary() && recorder_.stems() > 0;  // (FIX5)
-		const bool split = stems || (isPrimary() && recGate_.active());
+		const bool past = isPrimary() && past_.begin(core::masterInsert().beside());  // (lot 9) some go past ORAGE
+		const bool split = past || stems || (isPrimary() && recGate_.active());
 		float retStemL = 0.f, retStemR = 0.f;
 		// (corr console, A16) The group buses: the members of a VCA group summed
 		// apart (a group that does nothing: none, the master's sum as before, to the bit).
@@ -10880,7 +10945,11 @@ struct PushCore : Module, VirtualPushHost {
 				}
 			}
 			// A machine with no cable in its outputs: its audio comes by itself.
-			else if (!src || !internal || !src->audioLink.read(frame - 1, l, r, true)) {
+			else if ((!src || !internal || !src->audioLink.read(frame - 1, l, r, true))
+#ifdef PUSHRACK_APP
+			         && !appcore::audioFed(this, i)  // an audio track of the arrangement alone there
+#endif
+			) {
 				if (jacks) {
 					outputs[DIRECT_L_OUTPUT + i].setVoltage(0.f);
 					outputs[DIRECT_R_OUTPUT + i].setVoltage(0.f);
@@ -10889,6 +10958,9 @@ struct PushCore : Module, VirtualPushHost {
 				strips_.feedKey(i, 0.f, 0.f);  // (2026-11-12) its DUCK+ key falls too
 				continue;
 			}
+#ifdef PUSHRACK_APP
+			appcore::audioAdd(this, i, frame, l, r);
+#endif
 			// (corrlis, S4) A NaN or an infinity stops here: the other channels go on,
 			// the display names the machine (which may have stopped its own already).
 			if (!Instrument::soundSane(l, r)) {
@@ -11084,10 +11156,14 @@ struct PushCore : Module, VirtualPushHost {
 			if (const int gk = grpAny ? group_.acting(i, grpOn) : -1; gk >= 0) {  // (corr console, A16)
 				grpL[gk] += l;
 				grpR[gk] += r;
+				if (past)
+					past_.member(gk, i, l, r);
 			}
 			else {
 				mainL += l;
 				mainR += r;
+				if (past)
+					past_.add(i, l, r);
 			}
 			if (stems) {
 				chStem_[i][0] = l;
@@ -11098,6 +11174,7 @@ struct PushCore : Module, VirtualPushHost {
 				minusOutR += r;
 				minusFader = faderGain(params[levelP(i)].getValue()) * (1.f + boost_[i]);
 			}
+			if (dj && src && src->model == modelConfluence) djL += l, djR += r, djPast = past ? past_.part(i) : 0.f;
 			float peak = std::max(std::fabs(l), std::fabs(r)) * 0.2f;
 			meter_[i].feed(peak);
 			if (volume::sendsPlain(sendPre_[i], sendMute_[i], sendG_[i])) {
@@ -11159,6 +11236,10 @@ struct PushCore : Module, VirtualPushHost {
 				group_.g[k].process(grpL[k], grpR[k]);
 				mainL += grpL[k];
 				mainR += grpR[k];
+				if (past) {
+					const core::group::GroupBus& g = group_.g[k];
+					past_.group(k, g.set.mask, (g.set.comp > 0.f ? g.glue.grGain * g.glue.makeup : 1.f) * g.gainNow, grpL[k], grpR[k]);
+				}
 			}
 		// (2026-11-20, volume2) The four returns, A-D.
 		float ret[kBuses];
@@ -11312,6 +11393,10 @@ struct PushCore : Module, VirtualPushHost {
 			for (int b = 0; b < kBuses; b++)
 				if (core::busTapWanted(b, frame))
 					core::busTap(b).write(frame, busTapL[b], busTapR[b], false);
+		if (past)  // (lot 9) the returns, a part like a channel
+			past_.add(core::MasterInsert::kReturns, retStemL, retStemR);
+		if (dj) djSession(djL, djR, djPast, past, mainL, mainR);
+		else djOn_ = false;
 		// (2026-11-05) wave 3: MASTER-RECOLTE (core/MasterMinus.hpp), RECOLTE's
 		// source without its own loops: the sum so far without its channels.
 		if (isPrimary()) {
@@ -11330,10 +11415,14 @@ struct PushCore : Module, VirtualPushHost {
 			masterGlue_.setSampleRate(1.f / sampleTime_);  // (nothing allocated)
 			masterXone_.setSampleRate(1.f / sampleTime_);
 			insertFade_.setSampleRate(1.f / sampleTime_);
+			past_.setSampleRate(1.f / sampleTime_);
+			pastXone_.setSampleRate(1.f / sampleTime_);
 		}
 		if (mb.glue > 0.f) {
 			core::dyn::GlueSet gs = mb.glueSet();
 			masterGlue_.process(gs, mainL, mainR);
+			if (past)
+				past_.scale(1.f + math::clamp(gs.mix, 0.f, 1.f) * (masterGlue_.grGain * masterGlue_.makeup - 1.f));
 		}
 		else
 			masterGlue_.reductionDb = 0.f;
@@ -11360,8 +11449,13 @@ struct PushCore : Module, VirtualPushHost {
 		// (lot 2412) XONE: a DJ table's filter on the whole; fully open it is not there.
 		{
 			const ins25::XoneSet xs = bus_.xone.set();
-			if (!masterXone_.open(xs))
+			if (past && past_.fresh)
+				pastXone_.reset();
+			if (!masterXone_.open(xs)) {
 				masterXone_.process(xs, mainL, mainR, beat_);
+				if (past)
+					pastXone_.process(xs, past_.l, past_.r, beat_);
+			}
 		}
 		float master = faderGain(params[MASTER_PARAM].getValue());
 		float outL = mainL * master, outR = mainR * master;
@@ -11372,6 +11466,11 @@ struct PushCore : Module, VirtualPushHost {
 		int masterSrc = 0;
 		if (isPrimary()) {
 			float rawL = outL, rawR = outR;
+			if (past) {  // (lot 9) what goes past ORAGE, beside the master
+				past_.scale(master);
+				if (Instrument::soundSane(past_.l, past_.r))
+					core::masterInsert().putSide(frame, past_.l, past_.r);
+			}
 			int src = core::masterInsert().apply(frame, outL, outR);
 			if (!Instrument::soundSane(outL, outR))  // (corrlis, S4) ORAGE or ECORCE broken: the rack without it
 				outL = rawL, outR = rawR;
@@ -11392,6 +11491,11 @@ struct PushCore : Module, VirtualPushHost {
 		// (v10 console) Crossfaded over 5 ms (a dip to silence before); turned
 		// off, it stays while the LOUD trim comes down (12.5 V for half a second).
 		ceiling_.process(bus_.out.ceilingOn(), loud_.raises(), bus_.out.ceilingVolts(), bus_.out.release(), outL, outR, 1.f / sampleTime_);
+		if (isPrimary() && (frame & 63) == 0) {
+			core::MasterInsert& mi = core::masterInsert();
+			mi.late.store((masterSrc == 2 ? (mi.owner() >= 0 ? core::MasterInsert::kLatencyBoth : core::MasterInsert::kLatency) + mi.postLate.load(std::memory_order_relaxed) : masterSrc ? core::MasterInsert::kLatency : 0)
+			              + (ceiling_.w > 0.f ? ceiling_.lim.latency() : 0), std::memory_order_relaxed);
+		}
 		// (2026-11-05) The master seen: its peak (10 V = 0 dB), and a clip (the
 		// output, or the mix pushed into the inserts, above 10 V) blinks Master.
 		if (isPrimary()) {  // (lot 0812C live) PANIC: the very end, after ORAGE, ECORCE, CEILING
@@ -11444,7 +11548,9 @@ struct PushCore : Module, VirtualPushHost {
 		// (2026-11-05) wave 3: CUE L/R, the cue blended with what the room hears.
 		if (outputs[CUE_L_OUTPUT].isConnected() || outputs[CUE_R_OUTPUT].isConnected()) {
 			float cl, cr;
+			if (dj) cueMix_.l += djCueL, cueMix_.r += djCueR;
 			cueMix_.out(cue_, outL, outR, outputs[CLICK_OUTPUT].getVoltage(), cl, cr);
+			if (dj && core::DeckBus::get().split.load(std::memory_order_relaxed)) cl = cue_.gain() * 0.5f * (cueMix_.l + cueMix_.r), cr = cue_.gain() * 0.5f * (outL + outR);
 			outputs[CUE_L_OUTPUT].setVoltage(cl);
 			outputs[CUE_R_OUTPUT].setVoltage(cr);
 		}
@@ -15693,6 +15799,18 @@ struct PushCoreWidget : ModuleWidget {
 				m->chLink_[ch].store(0);
 			}
 		m->chNameFront_.store(back, std::memory_order_release);
+		if (m->isPrimary())  // (lot 9, orage2) ORAGE's row of names: who goes through it
+			for (int ch = 0; ch < kChannels; ch++) {
+				Instrument* inst = core::Registry::get().resolve(static_cast<core::Registry::Ref>(m->chLink_[ch].load(std::memory_order_relaxed) >> 1));
+				char name[9] = {};
+				if (m->chHasSource_[ch].load(std::memory_order_relaxed))
+					std::snprintf(name, sizeof(name), "%s", names[ch]);
+				else if (m->meter_[ch].value > 1e-3f || (core::masterInsert().channelName(ch, name) && !std::strncmp(name, "CH ", 3)))
+					std::snprintf(name, sizeof(name), "CH %d", ch + 1);  // no machine, heard once (an audio track)
+				else
+					name[0] = 0;
+				core::masterInsert().showChannel(ch, name, inst ? inst->id : -1);
+			}
 		// (lot 0612, lcxl2) ORAGE in the rack on no channel of its own: the XL's
 		// last empty column plays its Color, Echo, Tension.
 		{
@@ -15711,6 +15829,12 @@ struct PushCoreWidget : ModuleWidget {
 						return;
 				orage = r;
 			});
+			int64_t decksId = -1;
+			core::Registry::get().forEach([&](Instrument* inst) {
+				if (decksId < 0 && inst->model && inst->model->slug == "Confluence")
+					decksId = inst->id;
+			});
+			m->xlDecksId_.store(decksId, std::memory_order_relaxed);
 			m->xlOrageRef_.store(orage, std::memory_order_relaxed);
 			m->xlOrageId_.store(orageId, std::memory_order_relaxed);
 		}

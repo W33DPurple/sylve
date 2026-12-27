@@ -276,6 +276,18 @@ struct Spore : Instrument {
 		return PANEL_PARAM + spore::soundId(surface_->edit == 1 ? 1 : 0, spore::localOfId(id));
 	}
 	bool playDirHas() const override { return true; }  // (reanalyse 4, manques) DIRECTION (its play page REVERSE goes over it)
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override {
+		const int r = t.ref, y = pushspore::yIndex(r);
+		if (r >= 0 && r < spore::kParamCount)
+			return PANEL_PARAM + r;
+		if (r >= pushspore::kOndeRef && r < pushspore::kOndeRef + 2 * pushspore::kOndeTargetMax)  // ONDE's, on a sound that is ONDE
+			return surface_->familyOf((r - pushspore::kOndeRef) / pushspore::kOndeTargetMax) == spore::F_ONDE ? kAutoX + pushspore::Surface::kAutoLanesOnde + r - pushspore::kOndeRef : -1;
+		if (y >= 0)
+			return kAutoX + pushspore::Surface::yLane(y);
+		return pushspore::xIndex(r) >= 0 ? kAutoX + pushspore::xIndex(r) : -1;
+	}
+#endif
 	int autoTarget(int encoder) const override {
 		// The strip is a hand on encoder 8 while it is touched: the morph is
 		// recorded as a lane like any control.

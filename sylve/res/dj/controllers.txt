@@ -1,0 +1,7968 @@
+# The DJ controllers CONFLUENCE knows: which message comes from which control.
+# Made by app/outils/dj_controleurs.py from the mappings of Mixxx (https://github.com/mixxxdj/mixxx),
+# (C) the Mixxx development team and the authors of each mapping, GNU GPL version 2 or later.
+# TEMPO: Mixxx counts it slower upwards; i: faster as the number grows, as nearly every deck (assumed where a script turns it).
+# status number word deck [argument] [i inverted, f the fine half]     > a light: status number word deck argument on off
+
+= American Audio RADIUS 2000 CH1 | 100
+90 04 reverse 1
+90 05 out 1
+90 06 keylock 1
+90 07 slower 1
+90 08 twice 1
+90 0A hot 1 3
+90 0B in 1
+90 0D faster 1
+90 0E half 1
+90 10 hot 1 2
+90 11 jump 1 -
+90 12 sync 1
+90 13 load 1
+90 16 hot 1 1
+90 17 loop 1
+90 1D next 0
+90 1F load 1
+90 22 hot 1 4
+90 23 jump 1 +
+90 26 touch 1
+90 29 previous 0
+90 2A play 1
+90 30 cue 1
+B0 35 jog 1
+E0 46 TEMPO 1
+= American Audio RADIUS 2000 CH2 | 100
+90 04 reverse 2
+90 05 out 2
+90 06 keylock 2
+90 07 slower 2
+90 08 twice 2
+90 0A hot 2 3
+90 0B in 2
+90 0D faster 2
+90 0E half 2
+90 10 hot 2 2
+90 11 jump 2 -
+90 12 sync 2
+90 13 load 2
+90 16 hot 2 1
+90 17 loop 2
+90 1D next 0
+90 1F load 2
+90 22 hot 2 4
+90 23 jump 2 +
+90 26 touch 2
+90 29 previous 0
+90 2A play 2
+90 30 cue 2
+B0 35 jog 2
+E0 46 TEMPO 2
+= American Audio VMS2 | 3000
+90 0C cue 1
+90 0D play 1
+90 0F faster 1
+90 10 slower 1
+90 11 sync 1
+90 1F in 1
+90 20 out 1
+90 21 loop 1
+90 26 quant 1
+90 28 jump 1 -
+90 29 jump 1 +
+90 2A phones 1
+90 2B phones 2
+90 2E cue 2
+90 2F play 2
+90 31 faster 2
+90 32 slower 2
+90 33 sync 2
+90 41 in 2
+90 42 out 2
+90 43 loop 2
+90 48 quant 2
+90 4A jump 2 -
+90 4B jump 2 +
+90 4F touch 1
+90 50 touch 2
+90 65 load 1
+90 66 load 2
+90 69 previous 0
+90 6A next 0
+91 0D start 1
+91 27 keylock 1
+91 28 half 1
+91 29 twice 1
+91 2F start 2
+91 49 keylock 2
+91 4A half 2
+91 4B twice 2
+B0 00 TRIM 1
+B0 01 HIGH 1
+B0 02 MID 1
+B0 03 LOW 1
+B0 05 TRIM 2
+B0 06 HIGH 2
+B0 07 MID 2
+B0 08 LOW 2
+B0 1C master 0
+B0 22 phonesmix 0
+B0 23 phoneslevel 0
+B0 30 jog 1 . f
+B0 31 jog 1
+B0 32 jog 2 . f
+B0 33 jog 2
+E0 00 TEMPO 1 . i
+E1 00 TEMPO 2 . i
+> 90 0C cue 1 . 7F 00
+> 90 12 hot 1 1 7F 00
+> 90 13 hot 1 2 7F 00
+> 90 14 hot 1 3 7F 00
+> 90 15 hot 1 4 7F 00
+> 90 16 sync 1 . 7F 00
+> 90 17 hot 1 5 7F 00
+> 90 18 hot 1 6 7F 00
+> 90 21 loop 1 . 7F 00
+> 90 26 quant 1 . 7F 00
+> 90 2B phones 1 . 7F 00
+> 90 2C phones 2 . 7F 00
+> 90 2E cue 2 . 7F 00
+> 90 34 hot 2 1 7F 00
+> 90 35 hot 2 2 7F 00
+> 90 36 hot 2 3 7F 00
+> 90 37 hot 2 4 7F 00
+> 90 38 sync 2 . 7F 00
+> 90 39 hot 2 5 7F 00
+> 90 3A hot 2 6 7F 00
+> 90 43 loop 2 . 7F 00
+> 90 48 quant 2 . 7F 00
+= American Audio VMS4 | 3000
+90 0C cue 1
+90 0D play 1
+90 0F slower 1
+90 10 faster 1
+90 11 sync 1
+90 1F in 1
+90 20 out 1
+90 21 loop 1
+90 26 quant 1
+90 28 jump 1 -
+90 29 jump 1 +
+90 2A phones 3
+90 2B phones 1
+90 2C phones 2
+90 2D phones 4
+90 2E cue 2
+90 2F play 2
+90 31 slower 2
+90 32 faster 2
+90 33 sync 2
+90 41 in 2
+90 42 out 2
+90 43 loop 2
+90 48 quant 2
+90 4A jump 2 -
+90 4B jump 2 +
+90 4F touch 1
+90 50 touch 2
+90 65 load 1
+90 66 load 2
+91 27 keylock 1
+91 28 half 1
+91 29 twice 1
+91 49 keylock 2
+91 4A half 2
+91 4B twice 2
+B0 00 TRIM 3
+B0 01 HIGH 3
+B0 02 MID 3
+B0 03 LOW 3
+B0 05 TRIM 1
+B0 06 HIGH 1
+B0 07 MID 1
+B0 08 LOW 1
+B0 0A TRIM 2
+B0 0B HIGH 2
+B0 0C MID 2
+B0 0D LOW 2
+B0 0F TRIM 4
+B0 10 HIGH 4
+B0 11 MID 4
+B0 12 LOW 4
+B0 1C master 0
+B0 22 phonesmix 0
+B0 23 phoneslevel 0
+B0 30 jog 1 . f
+B0 31 jog 1
+B0 32 jog 2 . f
+B0 33 jog 2
+E0 00 TEMPO 1 . i
+E1 00 TEMPO 2 . i
+> 90 0C cue 1 . 7F 00
+> 90 0D play 1 . 7F 00
+> 90 0E play 1 . 7F 00
+> 90 12 hot 1 1 7F 00
+> 90 13 hot 1 2 7F 00
+> 90 14 hot 1 3 7F 00
+> 90 15 hot 1 4 7F 00
+> 90 16 sync 1 . 7F 00
+> 90 17 hot 1 5 7F 00
+> 90 18 hot 1 6 7F 00
+> 90 19 hot 1 7 7F 00
+> 90 1A hot 1 8 7F 00
+> 90 21 loop 1 . 7F 00
+> 90 26 quant 1 . 7F 00
+> 90 27 keylock 1 . 7F 00
+> 90 2A phones 3 . 7F 00
+> 90 2B phones 1 . 7F 00
+> 90 2C phones 2 . 7F 00
+> 90 2D phones 4 . 7F 00
+> 90 2E cue 2 . 7F 00
+> 90 2F play 2 . 7F 00
+> 90 30 play 2 . 7F 00
+> 90 34 hot 2 1 7F 00
+> 90 35 hot 2 2 7F 00
+> 90 36 hot 2 3 7F 00
+> 90 37 hot 2 4 7F 00
+> 90 38 sync 2 . 7F 00
+> 90 39 hot 2 5 7F 00
+> 90 3A hot 2 6 7F 00
+> 90 3B hot 2 7 7F 00
+> 90 3C hot 2 8 7F 00
+> 90 43 loop 2 . 7F 00
+> 90 48 quant 2 . 7F 00
+> 90 49 keylock 2 . 7F 00
+= Behringer BCD2000 | 100
+90 00 jump 1 -
+90 01 jump 1 +
+90 02 slower 1
+90 03 faster 1
+90 05 loop 1
+90 06 jump 2 -
+90 07 jump 2 +
+90 08 slower 2
+90 09 faster 2
+90 0B loop 2
+90 0C KLOW 1
+90 0D KMID 1
+90 0E KHIGH 1
+90 0F half 1
+90 10 sync 1
+90 12 play 1
+90 13 cue 1
+90 14 KLOW 2
+90 15 KMID 2
+90 16 KHIGH 2
+90 17 half 2
+90 18 sync 2
+90 1A play 2
+90 1B cue 2
+90 23 phones 1
+90 24 phones 2
+B0 00 FADER 1
+B0 01 xfade 0
+B0 02 FADER 2
+B0 03 LOW 1
+B0 04 MID 1
+B0 05 HIGH 1
+B0 06 TRIM 1
+B0 07 LOW 2
+B0 08 MID 2
+B0 09 HIGH 2
+B0 0A TRIM 2
+B0 0B TEMPO 1
+B0 0C TEMPO 2
+B0 10 master 0
+B0 11 phonesmix 0
+B0 12 jog 2
+B0 13 jog 1
+> B0 01 phones 2 . 7F 00
+> B0 02 phones 1 . 7F 00
+> B0 09 cue 2 . 7F 00
+> B0 0A play 2 . 7F 00
+> B0 0D loop 2 . 7F 00
+> B0 0E KHIGH 2 . 7F 00
+> B0 0F KMID 2 . 7F 00
+> B0 10 KLOW 2 . 7F 00
+> B0 11 cue 1 . 7F 00
+> B0 12 play 1 . 7F 00
+> B0 15 loop 1 . 7F 00
+> B0 16 KHIGH 1 . 7F 00
+> B0 17 KMID 1 . 7F 00
+> B0 18 KLOW 1 . 7F 00
+= Behringer BCD3000 Advanced | 100
+90 00 jump 1 -
+90 01 jump 1 +
+90 02 slower 1
+90 03 faster 1
+90 04 in 1
+90 05 loop 1
+90 06 jump 2 -
+90 07 jump 2 +
+90 08 slower 2
+90 09 faster 2
+90 0A in 2
+90 0B loop 2
+90 0C KLOW 1
+90 0D KMID 1
+90 0E KHIGH 1
+90 0F out 1
+90 10 sync 1
+90 12 play 1
+90 13 cue 1
+90 14 KLOW 2
+90 15 KMID 2
+90 16 KHIGH 2
+90 17 out 2
+90 18 sync 2
+90 1A play 2
+90 1B cue 2
+90 23 phones 1
+90 24 phones 2
+B0 00 FADER 1
+B0 01 xfade 0
+B0 02 FADER 2
+B0 03 LOW 1
+B0 04 MID 1
+B0 05 HIGH 1
+B0 06 TRIM 1
+B0 07 LOW 2
+B0 08 MID 2
+B0 09 HIGH 2
+B0 0A TRIM 2
+B0 0B TEMPO 1
+B0 0C TEMPO 2
+B0 12 jog 2
+B0 13 jog 1
+> B0 01 phones 2 . 7F 00
+> B0 02 phones 1 . 7F 00
+> B0 09 cue 2 . 7F 00
+> B0 0A play 2 . 7F 00
+> B0 0D loop 2 . 7F 00
+> B0 0E KHIGH 2 . 7F 00
+> B0 0F KMID 2 . 7F 00
+> B0 10 KLOW 2 . 7F 00
+> B0 11 cue 1 . 7F 00
+> B0 12 play 1 . 7F 00
+> B0 15 loop 1 . 7F 00
+> B0 16 KHIGH 1 . 7F 00
+> B0 17 KMID 1 . 7F 00
+> B0 18 KLOW 1 . 7F 00
+= Behringer BCD3000 | 100
+90 00 jump 1 -
+90 01 jump 1 +
+90 02 slower 1
+90 03 faster 1
+90 05 loop 1
+90 06 jump 2 -
+90 07 jump 2 +
+90 08 slower 2
+90 09 faster 2
+90 0B loop 2
+90 0C KLOW 1
+90 0D KMID 1
+90 0E KHIGH 1
+90 10 sync 1
+90 12 play 1
+90 13 cue 1
+90 14 KLOW 2
+90 15 KMID 2
+90 16 KHIGH 2
+90 18 sync 2
+90 1A play 2
+90 1B cue 2
+90 23 phones 1
+90 24 phones 2
+B0 00 FADER 1
+B0 01 xfade 0
+B0 02 FADER 2
+B0 03 LOW 1
+B0 04 MID 1
+B0 05 HIGH 1
+B0 06 TRIM 1
+B0 07 LOW 2
+B0 08 MID 2
+B0 09 HIGH 2
+B0 0A TRIM 2
+B0 0B TEMPO 1
+B0 0C TEMPO 2
+B0 11 phonesmix 0
+B0 12 jog 2
+B0 13 jog 1
+> B0 01 phones 2 . 7F 00
+> B0 02 phones 1 . 7F 00
+> B0 09 cue 2 . 7F 00
+> B0 0A play 2 . 7F 00
+> B0 0D loop 2 . 7F 00
+> B0 0E KHIGH 2 . 7F 00
+> B0 0F KMID 2 . 7F 00
+> B0 10 KLOW 2 . 7F 00
+> B0 11 cue 1 . 7F 00
+> B0 12 play 1 . 7F 00
+> B0 15 loop 1 . 7F 00
+> B0 16 KHIGH 1 . 7F 00
+> B0 17 KMID 1 . 7F 00
+> B0 18 KLOW 1 . 7F 00
+= Behringer CMD Micro | 128
+90 12 loopof 1 8
+90 13 loopof 1 9
+90 14 load 1
+90 16 sync 1
+90 17 play 1
+90 18 cue 1
+90 19 phones 1
+90 22 loopof 2 8
+90 24 loopof 2 9
+90 25 load 2
+90 26 sync 2
+90 27 play 2
+90 28 cue 2
+90 29 phones 2
+B0 10 TEMPO 1
+B0 12 FADER 1
+B0 20 TEMPO 2
+B0 22 FADER 2
+B0 30 master 0
+B0 31 phoneslevel 0
+B0 32 list 0
+B0 40 xfade 0
+> 90 17 play 1 . 00 01
+> 90 18 cue 1 . 00 01
+> 90 19 phones 1 . 00 01
+> 90 27 play 2 . 00 01
+> 90 28 cue 2 . 00 01
+> 90 29 phones 2 . 00 01
+= Behringer CMDStudio4a | 600
+90 10 slip 1
+90 12 grid 1
+90 13 quant 1
+90 17 in 1
+90 18 out 1
+90 19 loop 1
+90 1A touch 1
+90 1B keylock 1
+90 2B cue 1
+90 2C play 1
+90 2D sync 1
+90 50 load 1
+90 60 KHIGH 1
+90 61 KMID 1
+90 62 KLOW 1
+90 6A phones 1
+91 30 slip 2
+91 32 grid 2
+91 33 quant 2
+91 37 out 2
+91 38 in 2
+91 39 loop 2
+91 3A touch 2
+91 3B keylock 2
+91 4B cue 2
+91 4C play 2
+91 4D sync 2
+91 51 load 2
+91 63 KHIGH 2
+91 64 KMID 2
+91 65 KLOW 2
+91 6B phones 2
+92 10 slip 3
+92 12 grid 3
+92 13 quant 3
+92 17 in 3
+92 18 out 3
+92 19 loop 3
+92 1A touch 3
+92 1B keylock 3
+92 2B cue 3
+92 2C play 3
+92 2D sync 3
+92 50 load 3
+92 60 KHIGH 3
+92 61 KMID 3
+92 62 KLOW 3
+92 6A phones 3
+93 30 slip 4
+93 32 grid 4
+93 33 quant 4
+93 37 out 4
+93 38 in 4
+93 39 loop 4
+93 3A touch 4
+93 3B keylock 4
+93 4B cue 4
+93 4C play 4
+93 4D sync 4
+93 51 load 4
+93 63 KHIGH 4
+93 64 KMID 4
+93 65 KLOW 4
+93 6B phones 4
+B0 01 list 0
+B0 10 TRIM 1
+B0 11 fxmix 0
+B0 12 fxmix 0
+B0 13 FILTER 1
+B0 1A jog 1
+B0 2F master 0
+B0 60 HIGH 1
+B0 61 MID 1
+B0 62 LOW 1
+B0 70 FADER 1
+B0 72 xfade 0
+B0 7A phonesmix 0
+B0 7B phoneslevel 0
+B1 30 TRIM 2
+B1 31 fxmix 0
+B1 32 fxmix 0
+B1 33 FILTER 2
+B1 3A jog 2
+B1 63 HIGH 2
+B1 64 MID 2
+B1 65 LOW 2
+B1 71 FADER 2
+B2 10 TRIM 3
+B2 11 fxmix 0
+B2 12 fxmix 0
+B2 13 FILTER 3
+B2 1A jog 3
+B2 60 HIGH 3
+B2 61 MID 3
+B2 62 LOW 3
+B2 70 FADER 3
+B3 30 TRIM 4
+B3 31 fxmix 0
+B3 32 fxmix 0
+B3 33 FILTER 4
+B3 3A jog 4
+B3 63 HIGH 4
+B3 64 MID 4
+B3 65 LOW 4
+B3 71 FADER 4
+E0 00 TEMPO 1
+E1 00 TEMPO 2
+E2 00 TEMPO 3
+E3 00 TEMPO 4
+> 90 10 slip 1 . 01 00
+> 90 13 quant 1 . 01 00
+> 90 19 loop 1 . 01 00
+> 90 1B keylock 1 . 01 00
+> 90 22 hot 1 1 01 00
+> 90 23 hot 1 2 01 00
+> 90 24 hot 1 3 01 00
+> 90 25 hot 1 4 01 00
+> 90 26 hot 1 5 01 00
+> 90 27 hot 1 6 01 00
+> 90 28 hot 1 7 01 00
+> 90 29 hot 1 8 01 00
+> 90 2B cue 1 . 01 00
+> 90 2C play 1 . 01 00
+> 90 2D sync 1 . 01 00
+> 90 6A phones 1 . 01 00
+> 91 30 slip 2 . 01 00
+> 91 33 quant 2 . 01 00
+> 91 39 loop 2 . 01 00
+> 91 3B keylock 2 . 01 00
+> 91 42 hot 2 1 01 00
+> 91 43 hot 2 2 01 00
+> 91 44 hot 2 3 01 00
+> 91 45 hot 2 4 01 00
+> 91 46 hot 2 5 01 00
+> 91 47 hot 2 6 01 00
+> 91 48 hot 2 7 01 00
+> 91 49 hot 2 8 01 00
+> 91 4B cue 2 . 01 00
+> 91 4C play 2 . 01 00
+> 91 4D sync 2 . 01 00
+> 91 6B phones 2 . 01 00
+> 92 10 slip 3 . 01 00
+> 92 13 quant 3 . 01 00
+> 92 19 loop 3 . 01 00
+> 92 1B keylock 3 . 01 00
+> 92 22 hot 3 1 01 00
+> 92 23 hot 3 2 01 00
+> 92 24 hot 3 3 01 00
+> 92 25 hot 3 4 01 00
+> 92 26 hot 3 5 01 00
+> 92 27 hot 3 6 01 00
+> 92 28 hot 3 7 01 00
+> 92 29 hot 3 8 01 00
+> 92 2B cue 3 . 01 00
+> 92 2C play 3 . 01 00
+> 92 2D sync 3 . 01 00
+> 92 6A phones 3 . 01 00
+> 93 30 slip 4 . 01 00
+> 93 33 quant 4 . 01 00
+> 93 39 loop 4 . 01 00
+> 93 3B keylock 4 . 01 00
+> 93 42 hot 4 1 01 00
+> 93 43 hot 4 2 01 00
+> 93 44 hot 4 3 01 00
+> 93 45 hot 4 4 01 00
+> 93 46 hot 4 5 01 00
+> 93 47 hot 4 6 01 00
+> 93 48 hot 4 7 01 00
+> 93 49 hot 4 8 01 00
+> 93 4B cue 4 . 01 00
+> 93 4C play 4 . 01 00
+> 93 4D sync 4 . 01 00
+> 93 6B phones 4 . 01 00
+= DJ-Tech CDJ-101 | 143
+90 20 touch 1
+90 2A play 1
+90 2B cue 1
+91 20 touch 2
+91 2A play 2
+91 2B cue 2
+E0 00 TEMPO 1 . i
+E1 00 TEMPO 2 . i
+= DJ-Tech DJM-101
+90 21 phones 1
+90 22 phones 2
+B0 40 xfade 0
+B0 41 FADER 1
+B0 42 FADER 2
+B0 43 master 0
+B0 44 phonesmix 0
+B0 45 phoneslevel 0
+B0 48 TRIM 1
+B0 49 LOW 2
+B0 4A HIGH 1
+B0 4B MID 2
+B0 4C LOW 1
+B0 4D HIGH 2
+B0 4E MID 1
+B0 4F TRIM 2
+= DJ-Tech Mix-101
+90 01 phones 1
+90 02 phones 2
+90 03 cue 1
+90 04 cue 2
+90 07 play 2
+90 09 play 1
+90 0C loadfree 0
+B0 10 phoneslevel 0
+B0 11 list 0
+B0 12 master 0
+B0 13 jog 1
+B0 15 jog 2
+B0 21 FADER 1
+B0 22 FADER 2
+B0 23 xfade 0
+B0 24 TRIM 1
+B0 25 TRIM 2
+B0 26 HIGH 1
+B0 27 HIGH 2
+B0 28 MID 1
+B0 29 MID 2
+B0 2A LOW 1
+B0 2B LOW 2
+> 90 01 phones 1 . 7F 00
+> 90 02 phones 2 . 7F 00
+> 90 07 play 2 . 7F 00
+> 90 0A play 1 . 7F 00
+= DJ-Tech Mixer One
+95 06 KHIGH 1
+95 07 phones 1
+95 08 KLOW 1
+95 09 KMID 1
+96 01 KMID 2
+96 02 KHIGH 2
+96 03 phones 2
+96 04 KLOW 2
+97 06 KHIGH 3
+97 07 phones 3
+97 08 KLOW 3
+97 09 KMID 3
+98 01 KMID 4
+98 02 KHIGH 4
+98 03 phones 4
+98 04 KLOW 4
+B5 0B master 0
+B5 0C phoneslevel 0
+B5 0D phonesmix 0
+B5 0F xfade 0
+B5 10 TRIM 1
+B5 11 HIGH 1
+B5 12 MID 1
+B5 13 LOW 1
+B5 14 FADER 1
+B6 15 TRIM 2
+B6 16 HIGH 2
+B6 17 MID 2
+B6 18 LOW 2
+B6 19 FADER 2
+B7 0B master 0
+B7 0C phoneslevel 0
+B7 0D phonesmix 0
+B7 0F xfade 0
+B7 10 TRIM 3
+B7 11 HIGH 3
+B7 12 MID 3
+B7 13 LOW 3
+B7 14 FADER 3
+B8 15 TRIM 4
+B8 16 HIGH 4
+B8 17 MID 4
+B8 18 LOW 4
+B8 19 FADER 4
+> 95 06 KHIGH 1 . 7F 00
+> 95 07 phones 1 . 7F 00
+> 95 08 KLOW 1 . 7F 00
+> 95 09 KMID 1 . 7F 00
+> 96 01 KMID 2 . 7F 00
+> 96 02 KHIGH 2 . 7F 00
+> 96 03 phones 2 . 7F 00
+> 96 04 KLOW 2 . 7F 00
+> 97 06 KHIGH 3 . 7F 00
+> 97 07 phones 3 . 7F 00
+> 97 08 KLOW 3 . 7F 00
+> 97 09 KMID 3 . 7F 00
+> 98 01 KMID 4 . 7F 00
+> 98 02 KHIGH 4 . 7F 00
+> 98 03 phones 4 . 7F 00
+> 98 04 KLOW 4 . 7F 00
+= DJ-Tech i-Mix Reload | 148
+90 07 in 1
+90 0B cue 1
+90 0D out 1
+90 11 play 1
+90 12 KLOW 1
+90 13 loop 1
+90 15 phones 1
+90 18 KMID 1
+90 1B phones 2
+90 1C KHIGH 1
+90 1E KMID 2
+90 1F in 2
+90 22 KHIGH 2
+90 24 KLOW 2
+90 25 out 2
+90 27 loadfree 0
+90 28 load 1
+90 29 cue 2
+90 2B loop 2
+90 2E load 2
+90 2F play 2
+90 31 touch 2
+90 32 touch 1
+90 64 next 0
+90 65 previous 0
+90 70 jump 1 +
+90 71 jump 1 -
+90 72 faster 1
+90 73 slower 1
+90 74 jump 2 +
+90 75 jump 2 -
+90 76 faster 2
+90 77 slower 2
+B0 41 xfade 0
+B0 42 FADER 2
+B0 43 FADER 1
+B0 45 TEMPO 1
+B0 47 TRIM 1
+B0 48 MID 2
+B0 49 phoneslevel 0
+B0 4A phonesmix 0
+B0 4B TEMPO 2
+B0 4D LOW 1
+B0 4E HIGH 1
+B0 4F MID 1
+B0 50 HIGH 2
+B0 51 TRIM 2
+B0 52 LOW 2
+= Denon DN SC2000 | 2048
+90 06 keylock 1
+90 10 jump 1 +
+90 11 jump 1 -
+90 28 load 1
+90 42 cue 1
+90 43 play 1
+90 51 touch 1
+90 6B sync 1
+91 06 keylock 2
+91 10 jump 2 +
+91 11 jump 2 -
+91 28 load 2
+91 42 cue 2
+91 43 play 2
+91 51 touch 2
+91 6B sync 2
+B0 51 jog 1
+B0 54 list 1
+B1 51 jog 2
+B1 54 list 2
+E0 5F TEMPO 1
+E1 5F TEMPO 2
+= Denon MC3000 | 100
+90 01 phones 1
+90 06 keylock 1
+90 0C faster 1
+90 0D slower 1
+90 1D loop 1
+90 28 loadfree 0
+90 37 in 1
+90 39 out 1
+90 43 play 1
+90 51 touch 1
+90 62 load 1
+90 63 load 2
+90 6B sync 1
+91 02 phones 3
+91 06 keylock 3
+91 43 play 3
+91 51 touch 3
+91 6B sync 3
+92 05 phones 2
+92 06 keylock 2
+92 0C faster 2
+92 0D slower 2
+92 1D loop 2
+92 37 in 2
+92 39 out 2
+92 43 play 2
+92 51 touch 2
+92 6B sync 2
+93 06 keylock 4
+93 07 phones 4
+93 43 play 4
+93 51 touch 4
+93 6B sync 4
+B0 01 TRIM 1
+B0 02 HIGH 1
+B0 03 MID 1
+B0 04 LOW 1
+B0 05 FADER 1
+B0 16 xfade 0
+B0 51 jog 1
+B0 54 list 0
+B1 07 TRIM 3
+B1 08 HIGH 3
+B1 09 MID 3
+B1 0A LOW 3
+B1 0B FADER 3
+B1 51 jog 3
+B2 0C TRIM 2
+B2 0D HIGH 2
+B2 0E MID 2
+B2 0F LOW 2
+B2 10 FADER 2
+B2 51 jog 2
+B2 59 phonesmix 0
+B2 5A phoneslevel 0
+B2 5C master 0
+B3 11 TRIM 4
+B3 12 HIGH 4
+B3 13 MID 4
+B3 14 LOW 4
+B3 15 FADER 4
+B3 51 jog 4
+E0 50 TEMPO 1 . i
+E2 28 TEMPO 2 . i
+= Denon MC4000
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 05 play 1
+90 06 touch 1
+90 0C slower 1
+90 0D keylock 1
+90 10 reverse 1
+90 1B phones 1
+90 20 slower 1
+90 21 faster 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 05 play 2
+91 06 touch 2
+91 0C slower 2
+91 0D keylock 2
+91 10 reverse 2
+91 1B phones 2
+91 20 slower 2
+91 21 faster 2
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+94 1C clear 1 1
+94 1D clear 1 2
+94 1E clear 1 3
+94 1F clear 1 4
+94 32 loopof 1 8
+94 33 loop 1
+94 34 half 1
+94 35 twice 1
+94 38 in 1
+94 39 out 1
+94 3F quant 1
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+95 1C clear 2 1
+95 1D clear 2 2
+95 1E clear 2 3
+95 1F clear 2 4
+95 32 loopof 2 8
+95 33 loop 2
+95 34 half 2
+95 35 twice 2
+95 38 in 2
+95 39 out 2
+95 3F quant 2
+9F 02 load 1
+9F 03 load 2
+9F 1F loadfree 0
+B0 06 jog 1
+B0 09 TEMPO 1
+B0 16 TRIM 1
+B0 17 HIGH 1
+B0 18 MID 1
+B0 19 LOW 1
+B0 1A FILTER 1
+B0 1C FADER 1
+B0 29 TEMPO 1 . f
+B1 06 jog 2
+B1 09 TEMPO 2
+B1 16 TRIM 2
+B1 17 HIGH 2
+B1 18 MID 2
+B1 19 LOW 2
+B1 1A FILTER 2
+B1 1C FADER 2
+B1 29 TEMPO 2 . f
+B8 03 fxmix 0
+B9 03 fxmix 0
+BF 00 list 0
+BF 08 xfade 0
+BF 0C phoneslevel 0
+BF 0D phonesmix 0
+> 90 00 play 1 . 7F 00
+> 90 01 cue 1 . 7F 00
+> 90 02 sync 1 . 7F 00
+> 90 0D keylock 1 . 7F 00
+> 90 1B phones 1 . 7F 00
+> 91 00 play 2 . 7F 00
+> 91 01 cue 2 . 7F 00
+> 91 02 sync 2 . 7F 00
+> 91 0D keylock 2 . 7F 00
+> 91 1B phones 2 . 7F 00
+> 94 14 hot 1 1 01 00
+> 94 15 hot 1 2 01 00
+> 94 16 hot 1 3 01 00
+> 94 17 hot 1 4 01 00
+> 95 14 hot 2 1 01 00
+> 95 15 hot 2 2 01 00
+> 95 16 hot 2 3 01 00
+> 95 17 hot 2 4 01 00
+= Denon-MC6000MK2
+90 06 keylock 1
+90 0C faster 1
+90 0D slower 1
+90 17 hot 1 1
+90 18 hot 1 2
+90 19 hot 1 3
+90 1D loop 1
+90 20 hot 1 4
+90 37 in 1
+90 39 out 1
+90 42 cue 1
+90 43 play 1
+90 50 reverse 1
+90 56 touch 1
+90 62 load 1
+90 69 half 1
+90 6A twice 1
+90 6B sync 1
+91 06 keylock 3
+91 0C faster 3
+91 0D slower 3
+91 17 hot 3 1
+91 18 hot 3 2
+91 19 hot 3 3
+91 1D loop 3
+91 20 hot 3 4
+91 37 in 3
+91 39 out 3
+91 42 cue 3
+91 43 play 3
+91 50 reverse 3
+91 56 touch 3
+91 62 load 3
+91 69 half 3
+91 6A twice 3
+91 6B sync 3
+92 06 keylock 2
+92 0C faster 2
+92 0D slower 2
+92 17 hot 2 1
+92 18 hot 2 2
+92 19 hot 2 3
+92 1D loop 2
+92 20 hot 2 4
+92 37 in 2
+92 39 out 2
+92 42 cue 2
+92 43 play 2
+92 50 reverse 2
+92 56 touch 2
+92 63 load 2
+92 69 half 2
+92 6A twice 2
+92 6B sync 2
+93 06 keylock 4
+93 0C faster 4
+93 0D slower 4
+93 17 hot 4 1
+93 18 hot 4 2
+93 19 hot 4 3
+93 1D loop 4
+93 20 hot 4 4
+93 37 in 4
+93 39 out 4
+93 42 cue 4
+93 43 play 4
+93 50 reverse 4
+93 56 touch 4
+93 63 load 4
+93 69 half 4
+93 6A twice 4
+93 6B sync 4
+B0 01 TRIM 1
+B0 02 HIGH 1
+B0 03 MID 1
+B0 04 LOW 1
+B0 05 FADER 1
+B0 07 TRIM 2
+B0 08 HIGH 2
+B0 09 MID 2
+B0 0A LOW 2
+B0 0B FADER 2
+B0 0C TRIM 3
+B0 0D HIGH 3
+B0 0E MID 3
+B0 0F LOW 3
+B0 10 FADER 3
+B0 11 TRIM 4
+B0 12 HIGH 4
+B0 13 MID 4
+B0 14 LOW 4
+B0 15 FADER 4
+B0 16 xfade 0
+B0 17 xfade 0
+B0 43 phonesmix 0
+B0 44 phoneslevel 0
+B0 52 jog 1
+B0 54 list 0
+B0 58 fxmix 1
+B0 5C fxmix 2
+B0 66 FILTER 1
+B0 67 FILTER 2
+B1 52 jog 3
+B2 52 jog 2
+B3 52 jog 4
+E0 00 TEMPO 1
+E1 00 TEMPO 3
+E2 00 TEMPO 2
+E3 00 TEMPO 4
+= Denon-MC7000
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 05 play 1
+90 06 touch 1
+90 0B faster 1
+90 0C slower 1
+90 0D keylock 1
+90 0F slip 1
+90 10 reverse 1
+90 11 reverse 1
+90 1B phones 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 05 play 2
+91 06 touch 2
+91 0B faster 2
+91 0C slower 2
+91 0D keylock 2
+91 0F slip 2
+91 10 reverse 2
+91 11 reverse 2
+91 1B phones 2
+92 00 play 3
+92 01 cue 3
+92 02 sync 3
+92 05 play 3
+92 06 touch 3
+92 0B faster 3
+92 0C slower 3
+92 0D keylock 3
+92 0F slip 3
+92 10 reverse 3
+92 11 reverse 3
+92 1B phones 3
+93 00 play 4
+93 01 cue 4
+93 02 sync 4
+93 05 play 4
+93 06 touch 4
+93 0B faster 4
+93 0C slower 4
+93 0D keylock 4
+93 0F slip 4
+93 10 reverse 4
+93 11 reverse 4
+93 1B phones 4
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+94 18 hot 1 5
+94 19 hot 1 6
+94 1A hot 1 7
+94 1B hot 1 8
+94 32 loop 1
+94 33 loop 1
+94 34 half 1
+94 35 twice 1
+94 38 in 1
+94 39 out 1
+94 46 grid 1
+94 47 quant 1
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+95 18 hot 2 5
+95 19 hot 2 6
+95 1A hot 2 7
+95 1B hot 2 8
+95 32 loop 2
+95 33 loop 2
+95 34 half 2
+95 35 twice 2
+95 38 in 2
+95 39 out 2
+95 46 grid 2
+95 47 quant 2
+96 14 hot 3 1
+96 15 hot 3 2
+96 16 hot 3 3
+96 17 hot 3 4
+96 18 hot 3 5
+96 19 hot 3 6
+96 1A hot 3 7
+96 1B hot 3 8
+96 32 loop 3
+96 33 loop 3
+96 34 half 3
+96 35 twice 3
+96 38 in 3
+96 39 out 3
+96 46 grid 3
+96 47 quant 3
+97 14 hot 4 1
+97 15 hot 4 2
+97 16 hot 4 3
+97 17 hot 4 4
+97 18 hot 4 5
+97 19 hot 4 6
+97 1A hot 4 7
+97 1B hot 4 8
+97 32 loop 4
+97 33 loop 4
+97 34 half 4
+97 35 twice 4
+97 38 in 4
+97 39 out 4
+97 46 grid 4
+97 47 quant 4
+9F 02 load 1
+9F 03 load 2
+9F 04 load 3
+9F 05 load 4
+9F 1F loadfree 0
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 16 TRIM 1
+B0 17 HIGH 1
+B0 18 MID 1
+B0 19 LOW 1
+B0 1A FILTER 1
+B0 1C FADER 1
+B1 06 jog 2
+B1 09 TEMPO 2 . i
+B1 16 TRIM 2
+B1 17 HIGH 2
+B1 18 MID 2
+B1 19 LOW 2
+B1 1A FILTER 2
+B1 1C FADER 2
+B2 06 jog 3
+B2 09 TEMPO 3 . i
+B2 16 TRIM 3
+B2 17 HIGH 3
+B2 18 MID 3
+B2 19 LOW 3
+B2 1A FILTER 3
+B2 1C FADER 3
+B3 06 jog 4
+B3 09 TEMPO 4 . i
+B3 16 TRIM 4
+B3 17 HIGH 4
+B3 18 MID 4
+B3 19 LOW 4
+B3 1A FILTER 4
+B3 1C FADER 4
+B8 03 fxmix 0
+B9 03 fxmix 0
+BF 00 list 0
+BF 08 xfade 0
+> 90 00 play 1 . 7F 01
+> 90 01 cue 1 . 7F 01
+> 90 02 sync 1 . 7F 01
+> 90 0D keylock 1 . 7F 01
+> 90 0F slip 1 . 7F 01
+> 90 1B phones 1 . 7F 01
+> 91 00 play 2 . 7F 01
+> 91 01 cue 2 . 7F 01
+> 91 02 sync 2 . 7F 01
+> 91 0D keylock 2 . 7F 01
+> 91 0F slip 2 . 7F 01
+> 91 1B phones 2 . 7F 01
+> 92 00 play 3 . 7F 01
+> 92 01 cue 3 . 7F 01
+> 92 02 sync 3 . 7F 01
+> 92 0D keylock 3 . 7F 01
+> 92 0F slip 3 . 7F 01
+> 92 1B phones 3 . 7F 01
+> 93 00 play 4 . 7F 01
+> 93 01 cue 4 . 7F 01
+> 93 02 sync 4 . 7F 01
+> 93 0D keylock 4 . 7F 01
+> 93 0F slip 4 . 7F 01
+> 93 1B phones 4 . 7F 01
+> 94 32 loop 1 . 7F 01
+> 94 33 loop 1 . 02 01
+> 94 47 quant 1 . 02 01
+> 95 32 loop 2 . 7F 01
+> 95 33 loop 2 . 02 01
+> 95 47 quant 2 . 02 01
+> 96 32 loop 3 . 7F 01
+> 96 33 loop 3 . 02 01
+> 96 47 quant 3 . 02 01
+> 97 32 loop 4 . 7F 01
+> 97 33 loop 4 . 02 01
+> 97 47 quant 4 . 02 01
+= Evolution Xsession
+90 2B jump 1 +
+90 2C phones 1
+90 2D phones 2
+90 2E jump 1 -
+90 38 jump 2 -
+90 39 jump 2 +
+90 3A cue 1
+90 3B cue 2
+90 45 play 2
+90 46 play 1
+B0 0A xfade 0
+B0 10 FADER 2
+B0 11 TEMPO 2
+B0 12 TRIM 2
+B0 13 HIGH 2
+B0 14 MID 2
+B0 15 LOW 2
+B0 16 phoneslevel 0
+B0 17 master 0
+B0 18 FADER 1
+B0 19 TEMPO 1
+B0 1A TRIM 1
+B0 1B HIGH 1
+B0 1C MID 1
+B0 1D LOW 1
+= Gemini CDMP-7000 L audio | 128
+90 01 cue 1
+90 02 play 1
+90 09 jump 1 -
+90 0A jump 1 +
+90 0D sync 1
+90 0F load 1
+90 10 in 1
+90 11 out 1
+90 12 loop 1
+90 13 grid 1
+90 18 touch 1
+90 1C keylock 1
+90 1D quant 1
+90 1E reverse 1
+90 1F slip 1
+90 22 previous 0
+90 23 next 0
+B0 21 TEMPO 1
+> 90 01 cue 1 . 7F 00
+> 90 02 play 1 . 7F 00
+= Gemini CDMP-7000 R audio | 128
+90 01 cue 2
+90 02 play 2
+90 09 jump 2 -
+90 0A jump 2 +
+90 0D sync 2
+90 0F load 2
+90 10 in 2
+90 11 out 2
+90 12 loop 2
+90 13 grid 2
+90 18 touch 2
+90 1C keylock 2
+90 1D quant 2
+90 1E reverse 2
+90 1F slip 2
+90 22 previous 0
+90 23 next 0
+B0 21 TEMPO 2
+> 90 01 cue 2 . 7F 00
+> 90 02 play 2 . 7F 00
+= Gemini FirstMix | 180
+90 33 sync 1
+90 34 load 2
+90 3B cue 1
+90 3C sync 2
+90 40 reverse 1
+90 42 cue 2
+90 43 phones 1
+90 45 phones 2
+90 47 reverse 2
+90 4A play 1
+90 4B load 1
+90 4C play 2
+90 4D touch 1
+90 4E touch 2
+90 4F loadfree 0
+B0 08 HIGH 1
+B0 09 HIGH 2
+B0 0A xfade 0 . i
+B0 10 MID 1
+B0 11 MID 2
+B0 14 LOW 1
+B0 15 LOW 2
+B0 16 TRIM 1
+B0 17 phonesmix 0
+B0 18 jog 2
+B0 19 jog 1
+B0 1A list 0
+B0 1C TRIM 2
+= Hercules DJ Console 4-Mx
+90 0D cue 1
+90 0E play 1
+90 11 sync 1
+90 17 KHIGH 1
+90 18 KMID 1
+90 19 KLOW 1
+90 1A touch 1
+90 1D slower 1
+90 1E faster 1
+90 2D cue 2
+90 2E play 2
+90 31 sync 2
+90 37 KHIGH 2
+90 38 KMID 2
+90 39 KLOW 2
+90 3A touch 2
+90 43 slower 2
+90 44 faster 2
+90 4A load 1
+90 4B load 2
+91 0D cue 3
+91 0E play 3
+91 11 sync 3
+91 17 KHIGH 3
+91 18 KMID 3
+91 19 KLOW 3
+91 1A touch 3
+91 1D slower 3
+91 1E faster 3
+91 2D cue 4
+91 2E play 4
+91 31 sync 4
+91 37 KHIGH 4
+91 38 KMID 4
+91 39 KLOW 4
+91 3A touch 4
+91 43 slower 4
+91 44 faster 4
+91 4A load 3
+91 4B load 4
+B0 01 jog 1
+B0 03 FADER 1
+B0 05 TEMPO 1 . i
+B0 09 jog 2
+B0 0B FADER 2
+B0 0D TEMPO 2 . i
+B0 11 jog 3
+B0 13 FADER 3
+B0 15 TEMPO 3 . i
+B0 19 jog 4
+B0 1B FADER 4
+B0 1D TEMPO 4 . i
+B0 21 master 0
+B0 22 xfade 0
+B0 23 phonesmix 0
+B0 24 jog 1
+B0 25 jog 2
+B0 26 jog 3
+B0 27 jog 4
+B0 28 TEMPO 1 . if
+B0 29 TEMPO 2 . if
+B0 2A TEMPO 3 . if
+B0 2B TEMPO 4 . if
+> 90 0D cue 1 . 7F 00
+> 90 0E play 1 . 7F 00
+> 90 0F phones 1 . 7F 00
+> 90 15 keylock 1 . 7F 00
+> 90 2D cue 2 . 7F 00
+> 90 2E play 2 . 7F 00
+> 90 2F phones 2 . 7F 00
+> 90 35 keylock 2 . 7F 00
+> 91 0D cue 3 . 7F 00
+> 91 0E play 3 . 7F 00
+> 91 0F phones 3 . 7F 00
+> 91 15 keylock 3 . 7F 00
+> 91 2D cue 4 . 7F 00
+> 91 2E play 4 . 7F 00
+> 91 2F phones 4 . 7F 00
+> 91 35 keylock 4 . 7F 00
+= Hercules DJ Console Mac Edition
+B1 02 play 2
+B1 03 cue 2
+B1 04 sync 2
+B1 08 play 1
+B1 09 cue 1
+B1 0A sync 1
+B1 13 faster 1
+B1 14 slower 1
+B1 15 phones 1
+B1 17 faster 2
+B1 18 slower 2
+B1 19 phones 2
+B1 22 LOW 2
+B1 23 MID 2
+B1 24 HIGH 2
+B1 25 LOW 1
+B1 26 MID 1
+B1 27 HIGH 1
+B1 28 xfade 0
+B1 29 TEMPO 1
+B1 2A TEMPO 2
+B1 2B FADER 1
+B1 2C FADER 2
+B1 2D jog 1
+B1 2E jog 2
+= Hercules DJ Console Mk2
+B0 02 play 2
+B0 03 cue 2
+B0 04 sync 2
+B0 08 play 1
+B0 09 cue 1
+B0 0A sync 1
+B0 13 faster 1
+B0 14 slower 1
+B0 16 keylock 1
+B0 17 faster 2
+B0 18 slower 2
+B0 1A keylock 2
+B0 1B load 1
+B0 1C load 2
+B0 21 phones 1
+B0 22 phones 2
+B0 2B LOW 2
+B0 2C MID 2
+B0 2D HIGH 2
+B0 2E LOW 1
+B0 2F MID 1
+B0 30 HIGH 1
+B0 31 xfade 0
+B0 32 FADER 1
+B0 33 FADER 2
+B0 34 TEMPO 1 . i
+B0 35 TEMPO 2 . i
+B0 36 jog 1
+B0 37 jog 2
+> B0 02 play 2 . 7F 00
+> B0 08 play 1 . 7F 00
+= Hercules DJ Console Mk4 | 128
+90 0C jump 1 -
+90 0D jump 1 +
+90 0E cue 1
+90 0F play 1
+90 10 phones 1
+90 11 load 1
+90 12 sync 1
+90 20 jump 2 -
+90 21 jump 2 +
+90 22 cue 2
+90 23 play 2
+90 24 phones 2
+90 25 load 2
+90 26 sync 2
+90 29 previous 0
+90 2A next 0
+B0 30 jog 1
+B0 31 jog 2
+B0 32 TEMPO 1 . i
+B0 33 TEMPO 2 . i
+B0 34 FADER 1
+B0 35 HIGH 1
+B0 36 MID 1
+B0 37 LOW 1
+B0 38 xfade 0
+B0 39 FADER 2
+B0 3A HIGH 2
+B0 3B MID 2
+B0 3C LOW 2
+B0 3D phonesmix 0
+> 90 05 hot 1 1 7F 00
+> 90 06 hot 1 2 7F 00
+> 90 07 hot 1 3 7F 00
+> 90 08 hot 1 4 7F 00
+> 90 0F play 1 . 7F 00
+> 90 10 phones 1 . 7F 00
+> 90 19 hot 2 1 7F 00
+> 90 1A hot 2 2 7F 00
+> 90 1B hot 2 3 7F 00
+> 90 1C hot 2 4 7F 00
+> 90 23 play 2 . 7F 00
+> 90 24 phones 2 . 7F 00
+= Hercules DJ Console RMX 2 | 256
+90 09 hot 1 1
+90 0A hot 1 2
+90 0B hot 1 3
+90 0C hot 1 4
+90 0D loopof 1 8
+90 0E loopof 1 7
+90 0F loopof 1 6
+90 10 loopof 1 5
+90 19 hot 2 1
+90 1A hot 2 2
+90 1B hot 2 3
+90 1C hot 2 4
+90 1D loopof 2 8
+90 1E loopof 2 7
+90 1F loopof 2 6
+90 20 loopof 2 5
+90 21 play 1
+90 22 cue 1
+90 23 sync 1
+90 24 load 1
+90 26 jump 1 -
+90 27 jump 1 +
+90 28 KHIGH 1
+90 29 KMID 1
+90 2A KLOW 1
+90 2C slower 1
+90 2D faster 1
+90 2E phones 1
+90 32 play 2
+90 33 cue 2
+90 34 sync 2
+90 35 load 2
+90 37 jump 2 -
+90 38 jump 2 +
+90 39 KHIGH 2
+90 3A KMID 2
+90 3B KLOW 2
+90 3D slower 2
+90 3E faster 2
+90 3F phones 2
+90 45 previous 0
+90 46 next 0
+90 52 start 1
+90 56 start 2
+B0 09 clear 1 1
+B0 0A clear 1 2
+B0 0B clear 1 3
+B0 0C clear 1 4
+B0 19 clear 2 1
+B0 1A clear 2 2
+B0 1B clear 2 3
+B0 1C clear 2 4
+B0 30 jog 1
+B0 31 jog 2
+B0 32 jog 1
+B0 33 jog 2
+B0 36 TEMPO 1
+B0 37 TEMPO 1 . f
+B0 38 TEMPO 2
+B0 39 TEMPO 2 . f
+B0 3A FADER 1
+B0 3B FADER 1 . f
+B0 3C HIGH 1
+B0 3E MID 1
+B0 40 LOW 1
+B0 42 TRIM 1
+B0 44 master 0
+B0 45 master 0 . f
+B0 46 phonesmix 0
+B0 47 phonesmix 0 . f
+B0 48 xfade 0
+B0 49 xfade 0 . f
+B0 4A FADER 2
+B0 4B FADER 2 . f
+B0 4C HIGH 2
+B0 4E MID 2
+B0 50 LOW 2
+B0 52 TRIM 2
+B0 54 fxmix 0
+B0 55 fxmix 0
+B0 5C fxmix 0
+B0 5D fxmix 0
+> 90 09 hot 1 1 7F 00
+> 90 0A hot 1 2 7F 00
+> 90 0B hot 1 3 7F 00
+> 90 0C hot 1 4 7F 00
+> 90 19 hot 2 1 7F 00
+> 90 1A hot 2 2 7F 00
+> 90 1B hot 2 3 7F 00
+> 90 1C hot 2 4 7F 00
+> 90 21 play 1 . 7F 00
+> 90 22 cue 1 . 7F 00
+> 90 23 sync 1 . 7F 00
+> 90 28 KHIGH 1 . 7F 00
+> 90 29 KMID 1 . 7F 00
+> 90 2A KLOW 1 . 7F 00
+> 90 2E phones 1 . 7F 00
+> 90 32 play 2 . 7F 00
+> 90 33 cue 2 . 7F 00
+> 90 34 sync 2 . 7F 00
+> 90 39 KHIGH 2 . 7F 00
+> 90 3A KMID 2 . 7F 00
+> 90 3B KLOW 2 . 7F 00
+> 90 3F phones 2 . 7F 00
+= Hercules DJ Console RMX Advanced | 128
+B0 07 sync 1
+B0 08 keylock 1
+B0 0B play 1
+B0 0C cue 1
+B0 12 load 1
+B0 15 keylock 2
+B0 16 load 2
+B0 1F sync 2
+B0 23 play 2
+B0 24 cue 2
+B0 2F jog 1
+B0 30 jog 2
+B0 31 TEMPO 1 . i
+B0 32 FADER 1
+B0 33 TRIM 1
+B0 39 xfade 0
+B0 3B TEMPO 2 . i
+B0 3C FADER 2
+B0 3D TRIM 2
+> B0 0B play 1 . 7F 00
+> B0 0C cue 1 . 7F 00
+> B0 14 phones 1 . 7F 00
+> B0 18 phones 2 . 7F 00
+> B0 23 play 2 . 7F 00
+> B0 24 cue 2 . 7F 00
+= Hercules DJ Console RMX | 128
+B0 04 reverse 1
+B0 07 sync 1
+B0 08 keylock 1
+B0 0B play 1
+B0 0C cue 1
+B0 12 load 1
+B0 15 keylock 2
+B0 16 load 2
+B0 1C reverse 2
+B0 1F sync 2
+B0 23 play 2
+B0 24 cue 2
+B0 2F jog 1
+B0 30 jog 2
+B0 31 TEMPO 1 . i
+B0 32 FADER 1
+B0 33 TRIM 1
+B0 39 xfade 0
+B0 3B TEMPO 2 . i
+B0 3C FADER 2
+B0 3D TRIM 2
+> B0 0B play 1 . 7F 00
+> B0 0C cue 1 . 7F 00
+> B0 14 phones 1 . 7F 00
+> B0 18 phones 2 . 7F 00
+> B0 23 play 2 . 7F 00
+> B0 24 cue 2 . 7F 00
+= Hercules DJ Control AIR | 128
+90 02 grid 1
+90 03 quant 1
+90 04 keylock 1
+90 09 in 1
+90 0A out 1
+90 0B twice 1
+90 0C loop 1
+90 0F jump 1 -
+90 10 jump 1 +
+90 11 cue 1
+90 12 play 1
+90 13 sync 1
+90 14 phones 1
+90 15 load 1
+90 18 grid 2
+90 19 quant 2
+90 1A keylock 2
+90 1F in 2
+90 20 out 2
+90 21 twice 2
+90 22 loop 2
+90 25 jump 2 -
+90 26 jump 2 +
+90 27 cue 2
+90 28 play 2
+90 29 sync 2
+90 2A phones 2
+90 2B load 2
+90 33 previous 0
+90 34 next 0
+B0 30 jog 1
+B0 31 jog 2
+B0 32 jog 1
+B0 33 jog 2
+B0 34 TEMPO 1
+B0 35 TEMPO 2
+B0 36 FADER 1
+B0 37 HIGH 1
+B0 38 MID 1
+B0 39 LOW 1
+B0 3A xfade 0
+B0 3B FADER 2
+B0 3C HIGH 2
+B0 3D MID 2
+B0 3E LOW 2
+> 90 03 quant 1 . 7F 00
+> 90 04 keylock 1 . 7F 00
+> 90 0C loop 1 . 7F 00
+> 90 12 play 1 . 7F 00
+> 90 14 phones 1 . 7F 00
+> 90 19 quant 2 . 7F 00
+> 90 1A keylock 2 . 7F 00
+> 90 22 loop 2 . 7F 00
+> 90 28 play 2 . 7F 00
+> 90 2A phones 2 . 7F 00
+= Hercules DJ Control Instinct | 128
+90 09 in 1
+90 0A out 1
+90 0B loop 1
+90 0C half 1
+90 0D hot 1 1
+90 0E hot 1 2
+90 0F clear 1 1
+90 10 clear 1 2
+90 13 jump 1 -
+90 14 jump 1 +
+90 15 cue 1
+90 16 play 1
+90 17 sync 1
+90 18 phones 1
+90 19 load 1
+90 1A touch 1
+90 23 in 2
+90 24 out 2
+90 25 loop 2
+90 26 half 2
+90 27 hot 2 1
+90 28 hot 2 2
+90 29 clear 2 1
+90 2A clear 2 2
+90 2D jump 2 -
+90 2E jump 2 +
+90 2F cue 2
+90 30 play 2
+90 31 sync 2
+90 32 phones 2
+90 33 load 2
+90 34 touch 2
+90 36 previous 0
+90 37 next 0
+B0 34 TEMPO 1 . i
+B0 35 TEMPO 2 . i
+B0 36 FADER 1
+B0 37 HIGH 1
+B0 38 MID 1
+B0 39 LOW 1
+B0 3A xfade 0
+B0 3B FADER 2
+B0 3C HIGH 2
+B0 3D MID 2
+B0 3E LOW 2
+> 90 05 hot 1 1 7F 00
+> 90 06 hot 1 2 7F 00
+> 90 07 hot 1 3 7F 00
+> 90 08 hot 1 4 7F 00
+> 90 0F play 1 . 7F 00
+> 90 10 phones 1 . 7F 00
+> 90 19 hot 2 1 7F 00
+> 90 1A hot 2 2 7F 00
+> 90 1B hot 2 3 7F 00
+> 90 1C hot 2 4 7F 00
+> 90 23 play 2 . 7F 00
+> 90 24 phones 2 . 7F 00
+> 90 33 loop 1 . 7F 00
+> 90 34 loop 1 . 7F 00
+> 90 47 loop 2 . 7F 00
+> 90 48 loop 2 . 7F 00
+= Hercules DJ Control MP3 e2 | 128
+90 0E cue 1
+90 0F play 1
+90 10 phones 1
+90 11 load 1
+90 12 sync 1
+90 22 cue 2
+90 23 play 2
+90 24 phones 2
+90 25 load 2
+90 26 sync 2
+B0 30 jog 1
+B0 31 jog 2
+B0 32 TEMPO 1 . i
+B0 33 TEMPO 2 . i
+B0 34 FADER 1
+B0 38 xfade 0
+B0 39 FADER 2
+= Hercules DJ Control MP3 | 128
+B0 02 play 2
+B0 03 cue 2
+B0 04 sync 2
+B0 05 jump 2 -
+B0 06 jump 2 +
+B0 08 play 1
+B0 09 cue 1
+B0 0A sync 1
+B0 0B jump 1 -
+B0 0C jump 1 +
+B0 13 faster 1
+B0 14 slower 1
+B0 15 phones 1
+B0 17 faster 2
+B0 18 slower 2
+B0 19 phones 2
+B0 1B load 1
+B0 1C load 2
+B0 2B LOW 2
+B0 2C MID 2
+B0 2D HIGH 2
+B0 2E LOW 1
+B0 2F MID 1
+B0 30 HIGH 1
+B0 31 xfade 0
+B0 32 FADER 1
+B0 33 FADER 2
+B0 36 jog 1
+B0 37 jog 2
+= Hercules DJ Control Steel | 128
+B0 07 sync 1
+B0 0B play 1
+B0 0C cue 1
+B0 12 load 1
+B0 16 load 2
+B0 1F sync 2
+B0 23 play 2
+B0 24 cue 2
+B0 2F jog 1
+B0 30 jog 2
+B0 31 TEMPO 1 . i
+B0 32 FADER 1
+B0 33 TRIM 1
+B0 39 xfade 0
+B0 3B TEMPO 2 . i
+B0 3C FADER 2
+B0 3D TRIM 2
+> B0 0B play 1 . 7F 00
+> B0 0C cue 1 . 7F 00
+> B0 23 play 2 . 7F 00
+> B0 24 cue 2 . 7F 00
+= Hercules DJControl Compact | 256
+90 01 hot 1 1
+90 02 hot 1 2
+90 03 hot 1 3
+90 04 hot 1 4
+90 05 clear 1 1
+90 06 clear 1 2
+90 07 clear 1 3
+90 08 clear 1 4
+90 19 loop 1
+90 1A loopof 1 9
+90 1B half 1
+90 1C twice 1
+90 1D roll 1 3
+90 1E roll 1 4
+90 1F roll 1 5
+90 20 roll 1 6
+90 21 play 1
+90 22 cue 1
+90 23 sync 1
+90 24 play 1
+90 31 hot 2 1
+90 32 hot 2 2
+90 33 hot 2 3
+90 34 hot 2 4
+90 35 clear 2 1
+90 36 clear 2 2
+90 37 clear 2 3
+90 38 clear 2 4
+90 49 loop 2
+90 4A loopof 2 9
+90 4B half 2
+90 4C twice 2
+90 4D roll 2 3
+90 4E roll 2 4
+90 4F roll 2 5
+90 50 roll 2 6
+90 51 play 2
+90 52 cue 2
+90 53 sync 2
+90 54 play 2
+B0 30 jog 1
+B0 31 jog 2
+B0 36 xfade 0
+B0 37 TEMPO 1 . i
+B0 38 TEMPO 2 . i
+B0 39 TRIM 1
+B0 3B MID 1
+B0 3C LOW 1
+B0 3D TRIM 2
+B0 3F MID 2
+B0 40 LOW 2
+> 90 01 hot 1 1 7F 00
+> 90 02 hot 1 2 7F 00
+> 90 03 hot 1 3 7F 00
+> 90 04 hot 1 4 7F 00
+> 90 05 hot 1 1 7F 00
+> 90 06 hot 1 2 7F 00
+> 90 07 hot 1 3 7F 00
+> 90 08 hot 1 4 7F 00
+> 90 19 loop 1 . 7F 00
+> 90 1D loop 1 . 7F 00
+> 90 21 play 1 . 7F 00
+> 90 22 cue 1 . 7F 00
+> 90 23 sync 1 . 7F 00
+> 90 24 play 1 . 7F 00
+> 90 25 cue 1 . 7F 00
+> 90 26 sync 1 . 7F 00
+> 90 31 hot 2 1 7F 00
+> 90 32 hot 2 2 7F 00
+> 90 33 hot 2 3 7F 00
+> 90 34 hot 2 4 7F 00
+> 90 35 hot 2 1 7F 00
+> 90 36 hot 2 2 7F 00
+> 90 37 hot 2 3 7F 00
+> 90 49 loop 2 . 7F 00
+> 90 4D loop 2 . 7F 00
+> 90 51 play 2 . 7F 00
+> 90 52 cue 2 . 7F 00
+> 90 53 sync 2 . 7F 00
+> 90 54 play 2 . 7F 00
+> 90 55 cue 2 . 7F 00
+> 90 56 sync 2 . 7F 00
+= Hercules DJControl MIX | 248
+91 05 sync 1
+91 06 cue 1
+91 07 play 1
+91 08 touch 1
+91 0C phones 1
+92 05 sync 2
+92 06 cue 2
+92 07 play 2
+92 08 touch 2
+92 0C phones 2
+94 06 start 1
+95 06 start 2
+96 00 hot 1 1
+96 01 hot 1 2
+96 02 hot 1 3
+96 03 hot 1 4
+96 08 clear 1 1
+96 09 clear 1 2
+96 0A clear 1 3
+96 0B clear 1 4
+96 30 loopof 1 6
+96 31 loopof 1 7
+96 32 loopof 1 8
+96 33 loopof 1 9
+97 00 hot 2 1
+97 01 hot 2 2
+97 02 hot 2 3
+97 03 hot 2 4
+97 08 clear 2 1
+97 09 clear 2 2
+97 0A clear 2 3
+97 0B clear 2 4
+97 30 loopof 2 6
+97 31 loopof 2 7
+97 32 loopof 2 8
+97 33 loopof 2 9
+B0 00 xfade 0
+B0 03 master 0
+B0 04 phoneslevel 0
+B1 00 FADER 1
+B1 01 FILTER 1
+B1 02 LOW 1
+B1 08 TEMPO 1
+B1 09 jog 1
+B1 0A jog 1
+B1 28 TEMPO 1 . f
+B2 00 FADER 2
+B2 01 FILTER 2
+B2 02 LOW 2
+B2 08 TEMPO 2
+B2 09 jog 2
+B2 0A jog 2
+B2 28 TEMPO 2 . f
+> 91 05 sync 1 . 7F 00
+> 91 06 cue 1 . 7F 00
+> 91 07 play 1 . 7F 00
+> 91 0C phones 1 . 7F 00
+> 92 05 sync 2 . 7F 00
+> 92 06 cue 2 . 7F 00
+> 92 07 play 2 . 7F 00
+> 92 0C phones 2 . 7F 00
+> 96 00 hot 1 1 7E 00
+> 96 01 hot 1 2 7E 00
+> 96 02 hot 1 3 7E 00
+> 96 03 hot 1 4 7E 00
+> 96 08 hot 1 1 7E 00
+> 96 09 hot 1 2 7E 00
+> 96 0A hot 1 3 7E 00
+> 96 0B hot 1 4 7E 00
+> 97 00 hot 2 1 7E 00
+> 97 01 hot 2 2 7E 00
+> 97 02 hot 2 3 7E 00
+> 97 03 hot 2 4 7E 00
+> 97 08 hot 2 1 7E 00
+> 97 09 hot 2 2 7E 00
+> 97 0A hot 2 3 7E 00
+> 97 0B hot 2 4 7E 00
+= Hercules DJControl Starlight | 248
+91 05 sync 1
+91 06 cue 1
+91 07 play 1
+91 08 touch 1
+91 0C phones 1
+92 05 sync 2
+92 06 cue 2
+92 07 play 2
+92 08 touch 2
+92 0C phones 2
+94 06 start 1
+95 06 start 2
+96 00 hot 1 1
+96 01 hot 1 2
+96 02 hot 1 3
+96 03 hot 1 4
+96 08 clear 1 1
+96 09 clear 1 2
+96 0A clear 1 3
+96 0B clear 1 4
+96 10 loopof 1 6
+96 11 loopof 1 7
+96 12 loopof 1 8
+96 13 loopof 1 9
+97 00 hot 2 1
+97 01 hot 2 2
+97 02 hot 2 3
+97 03 hot 2 4
+97 08 clear 2 1
+97 09 clear 2 2
+97 0A clear 2 3
+97 0B clear 2 4
+97 10 loopof 2 6
+97 11 loopof 2 7
+97 12 loopof 2 8
+97 13 loopof 2 9
+B0 00 xfade 0
+B1 00 FADER 1
+B1 01 FILTER 1
+B1 02 LOW 1
+B1 08 TEMPO 1
+B1 09 jog 1
+B1 0A jog 1
+B1 28 TEMPO 1 . f
+B2 00 FADER 2
+B2 01 FILTER 2
+B2 02 LOW 2
+B2 08 TEMPO 2
+B2 09 jog 2
+B2 0A jog 2
+B2 28 TEMPO 2 . f
+B4 01 fxmix 0
+B4 02 fxmix 0
+B5 01 fxmix 0
+B5 02 fxmix 0
+> 91 05 sync 1 . 7F 00
+> 91 06 cue 1 . 7F 00
+> 91 07 play 1 . 7F 00
+> 91 0C phones 1 . 7F 00
+> 92 05 sync 2 . 7F 00
+> 92 06 cue 2 . 7F 00
+> 92 07 play 2 . 7F 00
+> 92 0C phones 2 . 7F 00
+> 96 00 hot 1 1 7E 00
+> 96 01 hot 1 2 7E 00
+> 96 02 hot 1 3 7E 00
+> 96 03 hot 1 4 7E 00
+> 96 08 hot 1 1 7E 00
+> 96 09 hot 1 2 7E 00
+> 96 0A hot 1 3 7E 00
+> 96 0B hot 1 4 7E 00
+> 97 00 hot 2 1 7E 00
+> 97 01 hot 2 2 7E 00
+> 97 02 hot 2 3 7E 00
+> 97 03 hot 2 4 7E 00
+> 97 08 hot 2 1 7E 00
+> 97 09 hot 2 2 7E 00
+> 97 0A hot 2 3 7E 00
+> 97 0B hot 2 4 7E 00
+= Hercules P32 DJ
+90 03 slip 0
+91 08 sync 1
+91 09 cue 1
+91 0A play 1
+91 0F load 1
+91 10 phones 1
+91 4B slower 1
+91 4F faster 1
+91 50 in 1
+91 51 out 1
+91 52 loop 1
+91 58 hot 1 9
+91 5C hot 1 5
+91 5D hot 1 6
+91 5E hot 1 7
+91 5F hot 1 8
+91 60 hot 1 1
+91 61 hot 1 2
+91 62 hot 1 3
+91 63 hot 1 4
+92 08 sync 1
+92 09 cue 1
+92 0A play 1
+92 0F load 1
+92 10 phones 1
+92 4B slower 1
+92 4F faster 1
+92 50 in 1
+92 51 out 1
+92 52 loop 1
+92 58 hot 1 9
+92 5C hot 1 5
+92 5D hot 1 6
+92 5E hot 1 7
+92 5F hot 1 8
+92 60 hot 1 1
+92 61 hot 1 2
+92 62 hot 1 3
+92 63 hot 1 4
+94 08 sync 1
+94 09 cue 1
+94 0A play 1
+94 0F load 1
+94 50 in 1
+94 51 out 1
+94 52 loop 1
+94 58 hot 1 9
+94 5C hot 1 5
+94 5D hot 1 6
+94 5E hot 1 7
+94 5F hot 1 8
+94 60 hot 1 1
+94 61 hot 1 2
+94 62 hot 1 3
+94 63 hot 1 4
+95 08 sync 1
+95 09 cue 1
+95 0A play 1
+95 0F load 1
+95 50 in 1
+95 51 out 1
+95 52 loop 1
+95 58 hot 1 9
+95 5C hot 1 5
+95 5D hot 1 6
+95 5E hot 1 7
+95 5F hot 1 8
+95 60 hot 1 1
+95 61 hot 1 2
+95 62 hot 1 3
+95 63 hot 1 4
+B0 01 xfade 0
+B0 02 list 0
+B1 01 FADER 1
+B1 02 LOW 1
+B1 03 MID 1
+B1 04 HIGH 1
+B1 09 TRIM 1
+B2 01 FADER 1
+B2 02 LOW 1
+B2 03 MID 1
+B2 04 HIGH 1
+B2 09 TRIM 1
+B3 02 phonesmix 0
+B4 01 FADER 1
+B4 02 LOW 1
+B4 03 MID 1
+B4 04 HIGH 1
+B4 09 TRIM 1
+B5 01 FADER 1
+B5 02 LOW 1
+B5 03 MID 1
+B5 04 HIGH 1
+B5 09 TRIM 1
+= Hercules DJControl Inpulse 200 | 248
+91 05 sync 1
+91 06 cue 1
+91 07 play 1
+91 08 touch 1
+91 09 loopof 1 8
+91 0A loop 1
+91 0C phones 1
+91 0D load 1
+92 05 sync 2
+92 06 cue 2
+92 07 play 2
+92 08 touch 2
+92 09 loopof 2 8
+92 0A loop 2
+92 0C phones 2
+92 0D load 2
+94 06 start 1
+94 09 half 1
+94 0A twice 1
+95 06 start 2
+95 09 half 2
+95 0A twice 2
+96 00 hot 1 1
+96 01 hot 1 2
+96 02 hot 1 3
+96 03 hot 1 4
+96 08 clear 1 1
+96 09 clear 1 2
+96 0A clear 1 3
+96 0B clear 1 4
+96 10 roll 1 6
+96 11 roll 1 7
+96 12 roll 1 8
+96 13 roll 1 9
+97 00 hot 2 1
+97 01 hot 2 2
+97 02 hot 2 3
+97 03 hot 2 4
+97 08 clear 2 1
+97 09 clear 2 2
+97 0A clear 2 3
+97 0B clear 2 4
+97 10 roll 2 6
+97 11 roll 2 7
+97 12 roll 2 8
+97 13 roll 2 9
+B0 00 xfade 0
+B0 01 list 0
+B1 00 FADER 1
+B1 01 FILTER 1
+B1 02 LOW 1
+B1 04 HIGH 1
+B1 05 TRIM 1
+B1 08 TEMPO 1
+B1 09 jog 1
+B1 0A jog 1
+B1 28 TEMPO 1 . f
+B2 00 FADER 2
+B2 01 FILTER 2
+B2 02 LOW 2
+B2 04 HIGH 2
+B2 05 TRIM 2
+B2 08 TEMPO 2
+B2 09 jog 2
+B2 0A jog 2
+B2 28 TEMPO 2 . f
+B4 0A jog 1
+B5 0A jog 2
+> 91 05 sync 1 . 7F 00
+> 91 06 cue 1 . 7F 00
+> 91 07 play 1 . 7F 00
+> 91 0C phones 1 . 7F 00
+> 92 05 sync 2 . 7F 00
+> 92 06 cue 2 . 7F 00
+> 92 07 play 2 . 7F 00
+> 92 0C phones 2 . 7F 00
+> 96 00 hot 1 1 7E 00
+> 96 01 hot 1 2 7E 00
+> 96 02 hot 1 3 7E 00
+> 96 03 hot 1 4 7E 00
+> 96 08 hot 1 1 7E 00
+> 96 09 hot 1 2 7E 00
+> 96 0A hot 1 3 7E 00
+> 96 0B hot 1 4 7E 00
+> 97 00 hot 2 1 7E 00
+> 97 01 hot 2 2 7E 00
+> 97 02 hot 2 3 7E 00
+> 97 03 hot 2 4 7E 00
+> 97 08 hot 2 1 7E 00
+> 97 09 hot 2 2 7E 00
+> 97 0A hot 2 3 7E 00
+> 97 0B hot 2 4 7E 00
+= Hercules DJControl Inpulse 300 | 248
+91 01 slip 1
+91 02 quant 1
+91 05 sync 1
+91 06 cue 1
+91 07 play 1
+91 08 touch 1
+91 09 in 1
+91 0A out 1
+91 0C phones 1
+91 0D load 1
+92 01 slip 2
+92 02 quant 2
+92 05 sync 2
+92 06 cue 2
+92 07 play 2
+92 08 touch 2
+92 09 in 2
+92 0A out 2
+92 0C phones 2
+92 0D load 2
+94 02 grid 1
+94 06 start 1
+94 09 half 1
+94 0A twice 1
+95 02 grid 2
+95 06 start 2
+95 09 half 2
+95 0A twice 2
+96 00 hot 1 1
+96 01 hot 1 2
+96 02 hot 1 3
+96 03 hot 1 4
+96 04 hot 1 5
+96 05 hot 1 6
+96 06 hot 1 7
+96 07 hot 1 8
+96 08 clear 1 1
+96 09 clear 1 2
+96 0A clear 1 3
+96 0B clear 1 4
+96 0C clear 1 5
+96 0D clear 1 6
+96 0E clear 1 7
+96 0F clear 1 8
+96 10 roll 1 3
+96 11 roll 1 4
+96 12 roll 1 5
+96 13 roll 1 6
+96 14 roll 1 7
+96 15 roll 1 8
+96 16 roll 1 9
+96 17 roll 1 10
+96 70 jump 1 -6
+96 71 jump 1 6
+96 72 jump 1 -7
+96 73 jump 1 7
+96 74 jump 1 -8
+96 75 jump 1 8
+96 76 jump 1 -9
+96 77 jump 1 9
+97 00 hot 2 1
+97 01 hot 2 2
+97 02 hot 2 3
+97 03 hot 2 4
+97 04 hot 2 5
+97 05 hot 2 6
+97 06 hot 2 7
+97 07 hot 2 8
+97 08 clear 2 1
+97 09 clear 2 2
+97 0A clear 2 3
+97 0B clear 2 4
+97 0C clear 2 5
+97 0D clear 2 6
+97 0E clear 2 7
+97 0F clear 2 8
+97 10 roll 2 3
+97 11 roll 2 4
+97 12 roll 2 5
+97 13 roll 2 6
+97 14 roll 2 7
+97 15 roll 2 8
+97 16 roll 2 9
+97 17 roll 2 10
+97 70 jump 2 -6
+97 71 jump 2 6
+97 72 jump 2 -7
+97 73 jump 2 7
+97 74 jump 2 -8
+97 75 jump 2 8
+97 76 jump 2 -9
+97 77 jump 2 9
+B0 00 xfade 0
+B0 01 list 0
+B1 00 FADER 1
+B1 01 FILTER 1
+B1 02 LOW 1
+B1 03 MID 1
+B1 04 HIGH 1
+B1 05 TRIM 1
+B1 07 fxmix 0
+B1 08 TEMPO 1
+B1 09 jog 1
+B1 0A jog 1
+B1 28 TEMPO 1 . f
+B2 00 FADER 2
+B2 01 FILTER 2
+B2 02 LOW 2
+B2 03 MID 2
+B2 04 HIGH 2
+B2 05 TRIM 2
+B2 07 fxmix 0
+B2 08 TEMPO 2
+B2 09 jog 2
+B2 0A jog 2
+B2 28 TEMPO 2 . f
+B4 09 jog 1
+B4 0A jog 1
+B5 09 jog 2
+B5 0A jog 2
+> 91 01 slip 1 . 7F 00
+> 91 02 quant 1 . 7F 00
+> 91 05 sync 1 . 7F 00
+> 91 06 cue 1 . 7F 00
+> 91 07 play 1 . 7F 00
+> 91 0C phones 1 . 7F 00
+> 92 01 slip 2 . 7F 00
+> 92 02 quant 2 . 7F 00
+> 92 05 sync 2 . 7F 00
+> 92 06 cue 2 . 7F 00
+> 92 07 play 2 . 7F 00
+> 92 0C phones 2 . 7F 00
+> 96 00 hot 1 1 7E 00
+> 96 01 hot 1 2 7E 00
+> 96 02 hot 1 3 7E 00
+> 96 03 hot 1 4 7E 00
+> 96 04 hot 1 5 7E 00
+> 96 05 hot 1 6 7E 00
+> 96 06 hot 1 7 7E 00
+> 96 07 hot 1 8 7E 00
+> 96 08 hot 1 1 7E 00
+> 96 09 hot 1 2 7E 00
+> 96 0A hot 1 3 7E 00
+> 96 0B hot 1 4 7E 00
+> 96 0C hot 1 5 7E 00
+> 96 0D hot 1 6 7E 00
+> 96 0E hot 1 7 7E 00
+> 96 0F hot 1 8 7E 00
+> 97 00 hot 2 1 7E 00
+> 97 01 hot 2 2 7E 00
+> 97 02 hot 2 3 7E 00
+> 97 03 hot 2 4 7E 00
+> 97 04 hot 2 5 7E 00
+> 97 05 hot 2 6 7E 00
+> 97 06 hot 2 7 7E 00
+> 97 07 hot 2 8 7E 00
+> 97 08 hot 2 1 7E 00
+> 97 09 hot 2 2 7E 00
+> 97 0A hot 2 3 7E 00
+> 97 0B hot 2 4 7E 00
+> 97 0C hot 2 5 7E 00
+> 97 0D hot 2 6 7E 00
+> 97 0E hot 2 7 7E 00
+> 97 0F hot 2 8 7E 00
+= Hercules DJControl Inpulse 500 | 720
+91 01 slip 1
+91 05 sync 1
+91 06 cue 1
+91 07 play 1
+91 08 touch 1
+91 09 in 1
+91 0A out 1
+91 0C phones 1
+91 0D load 1
+92 01 slip 2
+92 05 sync 2
+92 06 cue 2
+92 07 play 2
+92 08 touch 2
+92 09 in 2
+92 0A out 2
+92 0C phones 2
+92 0D load 2
+94 05 sync 1
+94 06 cue 1
+94 07 play 1
+94 08 touch 1
+94 09 in 1
+94 0A out 1
+94 0D load 1
+95 05 sync 2
+95 06 cue 2
+95 07 play 2
+95 08 touch 2
+95 09 in 2
+95 0A out 2
+95 0D load 2
+96 00 hot 1 1
+96 01 hot 1 2
+96 02 hot 1 3
+96 03 hot 1 4
+96 04 hot 1 5
+96 05 hot 1 6
+96 06 hot 1 7
+96 07 hot 1 8
+96 08 hot 1 1
+96 09 hot 1 2
+96 0A hot 1 3
+96 0B hot 1 4
+96 0C hot 1 5
+96 0D hot 1 6
+96 0E hot 1 7
+96 0F hot 1 8
+96 40 slower 1
+96 41 slower 1
+96 42 faster 1
+96 43 faster 1
+96 50 roll 1 1
+96 51 roll 1 2
+96 52 roll 1 3
+96 53 roll 1 4
+96 54 roll 1 5
+96 55 roll 1 6
+96 56 roll 1 7
+96 57 roll 1 8
+97 00 hot 2 1
+97 01 hot 2 2
+97 02 hot 2 3
+97 03 hot 2 4
+97 04 hot 2 5
+97 05 hot 2 6
+97 06 hot 2 7
+97 07 hot 2 8
+97 08 hot 2 1
+97 09 hot 2 2
+97 0A hot 2 3
+97 0B hot 2 4
+97 0C hot 2 5
+97 0D hot 2 6
+97 0E hot 2 7
+97 0F hot 2 8
+97 40 slower 2
+97 41 slower 2
+97 42 faster 2
+97 43 faster 2
+97 50 roll 2 1
+97 51 roll 2 2
+97 52 roll 2 3
+97 53 roll 2 4
+97 54 roll 2 5
+97 55 roll 2 6
+97 56 roll 2 7
+97 57 roll 2 8
+B0 00 xfade 0
+B1 00 FADER 1
+B1 01 FILTER 1
+B1 02 LOW 1
+B1 03 MID 1
+B1 04 HIGH 1
+B1 05 TRIM 1
+B1 08 TEMPO 1 . i
+B1 09 jog 1
+B1 0A jog 1
+B1 0C touch 1
+B1 20 FADER 1 . f
+B1 22 LOW 1 . f
+B1 23 MID 1 . f
+B1 24 HIGH 1 . f
+B1 25 TRIM 1 . f
+B1 28 TEMPO 1 . if
+B2 00 FADER 2
+B2 01 FILTER 2
+B2 02 LOW 2
+B2 03 MID 2
+B2 04 HIGH 2
+B2 05 TRIM 2
+B2 08 TEMPO 2 . i
+B2 09 jog 2
+B2 0A jog 2
+B2 0C touch 2
+B2 20 FADER 2 . f
+B2 22 LOW 2 . f
+B2 23 MID 2 . f
+B2 24 HIGH 2 . f
+B2 25 TRIM 2 . f
+B2 28 TEMPO 2 . if
+B4 00 FADER 1
+B4 08 TEMPO 1 . i
+B4 20 FADER 1 . f
+B4 28 TEMPO 1 . if
+B5 00 FADER 2
+B5 08 TEMPO 2 . i
+B5 20 FADER 2 . f
+B5 28 TEMPO 2 . if
+= Hercules DJControl Jogvision | 400
+90 01 loop 1
+90 10 hot 1 1
+90 11 hot 1 2
+90 12 hot 1 3
+90 13 hot 1 4
+90 14 hot 1 5
+90 15 hot 1 6
+90 16 hot 1 7
+90 17 hot 1 8
+90 18 clear 1 1
+90 19 clear 1 2
+90 1A clear 1 3
+90 1B clear 1 4
+90 1C clear 1 5
+90 1D clear 1 6
+90 1E clear 1 7
+90 1F clear 1 8
+90 30 sync 1
+90 31 cue 1
+90 32 play 1
+90 33 phones 1
+90 34 keylock 1
+90 36 start 1
+90 39 slip 1
+90 51 load 1
+90 52 grid 1
+90 53 eject 1
+90 55 touch 1
+91 01 loop 2
+91 10 hot 2 1
+91 11 hot 2 2
+91 12 hot 2 3
+91 13 hot 2 4
+91 14 hot 2 5
+91 15 hot 2 6
+91 16 hot 2 7
+91 17 hot 2 8
+91 18 clear 2 1
+91 19 clear 2 2
+91 1A clear 2 3
+91 1B clear 2 4
+91 1C clear 2 5
+91 1D clear 2 6
+91 1E clear 2 7
+91 1F clear 2 8
+91 30 sync 2
+91 31 cue 2
+91 32 play 2
+91 33 phones 2
+91 34 keylock 2
+91 36 start 2
+91 39 slip 2
+91 51 load 2
+91 52 grid 2
+91 53 eject 2
+91 55 touch 2
+B0 00 xfade 0
+B0 01 FADER 1
+B0 02 TEMPO 1
+B0 03 HIGH 1
+B0 04 MID 1
+B0 05 LOW 1
+B0 0F FILTER 1
+B0 22 TEMPO 1 . f
+B0 40 jog 1
+B0 41 jog 1
+B0 4F TRIM 1
+B1 01 FADER 2
+B1 02 TEMPO 2
+B1 03 HIGH 2
+B1 04 MID 2
+B1 05 LOW 2
+B1 0F FILTER 2
+B1 22 TEMPO 2 . f
+B1 40 jog 2
+B1 41 jog 2
+B1 4F TRIM 2
+> 90 01 loop 1 . 7F 00
+> 90 10 hot 1 1 7E 00
+> 90 11 hot 1 2 7E 00
+> 90 12 hot 1 3 7E 00
+> 90 13 hot 1 4 7E 00
+> 90 14 hot 1 5 7E 00
+> 90 15 hot 1 6 7E 00
+> 90 16 hot 1 7 7E 00
+> 90 17 hot 1 8 7E 00
+> 90 18 hot 1 1 7E 00
+> 90 19 hot 1 2 7E 00
+> 90 1A hot 1 3 7E 00
+> 90 1B hot 1 4 7E 00
+> 90 1C hot 1 5 7E 00
+> 90 1D hot 1 6 7E 00
+> 90 1E hot 1 7 7E 00
+> 90 1F hot 1 8 7E 00
+> 90 30 sync 1 . 7F 00
+> 90 31 cue 1 . 7F 00
+> 90 32 play 1 . 7F 00
+> 90 33 phones 1 . 7F 00
+> 90 34 keylock 1 . 7F 00
+> 90 39 slip 1 . 7F 00
+> 91 01 loop 2 . 7F 00
+> 91 10 hot 2 1 7E 00
+> 91 11 hot 2 2 7E 00
+> 91 12 hot 2 3 7E 00
+> 91 13 hot 2 4 7E 00
+> 91 14 hot 2 5 7E 00
+> 91 15 hot 2 6 7E 00
+> 91 16 hot 2 7 7E 00
+> 91 17 hot 2 8 7E 00
+> 91 18 hot 2 1 7E 00
+> 91 19 hot 2 2 7E 00
+> 91 1A hot 2 3 7E 00
+> 91 1B hot 2 4 7E 00
+> 91 1C hot 2 5 7E 00
+> 91 1D hot 2 6 7E 00
+> 91 1E hot 2 7 7E 00
+> 91 1F hot 2 8 7E 00
+> 91 30 sync 2 . 7F 00
+> 91 31 cue 2 . 7F 00
+> 91 32 play 2 . 7F 00
+> 91 33 phones 2 . 7F 00
+> 91 34 keylock 2 . 7F 00
+> 91 39 slip 2 . 7F 00
+= Ion Discover DJ | 128
+90 33 reverse 1
+90 3B cue 1
+90 3C reverse 2
+90 40 sync 1
+90 42 cue 2
+90 47 sync 2
+90 4A play 1
+90 4C play 2
+90 4D touch 1
+90 4E touch 2
+B0 08 LOW 1
+B0 09 LOW 2
+B0 0A xfade 0 . i
+B0 10 HIGH 1
+B0 11 HIGH 2
+B0 14 MID 1
+B0 15 MID 2
+B0 17 master 0
+B0 18 jog 2
+B0 19 jog 1
+B0 1A list 0
+= Ion-Discover-DJ-Pro | 128
+90 33 cue 1
+90 34 load 2
+90 3B play 1
+90 3C cue 2
+90 40 sync 1
+90 42 play 2
+90 43 slower 1
+90 44 faster 1
+90 45 slower 2
+90 46 faster 2
+90 47 sync 2
+90 4B load 1
+90 51 keylock 1
+90 52 keylock 2
+90 53 in 1
+90 54 out 1
+90 55 loop 1
+90 56 in 2
+90 57 out 2
+90 58 loop 2
+90 5A KLOW 1
+90 5B KMID 1
+90 5C KHIGH 1
+90 5E KLOW 2
+90 5F KMID 2
+90 60 KHIGH 2
+90 63 reverse 1
+90 64 reverse 2
+90 65 phones 1
+90 66 phones 2
+B0 08 FADER 1
+B0 09 FADER 2
+B0 0A xfade 0
+B0 0B phoneslevel 0
+B0 0C phonesmix 0
+B0 0D TEMPO 1
+B0 0E TEMPO 2
+B0 10 HIGH 1
+B0 11 HIGH 2
+B0 12 MID 1
+B0 13 MID 2
+B0 14 LOW 1
+B0 15 LOW 2
+B0 17 master 0
+B0 18 jog 2
+B0 19 jog 1
+B0 1A list 0
+B0 4D touch 2
+B0 4E touch 1
+> 90 33 cue 1 . 00 64
+> 90 3B play 1 . 00 64
+> 90 3C cue 2 . 00 64
+> 90 40 sync 1 . 00 64
+> 90 42 play 2 . 00 64
+> 90 47 sync 2 . 00 64
+> 90 51 keylock 1 . 00 64
+> 90 52 keylock 2 . 00 64
+> 90 5A KLOW 1 . 00 64
+> 90 5B KMID 1 . 00 64
+> 90 5C KHIGH 1 . 00 64
+> 90 5E KLOW 2 . 00 64
+> 90 5F KMID 2 . 00 64
+> 90 60 KHIGH 2 . 00 64
+> 90 65 phones 1 . 00 64
+> 90 66 phones 2 . 00 64
+= Korg-KAOSS-DJ | 128
+97 0F half 1
+97 11 twice 1
+97 12 hot 1 1
+97 13 hot 1 2
+97 14 hot 1 3
+97 15 slower 1
+97 17 faster 1
+97 19 phones 1
+97 1B play 1
+97 1D sync 1
+97 1E cue 1
+97 1F touch 1
+97 28 in 1
+97 29 loop 1
+97 2A out 1
+97 2B clear 1 1
+97 2C clear 1 2
+97 2D clear 1 3
+98 0F half 2
+98 11 twice 2
+98 12 hot 2 1
+98 13 hot 2 2
+98 14 hot 2 3
+98 15 slower 2
+98 17 faster 2
+98 19 phones 2
+98 1B play 2
+98 1D sync 2
+98 1E cue 2
+98 1F touch 2
+98 28 in 2
+98 29 loop 2
+98 2A out 2
+98 2B clear 2 1
+98 2C clear 2 2
+98 2D clear 2 3
+B6 17 xfade 0
+B6 1E list 0
+B7 0E jog 1
+B7 10 jog 1
+B7 18 FADER 1
+B7 19 TEMPO 1
+B7 1A TRIM 1
+B7 1B HIGH 1
+B7 1C MID 1
+B7 1D LOW 1
+B8 0D list 1
+B8 0E jog 2
+B8 10 jog 2
+B8 18 FADER 2
+B8 19 TEMPO 2
+B8 1A TRIM 2
+B8 1B HIGH 2
+B8 1C MID 2
+B8 1D LOW 2
+> 97 10 loop 1 . 00 7F
+> 97 12 hot 1 1 00 7F
+> 97 13 hot 1 2 00 7F
+> 97 14 hot 1 3 00 7F
+> 97 19 phones 1 . 00 7F
+> 97 1B play 1 . 00 7F
+> 97 1D sync 1 . 00 7F
+> 97 1E cue 1 . 00 7F
+> 98 10 loop 2 . 00 7F
+> 98 12 hot 2 1 00 7F
+> 98 13 hot 2 2 00 7F
+> 98 14 hot 2 3 00 7F
+> 98 19 phones 2 . 00 7F
+> 98 1B play 2 . 00 7F
+> 98 1D sync 2 . 00 7F
+> 98 1E cue 2 . 00 7F
+= M-Audio Xsession pro
+90 2B jump 1 +
+90 2C phones 1
+90 2D phones 2
+90 2E jump 1 -
+90 38 jump 2 -
+90 39 jump 2 +
+90 3A cue 1
+90 3B cue 2
+90 45 play 2
+90 46 play 1
+B0 0B FADER 1
+B0 0C TEMPO 1
+B0 0E FADER 2
+B0 0F TEMPO 2
+B0 11 xfade 0
+B0 18 TRIM 1
+B0 19 phonesmix 0
+B0 1A phoneslevel 0
+B0 1B HIGH 1
+B0 1C MID 1
+B0 1D LOW 1
+B0 1F TRIM 2
+B0 21 master 0
+B0 22 HIGH 2
+B0 23 MID 2
+B0 24 LOW 2
+= MixVibes U-Mix Control 2
+90 01 cue 1
+90 02 play 1
+90 03 sync 1
+90 04 jump 1 -
+90 05 jump 1 +
+90 08 keylock 1
+90 0A hot 1 1
+90 0B hot 1 2
+90 0C hot 1 3
+90 10 phones 1
+90 12 KHIGH 1
+90 13 KMID 1
+90 14 KLOW 1
+90 18 hot 1 4
+90 19 hot 1 5
+90 1A hot 1 6
+91 01 cue 2
+91 02 play 2
+91 03 sync 2
+91 04 jump 2 -
+91 05 jump 2 +
+91 08 keylock 2
+91 0A hot 2 1
+91 0B hot 2 2
+91 0C hot 2 3
+91 0D loop 2
+91 10 phones 2
+91 12 KHIGH 2
+91 13 KMID 2
+91 14 KLOW 2
+91 18 hot 2 4
+91 19 hot 2 5
+91 1A hot 2 6
+92 05 load 1
+92 06 load 2
+93 0A clear 1 1
+93 0B clear 1 2
+93 0C clear 1 3
+93 18 clear 1 4
+93 19 clear 1 5
+93 7F clear 1 6
+94 0A clear 2 1
+94 0B clear 2 2
+94 0C clear 2 3
+94 18 clear 2 4
+94 19 clear 2 5
+94 7F clear 2 6
+B0 0D loop 1
+B0 11 TRIM 1
+B0 12 HIGH 1
+B0 13 MID 1
+B0 14 LOW 1
+B0 15 FADER 1
+B0 16 jog 1
+B1 11 TRIM 2
+B1 12 HIGH 2
+B1 13 MID 2
+B1 14 LOW 2
+B1 15 FADER 2
+B1 16 jog 2
+B2 01 xfade 0
+B2 03 master 0
+B2 04 list 0
+E0 6B TEMPO 1
+E1 43 TEMPO 2
+= MixVibes U-Mix Control Pro 2 | 340
+90 01 cue 1
+90 02 play 1
+90 03 sync 1
+90 04 slower 1
+90 05 faster 1
+90 07 keylock 1
+90 09 hot 1 1
+90 0A hot 1 2
+90 0B hot 1 3
+90 0C hot 1 4
+90 10 phones 1
+90 12 KHIGH 1
+90 13 KMID 1
+90 14 KLOW 1
+90 16 touch 1
+91 01 cue 2
+91 02 play 2
+91 03 sync 2
+91 04 slower 2
+91 05 faster 2
+91 07 keylock 2
+91 09 hot 2 1
+91 0A hot 2 2
+91 0B hot 2 3
+91 0C hot 2 4
+91 10 phones 2
+91 12 KHIGH 2
+91 13 KMID 2
+91 14 KLOW 2
+91 16 touch 2
+92 05 load 1
+92 06 load 2
+93 09 clear 1 1
+93 0A clear 1 2
+93 0B clear 1 3
+93 0C clear 1 4
+94 09 clear 2 1
+94 0A clear 2 2
+94 0B clear 2 3
+94 0C clear 2 4
+B0 11 TRIM 1
+B0 12 HIGH 1
+B0 13 MID 1
+B0 14 LOW 1
+B0 15 FADER 1
+B0 16 jog 1
+B0 17 jog 1
+B1 11 TRIM 2
+B1 12 HIGH 2
+B1 13 MID 2
+B1 14 LOW 2
+B1 15 FADER 2
+B1 16 jog 2
+B1 17 jog 2
+B2 01 xfade 0
+B2 03 master 0
+B2 04 list 0
+B2 07 phonesmix 0
+E0 00 TEMPO 1
+E1 00 TEMPO 2
+> 90 01 cue 1 . 7F 00
+> 90 03 sync 1 . 00 64
+> 90 07 keylock 1 . 7F 00
+> 90 09 hot 1 1 7F 00
+> 90 0A hot 1 2 7F 00
+> 90 0B hot 1 3 7F 00
+> 90 0C hot 1 4 7F 00
+> 90 10 phones 1 . 7F 00
+> 90 12 KHIGH 1 . 7F 00
+> 90 13 KMID 1 . 7F 00
+> 90 14 KLOW 1 . 7F 00
+> 91 01 cue 2 . 7F 00
+> 91 03 sync 2 . 00 64
+> 91 07 keylock 2 . 7F 00
+> 91 09 hot 2 1 7F 00
+> 91 0A hot 2 2 7F 00
+> 91 0B hot 2 3 7F 00
+> 91 0C hot 2 4 7F 00
+> 91 10 phones 2 . 7F 00
+> 91 12 KHIGH 2 . 7F 00
+> 91 13 KMID 2 . 7F 00
+> 91 14 KLOW 2 . 7F 00
+= Novation Dicer
+9A 3C hot 1 1
+9A 3D hot 1 2
+9A 3E hot 1 3
+9A 3F hot 1 4
+9A 40 hot 1 5
+9A 41 clear 1 1
+9A 42 clear 1 2
+9A 43 clear 1 3
+9A 44 clear 1 4
+9A 45 clear 1 5
+9B 41 loopof 1 6
+9B 42 loopof 1 7
+9B 43 loopof 1 8
+9B 44 loopof 1 9
+9B 45 loopof 1 10
+9C 3D cue 1
+9C 42 previous 0
+9C 43 load 1
+9C 44 next 0
+9D 3C hot 2 1
+9D 3D hot 2 2
+9D 3E hot 2 3
+9D 3F hot 2 4
+9D 40 hot 2 5
+9D 41 clear 2 1
+9D 42 clear 2 2
+9D 43 clear 2 3
+9D 44 clear 2 4
+9D 45 clear 2 5
+9E 41 loopof 2 6
+9E 42 loopof 2 7
+9E 43 loopof 2 8
+9E 44 loopof 2 9
+9E 45 loopof 2 10
+9F 3D cue 2
+9F 42 previous 0
+9F 43 load 2
+9F 44 next 0
+> 9A 3C hot 1 1 0E 00
+> 9A 3D hot 1 2 0E 00
+> 9A 3E hot 1 3 0E 00
+> 9A 3F hot 1 4 0E 00
+> 9A 40 hot 1 5 0E 00
+> 9A 41 hot 1 1 0E 00
+> 9A 42 hot 1 2 0E 00
+> 9A 43 hot 1 3 0E 00
+> 9A 44 hot 1 4 0E 00
+> 9A 45 hot 1 5 0E 00
+> 9D 3C hot 2 1 0E 00
+> 9D 3D hot 2 2 0E 00
+> 9D 3E hot 2 3 0E 00
+> 9D 3F hot 2 4 0E 00
+> 9D 40 hot 2 5 0E 00
+> 9D 41 hot 2 1 0E 00
+> 9D 42 hot 2 2 0E 00
+> 9D 43 hot 2 3 0E 00
+> 9D 44 hot 2 4 0E 00
+> 9D 45 hot 2 5 0E 00
+= Numark DJ2Go | 60
+90 33 cue 1
+90 3B play 1
+90 3C cue 2
+90 40 sync 1
+90 42 play 2
+90 43 out 1
+90 44 in 1
+90 45 out 2
+90 46 in 2
+90 47 sync 2
+90 65 phones 1
+90 66 phones 2
+B0 08 FADER 1
+B0 09 FADER 2
+B0 0A xfade 0
+B0 0B phoneslevel 0
+B0 0D TEMPO 1
+B0 0E TEMPO 2
+B0 17 master 0
+B0 18 jog 2
+B0 19 jog 1
+B0 1A list 0
+= Numark MIXTRACK | 512
+90 33 cue 1
+90 34 load 2
+90 3B play 1
+90 3C cue 2
+90 40 sync 1
+90 42 play 2
+90 43 slower 1
+90 44 faster 1
+90 45 slower 2
+90 46 faster 2
+90 47 sync 2
+90 4B load 1
+90 4D touch 2
+90 4E touch 1
+90 4F loadfree 0
+90 51 keylock 1
+90 52 keylock 2
+90 53 in 1
+90 54 out 1
+90 55 loop 1
+90 56 in 2
+90 57 out 2
+90 58 loop 2
+90 5A KLOW 1
+90 5B KMID 1
+90 5C KHIGH 1
+90 5E KLOW 2
+90 5F KMID 2
+90 60 KHIGH 2
+90 65 phones 1
+90 66 phones 2
+B0 08 FADER 1
+B0 09 FADER 2
+B0 0A xfade 0 . i
+B0 0B phoneslevel 0
+B0 0C phonesmix 0
+B0 0D TEMPO 1 . i
+B0 0E TEMPO 2 . i
+B0 10 HIGH 1
+B0 11 HIGH 2
+B0 12 MID 1
+B0 13 MID 2
+B0 14 LOW 1
+B0 15 LOW 2
+B0 17 master 0
+B0 18 jog 2
+B0 19 jog 1
+B0 1A list 0
+> 90 33 cue 1 . 00 64
+> 90 3B play 1 . 00 64
+> 90 3C cue 2 . 00 64
+> 90 40 sync 1 . 00 64
+> 90 42 play 2 . 00 64
+> 90 47 sync 2 . 00 64
+> 90 5A KLOW 1 . 00 64
+> 90 5B KMID 1 . 00 64
+> 90 5C KHIGH 1 . 00 64
+> 90 5E KLOW 2 . 00 64
+> 90 5F KMID 2 . 00 64
+> 90 60 KHIGH 2 . 00 64
+> 90 65 phones 1 . 00 64
+> 90 66 phones 2 . 00 64
+= Numark Mixtrack 2 | 600
+90 33 cue 1
+90 34 load 2
+90 3B play 1
+90 3C cue 2
+90 40 sync 1
+90 42 play 2
+90 43 keylock 1
+90 44 faster 1
+90 45 keylock 2
+90 46 faster 2
+90 47 sync 2
+90 4B load 1
+90 4D touch 1
+90 4E touch 2
+90 51 phones 1
+90 52 phones 2
+90 53 in 1
+90 54 out 1
+90 55 loop 1
+90 56 in 2
+90 57 out 2
+90 58 loop 2
+90 63 half 1
+90 64 half 2
+B0 07 FADER 2
+B0 0A xfade 0 . i
+B0 0B phoneslevel 0
+B0 0C phonesmix 0
+B0 0D TEMPO 1
+B0 0E TEMPO 2
+B0 10 HIGH 1
+B0 11 HIGH 2
+B0 12 MID 1
+B0 13 MID 2
+B0 14 LOW 1
+B0 15 LOW 2
+B0 16 FADER 1
+B0 17 master 0
+B0 18 jog 2
+B0 19 jog 1
+B0 1A list 0
+> 90 33 cue 1 . 00 64
+> 90 3B play 1 . 00 64
+> 90 3C cue 2 . 00 64
+> 90 40 sync 1 . 00 64
+> 90 42 play 2 . 00 64
+> 90 47 sync 2 . 00 64
+> 90 51 phones 1 . 00 64
+> 90 52 phones 2 . 00 64
+> 90 55 loop 1 . 00 64
+> 90 58 loop 2 . 00 64
+> 90 6D hot 1 1 00 64
+> 90 6E hot 1 2 00 64
+> 90 6F hot 1 3 00 64
+> 90 71 hot 2 1 00 64
+> 90 72 hot 2 2 00 64
+> 90 73 hot 2 3 00 64
+= Numark Mixtrack Platinum FX
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 03 sync 1
+90 04 grid 1
+90 05 cue 1
+90 06 touch 1
+90 0B faster 1
+90 0C slower 1
+90 1B phones 1
+90 2B faster 1
+90 2C slower 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 03 sync 2
+91 04 grid 2
+91 05 cue 2
+91 06 touch 2
+91 0B faster 2
+91 0C slower 2
+91 1B phones 2
+91 2B faster 2
+91 2C slower 2
+92 00 play 3
+92 01 cue 3
+92 02 sync 3
+92 03 sync 3
+92 04 grid 3
+92 05 cue 3
+92 06 touch 3
+92 0B faster 3
+92 0C slower 3
+92 1B phones 3
+92 2B faster 3
+92 2C slower 3
+93 00 play 4
+93 01 cue 3
+93 02 sync 4
+93 03 sync 4
+93 04 grid 4
+93 05 cue 4
+93 06 touch 4
+93 0B faster 4
+93 0C slower 4
+93 1B phones 4
+93 2B faster 4
+93 2C slower 4
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+94 18 hot 1 5
+94 19 hot 1 6
+94 1A hot 1 7
+94 1B hot 1 8
+94 34 half 1
+94 35 twice 1
+94 36 half 1
+94 37 twice 1
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+95 18 hot 2 5
+95 19 hot 2 6
+95 1A hot 2 7
+95 1B hot 2 8
+95 34 half 2
+95 35 twice 2
+95 36 half 2
+95 37 twice 2
+96 14 hot 3 1
+96 15 hot 3 2
+96 16 hot 3 3
+96 17 hot 3 4
+96 18 hot 3 5
+96 19 hot 3 6
+96 1A hot 3 7
+96 1B hot 3 8
+96 34 half 3
+96 35 twice 3
+96 36 half 3
+96 37 twice 3
+97 14 hot 4 1
+97 15 hot 4 2
+97 16 hot 4 3
+97 17 hot 4 4
+97 18 hot 4 5
+97 19 hot 4 6
+97 1A hot 4 7
+97 1B hot 4 8
+97 34 half 4
+97 35 twice 4
+97 36 half 4
+97 37 twice 4
+9F 02 load 1
+9F 03 load 2
+9F 04 load 3
+9F 05 load 4
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 16 TRIM 1
+B0 17 HIGH 1
+B0 18 MID 1
+B0 19 LOW 1
+B0 1A FILTER 1
+B0 1C FADER 1
+B0 29 TEMPO 1 . if
+B1 06 jog 2
+B1 08 xfade 0 . i
+B1 09 TEMPO 2 . i
+B1 16 TRIM 2
+B1 17 HIGH 2
+B1 18 MID 2
+B1 19 LOW 2
+B1 1A FILTER 2
+B1 1C FADER 2
+B1 29 TEMPO 2 . if
+B2 06 jog 3
+B2 09 TEMPO 3 . i
+B2 16 TRIM 3
+B2 17 HIGH 3
+B2 18 MID 3
+B2 19 LOW 3
+B2 1A FILTER 3
+B2 1C FADER 3
+B2 29 TEMPO 3 . if
+B3 06 jog 4
+B3 09 TEMPO 4 . i
+B3 16 TRIM 4
+B3 17 HIGH 4
+B3 18 MID 4
+B3 19 LOW 4
+B3 1A FILTER 4
+B3 1C FADER 4
+B3 29 TEMPO 4 . if
+B8 04 fxmix 0
+BE 23 master 0
+BF 00 list 0
+BF 08 xfade 0
+BF 0D phonesmix 0
+> 80 0D keylock 1 . 7F 00
+> 81 0D keylock 2 . 7F 00
+> 82 0D keylock 3 . 7F 00
+> 83 0D keylock 4 . 7F 00
+> 90 0D keylock 1 . 7F 00
+> 91 0D keylock 2 . 7F 00
+> 92 0D keylock 3 . 7F 00
+> 93 0D keylock 4 . 7F 00
+= Numark Mixtrack Platinum | 1240
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 03 sync 1
+90 04 play 1
+90 05 cue 1
+90 06 touch 1
+90 0B faster 1
+90 0C slower 1
+90 10 load 1
+90 1B phones 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 03 sync 2
+91 04 play 2
+91 05 cue 2
+91 06 touch 2
+91 0B faster 2
+91 0C slower 2
+91 10 load 2
+91 1B phones 2
+92 00 play 3
+92 01 cue 3
+92 02 sync 3
+92 03 sync 3
+92 04 play 3
+92 05 cue 3
+92 06 touch 3
+92 0B faster 3
+92 0C slower 3
+92 10 load 3
+92 1B phones 3
+93 00 play 4
+93 01 cue 4
+93 02 sync 4
+93 03 sync 4
+93 04 play 4
+93 05 cue 4
+93 06 touch 4
+93 0B faster 4
+93 0C slower 4
+93 10 load 4
+93 1B phones 4
+94 14 loop 1
+94 15 loop 1
+94 16 loop 1
+94 17 loop 1
+94 18 hot 1 1
+94 19 hot 1 2
+94 1A hot 1 3
+94 1B hot 1 4
+94 1C loop 1
+94 1D loop 1
+94 1E loop 1
+94 1F loop 1
+94 20 hot 1 1
+94 21 hot 1 2
+94 22 hot 1 3
+94 23 hot 1 4
+94 32 loop 1
+94 34 half 1
+94 35 twice 1
+94 38 in 1
+94 39 out 1
+95 14 loop 2
+95 15 loop 2
+95 16 loop 2
+95 17 loop 2
+95 18 hot 2 1
+95 19 hot 2 2
+95 1A hot 2 3
+95 1B hot 2 4
+95 1C loop 2
+95 1D loop 2
+95 1E loop 2
+95 1F loop 2
+95 20 hot 2 1
+95 21 hot 2 2
+95 22 hot 2 3
+95 23 hot 2 4
+95 32 loop 2
+95 34 half 2
+95 35 twice 2
+95 38 in 2
+95 39 out 2
+96 14 loop 3
+96 15 loop 3
+96 16 loop 3
+96 17 loop 3
+96 18 hot 3 1
+96 19 hot 3 2
+96 1A hot 3 3
+96 1B hot 3 4
+96 1C loop 3
+96 1D loop 3
+96 1E loop 3
+96 1F loop 3
+96 20 hot 3 1
+96 21 hot 3 2
+96 22 hot 3 3
+96 23 hot 3 4
+96 32 loop 3
+96 34 half 3
+96 35 twice 3
+96 38 in 3
+96 39 out 3
+97 14 loop 4
+97 15 loop 4
+97 16 loop 4
+97 17 loop 4
+97 18 hot 4 1
+97 19 hot 4 2
+97 1A hot 4 3
+97 1B hot 4 4
+97 1C loop 4
+97 1D loop 4
+97 1E loop 4
+97 1F loop 4
+97 20 hot 4 1
+97 21 hot 4 2
+97 22 hot 4 3
+97 23 hot 4 4
+97 32 loop 4
+97 34 half 4
+97 35 twice 4
+97 38 in 4
+97 39 out 4
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 16 TRIM 1
+B0 17 HIGH 1
+B0 18 MID 1
+B0 19 LOW 1
+B0 1A FILTER 1
+B0 1C FADER 1
+B0 77 TEMPO 1 . if
+B1 06 jog 2
+B1 09 TEMPO 2 . i
+B1 16 TRIM 2
+B1 17 HIGH 2
+B1 18 MID 2
+B1 19 LOW 2
+B1 1A FILTER 2
+B1 1C FADER 2
+B1 77 TEMPO 2 . if
+B2 06 jog 3
+B2 09 TEMPO 3 . i
+B2 16 TRIM 3
+B2 17 HIGH 3
+B2 18 MID 3
+B2 19 LOW 3
+B2 1A FILTER 3
+B2 1C FADER 3
+B2 77 TEMPO 3 . if
+B3 06 jog 4
+B3 09 TEMPO 4 . i
+B3 16 TRIM 4
+B3 17 HIGH 4
+B3 18 MID 4
+B3 19 LOW 4
+B3 1A FILTER 4
+B3 1C FADER 4
+B3 77 TEMPO 4 . if
+B8 03 fxmix 0
+B9 03 fxmix 0
+BF 00 list 0
+BF 08 xfade 0
+BF 0A master 0
+BF 0C phoneslevel 0
+BF 0D phonesmix 0
+> 80 0D keylock 1 . 7F 00
+> 80 0F slip 1 . 7F 00
+> 81 0D keylock 2 . 7F 00
+> 81 0F slip 2 . 7F 00
+> 82 0D keylock 3 . 7F 00
+> 82 0F slip 3 . 7F 00
+> 83 0D keylock 4 . 7F 00
+> 83 0F slip 4 . 7F 00
+> 90 0D keylock 1 . 7F 00
+> 90 0F slip 1 . 7F 00
+> 91 0D keylock 2 . 7F 00
+> 91 0F slip 2 . 7F 00
+> 92 0D keylock 3 . 7F 00
+> 92 0F slip 3 . 7F 00
+> 93 0D keylock 4 . 7F 00
+> 93 0F slip 4 . 7F 00
+= Numark Mixtrack Pro FX
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 03 sync 1
+90 04 play 1
+90 05 cue 1
+90 06 touch 1
+90 0B faster 1
+90 0C slower 1
+90 1B phones 1
+90 2B faster 1
+90 2C slower 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 03 sync 2
+91 04 play 2
+91 05 cue 2
+91 06 touch 2
+91 0B faster 2
+91 0C slower 2
+91 1B phones 2
+91 2B faster 2
+91 2C slower 2
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+94 18 hot 1 5
+94 19 hot 1 6
+94 1A hot 1 7
+94 1B hot 1 8
+94 34 half 1
+94 35 twice 1
+94 36 half 1
+94 37 twice 1
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+95 18 hot 2 5
+95 19 hot 2 6
+95 1A hot 2 7
+95 1B hot 2 8
+95 34 half 2
+95 35 twice 2
+95 36 half 2
+95 37 twice 2
+98 01 grid 0
+99 04 grid 2
+9F 02 load 1
+9F 03 load 2
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 16 TRIM 1
+B0 17 HIGH 1
+B0 18 MID 1
+B0 19 LOW 1
+B0 1A FILTER 1
+B0 1C FADER 1
+B0 29 TEMPO 1 . if
+B1 06 jog 2
+B1 08 xfade 0 . i
+B1 09 TEMPO 2 . i
+B1 16 TRIM 2
+B1 17 HIGH 2
+B1 18 MID 2
+B1 19 LOW 2
+B1 1A FILTER 2
+B1 1C FADER 2
+B1 29 TEMPO 2 . if
+B8 04 fxmix 0
+BE 23 master 0
+BE 27 phonesmix 0
+BF 00 list 0
+BF 01 list 0
+BF 08 xfade 0
+= Numark Mixtrack Pro | 600
+90 33 cue 1
+90 34 load 2
+90 3B play 1
+90 3C cue 2
+90 40 sync 1
+90 42 play 2
+90 43 slower 1
+90 44 faster 1
+90 45 slower 2
+90 46 faster 2
+90 47 sync 2
+90 4B load 1
+90 4D touch 2
+90 4E touch 1
+90 4F loadfree 0
+90 51 keylock 1
+90 52 keylock 2
+90 53 in 1
+90 54 out 1
+90 55 loop 1
+90 56 in 2
+90 57 out 2
+90 58 loop 2
+90 65 phones 1
+90 66 phones 2
+B0 08 FADER 1
+B0 09 FADER 2
+B0 0A xfade 0 . i
+B0 0B phoneslevel 0
+B0 0C phonesmix 0
+B0 0D TEMPO 1 . i
+B0 0E TEMPO 2 . i
+B0 10 HIGH 1
+B0 11 HIGH 2
+B0 12 MID 1
+B0 13 MID 2
+B0 14 LOW 1
+B0 15 LOW 2
+B0 17 master 0
+B0 18 jog 2
+B0 19 jog 1
+B0 1A list 0
+B0 1D TRIM 1
+B0 20 TRIM 2
+> 90 33 play 1 . 64 00
+> 90 3B play 1 . 00 64
+> 90 3C play 2 . 64 00
+> 90 40 sync 1 . 00 64
+> 90 42 play 2 . 00 64
+> 90 47 sync 2 . 00 64
+> 90 51 keylock 1 . 00 64
+> 90 52 keylock 2 . 00 64
+> 90 65 phones 1 . 00 64
+> 90 66 phones 2 . 00 64
+= Numark N4
+90 31 phones 1
+90 32 phones 2
+90 33 phones 3
+90 34 phones 4
+91 06 load 1
+91 0F sync 1
+91 10 cue 1
+91 11 play 1
+91 18 slower 1
+91 19 faster 1
+91 1B keylock 1
+91 27 hot 1 0
+91 28 hot 1 1
+91 29 hot 1 2
+91 2A hot 1 3
+92 06 load 2
+92 0F sync 2
+92 10 cue 2
+92 11 play 2
+92 18 slower 2
+92 19 faster 2
+92 1B keylock 2
+92 27 hot 2 0
+92 28 hot 2 1
+92 29 hot 2 2
+92 2A hot 2 3
+93 06 load 3
+93 0F sync 3
+93 10 cue 3
+93 11 play 3
+93 18 slower 3
+93 19 faster 3
+93 1B keylock 3
+93 27 hot 3 0
+93 28 hot 3 1
+93 29 hot 3 2
+93 2A hot 3 3
+94 06 load 4
+94 0F sync 4
+94 10 cue 4
+94 11 play 4
+94 18 slower 4
+94 19 faster 4
+94 1B keylock 4
+94 27 hot 4 0
+94 28 hot 4 1
+94 29 hot 4 2
+94 2A hot 4 3
+B0 07 xfade 0
+B0 08 FADER 1
+B0 09 LOW 1
+B0 0A MID 1
+B0 0B HIGH 1
+B0 0C TRIM 1
+B0 0D FADER 2
+B0 0E LOW 2
+B0 0F MID 2
+B0 10 HIGH 2
+B0 11 TRIM 2
+B0 13 FADER 3
+B0 14 LOW 3
+B0 15 MID 3
+B0 16 HIGH 3
+B0 17 TRIM 3
+B0 18 FADER 4
+B0 19 LOW 4
+B0 1A MID 4
+B0 1B HIGH 4
+B0 1C TRIM 4
+B0 27 xfade 0 . f
+B0 28 FADER 1 . f
+B0 29 LOW 1 . f
+B0 2A MID 1 . f
+B0 2B HIGH 1 . f
+B0 2C TRIM 1 . f
+B0 2D FADER 2 . f
+B0 2E LOW 2 . f
+B0 2F MID 2 . f
+B0 30 HIGH 2 . f
+B0 31 TRIM 2 . f
+B0 33 FADER 3 . f
+B0 34 LOW 3 . f
+B0 35 MID 3 . f
+B0 36 HIGH 3 . f
+B0 37 TRIM 3 . f
+B0 38 FADER 4 . f
+B0 39 LOW 4 . f
+B0 3A MID 4 . f
+B0 3B HIGH 4 . f
+B0 3C TRIM 4 . f
+= Numark NS4FX | 1240
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 03 sync 1
+90 04 play 1
+90 05 cue 1
+90 06 touch 1
+90 0B faster 1
+90 0C slower 1
+90 1B phones 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 03 sync 2
+91 04 play 2
+91 05 cue 2
+91 06 touch 2
+91 0B faster 2
+91 0C slower 2
+91 1B phones 2
+92 00 play 3
+92 01 cue 3
+92 02 sync 3
+92 03 sync 3
+92 04 play 3
+92 05 cue 3
+92 06 touch 3
+92 0B faster 3
+92 0C slower 3
+92 1B phones 3
+93 00 play 4
+93 01 cue 4
+93 02 sync 4
+93 03 sync 4
+93 04 play 4
+93 05 cue 4
+93 06 touch 4
+93 0B faster 4
+93 0C slower 4
+93 1B phones 4
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+94 1C hot 1 1
+94 1D hot 1 2
+94 1E hot 1 3
+94 1F hot 1 4
+94 20 hot 1 5
+94 21 hot 1 6
+94 22 hot 1 7
+94 23 hot 1 8
+94 34 half 1
+94 35 twice 1
+94 36 in 1
+94 37 out 1
+94 40 loop 1
+94 41 loop 1
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+95 1C hot 2 1
+95 1D hot 2 2
+95 1E hot 2 3
+95 1F hot 2 4
+95 20 hot 2 5
+95 21 hot 2 6
+95 22 hot 2 7
+95 23 hot 2 8
+95 34 half 2
+95 35 twice 2
+95 36 out 2
+95 37 in 2
+95 40 loop 2
+95 41 loop 2
+96 14 hot 3 1
+96 15 hot 3 2
+96 16 hot 3 3
+96 17 hot 3 4
+96 1C hot 3 1
+96 1D hot 3 2
+96 1E hot 3 3
+96 1F hot 3 4
+96 20 hot 3 5
+96 21 hot 3 6
+96 22 hot 3 7
+96 23 hot 3 8
+96 34 half 3
+96 35 twice 3
+96 36 in 3
+96 37 out 3
+96 40 loop 3
+96 41 loop 3
+97 14 hot 4 1
+97 15 hot 4 2
+97 16 hot 4 3
+97 17 hot 4 4
+97 1C hot 4 1
+97 1D hot 4 2
+97 1E hot 4 3
+97 1F hot 4 4
+97 20 hot 4 5
+97 21 hot 4 6
+97 22 hot 4 7
+97 23 hot 4 8
+97 34 half 4
+97 35 twice 4
+97 36 out 4
+97 37 in 4
+97 40 loop 4
+97 41 loop 4
+9F 02 load 1
+9F 03 load 2
+9F 04 load 3
+9F 05 load 4
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 16 TRIM 3
+B0 17 HIGH 1
+B0 18 MID 1
+B0 19 LOW 1
+B0 1A FILTER 1
+B0 1C FADER 1
+B0 29 TEMPO 1 . if
+B1 06 jog 2
+B1 09 TEMPO 2 . i
+B1 16 TRIM 4
+B1 17 HIGH 2
+B1 18 MID 2
+B1 19 LOW 2
+B1 1A FILTER 2
+B1 1C FADER 2
+B1 29 TEMPO 2 . if
+B2 06 jog 3
+B2 09 TEMPO 3 . i
+B2 16 TRIM 3
+B2 17 HIGH 3
+B2 18 MID 3
+B2 19 LOW 3
+B2 1A FILTER 3
+B2 1C FADER 3
+B2 29 TEMPO 3 . if
+B3 06 jog 4
+B3 09 TEMPO 4 . i
+B3 16 TRIM 4
+B3 17 HIGH 4
+B3 18 MID 4
+B3 19 LOW 4
+B3 1A FILTER 4
+B3 1C FADER 4
+B3 29 TEMPO 4 . if
+B8 04 fxmix 0
+BF 00 list 0
+BF 01 list 0
+BF 08 xfade 0
+BF 0A master 0
+BF 0C phoneslevel 0
+BF 0D phonesmix 0
+> 80 0D keylock 1 . 7F 00
+> 80 0F slip 1 . 7F 00
+> 81 0D keylock 2 . 7F 00
+> 81 0F slip 2 . 7F 00
+> 82 0D keylock 3 . 7F 00
+> 82 0F slip 3 . 7F 00
+> 83 0D keylock 4 . 7F 00
+> 83 0F slip 4 . 7F 00
+> 90 0D keylock 1 . 7F 00
+> 90 0F slip 1 . 7F 00
+> 91 0D keylock 2 . 7F 00
+> 91 0F slip 2 . 7F 00
+> 92 0D keylock 3 . 7F 00
+> 92 0F slip 3 . 7F 00
+> 93 0D keylock 4 . 7F 00
+> 93 0F slip 4 . 7F 00
+> 94 18 play 1 . 7F 00
+> 95 18 play 2 . 7F 00
+= Numark NS6II | 1000
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 03 sync 1
+90 04 play 1
+90 05 cue 1
+90 06 touch 1
+90 0B faster 1
+90 0C slower 1
+90 1B phones 1
+90 1F slip 1
+90 2B faster 1
+90 2C slower 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 03 sync 2
+91 04 play 2
+91 05 cue 2
+91 06 touch 2
+91 0B faster 2
+91 0C slower 2
+91 1B phones 2
+91 1F slip 2
+91 2B faster 2
+91 2C slower 2
+92 00 play 3
+92 01 cue 3
+92 02 sync 3
+92 03 sync 3
+92 04 play 3
+92 05 cue 3
+92 06 touch 3
+92 0B faster 3
+92 0C slower 3
+92 1B phones 3
+92 1F slip 3
+92 2B faster 3
+92 2C slower 3
+93 00 play 4
+93 01 cue 4
+93 02 sync 4
+93 03 sync 4
+93 04 play 4
+93 05 cue 4
+93 06 touch 4
+93 0B faster 4
+93 0C slower 4
+93 1B phones 4
+93 1F slip 4
+93 2B faster 4
+93 2C slower 4
+94 04 slip 1
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+94 18 hot 1 5
+94 19 hot 1 6
+94 1A hot 1 7
+94 1B hot 1 8
+95 04 slip 2
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+95 18 hot 2 5
+95 19 hot 2 6
+95 1A hot 2 7
+95 1B hot 2 8
+96 04 slip 3
+96 14 hot 3 1
+96 15 hot 3 2
+96 16 hot 3 3
+96 17 hot 3 4
+96 18 hot 3 5
+96 19 hot 3 6
+96 1A hot 3 7
+96 1B hot 3 8
+97 04 slip 4
+97 14 hot 4 1
+97 15 hot 4 2
+97 16 hot 4 3
+97 17 hot 4 4
+97 18 hot 4 5
+97 19 hot 4 6
+97 1A hot 4 7
+97 1B hot 4 8
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 16 TRIM 1
+B0 18 LOW 1
+B0 19 MID 1
+B0 1A FILTER 1
+B0 1C FADER 1
+B0 29 TEMPO 1 . if
+B1 06 jog 2
+B1 09 TEMPO 2 . i
+B1 16 TRIM 2
+B1 18 LOW 2
+B1 19 MID 2
+B1 1A FILTER 2
+B1 1C FADER 2
+B1 29 TEMPO 2 . if
+B2 06 jog 3
+B2 09 TEMPO 3 . i
+B2 16 TRIM 3
+B2 18 LOW 3
+B2 19 MID 3
+B2 1A FILTER 3
+B2 1C FADER 1
+B2 29 TEMPO 3 . if
+B3 06 jog 4
+B3 09 TEMPO 4 . i
+B3 16 TRIM 4
+B3 18 LOW 4
+B3 19 MID 4
+B3 1A FILTER 4
+B3 1C FADER 4
+B3 29 TEMPO 4 . if
+B8 03 fxmix 0
+B9 03 fxmix 0
+BF 00 list 0
+BF 01 list 0
+BF 08 xfade 0
+= Numark NS7
+90 0C load 1
+90 0E load 2
+90 0F sync 1
+90 10 cue 1
+90 11 play 1
+90 13 hot 1 1
+90 14 hot 1 2
+90 15 hot 1 3
+90 16 hot 1 4
+90 17 hot 1 5
+90 18 slower 1
+90 19 faster 1
+90 1B keylock 1
+90 1F jump 1 -
+90 20 jump 1 +
+90 28 in 1
+90 29 out 1
+90 30 sync 2
+90 31 loop 1
+90 32 play 2
+90 34 hot 2 1
+90 35 hot 2 2
+90 36 hot 2 3
+90 37 hot 2 4
+90 38 hot 2 5
+90 39 slower 2
+90 3A faster 2
+90 3C keylock 2
+90 40 jump 2 -
+90 41 jump 2 +
+90 49 in 2
+90 50 out 2
+90 52 loop 2
+B0 00 jog 1
+B0 02 jog 2
+B0 04 TEMPO 1
+B0 05 TEMPO 2
+B0 07 xfade 0
+B0 08 FADER 1
+B0 09 LOW 1
+B0 0A MID 1
+B0 0B HIGH 1
+B0 0C TRIM 1
+B0 0D FADER 2
+B0 0E LOW 2
+B0 0F MID 2
+B0 10 HIGH 2
+B0 11 TRIM 2
+B0 12 phonesmix 0
+B0 40 master 0
+B0 42 phoneslevel 0
+> B0 08 cue 1 . 7F 00
+> B0 09 play 1 . 7F 00
+> B0 14 phones 1 . 7F 00
+> B0 18 phones 2 . 7F 00
+> B0 1E cue 2 . 7F 00
+> B0 1F play 2 . 7F 00
+= Numark Omni Control | 128
+90 30 phones 1
+90 34 load 2
+90 36 quant 2
+90 37 phones 2
+90 38 keylock 1
+90 3F keylock 2
+90 40 sync 1
+90 43 play 1
+90 47 sync 2
+90 49 in 1
+90 4A out 1
+90 4B load 1
+90 4C play 2
+90 4D in 2
+90 4E out 2
+90 4F loadfree 0
+90 50 KHIGH 1
+90 51 KMID 2
+90 52 KHIGH 2
+90 53 KLOW 1
+90 54 KLOW 2
+90 55 KMID 1
+B0 03 TEMPO 1 . i
+B0 07 TEMPO 2 . i
+B0 08 FADER 1
+B0 09 FADER 2
+B0 0A xfade 0 . i
+B0 0B TEMPO 1
+B0 0C TEMPO 2
+B0 0D TRIM 1
+B0 0E TRIM 2
+B0 0F phoneslevel 0
+B0 10 HIGH 1
+B0 11 HIGH 2
+B0 12 MID 1
+B0 13 MID 2
+B0 14 LOW 1
+B0 15 LOW 2
+B0 16 phonesmix 0
+B0 17 master 0
+B0 18 jog 1
+B0 19 jog 2
+B0 1A list 0
+> 90 35 phones 1 . 00 64
+> 90 36 keylock 1 . 64 00
+> 90 3E play 1 . 64 00
+> 90 40 phones 2 . 00 64
+> 90 41 keylock 2 . 64 00
+> 90 4E play 2 . 64 00
+> 90 50 KHIGH 1 . 00 64
+> 90 51 KMID 1 . 00 64
+> 90 52 KLOW 1 . 00 64
+> 90 53 KHIGH 2 . 00 64
+> 90 54 KMID 2 . 00 64
+> 90 55 KLOW 2 . 00 64
+= Numark Total Control | 128
+90 30 phones 1
+90 34 load 2
+90 36 quant 2
+90 37 phones 2
+90 38 keylock 1
+90 3F keylock 2
+90 40 sync 1
+90 43 play 1
+90 47 sync 2
+90 49 in 1
+90 4A out 1
+90 4B load 1
+90 4C play 2
+90 4D in 2
+90 4E out 2
+90 4F loadfree 0
+90 50 KHIGH 1
+90 51 KMID 2
+90 52 KHIGH 2
+90 53 KLOW 1
+90 54 KLOW 2
+90 55 KMID 1
+B0 03 TEMPO 1 . i
+B0 07 TEMPO 2 . i
+B0 08 FADER 1
+B0 09 FADER 2
+B0 0A xfade 0 . i
+B0 0B TEMPO 1
+B0 0C TEMPO 2
+B0 0D TRIM 1
+B0 0E TRIM 2
+B0 0F phoneslevel 0
+B0 10 HIGH 1
+B0 11 HIGH 2
+B0 12 MID 1
+B0 13 MID 2
+B0 14 LOW 1
+B0 15 LOW 2
+B0 16 phonesmix 0
+B0 17 master 0
+B0 18 jog 2
+B0 19 jog 1
+B0 1A list 0
+> 90 35 phones 1 . 00 64
+> 90 36 keylock 1 . 64 00
+> 90 3E play 1 . 64 00
+> 90 40 phones 2 . 00 64
+> 90 41 keylock 2 . 64 00
+> 90 4E play 2 . 64 00
+> 90 50 KHIGH 1 . 00 64
+> 90 51 KMID 1 . 00 64
+> 90 52 KLOW 1 . 00 64
+> 90 53 KHIGH 2 . 00 64
+> 90 54 KMID 2 . 00 64
+> 90 55 KLOW 2 . 00 64
+= Numark V7
+90 08 loadfree 0
+90 0C load 1
+90 0D loadfree 0
+90 0E load 2
+90 0F sync 1
+90 10 cue 1
+90 18 slower 1
+90 19 faster 1
+90 1B keylock 1
+90 1C reverse 1
+90 1D reverse 1
+90 22 half 1
+90 23 twice 1
+90 24 loop 1
+90 30 sync 2
+90 31 cue 2
+90 39 slower 2
+90 3A faster 2
+90 3C keylock 2
+90 3D reverse 2
+90 3E reverse 2
+90 43 half 2
+90 44 twice 2
+90 45 loop 2
+B0 44 list 0
+= Numark iDJ Live II | 640
+90 34 load 2
+90 40 sync 1
+90 43 faster 1
+90 44 slower 1
+90 45 faster 2
+90 46 slower 2
+90 47 sync 2
+90 4A play 1
+90 4B load 1
+90 4C play 2
+90 4D touch 1
+90 4E touch 2
+B0 08 FADER 1
+B0 09 FADER 2
+B0 0A xfade 0 . i
+B0 10 HIGH 1
+B0 11 HIGH 2
+B0 14 LOW 1
+B0 15 LOW 2
+B0 17 master 0
+B0 18 jog 2
+B0 19 jog 1
+B0 1A list 0
+> 90 40 sync 1 . 7F 00
+> 90 47 sync 2 . 7F 00
+> 90 4A play 1 . 7F 00
+> 90 4C play 2 . 7F 00
+= Numark-Mixstream-Pro
+90 0D phones 1
+91 0D phones 2
+92 08 sync 1
+92 09 cue 1
+92 0A play 1
+92 0E loop 1
+92 0F hot 1 1
+92 10 hot 1 2
+92 11 hot 1 3
+92 12 hot 1 4
+92 21 touch 1
+93 08 sync 2
+93 09 cue 2
+93 0A play 2
+93 0E loop 2
+93 0F hot 2 1
+93 10 hot 2 2
+93 11 hot 2 3
+93 12 hot 2 4
+93 21 touch 2
+9F 01 load 1
+9F 02 load 2
+9F 06 loadfree 0
+B0 03 TRIM 1
+B0 04 HIGH 1
+B0 06 MID 1
+B0 08 LOW 1
+B0 0B FILTER 1
+B0 0E FADER 1
+B1 03 TRIM 2
+B1 04 HIGH 2
+B1 06 MID 2
+B1 08 LOW 2
+B1 0B FILTER 2
+B1 0E FADER 2
+B2 1F TEMPO 1 . i
+B2 37 jog 1
+B2 4B TEMPO 1 . if
+B2 4D jog 1 . f
+B3 1F TEMPO 2 . i
+B3 37 jog 2
+B3 4B TEMPO 2 . if
+B3 4D jog 2 . f
+BF 05 list 0
+BF 09 phonesmix 0
+BF 0A phoneslevel 0
+BF 0E xfade 0
+BF 0F master 0
+> 90 0D phones 1 . 7F 01
+> 91 0D phones 2 . 7F 01
+> 92 08 sync 1 . 7F 01
+> 92 0A play 1 . 7F 01
+> 92 23 slip 1 . 7F 01
+> 93 08 sync 2 . 7F 01
+> 93 0A play 2 . 7F 01
+> 93 23 slip 2 . 7F 01
+= Numark-Mixtrack-3 | 1200
+90 0E phones 1
+90 0F phones 2
+90 10 load 1
+90 11 load 2
+91 01 play 1
+91 02 sync 1
+91 03 cue 1
+91 04 slower 1
+91 05 faster 1
+91 0C touch 1
+91 13 in 1
+91 14 out 1
+91 16 half 1
+92 01 play 2
+92 02 sync 2
+92 03 cue 2
+92 04 slower 2
+92 05 faster 2
+92 0C touch 2
+92 13 in 2
+92 14 out 2
+92 16 half 2
+B0 07 xfade 0
+B0 08 phoneslevel 0
+B0 09 phonesmix 0
+B0 0A master 0
+B0 17 list 0
+B1 04 FILTER 1
+B1 05 FADER 1
+B1 11 jog 1
+B2 04 FILTER 2
+B2 05 FADER 2
+B2 11 jog 2
+= Numark-Party-Mix
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+9F 02 load 1
+9F 03 load 2
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 17 TRIM 1
+B0 18 HIGH 1
+B0 19 LOW 1
+B0 1C FADER 1
+B1 06 jog 2
+B1 09 TEMPO 2 . i
+B1 17 TRIM 2
+B1 18 HIGH 2
+B1 19 LOW 2
+B1 1C FADER 2
+BF 00 list 0
+BF 08 xfade 0
+BF 0A master 0
+BF 0C phoneslevel 0
+BF 0D phonesmix 0
+= Numark-Scratch
+90 1B phones 1
+91 1B phones 2
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+94 1C hot 1 5
+94 1D hot 1 6
+94 1E hot 1 7
+94 1F hot 1 8
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+95 1C hot 2 5
+95 1D hot 2 6
+95 1E hot 2 7
+95 1F hot 2 8
+9F 1E reverse 0
+B0 16 TRIM 1
+B0 17 HIGH 1
+B0 18 MID 1
+B0 19 LOW 1
+B0 1A FILTER 1
+B0 1C FADER 1
+B1 16 TRIM 2
+B1 17 HIGH 2
+B1 18 MID 2
+B1 19 LOW 2
+B1 1A FILTER 2
+B1 1C FADER 2
+B8 04 fxmix 0
+B9 04 fxmix 0
+BF 08 xfade 0
+BF 0D phonesmix 0
+= Numark DJ2GO2 Touch | 236
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 06 touch 1
+90 1B phones 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 06 touch 2
+91 1B phones 2
+94 01 hot 1 1
+94 02 hot 1 2
+94 03 hot 1 3
+94 04 hot 1 4
+94 09 hot 1 1
+94 0A hot 1 2
+94 0B hot 1 3
+94 0C hot 1 4
+94 21 in 1
+94 22 out 1
+95 01 hot 2 1
+95 02 hot 2 2
+95 03 hot 2 3
+95 04 hot 2 4
+95 09 hot 2 1
+95 0A hot 2 2
+95 0B hot 2 3
+95 0C hot 2 4
+95 21 in 2
+95 22 out 2
+9F 02 load 1
+9F 03 load 2
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 16 TRIM 1
+B1 06 jog 2
+B1 09 TEMPO 2 . i
+B1 16 TRIM 2
+BF 00 list 0
+BF 08 xfade 0
+BF 0A master 0
+BF 0C phoneslevel 0
+= Pioneer CDJ-2000
+90 00 play 1
+90 01 cue 1
+90 02 jump 1 +
+90 03 jump 1 -
+90 04 next 0
+90 05 previous 0
+90 06 in 1
+90 07 out 1
+90 08 loop 1
+90 0B twice 1
+90 0C half 1
+90 0E grid 1
+90 11 keylock 1
+90 18 hot 1 1
+90 19 hot 1 2
+90 1A hot 1 3
+90 1C hot 1 4
+90 21 reverse 1
+90 28 hot 1 1
+90 29 hot 1 2
+90 2A hot 1 3
+90 2B hot 1 3
+90 2F eject 1
+90 33 load 1 . i
+91 00 play 2
+91 01 cue 2
+91 02 jump 2 +
+91 03 jump 2 -
+91 04 next 0
+91 05 previous 0
+91 06 in 2
+91 07 out 2
+91 08 loop 2
+91 0B twice 2
+91 0C half 2
+91 0E grid 2
+91 11 keylock 2
+91 18 hot 2 1
+91 19 hot 2 2
+91 1A hot 2 3
+91 1C hot 2 4
+91 21 reverse 2
+91 28 hot 2 1
+91 29 hot 2 2
+91 2A hot 2 3
+91 2B hot 2 3
+91 2F eject 2
+91 33 load 2 . i
+B0 10 jog 1
+B0 1D TEMPO 1 . i
+B0 30 jog 1
+B0 4F list 0
+B1 10 jog 2
+B1 1D TEMPO 2 . i
+B1 30 jog 2
+B1 4F list 0
+= Pioneer CDJ-350 Ch1
+90 00 play 1
+90 01 cue 1
+90 02 jump 1 +
+90 03 jump 1 -
+90 05 start 1
+90 06 in 1
+90 07 out 1
+90 08 loop 1
+90 11 keylock 1
+90 16 twice 1
+90 17 half 1
+90 26 sync 1
+B0 10 jog 1
+B0 1D TEMPO 1 . i
+B0 30 jog 1
+= Pioneer CDJ-350 Ch2
+90 00 play 2
+90 01 cue 2
+90 02 jump 2 +
+90 03 jump 2 -
+90 05 start 2
+90 06 in 2
+90 07 out 2
+90 08 loop 2
+90 11 keylock 2
+90 16 twice 2
+90 17 half 2
+90 26 sync 2
+B0 10 jog 2
+B0 1D TEMPO 2 . i
+B0 30 jog 2
+= Pioneer CDJ-850
+90 00 play 1
+90 01 cue 1
+90 02 jump 1 +
+90 03 jump 1 -
+90 04 next 0
+90 05 previous 0
+90 06 in 1
+90 07 out 1
+90 08 loop 1
+90 0A sync 1
+90 0B twice 1
+90 0C half 1
+90 0E grid 1
+90 11 keylock 1
+90 21 reverse 1
+90 2F eject 1
+90 33 load 1 . i
+91 00 play 2
+91 01 cue 2
+91 02 jump 2 +
+91 03 jump 2 -
+91 04 next 0
+91 05 previous 0
+91 06 in 2
+91 07 out 2
+91 08 loop 2
+91 0A sync 2
+91 0B twice 2
+91 0C half 2
+91 0E grid 2
+91 11 keylock 2
+91 21 reverse 2
+91 2F eject 2
+91 33 load 2 . i
+B0 10 jog 1
+B0 1D TEMPO 1 . i
+B0 1E TRIM 1
+B0 30 jog 1
+B0 4F list 0
+B1 10 jog 2
+B1 1D TEMPO 2 . i
+B1 1E TRIM 2
+B1 30 jog 2
+B1 4F list 0
+= Pioneer DDJ-200 | 128
+90 0B play 1
+90 0C cue 1
+90 54 phones 1
+90 58 sync 1
+91 0B play 2
+91 0C cue 2
+91 54 phones 2
+91 58 sync 2
+97 00 hot 1 1
+97 01 hot 1 2
+97 02 hot 1 3
+97 03 hot 1 4
+97 04 hot 1 5
+97 05 hot 1 6
+97 06 hot 1 7
+97 07 hot 1 8
+98 00 clear 1 1
+98 01 clear 1 2
+98 02 clear 1 3
+98 03 clear 1 4
+98 04 clear 1 5
+98 05 clear 1 6
+98 06 clear 1 7
+98 07 clear 1 8
+99 00 hot 2 1
+99 01 hot 2 2
+99 02 hot 2 3
+99 03 hot 2 4
+99 04 hot 2 5
+99 05 hot 2 6
+99 06 hot 2 7
+99 07 hot 2 8
+9A 00 clear 2 1
+9A 01 clear 2 2
+9A 02 clear 2 3
+9A 03 clear 2 4
+9A 04 clear 2 5
+9A 05 clear 2 6
+9A 06 clear 2 7
+9A 07 clear 2 8
+B0 00 TEMPO 1 . i
+B0 07 HIGH 1
+B0 0B MID 1
+B0 0F LOW 1
+B0 13 FADER 1
+B0 20 TEMPO 1 . if
+B0 21 jog 1
+B0 22 jog 1
+B0 33 FADER 1 . f
+B1 00 TEMPO 2 . i
+B1 07 HIGH 2
+B1 0B MID 2
+B1 0F LOW 2
+B1 13 FADER 2
+B1 20 TEMPO 2 . if
+B1 21 jog 2
+B1 22 jog 2
+B1 33 FADER 2 . f
+B6 1F xfade 0
+B6 3F xfade 0 . f
+= Pioneer DDJ-SX
+90 0B play 1
+90 0C cue 1
+90 10 in 1
+90 11 out 1
+90 12 half 1
+90 13 twice 1
+90 14 loop 1
+90 15 reverse 1
+90 1A keylock 1
+90 35 touch 1
+90 36 touch 1
+90 38 reverse 1
+90 40 slip 1
+90 4D loop 1
+90 54 phones 1
+90 58 sync 1
+90 5C quant 1
+90 67 touch 1
+91 0B play 2
+91 0C cue 2
+91 10 in 2
+91 11 out 2
+91 12 half 2
+91 13 twice 2
+91 14 loop 2
+91 15 reverse 2
+91 1A keylock 2
+91 35 touch 2
+91 36 touch 2
+91 38 reverse 2
+91 40 slip 2
+91 4D loop 2
+91 54 phones 2
+91 58 sync 2
+91 5C quant 2
+91 67 touch 2
+92 0B play 3
+92 0C cue 3
+92 10 in 3
+92 11 out 3
+92 12 half 3
+92 13 twice 3
+92 14 loop 3
+92 15 reverse 3
+92 1A keylock 3
+92 35 touch 3
+92 36 touch 3
+92 38 reverse 3
+92 40 slip 3
+92 4D loop 3
+92 54 phones 3
+92 58 sync 3
+92 5C quant 3
+92 67 touch 3
+93 0B play 4
+93 0C cue 4
+93 10 in 4
+93 11 out 4
+93 12 half 4
+93 13 twice 4
+93 14 loop 4
+93 15 reverse 4
+93 1A keylock 4
+93 35 touch 4
+93 36 touch 4
+93 38 reverse 4
+93 40 slip 4
+93 4D loop 4
+93 54 phones 4
+93 58 sync 4
+93 5C quant 4
+93 67 touch 4
+96 46 load 1
+96 47 load 2
+96 48 load 3
+96 49 load 4
+97 00 hot 1 1
+97 01 hot 1 2
+97 02 hot 1 3
+97 03 hot 1 4
+97 04 hot 1 5
+97 05 hot 1 6
+97 06 hot 1 7
+97 07 hot 1 8
+97 08 clear 1 1
+97 09 clear 1 2
+97 0A clear 1 3
+97 0B clear 1 4
+97 0C clear 1 5
+97 0D clear 1 6
+97 0E clear 1 7
+97 0F clear 1 8
+97 10 roll 1 1
+97 11 roll 1 2
+97 12 roll 1 3
+97 13 roll 1 4
+97 14 roll 1 5
+97 15 roll 1 6
+97 16 roll 1 7
+97 17 roll 1 8
+98 00 hot 2 1
+98 01 hot 2 2
+98 02 hot 2 3
+98 03 hot 2 4
+98 04 hot 2 5
+98 05 hot 2 6
+98 06 hot 2 7
+98 07 hot 2 8
+98 08 clear 2 1
+98 09 clear 2 2
+98 0A clear 2 3
+98 0B clear 2 4
+98 0C clear 2 5
+98 0D clear 2 6
+98 0E clear 2 7
+98 0F clear 2 8
+98 10 roll 2 1
+98 11 roll 2 2
+98 12 roll 2 3
+98 13 roll 2 4
+98 14 roll 2 5
+98 15 roll 2 6
+98 16 roll 2 7
+98 17 roll 2 8
+99 00 hot 3 1
+99 01 hot 3 2
+99 02 hot 3 3
+99 03 hot 3 4
+99 04 hot 3 5
+99 05 hot 3 6
+99 06 hot 3 7
+99 07 hot 3 8
+99 08 clear 3 1
+99 09 clear 3 2
+99 0A clear 3 3
+99 0B clear 3 4
+99 0C clear 3 5
+99 0D clear 3 6
+99 0E clear 3 7
+99 0F clear 3 8
+99 10 roll 3 1
+99 11 roll 3 2
+99 12 roll 3 3
+99 13 roll 3 4
+99 14 roll 3 5
+99 15 roll 3 6
+99 16 roll 3 7
+99 17 roll 3 8
+9A 00 hot 4 1
+9A 01 hot 4 2
+9A 02 hot 4 3
+9A 03 hot 4 4
+9A 04 hot 4 5
+9A 05 hot 4 6
+9A 06 hot 4 7
+9A 07 hot 4 8
+9A 08 clear 4 1
+9A 09 clear 4 2
+9A 0A clear 4 3
+9A 0B clear 4 4
+9A 0C clear 4 5
+9A 0D clear 4 6
+9A 0E clear 4 7
+9A 0F clear 4 8
+9A 10 roll 4 1
+9A 11 roll 4 2
+9A 12 roll 4 3
+9A 13 roll 4 4
+9A 14 roll 4 5
+9A 15 roll 4 6
+9A 16 roll 4 7
+9A 17 roll 4 8
+B0 00 TEMPO 1 . i
+B0 04 TRIM 1
+B0 07 HIGH 1
+B0 0B MID 1
+B0 0F LOW 1
+B0 13 FADER 1
+B0 20 TEMPO 1 . if
+B0 21 jog 1
+B0 22 jog 1
+B0 23 jog 1
+B0 24 TRIM 1 . f
+B0 27 HIGH 1 . f
+B0 2B MID 1 . f
+B0 2F LOW 1 . f
+B0 33 FADER 1 . f
+B1 00 TEMPO 2 . i
+B1 04 TRIM 2
+B1 07 HIGH 2
+B1 0B MID 2
+B1 0F LOW 2
+B1 13 FADER 2
+B1 20 TEMPO 2 . if
+B1 21 jog 2
+B1 22 jog 2
+B1 23 jog 2
+B1 24 TRIM 2 . f
+B1 27 HIGH 2 . f
+B1 2B MID 2 . f
+B1 2F LOW 2 . f
+B1 33 FADER 2 . f
+B2 00 TEMPO 3 . i
+B2 04 TRIM 3
+B2 07 HIGH 3
+B2 0B MID 3
+B2 0F LOW 3
+B2 13 FADER 3
+B2 20 TEMPO 3 . if
+B2 21 jog 3
+B2 22 jog 3
+B2 23 jog 3
+B2 24 TRIM 3 . f
+B2 27 HIGH 3 . f
+B2 2B MID 3 . f
+B2 2F LOW 3 . f
+B2 33 FADER 3 . f
+B3 00 TEMPO 4 . i
+B3 04 TRIM 4
+B3 07 HIGH 4
+B3 0B MID 4
+B3 0F LOW 4
+B3 13 FADER 4
+B3 20 TEMPO 4 . if
+B3 21 jog 4
+B3 22 jog 4
+B3 23 jog 4
+B3 24 TRIM 4 . f
+B3 27 HIGH 4 . f
+B3 2B MID 4 . f
+B3 2F LOW 4 . f
+B3 33 FADER 4 . f
+B4 00 fxmix 0
+B4 10 fxmix 0
+B5 00 fxmix 0
+B5 10 fxmix 0
+B6 17 FILTER 1
+B6 18 FILTER 2
+B6 19 FILTER 3
+B6 1A FILTER 4
+B6 1F xfade 0
+B6 37 FILTER 1 . f
+B6 38 FILTER 2 . f
+B6 39 FILTER 3 . f
+B6 3A FILTER 4 . f
+B6 3F xfade 0 . f
+B6 40 list 0
+= Pioneer-DDJ-400 | 720
+90 0B play 1
+90 0C cue 1
+90 10 in 1
+90 11 out 1
+90 36 touch 1
+90 3D faster 1
+90 3E slower 1
+90 47 reverse 1
+90 48 start 1
+90 4D loop 1
+90 54 phones 1
+90 58 sync 1
+90 67 touch 1
+90 68 quant 1
+91 0B play 2
+91 0C cue 2
+91 10 in 2
+91 11 out 2
+91 36 touch 2
+91 3D faster 2
+91 3E slower 2
+91 47 reverse 2
+91 48 start 2
+91 4D loop 2
+91 54 phones 2
+91 58 sync 2
+91 67 touch 2
+91 68 quant 2
+96 46 load 1
+96 47 load 2
+97 00 hot 1 1
+97 01 hot 1 2
+97 02 hot 1 3
+97 03 hot 1 4
+97 04 hot 1 5
+97 05 hot 1 6
+97 06 hot 1 7
+97 07 hot 1 8
+97 20 jump 1 -6
+97 21 jump 1 6
+97 22 jump 1 -7
+97 23 jump 1 7
+97 24 jump 1 -8
+97 25 jump 1 8
+97 26 jump 1 -9
+97 27 jump 1 9
+97 60 loopof 1 4
+97 61 loopof 1 5
+97 62 loopof 1 6
+97 63 loopof 1 7
+97 64 loopof 1 8
+97 65 loopof 1 9
+97 66 loopof 1 10
+97 67 loopof 1 11
+98 00 clear 1 1
+98 01 clear 1 2
+98 02 clear 1 3
+98 03 clear 1 4
+98 04 clear 1 5
+98 05 clear 1 6
+98 06 clear 1 7
+98 07 clear 1 8
+99 00 hot 2 1
+99 01 hot 2 2
+99 02 hot 2 3
+99 03 hot 2 4
+99 04 hot 2 5
+99 05 hot 2 6
+99 06 hot 2 7
+99 07 hot 2 8
+99 20 jump 2 -6
+99 21 jump 2 6
+99 22 jump 2 -7
+99 23 jump 2 7
+99 24 jump 2 -8
+99 25 jump 2 8
+99 26 jump 2 -9
+99 27 jump 2 9
+99 60 loopof 2 4
+99 61 loopof 2 5
+99 62 loopof 2 6
+99 63 loopof 2 7
+99 64 loopof 2 8
+99 65 loopof 2 9
+99 66 loopof 2 10
+99 67 loopof 2 11
+9A 00 clear 2 1
+9A 01 clear 2 2
+9A 02 clear 2 3
+9A 03 clear 2 4
+9A 04 clear 2 5
+9A 05 clear 2 6
+9A 06 clear 2 7
+9A 07 clear 2 8
+B0 00 TEMPO 1 . i
+B0 04 TRIM 1
+B0 07 HIGH 1
+B0 0B MID 1
+B0 0F LOW 1
+B0 13 FADER 1
+B0 20 TEMPO 1 . if
+B0 21 jog 1
+B0 22 jog 1
+B0 23 jog 1
+B0 24 TRIM 1 . f
+B0 27 HIGH 1 . f
+B0 2B MID 1 . f
+B0 2F LOW 1 . f
+B0 33 FADER 1 . f
+B1 00 TEMPO 2 . i
+B1 04 TRIM 2
+B1 07 HIGH 2
+B1 0B MID 2
+B1 0F LOW 2
+B1 13 FADER 2
+B1 20 TEMPO 2 . if
+B1 21 jog 2
+B1 22 jog 2
+B1 23 jog 2
+B1 24 TRIM 2 . f
+B1 27 HIGH 2 . f
+B1 2B MID 2 . f
+B1 2F LOW 2 . f
+B1 33 FADER 2 . f
+B6 0D phoneslevel 0
+B6 17 FILTER 1
+B6 18 FILTER 2
+B6 1F xfade 0
+B6 2D phoneslevel 0 . f
+B6 37 FILTER 1 . f
+B6 38 FILTER 2 . f
+B6 3F xfade 0 . f
+B6 40 list 0
+> 90 0B play 1 . 7F 00
+> 90 0C cue 1 . 7F 00
+> 90 47 cue 1 . 7F 00
+> 90 54 phones 1 . 7F 00
+> 90 58 sync 1 . 7F 00
+> 91 0B play 2 . 7F 00
+> 91 0C cue 2 . 7F 00
+> 91 47 cue 2 . 7F 00
+> 91 54 phones 2 . 7F 00
+> 91 58 sync 2 . 7F 00
+> 97 00 hot 1 1 7F 00
+> 97 01 hot 1 2 7F 00
+> 97 02 hot 1 3 7F 00
+> 97 03 hot 1 4 7F 00
+> 97 04 hot 1 5 7F 00
+> 97 05 hot 1 6 7F 00
+> 97 06 hot 1 7 7F 00
+> 97 07 hot 1 8 7F 00
+> 98 00 hot 1 1 7F 00
+> 98 01 hot 1 2 7F 00
+> 98 02 hot 1 3 7F 00
+> 98 03 hot 1 4 7F 00
+> 98 04 hot 1 5 7F 00
+> 98 05 hot 1 6 7F 00
+> 98 06 hot 1 7 7F 00
+> 98 07 hot 1 8 7F 00
+> 98 26 loaded 1 . 7F 00
+> 98 27 loaded 1 . 7F 00
+> 99 00 hot 2 1 7F 00
+> 99 01 hot 2 2 7F 00
+> 99 02 hot 2 3 7F 00
+> 99 03 hot 2 4 7F 00
+> 99 04 hot 2 5 7F 00
+> 99 05 hot 2 6 7F 00
+> 99 06 hot 2 7 7F 00
+> 99 07 hot 2 8 7F 00
+> 9A 00 hot 2 1 7F 00
+> 9A 01 hot 2 2 7F 00
+> 9A 02 hot 2 3 7F 00
+> 9A 03 hot 2 4 7F 00
+> 9A 04 hot 2 5 7F 00
+> 9A 05 hot 2 6 7F 00
+> 9A 06 hot 2 7 7F 00
+> 9A 07 hot 2 8 7F 00
+> 9A 26 loaded 2 . 7F 00
+> 9A 27 loaded 2 . 7F 00
+= Pioneer-DDJ-FLX4 | 720
+90 0B play 1
+90 0C cue 1
+90 0E reverse 1
+90 10 in 1
+90 11 out 1
+90 36 touch 1
+90 3D faster 1
+90 3E slower 1
+90 48 play 1
+90 4D loop 1
+90 54 phones 1
+90 58 sync 1
+90 67 touch 1
+90 68 quant 1
+91 0B play 2
+91 0C cue 2
+91 0E reverse 2
+91 10 in 2
+91 11 out 2
+91 36 touch 2
+91 3D faster 2
+91 3E slower 2
+91 48 play 2
+91 4D loop 2
+91 54 phones 2
+91 58 sync 2
+91 67 touch 2
+91 68 quant 2
+96 46 load 1
+96 47 load 2
+97 00 hot 1 1
+97 01 hot 1 2
+97 02 hot 1 3
+97 03 hot 1 4
+97 04 hot 1 5
+97 05 hot 1 6
+97 06 hot 1 7
+97 07 hot 1 8
+97 20 jump 1 -6
+97 21 jump 1 6
+97 22 jump 1 -7
+97 23 jump 1 7
+97 24 jump 1 -8
+97 25 jump 1 8
+97 26 jump 1 -9
+97 27 jump 1 9
+97 60 loopof 1 4
+97 61 loopof 1 5
+97 62 loopof 1 6
+97 63 loopof 1 7
+97 64 loopof 1 8
+97 65 loopof 1 9
+97 66 loopof 1 10
+97 67 loopof 1 11
+98 00 clear 1 1
+98 01 clear 1 2
+98 02 clear 1 3
+98 03 clear 1 4
+98 04 clear 1 5
+98 05 clear 1 6
+98 06 clear 1 7
+98 07 clear 1 8
+99 00 hot 2 1
+99 01 hot 2 2
+99 02 hot 2 3
+99 03 hot 2 4
+99 04 hot 2 5
+99 05 hot 2 6
+99 06 hot 2 7
+99 07 hot 2 8
+99 20 jump 2 -6
+99 21 jump 2 6
+99 22 jump 2 -7
+99 23 jump 2 7
+99 24 jump 2 -8
+99 25 jump 2 8
+99 26 jump 2 -9
+99 27 jump 2 9
+99 60 loopof 2 4
+99 61 loopof 2 5
+99 62 loopof 2 6
+99 63 loopof 2 7
+99 64 loopof 2 8
+99 65 loopof 2 9
+99 66 loopof 2 10
+99 67 loopof 2 11
+9A 00 clear 2 1
+9A 01 clear 2 2
+9A 02 clear 2 3
+9A 03 clear 2 4
+9A 04 clear 2 5
+9A 05 clear 2 6
+9A 06 clear 2 7
+9A 07 clear 2 8
+B0 00 TEMPO 1 . i
+B0 04 TRIM 1
+B0 07 HIGH 1
+B0 0B MID 1
+B0 0F LOW 1
+B0 13 FADER 1
+B0 20 TEMPO 1 . if
+B0 21 jog 1
+B0 22 jog 1
+B0 23 jog 1
+B0 24 TRIM 1 . f
+B0 27 HIGH 1 . f
+B0 2B MID 1 . f
+B0 2F LOW 1 . f
+B0 33 FADER 1 . f
+B1 00 TEMPO 2 . i
+B1 04 TRIM 2
+B1 07 HIGH 2
+B1 0B MID 2
+B1 0F LOW 2
+B1 13 FADER 2
+B1 20 TEMPO 2 . if
+B1 21 jog 2
+B1 22 jog 2
+B1 23 jog 2
+B1 24 TRIM 2 . f
+B1 27 HIGH 2 . f
+B1 2B MID 2 . f
+B1 2F LOW 2 . f
+B1 33 FADER 2 . f
+B6 0C phonesmix 0
+B6 17 FILTER 1
+B6 18 FILTER 2
+B6 1F xfade 0
+B6 2C phonesmix 0 . f
+B6 37 FILTER 1 . f
+B6 38 FILTER 2 . f
+B6 3F xfade 0 . f
+B6 40 list 0
+> 90 0B play 1 . 7F 00
+> 90 0C cue 1 . 7F 00
+> 90 47 cue 1 . 7F 00
+> 90 54 phones 1 . 7F 00
+> 90 58 sync 1 . 7F 00
+> 91 0B play 2 . 7F 00
+> 91 0C cue 2 . 7F 00
+> 91 47 cue 2 . 7F 00
+> 91 54 phones 2 . 7F 00
+> 91 58 sync 2 . 7F 00
+> 97 00 hot 1 1 7F 00
+> 97 01 hot 1 2 7F 00
+> 97 02 hot 1 3 7F 00
+> 97 03 hot 1 4 7F 00
+> 97 04 hot 1 5 7F 00
+> 97 05 hot 1 6 7F 00
+> 97 06 hot 1 7 7F 00
+> 97 07 hot 1 8 7F 00
+> 98 00 hot 1 1 7F 00
+> 98 01 hot 1 2 7F 00
+> 98 02 hot 1 3 7F 00
+> 98 03 hot 1 4 7F 00
+> 98 04 hot 1 5 7F 00
+> 98 05 hot 1 6 7F 00
+> 98 06 hot 1 7 7F 00
+> 98 07 hot 1 8 7F 00
+> 98 26 loaded 1 . 7F 00
+> 98 27 loaded 1 . 7F 00
+> 99 00 hot 2 1 7F 00
+> 99 01 hot 2 2 7F 00
+> 99 02 hot 2 3 7F 00
+> 99 03 hot 2 4 7F 00
+> 99 04 hot 2 5 7F 00
+> 99 05 hot 2 6 7F 00
+> 99 06 hot 2 7 7F 00
+> 99 07 hot 2 8 7F 00
+> 9A 00 hot 2 1 7F 00
+> 9A 01 hot 2 2 7F 00
+> 9A 02 hot 2 3 7F 00
+> 9A 03 hot 2 4 7F 00
+> 9A 04 hot 2 5 7F 00
+> 9A 05 hot 2 6 7F 00
+> 9A 06 hot 2 7 7F 00
+> 9A 07 hot 2 8 7F 00
+> 9A 26 loaded 2 . 7F 00
+> 9A 27 loaded 2 . 7F 00
+= Pioneer-DDJ-SB
+90 0B play 1
+90 0C cue 1
+90 1A keylock 1
+90 35 touch 1
+90 36 touch 1
+90 47 reverse 1
+90 4E slip 1
+90 54 phones 1
+90 58 sync 1
+90 5C quant 1
+90 67 touch 1
+90 68 phones 1
+91 0B play 2
+91 0C cue 2
+91 1A keylock 2
+91 35 touch 2
+91 36 touch 2
+91 47 reverse 2
+91 4E slip 2
+91 54 phones 2
+91 58 sync 2
+91 5C quant 2
+91 67 touch 2
+91 68 phones 2
+96 46 load 1
+96 47 load 2
+97 00 hot 1 1
+97 01 hot 1 2
+97 02 hot 1 3
+97 03 hot 1 4
+97 08 clear 1 1
+97 09 clear 1 2
+97 0A clear 1 3
+97 0B clear 1 4
+97 20 in 1
+97 21 out 1
+97 22 loop 1
+97 23 half 1
+97 2B twice 1
+97 40 hot 1 5
+97 41 hot 1 6
+97 42 hot 1 7
+97 43 hot 1 8
+97 48 clear 1 5
+97 49 clear 1 6
+97 4A clear 1 7
+97 4B clear 1 8
+97 50 roll 1 1
+97 51 roll 1 2
+97 52 roll 1 3
+97 53 roll 1 4
+97 58 roll 1 5
+97 59 roll 1 6
+97 5A roll 1 7
+97 5B roll 1 8
+98 00 hot 2 1
+98 01 hot 2 2
+98 02 hot 2 3
+98 03 hot 2 4
+98 08 clear 2 1
+98 09 clear 2 2
+98 0A clear 2 3
+98 0B clear 2 4
+98 20 in 2
+98 21 out 2
+98 22 loop 2
+98 23 half 2
+98 2B twice 2
+98 40 hot 2 5
+98 41 hot 2 6
+98 42 hot 2 7
+98 43 hot 2 8
+98 48 clear 2 5
+98 49 clear 2 6
+98 4A clear 2 7
+98 4B clear 2 8
+98 50 roll 2 1
+98 51 roll 2 2
+98 52 roll 2 3
+98 53 roll 2 4
+98 58 roll 2 5
+98 59 roll 2 6
+98 5A roll 2 7
+98 5B roll 2 8
+B0 00 TEMPO 1 . i
+B0 07 HIGH 1
+B0 0B MID 1
+B0 0F LOW 1
+B0 13 FADER 1
+B0 20 TEMPO 1 . if
+B0 21 jog 1
+B0 22 jog 1
+B0 23 jog 1
+B0 27 HIGH 1 . f
+B0 2B MID 1 . f
+B0 2F LOW 1 . f
+B0 33 FADER 1 . f
+B1 00 TEMPO 2 . i
+B1 07 HIGH 2
+B1 0B MID 2
+B1 0F LOW 2
+B1 13 FADER 2
+B1 20 TEMPO 2 . if
+B1 21 jog 2
+B1 22 jog 2
+B1 23 jog 2
+B1 27 HIGH 2 . f
+B1 2B MID 2 . f
+B1 2F LOW 2 . f
+B1 33 FADER 2 . f
+B6 05 phonesmix 0
+B6 17 FILTER 1
+B6 18 FILTER 2
+B6 1F xfade 0
+B6 25 phonesmix 0 . f
+B6 37 FILTER 1 . f
+B6 38 FILTER 2 . f
+B6 3F xfade 0 . f
+B6 40 list 0
+B6 64 list 0
+= Pioneer-DDJ-SB2
+90 0B play 1
+90 0C cue 1
+90 1A keylock 1
+90 35 touch 1
+90 36 touch 1
+90 47 play 1
+90 48 cue 1
+90 4E slip 1
+90 54 phones 1
+90 58 sync 1
+90 5C sync 1
+90 67 touch 1
+91 0B play 2
+91 0C cue 2
+91 1A keylock 2
+91 35 touch 2
+91 36 touch 2
+91 47 play 2
+91 48 cue 2
+91 4E slip 2
+91 54 phones 2
+91 58 sync 2
+91 5C sync 2
+91 67 touch 2
+92 0B play 3
+92 0C cue 3
+92 1A keylock 3
+92 35 touch 3
+92 36 touch 3
+92 47 play 3
+92 48 cue 3
+92 4E slip 3
+92 54 phones 3
+92 58 sync 3
+92 5C sync 3
+92 67 touch 3
+93 0B play 4
+93 0C cue 4
+93 1A keylock 4
+93 35 touch 4
+93 36 touch 4
+93 47 play 4
+93 48 cue 4
+93 4E slip 4
+93 54 phones 4
+93 58 sync 4
+93 5C sync 4
+93 67 touch 4
+96 46 load 1
+96 47 load 2
+96 48 load 3
+96 49 load 4
+97 00 hot 1 1
+97 01 hot 1 2
+97 02 hot 1 3
+97 03 hot 1 4
+97 08 clear 1 1
+97 09 clear 1 2
+97 0A clear 1 3
+97 0B clear 1 4
+97 10 loop 1
+97 11 half 1
+97 12 twice 1
+97 13 loop 1
+97 18 loop 1
+97 19 half 1
+97 1A twice 1
+97 1B loop 1
+97 20 in 1
+97 21 out 1
+97 22 loop 1
+97 23 half 1
+97 2B twice 1
+97 40 hot 1 5
+97 41 hot 1 6
+97 42 hot 1 7
+97 43 hot 1 8
+97 48 clear 1 5
+97 49 clear 1 6
+97 4A clear 1 7
+97 4B clear 1 8
+97 50 roll 1 1
+97 51 roll 1 2
+97 52 roll 1 3
+97 53 roll 1 4
+97 58 roll 1 5
+97 59 roll 1 6
+97 5A roll 1 7
+97 5B roll 1 8
+98 00 hot 2 1
+98 01 hot 2 2
+98 02 hot 2 3
+98 03 hot 2 4
+98 08 clear 2 1
+98 09 clear 2 2
+98 0A clear 2 3
+98 0B clear 2 4
+98 10 loop 2
+98 11 half 2
+98 12 twice 2
+98 13 loop 2
+98 18 loop 2
+98 19 half 2
+98 1A twice 2
+98 1B loop 2
+98 20 in 2
+98 21 out 2
+98 22 loop 2
+98 23 half 2
+98 2B twice 2
+98 40 hot 2 5
+98 41 hot 2 6
+98 42 hot 2 7
+98 43 hot 2 8
+98 48 clear 2 5
+98 49 clear 2 6
+98 4A clear 2 7
+98 4B clear 2 8
+98 50 roll 2 1
+98 51 roll 2 2
+98 52 roll 2 3
+98 53 roll 2 4
+98 58 roll 2 5
+98 59 roll 2 6
+98 5A roll 2 7
+98 5B roll 2 8
+99 00 hot 3 1
+99 01 hot 3 2
+99 02 hot 3 3
+99 03 hot 3 4
+99 08 clear 3 1
+99 09 clear 3 2
+99 0A clear 3 3
+99 0B clear 3 4
+99 10 loop 3
+99 11 half 3
+99 12 twice 3
+99 13 loop 3
+99 18 loop 3
+99 19 half 3
+99 1A twice 3
+99 1B loop 3
+99 20 in 3
+99 21 out 3
+99 22 loop 3
+99 23 half 3
+99 2B twice 3
+99 40 hot 3 5
+99 41 hot 3 6
+99 42 hot 3 7
+99 43 hot 3 8
+99 48 clear 3 5
+99 49 clear 3 6
+99 4A clear 3 7
+99 4B clear 3 8
+99 50 roll 3 1
+99 51 roll 3 2
+99 52 roll 3 3
+99 53 roll 3 4
+99 58 roll 3 5
+99 59 roll 3 6
+99 5A roll 3 7
+99 5B roll 3 8
+9A 00 hot 4 1
+9A 01 hot 4 2
+9A 02 hot 4 3
+9A 03 hot 4 4
+9A 08 clear 4 1
+9A 09 clear 4 2
+9A 0A clear 4 3
+9A 0B clear 4 4
+9A 10 loop 4
+9A 11 half 4
+9A 12 twice 4
+9A 13 loop 4
+9A 18 loop 4
+9A 19 half 4
+9A 1A twice 4
+9A 1B loop 4
+9A 20 in 4
+9A 21 out 4
+9A 22 loop 4
+9A 23 half 4
+9A 2B twice 4
+9A 40 hot 4 5
+9A 41 hot 4 6
+9A 42 hot 4 7
+9A 43 hot 4 8
+9A 48 clear 4 5
+9A 49 clear 4 6
+9A 4A clear 4 7
+9A 4B clear 4 8
+9A 50 roll 4 1
+9A 51 roll 4 2
+9A 52 roll 4 3
+9A 53 roll 4 4
+9A 58 roll 4 5
+9A 59 roll 4 6
+9A 5A roll 4 7
+9A 5B roll 4 8
+B0 00 TEMPO 1 . i
+B0 04 TRIM 1
+B0 05 TEMPO 1 . i
+B0 07 HIGH 1
+B0 0B MID 1
+B0 0F LOW 1
+B0 13 FADER 1
+B0 20 TEMPO 1 . if
+B0 21 jog 1
+B0 22 jog 1
+B0 23 jog 1
+B0 24 TRIM 1 . f
+B0 25 TEMPO 1 . if
+B0 27 HIGH 1 . f
+B0 2B MID 1 . f
+B0 2F LOW 1 . f
+B0 33 FADER 1 . f
+B1 00 TEMPO 2 . i
+B1 04 TRIM 2
+B1 05 TEMPO 2 . i
+B1 07 HIGH 2
+B1 0B MID 2
+B1 0F LOW 2
+B1 13 FADER 2
+B1 20 TEMPO 2 . if
+B1 21 jog 2
+B1 22 jog 2
+B1 23 jog 2
+B1 24 TRIM 2 . f
+B1 25 TEMPO 2 . if
+B1 27 HIGH 2 . f
+B1 2B MID 2 . f
+B1 2F LOW 2 . f
+B1 33 FADER 2 . f
+B2 00 TEMPO 3 . i
+B2 04 TRIM 3
+B2 05 TEMPO 3 . i
+B2 07 HIGH 3
+B2 0B MID 3
+B2 0F LOW 3
+B2 13 FADER 3
+B2 20 TEMPO 3 . if
+B2 21 jog 3
+B2 22 jog 3
+B2 23 jog 3
+B2 24 TRIM 3 . f
+B2 25 TEMPO 3 . if
+B2 27 HIGH 3 . f
+B2 2B MID 3 . f
+B2 2F LOW 3 . f
+B2 33 FADER 3 . f
+B3 00 TEMPO 4 . i
+B3 04 TRIM 4
+B3 05 TEMPO 4 . i
+B3 07 HIGH 4
+B3 0B MID 4
+B3 0F LOW 4
+B3 13 FADER 4
+B3 20 TEMPO 4 . if
+B3 21 jog 4
+B3 22 jog 4
+B3 23 jog 4
+B3 24 TRIM 4 . f
+B3 25 TEMPO 4 . if
+B3 27 HIGH 4 . f
+B3 2B MID 4 . f
+B3 2F LOW 4 . f
+B3 33 FADER 4 . f
+B6 05 phonesmix 0
+B6 17 FILTER 1
+B6 18 FILTER 2
+B6 19 FILTER 3
+B6 1A FILTER 4
+B6 1F xfade 0
+B6 25 phonesmix 0 . f
+B6 37 FILTER 1 . f
+B6 38 FILTER 2 . f
+B6 39 FILTER 3 . f
+B6 3A FILTER 4 . f
+B6 3F xfade 0 . f
+B6 40 list 0
+B6 64 list 0
+= Pioneer-DDJ-SB3
+90 0B play 1
+90 0C cue 1
+90 12 half 1
+90 13 twice 1
+90 14 loop 1
+90 1A keylock 1
+90 35 touch 1
+90 36 touch 1
+90 40 slip 1
+90 47 play 1
+90 48 cue 1
+90 54 phones 1
+90 58 sync 1
+90 5C sync 1
+90 61 in 1
+90 62 out 1
+90 67 touch 1
+91 0B play 2
+91 0C cue 2
+91 12 half 2
+91 13 twice 2
+91 14 loop 2
+91 1A keylock 2
+91 35 touch 2
+91 36 touch 2
+91 40 slip 2
+91 47 play 2
+91 48 cue 2
+91 54 phones 2
+91 58 sync 2
+91 5C sync 2
+91 61 in 2
+91 62 out 2
+91 67 touch 2
+92 0B play 3
+92 0C cue 3
+92 12 half 3
+92 13 twice 3
+92 14 loop 3
+92 1A keylock 3
+92 35 touch 3
+92 36 touch 3
+92 40 slip 3
+92 47 play 3
+92 48 cue 3
+92 54 phones 3
+92 58 sync 3
+92 5C sync 3
+92 61 in 3
+92 62 out 3
+92 67 touch 3
+93 0B play 4
+93 0C cue 4
+93 12 half 4
+93 13 twice 4
+93 14 loop 4
+93 1A keylock 4
+93 35 touch 4
+93 36 touch 4
+93 40 slip 4
+93 47 play 4
+93 48 cue 4
+93 54 phones 4
+93 58 sync 4
+93 5C sync 4
+93 61 in 4
+93 62 out 4
+93 67 touch 4
+96 46 load 1
+96 47 load 2
+96 48 load 3
+96 49 load 4
+97 00 hot 1 1
+97 01 hot 1 2
+97 02 hot 1 3
+97 03 hot 1 4
+97 04 hot 1 5
+97 05 hot 1 6
+97 06 hot 1 7
+97 07 hot 1 8
+97 08 clear 1 1
+97 09 clear 1 2
+97 0A clear 1 3
+97 0B clear 1 4
+97 0C clear 1 5
+97 0D clear 1 6
+97 0E clear 1 7
+97 0F clear 1 8
+97 42 jump 1 -
+97 43 jump 1 +
+97 44 start 1
+97 45 jump 1 -
+97 46 jump 1 +
+97 47 reverse 1
+97 48 jump 1 -8
+97 49 jump 1 -9
+97 4A jump 1 -10
+97 4B jump 1 -11
+97 4C jump 1 8
+97 4D jump 1 9
+97 4E jump 1 10
+97 4F jump 1 11
+97 50 roll 1 1
+97 51 roll 1 2
+97 52 roll 1 3
+97 53 roll 1 4
+97 54 roll 1 5
+97 55 roll 1 6
+97 56 roll 1 7
+97 57 roll 1 8
+98 00 hot 2 1
+98 01 hot 2 2
+98 02 hot 2 3
+98 03 hot 2 4
+98 04 hot 2 5
+98 05 hot 2 6
+98 06 hot 2 7
+98 07 hot 2 8
+98 08 clear 2 1
+98 09 clear 2 2
+98 0A clear 2 3
+98 0B clear 2 4
+98 0C clear 2 5
+98 0D clear 2 6
+98 0E clear 2 7
+98 0F clear 2 8
+98 42 jump 2 -
+98 43 jump 2 +
+98 44 start 2
+98 45 jump 2 -
+98 46 jump 2 +
+98 47 reverse 2
+98 48 jump 2 -8
+98 49 jump 2 -9
+98 4A jump 2 -10
+98 4B jump 2 -11
+98 4C jump 2 8
+98 4D jump 2 9
+98 4E jump 2 10
+98 4F jump 2 11
+98 50 roll 2 1
+98 51 roll 2 2
+98 52 roll 2 3
+98 53 roll 2 4
+98 54 roll 2 5
+98 55 roll 2 6
+98 56 roll 2 7
+98 57 roll 2 8
+99 00 hot 3 1
+99 01 hot 3 2
+99 02 hot 3 3
+99 03 hot 3 4
+99 04 hot 3 5
+99 05 hot 3 6
+99 06 hot 3 7
+99 07 hot 3 8
+99 08 clear 3 1
+99 09 clear 3 2
+99 0A clear 3 3
+99 0B clear 3 4
+99 0C clear 3 5
+99 0D clear 3 6
+99 0E clear 3 7
+99 0F clear 3 8
+99 42 jump 3 -
+99 43 jump 3 +
+99 44 start 3
+99 45 jump 3 -
+99 46 jump 3 +
+99 47 reverse 3
+99 48 jump 3 -8
+99 49 jump 3 -9
+99 4A jump 3 -10
+99 4B jump 3 -11
+99 4C jump 3 8
+99 4D jump 3 9
+99 4E jump 3 10
+99 4F jump 3 11
+99 50 roll 3 1
+99 51 roll 3 2
+99 52 roll 3 3
+99 53 roll 3 4
+99 54 roll 3 5
+99 55 roll 3 6
+99 56 roll 3 7
+99 57 roll 3 8
+9A 00 hot 4 1
+9A 01 hot 4 2
+9A 02 hot 4 3
+9A 03 hot 4 4
+9A 04 hot 4 5
+9A 05 hot 4 6
+9A 06 hot 4 7
+9A 07 hot 4 8
+9A 08 clear 4 1
+9A 09 clear 4 2
+9A 0A clear 4 3
+9A 0B clear 4 4
+9A 0C clear 4 5
+9A 0D clear 4 6
+9A 0E clear 4 7
+9A 0F clear 4 8
+9A 42 jump 4 -
+9A 43 jump 4 +
+9A 44 start 4
+9A 45 jump 4 -
+9A 46 jump 4 +
+9A 47 reverse 4
+9A 48 jump 4 -8
+9A 49 jump 4 -9
+9A 4A jump 4 -10
+9A 4B jump 4 -11
+9A 4C jump 4 8
+9A 4D jump 4 9
+9A 4E jump 4 10
+9A 4F jump 4 11
+9A 50 roll 4 1
+9A 51 roll 4 2
+9A 52 roll 4 3
+9A 53 roll 4 4
+9A 54 roll 4 5
+9A 55 roll 4 6
+9A 56 roll 4 7
+9A 57 roll 4 8
+B0 00 TEMPO 1 . i
+B0 04 TRIM 1
+B0 05 TEMPO 1 . i
+B0 07 HIGH 1
+B0 0B MID 1
+B0 0F LOW 1
+B0 13 FADER 1
+B0 20 TEMPO 1 . if
+B0 21 jog 1
+B0 22 jog 1
+B0 23 jog 1
+B0 24 TRIM 1 . f
+B0 25 TEMPO 1 . if
+B0 27 HIGH 1 . f
+B0 2B MID 1 . f
+B0 2F LOW 1 . f
+B0 33 FADER 1 . f
+B1 00 TEMPO 2 . i
+B1 04 TRIM 2
+B1 05 TEMPO 2 . i
+B1 07 HIGH 2
+B1 0B MID 2
+B1 0F LOW 2
+B1 13 FADER 2
+B1 20 TEMPO 2 . if
+B1 21 jog 2
+B1 22 jog 2
+B1 23 jog 2
+B1 24 TRIM 2 . f
+B1 25 TEMPO 2 . if
+B1 27 HIGH 2 . f
+B1 2B MID 2 . f
+B1 2F LOW 2 . f
+B1 33 FADER 2 . f
+B2 00 TEMPO 3 . i
+B2 04 TRIM 3
+B2 05 TEMPO 3 . i
+B2 07 HIGH 3
+B2 0B MID 3
+B2 0F LOW 3
+B2 13 FADER 3
+B2 20 TEMPO 3 . if
+B2 21 jog 3
+B2 22 jog 3
+B2 23 jog 3
+B2 24 TRIM 3 . f
+B2 25 TEMPO 3 . if
+B2 27 HIGH 3 . f
+B2 2B MID 3 . f
+B2 2F LOW 3 . f
+B2 33 FADER 3 . f
+B3 00 TEMPO 4 . i
+B3 04 TRIM 4
+B3 05 TEMPO 4 . i
+B3 07 HIGH 4
+B3 0B MID 4
+B3 0F LOW 4
+B3 13 FADER 4
+B3 20 TEMPO 4 . if
+B3 21 jog 4
+B3 22 jog 4
+B3 23 jog 4
+B3 24 TRIM 4 . f
+B3 25 TEMPO 4 . if
+B3 27 HIGH 4 . f
+B3 2B MID 4 . f
+B3 2F LOW 4 . f
+B3 33 FADER 4 . f
+B6 08 master 0
+B6 0D phoneslevel 0
+B6 17 FILTER 1
+B6 18 FILTER 2
+B6 19 FILTER 3
+B6 1A FILTER 4
+B6 1F xfade 0
+B6 28 master 0 . f
+B6 2D phoneslevel 0 . f
+B6 37 FILTER 1 . f
+B6 38 FILTER 2 . f
+B6 39 FILTER 3 . f
+B6 3A FILTER 4 . f
+B6 3F xfade 0 . f
+B6 40 list 0
+B6 64 list 0
+= Reloop Beatpad | 1600
+90 01 jump 1 -6
+90 02 jump 1 6
+90 08 cue 1
+90 0C clear 1 1
+90 0D clear 1 2
+90 0E clear 1 3
+90 0F clear 1 4
+90 1E keylock 1
+90 20 reverse 1
+90 21 phones 1
+90 23 touch 1
+90 41 slower 1
+90 48 cue 1
+90 4C hot 1 1
+90 4D hot 1 2
+90 4E hot 1 3
+90 4F hot 1 4
+90 5D sync 1
+90 5E cue 1
+90 60 play 1
+90 61 phones 1
+90 62 load 1
+90 63 touch 1
+91 01 jump 2 -6
+91 02 jump 2 6
+91 08 cue 2
+91 0C clear 2 1
+91 0D clear 2 2
+91 0E clear 2 3
+91 0F clear 2 4
+91 1E keylock 2
+91 20 reverse 2
+91 21 phones 2
+91 25 touch 2
+91 41 slower 2
+91 48 cue 2
+91 4C hot 2 1
+91 4D hot 2 2
+91 4E hot 2 3
+91 4F hot 2 4
+91 5D sync 2
+91 5E cue 2
+91 60 play 2
+91 61 phones 2
+91 62 load 2
+91 65 touch 2
+94 46 loadfree 0
+B0 02 list 1
+B0 09 KEY 1
+B0 0B TRIM 1
+B0 0C HIGH 1
+B0 0D MID 1
+B0 0E LOW 1
+B0 0F FADER 1
+B0 23 jog 1
+B0 42 list 1
+B0 49 FILTER 1
+B0 4B TRIM 1
+B0 4C HIGH 1
+B0 4D MID 1
+B0 4E LOW 1
+B0 4F FADER 1
+B0 63 jog 1
+B0 64 jog 1
+B0 65 jog 1
+B1 02 list 2
+B1 09 KEY 2
+B1 0B TRIM 2
+B1 0C HIGH 2
+B1 0D MID 2
+B1 0E LOW 2
+B1 0F FADER 2
+B1 25 jog 2
+B1 42 list 2
+B1 49 FILTER 2
+B1 4B TRIM 2
+B1 4C HIGH 2
+B1 4D MID 2
+B1 4E LOW 2
+B1 4F FADER 2
+B1 63 jog 2
+B1 64 jog 2
+B1 65 jog 2
+B4 03 phoneslevel 0
+B4 42 list 0
+B4 43 phoneslevel 0
+B4 45 xfade 0
+E0 00 TEMPO 1 . i
+E1 00 TEMPO 2 . i
+= Reloop Digital Jockey 2 Controller Edition | 128
+90 01 sync 1
+90 02 keylock 1
+90 03 slower 1
+90 04 faster 1
+90 0F in 1
+90 10 out 1
+90 12 loop 1
+90 13 load 1
+90 3D sync 2
+90 3E keylock 2
+90 3F slower 2
+90 40 faster 2
+90 4B in 2
+90 4C out 2
+90 4E loop 2
+90 4F load 2
+B0 02 TRIM 1
+B0 03 HIGH 1
+B0 04 MID 1
+B0 05 LOW 1
+B0 06 FADER 1
+B0 0F master 0
+B0 10 phoneslevel 0
+B0 11 phonesmix 0
+B0 12 xfade 0
+B0 3E TRIM 2
+B0 3F HIGH 2
+B0 40 MID 2
+B0 41 LOW 2
+B0 42 FADER 2
+E0 20 TEMPO 1
+E1 10 TEMPO 2
+= Reloop Jockey 3 ME | 2048
+90 05 loop 1
+90 07 jump 1 6
+90 08 jump 1 -6
+90 0B hot 1 1
+90 0C hot 1 2
+90 0D hot 1 3
+90 0E hot 1 4
+90 0F hot 1 5
+90 10 hot 1 6
+90 11 hot 1 7
+90 12 hot 1 8
+90 17 sync 1
+90 19 cue 1
+90 1A play 1
+90 1B load 1
+90 1C phones 1
+90 22 touch 1
+90 26 touch 1
+90 29 slower 1
+90 2A faster 1
+90 2B loopof 1 8
+90 44 in 1
+90 45 out 1
+90 58 quant 1
+90 59 keylock 1
+90 68 grid 1
+91 05 loop 2
+91 07 jump 2 6
+91 08 jump 2 -6
+91 0B hot 2 1
+91 0C hot 2 2
+91 0D hot 2 3
+91 0E hot 2 4
+91 0F hot 2 5
+91 10 hot 2 6
+91 11 hot 2 7
+91 12 hot 2 8
+91 17 sync 2
+91 19 cue 2
+91 1A play 2
+91 1B load 2
+91 1C phones 2
+91 22 touch 2
+91 26 touch 2
+91 29 slower 2
+91 2A faster 2
+91 2B loopof 2 8
+91 44 in 2
+91 45 out 2
+91 58 quant 2
+91 59 keylock 2
+91 68 grid 2
+92 05 loop 3
+92 07 jump 3 6
+92 08 jump 3 -6
+92 0B hot 3 1
+92 0C hot 3 2
+92 0D hot 3 3
+92 0E hot 3 4
+92 0F hot 3 5
+92 10 hot 3 6
+92 11 hot 3 7
+92 12 hot 3 8
+92 17 sync 3
+92 19 cue 3
+92 1A play 3
+92 1B load 3
+92 1C phones 3
+92 22 touch 3
+92 29 slower 3
+92 2A faster 3
+92 2B loopof 3 8
+92 44 in 3
+92 45 out 3
+92 58 quant 3
+92 59 keylock 3
+92 68 grid 3
+93 05 loop 4
+93 07 jump 4 6
+93 08 jump 4 -6
+93 0B hot 4 1
+93 0C hot 4 2
+93 0D hot 4 3
+93 0E hot 4 4
+93 0F hot 4 5
+93 10 hot 4 6
+93 11 hot 4 7
+93 12 hot 4 8
+93 17 sync 4
+93 19 cue 4
+93 1A play 4
+93 1B load 4
+93 1C phones 4
+93 22 touch 4
+93 26 touch 4
+93 29 slower 4
+93 2A faster 4
+93 2B loopof 4 8
+93 44 in 4
+93 45 out 4
+93 58 quant 4
+93 59 keylock 4
+93 68 grid 4
+B0 1D fxmix 0
+B0 22 jog 1
+B0 28 jog 1
+B0 2B half 1
+B0 32 FILTER 1
+B0 36 phonesmix 0
+B0 37 xfade 0
+B1 1D fxmix 0
+B1 22 jog 2
+B1 28 jog 2
+B1 2B half 2
+B1 32 FILTER 2
+B2 1D fxmix 0
+B2 22 jog 3
+B2 28 jog 3
+B2 2B half 3
+B2 32 FILTER 3
+B3 1D fxmix 0
+B3 22 jog 4
+B3 28 jog 4
+B3 2B half 4
+B3 32 FILTER 4
+E0 00 TEMPO 1
+E1 00 TEMPO 2
+E2 00 TEMPO 3
+E3 00 TEMPO 4
+> 90 0B hot 1 1 7F 00
+> 90 0C hot 1 2 7F 00
+> 90 0D hot 1 3 7F 00
+> 90 0E hot 1 4 7F 00
+> 90 0F hot 1 5 7F 00
+> 90 10 hot 1 6 7F 00
+> 90 11 hot 1 7 7F 00
+> 90 12 hot 1 8 7F 00
+> 90 17 sync 1 . 7F 00
+> 90 19 cue 1 . 7F 00
+> 90 1A play 1 . 7F 00
+> 90 1C phones 1 . 7F 00
+> 90 58 quant 1 . 7F 00
+> 90 59 keylock 1 . 7F 00
+> 91 0B hot 2 1 7F 00
+> 91 0C hot 2 2 7F 00
+> 91 0D hot 2 3 7F 00
+> 91 0E hot 2 4 7F 00
+> 91 0F hot 2 5 7F 00
+> 91 10 hot 2 6 7F 00
+> 91 11 hot 2 7 7F 00
+> 91 12 hot 2 8 7F 00
+> 91 17 sync 2 . 7F 00
+> 91 19 cue 2 . 7F 00
+> 91 1A play 2 . 7F 00
+> 91 1C phones 2 . 7F 00
+> 91 58 quant 2 . 7F 00
+> 91 59 keylock 2 . 7F 00
+> 92 0B hot 3 1 7F 00
+> 92 0C hot 3 2 7F 00
+> 92 0D hot 3 3 7F 00
+> 92 0E hot 3 4 7F 00
+> 92 0F hot 3 5 7F 00
+> 92 10 hot 3 6 7F 00
+> 92 11 hot 3 7 7F 00
+> 92 12 hot 3 8 7F 00
+> 92 17 sync 3 . 7F 00
+> 92 19 cue 3 . 7F 00
+> 92 1A play 3 . 7F 00
+> 92 1C phones 3 . 7F 00
+> 92 58 quant 3 . 7F 00
+> 92 59 keylock 3 . 7F 00
+> 93 0B hot 4 1 7F 00
+> 93 0C hot 4 2 7F 00
+> 93 0D hot 4 3 7F 00
+> 93 0E hot 4 4 7F 00
+> 93 0F hot 4 5 7F 00
+> 93 10 hot 4 6 7F 00
+> 93 11 hot 4 7 7F 00
+> 93 12 hot 4 8 7F 00
+> 93 17 sync 4 . 7F 00
+> 93 19 cue 4 . 7F 00
+> 93 1A play 4 . 7F 00
+> 93 1C phones 4 . 7F 00
+> 93 58 quant 4 . 7F 00
+> 93 59 keylock 4 . 7F 00
+= Reloop Ready | 300
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 03 sync 1
+90 05 cue 1
+90 06 touch 1
+90 0D keylock 1
+90 10 play 1
+90 1B phones 1
+90 29 keylock 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 03 sync 2
+91 05 cue 2
+91 06 touch 2
+91 0D keylock 2
+91 10 play 2
+91 1B phones 2
+91 29 keylock 2
+94 04 loop 1
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+94 18 hot 1 5
+94 19 hot 1 6
+94 1A hot 1 7
+94 1B hot 1 8
+94 40 loop 1
+95 04 loop 2
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+95 18 hot 2 5
+95 19 hot 2 6
+95 1A hot 2 7
+95 1B hot 2 8
+95 40 loop 2
+9E 02 load 1
+9E 03 load 2
+9E 10 load 2
+9E 1B load 1
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 16 HIGH 1
+B0 17 MID 1
+B0 19 LOW 1
+B0 1C FADER 1
+B0 2B jog 1
+B0 3F TEMPO 1 . if
+B1 06 jog 2
+B1 09 TEMPO 2 . i
+B1 16 HIGH 2
+B1 17 MID 2
+B1 19 LOW 2
+B1 1C FADER 2
+B1 2B jog 2
+B1 3F TEMPO 2 . if
+B8 00 fxmix 1
+B9 00 fxmix 2
+BE 00 list 0
+BE 08 xfade 0
+BE 0A master 0
+BE 0C phoneslevel 0
+BE 0D phonesmix 0
+BE 78 list 0
+= Reloop Terminal Mix 2-4 | 800
+90 02 keylock 1
+90 0C in 1
+90 0D out 1
+90 10 hot 1 1
+90 11 hot 1 2
+90 12 hot 1 3
+90 13 hot 1 4
+90 18 hot 1 5
+90 19 hot 1 6
+90 1A hot 1 7
+90 1B hot 1 8
+90 22 sync 1
+90 24 cue 1
+90 25 play 1
+90 28 touch 1
+90 30 phones 1
+90 32 load 1
+90 39 loadfree 0
+90 54 quant 1
+90 56 clear 1 1
+90 57 clear 1 2
+90 58 clear 1 3
+90 59 clear 1 4
+90 5E clear 1 5
+90 5F clear 1 6
+90 60 clear 1 7
+90 61 clear 1 8
+91 02 keylock 2
+91 0C in 2
+91 0D out 2
+91 10 hot 2 1
+91 11 hot 2 2
+91 12 hot 2 3
+91 13 hot 2 4
+91 18 hot 2 5
+91 19 hot 2 6
+91 1A hot 2 7
+91 1B hot 2 8
+91 22 sync 2
+91 24 cue 2
+91 25 play 2
+91 28 touch 2
+91 30 phones 2
+91 32 load 2
+91 54 quant 2
+91 56 clear 2 1
+91 57 clear 2 2
+91 58 clear 2 3
+91 59 clear 2 4
+91 5E clear 2 5
+91 5F clear 2 6
+91 60 clear 2 7
+91 61 clear 2 8
+92 02 keylock 3
+92 0C in 3
+92 0D out 3
+92 10 hot 3 1
+92 11 hot 3 2
+92 12 hot 3 3
+92 13 hot 3 4
+92 18 hot 3 5
+92 19 hot 3 6
+92 1A hot 3 7
+92 1B hot 3 8
+92 22 sync 3
+92 24 cue 3
+92 25 play 3
+92 28 touch 3
+92 30 phones 3
+92 32 load 3
+92 54 quant 3
+92 56 clear 3 1
+92 57 clear 3 2
+92 58 clear 3 3
+92 59 clear 3 4
+92 5E clear 3 5
+92 5F clear 3 6
+92 60 clear 3 7
+92 61 clear 3 8
+93 02 keylock 4
+93 0C in 4
+93 0D out 4
+93 10 hot 4 1
+93 11 hot 4 2
+93 12 hot 4 3
+93 13 hot 4 4
+93 18 hot 4 5
+93 19 hot 4 6
+93 1A hot 4 7
+93 1B hot 4 8
+93 22 sync 4
+93 24 cue 4
+93 25 play 4
+93 28 touch 4
+93 30 phones 4
+93 32 load 4
+93 54 quant 4
+93 56 clear 4 1
+93 57 clear 4 2
+93 58 clear 4 3
+93 59 clear 4 4
+93 5E clear 4 5
+93 5F clear 4 6
+93 60 clear 4 7
+93 61 clear 4 8
+B0 06 fxmix 0
+B0 27 jog 1
+B0 28 jog 1
+B0 2B TRIM 1
+B0 2C HIGH 1
+B0 2D MID 1
+B0 2E LOW 1
+B0 2F FILTER 1
+B0 31 FADER 1
+B0 33 phonesmix 0
+B0 3A xfade 0
+B1 06 fxmix 0
+B1 27 jog 2
+B1 28 jog 2
+B1 2B TRIM 2
+B1 2C HIGH 2
+B1 2D MID 2
+B1 2E LOW 2
+B1 2F FILTER 2
+B1 31 FADER 2
+B2 27 jog 3
+B2 28 jog 3
+B2 2B TRIM 3
+B2 2C HIGH 3
+B2 2D MID 3
+B2 2E LOW 3
+B2 2F FILTER 3
+B2 31 FADER 3
+B3 27 jog 4
+B3 28 jog 4
+B3 2B TRIM 4
+B3 2C HIGH 4
+B3 2D MID 4
+B3 2E LOW 4
+B3 2F FILTER 4
+B3 31 FADER 4
+E0 00 TEMPO 1 . i
+E1 00 TEMPO 2 . i
+E2 00 TEMPO 3 . i
+E3 00 TEMPO 4 . i
+> 90 02 keylock 1 . 7F 00
+> 90 10 hot 1 1 7F 00
+> 90 11 hot 1 2 7F 00
+> 90 12 hot 1 3 7F 00
+> 90 13 hot 1 4 7F 00
+> 90 18 hot 1 5 7F 00
+> 90 19 hot 1 6 7F 00
+> 90 1A hot 1 7 7F 00
+> 90 1B hot 1 8 7F 00
+> 90 22 sync 1 . 7F 00
+> 90 24 cue 1 . 7F 00
+> 90 25 play 1 . 7F 00
+> 90 30 phones 1 . 7F 00
+> 90 56 hot 1 1 7F 00
+> 90 57 hot 1 2 7F 00
+> 90 58 hot 1 3 7F 00
+> 90 59 hot 1 4 7F 00
+> 90 5E hot 1 5 7F 00
+> 90 5F hot 1 6 7F 00
+> 90 60 hot 1 7 7F 00
+> 90 61 hot 1 8 7F 00
+> 91 02 keylock 2 . 7F 00
+> 91 10 hot 2 1 7F 00
+> 91 11 hot 2 2 7F 00
+> 91 12 hot 2 3 7F 00
+> 91 13 hot 2 4 7F 00
+> 91 18 hot 2 5 7F 00
+> 91 19 hot 2 6 7F 00
+> 91 1A hot 2 7 7F 00
+> 91 1B hot 2 8 7F 00
+> 91 22 sync 2 . 7F 00
+> 91 24 cue 2 . 7F 00
+> 91 25 play 2 . 7F 00
+> 91 30 phones 2 . 7F 00
+> 91 56 hot 2 1 7F 00
+> 91 57 hot 2 2 7F 00
+> 91 58 hot 2 3 7F 00
+> 91 59 hot 2 4 7F 00
+> 91 5E hot 2 5 7F 00
+> 91 5F hot 2 6 7F 00
+> 91 60 hot 2 7 7F 00
+> 91 61 hot 2 8 7F 00
+> 92 02 keylock 3 . 7F 00
+> 92 10 hot 3 1 7F 00
+> 92 11 hot 3 2 7F 00
+> 92 12 hot 3 3 7F 00
+> 92 13 hot 3 4 7F 00
+> 92 18 hot 3 5 7F 00
+> 92 19 hot 3 6 7F 00
+> 92 1A hot 3 7 7F 00
+> 92 1B hot 3 8 7F 00
+> 92 22 sync 3 . 7F 00
+> 92 24 cue 3 . 7F 00
+> 92 25 play 3 . 7F 00
+> 92 30 phones 3 . 7F 00
+> 92 56 hot 3 1 7F 00
+> 92 57 hot 3 2 7F 00
+> 92 58 hot 3 3 7F 00
+> 92 59 hot 3 4 7F 00
+> 92 5E hot 3 5 7F 00
+> 92 5F hot 3 6 7F 00
+> 92 60 hot 3 7 7F 00
+> 92 61 hot 3 8 7F 00
+> 93 02 keylock 4 . 7F 00
+> 93 10 hot 4 1 7F 00
+> 93 11 hot 4 2 7F 00
+> 93 12 hot 4 3 7F 00
+> 93 13 hot 4 4 7F 00
+> 93 18 hot 4 5 7F 00
+> 93 19 hot 4 6 7F 00
+> 93 1A hot 4 7 7F 00
+> 93 1B hot 4 8 7F 00
+> 93 22 sync 4 . 7F 00
+> 93 24 cue 4 . 7F 00
+> 93 25 play 4 . 7F 00
+> 93 30 phones 4 . 7F 00
+> 93 56 hot 4 1 7F 00
+> 93 57 hot 4 2 7F 00
+> 93 58 hot 4 3 7F 00
+> 93 59 hot 4 4 7F 00
+> 93 5E hot 4 5 7F 00
+> 93 5F hot 4 6 7F 00
+> 93 60 hot 4 7 7F 00
+> 93 61 hot 4 8 7F 00
+= Reloop-Beatmix-2-4-MK2 | 800
+91 00 hot 1 1
+91 01 hot 1 2
+91 02 hot 1 3
+91 03 hot 1 4
+91 04 loopof 1 6
+91 05 loopof 1 7
+91 06 loopof 1 8
+91 07 loopof 1 9
+91 08 clear 1 1
+91 09 clear 1 2
+91 0A clear 1 3
+91 0B clear 1 4
+91 0D half 1
+91 0E twice 1
+91 0F loop 1
+91 21 sync 1
+91 23 cue 1
+91 24 play 1
+91 26 slower 1
+91 27 faster 1
+91 3F touch 1
+91 50 load 1
+91 52 phones 1
+91 64 reverse 1
+92 00 hot 2 1
+92 01 hot 2 2
+92 02 hot 2 3
+92 03 hot 2 4
+92 04 loopof 2 6
+92 05 loopof 2 7
+92 06 loopof 2 8
+92 07 loopof 2 9
+92 08 clear 2 1
+92 09 clear 2 2
+92 0A clear 2 3
+92 0B clear 2 4
+92 0D half 2
+92 0E twice 2
+92 0F loop 2
+92 21 sync 2
+92 23 cue 2
+92 24 play 2
+92 26 slower 2
+92 27 faster 2
+92 3F touch 2
+92 50 load 2
+92 52 phones 2
+92 64 reverse 2
+93 00 hot 3 1
+93 01 hot 3 2
+93 02 hot 3 3
+93 03 hot 3 4
+93 04 loopof 3 6
+93 05 loopof 3 7
+93 06 loopof 3 8
+93 07 loopof 3 9
+93 08 clear 3 1
+93 09 clear 3 2
+93 0A clear 3 3
+93 0B clear 3 4
+93 0D half 3
+93 0E twice 3
+93 0F loop 3
+93 21 sync 3
+93 23 cue 3
+93 24 play 3
+93 26 slower 3
+93 27 faster 3
+93 3F touch 3
+93 50 load 3
+93 52 phones 3
+93 64 reverse 3
+94 00 hot 4 1
+94 01 hot 4 2
+94 02 hot 4 3
+94 03 hot 4 4
+94 04 loopof 4 6
+94 05 loopof 4 7
+94 06 loopof 4 8
+94 07 loopof 4 9
+94 08 clear 4 1
+94 09 clear 4 2
+94 0A clear 4 3
+94 0B clear 4 4
+94 0D half 4
+94 0E twice 4
+94 0F loop 4
+94 21 sync 4
+94 23 cue 4
+94 24 play 4
+94 26 slower 4
+94 27 faster 4
+94 3F touch 4
+94 50 load 4
+94 52 phones 4
+94 64 reverse 4
+B1 10 TRIM 1
+B1 11 HIGH 1
+B1 12 MID 1
+B1 13 LOW 1
+B1 14 FADER 1
+B1 60 jog 1
+B1 70 jog 1
+B2 10 TRIM 2
+B2 11 HIGH 2
+B2 12 MID 2
+B2 13 LOW 2
+B2 14 FADER 2
+B2 60 jog 2
+B2 70 jog 2
+B3 10 TRIM 3
+B3 11 HIGH 3
+B3 12 MID 3
+B3 13 LOW 3
+B3 14 FADER 3
+B3 60 jog 3
+B3 70 jog 3
+B4 10 TRIM 4
+B4 11 HIGH 4
+B4 12 MID 4
+B4 13 LOW 4
+B4 14 FADER 4
+B4 60 jog 4
+B4 70 jog 4
+B5 00 master 0
+B5 02 phonesmix 0
+B5 2F xfade 0
+E1 00 TEMPO 1 . i
+E2 00 TEMPO 2 . i
+E3 00 TEMPO 3 . i
+E4 00 TEMPO 4 . i
+> 91 00 hot 1 1 55 00
+> 91 01 hot 1 2 55 00
+> 91 02 hot 1 3 55 00
+> 91 03 hot 1 4 55 00
+> 91 10 hot 1 1 55 00
+> 91 11 hot 1 2 55 00
+> 91 12 hot 1 3 55 00
+> 91 13 hot 1 4 55 00
+> 91 18 hot 1 1 55 00
+> 91 19 hot 1 2 55 00
+> 91 1A hot 1 3 55 00
+> 91 1B hot 1 4 55 00
+> 91 20 sync 1 . 7F 00
+> 91 22 cue 1 . 7F 00
+> 91 23 play 1 . 7F 00
+> 91 40 hot 1 1 55 00
+> 91 41 hot 1 2 55 00
+> 91 42 hot 1 3 55 00
+> 91 43 hot 1 4 55 00
+> 91 47 loop 1 . 2A 00
+> 91 52 phones 1 . 7F 00
+> 91 60 sync 1 . 7F 00
+> 91 62 cue 1 . 7F 00
+> 91 63 play 1 . 7F 00
+> 91 72 phones 1 . 7F 00
+> 92 00 hot 2 1 55 00
+> 92 01 hot 2 2 55 00
+> 92 02 hot 2 3 55 00
+> 92 03 hot 2 4 55 00
+> 92 10 hot 2 1 55 00
+> 92 11 hot 2 2 55 00
+> 92 12 hot 2 3 55 00
+> 92 13 hot 2 4 55 00
+> 92 18 hot 2 1 55 00
+> 92 19 hot 2 2 55 00
+> 92 1A hot 2 3 55 00
+> 92 1B hot 2 4 55 00
+> 92 20 sync 2 . 7F 00
+> 92 22 cue 2 . 7F 00
+> 92 23 play 2 . 7F 00
+> 92 40 hot 2 1 55 00
+> 92 41 hot 2 2 55 00
+> 92 42 hot 2 3 55 00
+> 92 43 hot 2 4 55 00
+> 92 47 loop 2 . 2A 00
+> 92 52 phones 2 . 7F 00
+> 92 60 sync 2 . 7F 00
+> 92 62 cue 2 . 7F 00
+> 92 63 play 2 . 7F 00
+> 92 72 phones 2 . 7F 00
+> 93 00 hot 3 1 55 00
+> 93 01 hot 3 2 55 00
+> 93 02 hot 3 3 55 00
+> 93 03 hot 3 4 55 00
+> 93 10 hot 3 1 55 00
+> 93 11 hot 3 2 55 00
+> 93 12 hot 3 3 55 00
+> 93 13 hot 3 4 55 00
+> 93 18 hot 3 1 55 00
+> 93 19 hot 3 2 55 00
+> 93 1A hot 3 3 55 00
+> 93 1B hot 3 4 55 00
+> 93 20 sync 3 . 7F 00
+> 93 22 cue 3 . 7F 00
+> 93 23 play 3 . 7F 00
+> 93 40 hot 3 1 55 00
+> 93 41 hot 3 2 55 00
+> 93 42 hot 3 3 55 00
+> 93 43 hot 3 4 55 00
+> 93 47 loop 3 . 2A 00
+> 93 52 phones 3 . 7F 00
+> 93 60 sync 3 . 7F 00
+> 93 62 cue 3 . 7F 00
+> 93 63 play 3 . 7F 00
+> 93 72 phones 3 . 7F 00
+> 94 00 hot 4 1 55 00
+> 94 01 hot 4 2 55 00
+> 94 02 hot 4 3 55 00
+> 94 03 hot 4 4 55 00
+> 94 10 hot 4 1 55 00
+> 94 11 hot 4 2 55 00
+> 94 12 hot 4 3 55 00
+> 94 13 hot 4 4 55 00
+> 94 18 hot 4 1 55 00
+> 94 19 hot 4 2 55 00
+> 94 1A hot 4 3 55 00
+> 94 1B hot 4 4 55 00
+> 94 20 sync 4 . 7F 00
+> 94 22 cue 4 . 7F 00
+> 94 23 play 4 . 7F 00
+> 94 40 hot 4 1 55 00
+> 94 41 hot 4 2 55 00
+> 94 42 hot 4 3 55 00
+> 94 43 hot 4 4 55 00
+> 94 47 loop 4 . 2A 00
+> 94 52 phones 4 . 7F 00
+> 94 60 sync 4 . 7F 00
+> 94 62 cue 4 . 7F 00
+> 94 63 play 4 . 7F 00
+> 94 72 phones 4 . 7F 00
+= Reloop-Digital-Jockey-2-IE
+90 01 sync 1
+90 02 keylock 1
+90 03 slower 1
+90 04 faster 1
+90 05 phones 1
+90 0F in 1
+90 10 out 1
+90 11 loop 1
+90 13 load 1
+90 15 KMID 1
+90 16 KLOW 1
+90 18 cue 1
+90 19 play 1
+90 1D touch 1
+90 1F sync 1
+90 21 loadfree 0
+90 22 loadfree 0
+90 2D in 1
+90 2E out 1
+90 2F loop 1
+90 31 load 1
+90 36 cue 1
+90 37 play 1
+90 3D sync 2
+90 3E keylock 2
+90 3F slower 2
+90 40 faster 2
+90 41 phones 2
+90 4B in 2
+90 4C out 2
+90 4D loop 2
+90 4F load 2
+90 51 KMID 2
+90 52 KLOW 2
+90 54 cue 2
+90 55 play 2
+90 59 touch 2
+90 5B sync 2
+90 5D loadfree 0
+90 5E loadfree 0
+90 69 in 2
+90 6A out 2
+90 6B loop 2
+90 6D load 2
+90 72 cue 2
+90 73 play 2
+B0 02 TRIM 1
+B0 03 HIGH 1
+B0 04 MID 1
+B0 05 LOW 1
+B0 06 FADER 1
+B0 0A fxmix 1
+B0 0F master 0
+B0 10 phoneslevel 0
+B0 11 phonesmix 0
+B0 12 xfade 0
+B0 21 FILTER 1
+B0 3E TRIM 2
+B0 3F HIGH 2
+B0 40 MID 2
+B0 41 LOW 2
+B0 42 FADER 2
+B0 45 fxmix 2
+B0 5D FILTER 2
+E0 00 TEMPO 1
+E1 00 TEMPO 2
+> 90 02 keylock 1 . 7F 00
+> 90 05 phones 1 . 7F 00
+> 90 17 cue 1 . 7F 00
+> 90 3E keylock 2 . 7F 00
+> 90 41 phones 2 . 7F 00
+> 90 53 cue 2 . 7F 00
+= Reloop-Mixage
+90 01 slower 1
+90 02 faster 1
+90 06 loop 1
+90 09 sync 1
+90 0B cue 1
+90 0C play 1
+90 0D load 1
+90 0E phones 1
+90 0F slower 2
+90 10 faster 2
+90 14 loop 2
+90 17 sync 2
+90 19 cue 2
+90 1A play 2
+90 1B load 2
+90 1C phones 2
+90 24 touch 1
+90 25 touch 2
+90 44 in 1
+90 45 out 1
+90 47 keylock 1
+90 48 hot 1 1
+90 49 hot 1 2
+90 4A hot 1 3
+90 4B hot 1 4
+90 52 in 2
+90 53 out 2
+90 55 keylock 2
+90 56 hot 2 1
+90 57 hot 2 2
+90 58 hot 2 3
+90 59 hot 2 4
+90 63 touch 1
+90 64 touch 2
+B0 1F list 0
+B0 21 fxmix 1
+B0 23 fxmix 2
+B0 24 jog 1
+B0 25 jog 2
+B0 31 xfade 0
+B0 32 phonesmix 0
+B0 33 TRIM 1
+B0 35 HIGH 1
+B0 36 MID 1
+B0 37 LOW 1
+B0 38 FADER 1
+B0 39 TRIM 2
+B0 3B HIGH 2
+B0 3C MID 2
+B0 3D LOW 2
+B0 3E FADER 2
+B0 63 jog 1
+B0 64 jog 2
+B0 72 TRIM 1
+B0 74 HIGH 1
+B0 75 MID 1
+B0 76 LOW 1
+B0 77 FADER 1
+B0 78 TRIM 2
+B0 7A HIGH 2
+B0 7B MID 2
+B0 7C LOW 2
+B0 7D FADER 2
+E0 00 TEMPO 1
+E1 00 TEMPO 2
+E2 00 TEMPO 1
+E3 00 TEMPO 2
+= Roland DJ-505 | 512
+90 00 play 1
+90 01 cue 1
+90 02 sync 1
+90 03 sync 1
+90 04 play 1
+90 05 cue 1
+90 06 touch 1
+90 0D keylock 1
+90 0E keylock 1
+90 1B phones 1
+91 00 play 2
+91 01 cue 2
+91 02 sync 2
+91 03 sync 2
+91 04 play 2
+91 05 cue 2
+91 06 touch 2
+91 0D keylock 2
+91 0E keylock 2
+91 1B phones 2
+92 00 play 3
+92 01 cue 3
+92 02 sync 3
+92 03 sync 3
+92 04 play 3
+92 05 cue 3
+92 06 touch 3
+92 0D keylock 3
+92 0E keylock 3
+92 1B phones 3
+93 00 play 4
+93 01 cue 4
+93 02 sync 4
+93 03 sync 4
+93 04 play 4
+93 05 cue 4
+93 06 touch 4
+93 0D keylock 4
+93 0E keylock 4
+93 1B phones 4
+94 14 hot 1 1
+94 15 hot 1 2
+94 16 hot 1 3
+94 17 hot 1 4
+94 18 hot 1 5
+94 19 hot 1 6
+94 1A hot 1 7
+94 1B hot 1 8
+94 33 loop 1
+94 34 half 1
+94 35 twice 1
+94 38 in 1
+94 39 out 1
+94 40 loop 1
+95 14 hot 2 1
+95 15 hot 2 2
+95 16 hot 2 3
+95 17 hot 2 4
+95 18 hot 2 5
+95 19 hot 2 6
+95 1A hot 2 7
+95 1B hot 2 8
+95 33 loop 2
+95 34 half 2
+95 35 twice 2
+95 38 in 2
+95 39 out 2
+95 40 loop 2
+96 14 hot 3 1
+96 15 hot 3 2
+96 16 hot 3 3
+96 17 hot 3 4
+96 18 hot 3 5
+96 19 hot 3 6
+96 1A hot 3 7
+96 1B hot 3 8
+96 33 loop 3
+96 34 half 3
+96 35 twice 3
+96 38 in 3
+96 39 out 3
+96 40 loop 3
+97 14 hot 4 1
+97 15 hot 4 2
+97 16 hot 4 3
+97 17 hot 4 4
+97 18 hot 4 5
+97 19 hot 4 6
+97 1A hot 4 7
+97 1B hot 4 8
+97 33 loop 4
+97 34 half 4
+97 35 twice 4
+97 38 in 4
+97 39 out 4
+97 40 loop 4
+9F 09 reverse 0
+B0 06 jog 1
+B0 09 TEMPO 1 . i
+B0 16 TRIM 1
+B0 17 HIGH 1
+B0 18 MID 1
+B0 19 LOW 1
+B0 1A FILTER 1
+B0 1C FADER 1
+B0 34 TRIM 1 . f
+B0 35 HIGH 1 . f
+B0 36 MID 1 . f
+B0 37 LOW 1 . f
+B0 3A FADER 1 . f
+B0 3B TEMPO 1 . if
+B1 06 jog 2
+B1 09 TEMPO 2 . i
+B1 16 TRIM 2
+B1 17 HIGH 2
+B1 18 MID 2
+B1 19 LOW 2
+B1 1A FILTER 2
+B1 1C FADER 2
+B1 34 TRIM 2 . f
+B1 35 HIGH 2 . f
+B1 36 MID 2 . f
+B1 37 LOW 2 . f
+B1 3A FADER 2 . f
+B1 3B TEMPO 2 . if
+B2 06 jog 3
+B2 09 TEMPO 3 . i
+B2 16 TRIM 3
+B2 17 HIGH 3
+B2 18 MID 3
+B2 19 LOW 3
+B2 1A FILTER 3
+B2 1C FADER 3
+B2 34 TRIM 3 . f
+B2 35 HIGH 3 . f
+B2 36 MID 3 . f
+B2 37 LOW 3 . f
+B2 3A FADER 3 . f
+B2 3B TEMPO 3 . if
+B3 06 jog 4
+B3 09 TEMPO 4 . i
+B3 16 TRIM 4
+B3 17 HIGH 4
+B3 18 MID 4
+B3 19 LOW 4
+B3 1A FILTER 4
+B3 1C FADER 4
+B3 34 TRIM 4 . f
+B3 35 HIGH 4 . f
+B3 36 MID 4 . f
+B3 37 LOW 4 . f
+B3 3A FADER 4 . f
+B3 3B TEMPO 4 . if
+B8 03 fxmix 0
+B9 03 fxmix 0
+BF 00 list 0
+BF 01 list 0
+BF 08 xfade 0
+BF 58 xfade 0 . f
+= Stanton-DJC-4 | 128
+90 01 loop 1
+90 02 half 1
+90 03 twice 1
+90 04 in 1
+90 05 out 1
+90 06 loop 1
+90 08 hot 1 1
+90 09 hot 1 2
+90 0A hot 1 3
+90 0B hot 1 4
+90 10 keylock 1
+90 12 sync 1
+90 13 slower 1
+90 14 faster 1
+90 17 cue 1
+90 18 play 1
+90 19 KHIGH 1
+90 1A KMID 1
+90 1B KLOW 1
+90 1C phones 1
+90 22 load 1
+90 26 touch 1
+90 3A clear 1 1
+90 3B clear 1 2
+90 3C clear 1 3
+90 3D clear 1 4
+90 42 quant 1
+90 44 reverse 1
+90 58 touch 1
+91 01 loop 2
+91 02 half 2
+91 03 twice 2
+91 04 in 2
+91 05 out 2
+91 06 loop 2
+91 08 hot 2 1
+91 09 hot 2 2
+91 0A hot 2 3
+91 0B hot 2 4
+91 10 keylock 2
+91 12 sync 2
+91 13 slower 2
+91 14 faster 2
+91 17 cue 2
+91 18 play 2
+91 19 KHIGH 2
+91 1A KMID 2
+91 1B KLOW 2
+91 1C phones 2
+91 23 load 2
+91 26 touch 2
+91 3A clear 2 1
+91 3B clear 2 2
+91 3C clear 2 3
+91 3D clear 2 4
+91 42 quant 2
+91 44 reverse 2
+91 58 touch 2
+92 01 loop 3
+92 02 half 3
+92 03 twice 3
+92 04 in 3
+92 05 out 3
+92 06 loop 3
+92 08 hot 3 1
+92 09 hot 3 2
+92 0A hot 3 3
+92 0B hot 3 4
+92 10 keylock 3
+92 12 sync 3
+92 13 slower 3
+92 14 faster 3
+92 17 cue 3
+92 18 play 3
+92 19 KHIGH 3
+92 1A KMID 3
+92 1B KLOW 3
+92 1C phones 3
+92 22 load 3
+92 26 touch 3
+92 3A clear 3 1
+92 3B clear 3 2
+92 3C clear 3 3
+92 3D clear 3 4
+92 42 quant 3
+92 44 reverse 3
+92 58 touch 3
+93 01 loop 4
+93 02 half 4
+93 03 twice 4
+93 04 in 4
+93 05 out 4
+93 06 loop 4
+93 08 hot 4 1
+93 09 hot 4 2
+93 0A hot 4 3
+93 0B hot 4 4
+93 10 keylock 4
+93 12 sync 4
+93 13 slower 4
+93 14 faster 4
+93 17 cue 4
+93 18 play 4
+93 19 KHIGH 4
+93 1A KMID 4
+93 1B KLOW 4
+93 1C phones 4
+93 23 load 4
+93 26 touch 4
+93 3A clear 4 1
+93 3B clear 4 2
+93 3C clear 4 3
+93 3D clear 4 4
+93 42 quant 4
+93 44 reverse 4
+93 58 touch 4
+B0 02 jog 1
+B0 03 TRIM 1
+B0 04 HIGH 1
+B0 05 MID 1
+B0 06 LOW 1
+B0 07 FADER 1
+B0 08 fxmix 0
+B0 0E list 0
+B0 10 xfade 0
+B0 13 phonesmix 0
+B0 14 phoneslevel 0
+B0 20 jog 1
+B0 24 FILTER 1
+B0 26 fxmix 0
+B0 2C list 0
+B1 02 jog 2
+B1 03 TRIM 2
+B1 04 HIGH 2
+B1 05 MID 2
+B1 06 LOW 2
+B1 07 FADER 2
+B1 08 fxmix 0
+B1 20 jog 2
+B1 24 FILTER 2
+B1 26 fxmix 0
+B2 02 jog 3
+B2 03 TRIM 3
+B2 04 HIGH 3
+B2 05 MID 3
+B2 06 LOW 3
+B2 07 FADER 3
+B2 08 fxmix 0
+B2 20 jog 3
+B2 24 FILTER 3
+B2 26 fxmix 0
+B3 02 jog 4
+B3 03 TRIM 4
+B3 04 HIGH 4
+B3 05 MID 4
+B3 06 LOW 4
+B3 07 FADER 4
+B3 08 fxmix 0
+B3 20 jog 4
+B3 24 FILTER 4
+B3 26 fxmix 0
+E0 00 TEMPO 1
+E1 00 TEMPO 2
+E2 00 TEMPO 3
+E3 00 TEMPO 4
+> 90 06 loop 1 . 7F 00
+> 90 08 hot 1 1 7F 00
+> 90 09 hot 1 2 7F 00
+> 90 0A hot 1 3 7F 00
+> 90 0B hot 1 4 7F 00
+> 90 10 keylock 1 . 7F 00
+> 90 12 sync 1 . 7F 00
+> 90 16 play 1 . 7F 00
+> 90 17 cue 1 . 7F 00
+> 90 18 play 1 . 7F 00
+> 90 1C phones 1 . 7F 00
+> 90 22 play 1 . 7F 00
+> 91 06 loop 2 . 7F 00
+> 91 08 hot 2 1 7F 00
+> 91 09 hot 2 2 7F 00
+> 91 0A hot 2 3 7F 00
+> 91 0B hot 2 4 7F 00
+> 91 10 keylock 2 . 7F 00
+> 91 12 sync 2 . 7F 00
+> 91 16 play 2 . 7F 00
+> 91 17 cue 2 . 7F 00
+> 91 18 play 2 . 7F 00
+> 91 1C phones 2 . 7F 00
+> 91 23 play 2 . 7F 00
+> 92 06 loop 3 . 7F 00
+> 92 08 hot 3 1 7F 00
+> 92 09 hot 3 2 7F 00
+> 92 0A hot 3 3 7F 00
+> 92 0B hot 3 4 7F 00
+> 92 10 keylock 3 . 7F 00
+> 92 12 sync 3 . 7F 00
+> 92 16 play 3 . 7F 00
+> 92 17 cue 3 . 7F 00
+> 92 18 play 3 . 7F 00
+> 92 1C phones 3 . 7F 00
+> 92 22 play 3 . 7F 00
+> 93 06 loop 4 . 7F 00
+> 93 08 hot 4 1 7F 00
+> 93 09 hot 4 2 7F 00
+> 93 0A hot 4 3 7F 00
+> 93 0B hot 4 4 7F 00
+> 93 10 keylock 4 . 7F 00
+> 93 12 sync 4 . 7F 00
+> 93 16 play 4 . 7F 00
+> 93 17 cue 4 . 7F 00
+> 93 18 play 4 . 7F 00
+> 93 1C phones 4 . 7F 00
+> 93 23 play 4 . 7F 00
+= Vestax Spin | 300
+90 20 loop 1
+90 22 slower 1
+90 23 faster 1
+90 25 phones 1
+90 32 play 1
+91 20 loop 2
+91 22 slower 2
+91 23 faster 2
+91 25 phones 2
+91 32 play 2
+92 5C previous 0
+92 5D next 0
+92 60 load 1
+92 61 load 2
+B0 0C FADER 1
+B0 0E TEMPO 1 . i
+B0 14 TRIM 1
+B0 15 HIGH 1
+B0 16 MID 1
+B0 17 LOW 1
+B1 0C FADER 2
+B1 0E TEMPO 2 . i
+B1 14 TRIM 2
+B1 15 HIGH 2
+B1 16 MID 2
+B1 17 LOW 2
+B2 08 xfade 0
+> 90 20 loop 1 . 7F 00
+> 90 25 phones 1 . 7F 00
+> 90 32 play 1 . 7F 00
+> 91 20 loop 2 . 7F 00
+> 91 25 phones 2 . 7F 00
+> 91 32 play 2 . 7F 00
+= Vestax Typhoon Enhanced | 300
+90 25 phones 1
+90 2E touch 1
+90 2F touch 1
+91 25 phones 2
+91 2E touch 2
+91 2F touch 2
+92 5C previous 0
+92 5D next 0
+92 60 load 1
+92 61 load 2
+B0 0C FADER 1
+B0 0E TEMPO 1 . i
+B0 10 jog 1
+B0 11 jog 1
+B0 14 TRIM 1
+B0 15 HIGH 1
+B0 16 MID 1
+B0 17 LOW 1
+B1 0C FADER 2
+B1 0E TEMPO 2 . i
+B1 10 jog 2
+B1 11 jog 2
+B1 14 TRIM 2
+B1 15 HIGH 2
+B1 16 MID 2
+B1 17 LOW 2
+B2 08 xfade 0
+B2 51 fxmix 0
+B2 52 fxmix 0
+> 90 20 loop 1 . 7F 00
+> 90 25 phones 1 . 7F 00
+> 91 20 loop 2 . 7F 00
+> 91 25 phones 2 . 7F 00
+= Vestax Typhoon | 300
+90 21 half 1
+90 22 slower 1
+90 23 faster 1
+90 25 phones 1
+90 2E touch 1
+90 2F touch 1
+90 32 play 1
+90 35 cue 1
+90 36 play 1
+90 37 jump 1 -
+90 38 jump 1 +
+90 42 twice 1
+91 21 half 2
+91 22 slower 2
+91 23 faster 2
+91 25 phones 2
+91 2E touch 2
+91 2F touch 2
+91 32 play 2
+91 35 cue 2
+91 36 play 2
+91 37 jump 2 -
+91 38 jump 2 +
+91 42 twice 2
+92 5C previous 0
+92 5D next 0
+92 60 load 1
+92 61 load 2
+B0 0C FADER 1
+B0 0E TEMPO 1 . i
+B0 10 jog 1
+B0 11 jog 1
+B0 14 TRIM 1
+B0 15 HIGH 1
+B0 16 MID 1
+B0 17 LOW 1
+B1 0C FADER 2
+B1 0E TEMPO 2 . i
+B1 10 jog 2
+B1 11 jog 2
+B1 14 TRIM 2
+B1 15 HIGH 2
+B1 16 MID 2
+B1 17 LOW 2
+B2 08 xfade 0
+B2 51 fxmix 0
+B2 52 fxmix 0
+> 90 20 loop 1 . 7F 00
+> 90 25 phones 1 . 7F 00
+> 91 20 loop 2 . 7F 00
+> 91 25 phones 2 . 7F 00
+= Vestax VCI-100-3DEX | 384
+90 30 touch 1
+90 31 touch 2
+90 34 play 1
+90 35 loop 1
+90 38 play 2
+90 39 loop 2
+90 3A faster 1
+90 3B slower 1
+90 3C faster 2
+90 3D slower 2
+90 42 keylock 1
+90 43 keylock 2
+90 44 reverse 1
+90 45 reverse 2
+90 46 sync 1
+90 47 sync 2
+90 48 phones 1
+90 49 phones 2
+90 5C previous 0
+90 5D next 0
+90 5E loadfree 0
+90 60 load 1
+90 61 load 2
+B0 07 master 0
+B0 08 xfade 0
+B0 0C FADER 1
+B0 0D FADER 2
+B0 0E TEMPO 1 . i
+B0 0F TEMPO 2 . i
+B0 14 TRIM 1
+B0 15 HIGH 1
+B0 16 MID 1
+B0 17 LOW 1
+B0 18 TRIM 2
+B0 19 HIGH 2
+B0 1A MID 2
+B0 1B LOW 2
+B0 58 phoneslevel 0
+B0 59 phonesmix 0
+= Vestax VCI-100 | 384
+90 30 touch 1
+90 31 touch 2
+90 32 play 1
+90 36 play 2
+90 3A faster 1
+90 3B slower 1
+90 3C faster 2
+90 3D slower 2
+90 42 jump 1 -
+90 43 jump 2 +
+90 44 jump 1 +
+90 45 jump 2 -
+90 46 sync 1
+90 47 sync 2
+90 48 phones 1
+90 49 phones 2
+90 5C previous 0
+90 5D next 0
+90 60 load 1
+90 61 load 2
+B0 07 master 0
+B0 08 xfade 0
+B0 0C FADER 1
+B0 0D FADER 2
+B0 0E TEMPO 1 . i
+B0 0F TEMPO 2 . i
+B0 12 jog 1
+B0 13 jog 2
+B0 14 TRIM 1
+B0 15 HIGH 1
+B0 16 MID 1
+B0 17 LOW 1
+B0 18 TRIM 2
+B0 19 HIGH 2
+B0 1A MID 2
+B0 1B LOW 2
+B0 58 phoneslevel 0
+B0 59 phonesmix 0
+= Vestax VCI-100MKII | 2400
+90 22 play 1
+90 23 cue 1
+90 24 sync 1
+90 29 twice 1
+90 2A hot 1 1
+90 2B hot 1 2
+90 2D keylock 1
+90 33 half 1
+90 36 phones 1
+90 37 load 1
+90 39 slip 1
+90 42 reverse 1
+90 44 grid 1
+90 46 loop 1
+90 49 jump 1 +
+90 4A clear 1 1
+90 4B clear 1 2
+90 4D quant 1
+90 53 jump 1 -
+91 22 play 2
+91 23 cue 2
+91 24 sync 2
+91 26 twice 2
+91 29 half 2
+91 2A hot 2 1
+91 2B hot 2 2
+91 2D keylock 2
+91 36 phones 2
+91 37 load 2
+91 39 slip 2
+91 42 reverse 2
+91 44 grid 2
+91 46 jump 2 +
+91 49 jump 2 -
+91 4A clear 2 1
+91 4B clear 2 2
+91 4D quant 2
+91 53 loop 2
+92 22 play 3
+92 23 cue 3
+92 24 sync 3
+92 29 twice 3
+92 2A hot 3 1
+92 2B hot 3 2
+92 2D keylock 3
+92 33 half 3
+92 36 phones 3
+92 37 load 3
+92 39 slip 3
+92 42 reverse 3
+92 44 grid 3
+92 46 loop 3
+92 49 jump 3 +
+92 4A clear 3 1
+92 4B clear 3 2
+92 4D quant 3
+92 53 jump 3 -
+93 22 play 4
+93 23 cue 4
+93 24 sync 4
+93 26 twice 4
+93 29 half 4
+93 2A hot 4 1
+93 2B hot 4 2
+93 2D keylock 4
+93 36 phones 4
+93 37 load 4
+93 39 slip 4
+93 42 reverse 4
+93 44 grid 4
+93 46 jump 4 +
+93 49 jump 4 -
+93 4A clear 4 1
+93 4B clear 4 2
+93 4D quant 4
+93 53 loop 4
+94 36 loadfree 0
+B0 10 jog 1
+B0 11 HIGH 1
+B0 12 MID 1
+B0 13 LOW 1
+B0 14 TEMPO 1 . i
+B0 15 TRIM 1
+B0 1B TEMPO 1 . i
+B0 1C FADER 1
+B0 1E quant 1
+B0 2B TEMPO 1 . if
+B0 2C FADER 1 . f
+B0 2E quant 1 . f
+B1 10 jog 2
+B1 11 TEMPO 2 . i
+B1 12 TEMPO 2 . i
+B1 13 LOW 2
+B1 14 HIGH 2
+B1 15 TRIM 2
+B1 16 FADER 2
+B1 1C MID 2
+B1 1E quant 2
+B1 21 TEMPO 2 . if
+B1 26 FADER 2 . f
+B1 2E quant 2 . f
+B2 10 jog 3
+B2 11 HIGH 3
+B2 12 MID 3
+B2 13 LOW 3
+B2 14 TEMPO 3 . i
+B2 15 TRIM 3
+B2 1B TEMPO 3 . i
+B2 1C FADER 3
+B2 1E quant 3
+B2 2B TEMPO 3 . if
+B2 2C FADER 3 . f
+B2 2E quant 3 . f
+B3 10 jog 4
+B3 11 TEMPO 4 . i
+B3 12 TEMPO 4 . i
+B3 13 LOW 4
+B3 14 HIGH 4
+B3 15 TRIM 4
+B3 16 FADER 4
+B3 1C MID 4
+B3 1E quant 4
+B3 21 TEMPO 4 . if
+B3 26 FADER 4 . f
+B3 2E quant 4 . f
+B4 10 xfade 0
+B4 12 phoneslevel 0
+B4 13 phonesmix 0
+B4 14 master 0
+B4 20 xfade 0 . f
+> 90 22 play 1 . 7F 00
+> 90 23 cue 1 . 7F 00
+> 90 24 sync 1 . 7F 00
+> 90 26 loop 1 . 7F 00
+> 90 2A hot 1 1 7F 00
+> 90 2B hot 1 2 7F 00
+> 90 36 phones 1 . 7F 00
+> 90 39 slip 1 . 7F 00
+> 91 22 play 2 . 7F 00
+> 91 23 cue 2 . 7F 00
+> 91 24 sync 2 . 7F 00
+> 91 2A hot 2 1 7F 00
+> 91 2B hot 2 2 7F 00
+> 91 33 loop 2 . 7F 00
+> 91 36 phones 2 . 7F 00
+> 91 39 slip 2 . 7F 00
+> 92 22 play 3 . 7F 00
+> 92 23 cue 3 . 7F 00
+> 92 24 sync 3 . 7F 00
+> 92 26 loop 3 . 7F 00
+> 92 2A hot 3 1 7F 00
+> 92 2B hot 3 2 7F 00
+> 92 36 phones 3 . 7F 00
+> 92 39 slip 3 . 7F 00
+> 93 22 play 4 . 7F 00
+> 93 23 cue 4 . 7F 00
+> 93 24 sync 4 . 7F 00
+> 93 2A hot 4 1 7F 00
+> 93 2B hot 4 2 7F 00
+> 93 33 loop 4 . 7F 00
+> 93 36 phones 4 . 7F 00
+> 93 39 slip 4 . 7F 00
+= Vestax VCI-300
+90 25 play 1
+90 26 keylock 1
+90 29 sync 1
+90 32 reverse 1
+90 33 loop 1
+90 36 phones 1
+90 38 play 2
+90 39 keylock 2
+90 3C sync 2
+90 45 reverse 2
+90 46 loop 2
+90 49 phones 2
+90 53 touch 1
+90 54 touch 2
+B0 0C FADER 1
+B0 0E TRIM 1
+B0 0F HIGH 1
+B0 10 MID 1
+B0 11 LOW 1
+B0 12 FADER 2
+B0 14 TRIM 2
+B0 15 HIGH 2
+B0 16 MID 2
+B0 17 LOW 2
+B0 18 xfade 0
+B0 19 phonesmix 0 . i
+> 90 24 keylock 1 . 7F 00
+> 90 2D phones 1 . 7F 00
+> 90 31 phones 2 . 7F 00
+> 90 33 keylock 2 . 7F 00
+> 90 41 hot 1 1 7F 00
+> 90 43 hot 1 2 7F 00
+> 90 45 hot 1 3 7F 00
+> 90 46 loop 1 . 7F 00
+> 90 47 hot 1 1 7F 00
+> 90 49 hot 1 2 7F 00
+> 90 4B hot 1 3 7F 00
+> 90 4C loop 1 . 7F 00
+> 90 4D hot 2 1 7F 00
+> 90 4F hot 2 2 7F 00
+> 90 51 hot 2 3 7F 00
+> 90 52 loop 2 . 7F 00
+> 90 53 hot 2 1 7F 00
+> 90 55 hot 2 2 7F 00
+> 90 57 hot 2 3 7F 00
+> 90 58 loop 2 . 7F 00
+> 90 71 cue 1 . 7F 00
+> 90 72 play 1 . 7F 00
+> 90 73 cue 2 . 7F 00
+> 90 74 play 2 . 7F 00
+= Vestax VCI-400 | 4096
+92 01 sync 1
+92 02 load 1
+92 05 phones 1
+92 14 loop 1
+92 19 cue 1
+92 1A play 1
+92 1B cue 1
+92 1C play 1
+92 27 touch 1
+93 01 sync 2
+93 02 load 2
+93 05 phones 2
+93 14 loop 2
+93 19 cue 2
+93 1A play 2
+93 1B cue 2
+93 1C play 2
+93 27 touch 2
+94 01 sync 3
+94 02 load 3
+94 05 phones 3
+94 14 loop 3
+94 1B reverse 3
+94 1C cue 3
+94 1D play 3
+94 1E reverse 1
+94 1F reverse 3
+94 20 cue 3
+94 21 play 3
+94 22 reverse 1
+94 23 reverse 3
+94 26 reverse 1
+94 27 touch 3
+95 01 sync 4
+95 02 load 4
+95 05 phones 4
+95 14 loop 4
+95 1B reverse 2
+95 1C cue 4
+95 1D play 4
+95 1E reverse 4
+95 1F reverse 2
+95 20 cue 4
+95 21 play 4
+95 22 reverse 4
+95 23 reverse 2
+95 26 reverse 4
+95 27 touch 4
+B0 14 xfade 0
+B2 01 sync 1
+B2 02 load 1
+B2 0C TRIM 1
+B2 0D HIGH 1
+B2 0E MID 1
+B2 0F LOW 1
+B2 10 FILTER 1
+B2 11 FADER 1
+B2 12 TEMPO 1
+B2 13 jog 1
+B2 31 FADER 1 . f
+B2 32 TEMPO 1 . f
+B3 01 sync 2
+B3 02 load 2
+B3 0C TRIM 2
+B3 0D HIGH 2
+B3 0E MID 2
+B3 0F LOW 2
+B3 10 FILTER 2
+B3 11 FADER 2
+B3 12 TEMPO 2
+B3 13 jog 2
+B3 31 FADER 2 . f
+B3 32 TEMPO 2 . f
+B4 0C TRIM 3
+B4 0D HIGH 3
+B4 0E MID 3
+B4 0F LOW 3
+B4 10 FILTER 3
+B4 11 FADER 3
+B4 12 TEMPO 3
+B4 13 jog 3
+B4 31 FADER 3 . f
+B4 32 TEMPO 3 . f
+B5 0C TRIM 4
+B5 0D HIGH 4
+B5 0E MID 4
+B5 0F LOW 4
+B5 10 FILTER 4
+B5 11 FADER 4
+B5 12 TEMPO 4
+B5 13 jog 4
+B5 31 FADER 4 . f
+B5 32 TEMPO 4 . f
+BE 28 list 0
+BE 2A phonesmix 0
+BE 2B master 0
+> 92 01 sync 1 . 7F 00
+> 92 05 phones 1 . 7F 00
+> 92 19 cue 1 . 7F 00
+> 92 1A play 1 . 7F 00
+> 92 1B cue 1 . 7F 00
+> 92 1C play 1 . 7F 00
+> 93 01 sync 2 . 7F 00
+> 93 05 phones 2 . 7F 00
+> 93 19 cue 2 . 7F 00
+> 93 1A play 2 . 7F 00
+> 93 1B cue 2 . 7F 00
+> 93 1C play 2 . 7F 00
+> 94 01 sync 3 . 7F 00
+> 94 05 phones 3 . 7F 00
+> 94 1C cue 3 . 7F 00
+> 94 1D play 3 . 7F 00
+> 94 20 cue 3 . 7F 00
+> 94 21 play 3 . 7F 00
+> 95 01 sync 4 . 7F 00
+> 95 05 phones 4 . 7F 00
+> 95 1C cue 4 . 7F 00
+> 95 1D play 4 . 7F 00
+> 95 20 cue 4 . 7F 00
+> 95 21 play 4 . 7F 00

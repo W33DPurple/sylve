@@ -3,7 +3,7 @@ The last stage: it makes the whole mix even, loud and clean.
 
 ## Start
 1. Let the loudest part of your music play.
-2. In the **SEQ** tab, choose the **Style** closest to it, then **GEN**: it listens for a dozen seconds and sets the level.
+2. In the **SEQ** tab, choose the **Style** closest to it, then **GEN**: it listens for a dozen seconds, corrects what is too strong or too weak, and sets the level.
 3. Click **A/B** to compare with and without, at the same loudness.
 
 ## The tabs
@@ -21,8 +21,14 @@ Then: ask for a little less loudness.
 !gen AMBIENT 1
 Listen: the quiet passages must stay quiet.
 Then: click **MONO**: does anything disappear?
+### Find the note that booms
+Double-click an empty place of the curve, low on the left: a new band appears.
+Hold **Alt** and drag it: you hear that band alone. Stop where it booms.
+Then: let go, drag it a little under the line. The wheel makes it narrower.
 
 ## Good to know
-- It cannot repair a mix: if the bass is too loud, lower the bass.
+- Drop a finished track on the panel. **HEAR IT** plays it in the place of yours, at the same loudness; **MATCH** brings your tone a little closer to it.
+- Drag the points of the EQ curve with the mouse. Behind it, you see your sound before and after.
+- It cannot repair a mix: if the bass is far too loud, lower the bass.
 - **LOWS** lets you hear the low notes alone. Kick and bass should take turns.
 - Set it once, then forget it.

@@ -193,10 +193,11 @@ struct XlPage : widget::Widget {
 			bank[k]->tip = "The channels the eight columns play";
 			bank[k]->size = 12.f, bank[k]->visible = false;
 		}
-		for (int k = 0; k < 8; k++) {
-			Btn* b = button(this, 16 + (k % 2) * 114, 62 + (k / 2) * 27, 110, 24, string::f("%d  %s", k + 1, appcore::xlModeName(k)), [k] { appcore::xlMode(coreM(), k); });
+		for (int k = 0; k < 9; k++) {
+			Btn* b = button(this, 16 + (k % 3) * 76, 62 + (k / 3) * 30, 73, 26, string::f("%d  %s", k + 1, appcore::xlModeName(k)), [k] { appcore::xlMode(coreM(), k); });
 			b->lit = is([k](const appcore::Xl& x) { return x.mode == k; });
-			b->size = 13.f, b->left = true;
+			b->size = 12.f, b->left = true;
+			if (k == 8) b->tip = "The mixer of the table CONFLUENCE: its volumes, its three bands, its crossfader";
 		}
 		auto pair = [&](float y, int side, const char* n, Fn f, std::function<bool(const appcore::Xl&)> lit) {
 			Btn* b = button(this, 82 + side * 80, y, 78, 21, n, std::move(f));

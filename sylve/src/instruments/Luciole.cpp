@@ -22,6 +22,10 @@
 // and of the machine followed (MACHINE 2/2) its sound (core::VoiceBus), its
 // notes (core::LineBus) and, for FORET, its kick (core::SidechainBus). Reads
 // of the audio thread's own cells, only while a machine is followed.
+//
+// (lot 12) THE PICTURES (machines/luciole/Pictures.hpp): a thread of their own
+// reads the files; the audio thread sees how many there are and their colours
+// (Surface::shelf, atomics). The patch keeps their paths ("pictures").
 #include "../core/GenreTables.hpp"  // (lot 0812C genre)
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
@@ -33,6 +37,7 @@
 #include "../facades/ModMenu.hpp"
 #include "../machines/luciole/PushLuciole.hpp"
 
+#include <algorithm>
 #include <memory>
 
 using namespace push;
@@ -83,9 +88,21 @@ struct Luciole : Instrument {
 	std::atomic<int> askAction{-1};  // the menu: GEN in a style, then MUTATE, then save in the bank
 	std::atomic<bool> askWindowOff{false};  // (lot mot5) the other screen closed by hand
 	static constexpr int kAskMutate = luciole::GS_COUNT, kAskUserSave = luciole::GS_COUNT + 1;
+	std::unique_ptr<luciole::Pictures> pictures_;  // (lot 12) after surface_: it writes in its shelf
+	std::atomic<int> askPicture{-1};  // files dropped: the number of the first of them
+	/// (the UI thread) Files, folders: after the ones there, or in their place; the first of them is shown.
+	void openPictures(const std::vector<std::string>& paths, bool add) {
+		if (paths.empty())
+			return;
+		const std::vector<std::string> was = add ? pictures_->paths() : std::vector<std::string>();
+		const int first = static_cast<int>(std::find(was.begin(), was.end(), paths[0]) - was.begin());  // there already: that one
+		pictures_->open(paths, add);
+		askPicture.store(std::min(first, luciole::kPictures - 1), std::memory_order_release);
+	}
 
 	Luciole() {
 		surface_ = std::make_unique<pushluciole::Surface>();
+		pictures_ = std::make_unique<luciole::Pictures>(&surface_->shelf);
 		surface_->genSeed = rack::random::u32() | 1u;  // (2026-12-10) a new machine: its own dice, not the same first GEN every time
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 		using namespace luciole;
@@ -138,6 +155,9 @@ struct Luciole : Instrument {
 	const char* pushName() const override { return "Luciole"; }
 	PushColor pushColor() const override { return PushColor::Yellow; }
 	ButtonColor slotColor() const override { return ButtonColor::Amber; }
+#ifdef PUSHRACK_APP
+	int appTarget(const core::ModTarget& t) const override { return t.ref >= 0 && t.ref < luciole::P_COUNT ? idOf(t.ref) : -1; }
+#endif
 	int autoTarget(int encoder) const override {
 		const int c = surface_->encoderParam(encoder);
 		return c < 0 ? c : idOf(c);
@@ -159,7 +179,8 @@ struct Luciole : Instrument {
 	const core::TabSet* deviceTabs() const override { return &pushluciole::kTabs; }
 	const char* subPageNames(int tab) const override {
 		return tab == core::TAB_FILTRE ? pushluciole::kSubPages : tab == core::TAB_MOD ? pushluciole::kModSubPages
-		       : tab == core::TAB_MACHINE ? pushluciole::kMachineSubPages : nullptr;
+		       : tab == core::TAB_MACHINE ? pushluciole::kMachineSubPages : tab == core::TAB_PLUS ? pushluciole::kImageSubPages
+		       : tab == core::TAB_FX ? pushluciole::kLightSubPages : nullptr;
 	}
 	// (lot 0712) LIVE, MOD by gesture.
 	bool liveHas() const override { return true; }
@@ -402,6 +423,8 @@ struct Luciole : Instrument {
 			s.mutateAsk();
 		else if (a == kAskUserSave)
 			s.userSaveAsked = true;
+		if (askPicture.load(std::memory_order_relaxed) >= 0)  // (lot 12)
+			s.picDropped(askPicture.exchange(-1, std::memory_order_acq_rel));
 		s.takeLiveAsk();  // (lot 0712) the panel's menus and editor
 		s.takeJackAsk();
 		s.takeEditorAsks();
@@ -588,6 +611,8 @@ struct Luciole : Instrument {
 			s.mod.a.amount[i] = syncedAmt_[i] = params[MODAMT_PARAM + i].getValue();
 		s.routeLfo.unpack(core::ModLfo().pack());
 		s.modOn = false;
+		pictures_->clear();  // (lot 12)
+		s.picGo(0);
 	}
 
 	// --- the patch -------------------------------------------------------------------------
@@ -631,6 +656,13 @@ struct Luciole : Instrument {
 		json_object_set_new(ed, "element", json_integer(surface_->editor.panelElement.load()));
 		json_object_set_new(ed, "shown", json_boolean(drawerShown.load()));
 		json_object_set_new(rootJ, "editor", ed);
+		const std::vector<std::string> files = pictures_->paths();  // (lot 12) the missing ones too: they may come back
+		if (!files.empty()) {
+			json_t* pics = json_array();
+			for (const std::string& f : files)
+				json_array_append_new(pics, json_string(f.c_str()));
+			json_object_set_new(rootJ, "pictures", pics);
+		}
 		return rootJ;
 	}
 	void dataFromJson(json_t* rootJ) override {
@@ -671,6 +703,15 @@ struct Luciole : Instrument {
 		s.editor.panelElement.store(ed ? static_cast<int>(json_integer_value(json_object_get(ed, "element"))) : 0);
 		json_t* shown = ed ? json_object_get(ed, "shown") : nullptr;
 		drawerShown.store(!shown || json_is_true(shown));
+		// (lot 12) Read again only when they are others (an undo of Rack passes here too).
+		std::vector<std::string> files;
+		json_t* pics = json_object_get(rootJ, "pictures");
+		for (size_t i = 0; i < json_array_size(pics); i++)
+			if (const char* f = json_string_value(json_array_get(pics, i)))
+				files.push_back(f);
+		if (files != pictures_->paths())
+			pictures_->open(files, false);
+		s.picGo(s.set.step(luciole::P_PIC));
 	}
 };
 

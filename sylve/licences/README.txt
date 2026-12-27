@@ -1,4 +1,4 @@
-SYLVE 1.2.1: LICENCES
+SYLVE 1.4: LICENCES
 =====================
 
 Sylve is free software: you can redistribute it and modify it under the terms of the GNU General Public License
@@ -15,6 +15,11 @@ ASIO: interface of Steinberg Media Technologies GmbH, used under the GPL version
 (https://github.com/audiosdk/asio). ASIO is a trademark and software of Steinberg Media Technologies GmbH.
 
 BARLOW SEMI CONDENSED, (c) 2017 The Barlow Project Authors, SIL Open Font License 1.1.
+
+DECODERS (MP3, FLAC, Ogg Vorbis): dr_mp3 and dr_flac by David Reid (dr_libs.txt), stb_vorbis by Sean Barrett (stb_vorbis.txt).
+
+DJ CONTROLLERS: the list of their knobs and buttons (machines/res/dj/controllers.txt) is made from the mappings of Mixxx,
+(c) the Mixxx development team and the authors of each mapping, GPL version 2 or later (https://github.com/mixxxdj/mixxx).
 
 CODE REUSED AND ADAPTED, MIT LICENCE (text below):
   Plaits, Braids, Rings, Elements, Warps, Clouds: Copyright 2012-2016 Emilie Gillet

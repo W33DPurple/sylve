@@ -15,6 +15,8 @@
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
 #include "../core/Sidechain.hpp"  // (corrlis) DUCK
+#include "../core/MasterInsert.hpp"  // (1.4) BLEND: TAKE
+#include "../machines/confluence/Library.hpp"  // (1.4) BLEND: any file it can read
 #include "../facades/LiveMenu.hpp"
 #include "../facades/ModMenu.hpp"
 #include "../machines/atelier/SeqClip.hpp"  // (corrjeu, M10)
@@ -78,6 +80,19 @@ struct Atelier : Instrument {
 		at_->seed = rack::random::u32() | 1u;
 		at_->renderDir = asset::user("PushRack/atelier");
 		at_->sendWhole = atelier::postWhole;  // (lisiere)
+		// (1.4) BLEND: the renders, then the samples; any file CONFLUENCE can read
+		const std::string docs = foret::sampleDocumentsFolder();
+		at_->blend.roots = {at_->renderDir, asset::user("PushRack/Samples")};
+		if (!docs.empty()) at_->blend.roots.push_back(system::join(docs, "PushRack", "Samples"));
+		at_->blend.roots.push_back(asset::plugin(pluginInstance, "res/samples"));
+		at_->blend.read = [](const std::string& path, float rate, core::blend::Sound& out, std::string& why) {
+			confluence::Track t;
+			if (!confluence::decodeFile(path, rate, t, why)) return false;
+			const size_t n = std::min(static_cast<size_t>(t.frames), static_cast<size_t>(atelier::Blender::kMostSeconds * rate));
+			out.l.resize(n), out.r.resize(n);
+			for (size_t i = 0; i < n; i++) out.l[i] = t.pcm[2 * i] * t.scale, out.r[i] = t.pcm[2 * i + 1] * t.scale;
+			return true;
+		};
 		at_->setSampleRate(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
 		worker_ = std::thread([this]() { work(); });
 	}
@@ -389,6 +404,13 @@ struct Atelier : Instrument {
 		surface_->rackFill = rackFillNow();
 		surface_->tick(tick, ctx_);
 	}
+	std::atomic<int> blendArm{-1}, blendHear_{-1};  // (1.4) asked of BLEND by the panel
+	/// UI thread: A, B or the blend. Not made yet (nothing was up): made, then heard.
+	void blendHear(int which) {
+		std::lock_guard<std::mutex> lock(at_->bench);
+		if (at_->blend.made == at_->blend.asked) blendHear_ = which;
+		else at_->blend.hearNext = which;
+	}
 	void takePanelAsks() {
 		const int a = askAction.exchange(-1, std::memory_order_acq_rel);
 		switch (a) {
@@ -409,6 +431,8 @@ struct Atelier : Instrument {
 				surface_->transportStopped();
 			wasRunning_ = ctx_.running;
 			takePanelAsks();
+			if (const int w = blendArm.exchange(-1); w >= 0) at_->blend.arm(w);  // (1.4)
+			if (const int w = blendHear_.exchange(-1); w >= 0) at_->blend.hear(w);
 			if (surface_->retryRecall >= 0)
 				surface_->soundRecall(surface_->retryRecall);
 			const bool bounce = freeze_.active();
@@ -472,6 +496,12 @@ struct Atelier : Instrument {
 			at_->duckIn = at_->duckNow[0] > 0.001f ? core::SidechainBus::get().read(args.frame) : 0.f;  // (corrlis)
 			s.process(l, r);
 		}
+		if (at_->blend.wants()) {  // (1.4) TAKE: what the rack plays, before what masters it
+			float tl = 0.f, tr = 0.f;
+			core::masterInsert().take(args.frame, tl, tr);
+			if (at_->blend.listen(tl, tr, args.sampleRate))
+				s.post(atelier::A_BLEND, 0, 0.f, atelier::BO_TAKEN);
+		}
 		s.cvOutputs();
 		for (int o = 0; o < core::kCvOuts; o++)
 			outputs[CVOUT_OUTPUT + o].setVoltage(s.cvOut[o]);
@@ -506,6 +536,13 @@ struct Atelier : Instrument {
 		for (int i = 0; i < core::kModIns; i++)
 			surface_->mod.a.amount[i] = syncedAmt_[i] = params[MODAMT_PARAM + i].getValue();
 		surface_->routeLfo.unpack(core::ModLfo().pack());
+		{  // (1.4) BLEND: a kick, the sound, as a new one
+			std::lock_guard<std::mutex> lock(at_->bench);
+			at_->blend.put(0, atelier::BP_KICK, "");
+			at_->blend.put(1, atelier::BP_SOUND, "");
+			for (int i = atelier::BK_BLEND; i < atelier::kBlendKnobs; i++) at_->blend.set(i, atelier::kBlendDef[i]);
+			at_->blend.hearNext = -1;
+		}
 		firstGen_.store(true);
 	}
 
@@ -586,6 +623,16 @@ struct Atelier : Instrument {
 		if (surface_->octave)  // the keyboard's
 			json_object_set_new(pl, "octave", json_integer(surface_->octave));
 		json_object_set_new(rootJ, "plus", pl);
+		{  // (1.4) BLEND: its two sounds, its settings (absent: as a new one)
+			json_t *b = json_object(), *k = json_array();
+			for (int i = 0; i < 2; i++) {
+				const auto& p = a.blend.place[i];
+				json_object_set_new(b, i ? "b" : "a", p.pick < atelier::BP_FILES ? json_string(atelier::kBlendPicks[p.pick]) : json_stringn(p.path.c_str(), p.path.size()));
+			}
+			for (int i = atelier::BK_BLEND; i < atelier::kBlendKnobs; i++) json_array_append_new(k, json_real(a.blend.knob[i]));
+			json_object_set_new(b, "knobs", k);
+			json_object_set_new(rootJ, "blend", b);
+		}
 		if (!a.smp.path.empty())  // (part C) GEN SAMPLE's file, read again with the patch
 			json_object_set_new(rootJ, "sample", json_string(a.smp.path.c_str()));
 		jacksToJson(rootJ);
@@ -662,6 +709,26 @@ struct Atelier : Instrument {
 				surface_->mutAmt = math::clamp(static_cast<float>(json_number_value(x)), 0.05f, 1.f);
 			if (json_t* x = json_object_get(pl, "renderLen"))
 				surface_->renderLen = math::clamp(static_cast<float>(json_number_value(x)), 0.5f, 30.f);
+		}
+		{  // (1.4)
+			json_t* b = json_object_get(rootJ, "blend");
+			json_t* k = json_object_get(b, "knobs");
+			for (int i = 0; i < 2; i++) {
+				json_t* j = json_object_get(b, i ? "b" : "a");
+				const char* s = json_string_value(j);
+				int pick = i ? atelier::BP_SOUND : atelier::BP_KICK;
+				std::string path;
+				if (s) {
+					pick = atelier::BP_FILES, path = s;
+					for (int n = 0; n < atelier::BP_FILES; n++) if (path == atelier::kBlendPicks[n]) pick = n, path.clear();
+				}
+				a.blend.put(i, pick, path);
+			}
+			for (int i = atelier::BK_BLEND; i < atelier::kBlendKnobs; i++) {
+				json_t* j = json_array_get(k, static_cast<size_t>(i - atelier::BK_BLEND));
+				a.blend.set(i, j ? static_cast<float>(json_number_value(j)) : atelier::kBlendDef[i]);
+			}
+			a.blend.hearNext = -1;  // nothing is heard when a session opens
 		}
 		jacksFromJson(rootJ);
 	}

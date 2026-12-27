@@ -1,0 +1,56 @@
+# The song written to files faster than it plays: a loop is cut to the sample, a tail is whole, a file for each machine
+# too; everything is as before after it (the clock stopped, the sound back). Files in build_app/robot/24_export.
+accueil 0
+bulle 0
+
+dire nothing to write: it says so
+neuve
+accueil 0
+bulle 0
+export ../robot/24_export/rien
+attendu export refus The song is empty
+
+dire what was played, ten bars at 120
+depart
+accueil 0
+bulle 0
+lecture 0
+bpm 120
+attendre 500
+lecture 1
+mesures 10
+lecture 0
+attendre 3000
+son
+
+dire four bars with their tail
+export ../robot/24_export/queue 3 6 prise
+attendu export 8 45 1 -40
+message
+dire four bars cut to the bar: 8 seconds, to the sample
+export ../robot/24_export/boucle 3 6 prise boucle
+attendu export 7.9999 8.0001 1 -40
+dire two bars, a file for each machine
+export ../robot/24_export/machines 3 4 prise boucle machines
+message
+
+dire the same loop again: the same length, and it plays after
+export ../robot/24_export/encore 3 6 prise boucle
+attendu export 7.9999 8.0001 1 -40
+lecture 1
+mesures 2
+son
+lecture 0
+attendre 500
+
+dire REC running: refused
+touche R
+attendre 300
+export ../robot/24_export/non prise
+attendu export refus REC is running
+touche R
+attendre 300
+reel 300
+export ../robot/24_export/fin 3 3 prise boucle
+attendu export 1.9999 2.0001 1 -60
+capture ../robot/24_export/apres.png
