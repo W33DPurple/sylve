@@ -1,6 +1,6 @@
 # Sylve
 
-**21 machines you play like hardware, in one free Windows app.** Drums, bass, synths, melodies, drones, a sampler, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller.
+**A free, open source DAW for Windows: 21 machines you play like hardware.** Drums, bass, synths, melodies, drones, a sampler, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller.
 
 [![21 machines, play them live: watch the tour](app/images/hero.jpg)](https://youtu.be/OE4i1nitx1g)
 
@@ -13,12 +13,12 @@ Take the file that ends in `-windows.zip`. Windows 10 or 11. No account, nothing
 ## Your first sound, in one minute
 
 1. Unzip the whole folder and open `Sylve.exe`.
-2. Click **FORÊT** on the left, then **KIT** > **Kit + pattern**, and pick one.
-3. Press **Space**. The drums play.
-4. Click **RACINE**, then **GEN**: a bass line. Click GEN again for another one.
-5. Click **CANOPÉE**, then **GEN**: chords. Then **CHANT**, **GEN**: a melody over them.
+2. Click **Play something now**. Drums, a bass, chords and a lead start together.
+3. Follow the five hints: play, mute, GEN, the filter, the keyboard.
+4. Click **RACINE** on the left, then **GEN**: another bass line. Click GEN again until you like one.
+5. Mute something, wait eight bars, and bring it back. You are playing live.
 
-Then mute something, wait eight bars, and bring it back. You are playing live.
+Rather start from nothing? Choose **Start empty**. Click **FORÊT**, then **KIT** > **Kit + pattern**, pick one and press **Space**: the drums play. Then **GEN** on RACINE for a bass, on CANOPÉE for chords, on CHANT for a melody over them.
 
 No sound? `SETTINGS`, first line: choose your sound card. The `Guide.html` in the folder begins with ten short lessons made for the mouse, and has a chapter for every machine: how to start, and a few things to try.
 

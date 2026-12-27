@@ -1,6 +1,6 @@
 # Sylve
 
-**21 machines qui se jouent comme du matériel, dans une seule appli Windows gratuite.** Batterie, basse, synthés, mélodies, bourdons, sampler, effets et images, sur une seule horloge et une seule gamme. On tourne les boutons et on construit le morceau à la main, en direct, à la souris ou avec un contrôleur.
+**Un DAW gratuit et open source pour Windows : 21 machines qui se jouent comme du matériel.** Batterie, basse, synthés, mélodies, bourdons, sampler, effets et images, sur une seule horloge et une seule gamme. On tourne les boutons et on construit le morceau à la main, en direct, à la souris ou avec un contrôleur.
 
 [![21 machines, jouées en direct : voir la visite](images/hero.jpg)](https://youtu.be/OE4i1nitx1g)
 
@@ -15,12 +15,12 @@ L'appli et la vidéo sont en anglais. Le dossier contient le guide en français 
 ## Le premier son, en une minute
 
 1. Décompresser tout le dossier et ouvrir `Sylve.exe`.
-2. Cliquer **FORÊT** à gauche, puis **KIT** > **Kit + pattern**, et en choisir un.
-3. Appuyer sur **Espace**. La batterie joue.
-4. Cliquer **RACINE**, puis **GEN** : une ligne de basse. GEN encore pour une autre.
-5. Cliquer **CANOPÉE**, puis **GEN** : des accords. Puis **CHANT**, **GEN** : une mélodie par-dessus.
+2. Cliquer **Play something now**. Batterie, basse, accords et lead partent ensemble.
+3. Suivre les cinq indications : lire, couper, GEN, le filtre, le clavier.
+4. Cliquer **RACINE** à gauche, puis **GEN** : une autre ligne de basse. GEN encore, jusqu'à en aimer une.
+5. Couper quelque chose, attendre huit mesures, le rendre. C'est déjà du live.
 
-Ensuite, couper quelque chose, attendre huit mesures, le rendre. C'est déjà du live.
+Plutôt partir de rien ? Choisir **Start empty**. Cliquer **FORÊT**, puis **KIT** > **Kit + pattern**, en choisir un et appuyer sur **Espace** : la batterie joue. Ensuite **GEN** sur RACINE pour une basse, sur CANOPÉE pour des accords, sur CHANT pour une mélodie par-dessus.
 
 Pas de son ? `SETTINGS`, première ligne : choisir la carte son. Le guide commence par dix leçons courtes, faites pour la souris, et consacre un chapitre à chaque machine : comment commencer, et quelques essais à faire.
 
