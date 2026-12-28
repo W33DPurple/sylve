@@ -6,6 +6,8 @@
 
 On Windows 10 or 11, take the file that ends in `-windows.zip`. On a Mac, `-mac-apple-silicon.zip` (M1 and after) or `-mac-intel.zip`: [how to open it the first time](#on-a-mac-the-first-time). No account, nothing to install, a mouse is enough.
 
+**New to Sylve?** [The quick guide, 3 pages (PDF)](sylve/app/docs/Sylve-quick-guide.pdf). **Testing it?** [Your test, the sheet to fill in (PDF)](sylve/app/docs/Sylve-your-test.pdf): download it and type in it.
+
 [![FORÊT, RACINE, CANOPÉE, CHANT and LUCIOLE being played](sylve/app/images/play.gif)](https://youtu.be/OE4i1nitx1g)
 
 **[Hear it in 58 seconds](https://www.youtube.com/shorts/nEAcp_c48b8)** · [The whole tour, 13 minutes](https://youtu.be/OE4i1nitx1g) · [Tell me what sounds wrong](sylve/app/MACHINES.md) · [Lire en français](sylve/app/README-FR.md)

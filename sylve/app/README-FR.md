@@ -8,6 +8,8 @@
 
 Sur Windows 10 ou 11, prendre le fichier qui finit par `-windows.zip`. Sur Mac, `-mac-apple-silicon.zip` (M1 et après) ou `-mac-intel.zip`. Sans compte, rien à installer, code ouvert.
 
+**Première fois ?** [Le guide rapide, 3 pages (PDF, en anglais)](docs/Sylve-quick-guide.pdf). **Tu testes Sylve ?** [Le questionnaire à remplir (PDF, en anglais)](docs/Sylve-your-test.pdf) : télécharge-le et écris dedans.
+
 [Voir la visite](https://youtu.be/OE4i1nitx1g) · [Les autres vidéos](https://www.youtube.com/@sylvemachines) · [Read in English](../README.md)
 
 L'appli et la vidéo sont en anglais. Le dossier contient le guide en français (`Guide-FR.html`) et une notice d'une page (`LISEZMOI-FR.txt`).
