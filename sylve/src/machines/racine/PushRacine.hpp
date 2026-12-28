@@ -1357,8 +1357,11 @@ inline void editorBuild(core::EditorTable& t, int famA = F_ROLLING, int famB = F
 			return true;
 		}
 		if (page == DP_LAYER && enc < natCount(fam[sound & 1]) && enc < kNatMax) {
-			// (r2) the NATIVE settings of the family (their offset: 0 = the family's own).
-			c.t.set(kYKeys[yNat(sound, enc)], sound ? "B" : "A", natInfo(fam[sound & 1], enc).name, natRef(sound, enc), -1.f, 1.f, false);
+			// (r2) the NATIVE settings of the family (their offset: 0 = the family's own). (1.5) The knob's travel is
+			// what the setting reaches: before, up to half of it did nothing. A list grown (natSpan) has its new ones under the first.
+			const NativeInfo& n = natInfo(fam[sound & 1], enc);
+			const float first = natOffset(fam[sound & 1], enc, n.lo), last = natOffset(fam[sound & 1], enc, n.old > 0 ? n.lo + natSpan(n) : n.hi);
+			c.t.set(kYKeys[yNat(sound, enc)], sound ? "B" : "A", n.name, natRef(sound, enc), n.old > 0 ? natOffset(fam[sound & 1], enc, n.hi) : first, last, false);
 			c.def = 0.f;
 			c.turned = true;
 			return true;

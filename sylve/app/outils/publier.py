@@ -86,6 +86,8 @@ def licences(d):
     copy("res/fonts/OFL-BarlowSemiCondensed.txt", d + "/Barlow-OFL.txt")
     copy("dep/audio/LICENSE-dr_libs.txt", d + "/dr_libs.txt")
     copy("dep/audio/LICENSE-stb.txt", d + "/stb_vorbis.txt")
+    copy("dep/audio/LICENSE-spleeter.txt", d + "/Spleeter.txt")
+    copy("dep/audio/LICENSE-basic-pitch.txt", d + "/Basic-Pitch.txt")
     for f in os.listdir(RACK + "/res/fonts"):
         if f.endswith("LICENSE.txt"):
             copy(RACK + "/res/fonts/" + f, d + "/font-" + f)
@@ -118,8 +120,20 @@ BARLOW SEMI CONDENSED, (c) 2017 The Barlow Project Authors, SIL Open Font Licens
 
 DECODERS (MP3, FLAC, Ogg Vorbis): dr_mp3 and dr_flac by David Reid (dr_libs.txt), stb_vorbis by Sean Barrett (stb_vorbis.txt).
 
+STEMS: the network of Spleeter, (c) 2019-present Deezer SA, computed by our own code; the code of Spleeter is under the MIT
+licence (Spleeter.txt). Its weights are not in Sylve: they are taken from Deezer when the user asks for it. The article of the
+authors says they are under the MIT licence too, their README says it of the code only.
+
+NOTES TO MIDI: the network and the weights of Basic Pitch, (c) 2022 Spotify AB, Apache licence 2.0 (Basic-Pitch.txt, with its
+NOTICE), computed by our own code; its constant-Q transform comes from nnAudio by K. W. Cheuk (MIT).
+
 DJ CONTROLLERS: the list of their knobs and buttons (machines/res/dj/controllers.txt) is made from the mappings of Mixxx,
 (c) the Mixxx development team and the authors of each mapping, GPL version 2 or later (https://github.com/mixxxdj/mixxx).
+
+PUSH 2 AND PUSH 3 (a trial): written from the interface description Ableton publishes for the Push 2
+(https://github.com/Ableton/push-interface). For the Push 3, which has none, the numbers of its buttons and lights were read in
+DrivenByMoss by Jürgen Moßgraber (https://github.com/git-moss/DrivenByMoss); no code was copied. Push and Ableton are
+trademarks of Ableton AG, which neither made nor endorsed this.
 
 CODE REUSED AND ADAPTED, MIT LICENCE (text below):
   Plaits, Braids, Rings, Elements, Warps, Clouds: Copyright 2012-2016 Emilie Gillet

@@ -19,6 +19,8 @@ struct AppLink {
 		W_EDIT = 8,    // `edit` into the steps
 		W_GO = 16,     // `go` sounds further (skipping the holes), or the sound `goTo`
 		W_TRACK = 32,  // the track `trackTo` chosen
+		W_PASTE = 64,  // `edit` in the place of the steps: a whole sequence, moved into the machine's range
+		W_BEAT = 128,  // `beat` in the place of its kick, snare, closed and open hats, one entry of its Undo
 	};
 	std::atomic<uint32_t> want{0};
 	std::atomic<int> go{0}, goTo{-1}, trackTo{0}, listFrom{0};
@@ -29,7 +31,17 @@ struct AppLink {
 	void unlock() { busy.store(false, std::memory_order_release); }
 
 	// Under the lock.
-	StepClip steps, edit;
+	StepClip steps, edit, beat[4];
+	/// W_PASTE, W_BEAT: the window gives them a number with what it puts in `edit` or `beat`, the machine
+	/// answers with the same. A number taken back (made equal to took.serial) is not played.
+	uint32_t pasteAsk = 0;
+	bool pasteBeat = false;
+	struct Took {
+		uint32_t serial = 0;
+		bool done = false;
+		int length = 0;     // the steps it kept: less than there were, when it has no room for more
+		char why[40] = {};  // not done
+	} took;
 	uint32_t stepsSerial = 0, soundSerial = 0, listSerial = 0;  // one more each answer
 	bool has = false;       // it has steps to show now
 	char why[40] = {};      // else, why

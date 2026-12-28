@@ -1,5 +1,24 @@
 # What is new in Sylve
 
+## 1.5
+
+- Stems in CONFLUENCE: a piece is taken apart into its voice, drums, bass and the rest, in a few seconds, and each part has its button on the deck: a click cuts it or gives it back, a slide sets its level, a right click leaves it alone. On the Push (page STEMS) and the Launch Control XL too. All of them open, the sound is the piece itself. The model is Deezer's (Spleeter): Sylve takes it from there the first time you ask, 146 MB, and keeps what it makes on your disk.
+- The notes of a piece as MIDI: drums, bass, voice and the rest to a MIDI file, as played or on the sixteenths. Or 1, 2 or 4 bars of what a deck plays straight into the steps of a machine, the drums into FORÊT; Undo there takes them back.
+- ÉPINE shows the wave and the note of each pad, and you draw on them with the mouse: a line on its pitch, its tone or its level, up to eight points, bent as you like, once or in time with the tempo.
+- Each pad of ÉPINE has two movements of its own (LFO, random, steps) and an effect of its own: DISPERSE, COMB, FLANGE, PHASER, SHIFT, RING, FOLD, STUTTER, ECHO, ROOM, VOWEL. Five new spaces beside the one of before: ROOM, PLATE, HALL, CAVE, BLOOM.
+- ÉPINE takes your files: drop WAV, AIFF, MP3 or FLAC on its pads, or a folder. Stretch, formants, and Chop puts the hits of a file over a row.
+- GEN in ÉPINE: Life gives the sounds lines, movements and effects, Series makes rows or a whole kit that go together. Its encoders say what they do in each family.
+- The pads ÉPINE makes from now on: DRIVE folds far less of its highs back into the sound, and a tape stop ends without a click. The pads of your sessions keep their sound.
+- CONFLUENCE: a cue or a grid you move while another piece is on its way to the deck stays with the piece you hear. It was written to the one that was coming.
+- The bar over the panel is gone, the panel is bigger: only ALL SCENES is left there. A right click on GEN chooses a style, or new notes alone, or a new sound alone. The list of the sounds, what was just played and the order of the steps are in the menu of the machine's name (right click, to the left).
+- A right click on a step begins with "Settings of this step only": turn the knobs, only this step changes. It was there under the name "Locks", at the bottom of the menu.
+- The right click works in ARRANGEMENT, SÈVE, LINKS, on the tempo and on the decks of CONFLUENCE: their menus never opened.
+- CANOPÉE: a note or a chord written with the mouse turns its sequence on, as the Push does. It stayed silent with PLAY until SEQ was clicked.
+- RACINE and SPORE: with the mouse, the settings a family has of its own (`Model`, `Slow`...), and those of FM, FOLD and X-MOD, show their value. They all said "off".
+- Esc closes the menu that is open first, then the page.
+- A Push 2 or a Push 3 is no longer taken for a Push 1: Sylve leaves it alone, unless you ask for it.
+- Push 2 and Push 3, a trial: written from Ableton's document, never tried on a real one yet. Off until you ask for it in SETTINGS. Pads, buttons, encoders and the display, which shows the four lines of the Push 1 with the names of both rows and a bar under each encoder.
+
 ## 1.4
 
 - CONFLUENCE, a DJ table: four decks and a mixer, for WAV, AIFF, MP3, FLAC, OGG and M4A. Tempo, beats, key and loudness are found; SYNC keeps the decks in step with each other and with your session, the pitch kept. Cues, loops, rolls, jumps, scratching, an effect a deck, three bands that cut to nothing, a filter, the headphones. Your session is a strip of the mixer.

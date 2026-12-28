@@ -10,7 +10,8 @@ namespace confluence {
 
 /// Decodes a whole file (WAV, AIFF, MP3, FLAC, OGG, M4A/AAC where the system can), its tags apart.
 /// `rate`: what the engine wants, converted. False: `why` in a few words. `stop`: given up.
-bool decodeFile(const std::string& path, float rate, Track& out, std::string& why, const std::atomic<bool>* stop = nullptr);
+/// `longest` > 0: only its first seconds, whatever length it says it has (up to 0.7 s more).
+bool decodeFile(const std::string& path, float rate, Track& out, std::string& why, const std::atomic<bool>* stop = nullptr, double longest = 0.0);
 /// Only its tags, its length, its rate.
 bool readTags(const std::string& path, Facts& out, std::string& why);
 /// The cover in the file (JPEG or PNG bytes), empty: none.

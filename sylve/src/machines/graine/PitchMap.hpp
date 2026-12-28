@@ -8,6 +8,7 @@
 // its cumulative mean, the first dip under a threshold; on about 12 kHz, then
 // refined at the file's own rate. 40 Hz to 800 Hz.
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -27,9 +28,9 @@ struct Map {
 	double period = 0.0; // the file's note: the median (0 = none)
 };
 
-/// `mono(double frame)`: the file. Allocates: any thread but the audio one.
+/// `mono(double frame)`: the file. Allocates: any thread but the audio one. `stop`: given up, the map is what was found.
 template <class Mono>
-void build(const Mono& mono, int frames, double rate, Map& m) {
+void build(const Mono& mono, int frames, double rate, Map& m, const std::atomic<bool>* stop = nullptr) {
 	m.p.clear();
 	m.period = 0.0;
 	if (frames < 64 || rate < 4000.0)
@@ -114,7 +115,7 @@ void build(const Mono& mono, int frames, double rate, Map& m) {
 		const double a = diff(bl - 1), b = diff(bl + 1), den = a + b - 2.0 * bs;
 		per = (bl + (den > 0.0 ? std::max(-0.5, std::min(0.5, 0.5 * (a - b) / den)) : 0.0)) / kMult;
 	};
-	for (int i = 0; i < n; i++) {
+	for (int i = 0; i < n && !(stop && stop->load(std::memory_order_relaxed)); i++) {
 		Point p;
 		p.at = (i + 0.5) * frames / n;
 		look(p.at, p.period);

@@ -80,20 +80,7 @@ std::string proper(const std::string& path) {
 	return s;
 #endif
 }
-bool stamp(const std::string& path, int64_t& size, int64_t& modified) {
-#ifdef _WIN32
-	struct _stat64 st;
-	try {
-		if (_wstat64(fs::u8path(path).c_str(), &st)) return false;
-	}
-	catch (...) { return false; }
-#else
-	struct stat st;
-	if (stat(path.c_str(), &st)) return false;
-#endif
-	size = int64_t(st.st_size), modified = int64_t(st.st_mtime);
-	return true;
-}
+using bytes::stamp;
 void behind() {  // this thread lets the sound pass first
 #ifdef _WIN32
 	SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
@@ -1003,9 +990,14 @@ Library::Library() : in_(new Inside) {}
 Library::~Library() {
 	Inside& in = *in_;
 	in.quit = true, in.benchStop = true, in.walkAgain = true;
-	{ std::lock_guard<std::mutex> a(in.walkLock), b(in.benchLock), c(in.handLock), d(in.clerkLock); }
+	{
+		std::lock_guard<std::mutex> a(in.walkLock), b(in.benchLock), c(in.handLock), d(in.clerkLock);
+		in.benchStop = true;  // again: the bench may have been taking its next file
+	}
 	in.walkBell.notify_all(), in.benchBell.notify_all(), in.handBell.notify_all(), in.clerkBell.notify_all();
-	for (std::thread* t : {&in.walker, &in.benchThread, &in.hand[0], &in.hand[1], &in.clerk})
+	if (in.clerk.joinable()) in.clerk.join();  // one writes at a time
+	if (in.opened && in.dirty) in.dirty = !write(in.home, *in.snapshot());  // before anything is waited for: the cues and the grids of the hand
+	for (std::thread* t : {&in.walker, &in.benchThread, &in.hand[0], &in.hand[1]})
 		if (t->joinable()) t->join();
 	in.closing = true;  // what was found and not taken is not lost, but nobody waits for a piece any more
 	for (auto& f : in.found) f(in);

@@ -10,7 +10,7 @@ Everything in this guide can be done with the mouse and the keyboard, with no co
 | --- | --- |
 | Top | PLAY, tempo (drag it, turn the wheel over it, or TAP), CLICK, the session menu, ARRANGEMENT, SÈVE, LINKS, MACHINE / WHOLE RACK, ● REC, FEEDBACK, the sound card, the CPU |
 | Left | One card per machine: click = show it; M = mute, S = solo; the dot = record this machine apart; right click = everything else. At the bottom, **+ Add a machine** |
-| Middle | The panel of the machine shown. The bar above it is the same for all: its help, its sound, GEN, MUTATE, UNDO, the pages of its tab, CLOSE UP |
+| Middle | The panel of the machine shown, with its GEN, MUTATE and UNDO. Above it, **ALL SCENES** alone: lit, a sound setting you turn changes in every filled scene |
 | Bottom | MIXER, NOTES, SOUNDS, XL AND MACROS, MIDI, RECORDING, SETTINGS, KEYBOARD |
 | Last line | What Sylve has just done, or why it did not |
 
@@ -18,7 +18,7 @@ No sound? SETTINGS, first line: choose the sound card. Nothing has to be wired. 
 
 ## The help of each machine
 
-Click **?** above the panel, or press H. It says what the machine is for, how to begin, and gives examples: **Try it** plays one at once, in an empty scene, and **Put back what I had** takes it away. Rest the mouse on a word in bold: the button it speaks of lights up; click the word and its tab opens.
+Press H, or right-click the machine's name in the list, to the left. It says what the machine is for, how to begin, and gives examples: **Try it** plays one at once, in an empty scene, and **Put back what I had** takes it away. Rest the mouse on a word in bold: the button it speaks of lights up; click the word and its tab opens.
 
 ## The steps
 
@@ -31,6 +31,8 @@ The grids of FORÊT, RACINE, SPORE, CANOPÉE, CHANT and ROSÉE answer to the sam
 | Alt + click | This step becomes the last one: the length of the loop |
 | Wheel | FORÊT: louder, softer. The others: one note of the scale up or down (Shift + wheel: an octave) |
 | Right click | Everything about this step: velocity, accent, probability, repeats, timing, settings of its own |
+
+**A knob for one step only.** Right click on the step, **Settings of this step only**, then turn the knobs: only this step changes. A coloured band over the knobs says which step it is; click it when you are done. Right click on a knob meanwhile = as the other steps again.
 
 You cannot play out of key by accident: the wheel only stops on the notes of the scale.
 

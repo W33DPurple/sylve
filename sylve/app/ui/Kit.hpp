@@ -28,6 +28,12 @@ inline float textW(NVGcontext* vg, const std::string& s, float size, bool bold =
 	nvgFontSize(vg, size);
 	return nvgTextBounds(vg, 0, 0, s.c_str(), nullptr, nullptr);
 }
+/// Called after OpaqueWidget::onButton: the button is this page's, no child took it. Rack's OpaqueWidget keeps the left
+/// one only, and a page that waits to be the target never had its right clicks.
+inline bool mine(widget::Widget* w, const widget::Widget::ButtonEvent& e) {
+	if (!e.isConsumed()) e.consume(w);
+	return e.getTarget() == w;
+}
 /// `maxW` > 0: cut with an ellipsis.
 inline void text(NVGcontext* vg, float x, float y, std::string s, float size, NVGcolor c, int align = NVG_ALIGN_LEFT, bool bold = false, float maxW = 0.f) {
 	if (maxW > 0.f && textW(vg, s, size, bold) > maxW) {

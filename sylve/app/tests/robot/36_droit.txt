@@ -1,0 +1,53 @@
+# The right button in every page that has a menu on it (28/12: none of them had ever opened).
+# The sounds: python platines.py build/tmp/dj/sons (nord.wav)
+accueil 0
+bulle 0
+lecture 1
+mesures 5
+lecture 0
+dire the song: the name of a machine, a clip, the ruler
+vue arr
+attendre 300
+clic 290 245 d
+attendre 200
+capture ../robot/36_droit/piste.png
+touche echap
+clic 450 245 d
+attendre 200
+capture ../robot/36_droit/bloc.png
+touche echap
+dire SEVE: a source
+vue seve
+attendre 300
+clic 310 145 d
+attendre 200
+capture ../robot/36_droit/seve.png
+touche echap
+dire LINKS: a source
+vue liens
+attendre 300
+clic "LFO 1" d
+attendre 200
+capture ../robot/36_droit/liens.png
+touche echap
+vue machine
+dire the tempo, typed
+clic 236 28 d
+attendre 200
+capture ../robot/36_droit/tempo.png
+touche echap
+dire the decks: a cue, its menu
+ajouter Confluence
+choisir Confluence
+attendre 300
+disque ../../build/tmp/dj/sons/nord.wav 1
+attendre 500
+clic "CUE 3 A"
+attendre 200
+attendu platines cues00100000
+clic "CUE 3 A" d
+attendre 200
+capture ../robot/36_droit/cue.png
+clic "Take it away"
+attendre 300
+attendu platines cues00000000

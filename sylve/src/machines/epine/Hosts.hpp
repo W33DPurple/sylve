@@ -125,11 +125,67 @@ inline const HostDef& hostDef(int f) {
 }
 inline bool hosted(int f) { return f >= F_HOSTED && f < F_HANDS; }
 
+/// (lot 16) What each knob does in ÉPINE's own families ("-": nothing there), read in the voice
+/// (Sounds.hpp). nullptr: the knob's own name says it.
+inline const char* ownKnobName(int f, int k) {
+	switch (f) {
+		case F_ZAP: return k == K_SHAPE ? "Wave" : k == K_RATE ? "-" : k == K_FM ? "Grit" : k == K_NOISE ? "Click" : nullptr;
+		case F_LASER: return k == K_SHAPE ? "Wave" : k == K_RATE ? "-" : k == K_FM ? "Metal" : nullptr;
+		case F_ACID: return k == K_SWEEP ? "Slide" : k == K_SHAPE ? "Wave" : k == K_RATE ? "Wobble" : k == K_CURVE ? "WobDepth" : k == K_FM || k == K_NOISE ? "-" : nullptr;
+		case F_BUBBLE: return k == K_SWEEP ? "Leap" : k == K_SHAPE ? "Body" : k == K_RATE ? "Bubbles" : k == K_RESO || k == K_FM || k == K_NOISE ? "-" : nullptr;
+		case F_DROP: return k == K_SWEEP ? "Leap" : k == K_SHAPE ? "Body" : k == K_RATE ? "2nd Drip" : k == K_CURVE ? "Speed" : k == K_FM || k == K_NOISE ? "-" : nullptr;
+		case F_RISE: case F_FALL: return k == K_SHAPE ? "Wave" : k == K_RATE || k == K_FM ? "-" : nullptr;
+		case F_IMPACT: return k == K_SHAPE ? "Metal" : k == K_NOISE ? "Crack" : k == K_CURVE ? "Speed" : k == K_RATE || k == K_RESO || k == K_FM ? "-" : nullptr;
+		case F_TAPE: return k == K_SWEEP ? "Stop" : k == K_SHAPE ? "Chord" : k == K_RATE || k == K_FM || k == K_NOISE ? "-" : nullptr;
+		case F_ALIEN: return k == K_SHAPE ? "Throat" : k == K_RATE ? "Babble" : k == K_FM ? "Robot" : k == K_NOISE ? "Breath" : k == K_CURVE ? "-" : nullptr;
+		case F_SIREN: return k == K_SWEEP ? "Depth" : k == K_SHAPE ? "Timbre" : k == K_CURVE ? "Wave" : k == K_FM || k == K_NOISE ? "-" : nullptr;
+		case F_GLITCH: return k == K_SWEEP ? "Steps" : k == K_RATE ? "Pieces" : k == K_SHAPE || k == K_CURVE || k == K_FM ? "-" : nullptr;
+		case F_VOX: return k == K_SWEEP ? "Morph" : k == K_SHAPE ? "Vowel" : k == K_RATE ? "Chop" : k == K_NOISE ? "Breath" : k == K_CURVE || k == K_FM ? "-" : nullptr;
+		case F_CLAPS: return k == K_CURVE ? "Attack" : k == K_FM || k == K_NOISE ? "-" : nullptr;
+		case F_CONGA: return k == K_RATE || k == K_RESO || k == K_FM || k == K_NOISE ? "-" : nullptr;
+		case F_CLAVE: return k == K_FM ? "Bright" : k == K_RATE || k == K_NOISE ? "-" : nullptr;
+		case F_STAB: case F_CYMBAL: return k == K_RATE || k == K_FM || k == K_NOISE ? "-" : nullptr;
+		case F_BRUSH: return k == K_FM || k == K_NOISE ? "-" : nullptr;
+		case F_VINYL: return k == K_RATE ? "Density" : k == K_NOISE ? "Hiss" : k == K_FM ? "-" : nullptr;
+		default: return nullptr;
+	}
+}
+/// (lot 16) A knob whose places have names in family `f` (a vowel, a chord, a kind of hit): that of `v`, else nullptr.
+inline const char* knobPlaceName(int f, int k, float v) {
+	const int quarter = v < 0.f ? 0 : (v >= 1.f ? 3 : static_cast<int>(v * 4.f));
+	if (k == K_SHAPE) {
+		static const char* const kKinds[F_COUNT - F_HANDS][4] = {
+			{"CLAP", "SNAP", "SHAKER", "TAMBOUR"}, {"CONGA", "BONGO", "TIMBALE", "CAJON"}, {"CLAVE", "BLOCK", "COWBELL", "AGOGO"}, {"BRASS", "ORCH HIT", "STRINGS", "HOUSE"},
+			{"SWEEP", "TAP", "RIMSHOT", "XSTICK"}, {"RIDE", "CRASH", "REVERSE", "TRIANGLE"}, {"CRACKLE", "SCRATCH", "SPINBACK", "78 RPM"}};
+		if (handFamily(f))
+			return kKinds[f - F_HANDS][quarter];
+		switch (f) {
+			case F_ACID: return v < 0.5f ? "SAW" : "SQUARE";
+			case F_RISE: return v > 0.75f ? "SHEPARD" : nullptr;
+			case F_FALL: return v > 0.75f ? "WHOOSH" : nullptr;
+			case F_TAPE: return v < 0.33f ? "OCTAVE" : v < 0.66f ? "FIFTH" : "MINOR";
+			case F_VOX: {
+				static const char* const kV[9] = {"A", "A-E", "E", "E-I", "I", "I-O", "O", "O-U", "U"};
+				return kV[v < 0.f ? 0 : (v > 1.f ? 8 : static_cast<int>(8.f * v + 0.5f))];
+			}
+			default: return nullptr;
+		}
+	}
+	if (f == F_SAMPLE && k == K_RATE)  // sliceBeats (Sampler.hpp)
+		return v < 0.2f ? "OFF" : v < 0.4f ? "1/4" : v < 0.6f ? "1/8" : v < 0.8f ? "1/16" : "1/32";
+	if (f == F_SAMPLE && k == K_CURVE)
+		return v < -0.1f ? "REVERSE" : "off";
+	if (k == K_CURVE && f == F_SIREN)
+		return v < -0.33f ? "RAMP DN" : v > 0.33f ? "RAMP UP" : "TRIANGLE";
+	return nullptr;
+}
 /// The names of SON 2/3's knobs (SHAPE RATE CURVE RESO FM NOISE CRUSH) on a
 /// host: what each moves there. nullptr = the knob's own name.
 inline const char* hostKnobName(int f, int k) {
 	if (handFamily(f) && k == K_SHAPE)  // (lot2012 epine2) SHAPE picks the kind (clap, snap, shaker...)
 		return "Kind";
+	if (const char* own = ownKnobName(f, k))
+		return own;
 	switch (hostDef(f).host) {
 		case H_BODY:
 			switch (k) {

@@ -46,6 +46,9 @@
 #include "Hosts.hpp"  // (lot 0412) the engines of the house as sources
 #include "Sampler.hpp"  // (lot 0412) the takes of the other machines
 #include "Params.hpp"
+#include "Drive.hpp"  // (lot 16) DRIVE without its aliases
+#include "Halls.hpp"  // (lot 16) the other spaces
+#include "Trace.hpp"  // (lot 16) what the panel shows of each pad
 
 #include <memory>
 
@@ -164,6 +167,11 @@ inline Resolved resolve(const Sound& s, const float* g, float vel, float press, 
 	return r;
 }
 
+/// How fast a SAMPLE pad goes through its take (1: at its own speed); `f0`: its pitch, resolve()'s.
+inline double sampleSpeed(const Sound& s, float f0) {
+	return s.k[K_STRETCH] != 0.f || s.k[K_FORM] != 0.f ? std::exp2(-static_cast<double>(s.k[K_STRETCH])) : static_cast<double>(f0 / kFamBase[F_SAMPLE]);
+}
+
 /// sine (0) -> triangle (1/3) -> saw (2/3) -> square (1), band-limited where it matters.
 inline float morphWave(float ph, float dt, float shape) {
 	if (shape < 0.333f) {
@@ -194,9 +202,6 @@ inline float pulseWave(float ph, float dt, float width) {
 /// p^e with e from CURVE (-1 fast start .. +1 slow start).
 inline float curved(float p, float curve) { return std::pow(c01(p), std::exp2(curve * 2.f)); }
 inline float wrap01(float x) { return x - std::floor(x); }
-
-/// The vowels of VOX and ALIEN: F1, F2, F3 (Hz), A E I O U.
-constexpr float kVowel[5][3] = {{800.f, 1150.f, 2900.f}, {400.f, 2000.f, 2600.f}, {300.f, 2300.f, 3000.f}, {450.f, 800.f, 2830.f}, {325.f, 700.f, 2530.f}};
 
 constexpr int kHaas = 2048;  // the far side's delay line (SPREAD), up to ~10 ms at 192 kHz
 
@@ -252,18 +257,203 @@ struct Voice {
 	const Sampler* smp = nullptr;
 	SamplePlan plan;
 	double spos = 0.0;
+	// (lot 16) A file of the disk; its time and its mouth apart from its pitch.
+	const FileTake* taken = nullptr;  // the one struck: only compared, never followed (it may be gone)
+	bool elastic = false;             // STRETCH or FORMANT moved: read by grains of its own periods
+	double headStep = 1.0, formStep = 1.0;
+	elastic::Reader reader;
 	float side = 0.f;              // a stereo engine's side (L - R) / 2, this sample
 
 	// (lot2012 filtres3) The pad's filter MODEL after its sound (Sound::model).
 	core::OwnFilter own;
+	// (lot 16) Its lines, its movers, its effect. All of it asleep while their depths are 0: the
+	// sound of before, to the sample.
+	PadFx fx;
+	float fxMix = 0.f, mixStep = 0.f;  // heard: slid to what the knob and the movers ask, as the level is
+	float panNow = 0.f, panStep = 0.f;  // what the movers add to PAN, slid too
+	bool tailed = false;          // struck over the tail of its own effect: that one goes on
+	float fed = 0.f;              // the last sample the effect was given
+	float inClick = 0.f;          // the old sound fading out before the effect (`click`: after)
+	CleanDrive cleaner;
+	Halve halve;                  // the wave of a pad made since, at twice the rate
+	float fmWas = 0.f;
+	int edge = 144;               // the last 3 ms
+	MoverRun run[kMovers];
+	bool rings = false;           // the sound is over, its effect still has something to say
+	int ringLeft = 0;             // for eight seconds at most, the last two fading out
+	float ringGain = 1.f;
+	bool glide = false;           // the pitch slides between two control points (a line, a mover)
+	float hzStep = 0.f, bend = 1.f;  // bend: what the lines add to the notes BUBBLE and GLITCH drew
+	double drawBeat = 0.0;        // beats since the strike, for a line on the tempo
+	int drawN = 0;                // `n` then
+	float drawnLevel = -1.f;      // smoothed, a line's level (-1: just struck)
+	float moveLevel = -1.f;
+	/// What the lines and the movers add at a control point.
+	struct Moves {
+		bool on = false;
+		float semis = 0.f, tone = 0.f, level = 1.f, pan = 0.f, shape = 0.f, reso = 0.f, fm = 0.f, noise = 0.f, crush = 0.f, fxa = 0.f, fxb = 0.f, fxmix = 0.f;
+	} mv;
+	/// Samples until its end, as far as one knows: what the panel draws along.
+	int bodySamples() const {
+		if (snd.fam != F_SAMPLE || !(plan.to > plan.from + 1.0))
+			return total;
+		const double step = elastic ? headStep : static_cast<double>(hz / kFamBase[F_SAMPLE]) * takeRate * dt;
+		return static_cast<int>(std::fmin(static_cast<double>(total), (plan.to - plan.from) / std::fmax(1e-3, step)));
+	}
+	double takeRate = 48000.0;        // the file's or the takes'
+	/// STRETCH and FORMANT at a control point.
+	void elasticControl() {
+		if (!elastic && (snd.k[K_STRETCH] != 0.f || snd.k[K_FORM] != 0.f)) {
+			elastic = true;
+			reader.reset(hash32(snd.seed ^ order));
+		}
+		if (elastic) {
+			headStep = takeRate * dt * std::exp2(-static_cast<double>(snd.k[K_STRETCH]));
+			formStep = takeRate * dt * std::exp2(static_cast<double>(snd.k[K_FORM]) / 12.0);
+		}
+	}
+	/// One sample of the take, volts. False: it is over, or there is none.
+	bool sampleRead(float& tl, float& tr) {
+		tl = tr = 0.f;
+		if (!smp || !(plan.to > plan.from + 1.0))
+			return false;
+		const FileTake* f = nullptr;
+		if (snd.slot >= kSmpSlots && ((f = smp->file(snd.slot)) == nullptr || f != taken))
+			return false;  // its file went away
+		const double speed = static_cast<double>(hz / kFamBase[F_SAMPLE]) * takeRate * dt;
+		double step = speed;
+		if (elastic) {
+			static const pitchmap::Map none;
+			step = headStep;
+			if (f)
+				reader.sample(*f, f->map, plan.from, plan.to, spos, speed, formStep, 2.0, 0.f, true, tl, tr);
+			else {
+				const pitchmap::Map* m = smp->files ? smp->files->takeMap(snd.slot, smp->slot[snd.slot].stamp) : nullptr;
+				reader.sample(TakeView{smp, snd.slot, smp->slot[snd.slot].len, takeRate}, m ? *m : none, plan.from, plan.to, spos, speed, formStep, 2.0, 0.f, true, tl, tr);
+			}
+			const float v = f ? f->volt : kSmpVolt;
+			tl *= v;
+			tr *= v;
+		}
+		else if (f) {
+			f->read(spos, tl, tr);
+			tl *= f->volt;
+			tr *= f->volt;
+		}
+		else
+			smp->frame(snd.slot, spos, tl, tr);
+		spos += plan.reverse ? -step : step;
+		const double left = plan.reverse ? spos - plan.from : plan.to - spos;
+		const float edge = static_cast<float>(left / (0.003 * sr));  // 3 ms to the end of the slice
+		if (edge < 1.f) {
+			tl *= edge > 0.f ? edge : 0.f;
+			tr *= edge > 0.f ? edge : 0.f;
+		}
+		return edge > 0.f;
+	}
+	/// The note it plays now, Hz; 0: none to show (a noise, a take).
+	float heardHz() const {
+		if (snd.fam == F_SAMPLE || rings)
+			return 0.f;
+		return snd.fam == F_BUBBLE || snd.fam == F_GLITCH ? evHz : hz;
+	}
+	bool moving() const {
+		for (int i = K_DPITCH; i <= K_MOVE2; i++)
+			if (snd.k[i] != 0.f)
+				return true;
+		return false;
+	}
+	/// How far in the sound: LENGTH, or the take where it ends sooner.
+	float progress() const {
+		float p = static_cast<float>(n) / static_cast<float>(total);
+		if (snd.fam == F_SAMPLE && plan.to > plan.from + 1.0) {
+			const double w = plan.to - plan.from;
+			p = std::fmax(p, static_cast<float>((plan.reverse ? plan.to - spos : spos - plan.from) / w));
+		}
+		return c01(p);
+	}
+	float drawnAt(int which, float p) const {
+		const Drawn& d = snd.draw[which];
+		if (d.cycle == 0)
+			return d.at(p);
+		const double turn = drawBeat / static_cast<double>(kDrawBeats[d.cycle]);
+		return d.at(static_cast<float>(turn - std::floor(turn)));
+	}
+	void moves(float p) {
+		mv = Moves();
+		if (!moving())
+			return;
+		mv.on = true;
+		if (snd.k[K_DPITCH] != 0.f)
+			mv.semis = snd.k[K_DPITCH] * drawnAt(DR_PITCH, p);
+		if (snd.k[K_DTONE] != 0.f)
+			mv.tone = snd.k[K_DTONE] * drawnAt(DR_TONE, p);
+		const float step = kControl * dt;
+		for (int i = 0; i < kMovers; i++) {
+			const float depth = snd.k[K_MOVE1 + i];
+			if (depth == 0.f)
+				continue;
+			const Mover& m = snd.move[i];
+			const float v = run[i].next(m, p, step, bpmNow), d = depth * v;
+			switch (m.to) {
+				case MT_PITCH: mv.semis += 24.f * d * std::fabs(depth); break;  // fine near 0: a vibrato, then two octaves
+				case MT_TONE: mv.tone += 0.6f * d; break;
+				case MT_LEVEL: mv.level *= 1.f - std::fabs(depth) * (0.5f - (depth < 0.f ? -0.5f : 0.5f) * v); break;
+				case MT_PAN: mv.pan += d; break;
+				case MT_SHAPE: mv.shape += 0.5f * d; break;
+				case MT_RESO: mv.reso += 0.5f * d; break;
+				case MT_FM: mv.fm += 0.5f * d; break;
+				case MT_NOISE: mv.noise += 0.5f * d; break;
+				case MT_CRUSH: mv.crush += 0.5f * d; break;
+				case MT_FXA: mv.fxa += 0.5f * d; break;
+				case MT_FXB: mv.fxb += 0.5f * d; break;
+				case MT_FXMIX: mv.fxmix += 0.5f * d; break;
+				default: break;
+			}
+		}
+		r.tone = c01(r.tone + mv.tone);
+		r.shape = c01(r.shape + mv.shape);
+		r.reso = c01(r.reso + mv.reso);
+		r.fm = c01(r.fm + mv.fm);
+		r.noise = c01(r.noise + mv.noise);
+		r.crush = c01(r.crush + mv.crush);
+	}
+	/// `now` on its way to `to`, `step` a sample until the next control point: what a mover does
+	/// to PAN and to FX MIX does not jump. `once`: there at once (a sound that starts).
+	static void slide(float& now, float& step, float to, bool once) {
+		if (once)
+			now = to;
+		const float d = to - now;
+		step = (std::fabs(d) < 1e-4f ? d : 0.4f * d) / kControl;
+	}
+	void slideOn() {
+		fxMix += mixStep;
+		panNow += panStep;
+	}
+	/// The family's level `e` under the line drawn (which takes its place) and the movers;
+	/// `inside`: what the family does inside a sound (syllables, chops), kept.
+	float movedLevel(float e, float inside, float p) {
+		const float amount = c01(snd.k[K_DLEVEL]);
+		if (amount > 0.f) {
+			const float to = c01(drawnAt(DR_LEVEL, p));
+			drawnLevel = drawnLevel < 0.f ? to : drawnLevel + (to - drawnLevel) * 0.4f;
+			const float end = std::fmin(1.f, static_cast<float>(total - n) * dt / 0.003f);
+			e += (drawnLevel * inside * end - e) * amount;
+		}
+		moveLevel = moveLevel < 0.f ? mv.level : moveLevel + (mv.level - moveLevel) * 0.4f;
+		return e * moveLevel;
+	}
 	/// The voice (units of 5 V) onto the volts FILTER+'s cells are made for, and back.
 	static constexpr float kOwnIn = 5.f, kOwnOut = 1.f / 5.f;
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;
 		dt = 1.f / sr;
+		edge = static_cast<int>(0.003f * sr) + 1;
+		CleanDrive::tables();  // built here, not at the first DRIVE
 		dc.set(sr);
 		dcSide.set(sr);
 		own.setSampleRate(sr);  // (lot2012 filtres3)
+		fx.setSampleRate(sr);
 	}
 	/// (lot2012 filtres3) The model on the pad's sound: TONE = its cutoff (60 Hz at
 	/// 0, 2.2 kHz at 0.6, 23.5 kHz at 1), RESO its resonance. ORIG: nothing.
@@ -277,11 +467,32 @@ struct Voice {
 	}
 	/// The strike: `g` the machine's controls.
 	void strike(int padIndex, const Sound& s, float velocity, const float* g, uint32_t ord) {
-		click = active ? last : 0.f;
 		// The same pad struck again: what the far side has still to say stays in its line.
 		const bool line = active && pad == padIndex && haasRight == ((hash32(s.seed) & 1u) != 0);
 		lineLeft = line ? farDelay() : 0;
+		// (lot 16) The effect starts with the sound; the pad struck again keeps its tail: the old sound
+		// then fades out before the effect (what it says after is already in the tail).
+		const int kind = s.k[K_FXMIX] > 0.f || movesFx(s) ? static_cast<int>(s.fx) : static_cast<int>(PX_OFF);
+		tailed = line && !choking && over == 0 && kind != PX_OFF && kind == fx.kind && kind != PX_STUTTER;
+		if (!tailed) {
+			click = active ? last : 0.f;
+			fed = 0.f;
+		}
+		inClick = fed;
+		fx.strike(kind, tailed);
+		if (tailed && ringGain < 1.f)
+			fx.soften(ringGain);
+		ringGain = 1.f;
 		over = 0;
+		rings = false;
+		cleaner.reset();
+		halve.reset();
+		fmWas = 0.f;
+		drawBeat = 0.0;
+		drawN = 0;
+		drawnLevel = moveLevel = -1.f;
+		for (int i = 0; i < kMovers; i++)
+			run[i].strike(s.move[i], hash32(s.seed ^ (ord * 0x9E3779B9u) ^ static_cast<uint32_t>(i * 7919)));
 		active = true;
 		pad = padIndex;
 		layer = 0;
@@ -320,7 +531,8 @@ struct Voice {
 		crushLeft = 0;
 		choke = 1.f;
 		choking = false;
-		panPh = unit01(hash32(s.seed * 7u + 3u));
+		if (!tailed)
+			panPh = unit01(hash32(s.seed * 7u + 3u));
 		haasRight = (hash32(s.seed) & 1u) != 0;
 		if (!line) {
 			for (float& h : haas)
@@ -334,11 +546,20 @@ struct Voice {
 		own.reset();
 		own.model = snd.model < core::kOwnFilters ? snd.model : 0;
 		if (snd.fam == F_SAMPLE && smp) {
-			int sl = snd.slot < kSmpSlots ? snd.slot : 0;
-			plan = samplePlan(smp->slot[sl], c01(snd.k[K_SHAPE]), c01(snd.k[K_RATE]), snd.k[K_CURVE], bpmNow, smp->sr);
+			taken = smp->file(snd.slot);
+			SampleSlot of;  // (lot 16) a file, one that is not read yet: silent
+			if (snd.slot < kSmpSlots)
+				of = smp->slot[snd.slot];
+			else if (taken)
+				of.len = taken->frames, of.head = taken->head;
+			takeRate = taken ? taken->rate : smp->sr;
+			elastic = false;
+			plan = samplePlan(of, c01(snd.k[K_SHAPE]), c01(snd.k[K_RATE]), snd.k[K_CURVE], bpmNow, static_cast<float>(takeRate));
+			if (taken && plan.reverse && sliceBeats(c01(snd.k[K_RATE])) <= 0.f && c01(snd.k[K_LENGTH]) < 0.999f)  // (lot 16) a file: START and LENGTH say which piece, turned round
+				plan.to = std::fmin(plan.to, plan.from + r.len * takeRate * sampleSpeed(snd, r.f0));
 			spos = plan.reverse ? plan.to - 1.0 : plan.from;
 			if (c01(snd.k[K_LENGTH]) >= 0.999f) {  // (lot2012 epine2) LENGTH 100 %: the whole take (up to 8 s, slower if pitched down)
-				r.len = 4.f * kSmpMaxSec;
+				r.len = snd.slot < kSmpSlots && snd.k[K_STRETCH] <= 0.f ? 4.f * kSmpMaxSec : 16.f * kFileMaxSec;  // (lot 16) a file, a take stretched: longer
 				total = static_cast<int>(r.len * sr) + 1;
 			}
 		}
@@ -369,6 +590,21 @@ struct Voice {
 		hin.gate = p < hostDef(snd.fam).gate;
 	}
 	void cut5ms() { choking = true; }
+	static bool movesFx(const Sound& s) {
+		for (int i = 0; i < kMovers; i++)
+			if (s.k[K_MOVE1 + i] != 0.f && s.move[i].to == MT_FXMIX)
+				return true;
+		return false;
+	}
+	/// (lot 16) At the control points: the effect's settings.
+	void fxControl(bool once) {
+		const float want = c01(snd.k[K_FXMIX] + mv.fxmix);
+		const bool leaves = fx.kind == snd.fx && fxMix > 1e-3f;  // MIX at 0: it is let go once it is not heard
+		const int kind = snd.fx < PX_COUNT && (want > 0.f || leaves || movesFx(snd)) ? static_cast<int>(snd.fx) : static_cast<int>(PX_OFF);
+		if (kind != PX_OFF || fx.kind != PX_OFF)
+			fx.control(kind, c01(snd.k[K_FXA] + mv.fxa), c01(snd.k[K_FXB] + mv.fxb), r.f0, bpmNow);
+		slide(fxMix, mixStep, want, once || kind == PX_OFF);
+	}
 	/// Every kControl samples: the knobs again (the pressure, the machine's
 	/// offsets move a sounding pad), the pitch, the filters, the level.
 	void control(const float* g) {
@@ -382,6 +618,21 @@ struct Voice {
 		float p = static_cast<float>(n) / static_cast<float>(total);
 		float t = static_cast<float>(n) * dt;
 		float e = 0.f;
+		// (lot 16) The lines and the movers.
+		drawBeat += static_cast<double>(n - drawN) / static_cast<double>(sr) * static_cast<double>(bpmNow > 1.f ? bpmNow : 120.f) / 60.0;
+		drawN = n;
+		const float pm = moving() ? progress() : p, hzWas = hz;
+		moves(pm);
+		const bool once = n == 0 && !tailed;
+		slide(panNow, panStep, mv.pan, once);
+		bend = 1.f;
+		if (mv.semis != 0.f) {
+			bend = std::exp2(clampf(mv.semis, -72.f, 72.f) / 12.f);
+			if (snd.fam != F_BUBBLE && snd.fam != F_GLITCH)
+				r.f0 *= bend;
+		}
+		fxControl(once);
+		float inside = 1.f;  // the syllables, the chops: a drawn level keeps them
 		const float sw = r.sweep, asw = std::fabs(sw);
 		switch (snd.fam) {
 			case F_ZAP: {
@@ -417,7 +668,7 @@ struct Voice {
 				break;
 			}
 			case F_BUBBLE: {
-				hz = evHz;
+				hz = evHz * bend;
 				a.set(1500.f + 9000.f * r.tone, 0.7f, sr);
 				e = std::sqrt(std::fmax(0.f, 1.f - p));
 				break;
@@ -479,6 +730,7 @@ struct Voice {
 				f1.set(fA, q, sr);
 				f2.set(fB, q, sr);
 				e = (p > 0.9f ? (1.f - p) / 0.1f : 1.f) * syll;
+				inside = syll;
 				break;
 			}
 			case F_SIREN: {
@@ -498,7 +750,7 @@ struct Voice {
 				break;
 			}
 			case F_GLITCH: {
-				hz = evHz;
+				hz = evHz * bend;
 				a.set(evKind == 1 ? 1200.f + 6000.f * r.tone : 300.f + 12000.f * r.tone, 0.7f + 4.f * r.reso, sr);
 				e = std::pow(1.f - p, 0.3f);
 				break;
@@ -522,6 +774,7 @@ struct Voice {
 					chopEnv = (tc < 0.003f ? tc / 0.003f : std::exp(-(tc - 0.003f) * 6.f / per));
 				}
 				e = (t < 0.005f ? t / 0.005f : 1.f) * (p > 0.8f ? (1.f - p) / 0.2f : 1.f) * chopEnv;
+				inside = chopEnv;
 				break;
 			}
 			case F_CLAPS:  // (lot2012 epine2) the seven after SAMPLE: ÉPINE's own voices
@@ -544,6 +797,7 @@ struct Voice {
 					default: e = at * (p > 0.85f ? (1.f - p) / 0.15f : 1.f); break;
 				}
 				if (snd.fam == F_SAMPLE) {  // its filter, left and right
+					elasticControl();  // (lot 16)
 					float cutHz = 80.f * std::exp2(8.f * r.tone);
 					a.set(cutHz, 0.7f + 4.f * r.reso, sr);
 					b.set(cutHz, 0.7f + 4.f * r.reso, sr);
@@ -557,8 +811,15 @@ struct Voice {
 				break;
 			}
 		}
+		if (mv.on)  // (lot 16)
+			e = movedLevel(e, inside, pm);
 		if (!(e >= 0.f))
 			e = 0.f;
+		glide = (mv.on || snd.clean) && n > 0;
+		if (glide) {  // slid over the eight samples: a fast line does not step
+			hzStep = (hz - hzWas) / kControl;
+			hz = hzWas;
+		}
 		env0 = env1;
 		env1 = e;
 		envStep = (env1 - env0) / kControl;
@@ -859,6 +1120,54 @@ struct Voice {
 		return std::isfinite(y) ? y : 0.f;
 	}
 
+	/// (lot 16) The wave of ÉPINE's own families at twice the rate, for the pads made since: the edges of
+	/// a siren or a laser up there, the ring of the robot, folded back as a second sound going up.
+	float cleanWave(float hzDt) {
+		const float d = 0.5f * hzDt;
+		float two[2];
+		for (float& w : two) {
+			ph[0] = wrap01(ph[0] + d);
+			switch (snd.fam) {
+				case F_ZAP: {
+					static constexpr float kRatio[5] = {1.f, 1.5f, 2.f, 3.01f, 0.5f};
+					float m = 0.f;
+					if (r.fm > 0.001f) {
+						fmPh = wrap01(fmPh + d * kRatio[snd.seed % 5u]);
+						m = 0.159f * r.fm * 5.f * env * orage::fastSin01(fmPh);
+					}
+					const float step = std::fabs(d + m - fmWas);  // how fast it goes with its FM: what the edges need
+					fmWas = m;
+					w = morphWave(wrap01(ph[0] + m), clampf(step, 1e-5f, 0.45f), r.shape);
+					break;
+				}
+				case F_LASER:
+					w = morphWave(ph[0], d, 0.5f + 0.5f * r.shape);
+					if (r.fm > 0.001f) {
+						fmPh = wrap01(fmPh + d * 1.414f);
+						w *= (1.f - r.fm) + r.fm * 1.6f * orage::fastSin01(fmPh);
+					}
+					break;
+				case F_ACID:
+					w = r.shape < 0.5f ? 2.f * ph[0] - 1.f - orage::polyBlep(ph[0], d) : pulseWave(ph[0], d, 0.5f);
+					w = std::tanh(w * (1.f + 3.f * r.drive));
+					break;
+				case F_ALIEN:
+					w = pulseWave(ph[0], d, 0.1f + 0.4f * r.shape);
+					if (r.fm > 0.001f) {
+						fmPh = wrap01(fmPh + d * 2.f);
+						w *= (1.f - r.fm) + r.fm * 1.5f * orage::fastSin01(fmPh);
+					}
+					break;
+				case F_SIREN: w = morphWave(ph[0], d, 0.66f + 0.34f * (1.f - r.shape)); break;
+				case F_RISE: case F_FALL:
+					ph[1] = wrap01(ph[1] + d * 1.006f);
+					w = 0.6f * (morphWave(ph[0], d, 0.4f + 0.6f * r.shape) + morphWave(ph[1], d, 0.4f + 0.6f * r.shape));
+					break;
+				default: w = 2.f * ph[0] - 1.f - orage::polyBlep(ph[0], d); break;  // VOX
+			}
+		}
+		return halve.next(two[0], two[1]);
+	}
 	/// One sample: adds the voice to `l`, `r` (volts) and its send to `sl`, `sr2`.
 	void process(const float* g, float& l, float& rr, float& sl, float& sr2) {
 		if (!active)
@@ -873,10 +1182,18 @@ struct Voice {
 		if (wait > 0) {  // (lot 0412) layer B waits its delay
 			if (!choking)
 				wait--;
+			if (tailed && (inClick != 0.f || fx.ringing())) {  // (lot 16) the tail of its effect does not wait
+				tailOnly(1.f, l, rr, sl, sr2);
+				if (lineLeft > 0)
+					lineLeft--;
+				if (choke <= 0.f)
+					active = false;
+				return;
+			}
 			if (click != 0.f || lineLeft > 0) {  // the B of before fades out now, not at the end of the wait
 				last = click;
 				place(click, 0.f, l, rr, sl, sr2);
-				clickFade();
+				clickFade(click);
 				if (lineLeft > 0)
 					lineLeft--;
 			}
@@ -887,35 +1204,49 @@ struct Voice {
 			}
 			return;
 		}
+		if (rings) {  // (lot 16) the sound is over: its effect's tail
+			ringOn(g, l, rr, sl, sr2);
+			return;
+		}
 		if (ctl <= 0) {
 			ctl = kControl;
 			control(g);
 		}
 		ctl--;
 		env += envStep;
+		slideOn();
+		if (glide)
+			hz += hzStep;
 		float t = static_cast<float>(n) * dt;
 		float y = 0.f;
 		const float hzDt = clampf(hz * dt, 0.f, 0.45f);
 		switch (snd.fam) {
 			case F_ZAP: {
-				ph[0] = wrap01(ph[0] + hzDt);
-				float m = 0.f;
-				if (r.fm > 0.001f) {
+				float m = 0.f, w = 0.f;
+				if (snd.clean)
+					w = cleanWave(hzDt);
+				else
+					ph[0] = wrap01(ph[0] + hzDt);
+				if (r.fm > 0.001f && !snd.clean) {
 					static const float kRatio[5] = {1.f, 1.5f, 2.f, 3.01f, 0.5f};
 					float ratio = kRatio[snd.seed % 5u];
 					fmPh = wrap01(fmPh + hzDt * ratio);
 					m = r.fm * 5.f * env * orage::fastSin01(fmPh);
 				}
-				float w = morphWave(wrap01(ph[0] + 0.159f * m), hzDt, r.shape);
+				if (!snd.clean)
+					w = morphWave(wrap01(ph[0] + 0.159f * m), hzDt, r.shape);
 				float nz = noise.white() * (r.noise * (0.25f * env + std::exp(-t / 0.002f)));
 				a.process(w + nz);
 				y = a.lp;
 				break;
 			}
 			case F_LASER: {
-				ph[0] = wrap01(ph[0] + hzDt);
-				float w = morphWave(ph[0], hzDt, 0.5f + 0.5f * r.shape);
-				if (r.fm > 0.001f) {
+				float w = snd.clean ? cleanWave(hzDt) : 0.f;
+				if (!snd.clean) {
+					ph[0] = wrap01(ph[0] + hzDt);
+					w = morphWave(ph[0], hzDt, 0.5f + 0.5f * r.shape);
+				}
+				if (r.fm > 0.001f && !snd.clean) {
 					fmPh = wrap01(fmPh + hzDt * 1.414f);
 					w *= (1.f - r.fm) + r.fm * 1.6f * orage::fastSin01(fmPh);
 				}
@@ -926,9 +1257,12 @@ struct Voice {
 			}
 			case F_ACID: {
 				lfoPh += r.rate * dt;
-				ph[0] = wrap01(ph[0] + hzDt);
-				float w = r.shape < 0.5f ? 2.f * ph[0] - 1.f - orage::polyBlep(ph[0], hzDt) : pulseWave(ph[0], hzDt, 0.5f);
-				w = std::tanh(w * (1.f + 3.f * r.drive));
+				float w = snd.clean ? cleanWave(hzDt) : 0.f;
+				if (!snd.clean) {
+					ph[0] = wrap01(ph[0] + hzDt);
+					w = r.shape < 0.5f ? 2.f * ph[0] - 1.f - orage::polyBlep(ph[0], hzDt) : pulseWave(ph[0], hzDt, 0.5f);
+					w = std::tanh(w * (1.f + 3.f * r.drive));
+				}
 				a.process(w);
 				b.process(a.lp);
 				y = 1.4f * b.lp;
@@ -948,6 +1282,8 @@ struct Voice {
 				float d = 0.015f + 0.06f * (1.f - r.tone);
 				float up = (0.6f + 1.2f * std::fabs(r.sweep)) * curved(std::fmin(1.f, tb / d), r.curve) * (r.sweep >= 0.f ? 1.f : -1.f);
 				evHz = evPrevHz * std::exp2(up);
+				if (bend != 1.f)
+					evHz *= bend;
 				ph[0] = wrap01(ph[0] + clampf(evHz * dt, 0.f, 0.45f));
 				float be = tb < 0.001f ? tb / 0.001f : std::exp(-(tb - 0.001f) / (0.35f * d));
 				float w = orage::fastSin01(ph[0]);
@@ -985,6 +1321,8 @@ struct Voice {
 						orage::whooshSample(riser, p, r.tone, noise.white(), noise.white(), sr, yl, yr);
 					tone = 0.5f * (yl + yr);
 				}
+				else if (snd.clean)
+					tone = cleanWave(hzDt);
 				else {
 					ph[0] = wrap01(ph[0] + hzDt);
 					ph[1] = wrap01(ph[1] + hzDt * 1.006f);
@@ -1036,9 +1374,12 @@ struct Voice {
 				float sp = 1.f - static_cast<float>(evLeft) / static_cast<float>(evLen);
 				if (ctl <= 0)  // (corr3) the sample the next control point reads
 					syll = std::sqrt(std::fmax(0.f, std::sin(kPi * sp)));
-				ph[0] = wrap01(ph[0] + hzDt);
-				float w = pulseWave(ph[0], hzDt, 0.1f + 0.4f * r.shape);
-				if (r.fm > 0.001f) {
+				float w = snd.clean ? cleanWave(hzDt) : 0.f;
+				if (!snd.clean) {
+					ph[0] = wrap01(ph[0] + hzDt);
+					w = pulseWave(ph[0], hzDt, 0.1f + 0.4f * r.shape);
+				}
+				if (r.fm > 0.001f && !snd.clean) {
 					fmPh = wrap01(fmPh + hzDt * 2.f);
 					w *= (1.f - r.fm) + r.fm * 1.5f * orage::fastSin01(fmPh);
 				}
@@ -1051,8 +1392,11 @@ struct Voice {
 			}
 			case F_SIREN: {
 				lfoPh += r.rate * 0.25f * dt;
-				ph[0] = wrap01(ph[0] + hzDt);
-				float w = morphWave(ph[0], hzDt, 0.66f + 0.34f * (1.f - r.shape));
+				float w = snd.clean ? cleanWave(hzDt) : 0.f;
+				if (!snd.clean) {
+					ph[0] = wrap01(ph[0] + hzDt);
+					w = morphWave(ph[0], hzDt, 0.66f + 0.34f * (1.f - r.shape));
+				}
 				a.process(w);
 				y = a.lp;
 				break;
@@ -1096,8 +1440,11 @@ struct Voice {
 				break;
 			}
 			case F_VOX: {
-				ph[0] = wrap01(ph[0] + hzDt);
-				float glot = 2.f * ph[0] - 1.f - orage::polyBlep(ph[0], hzDt);
+				float glot = snd.clean ? cleanWave(hzDt) : 0.f;
+				if (!snd.clean) {
+					ph[0] = wrap01(ph[0] + hzDt);
+					glot = 2.f * ph[0] - 1.f - orage::polyBlep(ph[0], hzDt);
+				}
 				glot = soft.lp(glot);
 				float in = glot + noise.white() * r.noise * 0.5f;
 				f1.process(in);
@@ -1108,22 +1455,8 @@ struct Voice {
 			}
 			case F_SAMPLE: {  // (lot 0412) a take of another machine
 				float tl = 0.f, tr = 0.f;
-				if (smp && plan.to > plan.from + 1.0) {
-					int sl = snd.slot < kSmpSlots ? snd.slot : 0;
-					smp->frame(sl, spos, tl, tr);
-					double step = static_cast<double>(hz / kFamBase[F_SAMPLE]) * smp->sr * dt;
-					spos += plan.reverse ? -step : step;
-					double left = plan.reverse ? spos - plan.from : plan.to - spos;
-					float edge = static_cast<float>(left / (0.003 * sr));  // 3 ms to the end of the slice
-					if (edge < 1.f) {
-						tl *= edge > 0.f ? edge : 0.f;
-						tr *= edge > 0.f ? edge : 0.f;
-						if (edge <= 0.f)
-							n = total - 1;
-					}
-				}
-				else
-					n = total - 1;  // an empty slot: over at once
+				if (!sampleRead(tl, tr))
+					n = total - 1;  // its end, or an empty slot: over at once
 				a.process(tl);
 				b.process(tr);
 				y = 0.5f * (a.lp + b.lp) * 0.2f;  // volts into ÉPINE's units
@@ -1153,7 +1486,7 @@ struct Voice {
 		// DRIVE (peak kept), CRUSH, DC.
 		if (r.drive > 0.005f && snd.fam != F_ACID && snd.fam != F_IMPACT) {
 			float gd = 1.f + 12.f * r.drive;
-			y = std::tanh(gd * y) / driveTanh;
+			y = (snd.clean ? cleaner.process(y, gd) : std::tanh(gd * y)) / driveTanh;
 		}
 		if (r.crush > 0.01f) {
 			int hold = 1 + static_cast<int>(r.crush * r.crush * 30.f);
@@ -1165,8 +1498,22 @@ struct Voice {
 			y = crushHeld;
 		}
 		y = dc.process(y);
+		if (snd.clean && total - n < edge)  // what the DC filter still holds at the end of a low sound was cut dry
+			y *= static_cast<float>(total - n) / static_cast<float>(edge);
 		if (snd.model != 0 || own.needPlus())
 			y = modelFilter(y);  // (lot2012 filtres3) the pad's filter MODEL
+		const float velAmp = 0.25f + 0.75f * vel * vel;
+		float wide = 0.f;
+		const bool insert = fx.kind != PX_OFF;
+		if (insert) {  // (lot 16) its own effect: it takes the engine's width too
+			const float k = kFamGain[snd.fam < F_COUNT ? snd.fam : 0] * velAmp;  // every family at one level in it; a tail keeps the velocity of its hit
+			wide = side * env * k;
+			side = 0.f;
+			y = y * k + inClick;
+			clickFade(inClick);
+			fed = std::isfinite(y) ? y : 0.f;
+			fx.process(y, wide, fxMix);
+		}
 		if (choking) {
 			choke -= dt / 0.005f;
 			if (choke <= 0.f) {
@@ -1174,13 +1521,12 @@ struct Voice {
 				finish();
 			}
 		}
-		float velAmp = 0.25f + 0.75f * vel * vel;
-		float out = y * kFamGain[snd.fam < F_COUNT ? snd.fam : 0] * velAmp * r.level * choke;
+		float out = insert ? y * r.level * choke : y * kFamGain[snd.fam < F_COUNT ? snd.fam : 0] * velAmp * r.level * choke;
 		if (!std::isfinite(out))
 			out = 0.f;
 		if (click != 0.f) {
 			out += click;
-			clickFade();
+			clickFade(click);
 		}
 		last = out;
 		float sd = 0.f;
@@ -1189,15 +1535,64 @@ struct Voice {
 			if (!std::isfinite(sd))
 				sd = 0.f;
 		}
+		if (wide != 0.f)
+			sd += wide * r.level * choke * kOutVolts;
 		place(out, sd, l, rr, sl, sr2);
 		n++;
-		if (n >= total && active && over == 0)
-			finish();
+		if (n >= total && active && over == 0) {
+			if (fx.kind != PX_OFF && fx.ringing() && !choking) {
+				rings = true;
+				env = 0.f;
+				ringLeft = static_cast<int>(8.f * sr);
+			}
+			else
+				finish();
+		}
 	}
-	void clickFade() {
-		click *= 1.f - dt / 0.002f;
-		if (std::fabs(click) < 1e-5f)
-			click = 0.f;
+	/// (lot 16) One sample of the effect alone, with the level, the place and the sends of the pad.
+	void tailOnly(float gain, float& l, float& rr, float& sl, float& sr2) {
+		float y = inClick, wide = 0.f;
+		clickFade(inClick);
+		fed = y;
+		if (fx.kind != PX_OFF)
+			fx.process(y, wide, fxMix);
+		if (choking)
+			choke = std::fmax(0.f, choke - dt / 0.005f);
+		const float k = r.level * choke * gain;
+		float out = y * k;
+		if (!std::isfinite(out))
+			out = 0.f;
+		if (click != 0.f) {
+			out += click;
+			clickFade(click);
+		}
+		last = out;
+		place(out, wide * k * kOutVolts, l, rr, sl, sr2);
+	}
+	/// The sound is over, its effect is not. The movers stay where they were.
+	void ringOn(const float* g, float& l, float& rr, float& sl, float& sr2) {
+		if (ctl <= 0) {
+			ctl = kControl;
+			const float lenWas = r.len;
+			r = resolve(snd, g, vel, press, false);
+			r.len = lenWas;
+			slide(panNow, panStep, mv.pan, false);
+			fxControl(false);
+		}
+		ctl--;
+		slideOn();
+		ringGain = std::fmin(1.f, static_cast<float>(ringLeft) / (2.f * sr));
+		ringGain *= ringGain;
+		tailOnly(ringGain, l, rr, sl, sr2);
+		if (fx.kind == PX_OFF || !fx.ringing() || choke <= 0.f || --ringLeft <= 0) {
+			rings = false;
+			finish();
+		}
+	}
+	void clickFade(float& c) const {
+		c *= 1.f - dt / 0.002f;
+		if (std::fabs(c) < 1e-5f)
+			c = 0.f;
 	}
 	/// The far side's delay (SPREAD), samples.
 	int farDelay() const {
@@ -1212,7 +1607,7 @@ struct Voice {
 	/// PAN and SPREAD: the sound wanders, its far side late; `sd` a stereo engine's width.
 	void place(float out, float sd, float& l, float& rr, float& sl, float& sr2) {
 		panPh = wrap01(panPh + (0.3f + 2.f * r.spread) * dt);
-		float pan = cbi(r.pan + r.spread * 0.8f * orage::fastSin01(panPh));
+		float pan = cbi((panNow != 0.f ? cbi(r.pan + panNow) : r.pan) + r.spread * 0.8f * orage::fastSin01(panPh));
 		float gl = std::cos(0.25f * kPi * (1.f + pan)), gr = std::sin(0.25f * kPi * (1.f + pan));
 		haas[haasW] = out;
 		float late = haas[(haasW - farDelay()) & (kHaas - 1)];
@@ -1241,10 +1636,14 @@ struct Space {
 	int fadeLeft = 0, fadeLen = 1;  // (corr3) cut(): the space fades out, then it is empty
 	float quiet = 10.f;           // seconds the space has been silent
 	bool idle = true;
+	Halls halls;                  // (lot 16) the kinds after ORIG
+	int kind = SPK_ORIG;          // the one that sounds: another asked, it goes in 20 ms and the other opens
+	float kindGain = 1.f;
 
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;
 		dt = 1.f / sr;
+		halls.setSampleRate(sr);
 		el.alloc(static_cast<int>(sr * 3.2f));
 		er.alloc(static_cast<int>(sr * 3.2f));
 		static const float kMs[kLines] = {31.3f, 37.9f, 43.1f, 49.7f};
@@ -1265,6 +1664,8 @@ struct Space {
 		quiet = 10.f;
 		idle = true;
 		fadeLeft = 0;
+		halls.rest();
+		kindGain = 1.f;
 	}
 	/// (corr3) Emptied in 10 ms, without a click (Stop again).
 	void cut() {
@@ -1274,6 +1675,8 @@ struct Space {
 	/// `inL`, `inR` the sends (volts); `g` the machine's controls; adds the wet to `l`, `r`.
 	void process(float inL, float inR, const float* g, float bpm, float energyBoost, float& l, float& r) {
 		bool in = std::fabs(inL) + std::fabs(inR) > 1e-7f;
+		if (idle)
+			kind = static_cast<int>(clampf(std::round(g[P_SPACE]), 0.f, SPK_COUNT - 1));  // (lot 16) nothing sounds: at once
 		if (in) {
 			if (idle)
 				sizeNow = 0.f;
@@ -1294,6 +1697,21 @@ struct Space {
 		float mono = 0.5f * (inL + inR);
 		el.push(mono * echo + fb * eLpR);  // ping-pong: left takes the right's return
 		er.push(fb * eLpL);
+		const int asked = static_cast<int>(clampf(std::round(g[P_SPACE]), 0.f, SPK_COUNT - 1));
+		if (asked != kind) {  // (lot 16)
+			kindGain -= dt / 0.02f;
+			if (kindGain <= 0.f) {
+				kind = asked;
+				kindGain = 0.f;
+				halls.rest();
+				for (auto& l0 : rv)
+					l0.clear();
+				for (float& z : rvLp)
+					z = 0.f;
+			}
+		}
+		else if (kindGain < 1.f)
+			kindGain = std::fmin(1.f, kindGain + dt / 0.02f);
 		// The reverb, fed by the dry sends and the echo.
 		const float sizeTo = 0.6f + 0.9f * c01(g[P_SIZE]);
 		if (sizeNow <= 0.f || std::fabs(sizeTo - sizeNow) < 1e-6f)
@@ -1303,18 +1721,25 @@ struct Space {
 		const float size = sizeNow;
 		float decay = clampf(0.55f + 0.42f * c01(g[P_DECAY] + 0.3f * energyBoost), 0.f, 0.97f);
 		float damp = 0.15f + 0.6f * c01(g[P_DAMP]);
-		float o[kLines];
-		for (int i = 0; i < kLines; i++) {
-			float v = rv[i].tap(static_cast<float>(rvLen[i]) * size);
-			rvLp[i] += (v - rvLp[i]) * (1.f - damp);
-			o[i] = rvLp[i];
+		float rl, rrv;
+		if (kind == SPK_ORIG) {
+			float o[kLines];
+			for (int i = 0; i < kLines; i++) {
+				float v = rv[i].tap(static_cast<float>(rvLen[i]) * size);
+				rvLp[i] += (v - rvLp[i]) * (1.f - damp);
+				o[i] = rvLp[i];
+			}
+			float sum = 0.5f * (o[0] + o[1] + o[2] + o[3]);
+			float feed = 0.25f * (mono + 0.6f * (eLpL + eLpR));
+			for (int i = 0; i < kLines; i++)
+				rv[i].push(decay * (o[i] - sum) + feed);
+			rl = 0.9f * (o[0] + o[2]), rrv = 0.9f * (o[1] + o[3]);
 		}
-		float sum = 0.5f * (o[0] + o[1] + o[2] + o[3]);
-		float feed = 0.25f * (mono + 0.6f * (eLpL + eLpR));
-		for (int i = 0; i < kLines; i++)
-			rv[i].push(decay * (o[i] - sum) + feed);
+		else
+			halls.process(kind - 1, inL + 0.6f * eLpL, inR + 0.6f * eLpR, c01(g[P_SIZE]), c01(g[P_DECAY] + 0.3f * energyBoost), c01(g[P_DAMP]), rl, rrv);
+		if (kindGain != 1.f)
+			rl *= kindGain, rrv *= kindGain;
 		float w = c01(g[P_WIDTH]);
-		float rl = 0.9f * (o[0] + o[2]), rrv = 0.9f * (o[1] + o[3]);
 		float mid = 0.5f * (rl + rrv);
 		rl = mid + (rl - mid) * w;
 		rrv = mid + (rrv - mid) * w;
@@ -1364,6 +1789,22 @@ struct Engine {
 	// never on the audio thread (the Engine is made with the module).
 	std::unique_ptr<Hosts[]> hosts;
 	Sampler sampler;              // (lot 0412) the takes of the other machines
+	Trace trace[kPads];           // (lot 16) the panel's pictures; layer A's voice draws them
+	Tracer pen[kVoices];
+	/// After voice `i`'s sample.
+	void draw(int i) {
+		const Voice& v = voice[i];
+		Tracer& t = pen[i];
+		if (!v.active || v.layer != 0 || v.pad < 0 || v.pad >= kPads) {
+			t.stop(!v.active && !v.choking);
+			return;
+		}
+		if (!t.to || t.order != v.order) {
+			t.stop(false);
+			t.start(trace[v.pad], v.order, v.bodySamples(), sr);
+		}
+		t.feed(v.last, v.heardHz());
+	}
 
 	Engine() : hosts(new Hosts[kVoices]) {
 		for (int i = 0; i < kVoices; i++) {
@@ -1388,6 +1829,8 @@ struct Engine {
 			v.active = false;
 		for (Volley& b : volley)
 			b.pad = -1;
+		for (Tracer& t : pen)
+			t.stop(false);
 		space.reset();
 	}
 	/// (corr3) The BURSTS on their way stop there; what sounds ends as it would.
@@ -1469,7 +1912,7 @@ struct Engine {
 			uint32_t oldest = 0xFFFFFFFFu;
 			for (int i = 0; i < kVoices; i++)
 				if (voice[i].active && !voice[i].choking && voice[i].over == 0 && i != pick) {
-					sum += hostDef(voice[i].snd.fam).cost;
+					sum += voice[i].rings ? 1 : hostDef(voice[i].snd.fam).cost;  // (lot 16) a tail is only its effect
 					if (i != keep && voice[i].order < oldest) {
 						oldest = voice[i].order;
 						old = i;
@@ -1488,7 +1931,7 @@ struct Engine {
 		if (pick < 0) {
 			uint32_t oldest = 0xFFFFFFFFu;
 			for (int i = 0; i < kVoices; i++) {
-				const uint32_t age = voice[i].over > 0 ? 0u : voice[i].order;  // one that is over first
+				const uint32_t age = voice[i].over > 0 ? 0u : voice[i].rings ? voice[i].order / 2u : voice[i].order;  // one that is over first, then a tail
 				if (i != keep && age < oldest) {
 					oldest = age;
 					pick = i;
@@ -1571,13 +2014,16 @@ struct Engine {
 		envSum = 0.f;
 		bpmNow = bpm;
 		volleyRun(g, bpm);
-		for (Voice& v : voice)
+		for (int i = 0; i < kVoices; i++) {
+			Voice& v = voice[i];
 			if (v.active) {
 				v.bpmNow = bpm;
 				v.penvSemis = penvSemis;  // (lot1512 sounddesign)
 				v.process(g, l, r, sl, sr2);
 				envSum += v.env;
+				draw(i);
 			}
+		}
 		float boost = 1.f + energyBoost;
 		space.process(sl * boost, sr2 * boost, g, bpm, energyBoost, l, r);
 		if (dcSr != sr) {  // (corr2 rythme, R15)

@@ -1236,6 +1236,10 @@ struct EditorWidget : widget::OpaqueWidget {
 			}
 			else if (h.what == 3 || h.what == 2)
 				e.consume(this);
+			else if (h.what == 4 && appcore::genMenu() && h.index >= 0 && h.index < cfg.buttonCount && same(cfg.buttons[h.index].label, "GEN")) {
+				if (auto* mw = getAncestorOfType<app::ModuleWidget>(); mw && mw->module)
+					appcore::genMenu()(mw->module->id), e.consume(this);
+			}
 			return;
 		}
 		if (e.button != GLFW_MOUSE_BUTTON_LEFT)
@@ -2160,7 +2164,7 @@ struct EditorWidget : widget::OpaqueWidget {
 				char t[96];
 				char who[32];
 				lockWho(st, who, sizeof(who));
-				std::snprintf(t, sizeof(t), "%s: LOCKS  -  turn a control = its lock, right click = unlock  -  click here = done", who);
+				std::snprintf(t, sizeof(t), "%s ONLY  -  turn a knob  -  right click on it = as the other steps  -  click here = done", who);
 				editor_detail::fit(vg, Vec(box.size.x / 2.f, by + kBarH / 2.f + 0.5f), t, box.size.x - 4.f, core::kEditFontSmall, core::kEditFontMin, cfg.bg);
 			}
 			else {

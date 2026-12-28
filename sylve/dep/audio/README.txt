@@ -8,3 +8,6 @@ stb_vorbis.c  v1.25, https://github.com/nothings/stb (commit 033efa1bcb750136ac9
               Public domain (Unlicense) or MIT, as you choose: LICENSE-stb.txt.
 
 All three may be shipped inside a program under the GNU GPL version 3.
+
+Also here, the licences of two networks whose code is ours (LICENSE-3rdparty.md says what comes from where):
+LICENSE-spleeter.txt (Deezer, MIT) and LICENSE-basic-pitch.txt (Spotify, Apache 2.0, its NOTICE at the end).

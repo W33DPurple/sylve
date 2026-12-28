@@ -37,6 +37,17 @@ int clockOf(rack::engine::Module* core) {
 	return m == midisync::LINK ? 2 : m == midisync::FOLLOW ? 1 : 0;
 }
 
+std::string push23Said(rack::engine::Module* core) {
+	auto* c = dynamic_cast<PushCore*>(core);
+	return c ? c->io_.modernText() : "";
+}
+void push23Look(rack::engine::Module* core) {
+	if (auto* c = dynamic_cast<PushCore*>(core)) c->io_.requestScan();
+}
+void push23Message(rack::engine::Module* core, const std::vector<uint8_t>& bytes) {
+	if (auto* c = dynamic_cast<PushCore*>(core)) c->io_.pretendMessage(bytes);
+}
+
 int sendParam(int b, int c) { return b >= 0 && b < 4 && c >= 0 && c < kChannels ? PushCore::sendP(b, c) : -1; }
 int returnParam(int b) { return b >= 0 && b < 4 ? PushCore::retP(b) : -1; }
 std::string busName(int t) { return core::sfx::kBusTypeList[core::sfx::clampBusType(t)].name; }

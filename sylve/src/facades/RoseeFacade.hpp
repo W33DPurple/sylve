@@ -696,6 +696,17 @@ struct RoseeSteps : widget::OpaqueWidget {
 		int octave = theory::floorDiv(x.degree, size), deg = theory::floorMod(x.degree, size);
 		ui::Menu* menu = createMenu();
 		menu->addChild(createMenuLabel(string::f("Stage %d - voice %d: %s", s + 1, v + 1, note ? roseeNote(x.semis).c_str() : x.tie ? "tie" : "rest")));
+		// (2026-10-26) Its locks in the editor of the panel: the yellow band, a
+		// control turned = its lock on this stage, right click = unlock.
+		{
+			core::EditorLink* link = &m->surface_->editor;
+			bool editing = link->lockStep.load() == s;
+			menu->addChild(createMenuItem(editing ? "Settings of this stage only: done" : "Settings of this stage only", editing ? "" : "then turn a knob", [=]() {
+				link->panelElement.store(v);
+				link->lockStep.store(editing ? -1 : s);
+			}));
+		}
+		menu->addChild(new ui::MenuSeparator);
 		if (brain != rosee::B_STEPS)
 			menu->addChild(createMenuLabel(string::f("(the voice plays %s: an edit makes it STEPS)", rosee::kBrainNames[brain])));
 		menu->addChild(createCheckMenuItem("Note", "click", [=]() { return note; }, [=]() { roseeAsk(m, PO_TAP, v, s); }));
@@ -775,16 +786,6 @@ struct RoseeSteps : widget::OpaqueWidget {
 				menu->addChild(createMenuItem(t, "off", [=]() { roseeAsk(m, PO_LOCK_OFF, v, s, id); }));
 			}
 			menu->addChild(createMenuItem("Every lock off", "", [=]() { roseeAsk(m, PO_LOCK_OFF, v, s, -1); }));
-		}
-		// (2026-10-26) Its locks in the editor of the panel: the yellow band, a
-		// control turned = its lock on this stage, right click = unlock.
-		{
-			core::EditorLink* link = &m->surface_->editor;
-			bool editing = link->lockStep.load() == s;
-			menu->addChild(createMenuItem(editing ? "Locks: done" : "Locks: edit them in the editor", "stage held + encoder", [=]() {
-				link->panelElement.store(v);
-				link->lockStep.store(editing ? -1 : s);
-			}));
 		}
 		menu->addChild(createSubmenuItem("Lock a control here", "", [=](ui::Menu* sub) {
 			for (int pg = DP_CERVEAU; pg <= DP_PAS; pg++) {

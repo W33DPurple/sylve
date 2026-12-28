@@ -12,6 +12,7 @@
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/VirtualPush.hpp"
 #include "../../src/push/PushLink.hpp"
+#include "../../src/push/Push23.hpp"
 #include "../../src/facades/AppLinks.hpp"
 #include <app/RackScrollWidget.hpp>
 #include <app/RailWidget.hpp>
@@ -78,6 +79,7 @@ static void machineMenu(int64_t id) {
 	ui::Menu* m = menuHere();
 	m->addChild(createMenuLabel(i->name));
 	m->addChild(createMenuItem("Help, with examples to try", "H", [=] { select(id), help(true); }));
+	machineMore(m, id);
 	m->addChild(createMenuItem("Record this machine only", "", [=] { H().recordOnly(id); }, H().rec->state() != appeng::Recorder::IDLE || !(i->sounds || i->core)));
 	m->addChild(createMenuItem("Arm for recording", CHECKMARK(H().armed.count(id)), [=] {
 		if (!H().armed.erase(id)) H().armed.insert(id);
@@ -242,7 +244,7 @@ struct Dial : widget::OpaqueWidget {  // the tempo: drag, wheel, double click = 
 	}
 	void onButton(const ButtonEvent& e) override {
 		OpaqueWidget::onButton(e);
-		if (e.action != GLFW_PRESS || e.getTarget() != this) return;
+		if (!kit::mine(this, e) || e.action != GLFW_PRESS) return;
 		const double now = system::getTime();
 		if (e.button == GLFW_MOUSE_BUTTON_RIGHT || (e.button == GLFW_MOUSE_BUTTON_LEFT && now - last < 0.3)) {
 			typed->setText(string::f("%.1f", T().bpm.load())), typed->selectAll();
@@ -750,6 +752,13 @@ struct Settings : widget::Widget {
 		row(300, 127, [] { return std::string(APP->window->isFullScreen() ? "Window (F11)" : "Full screen (F11)"); }, [] { APP->window->setFullScreen(!APP->window->isFullScreen()); }, 122.f);
 		row(428, 127, [] { return std::string(H().helpFrench ? "Help: French" : "Help: English"); }, [] { H().helpFrench = !H().helpFrench; }, 122.f);
 		row(584, 189, [] { return std::string(H().followPush ? "The panel follows the Push: yes" : "The panel follows the Push: no"); }, [] { H().followPush = !H().followPush; }, 216.f);
+		row(584, 158, [] { return std::string(push::trial23() ? "Push 2 and 3 (trial): on  ▾" : "Push 2 and 3 (trial): off  ▾"); }, [] {
+			ui::Menu* m = menuHere();
+			const std::string now = H().core ? appcore::push23Said(H().core->m) : "";
+			m->addChild(createMenuItem("Use a Push 2 or a Push 3", CHECKMARK(push::trial23()), [] { H().push23(!push::trial23()); }));
+			if (!now.empty()) m->addChild(createMenuLabel(now));
+			m->addChild(createMenuLabel("Not tried on a real device yet. A Push 1 is taken first"));
+		}, 216.f);
 		row(300, 158, [] { return std::string("Reset counters"); }, [] { appeng::meter().late = 0, H().audio->clips = 0; }, 122.f);
 		row(428, 158, [] { return std::string(H().door ? "Door: open" : "Door: closed"); }, [] {  // Porte.hpp
 			H().door = !H().door;
@@ -775,7 +784,7 @@ struct Settings : widget::Widget {
 		for (const L& l : rows) {
 			text(a.vg, 584, y, l.n, 14.f, hex(kDim));
 			text(a.vg, std::min(800.f, box.size.x - 14.f), y, l.v, 14.f, hex(l.bad ? kRed : kText), NVG_ALIGN_RIGHT, true);
-			y += 23.f;
+			y += 20.f;
 		}
 		// who costs what
 		std::vector<std::pair<float, Item*>> c;
@@ -1087,8 +1096,8 @@ struct Root : app::Scene {
 		const float hw = helpW->visible ? std::min(H().helpWidth, std::max(280.f, w - kSide - 430.f)) : 0.f;
 		helpW->box = Rect(Vec(w - hw, kTop), Vec(hw, h - kTop - kFoot - d));
 		const bool decks = !rackMode && !linksOpen() && !arrangementOpen() && !seveOpen() && decksHere();  // CONFLUENCE: its page, over the whole place
-		barW->visible = !decks && !rackMode && !linksOpen() && !arrangementOpen() && !seveOpen();
-		barW->box = Rect(Vec(kSide, kTop), Vec(w - kSide - hw, 38));
+		barW->visible = !decks && !rackMode && !linksOpen() && !arrangementOpen() && !seveOpen() && barWanted();
+		barW->box = Rect(Vec(kSide, kTop), Vec(w - kSide - hw, 30));
 		const float bh = barW->visible ? barW->box.size.y : 0.f;
 		const Rect s(Vec(kSide, kTop + bh), Vec(w - kSide - hw, h - kTop - bh - kFoot - d));
 		if (!(s.size.x == stage.size.x && s.size.y == stage.size.y)) fit = true;
@@ -1133,7 +1142,7 @@ struct Root : app::Scene {
 					if (m->visible) b = b.size.x > 0.f ? b.expand(m->box) : m->box;
 				if (b.size.x > 0.f) rackScroll->zoomToBound(b);
 			}
-			else if (Item* i = cur()) rackScroll->zoomToBound(shownPart(i));
+			else if (Item* i = cur()) rackScroll->zoomToBound(i->mw->box);
 		}
 		settings::frameRateLimit = (playOpen() || exporting()) && H().fps > 0.f ? std::max(H().fps, 60.f) : H().fps;  // a key is heard at the next image; an export waits for the machines' services
 		if (settings::pixelRatio != H().uiScale) settings::pixelRatio = H().uiScale, fit = true;
@@ -1162,24 +1171,6 @@ struct Root : app::Scene {
 			if (now > copyAt) copyAt = now + 180.0, H().keepCopy();
 		}
 		Widget::step();
-	}
-	/// The part of a panel that fills the screen: all of it, or its editor and what is above it.
-	Rect shownPart(Item* i) {
-		const Rect b = i->mw->box;
-		if (!H().closeUp) return b;
-		std::function<Widget*(Widget*)> editor = [&](Widget* w) -> Widget* {
-			Rect r;
-			if (auto* s = dynamic_cast<appcore::Spots*>(w))
-				if (s->spot("#editor", r)) return w;
-			for (Widget* c : w->children)
-				if (Widget* got = c->visible ? editor(c) : nullptr) return got;
-			return nullptr;
-		};
-		Widget* e = editor(i->mw);
-		if (!e) return b;
-		const Vec o = b.pos.plus(e->getRelativeOffset(Vec(), i->mw));
-		const float bottom = o.y + e->box.size.y, tall = math::clamp(e->box.size.x * stage.size.y / stage.size.x, e->box.size.y, std::max(e->box.size.y, bottom - b.pos.y));
-		return Rect(Vec(o.x, bottom - tall), Vec(e->box.size.x, tall));
 	}
 	/// The mouse has the shape of what it can do there.
 	void shape() {
@@ -1258,6 +1249,12 @@ struct Root : app::Scene {
 		if (fb->visible && e.action != GLFW_RELEASE) {  // what is typed there never plays with the music behind
 			if (e.isKeyCommand(GLFW_KEY_ESCAPE)) feedback(false);
 			return e.consume(this);
+		}
+		if (e.action == GLFW_PRESS && e.isKeyCommand(GLFW_KEY_ESCAPE)) {  // the menu on top first, then the page under it
+			bool menu = false;
+			for (Widget* c : children)
+				if (dynamic_cast<ui::MenuOverlay*>(c) && !c->requestedDelete) c->requestDelete(), menu = true;
+			if (menu) return e.consume(this);
 		}
 		if (e.action == GLFW_PRESS) {
 			auto is = [&](int key, int mods = 0) { return e.isKeyCommand(key, mods); };

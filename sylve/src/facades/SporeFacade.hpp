@@ -192,6 +192,10 @@ void sporeStepMenu(RM* m, int st, int* copied) {
 	std::snprintf(title, sizeof(title), "Step %d: %s", st + 1, kind == spore::ST_NOTE ? semis : kind == spore::ST_TIE ? "tie" : "rest");
 	ui::Menu* menu = createMenu();
 	menu->addChild(createMenuLabel(title));
+	core::EditorLink* link = &m->surface_->editor;
+	bool editing = link->lockStep.load() == st;
+	menu->addChild(createMenuItem(editing ? "Settings of this step only: done" : "Settings of this step only", editing ? "" : "then turn a knob", [=]() { link->lockStep.store(editing ? -1 : st); }));
+	menu->addChild(new ui::MenuSeparator);
 	menu->addChild(createSubmenuItem("Note (degree of the mood)", "", [=](ui::Menu* sub) {
 		for (int d = 0; d < size; d++) {
 			char n[24];
@@ -248,10 +252,6 @@ void sporeStepMenu(RM* m, int st, int* copied) {
 		menu->addChild(createMenuItem(string::f("Paste step %d here", from + 1), "", [=]() { sporeAsk(m, pushspore::PO_COPY, st, from); }));
 	}
 	menu->addChild(createMenuItem("Clear (and its locks)", "Delete", [=]() { sporeAsk(m, pushspore::PO_CLEAR, st); }));
-	core::EditorLink* link = &m->surface_->editor;
-	bool editing = link->lockStep.load() == st;
-	menu->addChild(createMenuItem(editing ? "Locks: done" : "Locks: edit them in the editor", "step held + encoder",
-	                              [=]() { link->lockStep.store(editing ? -1 : st); }));
 	menu->addChild(createMenuItem("Last step here (length)", string::f("Alt + click, %d", st + 1), [=]() { sporeAsk(m, pushspore::PO_LAST, st); }));
 	int page = st / core::kStepsPerPage;
 	menu->addChild(createMenuItem(string::f("Page %d on the Push (steps %d-%d)", page + 1, page * 32 + 1, page * 32 + 32), "",
@@ -935,6 +935,17 @@ facade::EditorConfig sporeEditor(RM* module) {
 		}
 		else if (int y = pushspore::yIndex(ref); pushspore::yIsFm(y))  // (fm_wt) FM by another machine
 			spore::fmText(pushspore::yFmSlot(y), pushspore::Surface::fmFromPanel(y, v), out, size);
+		else if (int y = pushspore::yIndex(ref); pushspore::yIsNat(y)) {  // (1.5) the family's own, as the Push writes them: they all said "off"
+			const int snd = pushspore::ySound(y), k = (y - 2) % spore::kNatMax;
+			const int fam = s ? (snd ? s->shown.famB.load() : s->shown.famA.load()) : 0;
+			spore::natText(fam, k, spore::natValue(fam, k, v), out, size);
+		}
+		else if (int y = pushspore::yIndex(ref); pushspore::yIsFmx(y) && pushspore::yFmxSlot(y) == spore::FX_XRATIO) {  // as its MODE plays it
+			const float mode = link ? link->shown(pushspore::yRef(pushspore::yFmx(pushspore::ySound(y), spore::FX_XMODE))) : 0.f;
+			racine::xmod::ratioText(racine::xmod::clampMode(mode), v, out, size);
+		}
+		else if (int y = pushspore::yIndex(ref); pushspore::yIsFmx(y))  // RATIO .. P.TIME, FAST, FOLD, X-MOD
+			spore::fmxText(pushspore::yFmxSlot(y), v, out, size);
 		else if (ref == pushspore::kGenTargetRef)  // (2026-11-13) GEN's TARGET
 			std::snprintf(out, size, "%s", spore::kGenTargetNames[std::max(0, std::min(spore::GT_COUNT - 1, static_cast<int>(std::lround(v))))]);
 		else if (ref == pushspore::kSubKeyRef)  // SUB KEY: NOTE, ROOT

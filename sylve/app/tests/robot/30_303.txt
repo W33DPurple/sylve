@@ -98,3 +98,34 @@ gen Racine ACID 11
 valeur Racine A_Family
 message
 charge
+
+dire the panel writes the family's own settings as the Push does, their knob goes from end to end, the wheel stops at it
+neuve
+accueil 0
+bulle 0
+choisir Racine
+attendre 300
+haut Racine
+Note
+onglet 1 1
+jusqua 1 TB-303
+onglet 1 4
+attendre 200
+choisir Racine
+attendre 200
+attendu dit Model : REAL
+attendu dit Slow : OFF
+jusqua 1 WILD
+attendre 200
+attendu dit Model : WILD
+feuille "Model"
+molette "Model" 5
+attendre 200
+attendu dit Model : WILD
+molette "Model" -100
+attendre 200
+attendu dit Model : REAL
+molette "Model" 33
+attendre 200
+attendu dit Model : LONG
+capture ../robot/30_303/model.png

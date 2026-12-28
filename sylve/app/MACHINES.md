@@ -1,10 +1,10 @@
 # The 22 machines, and what I need you to test
 
-Sylve is a free Windows app where 22 machines play together, on one clock and in one scale. I need people who will play it and tell me what is wrong.
+Sylve is a free app, for Windows and Mac, where 22 machines play together, on one clock and in one scale. I need people who will play it and tell me what is wrong.
 
 You do not have to try everything. **Pick one machine below, play it for ten minutes, and answer its question.** One honest sentence helps more than a review.
 
-[Download Sylve](https://github.com/W33DPurple/sylve/releases/latest) (the file ending in `-windows.zip`) · Windows 10 or 11, mouse only is fine · no account, nothing to install
+[Download Sylve](https://github.com/W33DPurple/sylve/releases/latest) (the file ending in `-windows.zip`, or `-mac-` on a Mac) · Windows 10 or 11, macOS 11 or newer, mouse only is fine · no account, nothing to install
 
 ## Where to start
 
@@ -183,6 +183,7 @@ It chains the scenes of all the machines into a song, with transitions, and step
 Four decks for your music files, in step with each other and with your session, which has its own strip in the mixer.
 
 - **Try:** a piece on A, another on B, SYNC, then swap the basses with the two Low knobs. Then `Start the session` and bring your machines in.
+- **Stems:** the button on the deck takes a piece apart: voice, drums, bass, rest. Cut the drums of A, keep those of B. `notes` beside it sends a loop into the steps of a machine.
 - **Tell me:** a piece whose tempo or first beat was found wrong, and your DJ controller if it was not known.
 
 ## How to tell me
@@ -200,8 +201,8 @@ Three things worth more than anything else:
 ## What you should know first
 
 - Sylve was vibe-coded: the code was written with Claude, Anthropic's AI model. I decide what the machines do, play them, and send back what sounds wrong.
-- It is not signed, so Windows shows a blue warning: **More info**, then **Run anyway**. The source code is all here.
-- It does not load VST plugins. There is no Mac or Linux version.
-- An Ableton Push 1 and a Launch Control XL 3 are recognised. Nothing requires them, but some gestures only exist there.
+- It is not signed, so Windows shows a blue warning: **More info**, then **Run anyway**. On a Mac: [the first time](../README.md#on-a-mac-the-first-time). The source code is all here.
+- It does not load VST plugins. There is no Linux version to download.
+- An Ableton Push 1 and a Launch Control XL 3 are recognised, the Push 2 and 3 are a trial. Nothing requires them, but some gestures only exist there.
 
 Instrument names belong to their owners and only say what a sound is inspired by; none of these makers is affiliated with Sylve.

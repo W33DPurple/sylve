@@ -14,6 +14,11 @@
 // the new place starts, its attack is whole. A jump under the finger starts at once.
 //
 // SLIP. `slip` goes on as if nothing had been touched; let go, the piece is back there.
+//
+// STEMS. A piece taken apart brings its voice, drums and bass beside it (Stems.hpp). The deck still
+// reads the piece itself: it adds the difference each part asks for. All of them open, nothing is
+// added and nothing is read but the piece, to the bit.
+#include "Stems.hpp"
 #include "Track.hpp"
 #include <cstring>
 
@@ -23,6 +28,8 @@ namespace confluence {
 struct Prepared {
 	std::shared_ptr<const Track> track;
 	std::shared_ptr<const std::vector<int64_t>> onset;  // frames where something is struck, growing (never null)
+	std::shared_ptr<const Stems> stems;                 // null: not taken apart, or not read yet
+	bool parts = false;        // brings its parts to the deck that holds this piece already; to no other
 	Prepared* next = nullptr;  // of the list of those given back
 };
 
@@ -161,6 +168,56 @@ struct Reader {
 		const float g = sum > 1e-6f ? t.scale / sum : 0.f;
 		l = sl * g, r = sr * g;
 	}
+
+	/// The same with the parts at `g`: the piece at the level of the rest, and each part by what it has more or less.
+	void read(const Track& t, const Stems& s, const float (&g)[4], double x, double speed, float& l, float& r) const {
+		const int16_t* from[4] = {t.pcm.data()};
+		float by[4] = {g[3] * t.scale};
+		int n = by[0] != 0.f ? 1 : 0;
+		for (int q = 0; q < 3; q++)
+			if (const float d = (g[q] - g[3]) * Stems::kScale; d != 0.f) from[n] = s.part[q].data(), by[n++] = d;
+		l = r = 0.f;
+		const double fl = std::floor(x);
+		const int64_t c = int64_t(fl);
+		const float f = float(x - fl);
+		speed = std::min(8.0, std::fabs(speed));
+		if (!n || c < -200 || c > t.frames + 200) return;
+		if (speed <= 1.03 && f == 0.f) {
+			if (c >= 0 && c < t.frames)
+				for (int q = 0; q < n; q++) l += from[q][2 * c] * by[q], r += from[q][2 * c + 1] * by[q];
+			return;
+		}
+		float w[2 * kSide * 8 + 4];  // at eight times its speed
+		int64_t at = c - kSide + 1;
+		int taps = 2 * kSide;
+		if (speed <= 1.03) {
+			const float u = f * kPhases;
+			const int p = std::min(kPhases - 1, int(u));
+			const float k1 = u - p, k0 = 1.f - k1;
+			for (int k = 0; k < taps; k++) w[k] = row[p][k] * k0 + row[p + 1][k] * k1;
+		}
+		else {
+			const float in = float(1.0 / speed);
+			const int side = int(std::ceil(kSide * speed));
+			at = c - side + 1, taps = 2 * side;
+			float sum = 0.f;
+			for (int k = 0; k < taps; k++) {
+				const float u = std::fabs(float(at + k - c) - f) * in * kPhases;
+				const int q = int(u);
+				w[k] = q >= kSide * kPhases ? 0.f : proto[q] + (proto[q + 1] - proto[q]) * (u - q);
+				sum += w[k];
+			}
+			const float even = sum > 1e-6f ? 1.f / sum : 0.f;
+			for (int k = 0; k < taps; k++) w[k] *= even;
+		}
+		const int a = int(std::max<int64_t>(0, -at)), z = int(std::min<int64_t>(taps, t.frames - at));
+		for (int q = 0; q < n; q++) {
+			const int16_t* p = from[q] + 2 * at;
+			float sl = 0.f, sr = 0.f;
+			for (int k = a; k < z; k++) sl += w[k] * p[2 * k], sr += w[k] * p[2 * k + 1];
+			l += sl * by[q], r += sr * by[q];
+		}
+	}
 };
 
 /// The clock the decks are held to: Sylve's when it runs, else the deck that leads.
@@ -181,6 +238,7 @@ struct Deck {
 	float startTime = 0.f, brakeTime = 0.f;  // seconds of the motor
 	double fold = 1.0;       // under SYNC: a beat of the piece = `fold` beats of the clock (174 over 87)
 	double lead = 0.0;       // beats: held by the hand ahead of the clock (a nudge under SYNC)
+	float part[4] = {1.f, 1.f, 1.f, 1.f};  // how much of the voice, the drums, the bass, the rest
 
 	// --- what it is doing
 	const Prepared* p = nullptr;
@@ -227,8 +285,17 @@ struct Deck {
 			pos = slip = cueAt = std::max(0.0, f.mainCue) * rate();
 		}
 		x_ = std::round(pos), fresh_ = true;
+		for (int q = 0; q < 4; q++) part_[q] = part[q];
 		return was;
 	}
+	/// The same piece, its parts come: nothing is heard of it, but what is cut already leaves in 5 ms.
+	const Prepared* renew(const Prepared* n) {
+		const Prepared* was = p;
+		if (n->stems && !was->stems) for (float& g : part_) g = 1.f;
+		p = n;
+		return was;
+	}
+	bool apart() const { return p && p->stems; }
 
 	// --- the transport ----------------------------------------------------------------------------
 	void play(bool on, const Beat& b) {
@@ -429,6 +496,16 @@ struct Deck {
 		if (pos < -2.0 * t.rate) pos = -2.0 * t.rate;
 		if (hand_ && pos > double(t.frames)) pos = double(t.frames);
 		// what is heard
+		parted_ = p->stems != nullptr;
+		if (parted_) {
+			bool whole = true;
+			const float step = float(dt) / 0.005f;
+			for (int q = 0; q < 4; q++) {
+				if (part_[q] != part[q]) part_[q] = part[q] > part_[q] ? std::min(part[q], part_[q] + step) : std::max(part[q], part_[q] - step);
+				whole = whole && part_[q] == 1.f;
+			}
+			parted_ = !whole;
+		}
 		const bool record = !keyLock || hand_ || reverse || speed < 0.35 || speed > 2.5 || motor < 1.f;
 		const double key = keyLock && keyShift != 0.f ? std::exp2(keyShift / 12.0) : 1.0;
 		if (moving) {
@@ -450,7 +527,7 @@ struct Deck {
 			}
 			fresh_ = false;
 			float a, c;
-			Reader::get().read(t, x_, inc_, a, c);
+			hear(t, x_, inc_, a, c);
 			x_ += inc_;
 			if (asRecord_) x_ = pos;
 			float in = 1.f;
@@ -467,7 +544,7 @@ struct Deck {
 		for (Old& o : old_) {
 			if (o.left <= 0) continue;
 			float a, c;
-			Reader::get().read(t, o.x, o.inc, a, c);
+			hear(t, o.x, o.inc, a, c);
 			o.x += o.inc;
 			const float g = o.gain * shape(float(--o.left) / float(o.len));
 			l += a * g, r += c * g;
@@ -496,7 +573,13 @@ private:
 	bool rollWas_ = false, hand_ = false, held_ = false, asRecord_ = true, fresh_ = true;
 	int rolling_ = 0, up_ = 1, upLen_ = 1;
 	size_t onsetAt_ = 0;  // the first attack after pos
+	float part_[4] = {1.f, 1.f, 1.f, 1.f};  // as heard now
+	bool parted_ = false;                   // one of them is not whole
 
+	void hear(const Track& t, double x, double inc, float& l, float& r) const {
+		if (parted_) Reader::get().read(t, *p->stems, part_, x, inc, l, r);
+		else Reader::get().read(t, x, inc, l, r);
+	}
 	static float shape(float u) { return u * u * (3.f - 2.f * u); }  // two of them, one coming and one leaving: always 1
 	double snapped(double frames) const { return quantize && grid.ok() ? std::max(0.0, grid.snap(frames / rate()) * rate()) : frames; }
 	double floorLine(double frames, double every) const { return grid.secondsAt(std::floor(grid.beatAt(frames / rate()) / every + 1e-4) * every) * rate(); }

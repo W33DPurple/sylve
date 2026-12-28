@@ -420,6 +420,16 @@ void stepMenu(M* m, int t, int i) {
 	char name[9];
 	m->surface_.shown.names(t, name);
 	menu->addChild(createMenuLabel(string::f("Step %d - track %d %s", i + 1, t + 1, name)));
+	// The editor: the step's locks, turned there (each cell of the track = its lock).
+	core::EditorLink* link = &m->surface_.editor;
+	int key = editLockKey(t, i);
+	bool editing = link->lockStep.load() == key;
+	menu->addChild(createMenuItem(editing ? "Settings of this step only: done" : "Settings of this step only", editing ? "" : "then turn a knob", [=]() {
+		link->lockStep.store(editing ? -1 : key);
+		if (!editing)
+			link->panelElement.store(t);
+	}));
+	menu->addChild(new ui::MenuSeparator);
 	menu->addChild(createCheckMenuItem("Hit", "click", [=]() { return p.on != 0; }, [=]() { ask(m, PK_STEP, t, i); }));
 	menu->addChild(createMenuItem("Clear the step", "Delete + step", [=]() { ask(m, PK_CLEAR, t, i); }));
 	menu->addChild(createMenuItem("Last step of the track", "Alt + click", [=]() { ask(m, PK_LAST, t, i); }));
@@ -472,15 +482,6 @@ void stepMenu(M* m, int t, int i) {
 		}
 		menu->addChild(createMenuItem("Remove every lock", "", [=]() { ask(m, PK_LOCK_OFF, t, i, -1); }));
 	}
-	// The editor: the step's locks, turned there (each cell of the track = its lock).
-	core::EditorLink* link = &m->surface_.editor;
-	int key = editLockKey(t, i);
-	bool editing = link->lockStep.load() == key;
-	menu->addChild(createMenuItem(editing ? "Locks in the editor: done" : "Locks: set them in the editor", "step held + encoder", [=]() {
-		link->lockStep.store(editing ? -1 : key);
-		if (!editing)
-			link->panelElement.store(t);
-	}));
 }
 
 
@@ -1293,7 +1294,7 @@ const facade::Help kForetHelp = {
 		"The eight tracks at the right of the screen, a row each: click = select (the editor too), right click = the voices, M / S; the step that plays white, bright on a hit, the light of the track that strikes. Under the screen: the 32 scenes (A1-D8: the buttons = the rack's page shown), then the row of Clip as keys (PAGE < >, LENGTH - +, EUCLID with its pulses, ROTATE, DOUBLE = LEN x2, FILL held; Shift + click = with the Push's Shift), then the ENERGY gauge (the touch strip: the middle = as written, the red mark = FILL). UNDO / REDO are on the editor's bar.",
 		facade::kEditorHelp,
 		"FORET's editor (bottom left): the tracks 1-8 on the left (what is edited; they move neither the steps nor the Push's track; a click on a strip, on a row of the tracks or in the menu of a sound brings the steps and the editor to that track), the eight tabs; SOURCE names the voice's own controls, KIT the tracks. The bar = UNDO, REDO, x2 (Double), QUANT (Quantize the track shown), KIT (the 32 factory kits by family, with their pattern or the sound only), USER (save, load by family, move a kit to another family); SEQ adds CLEAR (Delete + track pad) and COPY TO (Duplicate + track pad). "
-		"The scenes under the screen: click = next bar, Shift + click = now, held = store (if empty, or it plays), right click = go, store, copy, clear. A step's locks: right click on the step > Locks in the editor (the step framed in yellow), then turn the track's cells. The alternate sound of a track: its voice line > Alternate sound in the editor. "
+		"The scenes under the screen: click = next bar, Shift + click = now, held = store (if empty, or it plays), right click = go, store, copy, clear. A step's locks: right click on the step > Settings of this step only (the step framed in yellow), then turn the track's cells. The alternate sound of a track: its voice line > Alternate sound in the editor. "
 		"The strips are the console, bottom right (name, voice, the waveform as it plays, meter, LEVEL the big knob, PAN, M, S): their effect chain is in the editor (FILTER, AMP, FX, MOD). MASTER ends the row, with the insert of the master bus. Every jack is in the bay at the top right: MOD IN 1-4 with their AMOUNT, CV OUT 1-2, MIX L / R, TRIG (the eight triggers on one cable), and each track's own OUT in its colour (an output wears two rings).",
 		facade::kModHelp,
 		facade::kInitHelp,

@@ -14,6 +14,11 @@ struct CoreParams { int bpm, swing, run, metro, root, mood, master; };
 CoreParams coreParams();
 int clockOf(rack::engine::Module* core);  // who keeps the time: 0 the application, 1 a MIDI clock it follows, 2 Ableton Link
 Channel channelAt(int index);  // the params of that channel, whoever is on it
+/// The Push 2 or 3 behind the ports (a trial, off in SETTINGS at first): who it is and how it goes, "" = switched off.
+std::string push23Said(rack::engine::Module* core);
+void push23Look(rack::engine::Module* core);  // looks for it again, now
+/// The mode without a device (push::pretend()): raw bytes, as if its hands had made them.
+void push23Message(rack::engine::Module* core, const std::vector<uint8_t>& bytes);
 /// Nobody on it: no machine, no cable.
 bool channelFree(rack::engine::Module* core, int index);
 int sendParam(int bus, int channel);  // of Core: the send A-D of a channel

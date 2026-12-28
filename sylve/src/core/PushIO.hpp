@@ -15,6 +15,7 @@
 #include "../plugin.hpp"
 #include "../push/Push1.hpp"
 #include "../push/PushLink.hpp"
+#include "../push/FalsePush.hpp"  // Push 2 and 3 (a trial): Push23.hpp, UsbScreen.hpp, and the one that is not there
 #include "SpscQueue.hpp"
 
 #include <atomic>
@@ -49,6 +50,10 @@ struct PushIO {
 	void requestAftertouchResend() { resendAftertouch_.store(true, std::memory_order_relaxed); }
 	Status status() const { return static_cast<Status>(status_.load(std::memory_order_relaxed)); }
 	const char* statusText() const;
+	/// (Push 2 and 3) What SETTINGS says of it.
+	std::string modernText() const;
+	/// (Push 2 and 3) The mode without a device: a message as if the hand had made it.
+	void pretendMessage(const std::vector<uint8_t>& bytes);
 
 	// --- engine thread --------------------------------------------------------
 	/// Pop hardware events for this engine frame. The callback receives
@@ -70,7 +75,8 @@ struct PushIO {
 		while (input.tryPop(&msg, frame)) {
 			heardPending_ = true;  // anything the device sends says it is there
 			push::PushEvent e;
-			if (!push::decode(msg.bytes.data(), static_cast<int>(msg.bytes.size()), e))
+			if (modern() ? !modern_.receive(msg.bytes.data(), static_cast<int>(msg.bytes.size()), e)
+			             : !push::decode(msg.bytes.data(), static_cast<int>(msg.bytes.size()), e))
 				continue;
 			if (handleProtocolEvent(e))
 				continue;
@@ -89,6 +95,10 @@ struct PushIO {
 	/// Blank the device and hand it back to Live mode (called at destruction).
 	void shutdown(push::PushSurface& surface);
 	bool connected() const { return connected_; }
+	/// A Push 2 or 3 is behind the ports (push/Push23.hpp; a trial, off in SETTINGS at first).
+	bool modern() const { return model_.load(std::memory_order_relaxed) >= 2; }
+	/// What Core knows of the picture of its display (ScreenState), after each redraw.
+	void about(push::Line4 role, const char* above, const char* below, uint32_t accent, bool apart);
 
 	json_t* toJson();
 	void fromJson(json_t* rootJ);
@@ -112,6 +122,25 @@ private:
 	static constexpr float kSilenceTimeout = 6.f;
 	static constexpr float kFlushInterval = 1.f / 60.f;
 	static constexpr int kFlushBudget = 32;
+
+	// --- Push 2 and 3 ---
+	push::PushModel model() const { return static_cast<push::PushModel>(model_.load(std::memory_order_relaxed)); }
+	bool scanModern();
+	void pollModern(float dt);
+	void processModern(push::PushSurface& surface, float sampleTime);
+	void showScreen();
+	std::atomic<int> model_{0};                  // written by the UI thread under outMutex_, before the ports open
+	push::Push23 modern_;                        // engine thread
+	push::ScreenState picture_, shown_;          // engine thread
+	push::ScreenLink screen_;                    // its own thread; started and stopped by the UI thread
+	std::unique_ptr<push::FalsePush> false_;     // under outMutex_
+	std::atomic<bool> pretending_{false};
+	std::atomic<bool> goodbye_{false}, gone_{false};  // SETTINGS off: the engine gives the device back, then says so
+	std::atomic<bool> screenWanted_{false};
+	std::atomic<const char*> phaseText_{""};
+	std::atomic<uint32_t> modernRefused_{0};     // by the closed list, on the way out: 0, or a fault
+	float tickTimer_ = 0.f;
+	float goodbyeSince_ = 0.f;                   // UI thread
 
 	bool handleProtocolEvent(const push::PushEvent& e);
 	void scanAndConnect();

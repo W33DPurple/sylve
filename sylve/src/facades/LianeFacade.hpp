@@ -383,7 +383,7 @@ struct LianeWidget : ModuleWidget {
 					menu->addChild(createMenuItem("On / off", "click", [module, l, k]() {
 						module->askPad.store((push::kPadRows - 1 - l) * 8 + k, std::memory_order_release);
 					}));
-					menu->addChild(createMenuItem(editing ? "Locks: done" : "Locks: edit them in the editor", "step held + encoder",
+					menu->addChild(createMenuItem(editing ? "Settings of this step only: done" : "Settings of this step only", editing ? "" : "then turn a knob",
 					                              [link, st, editing]() { link->lockStep.store(editing ? -1 : st); }));
 				};
 				addChild(h);

@@ -2628,7 +2628,7 @@ void Instrument::appTake() {
 			browseLoad(i);
 		}
 	}
-	w &= L::W_STEPS | L::W_SOUND | L::W_LIST | L::W_EDIT;
+	w &= L::W_STEPS | L::W_SOUND | L::W_LIST | L::W_EDIT | L::W_PASTE | L::W_BEAT;
 	if (!w)
 		return;
 	if (!app.lock()) {
@@ -2641,6 +2641,27 @@ void Instrument::appTake() {
 		char why[40] = {};
 		if (!stepsPaste(app.edit, why, sizeof(why)))
 			flash("%s", why[0] ? why : "not here");
+	}
+	if ((w & (L::W_PASTE | L::W_BEAT)) && app.pasteAsk != app.took.serial) {  // the notes of a piece (CONFLUENCE)
+		freezeThaw(core::FZW_KNOB);
+		L::Took& t = app.took;
+		t = L::Took();
+		t.serial = app.pasteAsk;
+		const char* from = app.pasteBeat ? app.beat[0].source : app.edit.source;
+		if (app.pasteBeat) {
+			t.done = stepsBeat(app.beat, t.why, sizeof(t.why));
+			t.length = app.beat[0].length;
+		}
+		else if (stepsHas()) {
+			app.edit.edit = false;
+			core::fitClip(app.edit, stepsTarget(), stepFit_);
+			t.done = stepsPaste(stepFit_, t.why, sizeof(t.why));
+			t.length = stepFit_.length;
+		}
+		if (t.done)
+			flash("PASTED from %s %d steps", from, t.length);
+		else
+			flash("PASTE: %s", t.why[0] ? t.why : "not here");
 	}
 	if (w & L::W_STEPS) {
 		app.steps.clear();

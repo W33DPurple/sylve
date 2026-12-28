@@ -19,6 +19,8 @@
 #include "../../core/OwnFilter.hpp"  // (lot2012 filtres3) a pad's filter MODEL
 
 #include "../../core/Families.hpp"  // (2026-12-24, familles)
+#include "Motion.hpp"  // (lot 16) the lines drawn, the movers
+#include "PadFx.hpp"  // (lot 16) the effect of a pad
 
 #include <cmath>
 #include <cstdint>
@@ -141,10 +143,15 @@ enum Knob {
 	K_PITCH, K_SWEEP, K_LENGTH, K_SPACE, K_DRIVE, K_TONE, K_SPREAD, K_LEVEL,  // SON 1/3: the eight of Note
 	K_SHAPE, K_RATE, K_CURVE, K_RESO, K_FM, K_NOISE, K_CRUSH,                 // SON 2/3 (after FAMILY)
 	K_PAN,                                                                    // SON 3/3
+	K_BASE,  // (lot 16) the sixteen of before: a layer's, a recipe's, a line of the patch's text
+	// how much its lines (Motion.hpp), its movers and its effect (PadFx.hpp) do: 0 = as before
+	K_DPITCH = K_BASE, K_DTONE, K_DLEVEL, K_MOVE1, K_MOVE2, K_FXMIX, K_FXA, K_FXB,
+	K_STRETCH, K_FORM,  // SAMPLE: its time, its formants, apart from its pitch
 	K_COUNT
 };
+constexpr int K_NEW = K_COUNT - K_BASE;
 /// How a value reads on the display.
-enum Unit : uint8_t { U_PCT, U_SWITCH, U_INT, U_SEMI, U_BIP, U_BITS, U_SEC, U_HZ, U_ST };
+enum Unit : uint8_t { U_PCT, U_SWITCH, U_INT, U_SEMI, U_BIP, U_BITS, U_SEC, U_HZ, U_ST, U_RATIO };
 
 struct KnobDef {
 	const char* name;   // the editor's, the help's
@@ -170,6 +177,16 @@ inline const KnobDef& knob(int k) {
 		{"Noise", "Noise", 0.f, 1.f, 0.1f, U_PCT},
 		{"Crush (bits, rate)", "Crush", 0.f, 1.f, 0.f, U_PCT},
 		{"Pan", "Pan", -1.f, 1.f, 0.f, U_BIP},
+		{"Drawn pitch, how far", "DrwPitch", -48.f, 48.f, 0.f, U_ST},
+		{"Drawn tone, how far", "DrwTone", -1.f, 1.f, 0.f, U_BIP},
+		{"Drawn level, how much", "DrwLevel", 0.f, 1.f, 0.f, U_PCT},
+		{"Mover 1, how far", "Move 1", -1.f, 1.f, 0.f, U_BIP},
+		{"Mover 2, how far", "Move 2", -1.f, 1.f, 0.f, U_BIP},
+		{"Its effect, how much", "FX Mix", 0.f, 1.f, 0.f, U_PCT},
+		{"Its effect, first setting", "FX 1", 0.f, 1.f, 0.5f, U_PCT},
+		{"Its effect, second setting", "FX 2", 0.f, 1.f, 0.5f, U_PCT},
+		{"Stretch (SAMPLE: its time, the pitch kept)", "Stretch", -2.f, 2.f, 0.f, U_RATIO},
+		{"Formants (SAMPLE: the size of the mouth)", "Formant", -12.f, 12.f, 0.f, U_ST},
 	};
 	return d[k < 0 ? 0 : (k >= K_COUNT ? K_COUNT - 1 : k)];
 }
@@ -197,12 +214,14 @@ inline void knobText(int k, float v, char* out, size_t size) {
 			break;
 		}
 		case U_HZ: std::snprintf(out, size, "%.1fHz", static_cast<double>(rateHz(v))); break;
+		case U_RATIO: std::snprintf(out, size, "x%.2f", static_cast<double>(std::exp2(v))); break;
 		default: std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(v * 100.f))); break;
 	}
 }
 /// The key of a knob in the patch text and the editor.
 constexpr const char* kKnobKeys[K_COUNT] = {"PITCH", "SWEEP", "LENGTH", "SPACE", "DRIVE", "TONE", "SPREAD", "LEVEL",
-                                           "SHAPE", "RATE", "CURVE", "RESO", "FM", "NOISE", "CRUSH", "PAN"};
+                                           "SHAPE", "RATE", "CURVE", "RESO", "FM", "NOISE", "CRUSH", "PAN",
+                                           "DRAWPITCH", "DRAWTONE", "DRAWLEVEL", "MOVE1", "MOVE2", "FXMIX", "FXA", "FXB", "STRETCH", "FORMANT"};
 
 /// A pad: its family, its knobs, the seed of its own dice (the details a
 /// family draws: the FM ratio, the bubbles' times, the glitch's fragments...).
@@ -217,12 +236,12 @@ struct Layer {
 	bool on = false;
 	uint8_t fam = F_ZAP;
 	uint32_t seed = 1;
-	float k[K_COUNT];
+	float k[K_BASE];
 	float mix = 0.6f;    // 0..1
 	float delay = 0.f;   // 0..kLayerDelayMax s
 	float trans = 0.f;   // semitones, -24..24
 	Layer() {
-		for (int i = 0; i < K_COUNT; i++)
+		for (int i = 0; i < K_BASE; i++)
 			k[i] = knob(i).def;
 	}
 	bool same(const Layer& o) const {
@@ -233,7 +252,7 @@ struct Layer {
 		if (fam != o.fam || seed != o.seed || std::fabs(mix - o.mix) > 1e-6f || std::fabs(delay - o.delay) > 1e-6f
 		    || std::fabs(trans - o.trans) > 1e-6f)
 			return false;
-		for (int i = 0; i < K_COUNT; i++)
+		for (int i = 0; i < K_BASE; i++)
 			if (std::fabs(k[i] - o.k[i]) > 1e-6f)
 				return false;
 		return true;
@@ -298,10 +317,34 @@ struct Sound {
 	uint8_t model = 0;
 	float fenv = 0.f;  // (corrfiltres, M13) the level of the strike moves its cutoff, -1..1 (FILTER+'s ENV)
 	Burst burst;       // (lot 2512, machines) one strike, a volley (off: as before)
+	// (lot 16) What its new knobs turn up: heard once their depth is not 0 (layer B takes them too).
+	Drawn draw[DR_COUNT] = {drawRest(DR_PITCH), drawRest(DR_TONE), drawRest(DR_LEVEL)};
+	Mover move[kMovers];
+	uint8_t fx = PX_OFF;
+	uint8_t clean = 0;  // its DRIVE folds nothing back (Drive.hpp): the pads made since; 0 in a session of before
 	Sound() { defaults(); }
 	void defaults() {
 		for (int i = 0; i < K_COUNT; i++)
 			k[i] = knob(i).def;
+	}
+	/// Every new thing at rest (GEN's new sound, INIT).
+	void still() {
+		for (int i = K_BASE; i < K_COUNT; i++)
+			k[i] = knob(i).def;
+		for (int i = 0; i < DR_COUNT; i++)
+			draw[i] = drawRest(i);
+		for (Mover& m : move)
+			m = Mover();
+		fx = PX_OFF;
+	}
+	bool sameLife(const Sound& o) const {
+		for (int i = 0; i < DR_COUNT; i++)
+			if (!draw[i].same(o.draw[i]))
+				return false;
+		for (int i = 0; i < kMovers; i++)
+			if (!move[i].same(o.move[i]))
+				return false;
+		return fx == o.fx && clean == o.clean;
 	}
 	bool same(const Sound& o) const {
 		if (fam != o.fam || on != o.on || lock != o.lock || seed != o.seed)
@@ -309,7 +352,7 @@ struct Sound {
 		for (int i = 0; i < K_COUNT; i++)
 			if (std::fabs(k[i] - o.k[i]) > 1e-6f)
 				return false;
-		return layer.same(o.layer) && (fam != F_SAMPLE || slot == o.slot) && model == o.model && fenv == o.fenv && burst.same(o.burst);
+		return layer.same(o.layer) && (fam != F_SAMPLE || slot == o.slot) && model == o.model && fenv == o.fenv && burst.same(o.burst) && sameLife(o);
 	}
 };
 /// (ergo) Pad sound `s` made bare (INIT): its family, its dice, its take, its pitch and its
@@ -327,6 +370,11 @@ inline Sound drySound(const Sound& s) {
 	d.k[K_PITCH] = s.k[K_PITCH];
 	if (s.k[K_LEVEL] > 0.1f)
 		d.k[K_LEVEL] = s.k[K_LEVEL];
+	d.clean = s.clean;
+	if (s.fam == F_SAMPLE) {  // (lot 16) from its start, forwards, no slices, as long as it was: not a piece of it
+		d.k[K_SHAPE] = d.k[K_RATE] = d.k[K_CURVE] = 0.f;
+		d.k[K_LENGTH] = s.k[K_LENGTH];
+	}
 	return d;
 }
 /// (lot 0412) Does the pad play a second layer?
@@ -335,10 +383,15 @@ inline bool padLayered(const Sound& s) { return s.on && s.layer.on; }
 inline Sound layerSound(const Sound& s) {
 	Sound b;
 	const Layer& L = s.layer;
+	b = s;  // (lot 16) its lines, its movers, its effect: the pad's
+	b.layer = Layer();
+	b.burst = Burst();
+	b.slot = 0;
 	b.on = true;
+	b.lock = false;
 	b.fam = L.fam;
 	b.seed = L.seed;
-	for (int i = 0; i < K_COUNT; i++)
+	for (int i = 0; i < K_BASE; i++)
 		b.k[i] = L.k[i];
 	b.k[K_PITCH] = clampKnob(K_PITCH, s.k[K_PITCH] + L.trans);
 	b.k[K_LEVEL] = clampKnob(K_LEVEL, s.k[K_LEVEL] * L.mix);
@@ -552,6 +605,14 @@ constexpr float kEchoBeats[ET_COUNT] = {0.25f, 0.5f, 0.75f, 1.f, 1.5f, 2.f};
 enum GenTarget { GT_SOUNDS, GT_SEQ, GT_ALL, GT_COUNT };
 constexpr const char* kGenTargetSteps = "SOUNDS|SEQ|ALL";
 
+/// (lot 16) The machine's space: ORIG the one of before, then Halls.hpp's.
+enum SpaceKind { SPK_ORIG, SPK_ROOM, SPK_PLATE, SPK_HALL, SPK_CAVE, SPK_BLOOM, SPK_COUNT };
+constexpr const char* kSpaceSteps = "ORIG|ROOM|PLATE|HALL|CAVE|BLOOM";
+/// (lot 16) What GEN draws together: every pad on its own; each row one sound and its answers; the
+/// whole kit of one matter, two sources a row.
+enum Series { SER_FREE, SER_ROWS, SER_KIT, SER_COUNT };
+constexpr const char* kSeriesSteps = "FREE|ROWS|KIT";
+
 enum Param {
 	// + GLOBAL: offsets on every pad (MOD and LIVE reach them)
 	P_GPITCH, P_GSWEEP, P_GLENGTH, P_GSPACE, P_GDRIVE, P_GTONE, P_GSPREAD, P_GLEVEL,
@@ -568,6 +629,7 @@ enum Param {
 	// MACHINE
 	P_MUTAMT, P_GENTARGET,
 	P_DUCK, P_DUCKREL,  // (corrlis) under the kick: at the end, the texts and Rack's ids of before stay
+	P_SPACE, P_LIFE, P_SERIES,  // (lot 16) the space's kind; what GEN gives the sounds: lines, movers, effects; how they go together
 	P_COUNT
 };
 
@@ -625,6 +687,9 @@ inline const ParamDef& param(int id) {
 			set(P_MUTAMT, "Mutate amount", "Mutate", 0.f, 1.f, 0.3f, U_PCT);
 			set(P_GENTARGET, "GEN writes", "Target", 0.f, GT_COUNT - 1, GT_SOUNDS, U_SWITCH, kGenTargetSteps);
 			set(P_DUCK, "Duck under the kick: depth", "Depth", 0.f, 1.f, 0.f, U_PCT);
+			set(P_SPACE, "Space: its kind", "Space", 0.f, SPK_COUNT - 1, SPK_ORIG, U_SWITCH, kSpaceSteps);
+			set(P_LIFE, "GEN: lines, movers, effects", "Life", 0.f, 1.f, 0.f, U_PCT);
+			set(P_SERIES, "GEN: how the sounds go together", "Series", 0.f, SER_COUNT - 1, SER_FREE, U_SWITCH, kSeriesSteps);
 			set(P_DUCKREL, "Duck: release", "Release", 0.f, 1.f, core::kDuckUnderRelease, U_SEC);
 		}
 	};
@@ -649,7 +714,7 @@ inline void controlKey(int id, char* out, size_t size) {
 	static const char* const keys[P_COUNT] = {"G_PITCH", "G_SWEEP", "G_LENGTH", "G_SPACE", "G_DRIVE", "G_TONE", "G_SPREAD", "G_LEVEL",
 	                                          "QUANT", "SEQ", "MUTES", "SIZE", "DECAY", "DAMP", "WIDTH", "ECHO", "ETIME", "EFB",
 	                                          "LEVEL", "CHOKE", "VELTONE", "PRESS", "SENDA", "SENDB", "SENDC", "SENDD",
-	                                          "ENERGY", "NRG_SEQ", "NRG_SPACE", "MUTAMT", "GENTARGET", "DUCK", "DUCKREL"};
+	                                          "ENERGY", "NRG_SEQ", "NRG_SPACE", "MUTAMT", "GENTARGET", "DUCK", "DUCKREL", "SPACEKIND", "LIFE", "SERIES"};
 	if (id >= 0 && id < P_COUNT)
 		std::snprintf(out, size, "%s", keys[id]);
 	else if (size)

@@ -11939,6 +11939,45 @@ struct PushCore : Module, VirtualPushHost {
 		surface_.setLine(2, "");
 	}
 
+	/// (Push 2 and 3, a trial) What their picture adds to the four lines (push/Screen.hpp): which row
+	/// line 4 names, what the other one does, the colour of the machine. The row above their display
+	/// is the lower one of the Push 1 (the tabs), the row below is the upper one (the machines).
+	bool line4Named_ = false;  // line 4 is eight names, not a sentence
+	void tellScreen() {
+		char names[kDisplayWidth], tabs[kDisplayWidth];
+		std::memset(names, ' ', sizeof(names));
+		std::memset(tabs, ' ', sizeof(tabs));
+		for (int i = 0; i < core::kSlotPage; i++) {
+			char up[push::kDisplayColumnWidth + 1] = "-";
+			if (Instrument* s = slots_[upperSlot(i)]) {
+				const char* n = s->pushName();
+				size_t k = 0;
+				for (; n[k] && k < sizeof(up) - 1; k++)
+					up[k] = static_cast<char>(std::toupper(static_cast<unsigned char>(n[k])));
+				up[k] = 0;
+			}
+			push::writeField(names + push::displayColumnOffset(i), up, push::kDisplayColumnWidth);
+		}
+		const Canvas* c = overlayCanvas();
+		Instrument* shown = c ? overlayInst() : pages_.page == Overlay::None ? focused_ : nullptr;
+		if (!c && shown)
+			c = &shown->frontCanvas();
+		if (c && c->bottomSet)
+			std::memcpy(tabs, c->bottom, sizeof(tabs));
+		const char* line = surface_.line(3);
+		const push::Line4 role = c && c->bottomSet && !std::memcmp(line, tabs, sizeof(tabs)) ? push::Line4::Above
+		                         : line4Named_ ? (pages_.page == Overlay::FaderWall ? push::Line4::Above : push::Line4::Below)
+		                         : !std::memcmp(line, names, sizeof(names)) ? push::Line4::Below : push::Line4::Sentence;
+		uint32_t colour = 0;
+		if (shown) {
+			if (push::machineColour() && shown->model)
+				colour = push::machineColour()(shown->model->slug.c_str());
+			if (!colour)
+				colour = push::paletteRgb(shown->pushColor());
+		}
+		io_.about(role, tabs, names, colour, !c);
+	}
+
 	/// The names of the eight columns of the wall, on the bottom line: the
 	/// machines by their names, whichever mixer is behind.
 	/// (corr surface, B18) Line 4: the machines of the upper row, the line
@@ -11989,6 +12028,7 @@ struct PushCore : Module, VirtualPushHost {
 	}
 
 	void renderSlotLine() {
+		line4Named_ = false;
 		if (macroLine())  // (2026-11-05) wave 3: a macro learns, or a finger on a macro
 			return;
 		// A machine was just muted from its button: said for two seconds.
@@ -12040,6 +12080,7 @@ struct PushCore : Module, VirtualPushHost {
 		// after an arrow, and while Select is held.
 		if (pages_.page == Overlay::Mood && !overlayCanvas() && (selectHeld_ || now_ < scaleNamesUntil_)) {
 			scalePage_.drawNames(surface_);
+			line4Named_ = true;
 			return;
 		}
 		if (now_ < noticeUntil_ && noticePage_ != static_cast<int>(pages_.page) && std::strcmp(notice_, pendingSay_) != 0)
@@ -12067,6 +12108,7 @@ struct PushCore : Module, VirtualPushHost {
 				core::words::fit7(nm);
 				surface_.setColumn(3, c, nm);
 			}
+			line4Named_ = true;
 			return;
 		}
 		// Shift held: where the music is. (The upper row still peeks at the other
@@ -12114,6 +12156,7 @@ struct PushCore : Module, VirtualPushHost {
 		}
 		// The wall is up: the line names its eight columns, not the instruments.
 		bool wallUp = pages_.page == Overlay::FaderWall;
+		line4Named_ = true;
 		// (lot2012 reverbes) Device in Volume: line 4 always names the eight tabs
 		// of the row under it (was only with Select held: the player looked for
 		// the reverb's TYPE on EQ and never saw BUSES).
@@ -13652,6 +13695,8 @@ struct PushCore : Module, VirtualPushHost {
 				drawPaletteTest(page);
 			else {
 				renderSurface();
+				if (io_.modern())
+					tellScreen();  // a Push 2 or 3
 				if (surfaceDumpPath_)
 					surfaceDumpStep();  // (2026-12-21) verifie.sh's check, off without its variable
 			}

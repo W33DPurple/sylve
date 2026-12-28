@@ -20,6 +20,8 @@ struct Seat {
 	struct Piece { uint64_t id = 0; std::string path; double at = 0.0; bool want = false, wait = false; uint32_t turn = 0; } piece[kDecks];
 	std::atomic<int64_t> loadAsk{0};    // from the Push: (id << 3 | deck << 1 | 1), 0 nothing; id 0: the one chosen in the page
 	std::atomic<uint32_t> shelfAsk{0};  // the Push opened its list: bring it up to date
+	std::atomic<uint32_t> stemAsk{0};   // from the Push: the pieces of these decks (a bit each) to be taken apart
+	std::atomic<uint32_t> stemState{0}; // from the window, a byte a deck: 0 the piece is whole, 1 it waits, 2 it is on the bench, 3 its parts are read; +4: there is no model; +8: it is coming
 	/// From the window: a setting of an effect (core::insertSet: -3 the effect, -2 its mix, 0..7).
 	struct FxAsk { int8_t deck = 0, slot = 0; float v = 0.f; };
 	SpscQueue<FxAsk, 128> fxAsks;

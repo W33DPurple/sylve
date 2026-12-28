@@ -46,3 +46,5 @@ def ecrire(p, x, title, artist, genre):
 d = sys.argv[1]
 ecrire(d + "/nord.wav", morceau(128.0, 0, 40, 0.35, 1), "Nord", "Robot", "Dub")
 ecrire(d + "/sud.wav", morceau(140.0, 7, 40, 1.10, 2), "Sud", "Robot", "Psy")
+with open(d + "/faux.wav", "wb") as f:  # a name of a sound, and none in it (34_stems.txt)
+    f.write(b"not a sound " * 400)

@@ -141,7 +141,7 @@ const facade::Help kCanopeeHelp = {
 		"the arpeggiator, ROLL and its rate; MACHINE: COMBINE, the splits, balance, ENERGY, MORPH, RATE, Level, and the row of Note "
 		"(LATCH, LAYOUT, VOICING, FLAVOUR, V.LEAD); + = every page of the engine the sound edits, as its instrument names them. "
 		"The bar: UNDO, REDO, S2>S1, S1>S2, ARP, SEQ, SOUND (the Push's In / Out), SOLO, OCT- / OCT+, ROLL, USER (save, load). A step's locks: right "
-		"click on the step > Locks: edit them in the editor (its frame turns yellow), then turn a control. Scenes: click = the next bar, "
+		"click on the step > Settings of this step only (its frame turns yellow), then turn a control. Scenes: click = the next bar, "
 		"Shift + click = now, held = store (if empty, or it plays), right click = copy, clear.",
 	},
 	true,
@@ -843,6 +843,10 @@ struct CanopeeSeq : widget::OpaqueWidget {
 		int size = std::max(1, sh.scaleSize.load(std::memory_order_relaxed));
 		ui::Menu* menu = createMenu();
 		menu->addChild(createMenuLabel(string::f("Step %d: %s", st + 1, stepNotesText(v).c_str())));
+		core::EditorLink* link = &m->surface_->editor;
+		bool editing = link->lockStep.load() == st;
+		menu->addChild(createMenuItem(editing ? "Settings of this step only: done" : "Settings of this step only", editing ? "" : "then turn a knob", [=]() { link->lockStep.store(editing ? -1 : st); }));
+		menu->addChild(new ui::MenuSeparator);
 		// The notes (a step held + keys, the encoder NOTE, the pen).
 		std::string penText;
 		for (int k = 0; k < canopee::Seq::kNotes; k++) {
@@ -925,11 +929,6 @@ struct CanopeeSeq : widget::OpaqueWidget {
 			}
 			sub->addChild(createMenuItem("Remove all", "", [=]() { askSeq(m, PO_UNLOCK, st, -1); }));
 		}));
-		// The editor of the panel: a turn writes this step's lock (as a step held + an encoder).
-		core::EditorLink* link = &m->surface_->editor;
-		bool editing = link->lockStep.load(std::memory_order_relaxed) == st;
-		menu->addChild(createMenuItem(editing ? "Locks in the editor: done" : "Locks: edit them in the editor", editing ? "" : "a turn = its lock",
-		                              [=]() { link->lockStep.store(editing ? -1 : st); }));
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuItem("Copy this step", "Duplicate", [=]() { copySource = st; }));
 		if (copySource >= 0 && copySource != st)

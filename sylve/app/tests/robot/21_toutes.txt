@@ -89,7 +89,7 @@ attendre 500
 choisir Sentier
 photo chemin
 # its own panel, without words for the robot: GEN is there at 1280x720
-clic 842 328
+clic 850 317
 attendre 500
 attendu autre Sentier chemin
 choisir Luciole

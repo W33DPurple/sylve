@@ -28,7 +28,7 @@ struct Confluence : Instrument, confluence::Seat {
 		static const char* const kName[kDecks] = {"A", "B", "C", "D"};
 		for (int i = 0; i < kParams; i++) {
 			const ParamDef& d = def(i);
-			const int k = deckOf(i);
+			const int k = ownerOf(i);
 			const std::string name = k >= 0 ? string::f("Deck %s: %s", kName[k], d.name) : d.name;
 			const float home = table.v[i];
 			if (d.unit == U_SWITCH) configSwitch(i, d.min, d.max, home, name, string::split(d.steps, "|"));
@@ -237,7 +237,8 @@ struct Confluence : Instrument, confluence::Seat {
 			Piece& p = piece[d];
 			const std::string path = json_is_string(f) ? json_string_value(f) : "";
 			if (path != p.path) {
-				p = Piece(), p.path = path, p.want = !path.empty();
+				const uint32_t turn = p.turn + 1;  // what was being loaded for it is not for it any more
+				p = Piece(), p.turn = turn, p.path = path, p.want = !path.empty();
 				p.at = json_number_value(json_object_get(j, "at"));
 				if (path.empty()) ask(confluence::A_PLAY_OFF, d), ask(confluence::A_EJECT, d), setTitle(d, "");
 			}

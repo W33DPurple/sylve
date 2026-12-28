@@ -21,8 +21,8 @@
 //              the rack FILL (held), GEN, MUTATE, Undo of the selected channel's
 //              machine (5-8 SOLO); fader 8 = the rack crossfader
 //   8 LIBRE    nothing: every knob waits for a LEARN     -
-//   9 DECKS    CONFLUENCE (kDecks): columns 1-4 its decks, 5   the gain, the effect's place left to
-//              the session: high / mid / low, the volume;      LEARN; the same faders and buttons
+//   9 DECKS    CONFLUENCE (kDecks): columns 1-4 its decks, 5   the gain, the key, the resonance; 5-8 the
+//              the session: high / mid / low, the volume;      stems of A and B, cut by the bottom buttons
 //              6-8 the filters, the headphones, the level;
 //              fader 6-7 the tempo of A and B, 8 its
 //              crossfader; buttons: the headphones, 6-8 SYNC
@@ -152,23 +152,28 @@ struct DeckKnob {
 #define DK_ONE(d, P, n) {confluence::deckParam(d, confluence::P), n}
 #define DK_ALL(P, n) {confluence::globalParam(confluence::P), n}
 #define DK_FADERS DK_ROW(D_FADER, S_FADER, "Vol"), DK_ONE(0, D_TEMPO, "Tempo A"), DK_ONE(1, D_TEMPO, "Tempo B"), DK_ALL(G_XFADE, "X-Fade")
-#define DK_BUTTONS DK_ROW(D_CUE, S_CUE, "Phone"), DK_ONE(0, D_SYNC, "Sync A"), DK_ONE(1, D_SYNC, "Sync B"), DK_ALL(G_SPLIT, "Split"), \
+#define DK_STEMS(d, P, a, b, c, e) {confluence::stemParam(d, confluence::P), a}, {confluence::stemParam(d, confluence::P + 1), b}, {confluence::stemParam(d, confluence::P + 2), c}, {confluence::stemParam(d, confluence::P + 3), e}
+#define DK_PHONES DK_ROW(D_CUE, S_CUE, "Phone"), DK_ONE(0, D_SYNC, "Sync A"), DK_ONE(1, D_SYNC, "Sync B"), DK_ALL(G_SPLIT, "Split")
+#define DK_BUTTONS DK_PHONES, \
 	DK_ONE(0, D_KLOW, "LowOut A"), DK_ONE(1, D_KLOW, "LowOut B"), DK_ONE(2, D_KLOW, "LowOut C"), DK_ONE(3, D_KLOW, "LowOut D"), {-1, ""}, DK_ONE(0, D_KEYLOCK, "KeyLck A"), DK_ONE(1, D_KEYLOCK, "KeyLck B"), {-1, ""}
 constexpr DeckKnob kDecks[kPlanes][kControls] = {
 	{DK_ROW(D_HIGH, S_HIGH, "High"), DK_ONE(0, D_FILTER, "Filter A"), DK_ONE(1, D_FILTER, "Filter B"), {confluence::sessionParam(confluence::S_FILTER), "Filter S"},
 	 DK_ROW(D_MID, S_MID, "Mid"), DK_ONE(2, D_FILTER, "Filter C"), DK_ONE(3, D_FILTER, "Filter D"), DK_ALL(G_MASTER, "Level"),
 	 DK_ROW(D_LOW, S_LOW, "Low"), DK_ALL(G_CUEMIX, "Cue/Mix"), DK_ALL(G_CUELEVEL, "Phones"), DK_ALL(G_CURVE, "X-Curve"),
 	 DK_FADERS, DK_BUTTONS},
+	// second layer: the stems of A and of B to the right of the keys and the resonances, their cuts on the bottom buttons
 	{DK_ROW(D_TRIM, S_TRIM, "Gain"), {-1, ""}, {-1, ""}, {-1, ""},
-	 DK_ONE(0, D_KEY, "Key A"), DK_ONE(1, D_KEY, "Key B"), DK_ONE(2, D_KEY, "Key C"), DK_ONE(3, D_KEY, "Key D"), {-1, ""}, {-1, ""}, {-1, ""}, {-1, ""},
-	 DK_ONE(0, D_RESO, "Reso A"), DK_ONE(1, D_RESO, "Reso B"), DK_ONE(2, D_RESO, "Reso C"), DK_ONE(3, D_RESO, "Reso D"), {-1, ""}, {-1, ""}, {-1, ""}, {-1, ""},
-	 DK_FADERS, DK_BUTTONS},
+	 DK_ONE(0, D_KEY, "Key A"), DK_ONE(1, D_KEY, "Key B"), DK_ONE(2, D_KEY, "Key C"), DK_ONE(3, D_KEY, "Key D"), DK_STEMS(0, T_VOICE, "Voice A", "Drums A", "Bass A", "Rest A"),
+	 DK_ONE(0, D_RESO, "Reso A"), DK_ONE(1, D_RESO, "Reso B"), DK_ONE(2, D_RESO, "Reso C"), DK_ONE(3, D_RESO, "Reso D"), DK_STEMS(1, T_VOICE, "Voice B", "Drums B", "Bass B", "Rest B"),
+	 DK_FADERS, DK_PHONES, DK_STEMS(0, T_XVOICE, "VoiceX A", "DrumsX A", "BassX A", "RestX A"), DK_STEMS(1, T_XVOICE, "VoiceX B", "DrumsX B", "BassX B", "RestX B")},
 };
 #undef DK_ROW
 #undef DK_ONE
 #undef DK_ALL
 #undef DK_FADERS
 #undef DK_BUTTONS
+#undef DK_PHONES
+#undef DK_STEMS
 
 /// What `control` does in `mode` on `plane` (0 / 1), `pair` the sends the MIX's
 /// first two rows play (0 = A/B, 1 = C/D: Send Select).
@@ -267,7 +272,7 @@ inline void rowsText(int mode, int plane, int pair, char* out, size_t size) {
 		return;
 	}
 	if (mode == M_DECKS) {
-		std::snprintf(out, size, "%s", plane ? "Gain Key Reso" : "High Mid Low");
+		std::snprintf(out, size, "%s", plane ? "Gain Key+StA Res+StB" : "High Mid Low");
 		return;
 	}
 	size_t n = 0;

@@ -22,6 +22,7 @@
 #include "../../core/Liberty.hpp"  // (lot 1212 styles) LIBERTE
 #include "../MeterGrid.hpp"  // (lot2012 mesure2) a bar of the rack's meter
 #include "Sounds.hpp"
+#include "Life.hpp"  // (lot 16) lines, movers, effects
 
 #include <cstdlib>
 #include <initializer_list>
@@ -363,7 +364,7 @@ inline void rowFamilies(int st, int row, uint32_t seed, uint8_t out[kCols]) {
 
 /// A family's recipe: the range of each knob (lo, hi) a take is drawn in.
 struct Recipe {
-	float lo[K_COUNT], hi[K_COUNT];
+	float lo[K_BASE], hi[K_BASE];
 	float pitchStep;  // semitones from one column to the next
 };
 inline const Recipe& recipe(int fam) {
@@ -584,7 +585,8 @@ inline void drawSound(Sound& s, int fam, int st, int col, Rng& r) {
 	s.on = true;
 	s.fam = static_cast<uint8_t>(fam);
 	s.seed = r.next() | 1u;
-	for (int k = 0; k < K_COUNT; k++)
+	s.still();  // (lot 16) another sound: nothing drawn on it, nothing that moves it, no effect
+	for (int k = 0; k < K_BASE; k++)
 		s.k[k] = rc.lo[k] + (rc.hi[k] - rc.lo[k]) * r.uni();
 	// The row leans up from left to right, each pad free around it.
 	float mid = 0.5f * (rc.lo[K_PITCH] + rc.hi[K_PITCH]);
@@ -608,7 +610,7 @@ inline void drawSound(Sound& s, int fam, int st, int col, Rng& r) {
 	}
 	if (tone2Tunes(fam))
 		s.k[K_FM] = 0.5f;
-	for (int k = 0; k < K_COUNT; k++)
+	for (int k = 0; k < K_BASE; k++)
 		s.k[k] = clampKnob(k, s.k[k]);
 	s.k[K_SPREAD] = monoSpread(fam, s.k[K_PITCH], s.k[K_SPREAD]);
 }
@@ -633,7 +635,7 @@ inline void genLayer(Sound& s, int st, int row, Rng& r) {
 	L.on = true;
 	L.fam = static_cast<uint8_t>(fam);
 	L.seed = t.seed;
-	for (int k = 0; k < K_COUNT; k++)
+	for (int k = 0; k < K_BASE; k++)
 		L.k[k] = t.k[k];
 	L.k[K_LENGTH] = clampKnob(K_LENGTH, std::fmax(L.k[K_LENGTH], s.k[K_LENGTH]) + 0.1f);
 	static const float kTrans[6] = {0.f, 0.f, 12.f, -12.f, 7.f, -5.f};
@@ -1032,7 +1034,7 @@ inline void mutateSound(Sound& s, float amount, Rng& r, const GenKey* key = null
 		return;
 	const float pitchWas = s.k[K_PITCH], sweepWas = s.k[K_SWEEP], sweepWasB = s.layer.k[K_SWEEP];
 	const float resoWas = s.k[K_RESO], fmWas = s.k[K_FM], fmWasB = s.layer.k[K_FM];
-	for (int k = 0; k < K_COUNT; k++) {
+	for (int k = 0; k < K_BASE; k++) {
 		const KnobDef& d = knob(k);
 		float span = d.max - d.min;
 		if (r.chance(0.6f))
@@ -1046,7 +1048,7 @@ inline void mutateSound(Sound& s, float amount, Rng& r, const GenKey* key = null
 	// (lot 0412) layer B: its mix and a few knobs move, bounded.
 	if (s.layer.on) {
 		s.layer.mix = clampMix(s.layer.mix + r.bi() * amount * 0.2f);
-		for (int k = 0; k < K_COUNT; k++)
+		for (int k = 0; k < K_BASE; k++)
 			if (r.chance(0.3f))
 				s.layer.k[k] = clampKnob(k, s.layer.k[k] + r.bi() * amount * 0.2f * (knob(k).max - knob(k).min));
 		if (tone2Tunes(s.layer.fam))
@@ -1114,6 +1116,307 @@ inline void dicePad(Kit& kit, int pad, int st, uint32_t seed, const GenKey* key 
 	tunePad(s, key);  // (corr3)
 	genPadFilter(s, st, rowOf(pad), r.next());
 	genPadBurst(s, st, rowOf(pad), seed ^ 0x4275u);
+}
+
+// --- (lot 16) LIFE and SERIES --------------------------------------------------------------------
+// LIFE: how many of the sounds GEN draws get a line along them, a mover, an effect of their own.
+// SERIES: how the sounds go together. Both at rest (0, FREE): the kits of before, to the pad.
+
+inline bool slowStyle(int st) { return st == GS_PSYCHILL || st == GS_DUB || st == GS_AMBIENT || st == GS_DOWNTMPO || st == GS_CLASSIC || st == GS_PROG; }
+/// An effect for a role in a style: the slow ones ring, the hard ones bite.
+inline int lifeEffect(int role, int st, Rng& r) {
+	static constexpr uint8_t kFx[R_COUNT][6] = {
+		{PX_DISPERSE, PX_ROOM, PX_FOLD, PX_DISPERSE, PX_COMB, PX_ROOM},      // IMPACT
+		{PX_DISPERSE, PX_ECHO, PX_SHIFT, PX_FLANGE, PX_COMB, PX_STUTTER},    // LASER
+		{PX_ECHO, PX_FOLD, PX_VOWEL, PX_PHASER, PX_STUTTER, PX_FLANGE},      // SQUELCH
+		{PX_ECHO, PX_COMB, PX_ROOM, PX_SHIFT, PX_DISPERSE, PX_ECHO},         // BUBBLE
+		{PX_VOWEL, PX_STUTTER, PX_ECHO, PX_SHIFT, PX_RING, PX_COMB},         // VOICE
+		{PX_PHASER, PX_FLANGE, PX_SHIFT, PX_ROOM, PX_COMB, PX_PHASER},       // RISE
+		{PX_ROOM, PX_DISPERSE, PX_COMB, PX_FOLD, PX_RING, PX_ECHO},          // PERC
+		{PX_PHASER, PX_COMB, PX_ECHO, PX_FLANGE, PX_ROOM, PX_SHIFT}};        // TEXTURE
+	if (slowStyle(st) && r.chance(0.5f))
+		return r.chance(0.6f) ? PX_ECHO : PX_ROOM;
+	return kFx[role < 0 || role >= R_COUNT ? 0 : role][r.in(0, 5)];
+}
+inline void lifeMover(Sound& s, int i, int role, int st, Rng& r) {
+	static constexpr uint8_t kTo[10] = {MT_TONE, MT_TONE, MT_PITCH, MT_SHAPE, MT_PAN, MT_LEVEL, MT_RESO, MT_FM, MT_PITCH, MT_FXA};
+	Mover& m = s.move[i];
+	m = Mover();
+	m.wave = static_cast<uint8_t>(r.in(0, MW_COUNT - 1));
+	m.to = kTo[r.in(0, s.fx != PX_OFF ? 9 : 8)];
+	if (tunedFam(s.fam) && m.to == MT_PITCH)
+		m.to = MT_TONE;
+	const bool noises = m.to == MT_SHAPE && handFamily(s.fam);  // there SHAPE is the kind: it would be another hit
+	if (noises)
+		m.to = MT_TONE;
+	m.rate = static_cast<uint8_t>(r.chance(0.6f) ? r.in(slowStyle(st) ? 3 : 5, slowStyle(st) ? 7 : 9) : kMoveSync + r.in(10, 28));  // 1.4 .. 32 Hz
+	m.climb = static_cast<int8_t>(r.chance(0.5f) ? 0 : 5 * r.in(-12, 16));
+	m.start = static_cast<uint8_t>(m.wave == MW_SINE || m.wave == MW_TRI ? 25 * r.in(0, 3) : 0);
+	for (int8_t& v : m.step)
+		v = static_cast<int8_t>(10 * r.in(-10, 10));
+	float depth = r.range(0.25f, 0.75f) * (r.chance(0.3f) ? -1.f : 1.f);
+	if (m.to == MT_PITCH)
+		depth *= role == R_LASER || role == R_VOICE ? 0.7f : 0.45f;
+	s.k[K_MOVE1 + i] = clampKnob(K_MOVE1 + i, depth);
+}
+/// What LIFE gives sound `s` (role `role`, style `st`): `amount` 0..1. `only`: the effect the kit shares, -1 = the role's own.
+inline void genLife(Sound& s, int st, int role, float amount, uint32_t seed, int only = -1) {
+	if (amount <= 0.f || !s.on)
+		return;
+	role = role < 0 || role >= R_COUNT ? 0 : role;
+	Rng r(hash32(seed ^ 0x4C494645u));
+	static constexpr float kPitch[R_COUNT] = {0.15f, 0.65f, 0.35f, 0.45f, 0.5f, 0.3f, 0.12f, 0.35f};
+	static constexpr float kLevel[R_COUNT] = {0.08f, 0.3f, 0.35f, 0.2f, 0.4f, 0.15f, 0.08f, 0.5f};
+	static constexpr float kEffect[R_COUNT] = {0.25f, 0.6f, 0.45f, 0.45f, 0.65f, 0.4f, 0.35f, 0.6f};
+	const bool tuned = tunedFam(s.fam), brief = s.k[K_LENGTH] < 0.28f;
+	auto line = [&](int of, int form) {  // a form, its inner points a little elsewhere
+		Drawn d = drawForm(of, form).d;
+		for (int i = 1; i < d.n - 1; i++)
+			d.put(i, d.x[i] + r.in(-9, 9), d.y[i] + (d.y[i] ? r.in(-15, 15) : 0), of == DR_LEVEL);
+		s.draw[of] = d;
+	};
+	if (r.chance(kEffect[role] * amount)) {
+		const int kind = only >= 0 ? only : lifeEffect(role, st, r);
+		s.k[K_FXMIX] = 0.f;
+		setPadFx(s, kind);
+		if (kind != PX_STUTTER && kind != PX_ECHO)
+			s.k[K_FXA] = clampKnob(K_FXA, s.k[K_FXA] + 0.22f * r.bi());
+		else
+			s.k[K_FXA] = clampKnob(K_FXA, s.k[K_FXA] + static_cast<float>(r.in(-1, 2)) / 7.f);
+		s.k[K_FXB] = clampKnob(K_FXB, s.k[K_FXB] + 0.18f * r.bi());
+		s.k[K_FXMIX] = clampKnob(K_FXMIX, s.k[K_FXMIX] * r.range(0.6f, 1.05f));
+	}
+	if (r.chance(kPitch[role] * amount)) {
+		static constexpr float kFar[6] = {5.f, 7.f, 12.f, 12.f, 19.f, 24.f};
+		line(DR_PITCH, r.in(0, tuned ? 7 : 9));  // a melodic one ends on its note
+		s.k[K_DPITCH] = kFar[r.in(0, tuned ? 3 : 5)] * (r.chance(0.25f) ? -1.f : 1.f);
+		if (!brief && r.chance(0.2f))
+			s.draw[DR_PITCH].cycle = static_cast<uint8_t>(r.in(4, 7));
+		if (!tuned)
+			s.k[K_SWEEP] *= 0.4f;  // the line leads
+	}
+	if (r.chance(0.5f * amount)) {
+		line(DR_TONE, r.in(0, kDrawForms - 1));
+		s.k[K_DTONE] = r.range(0.2f, 0.6f) * (r.chance(0.3f) ? -1.f : 1.f);
+	}
+	if (!brief && r.chance(kLevel[role] * amount)) {
+		static constexpr uint8_t kForm[6] = {3, 5, 6, 7, 8, 6};
+		line(DR_LEVEL, role == R_RISE ? 1 : kForm[r.in(0, 5)]);
+		s.k[K_DLEVEL] = r.range(0.7f, 1.f);
+		if (role != R_RISE && s.k[K_LENGTH] > 0.55f && r.chance(0.4f))
+			s.draw[DR_LEVEL].cycle = static_cast<uint8_t>(r.in(4, 7));
+	}
+	if (r.chance(0.6f * amount))
+		lifeMover(s, 0, role, st, r);
+	if (r.chance(0.25f * amount))
+		lifeMover(s, 1, role, st, r);
+}
+/// The notes of a chord of the key (its root, third, fifth, seventh); without a key, a minor seventh on A.
+inline GenKey chordOf(const GenKey* key) {
+	GenKey c;
+	if (key && key->size > 0) {
+		c.root = key->root;
+		for (int i = 0; i < key->size && i < 16; i += key->size >= 7 ? 2 : 1)
+			c.semis[c.size++] = key->semis[i];
+		return c;
+	}
+	c.root = 9;
+	c.size = 4;
+	c.semis[1] = 3, c.semis[2] = 7, c.semis[3] = 10;
+	return c;
+}
+/// ROWS: the row's first free sound, then its answers: shorter, higher, the other way, with a
+/// tail, in a volley, an octave up, and one that goes further. One material, eight uses.
+inline void seriesRow(Kit& kit, int row, int st, float life, uint32_t seed, const GenKey& chord) {
+	int first = -1;
+	for (int c = 0; c < kCols && first < 0; c++) {
+		const Sound& s = kit.pad[padOf(row, c)];
+		if (s.on && !s.lock && !padKept(s))
+			first = c;
+	}
+	if (first < 0)
+		return;
+	Sound m = kit.pad[padOf(row, first)];
+	m.burst = Burst();
+	m.k[K_PITCH] = clampKnob(K_PITCH, m.k[K_PITCH] > 6.f ? m.k[K_PITCH] - 12.f : m.k[K_PITCH]);  // room to climb
+	m.k[K_PITCH] = snapPitch(chord, m.fam, m.k[K_PITCH]);
+	static constexpr float kUp[kCols] = {0.f, 0.f, 3.f, 5.f, 0.f, 7.f, 12.f, 12.f};
+	Rng r(hash32(seed ^ hash32(0x524F57u + static_cast<uint32_t>(row))));
+	for (int c = 0; c < kCols; c++) {
+		Sound& s = kit.pad[padOf(row, c)];
+		if (s.lock || padKept(s))
+			continue;
+		s = m;
+		auto add = [&s](int k, float v) { s.k[k] = clampKnob(k, s.k[k] + v); };
+		s.k[K_PITCH] = snapPitch(chord, m.fam, clampKnob(K_PITCH, m.k[K_PITCH] + kUp[c]));
+		switch (c) {
+			case 1: add(K_LENGTH, -0.15f); s.k[K_SPACE] *= 0.4f; break;
+			case 2: add(K_TONE, 0.08f); add(K_SHAPE, handFamily(m.fam) ? 0.f : 0.15f * r.bi()); break;
+			case 3: s.k[K_SWEEP] = -s.k[K_SWEEP]; s.k[K_DPITCH] = -s.k[K_DPITCH]; break;
+			case 4: add(K_LENGTH, 0.14f); add(K_SPACE, 0.25f); add(K_SPREAD, 0.15f); break;
+			case 5:
+				if (s.k[K_LENGTH] < 0.6f) {
+					core::genfilter::Dice d(seed ^ (0x524F42u + static_cast<uint32_t>(row)));
+					padBurstTake(s, st, d);
+				}
+				break;
+			case 6: add(K_LENGTH, -0.08f); add(K_DRIVE, 0.12f); add(K_RESO, 0.12f); break;
+			case 7:
+				add(K_FM, tone2Tunes(m.fam) ? 0.f : 0.25f);
+				add(K_CURVE, 0.4f * r.bi());
+				genLife(s, st, rowRole(st, row), life > 0.f ? std::fmin(1.f, life + 0.4f) : 0.f, seed ^ hash32(0x57494C44u + static_cast<uint32_t>(row)));
+				break;
+			default: break;
+		}
+		s.k[K_SPREAD] = monoSpread(s.fam, s.k[K_PITCH], s.k[K_SPREAD]);
+	}
+}
+/// KIT, first: a role keeps two sources (those that came the most), not eight, and the sounds of
+/// a source are near the first of them.
+inline void kitFamilies(Kit& kit, int st, uint32_t seed, const GenKey& chord) {
+	auto free = [&kit](int p) { return kit.pad[p].on && !kit.pad[p].lock && !padKept(kit.pad[p]); };
+	for (int row = 0; row < kRows; row++) {
+		int many[F_COUNT] = {}, keep[2] = {-1, -1};
+		for (int c = 0; c < kCols; c++)
+			if (free(padOf(row, c)))
+				many[kit.pad[padOf(row, c)].fam]++;
+		for (int& k : keep)
+			for (int f = 0; f < F_COUNT; f++)
+				if (many[f] && f != keep[0] && (k < 0 || many[f] > many[k]))
+					k = f;
+		const Sound* first[2] = {};
+		for (int c = 0; c < kCols; c++) {
+			if (!free(padOf(row, c)))
+				continue;
+			Sound& s = kit.pad[padOf(row, c)];
+			if (s.fam != keep[0] && s.fam != keep[1]) {
+				Rng r(hash32(seed ^ hash32(0x4D415454u + static_cast<uint32_t>(padOf(row, c)))));
+				drawSound(s, keep[c & 1] >= 0 ? keep[c & 1] : keep[0], st, c, r);
+				tunePad(s, &chord);
+				genPadFilter(s, st, row, r.next());
+			}
+			const Sound*& m = first[s.fam == keep[0] ? 0 : 1];
+			if (!m) {
+				m = &s;
+				continue;
+			}
+			for (int k : {K_SHAPE, K_RATE, K_CURVE, K_RESO, K_FM, K_NOISE})
+				if (!(k == K_SHAPE && handFamily(s.fam)) && !(k == K_FM && tone2Tunes(s.fam)))
+					s.k[k] += 0.6f * (m->k[k] - s.k[k]);
+		}
+	}
+}
+/// KIT: the roles stay apart, the matter is one: a brightness, a grain, a distance, two filters
+/// and two effects for all (`fx`: one for the even rows, one for the odd), the notes of one chord.
+inline void seriesKit(Kit& kit, uint32_t seed, const GenKey& chord, const int* fx) {
+	Rng r(hash32(seed ^ 0x4B495421u));
+	const float to[4] = {r.range(0.35f, 0.75f), r.range(0.f, 0.45f), r.range(0.05f, 0.45f), r.chance(0.3f) ? r.range(0.1f, 0.35f) : 0.f};
+	static constexpr int kK[4] = {K_TONE, K_DRIVE, K_SPACE, K_CRUSH};
+	float set[2][2];
+	for (int i = 0; i < 2; i++) {
+		Sound x;
+		setPadFx(x, fx[i]);
+		set[i][0] = clampKnob(K_FXA, x.k[K_FXA] + 0.15f * r.bi());
+		set[i][1] = clampKnob(K_FXB, x.k[K_FXB] + 0.15f * r.bi());
+	}
+	uint8_t model[2] = {};
+	int found = 0;
+	for (int p = 0; p < kPads && found < 2; p++)
+		if (kit.pad[p].on && !padKept(kit.pad[p]) && kit.pad[p].model && (!found || kit.pad[p].model != model[0]))
+			model[found++] = kit.pad[p].model;
+	for (int p = 0; p < kPads; p++) {
+		Sound& s = kit.pad[p];
+		if (!s.on || s.lock || padKept(s))
+			continue;
+		for (int i = 0; i < 4; i++)
+			s.k[kK[i]] += 0.75f * (to[i] - s.k[kK[i]]);
+		if (s.fx != PX_OFF || r.chance(0.45f)) {
+			const int row = rowOf(p) & 1;
+			setPadFx(s, fx[row]);
+			s.k[K_FXA] = set[row][0];
+			s.k[K_FXB] = set[row][1];
+		}
+		if (s.model && found) {
+			s.model = model[found > 1 ? rowOf(p) & 1 : 0];
+			s.k[K_RESO] = std::fmin(s.k[K_RESO], core::genfilter::resoTop(s.model));
+			if (s.k[K_TONE] < 0.45f || (core::genfilter::highModel(s.model) && s.k[K_TONE] > 0.6f))
+				s.model = 0;
+		}
+		s.k[K_PITCH] = snapPitch(chord, s.fam, s.k[K_PITCH]);
+		s.k[K_SPREAD] = monoSpread(s.fam, s.k[K_PITCH], s.k[K_SPREAD]);
+		snapLayer(s, chord);
+	}
+}
+/// After genKit, same style, same seed: LIFE, then SERIES. (0, FREE): nothing drawn, nothing moved.
+inline void genTogether(Kit& kit, int st, uint32_t seed, const GenKey* key, float life, int series) {
+	const GenKey chord = chordOf(key);
+	int fx[2] = {-1, -1};
+	if (series == SER_KIT) {
+		Rng r(hash32(seed ^ 0x46583221u));
+		fx[0] = lifeEffect(R_LASER, st, r);
+		fx[1] = lifeEffect(R_VOICE, st, r);
+		kitFamilies(kit, st, seed, chord);
+	}
+	for (int p = 0; p < kPads && life > 0.f; p++) {
+		Sound& s = kit.pad[p];
+		if (s.on && !s.lock && !padKept(s))
+			genLife(s, st, rowRole(st, rowOf(p)), life, seed ^ hash32(static_cast<uint32_t>(p) * 911u + 17u), fx[rowOf(p) & 1]);
+	}
+	if (series == SER_ROWS)
+		for (int row = 0; row < kRows; row++)
+			seriesRow(kit, row, st, life, seed, chord);
+	else if (series == SER_KIT)
+		seriesKit(kit, seed, chord, fx);
+}
+/// What is made now has the clean DRIVE; what was there keeps its own.
+inline void cleanKit(Kit& kit) {
+	for (Sound& s : kit.pad)
+		if (s.on && !s.lock && !padKept(s))
+			s.clean = 1;
+}
+/// DICE's: the same on one pad.
+inline void diceTogether(Kit& kit, int pad, int st, uint32_t seed, const GenKey* key, float life, int series) {
+	Sound& s = kit.pad[pad < 0 ? 0 : (pad >= kPads ? kPads - 1 : pad)];
+	if (!s.on || s.lock || padKept(s))
+		return;
+	genLife(s, st, rowRole(st, rowOf(pad)), life, seed);
+	if (series != SER_FREE)
+		s.k[K_PITCH] = snapPitch(chordOf(key), s.fam, s.k[K_PITCH]);
+}
+/// MUTATE's: what lives moves a little; what rests stays at rest, but for a few when LIFE is up.
+inline void mutateLife(Sound& s, int pad, int st, float amount, float life, uint32_t seed) {
+	if (!s.on || s.lock || padKept(s))
+		return;
+	Rng r(hash32(seed ^ hash32(0x4D4C0000u + static_cast<uint32_t>(pad))));
+	for (int k = K_BASE; k <= K_FXB; k++) {
+		const bool asleep = k < K_FXA ? s.k[k] == 0.f : s.fx == PX_OFF;
+		if (!asleep && r.chance(0.5f))
+			s.k[k] = clampKnob(k, s.k[k] + r.bi() * amount * (k == K_DPITCH ? 8.f : 0.3f));
+	}
+	for (int i = 0; i < DR_COUNT; i++) {
+		if (s.k[K_DPITCH + i] == 0.f)
+			continue;
+		Drawn& d = s.draw[i];
+		if (r.chance(0.25f * amount))
+			d = drawForm(i, r.in(0, kDrawForms - 1)).d;
+		else
+			for (int p = 1; p < d.n - 1; p++)
+				if (r.chance(0.5f))
+					d.put(p, d.x[p] + static_cast<int>(40.f * amount * r.bi()), d.y[p] + static_cast<int>(50.f * amount * r.bi()), i == DR_LEVEL);
+	}
+	for (int i = 0; i < kMovers; i++)
+		if (s.k[K_MOVE1 + i] != 0.f) {
+			Mover& m = s.move[i];
+			if (r.chance(0.4f * amount))
+				m.wave = static_cast<uint8_t>(r.in(0, MW_COUNT - 1));
+			if (r.chance(0.5f * amount))
+				m.rate = static_cast<uint8_t>(std::max(0, std::min(kMoveRates - 1, m.rate + r.in(-3, 3))));
+			for (int8_t& v : m.step)
+				if (r.chance(0.4f))
+					v = static_cast<int8_t>(std::max(-100, std::min(100, v + static_cast<int>(60.f * amount * r.bi()))));
+		}
+	if (life > 0.f && r.chance(0.08f * amount))
+		genLife(s, st, rowRole(st, rowOf(pad)), life, r.next());
 }
 
 }  // namespace epine

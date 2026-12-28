@@ -292,3 +292,32 @@ clic "#E2:1"
 attendre 150
 attendu notes 1 : E2
 clic "NOTES"
+
+dire Canopee: a chord written with the mouse is heard with PLAY, its sequence comes on by itself as with the Push
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+choisir Canopee
+attendre 300
+clic "SOUNDS"
+attendre 300
+survol "PAD" 500
+clic "Jupiter-8 · Warm Pad"
+attendre 300
+clic "MIXER"
+attendre 200
+clic "NOTES"
+attendre 300
+clic "TRIAD"
+clic "#C4:1"
+attendre 200
+attendu notes 1 : C4 E4 G4
+lecture 1
+mesures 1
+son
+mesures 2
+son
+attendu son Canopee -50 0
+lecture 0

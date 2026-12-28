@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include <sys/stat.h>
 
 namespace confluence {
 namespace bytes {
@@ -19,13 +20,34 @@ inline FILE* openRead(const std::string& path) {
 	try { return _wfopen(std::filesystem::u8path(path).c_str(), L"rb"); }
 	catch (...) { return nullptr; }  // not UTF-8
 }
+inline FILE* openWrite(const std::string& path) {
+	try { return _wfopen(std::filesystem::u8path(path).c_str(), L"wb"); }
+	catch (...) { return nullptr; }
+}
 inline int seek(FILE* f, int64_t at, int how) { return _fseeki64(f, at, how); }
 inline int64_t tell(FILE* f) { return _ftelli64(f); }
 #else
 inline FILE* openRead(const std::string& path) { return std::fopen(path.c_str(), "rb"); }
+inline FILE* openWrite(const std::string& path) { return std::fopen(path.c_str(), "wb"); }
 inline int seek(FILE* f, int64_t at, int how) { return fseeko(f, off_t(at), how); }
 inline int64_t tell(FILE* f) { return int64_t(ftello(f)); }
 #endif
+
+/// Its size and when it was last written, as they are on the disk now. False: it is not there.
+inline bool stamp(const std::string& path, int64_t& size, int64_t& modified) {
+#ifdef _WIN32
+	struct _stat64 st;
+	try {
+		if (_wstat64(std::filesystem::u8path(path).c_str(), &st)) return false;
+	}
+	catch (...) { return false; }
+#else
+	struct stat st;
+	if (stat(path.c_str(), &st)) return false;
+#endif
+	size = int64_t(st.st_size), modified = int64_t(st.st_mtime);
+	return true;
+}
 
 /// A file read here and there. Never past its end: what is missing is said by the count.
 struct In {

@@ -1,5 +1,5 @@
-// The bar above the panel shown, for the mouse: its help, its sounds one after the other with the name big,
-// GEN, MUTATE, ANCHOR, UNDO, the pages of the tab, the panel close up. And the list of the sounds.
+// The line above the panel shown: ALL SCENES alone, on a machine that has it. What the machine does and that no
+// panel shows (its sounds in a list, GEN in a style, what was just played) is in the menu of its name, to the left.
 #include "Kit.hpp"
 #include "Shell.hpp"
 #include "../host/Host.hpp"
@@ -67,120 +67,60 @@ static const Two kTwo[] = {
 	{"All its notes off", "A note that hangs", push::Button::Shift, push::Button::Delete, " Canopee Pollen Source Lisiere "},
 };
 static const char* const kDirOn = " Foret Racine Spore Canopee Pollen Source Chant Epine Graine ";
-static const char* const kGenList = " Brume Friche ";  // GEN on their panel opens the list of styles: STYLE is there for that
 static const char* const kDirSay[core::kPlayDirs] = {"Forward", "Backward", "Forward, then backward", "In a random order"};
 bool isOn(const char* list, Item* i) { return i && std::strstr(list, (" " + i->m->model->slug + " ").c_str()); }
 
+void stylesIn(ui::Menu* mn, int64_t to) {
+	Instrument* m = machine(to);
+	if (!m) return;
+	auto half = [&](int target, const char* say) {  // the other half stays; its own Undo
+		if (!m->rackTargetCan(target, false)) return;
+		mn->addChild(createMenuItem(say, "", [to, target] {
+			if (Instrument* i = machine(to)) i->askRack(core::RACKGEN_GEN, random::u32(), -1, -1, target);
+		}));
+	};
+	half(core::rackgen::T_NOTES, "New notes, the sound stays");
+	half(core::rackgen::T_SOUND, "A new sound, the notes stay");
+	mn->addChild(createMenuLabel("GEN in a style"));
+	for (int g = 0; g < core::rackgen::kGenres; g++) {
+		const int st = m->rackStyleFor(g);
+		if (st < 0) continue;
+		const std::string n = core::rackgen::genreName(g), own = st < m->rackStyleCount() ? m->rackStyleName(st) : "";
+		mn->addChild(createMenuItem(n, own == n ? "" : own, [to, g] {
+			if (Instrument* i = machine(to)) i->askRack(core::RACKGEN_GEN, random::u32(), g);
+		}));
+	}
+}
+void othersIn(ui::Menu* mn, int64_t to) {
+	Item* i = H().find(to);
+	for (const Two& t : kTwo) {
+		if (!isOn(t.on, i)) continue;
+		mn->addChild(createMenuItem(t.say, "", [to, t] {
+			using push::PushEvent;
+			keys::chord(to, t.held, PushEvent::buttonPress(t.tap, true), PushEvent::buttonPress(t.tap, false));
+		}));
+		mn->addChild(createMenuLabel(std::string("    ") + t.how));
+	}
+	if (!isOn(kDirOn, i)) return;
+	mn->addChild(new ui::MenuSeparator);
+	mn->addChild(createMenuLabel("Read the steps"));
+	for (int d = 0; d < core::kPlayDirs; d++)
+		mn->addChild(createMenuItem(kDirSay[d], "", [to, d] { keys::chord(to, push::Button::Double, push::PushEvent::lowerButton(d, true), push::PushEvent::lowerButton(d, false)); }));
+}
+
 struct Bar : widget::OpaqueWidget {
-	static constexpr const char* kWords[5] = {"GEN", "MUTATE", "ANCHOR", "UNDO", "REDO"};
-	static constexpr const char* kSay[5] = {"A new pattern and its sound. Right click: in a style", "The same, a little different. Again: further away", "Back to where MUTATE started from",
-	                                        "One gesture back", "The gesture undone, again"};
-	Btn *ask, *prev, *list, *next, *style, *act[5], *every, *more, *left, *right, *zoom;
-	int64_t id = -1;
-	int now = 0, all = 1;
-	float nameW = 0.f, pageX = 0.f;
-	bool everyHere = false, lost[6] = {};  // lost: no room for that word (5: STYLE), MORE has it
+	Btn* every;
+	bool everyHere = false;
 	Bar() {
-		ask = button(this, 0, 5, 28, 28, "?", [] { help(!helpOpen()); });
-		ask->lit = [] { return helpOpen(); };
-		ask->bold = true, ask->size = 18.f, ask->tip = "What this machine does, and examples to try (H)";
-		prev = button(this, 0, 5, 28, 28, "<", [] { soundBy(-1); });
-		next = button(this, 0, 5, 28, 28, ">", [] { soundBy(1); });
-		prev->bold = next->bold = true, prev->size = next->size = 18.f;
-		prev->tip = "The sound before", next->tip = "The next sound";
-		list = button(this, 0, 5, 200, 28, "", [] { soundList(!listOpen); });
-		list->dynamic = [] { return (sound.name.empty() ? "Choose: " + string::lowercase(sound.what) : sound.name) + "  ▾"; };
-		list->bold = true, list->size = 16.f, list->left = true;
-		list->tip = "All its sounds: a click plays one, the list stays open";
-		for (int k = 0; k < 5; k++) {
-			act[k] = button(this, 0, 5, 60, 28, kWords[k], [this, k] { go(k); });
-			act[k]->bold = k == 0;
-			act[k]->tip = kSay[k];
-		}
-		act[0]->right = [this] { styles(); };
-		style = button(this, 0, 5, 72, 28, "STYLE  ▾", [this] { styles(); });
-		style->tip = "GEN in the style you choose";
 		// ALL SCENES (src/core/AllScenes.hpp): the same switch as Shift + Select on the Push.
-		every = button(this, 0, 5, 96, 28, "", [] { core::AllScenes::get().on = !core::AllScenes::lit(); });
+		every = button(this, 8, 3, 96, 24, "", [] { core::AllScenes::get().on = !core::AllScenes::lit(); });
 		every->dynamic = [this] { return std::string(everyHere ? "ALL SCENES" : "NOT HERE"); };
 		every->lit = [] { return core::AllScenes::lit(); };
 		every->bold = true;
 		every->tip = "Lit: a sound setting you turn changes in every filled scene of this machine (Push: Shift + Select)";
-		more = button(this, 0, 5, 66, 28, "MORE  ▾", [this] { others(); });
-		more->tip = "Keep what you just played, the order of the steps";
-		left = button(this, 0, 5, 28, 28, "<", [this] { turn(-1); });
-		right = button(this, 0, 5, 28, 28, ">", [this] { turn(1); });
-		left->bold = right->bold = true, left->size = right->size = 18.f;
-		left->tip = right->tip = "The controls of this tab, page by page (the wheel over them too)";
-		zoom = button(this, 0, 5, 96, 28, "", [] { H().closeUp = !H().closeUp, refit(); });
-		zoom->dynamic = [] { return std::string(H().closeUp ? "WHOLE PANEL" : "CLOSE UP"); };
-		zoom->lit = [] { return H().closeUp; };
-		zoom->tip = "CLOSE UP: only the part you play, bigger. WHOLE PANEL: with its jacks";
 	}
-	void go(int k) {
-		static const int kAsk[3] = {core::RACKGEN_GEN, core::RACKGEN_MUTATE, core::RACKGEN_ANCHOR};
-		if (!(k == 0 && isOn(kGenList, H().find(id))) && (panelButton(id, kWords[k], true) || k > 2)) return;
-		if (Instrument* m = machine(id)) m->askRack(kAsk[k], random::u32());
-	}
-	void turn(int by) {
-		for (appcore::Spots* s : spotsOf(id)) {
-			int a, b;
-			if (s->pages(a, b)) return s->pageBy(by);
-		}
-	}
-	static bool hasMore(Item* i) {
-		for (const Two& t : kTwo) if (isOn(t.on, i)) return true;
-		return isOn(kDirOn, i);
-	}
-	void others() {
-		Item* i = H().find(id);
-		if (!i) return;
-		ui::Menu* mn = createMenu();
-		const int64_t to = id;
-		if (lost[5]) mn->addChild(createSubmenuItem("Style", "", [this](ui::Menu* in) { stylesIn(in); }));
-		for (int k : {2, 4})
-			if (lost[k]) mn->addChild(createMenuItem(k == 2 ? "Anchor" : "Redo", "", [this, k] { go(k); })), mn->addChild(createMenuLabel("    " + act[k]->tip));
-		if (!mn->children.empty()) mn->addChild(new ui::MenuSeparator);
-		for (const Two& t : kTwo) {
-			if (!isOn(t.on, i)) continue;
-			mn->addChild(createMenuItem(t.say, "", [to, t] {
-				using push::PushEvent;
-				keys::chord(to, t.held, PushEvent::buttonPress(t.tap, true), PushEvent::buttonPress(t.tap, false));
-			}));
-			mn->addChild(createMenuLabel(std::string("    ") + t.how));
-		}
-		if (isOn(kDirOn, i)) {
-			mn->addChild(new ui::MenuSeparator);
-			mn->addChild(createMenuLabel("Read the steps"));
-			for (int d = 0; d < core::kPlayDirs; d++)
-				mn->addChild(createMenuItem(kDirSay[d], "", [to, d] { keys::chord(to, push::Button::Double, push::PushEvent::lowerButton(d, true), push::PushEvent::lowerButton(d, false)); }));
-		}
-	}
-	void styles() {
-		if (machine(id)) stylesIn(createMenu());
-	}
-	void stylesIn(ui::Menu* mn) {
-		Instrument* m = machine(id);
-		if (!m) return;
-		const int64_t to = id;
-		auto half = [&](int target, const char* say) {  // the other half stays; its own Undo
-			if (!m->rackTargetCan(target, false)) return;
-			mn->addChild(createMenuItem(say, "", [to, target] {
-				if (Instrument* i = machine(to)) i->askRack(core::RACKGEN_GEN, random::u32(), -1, -1, target);
-			}));
-		};
-		half(core::rackgen::T_NOTES, "New notes, the sound stays");
-		half(core::rackgen::T_SOUND, "A new sound, the notes stay");
-		mn->addChild(createMenuLabel("GEN in a style"));
-		for (int g = 0; g < core::rackgen::kGenres; g++) {
-			const int st = m->rackStyleFor(g);
-			if (st < 0) continue;
-			const std::string n = core::rackgen::genreName(g), own = st < m->rackStyleCount() ? m->rackStyleName(st) : "";
-			mn->addChild(createMenuItem(n, own == n ? "" : own, [to, g] {
-				if (Instrument* i = machine(to)) i->askRack(core::RACKGEN_GEN, random::u32(), g);
-			}));
-		}
-	}
+	/// Lit, it stays: a machine without it says so.
+	bool wanted() const { return everyHere || (H().find(current()) && core::AllScenes::lit()); }
 	/// For ALL SCENES: the knob of a panel the mouse holds, and where it was right before.
 	void handOnKnob() {
 		core::AllScenes::Mouse& m = core::AllScenes::get().mouse;
@@ -209,82 +149,20 @@ struct Bar : widget::OpaqueWidget {
 	float overValue = 0.f;
 	void step() override {
 		Item* i = H().find(current());
-		id = i ? i->id : -1;
-		sound.step(id, 0.1);
-		const auto spots = spotsOf(id);
-		Instrument* m = i ? dynamic_cast<Instrument*>(i->m) : nullptr;
-		const bool gen = m && m->rackGenHas();
-		all = 1, now = 0;
-		bool body = false;
-		Rect r;
-		for (appcore::Spots* s : spots) {
-			if (all < 2 && !s->pages(now, all)) all = 1;
-			body = body || s->spot("#editor", r);
-		}
-		bool has[5];
-		for (int k = 0; k < 5; k++) {
-			has[k] = k < 3 && gen;
-			std::string tip;
-			for (appcore::Spots* s : spots)
-				if (s->button(kWords[k], false, &tip)) { has[k] = true; break; }
-			if (k > 0) act[k]->tip = tip.empty() ? std::string(kSay[k]) : tip;  // not the words of the machine before
-		}
-		const bool sounds = sound.count > 1;
-		// What there is room for, the least useful dropped first.
-		nameW = i ? std::min(textW(APP->window->vg, i->name, 19.f, true), 170.f) : 0.f;
-		const float w[5] = {58, 72, 72, 58, 58};
+		sound.step(i ? i->id : -1, 0.1);
 		everyHere = i && dynamic_cast<core::AllScenesMachine*>(i->m);
-		const bool lit = i && core::AllScenes::lit();  // lit: it stays, a machine without it says so
-		bool everyOn = everyHere || lit, dropped = false;
-		bool pagesOn = all > 1, styleOn = gen, zoomOn = body, moreOn = hasMore(i);
-		float soundW = sounds ? 260.f : 0.f;
-		auto need = [&] {
-			float x = 14 + nameW + 10 + 28 + 14 + (sounds ? soundW + 62 + 14 : 0.f) + (styleOn ? 75.f : 0.f) + (moreOn ? 69.f : 0.f) + (everyOn ? 99.f : 0.f) + (pagesOn ? 134.f : 0.f) + (zoomOn ? 108.f : 0.f);
-			for (int k = 0; k < 5; k++) x += has[k] ? w[k] + 3 : 0.f;
-			return x;
-		};
-		if (sounds && need() > box.size.x) soundW = std::max(150.f, soundW - (need() - box.size.x));
-		const bool had[6] = {has[0], has[1], has[2], has[3], has[4], styleOn};
-		for (bool* b : {&has[4], &has[2], &styleOn, &moreOn, &pagesOn, &has[3], &zoomOn, lit ? &dropped : &everyOn, &has[1]})
-			if (need() > box.size.x) *b = false;
-		for (int k = 0; k < 6; k++) lost[k] = had[k] && !(k < 5 ? has[k] : styleOn);
-		if (sounds) soundW = std::max(60.f, std::min(320.f, soundW + std::max(0.f, box.size.x - need() - 20.f)));
-		float x = 14 + nameW + 10;
-		auto at = [&](Btn* b, bool on, float bw, float gap) {
-			b->visible = on;
-			if (on) b->box.pos.x = x, b->box.size.x = bw, x += bw + gap;
-		};
-		at(ask, i, 28, 14);
-		at(prev, sounds, 28, 3), at(list, sounds, soundW, 3), at(next, sounds, 28, 14);
-		for (int k = 0; k < 5; k++) {
-			at(act[k], has[k], w[k], 3);
-			if (k == 0) at(style, styleOn, 72, 3);
-			if (k == 2) at(every, everyOn, 96, 3);
+		static double all = 0.0;
+		if (const double t = system::getTime(); t > all) {  // whose sounds are a list: the menu of its name says so
+			all = t + 2.0;
+			for (Item& k : H().items)
+				if (Instrument* m = k.id != sound.id ? machine(k.id) : nullptr; m && !m->app.count) m->app.ask(L::W_SOUND);
 		}
-		at(more, moreOn, 66, 3);
-		zoom->visible = zoomOn, zoom->box.pos.x = box.size.x - 104;
-		left->visible = right->visible = pagesOn;
-		pageX = box.size.x - (zoomOn ? 112 : 8) - 126;
-		left->box.pos.x = pageX, right->box.pos.x = pageX + 92;
-		if (listOpen && !sounds) soundList(false);
 		handOnKnob();
 		OpaqueWidget::step();
-	}
-	void onButton(const ButtonEvent& e) override {
-		OpaqueWidget::onButton(e);
-		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && e.getTarget() == this && e.pos.x < 14 + nameW + 6) help(!helpOpen());
-	}
-	void onHoverScroll(const HoverScrollEvent& e) override {
-		if (list->visible && e.pos.x > prev->box.pos.x && e.pos.x < next->box.getRight() && e.scrollDelta.y) soundBy(e.scrollDelta.y > 0.f ? -1 : 1);
-		e.consume(this);
 	}
 	void draw(const DrawArgs& a) override {
 		kit::box(a.vg, box.zeroPos(), hex(kPanel), 0.f);
 		kit::box(a.vg, Rect(Vec(0, box.size.y - 1), Vec(box.size.x, 1)), hex(kLine), 0.f);
-		Item* i = H().find(id);
-		if (!i) return;
-		text(a.vg, 14, box.size.y / 2, i->name, 19.f, i->color, NVG_ALIGN_LEFT, true, 170.f);
-		if (left->visible) text(a.vg, pageX + 60, box.size.y / 2, string::f("%d / %d", now + 1, all), 15.f, hex(kText), NVG_ALIGN_CENTER, true);
 		OpaqueWidget::draw(a);
 	}
 };
@@ -313,7 +191,7 @@ struct SoundList : widget::OpaqueWidget {
 	Rect card() const {
 		const int cols = sound.count > 16 ? 2 : 1;
 		const Vec s(cols * kW + 16, kHead + rows() * kH + 10);
-		const Vec p = bar->list->getAbsoluteOffset(Vec(-31, bar->list->box.size.y + 8));
+		const Vec p = bar->box.pos.plus(Vec(8, 8));
 		return Rect(Vec(math::clamp(p.x, 4.f, std::max(4.f, box.size.x - s.x - 4)), math::clamp(p.y, 4.f, std::max(4.f, box.size.y - s.y - 4))), s);
 	}
 	Rect cell(int k) const { return Rect(card().pos.plus(Vec(8 + (k / 16) * kW, kHead + (k % 16) * kH)), Vec(kW - 4, kH - 2)); }
@@ -387,12 +265,38 @@ bool panelButton(int64_t id, const char* word, bool press, std::string* tip) {
 	return false;
 }
 widget::Widget* createBar() { return bar = new Bar; }
+bool nextPage() {
+	int a, b;
+	for (appcore::Spots* s : spotsOf(current()))
+		if (s->pages(a, b)) return s->pageBy(1), true;
+	return false;
+}
+bool barWanted() { return bar && bar->wanted(); }
+/// What the machine does and that its panel does not show, for the menu of its name.
+void machineMore(ui::Menu* m, int64_t id) {
+	Item* i = H().find(id);
+	Instrument* k = machine(id);
+	if (!k) return;
+	bool any = false;
+	if (k->app.count > 1) m->addChild(createMenuItem("Its sounds, in a list…", "", [=] { select(id), soundList(true); })), any = true;
+	if (k->rackGenHas()) m->addChild(createSubmenuItem("GEN in a style", "", [=](ui::Menu* s) { stylesIn(s, id); })), any = true;
+	bool other = isOn(kDirOn, i);
+	for (const Two& t : kTwo) other = other || isOn(t.on, i);
+	if (other) m->addChild(createSubmenuItem("What was just played, the order of the steps", "", [=](ui::Menu* s) { othersIn(s, id); })), any = true;
+	if (any) m->addChild(new ui::MenuSeparator);
+}
+/// A right click on the GEN of a panel: the same, in a style.
+static void genStyles(int64_t id) {
+	Instrument* k = machine(id);
+	if (k && k->rackGenHas()) stylesIn(createMenu(), id);
+}
+static const bool genStylesOn = (appcore::genMenu() = genStyles, true);
 widget::Widget* createSoundList() { return listW = new SoundList; }
 bool soundListOpen() { return listOpen; }
 void soundList(bool on) {
 	if (on == listOpen || !listW) return;
 	listOpen = on;
-	if (on) listW->opened();
+	if (on) sound.step(current(), 0.1), listW->opened();
 }
 
 }  // namespace shell
