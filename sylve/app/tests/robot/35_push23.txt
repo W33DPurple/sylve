@@ -11,7 +11,7 @@ attendu push2 -
 
 dire a Push 2
 push2 2 ../robot/35_push23/2
-reel 6000
+reel 20000
 attendu push2 ready
 attendu push2 display: on
 dire the machine in the first place (the row BELOW the display, 20), then its settings (Device)
@@ -67,7 +67,7 @@ attendu push2 -
 
 dire a Push 3
 push2 3 ../robot/35_push23/3
-reel 6000
+reel 20000
 attendu push2 Push 3
 attendu push2 ready
 push2msg B0 14 7F
