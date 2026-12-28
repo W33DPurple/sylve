@@ -1,0 +1,298 @@
+# (lot 19) The volume envelope CANOPEE adds to the engines that have no Attack and no Sustain: the struck and plucked ones.
+# Each: AMP ENV behind AMP, no "--" on AMP; a chord held 1.2 s, by the level heard: Attack, then Sustain, moved from end to end
+# and put back. At rest (Attack 0, Sustain 100%) the engine as it was. The engines that hold: 39. Saved, Undo, locks: 40.
+accueil 0
+bulle 0
+
+dire Tine EP
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Wurli EP
+enc 3 -1
+attendre 300
+attendu ecran Tine EP
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Attack
+attendu ecran Sustain
+attendu ecran 100%
+son
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son as it opens
+enc 1 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack at its top
+attendu bouge Canopee -140 -6
+enc 1 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack back at 0
+attendu bouge Canopee 6 140
+enc 3 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain at 0
+attendu bouge Canopee -140 -1
+enc 3 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain back at 100%
+attendu bouge Canopee 1 140
+
+dire Wurli EP
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Wurli EP
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Attack
+attendu ecran Sustain
+attendu ecran 100%
+son
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son as it opens
+enc 1 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack at its top
+attendu bouge Canopee -140 -6
+enc 1 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack back at 0
+attendu bouge Canopee 6 140
+enc 3 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain at 0
+attendu bouge Canopee -140 -1
+enc 3 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain back at 100%
+attendu bouge Canopee 1 140
+
+dire Piano
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Piano
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Attack
+attendu ecran Sustain
+attendu ecran 100%
+son
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son as it opens
+enc 1 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack at its top
+attendu bouge Canopee -140 -6
+enc 1 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack back at 0
+attendu bouge Canopee 6 140
+enc 3 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain at 0
+attendu bouge Canopee -140 -1
+enc 3 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain back at 100%
+attendu bouge Canopee 1 140
+
+dire Pluck
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Pluck
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Attack
+attendu ecran Sustain
+attendu ecran 100%
+son
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son as it opens
+enc 1 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack at its top
+attendu bouge Canopee -140 -6
+enc 1 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack back at 0
+attendu bouge Canopee 6 140
+enc 3 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain at 0
+attendu bouge Canopee -140 -1
+enc 3 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain back at 100%
+attendu bouge Canopee 1 140
+
+dire Mallet
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Mallet
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Attack
+attendu ecran Sustain
+attendu ecran 100%
+son
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son as it opens
+enc 1 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack at its top
+attendu bouge Canopee -140 -6
+enc 1 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack back at 0
+attendu bouge Canopee 6 140
+enc 3 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain at 0
+attendu bouge Canopee -140 -0.3
+enc 3 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Sustain back at 100%
+attendu bouge Canopee 0.3 140

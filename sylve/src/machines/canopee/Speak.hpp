@@ -20,13 +20,14 @@ inline float speakSeconds(int engine, float attack) {
 	const float v = attack > 0.f ? (attack < 1.f ? attack : 1.f) : 0.f;
 	const float q = v * v;
 	switch (engine) {
-		// Struck, plucked, organs, eight-step envelopes: no Attack on the common page.
+		// Struck, plucked, the organ: at once, or the straight ramp CANOPEE adds (lot 19).
 		case E_TINE:
 		case E_REED:
 		case E_ORGAN:
 		case E_PIANO:
 		case E_PLUCK:
-		case E_MALLET:
+		case E_MALLET: return 0.5f * ownpoly::addedAttack(v);
+		// Eight-step envelopes: no Attack on the common page.
 		case E_CZ101: return 0.f;
 		// A time constant that grows with the square of the knob.
 		case E_CHOIR: return 0.69f * (0.003f + 1.5f * q);

@@ -1755,7 +1755,10 @@ struct EditorWidget : widget::OpaqueWidget {
 			const char* how = live[hover].cell.kind == core::EK_KNOB ? "drag / wheel (Shift fine), double click = default, right click = menu"
 			                : live[hover].cell.kind == core::EK_SWITCH ? "click a position, wheel, right click = menu"
 			                                                            : "click = the list, wheel, right click = menu";
-			std::string t = std::string(head) + " = " + shownText[hover] + (live[hover].locked ? "  (lock of the step)" : "") + "\n" + how;
+			std::string t = std::string(head) + " = " + shownText[hover] + (live[hover].locked ? "  (lock of the step)" : "") + "\n";
+			if (live[hover].cell.help)  // (lot 19)
+				t += folded(live[hover].cell.help) + "\n";
+			t += how;
 			if (live[hover].target == T_COREFX)  // (fx2)
 				t = std::string("CORE BUSES / ") + head + " = " + shownText[hover] + "  (Push Core's, for all machines)\n" + how;
 			if (liveTab()) {

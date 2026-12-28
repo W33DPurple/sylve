@@ -50,6 +50,7 @@
 // tests/test_sons4_cordes.cpp: in tune, the partials where they are said to
 // be, the tremolo on the clock, the levels, the processor.
 #include "CordesDsp.hpp"
+#include "AddedEnv.hpp"  // (lot 19)
 #include "../racine/plonk/Modes.hpp"
 
 namespace canopee {
@@ -186,6 +187,7 @@ struct Engine {
 	float bendSemis = 0.f;
 	Voice v[kVoices];
 	ownpoly::VoiceMod vm;  // (parnote) each string its pitch, its loudness
+	ownpoly::AddedEnv<kVoices> own;  // (lot 19) Attack and Sustain
 	float ownSemis(const Voice& x) const { return (vm.noteMask ? vm.semis(static_cast<int>(&x - v)) : 0.f) + x.drop; }
 	uint32_t clock = 0;
 	Rng rng;
@@ -408,6 +410,10 @@ struct Engine {
 		Voice* x = pick(note);
 		bool again = x->on && x->note == note;
 		vm.start(static_cast<int>(x - v), static_cast<int>(vel * 127.f + 0.5f), again);  // (parnote) a stolen bar starts from rest
+		if (again)  // (lot 19)
+			own.restrike(static_cast<int>(x - v));
+		else
+			own.start(static_cast<int>(x - v), false);
 		if (!again) {
 			// A new bar (or the quietest stolen: its partials start from rest).
 			for (int k = 0; k < kModes + 1; k++)
@@ -579,6 +585,8 @@ struct Engine {
 			const float rings = y;  // a level by note at 0 does not end the bar
 			if (vm.ampOn)
 				y *= vm.amp(static_cast<int>(&x - v));  // (parnote)
+			if (own.on)
+				y *= own.next(static_cast<int>(&x - v));  // (lot 19)
 			busL += y * x.panL;
 			busR += y * x.panR;
 			if (x.quiet.step(rings, 1e-5f, static_cast<int>(0.05f * sr)))

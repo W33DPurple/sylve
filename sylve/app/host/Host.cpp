@@ -828,7 +828,6 @@ void Host::loadSettings() {
 	if (json_t* v = json_object_get(j, "push23")) push::trial23() = json_is_true(v);
 	if (json_t* v = json_object_get(j, "door")) door = json_is_true(v);
 	if (json_t* v = json_object_get(j, "obs")) obs = json_is_true(v);
-	if (json_t* v = json_object_get(j, "helpOpen")) helpOpen = json_is_true(v);
 	if (json_t* v = json_object_get(j, "helpFrench")) helpFrench = json_is_true(v);
 	if (json_t* v = json_object_get(j, "helpWidth")) helpWidth = math::clamp(float(json_number_value(v)), 280.f, 560.f);
 	if (json_t* v = json_object_get(j, "deckHeight")) deckHeight = math::clamp(float(json_number_value(v)), 0.f, 2000.f);
@@ -866,7 +865,6 @@ void Host::saveSettings() {
 	json_object_set_new(j, "push23", json_boolean(push::trial23()));
 	json_object_set_new(j, "door", json_boolean(door));
 	json_object_set_new(j, "obs", json_boolean(obs));
-	json_object_set_new(j, "helpOpen", json_boolean(helpOpen));
 	json_object_set_new(j, "helpFrench", json_boolean(helpFrench));
 	json_object_set_new(j, "helpWidth", json_real(helpWidth));
 	json_object_set_new(j, "deckHeight", json_real(deckHeight));

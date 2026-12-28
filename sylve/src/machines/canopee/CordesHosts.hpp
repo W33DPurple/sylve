@@ -298,14 +298,18 @@ struct CordesHost : Host {
 	ownpoly::VoiceMod* noteVoices() override { return &e.vm; }
 	bool noteParam(int id) const override { return id == ownpoly::VP_PITCH || id == ownpoly::VP_GAIN; }
 	int noteTick = 0;
+	int decayId = -1;  // (lot 19) DECAY: the time the added envelope takes to Sustain
+	void envRun(int samples) { envHand(e.own, norm(decayId), sampleRate, samples); }
 	void noteRun(const Pressure& p) {
 		if (--noteTick <= 0) {
 			noteTick = 16;
 			e.vm.run(16.f / sampleRate);
+			envRun(16);
 		}
 		e.vm.nv.press = p.note;
 	}
 	void noteOn(int n, int velocity) override {
+		envRun(0);
 		e.vm.noteKey = n;
 		e.noteOn(n, static_cast<float>(velocity < 1 ? 1 : (velocity > 127 ? 127 : velocity)) / 127.f);
 	}
@@ -346,6 +350,7 @@ struct CordesHost : Host {
 struct PianoHost : CordesHost<cordes::piano::Engine, cordes::piano::PP_COUNT, cordes::kPianoPages, cordes::kPianoSoundCount> {
 	explicit PianoHost(int id) {
 		init(id, cordes::kPianoParams, cordes::kPianoFirst, cordes::kPianoPageNames, cordes::kPianoPageIds, cordes::kPianoSounds);
+		decayId = cordes::piano::PP_DECAY;
 		hint = "HARDNESS  FELT = piano feutre  PEDAL = the wheel  Device = its pages";
 	}
 	void process(const Context&, const Pressure& p, float& l, float& r) override {
@@ -365,6 +370,7 @@ struct PluckHost : CordesHost<cordes::pluck::Engine, cordes::pluck::PL_COUNT, co
 	int scaleCount = 0;
 	explicit PluckHost(int id) {
 		init(id, cordes::kPluckParams, cordes::kPluckFirst, cordes::kPluckPageNames, cordes::kPluckPageIds, cordes::kPluckSounds);
+		decayId = cordes::pluck::PL_DECAY;
 		hint = "INSTRUM  POSITION bridge..middle  DAMP = palm  press = bend";
 	}
 	void process(const Context& c, const Pressure& p, float& l, float& r) override {
@@ -417,6 +423,7 @@ struct PluckHost : CordesHost<cordes::pluck::Engine, cordes::pluck::PL_COUNT, co
 struct MalletHost : CordesHost<cordes::mallet::Engine, cordes::mallet::MP_COUNT, cordes::kMalletPages, cordes::kMalletSoundCount> {
 	explicit MalletHost(int id) {
 		init(id, cordes::kMalletParams, cordes::kMalletFirst, cordes::kMalletPageNames, cordes::kMalletPageIds, cordes::kMalletSounds);
+		decayId = cordes::mallet::MP_DECAY;
 		hint = "INSTRUM  HARDNESS = the mallet  TUBE  TREM = the vibraphone's motor";
 	}
 	void tick(int64_t t, const Context&) override { e.tick(t); }

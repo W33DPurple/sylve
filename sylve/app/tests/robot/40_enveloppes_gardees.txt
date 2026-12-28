@@ -1,0 +1,94 @@
+# (lot 19) The volume envelope CANOPEE adds, as any setting: Undo, the locks of the steps, the session saved and opened again;
+# at rest nothing of it is written. The sound of each engine: 38, 39.
+accueil 0
+bulle 0
+dire Tine EP
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Tine EP
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+attendre 200
+photo before
+enc 3 -160
+attendre 200
+attendu autre Canopee before
+Undo
+attendre 200
+attendu pareil Canopee before
+dire turned and turned back: nothing of it is kept
+enc 1 30
+attendre 200
+enc 1 -160
+attendre 200
+attendu ecran 100%
+dire the locks of the four stages, on AMP and on AMP ENV
+verrous 1 2
+dire saved, opened again: the same
+onglet 3 1
+enc 1 30
+enc 3 -25
+attendre 1500
+son
+attendre 1500
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son before
+photo s
+sauver enveloppes.vcv
+neuve
+attendre 300
+ouvrir enveloppes.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Canopee
+attendu pareil Canopee s
+onglet 3 1
+ecran
+attendre 1500
+son
+attendre 1500
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 400
+son after
+dire the page behind: every encoder
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Piano
+attendre 300
+onglet 3 2
+balaye 5 3 2 2
+dire SOURCE has it too
+ajouter Source
+haut Source
++Shift
+New
+-Shift
+attendre 300
+Note
+onglet 1 1
+jusqua 3 Speak
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+attendu ecran Sustain
+charge

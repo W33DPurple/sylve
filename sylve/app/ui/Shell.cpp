@@ -6,6 +6,7 @@
 #include "../host/Keys.hpp"
 #include "../host/StaticPlugin.hpp"
 #include "../host/Version.hpp"
+#include "../../src/core/AppHelp.hpp"
 #include "../../src/core/AppSpot.hpp"
 #include "../../src/core/Shared.hpp"
 #include "../../src/core/Meter.hpp"
@@ -1311,7 +1312,10 @@ struct Root : app::Scene {
 	}
 };
 
-rack::app::Scene* create() { return root = new Root; }
+rack::app::Scene* create() {
+	appcore::openHelp = [](int64_t id) { select(id), help(true); };
+	return root = new Root;
+}
 void select(int64_t id) {
 	if (seveOpen()) seve(false);
 	chosen = id, fit = true;

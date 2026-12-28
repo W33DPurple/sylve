@@ -53,6 +53,7 @@
 // polyphony.
 #include "../../core/Halfband.hpp"
 #include "VoiceMod.hpp"  // (parnote)
+#include "AddedEnv.hpp"  // (lot 19)
 
 #include <algorithm>
 #include <cmath>
@@ -159,6 +160,7 @@ struct EpVoice {
 	float fade = 1.f, fadeStep = 0.f;      // a stolen voice fades in 3 ms
 	uint32_t age = 0;
 	float energy = 0.f;                    // |x| followed, for the stealing
+	float under = 1.f;                     // (lot 19) a stolen voice: where its added envelope was
 };
 
 struct EpEngine {
@@ -182,6 +184,7 @@ struct EpEngine {
 	float bendWant = 0.f;
 	int bendCount = 0;
 	ownpoly::VoiceMod vm;  // (parnote) each key its pitch, its loudness
+	ownpoly::AddedEnv<kVoices> own;  // (lot 19) Attack and Sustain, at the inner rate (osr)
 	bool ownBend = false;  // the voices are not all at bendRatio
 	/// The pitch of every voice, ringing ones too, `semis` away (taken every
 	/// 16 samples: a link's vibrato moves it each sample).
@@ -315,6 +318,7 @@ struct EpEngine {
 		for (EpVoice& x : v)
 			if (x.on && x.note == note) {
 				vm.start(static_cast<int>(&x - v), static_cast<int>(velocity * 127.f + 0.5f), true);  // (parnote)
+				own.restrike(static_cast<int>(&x - v));  // (lot 19)
 				strike(x, note, velocity, false);
 				return;
 			}
@@ -344,8 +348,10 @@ struct EpEngine {
 			EpVoice& g = ghost[ghost[0].on ? (ghost[1].on ? (ghost[0].fade < ghost[1].fade ? 0 : 1) : 1) : 0];
 			g = *pick;
 			g.fadeStep = 1.f / (0.003f * osr);
+			g.under = own.on ? own.level[pick - v] : 1.f;  // (lot 19)
 		}
 		vm.start(static_cast<int>(pick - v), static_cast<int>(velocity * 127.f + 0.5f), false);  // (parnote) the old one rings apart
+		own.start(static_cast<int>(pick - v), false);  // (lot 19)
 		strike(*pick, note, velocity, true);
 	}
 	void noteOff(int note) {
@@ -437,12 +443,17 @@ struct EpEngine {
 			for (EpVoice& x : v) {
 				if (!x.on)
 					continue;
-				acc += vm.ampOn ? voiceStep(x) * vm.amp(static_cast<int>(&x - v)) : voiceStep(x);
+				float y = voiceStep(x);
+				if (vm.ampOn)
+					y *= vm.amp(static_cast<int>(&x - v));
+				if (own.on)  // (lot 19)
+					y *= own.next(static_cast<int>(&x - v));
+				acc += y;
 			}
 			for (EpVoice& g : ghost) {
 				if (!g.on)
 					continue;
-				acc += voiceStep(g) * g.fade;
+				acc += voiceStep(g) * (g.fade * g.under);
 				g.fade -= g.fadeStep;
 				if (g.fade <= 0.f)
 					g.on = false;
@@ -557,6 +568,7 @@ struct OrganEngine {
 	struct Key {
 		bool down = false;
 		bool live = false;  // a contact still moving or closed
+		bool tail = false;  // (lot 19) let go, its contacts closed until the added Release is down
 		float vel = 1.f;
 		float g[9] = {};
 		float target[9] = {};
@@ -564,6 +576,7 @@ struct OrganEngine {
 		int16_t wheel[9] = {};
 		float click = 0.f;
 	} key[kOrganKeys];
+	ownpoly::AddedEnv<kOrganKeys> own;  // (lot 19) Attack and Release, a key each
 	int held = 0;
 	float drawNow[9] = {};
 	float percEnv = 0.f, percCoef = 0.999f;
@@ -633,10 +646,11 @@ struct OrganEngine {
 	void reset() {
 		std::memset(at, -1, sizeof(at));
 		for (Key& k : key) {
-			k.down = k.live = false;
+			k.down = k.live = k.tail = false;
 			for (int d = 0; d < 9; d++)
 				k.g[d] = k.target[d] = 0.f;
 		}
+		own.clear();
 		held = 0;
 		percEnv = 0.f;
 		percRise = false;
@@ -657,6 +671,8 @@ struct OrganEngine {
 			at[note] = static_cast<int8_t>(keyOf(note));
 		if (k.down)
 			return;
+		own.start(static_cast<int>(&k - key), k.live);  // (lot 19)
+		k.tail = false;
 		k.down = true;
 		k.live = true;
 		k.vel = clamp01(velocity);
@@ -690,12 +706,21 @@ struct OrganEngine {
 			return;
 		k.down = false;
 		held = held > 0 ? held - 1 : 0;
+		if (own.releases()) {  // (lot 19) Release: the contacts stay closed under it
+			own.stop(static_cast<int>(&k - key));
+			k.tail = true;
+			return;
+		}
+		open(k);
+		k.click = 0.4f * clamp01(p[OGP_CLICK]);
+	}
+	/// The nine contacts of a key open, one after another.
+	void open(Key& k) {
 		float spread = 0.002f * sr;
 		for (int d = 0; d < 9; d++) {
 			k.target[d] = 0.f;
 			k.wait[d] = static_cast<int>((0.5f + 0.5f * noise.next()) * spread);
 		}
-		k.click = 0.4f * clamp01(p[OGP_CLICK]);
 	}
 	void allOff() {
 		std::memset(at, -1, sizeof(at));
@@ -743,6 +768,16 @@ struct OrganEngine {
 				continue;
 			bool moving = false;
 			float kv = 1.f - vs + vs * k.vel;
+			// (lot 19) The added Attack and Release; silent at last, the contacts open unheard.
+			float env = 1.f;
+			if (own.on) {
+				env = own.next(n);
+				kv *= env;
+			}
+			if (k.tail && (!own.on || own.shut(n))) {
+				k.tail = false;
+				open(k);
+			}
 			for (int d = 0; d < 9; d++) {
 				if (k.wait[d] > 0) {
 					k.wait[d]--;
@@ -763,12 +798,12 @@ struct OrganEngine {
 			if (perc)  // let go too: its contact closes it
 				percBus += ws[k.wheel[percD]] * k.g[percD] * kv;
 			if (k.click > 1e-4f) {
-				clickIn += k.click;
+				clickIn += k.click * env;
 				k.click *= 0.995f;
 			}
-			if (k.down)
-				load += 1.f;
-			k.live = moving || k.down;
+			if (k.down || k.tail)
+				load += env;
+			k.live = moving || k.down || k.tail;
 		}
 		// The organ's sound: the drawbars over their buses.
 		float x = 0.f;
@@ -803,7 +838,7 @@ struct OrganEngine {
 			float lsum = 0.f;
 			for (int w = 0; w < kWheels; w++)
 				lsum += ws[w] * leakW[w];
-			x += leak * 0.004f * lsum;
+			x += leak * 0.004f * lsum * (own.on && load < 1.f ? load : 1.f);  // (lot 19) it comes and goes with them
 		}
 		// The load of the generator: past three full keys the bus grows slower.
 		float loadPow = load * (total2 > 0.f ? total2 : 0.f);

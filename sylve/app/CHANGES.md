@@ -14,8 +14,11 @@
 - A right click on a step begins with "Settings of this step only": turn the knobs, only this step changes. It was there under the name "Locks", at the bottom of the menu.
 - The right click works in ARRANGEMENT, SÈVE, LINKS, on the tempo and on the decks of CONFLUENCE: their menus never opened.
 - CANOPÉE: a note or a chord written with the mouse turns its sequence on, as the Push does. It stayed silent with PLAY until SEQ was clicked.
+- CANOPÉE: every engine has its whole volume envelope. Tine EP, Wurli EP, Piano, Pluck and Mallet get an Attack and a Sustain, Organ an Attack and a Release, Drones, Solina and Speak a Decay and a Sustain, Farfisa a Sustain, Winds a Decay, on AMP where the screen said `--`. They do nothing until you turn them: your sounds have not changed.
 - RACINE and SPORE: with the mouse, the settings a family has of its own (`Model`, `Slow`...), and those of FM, FOLD and X-MOD, show their value. They all said "off".
 - Esc closes the menu that is open first, then the page.
+- The help no longer comes back by itself when Sylve starts: H opens it.
+- The menu of a machine opens its page of help (H). It unrolled forty lines of text, "How to play". Rack's own lines in it are in English for everyone, and so are the eight atmospheres of FRICHE.
 - A Push 2 or a Push 3 is no longer taken for a Push 1: Sylve leaves it alone, unless you ask for it.
 - Push 2 and Push 3, a trial: written from Ableton's document, never tried on a real one yet. Off until you ask for it in SETTINGS. Pads, buttons, encoders and the display, which shows the four lines of the Push 1 with the names of both rows and a bar under each encoder.
 

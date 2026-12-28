@@ -4,7 +4,7 @@
 
 **Moteurs par défaut** : RUMBLE (queue de kick au 1/16), SUBHARM (polyrythmes), METAL (tôles), HUM (secteur, néon), GRAINS, FEEDBACK (larsen), SHEPARD, LYRA. Au choix : SPECTRAL, STORM et tous ceux de BRUME.
 
-**Au départ** : vide ; Shift + New, ou Browse : Usine, Hangar, Fonderie, Nuit, Circuit, Rouille, Vide, Atelier (style de GEN : INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY).
+**Au départ** : vide ; Shift + New, ou Browse : Factory, Hangar, Foundry, Night, Circuit, Rust, Void, Workshop (style de GEN : INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY).
 
 ## Les boutons
 
@@ -24,7 +24,7 @@
 
 Prérequis : Play, FORÊT qui joue un kick.
 
-1. **Une atmosphère.** Usine. _Attendu :_ un grave qui roule sous le kick.
+1. **Une atmosphère.** Factory. _Attendu :_ un grave qui roule sous le kick.
 2. **ROLL.** _Attendu :_ 1/8, 1/16, 3/16, triolets.
 3. **MENACE.** _Attendu :_ `MENACE!` en haut.
 4. **GRIT et DARK.**

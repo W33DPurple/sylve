@@ -262,11 +262,15 @@ struct EpHost : KeysHostBase {
 		copyParams();
 	}
 	void copyParams() {
-		for (int i = 0; i < count; i++)
+		const int n = eng.model == keys::EP_TINE ? keys::EPP_TYPE : keys::EPP_COUNT;  // its own (lot 19: count has the added envelope)
+		for (int i = 0; i < n; i++)
 			eng.p[i] = extra[i];
 	}
+	/// (lot 19) The added Attack and Sustain; the time to Sustain is DECAY's. next() at the inner rate.
+	void envRun(int samples) { envHand(eng.own, extra[keys::EPP_DECAY], eng.osr, 2 * samples); }
 	void noteOn(int note, int velocity) override {
 		copyParams();
+		envRun(0);
 		eng.vm.noteKey = note;  // (parnote)
 		eng.noteOn(note, static_cast<float>(velocity < 1 ? 1 : (velocity > 127 ? 127 : velocity)) / 127.f);
 	}
@@ -290,6 +294,7 @@ struct EpHost : KeysHostBase {
 		if (--ctl <= 0) {
 			ctl = 8;
 			copyParams();
+			envRun(8);
 			eng.vm.run(8.f / sampleRate);  // (parnote)
 		}
 		eng.vm.nv.press = p.note;
@@ -381,8 +386,10 @@ struct OrganHost : KeysHostBase {
 		for (int i = 0; i < keys::OGP_COUNT; i++)
 			eng.p[i] = extra[i];
 	}
+	void envRun(int samples) { envHand(eng.own, 0.f, sampleRate, samples); }  // (lot 19) the added Attack and Release
 	void noteOn(int note, int velocity) override {
 		copyParams();
+		envRun(0);
 		eng.noteOn(note, static_cast<float>(velocity < 1 ? 1 : (velocity > 127 ? 127 : velocity)) / 127.f);
 	}
 	void noteOff(int note) override { eng.noteOff(note); }
@@ -397,6 +404,7 @@ struct OrganHost : KeysHostBase {
 		if (--ctl <= 0) {
 			ctl = 8;
 			copyParams();
+			envRun(8);
 		}
 		eng.pressure = p.most;
 		eng.process(l, r);

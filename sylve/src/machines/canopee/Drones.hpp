@@ -228,6 +228,7 @@ struct Engine {
 	float v[P_COUNT] = {};
 	float sr = 48000.f;
 	Note note[kNotes];
+	ownpoly::AddedEnv<kNotes> own;  // (lot 19) Decay and Sustain, after the ATTACK
 	uint32_t clock = 0, rng = 0x2545F491u, noise = 0x9E3779B9u;
 	int slowCount = 0;
 	float keptAt = -1.f, keptRel = -1.f, keptSr = 0.f, keptA = 0.f, keptR = 0.f, keptCoup = 0.f;  // (corr3) the exp() of process(), made again when a setting moves
@@ -279,6 +280,7 @@ struct Engine {
 		}
 		Note& n = note[at];
 		bool fresh = n.stage == 0;
+		own.start(at, !fresh, static_cast<int>(2.f * (0.008f + 1.5f * v[P_ATTACK] * v[P_ATTACK]) * sr));  // (lot 19)
 		n.key = key;
 		n.gate = true;
 		n.vel = clampf(static_cast<float>(velocity) / 127.f, 0.05f, 1.f);
@@ -450,10 +452,13 @@ struct Engine {
 				b += c;
 				n.chiff *= 1.f - 1.f / (0.03f * sr);
 			}
-			float g = n.env * (0.55f + 0.45f * n.vel);
+			float held = n.env;
+			if (own.on)
+				held *= own.next(static_cast<int>(&n - note));  // (lot 19)
+			float g = held * (0.55f + 0.45f * n.vel);
 			sl += g * a;
 			sr2 += g * b;
-			envSum += n.env;
+			envSum += held;
 		}
 		float air = clampf(v[P_BREATH], 0.f, 1.f) * 0.25f * (envSum < 1.f ? envSum : 1.f);
 		if (air > 0.f) {
@@ -775,7 +780,11 @@ struct DronesHost : Host {
 		if (!shift && e.model() == drones::M_HARMONICA)
 			l.setHint("HARMONICA  press past a third = the bent note  MOUTH + MOTION = the hands");
 	}
-	void noteOn(int n, int velocity) override { e.noteOn(n, velocity); }
+	void envRun(int samples) { envHand(e.own, envOf(ENV_DECAY), sampleRate, samples); }  // (lot 19) the added Decay and Sustain
+	void noteOn(int n, int velocity) override {
+		envRun(0);
+		e.noteOn(n, velocity);
+	}
 	void noteOff(int n) override { e.noteOff(n); }
 	void releaseNotes() override { e.allOff(); }
 	int gated() const override { return e.gated(); }
@@ -790,6 +799,7 @@ struct DronesHost : Host {
 			core::VoiceBus& bus = core::VoiceBus::get();
 			followed = bus.sung(bus.frame(), s, &gate);
 			e.sung = followed ? s : -1.f;
+			envRun(32);
 		}
 		pressNow += 0.002f * (p.most - pressNow);
 		e.press = clampSafe(pressNow);

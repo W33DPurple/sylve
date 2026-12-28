@@ -12,9 +12,13 @@
 // no copy, no macro. Where an engine has a separate filter envelope, Attack,
 // Decay, Sustain and Release move it together with the loudness one (the
 // loudness envelope is the value shown). Where an engine has nothing of the
-// kind the slot is empty and the display says `--`: the Solina has a CRESCENDO
-// (its attack) and a SUSTAIN (its release) and nothing else, a struck string
-// has no attack.
+// kind the slot is empty and the display says `--`: a struck string has no
+// filter to open.
+//
+// (lot 19) Attack, Decay, Sustain and Release are never `--`: the stage an
+// engine lacks (a struck string has no attack, a drone no decay) is one of the
+// volume envelope CANOPÉE adds to it (AddedEnv.hpp, Host::addEnv), at rest
+// until it is turned.
 //
 // (lot 7) The CZ-101 (envelopes of eight steps, a DCW in place of a filter) and
 // the brightness of the DX7 (its modulators) depend on the sound: LiveSlots.hpp.
@@ -48,6 +52,8 @@ struct CommonMap {
 };
 
 constexpr Slot none() { return Slot{0, {}}; }
+/// (lot 19) A stage of the envelope CANOPÉE adds (EnvSetting).
+constexpr Slot added(int k) { return Slot{1, {{static_cast<int16_t>(kEnvId + k), false}}}; }
 constexpr Slot one(int a) { return Slot{1, {{static_cast<int16_t>(a), false}}}; }
 constexpr Slot two(int a, int b) { return Slot{2, {{static_cast<int16_t>(a), false}, {static_cast<int16_t>(b), false}}}; }
 /// The same stage of the six operators of the DX7 (`which`: fm7::OP_RATE + n or
@@ -78,8 +84,8 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	 fm7::PARAM_MASTER_TUNE},
 	// Polysix: one envelope; MG FREQ.
 	{{one(2), one(3), one(4), one(9), one(10), one(11), one(12), one(6)}, 46},
-	// Solina: CRESCENDO is its attack, SUSTAIN its release.
-	{{none(), none(), none(), one(pushsolina::P_CRESCENDO), none(), none(), one(pushsolina::P_SUSTAIN), none()}, pushsolina::P_TUNING},
+	// Solina: CRESCENDO is its attack, SUSTAIN its release; (lot 19) Decay and Sustain added.
+	{{none(), none(), none(), one(pushsolina::P_CRESCENDO), added(ENV_DECAY), added(ENV_SUSTAIN), one(pushsolina::P_SUSTAIN), none()}, pushsolina::P_TUNING},
 	// Virus B: AMP envelope, then FILTER envelope; LFO 1.
 	{{one(16), one(17), one(18), two(32, 24), two(33, 25), two(34, 26), two(36, 28), one(64)}, -1},
 	// JP-8000: amplifier envelope, then filter envelope; LFO 1.
@@ -94,21 +100,22 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	// Nord Lead 2: amplifier envelope, then filter envelope; LFO 1.
 	{{one(9), one(10), one(11), two(20, 16), two(21, 17), two(22, 18), two(23, 19), one(28)}, 50},
 	// (2026-11-17, SONS2) Tine EP and Reed EP: the amp's TONE, the BARK / GROWL, the
-	// HAMMER (velocity -> brightness), no attack (a hammer), DECAY, no sustain
-	// (a struck note), the damper's RELEASE, the tremolo's rate.
-	{{one(keys::EPP_TONE), one(keys::EPP_BARK), one(keys::EPP_HAMMER), none(), one(keys::EPP_DECAY), none(), one(keys::EPP_RELEASE),
+	// HAMMER (velocity -> brightness), DECAY, the damper's RELEASE, the tremolo's
+	// rate. (lot 19) Struck by a hammer: Attack and Sustain are added.
+	{{one(keys::EPP_TONE), one(keys::EPP_BARK), one(keys::EPP_HAMMER), added(ENV_ATTACK), one(keys::EPP_DECAY), added(ENV_SUSTAIN), one(keys::EPP_RELEASE),
 	  one(keys::EPP_TREMRATE)},
 	 keys::EPP_TUNE},
-	{{one(keys::EPP_TONE), one(keys::EPP_BARK), one(keys::EPP_HAMMER), none(), one(keys::EPP_DECAY), none(), one(keys::EPP_RELEASE),
+	{{one(keys::EPP_TONE), one(keys::EPP_BARK), one(keys::EPP_HAMMER), added(ENV_ATTACK), one(keys::EPP_DECAY), added(ENV_SUSTAIN), one(keys::EPP_RELEASE),
 	  one(keys::EPP_TREMRATE)},
 	 keys::EPP_TUNE},
 	// Tonewheel Organ: TONE; Reso = the upper drawbars together (2 2/3' .. 1': the
 	// bite of the registration); the key CLICK; the percussion's decay; Sustain =
 	// the body (16' and 5 1/3' together); the scanner's speed. So MUTATE and GEN
-	// move the registration as they move a filter elsewhere.
+	// move the registration as they move a filter elsewhere. (lot 19) A key is on
+	// or off: Attack and Release are added.
 	{{one(keys::OGP_TONE), Slot{5, {{keys::OGP_DRAW0 + 4, false}, {keys::OGP_DRAW0 + 5, false}, {keys::OGP_DRAW0 + 6, false},
 	                                {keys::OGP_DRAW0 + 7, false}, {keys::OGP_DRAW0 + 8, false}}},
-	  one(keys::OGP_CLICK), none(), one(keys::OGP_PERCDECAY), two(keys::OGP_DRAW0 + 0, keys::OGP_DRAW0 + 1), none(), one(keys::OGP_SCAN)},
+	  one(keys::OGP_CLICK), added(ENV_ATTACK), one(keys::OGP_PERCDECAY), two(keys::OGP_DRAW0 + 0, keys::OGP_DRAW0 + 1), added(ENV_RELEASE), one(keys::OGP_SCAN)},
 	 keys::OGP_TUNE},
 	// Choir (SONS2 voix): BRIGHT, SHARP, its envelope, VIB RATE; no tune of its own.
 	{{one(choir::P_BRIGHT), one(choir::P_SHARP), none(), one(choir::P_ATTACK), one(choir::P_DECAY), one(choir::P_SUSTAIN), one(choir::P_RELEASE), one(choir::P_VIB_RATE)}, -1},
@@ -126,29 +133,29 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	{{one(bowed::P_BRIGHT), one(bowed::P_WOOD), one(bowed::P_ACCENT), one(bowed::P_ATTACK), one(bowed::P_RING), one(bowed::P_SPEED),
 	  one(bowed::P_RELEASE), one(bowed::P_VIB_RATE)},
 	 bowed::P_TUNE},
-	// (SONS3) Winds: Bright, Embouch (the reed, the lips), Tongue, Attack, no decay, Breath, Release, Vib Rate.
-	{{one(winds::P_BRIGHT), one(winds::P_EMBOUCH), one(winds::P_TONGUE), one(winds::P_ATTACK), none(), one(winds::P_BREATH),
+	// (SONS3) Winds: Bright, Embouch (the reed, the lips), Tongue, Attack, Decay (added), Breath, Release, Vib Rate.
+	{{one(winds::P_BRIGHT), one(winds::P_EMBOUCH), one(winds::P_TONGUE), one(winds::P_ATTACK), added(ENV_DECAY), one(winds::P_BREATH),
 	  one(winds::P_RELEASE), one(winds::P_VIB_RATE)},
 	 winds::P_TUNE},
 	// (2026-11-18, SONS4) Piano: TONE and the LID; Reso = the open strings; Env
-	// Amt = the hammers' hardness; no attack nor sustain (a struck string, the
-	// pedal stays the player's); DECAY, the dampers' RELEASE; no LFO.
-	{{two(cordes::piano::PP_TONE, cordes::piano::PP_LID), one(cordes::piano::PP_RESONANCE), one(cordes::piano::PP_HARDNESS), none(),
-	  one(cordes::piano::PP_DECAY), none(), one(cordes::piano::PP_RELEASE), none()},
+	// Amt = the hammers' hardness; DECAY, the dampers' RELEASE; no LFO. (lot 19)
+	// Attack and Sustain are added (a struck string; the pedal stays the player's).
+	{{two(cordes::piano::PP_TONE, cordes::piano::PP_LID), one(cordes::piano::PP_RESONANCE), one(cordes::piano::PP_HARDNESS), added(ENV_ATTACK),
+	  one(cordes::piano::PP_DECAY), added(ENV_SUSTAIN), one(cordes::piano::PP_RELEASE), none()},
 	 cordes::piano::PP_TUNE},
-	// Plucked strings: TONE; Reso = the BODY; Env Amt = the PICK; DECAY, RELEASE.
-	{{one(cordes::pluck::PL_TONE), one(cordes::pluck::PL_BODY), one(cordes::pluck::PL_PICK), none(), one(cordes::pluck::PL_DECAY), none(),
+	// Plucked strings: TONE; Reso = the BODY; Env Amt = the PICK; DECAY, RELEASE; Attack and Sustain added.
+	{{one(cordes::pluck::PL_TONE), one(cordes::pluck::PL_BODY), one(cordes::pluck::PL_PICK), added(ENV_ATTACK), one(cordes::pluck::PL_DECAY), added(ENV_SUSTAIN),
 	  one(cordes::pluck::PL_RELEASE), none()},
 	 cordes::pluck::PL_TUNE},
 	// Mallets: BRIGHT; Reso = the TUBE; Env Amt = the mallet's HARDNESS; DECAY,
-	// the dampers' RELEASE; the LFO = the vibraphone's motor.
-	{{one(cordes::mallet::MP_BRIGHT), one(cordes::mallet::MP_TUBE), one(cordes::mallet::MP_HARDNESS), none(), one(cordes::mallet::MP_DECAY),
-	  none(), one(cordes::mallet::MP_RELEASE), one(cordes::mallet::MP_TREMRATE)},
+	// the dampers' RELEASE; the LFO = the vibraphone's motor; Attack and Sustain added.
+	{{one(cordes::mallet::MP_BRIGHT), one(cordes::mallet::MP_TUBE), one(cordes::mallet::MP_HARDNESS), added(ENV_ATTACK), one(cordes::mallet::MP_DECAY),
+	  added(ENV_SUSTAIN), one(cordes::mallet::MP_RELEASE), one(cordes::mallet::MP_TREMRATE)},
 	 cordes::mallet::MP_TUNE},
 	// (2026-11-19, réanalyse 3) Drones: BRIGHT (how hard the reeds are blown); Reso = the BODY;
-	// Env Amt = the WHISTLE (the overtone); ATTACK; no decay nor sustain (a reed holds);
+	// Env Amt = the WHISTLE (the overtone); ATTACK; Decay and Sustain added (a reed holds);
 	// RELEASE; the LFO = the bellows (PUMP RATE).
-	{{one(drones::P_BRIGHT), one(drones::P_BODY), one(drones::P_WHISTLE), one(drones::P_ATTACK), none(), none(), one(drones::P_RELEASE),
+	{{one(drones::P_BRIGHT), one(drones::P_BODY), one(drones::P_WHISTLE), one(drones::P_ATTACK), added(ENV_DECAY), added(ENV_SUSTAIN), one(drones::P_RELEASE),
 	  one(drones::P_PUMP_RATE)},
 	 drones::P_TUNE},
 	// (2026-11-23, lot v2 moteurs) Vector: its four-pole filter, both envelopes
@@ -185,8 +192,8 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	{{one(srcvox::vocod::P_CUTOFF), none(), none(), one(srcvox::vocod::P_ATTACK), one(srcvox::vocod::P_DECAY),
 	  one(srcvox::vocod::P_SUSTAIN), one(srcvox::vocod::P_RELEASE), none()},
 	 srcvox::vocod::P_TUNE},
-	// Speak: Cutoff = the TONE after the toy; its attack and release (a word is said to its end).
-	{{one(srcvox::speak::P_TONE), none(), none(), one(srcvox::speak::P_ATTACK), none(), none(), one(srcvox::speak::P_RELEASE), none()},
+	// Speak: Cutoff = the TONE after the toy; its attack and release (a word is said to its end); Decay and Sustain added.
+	{{one(srcvox::speak::P_TONE), none(), none(), one(srcvox::speak::P_ATTACK), added(ENV_DECAY), added(ENV_SUSTAIN), one(srcvox::speak::P_RELEASE), none()},
 	 srcvox::speak::P_TUNE},
 	// Harmonizer: the tone; the envelope of a key.
 	{{one(srcvox::harmo::P_CUTOFF), none(), none(), one(srcvox::harmo::P_ATTACK), one(srcvox::harmo::P_DECAY),
@@ -208,8 +215,8 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	  one(tx81z::P_SUSTAIN), one(tx81z::P_RELEASE), one(tx81z::P_LFORATE)},
 	 tx81z::P_TUNE},
 	// Farfisa: BRIGHT; no resonance; Env Amt = the percussion, Decay its length; ATTACK,
-	// RELEASE; a key held holds (no sustain); the LFO = the vibrato's rate.
-	{{one(farfisa::P_BRIGHT), none(), one(farfisa::P_PERC), one(farfisa::P_ATTACK), one(farfisa::P_PERCDEC), none(), one(farfisa::P_RELEASE),
+	// RELEASE; a key held holds: Sustain added; the LFO = the vibrato's rate.
+	{{one(farfisa::P_BRIGHT), none(), one(farfisa::P_PERC), one(farfisa::P_ATTACK), one(farfisa::P_PERCDEC), added(ENV_SUSTAIN), one(farfisa::P_RELEASE),
 	  one(farfisa::P_VIBRATE)},
 	 farfisa::P_TUNE},
 	// (2026-12-25) Rarities: what its six instruments share.
@@ -232,10 +239,31 @@ constexpr CommonMap kCommon[E_COUNT] = {
 };
 
 inline bool commonMapped(int engine, int slot) { return kCommon[engine].slot[slot].count > 0 || commonLive(engine, slot); }
+/// (lot 19) The slots of the envelope CANOPÉE adds: "--" before it.
+constexpr bool commonAdded(int engine, int slot) {
+	return slot >= C_ATTACK && slot <= C_RELEASE && ((envAdded(engine) >> (slot - C_ATTACK)) & 1) != 0;
+}
+static_assert(C_DECAY == C_ATTACK + ENV_DECAY && C_SUSTAIN == C_ATTACK + ENV_SUSTAIN && C_RELEASE == C_ATTACK + ENV_RELEASE, "the stages in the order of the page");
+/// (lot 19) What such a slot does, for the tooltip of the editor; nullptr = a control of the engine.
+constexpr const char* envHelp(int engine, int slot) {
+	if (slot == C_DECAY && !commonAdded(engine, slot) && commonAdded(engine, C_SUSTAIN))
+		return "The engine's own decay, and the time the sound takes to fall to Sustain.";
+	if (!commonAdded(engine, slot))
+		return nullptr;
+	switch (slot) {
+		case C_ATTACK: return "Added by CANOPEE: how long each note takes to rise. 0 = the engine's own start.";
+		case C_DECAY:
+			return engine == E_WINDS ? "Added by CANOPEE: each breath starts louder than Sustain holds it, and falls to it in this time. 0 = none."
+			                         : "Added by CANOPEE: the time the sound takes to fall to Sustain, once it has risen.";
+		case C_SUSTAIN: return "Added by CANOPEE: the level the sound falls to, in the time of Decay. 100% = as the engine plays.";
+		default: return "Added by CANOPEE: how long a key let go still sounds. 0 = it stops at once.";
+	}
+}
 /// (lot 7) The slots that were "--" before it: a sound of a session saved until then may have a
-/// route, a lane or ENERGY aimed at them, which moved nothing (Canopee::oldCommon).
+/// route, a lane or ENERGY aimed at them, which moved nothing (Canopee::oldCommon). (lot 19) Those
+/// of the added envelope too.
 constexpr bool commonNew(int engine, int slot) {
-	return commonLive(engine, slot) || (engine == E_DX7 && slot == C_RESO) || (engine == E_PS3100 && slot == C_RELEASE);
+	return commonLive(engine, slot) || (engine == E_DX7 && slot == C_RESO) || (engine == E_PS3100 && slot == C_RELEASE) || commonAdded(engine, slot);
 }
 
 /// The value the common control shows: its first target as a dial, 0.0-10.0

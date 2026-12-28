@@ -4,7 +4,7 @@
 
 **Default engines**: RUMBLE (kick tail at 1/16), SUBHARM (polyrhythms), METAL (metal sheets), HUM (mains, neon), GRAINS, FEEDBACK (howl), SHEPARD, LYRA. Your choice: SPECTRAL, STORM and all of BRUME's.
 
-**At the start**: empty; Shift + New, or Browse: Usine (factory), Hangar, Fonderie (foundry), Nuit (night), Circuit, Rouille (rust), Vide (void), Atelier (workshop) (GEN style: INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY).
+**At the start**: empty; Shift + New, or Browse: Factory, Hangar, Foundry, Night, Circuit, Rust, Void, Workshop (GEN style: INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY).
 
 ## The buttons
 
@@ -24,7 +24,7 @@
 
 Prerequisite: Play, FORÊT playing a kick.
 
-1. **An atmosphere.** Usine. _Expected:_ a low end that rolls under the kick.
+1. **An atmosphere.** Factory. _Expected:_ a low end that rolls under the kick.
 2. **ROLL.** _Expected:_ 1/8, 1/16, 3/16, triplets.
 3. **MENACE.** _Expected:_ `MENACE!` at the top.
 4. **GRIT and DARK.**
