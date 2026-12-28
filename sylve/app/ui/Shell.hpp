@@ -38,6 +38,9 @@ void notesShown(bool on);
 std::string notesOf(int step);  // tests: the notes of a step (from 1) in the grid shown, "C4 E4 G4"
 // the bar over the panel, the list of its sounds (Bar.cpp)
 rack::widget::Widget* createBar();
+bool nextPage();          // of the tab of the panel shown; false: one only
+bool barWanted();         // the machine shown has something to say on it
+void machineMore(rack::ui::Menu* m, int64_t id);  // what its panel does not show
 rack::widget::Widget* createSoundList();
 bool soundListOpen();
 void soundList(bool open);
@@ -101,6 +104,11 @@ void decksStep();         // each frame, seen or not: the files, what the decks 
 void decksClose();        // before the end
 std::string decksSay();   // for the robot: a line a deck, what it plays, where, how fast
 void decksPut(const std::string& file, int deck);
+void decksModel(const std::string& file);  // the model of the stems, from the disk
+void decksApart(int deck);
+void decksDrop(int deck, bool notes);  // its separation given up, or its notes
+void decksNotes(const std::string& file, int deck, const std::string& what, bool sixteenths);  // parts, melody, bass, drums
+void decksPour(int deck, int bars, const std::string& part, int64_t machine);  // voice, drums, bass, rest; whole-melody, whole-bass, whole-drums
 bool decksWait();         // a piece is being read
 // the page SÈVE (Seve.cpp), in place of the panel too: one of the two at a time
 void seve(bool open, int source = -1);

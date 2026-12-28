@@ -1,0 +1,112 @@
+# CONFLUENCE: a piece taken apart, its parts cut and left alone, its notes to a MIDI file and into the steps of machines.
+# No network: the model is a file put there first, 4stems.tar.gz of Spleeter (Deezer) or our own stems4.sylve.
+# The sounds: python platines.py build/tmp/dj/sons (nord.wav 128). The model: build/tmp/stems/4stems.tar.gz
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+ajouter Foret
+ajouter Racine
+ajouter Liane
+ajouter Confluence
+choisir Confluence
+attendre 400
+
+dire a piece whole: the button of the stems, and its notes without them
+disque ../../build/tmp/dj/sons/nord.wav 1
+attendu platines A stopped 128.00
+attendu platines pas parts
+capture ../robot/34_stems/stems_entier.png
+notes ../../build/tmp/dj/nord_beat.mid 1 drums
+attendu message notes written
+
+dire the model, then the piece taken apart: its four parts are open
+modele ../../build/tmp/stems/4stems.tar.gz
+separer 1
+attendre 1000
+attendu platines parts 1111
+capture ../robot/34_stems/stems_quatre.png
+
+dire the mouse: the drums cut and back, the bass alone, all of them again, the voice at a half
+clic "PLAY A"
+attendre 1000
+clic "DRUMS A"
+attendre 200
+attendu platines parts 1011
+clic "DRUMS A"
+attendre 200
+attendu platines parts 1111
+clic "BASS A" d
+attendre 200
+attendu platines parts 0010
+capture ../robot/34_stems/stems_basse_seule.png
+clic "BASS A" d
+attendre 200
+attendu platines parts 1111
+glisser "VOICE A" -40 0
+attendre 200
+attendu platines pas voice 1.00
+attendu platines parts 1111
+
+dire the notes: a MIDI file of four tracks, on the sixteenths
+notes ../../build/tmp/dj/nord.mid 1 parts 16
+attendu message notes written
+
+dire four bars of drums into FORET, two of the bass into RACINE (it enters after four bars)
+photo avant
+verser 1 4 drums Foret
+attendu message 64 steps into
+attendu autre Foret avant
+attendre 8000
+verser 1 2 bass Racine
+attendu message 32 steps into
+attendu autre Racine avant
+
+dire a machine that holds eight steps says so; one that is switched off is said not to answer, and nothing comes later
+verser 1 2 bass Liane
+attendu message the first 8 steps of 32
+eteindre Racine
+photo eteinte
+verser 1 1 bass Racine
+attendu message does not answer
+eteindre Racine
+attendre 300
+attendu pareil Racine eteinte sauf /bypass
+
+dire a name without .mid, twice: the first file is not written over
+notes ../robot/34_stems/beat 1 drums
+attendu message beat.mid
+notes ../robot/34_stems/beat 1 drums
+attendu message beat 2.mid
+
+dire another piece on the deck: whole, its parts open
+clic "PLAY A"
+attendre 200
+disque ../../build/tmp/dj/sons/sud.wav 1
+attendu platines pas parts
+capture ../robot/34_stems/stems_autre.png
+
+dire its notes given up while it is taken apart: the separation goes on to its end
+separer 1 suite
+notes ../../build/tmp/dj/sud.mid 1 drums suite
+attendu platines apart now notes waits
+lacher 1 notes
+attendu platines apart now
+attendu platines pas notes waits
+separer 1
+attendre 1000
+attendu platines parts 1111
+
+dire a file that cannot be read: the deck keeps the piece it holds, and a cue goes to that one, not to the file
+disque ../../build/tmp/dj/sons/faux.wav 1
+attendu platines "Robot - Sud"
+attendu platines pas faux
+clic "CUE 4 A"
+attendre 300
+attendu platines cues00010000
+disque ../../build/tmp/dj/sons/nord.wav 1
+attendu platines pas cues00010000
+disque ../../build/tmp/dj/sons/sud.wav 2
+attendu platines "Robot - Sud" cues00010000
+capture ../robot/34_stems/stems_faux.png

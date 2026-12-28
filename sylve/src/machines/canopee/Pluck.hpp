@@ -51,6 +51,7 @@
 // tests/test_sons4_cordes.cpp: in tune, the levels against the other
 // engines, the jawari's buzz, the strum, the processor.
 #include "CordesDsp.hpp"
+#include "AddedEnv.hpp"  // (lot 19)
 
 namespace canopee {
 namespace cordes {
@@ -247,6 +248,7 @@ struct Engine {
 	float pressAll = 0.f;
 	Voice v[kVoices];
 	ownpoly::VoiceMod vm;  // (parnote) each string its pitch, its loudness
+	ownpoly::AddedEnv<kVoices> own;  // (lot 19) Attack and Sustain
 	float ownSemis(const Voice& x) const { return vm.noteMask ? vm.semis(static_cast<int>(&x - v)) : 0.f; }
 	uint32_t clock = 0;
 	Rng rng;
@@ -597,6 +599,7 @@ struct Engine {
 		Voice* x = pick(note);
 		vm.start(static_cast<int>(x - v), static_cast<int>(vel * 127.f + 0.5f), x->on);  // (parnote)
 		if (x->on && x->note == note) {
+			own.restrike(static_cast<int>(x - v));  // (lot 19)
 			start(*x, note, vel, true);
 			return;
 		}
@@ -606,6 +609,7 @@ struct Engine {
 			x->nextVel = vel;
 			return;
 		}
+		own.start(static_cast<int>(x - v), false);
 		start(*x, note, vel, false);
 	}
 	void noteOff(int note) {
@@ -781,14 +785,21 @@ struct Engine {
 				y *= f;
 				if (--x.fade == 0) {
 					x.on = false;
-					if (x.nextNote >= 0)
+					if (x.nextNote >= 0) {
+						own.start(i, false);
 						start(x, x.nextNote, x.nextVel, false);
+					}
 					continue;
 				}
 			}
 			const float rings = y;  // a level by note at 0 does not end the string
 			if (vm.ampOn)
 				y *= vm.amp(i);  // (parnote)
+			if (own.on) {  // (lot 19) the noise of the finger too
+				const float g = own.next(i);
+				y *= g;
+				mk *= g;
+			}
 			busL += y * x.panL;
 			busR += y * x.panR;
 			mech += mk;

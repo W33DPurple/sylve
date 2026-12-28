@@ -1447,6 +1447,24 @@ inline const core::ModTable& modTable(const Canopee* from = nullptr) {
 				}
 				t.add(m, core::TAB_FILTRE, kModTabs.page(core::TAB_FILTRE, 0));
 			}
+		// (lot 19) The envelope CANOPEE adds to the engines that lack one (Host::addEnv), after all of the
+		// above: "+ENGINE" targets, a group an engine (the page after its own).
+		for (int l = 0; l < kLayers; l++)
+			for (int e = 0; e < E_COUNT; e++) {
+				const Host& h = src->hostOf(l, e);
+				for (int k = 0; k < kEnvCount; k++) {
+					core::DeviceControl dc;
+					if (!h.envControl(kEnvId + k, dc))
+						continue;
+					core::ModTarget m;
+					char key[24], name[24];
+					const int id = Canopee::nativeLock(l, e, dc.param);
+					Canopee::lockKey(id, key, sizeof(key));
+					std::snprintf(name, sizeof(name), "%s %s", kEngines[e].tag, dc.name);
+					m.set(key, kModShown[l], name, id, 0.f, 1.f, false);
+					t.add(m, core::TAB_PLUS, 100 + e);
+				}
+			}
 		t.setNaturals(kCvNaturals, CVN_COUNT, false);
 		return &t;
 	}();
@@ -1713,12 +1731,16 @@ inline void editorBuild(core::EditorTable& t, core::TabSet& tabs, const Canopee*
 					return true;
 				}
 				int k = (ref - kEditLayer) % kEditLayerRefs;
-				if (k < C_COUNT || k == EL_DETUNE)
+				if (h && k < C_COUNT && commonAdded(h->engine, k))
+					cell.def = envRest(h->engine, k - C_ATTACK);  // (lot 19) a double click: it does nothing
+				else if (k < C_COUNT || k == EL_DETUNE)
 					cell.def = 0.5f;
 				else if (k >= EL_FX && k < EL_FX + Canopee::kFxLockCount)
 					cell.def = Canopee::fxGet(kLayer0, k - EL_FX);
 				else
 					cell.def = 0.f;
+				if (h && k < C_COUNT)
+					cell.help = envHelp(h->engine, k);  // (lot 19)
 				return true;
 			}
 		}
@@ -1873,6 +1895,8 @@ inline void editorBuild(core::EditorTable& t, core::TabSet& tabs, const Canopee*
 				cell.t.set(key, pre, name, editNativeRef(el, p), h->lo[p], h->hi[p], stepped);
 				cell.def = engineFacts(eng[el]).def[p];
 				cell.own = static_cast<int16_t>(sub);  // (lot 7)
+				if (h->envParam(p))
+					cell.help = envHelp(h->engine, C_ATTACK + p - kEnvId);  // (lot 19)
 				if (stepped && cell.positions() > 24)
 					cell.kind = core::EK_KNOB;  // a long number: turned, not listed
 				return true;
@@ -3872,8 +3896,8 @@ struct Surface {
 		if (lift > 0.f && c.editSnap(l) == 0)  // B keeps A's trim (loadFactory)
 			c.sound.layer[l].trim *= std::pow(10.f, -lift / 20.f);
 		for (int k = 0; k < C_COUNT; k++) {
-			if (!commonMapped(e, k) || (commonNew(e, k) && lawNow() < kDrawLaw14))
-				continue;
+			if (!commonMapped(e, k) || commonAdded(e, k) || (commonNew(e, k) && lawNow() < kDrawLaw14))
+				continue;  // (lot 19) the envelope CANOPEE adds: never drawn, no die for it
 			float j = (static_cast<float>(next() % 2001u) / 1000.f - 1.f) * 0.12f;
 			float v = commonShown(l, k) + j;
 			commonSet(l, k, v < 0.f ? 0.f : (v > 1.f ? 1.f : v));
@@ -3952,6 +3976,12 @@ struct Surface {
 		c.sound.layer[l].on = true;
 		engineChanged();
 		e = c.editedEngine(l);
+		if (c.hostOf(l, e).envAdds) {  // (lot 19) a sound drawn: without the envelope CANOPEE adds
+			c.locksAside();
+			c.hostOf(l, e).envToRest();
+			c.sync(l);
+			c.locksBack();
+		}
 		// (r2, P1) The engine's own settings: a factory sound of its instrument
 		// (of the style's role when it has one), then its continuous settings
 		// moved Natives far. 0: the engine as it was left (r1).
@@ -3991,7 +4021,7 @@ struct Surface {
 		// style (a word must not fade in over a second): the commons stay theirs.
 		const bool ownCommons = variant != VAR_CANOPEE && genNative > 0.f && (c.hostOf(l, e).drawsOwn() || e == E_CHOIR);
 		for (int k = 0; k < C_COUNT && !ownCommons; k++) {
-			if (!commonMapped(e, k) || (commonNew(e, k) && (genNative > 0.f || lawNow() < kDrawLaw14)))
+			if (!commonMapped(e, k) || commonAdded(e, k) || (commonNew(e, k) && (genNative > 0.f || lawNow() < kDrawLaw14)))
 				continue;
 			float lo = kStyleCommonLo[st][k], hi = kStyleCommonHi[st][k];
 			float u = static_cast<float>(next() % 10001u) / 10000.f;
@@ -4149,6 +4179,7 @@ struct Surface {
 		const int e = c.editedEngine(l);
 		Host& h = c.hostOf(l, e);
 		c.locksAside();
+		h.envToRest();  // (lot 19)
 		if (e == E_WINDS) {
 			WindsHost& w = static_cast<WindsHost&>(h);
 			w.askHorn = in == 1 ? 1 : 2;
@@ -4766,6 +4797,7 @@ struct Surface {
 			if (e == E_SCANNED)  // (mot5 son) law 11
 				static_cast<OwnHost<scannedpoly::Engine>&>(h).e.nearNote = lawNow() >= kDrawLaw11;
 			ok = h.drawOwn(drawHandSeed, kStyleCategory[st]);
+			h.envToRest();  // (lot 19)
 		}
 		else if (variant == VAR_SOURCE && e == E_CHOIR) {
 			static_cast<ChoirHost&>(h).gen(drawHandSeed, kSourceChoirStyle[st]);
@@ -5299,7 +5331,7 @@ struct Surface {
 		if (!drift)
 			livePut(q, a.live);  // (lot 7) then each of them from there
 		for (int k = 0; k < C_COUNT; k++) {
-			if (!commonMapped(e, k))
+			if (!commonMapped(e, k) || commonAdded(e, k))  // (lot 19) the envelope CANOPEE adds stays as the hand has it
 				continue;
 			soundSeed ^= soundSeed << 13;
 			soundSeed ^= soundSeed >> 17;
@@ -5333,7 +5365,7 @@ struct Surface {
 		if (!a.set || a.engine != c.editedEngine(q) || soundMark(q) != a.out)
 			return false;
 		for (int k = 0; k < C_COUNT; k++)
-			if (commonMapped(a.engine, k) && !commonLive(a.engine, k))
+			if (commonMapped(a.engine, k) && !commonLive(a.engine, k) && !commonAdded(a.engine, k))
 				commonSet(q, k, a.v[k]);
 		livePut(q, a.live);  // (lot 7)
 		for (int k = 0; k < 5; k++)  // (corrfiltres, M1)
@@ -6687,8 +6719,7 @@ struct Surface {
 	/// Common control `slot` of layer `l` to `v` (0..1): each target moves by
 	/// what the first one moves, an inverted one the other way (as a turn).
 	void commonSet(int l, int slot, float v) {
-		if (commonNew(c.editedEngine(l), slot))
-			c.oldCommon[l] = false;  // (lot 7) a hand on it
+		c.commonHand(l, c.editedEngine(l), slot);  // (lot 7) a hand on it
 		if (commonLive(c.editedEngine(l), slot)) {
 			c.locksAside();
 			c.liveMove(l, slot, v, false);
@@ -7988,8 +8019,7 @@ struct Surface {
 		}
 		if (!commonMapped(engine(), slot))
 			return;
-		if (commonNew(engine(), slot))
-			c.oldCommon[c.focus] = false;
+		c.commonHand(c.focus, engine(), slot);
 		if (commonLive(engine(), slot)) {  // (lot 7)
 			bool moved = false;
 			soundEdit([&] { moved = c.liveMove(c.focus, slot, 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f), true); });
@@ -9700,6 +9730,8 @@ struct Surface {
 	const char* nativeLabel(int l, int e, int p) const {
 		if (core::DeviceControl dc; p == c.hostOf(l, e).viewParam() && c.hostOf(l, e).viewControl(p, dc))
 			return dc.name;  // (lot 7) the operator, the envelope shown
+		if (core::DeviceControl dc; c.hostOf(l, e).envControl(p, dc))
+			return dc.name;  // (lot 19)
 		const core::DeviceMap& m = c.hostOf(l, e).allPages();
 		for (int i = 0; i < m.count; i++)
 			for (const core::DeviceControl& k : m.pages[i].control)

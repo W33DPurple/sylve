@@ -57,21 +57,21 @@ void* jack_port_get_buffer(jack_port_t* p, jack_nframes_t n) {
 	const auto f = in<decltype(&jack_port_get_buffer)>("jack_port_get_buffer");
 	return f ? f(p, n) : nullptr;
 }
-void jack_set_error_function(void (*f)(const char*)) {
+void jack_set_error_function(void (*call)(const char*)) {
 	const auto f = in<decltype(&jack_set_error_function)>("jack_set_error_function");
-	if (f) f(f);
+	if (f) f(call);
 }
-int jack_set_process_callback(jack_client_t* c, JackProcessCallback f, void* arg) {
+int jack_set_process_callback(jack_client_t* c, JackProcessCallback call, void* arg) {
 	const auto f = in<decltype(&jack_set_process_callback)>("jack_set_process_callback");
-	return f ? f(c, f, arg) : -1;
+	return f ? f(c, call, arg) : -1;
 }
-int jack_set_xrun_callback(jack_client_t* c, JackXRunCallback f, void* arg) {
+int jack_set_xrun_callback(jack_client_t* c, JackXRunCallback call, void* arg) {
 	const auto f = in<decltype(&jack_set_xrun_callback)>("jack_set_xrun_callback");
-	return f ? f(c, f, arg) : -1;
+	return f ? f(c, call, arg) : -1;
 }
-void jack_on_shutdown(jack_client_t* c, JackShutdownCallback f, void* arg) {
+void jack_on_shutdown(jack_client_t* c, JackShutdownCallback call, void* arg) {
 	const auto f = in<decltype(&jack_on_shutdown)>("jack_on_shutdown");
-	if (f) f(c, f, arg);
+	if (f) f(c, call, arg);
 }
 int jack_activate(jack_client_t* c) {
 	const auto f = in<decltype(&jack_activate)>("jack_activate");

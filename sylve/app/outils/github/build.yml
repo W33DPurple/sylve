@@ -4,6 +4,16 @@ name: Linux and macOS
 
 on:
   workflow_dispatch:
+    inputs:
+      which:
+        description: Which systems
+        type: choice
+        options: [all, linux, mac, apple-silicon, intel]
+        default: all
+
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 2G
 
 permissions:
   contents: read
@@ -16,6 +26,7 @@ defaults:
 jobs:
   linux:
     name: Linux x86_64
+    if: inputs.which == 'all' || inputs.which == 'linux'
     runs-on: ubuntu-24.04
     # Its glibc (2.35) is the oldest system Sylve opens on. GitHub's own 22.04 machine stops in April 2027, this image does not.
     container: ubuntu:22.04
@@ -31,7 +42,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates git g++-12 make cmake python3 \
             libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev \
-            libasound2-dev libpulse-dev libjack-jackd2-dev xvfb xauth libgl1-mesa-dri
+            ccache libasound2-dev libpulse-dev libjack-jackd2-dev xvfb xauth libgl1-mesa-dri
       - uses: actions/checkout@v7
       - name: Folder of the libraries
         run: echo "LIB=$GITHUB_WORKSPACE/appli_lib" >> "$GITHUB_ENV"
@@ -43,8 +54,19 @@ jobs:
       - name: Libraries
         if: steps.libraries.outputs.cache-hit != 'true'
         run: python3 app/outils/deps_unix.py
+      # What was compiled is kept, even when the run fails: the next one starts from there.
+      - uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ccache-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-linux-
       - name: Sylve
-        run: make -f app/Makefile -j3 CC="$CC" CXX="$CXX"
+        run: make -k -f app/Makefile -j4 CC="ccache $CC" CXX="ccache $CXX"
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: .ccache
+          key: ccache-linux-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Archive
         run: python3 app/outils/paquet_unix.py
       - name: Test, from the archive
@@ -52,12 +74,13 @@ jobs:
           SYLVE_ESSAI: 1
           LIBGL_ALWAYS_SOFTWARE: 1
         run: |
-          mkdir -p "$RUNNER_TEMP/essai/data"
+          mkdir -p "$RUNNER_TEMP/essai/data" "$RUNNER_TEMP/essai/results/35_push23/2" "$RUNNER_TEMP/essai/results/35_push23/3"
           tar xzf build_app/publication/Sylve-*-linux-x86_64.tar.gz -C "$RUNNER_TEMP/essai"
-          test="$PWD/app/tests/robot/14_accueil.txt"
+          test="$RUNNER_TEMP/essai/results/script.txt"
+          cat app/tests/robot/14_accueil.txt app/tests/robot/35_unix.txt app/tests/robot/35_push23.txt | sed -e "s#@/#$RUNNER_TEMP/essai/results/#" -e "s#\.\./robot/#$RUNNER_TEMP/essai/results/#" > "$test"
           cd "$RUNNER_TEMP"/essai/Sylve-*/
           ldd ./Sylve
-          timeout 300 xvfb-run -a -s "-screen 0 1600x1000x24" ./Sylve --donnees "$RUNNER_TEMP/essai/data" --muet --sans-midi --taille 1280x720 --robot "$test"
+          timeout 900 xvfb-run -a -s "-screen 0 1600x1000x24" ./Sylve --donnees "$RUNNER_TEMP/essai/data" --muet --sans-midi --taille 1280x720 --robot "$test" 2>&1 | tee "$RUNNER_TEMP/essai/results/robot.txt"
       - name: Log of the test
         if: always()
         run: tail -n 200 "$RUNNER_TEMP/essai/data/log.txt" || true
@@ -68,22 +91,40 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-linux
+          path: |
+            ${{ runner.temp }}/essai/results
+            ${{ runner.temp }}/essai/data/log.txt
+          if-no-files-found: warn
+          retention-days: 30
 
   mac:
     name: macOS ${{ matrix.name }}
+    if: inputs.which != 'linux'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { runner: macos-15, name: apple-silicon }
-          - { runner: macos-15-intel, name: intel }
+        include: ${{ fromJSON(inputs.which == 'apple-silicon' && '[{"runner":"macos-15","name":"apple-silicon"}]' || inputs.which == 'intel' && '[{"runner":"macos-15-intel","name":"intel"}]' || '[{"runner":"macos-15","name":"apple-silicon"},{"runner":"macos-15-intel","name":"intel"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
-      - name: GNU Make 4 (macOS has 3.81)
+      # ccache: its own program for both processors, Homebrew has none ready for Intel and would compile it for an hour.
+      - name: GNU Make 4 (macOS has 3.81) and ccache
         working-directory: .
-        run: brew install make
+        timeout-minutes: 15
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tgz" https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz
+          echo "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72  $RUNNER_TEMP/ccache.tgz" | shasum -a 256 -c
+          mkdir -p "$RUNNER_TEMP/ccache" && tar xzf "$RUNNER_TEMP/ccache.tgz" -C "$RUNNER_TEMP/ccache" --strip-components 1
+          echo "$RUNNER_TEMP/ccache" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/ccache/ccache" --version | head -1
+          brew install make
       - name: Folder of the libraries
         run: echo "LIB=$GITHUB_WORKSPACE/appli_lib" >> "$GITHUB_ENV"
       - uses: actions/cache@v6
@@ -94,23 +135,35 @@ jobs:
       - name: Libraries
         if: steps.libraries.outputs.cache-hit != 'true'
         run: python3 app/outils/deps_unix.py
+      # What was compiled is kept, even when the run fails: the next one starts from there.
+      - uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ccache-mac-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-mac-${{ matrix.name }}-
       - name: Sylve
-        run: gmake -f app/Makefile -j3
+        run: gmake -k -f app/Makefile -j"$(sysctl -n hw.ncpu)" CC="ccache clang" CXX="ccache clang++"
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: .ccache
+          key: ccache-mac-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Archive
         run: python3 app/outils/paquet_unix.py
       # The machine has no real graphics card: a refusal of OpenGL here says nothing about a Mac. Read the log.
       - name: Test, from the archive
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 15
         env:
           SYLVE_ESSAI: 1
         run: |
-          mkdir -p "$RUNNER_TEMP/essai/data"
+          mkdir -p "$RUNNER_TEMP/essai/data" "$RUNNER_TEMP/essai/results/35_push23/2" "$RUNNER_TEMP/essai/results/35_push23/3"
           ditto -x -k build_app/publication/Sylve-*-mac-${{ matrix.name }}.zip "$RUNNER_TEMP/essai"
-          test="$PWD/app/tests/robot/14_accueil.txt"
+          test="$RUNNER_TEMP/essai/results/script.txt"
+          cat app/tests/robot/14_accueil.txt app/tests/robot/35_unix.txt app/tests/robot/35_push23.txt | sed -e "s#@/#$RUNNER_TEMP/essai/results/#" -e "s#\.\./robot/#$RUNNER_TEMP/essai/results/#" > "$test"
           cd "$RUNNER_TEMP"/essai/Sylve-*/
           otool -L Sylve.app/Contents/MacOS/Sylve
-          Sylve.app/Contents/MacOS/Sylve --donnees "$RUNNER_TEMP/essai/data" --muet --sans-midi --taille 1280x720 --robot "$test"
+          Sylve.app/Contents/MacOS/Sylve --donnees "$RUNNER_TEMP/essai/data" --muet --sans-midi --taille 1280x720 --robot "$test" 2>&1 | tee "$RUNNER_TEMP/essai/results/robot.txt"
       - name: Log of the test
         if: always()
         run: tail -n 200 "$RUNNER_TEMP/essai/data/log.txt" || true
@@ -120,4 +173,13 @@ jobs:
           path: sylve/build_app/publication/Sylve-*-mac-${{ matrix.name }}.zip
           archive: false
           if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-mac-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/essai/results
+            ${{ runner.temp }}/essai/data/log.txt
+          if-no-files-found: warn
           retention-days: 30

@@ -1417,6 +1417,14 @@ struct Foret : Instrument {
 		writeKnobs();
 		return done;
 	}
+	bool beatHas() const override { return true; }
+	bool stepsBeat(const core::StepClip (&in)[4], char* why, size_t whySize) override {
+		readKnobs();
+		surface_.setContext(context());
+		const bool done = pushforet::beatPaste(surface_, in, why, whySize);
+		writeKnobs();
+		return done;
+	}
 	void rackGen(uint32_t seed, int style, float, const char*) override {
 		const uint32_t stamp = undoStamp();  // (lot2012 retourD)
 		readKnobs();

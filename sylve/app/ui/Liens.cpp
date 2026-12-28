@@ -424,7 +424,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	void onLeave(const LeaveEvent&) override { mouse = Vec(-1, -1); }
 	void onButton(const ButtonEvent& e) override {
 		OpaqueWidget::onButton(e);
-		if (e.getTarget() != this || e.action != GLFW_PRESS) return;
+		if (!kit::mine(this, e) || e.action != GLFW_PRESS) return;
 		APP->event->setSelectedWidget(nullptr);
 		for (int k = int(zones.size()) - 1; k >= 0; k--) {
 			if (!zones[k].r.contains(e.pos)) continue;

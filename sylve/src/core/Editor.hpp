@@ -94,6 +94,7 @@ struct EditCell {
 	int16_t mod = -1;     // the same setting in the ModTable (the menu "Modulate by"), -1 = none
 	bool turned = false;  // stepped, but a knob all the same (a length: too many positions to list)
 	int16_t own = -1;     // (lot 7) the machine's own number of the page behind it (CANOPEE: the engine's page), -1 = none
+	const char* help = nullptr;  // (lot 19) what it does, a line of the tooltip (a text that stays), nullptr = none
 
 	int positions() const { return t.stepped ? static_cast<int>(std::lround(t.max - t.min)) + 1 : 0; }
 	float deflt() const { return std::isnan(def) ? t.min : def; }

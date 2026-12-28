@@ -23,5 +23,5 @@ Listen: rhythm first, meaning second.
 Then: keep it for one bar in sixteen.
 
 ## Good to know
-- Once there is a sound, **GEN** writes new notes and keeps the sound. For a new sound: **STYLE** above the panel, then "A new sound, the notes stay".
+- Once there is a sound, **GEN** writes new notes and keeps the sound. For a new sound: a right click on **GEN**, then "A new sound, the notes stay".
 - A voice draws all the attention. Use it when nothing else is happening.

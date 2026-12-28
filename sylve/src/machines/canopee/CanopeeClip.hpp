@@ -88,6 +88,7 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 	int len = in.length < 1 ? 1 : (in.length > canopee::Seq::kSteps ? canopee::Seq::kSteps : in.length);
 	s.c.keep(in.edit ? "notes" : "steps pasted");
 	canopee::Seq& q = s.line();
+	bool wrote = false;  // a note where there was none
 	if (in.edit) {  // (souris) the grid of the application: what was not touched stays as it is
 		const canopee::Seq was = q;
 		for (int i = 0; i < len; i++) {
@@ -103,6 +104,7 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 		const core::ClipStep& d = in.step[i];
 		canopee::Seq::Step& st = q.step[i];
 		if (in.sets(d, core::ClipStep::T_NOTE)) {
+			wrote |= d.kind == core::ClipStep::NOTE && d.count > 0 && st.count == 0;
 			for (int8_t& n : st.note)
 				n = -1;
 			st.count = 0;
@@ -132,6 +134,8 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 	q.length = len;
 	if (q.cursor >= len)
 		q.cursor = 0;
+	if (wrote)
+		s.seqOnByHand();  // as a step written with the Push: it is heard with Play
 	if (in.edit)
 		return true;
 	s.heldStep = -1;

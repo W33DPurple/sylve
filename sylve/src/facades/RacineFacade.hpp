@@ -191,6 +191,10 @@ void racineStepMenu(RM* m, int st, int* copied) {
 	std::snprintf(title, sizeof(title), "Step %d: %s", st + 1, kind == racine::ST_NOTE ? semis : kind == racine::ST_TIE ? "tie" : "rest");
 	ui::Menu* menu = createMenu();
 	menu->addChild(createMenuLabel(title));
+	core::EditorLink* link = &m->surface_->editor;
+	bool editing = link->lockStep.load() == st;
+	menu->addChild(createMenuItem(editing ? "Settings of this step only: done" : "Settings of this step only", editing ? "" : "then turn a knob", [=]() { link->lockStep.store(editing ? -1 : st); }));
+	menu->addChild(new ui::MenuSeparator);
 	menu->addChild(createSubmenuItem("Note (degree of the mood)", "", [=](ui::Menu* sub) {
 		for (int d = 0; d < size; d++) {
 			char n[24];
@@ -247,10 +251,6 @@ void racineStepMenu(RM* m, int st, int* copied) {
 		menu->addChild(createMenuItem(string::f("Paste step %d here", from + 1), "", [=]() { racineAsk(m, pushracine::PO_COPY, st, from); }));
 	}
 	menu->addChild(createMenuItem("Clear (and its locks)", "Delete", [=]() { racineAsk(m, pushracine::PO_CLEAR, st); }));
-	core::EditorLink* link = &m->surface_->editor;
-	bool editing = link->lockStep.load() == st;
-	menu->addChild(createMenuItem(editing ? "Locks: done" : "Locks: edit them in the editor", "step held + encoder",
-	                              [=]() { link->lockStep.store(editing ? -1 : st); }));
 	menu->addChild(createMenuItem("Last step here (length)", string::f("Alt + click, %d", st + 1), [=]() { racineAsk(m, pushracine::PO_LAST, st); }));
 	int page = st / core::kStepsPerPage;
 	menu->addChild(createMenuItem(string::f("Page %d on the Push (steps %d-%d)", page + 1, page * 32 + 1, page * 32 + 32), "",
@@ -934,6 +934,17 @@ facade::EditorConfig racineEditor(RM* module) {
 		}
 		else if (int y = pushracine::yIndex(ref); pushracine::yIsFm(y))  // (fm_wt) FM by another machine
 			racine::fmText(pushracine::yFmSlot(y), pushracine::Surface::fmFromPanel(y, v), out, size);
+		else if (int y = pushracine::yIndex(ref); pushracine::yIsNat(y)) {  // (1.5) the family's own, as the Push writes them: they all said "off"
+			const int snd = pushracine::ySound(y), k = (y - 2) % racine::kNatMax;
+			const int fam = s ? (snd ? s->shown.famB.load() : s->shown.famA.load()) : 0;
+			racine::natText(fam, k, racine::natValue(fam, k, v), out, size);
+		}
+		else if (int y = pushracine::yIndex(ref); pushracine::yIsFmx(y) && pushracine::yFmxSlot(y) == racine::FX_XRATIO) {  // as its MODE plays it
+			const float mode = link ? link->shown(pushracine::yRef(pushracine::yFmx(pushracine::ySound(y), racine::FX_XMODE))) : 0.f;
+			racine::xmod::ratioText(racine::xmod::clampMode(mode), v, out, size);
+		}
+		else if (int y = pushracine::yIndex(ref); pushracine::yIsFmx(y))  // RATIO .. P.TIME, FAST, FOLD, X-MOD
+			racine::fmxText(pushracine::yFmxSlot(y), v, out, size);
 		else if (ref == pushracine::kGenTargetRef)  // (2026-11-13) GEN's TARGET
 			std::snprintf(out, size, "%s", racine::kGenTargetNames[std::max(0, std::min(racine::GT_COUNT - 1, static_cast<int>(std::lround(v))))]);
 		else if (ref == pushracine::kSubKeyRef)  // SUB KEY: NOTE, ROOT

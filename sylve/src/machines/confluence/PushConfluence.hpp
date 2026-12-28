@@ -12,6 +12,9 @@
 //   SCENE BUTTONS   1-4 the deck under the encoders and the strip, 5-8 the headphones of each
 //   STRIP           the record of that deck: touched, it is held; with Shift, only pushed
 //   ENCODERS        the four volumes, the crossfader, its curve, the headphones; the pages under the display
+//   STEMS (page)    encoders 1-4 the voice, drums, bass and rest of the left deck, 5-8 of the right one; under
+//                   them, row 3 cuts each (in place of low, mid, high), row 4 leaves it alone (in place of the jump).
+//                   A piece not taken apart yet: any of these pads asks for it
 //   BROWSE          the pieces, four at a time, their whole title: encoder 1 goes through them, the pads of
 //                   the bottom row put the one chosen on a deck; Browse again closes it
 #include "../../core/Guide.hpp"
@@ -27,9 +30,10 @@ using push::ButtonColor;
 using push::Led;
 using push::PushColor;
 
-constexpr const char* kTabTitles[core::TAB_COUNT] = {"DECK", "EQ", "MIX", "FX", "LOOP", "SESSION", "TABLE", "+"};
-constexpr core::TabSet kTabs = {{1, 1, 1, 2, 1, 1, 1, 0}, "", kTabTitles};
-enum Page { PG_NOTE, PG_DECK, PG_EQ, PG_MIX, PG_FX, PG_FX2, PG_LOOP, PG_SESSION, PG_TABLE, PG_COUNT };
+constexpr const char* kTabTitles[core::TAB_COUNT] = {"DECK", "EQ", "MIX", "FX", "LOOP", "SESSION", "TABLE", "STEMS"};
+constexpr core::TabSet kTabs = {{1, 1, 1, 2, 1, 1, 1, 1}, "", kTabTitles};
+enum Page { PG_NOTE, PG_DECK, PG_EQ, PG_MIX, PG_FX, PG_FX2, PG_LOOP, PG_SESSION, PG_TABLE, PG_STEMS, PG_COUNT };
+constexpr PushColor kPartColor[kStemParts] = {PushColor::Pink, PushColor::Yellow, PushColor::Sky, PushColor::Lime};
 constexpr const char* kFxPages = "EFFECT|EFFECT 2";
 constexpr PushColor kDeckColor[kDecks] = {PushColor::Cyan, PushColor::Amber, PushColor::Spring, PushColor::Magenta};
 constexpr const char* kDeckName[kDecks] = {"A", "B", "C", "D"};
@@ -70,6 +74,7 @@ struct Surface {
 			case PG_LOOP: return deckParam(deck, loop[e]);
 			case PG_SESSION: return sessionParam(session[e]);
 			case PG_TABLE: return globalParam(table[e]);
+			case PG_STEMS: return stemParam(deckAt(e), e & 3);
 			default: return -1;
 		}
 	}
@@ -160,6 +165,10 @@ struct Surface {
 			if (down && s && chosen < int(s->row.size())) load(d, s->row[chosen].id), browsing = false;
 			return;
 		}
+		if (page == PG_STEMS && (row == 2 || row == 3)) {
+			if (down) stem(d, c, row == 3);
+			return;
+		}
 		switch (row) {
 			case 7: case 6:
 				if (down) ask(del ? A_HOT_CLEAR : A_HOT, d, 0.0, c + (row == 6 ? 4 : 0));
@@ -192,6 +201,23 @@ struct Surface {
 				else if (c == 2) flip(deckParam(d, D_CUE));
 				else deck = d, guide.say("DECK %s", kDeckName[d]);
 		}
+	}
+	/// A part cut or given back, or left alone; the piece taken apart if it is not.
+	void stem(int d, int part, bool alone) {
+		static const char* const kPart[kStemParts] = {"VOICE", "DRUMS", "BASS", "REST"};
+		const Deck& k = t->deck[d];
+		if (k.apart()) {
+			ask(alone ? A_STEM_ONLY : A_STEM, d, alone ? 1.0 : -1.0, part);
+			if (alone) guide.say(t->only(d, part) ? "DECK %s: everything" : "DECK %s: %s ALONE", kDeckName[d], kPart[part]);
+			else guide.say("DECK %s: %s %s", kDeckName[d], kPart[part], t->cut(d, part) ? "BACK" : "CUT");
+			return;
+		}
+		const uint32_t s = seat.stemState.load() >> (8 * d) & 255u;
+		if (!k.loaded()) return guide.say("DECK %s: no piece", kDeckName[d]);
+		if (s & 3u) return guide.say((s & 3u) == 3 ? "DECK %s: its parts are being read" : s & 8u ? "DECK %s: it waits for the model" : (s & 3u) == 1 ? "DECK %s: it waits its turn" : "DECK %s: being taken apart", kDeckName[d]);
+		if (s & 4u) return guide.say("STEMS: ask for the model in the page of CONFLUENCE");
+		seat.stemAsk.fetch_or(1u << d);
+		guide.say(s & 8u ? "DECK %s: the model is coming, then its parts" : "DECK %s: taken apart now, a few seconds", kDeckName[d]);
 	}
 	void load(int d, uint64_t id) {
 		if (t->deck[d].playing) return guide.say("DECK %s PLAYS: stop it first", kDeckName[d]);
@@ -227,8 +253,15 @@ struct Surface {
 			}
 			put(5, false, PushColor::Orchid);
 			put(4, c == 1 ? k.loopOn : c == 3 && k.reverse, c == 3 ? PushColor::Red : PushColor::Green);
-			put(3, false, c < 2 ? PushColor::Sky : PushColor::Turquoise);
-			if (c < 3) cv.setPad(2, col, t->on(d, D_KLOW + c) ? PushColor::Red : PushColor::RedDark);
+			if (page == PG_STEMS) {  // the four parts: what is heard is lit; alone, above
+				const uint32_t s = seat.stemState.load() >> (8 * d) & 3u;
+				const bool wink = (s == 1 || s == 2) && beat;
+				cv.setPad(2, col, !k.loaded() ? PushColor::Off : !k.apart() ? wink ? kPartColor[c] : PushColor::DarkGrey : t->cut(d, c) ? push::dark(kPartColor[c]) : kPartColor[c]);
+				cv.setPad(3, col, k.apart() ? t->only(d, c) ? PushColor::WhiteVerified : push::dark(kPartColor[c]) : PushColor::Off);
+			}
+			else put(3, false, c < 2 ? PushColor::Sky : PushColor::Turquoise);
+			if (page == PG_STEMS) {}
+			else if (c < 3) cv.setPad(2, col, t->on(d, D_KLOW + c) ? PushColor::Red : PushColor::RedDark);
 			else cv.setPad(2, col, fx[d].s.fx == core::IFX_NONE ? PushColor::DarkGrey : fx[d].s.mix > 0.f ? PushColor::Magenta : PushColor::MagentaDark);
 			static const PushColor sw[3] = {PushColor::Yellow, PushColor::Cyan, PushColor::Lime};
 			if (c < 3) cv.setPad(1, col, t->on(d, c == 0 ? D_SYNC : c == 1 ? D_KEYLOCK : D_SLIP) ? sw[c] : push::dark(sw[c]));
@@ -273,9 +306,15 @@ struct Surface {
 				if (id < 0) { cv.setColumn(1, i, ""), cv.setColumn(2, i, ""); continue; }
 				if (page == PG_NOTE && i < 4) std::snprintf(b, sizeof(b), "Vol %s", kDeckName[i]);
 				else if (page == PG_MIX) std::snprintf(b, sizeof(b), i < 4 ? "Filt %s" : "Low %s", kDeckName[i & 3]);
+				else if (page == PG_STEMS) std::snprintf(b, sizeof(b), "%s %s", def(id).shortName, kDeckName[deckAt(i)]);
 				else std::snprintf(b, sizeof(b), "%s", def(id).shortName);
 				cv.setColumn(1, i, b);
 				valueText(id, t->v[id], k >= 0 ? float(t->rangeOf(k)) : 1.f, b, sizeof(b));
+				if (page == PG_STEMS) {
+					const uint32_t s = seat.stemState.load() >> (8 * deckAt(i)) & 3u;
+					if (!t->deck[deckAt(i)].apart()) std::snprintf(b, sizeof(b), "%s", s == 2 ? "at work" : s == 1 ? "waits" : s == 3 ? "comes" : "whole");
+					else if (t->cut(deckAt(i), i & 3)) std::snprintf(b, sizeof(b), "CUT");
+				}
 				cv.setColumn(2, i, b);
 			}
 		guide.apply(cv, shift, [&](core::Legend& l, bool s) { legend(l, s); });
@@ -288,6 +327,7 @@ struct Surface {
 			std::snprintf(b, sizeof(b), "PHON %s", kDeckName[i]), l.setScene(i + 4, b, t->on(i, D_CUE) ? "on" : "");
 		}
 		if (shiftLayer) l.setHint("SHIFT+encoder: fine  +strip: push the record"), l.setHint2("Octave: decks A B / C D   Left Right: jump");
+		else if (page == PG_STEMS) l.setHint("Row 3: VOICE DRUMS BASS REST cut or back   Row 4: that one alone"), l.setHint2("Encoders: their levels   Octave: decks A B / C D");
 		else l.setHint("CUES  ROLL  LOOP  JUMP PUSH  KILL FX  SYNC KEY SLIP LOAD  CUE PLAY"), l.setHint2("Delete+cue: gone   strip: the record   Browse: the pieces");
 	}
 

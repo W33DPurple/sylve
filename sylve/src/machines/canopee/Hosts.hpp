@@ -39,6 +39,7 @@
 
 #include "Json.hpp"  // (corr2 onde) Host::writeKeys / readKeys
 #include "VoiceMod.hpp"  // (parnote) the modulation of a voice
+#include "AddedEnv.hpp"  // (lot 19) the volume envelope an engine lacks
 
 #include <cmath>
 #include <cstdio>
@@ -187,6 +188,25 @@ enum ParamFlag : uint8_t {
 	PF_SOUND = 1,    // a setting: saved, morphed, exported (not a key, a wheel that springs back)
 	PF_STEPPED = 2,  // whole positions
 };
+
+// --- (lot 19) the volume envelope CANOPEE adds (AddedEnv.hpp) ------------------------------
+/// Its four settings: the same ids on every engine that gets some, after all of the engine's own
+/// params (there are fewer than kEnvId of them). A sound of before does not name them: at rest.
+constexpr int kEnvId = 40, kEnvCount = 4, kEnvEnd = kEnvId + kEnvCount;
+enum EnvSetting { ENV_ATTACK, ENV_DECAY, ENV_SUSTAIN, ENV_RELEASE };
+/// What each engine lacks, and so gets (a bit a setting); 0 = it has its own envelope.
+constexpr uint8_t envAdded(int e) {
+	constexpr int A = 1 << ENV_ATTACK, D = 1 << ENV_DECAY, S = 1 << ENV_SUSTAIN, R = 1 << ENV_RELEASE;
+	return static_cast<uint8_t>(e == E_TINE || e == E_REED || e == E_PIANO || e == E_PLUCK || e == E_MALLET ? A | S  // struck, plucked
+	                            : e == E_ORGAN                                                                 ? A | R  // contacts
+	                            : e == E_DRONES || e == E_SOLINA || e == E_SPEAK                               ? D | S  // they hold
+	                            : e == E_WINDS                                                                 ? D      // Sustain = the breath
+	                            : e == E_FARFISA                                                               ? S      // Decay = the percussion's
+	                                                                                                           : 0);
+}
+/// Where it does nothing: no Attack, Sustain at its top, no Release. Decay waits in its middle for
+/// a Sustain lower than that; the WINDS', which has the breath for a Sustain, at 0.
+constexpr float envRest(int e, int k) { return k == ENV_SUSTAIN ? 1.f : (k == ENV_DECAY && e != E_WINDS ? 0.5f : 0.f); }
 
 /// Pressure as a Host receives it: per MIDI note (what the layer sends), and
 /// the hardest of them (channel pressure, or the fallback).
@@ -538,6 +558,52 @@ struct Host {
 		ownpoly::VoiceMod* m = noteVoices();
 		if (m && core::noteSource(src) && noteParam(id))
 			m->add(id, src, curve, depth, id >= ownpoly::VP_PITCH ? 1.f : hi[id] - lo[id]);
+	}
+
+	// --- (lot 19) the volume envelope CANOPEE adds to its engine --------------------------------
+	uint8_t envAdds = 0;  // its settings this host has (a bit an EnvSetting)
+	/// Once built (makeHost): the settings envAdded() says, after the params of the engine. Settings
+	/// of the sound as the others: saved, morphed, locked, moved by the routes and the lanes.
+	void addEnv() {
+		const uint8_t which = envAdded(engine);
+		if (which == 0 || count > kEnvId)
+			return;
+		for (int i = count; i < kEnvEnd; i++) {  // the ids between: no param
+			range(i, 0.f, 0.f, 0);
+			extra[i] = 0.f;
+		}
+		envAdds = which;
+		count = kEnvEnd;
+		for (int k = 0; k < kEnvCount; k++)
+			if (envHas(k))
+				range(kEnvId + k, 0.f, 1.f, PF_SOUND);
+		envToRest();
+	}
+	bool envHas(int k) const { return ((envAdds >> k) & 1) != 0; }
+	bool envParam(int id) const { return id >= kEnvId && id < kEnvEnd && envHas(id - kEnvId); }
+	/// Setting `id` of it at `v` does nothing (and is not written in a file).
+	bool envRests(int id, float v) const { return envParam(id) && v == envRest(engine, id - kEnvId); }
+	/// All of it at rest: another factory sound, a sound the engine drew.
+	void envToRest() {
+		for (int k = 0; k < kEnvCount; k++)
+			if (envHas(k))
+				extra[kEnvId + k] = envRest(engine, k);
+	}
+	/// Its settings as a page shows them; false: not one of them.
+	bool envControl(int id, core::DeviceControl& dc) const {
+		static constexpr const char* kNames[kEnvCount] = {"Attack", "Decay", "Sustain", "Release"};
+		if (!envParam(id))
+			return false;
+		dc = core::DeviceControl{id, kNames[id - kEnvId], core::DEV_PERCENT, nullptr};
+		return true;
+	}
+	float envOf(int k) const { return envHas(k) ? extra[kEnvId + k] : envRest(engine, k); }
+	/// Handed to the engine's: `decay` (0..1) = the engine's own Decay where it has one; `rate`
+	/// calls a second, `calls` since the last time (0: a note is about to start).
+	template <class Env>
+	void envHand(Env& env, float decay, float rate, int calls) const {
+		if (envAdds)
+			env.set(envOf(ENV_ATTACK), decay, envOf(ENV_SUSTAIN), envOf(ENV_RELEASE), rate, calls);
 	}
 };
 
@@ -1085,7 +1151,16 @@ struct SolinaHost : SurfaceHost<pushsolina::Surface> {
 	int firstParam(int e) const override { return pushsolina::kEncoderParam[e]; }
 	void legend(core::Legend& l, bool shift, const Context&) const override { s->legend(l, shift); }
 	static int key(int note) { return fold(note, pushsolina::kLowestKey, pushsolina::kHighestKey) - pushsolina::kLowestKey; }
-	void noteOn(int note, int) override { s->keyOn(key(note)); }
+	// (lot 19) DECAY and SUSTAIN: one envelope for all the keys, as its CRESCENDO; each key starts
+	// it again. The CRESCENDO (its capacitor: 0.55 s) goes first.
+	ownpoly::AddedEnv<1> own;
+	int envTick = 0;
+	void envRun(int samples) { envHand(own, envOf(ENV_DECAY), sampleRate, samples); }
+	void noteOn(int note, int) override {
+		envRun(0);
+		own.start(0, true, static_cast<int>(1.1f * get(pushsolina::P_CRESCENDO) * sampleRate));
+		s->keyOn(key(note));
+	}
 	void noteOff(int note) override { s->keyOff(key(note)); }
 	void releaseNotes() override {
 		for (int k = 0; k < pushsolina::kPanelKeys; k++)
@@ -1106,6 +1181,15 @@ struct SolinaHost : SurfaceHost<pushsolina::Surface> {
 		pushsolina::Out out = s->process(in, c, true);
 		l = out.left;
 		r = out.right;
+		if (--envTick <= 0) {
+			envTick = 16;
+			envRun(16);
+		}
+		if (own.on) {
+			const float g = own.next(0);
+			l *= g;
+			r *= g;
+		}
 	}
 	int presets() const override { return pushsolina::kPresetCount; }  // (v10, pass 2) none before
 	void presetName(int i, char* buf, size_t size) const override {
@@ -1630,8 +1714,10 @@ inline std::unique_ptr<Host> makeBareHost(int engine) {
 inline void arrangePages(Host& h);  // (lot 7) EnvPages.hpp: the pages as CANOPEE shows them
 inline std::unique_ptr<Host> makeHost(int engine) {
 	std::unique_ptr<Host> h = makeBareHost(engine);
-	if (h)
+	if (h) {
+		h->addEnv();  // (lot 19) before its pages: AMP ENV shows it
 		arrangePages(*h);
+	}
 	return h;
 }
 

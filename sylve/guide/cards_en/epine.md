@@ -8,8 +8,17 @@ Sixty-four short sounds under sixty-four pads: zaps, drops, falls, impacts, sire
 
 ## The tabs
 - **SOURCE**: the family and the shape of the pad you chose
-- **FILTER**, **AMP**, **FX**: its colour, its length, its space
+- **AMP**, **FX**: its length, its effect, its space
+- **MOD**: two movements of the pad's own
 - **SEQ**: sixteen steps for each row
+
+## Draw
+1. Click a pad. Its wave shows beside the pads.
+2. **PITCH**, **TONE** or **LEVEL**, over the wave: drag a point of the line. Double-click for one more.
+3. Right button on the wave: ten shapes to start from.
+
+## Your own sounds
+Drop a WAV, an MP3 or a whole folder on the pads. Right button on the panel: "Chop it over its row" puts its hits on the pads.
 
 ## Try
 ### Forest creatures
@@ -24,3 +33,4 @@ Then: one sound every eight bars, never on the beat.
 ## Good to know
 - These are commas, not sentences. Three in a minute can be enough.
 - **MUTATE** moves every pad a little.
+- **SEQ**, second page: **Life** gives the GEN more movement, **Series** makes sounds that go together.

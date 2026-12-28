@@ -1611,6 +1611,7 @@ struct Canopee : NoteSink {
 		layer[l].look.stop();
 		Host& h = hostOf(l, engine);
 		h.loadPreset(index);
+		h.envToRest();  // (lot 19) a factory sound: without the envelope CANOPEE adds
 		nrgRestart();  // (FIX2)
 		layer[l].declickArm = true;  // (FIX2) the step of the new settings carried away
 		// What the recall moved belongs to that snapshot.
@@ -5014,10 +5015,17 @@ struct Canopee : NoteSink {
 	/// Layer `l` is a sound saved before the lot 7: the routes, the lanes and ENERGY aimed at a
 	/// slot its engine had not then (commonNew) still move nothing there, as the session was
 	/// heard. Over once a hand goes to one of these slots, to ENERGY, aims a route at them or
-	/// changes the engine.
-	bool oldCommon[kLayers] = {};
+	/// changes the engine. A bit a lot: 1 = the slots of the lot 7, 2 = those of the envelope
+	/// CANOPEE adds (lot 19).
+	uint8_t oldCommon[kLayers] = {};
+	static uint8_t oldBit(int e, int slot) { return commonAdded(e, slot) ? 2 : 1; }
+	/// A hand on slot `slot` of layer `l`: it plays from now on.
+	void commonHand(int l, int e, int slot) {
+		if (commonNew(e, slot))
+			oldCommon[l] = static_cast<uint8_t>(oldCommon[l] & ~oldBit(e, slot));
+	}
 	/// Slot `slot` of engine `e` moves under a route, a lane, a transition, ENERGY.
-	bool commonPlays(int l, int e, int slot) const { return commonMapped(e, slot) && !(oldCommon[l] && commonNew(e, slot)); }
+	bool commonPlays(int l, int e, int slot) const { return commonMapped(e, slot) && !(commonNew(e, slot) && (oldCommon[l] & oldBit(e, slot))); }
 	/// The layer's own filter takes Cutoff / Reso: its MODEL is not OFF and engine `e` has no filter
 	/// (the Cutoff of the CZ-101 is its DCW, the DX7's its modulators: their own pages then).
 	bool layerFilterTakes(int l, int e, int slot) const {
@@ -5087,7 +5095,7 @@ struct Canopee : NoteSink {
 		LiveHand& m = liveHand[l][slot];
 		LiveSlot now;
 		liveSlot(e, slot, [x](int p) { return x[p]; }, now);
-		oldCommon[l] = false;
+		commonHand(l, e, slot);
 		if (now.count == 0)
 			return false;
 		bool same = m.engine == e && m.which == which && m.from.sameParams(now);
@@ -5143,8 +5151,8 @@ struct Canopee : NoteSink {
 	/// A hand on ENERGY: it opens and closes every sound (oldCommon).
 	void energyHand(float v) {
 		energyOwn = v;
-		for (bool& old : oldCommon)
-			old = false;
+		for (uint8_t& old : oldCommon)
+			old = 0;
 	}
 	/// The value 0..1 a lock would start from on this step: what plays now.
 	float lockStart(int id) const {
@@ -6269,7 +6277,7 @@ struct Canopee : NoteSink {
 		w.raw("[");
 		bool first = true;
 		for (int p = 0; p < h.count; p++) {
-			if (!h.sound(p))
+			if (!h.sound(p) || h.envRests(p, s.v[p]))  // (lot 19) the added envelope: only what it does
 				continue;
 			if (!first)
 				w.raw(",");
@@ -7179,7 +7187,7 @@ struct Canopee : NoteSink {
 		w.raw("[");
 		bool first = true;
 		for (int p = 0; p < h.count; p++) {
-			if (!h.sound(p))
+			if (!h.sound(p) || h.envRests(p, s.v[p]))  // (lot 19) the added envelope: only what it does
 				continue;
 			if (!first)
 				w.raw(",");
@@ -7232,6 +7240,8 @@ struct Canopee : NoteSink {
 		for (int p = 0; p < h.count; p++)
 			if (h.sound(p) && std::isfinite(values[p]))
 				s.v[p] = values[p];
+			else if (h.envParam(p))
+				s.v[p] = envRest(engine, p - kEnvId);  // (lot 19) a file that does not name it: at rest
 		if (!sound.layer[l].on)
 			setLayerOn(l, true);
 		applyLayer(l);

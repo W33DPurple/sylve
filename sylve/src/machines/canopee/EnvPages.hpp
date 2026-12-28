@@ -37,6 +37,8 @@ struct ShownRow {
 };
 
 constexpr int16_t kNo = -1;
+/// (lot 19) The stages CANOPÉE adds to an engine that lacks them (Host::addEnv).
+constexpr int16_t kEnvA = kEnvId + ENV_ATTACK, kEnvD = kEnvId + ENV_DECAY, kEnvS = kEnvId + ENV_SUSTAIN, kEnvR = kEnvId + ENV_RELEASE;
 #define OWN_PAGE {kOwnPage, kNo, kNo, kNo, kNo, kNo, kNo, kNo}
 #define NO_PAGE {kNo, kNo, kNo, kNo, kNo, kNo, kNo, kNo}
 inline const ShownRow* shownRows(int& count) {
@@ -131,6 +133,28 @@ inline const ShownRow* shownRows(int& count) {
 		{E_EIGHTY, "AMP", "FILTER ENV", {eighty::P_FATTACK, eighty::P_FDECAY, eighty::P_FSUS, eighty::P_ENVAMT, kNo, kNo, kNo, kNo}},
 		{E_DIGITAL, "AMP", "AMP ENV", OWN_PAGE},
 		{E_DIGITAL, "AMP", "FILTER ENV", {digital::P_FATTACK, digital::P_FDECAY, digital::P_FSUS, digital::P_ENVAMT, digital::P_ENVTONE, kNo, kNo, kNo}},
+		// (lot 19) The engines with no envelope page: their own stages, and those CANOPÉE adds
+		// (Host::addEnv). The Solina, which has no page at all: arrangePages().
+		{E_TINE, "HAMMER+DMP", "AMP ENV", {kEnvA, keys::EPP_DECAY, kEnvS, keys::EPP_RELEASE, keys::EPP_LEVEL, keys::EPP_VELOCITY, kNo, kNo}},
+		{E_TINE, "HAMMER+DMP", "HAMMER+DMP", OWN_PAGE},
+		{E_REED, "HAMMER+DMP", "AMP ENV", {kEnvA, keys::EPP_DECAY, kEnvS, keys::EPP_RELEASE, keys::EPP_LEVEL, keys::EPP_VELOCITY, kNo, kNo}},
+		{E_REED, "HAMMER+DMP", "HAMMER+DMP", OWN_PAGE},
+		{E_ORGAN, "PREAMP", "AMP ENV", {kEnvA, keys::OGP_PERCDECAY, kNo, kEnvR, keys::OGP_LEVEL, keys::OGP_VELOCITY, keys::OGP_PERC, keys::OGP_CLICK}},
+		{E_ORGAN, "PREAMP", "PREAMP", OWN_PAGE},
+		{E_WINDS, "MOUTH", "MOUTH", OWN_PAGE},
+		{E_WINDS, "MOUTH", "AMP ENV", {winds::P_ATTACK, kEnvD, winds::P_BREATH, winds::P_RELEASE, winds::P_VOLUME, winds::P_TONGUE, kNo, kNo}},
+		{E_PIANO, "DAMPERS", "AMP ENV", {kEnvA, cordes::piano::PP_DECAY, kEnvS, cordes::piano::PP_RELEASE, cordes::piano::PP_LEVEL, cordes::piano::PP_VELOCITY, kNo, kNo}},
+		{E_PIANO, "DAMPERS", "DAMPERS", OWN_PAGE},
+		{E_PLUCK, "PLUCK", "PLUCK", OWN_PAGE},
+		{E_PLUCK, "PLUCK", "AMP ENV", {kEnvA, cordes::pluck::PL_DECAY, kEnvS, cordes::pluck::PL_RELEASE, cordes::pluck::PL_LEVEL, cordes::pluck::PL_VELOCITY, kNo, kNo}},
+		{E_MALLET, "DAMPERS", "AMP ENV", {kEnvA, cordes::mallet::MP_DECAY, kEnvS, cordes::mallet::MP_RELEASE, cordes::mallet::MP_LEVEL, cordes::mallet::MP_VELOCITY, kNo, kNo}},
+		{E_MALLET, "DAMPERS", "DAMPERS", OWN_PAGE},
+		{E_DRONES, "BELLOWS", "AMP ENV", {drones::P_ATTACK, kEnvD, kEnvS, drones::P_RELEASE, drones::P_LEVEL, kNo, kNo, kNo}},
+		{E_DRONES, "BELLOWS", "BELLOWS", OWN_PAGE},
+		{E_SPEAK, "VOICE", "VOICE", OWN_PAGE},
+		{E_SPEAK, "VOICE", "AMP ENV", {srcvox::speak::P_ATTACK, kEnvD, kEnvS, srcvox::speak::P_RELEASE, srcvox::speak::P_LEVEL, kNo, kNo, kNo}},
+		{E_FARFISA, "PREAMP", "AMP ENV", {farfisa::P_ATTACK, farfisa::P_PERCDEC, kEnvS, farfisa::P_RELEASE, farfisa::P_LEVEL, farfisa::P_PERC, kNo, kNo}},
+		{E_FARFISA, "PREAMP", "PREAMP", OWN_PAGE},
 	};
 	// clang-format on
 	count = static_cast<int>(sizeof(kRows) / sizeof(kRows[0]));
@@ -140,12 +164,13 @@ inline const ShownRow* shownRows(int& count) {
 #undef NO_PAGE
 
 /// The control `id` of the pages `own` (its name, how it reads), or one a host
-/// adds to them (Host::viewControl: the operator, the envelope); nothing = none.
+/// adds to them (Host::viewControl: the operator, the envelope; Host::envControl: the volume
+/// envelope CANOPÉE adds); nothing = none.
 inline core::DeviceControl shownControl(const Host& h, const core::DeviceMap& own, int id) {
 	if (id < 0)
 		return core::kDeviceNone;
 	core::DeviceControl dc = core::kDeviceNone;
-	if (h.viewControl(id, dc))
+	if (h.viewControl(id, dc) || h.envControl(id, dc))
 		return dc;
 	for (int pg = 0; pg < own.count; pg++)
 		for (const core::DeviceControl& c : own.pages[pg].control)
@@ -187,6 +212,18 @@ inline void arrangePages(Host& h) {
 			}
 			if (!stood)
 				set.page.push_back(page);
+		}
+		if (h.engine == E_SOLINA) {  // (lot 19) no page of its own: this one alone
+			core::DevicePage made;
+			made.name = "AMP ENV";
+			for (core::DeviceControl& c : made.control)
+				c = core::kDeviceNone;
+			made.control[0] = core::DeviceControl{pushsolina::P_CRESCENDO, "Cresc", core::DEV_PERCENT, nullptr};
+			made.control[1] = shownControl(h, own, kEnvD);
+			made.control[2] = shownControl(h, own, kEnvS);
+			made.control[3] = core::DeviceControl{pushsolina::P_SUSTAIN, "Release", core::DEV_PERCENT, nullptr};  // the SUSTAIN of its panel
+			made.control[4] = core::DeviceControl{pushsolina::P_VOLUME, "Volume", core::DEV_PERCENT, nullptr};
+			set.page.push_back(made);
 		}
 		set.map.pages = set.page.data();
 		set.map.count = static_cast<int>(set.page.size());

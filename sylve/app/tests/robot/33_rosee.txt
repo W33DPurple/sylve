@@ -76,11 +76,9 @@ fois 5
 clic "SOURCE"
 attendre 200
 fin
-clic "CLOSE UP"
 attendre 400
 attendu vu DropKind
 capture ../robot/33_rosee/editor.png
-clic "WHOLE PANEL"
 dire the session, opened again: the same settings
 photo avant
 sauver rosee.vcv

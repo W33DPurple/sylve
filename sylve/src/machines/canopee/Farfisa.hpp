@@ -110,6 +110,9 @@ struct Engine {
 	int slowCount = 0;
 	float bendSemi = 0.f, stripKnee = -1.f, vib = 0.f, knee = 0.f, press = 0.f;
 	float aC = 0.f, rC = 0.f, pC = 0.f, outGain = 1.f, bright = 0.3f;
+	/// (lot 19) Where a key held falls to, in the time of PERC DEC (set by the host): 1 = it holds,
+	/// as the organ does.
+	float sustain = 1.f, dC = 0.f;
 	float gRound[3] = {}, gStr[3] = {}, gOboe = 0.f, gTrp = 0.f, gThin[3] = {};  // 16 8 4, moved in 5 ms
 	float toRound[3] = {}, toStr[3] = {}, toOboe = 0.f, toTrp = 0.f, toThin[3] = {}, perc = 0.f, move = 0.01f;
 	bool primed = false;
@@ -199,6 +202,7 @@ struct Engine {
 		aC = ownpoly::coef(seconds(v[P_ATTACK]), sr);
 		rC = ownpoly::coef(seconds(v[P_RELEASE]), sr);
 		pC = std::exp(-1.f / (percSeconds(v[P_PERCDEC]) * sr));
+		dC = 1.f - pC;  // (lot 19)
 		outGain = clamp01(v[P_LEVEL]);
 		bright = 1.f - std::exp(-6.2831853f * core::mot::clamp(500.f * std::pow(36.f, clamp01(v[P_BRIGHT])), 100.f, 0.4f * sr) / sr);
 		move = 1.f - std::exp(-1.f / (0.005f * sr));
@@ -273,7 +277,7 @@ struct Engine {
 			Key& key = k[i];
 			if (key.env.stage == ownpoly::Adsr::OFF)
 				continue;
-			const float a = key.env.next(aC, 0.001f, 1.f, rC);
+			const float a = sustain < 1.f ? key.env.next(aC, dC, sustain, rC) : key.env.next(aC, 0.001f, 1.f, rC);
 			key.perc *= pC;
 			if (key.env.stage == ownpoly::Adsr::OFF || key.key < 0) {
 				alloc.held[i] = false;
@@ -437,5 +441,13 @@ struct Engine {
 }  // namespace farfisa
 
 namespace canopee {
-inline std::unique_ptr<Host> makeFarfisaHost(int id) { return std::make_unique<OwnHost<farfisa::Engine>>(id); }
+/// (lot 19) The added Sustain, handed to its keys.
+struct FarfisaHost : OwnHost<farfisa::Engine> {
+	explicit FarfisaHost(int id) : OwnHost<farfisa::Engine>(id) {}
+	void process(const Context& c, const Pressure& p, float& l, float& r) override {
+		e.sustain = envOf(ENV_SUSTAIN);
+		OwnHost<farfisa::Engine>::process(c, p, l, r);
+	}
+};
+inline std::unique_ptr<Host> makeFarfisaHost(int id) { return std::make_unique<FarfisaHost>(id); }
 }  // namespace canopee

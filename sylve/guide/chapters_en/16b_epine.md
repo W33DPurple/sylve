@@ -2,7 +2,7 @@
 
 **What it is.** The short, sharp sounds of psy: zaps, lasers, acid drops, bubbles, falls, rises, impacts, tape stops, alien babble, sirens, chopped voices, and the real engines of the other machines. **64 pads = 64 sounds**: one row = one **role**, each pad its family (its color), pitch goes up to the right. Everything is **generated**. A pad can play two sources (layer B) or a take from another machine. 16-step sequence (up to 24 in the time signature of the rack), space on the tempo, 32 patterns, FREEZE, MOD, LIVE, sends A-D. **By genre**: the punctuation of full-on and darkpsy, the forest babble, the psychill drops.
 
-**64 families**: ÉPINE's own 13 (ZAP, LASER, ACID, BUBBLE, DROP, RISE, FALL, IMPACT, TAPESTOP, ALIEN, SIREN, GLITCH, VOX); 43 borrowed (303, PULSAR, DX FM, FM HOT, VIRUS, WASP, CHAOS, BYTEBEAT, THEREMIN, SYNTHI, RING, MANGROVE, PLONK, EASEL, X-MOD, CZ, NEURO, 808 BOOM; DPO, BIA, SCREAM, DIVEBOMB, FORMANT, METAL; SIMMONS, DFAM, SYNCUSS, BLIP, CHIRP, GONG, TAIKO, MORSING; NOISEFX; DUBSIREN; BINAURAL, TANPURA, THUNDER, RAIN, FIRE, BIRDS; MBIRA, BELLS, GAMELAN); SAMPLE; then seven acoustic families: **CLAPS** (clap, snap, shaker, tambourine), **CONGA** (conga, bongo, timbale, cajon), **CLAVE** (clave, wood-block, 808 cowbell, agogo), **STAB** (brass, orchestra hit, strings, house chord), **BRUSH** (swept brush, tapped brush, rimshot, cross-stick), **SOFT CYM** (ride, soft crash, reversed cymbal, triangle), **VINYL** (crackle, scratch, spin back, 78 rpm surface). For these, **SHAPE (SOURCE 2/4) chooses the kind** in four quarters. Layer B takes them too.
+**64 families**: ÉPINE's own 13 (ZAP, LASER, ACID, BUBBLE, DROP, RISE, FALL, IMPACT, TAPESTOP, ALIEN, SIREN, GLITCH, VOX); 43 borrowed (303, PULSAR, DX FM, FM HOT, VIRUS, WASP, CHAOS, BYTEBEAT, THEREMIN, SYNTHI, RING, MANGROVE, PLONK, EASEL, X-MOD, CZ, NEURO, 808 BOOM; DPO, BIA, SCREAM, DIVEBOMB, FORMANT, METAL; SIMMONS, DFAM, SYNCUSS, BLIP, CHIRP, GONG, TAIKO, MORSING; NOISEFX; DUBSIREN; BINAURAL, TANPURA, THUNDER, RAIN, FIRE, BIRDS; MBIRA, BELLS, GAMELAN); SAMPLE; then seven acoustic families: **CLAPS** (clap, snap, shaker, tambourine), **CONGA** (conga, bongo, timbale, cajon), **CLAVE** (clave, wood-block, 808 cowbell, agogo), **STAB** (brass, orchestra hit, strings, house chord), **BRUSH** (swept brush, tapped brush, rimshot, cross-stick), **SOFT CYM** (ride, soft crash, reversed cymbal, triangle), **VINYL** (crackle, scratch, spin back, 78 rpm surface). For these, **SHAPE (SOURCE 2/5) chooses the kind** in four quarters. Layer B takes them too.
 
 **Connecting**: Core picks it up on a free channel. Jacks OUT L / R, TRIG, TRIG IN, MOD / CV. Eight sounds at a time. **At the start**: empty, `EMPTY  Brws=STYLES` / `Shift+New=GEN`.
 
@@ -24,28 +24,44 @@
 
 | Tab / page | Encoders 1 to 8 |
 | --- | --- |
-| SOURCE 1/4 | The eight of Note |
-| SOURCE 2/4 | Family, SHAPE, RATE, CURVE, RESO, FM, NOISE, CRUSH (renamed depending on the engine) |
-| SOURCE 3/4 | PAN, Lock, **Model** (the pad's modeled filter), —, **Burst, Gap, Climb, Accel** |
-| SOURCE 4/4 LAYER B | B Family (OFF…), B Mix, B Delay, B Trans, B Length, B Tone, B Sweep, B Drive |
-| AMP | Length, Choke, Vel>Ton, Press, Curve, Sweep, the filter's ENV, Level |
-| FX 1/2 SPACE, 2/2 SENDS (sends) | Size, Decay, Damp, Width, OwnEcho, EchoTim, EchoFbk; `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
-| MOD (3 pages) | Energy, Nrg>Seq, Nrg>Spc; CV IN; CV OUT |
+| SOURCE 1/5 | The eight of Note |
+| SOURCE 2/5 | Family, SHAPE, RATE, CURVE, RESO, FM, NOISE, CRUSH (renamed depending on the engine) |
+| SOURCE 3/5 | PAN, Lock, **Model** (the pad's modeled filter), —, **Burst, Gap, Climb, Accel** |
+| SOURCE 4/5 LAYER B | B Family (OFF…), B Mix, B Delay, B Trans, B Length, B Tone, B Sweep, B Drive |
+| SOURCE 5/5 FILE | **Folder, File**, Start, Slices, Reverse, **Stretch, Formant, Chop** |
+| AMP 1/2 | Length, Choke, Vel>Ton, Press, Curve, Sweep, the filter's ENV, Level |
+| AMP 2/2 DRAWN | **Line** (PITCH, TONE, LEVEL), **Depth**, Cycle, Form, Point, Time, Value, Bend |
+| FX 1/3 SPACE, 2/3 SENDS (sends) | Size, Decay, Damp, Width, OwnEcho, EchoTim, EchoFbk, **Space**; `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
+| FX 3/3 THIS PAD'S | **Effect**, FX Mix, its two settings under their own names |
+| MOD 1/5 to 3/5 | Energy, Nrg>Seq, Nrg>Spc; CV IN; CV OUT |
+| MOD 4/5, 5/5 MOVER 1, 2 | Wave, Moves, Rate, Move 1 / Move 2 (how far), Climb, Start, Step, Value |
 | SEQ 1/3 | Seq, Quant, Rec, Mutes, **Pulses**, **Rotate** (the row of the pad), —, AutoStor |
-| SEQ 2/3 GEN | Style, —, —, —, —, FREEDOM, Target (SOUNDS / SEQ / ALL), Mutate |
+| SEQ 2/3 GEN | Style, **Life, Series**, —, —, FREEDOM, Target (SOUNDS / SEQ / ALL), Mutate |
 | SEQ 3/3 CHAIN | Next, Bars |
 | MACHINE | Master, Source, Smp Len |
 | +GLOBAL | Offset of the 8 settings over the 64 pads (what MOD and LIVE move best) |
 
-**Model** (SOURCE 3/4, encoder 3): ORIG = the original filter; then the 19 models (LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12), placed after the pad's sound and its layer B, crossfaded in 15 ms. TONE becomes its cutoff (60 Hz at 0, 2.2 kHz at 60 %, wide open at 100 %), RESO its resonance. WASP costs 15 to 20 % of one core per pad.
+**Model** (SOURCE 3/5, encoder 3): ORIG = the original filter; then the 19 models (LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12), placed after the pad's sound and its layer B, crossfaded in 15 ms. TONE becomes its cutoff (60 Hz at 0, 2.2 kHz at 60 %, wide open at 100 %), RESO its resonance. WASP costs 15 to 20 % of one core per pad.
 
-**BURST** (SOURCE 3/4, encoders 5-8): the pad strikes several times from one hit. **Burst** = 1 to 16 strikes, **Gap** = the spacing (on the tempo), **Climb** = the pitch going up or down at each strike, **Accel** = the burst tightening or stretching. 1 = a single strike. GEN and New give some to a few pads; kept with the pad.
+**BURST** (SOURCE 3/5, encoders 5-8): the pad strikes several times from one hit. **Burst** = 1 to 16 strikes, **Gap** = the spacing (on the tempo), **Climb** = the pitch going up or down at each strike, **Accel** = the burst tightening or stretching. 1 = a single strike. GEN and New give some to a few pads; kept with the pad.
 
-**Names of SOURCE 2/4**: RACINE / SPORE sources = `Tone 1`, `F.Decay`, `Tone 2`, `Env Amt`; screams = `Scream`, `CryRate`, `Feedbk`; drums = `Ctrl 1`, `X 1`, `Ctrl 2`, `X 2`, `X 3`; bars and tines = `Hardnes`, `Positn`, `Spread`, `Click`, `Buzz`; nature = `Density`, `Size`, `Gust`; **TANPURA** = `Jawari`, `Rate`, `Symp`, `Drift`; **BINAURAL** = `Beat`, `Pulse`, `Harm`; SAMPLE = `Start`, `Slices`, `Reverse`.
+**The picture beside the pads** (the panel): the wave of the pad chosen as it was last heard, the note it plays (white), and over them the line drawn on its PITCH, its TONE or its LEVEL (the words above choose; KNOBS = the eight knobs). Drag a point; drag the line between two points to bend it; double-click = a point more, or that one away; right button = ten shapes to start from, how long the line lasts, how far it goes. The first point you move makes the line heard. One gesture = one Undo.
+
+**DRAWN** (AMP 2/2), the same on the Push: Line, Depth (the pitch in semitones, 48 at most; at 0 the line is not heard), Cycle (ONCE = along the sound, or 1 bar to 1/32, again and again), Form (FALL, RISE, HILL, DIP, TWICE, STAIRS, ZIGZAG, BOUNCE, WOW, LEAP; for the level DECAY, SWELL, HOLD, HIT+TAIL, HILL, TWO HITS, GATE, PUMP, BOUNCE, REVERSE), then the point: which one, its time, its value, the bend after it. Shift + the Point encoder adds a point or takes it away; eight at most.
+
+**The two movers** (MOD 4/5, 5/5): a movement of the pad's own, struck with it. Wave SINE, TRIANGLE, RAMP UP, RAMP DN, SQUARE, RANDOM, DRIFT, STEPS (eight values set by hand: Step chooses, Value sets); Moves = PITCH, TONE, LEVEL, PAN, SHAPE, RESO, FM, NOISE, CRUSH, or the pad's effect; Rate from 1 bar to 1/64, then in Hz up to 215; **Climb** = it speeds up or slows down along the sound.
+
+**The effect of the pad** (FX 3/3): DISPERSE (the highs first, the lows after: a laser out of any click), COMB (tuned on the pad's note), FLANGE, PHASER, SHIFT, RING, FOLD, STUTTER (its first slice again, higher or softer each time), ECHO, ROOM, VOWEL. Its tail goes on after the sound.
+
+**The space** (FX 1/3, encoder 8): ORIG = the one of before; ROOM, PLATE, HALL, CAVE, BLOOM (it opens after the hit). Size, Decay, Damp, Width set them all.
+
+**Files** (SOURCE 5/5): drop WAV, AIFF, MP3, FLAC, OGG or M4A on a pad (several files, or a folder: one a pad from there; locked pads are passed by), or right button, `Load a sound file`; on the Push, Folder and File go through `PushRack/Samples` and the factory sounds, and with the clock stopped each file is played as it arrives. A folder dropped is one Undo. The first minute of a file, 240 files a session, every file at the same peak (24 dB louder at most: a nearly silent one stays quiet). **Reverse** turns the piece START and LENGTH say round. **Stretch** = its time from x0.25 to x4 without its pitch, **Formant** = the size of the mouth; as soon as one of the two leaves 0, PITCH no longer changes the length. **Chop** turned right = its hits over the pads of the row, one each (the menu can take the rows above too). The session keeps the path of a file, not the file: `LOST` = it has moved.
+
+**Names of SOURCE 2/5**: ÉPINE's own families say what each encoder does there (`Click`, `Grit`, `Metal`, `Wobble`, `Vowel`…), `-` = nothing in this family; RACINE / SPORE sources = `Tone 1`, `F.Decay`, `Tone 2`, `Env Amt`; screams = `Scream`, `CryRate`, `Feedbk`; drums = `Ctrl 1`, `X 1`, `Ctrl 2`, `X 2`, `X 3`; bars and tines = `Hardnes`, `Positn`, `Spread`, `Click`, `Buzz`; nature = `Density`, `Size`, `Gust`; **TANPURA** = `Jawari`, `Rate`, `Symp`, `Drift`; **BINAURAL** = `Beat`, `Pulse`, `Harm`; SAMPLE = `Start`, `Slices`, `Reverse`.
 
 **Sampling**: MACHINE enc. 2 Source (`AUTO` = the last machine played, `A:RACINE`, or one of the 13), enc. 3 Smp Len (1 to 8 s); **hold pad + Record** = `SAMPLE RACINE > pad 12` (`silent?` if nothing). Start, Slices (on the tempo), Reverse, PITCH; a SAMPLE pad with LENGTH at 100 % plays its whole take. Eight takes at most. **GEN, MUTATE and DICE leave the SAMPLE pads alone.** **The takes are stored in the patch itself** (its storage folder, in the .vcv): copying the .vcv is enough.
 
-**Generating**: hold New + row 1 = style, 30 styles in 4 pages (◄ ►): 1 PSY, FOREST, DARKPSY, PSYCHILL, DUB, TEKNO, FULL-ON, GOA; 2 HI-TECH, AMBIENT, DOWNTMPO, INDUS, MENTAL, ACIDCORE, TECHNO, TRIBE; 3 HARDCORE, PROG, FREE, FUNK, DNB, JAZZ, HOUSE, DISCO; 4 SWING, CLASSIC, LATIN, AFRO, BREAKS, TRANCE. The acoustic families come out in FUNK, JAZZ, SWING, HOUSE, DISCO, CLASSIC, LATIN, AFRO (VINYL and BRUSH in DOWNTMPO, VINYL and CLAPS in DNB), never in the psy / techno styles; HOUSE, DISCO, SWING, CLASSIC, LATIN, AFRO have four sequence grids each; Shift + New = GEN; New = MUTATE; hold pad + New = MUTATE of the pad; hold pad + Shift + New = DICE of the pad; Delete + New = the anchor. Roles of the rows: IMPACTS (always row 1), LASERS, SQUELCH, BUBBLES, VOICES, RISE/FALL, PERCS, TEXTURES. GEN puts B layers on one to two pads out of five. **Browse** = the 12 styles (a GEN), then the patterns.
+**Generating**: hold New + row 1 = style, 30 styles in 4 pages (◄ ►): 1 PSY, FOREST, DARKPSY, PSYCHILL, DUB, TEKNO, FULL-ON, GOA; 2 HI-TECH, AMBIENT, DOWNTMPO, INDUS, MENTAL, ACIDCORE, TECHNO, TRIBE; 3 HARDCORE, PROG, FREE, FUNK, DNB, JAZZ, HOUSE, DISCO; 4 SWING, CLASSIC, LATIN, AFRO, BREAKS, TRANCE. The acoustic families come out in FUNK, JAZZ, SWING, HOUSE, DISCO, CLASSIC, LATIN, AFRO (VINYL and BRUSH in DOWNTMPO, VINYL and CLAPS in DNB), never in the psy / techno styles; HOUSE, DISCO, SWING, CLASSIC, LATIN, AFRO have four sequence grids each; Shift + New = GEN; New = MUTATE; hold pad + New = MUTATE of the pad; hold pad + Shift + New = DICE of the pad; Delete + New = the anchor. Roles of the rows: IMPACTS (always row 1), LASERS, SQUELCH, BUBBLES, VOICES, RISE/FALL, PERCS, TEXTURES. GEN puts B layers on one to two pads out of five. **Life** (SEQ 2/3) = how many of the sounds get a drawn line, a mover, an effect; at 0, the kits of before. **Series** = how the sounds go together: FREE, **ROWS** (one sound a row and its answers: short, higher, turned round, with a tail, in a burst, an octave up, gone wild), **KIT** (two sources a row instead of up to eight, and one matter for the whole kit: the same brightness, distance, two effects, the notes of one chord of Core's key). **Browse** = the 12 styles (a GEN), then the patterns.
 
 ## Conditions, dice and scenes
 
@@ -86,16 +102,22 @@ Before you start: Play.
 23. **Freeze the dice.** Two steps on 1:2, one pass, hold Fixed Length + New. _Expected:_ `BAKE: N steps written`.
 24. **MENTAL.** Hold New, ►, pad 5. _Expected:_ 303, sirens, metal; different enough from TEKNO?
 25. **JAZZ.** Hold New, ►►, JAZZ pad. _Expected:_ brushes (BRUSH), a soft ride, congas; no zap.
-26. **SHAPE of an acoustic family.** CLAPS pad, SOURCE 2/4 SHAPE from 0 to 100 %. _Expected:_ clap, snap, shaker, tambourine, one per quarter.
+26. **SHAPE of an acoustic family.** CLAPS pad, SOURCE 2/5 SHAPE from 0 to 100 %. _Expected:_ clap, snap, shaker, tambourine, one per quarter.
 27. **PROB and RATCH.** Clip, hold step + encoder 4 at 50 %, encoder 7 at x3. _Expected:_ the step plays one time out of two, as three hits.
 28. **8 s take.** MACHINE Smp Len 8 s, hold pad + Record, LENGTH 100 %. _Expected:_ the whole take.
+29. **Draw.** On the panel, PITCH, drag the first point up. _Expected:_ the pad falls from higher; Undo gives it back.
+30. **An effect.** FX 3/3, Effect on ECHO. _Expected:_ the repeats go on after the sound.
+31. **A mover.** MOD 4/5, Moves on LEVEL, Rate 1/16, the depth at +60 %. _Expected:_ the sound is chopped on the tempo.
+32. **CAVE.** FX 1/3 encoder 8, SPACE of a pad at 60 %. _Expected:_ a long dark tail.
+33. **A file.** Drop a WAV on a pad, Chop. _Expected:_ its hits on the pads of the row.
+34. **Series.** SEQ 2/3, Series ROWS, Life 50 %, Shift + New. _Expected:_ each row is one sound and its answers.
 
 ## Pitfalls
 
 - A new ÉPINE is silent: do a GEN first.
 - Levels are set by peaks: BIRDS and THUNDER seem louder.
 - Neighboring families have similar colors on the Push 1.
-- The filter of each sound is in SOURCE 2/4 (RESO) and Note (TONE); with a Model, TONE becomes its cutoff.
+- The filter of each sound is in SOURCE 2/5 (RESO) and Note (TONE); with a Model, TONE becomes its cutoff.
 - Record alone = REC; hold a pad before Record to sample.
 - Heavy families (THUNDER, WASP, MANGROVE, EASEL, RAIN, SCREAM): more CPU.
 - Layer B cannot be modulated or locked.

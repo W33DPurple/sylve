@@ -436,6 +436,12 @@ struct Seq : widget::OpaqueWidget {
 		                                    : string::f("Step %d: empty", st + 1);
 		ui::Menu* menu = createMenu();
 		menu->addChild(createMenuLabel(title));
+		if (has) {
+			core::EditorLink* link = &m->core_.editor;
+			bool editing = link->lockStep.load() == st;
+			menu->addChild(createMenuItem(editing ? "Settings of this step only: done" : "Settings of this step only", editing ? "" : "then turn a knob", [=]() { link->lockStep.store(editing ? -1 : st); }));
+			menu->addChild(new ui::MenuSeparator);
+		}
 		Seq* self = this;
 		int degree = n.degree, chroma = n.chroma;
 		if (!has)
@@ -506,10 +512,6 @@ struct Seq : widget::OpaqueWidget {
 				}
 				menu->addChild(createMenuItem("Take every lock off", "", [=]() { ask(m, chant::PO_LOCK_OFF, st, -1); }));
 			}
-			core::EditorLink* link = &m->core_.editor;
-			bool editing = link->lockStep.load() == st;
-			menu->addChild(createMenuItem(editing ? "Locks: done" : "Locks: edit them in the editor", "step held + encoder",
-			                              [=]() { link->lockStep.store(editing ? -1 : st); }));
 			menu->addChild(createSubmenuItem("Lock a setting", "", [=](ui::Menu* sub) {
 				for (int id = 0; id < chant::kParams; id++) {
 					if (!chant::lockable(id))
@@ -1381,7 +1383,7 @@ struct ChantWidget : ModuleWidget {
 				"CV OUT; SEQ = length, division, feel, rotate (turn it: a step a notch), follow, the ornament of the step; MACHINE; "
 				"+ STYLE = the playing settings and the row 5 of the pads (CONTINUE KEEP AGAIN GEN COUNTER FIT PRESS ORNAMENT), "
 				"CHAIN. The bar: UNDO REDO LATCH MUTATE GEN x2 QUANT, PHRASE (the factory phrases), USER (your bank). A step's locks: "
-				"right click on a step > Locks: edit them in the editor, then turn a setting (right click = unlock).",
+				"right click on a step > Settings of this step only, then turn a setting (right click = unlock).",
 				facade::kModHelp,
 				facade::kLiveHelp,
 				"CHANT's targets: the settings it plays with, in the tabs (style, variation, density, energy, transposition, "

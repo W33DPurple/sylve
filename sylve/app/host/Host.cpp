@@ -14,6 +14,8 @@
 #include "../../src/core/Guests.hpp"
 #include "../../src/core/KnobsMachines.hpp"
 #include "../../src/push/PushLink.hpp"
+#include "../../src/push/Push23.hpp"
+#include "../../src/push/Screen.hpp"
 #include <osdialog.h>
 #include <patch.hpp>
 #include <filesystem>
@@ -813,6 +815,8 @@ void Host::loadSettings() {
 	system::removeRecursively(asset::user("removed"));  // (setAside)
 	firstRun = !j;
 	push::encoderPercent() = 80;
+	push::trial23() = false;
+	push::machineColour() = [](const char* slug) -> uint32_t { const Known* k = known(slug); return k ? k->color : 0; };  // on the display of a Push 2 or 3
 	if (!j) return;
 	if (json_t* a = json_object_get(j, "autoSave")) autoSaveOn = json_is_true(a);
 	DEFER({json_decref(j);});
@@ -821,11 +825,10 @@ void Host::loadSettings() {
 	if (json_t* v = json_object_get(j, "fps")) fps = json_number_value(v);
 	if (json_t* v = json_object_get(j, "recSelf")) recSelf = json_is_true(v);
 	if (json_t* v = json_object_get(j, "followPush")) followPush = json_is_true(v);
+	if (json_t* v = json_object_get(j, "push23")) push::trial23() = json_is_true(v);
 	if (json_t* v = json_object_get(j, "door")) door = json_is_true(v);
 	if (json_t* v = json_object_get(j, "obs")) obs = json_is_true(v);
-	if (json_t* v = json_object_get(j, "helpOpen")) helpOpen = json_is_true(v);
 	if (json_t* v = json_object_get(j, "helpFrench")) helpFrench = json_is_true(v);
-	if (json_t* v = json_object_get(j, "closeUp")) closeUp = json_is_true(v);
 	if (json_t* v = json_object_get(j, "helpWidth")) helpWidth = math::clamp(float(json_number_value(v)), 280.f, 560.f);
 	if (json_t* v = json_object_get(j, "deckHeight")) deckHeight = math::clamp(float(json_number_value(v)), 0.f, 2000.f);
 	if (json_t* v = json_object_get(j, "notesHeight")) notesHeight = math::clamp(float(json_number_value(v)), 0.f, 2000.f);
@@ -845,6 +848,12 @@ void Host::loadSettings() {
 	if (json_t* v = json_object_get(j, "audio"))
 		if (audio) audio->load(v);
 }
+void Host::push23(bool on) {
+	push::trial23() = on;
+	if (core) appcore::push23Look(core->m);
+	notice(on ? "Push 2 and 3: written from Ableton's document, never tried on a real one yet. Something may light or read wrong; switch it off here if so"
+	          : "Push 2 and 3: left alone again, their lights and colours given back");
+}
 void Host::saveSettings() {
 	json_t* j = json_object();
 	json_object_set_new(j, "quantum", json_integer(appeng::settings().quantum));
@@ -853,11 +862,10 @@ void Host::saveSettings() {
 	json_object_set_new(j, "autoSave", json_boolean(autoSaveOn));
 	json_object_set_new(j, "recSelf", json_boolean(recSelf));
 	json_object_set_new(j, "followPush", json_boolean(followPush));
+	json_object_set_new(j, "push23", json_boolean(push::trial23()));
 	json_object_set_new(j, "door", json_boolean(door));
 	json_object_set_new(j, "obs", json_boolean(obs));
-	json_object_set_new(j, "helpOpen", json_boolean(helpOpen));
 	json_object_set_new(j, "helpFrench", json_boolean(helpFrench));
-	json_object_set_new(j, "closeUp", json_boolean(closeUp));
 	json_object_set_new(j, "helpWidth", json_real(helpWidth));
 	json_object_set_new(j, "deckHeight", json_real(deckHeight));
 	json_object_set_new(j, "notesHeight", json_real(notesHeight));

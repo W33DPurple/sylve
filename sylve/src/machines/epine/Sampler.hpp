@@ -27,6 +27,9 @@
 // epine_smp8.wav, instruments/Epine.cpp: 768 KB a take of 4 s at 48 kHz, too
 // big for the patch's JSON); the patch text keeps which slot a pad plays
 // (" S <slot>") and where each take starts and what it came from ("smp" lines).
+#include "../graine/Elastic.hpp"  // (lot 16) STRETCH, FORMANT
+#include "Files.hpp"               // (lot 16) files from the disk
+
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -67,6 +70,9 @@ struct Sampler {
 	SampleSlot slot[kSmpSlots];
 	uint32_t stamps = 0;
 	float inLevel = 0.f;  // the source's level (the display)
+	const Files* files = nullptr;  // (lot 16) the slots after the takes
+	/// The file of slot `s`: nullptr = a take's slot, or not read yet.
+	const FileTake* file(int s) const { return files && s >= kSmpSlots ? files->at(s - kSmpSlots) : nullptr; }
 	// The take running.
 	int grabSlot = -1, grabFrom = 0, grabLen = 0, grabDone = 0;
 
@@ -210,6 +216,25 @@ struct Sampler {
 	}
 };
 
+/// A take as elastic::Reader reads it.
+struct TakeView {
+	const Sampler* s = nullptr;
+	int slot = 0;
+	int frames = 0;
+	double rate = 48000.0;
+	double mono(double p) const {
+		const int i = static_cast<int>(p);
+		if (i < 0 || i >= frames)
+			return 0.0;
+		const int16_t* a = s->at(slot, i);
+		return 0.5 * (a[0] + a[1]);
+	}
+	void read(double pos, float& l, float& r) const {
+		s->frame(slot, pos, l, r);
+		l *= 1.f / kSmpVolt;
+		r *= 1.f / kSmpVolt;
+	}
+};
 /// The sample pad's knobs as it plays: where it starts, how far it goes
 /// (frames of the take), forwards or not. `bpm` Core's tempo.
 struct SamplePlan {

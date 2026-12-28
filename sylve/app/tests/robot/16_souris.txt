@@ -7,7 +7,6 @@ clic "FORÊT"
 attendre 400
 
 dire the help
-attendu vu ?
 touche H
 attendre 300
 attendu vu The whole guide
@@ -56,19 +55,38 @@ touche echap
 attendre 200
 attendu vu pas The whole guide
 
-dire the bar
+dire over the panel, ALL SCENES alone; the rest is in the menu of the machine's name and on the GEN of the panel
 clic "RACINE"
 attendre 400
+attendu vu ALL SCENES
+attendu vu pas CLOSE UP
+attendu vu pas MORE
+capture ../robot/16_souris/panneau.png
+clic "ALL SCENES"
+attendre 200
+clic "ALL SCENES"
+attendre 200
 photo son0
-clic ">"
-attendre 400
+clic "RACINE" d
+attendre 300
+capture ../robot/16_souris/menu.png
+clic "Its sounds, in a list…"
+attendre 1200
+capture ../robot/16_souris/sons.png
+touche bas
+attendre 600
 attendu autre Racine son0
+touche echap
+attendre 200
+clic "GEN" d
+attendre 300
+capture ../robot/16_souris/styles.png
+touche echap
+attendre 200
+photo son1
 clic "GEN"
 attendre 800
-clic "CLOSE UP"
-attendre 300
-clic "WHOLE PANEL"
-attendre 300
+attendu autre Racine son1
 
 dire the page NOTES of the bass
 clic "NOTES"

@@ -52,6 +52,11 @@ struct Spots {
 		return !*a && !*b;
 	}
 };
+/// A right click on the button GEN of a panel, module `id`: the window opens its styles.
+inline void (*&genMenu())(int64_t) {
+	static void (*f)(int64_t) = nullptr;
+	return f;
+}
 /// The screen of a machine's steps: the menu of one, as a right click on it.
 struct StepMenu {
 	virtual ~StepMenu() = default;

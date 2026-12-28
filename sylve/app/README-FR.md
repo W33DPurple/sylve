@@ -1,12 +1,12 @@
 # Sylve
 
-**Un DAW gratuit et open source pour Windows : 22 machines qui se jouent comme du matériel.** Batterie, basse, synthés, mélodies, bourdons, sampler, effets et images, sur une seule horloge et une seule gamme. On tourne les boutons et on construit le morceau à la main, en direct, à la souris ou avec un contrôleur.
+**Un DAW gratuit et open source pour Windows et Mac : 22 machines qui se jouent comme du matériel.** Batterie, basse, synthés, mélodies, bourdons, sampler, effets et images, sur une seule horloge et une seule gamme. On tourne les boutons et on construit le morceau à la main, en direct, à la souris ou avec un contrôleur.
 
 [![21 machines, jouées en direct : voir la visite](images/hero.jpg)](https://youtu.be/OE4i1nitx1g)
 
-<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="images/download.png" width="520" alt="Télécharger Sylve, gratuit, pour Windows"></a></p>
+<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="images/download.png" width="520" alt="Télécharger Sylve, gratuit, pour Windows et Mac"></a></p>
 
-Prendre le fichier qui finit par `-windows.zip`. Windows 10 ou 11. Sans compte, rien à installer, code ouvert.
+Sur Windows 10 ou 11, prendre le fichier qui finit par `-windows.zip`. Sur Mac, `-mac-apple-silicon.zip` (M1 et après) ou `-mac-intel.zip`. Sans compte, rien à installer, code ouvert.
 
 [Voir la visite](https://youtu.be/OE4i1nitx1g) · [Les autres vidéos](https://www.youtube.com/@sylvemachines) · [Read in English](../README.md)
 
@@ -77,9 +77,15 @@ Le bouton **FEEDBACK**, en haut de l'appli (ou dans le menu de session sur un pe
 
 « Windows a protégé votre ordinateur » apparaît parce que le programme n'est pas signé : un certificat se paie chaque année, et Sylve est gratuit. Cliquer **Informations complémentaires**, puis **Exécuter quand même**. Pour vérifier avant : `SHA256.txt`, sur la page de téléchargement, permet de contrôler le fichier, et tout le code est ici.
 
+## Sur Mac, la première fois
+
+La version Mac est neuve et **personne ne l'a encore essayée sur un vrai Mac** : un essai automatique l'a ouverte, sans carte son. Les retours sont bienvenus, avec le modèle du Mac.
+
+Sylve n'est pas signé par Apple, alors macOS le bloque une fois. Le mettre dans Applications, l'ouvrir, cliquer **Terminé** (pas Placer dans la corbeille). Puis menu Pomme > Réglages Système > Confidentialité et sécurité, descendre jusqu'à Sécurité, cliquer **Ouvrir quand même** à côté du nom de Sylve, et entrer son mot de passe.
+
 ## Ce qu'il faut
 
-Windows 10 ou 11 en 64 bits et un processeur avec AVX2 (Intel depuis 2013, AMD depuis 2015). Aucun contrôleur n'est nécessaire. Sylve ne charge pas les plugins VST et n'existe pas sur Mac ni sur Linux.
+Windows 10 ou 11 en 64 bits, ou macOS 11 et après. Un processeur avec AVX2 (Intel depuis 2013, AMD depuis 2015) ou une puce Apple. Aucun contrôleur n'est nécessaire. Les Push 2 et 3 sont à l'essai, écrits sans en avoir un ici : SETTINGS, « Push 2 and 3 (trial) ». Sylve ne charge pas les plugins VST et n'a pas de version Linux à télécharger.
 
 ## Comment l'IA a servi
 

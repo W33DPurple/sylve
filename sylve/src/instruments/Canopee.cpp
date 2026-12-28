@@ -1363,7 +1363,9 @@ struct Canopee : Instrument {
 		if (s.drawLaw > pushcanopee::kDrawLaw1)
 			json_object_set_new(rootJ, "drawLaw", json_integer(s.drawLaw));  // (corr2 melodie, M2) absent = law 1
 		// (lot 7) The sounds still as a session of before heard them (Canopee::oldCommon), a bit each; absent = all.
-		json_object_set_new(rootJ, "oldCommon", json_integer((c.oldCommon[canopee::kUpper] ? 1 : 0) | (c.oldCommon[canopee::kLower] ? 2 : 0)));
+		json_object_set_new(rootJ, "oldCommon", json_integer(((c.oldCommon[canopee::kUpper] & 1) ? 1 : 0) | ((c.oldCommon[canopee::kLower] & 1) ? 2 : 0)));
+		// (lot 19) The same for the slots of the envelope CANOPEE adds.
+		json_object_set_new(rootJ, "oldAdded", json_integer(((c.oldCommon[canopee::kUpper] & 2) ? 1 : 0) | ((c.oldCommon[canopee::kLower] & 2) ? 2 : 0)));
 		// (2026-12-10) AUTO (PAS CHAIN 5-8): Trig, Every, Chance, Mode
 		s.autoToJson([&](const char* key, double v) { json_object_set_new(rootJ, key, json_real(v)); });
 		{
@@ -1683,9 +1685,9 @@ struct Canopee : Instrument {
 			s.genEngines = integer("genEngines", 0, 0, pushcanopee::GE_COUNT - 1);
 			s.drawLaw = integer("drawLaw", pushcanopee::kDrawLaw1, pushcanopee::kDrawLaw1, pushcanopee::kDrawLawLast);  // (corr2 melodie, M2)
 			{  // (lot 7) absent: a session of before
-				const int old = integer("oldCommon", 3, 0, 3);
-				c.oldCommon[canopee::kUpper] = (old & 1) != 0;
-				c.oldCommon[canopee::kLower] = (old & 2) != 0;
+				const int old = integer("oldCommon", 3, 0, 3), added = integer("oldAdded", 3, 0, 3);  // (lot 19)
+				c.oldCommon[canopee::kUpper] = static_cast<uint8_t>(((old & 1) ? 1 : 0) | ((added & 1) ? 2 : 0));
+				c.oldCommon[canopee::kLower] = static_cast<uint8_t>(((old & 2) ? 1 : 0) | ((added & 2) ? 2 : 0));
 				s.heldSeen_ = -1;
 			}
 			{  // (corr2 melodie, M11, M12) absent: a patch of before (Master = Level, the duck at 1 ms)

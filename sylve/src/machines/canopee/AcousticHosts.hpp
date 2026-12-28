@@ -214,6 +214,15 @@ struct WindsHost : AcousticHost<winds::Engine, winds::P_COUNT, acoustic::kWindsP
 		pressText = "the breath (per note)";
 		wheelText = "Breath";
 	}
+	// (lot 19) The added DECAY: from a louder start to the breath.
+	void noteOn(int n, int velocity) override {
+		e.decay = envOf(ENV_DECAY);
+		e.noteOn(n, velocity);
+	}
+	void process(const Context&, const Pressure& p, float& l, float& r) override {
+		e.decay = envOf(ENV_DECAY);
+		e.process(l, r, p.note, p.most);
+	}
 	void legend(core::Legend& l, bool shift, const Context&) const override {
 		const int m = e.model();
 		l.setHint(shift ? "SHIFT = fine"

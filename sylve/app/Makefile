@@ -82,7 +82,7 @@ $(B)/sylve.res.o: app/res/sylve.rc app/res/sylve.ico
 $(B)/Sylve.exe: $(OBJ_RACK) $(OBJ_APP) $(B)/sylve.res.o
 	$(CXX) -o $@ $^ -municode -mwindows -static -static-libstdc++ -static-libgcc -Wl,--stack,0x200000 \
 	  -Wl,--start-group $(LIBS) -Wl,--end-group -lpthread -lopengl32 -lgdi32 -lws2_32 -lcomdlg32 -lole32 -luuid -ldsound -lwinmm -lksuser -lshlwapi \
-	  -lshell32 -lmfplat -lmfuuid -lwmcodecdspuuid -ldbghelp -lcrypt32 -lbcrypt -liphlpapi -lavrt -lsynchronization -lwinhttp
+	  -lshell32 -lmfplat -lmfuuid -lwmcodecdspuuid -ldbghelp -lcrypt32 -lbcrypt -liphlpapi -lavrt -lsynchronization -lwinhttp -lwinusb -lsetupapi
 
 # Linux : la bibliothèque de C++ dedans ; le reste (OpenGL, X11, ALSA, PulseAudio) est au système, JACK se cherche au lancement
 ifeq ($(SYS),Linux)

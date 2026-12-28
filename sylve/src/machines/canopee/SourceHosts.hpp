@@ -214,6 +214,7 @@ struct Engine {
 	uint8_t gest = 0;
 	// (parnote) the sources per note, a talker a key
 	ownpoly::VoiceMod vm;
+	ownpoly::AddedEnv<kVoices> own;  // (lot 19) Decay and Sustain, after the ATTACK
 	static bool noteParam(int p) {
 		return p == ownpoly::VP_PITCH || p == ownpoly::VP_GAIN || p == P_TUNE || p == P_LEVEL || p == P_FORMANT || p == P_BUZZ || p == P_WHISPER || p == P_INFLECT;
 	}
@@ -284,6 +285,7 @@ struct Engine {
 				}
 			if (!any) {  // nobody plays: the first voice says it on C3, alone
 				Voice& vo = voice[0];
+				own.start(0, false);  // (lot 19)
 				vo.key = 48;
 				vo.vel = 0.8f;
 				vo.gate = false;
@@ -300,6 +302,7 @@ struct Engine {
 		Voice& vo = voice[i];
 		bool same = words.sinceNote < static_cast<int>(0.01f * sr);
 		vm.start(i, velocity, vo.active);  // (parnote)
+		own.start(i, vo.active, static_cast<int>(2.f * seconds(v[P_ATTACK]) * sr));  // (lot 19)
 		vo.key = key;
 		vo.vel = clampf(static_cast<float>(velocity) / 127.f, 0.05f, 1.f);
 		vo.gate = true;
@@ -429,6 +432,8 @@ struct Engine {
 			float y = vo.t.next() * vo.env * (0.55f + 0.45f * vo.vel) * (1.f + 0.4f * press);
 			if (vm.ampOn)
 				y *= vm.amp(static_cast<int>(&vo - voice));  // (parnote)
+			if (own.on)
+				y *= own.next(static_cast<int>(&vo - voice));  // (lot 19)
 			sum += y;
 		}
 		float a = sum * 1.1f, b = a;
@@ -1441,6 +1446,20 @@ namespace canopee {
 struct SpeakHost : GestHost<srcvox::speak::Engine> {
 	explicit SpeakHost(int id) : GestHost<srcvox::speak::Engine>(id) {}
 	void hush(bool all) override { e.hush(all); }
+	// (lot 19) The added Decay and Sustain.
+	int envTick = 0;
+	void envRun(int samples) { envHand(e.own, envOf(ENV_DECAY), sampleRate, samples); }
+	void noteOn(int n, int velocity) override {
+		envRun(0);
+		GestHost<srcvox::speak::Engine>::noteOn(n, velocity);
+	}
+	void process(const Context& c, const Pressure& p, float& l, float& r) override {
+		if (--envTick <= 0) {
+			envTick = 16;
+			envRun(16);
+		}
+		GestHost<srcvox::speak::Engine>::process(c, p, l, r);
+	}
 };
 using VocoderHost = GestHost<srcvox::vocod::Engine>;
 using HarmoHost = GestHost<srcvox::harmo::Engine>;

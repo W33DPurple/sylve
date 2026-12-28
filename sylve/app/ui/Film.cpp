@@ -206,6 +206,8 @@ std::unique_ptr<Writer> makeWriter() { return std::make_unique<Mp4>(); }
 struct Piped : Writer {
 	FILE* pipe = nullptr;
 	std::string path, bare;
+	/// An application opened from the Finder does not know the folders of Homebrew.
+	static constexpr const char* kFfmpeg = "export PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\"; ffmpeg";
 	static std::string quoted(const std::string& s) {
 		std::string o = "'";
 		for (char c : s) o += c == '\'' ? std::string("'\\''") : std::string(1, c);
@@ -217,10 +219,10 @@ struct Piped : Writer {
 	}
 	std::string open(const std::string& to) override {
 		path = to;
-		if (std::system("ffmpeg -version > /dev/null 2>&1") != 0) return "A film needs ffmpeg here: install it (Linux: your packages; macOS: brew install ffmpeg)";
+		if (std::system((std::string(kFfmpeg) + " -version > /dev/null 2>&1").c_str()) != 0) return "A film needs ffmpeg here: install it (Linux: your packages; macOS: brew install ffmpeg)";
 		bare = to + ".part.mp4";
-		pipe = popen(string::f("ffmpeg -y -loglevel error -f rawvideo -pix_fmt nv12 -s %dx%d -r %d -colorspace bt709 -color_range tv -i - -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p "
-		                       "-colorspace bt709 -color_primaries bt709 -color_trc bt709 ", w, h, fps).append(quoted(bare)).c_str(), "w");
+		pipe = popen(string::f("%s -y -loglevel error -f rawvideo -pix_fmt nv12 -s %dx%d -r %d -colorspace bt709 -color_range tv -i - -c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p "
+		                       "-colorspace bt709 -color_primaries bt709 -color_trc bt709 ", kFfmpeg, w, h, fps).append(quoted(bare)).c_str(), "w");
 		return pipe ? "" : "ffmpeg does not start";
 	}
 	std::string image(const uint8_t* nv12, int64_t) override {
@@ -231,7 +233,7 @@ struct Piped : Writer {
 	std::string close(const std::string& wav) override {
 		const bool good = pclose(pipe) == 0;
 		pipe = nullptr;
-		return good && std::system(("ffmpeg -y -loglevel error -i " + quoted(bare) + " -i " + quoted(wav) + " -c:v copy -c:a aac -b:a 256k -movflags +faststart " + quoted(path)).c_str()) == 0 ? "" : "ffmpeg could not close the film";
+		return good && std::system((std::string(kFfmpeg) + " -y -loglevel error -i " + quoted(bare) + " -i " + quoted(wav) + " -c:v copy -c:a aac -b:a 256k -movflags +faststart " + quoted(path)).c_str()) == 0 ? "" : "ffmpeg could not close the film";
 	}
 };
 std::unique_ptr<Writer> makeWriter() { return std::make_unique<Piped>(); }

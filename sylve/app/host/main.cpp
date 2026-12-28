@@ -616,13 +616,13 @@ static int run(int argc, char** argv) {
 	INFO("Sylve, data: %s", asset::userDir.c_str());
 	string::init();
 	settings::init();
-	settings::language = "en";
 	settings::frameRateLimit = 40.f;
 	settings::cpuMeter = false;
 	settings::showTipsOnLaunch = false;
 	settings::autoCheckUpdates = false;
 	try { settings::load(); }
 	catch (Exception& e) { WARN("Settings cannot be read: %s", e.what()); }
+	settings::language = "en";  // after them: Sylve is in English, an old file still said "fr" and Rack's own menus followed it
 	if (!system::exists(asset::user("settings.json"))) settings::windowSize = Vec(1500, 880), settings::windowMaximized = !test;
 	if (o.w > 0) settings::windowSize = Vec(o.w, o.h), settings::windowMaximized = false;
 	settings::autosaveInterval = 0.f;  // the shell does it

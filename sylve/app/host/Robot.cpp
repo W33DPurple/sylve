@@ -36,7 +36,7 @@
 //   glisser WHERE X2 Y2 [MODS]       from there to there; with a word, X2 Y2 are how far
 //   molette WHERE N [MODS]           N notches, up or down (-N)
 //   lieu WHERE | attendu vu WORD | attendu vu pas WORD    where it is; is it on the screen?
-//   feuille WORD                     the > of the bar over the panel until the page that holds WORD is shown
+//   feuille WORD                     the pages of the tab, one after the other, until WORD is shown
 //   export FILE [A B] [machines] [boucle] [prise] [film|debout]    the song (prise: what was played) to FILE_MASTER.wav, faster than it plays: bars A to B, a file
 //                                    for each machine too, cut to the bar; waits for the end, says how long, how fast
 //                                    film, debout: FILE.mp4 too, the image of LUCIOLE, 1920 x 1080 or upright
@@ -55,6 +55,10 @@
 //   lecture 0/1 | bpm V | message | charge | memoire | xl 0/1 | xlmsg HEX... | param SLUG NAME VALUE | valeur SLUG NAME
 //   clavier 0/1/2 | midi HEX...      a false MIDI keyboard, not a real one: unplugged, plugged, held by another program (Keys.cpp
 //                                    looks every two seconds: "reel 2500" after it); a message it sends
+//   push2 2|3 FOLDER | push2 0       as if a Push 2 (3) were plugged in: no port, no USB; its messages to FOLDER/midi.txt, each new
+//                                    picture of its display to FOLDER/0001.png... (drawn by a thread: "reel 600"). push2 essai 0/1: SETTINGS
+//   push2msg HEX...                  what its hands send: "B0 6E 7F" its Device held
+//   attendu push2 TEXT               what SETTINGS says of it has TEXT; "attendu push2 -": nothing
 //   controle apprendre|fini|oublier  the LEARN of the page MIDI, on, off; everything learnt forgotten. "controles": the list
 //   controle relire                  what is learnt written as in sylve.json, and read again
 //   attendu controle N TEXT          the Nth control learnt: "CC 21 > RACINE Cutoff (Knob or fader)" has TEXT in it; "attendu controle 0": none
@@ -67,6 +71,9 @@
 //   verrous [P Q]                    the same pages: step 1 (pad 8 1, Clip) held, each encoder: locked? given back by Undo?
 //   moteurs E N CMD...               N times: a step of encoder E on page 1 of SOURCE, then CMD
 //   fois N ... fin                   what is between, N times ($i = 1, 2...)
+//   disque FILE DECK | platines      a piece on a deck of CONFLUENCE; what its decks do
+//   modele FILE | separer DECK [suite] | notes FILE DECK WHAT [16] [suite] | verser DECK BARS PART SLUG | lacher DECK stems|notes
+//                                    its stems, its notes (CONFLUENCE); "suite": the next command does not wait for them
 // Of the door only (Porte.cpp: the application open, its card, its hands), where time is the real one:
 //   etat                             the session, the tempo, the machines, their level and their load
 //   reglages SLUG [TEXT]             its settings (those whose name has TEXT)
@@ -89,6 +96,7 @@
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/Shared.hpp"
 #include "../../src/core/VirtualPush.hpp"
+#include "../../src/push/Push23.hpp"
 #include <dsp/fft.hpp>
 #include <history.hpp>
 #include <midi.hpp>
@@ -618,6 +626,8 @@ struct Player {
 			if (name.empty() && was.empty()) continue;
 			if (name.empty() || name == "--") tell("  sans nom : %s enc %d = %s\n", title.c_str(), e + 1, was.c_str());
 			else if (!names.insert(name).second) tell("  nom en double : %s enc %d %s\n", title.c_str(), e + 1, name.c_str());
+			for (auto& k : kept["_b"]) json_decref(k.second);
+			kept["_b"] = snap();
 			turn(e, -160);
 			const std::string lo = col(2, e);
 			const Heard a = hear(row, c);
@@ -626,7 +636,17 @@ struct Player {
 			const std::string hi = col(2, e);
 			const Heard b = hear(row, c);
 			if (lo != was || hi != was) undo();  // one gesture, and only if there was one: more took the engine's own entry back
-			for (int k = 0; k < 6 && col(2, e) != was; k++) undo();
+			auto same = [&] {
+				host::Item* i = focused();
+				auto v = i ? since("_b", i->id) : std::vector<std::string>();
+				for (const std::string& s : v) if (s.find("genLevel") == std::string::npos) return false;
+				return true;
+			};
+			for (int k = 0; k < 6 && col(2, e) != was && !same(); k++) undo();  // what only chooses what is shown has no Undo: one more would take back what was before
+			if (col(2, e) != was && same()) {  // it is turned back by the hand
+				turn(e, -160);
+				for (int k = 0; k < 160 && col(2, e) != was; k++) turn(e, 1);
+			}
 			const float d = std::max(apart(a, b), std::max(apart(h0, a), apart(h0, b)));
 			swept++;
 			const char* bad = lo == was && hi == was ? "FIGÉ" : d < std::max(0.6f, floor * 1.4f) ? "INAUDIBLE ?" : a.bad || b.bad ? "NaN" : std::max(a.db, b.db) > 8.f ? "FORT" : col(2, e) != was ? "UNDO" : "";
@@ -858,6 +878,10 @@ bool Player::command(std::string c, std::istringstream& in) {
 			const std::string now = shell::arrangementAudio();
 			check(now == w, "pistes audio « " + now + " » (attendu « " + w + " »)");
 		}
+		else if (k == "push2") {
+			const std::string now = appcore::push23Said(coreModule());
+			check(w == "-" ? now.empty() : now.find(w) != std::string::npos, "Push 2 / 3 « " + now + " » (attendu « " + w + " »)");
+		}
 		else if (k == "clavier") {
 			const std::string hears = keys::playing(), busy = keys::busy(), now = !hears.empty() ? hears : !busy.empty() ? "pris " + busy : "-";
 			check(now == w, "clavier MIDI « " + now + " » (attendu « " + w + " »)");
@@ -880,14 +904,10 @@ bool Player::command(std::string c, std::istringstream& in) {
 	}
 	else if (c == "feuille") {
 		std::string w; in >> std::ws, in.get(), std::getline(in, w, '"');
-		math::Rect r, to;
+		math::Rect r;
 		int n = 0;
-		for (; n < 12 && !shell::spot(w, r) && (shell::spot(">", to, 2) || shell::spot(">", to, 1)); n++) {
-			move(to.getCenter());
-			for (int down : {GLFW_PRESS, GLFW_RELEASE}) APP->event->handleButton(mouse.pos, GLFW_MOUSE_BUTTON_LEFT, down, 0), play(60);
-			play(60);
-		}
-		check(shell::spot(w, r), "page de « " + w + " », " + std::to_string(n) + " clics");
+		for (; n < 12 && !shell::spot(w, r) && shell::nextPage(); n++) play(120);
+		check(shell::spot(w, r), "page de « " + w + " », " + std::to_string(n) + " pages");
 	}
 	else if (c == "si") {  // what follows, if the word is on the screen
 		std::string w, d; in >> std::ws, in.get(), std::getline(in, w, '"');
@@ -1118,6 +1138,47 @@ bool Player::command(std::string c, std::istringstream& in) {
 		play(60);
 		tell("%s", shell::decksSay().c_str());
 	}
+	else if (c == "modele" || c == "separer" || c == "notes" || c == "verser" || c == "lacher") {
+		// modele FILE: the model of the stems (Deezer's archive, or ours). separer DECK: its piece taken apart
+		// notes FILE DECK parts|melody|bass|drums [16]: a MIDI file. verser DECK BARS PART SLUG: its notes into the steps of a machine
+		// lacher DECK stems|notes: given up. Each waits for the end of the work, but "separer DECK suite" and "notes ... suite".
+		std::string f, w, slug;
+		bool wait = true;
+		int d = 1, n = 1;
+		if (c == "modele") in >> f, shell::decksModel(system::getAbsolute(f));
+		else if (c == "separer") in >> d >> w, wait = w != "suite", shell::decksApart(d - 1);
+		else if (c == "lacher") in >> d >> w, wait = false, shell::decksDrop(d - 1, w == "notes");
+		else if (c == "notes") {
+			bool six = false;
+			in >> f >> d >> w;
+			while (in >> slug) six = six || slug == "16", wait = wait && slug != "suite";
+			shell::decksNotes(system::getAbsolute(f), d - 1, w, six);
+		}
+		else {
+			in >> d >> n >> w >> slug;
+			if (host::Item* i = item(slug)) shell::decksPour(d - 1, n, w, i->id);
+		}
+		const double from = system::getTime();
+		do APP->window->step(), play(10), system::sleep(0.004);
+		while (wait && shell::decksWait() && system::getTime() - from < 60.0);
+		play(60);
+	}
+	else if (c == "push2") {
+		std::string w, f; in >> w;
+		if (w == "essai") { int v = 0; in >> v; push::trial23() = v != 0; }
+		else {
+			std::getline(in >> std::ws, f);
+			push::pretend().model = std::atoi(w.c_str());
+			if (push::pretend().model >= 2) push::pretend().folder = system::getAbsolute(f), system::createDirectories(push::pretend().folder);
+		}
+		appcore::push23Look(coreModule());
+	}
+	else if (c == "push2msg") {
+		std::vector<uint8_t> m;
+		for (std::string b; in >> b;) m.push_back(uint8_t(std::strtoul(b.c_str(), nullptr, 16)));
+		appcore::push23Message(coreModule(), m);
+		play(12);
+	}
 	else if (c == "midi") {
 		midi::Message m;
 		m.bytes.clear();
@@ -1309,7 +1370,7 @@ std::string gesture(const PushEvent& e) {
 /// What only the application open has, or has otherwise.
 bool Player::openOnly(const std::string& c, std::istringstream& in) {
 	auto rest = [&] { std::string s; std::getline(in >> std::ws, s); return s; };
-	if (c == "rythme" || c == "wav" || c == "xl" || c == "xlmsg" || c == "clavier" || c == "midi" || c == "export" || c == "quitter") { check(false, c + " : pas par la porte"); return true; }
+	if (c == "rythme" || c == "wav" || c == "xl" || c == "xlmsg" || c == "clavier" || c == "midi" || c == "push2" || c == "push2msg" || c == "export" || c == "quitter") { check(false, c + " : pas par la porte"); return true; }
 	if (c == "neuve" || c == "ouvrir") {
 		const std::string f = rest();
 		h.autoSave(), h.keepCopy();

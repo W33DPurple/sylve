@@ -114,8 +114,9 @@ struct Host {
 	float fps = 40.f, uiScale = 1.f;
 	bool recSelf = false;     // the master is recorded from each Play to ten seconds after Stop
 	bool followPush = true;  // the panel shown is the machine the Push goes to
-	bool helpOpen = false, helpFrench = false;
-	bool closeUp = false;     // the part of the panel one plays, bigger
+	void push23(bool on);    // a Push 2 or 3 is looked for too (push/Push23.hpp, a trial), or left alone
+	bool helpOpen = false;    // closed at every start: it comes when asked for (H)
+	bool helpFrench = false;
 	float helpWidth = 350.f, deckHeight = 0.f, notesHeight = 0.f;  // 0: as it comes
 };
 Host& get();

@@ -313,7 +313,7 @@ attendre 800
 clic "NOTES"
 attendre 200
 photo son
-clic "STYLE"
+clic "GEN" d
 attendre 200
 clic "A new sound"
 attendre 1000
@@ -322,7 +322,7 @@ diff son 12
 clic "UNDO"
 attendre 400
 attendu pareil Canopee son sauf /pushFeel_-_>_{}
-clic "STYLE"
+clic "GEN" d
 attendre 200
 clic "New notes"
 attendre 1000
@@ -355,7 +355,7 @@ attendre 800
 clic "NOTES"
 attendre 200
 photo son
-clic "STYLE"
+clic "GEN" d
 attendre 200
 clic "A new sound"
 attendre 1000
@@ -364,7 +364,7 @@ diff son 12
 clic "UNDO"
 attendre 400
 attendu pareil Pollen son sauf /pushFeel_-_>_{}
-clic "STYLE"
+clic "GEN" d
 attendre 200
 clic "New notes"
 attendre 1000
@@ -386,7 +386,7 @@ attendre 800
 clic "NOTES"
 attendre 200
 photo son
-clic "STYLE"
+clic "GEN" d
 attendre 200
 clic "A new sound"
 attendre 1000
@@ -395,7 +395,7 @@ diff son 12
 clic "UNDO"
 attendre 400
 attendu pareil Source son sauf /pushFeel_-_>_{}
-clic "STYLE"
+clic "GEN" d
 attendre 200
 clic "New notes"
 attendre 1000

@@ -1383,7 +1383,7 @@ struct Surface {
 		if (built)
 			return t;
 		static const uint32_t seeds[factory::kCount] = {11u, 23u, 7u, 42u, 5u, 17u, 3u, 29u};
-		static const char* const names[factory::kCount] = {"Usine", "Hangar", "Fonderie", "Nuit", "Circuit", "Rouille", "Vide", "Atelier"};
+		static const char* const names[factory::kCount] = {"Factory", "Hangar", "Foundry", "Night", "Circuit", "Rust", "Void", "Workshop"};
 		// Each brought near BRUME's factory atmospheres (some -7 dB V RMS, measured
 		// by tools/render_friche.cpp): dB on every LEVEL of the layers that play.
 		static const float trimDb[factory::kCount] = {-3.f, 0.f, -1.f, 0.f, 5.5f, 0.f, 5.f, 6.f};

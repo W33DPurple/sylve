@@ -15,10 +15,14 @@ enum DeckParam {
 constexpr int kDeckParams = D_COUNT;
 enum SessionParam { S_TRIM, S_LOW, S_MID, S_HIGH, S_FILTER, S_FADER, S_SIDE, S_CUE, S_COUNT };
 enum GlobalParam { G_XFADE, G_CURVE, G_MASTER, G_AUTOGAIN, G_CUEMIX, G_CUELEVEL, G_LEAD, G_PLAYAT, G_SPLIT, G_COUNT };
-constexpr int kFirstSession = kDecks * kDeckParams, kFirstGlobal = kFirstSession + S_COUNT, kParams = kFirstGlobal + G_COUNT;
+/// The parts of the piece (Stems.hpp): the level of each, then each cut out.
+enum StemParam { T_VOICE, T_DRUMS, T_BASS, T_REST, T_XVOICE, T_XDRUMS, T_XBASS, T_XREST, T_COUNT };
+constexpr int kStemParts = 4;
+constexpr int kFirstSession = kDecks * kDeckParams, kFirstGlobal = kFirstSession + S_COUNT, kFirstStem = kFirstGlobal + G_COUNT, kParams = kFirstStem + kDecks * T_COUNT;
 constexpr int deckParam(int deck, int p) { return deck * kDeckParams + p; }
 constexpr int sessionParam(int p) { return kFirstSession + p; }
 constexpr int globalParam(int p) { return kFirstGlobal + p; }
+constexpr int stemParam(int deck, int p) { return kFirstStem + deck * T_COUNT + p; }
 
 constexpr const char* kRangeSteps = "4%|8%|16%|50%";
 constexpr double kRanges[4] = {0.04, 0.08, 0.16, 0.5};
@@ -90,13 +94,28 @@ inline const ParamDef& globalDef(int p) {
 	};
 	return p >= 0 && p < G_COUNT ? t[p] : none;
 }
+inline const ParamDef& stemDef(int p) {
+	static const ParamDef none, t[T_COUNT] = {
+		{"VOICE", "Stems: level of the voice", "Voice", 0.f, 1.f, 1.f, U_FADER, nullptr},
+		{"DRUMS", "Stems: level of the drums", "Drums", 0.f, 1.f, 1.f, U_FADER, nullptr},
+		{"BASS", "Stems: level of the bass", "Bass", 0.f, 1.f, 1.f, U_FADER, nullptr},
+		{"REST", "Stems: level of the rest", "Rest", 0.f, 1.f, 1.f, U_FADER, nullptr},
+		{"XVOICE", "Stems: voice cut out", "VoiceX", 0.f, 1.f, 0.f, U_SWITCH, "OFF|CUT"},
+		{"XDRUMS", "Stems: drums cut out", "DrumsX", 0.f, 1.f, 0.f, U_SWITCH, "OFF|CUT"},
+		{"XBASS", "Stems: bass cut out", "BassX", 0.f, 1.f, 0.f, U_SWITCH, "OFF|CUT"},
+		{"XREST", "Stems: rest cut out", "RestX", 0.f, 1.f, 0.f, U_SWITCH, "OFF|CUT"},
+	};
+	return p >= 0 && p < T_COUNT ? t[p] : none;
+}
 /// Any of them; `key` null: nobody lives there.
 inline const ParamDef& def(int id) {
 	static const ParamDef none;
 	if (id < 0 || id >= kParams) return none;
-	return id < kFirstSession ? deckDef(id % kDeckParams) : id < kFirstGlobal ? sessionDef(id - kFirstSession) : globalDef(id - kFirstGlobal);
+	return id < kFirstSession ? deckDef(id % kDeckParams) : id < kFirstGlobal ? sessionDef(id - kFirstSession) : id < kFirstStem ? globalDef(id - kFirstGlobal) : stemDef((id - kFirstStem) % T_COUNT);
 }
 inline int deckOf(int id) { return id >= 0 && id < kFirstSession ? id / kDeckParams : -1; }
+/// The deck a setting belongs to, its stems too; -1: the session's, the table's.
+inline int ownerOf(int id) { return id >= kFirstStem && id < kParams ? (id - kFirstStem) / T_COUNT : deckOf(id); }
 inline float clampParam(int id, float v) {
 	const ParamDef& d = def(id);
 	if (!(v == v)) v = d.def;

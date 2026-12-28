@@ -20,7 +20,7 @@ namespace confluence {
 enum Do : uint8_t {
 	A_NONE, A_PLAY, A_PLAY_ON, A_PLAY_OFF, A_CUE, A_HOT, A_HOT_CLEAR, A_LOOP, A_LOOP_IN, A_LOOP_OUT, A_LOOP_TOGGLE, A_LOOP_HALF, A_LOOP_TWICE,
 	A_LOOP_MOVE, A_ROLL, A_CENSOR, A_JUMP, A_SEEK, A_TOUCH, A_DRAG, A_NUDGE, A_SYNC, A_TAP_GRID, A_GRID_MOVE, A_GRID_BPM, A_EJECT, A_SESSION_BAR,
-	A_SET, A_ADD, A_KEY_MATCH, A_DOUBLE, A_TEMPO_ZERO
+	A_SET, A_ADD, A_KEY_MATCH, A_DOUBLE, A_TEMPO_ZERO, A_STEM, A_STEM_ONLY
 };
 /// Something asked of a deck. `n`: which cue, which setting; `v`: beats, seconds, on or off (1, 0), a value.
 struct Ask {
@@ -33,7 +33,8 @@ struct Ask {
 /// What is shown of a deck.
 struct DeckView {
 	uint64_t track = 0;   // changes with the piece
-	bool loaded = false, playing = false, loop = false, touched = false, leads = false, waits = false;
+	uint64_t id = 0;      // the piece the deck holds, in the library: everything here is of this one, whatever is being loaded
+	bool loaded = false, playing = false, loop = false, touched = false, leads = false, waits = false, apart = false;
 	double pos = 0.0, cue = 0.0, loopIn = -1.0, loopOut = -1.0;  // seconds
 	double bpm = 0.0, speed = 0.0;  // as it plays
 	double phase = 0.0;   // beats ahead of the clock
@@ -102,6 +103,7 @@ struct Table {
 	}
 	/// Window's thread: `p` (it is the deck's from now on) at its next block.
 	void give(int d, Prepared* p) { delete incoming[d].exchange(p, std::memory_order_acq_rel); }
+	bool given(int d) const { return incoming[d].load(std::memory_order_relaxed); }  // and not taken yet
 	View look() const {  // any thread
 		View out;
 		for (int k = 0; k < 100; k++) {
@@ -116,6 +118,12 @@ struct Table {
 	float at(int d, int p) const { return v[deckParam(d, p)]; }
 	bool on(int d, int p) const { return at(d, p) > 0.5f; }
 	float global(int p) const { return v[globalParam(p)]; }
+	bool cut(int d, int part) const { return v[stemParam(d, T_XVOICE + part)] > 0.5f; }
+	/// Only this part of the deck is heard.
+	bool only(int d, int part) const {
+		for (int q = 0; q < kStemParts; q++) if (cut(d, q) != (q != part)) return false;
+		return true;
+	}
 	double rangeOf(int d) const { return kRanges[std::max(0, std::min(3, int(at(d, D_RANGE) + 0.5f)))]; }
 
 	// --- the session's clock ----------------------------------------------------------------------
@@ -211,13 +219,22 @@ struct Table {
 			case A_EJECT: if (!k.playing) swap(d, nullptr); break;
 			case A_KEY_MATCH: v[deckParam(d, D_KEY)] = float(a.v), v[deckParam(d, D_KEYLOCK)] = 1.f; break;
 			case A_TEMPO_ZERO: v[deckParam(d, D_TEMPO)] = 0.f, turned(deckParam(d, D_TEMPO)); break;
+			case A_STEM: if (a.n >= 0 && a.n < kStemParts) v[stemParam(d, T_XVOICE + a.n)] = a.v < 0.0 ? (cut(d, a.n) ? 0.f : 1.f) : down ? 1.f : 0.f; break;  // under 0: the other way
+			case A_STEM_ONLY: {  // that one alone; again: all of them
+				if (a.n < 0 || a.n >= kStemParts) break;
+				const bool back = only(d, a.n);
+				for (int q = 0; q < kStemParts; q++) v[stemParam(d, T_XVOICE + q)] = back || q == a.n ? 0.f : 1.f;
+				break;
+			}
 			case A_DOUBLE: {  // the piece of deck `n`, at the same place, playing if it does
 				if (a.n < 0 || a.n >= kDecks || a.n == d || !deck[a.n].loaded()) break;
 				const Deck& o = deck[a.n];
 				Prepared* p = spare.exchange(nullptr, std::memory_order_acq_rel);  // nothing is allocated here: sweep() makes the next one
 				if (!p) break;
-				p->track = o.p->track, p->onset = o.p->onset;
-				swap(d, p);
+				p->track = o.p->track, p->onset = o.p->onset, p->stems = o.p->stems;
+				for (int q = 0; q < T_COUNT; q++) v[stemParam(d, q)] = v[stemParam(a.n, q)];
+				for (int q = 0; q < kStemParts; q++) k.part[q] = o.part[q];
+				swap(d, p, true);
 				k.grid = o.grid, k.cueAt = o.cueAt, k.tempo = o.tempo;
 				for (int i = 0; i < kCues; i++) k.hot[i] = o.hot[i];
 				v[deckParam(d, D_TEMPO)] = v[deckParam(a.n, D_TEMPO)], v[deckParam(d, D_RANGE)] = v[deckParam(a.n, D_RANGE)];
@@ -279,9 +296,23 @@ private:
 				return;
 			}
 	}
-	void swap(int d, Prepared* n) {
+	/// `stems`: their settings are the ones of the piece that comes; else they leave with the piece that goes.
+	void swap(int d, Prepared* n, bool stems = false) {
+		if (deck[d].p && !stems)
+			for (int q = 0; q < T_COUNT; q++) v[stemParam(d, q)] = stemDef(q).def;
+		if (!stems) parts(d);
 		Prepared* was = const_cast<Prepared*>(deck[d].load(n));
 		piece_[d] = n ? ++pieces_ : 0, start_[d] = -1.0;
+		handBack(was);
+	}
+	void parts(int d) {
+		for (int q = 0; q < kStemParts; q++) {
+			const float g = v[stemParam(d, q)];
+			deck[d].part[q] = cut(d, q) ? 0.f : g * g;
+		}
+	}
+	/// Back to the window, that frees it.
+	void handBack(Prepared* was) {
 		if (!was) return;
 		was->next = returned.load(std::memory_order_relaxed);
 		while (!returned.compare_exchange_weak(was->next, was, std::memory_order_acq_rel)) {}
@@ -293,8 +324,13 @@ private:
 		while (fromWindow.pop(a)) ask(a);
 		const bool even = global(G_AUTOGAIN) > 0.5f;
 		for (int d = 0; d < kDecks; d++) {
-			if (Prepared* p = incoming[d].exchange(nullptr, std::memory_order_acq_rel)) swap(d, p), v[deckParam(d, D_KEY)] = 0.f, fold(d);
+			if (Prepared* p = incoming[d].exchange(nullptr, std::memory_order_acq_rel)) {
+				if (deck[d].p && deck[d].p->track == p->track) handBack(const_cast<Prepared*>(deck[d].renew(p)));  // the same, with its parts
+				else if (p->parts) handBack(p);  // taken off in between
+				else swap(d, p), v[deckParam(d, D_KEY)] = 0.f, fold(d);
+			}
 			Deck& k = deck[d];
+			parts(d);
 			k.tempo = 1.0 + double(at(d, D_TEMPO)) * rangeOf(d);
 			k.keyLock = on(d, D_KEYLOCK), k.keyShift = at(d, D_KEY);
 			k.sync = on(d, D_SYNC), k.quantize = on(d, D_QUANT), k.slipOn = on(d, D_SLIP);
@@ -346,7 +382,8 @@ private:
 			const Deck& k = deck[d];
 			DeckView& o = view.deck[d];
 			const double r = k.rate();
-			o.track = piece_[d], o.loaded = k.loaded(), o.playing = k.playing, o.loop = k.loopOn, o.touched = k.touched(), o.leads = leader == d, o.waits = start_[d] >= 0.0;
+			o.id = k.track() ? k.track()->facts.id : 0;
+			o.track = piece_[d], o.loaded = k.loaded(), o.playing = k.playing, o.loop = k.loopOn, o.touched = k.touched(), o.leads = leader == d, o.waits = start_[d] >= 0.0, o.apart = k.apart();
 			o.pos = k.pos / r, o.cue = k.cueAt / r, o.loopIn = k.loopIn < 0.0 ? -1.0 : k.loopIn / r, o.loopOut = k.loopOut < 0.0 ? -1.0 : k.loopOut / r;
 			const Beat b = beatOf(d);
 			o.speed = k.asked(b), o.bpm = k.grid.bpm * o.speed, o.phase = b.alive ? k.phase(b) : 0.0, o.grid = k.grid;

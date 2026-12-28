@@ -1,10 +1,10 @@
 # Sylve
 
-**A free, open source DAW for Windows: 22 machines you play like hardware.** Drums, bass, synths, melodies, drones, a sampler, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller.
+**A free, open source DAW for Windows and Mac: 22 machines you play like hardware.** Drums, bass, synths, melodies, drones, a sampler, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller.
 
-<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="sylve/app/images/download.png" width="520" alt="Download Sylve, free, for Windows"></a></p>
+<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="sylve/app/images/download.png" width="520" alt="Download Sylve, free, for Windows and Mac"></a></p>
 
-Take the file that ends in `-windows.zip`. Windows 10 or 11. No account, nothing to install, a mouse is enough.
+On Windows 10 or 11, take the file that ends in `-windows.zip`. On a Mac, `-mac-apple-silicon.zip` (M1 and after) or `-mac-intel.zip`: [how to open it the first time](#on-a-mac-the-first-time). No account, nothing to install, a mouse is enough.
 
 [![FORÊT, RACINE, CANOPÉE, CHANT and LUCIOLE being played](sylve/app/images/play.gif)](https://youtu.be/OE4i1nitx1g)
 
@@ -90,13 +90,19 @@ The **FEEDBACK** button at the top of the app (in the session menu on a small sc
 
 "Windows protected your PC" appears because the program is not signed: a signing certificate costs money every year, and Sylve is free. Click **More info**, then **Run anyway**. If you would rather check first: `SHA256.txt` on the download page lets you verify your file, and all the source code is here.
 
+## On a Mac, the first time
+
+The Mac version is new, and **nobody has tried it on a real Mac yet**: an automatic test opened it, without a sound card. If you do, tell me what works, with the model of your Mac.
+
+Sylve is not signed by Apple, so macOS stops it once. Put it in Applications, open it, click **Done** (not Move to Trash). Then Apple menu > System Settings > Privacy & Security, scroll down to Security, click **Open Anyway** next to the name of Sylve, and enter your password.
+
 ## What you need
 
-- Windows 10 or 11, 64-bit.
-- A processor with AVX2: Intel since 2013, AMD since 2015.
-- No controller. An Ableton Push 1 and a Novation Launch Control XL 3 are recognised when plugged in, about a hundred DJ controllers too, and any MIDI controller can be taught.
+- Windows 10 or 11, 64-bit. Or macOS 11 or newer.
+- A processor with AVX2: Intel since 2013, AMD since 2015. Or an Apple chip.
+- No controller. An Ableton Push 1 and a Novation Launch Control XL 3 are recognised when plugged in, about a hundred DJ controllers too, and any MIDI controller can be taught. The Push 2 and the Push 3 are a trial, written without one here: SETTINGS, "Push 2 and 3 (trial)".
 
-Not in Sylve: it does not load VST plugins, and there is no Mac or Linux version.
+Not in Sylve: it does not load VST plugins, and there is no Linux version to download.
 
 ## How AI was used
 

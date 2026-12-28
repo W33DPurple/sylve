@@ -1222,6 +1222,15 @@ struct Instrument : Module {
 			std::snprintf(why, whySize, "no steps here");
 		return false;
 	}
+	virtual bool beatHas() const { return false; }  // it takes a rhythm: stepsBeat()
+	/// Audio thread: four rhythms (kick, snare, closed hat, open hat) on the tracks that play them, one entry
+	/// of the machine's Undo. False: no drums here, `why` says.
+	virtual bool stepsBeat(const core::StepClip (&in)[4], char* why, size_t whySize) {
+		(void) in;
+		if (whySize)
+			std::snprintf(why, whySize, "no drums here");
+		return false;
+	}
 	/// (2026-11-04) Audio thread: a Duplicate + Clip came (done or not): the
 	/// machine forgets the Duplicate tap of its step record (no TIE at its release).
 	virtual void stepsAbort() {}

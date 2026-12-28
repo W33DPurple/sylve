@@ -19,6 +19,7 @@
 #include "../machines/brume/arbhar/Wav.hpp"  // (lot 0412) the takes kept beside the patch
 #include "../core/Sidechain.hpp"            // (corrlis) DUCK
 #include "../core/VoiceBus.hpp"              // (lot 0412) the sound of the other machines, no cable
+#include "../machines/epine/ReadFile.hpp"  // (lot 16) WAV, AIFF, MP3, FLAC...
 #include "../core/LianeBus.hpp"              // (corr flux F14) LIANE's hits on the pads
 
 #include <memory>
@@ -102,7 +103,70 @@ struct Epine : Instrument {
 		for (int o = 0; o < core::kCvOuts; o++)
 			configOutput(CVOUT_OUTPUT + o, string::f("CV OUT %d: the source chosen (right click, or MOD:CV OUT on the Push)", o + 1));
 		surface_->setSampleRate(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
+		// (lot 16) The files of the disk: the folders ATELIER and FORET look in.
+		epine::Files& f = surface_->files;
+		f.decode = epine::readSound;
+		f.readable = [](const std::string& path) { return confluence::canRead(path); };
+		f.roots = {asset::user("PushRack/Samples")};
+		const std::string docs = foret::sampleDocumentsFolder();
+		if (!docs.empty())
+			f.roots.push_back(system::join(docs, "PushRack", "Samples"));
+		f.roots.push_back(asset::plugin(pluginInstance, "res/samples"));
+		f.start();
 	}
+	/// Files for the pads, from `pad` up (a folder: what is in it); locked pads are passed by. The window's thread.
+	void padFiles(const std::vector<std::string>& paths, int pad) {
+		std::vector<std::string> all;
+		for (const std::string& p : paths) {
+			if (system::isDirectory(p)) {
+				std::vector<std::string> in = system::getEntries(p);
+				std::sort(in.begin(), in.end());
+				all.insert(all.end(), in.begin(), in.end());
+			}
+			else
+				all.push_back(p);
+		}
+		const pushepine::Surface::Shown& s = surface_->front();
+		const uint32_t drop = ++surface_->files.drops;
+		int n = 0;
+		for (const std::string& p : all) {
+			if (!system::isFile(p) || !confluence::canRead(p))
+				continue;
+			while (pad < epine::kPads && s.lock[pad])
+				pad++;
+			if (pad >= epine::kPads)
+				break;
+			surface_->files.wish(p, pad++, all.size() == 1, drop);
+			n++;
+		}
+		if (!n)
+			surface_->files.tell("no sound this can read there");
+	}
+	/// The window's thread, now and then: the takes' notes, for STRETCH.
+	void serviceFiles() {
+		const double now = system::getTime();
+		if (now < takeLook_)
+			return;
+		takeLook_ = now + 0.5;
+		const epine::Sampler& smp = surface_->engine.sampler;
+		for (int i = 0; i < epine::kSmpSlots; i++) {
+			const epine::SampleSlot s = smp.slot[i];
+			if (s.len <= 0 || s.stamp == noted_[i] || !smp.data)
+				continue;
+			noted_[i] = s.stamp;
+			epine::Files::TakeJob j;
+			j.slot = i;
+			j.stamp = s.stamp;
+			j.rate = smp.sr;
+			j.mono.resize(static_cast<size_t>(s.len));
+			for (int k = 0; k < s.len; k++)
+				j.mono[static_cast<size_t>(k)] = static_cast<int16_t>((smp.at(i, k)[0] + smp.at(i, k)[1]) / 2);
+			surface_->files.takeLook(std::move(j));
+			return;  // one at a time
+		}
+	}
+	double takeLook_ = 0.0;
+	uint32_t noted_[epine::kSmpSlots] = {};
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
 		Instrument::onSampleRateChange(e);
 		// (corrlis) The takes at the new rate: the sampler empties itself, and the next
@@ -505,7 +569,29 @@ struct Epine : Instrument {
 		std::string kit;
 		pushepine::kitText(surface_->userSnap.kit, "pad", kit);
 		json_object_set_new(rootJ, "kit", json_stringn(kit.c_str(), kit.size()));
+		filesToJson(rootJ, surface_->filesOf(surface_->userSnap.kit));  // (lot 16)
 		return rootJ;
+	}
+	/// (lot 16) "files": {"3": "C:/.../kick.wav"}: the paths at the places of `mask`.
+	void filesToJson(json_t* rootJ, const epine::Places& mask) {
+		json_t* files = json_object();
+		for (int i = 0; i < epine::kFiles; i++)
+			if (mask.has(i)) {
+				const std::string path = surface_->files.pathOf(i);
+				if (!path.empty())
+					json_object_set_new(files, std::to_string(i).c_str(), json_string(path.c_str()));
+			}
+		if (json_object_size(files))
+			json_object_set_new(rootJ, "files", files);
+		else
+			json_decref(files);
+	}
+	static void filesFromJson(json_t* rootJ, std::string (&want)[epine::kFiles]) {
+		json_t* files = json_object_get(rootJ, "files");
+		for (int i = 0; i < epine::kFiles; i++) {
+			const char* path = files ? json_string_value(json_object_get(files, std::to_string(i).c_str())) : nullptr;
+			want[i] = path ? path : "";
+		}
 	}
 	bool userDecode(json_t* rootJ) override {
 		json_t* machine = json_object_get(rootJ, "machine");
@@ -520,6 +606,19 @@ struct Epine : Instrument {
 		}
 		json_t* k = json_object_get(rootJ, "kit");
 		pushepine::kitLoad(surface_->userIn.kit, k && json_string_value(k) ? json_string_value(k) : "");
+		// (lot 16) Its files: at the places they find here, not at those they had.
+		std::string want[epine::kFiles];
+		filesFromJson(rootJ, want);
+		int to[epine::kFiles];
+		for (int i = 0; i < epine::kFiles; i++)
+			to[i] = want[i].empty() ? -1 : surface_->files.placeOf(want[i]);
+		for (epine::Sound& s : surface_->userIn.kit.pad) {
+			const int at = surface_->filePlace(s);
+			if (at >= 0 && to[at] >= 0)
+				s.slot = static_cast<uint8_t>(epine::kSmpSlots + to[at]);
+			else if (at >= 0)
+				s.on = false;
+		}
 		return true;
 	}
 	void userApply() override {
@@ -620,6 +719,7 @@ struct Epine : Instrument {
 		if (s.sampleRate != args.sampleRate)
 			s.setSampleRate(args.sampleRate);
 		takeTakes();
+		s.takeFiles();  // (lot 16)
 		if (--panelCountdown_ <= 0 || s.dirty) {
 			panelCountdown_ = 32;
 			if (s.dirty)
@@ -901,6 +1001,10 @@ struct Epine : Instrument {
 		s.seqView = false;
 		s.sel = 0;
 		s.undo.clear();
+		{  // (lot 16)
+			const std::string none[epine::kFiles];
+			s.files.only(none);
+		}
 		s.kit = epine::Kit();
 		s.seq = epine::Seq();
 		s.anchorSet = false;
@@ -922,6 +1026,7 @@ struct Epine : Instrument {
 		std::string text;
 		surface_->save(text);
 		json_object_set_new(rootJ, "state", json_stringn(text.c_str(), text.size()));
+		filesToJson(rootJ, surface_->filesUsed());  // (lot 16)
 		char chain[core::kChainTextMax];
 		surface_->chainSave(chain, sizeof(chain));
 		if (chain[0])
@@ -971,6 +1076,11 @@ struct Epine : Instrument {
 		}
 		if (json_t* st = json_object_get(rootJ, "state"))
 			s.load(json_string_value(st));
+		{  // (lot 16)
+			std::string want[epine::kFiles];
+			filesFromJson(rootJ, want);
+			s.files.only(want);
+		}
 		json_t* chainJ = json_object_get(rootJ, "sceneChain");
 		s.chainLoad(chainJ ? json_string_value(chainJ) : nullptr);
 		facade::liveFromJson(json_object_get(rootJ, "live"), s.liveSet, pushepine::modTable());

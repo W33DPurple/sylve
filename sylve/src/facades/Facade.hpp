@@ -24,6 +24,9 @@
 #include "../core/TextWrap.hpp"  // (2026-11-19, fix5 panneaux) the help in lines
 #include "../core/FbCache.hpp"  // (r4 perf) the screens painted again only when they change
 #include "../core/CharteGeom.hpp"  // (2026-11-19, REANALYSE4 panneaux) the chart's numbers
+#ifdef PUSHRACK_APP
+#include "../core/AppHelp.hpp"
+#endif
 #include "LookState.hpp"  // (2026-11-19, look maquette) the style a panel is drawn in
 
 #include <functional>
@@ -217,6 +220,11 @@ struct Help {
 
 inline void appendMenu(Menu* menu, Instrument* inst, const Help& help) {
 	menu->addChild(new MenuSeparator);
+#ifdef PUSHRACK_APP
+	// The page of help (H), with examples to try: not 40 lines of text in a menu.
+	if (inst && appcore::openHelp)
+		menu->addChild(createMenuItem("Help, with examples to try", "H", [inst] { appcore::openHelp(inst->id); }));
+#else
 	const Help* h = &help;  // lives as long as the widget's class (a static)
 	menu->addChild(createSubmenuItem("How to play", "", [h, inst](Menu* sub) {
 		addWrapped(sub, h->tagline);
@@ -254,6 +262,7 @@ inline void appendMenu(Menu* menu, Instrument* inst, const Help& help) {
 		sub->addChild(new MenuSeparator);
 		addWrapped(sub, h->patchHint);
 	}));
+#endif
 	// (freeze, 22/11) FREEZE: the mouse's way (the Push's: Select + Record).
 	if (inst && inst->freezeHas()) {
 		int st = inst->freeze_.shownState.load(std::memory_order_relaxed);

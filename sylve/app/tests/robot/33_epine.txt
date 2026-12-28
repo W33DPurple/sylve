@@ -1,0 +1,71 @@
+# EPINE of 1.4, from the Push: the lines, the effect and the movers of a pad, the spaces, LIFE and
+# SERIES, a file. Pictures in build_app/robot/33_epine.
+accueil 0
+bulle 0
+lecture 0
+ajouter Epine
+haut Epine
+Note
+dire a kit, a pad struck: its wave
+gen Epine PSY 7
+reel 500
+pad 7 3
+attendre 900
+son avant
+reel 300
+capture ../robot/33_epine/onde.png
+dire the pages of the Push
+onglet 3 2
+photo lignes
+enc 2 30
+attendu change lignes
+pad 7 3
+attendre 900
+son ligne
+capture ../robot/33_epine/dessin.png
+Undo
+attendu pareil Epine lignes sauf /data/genLevel
+onglet 4 3
+photo effet
+enc 1 9
+enc 2 40
+attendu change effet
+pad 7 3
+attendre 1500
+son effet
+onglet 4 1
+enc 8 4
+attendu ecran CAVE
+onglet 5 4
+enc 4 40
+pad 7 3
+attendre 900
+son mouvement
+capture ../robot/33_epine/mouvement.png
+dire LIFE and SERIES
+onglet 6 2
+enc 2 60
+enc 3 1
+attendu ecran ROWS
++Shift
+New
+-Shift
+reel 500
+dire every encoder of the new pages: what does not change the sound
+onglet 3 2
+balaye 7 3 2 2
+onglet 4 3
+balaye 7 3 3 3
+onglet 5 4
+balaye 7 3 4 5
+onglet 1 5
+capture ../robot/33_epine/fichier.png
+photo session
+sauver epine.vcv
+ouvrir epine.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Epine
+dire what a session reopened has not (nothing should be listed)
+diff session 8

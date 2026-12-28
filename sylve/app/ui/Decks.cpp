@@ -10,6 +10,9 @@
 #include "../../src/facades/InsertMenu.hpp"
 #include "../../src/machines/confluence/Library.hpp"
 #include "../../src/machines/confluence/Seat.hpp"
+#include "../../src/machines/confluence/StemsBench.hpp"
+#include "../../src/machines/confluence/NotesClip.hpp"
+#include "../../src/core/Instrument.hpp"
 #include <osdialog.h>
 #include <future>
 
@@ -38,6 +41,15 @@ static Library& lib() {
 	if (!lib_) lib_ = std::make_unique<Library>(), lib_->open(asset::user("Confluence"));
 	return *lib_;
 }
+/// The parts of the pieces: voice, drums, bass, the rest (StemsBench.hpp).
+static std::unique_ptr<StemsBench> bench_;
+static StemsBench& bench() {
+	if (!bench_) bench_ = std::make_unique<StemsBench>(asset::user("Confluence"));
+	return *bench_;
+}
+static const char* const kPart[kStemParts] = {"VOICE", "DRUMS", "BASS", "REST"};
+static const NVGcolor kPartHue[kStemParts] = {hex(0xF08CC0), hex(0xF0D850), hex(0x5AB8F0), hex(0x8CD870)};
+static std::set<uint64_t> wanted_;  // to be taken apart once the model is there
 typedef std::shared_ptr<const std::vector<uint8_t>> Art;  // kArt x kArt, RGBA
 static constexpr int kArt = 80;
 /// The cover in the file, small and square. A thread's: a big one takes a tenth of a second.
@@ -63,9 +75,26 @@ static Art artOf(const std::string& path) {
 struct Ready { std::unique_ptr<Prepared> piece; Art art; };
 struct Loading { int64_t module; int deck; uint32_t turn; double at; std::shared_ptr<const Track> track; std::future<Ready> ready; };
 static std::vector<Loading> loading_;
+/// The parts of a piece already on its deck, being read. `gone`: they are wrong, or of another file: thrown away.
+struct Parting {
+	struct Got { std::shared_ptr<const Stems> stems; std::string why; bool gone = false; };
+	int64_t module; int deck; uint64_t id; std::shared_ptr<const Track> track; std::shared_ptr<const std::vector<int64_t>> onset; std::future<Got> ready;
+	std::shared_ptr<std::atomic<bool>> stop = std::make_shared<std::atomic<bool>>(false);
+};
+static std::vector<Parting> parting_;
+static const char* const kFull = "Too big for the memory left";
+/// `f` on a thread of its own. Not valid(): the system gives none.
+template <class F> static auto later(F f) -> std::future<decltype(f())> {
+	try { return std::async(std::launch::async, std::move(f)); }
+	catch (std::exception&) { return {}; }
+}
 /// What is on a deck, for the page: the piece, its picture, where it is now.
 struct Shown {
 	std::shared_ptr<const Track> track;
+	std::shared_ptr<const std::vector<int64_t>> onset;
+	bool parts = false;     // read, or being read
+	bool missed = false;    // they could not be: a click tries again
+	double given = 0.0;     // when the deck was given its piece
 	std::vector<int> tile;  // of the picture that runs, made when first seen
 	int whole = -1;         // the small one
 	Art art;                // the cover, and its picture once seen
@@ -80,7 +109,7 @@ struct Shown {
 		for (int i : tile) if (i > 0) nvgDeleteImage(vg, i);
 		if (whole > 0) nvgDeleteImage(vg, whole);
 		if (cover > 0) nvgDeleteImage(vg, cover);
-		tile.clear(), whole = cover = -1, track = nullptr, art = nullptr;
+		tile.clear(), whole = cover = -1, track = nullptr, art = nullptr, onset = nullptr, parts = missed = false;
 	}
 };
 struct Four { Shown d[kDecks]; };
@@ -88,13 +117,36 @@ static std::map<int64_t, Four> four_;
 
 static void say(const std::string& s, bool bad = false) { H().notice(s, bad); }
 
+/// What was to come on this deck does not: its name goes back to the piece it holds. `keep`: with
+/// none, the session does not forget the file it asked for (a disk not plugged in).
+static void backTo(int64_t module, int d, bool keep) {
+	Seat* s = seatOf(module);
+	if (!s) return;
+	Seat::Piece& p = s->piece[d];
+	const Shown& w = four_[module].d[d];
+	p.id = s->table.look().deck[d].id, p.wait = false;
+	const Facts* f = p.id ? lib().get(p.id) : nullptr;
+	if (p.id && !f && w.track && w.track->facts.id == p.id) f = &w.track->facts;
+	if (f) p.path = f->path;
+	else if (!keep) p.path.clear();
+	s->setTitle(d, f ? f->shown() : "");
+}
+/// Nothing on this deck any more, nor coming.
+static void bare(Seat& s, int64_t module, int d) {
+	const uint32_t turn = s.piece[d].turn + 1;
+	s.piece[d] = Seat::Piece(), s.piece[d].turn = turn, s.setTitle(d, "");
+	four_[module].d[d].clear();
+}
 /// `at`: where it starts, seconds; under 0: at its first sound.
 static void put(int64_t module, int d, uint64_t id, double at = -1.0) {
 	Seat* s = seatOf(module);
 	const Facts* f = id ? lib().get(id) : nullptr;
 	if (!s || !f) return;
-	if (s->table.look().deck[d].playing) return say(string::f("Deck %s is playing: stop it first", kLetter[d]), true);
 	Seat::Piece& p = s->piece[d];
+	if (const DeckView k = s->table.look().deck[d]; k.playing) {
+		if (!p.wait && p.id != k.id) backTo(module, d, false);  // a session, or its Undo, had named another one
+		return say(string::f("Deck %s is playing: stop it first", kLetter[d]), true);
+	}
 	p.id = id, p.path = f->path, p.at = std::max(0.0, at), p.want = false, p.wait = true;
 	const uint32_t turn = ++p.turn;
 	s->setTitle(d, f->shown());
@@ -102,11 +154,12 @@ static void put(int64_t module, int d, uint64_t id, double at = -1.0) {
 		Seat* s = seatOf(module);
 		if (!s || s->piece[d].turn != turn) return;
 		if (!t) {
-			s->piece[d].wait = false, s->setTitle(d, "");
+			backTo(module, d, at >= 0.0);
 			return say(why.empty() ? "This file cannot be read" : why, true);
 		}
 		Loading l{module, d, turn, at, t, {}};
-		l.ready = std::async(std::launch::async, [t] { return Ready{prepare(t), artOf(t->facts.path)}; });  // where it strikes: a tenth of a second for a long piece
+		l.ready = later([t] { return Ready{prepare(t), artOf(t->facts.path)}; });  // where it strikes: a tenth of a second for a long piece
+		if (!l.ready.valid()) return backTo(module, d, at >= 0.0), say(kFull, true);
 		loading_.push_back(std::move(l));
 	});
 }
@@ -154,10 +207,235 @@ static void listTaken();
 static void twin(int64_t module, int from, int to) {
 	Seat* s = seatOf(module);
 	if (!s || s->table.look().deck[to].playing || !s->piece[from].id) return;
+	const DeckView k = s->table.look().deck[from];
 	Shown &a = four_[module].d[from], &b = four_[module].d[to];
-	b.clear(), b.track = a.track, b.art = a.art, b.counted = true;
-	s->piece[to] = s->piece[from], s->setTitle(to, s->title(from));
+	if (!a.track || a.track->facts.id != k.id) return;  // it is changing
+	b.clear(), b.track = a.track, b.art = a.art, b.counted = true, b.onset = a.onset, b.parts = a.parts && k.apart, b.given = system::getTime();
+	const Facts* f = lib().get(k.id);
+	Seat::Piece& p = s->piece[to];
+	p.id = k.id, p.path = f ? f->path : a.track->facts.path, p.want = p.wait = false, p.turn++;  // the one it holds, not one that comes
+	s->setTitle(to, f ? f->shown() : a.track->facts.shown());
 	s->ask(A_DOUBLE, to, 0.0, from);
+}
+
+// ------------------------------------------------------------------ the parts
+
+/// The parts of what is on this deck, from the disk, while it plays or not.
+static void bring(int64_t module, int d, uint64_t id) {
+	Shown& w = four_[module].d[d];
+	const Facts* f = lib().get(id);
+	if (!f || !w.track || !w.onset) return;
+	w.parts = true;
+	Parting p{module, d, id, w.track, w.onset, {}};
+	p.ready = later([t = w.track, path = bench().file(id), music = f->path, stop = p.stop] {
+		Parting::Got g;
+		const stems::Fit fit = stems::fits(path, music, g.why);
+		g.gone = fit == stems::Fit::CHANGED;
+		if (fit != stems::Fit::GOOD) return g;
+		auto s = std::make_shared<Stems>();
+		if (stems::read(path, *t, *s, g.why, stop.get(), &g.gone)) g.stems = std::move(s);
+		return g;
+	});
+	if (!p.ready.valid()) return w.missed = true, say(kFull, true);
+	parting_.push_back(std::move(p));
+}
+static std::string named(uint64_t id) { const Facts* f = lib().get(id); return f ? f->shown() : "This piece"; }
+/// Asked by the hand: taken apart now if the model is there, else when it comes.
+static void takeApart(uint64_t id, bool first) {
+	const Facts* f = lib().get(id);
+	if (!f || !f->bad.empty() || f->missing) return say("This file cannot be read", true);
+	if (bench().model() == StemsBench::THERE) return bench().take(*f, first);
+	wanted_.insert(id);
+}
+static void modelMenu(ui::Menu* g, uint64_t piece) {
+	const StemsBench::Model m = bench().model();
+	if (m == StemsBench::COMING) return g->addChild(createMenuItem("Stop: the model is not wanted", "", [] { bench().stopModel(), wanted_.clear(); }));
+	if (m != StemsBench::NONE) return;
+	g->addChild(createMenuLabel("Voice, drums, bass and the rest, each on its own"));
+	g->addChild(createMenuLabel("It takes a model made by Deezer: Spleeter, 4 stems"));
+	g->addChild(createMenuItem("Get it from Deezer (github.com, once)", "146 MB", [=] { if (piece) wanted_.insert(piece); bench().getModel(); }));
+	g->addChild(createMenuItem("I have the file 4stems.tar.gz", "", [=] {
+		char* p = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, nullptr);
+		if (!p) return;
+		if (piece) wanted_.insert(piece);
+		bench().useModel(p), std::free(p);
+	}));
+}
+
+// ------------------------------------------------------------------ the notes
+
+/// What is done with the notes of a piece once they are there, by the number of their job; false: not yet, at the next frame.
+struct After { uint64_t id = 0; std::function<bool()> then; };
+static std::map<uint32_t, After> after_;
+static std::vector<std::function<bool()>> late_;
+static void stopNotes(uint64_t id) {
+	for (auto a = after_.begin(); a != after_.end();) a = a->second.id == id ? after_.erase(a) : std::next(a);
+	bench().giveUp(id, StemsBench::ALSO);
+}
+static bool notesOrder(uint64_t id, notes::What what, notes::Order& o) {
+	const Facts* f = lib().get(id);
+	if (!f || !f->bad.empty() || f->missing) return say("This file cannot be read", true), false;
+	if (bench().alsoPlace(id) >= 0) return say("Its notes are being looked for already", true), false;
+	if (what == notes::PARTS && !bench().has(id)) return say("Take it apart first: the four parts are not there", true), false;
+	o.path = f->path, o.parts = bench().file(id), o.what = what, o.grid = f->grid, o.threads = StemsBench::threads();
+	return true;
+}
+/// The whole piece in a MIDI file; `to` empty: asked.
+static void notesToFile(uint64_t id, notes::What what, bool sixteenths, std::string to = "") {
+	notes::Order o;
+	if (!notesOrder(id, what, o)) return;
+	if (sixteenths && !o.grid.ok()) return say("This piece has no grid: its notes can only be written as they are played", true);
+	if (to.empty()) {
+		std::string name = lib().get(id)->shown() + ".mid";
+		for (char& c : name) if (std::strchr("<>:\"/\\|?*", c) || uint8_t(c) < 32) c = '-';
+		osdialog_filters* t = osdialog_filters_parse("MIDI file:mid");
+		char* p = osdialog_file(OSDIALOG_SAVE, H().recordings().c_str(), name.c_str(), t);
+		osdialog_filters_free(t);
+		if (!p) return;
+		to = p, std::free(p);
+	}
+	if (string::lowercase(system::getExtension(to)) != ".mid") {  // Windows asked about the name without it: what is there under the whole name stays
+		const std::string typed = to;
+		to += ".mid";
+		for (int n = 2; system::exists(to); n++) to = string::f("%s %d.mid", typed.c_str(), n);
+	}
+	o.to = to, o.sixteenths = sixteenths;
+	say("Its notes are being looked for…");
+	bench().also(id, [o](const Gate& g, std::atomic<float>& done, std::string& said) {
+		if (!notes::write(o, g, done, said)) return false;
+		return said += " in " + system::getFilename(o.to), true;
+	});
+}
+static const char* const kWhole[] = {"As a melody, or chords", "As a bass line", "As a drum beat"};
+static const notes::What kWholeIs[] = {notes::MELODY, notes::BASSLINE, notes::BEAT};
+/// `bars` of what a deck plays, from its loop or from the bar it is in, into the steps of a machine.
+/// `part`: one of the four; -1: the whole sound, heard as `what`.
+static void notesToMachine(int64_t module, int d, int bars, int part, notes::What what, int64_t target) {
+	Seat* s = seatOf(module);
+	if (!s) return;
+	const DeckView k = s->table.look().deck[d];
+	const uint64_t id = k.id;
+	if (!k.loaded || !id) return say("This deck is empty", true);
+	if (!k.grid.ok()) return say("This piece has no grid: tap its tempo first", true);
+	notes::Order o;
+	if (!notesOrder(id, part >= 0 ? notes::PARTS : what, o)) return;
+	const Grid g = o.grid = k.grid;
+	double from = k.loop && k.loopIn >= 0.0 ? g.snap(k.loopIn, 0.25) : g.secondsAt(4.0 * std::floor(g.beatAt(k.pos) / 4.0 + 1e-4));
+	while (from < -g.beat() / 8) from += 4 * g.beat();
+	o.from = std::max(0.0, from - 0.4), o.until = from + bars * 4 * g.beat() + 0.1;
+	// what the deck plays higher than the file: its key, that acts with KEY LOCK only; without it, the record that turns faster
+	const double sung = s->table.v[deckParam(d, D_KEYLOCK)] > 0.5f ? double(s->table.v[deckParam(d, D_KEY)]) : k.speed > 0.05 ? 12.0 * std::log2(k.speed) : 0.0;
+	const int up = int(std::lround(sung)), steps = bars * 16;
+	auto lines = std::make_shared<std::vector<notes::Line>>();
+	// given to the machine, then said as the machine answers
+	auto pour = [=, asked = uint32_t(0), since = 0.0]() mutable {
+		using Link = core::AppLink;
+		Item* i = H().find(target);
+		Instrument* m = i ? dynamic_cast<Instrument*>(i->m) : nullptr;
+		if (!m) return say("The machine has left the session", true), true;
+		const size_t n = part >= 0 ? size_t(part) : 0;
+		if (n >= lines->size()) return true;
+		const notes::Line& l = (*lines)[n];
+		core::StepClip c, b[4];
+		const int count = l.drums ? notes::beatOf(l.notes, from, g, steps, b) : notes::clipOf(l.notes, from, g, steps, up, c);
+		if (!count) return say("No note was found in these bars", true), true;
+		const double now = system::getTime();
+		if (since == 0.0) since = now;
+		if (!m->app.lock()) return false;
+		Link& a = m->app;
+		const bool late = now - since > 3.0;
+		Link::Took t;
+		if (asked && a.took.serial == asked) t = a.took;
+		else if (late) { if (asked) a.pasteAsk = a.took.serial; }  // taken back: it must not come later
+		else if (!asked && a.pasteAsk == a.took.serial) {
+			for (int q = 0; q < 4; q++) a.beat[q] = b[q];
+			if (!l.drums) a.edit = c;
+			a.pasteBeat = l.drums, asked = ++a.pasteAsk, since = now;
+			a.ask(l.drums ? Link::W_BEAT : Link::W_PASTE);
+		}
+		a.unlock();
+		if (!t.serial && !late) return false;
+		const char *name = i->name.c_str(), *what = l.name.c_str();
+		if (!t.serial) say(string::f("%s does not answer: nothing was written. Is it switched off?", name), true);
+		else if (!t.done) say(string::f("%s did not take them: %s", name, t.why[0] ? t.why : "not now"), true);
+		else if (t.length < steps) say(string::f("%s: the first %d steps of %d into %s, it holds no more (Undo there takes them back)", what, t.length, steps, name));
+		else say(string::f("%s: %d notes, %d steps into %s (Undo there takes them back)", what, count, t.length, name));
+		return true;
+	};
+	if (const uint32_t job = bench().also(id, [o, lines](const Gate& gate, std::atomic<float>& done, std::string& said) { return notes::hear(o, *lines, gate, done, said); })) after_[job] = {id, pour};
+}
+/// Of the piece `t`; on a deck: into the machines too.
+static void notesMenu(ui::Menu* g, int64_t module, uint64_t t, int d) {
+	const bool apart = bench().has(t);
+	if (bench().alsoPlace(t) >= 0) return g->addChild(createMenuItem("Stop looking for its notes", "", [=] { stopNotes(t); }));
+	if (!apart) g->addChild(createMenuLabel("Taken apart (stems), each part has its own notes; whole, choose what it is"));
+	if (d >= 0) {
+		const bool loop = seatOf(module) && seatOf(module)->table.look().deck[d].loop;
+		g->addChild(createMenuLabel(loop ? "From the start of the loop, into the steps of a machine" : "From the bar it plays, into the steps of a machine"));
+		for (int bars : {1, 2, 4}) g->addChild(createSubmenuItem(string::f("%d bar%s", bars, bars > 1 ? "s" : ""), "", [=](ui::Menu* c) {
+			auto add = [=](const char* name, int part, notes::What what) {
+				const bool beat = part == stems::DRUMS || (part < 0 && what == notes::BEAT);
+				c->addChild(createSubmenuItem(name, "", [=](ui::Menu* e) {
+					int n = 0;
+					for (Item& i : H().items) {
+						Instrument* m = i.core || i.aux ? nullptr : dynamic_cast<Instrument*>(i.m);
+						if (!m || !(beat ? m->beatHas() : m->stepsHas())) continue;
+						e->addChild(createMenuItem(i.name, "", [=, to = i.id] { notesToMachine(module, d, bars, part, what, to); })), n++;
+					}
+					if (!n) e->addChild(createMenuLabel(beat ? "Add FORÊT to the session: it takes the rhythm" : "No machine with steps in this session"));
+				}));
+			};
+			if (apart) add("Drums", stems::DRUMS, notes::PARTS), add("Bass", stems::BASS, notes::PARTS), add("Voice", stems::VOICE, notes::PARTS), add("Rest", stems::REST, notes::PARTS);
+			else for (int k = 0; k < 3; k++) add(kWhole[k], -1, kWholeIs[k]);
+		}));
+		g->addChild(new ui::MenuSeparator);
+	}
+	for (bool six : {false, true}) g->addChild(createSubmenuItem(six ? "The whole piece to a MIDI file, on the sixteenths" : "The whole piece to a MIDI file, as played", "", [=](ui::Menu* c) {
+		if (apart) c->addChild(createMenuItem("Its four parts", "four tracks", [=] { notesToFile(t, notes::PARTS, six); }));
+		for (int k = 0; k < 3; k++) c->addChild(createMenuItem(kWhole[k], "", [=] { notesToFile(t, kWholeIs[k], six); }));
+	}));
+}
+static void partsStep() {
+	for (size_t k = 0; k < late_.size();) late_[k]() ? void(late_.erase(late_.begin() + k)) : void(k++);
+	StemsBench::News n;
+	while (bench().step(n)) {
+		if (n.kind == StemsBench::MODEL && n.ok) {
+			for (uint64_t id : wanted_) if (const Facts* f = lib().get(id)) bench().take(*f);
+			wanted_.clear(), say("The model of the stems is there");
+		}
+		else if (!n.ok && !n.said.empty()) say(n.kind == StemsBench::MODEL ? "The model of the stems: " + n.said : named(n.id) + ": " + n.said, true);
+		else if (n.kind == StemsBench::ALSO && n.ok && !n.said.empty()) say(n.said);
+		if (n.kind == StemsBench::ALSO)
+			if (auto a = after_.find(n.number); a != after_.end()) {
+				if (n.ok) late_.push_back(std::move(a->second.then));
+				after_.erase(a);
+			}
+	}
+	for (size_t k = 0; k < parting_.size();) {
+		Parting& l = parting_[k];
+		Seat* s = seatOf(l.module);
+		Shown* w = s ? &four_[l.module].d[l.deck] : nullptr;
+		if (w && w->track != l.track) w = nullptr;  // another piece since
+		if (!w) *l.stop = true;
+		if (l.ready.wait_for(std::chrono::seconds(0)) != std::future_status::ready || (w && s->table.given(l.deck))) { k++; continue; }  // its piece first: there is one place
+		Parting::Got g;
+		try { g = l.ready.get(); }
+		catch (std::exception&) { g.why = "too big for the memory left"; }
+		if (g.gone) {
+			bench().forget(l.id);
+			say(named(l.id) + ": " + g.why, true);
+			if (w) w->parts = false;
+		}
+		else if (!w) {}
+		else if (!g.stems) w->missed = true, say(named(l.id) + ": " + g.why + ". Click its stems to try again", true);
+		else if (s->table.look().deck[l.deck].id != l.id) w->parts = false;  // taken off, or not there yet
+		else {
+			auto p = std::make_unique<Prepared>();
+			p->track = l.track, p->onset = l.onset, p->stems = g.stems, p->parts = true;
+			s->table.give(l.deck, p.release());
+		}
+		parting_.erase(parting_.begin() + k);
+	}
 }
 
 void decksStep() {
@@ -180,6 +458,22 @@ void decksStep() {
 			if (id) put(i.id, d, id);
 			else say("Choose a piece first, in the list or with Browse", true);
 		}
+		uint32_t state = 0;  // of the stems, for the Push
+		for (int d = 0; d < kDecks; d++)
+			if (const uint64_t id = v.deck[d].id) {
+				const int place = bench().place(id);
+				const StemsBench::Model m = bench().model();
+				const bool coming = m == StemsBench::COMING || m == StemsBench::MAKING;
+				state |= uint32_t((place == 0 ? 2 : place > 0 || (coming && wanted_.count(id)) ? 1 : bench().has(id) && !four.d[d].missed ? 3 : 0) + (m == StemsBench::NONE ? 4 : coming ? 8 : 0)) << (8 * d);
+			}
+		s->stemState = state;
+		if (const uint32_t asked = s->stemAsk.exchange(0))
+			for (int d = 0; d < kDecks; d++)
+				if (const uint64_t id = (asked >> d) & 1 ? v.deck[d].id : 0) {
+					if (bench().has(id)) { if (Shown& w = four.d[d]; w.missed) w.parts = w.missed = false; }
+					else if (bench().model() == StemsBench::NONE) say("The stems need a model: ask for it in the page of CONFLUENCE, under the cues", true);
+					else takeApart(id, true);
+				}
 		if (static std::map<int64_t, uint32_t> seen; seen[i.id] != s->shelfAsk.load()) seen[i.id] = s->shelfAsk.load(), shelf(*s, v);
 		for (int d = 0; d < kDecks; d++) {
 			Seat::Piece& p = s->piece[d];
@@ -190,21 +484,24 @@ void decksStep() {
 				p.want = false;
 				const double at = p.at;
 				if (const uint64_t id = system::isFile(p.path) ? lib().addFile(p.path) : 0) put(i.id, d, id, at);
-				else say("Not found: " + p.path, true), s->setTitle(d, "");
+				else say("Not found: " + p.path, true), backTo(i.id, d, true);
 			}
 			if (w.seekWait > 0 && --w.seekWait == 0) s->ask(A_SEEK, d, w.seekAt), s->ask(A_CUE, d, 1.0), s->ask(A_CUE, d, 0.0);
-			if (k.track != w.of) w.of = k.track, w.edition = k.edition, w.pos = k.pos;
-			else if (k.edition != w.edition) {  // the hand moved a cue, the grid
+			if (k.track != w.of) {
+				if (!k.track && p.id && !p.wait && !p.want && now - w.given > 0.25) bare(*s, i.id, d);  // taken off by a DJ controller
+				w.of = k.track, w.edition = k.edition, w.pos = k.pos;
+			}
+			else if (k.edition != w.edition) {  // the hand moved a cue, the grid: of the piece the deck holds, another one may be on its way
 				w.edition = k.edition;
-				if (const Facts* f = p.id ? lib().get(p.id) : nullptr) {
+				if (const Facts* f = k.id ? lib().get(k.id) : nullptr) {
 					const Facts was = *f;
-					if (std::fabs(k.grid.bpm - was.grid.bpm) > 1e-6 || std::fabs(k.grid.first - was.grid.first) > 1e-6) lib().setGrid(p.id, k.grid);
+					if (std::fabs(k.grid.bpm - was.grid.bpm) > 1e-6 || std::fabs(k.grid.first - was.grid.first) > 1e-6) lib().setGrid(k.id, k.grid);
 					for (int n = 0; n < kCues; n++) {
 						Cue c = was.cue[n];
 						if (c.used == k.cueOn[n] && (!c.used || (std::fabs(c.at - k.cueAt[n]) < 1e-6 && std::fabs(c.len - k.cueLen[n]) < 1e-6))) continue;
 						c.used = k.cueOn[n], c.at = k.cueAt[n], c.len = k.cueLen[n], c.colour = k.colour[n];
 						if (!c.used) c = Cue();
-						lib().setCue(p.id, n, c);
+						lib().setCue(k.id, n, c);
 					}
 				}
 			}
@@ -212,7 +509,8 @@ void decksStep() {
 			w.pos += dt * k.speed * (k.playing && !k.touched ? 1.0 : 0.0);
 			if (std::fabs(k.pos - w.pos) > 0.08 || !k.playing) w.pos = k.pos;
 			else w.pos += (k.pos - w.pos) * 0.12;
-			if (k.playing && k.peak > 0.01f && (w.heard += dt) > 60.0 && !w.counted && p.id) w.counted = true, lib().played(p.id);
+			if (k.playing && k.peak > 0.01f && (w.heard += dt) > 60.0 && !w.counted && k.id) w.counted = true, lib().played(k.id);
+			if (w.track && k.id && w.track->facts.id == k.id && !w.parts && bench().has(k.id)) bring(i.id, d, k.id);
 		}
 	}
 	for (auto it = four_.begin(); it != four_.end();) {
@@ -239,22 +537,25 @@ void decksStep() {
 			else say("Choose a piece first, in the list or with the knob of the controller", true);
 		}
 	}
-	if (!any) return;
-	{  // the files wait while a deck plays and the sound takes much of the time it has
+	if (!any && !lib_) return;
+	{  // the files wait while a deck plays and the sound takes much of the time it has; with no table any more, what was begun goes on to its end
 		const float load = appeng::meter().average.load(), worst = appeng::meter().worst.load();
-		heavy_ = plays && (heavy_ ? load > 0.25f || worst > 0.5f : load > 0.4f || worst > 0.75f);
-		lib().rest(paused_ || heavy_);
+		heavy_ = (plays || !any) && (heavy_ ? load > 0.25f || worst > 0.5f : load > 0.4f || worst > 0.75f);
+		lib().rest(paused_ || heavy_ || !any), bench().rest(heavy_);
 	}
-	lib().step();
+	lib().step(), partsStep();
 	for (size_t n = 0; n < loading_.size();) {
 		Loading& l = loading_[n];
 		if (l.ready.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { n++; continue; }
-		Ready p = l.ready.get();
-		if (Seat* s = seatOf(l.module); s && s->piece[l.deck].turn == l.turn) {
+		Ready p;
+		try { p = l.ready.get(); }
+		catch (std::exception&) {}
+		if (Seat* s = seatOf(l.module); s && s->piece[l.deck].turn == l.turn && !p.piece) backTo(l.module, l.deck, l.at >= 0.0), say(kFull, true);
+		else if (s && s->piece[l.deck].turn == l.turn) {
 			s->piece[l.deck].wait = false;
 			Shown& w = four_[l.module].d[l.deck];
 			w.clear();
-			w.track = l.track, w.art = p.art, w.heard = 0.0, w.counted = false;
+			w.track = l.track, w.art = p.art, w.heard = 0.0, w.counted = false, w.onset = p.piece->onset, w.given = now;
 			w.seekAt = l.at, w.seekWait = l.at >= 0.0 ? 6 : 0;
 			s->table.give(l.deck, p.piece.release());
 		}
@@ -446,7 +747,7 @@ struct Page : Zones {
 	void deckMenu(int d) {
 		ui::Menu* menu = createMenu();
 		menu->addChild(createMenuLabel(string::f("Deck %s", kLetter[d])));
-		menu->addChild(createMenuItem("Take the piece off", "", [=] { s->piece[d] = Seat::Piece(), s->setTitle(d, ""), w(d).clear(), s->ask(A_EJECT, d); }, v.deck[d].playing));
+		menu->addChild(createMenuItem("Take the piece off", "", [=] { bare(*s, id, d), s->ask(A_EJECT, d); }, v.deck[d].playing));
 		for (int o = 0; o < kDecks; o++)
 			if (o != d && v.deck[o].loaded) menu->addChild(createMenuItem(string::f("The piece of deck %s, at the same place", kLetter[o]), "", [=] { twin(id, o, d); }, v.deck[d].playing));
 		menu->addChild(new ui::MenuSeparator);
@@ -543,6 +844,8 @@ struct Page : Zones {
 			if (full) zone(c, [=] { s->ask(A_HOT, d, 0.0, n); }).menu = [=] { cueMenu(d, n); };
 		}
 		y += ch + 5.f;
+		parts(Rect(Vec(x, y), Vec(inner, tall ? 20.f : 19.f)), d, f);
+		y += 25.f;
 		if (tall) {
 			for (int n = 0; n < 4; n++) btn(Rect(Vec(x + n * 58.f, y), Vec(55, 20)), kTabs[n], tab[d] == n, [=] { tab[d] = n; }, hue, true, 11.f, kTabs[n] + L);
 			y += 25.f;
@@ -561,16 +864,74 @@ struct Page : Zones {
 		turns(zone(tf), tv, 0.5f, [=](float x) { set(deckParam(d, D_TEMPO), x * 2.f - 1.f); }, true, tf.size.y, float(0.05 / 140.0 / range / 2.0));
 	}
 	const Track* h(int d) { return w(d).track.get(); }
+	/// Voice, drums, bass, the rest: a click cuts or gives back, a slide sets the level, the right button leaves that one alone.
+	void parts(Rect r, int d, const Facts* f) {
+		const std::string L = std::string(" ") + kLetter[d];
+		if (const uint64_t t = v.deck[d].id) {
+			const bool now = bench().alsoPlace(t) >= 0;
+			list(Rect(Vec(r.getRight() - 56.f, r.pos.y), Vec(56, r.size.y)), now ? string::f("%d %%", int(bench().done() * 100.f)) : "notes", [=](ui::Menu* g) { notesMenu(g, id, t, d); }, true, "NOTES" + L);
+			r.size.x -= 60.f;
+		}
+		if (v.deck[d].apart) {
+			const float cw = (r.size.x + 4.f) / kStemParts;
+			for (int q = 0; q < kStemParts; q++) {
+				const Rect c(Vec(r.pos.x + q * cw, r.pos.y), Vec(cw - 4.f, r.size.y));
+				const int level = stemParam(d, T_VOICE + q);
+				const float a = at(level);
+				const bool cut = at(stemParam(d, T_XVOICE + q)) > 0.5f, here = over(c) || (holding && held.r.contains(c.getCenter()));
+				kit::box(vg, c, hex(kGround), 4.f);
+				kit::box(vg, Rect(c.pos, Vec(std::max(4.f, c.size.x * a), c.size.y)), alpha(kPartHue[q], cut ? 0.16f : here ? 1.f : 0.85f), 4.f);
+				text(vg, c.getCenter().x, c.getCenter().y + 0.5f, a < 0.995f || (holding && here) ? string::f("%s %d", kPart[q], int(a * 100.f + 0.5f)) : kPart[q], 11.5f, hex(cut ? kDim : a > 0.6f ? kGround : kText), NVG_ALIGN_CENTER, !cut, c.size.x - 6.f);
+				if (cut) kit::box(vg, Rect(Vec(c.pos.x + 6.f, c.getCenter().y), Vec(c.size.x - 12.f, 1.5f)), hex(kRed), 0.f);
+				words[kPart[q] + L] = c;
+				Zone& z = zone(c);
+				auto now = std::make_shared<float>(a);
+				auto slid = std::make_shared<bool>(false);
+				z.shape = 2;
+				z.drag = [=](Vec m, Vec all) {
+					if (!*slid && std::fabs(all.x) < 4.f) return;
+					*now += (*slid ? m.x : all.x) / c.size.x * ((APP->window->getMods() & GLFW_MOD_SHIFT) ? 0.15f : 1.f), *slid = true;
+					set(level, math::clamp(*now, 0.f, 1.f));
+				};
+				z.end = [=] { if (!*slid) s->ask(A_STEM, d, -1.0, q); };
+				z.menu = [=] { s->ask(A_STEM_ONLY, d, 1.0, q); };
+				z.wheel = [=](float m) { set(level, math::clamp(a + (m > 0.f ? 0.05f : -0.05f), 0.f, 1.f)); };
+			}
+			return;
+		}
+		// not apart: what can be done about it, or how far it is
+		const uint64_t piece = v.deck[d].id;
+		const StemsBench::Model m = bench().model();
+		const int place = piece ? bench().place(piece) : -1;
+		std::string t = "Stems: take this piece apart";
+		float done = -1.f;
+		Fn go = [=] { takeApart(piece, true); };
+		if (!piece || !v.deck[d].loaded) t = "Voice   Drums   Bass   Rest", go = nullptr;
+		else if (bench().has(piece) && w(d).missed) t = "Stems: not read. Click to try again", go = [=] { w(d).parts = w(d).missed = false; };
+		else if (bench().has(piece)) t = "Stems: read from the disk…", go = nullptr;
+		else if (place == 0) done = bench().done(), t = heavy_ ? "Taken apart: it waits, the sound first" : string::f("Taken apart: %d %%   (click: give up)", int(done * 100.f)), go = [=] { bench().giveUp(piece, StemsBench::STEMS); };
+		else if (place > 0) t = string::f("Stems: %d before it   (click: give up)", place), go = [=] { bench().giveUp(piece, StemsBench::STEMS); };
+		else if (m == StemsBench::NONE) t = "Stems: voice, drums, bass, rest…", go = [=] { modelMenu(createMenu(), piece); };
+		else if (m == StemsBench::COMING) done = bench().coming(), t = string::f("The model comes from Deezer: %d of 146 MB", int(done * 146.3f)), go = [=] { modelMenu(createMenu(), piece); };
+		else if (m == StemsBench::MAKING) t = "The model is made ready…", go = nullptr;
+		const bool lit = go && over(r);
+		(void) f;
+		kit::box(vg, r, hex(lit ? kHover : kGround), 4.f);
+		if (done >= 0.f) kit::box(vg, Rect(r.pos, Vec(std::max(4.f, r.size.x * done), r.size.y)), alpha(kHue[d], 0.4f), 4.f);
+		text(vg, r.getCenter().x, r.getCenter().y + 0.5f, t, 11.5f, hex(go ? kText : kFaint), NVG_ALIGN_CENTER, false, r.size.x - 10.f);
+		words["STEMS" + L] = r;
+		if (go) zone(r, go);
+	}
 	void cueMenu(int d, int n) {
 		ui::Menu* menu = createMenu();
 		menu->addChild(createMenuLabel(string::f("Cue %d", n + 1)));
 		if (!v.deck[d].cueOn[n]) return void(menu->addChild(createMenuItem("Keep this place", "", [=] { s->ask(A_HOT, d, 0.0, n); })));
 		ui::TextField* name = new Field;
 		name->box.size = Vec(180, 26), name->placeholder = "Its name";
-		const uint64_t piece = s->piece[d].id;
+		const uint64_t piece = v.deck[d].id;
 		if (const Facts* f = lib().get(piece)) name->text = f->cue[n].name;
 		static_cast<Field*>(name)->enter = [=] {
-			if (const Facts* f = lib().get(piece)) {
+			if (const Facts* f = v.deck[d].id == piece ? lib().get(piece) : nullptr) {
 				Cue c = f->cue[n];
 				if (!c.used) c.used = true, c.at = v.deck[d].cueAt[n], c.len = v.deck[d].cueLen[n], c.colour = v.deck[d].colour[n];
 				c.name = name->text.substr(0, 15);
@@ -902,6 +1263,13 @@ struct Page : Zones {
 			g->addChild(createMenuItem("Its tempo is twice that", string::f("%.2f", grid.bpm * 2.0), [=] { Grid n = grid; n.bpm *= 2.0, n.byHand = true, lib().setGrid(t, n), again(); }));
 			g->addChild(createMenuItem("Its tempo is half that", string::f("%.2f", grid.bpm / 2.0), [=] { Grid n = grid; n.bpm /= 2.0, n.byHand = true, lib().setGrid(t, n), again(); }));
 		}
+		g->addChild(new ui::MenuSeparator);
+		if (bench().has(t)) g->addChild(createMenuItem("Throw its stems away (they can be made again)", "", [=] { bench().forget(t); }));
+		else if (bench().place(t) >= 0) g->addChild(createMenuItem("Do not take it apart", "", [=] { bench().giveUp(t, StemsBench::STEMS); }));
+		else if (bench().model() == StemsBench::NONE) g->addChild(createSubmenuItem("Take it apart (stems)", "", [=](ui::Menu* c) { modelMenu(c, t); }));
+		else g->addChild(createMenuItem("Take it apart (stems)", "voice, drums, bass, rest", [=] { takeApart(t, false); }));
+		g->addChild(createSubmenuItem("Its notes, as MIDI", "", [=, m = id](ui::Menu* c) { notesMenu(c, m, t, -1); }));
+		g->addChild(new ui::MenuSeparator);
 		g->addChild(createMenuItem("Listen to it again (tempo, key, picture)", "", [=] { lib().analyseAgain(t); }));
 		g->addChild(createMenuItem("Show the file", "", [p = system::getDirectory(f->path)] { system::openDirectory(p); }));
 	}
@@ -920,6 +1288,10 @@ struct Page : Zones {
 			if (p.toAnalyse) {  // a click: the files wait, or go on
 				const Rect b(Vec(r.getRight() - 150.f, r.pos.y + 6.f), Vec(144, 22));
 				words["TO GO"] = b, zone(b, [] { paused_ = !paused_; });
+			}
+			if (const int n = bench().waiting()) {  // the line of the stems
+				const float x0 = to.x + 76.f, x1 = r.getRight() - (p.toAnalyse ? 156.f : 60.f);
+				if (x1 - x0 > 60.f) text(vg, x1, r.pos.y + 17.f, string::f("at work: %d, %d %%", n, int(bench().done() * 100.f)), 12.f, hex(kAccent), NVG_ALIGN_RIGHT, false, x1 - x0);
 			}
 			if (thin) {  // the window is low: the line of the search alone
 				text(vg, r.pos.x + 12.f, r.pos.y + 17.f, p.files ? "The files" : "No music yet", 12.5f, hex(kDim), NVG_ALIGN_LEFT);
@@ -1033,6 +1405,8 @@ struct Page : Zones {
 				text(vg, a == 2 ? x + cols[k].w - 6.f : a ? x + cols[k].w / 2 : x + 4.f, b.getCenter().y, cell[k], 12.5f, k == 1 && f->key >= 0 ? hex(kGreen) : hex(k == 2 || k == 0 ? c : kDim), a == 2 ? NVG_ALIGN_RIGHT : a ? NVG_ALIGN_CENTER : NVG_ALIGN_LEFT, k == 2 && t == chosen_, cols[k].w - 8.f);
 				x += cols[k].w;
 			}
+			if (bench().has(t))  // four bars at the end of its title: its parts are there
+				for (int q = 0; q < kStemParts; q++) kit::box(vg, Rect(Vec(l.pos.x + 6.f + cols[0].w + cols[1].w + cols[2].w - 20.f + q * 4.f, b.getCenter().y - 4.f), Vec(3, 8)), kPartHue[q], 1.f);
 			if (n < 40) words[string::f("ROW %d", int(n) + 1)] = b;
 			Zone& z = zone(b, [=] { chosen_ = t; });
 			z.menu = [=] { chosen_ = t, rowMenu(t); };
@@ -1083,7 +1457,9 @@ struct Page : Zones {
 		top(Rect(Vec(0, 0), Vec(W, 32)));
 		float y = 34.f;
 		const bool four = decks == 4;
-		const float wave = math::clamp((Ht - 34.f) * (four ? 0.075f : 0.105f), 40.f, 110.f);
+		const float dh = four ? 148.f : 233.f;
+		float wave = math::clamp((Ht - 34.f) * (four ? 0.075f : 0.105f), 40.f, 110.f);
+		if (!four && !big) wave = math::clamp(wave, 28.f, std::max(28.f, (Ht - dh - 86.f) / 2.f));  // a low window: the line of the search stays in it
 		for (int n = 0; n < decks; n++) {
 			static const int up[4] = {2, 0, 1, 3};
 			running(Rect(Vec(4, y), Vec(W - 8.f, wave)), four ? up[n] : n);
@@ -1092,7 +1468,7 @@ struct Page : Zones {
 		y += 4.f;
 		if (!big) {
 			const float mw = math::clamp(W * (four ? 0.32f : 0.2f), four ? 330.f : 210.f, four ? 440.f : 270.f), dw = (W - mw - 16.f) / 2.f;
-			const float dh = four ? 148.f : 208.f, hall = four ? 2.f * dh + 4.f : dh;
+			const float hall = four ? 2.f * dh + 4.f : dh;
 			deck(Rect(Vec(4, y), Vec(dw, dh)), 0, !four), deck(Rect(Vec(12.f + dw + mw, y), Vec(dw, dh)), 1, !four);
 			if (four) deck(Rect(Vec(4, y + dh + 4.f), Vec(dw, dh)), 2, false), deck(Rect(Vec(12.f + dw + mw, y + dh + 4.f), Vec(dw, dh)), 3, false);
 			mixer(Rect(Vec(8.f + dw, y), Vec(mw, hall)));
@@ -1135,7 +1511,16 @@ std::string decksSay() {
 		if (!k.loaded) { t += string::f("%s empty%s\n", kLetter[d], s->piece[d].wait ? ", waits" : ""); continue; }
 		t += string::f("%s %s %.2f of %.2f at %.2f%s%s \"%s\" cues", kLetter[d], k.playing ? "plays" : "stopped", k.bpm, k.grid.bpm, k.pos, k.loop ? " loop" : "", k.touched ? " touched" : "", s->title(d));
 		for (int n = 0; n < kCues; n++) t += k.cueOn[n] ? '1' : '0';
-		t += string::f(" vol %.2f low %.2f\n", s->table.v[deckParam(d, D_FADER)], s->table.v[deckParam(d, D_LOW)]);
+		t += string::f(" vol %.2f low %.2f", s->table.v[deckParam(d, D_FADER)], s->table.v[deckParam(d, D_LOW)]);
+		if (k.apart) {
+			t += " parts ";
+			for (int q = 0; q < kStemParts; q++) t += s->table.cut(d, q) ? '0' : '1';
+			t += string::f(" voice %.2f", s->table.v[stemParam(d, T_VOICE)]);
+		}
+		if (bench_)
+			for (const bool also : {false, true})
+				if (const int place = also ? bench_->alsoPlace(k.id) : bench_->place(k.id); place >= 0) t += string::f(" %s %s", also ? "notes" : "apart", place ? "waits" : "now");
+		t += "\n";
 	}
 	return t;
 }
@@ -1145,9 +1530,31 @@ void decksPut(const std::string& file, int deck) {
 bool decksWait() {
 	Seat* s = seatOf(firstTable());
 	for (int d = 0; s && d < kDecks; d++) if (s->piece[d].wait) return true;
-	return !loading_.empty();
+	return !loading_.empty() || !parting_.empty() || !after_.empty() || !late_.empty() || (bench_ && (bench_->waiting() || bench_->model() == StemsBench::MAKING));
+}
+void decksModel(const std::string& file) { bench().useModel(file); }
+void decksNotes(const std::string& file, int deck, const std::string& what, bool sixteenths) {
+	Seat* s = seatOf(firstTable());
+	if (s && deck >= 0 && deck < kDecks) notesToFile(s->table.look().deck[deck].id, what == "melody" ? notes::MELODY : what == "bass" ? notes::BASSLINE : what == "drums" ? notes::BEAT : notes::PARTS, sixteenths, file);
+}
+void decksPour(int deck, int bars, const std::string& part, int64_t machine) {
+	int q = -1;
+	for (int k = 0; k < kStemParts; k++) if (string::uppercase(part) == kPart[k]) q = k;
+	if (deck >= 0 && deck < kDecks) notesToMachine(firstTable(), deck, bars, q, part == "whole-bass" ? notes::BASSLINE : part == "whole-drums" ? notes::BEAT : notes::MELODY, machine);
+}
+void decksApart(int deck) { if (Seat* s = seatOf(firstTable()); s && deck >= 0 && deck < kDecks) takeApart(s->table.look().deck[deck].id, true); }
+void decksDrop(int deck, bool notes) {
+	Seat* s = seatOf(firstTable());
+	if (!s || deck < 0 || deck >= kDecks) return;
+	const uint64_t id = s->table.look().deck[deck].id;
+	notes ? stopNotes(id) : bench().giveUp(id, StemsBench::STEMS);
 }
 bool decksHere() { return seatOf(current()) != nullptr; }
-/// The threads of the library are stopped, what changed is written.
-void decksClose() { loading_.clear(), lib_.reset(); }
+/// What changed is written, then the threads are waited for: all of them stop where they are.
+void decksClose() {
+	for (Parting& p : parting_) *p.stop = true;
+	if (bench_) bench_->leave();
+	lib_.reset();
+	loading_.clear(), parting_.clear(), after_.clear(), late_.clear(), bench_.reset();
+}
 }  // namespace shell

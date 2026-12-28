@@ -392,7 +392,7 @@ constexpr double kMostSeconds = 4 * 3600.0;
 
 }  // namespace
 
-bool decodeFile(const std::string& path, float rate, Track& out, std::string& why, const std::atomic<bool>* stop) {
+bool decodeFile(const std::string& path, float rate, Track& out, std::string& why, const std::atomic<bool>* stop, double longest) {
 	auto no = [&](const char* w) {
 		why = w;
 		out.frames = 0;
@@ -406,12 +406,13 @@ bool decodeFile(const std::string& path, float rate, Track& out, std::string& wh
 		if (!s) return no(std::string(why.empty() ? "damaged, or not music" : why).c_str());
 		const int64_t to = std::llround(rate);
 		if (to < 1000) return no("no rate asked");
-		if (s->frames > 0 && double(s->frames) / s->rate > kMostSeconds) return no("longer than 4 hours");
+		if (longest <= 0.0 && s->frames > 0 && double(s->frames) / s->rate > kMostSeconds) return no("longer than 4 hours");
+		const double seconds = longest > 0.0 ? std::min(longest, kMostSeconds) : kMostSeconds;
 		const bool same = s->rate == to;
 		const double ratio = double(to) / s->rate;
 		constexpr int kPart = Bits::kPiece;
 		std::vector<float> part(size_t(kPart) * 2);
-		if (s->frames > 0) out.pcm.reserve(size_t(std::min<double>(double(s->frames) * ratio + 4096.0, kMostSeconds * double(to))) * 2);
+		if (s->frames > 0) out.pcm.reserve(size_t(std::min<double>(double(s->frames) * ratio + 4096.0, seconds * double(to) + (longest > 0.0 ? 2.0 * kPart * (ratio + 1.0) : 0.0))) * 2);
 		Bits bits(out.pcm, same && s->plain);
 		float peak = 0.f;
 		int64_t from = 0;  // frames of the file
@@ -428,7 +429,7 @@ bool decodeFile(const std::string& path, float rate, Track& out, std::string& wh
 			return got;
 		};
 		auto enough = [&] { return stop && stop->load(std::memory_order_relaxed); };
-		const int64_t most = int64_t(kMostSeconds * s->rate);
+		const int64_t most = int64_t(seconds * s->rate);
 		if (same) {
 			while (!over && from < most) {
 				if (enough()) return no("given up");

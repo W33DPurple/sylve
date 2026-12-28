@@ -1,0 +1,310 @@
+# (lot 19) The volume envelope CANOPEE adds, the engines that hold: ORGAN (Attack, Release), WINDS (Decay, from a louder start to
+# the breath), DRONES, SOLINA, SPEAK (Decay, Sustain), FARFISA (Sustain, in the time of its percussion's Decay). The struck ones: 38.
+accueil 0
+bulle 0
+dire Organ
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Organ
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Release
+son
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son as it opens
+enc 1 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack at its top
+attendu bouge Canopee -140 -6
+enc 1 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Attack back at 0
+attendu bouge Canopee 6 140
+attendre 1500
++pad 5 3
+attendre 150
+-pad 5 3
+attendre 1000
+son a short key, Release 0
+enc 4 160
+attendre 1500
++pad 5 3
+attendre 150
+-pad 5 3
+attendre 1000
+son a short key, Release at its top
+attendu bouge Canopee 2 140
+enc 4 -160
+attendre 1500
++pad 5 3
+attendre 150
+-pad 5 3
+attendre 1000
+son a short key, Release back at 0
+attendu bouge Canopee -140 -2
+dire the organ let go: silent
+attendre 300
+son
+attendre 500
+son after it
+attendu son Canopee -130 -60
+
+dire Winds
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Winds
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Decay
+son
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son as it opens
+enc 2 160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Decay at its top: louder than the breath
+attendu bouge Canopee 0.5 20
+enc 2 -160
+attendre 1500
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 50
+son Decay back at 0
+attendu bouge Canopee -20 -0.5
+
+dire Drones
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Drones
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Decay
+attendu ecran Sustain
+son
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son the first note
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son as it opens
+enc 2 -160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Decay at 0, Sustain at 100%: nothing
+attendu bouge Canopee -1.5 1.5
+enc 3 -160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Sustain at 0
+attendu bouge Canopee -140 -5
+enc 3 160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Sustain back at 100%
+attendu bouge Canopee 5 140
+
+dire Solina
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Solina
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Decay
+attendu ecran Sustain
+son
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son the first note
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son as it opens
+enc 2 -160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Decay at 0, Sustain at 100%: nothing
+attendu bouge Canopee -1.5 1.5
+enc 3 -160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Sustain at 0
+attendu bouge Canopee -140 -5
+enc 3 160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Sustain back at 100%
+attendu bouge Canopee 5 140
+
+dire Speak
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Speak
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Decay
+attendu ecran Sustain
+son
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son as it opens
+enc 2 -160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Decay at 0, Sustain at 100%: nothing
+attendu bouge Canopee -8 8
+enc 3 -160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Sustain at 0
+attendu bouge Canopee -140 -5
+enc 3 160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Sustain back at 100%
+attendu bouge Canopee 5 140
+
+dire Farfisa
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 200
+onglet 1 1
+jusqua 3 Farfisa
+attendre 300
+onglet 3 2
+ecran
+attendu ecran AMP 2/
+onglet 3 1
+ecran
+attendu ecran Sustain
+son
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son as it opens
+enc 3 -160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Sustain at 0
+attendu bouge Canopee -140 -3
+enc 3 160
+attendre 1500
++pad 5 3
+attendre 2000
+-pad 5 3
+attendre 50
+son Sustain back at 100%
+attendu bouge Canopee 3 140

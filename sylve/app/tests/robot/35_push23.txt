@@ -1,0 +1,91 @@
+# A Push 2, then a Push 3, that are not there: no port, no USB. Their messages: ../robot/35_push23/2/midi.txt (3/), the
+# pictures of their display beside it, to be looked at. The gestures go the whole way, from the bytes of the device.
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+
+dire off at first: nothing
+attendu push2 -
+
+dire a Push 2
+push2 2 ../robot/35_push23/2
+reel 20000
+attendu push2 ready
+attendu push2 display: on
+dire the machine in the first place (the row BELOW the display, 20), then its settings (Device)
+push2msg B0 14 7F
+push2msg B0 14 00
+reel 400
+push2msg B0 6E 7F
+push2msg B0 6E 00
+reel 400
+ecran device
+dire a tab, the row ABOVE the display (103)
+push2msg B0 67 7F
+push2msg B0 67 00
+reel 400
+ecran tab
+dire the first encoder: a finger, three steps, let go
+photo avant
+push2msg 90 00 7F
+push2msg B0 47 03
+reel 300
+push2msg 80 00 40
+attendu change avant
+dire Mix is the mixer
+push2msg B0 70 7F
+push2msg B0 70 00
+reel 400
+attendu leds Volume
+ecran mix
+push2msg B0 70 7F
+push2msg B0 70 00
+reel 400
+dire Scale, then Note
+push2msg B0 3A 7F
+push2msg B0 3A 00
+reel 400
+ecran scale
+push2msg B0 32 7F
+push2msg B0 32 00
+dire Play, a pad and its pressure
+push2msg B0 55 7F
+push2msg B0 55 00
+push2msg 90 24 64
+push2msg A0 24 40
+reel 1500
+push2msg 80 24 00
+push2msg B0 55 7F
+push2msg B0 55 00
+reel 300
+dire given back: the lights off, its colours, Live mode
+push2 0
+reel 2500
+attendu push2 -
+
+dire a Push 3
+push2 3 ../robot/35_push23/3
+reel 20000
+attendu push2 Push 3
+attendu push2 ready
+push2msg B0 14 7F
+push2msg B0 14 00
+reel 400
+dire the small knob, pressed: the swing
+push2msg B0 0F 7F
+push2msg B0 0F 00
+push2msg B0 0E 02
+reel 400
+dire Swap is Browse
+push2msg B0 21 7F
+push2msg B0 21 00
+reel 400
+ecran swap
+push2msg B0 21 7F
+push2msg B0 21 00
+reel 300
+push2 0
+reel 2500
+attendu push2 -

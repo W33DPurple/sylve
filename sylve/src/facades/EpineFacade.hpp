@@ -8,8 +8,9 @@
 //   the pads     (top left) the 64 pads as an 8 x 8 grid of discs in the colour
 //                of their family (lit when they ring, a ring when locked, a dot
 //                when empty); a click = the Push's tap (plays it, chooses it).
-//                Beside: the pad chosen (family, place, its eight knobs) and the
-//                lane of its row (16 steps)
+//                Beside: the pad chosen (family, place, its wave and the lines
+//                drawn on it with the mouse, or its eight knobs: EpineDraw.hpp)
+//                and the lane of its row (16 steps)
 //   the bay      (top right) MOD IN 1-4 with their trims, CV OUT 1-2; TRIG IN,
 //                TRIG OUT, OUT L / R
 //   the keys     the 32 patterns (the rack's page shown); GEN in each style of
@@ -20,6 +21,8 @@
 #include "Facade.hpp"
 #include "Look.hpp"
 #include "../core/cernes/EpineGeom.hpp"
+
+#include <osdialog.h>
 
 #include <cmath>
 
@@ -44,6 +47,25 @@ inline NVGcolor famInk(int f, float a = 1.f) {
 	return cernes::rgb(c[f < 0 ? 0 : (f >= epine::F_HOSTED ? epine::F_HOSTED - 1 : f)], a);
 }
 
+/// (lot 16) The pad chosen as the panel knows it: what its lines, movers and effect are, for the words.
+inline epine::Sound shownSound(const pushepine::Surface* s) {
+	epine::Sound x;
+	if (!s)
+		return x;
+	const pushepine::Surface::Shown& f = s->front();
+	std::copy(f.k, f.k + epine::K_COUNT, x.k);
+	std::copy(f.draw, f.draw + epine::DR_COUNT, x.draw);
+	std::copy(f.move, f.move + epine::kMovers, x.move);
+	x.fx = f.fx;
+	x.on = f.fam[f.sel] >= 0;
+	x.fam = static_cast<uint8_t>(x.on ? f.fam[f.sel] : 0);
+	return x;
+}
+
+}  // namespace
+#include "EpineDraw.hpp"
+namespace {
+
 void paintEpinePanel(NVGcontext* vg) {
 	using namespace cernes;
 	const Identity& id = epineId();
@@ -62,6 +84,7 @@ void paintEpinePanel(NVGcontext* vg) {
 struct EpineDisplay : widget::TransparentWidget {
 	facade::FbCache cache{0.f};
 	Epine* module = nullptr;
+	const EpineGraph* graph = nullptr;  // (lot 16) over the eight knobs, unless KNOBS is chosen
 	void step() override {
 		core::PaintSig g;
 		if (module) {
@@ -71,6 +94,7 @@ struct EpineDisplay : widget::TransparentWidget {
 			g.add(s.paintSig());
 		}
 		g.addInt(session::shownPage());
+		g.addBool(graph && graph->knobs);
 		g.addInt(module ? module->genPanelPage : 0);
 		cache.step(this, g.h);
 		widget::TransparentWidget::step();
@@ -129,14 +153,15 @@ struct EpineDisplay : widget::TransparentWidget {
 			std::snprintf(b, sizeof(b), "PAD %d  \xC2\xB7  EMPTY (GEN)", s.sel + 1);
 		else
 			std::snprintf(b, sizeof(b), "%s  \xC2\xB7  ROW %d  PAD %d%s", kFamNames[f], rowOf(s.sel) + 1, colOf(s.sel) + 1, s.lock[s.sel] ? "  \xC2\xB7  LOCK" : "");
-		textCut(vg, x, y0 + 14.f, b, kFontLabel, f < 0 ? dim() : famInk(f), EG::kInfoW, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		textCut(vg, x, y0 + 14.f, b, kFontLabel, f < 0 ? dim() : famInk(f), EG::kInfoW - 156.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		// Its eight knobs: two rows of four, a bar each.
 		const float colW = EG::kInfoW / 4.f;
-		for (int k = 0; k < 8; k++) {
+		for (int k = 0; graph && graph->knobs && k < 8; k++) {
 			float kx = x + (k % 4) * colW, ky = y0 + 34.f + (k / 4) * 26.f;
 			char v[16];
 			knobText(k, s.k[k], v, sizeof(v));
-			std::snprintf(b, sizeof(b), "%s %s", knob(k).shortName, v);
+			const char* own = f >= 0 ? hostKnobName(f, k) : nullptr;  // (lot 16) as the Push names it
+			std::snprintf(b, sizeof(b), "%s %s", own ? own : knob(k).shortName, v);
 			textCut(vg, kx, ky, b, kFontMin, dim(), colW - 6.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 			const KnobDef& d = knob(k);
 			float u = (s.k[k] - d.min) / (d.max - d.min);
@@ -265,16 +290,16 @@ inline facade::EditorConfig epineEditor(Epine* module) {
 		if (!s)
 			return pushepine::editorBuild(t);
 		const pushepine::Surface::Shown& f = s->front();
-		pushepine::editorBuild(t, f.sel, f.fam[f.sel]);
+		pushepine::editorBuild(t, f.sel, f.fam[f.sel], f.fx, f.life.line);
 	};
 	c.key = [s]() -> uint32_t {  // (corr3) the pad chosen, its family: the names and the targets of its knobs
 		if (!s)
 			return 1u;
 		const pushepine::Surface::Shown& f = s->front();
-		return 2u + static_cast<uint32_t>(f.sel) * 256u + static_cast<uint32_t>(f.fam[f.sel] + 1);
+		return 2u + static_cast<uint32_t>(f.sel) * 256u + static_cast<uint32_t>(f.fam[f.sel] + 1) + static_cast<uint32_t>(f.fx * epine::DR_COUNT + f.life.line) * 65536u;  // (lot 16) its effect, the line drawn
 	};
 	c.familyList = [](const core::EditCell& cell) { return cell.t.ref == pushepine::kEditFamily ? epine::kFamTable.list() : core::families::List(); };  // (familles)
-	c.format = [](const core::EditCell& cell, float v, char* out, size_t size) {
+	c.format = [s](const core::EditCell& cell, float v, char* out, size_t size) {
 		int id = cell.t.ref;
 		int n = static_cast<int>(std::lround(v));
 		if (id == pushepine::kEditChain + pushepine::CH_NEXT) {
@@ -294,7 +319,15 @@ inline facade::EditorConfig epineEditor(Epine* module) {
 		else if (id == pushepine::kEditStyle)
 			std::snprintf(out, size, "%s", epine::kGenNames[n < 0 ? 0 : (n >= epine::GS_COUNT ? epine::GS_COUNT - 1 : n)]);
 		else if (id >= pushepine::kEditPad && id < pushepine::kEditPad + epine::K_COUNT)
-			epine::knobText(id - pushepine::kEditPad, v, out, size);
+			epine::padKnobText(shownSound(s), id - pushepine::kEditPad, v, out, size);
+		else if (id >= pushepine::kEditLife && id < pushepine::kEditLife + epine::LF_COUNT)  // (lot 16)
+			epine::lifeText(shownSound(s), s ? s->front().life : epine::LifeCursor(), id - pushepine::kEditLife, n, out, size);
+		else if (id >= pushepine::kEditFile && id < pushepine::kEditFile + pushepine::FC_COUNT) {
+			if (s)
+				s->fileText(id - pushepine::kEditFile, out, size);
+			else
+				std::snprintf(out, size, "--");
+		}
 		else if (id >= pushepine::kEditLayer && id < pushepine::kEditLayer + pushepine::LC_COUNT)  // (corr3) all as on the Push
 			pushepine::layerValueText(id - pushepine::kEditLayer, v, out, size);
 		else if (id >= pushepine::kEditBurst && id < pushepine::kEditBurst + pushepine::BU_COUNT)
@@ -325,8 +358,13 @@ const facade::Help kEpineHelp = {
 		"Note: the 64 pads are 64 sounds, a row a family (its colour), the pitch climbing from left to right. Tap = play (the velocity: "
 		"louder and brighter); the pressure opens the sound (PRESS in SORTIE: pitch, tone, rate). Shift + tap = lock the pad (GEN, "
 		"MUTATE and DICE pass it by); Delete + tap = empty it; Duplicate + tap + tap = copy the first onto the second.",
-		"Encoders: PITCH SWEEP LENGTH SPACE DRIVE TONE SPREAD LEVEL of the pad tapped (Shift = fine). Device > SOUND 2/4: FAMILY SHAPE "
-		"RATE CURVE RESO FM NOISE CRUSH; SOUND 3/4: PAN, LOCK, MODEL, BURST (one strike = 1 to 16 hits: GAP, CLIMB, ACCEL); SOUND 4/4 LAYER B: B FAMILY (OFF below the first) MIX DELAY TRANS, B LENGTH TONE SWEEP DRIVE. Touch strip: ENERGY (below the middle the sequence thins out, above it "
+		"Beside the pads: the wave and the note of the pad chosen. PITCH, TONE, LEVEL = a line drawn along the sound: drag a point, "
+		"drag the line to bend it, double-click = a point more or less, right button = shapes, how long, how far. KNOBS = its eight knobs. "
+		"On the Push: AMP 2/2 DRAWN.",
+		"Files: drop WAV, AIFF, MP3 or FLAC on the pads (several, or a folder: a pad each), or SOURCE 5/5 FILE on the Push: Folder, File, Start, Slices, "
+		"Reverse, Stretch (the time apart from the pitch), Formant, Chop (its hits over the row).",
+		"Encoders: PITCH SWEEP LENGTH SPACE DRIVE TONE SPREAD LEVEL of the pad tapped (Shift = fine). Device > SOURCE 2/5: FAMILY SHAPE "
+		"RATE CURVE RESO FM NOISE CRUSH, under the names they have in the family; SOURCE 3/5: PAN, LOCK, MODEL, BURST (one strike = 1 to 16 hits: GAP, CLIMB, ACCEL); SOURCE 4/5 LAYER B: B FAMILY (OFF below the first) MIX DELAY TRANS, B LENGTH TONE SWEEP DRIVE. Touch strip: ENERGY (below the middle the sequence thins out, above it "
 		"the space grows).",
 		"Clip = the sequence: a row of pads is the lane of that row of sounds, eight steps (Left / Right: 1-8 / 9-16). Tap an empty "
 		"step = the pad of that row last played; tap a full step = cleared; a step held + encoder 1 = which pad, encoder 2 = how hard. "
@@ -334,7 +372,9 @@ const facade::Help kEpineHelp = {
 		"New = MUTATE (a pad held: only that pad); a pad held + Shift + New = DICE it; New held + a pad of row 1 = GEN in a style "
 		"(PSY FOREST DARKPSY PSYCHILL DUB TEKNO FULL-ON GOA; Right = HI-TECH AMBIENT DOWNTMPO INDUS); Shift + New = GEN again; "
 		"Delete + New = back. MACHINE: STYLE, TARGET (SOUNDS, SEQ, ALL), MUTATE amount.",
-		"FX 1/2 SPACE: the machine's reverb and echo on the tempo (each pad sends its SPACE); FX 2/2: Core's buses. + GLOBAL: eight "
+		"FX 1/3 SPACE: the machine's reverb and echo on the tempo (each pad sends its SPACE), Space = ORIG, ROOM, PLATE, HALL, CAVE or BLOOM; FX 2/3: Core's "
+		"buses; FX 3/3: an effect of the pad's own (DISPERSE COMB FLANGE PHASER SHIFT RING FOLD STUTTER ECHO ROOM VOWEL). MOD 4/5 and 5/5: two movers a pad. "
+		"SEQ 2/3 GEN: LIFE = how many pads get lines, movers and effects; SERIES = the sounds of a row are one sound's answers (ROWS), or the whole kit is of one matter (KIT). + GLOBAL: eight "
 		"offsets on every pad at once (what MOD routes and LIVE move best).",
 		"Scene buttons: the 32 patterns (A1-D8), each with its 64 sounds, its sequence and its controls. Tap: on the next bar; Shift + "
 		"tap: now; hold: store; Delete + tap: clear; Duplicate + tap: copy; hold one + tap another: chain. AUTO STORE (SEQ).",
@@ -371,6 +411,11 @@ struct EpineWidget : ModuleWidget {
 		display->module = module;
 		display->box.size = box.size;
 		addChild(display);
+		EpineGraph* graph = new EpineGraph;  // (lot 16) the wave, the note, the lines drawn
+		graph->m = module;
+		graph->box = math::Rect(Vec(EG::kInfoX, EG::kPadsY + 8.f), Vec(EG::kInfoW, 74.f));
+		display->graph = graph;
+		addChild(graph);
 		look::addTag(this, module, Vec(EG::kW - cernes::kMargin - 220.f, 10.f), 220.f);
 		// The pads: a click = the Push's tap.
 		for (int row = 0; row < epine::kRows; row++)
@@ -458,8 +503,38 @@ struct EpineWidget : ModuleWidget {
 		look::Scope scope(chrome());
 		look::makeRoom(this, roomMade);
 		ModuleWidget::step();
-		if (m)
+		if (m) {
 			m->serviceUser();
+			m->serviceFiles();  // (lot 16)
+			const std::string told = m->surface_->files.told();
+			if (!told.empty()) {
+				WARN("PushRack EPINE: %s", told.c_str());
+#ifdef PUSHRACK_APP
+				if (facade::AppLinks::get().say)
+					facade::AppLinks::get().say(("EPINE: " + told).c_str());
+#endif
+			}
+		}
+	}
+	/// (lot 16) Sounds dropped: on the pad under the mouse, else on the pad chosen; the next ones after it.
+	void onPathDrop(const PathDropEvent& e) override {
+		if (!m)
+			return;
+		int pad = m->surface_->front().sel;
+		const int col = static_cast<int>(std::floor((e.pos.x - EG::kGridX) / EG::kCell)), row = epine::kRows - 1 - static_cast<int>(std::floor((e.pos.y - EG::kGridY) / EG::kCell));
+		if (col >= 0 && col < epine::kCols && row >= 0 && row < epine::kRows)
+			pad = epine::padOf(row, col);
+		m->padFiles(e.paths, pad);
+		e.consume(this);
+	}
+	static void openFile(Epine* mod) {
+		osdialog_filters* filters = osdialog_filters_parse("Audio:wav,aif,aiff,aifc,mp3,flac,ogg,m4a");
+		char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
+		osdialog_filters_free(filters);
+		if (path) {
+			mod->padFiles({path}, mod->surface_->front().sel);
+			std::free(path);
+		}
 	}
 
 	void appendContextMenu(ui::Menu* menu) override {
@@ -470,6 +545,12 @@ struct EpineWidget : ModuleWidget {
 		facade::addLiveMenu(menu, &mod->surface_->liveSet, &pushepine::modTable(), mod);
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [mod]() { return mod->surface_->editor.follow.load(); },
 		                                  [mod](bool v) { mod->surface_->editor.follow.store(v); }));
+		// (lot 16)
+		menu->addChild(createMenuItem("Load a sound file on the pad chosen...", "or drop files on the pads", [mod]() { openFile(mod); }));
+		if (mod->surface_->filePlace(mod->surface_->kit.pad[mod->surface_->front().sel]) >= 0) {
+			menu->addChild(createMenuItem("Chop it over its row, a hit a pad", "", [mod]() { mod->surface_->editor.act(pushepine::PA_CHOP); }));
+			menu->addChild(createMenuItem("Chop it over its row and the ones above", "", [mod]() { mod->surface_->editor.act(pushepine::PA_CHOPALL); }));
+		}
 		menu->addChild(createSubmenuItem("GEN in a style", "", [mod](ui::Menu* sub) {
 			for (int g = 0; g < epine::GS_COUNT; g++)
 				sub->addChild(createMenuItem(epine::kGenNames[g], "", [mod, g]() { mod->askAction.store(pushepine::PA_GEN + g, std::memory_order_release); }));

@@ -485,6 +485,7 @@ void InstrumentPanel::drawLayer(const DrawArgs& args, int layer) {
 // ---------------------------------------------------------------------------
 void InstrumentPanel::appendContextMenu(Menu* menu) {
 	menu->addChild(new MenuSeparator);
+#ifndef PUSHRACK_APP  // the application: the same words on the panel, below, not in a menu
 	menu->addChild(createSubmenuItem("How to play", "", [this](Menu* sub) {
 		// (2026-11-19, fix5 panneaux) in lines: a MenuLabel never wraps
 		auto wrapped = [sub](const char* t) {
@@ -499,6 +500,7 @@ void InstrumentPanel::appendContextMenu(Menu* menu) {
 		sub->addChild(new MenuSeparator);
 		wrapped(spec.patchHint);
 	}));
+#endif
 	menu->addChild(createBoolPtrMenuItem("Show help on the panel", "", &showHelp));
 	if (inst && spec.voiced) {
 		Instrument* m = inst;

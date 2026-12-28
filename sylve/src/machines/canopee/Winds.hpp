@@ -75,6 +75,7 @@
 //
 // Nothing is allocated after construction; every state is guarded.
 #include "Waveguide.hpp"
+#include "AddedEnv.hpp"  // (lot 19)
 
 namespace winds {
 
@@ -188,6 +189,9 @@ struct Voice {
 	float orn = 0.f;      // (lot 0312) the ornament's pitch offset now (semitones)
 	float kan = 0.f;      // seconds the bansuri's grace note still holds
 	float burst = 0.f;    // the shakuhachi's muraiki at the attack (0..1)
+	float push = 0.f;     // (lot 19) DECAY: what is left of the louder start (1..0)
+	bool pushUp = false;  // a tongued note: it comes back in 4 ms
+	int pushWait = 0;     // samples before it falls (the ATTACK goes first)
 	void clear() {
 		bore.clear();
 		aux.clear();
@@ -208,6 +212,11 @@ struct Engine {
 	int block = 0;
 	float keptAt = -1.f, keptRel = -1.f, keptSr = 0.f, keptA = 0.f, keptR = 0.f, keptDip = 0.f, keptBurst = 0.f;  // (corr3) the exp() of process(), made again when a setting moves
 	float bendSemis = 0.f, stripAmount = 0.f, wheel = 1.f;
+	/// (lot 19) DECAY (0..1, set by the host): each breath starts louder than BREATH holds it and
+	/// falls to it in that time; 0 = none, the note of before. A slur is the same breath. No louder
+	/// start at full BREATH, the more under it.
+	float decay = 0.f;
+	float keptDecay = -1.f, pushFall = 0.f, pushLift = 0.f;
 
 	Engine() {
 		for (int p = 0; p < P_COUNT; p++)
@@ -268,6 +277,10 @@ struct Engine {
 		ornament(vo);
 		vo.active = true;
 		vo.t = 0.f;
+		if (fresh)  // (lot 19)
+			vo.push = decay > 0.f ? 1.f : 0.f;
+		vo.pushUp = !fresh && decay > 0.f;
+		vo.pushWait = static_cast<int>(2.f * (0.006f + 0.5f * v[P_ATTACK] * v[P_ATTACK]) * sr);
 		vo.quiet = 0;
 		vo.level = 0.f;
 	}
@@ -455,8 +468,10 @@ struct Engine {
 		const ModelInfo& mi = kModels[m];
 		float att = 0.006f + 0.5f * v[P_ATTACK] * v[P_ATTACK];
 		float rel = 0.02f + 1.2f * v[P_RELEASE] * v[P_RELEASE];
-		if (att != keptAt || rel != keptRel || sr != keptSr) {
-			keptAt = att, keptRel = rel, keptSr = sr;
+		if (att != keptAt || rel != keptRel || sr != keptSr || decay != keptDecay) {
+			keptAt = att, keptRel = rel, keptSr = sr, keptDecay = decay;
+			pushFall = 1.f - std::exp(-3.f / (ownpoly::addedFall(decay) * sr));  // (lot 19)
+			pushLift = 1.f / (0.004f * sr);
 			keptA = std::exp(-1.f / (att * sr));
 			keptR = std::exp(-1.f / (rel * sr));
 			keptDip = std::exp(-1.f / (0.018f * sr));
@@ -606,8 +621,27 @@ struct Engine {
 				vo.active = false;
 				continue;
 			}
-			sumL += y * (1.f - pan);
-			sumR += y * (1.f + pan);
+			float heard = y;
+			if (vo.push > 0.f || vo.pushUp) {  // (lot 19) DECAY
+				if (vo.pushUp) {
+					vo.push += pushLift;
+					if (vo.push >= 1.f) {
+						vo.push = 1.f;
+						vo.pushUp = false;
+					}
+				}
+				else if (vo.pushWait > 0)
+					vo.pushWait--;
+				else {
+					vo.push -= pushFall * vo.push;
+					if (vo.push < 1e-4f)
+						vo.push = 0.f;
+				}
+				const float most = breath > 0.64f ? 1.f / (breath * breath) : 2.44f;  // +7.7 dB at the most
+				heard *= 1.f + (most - 1.f) * vo.push;
+			}
+			sumL += heard * (1.f - pan);
+			sumR += heard * (1.f + pan);
 			float a = std::fabs(y);
 			vo.level += 0.01f * (a - vo.level);
 			if (!vo.gate && vo.env < 1e-3f && vo.level < 2e-5f) {

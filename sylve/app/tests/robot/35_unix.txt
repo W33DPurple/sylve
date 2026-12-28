@@ -1,0 +1,33 @@
+# After 14_accueil, on Linux and macOS (app/outils/github/build.yml): the window photographed, a song written to a file.
+# @ is the folder of the results.
+dire photos of the window
+page 0
+capture @/1_window.png
+choisir Foret
+attendre 1000
+capture @/2_foret.png
+choisir Confluence
+attendre 1000
+capture @/3_confluence.png
+choisir Luciole
+attendre 2000
+capture @/4_luciole.png
+
+dire a song written to a file
+neuve
+accueil 0
+bulle 0
+depart
+accueil 0
+bulle 0
+lecture 0
+bpm 120
+attendre 500
+lecture 1
+mesures 10
+lecture 0
+attendre 3000
+son
+capture @/5_song.png
+export @/song 3 6 prise
+attendu export 8 45 1 -40
