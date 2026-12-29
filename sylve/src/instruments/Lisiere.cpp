@@ -12,12 +12,14 @@
 // read is handed over whole (incoming_), taken at the next block.
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
+#include "../core/SeedSeen.hpp"
 #include "../core/Sidechain.hpp"  // (corrlis) DUCK
 #include "../facades/LiveMenu.hpp"
 #include "../facades/ModMenu.hpp"
 #include "../machines/atelier/SeqClip.hpp"  // (corrjeu, M10)
 #include "../machines/atelier/SoundJson.hpp"
 #include "../machines/lisiere/PushLisiere.hpp"
+#include "../machines/lisiere/LisierePattern.hpp"
 
 #include <chrono>
 #include <memory>
@@ -30,6 +32,7 @@ std::string sampleDocumentsFolder();  // SampleFolders.cpp: Windows' Documents
 }
 
 struct Lisiere : Instrument {
+	core::DuckReport duckReport_;  // (lot22) "+M" in Core
 	enum ParamId { LEVEL_PARAM, ENUMS(PLAY_PARAM, lisiere::PK_COUNT), ENUMS(MODAMT_PARAM, core::kModIns), NUM_PARAMS };
 	enum InputId { ENUMS(MOD_INPUT, core::kModIns), ENUMS(VOCT_INPUT, lisiere::kTracks), ENUMS(GATE_INPUT, lisiere::kTracks), NUM_INPUTS };
 	enum OutputId { OUT_L_OUTPUT, OUT_R_OUTPUT, ENUMS(TRACK_OUTPUT, 2 * lisiere::kTracks), ENUMS(CVOUT_OUTPUT, core::kCvOuts), NUM_OUTPUTS };
@@ -85,8 +88,10 @@ struct Lisiere : Instrument {
 		surface_ = std::make_unique<pushlisiere::Surface>();
 		surface_->m = m_.get();
 		surface_->dice = rack::random::u32() | 1u;
+		surface_->drawLaw = atelier::kDrawLawLast;  // (1.6) a new LISIERE: the draws of now, written in the patch
 		worker_ = std::thread([this]() { work(); });
 	}
+	core::SeedSeen rackSeen_;  // (1.6) a seed of before given back on Session: the draws it gave then
 	~Lisiere() override {
 		quit_.store(true);
 		if (worker_.joinable())
@@ -110,8 +115,23 @@ struct Lisiere : Instrument {
 			for (lisiere::Deck& d : m_->tr[t].deck)
 				f(*d.a.shelf);
 	}
+	/// (1.7) SEND of ATELIER: its four tracks, its first empty one.
+	int sendPlaces() const override { return lisiere::kTracks + 1; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		if (i >= lisiere::kTracks) {
+			p.set(core::kSendEmpty, onde::SEND_LISIERE, core::SW_WHOLE, "FIRST EMPTY", 0, "NEW");
+			return;
+		}
+		p.set(i, onde::SEND_LISIERE, core::SW_WHOLE, "TRACK", i + 1, "T");
+		const lisiere::Slot& s = m_->scenes[math::clamp(m_->cur, 0, lisiere::kScenes - 1)].s[i];
+		char name[sizeof(s.name)];
+		std::memcpy(name, s.name, sizeof(name));
+		name[sizeof(name) - 1] = 0;
+		p.holds(s.full ? name : "");
+	}
 	void onAdd(const AddEvent& e) override {
 		Instrument::onAdd(e);
+		m_->sendId.store(id);
 		const std::string doc = foret::sampleDocumentsFolder(), fac = asset::plugin(pluginInstance, "res/wavetables"), store = getPatchStorageDirectory();
 		shelves([&](neurotable::Shelf& s) {
 			s.setDocuments(doc);
@@ -137,6 +157,10 @@ struct Lisiere : Instrument {
 
 	// --- Instrument -----------------------------------------------------------------------------
 	const char* pushName() const override { return "Lisiere"; }
+	// (souris) The notes of CHANT, of CHORDS beside it, of a machine it follows: on the track shown, or
+	// the one chosen (Surface::linkNotes).
+	int linkVoices() const override { return core::kLinkVoices; }
+	const char* linkTag() const override { return "LISI"; }
 	PushColor pushColor() const override { return PushColor::Lime; }
 	ButtonColor slotColor() const override { return ButtonColor::Green; }
 	const char* rateAbsent() const override { return "each track has its own RATE (SEQ)"; }
@@ -184,8 +208,10 @@ struct Lisiere : Instrument {
 		if (dst == m_->cur || dst < 0 || dst >= lisiere::kScenes)
 			return;
 		context();
+		surface_->seedOfBefore = rackSeen_.back(seed, id);  // (1.6) a seed of before given back
 		if (!surface_->gen(0xF, dst, rackWhat(), style, seed, ctx_))
 			rackIdle();
+		surface_->seedOfBefore = false;
 	}
 	void selectPattern(int pattern) override {  // as its own scene button: on the bar
 		if (pattern < 0 || pattern >= lisiere::kScenes)
@@ -213,8 +239,10 @@ struct Lisiere : Instrument {
 		(void) amount;
 		(void) label;
 		context();
+		surface_->seedOfBefore = rackSeen_.back(seed, id);  // (1.6)
 		if (!surface_->gen(0xF, m_->cur, rackWhat(), style, seed ? seed : surface_->nextSeed(), ctx_))
 			rackIdle();
+		surface_->seedOfBefore = false;
 	}
 	void rackMutate(uint32_t seed, int kind, float amount, const char* label) override {
 		(void) kind;
@@ -237,6 +265,12 @@ struct Lisiere : Instrument {
 	// --- what the rack asks while it plays ------------------------------------------------------
 	void onTransportReset() override { surface_->transportReset(); }
 	void onPanic() override { m_->play.cutAsk.fetch_or(0xF, std::memory_order_acq_rel); }
+	void onHush() override {  // (lot36) as Shift + Delete, the HOLD of the four tracks off, their tails cut
+		for (int t = 0; t < lisiere::kTracks; t++)
+			surface_->setHold(t, false);
+		surface_->allKeysOff();
+		onPanic();
+	}
 	void onTransition(int kind, float progress) override { m_->play.transition(kind, progress); }
 	void onRackEnergy(float offset) override { m_->play.energy = offset; }
 	void onRackFill(bool on) override { m_->play.rackFill = on; }
@@ -405,6 +439,8 @@ struct Lisiere : Instrument {
 	void stepsAbort() override { surface_->dupStep = -1; }
 #ifdef PUSHRACK_APP
 	int appPlaying() const override { return m_->seq[surface_->track].readStep(); }
+	bool appSeqOff() const override { return m_->play.halted; }  // (lot36)
+	void appSeqOn() override { patterns.ask(m_->cur, running()); }
 	appcore::NoteGrid appNotes() const override { return {48 + 12 * surface_->octave[surface_->track], push::kPadRows, pushlisiere::kRowDegrees}; }
 	int appTracks() const override { return pushlisiere::kTracks; }
 	int appTrack() const override { return surface_->track; }
@@ -438,6 +474,14 @@ struct Lisiere : Instrument {
 			surface_->heldStep = surface_->dupStep = -1;
 		return true;
 	}
+	// (souris) Copy, Paste, Double, Clear pattern, or the track alone (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN | core::PC_TRACK; }
+	int patternTrack() const override { return surface_->track; }
+	void patternTrackName(int t, char* out, size_t size) const override { std::snprintf(out, size, "track %d", t + 1); }
+	int patternCopied(bool track) const override {
+		return track ? core::patternBoard<pushlisiere::TrackWhole>().steps() : core::patternBoard<pushlisiere::PatternWhole>().steps();
+	}
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override { return pushlisiere::patternDo(*surface_, a, said, size); }
 	bool playDirHas() const override { return true; }  // (corrjeu, M9) DIRECTION
 	bool soundInitHas() const override { return true; }  // INIT: Delete + Browse
 	void soundInit() override { surface_->initTrack(surface_->track); }
@@ -475,7 +519,15 @@ struct Lisiere : Instrument {
 			bankIn_.setName(name);
 		return true;  // LISIERE's own Undo
 	}
-	void userApply() override { surface_->soundIn(surface_->track, bankIn_, "Browse", ""); }
+	std::atomic<int> loadTo_{-1};  // (app) its page asked file n >> 2 of the bank for track n & 3, whatever the track is by then
+	void userApply() override {
+		int to = loadTo_.load(std::memory_order_acquire), t = surface_->track;
+		if (to >= 0 && to >> 2 == userIncoming_) {
+			t = to & 3;
+			loadTo_.compare_exchange_strong(to, -1);  // another asked meanwhile stays
+		}
+		surface_->soundIn(t, bankIn_, "Browse", "");
+	}
 
 	void onFocusChanged(bool f) override {
 		if (!f) {
@@ -556,6 +608,9 @@ struct Lisiere : Instrument {
 		if (--editorCountdown_ <= 0) {
 			editorCountdown_ = static_cast<int>(args.sampleRate / 30.f);
 			surface_->publishEditor();
+#ifdef PUSHRACK_APP
+			surface_->publishSteps(root());
+#endif
 		}
 		pushlisiere::Surface& s = *surface_;
 		s.mod.lfoNow = s.routeLfo.advance(args.sampleTime, m_->bpm);
@@ -570,12 +625,19 @@ struct Lisiere : Instrument {
 				ow[o] = outputs[CVOUT_OUTPUT + o].isConnected();
 			s.mod.setJacks(mv, w, ow);
 		}
-		bounceSync();
+		core::NoteFrame given;
+		const bool driven = takeNotes(args, inputs[GATE_INPUT + s.receiver()].isConnected(), false, given);
+		bounceSync();  // (a note that comes thaws: it plays on the machine)
+		s.linkNotes(driven, given, ctx_);
 		float out[lisiere::kTracks][2] = {};
 		float l = 0.f, r = 0.f;
 		if (!frozen_) {
 			m_->duckIn = m_->ducks() ? core::SidechainBus::get().read(args.frame) : 0.f;  // (corrlis)
 			m_->process(out);
+			float dip = 0.f;
+			for (int t = 0; t < lisiere::kTracks; t++)
+				dip = std::max(dip, m_->tr[t].duckDose > 0.f ? m_->tr[t].duck.taken() : 0.f);
+			duckReport_(id, args.frame, dip);
 			l = m_->roomL;
 			r = m_->roomR;
 		}
@@ -653,6 +715,8 @@ struct Lisiere : Instrument {
 			s.target = incoming_.target;
 			s.style = incoming_.style;
 			s.mutAmt = incoming_.mutAmt;
+			s.drawLaw = incoming_.drawLaw;
+			std::memcpy(s.handLen, incoming_.handLen, sizeof(s.handLen));
 			s.sendTo = incoming_.sendTo;
 			s.zones = incoming_.zones;
 			std::copy(incoming_.octave, incoming_.octave + lisiere::kTracks, s.octave);
@@ -662,6 +726,8 @@ struct Lisiere : Instrument {
 		s.target = surface_->target;
 		s.style = surface_->style;
 		s.mutAmt = surface_->mutAmt;
+		s.drawLaw = surface_->drawLaw;
+		std::memcpy(s.handLen, surface_->handLen, sizeof(s.handLen));
 		s.sendTo = surface_->sendTo;
 		s.zones = surface_->zones;
 		std::copy(surface_->octave, surface_->octave + lisiere::kTracks, s.octave);
@@ -691,6 +757,18 @@ struct Lisiere : Instrument {
 		json_object_set_new(rootJ, "newDoes", json_integer(s.target));
 		json_object_set_new(rootJ, "style", json_integer(s.style));
 		json_object_set_new(rootJ, "mutAmt", json_real(s.mutAmt));
+		if (s.drawLaw > atelier::kDrawLaw1)  // (1.6) absent: law 1
+			json_object_set_new(rootJ, "drawLaw", json_integer(s.drawLaw));
+		uint32_t own[lisiere::kTracks] = {}, some = 0;  // the lines whose length was chosen by hand, a bit a scene
+		for (int t = 0; t < lisiere::kTracks; t++)
+			for (int i = 0; i < lisiere::kScenes; i++)
+				some |= own[t] |= s.handLen[t][i] == s.pat[t * lisiere::kScenes + i].len ? 1u << i : 0u;
+		if (some) {
+			json_t* o = json_array();
+			for (uint32_t x : own)
+				json_array_append_new(o, json_integer(x));
+			json_object_set_new(rootJ, "ownLen", o);
+		}
 		json_t* list = json_array();
 		for (int i = 0; i < lisiere::kScenes; i++) {
 			const lisiere::Scene& sc = s.sc[i];
@@ -741,6 +819,8 @@ struct Lisiere : Instrument {
 			json_array_append_new(keys, k);
 		}
 		json_object_set_new(rootJ, "keys", keys);
+		if (s.play.recv)  // absent: the track shown
+			json_object_set_new(rootJ, "notesIn", json_integer(s.play.recv));
 		{
 			core::SceneChain<lisiere::kScenes> ch;
 			for (int i = 0; i < lisiere::kScenes; i++)
@@ -808,6 +888,12 @@ struct Lisiere : Instrument {
 			for (int i = 0; i < lisiere::kScenes; i++)
 				s.pat[t * lisiere::kScenes + i] = q->pat[i];
 		}
+		s.drawLaw = geti(rootJ, "drawLaw", atelier::kDrawLaw1, atelier::kDrawLaw1, atelier::kDrawLawLast);  // (1.6)
+		for (int t = 0; t < lisiere::kTracks; t++) {
+			const json_int_t own = json_integer_value(json_array_get(json_object_get(rootJ, "ownLen"), t));
+			for (int i = 0; i < lisiere::kScenes; i++)
+				s.handLen[t][i] = own >> i & 1 ? static_cast<uint8_t>(s.pat[t * lisiere::kScenes + i].len) : 0;
+		}
 		s.play = lisiere::PlaySet();
 		json_t* keys = json_object_get(rootJ, "keys");
 		for (int t = 0; t < lisiere::kTracks; t++) {
@@ -815,6 +901,7 @@ struct Lisiere : Instrument {
 			s.play.arp[t].read(json_string_value(json_object_get(k, "arp")));
 			s.play.chord[t] = static_cast<uint8_t>(geti(k, "chord", 0, 0, lisiere::kChords - 1));
 		}
+		s.play.recv = static_cast<uint8_t>(geti(rootJ, "notesIn", 0, 0, lisiere::kTracks));
 		{
 			core::SceneChain<lisiere::kScenes> ch;
 			ch.fromText(json_string_value(json_object_get(rootJ, "sceneChain")), core::kChainBarsMax);
@@ -896,6 +983,8 @@ struct Lisiere : Instrument {
 		s.target = pushlisiere::T_NOTES;
 		s.style = onde::ST_PSY;
 		s.mutAmt = 0.3f;
+		s.drawLaw = atelier::kDrawLawLast;  // (1.6) Initialize = a new LISIERE
+		std::memset(s.handLen, 0, sizeof(s.handLen));
 		s.eco = false;
 		s.play = lisiere::PlaySet();
 		s.sendTo = 0;

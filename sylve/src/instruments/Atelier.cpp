@@ -14,13 +14,16 @@
 // never the audio thread's: nothing on the audio thread waits or allocates.
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
+#include "../core/SeedSeen.hpp"
 #include "../core/Sidechain.hpp"  // (corrlis) DUCK
 #include "../core/MasterInsert.hpp"  // (1.4) BLEND: TAKE
 #include "../machines/confluence/Library.hpp"  // (1.4) BLEND: any file it can read
+#include "../machines/luciole/Pictures.hpp"  // (1.6) IMAGE: the PNG and the JPG
 #include "../facades/LiveMenu.hpp"
 #include "../facades/ModMenu.hpp"
 #include "../machines/atelier/SeqClip.hpp"  // (corrjeu, M10)
 #include "../machines/atelier/PushAtelier.hpp"
+#include "../machines/atelier/AtelierPattern.hpp"
 #include "../machines/atelier/SoundBus.hpp"   // (lisiere) whole sounds to and from LISIERE
 #include "../machines/atelier/SoundJson.hpp"  // (lisiere) moved out of here
 
@@ -36,6 +39,7 @@ std::string sampleDocumentsFolder();  // SampleFolders.cpp: Windows' Documents (
 }
 
 struct Atelier : Instrument {
+	core::DuckReport duckReport_;  // (lot22) "+M" in Core
 	enum ParamId { LEVEL_PARAM, ENUMS(MODAMT_PARAM, core::kModIns), NUM_PARAMS };
 	enum InputId { ENUMS(MOD_INPUT, core::kModIns), NUM_INPUTS };
 	enum OutputId { OUT_L_OUTPUT, OUT_R_OUTPUT, ENUMS(CVOUT_OUTPUT, core::kCvOuts), NUM_OUTPUTS };
@@ -59,6 +63,7 @@ struct Atelier : Instrument {
 	float syncedAmt_[core::kModIns] = {};  // the MOD trims as last read (the panel <-> the surface)
 	int editorCountdown_ = 0;
 	uint32_t noteSeen_ = 0;
+	core::SeedSeen rackSeen_;  // (1.6) a seed of before given back on Session: the draws it gave then
 
 	Atelier() {
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
@@ -74,6 +79,7 @@ struct Atelier : Instrument {
 		at_ = std::make_unique<atelier::Atelier>();
 		surface_ = std::make_unique<pushatelier::Surface>();
 		surface_->at = at_.get();
+		surface_->drawLaw = atelier::kDrawLawLast;  // (1.6) a new ATELIER: the draws of now, written in the patch
 		for (int i = 0; i < core::kModIns; i++)
 			surface_->mod.a.amount[i] = syncedAmt_[i] = core::kModAmountDefault;
 		surface_->dice = rack::random::u32() | 1u;
@@ -91,6 +97,13 @@ struct Atelier : Instrument {
 			const size_t n = std::min(static_cast<size_t>(t.frames), static_cast<size_t>(atelier::Blender::kMostSeconds * rate));
 			out.l.resize(n), out.r.resize(n);
 			for (size_t i = 0; i < n; i++) out.l[i] = t.pcm[2 * i] * t.scale, out.r[i] = t.pcm[2 * i + 1] * t.scale;
+			return true;
+		};
+		at_->image.read = [](const std::string& path, atelier::Imager::Raw& out, std::string& why) {  // (1.6)
+			static const std::atomic<bool> never{false};
+			const std::shared_ptr<luciole::Picture> p = luciole::pictures::read(path, 512, never, why);
+			if (!p) return false;
+			out.w = p->w, out.h = p->h, out.rgba = p->rgba;
 			return true;
 		};
 		at_->setSampleRate(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
@@ -120,11 +133,11 @@ struct Atelier : Instrument {
 				std::lock_guard<std::mutex> lock(at_->bench);
 				if (!firstGen_.exchange(false))
 					continue;
-				at_->gen(at_->style, at_->family, at_->seed);
+				at_->gen(at_->style, at_->family, at_->seed, 0.f, atelier::GenSet(), atelier::kDrawLawLast);
 				at_->histN = 0;  // the sound it starts with: no gesture of the player
 				at_->undo.clear();
 			}
-			if (atelier::SoundBus::get().read(atelier::SoundBus::TO_ATELIER, backSeen_, back_)) {  // (lisiere) RETURN
+			if (atelier::SoundBus::get().take(atelier::SoundBus::TO_ATELIER, backSeen_, id, back_)) {  // (lisiere) RETURN; (1.7) another ATELIER's SEND
 				std::lock_guard<std::mutex> lock(at_->bench);
 				atelier::takeParcel(*at_, back_);
 			}
@@ -132,6 +145,7 @@ struct Atelier : Instrument {
 			servedChanges_.notify_all();
 			std::this_thread::sleep_for(std::chrono::milliseconds(2));
 		}
+		at_->dropSends();  // (1.7)
 		while (at_->rendering)  // the machine leaves: the file asked for is finished
 			at_->service();
 	}
@@ -154,6 +168,12 @@ struct Atelier : Instrument {
 
 	// --- Instrument -------------------------------------------------------------------------------
 	const char* pushName() const override { return "Atelier"; }
+	// (souris) The notes of CHANT, of CHORDS beside it, of a machine it follows (Surface::linkNotes).
+	int linkVoices() const override { return core::kLinkVoices; }
+	/// (1.7) SEND of another ATELIER: its whole sound, in place of this one.
+	int sendPlaces() const override { return 1; }
+	void sendPlace(int, core::SendPlace& p) const override { p.set(core::kSendOpen, onde::SEND_ATELIER, core::SW_WHOLE, "ITS SOUND", 0, ""); }
+	const char* linkTag() const override { return "ATEL"; }
 	PushColor pushColor() const override { return PushColor::Orchid; }
 	ButtonColor slotColor() const override { return ButtonColor::Red; }
 	/// (atelier6) Record writes its own pattern, Double doubles it (before: None, both dead here).
@@ -201,8 +221,10 @@ struct Atelier : Instrument {
 		if (dst == currentPattern())
 			return;
 		context();
+		surface_->seedOfBefore = rackSeen_.back(seed, id);  // (1.6) a seed of before given back
 		surface_->generateScene(dst, seed, style, rackTarget() != core::rackgen::T_SOUND,
 		                        rackTarget() != core::rackgen::T_NOTES, ctx_);
+		surface_->seedOfBefore = false;
 	}
 	void selectPattern(int pattern) override { surface_->askPattern(pattern, false); }
 	void launchPattern(int pattern) override { surface_->askPattern(pattern, true); }
@@ -219,7 +241,24 @@ struct Atelier : Instrument {
 	// (corrjeu, M10) Duplicate + Clip: the pattern edited, in and out (atelier/SeqClip.hpp).
 	bool stepsHas() const override { return true; }
 #ifdef PUSHRACK_APP
+	// (sons) GEN SAMPLE; on the page BLEND, one of its two sounds
+	int soundSide_ = 0;
+	bool soundBlend() const { return surface_->blendRow.load() || surface_->editor.panelTab.load() == pushatelier::kPanelTabs.page(core::TAB_PLUS, pushatelier::kSubBlend); }
+	bool takesSound() const override { return true; }
+	std::string soundPlace() const override { return soundBlend() ? (soundSide_ ? "BLEND, sound B" : "BLEND, sound A") : "a table of it (GEN SAMPLE)"; }
+	int soundPlaces() const override { return soundBlend() ? 2 : 1; }
+	void soundPlaceBy(int by) override { soundSide_ = (soundSide_ + by) & 1; }
+	bool takeSound(const std::string& path, std::string& why) override {
+		if (!soundBlend())
+			return at_->loadSample(path, why);
+		at_->blendFile(soundSide_, path);
+		return true;
+	}
 	int appPlaying() const override { return surface_->seq.readStep(); }
+	bool appSeqOff() const override { return surface_->appRest; }
+	void appSeqOn() override { surface_->appRest = false; }
+	bool appSeqCan() const override { return true; }
+	void appSeqRest() override { surface_->appRest = true; }
 	appcore::NoteGrid appNotes() const override { return {48 + 12 * surface_->octave, push::kPadRows, pushatelier::kRowDegrees}; }
 #endif
 	core::StepTarget stepsTarget() const override { return atelier::seqClipTarget(); }
@@ -241,11 +280,20 @@ struct Atelier : Instrument {
 		}
 		return true;
 	}
+	// (souris) Copy, Paste, Double, Clear pattern (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN; }
+	int patternCopied(bool) const override { return core::patternBoard<atelier::Pattern>().steps(); }
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override { return pushatelier::patternDo(*surface_, a, said, size); }
 	bool soundInitHas() const override { return true; }  // (fus2312) INIT: Delete + Browse too, as the others
 	void soundInit() override { surface_->initPress(); }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;
+		surface_->seedOfBefore = rackSeen_.back(seed, id);  // (1.6)
+		rackDraw(seed, style);
+		surface_->seedOfBefore = false;
+	}
+	void rackDraw(uint32_t seed, int style) {
 		if (rackTarget() == core::rackgen::T_NOTES) {
 			context();
 			surface_->generateScene(currentPattern(), seed, style, true, false, ctx_);
@@ -393,8 +441,15 @@ struct Atelier : Instrument {
 		surface_->onEvent(e, ctx_);
 	}
 	void onTransportReset() override { surface_->transportStopped(); }  // from step 1 with the rack
+	bool latchShown() const override { return surface_->arpA.on && surface_->arpA.latch; }  // (lot36)
+	void latchOff() override { surface_->arpA.setLatch(false); }
+	void onHush() override {  // (lot36) the arpeggio's LATCH too
+		surface_->arpA.setLatch(false);
+		onPanic();
+	}
 	void onPanic() override {  // the effects emptied too
 		surface_->panic();
+		at_->image.stop();  // (1.6)
 		for (auto& i : at_->chain->ins)
 			i->flush();
 	}
@@ -475,6 +530,17 @@ struct Atelier : Instrument {
 		if (--editorCountdown_ <= 0) {
 			editorCountdown_ = static_cast<int>(args.sampleRate / 30.f);
 			s.publishEditor();
+#ifdef PUSHRACK_APP
+			s.publishSteps(root());
+#endif
+			{  // (1.6) IMAGE: the notes of the rack's scale, how long its bar is
+				const theory::Scale& sc = scale();
+				int notes = 0;
+				for (int i = 0; i < sc.size; i++)
+					notes |= 1 << (((root() + sc.semis[i]) % 12 + 12) % 12);
+				at_->image.scale.store(notes, std::memory_order_relaxed);
+				at_->image.barSeconds.store(static_cast<float>(core::meter::ticksPerBar()) / core::kPPQN * 60.f / std::max(20.f, transport().bpm.load(std::memory_order_relaxed)), std::memory_order_relaxed);
+			}
 		}
 		s.mod.lfoNow = s.routeLfo.advance(args.sampleTime, transport().bpm.load(std::memory_order_relaxed));
 		{
@@ -488,6 +554,9 @@ struct Atelier : Instrument {
 				ow[o] = outputs[CVOUT_OUTPUT + o].isConnected();
 			s.mod.setJacks(mv, w, ow);
 		}
+		core::NoteFrame given;
+		const bool driven = takeNotes(args, false, false, given);
+		s.linkNotes(driven, given);
 		float l = 0.f, r = 0.f;
 		const bool taped = freezeEngineOff();
 		if (taped != at_->taped)
@@ -495,6 +564,7 @@ struct Atelier : Instrument {
 		if (!taped) {
 			at_->duckIn = at_->duckNow[0] > 0.001f ? core::SidechainBus::get().read(args.frame) : 0.f;  // (corrlis)
 			s.process(l, r);
+			duckReport_(id, args.frame, at_->duckNow[0] > 0.001f ? at_->duck.taken() : 0.f);
 		}
 		if (at_->blend.wants()) {  // (1.4) TAKE: what the rack plays, before what masters it
 			float tl = 0.f, tr = 0.f;
@@ -526,6 +596,9 @@ struct Atelier : Instrument {
 		surface_->libertyTurned = false;
 		surface_->octave = 0;
 		surface_->arpLoad(nullptr);  // (corr 2212) ARP off, its defaults
+		surface_->drawLaw = atelier::kDrawLawLast;  // (1.6) Initialize = a new ATELIER
+		std::memset(surface_->handLen, 0, sizeof(surface_->handLen));
+		surface_->genRecent.clear();
 		surface_->seq = atelier::Seq();
 		for (atelier::Pattern& pt : surface_->seq.pat)  // (lot2012 mesure2b) a bar of the rack's meter
 			pt.len = pushatelier::Surface::barLen();
@@ -543,10 +616,47 @@ struct Atelier : Instrument {
 			for (int i = atelier::BK_BLEND; i < atelier::kBlendKnobs; i++) at_->blend.set(i, atelier::kBlendDef[i]);
 			at_->blend.hearNext = -1;
 		}
+		imageFromJson(nullptr);  // (1.6)
 		firstGen_.store(true);
 	}
 
 	// --- the patch (UI thread) ----------------------------------------------------------------------
+	/// (1.6) IMAGE: the picture packed, its settings by name; null or absent: the page as new.
+	json_t* imageToJson() const {
+		const atelier::Imager& m = at_->image;
+		if (m.plain())
+			return nullptr;
+		json_t *j = json_object(), *k = json_object();
+		if (!m.blank) {
+			std::vector<uint8_t> light, side;
+			m.save(light, side);
+			json_object_set_new(j, "light", json_string(string::toBase64(light).c_str()));
+			if (!side.empty())
+				json_object_set_new(j, "side", json_string(string::toBase64(side).c_str()));
+		}
+		for (int i = 0; i < atelier::kImageKnobs; i++)
+			json_object_set_new(k, pushatelier::kImageKeys[i], json_real(m.knob[i].load()));
+		json_object_set_new(j, "knobs", k);
+		return j;
+	}
+	void imageFromJson(json_t* j) {
+		atelier::Imager& m = at_->image;
+		json_t* k = json_object_get(j, "knobs");
+		for (int i = 0; i < atelier::kImageKnobs; i++) {
+			json_t* x = json_object_get(k, pushatelier::kImageKeys[i]);
+			m.set(i, json_is_number(x) ? static_cast<float>(json_number_value(x)) : atelier::kImageDef[i], false);
+		}
+		auto plane = [j](const char* key) {
+			const char* s = json_string_value(json_object_get(j, key));
+			try {
+				return s ? string::fromBase64(s) : std::vector<uint8_t>();
+			}
+			catch (...) {  // not base64
+				return std::vector<uint8_t>();
+			}
+		};
+		m.restore(plane("light"), plane("side"));
+	}
 	// (corrlis) A GEN whose level is still being matched ("genLevel": its number): matched again
 	// once read, from the gain it had, at its first note. Turned by the hand, or settled: absent.
 	static void levelToJson(json_t* j, const atelier::Sound& s) {
@@ -612,7 +722,23 @@ struct Atelier : Instrument {
 		json_object_set_new(pl, "style", json_integer(surface_->style));
 		json_object_set_new(pl, "family", json_integer(surface_->family));
 		json_object_set_new(pl, "mutAmt", json_real(surface_->mutAmt));
-		json_object_set_new(pl, "sendTo", json_integer(surface_->sendTo));
+		{  // (1.7) `sendTo` as before, a kind of machine; the machine itself and its place beside it
+			core::SendTo to;
+			uint32_t seen = 0;
+			for (int k = 0; k < 100 && !surface_->sendNow.take(seen, to); k++)
+				;  // being written just now: asked again (never written: ALL)
+			json_object_set_new(pl, "sendTo", json_integer(to.type < onde::kSendTargets ? to.type : 0));
+			if (to.id >= 0) {
+				json_t* j = json_object();
+				json_object_set_new(j, "id", json_integer(to.id));
+				json_object_set_new(j, "place", json_integer(to.place));
+				json_object_set_new(j, "type", json_integer(to.type));
+				json_object_set_new(j, "way", json_integer(to.way));
+				json_object_set_new(j, "name", json_string(to.name));
+				json_object_set_new(j, "brief", json_string(to.brief));
+				json_object_set_new(pl, "sendPlace", j);
+			}
+		}
 		json_object_set_new(pl, "renderKey", json_integer(surface_->renderKey));
 		json_object_set_new(pl, "renderLen", json_real(surface_->renderLen));
 		if (!surface_->genSet.neutral()) {  // (atgen) absent = the defaults, nothing kept
@@ -622,6 +748,13 @@ struct Atelier : Instrument {
 		}
 		if (surface_->octave)  // the keyboard's
 			json_object_set_new(pl, "octave", json_integer(surface_->octave));
+		if (surface_->drawLaw > atelier::kDrawLaw1)  // (1.6) absent: law 1
+			json_object_set_new(pl, "drawLaw", json_integer(surface_->drawLaw));
+		uint32_t own = 0;  // the patterns whose length was chosen by hand
+		for (int p = 0; p < atelier::kSeqPatterns; p++)
+			own |= surface_->handLen[p] == surface_->seq.pat[p].len ? 1u << p : 0u;
+		if (own)
+			json_object_set_new(pl, "ownLen", json_integer(own));
 		json_object_set_new(rootJ, "plus", pl);
 		{  // (1.4) BLEND: its two sounds, its settings (absent: as a new one)
 			json_t *b = json_object(), *k = json_array();
@@ -633,6 +766,8 @@ struct Atelier : Instrument {
 			json_object_set_new(b, "knobs", k);
 			json_object_set_new(rootJ, "blend", b);
 		}
+		if (json_t* m = imageToJson())  // (1.6)
+			json_object_set_new(rootJ, "image", m);
 		if (!a.smp.path.empty())  // (part C) GEN SAMPLE's file, read again with the patch
 			json_object_set_new(rootJ, "sample", json_string(a.smp.path.c_str()));
 		jacksToJson(rootJ);
@@ -699,11 +834,34 @@ struct Atelier : Instrument {
 		};
 		surface_->genSet.read(json_string_value(json_object_get(json_object_get(rootJ, "plus"), "genSet")));  // (atgen)
 		surface_->libertyTurned = false;
+		{  // (1.6)
+			json_t* pl = json_object_get(rootJ, "plus");
+			surface_->drawLaw = math::clamp(geti(pl, "drawLaw", atelier::kDrawLaw1), atelier::kDrawLaw1, atelier::kDrawLawLast);
+			const json_t* own = json_object_get(pl, "ownLen");
+			for (int p = 0; p < atelier::kSeqPatterns; p++)
+				surface_->handLen[p] = json_integer_value(own) >> p & 1 ? static_cast<uint8_t>(surface_->seq.pat[p].len) : 0;
+			surface_->genRecent.clear();
+		}
 		surface_->octave = math::clamp(geti(json_object_get(rootJ, "plus"), "octave", 0), -3, 3);
 		if (json_t* pl = json_object_get(rootJ, "plus")) {
 			surface_->style = math::clamp(geti(pl, "style", 0), 0, atelier::kStyles - 1);
 			surface_->family = math::clamp(geti(pl, "family", 2), 0, atelier::kFamilies - 1);
-			surface_->sendTo = math::clamp(geti(pl, "sendTo", 0), 0, onde::kSendTargets - 1);
+			core::SendTo to;  // (1.7) a patch of before: ALL, or every machine of a kind
+			to.type = static_cast<uint8_t>(math::clamp(geti(pl, "sendTo", 0), 0, onde::kSendTargets - 1));
+			json_t* const j = json_object_get(pl, "sendPlace");
+			json_t* const who = json_object_get(j, "id");
+			if (json_is_integer(who) && json_integer_value(who) >= 0) {
+				to.id = json_integer_value(who);
+				to.place = static_cast<int16_t>(math::clamp(geti(j, "place", core::kSendOpen), core::kSendEmpty, 999));
+				to.type = static_cast<uint8_t>(math::clamp(geti(j, "type", to.type), 0, static_cast<int>(onde::SEND_FILE)));
+				to.way = static_cast<uint8_t>(math::clamp(geti(j, "way", core::SW_ONDE), 0, static_cast<int>(core::SW_FILE)));
+				const char* const name = json_string_value(json_object_get(j, "name"));
+				const char* const brief = json_string_value(json_object_get(j, "brief"));
+				to.call(name ? name : "?", brief ? brief : "?");
+			}
+			else
+				onde::sendKind(to);
+			surface_->sendChoose(to);
 			surface_->renderKey = math::clamp(geti(pl, "renderKey", 60), 24, 96);
 			if (json_t* x = json_object_get(pl, "mutAmt"))
 				surface_->mutAmt = math::clamp(static_cast<float>(json_number_value(x)), 0.05f, 1.f);
@@ -730,6 +888,7 @@ struct Atelier : Instrument {
 			}
 			a.blend.hearNext = -1;  // nothing is heard when a session opens
 		}
+		imageFromJson(json_object_get(rootJ, "image"));  // (1.6)
 		jacksFromJson(rootJ);
 	}
 	// (charter § 8, 10, 11) The jacks' targets and sources by key, the routes, LIVE, the editor.

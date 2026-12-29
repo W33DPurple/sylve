@@ -6,7 +6,8 @@ mkdir -p "$D/res"; cp -r $R/res/fonts "$D/res/"; rm -rf "$D/res/ComponentLibrary
 [ -f app/res/start.vcv ] && cp app/res/start.vcv "$D/res/"
 mkdir -p "$D/licences"
 mkdir -p "$D/guide"; cp -r guide/cards_en guide/cards_fr "$D/guide/"  # l'aide de chaque machine (app/ui/Help.cpp)
-cp -r res "$D/machines/" ; cp plugin.json "$D/machines/"
+cp -r res "$D/machines/"; rm -f "$D/machines/res/pages/"*; node --expose-internals tests/pages/arbre.cjs res/pages "$D/machines/res/pages"  # les pages : leurs arbres seuls (app/ui/Js.cpp)
+ cp plugin.json "$D/machines/"
 [ -f build_app/Sylve.exe ] && cp build_app/Sylve.exe "$D/Sylve.exe.nouveau" && mv -f "$D/Sylve.exe.nouveau" "$D/Sylve.exe"
 cp $R/LICENSE-GPLv3.txt "$D/LICENCE-GPLv3.txt"
 du -sh "$D"

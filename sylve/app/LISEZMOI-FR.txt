@@ -8,14 +8,15 @@ POUR COMMENCER
   Windows peut prévenir que l'éditeur est inconnu (le programme n'est pas signé).
   Pas de son : SETTINGS, les deux premières lignes, choisis ta carte.
   « Opened from inside its zip file » : clic droit sur le zip, Extraire tout, puis Sylve.exe dans ce dossier.
-  Aucun contrôleur n'est obligatoire. Reconnus : Ableton Push 1, Novation Launch Control XL 3.
+  Aucun contrôleur n'est obligatoire. Reconnus : Ableton Push 1, Novation Launch Control XL 3,
+  une centaine de contrôleurs de DJ. Tout contrôleur MIDI peut être appris (plus bas). Push 2 et Push 3 : à l'essai, SETTINGS > « Push 2 and 3 (trial) ».
 
 TON PREMIER SON, À LA SOURIS
-  La première fois, Sylve demande. « Play something now » : batterie, basse, accords et un chant acide partent
+  La première fois, Sylve demande. « Play something now » : batterie, basse, accords et lead partent
   ensemble, et tu tournes ce que tu veux. « Start empty » : les mêmes machines, sans rien dedans.
   Cinq bulles montrent ensuite les commandes. Les deux reviennent par le menu de la session.
   En partant de rien (la lecture ne donne alors aucun son) :
-  1. Clique FORÊT à gauche, puis GEN sur son panneau, puis Espace. La batterie joue.
+  1. Clique FORÊT à gauche, puis GEN en haut de sa page, puis Espace. La batterie joue.
   2. Clique RACINE (la basse), GEN. Encore = une autre ligne. MUTATE ne change que quelques notes.
   3. Clique CANOPÉE, GEN : des accords. CHANT, GEN : une mélodie.
   Undo (ou Ctrl+Z) enlève ce qui ne te plaît pas. Guide-FR.html explique chaque machine.
@@ -40,12 +41,30 @@ SI TU AS VCV RACK
   Rack et ses fichiers ne sont jamais modifiés. Ferme Rack avant d'ouvrir Sylve :
   un seul des deux peut tenir le Push et le XL 3.
 
-EN HAUT    lecture, tempo (glisser, molette, TAP), click, session, vue, REC, carte son, calcul
+EN HAUT    PLAY, PANIC, tempo (glisser, molette, TAP), CLICK, la gamme de toutes les machines, session, FIND (un son),
+           ARRANGEMENT, SÈVE, LINKS, MACHINE / WHOLE RACK, REC, FEEDBACK, carte son, calcul
 A GAUCHE   une carte par machine : niveau, part d'un cœur, M, S, point rouge = armée
            clic : l'afficher    clic droit : tout le reste
-AU MILIEU  le panneau de la machine, le même que dans Rack (clic droit : ses menus)
-           il suit la machine choisie au Push (SETTINGS pour l'en empêcher)
-EN BAS     MIXER, SOUNDS, XL AND MACROS, RECORDING, SETTINGS, KEYBOARD
+AU MILIEU  la page de la machine : les pas en haut, les onglets à gauche, huit gros boutons toujours en vue
+           elle suit la machine choisie au Push (SETTINGS pour l'en empêcher)
+EN BAS     MIXER, NOTES, SOUNDS, XL AND MACROS, MIDI, RECORDING, SETTINGS, KEYBOARD
+           HIDE la replie sur ses onglets, SHOW la rouvre ; son bord du haut se tire
+
+LA PAGE D'UNE MACHINE, LA MÊME PARTOUT
+  Clic sur un pas : il écrit la dernière note ou le dernier accord joué. Encore : effacé. Jusqu'à 128 pas.
+  Tirer un pas vers le haut ou le bas : change ce qui est choisi à côté des pas. Molette : sa note.
+  Clic droit sur un pas : un bouton, un effet, des répétitions pour ce pas seulement.
+  GEN écrit un motif, MUTATE une variation. SETUP, le dernier onglet : fichiers, sorties, options.
+  Un bouton : le tirer, ou la molette. Double clic : sa valeur de départ. Clic sur son nombre : taper une valeur.
+  Clic droit sur un bouton : ce qui le fait bouger. LINKS : choisir une source, cliquer un réglage.
+  Un fichier déposé sur la page va à cette machine.
+  Les panneaux d'avant : clic droit sur la machine, à gauche > « The old panels in place of the pages ».
+
+BLOQUÉ ? Appuie sur H et demande avec tes mots, en anglais : la réponse allume l'endroit où cliquer.
+
+LE MIXEUR
+  Pour déplacer une voie, tire la poignée qui porte son numéro : les deux voies échangent tout ce qu'elles ont.
+  Jusqu'à quatre machines sur une voie, l'une après l'autre ou ensemble selon les scènes : onglet SETUP, page OUTPUT.
 
 LES SESSIONS S'ENREGISTRENT TOUTES SEULES
   Fais Ctrl+S une première fois ; ensuite le fichier est réécrit chaque minute
@@ -58,9 +77,17 @@ LAUNCH CONTROL XL ET MACROS
   Clique un contrôle, puis tourne un réglage (souris ou Push) : il est appris.
   Macros : LEARN, tourne les réglages voulus, LEARN encore pour finir.  Echap arrête.
 
+UN AUTRE CONTRÔLEUR MIDI : L'ONGLET MIDI (en bas)
+  Branche-le. LEARN, tourne un réglage (souris ou Push), puis bouge un bouton ou un fader du contrôleur ;
+  ou le bouton d'abord. LEARN encore, ou Echap, pour finir. Ce qui est appris reste pour toutes les sessions.
+  Le contrôleur doit envoyer des messages CC, pas des notes.
+
 L'ARRANGEMENT (touche A)
   Ce que tu joues est gardé tout seul (20 dernières minutes) : motifs, scènes, coupures,
-  niveaux, macros, tempo. Rejouer, ou « Put everything into the song » pour le retoucher.
+  niveaux, macros, tempo et chaque bouton tourné. Rejouer, ou « Put everything into the song » pour le retoucher.
+  Une courbe : dans SONG, clic droit sur une machine > « Add a curve ». Un clic pose un point, un double clic l'enlève.
+  Un son : « + Audio track », ou dépose un WAV ou un AIFF sur la page. Il suit le tempo, sa hauteur gardée.
+  Export : le morceau en WAV, plus vite qu'il ne joue, ou « A film », un MP4 avec l'image de LUCIOLE.
   Le morceau et la prise reviennent avec la session.
 
 UNE MODULATION PAR NOTE
@@ -84,7 +111,8 @@ GARDER UN SON
   onglet SOUNDS > « Keep this sound » : une photo complète de la machine.
 
 TOUCHES
-  Espace lecture    R enregistrer    Tab machine suivante    F4 tout le rack
+  Espace lecture    R enregistrer    Tab machine suivante    F4 toutes les machines à la fois (un clic en ouvre une)
+  H aide    P panique (coupe les notes tenues, les échos, les réverbes)    Ctrl+F chercher un son
   L liens    S SEVE    A arrangement    K rattraper ce qui vient de jouer
   G geler la machine affichée (elle joue en boucle et ne calcule plus), G encore la rend
   Ctrl+S / Ctrl+O session    Ctrl+Z annuler    F11 plein écran    Ctrl+molette zoom

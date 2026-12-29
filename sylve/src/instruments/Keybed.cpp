@@ -13,9 +13,11 @@
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
 #include "../core/InstrumentPanel.hpp"
+#include "../facades/ParamSheet.hpp"  // (app) its page
 #include "../core/cernes/GuestGeom.hpp"  // (CERNES) its width, its identity
 #include "HomeGrammar.hpp"
 #include "GuestSide.hpp"  // (réanalyse 4) guest of the machine next door
+#include "../facades/FindSound.hpp"
 #include "Multisample.hpp"
 #include "Voice.hpp"
 
@@ -54,7 +56,11 @@ struct Voice {
 
 }  // namespace
 
-struct Keybed : Instrument {
+struct Keybed : Instrument
+#ifdef PUSHRACK_APP
+	, appcore::Small
+#endif
+{
 	enum ParamId { ATTACK_PARAM, RELEASE_PARAM, TONE_PARAM, OCTAVE_PARAM, ROWS_PARAM, VEL_PARAM, TRANSPOSE_PARAM, SPACE_PARAM, NUM_PARAMS };
 	enum InputId { VOCT_INPUT, GATE_INPUT, VEL_INPUT, NUM_INPUTS };
 	enum OutputId { LEFT_OUTPUT, RIGHT_OUTPUT, GATE_OUTPUT, NUM_OUTPUTS };
@@ -75,6 +81,7 @@ struct Keybed : Instrument {
 	bool cvGate_[kCvChannels] = {};
 	float sampleRate_ = 48000.f;
 	int lastNote_ = 60;
+	uint32_t loads_ = 0;  // the instruments swapped in so far
 
 	Keybed() {
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
@@ -154,8 +161,10 @@ struct Keybed : Instrument {
 	ButtonColor slotColor() const override { return ButtonColor::Amber; }
 
 	// --- helpers ---------------------------------------------------------------------
-	float attackSeconds() { return 0.002f + 2.f * std::pow(params[ATTACK_PARAM].getValue(), 2.f); }
-	float releaseSeconds() { return 0.02f + 6.f * std::pow(params[RELEASE_PARAM].getValue(), 2.f); }
+	static float attackOf(float v) { return 0.002f + 2.f * std::pow(v, 2.f); }
+	static float releaseOf(float v) { return 0.02f + 6.f * std::pow(v, 2.f); }
+	float attackSeconds() { return attackOf(params[ATTACK_PARAM].getValue()); }
+	float releaseSeconds() { return releaseOf(params[RELEASE_PARAM].getValue()); }
 	int rows() { return static_cast<int>(std::lround(params[ROWS_PARAM].getValue())); }
 	int degreeAt(int row, int col) {
 		return col + row * rows() + static_cast<int>(std::lround(params[TRANSPOSE_PARAM].getValue()));
@@ -227,14 +236,132 @@ struct Keybed : Instrument {
 			v.env.setGate(false);
 	}
 
+	void onHush() override { allOff(); }  // (lot36)
+	void padOn(int row, int col, int value) {
+		float vel = voice::lerp(0.8f, value / 127.f, params[VEL_PARAM].getValue());
+		noteOn(row * 8 + col, pitchAt(row, col), vel * (0.5f + energy_), row, col);
+	}
+
+#ifdef PUSHRACK_APP
+	// (app) What its page sets and shows (core/AppSmall.hpp), and its pads clicked there.
+	enum Own { OW_ENERGY, OW_SEEN };
+	enum PageAsk { PG_OFF, PG_PAD, PG_SLOT };  // `b` of PG_PAD: row * 8 + col
+	int clicked_ = -1;  // the pad clicked, let go by itself
+	float clickLeft_ = 0.f;
+	std::atomic<uint64_t> heldPads{0}, heldNotes{0};  // a bit a pad; the notes that sound, a byte each, + 1 (those of a cable too)
+	const appcore::SmallParam* smallParams(int& n) const override {
+		static const appcore::SmallParam k[] = {
+			{"ATTACK", ATTACK_PARAM, 1, "%.2f s", 1.f, attackOf},
+			{"RELEASE", RELEASE_PARAM, 1, "%.2f s", 1.f, releaseOf},
+			{"TONE", TONE_PARAM, 1, "%.0f%%", 100.f},
+			{"OCTAVE", OCTAVE_PARAM, 1, "%+.0f"},
+			{"ROWS", ROWS_PARAM, 1, "+%.0f notes"},
+			{"VEL", VEL_PARAM, 1, "%.0f%%", 100.f},
+			{"TRANSP", TRANSPOSE_PARAM, 1, "%+.0f notes"},
+			{"SPACE", SPACE_PARAM, 1, "%.0f%%", 100.f},
+		};
+		return appcore::allOf(k, n);
+	}
+	const appcore::SmallOwn* smallOwns(int& n) const override {  // in the order of Own
+		static const appcore::SmallOwn k[] = {
+			{"ENERGY", "Energy", 0.f, 1.f, 0.7f},
+			{"SEEN", "Seen", 0.f, 1048575.f, 0.f, nullptr, "%.0f", 1.f, 1, true},
+		};
+		return appcore::allOf(k, n);
+	}
+	void heldNow(uint64_t& pads, uint64_t& notes) const {
+		pads = notes = 0;
+		int n = 0;
+		for (const Voice& v : voices_) {
+			if (!v.active || !v.env.gate)
+				continue;
+			if (v.row >= 0 && v.row < 8 && v.col >= 0 && v.col < 8)
+				pads |= uint64_t(1) << (v.row * 8 + v.col);
+			if (n < 8)
+				notes |= uint64_t(math::clamp(v.note, 0, 127) + 1) << (8 * n++);
+		}
+	}
+	float ownGet(int n, int) const override {
+		if (n == OW_ENERGY)
+			return energy_;
+		uint64_t p, h;  // changes with what sounds, the slot, the instruments: the page reads them again
+		heldNow(p, h);
+		h ^= p * 0x9E3779B97F4A7C15ull ^ (uint64_t(loadedMask()) << 9) ^ (uint64_t(selected_) << 3) ^ (uint64_t(loads_) << 20);
+		return static_cast<float>((h ^ (h >> 20) ^ (h >> 40)) & 0xFFFFF);
+	}
+	void ownSet(int n, int, float v) override {
+		if (n == OW_ENERGY)
+			energy_ = v;
+	}
+	void smallAsk(const core::EditAsk& a) override {
+		if (a.op != core::EA_ACTION)
+			return;
+		if (a.a == PG_SLOT)
+			selected_ = math::clamp(static_cast<int>(a.b), 0, kSlots - 1);
+		if (a.a == PG_OFF) {
+			clicked_ = -1;
+			allOff();
+		}
+		if (a.a == PG_PAD && a.b >= 0 && a.b < 64) {
+			if (clicked_ >= 0)
+				noteOff(clicked_);
+			padOn(a.b / 8, a.b % 8, 96);
+			clicked_ = a.b, clickLeft_ = 0.35f;
+		}
+	}
+	void smallShow() override {
+		uint64_t p, h;
+		heldNow(p, h);
+		heldPads.store(p, std::memory_order_relaxed), heldNotes.store(h, std::memory_order_relaxed);
+	}
+	void pageTick(float dt) {
+		smallTick();
+		if (clicked_ >= 0 && (clickLeft_ -= dt) <= 0.f) {
+			noteOff(clicked_);
+			clicked_ = -1;
+		}
+	}
+	/// UI thread: its eight slots, as its menu reads them: {"on":slot,"slots":[[name, kind, keys, layers], null...]}.
+	std::string slotsSaid() const {
+		std::string said = string::f("{\"on\":%d,\"slots\":[", selected_);
+		for (int i = 0; i < kSlots; i++)
+			said += (i ? "," : "") + (slotCard_[i].empty() ? std::string("null") : slotCard_[i]);
+		return said + "]}";
+	}
+	/// What the page says of each slot, made in the window's thread when its file is read: the engine may let go of the
+	/// instrument at any time. Empty: nothing there.
+	std::string slotCard_[kSlots];
+	static std::string cardOf(const ms::Instrument& in, const std::string& path) {
+		if (in.empty())
+			return "";
+		bool root[128] = {};
+		int keys = 0;
+		for (const ms::Zone& z : in.zones)
+			if (z.root >= 0 && z.root < 128 && !root[z.root])
+				root[z.root] = true, keys++;
+		const std::string ext = string::lowercase(system::getExtension(path));
+		json_t* s = json_array();
+		json_t* name = json_string(in.name.c_str());
+		json_array_append_new(s, name ? name : json_string("?"));
+		json_array_append_new(s, json_string(ext == ".sfz" ? "SFZ" : ext == ".dspreset" ? "DecentSampler" : ext == ".wav" ? "WAV" : "folder of WAV"));
+		json_array_append_new(s, json_integer(std::max(1, keys)));
+		json_array_append_new(s, json_integer(std::max<int>(1, static_cast<int>(in.zones.size()) / std::max(1, keys))));
+		json_array_append_new(s, json_integer(static_cast<int>(in.zones.size())));
+		json_array_append_new(s, json_integer(in.lowest)), json_array_append_new(s, json_integer(in.highest));
+		char* t = json_dumps(s, JSON_COMPACT);
+		const std::string said = t ? t : "";
+		std::free(t);
+		json_decref(s);
+		return said;
+	}
+#endif
+
 	// --- Push events ----------------------------------------------------------------
 	void onPushEvent(const PushEvent& e) override {
 		switch (e.type) {
-			case PushEvent::Type::PadDown: {
-				float vel = voice::lerp(0.8f, e.value / 127.f, params[VEL_PARAM].getValue());
-				noteOn(e.row * 8 + e.col, pitchAt(e.row, e.col), vel * (0.5f + energy_), e.row, e.col);
+			case PushEvent::Type::PadDown:
+				padOn(e.row, e.col, e.value);
 				break;
-			}
 			case PushEvent::Type::PadUp:
 				noteOff(e.row * 8 + e.col);
 				break;
@@ -290,6 +417,9 @@ struct Keybed : Instrument {
 	int64_t layerHost() const override { return layerHost_.load(std::memory_order_relaxed); }
 
 	void processAudio(const ProcessArgs& args) override {
+#ifdef PUSHRACK_APP
+		pageTick(args.sampleTime);
+#endif
 		{
 			Instrument* h = guest_.host(*this, "Keybed");
 			bool canopee = h && h->model && h->model->slug == "Canopee";
@@ -304,6 +434,7 @@ struct Keybed : Instrument {
 						v.active = false;
 				ms::Instrument* old = slots_[i];
 				slots_[i] = in->empty() ? nullptr : in;
+				loads_++;
 				if (in->empty())
 					delete in;  // an empty marker means "clear"
 				if (old && (old = trash_.exchange(old, std::memory_order_acq_rel)))
@@ -505,20 +636,47 @@ struct Keybed : Instrument {
 		}
 		slotError_[slot].clear();
 		slotPath_[slot] = path;
+#ifdef PUSHRACK_APP
+		slotCard_[slot] = cardOf(*in, path);
+#endif
 		delete pending_[slot].exchange(in, std::memory_order_acq_rel);
 		return true;
 	}
+#ifdef PUSHRACK_APP
+	// (sons) the slot chosen, as its menu does
+	bool takesSound() const override { return true; }
+	std::string soundPlace() const override { return string::f("slot %d", selected_ + 1); }
+	int soundPlaces() const override { return kSlots; }
+	void soundPlaceBy(int by) override { selected_ = math::eucMod(selected_ + by, kSlots); }
+	bool takeSound(const std::string& path, std::string& why) override { return sendFile(selected_, path, why); }
+	/// (1.7) SEND of ATELIER: its slots, a WAV loaded in the one chosen.
+	int sendPlaces() const override { return kSlots; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		p.file(i, "SLOT", i + 1, "S");
+		p.holds(system::getStem(slotPath_[i]).c_str());
+	}
+	bool sendFile(int place, const std::string& path, std::string& why) override {
+		const int slot = math::clamp(place, 0, kSlots - 1);
+		if (loadInto(slot, path))
+			return true;
+		why = slotError_[slot];
+		return false;
+	}
+#endif
 	void clearSlot(int slot) {
 		slotPath_[slot].clear();
 		slotError_[slot].clear();
+#ifdef PUSHRACK_APP
+		slotCard_[slot].clear();
+#endif
 		delete pending_[slot].exchange(new ms::Instrument, std::memory_order_acq_rel);  // empty = clear
 	}
 	void collectTrash() { delete trash_.exchange(nullptr, std::memory_order_acq_rel); }
 };
 
-struct KeybedWidget : InstrumentPanel {
+struct KeybedWidget : SmallPanel {
 	KeybedWidget(Keybed* module)
-		: InstrumentPanel(module, cernes::guestGeom::kHpKeybed, PanelSpec{
+		: SmallPanel(module, cernes::guestGeom::kHpKeybed, PanelSpec{
 			"KEYBED", 0xD9A066,
 			"Sampled instruments · SFZ, DecentSampler, WAV folders",
 			true,
@@ -558,6 +716,7 @@ struct KeybedWidget : InstrumentPanel {
 			return;
 		m->guest_.menu(menu, "Play as a layer of CANOPEE (every note it sounds)", false);
 		menu->addChild(new MenuSeparator);
+		facade::addFindSound(menu, m);
 		menu->addChild(createMenuLabel("Instruments (paths saved with the patch)"));
 		for (int i = 0; i < kSlots; i++) {
 			std::string name = string::f("Slot %d", i + 1);
@@ -588,6 +747,34 @@ struct KeybedWidget : InstrumentPanel {
 			}));
 		}
 	}
+#ifdef PUSHRACK_APP
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		(void) word;
+		auto* m = dynamic_cast<Keybed*>(module);
+		if (!m)
+			return false;
+		if (!std::strcmp(verb, "off"))
+			return smallDo(Keybed::PG_OFF);
+		if (!std::strcmp(verb, "pad"))
+			return smallDo(Keybed::PG_PAD, n);
+		if (!std::strcmp(verb, "slot"))
+			return smallDo(Keybed::PG_SLOT, n);
+		if (!std::strcmp(verb, "slots"))
+			return said = m->slotsSaid(), true;
+		if (!std::strcmp(verb, "held")) {  // "12,40;60,64": row * 8 + col of each pad held, then the MIDI notes that sound
+			const uint64_t p = m->heldPads.load(std::memory_order_relaxed);
+			std::string notes;
+			for (int i = 0; i < 64; i++)
+				if ((p >> i) & 1)
+					said += (said.empty() ? "" : ",") + std::to_string(i);
+			for (uint64_t h = m->heldNotes.load(std::memory_order_relaxed); h; h >>= 8)
+				notes += (notes.empty() ? "" : ",") + std::to_string(static_cast<int>(h & 0xFF) - 1);
+			said += ";" + notes;
+			return true;
+		}
+		return false;
+	}
+#endif
 };
 
 Model* modelKeybed = createModel<Keybed, KeybedWidget>("Keybed");

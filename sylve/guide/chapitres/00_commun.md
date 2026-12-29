@@ -147,6 +147,7 @@ Le détail est dans chaque chapitre.
 
 - **Quatre bus pour tout le rack**, dans Core : A REVERB, B ECHO, C GRAINS, D SHIMMER (leur TYPE : Volume > Device > BUSES). À l'écran, les envois s'appellent **`REVERB`**, **`ECHO`**, **`GRAINS`**, **`SHIMMER`**.
 - Dernière page de l'onglet FX : **REVERB/ECHO/DUCK** (`REVERB`, `ECHO`, Duck Src, `Depth`, Attack, Hold, `Release`, Curve) ; Device encore = **CORE BUSES** (TYPE et retour des 4 bus). BRUME, ROSÉE, CANOPÉE ont avant elle **FX SENDS A-D** (les 4 envois de l'élément choisi) ; FORÊT et RACINE envoient vers C et D dans DYN > SENDS.
+- **Duck** a la même course sur toutes les machines : 25 % = -3 dB, 50 % = -8, 75 % = -15, 100 % = -24. Ce qu'il écoute et sa durée se règlent une fois pour tout le rack : chapitre Core, « Le duck ».
 - FORÊT, CANOPÉE, ROSÉE, BRUME gardent leur écho et leur réverbe **propres** : `Own Echo`, `Own Rvb`.
 - **Insert** (FX > INSERT) : encodeur 1 = l'effet (Shift = famille), 2 = MIX, 3 = PRE / POST (Shift + 3 = **slot B**, un 2e effet à la suite), 4-8 = ses réglages ; INSERT 2 = ses 8 réglages. Le slot B n'est ni verrouillable ni modulable ; le même effet en A et B partage ses réglages.
 - **Couper un insert en live : MIX à 0.** Il ne coûte alors plus rien (sauf échos et réverbes, qui gardent leur traîne).

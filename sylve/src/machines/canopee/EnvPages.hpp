@@ -139,8 +139,10 @@ inline const ShownRow* shownRows(int& count) {
 		{E_TINE, "HAMMER+DMP", "HAMMER+DMP", OWN_PAGE},
 		{E_REED, "HAMMER+DMP", "AMP ENV", {kEnvA, keys::EPP_DECAY, kEnvS, keys::EPP_RELEASE, keys::EPP_LEVEL, keys::EPP_VELOCITY, kNo, kNo}},
 		{E_REED, "HAMMER+DMP", "HAMMER+DMP", OWN_PAGE},
-		{E_ORGAN, "PREAMP", "AMP ENV", {kEnvA, keys::OGP_PERCDECAY, kNo, kEnvR, keys::OGP_LEVEL, keys::OGP_VELOCITY, keys::OGP_PERC, keys::OGP_CLICK}},
+		{E_ORGAN, "PREAMP", "AMP ENV", {kEnvA, keys::OGP_PERCDECAY, kEnvS, kEnvR, keys::OGP_LEVEL, keys::OGP_VELOCITY, keys::OGP_PERC, keys::OGP_CLICK}},
 		{E_ORGAN, "PREAMP", "PREAMP", OWN_PAGE},
+		{E_BOWED, "BOW", "BOW", OWN_PAGE},
+		{E_BOWED, "BOW", "AMP ENV", {bowed::P_ATTACK, bowed::P_RING, kEnvS, bowed::P_RELEASE, bowed::P_VOLUME, bowed::P_ACCENT, kNo, kNo}},
 		{E_WINDS, "MOUTH", "MOUTH", OWN_PAGE},
 		{E_WINDS, "MOUTH", "AMP ENV", {winds::P_ATTACK, kEnvD, winds::P_BREATH, winds::P_RELEASE, winds::P_VOLUME, winds::P_TONGUE, kNo, kNo}},
 		{E_PIANO, "DAMPERS", "AMP ENV", {kEnvA, cordes::piano::PP_DECAY, kEnvS, cordes::piano::PP_RELEASE, cordes::piano::PP_LEVEL, cordes::piano::PP_VELOCITY, kNo, kNo}},
@@ -225,6 +227,22 @@ inline void arrangePages(Host& h) {
 			made.control[4] = core::DeviceControl{pushsolina::P_VOLUME, "Volume", core::DEV_PERCENT, nullptr};
 			set.page.push_back(made);
 		}
+		// (29/12) Buttons of the instrument that no encoder of its pages has: only its sounds could set them.
+		const auto buttons = [&](const char* name, std::initializer_list<core::DeviceControl> list) {
+			core::DevicePage made;
+			made.name = name;
+			for (core::DeviceControl& c : made.control)
+				c = core::kDeviceNone;
+			std::copy(list.begin(), list.end(), made.control);
+			set.page.push_back(made);
+		};
+		if (h.engine == E_JUNO)
+			buttons("WAVES", {{pushjuno::P_SAW, "Saw", core::DEV_SWITCH, "OFF|ON"}, {pushjuno::P_PULSE, "Pulse", core::DEV_SWITCH, "OFF|ON"}});
+		if (h.engine == E_SOLINA)
+			buttons("REGISTERS", {{pushsolina::P_CONTRA_BASS, "C.Bass", core::DEV_SWITCH, "OFF|ON"}, {pushsolina::P_CELLO, "Cello", core::DEV_SWITCH, "OFF|ON"},
+			                      {pushsolina::P_VIOLA, "Viola", core::DEV_SWITCH, "OFF|ON"}, {pushsolina::P_VIOLIN, "Violin", core::DEV_SWITCH, "OFF|ON"},
+			                      {pushsolina::P_TRUMPET, "Trumpet", core::DEV_SWITCH, "OFF|ON"}, {pushsolina::P_HORN, "Horn", core::DEV_SWITCH, "OFF|ON"},
+			                      {pushsolina::P_MODULATION, "Ensembl", core::DEV_SWITCH, "OFF|ON"}});
 		set.map.pages = set.page.data();
 		set.map.count = static_cast<int>(set.page.size());
 	}

@@ -75,6 +75,11 @@ struct Grunge {
 		p3 = p4 = last4 = s1 = s2 = 0.f;
 		first = true;
 	}
+	void free(float x, float y, float z) {  // (lot 26) as MEMORY's
+		saw.reset(x);
+		p3 = y;
+		p4 = z;
+	}
 	/// `cut`: the filter's warped corner, `k` its resonance: what they delay at the pitch of the loop is taken off it.
 	void slow(const In& in, float cut, float k) {
 		const float w = clamp01(in.q[WAVE] + 0.12f * in.lfo) * (GrungeWaves::kWaves - 1);

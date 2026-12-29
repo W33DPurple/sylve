@@ -166,7 +166,7 @@ struct Sap : widget::OpaqueWidget {
 				if (!t.empty()) menu->addChild(createMenuItem(t, CHECKMARK(k == now), [=] { f(k); }));
 			}
 		}).wheel = [=](float d) {
-			const int k = math::clamp(now + (d > 0.f ? 1 : -1), 0, n - 1);
+			const int k = math::clamp(now + core::wheelNotch(d), 0, n - 1);
 			if (k != now && !name(k).empty()) f(k);
 		};
 	}
@@ -184,7 +184,7 @@ struct Sap : widget::OpaqueWidget {
 			f(*now, on);
 		};
 		z.twice = [=] { f(home, false); if (end) end(); };
-		z.wheel = [=](float d) { f(math::clamp(v + (d > 0.f ? 0.01f : -0.01f), lo, 1.f), false); };
+		z.wheel = [=](float d) { if (const int notch = core::wheelNotch(d)) f(math::clamp(v + 0.01f * notch, lo, 1.f), false); };
 		z.end = std::move(end);
 	}
 
@@ -310,6 +310,9 @@ struct Sap : widget::OpaqueWidget {
 	void penEnd() {
 		if (!stroke) return;
 		stroke = false;
+		sendCurve(cur, bins);
+	}
+	static void sendCurve(int source, const float* bins) {
 		bool in[kBins] = {};
 		in[0] = in[kBins - 1] = true;
 		for (int n = 2; n < kCurvePoints; n++) {
@@ -328,8 +331,8 @@ struct Sap : widget::OpaqueWidget {
 		}
 		int n = 0;
 		for (int i = 0; i < kBins; i++)
-			if (in[i]) ask(AP_DRAFT, cur, n++, CF_LINE, float(i) / (kBins - 1), bins[i]);
-		ask(AP_DRAW, cur, n);
+			if (in[i]) ask(AP_DRAFT, source, n++, CF_LINE, float(i) / (kBins - 1), bins[i]);
+		ask(AP_DRAW, source, n);
 	}
 	void curve(Rect g, NVGcolor c) {
 		const int ticks = kCurveDivTicks[curveDivOf(at(cur, K_RATE))];
@@ -369,8 +372,8 @@ struct Sap : widget::OpaqueWidget {
 			z.menu = [this, g, s] { formMenu(g, s); };
 		}
 		z.wheel = [this, g, s](float d) {  // the segment under the mouse, bent another way
-			const int i = segment(g);
-			askCurve(CO_SHAPE, s, i, (shown.form[i] + (d > 0.f ? 1 : kCurveForms - 1)) % kCurveForms);
+			const int i = segment(g), notch = core::wheelNotch(d);
+			if (notch) askCurve(CO_SHAPE, s, i, (shown.form[i] + (notch > 0 ? 1 : kCurveForms - 1)) % kCurveForms);
 		};
 	}
 	int segment(Rect g) const {
@@ -695,7 +698,7 @@ struct Sap : widget::OpaqueWidget {
 	}
 	void step() override {
 		read();
-		if (open_) links_ = seveLinks();
+		if (visible) links_ = seveLinks();
 		OpaqueWidget::step();
 	}
 	void draw(const DrawArgs& a) override {
@@ -741,12 +744,51 @@ struct Sap : widget::OpaqueWidget {
 };
 static Sap* page_ = nullptr;
 
-widget::Widget* createSeve() { return page_ = new Sap; }
+static std::vector<SeveLink> linksSaid_;
+widget::Widget* createSeve() {
+	LinksDoor& d = linksDoor();  // the links, for its page (src/facades/SeveSheet.hpp)
+	d.links = [] {
+		linksSaid_ = seveLinks();
+		std::vector<LinksDoor::Link> v;
+		for (const SeveLink& l : linksSaid_) {
+			const auto part = [](float x) { return uint32_t(math::clamp(x, 0.f, 1.f) * 255.f + 0.5f); };
+			const size_t of = l.where.find(" · ");  // "3 · FX": which one of its tracks, of its sounds
+			v.push_back({l.source, l.machine, of == std::string::npos ? l.name : l.where.substr(0, of) + " " + l.name, part(l.color.r) << 16 | part(l.color.g) << 8 | part(l.color.b), l.amount, l.off, l.dev, l.target});
+		}
+		return v;
+	};
+	d.set = [](int n, float amount, bool off, bool going) { if (n >= 0 && n < int(linksSaid_.size())) seveLinkSet(linksSaid_[n], amount, off, going); };
+	d.arm = [](int source, int64_t machine) {
+		seve(false);
+		if (machine >= 0) select(machine);
+		armSeve(source);
+	};
+	d.machines = seveMachines, d.goals = seveGoals, d.make = seveLinkMake;
+	return page_ = new Sap;
+}
 bool seveOpen() { return open_; }
 void seveShown(bool on, int source) {
 	open_ = on;
 	if (!on && page_ && page_->holding) page_->holding = false, page_->stroke = false, Sap::ask(AP_END, 0), Sap::askCurve(CO_END, page_->cur);
 	if (on && page_ && source >= 0) page_->choose(source);
+}
+std::vector<float> seveCurve(int source) {
+	Curve c;
+	std::vector<float> v;
+	if (source < 0 || source >= kSources || !sap() || !page_ || page_->type(source) != T_CURVE || !sap()->curve(source, c)) return v;
+	for (int i = 0; i < Sap::kBins; i++) v.push_back(c.at(float(i) / (Sap::kBins - 1)));
+	return v;
+}
+void seveDraw(int source, const std::vector<float>& v) {
+	if (source < 0 || source >= kSources || !sap() || !page_ || v.size() < 2) return;
+	float bins[Sap::kBins];
+	for (int i = 0; i < Sap::kBins; i++) {
+		const float x = float(i) / (Sap::kBins - 1) * (v.size() - 1);
+		const size_t a = std::min(size_t(x), v.size() - 2);
+		bins[i] = math::clamp(v[a] + (v[a + 1] - v[a]) * (x - a), -1.f, 1.f);
+	}
+	if (page_->type(source) != T_CURVE) Sap::ask(AP_KNOB, source, K_TYPE, 0, float(T_CURVE));
+	Sap::sendCurve(source, bins);
 }
 void seveUndo(bool redo) { Sap::ask(redo ? AP_REDO : AP_UNDO, 0); }
 void seveShake(int a, int c, int d) {

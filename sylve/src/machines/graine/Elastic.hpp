@@ -87,7 +87,7 @@ struct Reader {
 			const float w = h * h * x.gain;
 			if (x.pos >= from && x.pos < to) {
 				float a, c;
-				b.read(x.pos, a, c);
+				readAt(b, x.pos, x.step, a, c, 0);
 				l += a * w;
 				r += c * w;
 			}
@@ -98,6 +98,12 @@ struct Reader {
 	}
 
 private:
+	/// (lot 20) GRAINE's file is read for the speed of its reader; EPINE's as it was.
+	template <class B>
+	static auto readAt(const B& b, double pos, double step, float& l, float& r, int) -> decltype(b.read(pos, step, l, r), void()) { b.read(pos, step, l, r); }
+	template <class B>
+	static void readAt(const B& b, double pos, double, float& l, float& r, long) { b.read(pos, l, r); }
+
 	template <class Buf>
 	void start(const Buf& b, const pitchmap::Map& map, double head, double rate, double form, double periods, float flat) {
 		const double own = periodAt(map, head, b.frames);

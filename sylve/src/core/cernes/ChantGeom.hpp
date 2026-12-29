@@ -3,6 +3,7 @@
 // 68 before), without Rack: facades/ChantFacade.hpp draws with it,
 // tests/test_cernes_machines1.cpp checks that it holds together.
 //
+//   the title band        who plays its notes (a key: the list of the machines)
 //   the song (top left)   the phrase as a line (the melody, the counter), the
 //                         chord big, the harmony guide, the eight transforms
 //   the steps (top right) the 64 steps of the phrase as discs, named
@@ -22,6 +23,8 @@ constexpr float kSongX = kMargin, kSongY = kTop, kSongW = 465.f, kSongH = 146.f;
 constexpr float kLineX = 12.f, kLineY = 32.f, kLineW = 318.f, kLineH = 70.f;    // local: the phrase line
 constexpr float kGuideX = 12.f, kGuideY = 110.f, kGuideW = 318.f, kGuideH = 28.f;  // local: one octave from the root
 constexpr float kTrX = 342.f, kTrY = 33.f, kTrW = 52.f, kTrPitchX = 58.f, kTrH = 22.f, kTrPitchY = 27.f;  // local: 2 x 4
+// (souris) Who plays its notes: a key in the title band, before the tag.
+constexpr float kPlaysX = 560.f, kPlaysY = 8.f, kPlaysW = 360.f, kPlaysH = 20.f;
 // The steps.
 constexpr float kStepX = kSongX + kSongW + kGutter, kStepY = kTop, kStepW = kW - kMargin - kStepX, kStepH = kSongH;  // 495, 690
 constexpr float kGridX = 12.f, kGridY = 32.f, kGridH = 106.f, kCellW = 40.f, kGroupGap = 6.f;  // local

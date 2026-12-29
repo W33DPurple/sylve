@@ -44,6 +44,7 @@
 #include "Tones.hpp"  // (graine3) TONES, TEXTURE: the pitch kept
 #include "../foret/Fx.hpp"        // (graine2) TrackChain: FORET's filters, destroy, EQ
 #include "../../core/Insert.hpp"  // (graine2) the insert of each slot
+#include "../../core/DuckLaw.hpp"
 #include "../brume/arbhar/Laws.hpp"    // (graine3) GRAIN: the Arbhar of BRUME, its laws
 #include "../brume/arbhar/Window.hpp"  // and its windows (square, Gauss, saw)
 
@@ -122,28 +123,79 @@ inline void blRead(const SlotBuf& b, double pos, double step, float& l, float& r
 	const double inv = 1.0 / st;
 	const double reach = BlKernel::kHalf * st;
 	int lo = static_cast<int>(std::ceil(pos - reach)), hi = static_cast<int>(std::floor(pos + reach));
+	const bool start = lo < 0;
 	if (lo < 0)
 		lo = 0;
 	if (hi > b.frames - 1)
 		hi = b.frames - 1;
 	const BlKernel& k = blKernel();
 	const int16_t* d = b.data.data();
-	float sl = 0.f, sr = 0.f;
+	float sl = 0.f, sr = 0.f, all = 0.f;
 	for (int j = lo; j <= hi; j++) {
 		const float w = k.at((j - pos) * inv);
+		all += w;
 		sl += w * static_cast<float>(d[static_cast<size_t>(j) * 2]);
 		sr += w * static_cast<float>(d[static_cast<size_t>(j) * 2 + 1]);
+	}
+	if (start) {  // (lot 20) before the file: its first frame, held (a file that starts at a height rang)
+		sl += (static_cast<float>(st) - all) * d[0];
+		sr += (static_cast<float>(st) - all) * d[1];
 	}
 	l = sl * static_cast<float>(inv);
 	r = sr * static_cast<float>(inv);
 }
-/// The read of a voice's head: SlotBuf::read() at a step <= 1 (as before), blRead() over.
+/// The read of a voice's head: a sinc of 24 points at a step <= 1 (lot 20, Read.hpp), blRead() over.
 inline void headRead(const SlotBuf& b, double pos, double step, float& l, float& r) {
 	if (step > 1.0 || step < -1.0)
 		blRead(b, pos, step, l, r);
 	else
-		b.read(pos, l, r);
+		b.read(pos, step, l, r);
 }
+/// (lot 20) Of two estimates of a step, the smaller; none when they do not agree on its side.
+/// (Near each other they say the same, and it is `a`: a slow wave a little further on is not its step.)
+inline float leastOf(float a, float b) { return a * b <= 0.f ? 0.f : (std::fabs(a) < 1.7f * std::fabs(b) ? a : b); }
+/// (lot 20) THE SEAM of a loop [a, b) of the file: its end runs into what comes before its start
+/// (5 ms), or, with nothing there, bends to where the start begins. The start is never touched:
+/// its attack is whole at each turn. (Before: a dip of 3.5 ms at each turn, or, on the tempo, a
+/// bare step: -14 dB of the sound.)
+struct Seam {
+	double a = -1.0, b = -1.0, xf = 0.0;
+	bool pre = false;
+	float dl = 0.f, dr = 0.f;
+	void set(const SlotBuf& f, double from, double to) {
+		if (a == from && b == to)
+			return;
+		a = from;
+		b = to;
+		const double len = to - from;
+		xf = std::min(0.005 * f.rate, 0.2 * len);
+		pre = from >= xf;
+		dl = dr = 0.f;
+		if (pre || len < 64.0)
+			return;
+		const int s = static_cast<int>(from), e = std::min(f.frames, static_cast<int>(to));
+		if (e - s < 32)
+			return;
+		const int16_t* d = f.data.data();
+		float* out[2] = {&dl, &dr};
+		for (int c = 0; c < 2; c++) {
+			auto at = [&](int i) { return static_cast<float>(d[static_cast<size_t>(i) * 2 + c]); };
+			float in = 0.f, last = 0.f;
+			for (int i = 0; i < 8; i++) {
+				in += at(s + i) / 8.f;
+				last += at(e - 1 - i) / 8.f;
+			}
+			*out[c] = leastOf(at(s) - (2.f * at(e - 1) - at(e - 2)), in - last);
+		}
+	}
+	/// How far in the seam place `p` of the loop (0 .. b - a) is: 0 = not in it, 1 = its end.
+	float in(double p) const {
+		const double t = xf > 0.0 ? (p - (b - a - xf)) / xf : 0.0;
+		if (t <= 0.0)
+			return 0.f;
+		return ease(static_cast<float>(t < 1.0 ? t : 1.0));
+	}
+};
 
 /// (moteurs) One mono frame of the file, low-passed for a memory of one sample every `grid` frames.
 inline float gridRead(const SlotBuf& b, double pos, double grid) {
@@ -340,6 +392,17 @@ struct Voice {
 	float xsemis = 0.f;  // (graine3) Hit::xsemis
 	float sendA = 0.f, sendB = 0.f;  // its sends (a step's lock: one hit thrown in the echo)
 	bool still = false;  // a loop muted: its place goes on, nothing is read
+	Seam seam;  // (lot 20)
+	// (lot 20) A file (or a slice) that starts away from zero: its first value taken off and let go
+	// in the time its wave takes to come back, instead of 1 ms of attack that ate the transients.
+	bool front = false;
+	float frontL = 0.f, frontR = 0.f, frontAt = 1.f, frontStep = 1.f;
+	// (lot 20) VARY: what this hit has of its own.
+	float varSemi = 0.f, varGain = 1.f, varCut = 0.f;
+	float sustain = 1.f;               // what a held note falls to
+	float nowL = 0.f, nowR = 0.f;      // the gains, smoothed (a LEVEL turned or modulated went by steps)
+	bool gainFresh = true;
+	float lastL = 0.f, lastR = 0.f;    // what it gave last (volts), for the voice that takes its place
 	// BOUCLE on the tempo
 	bool synced = false, stretch = false;
 	double head = 0.0, headStep = 0.0, len = 0.0;
@@ -351,6 +414,7 @@ struct Voice {
 	double launchLate = 0.0;  // Engine::tickLate at the launch
 	int rel[kMaxHits] = {};
 	int nrel = 0;
+	bool frontAt0 = false;
 	breakcut::Stretch st;
 	// (graine3) TONES / TEXTURE: the pitch kept (`rate` = the pitch, `timeRate`
 	// = how fast the time goes in the free modes; on the tempo, headStep).
@@ -366,8 +430,16 @@ struct Voice {
 	void keepSample(const S& src, double at, double pitch, float& l, float& r) {
 		if (cyc)
 			cs.sample(src, at, pitch, cycLen, cycXf, l, r, cycPer);
-		else
+		else {
+			// (lot 20) TONES holds the fronts in time (backwards there is none: a sound rises to its hit)
+			if (reverse || ts.kind != tones::TONES)
+				ts.fronts(nullptr, 0);
+			else if (synced)
+				ts.fronts(rel + (frontAt0 ? 0 : 1), nrel - (frontAt0 ? 0 : 1));
+			else
+				ts.fronts(buf->fronts.data(), static_cast<int>(buf->fronts.size()));
 			ts.sample(src, at, pitch, static_cast<int>(0.012 * buf->rate), l, r);
+		}
 	}
 	// (moteurs) VOICE (Params.hpp), read when the hit starts; 0 = what follows is not used.
 	int kind = VK_OFF;
@@ -430,6 +502,12 @@ struct Voice {
 	int64_t holdLeft = -1;   // samples, -1 = endless (FREE)
 	int64_t gateLeft = -1;   // a step's LEN: the gate releases after it
 	float fenv = 1.f, fenvCoef = 0.999f;
+	float fenvUp = 0.f, fenvSus = 0.f, fenvRel = 0.999f;  // (29/12) its attack (a sample; 0 = none or done), what it falls to, its release
+	// (29/12) What is before the filter (DrvPos PRE, FoldPos PRE), and the drive just after GRAINE's own (POST). `ownDrive`: the share of the drive where it
+	// always was (in 12 ms from a place to another); `late`: what the slot's chain has after its MODEL.
+	core::shape::Dirt pre;
+	core::shape::Set preSet, lateSet;
+	float ownDrive = -1.f, ownDriveTo = 1.f;
 	float vel = 1.f;
 	uint32_t age = 0;
 	float fade = 1.f, fadeStep = 0.f;  // a quick fade out (choke, a new hit, stop)
@@ -521,6 +599,9 @@ struct SlotFx {
 	// the middle, given back to each side at that side's level (a panned voice
 	// stays where it is; a wide file narrows). Their levels, followed over ~10 ms.
 	float envL = 0.f, envR = 0.f;
+	// (29/12) The drive after a MODEL (DrvPos POST), the fold after the filter (FoldPos POST).
+	core::shape::Dirt late;
+	core::shape::Set lateSet;
 };
 /// (graine2) Seconds of silence after which a slot's chain sleeps.
 constexpr float kSlotRest = 3.f;
@@ -535,6 +616,7 @@ struct Engine {
 	tape::Rack tapes;   // (moteurs) VOICE TAPE: where each key's tape is
 	int64_t clock = 0;  // samples since the start
 	double tickPos = 0.0;  // (hiphop) Core's clock, the fraction of a tick in (DISC's fader); free when it is stopped
+	double tickless = 1e9;  // (lot 20) ticks gone by since Core's last one: stopped, the fader opens on the hit (it fell on a shut one)
 	double cueAt[kSlots] = {-1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0};  // (graine3) CUE: where each slot was
 	uint32_t layRng = 0x7F4A7C15u;
 	/// The buffer a hit of slot `s` at velocity `vel` plays.
@@ -564,6 +646,7 @@ struct Engine {
 	float bpm = 120.f;
 	float energyFlt = 0.f;   // ENERGY over the filters: -1..1 (0 = none)
 	float duckDepth = 0.f, duckEnv = 0.f, duckRelCoef = 0.999f;
+	core::DuckGain duckLaw;  // (lot22)
 	float sc = 0.f;          // the kick of the side-chain bus, this sample
 	float sendAL = 0.f, sendAR = 0.f, sendBL = 0.f, sendBR = 0.f;  // this sample's sends (the slots' own amounts in)
 	float slotLevel[kSlots] = {};    // the light of each slot (0..1, the loudest voice)
@@ -600,11 +683,14 @@ struct Engine {
 	// engine of before too (the musical mute everywhere: U5).
 	bool notesOff = false;
 	float mixGain[kSlots] = {1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f};
+	float gainCoef = 0.0104f;  // (lot 20) a voice's gain: 2 ms
 	bool mixMoving = false;
 
 	/// Not on the audio thread when the rate changes (the inserts may allocate).
 	void setSampleRate(float r) {
 		sr = r > 1000.f ? r : 48000.f;
+		gainCoef = 1.f - std::exp(-1.f / (0.002f * sr));  // (lot 20)
+		cutCoef = std::exp(-1.f / (0.001f * sr));
 		for (SlotFx& f : sfx)
 			for (foret::TrackChain& c : f.ch)
 				c.setSampleRate(sr);
@@ -699,8 +785,21 @@ struct Engine {
 				return;
 			}
 	}
+	float cutL = 0.f, cutR = 0.f, cutToL = 0.f, cutToR = 0.f, cutCoef = 0.99f;  // (lot 20) what was cut dead, let go in 5 ms
 	Voice* freeVoice() {
 		Voice* best = nullptr;
+		{  // (lot 20) sixteen heard: the oldest fades while the new one has a place of its own (it was cut dead: a click)
+			int n = 0;
+			Voice* old = nullptr;
+			for (Voice& v : voice)
+				if (v.on && v.fadeStep == 0.f) {
+					n++;
+					if (!old || v.age < old->age)
+						old = &v;
+				}
+			if (n >= kPolyphony && old)
+				old->fadeStep = 1.f / std::max(1.f, 0.005f * sr);
+		}
 		for (Voice& v : voice)
 			if (!v.on)
 				return &v;
@@ -756,7 +855,7 @@ struct Engine {
 						oldest = &v;
 				}
 			if (n >= kNoteVoices && oldest)
-				oldest->fadeStep = 1.f / std::max(1.f, 0.003f * sr);
+				oldest->fadeStep = 1.f / std::max(1.f, 0.004f * sr);
 		}
 		Voice* vp = freeVoice();
 		if (!vp)
@@ -769,7 +868,16 @@ struct Engine {
 			lv[i] = tmp.lockV[i];
 		}
 		// A voice taken while it played: a fresh one (its Stretch reset too).
+		if (wasOn) {  // (lot 20)
+			cutL += v.lastL;
+			cutR += v.lastR;
+			cutToL += v.lastL;
+			cutToR += v.lastR;
+		}
 		v.on = false;
+		v.lastL = v.lastR = 0.f;
+		v.gainFresh = true;
+		v.seam = Seam();
 		v.slot = h.slot;
 		v.track = h.track;
 		v.key = h.key;
@@ -796,6 +904,9 @@ struct Engine {
 		v.dtype = core::drive::DT_SOFT;  // (graine2) a fresh drive
 		v.dst[0].reset();
 		v.dst[1].reset();
+		v.pre.strike();  // (29/12)
+		v.pre.vel = v.vel;
+		v.ownDrive = -1.f;
 		v.reverse = v.knobOf(s, K_REVERSE) > 0.5f;
 		// GATE and BOUCLE (pad mode) stop when the pad is let go; BOUCLE and
 		// BASCULE loop the region; the BOUCLE mode always loops.
@@ -822,6 +933,18 @@ struct Engine {
 		v.gClock = 0.0;
 		v.gStartAt = -1.f;
 		v.rng = 0x9E3779B9u ^ (ageNow * 0x85EBCA6Bu) ^ static_cast<uint32_t>(h.slot * 7919);
+		v.varSemi = v.varCut = 0.f;
+		v.varGain = 1.f;
+		const float vary = clamp01(v.knobOf(s, K_VARY));
+		if (vary > 0.001f) {  // (lot 20) as a hand: a little higher or lower, a weaker hit darker too
+			const uint32_t keep = v.rng;
+			v.unit();
+			v.varSemi = vary * 0.6f * (v.unit() + v.unit() - 1.f);
+			const float weak = v.unit() * vary;
+			v.varGain = std::pow(10.f, -0.3f * weak);
+			v.varCut = -0.12f * weak * (0.5f + v.unit());
+			v.rng = keep;
+		}
 		(void) wasOn;
 		const double fileRate = b->rate / static_cast<double>(sr);
 		const float tune = v.knobOf(s, K_TUNE) + v.knobOf(s, K_FINE) + keyShift[h.slot] + v.xsemis;
@@ -861,9 +984,10 @@ struct Engine {
 			v.pos = v.from + v.head;
 			v.rate = v.stretch || v.keep ? fileRate * std::pow(2.0, tune / 12.0) : v.headStep;
 			v.nrel = 0;
-			for (int hh : b->hits)
+			for (int hh : b->fronts)  // (lot 20) the real ones
 				if (hh >= v.from && hh < v.to && v.nrel < kMaxHits)
 					v.rel[v.nrel++] = static_cast<int>(hh - v.from);
+			v.frontAt0 = v.nrel > 0 && v.rel[0] == 0;  // (lot 20) the loop starts on one
 			if (v.nrel == 0 || v.rel[0] != 0) {
 				// frame 0 first
 				int n = v.nrel < kMaxHits ? v.nrel : kMaxHits - 1;
@@ -928,17 +1052,30 @@ struct Engine {
 		const float dk = v.knobOf(s, K_DECAY);
 		// WHOLE after a HOLD: closed in 30 ms (its level never came down, HOLD did nothing).
 		v.decayCoef = decayEndless(dk) ? (v.holdLeft >= 0 ? std::exp(std::log(0.001f) / (0.03f * sr)) : 1.f) : std::exp(std::log(0.001f) / (decaySeconds(dk) * sr));
-		// The release (gate let go): the decay, at least 20 ms (WHOLE: 30 ms).
-		float rel = decayEndless(dk) ? 0.03f : std::max(0.02f, decaySeconds(dk));
+		// The release (gate let go): the decay, at least 20 ms (WHOLE: 30 ms); (lot 20) or RELEASE.
+		const float rk = v.knobOf(s, K_REL);
+		float rel = !releaseAsDecay(rk) ? decaySeconds(rk) : (decayEndless(dk) ? 0.03f : std::max(0.02f, decaySeconds(dk)));
+		v.sustain = clamp01(v.knobOf(s, K_SUST));  // (lot 20) a held note, a loop: DECAY falls to it
+		if (v.sustain < 0.999f && decayEndless(dk) && v.holdLeft < 0)
+			v.decayCoef = std::exp(std::log(0.001f) / (1.5f * sr));  // DECAY at WHOLE has no time of its own
 		v.releaseCoef = std::exp(std::log(0.001f) / (rel * sr));
 		// AD (FREE hold, a decay, one-shot): the decay right after the attack.
 		v.fenv = 1.f;
 		v.fenvCoef = std::exp(std::log(0.001f) / (fdecaySeconds(v.knobOf(s, K_FDECAY)) * sr));
+		{  // (29/12)
+			const float fa = v.knobOf(s, K_FATT), fr = v.knobOf(s, K_FREL);
+			v.fenvUp = fa > 0.f ? 1.f / std::max(1.f, attackSeconds(fa) * sr) : 0.f;
+			if (fa > 0.f)
+				v.fenv = 0.f;
+			v.fenvRel = releaseAsDecay(fr) ? v.fenvCoef : std::exp(std::log(0.001f) / (fdecaySeconds(fr) * sr));
+		}
 		v.on = true;
 		v.level = 0.f;
 		control = 0;
 		if (v.kind != VK_OFF) {  // (moteurs)
 			v.cl.reset();
+			if (v.kind == VK_DISC && tickless > 3.0)
+				tickPos = 0.0;
 			if (v.kind == VK_DISC)  // (hiphop)
 				v.dv.start(static_cast<int>(std::lround(v.knobOf(s, K_DMOVE))), h.hand, v.rng);
 			if (v.kind == VK_ELAST) {  // (puces)
@@ -959,6 +1096,14 @@ struct Engine {
 				v.tp.start(static_cast<uint32_t>(v.tapeId), left);
 				v.pos += (v.reverse ? -left : left) * b->rate;
 			}
+		}
+		// (lot 20) ATTACK at 0: the file's own front, whole. (A TRANSWAV or an ELASTIC starts inside a
+		// wave, a cloud has its windows: 1 ms, as before.)
+		v.front = v.knobOf(s, K_ATTACK) <= 0.f && !(v.kind == VK_TRANS || v.kind == VK_ELAST || v.kind == VK_DISC);
+		v.frontAt = 1.f;
+		if (v.front) {
+			v.env = 1.f;
+			v.stage = 1;
 		}
 		updateVoice(v, s);
 		// A modulation of START moves where a hit read once starts (loops, grains and the
@@ -981,6 +1126,7 @@ struct Engine {
 	/// where the bars say (the drift of a sample, never more).
 	void syncTick(int64_t tick) {
 		tickPos = static_cast<double>(tick);
+		tickless = 0.0;
 		for (Voice& v : voice) {
 			if (!v.on || !v.synced || v.launchTick < 0 || tick < v.launchTick)
 				continue;
@@ -1068,8 +1214,9 @@ struct Engine {
 		modulate(v, s);  // (graine3)
 		// The filter: CUTOFF (ENERGY above the middle opens it, VEL>FLT closes the
 		// soft hits), its envelope from open down to it (F.ENV: muffles after the hit).
-		float c = v.knobOf(s, K_CUTOFF) + energyFlt * 0.35f - v.knobOf(s, K_VELFLT) * (1.f - v.vel) * 0.5f + v.mCut;
+		float c = v.knobOf(s, K_CUTOFF) + energyFlt * 0.35f - v.knobOf(s, K_VELFLT) * velDark(v.vel) * 0.5f + v.mCut + v.varCut;
 		float fe = v.knobOf(s, K_FENV);
+		v.fenvSus = clamp01(v.knobOf(s, K_FSUS));  // (29/12)
 		float base = clamp01(c);
 		float eff = fe > 0.f ? base + (1.f - base) * fe * v.fenv : base;
 		float reso = v.knobOf(s, K_RESO);
@@ -1105,15 +1252,43 @@ struct Engine {
 			if (dt != core::drive::DT_SOFT && v.drive > 0.001f)
 				v.dset.set(dt, v.drive, sr);
 		}
+		{  // (29/12) the drive's place, the fold
+			namespace sh = core::shape;
+			const int place = static_cast<int>(std::lround(v.knobOf(s, K_DPLACE)));
+			const bool late = place == 2 && v.ftype > 0, after = place == 2 && !late;  // after GRAINE's own filter: here (its level held, ITS OWN's is not)
+			v.ownDriveTo = place > 0 ? 0.f : 1.f;
+			if (v.ownDrive < 0.f)
+				v.ownDrive = v.ownDriveTo;
+			const bool before = v.knobOf(s, K_FPLACE) < 0.5f;
+			const float fold[5] = {v.knobOf(s, K_FOLD), v.knobOf(s, K_FSYM), v.knobOf(s, K_FLEVEL), v.knobOf(s, K_FVEL), v.knobOf(s, K_FLDTYPE)};
+			for (int p = 0; p < 2; p++) {
+				sh::Set& x = p ? v.lateSet : v.preSet;
+				const bool here = before == (p == 0);
+				x.v[sh::SH_DRIVE] = (p ? late : place > 0 && !late) ? v.drive : 0.f;
+				x.v[sh::SH_DTYPE] = static_cast<float>(v.dtype);
+				x.v[sh::SH_DPLACE] = p || after ? 1.f : 0.f;
+				x.v[sh::SH_FPLACE] = static_cast<float>(p);
+				x.v[sh::SH_FOLD] = here ? fold[0] : 0.f;
+				x.v[sh::SH_FSYM] = fold[1];
+				x.v[sh::SH_FLEVEL] = here ? fold[2] : 0.f;
+				x.v[sh::SH_FVEL] = here ? fold[3] : 0.f;
+				x.v[sh::SH_FTYPE] = fold[4];
+			}
+		}
 		float cr = v.knobOf(s, K_CRUSH);
 		v.crushStep = cr > 0.001f ? std::pow(2.f, -(15.f - 12.f * cr)) : 0.f;
 		float pan = v.knobOf(s, K_PAN) + v.mPan;  // (graine3) MOD
 		pan = pan < -1.f ? -1.f : (pan > 1.f ? 1.f : pan);
 		float lvl = v.knobOf(s, K_LEVEL);
 		float velG = 1.f - v.knobOf(s, K_VEL) * (1.f - v.vel);
-		float g = lvl * velG * std::max(0.f, 1.f + v.mLevel);  // (graine3) MOD
+		float g = lvl * velG * v.varGain * std::max(0.f, 1.f + v.mLevel);  // (graine3) MOD
 		v.gainL = g * std::sqrt(0.5f * (1.f - pan)) * 1.41421356f;
 		v.gainR = g * std::sqrt(0.5f * (1.f + pan)) * 1.41421356f;
+		if (v.gainFresh) {
+			v.gainFresh = false;
+			v.nowL = v.gainL;
+			v.nowR = v.gainR;
+		}
 		v.sendA = v.knobOf(s, K_SENDA);
 		v.sendB = v.knobOf(s, K_SENDB);
 		// (graine3) GRAIN: Arbhar's laws. G.SIZE = its Length (4 ms .. 0.75 s at the
@@ -1148,15 +1323,19 @@ struct Engine {
 				}
 			}
 			v.gStartAt = st;
-			float tune = v.knobOf(s, K_TUNE) + v.knobOf(s, K_FINE) + keyShift[v.slot] + v.xsemis + v.mPitch + v.knobOf(s, K_GPITCH);
+			float tune = v.knobOf(s, K_TUNE) + v.knobOf(s, K_FINE) + keyShift[v.slot] + v.xsemis + v.mPitch + v.varSemi + v.knobOf(s, K_GPITCH);
 			v.gRate = fr / sr * std::pow(2.0, (tune + (v.mode == M_NOTES ? v.semis : 0.f)) / 12.0);
 		}
 		if (!v.synced && v.loop)  // (graine3) the loop's knobs as they turn
 			loopShape(v, s);
+		if (v.synced)  // (lot 20)
+			v.seam.set(*v.buf, v.from, v.to);
+		else if (v.loop && !v.grainOn)
+			v.seam.set(*v.buf, v.fancy ? v.loopA : v.from, v.fancy ? v.loopB : v.to);
 		// Live tune: NOTES and the free modes follow TUNE as it turns.
 		if (!v.synced) {
 			const double fileRate = v.buf->rate / static_cast<double>(sr);
-			float tune = v.knobOf(s, K_TUNE) + v.knobOf(s, K_FINE) + keyShift[v.slot] + v.xsemis + v.mPitch;
+			float tune = v.knobOf(s, K_TUNE) + v.knobOf(s, K_FINE) + keyShift[v.slot] + v.xsemis + v.mPitch + v.varSemi;
 			double r = fileRate * std::pow(2.0, (tune + (v.mode == M_NOTES ? v.semis : 0.f)) / 12.0);
 			const bool tempoOn = v.mode == M_SLICE && v.kind != VK_TRANS && v.kind != VK_TAPE && v.kind != VK_DISC && v.kind != VK_ELAST && v.buf->bpm > 0.f && v.buf->loopFrames > 0.0;
 			if (tempoOn && static_cast<int>(std::lround(v.knobOf(s, K_SYNC))) == SY_VARI)
@@ -1402,29 +1581,21 @@ struct Engine {
 		}
 		const int sign = v.ping ? v.dir : (v.reverse ? -1 : 1);  // the way the head goes
 		if (v.keep)
-			v.keepSample(*v.buf, v.pos, sign * v.rate, l, r);
-		else
+			v.keepSample(File{v.buf, v.rate}, v.pos, sign * v.rate, l, r);
+		else if (v.xf > 1.0 || v.ping)
 			v.headSample(v.pos, sign * adv, 0, l, r);  // (corr rythme, C11)
+		else  // nothing before the loop to fade into (or L.XFADE at 0): (lot 20) the seam of a plain loop
+			seamSample(v, v.loopA, len, v.pos - v.loopA, sign * adv, l, r);
 		// The seam: the end fades into what comes before the loop's start (equal power).
 		if (v.xf > 1.0 && !v.ping) {
 			double t = v.reverse ? (v.loopA + v.xf - v.pos) / v.xf : (v.pos - (v.loopB - v.xf)) / v.xf;
 			if (t > 0.0 && t < 1.0) {
 				float a, b;
 				v.headSample(v.reverse ? v.pos + len : v.pos - len, sign * adv, 1, a, b);
+				t = ease(static_cast<float>(t));  // (lot 20) no corner at either end
 				const float ga = static_cast<float>(std::cos(t * 1.5707963)), gb = static_cast<float>(std::sin(t * 1.5707963));
 				l = l * ga + a * gb;
 				r = r * ga + b * gb;
-			}
-		}
-		else if (!v.ping && !v.keep) {  // nothing before the loop to fade into (or L.XFADE at 0): the plain loop's dips at its seam
-			const double left = v.reverse ? v.pos - v.loopA : v.loopB - v.pos, done = v.reverse ? v.loopB - v.pos : v.pos - v.loopA;
-			const double edge = std::min(0.002 * v.buf->rate, 0.1 * len), seam = 0.75 * edge;  // a very short loop keeps its level
-			double w = left < edge ? std::max(0.0, left / edge) : 1.0;
-			if (v.wrapped && done < seam)
-				w *= std::max(0.0, done / seam);
-			if (w < 1.0) {
-				l *= static_cast<float>(w);
-				r *= static_cast<float>(w);
 			}
 		}
 		v.pos += sign * adv;
@@ -1436,10 +1607,36 @@ struct Engine {
 		const double m = len - 1.0 - p;
 		return m < 0.0 ? m + len : m;
 	}
+	/// (lot 20) Place `p` of the loop `from` .. `from` + `len` read by the head, its seam in (`v.seam`).
+	void seamSample(Voice& v, double from, double len, double p, double step, float& l, float& r) {
+		v.headSample(from + p, step, 0, l, r);
+		const float w = p > 0.0 ? v.seam.in(p) : 0.f;
+		if (w <= 0.f)
+			return;
+		if (v.seam.pre) {
+			float a, b;
+			v.headSample(from + p - len, step, 1, a, b);
+			l += (a - l) * w;
+			r += (b - r) * w;
+		}
+		else {
+			l += v.seam.dl * w;
+			r += v.seam.dr * w;
+		}
+	}
+	/// (lot 20) The file as the windows of TONES, TEXTURE and CYCLIC read it, at `step` frames a sample.
+	struct File {
+		const SlotBuf* b;
+		double step;
+		void read(double pos, float& l, float& r) const { b->read(pos, step, l, r); }
+		float mono(double pos) const { return b->mono(pos); }
+	};
 	struct Src {
 		const SlotBuf* b;
 		double from, len;
 		bool back = false;  // from its end
+		double step = 1.0;  // (lot 20) how fast its reader goes
+		const Seam* seam = nullptr;
 		void read(double pos, float& l, float& r) const {
 			double p = pos;
 			if (p < 0.0 || p >= len) {  // (std::fmod gives back what is inside as it is)
@@ -1447,7 +1644,22 @@ struct Engine {
 				if (p < 0.0)
 					p += len;
 			}
-			b->read(from + (back ? mirror(p, len) : p), l, r);
+			if (back)
+				p = mirror(p, len);
+			b->read(from + p, step, l, r);
+			const float w = seam ? seam->in(p) : 0.f;
+			if (w > 0.f) {
+				if (seam->pre) {
+					float x, y;
+					b->read(from + p - len, step, x, y);
+					l += (x - l) * w;
+					r += (y - r) * w;
+				}
+				else {
+					l += seam->dl * w;
+					r += seam->dr * w;
+				}
+			}
 		}
 		float mono(double pos) const {
 			double p = pos;
@@ -1459,6 +1671,40 @@ struct Engine {
 			return b->mono(from + (back ? mirror(p, len) : p));
 		}
 	};
+	/// (lot 20) A voice's first sample `l`, `r`: what of it is a step (the wave cut on its way, not a
+	/// front that rises or a noise), and how long the wave takes to come back.
+	void frontOf(Voice& v, float l, float r) const {
+		v.frontAt = 1.f;
+		const SlotBuf& b = *v.buf;
+		const double at = v.synced ? v.from + (v.reverse ? mirror(v.head, v.len) : v.head) : v.pos;
+		const int from = static_cast<int>(at), way = v.reverse ? -1 : 1;
+		if (from < 0 || from >= b.frames)
+			return;
+		float ml = 0.f, mr = 0.f;
+		for (int i = 0; i < 8; i++) {
+			const int j = from + way * i;
+			if (j < 0 || j >= b.frames)
+				continue;
+			ml += b.data[static_cast<size_t>(j) * 2] / 8.f;
+			mr += b.data[static_cast<size_t>(j) * 2 + 1] / 8.f;
+		}
+		v.frontL = leastOf(l, ml);
+		v.frontR = leastOf(r, mr);
+		const float big = std::max(std::fabs(v.frontL), std::fabs(v.frontR));
+		if (big < 20.f)
+			return;
+		const int c = std::fabs(v.frontL) >= std::fabs(v.frontR) ? 0 : 1;
+		const float side = c ? v.frontR : v.frontL;
+		const int most = static_cast<int>(0.004f * b.rate);
+		int n = 4;
+		for (; n < most; n++) {
+			const int j = from + way * n;
+			if (j < 0 || j >= b.frames || side * b.data[static_cast<size_t>(j) * 2 + c] <= 0.f)
+				break;
+		}
+		v.frontAt = 0.f;
+		v.frontStep = 1.f / std::max(8.f, std::min(0.008f * sr, 3.f * n * sr / b.rate));
+	}
 	/// One voice, one sample (int16 units, before the gains). False: it ended.
 	bool voiceSample(Voice& v, float& l, float& r) {
 		l = r = 0.f;
@@ -1478,15 +1724,15 @@ struct Engine {
 			else if (v.turn < 1.f)
 				v.turn = std::min(1.f, v.turn + 1.f / (0.002f * sr));
 			if (v.keep) {  // (graine3) TONES / TEXTURE on the tempo
-				Src src{v.buf, v.from, v.len, v.reverse};
+				Src src{v.buf, v.from, v.len, v.reverse, v.rate, &v.seam};
 				v.keepSample(src, v.head, v.rate, l, r);
 			}
 			else if (v.stretch) {
-				Src src{v.buf, v.from, v.len, v.reverse};
+				Src src{v.buf, v.from, v.len, v.reverse, v.rate, &v.seam};
 				v.st.sample(src, v.head, v.headStep, v.rate, v.rel, v.nrel, static_cast<int>(v.len), sr, l, r);
 			}
 			else
-				v.headSample(v.from + (v.reverse ? mirror(v.head, v.len) : v.head), v.reverse && v.clocks() ? -v.headStep : v.headStep, 0, l, r);  // (corr rythme, C11)
+				seamSample(v, v.from, v.len, v.reverse ? mirror(v.head, v.len) : v.head, v.reverse && v.clocks() ? -v.headStep : v.headStep, l, r);  // (corr rythme, C11)
 			if (v.turn < 1.f) {
 				l *= v.turn;
 				r *= v.turn;
@@ -1548,24 +1794,17 @@ struct Engine {
 		// (lot1512 sounddesign) the pitch envelope of MOD:PITCH on the free reading (1 at rest: v.rate as before)
 		const double rateNow = penvMul == 1.0 ? v.rate : v.rate * penvMul;
 		if (v.keep)  // (graine3) the pitch kept: the windows read at the pitch, the time moves on alone
-			v.keepSample(*v.buf, v.pos, v.reverse ? -rateNow : rateNow, l, r);
+			v.keepSample(File{v.buf, rateNow}, v.pos, v.reverse ? -rateNow : rateNow, l, r);
+		else if (v.loop)  // (lot 20)
+			seamSample(v, v.from, span, v.pos - v.from, v.reverse && v.clocks() ? -rateNow : rateNow, l, r);
 		else
 			v.headSample(v.pos, v.reverse && v.clocks() ? -rateNow : rateNow, 0, l, r);  // (corr rythme, C11) band-limited past a step of 1
-		// Declick: the last 2 ms of a region not looped fade out; a loop dips 1.5 ms at its seam.
-		const double edge = 0.002 * v.buf->rate;
-		if (left < edge) {
-			float w = static_cast<float>(left / edge);
+		// Declick: the last 3 ms of a region not looped fade out (lot 20: 2, a straight line).
+		const double edge = std::min(0.003 * v.buf->rate, 0.1 * span);
+		if (!v.loop && left < edge) {
+			const float w = ease(static_cast<float>(left / edge));
 			l *= w;
 			r *= w;
-		}
-		if (v.loop) {
-			double done = v.reverse ? v.to - v.pos : v.pos - v.from;
-			const double seam = 0.0015 * v.buf->rate;
-			if (done < seam) {
-				float w = static_cast<float>(done / seam);
-				l *= w;
-				r *= w;
-			}
 		}
 		const double adv = v.keep ? v.timeRate : rateNow;
 		v.pos += v.reverse ? -adv : adv;
@@ -1624,7 +1863,7 @@ struct Engine {
 				continue;
 			const float w = win.at(g.row, g.age / g.len) * g.gain;
 			float a, b;
-			v.buf->read(g.pos, a, b);
+			v.buf->read(g.pos, g.rate, a, b);
 			gl += a * w * g.gl;
 			gr += b * w * g.gr;
 			g.pos += g.rate;
@@ -1641,7 +1880,7 @@ struct Engine {
 		}
 		if (v.gMix < 0.999f) {
 			float dl, dr;
-			v.buf->read(v.pos, dl, dr);
+			v.buf->read(v.pos, v.rate * v.gSpeed, dl, dr);
 			l = dl * (1.f - v.gMix) + gl * v.gMix;
 			r = dr * (1.f - v.gMix) + gr * v.gMix;
 		}
@@ -1657,7 +1896,9 @@ struct Engine {
 	void process(const K& kit, float& outL, float& outR) {
 		outL = outR = 0.f;
 		clock++;
-		tickPos += static_cast<double>(bpm) * 0.4 / sr;  // (hiphop) 24 ticks a beat
+		const double ticks = static_cast<double>(bpm) * 0.4 / sr;  // (hiphop) 24 ticks a beat
+		tickPos += ticks;
+		tickless += ticks;
 		sendAL = sendAR = sendBL = sendBR = 0.f;
 		for (Pending& p : pending)
 			if (p.left >= 0 && p.left-- == 0) {
@@ -1754,6 +1995,16 @@ struct Engine {
 					continue;
 				}
 			}
+			if (v.front) {  // (lot 20) the first sample: is it away from zero?
+				v.front = false;
+				frontOf(v, l, r);
+			}
+			if (v.frontAt < 1.f) {
+				const float w = 1.f - ease(v.frontAt);
+				l -= v.frontL * w;
+				r -= v.frontR * w;
+				v.frontAt += v.frontStep;
+			}
 			l *= 1.f / 32768.f;
 			r *= 1.f / 32768.f;
 			// Low cut, filter, drive, crush.
@@ -1763,6 +2014,7 @@ struct Engine {
 				l -= v.hp[0];
 				r -= v.hp[1];
 			}
+			v.pre.before(l, r, v.preSet, sr, 1.f);  // (29/12)
 			if (v.filterOn) {
 				float x[2] = {l, r};
 				for (int c = 0; c < 2; c++) {
@@ -1776,7 +2028,9 @@ struct Engine {
 				l = x[0];
 				r = x[1];
 			}
-			if (v.drive > 0.001f) {
+			v.pre.after(l, r, v.preSet, sr, 1.f);  // (29/12) DrvPos POST
+			const float cleanL = l, cleanR = r;
+			if (v.drive > 0.001f && v.ownDrive > 0.f) {
 				if (v.dtype != core::drive::DT_SOFT) {  // (graine2) a hard type
 					l = v.dst[0].process(l, v.dset);
 					r = v.dst[1].process(r, v.dset);
@@ -1786,6 +2040,14 @@ struct Engine {
 					l = std::tanh(l * k) * v.driveNorm;
 					r = std::tanh(r * k) * v.driveNorm;
 				}
+				if (v.ownDrive < 1.f) {  // (29/12) on its way to another place, or back
+					l = cleanL + (l - cleanL) * v.ownDrive;
+					r = cleanR + (r - cleanR) * v.ownDrive;
+				}
+			}
+			if (v.ownDrive != v.ownDriveTo) {
+				const float step = 1.f / (core::shape::kFadeSeconds * sr);
+				v.ownDrive = v.ownDrive < v.ownDriveTo ? std::min(1.f, v.ownDrive + step) : std::max(0.f, v.ownDrive - step);
 			}
 			if (v.crushStep > 0.f) {
 				l = std::round(l / v.crushStep) * v.crushStep;
@@ -1807,10 +2069,14 @@ struct Engine {
 						v.stage = 2;
 					else if (v.holdLeft < 0 && !v.gate && v.decayCoef < 1.f && v.mode != M_LOOP && !v.loop)
 						v.stage = 2;  // FREE hold, one-shot, a decay: AD
+					else if (v.holdLeft < 0 && v.sustain < 0.999f)
+						v.stage = 2;  // (lot 20) held: down to SUSTAIN
 					break;
-				case 2:
-					v.env *= v.decayCoef;
+				case 2: {
+					const float floor = v.sustain < 0.999f && (v.gate || v.loop || v.mode == M_LOOP) ? v.sustain : 0.f;
+					v.env = floor + (v.env - floor) * v.decayCoef;
 					break;
+				}
 				default:
 					v.env *= v.releaseCoef;
 					break;
@@ -1828,12 +2094,26 @@ struct Engine {
 					continue;
 				}
 			}
-			v.fenv *= v.fenvCoef;
-			float e = v.env * v.fade;
+			if (v.fenvUp > 0.f && v.stage < 3) {  // (29/12) up, then down to its sustain, then to nothing
+				v.fenv += v.fenvUp;
+				if (v.fenv >= 1.f) {
+					v.fenv = 1.f;
+					v.fenvUp = 0.f;
+				}
+			}
+			else if (v.stage < 3)
+				v.fenv = v.fenvSus + (v.fenv - v.fenvSus) * v.fenvCoef;
+			else
+				v.fenv *= v.fenvRel;
+			float e = v.fade < 1.f ? v.env * ease(v.fade) : v.env;  // (lot 20)
 			v.level = e;
 			e *= mixGain[v.slot];  // (graine3) Track's mute
-			float gl = e * v.gainL * kFullScaleVolts, gr = e * v.gainR * kFullScaleVolts;
+			v.nowL += (v.gainL - v.nowL) * gainCoef;
+			v.nowR += (v.gainR - v.nowR) * gainCoef;
+			float gl = e * v.nowL * kFullScaleVolts, gr = e * v.nowR * kFullScaleVolts;
 			float ol = l * gl, orr = r * gr;
+			v.lastL = ol;
+			v.lastR = orr;
 			alive++;
 			if (!newest[v.slot] || v.age > newest[v.slot]->age)
 				newest[v.slot] = &v;
@@ -1852,6 +2132,16 @@ struct Engine {
 			sendBL += ol * v.sendB;
 			sendBR += orr * v.sendB;
 		}
+		if (cutL != 0.f || cutR != 0.f) {  // (lot 20)
+			outL += cutL;
+			outR += cutR;
+			cutToL *= cutCoef;
+			cutToR *= cutCoef;
+			cutL = cutToL + (cutL - cutToL) * cutCoef;
+			cutR = cutToR + (cutR - cutToR) * cutCoef;
+			if (std::fabs(cutL) + std::fabs(cutR) < 1e-4f)
+				cutL = cutR = cutToL = cutToR = 0.f;
+		}
 		playingVoices = alive;
 		for (int si = 0; si < kSlots; si++)  // (graine2) the chains that run
 			if (sfx[si].awake)
@@ -1859,7 +2149,7 @@ struct Engine {
 		// The duck under the kick (the side-chain bus).
 		if (duckDepth > 0.001f) {
 			duckEnv = sc > duckEnv ? sc : duckEnv * duckRelCoef;
-			float g = 1.f - duckDepth * duckEnv;
+			float g = duckLaw.of(duckDepth, duckEnv, sr);
 			outL *= g;
 			outR *= g;
 			sendAL *= g;
@@ -1906,7 +2196,11 @@ struct Engine {
 			}
 			const bool eq = std::fabs(lo) > 0.01f || std::fabs(hi) > 0.01f;
 			const bool wasOn = f.on;
-			f.on = ft > 0 || down > 1e-4f || eq || ins[si].sounding();
+			if (y) {  // (29/12) no voice: what the last one had, for the tail
+				f.lateSet = y->lateSet;
+				f.late.vel = y->vel;
+			}
+			f.on = ft > 0 || down > 1e-4f || eq || ins[si].sounding() || f.lateSet.v[core::shape::SH_DRIVE] > 1e-4f || f.lateSet.folds() || f.late.dr[1].at.in > 0.f || f.late.fo[1].running;
 			if (!f.on && !wasOn)
 				continue;
 			for (foret::TrackChain& c : f.ch)
@@ -1979,6 +2273,7 @@ struct Engine {
 			r = f.ch[1].process(f.r * (1.f / kFullScaleVolts)) * kFullScaleVolts;
 		}
 		f.l = f.r = 0.f;
+		f.late.after(l, r, f.lateSet, sr, kFullScaleVolts);  // (29/12)
 		core::Insert& in = ins[si];
 		if (in.sounding()) {
 			insertLocks(in, y, true, si);
@@ -2017,6 +2312,7 @@ struct Engine {
 	Engine() {
 		insModClear();
 		blKernel();  // (corr rythme, C11) made here, not on the audio thread
+		sincTable();  // (lot 20)
 	}
 	void insModClear() {
 		for (auto& a : insMod)

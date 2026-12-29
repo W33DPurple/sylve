@@ -448,9 +448,9 @@ inline Result make(const Sound& A, const Sound& B, const Settings& s) {
 	// no louder than A was, its end closed
 	const float t = std::max(top(out.sound.l), top(out.sound.r)), was = std::max(top(A.l), top(A.r));
 	const float g = t > 1e-6f ? was / t : 1.f;
-	const size_t close = std::min(n, size_t(0.004 * sr));
+	const size_t close = std::min(n, size_t(0.004 * sr)), open = std::min(n, size_t(0.0005 * sr));  // (1.6) and its start: it began up to 2.7 V high, a click
 	for (auto* v : {&out.sound.l, &out.sound.r})
-		for (size_t i = 0; i < v->size(); i++) (*v)[i] *= g * (i + close > n ? float(n - i) / close : 1.f);
+		for (size_t i = 0; i < v->size(); i++) (*v)[i] *= g * (i + close > n ? float(n - i) / close : 1.f) * (i < open ? float(i) / open : 1.f);
 
 	// its cycles: from the first whole one to where it is 36 dB down
 	if (turn.ok) {

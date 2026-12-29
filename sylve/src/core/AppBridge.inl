@@ -11,22 +11,68 @@ Channel channelOf(rack::engine::Module* core, rack::engine::Module* machine) {
 	if (r.kind != wall::Route::Core || r.channel < 0 || r.channel >= kChannels) return c;
 	c.index = r.channel;
 	c.level = PushCore::levelP(r.channel), c.pan = PushCore::panP(r.channel);
-	c.mute = PushCore::muteP(r.channel), c.solo = PushCore::soloP(r.channel);
+	c.mute = c.whole = PushCore::muteP(r.channel), c.solo = PushCore::soloP(r.channel);
+	const PushCore::Spot at = pc->spotOf(inst);  // (voies) it shares it: its own mute
+	c.many = std::max(1, chorder::countOf(pc->chHeard_[r.channel].load(std::memory_order_relaxed)));
+	if (at.ch == r.channel && at.k >= 0) c.mute = PushCore::cutP(at.ch, at.k);
 	return c;
+}
+// --- (voies) SEVERAL MACHINES ON ONE CHANNEL
+static_assert(kOnChannel == chorder::kShare, "AppBridge.hpp says how many machines a channel takes");
+static PushCore* firstCore() { return PushCore::sPrimary_.load(std::memory_order_relaxed); }
+int channelOf(rack::engine::Module* machine) { return channelOf(firstCore(), machine).index; }
+std::string setChannel(rack::engine::Module* machine, int ch) {
+	PushCore* pc = firstCore();
+	return pc ? pc->putOnChannel(dynamic_cast<Instrument*>(machine), ch) : "PUSH CORE is missing";
+}
+std::string swapChannels(int a, int b) {
+	PushCore* pc = firstCore();
+	return pc ? pc->swapChannels(a, b) : "PUSH CORE is missing";
+}
+bool channelByHand(rack::engine::Module* machine) {
+	PushCore* pc = firstCore();
+	int c = 0, k = 0;
+	return pc && machine && pc->seats_.find(machine->id, c, k) && pc->seats_.hand[c][k];
+}
+int machinesOf(int ch, rack::engine::Module* out[kOnChannel]) {
+	PushCore* pc = firstCore();
+	int n = 0;
+	if (pc && ch >= 0 && ch < kChannels) pc->eachOn(ch, [&](Instrument* i) { if (n < kOnChannel) out[n++] = i; });
+	return n;
+}
+rack::engine::Module* frontOf(int ch) {
+	PushCore* pc = firstCore();
+	return pc ? pc->xlChannelMachine(ch) : nullptr;
+}
+bool machineMuted(rack::engine::Module* machine) {
+	PushCore* pc = firstCore();
+	const Channel c = channelOf(pc, machine);
+	return c.mute >= 0 && (pc->params[c.mute].getValue() > 0.5f || pc->params[c.whole].getValue() > 0.5f);
+}
+void muteMachine(rack::engine::Module* machine, bool on) {
+	PushCore* pc = firstCore();
+	const Channel c = channelOf(pc, machine);
+	if (c.mute < 0) return;
+	APP->engine->setParamValue(pc, c.mute, on ? 1.f : 0.f);
+	if (!on && c.whole != c.mute) APP->engine->setParamValue(pc, c.whole, 0.f);
+}
+void looksAt(rack::engine::Module* machine) {
+	if (PushCore* pc = firstCore()) pc->onScreen_ = machine ? machine->id : -1;
 }
 Channel channelAt(int index) {
 	Channel c;
 	if (index < 0 || index >= kChannels) return c;
 	c.index = index;
-	c.level = PushCore::levelP(index), c.pan = PushCore::panP(index), c.mute = PushCore::muteP(index), c.solo = PushCore::soloP(index);
+	c.level = PushCore::levelP(index), c.pan = PushCore::panP(index), c.mute = c.whole = PushCore::muteP(index), c.solo = PushCore::soloP(index);
 	return c;
 }
 bool channelFree(rack::engine::Module* core, int index) {
 	auto* pc = dynamic_cast<PushCore*>(core);
 	if (!pc || index < 0 || index >= kChannels) return false;
 	if (index < kInChannels && (pc->inputs[PushCore::IN_L_INPUT + index].isConnected() || pc->inputs[PushCore::IN_R_INPUT + index].isConnected())) return false;
-	const uint64_t link = pc->chLink_[index].load(std::memory_order_relaxed);
-	return !core::Registry::get().resolve(static_cast<core::Registry::Ref>(link >> 1));
+	bool free = true;
+	pc->eachOn(index, [&](Instrument*) { free = false; });
+	return free;
 }
 CoreParams coreParams() {
 	return {PushCore::BPM_PARAM, PushCore::SWING_PARAM, PushCore::RUN_PARAM, PushCore::METRO_PARAM, PushCore::ROOT_PARAM, PushCore::MOOD_PARAM, PushCore::MASTER_PARAM};
@@ -51,6 +97,117 @@ void push23Message(rack::engine::Module* core, const std::vector<uint8_t>& bytes
 int sendParam(int b, int c) { return b >= 0 && b < 4 && c >= 0 && c < kChannels ? PushCore::sendP(b, c) : -1; }
 int returnParam(int b) { return b >= 0 && b < 4 ? PushCore::retP(b) : -1; }
 std::string busName(int t) { return core::sfx::kBusTypeList[core::sfx::clampBusType(t)].name; }
+
+// --- MIXER (lot22)
+static PushCore* coreAt(rack::engine::Module* m, int c) {
+	auto* pc = dynamic_cast<PushCore*>(m);
+	return c >= 0 && c < kChannels ? pc : nullptr;
+}
+StripLook stripLook(rack::engine::Module* core, int c) {
+	StripLook l;
+	if (PushCore* p = coreAt(core, c)) {
+		const auto lo = std::memory_order_relaxed;
+		l.peak = p->chPeak_[c].load(lo), l.mean = p->chMean_[c].load(lo), l.taken = p->taken_[c].load(lo);
+		const uint8_t f = p->duckFlags_[c].load(lo);
+		l.self = f & 1, l.twice = f & 2;
+	}
+	return l;
+}
+float stripPlace(rack::engine::Module* core, int c, int set) {
+	PushCore* p = coreAt(core, c);
+	return p ? clairiere::mouse::place(p->chStrip_[c], p->bus_.sc, set) : 0.f;
+}
+float stripHome(int set) { return clairiere::mouse::place(clairiere::Settings(), core::ScBusSet(), set); }
+std::string stripSays(rack::engine::Module* core, int c, int set) {
+	char t[32] = "";
+	if (PushCore* p = coreAt(core, c)) clairiere::mouse::words(p->chStrip_[c], p->bus_.sc, set, t, sizeof(t));
+	return t;
+}
+int stripPositions(int set) { return clairiere::mouse::positions(set); }
+std::string stripPosition(int set, int k) {
+	clairiere::Settings s;
+	core::ScBusSet sc;
+	char t[32] = "";
+	clairiere::mouse::put(s, sc, set, float(k) / std::max(1, stripPositions(set) - 1), true);
+	clairiere::mouse::words(s, sc, set, t, sizeof(t));
+	return t;
+}
+static void askStrip(PushCore* p, uint8_t op, int a, float v) {
+	if (!p) return;
+	PushCore::XlAsk q;
+	q.op = op, q.a = a, q.v = v;
+	p->xlAsks_.push(q);
+}
+void stripPut(rack::engine::Module* core, int c, int set, float at, bool alone) { askStrip(coreAt(core, c), PushCore::XlAsk::STRIP, c + 256 * set + (alone ? 65536 : 0), at); }
+std::string insertName(rack::engine::Module* core, int c) {
+	PushCore* p = coreAt(core, c);
+	const int f = p ? p->chIns_[c]->shownFx.load(std::memory_order_relaxed) : 0;
+	return f > core::IFX_NONE && f < core::IFX_COUNT ? core::insertSpec(f).name : "";
+}
+InsertKnob insertKnob(rack::engine::Module* core, int c, int k) {
+	InsertKnob r;
+	PushCore* p = coreAt(core, c);
+	if (!p) return r;
+	const core::InsertShown& s = p->chIns_[c]->shown;
+	const auto lo = std::memory_order_relaxed;
+	const bool b = s.edit.load(lo) != 0;
+	const int f = (b ? s.fx2 : s.fx).load(lo);
+	if (f <= core::IFX_NONE || f >= core::IFX_COUNT) return r;
+	if (k == -2) {
+		r.place = (b ? s.mix2 : s.mix).load(lo), r.home = 1.f, r.name = "MIX", r.text = rack::string::f("%.0f%%", r.place * 100.f);
+		return r;
+	}
+	const core::InsertSpec& sp = core::insertSpec(f);
+	if (k < 0 || k >= sp.count) return r;
+	const float top = std::max(1, sp.p[k].steps - 1), v = s.p[k].load(lo);
+	char t[24] = "";
+	core::insertValueText(f, k, v, t, sizeof(t));
+	r.name = sp.p[k].name, r.text = t, r.positions = sp.p[k].steps, r.place = v / top, r.home = sp.p[k].def / top;
+	return r;
+}
+void insertPut(rack::engine::Module* core, int c, int k, float at) {
+	const InsertKnob n = insertKnob(core, c, k);
+	askStrip(coreAt(core, c), PushCore::XlAsk::INSERT, c + 256 * (k + 8), n.positions > 1 ? std::round(at * (n.positions - 1)) : at);
+}
+void insertMenu(rack::engine::Module* core, int c, rack::ui::Menu* m) {
+	if (PushCore* p = coreAt(core, c)) facade::insertMenu(m, p->chIns_[c].get());
+}
+
+std::vector<BusType> busTypes() {
+	std::vector<BusType> v;
+	for (int r = 0; r < core::sfx::kBusTypes; r++) {
+		const int t = core::sfx::busTypeAtRank(r);
+		if (core::sfx::moduleOfBusType(t) == static_cast<int>(core::sfx::MOD_NONE)) v.push_back({t, core::sfx::busWordOf(t), t ? core::sfx::kBusTypeTable.list().name(t) : ""});
+	}
+	return v;
+}
+std::string busWord(int t) { return core::sfx::busWordOf(t); }
+InsertKnob busKnob(rack::engine::Module* core, int b, int k) {
+	InsertKnob r;
+	auto* p = dynamic_cast<PushCore*>(core);
+	if (!p || b < 0 || b > 3) return r;
+	const core::corefx::Fx fx = p->coreFx();
+	const int t = core::corefx::busPageTarget(fx, b, k);
+	if (t < 0) return r;
+	const core::sfx::BusRef& now = fx.bus[b];
+	char s[24] = "";
+	core::sfx::busKnobText(now, k, s, sizeof(s));
+	r.name = core::sfx::busKnobName(now, k), r.text = s;
+	r.place = core::corefx::read(fx, t), r.positions = core::corefx::slotOf(fx, t).steps;
+	core::sfx::ReverbSet rv;  // the same type, new: where a double click puts it back
+	core::sfx::EchoSet ec;
+	core::sfx::BusMore more;
+	if (now.rv) rv.engine = now.rv->engine;
+	if (now.ec) ec.engine = now.ec->engine;
+	more.family = now.m->family;
+	core::corefx::Fx fresh;
+	fresh.bus[b] = core::sfx::BusRef{&rv, &ec, &more};
+	r.home = std::max(0.f, core::corefx::read(fresh, t));
+	return r;
+}
+void busPut(rack::engine::Module* core, int b, int k, float at) {
+	if (b >= 0 && b < 4 && k >= 0 && k <= core::sfx::kEngineKnobs) askStrip(dynamic_cast<PushCore*>(core), PushCore::XlAsk::BUS, b + 256 * k, at);
+}
 
 // --- the XL and the macros
 static PushCore* coreOf(rack::engine::Module* m) { return dynamic_cast<PushCore*>(m); }
@@ -263,4 +420,52 @@ bool arrange(rack::engine::Module* core, ArrangeOp op, int a, float v) {
 	q.op = op == ARR_SCENE ? XA::A_SCENE : op == ARR_MACRO ? XA::A_MACRO : XA::A_PLAYS, q.a = a, q.v = v;
 	return c->arrAsks_.push(q);
 }
+// --- the page of SESSION
+static bool sceneAsk(uint8_t op, int a, int b) {
+	PushCore* pc = firstCore();
+	PushCore::SceneAsk q;
+	q.op = op, q.a = a, q.b = b;
+	return pc && pc->sceneAsks_.push(q);
+}
+bool sceneChange(SceneOp op, int n, int from) {
+	using A = PushCore::SceneAsk;
+	return op == SCENE_COPY ? sceneAsk(A::COPY, from, n) : sceneAsk(op == SCENE_ROW ? A::SAME_ROW : A::EMPTY, n, n);
+}
+bool sceneTell(SceneTell what, int a, int b, float v, int64_t key, const char* text) {
+	PushCore* pc = firstCore();
+	PushCore::SceneAsk q;
+	q.op = PushCore::SceneAsk::TELL, q.tell = what, q.a = a, q.b = b, q.v = v, q.key = key;
+	std::snprintf(q.text, sizeof(q.text), "%s", text);
+	return pc && pc->sceneAsks_.push(q);
+}
+RackNow rackNow() {
+	RackNow r;
+	if (PushCore* pc = firstCore()) {
+		r.plays = pc->appPlays_.load(std::memory_order_relaxed), r.waits = pc->appWaits_.load(std::memory_order_relaxed);
+		r.to = pc->appFadeTo_.load(std::memory_order_relaxed), r.fade = pc->appFade_.load(std::memory_order_relaxed);
+		r.mutesBack = pc->sceneMutesOn_, r.fxBack = pc->sceneFxOn_, r.soft = pc->softTakeover_.load(std::memory_order_relaxed);
+	}
+	r.page = session::clampScenePage(session::sharedPage().load(std::memory_order_relaxed));
+	r.onBar = core::Registry::get().sceneOnBar.load(std::memory_order_relaxed);
+	return r;
+}
+rack::engine::Module* theCore() { return firstCore(); }
+std::vector<RackSet> rackSets() {
+	std::vector<RackSet> l;
+	if (PushCore* pc = firstCore()) {
+		const livesets::Shelf& sh = pc->sets_.shelf.read();
+		for (int k = 0; k < livesets::kSets; k++)
+			if (sh.has[k]) l.push_back({k, sh.name[k], sh.info[k], pc->sets_.lander.current == k});
+	}
+	return l;
+}
+int rackSetKeep() {
+	PushCore* pc = firstCore();
+	if (!pc || pc->sets_.lander.saveAsk.load() >= 0) return 0;
+	const livesets::Shelf& sh = pc->sets_.shelf.read();
+	for (int k = 0; k < livesets::kSets; k++)
+		if (!sh.has[k]) return pc->sets_.lander.saveAsk.store(k, std::memory_order_release), k + 1;
+	return 0;
+}
+bool rackSetGo(int slot) { return sceneAsk(PushCore::SceneAsk::SET_GO, slot, 0); }
 }  // namespace appcore

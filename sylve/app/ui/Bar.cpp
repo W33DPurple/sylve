@@ -1,4 +1,4 @@
-// The line above the panel shown: ALL SCENES alone, on a machine that has it. What the machine does and that no
+// The line above the panel shown: ALL SCENES on a machine that has it, LATCH while it is on. What the machine does and that no
 // panel shows (its sounds in a list, GEN in a style, what was just played) is in the menu of its name, to the left.
 #include "Kit.hpp"
 #include "Shell.hpp"
@@ -38,14 +38,15 @@ struct Sound {
 	int64_t id = -1;
 	uint32_t seen = 0;
 	int count = 0, current = -1;
+	bool latch = false;
 	std::string what, name;
 	double at = 0.0;
 	void step(int64_t now, double every) {
-		if (now != id) id = now, count = 0, current = -1, name.clear(), at = 0.0;
+		if (now != id) id = now, count = 0, current = -1, latch = false, name.clear(), at = 0.0;
 		Instrument* m = machine(id);
 		if (!m) return;
 		if (m->app.lock()) {
-			if (m->app.soundSerial != seen) seen = m->app.soundSerial, count = m->app.count, current = m->app.current, what = m->app.what, name = m->app.name;
+			if (m->app.soundSerial != seen) seen = m->app.soundSerial, count = m->app.count, current = m->app.current, latch = m->app.latch, what = m->app.what, name = m->app.name;
 			m->app.unlock();
 		}
 		const double t = system::getTime();
@@ -64,12 +65,18 @@ static const Two kTwo[] = {
 	{"Keep what I just played", "The last notes, played with nothing recording, written in time", push::Button::Shift, push::Button::Record, " Foret Racine Spore Canopee Pollen Source Chant Rosee "},
 	{"Put it on the grid", "The small delays of the notes go", push::Button::None, push::Button::Quantize, " Foret Racine Spore Canopee Pollen Source Chant Rosee "},
 	{"Write down what chance chose", "Notes with a probability or a condition: the last pass, as you heard it", push::Button::FixedLength, push::Button::New, " Foret Racine Spore Canopee Pollen Source Chant Rosee Epine "},
-	{"All its notes off", "A note that hangs", push::Button::Shift, push::Button::Delete, " Canopee Pollen Source Lisiere "},
 };
 static const char* const kDirOn = " Foret Racine Spore Canopee Pollen Source Chant Epine Graine ";
 static const char* const kDirSay[core::kPlayDirs] = {"Forward", "Backward", "Forward, then backward", "In a random order"};
 bool isOn(const char* list, Item* i) { return i && std::strstr(list, (" " + i->m->model->slug + " ").c_str()); }
 
+/// The names of the styles are those of the Push, eight letters: whole here.
+static std::string styleName(int g) {
+	static const std::map<std::string, const char*> whole = {{"DOWNTMPO", "DOWNTEMPO"}, {"HRDTECHN", "HARD TECHNO"}, {"DUBTECH", "DUB TECHNO"}, {"TRIPHOP", "TRIP HOP"},
+	                                                         {"HIPHOP", "HIP HOP"}, {"DNB", "DRUM AND BASS"}, {"PROG", "PROGRESSIVE"}, {"CLASSIC", "CLASSICAL"}};
+	const auto w = whole.find(core::rackgen::genreName(g));
+	return w == whole.end() ? core::rackgen::genreName(g) : w->second;
+}
 void stylesIn(ui::Menu* mn, int64_t to) {
 	Instrument* m = machine(to);
 	if (!m) return;
@@ -86,7 +93,8 @@ void stylesIn(ui::Menu* mn, int64_t to) {
 		const int st = m->rackStyleFor(g);
 		if (st < 0) continue;
 		const std::string n = core::rackgen::genreName(g), own = st < m->rackStyleCount() ? m->rackStyleName(st) : "";
-		mn->addChild(createMenuItem(n, own == n ? "" : own, [to, g] {
+		const bool said = own.empty() || own.substr(0, 3) == n.substr(0, 3) || own.substr(0, 3) == styleName(g).substr(0, 3);  // else the machine's nearest one
+		mn->addChild(createMenuItem(styleName(g), said ? "" : "as " + own, [to, g] {
 			if (Instrument* i = machine(to)) i->askRack(core::RACKGEN_GEN, random::u32(), g);
 		}));
 	}
@@ -109,18 +117,35 @@ void othersIn(ui::Menu* mn, int64_t to) {
 }
 
 struct Bar : widget::OpaqueWidget {
-	Btn* every;
+	Btn *every, *latch, *seq;
 	bool everyHere = false;
 	Bar() {
 		// ALL SCENES (src/core/AllScenes.hpp): the same switch as Shift + Select on the Push.
-		every = button(this, 8, 3, 96, 24, "", [] { core::AllScenes::get().on = !core::AllScenes::lit(); });
-		every->dynamic = [this] { return std::string(everyHere ? "ALL SCENES" : "NOT HERE"); };
+		every = button(this, 8, 3, 132, 24, "", [] { core::AllScenes::get().on = !core::AllScenes::lit(); });
+		every->dynamic = [this] { return std::string(!everyHere ? "ALL SCENES: NOT HERE" : core::AllScenes::lit() ? "ALL SCENES: ON" : "ALL SCENES: OFF"); };
 		every->lit = [] { return core::AllScenes::lit(); };
-		every->bold = true;
-		every->tip = "Lit: a sound setting you turn changes in every filled scene of this machine (Push: Shift + Select)";
+		every->tip = "ON: a sound setting you turn changes in all the scenes of this machine, never their notes (Push: Shift + Select)";
+		latch = button(this, 148, 3, 176, 24, "", [] { if (Instrument* m = machine(sound.id)) m->app.ask(L::W_LATCH | L::W_SOUND); });
+		latch->dynamic = [] { return std::string(latchWord()) + " ON: click = off"; };
+		latch->lit = [] { return true; };
+		latch->tint = hex(kRed);
+		latch->tip = "What you play stays after you let go. A click turns it off and lets the notes go";
+		latch->visible = false;
+		seq = button(this, 148, 3, 262, 24, "", [] { seqOn(sound.id); });
+		seq->dynamic = [] { return std::string(seqOffSays(sound.id)); };
+		seq->lit = [] { return true; };
+		seq->tint = hex(kRed);
+		seq->tip = "The clock runs, but the sequencer of this machine is off: its steps are silent, only what you play is heard";
+		seq->visible = false;
+	}
+	/// The word the machine has for it.
+	static const char* latchWord() {
+		Item* i = H().find(sound.id);
+		const std::string s = i ? i->m->model->slug : "";
+		return s == "Orage" || s == "Lisiere" ? "HOLD" : s == "Rosee" ? "FREEZE" : "LATCH";
 	}
 	/// Lit, it stays: a machine without it says so.
-	bool wanted() const { return everyHere || (H().find(current()) && core::AllScenes::lit()); }
+	bool wanted() const { return everyHere || sound.latch || seqOff(sound.id) || (H().find(current()) && core::AllScenes::lit()); }
 	/// For ALL SCENES: the knob of a panel the mouse holds, and where it was right before.
 	void handOnKnob() {
 		core::AllScenes::Mouse& m = core::AllScenes::get().mouse;
@@ -150,6 +175,11 @@ struct Bar : widget::OpaqueWidget {
 	void step() override {
 		Item* i = H().find(current());
 		sound.step(i ? i->id : -1, 0.1);
+		every->visible = everyHere || core::AllScenes::lit();
+		latch->visible = sound.latch;
+		seq->visible = seqOff(sound.id);
+		float x = 8.f;
+		for (Btn* b : {every, latch, seq}) if (b->visible) b->box.pos.x = x, x = b->box.getRight() + 8.f;
 		everyHere = i && dynamic_cast<core::AllScenesMachine*>(i->m);
 		static double all = 0.0;
 		if (const double t = system::getTime(); t > all) {  // whose sounds are a list: the menu of its name says so
@@ -167,6 +197,95 @@ struct Bar : widget::OpaqueWidget {
 	}
 };
 Bar* bar = nullptr;
+
+/// Over the scene buttons of the panel shown: the one that waits beats with the clock and says how many beats are left, one
+/// that holds something has a line under its name, an empty one is hollow. A button held says what letting go will do.
+struct SceneLights : widget::Widget {
+	static constexpr int kCells = 8;
+	appcore::Spots* row = nullptr;  // the row of buttons: only compared or asked right after look()
+	Rect cell[kCells];              // in this widget
+	int64_t id = -1;
+	Vec from;
+	float zoom = 0.f;
+	int page = -1;
+	double lookAt = 0.0, held = 0.0, gone = 0.0;
+	int hold = -1, kept = -1, source = -1;
+	uint32_t had = 0;
+	bool look(Item* i) {
+		row = nullptr;
+		for (appcore::Spots* s : spotsOf(i->id)) {
+			int k = 0;
+			while (k < kCells && s->spot(session::sceneTag(session::buttonPattern(k)), cell[k])) k++;
+			if (k < kCells) continue;
+			for (Rect& r : cell) r.pos = r.pos.minus(getAbsoluteOffset(Vec()));
+			return row = s, true;
+		}
+		return false;
+	}
+	void step() override {
+		Item* i = H().find(current());
+		Instrument* m = i ? dynamic_cast<Instrument*>(i->m) : nullptr;
+		if (!m || m->patterns.count.load() < kCells) return void((row = nullptr, id = -1, hold = kept = -1));
+		const Vec p = i->mw->getAbsoluteOffset(Vec()).minus(getAbsoluteOffset(Vec()));
+		const float z = i->mw->getAbsoluteZoom();
+		const double t = system::getTime();
+		if (id != i->id || !(p.x == from.x && p.y == from.y) || z != zoom || page != session::buttonPattern(0) || t > lookAt) {
+			if (id != i->id) hold = kept = -1;
+			id = i->id, from = p, zoom = z, page = session::buttonPattern(0), lookAt = t + 0.4;
+			look(i);
+		}
+		// held: half a second, and what plays goes into it (core/SceneHold.hpp)
+		widget::Widget* d = APP->event->getDraggedWidget();
+		const bool mine = row && d && APP->event->dragButton == GLFW_MOUSE_BUTTON_LEFT && dynamic_cast<appcore::Spots*>(d) == row;
+		if (mine && hold < 0) {
+			const Vec at = APP->scene->mousePos.minus(getAbsoluteOffset(Vec()));
+			for (int k = 0; k < kCells; k++) if (cell[k].contains(at)) hold = session::buttonPattern(k), held = t, had = m->patterns.used.load(), source = m->patterns.current.load();
+		}
+		else if (!mine && hold >= 0) kept = t - held >= core::kSceneStoreSeconds && !((had >> hold) & 1u) && hold != source ? hold : -1, gone = t, hold = -1;
+		if (kept >= 0 && ((m->patterns.used.load() >> kept) & 1u))
+			H().notice(string::f("%s: scene %s is now a copy of %s, its button was held. A short click only goes there. Undo takes it back", i->name.c_str(), session::sceneTag(kept), source >= 0 ? session::sceneTag(source) : "what plays")), kept = -1;
+		if (t - gone > 0.7) kept = -1;
+		Widget::step();
+	}
+	void draw(const DrawArgs& a) override {
+		Instrument* m = row ? machine(id) : nullptr;
+		if (!m) return;
+		NVGcontext* vg = a.vg;
+		const core::PatternLink& p = m->patterns;
+		const int now = p.current.load(), next = p.queued.load();
+		const uint32_t used = p.used.load();
+		nvgSave(vg);
+		nvgIntersectScissor(vg, 0, 0, box.size.x, box.size.y);
+		for (int k = 0; k < kCells; k++) {
+			const int n = session::buttonPattern(k);
+			const Rect r(cell[k].pos.plus(Vec(0.5f, 0.5f)), cell[k].size.minus(Vec(1, 1)));
+			if (n == next && n != now) {
+				const auto& clock = core::Registry::get().transport;
+				const int64_t tick = clock.tick.load(), at = m->app.landsAt.load();
+				const int beats = std::max(1, int((at - tick + 23) / 24));
+				const float s = math::clamp(r.size.y * 0.62f, 10.f, 15.f);
+				std::string w = string::f("%s  %d", session::sceneTag(n), beats);
+				if (textW(vg, w, s, true) > r.size.x - 4.f) w = string::f("%d", beats);
+				kit::box(vg, r, hex(kGround), 4.f), kit::box(vg, r, hex(kAccent, 1.f - 0.65f * float(tick % 24) / 24.f), 4.f);
+				text(vg, r.getCenter().x, r.getCenter().y + 0.5f, at < 0 ? std::string(session::sceneTag(n)) : w, s, hex(kGround), NVG_ALIGN_CENTER, true);
+			}
+			else if (n == now) continue;
+			else if (!((used >> n) & 1u)) kit::box(vg, r, hex(kGround, 0.6f), 4.f);
+			else kit::box(vg, Rect(Vec(r.pos.x + 4.f, r.pos.y + r.size.y - 3.5f), Vec(r.size.x - 8.f, 2.f)), hex(kText, 0.75f), 1.f);
+		}
+		if (hold >= 0 && system::getTime() - held >= core::kSceneStoreSeconds)
+			for (int k = 0; k < kCells; k++) {
+				if (session::buttonPattern(k) != hold) continue;
+				const std::string tag = session::sceneTag(hold);
+				const std::string s = hold == source ? "Let go: its sound is kept in " + tag : (had >> hold) & 1u ? tag + " holds something: let go, nothing changes" : source >= 0 ? "Let go: " + std::string(session::sceneTag(source)) + " is copied into " + tag : "Let go: what plays is kept in " + tag;
+				const float w = textW(vg, s, 14.f, true) + 20.f;
+				const Rect q(Vec(math::clamp(cell[k].getCenter().x - w / 2, 2.f, std::max(2.f, box.size.x - w - 2.f)), cell[k].pos.y + cell[k].size.y + 4.f), Vec(w, 26));
+				kit::box(vg, q, hex(kGround, 0.95f), 5.f), frame(vg, q, hex(kAccent), 5.f, 1.2f);
+				text(vg, q.getCenter().x, q.getCenter().y + 0.5f, s, 14.f, hex(kText), NVG_ALIGN_CENTER, true);
+			}
+		nvgRestore(vg);
+	}
+};
 
 /// Thirty-two sounds at a time; a click plays one and the list stays: the next one is a click away.
 struct SoundList : widget::OpaqueWidget {
@@ -229,8 +348,9 @@ struct SoundList : widget::OpaqueWidget {
 		m->app.goTo = from + k, m->app.ask(L::W_GO | L::W_SOUND);
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
-		if (e.scrollDelta.y > 0.f && from > 0) go(from - L::kList);
-		if (e.scrollDelta.y < 0.f && from + L::kList < sound.count) go(from + L::kList);
+		const int notch = core::wheelNotch(e.scrollDelta.y);
+		if (notch > 0 && from > 0) go(from - L::kList);
+		if (notch < 0 && from + L::kList < sound.count) go(from + L::kList);
 		e.consume(this);
 	}
 	void onHoverKey(const HoverKeyEvent& e) override {
@@ -271,7 +391,25 @@ bool nextPage() {
 		if (s->pages(a, b)) return s->pageBy(1), true;
 	return false;
 }
+widget::Widget* createSceneLights() { return new SceneLights; }
+int seqOff(int64_t id) {
+	Instrument* m = machine(id);
+	if (!m || !core::Registry::get().transport.running.load() || !m->app.seqOff.load() || arrangementRests(id)) return 0;
+	return m->patterns.queued.load() >= 0 ? 2 : 1;
+}
+void seqOn(int64_t id) {
+	if (Instrument* m = seqOff(id) == 1 ? machine(id) : nullptr) m->app.ask(L::W_SEQON);
+}
+const char* seqOffSays(int64_t id) { return seqOff(id) == 2 ? "The steps play on the next bar" : "SEQ OFF: click to play the steps"; }
 bool barWanted() { return bar && bar->wanted(); }
+void panic(int64_t id) {
+	keys::letGo();
+	if (Instrument* m = id >= 0 ? machine(id) : nullptr) return m->app.ask(L::W_HUSH);
+	core::Transport& t = core::Registry::get().transport;
+	if (H().core && t.owned.load()) return void(t.hushAsk.fetch_add(1));  // Core first silent, then all of them
+	for (Item& i : H().items)
+		if (Instrument* m = machine(i.id)) m->app.ask(L::W_HUSH);
+}
 /// What the machine does and that its panel does not show, for the menu of its name.
 void machineMore(ui::Menu* m, int64_t id) {
 	Item* i = H().find(id);

@@ -25,10 +25,11 @@
 | FX 4/4                  | `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` de la piste ; CRUSH, RING, COMB, WOW                                                                          |
 | MOD (3 pages)           | Rate, Shape, Sync ; CV IN ; CV OUT                                                                                                                 |
 | PAS 1/3                 | SlcQuant, Half, Rev, Start, **Pitch** (follows / keeps / stretch), Slices (eighths, onsets, 16, 32, 64, 16 onset…), Transp, Play (loop / one-shot) |
-| PAS 2/3 CLIP, 3/3 CHAIN | PAGE, LEN, RETRO, DUB, SOURCE, MON, SL GEN, SL AMT ; Next, Bars, GRID (loop / bar), STYLE (OWN ou un genre du rack)                                |
+| PAS 2/3 CLIP, 3/3 CHAIN | PAGE, LEN, RETRO, DUB, SOURCE, MON, SL GEN, SL AMT ; Next, Bars, GRID (loop / bar), STYLE (OWN ou un genre du rack), Vel>Vol                                |
 | MACHINE                 | Master, In gain, SlcQuant, Xfade, MstRvb, RackNrg                                                                                                  |
 
 - `Pitch` : follows = la boucle suit le tempo en hauteur ; keeps = garde sa hauteur ; stretch = garde hauteur et durée.
+- **Vel>Vol** (PAS 3/3, encodeur 5) : ce que la force du pad fait au niveau de la tranche, du one-shot ou de la note KEYS qu'il joue. 35 % sur une RÉCOLTE neuve, 0 dans les sessions d'avant ; à 0, tous les pads jouent pareil.
 - **SLICES** (PAS 1/3, encodeur 6) : après eighths et onsets viennent 16, 32, 64 (parts égales) et 16 onset… (bords posés sur les attaques à ±1 ms).
 - **Model** (FILTRE, encodeur 6) : ORIG = le filtre d'avant, puis LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12 (fondu de 15 ms). Avec un modèle, Filter devient sa coupure sur toute la course (fermé à gauche, ouvert à droite, l'écran donne les Hz) ; ses verrous de pas suivent. WASP coûte 15 à 20 % d'un cœur par piste.
 - **FADE** (AMPLI 5) : montée / descente sur 1 temps à 8 mesures (`T3: fade out 2 bars on bar`). **QUANT** (AMPLI 6) : à la mesure, à la fin de la boucle, sur la phrase.
@@ -71,8 +72,9 @@
 - Rangées 4-1 donnent au **pas tenu** ; sans pas tenu, elles règlent le **stylo** (ce qu'un tap sur un pas vide écrit ; stylo vide = la tranche où est le pas). Un drapeau allumé, appuyé encore, s'éteint.
 - Tap bref sur un pas plein = vidé ; Delete + pas = vidé ; Duplicate + pas + pas = copié.
 - **Pas tenu + encodeurs** : SLICE, VOL, FILTER, PROB, COND, —, —, SLIDE (off / LOCK) ; Delete + VOL / FILTER = verrou enlevé ; dans un onglet, pas tenu + LEVEL ou FILTER = son verrou. Sans pas tenu : LEVEL, PAN, FILTER, RESO, HALF, REV, STUTTER, SL AMT.
-- **Shift + New = GEN des pas** (le tirage de SL GEN à SL AMT, quelques STUT / HALF / CUT, des verrous VOL / FILTER ; avec STYLE sur un genre, PAS 3/3 encodeur 4, il tire des découpes de break du genre : jungle hachée, house répétée, hip-hop paresseux, swing long-court…, quatre gabarits par famille ; le GEN du rack y met son genre ; STYLE revient avec Undo) ; **New = MUTATE** (un à trois pas) ; **Delete + New = pas enlevés**. À la mesure si la piste joue. Dans cette vue, New n'est plus la capture (Shift + Record = RETRO reste).
+- **Shift + New = GEN des pas** (le tirage de SL GEN à SL AMT, quelques STUT / HALF / CUT, des verrous VOL / FILTER ; sur des pas vides et une boucle de deux mesures ou plus, le premier GEN met GRID sur `bar` : il découpe à la double croche ; la dernière mesure répond aux autres ; aucun des quatre derniers tirages ne revient ; avec STYLE sur un genre, PAS 3/3 encodeur 4, il tire des découpes de break du genre : jungle hachée, house répétée, hip-hop paresseux, swing long-court…, quatre gabarits par famille ; le GEN du rack y met son genre ; STYLE revient avec Undo) ; **New = MUTATE** (un à trois pas) ; **Delete + New = pas enlevés**. À la mesure si la piste joue. Dans cette vue, New n'est plus la capture (Shift + Record = RETRO reste).
 - **VARY : Shift + encodeur 8** (vue STEPS) = les pas changent tout seuls. Un tour sur quatre est celui que tu as écrit ; les trois autres s'en éloignent de plus en plus (tranche du même endroit d'un autre temps, répétition, envers, demi-vitesse, trou), puis retour. 0 % = comme écrit. Marche aussi sur une boucle sans pas. Par piste, gardé dans le projet et l'Undo ; Delete + New le remet à 0.
+- Un pas peut partir de l'intérieur de sa tranche (le GEN le fait) : l'écran écrit `s3+1`, la tranche 3 et un pas plus loin. Tourner SLICE ou taper une tranche le ramène au début.
 - Deux pas de suite pareils jouent la tranche d'un trait. Une voie vide = le son d'avant, rien de calculé. Gardés dans le patch et l'Undo, **dans les scènes et la banque User** (lot 0812G ; une scène d'avant laisse les pas tels quels), et **au panneau** : les 16 pas de la piste choisie au pied de sa carte, un clic écrit la tranche ou vide le pas.
 
 **Aussi** : Duplicate + scène + autre scène copie vraiment la scène ; PANIC vide les inserts des pistes ; un GEN du rack dans une scène qui ne joue pas écrit les pas de ses pistes à boucle sans la lancer (lot 0812G).
@@ -121,7 +123,7 @@ Prérequis : un rack qui joue, Play.
 38. **Verrous.** Pas tenu + rangée 2 pad 4 (VOL 4/8), rangée 1 pad 1. _Attendu :_ ce pas plus bas et étouffé.
 39. **GEN des pas.** Shift + New, puis New ×3. _Attendu :_ sur la mesure, la boucle réordonnée avec quelques STUT et CUT ; trop de CUT ?
 40. **Retour.** Delete + New. _Attendu :_ la boucle telle quelle.
-41. **Coutures.** Une nappe en boucle, des pas à tranches différentes. _Attendu :_ entend-on un clic ou un trou aux coutures (creux de 1,5 ms) ?
+41. **Coutures.** Une nappe en boucle, des pas à tranches différentes. _Attendu :_ ni clic ni trou aux coutures : des pas qui se suivent dans la boucle la jouent d'un trait, les autres se croisent en 8 ms, ou net sur une attaque.
 
 ## Pièges
 

@@ -1,0 +1,51 @@
+# SEQ off and the clock running: said in red over the panel, on the grid of NOTES, in the MIXER and on its line of the song; one click brings the steps back.
+neuve
+accueil 0
+bulle 0
+attendre 400
+choisir Racine
+gen Racine 0 7
+lecture 1
+mesures 1
+attendu vu pas SEQ OFF: click to play the steps
+dire SEQ ON on its page: off
+clic "SEQ ON"
+attendre 300
+attendu vu SEQ OFF: click to play the steps
+attendu vu pas SEQ ON
+mesures 1
+son
+mesures 2
+son
+attendu son Racine -200 -60
+capture ../robot/seqoff_1.png
+clic "SEQ OFF: click to play the steps"
+attendre 400
+attendu vu pas SEQ OFF: click to play the steps
+attendu vu SEQ ON
+mesures 1
+son
+mesures 2
+son
+attendu son Racine -50 0
+
+dire the same on the grid of NOTES
+clic "SEQ ON"
+clic "NOTES"
+attendre 400
+capture ../robot/seqoff_2.png
+clic "SEQ OFF: click to play the steps"
+attendre 400
+attendu vu pas SEQ OFF: click to play the steps
+
+dire and on its line of the song
+clic "SEQ ON"
+vue arr
+clic "SONG"
+attendre 400
+clic "RACINE SEQ OFF"
+attendre 400
+capture ../robot/seqoff_3.png
+attendu vu pas RACINE SEQ OFF
+vue machine
+lecture 0

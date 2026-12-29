@@ -1,0 +1,160 @@
+# GEN, MUTATE, UNDO on the page of each machine, with the mouse: each does something, and UNDO takes it back
+# (but the seeds, the take of Feel, and the level of a layer still being measured).
+neuve
+accueil 0
+bulle 0
+attendre 400
+
+dire Friche
+neuve
+attendre 300
+ajouter Friche
+attendre 600
+choisir Friche
+attendre 1200
+photo friche0
+clic "GEN"
+attendre 1500
+attendu autre Friche friche0
+# (it glides to its new sound: photographed once it is there)
+attendre 20000
+photo friche1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Friche friche1
+clic "UNDO"
+attendre 20000
+attendu pareil Friche friche1 sauf [Layer
+clic "UNDO"
+attendre 20000
+attendu pareil Friche friche0 sauf [Layer
+
+dire Luciole
+neuve
+attendre 300
+ajouter Luciole
+attendre 600
+choisir Luciole
+attendre 1200
+photo luciole0
+clic "GEN"
+attendre 1500
+attendu autre Luciole luciole0
+photo luciole1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Luciole luciole1
+clic "UNDO"
+attendre 900
+attendu pareil Luciole luciole1
+clic "UNDO"
+attendre 900
+attendu pareil Luciole luciole0
+
+dire Seve
+neuve
+attendre 300
+choisir Seve
+attendre 1200
+photo seve0
+clic "GEN"
+attendre 1500
+attendu autre Seve seve0
+photo seve1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Seve seve1
+clic "UNDO"
+attendre 900
+attendu pareil Seve seve1 sauf /data/turing
+clic "UNDO"
+attendre 900
+attendu pareil Seve seve0 sauf /data/turing
+
+dire Sentier
+neuve
+attendre 300
+ajouter Sentier
+attendre 600
+choisir Sentier
+attendre 1200
+photo sentier0
+clic "GEN"
+attendre 1500
+attendu autre Sentier sentier0
+photo sentier1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Sentier sentier1
+clic "UNDO"
+attendre 900
+attendu pareil Sentier sentier1 sauf /data/songs/0_null
+clic "UNDO"
+attendre 900
+attendu pareil Sentier sentier0 sauf /data/songs/0_null /data/anchors
+
+dire Orage
+neuve
+attendre 300
+ajouter Orage
+attendre 600
+choisir Orage
+attendre 1200
+photo orage0
+clic "GEN"
+attendre 1500
+attendu autre Orage orage0
+photo orage1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Orage orage1
+clic "UNDO"
+attendre 900
+attendu pareil Orage orage1 sauf /pushFeel
+clic "UNDO"
+attendre 900
+attendu pareil Orage orage0 sauf /pushFeel
+
+dire Ecorce
+neuve
+attendre 300
+ajouter Ecorce
+attendre 600
+choisir Ecorce
+attendre 1200
+photo ecorce0
+clic "GEN"
+attendre 1500
+attendu autre Ecorce ecorce0
+photo ecorce1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Ecorce ecorce1
+clic "UNDO"
+attendre 900
+attendu pareil Ecorce ecorce1
+clic "UNDO"
+attendre 900
+attendu pareil Ecorce ecorce0
+
+dire Recolte
+neuve
+attendre 300
+ajouter Recolte
+attendre 600
+choisir Recolte
+attendre 1200
+photo recolte0
+clic "GEN"
+attendre 1500
+attendu autre Recolte recolte0
+photo recolte1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Recolte recolte1
+clic "UNDO"
+attendre 900
+attendu pareil Recolte recolte1 sauf /pushFeel
+clic "UNDO"
+attendre 900
+attendu pareil Recolte recolte0 sauf /pushFeel

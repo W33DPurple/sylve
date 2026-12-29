@@ -43,7 +43,7 @@ constexpr FinishNumbers kFinish[kFinishStyles] = {
 };
 
 struct Finish {
-	static constexpr int kSide = 16, kRing = 4096, kMask = kRing - 1;
+	static constexpr int kSide = PeakFour::kSide, kRing = 4096, kMask = kRing - 1;
 	static constexpr float kLook = 0.005f, kDb = 8.6858896f;
 	struct Lane {
 		int64_t qAt[kRing] = {};
@@ -58,8 +58,7 @@ struct Finish {
 	Clipper4x clip;
 	Glide clipOn, clipDrive;
 	float audio[2][kRing] = {};
-	float four[2][2] = {};     // the last two of the four times oversampled, a side (for the parabola)
-	float taps[3][2 * kSide];
+	PeakFour top4;
 	float sampleRate = 48000.f;
 	int64_t n = 0;
 	int box[3] = {80, 80, 80}, all = 238, delay = 253;
@@ -67,24 +66,6 @@ struct Finish {
 	float reductionDb = 0.f;
 
 	Finish() {
-		auto bessel = [](double x) {
-			double s = 1.0, t = 1.0;
-			for (int k = 1; k < 40; k++) {
-				t *= (x / (2.0 * k)) * (x / (2.0 * k));
-				s += t;
-			}
-			return s;
-		};
-		for (int p = 0; p < 3; p++) {
-			double sum = 0.0, h[2 * kSide];
-			for (int k = 0; k < 2 * kSide; k++) {
-				const double x = k - kSide + 1 - 0.25 * (p + 1), w = x / kSide;
-				h[k] = std::sin(3.14159265358979323846 * x) / (3.14159265358979323846 * x) * bessel(5.0 * std::sqrt(std::max(0.0, 1.0 - w * w)));
-				sum += h[k];
-			}
-			for (int k = 0; k < 2 * kSide; k++)
-				taps[p][k] = static_cast<float>(h[k] / sum);
-		}
 		clip.whole = true;
 		setSampleRate(48000.f);
 	}
@@ -104,44 +85,15 @@ struct Finish {
 	void reset() {
 		for (Lane& x : lane)
 			x.reset();
-		for (int c = 0; c < 2; c++) {
+		for (int c = 0; c < 2; c++)
 			std::fill(audio[c], audio[c] + kRing, 0.f);
-			four[c][0] = four[c][1] = 0.f;
-		}
+		top4.reset();
 		clip.reset();
 		clipOn.started = clipDrive.started = false;
 		n = 0;
 		lasts = held = reductionDb = 0.f;
 	}
 	int latency() const { return Clipper4x::kLatency + delay; }
-
-	/// The highest point of side `c` around the sample kSide back, `ceil` a volt level under which nobody asks.
-	float peak(int c, int at, float ceil) {
-		const float* a = audio[c];
-		const float x0 = a[(at - kSide) & kMask], x1 = a[(at - kSide + 1) & kMask];
-		if (std::fmax(std::fabs(x0), std::fabs(x1)) < 0.5f * ceil) {
-			four[c][0] = four[c][1] = x1;
-			return 0.f;
-		}
-		float v[6] = {four[c][0], four[c][1], 0.f, 0.f, 0.f, x1}, most = 0.f;
-		for (int p = 0; p < 3; p++) {
-			float y = 0.f;
-			for (int k = 0; k < 2 * kSide; k++)
-				y += taps[p][k] * a[(at - 2 * kSide + 1 + k) & kMask];
-			v[2 + p] = y;
-		}
-		for (int i = 1; i < 5; i++) {
-			const float l = v[i - 1], m = v[i], r = v[i + 1], s = std::fabs(m);
-			most = std::fmax(most, s);
-			if (s > 0.8f * ceil && s >= std::fabs(l) && s >= std::fabs(r)) {
-				const float bend = l - 2.f * m + r;
-				if (std::fabs(bend) > 1e-9f)
-					most = std::fmax(most, std::fabs(m - 0.125f * (l - r) * (l - r) / bend));
-			}
-		}
-		four[c][0] = v[4], four[c][1] = x1;
-		return std::fmax(most, std::fabs(x1));
-	}
 
 	/// One stereo sample under `ceil` (volts). `release`: a step of kCeilReleaseSeconds, or kCeilReleaseAuto. `link` 0..1.
 	/// `clipDb`, `clipGain`: CLIP, as the true-peak ceiling takes it (0 dB: the style alone decides).
@@ -167,7 +119,7 @@ struct Finish {
 		const float to = ceil * std::exp(-s.under / kDb);
 		float ask[2];
 		for (int c = 0; c < 2; c++) {
-			const float p = peak(c, at, to);
+			const float p = top4.around(audio[c], c, at, kMask, to);
 			ask[c] = p > to ? kDb * std::log(p / to) + 0.05f : 0.f;
 		}
 		const float k = s.linked ? 1.f : link, both = std::fmax(ask[0], ask[1]);

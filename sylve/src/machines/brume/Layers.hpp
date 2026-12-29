@@ -57,6 +57,7 @@ struct LayerIn {
 	float bpm = 120.f;
 	float swing = 0.f;    // (lot2012 brume2) Core's swing (0..1), for GRAIN SYNC
 	bool swing8 = false;  // Core's swing in eighths
+	bool life = false;    // (lot 27) Engine::Fin::life: a BRUME made since
 };
 
 inline float clamp01(float x) { return x < 0.f ? 0.f : (x > 1.f ? 1.f : x); }
@@ -658,7 +659,22 @@ struct TapeLayer {
 		loop.process(in.srcL, in.srcR, in.srcOn ? in.feed : 0.f, in.native, ratio, amp, in.timbre, in.position, l, r);
 		l *= 0.7f;
 		r *= 0.7f;
+		if (!in.life)
+			return;
+		// (lot 27) One pass writes the source at a fifth of its level: the tape came out 25 dB under the
+		// other engines, and took minutes of passes to be heard. It plays as loud as they do from its
+		// first pass; the more it holds the less it is raised (a full one: not at all). What it holds is
+		// read at the write head, ahead of the play heads; the top of the last two turns counts, so that a
+		// silence in the loop is not raised.
+		const float k = 1.f / (2.f * static_cast<float>(loop.len > 0 ? loop.len : 1));
+		top = std::max(loop.level, top - top * k);
+		const float want = clampR(kFull / (top + 1e-4f), 1.f, 16.f);
+		raise += (want - raise) * (want < raise ? 1.f : 0.1f) * (10.f / in.sampleRate);
+		l = re201::softClip(l * raise, 5.f);
+		r = re201::softClip(r * raise, 5.f);
 	}
+	static constexpr float kFull = 1.8f;
+	float top = 0.f, raise = 1.f;
 };
 
 // --- (ultime) Taurus: the whole instrument as a drone pedal. Its pedalboard
@@ -955,8 +971,12 @@ struct MimeoLayer {
 	std::unique_ptr<mimeo::Engine> own;
 	std::atomic<mimeo::Engine*> e{nullptr};
 	float sr = 48000.f;
+	float ear = 0.f, earK = 0.9998f, heard = 0.f;  // (lot 27) how long its source has sounded, up to a loop (s)
+	float back = 1.f;
+	bool holds = false;
 	void setSampleRate(float rate) {
 		sr = rate;
+		earK = std::exp(-1.f / (0.1f * rate));
 		if (own)
 			own->setSampleRate(rate);
 	}
@@ -1014,8 +1034,11 @@ struct MimeoLayer {
 	void process(const LayerIn& in, float& l, float& r) {
 		mimeo::Engine* m = e.load(std::memory_order_acquire);
 		l = r = 0.f;
-		if (!m)
+		if (!m) {
+			heard = 0.f;
+			holds = false;
 			return;
+		}
 		const float* n = in.native;
 		mimeo::Frame f;
 		f.zone = clampR(std::round(n[MI_ZONE]), 0.f, 7.f);
@@ -1031,7 +1054,24 @@ struct MimeoLayer {
 			most = std::fmax(most, in.v[v].amp);
 			anyOn = anyOn || in.v[v].on;
 		}
-		f.hold = n[MI_HOLD] < 0.5f && anyOn;
+		// (lot 27) A pad tapped before the memory had heard anything held an empty loop: silent for good
+		// (Loop, Long and Flip, tapped within 5 s of being chosen). It takes hold once a loop of it has
+		// sounded, and REPEATS looks no further back than what it has heard.
+		const float x = in.srcOn ? std::fabs(in.srcL) + std::fabs(in.srcR) : 0.f;
+		ear = std::max(x, ear * earK);
+		if (!holds)
+			heard = clampR(heard + (ear > 0.01f ? 1.f : -1.f) / sr, 0.f, 90.f);
+		const bool ask = n[MI_HOLD] < 0.5f && anyOn;
+		if (ask && !holds) {
+			const int z = static_cast<int>(f.zone);
+			const float loop = static_cast<float>(mimeo::rateSeconds(z, f.rate)), far = static_cast<float>(mimeo::zoneMaxSeconds(z));
+			holds = heard >= loop;
+			back = clamp01((heard - loop) / std::max(far, 1e-3f));
+		}
+		holds = holds && ask;
+		f.hold = holds;
+		if (holds)
+			f.repeats = std::min(f.repeats, back);
 		f.inL = in.srcOn ? in.srcL : 0.f;
 		f.inR = in.srcOn ? in.srcR : 0.f;
 		f.inRConnected = true;

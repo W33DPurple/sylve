@@ -4,15 +4,25 @@
 
 **For it to act**: in the rack, nothing in IN L / R; it places itself on Core's master, after ORAGE (`INS`). **A new ÉCORCE does a FULL-ON GEN** and settles at −9 LUFS in about a dozen seconds. **Undo or Delete + New = BYPASS** (Core then keeps its +4 dB of input gain).
 
-**On the panel, the graph** (top left): the sound before ÉCORCE (cream line) and after it (copper), each at its own loudness, so that you compare the tone and not the level; over them, in white, the curve the chain really plays. Drag its handles: **1 to 4** = the EQ bands (sideways = frequency, up and down = gain), **LO** and **HI** = the two cuts, **D** = the dynamic EQ (down = it may dip further). The steps are those of the machine. Double-click = out; right-click = shelf, threshold of the dynamic EQ, middle or sides. One drag = one Undo. The white curve splits in two when something works on the middle or the sides alone: white = the middle, yellow = the sides. On its right: **REDUCTION**, the last 8 seconds of the level with what GLUE (copper) and LIMIT (red) take off it; **STEREO** and **LOWS**, from OPPOSED to MONO. **LOWS OUT OF PHASE** lights up when the lows cancel each other in mono: set `MonoBass` (INPUT).
+**On its page, the graph** (view EQ): the sound before ÉCORCE (cream line) and after it (copper), each at its own loudness, so that you compare the tone and not the level; over them, in white, the curve the chain really plays. Drag its handles: **1 to 4** = the EQ bands (sideways = frequency, up and down = gain), **◂** and **▸** = the two cuts, **DYN** = the dynamic EQ (down = it may dip further). The steps are those of the machine. Double click = a band back to 0 dB, the dynamic EQ off; right click = the rest. One drag = one Undo. The white curve splits in two when something works on the middle or the sides alone: white = the middle, yellow = the sides. On its right: **TAKEN AWAY**, the last seconds of the level with what GLUE and LIMIT take off it; **STEREO** and **LOWS**, from OPPOSED to MONO. LOWS turns red when the lows cancel each other in mono: set `MonoBass` (on the page, **Mono Under**, tab INPUT).
 
-**The precise bands, P1 to P6** (cream handles). Beside the four bands of the 550B, which have their steps and their color, six that have none: any frequency from 20 Hz to 20 kHz, ±12 dB by a tenth, Q from 0.3 to 12. **Double-click an empty place of the graph** = a new band there. Drag it; the **wheel** = its Q (Shift = finer); **Alt + drag** = you hear that band alone while you hold it, which is how one finds a note that booms; double-click = 0 dB; right-click = bell, low shelf, high shelf, notch, the middle or the sides, dynamic, take it away. The curve is right up to the top: 0.07 dB from the analog one at worst up to 16 kHz.
+**The precise bands, P1 to P6** (cream handles). Beside the four bands of the 550B, which have their steps and their color, six that have none: any frequency from 20 Hz to 20 kHz, ±12 dB by a tenth, Q from 0.3 to 12. **Double-click an empty place of the graph** = a new band there. Drag it; the **wheel** = its Q; double click = 0 dB; right click = the rest. In the tab EQ, page PRECISE: its type, what it works on (the whole, the middle, the sides) and **Alone**, which lets you hear that band alone: that is how one finds a note that booms. The curve is right up to the top: 0.07 dB from the analog one at worst up to 16 kHz.
 
 **A dynamic band** moves only when its own range passes its threshold. `Dyn` says how far (12 dB at most, down or up), `Thr` from where. A dot on the handle's line shows what it does now. Three uses: a bell at 6.5 kHz, Q 2, Dyn −6 = an "s" that no longer hurts; a bell on the note of the bass that booms, Q 4, Dyn −5 = the same bass, even; a low shelf at 60 Hz, Dyn +3 = the kick wakes the lows, and only the kick.
 
-**The reference** (top right). Drop a finished track on ÉCORCE (WAV or AIFF, 10 minutes at most), or click the box to open one. **HEAR IT** = it plays in place of your master, at the same loudness, and on the bar when its tempo is the rack's (`ON THE BAR`); again = your master. Play, leaving ÉCORCE and an export always bring your master back. A click on its wave goes there. Its spectrum joins the graph in blue, its LUFS stand beside yours. **MATCH** brings your tone towards its tone: nine wide bands, 4 dB at most, measured on what has played (2 s at least, a whole loop is better); press again to measure again. The slider = how much, 0 % = nothing. The session keeps the place of the file, not the sound: if the file has moved, the box says NOT FOUND. This is not Push Core's own REF, which takes the files of a folder.
+**The reference** (under the graph). Drop a finished track on ÉCORCE (WAV or AIFF, 10 minutes at most), or click **OPEN A REFERENCE TRACK**. **HEAR IT** = it plays in place of your master, at the same loudness, and on the bar when its tempo is the rack's (`ON THE BAR`); again = your master. Play, leaving ÉCORCE and an export always bring your master back. A click on its wave goes there. Its spectrum joins the graph in blue, its LUFS stand beside yours. **MATCH** brings your tone towards its tone: nine wide bands, 4 dB at most, measured on what has played (2 s at least, a whole loop is better); press again to measure again. The slider = how much, 0 % = nothing. The session keeps the place of the file, not the sound: if the file has moved, the box says NOT FOUND. This is not Push Core's own REF, which takes the files of a folder.
 
 **The factory masters** (scene buttons, 32 places): 1 CLUB (−11), 2 STREAM (−14), 3 CHILL (−16), 4 PSY LOUD (−11), 5 DUB (−12), 6 VINYL (−16), 7 LIVESAFE (−14), 8 BYPASS.
+
+## On its page
+
+- **Two views**: EQ (the graph) and LEVELS (the meters in large).
+- **CHAIN**, over the graph: CUT, EQ, GLUE, MULTI, LIMIT and CEILING; a click takes one out or puts it back. **LISTEN**: MONO, LOWS ONLY, WHAT IT TAKES.
+- **A / B**: before and after, to compare. **LEARN** sets the input so that the target is reached. RESET METERS starts the measures again.
+- **The meters**, at the right: drag the target; ENERGY is under them.
+- **MASTERS**, under the graph: CLUB, STREAM, CHILL, PSY LOUD, DUB, VINYL, LIVESAFE, BYPASS; the arrows show the next eight. **MY MASTERS**, at the right of the first line, has yours.
+- **The eight big knobs**: Target, Low Cut, High Cut, Glue, Air, Push, Ceiling, Output.
+- **The tabs**: INPUT, EQ (four bands, PRECISE, DYNAMIC, CUTS), GLUE (with MULTIBAND), LIMIT, MOD, MASTER (the target, GEN, the next master), SETUP.
 
 ## The buttons
 
@@ -40,7 +50,7 @@
 
 **Bus, widths, dynamic EQ and circuit.** **GLUE 3/3 BUS**: Glue Md (GLUE 1/3, encoder 4) on **VCA** = an SSL-style bus compressor in place of the LA-2A: BusThr (−30 to 0 dBFS), Ratio 2:1 / 4:1 / 10:1, Attack 0.1 to 30 ms, Release 0.1 to 1.2 s or auto. You hear the fast glue of techno, the clean pumping of house. **INPUT 5-8**: WidLow and WidHigh (width of the lows and of the highs) and their crossover frequencies (WidLoX 120-500 Hz, WidHiX 2.5-10 kHz); WidLow at 0 % = lows in the center, WidHigh above 100 % = air on the sides. **EQ 2/8 4-6**: a dynamic EQ (DynFreq 2 to 6.5 kHz, DynThr, DynDepth 0 to 9 dB; 0 = out of circuit): the band only drops when it gets harsh. **EQ 2/8 7 `EQ M/S`**: the four bands work on the whole sound (stereo), on the middle (kick, bass, voice) or on the sides (width, reverbs). **LIMIT 3/3, encoder 6 Circuit**: clean, tube, tape or clip before the limiter.
 
-**The ceiling, `CeilType`** (LIMIT 3/3). `soft 1x` and `true pk` are the two from before, unchanged. Four more, which look 5 ms ahead and never let more than a few hundredths of a dB over:
+**The ceiling, `CeilType`** (LIMIT 3/3). `soft 1x` and `true pk` are the two from before; `true pk` now holds the ceiling between the samples too (it went up to 0.3 dB over). Four more, which look 5 ms ahead and never let more than a few hundredths of a dB over:
 
 | CeilType | What it does | What it costs |
 | --- | --- | --- |
@@ -61,7 +71,7 @@
 
 **Rack crossfader** (Session, Shift + strip, or fader 8 of the XL in MACROS mode): ÉCORCE glides to its scene B. If you do not touch it, nothing changes.
 
-**The figures of a piece** (+METER 3/3, and a line on the panel's meter). **Range** = between its quiet and its loud parts, in LU: 3 to 6 for a club track, 10 and more for a piece that breathes. **PLR** = the highest peak over the loudness, since RESET; **PSR** = the same over the last 3 seconds: under 8, it is squashed. **Song-14, Clip-14, Song-16** = what will be done to its level by services that play everything at one loudness: songs at −14 LUFS, clips at −14 (turned down only), songs at −16. A master at −8 gets `-6.0dB` there: it will not sound louder than another, only flatter.
+**The figures of a piece** (+METER 3/3). **Range** = between its quiet and its loud parts, in LU: 3 to 6 for a club track, 10 and more for a piece that breathes. **PLR** = the highest peak over the loudness, since RESET; **PSR** = the same over the last 3 seconds: under 8, it is squashed. **Song-14, Clip-14, Song-16** = what will be done to its level by services that play everything at one loudness: songs at −14 LUFS, clips at −14 (turned down only), songs at −16. A master at −8 gets `-6.0dB` there: it will not sound louder than another, only flatter.
 
 **In the file**: recordings, exports and REWIND in 24 bits now carry a dither, a hiss far under anything heard, so that the end of a reverb stays smooth.
 
@@ -107,10 +117,10 @@ Before you start: a rack that is playing, Play.
 34. **Dynamic EQ.** EQ 2/8: DynFreq 4 kHz, DynDepth 6 dB, low DynThr. _Expected:_ the hard highs drop only when they get harsh.
 35. **Circuit.** LIMIT 3/3, Circuit tube then clip. _Expected:_ warmer, then harder.
 36. **The graph.** Drag handle 1 up, then sideways, then Undo. _Expected:_ the lows rise, the white curve follows; one Undo puts both back.
-37. **Middle and sides.** Right-click the graph, "the sides"; handle 4 up. _Expected:_ only the edges get brighter; in MONO, nothing changes.
+37. **Middle and sides.** Tab EQ, page CUTS, **Bands 1-4 On**, the sides; handle 4 up. _Expected:_ only the edges get brighter; in MONO, nothing changes.
 38. **Reference.** Drop a WAV on ÉCORCE, then HEAR IT. _Expected:_ the track at the volume of your master; again = your master.
 39. **MATCH.** Let the rack play a loop, press MATCH, then slider at 0 %. _Expected:_ the copper line comes closer to the blue one; at 0 % the sound of before.
-40. **A precise band.** Double-click an empty place of the graph, drag it, turn the wheel, Alt + drag. _Expected:_ P1 appears, the curve follows, the wheel narrows it, Alt plays it alone; Undo goes back step by step.
+40. **A precise band.** Double click an empty place of the graph, drag it, turn the wheel, then **Alone** (tab EQ, page PRECISE). _Expected:_ P1 appears, the curve follows, the wheel narrows it, Alone plays it by itself; Undo goes back step by step.
 41. **A dynamic one.** EQ 3/8: Type bell, Freq 6.5 kHz, Dyn −6, Thr down until it moves. _Expected:_ encoder 8 shows what it takes off, only on the hats.
 42. **Ceilings.** Push +4 dB, LIMIT 3/3, CeilType from true pk to punch, loud, clean, safe. _Expected:_ no click; the kick comes forward on punch, the lows stay clean on clean.
 43. **GEN listens.** Turn the bass of the rack up 8 dB, Shift + New. _Expected:_ `GEN heard: sub …`, P1 below the line on the graph; one Undo takes all of it back.
@@ -125,5 +135,5 @@ Before you start: a rack that is playing, Play.
 - A peak that is too high makes its button blink red.
 - Manual LEARN sets INPUT; LEARN after a GEN sets OUTPUT; neither touches `Push`.
 - MATCH copies a balance, not a mix: against a track of another style, keep the slider under 50 %.
-- GEN corrects a balance towards what is usual in a style. If yours is strange on purpose, take P1 to P4 away (right-click), or Undo.
+- GEN corrects a balance towards what is usual in a style. If yours is strange on purpose, take P1 to P4 away (right click), or Undo.
 - WidLow / WidHigh set the width per band, `EQ M/S` the tone of the middle or of the sides. ÉCORCE sleeps when nothing reaches it.

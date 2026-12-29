@@ -187,6 +187,20 @@ struct BowedHost : AcousticHost<bowed::Engine, bowed::P_COUNT, acoustic::kBowedP
 		pressText = "the bow: speed and force, the vibrato deeper (per note)";
 		wheelText = "Bow";
 	}
+	// (29/12) The added Sustain, reached in the time of RING.
+	int ctl = 0;
+	void envRun(int samples) { envHand(e.own, norm(bowed::P_RING), sampleRate, samples); }
+	void noteOn(int n, int velocity) override {
+		envRun(0);
+		e.noteOn(n, velocity);
+	}
+	void process(const Context&, const Pressure& p, float& l, float& r) override {
+		if (--ctl <= 0) {
+			ctl = 8;
+			envRun(8);
+		}
+		e.process(l, r, p.note, p.most);
+	}
 	void legend(core::Legend& l, bool shift, const Context&) const override {
 		l.setHint(shift ? "SHIFT = fine"
 		          : e.bodyType() == bowed::BODY_ERHU ? "ERHU  WOOD = the skin  ACCENT = from under the note  GLIDE  press = the bow"

@@ -9,12 +9,11 @@ One page of grammar, then the table of what changes from one machine to the next
 - Nothing to wire: Sylve itself connects each machine to Core, and Core to the sound card (SETTINGS, first line).
 - **Fixed channels** on a new Core: 1 FORÊT, 2 RACINE, 3 CANOPÉE, 4 CHANT, 5 ROSÉE, 6 BRUME, 7 ORAGE, 8 RÉCOLTE; the others take the channel of an absent machine, otherwise 9 to 16.
 - **22 machines**: FORÊT, RACINE, CANOPÉE, CHANT, ROSÉE, BRUME, ORAGE, RÉCOLTE, ÉCORCE, SPORE, FRICHE, POLLEN, SOURCE, SENTIER, SÈVE, LIANE, ÉPINE, GRAINE, ATELIER, LISIÈRE, **LUCIOLE** (the picture, no sound) and **CONFLUENCE** (the DJ table). SENTIER, SÈVE and LUCIOLE make no sound; LIANE hardly any.
-- ORAGE and ÉCORCE place themselves on the master. CHANT plays the synth placed right against it.
-- **DIRECT n** (jack on Core) outputs channel n before everything: no fader, sends, ORAGE, ÉCORCE, CEILING or set recording any more.
+- ORAGE and ÉCORCE place themselves on the master. CHANT plays CANOPÉE to start with, and up to twelve machines (its chapter).
 
 ### The guests
 
-Chords, Knobs, Turing, Keys, Steps, Chance, Grain and Keybed placed against a machine (14 hosts: all except SENTIER, ÉPINE, SÈVE and LUCIOLE) lose their button: the machine's button then **Out / In** (or **Shift + In / Out** on a machine that uses In / Out) = the next / previous guest; **Note** = back. Turing and Steps feed MOD 1-4 with no cable; Keys plays its machine; Grain records its machine (New). Chance only acts with a cable.
+Chords, Knobs, Turing, Keys, Steps, Chance, Grain and Keybed are small machines that go with another one (14 hosts: all except SENTIER, ÉPINE, SÈVE and LUCIOLE). With the mouse: right click the machine, "Add a guest", or its tab SETUP, page MACHINE, **Add It**. On the Push they have no button of their own: the machine's button then **Out / In** (or **Shift + In / Out** on a machine that uses In / Out) = the next / previous guest; **Note** = back. Turing and Steps feed MOD 1-4 with no cable; Keys plays its machine; Grain records its machine (New). Chance only acts with a cable.
 
 ## Choosing the machine
 
@@ -121,7 +120,7 @@ The details are in each chapter.
 - **Delete + an encoder that has an automation lane** clears the lane (not the lock or the LIVE).
 - **Double touch of an encoder** (clock stopped) = default value.
 - **Add Effect on the REVERB/ECHO/DUCK page** = the insert of the Core channel (Shift = INSERT 2). Elsewhere, Add Effect = the insert of the chosen track, layer or sound.
-- **Pressure per note** needs the Core option "Poly aftertouch (sysex 01, unverified)" (menu, mouse). Without it, the Push 1 sends a single pressure for all held notes.
+- **Pressure per note** needs a setting of PUSH CORE, with the mouse: tab SETUP, page PUSH + CLOCK, **Pressure Pad By Pad** (unverified). Without it, the Push 1 sends a single pressure for all held notes.
 
 ## Table of exceptions, machine × button
 
@@ -147,6 +146,7 @@ The details are in each chapter.
 
 - **Four buses for the whole rack**, in Core: A REVERB, B ECHO, C GRAINS, D SHIMMER (their TYPE: Volume > Device > BUSES). On screen, the sends are called **`REVERB`**, **`ECHO`**, **`GRAINS`**, **`SHIMMER`**.
 - Last page of the FX tab: **REVERB/ECHO/DUCK** (`REVERB`, `ECHO`, Duck Src, `Depth`, Attack, Hold, `Release`, Curve); Device again = **CORE BUSES** (TYPE and return of the 4 buses). BRUME, ROSÉE, CANOPÉE have **FX SENDS A-D** before it (the 4 sends of the chosen element); FORÊT and RACINE send to C and D in DYN > SENDS.
+- **Duck** has the same travel on every machine: 25 % = -3 dB, 50 % = -8, 75 % = -15, 100 % = -24. What it listens to and how long it lasts are set once for the whole rack: chapter Core, "Ducking".
 - FORÊT, CANOPÉE, ROSÉE, BRUME keep their **own** echo and reverb: `Own Echo`, `Own Rvb`.
 - **Insert** (FX > INSERT): encoder 1 = the effect (Shift = family), 2 = MIX, 3 = PRE / POST (Shift + 3 = **slot B**, a 2nd effect after it), 4-8 = its settings; INSERT 2 = its 8 settings. Slot B can be neither locked nor modulated; the same effect in A and B shares its settings.
 - **Cutting an insert live: MIX to 0.** It then costs nothing (except echoes and reverbs, which keep their tail).
@@ -183,7 +183,7 @@ Pointers: LARSEN = real feedback howl tuned to the scale; PULTEC = LO BOOST and 
 You need: a rack that is playing (at least FORÊT, RACINE, CANOPÉE), Play running.
 
 1. **Fixed channels.** New Core, Volume. _Expected:_ channel 1 = FORÊT, 2 = RACINE, 3 = CANOPÉE, whatever the order of the rack.
-2. **Fader with the mouse.** Drag the bar of channel 2 on the Core panel, then double click. _Expected:_ RACINE goes down then comes back; the VU follows.
+2. **Fader with the mouse.** MIXER tab: drag the fader of channel 2, then double click it. _Expected:_ RACINE goes down then comes back; the VU follows.
 3. **LOUD.** Hold Master + Master encoder to -14; then Shift + Master during the loud part. _Expected:_ 8 s of listening, `LOUD MATCH: … trim +x dB`, the rack goes up without clipping.
 4. **WIDTH.** Volume > Device > EQ 1/2, encoder 6 (WIDTH) on a channel: 200 %, then MONO. _Expected:_ the channel widens, then narrows to the centre.
 5. **PAGE MUTATE.** FORÊT, FILTER page: Duplicate + New. _Expected:_ `PAGE MUTATE: n, on the bar`, the filters move a little, not the level. Duplicate + Shift + New then Undo before the bar: `PAGE DICE cancelled`.
@@ -193,7 +193,7 @@ You need: a rack that is playing (at least FORÊT, RACINE, CANOPÉE), Play runni
 9. **Play direction.** CANOPÉE in sequence: hold Double + bottom button 2. _Expected:_ `DIRECTION: REVERSE`. Button 1: FORWARD.
 10. **"?" chain.** Session: hold scene 1 + Shift + scene 2. _Expected:_ `?>` on screen; the drawn scene blinks amber during the last pass.
 11. **ARRANGE.** Session, Record; launch scenes 1, 2, 3; Record; Record again. _Expected:_ `ARRANGE: 3 scenes, n bars`, then the playback; tap a scene: `the hand took over`.
-12. **Guest.** Place a Keys (old patch) to the right of CANOPÉE. _Expected:_ no button; CANOPÉE then Shift + Out = Keys; Note = back.
+12. **Guest.** Right click CANOPÉE, "Add a guest", Keys. _Expected:_ no button; CANOPÉE then Shift + Out = Keys; Note = back.
 13. **32 patterns.** Session, Shift + Down (page B); FORÊT, Shift + New, hold scene 1. _Expected:_ `B1`; Shift + Up: A1 plays the old pattern again.
 14. **BOUNCE.** CANOPÉE playing: hold Select + Record 1 s. _Expected:_ `BNC WAIT`, `BOUNCE 2/4`, `BOUNCED`, same sound; a short press: `BOUNCE: hold Select+Record 1 s`, nothing happens.
 15. **Pages of styles.** RACINE: hold Shift + New, ►, pad 1 of row 1. _Expected:_ `STYLES 2/6 …`, a FULL-ON line; at the next Shift + New, back to page 1.

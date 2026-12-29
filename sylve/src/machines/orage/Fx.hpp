@@ -106,7 +106,7 @@ struct OnePole {
 /// the dry's low band plus the wet without its own (as a DJ mixer's FX keep
 /// the kick and the bass). 12 dB/oct, Butterworth.
 struct LowKeep {
-	static constexpr float kHz = 120.f;
+	float hz = 120.f;
 	Svf dry[2], mix[2];
 	float srFor = -1.f;
 	void reset() {
@@ -122,8 +122,8 @@ struct LowKeep {
 		if (sr != srFor) {
 			srFor = sr;
 			for (int c = 0; c < 2; c++) {
-				dry[c].set(kHz, 0.7071f, sr);
-				mix[c].set(kHz, 0.7071f, sr);
+				dry[c].set(hz, 0.7071f, sr);
+				mix[c].set(hz, 0.7071f, sr);
 			}
 		}
 		dry[0].process(dryL);
@@ -348,7 +348,8 @@ struct Limiter {
 };
 
 /// The envelope of a pad: rises at the speed its velocity asked for, falls
-/// over a short release (tempo-aware: a sixty-fourth note, 5 ms at least).
+/// over a short release, fast first (lot 23: let go on the 1, most effects stay whole until
+/// a quarter is left: straight over 30 ms, the first 22 ms of the kick were still in the effect).
 struct Env {
 	float value = 0.f;
 	float up = 1.f, down = 1.f;  // per sample
@@ -361,7 +362,7 @@ struct Env {
 		if (gate)
 			value = std::min(1.f, value + up);
 		else
-			value = std::max(0.f, value - down);
+			value = std::max(0.f, value - down * (0.25f + 3.f * value));
 		return value;
 	}
 };

@@ -1,0 +1,108 @@
+# A whole song with the mouse alone, up to the export. At 1920x1080: run.sh 70_morceau --taille 1920x1080
+neuve
+accueil 0
+bulle 0
+attendre 400
+clic 62 123
+attendre 300
+dire FORET : un kick sur la piste 1
+clic 494 487
+attendre 200
+capture ../robot/70_morceau/01_familles.png
+clic 471 206
+attendre 200
+clic 535 213
+clic 709 213
+clic 883 213
+clic 1057 213
+dire piste 2 : la famille suivante
+clic 300 243
+attendre 200
+clic 494 487
+attendre 200
+capture ../robot/70_morceau/02_familles2.png
+clic 471 232
+attendre 200
+clic 709 243
+clic 1057 243
+clic 300 273
+attendre 200
+clic 494 487
+attendre 200
+clic 471 284
+attendre 200
+clic 622 273
+clic 796 273
+clic 970 273
+clic 1144 273
+capture ../robot/70_morceau/03_foret.png
+dire RACINE : quatre notes
+clic 64 175
+attendre 400
+clic 1132 487
+clic 420 243
+clic 707 243
+clic 994 243
+clic 1336 487
+clic 1377 243
+capture ../robot/70_morceau/04_racine.png
+clic 355 487
+attendre 200
+capture ../robot/70_morceau/05_sons.png
+touche echap
+dire CANOPEE : deux accords
+clic 64 227
+attendre 400
+clic 1114 487
+clic 420 243
+clic 1509 487
+clic 1186 243
+capture ../robot/70_morceau/06_canopee.png
+dire PLAY
+clic 129 28
+mesures 1
+son x
+mesures 2
+son joue
+clic 129 28
+attendre 300
+capture ../robot/70_morceau/07_arrete.png
+dire ARRANGEMENT : ce que j'ai joue, dans le morceau
+clic "ARRANGEMENT"
+attendre 500
+capture ../robot/70_morceau/08_arr.png
+clic "Put everything into the song"
+attendre 500
+clic "SONG"
+attendre 300
+capture ../robot/70_morceau/09_song.png
+dire un bloc de plus a la fin, par le bouton
+clic "Put it at the end"
+attendre 400
+capture ../robot/70_morceau/10_fin.png
+dire rejouer le morceau
+clic "Replay"
+mesures 1
+son x
+mesures 2
+son rejoue
+attendu son Canopee -60 0
+attendu son Foret -60 0
+attendu son Racine -60 0
+capture ../robot/70_morceau/11_rejoue.png
+clic 129 28
+attendre 200
+dire EXPORT par les menus
+clic "WHOLE SONG"
+attendre 300
+capture ../robot/70_morceau/12_whole.png
+clic "Export"
+attendre 300
+capture ../robot/70_morceau/13_export.png
+clic "All of it, with its tail"
+attendre 6000
+capture ../robot/70_morceau/14_fini.png
+dire le meme, mesure
+export morceau_m67
+attendu export 4 60 1 -24
+quitter

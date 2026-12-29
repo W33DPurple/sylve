@@ -1,0 +1,97 @@
+# The pages of the machines (d): each one shown, played, drawn. Pictures: page_<machine>.png
+neuve
+accueil 0
+bulle 0
+attendre 500
+lecture 0
+
+dire Chords
+ajouter Chords
+attendre 500
+choisir Chords
+attendre 900
+capture ../robot/66/chords_vide.png
+lecture 1
+mesures 2
+son Chords
+dessin 20
+capture ../robot/66/chords.png
+lecture 0
+
+dire Keys
+ajouter Keys
+attendre 500
+choisir Keys
+attendre 900
+capture ../robot/66/keys_vide.png
+lecture 1
+mesures 2
+son Keys
+dessin 20
+capture ../robot/66/keys.png
+lecture 0
+
+dire Steps
+ajouter Steps
+attendre 500
+choisir Steps
+attendre 900
+capture ../robot/66/steps_vide.png
+lecture 1
+mesures 2
+son Steps
+dessin 20
+capture ../robot/66/steps.png
+lecture 0
+
+dire Turing
+ajouter Turing
+attendre 500
+choisir Turing
+attendre 900
+capture ../robot/66/turing_vide.png
+lecture 1
+mesures 2
+son Turing
+dessin 20
+capture ../robot/66/turing.png
+lecture 0
+
+dire Chance
+ajouter Chance
+attendre 500
+choisir Chance
+attendre 900
+capture ../robot/66/chance_vide.png
+lecture 1
+mesures 2
+son Chance
+dessin 20
+capture ../robot/66/chance.png
+lecture 0
+
+dire Grain
+ajouter Grain
+attendre 500
+choisir Grain
+attendre 900
+capture ../robot/66/grain_vide.png
+lecture 1
+mesures 2
+son Grain
+dessin 20
+capture ../robot/66/grain.png
+lecture 0
+
+dire Keybed
+ajouter Keybed
+attendre 500
+choisir Keybed
+attendre 900
+capture ../robot/66/keybed_vide.png
+lecture 1
+mesures 2
+son Keybed
+dessin 20
+capture ../robot/66/keybed.png
+lecture 0

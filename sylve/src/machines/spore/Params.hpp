@@ -279,6 +279,11 @@ constexpr bool wholeVoice(int family) {
 	       family == F_TRAVELER || family == F_CS30 || family == F_BOARD;  // (lot 2412 moteurs) their filters are theirs
 }
 
+/// (29/12) The whole voices whose envelopes are the replica's (ENVELOPE: ITS OWN, or FULL = the contours of the others).
+constexpr bool ownEnvelope(int family) {
+	return family == F_ACID || family == F_BOARD || family == F_DEVIL || family == F_SH101 || family == F_DUB;
+}
+
 // --- the filters the other families go through ---------------------------------
 enum FilterType : int {
 	FT_DIODE,     // tb303::DiodeLadder, the TB-303's four-pole diode ladder
@@ -501,7 +506,7 @@ constexpr const char* kLfoDivisionNames[kLfoDivisions] = {"4 bars", "2 bars", "1
 	X(MORPH, "A<>B", 0.f, 1.f, 0.f, K_DIAL, nullptr) \
 	X(VOLUME, "Master", 0.f, 1.f, 0.8f, K_DIAL, nullptr) \
 	X(GLUE, "Glue", 0.f, 1.f, 0.3f, K_DIAL, nullptr) \
-	X(SCDEPTH, "Duck", 0.f, 1.f, 0.6f, K_DIAL, nullptr) \
+	X(SCDEPTH, "Duck", 0.f, 1.f, 0.5f, K_DIAL, nullptr) \
 	X(SCREL, "DuckRel", 0.f, 1.f, 0.35f, K_DIAL, nullptr) \
 	X(ECHOSEND, "OwnEcho", 0.f, 1.f, 0.f, K_DIAL, nullptr) \
 	X(ECHOTIME, "EchoTim", 0.f, 1.f, 0.5f, K_DIAL, nullptr) \

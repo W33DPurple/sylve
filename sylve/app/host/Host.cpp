@@ -19,6 +19,7 @@
 #include <osdialog.h>
 #include <patch.hpp>
 #include <filesystem>
+#include <map>
 
 using namespace rack;
 
@@ -140,6 +141,13 @@ void Host::refresh() {
 		if (a.mw->box.pos.y != b.mw->box.pos.y) return a.mw->box.pos.y < b.mw->box.pos.y;
 		return a.mw->box.pos.x < b.mw->box.pos.x;
 	});
+	std::map<plugin::Model*, int> many;  // two of a kind say which: "CANOPÉE", "CANOPÉE 2", in the list, the mixer, LINKS, the song
+	for (Item& i : items)
+		if (i.nth = many[i.m->model]++; i.nth > 0) i.name += string::f(" %d", i.nth + 1);
+	if (!order.empty()) {  // (the names were given by place: they do not change)
+		auto at = [this](const Item& i) { return i.core ? ptrdiff_t(-1) : std::find(order.begin(), order.end(), i.id) - order.begin(); };
+		std::stable_sort(items.begin(), items.end(), [&](const Item& a, const Item& b) { return at(a) < at(b); });
+	}
 	auto its = items.end();  // the session's own before the one made here
 	for (auto it = items.begin(); it != items.end(); ++it)
 		if (it->m->model->slug == "Seve" && (its == items.end() || its->id == seveMade)) its = it;
@@ -169,6 +177,51 @@ void Host::refresh() {
 	}
 	for (auto it = armed.begin(); it != armed.end();)
 		it = find(*it) ? std::next(it) : armed.erase(it);
+}
+
+struct Carried : history::Action {
+	std::vector<int64_t> was, now;
+	void undo() override { get().order = was; }
+	void redo() override { get().order = now; }
+};
+void Host::carry(int64_t id, int64_t before) {
+	if (id == before || !find(id)) return;
+	std::vector<int64_t> was, now;
+	for (const Item& i : items) {
+		if (i.core) continue;
+		was.push_back(i.id);
+		if (i.id == before) now.push_back(id);
+		if (i.id != id) now.push_back(i.id);
+	}
+	if (std::find(now.begin(), now.end(), id) == now.end()) now.push_back(id);
+	if (now == was) return;
+	auto* a = new Carried;
+	a->name = "place of " + find(id)->name + " in the list", a->was = order, a->now = now;
+	APP->history->push(a);
+	order = now;
+	refresh();
+}
+void orderSave(json_t* rootJ) {  // (engine/Arrangement.cpp)
+	json_t* bands = json_object();
+	for (const auto& b : get().bands)
+		if (get().find(b.first)) json_object_set_new(bands, std::to_string(b.first).c_str(), json_string(b.second.c_str()));
+	if (json_object_size(bands)) json_object_set(rootJ, "pageBands", bands);
+	json_decref(bands);
+	if (get().order.empty()) return;
+	json_t* a = json_array();
+	for (int64_t id : get().order) json_array_append_new(a, json_integer(id));
+	json_object_set_new(rootJ, "listOrder", a);
+}
+void orderLoad(json_t* rootJ) {
+	get().order.clear(), get().bands.clear();
+	const char* id;
+	json_t* band;
+	json_object_foreach(json_object_get(rootJ, "pageBands"), id, band)
+		if (json_is_string(band)) get().bands[std::atoll(id)] = json_string_value(band);
+	size_t k;
+	json_t* v;
+	json_array_foreach(json_object_get(rootJ, "listOrder"), k, v)
+		if (json_is_integer(v)) get().order.push_back(json_integer_value(v));
 }
 
 static bool untouched(Module* m) {
@@ -495,8 +548,44 @@ Module* Host::addGuest(const std::string& slug, int64_t hostId) {
 	all->push(a);
 	APP->history->push(all);
 	refresh();
-	notice(name + " is now the guest of " + hostName + (slug == "Chance" ? " (its gates are wired with cables, F4)" : ""));
+	notice(name + " is now the guest of " + hostName + (slug == "Chance" ? " (its gates are wired with cables: menu of its name, the old panels, then F4)" : ""));
 	return m;
+}
+
+bool Host::seat(int64_t id, int64_t hostId) {
+	refresh();
+	Item *g = find(id), *h = hostId < 0 ? nullptr : find(hostId);
+	if (!g || g == h || (hostId >= 0 && (!h || !takes(*h, g->m->model->slug)))) return false;
+	app::RackWidget* rack = APP->scene->rack;
+	Rect& b = g->mw->box;
+	rack->updateModuleOldPositions();
+	auto* all = new history::ComplexAction;
+	if (h) {
+		const Rect hb = h->mw->box;
+		bool right = true, left = true;  // free
+		for (Item& i : items) {
+			if (!i.aux || i.id == id || i.mw->box.pos.y != hb.pos.y) continue;
+			if (std::fabs(i.mw->box.pos.x - hb.getRight()) < 1.f) right = false;
+			if (std::fabs(i.mw->box.getRight() - hb.pos.x) < 1.f) left = false;
+		}
+		if (!right && !left) return delete all, notice(h->name + " already has its two guests", true), false;
+		const float from = right ? hb.getRight() : hb.pos.x;
+		for (Item& i : items)
+			if (i.id != id && i.mw->box.pos.y == hb.pos.y && i.mw->box.pos.x > from - 1.f) i.mw->box.pos.x += b.size.x + RACK_GRID_WIDTH;
+		b.pos = Vec(right ? from : from + RACK_GRID_WIDTH, hb.pos.y);
+		all->name = g->name + " beside " + h->name;
+	}
+	else {
+		float end = 0.f;
+		for (Item& i : items) if (i.id != id && i.mw->box.pos.y == b.pos.y) end = std::max(end, i.mw->box.getRight());
+		b.pos.x = end + 2.f * RACK_GRID_WIDTH;
+		all->name = g->name + " alone";
+	}
+	all->push(rack->getModuleDragAction());
+	APP->history->push(all);
+	rack->updateExpanders();
+	refresh();
+	return true;
 }
 
 std::string Host::soundDir(const Item& i) const { return system::join(asset::user("Sounds"), i.m->model->slug); }
@@ -832,6 +921,9 @@ void Host::loadSettings() {
 	if (json_t* v = json_object_get(j, "helpWidth")) helpWidth = math::clamp(float(json_number_value(v)), 280.f, 560.f);
 	if (json_t* v = json_object_get(j, "deckHeight")) deckHeight = math::clamp(float(json_number_value(v)), 0.f, 2000.f);
 	if (json_t* v = json_object_get(j, "notesHeight")) notesHeight = math::clamp(float(json_number_value(v)), 0.f, 2000.f);
+	if (json_t* v = json_object_get(j, "deckPage")) deckAt = math::clamp(int(json_integer_value(v)), 0, 7);
+	if (json_t* v = json_object_get(j, "deckShut")) deckShut = json_is_true(v);
+	if (json_t* v = json_object_get(j, "panels")) panels = json_is_true(v);
 	if (json_t* v = json_object_get(j, "uiScale")) uiScale = math::clamp(float(json_number_value(v)), 0.75f, 3.f);
 	if (json_t* v = json_object_get(j, "encoders")) push::encoderPercent() = math::clamp(int(json_integer_value(v)), 20, 100);
 	if (json_t* v = json_object_get(j, "recFolder")) recOpt.folder = json_string_value(v);
@@ -869,7 +961,10 @@ void Host::saveSettings() {
 	json_object_set_new(j, "helpWidth", json_real(helpWidth));
 	json_object_set_new(j, "deckHeight", json_real(deckHeight));
 	json_object_set_new(j, "notesHeight", json_real(notesHeight));
+	json_object_set_new(j, "deckPage", json_integer(deckAt));
+	json_object_set_new(j, "deckShut", json_boolean(deckShut));
 	json_object_set_new(j, "uiScale", json_real(uiScale));
+	json_object_set_new(j, "panels", json_boolean(panels));
 	json_object_set_new(j, "encoders", json_integer(push::encoderPercent()));
 	json_object_set_new(j, "recFolder", json_string(recOpt.folder.c_str()));
 	json_object_set_new(j, "recFloat", json_boolean(recOpt.float32));

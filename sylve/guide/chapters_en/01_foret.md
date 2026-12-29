@@ -19,6 +19,16 @@
 
 **At the start**: 8 empty tracks, `EMPTY Brws=KIT` / `Shift+New=GEN`, in Clip.
 
+## On its page
+
+- **TRACKS** shows the eight tracks, one under the other, each with M, S and its level; **STEPS** shows the open one in large. **KITS**, at the right of the first line, has the factory kits and yours.
+- **Under the eight tracks**, the open one: its family of sounds, its sound (‹ and › = the one before, the one after, heard at once), LEVEL, PAN, FIND A SOUND, LOAD A SAMPLE and KEEP IT.
+- **A click writes a hit**, another erases it; slide sideways for several. Drag a hit up or down to change what the list says (VELOCITY to start with); the wheel = how hard it hits; right click = this hit only.
+- **The length**: one for each track, and a button that gives the same one to all eight.
+- **The eight big knobs**: the settings of the voice, then Cutoff, Resonance, Drive, To Echo and To Reverb.
+- **The tabs**: SOURCE (the voice, the three layers), FILTER, AMP (the envelope, with ENVELOPE ON to turn it on or off, and the drive), FX (echo, reverb, inserts, duck, the whole kit, sends), MOD, SEQ (the step, EUCLID, GEN, the scenes), SETUP.
+- **SETUP, page SOUND**: a kit with its patterns or without them, a sample tuned to the key, the voice alone, an empty track, the folders read again.
+
 ## The buttons
 
 **Clip**: rows 8-5 = the 32 steps of the chosen track (◄ ► = the next 32, 4 pages for 128 steps; the screen says `len 96 pg 2/3`; Shift + ◄ ► = follow the playhead); row 4 = ALT (alternative sound: hold + encoder; ALT + Delete + encoder = given back); row 3 = play / choose the track; row 2 = SOLO; row 1 = MUTE; bottom button row = tabs. Encoders with no step held: 1-4 voice settings, 5 LEVEL, 6 PAN, 7 VOICE, 8 FAMILY (kept in Clip); Shift + encoder = the console (encoder n = level of track n). In / Out = track −/+.
@@ -43,7 +53,7 @@
 | FX 4/7 DYN                    | `REVERB`, `ECHO`, then DUCK / GATE / GLUE / GLUE+; SENDS view: `GRAINS`, `SHIMMER`                                              |
 | FX 5/7 OWN ECHO, 6/7 OWN VERB | FORÊT's own echo and reverb; 6/7 encoder 8 = MUTE TAIL                                                                          |
 | FX 7/7 REVERB/ECHO/DUCK       | `REVERB`, `ECHO`, Duck Src, `Depth`…, Device = CORE BUSES                                                                       |
-| MOD LFO, page 2               | Speed, Sync, Wave, Dest, Depth, Fade, Mode, Phase; Press>, P.Amt                                                                |
+| MOD LFO, page 2               | Speed, Sync, Wave, Dest, Depth, Fade, Mode, Phase; Press>, P.Amt, Vel>Tone                                                                |
 | MOD CV IN, OUT                | MOD and CV OUT jacks                                                                                                            |
 | SEQ 1/5               | Length (Shift = ±16), Euclid, Rotate, E.Mode, Next, Times, FILL (Shift = AUTO FILL), AutoStor                                   |
 | SEQ 2/5 GEN                   | Style, Density, Swing, Ghosts, Fills, Complex, Target, Mutate; row 8 = KEEP per track                                           |
@@ -65,9 +75,15 @@
 
 **AUTO FILL** (SEQ 1/5, Shift + encoder 7): OFF, then every 2 / 4 / 8 / 16 bars, on the last beat (`2:BEAT`…) or the whole last bar (`2:BAR`…). The fill is played, not written: snare roll, tom run, break or build-up, drawn by the seed in the style of the GEN; the four-on-the-floor kick is never touched. The screen shows `AUTO 4:BAR` at the top right. GOA, FULL-ON, DARKPSY, HI-TECH write rolls of 3 to 8 hits; the hard and mental styles roll kick and snare in shapes (BALL, FADE…). GEN SOUND on a hard style sets hard drives and layers. GEN and MUTATE keep the scene at its level. **AUTO FILL is stored** with a kit of the personal bank (User) and in each stored scene: recalling the scene or loading the kit brings its AUTO FILL back. A scene stored without one leaves the current AUTO FILL playing; a kit without one sets it to OFF.
 
-**The time signature of the rack** (see "What is the same everywhere"): a GEN writes one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8); a pattern of 2 or 4 bars keeps as many. Each step takes the grid column that has the same role (downbeat, beat, offbeat, triplet 8th), not the one with the same number. **3/4**: kick on 1, snare on 2 and 3; a four-on-the-floor kick (psy, techno) hits all 3 beats. **6/8**: the kick on the two dotted beats, hi-hats in triplet 8ths; in PSY, GOA, FULL-ON, DARKPSY, FOREST, HI-TECH the low percussion rolls kick - bass - bass. AFRO and LATIN in 6/8: GEN writes two bars so that the bell is complete (`GEN AFRO > PATTERN 2 bars: bell`). **12/8**: four dotted beats, the shuffle. No swing is added inside a dotted beat. AUTO FILL falls on the last beat of the real bar; MUTATE, the Breaks of GEN and the phrases also count in bars of the rack. The beats are grey on the pads. An existing pattern keeps its length (16 steps against 3/4 = polymetre); run GEN again to line it up. **ORIENT in 7/8** keeps its 3 + 2 + 2 aksak, whereas the rack's metronome counts 7/8 as 2 + 2 + 3. A break loaded as is on a SAMPLE track stays in 4 beats.
+**How long a GEN is**: in an empty pattern, GEN writes 64 steps (4 bars), 32 in TEKNO, HARDTEK and HARDTECH, so that the 2nd bar answers and the last one turns. A pattern that has hits keeps its length, always. Turn Length first and GEN keeps the length you chose.
 
-**Browse**: pages 1-8 = the kit alone; **Shift + scene button = pages 9-16, the kit with its pattern**; encoder 2 = family, 3 = store; encoder 8 = genre. Loading a kit sets `Style` (JAZZ, DISCO, MINIMAL, DUBTECH, TRANCE and ORCHSTRA set their own style, not a neighbouring one). **Shift + Browse** = the sounds of the track (rows 8-6 families, 5-2 sounds, encoder 2 = listen while scrolling; bottom row = load). Shift + encoder 1 = view by instrument or by machine; in the view by machine, an 8th group **ATELIER** (pad 8 of the top row, pink, or encoder 1 fully right) lists ATELIER's WAV renders (RENDER), newest first, read again each time it opens; encoder 2 = listen, Select = load. Right-click on the panel > Rescan samples reads the folders again. Duplicate + Browse = a slice from RÉCOLTE into the track. **User** with no page open: from Clip = kit + pattern, from Note / Track = the kit, from SEQ = the pattern.
+**Soft hits are darker**: `Vel>Tone` (MOD page 2, encoder 3), how much a soft hit loses of its brightness and of its front; at the same time two hits are never quite the same. 30 % on a new FORÊT, except the 808 and the 606, which have no such thing in their circuit: turn it up if you want it there. A session made before stays at 0.
+
+**A setting drawn dim** has nothing to do for now: the time of a stutter whose depth is at 0, the colour of a noise that is not there.
+
+**The time signature of the rack** (see "What is the same everywhere"): a GEN writes whole bars in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8), as many as fit in 64 steps, 4 at most; a pattern of 2 or 4 bars keeps as many. Each step takes the grid column that has the same role (downbeat, beat, offbeat, triplet 8th), not the one with the same number. **3/4**: kick on 1, snare on 2 and 3; a four-on-the-floor kick (psy, techno) hits all 3 beats. **6/8**: the kick on the two dotted beats, hi-hats in triplet 8ths; in PSY, GOA, FULL-ON, DARKPSY, FOREST, HI-TECH the low percussion rolls kick - bass - bass. AFRO and LATIN in 6/8: GEN writes two bars so that the bell is complete (`GEN AFRO > PATTERN 2 bars: bell`). **12/8**: four dotted beats, the shuffle. No swing is added inside a dotted beat. AUTO FILL falls on the last beat of the real bar; MUTATE, the Breaks of GEN and the phrases also count in bars of the rack. The beats are grey on the pads. An existing pattern keeps its length (16 steps against 3/4 = polymetre); run GEN again to line it up. **ORIENT in 7/8** keeps its 3 + 2 + 2 aksak, whereas the rack's metronome counts 7/8 as 2 + 2 + 3. A break loaded as is on a SAMPLE track stays in 4 beats.
+
+**Browse**: pages 1-8 = the kit alone; **Shift + scene button = pages 9-16, the kit with its pattern**; encoder 2 = family, 3 = store; encoder 8 = genre. Loading a kit sets `Style` (JAZZ, DISCO, MINIMAL, DUBTECH, TRANCE and ORCHSTRA set their own style, not a neighbouring one). **Shift + Browse** = the sounds of the track (rows 8-6 families, 5-2 sounds, encoder 2 = listen while scrolling; bottom row = load). Shift + encoder 1 = view by instrument or by machine; in the view by machine, an 8th group **ATELIER** (pad 8 of the top row, pink, or encoder 1 fully right) lists ATELIER's WAV renders (RENDER), newest first, read again each time it opens; encoder 2 = listen, Select = load. With the mouse, tab SETUP, page SOUND, **Read It Again** reads the folders again. Duplicate + Browse = a slice from RÉCOLTE into the track. **User** with no page open: from Clip = kit + pattern, from Note / Track = the kit, from SEQ = the pattern.
 
 **Its own gestures**
 
@@ -177,4 +193,4 @@ Prerequisite: Play running in Core.
 - Fixed Length + scene sets Core's automation, not the length of a take.
 - Duplicate + Clip copies the **rhythm** of the chosen track to another machine, or pastes that of another (without the pitches).
 - The BIA voices cost 2 to 3 times an 808 voice. 10 levels of Undo.
-- Mouse only: loading a WAV on a track, the "Options" of the menu.
+- Mouse only: loading a WAV on a track (**LOAD A SAMPLE** under the open track, or a file dropped on the page), and the choices of the tab SETUP.

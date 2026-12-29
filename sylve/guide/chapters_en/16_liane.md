@@ -2,7 +2,17 @@
 
 **What it is.** LIANE makes the others play. Four **lianes** (lanes) count Core's pulses and hit every _n_ (one in 3, in 4, in 5, in 7: the rack rolls in polyrhythm, like the Subharmonicon). Each liane has **eight steps** (on or off, one note each); **CHAOS** flips and moves some of them on every pass, then returns to what you wrote. **By genre**: tribal percussion that crosses, the subharmonic bass, the hard techno roll, the slow psychill polyrhythm.
 
-**Connecting, with no cable**: the **target** of each liane = FORÊT (`Lane` = the track), RACINE, CANOPÉE, ROSÉE (`Lane` = the voice), BRUME, SPORE, FRICHE, or **OWN** (two Subharmonicon VCOs, subharmonics, ladder); CV = its GATE and PITCH jacks. **To start with**: empty, `EMPTY  Brws=STYLES` / `Shift+New=GEN`.
+**Connecting, with no cable**: the **target** of each liane = FORÊT (`Lane` = the track), RACINE, CANOPÉE, ROSÉE (`Lane` = the voice), BRUME, SPORE, FRICHE, or **OWN** (two Subharmonicon VCOs, subharmonics, ladder). **To start with**: empty, `EMPTY  Brws=STYLES` / `Shift+New=GEN`.
+
+## On its page
+
+- **Three views**: LIANES (the four together), TIME and STEPS. **PULSE**, at the top, is the pulse the four lianes divide; START AGAIN puts them back together every so many bars; ENERGY and CHAOS are two sliders.
+- **A card a liane**: the machine it plays, its track or its voice, M, and a ring of eight steps.
+- **A step of the ring**: click = on or off, drag or wheel = its note, right click = this step only, Alt + click = it ends here.
+- **The number in the middle of the ring** is the division: drag up and the liane slows down, one hit every so many pulses.
+- **Beside the ring**: what its numbers mean (NOTES), what it takes from another liane (LINK TO), SHIFT, LENGTH, CHANCE, GATE.
+- **The eight big knobs**: Subs, Cutoff, Resonance, Filter Env, Decay, Chance, Gate, Force.
+- **The tabs**: SOURCE, FILTER, AMP, FX, MOD, SEQ (the clock, the step, who and which notes, the links, GEN), SETUP. SOURCE, FILTER and AMP are the sound of LIANE itself: they count when a liane plays OWN VOICE.
 
 ## The buttons
 
@@ -14,7 +24,7 @@
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SOURCE 1/2                | Wave, Sub 1, Sub 2, Intrval, SubMix, Glide, Transp                                                                                                 |
 | SOURCE 2/2 BRASS | Cuivre, Level, Brill, Swell, Attack, Detune, Chorus, Chord (5TH, TRIAD, 7TH, SUS4)                                                                 |
-| FILTER / AMP            | Cutoff, Reso, Env Amt, attack and decay, 6 Model / Attack, Decay, Drive, Type, Master                                                              |
+| FILTER / AMP            | Cutoff, Reso, Env Amt, attack and decay, 6 Model / Attack, Decay, Drive, Type, Master, **Sustain** (6), **Vel>Vol** (7), **Trim** (8)                |
 | AMP 2/2                 | The filter's envelope (F.Atk, FDecay, Env Amt) and the attack of the BRASS                                                                         |
 | FX 1/4                    | The OWN voice only: 1-4 = its Send A-D; 5-8 = the dose of the chosen liane in each                                                                 |
 | FX 2/4, 3/4               | INSERT, INSERT 2 (locks on encoders 2 and 4-8; LIVE, MOD, CV OUT take them: `INS_…`)                                                               |
@@ -22,12 +32,16 @@
 | MOD (3 pages)             | Energy, Nrg>Den, Nrg>Cha; CV IN; CV OUT                                                                                                            |
 | SEQ 1/3                   | Div, Shift, Length, Density, Octave, Mode (SCALE / SUB / FIX / MUSE: the 8 steps become the 8 sliders of a register that composes), Gate, velocity |
 | SEQ 2/3, 3/3              | Target, Lane, Bits, Mute, Pulses, Rotate, L.Rate, AutoStor; Next, Bars, **Link**, GEN Target (enc. 7), FREEDOM (freedom, enc. 8)                   |
-| MACHINE                   | Rate (1/4 … 1/16T), Reset, Chaos, Transp                                                                                                           |
+| MACHINE                   | Master, Rate (1/4 … 1/16T), Reset, Chaos, Transp, **Accent** (6), **Phrase** (7)                                                                  |
 | +LIANES                   | 1-4 Div of the lianes; 5-8 their Density                                                                                                           |
 
 **Pulses** (SEQ 2/3, encoder 5) spreads the hits of the liane in Euclidean fashion over its length; **Rotate** (6) turns the steps around; **L.Rate** (7) puts the liane on its own pulse (MACH = the machine's). **Model** (FILTER, encoder 6): SUBH = the Subharmonicon ladder, then the 19 common models, same cutoff and same Reso.
 
-**Link** (SEQ 3/3, encoder 3): what the chosen liane does with the previous one. FREE = on its own; WITH = hits only with it; GAPS = only in its gaps; BAR 1/2, 2/2, 4/4 = one bar in two, the other one, the fourth (question, answer); TUNE = takes its note; MIRROR = its note upside down around the root; ADD = its note added to its own; PASS = the note the other one held just before: from liane to liane the note goes down, each at its own pace. **GEN Target** (encoder 7): LINES (rhythms, notes and links), SOUND (LIANE's voice and its filter), ALL. LINES leaves the voice and its filter alone. GEN leaves a mute liane mute, unless all four are.
+**Phrase** (MACHINE, encoder 7): eight steps come back quickly. On 2, 4 or 8 BARS the lianes **answer** at the end of the phrase: the end of the line goes elsewhere along the scale and leads back home, a hit comes in or goes; before the middle, one note changes. The answer belongs to the line: the same each time round, another as soon as you write in it. OFF = the eight steps as written. **Accent** (encoder 6): the hits on the beat come forward, those in between step back, on OWN and on the machines the lianes play; a VEL lock on a step wins. GEN sets both.
+
+**The OWN voice**: **Sustain** (AMP, encoder 6) is where the note and its filter fall while the step is held, at the pace of Decay and FDecay; 100 % = held flat. **Vel>Vol** (encoder 7) = what the force of a hit does: softer and darker, louder and brighter; 0 % = the level only, a little. A new LIANE starts at 45 %. **Trim** (encoder 8) is the level of the sound itself, in dB: a GEN of the sound sets it, so that the new one comes as loud as the last. No two notes are quite the same.
+
+**Link** (SEQ 3/3, encoder 3): what the chosen liane does with the previous one. FREE = on its own; WITH = hits only with it; GAPS = only in its gaps; BAR 1/2, 2/2, 4/4 = one bar in two, the other one, the fourth (question, answer); TUNE = takes its note; MIRROR = its note upside down around the root; ADD = its note added to its own; PASS = the note the other one held just before: from liane to liane the note goes down, each at its own pace. **GEN Target** (encoder 7): LINES (rhythms, notes and links), SOUND (LIANE's voice and its filter), ALL. LINES leaves the voice and its filter alone, except the very first GEN of an empty LIANE whose voice you have not touched: it draws a sound too. Four GEN in a row never give the same rhythm. GEN leaves a mute liane mute, unless all four are.
 
 Add Effect = INSERT or FX 1/4. The bank keeps locks and insert. 16 levels of Undo.
 

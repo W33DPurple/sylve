@@ -27,6 +27,12 @@ struct AppLinks {
 	/// A setting of the panel of machine `module` (its autoId) set with the mouse, `was` before, in its own units:
 	/// the arrangement keeps it (app/ui/Arrangement.cpp).
 	void (*touch)(int64_t module, int setting, float was) = nullptr;
+	/// The LIVE encoder `slot` (0..7) of a panel turned with the mouse (app/host/Control.hpp).
+	void (*live)(int slot) = nullptr;
+	/// "Learn a MIDI knob" on a setting of machine `module`, as `touch` names it.
+	void (*learn)(int64_t module, int setting) = nullptr;
+	/// "Find a sound" for machine `module` (app/ui/Finder.cpp).
+	void (*find)(int64_t module) = nullptr;
 	static AppLinks& get() {
 		static AppLinks l;
 		return l;

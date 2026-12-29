@@ -31,13 +31,20 @@
 // Every click is asked (pushrosee::PanelEdit, a queue) and done on the audio
 // thread with its Undo. The ids of the params and jacks did not change
 // (core/RoseeJacks.hpp, the places of before, is no longer read here).
+#include "../core/AppSay.hpp"  // (app) what its page reads
 #include "../core/ScenePages.hpp"  // (patterns32) the scene cells = the rack page shown
 #include "Editor.hpp"
 #include "Facade.hpp"
 #include "InsertMenu.hpp"
 #include "LiveMenu.hpp"
 #include "ModMenu.hpp"
+#include "NoteNames.hpp"
+#include "PatternButton.hpp"
+#include "StepCopy.hpp"
+#include "StepDrag.hpp"
 #include "Look.hpp"
+#include "StepCard.hpp"
+#include "MuteSolo.hpp"
 #include "../core/cernes/RoseeGeom.hpp"
 
 #include <cmath>
@@ -164,10 +171,8 @@ void roseeAsk(Rosee* m, uint8_t op, int voice, int stage = -1, int a = 0, int b 
 	e.shift = shift;
 	m->surface_->panelEdits.push(e);
 }
-/// "D#4": semitones from C4, as the Push names them.
-std::string roseeNote(int semis) {
-	return string::f("%s%d", theory::noteName(theory::floorMod(semis, 12)), 4 + theory::floorDiv(semis, 12));
-}
+/// "Eb4": semitones from C4, flats where the mood has them.
+std::string roseeNote(int semis) { return facade::pitchText(semis); }
 bool modShift(int mods) { return (mods & RACK_MOD_MASK) & GLFW_MOD_SHIFT; }
 
 /// The mouse chooses a voice: the stages and the editor of the panel go to it.
@@ -378,6 +383,9 @@ struct RoseeLanes : widget::OpaqueWidget APP_SPOTS {
 			OpaqueWidget::onHoverScroll(e);
 			return;
 		}
+		const int notch = core::wheelNotch(e.scrollDelta.y);
+		if (!notch)
+			return e.consume(this);
 		const double now = system::getTime();
 		if (v != handVoice || handParam != rosee::V_LEVEL || now > shownTill) {  // another voice, or a pause: another entry of Undo
 			if (handVoice >= 0 && handParam >= 0)
@@ -385,7 +393,7 @@ struct RoseeLanes : widget::OpaqueWidget APP_SPOTS {
 			gesture++;
 			handStart(v, rosee::V_LEVEL);
 		}
-		handTurn((e.scrollDelta.y > 0.f ? 1.f : -1.f) * (modShift(APP->window->getMods()) ? 0.002f : 0.02f));
+		handTurn(static_cast<float>(notch) * (modShift(APP->window->getMods()) ? 0.002f : 0.02f));
 		e.consume(this);
 	}
 	void step() override {
@@ -612,7 +620,7 @@ struct RoseeSteps : widget::OpaqueWidget, appcore::StepMenu {
 		const pushrosee::View& w = module->surface_->view();
 		for (int s = 0; s < w.selLen && s < rosee::kStagesMax; s++)
 			if ((unit -= std::max(1, static_cast<int>(w.stage[s].dur))) < 0)
-				return stageMenu(s);
+				return stageCard(s, true);
 	}
 #else
 struct RoseeSteps : widget::OpaqueWidget {
@@ -622,7 +630,9 @@ struct RoseeSteps : widget::OpaqueWidget {
 	int hover = -1;
 	void step() override {
 		core::PaintSig g;
-		g.addInt(hover);
+		if (copyVoice != voice())  // the stages of another voice: nothing copied
+			copyVoice = voice(), copy.held = copy.from = -1;
+		g.addInt(hover), g.addInt(drag.sign()), g.addInt(copy.sign());
 		if (module) {
 			const pushrosee::View& w = module->surface_->view();
 			g.addBytes(&w.stage, sizeof(w.stage));
@@ -649,6 +659,43 @@ struct RoseeSteps : widget::OpaqueWidget {
 		return -1;
 	}
 	int voice() const { return module ? module->surface_->view().sel : 0; }
+	/// (28/12) The card of a stage (a right click): StepCard.hpp. The voice is the one shown.
+	facade::StepCardHolder card;
+	void stageCard(int s, bool anywhere = false) {
+		if (module)
+			card.toggle(this, s, [this](int at, facade::StepCardSpec& c) { return stageCardOf(at, c); }, anywhere);
+	}
+	bool stageCardOf(int s, facade::StepCardSpec& c) {
+		using namespace pushrosee;
+		Rosee* m = module;
+		if (!m || s < 0 || s >= rosee::kStagesMax)
+			return false;
+		const View& w = m->surface_->view();
+		const View::StageView x = w.stage[s];
+		const int v = w.sel;
+		const std::string name = x.on && !x.tie ? roseeNote(x.semis) : std::string("--");
+		c.note = x.on && !x.tie;
+		c.title = string::f("STAGE %d   %s", s + 1, c.note ? name.c_str() : x.tie ? "tie" : "rest");
+		c.arrows("Note", name, [=](int d) { roseeAsk(m, PO_DEGREE, v, s, d); });
+		c.arrows("Octave", "", [=](int d) { roseeAsk(m, PO_OCTAVE, v, s, d); });
+		c.bar("Velocity", 1, 127, 100, x.vel, facade::stepNumber, [=](int a) { roseeAsk(m, PO_VEL, v, s, a); });
+		c.bar("Probability", 0, 100, 100, x.prob, facade::stepPercent, [=](int a) { roseeAsk(m, PO_PROB, v, s, a); });
+		c.bar("Length", 1, 16, 1, x.dur, [](int a) { return string::f(a > 1 ? "%d units" : "%d unit", a); }, [=](int a) { roseeAsk(m, PO_LENGTH, v, s, a); });
+		c.bar("Repeats", 1, 4, 1, x.ratchet, facade::stepTimes, [=](int a) { roseeAsk(m, PO_RATCH, v, s, a); });
+		c.key("ACCENT", c.note && x.vel >= 120, [=]() { roseeAsk(m, PO_ACCENT, v, s); });
+		c.key("SLIDE", c.note && !x.strike, [=]() { roseeAsk(m, PO_SLIDE, v, s); });
+		c.key("TIE", x.on && x.tie, [=]() { roseeAsk(m, PO_TIE, v, s); });
+		c.key("REST", !x.on, [=]() { roseeAsk(m, PO_REST, v, s); });
+		c.fx = [=](ui::Menu* menu) {
+			core::EditorLink* link = &m->surface_->editor;
+			facade::stepLevelMenu(menu, "Reverb on this stage", link, s, kEditSendA + v);
+			facade::stepLevelMenu(menu, "Echo on this stage", link, s, kEditSendB + v);
+			facade::stepInsertMenu(menu, link, &m->surface_->ins, s, 0, v);
+			facade::stepOnlyMenu(menu, link, s, v);
+		};
+		c.more = [this, s]() { stageMenu(s); };
+		return true;
+	}
 	void onHover(const HoverEvent& e) override {
 		hover = stageAt(e.pos);
 		OpaqueWidget::onHover(e);
@@ -663,7 +710,7 @@ struct RoseeSteps : widget::OpaqueWidget {
 		int s = stageAt(e.pos);
 		if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
 			if (s >= 0)
-				stageMenu(s);
+				stageCard(s);
 			else
 				roseeVoiceMenu(module, voice());  // the line of the voice
 			e.consume(this);
@@ -672,16 +719,49 @@ struct RoseeSteps : widget::OpaqueWidget {
 		if (e.button != GLFW_MOUSE_BUTTON_LEFT || s < 0)
 			return;
 		int mods = e.mods & RACK_MOD_MASK;
+		// (souris) Alt on a note: dragged, its velocity (+ Shift: its probability); let go at once, the last stage.
+		const pushrosee::View::StageView& x = module->surface_->view().stage[s];
+		if (copy.press(mods, s, e.pos, x.on))
+			return e.consume(this);
+		if (x.on && !x.tie && drag.press(mods, s, voice(), x.vel, x.prob))
+			return e.consume(this);
 		uint8_t op = (mods & GLFW_MOD_ALT) ? pushrosee::PO_LAST : (mods & GLFW_MOD_SHIFT) ? pushrosee::PO_SOFT : pushrosee::PO_TAP;
 		roseeAsk(module, op, voice(), s);
+		card.follow(s);
 		e.consume(this);
+	}
+	facade::StepDrag drag;
+	facade::StepCopy copy;  // (28/12) Ctrl + drag; "Copy this stage", then Ctrl + click
+	int copyVoice = -1;
+	void onDragMove(const DragMoveEvent& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && drag.move(e.mouseDelta.y))
+			roseeAsk(module, drag.what == facade::StepDrag::VEL ? pushrosee::PO_VEL : pushrosee::PO_PROB, drag.track, drag.step, drag.now, drag.seq());
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			copy.move(e.mouseDelta.div(getAbsoluteZoom()), [this](Vec p) { return stageAt(p); });
+		OpaqueWidget::onDragMove(e);
+	}
+	void onDragEnd(const DragEndEvent& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && drag.release())
+			roseeAsk(module, pushrosee::PO_LAST, drag.track, drag.step);
+		int a, b;
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			if (const facade::StepCopy::End end = copy.release(a, b)) {
+				if (end == facade::StepCopy::COPY)
+					roseeAsk(module, pushrosee::PO_COPY, voice(), a, b);
+				else
+					roseeAsk(module, (copy.mods & GLFW_MOD_SHIFT) ? pushrosee::PO_SOFT : pushrosee::PO_TAP, voice(), b);
+			}
+		OpaqueWidget::onDragEnd(e);
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
 		int s = stageAt(e.pos);
 		if (s < 0 || !module || e.scrollDelta.y == 0.f)
 			return;
+		const int notch = core::stepNotch(this, voice() * 64 + s, module->surface_->view().stage[s].on, e.scrollDelta.y);
+		if (!notch)
+			return e.consume(this);
 		bool shift = modShift(APP->window->getMods());
-		roseeAsk(module, shift ? pushrosee::PO_OCTAVE : pushrosee::PO_DEGREE, voice(), s, e.scrollDelta.y > 0.f ? 1 : -1);
+		roseeAsk(module, shift ? pushrosee::PO_OCTAVE : pushrosee::PO_DEGREE, voice(), s, notch);
 		e.consume(this);
 	}
 
@@ -713,18 +793,21 @@ struct RoseeSteps : widget::OpaqueWidget {
 		menu->addChild(createMenuItem("Clear the stage", "Delete + stage", [=]() { roseeAsk(m, PO_CLEAR, v, s); }));
 		menu->addChild(createMenuItem("Last stage here", string::f("Alt + click (now %d)", len), [=]() { roseeAsk(m, PO_LAST, v, s); }));
 		menu->addChild(new ui::MenuSeparator);
-		menu->addChild(createSubmenuItem("Note (degree of the mood)", note ? string::f("%d", deg + 1) : "", [=](ui::Menu* sub) {
-			for (int d = 0; d < size; d++) {
-				std::string label = string::f(d == 0 ? "%d (root)" : "%d", d + 1);
-				sub->addChild(createCheckMenuItem(label, "", [=]() { return note && deg == d; }, [=]() { roseeAsk(m, PO_NOTE, v, s, octave * size + d); }));
-			}
+		// (28/12) The notes by their names, those of the octave the stage is in; the degree in small.
+		int semi[theory::kMaxScaleSize];
+		std::copy(w.degreeSemi, w.degreeSemi + theory::kMaxScaleSize, semi);
+		menu->addChild(createSubmenuItem("Note", note ? roseeNote(x.semis) : "", [=](ui::Menu* sub) {
+			for (int d = 0; d < size && d < theory::kMaxScaleSize; d++)
+				sub->addChild(createCheckMenuItem(roseeNote(semi[d] + 12 * octave), facade::degreeText(d), [=]() { return note && deg == d; },
+				                                  [=]() { roseeAsk(m, PO_NOTE, v, s, octave * size + d); }));
 		}));
 		menu->addChild(createSubmenuItem("Octave", note ? string::f("%+d", octave) : "", [=](ui::Menu* sub) {
 			for (int o = -3; o <= 4; o++) {
 				int d = o * size + deg;
 				if (d < -24 || d > 36)
 					continue;
-				sub->addChild(createCheckMenuItem(string::f("%+d", o), "", [=]() { return note && octave == o; }, [=]() { roseeAsk(m, PO_NOTE, v, s, d); }));
+				sub->addChild(createCheckMenuItem(roseeNote(semi[deg % theory::kMaxScaleSize] + 12 * o), string::f("%+d", o), [=]() { return note && octave == o; },
+				                                  [=]() { roseeAsk(m, PO_NOTE, v, s, d); }));
 			}
 		}));
 		menu->addChild(createSubmenuItem("Velocity", string::f("%d", x.vel), [=](ui::Menu* sub) {
@@ -753,6 +836,7 @@ struct RoseeSteps : widget::OpaqueWidget {
 				for (int t = s + 1; t < std::max(len, s + 2) && t < rosee::kStagesMax; t++)
 					sub->addChild(createMenuItem(string::f("%d", t + 1), "", [=]() { roseeAsk(m, PO_TIE_TO, v, s, t); }));
 			}));
+		menu->addChild(createMenuItem("Copy this stage", facade::kCopyKeys, [=]() { copy.held = s, facade::sayCopied(s); }));
 		menu->addChild(createSubmenuItem("Copy to stage", "Duplicate + stage + stage", [=](ui::Menu* sub) {
 			for (int t = 0; t < std::max(len, 1); t++)
 				if (t != s)
@@ -842,7 +926,7 @@ struct RoseeSteps : widget::OpaqueWidget {
 		float nx = WG::kGridX + width(vg, title.c_str(), kFontBig, 0.6f) + 10.f;
 		std::string sub = steps ? string::f("STEPS  \xC2\xB7  %d STAGES", w.selLen) : string::f("PLAYS %s  \xC2\xB7  A CLICK = STEPS", rosee::kBrainNames[w.selBrain]);
 		text(vg, nx, ty + 1.5f, sub.c_str(), kFontScreen, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.f, true);
-		const float rx = box.size.x - 14.f;
+		const float rx = box.size.x - 14.f - facade::kPatternButtonW - 8.f;  // the button PATTERN at the right end
 		if (hover >= 0) {
 			const pushrosee::View::StageView& x = w.stage[hover];
 			std::string info;
@@ -888,13 +972,11 @@ struct RoseeSteps : widget::OpaqueWidget {
 			}
 			else if (in && note) {
 				NVGcolor c = x.vel >= 120 ? mix(hue, ink(fade), 0.35f) : hue;
-				if (x.prob < 100)
-					c = alpha(c, 0.6f);
+				c = alpha(c, facade::probFade(x.prob));
+				facade::probMark(vg, o.x + WG::kCellW - 1.f, o.y + 5.f, x.prob);
 				stepDisc(vg, cx, cy, WG::kDiscR, 1, x.vel / 127.f, c, false, true);
 				text(vg, cx, o.y + 37.f, roseeNote(x.semis).c_str(), kFontLabel, ink(0.88f * fade), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 				std::string more;
-				if (x.prob < 100)
-					more += string::f("%d%%", x.prob);
 				if (x.ratchet > 1)
 					more += string::f("%s\xC3\x97%d", more.empty() ? "" : " ", x.ratchet);
 				if (x.dur > 1)
@@ -931,6 +1013,12 @@ struct RoseeSteps : widget::OpaqueWidget {
 			if (s == w.selPos)
 				ring(vg, cx, cy, WG::kDiscR + 1.2f, ink(0.95f), 1.5f);
 		}
+		if (drag.on(drag.step, v))
+			facade::stepBubble(vg, drag, cellOrigin(drag.step).plus(Vec(WG::kCellW / 2.f, 17.f)), box.size.x, ink(), hueOf(v));
+		copy.draw(vg, hueOf(v), [](int s, math::Rect& r) {
+			r = math::Rect(cellOrigin(s), Vec(WG::kCellW, WG::kCellH));
+			return s < 32;
+		});
 	}
 };
 
@@ -991,7 +1079,10 @@ struct RoseeKeys : widget::Widget {
 			Widget::onHoverScroll(e);
 			return;
 		}
-		roseeAsk(module, pushrosee::PO_PEN, voice(), -1, e.scrollDelta.y > 0.f ? 1 : -1, 0, modShift(APP->window->getMods()));
+		const int notch = core::wheelNotch(e.scrollDelta.y);
+		if (!notch)
+			return e.consume(this);
+		roseeAsk(module, pushrosee::PO_PEN, voice(), -1, notch, 0, modShift(APP->window->getMods()));
 		e.consume(this);
 	}
 	void draw(const DrawArgs& args) override {
@@ -1090,13 +1181,24 @@ const facade::EditorButton kRoseeButtons[] = {
 
 facade::EditorConfig roseeEditor(Rosee* module) {
 	facade::EditorConfig c;
+	c.elementWord = "Voice";
 	pushrosee::Surface* s = module ? module->surface_.get() : nullptr;
 	core::EditorLink* link = s ? &s->editor : nullptr;
 	c.link = link;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushrosee::modTable();
 	c.withLive(s ? &s->liveSet : nullptr, module);
 	c.ins = s ? &s->ins : nullptr;
+	c.insLocks = [](int page, int) { return pushrosee::panelVoiceInsert(page) ? 0 : 1 | 4 | 8; };  // (28/12) SLOT A of the machine's, all its settings
+#ifdef PUSHRACK_APP  // the insert of each voice: its own two pages
+	for (int v = 0; v < rosee::kVoices; v++)
+		c.insOf[v] = s ? &s->vins[v] : nullptr;
+	c.insOfPages = (1ull << pushrosee::panelFlat(pushrosee::DPX_VINS)) | (1ull << pushrosee::panelFlat(pushrosee::DPX_VINS2));
+#endif
 	for (int v = 0; v < rosee::kVoices; v++)
 		c.element[v] = hueOf(v);
 	// (2026-11-19, CERNES) the wood and the cream of the panel, magnified 1.5:
@@ -1141,7 +1243,11 @@ facade::EditorConfig roseeEditor(Rosee* module) {
 		int ref = cell.t.ref;
 		if (pushrosee::Surface::chainEditText(ref, v, out, size))  // (2026-11-04) PAS 4/4 CHAIN
 			return;
-		if (ref >= pushrosee::kEditSendC && ref < pushrosee::kEditSendsEnd)  // (lot14)
+		if (ref >= pushrosee::kEditGen && ref < pushrosee::kEditMore)
+			pushrosee::editMoreText(ref, v, out, size);
+		else if (pushrosee::isShapeRef(ref))  // (29/12)
+			core::shape::text((ref - pushrosee::kEditShape) % core::shape::SH_COUNT, v, out, size);
+		else if (ref >= pushrosee::kEditSendC && ref < pushrosee::kEditSendsEnd)  // (lot14)
 			core::editPlainText(cell, v, out, size);
 		else if (pushrosee::isVxId(ref)) {  // (lot14)
 			const int x = pushrosee::vxOf(ref);
@@ -1221,7 +1327,7 @@ const facade::Help kRoseeHelp = {
 		"In the middle, the 32 stages of the voice selected as discs (the bigger, the louder; its colour), each note named, under it its "
 		"probability, ratchet, length; a tie a bar, a slide a yellow glide, a cream dot = locks. The first line: the voice and its brain, "
 		"its length; at the right the stage under the mouse, else the pen. Click = a note (the pen's) / erased, Shift + click = soft (40) / 100, "
-		"Alt + click = the last stage, wheel = its note a degree (Shift: an octave), right click = note, octave, velocity, accent, probability, "
+		"Alt + click = the last stage, " RACK_MOD_CTRL_NAME " + drag = the stage copied where it is let go, wheel = its note a degree (Shift: an octave), right click = note, octave, velocity, accent, probability, "
 		"ratchet, length, slide, tie, rest, tie on to, copy to, MOD, locks. Each click is an entry of the Undo of the Push.",
 		"Under them, the keys: the 32 climates (A1-D8: the buttons = the rack's page shown) (click = next bar, Shift + click = now, held = store (if empty, or it plays), right click = go, store, copy, clear), "
 		"PAGE, LENGTH - + (Shift: 8), REST, TIE, OCTAVE, NEW (Shift: all), DOUBLE, UNDO, REDO, PEN (wheel = the note a click writes, click = heard), "
@@ -1260,10 +1366,102 @@ const facade::Help kRoseeHelp = {
 
 #ifdef PUSHRACK_APP
 struct RoseeWidget : ModuleWidget, appcore::Does {
-	/// (app) A factory climate by its name into the scene `n`, played.
+	/// (app) What its page draws and no setting says: the climate that plays, the word of the weather, the sound each voice started
+	/// from, what follows the V/OCT jack.
+	std::string pageState(const pushrosee::View& w) {
+		std::string s = "{\"n\":" + std::to_string(w.climate + 1) + ",\"cl\":" + appcore::quoted(w.climateName) + ",\"w\":" + appcore::quoted(w.word) + ",\"so\":[";
+		for (int v = 0; v < rosee::kVoices; v++)
+			s += string::f("%s%d", v ? "," : "", w.v[v].sound);
+		s += "],\"vo\":[";
+		for (int v = 0; v < rosee::kVoices; v++)
+			s += string::f("%s%d", v ? "," : "", static_cast<int>(w.v[v].vOct));
+		return s + "]}";
+	}
+	/// (app) What moves in its lanes, as RoseeLanes draws it: the time of the day, each voice by its brain, its last strike. A height
+	/// is a row (0 the lowest, 7 the highest), in hundredths; `h` the rows struck now, a bit each.
+	std::string pageLive(const pushrosee::View& w) {
+		std::string s = string::f("{\"d\":%d,\"v\":[", w.dayOn ? static_cast<int>(200.f * w.day) : -1);
+		for (int v = 0; v < rosee::kVoices; v++) {
+			const pushrosee::View::V& o = w.v[v];
+			s += string::f("%s{\"c\":%d", v ? "," : "", o.brain);
+			switch (o.brain) {
+				case rosee::B_STEPS: s += string::f(",\"p\":%d", o.pos); break;
+				case rosee::B_UNCERT:
+				case rosee::B_CELLS:
+				case rosee::B_PARROT: s += string::f(",\"b\":%d,\"z\":%d", static_cast<int>(o.bits), o.nbits); break;
+				case rosee::B_RAIN: {
+					s += string::f(",\"l\":%d,\"y\":[", static_cast<int>(o.leaves));
+					bool one = false;
+					for (int i = 0; i < rosee::RainBrain::kDrops; i++)
+						if (o.dropOn[i]) {
+							s += string::f("%s%d", one ? "," : "", static_cast<int>(100.f * o.dropY[i]));
+							one = true;
+						}
+					s += "]";
+					if (o.splashRow >= 0 && o.splashAge < 0.4f)
+						s += string::f(",\"s\":[%d,%d]", o.splashRow, static_cast<int>(250.f * o.splashAge));
+					break;
+				}
+				default:
+					s += ",\"f\":[";
+					for (int i = 0; i < o.flies && i < rosee::FireflyBrain::kFlies; i++)
+						s += string::f("%s[%d,%d]", i ? "," : "", o.flyRow[i], static_cast<int>(100.f * o.flyGlow[i]));
+					s += "]";
+					break;
+			}
+			int struck = 0;
+			for (int r = 0; r < 8; r++)
+				if (o.flash[r] > 0.25f)
+					struck |= 1 << r;
+			if (struck)
+				s += string::f(",\"h\":%d", struck);
+			if (o.struck && o.ring > 0.f)
+				s += string::f(",\"g\":%d,\"x\":%d,\"a\":%d,\"r\":%d,\"n\":", static_cast<int>(100.f * o.ring), static_cast<int>(100.f * o.place), static_cast<int>(100.f * o.away), o.row)
+				     + appcore::quoted(roseeNote(o.semis).c_str());
+			s += "}";
+		}
+		return s + "]}";
+	}
+	/// (app) A factory climate by its name into the scene `n`, played. For its page: "state", "live", and what the Push does to the
+	/// voice `n`: "seed", "seeds" (every voice), "double", "copy" (onto the next one), "caught" (its last bar into its stages),
+	/// "clear", "sound" (`n` = the voice + 16 times the sound).
 	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
 		Rosee* m = dynamic_cast<Rosee*>(module);
-		if (!m || std::strcmp(verb, "climate"))
+		if (!m)
+			return false;
+		auto is = [&](const char* q) { return std::strcmp(verb, q) == 0; };
+		if (is("state") || is("live")) {
+			const pushrosee::View w = m->surface_->view();  // a copy: the audio thread publishes thirty times a second
+			said = is("state") ? pageState(w) : pageLive(w);
+			return true;
+		}
+		const int v = clamp(n & 15, 0, rosee::kVoices - 1);
+		if (is("seed") || is("seeds")) {
+			roseeAsk(m, pushrosee::PO_REROLL, v, -1, 0, 0, is("seeds"));
+			said = is("seeds") ? "EVERY VOICE HAS ANOTHER SEED" : string::f("VOICE %d HAS ANOTHER SEED", v + 1);
+			return true;
+		}
+		if (is("double")) {
+			roseeAsk(m, pushrosee::PO_DOUBLE, v);
+			return true;
+		}
+		if (is("copy"))
+			return m->surface_->editor.act(pushrosee::PA_COPY_VOICE, v | ((v + 1) % rosee::kVoices) << 4);
+		if (is("caught")) {
+			if (m->surface_->view().v[v].brain == rosee::B_STEPS) {
+				said = string::f("VOICE %d ALREADY PLAYS ITS STEPS", v + 1);
+				return false;
+			}
+			roseeAsk(m, pushrosee::PO_CATCH_VOICE, v);
+			return true;
+		}
+		if (is("clear")) {
+			roseeAsk(m, pushrosee::PO_CLEAR_VOICE, v);
+			return true;
+		}
+		if (is("sound"))
+			return (n >> 4) >= 0 && (n >> 4) < rosee::S_COUNT && m->surface_->editor.act(pushrosee::PA_SOUND, v | (n >> 4) << 4);
+		if (!is("climate"))
 			return false;
 		for (int k = 0; k < rosee::kFactoryClimates; k++)
 			if (appcore::Spots::same(rosee::climateRecipe(k).name, word))
@@ -1313,18 +1511,25 @@ struct RoseeWidget : ModuleWidget {
 		lanes->box.pos = Vec(WG::kLanesX, WG::kRow1Y);
 		lanes->box.size = Vec(WG::kLanesW, WG::kRow1H);
 		addChild(lanes);
+		for (int v = 0; v < rosee::kVoices; v++)  // (souris)
+			facade::addMuteSolo(this, Vec(WG::kLanesX + WG::kLaneX0 + v * WG::kLaneW + 3.f, WG::kRow1Y + WG::kMsY), Vec(WG::kLaneW - 6.f, WG::kMsH), "voice", v + 1, [module, v]() {
+				const pushrosee::View::V& o = module->surface_->view().v[v];
+				return (o.muted ? facade::MuteSolo::MS_MUTED : 0) | (o.solo ? facade::MuteSolo::MS_SOLO : 0)
+				       | (o.muteWaits ? facade::MuteSolo::MS_MUTE_WAITS : 0) | (o.soloWaits ? facade::MuteSolo::MS_SOLO_WAITS : 0);
+			}, [module, v](bool solo) { roseeAsk(module, solo ? pushrosee::PO_SOLO : pushrosee::PO_MUTE, v); });
 		RoseeSteps* steps = new RoseeSteps;
 		steps->module = module;
 		steps->box.pos = Vec(WG::kStepX, WG::kRow1Y);
 		steps->box.size = Vec(WG::kStepW, WG::kRow1H);
 		addChild(steps);
+		facade::addPatternButton(this, Vec(WG::kStepX + WG::kStepW - 14.f - facade::kPatternButtonW, WG::kRow1Y + 9.f), cernes::ink(), wResin());
 		RoseeKeys* keys = new RoseeKeys;
 		keys->module = module;
 		keys->box.pos = Vec(WG::kSceneX, WG::kKeysY);
 		keys->box.size = Vec(WG::kW - 2.f * cernes::kMargin, WG::kKeyH + 2.f);
 		addChild(keys);
 		// The climates' clicks (facades/Editor.hpp), over their keys.
-		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(WG::kSceneX, WG::kKeysY), Vec(8 * WG::kScenePitch, WG::kKeyH), 0.f,
+		facade::addPatternScenes(this, module ? &module->surface_->editor : nullptr, Vec(WG::kSceneX, WG::kKeysY), Vec(8 * WG::kScenePitch, WG::kKeyH), 0.f,
 		                        WG::kScenePitch);
 		look::addEditor(this, roseeEditor(module), Vec(WG::kEditorX + 5.f, WG::kEditorY + 4.f), Vec(WG::kEditorW - 10.f, WG::kEditorH - 8.f), WG::kEditorZoom);
 
@@ -1378,6 +1583,11 @@ struct RoseeWidget : ModuleWidget {
 		core::EditorLink* link = &m->surface_->editor;
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [link]() { return link->follow.load(); },
 		                                  [link](bool on) { link->follow.store(on); }));
+#ifdef PUSHRACK_APP
+		menu->addChild(createSubmenuItem("Your keys", "", [link](ui::Menu* sub) {  // (29/12) the key ACCENT of the panel, for the page
+			sub->addChild(createCheckMenuItem("Every strike at full force", "", [link]() { return link->actionState(pushrosee::PA_ACCENT) == 1; }, [link]() { link->act(pushrosee::PA_ACCENT); }));
+		}));
+#endif
 		// The V/OCT jack (2026-10-26): what it does to a voice it reaches (saved with the patch).
 		pushrosee::Surface* s = m->surface_.get();
 		menu->addChild(new ui::MenuSeparator);

@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace control {
-enum Kind : uint8_t { SETTING, LEVEL, PAN, MUTE, SOLO, SEND, MASTER, RETURN, SWING, TEMPO, MACRO, PLAY, REC, NEXT, PREVIOUS, KINDS };
+enum Kind : uint8_t { SETTING, LEVEL, PAN, MUTE, SOLO, SEND, MASTER, RETURN, SWING, TEMPO, MACRO, LIVE, PLAY, REC, NEXT, PREVIOUS, KINDS };
 /// What the control sends: its place, a turn to the left or to the right (three ways of saying it), 127 while it
 /// is pressed, one message a press.
 enum Way : uint8_t { ABSOLUTE, TWOS, OFFSET, SIGN, BUTTON, LATCH, WAYS };
@@ -20,7 +20,7 @@ struct Target {
 	Kind kind = SETTING;
 	std::string slug;    // of the machine (SETTING to SEND), and which one of that kind, from 0
 	int nth = 0;
-	int arg = 0;         // the bus of a send or a return, the macro
+	int arg = 0;         // the bus of a send or a return, the macro, the LIVE encoder (of the machine shown, whichever it is)
 	uint8_t how = 0;     // SETTING: appeng::Setting
 	int32_t key = -1;
 	std::string name;    // "Cutoff"
@@ -43,6 +43,11 @@ void step();                     // each frame, after the arrangement's
 bool learning();
 void learn(bool on);
 void pick(const Target& t);      // as if it had been turned
+void pick(int64_t machine, uint8_t how, int32_t key);
+void shown(int64_t machine);     // each frame: the machine that has the LIVE controls, -1 = none
+void live(int slot);             // LIVE `slot` turned on a panel: LEARN takes it
+void eight();                    // LEARN asks for eight knobs, one after the other: LIVE 1 to 8
+int asking();                    // which of the eight it waits for, -1 = none
 std::string says();              // what LEARN waits for, or did
 const std::vector<Map>& maps();
 struct View {

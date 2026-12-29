@@ -14,6 +14,7 @@
 #include "Lines.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <initializer_list>
 #include <utility>
 
@@ -354,18 +355,62 @@ inline void familySound(int family, float* s) {
 			break;
 	}
 }
+/// (lot 24) What the opening sound of a family needs to come within 6 dB of the others (measured on one
+/// note, K-weighted, LOT2012 analyse_2812/rapports/niveaux_racine.txt), dB: its Level, then its Body Lvl
+/// for what the Level cannot give. The hand's alone (openSound): GEN and the factory sounds have their own.
+inline float openDb(int family) {
+	switch (family) {
+		case F_REESE: case F_WEST: case F_DUB: return -2.f;
+		case F_WAVETABLE: case F_SUB808: return -1.f;
+		case F_NEURO: case F_SUPERSAW: case F_TRI: return -1.f;
+		case F_KICKBASS: return 5.f;
+		case F_BASSGTR: return 4.f;
+		case F_ACID: case F_DEVIL: case F_BOARD: return 2.f;
+		case F_BASIMILUS: return 1.f;
+		default: return 0.f;
+	}
+}
+/// The same for a family turned by the hand on a new sound, before anything is heard (its other controls are
+/// those of the sound there, not the family's own): measured there, one note.
+inline float handDb(int family) {
+	switch (family) {
+		case F_PROONE: case F_KOBOL: return -3.3f;
+		case F_ODYSSEY: return -2.3f;
+		case F_BASSGTR: return 2.f;
+		case F_KICKBASS: return 3.5f;
+		case F_ACID: case F_DEVIL: case F_BOARD: return 0.5f;
+		case F_REESE: case F_TRI: case F_SUPERSAW: return 0.f;
+		case F_DUB: return -0.8f;
+		default: return openDb(family);
+	}
+}
+/// (29/12) The Level a sound opens at in the hand, and a machine new in the rack: at the 0.8 of the table a new RACINE
+/// played 8 dB over a new SPORE, on its guard. A session of before keeps the Level it has.
+constexpr float kOpenLevel = 0.35f;
+inline void openLevel(int family, float* s, bool hand = false) {
+	const float db = hand ? handDb(family) : openDb(family);
+	if (db == 0.f)
+		return;
+	const float g = std::pow(10.f, db / 20.f), was = s[S_LEVEL];
+	s[S_LEVEL] = std::min(1.f, was * g);
+	s[S_BODYLVL] = std::min(1.f, s[S_BODYLVL] * g * was / std::max(s[S_LEVEL], 1e-3f));
+}
 /// (mot5 son) A family as the hand opens it: familySound(), which GEN draws round (its seeds keep
 /// their sound), but for three that opened on the sound of another (tests/son, dB between the
 /// spectra, their time and their level): MOTH32 0.8 from ONDE, now on its pulse 1.8 from the nearest;
 /// SUB 37 1.0 from SUBHRM, now on its square 2.4; CS-30 1.4 from BASIC, now on its squares 3.0.
 inline void openSound(int family, float* s) {
 	familySound(family, s);
+	s[S_LEVEL] *= kOpenLevel / spec(S_LEVEL).def;
 	switch (family) {
 		case F_MOTHER32: s[S_TONE1] = 1.f; s[S_CUTOFF] = 0.55f; s[S_RESO] = 0.5f; s[S_DECAY] = 0.5f; break;
 		case F_SUB37: s[S_TONE1] = 0.66f; s[S_CUTOFF] = 0.55f; break;
 		case F_CS30: s[S_TONE1] = 0.5f; s[S_CUTOFF] = 0.55f; break;
+		case F_FM: s[S_TONE2] = 0.75f; s[S_FSUSTAIN] = 0.7f; break;  // (lot 24) its Index died in 50 ms: a SINE
+		case F_DUB: s[S_RELEASE] = 0.08f; break;  // (lot 24) TAURUS still rang at -18 dB 2.7 s after the note
 		default: break;
 	}
+	openLevel(family, s);  // (lot 24)
 }
 
 struct FactoryPatch {

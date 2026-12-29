@@ -1,0 +1,81 @@
+# PANIC (the top bar, the key P, the right click of a machine): what LATCH holds goes, what plays goes on. LATCH is the button
+# Latch of the page of CANOPEE (SEQ, PLAY); the pads are those of the Push.
+# (reel: the state over the page is read again ten times a second, of real time; the robot goes faster)
+neuve
+accueil 0
+bulle 0
+attendre 400
+lecture 0
+
+dire a note of CANOPEE held by LATCH: its state is over the panel, PANIC lets it go
+choisir Canopee
+attendre 400
+haut Canopee
+Note
+clic "SEQ tab"
+attendre 200
+clic "PLAY"
+attendre 200
+clic "SEQ>PLAY>Latch"
+attendre 200
+pad 1 1 100
+attendre 400
+reel 300
+attendu vu LATCH ON
+mesures 2
+son
+attendu son Canopee -60 0
+clic "PANIC"
+attendre 600
+son
+mesures 1
+son
+attendu son Canopee -200 -90
+reel 300
+attendu vu pas LATCH ON
+
+dire the same by the key, by the menu of the machine alone, by the word over the panel
+clic "SEQ>PLAY>Latch"
+attendre 200
+pad 1 3 100
+attendre 300
+reel 300
+attendu vu LATCH ON
+touche P
+attendre 600
+reel 300
+attendu vu pas LATCH ON
+clic "SEQ>PLAY>Latch"
+attendre 200
+pad 1 5 100
+attendre 300
+reel 300
+attendu vu LATCH ON
+clic "CANOPÉE" d
+attendre 300
+clic "Silence it now"
+attendre 600
+reel 300
+attendu vu pas LATCH ON
+clic "SEQ>PLAY>Latch"
+attendre 200
+pad 1 5 100
+attendre 300
+reel 300
+attendu vu LATCH ON
+clic "LATCH ON"
+attendre 600
+reel 300
+attendu vu pas LATCH ON
+
+dire the sequence plays on after it
+lecture 1
+gen Foret HOUSE 3
+mesures 2
+clic "PANIC"
+mesures 1
+son
+mesures 2
+son
+attendu son Foret -40 0
+lecture 0

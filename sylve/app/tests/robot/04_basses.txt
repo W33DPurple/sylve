@@ -1,4 +1,6 @@
 # The bodies of 24 and 25/12 on RACINE and SPORE: reached by the FAMILY encoder, every setting of their pages swept and locked.
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 ajouter Spore
 haut Racine
 +Shift

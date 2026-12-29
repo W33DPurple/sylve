@@ -76,15 +76,16 @@ struct Strip {
 		Svf l1, l2, h1, h2;      // at the first cut
 		Svf m1, m2, t1, t2;      // at the second one
 		Svf c1;                  // the lows through the second cut, all of them: the phase of the others
-		Svf f1;                  // the filter
-		void clear() { for (Svf* s : {&l1, &l2, &h1, &h2, &m1, &m2, &t1, &t2, &c1, &f1}) s->clear(); }
+		Svf f1, f2;              // the filter: its low-pass side, its high-pass side
+		void clear() { for (Svf* s : {&l1, &l2, &h1, &h2, &m1, &m2, &t1, &t2, &c1, &f1, &f2}) s->clear(); }
 	} ear[2];
 	float rate = 48000.f, g1 = 0.f, g2 = 0.f;
 	float gl = 1.f, gm = 1.f, gh = 1.f, gain = 1.f, fade = 1.f;  // as they are now, following
-	float cut = 0.f, wet = 0.f, fg = 0.f, fk = 1.4f, slow = 0.f;
-	float toL = 1.f, toM = 1.f, toH = 1.f, toG = 1.f, toF = 1.f, toWet = 0.f, toFg = 0.1f;
+	// (lot 30) Each side of the filter has its own: one filter that changed from low-pass to high-pass
+	// while it was fully in jumped, its cutoff still at the other end (a click at -24 dBFS).
+	float wetL = 0.f, fgL = 0.f, wetH = 0.f, fgH = 0.f, fk = 1.4f, slow = 0.f;
+	float toL = 1.f, toM = 1.f, toH = 1.f, toG = 1.f, toF = 1.f, toWetL = 0.f, toFgL = 0.1f, toWetH = 0.f, toFgH = 0.1f;
 	int count = 0;
-	bool below = true;
 
 	void setRate(float r) {
 		rate = r;
@@ -97,12 +98,12 @@ struct Strip {
 		toL = killLow ? 0.f : bandGain(low), toM = killMid ? 0.f : bandGain(mid), toH = killHigh ? 0.f : bandGain(high);
 		toG = dbGain(trim + level), toF = faderGain(fader) * cross;
 		const float f = std::max(-1.f, std::min(1.f, filter)), a = std::fabs(f);
-		toWet = a > 0.02f ? 1.f : 0.f;
-		if (toWet > 0.f) {
-			below = f < 0.f;
+		const bool on = a > 0.02f, below = f < 0.f;
+		toWetL = on && below ? 1.f : 0.f, toWetH = on && !below ? 1.f : 0.f;
+		if (on) {
 			const float u = (a - 0.02f) / 0.98f;
 			const float hz = below ? 20000.f * std::pow(70.f / 20000.f, u) : 25.f * std::pow(9000.f / 25.f, u);
-			toFg = std::tan(3.14159265f * std::min(0.45f, hz / rate));
+			(below ? toFgL : toFgH) = std::tan(3.14159265f * std::min(0.45f, hz / rate));
 		}
 		fk = 1.414f - 1.15f * std::max(0.f, std::min(1.f, reso));
 	}
@@ -110,7 +111,7 @@ struct Strip {
 		if (--count <= 0) count = 16, aims(cross);
 		gl += slow * (toL - gl), gm += slow * (toM - gm), gh += slow * (toH - gh);
 		gain += slow * (toG - gain), fade += slow * (toF - fade);
-		wet += slow * (toWet - wet), fg += slow * (toFg - fg);
+		wetL += slow * (toWetL - wetL), fgL += slow * (toFgL - fgL), wetH += slow * (toWetH - wetH), fgH += slow * (toFgH - fgH);
 		constexpr float k = 1.41421356f;
 		float x[2] = {l * gain, r * gain};
 		for (int c = 0; c < 2; c++) {
@@ -122,11 +123,10 @@ struct Strip {
 			e.c1.run(e.l2.lp, g2, k);
 			const float lows = e.c1.lp - k * e.c1.bp + e.c1.hp;  // what the two halves of the second cut make together
 			float y = gl * lows + gm * e.m2.lp + gh * e.t2.hp;
-			if (wet > 1e-4f || toWet > 0.f) {
-				e.f1.run(y, fg, fk);
-				y += wet * ((below ? e.f1.lp : e.f1.hp) - y);
-			}
+			if (wetL > 1e-4f || toWetL > 0.f) e.f1.run(y, fgL, fk), y += wetL * (e.f1.lp - y);
 			else e.f1.clear();
+			if (wetH > 1e-4f || toWetH > 0.f) e.f2.run(y, fgH, fk), y += wetH * (e.f2.hp - y);
+			else e.f2.clear();
 			x[c] = y;
 		}
 		preL = x[0], preR = x[1];

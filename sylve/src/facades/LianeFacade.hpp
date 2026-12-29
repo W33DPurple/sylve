@@ -19,7 +19,13 @@
 #include "Facade.hpp"
 #include "InsertMenu.hpp"  // (lot 0612) the insert's label and menu
 #include "Look.hpp"
+#include "MuteSolo.hpp"
+#include "PatternButton.hpp"
+#include "StepCopy.hpp"
 #include "../core/cernes/LianeGeom.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppSpot.hpp"
+#endif
 
 #include <cmath>
 
@@ -69,6 +75,7 @@ void paintLianePanel(NVGcontext* vg) {
 /// The lianes' well and the GEN keys: what moves, in a framebuffer repainted only when it changes.
 struct LianeDisplay : widget::TransparentWidget {
 	facade::FbCache cache{0.f};
+	facade::StepCopy copy;  // (28/12) Ctrl + drag a step onto another (a step = its liane * 8 + its number)
 	Liane* module = nullptr;
 	void step() override {
 		core::PaintSig g;
@@ -79,6 +86,7 @@ struct LianeDisplay : widget::TransparentWidget {
 			g.add(s.paintSig());  // (v10, perf) the flashes as drawn (lit or not), not the falling floats
 		}
 		g.addInt(session::shownPage());
+		g.addInt(copy.sign());
 		cache.step(this, g.h);
 		widget::TransparentWidget::step();
 	}
@@ -116,7 +124,7 @@ struct LianeDisplay : widget::TransparentWidget {
 			NVGcolor c = targetInk(t);
 			char b[24];
 			std::snprintf(b, sizeof(b), "%sLIANE %d", s.sel == l ? "\xE2\x80\xBA " : "", l + 1);
-			text(vg, x0 + LG::kNameX, y, b, kFontLabel, s.sel == l ? ink() : dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.f, s.sel == l);
+			textCut(vg, x0 + LG::kNameX, y, b, kFontLabel, s.sel == l ? ink() : dim(), LG::kMuteX - LG::kNameX - 2.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, s.sel == l);
 			for (int k = 0; k < kSteps; k++) {
 				float cx = x0 + LG::kDiscX + k * LG::kDiscPitch;
 				if (k >= s.len[l]) {
@@ -147,6 +155,11 @@ struct LianeDisplay : widget::TransparentWidget {
 			textCut(vg, x0 + LG::kInfoX, y, b, kFontLabel, s.refused[t] || missing ? rgb(kMute) : c, LG::kLanesW - LG::kInfoX - 8.f,
 			        NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		}
+		copy.draw(vg, lResin(), [&](int at, math::Rect& r) {
+			const float d = LG::kDiscR + 3.f;
+			r = math::Rect(Vec(x0 + LG::kDiscX + (at % kSteps) * LG::kDiscPitch - d, y0 + LG::kRowY0 + (at / kSteps) * LG::kRowPitch - d), Vec(2.f * d, 2.f * d));
+			return true;
+		});
 		// ENERGY and what is on, at the foot of the well.
 		char foot[64];
 		std::snprintf(foot, sizeof(foot), "ENERGY %d%%%s%s", static_cast<int>(std::lround(s.energy * 100.f)), s.autoStore ? "  \xC2\xB7  AUTO STORE" : "",
@@ -194,7 +207,22 @@ struct LianeHit : widget::OpaqueWidget APP_SPOTS {
 #endif
 	std::function<void()> click;
 	std::function<void(ui::Menu*)> menu;  // (lot 0712) right click (a step: its locks)
+	facade::StepCopyHit copy;
+	void onDragMove(const event::DragMove& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			copy.move(this, e);
+		OpaqueWidget::onDragMove(e);
+	}
+	void onDragEnd(const event::DragEnd& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && copy.release())
+			click();
+		OpaqueWidget::onDragEnd(e);
+	}
 	void onButton(const event::Button& e) override {
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && copy.press(this, e)) {
+			e.consume(this);
+			return;
+		}
 		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && click) {
 			click();
 			e.consume(this);
@@ -243,12 +271,18 @@ const facade::EditorButton kLianeButtons[] = {
 
 inline facade::EditorConfig lianeEditor(Liane* module) {
 	facade::EditorConfig c;
+	c.elementWord = "Liane";
 	pushliane::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
 	c.mods = &pushliane::modTable();
 	c.mod = s ? &s->mod : nullptr;  // (corr3) what plays on a cell, and its menu
 	c.withLive(s ? &s->liveSet : nullptr, module);
 	c.ins = s ? &s->ins : nullptr;  // (lot 0612) ENVOIS 2/3 INSERT, 3/3 INSERT 2
+	c.insLocks = [](int, int) { return 1 | 4; };  // (28/12) SLOT A, its switches too
 	c.element[0] = lResin();
 	for (int l = 0; l < liane::kLanes; l++)
 		c.element[1 + l] = lResin(0.75f);
@@ -320,7 +354,7 @@ const facade::Help kLianeHelp = {
 		"a cable in their GATE keeps the jack, a pad of their own held wins, a synth another driver plays refuses LIANE (red).",
 		"Scene buttons: the 32 patterns (A1-D8). Tap: on the next bar; Shift + tap: now; hold: store (empty, or the one that plays); Delete + tap: clear; Duplicate "
 		"+ tap: copy; hold one + tap another: the first chains to the second. AUTO STORE (LIANE 2/3): a pattern left keeps what was "
-		"changed in it. A step held + an encoder = that step's lock (sends, its gate and velocity, cutoff, reso, F.env, decay, drive; on SENDS 2/3 INSERT the insert's MIX and encoders 4-8); Delete + a step held + the encoder = unlocked; the steps with locks are lit in another hue; on the panel, right click a step's disc = Locks in the editor. FREEZE (Select + Record): the voice on the tape, the lianes keep playing the other machines.",
+		"changed in it. A step held + an encoder = that step's lock (sends, its gate and velocity, cutoff, reso, F.env, decay, drive; on SENDS 2/3 INSERT the insert's MIX and encoders 4-8); Delete + a step held + the encoder = unlocked; the steps with locks are lit in another hue; on the panel, right click a step's disc = Locks in the editor, or its copy (also " RACK_MOD_CTRL_NAME " + drag onto another disc). FREEZE (Select + Record): the voice on the tape, the lianes keep playing the other machines.",
 		facade::kEditorHelp,
 		facade::kInitHelp,
 		facade::kLiveHelp,
@@ -328,7 +362,33 @@ const facade::Help kLianeHelp = {
 	false,
 };
 
+#ifdef PUSHRACK_APP
+struct LianeWidget : ModuleWidget, appcore::Does {
+	/// (app) The list LINES of its page, on the liane shown (`n`). "present": the machines a liane may play that are in the
+	/// session, a 0 or a 1 each; "hear": a step (PushLiane.hpp, PA_HEAR).
+	bool appDo(const char* verb, const char*, int n, std::string& said) override {
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		const int l = math::clamp(n, 0, liane::kLanes - 1), next = (l + 1) % liane::kLanes;
+		int what = -1;
+		if (m && is("present")) {
+			for (bool here : m->surface_->front().present)
+				said += here ? '1' : '0';
+			return true;
+		}
+		if (m && is("hear"))
+			return m->surface_->editor.act(pushliane::PA_HEAR, n);
+		if (is("allon")) what = pushliane::LD_ON, said = "On";
+		else if (is("alloff")) what = pushliane::LD_OFF, said = "Off";
+		else if (is("turn")) what = pushliane::LD_TURN, said = "Turned";
+		else if (is("tonext")) what = pushliane::LD_NEXT, said = string::f("On liane %d", next + 1);
+		else if (is("unlock")) what = pushliane::LD_UNLOCK, said = "Unlocked";
+		if (!m || what < 0)
+			return said.clear(), false;
+		return m->surface_->editor.act(pushliane::PA_LINE + what, l);
+	}
+#else
 struct LianeWidget : ModuleWidget {
+#endif
 	Liane* m = nullptr;
 	bool roomMade = false;
 	static const look::Chrome& chrome() {
@@ -372,8 +432,22 @@ struct LianeWidget : ModuleWidget {
 					module->askPad.store((push::kPadRows - 1 - l) * 8 + k, std::memory_order_release);
 					lianePick(module, l, false);
 				};
+				if (module) {
+					h->copy.copy = &display->copy;
+					h->copy.step = [module, l, k]() { return k < module->surface_->front().len[l] ? l * liane::kSteps + k : -1; };
+					h->copy.has = [module](int st) {
+						const pushliane::Surface::Shown& s = module->surface_->front();
+						return ((s.bits[st / liane::kSteps] >> (st % liane::kSteps)) & 1) != 0;
+					};
+					h->copy.under = [module](Vec p) {
+						const int l = static_cast<int>(std::floor((p.y - LG::kLanesY - LG::kRowY0) / LG::kRowPitch + 0.5f));
+						const int k = static_cast<int>(std::floor((p.x - LG::kLanesX - LG::kDiscX) / LG::kDiscPitch + 0.5f));
+						return l >= 0 && l < liane::kLanes && k >= 0 && k < module->surface_->front().len[l] ? l * liane::kSteps + k : -1;
+					};
+					h->copy.paste = [module](int from, int to) { module->surface_->editor.act(pushliane::PA_STEPCOPY, from << 8 | to); };
+				}
 				// (lot 0712) right click: the step's locks in the editor (as RACINE's step grid)
-				h->menu = [module, l, k](ui::Menu* menu) {
+				h->menu = [module, display, l, k](ui::Menu* menu) {
 					if (!module)
 						return;
 					const int st = l * liane::kSteps + k;
@@ -385,6 +459,11 @@ struct LianeWidget : ModuleWidget {
 					}));
 					menu->addChild(createMenuItem(editing ? "Settings of this step only: done" : "Settings of this step only", editing ? "" : "then turn a knob",
 					                              [link, st, editing]() { link->lockStep.store(editing ? -1 : st); }));
+					menu->addChild(createMenuItem("Copy this step", facade::kCopyKeys, [display, st, k]() { display->copy.held = st, facade::sayCopied(k); }));
+					const int from = display->copy.held;
+					if (from >= 0 && from != st)
+						menu->addChild(createMenuItem(string::f("Paste step %d of liane %d here", from % liane::kSteps + 1, from / liane::kSteps + 1), facade::kPasteKeys,
+						                              [link, from, st]() { link->act(pushliane::PA_STEPCOPY, from << 8 | st); }));
 				};
 				addChild(h);
 			}
@@ -399,6 +478,10 @@ struct LianeWidget : ModuleWidget {
 				lianePick(module, l, true);
 			};
 			addChild(n);
+			// (souris) its mute (row 4 of the Push, pads 5-8); a liane has no solo.
+			facade::addMuteSolo(this, Vec(LG::kLanesX + LG::kMuteX, y - 7.f), Vec(15.f, 15.f), "liane", l + 1,
+			                    [module, l]() { return module->surface_->front().mute[l] ? static_cast<int>(facade::MuteSolo::MS_MUTED) : 0; },
+			                    [module, l](bool) { module->askPad.store(pushliane::Surface::kChooseRow * 8 + liane::kLanes + l, std::memory_order_release); }, false);
 		}
 		for (int g = 0; g < LG::kGenKeys; g++) {  // (v4 balayage) the styles of the page shown, MUTATE, the page
 			LianeHit* h = new LianeHit;
@@ -420,7 +503,8 @@ struct LianeWidget : ModuleWidget {
 			};
 			addChild(h);
 		}
-		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(LG::kSceneX, LG::kKeysY), Vec(8 * LG::kScenePitch, LG::kKeyH), 0.f,
+		facade::addPatternButton(this, Vec(LG::kLanesX + LG::kLanesW - facade::kPatternButtonW, LG::kKeysY + 2.5f), cernes::ink(), lResin());
+		facade::addPatternScenes(this, module ? &module->surface_->editor : nullptr, Vec(LG::kSceneX, LG::kKeysY), Vec(8 * LG::kScenePitch, LG::kKeyH), 0.f,
 		                        LG::kScenePitch);
 		look::addEditor(this, lianeEditor(module), Vec(LG::kEditorX + 5.f, LG::kEditorY + 5.f), Vec(LG::kEditorW - 10.f, LG::kEditorH - 10.f), LG::kEditorZoom);
 

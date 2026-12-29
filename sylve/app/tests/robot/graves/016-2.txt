@@ -16,7 +16,7 @@ clic "MACHINE"
 clic "RESAMP"
 mesures 7
 onglet 1 1
-jusqua 1 BOUCLE
+jusqua 1 LOOP
 enc 2 3
 ecran pad
 Note

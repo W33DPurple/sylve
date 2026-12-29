@@ -70,17 +70,19 @@ constexpr int BSYN_FM = 45, BSYN_DRUM = 46;
 // FM DRUM: TUNE (27.5 Hz x 2^(5 t)), DECAY, INDEX, RATIO, P.DEPTH, P.TIME, FEEDBACK, I.DECAY.
 constexpr Def kDefs[] = {
 	// --- kicks ---
+	// (28/12) TONE of the three 808s and ATTACK of the two 909s are fixed: the click they colour is under the low-pass
+	// or the drive (0.4 dB at most for a quarter turn).
 	{"PSY KICK", "PSY KICK (drum synth, short, driven)", BSYN_DRUM, V_KICK, H_NO, F(3) | F(4) | F(6) | F(7) | F(8) | F(9),
 	 {0.215f, 0.40f, 0.60f, 0.f, 0.20f, 0.50f, 0.50f, 0.5f, 0.10f, 0.60f}, 0.3f, 0.f, 25.f, 0.f, 0.f, 0.f, 1.f},
 	{"PSY LONG", "PSY LONG (drum synth, the kick-bass)", BSYN_DRUM, V_KICK, H_NO, F(3) | F(4) | F(6) | F(7) | F(8) | F(9),
 	 {0.20f, 0.58f, 0.50f, 0.f, 0.28f, 0.60f, 0.42f, 0.5f, 0.10f, 0.40f}, 0.3f, 0.f, 22.f, 0.f, 0.f, 0.f, 1.f},
-	{"FOREST K", "FOREST KICK (808, soft and round)", B808_BD, V_KICK, H_NO, 0,
+	{"FOREST K", "FOREST KICK (808, soft and round)", B808_BD, V_KICK, H_NO, F(2),
 	 {0.40f, 0.42f, 0.15f, 0.20f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 1800.f, 0.f, 0.f, 1.15f},
-	{"RUMBLE K", "RUMBLE KICK (909, long, driven, dark)", B909_BD, V_KICK, H_NO, 0,
-	 {0.30f, 0.90f, 0.50f, 0.50f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, -0.15f, 0.f, 350.f, 0.f, 2.5f, 1.3f},
-	{"TEKPUNCH", "TECHNO PUNCH (909, short, hard attack)", B909_BD, V_KICK, H_NO, 0,
-	 {0.55f, 0.50f, 0.25f, 0.90f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 35.f, 0.f, 0.f, 1.2f, 1.f},
-	{"DUB KICK", "DUB KICK (808, low, round)", B808_BD, V_KICK, H_NO, 0,
+	{"RUMBLE K", "RUMBLE KICK (909, long, driven, dark)", B909_BD, V_KICK, H_NO, F(3),
+	 {0.30f, 0.50f, 0.50f, 0.50f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, -0.15f, 0.f, 350.f, 0.f, 2.5f, 1.3f},
+	{"TEKPUNCH", "TECHNO PUNCH (909, short, hard attack)", B909_BD, V_KICK, H_NO, F(3),
+	 {0.55f, 0.21f, 0.25f, 0.90f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 35.f, 0.f, 0.f, 1.2f, 1.f},
+	{"DUB KICK", "DUB KICK (808, low, round)", B808_BD, V_KICK, H_NO, F(2),
 	 {0.30f, 0.62f, 0.30f, 0.35f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, -0.1f, 0.f, 700.f, 0.f, 0.f, 0.8f},
 	{"FM KICK", "FM KICK (FM drum, pitch drop)", BSYN_FM, V_KICK, H_NO, F(4) | F(5) | F(6) | F(7),
 	 {0.12f, 0.38f, 0.30f, 0.45f, 0.55f, 0.15f, 0.10f, 0.12f, 0.5f, 0.5f}, 0.3f, 0.f, 25.f, 0.f, 0.f, 0.f, 1.f},
@@ -91,39 +93,39 @@ constexpr Def kDefs[] = {
 	{"CLICK K", "CLICK KICK (drum synth, minimal)", BSYN_DRUM, V_KICK, H_NO, F(3) | F(4) | F(6) | F(7) | F(8) | F(9),
 	 {0.30f, 0.22f, 1.00f, 0.f, 0.08f, 0.30f, 0.95f, 0.5f, 0.10f, 1.00f}, 0.3f, 0.f, 30.f, 0.f, 0.f, 0.f, 1.f},
 	// --- bass ---
-	{"SUB 808", "SUB 808 (808 kick, long, low)", B808_BD, V_BASS, H_NO, 0,
+	{"SUB 808", "SUB 808 (808 kick, long, low)", B808_BD, V_BASS, H_NO, F(2),
 	 {0.35f, 0.97f, 0.10f, 0.10f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, -0.25f, 0.f, 400.f, 0.f, 0.f, 0.75f},
 	{"SUB SINE", "SUB SINE (drum synth, a long sine)", BSYN_DRUM, V_BASS, H_NO, F(3) | F(4) | F(6) | F(7) | F(8) | F(9),
 	 {0.20f, 0.75f, 0.10f, 0.f, 0.30f, 0.15f, 0.30f, 0.5f, 0.10f, 0.f}, 0.3f, 0.f, 0.f, 0.f, 0.f, 0.f, 1.f},
 	// --- closed hats ---
-	{"707 CH", "707-LIKE CH (808 hat, tight, bright)", B808_CH, V_CH, H_CLOSED, 0,
-	 {0.75f, 0.20f, 0.85f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 6000.f, 0.f, 0.035f, 0.f, 1.3f},
+	{"TIGHT CH", "TIGHT CH (808 hat, tight, bright)", B808_CH, V_CH, H_CLOSED, 0,
+	 {0.75f, 0.20f, 0.55f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 6000.f, 0.f, 0.035f, 0.f, 1.703f},
 	{"METAL CH", "METAL CH (808 cymbal, gated)", B808_CY, V_CH, H_CLOSED, 0,
-	 {0.80f, 0.f, 0.20f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 3000.f, 0.f, 0.06f, 0.f, 1.6f},
+	 {0.80f, 0.f, 0.20f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 3000.f, 0.f, 0.06f, 0.f, 1.756f},
 	{"DARK CH", "DARK CH (606 hat, low-passed)", B606_CH, V_CH, H_CLOSED, 0,
-	 {0.30f, 0.50f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 5500.f, 0.08f, 0.f, 2.9f},
+	 {0.30f, 0.50f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 5500.f, 0.08f, 0.f, 2.267f},
 	{"NOISE CH", "NOISE CH (drum synth, white noise)", BSYN_DRUM, V_CH, H_CLOSED, 0x3FF & ~(F(1) | F(7)),
 	 {0.f, 0.f, 0.f, 1.f, 0.30f, 0.f, 0.f, 0.95f, 0.15f, 0.f}, 1.f, 0.f, 7000.f, 0.f, 0.f, 0.f, 2.f, 8},
 	{"FM HAT", "FM HAT (FM drum, metallic tick)", BSYN_FM, V_CH, H_CLOSED, F(2) | F(3) | F(4) | F(5) | F(6) | F(7),
 	 {0.85f, 0.02f, 0.90f, 0.93f, 0.f, 0.30f, 0.70f, 0.30f, 0.5f, 0.5f}, 0.3f, 0.f, 3500.f, 0.f, 0.f, 0.f, 1.2f},
 	{"TICK CH", "TICK CH (808 hat, a tick)", B808_CH, V_CH, H_CLOSED, 0,
-	 {0.85f, 0.f, 1.f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 9000.f, 0.f, 0.012f, 0.f, 1.2f},
+	 {0.85f, 0.f, 0.60f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 9000.f, 0.f, 0.012f, 0.f, 3.436f},
 	// --- open hats ---
 	{"DARK OH", "DARK OH (808 open hat, low)", B808_OH, V_OH, H_OPEN, 0,
-	 {0.30f, 0.65f, 0.20f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 6500.f, 0.f, 0.f, 1.8f},
+	 {0.30f, 0.65f, 0.50f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 6500.f, 0.f, 0.f, 0.96f},
 	{"SIZZ OH", "SIZZLE OH (606 open hat, long)", B606_OH, V_OH, H_OPEN, 0,
-	 {0.65f, 0.85f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 7000.f, 0.f, 0.f, 0.f, 1.5f},
+	 {0.65f, 0.85f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 7000.f, 0.f, 0.f, 0.f, 1.567f},
 	{"METAL OH", "METAL OH (808 cymbal, short)", B808_CY, V_OH, H_OPEN, 0,
-	 {0.80f, 0.15f, 0.30f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 3000.f, 0.f, 0.25f, 0.f, 1.4f},
+	 {0.80f, 0.15f, 0.30f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 3000.f, 0.f, 0.25f, 0.f, 1.718f},
 	{"NOISE OH", "NOISE OH (drum synth, noise)", BSYN_DRUM, V_OH, H_OPEN, 0x3FF & ~(F(1) | F(7)),
 	 {0.f, 0.f, 0.f, 1.f, 0.30f, 0.f, 0.f, 0.85f, 0.45f, 0.f}, 1.f, 0.f, 5000.f, 0.f, 0.f, 0.f, 1.6f, 8},
 	{"PSY OH", "PSY OH (808 open hat, bright, short)", B808_OH, V_OH, H_OPEN, 0,
-	 {0.70f, 0.35f, 0.90f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 8000.f, 0.f, 0.f, 0.f, 2.f},
+	 {0.70f, 0.35f, 0.65f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 8000.f, 0.f, 0.f, 0.f, 2.904f},
 	// --- snares ---
 	{"PSY SNR", "PSY SNARE (909, bright, snappy)", B909_SD, V_SNARE, H_NO, 0,
-	 {0.60f, 0.35f, 0.70f, 0.80f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 180.f, 0.f, 0.f, 0.f, 0.82f},
+	 {0.60f, 0.20f, 0.70f, 0.80f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 180.f, 0.f, 0.f, 0.f, 1.051f},
 	{"DUB SNR", "DUB SNARE (808, long, soft)", B808_SD, V_SNARE, H_NO, 0,
-	 {0.42f, 0.70f, 0.40f, 0.65f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 6000.f, 0.f, 0.f, 1.f},
+	 {0.42f, 0.70f, 0.40f, 0.65f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 6000.f, 0.f, 0.f, 0.823f},
 	{"SYN SNR", "SYNTH SNARE (drum synth, tone and noise)", BSYN_DRUM, V_SNARE, H_NO, F(4) | F(5) | F(6) | F(7) | F(9),
 	 {0.47f, 0.18f, 0.35f, 0.90f, 0.12f, 0.30f, 0.60f, 0.60f, 0.40f, 0.60f}, 0.3f, 0.f, 120.f, 0.f, 0.f, 0.f, 1.f},
 	{"LOFI SN", "LOFI SNARE (CR-78, dull, saturated)", B78_SD, V_SNARE, H_NO, 0,
@@ -134,29 +136,29 @@ constexpr Def kDefs[] = {
 	{"TIGHT CP", "TIGHT CLAP (808, short, bright)", B808_CP, V_CLAP, H_NO, 0,
 	 {0.60f, 0.15f, 0.25f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 900.f, 0.f, 0.f, 0.f, 1.3f},
 	{"DARK CP", "DARK CLAP (808, low-passed)", B808_CP, V_CLAP, H_NO, 0,
-	 {0.35f, 0.50f, 0.55f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 2200.f, 0.f, 0.f, 1.5f},
+	 {0.35f, 0.50f, 0.55f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 2200.f, 0.f, 0.f, 0.951f},
 	// --- toms ---
 	{"PSY TOM", "PSY TOM (drum synth, bent)", BSYN_DRUM, V_TOM, H_NO, F(3) | F(4) | F(6) | F(7) | F(8) | F(9),
 	 {0.37f, 0.42f, 0.55f, 0.f, 0.32f, 0.35f, 0.60f, 0.5f, 0.10f, 0.30f}, 0.3f, 0.f, 0.f, 0.f, 0.f, 0.f, 1.f},
 	{"DEEP TOM", "DEEP TOM (909 low tom, an octave down)", B909_LT, V_TOM, H_NO, 0,
-	 {0.30f, 0.75f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, -0.5f, 0.f, 0.f, 0.f, 0.f, 1.f},
+	 {0.30f, 0.64f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, -0.5f, 0.f, 0.f, 0.f, 0.f, 1.f},
 	{"FM TOM", "FM TOM (FM drum)", BSYN_FM, V_TOM, H_NO, F(4) | F(5) | F(6) | F(7),
 	 {0.30f, 0.42f, 0.25f, 0.55f, 0.30f, 0.30f, 0.f, 0.20f, 0.5f, 0.5f}, 0.3f, 0.f, 0.f, 0.f, 0.f, 0.f, 1.f},
 	// --- cymbals ---
 	{"RIDE", "RIDE (808 cymbal, bright, high-passed)", B808_CY, V_CYMBAL, H_NO, 0,
-	 {0.62f, 0.55f, 0.75f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 2500.f, 0.f, 0.f, 0.f, 1.3f},
+	 {0.62f, 0.55f, 0.75f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 2500.f, 0.f, 0.f, 0.f, 1.195f},
 	{"FM RIDE", "FM RIDE (FM drum, bell and wash)", BSYN_FM, V_CYMBAL, H_NO, F(3) | F(4) | F(5) | F(6) | F(7),
 	 {0.95f, 0.62f, 0.60f, 0.98f, 0.f, 0.30f, 0.35f, 0.55f, 0.5f, 0.5f}, 0.3f, 0.f, 2000.f, 0.f, 0.f, 0.f, 0.45f},  // (v10) 0.8: -12.4 LUFS, over every kick
 	{"DARK CYM", "DARK CYMBAL (606 cymbal, long, low-passed)", B606_CY, V_CYMBAL, H_NO, 0,
-	 {0.35f, 1.f, 0.20f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 6000.f, 0.f, 0.f, 0.75f},  // (v10) 1.5: -11.3 LUFS, the loudest sound of the library
+	 {0.35f, 1.f, 0.20f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 6000.f, 1.4f, 0.f, 1.957f},  // (v10) 1.5: -11.3 LUFS, the loudest sound of the library; (lot 25) a fall of 1.4 s: at 75 % still 3 s after the hit, it never left the mix
 	// --- shakers ---
 	{"TIGHT SH", "TIGHT SHAKER (808 maracas, gated)", B808_MA, V_SHAKER, H_NO, 0,
-	 {0.70f, 0.15f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 4000.f, 0.f, 0.04f, 0.f, 1.5f},
+	 {0.70f, 0.45f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 4000.f, 0.f, 0.04f, 0.f, 1.5f},
 	{"SOFT SH", "SOFT SHAKER (CR-78 maracas, low-passed)", B78_MA, V_SHAKER, H_NO, 0,
 	 {0.40f, 0.60f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 0.f, 6000.f, 0.f, 0.f, 2.9f},
 	// --- percussion ---
 	{"PSY RIM", "PSY RIM (909 rim, high)", B909_RS, V_RIM, H_NO, 0,
-	 {0.70f, 0.30f, 0.60f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 1200.f, 0.f, 0.f, 0.f, 1.2f},
+	 {0.70f, 0.30f, 0.60f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}, 1.f, 0.f, 1200.f, 0.f, 0.f, 0.f, 1.921f},
 	{"FM WOOD", "FM WOOD (FM drum, a log)", BSYN_FM, V_WOOD, H_NO, F(4) | F(5) | F(6) | F(7),
 	 {0.75f, 0.10f, 0.35f, 0.75f, 0.10f, 0.10f, 0.f, 0.05f, 0.5f, 0.5f}, 0.3f, 0.f, 200.f, 0.f, 0.f, 0.f, 1.f},
 	{"DUB BELL", "DUB BELL (808 cowbell, long, dark)", B808_CB, V_COWBELL, H_NO, 0,
@@ -180,8 +182,11 @@ constexpr bool pitchedSound(const Def& d) {
 }
 
 /// The controls of a track as the circuit of voice `d` plays them: a free
-/// control is the character's value moved by the knob from 0.5, a fixed one
-/// the character's; `octave` on the pitch.
+/// control is the character's value when its knob is in the middle and the
+/// ends of the circuit's at its ends (28/12: it was moved by as much as the
+/// knob and stopped at 0 or 1, so half of the travel did nothing where the
+/// character is near an end: SUB 808 DECAY, TICK CH TONE), a fixed one the
+/// character's; `octave` on the pitch. TUNE keeps its straight law (Scale.hpp).
 template <typename Controls>
 inline Controls mapped(const Controls& c, const Def& d) {
 	auto one = [&](int i, float knob) {
@@ -191,11 +196,12 @@ inline Controls mapped(const Controls& c, const Def& d) {
 			knob = c.decay;
 		else if (d.fixed & F(i))
 			return d.set[i];
-		float span = i == 0 ? tuneSpanOf(d) : 1.f;
-		float v = d.set[i] + (knob - 0.5f) * span;
+		float v = i == 0 ? d.set[0] + (knob - 0.5f) * tuneSpanOf(d)
+			: knob < 0.5f ? d.set[i] * 2.f * knob : d.set[i] + (1.f - d.set[i]) * (2.f * knob - 1.f);
 		return v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
 	};
 	Controls m = c;
+	m.round = d.base == B808_BD;
 	m.tune = one(0, c.tune);
 	m.decay = one(1, c.decay);
 	m.c1 = one(2, c.c1);

@@ -48,6 +48,9 @@
 #include "ModMenu.hpp"
 #include "Look.hpp"  // (2026-11-19, CERNES)
 #include "../core/cernes/OrageGeom.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppSpot.hpp"
+#endif
 
 namespace {
 
@@ -1097,6 +1100,10 @@ inline facade::EditorConfig orageEditor(Orage* module) {
 	pushorage::Surface* s = module ? module->surface_.get() : nullptr;
 	core::EditorLink* link = s ? &s->editor : nullptr;
 	c.link = link;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushorage::modTable();
 	c.withLive(s ? &s->liveSet : nullptr, module);
@@ -1525,7 +1532,128 @@ struct DrawHit : widget::OpaqueWidget APP_SPOTS {
 	}
 };
 
+#ifdef PUSHRACK_APP
+struct OrageWidget : ModuleWidget, appcore::Does {
+	/// (app) What its page shows that no setting says (res/pages/orage.js, etat_): the slots, what plays, the effects heard and
+	/// kept, the families, who goes in, the favourites.
+	std::string pageState() const {
+		const pushorage::Surface& s = *m->surface_;
+		const pushorage::PageView& p = s.pageView;
+		const auto get = [](const auto& a) { return static_cast<int>(a.load(std::memory_order_relaxed)); };
+		const uint64_t kept = s.shown.latched.load(std::memory_order_relaxed);
+		std::string o = string::f("{\"playing\":%d,\"along\":%d,\"left\":%d,\"kind\":%d,\"rec\":%d,\"on\":%d,\"solo\":%d,\"past\":%d,\"kept\":[%d,%d]", get(p.playing), get(p.along),
+			get(p.left), get(s.shown.kind), get(s.shown.slotRecording), get(s.shown.famOn), get(s.shown.solo), s.editor.actionState(pushorage::PA_WHO), static_cast<int>(kept & 0xFFFFFF),
+			static_cast<int>((kept >> 24) & 0xFFFFFF));
+		const auto list = [&o, get](const char* name, const auto& all) {
+			o += string::f(",\"%s\":[", name);
+			bool first = true;
+			for (const auto& a : all)
+				o += string::f(first ? "%d" : ",%d", get(a)), first = false;
+			o += "]";
+		};
+		list("slots", p.slot), list("fav", p.fav), list("amount", p.amount);
+		o += ",\"who\":[";
+		int8_t parts[core::MasterInsert::kReturns + 1];
+		const int n = pushorage::partsThere(parts);
+		for (int i = 0; i < n; i++) {
+			char name[9];
+			pushorage::partName(parts[i], name);
+			for (char* c = name; *c; c++)
+				if (*c == '"' || *c == '\\' || static_cast<unsigned char>(*c) < 32)
+					*c = ' ';
+			o += string::f(i ? ",[%d,\"%s\"]" : "[%d,\"%s\"]", parts[i], name);
+		}
+		return o + "]}";
+	}
+	/// The curves of the slot edited, as DRAW of the panel has them: a line a family (the effect of `lane`), then TENSION; two hex
+	/// digits an eighth.
+	std::string pageCurves() const {
+		pushorage::DrawView& d = m->surface_->drawView;
+		const auto get = [](const auto& a) { return a.load(std::memory_order_relaxed); };
+		d.wanted.store(60, std::memory_order_relaxed);
+		const uint64_t used = get(d.used);
+		const int cells = clamp(get(d.cells), 1, pushorage::DrawView::kCells);
+		std::string o = string::f("{\"slot\":%d,\"bars\":%d,\"cells\":%d,\"at\":%d,\"used\":[%d,%d,%d],\"lane\":[", get(d.slot), get(d.bars), cells, get(d.at), static_cast<int>(used & 0xFFFFFF),
+			static_cast<int>((used >> 24) & 0xFFFFFF), static_cast<int>((used >> pushorage::kEnergyLane) & 1u));
+		for (int f = 0; f < orage::kFamilies; f++)
+			o += string::f(f ? ",%d" : "%d", get(d.laneOf[f]));
+		o += "],\"rows\":[";
+		for (int r = 0; r < pushorage::DrawView::kRows; r++) {
+			o += r ? ",\"" : "\"";
+			for (int c = 0; c < cells; c++) {
+				const int v = get(d.level[r][c]);
+				o += "0123456789abcdef"[v >> 4], o += "0123456789abcdef"[v & 15];
+			}
+			o += "\"";
+		}
+		return o + "]}";
+	}
+	/// (app) What its page asks; `n` = what the action of the panel takes (pushorage::PanelAction).
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		if (!m)
+			return false;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		const auto ask = [this](int action, int arg = 0) { return m->surface_->editor.act(action, arg); };
+		if (is("state"))
+			return said = pageState(), true;
+		if (is("curves"))
+			return said = pageCurves(), true;
+		if (is("lane")) {  // the effect drawn on the line of its family
+			if (n < 0 || n >= orage::kEffects)
+				return false;
+			m->surface_->drawView.laneOf[n / orage::kPerFamily].store(n, std::memory_order_relaxed);
+			return true;
+		}
+		if (is("model"))  // "1" BUILD, "2" CUT, "3" BREAKDOWN, "4" FADE, in the slot shown
+			return ask(pushorage::PA_SLOT_FILL, orage::kSlots * 256 + clamp(std::atoi(word), 1, 4));
+		if (is("fill"))
+			return ask(pushorage::PA_SLOT_FILL, n);
+		if (is("tap"))
+			return ask(pushorage::PA_SLOT_TAP, n);
+		if (is("clear")) {  // slot `n`, which is then the one shown
+			m->surface_->editor.set(pushorage::kExtra + pushorage::X_SLOT, static_cast<float>(clamp(n, 0, orage::kSlots - 1)), 0);
+			return ask(pushorage::PA_SLOT_CLEAR);
+		}
+		if (is("copyto"))  // the slot shown, into slot `n`
+			return ask(pushorage::PA_SLOT_COPY, n);
+		if (is("draw"))
+			return ask(pushorage::PA_DRAW, n);
+		if (is("family"))
+			return ask(pushorage::PA_FAM_ON + clamp(n, 0, orage::kFamilies - 1));
+		if (is("alone"))
+			return ask(pushorage::PA_SOLO + clamp(n, 0, orage::kFamilies - 1));
+		if (is("who"))
+			return ask(pushorage::PA_WHO, n);
+		if (is("favourite"))
+			return ask(pushorage::PA_FAV, n);
+		if (is("hold"))
+			return ask(pushorage::PA_HOLD, n);
+		if (is("holdfav"))
+			return ask(pushorage::PA_FAV_HOLD, n);
+		if (is("letgo"))
+			return ask(pushorage::PA_HOLD_END, n);
+		if (is("latch"))
+			return ask(pushorage::PA_LATCH, n);
+		if (is("unlatch"))
+			return ask(pushorage::PA_UNLATCH);
+		if (is("tails"))
+			return ask(pushorage::PA_TAILS);
+		if (is("return"))
+			return ask(pushorage::PA_TEN_RETURN, 1);
+		if (is("reset"))
+			return ask(pushorage::PA_FX_RESET, n);
+		if (!is("twice"))
+			return false;
+		const int t = clamp(static_cast<int>(std::lround(m->surface_->editor.shown(pushorage::kExtra + pushorage::X_SLOT))), 0, orage::kSlots - 1);
+		const int bars = m->surface_->pageView.slot[t].load(std::memory_order_relaxed) & 31;  // as last published
+		if (bars <= 0 || bars * 2 > 16)
+			return said = bars > 0 ? "16 bars at most" : "It is empty", false;
+		said = string::f("%d bars", bars * 2);
+		return m->surface_->editor.act(pushorage::PA_SLOT_TWICE);
+	}
+#else
 struct OrageWidget : ModuleWidget {
+#endif
 	Orage* m = nullptr;
 	bool roomMade = false;  // look::makeRoom, once (58 -> 82 HP)
 	static const look::Chrome& chrome() {
@@ -1698,6 +1826,16 @@ struct OrageWidget : ModuleWidget {
 			for (int p = 0; p < pushorage::kPresetCount; p++)
 				sub->addChild(createMenuItem(pushorage::kPresets[p].name, "", [mod, p]() { mod->askPreset.store(p, std::memory_order_release); }));
 		}));
+#ifdef PUSHRACK_APP
+		menu->addChild(createSubmenuItem("Copy the transition shown to", "", [mod, link](ui::Menu* sub) {
+			const int from = clamp(static_cast<int>(std::lround(link->shown(pushorage::kExtra + pushorage::X_SLOT))), 0, orage::kSlots - 1);
+			for (int i = 0; i < orage::kSlots; i++) {
+				const int bars = mod->surface_->pageView.slot[i].load(std::memory_order_relaxed) & 31;  // as last published
+				if (i != from)
+					sub->addChild(createMenuItem(string::f("T%d", i + 1), bars > 0 ? string::f("%d bar%s", bars, bars > 1 ? "s" : "") : "empty", [link, i]() { link->act(pushorage::PA_SLOT_COPY, i); }));
+			}
+		}));
+#endif
 		menu->addChild(createMenuItem("Save the set in the bank (scenes + slots)", "",
 			[mod]() { mod->askUserSave.store(true, std::memory_order_release); }));
 		menu->addChild(createSubmenuItem("Load a set of the bank", "", [mod](ui::Menu* sub) {

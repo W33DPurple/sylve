@@ -1,0 +1,115 @@
+# The pages of the machines (c): each one shown, played, drawn. Pictures: page_<machine>.png
+neuve
+accueil 0
+bulle 0
+attendre 500
+lecture 0
+
+dire Orage
+choisir Orage
+attendre 900
+capture ../robot/66/orage_vide.png
+clic "GEN"
+attendre 600
+lecture 1
+mesures 2
+son Orage
+dessin 20
+capture ../robot/66/orage.png
+lecture 0
+
+dire Ecorce
+ajouter Ecorce
+attendre 500
+choisir Ecorce
+attendre 900
+capture ../robot/66/ecorce_vide.png
+clic "GEN"
+attendre 600
+lecture 1
+mesures 2
+son Ecorce
+dessin 20
+capture ../robot/66/ecorce.png
+lecture 0
+
+dire Sentier
+ajouter Sentier
+attendre 500
+choisir Sentier
+attendre 900
+capture ../robot/66/sentier_vide.png
+clic "GEN"
+attendre 600
+lecture 1
+mesures 2
+son Sentier
+dessin 20
+capture ../robot/66/sentier.png
+lecture 0
+
+dire Luciole
+ajouter Luciole
+attendre 500
+choisir Luciole
+attendre 900
+capture ../robot/66/luciole_vide.png
+clic "GEN"
+attendre 600
+lecture 1
+mesures 2
+son Luciole
+dessin 20
+capture ../robot/66/luciole.png
+lecture 0
+
+dire Seve
+vue seve
+attendre 900
+capture ../robot/66/seve_vide.png
+clic "GEN"
+attendre 600
+lecture 1
+mesures 2
+son Seve
+dessin 20
+capture ../robot/66/seve.png
+lecture 0
+vue machine
+
+dire Session
+ajouter Session
+attendre 500
+choisir Session
+attendre 900
+capture ../robot/66/session_vide.png
+lecture 1
+mesures 2
+son Session
+dessin 20
+capture ../robot/66/session.png
+lecture 0
+
+dire PushCore
+choisir PushCore
+attendre 900
+capture ../robot/66/pushcore_vide.png
+lecture 1
+mesures 2
+son PushCore
+dessin 20
+capture ../robot/66/pushcore.png
+lecture 0
+
+dire Knobs
+ajouter Knobs
+attendre 500
+choisir Knobs
+attendre 900
+capture ../robot/66/knobs_vide.png
+lecture 1
+mesures 2
+son Knobs
+dessin 20
+capture ../robot/66/knobs.png
+lecture 0

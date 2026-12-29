@@ -1,6 +1,8 @@
 # ECORCE with the mouse: the graph (a drag of a handle = one UNDO, double click = out), the EQ on the sides, the masters on two
 # lines, the box of the reference; (1.4) the precise bands, the four ceilings, the figures, a GEN that listens. Pictures, to look at
 # for a word cut: 28_ecorce/panneau.png, bandes.png, cotes.png, precis.png, figures.png.
+# the panels: the page of the machine is looked at by 60 and 66
+vue panneaux
 neuve
 accueil 0
 bulle 0

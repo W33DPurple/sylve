@@ -27,7 +27,7 @@ inline void perc3Kit(int index, KitWriter& w) {
 			w.fx(0, {{TF_PAMT, 0.6f}});
 			w.sound(1, "TICK", P(perc::SDSV), 0.56f, 0.5f, {{TP_DECAY, 0.3f}, {TP_C1, 0.55f}, {TP_C2, 0.4f}});
 			w.fx(1, {{TF_VERB, 0.2f}});
-			w.sound(2, "OPEN", P(perc::H909_OH), 0.4f, 0.6f, {{TP_C1, 0.45f}});
+			w.sound(2, "OPEN", P(perc::H909_OH), 0.4f, 0.6f, {{TP_DECAY, 0.02f}});
 			w.fx(2, {{TF_PAMT, 1.f}});
 			w.sound(3, "BLIP", P(perc::BLIP), 0.36f, 0.32f, {{TP_DECAY, 0.25f}, {TP_TUNE, 0.6f}});
 			w.fx(3, {{TF_ECHO, 0.2f}, {TF_PAMT, 1.f}});
@@ -61,7 +61,7 @@ inline void perc3Kit(int index, KitWriter& w) {
 			w.fx(4, {{TF_VERB, 0.25f}});
 			w.sound(5, "BLIP", P(perc::BLIP), 0.3f, 0.36f, {{TP_DECAY, 0.2f}});
 			w.fx(5, {{TF_ECHO, 0.25f}});
-			w.sound(6, "OPEN", P(perc::H909_OH), 0.34f, 0.64f, {{TP_C1, 0.5f}});
+			w.sound(6, "OPEN", P(perc::H909_OH), 0.34f, 0.64f, {{TP_DECAY, 0.f}});
 			w.sound(7, "SYNCUSS", P(perc::SYNCUSS), 0.36f, 0.4f, {{TP_C2, 0.9f}, {TP_DECAY, 0.4f}});
 			w.fx(7, {{TF_PAMT, 1.f}});
 			w.alt(1, {{TP_X6, 0.6f}});  // another row of the sequencer

@@ -88,6 +88,7 @@ def licences(d):
     copy("dep/audio/LICENSE-stb.txt", d + "/stb_vorbis.txt")
     copy("dep/audio/LICENSE-spleeter.txt", d + "/Spleeter.txt")
     copy("dep/audio/LICENSE-basic-pitch.txt", d + "/Basic-Pitch.txt")
+    copy("dep/audio/LICENSE-cmudict.txt", d + "/CMU-Pronouncing-Dictionary.txt")
     for f in os.listdir(RACK + "/res/fonts"):
         if f.endswith("LICENSE.txt"):
             copy(RACK + "/res/fonts/" + f, d + "/font-" + f)
@@ -171,6 +172,16 @@ def closure():
     return out
 
 
+def pages(d):
+    """Les pages des machines, lues d'avance : l'appli ne prend que leurs arbres (tests/pages/arbre.cjs, app/ui/Js.cpp)."""
+    os.makedirs(d + "/res/pages", exist_ok=True)
+    subprocess.run(["node", "--expose-internals", "tests/pages/arbre.cjs", "res/pages", d + "/res/pages"], check=True)
+
+
+def app_res(d):
+    tree("res", d + "/machines/res", lambda p: not p.endswith(".js"))
+
+
 def program(d):
     copy("build_app/Sylve.exe", d + "/Sylve.exe")
     subprocess.run([STRIP, d + "/Sylve.exe"], check=True)
@@ -178,7 +189,8 @@ def program(d):
     tree("app/res/composants", d + "/res/ComponentLibrary")
     copy("app/res/start.vcv", d + "/res/start.vcv")
     tree(RACK + "/translations", d + "/translations")
-    tree("res", d + "/machines/res")
+    app_res(d)
+    pages(d + "/machines")
     for f in ("cards_en", "cards_fr"):  # l'aide de chaque machine (app/ui/Help.cpp)
         tree("guide/" + f, d + "/guide/" + f)
     manifest(d + "/machines/plugin.json")
@@ -198,6 +210,7 @@ def sources(d):
         copy(p, s + "/" + p)
     tree("app", s + "/app")
     tree("res", s + "/res")
+    pages(s)  # faites ici : un Mac n'a pas besoin de node
     tree("dep/link", s + "/dep/link")
     tree("dep/audio", s + "/dep/audio")
     tree("guide/chapters_en", s + "/guide/chapters_en")
@@ -205,7 +218,7 @@ def sources(d):
     tree("guide/images", s + "/guide/images")
     for f in ("cards_en", "cards_fr"):
         tree("guide/" + f, s + "/guide/" + f)
-    for t in ("tools/render_bank.cpp", "tools/lot0812c_make_wavetables.py", "LICENSE", "ref/moteurs/cluster/SOURCES.md"):
+    for t in ("tools/render_bank.cpp", "tools/lot0812c_make_wavetables.py", "LICENSE", "ref/moteurs/cluster/SOURCES.md", "tests/pages/arbre.cjs"):
         copy(t, s + "/" + t)
     copy("app/README.md", s + "/README.md")
     manifest(s + "/plugin.json")

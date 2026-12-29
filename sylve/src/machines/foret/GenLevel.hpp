@@ -127,6 +127,90 @@ struct GenLevel {
 		mixStage = MS_OFF;
 		aimOn = false;
 		shortDb = 0.f;
+		whole = wholeOn = false;
+	}
+	/// (lot 25) GEN ALL AFTER GEN ALL. Each track was matched to the one it replaced, its crest held
+	/// at 6 to 7.5 V where a GEN from an empty FORET lets the bus take it: from the second GEN on
+	/// CLASSIC, FREE, DUB, LATIN and BREAKS stood 3 to 6 LU under their first, TRIBE and INDUS 2.5
+	/// over. The eight sounds and the pattern drawn anew, the mix is matched as from an empty FORET:
+	/// to the same target while nothing was turned since, else to what was heard since (before
+	/// MASTER: it is the hand's). The balance drawn stays: the others stop kKickRoomDb after the kick (its LEVEL ended at 100 % in 90 GENs of 312,
+	/// the rest of the kit still rising over it).
+	static constexpr float kKickRoomDb = 1.5f;
+	levelmatch::Recent recent;  // the mix before MASTER since the last thing turned, while nothing is matched
+	double recentSum = 0.0, recentParams = 0.0;
+	int recentN = 0;
+	uint64_t recentContext = 0;
+	bool whole = false;         // the mix being matched is a GEN ALL's
+	bool wholeOn = false;       // it landed, and nothing was turned since
+	bool wholeKnown = false;
+	float wholeDb = 0.f;        // where it aimed before MASTER, against kEmptyTarget and the style's place
+	float wholeWant = 1.f;      // the gain it took: where the next one starts
+	int kickAt = -1;
+	uint64_t wholeContext = 0;
+	double wholeParams = 0.0;
+	static float masterDb(const float* param) { return 40.f * std::log10(std::max(param[P_MASTER], 0.08f) / 0.8f); }
+	/// 100 ms of the mix (its mean K power).
+	void heardBlock(double power, const float* param) {
+		const double now = paramSum(param);
+		if (now != recentParams || !same(context, recentContext)) {
+			recentParams = now;
+			recentContext = context;
+			recentSum = 0.0;
+			recentN = recent.at = recent.count = 0;
+			return;
+		}
+		recentSum += power;
+		if (++recentN < 4)
+			return;
+		const double z = 0.25 * recentSum;
+		recentSum = 0.0;
+		recentN = 0;
+		if (!(levelmatch::lufsOf(z) >= levelmatch::Matcher::kSilentLufs))
+			return;
+		recent.block[recent.at] = static_cast<float>(z);
+		recent.at = (recent.at + 1) % levelmatch::Recent::kKeep;
+		recent.count = std::min(recent.count + 1, static_cast<int>(levelmatch::Recent::kKeep));
+	}
+	/// The GEN ALL of `start()`. False: nothing heard to aim at.
+	bool startWhole(float* param, int kick) {
+		const bool left = same(wholeContext, context) && patternBefore == patternAt;
+		const bool aimed = left && (wholeOn || (mixOn && whole));
+		const bool heard = recent.count >= 5;  // 2 s of sound
+		if (!aimed && !heard && !wholeKnown)
+			return false;
+		const float db = aimed || !heard ? wholeDb : recent.measured() - kEmptyTarget - emptyOffsetDb;
+		const float from = !wholeKnown ? 1.f : std::max(0.5f, std::min(2.f, mixOn && whole ? mix.want : wholeWant));
+		patternAt = patternAfter;
+		cancel();
+		sceneAt = -1;
+		mixSpan = spanBlocks();
+		for (int t = 0; t < kTracks; t++) {
+			pidx[t] = TP_LEVEL;
+			base[t] = param[trackParam(t, TP_LEVEL)];
+			loud[t] = 0.0;
+		}
+		wholeBegin(db, kick);
+		mix.ceiling = kCeilingEmpty;
+		mix.start(kEmptyTarget + emptyOffsetDb + db + masterDb(param), kickHeld(from));
+		mix.holdUp = std::min(10, mixSpan / 2);  // a bar heard before it climbs
+		for (int t = 0; t < kTracks; t++)
+			wrote[t] = param[trackParam(t, TP_LEVEL)] = levelFor(base[t], mix.want);
+		mixOn = true;
+		on = 0xFF;
+		return true;
+	}
+	void wholeBegin(float db, int kick) {
+		whole = wholeKnown = true;
+		wholeDb = db;
+		wholeContext = context;
+		kickAt = kick;
+	}
+	/// The gain of the eight LEVELs, no further than what the kick can follow.
+	float kickHeld(float g) const {
+		if (!whole || kickAt < 0 || !(base[kickAt] > 0.3f))
+			return g;
+		return std::min(g, std::max(1.f, std::pow(10.f, kKickRoomDb / 20.f) / (base[kickAt] * base[kickAt])));
 	}
 	int spanBlocks() const {
 		float sec = barLen > 0.f && sr > 0.f ? 2.f * barLen / sr : 2.f;
@@ -166,7 +250,12 @@ struct GenLevel {
 	}
 	/// The tracks of `mask` got a drawn sound with these LEVELs (param).
 	/// `empty`: the machine was empty (the mix to kEmptyTarget).
-	void start(uint8_t mask, const float* param, bool empty) {
+	/// `all` (lot 25): the pattern was drawn with the eight sounds, by the laws of now; `kick`: the
+	/// kick's track (-1: none).
+	void start(uint8_t mask, float* param, bool empty, bool all = false, int kick = -1) {
+		all = all && mask == 0xFF;
+		if (all && !empty && startWhole(param, kick))
+			return;
 		// A GEN SOUND over another one still being matched: the mix of before
 		// the first one stays the one to find again.
 		const bool again = mixStage != MS_OFF && same(mixContext, context);
@@ -235,6 +324,8 @@ struct GenLevel {
 			for (int t = 0; t < kTracks; t++)
 				if ((mask >> t) & 1u)
 					loud[t] = 0.0;  // the track's loudness starts again from its new sound
+			if (all)
+				wholeBegin(-masterDb(param), kick);
 		}
 		// (fix2) Otherwise a track keeps the loudness it had: it is not followed
 		// while it is matched (feed()), so that GEN after GEN does not climb on
@@ -467,6 +558,10 @@ struct GenLevel {
 			if (mixStage != MS_OFF)
 				changed = mixBlock(mb, param);
 			else {
+				if (wholeOn && (!same(context, wholeContext) || paramSum(param) != wholeParams))
+					wholeOn = false;  // (lot 25)
+				if (!on)
+					heardBlock(mb, param);
 				if ((aimOn || shortDb > 0.f) && (!same(context, aimContext) || paramSum(param) != aimParams)) {
 					aimOn = false;
 					shortDb = 0.f;
@@ -519,6 +614,7 @@ struct GenLevel {
 				done = false;
 			}
 			float ng = mix.want < kTrimMin ? kTrimMin : (mix.want > kTrimMax ? kTrimMax : mix.want);
+			ng = kickHeld(ng);  // (lot 25)
 			if (ng != g || done) {
 				for (int t = 0; t < kTracks; t++)
 					if ((on >> t) & 1u) {
@@ -528,6 +624,13 @@ struct GenLevel {
 				mix.want = ng;
 			}
 			if (done || !on) {
+				if (whole) {  // (lot 25)
+					wholeOn = done;
+					wholeParams = paramSum(param);
+					wholeContext = context;
+					wholeWant = mix.want;
+				}
+				whole = false;
 				mixOn = false;
 				on = 0;
 				const float reach = mix.measured() + 20.f * std::log10(std::max(mix.want, 1e-6f));

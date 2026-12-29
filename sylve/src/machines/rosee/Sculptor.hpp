@@ -29,6 +29,7 @@
 #include "../racine/plonk/Plonk.hpp"  // one copy of the Plonk engine (racine/plonk)
 #include "Sources.hpp"  // (ULTIME) the other sources of a voice
 #include "Dew.hpp"  // (lot14) the second drops, gates and bodies, the place of a strike
+#include "../../core/VelVol.hpp"  // (lot 30) the force of a strike and its level
 
 #include <algorithm>
 #include <cmath>
@@ -261,6 +262,7 @@ struct Settings {
 	// Air
 	float drop = 0.f, rise = 0.3f, dsize = 0.5f, noise = 0.f, ntone = 0.6f, ndecay = 0.3f;
 	float grains = 0.f, grate = 0.4f, gsize = 0.4f, gdecay = 0.4f;
+	float force = 1.f;  // (lot 30) the level its force gives it (Sculptor::hit), 1 = none
 };
 
 /// Reads the voice's controls (`k`: the VP_COUNT values of the voice) into the
@@ -427,6 +429,11 @@ struct Strike {
 		}
 		else
 			dripSide = 0.f;
+		if (set.force != 1.f) {  // (lot 30)
+			y *= set.force;
+			gated *= set.force;
+			dripSide *= set.force;
+		}
 		if (fading) {
 			fadeGain -= fadeStep;
 			if (fadeGain <= 0.f) {
@@ -589,6 +596,11 @@ struct Voice {
 	// between them), mono, at the same cutoff and resonance, whatever the type.
 	int fModel = 0;
 	core::OwnFilter own;
+	/// (29/12) The drive and the fold of the voice (the surface's: it runs them after the filter), what
+	/// is asked of them now, their full scale: here, those that sit before the filter. nullptr: none.
+	core::shape::Dirt* dirt = nullptr;
+	const core::shape::Set* shape = nullptr;
+	float dirtScale = 0.5f;
 	float ownSr = -1.f, ownTop = 10.f;
 	void filterSet(int type, float cut, float res, int model = 0) {
 		fModel = model < 0 ? 0 : (model >= core::kOwnFilters ? core::kOwnFilters - 1 : model);
@@ -709,7 +721,7 @@ struct Voice {
 		dew::Hit h;
 		h.model = clampi(dewSet.body, dew::BM_BOWL, dew::BM_COUNT - 1);
 		h.hz = kFreqC4 * std::exp2((semis + bodyTune) / 12.f);  // its note, not the one Vary moved
-		h.vel = s.vel * strength;
+		h.vel = std::min(1.f, s.vel * strength * s.force);
 		h.decay = clampf(k[V_BDECAY], 0.f, 1.f);
 		h.pos = clampf(k[V_BPOS], 0.f, 1.f);
 		h.tone = clampf(k[V_BTONE], 0.f, 1.f);
@@ -845,6 +857,8 @@ struct Voice {
 			l += d;
 			r -= d;
 		}
+		if (dirt && shape)  // (29/12)
+			dirt->before(l, r, *shape, sampleRate, dirtScale);
 		if (fModel != 0 || own.needPlus())
 			filterModel2(l, r);
 		else if (!filterIdle())
@@ -898,6 +912,8 @@ struct Voice {
 	/// strikes may ring on under it.
 	void strike(const float* k, const Event& e, float timbreOffset = 0.f) {
 		Settings s = settingsOf(k, e, timbreOffset);
+		if (hit >= 0.f)  // (lot 30)
+			s.force = core::velvol::gain(core::velvol::kFreshLead * std::min(1.f, std::max(0.f, k[V_VELO]) / 0.7f), hit);
 		dewDice.seed((serial + 1u) * 2654435761u ^ seed);
 		if (dewSet.vary > 0.f)  // (lot14)
 			varyStrike(s);
@@ -1003,7 +1019,7 @@ struct Voice {
 			bodySpot.as(slot[free].spot, bodyLive);  // (lot14)
 			bodyPanel(k, bodyParams);
 			bodyIn.pitchCv = (s.semis + std::round(k[V_BTUNE])) / 12.f;
-			bodyIn.vel = 5.f * s.vel;
+			bodyIn.vel = 5.f * std::min(1.f, s.vel * s.force);
 			if (srcNow == OS_EXT && source == OS_EXT)
 				bodyIn.vel *= s.index;  // (v1-rosee) EXT: its mallet as far as Mallet (Mod Indx) says
 			bodyIn.velPatched = true;
@@ -1021,6 +1037,10 @@ struct Voice {
 	/// (lot2012 rosee2) VOICES MONO or LEGATO (the surface sets it at each
 	/// strike): one strike sounds, the one before fades out (3 ms). POLY: Tails.
 	bool mono = false;
+	/// (lot 30) The force of the next strike, before the weather, on a ROSEE whose Velocity sets the level
+	/// too (Fin::velVol): 45 % of VEL>VOL at the Velocity of a new voice (70 %). < 0: a patch of before.
+	/// The vactrol takes a soft strike nearly to the top: a PLUCK of 40 came 1 dB under one of 127.
+	float hit = -1.f;
 	/// (lot2012 rosee2) LEGATO: a strike still rings (not fading) to take the note.
 	bool canLegato() const { return newest >= 0 && slot[newest].active && !slot[newest].fading; }
 	/// (lot2012 rosee2) LEGATO: the note `e` without a new strike: the gate, the
@@ -1244,6 +1264,10 @@ struct Voice {
 			chimes.feeding = srcNow == OS_EXT && oscLive;
 			const float g = kChimesGain * bodyMixStep();
 			chimes.each(kChimesExcite * excite, [&](int, float v, float) { y += g * v; });
+		}
+		if (dirt && shape) {  // (29/12)
+			float side = y;
+			dirt->before(y, side, *shape, sampleRate, dirtScale);
 		}
 		if (fModel != 0 || own.needPlus())
 			y = filterModel(y);  // (lot2012 filtres3) a MODEL (or leaving one)

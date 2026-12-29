@@ -20,6 +20,9 @@ constexpr float kW = 74 * kHp;  // 1110
 constexpr float kSkyX = kMargin, kSkyY = kTop, kSkyW = 720.f, kSkyH = 160.f;  // to 204
 constexpr float kLine1Y = 18.f;                                              // local: the atmosphere
 constexpr float kLayerBase = kSkyH - 8.f, kLayerGap = 14.f, kLayerTall = 18.f;  // local: the mist
+// (souris) M and S of each layer, left of its name.
+constexpr float kMuteX = 13.f, kMsW = 16.f, kMsH = 12.f, kSoloX = kMuteX + kMsW + 2.f, kNameX = kSoloX + kMsW + 7.f;
+inline float msY(int l) { return kLayerBase - l * kLayerGap - 4.5f - kMsH / 2.f; }
 constexpr float kEditorX = kMargin, kEditorY = kSkyY + kSkyH + kGutter, kEditorW = kSkyW;  // 219
 constexpr float kEditorH = kBottom - kEditorY;                                             // 153
 constexpr float kEditorZoom = 1.5f;

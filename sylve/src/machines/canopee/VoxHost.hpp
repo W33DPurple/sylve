@@ -123,6 +123,75 @@ struct GestHost : OwnHost<E> {
 	void gestures(uint8_t held) override { this->e.gestures(held); }
 	int stripParam() const override { return E::kStripParam; }
 	void genStyle(int st) override { this->e.genStyle = st; }
+
+	// --- (lot 21) the engines that say words: their phrases, the lists that grew, their own words ------
+	template <class X>
+	static constexpr bool talks(decltype(X::kPhraseParam)*) { return true; }
+	template <class X>
+	static constexpr bool talks(...) { return false; }
+	static constexpr bool kTalks = talks<E>(nullptr);
+	int stepsBefore(int id) const override {
+		if constexpr (kTalks)
+			return E::stepsBefore(id);
+		else
+			return OwnHost<E>::stepsBefore(id);
+	}
+	bool paramText(int id, char* out, size_t size) const override {
+		if constexpr (kTalks)
+			return this->e.valueText(id, out, size);
+		else
+			return OwnHost<E>::paramText(id, out, size);
+	}
+	void lyrics(const voix::Mine* m) override {
+		if constexpr (kTalks)
+			this->e.read.mine = m;
+		else
+			(void) m;
+	}
+	int phraseParam() const override {
+		if constexpr (kTalks)
+			return E::kPhraseParam;
+		else
+			return -1;
+	}
+	void genLaw(int law) override {
+		if constexpr (kTalks)
+			this->e.drawLaw = law;
+		else
+			OwnHost<E>::genLaw(law);
+	}
+	int paramsBefore16() const override {
+		if constexpr (kTalks)
+			return E::kBefore16;
+		else
+			return OwnHost<E>::paramsBefore16();
+	}
+	/// A sound drawn or loaded is another voice: the words he wrote stay in its mouth.
+	bool drawOwn(uint32_t seed, int role) override {
+		const float said = his();
+		const bool ok = OwnHost<E>::drawOwn(seed, role);
+		giveBack(said);
+		return ok;
+	}
+	void loadPreset(int i) override {
+		const float said = his();
+		OwnHost<E>::loadPreset(i);
+		giveBack(said);
+	}
+
+private:
+	float his() const {
+		if constexpr (kTalks)
+			return this->get(E::kPhraseParam) >= static_cast<float>(E::stepsBefore(E::kPhraseParam)) - 0.5f ? this->get(E::kPhraseParam) : -1.f;
+		else
+			return -1.f;
+	}
+	void giveBack(float said) {
+		if constexpr (kTalks)
+			if (said >= 0.f)
+				this->set(E::kPhraseParam, said);
+		(void) said;
+	}
 };
 
 }  // namespace canopee

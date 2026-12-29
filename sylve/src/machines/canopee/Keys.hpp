@@ -274,6 +274,10 @@ struct EpEngine {
 		// The hammer's contact: 3 ms soft and slow .. 0.6 ms hard and fast.
 		float contact = 0.0030f - 0.0024f * hard * (0.4f + 0.6f * v01);
 		contact *= rt.contact;
+		// (lot 26) No longer than half a period of the note (soft; a quarter, hard): 1.9 ms on every key
+		// was a window whose first zero fell on the tine itself near 1 kHz (-22 dB at A5, -41 at A6). The
+		// keys under C4 keep the contact they had.
+		contact = std::fmin(contact, (0.2f + 100.f * std::fmin(contact, 0.003f)) / f0);
 		x.hammerLen = contact * osr;
 		x.hammerT = 0.f;
 		x.push = 2.f / x.hammerLen;  // the window's area made 1: the mode's swing is its amp

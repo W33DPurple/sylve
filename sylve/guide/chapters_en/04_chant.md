@@ -1,15 +1,24 @@
 # CHANT — the melody
 
-**What it is.** CHANT writes, transforms and plays a phrase of 1 to 64 steps, and derives from it a counter-melody (or an answer: ANSWER) and a bass. It follows CANOPÉE's chords and remembers them. **It has no sound**: it plays, with no cable, the module placed right against it. **By genre**: the psy lead, the goa or acid riff, the slow psychill melody.
+**What it is.** CHANT writes, transforms and plays a phrase of 1 to 64 steps, and derives from it a counter-melody (or an answer: ANSWER) and a bass. It follows CANOPÉE's chords and remembers them. **It has no sound**: it plays other machines, with no cable, CANOPÉE to start with. **By genre**: the psy lead, the goa or acid riff, the slow psychill melody.
 
-| Neighbour against it           | What it receives                                             |
+| The machine it plays           | What it receives                                             |
 | ------------------------------ | ------------------------------------------------------------ |
 | Mono synth (Minimoog, SH-101…) | the melody (with `Bass` on: the bass, if there is no RACINE) |
 | Poly synth (CANOPÉE, Juno…)    | the melody and the counter-melody                            |
 | RACINE                         | the derived bass (`Bass`, ROOT to start with)                |
 | SPORE, SOURCE                  | the melody (SPORE screams it, SOURCE sings it)               |
 
-With no neighbour: `NOSYNTH:add/MACH`. A synth further away: MACHINE, encoder 1 `Plays`. **To start with**: 32 empty scenes, `EMPTY  New=GEN` / `Browse=PHRASE`.
+With nothing to play, the Push says `NOSYNTH:add/MACH`: MACHINE, encoder 1 `Plays` chooses the machine. With the mouse, **It plays**, on the first line of its page, opens WHO PLAYS IT: the melody, the counter-melody and the bass each go to the machines you click, twelve in all. **To start with**: 32 empty scenes, `EMPTY  New=GEN` / `Browse=PHRASE`.
+
+## On its page
+
+- **It plays CANOPÉE**, on the first line: a click opens WHO PLAYS IT. One dot for each part (MELODY, COUNTER, BASS) and for each machine; the wheel or the arrows show the other machines.
+- **Three views**: SONG, STEPS and PHRASES. MELODY, COUNTER and BASS each have M, S and a level.
+- **The row of changes**: VARY, ANSWER, SEQ +, SEQ −, INVERT, RETRO, RHYTHM, THIN, FILL, CONTINUE, AGAIN. They land on the next bar. Drag along the numbers of the steps to choose a part of the phrase: the changes then work there only; a click = the whole phrase again.
+- **A step**: a click writes the last note you played, another erases it; the wheel = the note; right click = this step only.
+- **The eight big knobs**: Octave, Glide, Vibrato, Late Off-beats, Legato, Counter, Expression, Transpose.
+- **The tabs**: SOURCE (the three parts), MOD (how it sings, the touch), GEN (the tune, what it keeps, MUTATE, FLOW), SEQ, SETUP (copy a phrase, save it as a MIDI file).
 
 ## The buttons
 
@@ -59,6 +68,10 @@ One click = 5 %, with Shift 1 %; the encoder stops on `normal`. Everything at `n
 **History** (KEEP, encoder 8): the last 32 phrases from GEN and MUTATE, `3/12`; turning plays the one before or after again, on the bar, with the GEN and KEEP settings it had. A phrase played or corrected by hand goes in before it is replaced; Undo also comes back. The history is not in the patch, the GEN and KEEP pages are. Each setting of the GEN and KEEP pages has its own Undo: it comes back alone, the phrase stays.
 
 **How GEN writes**: a hook (a whole rhythm from the recipe and a shape of notes), repeated with its notes, accents and slides, moved as a block onto the current chord. The other sections are made with it: same start and another ending, up one degree, head repeated, contrast drawn from the hook (delayed, inverted, stretched), turnaround of a riff or cadence of a song. GEN writes 24 phrases (up to 56) and keeps one of the best four; those that have no hook, wander, have a hole or end in mid-air are discarded. **CANOPÉE or played chords**: the phrase follows their progression. **With no chord**: it stays on the root chord, like the counter-melody and the derived bass.
+
+**GEN after GEN**: the rhythm of the last four phrases is passed over when the style has another. TECHNO, TEKNO, HARDTEK and DARKPSY put one section an octave up in every other phrase, ORIENT has its ornaments and its lowered second on the way down to the root, LATIN and AFRO a slide now and then. **FREEDOM** (encoder 8 of GEN) also writes notes that do not come at every pass (a chance of 60 to 80 %, or one pass in two), and rolls at the end of a section in FULL-ON, DARKPSY, HI-TECH, HARDTEK and ACIDCORE; at 0 the phrase is the same at every pass.
+
+**New touches the rhythm too**: MUTATE in ALL moves the pitches of the hook and, from 25 % of Mutate, one thing of its rhythm: a note a step away, one cut in two, two tied together; a second touch from 60 %. The same change wherever the hook comes back. One of the last eight phrases does not come again. Your riff has to keep its rhythm: `Mut Kind` on NOTES.
 
 ## FLOW: the melody that makes itself
 

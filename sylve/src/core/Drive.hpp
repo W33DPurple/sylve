@@ -362,6 +362,63 @@ struct Stage {
 /// bodies' units (volts, +-5 V = the curve's +-1). Not run at all while FOLD
 /// is 0 and nothing modulates it (Body::foldOn): the sound of before to the bit.
 constexpr float kFoldGain = 7.f;
+/// (29/12) The TYPE of the fold: TRIANGLE (the one of before), then four curves, each through its antiderivative too.
+///   SINE    the wave bent into a sine again and again: the round fold of the first synthesizers, few high harmonics
+///   HALF    what goes over the top is folded, what goes under is cut short: even harmonics, hollow and vocal
+///   WRAP    over the top it comes back at the bottom: the hardest, a buzz that climbs like a sync
+///   STAGES  four small folders one after the other, each at its height: a step of the FOLD brings a new peak
+enum FoldType : int { FO_TRIANGLE, FO_SINE, FO_HALF, FO_WRAP, FO_STAGES, FO_COUNT };
+constexpr const char* kFoldTypeSteps = "TRIANGLE|SINE|HALF|WRAP|STAGES";
+constexpr const char* kFoldTypeNames[FO_COUNT] = {"TRIANGLE", "SINE", "HALF", "WRAP", "STAGES"};
+inline int foldTypeOf(float v) {
+	const int t = std::isfinite(v) ? static_cast<int>(std::lround(v)) : 0;
+	return t < 0 ? 0 : t >= FO_COUNT ? FO_COUNT - 1 : t;
+}
+constexpr double kHalfPi = 1.5707963267948966;
+inline double foldSinC(double u) { return std::sin(kHalfPi * u); }
+inline double foldSinF(double u) { return (1.0 - std::cos(kHalfPi * u)) / kHalfPi; }
+/// HALF: the triangle folder above 0, a soft floor of half the height under it.
+inline double foldHalfC(double u) { return u >= 0.0 ? foldC(u) : 0.5 * std::tanh(2.0 * u); }
+inline double foldHalfF(double u) {
+	if (u >= 0.0)
+		return foldF(u);
+	const double a = std::fabs(2.0 * u);  // log(cosh a), which never overflows
+	return 0.25 * (a + std::log1p(std::exp(-2.0 * a)) - 0.6931471805599453);
+}
+/// WRAP: u brought back into -1..1 (a period of 2), its fall in the tenth of a period (no infinite edge).
+inline double foldWrapC(double u) {
+	double m = std::fmod(u + 1.0, 2.0);
+	if (m < 0.0)
+		m += 2.0;
+	m -= 1.0;  // -1..1
+	return m > 0.9 ? 9.0 * (1.0 - m) : m < -0.9 ? -9.0 * (1.0 + m) : m;
+}
+inline double foldWrapF(double u) {
+	double m = std::fmod(u + 1.0, 2.0);
+	if (m < 0.0)
+		m += 2.0;
+	m = std::fabs(m - 1.0);  // even, and a period integrates to 0
+	return m > 0.9 ? 0.405 + 9.0 * ((m - 0.5 * m * m) - (0.9 - 0.405)) : 0.5 * m * m;
+}
+/// STAGES: u less what goes over 1, 3, 5 and 7, each a folder of its own height (flat after the last).
+inline double foldStageC(double u) {
+	constexpr double at[5] = {1.0, 3.0, 5.0, 7.0, 7.0 + 7.0 / 3.0}, by[5] = {1.8, -1.6, 1.5, -1.3, 0.6};
+	const double a = std::fabs(u);
+	double y = a;
+	for (int k = 0; k < 5; k++)
+		if (a > at[k])
+			y -= by[k] * (a - at[k]);
+	return u < 0.0 ? -y : y;
+}
+inline double foldStageF(double u) {
+	constexpr double at[5] = {1.0, 3.0, 5.0, 7.0, 7.0 + 7.0 / 3.0}, by[5] = {1.8, -1.6, 1.5, -1.3, 0.6};
+	const double a = std::fabs(u);
+	double y = 0.5 * a * a;
+	for (int k = 0; k < 5; k++)
+		if (a > at[k])
+			y -= 0.5 * by[k] * (a - at[k]) * (a - at[k]);
+	return y;
+}
 // Eight times the rate: at four, FOLD 1 on a saw of 1 kHz (to 21.5 kHz, 4 V)
 // left -55 dB of folding (tests/test_corr_rythme_fold.cpp). Hb8 for the first
 // octave, Hb4 for the two others (their bands are wide), each run on the
@@ -375,7 +432,12 @@ struct Fold {
 	halfband::Down2<halfband::Hb8> down1;
 	Adaa a;
 	float dcX = 0.f, dcY = 0.f, dcCoef = 0.f, sr = 0.f;
+	int type = FO_TRIANGLE;  // (29/12) FoldType; the caller sets it, its change fades by itself
+	int playing = FO_TRIANGLE;
+	float typeGain = 1.f;    // the fade of a change of type
 	void reset() {
+		playing = type;
+		typeGain = 1.f;
 		up1.reset();
 		up2.reset();
 		up3.reset();
@@ -384,6 +446,16 @@ struct Fold {
 		down1.reset();
 		a.reset();
 		dcX = dcY = 0.f;
+	}
+	/// The antiderivative of curve `t` at `u`.
+	static double curveF(int t, double u) {
+		switch (t) {
+			case FO_SINE: return foldSinF(u);
+			case FO_HALF: return foldHalfF(u);
+			case FO_WRAP: return foldWrapF(u);
+			case FO_STAGES: return foldStageF(u);
+			default: return foldF(u);
+		}
 	}
 	float process(float x, float amount, float symmetry, float rate) {
 		if (rate != sr) {
@@ -399,8 +471,28 @@ struct Fold {
 			up2.process(h[i], q[2 * i], q[2 * i + 1]);
 		for (int i = 0; i < 4; i++)
 			up3.process(q[i], e[2 * i], e[2 * i + 1]);
-		for (float& v : e)
-			v = a.run(g * v + bias, foldF, foldC, true);
+		switch (playing) {
+			case FO_SINE:
+				for (float& v : e)
+					v = a.run(g * v + bias, foldSinF, foldSinC, true);
+				break;
+			case FO_HALF:
+				for (float& v : e)
+					v = a.run(g * v + bias, foldHalfF, foldHalfC, true);
+				break;
+			case FO_WRAP:
+				for (float& v : e)
+					v = a.run(g * v + bias, foldWrapF, foldWrapC, true);
+				break;
+			case FO_STAGES:
+				for (float& v : e)
+					v = a.run(g * v + bias, foldStageF, foldStageC, true);
+				break;
+			default:
+				for (float& v : e)
+					v = a.run(g * v + bias, foldF, foldC, true);
+				break;
+		}
 		for (int i = 0; i < 4; i++)
 			q[i] = down3.process(e[2 * i], e[2 * i + 1]);
 		for (int i = 0; i < 2; i++)
@@ -412,6 +504,20 @@ struct Fold {
 		if (!std::isfinite(o)) {
 			reset();
 			return 0.f;
+		}
+		if (type != playing || typeGain < 1.f) {  // out over 3 ms, the new curve, back in over 3 ms
+			const float step = 1.f / (0.003f * sr);
+			if (type != playing) {
+				typeGain -= step;
+				if (typeGain <= 0.f) {
+					typeGain = 0.f;
+					playing = type;
+					a.f1 = curveF(playing, a.x1);  // the new curve's antiderivative at the last input: with the old one's, a spike of 40 V
+				}
+			}
+			else
+				typeGain = std::min(1.f, typeGain + step);
+			o *= typeGain * typeGain * (3.f - 2.f * typeGain);
 		}
 		return 5.f * o;
 	}

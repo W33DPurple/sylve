@@ -26,6 +26,11 @@
 #include "../core/TextWrap.hpp"
 #include "../core/cernes/SessionGeom.hpp"  // (CERNES)
 #include "../facades/Look.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppBridge.hpp"
+#include "../core/AppSay.hpp"
+#include "../core/AppSpot.hpp"
+#endif
 
 #include <string>
 #include <vector>
@@ -416,7 +421,181 @@ struct SessionScreen : widget::Widget {
 	}
 };
 
+#ifdef PUSHRACK_APP
+struct SessionWidget : ModuleWidget, appcore::Does {
+	int copied_ = -1;  // the scene that Paste copies, 0..31
+	/// The columns of the rack as they are now (UI thread; large: one for all).
+	static session::View& rackOf(Instrument** (&owners)) {
+		static session::View columns;
+		static Instrument* who[session::kMaxColumns];
+		columns.map = &session::sharedMap();
+		session::fillColumns(columns, who);
+		owners = who;
+		return columns;
+	}
+	/// What its page shows (res/pages/session.js, etat_): the machines, what each has and plays, the 32 scenes, what the ones of
+	/// the page shown ask of each machine, the macros.
+	std::string pageState() const {
+		Instrument** who = nullptr;
+		const session::View& v = rackOf(who);
+		const session::SceneMap& m = session::sharedMap();
+		const appcore::RackNow now = appcore::rackNow();
+		std::string o = string::f("{\"plays\":%d,\"waits\":%d,\"page\":%d,\"all\":[%d,%d,%d,%d],\"pass\":%d,\"to\":%d,\"fade\":%d,\"cols\":[", now.plays, now.waits, now.page, now.onBar, now.mutesBack, now.fxBack, now.soft,
+			m.barsPerPass(), now.to, static_cast<int>(now.fade * 100.f + 0.5f));
+		for (int i = 0; i < v.count; i++) {
+			const session::Column& c = v.columns[i];
+			const core::PatternLink* l = c.link;
+			const auto get = [](const auto& a) { return static_cast<int>(a.load(std::memory_order_relaxed)); };
+			const bool there = l && c.patterns() > 0;
+			// name, channel, muted, it sounds, how many patterns, those that hold something, the one that plays (-1 silent), the one that waits, it can be silent, it copies, 32 of them, note loops
+			o += string::f("%s[%s,%d,%d,%d,%d,%u,%d,%d,%d,%d,%d,%d]", i ? "," : "", appcore::quoted(c.name).c_str(), who[i] ? appcore::channelOf(who[i]) : -1, c.muted, c.sounds, c.patterns(),
+				there ? l->used.load(std::memory_order_relaxed) : 0u, there && !get(l->silent) ? get(l->current) : -1, there ? get(l->queued) : -1, there && get(l->stoppable), there && get(l->copiesFrom), c.paged(), c.loops);
+		}
+		o += "],\"scenes\":[";
+		session::RackChain t;
+		m.chainTable(t);
+		for (int n = 0; n < session::kScenes; n++) {
+			const scenemood::SceneMood& k = m.moods[n];
+			o += string::f("%s[%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", n ? "," : "", appcore::quoted(m.name(n)).c_str(), k.root, k.mood, static_cast<int>(k.bpm * 10.f + 0.5f), k.ramp, k.meter, m.hasMutes(n),
+				t.next(n), t.isAny(n), t.alt(n), t.times(n), t.chance(n));
+		}
+		o += "],\"cells\":[";
+		for (int s = 0; s < session::kScenesPerPage; s++) {
+			o += s ? ",[" : "[";
+			for (int i = 0; i < v.count; i++)
+				o += string::f(i ? ",%d" : "%d", v.cell(i, now.page * session::kScenesPerPage + s));
+			o += "]";
+		}
+		o += "],\"macros\":[";
+		for (int k = 0; k < appcore::kMacros; k++) {
+			const appcore::Macro a = appcore::macro(appcore::theCore(), k);
+			o += string::f("%s[%s,%d]", k ? "," : "", appcore::quoted(a.name.c_str()).c_str(), static_cast<int>(a.value * 100.f + 0.5f));
+		}
+		return o + "]}";
+	}
+	/// The hands on what it draws. `n` is a scene (0..31) or a value, `word` a column of the page ("3") or what is said there.
+	bool pageHand(const char* verb, const char* word, int n, bool& done, std::string& said) {
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		using namespace appcore;
+		int a = 0, b = 0;
+		const int words = std::sscanf(word, "%d %d", &a, &b);
+		done = true;
+		if (is("state"))
+			return said = pageState(), true;
+		if (is("launch"))
+			return done = sceneTell(TELL_LAUNCH, n), true;
+		if (is("stopall"))
+			return done = sceneTell(TELL_STOP, 0), true;
+		if (is("keepnow"))
+			return done = sceneTell(TELL_KEEP, n), true;
+		if (is("stored"))
+			return done = sceneTell(TELL_RELOAD, n), true;
+		if (is("keepnew") || is("makefrom")) {  // what plays, or scene `n` as role `a`, in the first empty one: this page first
+			Instrument** who = nullptr;
+			const session::View& v = rackOf(who);
+			const int page = is("makefrom") ? session::pageOfScene(n) : rackNow().page;
+			int to = -1;
+			for (int k = 0; k < session::kScenes && to < 0; k++) {
+				const int at = (page * session::kScenesPerPage + k) % session::kScenes;
+				if (v.sceneState(at) == session::SceneState::Empty && session::sharedMap().sceneBlank(at))
+					to = at;
+			}
+			if (to < 0)
+				return done = false, said = "The 32 scenes are taken", true;
+			done = is("makefrom") ? sceneTell(TELL_DERIVE, n, to, static_cast<float>(a)) : sceneTell(TELL_KEEP, to);
+			return said = "In scene " + std::string(session::sceneTag(to)), true;
+		}
+		if (is("called") && session::validScene(n)) {  // its name, typed
+			appcore::typeWord("The name of scene " + std::string(session::sceneTag(n)), session::sharedMap().name(n), 8, true, [n](const std::string& t) {
+				sceneTell(TELL_NAME, n, 0, 0.f, -1, t.c_str());
+				return std::string();
+			});
+			return true;
+		}
+		if (is("setting")) {  // "scene which", n = the value; `which`: SceneTell from TELL_ROLE, the tempo in tenths
+			const int k = TELL_ROLE + b;
+			if (words == 2 && k <= TELL_PASS)
+				done = sceneTell(static_cast<SceneTell>(k), a, n, k == TELL_BPM ? n * 0.1f : static_cast<float>(n));
+			return true;
+		}
+		if (is("switch"))  // `a`: together on the bar, the mutes, the effects back, the macros softly
+			return done = a >= 0 && a < 4 && sceneTell(static_cast<SceneTell>(TELL_ON_BAR + a), 0, n), true;
+		if (is("fade"))  // towards scene `a`, n in thousandths; "end"
+			return done = std::strcmp(word, "end") ? sceneTell(TELL_FADE, a, 0, n * 0.001f) : sceneTell(TELL_FADE_END, 0), true;
+		if (is("page"))
+			return done = sceneTell(TELL_PAGE, 0, n), true;
+		if (is("macro"))
+			return macroValue(theCore(), math::clamp(a, 0, kMacros - 1), n * 0.01f), true;
+		done = false;
+		if (!is("pattern") && !is("cell") && !is("copyto") && !is("clearit") && !is("mute") && !is("channel") && !is("machine"))
+			return false;
+		Instrument** who = nullptr;
+		const session::View& v = rackOf(who);
+		if (words < 1 || a < 0 || a >= v.count || !who[a])
+			return true;
+		const int64_t key = v.columns[a].key;
+		if (is("pattern"))  // column `a` to pattern `n`, -1 = it stops
+			done = sceneTell(TELL_PATTERN, 0, n, 0.f, key);
+		else if (is("cell"))  // in scene `b`: pattern `n`, -1 its own row, -2 nothing
+			done = words == 2 && sceneTell(TELL_CELL, b, n, 0.f, key);
+		else if (is("copyto"))  // its pattern `b` into `n`
+			done = words == 2 && sceneTell(TELL_COPY, b, n, 0.f, key);
+		else if (is("clearit"))
+			done = sceneTell(TELL_CLEAR, n, 0, 0.f, key);
+		else if (is("mute"))
+			muteMachine(who[a], !machineMuted(who[a])), done = true;
+		else if (is("channel"))
+			done = channelMenu() && (channelMenu()(who[a]->id), true);
+		else
+			done = openMachine() && (openMachine()(who[a]->id), true);
+		return true;
+	}
+	/// The buttons of its page. `word` = the scene, "B3".
+	bool appDo(const char* verb, const char* word, int value, std::string& said) override {
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		bool done = false;
+		if (inst && pageHand(verb, word, value, done, said))
+			return done;
+		if (is("keepset")) {
+			const int k = appcore::rackSetKeep();
+			return said = k ? string::f("Kept as SET %02d", k) : "No room: 32 sets", k > 0;
+		}
+		const std::string tag = word;
+		const int n = tag.size() == 2 ? (tag[0] - 'A') * 8 + tag[1] - '1' : -1;
+		if (!inst || !session::validScene(n))
+			return false;
+		if (is("copy"))
+			return copied_ = n, said = "Scene " + tag + " copied", true;
+		if (is("paste")) {
+			if (copied_ < 0 || copied_ == n)
+				return said = copied_ < 0 ? "Copy a scene first" : "It is the same scene", false;
+			return said = "Pasted", appcore::sceneChange(appcore::SCENE_COPY, n, copied_);
+		}
+		if (is("samerow"))
+			return said = "All on row " + std::string(1, tag[1]), appcore::sceneChange(appcore::SCENE_ROW, n);
+		if (is("empty"))
+			return said = "Nobody plays in it", appcore::sceneChange(appcore::SCENE_EMPTY, n);
+		if (is("double")) {  // the pattern each machine plays in it, twice as long: an Undo a machine
+			static session::View columns;  // (UI thread; large)
+			static Instrument* owners[session::kMaxColumns];
+			columns.map = &session::sharedMap();
+			session::fillColumns(columns, owners);
+			int done = 0;
+			for (int i = 0; i < columns.count; i++) {
+				const session::View::Target t = columns.target(i, n);
+				if (columns.columns[i].loops || !owners[i] || t.kind != session::View::Target::Play || !(owners[i]->patternCan() & core::PC_PATTERN)
+				    || !columns.columns[i].link->holds(t.pattern))
+					continue;
+				owners[i]->askPattern(core::PT_DOUBLE, t.pattern);
+				done++;
+			}
+			return said = done ? string::f("%d patterns doubled", done) : "No pattern in it", done > 0;
+		}
+		return false;
+	}
+#else
 struct SessionWidget : ModuleWidget {
+#endif
 	Session* inst = nullptr;
 	SessionGrid* grid = nullptr;
 	bool showHelp = false;
@@ -512,8 +691,35 @@ struct SessionWidget : ModuleWidget {
 			e.consume(this);
 			return;
 		}
+#ifdef PUSHRACK_APP
+		// (voies) The head of a column: the channel its machine is heard on, alone or with others.
+		if (inst && e.action == GLFW_PRESS && (e.button == GLFW_MOUSE_BUTTON_LEFT || e.button == GLFW_MOUSE_BUTTON_RIGHT) && appcore::channelMenu())
+			if (const int64_t id = headAt(e.pos); id >= 0) {
+				e.consume(this);
+				appcore::channelMenu()(id);
+				return;
+			}
+#endif
 		ModuleWidget::onButton(e);
 	}
+
+#ifdef PUSHRACK_APP
+	/// The machine whose name and pattern are at `p`, over the pads; -1 = none.
+	int64_t headAt(Vec p) const {
+		const float y = p.y - SG::kScreenY;
+		if (y < SG::kNameY - 10.f || y > SG::kStateY + 10.f)
+			return -1;
+		for (int c = 0; c < kPadCols; c++)
+			if (std::fabs(p.x - SG::colX(c)) <= SG::padW() / 2.f) {
+				static session::View columns;  // (UI thread; large)
+				static Instrument* owners[session::kMaxColumns];
+				session::fillColumns(columns, owners);
+				const int at = inst->view_.first + c;
+				return at >= 0 && at < columns.count && owners[at] ? owners[at]->id : -1;
+			}
+		return -1;
+	}
+#endif
 
 	void appendContextMenu(Menu* menu) override {
 		menu->addChild(new MenuSeparator);
@@ -526,6 +732,17 @@ struct SessionWidget : ModuleWidget {
 			sub->addChild(createMenuLabel("no cable: it finds the instruments of the rack"));
 		}));
 		menu->addChild(createBoolPtrMenuItem("Show help on the panel", "", &showHelp));
+#ifdef PUSHRACK_APP
+		menu->addChild(createSubmenuItem("Sets of the whole rack", "", [](Menu* sub) {
+			const std::vector<appcore::RackSet> l = appcore::rackSets();
+			for (const appcore::RackSet& s : l) {
+				const int slot = s.slot;
+				sub->addChild(createMenuItem(s.name, s.info + CHECKMARK(s.plays), [slot]() { appcore::rackSetGo(slot); }));
+			}
+			if (l.empty())
+				sub->addChild(createMenuItem("No set kept yet", "", []() {}));
+		}));
+#endif
 	}
 };
 

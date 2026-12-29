@@ -84,7 +84,10 @@ struct Midi : widget::OpaqueWidget {
 		Btn* b = button(this, 16, 12, 120, 34, "LEARN", [] { control::learn(!control::learning()); });
 		b->lit = [] { return control::learning(); };
 		b->bold = true, b->tip = "Lit: a setting turned here or on the Push goes to the next control moved, or the other way round. Esc: finish";
-		all = button(this, 146, 12, 100, 34, "FORGET ALL", [] {
+		Btn* eight = button(this, 146, 12, 92, 34, "8 KNOBS", [] { control::asking() >= 0 ? control::learn(false) : control::eight(); });
+		eight->lit = [] { return control::asking() >= 0; };
+		eight->tip = "Turn your eight knobs one after the other: they turn LIVE 1 to 8, the tab LIVE of the machine shown, whichever it is";
+		all = button(this, 248, 12, 100, 34, "FORGET ALL", [] {
 			ui::Menu* m = createMenu();
 			m->addChild(createMenuItem("Forget the " + std::to_string(control::maps().size()) + " controls", "", [] { control::forget(-1); }));
 		});
@@ -135,6 +138,6 @@ struct Midi : widget::OpaqueWidget {
 }  // namespace
 
 widget::Widget* createMidi() { return new Midi; }
-void midiStep() { control::step(); }
+void midiStep() { control::shown(played()), control::step(); }
 
 }  // namespace shell

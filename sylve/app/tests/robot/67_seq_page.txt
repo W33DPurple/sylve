@@ -1,0 +1,155 @@
+# SEQ ON / SEQ OFF of the page: the steps rest and come back, on every machine that has the button; what is written on a new page plays
+neuve
+accueil 0
+bulle 0
+dire Foret
+neuve
+choisir Foret
+attendre 300
+gen Foret 0 7
+attendre 300
+lecture 1
+mesures 1
+son
+mesures 2
+son
+attendu son Foret -60 0
+clic "SEQ ON"
+attendre 300
+attendu vu pas SEQ ON
+mesures 3
+son
+mesures 2
+son
+attendu son Foret -200 -50
+clic "SEQ OFF"
+attendre 300
+mesures 2
+son
+mesures 2
+son
+attendu son Foret -60 0
+attendu vu SEQ ON
+lecture 0
+dire Rosee
+neuve
+ajouter Rosee
+attendre 300
+choisir Rosee
+attendre 300
+gen Rosee 0 7
+attendre 300
+lecture 1
+mesures 1
+son
+mesures 2
+son
+attendu son Rosee -60 0
+clic "SEQ ON"
+attendre 300
+attendu vu pas SEQ ON
+mesures 3
+son
+mesures 2
+son
+attendu son Rosee -200 -50
+clic "SEQ OFF"
+attendre 300
+mesures 2
+son
+mesures 2
+son
+attendu son Rosee -60 0
+attendu vu SEQ ON
+lecture 0
+dire Lisiere
+neuve
+ajouter Lisiere
+attendre 300
+choisir Lisiere
+attendre 300
+clic "GEN"
+attendre 300
+lecture 1
+mesures 1
+son
+mesures 2
+son
+attendu son Lisiere -60 0
+clic "SEQ ON"
+attendre 300
+attendu vu pas SEQ ON
+mesures 3
+son
+mesures 2
+son
+attendu son Lisiere -200 -50
+clic "SEQ OFF"
+attendre 300
+mesures 2
+son
+mesures 2
+son
+attendu son Lisiere -60 0
+attendu vu SEQ ON
+lecture 0
+dire Atelier
+neuve
+ajouter Atelier
+attendre 300
+choisir Atelier
+attendre 300
+gen Atelier 0 7
+attendre 300
+lecture 1
+mesures 1
+son
+mesures 2
+son
+attendu son Atelier -60 0
+clic "SEQ ON"
+attendre 300
+attendu vu pas SEQ ON
+mesures 3
+son
+mesures 2
+son
+attendu son Atelier -200 -50
+clic "SEQ OFF"
+attendre 300
+mesures 2
+son
+mesures 2
+son
+attendu son Atelier -60 0
+attendu vu SEQ ON
+lecture 0
+dire Canopee
+neuve
+choisir Canopee
+attendre 300
+gen Canopee 0 7
+attendre 300
+lecture 1
+mesures 1
+son
+mesures 2
+son
+attendu son Canopee -60 0
+clic "SEQ ON"
+attendre 300
+attendu vu pas SEQ ON
+mesures 3
+son
+mesures 2
+son
+attendu son Canopee -200 -50
+clic "SEQ OFF"
+attendre 300
+mesures 2
+son
+mesures 2
+son
+attendu son Canopee -60 0
+attendu vu SEQ ON
+lecture 0

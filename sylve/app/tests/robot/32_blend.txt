@@ -2,6 +2,8 @@
 # menu with the mouse. Pictures in build_app/robot/32_blend.
 accueil 0
 bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 lecture 0
 ajouter Atelier
 haut Atelier

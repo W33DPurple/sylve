@@ -16,7 +16,7 @@
 //               fix4: the tab was SEND A/B, its pages SEND A / SEND B; the
 //               words of the machines are REVERB and ECHO, charter § 11)
 //   4 EQ        EQ LO, EQ MID, EQ HI: encoder n = that band of channel n
-//               (left = taken away, down to nothing; right = the 550B's boost)
+//               (left = taken away, down to nothing; right = up to +12 dB)
 //   5 FILTER    encoder n = the DJ filter of channel n (left LP, right HP)
 //   6 COMP      encoder n = how much the 2A levels channel n
 //   7 DUCK      encoder n = how deep channel n dips under FORÊT's kick
@@ -48,7 +48,7 @@
 //
 // (2026-11-12, final) One page more in two tabs, and the inserts:
 //   7 DUCK      DUCK (its pads: the depths, red as far as the channel dips;
-//               line 2: GR, SELF, +M), DUCK+ (+ 7 BAND FULL / LOW, 8 SHAPE
+//               line 2: GR, SELF, +M), DUCK+ (+ 7 BAND FULL / LOW / SUB / MID, 8 SHAPE
 //               USER / SOFT / HOUSE / PSY; SOURCE + HIT), GATE, SC BUS (the
 //               side-chain bus of the whole rack: KEY, GHOST, LENGTH, VEL,
 //               RET A, RET B, AMOUNT; core::ScBusSet)
@@ -320,6 +320,7 @@ struct Mix {
 	core::InsertState ins[kChannels];  // (2026-11-12) each channel's insert (none: the channel as before)
 	core::modbus::ExtMix ext;  // (2026-11-23, plateau) the settings of a bus's module (Plateau, Chronoblob 2)
 	uint32_t groove[kChannels] = {};  // (lot2012 rack) Push Core: each channel's GROOVE (core/Groove.hpp), 0 = none
+	uint64_t cut = 0;  // (voies) Push Core: the machines cut alone out of a channel they share (core/ChannelOrder.hpp)
 };
 
 // --- the encoders ----------------------------------------------------------------
@@ -627,7 +628,7 @@ inline void detailText(const Mix& mc, int page, int sel, int enc, char* name, si
 					std::snprintf(out, size, "CH %d", duckSourceChannel(i) + 1);  // (volume2) 10..17 = CH 9-16
 			}
 			else if (enc == 6)  // (2026-11-12)
-				std::snprintf(out, size, "%s", kDuckBandNames[i <= 0 ? 0 : kDuckBands - 1]);
+				std::snprintf(out, size, "%s", kDuckBandNames[s.duckBand()]);
 			else if (enc == 7)
 				std::snprintf(out, size, "%s", kDuckShapeNames[i < 0 ? 0 : (i >= kDuckShapes ? kDuckShapes - 1 : i)]);
 			else if (enc == 1)
@@ -688,10 +689,10 @@ inline void detailText(const Mix& mc, int page, int sel, int enc, char* name, si
 				case 0:
 					if (i <= core::SCKEY_FORET)
 						std::snprintf(out, size, "FORET");
-					else if (i >= core::SCKEY_CLOCK)
+					else if (i == core::SCKEY_CLOCK)
 						std::snprintf(out, size, "CLOCK");
 					else
-						std::snprintf(out, size, "CH %d", i);
+						std::snprintf(out, size, "CH %d", m.bus.sc.keyChannel() + 1);
 					return;
 				case 1: std::snprintf(out, size, v > 0.5f ? "ON" : "OFF"); return;
 				case 2: std::snprintf(out, size, "%s", core::kScLengthNames[m.bus.sc.lengthIndex()]); return;
@@ -826,23 +827,23 @@ inline void valueText(const Mix& m, int page, int c, char* out, size_t size) {
 					std::snprintf(out, size, "%.1fdB", 20.f * std::log10(g));
 			}
 			else
-				std::snprintf(out, size, "+%gdB", static_cast<double>(api550::kGainDb[boostStep(v)]));
+				std::snprintf(out, size, "+%.1fdB", static_cast<double>(sweep::boostDb(v)));
 			return;
 		}
 		case P_FILTER: {
 			float v = s.filter;
 			auto hz = [&](const char* kind, float f) {
 				if (f >= 1000.f)
-					std::snprintf(out, size, "%s %gk", kind, static_cast<double>(f / 1000.f));
+					std::snprintf(out, size, f < 9950.f ? "%s %.1fk" : "%s %.0fk", kind, static_cast<double>(f / 1000.f));
 				else
-					std::snprintf(out, size, "%s %g", kind, static_cast<double>(f));
+					std::snprintf(out, size, "%s %.0f", kind, static_cast<double>(f));
 			};
 			if (v == 0.f)
 				std::snprintf(out, size, "OFF");
 			else if (v < 0.f)
-				hz("LP", cf9067::kHiHz[filterHi(v)]);
+				hz("LP", sweep::filterHz(v));
 			else
-				hz("HP", cf9067::kLoHz[filterLo(v) - 1]);
+				hz("HP", sweep::filterHz(v));
 			return;
 		}
 		case P_COMP: case P_DUCK: case P_DRIVE: {

@@ -140,6 +140,32 @@ inline bool handTrimKnown(int engine, int index) {
 }
 inline int handTrimDb10(int engine, int index) { return kHandTrimDb10[handRow(engine)][index]; }
 
+/// (lot 26) The trim an instrument of the Engine list chosen by the hand starts from, tenths of dB, in the
+/// order of the list: where its first strike is as loud as the ones after, once its match has heard it (strikes
+/// of A minor at velocity 100, build/tmp/b26 hand; then fitted in the application, a key held a second counting
+/// twice as much as short chords). It started from the trim of the one before (GRUNGE came 23 dB loud).
+constexpr int16_t kStartTrimDb10[] = {
+	28, 64, 55, 10, -11, 47, 125, -16, 36, -17,  // Juno-106, Prophet5, Jupiter8, PPG Wave, DX7, Polysix, Solina, Virus B, JP-8000, CZ-101
+	26, 28, -32, 55, 44, 74, 38, 29, 99, 80,  // PS-3100, MonoPoly, NordLd 2, Tine EP, Wurli EP, Organ, Choir, Chiptune, Hoover, Bowed
+	84, -5, 41, -6, 35, 81, 72, 80, 54, 32,  // Winds, Piano, Pluck, Mallet, Drones, Vector, Additive, Poly SEM, CS-80, Grains
+	115, 71, 85, 35, 63, 60, 83, 27, 56, 29,  // VP-330, Speak, Harmo, Terrain, Onde, TX81Z, Farfisa, FORMANT, Scanned, LINEAR
+	48, 51, 57, 39, 61, 39, 85, 47, 57, 62,  // FM DAC, CROSS PW, NOVA, ONDIO, VAL TONE, ADD 8BIT, VOX HUM, ENSEMBLE, STYLO, OPTI
+	84, 26, 68, 16, 64, 56, -2, 22, 32, 39,  // HOUSE, HYBRID, MEMORY, WAVE SEQ, TRIDENT, OMNI, TRACKER, RASP, BUZZER, WAVE RAM
+	-6, -7, 15, 30, 75, 60, 10, 34, 65, 50,  // 1 BIT, GENDY, CHAIN, DUDUK, SHAKU, BANSURI, NEY, ZURNA, ERHU, SITAR
+	-20, -2, -1, -11, 35, 6, -21, 29, 23, -31,  // OUD, KOTO, BANJO, KORA, GUZHENG, PIPA, SHAMISEN, SANTUR, BOUZOUKI, MANDOLIN
+	11, 124, 45,  // SAZ, GRUNGE, PARTIALS
+};
+/// (lot 26) The instruments that swell (by their name in the list): matched on strikes, they stood 4 to 9 dB
+/// over the others once held. Their start is between the two and the match brings it up 1 dB at most.
+constexpr const char* kSwells[] = {"DUDUK", "SHAKU", "OUD", "ERHU", "BANSURI", "VP-330", "NEY"};
+constexpr float kSwellRoof = 1.12f;
+inline bool swells(const char* label) {
+	for (const char* s : kSwells)
+		if (!std::strcmp(s, label))
+			return true;
+	return false;
+}
+
 /// The trim of factory sound `index` of `engine` (1: none).
 inline float factoryTrim(int engine, int index) {
 	if (engine < 0 || engine >= kLevelEngines || engine >= E_COUNT || index < 0 || index >= kLevelMax)

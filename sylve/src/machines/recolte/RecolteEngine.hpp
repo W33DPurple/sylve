@@ -57,11 +57,13 @@
 #include "../../core/SepFade.hpp"  // (v1 coherence) an own jack fades in / out of the mix
 #include "../../core/Insert.hpp"  // (2026-11-13, ultime) an insert per track, as FORET's
 #include "../../core/OwnFilter.hpp"  // (lot2012 filtres3) a track's filter MODEL
+#include "../../core/SoundShape.hpp"  // (29/12) a track's envelopes, drive and fold
 #include "../../core/Shared.hpp"
 #include "../MeterGrid.hpp"  // (lot2012 mesure2) the bars of the rack's meter
 #include "../../core/StepExtras.hpp"  // (lot 0812F recolte, G11) the steps' conditions, lock slide
 #include "BreakCut.hpp"  // (sons2, breaks) the hits of a take
 #include "Stretch.hpp"   // (sons2, breaks) PITCH stretch
+#include "../../core/VelVol.hpp"  // (lot 29) the force of a pad on its slice
 #include "Scratch.hpp"   // (reana3) SCRATCH: a loop as a record
 #include "Genes.hpp"     // (moteurs) GENES: a take as the Morphagene plays it
 #include "Wear.hpp"      // (moteurs) WEAR: a loop that ages turn after turn (Lubadh)
@@ -83,6 +85,9 @@ constexpr int kMaxSlices = 64;
 constexpr int kScenes = 32;
 constexpr int kMaxBars = 16;
 constexpr int kOverview = 128;  // peaks per take, for the panel and the pads
+#ifdef PUSHRACK_APP
+constexpr int kFine = 512;       // (app) the same for its page, 0..255 each
+#endif
 // (lot1512 resample, nuit) + 3 for AUDIO UNDO (Engine::attic): made only when
 // UNDO asks more than one take kept (none: the memory of before).
 constexpr int kAttic = 3;
@@ -211,7 +216,20 @@ constexpr int pGrid0 = pFModel0 + kTracks;
 // (corrfiltres, M13) then ENV x 8: the track's level moves its MODEL's cutoff
 // (FILTER+'s ENV; 0, the default: as before).
 constexpr int pFEnv0 = pGrid0 + kTracks;
-constexpr int kParamCount = pFEnv0 + kTracks;
+// (29/12) then the shape of each track (core/SoundShape.hpp), a block of 8 for each setting of its
+// list of a sound that is hit: the envelope of its filter, the one over its volume (Attack, Hold,
+// Decay), its drive, its fold. At their defaults: the sound of before.
+constexpr int pShape0 = pFEnv0 + kTracks;
+constexpr int kParamCount = pShape0 + kTracks * core::shape::kHitCount;
+/// The setting (core::shape::Ctl) of param `id` (pShape0 on).
+constexpr int shapeCtl(int id) { return core::shape::kHitList[(id - pShape0) / kTracks]; }
+/// The param of setting `i` (core::shape::Ctl) of track `t`; -1: a track has not this one.
+constexpr int pShape(int t, int i) {
+	for (int k = 0; k < core::shape::kHitCount; k++)
+		if (core::shape::kHitList[k] == i)
+			return pShape0 + k * kTracks + t;
+	return -1;
+}
 constexpr int pFEnv(int t) { return pFEnv0 + t; }
 constexpr int pGrid(int t) { return pGrid0 + t; }
 constexpr int pFModel(int t) { return pFModel0 + t; }
@@ -244,6 +262,7 @@ constexpr int trackOf(int id) {
 	       : id >= pFModel0 && id < pFModel0 + kTracks     ? id - pFModel0  // (lot2012 filtres3)
 	       : id >= pGrid0 && id < pGrid0 + kTracks         ? id - pGrid0    // (lot2012 recolte2)
 	       : id >= pFEnv0 && id < pFEnv0 + kTracks         ? id - pFEnv0    // (corrfiltres)
+	       : id >= pShape0 && id < kParamCount             ? (id - pShape0) % kTracks  // (29/12)
 	                                                       : -1;
 }
 constexpr const char* kRackNrgSteps = "off|sweep";
@@ -327,6 +346,18 @@ inline const ParamDef& param(int id) {
 				d[pGrid(t)] = {"Steps grid (16 over the loop, or 16 a bar: up to 64 steps)", "Grid", 0.f, 1.f, 0.f, core::DEV_SWITCH, "loop|bar", true};
 			for (int t = 0; t < kTracks; t++)  // (corrfiltres) 0 = as before
 				d[pFEnv(t)] = {"Filter envelope (the track's level moves the cutoff of its MODEL)", "Env", -1.f, 1.f, 0.f, core::DEV_BIPOLAR, nullptr, false};
+			for (int id = pShape0; id < kParamCount; id++) {  // (29/12) 0 or their rest = as before
+				const core::shape::Def& s = core::shape::kDefs[shapeCtl(id)];
+				ParamDef& p = d[id];
+				p.name = s.hint;
+				p.shortName = s.name;
+				p.min = s.min;
+				p.max = s.max;
+				p.def = s.def;
+				p.kind = s.steps ? core::DEV_SWITCH : s.min < 0.f ? core::DEV_BIPOLAR : core::DEV_PERCENT;
+				p.steps = s.steps;
+				p.stepped = s.steps != nullptr;
+			}
 		}
 	} table;
 	static const ParamDef none{};
@@ -336,7 +367,7 @@ inline const ParamDef& param(int id) {
 /// (lot1512 resample, nuit) A setting MORPH slides: a continuous one of the
 /// tracks or of the module (not a switch, a source, a mute, a stepped number).
 inline bool morphable(int id) {
-	if (id < 0 || id >= pMuteTake)
+	if (id < 0 || (id >= pMuteTake && id < pShape0) || id >= kParamCount)  // (29/12) its shape too
 		return false;
 	const ParamDef& d = param(id);
 	return d.kind != core::DEV_SWITCH && !d.stepped;
@@ -438,6 +469,14 @@ struct Svf {
 		a2 = g * a1;
 		a3 = g * a2;
 	}
+	/// (29/12) set(), `oct` octaves from the knob (an envelope), on the side the knob is (open: the
+	/// low-pass). Never off: an envelope that crossed the middle would switch it at each turn.
+	void move(float knob, float oct, float reso, float sr) {
+		if (knob > 0.02f)
+			set(std::max(0.021f, std::min(1.f, knob + oct / 8.644f)), reso, sr);
+		else
+			set(std::min(-0.021f, std::max(-1.f, std::min(knob, 0.f) + oct / 7.966f)), reso, sr);
+	}
 	bool primed[2] = {true, true};  // (v10) on from the start: from 0 as before; primed after an off
 	float run(int c, float v0) {
 		if (mode == 0) {
@@ -488,6 +527,26 @@ constexpr int kLaneSteps = 64;
 constexpr int kLaneLoopSteps = 16;
 enum LaneFlag : uint8_t { LF_REV = 1, LF_HALF = 2, LF_STUT = 4, LF_CUT = 8, LF_ALL = 15 };
 constexpr float kLaneNoVol = -1.f, kLaneNoFilt = -2.f;
+/// (lot 29) The half of a windowed sinc (eight zero crossings, Kaiser), for the takes read at another speed.
+struct SincTable {
+	static constexpr int kZ = 8, kRes = 128;
+	float h[kZ * kRes + 2] = {};
+	SincTable() {
+		auto i0 = [](double v) {
+			double t = 1.0, a = 1.0;
+			for (int k = 1; k < 30; k++) {
+				t *= (v / (2.0 * k)) * (v / (2.0 * k));
+				a += t;
+			}
+			return a;
+		};
+		for (int i = 0; i < kZ * kRes; i++) {
+			const double u = static_cast<double>(i) / kRes, p = 3.141592653589793 * u, q = u / kZ;
+			h[i] = static_cast<float>((i ? std::sin(p) / p : 1.0) * i0(7.0 * std::sqrt(std::max(0.0, 1.0 - q * q))) / i0(7.0));
+		}
+	}
+};
+inline const SincTable kSincTable;
 struct LaneStep {
 	int8_t slice = -1;        // 0..63 (the track's SLICES), -1 = the loop as it is
 	uint8_t flags = 0;        // LaneFlag
@@ -500,12 +559,34 @@ struct LaneStep {
 	// another track's take (0..7) at that step (or at its SLICE), at that track's
 	// speed; -1 = its own (every step of before).
 	int8_t take = -1;
+	// (lot 29) PART, what GEN writes: the step plays from inside its slice, 1 + the quarters of a
+	// step after the slice's first frame (1 = its first frame), and starts again there even when the
+	// step before named the same slice. 0 = as every step of before (and of the hand): the slice from
+	// its start, two alike in a row play on. A lane of 16 over 8 slices could not name a sixteenth.
+	uint8_t part = 0;
 	bool on() const { return slice >= 0 || flags != 0 || vol >= 0.f || filt > -1.5f || take >= 0; }
 	bool moves() const { return slice >= 0 || (flags & (LF_REV | LF_HALF | LF_STUT)) != 0 || take >= 0; }
 	bool locked() const { return vol >= 0.f || filt > -1.5f; }
 	bool operator==(const LaneStep& o) const {
 		return slice == o.slice && flags == o.flags && vol == o.vol && filt == o.filt && prob == o.prob && cond == o.cond && glide == o.glide
-		       && take == o.take;
+		       && take == o.take && part == o.part;
+	}
+};
+
+/// (lot 29) One frame of a take, both channels, for the search of a grain (Stretch::search).
+struct GrainMono {
+	const int16_t* b;
+	int start, frames, wrap;
+	float mono(double p) const {
+		const double n = static_cast<double>(frames);
+		double f = p;
+		if (f >= n || f <= -n)
+			f = f >= n && f < 2.0 * n ? f - n : std::fmod(p, n);
+		if (f < 0.0)
+			f += frames;
+		const int at = start + static_cast<int>(f);
+		const size_t i = static_cast<size_t>(at < wrap ? at : at % wrap) * 2;
+		return static_cast<float>(b[i]) + static_cast<float>(b[i + 1]);
 	}
 };
 
@@ -524,6 +605,9 @@ struct Track {
 	double ovStart = 0.0, ovLen = 0.0, ovPos = 0.0;
 	int pendSlice = -1;
 	bool pendHold = false;
+	float pendForce = core::velvol::kPlain;  // (lot 29) VEL>VOL: the force of the pad, the slice that waits
+	float hitVel = core::velvol::kPlain;     // (29/12) of the slice that plays, for its fold
+	float forceG = 1.f, heardG = 1.f, oldG = 1.f;  // the gain of the slice that plays, of the sample before, of the head left
 	bool sliceWait = false;  // started by a slice: silent until it comes
 	double overP = -1.0, overFr = -1.0, over = 0.0;  // fmod(timeline, take), kept until one of them moves
 	// The crossfade of a jump: the old head, read on for xfLeft samples.
@@ -534,6 +618,17 @@ struct Track {
 	float gain = 0.f;          // the play gain, ramped (start, stop, mute)
 	float meter = 0.f;
 	float outL = 0.f, outR = 0.f;
+	// (lot 29) The seams of the cuts (seamLook): where the head read last, how far it went on by, the
+	// take it was in; the rise of the new head (samples, 0 = a jump of the hand: XFADE).
+	double seamPos = 0.0, seamInc = 0.0;
+	uint32_t seamGen = 0;
+	bool seamOn = false;
+	int xfRise = 0;
+	float xfAlike = 0.f;  // the two heads' likeness (headsAlike): their crossfade keeps its level
+	float gainUp = 0.f, laneUp = 0.f;  // how fast the track, the step after a CUT, come in
+	uint32_t hardGen = 0;  // the take whose first frame was looked at
+	bool hardStart = false;
+	double grainNat = 0.0;  // the speed the two grains read at
 	Svf filter;
 	// (lot2012 filtres3) The filter MODEL (pFModel): 0 = `filter` alone, as before.
 	core::OwnFilter own;
@@ -550,6 +645,8 @@ struct Track {
 	// take's own speed (content frames, osBegin..osEnd), no clock.
 	bool os = false;
 	double osPos = 0.0, osBegin = 0.0, osEnd = 0.0;
+	bool osHard = false;   // (lot 29) the slice starts on an attack
+	double ovIn = 0.0;     // (lot 29) the frames a slice held or a stutter comes in over
 	int osSemis = 0;  // (r2) KEYS: the semitones of the pad, on top of TRANSPOSE
 	breakcut::Stretch st;  // (sons2, breaks) PITCH stretch
 	uint32_t stGen = 0;    // the take it was playing
@@ -806,6 +903,9 @@ struct Engine {
 	int anaTrack = 0, anaPos = 0;
 	uint32_t anaWorking = 0;
 	float anaAcc[kOverview] = {};
+#ifdef PUSHRACK_APP
+	uint8_t fine[kTracks][kFine] = {}, fineAcc[kFine] = {};
+#endif
 	// (2026-11-13, ultime) SLICES onsets: the slices' first frames in each take
 	// (content frames from its first one; [kSlices] = its length), found a hop
 	// at each sample on the audio thread without allocating (onsetEnv: one hop
@@ -1058,9 +1158,10 @@ struct Engine {
 	// --- reading ---------------------------------------------------------------------
 	/// One frame of take `t` at content position `pos` (frames, any value: it
 	/// wraps over the take), interpolated.
-	void readTake(int t, double pos, float& l, float& r) const { readFrom(track[t].take, track[t].buf, pos, l, r); }
+	/// `inc`: the speed it is read at (frames a sample; 1 = its own).
+	void readTake(int t, double pos, float& l, float& r, double inc = 1.0) const { readFrom(track[t].take, track[t].buf, pos, l, r, inc); }
 	/// (v10) Take `k` of buffer `bi` at `pos` (readTake's, the buffer given).
-	void readFrom(const Take& k, int bi, double pos, float& l, float& r) const {
+	void readFrom(const Take& k, int bi, double pos, float& l, float& r, double inc = 1.0) const {
 		if (k.empty()) {
 			l = r = 0.f;
 			return;
@@ -1079,10 +1180,48 @@ struct Engine {
 		// (2026-11-05, son) Hermite on four frames (the loop wraps around them):
 		// the highs stay at every speed (the linear read dulled them).
 		int n = k.frames;
-		int i0 = i - 1 < 0 ? i - 1 + n : i - 1, i2 = i + 1 >= n ? i + 1 - n : i + 1, i3 = i + 2 >= n ? i + 2 - n : i + 2;
+		// (lot 29) Another speed than its own (TRANSPOSE, KEYS, a tempo 2 % away): a band-limited read.
+		// Hermite folded what passes 24 kHz: a saw an octave up came with 11 % of partials of its own.
+		const double a = std::fabs(inc);
+		if ((a > 1.02 || a < 0.98) && a > 1e-3 && n > 256) {
+			sincRead(k, bi, i, x, static_cast<float>(a > 1.0 ? 1.0 / std::min(a, 5.0) : 1.0), l, r);
+			return;
+		}
+		// (lot 29) before its first frame, the one that led to it when it is kept (the junction's), not
+		// the last of the loop: a corner of one sample at every turn, on a pad 50 dB under it
+		int i0 = i - 1 < 0 ? (k.pre >= 19 ? -1 : n - 1) : i - 1, i2 = i + 1 >= n ? i + 1 - n : i + 1, i3 = i + 2 >= n ? i + 2 - n : i + 2;
 		if (i3 < 0)
 			i3 = 0;
 		hermiteBuf(bi, k.start + i0, k.start + i, k.start + i2, k.start + i3, x, l, r, wrapOf(k));
+	}
+	/// (lot 29) Take `k` at frame `i` + `x` through a windowed sinc cut at `fc` of its band.
+	__attribute__((noinline)) void sincRead(const Take& k, int bi, int i, float x, float fc, float& l, float& r) const {
+		const int16_t* b = buffer[bi].data();
+		const int n = k.frames, wrap = wrapOf(k);
+		const float half = static_cast<float>(SincTable::kZ) / fc;
+		const int from = -static_cast<int>(half - x), to = static_cast<int>(half + x);
+		const float scale = fc * static_cast<float>(SincTable::kRes);
+		float sl = 0.f, sr2 = 0.f, sum = 0.f;
+		int at = i + from;
+		at = at < 0 && k.pre <= 45 ? at + n : at;  // the frames that led to the first one, when kept
+		for (int j = from; j <= to; j++, at++) {
+			if (at >= n)
+				at -= n;
+			const float u = std::fabs(static_cast<float>(j) - x) * scale;
+			const int iu = static_cast<int>(u);
+			if (iu >= SincTable::kZ * SincTable::kRes)
+				continue;
+			const float w = kSincTable.h[iu] + (u - static_cast<float>(iu)) * (kSincTable.h[iu + 1] - kSincTable.h[iu]);
+			int m = k.start + at;
+			m = m >= wrap ? m - wrap : (m < 0 ? m + wrap : m);
+			m = m >= wrap ? m % wrap : m;
+			sl += w * static_cast<float>(b[static_cast<size_t>(m) * 2]);
+			sr2 += w * static_cast<float>(b[static_cast<size_t>(m) * 2 + 1]);
+			sum += w;
+		}
+		const float g = sum > 1e-6f ? toVolts(1) / sum : 0.f;
+		l = sl * g;
+		r = sr2 * g;
 	}
 	/// Four frames of track `t`'s buffer (absolute indices, any sign: wrapped
 	/// on the buffer) read in Hermite at `x` between the second and the third.
@@ -1145,7 +1284,7 @@ struct Engine {
 		}
 		if (xx <= 0.0 || yy <= 0.0)
 			return 0.f;
-		return static_cast<float>(std::max(0.0, std::min(1.0, xy / std::sqrt(xx * yy))));
+		return static_cast<float>(std::max(-0.75, std::min(1.0, xy / std::sqrt(xx * yy))));  // (lot 29) in opposite phase too: no hole
 	}
 	/// The length of the junction's crossfade of track `t` (frames), 0 = none:
 	/// the dip of before.
@@ -1156,18 +1295,38 @@ struct Engine {
 	}
 	/// (v6, R4) The take of track `t` at `at` with the junction's crossfade
 	/// (what the head hears), for an overdub pass to keep it.
+	/// (lot 29) A take without the frames that led to it: a dip of 1.5 ms where its end meets its start,
+	/// wherever it is read from (the head, the grains, the head a jump leaves: the dip was the clock's
+	/// head alone, the one left behind came back whole for 3 ms).
+	void takeEdge(int t, double at, float& ol, float& orr) const {
+		const Take& k = track[t].take;
+		if (k.joined)
+			return;
+		const double fr = static_cast<double>(k.frames), d = 0.0015 * k.recRate;
+		double b = modTake(at, fr);
+		if (b < 0.0)
+			b += fr;
+		const double e = std::min(b / (track[t].hardStart ? 0.2 * d : d), (fr - b) / d);
+		if (e < 1.0) {
+			ol *= static_cast<float>(e);
+			orr *= static_cast<float>(e);
+		}
+	}
 	void readJoined(int t, double at, float& ol, float& orr) const {
 		readTake(t, at, ol, orr);
 		double jf = junctionFrames(t);
-		if (jf <= 0.0)
+		if (jf <= 0.0) {
+			takeEdge(t, at, ol, orr);
 			return;
+		}
 		const Take& k = track[t].take;
 		double fr = static_cast<double>(k.frames);
-		double b = std::fmod(at, fr);
+		double b = modTake(at, fr);
 		if (b < 0.0)
 			b += fr;
 		if (b > fr - jf) {
 			double u = (b - (fr - jf)) / jf;
+			u = u * u * (3.0 - 2.0 * u);  // (lot 29) no corner at its two ends
 			float pl, pr;
 			readPre(t, b - fr, pl, pr);
 			float c = static_cast<float>(std::cos(1.5707963267948966 * u)), sn = static_cast<float>(std::sin(1.5707963267948966 * u));
@@ -1307,7 +1466,7 @@ struct Engine {
 	bool laneMoves(int t, int k) const { return laneFires(t, k) && ls(t, k).moves(); }
 	bool laneSameRun(int t, int a, int b) const {
 		const LaneStep &x = ls(t, a), &y = ls(t, b);
-		return x.slice >= 0 && x.slice == y.slice && x.flags == y.flags && laneFires(t, a) && laneFires(t, b);
+		return x.slice >= 0 && x.slice == y.slice && x.flags == y.flags && !x.part && !y.part && laneFires(t, a) && laneFires(t, b);
 	}
 	/// The STUTTER length on track `t`'s timeline (frames).
 	double laneStutLen(int t) const {
@@ -1324,7 +1483,7 @@ struct Engine {
 		int r = k, e = k;
 		while (r > 0 && laneSameRun(t, r - 1, k))
 			r--;
-		while (e < laneN(t) - 1 && s.slice >= 0 && ls(t, e + 1).slice == s.slice && ls(t, e + 1).flags == s.flags && ls(t, e + 1).on())
+		while (e < laneN(t) - 1 && s.slice >= 0 && !s.part && !ls(t, e + 1).part && ls(t, e + 1).slice == s.slice && ls(t, e + 1).flags == s.flags && ls(t, e + 1).on())
 			e++;
 		double x = tl - r * L, span = (e - r + 1) * L;
 		if (s.flags & LF_HALF) {
@@ -1341,7 +1500,131 @@ struct Engine {
 		if (s.flags & LF_REV)
 			x = span - x;
 		sliced = s.slice >= 0;
-		return (sliced ? sliceTl(t, s.slice) : r * L) + x;
+		return (sliced ? sliceTl(t, s.slice) + (s.part ? (s.part - 1) * 0.25 * L : 0.0) : r * L) + x;
+	}
+	/// (lot 29) Step `s` plays what step `q` of the lane holds (`quarters`: of a step further on),
+	/// whatever SLICES says: its slice and its PART.
+	void lanePlace(int t, LaneStep& s, int q, int quarters = 0) const {
+		const int n = laneN(t), N = nSl(t), at = std::min(N - 1, q * N / n);
+		s.slice = static_cast<int8_t>(at);
+		s.part = static_cast<uint8_t>(1 + ((q * N - at * n) * 4 + N / 2) / N + quarters);
+	}
+	/// (lot 29) Does what the take holds from `pos` on (read by `inc`) start with an attack: three
+	/// times the peak of the millisecond before it, within 4 ms? Its first instant must be heard.
+	__attribute__((noinline)) bool attackAt(int t, double pos, double inc) const {
+		const Take& k = track[t].take;
+		if (k.empty())
+			return false;
+		const int16_t* b = buffer[track[t].buf].data();
+		const int wrap = wrapOf(k);
+		auto peak = [&](double from, int n) {
+			int top = 0;
+			for (int i = 0; i < n; i++) {
+				double f = std::fmod(from + i * 2.0 * inc, static_cast<double>(k.frames));
+				if (f < 0.0)
+					f += k.frames;
+				const size_t at = static_cast<size_t>((k.start + static_cast<int>(f)) % wrap) * 2;
+				top = std::max(top, std::max(std::abs(static_cast<int>(b[at])), std::abs(static_cast<int>(b[at + 1]))));
+			}
+			return top;
+		};
+		const int ms = std::max(8, static_cast<int>(0.0005 * k.recRate));  // every other frame: 1 ms
+		const int before = peak(pos - 2.0 * ms * inc, ms), after = peak(pos, 4 * ms);
+		return after > 3 * before && after > 60;
+	}
+	/// (lot 29) After a jump of the hand (a slice, a repeat, the loop back): an attack there comes in
+	/// whole under the crossfade (its first 4 ms were 4 to 6 dB down).
+	void hardIn(int t) {
+		Track& tr = track[t];
+		const bool hard = attackAt(t, contentOf(t, timeline(t)), stepOf(t));
+		tr.ovIn = (hard ? 0.0003 : 0.0015) * tr.take.recRate;
+		if (tr.xfBuf >= 0)
+			return;
+		if (hard) {
+			tr.xfRise = std::max(4, static_cast<int>(0.0004f * sr));
+			tr.xfAlike = 0.f;
+		}
+		else if (tr.xfLeft > 0) {  // from the head that goes on to this one, at equal level (XFADE long)
+			tr.ovIn = 0.0;
+			tr.xfRise = tr.xfLen;
+			tr.xfAlike = headsAlike(t, tr.xfPos, tr.xfStep, contentOf(t, timeline(t)), tr.xfLen);
+		}
+	}
+	/// (lot 29) How alike (-0.75..1) what plays on from `a` and what comes in at `b` are over the `n`
+	/// samples of their crossfade: two basses in opposite phase left a hole of 10 dB between them.
+	__attribute__((noinline)) float headsAlike(int t, double a, double inc, double b, int n) const {
+		const Take& k = track[t].take;
+		const int16_t* d = buffer[track[t].buf].data();
+		const int wrap = wrapOf(k);
+		auto mono = [&](double at) {
+			double f = std::fmod(at, static_cast<double>(k.frames));
+			if (f < 0.0)
+				f += k.frames;
+			const size_t i = static_cast<size_t>((k.start + static_cast<int>(f)) % wrap) * 2;
+			return static_cast<double>(d[i]) + d[i + 1];
+		};
+		double xy = 0.0, xx = 1.0, yy = 1.0;
+		for (int i = 0; i < n; i += 6) {
+			const double x = mono(a + i * inc), y = mono(b + i * inc);
+			xy += x * y;
+			xx += x * x;
+			yy += y * y;
+		}
+		return static_cast<float>(std::max(-0.75, std::min(1.0, xy / std::sqrt(xx * yy))));
+	}
+	/// (lot 29) A take without the frames before it (a file) that starts near silence, then hits.
+	bool hardFirst(int t) const {
+		const Take& k = track[t].take;
+		const int16_t* b = buffer[track[t].buf].data();
+		const int wrap = wrapOf(k), n = std::min(k.frames, static_cast<int>(0.004 * k.recRate));
+		int first = 0, top = 0;
+		for (int i = 0; i < n; i++) {
+			const size_t at = static_cast<size_t>((k.start + i) % wrap) * 2;
+			const int v = std::max(std::abs(static_cast<int>(b[at])), std::abs(static_cast<int>(b[at + 1])));
+			first = i < 3 ? std::max(first, v) : first;
+			top = std::max(top, v);
+		}
+		return top > 60 && first * 6 < top;
+	}
+	/// (lot 29) The cuts' seams: where the head jumps (another slice, a repeat, the loop's end cut
+	/// short), what played goes on under the new place and fades out; the new one comes in over 0.4 ms
+	/// when it is an attack, over 4 ms (equal power) when it is a sound that lasts. Where the content
+	/// goes on (slice 3 after slice 2), nothing. Before: a hole of 3 ms at each step edge.
+	void seamLook(int t, double pos, double step, bool heads) {
+		Track& tr = track[t];
+		if (!tr.seamOn || tr.seamGen != tr.take.gen || (tr.xfLeft > 0 && tr.xfBuf >= 0)) {
+			tr.seamOn = true;
+			tr.seamGen = tr.take.gen;
+			tr.seamInc = step;
+			tr.seamPos = pos;
+			return;
+		}
+		const double fr = static_cast<double>(tr.take.frames);
+		double d = pos - tr.seamPos;
+		d -= fr * std::floor(d / fr + 0.5);
+		if (std::fabs(d) <= 4.0 * std::max(1.0, std::fabs(step))) {
+			tr.seamInc = d;
+			tr.seamPos = pos;
+			return;
+		}
+		if (heads) {
+			tr.xfBuf = -1;
+			tr.xfPos = tr.seamPos + tr.seamInc;
+			tr.xfStep = tr.seamInc;
+			if (tr.grainsOn) {  // PITCH keeps: the grain most heard goes on; the new ones start here
+				const int G = std::max(64, static_cast<int>(kGrainSeconds * sr));
+				const int g = std::abs(tr.grainAge[0] - G / 2) <= std::abs(tr.grainAge[1] - G / 2) ? 0 : 1;
+				tr.xfPos = tr.grainStart[g] + tr.grainNat * tr.grainAge[g];
+				tr.xfStep = tr.grainNat;
+				tr.grainsOn = false;
+			}
+			const bool hard = attackAt(t, pos, tr.seamInc);
+			tr.xfRise = std::max(4, static_cast<int>((hard ? 0.0004f : 0.008f) * sr));
+			tr.xfLen = std::max(8, static_cast<int>((hard ? 0.0015f : 0.008f) * sr));
+			tr.xfLeft = tr.xfLen;
+			tr.xfAlike = hard ? 0.f : headsAlike(t, tr.xfPos, tr.xfStep, pos, tr.xfLen);
+		}
+		tr.seamPos = pos;
 	}
 	/// (lot1512 resample, nuit) TAKE of a step: the step of track `t` at `tl`
 	/// names another track: that track's take at the same step (its SLICE when
@@ -1415,7 +1698,12 @@ struct Engine {
 			laneDraw(t, (k + 1) % n, k == n - 1 ? pass + 1 : pass, c / n);
 		}
 		float target = laneLock(t, true, 1.f);
-		const float rate = 1.f / (0.002f * sr);
+		const float slow = 1.f / (0.002f * sr);
+		if (target <= tr.laneG)
+			tr.laneUp = 0.f;
+		else if (tr.laneUp <= 0.f)  // (lot 29) out of a CUT onto an attack: whole
+			tr.laneUp = tr.laneG < 0.05f && attackAt(t, contentOf(t, timeline(t)), stepOf(t)) ? 1.f / (0.0004f * sr) : slow;
+		const float rate = target > tr.laneG ? tr.laneUp : slow;
 		tr.laneG += tr.laneG < target ? std::min(rate, target - tr.laneG) : -std::min(rate, tr.laneG - target);
 	}
 	/// Step `k` of track `t` on pass `pass`: it plays or not (PROB, COND).
@@ -1639,7 +1927,7 @@ struct Engine {
 			double s0 = std::sin(3.141592653589793 * g.age / g.len);
 			float w = static_cast<float>(s0 * s0) * norm;
 			float a, b;
-			readTake(t, g.pos, a, b);
+			readJoined(t, g.pos, a, b);  // (lot 29) a grain across the end of the take: no tick
 			l += w * a * g.gl * 1.41421356f;
 			r += w * b * g.gr * 1.41421356f;
 			g.pos += g.inc;
@@ -2086,16 +2374,122 @@ struct Engine {
 		l = ol;
 		r = orr;
 	}
+	// (29/12) THE SHAPE OF A TRACK (core/SoundShape.hpp; its params: pShape0): an envelope over its
+	// volume and one on its filter, that start again at each slice (SLICES), at each step that plays,
+	// at each slice under a finger, at each one-shot; a drive and a fold, before or after its filter.
+	// ENV moves its own low / high pass too. At rest: nothing runs, the path of before.
+	core::shape::Set shp[kTracks];
+	core::shape::Dirt shpDirt[kTracks];
+	core::shape::Envs shpEnv[kTracks];
+	bool shaped[kTracks] = {};
+	int shpKey[kTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};  // what plays: a slice, a step; -1: nothing yet
+	double shpOv[kTracks] = {};     // where the slice under the finger was
+	int shpTick[kTracks] = {};      // samples before its own filter follows again
+	float shpLevel[kTracks] = {};   // its level, for ENV (FILTER+'s: 3 ms up, 120 ms down)
+	/// Its own filter is moved by an envelope: shapeRun() sets it.
+	bool shpMoves(int t) const { return shaped[t] && track[t].fModel == 0 && (shpEnv[t].filtOn || track[t].fEnv != 0.f); }
+	/// With the coefficients: the settings of track `t`, `calls` samples after the last time.
+	__attribute__((noinline)) void shapeSet(int t, int calls) {
+		core::shape::Set& s = shp[t];
+		for (int k = 0; k < core::shape::kHitCount; k++)
+			s.v[core::shape::kHitList[k]] = core::shape::clampCtl(core::shape::kHitList[k], knob[pShape0 + k * kTracks + t]);
+		core::shape::Envs& e = shpEnv[t];
+		e.set(s, false, sr, calls);
+		const core::shape::Dirt& d = shpDirt[t];
+		const bool leaves = d.dr[0].at.in > 0.f || d.dr[1].at.in > 0.f || d.fo[0].active(0.f, 0.f) || d.fo[1].active(0.f, 0.f);
+		shaped[t] = leaves || !s.plain() || e.vol.on || (track[t].fEnv != 0.f && track[t].fModel == 0);
+	}
+	/// Its envelopes follow what plays (nothing else needs to know).
+	bool shapeHears(int t) const { return shaped[t] && (shpEnv[t].vol.on || shpEnv[t].filtOn || shp[t].v[core::shape::SH_FVEL] > 0.f); }
+	/// Something new plays, of force `vel`. `fresh`: from silence; `hard`: on an attack of the take.
+	/// A jump: the head that leaves keeps the level it had, the new one starts at its own.
+	void shapeStrike(int t, float vel, bool fresh, bool hard) {
+		Track& tr = track[t];
+		core::shape::Envs& e = shpEnv[t];
+		shpDirt[t].vel = vel;
+		if (!shaped[t])
+			return;
+		const bool jump = tr.xfLeft > 0 && tr.xfLeft == tr.xfLen, now = shp[t].v[core::shape::SH_ATK] <= 0.f;
+		if (now && jump && e.vol.on)
+			tr.heardG *= e.vol.level[0];  // forced() gives it to the head that leaves
+		e.strike(shp[t], false, sr, !(fresh || (now && (jump || hard))));
+	}
+	/// The strikes of a loop: a step that plays, else a slice of the loop; the slice under the finger.
+	__attribute__((noinline)) void shapeLoop(int t, double pos, double step) {
+		Track& tr = track[t];
+		const bool own = !tr.ov && laneOn[t] && tr.laneK >= 0 && laneFires(t, tr.laneK);
+		const int key = own ? 1024 + tr.laneK : (tr.ov ? 2048 : 0) + std::max(0, sliceNow(t));
+		const bool again = tr.ov && tr.ovPos < shpOv[t];
+		shpOv[t] = tr.ov ? tr.ovPos : 0.0;
+		if (key == shpKey[t] && !again)
+			return;
+		const bool fresh = shpKey[t] < 0;
+		shpKey[t] = key;
+		float vel = tr.ov ? tr.hitVel : core::velvol::kPlain;
+		if (own && ls(t, tr.laneK).vol >= 0.f)
+			vel = std::min(1.f, ls(t, tr.laneK).vol);
+		const bool low = shpEnv[t].vol.on && shpEnv[t].vol.level[0] < 0.05f;
+		shapeStrike(t, vel, fresh, low && attackAt(t, pos, step));
+	}
+	/// THRU: its source plays all the time, the clock cuts it as the loop would be cut; no clock: open.
+	__attribute__((noinline)) void shapeThru(int t) {
+		const int key = running ? static_cast<int>(phaseNow(t) * nSl(t)) : 4096;
+		if (key != shpKey[t]) {
+			const bool fresh = shpKey[t] < 0;
+			shpKey[t] = key;
+			shapeStrike(t, core::velvol::kPlain, fresh, false);
+		}
+		if (!running)
+			shpEnv[t].vol.wait[0] = 1 << 20;
+	}
+	/// l, r of track `t` through its dirt, its filter and its volume's envelope, in the place of trackFilter().
+	__attribute__((noinline)) void shapeRun(int t, float& l, float& r, bool thru) {
+		Track& tr = track[t];
+		core::shape::Envs& e = shpEnv[t];
+		shpDirt[t].before(l, r, shp[t], sr);
+		const float up = e.octaves(shp[t]);
+		if (shpMoves(t)) {
+			const float in = 0.5f * (std::fabs(l) + std::fabs(r));
+			shpLevel[t] += std::min(1.f, 1.f / ((in > shpLevel[t] ? 0.003f : 0.12f) * sr)) * (in - shpLevel[t]);
+			if (--shpTick[t] <= 0) {
+				shpTick[t] = 4;
+				tr.filter.move(filtSm[t], up + 6.f * tr.fEnv * std::min(1.f, shpLevel[t] / 5.f), resoSm[t], sr);
+			}
+		}
+		if (tr.fModel != 0 || tr.own.needPlus()) {
+			const float own = tr.fOct;
+			tr.fOct = std::max(0.f, std::min(10.2f, own + up));
+			modelRun(tr, l, r, thru);
+			tr.fOct = own;
+		}
+		else if (thru) {
+			l = tr.filter.runThru(0, l);
+			r = tr.filter.runThru(1, r);
+		}
+		else {
+			l = tr.filter.run(0, l);
+			r = tr.filter.run(1, r);
+		}
+		shpDirt[t].after(l, r, shp[t], sr);
+		if (e.vol.on) {
+			const float g = e.volume();
+			l *= g;
+			r *= g;
+		}
+	}
 	/// (v10 console) One sample of a deleted take fading out (clear()): read on
 	/// where it was, through the track's filter, at the level it had.
 	void ghostSample(int t, float& mixL, float& mixR) {
 		Track& tr = track[t];
 		float l, r;
-		readFrom(tr.ghostTake, tr.ghostBuf, tr.ghostPos, l, r);
+		readFrom(tr.ghostTake, tr.ghostBuf, tr.ghostPos, l, r, tr.ghostStep);
 		tr.ghostPos += tr.ghostStep;
 		float g = static_cast<float>(tr.ghostLeft) / static_cast<float>(tr.ghostLen);
 		g *= g;
-		trackFilter(tr, l, r);  // (lot2012 filtres3) its MODEL or its filter
+		if (shaped[t])
+			shapeRun(t, l, r, false);
+		else
+			trackFilter(tr, l, r);  // (lot2012 filtres3) its MODEL or its filter
 		tr.outL = l * tr.ghostGL * g;
 		tr.outR = r * tr.ghostGR * g;
 		mixL += tr.outL;
@@ -2113,6 +2507,7 @@ struct Engine {
 		tr.xfStep = stepOf(t);
 		tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
 		tr.xfLeft = tr.gain > 0.f ? tr.xfLen : 0;
+		tr.xfRise = 0;
 	}
 	/// Track `t` plays slices, no clock (PLAY one-shot, KEYS).
 	bool shotPath(int t) const { return kb(pOneShot(t)) || keysTrack == t; }
@@ -2121,6 +2516,7 @@ struct Engine {
 	void takeTurns(int t) {
 		Track& tr = track[t];
 		tr.xfLeft = 0;
+		tr.xfRise = 0;
 		tr.xfBuf = -1;
 		const bool shots = shotPath(t);
 		if (tr.gain <= 0.f || tr.take.empty() || tr.copying || tr.thruCur || (shots && !tr.os))
@@ -2131,14 +2527,18 @@ struct Engine {
 		tr.xfStep = shots ? shotStep(t) : tr.lastStep;
 		tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
 		tr.xfLeft = tr.xfLen;
+		tr.xfRise = 0;
 	}
 	/// The crossfade's old head at xfPos.
 	void readOld(int t, float& l, float& r) const {
 		const Track& tr = track[t];
 		if (tr.xfBuf >= 0)
-			readFrom(tr.xfTake, tr.xfBuf, tr.xfPos, l, r);
-		else
-			readTake(t, tr.xfPos, l, r);
+			readFrom(tr.xfTake, tr.xfBuf, tr.xfPos, l, r, tr.xfStep);
+		else {
+			readTake(t, tr.xfPos, l, r, tr.xfStep);
+			if (junctionFrames(t) <= 0.0)
+				takeEdge(t, tr.xfPos, l, r);
+		}
 	}
 	/// Before track `t`'s take leaves it empty: what sounds fades out over 5 ms where it was.
 	void ghostStart(int t) {
@@ -2705,7 +3105,7 @@ struct Engine {
 		tr.queuedFade = fade;  // (v2)
 	}
 	/// A slice: on the next quantize point; `hold` = it loops while held.
-	void slice(int t, int k, bool hold) {
+	void slice(int t, int k, bool hold, float force = core::velvol::kPlain) {
 		Track& tr = track[t];
 		if (tr.take.empty() || !running)
 			return;
@@ -2719,6 +3119,7 @@ struct Engine {
 		}
 		tr.pendSlice = std::max(0, std::min(nSl(t) - 1, k));
 		tr.pendHold = hold;
+		tr.pendForce = force;
 	}
 	void sliceRelease(int t) {
 		Track& tr = track[t];
@@ -2774,10 +3175,14 @@ struct Engine {
 				tr.ovPos = 0.0;
 				tr.ov = true;
 				tr.ovHold = true;
+				tr.forceG = 1.f;  // a STUTTER: the loop as it is
+				tr.hitVel = core::velvol::kPlain;
+				hardIn(t);
 			}
 			else if (tr.ov) {
 				beginJump(t);
 				tr.ov = false;
+				hardIn(t);
 			}
 		}
 		if (!on)
@@ -2991,7 +3396,10 @@ struct Engine {
 				tr.ovPos = 0.0;
 				tr.ov = true;
 				tr.ovHold = tr.pendHold;
+				tr.forceG = core::velvol::gain(velVol, tr.pendForce);
+				tr.hitVel = tr.pendForce;
 				tr.pendSlice = -1;
+				hardIn(t);
 				if (tr.sliceWait) {
 					tr.sliceWait = false;
 					if (audible(t) && !busy() && !tr.thruCur)
@@ -3079,10 +3487,12 @@ struct Engine {
 				// (lot 0812F recolte, G11) a FILTER lock of the step playing (no step: the knob)
 				glide(filtSm[t], laneOn[t] ? laneLock(t, false, kv(pT(t, T_FILTER))) : kv(pT(t, T_FILTER)));
 				glide(resoSm[t], kv(pT(t, T_RESO)));
-				track[t].filter.set(filtSm[t], resoSm[t], sr);
 				// (lot2012 filtres3) the MODEL's: FILTER over its whole travel, 20 Hz .. 23.5 kHz
 				track[t].fModel = core::ownFilterModel(kv(pFModel(t)));
 				track[t].fEnv = kv(pFEnv(t));
+				shapeSet(t, coefCountdown);  // (29/12)
+				if (!shpMoves(t))
+					track[t].filter.set(filtSm[t], resoSm[t], sr);
 				track[t].fOct = (filtSm[t] + 1.f) * 5.1f;
 				track[t].fReso = resoSm[t];
 				if (!deformed(t))
@@ -3149,7 +3559,9 @@ struct Engine {
 			// (lot1512 resample) a track captured from its own output plays on (the take changes at the end)
 			bool on = active && audible(t) && !((cap_.armed || cap_.active) && cap_.track == t && tapTrack != t) && !tr.thruSw && !tr.sliceWait;
 			float target = on ? 1.f : 0.f;
-			tr.gain += tr.gain < target ? std::min(ramp, target - tr.gain) : -std::min(ramp, tr.gain - target);
+			if (tr.gain <= 0.f && target > 0.f)  // (lot 29) a loop that starts on its kick: the kick whole (5 ms of ramp took its head)
+				tr.gainUp = attackAt(t, contentOf(t, timeline(t)), stepOf(t)) ? 1.f / (0.0004f * sr) : ramp;
+			tr.gain += tr.gain < target ? std::min(std::max(ramp, tr.gainUp), target - tr.gain) : -std::min(ramp, tr.gain - target);
 			if (tr.gain <= 0.f)
 				xfRest(t);  // (r2) silent (muted, stopped): the rack crossfader's gain back to 1
 			// A playing track keeps its phase while it is silent (muted, captured
@@ -3166,6 +3578,7 @@ struct Engine {
 				tr.xfLeft = 0;
 				tr.st.reset();  // (sons2, breaks)
 				tr.laneK = -1;  // (lot 0812F recolte) its next start draws its step again
+				shpKey[t] = -1;  // (29/12) its envelopes start with it
 				grainTurn(t, ramp, true);
 				xfRest(t);  // (r2)
 				if (scr.track == t)
@@ -3200,15 +3613,22 @@ struct Engine {
 				double env = 1.0;
 				double jf = junctionFrames(t);
 				double fr = static_cast<double>(tr.take.frames);
-				auto readLoop = [&](double at, float& ol, float& orr) {
-					readTake(t, at, ol, orr);
-					if (jf <= 0.0)
+				if (tr.hardGen != tr.take.gen) {  // (lot 29) a file that starts on its kick: the kick whole
+					tr.hardGen = tr.take.gen;
+					tr.hardStart = hardFirst(t);
+				}
+				auto readLoop = [&](double at, float& ol, float& orr, double inc) {
+					readTake(t, at, ol, orr, inc);
+					if (jf <= 0.0) {
+						takeEdge(t, at, ol, orr);
 						return;
+					}
 					double b = modTake(at, fr);
 					if (b < 0.0)
 						b += fr;
 					if (b > fr - jf) {
 						double u = (b - (fr - jf)) / jf;
+						u = u * u * (3.0 - 2.0 * u);  // (lot 29) no corner at its two ends
 						float pl, pr;
 						readPre(t, b - fr, pl, pr);
 						float c = static_cast<float>(std::cos(1.5707963267948966 * u)), sn = static_cast<float>(std::sin(1.5707963267948966 * u));
@@ -3239,6 +3659,20 @@ struct Engine {
 				// (until the track rests, another take, another PITCH, REV).
 				const float cloud = grainTurn(t, ramp, false);
 				bool stretch = ki(pPitch(t)) == 2 && !rev(t) && cloud < 1.f;
+				// The timeline's wrap: a seam only when the loop is not a whole
+				// number of takes (LENGTH shorter than the take, START moved it).
+				if (tr.overP != P || tr.overFr != fr) {
+					tr.overP = P;
+					tr.overFr = fr;
+					tr.over = std::fmod(P, fr);
+				}
+				const bool cutShort = tr.over > 1.0 && tr.over < fr - 1.0;
+				// (lot 29) the seams of the steps, of the slices' order and of a loop cut short
+				const bool dips = tr.ov || (laneTakes[t] && laneOn[t]);  // a step that plays another track: the dip of before
+				if (!dips && (laneOn[t] || orderOn[t] || cutShort))
+					seamLook(t, pos, step, !(stretch && tr.st.on) && cloud < 1.f);
+				else
+					tr.seamOn = false;
 				if (!stretch || tr.stGen != tr.take.gen) {
 					tr.st.reset();
 					tr.stGen = tr.take.gen;
@@ -3262,7 +3696,8 @@ struct Engine {
 						decltype(readLoop)& loop;
 						const int16_t* b;
 						int start, frames, cap;
-						void read(double p, float& a, float& c) { loop(p, a, c); }
+						double inc;
+						void read(double p, float& a, float& c) { loop(p, a, c, inc); }
 						float mono(double p) const {
 							// (moteurs) fmod and % only past a turn: 700 of them in the sample of a search
 							const double n = static_cast<double>(frames);
@@ -3275,29 +3710,36 @@ struct Engine {
 							size_t i = static_cast<size_t>(at < cap ? at : at % cap) * 2;
 							return static_cast<float>(b[i]) + static_cast<float>(b[i + 1]);
 						}
-					} src{readLoop, buffer[tr.buf].data(), tr.take.start, tr.take.frames, wrapOf(tr.take)};
+					} src{readLoop, buffer[tr.buf].data(), tr.take.start, tr.take.frames, wrapOf(tr.take), natural};
 					int nh = onsetsReady(t) ? hitCount[t] : 0;
 					tr.st.sample(src, pos, step, natural, hitAt[t], nh, tr.take.frames, sr, l, r);
 				}
 				else if ((keeps || semis != 0) && std::fabs(step - natural) > 1e-6 * std::fabs(natural)) {
 					int G = std::max(64, static_cast<int>(kGrainSeconds * sr));
+					tr.grainNat = natural;
 					if (!tr.grainsOn) {
 						tr.grainsOn = true;
 						tr.grainAge[0] = 0;
 						tr.grainAge[1] = G / 2;
-						tr.grainStart[0] = pos;
+						tr.grainStart[0] = pos + (step - natural) * (G / 2);
 						tr.grainStart[1] = pos - natural * (G / 2);
 					}
 					l = r = 0.f;
 					for (int g = 0; g < 2; g++) {
 						if (tr.grainAge[g] >= G) {
+							// (lot 29) Its loudest moment on the head (it was 40 ms late an octave down, early an
+							// octave up), and moved by 9.5 ms at most to where it goes on from the other grain:
+							// started anywhere, the two cancelled each other 25 times a second on a held chord.
 							tr.grainAge[g] = 0;
-							tr.grainStart[g] = pos;
+							tr.st.hop = G / 2;
+							const GrainMono mono{buffer[tr.buf].data(), tr.take.start, tr.take.frames, wrapOf(tr.take)};
+							tr.grainStart[g] = tr.st.search(mono, tr.grainStart[1 - g] + natural * tr.grainAge[1 - g], pos + (step - natural) * (G / 2),
+							                                0.0095 * tr.take.recRate, natural, sr);
 						}
 						double s0 = std::sin(3.141592653589793 * tr.grainAge[g] / G);
 						float w = static_cast<float>(s0 * s0);
 						float gl, gr;
-						readLoop(tr.grainStart[g] + natural * tr.grainAge[g], gl, gr);
+						readLoop(tr.grainStart[g] + natural * tr.grainAge[g], gl, gr, natural);
 						l += w * gl;
 						r += w * gr;
 						tr.grainAge[g]++;
@@ -3305,7 +3747,7 @@ struct Engine {
 				}
 				else {
 					tr.grainsOn = false;
-					readLoop(pos, l, r);
+					readLoop(pos, l, r, step);
 				}
 				if (cloud > 0.f && cloud < 1.f && geneMix[t] < 1.f) {  // GRAINS being turned on or off
 					float gl, gr;
@@ -3315,35 +3757,42 @@ struct Engine {
 				}
 				if (laneTakes[t] && laneOn[t] && !tr.ov)  // (lot1512 resample, nuit) a step plays another track
 					stepTake(t, tl, l, r);
-				if (jf <= 0.0 && !tr.take.joined)
-					env = std::min({env, a / d, (fr - a) / d});
-				// The timeline's wrap: a seam only when the loop is not a whole
-				// number of takes (LENGTH shorter than the take, START moved it).
-				if (tr.overP != P || tr.overFr != fr) {
-					tr.overP = P;
-					tr.overFr = fr;
-					tr.over = std::fmod(P, fr);
-				}
-				const double over = tr.over;
-				if (over > 1.0 && over < fr - 1.0)
+				if (cutShort && dips)
 					env = std::min({env, tl / d, (P - tl) / d});
 				if (tr.ov)
-					env = std::min({env, tr.ovPos / d, (tr.ovLen - tr.ovPos) / d + (tr.ovHold ? 1.0 : 0.0)});
-				if (orderOn[t])  // (r1) the GEN of slices: a dip of a millisecond at each seam
+					// (lot 29) its end is the crossfade's (beginJump): faded out first, it came back whole
+					// for the 3 ms of the jump: a step of 0.6 V on a pad, of 1.8 V on a bass, at each tap
+					env = tr.ovIn > 0.0 ? std::min(env, tr.ovPos / tr.ovIn) : env;
+				if (orderOn[t] && dips)  // (r1) the GEN of slices: a dip of a millisecond at each seam
 					env = std::min(env, orderEdge(t, tl) / d);
-				if (laneOn[t] && !tr.ov)  // (lot 0812F recolte, G11) a dip at each seam of the steps
+				if (laneOn[t] && dips && !tr.ov)  // (lot 0812F recolte, G11) a dip at each seam of the steps
 					env = std::min(env, laneEdge(t, tl) / d);
 				env = std::max(0.0, env);
 				l *= static_cast<float>(env);
 				r *= static_cast<float>(env);
+				if (shapeHears(t))  // (29/12) its envelopes start again
+					shapeLoop(t, pos, step);
+				forced(tr, tr.ov ? tr.forceG : 1.f, l, r);  // (lot 29) VEL>VOL: a slice under the finger
 				if (tr.xfLeft > 0) {
 					float ol, orr;
 					readOld(t, ol, orr);
-					float g = static_cast<float>(tr.xfLeft) / tr.xfLen;
-					l = l * (1.f - g) + ol * g;
-					r = r * (1.f - g) + orr * g;
+					ol *= tr.oldG;
+					orr *= tr.oldG;
+					float g = static_cast<float>(tr.xfLeft) / tr.xfLen, in = 1.f - g;
+					if (tr.xfRise > 0) {  // (lot 29) a seam of the cuts
+						auto turn = [](float u) { return 1.5707963f * u * u * (3.f - 2.f * u); };
+						const int gone = tr.xfLen - tr.xfLeft;
+						in = gone >= tr.xfRise ? 1.f : std::sin(turn(static_cast<float>(gone) / static_cast<float>(tr.xfRise)));
+						g = std::cos(turn(1.f - g));
+						const float norm = 1.f / std::sqrt(1.f + 2.f * tr.xfAlike * in * g);
+						in *= norm;
+						g *= norm;
+					}
+					l = l * in + ol * g;
+					r = r * in + orr * g;
 					tr.xfPos += tr.xfStep;
-					tr.xfLeft--;
+					if (--tr.xfLeft <= 0)
+						tr.xfRise = 0;
 				}
 				if (geneMix[t] > 0.f) {  // (moteurs)
 					float gl, gr;
@@ -3369,6 +3818,7 @@ struct Engine {
 						beginJump(t);
 						tr.ov = false;
 					}
+					hardIn(t);
 				}
 			}
 			if (!wear[t].rests(grain[t][GN_WEAR])) {  // (moteurs) WEAR (0: nothing)
@@ -3378,7 +3828,10 @@ struct Engine {
 			if (deformed(t))  // (lot 0812H, modules) Grain's CRUSH RING COMB WOW (all 0: nothing)
 				deformRun(t, l, r);
 			// Filter, level, balance.
-			trackFilter(tr, l, r);  // (lot2012 filtres3) its MODEL or its filter
+			if (shaped[t])  // (29/12) its envelopes, its drive, its fold around it
+				shapeRun(t, l, r, false);
+			else
+				trackFilter(tr, l, r);  // (lot2012 filtres3) its MODEL or its filter
 			insertRun(t, l, r);  // (2026-11-13, ultime) none: nothing
 			if (tapped) {  // (lot1512 resample) RECOLTE T n (only when read: the path of before untouched)
 				tapL[t] = l;
@@ -3445,6 +3898,20 @@ struct Engine {
 		if (running)
 			sinceTick++;
 	}
+	/// (lot 29) VEL>VOL (core/VelVol.hpp), one for the machine: how far the force of a pad moves the
+	/// level of the slice, the one-shot or the KEYS note it plays. 0: every tap alike, as before.
+	float velVol = 0.f;
+	/// The head heard at gain `now` from its first sample, the one it leaves at its own to the end of
+	/// the crossfade: a soft tap over the loop starts soft, the loop comes back whole.
+	static void forced(Track& tr, float now, float& l, float& r) {
+		if (tr.xfLeft > 0 && tr.xfLeft == tr.xfLen)
+			tr.oldG = tr.heardG;
+		tr.heardG = now;
+		if (now != 1.f) {
+			l *= now;
+			r *= now;
+		}
+	}
 	/// (2026-11-13, ultime) TRANSPOSE of track `t`, semitones.
 	int transpose(int t) const { return std::max(-kTransposeMax, std::min(kTransposeMax, ki(pTranspose(t)))); }
 	/// (2026-11-13, ultime) PLAY one-shot: slice `k` of the take as recorded,
@@ -3454,11 +3921,11 @@ struct Engine {
 	// chromatically from the pads, as a sampler: the track plays one-shots of
 	// that slice (its loop rests meanwhile, in phase); -1 = none (as before).
 	int keysTrack = -1, keysSlice = 0;
-	void keysNote(int semis) {
+	void keysNote(int semis, float force = core::velvol::kPlain) {
 		if (keysTrack < 0)
 			return;
 		track[keysTrack].osSemis = semis;
-		shot(keysTrack, keysSlice);
+		shot(keysTrack, keysSlice, force);
 	}
 	void keysEnd() {
 		if (keysTrack >= 0) {
@@ -3469,6 +3936,7 @@ struct Engine {
 				tr.xfStep = shotStep(keysTrack);
 				tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
 				tr.xfLeft = tr.xfLen;
+				tr.xfRise = 0;
 			}
 			if (tr.playing)
 				tr.phase = phaseNow(keysTrack);
@@ -3477,10 +3945,11 @@ struct Engine {
 		}
 		keysTrack = -1;
 	}
-	void shot(int t, int k) {
+	void shot(int t, int k, float force = core::velvol::kPlain) {
 		Track& tr = track[t];
 		if (tr.take.empty() || tr.copying)
 			return;
+		tr.forceG = core::velvol::gain(velVol, force);
 		int a, b;
 		sliceSpan(t, k, a, b);
 		if (tr.os && tr.gain > 0.f) {
@@ -3489,6 +3958,7 @@ struct Engine {
 			tr.xfStep = shotStep(t);
 			tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
 			tr.xfLeft = tr.xfLen;
+			tr.xfRise = 0;
 		}
 		tr.os = true;
 		if (audible(t))
@@ -3496,6 +3966,12 @@ struct Engine {
 		tr.osBegin = a;
 		tr.osEnd = std::max(a + 1, b);
 		tr.osPos = rev(t) ? tr.osEnd - 1.0 : tr.osBegin;
+		tr.osHard = !rev(t) && attackAt(t, tr.osBegin, 1.0);
+		if (tr.osHard && tr.xfLeft > 0) {
+			tr.xfRise = std::max(4, static_cast<int>(0.0004f * sr));
+			tr.xfAlike = 0.f;
+		}
+		shapeStrike(t, force, tr.xfLeft <= 0, true);  // (29/12)
 	}
 	/// The slice a one-shot plays, -1 = none.
 	int shotSlice(int t) const {
@@ -3545,24 +4021,29 @@ struct Engine {
 		float l = 0.f, r = 0.f;
 		double st = shotStep(t);
 		if (tr.os) {
-			readTake(t, tr.osPos, l, r);
+			readTake(t, tr.osPos, l, r, st);
 			const double d = 0.0015 * tr.take.recRate;
-			// 1.5 ms at both edges of the slice (whichever way it is read).
-			double env = std::max(0.0, std::min({1.0, (tr.osPos - tr.osBegin) / d, (tr.osEnd - tr.osPos) / d}));
+			// 1.5 ms at both edges of the slice (whichever way it is read). (lot 29) 0.3 ms before an attack: it was cut 4 dB.
+			double env = std::max(0.0, std::min({1.0, (tr.osPos - tr.osBegin) / (tr.osHard ? 0.2 * d : d), (tr.osEnd - tr.osPos) / d}));
 			l *= static_cast<float>(env);
 			r *= static_cast<float>(env);
 			tr.osPos += st;
 			if (tr.osPos >= tr.osEnd || tr.osPos < tr.osBegin)
 				tr.os = false;
 		}
+		forced(tr, tr.forceG, l, r);  // (lot 29) VEL>VOL
 		if (tr.xfLeft > 0) {
 			float ol, orr;
 			readOld(t, ol, orr);
+			ol *= tr.oldG;
+			orr *= tr.oldG;
 			float g = static_cast<float>(tr.xfLeft) / tr.xfLen;
-			l = l * (1.f - g) + ol * g;
-			r = r * (1.f - g) + orr * g;
+			const float in = tr.xfRise > 0 ? std::min(1.f, static_cast<float>(tr.xfLen - tr.xfLeft) / static_cast<float>(tr.xfRise)) : 1.f - g;
+			l = l * in + ol * g;
+			r = r * in + orr * g;
 			tr.xfPos += tr.xfStep;
-			tr.xfLeft--;
+			if (--tr.xfLeft <= 0)
+				tr.xfRise = 0;
 		}
 		if (!wear[t].rests(grain[t][GN_WEAR])) {  // WEAR, as the loops: what plays of the take wears it
 			const double all = std::max(1.0, static_cast<double>(tr.take.frames)), in = tr.osPos / all;
@@ -3570,7 +4051,10 @@ struct Engine {
 		}
 		if (deformed(t))  // CRUSH RING COMB WOW, as the loops
 			deformRun(t, l, r);
-		trackFilter(tr, l, r);  // (lot2012 filtres3) its MODEL or its filter
+		if (shaped[t])  // (29/12) as the loops
+			shapeRun(t, l, r, false);
+		else
+			trackFilter(tr, l, r);  // (lot2012 filtres3) its MODEL or its filter
 		insertRun(t, l, r);
 		if ((tapWant >> t) & 1u) {  // (lot1512 resample) RECOLTE T n
 			tapL[t] = l;
@@ -3643,7 +4127,12 @@ struct Engine {
 		}
 		if (deformed(t))
 			deformRun(t, l, r);
-		if (tr.fModel != 0 || tr.own.needPlus())
+		if (shaped[t]) {  // (29/12) as the loops
+			if (shapeHears(t))
+				shapeThru(t);
+			shapeRun(t, l, r, true);
+		}
+		else if (tr.fModel != 0 || tr.own.needPlus())
 			modelRun(tr, l, r, true);  // (lot2012 filtres3) its MODEL
 		else {
 			l = tr.filter.runThru(0, l);
@@ -3848,11 +4337,18 @@ struct Engine {
 		anaWorking = tr.take.gen;
 		if (tr.take.empty()) {
 			std::fill(peak[anaTrack], peak[anaTrack] + kOverview, 0.f);
+#ifdef PUSHRACK_APP
+			std::fill(fine[anaTrack], fine[anaTrack] + kFine, uint8_t(0));
+#endif
 			anaGen[anaTrack] = tr.take.gen;
 			return;
 		}
 		if (anaPos == 0)
 			std::fill(anaAcc, anaAcc + kOverview, 0.f);
+#ifdef PUSHRACK_APP
+		if (anaPos == 0)
+			std::fill(fineAcc, fineAcc + kFine, uint8_t(0));
+#endif
 		const int16_t* b = buffer[tr.buf].data();
 		int end = std::min(tr.take.frames, anaPos + 64);
 		for (int i = anaPos; i < end; i++) {
@@ -3860,10 +4356,17 @@ struct Engine {
 			float v = std::max(std::abs(static_cast<int>(b[a])), std::abs(static_cast<int>(b[a + 1]))) / 32767.f;
 			int bin = static_cast<int>(static_cast<int64_t>(i) * kOverview / tr.take.frames);
 			anaAcc[bin] = std::max(anaAcc[bin], v);
+#ifdef PUSHRACK_APP
+			uint8_t& f = fineAcc[static_cast<int64_t>(i) * kFine / tr.take.frames];
+			f = std::max(f, static_cast<uint8_t>(std::min(255.f, v * 255.f)));
+#endif
 		}
 		anaPos = end;
 		if (anaPos >= tr.take.frames) {
 			std::copy(anaAcc, anaAcc + kOverview, peak[anaTrack]);
+#ifdef PUSHRACK_APP
+			std::copy(fineAcc, fineAcc + kFine, fine[anaTrack]);
+#endif
 			anaGen[anaTrack] = tr.take.gen;
 			anaPos = 0;
 		}
@@ -3991,6 +4494,7 @@ struct Engine {
 			tr.xfStep = tr.lastStep;
 			tr.xfLen = std::max(1, static_cast<int>(kv(pG(G_XFADE)) * 0.001f * sr));
 			tr.xfLeft = tr.xfLen;
+			tr.xfRise = 0;
 		}
 		return true;
 	}

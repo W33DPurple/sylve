@@ -27,7 +27,7 @@
 	{"MBASE 11 (hard, short kick: tribe, hardtek)", "PERCUSSION", {"TUNE", "DECAY", "DRIVE", "PITCH EG", "P.DECAY", "PULSE", "NOISE", "", "", ""}, \
 	 {0.5f, 0.25f, 0.3f, 0.6f, 0.4f, 0.5f, 0.2f, 0.5f, 0.5f, 0.5f}, 0u, 1.f},                                                          \
 	FORET_PCX("SDS-V TICK (Simmons: tone and noise; press = noise)", "NOISE", "BEND", "CLICK", 0.4f, 0.5f),                       \
-	FORET_PCX("SYNCUSSION (Pearl: sweep, LFO; press = the LFO)", "MOD", "SWEEP", "RATE", 0.f, 0.3f),                              \
+	FORET_PCX("SYNCUSSION (Pearl: MOD = its LFO, at RATE; press = MOD)", "MOD", "SWEEP", "RATE", 0.f, 0.3f),                              \
 	FORET_PC("BLIP (a tiny tone; press = sine .. square)", "TONE", "JUMP", 0.f, 0.5f),                                            \
 	FORET_PC("ZAP (a laser chirp; press = FM)", "FM", "SPEED", 0.f, 0.5f),
 

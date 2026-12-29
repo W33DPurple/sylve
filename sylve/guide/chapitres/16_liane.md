@@ -14,7 +14,7 @@
 | ----------------- | --------------------------------------------------------------------------------------------- |
 | SOURCE 1/2        | Wave, Sub 1, Sub 2, Intrval, SubMix, Glide, Transp                                           |
 | SOURCE 2/2 CUIVRE | Cuivre, Level, Brill, Swell, Attack, Detune, Chorus, Chord (5TH, TRIAD, 7TH, SUS4)            |
-| FILTRE / AMPLI    | Cutoff, Reso, Env Amt, attaque et chute, 6 Model / Attack, Decay, Drive, Type, Master           |
+| FILTRE / AMPLI    | Cutoff, Reso, Env Amt, attaque et chute, 6 Model / Attack, Decay, Drive, Type, Master, **Sustain** (6), **Vel>Vol** (7), **Trim** (8) |
 | AMP 2/2           | L'enveloppe du filtre (F.Atk, FDecay, Env Amt) et l'attaque du CUIVRE                          |
 | FX 1/4            | La voix OWN seule : 1-4 = ses Send A-D ; 5-8 = la dose de la liane choisie dans chacun        |
 | FX 2/4, 3/4       | INSERT, INSERT 2 (verrous sur l'encodeur 2 et 4-8 ; LIVE, MOD, CV OUT les prennent : `INS_…`) |
@@ -22,12 +22,16 @@
 | MOD (3 pages)     | Energy, Nrg>Den, Nrg>Cha ; CV IN ; CV OUT                                                     |
 | PAS 1/3           | Div, Shift, Length, Density, Octave, Mode (SCALE / SUB / FIX / MUSE : les 8 pas deviennent les 8 curseurs d'un registre qui compose), Gate, vélocité                 |
 | PAS 2/3, 3/3      | Target, Lane, Bits, Mute, Pulses, Rotate, L.Rate, AutoStor ; Next, Bars, **Link**, Target du GEN (enc. 7), LIBERTÉ (enc. 8)      |
-| MACHINE           | Rate (1/4 … 1/16T), Reset, Chaos, Transp                                                      |
+| MACHINE           | Master, Rate (1/4 … 1/16T), Reset, Chaos, Transp, **Accent** (6), **Phrase** (7) |
 | +LIANES           | 1-4 Div des lianes ; 5-8 leur Density                                                         |
 
 **Pulses** (PAS 2/3, encodeur 5) répartit les coups de la liane en Euclide sur sa longueur ; **Rotate** (6) fait tourner les pas ; **L.Rate** (7) met la liane sur son propre pouls (MACH = celui de la machine). **Model** (FILTRE, encodeur 6) : SUBH = l'échelle d'avant, puis les 19 modèles communs, même coupure et même Reso.
 
-**Link** (25/12, PAS 3/3, encodeur 3) : ce que la liane choisie fait de la précédente. FREE = seule, comme avant ; WITH = ne frappe qu'avec elle ; GAPS = seulement dans ses trous ; BAR 1/2, 2/2, 4/4 = une mesure sur deux, l'autre, la quatrième (question, réponse) ; TUNE = prend sa note ; MIRROR = sa note à l'envers autour de la tonique ; ADD = sa note ajoutée à la sienne ; PASS (26/12) = la note que l'autre tenait juste avant : de liane en liane, la note descend, chacune à son pas. **GEN Target** (encodeur 7) : LINES (rythmes, notes et liens ; ni la voix ni son filtre), SOUND (la voix de LIANE et son filtre), ALL. GEN laisse les lianes coupées coupées, sauf si les quatre le sont.
+**Phrase** (28/12, MACHINE, encodeur 7) : huit pas reviennent vite. Sur 2, 4 ou 8 BARS, les lianes **répondent** à la fin de la phrase : la fin de la ligne part ailleurs dans la gamme et ramène au début, un coup entre ou s'en va ; avant le milieu, une note change. La réponse appartient à la ligne : la même à chaque tour, une autre dès qu'on y écrit. OFF = les huit pas tels qu'écrits, comme avant. **Accent** (encodeur 6) : les coups sur le temps passent devant, ceux d'entre-deux reculent, sur OWN et sur les machines que les lianes jouent ; un verrou VEL sur un pas l'emporte. GEN règle les deux.
+
+**La voix OWN** : **Sustain** (AMPLI, encodeur 6) est le niveau où la note et son filtre retombent tant que le pas est tenu, à l'allure de Decay et de FDecay ; 100 % = tenue à plat, comme avant. **Vel>Vol** (encodeur 7) = ce que fait la force d'un coup : plus doux et plus sombre, plus fort et plus clair ; 0 % = un peu de niveau seulement, comme avant. Une LIANE neuve commence à 45 %. **Trim** (encodeur 8) est le niveau du son lui-même, en dB : un GEN du son le règle, pour que le nouveau arrive aussi fort que le précédent. Deux notes ne sont jamais tout à fait pareilles.
+
+**Link** (25/12, PAS 3/3, encodeur 3) : ce que la liane choisie fait de la précédente. FREE = seule, comme avant ; WITH = ne frappe qu'avec elle ; GAPS = seulement dans ses trous ; BAR 1/2, 2/2, 4/4 = une mesure sur deux, l'autre, la quatrième (question, réponse) ; TUNE = prend sa note ; MIRROR = sa note à l'envers autour de la tonique ; ADD = sa note ajoutée à la sienne ; PASS (26/12) = la note que l'autre tenait juste avant : de liane en liane, la note descend, chacune à son pas. **GEN Target** (encodeur 7) : LINES (rythmes, notes et liens ; ni la voix ni son filtre), SOUND (la voix de LIANE et son filtre), ALL. (28/12) Le tout premier GEN d'une LIANE vide dont on n'a pas touché la voix tire aussi un son. Quatre GEN de suite ne donnent jamais le même rythme. GEN laisse les lianes coupées coupées, sauf si les quatre le sont.
 
 Add Effect = INSERT ou FX 1/4. La banque garde verrous et insert. 16 niveaux d'Undo.
 

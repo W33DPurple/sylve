@@ -21,9 +21,17 @@ struct AppLink {
 		W_TRACK = 32,  // the track `trackTo` chosen
 		W_PASTE = 64,  // `edit` in the place of the steps: a whole sequence, moved into the machine's range
 		W_BEAT = 128,  // `beat` in the place of its kick, snare, closed and open hats, one entry of its Undo
+		W_HUSH = 256,  // PANIC of this machine alone (Instrument::onHush)
+		W_LATCH = 512, // its LATCH off
+		W_SEQON = 2048,// its steps play again (Instrument::appSeqOn)
+		W_SEQOFF = 4096,// they rest, the clock goes on (Instrument::appSeqRest)
+		W_SCENE = 1024,// (arrangement) the scene `sceneTo`: a copy of `sceneFrom`, or (-1) its sound and no note; then there, if `sceneGo`
 	};
 	std::atomic<uint32_t> want{0};
-	std::atomic<int> go{0}, goTo{-1}, trackTo{0}, listFrom{0};
+	std::atomic<int> go{0}, goTo{-1}, trackTo{0}, listFrom{0}, sceneFrom{-1}, sceneTo{-1};
+	std::atomic<bool> sceneGo{false};
+	std::atomic<int64_t> landsAt{-1};  // the tick of Core where the scene that waits comes in, -1: none waits
+	std::atomic<bool> seqOff{false};  // its steps do not play with the clock: SEQ off, or stopped (Instrument::appSeqOff)
 	void ask(uint32_t w) { want.fetch_or(w, std::memory_order_release); }
 
 	std::atomic<bool> busy{false};
@@ -61,6 +69,7 @@ struct AppLink {
 	Pile pile[kPiles][12];
 	int tracks = 1, track = 0;
 	char trackName[20] = {};
+	bool latch = false;     // LATCH (HOLD, FREEZE) is on: what is played stays; answered with W_SOUND
 	int count = 0, current = -1;
 	char what[12] = {};     // "SOUND", "KIT"...
 	char name[40] = {};     // "A3 DEEP ACID"

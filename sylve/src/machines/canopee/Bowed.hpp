@@ -45,6 +45,7 @@
 // reached from a little under (ACCENT) (est.).
 // Nothing is allocated after construction; every state is guarded (a NaN or
 // a runaway string is silenced, never heard).
+#include "AddedEnv.hpp"
 #include "Rubbed.hpp"  // (2026-12-25) GLASS SAW WATERPH DAXO INTONA, after the four bodies
 #include "Waveguide.hpp"
 
@@ -168,6 +169,7 @@ struct Engine {
 	Biquad rubBody[2][3];
 	int rubMade = -1;
 	Keys<kVoices> keys;
+	ownpoly::AddedEnv<kVoices> own;  // (29/12) Sustain, reached in the time of RING: a gain a voice
 	Body body[2];
 	DcBlock dc[2];
 	Noise noise;
@@ -240,6 +242,7 @@ struct Engine {
 			return;
 		}
 		bool fresh = art == ART_FRESH || !vo.active;
+		own.start(i, !fresh, pizz() ? 0 : static_cast<int>(2.f * (0.004f + 0.6f * v[P_ATTACK] * v[P_ATTACK]) * sr));  // (29/12) once the bow has taken
 		if (fresh || pizz()) {
 			for (String& s : vo.s)
 				s.clear();
@@ -396,6 +399,7 @@ struct Engine {
 			return;
 		}
 		const bool fresh = art == ART_FRESH || !vo.active || pizz();
+		own.start(i, !fresh, pizz() ? 0 : static_cast<int>(2.f * (0.004f + 0.6f * v[P_ATTACK] * v[P_ATTACK]) * sr));  // (29/12)
 		if (fresh) {
 			x.clear();
 			vo.pitch.set(kind == rub::DAXO && !pizz() ? note - 1.2f * v[P_ACCENT] * vo.vel : note);  // the tongue takes: it climbs into its note
@@ -550,8 +554,9 @@ struct Engine {
 				vo.active = false;
 				continue;
 			}
-			sum[0] += vl;
-			sum[1] += vr;
+			const float held = own.on ? own.next(i) : 1.f;  // (29/12) the added Sustain
+			sum[0] += held * vl;
+			sum[1] += held * vr;
 			vo.level += 0.01f * (std::fabs(vl) + std::fabs(vr) - vo.level);
 			if ((!vo.gate || pz) && vo.env < 1e-3f && vo.level < 3e-5f) {
 				if (++vo.quiet > static_cast<int>(0.05f * sr)) {
@@ -679,8 +684,9 @@ struct Engine {
 				vo.active = false;
 				continue;
 			}
-			sumL += vl;
-			sumR += vr;
+			const float held = own.on ? own.next(static_cast<int>(&vo - voice)) : 1.f;  // (29/12) the added Sustain
+			sumL += held * vl;
+			sumR += held * vr;
 			// Silence: no bow, nothing heard for 50 ms.
 			float a = std::fabs(vl) + std::fabs(vr);
 			vo.level += 0.01f * (a - vo.level);

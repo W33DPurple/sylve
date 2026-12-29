@@ -214,6 +214,7 @@ struct Engine {
 		sr = rate > 1000.f ? rate : 48000.f;
 		slowCount = 0;
 		chorus.setSampleRate(sr);
+		chorus.rests = true;  // (lot 26) no hiss under a silence
 		brass.setSampleRate(sr);
 		fadeC = 1.f / (0.004f * sr);
 	}
@@ -226,11 +227,11 @@ struct Engine {
 			case M_LINEAR: vo.li.reset(); break;
 			case M_HOUSE: vo.ho.reset(); break;
 			case M_HYBRID: vo.hy.reset(); break;
-			case M_MEMORY: vo.me.reset(); break;
+			case M_MEMORY: vo.me.reset(), vo.me.free(rng.uni(), rng.uni(), rng.uni()); break;
 			case M_WAVESEQ: vo.ws.reset(); break;
-			case M_TRIDENT: vo.tr.reset(); break;
+			case M_TRIDENT: vo.tr.reset(), vo.tr.free(rng.uni(), rng.uni(), rng.uni()); break;
 			case M_OMNI: vo.om.reset(); break;
-			case M_GRUNGE: vo.gu.reset(); break;
+			case M_GRUNGE: vo.gu.reset(), vo.gu.free(rng.uni(), rng.uni(), rng.uni()); break;
 			default: vo.pa.reset(); break;
 		}
 		vo.filter.reset();
@@ -291,6 +292,8 @@ struct Engine {
 		float cut = v[P_CUTOFF] + stripCut;
 		if (vmOn)
 			cut += vm.offset(i, P_CUTOFF);
+		if (model == M_HOUSE || model == M_LINEAR)  // (lot 26) the hand on the filter, by Vel; none at velocity 100
+			cut += 0.3f * clamp01(v[P_VEL]) * (vo.vel - 0.787f);
 		const float oct = 9.4f * clamp01(cut) + 6.f * v[P_ENVAMT] * vo.fenv.v * (0.5f + 0.5f * vo.vel) + v[P_KEYTRK] * static_cast<float>(vo.key - 60) / 12.f + 2.f * pr;
 		vo.gTo = racine::basse::warp(clampf(30.f * exp2(oct), 16.f, 21000.f), sr);
 		vo.kTo = 3.9f * clamp01(v[P_RESO] + (vm.noteMask ? vm.offset(i, P_RESO) : 0.f));

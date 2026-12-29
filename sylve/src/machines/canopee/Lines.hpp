@@ -654,7 +654,7 @@ inline theory::Chord fitVoices(const theory::Chord& c, int voices) {
 /// first figure at 0, more colours and figures towards 1. `voices` > 0: the fewest
 /// voices of the engines that play it (fitVoices).
 inline void genChords(const theory::Scale& sc, int root, int style, uint32_t seed, float amount, Seq::Step* out, int& length, int& rate, bool jazz = false,
-                      int voices = 0, int sub = -2) {
+                      int voices = 0, int sub = -2, int least = Seq::kSavedSteps) {
 	const GenStyleDef& d = genStyle(style);
 	const StylePool& P = stylePool(style);
 	LineDice dice(seed);
@@ -674,7 +674,8 @@ inline void genChords(const theory::Scale& sc, int root, int style, uint32_t see
 	const PoolProg pr = poolProg(P.prog, progAt);
 	const int dur = pr.dur > 0 && pr.dur <= 32 ? pr.dur : d.chordSteps;
 	const int span = pr.n * dur;
-	length = span < Seq::kSavedSteps ? Seq::kSavedSteps : (span > Seq::kSteps ? Seq::kSteps : span);
+	least = least < Seq::kSavedSteps ? Seq::kSavedSteps : (least > Seq::kSteps ? Seq::kSteps : least);  // (lot 26)
+	length = span < least ? least : (span > Seq::kSteps ? Seq::kSteps : span);
 	const int chords = length / dur;
 	const int nFig = sg ? static_cast<int>(std::strlen(sg->hits)) : poolCount(P.hits);
 	int figMain = 0, figAlt = 1;

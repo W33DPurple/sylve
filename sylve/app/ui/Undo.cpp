@@ -76,6 +76,10 @@ void quiet(int64_t id) {  // what a machine keeps while the window changes it is
 }  // namespace
 
 void undoLook() {
+	if (const int w = appcore::undoWanted()) {  // the button of a page
+		appcore::undoWanted() = 0;
+		return undoLast(w == 2);
+	}
 	const double now = system::getTime();
 	if (const int n = APP->history->actionIndex - index_; n || top() != top_) {
 		index_ += n, top_ = top();
@@ -138,6 +142,7 @@ void undoLook() {
 }
 
 void undoLast(bool redo) {
+	if (appcore::undoHere() && appcore::undoHere()(redo)) return;
 	H().refresh();
 	undoLook();
 	Steps &from = redo ? undone : done, &to = redo ? done : undone;

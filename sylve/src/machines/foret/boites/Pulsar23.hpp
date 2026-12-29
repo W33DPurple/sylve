@@ -32,6 +32,8 @@
 		e[0] = 1.f;
 		e[1] = kind == P23_BD || kind == P23_BASS ? 1.f : 0.f;
 		s[4] = 0.f;
+		if (kind == P23_BASS)  // (lot 25) its feedback starts from rest: struck again, the last cycle threw it 5 V the wrong way
+			s[2] = s[3] = 0.f;
 		ph[0] = 0.f;
 		hits = kind == P23_CLAP ? static_cast<int>(4.99f * p[3]) : 0;
 		next = static_cast<int>(0.011f * sr);

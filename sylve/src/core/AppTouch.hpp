@@ -18,6 +18,7 @@ struct Touched {
 	static constexpr uint32_t kSize = 64;
 	void post(const Touch& t) {
 		if (!lock()) return;
+		last_ = t, count_++;
 		bool there = false;  // turned again before it was read: its first `was` stands
 		for (uint32_t k = r_; k != w_ && !there; k++) there = q_[k % kSize].module == t.module && q_[k % kSize].key == t.key && q_[k % kSize].how == t.how;
 		if (!there && w_ - r_ < kSize) q_[w_++ % kSize] = t, any_.store(true, std::memory_order_relaxed);
@@ -28,6 +29,15 @@ struct Touched {
 		const bool got = r_ != w_;
 		if (got) t = q_[r_++ % kSize];
 		else any_.store(false, std::memory_order_relaxed);
+		busy_.clear(std::memory_order_release);
+		return got;
+	}
+	/// The last setting a hand turned, for a window that waits for one (KNOBS: LEARN): `seen` = how many it knew of. False: none since.
+	bool since(uint32_t& seen, Touch& t) {
+		if (!lock()) return false;
+		const bool got = seen != count_;
+		seen = count_;
+		if (got) t = last_;
 		busy_.clear(std::memory_order_release);
 		return got;
 	}
@@ -45,6 +55,7 @@ private:
 	std::atomic_flag busy_ = ATOMIC_FLAG_INIT;
 	std::atomic<bool> any_{false};
 	Touch q_[kSize];
-	uint32_t w_ = 0, r_ = 0;
+	uint32_t w_ = 0, r_ = 0, count_ = 0;
+	Touch last_;
 };
 }  // namespace appcore

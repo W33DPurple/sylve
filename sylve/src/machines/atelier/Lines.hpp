@@ -8,6 +8,7 @@
 // then the last note of the line leads back to its start.
 // FREE has no table: each step by its die, a walk of steps and leaps.
 // Pure C++17, nothing allocated; needs Atelier.hpp (Dice, AStyle).
+#include "../../core/GenFresh.hpp"
 #include "../../core/Liberty.hpp"
 #include "../../core/Meter.hpp"
 #include "../../core/MeterGen.hpp"
@@ -157,6 +158,15 @@ inline char at(const char* grid, int meter, int j, int* q16) {
 	return q < 0 ? '.' : grid[q];
 }
 
+/// (1.6) The steps of a line GEN writes in an empty pattern of `len` steps (draw law 2): two bars, four in
+/// the slow styles, instead of one that looped; a length chosen (`byHand`: the last one) stays.
+inline int freshLen(int len, int byHand, int st) {
+	const int bar = core::metergen::barLength(16, kSeqSteps);
+	if (len == byHand || len != bar)
+		return len;
+	const bool slow = st == AS_CHILL || core::genfresh::slowStyle(kStyleNames[st < 0 || st >= kStyles ? 0 : st]);
+	return bar * std::max(1, std::min(slow ? 4 : 2, kSeqSteps / bar));
+}
 /// A line of style `st` written in `line` (its length is set): GEN of notes of ATELIER and of LISIERE.
 template <class Scale>
 inline void write(Pattern& line, int st, int base, Dice& d, core::Liberty& freedom, const Scale& scale, int root) {

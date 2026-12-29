@@ -2,6 +2,8 @@
 neuve
 accueil 0
 bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 attendre 400
 clic "FORÊT"
 attendre 400
@@ -26,7 +28,7 @@ clic "Put back what I had"
 mesures 2
 aide dit
 # but the STYLE of GEN and its marks, three words: they stay on the example's, as after the machine's own Undo
-attendu pareil Foret vide sauf /data/foret_mot_97_(3)
+attendu pareil Foret vide sauf /data/foret_mot_97_(3) /data/foret_mot_12_(1) /data/foret_mot_12_(4) /data/foret_mot_122_(1)
 clic "The whole guide"
 clic "FR"
 attendre 300
@@ -50,7 +52,7 @@ clic "Put back what I had"
 mesures 2
 aide dit
 # but one word, the mark of a GEN
-attendu pareil Foret sien sauf /data/foret_mot_118_(1)
+attendu pareil Foret sien sauf /data/foret_mot_118_(1) /data/foret_mot_12_(1) /data/foret_mot_12_(4) /data/foret_mot_122_(1)
 touche echap
 attendre 200
 attendu vu pas The whole guide

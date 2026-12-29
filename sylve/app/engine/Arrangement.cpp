@@ -55,8 +55,13 @@ struct Arrangement::Rack : arr::Port {
 			case arr::MACRO: return core ? appcore::macroNow(core, int(l.id)) : arr::kNone;
 			case arr::PATTERN: { const Instrument* i = inst(l); return i ? pattern(i) : arr::kNone; }
 			case arr::CONTROL: { const float v = settingRead(inst(l), l.how, l.key); return v >= 0.f ? v : arr::kNone; }
+			case arr::MUTE: return l.machine < 0 ? arr::kNone : muted(p->machines[l.machine]);
 			default: return param(core, knob(l));
 		}
+	}
+	float muted(const Machine& m) const {
+		const float own = param(core, m.mute);
+		return m.whole < 0 || m.whole == m.mute ? own : std::max(own, param(core, m.whole));
 	}
 	void set(const PlayLane& l, float v) override {
 		if (l.kind == arr::CONTROL) return settingWrite(inst(l), l.how, l.key, v);
@@ -65,6 +70,8 @@ struct Arrangement::Rack : arr::Port {
 		if (l.kind == arr::MACRO) return void(appcore::arrange(core, appcore::ARR_MACRO, int(l.id), v));
 		const int k = knob(l);
 		if (k >= 0) core->params[k].setValue(math::clamp(v, 0.f, 1.f));
+		if (l.kind == arr::MUTE && l.machine >= 0 && v < 0.5f)  // heard again: its channel too (Shell.cpp, turnMute)
+			if (const int w = p->machines[l.machine].whole; w >= 0 && w != k && core->params[w].getValue() > 0.5f) core->params[w].setValue(0.f);
 	}
 	void askPattern(const PlayLane& l, float v, bool onBar) override {
 		Instrument* i = inst(l);
@@ -181,7 +188,7 @@ void Arrangement::look(Rack& r) {
 	for (Machine& m : plan_->machines) {
 		if (r.there(m.id) == m.m) {
 			if (m.inst) said(last[0], r.pattern(m.inst), arr::PATTERN, m.id);
-			if (m.mute >= 0) said(last[1], r.param(r.core, m.mute), arr::MUTE, m.id);
+			if (m.mute >= 0) said(last[1], r.muted(m), arr::MUTE, m.id);
 			if (m.solo >= 0) said(last[2], r.param(r.core, m.solo), arr::SOLO, m.id);
 			if (m.level >= 0) said(last[3], r.param(r.core, m.level), arr::LEVEL, m.id);
 		}
@@ -553,9 +560,18 @@ static json_t* songJson(const arr::Song& s, int32_t len) {
 		if (!l.ev.empty()) {
 			json_t* o = json_pack("{s:s,s:I,s:s,s:s}", "kind", kKeys[l.kind], "id", (json_int_t) l.id, "name", l.name.c_str(), "ev", arr::toText(l.ev).c_str());
 			if (l.kind == arr::CONTROL) json_object_set_new(o, "key", json_integer(l.key)), json_object_set_new(o, "how", json_integer(l.how)), json_object_set_new(o, "what", json_string(l.what.c_str()));
+			json_t* cuts = json_array();
+			for (const arr::Ev& e : l.ev) if (e.bend == arr::kCut) json_array_append_new(cuts, json_integer(e.t));
+			if (json_array_size(cuts)) json_object_set_new(o, "cuts", cuts);
+			else json_decref(cuts);
 			json_array_append_new(a, o);
 		}
 	json_object_set_new(j, "lanes", a);
+	if (!s.parts.empty()) {
+		json_t* p = json_array();
+		for (const arr::Part& q : s.parts) json_array_append_new(p, json_pack("[i,s]", int(q.t), q.name.c_str()));
+		json_object_set_new(j, "parts", p);
+	}
 	if (!s.audio.empty()) json_object_set_new(j, "audio", audioJson(s.audio));
 	return j;
 }
@@ -580,12 +596,23 @@ static arr::Song songFrom(json_t* j) {
 				}
 				arr::Lane& q = s.lane(like);
 				q.ev = arr::fromText(json_string_value(json_object_get(l, "ev")));
+				if (n == arr::SCENE || n == arr::PATTERN) {
+					size_t c;
+					json_t* at;
+					json_array_foreach(json_object_get(l, "cuts"), c, at)
+						for (arr::Ev& e : q.ev) if (json_integer_value(at) == e.t && e.v >= 0.f) e.bend = arr::kCut;
+				}
 				q.tidy();
 			}
 	}
 	json_t* lo = json_object_get(j, "loop");
 	const json_int_t a = json_integer_value(json_array_get(lo, 0)), b = json_integer_value(json_array_get(lo, 1));
 	if (a >= 0 && b > a && b <= 100000000) s.loopA = int32_t(a), s.loopB = int32_t(b), s.loop = json_is_true(json_array_get(lo, 2));
+	json_array_foreach(json_object_get(j, "parts"), i, l) {
+		const json_int_t t = json_integer_value(json_array_get(l, 0));
+		const char* name = json_string_value(json_array_get(l, 1));
+		if (name && t >= 0 && t < 100000000 && s.parts.size() < 200) s.part(int32_t(t), std::string(name).substr(0, 40));
+	}
 	audioFrom(json_object_get(j, "audio"), s);
 	s.tidy();
 	return s;
@@ -617,6 +644,8 @@ void Arrangement::load(json_t* rootJ) {
 }  // namespace appeng
 
 namespace host {
-void arrangementSave(json_t* rootJ) { appeng::Arrangement::get().save(rootJ); }
-void arrangementLoad(json_t* rootJ) { appeng::Arrangement::get().load(rootJ); }
+void orderSave(json_t* rootJ);  // the machines as they were carried in the list (host/Host.cpp)
+void orderLoad(json_t* rootJ);
+void arrangementSave(json_t* rootJ) { appeng::Arrangement::get().save(rootJ), orderSave(rootJ); }
+void arrangementLoad(json_t* rootJ) { appeng::Arrangement::get().load(rootJ), orderLoad(rootJ); }
 }  // namespace host

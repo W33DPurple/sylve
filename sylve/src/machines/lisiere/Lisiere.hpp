@@ -21,6 +21,7 @@
 // (SEND) and go back (RETURN). Nothing on the audio thread waits for it: a
 // scene launched before its tables are there plays ANALOG until they are.
 #include "../atelier/Atelier.hpp"
+#include "../atelier/Lines.hpp"
 #include "../atelier/SoundBus.hpp"
 #include "../Machine.hpp"
 #include "Play.hpp"
@@ -423,6 +424,7 @@ struct Snap {
 	PlaySet play;  // the PLAY page, the arpeggiators, the chain
 	int scene = 0;
 	char what[20] = "";  // "cutoff", "GEN notes": what the entry takes back
+	uint32_t solo = 0;   // (29/12) "solo": the tracks that were alone
 };
 
 /// audio -> worker, worker -> audio.
@@ -433,6 +435,7 @@ struct Cmd {
 	uint32_t seed = 1, epoch = 0, stamp = 0;
 	uint16_t rev = 0;
 	float amount = 0.f;
+	uint8_t law = atelier::kDrawLaw1;  // (1.6) C_GEN: the law of the draw
 	Slot base;
 };
 enum ResKind : uint8_t { R_GEN, R_MUTATE, R_SENT };
@@ -440,6 +443,8 @@ struct Result {
 	uint8_t kind = R_GEN, track = 0, scene = 0;
 	uint32_t epoch = 0, stamp = 0;
 	uint16_t rev = 0;
+	int16_t place = core::kSendOpen;  // (1.7) R_SENT: the track asked for, or the first empty one
+	uint32_t ticket = 0;
 	Slot slot;
 };
 
@@ -481,6 +486,7 @@ struct Lisiere {
 	SpscQueue<Cmd, 16> cmds;
 	SpscQueue<Result, 16> results;
 	uint32_t sentSeen = atelier::SoundBus::get().now(atelier::SoundBus::TO_LISIERE);
+	std::atomic<int64_t> sendId{-1};  // (1.7) its module's: what ATELIER sends to another LISIERE is not for it
 	std::unique_ptr<atelier::Atelier> maker;  // the worker's: GEN and MUTATE
 	std::atomic<uint32_t> cmdN{0}, cmdDone{0};
 
@@ -517,6 +523,7 @@ struct Lisiere {
 	// --- Undo: the scene as it was, its four sounds and its notes ---------------------------------
 	void snap(Snap& s, int scene) const {
 		s.scene = scene;
+		s.solo = play.solo;
 		s.sc = scenes[scene];
 		play.save(s.play);
 		for (int t = 0; t < kTracks; t++)
@@ -551,7 +558,12 @@ struct Lisiere {
 		Edition e(edition);
 		Scene& sc = scenes[s.scene];
 		// The mutes are the hand's, with no entry of their own: only an entry of the whole scene brings them back.
-		const uint8_t mutes = sc.used && s.sc.used && !wholeScene(s.what) ? sc.mutes : s.sc.mutes;
+		const uint8_t mutes = sc.used && s.sc.used && !wholeScene(s.what) && !mixOf(s.what) ? sc.mutes : s.sc.mutes;
+		if (mixOf(s.what)) {  // (29/12) Sylve: a mute, a solo is an entry of its own
+			muteWait = 0;
+			play.solo = static_cast<uint8_t>(s.solo);
+			play.soloWait = 0;
+		}
 		for (int t = 0; t < kTracks; t++) {
 			tr[t].prepared = tr[t].prepared == s.scene ? -1 : tr[t].prepared;
 			if (s.scene == cur) {
@@ -570,11 +582,15 @@ struct Lisiere {
 		for (int t = 0; t < kTracks; t++)
 			refresh(t);
 	}
+	static bool mixOf(const char* what) { return !std::strcmp(what, "mute") || !std::strcmp(what, "solo"); }
 	static bool wholeScene(const char* what) { return !std::strcmp(what, "scene emptied") || !std::strcmp(what, "scene copied over"); }
 	/// What an entry of Undo gives back besides its scene: only what its gesture turned (a fader of
 	/// the rack may have moved PLAY since, with no entry).
-	enum Part { PART_PLAY = 1, PART_ARP = 2, PART_CHAIN = 4 };
+	enum Part { PART_PLAY = 1, PART_ARP = 2, PART_CHAIN = 4, PART_RECV = 8 };
+	static constexpr const char* kRecvWhat = "notes received";
 	static int partOf(const char* what) {
+		if (!std::strcmp(what, kRecvWhat))
+			return PART_RECV;
 		if (!std::strcmp(what, "ARP") || !std::strcmp(what, "the chord"))
 			return PART_ARP;
 		if (!std::strcmp(what, "the chain") || !std::strcmp(what, "scene emptied"))
@@ -598,6 +614,8 @@ struct Lisiere {
 		}
 		for (int i = 0; (parts & PART_CHAIN) && i < kScenes; i++)
 			play.chain.link[i] = s.chain[i];
+		if (parts & PART_RECV)
+			play.recv = s.recv;
 		if (parts & PART_PLAY)
 			std::memcpy(play.v, s.v, sizeof(play.v));
 	}
@@ -723,6 +741,10 @@ struct Lisiere {
 			ecoAll(e);
 		if (!bare)
 			play.onto(t, e);
+		// (1.6) The gain a sound of ATELIER brings: a sound of the same kind in the next scene (or the
+		// crossfader between two) kept the one before, up to 15 dB off. It glides, as the settings do.
+		const float gain = slot(t).s.trim;
+		k.on().a.trimWant = to ? gain * std::pow(to->s.trim / gain, xf.x) : gain;
 	}
 	/// Every track slides to what refresh() says (the crossfader let go).
 	void glideAll() {
@@ -944,6 +966,8 @@ struct Lisiere {
 			}
 			return nullptr;
 		}
+		if (key >= 0 && key < 128)
+			behindVel[t][key] = 0;  // heard now: behindIn() does not strike it again
 		tr[t].on().noteOn(key, vel);
 		play.lastKey[t] = key;
 		play.lastVel[t] = vel;
@@ -1384,12 +1408,69 @@ struct Lisiere {
 		std::snprintf(p.name, sizeof(p.name), "%s", s.name);
 		return p;
 	}
-	Slot genSlot(const Slot& base, int style, int family, uint32_t seed, float dose) {
+	/// (1.6) The gain of a drawn sound, heard on what its track plays, its effects with it: a bar of its
+	/// style, or two chords held. One note alone said nothing of a PAD's chords, 10 to 15 dB over the
+	/// three others in PSY and CHILL. Four at kTrackLufs make the level one machine lands on.
+	static constexpr float kTrackLufs = -24.f, kChordLufs = -25.f, kTrackCrest = 6.5f;
+	float playedGain(const Slot& s, uint32_t seed) {
+		maker->cur = s.s;
+		maker->cur.trim = 1.f;
+		auto r = maker->renderStart(60, 0.f, 0.f, 48000.f);
+		onde::Engine& e = *r->e;
+		e.kill();
+		const bool chords = s.family == onde::R_PAD || s.family == onde::R_STRINGS || s.family == onde::R_TEXTURE;
+		atelier::Pattern p;
+		p.len = 16;
+		if (!chords) {
+			atelier::Dice d(seed);
+			core::Liberty none(0.f, seed);
+			atelier::lines::write(p, s.style, s.family == onde::R_BASS ? 36 : 60, d, none, theory::mood(0), 0);
+		}
+		levelmatch::Matcher m;
+		m.setRate(48000.f);
+		m.start(chords ? kChordLufs : kTrackLufs, 1.f);
+		m.ceiling = kTrackCrest;
+		m.doneBlocks = levelmatch::Matcher::kBlocksMax;
+		constexpr int kStep = 6000;  // a sixteenth at 120
+		static constexpr int kShape[2][3] = {{48, 51, 55}, {53, 56, 60}};
+		int off = -1, note = 60;
+		for (int i = 0; i < 20 * kStep; i++) {
+			if (chords && i % (16 * kStep) == 0)
+				for (int k = 0; k < 3; k++) {
+					if (i)
+						e.noteOff(kShape[0][k]);
+					e.noteOn(kShape[i ? 1 : 0][k], 90);
+				}
+			else if (!chords && i % kStep == 0 && i < 16 * kStep && p.s[i / kStep].on()) {
+				const atelier::SeqStep& a = p.s[i / kStep];
+				if (off >= 0)
+					e.noteOff(note);
+				note = a.note[0];
+				e.noteOn(note, a.vel);
+				off = i + std::max(1, static_cast<int>(a.gate)) * kStep / 4;
+			}
+			if (off >= 0 && i >= off) {
+				e.noteOff(note);
+				off = -1;
+			}
+			if ((i & 4095) == 0)
+				r->fx->serviceUi();
+			float l, x;
+			e.process(nullptr, l, x);
+			const float dl = l, dr = x, w = onde::clamp01(e.v[onde::P_FXMIX]);
+			r->fx->process(l, x);
+			m.feed(dl + (l - dl) * w, dr + (x - dr) * w);
+		}
+		return m.blocks > 0 && std::isfinite(m.want) ? onde::clampf(m.want, 0.05f, 6.f) : s.s.trim;
+	}
+	Slot genSlot(const Slot& base, int style, int family, uint32_t seed, float dose, int law = atelier::kDrawLaw1) {
 		Slot s = base;
 		s.style = static_cast<uint8_t>(style < 0 || style >= atelier::kStyles ? 0 : style);
 		s.family = static_cast<uint8_t>(family < 0 || family >= atelier::kFamilies ? 0 : family);
 		s.seed = seed;
 		maker->draw(s.s, s.style, s.family, seed, 1.f + 1.2f * dose, dose);
+		if (law >= atelier::kDrawLaw2)
+			atelier::Atelier::force(s.s, s.family, atelier::GenSet());
 		// Four of them play at once: GEN keeps to what is light here (SEND and Browse bring any sound).
 		s.s.v[onde::P_VOICES] = std::min(s.s.v[onde::P_VOICES], 8.f);
 		for (int f = 0; f < 2; f++)
@@ -1402,6 +1483,8 @@ struct Lisiere {
 		// (mot5 son) Its own gain, from a render as ATELIER's GEN: it kept the one of the sound it
 		// replaces, whatever that was. A deck has no ear: no match to go on with.
 		maker->levelAsk(s.s, s.family, base.s, atelier::GenSet());
+		if (law >= atelier::kDrawLaw2 && !atelier::fams::own(s.family))
+			s.s.trim = playedGain(s, seed);
 		s.s.match = 0;
 		s.full = 1;
 		s.nameOfKind();
@@ -1418,9 +1501,11 @@ struct Lisiere {
 			maker->setSampleRate(48000.f);
 		}
 		atelier::Parcel in;
-		if (atelier::SoundBus::get().read(atelier::SoundBus::TO_LISIERE, sentSeen, in)) {
+		if (atelier::SoundBus::get().take(atelier::SoundBus::TO_LISIERE, sentSeen, sendId.load(), in)) {
 			Result r;
 			r.kind = R_SENT;
+			r.place = in.to.place;
+			r.ticket = in.ticket;
 			r.slot = slotOf(in);
 			results.push(r);
 		}
@@ -1436,7 +1521,7 @@ struct Lisiere {
 				atelier::SoundBus::get().post(atelier::SoundBus::TO_ATELIER, parcelOf(c.base));
 			else if (c.kind == C_GEN) {
 				r.kind = R_GEN;
-				r.slot = genSlot(c.base, c.style, c.family, c.seed, c.amount);
+				r.slot = genSlot(c.base, c.style, c.family, c.seed, c.amount, c.law);
 				results.push(r);
 			}
 			else {
@@ -1449,6 +1534,8 @@ struct Lisiere {
 				maker->mutate(c.amount, c.seed);
 				std::memcpy(r.slot.s.v, maker->cur.v, sizeof(r.slot.s.v));
 				r.slot.s.fx = maker->cur.fx;
+				r.slot.s.trim = maker->cur.trim;  // (1.6) as loud as it was; a deck has no ear to go on with
+				r.slot.s.match = 0;
 				r.slot.seed = c.seed;
 				results.push(r);
 			}

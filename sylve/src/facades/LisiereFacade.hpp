@@ -13,6 +13,12 @@
 #include "Editor.hpp"
 #include "Facade.hpp"
 #include "Look.hpp"
+#include "NoteWays.hpp"
+#include "PatternButton.hpp"
+#include "../core/AppSay.hpp"
+#include "../core/Bars.hpp"
+#include "StepCopy.hpp"
+#include "StepDrag.hpp"
 
 namespace {
 
@@ -67,6 +73,7 @@ void paintLisierePanel(NVGcontext* vg) {
 struct LShown {
 	Lisiere* m = nullptr;
 	bool full(int t) const { return m ? m->m_->slot(t).full != 0 : t < 3; }
+	int receiver() const { return m ? clamp(m->surface_->receiver(), 0, lisiere::kTracks - 1) : -1; }  // (souris) the notes of another machine play it
 	bool selected(int t) const { return (m ? m->surface_->track : 0) == t; }
 	void name(int t, char* out, size_t n) const {
 		static const char* const demo[4] = {"BASS Dub", "PAD Ambient", "PLUCK Techno", ""};
@@ -92,7 +99,7 @@ struct LShown {
 		char nm[17];
 		name(t, nm, sizeof(nm));
 		if (!strcasecmp(nm, out))  // a sound of GEN bears them already
-			std::snprintf(out, n, "%d steps", len(t));
+			std::snprintf(out, n, "%d steps = %s", len(t), core::barsWord(len(t), core::RATE_NORMAL, atelier::kRateTicks[clamp(m->m_->seq[t].rate, 0, atelier::kRates - 1)]).t);
 		if (fx)
 			std::snprintf(out + std::strlen(out), n - std::strlen(out), "  \xC2\xB7  %d FX", fx);
 	}
@@ -107,6 +114,7 @@ struct LShown {
 		vel = s.tie ? 0.3f : static_cast<float>(s.vel) / 127.f;
 		return s.on() || s.tie ? 1 : 0;
 	}
+	int prob(int t, int i) const { return m && m->m_->seq[t].now().s[i].on() ? m->m_->seq[t].now().s[i].prob : 100; }
 	float level(int t) const { return m ? std::sqrt(clamp(m->m_->tr[t].peak / 10.f, 0.f, 1.f)) : t < 3 ? 0.6f - 0.12f * static_cast<float>(t) : 0.f; }
 	bool muted(int t) const { return m && m->m_->muted(t); }
 	bool solo(int t) const { return m && ((m->m_->play.solo >> t) & 1u); }
@@ -115,8 +123,39 @@ struct LShown {
 	bool off(int t) const { return m && (m->m_->muted(t) || m->m_->play.shut(t)); }
 };
 
+/// (souris) Which track the notes of another machine play: the menu of the panel, and a click on
+/// their name in the well.
+inline void receiveMenu(Lisiere* m, ui::Menu* menu) {
+	auto choose = [m](int to) {
+		static int n = 0;
+		n = (n + 1) % 100000;
+		const int g = 3 * core::kEditGestureBase + n;  // each choice: an entry of Undo
+		core::EditorLink& link = m->surface_->editor;
+		const int t = clamp(m->surface_->track, 0, lisiere::kTracks - 1);
+		link.set(t * pushlisiere::kRefs + pushlisiere::R_RECV, static_cast<float>(to), g, t);
+		link.end(g);
+	};
+	LShown sh;
+	sh.m = m;
+	const int now = m->m_->play.recv;
+	for (int i = 0; i <= lisiere::kTracks; i++) {
+		char b[20] = "no sound";
+		if (i > 0 && sh.full(i - 1))
+			sh.name(i - 1, b, sizeof(b));
+		menu->addChild(createCheckMenuItem(i ? string::f("Track %d", i) : "The track shown", i ? b : "", [now, i]() { return now == i; }, [choose, i]() { choose(i); }));
+	}
+}
+
 /// The well: the four tracks and the eight scenes.
-struct LisiereDisplay : widget::OpaqueWidget {
+struct LisiereDisplay : widget::OpaqueWidget APP_SPOTS {
+#ifdef PUSHRACK_APP
+	bool spot(const char* word, math::Rect& out) override {
+		return same(word, "#notes in") && !giver.empty() && place(this, math::Rect(kNameX + 18.f, kLRow0 + kLRowH * static_cast<float>(sh.receiver()) + 18.f, kWaveX - kNameX - 26.f, 16.f), out);
+	}
+	bool says(const char* word, std::string& out) override { return same(word, "#notes in") && (out = giver.empty() ? "NOBODY" : string::f("%d %s", sh.receiver() + 1, giver.c_str()), true); }
+#endif
+	std::string giver;  // (souris) whose notes it plays now
+	double giverAt = 0.0;
 	static constexpr int kHist = 60;
 	static constexpr float kNameX = 14.f, kWaveX = 158.f, kWaveW = 96.f, kStepX = 266.f, kStepW = 278.f, kMeterX = 550.f;
 	Lisiere* module = nullptr;
@@ -136,7 +175,13 @@ struct LisiereDisplay : widget::OpaqueWidget {
 					hist[t][kHist - 1] = lv < 0.02f ? 0.f : lv;
 				}
 			}
+			if (now - giverAt > 0.25) {
+				giverAt = now;
+				giver = noteway::giver(module);
+			}
 			core::PaintSig g;
+			g.addText(giver.c_str());
+			g.addInt(sh.receiver());
 			char b[48];
 			for (int t = 0; t < lisiere::kTracks; t++) {
 				g.addBool(sh.full(t)), g.addBool(sh.selected(t)), g.addBool(sh.off(t));
@@ -144,15 +189,16 @@ struct LisiereDisplay : widget::OpaqueWidget {
 				g.addText(b);
 				sh.kind(t, b, sizeof(b));
 				g.addText(b);
-				g.addInt(sh.len(t)), g.addInt(sh.pos(t));
+				g.addInt(sh.len(t)), g.addInt(sh.pos(t)), g.addInt(module->m_->seq[t].rate);
 				for (int i = 0; i < sh.len(t); i++) {
 					float v;
-					g.addInt(sh.step(t, i, v));
+					g.addInt(sh.step(t, i, v) + 2 * sh.prob(t, i));
 					g.addFloat(v);
 				}
 				for (float x : hist[t])
 					g.addFloat(x);
 			}
+			g.addInt(drag.sign()), g.addInt(copy.sign()), g.addInt(core::meter::ticksPerBar());
 			const lisiere::Lisiere& m = *module->m_;
 			g.addInt(m.cur), g.addInt(m.queued);
 			g.addBool(m.queued >= 0 && blink());
@@ -190,7 +236,9 @@ struct LisiereDisplay : widget::OpaqueWidget {
 		if (!full) {
 			// The seed that waits, the way in, the steps it will have.
 			text(vg, x, y + 12.f, "EMPTY", kFontScreen, dim());
-			textCut(vg, x, y + 26.f, sel ? "the next SEND lands here" : "no sound, no notes", kFontSection, sel ? lTrack(t, 0.8f) : faint(), w, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
+			const bool given = !giver.empty() && t == sh.receiver();
+			textCut(vg, x, y + 26.f, given ? (giver + " plays it: silent").c_str() : sel ? "the track chosen" : "no sound, no notes", kFontSection,
+			        given ? rgb(kRec) : sel ? lTrack(t, 0.8f) : faint(), w, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
 			const float cx = kWaveX + 16.f;
 			for (int k = 0; k < 12; k++) {
 				const float a0 = static_cast<float>(k) * 0.5236f;
@@ -207,7 +255,10 @@ struct LisiereDisplay : widget::OpaqueWidget {
 		sh.name(t, b, sizeof(b));
 		textCut(vg, x, y + 12.f, b, kFontScreen, off ? faint() : sel ? lTrack(t) : ink(), w);
 		sh.kind(t, b, sizeof(b));
-		textCut(vg, x, y + 26.f, b, kFontSection, dim(), w, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
+		if (!giver.empty() && t == sh.receiver())  // a click there: which track plays them
+			textCut(vg, x, y + 26.f, ("notes of " + giver).c_str(), kFontSection, lTrack(t), w, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
+		else
+			textCut(vg, x, y + 26.f, b, kFontSection, dim(), w, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
 		// Its level over the last three seconds, newest on the right.
 		const float wy = y + 5.f, wh = h - 10.f;
 		rrect(vg, kWaveX, wy, kWaveW, wh, 3.f, nvgRGBA(0, 0, 0, 90));
@@ -234,11 +285,16 @@ struct LisiereDisplay : widget::OpaqueWidget {
 			const float cx = kStepX + cw * (static_cast<float>(i % 16) + 0.5f), cy = y + 2.f + ch * (static_cast<float>(i / 16) + 0.5f);
 			float v = 0.f;
 			const int st = i < len ? sh.step(t, i, v) : 0;
-			stepDisc(vg, cx, cy, r, st, v, lTrack(t, off ? 0.4f : 0.9f), i % 4 == 0, i < len);
+			const int prob = i < len ? sh.prob(t, i) : 100;
+			stepDisc(vg, cx, cy, r, st, v, lTrack(t, off ? 0.4f : 0.9f * facade::probFade(prob)), i % 4 == 0, i < len);
+			if (ch >= 11.f)  // over its disc: the lines are close; three or four of them: paler alone
+				facade::probMark(vg, cx + facade::kProbMarkW / 2.f, ch >= 30.f ? cy - r - 5.f : cy, prob);
 			if (i == pos)
 				ring(vg, cx, cy, r + 0.6f, ink(), 1.4f);
 		}
 		meterV(vg, kMeterX, y + 5.f, 5.f, h - 10.f, sh.level(t), lTrack(t, off ? 0.4f : 1.f));
+		if (const int i = drag.step; drag.on(i, t))
+			facade::stepBubble(vg, drag, Vec(kStepX + cw * (static_cast<float>(i % 16) + 0.5f), y + 2.f + ch * (static_cast<float>(i / 16) + 0.5f)), box.size.x, ink(), lTrack(t));
 	}
 	void paint(const DrawArgs& args) {
 		using namespace cernes;
@@ -246,6 +302,12 @@ struct LisiereDisplay : widget::OpaqueWidget {
 		for (int t = 0; t < lisiere::kTracks; t++)
 			row(vg, t);
 		hline(vg, 8.f, box.size.x - 8.f, kLSceneY - 3.f, ink(0.08f));
+		copy.draw(vg, ink(), [this](int at, math::Rect& r) {
+			const int t = at >> 8, i = at & 0xFF;
+			const float cw = kStepW / 16.f, ch = (kLRowH - 4.f) / rowsOf(sh.len(t));
+			r = math::Rect(Vec(kStepX + cw * (i % 16), kLRow0 + kLRowH * t + 2.f + ch * (i / 16)), Vec(cw, ch));
+			return i < sh.len(t);
+		});
 		const float pitch = (box.size.x - 16.f) / push::kSceneButtons;
 		for (int n = 0; n < push::kSceneButtons; n++) {
 			const int i = module ? session::buttonPattern(n) : n;  // (corrlis) the page of the rack shown
@@ -276,6 +338,17 @@ struct LisiereDisplay : widget::OpaqueWidget {
 			}
 		}
 	}
+	/// The step under the mouse: its track * 256 + its number; -1 = none.
+	int stepAt(Vec p) const {
+		if (!module || p.y < kLRow0 || p.y >= kLRow0 + kLRowH * lisiere::kTracks || p.x < kStepX || p.x >= kStepX + kStepW)
+			return -1;
+		const int t = clamp(static_cast<int>((p.y - kLRow0) / kLRowH), 0, lisiere::kTracks - 1);
+		if (!sh.full(t))
+			return -1;
+		const int lines = rowsOf(sh.len(t)), line = clamp(static_cast<int>((p.y - kLRow0 - kLRowH * t - 2.f) / ((kLRowH - 4.f) / lines)), 0, lines - 1);
+		const int st = 16 * line + clamp(static_cast<int>((p.x - kStepX) / (kStepW / 16.f)), 0, 15);
+		return st < sh.len(t) ? t * 256 + st : -1;
+	}
 	void onButton(const ButtonEvent& e) override {
 		if (!module || e.action != GLFW_PRESS || e.button != GLFW_MOUSE_BUTTON_LEFT || e.pos.y >= kLRow0 + kLRowH * lisiere::kTracks) {
 			if (e.button == GLFW_MOUSE_BUTTON_LEFT)
@@ -284,17 +357,48 @@ struct LisiereDisplay : widget::OpaqueWidget {
 		}
 		const int t = clamp(static_cast<int>((e.pos.y - kLRow0) / kLRowH), 0, lisiere::kTracks - 1);
 		core::EditorLink& link = module->surface_->editor;
-		if (sh.full(t) && e.pos.x >= kStepX && e.pos.x < kStepX + kStepW) {
-			const int lines = rowsOf(sh.len(t)), line = clamp(static_cast<int>((e.pos.y - kLRow0 - kLRowH * t - 2.f) / ((kLRowH - 4.f) / lines)), 0, lines - 1);
-			const int st = 16 * line + clamp(static_cast<int>((e.pos.x - kStepX) / (kStepW / 16.f)), 0, 15);
-			if (st < sh.len(t)) {
-				link.act(pushlisiere::Surface::PA_STEP, (t << 8) | st);
+		if (const int at = stepAt(e.pos); at >= 0) {
+			const int st = at & 0xFF;
+			{
+				// (souris) Alt on a note: dragged, its velocity (+ Shift: its probability); let go at once, a click.
+				const atelier::SeqStep& s = module->m_->seq[t].now().s[st];
+				if (copy.press(e.mods & RACK_MOD_MASK, at, e.pos, s.on())) {
+				}
+				else if (!s.on() || !drag.press(e.mods & RACK_MOD_MASK, st, t, s.vel, s.prob))
+					link.act(pushlisiere::Surface::PA_STEP, (t << 8) | st);
 				e.consume(this);
 				return;
 			}
 		}
+		if (!giver.empty() && t == sh.receiver() && e.pos.x >= kNameX + 18.f && e.pos.x < kWaveX - 8.f && e.pos.y >= kLRow0 + kLRowH * static_cast<float>(t) + 18.f) {
+			ui::Menu* menu = createMenu();
+			menu->addChild(createMenuLabel("The notes of " + giver + " play"));
+			receiveMenu(module, menu);
+			e.consume(this);
+			return;
+		}
 		link.act(pushlisiere::Surface::PA_TRACK, t);
 		e.consume(this);
+	}
+	facade::StepDrag drag;
+	facade::StepCopy copy;  // (28/12) Ctrl + drag a step onto another, of its track or not
+	void onDragMove(const DragMoveEvent& e) override {
+		using S = pushlisiere::Surface;
+		if (module && e.button == GLFW_MOUSE_BUTTON_LEFT && drag.move(e.mouseDelta.y))
+			module->surface_->editor.act(drag.what == facade::StepDrag::VEL ? S::PA_VEL : S::PA_PROB, S::stepArg(drag.track, drag.step, drag.now, drag.seq() == facade::StepDrag::DS_NEXT));
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			copy.move(e.mouseDelta.div(getAbsoluteZoom()), [this](Vec p) { return stepAt(p); });
+		OpaqueWidget::onDragMove(e);
+	}
+	void onDragEnd(const DragEndEvent& e) override {
+		if (module && e.button == GLFW_MOUSE_BUTTON_LEFT && drag.release())
+			module->surface_->editor.act(pushlisiere::Surface::PA_STEP, (drag.track << 8) | drag.step);
+		int a, b;
+		if (module && e.button == GLFW_MOUSE_BUTTON_LEFT)
+			if (const facade::StepCopy::End end = copy.release(a, b))
+				module->surface_->editor.act(end == facade::StepCopy::COPY ? pushlisiere::Surface::PA_STEPCOPY : pushlisiere::Surface::PA_STEP,
+				                             end == facade::StepCopy::COPY ? a << 16 | b : b);
+		OpaqueWidget::onDragEnd(e);
 	}
 };
 
@@ -441,8 +545,8 @@ const facade::Help kLisiereHelp = {
 	"New, it is EMPTY: no sound, no notes; it waits for your sounds.",
 	"Push Core hears it with no cable; MIX L / R, or the outputs of each track, for a mixer.",
 	{
-		"To fill it: in ATELIER, SEND with LISIERE as the target (+ATELIER, encoder 5; ALL reaches it too): the sound lands on the track selected here, "
-		"over the one it had (one Undo brings it back). +LISIERE encoder 8 SEND to EMPTY: on the first empty track from it. Or Browse: the sounds saved in ATELIER. "
+		"To fill it: in ATELIER, choose this LISIERE and its track beside SEND (+ATELIER, encoder 5), or its first empty one: the sound lands there, over "
+		"the one it had (one Undo brings it back). With ALL: on the track selected here, or, +LISIERE encoder 8 SEND to EMPTY, on the first empty one from it. Or Browse: the sounds saved in ATELIER. "
 		"GEN and MUTATE never fill an empty track.",
 		"Lower row (no page up): 1-4 = the track selected; 5-8 = the mutes, on the bar (Shift: now; again while it blinks: cancelled). "
 		"Solo or Mute held + 1-4 = that track's solo, its mute, on the bar too. Shift + 1-4 = RETURN: the sound goes back into ATELIER to be edited. "
@@ -463,7 +567,9 @@ const facade::Help kLisiereHelp = {
 		"NOTES (as it comes), SOUND or ALL. Undo: 16 levels, sounds, notes, PLAY, ARP and chain; Shift + Undo = Redo.",
 		"The jacks: V/OCT and GATE play a track (four voices, through its chord and arpeggiator). MOD IN 1-4 move the setting chosen of any track, or of PLAY (right click, or MOD:CV IN); "
 		"CV OUT 1-2: the envelope, pitch, gate, velocity of a track, the LFO or a setting. ECO (+LISIERE, encoder 1): 4 voices and 3 effects a track, filters in mono.",
-		"The panel: a click on a track = selected; on a step = written with the last key played, or erased. A scene: click = on the bar, Shift = now, right click = its menu.",
+		"CHANT, CHORDS beside it, or a machine it follows (LINKS) play it too: the track shown, or the one chosen on SEQ, Notes in. The panel says whose notes, under the name of the track; "
+		"a click there = which track plays them.",
+		"The panel: a click on a track = selected; on a step = written with the last key played, or erased; " RACK_MOD_CTRL_NAME " + drag a step = copied where it is let go, on another track too. A scene: click = on the bar, Shift = now, right click = its menu.",
 		facade::kLiveHelp,
 		facade::kEditorHelp,
 	},
@@ -504,8 +610,13 @@ struct LChoices {
 };
 inline facade::EditorConfig lisiereEditor(Lisiere* module) {
 	facade::EditorConfig c;
+	c.elementWord = "Track";
 	pushlisiere::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushlisiere::modTable();
 	c.withLive(s ? &s->liveSet : nullptr, module);
@@ -523,6 +634,13 @@ inline facade::EditorConfig lisiereEditor(Lisiere* module) {
 	c.build = [module](core::EditorTable& t) {
 		const LChoices k(module);
 		pushlisiere::Surface::editorBuild(t, k.osc, k.lfo, k.slot, k.fx);
+#ifdef PUSHRACK_APP  // its three oscillators and its eight VLFO, one and two at a time on the panel: all of them for the page of the window
+		auto o = std::make_unique<core::EditorTable>();
+		for (int n = 0; n < 4; n++) {
+			pushlisiere::Surface::editorBuild(*o, std::min(n, 2), n, k.slot, k.fx);
+			t.also(*o);
+		}
+#endif
 	};
 	c.key = [module]() { return LChoices(module).key(); };
 	c.familyList = [](const core::EditCell& cell) { return onde::menuList(cell.positions()); };  // (familles) the MATRIX
@@ -582,7 +700,73 @@ struct LisiereNoSound : widget::OpaqueWidget {
 	}
 };
 
+#ifdef PUSHRACK_APP
+struct LisiereWidget : ModuleWidget, appcore::Does {
+	/// (app) What its page (res/pages/lisiere.js) draws that is no setting: "bank", the sounds saved in ATELIER; "fx", how many
+	/// effects each track has; "sc", for each scene 0 (empty) or the names of its four sounds ("": none), how many times it
+	/// plays before the next one, and 1 if that one is drawn at random.
+	std::string pageState(Lisiere* m) {
+		const lisiere::Lisiere& q = *m->m_;
+		std::string o = "{\"bank\":[";
+		for (int i = 0, n = m->userBank_.count(); i < n; i++)
+			o += (i ? "," : "") + appcore::quoted(m->userBank_.name(i));
+		o += "],\"fx\":[";
+		for (int t = 0; t < lisiere::kTracks; t++) {
+			int n = 0;
+			for (int k = 0; k < onde::kFxSlots; k++)
+				n += q.slot(t).s.fx.slot[k].fx != core::IFX_NONE ? 1 : 0;
+			o += string::f(t ? ",%d" : "%d", n);
+		}
+		o += "],\"sc\":[";
+		for (int i = 0; i < lisiere::kScenes; i++) {
+			o += i ? "," : "";
+			if (!q.sceneUsed(i)) {
+				o += "0";
+				continue;
+			}
+			o += "[";
+			for (int t = 0; t < lisiere::kTracks; t++) {
+				char b[17];
+				std::memcpy(b, q.scenes[i].s[t].name, sizeof(b));
+				b[16] = 0;
+				o += appcore::quoted(q.scenes[i].s[t].full ? b : "") + ",";
+			}
+			o += string::f("%d,%d]", q.play.chain.times(i), int(q.play.chain.isAny(i)));
+		}
+		return o + "]}";
+	}
+	/// "load", "return", "back", "init": on the track `n` & 3, the sound `n` >> 2 of the bank. "make": GEN there, which gives an
+	/// empty track a sound and its notes. "after": Surface::afterArg.
+	bool appDo(const char* verb, const char*, int n, std::string& said) override {
+		using U = pushlisiere::Surface;
+		Lisiere* m = dynamic_cast<Lisiere*>(module);
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		if (!m)
+			return false;
+		if (is("state"))
+			return said = pageState(m), true;
+		core::EditorLink& link = m->surface_->editor;
+		if (is("after"))
+			return link.act(U::PA_AFTER, n);
+		if (is("make")) {
+			link.act(U::PA_TRACK, n & 3);
+			return link.act(pushlisiere::PA_GEN, 0);
+		}
+		const int does = is("return") ? int(pushlisiere::PA_RETURN) : is("back") ? int(pushlisiere::PA_BACK) : is("init") ? int(pushlisiere::PA_INIT) : is("load") ? 0 : -1;
+		if (does < 0)
+			return false;
+		link.act(U::PA_TRACK, n & 3);
+		if (does)
+			return link.act(does, 0);
+		if (n >> 2 >= m->userBank_.count())
+			return false;
+		m->loadTo_.store(n, std::memory_order_release);
+		m->userBank_.askLoad(n >> 2);
+		return true;
+	}
+#else
 struct LisiereWidget : ModuleWidget {
+#endif
 	static const look::Chrome& chrome() {
 		static const look::Chrome c = look::chromeOf(lisiereId());
 		return c;
@@ -609,7 +793,8 @@ struct LisiereWidget : ModuleWidget {
 		d->box.pos = Vec(kLwX, kLwY);
 		d->box.size = Vec(kLwW, kLwH);
 		addChild(d);
-		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(kLwX, kLwY + kLSceneY - 2.f), Vec(kLwW, kLSceneH + 4.f), 8.f, (kLwW - 16.f) / push::kSceneButtons);
+		facade::addPatternScenes(this, module ? &module->surface_->editor : nullptr, Vec(kLwX, kLwY + kLSceneY - 2.f), Vec(kLwW, kLSceneH + 4.f), 8.f, (kLwW - 16.f) / push::kSceneButtons);
+		facade::addPatternButton(this, Vec(kLwX + kLwW - facade::kPatternButtonW, kLwY - 20.f), cernes::ink(), lResin());
 		look::addTag(this, module, Vec(kLisiereW - cernes::kMargin - 240.f, 10.f), 240.f);
 		editor = look::addEditor(this, lisiereEditor(module), Vec(kLEdX + 5.f, kLEdY + 5.f), Vec(kLEdW - 10.f, kLEdH - 10.f), kLEdZoom);
 		noSound = new LisiereNoSound;
@@ -685,6 +870,7 @@ struct LisiereWidget : ModuleWidget {
 			return;
 		facade::appendMenu(menu, mod, kLisiereHelp);
 		facade::addLiveMenu(menu, &mod->surface_->liveSet, &pushlisiere::modTable(), mod);
+		menu->addChild(createSubmenuItem("Notes of another machine play", "", [mod](ui::Menu* sub) { receiveMenu(mod, sub); }));
 		core::EditorLink* link = &mod->surface_->editor;
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [link]() { return link->follow.load(); },
 		                                  [link](bool on) { link->follow.store(on); }));

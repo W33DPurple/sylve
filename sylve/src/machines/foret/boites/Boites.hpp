@@ -1,5 +1,5 @@
 #pragma once
-// FORÊT — thirty-seven drum boxes and drum synthesizers (lot 2412, 2026-12-24): the Vermona DRM1, the
+// FORÊT — thirty-eight drum boxes and drum synthesizers (lot 2412, 2026-12-24): the Vermona DRM1, the
 // Korg Mini Pops 7, ER-1 and KPR-77, the Boss DR-110, the SOMA Pulsar-23, the Tama Techstar TS-305;
 // then the Elektron Machinedrum (four families: TRX, EFM, E12, P-I) and Analog Rytm, the Nord Drum, the
 // Korg Volca Kick and Volca Beats. (lot 2512) The Jomox XBase 09, the Erica Synths Perkons, the Ciat-Lonbarde
@@ -58,6 +58,7 @@
 #include "Scrap.hpp"
 #include "Gated.hpp"
 #include "Swarm.hpp"
+#include "Tr707.hpp"
 
 #define BOITES_2412(X) \
 	BOITE_VERMONA(X) \
@@ -98,6 +99,8 @@
 	BOITE_SCRAP(X) \
 	BOITE_GATED(X) \
 	BOITE_SWARM(X)
+#define BOITES_2812(X) \
+	BOITE_TR707(X)
 /// (lot 2512) The late ones: in the voices of FORÊT they come after the percussion of the world (Perc.hpp).
 #define BOITES_2512(X) \
 	BOITE_MD_PLUS(X) \
@@ -109,7 +112,8 @@
 	BOITE_DMX(X) \
 	BOITES_2512C(X) \
 	BOITES_2512D(X) \
-	BOITES_2612(X)
+	BOITES_2612(X) \
+	BOITES_2812(X)
 #define BOITES(X) \
 	BOITES_2412(X) \
 	BOITES_2512(X)
@@ -122,26 +126,26 @@ namespace boites {
 enum Kind { BOITES(BOITE_ID) kKinds };
 
 /// The boxes, for the lists by machine (Sounds.hpp).
-constexpr int kBoxes = 37;
+constexpr int kBoxes = 38;
 constexpr const char* kBoxName[kBoxes] = {"DRM1", "MINIPOPS", "ER-1", "DR-110", "PULSAR23", "KPR-77", "TECHSTAR",
                                        "MACHDRUM", "RYTM", "NORDDRUM", "VOLCA K", "VOLCA B", "XBASE", "PERKONS", "PLUMBUTT", "HARDCORE", "DMX",
                                        "TUBES", "BENT", "MOUTH", "VACTROL", "MESH", "MOTORS",
                                        "WATER", "GLASS", "PAPER", "WIRES", "PHONE", "RADIO", "FAUNA", "PALMAS",
-                                       "DISCO", "LARSEN", "PREPARED", "SCRAP", "GATED", "SWARM"};
+                                       "DISCO", "LARSEN", "PREPARED", "SCRAP", "GATED", "SWARM", "TR-707"};
 constexpr const char* kBoxLong[kBoxes] = {"Vermona DRM1", "Korg Mini Pops 7", "Korg ER-1", "Boss DR-110", "SOMA Pulsar-23", "Korg KPR-77", "Tama Techstar",
                                        "Elektron Machinedrum", "Elektron Analog Rytm", "Nord Drum", "Korg Volca Kick", "Korg Volca Beats",
                                        "Jomox XBase 09", "Erica Synths Perkons", "Ciat-Lonbarde Plumbutter", "Hardcore (the studio's clippers)", "Oberheim DMX",
                                        "Tubes (a box of valves of 1959)", "Bent (a rewired sample memory)", "Mouth (beatbox)", "Vactrol (gates of light)", "Mesh (a skin, a gong, a sheet)", "Motors (relays, steppers, solenoids)",
                                        "Water (bubbles, drops, a stream)", "Glass (goblets, a pane, shards)", "Paper (a carton, sheets, tape)", "Wires (what falls along a cable)",
                                        "Phone (a telephone and its exchange)", "Radio (between the stations)", "Fauna (who plays in a forest)", "Palmas (hands, heels, a chest)",
-                                       "Disco (the drum synthesizers of 1976)", "Larsen (drums made of feedback)", "Prepared (a piano with bolts in its strings)", "Scrap (a breaker's yard)", "Gated (the rooms of 1980, shut)", "Swarm (seven tones that listen to one another)"};
+                                       "Disco (the drum synthesizers of 1976)", "Larsen (drums made of feedback)", "Prepared (a piano with bolts in its strings)", "Scrap (a breaker's yard)", "Gated (the rooms of 1980, shut)", "Swarm (seven tones that listen to one another)", "Roland TR-707"};
 
 /// The engine a voice runs on: its box, the Machinedrum's four families apart, the late voices of the
 /// Machinedrum and the Rytm.
 enum Part { PT_VERMONA, PT_MINIPOPS, PT_ER1, PT_DR110, PT_PULSAR, PT_KPR, PT_TAMA, PT_TRX, PT_EFM, PT_E12, PT_PI, PT_RYTM, PT_NORD, PT_VOLCAK, PT_VOLCAB,
             PT_PLUS, PT_XBASE, PT_PERKONS, PT_PLUMB, PT_HARD, PT_DMX, PT_TUBES, PT_BENT, PT_MOUTH, PT_VACTROL, PT_MESH, PT_MOTORS,
             PT_WATER, PT_GLASS, PT_PAPER, PT_WIRES, PT_PHONE, PT_RADIO, PT_FAUNA, PT_PALMAS,
-            PT_DISCO, PT_LARSEN, PT_PREPARED, PT_SCRAP, PT_GATED, PT_SWARM };
+            PT_DISCO, PT_LARSEN, PT_PREPARED, PT_SCRAP, PT_GATED, PT_SWARM, PT_707 };
 /// The runs of the list: from this voice on, that box, that engine.
 struct Run {
 	int first, box, part;
@@ -152,7 +156,7 @@ constexpr Run kRuns[] = {
 	{E12_CP, 7, PT_E12}, {PI_RS, 7, PT_PLUS}, {AR_BDAC, 8, PT_PLUS}, {XB_BD, 12, PT_XBASE}, {PK_FOLD, 13, PT_PERKONS}, {PB_GONG, 14, PT_PLUMB}, {HC_GAB, 15, PT_HARD}, {DMX_BD, 16, PT_DMX},
 	{TB_KICK, 17, PT_TUBES}, {BN_BD, 18, PT_BENT}, {MT_KICK, 19, PT_MOUTH}, {LG_THUD, 20, PT_VACTROL}, {MS_KICK, 21, PT_MESH}, {MO_STEP, 22, PT_MOTORS},
 	{WTR_KICK, 23, PT_WATER}, {GLS_JAR, 24, PT_GLASS}, {PAP_BOX, 25, PT_PAPER}, {WIR_KICK, 26, PT_WIRES}, {PHO_STEP, 27, PT_PHONE}, {RAD_TWEK, 28, PT_RADIO}, {FAU_GROU, 29, PT_FAUNA}, {PAL_HEEL, 30, PT_PALMAS},
-	{DSC_KICK, 31, PT_DISCO}, {LRS_KICK, 32, PT_LARSEN}, {PRP_LOW, 33, PT_PREPARED}, {SCR_DRUM, 34, PT_SCRAP}, {GAT_KICK, 35, PT_GATED}, {SWM_KICK, 36, PT_SWARM}};
+	{DSC_KICK, 31, PT_DISCO}, {LRS_KICK, 32, PT_LARSEN}, {PRP_LOW, 33, PT_PREPARED}, {SCR_DRUM, 34, PT_SCRAP}, {GAT_KICK, 35, PT_GATED}, {SWM_KICK, 36, PT_SWARM}, {S7_BD, 37, PT_707}};
 constexpr const Run& runOf(int kind) {
 	int at = 0;
 	for (int i = 0; i < static_cast<int>(sizeof(kRuns) / sizeof(kRuns[0])); i++)
@@ -167,6 +171,7 @@ constexpr int kLot2512 = E12_CP;
 constexpr int kLot2512c = TB_KICK;
 constexpr int kLot2512d = WTR_KICK;
 constexpr int kLot2612 = DSC_KICK;
+constexpr int kLot2812 = S7_BD;
 
 struct Pitch {
 	float hz, semis;
@@ -239,7 +244,7 @@ struct Voice {
 	int meshOf = -1, meshAt = 0;   // MESH: whose sheet `line` holds, which half is now
 	bool again_ = false;           // the voice struck again while it rang
 	int tick = 0;
-	float was = 0.f, seam = 0.f, seamK = 0.f, quiet = 0.f;
+	float was = 0.f, seam = 0.f, seamK = 0.f, quiet = 0.f, dc = 0.f;
 	bool fresh = false;
 
 	/// A hit. `c`: the ten controls. A voice struck again while it rings starts again as its
@@ -323,6 +328,7 @@ struct Voice {
 			case PT_SCRAP: startScrap(); break;
 			case PT_GATED: startGated(); break;
 			case PT_SWARM: startSwarm(); break;
+			case PT_707: start707(); break;
 			default: startDmx();
 		}
 	}
@@ -381,6 +387,7 @@ struct Voice {
 				case PT_SCRAP: tickScrap(); break;
 				case PT_GATED: tickGated(); break;
 				case PT_SWARM: tickSwarm(); break;
+				case PT_707: tick707(); break;
 				default: tickDmx();
 			}
 			// Rest: the envelopes under -80 dB and nothing heard for a while.
@@ -432,6 +439,7 @@ struct Voice {
 			case PT_SCRAP: y = runScrap(); break;
 			case PT_GATED: y = runGated(); break;
 			case PT_SWARM: y = runSwarm(); break;
+			case PT_707: y = run707(); break;
 			default: y = runDmx();
 		}
 		age++;
@@ -439,6 +447,17 @@ struct Voice {
 		if (a > 1.f)  // a resonance pushed to its end stays under 1.8
 			y = (y > 0.f ? 1.f : -1.f) * (1.f + 0.8f * tanhF((a - 1.f) / 0.8f));
 		y *= kLevel[kind];
+		// (lot 25) What was measured on 502 voices: a constant of 10 to 23 % of the crest under three of them
+		// (their curve is not even: it leaves by 15 Hz), a crest of 11 and 12.5 V where the others hold 8.
+		if (kind == VK_KICK || kind == VK_BASS || kind == PHO_TONE) {
+			dc = fresh && !again_ ? 0.f : dc + 94.25f * dt * (y - dc);
+			y -= dc;
+		}
+		else if (kind == WTR_DROP || kind == PRP_LOW) {
+			a = std::fabs(y);
+			if (a > 1.2f)
+				y = (y > 0.f ? 1.f : -1.f) * (1.2f + 0.6f * tanhF((a - 1.2f) / 0.6f));
+		}
 		if (fresh) {
 			fresh = false;
 			seam = (kPitch[kind].semis > 0.f || kind == AR_HLAB || kind >= kLot2512d) && was != 0.f ? was - y : 0.f;  // a noise has no wave to cut; HH LAB is six squares, low ones too; the boxes of matter ring under their noise
@@ -576,6 +595,7 @@ private:
 #include "Scrap.hpp"
 #include "Gated.hpp"
 #include "Swarm.hpp"
+#include "Tr707.hpp"
 #undef BOITES_CORPS
 };
 

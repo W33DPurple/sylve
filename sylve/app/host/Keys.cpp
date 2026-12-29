@@ -54,6 +54,7 @@ Layout layout(const std::string& slug) {
 // ------------------------------------------------------------------ UI thread
 
 static SpscQueue<appcore::PadAsk, 256> fromUi;
+static SpscQueue<uint16_t, 128> fromPage;  // note << 8 | velocity, 0 = let go
 static std::atomic<int64_t> machine{-1};
 static std::atomic<int> rows{8}, base{48}, across{8}, most{0};
 
@@ -80,6 +81,7 @@ void chord(int64_t to, push::Button held, const PushEvent& down, const PushEvent
 	q.e = down, fromUi.push(q), q.e = up, fromUi.push(q);
 	if (two) q.e = PushEvent::buttonPress(held, false), fromUi.push(q);
 }
+bool note(bool down, int n, int v) { return n < 0 || n > 127 || fromPage.push(uint16_t(n << 8 | (down ? math::clamp(v, 1, 127) : 0))); }
 void press(push::Button b) { ask(PushEvent::buttonPress(b, true)), ask(PushEvent::buttonPress(b, false)); }
 
 // ------------------------------------------------------------- a MIDI keyboard
@@ -160,6 +162,7 @@ std::string nameOf(uint32_t tag) {
 	return "";
 }
 void away(bool on) { away_ = on, gone = true; }
+void letGo() { gone.store(true, std::memory_order_release); }
 void step(double now) {
 	static std::string asked;
 	if (now < lookAt && asked == midi) return;
@@ -207,6 +210,7 @@ void step(double now) {
 		}
 	}
 	taken = held;
+	const std::vector<Seen> before = seen_;
 	seen_.clear();
 	for (const Found& x : f) {
 		Seen s;
@@ -215,6 +219,11 @@ void step(double now) {
 			if (Port* p = a.load(); p && p->name == x.name) s.state = Seen::OPEN;
 		if (mainPort(x.name) || s.state == Seen::OPEN) seen_.push_back(s);
 	}
+	static bool first = true;
+	for (const Seen& s : seen_)
+		if (!first && !dj::known(s.name) && std::none_of(before.begin(), before.end(), [&](const Seen& b) { return b.name == s.name; }))
+			host::get().notice(s.name + (s.state == Seen::HELD ? " is held by another program" : midi == "-" ? ": found. MIDI, LEARN: its knobs" : ": its keys play the machine shown. MIDI, LEARN: its knobs"), s.state == Seen::HELD);
+	first = false;
 }
 void close() {
 	for (auto& a : ports)
@@ -237,6 +246,7 @@ struct Hands {
 	uint8_t held[push::kPadCount] = {};
 	int8_t own[push::kPadCount];  // the note a pad plays as it is, -1 = the pad's
 	bool pedal = false, waits[128] = {};
+	bool paged[128] = {};  // struck by the page, which lets it go: not a key held on a keyboard
 	int64_t of = -1;
 	rack::midi::Message m;
 	Hands() { std::fill(padOf, padOf + 128, int8_t(-1)), std::fill(own, own + push::kPadCount, int8_t(-1)); }
@@ -306,7 +316,7 @@ struct Hands {
 		else up(padOf[n]), padOf[n] = -1;
 	}
 	void on(int n, int v) {
-		up(padOf[n]), padOf[n] = -1, waits[n] = false;
+		up(padOf[n]), padOf[n] = -1, waits[n] = paged[n] = false;
 		const appcore::NoteGrid g = grid();
 		const int p = g.rows > 0 ? place(n, g) : find(n);
 		notes.fetch_add(1, std::memory_order_relaxed);
@@ -317,6 +327,14 @@ struct Hands {
 		if (g.rows > 0) e.note = own[p] = int8_t(n);
 		give(e);
 	}
+	void page(int n, int v) {
+		if (!v) {
+			if (paged[n]) paged[n] = false, off(n);
+			return;
+		}
+		const bool hand = padOf[n] >= 0 && !paged[n];
+		on(n, v), paged[n] = !hand;
+	}
 	void sustain(bool on) {
 		pedal = on;
 		if (!on)
@@ -325,7 +343,7 @@ struct Hands {
 	}
 	void silence() {
 		pedal = false;
-		for (int n = 0; n < 128; n++) waits[n] = false, up(padOf[n]), padOf[n] = -1;
+		for (int n = 0; n < 128; n++) waits[n] = paged[n] = false, up(padOf[n]), padOf[n] = -1;
 	}
 	void take(uint32_t tag, bool plays) {
 		if (dj::take(tag, m)) return;
@@ -375,6 +393,7 @@ bool nextPad(int64_t frame, PadAsk& out) {
 				while (h.count < Hands::kOut / 2 && p->in.tryPop(&h.m, frame)) h.take(p->tag.load(std::memory_order_relaxed), p->plays.load(std::memory_order_relaxed));
 			}
 		if (shut) h.silence();
+		for (uint16_t w; h.count < Hands::kOut / 2 && fromPage.pop(w);) h.page(w >> 8, w & 127);
 	}
 	if (!h.count) return false;
 	out = h.out[h.first];

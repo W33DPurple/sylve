@@ -47,7 +47,13 @@ Retard : N échantillons partout, sauf mention.
 | RackMacro.hpp `MacroCell` | Core | machines | Timed (séquence comprise) ; apprentissage atomic | la séquence et les valeurs arrivent ensemble |
 | Instrument.hpp | Core / la machine | l'autre | `mutedTakeAt coreQuietAt coreHeardAt` Stamp ; `spaceSend noteCount notesOff xfadeAsk` Timed ; `rackAsk*`, Launch Control, pages : atomic | juste |
 | CoreBuses.hpp, SharedFxPage.hpp | Core | pages des machines | `stamp_` Stamp, valeurs atomic (affichage) | fenêtre 24000 : juste |
-| machines/onde/OndeSend.hpp, atelier/SoundBus.hpp, core/Twin.hpp, UserBank, SliceShelf | ATELIER, réserves | ONDE, RACINE, ROSÉE, LISIÈRE | inchangés (séquence d'atomics, verrou hors fil audio) | un gros paquet à la fois : la valeur du moment convient |
+| core/Twin.hpp, UserBank, SliceShelf | réserves | les machines | inchangés (séquence d'atomics, verrou hors fil audio) | un gros paquet à la fois : la valeur du moment convient |
+| machines/onde/OndeSend.hpp (SEND) | le travailleur d'un ATELIER (verrou entre écrivains) | CANOPÉE, POLLEN, SOURCE, RACINE, SPORE, ROSÉE, sur leur fil audio | anneau de 8 sons, chacun une séquence d'atomics et une adresse (id du module, place) | un son par appel ; pas pour elle, ou `dropped` : passé. Rien n'attend, rien d'alloué |
+| atelier/SoundBus.hpp (SEND, RETURN) | les travailleurs d'ATELIER et de LISIÈRE | les mêmes, jamais le fil audio | anneau de 8 sons par sens, sous verrou, la même adresse | comme le précédent ; LISIÈRE le pose sur son fil audio par `results` |
+| core/SendPlaces.hpp `SendList` | l'interface (AtelierWidget::step, trois fois par seconde) | la surface d'ATELIER, fil audio | séquence d'atomics | en cours d'écriture : l'adresse n'est pas trouvée, redemandée au tour suivant |
+| core/SendPlaces.hpp `WordBox` | `sendAsk` l'interface ; `sendNow` la surface | l'autre | séquence d'atomics, un écrivain | la valeur du moment |
+| core/SendPlaces.hpp `SendTickets` | celle qui prend le son (`landed`), le travailleur d'ATELIER (`drop`) | l'autre | atomics | numéro du billet : 64 en vol ; sans réponse en 3 s, le son est retiré |
+| Atelier.hpp `sentFiles`, Instrument::sendFile | le travailleur d'ATELIER, sous `bench` | l'interface, qui charge le WAV dans la machine | verrou hors fil audio, `sentReady` atomic | la machine est cherchée de nouveau par son id : partie, c'est dit |
 | câbles | - | - | tampons du moteur (`app/engine/BlockCore.inl`) | N |
 
 ### Prise d'une cellule libre

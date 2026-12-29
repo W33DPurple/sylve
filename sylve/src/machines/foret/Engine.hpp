@@ -43,6 +43,7 @@
 #include "../../core/Doze.hpp"  // (r4 perf) a track asleep in silence
 #include "../../core/InsertMod.hpp"  // (2026-11-13, ultime v2_a) the master insert's main settings as MOD targets
 #include "Pattern.hpp"
+#include "VoiceLevels.hpp"  // (lot 25) the level of each voice, VEL>TONE
 #include "Scale.hpp"
 #include "../../core/BassLink.hpp"  // (lot1512 son, 4) K.BASS: the kick on the bass's note
 #include "../../core/Feel.hpp"  // (2026-11-17, SONS3 jeu) HUMAN
@@ -55,6 +56,8 @@
 #include <cstdint>
 
 namespace foret {
+
+static_assert(DI_COUNT == core::InsertState::kDirtVals, "(29/12) the drive's place and the fold of a track (Dirt.hpp) fill the insert state's room");
 
 /// (reana3) Stopped, a resonance above this falls to it over this long (Engine::control).
 constexpr float kStopQuenchReso = 0.6f;  // (0.8 + DRIVE: LADDER still sang 1 s after)
@@ -374,6 +377,7 @@ struct Engine {
 	// their gates, the bus glue's detail. All at rest: the sound of before.
 	DynState dyn;
 	core::dyn::Duck duckOwn[kTracks];
+	core::DuckGain duckLaw[kTracks];  // (lot22) the depth and the edge of the house, on SC Rel's envelope
 	core::dyn::Gate gate[kTracks];
 	core::dyn::GlueSet glueNow;
 	core::dyn::GateSet gateNow[kTracks];  // the settings in their units, worked out once a control block
@@ -1260,7 +1264,9 @@ struct Engine {
 		hitW[t] += static_cast<double>(vel) * vel;  // (r4) SceneLevel's estimate
 		// (final) The hit takes its LEVEL and PAN at once (a lock is a step, not a glide).
 		const float levelBefore = levelNow[t];
-		levelNow[t] = levelGain(v.value(params, t, TP_LEVEL));
+		if (voiceTrims)  // (lot 25) with the voice it strikes
+			trimNow[t] = voiceTrimGain(static_cast<int>(std::lround(v.value(params, t, TP_VOICE))));
+		levelNow[t] = levelGain(v.value(params, t, TP_LEVEL)) * trimNow[t];
 		if (levelNow[t] != levelBefore)  // (an2212 moteurs) what rings does not jump with it (Fx.hpp, the seam)
 			v.fx.levelWas = levelNow[t] > 1e-3f ? std::min(4.f, levelBefore / levelNow[t]) : 1.f;
 		panNow[t] = v.value(params, t, TP_PAN);
@@ -1282,6 +1288,20 @@ struct Engine {
 			v.hitPitch = v.hitDecay = 0.f;
 			v.hitGain = 1.f;
 			v.circuit.voice.noiseSeed = 0;
+		}
+		if (const float vt = velToneOf(t, inst); vt > 0.f || tone[t].on) {  // (lot 25) VEL>TONE
+			const int fam = voiceSoundFamily(static_cast<int>(std::lround(v.value(params, t, TP_VOICE))));
+			tone[t].strike(vel, vt, fam, sampleRate);
+			if (vt > 0.f) {
+				if (!v.hitSeeded) {
+					v.hitRng.seed(0x464F5245u + 977u * static_cast<uint32_t>(t));
+					v.hitSeeded = true;
+				}
+				const float a = std::min(1.f, vt / kVelToneNew);
+				const bool note = fam == SF_KICK || fam == SF_BASS || fam == SF_TONAL;  // a note stays in tune
+				v.hitPitch += (note ? 0.003f : 0.012f) * a * v.hitRng.uniform();  // +-0.2 %, +-0.8 %
+				v.hitDecay += 0.01f * a * v.hitRng.uniform();
+			}
 		}
 		v.circuit.strike(inst, vel, key);
 		strikeLayers(t, vel);  // (v3 couches)
@@ -1517,6 +1537,8 @@ struct Engine {
 			// not level; nothing changes up to there.
 			f.driveOut = (drive > 0.7f ? std::pow(10.f, -20.f * (drive - 0.7f) / 20.f) : 1.f) / softPeak(f.driveCtl, f.driveIn);
 		}
+		f.placeDrive(trackIns[t].s.dirt[DI_DPLACE] >= 0.5f);  // (29/12)
+		f.fold.set(trackIns[t].s.dirt, f.vel);
 		float bits = P(TF_BITS);
 		f.bitsOn = bits > 1e-4f;
 		if (f.bitsOn && bits != f.bitsAt) {
@@ -1661,6 +1683,25 @@ struct Engine {
 	/// (final) LEVEL, PAN and MASTER as they move: 5 ms, as the mute
 	/// (a hit of the track takes its own at once: a lock of LEVEL is a step).
 	float levelNow[kTracks] = {}, panNow[kTracks] = {};
+	/// (lot 25) VoiceLevels.hpp: true, the level of each voice brought to its family's (a new FORET);
+	/// false, as they were (a patch saved before). VEL>TONE: a dose a track, -1 = nobody set it:
+	/// kVelToneNew in a new FORET but on the circuits of the 808 and the 606 (their accent is a
+	/// level, no more), 0 in a patch saved before.
+	bool voiceTrims = false, velToneNew = false;
+	float trimNow[kTracks] = {1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f};
+	float velTone[kTracks] = {-1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f};
+	VelTone tone[kTracks];
+	static bool velToneFlat(int inst) {
+		if (isNone(inst))
+			return true;
+		if (isPerc(inst) || isBia(inst) || isSample(inst))
+			return false;
+		const int b = baseInstrument(inst);
+		return (b >= lib::I808_BD && b < lib::I909_BD) || (b >= lib::I606_BD && b < lib::ISYN_FM);
+	}
+	float velToneOf(int t, int inst) const {
+		return velTone[t] >= 0.f ? velTone[t] : velToneNew && !velToneFlat(inst) ? kVelToneNew : 0.f;
+	}
 	float masterNow = 0.f;
 	bool smoothStarted = false;
 	static float smooth(float& now, float target, float a) {
@@ -1795,7 +1836,8 @@ struct Engine {
 			smoothStarted = true;
 			masterNow = levelGain(params[P_MASTER]) * energyTilt() * sceneGain;
 			for (int t = 0; t < kTracks; t++) {
-				levelNow[t] = levelGain(voice[t].value(params, t, TP_LEVEL));
+				trimNow[t] = voiceTrims ? voiceTrimGain(static_cast<int>(std::lround(voice[t].value(params, t, TP_VOICE)))) : 1.f;
+				levelNow[t] = levelGain(voice[t].value(params, t, TP_LEVEL)) * trimNow[t];
 				panNow[t] = voice[t].value(params, t, TP_PAN);
 			}
 		}
@@ -1939,6 +1981,8 @@ struct Engine {
 					if (v.modal.active)
 						y += L[LY_MLEVEL] * v.modal.step();
 				}
+				if (tone[t].on)
+					y = tone[t].process(y);  // (lot 25) VEL>TONE
 				y = fx.process(y);
 				v.doze.heard(std::fabs(kTrackVolts * y), dt);
 			}
@@ -1947,7 +1991,9 @@ struct Engine {
 			float target = audible(t) || (muteTail && !muteDry[t] && !cut && !(((dropMask | songDrop) >> t) & 1u)) ? 1.f : 0.f;
 			// 5 ms; a CUT closes in half a millisecond.
 			v.mute += (target - v.mute) * std::min(1.f, (cut ? 2000.f : 200.f) * dt);
-			float level = smooth(levelNow[t], levelGain(v.value(params, t, TP_LEVEL)), glideA) * v.mute * fx.levelMul * v.hitGain;
+			if (block)  // (lot 25)
+				trimNow[t] = voiceTrims ? voiceTrimGain(static_cast<int>(std::lround(v.value(params, t, TP_VOICE)))) : 1.f;
+			float level = smooth(levelNow[t], levelGain(v.value(params, t, TP_LEVEL)) * trimNow[t], glideA) * v.mute * fx.levelMul * v.hitGain;
 			float panGlided = smooth(panNow[t], v.value(params, t, TP_PAN), glideA);
 			if (fx.duck > 0.f && t != scFrom) {
 				if (dyn.duckOwn[t]) {
@@ -1960,7 +2006,7 @@ struct Engine {
 					level *= duckOwn[t].process(ds, key);
 				}
 				else
-					level *= 1.f - fx.duck * kickEnv;
+					level *= duckLaw[t].of(fx.duck, kickEnv, sampleRate);
 			}
 			// (2026-11-05) The track's GATE, keyed by its own sound (OFF: nothing run).
 			if (dyn.gateOn(t) || gate[t].g < 1.f) {

@@ -16,6 +16,7 @@
 // transition landing on a section's first bar, or a scene now.
 #include "../../core/Shared.hpp"  // (lot2012 mesure) core::meter: the bars of a length in minutes
 #include "../../core/RackGen.hpp"  // (corr2 genres) songGenre: the rack's genres
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -1309,6 +1310,18 @@ inline bool lookKnownAt(const SceneLook* look) {
 	return false;
 }
 
+/// (lot 29) Is a scene named for `role` (then the names decide, GEN looks no further)?
+inline bool roleNamed(int role, uint32_t used, const char (*names)[kNameLen + 1], int songNo) {
+	for (int s = 0; names && s < 32; s++)
+		if (((used ? used : 0xFFu) >> s) & 1u)
+			for (const char* w : kRoleWords[role])
+				if (nameHas(names[s], w, songNo))
+					return true;
+	return false;
+}
+/// (lot 29) The shortest song GEN writes on PLAN, minutes at its style's tempo.
+constexpr float kPlanMinutes = 4.f;
+
 /// GEN: song `sg` made in `style` from the rack's used scenes. (lot 0812B)
 /// The song keeps the rack's tempo (bpm 0) and `look` says what the scenes
 /// hold (null: their numbers, as before). (lot 0812I session2) `songNo`
@@ -1373,6 +1386,28 @@ inline void gen(Song& sg, int style, uint32_t seed, uint32_t used, const char (*
 			if (derived[p.role] >= 0)
 				x.scene = static_cast<int8_t>(derived[p.role]);
 		}
+		// (lot 29) The scene of the section before, for another role: nothing happened there (the
+		// drop was the groove again). Another scene that suits the role when there is one; else
+		// what plays changes: a build lets the bass go on its last bars.
+		const int before = sg.count > 0 ? sg.s[sg.count - 1].scene : -1;
+		if (turns && x.scene >= 0 && x.scene == before && p.role != pl.p[i - 1].role && !roleNamed(p.role, used, names, songNo)) {
+			const uint32_t others = (used ? used : 0xFFu) & ~(1u << x.scene);
+			if (others) {
+				Dice dn(seed ^ (0x4E455854u + static_cast<uint32_t>(i) * 7919u));
+				dn.next();
+				const int sc = sceneFor(p.role, others, names, dn, look, songNo);
+				if (sc >= 0 && (!lookKnownAt(look) || lookSuits(p.role, look[sc])))
+					x.scene = static_cast<int8_t>(sc);
+			}
+			if (x.scene == before && p.role == R_BUILD && p.total() >= 8) {
+				x.out = OUT_BASS;
+				x.outWhen = 3;  // its last 4 bars
+			}
+		}
+		// (lot 29) A BREAK or an AIR whose scene has the kick (no scene without one, none derived):
+		// the kick leaves for the section, the bass too when the scene is the one before.
+		if (turns && x.scene >= 0 && look && look[x.scene].kick && (p.role == R_BREAK || p.role == R_AMBI))
+			x.out = static_cast<uint8_t>(x.scene == before && look[x.scene].bass ? OUT_KICK | OUT_BASS : OUT_KICK);
 		x.bars = p.bars;
 		x.reps = p.reps;
 		x.kind = p.kind;
@@ -1387,6 +1422,20 @@ inline void gen(Song& sg, int style, uint32_t seed, uint32_t used, const char (*
 			x.reps = static_cast<uint8_t>(x.reps + 1);
 		x.sanitize();
 		sg.insert(sg.count, x);
+	}
+	// (lot 29) PLAN: the turns and the dice took up to a third of the plan away (a TEKNO of 2.5
+	// minutes): a pass more to the grooves, the drops, the peaks, in turn, up to kPlanMinutes.
+	if (turns && targetBars <= 0) {
+		const int least = static_cast<int>(kPlanMinutes * static_cast<float>(kStyleTempo[style]) / 4.f);
+		Dice dl(seed ^ 0x4C4F4E47u);
+		dl.next();
+		int at = 1 + dl.range(sg.count);
+		for (int turnsLeft = 4 * sg.count; turnsLeft > 0 && sg.totalBars() < least; turnsLeft--, at++) {
+			const int k = at % sg.count;
+			Section& x = sg.s[k];
+			if (k > 0 && k < pl.n && roleStretches(pl.p[k].role) && (x.reps + 1) * x.bars <= kSectionCap && x.reps < kRepsMax)
+				x.reps = static_cast<uint8_t>(x.reps + 1);
+		}
 	}
 	// (lot 0812I session2) LENGTH. (corr genres, G31 / T40) By sections, no
 	// longer by passes (a scene repeated up to 192-288 bars, 5-9 min; FOREST 20
@@ -1579,22 +1628,46 @@ inline void keepLength(Song& sg, int before) {
 	}
 }
 
+inline void mutateOnce(Song& sg, float amount, uint32_t seed);
+constexpr int kMutateLeast = 64, kMutateMost = 320;  // (lot 29) bars: 2 and 9 minutes at 140
 /// MUTATE: the song moved a little (`amount` 0..1); the scenes and their order stay.
-/// (corr genres, G33) A song GEN made at a LENGTH keeps it within 10 %.
+/// (lot 29) Always something: a short song came out as it went in.
 inline void mutate(Song& sg, float amount, uint32_t seed) {
+	const Song was = sg;
+	Song some = sg;
+	// It gets no longer than kMutateMost bars, no shorter than kMutateLeast, when it was not already:
+	// END EVOLVE, a mutation a turn, made songs ten times as long.
+	const int least = std::min(was.totalBars(), kMutateLeast), most = std::max(was.totalBars(), kMutateMost);
+	for (int tries = 0; tries < 12 && amount > 0.f; tries++) {
+		mutateOnce(sg, amount, seed + static_cast<uint32_t>(tries) * 2654435761u);
+		const int bars = sg.totalBars();
+		if (!sg.sameSections(was)) {
+			if (bars >= least && bars <= most)
+				return;
+			some = sg;
+		}
+		sg = was;
+	}
+	sg = some;
+}
+/// (corr genres, G33) A song GEN made at a LENGTH keeps it within 10 %.
+inline void mutateOnce(Song& sg, float amount, uint32_t seed) {
 	const int before = sg.totalBars();
 	Dice d(seed);
 	amount = amount < 0.f ? 0.f : (amount > 1.f ? 1.f : amount);
 	for (int i = 0; i < sg.count; i++) {
 		Section& x = sg.s[i];
 		if (d.unit() < amount * 0.5f) {  // the length: twice or half
-			if (d.unit() < 0.5f && x.bars * 2 <= kBarsMax)
+			// (lot 29) a long one is halved more often than doubled, a short one doubled: MUTATE again
+			// and again (END EVOLVE) went to songs three times as long, or a third
+			const int t = x.total();
+			if (d.unit() < (t <= 8 ? 0.75f : t <= 16 ? 0.55f : t <= 32 ? 0.4f : 0.2f) && x.bars * 2 <= kBarsMax)
 				x.bars = static_cast<uint8_t>(x.bars * 2);
 			else if (x.bars >= 8)
 				x.bars = static_cast<uint8_t>(x.bars / 2);
 		}
 		if (d.unit() < amount * 0.5f) {  // a pass more or less
-			int r = x.reps + (d.unit() < 0.5f ? -1 : 1);
+			int r = x.reps + (d.unit() < (x.total() <= 16 ? 0.4f : x.total() <= 32 ? 0.55f : 0.7f) ? -1 : 1);
 			int most = x.reps > 4 ? x.reps : 4;  // (v10) a GEN's x6 is no longer cut to 4
 			x.reps = static_cast<uint8_t>(r < 1 ? 1 : (r > most ? most : r));
 		}

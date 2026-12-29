@@ -4,6 +4,16 @@
 
 **The song** = a series of **sections**: a scene, 1 to 64 bars, x1 to x16, an entry (`NONE`, CUT, BUILD, `BREAKDWN`, FADE over 1-16 bars, with or without an ENERGY curve). End: STOP, LOOP or NEXT. TEMPO of its own or RACK. 32 songs.
 
+## On its page
+
+- **Two views**: SONG (the sections of the open song, on one line) and SET (the thirty-two songs).
+- **At the top**: PLAY THE SONG, HOLD, LOOP IT, PREVIOUS, NEXT, FROM THE TOP, RECORD.
+- **To write the song**: take a scene in the row SCENES and drop it on the line = a new section. **+ SECTION** adds one at the end, eight bars of the last scene. A click on a scene = the chosen section plays it.
+- **A section**: click = its settings; double click = go there at the next bar; drag = move it; the wheel, or a drag of its edge = its length; right click = the rest.
+- **SET**: a click shows a song, a double click plays it after the section; right click = copy, clear.
+- **The eight big knobs**: Scene, Bars, Repeats, Coming In, Over, Takes Out, Drum Fill, Chance.
+- **The tabs**: SECTION, SONG, GEN, SETUP.
+
 ## The buttons
 
 **Note**: 64 pads = sections (colour = page of the scene; the one playing pulses, the next one blinks, the edited one is bright; the pad after the last one adds one). Tap = go there on the bar (or by its transition if it fits in the section that plays; a section already requested is replaced); Shift + tap = right away; **Select + section or section held 0.4 s = edit it without going there**. Hold section + encoders: 1 SCENE, 2 BARS (in jumps), 3 REPEAT, 4 TRANSIT, 5 OVER, 6 CURVE, 7 END, 8 TEMPO. Delete + pad / Duplicate + pad + pad. Scene buttons = the 8 songs of the page (Octave = pages A-D; tap during another = after the current section; Delete / Duplicate).
@@ -19,12 +29,12 @@ Bottom button row: PLAY (again = HOLD; **Shift = PLAY SEL**, from the edited sec
 **Generating.** **Shift + New = a song at the tempo of the rack**; encoder 2 (TEMPO) up = the tempo of the style; Delete on TEMPO = RACK. New = MUTATE; Delete + New = back. 28 styles: TEKNO 175, HARDTEK 180, HARDCORE 190, PSY 138, FULL-ON 146, DARK 150, GOA 148, CHILL 100, AMBIENT 80, DUB 120, TRIBE 175, HRDTECHN 150, FOREST 155, HI-TECH 185, DOWNTMPO 95, PSYCHILL 105, TECHNO 130, MENTAL 170, ACIDCORE 180, CLASSIC, JAZZ, HOUSE, DNB, then **SWING** (the club form of electro swing, plus the JAZZ form), **FUNK** (vamp and chorus, the break in the middle), **DISCO** (long groove, string breakdown, doubled peak), HIPHOP 88 and IDM 120. The SWING or FUNK style of the rack finds them. Derive (GEN, encoder 4): GEN also makes derived scenes (`GEN … +2 scenes derived`): INTRO and OUTRO without RACINE, SPORE or CHANT; BREAK without FORÊT, LIANE or RACINE; AMBI without any of the five; the other machines all play in them. **Undo** of the GEN also takes back these scenes: they become empty again in each machine (the machine's own Undo gives its scene back), even if the song has played. VARY `Out` BASS cuts RACINE and SPORE. If a role leaves no machine (BREAK of a FORÊT + RACINE rack), the scene is a silence and the screen says so: `GEN … BREAK is SILENT`.
 
 - A scene named DROP, BREAK, INTRO, BUILD, OUTRO, PEAK, GROOVE or AMBI (Session: hold scene + User) plays that part; synonyms work (words of 3 letters or fewer as whole words). Without names, BREAK and DROP still find their scene (the calmest, the hottest).
-- Nearly half of the TEKNO songs last less than 4 minutes: lengthen the BARS if you want more.
+- A GEN on PLAN lasts 4 minutes at least at its style's tempo: a few passes more on the grooves, the drops and the peaks. LENGTH (GEN, encoder 3) for longer.
+- A section does not take the scene of the one before when another scene suits its role; else a build lets the bass go on its last 4 bars. A BREAK whose scene has the kick cuts it (VARY `Out`).
+- MUTATE always changes something, and brings very long or very short sections back towards 16 to 32 bars. GEN gives none of the last four songs again.
 - **The time signature of the rack**: the bars of the sections are those of Core's time signature. LENGTH 10 / 20 / 30 MIN counts bars of that time signature (in 3/4, a bar lasts 3 beats: GEN writes more of them for the same length), and so does the song clock on the screen.
 
 **The hand has priority**: a scene launched by hand puts the song in HOLD (PLAY resumes). HOLD, CLEAR or stopping **take back the scene SENTIER had asked for** (`SENTIER: scene A3 taken back`). During a song, ARRANGE is refused (and the other way round). The song survives the recall of a set.
-
-**On the panel**: jacks NEXT, RESET, HOLD; outputs SECTION, BAR, END, POS, SCENE.
 
 ## Rack style and Record
 

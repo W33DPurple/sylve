@@ -1,0 +1,16 @@
+# La capture numérotée du guide rapide (app/docs/quick-guide.jpg) : 1920 x 1080 à l'échelle 1, RACINE et le mixeur, comme ses numéros l'attendent.
+# Joué par app/outils/images_page.sh.
+accueil 0
+bulle 0
+depart
+accueil 0
+bulle 0
+attendre 1500
+sauver ../page/brut/Night walk.vcv
+choisir Racine
+attendre 400
+lecture 1
+survol 120 27 60
+mesures 8
+capture ../page/brut/guide.png
+quitter

@@ -1,0 +1,78 @@
+# Old factory : BRUME, FRICHE, GRAINE, RÉCOLTE, ÉCORCE.
+# Joué par app/outils/images_page.sh ; mots vérifiés dans res/pages et app/host/Robot.cpp le 29/12.
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+attendre 800
+sauver ../page/brut/Old factory.vcv
+gen Foret 0 7
+gen Racine 0 7
+gen Canopee 0 7
+gen Chant 0 7
+clic "HIDE"
+attendre 300
+lecture 1
+mesures 4
+
+dire BRUME
+ajouter Brume
+attendre 400
+choisir Brume
+attendre 300
+gen Brume 0 7
+attendre 300
+survol 120 27 60
+mesures 2
+capture ../page/brut/brume.png
+
+dire FRICHE
+ajouter Friche
+attendre 400
+choisir Friche
+attendre 300
+gen Friche 0 7
+attendre 300
+survol 120 27 60
+mesures 2
+capture ../page/brut/friche.png
+
+dire GRAINE
+ajouter Graine
+attendre 400
+choisir Graine
+attendre 300
+gen Graine 0 7
+attendre 300
+survol 120 27 60
+mesures 2
+capture ../page/brut/graine.png
+
+dire RÉCOLTE : quatre boucles rattrapées
+ajouter Recolte
+attendre 400
+choisir Recolte
+attendre 300
+clic "RETRO"
+mesures 2
+clic 504 170
+mesures 1
+clic 504 208
+mesures 2
+clic 504 246
+mesures 1
+clic "Open loop 1"
+survol 120 27 60
+mesures 2
+capture ../page/brut/recolte.png
+
+dire ÉCORCE
+ajouter Ecorce
+attendre 400
+choisir Ecorce
+attendre 300
+survol 120 27 60
+mesures 8
+capture ../page/brut/ecorce.png
+quitter

@@ -35,9 +35,11 @@
 #include "../../core/Liberty.hpp"
 #include "../../core/GenFilter.hpp"
 #include "../../core/RackXfade.hpp"
+#include "../../core/SendPlaces.hpp"  // (1.7) where SEND goes
 #include "Seq.hpp"
 #include "Drawn.hpp"  // (lot2012 atelier3) the table DRAWN
 #include "Blender.hpp"  // (1.4) BLEND: two sounds made one
+#include "Imager.hpp"   // (1.6) IMAGE: a picture made a sound
 
 #include <atomic>
 #include <chrono>
@@ -46,6 +48,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -56,6 +59,10 @@
 namespace atelier {
 
 constexpr int kUndo = 16;
+/// (1.6) The laws of GEN's draws (the surfaces' drawLaw; "drawLaw" in the patch, absent: the first).
+/// 2: the force of a note moves the volume and the brightness more (Atelier::force), a line in an
+/// empty pattern has two bars, four in the slow styles, a rhythm is none of the last four.
+constexpr int kDrawLaw1 = 1, kDrawLaw2 = 2, kDrawLawLast = kDrawLaw2;
 constexpr int kHistory = 64;
 /// The families of GEN: ONDE's roles (CANOPÉE's categories), then ATELIER's own (lot8, Families.hpp).
 enum Family {
@@ -125,6 +132,7 @@ struct Step {
 	uint8_t style = 0, family = 0;
 	uint32_t seed = 0;
 	float amount = 0.f;
+	uint8_t law = kDrawLaw1;  // (1.6)
 };
 
 /// Small dice of ATELIER's own (ONDE's `rng` and `rng2` untouched).
@@ -233,17 +241,20 @@ enum AskKind : uint8_t { A_EDIT, A_LINK, A_GEN, A_MUTATE, A_LIBERTE, A_UNDO, A_R
 	A_INIT,    // (atgen) the sound from nothing: one saw
 	A_ANCHOR,  // (fus2312) back to the anchor, one Undo
 	A_BLEND,   // (1.4) the page BLEND: `a` what (BlendOp), `b` which place, knob or slot, `p`, `x`, `seed`
+	A_IMAGE,   // (1.6) the page IMAGE: `a` what (ImageOp), `b` which slot, `seed`
 	A_COUNT };
 enum DrawOp : uint8_t { DO_VIEW, DO_POINTS, DO_FRAMES, DO_COPY, DO_FROM, DO_CLEAR };
 struct Ask {
 	uint8_t kind = A_EDIT;
 	uint8_t a = 0, b = 0;   // A_GEN: style, family; A_LINK: the source (a + 256 b); A_FX*: the slot
 	uint8_t first = 0;      // the first turn of a run (Undo keeps the sound before it)
+	uint8_t law = kDrawLaw1;  // (1.6) A_GEN, A_LIBERTE, A_INTO: the law of the draw
 	int p = 0;              // a param
 	float x = 0.f;          // a value, an amount
 	uint32_t seed = 0;
 	uint32_t serial = 0;    // set by post()
 	GenSet set;             // (atgen) A_GEN, A_LIBERTE, A_INTO: the settings of GEN
+	core::SendTo to;        // (1.7) A_SEND: where; `p`, `x` the note and the length, for a machine that plays files
 };
 
 // Full sounds live on the worker. Only the controls used for a strip
@@ -291,8 +302,6 @@ struct Atelier {
 	std::atomic<uint32_t> saidN{0};
 	std::string renderDir;  // where RENDER writes (the module's user folder); empty: none
 	int renderN = 0;
-	int sendTarget = 0;
-	uint32_t sendN = 0;
 	std::vector<UndoEntry> undo, redo;
 	std::unique_ptr<Scene[]> scenes{new Scene[kSeqPatterns]};
 	int active = 0;
@@ -743,6 +752,7 @@ struct Atelier {
 		sound(l, r);
 		levelStep(l, r);
 		blend.play(l, r);  // (1.4) A, B or the two melted, heard from the page BLEND
+		image.play(l, r);  // (1.6) the picture, heard from the page IMAGE
 		// (mot5 son) a crest the match had not heard yet (it holds those it heard under 8 V): 10.4 V on a
 		// GEN of LO-FI, more while its first gain is still being worked out. Untouched under 8 V.
 		l = core::fbguard::softCeiling(l);
@@ -804,13 +814,14 @@ struct Atelier {
 	}
 	bool undoOnce() { return restore(undo, redo, seqUndos); }
 	bool redoOnce() { return restore(redo, undo, seqRedos); }
-	void log(int g, float amount = 0.f, const GenSet& set = GenSet(), std::shared_ptr<const Sound> kept = nullptr) {
+	void log(int g, float amount = 0.f, const GenSet& set = GenSet(), std::shared_ptr<const Sound> kept = nullptr, int law = kDrawLaw1) {
 		Step s;
 		s.gesture = static_cast<uint8_t>(g);
 		s.style = static_cast<uint8_t>(style);
 		s.family = static_cast<uint8_t>(family);
 		s.seed = seed;
 		s.amount = amount;
+		s.law = static_cast<uint8_t>(law);
 		if (histN == kHistory) {
 			for (int i = 1; i < kHistory; i++) {
 				hist[i - 1] = hist[i];
@@ -872,8 +883,13 @@ struct Atelier {
 			levelKeep();
 			while (asks.pop(a)) {
 				served = a.serial;
+				if (a.kind != A_EDIT || !filterType(a.p)) {
+					filterLevel();
+					filterWas.reset();
+				}
 				serve(a);
 			}
+			filterLevel();
 			// Even non-edit requests advance the serial required by take().
 			if (served != before && served != lastPublished)
 				publish();
@@ -881,24 +897,36 @@ struct Atelier {
 			syncDrawn();  // (lot2012 atelier3) a build put off (the audio thread had not taken the last)
 			if (rendering && renderSome(*rendering, 0.01))
 				whole = std::move(rendering);
+			if (!rendering && !renderNext.empty()) {
+				rendering = std::move(renderNext.front());
+				renderNext.pop_front();
+			}
+			sentService();  // (1.7)
 		}
 		if (whole) {
 			char name[64];
 			std::string path;
 			std::error_code ec;
+			std::filesystem::create_directories(std::filesystem::u8path(renderDir), ec);  // taken away since the machine came
 			do {  // the first number no file has: a render of another session stays
 				std::snprintf(name, sizeof(name), "%s_%03d.wav", whole->name.c_str(), ++renderN);
 				path = renderDir + "/" + name;
 			} while (std::filesystem::exists(std::filesystem::u8path(path), ec));
 			const bool ok = writeWav(path, std::move(whole->out), 48000.f);
 			std::lock_guard<std::mutex> lock(bench);
-			if (ok)
+			if (ok && whole->send)  // (1.7) the window's thread loads it there (AtelierWidget::step)
+				sentFiles.push_back({path, whole->to}), sentReady.store(true, std::memory_order_release);
+			else if (ok)
 				say("%.34s", name);
 			else
-				say("RENDER: not written");
+				say(whole->send ? "SEND: no WAV written, nothing sent" : "RENDER: not written");
 		}
 		blendService();  // (1.4)
+		imageService();  // (1.6)
 		shelf->service();  // (lot2012 atelier3) the files of USER 1-8 read, the tables handed back freed
+#ifdef PUSHRACK_APP
+		wavesService();
+#endif
 	}
 	void serve(const Ask& a) {
 		switch (a.kind) {  // (corrfiltres, S2) turned by hand: GEN's match stops where it is
@@ -942,7 +970,7 @@ struct Atelier {
 				break;
 			case A_GEN: {
 				char n[24];
-				gen(a.a, a.b, a.seed, a.x, a.set);
+				gen(a.a, a.b, a.seed, a.x, a.set, a.law);
 				anchorHere();
 				soundName(n, sizeof(n));
 				say("GEN %s %s", n, recipeName(style, family, recipeNow));  // (lot2012 atelier5) its recipe
@@ -964,7 +992,7 @@ struct Atelier {
 				break;
 			case A_LIBERTE: {
 				char n[24];
-				liberte(a.seed, a.set);
+				liberte(a.seed, a.set, a.law);
 				anchorHere();
 				soundName(n, sizeof(n));
 				say("FREEDOM %s", n);
@@ -972,6 +1000,9 @@ struct Atelier {
 			}
 			case A_BLEND:  // (1.4)
 				blendServe(a);
+				break;
+			case A_IMAGE:  // (1.6)
+				imageServe(a);
 				break;
 			case A_ANCHOR:
 				if (a.a) {  // (corrlis) pattern a.a - 1
@@ -1011,7 +1042,7 @@ struct Atelier {
 				fxMix(a.a, a.x, a.first != 0);
 				break;
 			case A_SEND:
-				send(a.p);
+				send(a.to, a.p, a.x);
 				break;
 			case A_RENDER:
 				syncDrawn();
@@ -1081,6 +1112,8 @@ struct Atelier {
 						out.seed = a.seed;
 						const Sound was = out.sound;
 						draw(out.sound, out.style, out.family, out.seed, 1.f + 1.2f * a.x, a.x, a.set);
+						if (a.law >= kDrawLaw2)
+							force(out.sound, out.family, a.set);
 						levelAsk(out.sound, out.family, was, a.set);
 					}
 					if (dst == active)
@@ -1200,10 +1233,23 @@ struct Atelier {
 		cur.fx.slot[k].mix = x;
 		changed();
 	}
-	void (*sendWhole)(const Atelier&) = nullptr;  // (lisiere) the module's: SoundBus.hpp postWhole
-	/// SEND: the sound to the ONDE of the machines (onde::SendBus; each machine takes it at the fusion).
-	void send(int target) {
-		sendTarget = target < 0 || target >= onde::kSendTargets ? 0 : target;
+	void (*sendWhole)(const Atelier&, const core::SendTo&, uint32_t) = nullptr;  // (lisiere) the module's: SoundBus.hpp postWhole
+	/// SEND: the sound to the address `to` (1.7: core/SendPlaces.hpp): to the ONDE of a machine (onde::SendBus), whole
+	/// (LISIERE, another ATELIER), or as a file of the note `key`, `seconds` long, loaded there.
+	void send(const core::SendTo& to, int key, float seconds) {
+		if (to.way == core::SW_FILE) {
+			sendFile(to, key, seconds);
+			return;
+		}
+		const uint32_t ticket = core::SendTickets::get().next();
+		const bool all = to.id < 0 && to.type == onde::SEND_ALL;
+		if (sendWhole && (all || to.way == core::SW_WHOLE))
+			sendWhole(*this, to, ticket);  // (lisiere) with its effects, curves' times and options
+		if (sent.size() >= 16)
+			sent.erase(sent.begin());
+		sent.push_back({ticket, to, std::chrono::steady_clock::now() + std::chrono::seconds(3)});  // LISIERE's worker may be at a GEN
+		if (to.way == core::SW_WHOLE)
+			return;
 		char n[24];
 		soundName(n, sizeof(n));
 		// (lot2012 atelier4) the files of USER 1-8 and the drawing go with it: the host plays them
@@ -1215,12 +1261,53 @@ struct Atelier {
 			t.drawn = cur.drawn;
 			t.drawnOn = 1;
 		}
-		onde::SendBus::get().post(cur.v, sendTarget, n, &t);
-		if (sendWhole && (sendTarget == onde::SEND_ALL || sendTarget == onde::SEND_LISIERE))
-			sendWhole(*this);  // (lisiere) with its effects, curves' times and options
-		sendN++;
-		say("SENT > %s", onde::kSendNames[sendTarget]);
+		onde::SendBus::get().post(cur.v, to, ticket, n, &t, cur.trim);  // (1.6) its level with it
 	}
+	/// To every machine of a kind (onde::SendTarget), each where it always put it: as before the addresses.
+	void send(int target) {
+		core::SendTo to;
+		to.type = static_cast<uint8_t>(target < 0 || target >= onde::kSendTargets ? 0 : target);
+		onde::sendKind(to);
+		send(to, 60, 4.f);
+	}
+	struct Sent {
+		uint32_t ticket;
+		core::SendTo to;
+		std::chrono::steady_clock::time_point until;
+	};
+	std::vector<Sent> sent;  // what no machine has answered yet
+	/// (1.7) SENT is said when the machine has the sound, not before; a machine that is switched off, or gone, does not.
+	void sentService() {
+		for (size_t i = 0; i < sent.size();) {
+			const Sent& q = sent[i];
+			int place = core::kSendOpen;
+			if (core::SendTickets::get().isDone(q.ticket, place)) {
+				const char* const cut = std::strchr(q.to.name, ',');
+				const int len = cut ? static_cast<int>(cut - q.to.name) : static_cast<int>(std::strlen(q.to.name));
+				if (place == core::kSendNoRoom)
+					say("%.*s: NO EMPTY TRACK, NOT SENT", len > 16 ? 16 : len, q.to.name);
+				else if (q.to.place == core::kSendEmpty && place >= 0)
+					say("SENT > %.*s, TRACK %d", len > 18 ? 18 : len, q.to.name, place + 1);
+				else
+					say("SENT > %s", q.to.name);
+			}
+			else if (std::chrono::steady_clock::now() >= q.until) {
+				core::SendTickets::get().drop(q.ticket);
+				say("%.26s: NOT TAKEN", q.to.name);
+			}
+			else {
+				i++;
+				continue;
+			}
+			sent.erase(sent.begin() + static_cast<std::ptrdiff_t>(i));
+		}
+	}
+	struct SentFile {
+		std::string path;
+		core::SendTo to;
+	};
+	std::vector<SentFile> sentFiles;  // under `bench`: written, to be loaded
+	std::atomic<bool> sentReady{false};  // there is one
 	/// A render under way: its own engine, and a copy of the tables it reads (they are
 	/// made again, or freed, between two slices).
 	struct Rendering {
@@ -1233,8 +1320,18 @@ struct Atelier {
 		int key = 60, at = 0, n = 0, off = 0;
 		float trim = 1.f;
 		std::string name;  // its file's, without the number
+		bool send = false;  // (1.7) SEND's: loaded in `to` once written
+		core::SendTo to;
 	};
 	std::unique_ptr<Rendering> rendering;
+	std::deque<std::unique_ptr<Rendering>> renderNext;  // (1.7) sounds sent one after the other, each as it was
+	/// The machine leaves: a file nobody would load is not made.
+	void dropSends() {
+		std::lock_guard<std::mutex> lock(bench);
+		renderNext.clear();
+		if (rendering && rendering->send)
+			rendering.reset();
+	}
 	// --- (1.4) BLEND (Blender.hpp) ------------------------------------------------------------
 	Blender blend;
 	int blendGives = -1, blendSlot = 0;  // what was asked of it (BO_TABLE, BO_SOUND, BO_WAV), given once it is made
@@ -1456,7 +1553,208 @@ struct Atelier {
 			k.lfo(1, onde::SH_SAW, 1.f / std::max(0.05f, r.seconds), onde::LM_ONESHOT);
 			k.link(onde::SRC_LFO2, onde::oscP(0, onde::OP_POS), 0.5f);
 		}
-		cur.trim = 1.f, cur.match = 0;
+		// (1.6) As loud as it was heard on the page (a crest of 5 V), a long one held under it: the bare table came 7 to
+		// 9 dB lower. The blend itself is what is measured, its table not being read yet, at its crest in the engine.
+		levelmatch::KWeight kw;
+		kw.setRate(static_cast<float>(r.sound.rate));
+		const float crest = std::max(1e-6f, std::max(core::blend::top(r.sound.l), core::blend::top(r.sound.r)));
+		const size_t hop = std::max<size_t>(1, static_cast<size_t>(0.05 * r.sound.rate));
+		double part[4] = {}, best = 0.0;
+		for (size_t i = 0, h = 0; i < r.sound.l.size() || h < 4; h++) {
+			double sum = 0.0;
+			for (size_t q = 0; q < hop; q++, i++) {
+				const float y = kw.process(i < r.sound.l.size() ? r.sound.l[i] * kBare / crest : 0.f);
+				sum += static_cast<double>(y) * y;
+			}
+			part[h % 4] = sum / static_cast<double>(hop);
+			best = std::max(best, 0.25 * (part[0] + part[1] + part[2] + part[3]));
+		}
+		const float loud = static_cast<float>(std::sqrt(best));
+		cur.trim = onde::clampf(std::min(loud > 1e-4f ? 2.f * kGenVolts / loud : 1.f, 5.f / kBare), 0.25f, 6.f), cur.match = 0;
+	}
+	static constexpr float kBare = 1.9f;  // volts, the crest of a table at LEVEL 80 %
+
+#ifdef PUSHRACK_APP
+	// --- (app) the tables of the three oscillators, for the page: nine waves of each along Position --------
+	static constexpr int kWaveRows = 9, kWavePts = 48;
+	struct Waves {
+		std::atomic<bool> looked{false};  // the page shows them: to be read again
+		std::mutex ink;
+		int8_t y[onde::kOsc][kWaveRows][kWavePts] = {};  // -100..100, the tallest wave of a table at 100
+	} waves;
+	/// As Engine::tableBase, for the worker.
+	const float* waveTable(int t, int& frames, const onde::Layout*& lay) const {
+		frames = onde::kFrames;
+		lay = &onde::houseLayout();
+		if (t >= onde::kTableDrawnAt)
+			return drawnBuilt ? drawnTab.live() : nullptr;
+		if (t >= onde::kTableGenAt)
+			return tables->live((t - onde::kTableGenAt) % onde::kGenTables);
+		if (t >= onde::kTableMoreAt)
+			return onde::Bank::get().table(onde::bankTableOf(t));
+		if (t >= onde::kTables) {
+			const neurotable::Table* u = shelf->raw((t - onde::kTables) % onde::kUserSlots);
+			if (u && u->frames > 0) {
+				frames = u->frames;
+				lay = &onde::neuroLayout();
+				return u->base();
+			}
+			t = 0;  // an empty USER slot plays ANALOG
+		}
+		return onde::Bank::get().table(t < 0 ? 0 : t);
+	}
+	/// The worker's: it is the one that makes these tables and frees them.
+	void wavesService() {
+		if (!waves.looked.exchange(false))
+			return;
+		int8_t y[onde::kOsc][kWaveRows][kWavePts] = {};
+		{
+			std::lock_guard<std::mutex> lock(bench);
+			for (int k = 0; k < onde::kOsc; k++) {
+				int frames = 0;
+				const onde::Layout* lay = nullptr;
+				const float* base = waveTable(static_cast<int>(std::lround(cur.v[onde::oscP(k, onde::OP_TABLE)])), frames, lay);
+				if (!base || !lay || frames < 1)
+					continue;
+				float v[kWaveRows][kWavePts], top = 1e-6f;
+				for (int r = 0; r < kWaveRows; r++) {
+					const float* c = base + static_cast<size_t>(r * (frames - 1) / (kWaveRows - 1)) * static_cast<size_t>(lay->frame) + lay->off[0];
+					for (int i = 0; i < kWavePts; i++) {
+						v[r][i] = c[i * lay->len[0] / kWavePts];
+						top = std::max(top, std::fabs(v[r][i]));
+					}
+				}
+				for (int r = 0; r < kWaveRows; r++)
+					for (int i = 0; i < kWavePts; i++)
+						y[k][r][i] = static_cast<int8_t>(std::lround(100.f * v[r][i] / top));
+			}
+		}
+		std::lock_guard<std::mutex> lock(waves.ink);
+		std::memcpy(waves.y, y, sizeof(y));
+	}
+#endif
+
+	// --- (1.6) IMAGE (Imager.hpp) -------------------------------------------------------------
+	Imager image;
+	void imageServe(const Ask& a) {
+		switch (a.a) {
+			case IO_GEN: image.gen(a.seed), say("IMAGE %s", imagesound::kKindNames[image.lastKind()]); break;
+			case IO_MUTATE: image.mutate(a.seed), say("IMAGE: moved"); break;
+			case IO_UNDO: say(image.back(false) ? "IMAGE: undone" : "IMAGE: nothing to undo"); break;
+			case IO_REDO: say(image.back(true) ? "IMAGE: redone" : "IMAGE: nothing to redo"); break;
+			case IO_CLEAR: image.clear(), say("IMAGE: black, Undo brings it back"); break;
+			case IO_NEGATIVE: image.negative(); break;
+			case IO_TABLE: case IO_SOUND: case IO_WAV: image.gives = a.a, image.slot = a.b; break;
+			default: break;
+		}
+	}
+	/// UI thread (a menu): the same as a pad.
+	void imageAsk(int op, int slot = 0, uint32_t seed = 0) {
+		Ask a;
+		a.kind = A_IMAGE, a.a = static_cast<uint8_t>(op), a.b = static_cast<uint8_t>(slot), a.seed = seed;
+		std::lock_guard<std::mutex> lock(bench);
+		imageServe(a);
+	}
+	/// The worker, `bench` free: a file read, the picture made a sound, heard, given.
+	void imageService() {
+		image.sweep();
+		std::string path;
+		{
+			std::lock_guard<std::mutex> lock(image.ink);
+			path.swap(image.wanted);
+		}
+		if (!path.empty()) {
+			Imager::Raw raw;
+			std::string why;
+			const bool ok = image.read && image.read(path, raw, why) && raw.w > 0 && raw.h > 0;
+			if (ok) image.place(raw);
+			std::lock_guard<std::mutex> lock(bench);
+			if (ok) say("IMAGE %.32s", Blender::stem(path).c_str());
+			else say("IMAGE: %.30s", why.empty() ? "not read" : why.c_str());
+		}
+		const float rate = sr, bar = image.barSeconds.load();
+		const int notes = image.scale.load();
+		const bool wants = image.up.load() || image.hearNext.load() || image.gives >= 0;
+		if (!wants) return;
+		if (image.result && (rate != image.rateMade || (image.knob[IK_LENGTH].load() >= kImageBars && std::fabs(bar - image.barMade) > 0.005f * bar)
+		                     || (image.knob[IK_KEY].load() > 0.5f && notes != image.scaleMade)))
+			image.result.reset(), image.changed(false);  // the card, the tempo or the key has changed
+		const uint32_t job = image.asked.load();
+		if (job == image.made.load()) {
+			if (image.hearNext.exchange(false)) image.hear();
+			if (image.gives < 0) return;
+			std::lock_guard<std::mutex> lock(bench);
+			imageGive();
+			return;
+		}
+		const auto now = std::chrono::steady_clock::now();
+		if (job != image.seen) image.seen = job, image.still = now;
+		auto since = [&now](std::chrono::steady_clock::time_point t) { return std::chrono::duration<double>(now - t).count(); };
+		if (since(image.still) < 0.06 && since(image.worked) < 0.3) return;  // a hand is turning: three times a second
+		image.busy = true;
+		imagesound::Picture p;
+		{
+			std::lock_guard<std::mutex> lock(image.ink);
+			p = image.pic;
+		}
+		auto r = std::make_shared<imagesound::Result>(imagesound::make(p, image.settings(rate)));
+		image.rateMade = rate, image.barMade = bar, image.scaleMade = notes;
+		image.silent = r->empty;
+		if (!r->empty) image.hand(r->sound, image.hearNext.exchange(false));
+		else image.hearNext = false, image.stop();
+		image.result = r, image.made = job, image.busy = false, image.worked = std::chrono::steady_clock::now();
+		std::lock_guard<std::mutex> lock(bench);
+		imageGive();
+	}
+	void imageGive() {
+		if (image.gives < 0 || image.asked.load() != image.made.load() || !image.result) return;
+		const int what = image.gives;
+		image.gives = -1;
+		const imagesound::Result& r = *image.result;
+		if (r.empty) { say("IMAGE: black, draw or GEN"); return; }
+		if (what == IO_WAV) {
+			std::vector<float> lr(2 * r.sound.l.size());
+			for (size_t i = 0; i < r.sound.l.size(); i++) lr[2 * i] = 10.f * r.sound.l[i], lr[2 * i + 1] = 10.f * r.sound.r[i];
+			const std::string path = freshFile("IMAGE");
+			if (!writeWav(path, std::move(lr), static_cast<float>(r.sound.rate))) { say("IMAGE: not written"); return; }
+			blend.list();
+			say("WAV %.34s", Blender::stem(path).c_str());
+			return;
+		}
+		const std::string folder = shelf->folder();
+		if (folder.empty()) { say("IMAGE: no folder for the tables"); return; }
+		std::string path;
+		std::error_code ec;
+		std::filesystem::create_directories(std::filesystem::u8path(folder), ec);
+		for (int k = 1; k < 10000; k++) {
+			path = folder + "/IMAGE " + std::to_string(k) + ".wav";
+			if (!std::filesystem::exists(std::filesystem::u8path(path), ec)) break;
+		}
+		if (!writeCycles(path, r.table)) { say("IMAGE: table not written"); return; }
+		scanFiles();
+		const int slot = image.slot < 0 || image.slot >= onde::kUserSlots ? 0 : image.slot;
+		userSet(slot, path);
+		if (what != IO_SOUND) {
+			say("USER %d plays the picture", slot + 1);
+			return;
+		}
+		imageSound(slot, r);  // the same entry of Undo
+		anchorHere();
+		changed();
+		say("ATELIER plays the picture: hold a note");
+	}
+	/// ATELIER's sound made the picture: a note held goes over it once, from left to right, and stays on its last column.
+	void imageSound(int slot, const imagesound::Result& r) {
+		initSound(cur);
+		Dice d(1u);
+		fams::Kit k{cur.v, d};
+		cur.v[onde::oscP(0, onde::OP_TABLE)] = static_cast<float>(onde::kTables + slot);
+		cur.v[onde::oscP(0, onde::OP_LEVEL)] = 0.8f;
+		cur.v[onde::oscP(0, onde::OP_POS)] = 0.5f;
+		k.env(0, 0.004f, 0.3f, 1.f, 0.25f);
+		k.lfo(1, onde::SH_SAW, 1.f / std::max(0.05f, r.seconds), onde::LM_ONESHOT);
+		k.link(onde::SRC_LFO2, onde::oscP(0, onde::OP_POS), 0.5f);
+		cur.trim = onde::clampf(std::min(r.loud > 1e-4f ? kGenVolts / (kBare * r.loud) : 1.f, kOwnCrest / kBare), 0.25f, 6.f), cur.match = 0;
 	}
 	/// RENDER: the sound played on `key`, `seconds` long (held 70 %), into a WAV of renderDir. Begun
 	/// here, a slice at each service() (the asks and a save of the patch go in between).
@@ -1469,14 +1767,38 @@ struct Atelier {
 			say("RENDER: no folder");
 			return;
 		}
+		rendering = renderNamed(key, seconds);
+	}
+	std::unique_ptr<Rendering> renderNamed(int key, float seconds) const {
 		seconds = onde::clampf(seconds, 0.5f, 30.f);
-		rendering = renderStart(key, 0.7f * seconds, seconds, 48000.f);
-		rendering->name = std::string("ATELIER_") + kStyleNames[style] + "_" + kFamilyNames[family];
+		auto r = renderStart(key, 0.7f * seconds, seconds, 48000.f);
+		r->name = std::string("ATELIER_") + kStyleNames[style] + "_" + kFamilyNames[family];
+		return r;
+	}
+	/// (1.7) SEND to a machine that plays files: RENDER's file, then loaded at its place.
+	void sendFile(const core::SendTo& to, int key, float seconds) {
+		if (renderDir.empty()) {
+			say("SEND: no folder for the WAV");
+			return;
+		}
+		if (renderNext.size() >= 3) {
+			say("SEND: busy, again in a moment");
+			return;
+		}
+		syncDrawn();
+		auto r = renderNamed(key, seconds);
+		r->send = true;
+		r->to = to;
+		if (rendering)
+			renderNext.push_back(std::move(r));
+		else
+			rendering = std::move(r);
+		say("WAV > %.32s", to.name);
 	}
 
 	/// GEN: a sound of family `fam` in style `st` from `sd` (the same three, the same sound).
 	/// (atgen) `set`: the settings of GEN; what it keeps is the sound's now.
-	void gen(int st, int fam, uint32_t sd, float dose = 0.f, const GenSet& set = GenSet()) {
+	void gen(int st, int fam, uint32_t sd, float dose = 0.f, const GenSet& set = GenSet(), int law = kDrawLaw1) {
 		remember();
 		const Sound was = cur;
 		auto kept = keptNow(set);
@@ -1484,8 +1806,10 @@ struct Atelier {
 		family = fam < 0 || fam >= kFamilies ? 0 : fam;
 		seed = sd;
 		recipeNow = draw(cur, style, family, seed, 1.f + 1.2f * dose, dose, set, kept.get());
+		if (law >= kDrawLaw2)
+			force(cur, family, set);
 		levelAsk(cur, family, was, set);
-		log(G_GEN, dose, set, kept);
+		log(G_GEN, dose, set, kept, law);
 		changed();
 	}
 	/// (atgen) INIT, a sound made by hand from nothing: OSC 1 alone, ANALOG's pure saw, both
@@ -1532,15 +1856,78 @@ struct Atelier {
 			r = core::genfilter::drawnReso(m, was ? was[onde::filtP(f, onde::FP_RESO)] : 0.f, r);
 		}
 	}
+	/// (1.6) The force of a note in a sound GEN draws (law 2). Vel>Amp stayed at 50 % for every family:
+	/// force 40 played 1.9 to 3.4 dB under force 100, as bright. The volume goes as far as VEL>VOL does
+	/// elsewhere (core/VelVol.hpp): -5.6 dB for a bass, -7.2 for a lead and what is struck or plucked,
+	/// -4.8 for what is held; a low-pass closes by an octave and a half. At force 100, the sound drawn.
+	static void force(Sound& s, int fam, const GenSet& set) {
+		// and a tail that ends: RAINMAKR's comb, drawn above its middle, howled for ever on some of its types (1.3 V)
+		for (auto& x : s.fx.slot)
+			if (x.fx == core::IFX_RAIN && !set.keeps(KEEP_FX))
+				x.p[core::IFX_RAIN][5] = std::min(0.5f, x.p[core::IFX_RAIN][5]);
+		float* v = s.v;
+		const bool struck = fam == FAM_ZAP || fam == FAM_PERC || fam == FAM_HIT || fam == FAM_STAB;
+		if (fams::own(fam) && !struck)
+			return;  // a siren, a riser, a drone: no touch in them
+		if (!set.keeps(KEEP_ENV))
+			v[onde::P_VELAMP] = fam == onde::R_BASS || struck ? 0.83f
+			                    : fam == onde::R_PAD || fam == onde::R_STRINGS || fam == onde::R_TEXTURE || fam == onde::R_FX ? 0.75f : 0.95f;
+		if (set.keeps(KEEP_MOD) || set.keeps(KEEP_FILTER) || !genset::lowpass(v, 0))
+			return;
+		const int to = onde::destOf(onde::filtP(0, onde::FP_CUTOFF));
+		const float want = 0.32f * std::min(1.f, 0.01f * static_cast<float>(set.k[GK_MOD]));
+		float& cut = v[onde::filtP(0, onde::FP_CUTOFF)];
+		bool room = false;
+		for (int i = 0; i < onde::kLinks; i++) {
+			room = room || genset::at(v, onde::linkP(i, onde::LK_SRC)) == onde::SRC_OFF;
+			if (genset::at(v, onde::linkP(i, onde::LK_SRC)) == onde::SRC_VEL && genset::at(v, onde::linkP(i, onde::LK_DST)) == to) {
+				float& amount = v[onde::linkP(i, onde::LK_AMT)];
+				if (amount <= 0.f || amount >= want)
+					return;
+				cut = onde::clampf(cut - (want - amount) * (100.f / 127.f), 0.f, 1.f);
+				amount = want;
+				return;
+			}
+		}
+		if (!room || want < 0.01f)
+			return;
+		Dice none(1u);
+		fams::Kit k{v, none};
+		k.link(onde::SRC_VEL, onde::filtP(0, onde::FP_CUTOFF), want);
+		cut = onde::clampf(cut - want * (100.f / 127.f), 0.f, 1.f);
+	}
 	/// MUTATE: ONDE's MUTATE (its dice of before on its params), the effects' mixes moved,
-	/// an effect drawn again in its family now and then.
+	/// an effect drawn again in its family now and then. (1.6) As loud as the sound it started from
+	/// (its filter alone moved it by 10 dB and more), GEN's ear goes on; one 12 dB weaker, or more than its
+	/// gain can give back, is drawn again: as far, then with half the amount, then a quarter.
 	void mutate(float amount, uint32_t sd) {
 		remember();
 		seed = sd;
-		auto e = scratch(cur);
-		e->mutate(sd, amount);
-		tameReso(e->v, cur.v);
-		std::memcpy(cur.v, e->v, sizeof(cur.v));
+		const Sound was = cur;
+		const double before = loudness(was, family);
+		double after = before;
+		float dose = amount;
+		const double most = std::max(6.f, was.trim);
+		for (int turn = 0; turn < 4; turn++) {
+			if (turn > 1)
+				dose *= 0.5f;
+			auto e = scratch(was);
+			e->mutate(sd + 0x9E3779B9u * static_cast<uint32_t>(turn), dose);
+			tameReso(e->v, was.v);
+			std::memcpy(cur.v, e->v, sizeof(cur.v));
+			after = loudness(cur, family);
+			if (before < 1e-3 || (after > 0.25 * before && was.trim * before <= most * after))
+				break;
+		}
+		if (before > 1e-3 && after > 1e-4) {
+			cur.trim = onde::clampf(cur.trim * static_cast<float>(before / after), std::min(0.25f, cur.trim), std::max(6.f, cur.trim));
+			if (cur.match && !cur.hand && !fams::own(family)) {
+				cur.match = ++matchN & 0x7FFFFFFFu;
+				cur.settled = 0;
+			}
+			else
+				cur.match = 0;
+		}
 		Dice d(sd ^ 0x3C6EF372u);
 		for (int k = 0; k < onde::kFxSlots; k++) {
 			core::InsertState& s = cur.fx.slot[k];
@@ -1554,7 +1941,7 @@ struct Atelier {
 		changed();
 	}
 	/// LIBERTÉ: anything — a family and a style thrown, every option of ATELIER more likely.
-	void liberte(uint32_t sd, const GenSet& set = GenSet()) {
+	void liberte(uint32_t sd, const GenSet& set = GenSet(), int law = kDrawLaw1) {
 		remember();
 		const Sound was = cur;
 		auto kept = keptNow(set);
@@ -1563,8 +1950,10 @@ struct Atelier {
 		family = d.below(kFamilies);
 		seed = sd;
 		recipeNow = draw(cur, style, family, seed, 2.2f, 0.f, set, kept.get());
+		if (law >= kDrawLaw2)
+			force(cur, family, set);
 		levelAsk(cur, family, was, set);
-		log(G_LIBERTE, 0.f, set, kept);
+		log(G_LIBERTE, 0.f, set, kept, law);
 		changed();
 	}
 	/// A param turned by hand (an encoder): Undo keeps the sound before the first turn of a run.
@@ -1578,7 +1967,37 @@ struct Atelier {
 		const onde::ParamDef& dp = onde::params()[p];
 		x = onde::clampf(x, dp.lo, dp.hi);
 		x = onde::shapesTurn(cur.v, p, cur.v[p], x);  // (lot2012 onde) ANALOG's Pos stops on its shapes
-		cur.v[p] = dp.stepped ? std::round(x) : x;
+		x = dp.stepped ? std::round(x) : x;
+		if (filterType(p) && x != cur.v[p] && !fams::own(family)) {
+			if (!filterWas) {
+				filterWas = std::make_unique<Sound>(cur);
+				filterRef = -1.;
+			}
+			filterTurned = true;
+		}
+		cur.v[p] = x;
+		if (!filterTurned)
+			changed();
+	}
+	/// (1.6) Another filter keeps the level, as in RACINE and SPORE: from a ladder to the 303, 13 dB. 9 dB at most
+	/// each way: what a high-pass takes away stays away. Against the sound the turn started from, so that a type is
+	/// as loud whatever was passed on the way; once for all the notches turned since the last time (a chord is
+	/// played, 0.05 s): the sound is given out after it.
+	std::unique_ptr<Sound> filterWas;
+	double filterRef = -1.;
+	bool filterTurned = false;
+	static bool filterType(int p) { return p == onde::filtP(0, onde::FP_TYPE) || p == onde::filtP(1, onde::FP_TYPE); }
+	void filterLevel() {
+		if (!filterTurned)
+			return;
+		filterTurned = false;
+		if (filterRef < 0.)
+			filterRef = loudness(*filterWas, family);
+		if (filterRef > 1e-3) {
+			const double after = loudness(cur, family);
+			cur.trim = onde::clampf(filterWas->trim * onde::clampf(static_cast<float>(filterRef / std::max(1e-4, after)), 0.35f, 1.f / 0.35f), kTrimMin, kTrimMax);
+			cur.match = 0;  // its own gain from now on: the match of its GEN would put the old one back
+		}
 		changed();
 	}
 	/// (parts D, E) A time of a point, or an option, turned: kept with the sound.
@@ -1647,8 +2066,11 @@ struct Atelier {
 			tameReso(e->v, cur.v);
 			std::memcpy(cur.v, e->v, sizeof(cur.v));
 		}
-		if (s.gesture == G_LIBERTE || s.gesture == G_GEN)
+		if (s.gesture == G_LIBERTE || s.gesture == G_GEN) {
+			if (s.law >= kDrawLaw2)
+				force(cur, family, set);
 			levelAsk(cur, family, was, set);
+		}
 		changed();
 		return true;
 	}

@@ -54,6 +54,8 @@ export ../robot/27_audio/muet 1 4 boucle
 clic "AUDIO 1 mute"
 
 dire a sine at 100 bpm on another track, the song at 125
+clic "WHOLE SONG"
+attendre 60
 clic "Clear"
 attendre 100
 bpm 125
@@ -76,6 +78,8 @@ dire no input on this card: it says so
 vue arr
 clic "SONG"
 clic "AUDIO 1 arm"
+attendre 60
+clic "AUDIO"
 attendre 60
 clic "● Record"
 attendu message no input

@@ -18,7 +18,9 @@ def resources(d):
     publier.tree("app/res/composants", d + "/res/ComponentLibrary")
     publier.copy("app/res/start.vcv", d + "/res/start.vcv")
     publier.tree(publier.RACK + "/translations", d + "/translations")
-    publier.tree("res", d + "/machines/res")
+    publier.app_res(d)
+    if not os.path.exists(d + "/machines/res/pages/pont.arb"):  # not in the sources taken: made here
+        publier.pages(d + "/machines")
     for f in ("cards_en", "cards_fr"):
         publier.tree("guide/" + f, d + "/guide/" + f)
     publier.manifest(d + "/machines/plugin.json")

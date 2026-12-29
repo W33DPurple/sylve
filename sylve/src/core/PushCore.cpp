@@ -15,6 +15,8 @@
 #include "Shared.hpp"
 #ifdef PUSHRACK_APP
 #include "AppBridge.hpp"
+#include "AppSay.hpp"
+#include "AppSpot.hpp"
 #include "GestureLog.hpp"
 #include "PadAsk.hpp"
 #endif
@@ -38,6 +40,7 @@
 #include "RackNrg.hpp"  // (lot 0812B) the rack's reach of its ENERGY (Volume > MIX, RACK NRG)
 // CLAIRIÈRE: the strips, the pages and the Undo of the console, the send buses.
 #include "../machines/clairiere/Console.hpp"
+#include "../machines/clairiere/Mouse.hpp"  // (lot22) MIXER, the application's
 #include "DeckBus.hpp"
 #include "Dyn.hpp"
 #include "SendBus.hpp"
@@ -176,6 +179,10 @@ struct PushCore : Module, VirtualPushHost {
 		ENUMS(SENDD_PARAM, kChannels),
 		RETURN_C_PARAM,
 		RETURN_D_PARAM,
+#ifdef PUSHRACK_APP
+		// (voies, 28/12) Appended: a machine cut alone out of a channel it shares, one a place.
+		ENUMS(CUT_PARAM, kChannels * chorder::kShare),
+#endif
 		NUM_PARAMS
 	};
 	enum InputId {
@@ -225,6 +232,17 @@ struct PushCore : Module, VirtualPushHost {
 	static int panP(int c) { return c < kInChannels ? PAN_PARAM + c : PAN2_PARAM + c - kInChannels; }
 	static int muteP(int c) { return c < kInChannels ? MUTE_PARAM + c : MUTE2_PARAM + c - kInChannels; }
 	static int soloP(int c) { return c < kInChannels ? SOLO_PARAM + c : SOLO2_PARAM + c - kInChannels; }
+	/// (voies) The own mute of the machine at place `k` of channel `c`, when it shares it.
+	/// The mute of place `k` of channel `c`. The plugin has none: nobody shares a channel there.
+#ifdef PUSHRACK_APP
+	static int cutP(int c, int k) { return CUT_PARAM + c * chorder::kShare + k; }
+	engine::Param& cutOf(int c, int k) { return params[cutP(c, k)]; }
+	const engine::Param& cutOf(int c, int k) const { return params[cutP(c, k)]; }
+#else
+	engine::Param cutNone_;  // 0
+	engine::Param& cutOf(int, int) { return cutNone_.value = 0.f, cutNone_; }
+	const engine::Param& cutOf(int, int) const { return cutNone_; }
+#endif
 	static int sendP(int b, int c) {
 		switch (b) {
 			case 0: return c < kInChannels ? SENDA_PARAM + c : SENDA2_PARAM + c - kInChannels;
@@ -958,13 +976,51 @@ struct PushCore : Module, VirtualPushHost {
 	double xlTrackPressAt_[8] = {};  // (corr2 console, A2) the XL's TRACKS: the last press of each
 	uint32_t notesPreArm_ = 0;       // (corr2 console, A1) channels whose notesOff Core armed before the line
 	uint32_t notesOpen_ = 0;         // (lot6) muted channels (GLIDE on) whose notes Core gave back before the line
+	uint32_t soloOut_ = 0;           // (29/12) channels a solo left out at the last sample
 	uint32_t takenWas_ = 0;          // (lot1512 resample, nuit) channels whose machine a MUTED TAKE held at the last sample
 	/// (lot6) What the line just ahead does to the mutes (core/MuteHold.hpp landing): a hand's that
 	/// wait for MUTE QUANT, a scene's that lands on its bar with its own. `secs`: before that line.
 	struct MuteAhead {
 		uint32_t shuts = 0, opens = 0;
+		uint64_t cutShuts = 0, cutOpens = 0;  // (voies) the machines cut alone, a bit a place
 		float secs = 1e9f;
 	};
+	/// (voies, 28/12) A machine on a channel it shares: its own mute, before the strip,
+	/// musical, faded or dry as a channel's. Audio thread.
+	struct Part {
+		uint32_t ref = 0;
+		core::mutehold::Hold hold;
+		livecore::GainRamp ramp;
+		float gain = 1.f;
+		bool off = false;    // its own mute holds its notesOff
+		bool early = false;  // ... armed just before the line
+		bool taken = false;  // a MUTED TAKE held it at the last sample
+		int64_t brokeAt = 0;
+		double sayAt = 0.0;
+	};
+	Part part_[kChannels][chorder::kShare];
+	uint32_t aloneRef_[kChannels] = {};  // the machine alone on each channel at the last sample
+	int8_t alonePart_[kChannels] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};  // alone again: its gain on its way up
+	uint64_t cutAsk_ = 0, cutTo_ = 0;    // the cuts that wait for MUTE QUANT's line, their value
+	uint64_t songCut_ = 0;               // SENTIER's section: the bass out of a channel it shares
+	uint64_t cutsNow() const {
+		uint64_t c = 0;
+		for (int b = 0; b < kChannels * chorder::kShare; b++)
+			if (cutOf(b / chorder::kShare, b % chorder::kShare).value > 0.5f)
+				c |= uint64_t(1) << b;
+		return c;
+	}
+	/// What scene `n` keeps for channel `c`: its mute; one machine alone there, that machine's own cut too.
+	bool sceneMute(const session::SceneMap& m, int n, int c) const {
+		return (m.mutes[n] >> c & 1u)
+		    || (!chHeard_[c].load(std::memory_order_relaxed) && (m.cuts[n] >> (c * chorder::kShare + (chFront_[c].load(std::memory_order_relaxed) & 3)) & 1u));
+	}
+	/// The cut of place `k` of channel `c`, now (GLIDE: a fade).
+	void setCut(int c, int k, bool on) {
+		cutOf(c, k).setValue(on ? 1.f : 0.f);
+		if (glide_ > 0)
+			part_[c][k].ramp.glide(static_cast<float>(livecore::glideSeconds(glide_, params[BPM_PARAM].getValue())));
+	}
 	MuteAhead mutesAhead() const {
 		MuteAhead a;
 		const int64_t tick = transport_.tick.load(std::memory_order_relaxed), t = tick - meterOrigin();
@@ -976,7 +1032,7 @@ struct PushCore : Module, VirtualPushHost {
 		const int64_t bar = core::meter::nextBar(tick) - tick;
 		if (mix > kNear && bar > kNear)
 			return a;
-		if (mix <= kNear && !pendingMix_.any())
+		if (mix <= kNear && !pendingMix_.any() && !cutAsk_)
 			mix = kNear + 1;
 		const int scene = sceneMutesOn_ ? chainRun_.waiting() : -1;
 		const session::SceneMap& m = session::sharedMap();
@@ -993,13 +1049,28 @@ struct PushCore : Module, VirtualPushHost {
 			pm[c] = mix == left ? pendingMix_.mute[livecore::coreIndex(c)] : static_cast<int8_t>(-1);
 			ps[c] = mix == left ? pendingMix_.solo[livecore::coreIndex(c)] : static_cast<int8_t>(-1);
 			if (land == left) {  // the scene's win (applySceneMutes)
-				pm[c] = static_cast<int8_t>((m.mutes[scene] >> c) & 1u);
+				pm[c] = sceneMute(m, scene, c) ? 1 : 0;
 				ps[c] = static_cast<int8_t>((m.solos[scene] >> c) & 1u);
 			}
 		}
 		core::mutehold::landing(kChannels, mu, so, pm, ps, a.shuts, a.opens);
+		if (const uint64_t shared = sharedPlaces()) {  // (voies) the same for the machines cut alone
+			const uint64_t now = cutsNow();
+			uint64_t after = mix == left ? (now & ~cutAsk_) | (cutTo_ & cutAsk_) : now;
+			if (land == left)
+				after = m.cuts[scene];
+			a.cutShuts = after & ~now & shared;
+			a.cutOpens = now & ~after & shared;
+		}
 		a.secs = static_cast<float>((static_cast<double>(tick + left) - beat_ * core::kPPQN) * tickSeconds());
 		return a;
+	}
+	/// (voies) The places of the channels where several machines are, a bit each.
+	uint64_t sharedPlaces() const {
+		uint64_t p = 0;
+		for (int c = 0; c < kChannels; c++)
+			p |= static_cast<uint64_t>(chHeard_[c].load(std::memory_order_relaxed)) << (c * chorder::kShare);
+		return p;
 	}
 	double tickSeconds() const { return 60.0 / (static_cast<double>(core::kPPQN) * std::max(20.f, params[BPM_PARAM].value)); }
 	/// (lot6) How long before the line channel `i` changes (core/MuteHold.hpp aheadSeconds).
@@ -1087,6 +1158,226 @@ struct PushCore : Module, VirtualPushHost {
 		scenemood::SceneMood m;
 	};
 	SpscQueue<MoodAsk, 16> moodAsks_;
+#ifdef PUSHRACK_APP
+	/// (app) What the page of SESSION asks of a rack scene, and of the sets (its panel, UI thread).
+	struct SceneAsk {
+		enum Op : uint8_t { COPY, SAME_ROW, EMPTY, SET_GO, TELL };
+		uint8_t op = COPY;
+		int a = 0, b = 0;  // COPY: from, to; else the scene, or the set
+		appcore::SceneTell tell = appcore::TELL_LAUNCH;  // TELL
+		float v = 0.f;
+		int64_t key = -1;
+		char text[12] = {};
+	};
+	SpscQueue<SceneAsk, 64> sceneAsks_;
+	/// What the page reads (appcore::rackNow): the scene that plays, the one that waits, the crossfader.
+	std::atomic<int> appPlays_{-1}, appWaits_{-1}, appFadeTo_{-1};
+	std::atomic<float> appFade_{0.f};
+	bool appFading_ = false;
+	/// One entry of Undo a gesture of the page: the same setting of the same scene, less than a second ago.
+	int tellGesture_ = -1;
+	unsigned tellSerial_ = 0;
+	double tellAt_ = 0.0;
+	void keepTold(const char* fmt, int scene, int gesture) {
+		const bool same = gesture == tellGesture_ && tellSerial_ == mapUndo_.serial && now_ - tellAt_ <= 1.0;
+		if (!same)
+			keepMap(fmt, scene);
+		tellGesture_ = gesture;
+		tellSerial_ = mapUndo_.serial;
+		tellAt_ = now_;
+	}
+	int sessionColumn(int64_t key) const {
+		for (int i = 0; key >= 0 && i < session_.count; i++)
+			if (session_.columns[i].key == key)
+				return i;
+		return -1;
+	}
+	void sceneTold(const SceneAsk& q) {
+		using namespace appcore;
+		session::SceneMap& m = session::sharedMap();
+		fillSession();
+		const int n = q.a, i = sessionColumn(q.key), gesture = static_cast<int>(q.tell) * 64 + (n & 31);
+		const bool scene = session::validScene(n);
+		core::PatternLink* l = i >= 0 ? session_.columns[i].link : nullptr;
+		session::RackChain t;
+		switch (q.tell) {  // what is of no scene
+			case TELL_PATTERN:
+				if (l && q.b < 0)
+					l->askStop();
+				else if (l && q.b < l->count.load(std::memory_order_relaxed))
+					l->ask(q.b);
+				return;
+			case TELL_STOP:
+				for (int k = 0; k < session_.count; k++)
+					if (core::PatternLink* c = session_.columns[k].link; c && c->stoppable.load(std::memory_order_relaxed))
+						c->askStop(sceneOnBar());
+				sessionSay("EVERYBODY STOPS%s", sceneOnBar() && running_ ? " on the next bar" : "");
+				return;
+			case TELL_COPY:
+				if (l && l->copiesFrom.load(std::memory_order_relaxed) && l->askCopyFrom(q.a, q.b))
+					sessionSay("%s: a pattern copied", session_.columns[i].name);
+				else if (l)
+					sessionSay("%s: it copies on its own page", session_.columns[i].name);
+				return;
+			case TELL_CLEAR:
+				if (l && l->copiesFrom.load(std::memory_order_relaxed) && l->askClear(q.a))
+					sessionSay("%s: a pattern emptied", session_.columns[i].name);
+				else if (l)
+					sessionSay("%s: it empties on its own page", session_.columns[i].name);
+				return;
+			case TELL_PASS:
+				if (session::SceneMapData* s = mapUndo_.keepGesture(1002, "bars of a pass"))
+					m.save(*s);
+				m.setBarsPerPass(q.b);
+				return;
+			case TELL_ON_BAR: core::Registry::get().sceneOnBar.store(q.b != 0, std::memory_order_relaxed); return;
+			case TELL_MUTES_BACK: sceneMutesOn_ = q.b != 0; return;
+			case TELL_FX_BACK: sceneFxOn_ = q.b != 0; return;
+			case TELL_SOFT: softTakeover_.store(q.b != 0, std::memory_order_relaxed); return;
+			case TELL_PAGE: setScenePage(q.b); return;
+			case TELL_FADE_END:
+				if (appFading_)
+					xfadeLetGo();
+				appFading_ = false;
+				return;
+			default: break;
+		}
+		if (!scene)
+			return;
+		m.chainTable(t);
+		scenemood::SceneMood mood = m.moods[n];
+		switch (q.tell) {
+			case TELL_LAUNCH:
+				rackTouched_.disarm();
+				transitionYields();
+				session_.launch(n, sceneOnBar());
+				chainRun_.launched(n, transport_.tick.load(std::memory_order_relaxed), running_);
+				rackScene_ = n;
+				return;
+			case TELL_KEEP: snapshotScene(n); return;
+			case TELL_RELOAD: reloadRackScene(n); return;
+			case TELL_DERIVE: deriveScene(n, q.b, static_cast<int>(q.v), false); return;
+			case TELL_CELL:
+				if (i < 0 || !session::SceneMap::valid(q.b))
+					return;
+				keepMap("scene %s: who plays", n);
+				if (!session_.setCell(i, n, q.b >= 0 && q.b == session_.samePattern(i, n) ? session::kSameRow : q.b))
+					sessionSay("SCENE %s: no room left for another machine", session::sceneTag(n));
+				return;
+			case TELL_NAME:
+				keepMap("scene %s name", n);
+				m.setName(n, q.text);
+				return;
+			case TELL_ROLE: {
+				char text[12] = "";
+				if (q.b >= 0 && q.b < sceneroles::kRoles)
+					sceneroles::nameFor(q.b, m.names, session::kScenes, n, text, sizeof(text));
+				keepMap("scene %s name", n);
+				m.setName(n, text);
+				return;
+			}
+			case TELL_ROOT: mood.root = static_cast<int8_t>(q.v); break;
+			case TELL_MOOD: mood.mood = static_cast<int8_t>(q.v); break;
+			case TELL_RAMP: mood.ramp = static_cast<uint8_t>(q.v < 0.f ? 0.f : q.v); break;
+			case TELL_BPM: mood.bpm = q.v; break;
+			case TELL_METER: mood.meter = static_cast<int8_t>(q.v); break;
+			case TELL_TEMPO_NOW: mood.bpm = transport_.bpm.load(std::memory_order_relaxed); break;
+			case TELL_MUTES:
+				if ((q.v > 0.5f) != m.hasMutes(n)) {
+					keepMap("scene %s mutes", n);
+					uint16_t mu = 0, so = 0;
+					mutesNow(mu, so);
+					if (q.v > 0.5f)
+						m.setMutes(n, mu, so, cutsNow());
+					else
+						m.dropMutes(n);
+				}
+				return;
+			case TELL_NEXT:
+				keepTold("scene %s chain", n, gesture);
+				if (q.b >= session::kScenes) {  // "?"
+					t.set(n, t.next(n) >= 0 ? t.next(n) : (n + 1) % session::kScenes, t.times(n), core::kChainPassesMax);
+					t.link[n].any = true;
+				}
+				else {
+					t.set(n, q.b == n ? -1 : q.b, t.times(n), core::kChainPassesMax);
+					t.link[n].any = false;
+				}
+				m.setChainTable(t);
+				return;
+			case TELL_TIMES:
+				keepTold("scene %s chain times", n, gesture);
+				t.set(n, t.next(n), q.b, core::kChainPassesMax);
+				m.setChainTable(t);
+				return;
+			case TELL_ELSE:
+			case TELL_CHANCE:
+				if (!t.chained(n))
+					return;
+				keepTold(q.tell == TELL_ELSE ? "scene %s chain B" : "scene %s chain A%%", n, gesture);
+				if (q.tell == TELL_CHANCE)
+					t.setAlt(n, t.link[n].alt, q.b);
+				else {
+					const int b = q.b == n ? -1 : q.b;
+					t.link[n].any = t.link[n].any && b < 0;  // A / B replaces "?"
+					t.setAlt(n, b, b < 0 ? 100 : t.chance(n) >= 100 ? 50 : t.chance(n));
+				}
+				m.setChainTable(t);
+				return;
+			case TELL_FADE:
+				if (!appFading_) {
+					if (xfade_.touching)  // the strip or the XL has it
+						return;
+					const int playing = chainRun_.playing() >= 0 ? chainRun_.playing() : rackScene_;
+					if (!xfade_.active)
+						xfadeRack_ = rackScene_;
+					xfade_.touch(playing, n);
+					appFading_ = true;
+				}
+				xfade_.sceneB = n;
+				xfade_.move(q.v);
+				xfadePublish(core::XF_ON);
+				return;
+			default: return;
+		}
+		mood.sanitize();
+		if (mood == m.moods[n])
+			return;
+		keepTold("scene %s key & tempo", n, gesture);
+		m.moods[n] = mood;
+	}
+	void sceneDo(const SceneAsk& q) {
+		if (q.op == SceneAsk::TELL)
+			return sceneTold(q);
+		if (q.op == SceneAsk::SET_GO) {
+			if (q.a >= 0 && q.a < livesets::kSets && sets_.shelf.read().has[q.a])
+				say(sets_.lander.ask(q.a, !running_) ? "%s: asked" : "%s: taken back", setName(q.a));
+			return;
+		}
+		const int n = q.op == SceneAsk::COPY ? q.b : q.a;
+		if (!session::validScene(q.a) || !session::validScene(n))
+			return;
+		fillSession();
+		if (q.op == SceneAsk::COPY) {
+			if (q.a == n)
+				return;
+			keepMap("scene %s pasted", n);
+			session_.copyScene(q.a, n);
+			sessionSay("SCENE %s: a copy of scene %s", session::sceneTag(n), session::sceneTag(q.a));
+			sayRefused(n);
+			return;
+		}
+		const bool row = q.op == SceneAsk::SAME_ROW;
+		if (row)
+			keepMap("scene %s on its row", n);
+		else
+			keepMap("scene %s emptied", n);
+		for (int i = 0; i < session_.count; i++)
+			if (session_.columns[i].key >= 0)
+				session_.setCell(i, n, row ? session::kSameRow : session::kNothing);
+		sessionSay(row ? "SCENE %s: everybody on its own row" : "SCENE %s: nobody plays in it", session::sceneTag(n));
+	}
+#endif
 	// The set to WAV (core/SetRecorder.hpp): Shift + Record on Session, Core's
 	// menu. The format is saved ("record"); a menu ask is taken on the audio thread.
 	setrec::Recorder recorder_;
@@ -1149,6 +1440,9 @@ struct PushCore : Module, VirtualPushHost {
 	float panicGain_ = 1.f;
 	bool panicTell_ = false;          // (lot 0812F finitions) the machines not told yet (Transport::panicCount)
 	double panicHoldFrom_ = -1.0;     // Delete + Stop pressed then (the second it is held)
+	uint32_t hushSeen_ = core::Registry::get().transport.hushAsk.load(std::memory_order_relaxed);  // (lot36) PANIC of the window
+	bool hush_ = false, hushTell_ = false;  // its output on its way to silence; the machines not told yet
+	float hushLeft_ = 0.f;                  // the silence still to come, seconds
 	std::atomic<int> setNameAsk_{-1};  // the name confirmed, for the UI thread (slot)
 	char setNameText_[livesets::kNameLen + 1] = {};
 	// SYNC (core/MidiSync.hpp): MIDI clock out (LEAD) or in (FOLLOW), its own
@@ -1205,13 +1499,111 @@ struct PushCore : Module, VirtualPushHost {
 #ifdef PUSHRACK_APP
 	// (app) What the XL's page of the application asks: done by the audio thread.
 	struct XlAsk {
-		enum Op : uint8_t { MODE, PLANE, PAIR, BANK, LEARN, PICK, FORGET, TAKE, M_LEARN, M_VALUE, A_SCENE, A_MACRO, A_PLAYS };
+		enum Op : uint8_t { MODE, PLANE, PAIR, BANK, LEARN, PICK, FORGET, TAKE, M_LEARN, M_VALUE, A_SCENE, A_MACRO, A_PLAYS, STRIP, INSERT, BUS };
 		uint8_t op = MODE;
 		int a = 0;
 		float v = 0.f;
 		core::MacroLearnTurn turn;
 	};
 	SpscQueue<XlAsk, 64> xlAsks_;
+	/// (app) A channel as its page copies it: its strip, its insert, its groove, its pan and its sends. Not its level, its
+	/// mutes, who is on it. `ch` -1 = none.
+	struct ChannelSet {
+		int ch = -1;
+		clairiere::Settings strip;
+		core::InsertState ins;
+		uint32_t groove = 0;
+		float pan = 0.f, send[kBuses] = {};
+	};
+	SpscQueue<ChannelSet, 8> channelAsks_;
+	ChannelSet channelTook_;  // audio thread: made once, an insert is long to clear
+	// (app) The console as its page reads it: the audio thread copies it there while the page is open, never waiting
+	// for the window. `pageMixBusy_`: one of the two is at it.
+	clairiere::Mix pageMix_;
+	std::atomic<bool> pageMixBusy_{false};
+	std::atomic<int> pageMixWanted_{0};  // the copies still to make
+	bool pageMixThere_ = false;          // under pageMixBusy_
+	/// Audio thread, every 512 samples.
+	void pageMixLook() {
+		if (pageMixWanted_.load(std::memory_order_relaxed) <= 0 || pageMixBusy_.exchange(true, std::memory_order_acquire))
+			return;
+		readMix(pageMix_);
+		pageMixThere_ = pageMixWanted_.fetch_sub(1, std::memory_order_relaxed) > 1;
+		pageMixBusy_.store(false, std::memory_order_release);
+	}
+	bool pageMixAlone_ = false;  // UI thread: the last wait was for nothing, the sound is stopped
+	/// UI thread.
+	void pageMixTo(clairiere::Mix& m) {
+		pageMixWanted_.store(200, std::memory_order_relaxed);  // two seconds
+		const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+		for (;;) {
+			while (pageMixBusy_.exchange(true, std::memory_order_acquire))
+				std::this_thread::yield();
+			const bool there = pageMixThere_;
+			if (there)
+				m = pageMix_;
+			pageMixBusy_.store(false, std::memory_order_release);
+			if (there) {
+				pageMixAlone_ = false;
+				return;
+			}
+			// the page just opened: the next copy, 512 samples at most
+			if (pageMixAlone_ || std::chrono::steady_clock::now() >= until)
+				break;
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		pageMixAlone_ = true;
+		readMix(m);  // no sound runs: nothing else writes it
+	}
+	/// UI thread.
+	void channelRead(int c, ChannelSet& s) {
+		static clairiere::Mix m;  // (large)
+		pageMixTo(m);
+		s.ch = c;
+		s.strip = m.ch[c];
+		s.ins = m.ins[c];
+		s.groove = m.groove[c];
+		s.pan = m.pan[c];
+		const float sends[4] = {m.sendA[c], m.sendB[c], m.sendC[c], m.sendD[c]};
+		for (int b = 0; b < kBuses; b++)
+			s.send[b] = sends[b];
+	}
+	/// UI thread: the audio thread takes it (xlProcess).
+	void channelPut(const ChannelSet& s) {
+		if (s.ch < 0 || s.ch >= kChannels)
+			return;
+		channelAsks_.push(s);
+		APP->engine->setParamValue(this, panP(s.ch), s.pan);
+		for (int b = 0; b < kBuses; b++)
+			APP->engine->setParamValue(this, sendP(b, s.ch), s.send[b]);
+	}
+	void channelTake(const ChannelSet& s) {
+		chStrip_[s.ch] = s.strip;
+		if (chIns_[s.ch]->s != s.ins)
+			chIns_[s.ch]->s = s.ins;
+		chGroove_[s.ch] = s.groove;
+	}
+	std::atomic<float> taken_[kChannels] = {};  // (lot22) MIXER: what COMP and DUCK take now, dB, falling
+	std::atomic<float> chMean_[kChannels] = {}, chPeak_[kChannels] = {};  // what leaves its fader: average, peak falling (volts)
+	float chSum_[kChannels] = {}, chSquare_[kChannels] = {}, chTop_[kChannels] = {};
+	/// Audio thread, every 64 samples.
+	void mixerLook() {
+		const float slow = 1.f - std::exp(-64.f * sampleTime_ / 0.3f), fall = std::exp(-64.f * sampleTime_ / 0.4f);
+		const auto lo = std::memory_order_relaxed;
+		for (int i = 0; i < kChannels; i++) {
+			chSquare_[i] += slow * (chSum_[i] * (1.f / 128.f) - chSquare_[i]);
+			if (chSquare_[i] < 1e-10f)
+				chSquare_[i] = 0.f;
+			chMean_[i].store(std::sqrt(chSquare_[i]), lo);
+			chPeak_[i].store(std::max(chTop_[i], chPeak_[i].load(lo) * fall), lo);
+			chSum_[i] = chTop_[i] = 0.f;
+			const clairiere::Strip& s = strips_.ch[i];
+			float db = chStrip_[i].comp > 0.f ? s.reductionDb : 0.f;
+			if (s.duckGain < 0.999f)
+				db -= 20.f * std::log10(std::max(s.duckGain, 1e-3f));
+			taken_[i].store(std::max({db, taken_[i].load(lo) - 120.f * 64.f * sampleTime_, 0.f}), lo);  // back in 0.2 s from -24 dB
+		}
+	}
 	SpscQueue<XlAsk, 64> arrAsks_;  // (app ARRANGEMENT) the same from its player, on the audio thread
 	bool arrPlays_ = false;          // it plays: the scenes are its own
 #endif
@@ -1519,6 +1911,54 @@ struct PushCore : Module, VirtualPushHost {
 	// bit 0 = the channel takes that machine's audio without a cable
 	// (core::AudioLink). 0 = nobody.
 	std::atomic<uint64_t> chLink_[kChannels];
+	// (voies, 28/12) SEVERAL MACHINES ON ONE CHANNEL (core/ChannelOrder.hpp): chHeard_ =
+	// the places summed, a bit each, chSeatRef_ = who sits there; chLink_ is then the
+	// machine in front (chFront_: its place), the one the XL, the name and the colour
+	// show. chHeard_ 0 = one machine at most: chLink_ alone is read, as before.
+	std::atomic<uint8_t> chHeard_[kChannels];
+	std::atomic<uint8_t> chFront_[kChannels];
+	std::atomic<uint32_t> chSeatRef_[kChannels][chorder::kShare];
+	std::atomic<int64_t> partAt_[kChannels][chorder::kShare];  // the frame each was heard last
+	/// Where a machine is heard: its channel (-1 = none), its place when it shares it (-1 = alone).
+	struct Spot {
+		int ch = -1, k = -1;
+	};
+	Spot spotOf(core::Registry::Ref ref) const {
+		Spot at;
+		for (int i = 0; ref && i < kChannels; i++) {
+			const uint8_t heard = chHeard_[i].load(std::memory_order_acquire);
+			if (!heard) {
+				if (static_cast<core::Registry::Ref>(chLink_[i].load(std::memory_order_relaxed) >> 1) == ref) {
+					at.ch = i;
+					return at;
+				}
+				continue;
+			}
+			for (int k = 0; k < chorder::kShare; k++)
+				if ((heard >> k & 1) && chSeatRef_[i][k].load(std::memory_order_relaxed) == ref) {
+					at.ch = i;
+					at.k = k;
+					return at;
+				}
+		}
+		return at;
+	}
+	Spot spotOf(const Instrument* inst) const { return spotOf(core::Registry::get().refOf(inst)); }
+	/// f(machine) for each machine heard on channel `ch`, the one in front alone when there is one.
+	template <typename F>
+	void eachOn(int ch, F&& f) const {
+		const core::Registry& reg = core::Registry::get();
+		const uint8_t heard = chHeard_[ch].load(std::memory_order_acquire);
+		if (!heard) {
+			if (Instrument* inst = reg.resolve(static_cast<core::Registry::Ref>(chLink_[ch].load(std::memory_order_relaxed) >> 1)))
+				f(inst);
+			return;
+		}
+		for (int k = 0; k < chorder::kShare; k++)
+			if (heard >> k & 1)
+				if (Instrument* inst = reg.resolve(chSeatRef_[ch][k].load(std::memory_order_relaxed)))
+					f(inst);
+	}
 	static uint64_t makeLink(const Instrument* inst, bool internal) {
 		core::Registry::Ref ref = core::Registry::get().refOf(inst);
 		return ref ? (static_cast<uint64_t>(ref) << 1) | (internal ? 1u : 0u) : 0u;
@@ -1542,10 +1982,18 @@ struct PushCore : Module, VirtualPushHost {
 				configParam(sendP(b, i), 0.f, 1.f, 0.f, string::f("Ch %d send %c", i + 1, 'A' + b));
 			configSwitch(muteP(i), 0.f, 1.f, 0.f, string::f("Ch %d mute", i + 1), {"Off", "On"});
 			configSwitch(soloP(i), 0.f, 1.f, 0.f, string::f("Ch %d solo", i + 1), {"Off", "On"});
+			for (int k = 0; k < chorder::kShare; k++) {
+#ifdef PUSHRACK_APP
+				configSwitch(cutP(i, k), 0.f, 1.f, 0.f, string::f("Ch %d machine %d mute", i + 1, k + 1), {"Off", "On"});
+#endif
+				chSeatRef_[i][k].store(0);
+				partAt_[i][k].store(-(int64_t(1) << 40));
+			}
+			chHeard_[i].store(0);
+			chFront_[i].store(0);
 			chColor_[i].store(static_cast<uint8_t>(PushColor::Grey));
 			chHasSource_[i].store(false);
 			chLink_[i].store(0);
-			chOwn_[i].store(-1);  // (corrjeu)
 			chExt_[i].store(false);  // (lot 0812H entree)
 			if (i < kInChannels) {
 				inGainDb_[i].store(0.f);
@@ -1914,24 +2362,300 @@ struct PushCore : Module, VirtualPushHost {
 	// (saved, "chOwners"; absent = the order of before, then kept), and the strips
 	// that have to follow a machine that moved (the UI thread asks, the audio
 	// thread does it: stripsFollow()).
-	std::atomic<int64_t> chOwn_[kChannels];
+	// (voies) Four places a channel (UI thread; saved, "chSeats", once one is shared or
+	// chosen by hand).
+	chorder::Seats seats_;
 	std::atomic<uint32_t> chOwnGen_{0};      // a patch or a set came: look again at once
 	std::atomic<bool> chResort_{false};      // ORDER chosen by hand: everybody by the order again
-	int8_t stripFrom_[kChannels] = {};
+	chorder::Moves moves_;     // what stripsFollow() has to do
+	uint32_t movesBusy_ = 0;   // the channels where an audio track of the arrangement plays
+	uint16_t lone_ = 0;        // (audio thread) chorder::mutesFollow
 	std::atomic<bool> stripAsk_{false};
+	/// The channels that carry an audio track of the application's arrangement, a bit each.
+	uint32_t audioBusy() const {
+#ifdef PUSHRACK_APP
+		return appcore::audioIn.core.load(std::memory_order_relaxed) == this ? appcore::audioIn.on.load(std::memory_order_relaxed) : 0u;
+#else
+		return 0u;
+#endif
+	}
+	// (voies) A machine put on another channel by hand: its sound goes down (5 ms), it
+	// moves, it comes back up. The UI thread keeps the list, the audio thread the fade.
+	enum GoAt : uint8_t { GO_NO, GO_DOWN, GO_SILENT, GO_UP };
+	struct Go {
+		int64_t id = -1;
+		int to = chorder::ASK_AUTO;
+		int pair = -1;  // (1.6) no machine: this channel and `to` exchange all they carry
+	};
+	Go goes_[16];
+	int goCount_ = 0;
+	float goWait_ = 0.f;
+	std::atomic<uint32_t> goRef_{0};
+	std::atomic<uint32_t> goPair_{0};  // (1.6) in its place, two channels, a bit each: all their machines
+	std::atomic<uint8_t> goAt_{GO_NO};
+	float goGain_ = 1.f;  // audio thread
+	bool goStepped_ = false;  // audio thread: moved in this sample already
+	void goClear() {
+		goCount_ = 0;
+		goRef_.store(0, std::memory_order_relaxed);
+		goPair_.store(0, std::memory_order_relaxed);
+		goAt_.store(GO_NO, std::memory_order_release);
+	}
+	/// UI thread, at each image: true = the first of the list is silent, it can move now.
+	bool goReady(float dt) {
+		goWait_ += dt;
+		const uint8_t at = goAt_.load(std::memory_order_acquire);
+		if (at == GO_UP) {  // (nobody reads it: not for ever)
+			if (goWait_ > 0.2f)
+				goAt_.store(GO_NO, std::memory_order_release);
+			return false;
+		}
+		if (goCount_ <= 0)
+			return false;
+		if (at == GO_NO) {
+			const bool pair = goes_[0].pair >= 0;
+			const core::Registry::Ref ref = pair ? core::Registry::Ref(0) : core::Registry::get().refOf(byId(goes_[0].id));
+			goWait_ = 0.f;
+			if (!ref && !pair)
+				return goDone(), false;  // gone meanwhile
+			goRef_.store(ref, std::memory_order_relaxed);
+			goPair_.store(pair ? 1u << goes_[0].pair | 1u << goes_[0].to : 0u, std::memory_order_relaxed);
+			goAt_.store(GO_DOWN, std::memory_order_release);
+			return false;
+		}
+		return at == GO_SILENT || goWait_ > 0.15f;  // (the engine at rest: nothing to wait for)
+	}
+	void goDone() {
+		for (int i = 1; i < goCount_; i++)
+			goes_[i - 1] = goes_[i];
+		goCount_ = std::max(0, goCount_ - 1);
+		goWait_ = 0.f;
+		goAt_.store(GO_UP, std::memory_order_release);
+	}
+	/// Audio thread, once a sample for the machine read, on channel `ch`: 1 = not one that moves.
+	float goFade(uint32_t ref, int ch) {
+		const uint32_t pair = goPair_.load(std::memory_order_relaxed);
+		if (pair ? !(pair >> ch & 1u) : !ref || ref != goRef_.load(std::memory_order_relaxed))
+			return 1.f;
+		uint8_t at = goAt_.load(std::memory_order_acquire);
+		const float step = goStepped_ ? 0.f : sampleTime_ / core::mutehold::kDryFade;
+		goStepped_ = true;
+		if (at == GO_DOWN) {
+			goGain_ = std::max(0.f, goGain_ - step);
+			if (goGain_ <= 0.f)
+				goAt_.compare_exchange_strong(at, GO_SILENT, std::memory_order_acq_rel);
+		}
+		else if (at == GO_UP) {
+			goGain_ = std::min(1.f, goGain_ + step);
+			if (goGain_ >= 1.f)
+				goAt_.compare_exchange_strong(at, GO_NO, std::memory_order_acq_rel);
+		}
+		else
+			goGain_ = at == GO_SILENT ? 0.f : 1.f;
+		return goGain_;
+	}
+	/// UI thread: machine `inst` on channel `to` (0-15) with whoever is there, or
+	/// chorder::ASK_AUTO = one of its own. "" = it goes (in a moment); else why it cannot.
+	std::string putOnChannel(Instrument* inst, int to) {
+		if (!inst || to < chorder::ASK_AUTO || to >= kChannels)
+			return "It is no machine heard by Push Core";
+		if (!inst->audioLink.used())
+			return "It has no sound of its own: no channel";
+		if (inst->audioLink.patched.load(std::memory_order_relaxed))
+			return "Its outputs are cabled: it is heard where the cable goes";
+		if (!isPrimary())
+			return "Another Push Core has the machines";
+		if (to >= 0 && cabledIn(to))
+			return string::f("Channel %d is taken by a cable", to + 1);
+		int ch = 0, k = 0;
+		const bool seated = seats_.find(inst->id, ch, k) && seats_.on[ch][k];
+		int many = 0;
+		for (int q = 0; to >= 0 && q < chorder::kShare; q++)
+			many += seats_.on[to][q] && seats_.id[to][q] != inst->id ? 1 : 0;
+		if (many >= chorder::kShare)
+			return string::f("Channel %d has its four machines already", to + 1);
+		for (int i = 0; i < goCount_; i++)
+			if (goes_[i].id == inst->id) {  // asked just before: the last word (the first of the list is on its way)
+				goes_[i].to = to;
+				return "";
+			}
+		if (seated && (to == ch || (to < 0 && chorder::countOf(seats_.heard(ch)) == 1))) {
+			seats_.hand[ch][k] = to >= 0;  // it is there: nothing moves
+			return "";
+		}
+		if (goCount_ >= 16)
+			return "Wait a moment";
+		goes_[goCount_] = Go();
+		goes_[goCount_].id = inst->id;
+		goes_[goCount_].to = to;
+		goCount_++;
+		return "";
+	}
+	/// (1.6) UI thread: channels `a` and `b` exchange all they carry: their machines, the strip (level, pan, sends, EQ, COMP,
+	/// DUCK, insert, GROOVE, cue, group), its mutes and its solo, what the scenes keep of them. "" = in a moment; else why it cannot.
+	std::string swapChannels(int a, int b) {
+		if (a < 0 || b < 0 || a >= kChannels || b >= kChannels)
+			return "There is no such channel";
+		if (a == b)
+			return "";
+		if (!isPrimary())
+			return "Another Push Core has the machines";
+		for (int c : {a, b})
+			if (cabledIn(c))
+				return string::f("Channel %d is taken by a cable", c + 1);
+		if (goCount_ >= 16)
+			return "Wait a moment";
+		goes_[goCount_] = Go();
+		goes_[goCount_].pair = a;
+		goes_[goCount_].to = b;
+		goCount_++;
+		return "";
+	}
+	/// Both are silent: who sits there crosses now, stripsFollow() does the rest.
+	void swapSeats(int a, int b) {
+		chorder::exchange(seats_, a, b, moves_);
+		movesBusy_ = 0;
+		std::swap(pick_[a], pick_[b]);
+		std::swap(pickPlays_[a], pickPlays_[b]);
+		const uint8_t front = chFront_[a].load(std::memory_order_relaxed);
+		chFront_[a].store(chFront_[b].load(std::memory_order_relaxed), std::memory_order_relaxed);
+		chFront_[b].store(front, std::memory_order_relaxed);
+	}
+	bool cabledIn(int ch) { return ch < kInChannels && (inputs[IN_L_INPUT + ch].isConnected() || inputs[IN_R_INPUT + ch].isConnected()); }
+	/// The session plays it: neither its patterns nor its note loops are stopped (a scene,
+	/// a press on Session). A machine that has none: nothing stops it.
+	static bool sessionPlays(const Instrument* inst) {
+		const auto lo = std::memory_order_relaxed;
+		const bool own = inst->patterns.count.load(lo) > 0, loops = inst->loops.count.load(lo) > 0;
+		return (!own && !loops) || (own && !inst->patterns.silent.load(lo)) || (loops && !inst->loops.silent.load(lo));
+	}
+	/// The places of channel `ch` the session plays and nothing cuts, a bit each. Any thread.
+	uint8_t playsOn(int ch) {
+		const core::Registry& reg = core::Registry::get();
+		const uint8_t heard = chHeard_[ch].load(std::memory_order_acquire);
+		int plays = 0;
+		for (int k = 0; k < chorder::kShare; k++) {
+			const Instrument* inst = heard >> k & 1 ? reg.resolve(chSeatRef_[ch][k].load(std::memory_order_relaxed)) : nullptr;
+			if (inst && cutOf(ch, k).getValue() < 0.5f && sessionPlays(inst))
+				plays |= 1 << k;
+		}
+		return static_cast<uint8_t>(plays);
+	}
+	/// (voies) The machine opened last: on the Push, or on the screen (the application says it).
+	int64_t onScreen_ = -1, openSeen_[2] = {-1, -1};
+	int openLast_ = 0;
+	/// What frontsLook() saw of each place: stopped, its notes then, silent since, and the
+	/// frame of the last note played on it by hand.
+	struct Rest {
+		uint32_t ref = 0, notes = 0;
+		bool stopped = false, quiet = false;
+		int64_t handAt = -(int64_t(1) << 40);
+	};
+	Rest rest_[kChannels][chorder::kShare];
+	/// The machine the XL asked for (count << 16 | channel << 8 | place): in front until a
+	/// scene changes who plays there, or another one is opened.
+	std::atomic<uint32_t> frontAsk_{0};
+	uint32_t frontSeen_ = 0;
+	int8_t pick_[kChannels] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+	uint8_t pickPlays_[kChannels] = {};
+	/// UI thread, at each image: the machine in front of each channel shared
+	/// (chorder::frontOf). True = one changed (the names, the links follow).
+	bool frontsLook(int64_t frame, float rate) {
+		int64_t open[2] = {-1, onScreen_};
+		bool any = false, changed = false, opened = false;
+		for (int i = 0; i < kChannels; i++)
+			any = any || chHeard_[i].load(std::memory_order_relaxed);
+		if (!any)
+			return false;
+		const core::Registry& reg = core::Registry::get();
+		reg.forEach([&](Instrument* inst) {
+			if (inst->focused.load(std::memory_order_relaxed))
+				open[0] = inst->id;
+		});
+		for (int w = 0; w < 2; w++)
+			if (open[w] != openSeen_[w]) {
+				openSeen_[w] = open[w];
+				openLast_ = w;
+				opened = true;
+			}
+		const uint32_t ask = frontAsk_.load(std::memory_order_acquire);
+		const bool asked = ask != frontSeen_;
+		frontSeen_ = ask;
+		const double bar = core::meter::ticksPerBar() * 60.0 / (static_cast<double>(core::kPPQN) * std::max(20.f, params[BPM_PARAM].getValue()));
+		const int64_t recent = static_cast<int64_t>(std::max(0.5, std::min(bar, 8.0)) * rate), still = static_cast<int64_t>(0.15f * rate);
+		for (int i = 0; i < kChannels; i++) {
+			const uint8_t heard = chHeard_[i].load(std::memory_order_acquire);
+			if (!heard) {
+				pick_[i] = -1;
+				continue;
+			}
+			const uint8_t plays = playsOn(i);
+			int sounds = 0, byHand = 0, place[2] = {-1, -1};
+			for (int k = 0; k < chorder::kShare; k++) {
+				const uint32_t ref = heard >> k & 1 ? chSeatRef_[i][k].load(std::memory_order_relaxed) : 0u;
+				const Instrument* inst = reg.resolve(ref);
+				if (!inst)
+					continue;
+				const int64_t ago = frame - partAt_[i][k].load(std::memory_order_relaxed);
+				if (ago < recent)
+					sounds |= 1 << k;
+				// Stopped: a note since, or a sound after a silence, is a hand's; its tail is not.
+				Rest& t = rest_[i][k];
+				const uint32_t notes = inst->noteCount.load(std::memory_order_relaxed);
+				if (t.ref != ref || (plays >> k & 1) || !t.stopped) {
+					t = Rest();
+					t.ref = ref;
+					t.stopped = !(plays >> k & 1);
+				}
+				else if (notes != t.notes || (t.quiet && ago < still))
+					t.handAt = frame;
+				t.notes = notes;
+				t.quiet = ago >= still;
+				if (frame - t.handAt < recent && cutOf(i, k).getValue() < 0.5f)
+					byHand |= 1 << k;
+				for (int w = 0; w < 2; w++)
+					if (openSeen_[w] == inst->id)
+						place[w] = k;
+			}
+			if (pick_[i] >= 0 && (plays != pickPlays_[i] || (opened && place[openLast_] >= 0 && place[openLast_] != pick_[i])))
+				pick_[i] = -1;
+			if (asked && static_cast<int>(ask >> 8 & 0xFFu) == i) {
+				pick_[i] = static_cast<int8_t>(ask & 0xFFu);
+				pickPlays_[i] = plays;
+			}
+			const int open1 = place[openLast_] >= 0 ? place[openLast_] : place[1 - openLast_];
+			const int was = chFront_[i].load(std::memory_order_relaxed);
+			const int now = pick_[i] >= 0 && (heard >> pick_[i] & 1)
+			                    ? pick_[i]
+			                    : chorder::frontOf(heard, plays, static_cast<uint8_t>(byHand), static_cast<uint8_t>(sounds), open1, was);
+			if (now >= 0 && now != was) {
+				chFront_[i].store(static_cast<uint8_t>(now), std::memory_order_relaxed);
+				changed = true;
+			}
+		}
+		return changed;
+	}
 	void chOrderSet(int order) {
 		if (chOrder_.exchange(order) != order)
 			chResort_.store(true);
 	}
 	void chOwnClear() {
-		for (auto& o : chOwn_)
-			o.store(-1, std::memory_order_relaxed);
+		seats_.clear();
+		goClear();
 		chOwnGen_.fetch_add(1, std::memory_order_relaxed);
 	}
 	clairiere::Mix followWas_, followNow_;  // (large: not on the audio thread's stack)
+	static void holdShut(core::mutehold::Hold& h) {
+		h.started = h.was = true;
+		h.open = h.dryAsk = false;
+		h.fade = 1.f;
+		h.fadeStep = 0.f;
+	}
 	/// Audio thread: each strip to the channel its machine has now (level, pan, sends,
 	/// mute, solo, EQ, DUCK, insert, GROOVE, cue, VCA group, PRE and send mutes, the
 	/// mutes the scenes keep, their INSERT MIX); a machine new here: a strip at rest.
+	/// (voies) The mutes: who was silent stays silent, who was heard stays heard
+	/// (chorder::mutesFollow), without the end of a note of the musical mute.
 	void stripsFollow() {
 		if (!stripAsk_.load(std::memory_order_acquire))
 			return;
@@ -1946,7 +2670,7 @@ struct PushCore : Module, VirtualPushHost {
 		const clairiere::Mix& a = followWas_;
 		clairiere::Mix& b = followNow_;
 		for (int i = 0; i < kChannels; i++) {
-			const int f = stripFrom_[i];
+			const int f = moves_.from[i];
 			if (f == i)
 				continue;
 			const bool has = f >= 0 && f < kChannels;
@@ -1973,8 +2697,12 @@ struct PushCore : Module, VirtualPushHost {
 		// What listens to a channel (DUCK's SOURCE, the bus's KEY) follows the machine there.
 		auto movedTo = [&](int was) {
 			for (int i = 0; i < kChannels; i++)
-				if (stripFrom_[i] == was)
+				if (moves_.from[i] == was && !moves_.emptied[i])
 					return i;
+			for (int i = 0; moves_.emptied[was] && i < kChannels; i++)  // (voies) its machine joined others
+				for (int k = 0; k < chorder::kShare; k++)
+					if ((moves_.came[i] >> k & 1) && moves_.place[i][k] / chorder::kShare == was && moves_.place[i][k] >= 0)
+						return i;
 			return was;
 		};
 		for (int i = 0; i < kChannels; i++) {
@@ -1984,32 +2712,47 @@ struct PushCore : Module, VirtualPushHost {
 				b.ch[i].dSource = static_cast<float>(to < 8 ? to + 1 : to + 2);
 			}
 		}
-		if (const int key = b.bus.sc.keyIndex(); key >= 1 && key < core::SCKEY_CLOCK) {
-			const int to = movedTo(key - 1);
-			if (to < 8)  // the bus hears channels 1-8 only
-				b.bus.sc.key = static_cast<float>(to + 1);
+		if (const int c = b.bus.sc.keyChannel(); c >= 0)
+			b.bus.sc.key = core::ScBusSet::keyOf(movedTo(c));
+		uint16_t mu = 0, so = 0;
+		for (int i = 0; i < kChannels; i++) {
+			mu = static_cast<uint16_t>(mu | (a.mute[i] ? 1u << i : 0u));
+			so = static_cast<uint16_t>(so | (a.solo[i] ? 1u << i : 0u));
 		}
+		b.cut = a.cut;
+		chorder::mutesFollow(moves_, movesBusy_, true, mu, so, b.cut, lone_);
+		for (int i = 0; i < kChannels; i++) {
+			b.mute[i] = mu >> i & 1u;
+			b.solo[i] = so >> i & 1u;
+			const bool several = moves_.before[i] != moves_.after[i] || moves_.came[i];
+			if (b.mute[i] && (moves_.from[i] != i || (several && !a.mute[i]))) {  // shut before this: shut, no note to end
+				ramp_[i].now = ramp_[i].target = 0.f;
+				ramp_[i].step = 0.f;
+				ramp_[i].gliding = false;
+				holdShut(muteHold_[i]);
+			}
+			for (int k = 0; k < chorder::kShare; k++) {
+				const uint64_t bit = uint64_t(1) << (i * chorder::kShare + k);
+				if ((b.cut & bit) && (!(a.cut & bit) || (moves_.came[i] >> k & 1))) {
+					part_[i][k].ramp.now = part_[i][k].ramp.target = 0.f;
+					holdShut(part_[i][k].hold);
+				}
+			}
+		}
+		cutAsk_ = 0;
 		writeMix(b);
 		if (isPrimary()) {
 			session::SceneMap& m = session::sharedMap();
 			for (int n = 0; n < session::kScenes; n++) {
-				uint16_t mu = 0, so = 0;
-				for (int i = 0; i < kChannels; i++) {
-					const int f = stripFrom_[i];
-					if (f < 0 || f >= kChannels)
-						continue;
-					mu |= static_cast<uint16_t>((m.mutes[n] >> f & 1u) << i);
-					so |= static_cast<uint16_t>((m.solos[n] >> f & 1u) << i);
-				}
-				m.mutes[n] = mu;
-				m.solos[n] = so;
+				uint16_t none = 0;
+				chorder::mutesFollow(moves_, movesBusy_, false, m.mutes[n], m.solos[n], m.cuts[n], none);
 			}
 			for (auto& sn : sceneFx_.s) {
 				float w[kChannels];
 				for (int i = 0; i < kChannels; i++)
 					w[i] = sn.insMix[i];
 				for (int i = 0; i < kChannels; i++)
-					sn.insMix[i] = stripFrom_[i] >= 0 && stripFrom_[i] < kChannels ? w[stripFrom_[i]] : 1.f;
+					sn.insMix[i] = moves_.from[i] >= 0 && moves_.from[i] < kChannels ? w[moves_.from[i]] : 1.f;
 			}
 		}
 		undo_.clear();  // its entries are of the channels of before
@@ -3831,11 +4574,7 @@ struct PushCore : Module, VirtualPushHost {
 			int sub = inst->channelInsertAsk.exchange(0, std::memory_order_acq_rel);
 			if (!sub)
 				return;
-			core::Registry::Ref ref = core::Registry::get().refOf(inst);
-			int ch = -1;
-			for (int i = 0; i < kChannels && ch < 0; i++)
-				if (ref && static_cast<core::Registry::Ref>(chLink_[i].load(std::memory_order_relaxed) >> 1) == ref)
-					ch = i;
+			const int ch = spotOf(inst).ch;
 			if (ch < 0) {
 				say("%s: on no channel of Push Core (its insert is in its FX tab)", inst->pushName());
 				return;
@@ -4102,16 +4841,71 @@ struct PushCore : Module, VirtualPushHost {
 		// (2026-11-19, REANALYSE4 console) A channel with a cable in its DIRECT
 		// out has left Core's mix: its machine is muted where it went (the
 		// MindMeld track that cable goes into), not on Core's dead fader.
+		const core::Registry::Ref ref = core::Registry::get().refOf(inst);
+		const Spot at = spotOf(ref);  // (voies) behind another machine: on that channel too
 		for (int i = 0; i < kChannels; i++)
 			coreRefs[i] = i < kInChannels && (outputs[DIRECT_L_OUTPUT + i].channels > 0 || outputs[DIRECT_R_OUTPUT + i].channels > 0)
 			                  ? 0u
-			                  : static_cast<uint32_t>(chLink_[i].load(std::memory_order_relaxed) >> 1);
+			                  : i == at.ch ? ref : static_cast<uint32_t>(chLink_[i].load(std::memory_order_relaxed) >> 1);
 		// (2026-11-19, MIX) The MindMeld's tracks only with its option on: off
 		// (the default), Mute / Solo + a machine is always its channel of Core.
 		int tracks = console_.enabled.load(std::memory_order_relaxed) && console_.bound() ? console_.tracks() : 0;
 		for (int t = 0; t < tracks; t++)
 			consoleRefs[t] = consoleSrc_[t].load(std::memory_order_relaxed);
-		return wall::routeOf(core::Registry::get().refOf(inst), coreRefs, kChannels, consoleRefs, tracks);
+		return wall::routeOf(ref, coreRefs, kChannels, consoleRefs, tracks);
+	}
+	/// (voies) The machine is muted: its channel, or it alone out of a channel it shares.
+	bool machineMuted(const Instrument* inst, const wall::Route& r) const {
+		if (machineOn(r, false))
+			return true;
+		const Spot at = r.kind == wall::Route::Core ? spotOf(inst) : Spot();
+		return at.k >= 0 && cutOf(at.ch, at.k).value > 0.5f;
+	}
+	/// Its channel sounds now, with it (a machine that shares it: heard a moment ago).
+	bool machineSounds(const Instrument* inst, const wall::Route& r) const {
+		if (r.kind != wall::Route::Core || meter_[r.channel].value <= kSoundsLevel)
+			return false;
+		const Spot at = spotOf(inst);
+		return at.k < 0 || static_cast<float>(rackFrame_ - partAt_[at.ch][at.k].load(std::memory_order_relaxed)) * sampleTime_ < 0.1f;
+	}
+	/// Mute + the button of a machine that shares its channel: that machine alone (the
+	/// channel's own mute: Volume, the XL). On MUTE QUANT's line, taken back, the dry cut
+	/// (`dry`: Shift): as a channel's.
+	void toggleCut(Instrument* inst, const Spot& at, bool dry) {
+		const uint64_t bit = uint64_t(1) << (at.ch * chorder::kShare + at.k);
+		const bool on = cutOf(at.ch, at.k).getValue() < 0.5f;
+		const char* name = inst->pushName();
+		if (dry) {
+			cutAsk_ &= ~bit;
+			if (on) {
+				part_[at.ch][at.k].hold.dryAsk = true;
+				cutOf(at.ch, at.k).setValue(1.f);
+				inst->dryCutAll();
+				say("%s MUTE ON dry (cut now), ch %d goes on", name, at.ch + 1);
+			}
+			else {
+				setCut(at.ch, at.k, false);
+				say("%s MUTE off (now)", name);
+			}
+			return;
+		}
+		if (running_ && muteQuant_ != volume::Q_FREE) {
+			cutAsk_ ^= bit;
+			if (cutAsk_ & bit) {
+				cutTo_ = on ? cutTo_ | bit : cutTo_ & ~bit;
+				say("%s ON %s: %s %s  again=no, Shift=dry", on ? "MUTE" : "UNMUTE", quantWord(), name, on ? muteWord(muteKindOf(inst)) : "");
+				std::snprintf(pendingSay_, sizeof(pendingSay_), "%s", notice_);
+			}
+			else
+				say("%s MUTE: taken back", name);
+			return;
+		}
+		cutAsk_ &= ~bit;
+		setCut(at.ch, at.k, on);
+		if (!on && params[muteP(at.ch)].getValue() > 0.5f)
+			say("%s MUTE off: ch %d itself is muted (Volume)", name, at.ch + 1);
+		else
+			say("%s MUTE %s %s, alone (ch %d)", name, on ? "ON" : "off", on ? muteWord(muteKindOf(inst)) : "", at.ch + 1);
 	}
 	bool machineOn(const wall::Route& r, bool solo) const {
 		if (r.kind == wall::Route::Core)
@@ -4132,12 +4926,10 @@ struct PushCore : Module, VirtualPushHost {
 			// (2026-11-19, MIX) Why, in words: a channel sent out by its DIRECT
 			// cable, a machine without a sound of its own (ORAGE, ECORCE: on
 			// the master), or a cable from its outputs.
-			core::Registry::Ref ref = core::Registry::get().refOf(inst);
-			for (int i = 0; i < kChannels; i++)
-				if (ref && static_cast<core::Registry::Ref>(chLink_[i].load(std::memory_order_relaxed) >> 1) == ref) {
-					say("%s: ch %d leaves by DIRECT, mute it where that cable goes", inst->pushName(), i + 1);
-					return;
-				}
+			if (const Spot at = spotOf(inst); at.ch >= 0) {
+				say("%s: ch %d leaves by DIRECT, mute it where that cable goes", inst->pushName(), at.ch + 1);
+				return;
+			}
 			if (!inst->audioLink.used())
 				say("%s: no sound of its own (on the master: its BYPASS)", inst->pushName());
 			else if (inst->unheard.load(std::memory_order_relaxed))
@@ -4146,6 +4938,11 @@ struct PushCore : Module, VirtualPushHost {
 				say("%s: no mixer channel (its output goes elsewhere)", inst->pushName());
 			return;
 		}
+		if (!solo && r.kind == wall::Route::Core)  // (voies) it shares its channel: it alone
+			if (const Spot at = spotOf(inst); at.k >= 0) {
+				toggleCut(inst, at, now);
+				return;
+			}
 		bool on = !machineOn(r, solo);
 		int idx = mixIndex(r);
 		// (corr2 console, A2) Shift + Mute + the button: the dry cut (no double press).
@@ -4215,7 +5012,7 @@ struct PushCore : Module, VirtualPushHost {
 		if (m == modelBrume || m == modelFriche || m == modelRecolte || m == modelOrage || m == modelEcorce)
 			return inst->notesOffHonored() ? core::mutehold::K_HONORED : core::mutehold::K_FADE;
 		if (inst->notesOffHonored())
-			return core::mutehold::K_HONORED;
+			return m == modelRacine || m == modelSpore ? core::mutehold::K_PLAYED : core::mutehold::K_HONORED;
 		return inst->noteCount.load(std::memory_order_relaxed) > 0 ? core::mutehold::K_NOTES : core::mutehold::K_FADE;
 	}
 	/// (corr console, A1) The dry cut of mixer channel `idx`: muted now, in 5 ms,
@@ -4275,9 +5072,13 @@ struct PushCore : Module, VirtualPushHost {
 	}
 	/// The mutes that wait land (on their line of MUTE QUANT, at once when the clock stops).
 	void landMutes() {
-		if (pendingMix_.any()) {
+		if (pendingMix_.any() || cutAsk_) {
 			keepMix("mutes on the %s", quantWord());
 			pendingMix_.land([this](int idx, bool solo, bool on) { setMix(idx, solo, on); });
+			for (int b = 0; cutAsk_ && b < kChannels * chorder::kShare; b++)  // (voies)
+				if (cutAsk_ >> b & 1u)
+					setCut(b / chorder::kShare, b % chorder::kShare, cutTo_ >> b & 1u);
+			cutAsk_ = 0;
 		}
 	}
 	/// On the bar line (and at once when the clock stops): the mutes and the key that wait.
@@ -4355,9 +5156,9 @@ struct PushCore : Module, VirtualPushHost {
 			uint8_t mix = 0;
 			if (r.kind != wall::Route::None) {
 				mix |= 1u;
-				if (machineOn(r, false))
+				if (machineMuted(inst, r))
 					mix |= 2u;
-				if (r.kind == wall::Route::Core && meter_[r.channel].value > kSoundsLevel)
+				if (machineSounds(inst, r))
 					mix |= 4u;
 			}
 			inst->mixShown.store(mix, std::memory_order_relaxed);
@@ -4621,7 +5422,7 @@ struct PushCore : Module, VirtualPushHost {
 		if (ok && sceneMutesOn_) {  // (lot2012 rack) SCENE MUTES: what plays = the mutes too
 			uint16_t mu = 0, so = 0;
 			mutesNow(mu, so);
-			session::sharedMap().setMutes(n, mu, so);
+			session::sharedMap().setMutes(n, mu, so, cutsNow());
 		}
 	}
 	/// Select + a scene: every machine's scene as stored by hand (what AUTO
@@ -4923,9 +5724,9 @@ struct PushCore : Module, VirtualPushHost {
 				so = static_cast<uint16_t>(so | (1u << c));
 		}
 	}
-	static int bitCount16(uint16_t v) {
+	static int bitCount(uint64_t v) {
 		int n = 0;
-		for (; v; v = static_cast<uint16_t>(v & (v - 1)))
+		for (; v; v &= v - 1)
 			n++;
 		return n;
 	}
@@ -4936,15 +5737,16 @@ struct PushCore : Module, VirtualPushHost {
 		session::SceneMap& m = session::sharedMap();
 		uint16_t mu = 0, so = 0;
 		mutesNow(mu, so);
-		if (m.hasMutes(n) && m.mutes[n] == mu && m.solos[n] == so) {
+		const uint64_t cu = cutsNow();  // (voies) the machines cut alone
+		if (m.hasMutes(n) && m.mutes[n] == mu && m.solos[n] == so && m.cuts[n] == cu) {
 			keepMap("scene %s mutes off", n);
 			m.dropMutes(n);
 			sessionSay("SCENE %s MUTES: forgotten (it leaves the mutes alone)", session::sceneTag(n));
 			return;
 		}
 		keepMap("scene %s mutes", n);
-		m.setMutes(n, mu, so);
-		sessionSay("SCENE %s MUTES KEPT: %d muted, %d solo%s", session::sceneTag(n), bitCount16(mu), bitCount16(so),
+		m.setMutes(n, mu, so, cu);
+		sessionSay("SCENE %s MUTES KEPT: %d muted, %d solo%s", session::sceneTag(n), bitCount(mu) + bitCount(cu), bitCount(so),
 		           sceneMutesOn_ ? "" : "  (SCENE MUTES off: Shift+Mute+scene)");
 	}
 	/// Scene `n` landed: its mutes back, when it keeps some and SCENE MUTES is on.
@@ -4952,10 +5754,15 @@ struct PushCore : Module, VirtualPushHost {
 		const session::SceneMap& m = session::sharedMap();
 		if (!sceneMutesOn_ || !m.hasMutes(n))
 			return;
+		const uint64_t shared = sharedPlaces(), cuts = cutsNow();  // (voies) each machine of a channel shared: its own
+		for (int b = 0; shared && b < kChannels * chorder::kShare; b++)
+			if ((shared >> b & 1u) && ((m.cuts[n] ^ cuts) >> b & 1u))
+				setCut(b / chorder::kShare, b % chorder::kShare, m.cuts[n] >> b & 1u);
+		cutAsk_ = 0;
 		for (int c = 0; c < kChannels; c++)
 			for (int k = 0; k < 2; k++) {
 				const bool solo = k == 1;
-				const bool want = (((solo ? m.solos[n] : m.mutes[n]) >> c) & 1u) != 0;
+				const bool want = solo ? (m.solos[n] >> c & 1u) != 0 : sceneMute(m, n, c);
 				const int idx = livecore::coreIndex(c);
 				if (pendingMix_.waiting(idx, solo))
 					pendingMix_.ask(idx, solo, want);  // a hand's mute waiting: the scene's wins
@@ -5232,6 +6039,16 @@ struct PushCore : Module, VirtualPushHost {
 			keepMap("scene %s key & tempo", a.scene);
 			cur = a.m;
 		}
+#ifdef PUSHRACK_APP
+		for (SceneAsk q; sceneAsks_.pop(q);)
+			sceneDo(q);
+		if (appFading_ && !xfade_.touching)
+			appFading_ = false;  // another scene came
+		appPlays_.store(chainRun_.playing() >= 0 ? chainRun_.playing() : rackScene_, std::memory_order_relaxed);
+		appWaits_.store(chainRun_.waiting(), std::memory_order_relaxed);
+		appFadeTo_.store(xfade_.touching || xfade_.active ? xfade_.sceneB : -1, std::memory_order_relaxed);
+		appFade_.store(xfade_.x, std::memory_order_relaxed);
+#endif
 		if (recorder_.recording() && !recSaid_) {
 			recSaid_ = true;
 			// (FIX5) the file's name is 36 characters ("PushRack set 2026-11-19
@@ -6015,6 +6832,29 @@ struct PushCore : Module, VirtualPushHost {
 						bus.writeMacro(macro_.set, q.a, from);
 				}
 				break;
+			case XlAsk::STRIP: {  // (lot22) MIXER: a = channel + 256 * setting, + 65536 = that one alone
+				const int c = q.a & 255;
+				if (c < kChannels)
+					clairiere::mouse::put(chStrip_[c], bus_.sc, (q.a >> 8) & 255, q.v, (q.a >> 16) != 0);
+				break;
+			}
+			case XlAsk::INSERT:  // (lot22) the same, of its insert: a setting 0..7, -2 = MIX, + 8
+				if ((q.a & 255) < kChannels)
+					core::insertSet(chIns_[q.a & 255]->s, (q.a >> 8) - 8, q.v);
+				break;
+			case XlAsk::BUS: {  // (lot36) a bus of the sends: a = bus + 256 * setting (1..7: 0..1; 0: its TYPE, by number)
+				const int b = q.a & 3, k = q.a >> 8;
+				if (k == 0) {
+					core::sfx::BusRef ref = bus_.ref(b);
+					core::sfx::setBusType(ref, static_cast<int>(std::lround(q.v)));
+				}
+				else {
+					const core::corefx::Fx fx = coreFx();
+					if (const int t = core::corefx::busPageTarget(fx, b, k); t >= 0)
+						core::corefx::write(fx, t, q.v);
+				}
+				break;
+			}
 			case XlAsk::A_PLAYS:
 				arrPlays_ = q.a != 0;
 				if (arrPlays_ && arrange_.state == core::Arrange::PLAY)
@@ -6023,6 +6863,321 @@ struct PushCore : Module, VirtualPushHost {
 		}
 	}
 	bool appArranges() const { return arrPlays_; }
+
+	// --- the page of PUSH CORE (res/pages/pushcore.js). A setting is a page of the console and its encoder (clairiere::Page), or
+	// one of these; a value is 0..10000 along its travel, or a position of its list. What the console keeps is in its Undo, an
+	// entry a gesture; from PS_PLAIN the Push keeps none: the window does (PushCoreWidget::plainTurn).
+	enum PageSet : int {
+		PS_SEND = 40, PS_RET, PS_RETDUCK, PS_MASTER,  // `k`: the bus
+		PS_KILL,                                      // `k`: LO, MID, HI
+		PS_CUE,
+		PS_BUS,         // `c`: the bus, `k`: its setting, 1..7
+		PS_INSERT,      // `k`: slot * 16 + setting 0..7, 8 = MIX, 9 = the effect by number
+		PS_GROOVE,      // `k`: GROOVE, SWING, NUDGE
+		PS_MUTE, PS_SOLO,  // on MUTE QUANT, as their buttons
+		PS_GROUP,       // the VCA group of the channel, 0 = none
+		PS_VCA,         // `k`: the group
+		PS_GRP_COMP, PS_GRP_INSERT,  // of the group shown; `k` as PS_INSERT
+		PS_PLAIN = 60, PS_PRE = PS_PLAIN, PS_SHUT,  // `k`: the bus; the send before the fader, the send shut
+		PS_QUANT, PS_FADE, PS_GLIDE, PS_ORDER, PS_REACH, PS_GRP_SHOWN, PS_FINE, PS_ANALOG, PS_SYNC, PS_TUNING, PS_HUMAN,
+		PS_LFO,                 // `k`: its rate, its wave, on the clock
+		PS_AMP_SHOWN, PS_AMP,   // the followers; `c`: which, `k`: 1..7, as its page (ModPages::turnAmp)
+		PS_PARAM                // `k`: BPM, SWING, METRO, ROOT, MOOD
+	};
+	struct PageAsk {
+		int what = 0, c = 0, k = 0, v = 0;
+	};
+	SpscQueue<PageAsk, 64> pageAsks_;
+	static constexpr float kPageUnit = 10000.f;
+	static const float* pageFades() {
+		static const float f[5] = {0.3f, 0.5f, 1.f, 2.f, 4.f};
+		return f;
+	}
+	/// Where a setting of the console is, and its law; nullptr: not one number of a mix.
+	static float* pagePoint(clairiere::Mix& m, int what, int c, int k, const clairiere::Knob*& law) {
+		law = &clairiere::mouse::kOne;
+		if (c < 0 || c >= kChannels || k < 0 || k > 7)
+			return nullptr;
+		switch (what) {
+			case PS_SEND: {
+				float* t[4] = {&m.sendA[c], &m.sendB[c], &m.sendC[c], &m.sendD[c]};
+				return t[k & 3];
+			}
+			case PS_RET: {
+				float* t[4] = {&m.retA, &m.retB, &m.retC, &m.retD};
+				return t[k & 3];
+			}
+			case PS_RETDUCK: {
+				float* t[4] = {&m.bus.sc.retA, &m.bus.sc.retB, &m.bus.retDuck[0], &m.bus.retDuck[1]};
+				return t[k & 3];
+			}
+			case PS_MASTER: return &m.master;
+			default: break;
+		}
+		if (what < 0 || what >= clairiere::kPages)
+			return nullptr;
+		if (clairiere::isDetail(what))
+			return clairiere::detailValue(m, what, c, k, &law);
+		if (clairiere::bipolar(what))
+			law = &clairiere::mouse::kBoth;
+		return clairiere::valueOf(m, what, c);
+	}
+	static int pagePlace(const clairiere::Knob& k, float v) {
+		if (k.law == clairiere::LAW_LIST)
+			return static_cast<int>(std::lround(v));
+		const float x = math::clamp(v, k.lo, k.hi);
+		const float at = k.law == clairiere::LAW_LOG ? std::log(x / k.lo) / std::log(k.hi / k.lo) : (x - k.lo) / (k.hi - k.lo);
+		return static_cast<int>(std::lround(at * kPageUnit));
+	}
+	static float pageReal(const clairiere::Knob& k, int v) {
+		if (k.law == clairiere::LAW_LIST)
+			return math::clamp(static_cast<float>(v), k.lo, k.hi);
+		const float at = pageAt(v);
+		return k.law == clairiere::LAW_LOG ? k.lo * std::pow(k.hi / k.lo, at) : k.lo + at * (k.hi - k.lo);
+	}
+	static float pageAt(int v) { return math::clamp(static_cast<float>(v) / kPageUnit, 0.f, 1.f); }
+	static int pageOf(float at) { return static_cast<int>(std::lround(at * kPageUnit)); }
+	/// UI thread: what a setting says now (`m`: the console as it is).
+	int pageNow(clairiere::Mix& m, int what, int c, int k) {
+		const clairiere::Knob* law = nullptr;
+		if (const float* v = pagePoint(m, what, c, k, law))
+			return law ? pagePlace(*law, *v) : 0;
+		const int g = math::clamp(grpShown_, 0, core::group::kGroups - 1);
+		switch (what) {
+			case PS_KILL: return m.ch[c].kill[k % 3];
+			case PS_CUE: return m.cue.cued(c);
+			case PS_INSERT:
+			case PS_GRP_INSERT: {
+				const core::InsertState& s = what == PS_INSERT ? m.ins[c] : group_.g[g].ins->s;
+				const int fx = k >= 16 ? s.fx2 : s.fx, n = k & 15;
+				if (n == 9)
+					return fx;
+				if (n == 8)
+					return pageOf(k >= 16 ? s.mix2 : s.mix);
+				return fx > core::IFX_NONE && fx < core::IFX_COUNT && n < core::insertSpec(fx).count
+				           ? core::insertSpec(fx).p[n].steps ? static_cast<int>(std::lround(s.p[fx][n])) : pageOf(s.p[fx][n]) : 0;
+			}
+			case PS_GROOVE: {
+				const groove::Set s = groove::Set::unpack(m.groove[c]);
+				return k == 0 ? s.tpl : k == 1 ? pageOf(0.5f + 0.5f * s.amount / groove::kAmountMax) : pageOf(0.5f + 0.5f * s.nudge / groove::kNudgeMax);
+			}
+			case PS_GROUP: return vca_.of[c];
+			case PS_VCA: return pageOf((vca_.db[k % vca::kGroups] - vca::kOffDb) / (vca::kMaxDb - vca::kOffDb));
+			case PS_GRP_COMP: return pageOf(group_.g[g].set.comp);
+			case PS_PRE: return sendPre_[c] >> (k & 3) & 1u;
+			case PS_SHUT: return sendMute_[c] >> (k & 3) & 1u;
+			case PS_QUANT: return muteQuant_;
+			case PS_FADE: {
+				int best = 2;
+				for (int i = 0; i < 5; i++)
+					if (std::fabs(pageFades()[i] - muteFade_) < std::fabs(pageFades()[best] - muteFade_))
+						best = i;
+				return best;
+			}
+			case PS_GLIDE: return glide_;
+			case PS_ORDER: return chOrder_.load(std::memory_order_relaxed) == chorder::BY_MACHINE ? 0 : 1;
+			case PS_REACH: return core::rackReach().load(std::memory_order_relaxed);
+			case PS_GRP_SHOWN: return g;
+			case PS_FINE: return fineSwing_;
+			case PS_ANALOG: return core::analogOn();
+			case PS_SYNC: return syncMode_.load(std::memory_order_relaxed);
+			case PS_TUNING: return jeu_.tuning;
+			case PS_HUMAN: return pageOf(jeu_.rackHuman);
+			case PS_LFO: return k == 0 ? rackLfo_.rate : k == 1 ? rackLfo_.shape : static_cast<int>(rackLfo_.sync);
+			case PS_AMP_SHOWN: return math::clamp(coreAmpPage_.ampShown, 0, core::kAmpFollowers - 1);
+			case PS_AMP: {
+				const core::AmpFollow& f = coreMod_->in.src.amp[math::clamp(coreAmpPage_.ampShown, 0, core::kAmpFollowers - 1)];
+				const int all = core::AmpFollow::kGainMax - core::AmpFollow::kGainMin;
+				const int t[8] = {0, f.from, f.attack, f.release, pageOf(static_cast<float>(f.gainDb - core::AmpFollow::kGainMin) / static_cast<float>(all)), f.thresh, f.band, f.curve};
+				return t[k & 7];
+			}
+			case PS_PARAM: {
+				const float x = params[pageParam(k)].value;
+				return k == 0 ? pageOf((x - 20.f) / 280.f) : k == 1 ? pageOf(x) : static_cast<int>(std::lround(x));
+			}
+			default: return 0;
+		}
+	}
+	static int pageParam(int k) {
+		static const int id[5] = {BPM_PARAM, SWING_PARAM, METRO_PARAM, ROOT_PARAM, MOOD_PARAM};
+		return id[math::clamp(k, 0, 4)];
+	}
+	/// Audio thread: the page asked.
+	void pageTold(const PageAsk& q) {
+		namespace cl = clairiere;
+		if (q.c < 0 || q.c >= kChannels)
+			return;
+		if (q.what >= PS_PLAIN)
+			return pagePlain(q);
+		cl::Mix m;
+		readMix(m);
+		const auto keep = [this, &q](const char* name) {
+			if (cl::Mix* s = undo_.keepGesture(1000000 + q.what * 10000 + q.c * 100 + q.k, "%s", name))
+				readMix(*s);
+		};
+		const cl::Knob* law = nullptr;
+		float* v = pagePoint(m, q.what, q.c, q.k, law);
+		if (v && law) {
+			const float now = pageReal(*law, q.v);
+			if (*v == now)
+				return;
+			cl::Settings& s = m.ch[q.c];
+			const bool glued = s.glue();
+			keep(q.what < cl::kPages ? cl::kPageNames[q.what] : q.what == PS_SEND ? "send" : q.what == PS_MASTER ? "master" : "return");
+			*v = now;
+			if (q.what == cl::P_DUCKD) {  // as its encoders: SHAPE writes four settings, one of them turned by hand is USER
+				if (q.k == 7)
+					cl::applyDuckShape(s);
+				else if (q.k >= 2 && q.k <= 5)
+					s.dShape = 0.f;
+			}
+			if (s.glue() && (q.what == cl::P_COMP || (q.what == cl::P_COMPD && q.k == 0 && !glued)))
+				cl::glueMacro(s);
+			writeMix(m);
+			if (q.what == cl::P_LEVEL)
+				ramp_[q.c].unglide();
+			return;
+		}
+		switch (q.what) {
+			case PS_KILL:
+				keep("kill");
+				m.ch[q.c].kill[math::clamp(q.k, 0, 2)] = q.v != 0;
+				writeMix(m);
+				break;
+			case PS_CUE:
+				if (q.c >= core::kCueChannels)  // the headphones hear channels 1-8 only
+					break;
+				keep("cue");
+				m.cue.on[q.c] = q.v ? 1 : 0;
+				writeMix(m);
+				break;
+			case PS_BUS: {
+				const int b = q.c & 3;
+				core::corefx::Fx fx;
+				fx.bus[b] = m.bus.ref(b);
+				const int t = core::corefx::busPageTarget(fx, b, q.k);
+				if (t < 0)
+					return;
+				const int steps = core::corefx::slotOf(fx, t).steps;
+				keep("bus");
+				if (core::corefx::write(fx, t, steps > 1 ? static_cast<float>(q.v) / static_cast<float>(steps - 1) : pageAt(q.v)))
+					writeMix(m);
+				break;
+			}
+			case PS_INSERT:
+			case PS_GRP_INSERT: {
+				const bool grp = q.what == PS_GRP_INSERT, two = q.k >= 16;
+				const int g = math::clamp(grpShown_, 0, core::group::kGroups - 1), k = q.k & 15;
+				core::InsertState s = grp ? group_.g[g].ins->s : m.ins[q.c];
+				uint8_t& fx = two ? s.fx2 : s.fx;
+				if (k == 9)
+					fx = static_cast<uint8_t>(math::clamp(q.v, 0, static_cast<int>(core::IFX_COUNT) - 1));
+				else if (k == 8)
+					(two ? s.mix2 : s.mix) = pageAt(q.v);
+				else if (fx > core::IFX_NONE && fx < core::IFX_COUNT && k < core::insertSpec(fx).count) {
+					const int steps = core::insertSpec(fx).p[k].steps;
+					s.p[fx][k] = steps ? static_cast<float>(math::clamp(q.v, 0, steps - 1)) : pageAt(q.v);
+				}
+				keep("insert");
+				if (grp)
+					group_.g[g].ins->s = s;
+				else {
+					m.ins[q.c] = s;
+					writeMix(m);
+				}
+				break;
+			}
+			case PS_GROOVE: {
+				groove::Set s = groove::Set::unpack(m.groove[q.c]);
+				const float at = 2.f * pageAt(q.v) - 1.f;
+				if (q.k == 0)
+					s.tpl = static_cast<uint8_t>(math::clamp(q.v, 0, static_cast<int>(groove::kTpls) - 1));
+				else if (q.k == 1)
+					s.amount = static_cast<int8_t>(std::lround(at * groove::kAmountMax));
+				else
+					s.nudge = static_cast<int8_t>(std::lround(at * groove::kNudgeMax));
+				keep("groove");
+				m.groove[q.c] = s.pack();
+				writeMix(m);
+				break;
+			}
+			case PS_MUTE:
+			case PS_SOLO: {
+				const int at = livecore::coreIndex(q.c);
+				const bool solo = q.what == PS_SOLO;
+				if (running_ && muteQuant_ != volume::Q_FREE) {
+					pendingMix_.ask(at, solo, q.v != 0);
+					break;
+				}
+				keep(solo ? "solo" : "mute");
+				setMix(at, solo, q.v != 0);
+				break;
+			}
+			case PS_GROUP:
+				keep("group");
+				vca_.of[q.c] = static_cast<uint8_t>(math::clamp(q.v, 0, static_cast<int>(vca::kGroups)));
+				break;
+			case PS_VCA:
+				keep("group level");
+				vca_.setDb(q.k, vca::kOffDb + pageAt(q.v) * (vca::kMaxDb - vca::kOffDb));
+				break;
+			case PS_GRP_COMP:
+				keep("group COMP");
+				group_.g[math::clamp(grpShown_, 0, core::group::kGroups - 1)].set.comp = pageAt(q.v);
+				break;
+			default: break;
+		}
+	}
+	void pagePlain(const PageAsk& q) {
+		const bool on = q.v != 0;
+		switch (q.what) {
+			case PS_PRE:
+			case PS_SHUT:
+				if (((q.what == PS_PRE ? sendPre_ : sendMute_)[q.c] >> (q.k & 3) & 1u) != (on ? 1u : 0u))
+					sendFlag(q.c, q.k & 3, q.what == PS_PRE);
+				break;
+			case PS_QUANT: muteQuant_ = math::clamp(q.v, 0, static_cast<int>(volume::kQuants) - 1); break;
+			case PS_FADE: muteFade_ = pageFades()[math::clamp(q.v, 0, 4)]; break;
+			case PS_GLIDE: glide_ = math::clamp(q.v, 0, livecore::kGlideCount - 1); break;
+			case PS_ORDER: chOrderSet(on ? chorder::BY_PLACE : chorder::BY_MACHINE); break;
+			case PS_REACH: core::rackReach().store(math::clamp(q.v, 0, static_cast<int>(core::kReaches) - 1), std::memory_order_relaxed); break;
+			case PS_GRP_SHOWN: grpShown_ = math::clamp(q.v, 0, core::group::kGroups - 1); break;
+			case PS_FINE: fineSwing_ = on; break;
+			case PS_ANALOG: core::analogSwitch().store(on, std::memory_order_relaxed); break;
+			case PS_SYNC: setSyncMode(q.v); break;
+			case PS_TUNING: jeu_.setTuning(q.v); break;
+			case PS_HUMAN: jeu_.rackHuman = pageAt(q.v); break;
+			case PS_LFO:
+				if (q.k == 0)
+					rackLfo_.rate = math::clamp(q.v, 0, core::ModLfo::kRates - 1);
+				else if (q.k == 1)
+					rackLfo_.shape = math::clamp(q.v, 0, static_cast<int>(core::ModLfo::kShapes) - 1);
+				else
+					rackLfo_.sync = on;
+				break;
+			case PS_AMP_SHOWN: coreAmpPage_.ampShown = math::clamp(q.v, 0, core::kAmpFollowers - 1); break;
+			case PS_AMP: {
+				using F = core::AmpFollow;
+				F& f = coreMod_->in.src.amp[math::clamp(q.c, 0, core::kAmpFollowers - 1)];
+				const auto in = [&q](int count) { return math::clamp(q.v, 0, count - 1); };
+				switch (q.k) {
+					case 1:
+						f.from = in(core::kAmpFroms);
+						f.reset();
+						break;
+					case 2: f.attack = in(F::kAttacks); break;
+					case 3: f.release = in(F::kReleases); break;
+					case 4: f.gainDb = F::kGainMin + static_cast<int>(std::lround(pageAt(q.v) * (F::kGainMax - F::kGainMin))); break;
+					case 5: f.thresh = in(F::kThresholds); break;
+					case 6: f.band = in(F::kBands); break;
+					case 7: f.curve = in(F::kCurves); break;
+					default: break;
+				}
+				break;
+			}
+			default: break;
+		}
+	}
 #else
 	bool appArranges() const { return false; }
 #endif
@@ -6036,6 +7191,10 @@ struct PushCore : Module, VirtualPushHost {
 		if (isPrimary())
 			for (XlAsk ask; xlAsks_.pop(ask) || arrAsks_.pop(ask);)
 				xlAppAsk(ask);
+		while (channelAsks_.pop(channelTook_))
+			channelTake(channelTook_);
+		for (PageAsk ask; pageAsks_.pop(ask);)
+			pageTold(ask);
 #endif
 		if (xlClearAsk_.exchange(false, std::memory_order_acq_rel)) {  // (xlultime) the menu
 			xlAssign_ = xlmode::Assigns();
@@ -6322,10 +7481,15 @@ struct PushCore : Module, VirtualPushHost {
 	/// bottom row): the selected channel's when it has tracks, else the first
 	/// FORET (a machine with tracks) of the rack. nullptr = none.
 	Instrument* xlTrackMachine() const {
-		if (Instrument* inst = xlChannelMachine(mixSel_))
-			if (inst->trackMuteCount() > 0)
-				return inst;
-		Instrument* first = nullptr;
+		Instrument* first = xlChannelMachine(mixSel_);
+		if (first && first->trackMuteCount() > 0)
+			return first;
+		first = nullptr;
+		if (mixSel_ >= 0 && mixSel_ < kChannels)  // (voies) else one behind it on that channel
+			eachOn(mixSel_, [&](Instrument* inst) {
+				if (!first && inst->trackMuteCount() > 0)
+					first = inst;
+			});
 		core::Registry::get().forEach([&](Instrument* inst) {
 			if (!first && inst->trackMuteCount() > 0)
 				first = inst;
@@ -6408,14 +7572,29 @@ struct PushCore : Module, VirtualPushHost {
 		}
 	}
 	/// (xlultime) Channel `ch` selected (the console's selection), its machine
-	/// on the Push when no page is over it.
-	void xlSelect(int ch) {
+	/// on the Push when no page is over it. (voies) `again`: its button pressed on the
+	/// channel selected already goes to the next machine of the channel, when it is shared.
+	void xlSelect(int ch, bool again = false) {
 		if (ch < 0 || ch >= kChannels)
 			return;
-		mixSel_ = ch;
 		Instrument* inst = xlChannelMachine(ch);
+		const uint8_t heard = chHeard_[ch].load(std::memory_order_acquire);
+		const int many = chorder::countOf(heard);
+		if (again && many > 1 && ch == mixSel_ && (focused_ == inst || pages_.page != Overlay::None)) {
+			const int k = chorder::nextOf(heard, playsOn(ch), chFront_[ch].load(std::memory_order_relaxed));
+			if (Instrument* next = k < 0 ? nullptr : core::Registry::get().resolve(chSeatRef_[ch][k].load(std::memory_order_relaxed))) {
+				inst = next;
+				const uint32_t count = (frontAsk_.load(std::memory_order_relaxed) >> 16) + 1;
+				frontAsk_.store(count << 16 | static_cast<uint32_t>(ch) << 8 | static_cast<uint32_t>(k), std::memory_order_release);
+			}
+		}
+		mixSel_ = ch;
 		if (inst && pages_.page == Overlay::None)
 			setFocus(inst);
+		if (inst && many > 1) {
+			xlSay("XL: ch %d %s, one of %d", ch + 1, inst->pushName(), many);
+			return;
+		}
 		xlSay("XL: ch %d %s", ch + 1, chHasSource_[ch].load(std::memory_order_relaxed) ? chName(ch) : "-");
 	}
 	/// The bus that is a reverb (`which` 0) or an echo (1): A / B when none is.
@@ -6524,7 +7703,7 @@ struct PushCore : Module, VirtualPushHost {
 				// Core's own gesture: MUTE QUANT while the clock runs, Record Arm held = now.
 				coreMuteGesture(ch, b.what == xlmode::B_SOLO, xlRecArm_, true);  // (corr2 console, A2) xl
 				return;
-			case xlmode::B_SELECT: xlSelect(ch); return;
+			case xlmode::B_SELECT: xlSelect(ch, true); return;
 			// (corr2 surface, S17 / T7) MACROS: the hands of the rack on the bottom row, fader 8
 			case xlmode::B_FILL:
 				xlFillHeld_ = true;
@@ -8115,6 +9294,7 @@ struct PushCore : Module, VirtualPushHost {
 					mapLive_.moods[k] = sd->before.moods[k];
 					mapLive_.mutes[k] = sd->before.mutes[k];
 					mapLive_.solos[k] = sd->before.solos[k];
+					mapLive_.cuts[k] = sd->before.cuts[k];
 					mapLive_.mutesHas = (mapLive_.mutesHas & ~(1u << k)) | (sd->before.mutesHas & (1u << k));
 				}
 			m.load(mapLive_);
@@ -8151,19 +9331,30 @@ struct PushCore : Module, VirtualPushHost {
 		songBassDry_ = (songVary_ & 8u) != 0;  // (corr2 genres, N9 / U10) sentier::kVaryDry: a form that cuts
 		if (!(songVary_ & 2u)) {
 			songBass_ = 0;
+			songCut_ = 0;
 			return;
 		}
 		if (--songBassCountdown_ > 0)
 			return;
 		songBassCountdown_ = 4096;  // the channels looked at again ~12 times a second
 		uint32_t m = 0;
+		uint64_t cut = 0;
 		const core::Registry& reg = core::Registry::get();
 		for (int i = 0; i < kChannels; i++) {
+			if (const uint8_t heard = chHeard_[i].load(std::memory_order_acquire)) {  // (voies) the bass alone, the others go on
+				for (int k = 0; k < chorder::kShare; k++) {
+					Instrument* src = heard >> k & 1 ? reg.resolve(chSeatRef_[i][k].load(std::memory_order_relaxed)) : nullptr;
+					if (src && sceneroles::holdsBass(src->rackKind()))
+						cut |= uint64_t(1) << (i * chorder::kShare + k);
+				}
+				continue;
+			}
 			Instrument* src = reg.resolve(static_cast<core::Registry::Ref>(chLink_[i].load(std::memory_order_relaxed) >> 1));
 			if (src && sceneroles::holdsBass(src->rackKind()))  // (corrjeu) "Racine", "Spore"
 				m |= 1u << i;
 		}
 		songBass_ = m;
+		songCut_ = cut;
 	}
 	/// At every sample (primary Core): what SENTIER asks (a scene on the bar
 	/// line, now, or a transition landing on its section's first bar), and back
@@ -8285,7 +9476,7 @@ struct PushCore : Module, VirtualPushHost {
 			chainRun_.onTick(tick, false, session::sharedMap());
 			if (isPrimary())
 				transport_.sceneEnd.store(-1, std::memory_order_relaxed);
-			if (isPrimary() && (pendingMix_.any() || keys_.pending))
+			if (isPrimary() && (pendingMix_.any() || cutAsk_ || keys_.pending))
 				landBar();  // the clock stopped: what waited for the bar lands now
 		}
 		else if (tick != stageTick_) {
@@ -8302,11 +9493,11 @@ struct PushCore : Module, VirtualPushHost {
 			// (2026-11-05) The mutes and the key asked for the bar line.
 			// (2026-11-20, volume2) The mutes on their line of MUTE QUANT (the bar,
 			// a beat, two bars), the key on the bar.
-			if (isPrimary() && pendingMix_.any()
+			if (isPrimary() && (pendingMix_.any() || cutAsk_)
 			    && volume::crossed(muteQuant_, tickBefore - meterOrigin(), tick - meterOrigin(), core::meter::ticksPerBar(), core::kPPQN))
 				landMutes();
 			if (pendingSay_[0]) {  // (corr console, D1) "MUTE ON BAR: RACINE" stays until it lands
-				if (!pendingMix_.any())
+				if (!pendingMix_.any() && !cutAsk_)
 					pendingSay_[0] = 0;
 				else if (std::strcmp(notice_, pendingSay_) == 0)
 					noticeUntil_ = now_ + kNoticeSeconds;
@@ -10104,10 +11295,12 @@ struct PushCore : Module, VirtualPushHost {
 		for (int c = 0; c < kChannels; c++) {
 			if (!chGroove_[c])
 				continue;
-			const auto ref = static_cast<core::Registry::Ref>(chLink_[c].load(std::memory_order_relaxed) >> 1);
-			const int k = ref ? static_cast<int>(ref & 0xFFu) - 1 : -1;
-			if (k >= 0 && k < core::Registry::kMaxInstruments && reg.resolve(ref))
-				cell[k] = chGroove_[c];
+			eachOn(c, [&](Instrument* inst) {  // (voies) every machine of the channel
+				const auto ref = reg.refOf(inst);
+				const int k = ref ? static_cast<int>(ref & 0xFFu) - 1 : -1;
+				if (k >= 0 && k < core::Registry::kMaxInstruments)
+					cell[k] = chGroove_[c];
+			});
 		}
 		for (int k = 0; k < core::Registry::kMaxInstruments; k++)
 			if (reg.groove[k].load(std::memory_order_relaxed) != cell[k])
@@ -10150,6 +11343,7 @@ struct PushCore : Module, VirtualPushHost {
 			m.ch[i] = chStrip_[i];
 			m.groove[i] = chGroove_[i];  // (lot2012 rack)
 		}
+		m.cut = cutsNow();  // (voies)
 		m.retA = params[RETURN_A_PARAM].value;
 		m.retB = params[RETURN_B_PARAM].value;
 		m.retC = params[RETURN_C_PARAM].value;  // (volume2)
@@ -10173,6 +11367,8 @@ struct PushCore : Module, VirtualPushHost {
 			params[soloP(i)].setValue(m.solo[i] ? 1.f : 0.f);
 			chStrip_[i] = m.ch[i];
 			chGroove_[i] = m.groove[i];  // (lot2012 rack)
+			for (int k = 0; k < chorder::kShare; k++)  // (voies)
+				cutOf(i, k).setValue(m.cut >> (i * chorder::kShare + k) & 1u ? 1.f : 0.f);
 		}
 		params[RETURN_A_PARAM].setValue(m.retA);
 		params[RETURN_B_PARAM].setValue(m.retB);
@@ -10622,12 +11818,33 @@ struct PushCore : Module, VirtualPushHost {
 		panicTell_ = true;  // (lot 0812F finitions) the tails go once Core is silent (panicGate)
 		say("PANIC: silence   Play = sound back");
 	}
+	/// (lot36) PANIC of the window (Transport::hushAsk): the clock plays on. Out in 10 ms, Core's
+	/// returns and inserts and every machine emptied, 60 ms of nothing, the sound back in 50 ms.
+	void hushTake() {
+		const uint32_t ask = transport_.hushAsk.load(std::memory_order_acquire);
+		if (ask == hushSeen_)
+			return;
+		hushSeen_ = ask;
+		hush_ = hushTell_ = true;
+		hushLeft_ = 0.06f;
+	}
 	/// One sample of the gate of PANIC on Core's output (1 = open).
 	float panicGate() {
-		const float target = panic_ ? 0.f : 1.f;
+		const bool shut = panic_ || hush_;
+		const float target = shut ? 0.f : 1.f;
 		if (panicGain_ != target) {
-			const float step = sampleTime_ / (panic_ ? 0.01f : 0.05f);
-			panicGain_ = panic_ ? std::max(0.f, panicGain_ - step) : std::min(1.f, panicGain_ + step);
+			const float step = sampleTime_ / (shut ? 0.01f : 0.05f);
+			panicGain_ = shut ? std::max(0.f, panicGain_ - step) : std::min(1.f, panicGain_ + step);
+		}
+		if (hush_ && panicGain_ <= 0.f) {
+			if (hushTell_) {
+				hushTell_ = false;
+				flushFx();
+				transport_.hushCount.fetch_add(1, std::memory_order_relaxed);
+				say("SILENCE: held notes let go, tails cut");
+			}
+			else if ((hushLeft_ -= sampleTime_) <= 0.f)
+				hush_ = false;
 		}
 		// (lot 0812F finitions) Core silent: what would ring for ever goes,
 		// Core's returns and inserts (flushFx) and in every machine (onPanic),
@@ -10644,6 +11861,7 @@ struct PushCore : Module, VirtualPushHost {
 		rackGenRelease();  // (lot 0812C live, D5)
 		if (panicHoldFrom_ >= 0.0 && deleteHeld_ && now_ - panicHoldFrom_ >= 1.0)  // (lot 0812C live)
 			panicNow();
+		hushTake();  // (lot36)
 		// Keep the shared transport in sync with the params (they may be
 		// changed from the context menu or by automation).
 		// What a machine's own panel asked for (its RUN/STOP button, its TEMPO knob).
@@ -10824,9 +12042,149 @@ struct PushCore : Module, VirtualPushHost {
 	}
 	int djWait_ = 0;
 	float djCross_ = 1.f;
+	/// (voies, 28/12) The machines heard together on channel `i` (`heard`: their places),
+	/// summed, each through its own mute; `on`, `part`: those there. False: none gave a
+	/// sample. A machine silent, off or with a broken sound does not stop the others.
+	bool readTogether(int i, uint8_t heard, int64_t frame, const MuteAhead& ahead, float& l, float& r, Instrument** on, Part** part, int& many) {
+		const core::Registry& reg = core::Registry::get();
+		const bool shut = muteHold_[i].was;  // the channel's mute holds the notes too
+		bool any = false;
+		many = 0;
+		l = r = 0.f;
+		for (int k = 0; k < chorder::kShare; k++) {
+			const uint32_t ref = heard >> k & 1 ? chSeatRef_[i][k].load(std::memory_order_relaxed) : 0u;
+			Instrument* m = reg.resolve(ref);
+			if (!m)
+				continue;
+			Part& p = part_[i][k];
+			const int bit = i * chorder::kShare + k;
+			const bool song = songCut_ >> bit & 1u, honors = m->notesOffHonored(), taken = m->mutedTaken(frame);
+			bool cut = cutOf(i, k).getValue() > 0.5f || song;
+			if (p.ref != ref) {  // it comes: from silence, or as it was, alone here
+				p = Part();
+				p.ref = ref;
+				p.hold.started = p.ramp.started = true;
+				p.hold.was = cut;
+				p.ramp.now = p.ramp.target = !cut && aloneRef_[i] == ref ? 1.f : 0.f;
+				p.off = cut && honors && !taken;
+				m->notesOff.store(p.off || (shut && honors && !taken), std::memory_order_relaxed);
+			}
+			auto notes = [&](bool off) {
+				p.off = off;
+				m->notesOff.store(off || (shut && honors && !taken), std::memory_order_relaxed);
+			};
+			float a = 0.f, b = 0.f;
+			if (m->audioLink.read(frame - 1, a, b, true))
+				any = true;
+			else
+				a = b = 0.f;
+			if (!Instrument::soundSane(a, b)) {  // (corrlis, S4)
+				a = b = 0.f;
+				p.brokeAt = frame;
+			}
+			if (((frame + bit) & 511) == 0 && ((p.brokeAt > 0 && frame - p.brokeAt < 1024) || frame - m->soundBrokeAt.load(std::memory_order_relaxed) < 1024)
+			    && now_ >= p.sayAt) {
+				p.sayAt = now_ + 8.0;
+				say("%s: BROKEN SOUND, CUT   bypass it or reload it", m->pushName());
+			}
+			// Just before the line where its mute lands: its notes (as a channel's, processMixer).
+			if (((ahead.cutShuts | ahead.cutOpens) >> bit & 1u) && ahead.secs <= muteAheadSeconds(i, m)) {
+				if (ahead.cutOpens >> bit & 1u)
+					cut = song;
+				else if (honors && !taken && !p.early) {
+					p.early = true;
+					m->notesOff.store(true, std::memory_order_relaxed);
+				}
+			}
+			else if (p.early && !cut && !(ahead.cutShuts >> bit & 1u)) {  // taken back
+				p.early = false;
+				notes(p.off);
+			}
+			if (cut)
+				p.early = false;
+			core::mutehold::Hold& h = p.hold;
+			h.fadeSec = muteFade_;
+			const core::mutehold::Kind kind = (cut == h.was && !h.open) || taken || p.ramp.armed > 0.f || (song && songBassDry_) ? core::mutehold::K_RAMP : muteKindOf(m);
+			if (taken) {  // MUTED TAKE: it plays for the taker, shut dry
+				if (cut && h.open)
+					h.dryAsk = true;
+				if (p.off)
+					notes(false);
+			}
+			else if (p.taken && cut && honors)
+				notes(true);
+			p.taken = taken;
+			const core::mutehold::Hold::Out o = h.step(cut, kind, m->noteCount.load(std::memory_order_relaxed), std::max(std::fabs(a), std::fabs(b)), sampleTime_);
+			if (o.opened && core::mutehold::holdsNotes(kind))
+				notes(true);
+			if (o.released)
+				notes(false);
+			if (o.unfade < 1.f)
+				p.ramp.now *= o.unfade;
+			if (o.snapShut) {
+				p.ramp.now = p.ramp.target = 0.f;
+				p.ramp.step = 0.f;
+				p.ramp.gliding = false;
+				if (!honors)
+					notes(false);
+			}
+			p.gain = p.ramp.next(o.closed ? 0.f : 1.f, sampleTime_) * o.mult * goFade(ref, i);
+			a *= p.gain;
+			b *= p.gain;
+			if (std::fabs(a) + std::fabs(b) > 0.02f)
+				partAt_[i][k].store(frame, std::memory_order_relaxed);
+			l += a;
+			r += b;
+			on[many] = m;
+			part[many++] = &p;
+		}
+		aloneRef_[i] = 0;
+		return any;
+	}
+	/// One machine alone on channel `i`, its sample untouched; but the one that moves
+	/// (goRef_), and the one the others just left, whose own gain ends its way up.
+	void readAlone(int i, uint32_t ref, float& l, float& r) {
+		if (ref != aloneRef_[i]) {
+			aloneRef_[i] = ref;
+			alonePart_[i] = -1;
+			for (int k = 0; k < chorder::kShare; k++) {
+				Part& p = part_[i][k];
+				if (ref && p.ref == ref && p.gain < 1.f) {
+					alonePart_[i] = static_cast<int8_t>(k);
+					p.ramp.now = p.ramp.target = p.gain;
+				}
+				p.ref = 0;
+			}
+		}
+		float g = goFade(ref, i);
+		if (alonePart_[i] >= 0) {
+			const float up = part_[i][alonePart_[i]].ramp.next(1.f, sampleTime_);
+			if (up >= 1.f)
+				alonePart_[i] = -1;
+			g *= up;
+		}
+		if (g != 1.f) {
+			l *= g;
+			r *= g;
+		}
+	}
+	/// How a mute of a channel shared sounds: the note ends when all of them can do it,
+	/// else the fade of the ones without notes. Those cut already do not count.
+	core::mutehold::Kind muteKindOf(Instrument* const* on, Part* const* part, int many) const {
+		using namespace core::mutehold;
+		bool fade = false, ramp = false, notes = false, honored = false;
+		for (int q = 0; q < many; q++) {
+			if (part[q] && part[q]->gain == 0.f)
+				continue;
+			const Kind k = muteKindOf(on[q]);
+			(k == K_FADE ? fade : k == K_RAMP ? ramp : k == K_NOTES ? notes : honored) = true;
+		}
+		return fade ? K_FADE : ramp ? K_RAMP : notes ? K_NOTES : honored ? K_HONORED : K_RAMP;
+	}
 	/// `frame` is Rack's frame counter: a machine without a cable is read one
 	/// sample late (core::AudioLink).
 	void processMixer(int64_t frame) {
+		goStepped_ = false;
 		float minusOutL = 0.f, minusOutR = 0.f;  // (2026-11-05) wave 3: RECOLTE's channels (MASTER-RECOLTE)
 		float minusFader = 1.f;                  // its fader (core::masterMinusMake)
 		float sdInL = 0.f, sdInR = 0.f;  // (lot1512 sounddesign) the inputs from outside (guitar, mic), for the followers
@@ -10902,8 +12260,7 @@ struct PushCore : Module, VirtualPushHost {
 			scState_.store(scCond_.state, std::memory_order_relaxed);
 		}
 		strips_.hit = hitNow;
-		int scKey = bus_.sc.keyIndex();
-		strips_.keysForBus = scKey >= 1 && scKey <= kChannels;
+		strips_.keysForBus = bus_.sc.keyChannel() >= 0;
 		// DUCK of the strips: the kick FORET publishes (core/Sidechain.hpp).
 		float kick = core::SidechainBus::get().read(frame);
 		if (!Instrument::soundSane(kick, 0.f))
@@ -10934,6 +12291,11 @@ struct PushCore : Module, VirtualPushHost {
 			uint64_t link = chLink_[i].load(std::memory_order_relaxed);
 			Instrument* src = reg.resolve(static_cast<core::Registry::Ref>(link >> 1));
 			bool internal = (link & 1u) != 0;
+			// (voies) The machines of the channel: one (`src`), or those that share it (`src`: in front).
+			const uint8_t heard = cabled ? 0 : chHeard_[i].load(std::memory_order_acquire);
+			Instrument* on[chorder::kShare] = {src};
+			Part* part[chorder::kShare] = {};
+			int many = src ? 1 : 0;
 			float l = 0.f, r = 0.f;
 			if (cabled) {
 				l = inputs[IN_L_INPUT + i].getVoltageSum();
@@ -10945,7 +12307,7 @@ struct PushCore : Module, VirtualPushHost {
 				}
 			}
 			// A machine with no cable in its outputs: its audio comes by itself.
-			else if ((!src || !internal || !src->audioLink.read(frame - 1, l, r, true))
+			else if ((heard ? !readTogether(i, heard, frame, ahead, l, r, on, part, many) : (!src || !internal || !src->audioLink.read(frame - 1, l, r, true)))
 #ifdef PUSHRACK_APP
 			         && !appcore::audioFed(this, i)  // an audio track of the arrangement alone there
 #endif
@@ -10958,6 +12320,12 @@ struct PushCore : Module, VirtualPushHost {
 				strips_.feedKey(i, 0.f, 0.f);  // (2026-11-12) its DUCK+ key falls too
 				continue;
 			}
+			if (heard) {
+				if (!src && many)
+					src = on[0];  // the one in front just left the rack
+			}
+			else
+				readAlone(i, cabled ? 0u : static_cast<uint32_t>(link >> 1), l, r);
 #ifdef PUSHRACK_APP
 			appcore::audioAdd(this, i, frame, l, r);
 #endif
@@ -10967,15 +12335,15 @@ struct PushCore : Module, VirtualPushHost {
 				l = r = 0.f;
 				brokeAt_[i] = frame;
 			}
-			if (((frame + i) & 511) == 0 && ((brokeAt_[i] > 0 && frame - brokeAt_[i] < 1024) || (src && frame - src->soundBrokeAt.load(std::memory_order_relaxed) < 1024))
+			if (((frame + i) & 511) == 0 && ((brokeAt_[i] > 0 && frame - brokeAt_[i] < 1024) || (src && !heard && frame - src->soundBrokeAt.load(std::memory_order_relaxed) < 1024))
 			    && now_ >= brokeSayAt_[i]) {
 				brokeSayAt_[i] = now_ + 8.0;
-				if (src)
+				if (src && !heard)
 					say("%s: BROKEN SOUND, CUT   bypass it or reload it", src->pushName());
 				else
 					say("CHANNEL %d: BROKEN SOUND, CUT", i + 1);
 			}
-			// An instrument's "Space" encoder drives its channel's send A.
+			// An instrument's "Space" encoder drives its channel's send A (voies: the one in front).
 			if (src) {
 				float space = src->spaceSend.load(std::memory_order_relaxed);
 				if (space >= 0.f)
@@ -10992,22 +12360,41 @@ struct PushCore : Module, VirtualPushHost {
 				core::channelTap(i, false).write(frame, l, r, false);  // (lot 1212 jointures) CH n IN (muted too)
 			// (lot 0812E dormir) Its machine told whether this channel hears it
 			// (Instrument::nobodyHears: BRUME sleeps unheard).
-			Instrument* told = !cabled && internal ? src : nullptr;
+			auto tell = [&](bool quiet) {
+				for (int q = 0; q < many && !cabled && internal; q++)
+					(quiet || (part[q] && part[q]->gain == 0.f) ? on[q]->coreQuietAt : on[q]->coreHeardAt).store(frame, std::memory_order_relaxed);
+			};
 			if (directOut(i)) {
-				if (told)
-					told->coreHeardAt.store(frame, std::memory_order_relaxed);
+				tell(false);
 				meter_[i].decay();
 				strips_.feedKey(i, 0.f, 0.f);  // (2026-11-12) not in this mix: no key
 				continue;
 			}
-			bool muted = params[muteP(i)].getValue() > 0.5f
-			          || (anySolo && params[soloP(i)].getValue() < 0.5f);
+			const bool leftOut = anySolo && params[soloP(i)].getValue() < 0.5f;  // by a solo
+			bool muted = params[muteP(i)].getValue() > 0.5f || leftOut;
 			bool live = (liveMute >> i) & 1u;  // (lot1512 effets) LIVE FX BREAK
+			// (voies) What the mute of the channel asks of its machines: their notes held
+			// or given back, but to the one its own mute holds.
+			bool honors = false, taken = false;
+			for (int q = 0; q < many; q++) {
+				honors = honors || on[q]->notesOffHonored();
+				// (lot1512 resample, nuit) MUTED TAKE (Instrument::mutedTakeAt): a machine
+				// taken by RECOLTE / GRAINE with their flag on plays on muted, its channel
+				// shut dry. No flag on: false, the mute of before.
+				taken = taken || on[q]->mutedTaken(frame);
+			}
+			auto notes = [&](bool off) {
+				for (int q = 0; q < many; q++)
+					if (!off || on[q]->notesOffHonored())
+						on[q]->notesOff.store(off || (part[q] && part[q]->off), std::memory_order_relaxed);
+			};
 			// (lot6) The line that opens it is near: open, so that the note on the 1 plays, whole.
 			// GLIDE: the notes alone, the channel fades in from the line.
 			bool notesBack = false;
 			if (live || (((ahead.shuts | ahead.opens) >> i) & 1u)) {
-				const float early = muteAheadSeconds(i, src);
+				float early = muteAheadSeconds(i, src);
+				for (int q = 0; heard && q < many; q++)
+					early = std::max(early, muteAheadSeconds(i, on[q]));
 				if (((ahead.shuts >> i) & 1u) && ahead.secs <= early)
 					preArm |= 1u << i;
 				if (((ahead.opens >> i) & 1u) && ahead.secs <= early) {
@@ -11023,48 +12410,52 @@ struct PushCore : Module, VirtualPushHost {
 			// silent); the dry cut, a cable, a drone: the ramp of before. GLIDE: its fade.
 			core::mutehold::Hold& mh = muteHold_[i];
 			mh.fadeSec = muteFade_;  // (corr2 console, A3)
-			// (lot1512 resample, nuit) MUTED TAKE (Instrument::mutedTakeAt): a machine
-			// taken by RECOLTE / GRAINE with their flag on plays on muted, its channel
-			// shut dry. No flag on: false, the mute of before.
-			const bool taken = src && src->mutedTaken(frame);
 			// (corr2 console, A1) notesOff armed in the last tick before the line
 			// of a mute that waits (the note on the 1 never starts), taken off
 			// when the ask is taken back.
-			if (src && !taken && (preArm >> i & 1u) && !(notesPreArm_ >> i & 1u) && src->notesOffHonored()) {
-				src->notesOff.store(true, std::memory_order_relaxed);
+			if (!taken && (preArm >> i & 1u) && !(notesPreArm_ >> i & 1u) && honors) {
+				notes(true);
 				notesPreArm_ |= 1u << i;
 			}
 			else if ((notesPreArm_ >> i & 1u) && !(stillArm >> i & 1u) && !muted) {
-				if (src)
-					src->notesOff.store(false, std::memory_order_relaxed);
+				notes(false);
 				notesPreArm_ &= ~(1u << i);
 			}
 			if (muted)
 				notesPreArm_ &= ~(1u << i);
-			if (src && !taken && (notesBack || ((notesOpen_ >> i) & 1u)) && src->notesOffHonored()) {  // (lot6) GLIDE
+			if (!taken && (notesBack || ((notesOpen_ >> i) & 1u)) && honors) {  // (lot6) GLIDE
 				if (notesBack != (((notesOpen_ >> i) & 1u) != 0)) {
-					src->notesOff.store(muted && !notesBack, std::memory_order_relaxed);
+					notes(muted && !notesBack);
 					notesOpen_ ^= 1u << i;
 				}
 			}
-			core::mutehold::Kind mk = (muted == mh.was && !mh.open) || ramp_[i].armed > 0.f || (songBassDry_ && ((songBass_ >> i) & 1u)) ? core::mutehold::K_RAMP : muteKindOf(src);  // (looked up at the edge only; (corr2 genres, N9) SENTIER's dry cut)
+			core::mutehold::Kind mk = (muted == mh.was && !mh.open) || ramp_[i].armed > 0.f || (songBassDry_ && ((songBass_ >> i) & 1u)) ? core::mutehold::K_RAMP : heard ? muteKindOf(on, part, many) : muteKindOf(src);  // (looked up at the edge only; (corr2 genres, N9) SENTIER's dry cut)
 			{  // (lot1512 resample, nuit) MUTED TAKE (core/MuteHold.hpp mutedTake): never taken, untouched
 				const bool wasTaken = (takenWas_ >> i) & 1u;
 				if (taken || wasTaken) {
-					const int no = core::mutehold::mutedTake(taken, wasTaken, muted, src && src->notesOffHonored(), mh, mk);
-					if (src && no >= 0 && src->notesOff.load(std::memory_order_relaxed) != (no == 1))
-						src->notesOff.store(no == 1, std::memory_order_relaxed);
+					const int no = core::mutehold::mutedTake(taken, wasTaken, muted, honors, mh, mk);
+					if (no >= 0)
+						notes(no == 1);
 					if (taken)
 						notesPreArm_ &= ~(1u << i);
 					takenWas_ = taken ? takenWas_ | (1u << i) : takenWas_ & ~(1u << i);
 				}
 			}
-			core::mutehold::Hold::Out mo = mh.step(muted, mk, src ? src->noteCount.load(std::memory_order_relaxed) : 0u,
-			                                      std::max(std::fabs(l), std::fabs(r)), sampleTime_);
-			if (mo.opened && src && mk == core::mutehold::K_HONORED)
-				src->notesOff.store(true, std::memory_order_relaxed);
-			if (mo.released && src)
-				src->notesOff.store(false, std::memory_order_relaxed);
+			// (29/12) Left out by a solo: silent at once, not at the end of its note.
+			if (leftOut && muted) {
+				if (!((soloOut_ >> i) & 1u) && ramp_[i].gliding)
+					ramp_[i].unglide();  // a GLIDE under way: its rest in 5 ms
+				core::mutehold::soloCut(mh);
+			}
+			soloOut_ = leftOut ? soloOut_ | (1u << i) : soloOut_ & ~(1u << i);
+			uint32_t started = 0;
+			for (int q = 0; q < many; q++)
+				started += on[q]->noteCount.load(std::memory_order_relaxed);
+			core::mutehold::Hold::Out mo = mh.step(muted, mk, started, std::max(std::fabs(l), std::fabs(r)), sampleTime_);
+			if (mo.opened && core::mutehold::holdsNotes(mk))
+				notes(true);
+			if (mo.released)
+				notes(false);
 			if (mo.unfade < 1.f)
 				ramp_[i].now *= mo.unfade;
 			if (mo.snapShut) {
@@ -11073,16 +12464,16 @@ struct PushCore : Module, VirtualPushHost {
 				ramp_[i].gliding = false;
 				// (corr2 console, A1) an honoring machine keeps notesOff until the
 				// unmute (contract 1); the others as before.
-				if (src && !src->notesOffHonored())
-					src->notesOff.store(false, std::memory_order_relaxed);
+				for (int q = 0; q < many; q++)
+					if (!on[q]->notesOffHonored())
+						on[q]->notesOff.store(false, std::memory_order_relaxed);
 			}
 			// (2026-11-05) Every level and mute moves in 5 ms (no click), or over
 			// GLIDE (core/LiveCore.hpp): a muted channel is heard until it is down.
 			float gain = ramp_[i].next(mo.closed ? 0.f : faderGain(params[levelP(i)].getValue()) * (1.f + boost_[i])  // +6 dB max
 			                                                * vca_.gainOf(i),  // (lot 1212 jointures) its VCA group
 			                           sampleTime_) * mo.mult;
-			if (told)
-				(ramp_[i].silent() && !cue_.cued(i) ? told->coreQuietAt : told->coreHeardAt).store(frame, std::memory_order_relaxed);
+			tell(ramp_[i].silent() && !cue_.cued(i));
 			// (corr2 console, A10) a PRE send goes on with the fader down (not muted)
 			if (ramp_[i].silent() && !volume::sendKeepsOn(sendPre_[i], mo.closed, preRamp_[i].silent())) {
 				meter_[i].decay();
@@ -11115,8 +12506,11 @@ struct PushCore : Module, VirtualPushHost {
 			if (chStrip_[i].duck > 0.f && src && (frame & 63) == 0) {
 				const core::SidechainBus& sb = core::SidechainBus::get();
 				int dsrc = static_cast<int>(std::lround(chStrip_[i].dSource));
-				bool self = (dsrc == 0 || dsrc == clairiere::kDuckHit) && sb.publishes(src->id, frame);
-				bool twice = sb.duckOf(src->id, frame) > 0.f;
+				bool self = false, twice = false;
+				for (int q = 0; q < many; q++) {
+					self = self || ((dsrc == 0 || dsrc == clairiere::kDuckHit) && sb.publishes(on[q]->id, frame));
+					twice = twice || sb.duckOf(on[q]->id, frame) > 0.f;
+				}
 				duckFlags_[i].store(static_cast<uint8_t>((self ? 1 : 0) | (twice ? 2 : 0)), std::memory_order_relaxed);
 			}
 			else if (chStrip_[i].duck <= 0.f)
@@ -11169,14 +12563,23 @@ struct PushCore : Module, VirtualPushHost {
 				chStem_[i][0] = l;
 				chStem_[i][1] = r;
 			}
-			if (src && src->model == modelRecolte) {  // (2026-11-05) wave 3: not in MASTER-RECOLTE
+			bool loops = false, decks = false;  // (voies) on a channel shared: the whole channel (one sound after its strip)
+			for (int q = 0; q < many; q++) {
+				loops = loops || on[q]->model == modelRecolte;
+				decks = decks || on[q]->model == modelConfluence;
+			}
+			if (loops) {  // (2026-11-05) wave 3: not in MASTER-RECOLTE
 				minusOutL += l;
 				minusOutR += r;
 				minusFader = faderGain(params[levelP(i)].getValue()) * (1.f + boost_[i]);
 			}
-			if (dj && src && src->model == modelConfluence) djL += l, djR += r, djPast = past ? past_.part(i) : 0.f;
+			if (dj && decks) djL += l, djR += r, djPast = past ? past_.part(i) : 0.f;
 			float peak = std::max(std::fabs(l), std::fabs(r)) * 0.2f;
 			meter_[i].feed(peak);
+#ifdef PUSHRACK_APP
+			chSum_[i] += l * l + r * r;
+			chTop_[i] = std::max(chTop_[i], 5.f * peak);
+#endif
 			if (volume::sendsPlain(sendPre_[i], sendMute_[i], sendG_[i])) {
 				for (int b = 0; b < kBuses; b++) {
 					float sv = params[sendP(b, i)].getValue();
@@ -11215,9 +12618,23 @@ struct PushCore : Module, VirtualPushHost {
 				}
 				float dg = strips_.ch[i].duckGain;
 				float el, er;
-				core::AudioLink* links[kBuses] = {&src->fxSendA, &src->fxSendB, &src->fxSendC, &src->fxSendD};
-				for (int b = 0; b < kBuses; b++)
-					if (links[b]->read(frame - 1, el, er)) {
+				for (int b = 0; b < kBuses; b++) {
+					bool got = false;
+					el = er = 0.f;
+					for (int q = 0; q < many; q++) {  // (voies) each machine's, through its own mute
+						core::AudioLink* links[kBuses] = {&on[q]->fxSendA, &on[q]->fxSendB, &on[q]->fxSendC, &on[q]->fxSendD};
+						float a, c;
+						if (!links[b]->read(frame - 1, a, c))
+							continue;
+						if (part[q]) {
+							a *= part[q]->gain;
+							c *= part[q]->gain;
+						}
+						el = got ? el + a : a;
+						er = got ? er + c : c;
+						got = true;
+					}
+					if (got) {
 						if (shape)
 							sendShape_[i][b].process(chStrip_[i], dg, el, er);
 						if (!Instrument::soundSane(el, er)) {  // (corrlis, S4)
@@ -11229,8 +12646,15 @@ struct PushCore : Module, VirtualPushHost {
 						if (std::fabs(el) + std::fabs(er) > 1e-5f)  // (2026-11-22, console) Volume's "+"
 							elSendAt_[i][b] = frame;
 					}
+				}
 			}
 		}
+#ifdef PUSHRACK_APP
+		if ((frame & 63) == 0)
+			mixerLook();
+		if ((frame & 511) == 32)
+			pageMixLook();
+#endif
 		for (int k = 0; grpAny && k < core::group::kGroups; k++)  // (corr console, A16) a group: insert PRE, COMP, insert POST
 			if (grpOn[k]) {
 				group_.g[k].process(grpL[k], grpR[k]);
@@ -11671,12 +13095,15 @@ struct PushCore : Module, VirtualPushHost {
 			wall::Route r = routeOf(s);
 			livecore::UpperState st;
 			st.focus = s == rowFocus();
-			st.muted = machineOn(r, false);
+			st.muted = machineMuted(s, r);
 			int patterns = s->patterns.count.load(std::memory_order_relaxed);
 			bool quiet = patterns > 0 && s->patterns.silent.load(std::memory_order_relaxed);
-			st.sounds = r.kind == wall::Route::Core ? meter_[r.channel].value > kSoundsLevel : r.kind == wall::Route::Console && !quiet;
+			st.sounds = r.kind == wall::Route::Core ? machineSounds(s, r) : r.kind == wall::Route::Console && !quiet;
 			st.waiting = patterns > 0 && s->patterns.queued.load(std::memory_order_relaxed) >= 0;
 			st.muteWaiting = pendingMix_.waiting(mixIndex(r));
+			if (cutAsk_ && r.kind == wall::Route::Core)  // (voies)
+				if (const Spot at = spotOf(s); at.k >= 0)
+					st.muteWaiting = st.muteWaiting || (cutAsk_ >> (at.ch * chorder::kShare + at.k) & 1u);
 			st.noChannel = r.kind == wall::Route::None && s->unheard.load(std::memory_order_relaxed);
 			ButtonColor c;
 			Led l;
@@ -12824,7 +14251,7 @@ struct PushCore : Module, VirtualPushHost {
 			case core::ScConductor::ST_GHOST: return "KEY GHOST";
 			case core::ScConductor::ST_CLOCK: return "KEY CLOCK";
 			case core::ScConductor::ST_CHANNEL:
-				std::snprintf(buf, sizeof(buf), "KEY CH %d", bus_.sc.keyIndex());
+				std::snprintf(buf, sizeof(buf), "KEY CH %d", bus_.sc.keyChannel() + 1);
 				return buf;
 			default: break;
 		}
@@ -13397,6 +14824,16 @@ struct PushCore : Module, VirtualPushHost {
 					core::sfx::BusRef ref = bus_.ref(b);
 					int was = core::sfx::busType(ref);
 					int t = core::sfx::busTypeStep(was, delta, fine);  // (lot2012 reverbes) in kBusTypeOrder
+#ifdef PUSHRACK_APP
+					// (29/12) PLATEAU and CHRONO are modules of the rack, not in Sylve: walked over (a bus on one is silent).
+					for (int k = 0; k < 4 && core::sfx::moduleOfBusType(t) != static_cast<int>(core::sfx::MOD_NONE); k++) {
+						const int next = core::sfx::busTypeStep(t, delta > 0 ? 1 : -1);
+						if (next == t)
+							t = was;
+						else
+							t = next;
+					}
+#endif
 					if (t == was)
 						return false;
 					core::sfx::setBusType(ref, t);
@@ -13789,6 +15226,7 @@ struct PushCore : Module, VirtualPushHost {
 		twinButtons_.store(false);  // (2026-11-05) wave 3: twin row (twins take no button)
 		core::analogSwitch().store(true, std::memory_order_relaxed);  // (2026-11-05, son)
 		pendingMix_.clear();
+		cutAsk_ = 0;
 		keys_ = livecore::KeyBook();
 		rackScene_ = -1;
 		tempoRamp_.cancel();  // (2026-11-05) wave 3
@@ -13810,6 +15248,7 @@ struct PushCore : Module, VirtualPushHost {
 		softTakeover_.store(true, std::memory_order_relaxed);
 		panic_ = false;  // (lot 0812C live)
 		panicTell_ = false;  // (lot 0812F finitions)
+		hush_ = hushTell_ = false;  // (lot36)
 		songRamp_ = 0;
 		songRampSong_ = 2;  // (corr genres, T41) SENTIER's songs over 8 bars
 		swing8_ = false;     // (corr genres, E14)
@@ -13996,6 +15435,8 @@ struct PushCore : Module, VirtualPushHost {
 					json_t* o = json_object();
 					json_object_set_new(o, "m", json_integer(m.mutes[n]));
 					json_object_set_new(o, "s", json_integer(m.solos[n]));
+					if (m.cuts[n])  // (voies)
+						json_object_set_new(o, "c", json_integer(static_cast<json_int_t>(m.cuts[n])));
 					json_array_append_new(a, o);
 				}
 				json_object_set_new(rootJ, "sceneMutes", a);
@@ -14149,9 +15590,25 @@ struct PushCore : Module, VirtualPushHost {
 		json_object_set_new(rootJ, "chOrder", json_integer(chOrder_.load()));  // (2026-11-19, REANALYSE4 console)
 		{  // (corrjeu) the machine of each channel
 			json_t* a = json_array();
-			for (const auto& o : chOwn_)
-				json_array_append_new(a, json_integer(o.load(std::memory_order_relaxed)));
+			json_t* seats = json_array();
+			bool more = false;  // (voies) absent: one machine a channel, none put there by hand
+			for (int c = 0; c < kChannels; c++) {
+				int64_t first = -1;
+				for (int k = 0; k < chorder::kShare; k++) {
+					const int64_t id = seats_.id[c][k];
+					if (id < 0)
+						continue;
+					more = more || k > 0 || seats_.hand[c][k] || cutOf(c, k).getValue() > 0.5f;
+					first = first < 0 ? id : first;
+					json_array_append_new(seats, json_pack("[i, i, I, b]", c, k, static_cast<json_int_t>(id), seats_.hand[c][k] ? 1 : 0));
+				}
+				json_array_append_new(a, json_integer(first));
+			}
 			json_object_set_new(rootJ, "chOwners", a);
+			if (more)
+				json_object_set_new(rootJ, "chSeats", seats);
+			else
+				json_decref(seats);
 		}
 		{  // (lot 0812H entree) IN GAIN of the channels with jacks (dB; -100 = -inf)
 			json_t* ig = json_array();
@@ -14405,7 +15862,8 @@ struct PushCore : Module, VirtualPushHost {
 					json_t* o = a ? json_array_get(a, n) : nullptr;
 					if (json_is_object(o))
 						session::sharedMap().setMutes(n, static_cast<uint16_t>(json_integer_value(json_object_get(o, "m")) & 0xFFFF),
-						                              static_cast<uint16_t>(json_integer_value(json_object_get(o, "s")) & 0xFFFF));
+						                              static_cast<uint16_t>(json_integer_value(json_object_get(o, "s")) & 0xFFFF),
+						                              static_cast<uint64_t>(json_integer_value(json_object_get(o, "c"))));
 					else
 						session::sharedMap().dropMutes(n);
 				}
@@ -14509,6 +15967,7 @@ struct PushCore : Module, VirtualPushHost {
 			// DUCK+ BAND and SHAPE (absent: FULL, USER).
 			clairiere::Mix m;
 			m.bus.sc = core::ScBusSet();
+			m.bus.sc.length = core::SCLEN_SOURCE;  // (lot22) OWN is a new Core's
 			m.bus.out = clairiere::OutSet::old();
 			float v[clairiere::kSavedPage] = {};
 			clairiere::unpackPage(m, clairiere::P_SCBUS, v, readNumbers(cl ? json_object_get(cl, "scbus") : nullptr, v, clairiere::kSavedPage));
@@ -14643,10 +16102,27 @@ struct PushCore : Module, VirtualPushHost {
 			stripAsk_.store(false);
 			chResort_.store(false);
 			chOwnClear();
-			for (int c = 0; c < kChannels; c++) {
+#ifdef PUSHRACK_APP
+			json_t* st = json_object_get(rootJ, "chSeats");  // (voies)
+#else
+			json_t* st = nullptr;
+#endif
+			for (int c = 0; c < kChannels && !json_is_array(st); c++) {
 				json_t* v = ow ? json_array_get(ow, c) : nullptr;
 				if (json_is_integer(v))
-					chOwn_[c].store(json_integer_value(v), std::memory_order_relaxed);
+					seats_.id[c][0] = json_integer_value(v);
+				for (int k = 0; k < chorder::kShare; k++)  // (a set recalled: no cut of the patch before)
+					cutOf(c, k).setValue(0.f);
+			}
+			for (size_t i = 0; i < json_array_size(st); i++) {
+				json_t* o = json_array_get(st, i);
+				const int c = static_cast<int>(json_integer_value(json_array_get(o, 0))), k = static_cast<int>(json_integer_value(json_array_get(o, 1)));
+				const int64_t id = json_is_integer(json_array_get(o, 2)) ? json_integer_value(json_array_get(o, 2)) : -1;
+				int c0 = 0, k0 = 0;
+				if (c < 0 || c >= kChannels || k < 0 || k >= chorder::kShare || id < 0 || seats_.find(id, c0, k0))
+					continue;
+				seats_.id[c][k] = id;
+				seats_.hand[c][k] = json_is_true(json_array_get(o, 3));
 			}
 		}
 		json_t* gl = live ? json_object_get(live, "glide") : nullptr;
@@ -14670,6 +16146,7 @@ struct PushCore : Module, VirtualPushHost {
 			keys_.store(n, key);
 		}
 		pendingMix_.clear();
+		cutAsk_ = 0;
 		// (2026-11-05) wave 3: a patch of before: no macro, nothing cued.
 		rackmix::macrosFromJson(json_object_get(rootJ, "macros"), macro_.set);
 		macro_.undo.clear();
@@ -15312,7 +16789,399 @@ struct CoreStrips : widget::Widget {
 	}
 };
 
+#ifdef PUSHRACK_APP
+/// (app) A channel pasted, or flat again: one entry of Ctrl + Z.
+struct ChannelAction : history::ModuleAction {
+	PushCore::ChannelSet was, now;
+	void put(const PushCore::ChannelSet& s) const {
+		if (auto* m = dynamic_cast<PushCore*>(APP->engine->getModule(moduleId)))
+			m->channelPut(s);
+	}
+	void undo() override { put(was); }
+	void redo() override { put(now); }
+};
+/// (app) A setting of its page the Push keeps no Undo of (MUTE QUANT, the rack LFO, a follower...).
+struct PlainAction : history::ModuleAction {
+	PushCore::PageAsk was, now;
+	void put(const PushCore::PageAsk& q) const {
+		if (auto* m = dynamic_cast<PushCore*>(APP->engine->getModule(moduleId)))
+			m->pageAsks_.push(q);
+	}
+	void undo() override { put(was); }
+	void redo() override { put(now); }
+};
+struct PushCoreWidget : ModuleWidget, appcore::Does {
+	PushCore::ChannelSet copied_;
+	// --- its page (res/pages/pushcore.js): the settings by the name they have there, in the order the state gives them
+	struct PageId {
+		const char* id;
+		int what, k;
+	};
+	/// Those of a channel.
+	static const std::vector<PageId>& pageStrip() {
+		using C = PushCore;
+		static const std::vector<PageId> t = {
+			{"Level", clairiere::P_LEVEL, 0}, {"Pan", clairiere::P_PAN, 0}, {"Width", clairiere::P_WIDTH, 0},
+			{"SendA", C::PS_SEND, 0}, {"SendB", C::PS_SEND, 1}, {"SendC", C::PS_SEND, 2}, {"SendD", C::PS_SEND, 3},
+			{"PreA", C::PS_PRE, 0}, {"PreB", C::PS_PRE, 1}, {"PreC", C::PS_PRE, 2}, {"PreD", C::PS_PRE, 3},
+			{"ShutA", C::PS_SHUT, 0}, {"ShutB", C::PS_SHUT, 1}, {"ShutC", C::PS_SHUT, 2}, {"ShutD", C::PS_SHUT, 3},
+			{"Low", clairiere::P_EQLO, 0}, {"Mid", clairiere::P_EQMID, 0}, {"High", clairiere::P_EQHI, 0},
+			{"KLow", C::PS_KILL, 0}, {"KMid", C::PS_KILL, 1}, {"KHigh", C::PS_KILL, 2},
+			{"Filter", clairiere::P_FILTER, 0}, {"Drive", clairiere::P_DRIVE, 0}, {"Comp", clairiere::P_COMP, 0}, {"Cue", C::PS_CUE, 0},
+			{"Ratio", clairiere::P_COMPD, 0}, {"Thresh", clairiere::P_COMPD, 1}, {"CAttack", clairiere::P_COMPD, 2}, {"CRel", clairiere::P_COMPD, 3},
+			{"Knee", clairiere::P_COMPD, 4}, {"ScHp", clairiere::P_COMPD, 5}, {"Makeup", clairiere::P_COMPD, 6}, {"CMix", clairiere::P_COMPD, 7},
+			{"Source", clairiere::P_DUCKD, 0}, {"Depth", clairiere::P_DUCKD, 1}, {"DAttack", clairiere::P_DUCKD, 2}, {"DHold", clairiere::P_DUCKD, 3},
+			{"DRel", clairiere::P_DUCKD, 4}, {"DCurve", clairiere::P_DUCKD, 5}, {"DBand", clairiere::P_DUCKD, 6}, {"DShape", clairiere::P_DUCKD, 7},
+			{"GThresh", clairiere::P_GATE, 0}, {"GAttack", clairiere::P_GATE, 1}, {"GHold", clairiere::P_GATE, 2}, {"GRel", clairiere::P_GATE, 3}, {"GRange", clairiere::P_GATE, 4},
+			{"Groove", C::PS_GROOVE, 0}, {"GSwing", C::PS_GROOVE, 1}, {"Nudge", C::PS_GROOVE, 2}, {"Group", C::PS_GROUP, 0},
+			{"InMix1", C::PS_INSERT, 8}, {"InMix2", C::PS_INSERT, 24},
+		};
+		return t;
+	}
+	/// Those of the whole console.
+	static const std::vector<PageId>& pageWhole() {
+		using C = PushCore;
+		static const std::vector<PageId> t = {
+			{"RetA", C::PS_RET, 0}, {"RetB", C::PS_RET, 1}, {"RetC", C::PS_RET, 2}, {"RetD", C::PS_RET, 3},
+			{"DuckA", C::PS_RETDUCK, 0}, {"DuckB", C::PS_RETDUCK, 1}, {"DuckC", C::PS_RETDUCK, 2}, {"DuckD", C::PS_RETDUCK, 3},
+			{"Master", C::PS_MASTER, 0}, {"Glue", clairiere::P_MASTER, 0}, {"MThresh", clairiere::P_MASTER, 1}, {"MRatio", clairiere::P_MASTER, 2},
+			{"MAttack", clairiere::P_MASTER, 3}, {"MRel", clairiere::P_MASTER, 4}, {"MScHp", clairiere::P_MASTER, 5}, {"Sat", clairiere::P_MASTER, 6}, {"Color", clairiere::P_MASTER, 7},
+			{"CueLvl", clairiere::P_CUE, 0}, {"CueMix", clairiere::P_CUE, 1}, {"CueMetro", clairiere::P_CUE, 2},
+			{"ScKey", clairiere::P_SCBUS, 0}, {"Ghost", clairiere::P_SCBUS, 1}, {"ScLen", clairiere::P_SCBUS, 2}, {"ScVel", clairiere::P_SCBUS, 3}, {"ScAmt", clairiere::P_SCBUS, 7},
+			{"Ceiling", clairiere::P_MASTER2, 0}, {"CeilRel", clairiere::P_MASTER2, 1}, {"CutA", clairiere::P_MASTER2, 2}, {"ElSends", clairiere::P_MASTER2, 3}, {"CutB", clairiere::P_MASTER2, 4},
+			{"XFreq", clairiere::P_XONE, 0}, {"XReso", clairiere::P_XONE, 1}, {"XType", clairiere::P_XONE, 2}, {"XLfo", clairiere::P_XONE, 3}, {"XRate", clairiere::P_XONE, 4},
+			{"VcaA", C::PS_VCA, 0}, {"VcaB", C::PS_VCA, 1}, {"VcaC", C::PS_VCA, 2}, {"GrpSel", C::PS_GRP_SHOWN, 0}, {"GrpComp", C::PS_GRP_COMP, 0},
+			{"GrpAMix", C::PS_GRP_INSERT, 8}, {"GrpBMix", C::PS_GRP_INSERT, 24},
+			{"MuteQ", C::PS_QUANT, 0}, {"MuteFade", C::PS_FADE, 0}, {"Glide", C::PS_GLIDE, 0}, {"Order", C::PS_ORDER, 0}, {"Reach", C::PS_REACH, 0},
+			{"FineSw", C::PS_FINE, 0}, {"Analog", C::PS_ANALOG, 0}, {"Sync", C::PS_SYNC, 0}, {"Tuning", C::PS_TUNING, 0}, {"Human", C::PS_HUMAN, 0},
+			{"LfoRate", C::PS_LFO, 0}, {"LfoWave", C::PS_LFO, 1}, {"LfoSync", C::PS_LFO, 2}, {"Foll", C::PS_AMP_SHOWN, 0},
+			{"FFrom", C::PS_AMP, 1}, {"FAtt", C::PS_AMP, 2}, {"FRel", C::PS_AMP, 3}, {"FGain", C::PS_AMP, 4}, {"FThr", C::PS_AMP, 5}, {"FBand", C::PS_AMP, 6}, {"FCurve", C::PS_AMP, 7},
+			{"Bpm", C::PS_PARAM, 0}, {"Swing", C::PS_PARAM, 1}, {"Metro", C::PS_PARAM, 2}, {"Root", C::PS_PARAM, 3}, {"Mood", C::PS_PARAM, 4},
+		};
+		return t;
+	}
+	/// The last entry of the window's Undo is the gesture that goes on: the same thing, less than a second ago.
+	history::Action* turned_ = nullptr;
+	double turnedAt_ = 0.0;
+	template <typename A>
+	A* turning() {
+		history::State& h = *APP->history;
+		const bool on = turned_ && h.actionIndex > 0 && h.actions[h.actionIndex - 1] == turned_ && system::getTime() - turnedAt_ < 1.0;
+		turnedAt_ = system::getTime();
+		return on ? dynamic_cast<A*>(h.actions[h.actionIndex - 1]) : nullptr;
+	}
+	void paramTurn(PushCore* m, int id, float v, const char* name) {
+		const float was = m->params[id].getValue();
+		if (v == was)
+			return;
+		auto* a = turning<history::ParamChange>();
+		if (!a || a->moduleId != m->id || a->paramId != id) {
+			a = new history::ParamChange;
+			a->name = name;
+			a->moduleId = m->id;
+			a->paramId = id;
+			a->oldValue = was;
+			a->newValue = v;
+			APP->history->push(a);
+			turned_ = a;
+		}
+		a->newValue = v;
+		APP->engine->setParamValue(m, id, v);
+	}
+	void plainTurn(PushCore* m, const PushCore::PageAsk& now, int was) {
+		auto* a = turning<PlainAction>();
+		if (!a || a->now.what != now.what || a->now.k != now.k || a->now.c != now.c) {
+			a = new PlainAction;
+			a->name = "a setting of PUSH CORE";
+			a->moduleId = m->id;
+			a->was = now;
+			a->was.v = was;
+			a->now = now;
+			APP->history->push(a);
+			turned_ = a;
+		}
+		a->now = now;
+		a->put(now);
+	}
+	/// What the page knows of an insert: for each slot, its settings: [place, its positions, or what it says].
+	static std::string pageInsert(const core::InsertState& s) {
+		std::string o = "[";
+		for (int slot = 0; slot < 2; slot++) {
+			const int fx = slot ? s.fx2 : s.fx;
+			o += slot ? ",[" : "[";
+			const int count = fx > core::IFX_NONE && fx < core::IFX_COUNT ? core::insertSpec(fx).count : 0;
+			for (int k = 0; k < count; k++) {
+				const core::InsertParam& p = core::insertSpec(fx).p[k];
+				const float v = s.p[fx][k];
+				char t[24] = "";
+				if (p.steps && p.labels) {
+					o += string::f("%s[%d,[", k ? "," : "", static_cast<int>(std::lround(v)));
+					for (int i = 0; i < p.steps; i++)
+						o += (i ? "," : "") + appcore::quoted(p.labels[i]);
+					o += "]]";
+					continue;
+				}
+				core::insertValueText(fx, k, v, t, sizeof(t));
+				o += string::f("%s[%d,%s]", k ? "," : "", p.steps ? static_cast<int>(std::lround(v)) : PushCore::pageOf(v), appcore::quoted(t).c_str());
+			}
+			o += "]";
+		}
+		return o + "]";
+	}
+	static const char* insertWord(int fx) { return fx > core::IFX_NONE && fx < core::IFX_COUNT ? core::insertSpec(fx).name : ""; }
+	/// All the page draws; `ch`: the channel it has open.
+	std::string pageState(PushCore* m, int ch) {
+		static clairiere::Mix mix;  // (large: not on the stack; the UI thread alone calls)
+		m->pageMixTo(mix);
+		std::string o = string::f("{\"ch\":%d,\"m\":[", ch);
+		bool first = true;
+		core::Registry::get().forEach([&](Instrument* inst) {
+			if (!inst->audioLink.used())
+				return;
+			const appcore::Channel at = appcore::channelOf(m, inst);
+			const bool quiet = at.mute >= 0 && m->params[at.mute].value > 0.5f;  // alone on its channel: the mute of the channel
+			o += string::f("%s[%s,\"%lld\",%d,%d,%d]", first ? "" : ",", appcore::quoted(inst->pushName()).c_str(), static_cast<long long>(inst->id), at.index, quiet,
+			               at.index >= 0 && appcore::frontOf(at.index) == inst);
+			first = false;
+		});
+		const auto names = [&o](const std::vector<PageId>& t) {
+			for (size_t i = 0; i < t.size(); i++)
+				o += (i ? ",\"" : "\"") + std::string(t[i].id) + "\"";
+		};
+		o += "],\"ids\":[";
+		names(pageStrip());
+		o += "],\"all\":[";
+		names(pageWhole());
+		o += "],\"c\":[";
+		for (int c = 0; c < kChannels; c++) {
+			o += c ? ",[[" : "[[";
+			for (size_t i = 0; i < pageStrip().size(); i++)
+				o += string::f(i ? ",%d" : "%d", m->pageNow(mix, pageStrip()[i].what, c, pageStrip()[i].k));
+			// muted, solo, those that wait, somebody is there, its name on the Push, its two effects
+			const bool there = !appcore::channelFree(m, c) || appcore::audioFed(m, c);
+			o += string::f("],%d,%d,%d,%d,%d,%s,%s,%s]", mix.mute[c], mix.solo[c], m->pendingMix_.waiting(c, false), m->pendingMix_.waiting(c, true), there, appcore::quoted(m->chName(c)).c_str(),
+			               appcore::quoted(insertWord(mix.ins[c].fx)).c_str(), appcore::quoted(insertWord(mix.ins[c].fx2)).c_str());
+		}
+		o += "],\"g\":[";
+		for (size_t i = 0; i < pageWhole().size(); i++)
+			o += string::f(i ? ",%d" : "%d", m->pageNow(mix, pageWhole()[i].what, 0, pageWhole()[i].k));
+		const core::InsertState& grp = m->group_.g[math::clamp(m->grpShown_, 0, core::group::kGroups - 1)].ins->s;
+		o += "],\"gi\":[" + appcore::quoted(insertWord(grp.fx)) + "," + appcore::quoted(insertWord(grp.fx2)) + "],\"in\":" + pageInsert(mix.ins[ch]) + ",\"b\":[";
+		core::corefx::Fx fx;
+		for (int b = 0; b < kBuses; b++) {
+			fx.bus[b] = mix.bus.ref(b);
+			o += string::f("%s[%s", b ? "," : "", appcore::quoted(core::sfx::kBusTypeList[core::sfx::clampBusType(m->busTypeShown_[b].load(std::memory_order_relaxed))].name).c_str());
+			for (int k = 1; k <= core::sfx::kEngineKnobs; k++) {
+				const int t = core::corefx::busPageTarget(fx, b, k), steps = t < 0 ? 0 : core::corefx::slotOf(fx, t).steps;
+				const float at = t < 0 ? 0.f : core::corefx::read(fx, t);
+				o += t < 0 ? std::string(",-1") : string::f(",%d", steps > 1 ? static_cast<int>(std::lround(at * (steps - 1))) : PushCore::pageOf(at));
+			}
+			o += "]";
+		}
+		o += "],\"mac\":[";
+		for (int k = 0; k < appcore::kMacros; k++) {
+			const appcore::Macro a = appcore::macro(m, k);
+			o += string::f("%s[%s,%d]", k ? "," : "", appcore::quoted(a.name.c_str()).c_str(), PushCore::pageOf(a.value));
+		}
+		o += "],\"tune\":[";
+		for (int i = 0; i < core::tuning::total(); i++)
+			o += (i ? "," : "") + appcore::quoted(core::tuning::nameOf(i));
+		o += "],\"from\":[";
+		for (int f = 0; f < core::kAmpFroms; f++) {
+			char t[24] = "";
+			m->coreMod_->in.src.ampFromName(f, t, sizeof(t));
+			o += (f ? "," : "") + appcore::quoted(t);
+		}
+		return o + "]}";
+	}
+	/// What moves with the sound: the level after each fader (0..100 along a meter), what COMP and DUCK take (tenths of dB), the master.
+	std::string pageMeters(PushCore* m) const {
+		const auto at = [](float volts) {
+			return static_cast<int>(100.f * math::clamp((20.f * std::log10(std::max(volts, 1e-5f) * 0.1f) + 48.f) / 54.f, 0.f, 1.f) + 0.5f);
+		};
+		std::string o = "[[", taken;
+		for (int c = 0; c < kChannels; c++) {
+			const appcore::StripLook l = appcore::stripLook(m, c);
+			o += string::f(c ? ",%d" : "%d", at(l.peak));
+			taken += string::f(c ? ",%d" : "%d", static_cast<int>(std::lround(10.f * l.taken)));
+		}
+		const auto left = appcore::mainPeak();
+		return o + "],[" + taken + string::f("],%d,%d]", left ? at(left(false)) : 0, left ? at(left(true)) : 0);
+	}
+	/// The hands on its page. `n`: a value (PushCore::PageSet), or a channel; `word`: the channel and the name of the setting.
+	bool pageHand(PushCore* m, const char* verb, const char* word, int n, bool& done, std::string& said) {
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		int c = 0, from = 0;
+		if (std::sscanf(word, "%d %n", &c, &from) < 1)
+			c = 0, from = 0;
+		const char* what = word + from;
+		done = true;
+		if (is("state"))
+			return said = pageState(m, math::clamp(n, 0, kChannels - 1)), true;
+		if (is("curves"))
+			return said = pageMeters(m), true;
+		if (is("mutech") || is("soloch"))
+			return done = c >= 0 && c < kChannels && m->pageAsks_.push({is("soloch") ? PushCore::PS_SOLO : PushCore::PS_MUTE, c, 0, n}), true;
+		if (is("bustype") || is("effect") || is("groupfx")) {  // by its name; "" = none
+			if (is("bustype")) {
+				for (int t = 0; n >= 0 && n < kBuses && t < core::sfx::kBusTypes; t++)
+					if (!std::strcmp(core::sfx::kBusTypeList[t].name, what))
+						return m->busTypeAsk_[n].store(t), true;
+				return done = false, true;
+			}
+			int fx = core::IFX_NONE;
+			for (int i = core::IFX_NONE + 1; i < core::IFX_COUNT; i++)
+				if (!std::strcmp(insertWord(i), what))
+					fx = i;
+			return done = c >= 0 && c < kChannels && m->pageAsks_.push({is("effect") ? PushCore::PS_INSERT : PushCore::PS_GRP_INSERT, c, (n ? 16 : 0) + 9, fx}), true;
+		}
+		if (is("set")) {
+			if (c < 0 || c >= kChannels)
+				return done = false, true;
+			int slot = 0, k = 0;
+			if (what[0] >= 'A' && what[0] <= 'D' && what[1] >= '1' && what[1] <= '7' && !what[2])
+				return done = m->pageAsks_.push({PushCore::PS_BUS, what[0] - 'A', what[1] - '0', n}), true;
+			if (std::sscanf(what, "In%dP%d", &slot, &k) == 2)
+				return done = (slot == 1 || slot == 2) && k >= 1 && k <= 8 && m->pageAsks_.push({PushCore::PS_INSERT, c, (slot - 1) * 16 + k - 1, n}), true;
+			if (std::sscanf(what, "Mac%d", &k) == 1)
+				return done = k >= 1 && k <= appcore::kMacros && (appcore::macroValue(m, k - 1, PushCore::pageAt(n)), true), true;
+			for (const std::vector<PageId>* t : {&pageStrip(), &pageWhole()})
+				for (const PageId& p : *t) {
+					if (std::strcmp(p.id, what))
+						continue;
+					if (p.what == PushCore::PS_CUE && c >= core::kCueChannels)
+						return said = "The headphones hear channels 1 to 8", done = false, true;
+					const PushCore::PageAsk q{p.what, p.what == PushCore::PS_AMP ? m->coreAmpPage_.ampShown : t == &pageStrip() ? c : 0, p.k, n};
+					if (p.what == PushCore::PS_PARAM) {
+						static const char* const kNames[5] = {"tempo", "swing", "metronome", "root note", "scale"};
+						const float at = PushCore::pageAt(n);
+						paramTurn(m, PushCore::pageParam(p.k), p.k == 0 ? std::round((20.f + 280.f * at) * 10.f) / 10.f : p.k == 1 ? at : static_cast<float>(n), kNames[p.k]);
+					}
+					else if (p.what >= PushCore::PS_PLAIN) {
+						static clairiere::Mix none;  // none of those is in a mix
+						plainTurn(m, q, m->pageNow(none, p.what, q.c, p.k));
+					}
+					else
+						done = m->pageAsks_.push(q);
+					return true;
+				}
+			return done = false, true;
+		}
+		if (is("put") || is("quiet") || is("openit")) {  // the machine `word`, by its number
+			Instrument* who = nullptr;
+			const long long id = std::atoll(word);
+			core::Registry::get().forEach([&](Instrument* inst) {
+				if (static_cast<long long>(inst->id) == id)
+					who = inst;
+			});
+			if (!who)
+				return done = false, true;
+			if (is("put"))
+				return done = appcore::putMachine() && (appcore::putMachine()(who->id, n), true), true;
+			if (is("openit"))
+				return done = appcore::openMachine() && (appcore::openMachine()(who->id), true), true;
+			const appcore::Channel at = appcore::channelOf(m, who);
+			if (at.mute < 0)
+				return done = false, true;
+			paramTurn(m, at.mute, n ? 1.f : 0.f, "a machine silent on its channel");
+			if (!n && at.whole != at.mute && m->params[at.whole].getValue() > 0.5f)
+				paramTurn(m, at.whole, 0.f, "the mute of its channel");
+			return true;
+		}
+		return false;
+	}
+	void changeChannel(PushCore* m, const PushCore::ChannelSet& now, const char* name) {
+		auto* a = new ChannelAction;
+		a->moduleId = m->id;
+		a->name = name;
+		m->channelRead(now.ch, a->was);
+		a->now = now;
+		a->put(now);
+		APP->history->push(a);
+	}
+	/// Params of Core back to 0, one entry of Ctrl + Z. How many were not.
+	int letGo(PushCore* m, const std::vector<int>& ids, const char* name) {
+		auto* all = new history::ComplexAction;
+		all->name = name;
+		int n = 0;
+		for (int id : ids) {
+			const float v = m->params[id].getValue();
+			if (v < 0.5f)
+				continue;
+			auto* p = new history::ParamChange;
+			p->moduleId = m->id;
+			p->paramId = id;
+			p->oldValue = v;
+			p->newValue = 0.f;
+			all->push(p);
+			APP->engine->setParamValue(m, id, 0.f);
+			n++;
+		}
+		if (n)
+			APP->history->push(all);
+		else
+			delete all;
+		return n;
+	}
+	/// The buttons of its page; `n` = the channel it shows.
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		PushCore* m = dynamic_cast<PushCore*>(module);
+		if (!m)
+			return false;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		bool done = false;
+		if (pageHand(m, verb, word, n, done, said))
+			return done;
+		const int ch = math::clamp(n, 0, kChannels - 1);
+		if (is("macroname")) {  // `word` = the macro, 1 to 8
+			const int k = math::clamp(std::atoi(word) - 1, 0, appcore::kMacros - 1);
+			const appcore::Macro now = appcore::macro(m, k);
+			appcore::typeWord(string::f("The name of macro %d", k + 1), now.named ? now.name : "", core::kMacroNameLen, true, [m, k](const std::string& t) {
+				appcore::macroName(m, k, t);
+				return std::string();
+			});
+			return true;
+		}
+		if (is("copychannel")) {
+			m->channelRead(ch, copied_);
+			return said = string::f("Channel %d copied", ch + 1), true;
+		}
+		if (is("pastechannel")) {
+			if (copied_.ch < 0)
+				return said = "Nothing copied yet", false;
+			PushCore::ChannelSet now = copied_;
+			now.ch = ch;
+			changeChannel(m, now, "paste a channel");
+			return said = string::f("Pasted on channel %d", ch + 1), true;
+		}
+		if (is("flat")) {  // as it comes in: no tone, no compressor, no duck, no gate, in the middle; its sends and its insert stay
+			PushCore::ChannelSet now;
+			m->channelRead(ch, now);
+			clairiere::Settings fresh;
+			for (int b = 0; b < clairiere::kBands; b++)
+				now.strip.eq[b] = fresh.eq[b], now.strip.kill[b] = fresh.kill[b];
+			now.strip.filter = fresh.filter, now.strip.drive = fresh.drive, now.strip.width = fresh.width;
+			now.strip.comp = fresh.comp, now.strip.cRatio = fresh.cRatio, now.strip.cMakeup = fresh.cMakeup;
+			now.strip.duck = fresh.duck, now.strip.gThresh = fresh.gThresh;
+			now.pan = 0.f;
+			changeChannel(m, now, "a channel flat again");
+			return said = "Flat", true;
+		}
+		if (is("nosolo") || is("nomute")) {
+			std::vector<int> ids;
+			for (int c = 0; c < kChannels; c++) {
+				ids.push_back(is("nosolo") ? PushCore::soloP(c) : PushCore::muteP(c));
+				for (int k = 0; is("nomute") && k < chorder::kShare; k++)
+					ids.push_back(PushCore::cutP(c, k));
+			}
+			const int k = letGo(m, ids, is("nosolo") ? "let go of the solos" : "let go of the mutes");
+			return said = k ? "Let go" : is("nosolo") ? "No solo" : "Nothing is muted", true;
+		}
+		return false;
+	}
+#else
 struct PushCoreWidget : ModuleWidget {
+#endif
 	// (2026-11-20, CERNES phase 2) Core's panel (core/cernes/CoreGeom.hpp):
 	//   left    the jacks of channels 1-8: IN L / R, DIRECT L / R, a line each
 	//   centre  the console: the transport (screen, PLAY, CLICK, TEMPO, SWING,
@@ -15651,11 +17520,15 @@ struct PushCoreWidget : ModuleWidget {
 		// (corrjeu) The channels become the machines' own once nothing moved for a
 		// quarter of a second (a patch being loaded: all of it is there).
 		channelStill_ = sig == channelSig_ ? std::min(channelStill_ + 1, 1000) : 0;
-		if (uiTimer_ >= 0.5f || sig != channelSig_ || channelStill_ == 15) {
+		// (voies) A machine put on another channel by hand, silent now: it moves. Another
+		// machine in front of a channel shared: its name, its colour.
+		const bool goes = channelStill_ >= 15 && m->isPrimary() && !m->stripAsk_.load(std::memory_order_acquire) && m->goReady(dt);
+		const bool front = m->frontsLook(APP->engine->getFrame(), APP->engine->getSampleRate());
+		if (uiTimer_ >= 0.5f || sig != channelSig_ || channelStill_ == 15 || goes || front) {
 			channelSig_ = sig;
 			uiTimer_ = 0.f;
 			updateSlots();
-			updateChannelLabels(m);
+			updateChannelLabels(m, goes);
 		}
 	}
 
@@ -15731,8 +17604,57 @@ struct PushCoreWidget : ModuleWidget {
 		}
 	}
 
-	/// Name and colour of whatever feeds each mixer channel (UI thread).
-	void updateChannelLabels(PushCore* m) {
+	/// (voies) Undo of a channel chosen here: back where it was, its strip as it left it.
+	struct ChannelMove : history::ModuleAction {
+		int64_t machine = -1;
+		int from = -1, to = -1;
+		void put(int ch) const {
+			if (auto* core = dynamic_cast<PushCore*>(APP->engine->getModule(moduleId)))
+				core->putOnChannel(core->byId(machine), ch);
+		}
+		void undo() override { put(from); }
+		void redo() override { put(to); }
+	};
+	/// (voies) AUTO, then the sixteen channels, each with who is there.
+	static void channelList(Menu* menu, PushCore* m, int64_t id) {
+		auto put = [m, id](int to) {
+#ifdef PUSHRACK_APP
+			if (appcore::putMachine())  // Sylve's: its Undo gives AUTO back too
+				return appcore::putMachine()(id, to);
+#endif
+			Instrument* inst = m->byId(id);
+			const int was = m->spotOf(inst).ch;
+			if (!m->putOnChannel(inst, to).empty() || to == was || was < 0)
+				return;
+			auto* a = new ChannelMove;
+			a->name = "channel of a machine";
+			a->moduleId = m->id;
+			a->machine = id;
+			a->from = was;
+			a->to = to;
+			APP->history->push(a);
+		};
+		int c0 = 0, k0 = 0;
+		const bool hand = m->seats_.find(id, c0, k0) && m->seats_.hand[c0][k0];
+		menu->addChild(createMenuItem("AUTO: a channel of its own", CHECKMARK(!hand), [put]() { put(chorder::ASK_AUTO); }));
+		for (int c = 0; c < kChannels; c++) {
+			std::string who;
+			int n = 0;
+			bool here = false;
+			m->eachOn(c, [&](Instrument* i) {
+				who += (who.empty() ? "" : ", ") + std::string(i->pushName());
+				here = here || i->id == id;
+				n++;
+			});
+			const bool cable = m->cabledIn(c), full = n >= chorder::kShare && !here;
+			menu->addChild(createMenuItem(string::f("%d", c + 1) + (who.empty() ? "" : "  " + who), cable ? "cable" : full ? "full" : CHECKMARK(here),
+				[put, c]() { put(c); }, cable || full));
+		}
+	}
+
+	/// Name and colour of whatever feeds each mixer channel (UI thread). `goes`: the
+	/// first machine of the list put on a channel by hand goes there now.
+	void updateChannelLabels(PushCore* m, bool goes) {
 		bool found[kChannels] = {};
 		int back = 1 - m->chNameFront_.load(std::memory_order_relaxed);
 		char (*names)[9] = m->chNameBuf_[back];
@@ -15783,7 +17705,7 @@ struct PushCoreWidget : ModuleWidget {
 			// (core/ChannelOrder.hpp).
 			uint32_t present = 0;
 			core::Registry::get().forEach([&](Instrument* inst) {
-				int k = core::rackMachineSlot(inst->pushName());
+				int k = core::rackMachineSlot(inst->rackName());
 				if (k >= 0 && k < chorder::kFirstBank)
 					present |= 1u << k;
 			});
@@ -15793,48 +17715,100 @@ struct PushCoreWidget : ModuleWidget {
 			for (int s = 0; s < core::kSlots; s++)
 				if (Instrument* inst = bySlot[s]) {
 					want[nw].slot = s;
-					want[nw].kind = core::rackMachineSlot(inst->pushName());
+					want[nw].kind = core::rackMachineSlot(inst->rackName());
 					want[nw].id = inst->id;
 					who[nw++] = inst;
 				}
 			int chOf[core::kSlots];
 			// (corrjeu) A machine that has a channel keeps it; ORDER chosen by hand:
 			// everybody by the order again. The strips follow (stripsFollow()).
-			int64_t own[kChannels], nobody[kChannels];
-			for (int ch = 0; ch < kChannels; ch++) {
-				own[ch] = m->chOwn_[ch].load(std::memory_order_relaxed);
-				nobody[ch] = -1;
-			}
-			const bool resort = m->chResort_.load();
-			chorder::keep(want, nw, found, m->chOrder_.load(std::memory_order_relaxed), present, resort ? nobody : own, chOf);
-			if ((resort || channelStill_ >= 15) && !m->stripAsk_.load(std::memory_order_acquire)) {
-				int8_t from[kChannels];
-				if (chorder::moved(want, nw, chOf, own, from)) {
-					bool strips = false;
-					for (int ch = 0; ch < kChannels; ch++) {
-						m->chOwn_[ch].store(own[ch], std::memory_order_relaxed);
-						m->stripFrom_[ch] = from[ch];
-						strips = strips || from[ch] != ch;
-					}
-					if (strips)
-						m->stripAsk_.store(true, std::memory_order_release);
+			// (1.6) Two channels exchanged: who sits there crosses, everybody stays on its (new) channel.
+			const int swapA = goes ? m->goes_[0].pair : -1, swapB = goes ? m->goes_[0].to : -1;
+			const bool swapLater = swapA >= 0 && m->stripAsk_.load(std::memory_order_acquire);  // the audio thread still reads moves_
+			const bool swaps = swapA >= 0 && !swapLater && !found[swapA] && !found[swapB];
+			if (swaps)
+				m->swapSeats(swapA, swapB);
+			const bool resort = !swaps && m->chResort_.load();
+			for (int i = 0; goes && swapA < 0 && i < nw; i++)  // (voies)
+				if (want[i].id == m->goes_[0].id)
+					want[i].ask = m->goes_[0].to;
+			chorder::keep(want, nw, found, m->chOrder_.load(std::memory_order_relaxed), present, m->seats_, resort, chOf);
+			bool strips = swaps;
+			if (!swaps && (goes || resort || channelStill_ >= 15) && !m->stripAsk_.load(std::memory_order_acquire)) {
+				const uint32_t busy = m->audioBusy();
+				if (chorder::settle(want, nw, chOf, busy, m->seats_, m->moves_)) {
+					m->movesBusy_ = busy;
+					strips = m->moves_.strips;
 				}
 				if (resort)
 					m->chResort_.store(false);
 			}
+			// (voies) The places heard on each channel. One machine alone: 0, unless its own
+			// cut still holds it (stripsFollow() turns it into the channel's mute).
+			uint8_t heard[kChannels] = {};
+			Instrument* sits[kChannels][chorder::kShare] = {};
+			Instrument* one[kChannels] = {};
+			int many[kChannels] = {}, seat[kChannels] = {};
 			for (int i = 0; i < nw; i++) {
-				int ch = chOf[i];
+				const int ch = chOf[i];
 				if (ch < 0)
 					continue;
-				Instrument* inst = who[i];
-				std::snprintf(names[ch], sizeof(names[ch]), "%.8s", inst->pushName());
+				who[i]->unheard.store(false, std::memory_order_relaxed);
+				int c = 0, k = 0;
+				const bool seated = m->seats_.find(want[i].id, c, k) && c == ch;
+				if (!many[ch]++) {
+					one[ch] = who[i];
+					seat[ch] = seated ? k : 0;
+				}
+				if (seated) {
+					heard[ch] = static_cast<uint8_t>(heard[ch] | 1 << k);
+					sits[ch][k] = who[i];
+				}
+			}
+			for (int ch = 0; ch < kChannels; ch++) {
+				if (many[ch] == 1 && m->cutOf(ch, seat[ch]).getValue() < 0.5f
+				    && !(m->chHeard_[ch].load(std::memory_order_relaxed) && (m->audioBusy() >> ch & 1u)))
+					heard[ch] = 0;
+				if (chorder::countOf(heard[ch]) > 1)
+					seat[ch] = chorder::frontOf(heard[ch], 0, 0, 0, -1, m->chFront_[ch].load(std::memory_order_relaxed));
+				if (heard[ch])
+					one[ch] = sits[ch][seat[ch]];
+			}
+			// A channel that becomes shared first, then the strips and the mutes, then the
+			// others: a machine that was muted is never let through on the way.
+			auto publish = [&](int ch) {
+				Instrument* inst = one[ch];
+				for (int k = 0; k < chorder::kShare && heard[ch]; k++)
+					m->chSeatRef_[ch][k].store(core::Registry::get().refOf(sits[ch][k]), std::memory_order_relaxed);
+				m->chFront_[ch].store(static_cast<uint8_t>(seat[ch]), std::memory_order_relaxed);
+				std::snprintf(names[ch], sizeof(names[ch]), chorder::countOf(heard[ch]) > 1 ? "%.7s+" : "%.8s", inst->pushName());
 				m->chColor_[ch].store(static_cast<uint8_t>(inst->pushColor()));
 				m->chHasSource_[ch].store(true);
 				m->chExt_[ch].store(false);  // (lot 0812H entree)
 				m->chLink_[ch].store(PushCore::makeLink(inst, true));
-				inst->unheard.store(false, std::memory_order_relaxed);
+				m->chHeard_[ch].store(heard[ch], std::memory_order_release);
+			};
+			for (int ch = 0; ch < kChannels; ch++)
+				if (one[ch] && heard[ch])
+					publish(ch);
+			if (strips)
+				m->stripAsk_.store(true, std::memory_order_release);
+			for (int ch = 0; ch < kChannels; ch++) {
+				if (one[ch] && !heard[ch])
+					publish(ch);
+				if (!one[ch])
+					m->chHeard_[ch].store(0, std::memory_order_release);
 			}
+			if (goes && !swapLater)
+				m->goDone();  // it is there: its sound comes back up
+#ifdef PUSHRACK_APP
+			if (swaps && appcore::channelsSwapped())
+				appcore::channelsSwapped()(swapA, swapB);
+#endif
 		}
+		else
+			for (auto& h : m->chHeard_)
+				h.store(0, std::memory_order_release);
 		for (int ch = 0; ch < kChannels; ch++)
 			if (!found[ch]) {
 				std::snprintf(names[ch], sizeof(names[ch]), "%d", ch + 1);
@@ -15869,9 +17843,8 @@ struct PushCoreWidget : ModuleWidget {
 				if (orage)
 					return;
 				core::Registry::Ref r = core::Registry::get().refOf(inst);
-				for (int ch = 0; ch < kChannels; ch++)
-					if (static_cast<core::Registry::Ref>(m->chLink_[ch].load(std::memory_order_relaxed) >> 1) == r)
-						return;
+				if (m->spotOf(r).ch >= 0)
+					return;
 				orage = r;
 			});
 			int64_t decksId = -1;
@@ -16032,6 +18005,25 @@ struct PushCoreWidget : ModuleWidget {
 					[m]() { return m->chOrder_.load() == chorder::BY_PLACE; }, [m]() { m->chOrderSet(chorder::BY_PLACE); }));
 				sub->addChild(createMenuLabel("A machine keeps its channel; levels, strips, inserts follow it"));
 			}));
+#ifdef PUSHRACK_APP
+		// (voies, 28/12) Several machines on one channel, one strip for all of them.
+		if (m->isPrimary())
+			menu->addChild(createSubmenuItem("Machines on one channel", "", [m](Menu* sub) {
+				sub->addChild(createMenuLabel("They share its fader, EQ, sends and insert; the XL plays the one in front"));
+				for (int s = 0; s < core::kSlots; s++) {
+					Instrument* inst = nullptr;
+					core::Registry::get().forEach([&](Instrument* i) {
+						if (i->slot.load(std::memory_order_relaxed) == s && i->audioLink.used() && !i->audioLink.patched.load(std::memory_order_relaxed))
+							inst = i;
+					});
+					if (!inst)
+						continue;
+					const int ch = m->spotOf(inst).ch;
+					const int64_t id = inst->id;
+					sub->addChild(createSubmenuItem(inst->pushName(), ch >= 0 ? string::f("%d", ch + 1) : "-", [m, id](Menu* list) { channelList(list, m, id); }));
+				}
+			}));
+#endif
 		// (2026-11-05) CONCERT MODE (on by default).
 		menu->addChild(createBoolMenuItem("Concert mode: Play / Stop held 0.5 s or with Shift", "",
 			[m]() { return m->concert_; },
@@ -16104,6 +18096,10 @@ struct PushCoreWidget : ModuleWidget {
 							core::sfx::busTypeGroupOf(core::sfx::clampBusType(m->busTypeShown_[b].load())) == g ? CHECKMARK_STRING : "", [m, b, g](Menu* list) {
 								for (int r = 0; r < core::sfx::kBusTypes; r++) {
 									const int t = core::sfx::busTypeAtRank(r);
+#ifdef PUSHRACK_APP
+									if (core::sfx::moduleOfBusType(t) != static_cast<int>(core::sfx::MOD_NONE))
+										continue;
+#endif
 									if (core::sfx::busTypeGroupOf(t) == g)
 										list->addChild(createCheckMenuItem(core::sfx::kBusTypeList[t].name, "",
 											[m, b, t]() { return m->busTypeShown_[b].load() == t; }, [m, b, t]() { m->busTypeAsk_[b].store(t); }));

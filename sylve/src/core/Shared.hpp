@@ -69,6 +69,11 @@ struct Transport {
 	/// (lot 0812F finitions) PANIC of Core: one more at each. Every machine
 	/// that sees it change empties what would ring for ever (Instrument::onPanic).
 	qt::Timed<uint32_t> panicCount{0};
+	/// (lot36) PANIC of the application's window, the clock and the sequences playing on. `hushAsk`:
+	/// one more asked, any thread. `hushCount`: one more once Core is silent, every machine then
+	/// lets go of all it holds and cuts its tails (Instrument::onHush).
+	std::atomic<uint32_t> hushAsk{0};
+	qt::Timed<uint32_t> hushCount{0};
 
 	void askRun(bool run) {
 		uint32_t r = runAsk.load(std::memory_order_relaxed);

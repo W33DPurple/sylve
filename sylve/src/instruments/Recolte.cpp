@@ -29,6 +29,7 @@
 #include "../facades/LiveMenu.hpp"
 #include "../facades/ModMenu.hpp"  // (2026-11-05) the routes of MOD in the patch
 #include "../machines/recolte/PushRecolte.hpp"
+#include "../machines/recolte/RecoltePattern.hpp"
 #include "../machines/recolte/RecolteWav.hpp"
 #include "../machines/recolte/Sources.hpp"
 #include "../machines/recolte/Trash.hpp"  // (r1, M2)
@@ -43,6 +44,7 @@ struct Recolte : Instrument {
 	// (r1) The MOD jacks, their amounts and CV OUT 1-2, after everything of before.
 	// (v1 coherence) The params added after volume2 (SEND C / SEND D of the tracks)
 	// come after the MOD amounts: an old patch's ids do not move.
+	core::DuckReport duckReport_;  // (lot22) "+M" in Core
 	enum ParamId {
 		ENUMS(PANEL_PARAM, recolte::kParamCountOld),
 		ENUMS(MODAMT_PARAM, core::kModIns),
@@ -111,6 +113,7 @@ struct Recolte : Instrument {
 		// (v10 console) the buffers made as the tracks take loops (119 MB for an empty
 		// RECOLTE before): the widget keeps a spare ready (serviceBuffers()).
 		surface_ = std::make_unique<pushrecolte::Surface>(recolte::kDefaultFrames, true);
+		surface_->engine.velVol = core::velvol::kFreshBass;  // (lot 29) a fresh RECOLTE: Vel>Vol 35 %; a patch says its own (absent: 0)
 		surface_->engine.serviceBuffers();
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 		for (int i = 0; i < recolte::kParamCount; i++) {
@@ -189,6 +192,30 @@ struct Recolte : Instrument {
 		return core::chainAnyDue(surface_->sceneChain);
 	}
 #ifdef PUSHRACK_APP
+	// (sons) the track chosen, as its menu "Load a WAV into a track" does
+	bool takesSound() const override { return true; }
+	int soundTrack() const { return math::clamp(static_cast<int>(surface_->front().selected), 0, recolte::kTracks - 1); }
+	std::string soundPlace() const override { return string::f("track %d%s", soundTrack() + 1, surface_->front().empty[soundTrack()] ? ", empty" : ""); }
+	int soundPlaces() const override { return recolte::kTracks; }
+	void soundPlaceBy(int by) override {
+		pushrecolte::MouseCmd c;
+		c.track = static_cast<int8_t>(math::eucMod(soundTrack() + by, recolte::kTracks));
+		surface_->mouse.push(c);  // SELECT
+		surface_->editor.panelElement.store(c.track, std::memory_order_relaxed);
+	}
+	bool takeSound(const std::string& path, std::string& why) override { return sendFile(soundTrack(), path, why); }
+	/// (1.7) SEND of ATELIER: its tracks, a WAV that loops on the one chosen.
+	int sendPlaces() const override { return recolte::kTracks; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		p.file(i, "TRACK", i + 1, "T");
+		p.holds(surface_->front().empty[i] ? "" : "a loop");
+	}
+	bool sendFile(int place, const std::string& path, std::string& why) override {
+		if (loadFileInto(place, path))
+			return true;
+		why = "this file cannot be read, or it is too long";
+		return false;
+	}
 	int appTarget(const core::ModTarget& t) const override {
 		int tr, n, fx, k;
 		if (t.ref >= 0 && t.ref < recolte::kParamCount)
@@ -543,6 +570,19 @@ struct Recolte : Instrument {
 	bool rackCopyFromHas() const override { return true; }  // (lot 0812F finitions)
 	void rackCopySceneFrom(int from, int to) override { surface_->copySceneFrom(from, to); }
 	void rackClearScene(int scene) override { surface_->clearScene(scene); }
+	// (souris) Copy, Paste, Clear pattern, or the steps of the track alone (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN | core::PC_TRACK; }
+	int patternTrack() const override { return surface_->engine.selected; }
+	void patternTrackName(int t, char* out, size_t size) const override { std::snprintf(out, size, "track %d", t + 1); }
+	int patternCopied(bool track) const override {
+		return track ? core::patternBoard<pushrecolte::TrackWhole>().steps() : core::patternBoard<pushrecolte::PatternWhole>().steps();
+	}
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override {
+		readPanel();
+		const int did = pushrecolte::patternDo(*surface_, a, said, size);
+		writePanel();
+		return did;
+	}
 	// The LIVE page (core/Live.hpp): the eight encoders of Note, for Push
 	// Core's console and the panel.
 	bool liveHas() const override { return true; }
@@ -824,7 +864,7 @@ struct Recolte : Instrument {
 			core::Registry::get().forEach([&](Instrument* inst) {
 				int sl = inst->slot.load(std::memory_order_relaxed);
 				if (inst != this && sl >= 0 && sl < recolte::kSrcSlots)
-					std::snprintf(s.slotName[sl], sizeof(s.slotName[sl]), "%s", inst->pushName());
+					std::snprintf(s.slotName[sl], sizeof(s.slotName[sl]), "%s", inst->rackName());  // (29/12) CHANT, no longer "CT>CNPE"
 				if (inst != this && inst->model == modelRecolte && sl >= 0 && (mySlot < 0 || sl < mySlot))
 					first = false;
 			});
@@ -879,13 +919,14 @@ struct Recolte : Instrument {
 		}
 		s.cvOutputs();  // (r1)
 		s.routesOff();
+		duckReport_(id, args.frame, s.ducker.depth > 0.001f ? s.ducker.law.taken() : 0.f);
 		if (s.ducker.depth > 0.001f || s.ducker.env > 0.f) {  // (lot1512 liste) DUCK: the main out and the sends to Core
 			if (s.ducker.rel != duckRelAt_ || args.sampleRate != duckSrAt_) {
 				duckRelAt_ = s.ducker.rel;
 				duckSrAt_ = args.sampleRate;
 				duckCoef_ = std::exp(-1.f / (pushrecolte::duckReleaseSeconds(duckRelAt_) * args.sampleRate));
 			}
-			float g = s.ducker.gain(core::SidechainBus::get().read(args.frame), duckCoef_);
+			float g = s.ducker.gain(core::SidechainBus::get().read(args.frame), duckCoef_, args.sampleRate);
 			en.outL *= g;
 			en.outR *= g;
 			en.coreAL *= g;
@@ -945,6 +986,7 @@ struct Recolte : Instrument {
 		s.ducker = pushrecolte::Ducker();  // (lot1512 liste) no DUCK
 		s.sliceStretch = false;  // (lot1512 liste, 23)
 		s.stepStyle = -1;        // (lot2012 recolte2)
+		s.engine.velVol = core::velvol::kFreshBass;  // (lot 29) a fresh RECOLTE
 		for (int t = 0; t < recolte::kTracks; t++)
 			s.engine.setVary(t, 0.f);  // (lot 2512, machines)
 		for (int t = 0; t < recolte::kTracks; t++) {
@@ -1048,6 +1090,8 @@ struct Recolte : Instrument {
 			json_object_set_new(rootJ, "modLfo", json_integer(surface_->routeLfo.pack()));
 		if (surface_->sliceStretch)  // (lot1512 liste, 23) absent: VARI, as before
 			json_object_set_new(rootJ, "sliceStretch", json_true());
+		if (surface_->engine.velVol > 0.f)  // (lot 29) absent: 0, as before
+			json_object_set_new(rootJ, "velVol", json_real(surface_->engine.velVol));
 		if (surface_->stepStyle >= 0)  // (lot2012 recolte2) the steps' GEN style (absent: OWN, as before)
 			json_object_set_new(rootJ, "stepStyle", json_integer(surface_->stepStyle));
 		for (int t = 0; t < recolte::kTracks; t++)
@@ -1058,6 +1102,8 @@ struct Recolte : Instrument {
 				json_object_set_new(rootJ, "stepVary", a);
 				break;
 			}
+		if (surface_->envOrigUsed())  // (29/12) the ENV of a track without a MODEL is heard
+			json_object_set_new(rootJ, "envOrig", json_true());
 		if (surface_->ducker.depth > 0.f) {  // (lot1512 liste) DUCK (absent: none, as before)
 			json_object_set_new(rootJ, "duck", json_real(surface_->ducker.depth));
 			json_object_set_new(rootJ, "duckRel", json_real(surface_->ducker.rel));
@@ -1071,6 +1117,14 @@ struct Recolte : Instrument {
 			s.engine.knob[i] = params[rackParam(i)].getValue();
 			synced_[i] = s.engine.knob[i];
 		}
+		if (!json_is_true(json_object_get(rootJ, "envOrig")))  // (29/12) a patch of before: an ENV without a MODEL was not heard, the track stays as it was
+			for (int t = 0; t < recolte::kTracks; t++) {
+				const int i = recolte::pFEnv(t);
+				if (pushrecolte::Surface::envOnOrig(s.engine.knob, t) && s.engine.knob[i] != 0.f) {
+					s.engine.knob[i] = synced_[i] = 0.f;
+					params[rackParam(i)].setValue(0.f);
+				}
+			}
 		if (json_t* v = json_object_get(rootJ, "state"))
 			s.load(json_string_value(v));
 		{  // (lot1512 liste) DUCK: absent = none (a patch of before)
@@ -1080,6 +1134,8 @@ struct Recolte : Instrument {
 			s.ducker.rel = json_is_number(dr) ? clamp(static_cast<float>(json_number_value(dr)), 0.f, 1.f) : 0.5f;
 			s.ducker.env = 0.f;
 			s.sliceStretch = json_is_true(json_object_get(rootJ, "sliceStretch"));  // (lot1512 liste, 23)
+			json_t* vv = json_object_get(rootJ, "velVol");  // (lot 29) absent: 0
+			s.engine.velVol = json_is_number(vv) ? clamp(static_cast<float>(json_number_value(vv)), 0.f, 1.f) : 0.f;
 			json_t* st = json_object_get(rootJ, "stepStyle");  // (lot2012 recolte2) absent: OWN
 			s.stepStyle = json_is_integer(st) ? clamp(static_cast<int>(json_integer_value(st)), -1, core::rackgen::kGenres - 1) : -1;
 			json_t* va = json_object_get(rootJ, "stepVary");  // (lot 2512, machines) absent: none

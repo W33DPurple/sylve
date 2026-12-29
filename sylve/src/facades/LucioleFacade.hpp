@@ -33,12 +33,20 @@
 #include "Facade.hpp"
 #include "ModMenu.hpp"
 #include "../core/ImageTap.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppImage.hpp"
+#include "../core/AppSay.hpp"
+#include "../core/AppSpot.hpp"
+#endif
 #include "../machines/luciole/Render.hpp"
 
 #include <GLFW/glfw3.h>
 #include <osdialog.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -202,8 +210,317 @@ struct LucioleScreen {
 	}
 };
 
+#ifdef PUSHRACK_APP
+/// The framebuffer and the viewport of the window, put back at the end.
+struct LucioleBound {
+	GLint fbo = 0, vp[4] = {};
+	LucioleBound() {
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+		glGetIntegerv(GL_VIEWPORT, vp);
+	}
+	~LucioleBound() {
+		glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(fbo));
+		glViewport(vp[0], vp[1], vp[2], vp[3]);
+	}
+	LucioleBound(const LucioleBound&) = delete;
+	LucioleBound& operator=(const LucioleBound&) = delete;
+};
+
+/// (app) The small pictures of its page: the scenes in the colours of now, the photos. The scenes have a renderer of their
+/// own, which borrows the programs of the one that plays and nothing else of it: a few images at each frame of the window,
+/// one picture after the other, drawn again when the colours changed and rest.
+struct LucioleSmalls {
+	typedef luciole::Renderer R;
+	static constexpr int kW = 192, kH = 108;
+	struct Small {
+		int scene = -1, variant = 0, pic = -1;
+		R::Target t;
+		uint32_t of = 0;     // what it was drawn from: the colours, the photo; 0: not yet
+		double asked = 0.0;  // when the page drew it last
+	};
+	std::map<std::string, Small> all;
+	uint32_t serial = 1;
+	R ren{lucioleSay};
+	R::Target work;  // the one being drawn
+	std::unique_ptr<luciole::Stage> stage;
+	std::unique_ptr<luciole::ScopeRing> tone;  // what they listen to
+	luciole::Rng rng;
+	luciole::Look look;
+	Small* now = nullptr;
+	uint32_t nowOf = 0, colours = 0;
+	int frame = 0;
+	double calm = 0.0, next = 0.0, last = 0.0;
+	double cost = -1.0;  // the longest a program made the window wait, in seconds; -1: none did yet
+
+	unsigned want(const std::string& name, int& w, int& h) {
+		auto at = all.find(name);
+		if (at == all.end()) {
+			Small s;
+			int a = -1, b = 0;
+			if (std::sscanf(name.c_str(), "scene/%d/%d", &a, &b) == 2 && a >= 0 && a < luciole::SC_COUNT) {
+				s.scene = a;
+				s.variant = b & 3;
+			}
+			else if (std::sscanf(name.c_str(), "pic/%d", &a) == 1 && a >= 0 && a < luciole::kPictures)
+				s.pic = a;
+			else
+				return 0;
+			at = all.emplace(name, s).first;
+		}
+		at->second.asked = last = system::getTime();
+		w = kW;
+		h = kH;
+		return at->second.of ? at->second.t.tex : 0;
+	}
+	/// Everything given back (the context is current), or gone with the context.
+	void clear(bool gone) {
+		if (gone)
+			ren.forget();
+		else {
+			if (ren.tried)
+				ren.release();
+			R::free(work);
+			for (auto& s : all)
+				R::free(s.second.t);
+		}
+		work = R::Target();
+		all.clear();
+		now = nullptr;
+		stage.reset();
+		serial++;
+	}
+	static uint32_t mixed(uint32_t h, long v) { return (h ^ static_cast<uint32_t>(v)) * 16777619u; }
+	/// The colours as the hand set them: what a cable moves does not count.
+	static uint32_t coloursOf(const core::EditorLink& set, const luciole::Look& k) {
+		const long pal = std::lround(set.shown(luciole::P_PALETTE));
+		const bool key = set.shown(luciole::P_KEYFOLLOW) > 0.5f;
+		uint32_t h = mixed(mixed(2166136261u, pal), key);
+		h = mixed(h, std::lround(set.shown(luciole::P_HUE) * 64.f));
+		h = mixed(h, std::lround(set.shown(luciole::P_SPREAD) * 32.f));
+		h = mixed(h, std::lround(set.shown(luciole::P_SAT) * 32.f));
+		if (key || pal == luciole::PL_GAMME)
+			h = mixed(mixed(mixed(h, k.root), k.minor), static_cast<long>(k.keyRgb & 0xFFFFFF));
+		return h | 1u;
+	}
+	/// What it should be drawn from: the scene IMAGE shows the first photo.
+	uint32_t wantedOf(const Small& s, const luciole::Pictures& book) const {
+		if (s.scene != luciole::SC_IMAGE)
+			return colours;
+		const luciole::PicturePtr p = book.get(0);
+		return mixed(colours, p ? static_cast<long>(p->serial) : 0) | 1u;
+	}
+	/// The programs of a scene, all ready? One of them is started when none is on its way.
+	bool there(R& live, int scene, double t) {
+		int need[16], n = 0;
+		need[n++] = R::PG_SCENE + scene;
+		for (int p = R::PG_TRAIL; p <= R::PG_BEAM; p++)
+			need[n++] = p;
+		if (scene == luciole::SC_FOUGERE)
+			need[n++] = R::PG_FERN;
+		if (scene == luciole::SC_ATTRACT)
+			need[n++] = R::PG_ATTRACT;
+		if (scene == luciole::SC_CORAIL)
+			need[n++] = R::PG_REACT;
+		if (scene == luciole::SC_ENCRE)
+			for (int p = R::PG_MOVE; p <= R::PG_GRAD; p++)
+				need[n++] = p;
+		bool ok = true;
+		for (int i = 0; i < n; i++) {
+			const int p = need[i];
+			if (live.prog[p].state == 2)
+				continue;
+			if (live.prog[p].state == 3)
+				return false;  // it never will
+			ok = false;
+			if (!live.parallel) {  // this driver makes the window wait: one, then a rest; none under a drag, none longer than an image while the music plays
+				const bool plays = core::Registry::get().transport.running.load(std::memory_order_relaxed);
+				if (t < next || (plays && (cost < 0.0 || cost > 0.016)) || APP->event->getDraggedWidget())
+					return false;
+				const double from = system::getTime();
+				live.ready(p, true);
+				const double end = system::getTime();
+				cost = std::max(cost, end - from);
+				next = end + std::max(2.0, 10.0 * (end - from));
+				return false;
+			}
+			if (live.prog[p].state == 1)
+				live.ready(p, false);
+			else {
+				bool busy = false;
+				for (const R::Program& g : live.prog)
+					busy = busy || g.state == 1;
+				if (!busy)
+					live.begin(p);
+			}
+		}
+		return ok;
+	}
+	/// A chord of octaves that breathes, `n` the image.
+	void sound(int n) {
+		if (!tone)
+			tone.reset(new luciole::ScopeRing);
+		float amp[8];
+		for (int j = 0; j < 8; j++)
+			amp[j] = 0.30f * std::pow(0.72f, static_cast<float>(j)) * (0.55f + 0.45f * std::sin(static_cast<float>(n) * (0.19f + 0.06f * j) + 1.7f * j));
+		for (int i = luciole::ScopeRing::kSize / 2; i < luciole::ScopeRing::kSize; i++) {  // the half that is read
+			const float x = static_cast<float>(i) * 6.2831853f / 24000.f;
+			float l = 0.f, r = 0.f;
+			for (int j = 0; j < 8; j++) {
+				const float f = 55.f * static_cast<float>(1 << j) * (1.f + 0.013f * j);
+				l += amp[j] * std::sin(x * f);
+				r += amp[j] * std::sin(x * f + 0.4f * j);
+			}
+			const float air = 0.02f * rng.bi();
+			tone->l[i].store(l + air, std::memory_order_relaxed);
+			tone->r[i].store(r - air, std::memory_order_relaxed);
+		}
+	}
+	/// The scene as it is at first, its colours those of now, a sound that stays.
+	void begin(Small& s, const luciole::Look& k, const core::EditorLink& set, const luciole::Pictures& book) {
+		look = luciole::Look();
+		for (int i = 0; i < luciole::P_COUNT; i++)
+			look.v[i] = luciole::param(i).def;
+		for (int r = 0; r < luciole::kRoutes; r++)
+			for (int d = 0; d < luciole::D_COUNT; d++)
+				look.v[luciole::cellParam(r, d)] = 0.f;
+		for (int p : {luciole::P_PALETTE, luciole::P_HUE, luciole::P_SPREAD, luciole::P_SAT, luciole::P_KEYFOLLOW})
+			look.v[p] = set.shown(p);
+		look.v[luciole::P_SCENE] = static_cast<float>(s.scene);
+		look.v[luciole::P_VARIANT] = static_cast<float>(s.variant);
+		look.v[luciole::P_QUALITY] = 1.f;
+		look.v[luciole::P_BRIGHT] = 0.85f;
+		look.v[luciole::P_FEEDBACK] = 0.25f;
+		look.v[luciole::P_SHAKE] = look.v[luciole::P_GRAIN] = look.v[luciole::P_PICFADE] = 0.f;
+		look.band[luciole::B_SUB] = 0.22f;
+		look.band[luciole::B_GRAVE] = 0.22f;
+		look.band[luciole::B_MEDIUM] = 0.25f;
+		look.band[luciole::B_AIGU] = 0.20f;
+		look.kick = 0.35f;
+		look.hat = 0.15f;
+		look.centroid = look.level = 0.4f;
+		look.barPhase = 0.9997f;  // at rest: no pulse of the beat
+		look.beatPhase = 0.999f;
+		look.root = k.root;
+		look.minor = k.minor;
+		look.keyRgb = k.keyRgb;
+		stage.reset(new luciole::Stage);
+		stage->book = &book;
+		ren.cutWaits = ren.freshWaits = true;  // nothing of the one before
+		now = &s;
+		nowOf = wantedOf(s, book);
+		frame = 0;
+	}
+	void draw(R& live) {
+		const int sc = now->scene;
+		const bool past = sc == luciole::SC_SPECTRE || sc == luciole::SC_DUNES;  // they show what was heard before
+		const bool liquid = sc == luciole::SC_ENCRE || sc == luciole::SC_CORAIL, grows = sc == luciole::SC_MYCEL || sc == luciole::SC_LUCIOLE;
+		const int images = past ? 130 : grows ? 90 : liquid ? 48 : 6, each = past ? 5 : grows ? 6 : 2;
+		const LucioleBound bound;
+		std::swap(ren.prog, live.prog);
+		ren.init();
+		ren.timers = false;        // the card's time is asked for the image that plays
+		ren.warm = R::PG_COUNT;    // no program is started here
+		ren.make(work, kW, kH, GL_RGBA8);
+		const double from = system::getTime();
+		for (int i = 0; i < each && frame < images && (i == 0 || system::getTime() - from < 0.004); i++, frame++) {  // 4 ms of a frame of the window at most
+			if (frame == 0 || past)
+				sound(frame);
+			if (images > 20 && frame % 9 == 3 && frame < images - 12)
+				look.kicks++;
+			stage->advance(look, *tone, 24000.f, 1.f / 30.f, static_cast<float>(kW) / static_cast<float>(kH));
+			if (past || liquid || frame >= images - 6)
+				ren.draw(*stage, work.fbo, kW, kH);
+		}
+		std::swap(ren.prog, live.prog);
+		if (frame < images)
+			return;
+		std::swap(work, now->t);
+		now->of = nowOf;
+		now = nullptr;
+		stage.reset();
+		serial++;
+	}
+	/// A photo, cut to the shape of the small pictures.
+	void photo(Small& s, const luciole::Picture& p) {
+		std::vector<uint8_t> px(static_cast<size_t>(kW) * kH * 4, 255);
+		const float k = std::min(static_cast<float>(p.w) / kW, static_cast<float>(p.h) / kH), x0 = 0.5f * (p.w - kW * k), y0 = 0.5f * (p.h - kH * k);
+		for (int y = 0; y < kH; y++)
+			for (int x = 0; x < kW; x++) {
+				int c[3] = {};
+				for (int j = 0; j < 9; j++) {
+					const int u = clamp(static_cast<int>(x0 + (x + (j % 3 + 0.5f) / 3.f) * k), 0, p.w - 1);
+					const int v = clamp(static_cast<int>(y0 + (kH - 1 - y + (j / 3 + 0.5f) / 3.f) * k), 0, p.h - 1);
+					const uint8_t* q = &p.rgba[4 * (static_cast<size_t>(v) * p.w + u)];
+					for (int i = 0; i < 3; i++)
+						c[i] += q[i];
+				}
+				for (int i = 0; i < 3; i++)
+					px[4 * (static_cast<size_t>(y) * kW + x) + i] = static_cast<uint8_t>(c[i] / 9);
+			}
+		const LucioleBound bound;
+		ren.make(s.t, kW, kH, GL_RGBA8);
+		glBindTexture(GL_TEXTURE_2D, s.t.tex);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+		glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+		glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kW, kH, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
+	/// The photos read since, or taken away: one a frame.
+	bool photos(const luciole::Pictures& book) {
+		for (auto& a : all) {
+			Small& s = a.second;
+			if (s.pic < 0)
+				continue;
+			const luciole::PicturePtr p = book.get(s.pic);
+			const uint32_t of = p && p->w > 0 && p->h > 0 ? p->serial : 0;
+			if (of == s.of)
+				continue;
+			if (of)
+				photo(s, *p);
+			s.of = of;
+			serial++;
+			return true;
+		}
+		return false;
+	}
+	/// At each frame the page looks; `live` draws the image that plays.
+	void step(R& live, const luciole::Look& k, const core::EditorLink& set, const luciole::Pictures& book) {
+		const double t = system::getTime();
+		const uint32_t c = coloursOf(set, k);
+		if (c != colours) {
+			colours = c;
+			calm = t + 0.35;
+		}
+		if (all.empty() || photos(book) || !live.ok)
+			return;
+		bool left = false;
+		if (!now && t >= calm)
+			for (auto& a : all) {
+				Small& s = a.second;
+				if (s.scene < 0 || s.asked < last - 1.0 || s.of == wantedOf(s, book))
+					continue;
+				left = true;
+				if (there(live, s.scene, t)) {
+					begin(s, k, set, book);
+					break;
+				}
+			}
+		if (now)
+			draw(live);
+		else if (!left && t >= calm && ren.tried)
+			ren.release();  // its textures: all is drawn
+	}
+};
+#endif
+
 /// The image.
+#ifdef PUSHRACK_APP
+struct LucioleView : widget::OpenGlWidget, core::ImageTap::View, appcore::Image {
+#else
 struct LucioleView : widget::OpenGlWidget, core::ImageTap::View {
+#endif
 	Luciole* module = nullptr;
 	std::unique_ptr<luciole::Stage> stage{new luciole::Stage};
 	luciole::Renderer ren{lucioleSay};
@@ -212,6 +529,34 @@ struct LucioleView : widget::OpenGlWidget, core::ImageTap::View {
 	double lastTime = -1.0;
 	bool outside = false;  // this frame's image is in `shown`
 	luciole::Quality kept;  // the detail before a film
+#ifdef PUSHRACK_APP
+	// (app) Its page (core/AppImage.hpp): the size of its place there, for the frames to come; the small pictures.
+	int pageW = 0, pageH = 0, pageFor = 0;
+	LucioleSmalls smalls;
+	void imageWant(int w, int h) override {
+		pageW = w;
+		pageH = h;
+		pageFor = w > 0 && h > 0 ? 3 : 0;
+	}
+	unsigned imageNow(int& w, int& h) override {
+		w = shown.w;
+		h = shown.h;
+		return outside && w > 0 && h > 0 ? shown.tex : 0;
+	}
+	unsigned imageSmall(const std::string& name, int& w, int& h) override { return smalls.want(name, w, h); }
+	uint32_t imageSerial() override { return smalls.serial; }
+	/// Does the page look? It says so at each frame.
+	bool page(int& w, int& h) {
+		if (pageFor <= 0)
+			return false;
+		pageFor--;
+		w = pageW;
+		h = pageH;
+		return true;
+	}
+#else
+	bool page(int&, int&) { return false; }
+#endif
 
 	void onContextCreate(const ContextCreateEvent& e) override {
 		forgetGl();
@@ -232,11 +577,17 @@ struct LucioleView : widget::OpenGlWidget, core::ImageTap::View {
 				ren.release();
 				luciole::Renderer::free(shown);
 			}
+#ifdef PUSHRACK_APP
+			smalls.clear(false);
+#endif
 		}
 	}
 	void forgetGl() {
 		ren.forget();
 		shown = luciole::Renderer::Target();
+#ifdef PUSHRACK_APP
+		smalls.clear(true);
+#endif
 	}
 
 	/// The ring runs at half the engine's rate.
@@ -291,9 +642,11 @@ struct LucioleView : widget::OpenGlWidget, core::ImageTap::View {
 			const int want = static_cast<int>(std::lround(k.v[luciole::P_SCREEN]));
 			wanted(want);
 			const bool other = screen.size(w, h), asked = tap.w > 0 && tap.h > 0 && tap.give && !tap.views.empty() && tap.views.front() == this;
-			const int iw = asked ? tap.w : w, ih = asked ? tap.h : h;
-			const float aspect = other || asked ? static_cast<float>(iw) / static_cast<float>(ih) : box.size.x / std::max(1.f, box.size.y);
-			bool seen = other || asked;  // (corr3) hidden (Sylve shows one machine): its time runs on, its image waits
+			int pw = 0, ph = 0;
+			const bool paged = page(pw, ph), out = other || asked || paged;  // (app) its page looks at it: the size of the two others goes first
+			const int iw = asked ? tap.w : other ? w : pw, ih = asked ? tap.h : other ? h : ph;
+			const float aspect = out ? static_cast<float>(iw) / static_cast<float>(ih) : box.size.x / std::max(1.f, box.size.y);
+			bool seen = out;  // (corr3) hidden (Sylve shows one machine): its time runs on, its image waits
 			if (!seen) {
 				const widget::Widget* w0 = this;
 				while (w0 && w0->visible)
@@ -302,7 +655,7 @@ struct LucioleView : widget::OpenGlWidget, core::ImageTap::View {
 			}
 			if (seen)
 				stage->advance(k, module->ring, ringRate(), dt, aspect);
-			if (other || asked) {
+			if (out) {
 				render(iw, ih);
 				outside = true;
 			}
@@ -312,6 +665,10 @@ struct LucioleView : widget::OpenGlWidget, core::ImageTap::View {
 				glFlush();  // the other context reads it
 				screen.show(shown.tex, iw, ih, w, h);
 			}
+#ifdef PUSHRACK_APP
+			if (paged)
+				smalls.step(ren, k, module->surface_->editor, *module->pictures_);
+#endif
 		}
 		OpenGlWidget::step();  // dirty: drawn again
 	}
@@ -500,6 +857,10 @@ inline facade::EditorConfig lucioleEditor(Luciole* module, float w) {
 	facade::EditorConfig c;
 	pushluciole::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushluciole::modTable();
 	c.withLive(s ? &s->liveSet : nullptr, module);
@@ -572,7 +933,52 @@ const facade::Help kLucioleHelp = {
 	false,
 };
 
+#ifdef PUSHRACK_APP
+struct LucioleWidget : ModuleWidget, appcore::Does {
+	/// (app) Back to the last GEN; the eight events at the top of its page (`word`: "0" let go, "1" held, "2" latched, or off
+	/// again; `n` the event).
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		if (!m)
+			return false;
+		if (!std::strcmp(verb, "event") && n >= 0 && n < luciole::EV_COUNT)
+			return m->surface_->editor.act(pushluciole::PA_EVENT, clamp(std::atoi(word), 0, 2) * 8 + n);
+		if (!std::strcmp(verb, "state"))
+			return said = pageState(), true;
+		if (!std::strcmp(verb, "levels"))
+			return said = pageLevels(), true;
+		if (std::strcmp(verb, "anchor"))
+			return false;
+		if (!m->surface_->anchored)
+			return said = "No GEN yet", false;
+		return m->surface_->editor.act(pushluciole::PA_ANCHOR);
+	}
+	/// The events held and latched, wherever from (a bit each), the pictures: their names, 0 on its way, 1 read, 2 not read.
+	std::string pageState() const {
+		int held = 0, kept = 0;
+		for (int e = 0; e < luciole::EV_COUNT; e++) {
+			held |= m->surface_->evHeld[e] ? 1 << e : 0;
+			kept |= m->surface_->evLatch[e] ? 1 << e : 0;
+		}
+		std::string o = "{\"held\":" + std::to_string(held) + ",\"kept\":" + std::to_string(kept) + ",\"pics\":[";
+		const luciole::Pictures& book = *m->pictures_;
+		for (int i = 0, n = std::min(book.count(), luciole::kPictures); i < n; i++)
+			o += (i ? ",[" : "[") + appcore::quoted(book.name(i).c_str()) + (book.get(i) ? ",1]" : book.error(i).empty() ? ",0]" : ",2]");
+		return o + "]}";
+	}
+	/// What it hears, as the matrices take it: the fourteen sources, 0 to 1.
+	std::string pageLevels() const {
+		const luciole::Look k = m->surface_->front();
+		std::string o;
+		char t[16];
+		for (int s = 0; s < luciole::SRC_COUNT; s++) {
+			std::snprintf(t, sizeof(t), s ? ",%.2f" : "%.2f", static_cast<double>(luciole::lookSource(k, s)));
+			o += t;
+		}
+		return o;
+	}
+#else
 struct LucioleWidget : ModuleWidget {
+#endif
 	Luciole* m = nullptr;
 	LuciolePanel* panel = nullptr;
 	LucioleView* view = nullptr;

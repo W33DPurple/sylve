@@ -62,4 +62,16 @@ constexpr const char* kLatin[6] = {"x..x..x.....x...", "......x....ox..x", "x...
 /// octave in turn), 4 the fourth and the fifth.
 constexpr int kLatinModes = 5;
 
+/// (lot 24) MORE FIGURES, after the eight of a style, for the draws of a new machine (its drawLaw): the
+/// styles that came back on the same rhythm (SYNTH 15 of them in 40 draws, REESE, LATIN and DARKPSY 18,
+/// BOUNCE 19, GOA 22, KWAITO 23). REESE's are where its long notes start.
+constexpr int kMore = 4;
+constexpr const char* kMoreSynth[kMore] = {"x.xxx.x.x.x.x.xx", "x..xx.x.x..xx.x.", "x.xx.xx.x.xx.xx.", "xx.xxx.xxx.xx.xx"};
+constexpr const char* kMoreReese[kMore] = {"x..x............", "x.......x.....x.", "x...........x.x.", "x.....x.......x."};
+constexpr const char* kMoreDarkpsy[kMore] = {".x.x.xxx.x.x.xxx", ".xxx.x.x.xxx.xx.", "..xx.xxx..xx.x.x", ".xx..xxx.xx..xxx"};
+constexpr const char* kMoreBounce[kMore] = {"..x...x..xx...x.", "..xx..x...xx..x.", "..x..xx...x..xx.", "..x...x...x.x.x."};
+constexpr const char* kMoreGoa[kMore] = {"x.xxx.xxx.xxxxx.", "xxx.xx.xxx.xx.xx", "x.xx.xxxx.xx.xxx", ".xx.xxx..xx.xxxx"};
+constexpr const char* kMoreLatin[kMore] = {"x..x..x...x.x...", "x.....x.x...x.x.", "...x..x....x..x.", "x..x...x..x.x..."};
+constexpr const char* kMoreKwaito[kMore] = {"....x..x....x.x.", "..x..x....x..x..", "x.....x...x..x..", "..x.......x..xx."};
+
 }  // namespace genwide

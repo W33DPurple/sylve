@@ -109,8 +109,8 @@ inline int groupOf(int genre) {
 inline const char* const* roleList(int role) {
 	static const char* const drums[] = {"COMP", "TRANSIENT", "TAPE", "FILTERP", "PHASER", "FLANGER", "SYNCDLY", "PLATE", "EQ", "BIASTUBE", "NONLIN", "RESEQ", "HAMMER", "DISPERSE", "SUBWOOF", "REEL", "BITSEQ", nullptr};
 	static const char* const bass[] = {"FILTERP", "SCREAMER", "TAPE", "COMP", "PHASE90", "JUNO", "FILTER", "BIASTUBE", "PLL", "HAMMER", "SUBWOOF", "SWEEPSYN", nullptr};
-	static const char* const lead[] = {"DELAY2", "SYNCDLY", "ECHOREC", "PHASER", "FLANGER", "PLATE", "VIBE", "FILTERP", "ADT", "ECHOPHN", "DUOSHIFT", "TARECHO", "NONLIN", "ROOM250", "RESEQ", "PLL", "VARICLK", "SPECDLY", "FLYBY", "HOSE", "FORMANT", "TRIECHO", "DIVE", "SWEEPSYN", nullptr};
-	static const char* const pad[] = {"LEX224", "PLATE", "JUNO", "DIM320", "TREMOLO", "FILTERP", "GRAINDLY", "SHIMMER", "WIDTH", "ERBE", "BLACKHL", "MIST", "MEMDRIFT", "STRETCH", "DUOSHIFT", "ROOM250", "RESEQ", "GRISTLE", "CODEC", "SPECDLY", "FORMANT", "FLYBY", "DISPERSE", "REEL", "TRIECHO", "BITSEQ", nullptr};
+	static const char* const lead[] = {"DELAY2", "SYNCDLY", "ECHOREC", "PHASER", "FLANGER", "PLATE", "VIBE", "FILTERP", "ADT", "ECHOPHN", "DUOSHIFT", "TARECHO", "NONLIN", "ROOM250", "RESEQ", "PLL", "VARICLK", "SPECDLY", "FLYBY", "HOSE", "FORMANT", "TRIECHO", "DIVE", "SWEEPSYN", "ORBIT3D", nullptr};
+	static const char* const pad[] = {"LEX224", "PLATE", "JUNO", "DIM320", "TREMOLO", "FILTERP", "GRAINDLY", "SHIMMER", "WIDTH", "ERBE", "BLACKHL", "MIST", "MEMDRIFT", "STRETCH", "DUOSHIFT", "ROOM250", "RESEQ", "GRISTLE", "CODEC", "SPECDLY", "FORMANT", "FLYBY", "DISPERSE", "REEL", "TRIECHO", "BITSEQ", "ORBIT3D", nullptr};
 	static const char* const voice[] = {"DEESS", "COMP", "PLATE", "DELAY2", "ADT", "EQ", "DUOSHIFT", "ROOM250", "CODEC", "HOSE", "FORMANT", "HAMMER", "TRIECHO", nullptr};
 	static const char* const any[] = {"FILTERP", "PHASER", "DELAY2", "PLATE", "TAPE", "COMP", "JUNO", "SYNCDLY", "WEARLOOP", "GRISTLE", "TIMEBEND", "VARICLK", nullptr};
 	switch (role) {
@@ -124,7 +124,7 @@ inline const char* const* roleList(int role) {
 }
 /// What the style adds to it.
 inline const char* const* groupList(int group) {
-	static const char* const psy[] = {"PHASER", "SYNCDLY", "FILTERP", "FLANGER", "MICROLP", "GRISTLE", "TIMEBEND", "FLYBY", "DIVE", "TRIECHO", nullptr};
+	static const char* const psy[] = {"PHASER", "SYNCDLY", "FILTERP", "FLANGER", "MICROLP", "GRISTLE", "TIMEBEND", "FLYBY", "DIVE", "TRIECHO", "ORBIT3D", nullptr};
 	static const char* const chill[] = {"DUBECHO", "SPRING", "TAPE", "SPACEST", "GENLOSS", "WEARLOOP", "TARECHO", "CODEC", "HOSE", "VARICLK", "SPECDLY", nullptr};
 	static const char* const hard[] = {"CRUSH", "COMP", "TAPE", "TRANSIENT", "GRISTLE", "NONLIN", "CHAINSAW", "HAMMER", "TIMEBEND", "FLIPDYN", "BITSEQ", nullptr};
 	static const char* const acid[] = {"FILTERP", "SCREAMER", "DELAY2", "RAT", "XONE", "PLL", "UNSTABLE", "DISPERSE", "SWEEPSYN", "DIVE", nullptr};
@@ -307,6 +307,13 @@ inline void drawSettings(InsertState& s, int f, int role, Rng& rng) {
 		s.p[f][1] = 0.35f + 0.35f * rng.uniform();
 		s.p[f][5] = 0.2f + 0.3f * rng.uniform();
 	}
+	if (f == IFX_ORBIT) {  // it goes round, two to sixteen bars, at arm's length or a little more
+		s.p[f][1] = 0.45f + 0.2f * rng.uniform();
+		s.p[f][2] = 0.3f + 0.25f * rng.uniform();
+		s.p[f][3] = static_cast<float>(5 + rng.below(4));
+		s.p[f][4] = static_cast<float>(rng.below(ins30::kOrbitPaths - 1));
+		s.p[f][6] = 0.15f + 0.3f * rng.uniform();
+	}
 	if (f == IFX_TIMEBEND) {
 		s.p[f][0] = static_cast<float>(rng.below(ins28::kBends));
 		s.p[f][1] = static_cast<float>(1 + rng.below(3));
@@ -450,6 +457,7 @@ inline bool diceNever(int f) {
 	switch (f) {
 		case IFX_NONE: case IFX_GATE: case IFX_HARDGATE: case IFX_GTRGATE: case IFX_REPEAT: case IFX_VINYL: case IFX_SHUFFLE:
 		case IFX_GLITCH: case IFX_SPECTRAL: case IFX_VOCODER: case IFX_LARSEN: case IFX_SCREAM: case IFX_PUMP: case IFX_GTRCAB: case IFX_LASTBAR:
+		case IFX_CLEANUP:  // for a take, not for a synth
 			return true;
 		default: return false;
 	}

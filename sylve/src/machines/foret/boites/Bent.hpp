@@ -103,16 +103,26 @@
 		}
 		return 0.75f * static_cast<float>(u - 32768) / 32768.f;
 	}
+	/// (lot 25) Where BANK starts, in words. Past the sound of a drum its second of memory is empty: the
+	/// middle of the knob gave silence (-67 dB) to KICK, SNARE and TOM. There, the next drum of the memory,
+	/// taken a little further in as the knob goes.
+	float bentStart() const {
+		static const float live[8] = {0.28f, 0.23f, 0.3f, 0.3f, 0.36f, 1.f, 0.25f, 0.28f};  // seconds that sound
+		const float at = 65536.f * p[6] * p[6];
+		const int b = static_cast<int>(at) >> kBankBits;
+		const float in = at - static_cast<float>(b) * kBankWords, end = live[(kind - BN_BD + b) & 7] * kBankWords;
+		return in <= end ? at : static_cast<float>(b + 1) * kBankWords + 0.15f * (in - end);
+	}
 	void startBent() {
 		e[0] = 1.f;
 		pos = 0;
 		s[0] = 0.f;
-		s[1] = bentRead(static_cast<int>(65536.f * p[6] * p[6]));
+		s[1] = bentRead(static_cast<int>(bentStart()));
 	}
 	void tickBent() {
 		w[0] = std::exp2((p[0] - 0.5f) * (kPitch[kind].semis > 0.f ? kPitch[kind].semis : 30.f) / 6.f + pitch) * kBentRate / sr;
 		w[1] = p[2] < 0.03f ? static_cast<float>(kBankWords) : expo(12000.f, 90.f, (p[2] - 0.03f) / 0.97f);
-		w[2] = 65536.f * p[6] * p[6];
+		w[2] = bentStart();
 		k[0] = fall(expo(0.05f, 3.f, p[1]) * (kind == BN_HH && p[3] > 0.8f ? 1.f + 20.f * (p[3] - 0.8f) : 1.f));
 		const float at = expo(900.f, 15000.f, p[7]);
 		f[0].set(at, 0.54f, sr);

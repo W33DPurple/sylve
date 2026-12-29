@@ -138,6 +138,7 @@ struct Board {
 	float vSum = 0.f, sweepWiper = 0.f;  // V, the summing node and the sweep's wiper, from node E
 	bool accent = false;            // latched: the line holds until the next note [Notes]
 	float iVca = 0.f;               // A, into the VCA
+	float iAccentNow = 0.f;         // A, the accent's part of it
 	float open1 = 0.f, open2 = 0.f;
 
 	// --- the sound (oversampled rate)
@@ -178,7 +179,7 @@ struct Board {
 	}
 
 	void reset() {
-		c62 = iMeg = meg = veg = gateFall = c36 = c13 = vSum = sweepWiper = iVca = open1 = open2 = 0.f;
+		c62 = iMeg = meg = veg = gateFall = c36 = c13 = vSum = sweepWiper = iVca = iAccentNow = open1 = open2 = 0.f;
 		vegAge = 1.f;
 		accent = false;
 		s1 = s2 = s3 = s4 = y0 = y1 = y2 = y3 = y4 = 0.f;
@@ -249,6 +250,7 @@ struct Board {
 
 		const float plain = kVegAmps * veg * std::min(1.f, gateFall);
 		iVca = plain + iAccent;
+		iAccentNow = iAccent;
 	}
 
 	/** Octaves the envelope and the accent add to CUT OFF; 0 = the knob's own

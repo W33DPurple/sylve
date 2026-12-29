@@ -36,6 +36,7 @@
 //   glisser WHERE X2 Y2 [MODS]       from there to there; with a word, X2 Y2 are how far
 //   molette WHERE N [MODS]           N notches, up or down (-N)
 //   lieu WHERE | attendu vu WORD | attendu vu pas WORD    where it is; is it on the screen?
+//   page FUNCTION                    what a function of the page shown answers, in the log: pageAudit, all it can not reach now
 //   feuille WORD                     the pages of the tab, one after the other, until WORD is shown
 //   export FILE [A B] [machines] [boucle] [prise] [film|debout]    the song (prise: what was played) to FILE_MASTER.wav, faster than it plays: bars A to B, a file
 //                                    for each machine too, cut to the bar; waits for the end, says how long, how fast
@@ -72,6 +73,7 @@
 //   moteurs E N CMD...               N times: a step of encoder E on page 1 of SOURCE, then CMD
 //   fois N ... fin                   what is between, N times ($i = 1, 2...)
 //   disque FILE DECK | platines      a piece on a deck of CONFLUENCE; what its decks do
+//   deposer WHERE FILE...            files (a folder) let go there by the mouse of the system, then half a second for who reads them
 //   modele FILE | separer DECK [suite] | notes FILE DECK WHAT [16] [suite] | verser DECK BARS PART SLUG | lacher DECK stems|notes
 //                                    its stems, its notes (CONFLUENCE); "suite": the next command does not wait for them
 // Of the door only (Porte.cpp: the application open, its card, its hands), where time is the real one:
@@ -420,6 +422,12 @@ struct Player {
 		if (w != reelW || k != reelH) return;
 		glReadBuffer(GL_FRONT), glReadPixels(0, 0, w, k, GL_RGBA, GL_UNSIGNED_BYTE, reelPix.data());
 		std::fwrite(reelPix.data(), 1, reelPix.size(), reel);
+	}
+	/// What the card's thread does comes late on a loaded computer: asked again for four seconds.
+	template <typename F> bool soon(F ok) {
+		for (const double from = system::getTime(); !ok(); play(5.0), system::sleep(0.004))
+			if (system::getTime() - from > 4.0) return false;
+		return true;
 	}
 	void play(double ms) {
 		if (open) {  // the card plays: only the images, at their pace
@@ -772,6 +780,10 @@ bool Player::command(std::string c, std::istringstream& in) {
 			check(ok, k + (no ? " sans « " : " « ") + w + " »");
 			if (!ok) tell("%s\n", s.c_str());
 		}
+		else if (k == "sons" || k == "ecoute") {  // a line of "Find a sound"; the last one listened to
+			const std::string all = shell::finderSays(), s = k == "sons" ? all : all.substr(0, all.find('\n'));
+			check(s.find(w) != std::string::npos, k + " « " + w + " »" + (k == "ecoute" ? " : " + s : ""));
+		}
 		else if (k == "obs") check(obs::state().find(w) != std::string::npos, "obs : " + obs::state());
 		else if (k == "vu") {
 			const bool no = w.rfind("pas ", 0) == 0;
@@ -811,10 +823,10 @@ bool Player::command(std::string c, std::istringstream& in) {
 			check(s != std::string::npos && n == w.substr(s + 3), "notes " + w + " (« " + n + " »)");
 		}
 		else if (k == "platines") {
-			const std::string s = shell::decksSay();
 			const bool no = w.rfind("pas ", 0) == 0;
 			if (no) w = w.substr(4);
-			const bool ok = (s.find(w) != std::string::npos) != no;
+			std::string s;
+			const bool ok = soon([&] { return s = shell::decksSay(), (s.find(w) != std::string::npos) != no; });
 			check(ok, std::string("platines") + (no ? " sans « " : " « ") + w + " »");
 			if (!ok) tell("%s", s.c_str());
 		}
@@ -822,8 +834,8 @@ bool Player::command(std::string c, std::istringstream& in) {
 			std::istringstream q(w);
 			std::string a, b; int on = 0; q >> a >> b >> on;
 			const int at = int(std::strtol(a.c_str(), nullptr, 16)) << 8 | int(std::strtol(b.c_str(), nullptr, 16));
-			const int is = clavier && clavier->out.on.count(at) ? clavier->out.on[at] : -1;
-			check((is > 0) == (on > 0), string::f("voyant %s %s à %d", a.c_str(), b.c_str(), is));
+			int is = -1;
+			check(soon([&] { return is = clavier && clavier->out.on.count(at) ? clavier->out.on[at] : -1, (is > 0) == (on > 0); }), string::f("voyant %s %s à %d", a.c_str(), b.c_str(), is));
 		}
 		else if (k == "piste") {
 			std::istringstream q(w);
@@ -902,6 +914,12 @@ bool Player::command(std::string c, std::istringstream& in) {
 		host::Item* i = h.find(shell::current());
 		if (shell::panelSays("*", v)) tell("%s\n%s", i ? i->name.c_str() : "?", v.c_str());
 	}
+	else if (c == "page") {
+		const std::string f = rest();
+		if (!f.empty() && f.find_first_not_of("0123456789") == std::string::npos) return shell::page(std::atoi(f.c_str())), play(60), true;  // a tab of the bottom
+		const std::string said = shell::pageAsk(f.c_str());
+		check(true, f + " : " + (said.empty() ? std::string("rien") : said));
+	}
 	else if (c == "feuille") {
 		std::string w; in >> std::ws, in.get(), std::getline(in, w, '"');
 		math::Rect r;
@@ -921,7 +939,7 @@ bool Player::command(std::string c, std::istringstream& in) {
 		auto there = [&] { play(80); return col(2, k - 1).find(w) != std::string::npos; };
 		for (int way : {1, -1}) {
 			std::string last;
-			for (int n = 0, still = 0; n < 900 && !ok && still < 8; n++) { last = col(2, k - 1), turn(k - 1, way), ok = col(2, k - 1).find(w) != std::string::npos, still = col(2, k - 1) == last ? still + 1 : 0; }
+			for (int n = 0, still = 0; n < 900 && !ok && still < 24; n++) { last = col(2, k - 1), turn(k - 1, way), ok = col(2, k - 1).find(w) != std::string::npos, still = col(2, k - 1) == last ? still + 1 : 0; }
 			if (ok && !there()) turn(k - 1, -way), ok = there();  // the screen was a turn late
 		}
 		engineNow = w;
@@ -996,8 +1014,7 @@ bool Player::command(std::string c, std::istringstream& in) {
 	}
 	else if (c == "auto") { APP->patch->saveAutosave(), h.autoSave(), h.keepCopy(); }
 	else if (c == "quitter") { APP->patch->saveAutosave(), h.autoSave(), h.keepCopy(), h.saveSettings(), settings::save(); }
-	else if (c == "vue") { const std::string s = rest(); if (s == "liens") shell::links(true); else if (s == "arr") shell::arrangement(true); else if (s == "seve") shell::seve(true); else shell::links(false), shell::arrangement(false), shell::seve(false), shell::rackView(s == "rack"); play(60); }
-	else if (c == "page") { int n; in >> n; shell::page(n), play(60); }
+	else if (c == "vue") { const std::string s = rest(); if (s == "panneaux" || s == "pages") h.panels = s == "panneaux"; else if (s == "liens") shell::links(true); else if (s == "arr") shell::arrangement(true); else if (s == "seve") shell::seve(true); else shell::links(false), shell::arrangement(false), shell::seve(false), shell::rackView(s == "rack"); play(60); }
 	else if (c == "accueil") { int n; in >> n; shell::welcome(n != 0), play(60); }
 	else if (c == "aide") {  // aide 1 | 0 | mots | dit
 		const std::string s = rest();
@@ -1127,6 +1144,26 @@ bool Player::command(std::string c, std::istringstream& in) {
 	}
 	else if (c == "clavier") { int v; in >> v; if (!clavier) midi::addDriver(77, clavier = new FakeKeys); clavier->state = v; if (const std::string n = rest(); !n.empty()) clavier->name = n; }
 	else if (c == "platines") tell("%s", shell::decksSay().c_str());
+	else if (c == "deposer") {  // deposer WHERE FILE...: as a drop of the system on the window
+		Vec at;
+		std::string word;
+		std::vector<std::string> files;
+		if (!where(in, at, word)) return check(false, "« " + word + " » n'est pas à l'écran"), true;
+		for (std::string f; in >> f;) files.push_back(system::getAbsolute(f));
+		move(at), APP->event->handleDrop(mouse.pos, files);
+		const double from = system::getTime();
+		do APP->window->step(), play(10), system::sleep(0.004);
+		while (system::getTime() - from < 0.5);
+		tell("  message : %s\n", h.noticeText.c_str());
+	}
+	else if (c == "sons") {  // sons FOLDER: "Find a sound" looks in this folder alone; until all of it was heard
+		shell::finderOnly(system::getAbsolute(rest()));
+		const double from = system::getTime();
+		do APP->window->step(), play(10), system::sleep(0.004);
+		while (!shell::finderReady() && system::getTime() - from < 120.0);
+		check(shell::finderReady(), string::f("sons lus en %.1f s", system::getTime() - from));
+		tell("%s", shell::finderSays().c_str());
+	}
 	else if (c == "disque") {  // disque FILE DECK: the piece on a deck of CONFLUENCE, 1 to 4
 		std::string f;
 		int d = 1;

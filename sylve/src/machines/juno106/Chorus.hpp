@@ -130,15 +130,15 @@ struct BbdLine {
 	}
 
 	/** `x` and `previous` are the input now and one sample ago, `rate` the
-	clock frequency over the sample rate. */
-	float process(float x, float previous, float rate) {
+	clock frequency over the sample rate, `hiss` how much of the noise (1: the MN3009's). */
+	float process(float x, float previous, float rate, float hiss = 1.f) {
 		float before = 0.f, now = 0.f;
 		clock += rate;
 		while (clock >= 1.f) {
 			clock -= 1.f;
 			// The edge fell `t` samples ago.
 			float t = clampf(clock / rate, 0.f, 1.f);
-			float in = x + (previous - x) * t + kBbdNoise * noise();
+			float in = x + (previous - x) * t + kBbdNoise * hiss * noise();
 			float out = bucket[pos];
 			bucket[pos] = in;
 			pos = (pos + 1) & (kHeld - 1);
@@ -183,6 +183,9 @@ struct Chorus {
 	// What multiplies the rate of the LFO: the CHORUS RATE cable of Rack. 1 is
 	// the instrument.
 	float speed = 1.f;
+	// (lot 26) `rests`: the hiss goes (0.3 s) once nothing comes in; false, the instrument's: it never stops.
+	bool rests = false;
+	float heard = 0.f, hiss = 1.f;
 
 	void setSampleRate(float sr) {
 		sampleRate = sr;
@@ -264,13 +267,17 @@ struct Chorus {
 			return;
 		}
 		running = true;
+		if (rests) {
+			heard = std::max(std::fabs(in), heard * 0.9998f);
+			hiss += ((heard > 1e-3f ? 1.f : 0.f) - hiss) * (heard > 1e-3f ? 0.02f : 0.0001f);
+		}
 
 		float x = pre[1].process(pre[0].process(input.lowpass(in)));
 		float rateL = clockHz(std::max(delayLeft(), 0.0005f)) / sampleRate;
 		float rateR = clockHz(std::max(delayRight(), 0.0005f)) / sampleRate;
 		float gain = kChorusWet * wet;
-		left = in + gain * lineL.process(x, previous, rateL);
-		right = in + gain * lineR.process(x, previous, rateR);
+		left = in + gain * lineL.process(x, previous, rateL, hiss);
+		right = in + gain * lineR.process(x, previous, rateR, hiss);
 		previous = x;
 	}
 };

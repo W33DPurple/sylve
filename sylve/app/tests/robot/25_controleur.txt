@@ -1,5 +1,7 @@
 # A MIDI controller learnt: a setting turned with the mouse, then a knob; a knob, then a setting; an endless encoder, a
 # button, PLAY. No jump, the whole travel, and nothing lost when it is written and read again.
+# the panels: LEARN under the setting; the pages have theirs in the menu of a right click
+vue panneaux
 accueil 0
 bulle 0
 neuve

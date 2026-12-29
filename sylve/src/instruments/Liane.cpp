@@ -39,6 +39,7 @@ struct Liane : Instrument, core::AllScenesMachine {
 #else
 struct Liane : Instrument {
 #endif
+	core::DuckReport duckReport_;  // (lot22) "+M" in Core
 	enum ParamId {
 		ENUMS(PANEL_PARAM, liane::P_COUNT_V1),
 		ENUMS(MODAMT_PARAM, core::kModIns),
@@ -51,7 +52,8 @@ struct Liane : Instrument {
 		// (lot2012 liane) RATE PAR LIANE after the MODEL: the ids of before never move
 		ENUMS(LRATE_PARAM, liane::P_COUNT_V5 - liane::P_COUNT_V4),
 		ENUMS(DUCK_PARAM, liane::P_COUNT_V6 - liane::P_COUNT_V5),  // (corrlis) at the end too
-		ENUMS(LINK_PARAM, liane::P_COUNT - liane::P_COUNT_V6),  // (lot 2512, machines) at the end too
+		ENUMS(LINK_PARAM, liane::P_COUNT_V7 - liane::P_COUNT_V6),  // (lot 2512, machines) at the end too
+		ENUMS(LIFE_PARAM, liane::P_COUNT - liane::P_COUNT_V7),  // (lot 27) SUSTAIN, VEL>VOL, ACCENT, PHRASE, TRIM: at the end too
 		NUM_PARAMS
 	};
 	enum InputId { ENUMS(MOD_INPUT, core::kModIns), NUM_INPUTS };
@@ -96,7 +98,8 @@ struct Liane : Instrument {
 		     : i < liane::P_COUNT_V4 ? FMODEL_PARAM + (i - liane::P_COUNT_V3)
 		     : i < liane::P_COUNT_V5 ? LRATE_PARAM + (i - liane::P_COUNT_V4)
 		     : i < liane::P_COUNT_V6 ? DUCK_PARAM + (i - liane::P_COUNT_V5)
-		                             : LINK_PARAM + (i - liane::P_COUNT_V6);
+		     : i < liane::P_COUNT_V7 ? LINK_PARAM + (i - liane::P_COUNT_V6)
+		                             : LIFE_PARAM + (i - liane::P_COUNT_V7);
 	}
 
 	Liane() {
@@ -115,6 +118,8 @@ struct Liane : Instrument {
 			}
 			else if (stepped(i))
 				configParam(rackParam(i), d.min, d.max, d.def, d.name)->snapEnabled = true;
+			else if (d.unit == U_DB)
+				configParam(rackParam(i), d.min, d.max, d.def, d.name, " dB");
 			else if (d.unit == U_BIP)
 				configParam(rackParam(i), d.min, d.max, d.def, d.name, " %", 0.f, 100.f);
 			else
@@ -135,6 +140,10 @@ struct Liane : Instrument {
 		for (int o = 0; o < core::kCvOuts; o++)
 			configOutput(CVOUT_OUTPUT + o, string::f("CV OUT %d: the source chosen (right click, or MOD:CV OUT on the Push)", o + 1));
 		surface_->setSampleRate(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
+		surface_->set.fresh();  // (lot 27) a new LIANE: the force heard, the draws of now (dataFromJson: a patch of before)
+		surface_->drawLaw = kDrawLawLast;
+		for (int i = P_COUNT_V7; i < P_COUNT; i++)
+			params[rackParam(i)].setValue(synced_[i] = surface_->set.v[i]);
 	}
 	~Liane() override { dropLinks(); }
 	void onRemove(const RemoveEvent& e) override {
@@ -321,6 +330,19 @@ struct Liane : Instrument {
 		const bool done = pushliane::clipPaste(*surface_, in);
 		writePanel();
 		return done;
+	}
+	// (souris) Copy, Paste, Double, Clear pattern, or the liane alone (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN | core::PC_TRACK; }
+	int patternTrack() const override { return surface_->sel; }
+	void patternTrackName(int t, char* out, size_t size) const override { std::snprintf(out, size, "liane %d", t + 1); }
+	int patternCopied(bool track) const override {
+		return track ? core::patternBoard<pushliane::LaneWhole>().steps() : core::patternBoard<pushliane::PatternWhole>().steps();
+	}
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override {
+		readPanel();
+		const int did = pushliane::patternDo(*surface_, a, said, size);
+		writePanel();
+		return did;
 	}
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
@@ -578,7 +600,11 @@ struct Liane : Instrument {
 					newest = f.channels - 1, newestOrder = o.order;
 			}
 			Instrument* inst = ref_[t] && (f.channels > 0 || linked_[t]) ? reg.resolve(ref_[t]) : nullptr;  // nobody aims there: not asked
+#ifdef PUSHRACK_APP
+			bool wants = inst && f.channels > 0 && (s.running || s.hearLeft > 0);  // or a step heard from its page
+#else
 			bool wants = inst && f.channels > 0 && s.running;
+#endif
 			if (wants && inst->linkVoices() == 1 && f.channels > 1) {
 				// A mono synth: the newest note that sounds (else the first channel).
 				int c = newest >= 0 ? newest : 0;
@@ -709,6 +735,7 @@ struct Liane : Instrument {
 		// dose of the liane the voice plays; all at 100 %: the machine's exactly).
 		s.finish(y);
 		s.duckOut(v, v[liane::P_DUCK] > 0.001f ? core::SidechainBus::get().read(args.frame) : 0.f);  // (corrlis)
+		duckReport_(id, args.frame, v[liane::P_DUCK] > 0.001f ? s.duck.taken() : 0.f);
 		const float yl = s.outL, yr = s.outR;
 		outputs[OUT_L_OUTPUT].setVoltage(yl);
 		outputs[OUT_R_OUTPUT].setVoltage(yr);
@@ -755,7 +782,9 @@ struct Liane : Instrument {
 		s.autoStore = true;
 		s.sel = 0;
 		s.undo.clear();
-		s.set.defaults();
+		s.set.fresh();  // (lot 27) Initialize = a new LIANE
+		s.drawLaw = liane::kDrawLawLast;
+		s.genRecent.clear();
 		for (int i = 0; i < liane::P_COUNT; i++) {
 			params[rackParam(i)].setValue(s.set.v[i]);
 			synced_[i] = s.set.v[i];
@@ -810,6 +839,8 @@ struct Liane : Instrument {
 		std::string text;
 		surface_->save(text);
 		json_object_set_new(rootJ, "state", json_stringn(text.c_str(), text.size()));
+		if (surface_->drawLaw > liane::kDrawLaw1)
+			json_object_set_new(rootJ, "drawLaw", json_integer(surface_->drawLaw));  // (lot 27) absent = law 1
 		char chain[core::kChainTextMax];
 		surface_->chainSave(chain, sizeof(chain));
 		if (chain[0])
@@ -886,6 +917,15 @@ struct Liane : Instrument {
 	void dataFromJson(json_t* rootJ) override {
 		voiceFromJson(rootJ);
 		pushliane::Surface& s = *surface_;
+		{  // (lot 27) a patch of before (no law): its draws, and none of what a new LIANE starts with
+			json_t* law = json_object_get(rootJ, "drawLaw");
+			const int n = json_is_integer(law) ? static_cast<int>(json_integer_value(law)) : liane::kDrawLaw1;
+			s.drawLaw = n < liane::kDrawLaw1 ? liane::kDrawLaw1 : (n > liane::kDrawLawLast ? liane::kDrawLawLast : n);
+			s.genRecent.clear();
+			if (!json_is_integer(law))
+				for (int i = liane::P_SUSTAIN; i < liane::P_COUNT; i++)
+					params[rackParam(i)].setValue(liane::param(i).def);
+		}
 		for (int i = 0; i < liane::P_COUNT; i++) {
 			s.set.v[i] = liane::clampParam(i, params[rackParam(i)].getValue());
 			synced_[i] = params[rackParam(i)].getValue();

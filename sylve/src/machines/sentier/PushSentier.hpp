@@ -33,6 +33,7 @@
 //             back to the anchor. Undo / Shift + Undo, 16 levels.
 // RECORD      (lot 0812B) = REC of the lower row (it said "nothing to record").
 //             Delete + TEMPO = RACK.
+#include "../../core/GenFresh.hpp"  // (lot 29) mix(): what the last GEN were
 #include "../../core/Guide.hpp"
 #include "../../core/RackStyleNow.hpp"  // (corr genres, G34) the song's style to the rack
 #include "../../core/Shared.hpp"
@@ -297,12 +298,62 @@ struct Surface {
 			send(o);
 		}
 	}
+	/// A section went from place `from` to place `to`: where the one of place `k` is now.
+	static int placeMoved(int k, int from, int to) {
+		return k == from ? to : from < to ? (k > from && k <= to ? k - 1 : k) : (k >= to && k < from ? k + 1 : k);
+	}
+	/// The same in song `sg`, for the player: it goes on in its section, and what it counted follows.
+	void playerMoved(int sg, int from, int to) {
+		if (player.song == sg) {
+			const uint8_t times = player.jumped[from];
+			const int step = from < to ? 1 : -1;
+			for (int k = from; k != to; k += step)
+				player.jumped[k] = player.jumped[k + step];
+			player.jumped[to] = times;
+			player.section = placeMoved(player.section, from, to);
+		}
+		if (player.pendSong == sg)
+			player.pendSection = placeMoved(player.pendSection, from, to);
+		if ((player.jumpSong < 0 && player.song == sg) || player.jumpSong == sg)
+			player.jump = placeMoved(player.jump, from, to);
+	}
+	/// `now` is `before` with one section at another place: from where, to where. (Their JUMPs were renumbered: not looked at.)
+	static bool oneMoved(const Song& before, const Song& now, int& from, int& to) {
+		const auto same = [&](int was, int is) {
+			Section x = before.s[was];
+			x.jumpTo = now.s[is].jumpTo;
+			return x == now.s[is];
+		};
+		int lo = 0, hi = before.count - 1;
+		if (now.count != before.count)
+			return false;
+		while (lo < hi && same(lo, lo))
+			lo++;
+		while (hi > lo && same(hi, hi))
+			hi--;
+		for (int way = 0; lo < hi && way < 2; way++) {
+			from = way ? hi : lo, to = way ? lo : hi;
+			const int step = way ? -1 : 1;
+			bool all = same(from, to);
+			for (int k = from; all && k != to; k += step)
+				all = same(k + step, k);
+			if (all)
+				return true;
+		}
+		return false;
+	}
 	/// Undo gave back the song that plays: the player follows its section (the
 	/// same one, the nearest), or stays within the song.
 	void songUndone(int sg, const Song& before) {
 		const Song& now = set.song[sg];
 		if (now.empty() || now.sameSections(before))
 			return;
+#ifdef PUSHRACK_APP
+		if (int from = 0, to = 0; oneMoved(before, now, from, to)) {  // its page moves a section (E_MOVE)
+			playerMoved(sg, from, to);
+			return;
+		}
+#endif
 		auto follow = [&](int& idx) {
 			if (idx < 0)
 				return;
@@ -895,6 +946,17 @@ struct Surface {
 	char sceneNames[32][kNameLen + 1] = {};
 	SceneLook sceneLook[32];  // (lot 0812B) what each holds (the module fills it; all 0 = unknown)
 	float bpmNow = 0.f;       // (lot 0812I session2) the rack's tempo (the module fills it; 0 = unknown)
+	uint32_t genLast[4] = {};  // (lot 29) the last songs GEN made
+	/// What makes a song: its scenes, its lengths, its ways in.
+	static uint32_t songHash(const Song& sg) {
+		uint32_t h = 2166136261u;
+		for (int i = 0; i < sg.count; i++) {
+			const Section& x = sg.s[i];
+			for (int v : {static_cast<int>(x.scene), x.total(), static_cast<int>(x.kind)})
+				h = core::genfresh::mix(h, static_cast<uint32_t>(v + 2));
+		}
+		return h | 1u;
+	}
 	void genPress() {
 		keep("GEN %s", kStyleNames[style]);
 		// (lot 0812I session2) the range of scenes, the scenes named for this
@@ -919,8 +981,24 @@ struct Surface {
 		const int styleBpm = fromRack >= 0 && core::rackgen::genreTempo(fromRack) > 0 ? core::rackgen::genreTempo(fromRack) : kStyleTempo[style];
 		const bool tempoStyle = genTempoStyle || (genTempoAuto && fromRack >= 0);
 		const float genBpm = tempoStyle ? static_cast<float>(styleBpm) : bpm;
-		gen(cur(), style, roll(), genUsed(usedScenes, genRange), sceneNames, sceneLook, song + 1, genTargetBars(kGenMinutes[len], genBpm),
-		    &der, true);
+		// (lot 29) None of the last four songs again (one GEN in several gave back the same form on the
+		// same scenes): another draw, eight at most.
+		const Derive free = der;
+		uint32_t h = 0;
+		for (int tries = 0; tries < 8; tries++) {
+			der = free;
+			gen(cur(), style, roll(), genUsed(usedScenes, genRange), sceneNames, sceneLook, song + 1, genTargetBars(kGenMinutes[len], genBpm),
+			    &der, true);
+			h = songHash(cur());
+			bool again = false;
+			for (uint32_t v : genLast)
+				again = again || v == h;
+			if (!again)
+				break;
+		}
+		for (int k = 3; k > 0; k--)
+			genLast[k] = genLast[k - 1];
+		genLast[0] = h;
 		if (tempoStyle)
 			cur().bpm = static_cast<uint16_t>(styleBpm);
 		cur().genre = static_cast<int8_t>(fromRack);  // (corr2 genres, N6) -1: a style of the hand
@@ -1957,14 +2035,22 @@ struct Surface {
 	// --- the panel's asks (the mouse, UI thread -> the audio thread) ---
 	enum EditOp : uint8_t {
 		E_SELECT, E_SCENE, E_BARS, E_REPS, E_KIND, E_TLEN, E_CURVE, E_INSERT, E_REMOVE, E_JUMP, E_SONG, E_END, E_TEMPO,
-		E_STYLE, E_GEN, E_MUTATE, E_ANCHOR, E_CLEARSONG, E_LOWER, E_UNDO, kEditOps
+		E_STYLE, E_GEN, E_MUTATE, E_ANCHOR, E_CLEARSONG, E_LOWER, E_UNDO,
+		E_DOUBLE, E_SPLIT, E_ADD, E_COPYSONG, E_PASTESONG, E_NAME,  // (app) the buttons of its page
+		E_SET, E_TUNE, E_MOVE, E_PUT, E_STOP, kEditOps  // (app) what its page draws, by hand
 	};
+	enum Tune : uint8_t { T_STYLE, T_LENGTH, T_TEMPO, T_RANGE, T_DERIVE, T_MUTATE, T_END, T_BPM, kTunes };  // E_TUNE: which
 	struct Edit {
 		uint8_t op = E_SELECT;
 		int8_t song = 0;
 		int8_t section = 0;
 		int16_t value = 0;
+		char text[kNameLen + 1] = {};  // (app) E_NAME
+		uint8_t field = 0;             // (app) E_SET: which number of the section, in their order; E_TUNE
 	};
+	/// (app) The song copied from its page, with what Back to the anchor brings back.
+	Song clip, clipAnchor;
+	int clipDerived = 0;
 	/// One ask of the panel, with the same Undo and words as the Push.
 	void applyEdit(const Edit& e, const Ctx& c) {
 		if (e.song >= 0 && e.song < kSongs && e.op != E_LOWER)
@@ -2054,6 +2140,202 @@ struct Surface {
 			case E_ANCHOR: anchorPress(); break;
 			case E_CLEARSONG: clearPress(); break;
 			case E_UNDO: undoPress(e.value != 0); break;  // (app)
+			case E_DOUBLE: {
+				if (!valid)
+					return;
+				Section& x = sg.s[e.section];
+				const bool bars = x.bars * 2 <= kBarsMax;
+				if (!bars && x.reps * 2 > kRepsMax) {
+					say("SECTION %d: as long as it goes", e.section + 1);
+					return;
+				}
+				keep("section doubled");
+				sel = e.section;
+				if (bars)
+					x.bars = static_cast<uint8_t>(x.bars * 2);
+				else
+					x.reps = static_cast<uint8_t>(x.reps * 2);
+				say("SECTION %d: %d bars", e.section + 1, x.total());
+				break;
+			}
+			case E_SPLIT: {
+				// Two sections that sound as the one did: how it came in stays with the first, what it did at its end goes with the second.
+				if (!valid)
+					return;
+				Section a = sg.s[e.section], b = a;
+				if (a.reps < 2 && a.bars < 2) {
+					say("SECTION %d: one bar, no less", e.section + 1);
+					return;
+				}
+				if (sg.count >= kSections) {
+					say("64 sections, the most");
+					return;
+				}
+				if (a.chance < 100) {  // each half would be drawn on its own
+					say("SECTION %d: %d%% of the times, not cut", e.section + 1, a.chance);
+					return;
+				}
+				keep("section cut in two");
+				if (a.reps > 1) {
+					b.reps = static_cast<uint8_t>(a.reps / 2);
+					a.reps = static_cast<uint8_t>(a.reps - b.reps);
+				}
+				else {
+					b.bars = static_cast<uint8_t>(a.bars - a.bars / 2);
+					a.bars = static_cast<uint8_t>(a.bars / 2);
+				}
+				a.fill = 0;
+				if (a.outWhen) {
+					a.out = OUT_NONE;
+					a.outWhen = 0;
+				}
+				a.jumpTo = -1;
+				a.jumpTimes = 1;
+				b.kind = K_NONE;
+				b.curve = 0;
+				sg.s[e.section] = a;
+				sg.insert(e.section + 1, b);
+				shiftPlayer(e.section + 1, 1);
+				sel = e.section;
+				if (player.song == song) {
+					player.jumped[e.section + 1] = player.jumped[e.section];
+					player.jumped[e.section] = 0;
+					if (player.playing() && player.section == e.section && barOf(c) - player.startBar >= a.total()) {  // it plays its second half
+						player.startBar += a.total();
+						player.section = e.section + 1;
+					}
+				}
+				say("SECTION %d cut in two", e.section + 1);
+				break;
+			}
+			case E_ADD: {
+				if (sg.count >= kSections) {
+					say("64 sections, the most");
+					return;
+				}
+				sel = valid ? e.section : (sg.count > 0 ? sg.count - 1 : 0);
+				const bool first = sg.empty();
+				insertPress();  // its own entry of Undo
+				if (!first) {
+					Section x;
+					x.scene = sg.s[sel].scene;
+					sg.s[sel] = x;  // 8 bars of that scene, nothing else
+					say("SECTION %d: 8 bars", sel + 1);
+				}
+				break;
+			}
+			case E_COPYSONG:
+				clip = sg;
+				clipAnchor = anchor[song];
+				clipDerived = anchorDerived[song];
+				say("%s copied", songLabel(song).s);
+				break;
+			case E_PASTESONG: {
+				if (clip.empty()) {
+					say("no song copied");
+					return;
+				}
+				keep("song pasted");
+				const Song before = sg;
+				sg = clip;
+				anchor[song] = clipAnchor;
+				anchorDerived[song] = clipDerived;
+				if (player.active() && player.song == song)
+					songUndone(song, before);  // the player goes on in the new one, as after an Undo
+				clampSel();
+				say("%s pasted (Undo = back)", songLabel(song).s);
+				break;
+			}
+			case E_NAME:
+				keep("song named");
+				std::snprintf(sg.name, sizeof(sg.name), "%s", e.text);
+				say("%s", songLabel(song).s);
+				break;
+			case E_SET: {  // a number of a section, turned: one entry of Undo a gesture, as the encoders
+				static const char* const kNames[12] = {"SCENE", "BARS", "REPEAT", "TRANSIT", "OVER", "CURVE", "OUT", "WHEN", "FILL", "JUMP", "JUMP x", "CHANCE"};
+				if (!valid || e.field >= 12)
+					return;
+				keepGesture(2000 + e.section * 16 + e.field, kNames[e.field]);
+				sel = e.section;
+				Section& x = sg.s[e.section];
+				const int v = e.value < -1 ? -1 : (e.value > 127 ? 127 : e.value), u = v < 0 ? 0 : v;
+				switch (e.field) {
+					case 0: x.scene = static_cast<int8_t>(v); break;
+					case 1: x.bars = static_cast<uint8_t>(u); break;
+					case 2: x.reps = static_cast<uint8_t>(u); break;
+					case 3: x.kind = static_cast<uint8_t>(u); break;
+					case 4: x.tlen = static_cast<uint8_t>(u); break;
+					case 5: x.curve = static_cast<uint8_t>(u); break;
+					case 6: x.out = static_cast<uint8_t>(u); break;
+					case 7: x.outWhen = static_cast<uint8_t>(u); break;
+					case 8: x.fill = static_cast<uint8_t>(u); break;
+					case 9: x.jumpTo = static_cast<int8_t>(v < sg.count ? v : -1); break;
+					case 10: x.jumpTimes = static_cast<uint8_t>(u); break;
+					default: x.chance = static_cast<uint8_t>(u); break;
+				}
+				x.sanitize();
+				break;
+			}
+			case E_TUNE:
+				switch (e.field) {
+					case T_STYLE: style = e.value >= 0 && e.value < kStyles ? e.value : style; break;
+					case T_LENGTH: genLength = e.value >= 0 && e.value < kGenLengths ? e.value : 0; break;
+					case T_TEMPO:
+						genTempoStyle = e.value == 2;
+						genTempoAuto = e.value == 1;
+						break;
+					case T_RANGE: genRange = e.value >= 0 && e.value < kGenRanges ? e.value : 0; break;
+					case T_DERIVE: derive = e.value != 0; break;
+					case T_MUTATE: mutateAmount = static_cast<float>(e.value < 0 ? 0 : (e.value > 100 ? 100 : e.value)) * 0.01f; break;
+					case T_END:
+						keepGesture(100, "END");
+						sg.end = static_cast<uint8_t>(e.value >= 0 && e.value < kEnds ? e.value : 0);
+						break;
+					case T_BPM:
+						keepGesture(101, "TEMPO");
+						sg.bpm = static_cast<uint16_t>(e.value >= kTempoMin && e.value <= kTempoMax ? e.value : 0);
+						askTempoNow(sg);
+						break;
+					default: break;
+				}
+				break;
+			case E_MOVE: {  // the section goes to place `value`: the JUMPs and the player follow it
+				const int from = e.section, to = e.value;
+				if (!valid || !sg.valid(to) || to == from)
+					return;
+				keep("section moved");
+				const int step = from < to ? 1 : -1;
+				const Section x = sg.s[from];
+				for (int k = from; k != to; k += step)
+					sg.s[k] = sg.s[k + step];
+				sg.s[to] = x;
+				for (int k = 0; k < sg.count; k++)
+					if (sg.s[k].jumpTo >= 0)
+						sg.s[k].jumpTo = static_cast<int8_t>(placeMoved(sg.s[k].jumpTo, from, to));
+				playerMoved(song, from, to);
+				sel = to;
+				say("SECTION %d is now %d", from + 1, to + 1);
+				break;
+			}
+			case E_PUT: {  // a section of 8 bars of scene `value`, at place `section`
+				if (sg.count >= kSections) {
+					say("64 sections, the most");
+					return;
+				}
+				keep("section put in");
+				Section x;
+				x.scene = static_cast<int8_t>(e.value < -1 || e.value > 31 ? -1 : e.value);
+				const int at = e.section < 0 ? 0 : (e.section > sg.count ? sg.count : e.section);
+				sg.insert(at, x);
+				shiftPlayer(at, 1);
+				sel = at;
+				say("SECTION %d: 8 bars", at + 1);
+				break;
+			}
+			case E_STOP:
+				stopSong();
+				say("the song stops: the scenes are yours");
+				break;
 			case E_LOWER: {
 				Ctx cc = c;
 				cc.shift = e.section != 0;

@@ -35,6 +35,7 @@
 #include "OldBar.hpp"  // (lot 6, effets) the bar before, under a kill
 #include "../insert/sons3/Spectral.hpp"  // (lot 6, effets) FREEZE at SPECTRUM
 #include "Risers2.hpp"  // (SONS4) SHEPARD, WHOOSH, SIREN
+#include "Risers3.hpp"  // (lot 23) NOISE UP, PITCH UP, ROLL, REVCYM, IMPACT in layers
 
 #include <cstring>  // (corr console, A7) memset
 #include <memory>
@@ -88,6 +89,7 @@ struct RiserVoice {
 	float hit = 0.f;          // ROLL: the envelope of the last hit
 	float hitTone = 0.f;
 	RiserExtra x;             // (SONS4) SHEPARD, WHOOSH, SIREN (Risers2.hpp)
+	RiserLayers y;            // (lot 23) the layers of the others (Risers3.hpp)
 	// (2026-11-18, fix2) REVCYM: siren or cymbal is fixed when the voice starts
 	// (a KIND turned through CYMBAL while the siren is held no longer kills it);
 	// sirenKind: the last siren KIND seen, played while the switch is on CYMBAL.
@@ -202,8 +204,11 @@ struct Chain {
 	OnePole specTone[2][2];
 	Svf close1[2], close2[2];
 	OnePole monoLp;
+	float pumpDown = 1.f, pumpUp = 1.f;
 	Glide pumpGain, gapGain, gateGain, silenceGain;
 	float ringPh = 0.f;  // (lot 2512, machines) DOWNSMP's RING; ROOM's GATE
+	float kickFast = 0.f, kickSlow = 0.f, kickHeld = 0.f, kickIn = 0.f;  // (lot 23) PUMP: a kick in what enters
+	OnePole kickLp;
 	float gateFast = 0.f, gateSlow = 0.f, gateHeld = 0.f, gateLen = 1.f, roomGate = 0.f;
 	float scEnv = 0.f;
 	// The repeat buffer: what enters the repeat stage, always written.
@@ -234,6 +239,9 @@ struct Chain {
 	int gaterStep = 0;
 	// Destroy
 	float holdL = 0.f, holdR = 0.f, dsPhase = 0.f;
+	float crushPeak = 0.f, crushUp = 0.01f, crushDown = 1e-5f;  // (lot 23) CRUSH's full scale
+	static float crushBits(float knob) { return lerpf(4.6f, 1.f, knob); }
+	static float radioBits(float knob) { return lerpf(9.f, 2.5f, knob); }
 	Line wow[2];
 	float wowPhase = 0.f, flutPhase = 0.f;
 	// (2026-11-05, son) The dry of DRIVE, FUZZ and WOW waits for their wet (the
@@ -244,7 +252,7 @@ struct Chain {
 	DryAlign alignDrive[2], alignFuzz[2], alignWow[2];
 	int pedalLatency = 34;
 	Noise crackle{0xC0FFEEu};
-	float crackEnv = 0.f;
+	float crackEnv = 0.f, crackFall = 0.7f, crackPan = 0.5f;
 	OnePole wowLp[2], crackHp;
 	std::vector<float> stopL, stopR;
 	int64_t stopMask = 0, stopW = 0;
@@ -252,13 +260,16 @@ struct Chain {
 	float stopT = 0.f;
 	Svf radio[2];
 	LowKeep keepWah, keepVowel, keepRadio;  // (lot 0812B basse) the low band of the dry kept under them
+	LowKeep keepDrive, keepFuzz, keepPump;  // (lot 23) DRIVE and FUZZ took 5 to 6 dB off the kick, PUMP struck it itself
 	// (lot 0812F finitions) LOW KEEP taken off (Select + the pad): a bit per
-	// effect, kLowKeepFx's order (WAH, VOWEL, RADIO); 0 = kept on all three.
+	// effect, kLowKeepFx's order (WAH, VOWEL, RADIO, DRIVE, FUZZ, PUMP); 0 = kept on all six.
 	uint8_t lowKeepOff = 0;
-	static constexpr int kLowKeepFx[3] = {E_WAH, E_VOWEL, E_RADIO};
+	static constexpr float kPedalKeepHz = 150.f;  // the pedals turn the phase of what is left there
+	static constexpr int kLowKeeps = 6;
+	static constexpr int kLowKeepFx[kLowKeeps] = {E_WAH, E_VOWEL, E_RADIO, E_DRIVE, E_FUZZ, E_PUMP};
 	/// The bit of `fx` in lowKeepOff, -1 = an effect without LOW KEEP.
 	static int lowKeepBit(int fx) {
-		for (int b = 0; b < 3; b++)
+		for (int b = 0; b < kLowKeeps; b++)
 			if (kLowKeepFx[b] == fx)
 				return b;
 		return -1;
@@ -273,13 +284,17 @@ struct Chain {
 		if (b < 0)
 			return;
 		if (on && ((lowKeepOff >> b) & 1u))
-			(b == 0 ? keepWah : b == 1 ? keepVowel : keepRadio).reset();
+		{
+			LowKeep* const keeps[kLowKeeps] = {&keepWah, &keepVowel, &keepRadio, &keepDrive, &keepFuzz, &keepPump};
+			keeps[b]->reset();
+		}
 		lowKeepOff = static_cast<uint8_t>(on ? lowKeepOff & ~(1u << b) : lowKeepOff | (1u << b));
 	}
 	Noise hiss{0x51A5u};
 	int glitchClock = 0;
 	// Risers
 	RiserVoice voice[8];  // E_NOISEUP .. E_REVCYM
+	uint32_t riserSeed = 0x9E3779B9u;
 	Svf sweep1[2], sweep2[2];
 	DcBlock riserDc[2];
 	// (2026-11-19, reana3) The Screamer's clipping is asymmetric: DRIVE held at
@@ -290,6 +305,8 @@ struct Chain {
 	// Space
 	Line dlyL, dlyR;
 	Glide dlyTime;
+	Svf sendHp[5];  // (lot 23) what DELAY, SHIMMER, SPRING, ROOM (left, right) are sent: over 150 Hz (SHIMMER 220)
+	static constexpr float kSpringLow = 600.f, kSpringHigh = 9000.f;
 	OnePole dlyTone[2];
 	// (2026-11-05, son) A high-pass in the loop: the lows no longer pile up at a
 	// high feedback (the taps are read in Hermite: no dulling while the time glides).
@@ -324,33 +341,31 @@ struct Chain {
 		// (2026-11-18, fix2) kAgMin 1/32 (was 1/8, -18 dB: SCREAM at its
 		// default asked for more and stayed +6.8 dB over the dry).
 		static constexpr float kAgMin = AUTOGAIN_MIN;
-		// (v6) It started at 1 (its two energies empty) and took 250 ms to find its
-		// gain: the wet of SCREAM (+10.8 dB) or FUZZ (+15 dB) came in full for that
-		// time, a click at the press. Its first 20 ms listen 50 times faster
-		// (SCREAM and FUZZ only: prime(); the others start as before).
-		int warm = 0;
+		// (lot 23) From its start, the mean of all it has heard until that is 250 ms long: right
+		// from the first milliseconds. (It started from nothing at the pace of 250 ms, or for SCREAM
+		// and FUZZ kept what the first 20 ms said: the first beat came out 2 to 6 dB too loud.)
+		static constexpr float kFirst = 0.004f;
+		float run = kFirst;
+		float pre = 0.6f;  // what it leaves out of the lows; the repeats hear them (a kick said 32 times)
 		void reset() {
 			eD = eW = pD = pW = 0.f;
-			warm = 0;
-		}
-		void prime() {
-			reset();
-			warm = 1024;
+			run = kFirst;
 		}
 		/// The gain for the wet, from the dry and the wet of this sample.
-		float step(float dl, float dr, float wl, float wr, float k) {
-			if (warm > 0) {
-				warm--;
-				k = k * 50.f < 1.f ? k * 50.f : 1.f;
+		/// (lot 23) `share` of the difference taken back (all of it: the resonances, the repeats).
+		float step(float dl, float dr, float wl, float wr, float k, float share = kAutoGainShare) {
+			if (run > k) {
+				k = run;
+				run = run / (1.f + run);
 			}
 			float d = 0.5f * (dl + dr), w = 0.5f * (wl + wr);
-			float hd = d - 0.6f * pD, hw = w - 0.6f * pW;
+			float hd = d - pre * pD, hw = w - pre * pW;
 			pD = d;
 			pW = w;
 			eD += (hd * hd - eD) * k;
 			eW += (hw * hw - eW) * k;
 			// (lot 0812E) core/FastMathD.hpp: the library's float, 75 -> 10 ns
-			float g = fastd::powF((eD + 1e-6f) / (eW + 1e-6f), 0.5f * kAutoGainShare);
+			float g = fastd::powF((eD + 1e-6f) / (eW + 1e-6f), 0.5f * share);
 			return g < kAgMin ? kAgMin : (g > 4.f ? 4.f : g);
 		}
 	};
@@ -403,17 +418,14 @@ struct Chain {
 #ifndef ORAGE_VOW_WET
 #define ORAGE_VOW_WET 0.6f  // VOWEL -2.5 dB: its formants 0.5 -> 0.6
 #endif
-#ifndef ORAGE_SML_WET
-#define ORAGE_SML_WET 1.35f  // SMILE -3.3 / -2.6 dB: its wet 0.6 x (1.35 - 0.2 x dose), +1.9 dB at 50 %, +1.2 at 100 %
-#endif
-#ifndef ORAGE_SML_SLOPE
-#define ORAGE_SML_SLOPE 0.2f
+#ifndef ORAGE_SML_TRIM
+#define ORAGE_SML_TRIM 0.86f
 #endif
 #ifndef ORAGE_RADIO_MAKEUP
-#define ORAGE_RADIO_MAKEUP 1.06f  // RADIO -3.3 dB at 100 % (reviewed; here -0.6 to +0.8): +0.5 dB after its auto gain
+#define ORAGE_RADIO_MAKEUP 0.95f  // RADIO -3.3 dB at 100 % (reviewed; here -0.6 to +0.8): +0.5 dB after its auto gain
 #endif
 #ifndef ORAGE_WAH_TRIM
-#define ORAGE_WAH_TRIM 0.75f  // WAH: its auto gain brings the band to the dry, the low end kept comes on top: -2.5 dB
+#define ORAGE_WAH_TRIM 0.68f  // WAH: its auto gain brings the band to the dry, the low end kept comes on top: -2.5 dB
 #endif
 #ifndef ORAGE_PHS_MAKEUP
 #define ORAGE_PHS_MAKEUP 1.06f  // PHASE 90: what its auto gain leaves (-0.6 to -1.2 dB): +0.5 dB
@@ -444,6 +456,9 @@ struct Chain {
 	// WAH: -2.4 dB at 50 %, +2.5 at 100 % (the band swept further up). Both back
 	// near the dry, as COMB.
 	AutoGain agPhaser, agWah;
+	// (lot 23) RPT and STUTTER: a slice with the kick said 8 to 32 times a bar came out 2 to 6 dB
+	// over the music. HP and SMILE: their resonance, 5 dB over the dry at the top of its knob.
+	AutoGain agRpt, agHp, agSmile;
 	// (v6) TENSION 0 -> 1 still took 6 dB off a mix with a kick (its high-pass up to
 	// 320 Hz): a slow catch-up of what it takes away, up to +4 dB at the top
 	// (+4 dB x TENSION), never down: raising the tension no longer lowers ORAGE.
@@ -524,14 +539,24 @@ struct Chain {
 		shifter.alloc(sr);
 		monoLp.set(150.f, sr);
 		crackHp.set(800.f, sr);
+		keepDrive.hz = keepFuzz.hz = kPedalKeepHz;
+		agRpt.pre = 0.1f;
+		pumpGain.set(0.005f, sr);
+		pumpDown = pumpGain.a;
 		pumpGain.set(0.001f, sr);
+		pumpUp = pumpGain.a;
+		kickLp.set(120.f, sr);
 		gapGain.set(0.002f, sr);
 		gateGain.set(0.0015f, sr);
 		silenceGain.set(0.001f, sr);
 		dlyTime.set(0.05f, sr);
+		for (int i = 0; i < 5; i++)
+			sendHp[i].set(i == 1 ? 220.f : 150.f, 0.7071f, sr);
 		limiter.set(sr);
 		agK = 1.f - std::exp(-1.f / (0.25f * sr));
 		combGlide = 1.f - std::exp(-1.f / (0.008f * sr));
+		crushUp = 1.f - std::exp(-1.f / (0.01f * sr));
+		crushDown = 1.f - std::exp(-1.f / (1.5f * sr));
 		rackDimK = 1.f - std::exp(-1.f / (0.05f * sr));
 		reset();
 	}
@@ -613,6 +638,9 @@ struct Chain {
 	void startRiser(int e, double startPos, double land, int64_t startTick) {
 		RiserVoice& v = voice[e - E_NOISEUP];
 		v = RiserVoice();
+		riserSeed = riserSeed * 1664525u + 1013904223u;  // (lot 23) no two hits on the same noise
+		v.n1 = Noise(riserSeed);
+		v.n2 = Noise(riserSeed ^ 0x7F4A7C15u);
 		v.on = true;
 		v.start = startPos;
 		v.land = land;
@@ -766,10 +794,10 @@ struct Chain {
 		}
 		switch (e) {
 			case E_LP: qLp.reset(); agLp.reset(); break;
-			case E_HP: qHp.reset(); break;
-			case E_SMILE: qSmile.reset(); break;
+			case E_HP: qHp.reset(); agHp.reset(); break;
+			case E_SMILE: qSmile.reset(); agSmile.reset(); break;
 			case E_WAH: qWah.reset(); keepWah.reset(); agWah.reset(); break;
-			case E_SCREAM: scream[0].reset(); scream[1].reset(); agScream.prime(); wetIn[E_SCREAM] = 0.f; break;
+			case E_SCREAM: scream[0].reset(); scream[1].reset(); agScream.reset(); wetIn[E_SCREAM] = 0.f; break;
 			case E_PHASER: phaser.reset(); agPhaser.reset(); flangeOn = false; break;
 			case E_COMB: combSt[0] = -1.f; combChord = false; comb[0].clear(); comb[1].clear(); combDamp[0].reset(); combDamp[1].reset(); agComb.reset(); combDc[0].reset(); combDc[1].reset(); break;
 			case E_VOWEL:
@@ -796,10 +824,16 @@ struct Chain {
 				break;
 			case E_SILENCE: silenceGain.v = 1.f; break;
 			case E_GAP: gapGain.v = 1.f; break;
-			case E_PUMP: pumpGain.v = 1.f; break;
+			case E_PUMP: pumpGain.v = 1.f; keepPump.reset(); kickFast = kickSlow = kickHeld = kickIn = 0.f; break;
 			case E_GATER: gateGain.v = 1.f; break;
-			case E_DRIVE: drive[0].reset(); drive[1].reset(); agDrive.reset(); driveDc[0].reset(); driveDc[1].reset(); break;
-			case E_FUZZ: fuzz[0].reset(); fuzz[1].reset(); agFuzz.prime(); wetIn[E_FUZZ] = 0.f; break;
+			case E_DRIVE: keepDrive.reset(); drive[0].reset(); drive[1].reset(); agDrive.reset(); driveDc[0].reset(); driveDc[1].reset(); break;
+			case E_FUZZ: keepFuzz.reset(); fuzz[0].reset(); fuzz[1].reset(); agFuzz.reset(); wetIn[E_FUZZ] = 0.f; break;
+			case E_CRUSH:  // its full scale: the peak of the last half second
+				crushPeak = 0.f;
+				for (int64_t n = static_cast<int64_t>(0.5f * sr); n > 0; n--)
+					crushPeak = std::max(crushPeak, std::fabs(ringL[static_cast<size_t>((w - n) & ringMask)]));
+				crushPeak *= 0.85f;
+				break;
 			case E_GLITCH: glitch->reset(); armGlitch(); break;
 			case E_WOW:  // read 8 ms back: the lines begin with what has just played (the ring), not with a hole
 				for (int ch = 0; ch < 2; ch++) {
@@ -824,6 +858,7 @@ struct Chain {
 			case E_RADIO: radio[0].reset(); radio[1].reset(); agRadio.reset(); keepRadio.reset(); break;
 			case E_REVERB: rvb->reset(); tail[0] = SpaceTail(); break;
 			case E_DELAY:
+				sendHp[0].reset();
 				dlyL.clear();
 				dlyR.clear();
 				dlyTone[0].reset();
@@ -842,15 +877,16 @@ struct Chain {
 				if (specFrz)
 					specStart();
 				break;
-			case E_SHIMMER: shm->reset(); shifter.reset(); shmFb = 0.f; shmEnv = 0.f; tail[4] = SpaceTail(); break;
+			case E_SHIMMER: sendHp[1].reset(); shm->reset(); shifter.reset(); shmFb = 0.f; shmEnv = 0.f; tail[4] = SpaceTail(); break;
 			case E_SPRING:
 				for (auto& s : springs)
 					s->clear();
+				sendHp[2].reset();
 				springA = springHit = 0.f;
 				tail[5] = SpaceTail();
 				break;
 			case E_WASH: wash->reset(); washHp[0].reset(); washHp[1].reset(); tail[6] = SpaceTail(); break;
-			case E_ROOM: room->reset(); tail[7] = SpaceTail(); gateFast = gateSlow = gateHeld = roomGate = 0.f; gateLen = 1.f; break;
+			case E_ROOM: sendHp[3].reset(); sendHp[4].reset(); room->reset(); tail[7] = SpaceTail(); gateFast = gateSlow = gateHeld = roomGate = 0.f; gateLen = 1.f; break;
 			default: break;
 		}
 	}
@@ -885,7 +921,12 @@ struct Chain {
 			ctl.freq = lerpf(1.f, lerpf(0.75f, 0.2f, k(E_LP, 0)), std::pow(a, 0.7f));
 			ctl.q = lerpf(qpas::kZeroQPosition, qpas::kZeroQPosition + 0.7f * k(E_LP, 1), a);
 			ctl.level = qpas::kUnityLevel + 0.1f * k(E_LP, 2);
-			qpasRun(qLp, ctl, l, r, o);
+			// (lot 23) Drive: the wave bent before the filter (the level alone was taken back by the
+			// auto gain: the knob did nothing).
+			const float dr = autoLevel ? k(E_LP, 2) * k(E_LP, 2) * a : 0.f, push = 1.f + 5.f * dr, in = std::min(1.f, 4.f * dr);
+			const float xl = dr > 0.f ? l + in * (soft(push * l, 5.f) / std::sqrt(push) - l) : l;
+			const float xr = dr > 0.f ? r + in * (soft(push * r, 5.f) / std::sqrt(push) - r) : r;
+			qpasRun(qLp, ctl, xl, xr, o);
 			if (autoLevel) {  // (2026-11-17, fix) its resonance: +7.9 dB at 100 %
 				float ag = agLp.step(l, r, o.lp[0], o.lp[1], agK);
 				o.lp[0] *= ag;
@@ -902,6 +943,11 @@ struct Chain {
 			ctl.q = lerpf(qpas::kZeroQPosition, qpas::kZeroQPosition + 0.7f * k(E_HP, 1), a);
 			ctl.level = qpas::kUnityLevel + 0.1f * k(E_HP, 2);
 			qpasRun(qHp, ctl, l, r, o);
+			if (autoLevel) {  // (lot 23) its resonance, never louder than what came in
+				float ag = std::min(1.f, agHp.step(l, r, o.hp[0], o.hp[1], agK));
+				o.hp[0] *= ag;
+				o.hp[1] *= ag;
+			}
 			float wgt = k(E_HP, 3) * std::min(1.f, a * 4.f) * lv;
 			l = mixIn(l, o.hp[0], wgt);
 			r = mixIn(r, o.hp[1], wgt);
@@ -937,12 +983,12 @@ struct Chain {
 			scream[1].takeKnobsFrom(scream[0]);  // (lot 0812E) the same knobs: worked out once
 			float orr = scream[1].process(p, ir);
 			if (autoLevel) {  // (2026-11-17, fix) +10.8 dB at its default
-				float ag = agScream.step(l, r, ol, orr, agK);
+				float ag = agScream.step(l, r, ol, orr, agK, 1.f);  // (lot 23) all of it: 8.8 dB over the dry with Scr Cut at 75 %
 				// (2026-11-18, fix2) What the auto gain misses when the cut sits
 				// low with its resonance (held at its default: +6.8 dB over the
 				// dry, at 100 % +3.3): down by kScreamLowDb x (1 - Scr Cut) x reso.
-				ag *= fastd::expF(-kScreamLow * (1.f - k(E_SCREAM, 0)) * p.resonance);  // (lot 0812E) the same float
-				ag *= ORAGE_SCR_MAKEUP;  // (lot2012 orage2)
+				ag *= fastd::expF(-kScreamLow * (1.f - k(E_SCREAM, 0)) * p.resonance);
+				ag *= ORAGE_SCR_MAKEUP * (1.f - 0.27f * p.resonance * p.resonance * a);  // (lot2012 orage2); (lot 23) +3.8 dB at 100 %
 				ol *= ag;
 				orr *= ag;
 			}
@@ -983,7 +1029,10 @@ struct Chain {
 			}
 			float hz = 440.f * std::exp2((semis - 69.f) / 12.f);
 			float d = sr / hz;
-			float fb = 0.97f * k(E_COMB, 1) * a;
+			// (lot 23) The dose comes sooner (at 100 % as before): pressed as it comes (60 %), it rang
+			// half as long and half as loud at once, 13 dB under the master.
+			const float sooner = 1.f - (1.f - a) * (1.f - a);
+			float fb = 0.97f * k(E_COMB, 1) * sooner;
 			float wet[2];
 			for (int ch = 0; ch < 2; ch++) {
 				combDamp[ch].set(expMap(1.f - k(E_COMB, 2), 1500.f, 16000.f), sr);
@@ -1009,7 +1058,7 @@ struct Chain {
 				wet[0] *= ag;
 				wet[1] *= ag;
 			}
-			float wgt = k(E_COMB, 3) * a * lv;
+			float wgt = k(E_COMB, 3) * sooner * lv;
 			l = mixIn(l, wet[0], wgt);
 			r = mixIn(r, wet[1], wgt);
 		}
@@ -1103,7 +1152,7 @@ struct Chain {
 			ctl.radiateL = ctl.radiateR = a * k(E_SMILE, 2);
 			qpasRun(qSmile, ctl, l, r, o);
 			float wgt = k(E_SMILE, 3) * std::min(1.f, a * 4.f) * lv;
-			const float sg = autoLevel ? 0.6f * (ORAGE_SML_WET - ORAGE_SML_SLOPE * a) : 0.6f;  // (lot2012 orage2)
+			const float sg = autoLevel ? agSmile.step(l, r, o.sp[0], o.sp[1], agK) * ORAGE_SML_TRIM : 0.6f;  // (lot 23) held near the dry wherever its peaks stand
 			l = mixIn(l, sg * o.sp[0], wgt);
 			r = mixIn(r, sg * o.sp[1], wgt);
 		}
@@ -1270,10 +1319,26 @@ struct Chain {
 				float ph = static_cast<float>(std::fmod(c.pos, static_cast<double>(rate)) / rate);
 				duck = std::exp(-ph * lerpf(14.f, 3.f, k(E_PUMP, 1)));
 			}
-			float gain = pumpGain.step(1.f - a * duck);
+			// (lot 23) Down over 5 ms (1 before): the crack of the kick goes through. Up over 1.
+			const float to = 1.f - a * duck;
+			pumpGain.a = to < pumpGain.v ? pumpDown : pumpUp;
+			float gain = pumpGain.step(to);
 			pumpShown = clampf(1.f - gain, 0.f, 1.f);
+			const float dryL = l, dryR = r;
 			l *= gain;
 			r *= gain;
+			// (lot 23) The kick is in the same master: struck by its own pump it lost 10 dB of its
+			// attack. A kick heard (a jump under 120 Hz) keeps its low end; a bass or a pad pumps whole.
+			if (lowKept(E_PUMP)) {
+				const float x = std::fabs(kickLp.lp(0.5f * (dryL + dryR)));
+				kickFast += (x - kickFast) * (x > kickFast ? 0.01f : 0.0008f) * 48000.f / sr;
+				kickSlow += (x - kickSlow) * 0.00012f * 48000.f / sr;
+				if (kickFast > 1.7f * kickSlow + 0.2f)
+					kickHeld = 0.12f * sr;
+				kickHeld = std::max(0.f, kickHeld - 1.f);
+				kickIn += ((kickHeld > 0.f ? 1.f : 0.f) - kickIn) * (kickHeld > 0.f ? 0.01f : 0.0006f) * 48000.f / sr;
+				keepPump.apply(dryL, dryR, l, r, sr, kickIn);
+			}
 		}
 		if (engage(E_GAP)) {
 			float a = amount[E_GAP] * k(E_GAP, 3) * lv;
@@ -1483,8 +1548,10 @@ struct Chain {
 					// A beat repeat keeps its first slice; the others take a fresh one.
 					if (first || owner == E_REVERSE || owner == E_HALF) {
 						rep.sliceStart = now;
-						if (first)
+						if (first) {
 							rep.startTick = c.tick;
+							agRpt.reset();
+						}
 					}
 					if (owner >= E_RPT4 && owner <= E_RPT32)
 						shuffleSlice(owner, first, now, rate * static_cast<double>(c.spt));
@@ -1507,6 +1574,12 @@ struct Chain {
 					rep.fadeLeft--;
 				}
 				float gain = 1.f, mix = 1.f;
+				const bool heldLevel = autoLevel && (owner < 0 || owner <= E_STUTTER);
+				if (heldLevel) {  // (lot 23) never louder than the music that goes on under it
+					const float ag = std::min(1.f, agRpt.step(l, r, yl, yr, agK, 1.f));
+					yl *= ag;
+					yr *= ag;
+				}
 				if (owner >= E_RPT4 && owner <= E_RPT32) {
 					double slice = rep.rate * c.spt;
 					float open = k(owner, 0) >= 0.999f || rep.readPos < k(owner, 0) * slice ? 1.f : 0.f;
@@ -1520,7 +1593,7 @@ struct Chain {
 				}
 				else if (owner >= 0)
 					mix = k(owner, 3);
-				if (owner == E_STUTTER) {
+				if (owner == E_STUTTER && !heldLevel) {
 					// (corr2 console, A16, U17) The first slice (its kick) said 16 to 24
 					// times a bar came out +6.2 dB over the dry: the slices under 6.5 ticks are
 					// brought down (sqrt of rate / 6.5, -6 dB at most), glided
@@ -1662,11 +1735,13 @@ struct Chain {
 		}
 		if (engage(E_CRUSH)) {
 			float a = amount[E_CRUSH];
-			// (lot 9) The dose comes sooner (at 100 % as before): a pad pressed as it comes (60 %)
-			// played ten bits: what it adds was 49 dB under the master, nothing to hear (30 now).
-			const float sooner = 1.f - (1.f - a) * (1.f - a) * (1.f - a);
-			float bits = lerpf(16.f, lerpf(10.f, 2.f, k(E_CRUSH, 0)), sooner);
-			float step = 10.f / std::exp2(bits - 1.f);
+			// (lot 23) The bits count from the peaks of the music, not from 10 V: at its start (7 bits
+			// of 20 V) what it added was 22 dB under the master at 100 %, nothing to hear. 3.5 bits now.
+			const float peak = std::max(std::fabs(l), std::fabs(r));
+			crushPeak += (peak - crushPeak) * (peak > crushPeak ? crushUp : crushDown);
+			const float sooner = 1.f - (1.f - a) * (1.f - a);
+			float bits = lerpf(10.f, crushBits(k(E_CRUSH, 0)), sooner);
+			float step = 2.f * clampf(crushPeak, 0.25f, 10.f) / std::exp2(bits);
 			float wgt = k(E_CRUSH, 3) * std::min(1.f, a * 4.f) * lv;
 			const float fold = k(E_CRUSH, 1);
 			float yl = step * core::fast::roundExact(l / step), yr = step * core::fast::roundExact(r / step);
@@ -1715,8 +1790,11 @@ struct Chain {
 				orr *= ag;
 			}
 			float wgt = on ? k(E_DRIVE, 3) * a * lv : 0.f;
-			l = mixIn(alignDrive[0].process(l, pedalLatency, on), ol, wgt);
-			r = mixIn(alignDrive[1].process(r, pedalLatency, on), orr, wgt);
+			const float dryL = alignDrive[0].process(l, pedalLatency, on), dryR = alignDrive[1].process(r, pedalLatency, on);
+			l = mixIn(dryL, ol, wgt);
+			r = mixIn(dryR, orr, wgt);
+			if (on && lowKept(E_DRIVE))
+				keepDrive.apply(dryL, dryR, l, r, sr, std::min(1.f, a * 10.f));
 		}
 		if (engage(E_FUZZ) || alignFuzz[0].live) {
 			bool on = running[E_FUZZ];
@@ -1724,14 +1802,17 @@ struct Chain {
 			float ol = on ? static_cast<float>(fuzz[0].process(l, k(E_FUZZ, 0), k(E_FUZZ, 1), k(E_FUZZ, 2), true)) : 0.f;
 			float orr = on ? static_cast<float>(fuzz[1].process(r, k(E_FUZZ, 0), k(E_FUZZ, 1), k(E_FUZZ, 2), true)) : 0.f;
 			if (on && autoLevel) {  // (2026-11-17, fix) +15.4 dB at 100 %
-				float ag = agFuzz.step(l, r, ol, orr, agK);
+				float ag = agFuzz.step(l, r, ol, orr, agK) * (1.f - 0.25f * a * a * a);  // (lot 23) +3.2 dB at 100 %, held
 				ol *= ag;
 				orr *= ag;
 			}
 			wetIn[E_FUZZ] = std::min(1.f, wetIn[E_FUZZ] + 1.f / (kWetIn * sr));
 			float wgt = on ? k(E_FUZZ, 3) * a * lv * (autoLevel ? wetIn[E_FUZZ] : 1.f) : 0.f;
-			l = mixIn(alignFuzz[0].process(l, pedalLatency, on), ol, wgt);
-			r = mixIn(alignFuzz[1].process(r, pedalLatency, on), orr, wgt);
+			const float dryL = alignFuzz[0].process(l, pedalLatency, on), dryR = alignFuzz[1].process(r, pedalLatency, on);
+			l = mixIn(dryL, ol, wgt);
+			r = mixIn(dryR, orr, wgt);
+			if (on && lowKept(E_FUZZ))
+				keepFuzz.apply(dryL, dryR, l, r, sr, std::min(1.f, a * 10.f));
 		}
 		const bool glitchNew = !running[E_GLITCH];
 		if (engage(E_GLITCH)) {
@@ -1778,21 +1859,28 @@ struct Chain {
 			wowPhase -= std::floor(wowPhase);
 			flutPhase -= std::floor(flutPhase);
 			float crack = 0.f;
-			if (crackle.uni() < (3.f + 40.f * k(E_WOW, 2)) * a / sr)
-				crackEnv = (0.3f + 0.7f * crackle.uni()) * (crackle.white() > 0.f ? 1.f : -1.f);
-			crack = crackHp.hp(crackEnv) * 0.8f * k(E_WOW, 2);
-			crackEnv *= 0.7f;
+			// (lot 23) Many small ticks, a few that jump, long or short, left or right (they were all
+			// three samples and 0.1 V, under any music: Wow Crak did nothing).
+			if (crackle.uni() < (3.f + 40.f * k(E_WOW, 2)) * a / sr) {
+				const float u = crackle.uni();
+				crackEnv = (0.12f + 0.88f * u * u * u) * (crackle.white() > 0.f ? 1.f : -1.f);
+				crackFall = std::pow(0.72f + 0.24f * crackle.uni(), 48000.f / sr);
+				crackPan = crackle.uni();
+			}
+			crack = crackHp.hp(crackEnv) * 3.f * k(E_WOW, 2);
+			crackEnv *= crackFall;
 			float wgt = on ? k(E_WOW, 3) * std::min(1.f, a * 3.f) * lv : 0.f;
 			for (int ch = 0; ch < 2; ch++) {
 				float off = ch ? 0.25f : 0.f;
-				float d = 0.008f * sr + a * (0.004f * sr * k(E_WOW, 0) * std::sin(kTwoPi * (wowPhase + off))
+				const float deep = k(E_WOW, 0) * (2.5f + 4.5f * k(E_WOW, 0)) * 0.001f;  // (lot 23) 7 ms at the top (4 before)
+				float d = 0.008f * sr + a * (deep * sr * std::sin(kTwoPi * (wowPhase + off))
 				                             + 0.0006f * sr * k(E_WOW, 1) * std::sin(kTwoPi * (flutPhase + off)));
 				float x = ch ? r : l;
 				wow[ch].push(x);
 				wowLp[ch].set(lerpf(16000.f, 4000.f, a), sr);
 				// (2026-11-05, son) The tape at its level (it was halved: -6 dB at
 				// full), the crackle as loud as before; the dry waits its 8 ms.
-				float y = wowLp[ch].lp(wow[ch].tap(d)) + 0.5f * crack;
+				float y = wowLp[ch].lp(wow[ch].tapHermite(d)) + (ch ? crackPan : 1.f - crackPan) * crack;
 				(ch ? r : l) = mixIn(alignWow[ch].process(x, static_cast<int>(core::fast::lroundExact(0.008f * sr)), on), y, wgt);
 			}
 		}
@@ -1855,13 +1943,14 @@ struct Chain {
 		if (engage(E_RADIO)) {
 			float a = amount[E_RADIO];
 			float hz = expMap(k(E_RADIO, 0), 500.f, 3000.f);
-			float bits = lerpf(12.f, 5.f, k(E_RADIO, 2));
-			float step = 10.f / std::exp2(bits - 1.f);
+			// (lot 23) The dose goes on past 33 % (all of it was there): a narrower band, a bit less.
+			const float far = a - 0.6f, tight = 1.3f * std::exp2(2.f * far);
+			float step = 12.f / std::exp2(radioBits(k(E_RADIO, 2)) - 2.f * far);
 			float wgt = k(E_RADIO, 3) * std::min(1.f, a * 3.f) * lv;
-			float n = hiss.white() * 0.25f * k(E_RADIO, 1);
+			float n = hiss.white() * k(E_RADIO, 1) * (0.25f + 0.9f * k(E_RADIO, 1));  // (lot 23) up to 13 dB more: it was not heard
 			float wet[2];
 			for (int ch = 0; ch < 2; ch++) {
-				radio[ch].set(hz, 1.3f, sr);
+				radio[ch].set(hz, tight, sr);
 				float x = ch ? r : l;
 				radio[ch].process(x + n);
 				float y = soft(2.f * radio[ch].bp, 6.f);
@@ -1871,7 +1960,7 @@ struct Chain {
 			// (2026-11-19, reana3) The narrow band left a hole of 12 dB in the
 			// master: the wet back near the dry (the band and the grit kept).
 			if (autoLevel) {
-				float ag = agRadio.step(l, r, wet[0], wet[1], agK) * ORAGE_RADIO_MAKEUP;  // (lot2012 orage2) makeup
+				float ag = agRadio.step(l, r, wet[0], wet[1], agK) * ORAGE_RADIO_MAKEUP * (1.f - 0.6f * std::max(0.f, far));  // (lot2012 orage2) makeup
 				wet[0] *= ag;
 				wet[1] *= ag;
 			}
@@ -1934,13 +2023,17 @@ struct Chain {
 					float wdt = k(e, 3);
 					float n1 = v.n1.white(), n2 = v.n2.white();
 					float top = expMap(k(e, 1), 3000.f, 15000.f);
-					float hz = expMap(std::pow(p, 1.2f), 150.f, top);
-					float amp = 2.5f * k(e, 2) * std::pow(p, 1.6f) * a;
+					float hz = expMap(p, 220.f, top);
+					// (lot 23) The band is narrow while it is low: its level given back there (the first
+					// half of the rise was 20 to 44 dB under the music, silent).
+					float amp = 2.5f * k(e, 2) * std::pow(p, 1.35f) * std::pow(top / hz, 0.4f) * a * buildPulse(v.y, c.pos, p, 0.6f, sr);
 					for (int ch = 0; ch < 2; ch++) {
 						v.f[ch].set(hz, 0.8f + 2.f * p, sr);
 						float x = ch ? lerpf(n1, n2, 0.5f + 0.5f * wdt) : lerpf(n1, n2, 0.5f - 0.5f * wdt);
 						v.f[ch].process(x);
-						(ch ? yr : yl) = (v.f[ch].bp + 0.3f * v.f[ch].hp) * amp;
+						// (lot 23) The air over the band comes with the rise (whole from the start, it hissed at
+						// 12 kHz first and got darker as it climbed).
+						(ch ? yr : yl) = (v.f[ch].bp + (0.03f + 0.3f * p) * v.f[ch].hp + airSample(v.y.air[ch], x, p, sr)) * amp;
 					}
 					break;
 				}
@@ -1956,21 +2049,22 @@ struct Chain {
 					float oct = 1.f + clampi(ks(e, 1), 0, 2);
 					float hz = base * std::exp2(oct * p * p);
 					float det = 0.3f * k(e, 3);
-					float s0 = v.saw[0].step(hz * std::exp2(-det / 12.f), sr);
-					float s1 = v.saw[1].step(hz * std::exp2(det / 12.f), sr);
 					float s2 = v.saw[2].step(hz * 0.5f, sr);
-					float cut = std::min(hz * (2.f + 6.f * p), 0.4f * sr);
-					float amp = 2.f * k(e, 2) * (0.15f + 0.85f * std::pow(p, 1.2f)) * a;
+					float cut = std::min(hz * (2.f + 14.f * p), 0.4f * sr);
+					float amp = 2.4f * k(e, 2) * (0.15f + 0.85f * std::pow(p, 1.2f)) * a * buildPulse(v.y, c.pos, p, 0.35f, sr);
+					sawsSample(v.y, hz, det, sr, yl, yr);
 					v.f[0].set(cut, 0.9f, sr);
 					v.f[1].set(cut, 0.9f, sr);
-					v.f[0].process(s0 + 0.6f * s2);
-					v.f[1].process(s1 + 0.6f * s2);
+					v.f[0].process(yl + 0.6f * s2);
+					v.f[1].process(yr + 0.6f * s2);
 					yl = v.f[0].lp * amp;
 					yr = v.f[1].lp * amp;
 					break;
 				}
 				case E_SWEEP: {
-					float hz = expMap(p, 20.f, expMap(k(e, 1), 800.f, 8000.f));
+					// (lot 23) The dose says how high it climbs (30, 60 and 100 % were the same): 60 % as before, 100 % three times.
+					const float top = clampf(expMap(k(e, 1), 800.f, 8000.f) * std::exp2(4.f * (std::min(1.f, a) - 0.6f)), 200.f, 14000.f);
+					float hz = expMap(p, 20.f, top);
 					float q = 0.707f + 3.f * k(e, 2) * p;
 					float wgt = k(e, 3) * std::min(1.f, a * 4.f) * v.fade;
 					for (int ch = 0; ch < 2; ch++) {
@@ -1990,23 +2084,11 @@ struct Chain {
 						v.on = false;
 						break;
 					}
-					float hz = 40.f + 110.f * std::exp(-t / 0.04f);
-					v.phase[0] += hz / sr;
-					v.phase[0] -= std::floor(v.phase[0]);
-					v.phase[1] += 45.f / sr;
-					v.phase[1] -= std::floor(v.phase[1]);
-					float atk = clampf(t / 0.0005f, 0.f, 1.f);
-					float kick = std::sin(kTwoPi * v.phase[0]) * std::exp(-t / (0.35f * size));
-					float sub = k(e, 3) * std::sin(kTwoPi * v.phase[1]) * std::exp(-t / (1.2f * size));
-					v.f[0].set(expMap(k(e, 1), 1000.f, 9000.f), 0.7f, sr);
-					v.f[0].process(v.n1.white());
-					float burst = v.f[0].lp * std::exp(-t / 0.06f) * 1.5f;
-					v.f[1].set(expMap(k(e, 1), 1000.f, 9000.f), 0.7f, sr);
-					v.f[1].process(v.n2.white());
-					float burstR = v.f[1].lp * std::exp(-t / 0.06f) * 1.5f;
-					float amp = 4.f * k(e, 2) * atk * lv * v.gain;
-					yl = (0.8f * kick + 0.6f * sub + burst) * amp;
-					yr = (0.8f * kick + 0.6f * sub + burstR) * amp;
+					float n1 = v.n1.white(), n2 = v.n2.white();
+					impactSample(v.y, v.phase, t, size, k(e, 1), k(e, 3), c.root, n1, n2, sr, yl, yr);
+					float amp = 3.4f * k(e, 2) * clampf(t / 0.0005f, 0.f, 1.f) * lv * v.gain;
+					yl *= amp;
+					yr *= amp;
 					break;
 				}
 				case E_SUBDROP: {
@@ -2071,17 +2153,14 @@ struct Chain {
 					int rate = p < 0.25f ? 24 : p < 0.5f ? 12 : p < 0.75f ? 6 : 3;
 					if (c.tickNow && c.tick >= v.startTick && (static_cast<int64_t>(std::llround(v.land)) - c.tick) % rate == 0) {  // on the grid of its landing, not of the press
 						v.hit = 1.f;
-						v.phase[0] = 0.f;
+						snareHit(v.y, c.tick % kPPQN == 0, v.n2);
 					}
-					v.hit *= std::exp(-1.f / (0.06f * sr));
-					float tone = 180.f * (1.f + k(e, 3) * p);
-					v.phase[0] += tone / sr;
-					v.phase[0] -= std::floor(v.phase[0]);
-					v.f[0].set(expMap(k(e, 1), 2000.f, 7000.f), 0.8f, sr);
-					v.f[0].process(v.n1.white());
-					float s = (v.f[0].bp * 1.4f + 0.5f * std::sin(kTwoPi * v.phase[0])) * v.hit;
-					float amp = 3.f * k(e, 2) * (0.25f + 0.75f * p) * a;
-					yl = yr = s * amp;
+					v.hit *= std::exp(-1.f / ((rate <= 3 ? 0.032f : rate <= 6 ? 0.045f : 0.06f) * sr));
+					float n1 = v.n1.white(), n2 = v.n2.white();
+					snareSample(v.y, v.hit, 1.f + k(e, 3) * p, k(e, 1) + 0.35f * p * (1.f - k(e, 1)), n1, n2, sr, yl, yr);
+					float amp = 4.8f * k(e, 2) * (0.25f + 0.75f * p) * a;
+					yl *= amp;
+					yr *= amp;
 					break;
 				}
 				case E_REVCYM: {
@@ -2094,19 +2173,11 @@ struct Chain {
 						yl = yr = y * 0.9f * k(e, 2) * clampf(v.t / 0.005f, 0.f, 1.f) * a;
 						break;
 					}
-					v.f[0].set(expMap(k(e, 1), 3000.f, 9000.f), 0.6f, sr);
-					v.f[1].set(expMap(k(e, 1), 3000.f, 9000.f), 0.6f, sr);
-					for (int j = 0; j < 3; j++) {
-						static const float kHz[3] = {3170.f, 4730.f, 6310.f};
-						v.phase[j] += kHz[j] / sr;
-						v.phase[j] -= std::floor(v.phase[j]);
-					}
-					float metal = std::sin(kTwoPi * v.phase[0]) * std::sin(kTwoPi * v.phase[1]) + 0.5f * std::sin(kTwoPi * v.phase[2]);
-					v.f[0].process(v.n1.white() + 0.3f * metal);
-					v.f[1].process(v.n2.white() + 0.3f * metal);
+					float n1 = v.n1.white(), n2 = v.n2.white();
+					cymbalSample(v.y, p, k(e, 1), n1, n2, sr, yl, yr);
 					float amp = 2.5f * k(e, 2) * p * p * p * a;
-					yl = v.f[0].hp * amp;
-					yr = v.f[1].hp * amp;
+					yl *= amp;
+					yr *= amp;
 					break;
 				}
 				default: break;
@@ -2164,6 +2235,12 @@ struct Chain {
 			cg = cg < 1.f ? 1.f : (cg > top ? top : cg);
 			l *= cg;
 			r *= cg;
+		}
+		// (lot 23) Its first quarter is the crossfade from the dry, as the effects': let go quickly on the 1 it stepped
+		// (0.2 to 0.9 V: the high-pass was still turning when the stage stopped).
+		if (m < 0.25f) {
+			l = inL + 4.f * m * (l - inL);
+			r = inR + 4.f * m * (r - inR);
 		}
 	}
 
@@ -2294,7 +2371,7 @@ struct Chain {
 			float a = amount[E_REVERB];
 			lex224::Params p;
 			float rt = expMap(k(E_REVERB, 0), 1.f, 12.f);
-			lexSet(p, lex224::LARGE_HALL_B, rt, expMap(k(E_REVERB, 1), 1500.f, 10000.f),
+			lexSet(p, lex224::LARGE_HALL_B, rt, expMap(k(E_REVERB, 1), 600.f, 14000.f),
 			       static_cast<int>(24.f + 120.f * k(E_REVERB, 2)));
 			// (v10) A longer time no longer means louder: past its default (3.5 s) the
 			// return comes down as the energy a hall holds grows (sqrt of the time;
@@ -2314,13 +2391,16 @@ struct Chain {
 			float hz = expMap(k(E_DELAY, 2), 1500.f, 12000.f);
 			dlyTone[0].set(hz, sr);
 			dlyTone[1].set(hz, sr);
-			float outL = dlyL.tapHermite(d), outR = dlyR.tapHermite(d);
-			float backL = dlyTone[1].lp(outR), backR = dlyTone[0].lp(outL);
+			// (lot 23) Tone colours each repeat from the first (it was in the loop alone: nothing to hear
+			// before the second), and the lows stay with the dry (150 Hz).
+			float outL = dlyTone[0].lp(dlyL.tapHermite(d)), outR = dlyTone[1].lp(dlyR.tapHermite(d));
+			float backL = outR, backR = outL;
 			backL -= dlyLow[1].lp(backL);  // (2026-11-05, son) the high-pass of the loop, 110 Hz
 			backR -= dlyLow[0].lp(backR);
-			dlyL.push(soft(mono * a + fb * backL, 10.f));
+			sendHp[0].process(mono * a);
+			dlyL.push(soft(sendHp[0].hp + fb * backL, 10.f));
 			dlyR.push(soft(fb * backR, 10.f));
-			float gain = k(E_DELAY, 3) * lv * tailFade[E_DELAY - E_REVERB];
+			float gain = 1.35f * k(E_DELAY, 3) * lv * tailFade[E_DELAY - E_REVERB];
 			wetL += outL * gain;
 			wetR += outR * gain;
 			if (!spaceRun(E_DELAY, outL, outR, 1e-4f))
@@ -2340,7 +2420,8 @@ struct Chain {
 			// springs; with them (MODE 10) a little before (crash test: 0.27 rose to
 			// -6.8 dBFS in 60 s with nothing fed). (2026-11-17, fix) kDubMax under it:
 			// it spins long, it dies out.
-			p.intensity = clampf(0.08f + 0.17f * k(E_DUB, 1) + 0.05f * a, 0.f, kDubMax);
+			// (lot 23) Dub Ints from one echo to the longest: it stood at the top from half way.
+			p.intensity = clampf(0.062f + 0.155f * std::sqrt(k(E_DUB, 1)) + 0.01f * a, 0.f, kDubMax);
 			// (2026-11-18, fix2) A guard as SHIMMER's: above kDubGuard V rms in
 			// the loop the INTENSITY is ridden down (a siren held in a DUB at
 			// 100 %: +16 dB in the loop, then more than 40 s of tail).
@@ -2406,18 +2487,21 @@ struct Chain {
 			// octave fed back is ridden down (the tail never grows).
 			shmEnv += (shmFb * shmFb - shmEnv) * agK;
 			float ride = shmEnv > kShmGuard * kShmGuard ? kShmGuard / std::sqrt(shmEnv) : 1.f;
-			float shifted = shifter.process(mono * a + shmFbMax(k(E_SHIMMER, 0)) * k(E_SHIMMER, 2) * ride * shmFb, kRatio[clampi(ks(E_SHIMMER, 1), 0, 2)]);
+			sendHp[1].process(mono * a);  // (lot 23) the kick and the bass out of the plate (+3.1 dB under 120 Hz)
+			const float sent = sendHp[1].hp;
+			float shifted = shifter.process(sent + shmFbMax(k(E_SHIMMER, 0)) * k(E_SHIMMER, 2) * ride * shmFb, kRatio[clampi(ks(E_SHIMMER, 1), 0, 2)]);
 			lex224::Params p;
 			lexSet(p, lex224::VOCAL_PLATE, expMap(k(E_SHIMMER, 0), 2.f, 16.f), 6000.f, 0);
 			float beforeL = wetL, beforeR = wetR;
-			float shmGain = k(E_SHIMMER, 3) * lv;
-			lexRun(E_SHIMMER, *shm, p, 0.5f * mono * a + shifted, 0.5f * mono * a + shifted, shmGain);
+			float shmGain = 1.4f * k(E_SHIMMER, 3) * lv;
+			lexRun(E_SHIMMER, *shm, p, 0.5f * sent + shifted, 0.5f * sent + shifted, shmGain);
 			shmFb = 0.5f * ((wetL - beforeL) + (wetR - beforeR)) / std::max(0.05f, shmGain * tailFade[E_SHIMMER - E_REVERB]);
 			shmFb = clampf(shmFb, -kShmFbClamp, kShmFbClamp);
 		}
 		if (engage(E_SPRING)) {
 			float a = amount[E_SPRING];
-			float x = 0.2f * mono * a;
+			sendHp[2].process(mono * a);
+			float x = 0.2f * sendHp[2].hp;
 			const float hit = k(E_SPRING, 1);
 			if (hit > 0.f && a > 0.f && springA <= 0.f)  // (lot 9) Spr Hit: the tank knocked as the pad comes down
 				springHit = 1.f;
@@ -2427,10 +2511,10 @@ struct Chain {
 				springHit = springHit < 1e-4f ? 0.f : springHit * 0.995f;
 			}
 			float s0 = springs[0]->step(x), s1 = springs[1]->step(x), s2 = springs[2]->step(x);
-			float hz = expMap(k(E_SPRING, 0), 2000.f, 9000.f);
+			float hz = expMap(k(E_SPRING, 0), kSpringLow, kSpringHigh);
 			springTone[0].set(hz, sr);
 			springTone[1].set(hz, sr);
-			float gain = 1.5f * k(E_SPRING, 3) * lv * tailFade[E_SPRING - E_REVERB];
+			float gain = 2.f * k(E_SPRING, 3) * lv * tailFade[E_SPRING - E_REVERB];
 			float yl = springTone[0].lp(s0 + 0.5f * s1) * gain, yr = springTone[1].lp(s2 + 0.5f * s1) * gain;
 			wetL += yl;
 			wetR += yr;
@@ -2451,9 +2535,11 @@ struct Chain {
 		if (engage(E_ROOM)) {
 			float a = amount[E_ROOM];
 			lex224::Params p;
-			lexSet(p, lex224::ROOM_A, expMap(k(E_ROOM, 0), 0.6f, 2.5f), expMap(k(E_ROOM, 1), 2000.f, 10000.f), 24);
+			lexSet(p, lex224::ROOM_A, expMap(k(E_ROOM, 0), 0.6f, 2.5f), expMap(k(E_ROOM, 1), 700.f, 14000.f), 24);
 			const float gate = k(E_ROOM, 2), beforeL = wetL, beforeR = wetR;
-			lexRun(E_ROOM, *room, p, l * a, r * a, k(E_ROOM, 3) * lv);
+			sendHp[3].process(l * a);
+			sendHp[4].process(r * a);
+			lexRun(E_ROOM, *room, p, sendHp[3].hp, sendHp[4].hp, 1.35f * k(E_ROOM, 3) * lv);
 			if (gate > 0.f) {  // (lot 2512, machines) GATE: a hit opens the room (0.45 s .. 80 ms), then it is cut
 				const float x = std::fabs(l) + std::fabs(r);
 				gateFast += (x - gateFast) * (x > gateFast ? 0.02f : 0.0008f) * 48000.f / sr;
@@ -2478,7 +2564,7 @@ struct Chain {
 			// at 100 %. The dry steps back as they come in (and their returns trimmed).
 			float duck = 1.f;
 			if (autoLevel)
-				duck = 1.f - ORAGE_SPACE_DUCK * clampf(std::max(amount[E_REVERB], std::max(amount[E_DUB], amount[E_FREEZE])), 0.f, 1.f);
+				duck = 1.f - ORAGE_SPACE_DUCK * clampf(std::max(std::max(amount[E_REVERB], 0.5f * amount[E_SHIMMER]), std::max(amount[E_DUB], amount[E_FREEZE])), 0.f, 1.f);
 			l = dryL * duck + wetL;
 			r = dryR * duck + wetR;
 		}

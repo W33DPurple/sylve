@@ -1,0 +1,29 @@
+# The two inserts of 28/12, on a line of RACINE that plays: 3D, CLEANUP. The page SETTINGS and MIXER with the mouse.
+haut Racine
++Shift
+New
+-Shift
+attendre 300
+Note
+dire 3D
+onglet 4 2
+jusqua 1 3D
+ecran
+capture effet_3d.png
+son
+balaye 6 3 2 3
+dire CLEANUP
+onglet 4 2
+jusqua 1 CLEANUP
+ecran
+son
+balaye 6 3 2 3
+
+dire the mixer and the settings
+page 0
+attendre 300
+capture mixer_mono.png
+page 3
+attendre 300
+capture reglages.png
+page -1

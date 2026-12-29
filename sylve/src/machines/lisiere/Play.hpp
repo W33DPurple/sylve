@@ -36,6 +36,7 @@ constexpr int kPlayScenes = 32;  // (corrlis) one per scene of the rack, as the 
 struct PlaySet {
 	arp::ArpSettings arp[kPlayTracks];
 	uint8_t chord[kPlayTracks] = {};
+	uint8_t recv = 0;  // (souris) Play::recv
 	core::ChainLink chain[kPlayScenes];
 	float v[PK_COUNT] = {};
 };
@@ -54,6 +55,7 @@ struct Play {
 	bool transCut = false;
 	arp::Arp arp[kPlayTracks];
 	uint8_t chord[kPlayTracks] = {};
+	uint8_t recv = 0;  // (souris) the notes of another machine play track 1-4; 0 = the track shown
 	bool seqKey[kPlayTracks][128] = {};  // keys the sequence gave to the arpeggiator
 	core::SceneChain<kPlayScenes> chain;
 	float swing = 0.f;
@@ -323,6 +325,7 @@ struct Play {
 			s.arp[t].from(arp[t]);
 			s.chord[t] = chord[t];
 		}
+		s.recv = recv;
 		for (int i = 0; i < kPlayScenes; i++)
 			s.chain[i] = chain.link[i];
 		std::memcpy(s.v, v, sizeof(v));

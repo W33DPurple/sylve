@@ -2,6 +2,8 @@
 # setting of its pages swept and locked.
 accueil 0
 bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 ajouter Spore
 haut Racine
 Note

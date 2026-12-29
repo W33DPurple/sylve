@@ -201,6 +201,7 @@
 #include "ChantFlow.hpp"  // (chant2) + STYLE FLOW: the melody that makes itself
 #include "../core/Device.hpp"
 #include "../core/Editor.hpp"
+#include "../core/Bars.hpp"
 #include "../core/Guide.hpp"
 #include "../core/Live.hpp"
 #include "../core/ModIn.hpp"
@@ -590,6 +591,8 @@ struct Targets {
 	int count = 0;
 	int64_t id[kTargetsMax] = {};
 	char name[kTargetsMax][10] = {};
+	bool bass[kTargetsMax] = {};  // (app) a bass machine
+	bool mono[kTargetsMax] = {};  // (app) it plays one note at a time: one part of CHANT, not several
 };
 
 // --- Browse by style (2026-11-05, the live batch) --------------------------------------------
@@ -769,7 +772,7 @@ constexpr core::DevicePage kTabPages[kDevPages] = {
 		{X_GEN + GK_HOOK, "Hook", core::DEV_NUMBER, nullptr}, {X_GEN + GK_REPEAT, "Repeat", core::DEV_NUMBER, nullptr},
 		{X_GEN + GK_MOTION, "Motion", core::DEV_NUMBER, nullptr}, {X_GEN + GK_RANGE, "Range", core::DEV_NUMBER, nullptr},
 		{X_GEN + GK_SPACE, "Space", core::DEV_NUMBER, nullptr}, {X_GEN + GK_TENSION, "Tension", core::DEV_NUMBER, nullptr},
-		{X_GEN + GK_GROOVE, "Groove", core::DEV_NUMBER, nullptr}, {X_LIBERTY, "Liberte", core::DEV_PERCENT, nullptr}}},
+		{X_GEN + GK_GROOVE, "Groove", core::DEV_NUMBER, nullptr}, {X_LIBERTY, "Freedom", core::DEV_PERCENT, nullptr}}},
 	{"KEEP", {
 		{X_KEEPRHYTHM, "RHYTHM", core::DEV_SWITCH, "OFF|KEEP"}, {X_KEEPNOTES, "NOTES", core::DEV_SWITCH, "OFF|KEEP"},
 		{X_GENKEEP + GKP_HOOK, "HOOK", core::DEV_SWITCH, "OFF|KEEP"}, {X_GENKEEP + GKP_FORM, "FORM", core::DEV_SWITCH, "OFF|KEEP"},
@@ -902,9 +905,13 @@ inline bool describeExtra(int id, core::EditCell& c) {
 			c.t.set("CLIP_OCT", "", "OCT", id, -3.f, 3.f, true);
 			c.def = 0.f;
 			return true;
-		// (2026-11-04) PAS 4/4 CHAIN: Next (0 = none, 1..8), Times (passes).
+		// (2026-11-04) PAS 4/4 CHAIN: Next (0 = none, 1..8; the app: 1..kSlots, a phrase it has), Times (passes).
 		case X_CHNEXT:
+#ifdef PUSHRACK_APP
+			c.t.set("CHAIN_NEXT", "", "Next", id, 0.f, static_cast<float>(kSlots), true);
+#else
 			c.t.set("CHAIN_NEXT", "", "Next", id, 0.f, 8.f, true);
+#endif
 			c.def = 0.f;
 			return true;
 		case X_CHTIMES:
@@ -915,8 +922,8 @@ inline bool describeExtra(int id, core::EditCell& c) {
 		case X_TARGET:
 			c.t.set("LINK_TARGET", "", "Plays", id, 0.f, static_cast<float>(kTargetsMax), true);
 			c.def = 0.f;
-			c.turned = true;  // the list changes with the rack: turned, not listed
-			return true;
+			c.help = "Which machine plays CHANT's notes: one alone, or the two beside it";
+			return true;  // a list: the machines of the rack by name (facades/ChantFacade.hpp)
 		case X_FROM:
 			c.t.set("LINK_FROM", "", "From", id, 0.f, static_cast<float>(FROM_COUNT - 1), true);
 			c.def = static_cast<float>(FROM_AUTO);
@@ -960,7 +967,7 @@ inline bool describeExtra(int id, core::EditCell& c) {
 			return true;
 		// (chant2) + STYLE GEN and KEEP
 		case X_LIBERTY:
-			c.t.set("GEN_LIBERTY", "", "Liberte", id, 0.f, 1.f, false);
+			c.t.set("GEN_LIBERTY", "", "Freedom", id, 0.f, 1.f, false);
 			c.def = 0.f;
 			return true;
 		case X_HISTORY:
@@ -1038,8 +1045,56 @@ enum PanelAction {
 	PA_ANCHOR,      // Delete + New: MUTATE back to the anchor (2026-11-03)
 	PA_MUT_KIND,    // Shift + New + pad `arg` of row 2: a MUTATE of one kind (kMutPads)
 	PA_GEN_STYLE,   // Shift + New + pad `arg` of the bottom row: GEN in style `arg`
-	PA_COUNT
+	PA_PLAYS,       // (souris) who CHANT plays: PLAYS_BESIDE, PLAYS_NOBODY, or one machine alone (playsKey of its id)
+	PA_PLAYS_ON,    // (souris) the machine `arg` (playsKey) next door or in the rack plays CHANT's notes too, when CHANT can
+	PA_PLAYS_OFF,   // (souris) the machine `arg` plays them no more
+	PA_PART_OFF,    // (app) + 0..2: the machine `arg` plays the melody, the counter-melody, the bass no more (Cast)
+	PA_PART_ON = PA_PART_OFF + 3,  // + 0..2: it plays it
+	PA_COUNT = PA_PART_ON + 3
 };
+/// (app) WHO PLAYS IT: the machines of the session CHANT writes its notes to, each with the parts it gets (1 the melody, 2 the
+/// counter-melody, 4 the bass), instead of the two beside it or the one of TARGET. Those, chosen again, win: it is off then.
+struct Cast {
+	static constexpr int kMax = 12;
+	static constexpr uint8_t kFresh = 255;  // `sides`, `target` not read yet (a patch just loaded)
+	int64_t id[kMax] = {};
+	int64_t target = -1;
+	uint8_t what[kMax] = {};
+	uint8_t sides = 0;  // Synth < and Synth > when it was made: 1 (left) + 2 (right)
+	int8_t n = 0;
+	bool on = false;
+	int find(int64_t m) const {
+		for (int i = 0; i < n; i++)
+			if (id[i] == m)
+				return i;
+		return -1;
+	}
+	bool add(int64_t m, int w) {
+		if (n >= kMax)
+			return false;
+		id[n] = m;
+		what[n++] = static_cast<uint8_t>(w);
+		return true;
+	}
+	void drop(int i) {
+		for (int k = i + 1; k < n; k++) {
+			id[k - 1] = id[k];
+			what[k - 1] = what[k];
+		}
+		n--;
+	}
+	/// In words, what a machine that gets the parts `w` plays.
+	static const char* words(int w) {
+		static const char* const k[8] = {"", "the melody", "the counter-melody", "the melody and its counter-melody", "the bass line", "the melody and the bass line",
+		                                 "the counter-melody and the bass line", "the melody, its counter-melody and the bass line"};
+		return k[w & 7];
+	}
+};
+
+/// (souris) A machine as the argument of a button: 31 bits of its id (the list may have
+/// moved between the click and the audio thread, the machine has not).
+constexpr int PLAYS_BESIDE = -1, PLAYS_NOBODY = -2;
+inline int playsKey(int64_t id) { return static_cast<int>(id & 0x7FFFFFFF); }
 
 // --- the palette -----------------------------------------------------------------------
 // Dawn gold for the chord, birdsong blue for the scale, pink for the second voice.
@@ -1171,6 +1226,7 @@ struct World {
 	int sideState[2] = {0, 0};      // core::NoteLink::State
 	bool sideRefused[2] = {false, false};
 	bool sideBass[2] = {false, false};  // a bass machine (it gets the derived bass)
+	int64_t sideId[2] = {-1, -1};   // (souris) the module id of the synth on the left / right, -1 = none
 	// (2026-11-03) The synth whose tabs FILTRE, AMPLI, FX CHANT shows (core/Twin.hpp):
 	// what it publishes (a copy the module keeps), its module id; nullptr = none.
 	const core::TwinMap* twin = nullptr;
@@ -1243,8 +1299,30 @@ struct PanelEdit {
 	int16_t a = 0, b = 0;
 };
 
+#ifdef PUSHRACK_APP
+/// (app) What its page draws over the phrase: on each step, the last time it went by, the chord followed (its notes, a bit each;
+/// 0 = none), the second voice and the bass, FLOW's notes on its own steps. Semitones from C4, kSilent = nothing sounded.
+struct AppHeard {
+	static constexpr int16_t kSilent = -1000;
+	uint16_t chord[kMaxSteps] = {};
+	int8_t root[kMaxSteps] = {};
+	int16_t ctr[kMaxSteps], bass[kMaxSteps], flow[kMaxSteps];
+	uint8_t struck[kMaxSteps] = {};  // a new note there: 1 the second voice, 2 the bass
+	int slot = -1, at = -1, flowAt = -1;
+	int ctrSerial = -1, bassSerial = -1;
+	AppHeard() {
+		for (int s = 0; s < kMaxSteps; s++)
+			ctr[s] = bass[s] = flow[s] = kSilent;
+	}
+};
+#endif
+
 /// What the panel draws (copied at each redraw, read by the UI thread).
 struct View {
+#ifdef PUSHRACK_APP
+	AppHeard heard;
+	int heardFrom = 0, flowSteps = 0;  // the pitch a step written on the tonic plays; FLOW's steps, 0 = off
+#endif
 	Phrase ph;
 	int slot = 0, playStep = -1, mode = 0;
 	// The sequencer of the panel (2026-10-26): the page of Clip on the Push,
@@ -1355,6 +1433,15 @@ struct Core {
 	bool anchorStands(int s) const { return s >= 0 && s < kSlots && anchorHas[s] && anchorMark[s] == phraseHash(baseOf(s)); }
 	/// The kind of MUTATE New does (+ STYLE, Mut Kind; ALL = as before).
 	int mutKind = MutAll;
+	uint32_t mutLast[8] = {};  // (lot 25) what the last eight MUTATE wrote (phraseHash; not in the patch)
+	int mutAt = 0;
+	bool mutatedLately(const Phrase& p) const {
+		const uint32_t h = phraseHash(p);
+		for (uint32_t x : mutLast)
+			if (x == h)
+				return true;
+		return false;
+	}
 	int keepPart = KP_OFF;  // (r1) + STYLE Keep
 	// (chant2) + STYLE GEN and KEEP, the machine's: in the patch, like Keep not in the Undo nor the scenes.
 	GenSet genSet;
@@ -1656,6 +1743,12 @@ struct Core {
 	char targetName[10] = {};
 	int harmFrom = FROM_AUTO;
 	Targets targets;
+	Cast cast;      // (app) who plays which part, when chosen one by one; in the Undo and the patch
+	Cast castSeen;  // the same as the sides and TARGET make it now (the module), where a first choice starts from
+	/// (souris) Synth < and Synth > as they were before a machine chosen with the mouse switched
+	/// them off: 1 (left) + 2 (right), 0 = nothing kept. The encoder of the Push, back on
+	/// NEXT DOOR, finds them again. In the Undo and the patch.
+	uint8_t sidesWere = 0;
 	// (2026-11-05, the live batch) Each scene as it was stored BY HAND (a hold
 	// of its button, Duplicate + it, a phrase of Browse or of User loaded into
 	// it), apart from what AUTO STORE keeps when it is left: Select + its
@@ -1718,6 +1811,9 @@ struct Core {
 				sayf("%s: %s", kPartNames[col], !waits ? "mute taken back" : on ? "plays on the bar" : "MUTED on the bar");
 			return;
 		}
+#ifdef PUSHRACK_APP
+		keep(isSolo ? (on ? "solo off" : "solo") : on ? "unmute" : "mute");  // (29/12) an entry of its own
+#endif
 		ask = static_cast<uint8_t>(ask & ~bit);
 		if (isSolo) {
 			solo = static_cast<uint8_t>(solo ^ bit);
@@ -1729,6 +1825,10 @@ struct Core {
 		}
 	}
 	void landMutes() {
+#ifdef PUSHRACK_APP
+		if (muteAsk | soloAsk)
+			keep("mutes on the bar");
+#endif
 		mute = static_cast<uint8_t>(mute ^ muteAsk);
 		solo = static_cast<uint8_t>(solo ^ soloAsk);
 		muteAsk = soloAsk = 0;
@@ -1803,6 +1903,8 @@ struct Core {
 		float chaos;  // (lot1512 liste)
 		int64_t target;  // (2026-11-12) LINK
 		char targetName[10];
+		uint8_t sidesWere;  // (souris)
+		Cast cast;  // (app)
 		int harmFrom;
 		int twinLayer;  // (ultime)
 		int vowel;  // (jeu, 25/12) SOURCE: Vowel and Sing were not in it, their Undo took the gesture before
@@ -1976,6 +2078,9 @@ struct Core {
 		blank();  // a new CHANT: eight empty scenes (2026-10-27; the factory phrases are in Browse)
 		modTable();  // built here, not on the audio thread
 		editor.showChains(true);  // (2026-11-04) its scenes chain (core/SceneChain.hpp)
+#ifdef PUSHRACK_APP
+		editor.steps.open(kAppLines, 1 + kAppPhrases, kAppWords, AW_COUNT, kAppHeads, 3);
+#endif
 	}
 	/// The eight factory phrases in the scenes, each with the settings of a new
 	/// CHANT and its style. A new CHANT and Initialize no longer call it
@@ -2176,6 +2281,8 @@ struct Core {
 		s.chaos = chaos;  // (lot1512 liste)
 		s.target = target;
 		std::memcpy(s.targetName, targetName, sizeof(targetName));
+		s.sidesWere = sidesWere;
+		s.cast = cast;
 		s.harmFrom = harmFrom;
 		s.twinLayer = twinLayer;
 		s.vowel = vowelBase;
@@ -2209,6 +2316,7 @@ struct Core {
 		sceneChain.copyFrom(s.sceneChain);
 		mute = s.mute;
 		solo = s.solo;
+		muteAsk = soloAsk = 0;
 		if (s.cur != cur) {
 			releasePhrase();
 			cur = s.cur;
@@ -2241,6 +2349,8 @@ struct Core {
 		chaos = s.chaos;  // (lot1512 liste)
 		target = s.target;  // (2026-11-12) LINK
 		std::memcpy(targetName, s.targetName, sizeof(targetName));
+		sidesWere = s.sidesWere;
+		cast = s.cast;
 		harmFrom = s.harmFrom;
 		twinLayer = s.twinLayer;
 		for (int i = 0; i < kSlots; i++)
@@ -2643,14 +2753,18 @@ struct Core {
 	bool genShape = false;
 	int genShapeStyle = -1;
 	/// (chant2) `was`: the phrase KEEP reads; `form`: the letters written (four and a 0).
-	bool genPhrase(Phrase& out, int st, uint32_t sd, float amount, float density, const Phrase* was = nullptr, char* form = nullptr) const {
+	/// (lot 25) `fresh`: a seed nobody asked for, the rhythms of the last GENs passed over.
+	bool genPhrase(Phrase& out, int st, uint32_t sd, float amount, float density, const Phrase* was = nullptr, char* form = nullptr, bool fresh = false) const {
 		const Phrase kept = was ? *was : Phrase();  // `out` may be what `was` points to
-		const bool ok = genTune(out, w.key, harmKept(), genAsk(st, sd, amount, density, &kept), form);
+		const bool ok = genTune(out, w.key, harmKept(), genAsk(st, sd, amount, density, &kept, fresh), form);
 		if (ok)
 			genAfter(out, st, sd, kept);
 		return ok;
 	}
-	TuneAsk genAsk(int st, uint32_t sd, float amount, float density, const Phrase* was) const {
+	/// (lot 25) A seed given back by hand on Session (core/SeedLaw.hpp; Chant.cpp sets it for that call): GEN draws as
+	/// it did before the lot, the phrase that seed gave.
+	bool genSeedBack = false;
+	TuneAsk genAsk(int st, uint32_t sd, float amount, float density, const Phrase* was, bool fresh = false) const {
 		const bool shaped = genShape && st == genShapeStyle;
 		const Phrase& ph = slot[cur];
 		TuneAsk a;
@@ -2665,11 +2779,17 @@ struct Core {
 		a.set = genSet;
 		a.was = was;
 		std::memcpy(a.form, genForm, sizeof(a.form));
+		a.law = lawNow() ? 1 : 0;
+		if (fresh)
+			std::memcpy(a.avoid, lately.rhythm, sizeof(a.avoid));
 		return a;
 	}
+	bool lawNow() const { return gw.on || gw.ready ? !gw.back : !genSeedBack; }  // the GEN being written keeps its own
 	void genAfter(Phrase& out, int st, uint32_t sd, const Phrase& kept) const {
 		// (lot 1212 styles) LIBERTE (Shift + New held + encoder 8), at least 50 % on FREE
 		libertyPhrase(out, core::libertyDose(genLiberty, st == kStyleFree), sd);
+		if (lawNow())  // (lot 25) notes that do not come at every pass, rolls
+			livingPhrase(out, core::libertyDose(genLiberty, st == kStyleFree), st, sd);
 		if (genInstr)  // (lot2012 chant3) JAZZ, FUNK, LO-FI: the sax, the trumpet or the vibraphone's phrase
 			instrumentPhrase(out, w.key, genInstrument(st, sd));
 		resolveChroma(out, w.key);  // (lot2012 schant) a chromatic note LIBERTE or a breath left alone: in the scale
@@ -2682,6 +2802,7 @@ struct Core {
 		TuneJob job;
 		Phrase was, out;
 		bool on = false, ready = false, land = false, own = false, autoX = false;
+		bool back = false;  // (lot 25) genSeedBack when it was asked
 		int into = -1, slot = 0, st = 0, again = 0;
 		uint32_t sd = 1;
 		float amount = 0.f, density = 0.5f;
@@ -2691,13 +2812,14 @@ struct Core {
 	bool genSpread = false;
 	/// `into`: a scene that does not play (rackGenInto), -1 the one that plays.
 	void genBegin(int into) {
+		gw.back = genSeedBack;
 		gw.on = true;
 		gw.land = false;
 		gw.into = into;
 		gw.slot = cur;
 		gw.again = 0;
 		gw.was = into >= 0 ? slot[into] : base();
-		gw.job.begin(w.key, harmKept(), genAsk(gw.st, gw.sd, gw.amount, gw.density, &gw.was));
+		gw.job.begin(w.key, harmKept(), genAsk(gw.st, gw.sd, gw.amount, gw.density, &gw.was, gw.own));
 	}
 	void genStep() {
 		if (gw.on && !gw.job.step())
@@ -2718,7 +2840,7 @@ struct Core {
 		if (ok && !now && gw.own && gw.again < 2 && lately.near(gw.out)) {
 			gw.again++;
 			gw.sd = nextSeed(gw.sd);
-			gw.job.begin(w.key, harmKept(), genAsk(gw.st, gw.sd, gw.amount, gw.density, &gw.was));
+			gw.job.begin(w.key, harmKept(), genAsk(gw.st, gw.sd, gw.amount, gw.density, &gw.was, gw.own));
 			return;
 		}
 		gw.on = false;
@@ -2895,6 +3017,18 @@ struct Core {
 				// (2026-12-10) DRIFT: from the phrase as it is (the last MUTATE), the
 				// anchor kept as home (Delete + New); ANCHOR: from the anchor, as ever.
 				ok = mut(autoDrift ? whole : anchor[cur], out, seed, amount);
+				// (lot 25) One of the last eight again (LO-FI: 7 phrases in 40 New, TECHNO 10): drawn again, stronger
+				// from the fifth try. A seed asked for stays what it is.
+				if (!xSeed)
+					for (int again = 1; again <= 8 && ok && mutatedLately(out); again++) {
+						Phrase o;
+						const uint32_t sd = nextSeed(hash(seed, 0x25A0u + static_cast<uint32_t>(again)));
+						const float am = amount + (again > 4 ? 0.15f * static_cast<float>(again - 4) : 0.f);
+						if (mut(autoDrift ? whole : anchor[cur], o, sd, am > 1.f ? 1.f : am)) {
+							out = o;
+							seed = sd;
+						}
+					}
 				// (2026-12-10) The leash: a DRIFT further from home than it is not
 				// kept; variations of home instead (the first within it; home when none).
 				const float lim = core::leashOf(leash);
@@ -2913,6 +3047,10 @@ struct Core {
 							out = anchor[cur];
 						core::leashSay(leashNote, sizeof(leashNote), d);
 					}
+				}
+				if (ok) {
+					mutLast[mutAt] = phraseHash(out);
+					mutAt = (mutAt + 1) % 8;
 				}
 				if (ok && autoDrift)
 					homeCount.step();
@@ -2965,12 +3103,12 @@ struct Core {
 					ok = true;
 				}
 				else
-					ok = genPhrase(out, genStyleNow(), seed, amount, played(P_DENSITY), &whole, genForm);
+					ok = genPhrase(out, genStyleNow(), seed, amount, played(P_DENSITY), &whole, genForm, !xSeed && !genSet.keeps(GKP_HOOK));
 				// (chant2) A seed not asked for: an opening too near one of the last GENs is drawn again.
 				if (!gw.ready && !xSeed && !genSet.keeps(GKP_HOOK))
 					for (int again = 0; ok && again < 2 && lately.near(out); again++) {
 						seed = nextSeed(seed);
-						ok = genPhrase(out, genStyleNow(), seed, amount, played(P_DENSITY), &whole, genForm);
+						ok = genPhrase(out, genStyleNow(), seed, amount, played(P_DENSITY), &whole, genForm, true);
 					}
 				if (ok)
 					lately.keep(out);
@@ -3622,7 +3760,12 @@ struct Core {
 		bassIdle = 0;
 	}
 	/// A hand note (a pad of the keyboard, or the cable: row -1).
-	void handOn(int row, int col, int value) { handOnPitch(row, col, padPitch(row, col), value); }
+	void handOn(int row, int col, int value) { keyPlayed(row, col, padPitch(row, col), value); }
+	/// A key of the hand, a pad's or a MIDI keyboard's: the pen has its note, the next step written gets it.
+	void keyPlayed(int row, int col, int pitch, int value) {
+		penFrom(pitch, value);
+		handOnPitch(row, col, pitch, value);
+	}
 	void handOnPitch(int row, int col, int pitch, int value) {
 		int vel = accent ? 127 : value;
 		bool legato = nHeld > 0;
@@ -3664,6 +3807,12 @@ struct Core {
 			if (!w.running)
 				bass.off();
 		}
+	}
+	/// (lot36) PANIC of the window: LATCH off, no note held in the machines that play it; the phrase goes on.
+	void hush() {
+		releaseHand();
+		releasePhrase();
+		ansOff = -1;
 	}
 	void releaseHand() {
 		nHeld = 0;
@@ -4352,9 +4501,56 @@ struct Core {
 			clockPulse = 0.001f;
 			answerAt(ph, playStep, t, st, static_cast<uint32_t>(rel >= 0 && L > 0 ? rel / L : 0));  // (dekel melodie) the counter-melody in the silences
 		}
+#ifdef PUSHRACK_APP
+		appHear(t, flowing);
+#endif
 		if (follow && mode == ModeEdit && heldStep < 0 && playStep >= 0)
 			page = core::stepPage(playStep);
 	}
+
+#ifdef PUSHRACK_APP
+	AppHeard appHeard;
+	/// (app) At each tick of its time, after the notes: what sounds on the step that plays, for its page.
+	void appHear(int64_t t, bool flowing) {
+		AppHeard& a = appHeard;
+		if (a.slot != cur) {
+			a = AppHeard();
+			a.slot = cur;
+		}
+		const auto put = [](int16_t& x, bool first, bool on, int pitch) {
+			if (on)
+				x = static_cast<int16_t>(pitch);
+			else if (first)
+				x = AppHeard::kSilent;
+		};
+		if (playStep >= 0 && playStep < kMaxSteps) {
+			const int s = playStep;
+			const bool first = a.at != s;
+			a.at = s;
+			const Harmony& h = harmKept();
+			a.chord[s] = h.hasChord() ? h.f.mask : 0;
+			a.root[s] = static_cast<int8_t>(h.hasChord() ? h.f.rootPc : 0);
+			if (first)
+				a.struck[s] = 0;
+			if (ctr.want && ctr.serial != a.ctrSerial)
+				a.struck[s] |= 1;
+			if (bass.want && bass.serial != a.bassSerial)
+				a.struck[s] |= 2;
+			a.ctrSerial = ctr.serial;
+			a.bassSerial = bass.serial;
+			put(a.ctr[s], first, ctr.want, ctrPitch);
+			put(a.bass[s], first, bass.want, bassPitch);
+		}
+		if (flowing) {
+			const int st = kDivTicks[slot[cur].div % kDivisions], n = playedi(P_FLOW_STEPS);
+			const int i = n > 0 ? static_cast<int>(flowMod(flowDiv(t, st), n)) : -1;
+			if (i >= 0 && i < kMaxSteps) {
+				put(a.flow[i], a.flowAt != i, mel.want, melPitch);
+				a.flowAt = i;
+			}
+		}
+	}
+#endif
 
 	// --- (2026-11-05) wave 4: the rack crossfader (core/RackXfade.hpp) ------------------------------
 	// Session, Shift + the strip: the hand slides CHANT's settings from what
@@ -4573,6 +4769,31 @@ struct Core {
 		f.press[0] = pressureSm;
 		f.slide[0] = ctr.slid ? 1 : 0;
 		f.serial[0] = ctr.serial;
+	}
+	/// (app) The parts `what` (Cast) as a synth of `voices` voices gets them, a channel each; a mono one the first of them.
+	/// `still`: for a machine that reads the pitch as the note starts (ROSEE, GRAINE): the note itself, not the grace
+	/// note, the glide or the vibrato it starts with.
+	void castFrame(int voices, int what, core::NoteFrame& f, bool still = false) const {
+		f = core::NoteFrame();
+		const auto at = [this, still](const Line& l, float volts, float bend) { return still ? voltsKept((tuned(l.target) + bend) / 12.f) : volts; };
+		const int most = voices < core::kLinkVoices ? voices : core::kLinkVoices;
+		const auto add = [&f, most](float volts, bool gate, float vel, float press, bool slid, uint16_t serial) {
+			if (f.channels >= most)
+				return;
+			const int c = f.channels++;
+			f.pitch[c] = volts;
+			f.gate[c] = gate ? 10.f : 0.f;
+			f.vel[c] = vel;
+			f.press[c] = press;
+			f.slide[c] = slid ? 1 : 0;
+			f.serial[c] = serial;
+		};
+		if (what & 1)
+			add(at(mel, melVolts(), bendSemis()), melGate(), melVel(), pressureSm, mel.slid, static_cast<uint16_t>(mel.serial));
+		if (what & 2)
+			add(at(ctr, ctrVolts(), bendSemis()), ctrGate(), ctrVel(), pressureSm, ctr.slid, static_cast<uint16_t>(ctr.serial));
+		if (what & 4)
+			add(at(bass, bassVolts(), 0.f), bass.gate && partOn(2), bass.vel * master, 0.f, false, static_cast<uint16_t>(bass.serial));
 	}
 	/// Where the parts go, with a synth on each side (`has`, `bass`: a bass
 	/// machine that takes the derived bass): the side the melody goes to, the
@@ -5071,6 +5292,7 @@ struct Core {
 		keepGesture(305, "TARGET");
 		target = to;
 		if (to < 0) {
+			sidesBack();
 			targetName[0] = 0;
 			sayf("TARGET: NEXT DOOR (beside CHANT)");
 		}
@@ -5078,6 +5300,140 @@ struct Core {
 			std::snprintf(targetName, sizeof(targetName), "%s", targets.name[n - 1]);
 			sayf("TARGET: %s (in the rack)", targetName);
 		}
+	}
+	/// (souris) Back next door at the Push: the two sides as before the mouse chose a machine,
+	/// unless a hand has switched one on since.
+	void sidesBack() {
+		if (sidesWere && pi(P_CLIP_LEFT) == 0 && pi(P_CLIP_RIGHT) == 0) {
+			p[P_CLIP_LEFT] = (sidesWere & 1) ? 1.f : 0.f;
+			p[P_CLIP_RIGHT] = (sidesWere & 2) ? 1.f : 0.f;
+		}
+		sidesWere = 0;
+	}
+	/// (souris) Plays, with the mouse: `to` = the id of a machine of `targets`, which plays ALONE
+	/// (Synth < and Synth > off), PLAYS_BESIDE = the two beside CHANT (both on), PLAYS_NOBODY.
+	/// One entry of Undo (`gesture` >= 0: one a turn of the wheel).
+	void playOnly(int64_t to, int gesture = -1) {
+		int at = -1;
+		for (int i = 0; i < targets.count; i++)
+			if (targets.id[i] == to)
+				at = i;
+		if (to >= 0 && at < 0) {
+			sayf("PLAYS: that machine is gone");
+			return;
+		}
+		const float side = to == PLAYS_BESIDE ? 1.f : 0.f;
+		const int64_t t = to >= 0 ? to : -1;
+		if (t == target && p[P_CLIP_LEFT] == side && p[P_CLIP_RIGHT] == side && !cast.on)
+			return;
+		gesture >= 0 ? keepGesture(gesture, "Plays") : keep("Plays");
+		cast.on = false;
+		const int on = (pi(P_CLIP_LEFT) ? 1 : 0) | (pi(P_CLIP_RIGHT) ? 2 : 0);
+		if (to < 0)
+			sidesWere = 0;
+		else if (on)
+			sidesWere = static_cast<uint8_t>(on);
+		target = t;
+		p[P_CLIP_LEFT] = p[P_CLIP_RIGHT] = side;
+		std::snprintf(targetName, sizeof(targetName), "%s", at >= 0 ? targets.name[at] : "");
+		if (at >= 0)
+			sayf("PLAYS: %s alone", targetName);
+		else
+			sayf(to == PLAYS_BESIDE ? "PLAYS: the machines beside CHANT" : "PLAYS: nobody");
+	}
+	/// (souris) The id of the machine a button of the panel names (playsKey), -1 = gone.
+	int64_t playsId(int key) const {
+		for (int i = 0; i < targets.count; i++)
+			if (playsKey(targets.id[i]) == key)
+				return targets.id[i];
+		return -1;
+	}
+	/// CHANT writes notes to a machine now (the one chosen, or one next door whose side is on).
+	bool playsSome() const {
+		if (cast.on)
+			return cast.n > 0;
+		return (target >= 0 && !w.targetGone) || (w.sideId[0] >= 0 && pi(P_CLIP_LEFT)) || (w.sideId[1] >= 0 && pi(P_CLIP_RIGHT));
+	}
+	/// (souris) A box of the list "PLAYS" ticked or not: the side of the machine when it is next
+	/// door; else the machine chosen, when CHANT plays nobody yet (two sides and one machine
+	/// chosen are all it writes to: any other one follows it, LINKS > NOTES).
+	void playsTick(int key, bool on) {
+		const int64_t id = playsId(key);
+		if (id < 0) {
+			sayf("PLAYS: that machine is gone");
+			return;
+		}
+		if (cast.on) {  // (app) chosen one by one: this one too, with what its kind plays, or no more
+			const int at = cast.find(id);
+			if ((at >= 0) == on)
+				return;
+			if (on && cast.n >= Cast::kMax) {
+				sayf("PLAYS: %d machines at most", Cast::kMax);
+				return;
+			}
+			keep("Plays");
+			if (on)
+				cast.add(id, isBass(id) && pi(P_BASS_MODE) != 0 ? 4 : (pi(P_COUNTER_TO_SYNTH) == 1 ? 3 : 1));
+			else
+				cast.drop(at);
+			return;
+		}
+		if (target < 0)
+			for (int s = 0; s < 2; s++)
+				if (w.sideId[s] == id) {
+					const int side = s ? P_CLIP_RIGHT : P_CLIP_LEFT;
+					if ((pi(side) != 0) == on)
+						return;
+					keep("Plays");
+					p[side] = on ? 1.f : 0.f;
+					sayf(on ? "PLAYS: the synth on the %s too" : "PLAYS: no more the synth on the %s", s ? "right" : "left");
+					return;
+				}
+		if (on ? !playsSome() : target == id)
+			playOnly(on ? id : PLAYS_NOBODY);
+	}
+	bool isBass(int64_t id) const {
+		for (int i = 0; i < targets.count; i++)
+			if (targets.id[i] == id)
+				return targets.bass[i];
+		return false;
+	}
+	bool isMono(int64_t id) const {
+		for (int i = 0; i < targets.count; i++)
+			if (targets.id[i] == id)
+				return targets.mono[i];
+		return false;
+	}
+	/// Synth < and Synth >, 1 (left) + 2 (right).
+	uint8_t sidesOn() const { return static_cast<uint8_t>((pi(P_CLIP_LEFT) ? 1 : 0) | (pi(P_CLIP_RIGHT) ? 2 : 0)); }
+	/// (app) WHO PLAYS IT: the machine `key` (playsKey) gets the part `part` (0 the melody, 1 the counter-melody, 2 the bass)
+	/// or no more. The first choice starts from what plays now.
+	void partTo(int part, int key, bool on) {
+		const int64_t id = playsId(key);
+		if (id < 0) {
+			sayf("PLAYS: that machine is gone");
+			return;
+		}
+		Cast c = cast.on ? cast : castSeen;
+		int at = c.find(id);
+		const int bit = 1 << part;
+		if ((at >= 0 && (c.what[at] & bit) != 0) == on)
+			return;
+		if (at < 0) {
+			if (!c.add(id, 0)) {
+				sayf("PLAYS: %d machines at most", Cast::kMax);
+				return;
+			}
+			at = c.n - 1;
+		}
+		c.what[at] = static_cast<uint8_t>(on && isMono(id) ? bit : c.what[at] ^ bit);  // one voice: this part instead of the other
+		if (!c.what[at])
+			c.drop(at);
+		keep("Plays");
+		c.on = true;
+		c.target = target;
+		c.sides = sidesOn();
+		cast = c;
 	}
 	/// (ultime) Twin (LINK, encoder 4; the panel): the sound of a CANOPEE the twin
 	/// tabs turn (0 FOCUS, 1 S1, 2 S2); the module tells its TwinLink.
@@ -6117,7 +6473,7 @@ struct Core {
 			ph.fit();
 			if (cursor > st)
 				cursor = st;
-			sayf("LAST STEP: %d", st + 1);
+			sayf("LAST STEP: %d = %s", st + 1, core::barsWord(st + 1, rateClock.rate, ph.stepTicks()).t);
 			return;
 		}
 		if (dup) {
@@ -6281,7 +6637,7 @@ struct Core {
 					shapeByHand();
 				ph.length = static_cast<uint8_t>(len);
 				ph.fit();
-				sayf("LENGTH: %d steps", len);
+				sayf("LENGTH: %d = %s", len, core::barsWord(len, rateClock.rate, ph.stepTicks()).t);
 				break;
 			}
 			case core::ROW_REST: {
@@ -6498,7 +6854,7 @@ struct Core {
 					shapeByHand();
 				ph.length = static_cast<uint8_t>(st + 1);
 				ph.fit();
-				sayf("LAST STEP: %d", st + 1);
+				sayf("LAST STEP: %d = %s", st + 1, core::barsWord(st + 1, rateClock.rate, ph.stepTicks()).t);
 				break;
 			case PO_TIE_TO:
 				if (n && e.a > st && e.a < kMaxSteps) {
@@ -6545,7 +6901,8 @@ struct Core {
 				break;
 			case PO_VEL:
 				if (n) {
-					keep("velocity of a step");
+					if (e.b != 2)  // the drag of facades/StepDrag.hpp goes on: the entry of its start
+						keepGesture(30000 + st * 128 + e.op, "velocity of a step");  // (28/12) a bar dragged: one entry
 					n->vel = static_cast<uint8_t>(clampi(e.a, 1, 127));
 				}
 				break;
@@ -6565,7 +6922,8 @@ struct Core {
 			case PO_ORN:
 				if (!n)
 					break;
-				keep(e.op == PO_ORN ? "ornament of a step" : "step settings");
+				if (e.op != PO_PROB || e.b != 2)  // the drag of facades/StepDrag.hpp goes on: the entry of its start
+					keepGesture(30000 + st * 128 + e.op, e.op == PO_ORN ? "ornament of a step" : "step settings");
 				if (e.op == PO_PROB)
 					n->prob = static_cast<uint8_t>(clampi(e.a, 0, 100));
 				else if (e.op == PO_COND)
@@ -6712,6 +7070,187 @@ struct Core {
 		if (!hold && nHeld == 0)
 			melodyOff();
 	}
+#ifdef PUSHRACK_APP
+	// --- (app) its steps on its page (core/AppSteps.hpp) ------------------------------------------
+	// Line A: the phrase edited, its notes on the step they start on, "t" on those they last over. P0..P7: the eight
+	// phrases of its page of scenes, to look at.
+	enum AppWord { AW_ON, AW_TIE, AW_NOTE, AW_VEL, AW_PROB, AW_RATCH, AW_ACCENT, AW_SLIDE, AW_MICRO, AW_COND, AW_ORN, AW_VOWEL, AW_CHROMA, AW_GLIDE, AW_LOCKS, AW_COUNT };
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"t", 1.f}, {"s", 1.f}, {"v", 1.f}, {"p", 1.f}, {"r", 1.f}, {"a", 1.f}, {"sl", 1.f}, {"mi", 1.f},
+	    {"c", 1.f}, {"o", 1.f}, {"w", 1.f}, {"al", 1.f}, {"gl", 1.f}, {"lk", 1.f}};
+	static constexpr int kAppPhrases = 8;
+	static constexpr const char* kAppLines[1 + kAppPhrases] = {"A", "P0", "P1", "P2", "P3", "P4", "P5", "P6", "P7"};
+	static constexpr const char* kAppHeads[3] = {"seq", "mu", "so"};  // the last two: the parts muted, alone, a bit each (as the bar will leave them)
+	Phrase appWas;  // the phrase before the gesture appWasOf
+	int appWasOf = -1, appTurn = 0;
+	/// The page lists RACINE's conditions; kCondNames has FILL, PRE and LAST at the end.
+	static int condToPage(int c) { return c < C_FIRST ? c : c < C_RATIO58 ? c + 2 : c < C_FILL ? c + 4 : c <= C_NOTFILL ? c - C_FILL + 10 : c <= C_NOTPRE ? c - C_PRE + 14 : 42; }
+	static int condOfPage(int p) {
+		for (int c = 0; c < C_COUNT; c++)
+			if (condToPage(c) == p)
+				return c;
+		return C_ALWAYS;
+	}
+	/// One word of one step, asked by the page: one entry of Undo a gesture.
+	void appStep(const core::EditAsk& e) {
+		const int st = e.b, v = static_cast<int>(std::lround(std::isfinite(e.v) ? e.v : 0.f));
+		if (e.element != 0 || st < 0 || st >= kMaxSteps)
+			return;
+		Phrase& ph = slot[cur];
+		if (appWasOf != e.gesture)
+			appWasOf = e.gesture, appWas = ph;
+		keepGesture(e.gesture, "steps");
+		const auto lim = [](int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); };
+		const int at = ph.find(st);
+		// Nothing starts here, and the note that went on stops before.
+		const auto rest = [&] {
+			if (at >= 0)
+				ph.remove(at);
+			if (const int k = ph.covering(st); k >= 0)
+				ph.n[k].len = static_cast<uint8_t>(st - ph.n[k].start);
+		};
+		// The note that sounds just before goes on over this step.
+		const auto tie = [&] {
+			if (at >= 0)
+				ph.remove(at);
+			const int k = st > 0 ? ph.covering(st - 1) : -1;
+			if (k >= 0 && ph.n[k].start + ph.n[k].len <= st)
+				ph.n[k].len = static_cast<uint8_t>(st - ph.n[k].start + 1);
+			ph.fit();
+		};
+		switch (e.a) {
+			case appcore::kStepClear: rest(); return;
+			case appcore::kStepCopy: {
+				if (v < 0 || v >= kMaxSteps)
+					return;
+				if (const int k = appWas.find(v); k >= 0) {
+					Note x = appWas.n[k];
+					x.start = static_cast<uint8_t>(st);
+					writeNote(x);
+				}
+				else if (appWas.covering(v) >= 0)
+					tie();
+				else
+					rest();
+				return;
+			}
+			case appcore::kStepEnd:
+				if (ph.length != st + 1)
+					shapeByHand();
+				ph.length = static_cast<uint8_t>(st + 1);
+				ph.fit();
+				cursor = cursor > st ? st : cursor;
+				return;
+			case AW_ON:
+				if (!v)
+					ph.remove(at);
+				else if (at < 0)
+					penNote(st, 100);  // past the end: it says so
+				return;
+			case AW_TIE:
+				if (v)
+					tie();
+				else if (at < 0)
+					rest();
+				return;
+			default: break;
+		}
+		if (at < 0)
+			return;
+		Note& n = ph.n[at];
+		switch (e.a) {
+			case AW_NOTE: {  // semitones over the root
+				int d = 0, c = 0;
+				w.key.fromPitch(w.key.root + v, d, c);
+				n.degree = pen.degree = static_cast<int8_t>(lim(d, -28, 35));
+				n.chroma = pen.chroma = static_cast<int8_t>(lim(c, -2, 2));
+				break;
+			}
+			case AW_CHROMA: {  // the same pitch, said as so many semitones out of the key
+				const int pitch = w.key.pitch(n.degree, n.chroma);
+				for (int d = n.degree - 3; d <= n.degree + 3; d++)
+					if (v >= -2 && v <= 2 && w.key.pitch(d) + v == pitch) {
+						n.degree = pen.degree = static_cast<int8_t>(d);
+						n.chroma = pen.chroma = static_cast<int8_t>(v);
+						break;
+					}
+				break;
+			}
+			case AW_VEL: n.vel = static_cast<uint8_t>(lim(v, 1, 127)); break;
+			case AW_ACCENT:
+				if ((n.vel >= 127) != (v != 0))
+					n.vel = v ? 127 : 100;
+				break;
+			case AW_PROB: n.prob = static_cast<uint8_t>(lim(v, 0, 100)); break;
+			case AW_RATCH: n.ratch = static_cast<uint8_t>(lim(v, 1, kMaxRatchet)); break;
+			case AW_SLIDE: n.slide = v != 0; break;
+			case AW_MICRO:  // twenty-fourths of a step
+				n.micro = static_cast<int8_t>(std::lround(lim(v, -12, 12) * ph.stepTicks() / 24.f));
+				ph.fit();
+				break;
+			case AW_COND: n.cond = static_cast<uint8_t>(condOfPage(v)); break;
+			case AW_ORN: n.orn = static_cast<uint8_t>(lim(v, 0, OrnCount - 1)); break;
+			case AW_VOWEL:
+				if (v < 0)
+					n.locks.remove(kVowelLock);
+				else if (!n.locks.set(kVowelLock, static_cast<float>(lim(v, 0, kVowels - 1)) / (kVowels - 1)))
+					sayf("LOCKS: eight on this note already");
+				break;
+			case AW_GLIDE: n.glide = v != 0; break;
+			default: break;
+		}
+	}
+	void appHead(int what, int arg) {  // -1: the other way
+		if (what == 1 || what == 2) {
+			partMute(arg, what == 2);
+			return;
+		}
+		if (what != 0 || (arg >= 0 && (arg != 0) == playOn))
+			return;
+		if (playOn)
+			stop();
+		else
+			choose(cur, false, true);
+	}
+	/// With the editor's values, while a page is up: the phrase edited each time, one of the eight others in turn.
+	void publishSteps() {
+		appcore::StepsBoard& b = editor.steps;
+		if (++appTurn % 4 || !b.asked())
+			return;
+		for (int line : {0, 1 + appTurn / 4 % kAppPhrases}) {
+			const int s = line ? cur - cur % kAppPhrases + line - 1 : cur;
+			const Phrase& ph = slot[s];
+			const Note none{};
+			const Note* on[kMaxSteps] = {};
+			bool tail[kMaxSteps] = {};
+			for (int i = 0; i < ph.count; i++) {
+				const Note& n = ph.n[i];
+				if (n.start < kMaxSteps)
+					on[n.start] = &n;
+				for (int k = n.start + 1; k < n.start + n.len && k < kMaxSteps; k++)
+					tail[k] = true;
+			}
+			for (int i = 0; i < kMaxSteps; i++) {
+				const Note& n = on[i] ? *on[i] : none;
+				const auto put = [&](int word, int v) { b.put(line, i, word, v); };
+				const int vowel = n.locks.find(kVowelLock);
+				put(AW_ON, on[i] != nullptr), put(AW_TIE, !on[i] && tail[i]), put(AW_NOTE, on[i] ? w.key.pitch(n.degree, n.chroma) - w.key.root : 0);
+				put(AW_VEL, n.vel), put(AW_PROB, n.prob), put(AW_RATCH, n.ratch), put(AW_ACCENT, n.vel >= 127), put(AW_SLIDE, n.slide != 0);
+				put(AW_MICRO, static_cast<int>(std::lround(24.f * n.micro / static_cast<float>(ph.stepTicks())))), put(AW_COND, condToPage(n.cond)), put(AW_ORN, n.orn);
+				put(AW_VOWEL, vowel >= 0 ? static_cast<int>(std::lround(n.locks.value[vowel] * (kVowels - 1))) : appcore::kNoWord);
+				put(AW_CHROMA, n.chroma), put(AW_GLIDE, n.glide != 0), put(AW_LOCKS, n.locks.count() - (vowel >= 0));
+			}
+			b.lineIs(line, ph.length, s == cur && w.running && playOn ? playStep : -1, 60 + w.key.root);
+			b.lineSays(line, slotName[s], false, false);
+		}
+		const int last = 60 + w.key.pitch(pen.degree, pen.chroma);
+		if (last >= 0 && last < 128)
+			b.penIs(&last, 1);
+		b.headIs(0, playOn);
+		b.headIs(1, mute ^ muteAsk);
+		b.headIs(2, solo ^ soloAsk);
+		b.shown();
+	}
+#endif
 	/// Audio thread: what the panel's editor asked, in order, each with its
 	/// Undo (a drag of the mouse = one entry, as a gesture of an encoder).
 	void takeEditorAsks() {
@@ -6722,6 +7261,10 @@ struct Core {
 	void editorAsk(const core::EditAsk& e) {
 		auto clampi = [](int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); };
 		switch (e.op) {
+#ifdef PUSHRACK_APP
+			case core::EA_STEP: appStep(e); break;
+			case core::EA_HEAD: appHead(e.a, e.b); break;
+#endif
 			case core::EA_SET: {
 				int id = e.a;
 				float v = e.v;
@@ -6782,7 +7325,10 @@ struct Core {
 					case X_OCT: clipSet(id, n); break;
 					case X_CHNEXT:
 					case X_CHTIMES: chainSet(id, n, e.gesture); break;
-					case X_TARGET: setTarget(n); break;  // (2026-11-12) LINK
+					case X_TARGET:  // (souris) with the mouse: that machine alone
+						n = clampi(n, 0, targets.count);
+						playOnly(n ? targets.id[n - 1] : PLAYS_BESIDE, e.gesture);
+						break;
 					case X_FROM: setHarmFrom(n); break;
 					case X_TWINLAYER: setTwinLayer(n); break;  // (ultime)
 					case X_VOWEL: setVowel(n, e.gesture); break;  // (SONS2 voix)
@@ -6871,9 +7417,29 @@ struct Core {
 			default: break;  // no insert, no step of its own to lock outside the phrase
 		}
 	}
+#ifdef PUSHRACK_APP
+	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp): STEP RECORD (the Push: Record, stopped, in Clip).
+	enum MoreSet { MS_STEPREC };
+	void appMore(appcore::MoreList& o) const { o.toggle("STEP_REC", "Keys Write The Steps", MS_STEPREC, false, [this] { return stepRec; }); }
+	void appMoreSet(int k, float v) {
+		if (k != MS_STEPREC || stepRec == (v > 0.5f))
+			return;
+		if (!stepRec && w.running)
+			return sayf("STEP REC: stop first");
+		if (mode != ModeEdit)
+			setMode(ModeEdit);  // its Clip mode: the only one where the keys write steps
+		stepRec = !stepRec;
+		stepRecKept = false;
+		sayf("STEP REC: %s", stepRec ? "on" : "off");
+	}
+#endif
 	/// A button of the panel's editor (PanelAction): what the Push's button or
 	/// pad does, by the same functions.
 	void panelAction(int a, int arg) {
+#ifdef PUSHRACK_APP
+		if (a >= appcore::kMoreAct)
+			return appMoreSet(a - appcore::kMoreAct, appcore::moreOf(arg));
+#endif
 		switch (a) {
 			case PA_LATCH: toggleHold(); break;
 			case PA_NEW: newPress(false); break;  // MUTATE (2026-10-27)
@@ -6905,6 +7471,20 @@ struct Core {
 				if (arg >= 0 && arg < kSlots)
 					chainToggle(arg);
 				break;
+			case PA_PLAYS:  // (souris)
+				if (arg < 0)
+					playOnly(arg == PLAYS_NOBODY ? PLAYS_NOBODY : PLAYS_BESIDE);
+				else if (playsId(arg) >= 0)
+					playOnly(playsId(arg));
+				break;
+			case PA_PLAYS_ON:
+			case PA_PLAYS_OFF: playsTick(arg, a == PA_PLAYS_ON); break;
+			case PA_PART_OFF:
+			case PA_PART_OFF + 1:
+			case PA_PART_OFF + 2: partTo(a - PA_PART_OFF, arg, false); break;
+			case PA_PART_ON:
+			case PA_PART_ON + 1:
+			case PA_PART_ON + 2: partTo(a - PA_PART_ON, arg, true); break;
 			default: break;
 		}
 	}
@@ -6944,7 +7524,7 @@ struct Core {
 		editor.showAction(PA_CHAIN, chain);
 		for (int s = 0; s < kSlots; s++)
 			editor.showChain(s, sceneChain.next(s));  // (2026-11-04) the panel's "Chain to..."
-		int st = editor.lockWanted();
+		int st = editor.lockPass(0, -1);
 		const Note* n = st >= 0 && st < kMaxSteps ? noteAt(st) : nullptr;
 		if (n) {
 			int used = 0;
@@ -6955,6 +7535,17 @@ struct Core {
 		}
 		else
 			editor.showLocksEnd(st, 0);
+		// (28/12) Those of the note that sounds, as they slide.
+		const Locks& heard = playLocks();
+		int used = 0;
+		editor.lockPass(1, -1);
+		for (int k = 0; k < Locks::kMax && w.running && playOn; k++)
+			if (heard.id[k] >= 0 && heard.id[k] < kParams)
+				editor.showLock(used++, heard.id[k], lockValue(heard.id[k], heard.value[k]));
+		editor.showLocksEnd(-1, used);
+#ifdef PUSHRACK_APP
+		publishSteps();
+#endif
 	}
 	/// Setting `ref` of the editor at value `v`, as the Push writes it (a
 	/// param, or a setting of the phrase): usable off the audio thread.
@@ -7432,7 +8023,7 @@ struct Core {
 				bool down = e.type == T::PadDown;
 				if (places.mine(e)) {  // (clavier) a MIDI keyboard: its own note, whatever the pads show
 					if (down)
-						handOnPitch(e.row, e.col, foldPitch(e.note - 60, pitchHi(3)), e.value);
+						keyPlayed(e.row, e.col, foldPitch(e.note - 60, pitchHi(3)), e.value);
 					else
 						handOff(e.row, e.col);
 					break;
@@ -8784,6 +9375,11 @@ struct Core {
 		v.octave = octave();
 		v.recQuant = recQuant;
 		std::memcpy(v.names, slotName, sizeof(v.names));
+#ifdef PUSHRACK_APP
+		v.heard = appHeard;
+		v.heardFrom = w.key.pitch(playedi(P_TRANSPOSE)) + 12 * octave();
+		v.flowSteps = flows() ? playedi(P_FLOW_STEPS) : 0;
+#endif
 	}
 
 	// --- the patch -------------------------------------------------------------------------------

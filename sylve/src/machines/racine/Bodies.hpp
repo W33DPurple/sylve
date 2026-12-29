@@ -357,6 +357,7 @@ struct DubVoice {
 // --- PLUCKED: the String of Plonk --------------------------------------------------------------
 struct PluckedSource {
 	plonk::Engine engine;
+	float upAt = -99.f, up = 1.f;  // (lot 24)
 	float params[plonk::P_COUNT];
 	PluckedSource() {
 		plonk::defaultParams(params);
@@ -390,7 +391,13 @@ struct PluckedSource {
 		c.velPatched = true;
 		plonk::Outputs o;
 		engine.process(c, o);
-		return o.out;
+		// (lot 24) Its bar dies faster as it is shorter: over A3 it fell by 5 dB at A5, 11 at A6. Held up.
+		if (pitch != upAt) {
+			upAt = pitch;
+			const float over = clampf(pitch + 0.25f, 0.f, 3.5f);
+			up = over > 0.f ? std::pow(10.f, 0.06f * over * over) : 1.f;
+		}
+		return up * o.out;
 	}
 };
 
@@ -1497,13 +1504,13 @@ struct Body {
 	}
 	static bool wholeVoice4(int f) { return f == F_ACID || f == F_DEVIL || f == F_BOARD || f == F_MOOG || f == F_SH101 || f == F_DUB; }
 	/// SOFT on a whole voice: after it at both places (see preSet).
-	bool placeIgnored() const { return wholeVoice4(family) && (swPrimed ? drvOn : driveType) == core::drive::DT_SOFT; }
+	bool placeIgnored() const { return wholeVoice4(family) && !filtList && (swPrimed ? drvOn : driveType) == core::drive::DT_SOFT; }
 	/// Arms the drive inside a whole voice when the place is PRE; false: the drive goes after it.
 	template <typename In>
 	bool armPre(In& in, bool post, float amount, float rate) {
-		if (post || amount <= 0.001f || placeIgnored())
-			return false;
 		const int dType = swPrimed ? drvOn : driveType;
+		if (post || amount <= 0.001f || dType == core::drive::DT_SOFT)
+			return false;
 		if (dType != preType) {
 			preType = dType;
 			preStage.reset();
@@ -1547,7 +1554,7 @@ struct Body {
 	static float preChain(void* ctx, float x) {
 		Body* b = static_cast<Body*>(ctx);
 		if (b->foldPreArm)
-			x = b->foldRun(x, b->foldRate);
+			x = 0.2f * b->foldRun(5.f * x, b->foldRate);  // (29/12) +-1 there is 5 V: the first half of FOLD only made it louder
 		return b->preDriveArm ? b->preStage.process(x, b->preSet) : x;
 	}
 	/// After armPre(): FOLD PRE inside a whole voice (its rate `rate`); false: the fold goes after the voice.
@@ -1561,6 +1568,104 @@ struct Body {
 		in.preFilter = &Body::preChain;
 		in.preCtx = this;
 		return true;
+	}
+	// --- (29/12) A whole voice taken apart (Son's fmx FX_OWNE, FX_OWNF, FX_OWNK) ---------------
+	// ENVELOPE FULL: the two contours of the other sounds in the place of those the voice was built with (the two decays
+	// of a 303, TAURUS's, the one envelope an SH-101 has for both); its accent, its slide and its filter stay.
+	// FILTER of the list: the voice's oscillators, taken before its own filter (where Drv Pos PRE goes in), through the
+	// cell of S_FILTER, with the voice's own envelopes or the FULL ones; a voice made of a source leaves its filter out.
+	// KEY: Key Trk on a filter that did not follow the keys. A change waits for the fade of a switch (swGain).
+	bool envSet = false, filtSet = false, keyOn = false;  // what the sound asks
+	bool envAsk = false, filtAsk = false;                 // the same, as far as its family has such a thing
+	bool envFull = false, filtList = false;               // as they play
+	float envF = 0.f, envA = 0.f;  // FULL's two contours, 0..1
+	float tapNow = 0.f;            // the oscillators before the filter, at the host's rate
+	int tapTimes = 1;
+	bool tapPre = false, tapFold = false;
+	modeld::Decimator tapDec;
+	void ownFrom(float env, float filt, float key, float foldType) {
+		envSet = env >= 0.5f;
+		filtSet = filt >= 0.5f;
+		keyOn = key >= 0.5f;
+		fold.type = core::drive::foldTypeOf(foldType);
+	}
+	/// Taken while nothing is heard (the first sample, or swGain at 0).
+	void ownTake(int filterType, bool held) {
+		if (envAsk != envFull) {
+			envFull = envAsk;
+			fenv.reset();
+			aenv.reset();
+			fenv.rising = aenv.rising = held;  // the note that plays went by before them: they start now (a step's lock, a hand)
+		}
+		if (filtAsk != filtList) {
+			filtList = filtAsk;
+			listReset(filterType);
+			tapDec.design(0.42 / tapTimes);
+			tapNow = 0.f;
+		}
+	}
+	bool fullEnv(const float* s, const NoteIn& n, bool strike) {
+		if (!envFull)
+			return false;
+		envF = fenv.process(n.gate, strike, s[S_FATTACK], s[S_DECAY], s[S_FSUSTAIN], true) / modeld::kFilterContourPeak;
+		envA = aenv.process(n.gate, strike, s[S_ATTACK], n.gate ? s[S_ADECAY] : s[S_RELEASE], s[S_SUSTAIN], true) / modeld::kLoudnessContourPeak;
+		return true;
+	}
+	static float preTap(void* ctx, float x) {
+		Body* b = static_cast<Body*>(ctx);
+		if (b->tapFold)
+			x = 0.2f * b->foldRun(5.f * x, b->foldRate);
+		if (b->tapPre)
+			x = b->preStage.process(x, b->preSet);
+		b->tapNow = b->tapTimes > 1 ? b->tapDec.process(x) : x;
+		return x;
+	}
+	/// After armPre() and armFoldPre(): what the oscillators give is kept for the filter of the list.
+	template <typename In>
+	void armTap(In& in, bool preDrive, bool preFold, float rate) {
+		const int times = std::max(1, static_cast<int>(std::lround(rate * dt)));
+		if (times != tapTimes) {
+			tapTimes = times;
+			tapDec.design(0.42 / times);
+		}
+		tapPre = preDrive;
+		tapFold = preFold;
+		in.preFilter = &Body::preTap;
+		in.preCtx = this;
+	}
+	/// What a voice gives before its filter, brought to the level of the other sources (measured: tests/moteurs/voix_ouvertes.cpp).
+	static float listGain(int f) {
+		switch (f) {
+			case F_ACID: return 2.79f;
+			case F_BOARD: return 2.72f;
+			case F_DEVIL: return 1.42f;
+			case F_MOOG: return 3.48f;
+			case F_SH101: return 2.57f;
+			case F_DUB: return 3.24f;
+			case F_XPANDER: return 0.9f;
+			case F_SYRINX: return 0.6f;
+			case F_SID: return 1.04f;
+			case F_OSCAR: return 1.11f;
+			case F_MOTHER32: return 0.66f;
+			case F_SUB37: return 1.13f;
+			case F_MICROBRUTE: return 1.27f;
+			case F_TRAVELER: return 0.75f;
+			case F_CS30: return 1.83f;
+			default: return 1.f;
+		}
+	}
+	/// A 303's volume goes to five times its own on an accent (its filter eats most of it); here to 1.6, as the others'.
+	static float accentHeld(float amp) { return amp <= 1.f ? amp : 1.f + 0.6f * std::min(1.f, (amp - 1.f) * 0.25f); }
+	/// A whole voice through the filter of the list. `fe` 0..1: what moves the cutoff; `amp`: its volume; `keys`: the
+	/// pitch the cutoff follows, volts.
+	float throughList(const float* s, float fe, float amp, float keys, float accent, bool pre, bool post, bool foldOn, float driveAmount, float cutoffKnob, float reso) {
+		float src = listGain(family) * tapNow;
+		tapSource = src;
+		if (!post && !pre)
+			src = drive(src, driveAmount);
+		const float cutoff = sourceCutoffHz(cutoffKnob, fe, s[S_ENVAMT], accent, s[S_KEYTRK], keys);
+		envShown = amp;
+		return amp * listFilter(src, s, cutoff, cutoffKnob, reso, post, foldOn, driveAmount);
 	}
 	float hardTrim = 1.f, hardTrimAt = -1.f;
 	// (fm_wt) What the pitch of this sample is multiplied by (the engine's
@@ -1834,6 +1939,11 @@ struct Body {
 		return accGain;
 	}
 	/// The families whose note is struck or plucked: PHASE RESET does nothing there.
+	/// (lot 24) A strike over a note that still sounds broke the wave (BASIMIL 0.74 V in one sample, SUB
+	/// 808 0.38): the seam there, PHASE RESET or not; the strike from silence as it was.
+	bool strikesOver() const { return family == F_BASIMILUS || family == F_SUB808; }
+	/// (lot 24) Its wave does not start at zero (CZ PD 0.36 V, FM DAC 0.20 at the first sample of a note).
+	bool startsHigh() const { return family == F_CZ || family == F_FMDAC; }
 	bool startsPhase() const {
 		switch (family) {
 			case F_SUB808:
@@ -1913,9 +2023,96 @@ struct Body {
 		return 5.f * sat.process(x * 0.2f, satControl);
 	}
 
+	/// (lot 24) DRIVE after a 303: its plain note is about 1 V, under where SOFT starts to bend (Drive from 0 to 1
+	/// moved ACID by 0.2 dB and 0.5 dB of timbre). Fed up to four times as hard, and given back. (29/12) The push comes
+	/// late in the turn: GEN and the sessions of before have 303s with Drive at 0.3 to 0.65, chosen when it hardly did
+	/// anything; they keep their sound, the last third of the knob is the new one.
+	float drive303(float y, float amount) {
+		if (amount <= 0.001f || (swPrimed ? drvOn : driveType) != core::drive::DT_SOFT)
+			return drive(y, amount);
+		const float late = amount * amount * amount * amount;
+		const float g = 1.f + 3.f * late;
+		return drive(y * g, amount) * ((1.f + 0.45f * late) / g);
+	}
+
+	/// The source through the filter of the list, the drive and the fold after it (POST). (29/12) process()'s own, now
+	/// shared with the whole voices.
+	float listFilter(float src, const float* s, float cutoff, float cutoffKnob, float reso, bool post, bool foldOn, float driveAmount) {
+		const float rateNow = 1.f / dt;
+		// (v10) A new filter TYPE while it plays: the new cell starts in a
+		// second filter (filterB), the old one going on meanwhile (v8: 3.4
+		// to 7.9 V of corner on a round bass). (pass 2) It runs 30 ms unheard
+		// (from rest it was up to 1.5 V from where it settles, its start
+		// heard), then the two are crossfaded over 12 ms, no corner at
+		// either end. The first sample: at once, as before.
+		BodyFilter& fa = filtB ? filterB : filter;
+		BodyFilter& fb = filtB ? filter : filterB;
+		{
+			const int ft = clampi(static_cast<int>(std::lround(s[S_FILTER])), 0, FT_COUNT - 1);
+			if (!swPrimed) {
+				if (ft != fa.type)
+					fa.choose(ft);
+			}
+			else if (filtX <= 0.f && ft != (filtNew ? fb.type : fa.type)) {
+				filtNew = ft != fa.type;  // back to the one that plays before it was left: nothing
+				if (filtNew) {
+					fb.type = -1;  // choose() resets the cell even if fb had that type before
+					fb.choose(ft);
+					fb.trimType = -1;
+					filtWarm = 0.03f;
+				}
+			}
+		}
+		float y = fa.process(src, cutoff, reso, takesFfm(fa.type) ? ffmOct : 0.f);
+		// (fix2) the family's whistle, as far as the cell whistles
+		float wg = filtList ? 1.f : whistleTrim(BodyFilter::whistle(fa.type, reso));
+		float trim = fa.trimGain * wg;
+		y *= wg;
+		float gtr = family == F_BASSGTR ? bassGtrFilterTrim(fa.type, reso, cutoffKnob) : 1.f;
+		if (filtNew && filtWarm > 0.f) {  // (v10 pass 2) not heard yet
+			fb.process(src, cutoff, reso, takesFfm(fb.type) ? ffmOct : 0.f);
+			filtWarm -= dt;
+		}
+		else if (filtNew) {  // (v10) the crossfade to the new cell
+			float yb = fb.process(src, cutoff, reso, takesFfm(fb.type) ? ffmOct : 0.f);
+			float wb = filtList ? 1.f : whistleTrim(BodyFilter::whistle(fb.type, reso));
+			yb *= wb;
+			float x = smoothFade(filtX);
+			y += (yb - y) * x;
+			trim += (fb.trimGain * wb - trim) * x;
+			if (family == F_BASSGTR)
+				gtr += (bassGtrFilterTrim(fb.type, reso, cutoffKnob) - gtr) * x;
+			filtX += dt / 0.012f;
+			if (filtX >= 1.f) {
+				filtX = 0.f;
+				filtNew = false;
+				filtB = !filtB;
+			}
+		}
+		if (post)  // (2026-11-17) the filter's trim after the drive, as before it (BodyFilter::resoTrim)
+			y = drive(y / trim, driveAmount) * trim;
+		if (foldOn && foldPost)  // (corr rythme, C13) FOLD POST, at the filter's level as the drive
+			y = foldRun(y / trim, rateNow) * trim;
+		if (family == F_BASSGTR)  // (reana3) its filters evened out at their extremes
+			y *= gtr;
+		return y;
+	}
+	void listReset(int filterType) {
+		filterB.reset();
+		filtB = filtNew = false;
+		filtX = filtWarm = 0.f;
+		filter.choose(filterType);
+		filter.reset();
+	}
+
 	/// One sample of the body, volts. `s`: the 32 controls of the sound.
 	float process(const float* s, const NoteIn& n, const Mods& m) {
+		const int familyWas = family;
 		choose(static_cast<int>(std::lround(s[S_FAMILY])));
+		envAsk = envSet && ownEnvelope(family);
+		filtAsk = filtSet && wholeVoice(family);
+		if (family != familyWas)  // another family starts from rest: at once
+			ownTake(clampi(static_cast<int>(std::lround(s[S_FILTER])), 0, FT_COUNT - 1), n.gate);
 		float accent = clampf(n.accent, 0.f, 1.f) * clampf(s[S_ACCENT], 0.f, 1.f);
 		float driveAmount = clampf(s[S_DRIVE] + m.drive, 0.f, 1.f);
 		// (v10) The switches that click wait for the fade (swGain): out, change, in.
@@ -1924,12 +2121,13 @@ struct Body {
 			if (!swPrimed) {
 				drvOn = driveType;
 				postOn = postWant;
+				ownTake(clampi(static_cast<int>(std::lround(s[S_FILTER])), 0, FT_COUNT - 1), n.gate);
 			}
 			// (lot 0812, A7) Where the place changes nothing (SOFT on a whole
 			// voice), it is taken at once: no 6 ms hole in the note for nothing.
 			if (swPrimed && postWant != postOn && driveType == drvOn && placeIgnored())
 				postOn = postWant;
-			const bool want = swPrimed && (swAsk || driveType != drvOn || postWant != postOn);
+			const bool want = swPrimed && (swAsk || driveType != drvOn || postWant != postOn || envAsk != envFull || filtAsk != filtList);
 			swAsk = false;
 			swSwitch = !swPrimed;
 			const float stepG = dt / 0.003f;
@@ -1939,6 +2137,7 @@ struct Body {
 					swGain = 0.f;
 					drvOn = driveType;
 					postOn = postWant;
+					ownTake(clampi(static_cast<int>(std::lround(s[S_FILTER])), 0, FT_COUNT - 1), n.gate);
 					swSwitch = true;
 				}
 			}
@@ -2011,14 +2210,29 @@ struct Body {
 				v.filterFm = ffmOct;  // (lot 0812D modfm) octaves per 5 V of the VCO
 				if (v.trigger && phaseReset)
 					acid.voice.phase = 0.f;
+				if (fullEnv(s, n, retrig && !n.slide)) {
+					v.filterEnv = 10.f * envF;
+					v.ampEnv = envA;
+					v.filterEnvOn = v.ampEnvOn = true;
+					p.softAttack = 0.f;
+				}
+				if (keyOn)
+					v.cutoffOct = s[S_KEYTRK] * (n.glided + 2.f);
 				if (const int slowMode = Ni(1))  // (lot 0812H, modules) SLOW (OFF: as before, nothing read)
 					acid.slowInto(v, slowMode, N(2), N(3), N(4), dt);
 				else if (acid.slow.phase > 0.f || acid.slow.vca > 0.f)
 					acid.slow.reset();
 				const bool pre = armPre(v, post, driveAmount, acid.voice.osRate);  // (lot 0812, A7)
 				const bool fpre = foldOn && armFoldPre(v, pre, foldOn, acid.voice.osRate);  // (corr rythme, C13)
+				if (filtList)
+					armTap(v, pre, fpre, acid.voice.osRate);
 				y = acid.voice.process(p, v);
-				y = pre ? y * preTrim(driveAmount, 0.5f) : drive(y, driveAmount);
+				if (filtList) {
+					const float vol = clampf(p.volume, 0.f, 1.f) * (1.f / 0.75f);
+					y = vol * vol * throughList(s, v.filterEnvOn ? 0.1f * v.filterEnv : acid.voice.meg, accentHeld(acid.voice.amp), acid.voice.cv, accent, pre, post, foldOn, driveAmount, cutoffKnob, reso);
+					break;
+				}
+				y = pre ? y * preTrim(driveAmount, 0.5f) : drive303(y, driveAmount);
 				if (foldOn && !fpre)
 					y = foldRun(y, rateNow);
 				break;
@@ -2048,14 +2262,29 @@ struct Body {
 				v.filterFm = ffmOct;
 				if (v.trigger && phaseReset)
 					acid.voice.phase = 0.f;
+				if (fullEnv(s, n, retrig && !n.slide)) {
+					v.filterEnv = 10.f * envF;
+					v.ampEnv = envA;
+					v.filterEnvOn = v.ampEnvOn = true;
+					p.softAttack = 0.f;
+				}
+				if (keyOn)
+					v.cutoffOct = s[S_KEYTRK] * (n.glided + 2.f);
 				if (const int slowMode = Ni(2))
 					acid.slowInto(v, slowMode, N(3), N(4), 0.f, dt);
 				else if (acid.slow.phase > 0.f || acid.slow.vca > 0.f)
 					acid.slow.reset();
 				const bool pre = armPre(v, post, driveAmount, acid.voice.osRate);
 				const bool fpre = foldOn && armFoldPre(v, pre, foldOn, acid.voice.osRate);
+				if (filtList)
+					armTap(v, pre, fpre, acid.voice.osRate);
 				y = acid.voice.process(p, v);
-				y = pre ? y * preTrim(driveAmount, 0.5f) : drive(y, driveAmount);
+				if (filtList) {
+					const float vol = clampf(p.volume, 0.f, 1.f) * (1.f / 0.75f);
+					y = vol * vol * throughList(s, v.filterEnvOn ? 0.1f * v.filterEnv : acid.voice.meg, accentHeld(acid.voice.amp), acid.voice.cv, accent, pre, post, foldOn, driveAmount, cutoffKnob, reso);
+					break;
+				}
+				y = pre ? y * preTrim(driveAmount, 0.5f) : drive303(y, driveAmount);
 				if (foldOn && !fpre)
 					y = foldRun(y, rateNow);
 				break;
@@ -2096,10 +2325,23 @@ struct Body {
 				v.filterFm = ffmOct;
 				if (v.trigger && phaseReset)
 					acid.voice.phase = 0.f;
+				if (fullEnv(s, n, retrig && !n.slide)) {
+					v.filterEnv = 10.f * envF;
+					v.ampEnv = envA;
+					v.filterEnvOn = v.ampEnvOn = true;
+					p.softAttack = 0.f;
+				}
 				const bool pre = armPre(v, post, driveAmount, acid.voice.osRate);
 				const bool fpre = foldOn && armFoldPre(v, pre, foldOn, acid.voice.osRate);
+				if (filtList)
+					armTap(v, pre, fpre, acid.voice.osRate);
 				y = acid.voice.process(p, v);
-				y = pre ? y * preTrim(driveAmount, 0.5f) : drive(y, driveAmount);
+				if (filtList) {
+					const float vol = clampf(p.volume, 0.f, 1.f) * (1.f / 0.75f);
+					y = vol * vol * throughList(s, v.filterEnvOn ? 0.1f * v.filterEnv : acid.voice.meg, accentHeld(acid.voice.amp), acid.voice.cv, accent, pre, post, foldOn, driveAmount, cutoffKnob, reso);
+					break;
+				}
+				y = pre ? y * preTrim(driveAmount, 0.5f) : drive303(y, driveAmount);
 				if (foldOn && !fpre)
 					y = foldRun(y, rateNow);
 				break;
@@ -2149,7 +2391,13 @@ struct Body {
 				modeld::Outputs o;
 				const bool pre = armPre(in, post, driveAmount, moog.engine.voice.rate);  // (lot 0812, A7)
 				const bool fpre = foldOn && armFoldPre(in, pre, foldOn, moog.engine.voice.rate);  // (corr rythme, C13)
+				if (filtList)
+					armTap(in, pre, fpre, moog.engine.voice.rate);
 				moog.engine.process(p, in, o);
+				if (filtList) {
+					y = throughList(s, 0.1f * o.filterContour, 0.1f * o.loudnessContour, n.glided, accent, pre, post, foldOn, driveAmount, cutoffKnob, reso);
+					break;
+				}
 				y = o.high * whistleTrim((reso - 0.6f) / 0.4f);  // (fix2) its whistle
 				y = pre ? y * preTrim(driveAmount, 0.7f) : drive(y, driveAmount);
 				if (foldOn && !fpre)
@@ -2190,6 +2438,16 @@ struct Body {
 				}
 				const bool pre = armPre(v, post, driveAmount, sh101.voice.sampleRate);  // (lot 0812, A7)
 				const bool fpre = foldOn && armFoldPre(v, pre, foldOn, sh101.voice.sampleRate);  // (corr rythme, C13)
+				if (fullEnv(s, n, retrig && !n.slide)) {
+					v.vcfEnvIn = envF;
+					v.vcfEnvOn = true;
+				}
+				if (filtList) {
+					armTap(v, pre, fpre, sh101.voice.sampleRate);
+					sh101.voice.process(p, v);
+					y = throughList(s, sh101.voice.vcfEnvNow, sh101.voice.gainNow, n.glided, accent, pre, post, foldOn, driveAmount, cutoffKnob, reso);
+					break;
+				}
 				y = sh101.voice.process(p, v) * whistleTrim((reso - 0.6f) / 0.4f);  // (fix2) its whistle
 				if (!pre)
 					y = drive(y, driveAmount);
@@ -2227,7 +2485,21 @@ struct Body {
 				taurus::Outputs o;
 				const bool pre = armPre(in, post, driveAmount, dub.engine.voice.rate);  // (lot 0812, A7)
 				const bool fpre = foldOn && armFoldPre(in, pre, foldOn, dub.engine.voice.rate);  // (corr rythme, C13)
+				if (fullEnv(s, n, retrig && !n.slide)) {
+					in.ampEnv = envA;
+					in.filtEnv = envF;
+					in.envOn = true;
+				}
+				if (keyOn)
+					in.cutoffOct = s[S_KEYTRK] * (n.glided + 2.f);
+				if (filtList)
+					armTap(in, pre, fpre, dub.engine.voice.rate);
 				dub.engine.process(p, in, o);
+				if (filtList) {
+					const float open = envFull ? envF : p.contour > 0.001f ? clampf(dub.engine.tapContour / (8.7f * p.contour), 0.f, 1.2f) : 0.f;
+					y = throughList(s, open, clampf(dub.engine.tapLoudness / 11.4f, 0.f, 1.f), n.glided, accent, pre, post, foldOn, driveAmount, cutoffKnob, reso);
+					break;
+				}
 				y = pre ? o.audio * preTrim(driveAmount, 1.25f) : drive(o.audio, driveAmount);
 				if (foldOn && !fpre)
 					y = foldRun(y, rateNow);
@@ -2554,12 +2826,14 @@ struct Body {
 						xm.restart();
 					src = xm.process(src, hz, xmod::clampMode(xmMode), xmAmt, xmRatio, dt);
 				}
+				if (filtList)  // (29/12) what went to the voice's filter by another way joins it
+					src = listGain(family) * (family == F_SYRINX ? src + syrinxOsc.aux : family == F_CS30 ? 0.7f * (src + cs30Osc.b) : src);
 				tapSource = src;
 				if (foldOn && !foldPost)  // (corr rythme, C13) FOLD PRE: between the source and the filter
 					src = foldRun(src, rateNow);
 				if (!post)
 					src = drive(src, driveAmount);
-				if (family == F_SYRINX || family == F_SID || family == F_OSCAR) {  // (lot 2412 moteurs) whole voices: their own filters
+				if (!filtList && (family == F_SYRINX || family == F_SID || family == F_OSCAR)) {  // (lot 2412 moteurs) whole voices: their own filters
 					const float cutoff = sourceCutoffHz(cutoffKnob, fe, s[S_ENVAMT], accent, s[S_KEYTRK], n.glided);
 					switch (family) {
 						case F_SYRINX: {
@@ -2582,7 +2856,7 @@ struct Body {
 					y *= a * accentGain(a, accent);
 					break;
 				}
-				if (family == F_MOTHER32 || family == F_SUB37 || family == F_MICROBRUTE || family == F_TRAVELER || family == F_CS30) {  // (lot 2412 basses) whole voices: their own filters
+				if (!filtList && (family == F_MOTHER32 || family == F_SUB37 || family == F_MICROBRUTE || family == F_TRAVELER || family == F_CS30)) {  // (lot 2412 basses) whole voices: their own filters
 					const float cutoff = sourceCutoffHz(cutoffKnob, fe, s[S_ENVAMT], accent, s[S_KEYTRK], n.glided);
 					y = family == F_MOTHER32 ? motherFilt.process(src, cutoff, reso, Ni(0), N(5))
 					    : family == F_SUB37  ? sub37Filt.process(src, cutoff, reso, Ni(1), N(0))
@@ -2603,7 +2877,7 @@ struct Body {
 					y *= a * accentGain(a, accent);
 					break;
 				}
-				if (family == F_XPANDER) {  // (lot 0312 rares) a whole voice: its own filter, its Mode
+				if (!filtList && family == F_XPANDER) {  // (lot 0312 rares) a whole voice: its own filter, its Mode
 					float cutoff = sourceCutoffHz(cutoffKnob, fe, s[S_ENVAMT], accent, s[S_KEYTRK], n.glided);
 					const bool mxOn = xpanderOsc.mx.live;  // (lot 0412 rares2) CUTOFF, RESO, LEVEL of the matrix
 					const float* xm = xpanderOsc.mx.voice.mod;
@@ -2622,63 +2896,15 @@ struct Body {
 						y *= clampf(1.f + xm[xpm::DS_LEVEL], 0.f, 2.f);
 					break;
 				}
-				// (v10) A new filter TYPE while it plays: the new cell starts in a
-				// second filter (filterB), the old one going on meanwhile (v8: 3.4
-				// to 7.9 V of corner on a round bass). (pass 2) It runs 30 ms unheard
-				// (from rest it was up to 1.5 V from where it settles, its start
-				// heard), then the two are crossfaded over 12 ms, no corner at
-				// either end. The first sample: at once, as before.
-				BodyFilter& fa = filtB ? filterB : filter;
-				BodyFilter& fb = filtB ? filter : filterB;
-				{
-					const int ft = clampi(static_cast<int>(std::lround(s[S_FILTER])), 0, FT_COUNT - 1);
-					if (!swPrimed) {
-						if (ft != fa.type)
-							fa.choose(ft);
-					}
-					else if (filtX <= 0.f && ft != (filtNew ? fb.type : fa.type)) {
-						filtNew = ft != fa.type;  // back to the one that plays before it was left: nothing
-						if (filtNew) {
-							fb.type = -1;  // choose() resets the cell even if fb had that type before
-							fb.choose(ft);
-							fb.trimType = -1;
-							filtWarm = 0.03f;
-						}
-					}
-				}
 				float cutoff = sourceCutoffHz(cutoffKnob, fe, s[S_ENVAMT], accent, s[S_KEYTRK], n.glided);
-				y = fa.process(src, cutoff, reso, takesFfm(fa.type) ? ffmOct : 0.f);
-				// (fix2) the family's whistle, as far as the cell whistles
-				float wg = whistleTrim(BodyFilter::whistle(fa.type, reso));
-				float trim = fa.trimGain * wg;
-				y *= wg;
-				float gtr = family == F_BASSGTR ? bassGtrFilterTrim(fa.type, reso, cutoffKnob) : 1.f;
-				if (filtNew && filtWarm > 0.f) {  // (v10 pass 2) not heard yet
-					fb.process(src, cutoff, reso, takesFfm(fb.type) ? ffmOct : 0.f);
-					filtWarm -= dt;
+				float level = 1.f;
+				if (family == F_XPANDER && xpanderOsc.mx.live) {  // (29/12) its matrix plays on the filter of the list too
+					const float* xm = xpanderOsc.mx.voice.mod;
+					cutoff = clampf(cutoff * std::exp2(3.f * xm[xpm::DS_CUTOFF]), 10.f, 22000.f);
+					reso = clampf(reso + xm[xpm::DS_RESO], 0.f, 1.f);
+					level = clampf(1.f + xm[xpm::DS_LEVEL], 0.f, 2.f);
 				}
-				else if (filtNew) {  // (v10) the crossfade to the new cell
-					float yb = fb.process(src, cutoff, reso, takesFfm(fb.type) ? ffmOct : 0.f);
-					float wb = whistleTrim(BodyFilter::whistle(fb.type, reso));
-					yb *= wb;
-					float x = smoothFade(filtX);
-					y += (yb - y) * x;
-					trim += (fb.trimGain * wb - trim) * x;
-					if (family == F_BASSGTR)
-						gtr += (bassGtrFilterTrim(fb.type, reso, cutoffKnob) - gtr) * x;
-					filtX += dt / 0.012f;
-					if (filtX >= 1.f) {
-						filtX = 0.f;
-						filtNew = false;
-						filtB = !filtB;
-					}
-				}
-				if (post)  // (2026-11-17) the filter's trim after the drive, as before it (BodyFilter::resoTrim)
-					y = drive(y / trim, driveAmount) * trim;
-				if (foldOn && foldPost)  // (corr rythme, C13) FOLD POST, at the filter's level as the drive
-					y = foldRun(y / trim, rateNow) * trim;
-				if (family == F_BASSGTR)  // (reana3) its filters evened out at their extremes
-					y *= gtr;
+				y = level * listFilter(src, s, cutoff, cutoffKnob, reso, post, foldOn, driveAmount);
 				float a = aenv.process(n.gate, retrig && !n.slide, s[S_ATTACK], n.gate ? s[S_ADECAY] : s[S_RELEASE], s[S_SUSTAIN], true)
 				        / modeld::kLoudnessContourPeak;
 				envShown = a;
@@ -2700,15 +2926,16 @@ struct Body {
 			reset();
 			y = 0.f;
 		}
-		if (phaseReset && !seamOn) {  // (relecture) on again (a lock): from what sounds now, not where it stood when it went off
+		const bool seam = phaseReset || strikesOver() || startsHigh();  // (lot 24)
+		if (seam && !seamOn) {  // (relecture) on again (a lock): from what sounds now, not where it stood when it went off
 			phaseSeam.reset();
 			phaseSeam.now = phaseSeam.before = out;
 			phaseSeam.last = std::fabs(out);
 			phaseSeam.peak = std::max(phaseSeam.last, 1.f);
 		}
-		seamOn = phaseReset;
-		if (phaseReset)
-			y = phaseSeam.process(y, retrig && !n.slide && startsPhase(), dt);
+		seamOn = seam;
+		if (seam)
+			y = phaseSeam.process(y, retrig && !n.slide && (startsPhase() || strikesOver()), dt, startsHigh(), phaseReset || strikesOver());
 		if (famWas != 0.f) {  // (an2212 moteurs) see choose(): from where it stood to the new one, 6 ms
 			y += famSeam * famSeam * (3.f - 2.f * famSeam) * (famWas - y);
 			famSeam -= dt / 0.006f;

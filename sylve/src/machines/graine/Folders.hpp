@@ -45,7 +45,10 @@ struct FolderLib {
 		std::string x = e;
 		for (char& c : x)
 			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-		return x == ".wav" || x == ".aif" || x == ".aiff" || x == ".aifc";
+		for (const char* k : {".wav", ".aif", ".aiff", ".aifc", ".mp3", ".flac", ".ogg", ".oga", ".m4a", ".aac"})  // (lot 20) all that CONFLUENCE reads
+			if (x == k)
+				return true;
+		return false;
 	}
 	/// Reads the tree under `dir` (any thread but the audio one). `stop` set:
 	/// it gives up (the module goes). False: no such folder.

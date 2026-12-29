@@ -4,37 +4,65 @@ Everything in this guide can be done with the mouse and the keyboard, with no co
 
 ## The window
 
-![The window of Sylve, CHANT shown](window.jpg)
+![The window of Sylve, RACINE shown](window.jpg)
 
 | Place | What it holds |
 | --- | --- |
-| Top | PLAY, tempo (drag it, turn the wheel over it, or TAP), CLICK, the session menu, ARRANGEMENT, SÈVE, LINKS, MACHINE / WHOLE RACK, ● REC, FEEDBACK, the sound card, the CPU |
+| Top | PLAY, PANIC (silences the held notes, the echoes and the reverbs), tempo (drag it, turn the wheel over it, or TAP), CLICK, the key of every machine, the session menu, FIND (look for a sound), ARRANGEMENT, SÈVE, LINKS, MACHINE / WHOLE RACK, ● REC, FEEDBACK, the sound card, the CPU |
 | Left | One card per machine: click = show it; M = mute, S = solo; the dot = record this machine apart; right click = everything else. At the bottom, **+ Add a machine** |
-| Middle | The panel of the machine shown, with its GEN, MUTATE and UNDO. Above it, **ALL SCENES** alone: lit, a sound setting you turn changes in every filled scene |
-| Bottom | MIXER, NOTES, SOUNDS, XL AND MACROS, MIDI, RECORDING, SETTINGS, KEYBOARD |
-| Last line | What Sylve has just done, or why it did not |
+| Middle | The page of the machine shown: its scenes, its steps, its knobs. Its first line has the scenes, GEN, MUTATE, UNDO, LINKS and, at the right, its sounds. The second has the key, the views and the length. Above them, on most machines, **ALL SCENES** alone: lit, a sound setting you turn changes in every filled scene |
+| Bottom | MIXER, NOTES, SOUNDS, XL AND MACROS, MIDI, RECORDING, SETTINGS, KEYBOARD. **HIDE**, at the right, folds this bar to its tabs, and SHOW opens it again; its top edge is dragged too, higher or lower |
+| Last line | What is under the mouse, and what Sylve has just done, or why it did not |
 
-No sound? SETTINGS, first line: choose the sound card. Nothing has to be wired. Rest the mouse on a button: it says what it does. The session menu holds five short hints, **Show me around**.
+No sound? SETTINGS, first line: choose the sound card. Nothing has to be wired. Rest the mouse on anything: the last line of the window says what it does. The session menu holds five short hints, **Show me around**.
 
-## The help of each machine
+## A page a machine
 
-Press H, or right-click the machine's name in the list, to the left. It says what the machine is for, how to begin, and gives examples: **Try it** plays one at once, in an empty scene, and **Put back what I had** takes it away. Rest the mouse on a word in bold: the button it speaks of lights up; click the word and its tab opens.
+Every machine has the same page, in three parts.
+
+![The page of RACINE: the scenes, the steps, then the tabs, the blocks and the eight big knobs](panel.jpg)
+
+- **The steps**, at the top, over the whole width.
+- **The tabs and their pages**, in a column on the left: SOURCE (what makes the sound), FILTER, AMP (its shape in time), FX, MOD (what moves by itself), SEQ (the notes), SETUP (the rest: outputs, files, options). A click on a tab opens its pages beside it.
+- **The blocks** of the page, in the middle: knobs, lists, and a drawing you can drag (the envelope, the filter, the LFO, the wave).
+- **The eight big knobs**, always there whatever the page: the ones worth playing. The arrow of one puts another setting in its place.
+
+The drive is in the tab AMP: page DRIVE + FOLD on RACINE, DRIVE + DIRT on SPORE. On FORÊT, the first button of the page ENVELOPE + DRIVE, **ENVELOPE ON**, turns the envelope of the track on or off.
+
+**WHOLE RACK** (F4) shows every machine at once; a click on one opens it in large.
+
+A file dropped on the page of a machine goes to that machine.
+
+A right click on a machine, in the list on the left, has **The old panels in place of the pages**: it brings back the panels of before.
+
+## The help
+
+Press H and ask in your own words: "how do I tie two notes". Each answer goes step by step, on the machine you have open, and lights the place to click. Examples you can play come with it: **Try it** plays one at once, in an empty scene, and **Put back what I had** takes it away.
 
 ## The steps
 
-The grids of FORÊT, RACINE, SPORE, CANOPÉE, CHANT and ROSÉE answer to the same gestures.
+The same gestures on every machine that has steps.
 
 | Gesture on a step | Effect |
 | --- | --- |
-| Click | Writes a note; again = erases it |
-| Shift + click | A soft note; again = back to normal |
-| Alt + click | This step becomes the last one: the length of the loop |
-| Wheel | FORÊT: louder, softer. The others: one note of the scale up or down (Shift + wheel: an octave) |
-| Right click | Everything about this step: velocity, accent, probability, repeats, timing, settings of its own |
+| Click | Writes the last note you played, or the last chord on CANOPÉE; again = erases it |
+| Drag up or down | Changes what is chosen on the left of the steps: NOTE, VELOCITY, CHANCE and so on |
+| Drag sideways | FORÊT: several hits. CANOPÉE: the chord lasts longer |
+| Wheel | The note, one of the scale up or down (Shift: an octave). On FORÊT, how hard it hits |
+| Alt + click | The pattern ends there |
+| Right click | What belongs to this step only |
 
-**A knob for one step only.** Right click on the step, **Settings of this step only**, then turn the knobs: only this step changes. A coloured band over the knobs says which step it is; click it when you are done. Right click on a knob meanwhile = as the other steps again.
+**The note a click writes.** Play it first: on the small keyboard under the steps, on the letters of the computer, or on a MIDI keyboard. **WRITE** goes further: each note you play is written, one after the other.
 
-You cannot play out of key by accident: the wheel only stops on the notes of the scale.
+**The length** is in the bar of the steps: minus, the number, plus. Click the number for a list, up to 128 steps. A long pattern has a scroll bar under it. On FORÊT each track has its own length, and a button gives the same one to all eight.
+
+**One step only.** Right click on a step: its window opens. Turn any knob, on any page: it changes for this step alone, and the window shows it. Its repeats and its insert are there too. Click a knob shown there to take it off; CLEAR takes them all off. To go from step to step without the window, open SEQ, page **THIS STEP**.
+
+**TIE and SLIDE** (RACINE, SPORE): click the button on the left, then the step. **PATTERN**, at the top: copy, paste, double, clear.
+
+You cannot play out of key by accident: the wheel only stops on the notes of the scale. The key is at the top; every machine follows it.
+
+**More than one way to see them.** The buttons above the steps change the view: one square a step, the notes at their pitch, two sequences one over the other, or the eight tracks of FORÊT.
 
 ## The notes, big
 
@@ -54,31 +82,28 @@ The **NOTES** tab, at the bottom, shows the steps of the machine in large: the e
 
 ## The knobs
 
-![The panel of RACINE: the steps, the scenes, then the tabs and their knobs](panel.jpg)
-
 | Gesture | Effect |
 | --- | --- |
 | Drag up or down | Turns the knob (Shift = fine) |
-| Wheel | Turns it by small steps |
+| Wheel | Turns it by small steps (Shift = smaller still) |
 | Double click | Back to its starting value |
-| Click on a list | Its menu |
-| Right click | Type a value, put it on LIVE, have it moved by something else |
+| Click on the number | Type a value: Enter takes it, Escape leaves it |
+| Right click | What moves it: an LFO, the pressure, the kick, SÈVE, another machine |
 | Drag a drawing | The envelope, the filter curve and the LFO are set by their points |
 
-**The tabs** go from left to right as the sound does: SOURCE (what makes it), FILTER, AMP (its shape in time), FX, MOD (what moves by itself), SEQ (the notes), MACHINE (the rest). A tab has more settings than you see: click it again, or use the arrows of the bar above. The wheel over an empty place between the knobs does it too. **LIVE** gathers the eight settings worth playing.
+A ring around a knob says that something moves it, and by how much.
 
 ## The scenes
 
-A1 to A8 are eight versions of the same machine.
+A1 to A8 are eight versions of the same machine; B, C and D hold eight more each.
 
 | Gesture on a scene | Effect |
 | --- | --- |
 | Click | It starts on the next bar |
-| Shift + click | It starts at once |
-| Hold an empty scene | Copies what is playing into it |
-| Right click | Go, store, copy, clear |
+| Right click, or **SCENE** at the left of them | Go now, store what plays, copy, paste, clear, chain it to another one |
+| The letter | The next eight: A to D, thirty-two in all |
 
-The scene you leave keeps your changes. So, to try something without losing what you have: hold an empty scene, click it, then change things there.
+The scene you leave keeps your changes. So, to try something without losing what you have: SCENE, Copy; click an empty scene; SCENE, Paste; then change things there.
 
 ## The buttons you will meet everywhere
 
@@ -86,11 +111,11 @@ The scene you leave keeps your changes. So, to try something without losing what
 | --- | --- |
 | GEN | Writes something new. Click again if you do not like it |
 | MUTATE | A variation of what is playing |
-| ANCHOR | Back to how it was before the variations (FORÊT and CANOPÉE: in the SEQ tab) |
-| x2 | The same pattern, twice as long, ready to be changed in its second half |
+| The arrow beside MUTATE | **Back to the anchor**: how it was before the variations. On a machine without it, UNDO takes them back one by one |
+| PATTERN | Copy, paste, clear it, or double it: twice as long, ready to be changed in its second half |
 | UNDO, REDO | Sixteen steps back, machine by machine |
 
-While the music plays, GEN waits for the next bar. It never writes the same thing twice: what you like, keep it in a scene. The style it writes in is chosen in the **SEQ** tab on most machines; each chapter says where. FORÊT, RACINE and CANOPÉE keep the sound they have and write new notes only: **Target** on ALL, on the same page, changes the sound too.
+While the music plays, GEN waits for the next bar. It never writes the same thing twice: what you like, keep it in a scene. The style it writes in is one click away: the small arrow beside GEN. FORÊT, RACINE and CANOPÉE keep the sound they have and write new notes only: **Target** on ALL, on the same page, changes the sound too.
 
 ## The keys
 
@@ -103,11 +128,30 @@ While the music plays, GEN waits for the next bar. It never writes the same thin
 | G | Freeze the machine shown: it plays in a loop and costs almost nothing. Again = give it back |
 | H | The help of the machine shown |
 | L, S, A | LINKS, SÈVE, ARRANGEMENT |
-| F4 | All the machines side by side |
+| F4 | All the machines at once; click one to open it |
+| P | PANIC: silences the held notes, the echoes and the reverbs |
+| Ctrl + F | FIND: look for a sound |
 | Ctrl + S, O, N | Save, open, new session |
 | Ctrl + Z, Ctrl + Y | Undo, redo |
 | Ctrl + wheel | Zoom |
 | F11 | Full screen |
+
+## The mixer
+
+The **MIXER** tab, at the bottom: a fader, a pan, a mute and a solo a machine, and MASTER. **To move a channel**, drag the handle with its number, over the strip, to another place: the two channels exchange all they have. Ctrl + Z takes it back. In each fader: the average level (bright), the peak, and a line that holds the highest one a second and a half, all measured after the fader. An orange line beside a fader shows how much its compressor and its duck are taking away, 24 dB from top to bottom.
+
+**Click the name of a machine that is already chosen**, or the narrow button with an arrow at the right: all of its channel opens beside the faders. The same again closes it.
+
+| Column | What is there |
+| --- | --- |
+| The first | HIGH, MID, LOW (left = down to nothing, right = up to +12 dB; **K** kills the band), FILTER (left = low-pass, right = high-pass), DRIVE, COMP and its ratio, GATE, WIDTH |
+| DUCK | DEPTH in dB; UNDER: what it dips under; SHAPE, ATTACK, HOLD, RELEASE; BAND: which part dips (FULL, LOW, SUB, MID); TAKES: what is taken now |
+| SENDS | The four sends, and what every duck of the rack listens to: KEY, LENGTH |
+| INSERT | The effect of the channel, its MIX and its settings |
+
+Double-click = the value of the start, Shift = fine, the wheel turns too, Ctrl + Z takes back a whole gesture (but not the choice of an effect in INSERT). **Several machines on one channel.** SETUP, page **OUTPUT**, chooses the channel of a machine; up to four can share one. They have one fader, one EQ and one insert. Let one play in a scene and the other in the next, or both at once: the Launch Control XL turns the one that is in front.
+
+**A right click on a machine** has "Every duck listens to it": from then on they all dip under it instead of the kick of FORÊT.
 
 ## Playing notes by hand
 
@@ -119,7 +163,7 @@ The **MIDI** tab, at the bottom. Plug the controller in, click **LEARN**, turn a
 
 | What it can take | Where to turn it while LEARN is lit |
 | --- | --- |
-| Any setting of a machine | Its panel, or the Push |
+| Any setting of a machine | Its page, or the Push |
 | Level, pan, mute, solo, sends, returns, master | The MIXER tab |
 | A macro, the tempo | XL AND MACROS, the tempo at the top |
 | Play, record, the next or the previous scene of the rack | The four buttons of the MIDI tab, then a button of the controller |
@@ -132,16 +176,16 @@ The **MIDI** tab, at the bottom. Plug the controller in, click **LEARN**, turn a
 
 ## The song to a file
 
-**Export**, in the ARRANGEMENT (A) or in the session menu, writes a WAV faster than it plays: all of the song with its tail, the zone you chose, or a **loop** cut to the bar, to the sample. The master alone, or a file for each machine too (taken before the mixer, as with REC). What you played can be written the same way, without putting it into the song. The files go where REC puts them, in the format of the RECORDING tab. There is no sound meanwhile and the window waits: leave the Push alone. Esc cancels and leaves no file. With Ableton Link or a MIDI clock, switch it off first.
+**Export**, in the ARRANGEMENT (A), or **Write the song to a WAV…** in the session menu, writes a WAV faster than it plays: all of the song with its tail, the zone you chose, or a **loop** cut to the bar, to the sample. The master alone, or a file for each machine too (taken before the mixer, as with REC). What you played can be written the same way, without putting it into the song. The files go where REC puts them, in the format of the RECORDING tab. There is no sound meanwhile and the window waits: leave the Push alone. Esc cancels and leaves no file. With Ableton Link or a MIDI clock, switch it off first.
 
 ## What only the Push does
 
-Playing each note with its own force and pressure, holding an effect of ORAGE for the time of a beat, the eight encoders at once. The panel of **PUSH CORE** shows a Push you can click: use it when a chapter speaks of a gesture you do not find on the panel of the machine.
+Playing each note with its own force and pressure, holding an effect of ORAGE for the time of a beat, the eight encoders at once. With the old panels, the one of **PUSH CORE** shows a Push you can click: use it when a chapter speaks of a gesture you do not find on the page of the machine.
 
 ## Pitfalls
 
 - A new session is empty: PLAY gives silence until a machine has a sound **and** notes.
-- CHANT has no sound of its own: it plays CANOPÉE. If CANOPÉE is empty, you hear nothing.
+- CHANT has no sound of its own: it plays CANOPÉE to start with. **It plays**, on its first line, chooses other machines, twelve at most. If the machine it plays is empty, you hear nothing.
 - A scene you clicked is waiting for the bar: with the clock stopped, press Space.
 - In a menu, a line with an arrow opens another menu: click it, and it stays open.
 - FORÊT has one voice per track: choose the sound of a track before writing its steps.

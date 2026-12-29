@@ -1,0 +1,92 @@
+# M and S on the page, beside the name of each layer, track, slot, sound, voice (the places are those of a window of 1280 x 720:
+# the same words are said by the eight M or the eight S of a page).
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+lecture 0
+
+dire Brume : la couche 2 muette, seule ; un Undo chacun
+ajouter Brume
+haut Brume
+choisir Brume
+attendre 500
+photo a
+clic "Mute layer 2"
+attendre 200
+attendu change a
+attendu ecran MUTED
+Undo
+attendre 200
+attendu egal a
+clic 504 198
+attendre 200
+attendu change a
+capture brume_seule.png
+Undo
+attendre 200
+attendu egal a
+
+dire les autres : les touches sont la
+choisir Canopee
+attendre 300
+clic "SOURCE tab"
+attendre 200
+clic "TWO SOUNDS"
+attendre 200
+attendu vu Mute This Sound
+attendu vu This Sound Alone
+ajouter Recolte
+haut Recolte
+choisir Recolte
+attendre 500
+photo r
+clic 1155 190
+attendre 200
+attendu change r
+Undo
+attendre 200
+attendu egal r
+ajouter Graine
+haut Graine
+choisir Graine
+attendre 500
+# the level of the GEN is measured as it plays: the photo waits for its end
+gen Graine 0 1
+attendre 6000
+photo g
+clic 395 170
+attendre 200
+attendu change g
+Undo
+attendre 200
+attendu pareil Graine g sauf /data/genLevel
+clic 409 190
+attendre 200
+attendu change g
+Undo
+attendre 200
+attendu pareil Graine g sauf /data/genLevel
+dire son emplacement 8, vide : ouvert, il a aussi son MUTE
+clic 345 293
+attendre 200
+attendu vu Mute slot 8, or bring it back
+ajouter Rosee
+choisir Rosee
+attendre 500
+attendu vu Mute voice 8
+attendu vu Hear voice 8 alone
+ajouter Liane
+haut Liane
+choisir Liane
+attendre 500
+clic 457 317
+attendre 200
+photo l
+clic 740 153
+attendre 200
+attendu change l
+Undo
+attendre 200
+attendu egal l

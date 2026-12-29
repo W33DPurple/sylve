@@ -24,6 +24,7 @@ struct Speaker {
 	// what the caller sets; the names of voix::Talker
 	float pitchHz = 110.f, rate = 1.f, shift = 1.f, buzz = 0.5f, whisper = 0.f;
 	bool frozen = false, sing = false;
+	bool whole = false;  // (lot 21) as Lpc.hpp: held on the vowel of the syllable, its end said when `sing` goes
 	float mouth = 1.f, throat = 1.f, bend = 0.f;
 	int bits = 4;
 	voix::Talker book;  // its segments only: it is never run
@@ -33,6 +34,8 @@ struct Speaker {
 	float pos = 0.f, clock = 0.f, ph = 0.f, y1 = 0.f, y2 = 0.f, lp = 0.f, kLp = 0.5f, nPh = 0.f, hiss = 1.f, mul = 1.f;
 	float f[3] = {500.f, 1500.f, 2500.f}, t[3] = {}, av = 0.f, ah = 0.f, af = 0.f, ff = 4000.f;
 	bool skip = false;
+	float ring = 1.f;
+	static constexpr float kRing = 1.f - 160.f / kLoop;  // 160 a second
 	DcBlock dc;
 	Rng rng;
 	void setSampleRate(float s) {
@@ -55,6 +58,22 @@ struct Speaker {
 	void say(int n) {
 		book.rate = 1.f;
 		book.say(n);
+		begin(n);
+	}
+	/// (lot 21) Any unit.
+	void say(const voix::Unit& u) {
+		book.rate = 1.f;
+		book.say(u);
+		begin(voix::kUnitMax);
+	}
+	void again() {
+		book.rate = 1.f;
+		book.again();
+		begin(saidNow);
+	}
+	int saidNow = 0;
+	void begin(int n) {
+		saidNow = n;
 		at = 0;
 		pos = 0.f;
 		talking = book.segCount > 0;
@@ -62,6 +81,8 @@ struct Speaker {
 		for (int i = 0; i < book.segCount; i++)
 			if (book.seg[i].av > 0.9f)
 				hold = i;
+		if (whole)
+			hold = book.sungAt;
 		rng.s = 0x9E3779B9u ^ static_cast<uint32_t>(n * 7919 + 1);
 		mul = 1.f;
 	}
@@ -95,7 +116,7 @@ struct Speaker {
 		advance();
 		const voix::Segment& s = book.seg[at];
 		const bool on = talking;
-		const float w = clampf(whisper, 0.f, 1.f), kF = 1.f / (0.02f * kLoop), kA = s.glideFast ? 0.1f : 0.018f;
+		const float w = clampf(whisper, 0.f, 1.f), kF = std::min(1.f, 1000.f / (s.tau * kLoop)), kA = s.glideFast ? 0.1f : 0.018f;
 		for (int i = 0; i < 3; i++)
 			f[i] += kF * (s.f[i] - f[i]);
 		ff += 0.02f * (s.ff - ff);
@@ -112,19 +133,22 @@ struct Speaker {
 			ph -= 1.f;
 			for (float& x : t)
 				x = 0.f;
+			ring = 1.f;
 		}
 		const float since = ph / inc * (1.f / kLoop) * shift * mul;  // seconds since the turn began, the formants' own
 		const float p1 = since * f[0] * mouth, p2 = since * f[1] * throat, p3 = since * f[2] * throat;
 		auto four = [](float x) { return std::round(clampf(x, 0.f, 1.f) * 15.f) * (1.f / 15.f); };
 		// the vowels of a small F1 are louder in it, those of a large one spread
 		const float a1 = four(av), a2 = four(av * clampf(1.25f - f[1] * 0.0002f, 0.4f, 0.95f)), a3 = four(av * (0.18f + 0.35f * buzz));
-		float y = a1 * sin1(p1) + a2 * sin1(p2) + a3 * (wrap01(p3) < 0.5f ? 1.f : -1.f);
+		// (lot 21) The high ones die out within the turn, as a mouth's do: started again at full, they hid the consonants.
+		ring *= kRing;
+		float y = a1 * std::sqrt(ring) * sin1(p1) + ring * (a2 * sin1(p2) + a3 * (wrap01(p3) < 0.5f ? 1.f : -1.f));
 		nPh += std::min(1.f, (af > ah ? ff * 2.2f : 5200.f) / kLoop);
 		if (nPh >= 1.f) {
 			nPh -= 1.f;
 			hiss = rng.next() & 0x10000u ? 1.f : -1.f;
 		}
-		y += hiss * (0.8f * four(af) + (0.6f + 0.7f * w) * four(ah));
+		y += hiss * (0.5f * four(af) + (0.6f + 0.7f * w) * four(ah));
 		if (bits <= 1)  // one bit: up, down, or nothing
 			return y > 0.08f ? 0.5f : y < -0.08f ? -0.5f : 0.f;
 		const float q = static_cast<float>((1 << (bits < 1 ? 1 : bits)) - 1) * 0.5f;
@@ -141,7 +165,7 @@ struct Speaker {
 		lp += kLp * (mixf(y2, y1, std::min(1.f, 2.f * clock)) - lp);
 		if (std::fabs(lp) < 1e-9f)
 			lp = 0.f;
-		return 1.1f * dc.process(lp);
+		return 1.65f * dc.process(lp);
 	}
 };
 

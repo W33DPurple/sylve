@@ -1,0 +1,49 @@
+# On the page of FORET a drag up or down on a hit = what the list above the steps says: VELOCITY first, then CHANCE; one Undo a
+# drag. (Alt + click there is the last step of the track.) The two lines `diff` name the word that moved: not the same one.
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+lecture 0
+haut Foret
+choisir Foret
+attendre 300
+clic "#step 1"
+attendre 200
+photo pas
+glisser "#step 1" 0 40
+attendre 200
+attendu change pas
+diff pas 2
+capture velocite.png
+Undo
+attendre 200
+attendu egal pas
+clic "What dragging a hit up or down changes"
+attendre 200
+clic 507 169
+attendre 200
+attendu egal pas
+glisser "#step 1" 0 40
+attendre 200
+attendu change pas
+diff pas 2
+capture probabilite.png
+Undo
+attendre 200
+attendu egal pas
+dire un clic simple reste un clic
+clic "#step 1"
+attendre 200
+attendu change pas
+Undo
+attendre 200
+attendu egal pas
+dire Alt + clic : le dernier pas de la piste, un Undo
+clic "#step 9" alt
+attendre 200
+attendu change pas
+Undo
+attendre 200
+attendu egal pas

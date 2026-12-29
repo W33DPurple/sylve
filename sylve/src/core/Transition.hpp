@@ -204,10 +204,10 @@ struct Receiver {
 		}
 	}
 
-	/// (2026-11-05, live) At every sample: the rack FILL, when it changed.
+	/// (2026-11-05, live) At every sample: the rack FILL, when it changed; `own` = the machine's alone (app).
 	template <typename F>
-	void onFill(const Link& link, F&& call) {
-		bool f = link.fill.load(std::memory_order_relaxed) || link.songFill.load(std::memory_order_relaxed);  // (lot 1212 jointures)
+	void onFill(const Link& link, F&& call, bool own = false) {
+		bool f = own || link.fill.load(std::memory_order_relaxed) || link.songFill.load(std::memory_order_relaxed);  // (lot 1212 jointures)
 		if (f != fill) {
 			fill = f;
 			call(f);

@@ -19,8 +19,17 @@
 #include "../core/ScenePages.hpp"
 #include "Editor.hpp"
 #include "Facade.hpp"
+#include "FindSound.hpp"
+#include "InsertMenu.hpp"
 #include "Look.hpp"
+#include "PatternButton.hpp"
+#include "../core/Bars.hpp"
+#include "StepCopy.hpp"
+#include "StepDrag.hpp"
 #include "../core/cernes/EpineGeom.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppSpot.hpp"
+#endif
 
 #include <osdialog.h>
 
@@ -85,6 +94,8 @@ struct EpineDisplay : widget::TransparentWidget {
 	facade::FbCache cache{0.f};
 	Epine* module = nullptr;
 	const EpineGraph* graph = nullptr;  // (lot 16) over the eight knobs, unless KNOBS is chosen
+	facade::StepDrag drag;  // (souris) a step of the lane, its velocity or its probability
+	facade::StepCopy copy;  // (28/12) Ctrl + drag a step of the lane onto another
 	void step() override {
 		core::PaintSig g;
 		if (module) {
@@ -94,6 +105,8 @@ struct EpineDisplay : widget::TransparentWidget {
 			g.add(s.paintSig());
 		}
 		g.addInt(session::shownPage());
+		g.addInt(drag.sign());
+		g.addInt(copy.sign()), g.addInt(core::meter::ticksPerBar());
 		g.addBool(graph && graph->knobs);
 		g.addInt(module ? module->genPanelPage : 0);
 		cache.step(this, g.h);
@@ -188,15 +201,25 @@ struct EpineDisplay : widget::TransparentWidget {
 				int c = s.cell[r][st];
 				if (c > 0) {
 					int pf = s.fam[padOf(r, c - 1)];
-					disc(vg, cx, ly, 4.5f, st == s.seqStep ? ink() : (pf < 0 ? dim() : famInk(pf)));
+					// Its velocity is its size; one that does not play every time is paler, with its number.
+					const float vel = module ? s.laneVel[i] / 127.f : 0.8f;
+					const int prob = module ? s.laneProb[i] : 100;
+					disc(vg, cx, ly, 2.4f + 4.2f * vel, alpha(st == s.seqStep ? ink() : (pf < 0 ? dim() : famInk(pf)), facade::probFade(prob)));
+					facade::probMark(vg, cx + facade::kProbMarkW / 2.f, ly, prob);
 				}
 				else
 					ring(vg, cx, ly, 3.5f, st == s.seqStep ? ink() : (st % 4 == 0 ? dim() : faint()), 1.f);
 			}
+			if (const int i = drag.step - s.seqWin; drag.on(drag.step, r) && i >= 0 && i < kSteps)
+				facade::stepBubble(vg, drag, Vec(x + (i + 0.5f) * cw, ly), EG::kPadsX + EG::kPadsW, ink(), eResin());
+			copy.draw(vg, eResin(), [&](int st, math::Rect& r) {
+				r = math::Rect(Vec(x + (st - s.seqWin) * cw, ly - 9.f), Vec(cw, 18.f));
+				return st >= s.seqWin && st < s.seqWin + kSteps;
+			});
 		}
-		char lenTxt[32] = "";  // (lot2012 epine64) a sequence not of 16 steps: its length, the steps the lane shows
+		char lenTxt[72] = "";  // (lot2012 epine64) a sequence not of 16 steps: its length, the steps the lane shows
 		if (s.seqLen != kSteps)
-			std::snprintf(lenTxt, sizeof(lenTxt), "  \xC2\xB7  LEN %d (%d-%d)", s.seqLen, s.seqWin + 1, s.seqLen < s.seqWin + kSteps ? s.seqLen : s.seqWin + kSteps);
+			std::snprintf(lenTxt, sizeof(lenTxt), "  \xC2\xB7  LEN %d = %s (%d-%d)", s.seqLen, core::barsWord(s.seqLen).t, s.seqWin + 1, s.seqLen < s.seqWin + kSteps ? s.seqLen : s.seqWin + kSteps);
 		std::snprintf(b, sizeof(b), "ENERGY %d%%%s%s%s%s%s", static_cast<int>(std::lround(s.energy * 100.f)), s.autoStore ? "  \xC2\xB7  AUTO STORE" : "",
 		              s.rec ? "  \xC2\xB7  REC" : "", s.mod ? "  \xC2\xB7  MOD" : "", s.seqView ? "  \xC2\xB7  SEQ" : "", lenTxt);
 		textCut(vg, x, y0 + EG::kPadsH - 12.f, b, kFontSection, dim(), EG::kInfoW, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
@@ -238,7 +261,29 @@ struct EpineDisplay : widget::TransparentWidget {
 /// A place of the panel that answers a click.
 struct EpineHit : widget::OpaqueWidget {
 	std::function<void()> click;
+	std::function<bool(int)> press;  // (souris) a step of the lane: the mods; true = it is dragged (`drag`)
+	std::function<void()> dragged;
+	facade::StepDrag* drag = nullptr;
+	facade::StepCopyHit copy;
+	void onDragMove(const event::DragMove& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			copy.move(this, e);
+		if (drag && e.button == GLFW_MOUSE_BUTTON_LEFT && drag->move(e.mouseDelta.y))
+			dragged();
+		OpaqueWidget::onDragMove(e);
+	}
+	void onDragEnd(const event::DragEnd& e) override {
+		if (drag && e.button == GLFW_MOUSE_BUTTON_LEFT && drag->release())
+			click();
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && copy.release())
+			click();
+		OpaqueWidget::onDragEnd(e);
+	}
 	void onButton(const event::Button& e) override {
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && (copy.press(this, e) || (press && press(e.mods & RACK_MOD_MASK)))) {
+			e.consume(this);
+			return;
+		}
 		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && click) {
 			click();
 			e.consume(this);
@@ -266,6 +311,12 @@ inline facade::EditorConfig epineEditor(Epine* module) {
 	facade::EditorConfig c;
 	pushepine::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
+	c.ins = s ? &s->ins : nullptr;  // (29/12) the insert of the whole machine: FX > INSERT, INSERT 2
+	c.insLocks = [](int, int) { return 1 | 4; };  // a step: SLOT A, its switches too
 	c.mods = &pushepine::modTable();
 	c.mod = s ? &s->mod : nullptr;  // (corr3) what plays on a cell, and its menu
 	c.modulated = [s](int ref, float& v) {  // a knob of the pad chosen: that pad's own target
@@ -291,6 +342,13 @@ inline facade::EditorConfig epineEditor(Epine* module) {
 			return pushepine::editorBuild(t);
 		const pushepine::Surface::Shown& f = s->front();
 		pushepine::editorBuild(t, f.sel, f.fam[f.sel], f.fx, f.life.line);
+#ifdef PUSHRACK_APP  // the depths of the three lines, one at a time on the panel: all of them for the page of the window
+		auto o = std::make_unique<core::EditorTable>();
+		for (int d = 0; d < epine::DR_COUNT; d++) {
+			pushepine::editorBuild(*o, f.sel, f.fam[f.sel], f.fx, d);
+			t.also(*o);
+		}
+#endif
 	};
 	c.key = [s]() -> uint32_t {  // (corr3) the pad chosen, its family: the names and the targets of its knobs
 		if (!s)
@@ -334,6 +392,8 @@ inline facade::EditorConfig epineEditor(Epine* module) {
 			pushepine::burstValueText(id - pushepine::kEditBurst, n, out, size);
 		else if (id == pushepine::kEditSmpLen)
 			std::snprintf(out, size, "%.2fs", static_cast<double>(v));
+		else if (id >= pushepine::kEditShape && id <= pushepine::kEditLast)  // (29/12)
+			core::shape::text(id - pushepine::kEditShape, v, out, size);
 		else if (id == pushepine::kEditFEnv)
 			std::snprintf(out, size, "%+d%%", static_cast<int>(std::lround(v * 100.f)));
 		else if (id == pushepine::kEditSmpSrc)
@@ -368,16 +428,20 @@ const facade::Help kEpineHelp = {
 		"the space grows).",
 		"Clip = the sequence: a row of pads is the lane of that row of sounds, eight steps (Left / Right: 1-8 / 9-16). Tap an empty "
 		"step = the pad of that row last played; tap a full step = cleared; a step held + encoder 1 = which pad, encoder 2 = how hard. "
+		"On the panel, " RACK_MOD_CTRL_NAME " + drag a step of the lane = copied where it is let go. "
 		"SEQ: SEQ on/off, QUANT (a tap lands on the next 1/16, 1/8, beat or bar while Core runs), REC (the taps are written), MUTES.",
 		"New = MUTATE (a pad held: only that pad); a pad held + Shift + New = DICE it; New held + a pad of row 1 = GEN in a style "
 		"(PSY FOREST DARKPSY PSYCHILL DUB TEKNO FULL-ON GOA; Right = HI-TECH AMBIENT DOWNTMPO INDUS); Shift + New = GEN again; "
 		"Delete + New = back. MACHINE: STYLE, TARGET (SOUNDS, SEQ, ALL), MUTATE amount.",
 		"FX 1/3 SPACE: the machine's reverb and echo on the tempo (each pad sends its SPACE), Space = ORIG, ROOM, PLATE, HALL, CAVE or BLOOM; FX 2/3: Core's "
-		"buses; FX 3/3: an effect of the pad's own (DISPERSE COMB FLANGE PHASER SHIFT RING FOLD STUTTER ECHO ROOM VOWEL). MOD 4/5 and 5/5: two movers a pad. "
+		"buses; FX 3/3: an effect of the pad's own (DISPERSE COMB FLANGE PHASER SHIFT RING FOLD STUTTER ECHO ROOM VOWEL) on encoders 1-4, the insert "
+		"of the whole machine on 5-8: the effect (Shift: by family), MIX, PRE (the pads, their room and echo left as they are) or POST (all of it) "
+		"(Shift: slot B, a second effect after the first), its first setting; every setting on the panel, FX > INSERT. MOD 4/5 and 5/5: two movers a pad. "
 		"SEQ 2/3 GEN: LIFE = how many pads get lines, movers and effects; SERIES = the sounds of a row are one sound's answers (ROWS), or the whole kit is of one matter (KIT). + GLOBAL: eight "
 		"offsets on every pad at once (what MOD routes and LIVE move best).",
 		"Scene buttons: the 32 patterns (A1-D8), each with its 64 sounds, its sequence and its controls. Tap: on the next bar; Shift + "
 		"tap: now; hold: store; Delete + tap: clear; Duplicate + tap: copy; hold one + tap another: chain. AUTO STORE (SEQ).",
+		core::kInsertHelp,
 		facade::kEditorHelp,
 		facade::kInitHelp,
 		facade::kLiveHelp,
@@ -385,7 +449,113 @@ const facade::Help kEpineHelp = {
 	false,
 };
 
+#ifdef PUSHRACK_APP
+struct EpineWidget : ModuleWidget, appcore::Does {
+	bool padKept_ = false;  // Paste has one
+	int pageGesture_ = 0;   // of a line drawn on its page: a drag, an entry of Undo
+	/// What its page (res/pages/epine.js) draws that is no setting. Of the pad chosen, "sel": "dr", its three lines, the points
+	/// [x 0..255, y, bend -100..100]; "mv", the eight steps of its two movers; "w", what it last sounded like: the seconds of the
+	/// picture, those of its LENGTH, the top and the foot of each column. "pen": the pad of each row that a click writes; "lit":
+	/// the 64 pads, 1 just struck; "sh": sixteen columns each. A column is a letter, 35 + 0..56.
+	std::string pageState() const {
+		const pushepine::Surface::Shown& s = m->surface_->front();
+		std::string o = string::f("{\"sel\":%d,\"pen\":[", s.sel);
+		for (int r = 0; r < epine::kRows; r++)
+			o += string::f(r ? ",%d" : "%d", s.pen[r]);
+		o += "],\"dr\":[";
+		for (int l = 0; l < epine::DR_COUNT; l++) {
+			const epine::Drawn& d = s.draw[l];
+			o += l ? ",[" : "[";
+			for (int i = 0; i < std::min<int>(d.n, epine::kDrawPts); i++)
+				o += string::f(i ? ",[%d,%d,%d]" : "[%d,%d,%d]", d.x[i], d.y[i], d.bend[i]);
+			o += "]";
+		}
+		o += "],\"mv\":[";
+		for (int i = 0; i < epine::kMovers; i++)
+			for (int k = 0; k < epine::kMoveSteps; k++)
+				o += string::f(k ? ",%d" : i ? "],[%d" : "[%d", s.move[i].step[k]);
+		const epine::Trace& t = s.trace;
+		const int n = std::min<int>(t.n, epine::kTraceCols);
+		int top = 8;
+		for (int i = 0; i < n; i++)
+			top = std::max(top, std::max<int>(t.hi[i], -t.lo[i]));
+		o += string::f("]],\"w\":[%.4f,%.4f,\"", t.seconds(), t.body);
+		for (int i = 0; i < n; i++)
+			o += static_cast<char>(35 + 56 * std::max<int>(t.hi[i], 0) / top);
+		o += "\",\"";
+		for (int i = 0; i < n; i++)
+			o += static_cast<char>(35 + 56 * std::max<int>(-t.lo[i], 0) / top);
+		o += "\"],\"lit\":\"";
+		for (int p = 0; p < epine::kPads; p++)
+			o += s.lit[p] == 2 ? '1' : '0';
+		o += "\",\"sh\":\"";
+		for (int p = 0; p < epine::kPads; p++)
+			for (int c = 0; c < pushepine::Surface::kSmallCols; c++)
+				o += static_cast<char>(35 + s.mini[p][c]);
+		return o + "\"}";
+	}
+	/// Of the pad chosen, `n` 1 when a gesture begins. "line", "line point x y bend" (point 8: one more, 9: the one `x` away);
+	/// "form", "line form" of the ten; "mstep", "mover step value".
+	bool drawn(const char* verb, const char* word, int n) {
+		using namespace pushepine;
+		int a[5] = {};
+		if (std::sscanf(word, "%d %d %d %d %d", a, a + 1, a + 2, a + 3, a + 4) < 2 || a[0] < 0 || a[1] < 0)
+			return false;
+		if (n || !pageGesture_)
+			pageGesture_ = 0x5000 | ((pageGesture_ + 1) & 0x0FFF);  // beside EpineGraph's
+		const auto put = [this](int ref, int v) { return m->surface_->editor.set(ref, static_cast<float>(v), core::kEditGestureBase + pageGesture_); };
+		if (!std::strcmp(verb, "mstep")) {
+			const int at = kEditLife + epine::LF_MOVE + a[0] * epine::MC_COUNT;
+			return a[0] < epine::kMovers && a[1] < epine::kMoveSteps && put(at + epine::MC_STEP, a[1]) && put(at + epine::MC_VALUE, a[2]);
+		}
+		if (a[0] >= epine::DR_COUNT)
+			return false;
+		if (!std::strcmp(verb, "form"))
+			return put(kEditLife + epine::LF_LINE, a[0]) && put(kEditLife + epine::LF_FORM, a[1]);
+		const int v = math::clamp(a[2], 0, 255);
+		return a[1] < kDrawRefs && put(kEditDraw + a[0] * kDrawRefs + a[1], a[1] == kDrawDel ? v : v | (math::clamp(a[3], -100, 100) + 100) << 8 | (math::clamp(a[4], -100, 100) + 100) << 16);
+	}
+	/// The gestures of its page on a pad: `word` the pad, 0..63 (none: the one chosen); "padonto": onto pad `n`.
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		if (!m)
+			return false;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		if (is("state"))
+			return said = pageState(), true;
+		if (is("line") || is("form") || is("mstep"))
+			return drawn(verb, word, n);
+		const pushepine::Surface& s = *m->surface_;
+		const int pad = math::clamp(word[0] ? std::atoi(word) : s.front().sel, 0, epine::kPads - 1);
+		const auto act = [&](int what, int to, int from = 0) { return m->surface_->editor.act(pushepine::PA_PAD, what << 16 | from << 8 | to); };
+		const bool all = is("chopabove");
+		if (is("file"))
+			return openFile(m, pad), true;
+		if (is("choprow") || all) {
+			if (s.filePlace(s.kit.pad[pad]) < 0)
+				return said = "A file on this pad first", false;
+			return said = all ? "Cut over the rows" : "Cut over the row", act(all ? pushepine::PD_CHOPALL : pushepine::PD_CHOP, pad);
+		}
+		if (is("lock"))
+			return act(pushepine::PD_LOCK, pad);
+		if (is("dice"))
+			return act(pushepine::PD_DICE, pad);
+		if (is("copypad"))
+			return padKept_ = true, said = string::f("Pad %d copied", pad + 1), act(pushepine::PD_KEEP, pad);
+		if (is("pastepad"))
+			return said = padKept_ ? "Pasted" : "Copy one first", padKept_ && act(pushepine::PD_PASTE, pad);
+		if (is("padonto"))
+			return n >= 0 && n < epine::kPads && act(pushepine::PD_ONTO, n, pad);
+		if (is("emptypad"))
+			return act(pushepine::PD_EMPTY, pad);
+		if (is("clearrow"))
+			return said = string::f("Row %d cleared", pad / 8 + 1), act(pushepine::PD_ROW, pad);
+		if (is("emptykit"))
+			return said = "Emptied, but the locked ones", act(pushepine::PD_KIT, 0);
+		return false;
+	}
+#else
 struct EpineWidget : ModuleWidget {
+#endif
 	Epine* m = nullptr;
 	bool roomMade = false;
 	static const look::Chrome& chrome() {
@@ -417,6 +587,9 @@ struct EpineWidget : ModuleWidget {
 		display->graph = graph;
 		addChild(graph);
 		look::addTag(this, module, Vec(EG::kW - cernes::kMargin - 220.f, 10.f), 220.f);
+		// (29/12) The insert, in the band: its effect named, a click = the menu (its step() makes the big engines, on this thread).
+		facade::InsertLabel* il = facade::addInsert(this, module ? &module->surface_->ins : nullptr, Vec(EG::kW - cernes::kMargin - 220.f - 80.f, 18.f), cernes::ink(), 140.f);
+		il->prefix = "INSERT";
 		// The pads: a click = the Push's tap.
 		for (int row = 0; row < epine::kRows; row++)
 			for (int col = 0; col < epine::kCols; col++) {
@@ -443,6 +616,39 @@ struct EpineWidget : ModuleWidget {
 				if (st < s.seqLen)
 					module->askStep.store(epine::rowOf(s.sel) * epine::kStepsMax + st, std::memory_order_release);
 			};
+			// (souris) Alt + drag: its velocity, Alt + Shift + drag: its probability.
+			h->drag = &display->drag;
+			h->press = [module, display, i](int mods) {
+				if (!module)
+					return false;
+				const pushepine::Surface::Shown& s = module->surface_->front();
+				const int st = s.seqWin + i, row = epine::rowOf(s.sel);
+				return st < s.seqLen && s.cell[row][st] > 0 && display->drag.press(mods, st, row, s.laneVel[i], s.laneProb[i]);
+			};
+			if (module) {
+				h->copy.copy = &display->copy;
+				h->copy.step = [module, i]() {
+					const pushepine::Surface::Shown& s = module->surface_->front();
+					return s.seqWin + i < s.seqLen ? s.seqWin + i : -1;
+				};
+				h->copy.has = [module](int st) {
+					const pushepine::Surface::Shown& s = module->surface_->front();
+					return s.cell[epine::rowOf(s.sel)][st] > 0;
+				};
+				h->copy.under = [module, cw](Vec p) {
+					const pushepine::Surface::Shown& s = module->surface_->front();
+					const int i = static_cast<int>(std::floor((p.x - EG::kInfoX) / cw));
+					return i >= 0 && i < epine::kSteps && std::fabs(p.y - EG::kPadsY - 92.f) < 16.f && s.seqWin + i < s.seqLen ? s.seqWin + i : -1;
+				};
+				h->copy.paste = [module](int from, int to) {
+					module->surface_->editor.act(pushepine::PA_STEPCOPY, epine::rowOf(module->surface_->front().sel) << 16 | from << 8 | to);
+				};
+			}
+			h->dragged = [module, display]() {
+				facade::StepDrag& d = display->drag;
+				module->surface_->editor.act(d.what == facade::StepDrag::VEL ? pushepine::PA_VEL : pushepine::PA_PROB,
+				                             pushepine::Surface::stepArg(d.track, d.step, d.now, d.seq() == facade::StepDrag::DS_NEXT));
+			};
 			addChild(h);
 		}
 		for (int g = 0; g < EG::kGenKeys; g++) {
@@ -467,7 +673,8 @@ struct EpineWidget : ModuleWidget {
 			};
 			addChild(h);
 		}
-		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(EG::kSceneX, EG::kKeysY), Vec(8 * EG::kScenePitch, EG::kKeyH), 0.f,
+		facade::addPatternButton(this, Vec(EG::kPadsX + EG::kPadsW - facade::kPatternButtonW, EG::kKeysY + 2.5f), cernes::ink(), eResin());
+		facade::addPatternScenes(this, module ? &module->surface_->editor : nullptr, Vec(EG::kSceneX, EG::kKeysY), Vec(8 * EG::kScenePitch, EG::kKeyH), 0.f,
 		                        EG::kScenePitch);
 		look::addEditor(this, epineEditor(module), Vec(EG::kEditorX + 5.f, EG::kEditorY + 5.f), Vec(EG::kEditorW - 10.f, EG::kEditorH - 10.f), EG::kEditorZoom);
 
@@ -527,12 +734,12 @@ struct EpineWidget : ModuleWidget {
 		m->padFiles(e.paths, pad);
 		e.consume(this);
 	}
-	static void openFile(Epine* mod) {
+	static void openFile(Epine* mod, int pad = -1) {
 		osdialog_filters* filters = osdialog_filters_parse("Audio:wav,aif,aiff,aifc,mp3,flac,ogg,m4a");
 		char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
 		osdialog_filters_free(filters);
 		if (path) {
-			mod->padFiles({path}, mod->surface_->front().sel);
+			mod->padFiles({path}, pad < 0 ? mod->surface_->front().sel : pad);
 			std::free(path);
 		}
 	}
@@ -546,6 +753,7 @@ struct EpineWidget : ModuleWidget {
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [mod]() { return mod->surface_->editor.follow.load(); },
 		                                  [mod](bool v) { mod->surface_->editor.follow.store(v); }));
 		// (lot 16)
+		facade::addFindSound(menu, mod);
 		menu->addChild(createMenuItem("Load a sound file on the pad chosen...", "or drop files on the pads", [mod]() { openFile(mod); }));
 		if (mod->surface_->filePlace(mod->surface_->kit.pad[mod->surface_->front().sel]) >= 0) {
 			menu->addChild(createMenuItem("Chop it over its row, a hit a pad", "", [mod]() { mod->surface_->editor.act(pushepine::PA_CHOP); }));

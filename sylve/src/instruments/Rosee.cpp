@@ -38,6 +38,7 @@ struct Rosee : Instrument {
 	// (core/ModIn.hpp, 2026-10-25) are added at the end of each list: the
 	// amounts of MOD 1-4, the four MOD inputs, the two CV OUT. V/OCT
 	// (2026-10-26) after the MOD inputs.
+	core::DuckReport duckReport_;  // (lot22) "+M" in Core
 	enum ParamId { RATE_PARAM = rosee::kParamCount, ENUMS(EXT_PARAM, rosee::E_COUNT), ENUMS(MODAMT_PARAM, core::kModIns),
 	                ENUMS(SPACE_PARAM, rosee::SX_COUNT),  // (2026-11-05, son) HOLD, PING PONG, the 224's bass, the echo into the reverb
 	                PARAMS_LEN };
@@ -210,6 +211,11 @@ struct Rosee : Instrument {
 	// --- identity ------------------------------------------------------------------------
 	const char* pushName() const override { return "Rosee"; }
 	void onPanic() override { surface_->space.cutTails(); }  // the echo and the reverb emptied (the inserts are at each Stop)
+	void onHush() override { surface_->hush(); }  // (lot36)
+#ifdef PUSHRACK_APP
+	bool appEmptyPlays() const override { return false; }  // (lot36) a new block of the arrangement
+	void appSceneBlank(int scene) override { surface_->blankScene(scene); }
+#endif
 	PushColor pushColor() const override { return PushColor::Sky; }
 	ButtonColor slotColor() const override { return ButtonColor::Green; }
 	// (2026-11-04) Duplicate + Clip: the stages of the voice selected into
@@ -217,6 +223,8 @@ struct Rosee : Instrument {
 	bool stepsHas() const override { return true; }
 	void stepsAbort() override { surface_->recTaps.armed = 0; }
 #ifdef PUSHRACK_APP
+	bool appSeqOff() const override { return surface_->resting; }  // (lot36)
+	void appSeqOn() override { patterns.ask(surface_->climate, running()); }
 	int appPlaying() const override {  // in units, as stepsCopy()
 		const auto& r = surface_->run[surface_->selected].steps;
 		if (!r.started)
@@ -255,6 +263,18 @@ struct Rosee : Instrument {
 		surface_->ctx.scale = &scale();
 		surface_->ctx.root = root();
 		return pushrosee::clipPaste(*surface_, in);
+	}
+	// (souris) Copy, Paste, Double, Clear pattern, or the voice alone (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN | core::PC_TRACK; }
+	int patternTrack() const override { return surface_->view().sel; }
+	void patternTrackName(int t, char* out, size_t size) const override { std::snprintf(out, size, "voice %d", t + 1); }
+	int patternCopied(bool track) const override {
+		return track ? core::patternBoard<pushrosee::VoiceWhole>().steps() : core::patternBoard<pushrosee::PatternWhole>().steps();
+	}
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override {
+		if (!surface_->dirty)
+			readPanel();
+		return pushrosee::patternDo(*surface_, a, said, size);
 	}
 
 	// --- the grammar ---------------------------------------------------------------------
@@ -729,6 +749,7 @@ struct Rosee : Instrument {
 		readExt(args, c);  // (v1-rosee) EXT: the sounds from elsewhere the voices take
 		surface_->engineFrozen = freezeEngineOff();  // (freeze, 22/11) FROZEN: the tape plays
 		pushrosee::Surface::Out o = surface_->process(c);
+		duckReport_(id, args.frame, surface_->duckEnv);
 		driveNeighbours(args);
 		float l = voiceOn() ? o.left : 0.f, r = voiceOn() ? o.right : 0.f;
 		outputs[LEFT_OUTPUT].setVoltage(l);
@@ -781,8 +802,18 @@ struct Rosee : Instrument {
 	// and load(), tested), versioned.
 	// --- (lot2012 rosee5) the tables ATELIER sent the voices: the worker reads and makes them ---
 	~Rosee() override { neurotable::Worker::get().remove(&surface_->sentHost.shelf); }
+	/// (1.7) SEND of ATELIER: its voices, each turned to ONDE (its oscillator 1).
+	int sendPlaces() const override { return pushrosee::kVoices; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		p.set(i, onde::SEND_ROSEE, core::SW_ONDE, "VOICE", i + 1, "V");
+		char n[12];
+		surface_->voiceName(i, n, sizeof(n));
+		p.holds(std::strncmp(n, "voice", 5) ? n : "");
+		p.empty = false;  // a voice always plays something
+	}
 	void onAdd(const AddEvent& e) override {
 		Instrument::onAdd(e);
+		surface_->sendId = id;
 		neurotable::Worker::get().add(&surface_->sentHost.shelf);
 	}
 	void onRemove(const RemoveEvent& e) override {

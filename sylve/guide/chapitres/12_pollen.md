@@ -30,7 +30,11 @@
 
 **STRETCH** : une seconde de FORÊT devient près d'une minute de nappe. Smear 0 = reconnaissable, 1 = lisse et flou. Strip = Pos. Gestes : FREEZE = la tête s'arrête, REVERSE, STRETCH = x50, SCATTER = Smear 1. Changer Window en jouant = un petit trou.
 
-**Générer** : les 31 styles de CANOPÉE. Graines par style : TEKNO, TRIBE, HARDTEK, HARDCORE = BEATS, METAL, VOICE frappés ; HI-TECH = sans VOICE ; PSYCHILL = CHOIR, GLASS, STRINGS longs ; AMBIENT = sans STRINGS ; GOA = METAL, BELLS, VOICE ; DARKPSY = METAL, WIND à l'envers. STRETCH souvent en AMBIENT, PSYCHILL, DARKPSY, DOWNTMPO, DUB, jamais dans les styles durs. **GEN ne change jamais FROM.** New = MUTATE.
+**Générer** : les 31 styles de CANOPÉE. Graines par style : TEKNO, TRIBE, HARDTEK, HARDCORE = BEATS, METAL, VOICE frappés ; HI-TECH = sans VOICE ; PSYCHILL = CHOIR, GLASS, STRINGS longs ; AMBIENT = sans STRINGS ; GOA = METAL, BELLS, VOICE ; DARKPSY = METAL, WIND à l'envers ; TECHNO = STRINGS, METAL hachés ; HOUSE et DISCO = STRINGS, CHOIR ; FUNK = PLUCK, BEATS ; JAZZ, SWING, LOFI = PLUCK, longs ; CLASSIC = STRINGS, très longs ; WORLD = PLUCK, BELLS ; AFRO = BELLS, PLUCK ; DNB = CHOIR, GLASS, longs ; BREAKS = BEATS, VOICE ; FREE = GLASS, METAL, BELLS, de toutes les tailles. En GRAINS, les grains sautent les silences de la graine (VOICE en a entre ses mots). STRETCH souvent en AMBIENT, PSYCHILL, DARKPSY, DOWNTMPO, DUB, jamais dans les styles durs ; un STRETCH tiré par GEN s'en va au suivant, celui que tu as choisi reste. **GEN ne change jamais FROM.** New = MUTATE.
+
+**Loin vers l'aigu.** Deux ou trois octaves au-dessus de do 4, les grains restent propres : ils lisent une copie du son faite pour ça, sans les reflets durs d'avant. Une touche tenue pendant que tu en joues d'autres garde ses grains. Avec Sync, une touche frappée entre deux coups de l'horloge sonne tout de suite si le coup vient de passer, sinon au suivant ; même très courte, elle sonne toujours. Scan à 0 laisse le nuage là où il était arrivé ; un GEN le ramène à Position.
+
+**Les réglages qui attendent.** Freeze et In Gain agissent sur une machine, VOX IN ou un fichier, pas sur une SEED ; Factor, Window et Smear en STRETCH ; Size, Density, Spray, Jitter, Octave, Sync et Shape en GRAINS ; Drift Rt une fois Drift monté. Tournés hors de leur place, l'écran le dit (`no effect, …`).
 
 **Undo** : 10 niveaux.
 

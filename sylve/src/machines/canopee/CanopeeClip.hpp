@@ -8,6 +8,7 @@
 // stay CANOPÉE's: a pasted step has none; the step division (Rate) is the
 // sequence's and stays. Pure C++17.
 #include "PushCanopee.hpp"
+#include "../../core/PatternClip.hpp"
 #include "../../core/StepClip.hpp"
 
 namespace pushcanopee {
@@ -142,6 +143,144 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 	s.dupSource = -1;
 	s.recTaps.armed = 0;
 	return true;
+}
+
+// --- the whole pattern with the mouse (core/PatternClip.hpp) ----------------------------------------
+/// The three lines (S1's sequence, its MELODY, S2's own), what there is of them, the key they are in.
+struct PatternWhole {
+	canopee::Seq::Step seq[canopee::Seq::kSteps], mel[canopee::Seq::kSteps], lo[canopee::Seq::kSteps];
+	int length = 16, melLength = 16, loLength = 16, rate = 3;
+	uint8_t kind = canopee::LN_ONE, up = canopee::UP_CHORDS;
+	int keyRoot = -1, keyMood = -1;
+};
+inline void lineCopy(const canopee::Seq::Step* from, canopee::Seq::Step* to) {
+	for (int k = 0; k < canopee::Seq::kSteps; k++)
+		to[k] = from[k];
+}
+inline void lineEmpty(canopee::Seq::Step* st) {
+	for (int k = 0; k < canopee::Seq::kSteps; k++)
+		st[k] = canopee::Seq::Step();
+}
+/// Its steps written twice. False: too long, nothing done.
+inline bool lineTwice(canopee::Seq::Step* st, int& length) {
+	const int n = length < 1 ? 1 : length;
+	if (2 * n > canopee::Seq::kSteps)
+		return false;
+	for (int k = 0; k < n; k++)
+		st[n + k] = st[k];
+	length = 2 * n;
+	return true;
+}
+inline int patternDo(Surface& s, const core::PatternAsk& q, char* said, size_t size) {
+	using canopee::Canopee;
+	Canopee& c = s.c;
+	const bool live = q.scene < 0 || q.scene == c.scene;
+	if (q.scene >= Canopee::kScenes)
+		return core::PD_NO;
+	char what[24];
+	const int shown = live ? c.scene : q.scene;
+	if (shown >= 0)
+		std::snprintf(what, sizeof(what), "PATTERN %s", session::sceneTag(shown));
+	else
+		std::snprintf(what, sizeof(what), "PATTERN");
+	Canopee::Scene* sc = live ? nullptr : &c.scenes[q.scene];
+	auto& board = core::patternBoard<PatternWhole>();
+	if (sc && !sc->used && q.op != core::PT_PASTE) {
+		std::snprintf(said, size, "SCENE %s: empty", session::sceneTag(q.scene));
+		return core::PD_NO;
+	}
+	canopee::Seq::Step* st[3] = {sc ? sc->steps : c.seq.step, sc ? sc->melSteps : c.seqMel.step, sc ? sc->loSteps : c.seqLo.step};
+	int* len[3] = {sc ? &sc->seqLength : &c.seq.length, sc ? &sc->melLength : &c.seqMel.length, sc ? &sc->loLength : &c.seqLo.length};
+	switch (q.op) {
+		case core::PT_COPY: {
+			const canopee::LineSettings& ln = sc ? sc->lines : c.lines;
+			const bool done = board.put(*len[0], [&](PatternWhole& w) {
+				lineCopy(st[0], w.seq);
+				lineCopy(st[1], w.mel);
+				lineCopy(st[2], w.lo);
+				w.length = *len[0];
+				w.melLength = *len[1];
+				w.loLength = *len[2];
+				w.rate = sc ? sc->seqRate : c.seq.rate;
+				w.kind = ln.kind;
+				w.up = ln.up;
+				w.keyRoot = sc ? sc->keyRoot : c.keyRoot;
+				w.keyMood = sc ? sc->keyMood : c.keyMood;
+			});
+			std::snprintf(said, size, done ? "%s copied" : "%s: busy, again", what);
+			return !done ? core::PD_NO : live ? core::PD_EDITED : core::PD_YES;
+		}
+		case core::PT_PASTE: {
+			if (board.steps() <= 0) {
+				std::snprintf(said, size, "PASTE: nothing copied yet");
+				return core::PD_NO;
+			}
+			c.keep("pattern pasted");
+			if (sc && !sc->used)
+				c.fillScene(*sc);  // an empty scene: the sound that plays, with these notes
+			bool any = false;
+			const bool done = board.take([&](const PatternWhole& w) {
+				lineCopy(w.seq, st[0]);
+				lineCopy(w.mel, st[1]);
+				lineCopy(w.lo, st[2]);
+				*len[0] = w.length;
+				*len[1] = w.melLength;
+				*len[2] = w.loLength;
+				for (const canopee::Seq::Step& x : w.seq)
+					any = any || x.count > 0;
+				(sc ? sc->seqRate : c.seq.rate) = w.rate;
+				canopee::LineSettings& ln = sc ? sc->lines : c.lines;
+				ln.kind = w.kind;
+				if ((w.up == canopee::UP_BOTH) != (ln.up == canopee::UP_BOTH))
+					ln.up = w.up;  // the MELODY line there, or not
+				(sc ? sc->keyRoot : c.keyRoot) = w.keyRoot;
+				(sc ? sc->keyMood : c.keyMood) = w.keyMood;
+			});
+			if (!done) {
+				std::snprintf(said, size, "PASTE: busy, again");
+				return core::PD_NO;
+			}
+			if (sc)
+				sc->seqPlaying = sc->seqPlaying || any;
+			else {
+				c.keyDrift = 0;
+				c.retuneToNow();
+				c.fixLines();
+				if (any)
+					s.seqOnByHand();  // as a step written with the Push: it is heard with Play
+			}
+			std::snprintf(said, size, "%s pasted", what);
+			break;
+		}
+		case core::PT_DOUBLE: {
+			if (2 * *len[0] > canopee::Seq::kSteps) {
+				std::snprintf(said, size, "DOUBLE: %d steps is the most", canopee::Seq::kSteps);
+				return core::PD_NO;
+			}
+			c.keep("pattern doubled");
+			for (int k = 0; k < 3; k++)
+				lineTwice(st[k], *len[k]);
+			std::snprintf(said, size, "%s: %d steps", what, *len[0]);
+			break;
+		}
+		case core::PT_CLEAR:
+			c.keep("pattern cleared");
+			for (int k = 0; k < 3; k++)
+				lineEmpty(st[k]);
+			std::snprintf(said, size, "%s cleared", what);
+			break;
+		default: return core::PD_NO;
+	}
+	if (sc) {
+		c.hand[q.scene] = *sc;  // a gesture of the hand, as a copy of a scene
+		return core::PD_YES;
+	}
+	if (q.op != core::PT_DOUBLE)
+		c.seq.cursor = c.seqMel.cursor = c.seqLo.cursor = 0;
+	s.heldStep = -1;
+	s.dupSource = -1;
+	s.recTaps.armed = 0;
+	return core::PD_EDITED;
 }
 
 }  // namespace pushcanopee

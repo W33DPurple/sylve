@@ -161,7 +161,7 @@
 				in = hit * w[5] * (peak(0.5f / hz) + 0.02f * n * e[0]);
 				x = limit(w[1] * f[1].bp * f[1].k + in, p[6]);
 				put(x);
-				y = e[0] * x;
+				y = e[0] * x * hit;  // (lot 25) the loop always ends at its limit: a soft hit was 2 dB over a hard one
 				break;
 			case LRS_SQUL:
 				f[1].run(x);

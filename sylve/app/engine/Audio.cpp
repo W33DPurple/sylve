@@ -1,6 +1,7 @@
 #include "Audio.hpp"
 #include "AppEngine.hpp"
 #include "AudioTracks.hpp"
+#include "Audition.hpp"
 #include <rack.hpp>
 #include <chrono>
 #include <rtaudio/RtAudio.h>
@@ -98,8 +99,14 @@ void AudioIo::processBuffer(const float* input, int inStride, float* output, int
 		Out o;
 		o.mainL = l_.data(), o.mainR = r_.data(), o.cueL = cl_.data(), o.cueR = cr_.data();
 		render(APP->engine, n, core, o);
-		const float c = std::min(1.f, 200.f / std::max(8000.f, APP->engine->getSampleRate()));
+		const float sr = std::max(8000.f, APP->engine->getSampleRate()), c = std::min(1.f, 200.f / sr);
+		sides.run(l_.data(), r_.data(), n, sr);
+		if (mono.load(std::memory_order_relaxed))
+			for (int k = 0; k < n; k++) l_[k] = r_[k] = 0.5f * (l_[k] + r_[k]), cl_[k] = cr_[k] = 0.5f * (cl_[k] + cr_[k]);
+		phones.run(l_.data(), r_.data(), n, 0, sr), phones.run(cl_.data(), cr_.data(), n, 1, sr);
 		for (int k = 0; k < n; k++) gain_[k] = now_ += (vol - now_) * c;
+		const bool phones = cue >= 0 && cue != main && cue + 1 < outStride && Audition::get().cue.load(std::memory_order_relaxed);
+		Audition::get().mix(phones ? cl_.data() : l_.data(), phones ? cr_.data() : r_.data(), n, APP->engine->getSampleRate());  // after every recording
 		if (output) {
 			std::fill(output + at * outStride, output + (at + n) * outStride, 0.f);
 			uint32_t cut = 0;
@@ -258,6 +265,8 @@ json_t* AudioIo::save() {
 	json_object_set_new(j, "cueOut", json_integer(cueOut));
 	json_object_set_new(j, "volume", json_real(volume));
 	json_object_set_new(j, "automatic", json_boolean(automatic));
+	if (const PhonesCurve* c = phones.curve())
+		json_object_set_new(j, "phonesEq", json_pack("{s:s,s:s,s:i}", "name", c->name.c_str(), "text", c->text.c_str(), "where", phones.where.load()));
 	json_t* a = json_array();
 	for (In& i : in) json_array_append_new(a, json_pack("[i,i]", i.channel.load(), i.side.load()));
 	json_object_set_new(j, "inputs", a);
@@ -267,6 +276,13 @@ void AudioIo::load(json_t* j) {
 	if (json_t* v = json_object_get(j, "cueOut")) cueOut = json_integer_value(v);
 	if (json_t* v = json_object_get(j, "volume")) volume = json_number_value(v);
 	if (json_t* v = json_object_get(j, "automatic")) automatic = json_is_true(v);
+	if (json_t* p = json_object_get(j, "phonesEq"))
+		if (const char* t = json_string_value(json_object_get(p, "text")))
+			if (std::unique_ptr<PhonesCurve> c = PhonesCurve::read(t)) {
+				if (const char* n = json_string_value(json_object_get(p, "name"))) c->name = n;
+				phones.where = math::clamp(int(json_integer_value(json_object_get(p, "where"))), -1, 2);
+				phones.set(std::move(c));
+			}
 	json_t* a = json_object_get(j, "inputs");
 	for (int i = 0; i < 8; i++)
 		if (json_t* p = json_array_get(a, i)) {

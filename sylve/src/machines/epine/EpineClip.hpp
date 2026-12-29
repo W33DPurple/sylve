@@ -5,6 +5,7 @@
 // is a hit of the pad chosen (pitch and length left out). The length of the sequence is the
 // machine's, for its eight rows: a paste repeats in it, or is cut. The other rows stay. Pure C++17.
 #include "PushEpine.hpp"
+#include "../../core/PatternClip.hpp"
 #include "../../core/StepClip.hpp"
 
 namespace pushepine {
@@ -59,6 +60,80 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 	}
 	s.dirty = true;
 	return true;
+}
+
+// --- the whole pattern (its eight rows) with the mouse (core/PatternClip.hpp) ---------------------------
+inline int patternDo(Surface& s, const core::PatternAsk& q, char* said, size_t size) {
+	const bool live = q.scene < 0 || q.scene == s.sceneNow;
+	if (q.scene >= kScenes)
+		return core::PD_NO;
+	const int shown = live ? s.sceneNow : q.scene;
+	char what[32];
+	if (shown >= 0)
+		std::snprintf(what, sizeof(what), "PATTERN %s", session::sceneTag(shown));
+	else
+		std::snprintf(what, sizeof(what), "PATTERN");
+	epine::Scene* sc = live ? nullptr : &s.scene[q.scene];
+	if (sc && !sc->used && q.op != core::PT_PASTE) {
+		std::snprintf(said, size, "SCENE %s: empty", session::sceneTag(q.scene));
+		return core::PD_NO;
+	}
+	epine::Seq& seq = sc ? sc->seq : s.seq;
+	auto& board = core::patternBoard<epine::Seq>();
+	switch (q.op) {
+		case core::PT_COPY: {
+			const bool done = board.put(seq.steps(), [&](epine::Seq& w) { w = seq; });
+			std::snprintf(said, size, done ? "%s copied" : "%s: busy, again", what);
+			return !done ? core::PD_NO : live ? core::PD_EDITED : core::PD_YES;
+		}
+		case core::PT_PASTE: {
+			if (board.steps() <= 0) {
+				std::snprintf(said, size, "PASTE: nothing copied yet");
+				return core::PD_NO;
+			}
+			s.keepText("pattern pasted");
+			if (sc && !sc->used) {  // an empty scene: the sounds that play, with these steps
+				sc->used = true;
+				s.keepInto(*sc);
+				if (!sc->name[0])
+					std::snprintf(sc->name, sizeof(sc->name), "EPINE%s", session::sceneTag(q.scene));
+			}
+			if (!board.take([&](const epine::Seq& w) { seq = w; })) {
+				std::snprintf(said, size, "PASTE: busy, again");
+				return core::PD_NO;
+			}
+			std::snprintf(said, size, "%s pasted", what);
+			break;
+		}
+		case core::PT_DOUBLE: {
+			const int n = seq.steps();
+			if (2 * n > kStepsMax) {
+				std::snprintf(said, size, "DOUBLE: %d steps is the most", kStepsMax);
+				return core::PD_NO;
+			}
+			s.keepText("pattern doubled");
+			for (int r = 0; r < kRows; r++)
+				for (int i = 0; i < n; i++)
+					seq.copyStep(r, n + i, seq, i);
+			seq.len = static_cast<uint8_t>(2 * n);
+			std::snprintf(said, size, "%s: %d steps", what, 2 * n);
+			break;
+		}
+		case core::PT_CLEAR: {
+			s.keepText("pattern cleared");
+			const uint8_t len = seq.len;
+			seq = epine::Seq();
+			seq.len = len;
+			std::snprintf(said, size, "%s cleared", what);
+			break;
+		}
+		default: return core::PD_NO;
+	}
+	s.dirty = true;
+	if (!live)
+		return core::PD_YES;
+	s.stepHeldRow = s.stepHeldStep = -1;
+	return core::PD_EDITED;
 }
 
 }  // namespace pushepine

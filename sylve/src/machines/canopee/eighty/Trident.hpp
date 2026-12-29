@@ -18,6 +18,11 @@ struct Trident {
 		b.reset(0.41f);
 		c.reset(0.77f);
 	}
+	void free(float x, float y, float z) {  // (lot 26) as MEMORY's
+		a.reset(x);
+		b.reset(y);
+		c.reset(z);
+	}
 	void slow(const In& in) {
 		const float d = 0.16f * in.q[SPREAD] * in.q[SPREAD] + 0.004f;
 		inc[0] = clamp(0.5f * in.inc, 0.f, 0.4f);

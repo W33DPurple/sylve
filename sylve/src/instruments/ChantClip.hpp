@@ -11,6 +11,7 @@
 // locks stay CHANT's: a pasted note has none; no gate per note (its length).
 // Pure C++17.
 #include "ChantCore.hpp"
+#include "../core/PatternClip.hpp"
 #include "../core/StepClip.hpp"
 
 namespace chant {
@@ -152,6 +153,84 @@ inline bool clipPaste(Core& c, const Key& key, const core::StepClip& in) {
 	c.page = 0;
 	c.cursor = 0;
 	return true;
+}
+
+// --- the whole phrase with the mouse (core/PatternClip.hpp): its notes, its length, its division ----
+inline int patternDo(Core& c, const core::PatternAsk& q, char* said, size_t size) {
+	const int cur = c.cur < 0 || c.cur >= kSlots ? 0 : c.cur;
+	const int s = q.scene < 0 ? cur : q.scene;
+	if (s >= kSlots)
+		return core::PD_NO;
+	const bool live = s == cur;
+	Phrase& ph = c.slot[s];
+	auto& board = core::patternBoard<Phrase>();
+	char what[24];
+	std::snprintf(what, sizeof(what), "PATTERN %s", session::sceneTag(s));
+	if (!ph.has() && (q.op == core::PT_COPY || q.op == core::PT_DOUBLE)) {
+		std::snprintf(said, size, "%s: no notes", what);
+		return core::PD_NO;
+	}
+	if (q.op == core::PT_COPY) {
+		const bool done = board.put(ph.length, [&](Phrase& w) { w = ph; });
+		std::snprintf(said, size, done ? "%s copied" : "%s: busy, again", what);
+		return !done ? core::PD_NO : live ? core::PD_EDITED : core::PD_YES;
+	}
+	const Phrase was = ph;
+	switch (q.op) {
+		case core::PT_PASTE: {
+			if (board.steps() <= 0) {
+				std::snprintf(said, size, "PASTE: nothing copied yet");
+				return core::PD_NO;
+			}
+			c.keep("pattern pasted");
+			if (!board.take([&](const Phrase& w) { ph = w; })) {
+				std::snprintf(said, size, "PASTE: busy, again");
+				return core::PD_NO;
+			}
+			std::snprintf(said, size, "%s pasted", what);
+			break;
+		}
+		case core::PT_DOUBLE: {
+			if (2 * ph.length > kMaxSteps || 2 * ph.count > kMaxNotes) {
+				std::snprintf(said, size, "DOUBLE: the phrase is too long");
+				return core::PD_NO;
+			}
+			c.keep("pattern doubled");
+			const int n = ph.count;
+			for (int i = 0; i < n; i++) {
+				ph.n[n + i] = ph.n[i];
+				ph.n[n + i].start = static_cast<uint8_t>(ph.n[i].start + ph.length);
+			}
+			ph.count = static_cast<uint8_t>(2 * n);
+			ph.length = static_cast<uint8_t>(2 * ph.length);
+			ph.fit();
+			std::snprintf(said, size, "%s: %d steps", what, ph.length);
+			break;
+		}
+		case core::PT_CLEAR:
+			c.keep("pattern cleared");
+			ph.clear();
+			std::snprintf(said, size, "%s cleared", what);
+			break;
+		default: return core::PD_NO;
+	}
+	if (c.pending.on && c.pending.slot == s)
+		c.pending.on = false;  // a transform waiting there: this wins
+	if (!live) {
+		if (c.sceneHas[s])
+			c.storeHand(s);  // a gesture of the hand, as a copy of a scene
+		return core::PD_YES;
+	}
+	if (q.op != core::PT_DOUBLE) {
+		c.offsetFrom(was.offset, was.loopTicks());
+		c.page = 0;
+		c.cursor = 0;
+	}
+	c.heldStep = -1;
+	c.spanEnd = -1;
+	c.dupSource = -1;
+	c.recTaps.armed = 0;
+	return core::PD_EDITED;
 }
 
 }  // namespace chant

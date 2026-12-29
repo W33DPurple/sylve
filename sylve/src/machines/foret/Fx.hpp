@@ -61,6 +61,7 @@
 #include "../../core/Halfband.hpp"
 #include "../../core/Drive.hpp"  // (v1 drives) the types of drive
 #include "../../core/OwnFilter.hpp"  // (lot2012 restes) RACINE's bodies, FILTER+'s cells
+#include "Dirt.hpp"  // (29/12) the place of the drive, the fold
 
 #include <cmath>
 #include <cstdint>
@@ -272,6 +273,61 @@ struct TrackChain {
 		driveCtl.setAnalog(analog, analog ? core::kAsym : 0.f);
 		return drive.process(y * driveIn, driveCtl) * driveOut;
 	}
+	// (29/12) The drive BEFORE the filter (as ever) or AFTER it, and the FOLD (Dirt.hpp). Its
+	// place changed while the track sounds: it leaves the one in 4 ms, then comes in at the other.
+	bool driveAfter = false, driveWanted = false;
+	float driveDose = 1.f, dryWas = 0.f;  // dryWas: the voice, the sample before
+	TrackFold fold;
+	/// At each control block (driveOn known).
+	void placeDrive(bool after) {
+		driveWanted = after;
+		if (driveAfter != after && (!driveOn || (std::fabs(dryWas) <= 1e-3f && std::fabs(filtWas) <= 1e-3f))) {  // nothing to hear: at once
+			driveAfter = after;
+			driveDose = 1.f;
+		}
+	}
+	void moveDrive() {
+		const float step = 250.f / (sampleRate > 1000.f ? sampleRate : 48000.f);
+		if (driveAfter == driveWanted)
+			driveDose = std::min(1.f, driveDose + step);
+		else if ((driveDose -= step) <= 0.f) {
+			driveDose = 0.f;
+			driveAfter = driveWanted;
+		}
+	}
+	/// The track's sound through its drive.
+	float driven(float y) {
+		if (fadeLeft > 0) {  // (lot 1512, verrous) a locked TYPE taking over: the two crossfade
+			const float x = y;
+			float yo = !driveOn ? x : fadeType != core::drive::DT_SOFT ? fadeStage.process(x, fadeSet) : softDrive(x);
+			float yn = !driveOn ? x : driveType != core::drive::DT_SOFT ? hard.process(x, hardSet) : softDrive(x);
+			const float a = 1.f - static_cast<float>(fadeLeft) / static_cast<float>(fadeLen);
+			fadeLeft--;
+			return yo + a * (yn - yo);
+		}
+		if (driveOn && driveType != core::drive::DT_SOFT)
+			return hard.process(y, hardSet);  // (v1 drives) a hard type
+		if (driveOn) {
+			// (2026-11-05, son) Core's "Analog character": the curve at twice
+			// the rate, with a hint of asymmetry (off: as before, to the sample).
+			bool analog = core::analogOn();
+			driveCtl.setAnalog(analog, analog ? core::kAsym : 0.f);
+			return drive.process(y * driveIn, driveCtl) * driveOut;
+		}
+		return y;
+	}
+	/// The drive and the fold at one of their places: before the filter, or after it.
+	float dirty(bool after, float y) {
+		if (driveAfter == after) {
+			if (driveDose >= 1.f)
+				y = driven(y);
+			else {
+				const float w = driven(y);
+				y += driveDose * (w - y);
+			}
+		}
+		return fold.process(after ? 1 : 0, y, sampleRate);
+	}
 	// EQ.
 	float lowS = 0.f, highS = 0.f, lowGain = 1.f, highGain = 1.f, lowAt = -1.f, highAt = -1.f, lowCoef = 0.f, highCoef = 0.f;
 	bool eqOn = false;
@@ -473,23 +529,10 @@ struct TrackChain {
 
 	/// One sample of the track's sound after its voice.
 	float process(float y) {
-		if (fadeLeft > 0) {  // (lot 1512, verrous) a locked TYPE taking over: the two crossfade
-			const float x = y;
-			float yo = !driveOn ? x : fadeType != core::drive::DT_SOFT ? fadeStage.process(x, fadeSet) : softDrive(x);
-			float yn = !driveOn ? x : driveType != core::drive::DT_SOFT ? hard.process(x, hardSet) : softDrive(x);
-			const float a = 1.f - static_cast<float>(fadeLeft) / static_cast<float>(fadeLen);
-			fadeLeft--;
-			y = yo + a * (yn - yo);
-		}
-		else if (driveOn && driveType != core::drive::DT_SOFT)
-			y = hard.process(y, hardSet);  // (v1 drives) a hard type
-		else if (driveOn) {
-			// (2026-11-05, son) Core's "Analog character": the curve at twice
-			// the rate, with a hint of asymmetry (off: as before, to the sample).
-			bool analog = core::analogOn();
-			driveCtl.setAnalog(analog, analog ? core::kAsym : 0.f);
-			y = drive.process(y * driveIn, driveCtl) * driveOut;
-		}
+		if (driveAfter != driveWanted || driveDose < 1.f)  // (29/12) the drive changes its place
+			moveDrive();
+		dryWas = y;
+		y = dirty(false, y);
 		const bool selfOsc = ringsAlone(kind);
 		bool rest = false;
 		if (selfOsc) {
@@ -652,6 +695,7 @@ struct TrackChain {
 			kindSeam -= 250.f / sampleRate;
 		}
 		filtWas = y;
+		y = dirty(true, y);  // (29/12)
 		if (bitsOn)
 			y = bits.process(y, bitsCtl);
 		if (crushOn)
@@ -721,6 +765,7 @@ struct MasterBus {
 	core::dyn::Glue glueDyn;
 	float glueDynSr = 0.f;
 	float glueMkAt = -1.f, glueMk = 1.f;  // (lot 0812E voix) GLUE's make-up, kept
+	core::DuckGain duckLaw;               // (lot22) FX Duck
 	virusb::Saturation tapeL, tapeR;
 	virusb::SatControl tapeCtl;
 	float tapeAt = -1.f, tapeIn = 1.f, tapeOut = 1.f, tapeLp = 1.f, tapeL1 = 0.f, tapeR1 = 0.f;
@@ -792,7 +837,7 @@ struct MasterBus {
 	/// (a CUT of the rack's transitions closes them).
 	void process(float& l, float& r, float eL, float eR, float vL, float vR, float sc, const float* params, float bpm, float returns = 1.f) {
 		float sr = sampleRate > 0.f ? sampleRate : 48000.f;
-		float duck = (1.f - params[M_FX_DUCK] * sc) * returns;
+		float duck = duckLaw.of(params[M_FX_DUCK], sc, sr) * returns;
 		bool eIn = eL != 0.f || eR != 0.f;
 		if (eIn) {
 			echoRun = true;

@@ -64,7 +64,7 @@ struct Zones : widget::OpaqueWidget, appcore::Spots {
 			set(math::clamp(*now, 0.f, 1.f));
 		};
 		z.twice = [=] { set(home); };
-		z.wheel = [=](float d) { set(math::clamp(v + (d > 0.f ? step : -step) * ((APP->window->getMods() & GLFW_MOD_SHIFT) ? 0.2f : 1.f), 0.f, 1.f)); };
+		z.wheel = [=](float d) { if (const int notch = core::wheelNotch(d)) set(math::clamp(v + step * notch * ((APP->window->getMods() & GLFW_MOD_SHIFT) ? 0.2f : 1.f), 0.f, 1.f)); };
 	}
 	void knob(Vec c, float radius, float v, float home, const std::string& name, const std::string& say, NVGcolor tint, std::function<void(float)> set, const std::string& word = "") {
 		const Rect r(c.minus(Vec(radius + 6.f, radius + 2.f)), Vec(2.f * radius + 12.f, 2.f * radius + 14.f));

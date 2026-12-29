@@ -2,16 +2,16 @@
 
 Dix leçons courtes, à la souris. Chacune a une chose à faire, une chose à écouter et un choix qui revient au joueur : il n'y a pas de bonne valeur à recopier. Les faire dans l'ordre la première fois, elles construisent un seul morceau. Une leçon prend une dizaine de minutes ; on s'arrête quand on veut, Ctrl + S garde tout.
 
-Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard : menu de session > New), puis le tempo voulu, en haut. 120 convient.
+Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard : menu de session > **New session**), puis le tempo voulu, en haut. 120 convient.
 
 ## 1. Un kick, et rien d'autre
 
 **L'idée.** Dans presque toute la musique de danse, le kick est le sol. Tout le reste se place par rapport à lui.
 
 1. Cliquer **FORÊT** à gauche. Huit pistes, toutes vides.
-2. Sur la première des huit tranches en bas à droite, cliquer le mot **NONE**. Cliquer **By instrument**, puis **KICK**, puis n'importe quel son.
-3. Appuyer sur Espace. Dans le grand écran, cliquer les pas 1, 5, 9 et 13.
-4. Recliquer le mot et essayer cinq ou six autres kicks pendant que ça joue.
+2. La première piste est choisie : sinon, cliquer son nom. Dessous, deux listes se tiennent à côté de ce nom : la famille, puis la voix. Choisir **KICK**, puis n'importe quel son.
+3. Appuyer sur Espace. Sur la ligne de cette piste, cliquer les pas 1, 5, 9 et 13.
+4. Rouvrir la liste des voix et essayer cinq ou six autres kicks pendant que ça joue. Les flèches **‹** et **›**, à côté, passent de l'un à l'autre.
 
 **Écouter** la longueur plus que la force. Un kick long remplit l'espace jusqu'au suivant ; un kick court laisse un trou.
 
@@ -21,9 +21,9 @@ Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard :
 
 **L'idée.** Le kick donne le temps ; c'est ce qui tombe _entre_ les kicks qui fait bouger.
 
-1. Cliquer le haut de la deuxième tranche pour choisir cette piste, et lui donner un son de **CH (closed hat)**.
+1. Cliquer le nom de la deuxième piste, et lui donner un son de la famille **CH** (closed hat, le charley fermé).
 2. Écrire un coup sur les pas 3, 7, 11 et 15 : exactement à mi-chemin entre les kicks.
-3. Ajouter ensuite un coup sur un pas vide sur deux, avec **Shift + clic** : ils arrivent doux.
+3. Ajouter ensuite un coup sur un pas vide sur deux, et glisser chacun d'eux vers le bas : ils deviennent doux.
 4. Tourner la molette sur un ou deux d'entre eux pour les faire ressortir.
 
 **Écouter** la différence entre des charleys tous de la même force et ceci. Des coups égaux sonnent comme une machine ; des coups inégaux sonnent comme une main.
@@ -47,10 +47,10 @@ Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard :
 
 **L'idée.** Un filtre passe-bas enlève l'aigu. Le fermer n'est pas « rendre sourd » : c'est retenir quelque chose, pour pouvoir le donner plus tard.
 
-1. Sur RACINE, ouvrir l'onglet **FILTER**.
+1. Sur RACINE, regarder les huit grands boutons : le premier est **Cutoff**. L'onglet **FILTER**, à gauche, a le reste et un dessin de la courbe.
 2. Descendre lentement **Cutoff** jusqu'à ne garder qu'un grondement, puis remonter lentement. Prendre une minute entière.
-3. Monter un peu **Reso** et recommencer : l'endroit où se tient le filtre se met à chanter.
-4. Monter **Env Amt** : chaque note ouvre maintenant le filtre toute seule.
+3. Monter un peu **Resonance** et recommencer : l'endroit où se tient le filtre se met à chanter.
+4. Monter **Filter Envelope**, juste à côté : chaque note ouvre maintenant le filtre toute seule.
 
 **Écouter** le moment où l'on reconnaît de nouveau les notes. Juste avant est un bon endroit pour attendre.
 
@@ -62,8 +62,8 @@ Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard :
 
 1. Cliquer **CANOPÉE**, puis **GEN**. Un son et une suite d'accords arrivent.
 2. Cliquer **SOUNDS** et en essayer d'autres pendant que les mêmes accords jouent.
-3. Dans l'onglet **AMP**, allonger l'attaque : l'accord ne frappe plus, il monte.
-4. Dans le mélangeur, en bas, baisser CANOPÉE jusqu'à ne la remarquer que lorsqu'elle s'arrête. La couper avec M pour vérifier.
+3. Monter **Attack**, un des huit grands boutons : l'accord ne frappe plus, il monte.
+4. Dans le mixer, en bas, baisser CANOPÉE jusqu'à ne la remarquer que lorsqu'elle s'arrête. La couper avec M pour vérifier.
 
 **Écouter** ce que la basse a l'air de dire quand l'accord change, alors que la basse n'a pas changé.
 
@@ -86,8 +86,8 @@ Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard :
 
 **L'idée.** Un morceau demande moins de matière qu'on ne croit : une version, et une autre qui lui ressemble.
 
-1. Sur FORÊT, c'est A1 qui joue. Maintenir **A2** une seconde : elle en reçoit une copie.
-2. Cliquer A2 et attendre la mesure : on est maintenant dans la copie. Cliquer **MUTATE** une ou deux fois.
+1. Sur FORÊT, c'est A1 qui joue : ce qu'on écrit sur une machine neuve devient tout de suite sa scène A1. Cliquer **SCENE**, puis **Copy A1**.
+2. Cliquer **A2** et attendre la mesure. Cliquer encore **SCENE**, puis **Paste A1 on A2** : on est maintenant dans la copie. Cliquer **MUTATE** une ou deux fois.
 3. Aller de l'une à l'autre en cliquant A1 et A2 : elles changent à la mesure.
 4. Faire de même sur RACINE.
 
@@ -101,7 +101,7 @@ Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard :
 
 1. Laisser tout jouer. À gauche, cliquer le **M** de la basse. Attendre huit mesures. La rendre.
 2. Couper la batterie et laisser les accords seuls. Attendre plus longtemps que ce qui est confortable. Rendre la batterie.
-3. Sur FORÊT, appuyer sur **HOLD** (FILL) pendant le dernier temps avant le retour.
+3. Sur FORÊT, ouvrir **SEQ**, page **SCENES**. Allumer **Fill** pour la dernière mesure avant le retour, puis l'éteindre.
 
 **Écouter** la force du retour selon l'attente. Quatre mesures, huit, seize : ce n'est pas la même musique.
 
@@ -112,10 +112,10 @@ Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard :
 **L'idée.** Une transition dit à l'oreille que quelque chose va arriver. Elle a trois temps : la tension monte, un trou, l'arrivée.
 
 1. **+ Add a machine**, choisir **ORAGE**. Il se pose sur tout le mélange, et ne change encore rien.
-2. Ouvrir son onglet **MACHINE**. Monter **Tension** lentement, sur quatre mesures : les graves s'en vont, le son se resserre et s'éloigne.
-3. Cliquer encore **MACHINE** jusqu'à sa dernière page, **BUTTONS**, et cliquer **TEN TO 0** : tout revient au premier temps suivant.
+2. **Tension** est un de ses huit grands boutons. Le monter lentement, sur quatre mesures : les graves s'en vont, le son se resserre et s'éloigne.
+3. Cliquer **RETURN**, au-dessus de la chaîne : tout revient au premier temps suivant.
 4. Recommencer, et pendant la montée cliquer les scènes A2 de FORÊT et de RACINE. Elles attendent la mesure aussi : le changement et le relâchement tombent ensemble.
-5. En laisser écrire une : **MODEL**, puis **BUILD**. Elle part à la mesure suivante.
+5. En laisser écrire une : sous la chaîne, dans la rangée **TRANSITIONS**, cliquer **T1**. La case est vide, un menu s'ouvre : choisir **BUILD**. Recliquer T1 : elle part à la mesure suivante.
 6. Et la plus petite de toutes : dans la chaîne, en haut, cliquer **KILL LO**. Les graves disparaissent. Recliquer : ils reviennent.
 
 **Écouter** le dernier temps avant l'arrivée. S'il y manque quelque chose, l'arrivée est plus grande.
@@ -137,6 +137,7 @@ Avant de commencer : sur le premier écran, choisir **Start empty** (plus tard :
 
 ## Si quelque chose reste muet
 
-- L'horloge tourne (Espace), la machine n'est pas coupée (M rouge), son curseur est monté.
+- L'horloge tourne (Espace), la machine n'est pas coupée (M rouge), son fader est monté.
 - Elle a un son **et** des notes : une machine vide affiche EMPTY ou NONE.
+- BRUME ou FRICHE affiche **SILENT** au milieu de sa grille : aucune couche n'a de note. Un clic dessus donne la première à la couche ouverte.
 - S est allumé sur une autre machine : solo fait taire toutes les autres.

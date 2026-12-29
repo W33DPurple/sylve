@@ -1,8 +1,9 @@
 #pragma once
 // DUCK under the kick, for the machines that had none (lot2412 corrlis: EPINE,
 // LIANE, ATELIER, LISIERE). The law is GRAINE's: the side-chain bus read at each
-// sample (core/Sidechain.hpp), up at once, down over Release; the sound times
-// 1 - depth x envelope. At depth 0 nothing is computed and nothing moves.
+// sample (core/Sidechain.hpp), up at once, down over Release; the depth and the edge
+// are the house's (core/DuckLaw.hpp). At depth 0 nothing is computed and nothing moves.
+#include "DuckLaw.hpp"
 #include <cmath>
 
 namespace core {
@@ -24,9 +25,13 @@ struct DuckUnder {
 		if (env < 1e-6f)
 			env = 0.f;
 	}
-	float gain(float depth) const { return 1.f - (depth < 0.f ? 0.f : (depth > 1.f ? 1.f : depth)) * env; }
+	/// After follow(), once a sample.
+	float gain(float depth) { return law_.of(depth, env, sr_); }
+	/// What the last gain took away, 0..1.
+	float taken() const { return law_.taken(); }
 
 private:
+	DuckGain law_;
 	float rel_ = -1.f, sr_ = 0.f, coef_ = 0.f;
 };
 

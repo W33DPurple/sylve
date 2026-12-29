@@ -20,6 +20,14 @@
 // (1952) for a male voice; the consonants' targets are Klatt's loci, rounded.
 // (est.): every duration, the stops' bursts, the noise bands, the tilt.
 //
+// (lot 21, 28/12) WHAT MAKES IT UNDERSTOOD. A stop is heard in how the vowels before and
+// after it bend toward its place (the loci of Delattre, Liberman & Cooper, JASA 27, 1955):
+// the vowel bends now before the closure, not under its silence. The stressed vowel is
+// longer, the others short, a vowel shorter before P T K than before B D G (Klatt, "Linguistic
+// uses of segmental duration in English", JASA 59, 1976). A note that starts on a stop
+// starts on its burst: the closure before it was 60 ms of silence. SING holds the vowel of a
+// syllable as long as the key and says its end when the key goes. VARY: no two times alike.
+//
 // What the Speak & Spell adds is not here (its LPC-10 chip, its ROM): what is
 // here sounds like it because of what SPEAK does around it (the 8 kHz and the
 // few bits of CRUSH, the falling inflection, the monotone of ROBOT).
@@ -111,19 +119,19 @@ constexpr WordDef kWords[] = {
 	{"TEN", "T EH N"},
 	{"TEKNO", "T EH K N OW"}, {"FREE", "F R IY"}, {"PARTY", "P AA R T IY"}, {"SOUND", "S AW N D"},
 	{"SYSTEM", "S IH S T AH M"}, {"HARD", "HH AA R D"}, {"BASS", "B EY S"}, {"TRIBE", "T R AY B"},
-	{"ACID", "AE S IH D"}, {"DROP", "D R AA P"}, {"MACHINE", "M AH SH IY N"}, {"ROBOT", "R OW B AA T"},
+	{"ACID", "AE S IH D"}, {"DROP", "D R AA P"}, {"MACHINE", "M AH SH IY1 N"}, {"ROBOT", "R OW B AA T"},
 	{"PSY", "S AY"}, {"TRANCE", "T R AE N S"}, {"SPACE", "S P EY S"}, {"MIND", "M AY N D"},
 	{"ALIEN", "EY L IY AH N"}, {"CONTACT", "K AA N T AE K T"}, {"ENERGY", "EH N ER JH IY"}, {"HIGHER", "HH AY ER"},
 	{"RAVE", "R EY V"}, {"JUMP", "JH AH M P"}, {"MOVE", "M UW V"}, {"DANCE", "D AE N S"},
 	{"LOUDER", "L AW D ER"}, {"FASTER", "F AE S T ER"}, {"NOW", "N AW"}, {"GO", "G OW"},
-	{"COMPUTER", "K AH M P Y UW T ER"}, {"WARNING", "W AO R N IH NG"}, {"ERROR", "EH R ER"}, {"ON", "AA N"},
+	{"COMPUTER", "K AH M P Y UW1 T ER"}, {"WARNING", "W AO R N IH NG"}, {"ERROR", "EH R ER"}, {"ON", "AA N"},
 	{"OFF", "AO F"}, {"HELLO", "HH EH L OW"}, {"YES", "Y EH S"}, {"NO", "N OW"},
 	{"S", "EH S"}, {"P", "P IY"}, {"E", "IY"}, {"L", "EH L"}, {"SPELL", "S P EH L"}, {"SPEAK", "S P IY K"},
 	{"FIRE", "F AY ER"}, {"WATER", "W AO T ER"}, {"EARTH", "ER TH"}, {"AIR", "EH R"},
-	{"PEACE", "P IY S"}, {"LOVE", "L AH V"}, {"UNITY", "Y UW N IH T IY"}, {"RESPECT", "R IH S P EH K T"},
+	{"PEACE", "P IY S"}, {"LOVE", "L AH V"}, {"UNITY", "Y UW N IH T IY"}, {"RESPECT", "R IH S P EH1 K T"},
 	{"BOOM", "B UW M"}, {"KICK", "K IH K"}, {"BEAT", "B IY T"}, {"POWER", "P AW ER"},
 	{"AAH", "AA AA"}, {"OOH", "UW UW"}, {"EEH", "IY IY"}, {"OH", "OW"},
-	{"TIME", "T AY M"}, {"UP", "AH P"}, {"DOWN", "D AW N"}, {"AGAIN", "AH G EH N"}, {"WORLD", "W ER L D"},
+	{"TIME", "T AY M"}, {"UP", "AH P"}, {"DOWN", "D AW N"}, {"AGAIN", "AH G EH1 N"}, {"WORLD", "W ER L D"},
 	{"NIGHT", "N AY T"}, {"DARK", "D AA R K"}, {"FOREST", "F AO R AH S T"}, {"SHAMAN", "SH AA M AH N"},
 };
 // clang-format on
@@ -134,6 +142,97 @@ inline int wordIndex(const char* w) {
 		if (std::strcmp(kWords[i].word, w) == 0)
 			return i;
 	return 0;
+}
+
+// --- (lot 21) what is said at once ----------------------------------------------------------
+/// A word, or a syllable of one: its phonemes, and which vowel is stressed.
+struct Unit {
+	static constexpr int kMax = 16;
+	int8_t ph[kMax] = {};
+	uint8_t loud[kMax] = {};  // 1: the vowel that carries the stress
+	int8_t n = 0;
+	bool more = false;        // a syllable: its word goes on after it
+	bool started = false;     // a syllable: its word began before it
+};
+inline bool vowelKind(int ph) { return ph >= 0 && ph < kPhonemeCount && (kPhonemes[ph].kind == K_VOWEL || kPhonemes[ph].kind == K_DIPH); }
+/// "T EH1 K N OW" to phonemes (1: the stress; none written: the first vowel has it). Unknown names are left out.
+inline Unit unitOf(const char* s) {
+	Unit u;
+	bool said = false;
+	while (*s && u.n < Unit::kMax) {
+		while (*s == ' ')
+			s++;
+		const char* t = s;
+		while (*t && *t != ' ')
+			t++;
+		int len = static_cast<int>(t - s), mark = -1;
+		if (len > 0 && s[len - 1] >= '0' && s[len - 1] <= '2')
+			mark = s[--len] - '0';
+		const int k = phonemeIndex(s, len);
+		if (k >= 0) {
+			u.loud[u.n] = mark == 1;
+			said = said || mark == 1;
+			u.ph[u.n++] = static_cast<int8_t>(k);
+		}
+		s = t;
+	}
+	for (int i = 0; i < u.n && !said; i++)
+		if (vowelKind(u.ph[i])) {
+			u.loud[i] = 1;
+			said = true;
+		}
+	return u;
+}
+/// True: English starts a syllable with these consonants.
+inline bool onset(const int8_t* ph, int n) {
+	if (n <= 0)
+		return true;
+	auto is = [&](int i, const char* list) {  // "P T K ": the name between spaces
+		const char* w = kPhonemes[ph[i]].name;
+		const size_t len = std::strlen(w);
+		for (const char* q = list; (q = std::strstr(q, w)) != nullptr; q += len)
+			if ((q == list || q[-1] == ' ') && q[len] == ' ')
+				return true;
+		return false;
+	};
+	if (n == 1)
+		return !is(0, "NG ");
+	if (n == 2)
+		return (is(0, "P B K G F ") && is(1, "L R ")) || (is(0, "T D TH ") && is(1, "R W ")) || (is(0, "K G S HH ") && is(1, "W ")) ||
+		       (is(0, "S ") && is(1, "P T K M N L ")) || (is(0, "SH ") && is(1, "R ")) || (is(0, "P B K F V M HH ") && is(1, "Y "));
+	return n == 3 && is(0, "S ") && is(1, "P T K ") && onset(ph + 1, 2);
+}
+/// The syllables of `w`, each with as many consonants before its vowel as English lets it. How many (`most` at most).
+inline int syllablesOf(const Unit& w, Unit* out, int most) {
+	int vowel[Unit::kMax], vowels = 0;
+	for (int i = 0; i < w.n; i++)
+		if (vowelKind(w.ph[i]))
+			vowel[vowels++] = i;
+	if (most <= 0 || w.n <= 0)
+		return 0;
+	if (vowels <= 1) {
+		out[0] = w;
+		return 1;
+	}
+	int made = 0, from = 0;
+	for (int k = 0; k < vowels && made < most; k++) {
+		int to = w.n;
+		if (k + 1 < vowels && made + 1 < most) {
+			to = vowel[k] + 1;
+			while (to < vowel[k + 1] && !onset(w.ph + to, vowel[k + 1] - to))
+				to++;
+		}
+		Unit& u = out[made++];
+		u = Unit();
+		for (int i = from; i < to; i++) {
+			u.loud[u.n] = w.loud[i];
+			u.ph[u.n++] = w.ph[i];
+		}
+		u.started = k > 0;
+		u.more = to < w.n;
+		from = to;
+	}
+	return made;
 }
 
 /// The phrases (PHRASE): words said one after the other, a word a note.
@@ -164,33 +263,34 @@ constexpr PhraseDef kPhrases[] = {
 constexpr int kPhraseCount = static_cast<int>(sizeof(kPhrases) / sizeof(kPhrases[0]));
 constexpr const char* kPhraseSteps = "DIGITS|COUNT|TEKNO|ACID|PSY|RAVE|ROBOT|SPELL|ELEMENTS|PLUR|BOOM|VOWELS|TRIBE|DARK|UP|YESNO";
 
-constexpr int kMaxPhonemes = 12, kMaxWordsInPhrase = 8;
-/// Every word as phoneme numbers, every phrase as word numbers: parsed once.
+constexpr int kMaxWordsInPhrase = 8, kMaxSyllablesInPhrase = 24;
+constexpr int kUnitMax = kWordCount + 112;  // the words, then the syllables of those that have several
+/// Every word and every syllable as phonemes, every phrase as their numbers: parsed once.
 struct Dictionary {
-	int8_t ph[kWordCount][kMaxPhonemes];
-	int8_t phCount[kWordCount] = {};
-	int8_t words[kPhraseCount][kMaxWordsInPhrase];
+	Unit unit[kUnitMax];
+	int unitCount = kWordCount;
+	int8_t words[kPhraseCount][kMaxWordsInPhrase] = {};
 	int8_t wordCount[kPhraseCount] = {};
+	uint8_t sylls[kPhraseCount][kMaxSyllablesInPhrase] = {};
+	int8_t syllCount[kPhraseCount] = {};
 	Dictionary() {
+		uint8_t first[kWordCount], many[kWordCount];
 		for (int w = 0; w < kWordCount; w++) {
-			const char* s = kWords[w].arpa;
-			int n = 0;
-			while (*s && n < kMaxPhonemes) {
-				while (*s == ' ')
-					s++;
-				const char* t = s;
-				while (*t && *t != ' ')
-					t++;
-				int k = phonemeIndex(s, static_cast<int>(t - s));
-				if (k >= 0)
-					ph[w][n++] = static_cast<int8_t>(k);
-				s = t;
+			unit[w] = unitOf(kWords[w].arpa);
+			Unit cut[Unit::kMax];
+			const int n = syllablesOf(unit[w], cut, Unit::kMax);
+			first[w] = static_cast<uint8_t>(w);
+			many[w] = 1;
+			if (n > 1 && unitCount + n <= kUnitMax) {
+				first[w] = static_cast<uint8_t>(unitCount);
+				many[w] = static_cast<uint8_t>(n);
+				for (int k = 0; k < n; k++)
+					unit[unitCount++] = cut[k];
 			}
-			phCount[w] = static_cast<int8_t>(n);
 		}
 		for (int p = 0; p < kPhraseCount; p++) {
 			const char* s = kPhrases[p].words;
-			int n = 0;
+			int n = 0, m = 0;
 			char buf[16];
 			while (*s && n < kMaxWordsInPhrase) {
 				while (*s == ' ')
@@ -199,10 +299,15 @@ struct Dictionary {
 				while (*s && *s != ' ' && k < 15)
 					buf[k++] = *s++;
 				buf[k] = 0;
-				if (k > 0)
-					words[p][n++] = static_cast<int8_t>(wordIndex(buf));
+				if (k > 0) {
+					const int w = wordIndex(buf);
+					words[p][n++] = static_cast<int8_t>(w);
+					for (int i = 0; i < many[w] && m < kMaxSyllablesInPhrase; i++)
+						sylls[p][m++] = static_cast<uint8_t>(first[w] + i);
+				}
 			}
 			wordCount[p] = static_cast<int8_t>(n);
+			syllCount[p] = static_cast<int8_t>(m);
 		}
 	}
 	static const Dictionary& get() {
@@ -210,6 +315,7 @@ struct Dictionary {
 		return d;
 	}
 };
+static_assert(kUnitMax < 256, "a unit's number in a byte");
 
 // --- the resonators ----------------------------------------------------------------------------
 /// Klatt's resonator: y = A x + B y1 + C y2, unity gain at DC.
@@ -261,23 +367,25 @@ struct Segment {
 	float ff, fbw;
 	float len;         // samples
 	bool glideFast;    // a burst: the levels jump
+	float tau = 18.f;  // how fast the mouth goes to it, ms
+	float wide = 1.f;  // (lot 21) the 2nd and 3rd formants' width: a nose lets little of them by
 };
 
 struct Talker {
-	static constexpr int kMaxSegs = 40;
+	static constexpr int kMaxSegs = 56;
 	Segment seg[kMaxSegs];
 	int segCount = 0, segAt = 0;
 	float segPos = 0.f;
 	bool talking = false;
 	// What is said now (smoothed).
-	float f[3] = {500.f, 1500.f, 2500.f}, av = 0.f, ah = 0.f, af = 0.f, ff = 4000.f, fbw = 3000.f;
-	Reso r1, r2, r3, r4;
+	float f[3] = {500.f, 1500.f, 2500.f}, av = 0.f, ah = 0.f, af = 0.f, ff = 4000.f, fbw = 3000.f, wide = 1.f;
+	Reso r1, r2, r3, r4, r5;
 	Band fric;
 	float ph = 0.f, tilt = 0.f;
 	uint32_t noise = 0x1234567u;
 	float sr = 48000.f;
 	int coefCount = 0;
-	float kf = 0.f, ka = 0.f, kb = 0.f;
+	float kf = 0.f, ka = 0.f, kb = 0.f, kTilt = 1.f;
 	float progress = 0.f;  // 0..1 over the word (the inflection)
 	int word = -1;
 	// What the caller sets.
@@ -286,13 +394,23 @@ struct Talker {
 	float shift = 1.f;     // the formants multiplied (0.7 a giant .. 1.5 a child)
 	float buzz = 0.5f;     // the glottis: 0 smooth .. 1 buzzing
 	float whisper = 0.f;   // 1: no voicing, breath instead
+	// (lot 21) The same, at rest where they were not before.
+	float vary = 0.f;      // 0: twice the same word is twice the same sound .. 1: a mouth
+	float rough = 1.f;     // (lot 26) the share of VARY each turn of the cords takes (HARMO: a chord of one throat was hoarse)
+	float effort = 0.75f;  // how loud it speaks: soft is dull and breathy, loud is bright
+	bool sing = false;     // the vowel of the unit held while true, its end said after
+	float vibrato = 0.f;   // semitones, on a vowel held
 
 	void setSampleRate(float rate_) {
 		sr = rate_ > 1000.f ? rate_ : 48000.f;
-		kf = 1.f - std::exp(-1.f / (0.018f * sr));
+		kf = 1000.f / (18.f * sr);
 		ka = 1.f - std::exp(-1.f / (0.005f * sr));
 		kb = 1.f - std::exp(-1.f / (0.0008f * sr));
+		kTilt = sr > 20000.f ? 48000.f / sr : 1.f;
 		r4.set(3500.f, 250.f, sr);
+		r5 = Reso();
+		if (sr > 12000.f)
+			r5.set(4500.f, 300.f, sr);
 		coefCount = 0;
 	}
 	float white() {
@@ -312,6 +430,7 @@ struct Talker {
 		r2.reset();
 		r3.reset();
 		r4.reset();
+		r5.reset();
 		fric.reset();
 	}
 	/// The phoneme after `i` of the word that has formants (a vowel's, for HH and the bursts).
@@ -323,7 +442,7 @@ struct Talker {
 		}
 		return nullptr;
 	}
-	void push(float f1, float f2, float f3, float av_, float ah_, float af_, float ff_, float fbw_, float ms, bool fast = false) {
+	void push(float f1, float f2, float f3, float av_, float ah_, float af_, float ff_, float fbw_, float ms, bool fast = false, float wide_ = 1.f, float tau_ = 18.f) {
 		if (segCount >= kMaxSegs)
 			return;
 		if (av_ >= 0.5f)
@@ -339,53 +458,159 @@ struct Talker {
 		s.fbw = fbw_;
 		s.len = ms * 0.001f * sr / (rate < 0.25f ? 0.25f : rate);
 		s.glideFast = fast;
+		s.wide = wide_;
+		s.tau = tau_;
 	}
-	/// Says word `w` (kWords) from its start.
+	static bool voiceless(const Phoneme& p) { return p.kind == K_STOP || p.kind == K_FRIC || p.kind == K_AFFR; }
+	static bool consonant(const Phoneme& p) { return p.kind != K_VOWEL && p.kind != K_DIPH && p.kind != K_PAUSE; }
+	/// Where the formants of a vowel (F2 at `v2`) bend to on the way to consonant `c`: the tongue
+	/// of K and G follows the vowel, the others have a place of their own.
+	static void place(const Phoneme& c, float v2, float* o) {
+		o[0] = c.f1;
+		o[1] = c.f2;
+		o[2] = c.f3;
+		if (std::strcmp(c.name, "K") == 0 || std::strcmp(c.name, "G") == 0 || std::strcmp(c.name, "NG") == 0) {
+			o[1] = v2 * 1.15f < 1250.f ? 1250.f : (v2 * 1.15f > 2350.f ? 2350.f : v2 * 1.15f);
+			o[2] = o[1] + 420.f;  // the two come close: the sign of K and G
+		}
+	}
+	void vowel(const Unit& u, int i, bool last) {
+		const Phoneme& p = kPhonemes[u.ph[i]];
+		const Phoneme* c = i + 1 < u.n ? &kPhonemes[u.ph[i + 1]] : nullptr;
+		float ms = p.ms * (u.loud[i] ? 1.18f : 0.82f);
+		if (c && voiceless(*c))
+			ms *= 0.85f;
+		else if (c && c->kind == K_VFRIC)
+			ms *= 1.15f;
+		if (last && !u.more)
+			ms *= 1.12f;  // the last of a word is drawn out
+		const bool two = p.kind == K_DIPH;
+		const float e2 = two ? p.g2 : p.f2;
+		// It bends before the closure: heard. (Under the closure there is nothing to hear.)
+		const bool bends = c && consonant(*c) && c->kind != K_ASPIR && c->kind != K_APPROX;
+		const float turn = bends ? 24.f : 0.f;
+		const float body = ms - turn > 45.f ? ms - turn : 45.f;
+		if (sungAt < 0 || (u.loud[i] && !sungLoud)) {
+			sungAt = segCount;
+			sungLoud = u.loud[i] != 0;
+		}
+		const bool nose = c && c->kind == K_NASAL;
+		if (two) {
+			push(p.f1, p.f2, p.f3, 1.f, 0.03f, 0.f, 4000.f, 3000.f, 0.55f * body);
+			push(p.g1, p.g2, p.g3, 1.f, 0.03f, 0.f, 4000.f, 3000.f, 0.45f * body, false, 1.f, kGlide);
+		}
+		else
+			push(p.f1, p.f2, p.f3, 1.f, 0.03f, 0.f, 4000.f, 3000.f, body);
+		if (bends) {
+			float t[3];
+			place(*c, e2, t);
+			const float e1 = two ? p.g1 : p.f1, e3 = two ? p.g3 : p.f3, k = 0.67f;
+			push(e1 + k * (t[0] - e1), e2 + k * (t[1] - e2), e3 + k * (t[2] - e3), 0.9f, 0.03f, 0.f, 4000.f, 3000.f, turn, false, nose ? 1.6f : 1.f);
+		}
+	}
+	/// Says word `w` (the dictionary's; past the words, its syllables) from its start.
 	void say(int w) {
 		const Dictionary& d = Dictionary::get();
-		if (w < 0 || w >= kWordCount)
+		if (w < 0 || w >= d.unitCount)
 			return;
+		say(d.unit[w]);
 		word = w;
+	}
+	/// The same again.
+	void again() {
+		const Unit u = last;
+		const int w = word;
+		say(u);
+		word = w;
+	}
+	/// Says `u` from its start.
+	void say(const Unit& u) {
+		last = u;
+		const bool cold = !talking && av < 0.01f && af < 0.01f;  // out of silence: no closure to wait for
+		word = kUnitMax;
 		segCount = segAt = voicedTo = 0;
+		sungAt = -1;
+		sungLoud = false;
 		segPos = 0.f;
-		const int8_t* ph = d.ph[w];
-		int n = d.phCount[w];
-		for (int i = 0; i < n; i++) {
-			const Phoneme& p = kPhonemes[ph[i]];
-			const Phoneme* nv = nextVoiced(ph, n, i);
-			float nf1 = nv ? nv->f1 : 500.f, nf2 = nv ? nv->f2 : 1500.f, nf3 = nv ? nv->f3 : 2500.f;
+		heldFor = 0.f;
+		// (lot 21) VARY: this time a little faster, higher, more open than the last.
+		mine = 1.f + 0.035f * vary * white();
+		cents = 0.35f * vary * white();
+		paced = 1.f + 0.14f * vary * white();
+		const float rateNow = rate;
+		rate *= paced;
+		int lastVowel = -1;
+		bool afterNose = false;
+		for (int i = 0; i < u.n; i++)
+			if (vowelKind(u.ph[i]))
+				lastVowel = i;
+		for (int i = 0; i < u.n; i++) {
+			const Phoneme& p = kPhonemes[u.ph[i]];
+			const Phoneme* nv = nextVoiced(u.ph, u.n, i);
+			const Phoneme* pre = i > 0 ? &kPhonemes[u.ph[i - 1]] : nullptr;
+			const Phoneme* post = i + 1 < u.n ? &kPhonemes[u.ph[i + 1]] : nullptr;
+			const float nf1 = nv ? nv->f1 : 500.f, nf2 = nv ? nv->f2 : 1500.f, nf3 = nv ? nv->f3 : 2500.f;
+			const bool first = i == 0 && cold && !u.started, end = i == u.n - 1;
+			float at[3];
+			place(p, nv ? nv->f2 : (f[1] > 0.f ? f[1] : 1500.f), at);
+			// The burst of K and G rings on the vowel's own F2 - F3.
+			const bool back = at[1] != p.f2;
+			const float ring = back ? at[1] + 250.f : p.ff, ringW = back ? 1300.f : p.fbw;
 			switch (p.kind) {
-				case K_VOWEL: push(p.f1, p.f2, p.f3, 1.f, 0.03f, 0.f, 4000.f, 3000.f, p.ms); break;
-				case K_DIPH:
-					push(p.f1, p.f2, p.f3, 1.f, 0.03f, 0.f, 4000.f, 3000.f, 0.55f * p.ms);
-					push(p.g1, p.g2, p.g3, 1.f, 0.03f, 0.f, 4000.f, 3000.f, 0.45f * p.ms);
+				case K_VOWEL:
+				case K_DIPH: {
+					const int from = segCount;
+					vowel(u, i, i == lastVowel);
+					if (afterNose)
+						seg[from].tau = kShut;
+					afterNose = false;
 					break;
-				case K_APPROX: push(p.f1, p.f2, p.f3, p.amp, 0.f, 0.f, 4000.f, 3000.f, p.ms); break;
-				case K_NASAL: push(p.f1, p.f2, p.f3, p.amp, 0.f, 0.f, 4000.f, 3000.f, p.ms); break;
-				case K_FRIC: push(nf1, nf2, nf3, 0.f, 0.f, p.amp, p.ff, p.fbw, p.ms); break;
-				case K_VFRIC: push(p.f1, p.f2, p.f3, 0.45f, 0.f, p.amp, p.ff, p.fbw, p.ms); break;
-				case K_ASPIR: push(nf1, nf2, nf3, 0.f, p.amp, 0.f, 4000.f, 3000.f, p.ms); break;
-				case K_STOP:
-					push(p.f1, p.f2, p.f3, 0.f, 0.f, 0.f, p.ff, p.fbw, p.ms);  // the closure
-					push(p.f1, p.f2, p.f3, 0.f, 0.f, p.amp, p.ff, p.fbw, 12.f, true);  // the burst
-					push(nf1, nf2, nf3, 0.f, 0.55f, 0.08f, p.ff, p.fbw, 35.f);  // the aspiration
+				}
+				case K_APPROX: push(p.f1, p.f2, p.f3, p.amp, 0.f, 0.f, 4000.f, 3000.f, p.ms, false, 1.f, p.name[0] == 'L' ? 11.f : 20.f); break;
+				case K_NASAL:  // the mouth shuts and opens at once: a step, not a glide
+					push(at[0], at[1], at[2], 0.93f * p.amp, 0.f, 0.f, 4000.f, 3000.f, end ? 1.3f * p.ms : p.ms, false, 2.6f, kShut);
+					afterNose = true;
 					break;
+				case K_FRIC: {
+					const float ms = first ? 0.8f * p.ms : (post && consonant(*post) ? 0.85f * p.ms : p.ms);
+					push(0.5f * (at[0] + nf1), 0.6f * at[1] + 0.4f * nf2, 0.6f * at[2] + 0.4f * nf3, 0.f, 0.f, p.amp, p.ff, p.fbw, ms);
+					break;
+				}
+				case K_VFRIC: push(p.f1, p.f2, p.f3, 0.25f, 0.f, 0.79f * p.amp, p.ff, p.fbw, p.ms); break;
+				case K_ASPIR: push(nf1, nf2, nf3, 0.f, 1.18f * p.amp, 0.f, 4000.f, 3000.f, p.ms, false, 1.3f); break;
+				case K_STOP: {
+					const bool afterS = pre && pre->kind == K_FRIC;
+					if (!first)
+						push(at[0], at[1], at[2], 0.f, 0.f, 0.f, ring, ringW, afterS ? 45.f : p.ms);  // the closure
+					push(at[0], at[1], at[2], 0.f, 0.f, 1.6f * p.amp, ring, ringW, 18.f, true);  // the burst
+					// The breath before the voice comes back: long before a vowel, none after S, a trace at the end.
+					const float puff = afterS ? 8.f : (end ? 22.f : (post && consonant(*post) && post->kind != K_APPROX ? 12.f : 42.f));
+					push(end ? at[0] : nf1, end ? at[1] : 0.4f * at[1] + 0.6f * nf2, end ? at[2] : 0.4f * at[2] + 0.6f * nf3, 0.f, end ? 0.35f : 0.69f, 0.1f, ring, ringW, puff);
+					break;
+				}
 				case K_VSTOP:
-					push(p.f1, p.f2, p.f3, 0.12f, 0.f, 0.f, p.ff, p.fbw, p.ms);  // the voice bar
-					push(p.f1, p.f2, p.f3, 0.4f, 0.f, p.amp, p.ff, p.fbw, 10.f, true);
+					push(at[0], at[1], at[2], 0.12f, 0.f, 0.f, ring, ringW, first ? 14.f : p.ms);  // the voice bar
+					push(at[0], at[1], at[2], 0.4f, 0.f, 2.3f * p.amp, ring, ringW, 13.f, true);
 					break;
 				case K_AFFR:
-					push(nf1, nf2, nf3, 0.f, 0.f, 0.f, p.ff, p.fbw, 45.f);
-					push(nf1, nf2, nf3, 0.f, 0.f, p.amp, p.ff, p.fbw, p.ms, true);
+					if (!first)
+						push(p.f1, p.f2, p.f3, 0.f, 0.f, 0.f, p.ff, p.fbw, 45.f);
+					push(p.f1, 0.5f * (p.f2 + nf2), 0.5f * (p.f3 + nf3), 0.f, 0.f, p.amp, p.ff, p.fbw, first ? 90.f : p.ms, true);
 					break;
 				case K_VAFFR:
-					push(p.f1, p.f2, p.f3, 0.12f, 0.f, 0.f, p.ff, p.fbw, 40.f);
-					push(p.f1, p.f2, p.f3, 0.45f, 0.f, p.amp, p.ff, p.fbw, p.ms, true);
+					push(p.f1, p.f2, p.f3, 0.12f, 0.f, 0.f, p.ff, p.fbw, first ? 14.f : 40.f);
+					push(p.f1, p.f2, p.f3, 0.45f, 0.f, p.amp, p.ff, p.fbw, first ? 75.f : p.ms, true);
 					break;
 				default: push(f[0], f[1], f[2], 0.f, 0.f, 0.f, 4000.f, 3000.f, p.ms); break;
 			}
 		}
-		push(f[0], f[1], f[2], 0.f, 0.f, 0.f, 4000.f, 3000.f, 25.f);  // the end: the voice stops
+		rate = rateNow;
+		{  // the end: the voice stops where it is
+			const float* t = segCount > 0 ? seg[segCount - 1].f : f;
+			push(t[0], t[1], t[2], 0.f, 0.f, 0.f, 4000.f, 3000.f, 25.f);
+		}
+		if (sungAt < 0)
+			sungAt = voicedTo;
 		talking = true;
 		progress = 0.f;
 	}
@@ -394,10 +619,35 @@ struct Talker {
 	/// the silence of the end ends.
 	bool frozen = false;
 	int voicedTo = 0;  // the last voiced segment of the word
-	bool holds() const { return frozen && segAt < segCount - 1 && (seg[segAt].av >= 0.5f || segAt > voicedTo); }
+	int sungAt = -1;   // (lot 21) the segment SING holds: the start of the stressed vowel
+	bool sungLoud = false;
+	float heldFor = 0.f;  // samples it has been held
+	bool sung() const { return sing && segAt == sungAt && segPos >= 0.5f * seg[segAt].len; }
+	bool holds() const { return sung() || (frozen && segAt < segCount - 1 && (seg[segAt].av >= 0.5f || segAt > voicedTo)); }
+	// (lot 21) VARY
+	Unit last;            // what it says now
+	float paced = 1.f, mine = 1.f, cents = 0.f, drift = 0.f, driftTo = 0.f, jit = 1.f, shim = 1.f, vib = 0.f;
+	/// Every 8 samples: a voice held is never still, it drifts, then vibrates.
+	void alive(bool held) {
+		if (vary <= 0.f && vibrato <= 0.f) {
+			bend = 1.f;
+			return;
+		}
+		const float dt = 8.f / sr;
+		if (white() > 1.f - 2.f * 4.f * dt)
+			driftTo = white();
+		drift += 5.f * dt * (driftTo - drift);
+		const float since = held ? heldFor / sr : 0.f, depth = since < 0.2f ? 0.f : (since > 0.7f ? 1.f : 2.f * (since - 0.2f));
+		vib += (5.4f + 0.7f * drift) * dt;
+		vib -= std::floor(vib);
+		bend = std::exp2((cents + 0.18f * vary * drift + vibrato * depth * std::sin(6.2831853f * vib)) / 12.f);
+	}
 	/// One sample (about 0.4 RMS, peaks under 3).
 	float next() {
-		if (talking && !holds()) {
+		const bool held = talking && holds();
+		if (held)
+			heldFor += 1.f;
+		else if (talking) {
 			segPos += 1.f;
 			if (segPos >= seg[segAt].len) {
 				segPos = 0.f;
@@ -415,28 +665,42 @@ struct Talker {
 				f[i] += kf * (s->f[i] - f[i]);
 			ff += kf * (s->ff - ff);
 			fbw += kf * (s->fbw - fbw);
+			wide += kf * (s->wide - wide);
 		}
 		float k = s && s->glideFast ? kb : ka;
 		// The whisper: the voicing turned to breath.
 		float w = whisper < 0.f ? 0.f : (whisper > 1.f ? 1.f : whisper);
 		float tav2 = tav * (1.f - w);
 		tah = tah + 1.8f * tav * w;
+		const float soft = effort < 0.75f ? 0.75f - effort : 0.f;
+		tah += 0.35f * soft * tav2;
 		av += k * (tav2 - av);
 		ah += k * (tah - ah);
 		af += k * (taf - af);
 		if (--coefCount <= 0) {
 			coefCount = 8;
-			r1.set(f[0] * shift, 70.f, sr);
-			r2.set(f[1] * shift, 100.f, sr);
-			r3.set(f[2] * shift, 160.f, sr);
-			fric.set(ff * (0.75f + 0.25f * shift), fbw, sr);
+			if (s)
+				kf = 1000.f / (s->tau * sr);
+			const float sh = shift * mine, open = effort > 0.75f ? 1.f + 0.25f * (effort - 0.75f) : 1.f;  // a loud voice opens the mouth
+			r1.set(f[0] * sh * open, 73.f + 63.f * soft, sr);
+			r2.set(f[1] * sh, 165.f * wide, sr);
+			r3.set(f[2] * sh, 160.f * wide, sr);
+			fric.set(ff * (0.75f + 0.25f * sh), fbw, sr);
+			alive(held);
 		}
 		// The glottis: a band-limited saw, tilted down (BUZZ keeps more of its top).
-		float inc = pitchHz / sr;
+		float inc = pitchHz * bend * jit / sr;
 		inc = inc > 0.45f ? 0.45f : (inc < 0.f ? 0.f : inc);
 		ph += inc;
-		if (ph >= 1.f)
+		if (ph >= 1.f) {
 			ph -= 1.f;
+			if (vary > 0.f) {  // no turn of the cords is the one before
+				jit = 1.f + 0.008f * vary * rough * white();
+				shim = 1.f + 0.07f * vary * rough * white();
+			}
+			else
+				jit = shim = 1.f;
+		}
 		float saw = 2.f * ph - 1.f;
 		if (ph < inc) {
 			float t = ph / inc;
@@ -447,22 +711,29 @@ struct Talker {
 			saw -= t * t + t + t + 1.f;
 		}
 		float b = buzz < 0.f ? 0.f : (buzz > 1.f ? 1.f : buzz);
-		tilt += (0.12f + 0.5f * b) * (saw - tilt);
+		float slope = 1.39f * (0.12f + 0.5f * b) * (1.f + 1.6f * (effort - 0.75f)) * kTilt;
+		tilt += (slope > 0.95f ? 0.95f : slope) * (saw - tilt);
 		float n = white();
-		float x = av * (-tilt) * 1.6f + ah * n * 0.35f;
+		// The hiss of a voiced consonant comes and goes with the cords.
+		const float hiss = av > 0.2f ? 0.55f + 0.9f * ph : 1.f;
+		float x = av * (-tilt) * 1.6f * shim + ah * n * 0.35f;
 		if (av < 1e-4f && ah < 1e-4f && af < 1e-4f && !talking) {
 			r1.y1 *= 0.99f;
 			r2.y1 *= 0.99f;
 		}
-		float y = r4.step(r3.step(r2.step(r1.step(x))));
-		float fr = af > 1e-4f ? af * fric.step(n) * 1.1f : 0.f;
+		float y = r5.step(r4.step(r3.step(r2.step(r1.step(x)))));
+		float fr = af > 1e-4f ? af * hiss * fric.step(n) * kFric : 0.f;
 		// About 0.4 RMS over the dictionary (1.3 before the trim; the resonances' peaks stay under 3).
 		float out = 0.3f * (y + fr);
 		return std::isfinite(out) ? out : (reset(), 0.f);
 	}
+	float bend = 1.f;
+	static constexpr float kFric = 0.75f;
+	static constexpr float kGlide = 68.f, kShut = 2.2f;  // ms: a diphthong turns slowly; the nose shuts the mouth at once
 	/// The inflection of the Speak & Spell: up a little at the start, falling to the end (semitones).
 	float inflection() const { return 2.f - 5.f * progress; }
 	bool busy() const { return talking; }
 };
+
 
 }  // namespace voix

@@ -468,6 +468,42 @@ inline void genShapes(Pulse& p, uint32_t seed, int fs, int meter = 0) {
 		}
 	}
 }
+/// (lot 27) GEN (the hand's), after genShapes: two gated layers in three had every step at the same
+/// level. Now most take an accent of their own: a climb to the beat, the off-beat in front, one half
+/// of the bar under the other, or levels of their own; the roll off the kick leans on its last step.
+/// Dice of its own: the gates themselves and the rest of the pulse stay.
+inline void genAccents(Pulse& p, uint32_t seed, int fs, int meter = 0) {
+	if (!p.on)
+		return;
+	const bool slow = fs == 6 || fs == 13 || fs == 14 || fs == 15;
+	PRng g(seed ^ 0xACCE7u);
+	for (int l = 0; l < kLayers; l++) {
+		const float take = g.uni();
+		const int kind = g.below(4);
+		uint8_t own[kSteps];
+		for (int s = 0; s < kSteps; s++)
+			own[s] = static_cast<uint8_t>(g.below(5) >> 1);  // 0 0 1 1 2
+		if (p.gate[l] <= 0.f || p.acc[l] || take > (slow ? 0.6f : 0.75f))
+			continue;
+		const int c = meter ? gateCycle(meter, indus::divBeats(divOf(p, l))) : kSteps;
+		const bool roll = p.pat[l] == kRollPsy || p.pat[l] == rollPsy(meter);
+		for (int s = 0; s < kSteps; s++) {
+			const int at = s % c, q = at % 4;
+			int v = 0;
+			if (roll)
+				v = q == 3 ? 0 : 1;
+			else if (kind == 0)
+				v = 3 - q;  // 25, 45, 70, 100 %
+			else if (kind == 1)
+				v = q == 2 ? 0 : (q == 0 ? 1 : 2);
+			else if (kind == 2)
+				v = at * 2 < c ? 0 : (q == 0 ? 1 : 2);
+			else
+				v = at == 0 ? 0 : own[at];
+			accSet(p, l, s, v);
+		}
+	}
+}
 /// (lot 2512, machines) GEN (the hand's): a gate in three wanders, more in the psy and the slow
 /// styles than under a hard kick; dice of its own, the rest of the pulse stays.
 inline void genDrift(Pulse& p, uint32_t seed, int fs) {
@@ -513,6 +549,8 @@ struct Fx {
 	float sr = 48000.f;
 	LayerCtl ctl[kLayers];
 	float gs[kLayers] = {};          // the gate's envelope
+	bool isOpen[kLayers] = {};       // (29/12) the gate, and how many times it opened: the layer's envelopes start again with it
+	int opened[kLayers] = {};
 	float gateS[kLayers] = {}, filtS[kLayers] = {};  // smoothed depths
 	float ic1[kLayers][2] = {}, ic2[kLayers][2] = {};  // the gate's filter
 	core::drive::Set dset[kLayers];
@@ -604,6 +642,10 @@ struct Fx {
 			}
 		}
 		bool open = ((c.heard >> step) & 1) && frac < c.len;
+		if (open != isOpen[l]) {
+			isOpen[l] = open;
+			opened[l] = (opened[l] + (open ? 1 : 0)) & 0xFFFF;
+		}
 		float tgt = open ? kAccGain[(c.acc >> (2 * step)) & 3u] : 0.f;  // (lot2012 rosee4) the step's level
 		float k = open ? 0.02f : 0.004f;  // 1 ms up, 5 ms down at 48 kHz
 		k *= 48000.f / sr;

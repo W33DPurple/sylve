@@ -386,7 +386,7 @@ inline int genFrameDegree(const theory::Scale& sc, int d) {
 /// written in seven and each note put on the nearest note of the scale (the
 /// fifth stays the fifth in a pentatonic); nullptr or seven notes: as before.
 inline void generate(Pattern& out, const GenSettings& gIn, uint32_t seed, int length, uint64_t kickBits, int kickLength,
-                     const Pattern* partner = nullptr, const theory::Scale* scale = nullptr) {
+                     const Pattern* partner = nullptr, const theory::Scale* scale = nullptr, bool more = false) {  // (lot 24) `more`: GenWide.hpp's figures after the eight
 	GenSettings g = gIn;
 	g.clampAll();
 	const int L = clampi(length, 1, kSteps);
@@ -579,9 +579,15 @@ inline void generate(Pattern& out, const GenSettings& gIn, uint32_t seed, int le
 	// FREE, WALKING and the melodic leads keep their own.
 	const bool threeFigs = style == GS_ROLLING || style == GS_ACID || style == GS_OFFBEAT || style == GS_GALLOP || style == GS_RUMBLE || style == GS_DARKPSY;
 	const bool ownFigs = style == GS_FREE || style == GS_WALKING || isMeloLead(style);
-	const int fig = ownFigs ? 0 : static_cast<int>(u(-2, 48) * 8.f) % 8;
+	const char* const* extra = !more || ownFigs ? nullptr : style == GS_L_HARDCORE ? genwide::kMoreHardcore : style == GS_L_AMBCRY ? genwide::kMoreAmbient
+	                         : style == GS_L_DARKPSY ? genwide::kMoreDarkpsy : style == GS_BOUNCE ? genwide::kMoreBounce
+	                         : style == GS_HARDSTYLE ? genwide::kMoreHardstyle : style == GS_SYNTH ? genwide::kMoreSynth : nullptr;  // (lot 24)
+	const int figs = extra ? 8 + genwide::kMore : 8;
+	const int fig = ownFigs ? 0 : static_cast<int>(u(-2, 48) * static_cast<float>(figs)) % figs;
 	auto figAt = [&](int i, int f) -> float {
 		const int q = i % 16, bar = i - q;
+		if (extra && f >= 8)  // (lot 24)
+			return std::max(style == GS_L_AMBCRY ? 0.02f : 0.f, genwide::weight(extra[f - 8][q]));
 		if (style == GS_SYNTH)  // (lot2012 styles3) GenWide.hpp: eight figures of its own
 			return genwide::weight(genwide::kSynth[f][q]);
 		if (style == GS_L_AMBCRY)
@@ -629,7 +635,7 @@ inline void generate(Pattern& out, const GenSettings& gIn, uint32_t seed, int le
 		}
 		const int c = i / cell, qc = i % cell;
 		const bool answer = !ownFigs && L > cell && c % phraseCells == phraseCells - 1 && qc >= cell / 2;
-		float w = figAt(i, answer ? (fig + 3) % 8 : fig);
+		float w = figAt(i, answer ? (fig + 3) % figs : fig);
 		if (partnerAt(i))
 			w *= 0.35f;
 		start[i] = u(place(i), 0) < chance(w);

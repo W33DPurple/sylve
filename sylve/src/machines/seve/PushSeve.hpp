@@ -67,6 +67,7 @@
 #include "../../core/FmtValue.hpp"  // (corr surface) one way to write a value
 #include "../../core/GenBar.hpp"  // (lot 0812C, gestes) GEN / MUTATE on the bar
 #include "../../core/RackXfade.hpp"  // (lot1512 surface) the rack crossfader
+#include "../../core/GenFresh.hpp"  // (lot 29) mix(): what the last GEN were
 #include "../../core/Liberty.hpp"  // (lot 1212 styles) LIBERTE
 #include "../../core/Guide.hpp"
 #include "../../core/Live.hpp"
@@ -327,7 +328,10 @@ enum AppOp : uint8_t {
 	AP_CROSS,    // k = 0 from (value 0 none, 1..16), 1 rate (x), 2 depth (x)
 	AP_SELECT, AP_ROLL, AP_OTHER, AP_VARY, AP_CLEAR, AP_COPY, AP_PASTE,
 	AP_TRIG, AP_HOLD, AP_SYNC, AP_GEN, AP_MUTATE, AP_UNDO, AP_REDO, AP_END,
-	AP_FRIENDS  // value 1..6: so many slopes from this FRIENDS on
+	AP_FRIENDS,  // value 1..6: so many slopes from this FRIENDS on
+	AP_STYLE, AP_ALL, AP_STORE,  // value: the style of GEN; GEN and MUTATE on all of them (1) or on the one chosen; AUTO STORE
+	AP_AMOUNT,                   // x: how much MUTATE moves
+	AP_KEEP                      // value: what plays, stored in that scene
 };
 struct AppAsk {
 	uint8_t op = AP_END;
@@ -431,6 +435,8 @@ struct Surface {
 	core::Live liveSet;
 	bool duplicateHeld = false;
 	Surface() {
+		for (float& a : followAux)
+			a = kFollowStep;
 		for (int s = 0; s < kColumns; ++s)
 			liveSet.setDefault(core::kLiveSlots + s, liveTable().findRef(pid(s, K_RATE)));
 	}
@@ -1220,6 +1226,110 @@ struct Surface {
 			genFrame = static_cast<int>((roll() >> 16) % kGenFrames);  // the high bits (the low ones of the LCG cycle)
 	}
 	void genSource(int s, int st) {
+		// (lot 29) None of what this source was after the last four GEN (one draw in five gave the
+		// same wave at the same division as one of them): drawn again, eight times at most.
+		uint32_t h = 0;
+		for (int tries = 0; tries < 8; tries++) {
+			if (tries > 0)
+				roll();
+			drawSource(s, st);
+			wakeSource(s);
+			h = drawnAs(s);
+			bool again = false;
+			for (uint32_t v : drawnLast[s])
+				again = again || v == h;
+			if (!again)
+				break;
+		}
+		for (int k = 3; k > 0; k--)
+			drawnLast[s][k] = drawnLast[s][k - 1];
+		drawnLast[s][0] = h;
+	}
+	uint32_t drawnLast[kSources][4] = {};
+	/// What the ear tells apart of source `s`: its type, its knobs (to 1/24), the steps of a SEQ.
+	uint32_t drawnAs(int s) {
+		uint32_t h = core::genfresh::mix(2166136261u, static_cast<uint32_t>(set.type(s)));
+		for (int k : {K_RATE, K_SHAPE, K_PHASE, K_SMOOTH, K_AUX})
+			h = core::genfresh::mix(h, static_cast<uint32_t>(std::lround(set.at(s, k) * 24.f) + 64));
+		if (set.type(s) == T_SEQ)
+			for (int i = 0; i < set.seqLen(s); i++)
+				h = core::genfresh::mix(h, static_cast<uint32_t>(std::lround(set.stepAt(s, i) * 4.f) + 64));
+		return h | 1u;
+	}
+	/// (lot 29) Does source `s` (as set) move at least twice in four bars?
+	bool lively(int s) const {
+		const float r = set.at(s, K_RATE);
+		switch (set.type(s)) {
+			case T_LFO:
+			case T_RANDOM:
+			case T_SEQ:
+			case T_TURING:
+			case T_GRID:
+			case T_MUSE:
+			case T_WOGGLE:
+			case T_DEJAVU:
+			case T_FRIENDS: return r > 2.5f * kDv;
+			case T_FREE: return r > 0.3f;
+			case T_ENV: {
+				const int tr = trigOf(set.at(s, K_PHASE));
+				return tr == TR_QUARTER || tr == TR_HALF || tr == TR_BAR || (tr == TR_KICK && eng.willHear(1));
+			}
+			case T_FOLLOW: return eng.willHear(followOf(set.at(s, K_AUX)));
+			default: return false;
+		}
+	}
+	/// (lot 29) A source GEN drew that nothing makes move: the follower of an IN without a cable, of
+	/// a kick that is not there, an envelope only a pad strikes or a scene lands on (one source of
+	/// GLITCH, AMB TIDE and CLASSIC in eight stood still for good). What can be heard now decides; on a
+	/// rack that has not run yet, the machines it has.
+	void wakeSource(int s) {
+		uint32_t z = (dice ^ (0xA11FEu + static_cast<uint32_t>(s) * 7349u)) * 2654435761u;
+		auto pick = [&z](int n) {
+			z = z * 1664525u + 1013904223u;
+			return static_cast<int>((z >> 16) % static_cast<uint32_t>(n));
+		};
+		const bool kick = eng.willHear(1);
+		if (set.type(s) == T_ENV) {
+			const int tr = trigOf(set.at(s, K_PHASE));
+			static constexpr uint8_t kStrikes[4] = {TR_QUARTER, TR_HALF, TR_BAR, TR_KICK}, kPhrases[3] = {TR_BAR, TR_2BAR, TR_4BAR};
+			if (tr == TR_PAD)
+				set.at(s, K_PHASE) = static_cast<float>(kStrikes[pick(kick ? 4 : 3)]) * kTr;
+			else if (tr == TR_SCENE)
+				set.at(s, K_PHASE) = static_cast<float>(kPhrases[pick(3)]) * kTr;
+			else if (tr == TR_KICK && !kick)
+				set.at(s, K_PHASE) = static_cast<float>(TR_QUARTER) * kTr;
+			return;
+		}
+		if (set.type(s) == T_FRIENDS && !kick && friendPlayOf(set.at(s, K_AUX)) == 1 + TR_KICK)
+			set.at(s, K_AUX) = kFollowStep * static_cast<float>(1 + TR_BAR);  // a stroke at each kick: at each bar
+		if (set.type(s) != T_FOLLOW)
+			return;
+		const int want = followOf(set.at(s, K_AUX));
+		int ear[seve::Engine::kEars], n = 0;  // the machines heard, not the kick
+		for (int f = 2; f < seve::Engine::kEars; f++)
+			if (eng.willHear(f))
+				ear[n++] = f;
+		if (want == 0 && eng.hears(0))
+			return;
+		int to = 1;
+		if (n > 0 && (!kick || pick(3) == 0))  // one time in three another machine than the kick
+			to = ear[pick(n)];
+		else if (!kick) {  // nothing to follow: a slow wave in its place
+			const float depth = set.at(s, K_DEPTH), slow = set.at(s, K_RATE);
+			set.defaultsOf(s);
+			set.at(s, K_TYPE) = T_FREE;
+			set.at(s, K_RATE) = 0.4f - 0.3f * slow;
+			set.at(s, K_SHAPE) = static_cast<float>(pick(2)) * kSh;
+			set.at(s, K_DEPTH) = depth;
+			set.at(s, K_PHASE) = 0.25f * static_cast<float>(pick(4));
+			return;
+		}
+		set.at(s, K_AUX) = kFollowStep * static_cast<float>(to);
+		// slow and smoothed, it stayed at the height of the music: it falls between two hits
+		set.at(s, K_RATE) = std::min(set.at(s, K_RATE), 0.6f);
+		set.at(s, K_SMOOTH) = std::min(set.at(s, K_SMOOTH), 0.25f);
+	}
+	void drawSource(int s, int st) {
 		const int col = s < kColumns ? s : (s + 3) % kColumns;  // (app_seve) 9-16: the style's row, turned
 		GenSource g = kGen[st][col];
 		if (st == GS_HOUSE)  // (lot2012 console2)
@@ -1321,8 +1431,21 @@ struct Surface {
 				set.at(s, K_RATE) = clamp01(g.rate + (u() * 2.f - 1.f) * 0.22f);
 			return;
 		}
-		if (pump || u() > 0.42f)
+		if (pump) {  // (lot 29) dry or soft, whole or lighter: the same pump twice was the same sound twice
+			if (u() < 0.45f) {
+				set.at(s, K_SMOOTH) = clamp01(g.smooth + 0.16f * u());
+				set.at(s, K_DEPTH) = g.depth * (0.75f + 0.25f * u());
+			}
 			return;
+		}
+		if (u() > 0.42f) {
+			// (lot 29) the style's own source: one time in two at the division beside it
+			if ((g.type == T_LFO || g.type == T_RANDOM || g.type == T_SEQ) && u() < 0.5f) {
+				const float way = u() < 0.5f ? -kDv : kDv, to = g.rate + way;
+				set.at(s, K_RATE) = to < -0.001f || to > 1.001f ? g.rate - way : to;
+			}
+			return;
+		}
 		const float way = u();
 		// A loop kept by the engine (DEJAVU, TURING) is not drawn over the one that plays (genInto).
 		const bool aside = genAside;
@@ -1380,7 +1503,7 @@ struct Surface {
 	}
 	/// TYPE turned by the hand: AUX (encoder 8) means another thing for each, it starts at 0.
 	/// FOLLOW finds the machine it listened to again when TYPE comes back to it.
-	float followAux[kSources] = {};
+	float followAux[kSources];  // (lot 29) KICK until the hand chose: IN without a cable gave nothing
 	void typeAux(int s, int to) {
 		if (set.type(s) == to)
 			return;
@@ -1418,9 +1541,18 @@ struct Surface {
 			}
 			case T_SHIFT: {
 				int from = static_cast<int>(u() * static_cast<float>(kColumns));
+				const float rate = division(6, kDivs - 1);
+				// (lot 29) One it finds elsewhere at each step: it looks on the beat, where an ENV is still
+				// at 0 and a wave of its own speed or faster always at the same place: a held voltage.
+				auto good = [&](int k) {
+					const int ty = set.type(k);
+					return k != s && lively(k) && ty != T_ENV && ty != T_FOLLOW && ((ty != T_LFO && ty != T_FRIENDS) || set.at(k, K_RATE) < rate - 0.5f * kDv);
+				};
+				for (int k = 0; k < kColumns && !good(from); k++)
+					from = (from + 1) % kColumns;
 				from = from == s ? (from + 1) % kColumns : from;
 				set.at(s, K_PHASE) = comboSourceNorm(from);
-				set.at(s, K_RATE) = division(6, kDivs - 1);
+				set.at(s, K_RATE) = rate;
 				set.at(s, K_SHAPE) = static_cast<float>(1 + static_cast<int>(u() * 5.f)) / static_cast<float>(kStages - 1);
 				set.at(s, K_AUX) = 0.f;
 				break;
@@ -1513,10 +1645,25 @@ struct Surface {
 			while (v == not1 || v == not2);
 			return v;
 		};
-		const int a = pick(s, -1), c = pick(s, a);
+		int a = pick(s, -1), c = pick(s, a);
+		int how = static_cast<int>((roll() >> 8) % kCombos);
+		// (lot 29) HOLD takes A when B rises, A x B is still when either is: a B that hardly moves or
+		// never falls (a FOLLOW), an A back at 0 when B asks (an ENV) held one value for minutes.
+		auto good = [&](int k) { return lively(k) && (how != CB_HOLD || (set.type(k) != T_FOLLOW && set.type(k) != T_ENV)); };
+		if (how == CB_PROD || how == CB_HOLD) {
+			for (int k = 0; k < count && (c == s || c == a || !good(c)); k++)
+				c = (c + 1) % count;
+			for (int k = 0; k < count && (a == s || a == c || !good(a)); k++)
+				a = (a + 1) % count;
+			if (a == c || a == s || c == s || !good(a) || !good(c)) {  // not two of them: the sum
+				a = pick(s, -1);
+				c = pick(s, a);
+				how = CB_SUM;
+			}
+		}
 		set.at(s, K_RATE) = comboSourceNorm(a);
 		set.at(s, K_PHASE) = comboSourceNorm(c);
-		set.at(s, K_SHAPE) = static_cast<float>((roll() >> 8) % kCombos) / static_cast<float>(kCombos - 1);
+		set.at(s, K_SHAPE) = static_cast<float>(how) / static_cast<float>(kCombos - 1);
 	}
 	/// (app_seve) The steps of a SEQ, all at once, over its length.
 	void fillSteps(int s, int kind) {
@@ -1768,6 +1915,14 @@ struct Surface {
 					friendSpread(s, a.value);
 				}
 				break;
+			case AP_STYLE:
+				if (a.value < kStyles)
+					style = a.value;
+				break;
+			case AP_ALL: genAll = a.value != 0; break;
+			case AP_STORE: autoStore = a.value != 0; break;
+			case AP_AMOUNT: mutateAmount = a.x < 0.f ? 0.f : (a.x > 1.f ? 1.f : a.x); break;
+			case AP_KEEP: storeScene(a.value); break;
 			case AP_UNDO: undoPress(false); break;
 			case AP_REDO: undoPress(true); break;
 			case AP_END: undo.endGesture(-1); break;
@@ -1887,8 +2042,8 @@ struct Surface {
 			}
 			if (type == T_LFO || type == T_RANDOM || type == T_SEQ || type == T_TURING || (type >= T_WOGGLE && type != T_SLOPE)) {  // (lot 0812H) TURING
 				if (rnd01() < a) {  // a division slower or faster
-					float r = set.at(s, K_RATE) + (rnd01() < 0.5f ? -kDv : kDv);
-					set.at(s, K_RATE) = r < 0.f ? 0.f : (r > 1.f ? 1.f : r);
+					const float way = rnd01() < 0.5f ? -kDv : kDv, r = set.at(s, K_RATE) + way;
+					set.at(s, K_RATE) = r < -0.001f || r > 1.001f ? set.at(s, K_RATE) - way : clamp01(r);  // (lot 29) at an end of the list: the other way (nothing moved)
 				}
 			}
 			else if (type == T_CURVE) {  // (02/12) drawn at its length: only the drawing moves

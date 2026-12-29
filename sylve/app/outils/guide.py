@@ -11,13 +11,10 @@ IMAGES = os.path.join(ICI, "..", "..", "guide", "images")
 FICHES = {"fr": os.path.join(ICI, "..", "..", "guide", "cards_fr"), "en": os.path.join(ICI, "..", "..", "guide", "cards_en")}
 # Une fiche par machine : l'aide « ? » de l'appli les lit aussi. Ses lignes « !gen STYLE GRAINE » y sont des boutons ; ici, le geste à la souris.
 ALIAS = {"core": "pushcore"}
-_SEQ, _MENU = ("**SEQ** > **STYLE** > **%s**",) * 2, ("right click on the panel > **GEN in a style** > **%s**", "clic droit sur le panneau > **GEN in a style** > **%s**")
-_IN, _GEN = ("**SEQ** > **GEN IN** > **%s**",) * 2, ("**GEN** > **%s**",) * 2
-_REGLE = ("**SEQ**, **Style** on **%s**, then **GEN**", "**SEQ**, **Style** sur **%s**, puis **GEN**")
-GESTES = {"foret": _SEQ, "racine": _SEQ, "spore": _SEQ, "canopee": _IN, "pollen": _IN, "source": _IN, "brume": _GEN, "friche": _GEN, "ecorce": _REGLE,
-          "chant": ("**+STYLE** > **MUT/GEN** > **GEN %s**",) * 2, "orage": ("**MODEL** > **GEN in a style** > **%s**",) * 2,
-          "liane": _MENU, "epine": _MENU, "luciole": _MENU, "seve": _MENU, "sentier": _MENU,
-          "atelier": ("**+ATELIER**, **Style** on **%s**, then **GEN**", "**+ATELIER**, **Style** sur **%s**, puis **GEN**")}
+# Le geste à la souris, le même sur toutes les pages : la flèche à côté de GEN ouvre ses réglages.
+_FLECHE = ("the arrow beside **GEN**, **Style** on **%s**, then **GEN**", "la flèche à côté de **GEN**, **Style** sur **%s**, puis **GEN**")
+_HAUT = ("**%s** in the list of styles at the top of the page, then **GEN**", "**%s** dans la liste des styles en haut de la page, puis **GEN**")
+GESTES = {**dict.fromkeys("foret racine spore canopee pollen source brume friche ecorce chant liane epine luciole seve sentier".split(), _FLECHE), "orage": _HAUT, "atelier": _HAUT}
 # Le nom du style sur la machine, quand il n'est pas celui du rack (RackGen.hpp, genreAliases).
 NOMS = {("atelier", "PSYCHILL"): "CHILL", ("luciole", "FOREST"): "FORET", ("seve", "AMBIENT"): "AMB TIDE", ("friche", "TECHNO"): "TEKNO"}
 SANS = {"00_nouveautes.md", "99_essayer.md"}  # le journal des lots et la liste d'essais : pas pour un lecteur neuf
@@ -32,9 +29,8 @@ les prises des panneaux servent si tu veux câbler, mais rien n'est à câbler :
 AVANT["en"] = """# Before you read
 
 To play with the mouse, begin with the next two chapters: **Play with the mouse**, then **First lessons**.
-The other chapters describe the gestures on the **Push 1**. Without a Push, every machine has its own panel, and the panel of
-**PUSH CORE** shows one you can click. "The rack" means all the machines that are open; the jacks on the panels are there
-if you want to patch cables, but nothing has to be wired: the sound comes out by itself.
+The other chapters describe the gestures on the **Push 1**. Without a Push, every machine has its own page, and each chapter
+begins with it. "The rack" means all the machines that are open; nothing has to be wired: the sound comes out by itself.
 """
 
 

@@ -1,0 +1,59 @@
+# The window LINKS on the page of a machine, by its two ways in, then a curve of SEVE linked without leaving it. At 1920x1080: run.sh 73_liens_machine --taille 1920x1080
+accueil 0
+bulle 0
+depart
+attendre 1500
+choisir Racine
+attendre 400
+lecture 1
+dire BY SETTING : un clic droit sur un bouton
+clic "Cutoff" d
+attendre 400
+attendu vu BY SETTING
+capture ../robot/73_liens/01_reglage.png
+dire BY SOURCE : LFO 2 choisi, un bouton de la page glisse
+clic "BY SOURCE"
+attendre 300
+clic "LFO 2"
+attendre 400
+photo l0
+capture ../robot/73_liens/02_source.png
+glisser "Cutoff" 0 -60
+attendre 500
+attendu autre Racine l0
+capture ../robot/73_liens/03_relie.png
+dire FOLD : une ligne, la sequence se voit
+clic "FOLD"
+attendre 300
+attendu vu OPEN
+capture ../robot/73_liens/04_repliee.png
+clic "OPEN"
+attendre 300
+touche echap
+attendre 300
+attendu vu pas BY SOURCE
+dire SEVE : une courbe reliee sur place, puis defaite
+touche S
+attendre 500
+attendu vu ALL LINKS
+photo s0
+capture ../robot/73_liens/05_seve.png
+clic "FILTER"
+attendre 300
+clic "Cutoff"
+attendre 700
+attendu autre Racine s0
+capture ../robot/73_liens/06_seve_reliee.png
+clic "ALL LINKS"
+attendre 400
+attendu vu CURVES
+capture ../robot/73_liens/07_tous.png
+clic "CURVES"
+attendre 400
+attendu vu MAP
+clic "MAP"
+attendre 300
+capture ../robot/73_liens/08_carte.png
+touche S
+mesures 1
+quitter

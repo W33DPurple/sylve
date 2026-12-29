@@ -27,7 +27,7 @@ Hold **Alt** and drag it: you hear that band alone. Stop where it booms.
 Then: let go, drag it a little under the line. The wheel makes it narrower.
 
 ## Good to know
-- Drop a finished track on the panel. **HEAR IT** plays it in the place of yours, at the same loudness; **MATCH** brings your tone a little closer to it.
+- Drop a finished track under the graph, where the page says so. **HEAR IT** plays it in the place of yours, at the same loudness; **MATCH** brings your tone a little closer to it.
 - Drag the points of the EQ curve with the mouse. Behind it, you see your sound before and after.
 - It cannot repair a mix: if the bass is far too loud, lower the bass.
 - **LOWS** lets you hear the low notes alone. Kick and bass should take turns.

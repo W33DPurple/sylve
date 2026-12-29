@@ -24,5 +24,5 @@ Then: put it quietly under real hats.
 
 ## Good to know
 - Once there is a sound, **GEN** writes new chords and keeps the sound. For a new sound: a right click on **GEN**, then "A new sound, the notes stay".
-- You can load your own WAV: right click on the panel.
+- You can load your own WAV: drop it on the page, or choose it in **SETUP**.
 - A cloud takes a lot of room. One is enough.

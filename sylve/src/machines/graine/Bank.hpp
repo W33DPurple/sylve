@@ -26,6 +26,7 @@
 #include "../../core/SpscQueue.hpp"
 #include "Params.hpp"
 #include "PitchMap.hpp"
+#include "Read.hpp"  // (lot 20)
 #include "Transwave.hpp"  // (moteurs) the note of the file
 
 #include <algorithm>
@@ -55,6 +56,8 @@ constexpr int kWavePoints = 128;
 constexpr int kGuardFrames = 4;           // zeros after the last frame (the interpolation reads past it)
 constexpr const char* kKeyNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
+constexpr float kKeySure = 0.08f;  // (lot 20) under it a file has no key (a noise: 0.01; chords: 0.4 to 1)
+constexpr int kBands = 11;  // (lot 20) octaves: 40, 80 .. 10240 Hz
 struct SlotBuf {
 	std::vector<int16_t> data;  // interleaved stereo, frames + kGuardFrames
 	int frames = 0;
@@ -70,6 +73,7 @@ struct SlotBuf {
 	int ticks = 0;              // its bars' clock ticks when a RESAMPLE counted another meter than 4/4 (0 = 96 a bar)
 	double loopFrames = 0.0;    // the bars on the tempo, in frames of the file (0 = no tempo)
 	std::vector<int> hits;      // first frames of the attacks, in order, hits[0] = 0
+	std::vector<int> fronts;    // (lot 20) those of them that are a real rise (what BEATS and TONES hold in time); may be empty
 	std::vector<float> hitDb;   // (graine3) how loud each is (dB under the file's peak, its 20 ms): THRESH
 	int key = -1;               // 0..11 (C..B), -1 = not found
 	bool minor = false;
@@ -79,12 +83,22 @@ struct SlotBuf {
 	transwave::Bank waves;      // (moteurs) its cycles (VOICE TRANSWAV)
 	pitchmap::Map pitch;        // (puces) its pitch along the file (VOICE ELASTIC)
 	uint8_t wave[kWavePoints] = {};
+#ifdef PUSHRACK_APP
+	static constexpr int kFine = 512;
+	uint8_t fine[kFine] = {};   // (app) `wave`, four times finer: for its page
+#endif
 	bool cut = false;           // longer than kMaxSeconds: its start only
 	float low = -1.f;           // the part of its power under 150 Hz (GEN: a kick), -1 = not read
+	float loud = 0.f;           // (lot 20) its loudest 50 ms, rms, 0..1 of the full scale
+	float rise = 0.f;           // the seconds before it is at half of that
+	float tail = 1.f;           // what its last quarter keeps of it, 0..1
+	float band[kBands] = {};    // (lot 20) how its power is shared by octaves from 40 Hz (sum 1): GEN's levels
 
 	int loopTicks() const { return ticks > 0 ? ticks : bars * 96; }
 	double seconds() const { return rate > 0.f ? frames / static_cast<double>(rate) : 0.0; }
 	bool ok() const { return frames > 1 && data.size() >= static_cast<size_t>(frames + kGuardFrames) * 2u; }
+	/// (lot 20) One frame for a head that moves `step` frames a sample: what is heard (Read.hpp).
+	void read(double pos, double step, float& l, float& r) const { sincRead(data.data(), frames, pos, step, l, r); }
 	/// One frame, any fractional position: 4-point Hermite (stereo, volts / kFullScaleVolts units of the int16).
 	void read(double pos, float& l, float& r) const {
 		if (!(pos >= 0.0) || pos >= frames) {
@@ -275,55 +289,93 @@ inline float lowShare(const SlotBuf& b) {
 	}
 	return all > 0.0 ? static_cast<float>(low / all) : 0.f;
 }
-inline void analyse(SlotBuf& b) {
-	if (!b.ok())
+/// (lot 20) The loudest 50 ms, and the power by octaves (40 Hz .. 10 kHz, then up to 19 kHz, then
+/// all that is over) of the two seconds round them: what tells GEN what a filter or a drive will do to its level.
+inline void readBands(SlotBuf& b) {
+	b.loud = b.rise = 0.f;
+	b.tail = 1.f;
+	for (float& v : b.band)
+		v = 1.f / kBands;
+	const int w = std::max(8, static_cast<int>(0.05f * b.rate));
+	double best = -1.0;
+	int at = 0;
+	for (int f = 0; f < b.frames; f += w / 2) {
+		double e = 0.0;
+		for (int i = f; i < std::min(b.frames, f + w); i++) {
+			const double l = b.data[static_cast<size_t>(i) * 2], r = b.data[static_cast<size_t>(i) * 2 + 1];
+			e += l * l + r * r;
+		}
+		if (e > best) {
+			best = e;
+			at = f;
+		}
+	}
+	if (!(best > 0.0))
 		return;
-	b.low = lowShare(b);
-	// The peak and the wave.
-	int pk = 0;
-	for (int i = 0; i < kWavePoints; i++) {
-		int from = static_cast<int>(static_cast<int64_t>(b.frames) * i / kWavePoints);
-		int to = static_cast<int>(static_cast<int64_t>(b.frames) * (i + 1) / kWavePoints);
-		int m = 0;
-		for (int f = from; f < to; f++) {
-			int a = std::abs(static_cast<int>(b.data[static_cast<size_t>(f) * 2]));
-			int c = std::abs(static_cast<int>(b.data[static_cast<size_t>(f) * 2 + 1]));
-			m = std::max(m, std::max(a, c));
+	b.loud = static_cast<float>(std::sqrt(best / (2.0 * w)) / 32768.0);
+	{  // how long it takes to come to half of it; how much of it its last quarter keeps
+		auto of = [&](int f) {
+			double e = 0.0;
+			for (int i = f; i < std::min(b.frames, f + w); i++) {
+				const double l = b.data[static_cast<size_t>(i) * 2], r = b.data[static_cast<size_t>(i) * 2 + 1];
+				e += l * l + r * r;
+			}
+			return e;
+		};
+		int f = 0;
+		while (f < at && of(f) < 0.25 * best)
+			f += w / 2;
+		b.rise = static_cast<float>(f) / b.rate;
+		double last = 0.0;
+		for (f = b.frames * 3 / 4; f < b.frames; f += w / 2)
+			last = std::max(last, of(f));
+		b.tail = static_cast<float>(std::sqrt(last / best));
+	}
+	const int from = std::max(0, at - static_cast<int>(0.1f * b.rate)), to = std::min(b.frames, at + static_cast<int>(1.9f * b.rate));
+	// The power under each edge (four poles, the bend of the rate taken out); a band = one less the other.
+	struct Low {
+		double a1 = 0.0, a2 = 0.0, a3 = 0.0, s1 = 0.0, s2 = 0.0;
+		void set(double hz, double rate, double q) {
+			const double g = std::tan(3.14159265358979 * hz / rate);
+			a1 = 1.0 / (1.0 + g * (g + 1.0 / q));
+			a2 = g * a1;
+			a3 = g * a2;
 		}
-		pk = std::max(pk, m);
-		b.wave[i] = static_cast<uint8_t>(std::min(255, m / 128));
-	}
-	b.peak = pk / 32767.f;
-	// The tempo.
-	float named = breakcut::bpmOfName(b.name);
-	if (named > 0.f) {
-		b.bpm = named;
-		b.bpmConf = 1.f;
-		b.bpmNamed = true;
-	}
-	else {
-		recolte::TempoGuess g = recolte::detectTempo(b.data.data(), b.frames, b.rate);
-		if (g.bpm > 0.f && g.confidence >= recolte::kTempoSure) {
-			b.bpm = g.bpm;
-			b.bpmConf = g.confidence;
+		double process(double x) {
+			const double v3 = x - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3;
+			s1 = 2.0 * v1 - s1;
+			s2 = 2.0 * v2 - s2;
+			return v2;
 		}
+	};
+	double pw[kBands] = {}, sum = 0.0;
+	Low lp[kBands - 1][2];
+	int edges = 0;
+	for (; edges < kBands - 1; edges++) {
+		const double hz = edges < 9 ? 40.0 * std::pow(2.0, edges + 0.5) : 19000.0;
+		if (hz > 0.47 * b.rate)
+			break;
+		lp[edges][0].set(hz, b.rate, 0.5412);
+		lp[edges][1].set(hz, b.rate, 1.3066);
 	}
-	if (b.bpm > 0.f) {
-		double beats = b.seconds() * b.bpm / 60.0;
-		b.bars = std::max(1, static_cast<int>(std::lround(beats / 4.0)));
-		if (beats < 3.0)  // under a bar: a hit, no loop on the tempo
-			b.bars = 0;
-		b.loopFrames = b.bars > 0 ? b.bars * 4.0 * 60.0 / b.bpm * b.rate : 0.0;
-		// A RESAMPLE of a rack in 3/4, 6/8...: its file's name says its ticks (takeResample()).
-		const char* t = std::strncmp(b.name, "graine_res", 10) == 0 ? std::strstr(b.name, "BPM_t") : nullptr;
-		const int ticks = t ? std::atoi(t + 5) : 0;
-		if (ticks >= 24 && ticks <= 96 * 64) {
-			b.ticks = ticks;
-			b.bars = std::max(1, static_cast<int>(std::lround(ticks / 96.0)));
-			b.loopFrames = ticks / 24.0 * 60.0 / b.bpm * b.rate;
+	for (int i = from; i < to; i++) {
+		const double x = 0.5 * (static_cast<double>(b.data[static_cast<size_t>(i) * 2]) + b.data[static_cast<size_t>(i) * 2 + 1]);
+		for (int k = 0; k < edges; k++) {
+			const double y = lp[k][1].process(lp[k][0].process(x));
+			pw[k] += y * y;
 		}
+		pw[edges] += x * x;
 	}
-	// The hits.
+	for (int k = edges; k > 0; k--)
+		pw[k] = std::max(0.0, pw[k] - pw[k - 1]);
+	for (double v : pw)
+		sum += v;
+	if (sum > 0.0)
+		for (int k = 0; k < kBands; k++)
+			b.band[k] = static_cast<float>(pw[k] / sum);
+}
+/// The attacks of the file, and how loud each is.
+inline void findHits(SlotBuf& b) {
 	b.hits.clear();
 	if (b.frames >= breakcut::kHop * 8) {
 		int H = b.frames / breakcut::kHop;
@@ -356,6 +408,215 @@ inline void analyse(SlotBuf& b) {
 			b.hitDb[i] = i == 0 ? 0.f : static_cast<float>(20.0 * std::log10(pk / top));
 		}
 	}
+}
+/// (lot 20) The hits that are a front: more sound after than before, over 20 ms and at once, in the
+/// whole or in the highs. A held chord whose notes beat gave one false hit after the other: BEATS cut
+/// it in pieces, 8 dB of roughness at the file's own tempo. (The slices keep every hit, as before.)
+inline void findFronts(SlotBuf& b) {
+	b.fronts.clear();
+	const int end = b.loopFrames > 64.0 && b.loopFrames < b.frames ? static_cast<int>(b.loopFrames) : b.frames;
+	const int lw = std::max(8, static_cast<int>(0.020f * b.rate)), sw = std::max(4, static_cast<int>(0.006f * b.rate)), gap = std::max(1, static_cast<int>(0.002f * b.rate));
+	auto energy = [&](int from, int n, double& all, double& high) {
+		all = high = 0.0;
+		for (int i = from; i < from + n; i++) {
+			int j = i < 0 ? i + end : i;  // what plays before the start of a loop is its end
+			if (j < 1 || j >= b.frames)
+				continue;
+			const double x = b.mono(j), d = x - b.mono(j - 1);
+			all += x * x;
+			high += d * d;
+		}
+	};
+	for (int h : b.hits) {
+		double a0, h0, a1, h1, a2, h2, a3, h3;
+		energy(h - gap - lw, lw, a0, h0);
+		energy(h, lw, a1, h1);
+		energy(h - gap - sw, sw, a2, h2);
+		energy(h, sw, a3, h3);
+		const double low = 1e3 * lw / 1000.0 + 1.0;
+		const bool whole = a1 > 1.5 * a0 + low && a3 > 2.0 * a2 + low, highs = h1 > 1.7 * h0 + low && h3 > 2.5 * h2 + low;
+		if (whole || highs)
+			b.fronts.push_back(h);
+	}
+	// And those the search by energy does not see, under a bass that is held or a crash that rings: a
+	// jump of the highs (the wave differentiated twice: no bass left) over 5 ms and over 20 at the same place. (Two
+	// notes that beat pass one or the other, never both.)
+	const int hop = std::max(8, static_cast<int>(0.001f * b.rate)), n = end / hop;
+	constexpr int kLong = 20, kShort = 5;
+	if (n < 2 * kLong)
+		return;
+	std::vector<float> e(static_cast<size_t>(n));
+	for (int k = 0; k < n; k++) {
+		double sum = 0.0;
+		for (int i = std::max(2, k * hop); i < (k + 1) * hop; i++) {
+			const double d = b.mono(i) - 2.0 * b.mono(i - 1) + b.mono(i - 2);
+			sum += d * d;
+		}
+		e[static_cast<size_t>(k)] = static_cast<float>(sum / hop);
+	}
+	const double least = 4.0 + 2e-6 * std::pow(static_cast<double>(b.peak) * 32767.0, 2.0);
+	auto mean = [&](int k, int len) {  // of the hops k .. k + len (before the start of a loop plays its end)
+		double sum = 0.0;
+		for (int j = k; j < k + len; j++)
+			sum += e[static_cast<size_t>(j < 0 ? j + n : j < n ? j : j - n)];
+		return sum / len;
+	};
+	std::vector<int> more;
+	auto jump = [&](int k) {  // 0: none; else how sharp
+		const double s1 = mean(k, kShort), s0 = mean(k - kShort, kShort) + 0.25 * least;
+		if (s1 < least || s1 < 1.9 * s0 || mean(k, kLong) < 1.4 * mean(k - kLong, kLong))
+			return 0.0;
+		return s1 / s0;
+	};
+	for (int k = 0; k < n; k++) {
+		double top = jump(k);
+		if (top <= 0.0)
+			continue;
+		int at = k;
+		for (int j = k + 1; j < std::min(n, k + 12); j++)
+			if (const double now = jump(j); now > top) {
+				top = now;
+				at = j;
+			}
+		// To the sample: where it first goes over a quarter of what comes.
+		const double over = 0.25 * mean(at, kShort);
+		int from = std::max(2, (at - 2) * hop);
+		for (; from < std::min(end, (at + 2) * hop); from++) {
+			const double d = b.mono(from) - 2.0 * b.mono(from - 1) + b.mono(from - 2);
+			if (d * d > over)
+				break;
+		}
+		more.push_back(from > 2 ? from - 1 : 0);
+		k = at + 25;
+	}
+	const int near = static_cast<int>(0.015f * b.rate);
+	const std::vector<int> known = b.fronts;
+	for (int m : more) {
+		bool there = false;
+		for (int f : known)
+			there = there || std::abs(f - m) < near;
+		if (!there)
+			b.fronts.push_back(m);
+	}
+	std::sort(b.fronts.begin(), b.fronts.end());
+	if (b.fronts.size() > static_cast<size_t>(kMaxHits))
+		b.fronts.resize(static_cast<size_t>(kMaxHits));
+}
+/// (lot 20) How well attacks fall on the sixteenths of `beats` beats in the file: the part of them
+/// (weighted: all the same) within 13 ms of one.
+inline float gridShare(const SlotBuf& b, double beats) {
+	if (b.hits.size() < 2 || beats <= 0.0)
+		return 0.f;
+	const double six = b.frames / (beats * 4.0), near = 0.013 * b.rate;
+	int in = 0;
+	for (int h : b.hits)
+		in += std::fabs(h - std::floor(h / six + 0.5) * six) <= near ? 1 : 0;
+	return static_cast<float>(in) / static_cast<float>(b.hits.size());
+}
+/// (lot 20) A loop is cut on whole bars: the tempo heard is set right by the file's length (144.23
+/// for a file of four bars at 144 lost the tempo a little at each turn; a dotted pattern was
+/// heard a third too fast), and a loop too short for the ear (under 4 s) has the tempo of the bars
+/// it holds when its attacks fall on their sixteenths.
+inline void settleTempo(SlotBuf& b) {
+	const double sec = b.seconds();
+	if (b.bpmNamed || sec < 1.2 || sec > 80.0)
+		return;
+	static const int kBars[5] = {1, 2, 4, 8, 16};
+	if (b.bpm > 0.f) {
+		static const double kRatio[6] = {1.0, 0.75, 4.0 / 3.0, 2.0 / 3.0, 1.5, 0.5};
+		for (int r = 0; r < 6; r++)
+			for (int n : kBars) {
+				const double t = n * 240.0 / sec, want = b.bpm * kRatio[r];
+				if (t < 60.0 || t > 200.0 || std::fabs(t - want) > want * (r ? 0.003 : 0.006))
+					continue;
+				if (r && gridShare(b, n * 4.0) < 0.7f)
+					continue;
+				b.bpm = static_cast<float>(t);
+				return;
+			}
+		return;
+	}
+	if (b.hits.size() < 4)
+		return;
+	double best = 0.0, tempo = 0.0;
+	for (int n : kBars) {
+		const double t = n * 240.0 / sec;
+		if (t < 75.0 || t > 180.0)
+			continue;
+		const double g = gridShare(b, n * 4.0);
+		const double v = g - 0.15 * std::fabs(std::log2(t / 125.0));
+		if (g >= 0.8 && v > best) {
+			best = v;
+			tempo = t;
+		}
+	}
+	if (tempo > 0.0) {
+		b.bpm = static_cast<float>(tempo);
+		b.bpmConf = 0.5f;
+	}
+}
+inline void analyse(SlotBuf& b) {
+	if (!b.ok())
+		return;
+	b.low = lowShare(b);
+	readBands(b);
+	// The peak and the wave.
+	int pk = 0;
+	for (int i = 0; i < kWavePoints; i++) {
+		int from = static_cast<int>(static_cast<int64_t>(b.frames) * i / kWavePoints);
+		int to = static_cast<int>(static_cast<int64_t>(b.frames) * (i + 1) / kWavePoints);
+		int m = 0;
+		for (int f = from; f < to; f++) {
+			int a = std::abs(static_cast<int>(b.data[static_cast<size_t>(f) * 2]));
+			int c = std::abs(static_cast<int>(b.data[static_cast<size_t>(f) * 2 + 1]));
+			m = std::max(m, std::max(a, c));
+		}
+		pk = std::max(pk, m);
+		b.wave[i] = static_cast<uint8_t>(std::min(255, m / 128));
+	}
+	b.peak = pk / 32767.f;
+#ifdef PUSHRACK_APP
+	for (int i = 0; i < SlotBuf::kFine; i++) {
+		const size_t from = static_cast<size_t>(static_cast<int64_t>(b.frames) * i / SlotBuf::kFine) * 2u;
+		const size_t to = static_cast<size_t>(static_cast<int64_t>(b.frames) * (i + 1) / SlotBuf::kFine) * 2u;
+		int m = 0;
+		for (size_t f = from; f < to; f++)
+			m = std::max(m, std::abs(static_cast<int>(b.data[f])));
+		b.fine[i] = static_cast<uint8_t>(std::min(255, m / 128));
+	}
+#endif
+	// The tempo.
+	float named = breakcut::bpmOfName(b.name);
+	if (named > 0.f) {
+		b.bpm = named;
+		b.bpmConf = 1.f;
+		b.bpmNamed = true;
+	}
+	else {
+		recolte::TempoGuess g = recolte::detectTempo(b.data.data(), b.frames, b.rate);
+		if (g.bpm > 0.f && g.confidence >= recolte::kTempoSure) {
+			b.bpm = g.bpm;
+			b.bpmConf = g.confidence;
+		}
+	}
+	findHits(b);
+	settleTempo(b);
+	if (b.bpm > 0.f) {
+		double beats = b.seconds() * b.bpm / 60.0;
+		b.bars = std::max(1, static_cast<int>(std::lround(beats / 4.0)));
+		if (beats < 3.0)  // under a bar: a hit, no loop on the tempo
+			b.bars = 0;
+		b.loopFrames = b.bars > 0 ? b.bars * 4.0 * 60.0 / b.bpm * b.rate : 0.0;
+		// A RESAMPLE of a rack in 3/4, 6/8...: its file's name says its ticks (takeResample()).
+		const char* t = std::strncmp(b.name, "graine_res", 10) == 0 ? std::strstr(b.name, "BPM_t") : nullptr;
+		const int ticks = t ? std::atoi(t + 5) : 0;
+		if (ticks >= 24 && ticks <= 96 * 64) {
+			b.ticks = ticks;
+			b.bars = std::max(1, static_cast<int>(std::lround(ticks / 96.0)));
+			b.loopFrames = ticks / 24.0 * 60.0 / b.bpm * b.rate;
+		}
+	}
+	findFronts(b);  // (lot 20)
 	{  // (moteurs) its note, along the file
 		pitchmap::Map pm;
 		const SlotBuf* pb = &b;
@@ -470,6 +731,12 @@ inline bool readAiff(const std::string& path, int capFrames, std::vector<int16_t
 		}
 	return frames > 0;
 }
+/// (lot 20) The reader of all that is neither (ReadAny.hpp: CONFLUENCE's), null until the module gives it.
+using Decoder = bool (*)(const std::string& path, float seconds, std::vector<int16_t>& out, int& frames, float& rate, bool& cut, std::string& why);
+inline std::atomic<Decoder>& decoder() {
+	static std::atomic<Decoder> d{nullptr};
+	return d;
+}
 /// A WAV, else an AIFF / AIFC.
 inline bool readAudio(const std::string& path, int capFrames, std::vector<int16_t>& out, int& frames, float& rate, float padSeconds, bool* cut) {
 	if (recolte::Wav::read(path, capFrames, out, frames, rate, 0, padSeconds, cut))
@@ -481,8 +748,13 @@ inline SlotBuf* loadPreview(const std::string& path, float seconds = 12.f) {
 	std::vector<int16_t> out;
 	int frames = 0;
 	float rate = 48000.f;
-	if (!readAudio(path, static_cast<int>(seconds * 96000.f), out, frames, rate, static_cast<float>(kGuardFrames) / 8000.f, nullptr) || frames <= 1)
-		return nullptr;
+	if (!readAudio(path, static_cast<int>(seconds * 96000.f), out, frames, rate, static_cast<float>(kGuardFrames) / 8000.f, nullptr) || frames <= 1) {
+		const Decoder d = decoder().load(std::memory_order_acquire);  // (lot 20)
+		std::string why;
+		bool more = false;
+		if (!d || !d(path, seconds, out, frames, rate, more, why) || frames <= 1)
+			return nullptr;
+	}
 	frames = std::min(frames, static_cast<int>(seconds * rate));
 	SlotBuf* b = new SlotBuf;
 	out.resize(static_cast<size_t>(frames + kGuardFrames) * 2u, 0);
@@ -506,8 +778,16 @@ inline SlotBuf* loadFile(const std::string& path, std::string& err) {
 	// header is cheap; Wav::read cuts at capFrames and pads `kGuardFrames`).
 	const int cap = static_cast<int>(kMaxSeconds * 192000.f);
 	if (!readAudio(path, cap, out, frames, rate, static_cast<float>(kGuardFrames) / 8000.f, &cut) || frames <= 1) {
-		err = "not a WAV/AIFF it can read";
-		return nullptr;
+		const Decoder d = decoder().load(std::memory_order_acquire);  // (lot 20)
+		if (!d) {
+			err = "not a sound file";
+			return nullptr;
+		}
+		if (!d(path, kMaxSeconds, out, frames, rate, cut, err) || frames <= 1) {
+			if (err.empty())
+				err = "empty";
+			return nullptr;
+		}
 	}
 	if (frames > static_cast<int>(kMaxSeconds * rate)) {
 		frames = static_cast<int>(kMaxSeconds * rate);
@@ -560,17 +840,23 @@ struct Loader {
 	std::atomic<int> busy{0};        // jobs asked and not done (the panel says "loading")
 	std::atomic<int> failed{-1};     // the last slot that could not be read
 	char failText[64] = {};
-	std::vector<std::pair<int, std::string>> failures;  // what could not be read (mutex_), for the UI thread
-	void fail(int slot, const std::string& path) {
+	struct Failure {
+		int first;            // the slot
+		std::string second;   // the path
+		std::string why;      // (lot 20) in a few words
+	};
+	std::vector<Failure> failures;  // what could not be read (mutex_), for the UI thread
+	std::atomic<uint32_t> cutMask{0};  // (lot 20) bit i: the file of slot i was longer than kMaxSeconds, for the UI thread to say
+	void fail(int slot, const std::string& path, const std::string& why = std::string()) {
 		{
 			std::lock_guard<std::mutex> g(mutex_);
-			failures.emplace_back(slot, path);
+			failures.push_back(Failure{slot, path, why});
 		}
 		failed.store(slot, std::memory_order_release);
 	}
 	/// UI thread: the files that could not be read since the last call.
-	std::vector<std::pair<int, std::string>> takeFailures() {
-		std::vector<std::pair<int, std::string>> out;
+	std::vector<Failure> takeFailures() {
+		std::vector<Failure> out;
 		if (failed.exchange(-1, std::memory_order_acq_rel) >= 0) {
 			std::lock_guard<std::mutex> g(mutex_);
 			out.swap(failures);
@@ -662,9 +948,11 @@ struct Loader {
 		SlotBuf* b = loadFile(path, err);
 		if (!b) {
 			std::snprintf(failText, sizeof(failText), "%s", err.c_str());
-			fail(slot, path);
+			fail(slot, path, err);
 			return false;
 		}
+		if (b->cut)
+			cutMask.fetch_or(1u << slot, std::memory_order_acq_rel);
 		put(slot, b, asked);
 		return true;
 	}
@@ -704,7 +992,7 @@ private:
 			catch (const std::exception&) {  // (corr 2212) no memory left: said, Rack goes on
 				std::snprintf(failText, sizeof(failText), "not enough memory");
 				if (job.slot >= 0)
-					fail(job.slot, job.path);
+					fail(job.slot, job.path, "not enough memory");
 			}
 			busy.fetch_sub(1);
 			freeTrash();

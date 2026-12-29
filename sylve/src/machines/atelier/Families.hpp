@@ -1166,6 +1166,9 @@ inline void colour(float* v, int st, int fam, float more, Dice& d) {
 	if (p(0.12f)) {
 		v[foldP(0, 0)] = 0.1f + 0.3f * d.uni();
 		v[foldP(0, 1)] = 0.6f * (d.uni() - 0.5f);
+		auto q = d;  // (29/12) its curve: SINE one time in two (dice of its own)
+		if (q.uni() < 0.5f)
+			v[P_FTYPE] = static_cast<float>(std::min(FK_COUNT - 1, static_cast<int>(q.uni() * FK_COUNT)));
 	}
 	if (p(0.25f)) {
 		Kit k{v, d};
@@ -1211,9 +1214,10 @@ inline void effects(FxState& fx, int st, int fam, float more, Dice& d) {
 // --- the notes ------------------------------------------------------------------------------
 /// What the family plays when GEN writes notes (ATELIER's scene, a track of LISIERE) in `p`, whose
 /// length is set: false = a line of the style (Lines.hpp). `beats`: how long a RISER runs (its
-/// line is as long: `p.len` changes, 64 steps at most). `bar`: the steps of a bar.
+/// line is as long: `p.len` changes, 64 steps at most). `bar`: the steps of a bar. `often` (1.6, law 2,
+/// whose lines have two bars or four): never two bars in a row without a note.
 template <class Scale>
-inline bool line(Pattern& p, int fam, float beats, int bar, Dice& d, core::Liberty& freedom, const Scale& scale, int root) {
+inline bool line(Pattern& p, int fam, float beats, int bar, Dice& d, core::Liberty& freedom, const Scale& scale, int root, bool often = false) {
 	auto key = [&](int deg, int base) { return static_cast<int8_t>(std::max(0, std::min(127, base + theory::degreePitch(scale, root, deg, 0)))); };
 	auto hold = [&](int i, int n, int deg, int base) {  // a note held `n` steps from step `i`
 		if (i >= p.len)
@@ -1225,6 +1229,8 @@ inline bool line(Pattern& p, int fam, float beats, int bar, Dice& d, core::Liber
 			p.s[j].tie = 1;
 	};
 	bar = bar < 1 ? 16 : bar;
+	bool empty = false;  // the bar before had no note
+	auto rest = [&](int i) { return empty = i > 0 && !d.chance(0.6f) && !(often && empty); };
 	switch (fam) {
 		case FAM_RISER:
 		case FAM_FALLER:
@@ -1247,14 +1253,14 @@ inline bool line(Pattern& p, int fam, float beats, int bar, Dice& d, core::Liber
 		case FAM_SIREN:  // now and then, a beat or two
 			for (int i = 0, n = 0; i < p.len; i += bar, n++) {
 				const int at = n == 0 && p.len <= bar ? d.below(2) * (bar / 2) : d.below(4) * std::max(1, bar / 4);
-				if (n == 0 || d.chance(0.6f))
+				if (!rest(i))
 					hold(i + at, std::max(1, bar / 4) * (1 + d.below(2)), freedom.degree(d.chance(0.6f) ? 0 : 4), 60);
 			}
 			return true;
 		case FAM_WHOOSH:  // one a bar, on the one or towards the next
 		case FAM_HIT:
 			for (int i = 0; i < p.len; i += bar) {
-				if (i > 0 && !d.chance(0.6f))
+				if (rest(i))
 					continue;
 				const bool late = fam == FAM_WHOOSH && d.chance(0.5f);
 				hold(i + (late ? bar / 2 : 0), std::max(1, bar / 2), 0, 60);
@@ -1263,6 +1269,18 @@ inline bool line(Pattern& p, int fam, float beats, int bar, Dice& d, core::Liber
 			}
 			return true;
 		default: return false;  // ZAP PERC STAB GLITCH BUBBLE ALIEN: the style's rhythm
+	}
+}
+/// (1.6) ALIEN, law 2: each note of the style's rhythm lasts until the next one, four steps at most. Its
+/// voices take up to 0.7 s to speak and the style's gates, a sixteenth or less, cut them before: -30 LUFS in
+/// the middle, -37 the quietest, where the other families play at -19 to -25.
+inline void holdOn(Pattern& p) {
+	for (int i = 0; i < p.len; i++) {
+		if (!p.s[i].on())
+			continue;
+		p.s[i].gate = 4;
+		for (int j = i + 1; j < std::min(p.len, i + 4) && !p.s[j].on(); j++)
+			p.s[j].tie = 1;
 	}
 }
 /// How long the RISER or FALLER in `v` runs, in beats (0: it is none).

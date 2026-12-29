@@ -19,6 +19,7 @@
 #include "../machines/brume/arbhar/Wav.hpp"  // (lot 0412) the takes kept beside the patch
 #include "../core/Sidechain.hpp"            // (corrlis) DUCK
 #include "../core/VoiceBus.hpp"              // (lot 0412) the sound of the other machines, no cable
+#include "../core/SeedSeen.hpp"
 #include "../machines/epine/ReadFile.hpp"  // (lot 16) WAV, AIFF, MP3, FLAC...
 #include "../core/LianeBus.hpp"              // (corr flux F14) LIANE's hits on the pads
 
@@ -32,6 +33,7 @@ struct Epine : Instrument, core::AllScenesMachine {
 #else
 struct Epine : Instrument {
 #endif
+	core::DuckReport duckReport_;  // (lot22) "+M" in Core
 	enum ParamId {
 		ENUMS(PANEL_PARAM, epine::P_DUCK),  // the params of before the duck
 		ENUMS(MODAMT_PARAM, core::kModIns),
@@ -242,6 +244,33 @@ struct Epine : Instrument {
 	ButtonColor slotColor() const override { return ButtonColor::Red; }
 #ifdef PUSHRACK_APP
 	int appTarget(const core::ModTarget& t) const override { return t.ref >= 0 && t.ref < epine::P_COUNT ? rackParam(t.ref) : -1; }
+	// (sons) the pad chosen, as a file dropped on it
+	bool takesSound() const override { return true; }
+	int soundPad() const { return math::clamp(static_cast<int>(surface_->front().sel), 0, epine::kPads - 1); }
+	std::string soundPlace() const override { return string::f("row %d, pad %d", epine::rowOf(soundPad()) + 1, epine::colOf(soundPad()) + 1); }
+	int soundPlaces() const override { return epine::kPads; }
+	void soundPlaceBy(int by) override { askPad.store(math::eucMod(soundPad() + by, epine::kPads), std::memory_order_release); }  // it plays, as a click on it
+	bool takeSound(const std::string& path, std::string& why) override { return sendFile(soundPad(), path, why); }
+	/// (1.7) SEND of ATELIER: its pads ("PAD 3-5": row 3, the fifth), a WAV as a file dropped on the one chosen.
+	int sendPlaces() const override { return epine::kPads; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		char at[16], n[8];
+		std::snprintf(n, sizeof(n), "%d-%d", (epine::rowOf(i) + 1) % 10, (epine::colOf(i) + 1) % 10);
+		std::snprintf(at, sizeof(at), "PAD %s", n);
+		p.file(i, at, 0, n);
+		const int f = surface_->front().fam[i];
+		p.holds(f >= 0 && f < epine::F_COUNT ? epine::kFamNames[f] : "");
+	}
+	bool sendFile(int place, const std::string& path, std::string& why) override {
+		const int pad = math::clamp(place, 0, epine::kPads - 1);
+		if (surface_->front().lock[pad])
+			why = "this pad is locked";
+		else if (!system::isFile(path) || !confluence::canRead(path))
+			why = "this file cannot be read";
+		else
+			padFiles({path}, pad);
+		return why.empty();
+	}
 #endif
 	int autoTarget(int encoder) const override {
 		int id = surface_->encoderParam(encoder);
@@ -322,6 +351,8 @@ struct Epine : Instrument {
 		return ref >= pushepine::kKnobMod ? ref : -1;
 	}
 	bool refGet(int ref, float& v) const override {
+		if (pushepine::insRef(ref))  // (29/12) the insert of the machine
+			return surface_->insRefGet(ref, v);
 		int pad, k;
 		if (!pushepine::knobModOf(ref, pad, k))
 			return false;
@@ -330,11 +361,19 @@ struct Epine : Instrument {
 	}
 	void refSet(int ref, float v) override { surface_->refSet(ref, v); }
 	bool refDefault(int ref, float& v) const override {
+		int fx, set;
+		if (ref == pushepine::kInsDose || (pushepine::insRef(ref) && core::insertModAt(ref - pushepine::kInsRefBase, fx, set))) {  // (29/12)
+			v = ref == pushepine::kInsDose ? 1.f : core::insertSpec(fx).p[set].def;
+			return true;
+		}
 		int pad, k;
 		if (!pushepine::knobModOf(ref, pad, k))
 			return false;
 		v = epine::knob(k).def;
 		return true;
+	}
+	const core::InsertState* modInsertState(const char* element) const override {  // (29/12) its insert: a target of an effect not chosen is "idle"
+		return surface_ && element && !element[0] ? &surface_->ins.s : nullptr;
 	}
 	bool modTargetIdle(const core::ModTable& table, int index) const override {
 		int pad, k;
@@ -480,12 +519,23 @@ struct Epine : Instrument {
 		writePanel();
 		return done;
 	}
+	// (souris) Copy, Paste, Double, Clear pattern (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN; }
+	int patternCopied(bool) const override { return core::patternBoard<epine::Seq>().steps(); }
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override {
+		readPanel();
+		const int did = pushepine::patternDo(*surface_, a, said, size);
+		writePanel();
+		return did;
+	}
+	core::SeedSeen rackSeen_;  // (lot 30) a seed of before given back
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;
 		readPanel();
 		if (seed)
 			surface_->genSeed = seed;
+		surface_->genSeedBack = rackSeen_.back(seed, id);  // (lot 30) its line of then
 		// (corr3) on the bar line while it runs, as New; (lot 0812F, scenes) the target of the rack waits with it
 		surface_->genAsk(style >= 0 ? style % epine::GS_COUNT : surface_->genStyle, rackTargetHere());
 		writePanel();
@@ -500,7 +550,9 @@ struct Epine : Instrument {
 	bool rackIntoHas() const override { return true; }
 	void rackGenInto(int pattern, uint32_t seed, int style) override {
 		readPanel();
+		surface_->genSeedBack = rackSeen_.back(seed, id);  // (lot 30)
 		const bool done = surface_->genInto(pattern, style >= 0 ? style % epine::GS_COUNT : surface_->genStyle, seed, rackTargetHere());
+		surface_->genSeedBack = false;
 		writePanel();
 		if (!done)
 			rackGen(seed, style, -1.f, "rack GEN");
@@ -569,6 +621,11 @@ struct Epine : Instrument {
 		std::string kit;
 		pushepine::kitText(surface_->userSnap.kit, "pad", kit);
 		json_object_set_new(rootJ, "kit", json_stringn(kit.c_str(), kit.size()));
+		{  // (29/12)
+			char ins[core::kInsertTextMax];
+			surface_->userSnap.ins.write(ins, sizeof(ins));
+			json_object_set_new(rootJ, "insert", json_string(ins));
+		}
 		filesToJson(rootJ, surface_->filesOf(surface_->userSnap.kit));  // (lot 16)
 		return rootJ;
 	}
@@ -606,6 +663,8 @@ struct Epine : Instrument {
 		}
 		json_t* k = json_object_get(rootJ, "kit");
 		pushepine::kitLoad(surface_->userIn.kit, k && json_string_value(k) ? json_string_value(k) : "");
+		json_t* ins = json_object_get(rootJ, "insert");  // (29/12) an entry of before: none
+		surface_->userIn.ins.read(json_is_string(ins) ? json_string_value(ins) : "");
 		// (lot 16) Its files: at the places they find here, not at those they had.
 		std::string want[epine::kFiles];
 		filesFromJson(rootJ, want);
@@ -704,6 +763,7 @@ struct Epine : Instrument {
 		s.takeLiveAsk();
 		s.takeJackAsk();
 		s.takeEditorAsks();
+		s.takeInsertAsk();  // (29/12) the menu of the insert
 		if (s.userSaveAsked) {
 			s.userSaveAsked = false;
 			if (!userBank_.saving()) {
@@ -763,7 +823,7 @@ struct Epine : Instrument {
 			focusScan_ = static_cast<int>(args.sampleRate / 10.f);
 			core::Registry::get().forEach([&](Instrument* inst) {
 				if (inst != this && inst->focused.load(std::memory_order_relaxed)) {
-					int cell = core::rackMachineSlot(inst->pushName());
+					int cell = core::rackMachineSlot(inst->rackName());
 					if (cell >= 0 && cell < core::VB_VOX)
 						s.smpAuto = cell;
 				}
@@ -786,6 +846,7 @@ struct Epine : Instrument {
 		float l = 0.f, r = 0.f;
 		s.duckIn = s.now()[epine::P_DUCK] > 0.001f ? core::SidechainBus::get().read(args.frame) : 0.f;  // (corrlis)
 		s.process(voiceOn(), l, r);
+		duckReport_(id, args.frame, s.now()[epine::P_DUCK] > 0.001f ? s.duck.taken() : 0.f);
 		s.cvOutputs();
 		outputs[TRIG_OUTPUT].setVoltage(s.trigLeft > 0 ? 10.f : 0.f);
 		s.advance(args.sampleTime);
@@ -796,7 +857,8 @@ struct Epine : Instrument {
 		shareAudio(args, l, r, outputs[OUT_L_OUTPUT].isConnected() || outputs[OUT_R_OUTPUT].isConnected());
 		const float* v = s.now();
 		float sa = v[epine::P_SENDA], sb = v[epine::P_SENDB], sc = v[epine::P_SENDC], sd = v[epine::P_SENDD];
-		shareSends(args, l * sa, r * sa, l * sb, r * sb, l * sc, r * sc, l * sd, r * sd);
+		const float sl = s.sendL, sr = s.sendR;  // (29/12) before the insert at POST; none: l, r
+		shareSends(args, sl * sa, sr * sa, sl * sb, sr * sb, sl * sc, sr * sc, sl * sd, sr * sd);
 		if (--editorCountdown_ <= 0) {
 			editorCountdown_ = static_cast<int>(args.sampleRate / 30.f);
 			s.publishEditor();
@@ -1008,6 +1070,7 @@ struct Epine : Instrument {
 		s.kit = epine::Kit();
 		s.seq = epine::Seq();
 		s.anchorSet = false;
+		s.drawLaw = 2, s.lenHand = 0, s.genRecent.clear();  // (lot 30) a new machine; (29/12) 2
 		s.genBar.cancel();  // (corr 2212)
 		s.set.defaults();
 		for (int i = 0; i < epine::P_COUNT; i++) {
@@ -1017,6 +1080,9 @@ struct Epine : Instrument {
 		for (float& p : s.pending)
 			p = 0.f;
 		s.engine.reset();
+		s.ins.s.clear();  // (29/12)
+		s.insLockMask = 0;
+		s.ins.restart();
 	}
 
 	// --- the patch -------------------------------------------------------------------------

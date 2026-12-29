@@ -304,8 +304,14 @@
 #include "../../core/RackNrg.hpp"  // (lot 0812B) the rack's reach of its ENERGY
 #include "../../core/StylePages.hpp"  // (v1 coherence) Shift + New + arrows = the pages of styles
 #include "../../core/Editor.hpp"
+#include "../../core/Bars.hpp"
 #include "../../core/Guide.hpp"
 #include "../../core/InsertMod.hpp"  // (2026-11-13, ultime v2_a) the insert's main settings as targets
+#ifdef PUSHRACK_APP
+#include "../../core/AppInsert.hpp"
+#include "../onde/OndeMore.hpp"
+#include "../racine/XpanderMore.hpp"
+#endif
 #include "../../core/Live.hpp"
 #include "../../core/ModIn.hpp"
 #include "../../core/MachineFreeze.hpp"  // (lot0212) FREEZE: the loop's length
@@ -323,6 +329,8 @@
 #include "../../core/ScenePages.hpp"  // (patterns32) 32 scenes, the rack page on the buttons
 #include "../../core/RecTake.hpp"  // (2026-11-22) RECORD into an empty pattern: its length to the bar
 #include "../../core/MeterGen.hpp"  // (lot2012 mesure2b) GEN in the rack's meter
+#include "../../core/SmallSpeaker.hpp"  // (lot 24) a bass still there on a small speaker
+#include "../../core/GenFresh.hpp"  // (lot 24) how long a new line is, the rhythms just drawn
 #include "../../core/RackXfade.hpp"  // (2026-11-05) wave 3: the rack crossfader
 #include "../../core/Twin.hpp"       // (2026-11-13, ultime v2_a) the twin tabs' cells
 #include "Engine.hpp"
@@ -398,7 +406,7 @@ constexpr const char* kClipEncNames[CE_COUNT] = {"PAGE", "LEN", "REST", "TIE", "
 // CURVE; the settings of FX 1 and DYN shown again, their keys unmoved).
 // (corr rythme, C13) FILTRE 2/2 FOLD after FILTRE (the pages are not saved by number).
 /// (lot1512 ondebasse) The laws of GEN's draws (Surface::drawLaw).
-constexpr int kDrawLaw1 = 1, kDrawLaw2 = 2, kDrawLaw3 = 3, kDrawLaw4 = 4, kDrawLaw5 = 5, kDrawLaw6 = 6, kDrawLaw7 = 7, kDrawLaw8 = 8, kDrawLaw9 = 9, kDrawLaw10 = 10, kDrawLawLast = kDrawLaw10;  // (1.3) 10: racine/GenBoard.hpp  // (moteurs 5) 9: racine/GenPuces.hpp; (moteurs 4) 8: racine/GenVintage.hpp; (moteurs 3) 7: natives7  // (lot 2412 basses) 5: GenBasses.hpp; (moteurs 2) 6: moteurs/GenOscillos.hpp  // (lot1512 ondebasse) 3: ETAGES; (lot 2412 moteurs) 4: GenMoteurs.hpp
+constexpr int kDrawLaw1 = 1, kDrawLaw2 = 2, kDrawLaw3 = 3, kDrawLaw4 = 4, kDrawLaw5 = 5, kDrawLaw6 = 6, kDrawLaw7 = 7, kDrawLaw8 = 8, kDrawLaw9 = 9, kDrawLaw10 = 10, kDrawLaw11 = 11, kDrawLawPro = kDrawLaw11, kDrawLawLast = kDrawLaw11;  // (lot 24) 11, PRO: VEL>VOL on a fresh sound, a new line of 2 or 4 bars, no rhythm of the last four again, no basse lost on small speakers  // (1.3) 10: racine/GenBoard.hpp  // (moteurs 5) 9: racine/GenPuces.hpp; (moteurs 4) 8: racine/GenVintage.hpp; (moteurs 3) 7: natives7  // (lot 2412 basses) 5: GenBasses.hpp; (moteurs 2) 6: moteurs/GenOscillos.hpp  // (lot1512 ondebasse) 3: ETAGES; (lot 2412 moteurs) 4: GenMoteurs.hpp
 /// (2026-12-25, moteurs 5) The families of genpuces::Engine, in its order.
 constexpr int kPuceFamily[] = {F_BUZZER, F_FMDAC, F_RASP, F_CHAIN, F_ONEBIT}, kPuceCount = 5;
 enum DevPage { DP_NONE, DP_SOURCE, DP_SUB, DP_SUBPLUS, DP_LAYER, DP_FM, DP_TABLE, DP_MATRIX, DP_XMOD, DP_FILTRE, DP_FOLD, DP_AMPLI, DP_AMPFILT, DP_AMPPITCH, DP_AMPMOD, DP_FX, DP_INSERT, DP_INSERT2, DP_DYN, DP_SENDDUCK, DP_MOD, DP_CVIN, DP_CVOUT, DP_LFOPLUS, DP_PAS, DP_GEN, DP_ENV, DP_CHAIN, DP_CLIP, DP_STEP, DP_ARP, DP_MACHINE, DP_SOUND, DP_COUNT };  // (lot2012 arp) PAS 7/7 ARP
@@ -815,7 +823,12 @@ constexpr int kYFold = kYFmx + 2 * kFmxY;
 // FOLD's: the locks' ids of before keep their numbers; their automation lanes come
 // after ONDE's (yLane), so that every lane of before keeps its number too.
 constexpr int kYXm = kYFold + 2 * kFoldSlots;
-constexpr int kYCount = kYXm + 2 * kXmSlots;
+// (lot 24) Then VEL>VOL of A and of B, after X-MOD's: the locks' ids and the lanes of before keep their numbers.
+constexpr int kYVv = kYXm + 2 * kXmSlots;
+// (29/12) Then a whole voice taken apart (ENVELOPE, FILTER, KEY) and the TYPE of the fold of A and of B, after VEL>VOL's:
+// switches, so locks only (no lane, no target); the locks' ids and the lanes of before keep their numbers.
+constexpr int kYOw = kYVv + 2;
+constexpr int kYCount = kYOw + 2 * kOwSlots;
 constexpr int kFmRef = kNatRef + 2 * kNatMax + core::kInsertMain + 3;
 constexpr int yRef(int y) {
 	return y == 0 ? kLayerRef : y == 1 ? kSubKeyRef : y < kYFm ? kNatRef + (y - 2) : kFmRef + (y - kYFm);
@@ -831,16 +844,21 @@ constexpr bool yIsFm(int y) { return y >= kYFm && y < kYFm + 2 * FS_COUNT; }
 constexpr bool yIsTable(int y) { return y >= kYTable && y < kYFmx; }
 constexpr bool yIsFmx(int y) { return y >= kYFmx && y < kYCount; }
 constexpr int yFmx(int snd, int slot) {
-	return slot < kFmxY ? kYFmx + (snd & 1) * kFmxY + slot : slot < FX_XMODE ? kYFold + (snd & 1) * kFoldSlots + (slot - kFmxY) : kYXm + (snd & 1) * kXmSlots + (slot - FX_XMODE);
+	return slot >= FX_OWNE ? kYOw + (snd & 1) * kOwSlots + (slot - FX_OWNE) : slot == FX_VVOL ? kYVv + (snd & 1) : slot < kFmxY ? kYFmx + (snd & 1) * kFmxY + slot : slot < FX_XMODE ? kYFold + (snd & 1) * kFoldSlots + (slot - kFmxY) : kYXm + (snd & 1) * kXmSlots + (slot - FX_XMODE);
 }
-constexpr int yFmxSlot(int y) { return y >= kYXm ? FX_XMODE + (y - kYXm) % kXmSlots : y >= kYFold ? kFmxY + (y - kYFold) % kFoldSlots : (y - kYFmx) % kFmxY; }
+constexpr int yFmxSlot(int y) { return y >= kYOw ? FX_OWNE + (y - kYOw) % kOwSlots : y >= kYVv ? FX_VVOL : y >= kYXm ? FX_XMODE + (y - kYXm) % kXmSlots : y >= kYFold ? kFmxY + (y - kYFold) % kFoldSlots : (y - kYFmx) % kFmxY; }
 /// (lot 0812D modfm) LFO+ encoder 7: FAST.
 constexpr int kLfoFastEnc = 6;
+/// (29/12) FILTRE 2/2 FOLD: the five of FOLD, then its TYPE, and what a whole voice keeps of its own: ENVELOPE, FILTER. -1: none.
+constexpr int kFoldPageSlots = kFoldSlots + 3;
+constexpr int foldPageSlot(int enc) { return enc < 0 || enc >= kFoldPageSlots ? -1 : enc < kFoldSlots ? FX_FOLD + enc : enc == kFoldSlots ? FX_FTYPE : enc == kFoldSlots + 1 ? FX_OWNE : FX_OWNF; }
+/// (lot 24) AMP FILTER ENV encoder 5: VEL>VOL, next to the page of Vel>Acc (its eight encoders are taken).
+constexpr int kVelVolEnc = 4;
 /// SOURCE:FM encoder of an fmx slot (RATIO .. P.TIME on 4-8).
 constexpr int kFmxEnc0 = FS_COUNT;
 constexpr int yFmSlot(int y) { return (y - kYFm) % FS_COUNT; }
 /// The sound (0 A, 1 B) of a native or an FM setting.
-constexpr int ySound(int y) { return y >= kYXm ? (y - kYXm) / kXmSlots : y >= kYFold ? (y - kYFold) / kFoldSlots : y >= kYFmx ? (y - kYFmx) / kFmxY : y >= kYTable ? y - kYTable : y >= kYFm ? (y - kYFm) / FS_COUNT : (y - 2) / kNatMax; }
+constexpr int ySound(int y) { return y >= kYOw ? (y - kYOw) / kOwSlots : y >= kYVv ? y - kYVv : y >= kYXm ? (y - kYXm) / kXmSlots : y >= kYFold ? (y - kYFold) / kFoldSlots : y >= kYFmx ? (y - kYFmx) / kFmxY : y >= kYTable ? y - kYTable : y >= kYFm ? (y - kYFm) / FS_COUNT : (y - 2) / kNatMax; }
 /// FROM on the panel: the list without the machine itself.
 constexpr int kFmFromCells = core::FMF_COUNT - 1;
 constexpr int fmFromToCell(int from) { return from > kFmSelf ? from - 1 : from; }
@@ -939,9 +957,11 @@ constexpr const char* kYKeys[kYCount] = {"LAYER", "SUB_KEY", "A_NAT1", "A_NAT2",
                                          "B_FM_RATIO", "B_FM_NORM", "B_FFM", "B_PENV", "B_PTIME", "B_LFO_FAST",
                                          "A_FOLD", "A_FOLD_SYM", "A_FOLD_POS", "A_FOLD_ENV", "A_FOLD_VEL",
                                          "B_FOLD", "B_FOLD_SYM", "B_FOLD_POS", "B_FOLD_ENV", "B_FOLD_VEL",
-                                         "A_XMOD", "A_XMOD_AMT", "A_XMOD_RATIO", "B_XMOD", "B_XMOD_AMT", "B_XMOD_RATIO"};  // (lot2012 basses)
+                                         "A_XMOD", "A_XMOD_AMT", "A_XMOD_RATIO", "B_XMOD", "B_XMOD_AMT", "B_XMOD_RATIO",
+                                         "A_VEL_VOL", "B_VEL_VOL",
+                                         "A_ENV_FULL", "A_FLT_LIST", "A_KEY_ON", "A_FOLD_TYPE", "B_ENV_FULL", "B_FLT_LIST", "B_KEY_ON", "B_FOLD_TYPE"};  // (lot2012 basses)
 static_assert(kFmxY == 6 && kFoldSlots == 5, "kYKeys: six fmx of before a sound, then five FOLD a sound");
-static_assert(FX_COUNT == 14 && kXmSlots == 3, "kYKeys names fourteen fmx a sound (corr rythme, C13: the five of FOLD; lot2012 basses: the three of X-MOD)");
+static_assert(FX_COUNT == 19 && kOwSlots == 4 && kXmSlots == 3, "kYKeys names nineteen fmx a sound (corr rythme, C13: the five of FOLD; lot2012 basses: the three of X-MOD; lot 24: VEL>VOL; 29/12: the four of a voice taken apart)");
 static_assert(kNatMax == 6, "kYKeys names six natives a sound");
 /// What X setting `i` is: its key (saved: the jacks, the locks), element, name, range.
 struct XInfo {
@@ -1153,10 +1173,14 @@ inline const core::ModTable& jackTable() {
 		}
 		// (lot2012 basses) then X-MOD's AMOUNT and RATIO of A and of B (MODE: a switch, a lock only).
 		for (int s = 0; s < 2; s++)
-			for (int k = FX_XAMT; k < FX_COUNT; k++) {
+			for (int k = FX_XAMT; k < FX_XMODE + kXmSlots; k++) {
 				m.set(kYKeys[yFmx(s, k)], s ? "B" : "A", kFmxNames[k], yRef(yFmx(s, k)), kFmxMin[k], kFmxMax[k], false);
 				t.add(m, core::TAB_SOURCE, DP_XMOD);
 			}
+		for (int s = 0; s < 2; s++) {  // (lot 24) then VEL>VOL of A and of B
+			m.set(kYKeys[yFmx(s, FX_VVOL)], s ? "B" : "A", kFmxNames[FX_VVOL], yRef(yFmx(s, FX_VVOL)), 0.f, 1.f, false);
+			t.add(m, core::TAB_AMPLI, DP_AMPFILT);
+		}
 		return &t;
 	}();
 	return *table;
@@ -1382,6 +1406,12 @@ inline void editorBuild(core::EditorTable& t, int famA = F_ROLLING, int famB = F
 				c.turned = true;
 			return true;
 		}
+		if (page == DP_AMPFILT && enc == kVelVolEnc) {  // (lot 24) VEL>VOL of sound A / B
+			c.t.set(kYKeys[yFmx(sound, FX_VVOL)], sound ? "B" : "A", kFmxNames[FX_VVOL], yRef(yFmx(sound, FX_VVOL)), 0.f, 1.f, false);
+			c.def = kFmxDef[FX_VVOL];
+			c.turned = true;
+			return true;
+		}
 		if (page == DP_XMOD && enc < kXmSlots) {
 			// (lot2012 basses) X-MOD: MODE, AMOUNT, RATIO of sound A / B.
 			const int k = FX_XMODE + enc;
@@ -1391,9 +1421,9 @@ inline void editorBuild(core::EditorTable& t, int famA = F_ROLLING, int famB = F
 				c.turned = true;
 			return true;
 		}
-		if (page == DP_FOLD && enc < kFoldSlots) {
+		if (page == DP_FOLD && enc < kFoldPageSlots) {
 			// (corr rythme, C13) FOLD, SYMM, PLACE, F.ENV, F.VEL of sound A / B.
-			const int k = FX_FOLD + enc;
+			const int k = foldPageSlot(enc);
 			c.t.set(kYKeys[yFmx(sound, k)], sound ? "B" : "A", kFmxNames[k], yRef(yFmx(sound, k)), kFmxMin[k], kFmxMax[k], kFmxStepped[k]);
 			c.def = kFmxDef[k];
 			if (!kFmxStepped[k])
@@ -1452,6 +1482,40 @@ inline void editorBuild(core::EditorTable& t, int famA = F_ROLLING, int famB = F
 	t.linkMods(modTable());
 }
 
+/// Why the setting `ref` of the panel moves nothing on the sound it belongs to, or nullptr: what each family reads
+/// (Bodies.hpp, process). `v(ref)`: what a setting has now. The volume of a 303 is its own; Decay, Sustain and Release
+/// shape its SUB all the same: they do nothing only when the SUB is at 0.
+template <class V>
+inline const char* deafWhy(int ref, V v) {
+	const int y = yIndex(ref), snd = ref >= 0 && ref < kParamCount ? soundOfId(ref) : yIsFm(y) || yIsFmx(y) || yIsTable(y) ? ySound(y) : -1;
+	if (snd < 0 || snd > 1)
+		return nullptr;
+	const int f = clampi(static_cast<int>(std::lround(v(soundId(snd, S_FAMILY)))), 0, F_COUNT - 1);
+	if (yIsTable(y))
+		return f == F_NEURO ? nullptr : "only NEURO reads a wavetable";
+	if (yIsFm(y))
+		return fmFamily(f) ? nullptr : "this sound takes no FM";
+	if (yIsFmx(y)) {
+		const int k = yFmxSlot(y);
+		if ((k == FX_RATIO || k == FX_NORM) && !fmFamily(f))
+			return "this sound takes no FM";
+		if (fmxIsXm(k) && !xmodFamily(f))
+			return "this sound takes no X-MOD";
+		if (k == FX_OWNE)
+			return ownEnvelope(f) ? nullptr : "this sound always has its two whole envelopes";
+		if (k == FX_OWNF)
+			return wholeVoice(f) ? nullptr : "this sound always goes through the filter of the list";
+		if (k == FX_FFM) {
+			const bool own = wholeVoice(f) && v(yRef(yFmx(snd, FX_OWNF))) < 0.5f;
+			const int ft = clampi(static_cast<int>(std::lround(v(soundId(snd, S_FILTER)))), 0, FT_COUNT - 1);
+			if (own ? f != F_ACID && f != F_DEVIL && f != F_BOARD : ft != FT_DIODE && ft != FT_LADDER)
+				return "only the filters 303 and LADDER take it";
+		}
+		return nullptr;
+	}
+	return nullptr;  // (29/12) the filter, the envelopes: a voice that did not read one opens to it as it is turned (voiceOpens)
+}
+
 /// The buttons of the panel's editor (core::EditorLink::act): what the Push
 /// does by a button on RACINE and no encoder turns. Their state is published
 /// (EditorLink::action) for the panel to light them.
@@ -1482,6 +1546,7 @@ enum PanelAction {
 	// (2026-11-03) MUTATE anchored (Mutate.hpp)
 	PA_ANCHOR,       // Delete + New: back to the anchor (state: 1 = a variation plays, its anchor kept)
 	PA_MUTATE_KIND,  // Shift + New + a pad of row 2: a mutation of kind `arg` (MutKind; state: the style MUTATE hears)
+	PA_SWAP_AB,      // (app) A and B change places
 	PA_COUNT
 };
 
@@ -1491,7 +1556,7 @@ struct Shown {
 	std::atomic<int> step{-1}, length{16}, pattern{0}, line{-1}, page{0}, sound{-1}, transpose{0};
 	std::atomic<float> morph{0.f}, subLevel{0.f}, bodyLevel{0.f}, duck{1.f};
 	std::atomic<int> dynShow{0};  // (2026-11-05) FX 4/4 DYN: GLUE or DUCK (the panel rebuilds on it)
-	std::atomic<int> lfoFast{0};  // (lot 0812F, insertb) LFO+ FAST: bit 0 A, bit 1 B (the panel's Rate in FAST)
+	std::atomic<int> lfoFast{0};  // (lot 0812F, insertb) LFO+ FAST: bit 0 A, bit 1 B (the panel's Rate in FAST); (29/12) FILTER of the list: bits 2, 3 (shownBits)
 	std::atomic<uint32_t> steps[kSteps];
 	std::atomic<float> scope[kScope], scopeSc[kScope];
 	std::atomic<int> scopePos{0};
@@ -1511,11 +1576,14 @@ struct Shown {
 	// (2026-11-02) the ENV of each step (its menu); DUO, the pattern edited's
 	// chain and the line shown (0 A, 1 B's own).
 	std::atomic<int> stepEnv[kSteps];
+	std::atomic<int> stepTime[kSteps];  // (28/12) the card of a step: gate | (micro + 12) << 8
 	std::atomic<bool> duo{false};
 	std::atomic<int> lane{0}, chainNext{-1}, chainTimes{1};
 	Shown() {
 		for (auto& s : stepEnv)
 			s.store(0, std::memory_order_relaxed);
+		for (auto& s : stepTime)
+			s.store(12 << 8, std::memory_order_relaxed);
 		for (auto& s : steps)
 			s.store(0, std::memory_order_relaxed);
 		for (auto& s : stepMore)
@@ -1785,6 +1853,7 @@ struct Surface {
 		// at the loudness of the others still had 9 to 14 dB more low end than
 		// FORET's kick (K weighting hardly hears under 100 Hz).
 		bool lowOn = false;
+		bool afresh = false;  // (lot 24) the draw laws of 1.6 on: see start()
 		float lowLand = 0.f, lowA = 0.f, lz1 = 0.f, lz2 = 0.f;
 		double lowSum = 0.0;
 		long lowN = 0;
@@ -1806,10 +1875,15 @@ struct Surface {
 			const bool known = again || (loud > 0.0 && heard >= 20);
 			if (!known && land >= 0.f)
 				return;
-			if (!again) {  // (lot 0812I kickbasse) the low end heard again from here
+			if (!again || (land < 0.f && afresh)) {  // (lot 0812I kickbasse) the low end heard again from here
 				lowOn = land < 0.f;
 				lowLand = low;
 				lz1 = lz2 = 0.f;
+			}
+			// (lot 24) A GEN or a turn before the last match was done too: the low end of the sound of
+			// before was counted in the new one's (a DRILL 14 dB down), and what it had taken twice. The
+			// draws of an older machine keep their level (`afresh`).
+			if (!again || land >= 0.f || afresh) {
 				lowSum = 0.0;
 				lowN = 0;
 			}
@@ -1825,6 +1899,11 @@ struct Surface {
 			// the second GEN of a live set).
 			if (!again && landed && land < 0.f)
 				target = land;
+			// (lot 24) The hand's Family and Filter, one after the other: the level of the first, not the
+			// last second's each time (+0.2 dB a turn on a line, +6 after twenty). Over 2.5 dB off, a hand
+			// moved something else since: what is heard.
+			else if (!again && landed && known && std::fabs(m.target - target) < 2.5f)
+				target = m.target;
 			if (land < 0.f && target > land)
 				target = land;
 			m.start(target, 1.f);
@@ -1924,6 +2003,58 @@ struct Surface {
 		}
 	};
 	GenMatch genMatch;
+	/// (lot 24) A GEN of the sound that vanishes on a small speaker (263 of 1520 had under 1 % of their
+	/// power over 200 Hz) opens as it plays, a step at a time over the first 3 s, until -16 dB is over it
+	/// (core/SmallSpeaker.hpp): the Sub Lvl gives way to the body (the sub alone was most of these), the
+	/// Cutoff and the Drive open, and the control that makes the harmonics of a plain source (velWhere).
+	/// The loudness stays (GenMatch). DUB, REGGAE and AMAPIANO stay sub alone, as they are meant. A hand,
+	/// an Undo, a scene on these controls stops it.
+	core::SmallSpeaker reach;
+	static constexpr int kReachKnobs = 4;
+	int reachId[2][kReachKnobs] = {};
+	float reachAt[2][kReachKnobs] = {}, reachSub[2] = {};
+	void reachStart() {
+		reach.stop();
+		const char* n = kGenStyleNames[clampi(gen.style, 0, GS_COUNT - 1)];
+		if (drawLaw < kDrawLawPro || !std::strcmp(n, "DUB") || !std::strcmp(n, "REGGAE") || !std::strcmp(n, "AMAPIANO"))
+			return;
+		for (int s = 0; s < 2; s++) {
+			const int f = familyOf(s);
+			const racine::VelWhere w = racine::velWhere(f);
+			reachId[s][0] = soundId(s, S_SUBLVL);
+			reachId[s][1] = soundId(s, S_CUTOFF);
+			reachId[s][2] = soundId(s, S_DRIVE);
+			reachId[s][3] = w == racine::VW_TONE1 ? soundId(s, S_TONE1) : w == racine::VW_TONE2 || f == F_SUB808 ? soundId(s, S_TONE2) : -1;
+			for (int k = 0; k < kReachKnobs; k++)
+				reachAt[s][k] = reachId[s][k] >= 0 ? knob[reachId[s][k]] : 0.f;
+			reachSub[s] = 0.35f * reachAt[s][0];
+		}
+		reach.start();
+	}
+	void reachStep() {
+		static constexpr float kBy[kReachKnobs] = {0.f, 0.04f, 0.05f, 0.05f}, kTop[kReachKnobs] = {0.f, 0.75f, 0.55f, 0.75f};
+		for (int s = 0; s < 2; s++)
+			for (int k = 0; k < kReachKnobs; k++)
+				if (reachId[s][k] >= 0 && knob[reachId[s][k]] != reachAt[s][k]) {
+					reach.stop();
+					return;
+				}
+		for (int s = 0; s < 2; s++)
+			for (int k = 0; k < kReachKnobs; k++) {
+				if (reachId[s][k] < 0)
+					continue;
+				float& v = knob[reachId[s][k]];
+				if (!k)
+					v = std::max(std::min(v, reachSub[s]), 0.85f * v);
+				else if (v < kTop[k])
+					v = std::min(kTop[k], v + kBy[k]);
+				reachAt[s][k] = v;
+			}
+		if (genMatch.on) {  // its level heard again from here, to the same landing, as long as a GEN's
+			genMatch.start(knob, 0.f, 0.f, son.trimDb);
+			genMatch.m.doneBlocks = levelmatch::Matcher::kBlocksMax;
+		}
+	}
 	/// (corrlis) A match still running when the patch is saved goes on once read (after the params
 	/// and the sounds). A Level that is not where the match left it: the hand's, nothing moves.
 	std::string levelSave() {
@@ -2246,6 +2377,11 @@ struct Surface {
 		modTable();  // built here, not on the audio thread
 		jackTable();
 		racine::warmTables();  // (lot 0812C live, D5) the bodies' tables, not after a GEN on the audio thread
+#ifdef PUSHRACK_APP
+		editor.steps.open(kAppLines, 2, kAppWords, AW_COUNT, kAppHeads, 2);
+		editor.steps.element = true;  // A and B are its elements
+		editor.steps.lockKey = [](int line, int step) { return line * kSteps + step; };
+#endif
 	}
 
 	/// (2026-11-05) The scenes as stored by hand = the scenes as they are (a
@@ -2269,6 +2405,8 @@ struct Surface {
 	/// startLegacy.)
 	void startEmpty() {
 		defaults(knob);
+		for (int s = 0; s < 2; s++)
+			knob[soundId(s, S_LEVEL)] = kOpenLevel;
 		for (Pattern& p : bank)
 			p.clear();
 		for (Pattern& p : bankB)
@@ -2281,6 +2419,8 @@ struct Surface {
 			sceneArp[i] = arp::ArpSettings();  // (lot2012 arp)
 			sceneSon[i] = Son();
 			ondeFresh(sceneSon[i]);  // (lot2012 basses) ONDE on its pure shapes
+			for (int s = 0; s < 2; s++)
+				sceneSon[i].fmx[s][FX_VVOL] = velFreshOf(familyOf(s));  // (lot 24)
 		}
 		handFromScenes();
 		for (int l = 0; l < 2; l++)
@@ -2304,6 +2444,8 @@ struct Surface {
 		ins.s.clear();
 		son = Son();
 		ondeFresh(son);
+		for (int s = 0; s < 2; s++)
+			son.fmx[s][FX_VVOL] = velFreshOf(familyOf(s));  // (lot 24)
 		autoStore = true;
 		rackNrg = RN_ENERGY;  // (2026-11-17, crash test) the rack ENERGY reaches a new RACINE (was OFF)
 		genKeep = 0;  // (r2)
@@ -2494,7 +2636,7 @@ struct Surface {
 		char t[16];
 		drvTypeText(v, t, sizeof(t));
 		// (lot 0812, A7) SOFT on a whole voice goes after it at both places (Bodies.hpp)
-		if (v / 2 == core::drive::DT_SOFT && racine::Body::wholeVoice4(familyOf(snd)))
+		if (v / 2 == core::drive::DT_SOFT && racine::Body::wholeVoice4(familyOf(snd)) && ownFilter(snd))
 			guide.say("%s DRIVE SOFT: after filter", snd ? "B" : "A");
 		else
 			guide.say("%s DRIVE %s", snd ? "B" : "A", t);
@@ -2527,7 +2669,7 @@ struct Surface {
 		if (v == stageFocus)
 			return;
 		stageFocus = v;
-		guide.say("ETAGES: %s", stageFocusName(v));
+		guide.say("STAGES: %s", stageFocusName(v));
 	}
 	void setLayer(int v, int gesture = -1) {
 		v = clampi(v, 0, kLayerModes - 1);  // (lot1512 ondebasse) MORPH, STACK, ETAGES
@@ -2538,7 +2680,7 @@ struct Surface {
 		else
 			keep("LAYER");
 		son.layer = static_cast<float>(v);
-		guide.say("LAYER: %s", v == LY_STAGES ? "ETAGES (SUB / A / B above)" : v == LY_STACK ? "STACK (A+B at once, A<>B = balance)" : "MORPH (A<>B a morph)");
+		guide.say("LAYER: %s", v == LY_STAGES ? "STAGES (SUB / A / B above)" : v == LY_STACK ? "STACK (A+B at once, A<>B = balance)" : "MORPH (A<>B a morph)");
 	}
 	/// (2026-11-13) SUB KEY (SOURCE 4/4 encoder 2; the panel): NOTE or ROOT.
 	void setSubKey(int v, int gesture = -1) {
@@ -3128,6 +3270,10 @@ struct Surface {
 		// (an2212 robot) nor the keys: the note LATCH or the arpeggio held, or the one of a finger still
 		// down (as setMode: the pads may mean something else now, its release was then not heard), had
 		// nothing to let it go, and the keys play over the sequence (a drone, no line, even after Stop).
+		keysDrop();
+	}
+	/// Every key let go, whatever holds it: a finger, LATCH, the arpeggio.
+	void keysDrop() {
 		if (arpK.on) {
 			ArpSink sk = arpSink();
 			arpK.stop(sk);
@@ -3140,6 +3286,12 @@ struct Surface {
 		keysNote.active = false;
 		sounding = -1;
 		pressure = 0.f;
+	}
+	/// (lot36) PANIC of the window: the keys, LATCH off, the tails; the line plays on.
+	void hush() {
+		latch = arpK.latch = false;
+		keysDrop();
+		panic();
 	}
 	/// What waited, now (the bar, or the clock stopped).
 	void pendLand() {
@@ -3184,7 +3336,7 @@ struct Surface {
 				v = clampf(v + r * a * (sp.max - sp.min), sp.min, sp.max);
 				if (id == S_TONE2 && tone2Tunes(familyOf(snd)))  // (lot 2412 accord) the 303's Tuning: where the hand put it
 					v = was;
-				if (id == S_RESO && !wholeVoice(familyOf(snd)))  // (corrfiltres) SYNTHI, SCREAM, a comb: under its own whistle
+				if (id == S_RESO && !ownFilter(snd))  // (corrfiltres) SYNTHI, SCREAM, a comb: under its own whistle
 					v = core::genfilter::drawnReso(stepOfFilter(static_cast<int>(std::lround(knob[soundParam(snd, S_FILTER)]))), was, v);
 			}
 		// (r2) the NATIVE dials of the two families, the same way (after the controls: their dice stay).
@@ -3265,7 +3417,7 @@ struct Surface {
 	void genFilterDraw(uint32_t seed) {
 		for (int snd = 0; snd < 2; snd++) {
 			core::genfilter::Dice d(hash32(seed ^ (0x46494C00u + static_cast<uint32_t>(snd))));
-			if (!wholeVoice(familyOf(snd)) && d.chance(0.65f))
+			if (!ownFilter(snd) && d.chance(0.65f))
 				filterTake(snd, d);
 		}
 	}
@@ -3273,7 +3425,7 @@ struct Surface {
 	void filterMutate(uint32_t seed, float amount) {
 		for (int snd = 0; snd < 2; snd++) {
 			core::genfilter::Dice d(hash32(seed ^ (0x46494C00u + static_cast<uint32_t>(snd))));
-			if (!wholeVoice(familyOf(snd)) && core::genfilter::mutates(d, true, amount))
+			if (!ownFilter(snd) && core::genfilter::mutates(d, true, amount))
 				filterTake(snd, d);
 		}
 	}
@@ -3298,6 +3450,22 @@ struct Surface {
 		}
 		else if (gf::thinModel(p.model))
 			s[S_CUTOFF] = clampf(s[S_CUTOFF], 0.32f, 0.6f);
+	}
+	/// (lot 24) The last look of a GEN of the sound, before its level (new machines): what the dice may
+	/// not leave. OSCAR's band-pass (or high-pass) over a pure wave, its cutoff over the wave: nothing
+	/// went through (2 leads of 61 at -60 dB, 5 under -20): its low-pass there.
+	void genSoundCheck() {
+		if (drawLaw < kDrawLawPro)
+			return;
+		for (int snd = 0; snd < 2; snd++) {
+			float* k = knob + soundId(snd, 0);
+			if (familyOf(snd) == F_OSCAR && natValue(F_OSCAR, 0, son.nat[snd][0]) >= 0.5f && (k[S_TONE1] < 0.2f || k[S_CUTOFF] > 0.5f))
+				son.nat[snd][0] = natOffset(F_OSCAR, 0, 0.f);
+			// TAURUS's own fall is long: at the Release of the draws it still rang at -6 dB half a second
+			// after the note, over the rests of the line.
+			if (familyOf(snd) == F_DUB)
+				k[S_RELEASE] = std::min(k[S_RELEASE], 0.12f);
+		}
 	}
 	void genSound(uint32_t seed) {
 		// (r1, n° 12) A real sound: a family of the style, its settings drawn in
@@ -3534,6 +3702,7 @@ struct Surface {
 					genFoldDraw(son.fmx[snd], [&fd] { return fd.next(); });
 		}
 		soundMutate(hash32(seed ^ 0xC0FFEEu), knob[M_MUTATE]);
+		genSoundCheck();  // (lot 24)
 		for (int snd = 0; snd < 2; snd++)  // (r2) each sound drawn at the loudness of the others (GenSound.hpp)
 			genLevelSet(knob, snd, son.nat[snd]);
 		// (fix2) Then matched as it plays; (lot 0812I kickbasse) to the style's
@@ -3542,7 +3711,9 @@ struct Surface {
 		// FORET's kick, 9 to 14 dB over it under 120 Hz in six genres.
 		const float vol = 20.f * std::log10(std::max(knob[M_VOLUME], 0.05f) / 0.8f);
 		son.trimDb = 0.f;  // (corr rythme, C9) a new sound: none of the trim of the one before
+		genMatch.afresh = drawLaw >= kDrawLawPro;  // (lot 24)
 		genMatch.start(knob, genLandLufs(genStyleShowName(clampi(gen.style, 0, GS_COUNT - 1))) + vol, kGenLowLand + vol);
+		reachStart();  // (lot 24)
 		declickAsk = true;  // (r1, S1) no jump at the switch
 	}
 	/// (r1, S2) A factory sound loaded: its LAYER, and SUB+ of A and B at their
@@ -3554,6 +3725,14 @@ struct Surface {
 		for (int k = 0; k < 2; k++)
 			s.ond[k][onde::P_SHAPES] = onde::bass::offsetOf(onde::P_SHAPES, 1.f);
 	}
+	/// (lot 24) VEL>VOL of a fresh sound of family `f`: 35 % (a bass), nothing on the 303s (their accent is
+	/// their force). A new machine, FAM INIT, INIT, GEN and a factory sound start there; a machine saved
+	/// before (its drawLaw) keeps what it has.
+	static float velFreshOf(int f) { return f == F_ACID || f == F_DEVIL || f == F_BOARD ? 0.f : core::velvol::kFreshBass; }
+	void velFresh(int snd) {
+		if (drawLaw >= kDrawLawPro)
+			son.fmx[snd & 1][FX_VVOL] = velFreshOf(familyOf(snd & 1));
+	}
 	void soundExtrasOf(int i) {
 		const Factory& f = factory();
 		son.layer = i >= 0 && i < f.count ? static_cast<float>(f.p[i].layer) : 0.f;
@@ -3564,6 +3743,7 @@ struct Surface {
 		for (int s = 0; s < 2; s++) {  // (fm_wt) and no FM, the factory's tables: the sound as its maker heard it
 			std::memcpy(son.fm[s], kFmDef, sizeof(son.fm[s]));
 			std::memcpy(son.fmx[s], kFmxDef, sizeof(son.fmx[s]));  // (lot 0812D modfm) RATIO .. FAST too
+			velFresh(s);  // (lot 24)
 			son.table[s] = 0.f;
 		}
 		for (int s = 0; s < 2; s++)  // (r2) and the NATIVE settings at the family's own
@@ -3997,6 +4177,7 @@ struct Surface {
 		std::memcpy(son.nat[s], bare.nat[s], sizeof(son.nat[s]));
 		std::memcpy(son.fm[s], bare.fm[s], sizeof(son.fm[s]));
 		std::memcpy(son.fmx[s], bare.fmx[s], sizeof(son.fmx[s]));
+		velFresh(s);  // (lot 24)
 		std::memcpy(son.xpm[s], bare.xpm[s], sizeof(son.xpm[s]));
 		std::memcpy(son.ond[s], bare.ond[s], sizeof(son.ond[s]));
 		son.drvType[s] = bare.drvType[s];
@@ -4168,6 +4349,21 @@ struct Surface {
 		son.drvType[to & 1] = son.drvType[from & 1];
 		natFam[to & 1] = -1;
 	}
+	/// (app) A and B change places, all that copyFm copies too. The gesture's entry of Undo is kept by the caller.
+	void swapSounds() {
+		for (int l = 0; l < kSoundControls; l++)
+			std::swap(knob[soundId(0, l)], knob[soundId(1, l)]);
+		std::swap(son.fm[0], son.fm[1]);
+		std::swap(son.fmx[0], son.fmx[1]);
+		std::swap(son.table[0], son.table[1]);
+		std::swap(son.xpm[0], son.xpm[1]);
+		std::swap(son.nat[0], son.nat[1]);
+		std::swap(son.sub[0], son.sub[1]);
+		std::swap(son.lfo[0], son.lfo[1]);
+		std::swap(son.ond[0], son.ond[1]);
+		std::swap(son.drvType[0], son.drvType[1]);
+		natFam[0] = natFam[1] = -1;
+	}
 	void editSound(int s, bool copy) {
 		if (copy) {
 			keepPanel(s ? "A copied over B" : "B copied over A");
@@ -4210,7 +4406,7 @@ struct Surface {
 			knob[M_MORPH] = 0.5f;
 		heldStep = -1;
 		if (on)
-			guide.say(son.layer >= static_cast<float>(LY_STAGES) ? "DUO %s: ETAGES, MID a line" : "DUO %s: A+B, a line each", session::sceneTag(p));  // (lot1512 ondebasse) ETAGES DISSOCIABLE
+			guide.say(son.layer >= static_cast<float>(LY_STAGES) ? "DUO %s: STAGES, MID a line" : "DUO %s: A+B, a line each", session::sceneTag(p));  // (lot1512 ondebasse) ETAGES DISSOCIABLE
 		else
 			guide.say("DUO %s off: A<>B blends", session::sceneTag(p));
 	}
@@ -4327,12 +4523,12 @@ struct Surface {
 	/// params (Racine.cpp, kAutoX + lane).
 	static constexpr int kAutoLanesOnde = kXCount + kYXm;  // (lot1512 ondebasse) then ONDE's of A and of B
 	static constexpr int kAutoLanesXm = kAutoLanesOnde + 2 * kOndeTargetMax;  // (lot2012 basses) then X-MOD's of A and of B
-	static constexpr int kAutoLanes = kAutoLanesXm + 2 * kXmSlots;
+	static constexpr int kAutoLanes = kAutoLanesXm + 2 * kXmSlots + 2;  // (lot 24) and VEL>VOL's
 	/// (lot2012 basses) The lane of Y setting `y`: X-MOD's after ONDE's, the others as before.
-	static constexpr int yLane(int y) { return y >= kYXm ? kAutoLanesXm + (y - kYXm) : kXCount + y; }
+	static constexpr int yLane(int y) { return y >= kYOw ? -1 : y >= kYXm ? kAutoLanesXm + (y - kYXm) : kXCount + y; }
 	/// The Y setting of an X-MOD lane, -1 = none.
 	static constexpr int xmLaneY(int lane) { return lane >= kAutoLanesXm && lane < kAutoLanes ? kYXm + (lane - kAutoLanesXm) : -1; }
-	static_assert(kAutoLanesOnde == kXCount + kYCount - 2 * kXmSlots, "the lanes of before keep their numbers");
+	static_assert(kAutoLanesOnde == kXCount + kYOw - 2 * kXmSlots - 2, "the lanes of before keep their numbers");
 	//  // (r2) then the natives of A and B, (fm_wt) then the FM
 	int encoderAutoLane(int i) const {
 		if (i < 0 || i >= push::kEncoders || (view() == MODE_STEP && heldStep >= 0))
@@ -4352,6 +4548,8 @@ struct Surface {
 				return i > FS_FROM && i < FS_COUNT ? kXCount + yFm(edit, i) : i >= kFmxEnc0 && i < kFmxEnc0 + FX_FAST ? kXCount + yFmx(edit, i - kFmxEnc0) : -1;
 			if (devPage == DP_FOLD)  // (corr rythme, C13)
 				return i < kFoldSlots ? kXCount + yFmx(edit, FX_FOLD + i) : -1;
+			if (devPage == DP_AMPFILT && i == kVelVolEnc)  // (lot 24)
+				return yLane(yFmx(edit, FX_VVOL));
 			if (devPage == DP_XMOD)  // (lot2012 basses)
 				return i < kXmSlots ? yLane(yFmx(edit, FX_XMODE + i)) : -1;
 			if (ondeShown()) {  // (lot1512 ondebasse) ONDE's settings its links reach
@@ -4975,7 +5173,8 @@ struct Surface {
 				int len = clampi(length() + (i == core::ROW_LEN_UP ? n : -n), 1, kSteps);
 				keep("length of pattern %d", selected + 1);
 				p.length = static_cast<uint8_t>(len);
-				guide.say("LENGTH: %d", len);
+				lengthByHand();
+				guide.say("LENGTH: %d = %s", len, core::barsWord(len, rateClock.rate).t);
 				break;
 			}
 			case core::ROW_REST:
@@ -5913,10 +6112,15 @@ struct Surface {
 	}
 
 	/// (clavier) A key of a MIDI keyboard: its own note (60 = C4), whatever the pads show.
+	/// The pen has it too: the next step clicked or tapped gets the note just played, its half tone with it.
 	void noteDown(int pad, int note, int vel, const Context& c) {
 		const int semis = note - keysLow() - theory::floorMod(c.root, 12), size = c.scale->size > 0 ? c.scale->size : 7;
 		const int deg = theory::pitchToDegree(*c.scale, 0, semis), oct = clampi(theory::floorDiv(deg, size), -2, 2);
-		keyDown(pad, static_cast<float>(note - 60) / 12.f, KeyAt{deg - oct * size, oct, semis - theory::degreeToSemitone(*c.scale, deg)}, vel, c);
+		const KeyAt at{deg - oct * size, oct, semis - theory::degreeToSemitone(*c.scale, deg)};
+		pen.degree = static_cast<int8_t>(clampi(at.degree, -14, 21));
+		pen.octave = static_cast<int8_t>(at.octave);
+		pen.semi = static_cast<int8_t>(clampi(at.semi, -1, 2));
+		keyDown(pad, static_cast<float>(note - 60) / 12.f, at, vel, c);
 	}
 	void keyDown(int pad, float pitch, int degree, int vel, const Context& c) { keyDown(pad, pitch, KeyAt{degree, keyOctave, 0}, vel, c); }
 	void keyDown(int pad, float pitch, const KeyAt& at, int vel, const Context& c) {
@@ -6220,6 +6424,7 @@ struct Surface {
 					knob[M_TRANSP] = static_cast<float>(clampi(d, -14, 14));
 					return;
 				}
+				penFromKey(d, c);
 				keyDown(pad, keyPitch(c, d), d, vel, c);
 				break;
 			}
@@ -6310,6 +6515,7 @@ struct Surface {
 	void soundPadDown(int row, int col, int vel, const Context& c) {
 		if (row < kSoundKeyRows) {
 			int d = keysDegree(row, col);
+			penFromKey(d, c);
 			keyDown(row * push::kPadCols + col, keyPitch(c, d), d, vel, c);
 			return;
 		}
@@ -6333,13 +6539,22 @@ struct Surface {
 		if (ft >= FT_COUNT)
 			return;
 		if (ft >= 0) {
-			if (wholeVoice(familyOf(edit))) {
-				guide.say("%s has its own filter", kFamilyShort[familyOf(edit)]);
+			// (29/12) a whole voice goes through it too; the one that plays pressed again: its own filter back
+			if (wholeVoice(familyOf(edit)) && (ownFilter(edit) || position(knob, edited(S_FILTER)) == ft)) {
+				const bool own = !ownFilter(edit);
+				keep("filter");
+				son.fmx[edit][FX_OWNF] = own ? 0.f : 1.f;
+				knob[edited(S_FILTER)] = static_cast<float>(ft);
+				handLevelFollow();
+				core::deviceStepName(kFilterSteps, ft, name, sizeof(name));
+				guide.say("%c FILTER: %s", edit ? 'B' : 'A', own ? "ITS OWN" : name);
 				return;
 			}
-			if (position(knob, edited(S_FILTER)) != ft)
+			if (position(knob, edited(S_FILTER)) != ft) {
 				keep("filter");
-			knob[edited(S_FILTER)] = static_cast<float>(ft);
+				knob[edited(S_FILTER)] = static_cast<float>(ft);
+				handLevelFollow();  // (lot 24) the level heard before stays, as SPORE's
+			}
 			core::deviceStepName(kFilterSteps, ft, name, sizeof(name));
 			guide.say("%c FILTER: %s", edit ? 'B' : 'A', name);
 		}
@@ -6360,6 +6575,7 @@ struct Surface {
 		int size = c.scale->size > 0 ? c.scale->size : 7;
 		pen.degree = static_cast<int8_t>(theory::floorMod(d, size));
 		pen.octave = static_cast<int8_t>(clampi(keyOctave + theory::floorDiv(d, size), -2, 2));
+		pen.semi = 0;
 	}
 	void stepPadDown(int row, int col, int vel, const Context& c) {
 		Pattern& p = editing();
@@ -6376,9 +6592,10 @@ struct Surface {
 			if (fixedHeld) {
 				keep("length of pattern %d", selected + 1);
 				p.length = static_cast<uint8_t>(st + 1);
+				lengthByHand();
 				if (cursor > st)
 					cursor = st;
-				guide.say("LAST STEP: %d", st + 1);
+				guide.say("LAST STEP: %d = %s", st + 1, core::barsWord(st + 1, rateClock.rate).t);
 				return;
 			}
 			if (dupHeld) {
@@ -6413,7 +6630,7 @@ struct Surface {
 				if (s.kind != ST_NOTE) {
 					s.kind = ST_NOTE;
 					s.degree = pen.degree;
-					s.semi = 0;  // (relecture) the half tone of the note before is not this one's
+					s.semi = pen.semi;
 					s.octave = pen.octave;
 					s.vel = static_cast<uint8_t>(kSoftVelocity);
 				}
@@ -6448,7 +6665,7 @@ struct Surface {
 				Step& s = p.step[st];
 				s.kind = ST_NOTE;
 				s.degree = pen.degree;
-				s.semi = 0;
+				s.semi = pen.semi;
 				s.octave = pen.octave;
 				s.vel = static_cast<uint8_t>(clampi(vel, 1, 127) >= kAccentVelocity ? 100 : clampi(vel, 1, 127));
 			}
@@ -6476,7 +6693,7 @@ struct Surface {
 			Step& s = p.step[heldStep];
 			s.kind = ST_NOTE;
 			s.degree = pen.degree;
-			s.semi = 0;
+			s.semi = pen.semi;
 			s.octave = pen.octave;
 			stepEdited = true;
 		}
@@ -6484,7 +6701,7 @@ struct Surface {
 			Step s;
 			s.kind = ST_NOTE;
 			s.degree = pen.degree;
-			s.semi = 0;
+			s.semi = pen.semi;
 			s.octave = pen.octave;
 			s.accent = accentLatch || vel >= kAccentVelocity;
 			stepRecordWrite(s);
@@ -6516,7 +6733,7 @@ struct Surface {
 		}
 		keepPattern(selected, "pattern doubled");
 		p.makeDouble();
-		guide.say("DOUBLE: %d steps", p.length);
+		guide.say("DOUBLE: %d = %s", p.length, core::barsWord(p.length, rateClock.rate).t);
 	}
 
 	void quantizePattern() {
@@ -6588,6 +6805,23 @@ struct Surface {
 	/// the line's), as strong as `amount` (0..1). One entry of Undo,
 	/// `undoLabel` (nullptr = "pattern mutated"). Audio thread: nothing
 	/// allocated, no lock.
+	/// (lot 24) A MUTATE of 40 % and over that left every attack in place (95 to 98 % of them stayed):
+	/// one note at least starts a sixteenth earlier or later, the last half of the line first.
+	static void mutateMoves(Pattern& now, const Pattern& was, const GenSettings& g, uint32_t seed, uint64_t bits, int len) {
+		auto kindOf = [](const Pattern& p, int i) { return i >= p.length ? -1 : p.step[i].kind == ST_NOTE ? 1 : p.step[i].kind == ST_TIE ? 2 : 0; };
+		const bool avoid = genKickMode(g) == GK_AVOID;
+		int to = -1;
+		const int i = core::genfresh::attackToMove([&](int k) { return kindOf(now, k); }, [&](int k) { return kindOf(was, k); }, clampi(now.length, 1, kSteps), seed,
+		                                           [&](int k) { return avoid && genKickAt(bits, len, k); }, to);
+		if (i < 0)
+			return;
+		const bool held = i + 1 < now.length && now.step[i + 1].kind == ST_TIE, before = i > 0 && now.step[i - 1].kind != ST_REST;
+		const bool tied = now.step[to].kind == ST_TIE;
+		now.step[to] = now.step[i];
+		now.step[i] = Step();
+		if (to < i ? held : (tied && before))
+			now.step[i].kind = ST_TIE;  // earlier: the note still held to its end; later: the note before held up to it
+	}
 	void mutateWith(int kind, uint32_t seed, int style, float amount, const char* undoLabel) {
 		kind = clampi(kind, 0, MK_COUNT - 1);
 		int st = style >= 0 && style < GS_COUNT ? style : mutateStyle();
@@ -6610,6 +6844,8 @@ struct Surface {
 			                                                               mutateLine(o16, a16, g, seed, amount, kind, b16, k16, part);
 		                                                               }))
 			mutateLine(now, anchorLine[l][p], g, seed, amount, kind, bits, len, l ? &bank[p] : nullptr);
+		if (drawLaw >= kDrawLawPro && amount >= core::genfresh::kMoves && (kind == MK_ALL || kind == MK_RHYTHM))
+			mutateMoves(now, anchorLine[l][p], g, seed, bits, len);  // (lot 24)
 		mutMark[l][p].result = lineHash(now);
 		int pct = static_cast<int>(std::lround(clampf(amount, 0.f, 1.f) * 100.f));
 		if (kind == MK_ALL)
@@ -6650,7 +6886,7 @@ struct Surface {
 		if (style >= 0)
 			gen.style = static_cast<uint8_t>(clampi(style, 0, GS_COUNT - 1));
 		genSeed = seed;
-		genWrite();
+		genWriteNew(true);
 		if (withSound)
 			genSoundKept(genSeed);
 		else
@@ -6711,9 +6947,9 @@ struct Surface {
 		// meter's (core/MeterGen.hpp), a bar of 16 becoming a bar of the meter.
 		if (!core::metergen::genInMeter<kSteps>(editing(), bits, len, editingB() ? &bank[selected] : nullptr,
 		                                        [&](int l16, uint64_t b16, int k16, const Pattern* part) {
-			                                        generate(editing(), gen, genSeed, l16, b16, k16, part, scaleNow);
+			                                        generate(editing(), gen, genSeed, l16, b16, k16, part, scaleNow, drawLaw >= kDrawLawPro);
 		                                        })) {
-			generate(editing(), gen, genSeed, length(), bits, len, editingB() ? &bank[selected] : nullptr, scaleNow);  // (lot 0812B) Core's scale
+			generate(editing(), gen, genSeed, length(), bits, len, editingB() ? &bank[selected] : nullptr, scaleNow, drawLaw >= kDrawLawPro);  // (lot 0812B) Core's scale
 		}
 		else if (!editingB() && genRollsTriplets(gen.style)) {
 			// (lot2012 mesure3) 6/8, 12/8: the bass rolls in triplet eighths between the kicks
@@ -6757,6 +6993,48 @@ struct Surface {
 		if (kickShare(p, bits, len) >= kKickShareDuck && knob[M_SCDEPTH] < kDuckOnKick)
 			knob[M_SCDEPTH] = kDuckOnKick;
 	}
+	/// (lot 24) A NEW LINE IN AN EMPTY PATTERN takes 32 steps, 64 in the slow styles
+	/// (core/GenFresh.hpp): one bar looped was all GEN ever wrote. Only where the length is still
+	/// the bar nobody chose: `handLen` keeps the length last set by hand (a pattern's, A's and B's
+	/// line); a line written keeps its own. B's line (DUO) takes A's length. A machine saved before
+	/// (its drawLaw) draws as it did.
+	uint8_t handLen[2][kUserPatterns + 1] = {};
+	core::genfresh::Recent genRecent;
+	void lengthByHand() { handLen[editingB() ? 1 : 0][clampi(selected, 0, kUserPatterns)] = editing().length; }
+	void genFreshLength() {
+		Pattern& p = editing();
+		if (drawLaw < kDrawLawPro || !p.empty() || handLen[editingB() ? 1 : 0][clampi(selected, 0, kUserPatterns)] == p.length
+		    || p.length != core::metergen::barLength(16, kSteps))
+			return;
+		if (editingB() && !bank[selected].empty())
+			p.length = bank[selected].length;
+		else
+			p.length = static_cast<uint8_t>(core::metergen::barLength(16 * core::genfresh::bars(kGenStyleNames[clampi(gen.style, 0, GS_COUNT - 1)]), kSteps));
+	}
+	/// (lot 24) A new line: genWrite() with genSeed, or with the first seed after it whose rhythm is
+	/// none of the last four GENs'. `asked`: that seed and no other (a line played again).
+	void genWriteNew(bool asked) {
+		genFreshLength();
+		if (drawLaw < kDrawLawPro) {
+			genWrite();
+			return;
+		}
+		auto kindOf = [&](int i) {
+			const Pattern& p = editing();
+			return i >= p.length ? -1 : p.step[i].kind == ST_NOTE ? 1 : p.step[i].kind == ST_TIE ? 2 : 0;
+		};
+		if (asked) {
+			genWrite();
+			genRecent.add(kindOf);
+			return;
+		}
+		const float duckWas = knob[M_SCDEPTH];
+		genRecent.draw(genSeed, [&](uint32_t s) {
+			knob[M_SCDEPTH] = duckWas;  // of the line kept, not of the ones passed
+			genSeed = s;
+			genWrite();
+		}, kindOf);
+	}
 	/// Shift + New (let go), the panel's GEN: a new line, a new seed; `style` >=
 	/// 0 (Shift + New + a pad of the bottom row): that style first. Undo takes it back.
 	void genNew(int style) {
@@ -6778,12 +7056,13 @@ struct Surface {
 		if (style >= 0)
 			gen.style = static_cast<uint8_t>(clampi(style, 0, GS_COUNT - 1));
 		uint32_t& dice = line ? genSeed : soundSeed;
+		const bool asked = seedAsk != 0;  // (lot 24)
 		dice = seedAsk ? seedAsk : hash32((line ? genSeed : soundSeed ^ genSeed) + 0x9E3779B9u);
 		seedAsk = 0;
 		// (2026-11-13) GEN's TARGET: NOTES a line (as before), SOUND a sound of
 		// the style (the line stays), ALL both.
 		if (line)
-			genWrite();
+			genWriteNew(asked);
 		if (line && !snd)
 			genLineMatch();  // (lot2012 foret2)
 		if (snd) {
@@ -7158,7 +7437,7 @@ struct Surface {
 			return nullptr;
 		if (id == soundId(snd, S_FAMILY))
 			return kBodyTable.list().name(static_cast<int>(std::lround(v)));
-		return wholeVoice(familyOf(snd)) ? nullptr : core::families::stepsFamily(kFilterSteps, static_cast<int>(std::lround(v)));
+		return ownFilter(snd) ? nullptr : core::families::stepsFamily(kFilterSteps, static_cast<int>(std::lround(v)));
 	}
 	void sayList(int id, float v) {
 		const char* fam = listFamily(id, v);
@@ -7178,10 +7457,34 @@ struct Surface {
 	void natForget() {
 		natFam[0] = natFam[1] = -1;
 	}
+	/// (lot 24) Nothing heard yet (the follower of a turned Family has no level to keep): the Level and the
+	/// Body Lvl of the family's opening (Patches.hpp openLevel), when nobody turned them.
+	void openLevelTaken(int snd, int was, int now) {
+		if (drawLaw < kDrawLawPro || genMatch.on || genMatch.heard >= 20)
+			return;
+		float* k = knob + soundId(snd, 0);
+		for (const float open : {kOpenLevel, spec(S_LEVEL).def}) {  // (29/12) opened now, or in a session of before: each stays on its own
+			float a[kSoundParams] = {}, b[kSoundParams] = {}, c[kSoundParams];
+			a[S_LEVEL] = b[S_LEVEL] = open;
+			a[S_BODYLVL] = b[S_BODYLVL] = spec(S_BODYLVL).def;
+			std::memcpy(c, a, sizeof(c));
+			openLevel(was, c);  // (FAM INIT)
+			openLevel(was, a, true);
+			openLevel(now, b, true);
+			auto at = [k](float l, float y) { return std::fabs(k[S_LEVEL] - l) < 1e-3f && std::fabs(k[S_BODYLVL] - y) < 1e-3f; };
+			if (at(a[S_LEVEL], a[S_BODYLVL]) || at(c[S_LEVEL], c[S_BODYLVL]) || at(open, spec(S_BODYLVL).def)) {
+				k[S_LEVEL] = b[S_LEVEL];
+				k[S_BODYLVL] = b[S_BODYLVL];
+				return;
+			}
+		}
+	}
 	void natFamily(int snd, int was) {
 		const int now = familyOf(snd);
 		if (now == was || was < 0 || was >= F_COUNT || now < 0 || now >= F_COUNT)
 			return;
+		if (std::fabs(son.fmx[snd][FX_VVOL] - velFreshOf(was)) < 1e-3f)  // (lot 24) VEL>VOL not turned: the new family's
+			velFresh(snd);
 		if (natFam[snd] != was)  // another sound came since
 			for (bool& on : natMemoOn[snd])
 				on = false;
@@ -7192,19 +7495,112 @@ struct Surface {
 		else
 			std::memset(son.nat[snd], 0, sizeof(son.nat[snd]));
 		natFam[snd] = now;
+		openLevelTaken(snd, was, now);  // (lot 24)
 	}
 	/// FAM INIT: the NATIVE settings of the family, and ONDE's sound, from their start too.
 	void natFresh(int snd) {
+		velFresh(snd);  // (lot 24)
 		std::memset(son.nat[snd], 0, sizeof(son.nat[snd]));
 		if (familyOf(snd) == F_ONDE) {
 			std::memset(son.ond[snd], 0, sizeof(son.ond[snd]));
 			son.ond[snd][onde::P_SHAPES] = onde::bass::offsetOf(onde::P_SHAPES, 1.f);
 		}
 	}
+	/// What valueTextIn() has to know besides the knobs: LFO+ FAST of A, B (bits 0, 1), FILTER of the list (bits 2, 3).
+	int shownBits() const { return (son.lfoFast(0) ? 1 : 0) | (son.lfoFast(1) ? 2 : 0) | (son.fmx[0][FX_OWNF] >= 0.5f ? 4 : 0) | (son.fmx[1][FX_OWNF] >= 0.5f ? 8 : 0); }
+	/// (29/12) The filter of sound `snd` is the voice's own (FILTER: ITS OWN).
+	bool ownFilter(int snd) const { return wholeVoice(familyOf(snd)) && son.fmx[snd & 1][FX_OWNF] < 0.5f; }
+	/// (29/12) What of a whole voice of family `f` keeps setting `local` from being read while it is ITS OWN: FX_OWNE, FX_OWNF, FX_OWNK, or -1.
+	static int openerOf(int f, int local) {
+		if (!wholeVoice(f))
+			return -1;
+		if (local == S_FILTER)
+			return FX_OWNF;
+		if (local == S_KEYTRK)
+			return f == F_ACID || f == F_BOARD || f == F_DUB ? static_cast<int>(FX_OWNK) : -1;
+		if (!ownEnvelope(f))
+			return -1;
+		const bool v303 = f == F_ACID || f == F_BOARD || f == F_DEVIL;
+		bool shut = false;
+		switch (local) {
+			case S_FATTACK: shut = v303 || f == F_SH101; break;
+			case S_FSUSTAIN: shut = true; break;
+			case S_DECAY: shut = f == F_SH101; break;
+			case S_ADECAY: shut = f == F_ACID || f == F_BOARD || f == F_DUB; break;
+			case S_SUSTAIN:
+			case S_RELEASE: shut = v303; break;
+			default: break;
+		}
+		return shut ? static_cast<int>(FX_OWNE) : -1;
+	}
+	/// The same for sound `snd` as it plays now: -1 when it reads it already.
+	int closedBy(int snd, int local) const {
+		const int k = openerOf(familyOf(snd), local);
+		return k < 0 || son.fmx[snd & 1][k] >= 0.5f || (k == FX_OWNK && !ownFilter(snd)) ? -1 : k;
+	}
+	/// (29/12) The hand on a setting a whole voice did not read: the voice opens to it, and it is said. True: it just did.
+	bool voiceOpens(int id) {
+		const int snd = id >= 0 && id < kParamCount ? soundOfId(id) : -1;
+		if (snd < 0 || snd > 1)
+			return false;
+		const int k = closedBy(snd, localOfId(id));
+		if (k < 0)
+			return false;
+		son.fmx[snd][k] = 1.f;
+		if (k == FX_OWNF)
+			handLevelFollow();
+		guide.say(k == FX_OWNE ? "%c ENVELOPE: FULL" : k == FX_OWNF ? "%c FILTER: FROM THE LIST" : "%c KEY TRACK: ON", snd ? 'B' : 'A');
+		return true;
+	}
+	/// (29/12) A step's lock of a setting the voice does not read: that step alone opens to it (a lock of ENVELOPE, FILTER or
+	/// KEY beside it), the sound stays as it is.
+	void stepOpens(Step& s, int id) {
+		const int snd = id >= 0 && id < kParamCount ? soundOfId(id) : -1;
+		const int k = snd == 0 || snd == 1 ? closedBy(snd, localOfId(id)) : -1;
+		if (k < 0)
+			return;
+		const int y = yFmx(snd, k), l = s.lockOf(yLockId(y));
+		if (l >= 0 && yLockValue(y, s.lock[l]) >= 0.5f)
+			return;
+		if (!s.setLock(yLockId(y), yLockNorm(y, 1.f)))
+			say("LOCKS: eight on this step already");
+		else
+			guide.say(k == FX_OWNE ? "%c ENVELOPE: FULL, this step" : k == FX_OWNF ? "%c FILTER: LIST, this step" : "%c KEY TRACK: ON, this step", snd ? 'B' : 'A');
+	}
+	/// The last of those locks taken off step `s`: what stepOpens() put goes with it.
+	void stepCloses(Step& s, int id) {
+		const int snd = id >= 0 && id < kParamCount ? soundOfId(id) : -1;
+		const int k = snd == 0 || snd == 1 ? openerOf(familyOf(snd), localOfId(id)) : -1;
+		if (k < 0 || son.fmx[snd][k] >= 0.5f)
+			return;
+		for (const Lock& o : s.lock)
+			if (o.param >= 0 && o.param < kParamCount && soundOfId(o.param) == snd && openerOf(familyOf(snd), localOfId(o.param)) == k)
+				return;
+		if (const int l = s.lockOf(yLockId(yFmx(snd, k))); l >= 0)
+			s.lock[l] = Lock(), s.lockCond[l] = 0;
+	}
 	void nudgeParam(int id, int delta, bool fine) {
 		const Spec& s = spec(id);
+		if (const int snd = id == soundId(0, S_FILTER) ? 0 : id == soundId(1, S_FILTER) ? 1 : -1; snd >= 0 && wholeVoice(familyOf(snd))) {
+			// (29/12) ITS OWN stands before the first filter of the list
+			if (ownFilter(snd)) {
+				if (delta > 0) {
+					voiceOpens(id);
+					knob[id] = 0.f;
+					sayList(id, 0.f);
+				}
+				return;
+			}
+			if (delta < 0 && position(knob, id) == 0) {
+				son.fmx[snd][FX_OWNF] = 0.f;
+				handLevelFollow();
+				guide.say("%c FILTER: ITS OWN", snd ? 'B' : 'A');
+				return;
+			}
+		}
+		voiceOpens(id);
 		const int famSnd = id == soundId(0, S_FAMILY) ? 0 : id == soundId(1, S_FAMILY) ? 1 : -1;
-		const int famWas = famSnd >= 0 ? position(knob, id) : -1;
+		const int stepWas = levelFollowsHand(id) ? position(knob, id) : -1;
 		if (stepped(id)) {
 			knob[id] = static_cast<float>(listTurn(id, position(knob, id), delta, fine));
 			sayList(id, knob[id]);
@@ -7213,10 +7609,17 @@ struct Surface {
 			machine::KnobDef k{"", s.min, s.max, s.def, false};
 			knob[id] = machine::nudge(k, knob[id], delta, fine);
 		}
-		if (famSnd >= 0 && position(knob, id) != famWas) {
-			natFamily(famSnd, famWas);
-			famLevelFollow(famSnd, famWas);
+		if (stepWas >= 0 && position(knob, id) != stepWas) {
+			if (famSnd >= 0)
+				natFamily(famSnd, stepWas);
+			handLevelFollow();
 		}
+	}
+	/// (lot 24) The Family and the Filter of A and B keep the loudness heard, as on SPORE: the filters
+	/// alone were 19 dB apart on one sound (TB-303 -20, WASP -13, PROPHET and ODYSSEY -11, SCREAM -1).
+	bool levelFollowsHand(int id) const {
+		return id == soundId(0, S_FAMILY) || id == soundId(1, S_FAMILY) || (id == soundId(0, S_FILTER) && !ownFilter(0))
+		       || (id == soundId(1, S_FILTER) && !ownFilter(1));
 	}
 	/// (v10) FAMILY TURNED BY THE HAND keeps the sound's loudness: the Level of
 	/// A and B matched to what RACINE sounded like before, over the next 2 s of
@@ -7224,9 +7627,7 @@ struct Surface {
 	/// families on one sound (TAURUS -8.3 LUFS at 10 V, PLONK -19.8). Each detent
 	/// starts the match again, toward the loudness heard before the first (the
 	/// follower waits while it matches). The hand on Level stops it.
-	void famLevelFollow(int snd, int famWas) {
-		(void) snd;
-		(void) famWas;
+	void handLevelFollow() {
 		genMatch.start(knob, 0.f, 0.f, son.trimDb);  // (corr rythme, C9) the trim heard stays
 	}
 
@@ -7338,7 +7739,9 @@ struct Surface {
 		if (devPage == DP_FM)
 			return i < FS_COUNT ? yLockId(yFm(edit, i)) : i < kFmxEnc0 + FX_FAST ? yLockId(yFmx(edit, i - kFmxEnc0)) : -1;
 		if (devPage == DP_FOLD)
-			return i < kFoldSlots ? yLockId(yFmx(edit, FX_FOLD + i)) : -1;
+			return i < kFoldPageSlots ? yLockId(yFmx(edit, foldPageSlot(i))) : -1;
+		if (devPage == DP_AMPFILT && i == kVelVolEnc)  // (lot 24)
+			return yLockId(yFmx(edit, FX_VVOL));
 		if (devPage == DP_XMOD)  // (lot2012 basses)
 			return i < kXmSlots ? yLockId(yFmx(edit, FX_XMODE + i)) : -1;
 		if (devPage == DP_LAYER) {
@@ -7402,7 +7805,9 @@ struct Surface {
 		int l = s.lockOf(id);
 		float now = l >= 0 ? lockValue(s.lock[l]) : knob[id];
 		float v;
-		if (stepped(id))
+		if (l < 0 && (id == soundId(0, S_FILTER) || id == soundId(1, S_FILTER)) && closedBy(soundOfId(id), S_FILTER) >= 0)
+			v = now;  // (29/12) out of ITS OWN: the filter of the list it stands on first
+		else if (stepped(id))
 			v = static_cast<float>(listTurn(id, static_cast<int>(std::lround(now)), delta, fine));
 		else {
 			machine::KnobDef k{"", sp.min, sp.max, sp.def, false};
@@ -7410,6 +7815,8 @@ struct Surface {
 		}
 		if (!s.setLock(id, lockNorm(id, v)))  // (v2_a) FAMILY: the byte of before (Sequencer.hpp)
 			say("LOCKS: eight on this step already");
+		else
+			stepOpens(s, id);
 	}
 
 	// --- (lot2012 bend) the pitch bend as a lock ------------------------------------------
@@ -7575,7 +7982,7 @@ struct Surface {
 			// A rest becomes the note of the pen.
 			s.kind = ST_NOTE;
 			s.degree = pen.degree;
-			s.semi = 0;
+			s.semi = pen.semi;
 			s.octave = pen.octave;
 		}
 		else {
@@ -7587,6 +7994,7 @@ struct Surface {
 		}
 		pen.degree = s.degree;
 		pen.octave = s.octave;
+		pen.semi = s.semi;
 		cursor = st;
 		if (!c.running)
 			preview(stepVolts(*c.scale, c.root, s.degree, s.octave, transposition()));
@@ -7637,6 +8045,7 @@ struct Surface {
 			case X_LENGTH:
 				keepGesture(300, "length");
 				editing().length = static_cast<uint8_t>(clampi(length() + d, 1, kSteps));
+				lengthByHand();
 				break;
 			case X_FOLLOW: follow = d > 0; break;
 			case X_FILL: fill = d > 0; break;
@@ -7665,6 +8074,7 @@ struct Surface {
 			setChain(a.chainNext, v);
 		else if (x == X_BLEN) {
 			bankB[p].length = static_cast<uint8_t>(clampi(v, 1, kSteps));
+			handLen[1][clampi(p, 0, kUserPatterns)] = bankB[p].length;
 			guide.say("LINE B: %d steps", bankB[p].length);
 		}
 	}
@@ -7820,6 +8230,58 @@ struct Surface {
 		int k = m >= 0 && m < core::kInsertMain ? core::insertSpec(ins.s.fx).main[m] : -1;
 		int place = core::insertModPlace(ins.s.fx, k);
 		return place < 0 ? -1 : kInsRefBase + place;
+	}
+	/// (28/12) The insert from the panel while one step is edited ("Settings of this step only", "Insert on this
+	/// step"): its MIX and main settings are the locks of the Push's steps held; they moved on every step. The
+	/// effect chosen from there, when there was none or the same: heard on this step only (MIX 0, locked at 100
+	/// here). Another one: the effect of every step, as the machine has one insert.
+	void insertStepAsk(const core::EditAsk& e) {
+		const int st = e.b, slot = core::editInsSlot(e.a);
+		if (st < 0 || st >= kSteps || core::editInsSecond(e.a) || !std::isfinite(e.v))
+			return;
+		Step& s = editing().step[st];
+		const bool off = e.op == core::EA_UNLOCK;
+		if (slot == -3) {
+			const int fx = static_cast<int>(std::lround(e.v));
+			if (off || fx <= core::IFX_NONE || fx >= core::IFX_COUNT)
+				return;
+			const bool here = ins.s.fx == core::IFX_NONE || ins.s.fx == fx;
+			keepGesture(e.gesture, "insert of a step");
+			if (here && !s.setLock(kDoseRef, 1.f)) {
+				say("LOCKS: eight on this step already");
+				return;
+			}
+			ins.s.fx = static_cast<uint8_t>(fx);
+			if (here)
+				ins.s.mix = 0.f;
+			guide.say(here ? "STEP %d: %s, on it only" : "STEP %d: %s, on every step", st + 1, core::insertSpec(fx).name);
+			return;
+		}
+		int id = slot == -2 ? kDoseRef : -1;
+		float n = e.v;
+		for (int m = 0; m < core::kInsertMain && slot >= 0; m++)
+			if (ins.s.fx != core::IFX_NONE && core::insertSpec(ins.s.fx).main[m] == slot) {
+				float lo, hi;
+				bool stepped;
+				core::insertModRange(ins.s.fx, slot, lo, hi, stepped);
+				id = insLockId(m);
+				n = hi > lo ? (e.v - lo) / (hi - lo) : 0.f;
+				break;
+			}
+		if (id == -1)
+			return;
+		if (off) {
+			const int l = s.lockOf(id);
+			if (l < 0)
+				return;
+			keep("lock off step %d", st + 1);
+			s.lock[l] = Lock(), s.lockCond[l] = 0;
+			guide.say("STEP %d: insert unlocked", st + 1);
+			return;
+		}
+		keepGesture(e.gesture, "lock of a step");
+		if (!s.setLock(id, clampf(n, 0.f, 1.f)))
+			say("LOCKS: eight on this step already");
 	}
 	/// (v2_a) Encoder 4-8 of FX 2/5 INSERT (`m` 0..4): a LEARN pad tapped (CV IN /
 	/// CV OUT) or a finger on a LIVE encoder = that setting of that effect as the
@@ -7998,7 +8460,7 @@ struct Surface {
 		auto noteFromPen = [&]() {
 			s.kind = ST_NOTE;
 			s.degree = pen.degree;
-			s.semi = 0;
+			s.semi = pen.semi;
 			s.octave = pen.octave;
 		};
 		switch (e.op) {
@@ -8016,9 +8478,10 @@ struct Surface {
 			case PO_LAST:
 				keep("length of pattern %d", selected + 1);
 				p.length = static_cast<uint8_t>(st + 1);
+				lengthByHand();
 				if (cursor > st)
 					cursor = st;
-				guide.say("LAST STEP: %d", st + 1);
+				guide.say("LAST STEP: %d = %s", st + 1, core::barsWord(st + 1, rateClock.rate).t);
 				break;
 			case PO_DEGREE:
 			case PO_OCTAVE:
@@ -8032,6 +8495,7 @@ struct Surface {
 					s.octave = static_cast<int8_t>(clampi(s.octave + e.a, -2, 2));
 				pen.degree = s.degree;
 				pen.octave = s.octave;
+				pen.semi = s.semi;
 				break;
 			case PO_NOTE:
 				keep("note of step %d", st + 1);
@@ -8042,6 +8506,7 @@ struct Surface {
 				s.octave = static_cast<int8_t>(clampi(e.b, -2, 2));
 				pen.degree = s.degree;
 				pen.octave = s.octave;
+				pen.semi = s.semi;
 				break;
 			case PO_ACCENT:
 				keep("accent of step %d", st + 1);
@@ -8060,11 +8525,13 @@ struct Surface {
 				s.kind = ST_REST;
 				break;
 			case PO_VEL:
-				keep("velocity of step %d", st + 1);
+				if (e.b != 2)  // the drag of facades/StepDrag.hpp goes on: the entry of its start
+					keepGesture(30000 + st * 8, "velocity of a step");  // (28/12) a bar dragged: one entry
 				s.vel = static_cast<uint8_t>(clampi(e.a, 1, 127));
 				break;
 			case PO_PROB:
-				keep("step %d settings", st + 1);
+				if (e.b != 2)  // the drag of facades/StepDrag.hpp goes on: the entry of its start
+					keepGesture(30000 + st * 8 + 1, "settings of a step");
 				s.prob = static_cast<uint8_t>(clampi(e.a, 0, 100));
 				break;
 			case PO_COND:
@@ -8072,7 +8539,7 @@ struct Surface {
 				s.cond = static_cast<uint8_t>(clampi(e.a, 0, C_COUNT - 1));
 				break;
 			case PO_RATCH:
-				keep("step %d settings", st + 1);
+				keepGesture(30000 + st * 8 + 2, "settings of a step");
 				s.ratchet = static_cast<uint8_t>(clampi(e.a, 1, 4));
 				break;
 			case PO_PAGE:
@@ -8080,7 +8547,7 @@ struct Surface {
 				follow = false;
 				break;
 			case PO_GATE:
-				keep("step %d settings", st + 1);
+				keepGesture(30000 + st * 8 + 3, "settings of a step");
 				s.gate = static_cast<uint8_t>(clampi(e.a, 0, 100));
 				break;
 			case PO_ENV:
@@ -8088,7 +8555,7 @@ struct Surface {
 				s.env = static_cast<int8_t>(clampi(e.a, -kEnvMax, kEnvMax));
 				break;
 			case PO_MICRO:
-				keep("step %d settings", st + 1);
+				keepGesture(30000 + st * 8 + 4, "settings of a step");
 				s.micro = static_cast<int8_t>(clampi(e.a, -12, 12));
 				break;
 			case PO_COPY:
@@ -8131,6 +8598,169 @@ struct Surface {
 			cursor = st;
 	}
 
+#ifdef PUSHRACK_APP
+	// --- (app) its steps on its page (core/AppSteps.hpp): the lines A and B of the pattern edited ---------
+	enum AppWord { AW_ON, AW_TIE, AW_NOTE, AW_VEL, AW_PROB, AW_GATE, AW_RATCH, AW_ACCENT, AW_SLIDE, AW_MICRO, AW_COND, AW_ENV, AW_GLIDE, AW_ROLL,
+	               AW_INS, AW_FX, AW_MIX, AW_BEND, AW_BENDV, AW_BENDT, AW_LOCKS, AW_COUNT };
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"t", 1.f}, {"s", 1.f}, {"v", 1.f}, {"p", 1.f}, {"g", 0.01f}, {"r", 1.f}, {"a", 1.f}, {"sl", 1.f},
+	    {"mi", 1.f}, {"c", 1.f}, {"e", 1.f}, {"gl", 1.f}, {"ro", 1.f}, {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"be", 1.f}, {"bv", 1.f / 192.f}, {"bt", 1.f}, {"lk", 1.f}};
+	static constexpr const char* kAppLines[2] = {"A", "B"};
+	static constexpr const char* kAppHeads[2] = {"seq", "duo"};
+	/// The line `line` edited for as long as this lives: the hand's own choice comes back after.
+	struct OnLine {
+		int& at;
+		int was;
+		OnLine(int& e, int line) : at(e), was(e) { at = line; }
+		~OnLine() { at = was; }
+	};
+	/// The two lines as they were before the gesture that copies steps.
+	Pattern appWas[2];
+	int appWasOf = -1;
+	/// One word of one step, asked by the page: one entry of Undo a gesture.
+	void appStep(const core::EditAsk& e, const Context& c) {
+		const int st = e.b, line = e.element, v = static_cast<int>(std::lround(std::isfinite(e.v) ? e.v : 0.f));
+		if (st < 0 || st >= kSteps || line < 0 || line > 1 || selected < 0 || (line == 1 && (selected >= kUserPatterns || !bank[selected].dual)))
+			return;
+		if (appWasOf != e.gesture) {
+			appWasOf = e.gesture;
+			appWas[0] = bank[selected];
+			appWas[1] = bankB[selected];
+		}
+		keepGesture(e.gesture, "steps");
+		OnLine on(edit, line);
+		Pattern& p = editing();
+		Step& s = p.step[st];
+		const auto insert = [&](int slot, float x, bool off = false) {
+			core::EditAsk q = e;
+			q.op = off ? core::EA_UNLOCK : core::EA_LOCK;
+			q.a = static_cast<int16_t>(core::editInsLock(0, false, slot));
+			q.v = x;
+			insertStepAsk(q);
+		};
+		const auto bend = [&](auto change) {
+			const int l = s.bendLockOf();
+			racine::BendLock b = l >= 0 ? s.bendLock(l) : racine::BendLock();
+			if (l < 0)
+				b.semis = 6.f, b.range = racine::kBendRangeMax;
+			change(b);
+			b.range = std::max(b.range, std::min(racine::kBendRangeMax, static_cast<int>(std::ceil(std::fabs(b.semis)))));
+			if (!s.setBendLock(b))
+				say("LOCKS: eight on this step already");
+		};
+		switch (e.a) {
+			case appcore::kStepClear: s = Step(); break;
+			case appcore::kStepCopy:
+				if (v >= 0 && v < 2 * kSteps)
+					s = appWas[v / kSteps].step[v % kSteps];
+				break;
+			case appcore::kStepEnd:
+				p.length = static_cast<uint8_t>(st + 1);
+				lengthByHand();
+				cursor = std::min(cursor, st);
+				break;
+			case AW_ON:
+				if (v)
+					s.kind = ST_NOTE;
+				else if (s.kind == ST_NOTE)
+					s.kind = ST_REST;
+				break;
+			case AW_TIE:
+				if (v)
+					s.kind = ST_TIE;
+				else if (s.kind == ST_TIE)
+					s.kind = ST_REST;
+				break;
+			case AW_NOTE: {  // semitones over the root, as noteDown()
+				const int size = c.scale->size > 0 ? c.scale->size : 7, deg = theory::pitchToDegree(*c.scale, 0, v), oct = clampi(theory::floorDiv(deg, size), -2, 2);
+				s.degree = pen.degree = static_cast<int8_t>(clampi(deg - oct * size, -14, 21));
+				s.octave = pen.octave = static_cast<int8_t>(oct);
+				s.semi = pen.semi = static_cast<int8_t>(clampi(v - theory::degreeToSemitone(*c.scale, deg), -1, 2));
+				break;
+			}
+			case AW_VEL: s.vel = static_cast<uint8_t>(clampi(v, 1, 127)); break;
+			case AW_PROB: s.prob = static_cast<uint8_t>(clampi(v, 0, 100)); break;
+			case AW_GATE: s.gate = static_cast<uint8_t>(clampi(v, 0, 100)); break;
+			case AW_RATCH: s.ratchet = static_cast<uint8_t>(clampi(v, 1, 4)); break;
+			case AW_ACCENT: s.accent = v != 0; break;
+			case AW_SLIDE: s.slide = v != 0; break;
+			case AW_MICRO: s.micro = static_cast<int8_t>(clampi(v, -12, 12)); break;
+			case AW_COND: s.cond = static_cast<uint8_t>(clampi(v, 0, C_COUNT - 1)); break;
+			case AW_ENV: s.env = static_cast<int8_t>(clampi(v, -kEnvMax, kEnvMax)); break;
+			case AW_GLIDE: s.glide = v != 0; break;
+			case AW_ROLL: s.roll = static_cast<uint8_t>(clampi(v, 0, 7)); break;  // three bits kept: no FLAM
+			case AW_INS:
+				if (v > 0)
+					insert(-3, static_cast<float>(appcore::insertNth(v, 0)));
+				else
+					insert(-2, 0.f, true);
+				break;
+			case AW_FX:
+				if (s.lockOf(kDoseRef) >= 0 && ins.s.fx != core::IFX_NONE)
+					insert(-3, static_cast<float>(appcore::insertNth(core::insertSpec(ins.s.fx).family, v)));
+				break;
+			case AW_MIX:
+				if (s.lockOf(kDoseRef) >= 0)
+					insert(-2, 0.01f * static_cast<float>(v));
+				break;
+			case AW_BEND:
+				if (v <= 0)
+					s.clearBendLock();
+				else
+					bend([&](racine::BendLock& b) { b.shape = clampi(v - 1, 0, racine::BS_COUNT - 1), b.time = b.shape == racine::BS_FIXED ? 0 : b.time > 0 ? b.time : 5; });
+				break;
+			case AW_BENDV:
+				if (s.bendLockOf() >= 0)
+					bend([&](racine::BendLock& b) { b.semis = clampf(static_cast<float>(v - 96) / 8.f, -12.f, 12.f); });
+				break;
+			case AW_BENDT:
+				if (s.bendLockOf() >= 0)
+					bend([&](racine::BendLock& b) { b.time = b.shape == racine::BS_FIXED ? 0 : clampi(v + 1, 1, racine::kBendTimes); });
+				break;
+			default: break;
+		}
+	}
+	void appHead(int what, int arg) {  // -1: the other way
+		if (what == 0 && (arg < 0 || (arg != 0) != seqOn))
+			seqToggle();
+		else if (what == 1)
+			setDual(arg < 0 ? !bank[chainPattern()].dual : arg != 0);
+	}
+	/// At each publication of the panel, while a page is up.
+	void publishSteps(const Context& c) {
+		appcore::StepsBoard& b = editor.steps;
+		if (!b.asked() || !c.scale || c.scale->size <= 0 || selected < 0)
+			return;
+		for (int line = 0; line < 2; line++) {
+			const Pattern& p = line ? bankB[selected] : bank[selected];
+			const Player& pl = line ? playerB : player;
+			for (int i = 0; i < kSteps; i++) {
+				const Step& s = p.step[i];
+				const auto put = [&](int w, int v) { b.put(line, i, w, v); };
+				const int dose = s.lockOf(kDoseRef), be = s.bendLockOf();
+				const bool fx = dose >= 0 && ins.s.fx != core::IFX_NONE;
+				int locks = 0;
+				for (const racine::Lock& l : s.lock)
+					locks += l.param != -1;
+				put(AW_ON, s.kind == ST_NOTE), put(AW_TIE, s.kind == ST_TIE);
+				put(AW_NOTE, theory::degreeToSemitone(*c.scale, s.degree + c.scale->size * s.octave) + s.semi);
+				put(AW_VEL, s.vel), put(AW_PROB, s.prob), put(AW_GATE, s.gate), put(AW_RATCH, s.ratchet), put(AW_ACCENT, s.accent != 0), put(AW_SLIDE, s.slide != 0);
+				put(AW_MICRO, s.micro), put(AW_COND, s.cond), put(AW_ENV, s.env), put(AW_GLIDE, s.glide != 0), put(AW_ROLL, s.roll);
+				put(AW_INS, fx ? core::insertSpec(ins.s.fx).family : 0), put(AW_FX, fx ? appcore::insertPlace(ins.s.fx) : 0);
+				put(AW_MIX, dose >= 0 ? static_cast<int>(std::lround(s.lock[dose].value / 2.55f)) : 50);
+				const racine::BendLock k = be >= 0 ? s.bendLock(be) : racine::BendLock();
+				put(AW_BEND, be >= 0 ? k.shape + 1 : 0), put(AW_BENDV, be >= 0 ? 96 + static_cast<int>(std::lround(k.semis * 8.f)) : 144), put(AW_BENDT, k.time > 0 ? k.time - 1 : 4);
+				put(AW_LOCKS, locks);
+			}
+			b.lineIs(line, clampi(p.length, 1, kSteps), wasRunning && seqOn && player.playing == selected && (!line || p.length) ? pl.stepNow : -1, keysLow() + theory::floorMod(c.root, 12));
+		}
+		const int low = keysLow() + theory::floorMod(c.root, 12), last = low + theory::degreeToSemitone(*c.scale, pen.degree + c.scale->size * pen.octave) + pen.semi;
+		if (last >= 0 && last < 128)
+			b.penIs(&last, 1);
+		b.headIs(0, seqOn), b.headIs(1, bank[chainPattern()].dual != 0);
+		b.shown();
+	}
+#endif
+
 	// --- the editor of the panel (core/Editor.hpp) ------------------------------------------
 	/// Audio thread: what the panel's editor asked, in order, each with its Undo
 	/// (a drag of the mouse = one entry, as a gesture of an encoder).
@@ -8142,20 +8772,35 @@ struct Surface {
 	void editorAsk(const core::EditAsk& e, const Context& c) {
 #ifdef PUSHRACK_APP
 		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
+		if ((e.op == core::EA_LOCK || e.op == core::EA_UNLOCK) && e.b >= kSteps) {  // a step of line B, from the page
+			core::EditAsk q = e;
+			q.b -= kSteps;
+			if (selected < 0 || selected >= kUserPatterns || !bank[selected].dual)
+				return;
+			OnLine on(edit, 1);
+			editorAsk(q, c);
+			return;
+		}
 #endif
 		switch (e.op) {
+#ifdef PUSHRACK_APP
+			case core::EA_STEP: appStep(e, c); break;
+			case core::EA_HEAD: appHead(e.a, e.b); break;
+#endif
 			case core::EA_SET: {
 				int ref = e.a;
 				if (ref >= 0 && ref < kParamCount) {
 					const Spec& sp = spec(ref);
 					keepGesture(e.gesture, sp.name);
+					voiceOpens(ref);
 					float v = clampf(std::isfinite(e.v) ? e.v : sp.def, sp.min, sp.max);
 					const int famSnd = ref == soundId(0, S_FAMILY) ? 0 : ref == soundId(1, S_FAMILY) ? 1 : -1;
-					const int famWas = famSnd >= 0 ? position(knob, ref) : -1;
+					const int stepWas = levelFollowsHand(ref) ? position(knob, ref) : -1;
 					knob[ref] = stepped(ref) ? static_cast<float>(std::lround(v)) : v;
-					if (famSnd >= 0 && position(knob, ref) != famWas) {  // (relecture) as the encoder (nudgeParam)
-						natFamily(famSnd, famWas);
-						famLevelFollow(famSnd, famWas);
+					if (stepWas >= 0 && position(knob, ref) != stepWas) {  // (relecture) as the encoder (nudgeParam)
+						if (famSnd >= 0)
+							natFamily(famSnd, stepWas);
+						handLevelFollow();
 					}
 					if (ref == M_GLUE)
 						son.glueHand = 0.f;  // (2026-11-05) GLUE set: its macro again
@@ -8163,6 +8808,7 @@ struct Surface {
 				else if (ref == kEditExtra + X_LENGTH) {
 					keepGesture(e.gesture, "length");
 					editing().length = static_cast<uint8_t>(clampi(static_cast<int>(std::lround(e.v)), 1, kSteps));
+					lengthByHand();
 				}
 				else if (ref == kEditExtra + X_FOLLOW)
 					follow = e.v >= 0.5f;
@@ -8211,6 +8857,8 @@ struct Surface {
 					const int y = yIndex(ref);
 					keepGesture(e.gesture, kFmxNames[yFmxSlot(y)]);
 					yPlay(son, y, std::isfinite(e.v) ? e.v : kFmxDef[yFmxSlot(y)]);
+					if (yFmxSlot(y) == FX_OWNF && wholeVoice(familyOf(ySound(y))))  // (29/12) as another filter: the level heard stays
+						handLevelFollow();
 				}
 				else if (yIsTable(yIndex(ref))) {  // (fm_wt) NEURO's table
 					keepGesture(e.gesture, "Table Src");
@@ -8249,6 +8897,10 @@ struct Surface {
 			case core::EA_LOCK:
 			case core::EA_UNLOCK: {
 				int st = e.b, id = e.a;
+				if (core::isEditInsLock(id)) {
+					insertStepAsk(e);
+					break;
+				}
 				// (2026-11-13, ultime v2_a) an X setting's cell (SEND A / B, LFO+, SUB+): its lock.
 				if (st >= 0 && st < kSteps && xIndex(id) >= 0) {
 					const int x = xIndex(id);
@@ -8297,6 +8949,7 @@ struct Surface {
 						break;
 					keep("lock off step %d", st + 1);
 					s.lock[l] = Lock(), s.lockCond[l] = 0;  // (lot 1412, condverrou) its condition with it
+					stepCloses(s, id);
 					guide.say("STEP %d: %s unlocked", st + 1, spec(id).name);
 					break;
 				}
@@ -8307,6 +8960,8 @@ struct Surface {
 					v = static_cast<float>(std::lround(v));
 				if (!s.setLock(id, lockNorm(id, v)))  // (v2_a) FAMILY: the byte of before
 					say("LOCKS: eight on this step already");
+				else
+					stepOpens(s, id);
 				break;
 			}
 			case core::EA_INSERT: {
@@ -8378,8 +9033,72 @@ struct Surface {
 			return v;
 		return yFmSlot(y) == FS_FROM ? static_cast<float>(fmFromToCell(core::fmFromSafe(static_cast<int>(std::lround(clampf(v, 0.f, 255.f))), kFmSelf))) : v;
 	}
+#ifdef PUSHRACK_APP
+	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp): the arpeggio, what MUTATE changes.
+	/// Then what the family of A and of B has of its own: ONDE's pages, the Xpander's matrix.
+	enum MoreOwn { MS_ONDE = 100, MS_ONDES = 400, MS_XPM = 1000, MS_XPMS = 200 };
+	static_assert(onde::P_COUNT <= MS_ONDES && racine::xpm::kAts <= MS_XPMS, "the numbers of MoreOwn");
+	uint32_t appMoreKey() const { return static_cast<uint32_t>(familyOf(0) * 64 + familyOf(1)); }
+	void appMoreOwn(appcore::MoreList& o) const {
+		for (int s = 0; s < 2; s++) {
+			o.element = s;
+			const std::string pre = s ? "B" : "A";
+			if (familyOf(s) == F_ONDE)
+				onde::bass::more(o, MS_ONDE + s * MS_ONDES, pre, son.ond[s], kOndeSub, kOndeSubs);
+			else if (familyOf(s) == F_XPANDER)
+				racine::xpm::more(o, MS_XPM + s * MS_XPMS, pre,
+				          [this, s](int f, int it) {
+					          float c[racine::xpm::kCodes];
+					          son.xpmCodes(s, c);
+					          return racine::xpm::getField(c, f, it);
+				          },
+				          [this, s](int f, int it, int v, char* out, int size) {
+					          float c[racine::xpm::kCodes];
+					          son.xpmCodes(s, c);
+					          racine::xpm::setField(c, f, it, v);
+					          racine::xpm::fieldText(c, f, it, out, size);
+				          });
+		}
+		o.element = 0;
+	}
+	void appMoreOwnSet(int k, float v) {
+		const int s = k >= MS_XPM ? (k - MS_XPM) / MS_XPMS : (k - MS_ONDE) / MS_ONDES;
+		if (s < 0 || s > 1 || familyOf(s) != (k >= MS_XPM ? F_XPANDER : F_ONDE))
+			return;
+		keepGesture(20000 + k, k >= MS_XPM ? "MATRIX" : "ONDE");
+		if (k < MS_XPM)
+			onde::bass::ownSet(son.ond[s], (k - MS_ONDE) % MS_ONDES, v);
+		else if ((k - MS_XPM) % MS_XPMS < racine::xpm::kAts) {
+			const racine::xpm::At a = racine::xpm::at((k - MS_XPM) % MS_XPMS);
+			float c[racine::xpm::kCodes];
+			son.xpmCodes(s, c);
+			racine::xpm::setField(c, a.f, a.it, clampi(static_cast<int>(std::lround(v)), 0, racine::xpm::fieldMax(a.f)));
+			son.xpmSet(s, c);
+		}
+	}
+	void appMore(appcore::MoreList& o) const {
+		o.kinds(PA_MUTATE_KIND, MK_COUNT, kMutKindNames);
+		o.arpeggio(0, &arpK, arp::kArpKeyModes);
+		appMoreOwn(o);
+	}
+	void appMoreSet(int k, float v) {
+		if (k >= MS_ONDE)
+			return appMoreOwnSet(k, v);
+		if (k == 0 || (k < 7 && k > 0)) {
+			keepGesture(9900 + k, "arp");
+			if (k == 0)
+				arpSwitch(v > 0.5f);
+			else
+				appcore::arpSet(arpK, k, v, arp::kArpKeyModes, genSeed ^ (arpDice++ * 0x9E37u));
+		}
+	}
+#endif
 	/// A button of the panel's editor (PanelAction): what the Push button does.
 	void panelAction(int a, int arg, const Context& c) {
+#ifdef PUSHRACK_APP
+		if (a >= appcore::kMoreAct)
+			return appMoreSet(a - appcore::kMoreAct, appcore::moreOf(arg));
+#endif
 		switch (a) {
 			case PA_COPY_BA:
 			case PA_COPY_AB: {
@@ -8390,6 +9109,11 @@ struct Surface {
 				guide.say("%c COPIED INTO %c (Undo)", to ? 'A' : 'B', to ? 'B' : 'A');
 				break;
 			}
+			case PA_SWAP_AB:
+				keepPanel("A and B exchanged");
+				swapSounds();
+				guide.say("A AND B EXCHANGED (Undo)");
+				break;
 			case PA_MUTATE: mutateOrWait(MK_ALL, c); break;  // (corr3) on the bar when the line plays, as New
 			case PA_DICE: mutatePress(true); break;
 			case PA_DOUBLE: doublePattern(); break;
@@ -8488,22 +9212,47 @@ struct Surface {
 		editor.showAction(PA_MUTATE_KIND, mutateStyle());
 		for (int i = 0; i < kUserPatterns; i++)  // (patterns32) the 32
 			editor.showChain(i, bank[i].chained() ? bank[i].chainNext : -1);
-		int st = editor.lockWanted();
-		if (st >= 0 && st < kSteps) {
-			const Step& s = editing().step[st];
-			int n = 0;
+		int n = 0;
+		auto show = [&](const Step& s, uint8_t off) {  // `off`: the locks whose condition is not met (lockOff)
 			for (const Lock& l : s.lock) {
+				if ((off >> (&l - s.lock)) & 1u)
+					continue;
 				if (l.param >= 0 && l.param < kParamCount)
 					editor.showLock(n++, l.param, lockValue(l));
 				else if (int x = xOfLock(l.param); x >= 0)  // (2026-11-13, ultime v2_a) SEND A / B, LFO+, SUB+: their cells
 					editor.showLock(n++, xRef(x), xLockValue(x, l));
 				else if (int y = yOfLock(l.param); y >= kYFm)  // (fm_wt)
 					editor.showLock(n++, yRef(y), fmToPanel(y, yLockValue(y, l)));
+				else if (l.param == kDoseRef)  // (28/12) the insert's
+					editor.showLock(n++, core::editInsLock(0, false, -2), l.value / 255.f);
+				else if (int m = insOfLock(l.param); m >= 0) {
+					int place;
+					float v;
+					if (insLockPlace(m, l, place, v))
+						editor.showLock(n++, core::editInsLock(0, false, core::insertSpec(ins.s.fx).main[m]), v);
+				}
 			}
-			editor.showLocksEnd(st, n);
-		}
+		};
+		int st = editor.lockPass(0, -1);
+		if (st >= 0 && st < kSteps)
+			show(editing().step[st], 0);
+#ifdef PUSHRACK_APP
+		else if (st >= kSteps && st < 2 * kSteps && selected >= 0 && selected < kUserPatterns)  // line B's, from the page
+			show(bankB[selected].step[st - kSteps], 0);
+#endif
 		else
-			editor.showLocksEnd(-1, 0);
+			st = -1;
+		editor.showLocksEnd(st, n);
+		// (28/12) The locks heard now: the step that plays, DUO: B's over A's (EditorLink::playedOf takes the first).
+		n = 0;
+		editor.lockPass(1, -1);
+		if (wasRunning && seqOn) {
+			if (duoNow() && lockPatternB >= 0 && lockStepB >= 0)
+				show(bankB[lockPatternB].step[lockStepB], lockOff[1]);
+			if (lockPattern >= 0 && lockStep >= 0)
+				show(player.bank[lockPattern].step[lockStep], lockOff[0]);
+		}
+		editor.showLocksEnd(-1, n);
 	}
 
 	void encoder(int i, int delta, const Context& c) {
@@ -8596,14 +9345,18 @@ struct Surface {
 			tableEncoder(i, delta, c);
 			return;
 		}
+		if (devPage == DP_AMPFILT && i == kVelVolEnc) {  // (lot 24) VEL>VOL: a step held = its lock, LEARN, LIVE
+			yEncoder(yFmx(edit, FX_VVOL), delta, c);
+			return;
+		}
 		if (devPage == DP_XMOD) {  // (lot2012 basses) SOURCE X-MOD: a step held = their locks, LEARN, LIVE
 			if (i < kXmSlots)
 				yEncoder(yFmx(edit, FX_XMODE + i), delta, c);
 			return;
 		}
 		if (devPage == DP_FOLD) {  // (corr rythme, C13) FILTRE 2/2 FOLD: a step held = their locks, LEARN, LIVE
-			if (i < kFoldSlots)
-				yEncoder(yFmx(edit, FX_FOLD + i), delta, c);
+			if (i < kFoldPageSlots)
+				yEncoder(yFmx(edit, foldPageSlot(i)), delta, c);
 			return;
 		}
 		if (ondeShown()) {  // (lot1512 ondebasse) SOURCE 7/7 of ONDE: its pages
@@ -8732,6 +9485,7 @@ struct Surface {
 					if (l >= 0) {
 						keep("lock off step %d", heldStep + 1);
 						s.lock[l] = Lock(), s.lockCond[l] = 0;  // (lot 1412, condverrou) its condition with it
+						stepCloses(s, id);
 						guide.say("STEP %d: %s unlocked", heldStep + 1, spec(id).name);
 					}
 					return;
@@ -9000,14 +9754,17 @@ struct Surface {
 	/// samples on the audio thread (a seqlock: nothing waits, nothing allocated).
 	uint32_t ondeSeen = onde::SendBus::get().now();
 	int ondeCheck = 0;
+	int64_t sendId = -1;  // (1.7) the module's id: a sound sent to this machine alone
 	bool ondeInbox() {
 		float v[onde::P_COUNT];
-		int t = 0;
+		int at = core::kSendOpen;
+		uint32_t ticket = 0;
 		char n[onde::SendBus::kName];
-		if (!onde::SendBus::get().read(ondeSeen, v, t, n, &ondeIn) || (t != onde::SEND_ALL && t != onde::SEND_RACINE))
+		if (!onde::SendBus::get().take(ondeSeen, sendId, onde::SEND_RACINE, v, at, ticket, n, &ondeIn))
 			return false;
-		ondeReceive(v, n);  // keep(): the Undo holds the tables of before
+		const int snd = ondeReceive(v, n, at);  // keep(): the Undo holds the tables of before
 		ondeSentTo(ondeIn);
+		core::SendTickets::get().landed(ticket, snd);
 		return true;
 	}
 	// (lot2012 atelier4) The files of USER 1-8 and the drawing of DRAWN the sound of
@@ -9030,8 +9787,11 @@ struct Surface {
 	/// ATELIER are lost; its levels of the mix go on the NATIVE settings; TONE 1 /
 	/// TONE 2 at their middle (nothing added). The unison stays under QUALITY's
 	/// most; the GEN tables play as ANALOG; no effects, no options of ATELIER.
-	void ondeReceive(const float* v, const char* name) {
+	/// (1.7) `at` 0 / 1: into A / B, whatever they play. The sound it went to.
+	int ondeReceive(const float* v, const char* name, int at = core::kSendOpen) {
 		int snd = familyOf(edit) == F_ONDE ? edit : (familyOf(1 - edit) == F_ONDE ? 1 - edit : edit);
+		if (at == 0 || at == 1)
+			snd = at;
 		keep("ONDE from ATELIER");
 		if (familyOf(snd) != F_ONDE)
 			knob[soundId(snd, S_FAMILY)] = static_cast<float>(F_ONDE);
@@ -9042,7 +9802,13 @@ struct Surface {
 			son.nat[snd][k] = natOffset(F_ONDE, k, v[onde::bass::kLevelParam[k]]);
 		knob[soundId(snd, S_TONE1)] = 0.5f;
 		knob[soundId(snd, S_TONE2)] = 0.5f;
-		guide.say("ONDE: %.15s from ATELIER%s", name, snd != edit ? (snd ? " (B)" : " (A)") : "");
+		genLineMatch();  // (1.6) at the level of a line of GEN: it kept the gain of the sound it replaces
+		const bool unheard = snd ? knob[M_MORPH] < 0.02f : knob[M_MORPH] > 0.98f;
+		if (at == snd)
+			guide.say("SOUND %c: %.15s from ATELIER%s", snd ? 'B' : 'A', name, unheard ? (snd ? ", MORPH is on A" : ", MORPH is on B") : "");
+		else
+			guide.say("ONDE: %.15s from ATELIER%s", name, snd != edit ? (snd ? " (B)" : " (A)") : "");
+		return snd;
 	}
 	/// (lot1512 ondebasse) MOD held + an encoder of ONDE's pages: the link from the
 	/// gesture's source (the machine's LFO; a pad of the top row: its source) to
@@ -9719,7 +10485,8 @@ struct Surface {
 				int len = clampi(length() + (up ? n : -n), 1, kSteps);
 				keepGesture(300, "length");
 				editing().length = static_cast<uint8_t>(len);
-				guide.say("LENGTH: %d", len);
+				lengthByHand();
+				guide.say("LENGTH: %d = %s", len, core::barsWord(len, rateClock.rate).t);
 				break;
 			}
 			case CE_REST:
@@ -10835,6 +11602,9 @@ struct Surface {
 					o.subMix = eo.subMix;
 				}
 				// The output guard: nothing under 10 V, the peaks held there.
+				reach.setRate(sr);
+				if (reach.on && reach.feed(0.5f * (o.left + o.right)))  // (lot 24)
+					reachStep();
 				genMatch.setRate(sr);
 				genMatch.feed(o.left, o.right, knob, son.trimDb, son.layer >= static_cast<float>(LY_STAGES));  // (fix2)
 				guard.limit = racine::OutGuard::kSafeThreshold;  // (fix2) under 0 dBTP
@@ -10845,6 +11615,9 @@ struct Surface {
 				ins.post(o.left, o.right);
 				// (2026-11-17, crash test) RAW too: the peak guard (nothing under
 				// 10 V changes; RAW was up to +9.6 dBTP with everything at the top).
+				reach.setRate(sr);
+				if (reach.on && reach.feed(0.5f * (o.left + o.right)))  // (lot 24)
+					reachStep();
 				genMatch.setRate(sr);
 				genMatch.feed(o.left, o.right, knob, son.trimDb, son.layer >= static_cast<float>(LY_STAGES));  // (fix2)
 				guard.limit = racine::OutGuard::kThreshold;
@@ -10919,7 +11692,7 @@ struct Surface {
 		shown.edit.store(edit, std::memory_order_relaxed);
 		shown.famA.store(position(knob, S_FAMILY), std::memory_order_relaxed);
 		shown.famB.store(position(knob, kSoundParams + S_FAMILY), std::memory_order_relaxed);
-		shown.lfoFast.store((son.lfoFast(0) ? 1 : 0) | (son.lfoFast(1) ? 2 : 0), std::memory_order_relaxed);  // (lot 0812F)
+		shown.lfoFast.store(shownBits(), std::memory_order_relaxed);  // (lot 0812F)
 		shown.filterA.store(position(knob, S_FILTER), std::memory_order_relaxed);
 		shown.filterB.store(position(knob, kSoundParams + S_FILTER), std::memory_order_relaxed);
 		shown.morph.store(engine.morph, std::memory_order_relaxed);
@@ -10949,6 +11722,7 @@ struct Surface {
 		for (int i = 0; i < kSteps; i++) {
 			const Step& s = p.step[i];
 			shown.stepEnv[i].store(s.env, std::memory_order_relaxed);
+			shown.stepTime[i].store(s.gate | ((s.micro + 12) << 8), std::memory_order_relaxed);
 			uint32_t v = s.kind | (s.accent ? 4u : 0u) | (s.slide ? 8u : 0u) | (s.hasLocks() ? 16u : 0u)
 			           | ((s.prob < 100 || s.cond != C_ALWAYS) ? 32u : 0u) | (static_cast<uint32_t>(s.degree + 64) << 8);
 			shown.steps[i].store(v, std::memory_order_relaxed);
@@ -10959,6 +11733,9 @@ struct Surface {
 			                            | (static_cast<uint32_t>(clampi(s.octave + 2, 0, 4)) << 23),
 			                        std::memory_order_relaxed);
 		}
+#ifdef PUSHRACK_APP
+		publishSteps(c);
+#endif
 	}
 
 	// --- Push view ------------------------------------------------------------------------
@@ -11208,8 +11985,8 @@ struct Surface {
 	void renderSound(core::Canvas& cv, const Context& c) const {
 		using push::PushColor;
 		PushColor hue = hueOf(edit), other = hueOf(1 - edit);
-		int fam = familyOf(edit), famOther = familyOf(1 - edit);
-		bool whole = wholeVoice(fam);
+		int famOther = familyOf(1 - edit);
+		bool whole = ownFilter(edit);
 		int m = clampi(static_cast<int>(std::lround(engine.morph * 7.f)), 0, 7);
 		// Shift held: the second page of the families and of the filters.
 		int famFirst = c.shift ? kFamiliesPerPage : 0;
@@ -11227,7 +12004,7 @@ struct Surface {
 			if (ft >= FT_COUNT)
 				pc = PushColor::Off;
 			else if (ft >= 0)
-				pc = whole ? PushColor::Off : ftNow == ft ? push::light(hue) : PushColor::DarkGrey;
+				pc = !whole && ftNow == ft ? push::light(hue) : PushColor::DarkGrey;
 			else if (col == SP_FAMINIT)
 				pc = PushColor::Grey;
 			else if (col == SP_PHASE)
@@ -11471,6 +12248,13 @@ struct Surface {
 				cv.setColumn(2, e, val);
 				continue;
 			}
+			if (devPage == DP_AMPFILT && e == kVelVolEnc) {  // (lot 24) VEL>VOL
+				char nm[16] = "", val[16] = "";
+				yShown(yFmx(edit, FX_VVOL), held, nm, sizeof(nm), val, sizeof(val));
+				cv.setColumn(1, e, nm);
+				cv.setColumn(2, e, val);
+				continue;
+			}
 			if (devPage == DP_XMOD) {  // (lot2012 basses) X-MOD
 				char nm[16] = "", val[16] = "";
 				if (e < kXmSlots)
@@ -11485,8 +12269,8 @@ struct Surface {
 			}
 			if (devPage == DP_FOLD) {  // (corr rythme, C13) FOLD
 				char nm[16] = "", val[16] = "";
-				if (e < kFoldSlots)
-					yShown(yFmx(edit, FX_FOLD + e), held, nm, sizeof(nm), val, sizeof(val));
+				if (e < kFoldPageSlots)
+					yShown(yFmx(edit, foldPageSlot(e)), held, nm, sizeof(nm), val, sizeof(val));
 				cv.setColumn(1, e, nm);
 				cv.setColumn(2, e, val);
 				continue;
@@ -11825,13 +12609,13 @@ struct Surface {
 			return;
 		}
 		// (lot 0812D modfm) LFO+ FAST: the Rate of that sound as it plays.
-		valueTextIn(knob, id, v, out, size, (son.lfoFast(0) ? 1 : 0) | (son.lfoFast(1) ? 2 : 0));
+		valueTextIn(knob, id, v, out, size, shownBits());
 	}
 	/// (lot 0812D modfm) F.FM is heard on sound `snd`: ACID, or a family through the 303 or the LADDER.
 	bool ffmHeard(int snd) const {
 		const int f = familyOf(snd);
 		const int ft = clampi(static_cast<int>(std::lround(knob[soundId(snd, S_FILTER)])), 0, FT_COUNT - 1);
-		return f == F_ACID || f == F_DEVIL || f == F_BOARD || (!wholeVoice(f) && (ft == FT_DIODE || ft == FT_LADDER));
+		return (ownFilter(snd) && (f == F_ACID || f == F_DEVIL || f == F_BOARD)) || (!ownFilter(snd) && (ft == FT_DIODE || ft == FT_LADDER));
 	}
 	/// The same from any set of the 94 controls `k` (the panel's editor: what
 	/// the surface published).
@@ -11849,7 +12633,7 @@ struct Surface {
 			return;
 		}
 		int fam = snd >= 0 ? position(k, soundId(snd, S_FAMILY)) : -1;
-		if (local == S_FILTER && fam >= 0 && wholeVoice(fam))
+		if (local == S_FILTER && fam >= 0 && wholeVoice(fam) && !((fast >> (snd + 2)) & 1))  // (29/12) bits 2, 3 of `fast`: A, B through the list
 			std::snprintf(out, size, "own");  // (reana2) ACID, MOOG, DUB, SH-101: their own filter (the pads say it)
 		else if (local == S_GLIDE)
 			std::snprintf(out, size, v < 0.005f ? "%.0f ms" : (glideSeconds(v) < 1.f ? "%.0f ms" : "%.2f s"),

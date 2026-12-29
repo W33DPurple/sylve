@@ -141,6 +141,7 @@
 #include "../machines/insert/x2512b/X2512b.hpp"  // (lot 2512b) NONLIN, ROOM 250, GRISTLE, RES EQ, CODEC, PLL
 #include "../machines/insert/x2512c/X2512c.hpp"  // (lot 2512c) CHAINSAW .. FORMANT
 #include "../machines/insert/x2612/X2612.hpp"  // (lot 6, effets) FLIPDYN .. BITSEQ
+#include "../machines/insert/x2812/X2812.hpp"  // (lot 2812, effets) ORBIT3D, CLEANUP
 #include "../machines/insert/x0812h/Guitar.hpp"  // (2026-12-09, lot 0812H entree) GTR AMP, GTR CAB, GTR GATE
 
 #include <atomic>
@@ -208,6 +209,8 @@ enum InsertFx : uint8_t {
 	IFX_CHAINSAW, IFX_UNSTABLE, IFX_VARICLK, IFX_HOSE, IFX_HAMMER, IFX_SUBWOOF, IFX_DISPERSE, IFX_SPECDLY, IFX_FLYBY, IFX_TIMEBEND, IFX_FORMANT,
 	// (lot 6, effets, machines/insert/x2612/)
 	IFX_FLIPDYN, IFX_LASTBAR, IFX_TENSION, IFX_REEL, IFX_SWEEPSYN, IFX_TRIECHO, IFX_DIVE, IFX_BITSEQ,
+	// (lot 2812, effets, machines/insert/x2812/)
+	IFX_ORBIT, IFX_CLEANUP,
 	IFX_COUNT
 };
 static_assert(IFX_PULTEC - IFX_SMILE == insv2::kV2Fx, "the v2 inserts: one entry each");
@@ -221,7 +224,8 @@ static_assert(IFX_STRETCH - IFX_XONE == ins25::kX25Fx, "(lot 2412) the six of x2
 static_assert(IFX_NONLIN - IFX_STRETCH == ins26::kX26Fx, "(lot 2512) the six of x2512: one entry each");
 static_assert(IFX_CHAINSAW - IFX_NONLIN == ins27::kX27Fx, "(lot 2512b) the six of x2512b: one entry each");
 static_assert(IFX_FLIPDYN - IFX_CHAINSAW == ins28::kX28Fx, "(lot 2512c) the eleven of x2512c: one entry each");
-static_assert(IFX_COUNT - IFX_FLIPDYN == ins29::kX29Fx, "(lot 6, effets) the eight of x2612: one entry each");
+static_assert(IFX_ORBIT - IFX_FLIPDYN == ins29::kX29Fx, "(lot 6, effets) the eight of x2612: one entry each");
+static_assert(IFX_COUNT - IFX_ORBIT == ins30::kX30Fx, "(lot 2812, effets) the two of x2812: one entry each");
 enum InsertFamily : uint8_t { IFAM_NONE, IFAM_MODFX, IFAM_CLASSIC, IFAM_DRIVE, IFAM_ECHO, IFAM_FILTER, IFAM_RHYTHM, IFAM_LOFI, IFAM_SPACE, IFAM_DYN, IFAM_DOWNTEMPO,
                               IFAM_VOICE, IFAM_ROTARY, IFAM_DESIGN, IFAM_MOTION, IFAM_PITCH, IFAM_MIXTOOLS, IFAM_TAPEAMP, IFAM_DELAYS,
                               IFAM_FUZZGATE, IFAM_GLITCH, IFAM_CLIP, IFAM_REVERB, IFAM_SCREAM, IFAM_GUITAR, IFAM_COUNT };
@@ -617,6 +621,7 @@ constexpr InsertSpec kInsertSpecs[IFX_COUNT] = {
 	X2512B_INSERT_SPECS,
 	X2512C_INSERT_SPECS,
 	X2612_INSERT_SPECS,
+	X2812_INSERT_SPECS,
 };
 /// (2026-11-17, Dekel) A big engine made on the UI thread the first time it is
 /// wanted, handed to the audio thread through `ready`, kept until the insert
@@ -693,7 +698,7 @@ constexpr const char* kInsertShelfNames[ISH_COUNT] = {"None", "Modulation", "Del
 constexpr uint8_t insertShelfOf(int f) {
 	switch (f) {
 		case IFX_NONE: return ISH_NONE;
-		case IFX_VIBE: case IFX_DIM: case IFX_P90: case IFX_JUNO: case IFX_ENSEMBLE: case IFX_LESLIE: case IFX_TREMOLO: case IFX_FLANGER: case IFX_PHASER: case IFX_ADT: case IFX_GRISTLE: case IFX_FLYBY:
+		case IFX_VIBE: case IFX_DIM: case IFX_P90: case IFX_JUNO: case IFX_ENSEMBLE: case IFX_LESLIE: case IFX_TREMOLO: case IFX_FLANGER: case IFX_PHASER: case IFX_ADT: case IFX_GRISTLE: case IFX_FLYBY: case IFX_ORBIT:
 			return ISH_MOD;
 		case IFX_MEMORY: case IFX_DM2: case IFX_RE201: case IFX_SYNCDLY: case IFX_GRAINDLY: case IFX_ECHOREC: case IFX_EP3: case IFX_DUB: case IFX_REVDLY: case IFX_ECHOPHN: case IFX_MEMDRIFT: case IFX_TARECHO: case IFX_VARICLK: case IFX_HOSE: case IFX_SPECDLY: case IFX_LASTBAR: case IFX_TRIECHO:
 			return ISH_DELAY;
@@ -711,7 +716,7 @@ constexpr uint8_t insertShelfOf(int f) {
 			return ISH_LOFI;
 		case IFX_COMP: case IFX_LIMIT: case IFX_TRANSIENT: case IFX_MULTIBAND: case IFX_HARDGATE: case IFX_LA2A: case IFX_N2254: case IFX_1176: case IFX_670: case IFX_SPLIT: case IFX_DEESS: case IFX_HAMMER: case IFX_FLIPDYN:
 			return ISH_DYN;
-		case IFX_EQ: case IFX_API550: case IFX_PULTEC: case IFX_DYNEQ: case IFX_WIDTH: case IFX_EXCITER: case IFX_RESEQ: case IFX_SUBWOOF:
+		case IFX_EQ: case IFX_API550: case IFX_PULTEC: case IFX_DYNEQ: case IFX_WIDTH: case IFX_EXCITER: case IFX_RESEQ: case IFX_SUBWOOF: case IFX_CLEANUP:
 			return ISH_TONE;
 		case IFX_GROWL: case IFX_VOCODER: case IFX_SPECTRAL: case IFX_KEYRES: case IFX_GRAINS: case IFX_PITCH: case IFX_LARSEN: case IFX_PANHARM: case IFX_MIST: case IFX_STRETCH: case IFX_DUOSHIFT: case IFX_FORMANT: case IFX_TENSION: case IFX_DIVE:
 			return ISH_DESIGN;
@@ -792,6 +797,12 @@ struct InsertState {
 	// defaults (the circuit alone, at full level: the sound of before).
 	static constexpr int kLayerVals = 10;
 	float lay[kLayerVals];
+	// (29/12) The place of a FORET track's DRIVE and its FOLD (machines/foret/Dirt.hpp),
+	// kept here for the reason of `drive`; the other machines leave them at rest.
+	// Written "dirt<n>=..." only when one differs: a patch of before reads the
+	// defaults (the drive before the filter, no fold: the sound of before).
+	static constexpr int kDirtVals = 7;
+	float dirt[kDirtVals];
 	// (corr console, A6) BAND of slot B (core/InsertBand.hpp): B treats only the
 	// highs, the lows or a middle band. Floats (no padding: operator== compares
 	// bytes). Written "band=HI bandHz=2000.0 bandOct=2.0" only when not ALL: a
@@ -827,6 +838,7 @@ struct InsertState {
 		static const float d[kLayerVals] = {0.f, 1.f, 0.5f, 1.f, 0.f, 0.f, 0.5f, 0.5f, 0.5f, 1.f};
 		return i >= 0 && i < kLayerVals ? d[i] : 0.f;
 	}
+	static float dirtDefault(int i) { return i == 5 ? 1.f : 0.f; }  // the fold after the filter
 	bool layersAtRest() const {
 		for (int i = 0; i < kLayerVals; i++)
 			if (std::fabs(lay[i] - layerDefault(i)) > 1e-6f)
@@ -850,6 +862,8 @@ struct InsertState {
 				p[f][k] = k < kInsertSpecs[f].count ? kInsertSpecs[f].p[k].def : 0.f;
 		for (int i = 0; i < kLayerVals; i++)  // (v3 couches)
 			lay[i] = layerDefault(i);
+		for (int i = 0; i < kDirtVals; i++)  // (29/12)
+			dirt[i] = dirtDefault(i);
 		band = 0.f;  // (corr console, A6)
 		bandHz = 1000.f;
 		bandOct = 2.f;
@@ -906,6 +920,9 @@ struct InsertState {
 		for (int i = 0; i < kLayerVals; i++)  // (v3 couches) the layers of a FORET track, those moved
 			if (std::fabs(lay[i] - layerDefault(i)) > 1e-6f)
 				put(" lay%d=%.5f", i, lay[i]);
+		for (int i = 0; i < kDirtVals; i++)  // (29/12) the fold of a FORET track, what moved
+			if (std::fabs(dirt[i] - dirtDefault(i)) > 1e-6f)
+				put(" dirt%d=%.5f", i, dirt[i]);
 		if (slideOff())  // (corr2 console, A12) only when set (a patch of before: the glide)
 			put(" slide=OFF");
 		if (spare[2])
@@ -986,6 +1003,10 @@ struct InsertState {
 				float f = static_cast<float>(std::atof(v));
 				lay[tok[3] - '0'] = std::isfinite(f) ? (f < 0.f ? 0.f : (f > 64.f ? 64.f : f)) : layerDefault(tok[3] - '0');
 			}
+			else if (!std::strncmp(tok, "dirt", 4) && tok[4] >= '0' && tok[4] < '0' + kDirtVals && !tok[5]) {  // (29/12)
+				float f = static_cast<float>(std::atof(v));
+				dirt[tok[4] - '0'] = std::isfinite(f) ? (f < -1.f ? -1.f : (f > 16.f ? 16.f : f)) : dirtDefault(tok[4] - '0');
+			}
 			else if (char* dot = std::strchr(tok, '.')) {
 				*dot = 0;
 				int f = insertFind(tok);
@@ -1043,6 +1064,8 @@ inline void insertValueText(int f, int k, float v, char* out, size_t size) {
 		return;  // (lot 2512b) a time, Hz, dB
 	else if (f >= IFX_FLIPDYN && f < IFX_FLIPDYN + ins29::kX29Fx && ins29::valueText(f - IFX_FLIPDYN, k, v, out, size))
 		return;  // (lot 6, effets)
+	else if (f >= IFX_ORBIT && f < IFX_ORBIT + ins30::kX30Fx && ins30::valueText(f - IFX_ORBIT, k, v, out, size))
+		return;  // (lot 2812) degrees, metres, dB
 	else if (q.labels == kInsertBipolar)
 		std::snprintf(out, size, "%+d%%", static_cast<int>(std::lround((2.f * v - 1.f) * 100.f)));
 	else
@@ -1312,16 +1335,20 @@ inline bool insertSet(InsertState& s, int slot, float v) {
 
 /// An InsertState as the panel reads it (atomics, published by the audio
 /// thread): the effect, its position, MIX and the settings of the effect.
+#define INSERT_SHOWN_BOTH  // (app) facades/Editor.hpp: the page of the window shows the settings of both slots
 struct InsertShown {
 	std::atomic<int> fx{IFX_NONE}, pos{INS_PRE};
 	std::atomic<float> mix{1.f};
 	std::atomic<float> p[kInsertParams];  // (v2) the settings of the slot shown
+	std::atomic<float> other[kInsertParams];  // those of the other one
 	std::atomic<int> fx2{IFX_NONE}, edit{0};  // (v2) SLOT B
 	std::atomic<float> mix2{1.f};
 	std::atomic<float> band{0.f}, bandHz{1000.f}, bandOct{2.f};  // slot B's BAND
 	std::atomic<int> cut{0};                                     // SLIDE OFF
 	InsertShown() {
 		for (auto& x : p)
+			x.store(0.f, std::memory_order_relaxed);
+		for (auto& x : other)
 			x.store(0.f, std::memory_order_relaxed);
 	}
 	void publish(const InsertState& s) {
@@ -1338,6 +1365,9 @@ struct InsertShown {
 		int e = s.editFx() < IFX_COUNT ? s.editFx() : IFX_NONE;
 		for (int k = 0; k < kInsertParams; k++)
 			p[k].store(s.p[e][k], std::memory_order_relaxed);
+		const int o = s.edit ? s.fx : s.fx2;
+		for (int k = 0; k < kInsertParams; k++)
+			other[k].store(s.p[o < IFX_COUNT ? o : 0][k], std::memory_order_relaxed);
 	}
 	/// UI thread: a state to draw from (the settings of the other effects at
 	/// their defaults).
@@ -1406,6 +1436,8 @@ inline float insertAllow(int f) {
 				return ins28::allow(f - IFX_CHAINSAW);
 			if (f >= IFX_FLIPDYN && f < IFX_FLIPDYN + ins29::kX29Fx)  // (lot 6, effets)
 				return ins29::allow(f - IFX_FLIPDYN);
+			if (f >= IFX_ORBIT && f < IFX_ORBIT + ins30::kX30Fx)  // (lot 2812)
+				return ins30::allow(f - IFX_ORBIT);
 			return 2.f;  // +6 dB (an effect added later too)
 	}
 }
@@ -1464,6 +1496,8 @@ inline float insertIdleSeconds(int f) {
 				return ins28::idleSeconds(f - IFX_CHAINSAW);
 			if (f >= IFX_FLIPDYN && f < IFX_FLIPDYN + ins29::kX29Fx)  // (lot 6, effets)
 				return ins29::idleSeconds(f - IFX_FLIPDYN);
+			if (f >= IFX_ORBIT && f < IFX_ORBIT + ins30::kX30Fx)  // (lot 2812)
+				return ins30::idleSeconds(f - IFX_ORBIT);
 			return 0.05f;
 	}
 }
@@ -1609,6 +1643,8 @@ struct Insert {
 	static int x28Place(int f) { return f >= IFX_CHAINSAW && f < IFX_CHAINSAW + ins28::kX28Fx ? f - IFX_CHAINSAW : -1; }
 	ins29::InsertFx x29;  // (lot 6, effets) FLIPDYN .. BITSEQ, the same way
 	static int x29Place(int f) { return f >= IFX_FLIPDYN && f < IFX_FLIPDYN + ins29::kX29Fx ? f - IFX_FLIPDYN : -1; }
+	ins30::InsertFx x30;  // (lot 2812) ORBIT3D, CLEANUP, the same way
+	static int x30Place(int f) { return f >= IFX_ORBIT && f < IFX_ORBIT + ins30::kX30Fx ? f - IFX_ORBIT : -1; }
 	// (2026-11-23, lot v2 moteurs) SLOT B: a second insert of its own (every
 	// engine again), made on the UI thread the first time B is chosen (about
 	// 100 kB and what its effect needs), kept until the insert goes. It plays
@@ -1746,6 +1782,7 @@ struct Insert {
 		x27.serviceUi(x27Place(s.fx), x27Place(a), srShared.load(std::memory_order_relaxed));
 		x28.serviceUi(x28Place(s.fx), x28Place(a), srShared.load(std::memory_order_relaxed));
 		x29.serviceUi(x29Place(s.fx), x29Place(a), srShared.load(std::memory_order_relaxed));
+		x30.serviceUi(x30Place(s.fx), x30Place(a), srShared.load(std::memory_order_relaxed));
 		// (v2) SLOT B: its insert, then what its effect needs (its own serviceUi).
 		if (!chainReady.load(std::memory_order_acquire) && (s.fx2 != IFX_NONE || chainWanted.load(std::memory_order_relaxed))) {
 			Insert* c = new Insert;
@@ -1804,6 +1841,8 @@ struct Insert {
 			return x28.ready(x28Place(f));
 		if (x29Place(f) >= 0)
 			return x29.ready(x29Place(f));
+		if (x30Place(f) >= 0)
+			return x30.ready(x30Place(f));
 		if (insertNeedsBig(f)) {
 			if (!big)
 				big = bigReady.load(std::memory_order_acquire);
@@ -1866,6 +1905,7 @@ struct Insert {
 		x27.setSampleRate(sr);
 		x28.setSampleRate(sr);
 		x29.setSampleRate(sr);
+		x30.setSampleRate(sr);
 		if (Insert* c = chainReady.load(std::memory_order_acquire))
 			c->setSampleRate(sr);  // (v2) SLOT B (not on the audio thread: where the machine sets its rate)
 		fadeStep = 1.f / (0.005f * sr);
@@ -1947,6 +1987,10 @@ struct Insert {
 		if (x29Place(f) >= 0) {  // (lot 6, effets) FLIPDYN: it looks 2 ms ahead
 			x29.reset(x29Place(f));
 			dryLag = std::min(x29.latency(x29Place(f)), kDryMax - 1);
+		}
+		if (x30Place(f) >= 0) {  // (lot 2812) CLEANUP: a frame late
+			x30.reset(x30Place(f));
+			dryLag = std::min(x30.latency(x30Place(f)), kDryMax - 1);
 		}
 		if (x25Place(f) >= 0) {  // (lot 2412) GENLOSS: its head's delay
 			x25.reset(x25Place(f));
@@ -3168,6 +3212,12 @@ struct Insert {
 					c.mood = t.mood.load(std::memory_order_relaxed);
 					c.running = t.running.load(std::memory_order_relaxed);
 					x29.process(x29Place(f), l, r, q, mono, c);
+				}
+				else if (x30Place(f) >= 0) {  // (lot 2812) Core's clock
+					sons4::Ctx c;
+					c.beats = h.clock.beats;
+					c.bpm = h.clock.bpm;
+					x30.process(x30Place(f), l, r, q, mono, c);
 				}
 				else if (x25Place(f) >= 0) {  // (lot 2412) Core's clock and key
 					sons4::Ctx c;

@@ -24,9 +24,11 @@
 #include "../core/Instrument.hpp"
 #include "../core/SavedAudio.hpp"
 #include "../core/InstrumentPanel.hpp"
+#include "../facades/ParamSheet.hpp"  // (app) its page
 #include "../core/cernes/GuestGeom.hpp"  // (CERNES) its width, its identity
 #include "HomeGrammar.hpp"
 #include "GuestSide.hpp"  // (réanalyse 4) guest of the machine next door
+#include "../facades/FindSound.hpp"
 #include "../core/VoiceBus.hpp"
 #include "../core/RackMod.hpp"
 #include "SampleIO.hpp"
@@ -55,6 +57,10 @@ constexpr int kGrainsPerVoice = 6;
 constexpr int kGrainSizes = 8;
 constexpr float kGrainMs[kGrainSizes] = {0.f, 500.f, 250.f, 120.f, 60.f, 30.f, 15.f, 8.f};
 constexpr const char* kGrainNames[kGrainSizes] = {"whole", "500ms", "250ms", "120ms", "60ms", "30ms", "15ms", "8ms"};
+#ifdef PUSHRACK_APP
+constexpr const char* kOctaveNames[5] = {"-2", "-1", "0", "+1", "+2"};
+constexpr const char* kStutterNames[6] = {"1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T"};  // scenes 3 to 8, core::kRepeatRateTicks
+#endif
 constexpr int kCombSize = 4096;
 constexpr int kPitchPads = 16;
 
@@ -95,7 +101,11 @@ struct Voice {
 
 }  // namespace
 
-struct Grain : Instrument {
+struct Grain : Instrument
+#ifdef PUSHRACK_APP
+	, appcore::Small
+#endif
+{
 	enum ParamId {
 		START_PARAM, LENGTH_PARAM, PITCH_PARAM, GRAIN_PARAM, DENSITY_PARAM, SPRAY_PARAM, TONE_PARAM, SPACE_PARAM,
 		ENUMS(DEFORM_PARAM, DeformCount),
@@ -172,6 +182,9 @@ struct Grain : Instrument {
 		for (auto& p : pending_)
 			delete p.exchange(nullptr);
 		delete trash_.exchange(nullptr);
+#ifdef PUSHRACK_APP
+		delete pasteRoom_.exchange(nullptr);
+#endif
 	}
 
 	/// All slot buffers are allocated up front (here and on sample-rate
@@ -254,11 +267,20 @@ struct Grain : Instrument {
 			v.active = false;
 	}
 
+	void onHush() override {  // (lot36)
+		latch_ = false;
+		allOff();
+	}
+
 	void toggleRecord() {
 		if (recording_ >= 0) {
 			int rec = recording_;
 			recording_ = -1;
+#ifdef PUSHRACK_APP
+			cutAsked_ |= 1u << rec;
+#else
 			slots_[rec].analyse();
+#endif
 			return;
 		}
 		Sample& s = slots_[selected_];
@@ -273,6 +295,406 @@ struct Grain : Instrument {
 		recording_ = selected_;
 	}
 	float sampleRate_ = 48000.f;
+
+#ifdef PUSHRACK_APP
+	// (app) What its page sets and shows (core/AppSmall.hpp). Its sounds are read from the window's thread, as its menu does.
+	enum Own { OW_ENERGY, OW_LATCH, OW_QUANT, OW_OCTAVE, OW_STUTTER, OW_AUTO, OW_HEAR, OW_HOST, OW_SEEN };
+	enum PageAsk { PG_REC, PG_SLOT, PG_SLICE, PG_PLAY, PG_PITCH, PG_PASTE, PG_CLEAR };  // `b` of PG_PASTE: from * 8 + to
+	static constexpr int kPagePlay = 99;  // the voice of its PLAY; a slice clicked has the voice of its pad
+	static constexpr int kWave = 420;     // the points of a sound drawn
+	// Its sounds are read here a few frames a sample, so that nothing holds the music: where a sound is cut
+	// (Sample::analyse(), the same cuts), and what its page draws of it.
+	static constexpr int kReadFrames = 64, kHops = 2048;
+	struct Reader {
+		int slot = -1, frames = 0, at = 0;
+		const float* from = nullptr;  // its buffer: another one there, and it stops
+		uint32_t is = 0;              // soundSaid as it began
+		bool cut = false, second = false;  // its cuts are asked; the second time along: how loud each one is
+		int hop = 0, hops = 0, left = 0, bin = 0, slice = 0;
+		int64_t binEnd = 0;
+		double acc = 0.0, sum[kSlices] = {};
+		int start[kSlices] = {};
+		float peak[kWave] = {}, env[kHops] = {}, onset[kHops] = {};
+	} reader_;
+	uint32_t cutAsked_ = 0, waveAsked_ = 0;  // a bit a slot
+	uint32_t waveOf_[kSlots] = {};           // soundSaid of the drawing it has
+	std::atomic<uint16_t> wave_[kSlots][kWave] = {};
+	std::atomic<uint32_t> waveSaid_[kSlots] = {};
+	std::atomic<Sample*> pasteRoom_{nullptr};  // UI thread -> engine: the buffer a copy lands in
+	void readSounds() {
+		Reader& r = reader_;
+		if (r.slot < 0) {
+			const uint32_t asked = cutAsked_ | waveAsked_;
+			if (!asked)
+				return;
+			int i = 0;
+			while (i < kSlots - 1 && !((asked >> i) & 1))
+				i++;
+			const uint32_t bit = 1u << i;
+			Sample& s = slots_[i];
+			r.cut = (cutAsked_ & bit) != 0;
+			cutAsked_ &= ~bit, waveAsked_ &= ~bit;
+			r.is = soundSaid[i].load(std::memory_order_relaxed);
+			if (s.empty()) {
+				waveOf_[i] = r.is;
+				if (r.cut)
+					s.analyse();  // nothing there: no cut
+				return;
+			}
+			r.slot = i, r.frames = std::min(s.frames, s.capacityFrames()), r.from = s.data.data();
+			r.at = 0, r.second = false, r.bin = 0, r.binEnd = r.frames / kWave, r.peak[0] = 0.f;
+			r.hop = std::max(32, static_cast<int>(s.rate * 0.005f));
+			r.hops = r.cut && s.autoSlice ? std::min(kHops, r.frames / r.hop) : 0;
+			r.left = r.hop, r.acc = 0.0;
+			return;
+		}
+		Sample& s = slots_[r.slot];
+		if (s.data.data() != r.from || s.frames < r.frames) {  // another sound took its place
+			(r.cut ? cutAsked_ : waveAsked_) |= 1u << r.slot;
+			r.slot = -1;
+			return;
+		}
+		const float* d = r.from;
+		const int end = std::min(r.frames, r.at + kReadFrames);
+		if (!r.second) {
+			for (; r.at < end; r.at++) {
+				const float a = d[r.at * 2], b = d[r.at * 2 + 1], p = std::max(std::fabs(a), std::fabs(b));
+				while (r.at >= r.binEnd && r.bin < kWave - 1)
+					r.peak[++r.bin] = p, r.binEnd = static_cast<int64_t>(r.frames) * (r.bin + 1) / kWave;
+				r.peak[r.bin] = std::max(r.peak[r.bin], p);
+				r.acc += a * a + b * b;
+				if (--r.left <= 0) {
+					const int h = (r.at + 1) / r.hop - 1;
+					if (h < r.hops)
+						r.env[h] = std::sqrt(static_cast<float>(r.acc / (2.0 * r.hop)));
+					r.left = r.hop, r.acc = 0.0;
+				}
+			}
+			if (r.at < r.frames)
+				return;
+			for (int k = 0; k < kWave; k++)
+				wave_[r.slot][k].store(static_cast<uint16_t>(std::min(1.f, 0.25f * r.peak[k]) * 65535.f), std::memory_order_relaxed);
+			waveOf_[r.slot] = r.is;
+			waveSaid_[r.slot].store(r.is, std::memory_order_release);
+			if (!r.cut) {
+				r.slot = -1;
+				return;
+			}
+			std::fill(r.start, r.start + kSlices, -1);
+			std::fill(r.onset, r.onset + kHops, 0.f);
+			if (r.hops < 8 || !Sample::cutsFrom(r.env, r.onset, r.hops, r.hop, r.frames, r.start))
+				for (int k = 0; k < kSlices; k++)
+					r.start[k] = static_cast<int>(static_cast<int64_t>(r.frames) * k / kSlices);
+			std::fill(r.sum, r.sum + kSlices, 0.0);
+			r.at = r.start[0], r.slice = 0, r.second = true;
+			return;
+		}
+		for (; r.at < end; r.at++) {
+			while (r.slice < kSlices - 1 && r.start[r.slice + 1] >= 0 && r.at >= r.start[r.slice + 1])
+				r.slice++;
+			r.sum[r.slice] += d[r.at * 2] * d[r.at * 2] + d[r.at * 2 + 1] * d[r.at * 2 + 1];
+		}
+		if (r.at < r.frames)
+			return;
+		float energy[kSlices] = {}, top = 1e-6f;
+		for (int k = 0; k < kSlices; k++) {
+			if (r.start[k] < 0)
+				continue;
+			const int to = k < kSlices - 1 && r.start[k + 1] >= 0 ? r.start[k + 1] : r.frames;
+			energy[k] = to > r.start[k] ? std::sqrt(static_cast<float>(r.sum[k] / (2.0 * (to - r.start[k])))) : 0.f;
+			top = std::max(top, energy[k]);
+		}
+		for (int k = 0; k < kSlices; k++)
+			s.sliceStart[k] = r.start[k], s.energy[k] = energy[k] / top;
+		r.slot = -1;
+	}
+	/// Another sound in the buffer of slot `i`: what was being read of it is of no use.
+	void readAgain(int i) {
+		if (reader_.slot == i)
+			reader_.slot = -1;
+	}
+	int clicked_ = -1;                    // what was clicked, let go by itself
+	float clickLeft_ = 0.f;
+	int dirWas_ = 0;
+	std::atomic<uint32_t> soundSaid[kSlots] = {};  // changes with the sound of a slot, and its cuts; 0: empty
+	std::atomic<int> headSaid{-1}, playSaid{0};    // where it plays in the slot chosen, 0..1000; whether the page or a pad plays it
+	const appcore::SmallParam* smallParams(int& n) const override {
+		static const appcore::SmallParam k[] = {
+			{"START", START_PARAM, 1, "%.0f%%", 100.f},
+			{"LENGTH", LENGTH_PARAM, 1, "%.0f%%", 100.f},
+			{"PITCH", PITCH_PARAM, 1, "%+.0f st"},
+			{"SIZE", GRAIN_PARAM},
+			{"DENSITY", DENSITY_PARAM, 1, "x%.1f"},
+			{"SPRAY", SPRAY_PARAM, 1, "%.0f%%", 100.f},
+			{"TONE", TONE_PARAM, 1, "%.0f%%", 100.f},
+			{"SPACE", SPACE_PARAM, 1, "%.0f%%", 100.f},
+			{"D1", DEFORM_PARAM + 0},
+			{"D2", DEFORM_PARAM + 1},
+			{"D3", DEFORM_PARAM + 2},
+			{"D4", DEFORM_PARAM + 3},
+			{"D5", DEFORM_PARAM + 4},
+			{"D6", DEFORM_PARAM + 5},
+			{"D7", DEFORM_PARAM + 6},
+			{"D8", DEFORM_PARAM + 7},
+		};
+		return appcore::allOf(k, n);
+	}
+	const appcore::SmallOwn* smallOwns(int& n) const override {  // in the order of Own
+		static const appcore::SmallOwn k[] = {
+			{"ENERGY", "How deep it bends", 0.f, 1.f, 0.5f},
+			{"LATCH", "Keeps playing", 0.f, 1.f, 0.f, appcore::kOffOn},
+			{"QUANT", "On the 1/16", 0.f, 1.f, 0.f, appcore::kOffOn},
+			{"OCTAVE", "Octave", -2.f, 2.f, 0.f, kOctaveNames},
+			{"STUTTER", "Stutter speed", 2.f, 7.f, 4.f, kStutterNames},
+			{"AUTO", "Cut on the attacks", 0.f, 1.f, 1.f, appcore::kOffOn},
+			{"HEAR", "Hear what comes in", 0.f, 1.f, 0.f, appcore::kOffOn},
+			{"HOST", "Record the machine beside it", 0.f, 1.f, 1.f, appcore::kOffOn},
+			{"SEEN", "Seen", 0.f, 1048575.f, 0.f, nullptr, "%.0f", 1.f, 1, true},
+		};
+		return appcore::allOf(k, n);
+	}
+	float ownGet(int n, int) const override {
+		switch (n) {
+			case OW_ENERGY: return energy_;
+			case OW_LATCH: return latch_ ? 1.f : 0.f;
+			case OW_QUANT: return quant_ ? 1.f : 0.f;
+			case OW_OCTAVE: return static_cast<float>(octave_);
+			case OW_STUTTER: return static_cast<float>(stutterIdx_);
+			case OW_AUTO: return slots_[selected_].autoSlice ? 1.f : 0.f;
+			case OW_HEAR: return monitor_ ? 1.f : 0.f;
+			case OW_HOST: return guest_.on.load(std::memory_order_relaxed) ? 1.f : 0.f;
+			default: break;
+		}
+		uint32_t h = 2166136261u;  // changes with the sounds, the slot, what plays, what records: the page reads them again
+		const auto add = [&h](uint32_t v) { h = (h ^ v) * 16777619u; };
+		for (const auto& s : soundSaid)
+			add(s.load(std::memory_order_relaxed));
+		for (const auto& s : waveSaid_)
+			add(s.load(std::memory_order_relaxed));
+		add(static_cast<uint32_t>(selected_)), add(static_cast<uint32_t>(recording_ + 1)), add(static_cast<uint32_t>(pitchDegree_));
+		const int head = headSaid.load(std::memory_order_relaxed);
+		add(static_cast<uint32_t>(head < 0 ? 0 : head / 10 + 1)), add(static_cast<uint32_t>(playSaid.load(std::memory_order_relaxed)));
+		add(fromHost_ ? 1u : 0u);
+		if (recording_ >= 0)
+			add(static_cast<uint32_t>(slots_[recording_].seconds() * 10.f));
+		return static_cast<float>((h ^ (h >> 20)) & 0xFFFFF);
+	}
+	int undoPlace(int n) const override { return n == OW_AUTO ? selected_ + 1 : 0; }
+	void ownSet(int n, int e, float v) override {
+		const bool on = v > 0.5f;
+		if (n == OW_ENERGY)
+			energy_ = v;
+		else if (n == OW_LATCH) {
+			latch_ = on;
+			if (!on)
+				letGo();
+		}
+		else if (n == OW_QUANT)
+			quant_ = on;
+		else if (n == OW_OCTAVE)
+			octave_ = static_cast<int>(v);
+		else if (n == OW_STUTTER)
+			stutterIdx_ = static_cast<int>(v);
+		else if (n == OW_AUTO)
+			autoSliceWant_[e > 0 ? std::min(e, kSlots) - 1 : selected_].store(on ? 1 : 0, std::memory_order_release);  // `e`: undoPlace
+		else if (n == OW_HEAR)
+			monitor_ = on;
+		else if (n == OW_HOST)
+			guest_.on.store(on, std::memory_order_relaxed);
+	}
+	void letGo() {  // all but what a cable plays
+		for (auto& v : voices_)
+			if (v.source < 100)
+				v.gate = false;
+	}
+	void hushSlot(int i) {
+		if (recording_ == i)
+			recording_ = -1;
+		for (auto& v : voices_)
+			if (v.slot == i)
+				v.active = false;
+	}
+	/// The part from `a` to `b` (frames of the slot chosen), as a pad plays it; it is let go by itself, for STUTTER and
+	/// FREEZE never reach the end.
+	void pagePlay(int source, double a, double b) {
+		if (clicked_ >= 0 && !latch_)
+			noteOff(clicked_);
+		noteOn(source, semisNow(), 100.f / 127.f);
+		for (auto& v : voices_)
+			if (v.active && v.source == source) {
+				v.start = a, v.end = std::max(a + 1.0, b);
+				v.head = v.dir > 0 ? v.start : v.end - 1.0;
+			}
+		clicked_ = source, clickLeft_ = deform(DStut) || deform(DFreeze) ? 2.f : 2.f * kMaxSeconds;
+	}
+	void smallAsk(const core::EditAsk& a) override {
+		if (a.op != core::EA_ACTION)
+			return;
+		const int b = static_cast<int>(a.b);
+		const Sample& s = slots_[selected_];
+		if (a.a == PG_REC)
+			toggleRecord();
+		else if (a.a == PG_SLOT)
+			selected_ = math::clamp(b, 0, kSlots - 1);
+		else if (a.a == PG_SLICE) {
+			if (b >= 0 && b < kSlices && !s.empty() && s.sliceStart[b] >= 0)
+				pagePlay(b, s.sliceStart[b], s.sliceEnd(b));
+		}
+		else if (a.a == PG_PLAY || a.a == PG_PITCH) {
+			bool any = false;
+			for (const auto& v : voices_)
+				any = any || (v.active && v.gate && v.source < 100);
+			if (a.a == PG_PITCH)
+				pitchDegree_ = math::clamp(b, 0, kPitchPads - 1);
+			if (a.a == PG_PLAY && any)
+				letGo();
+			else if (!s.empty()) {
+				double from = 0.0, to = 0.0;
+				regionOf(s, from, to);
+				pagePlay(kPagePlay, from, to);
+			}
+		}
+		else if (a.a == PG_PASTE) {  // Undo gives back the one it lands on
+			const int from = b / 8, to = b % 8;
+			Sample* room = pasteRoom_.exchange(nullptr, std::memory_order_acq_rel);
+			if (!room)
+				return;
+			if (b >= 0 && b < 64 && from != to && !slots_[from].empty() && room->capacityFrames() >= slots_[from].frames) {
+				hushSlot(to);
+				room->copyFrom(slots_[from]);
+				undo_.swapWith(slots_[to]);
+				undoSlot_ = to;
+				undoSerial_++;
+				slots_[to].swapWith(*room);
+			}
+			if (Sample* old = trash_.exchange(room, std::memory_order_acq_rel))
+				delete old;  // two before the UI freed one: rare
+		}
+		else if (a.a == PG_CLEAR && b >= 0 && b < kSlots && !slots_[b].empty()) {  // Delete + slot, on the Push
+			hushSlot(b);
+			undo_.swapWith(slots_[b]);
+			undoSlot_ = b;
+			undoSerial_++;
+			slots_[b].clear();
+		}
+	}
+	void smallShow() override {
+		const int dir = deform(DRev) ? -1 : 1;  // REVERSE turns what plays over, as its pad does
+		if (dir != dirWas_)
+			for (auto& v : voices_)
+				v.dir = dir;
+		dirWas_ = dir;
+		int head = -1, play = 0;
+		for (const auto& v : voices_) {
+			if (!v.active || v.pending || v.slot != selected_ || slots_[selected_].empty())
+				continue;
+			head = math::clamp(static_cast<int>(1000.0 * v.head / slots_[selected_].frames), 0, 1000);
+			play |= v.gate && v.source < 100 ? 1 : 0;
+		}
+		headSaid.store(head, std::memory_order_relaxed), playSaid.store(play, std::memory_order_relaxed);
+		for (int i = 0; i < kSlots; i++) {
+			const Sample& s = slots_[i];
+			uint32_t h = 2166136261u;
+			const auto add = [&h](uint32_t v) { h = (h ^ v) * 16777619u; };
+			add(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(s.data.data()) >> 4));
+			for (int k = 0; k < kSlices; k++)
+				add(static_cast<uint32_t>(s.sliceStart[k])), add(static_cast<uint32_t>(s.energy[k] * 65535.f));
+			h = s.empty() ? 0u : h | 1u;
+			soundSaid[i].store(h, std::memory_order_relaxed);
+			if (h != waveOf_[i])
+				waveAsked_ |= 1u << i;
+		}
+	}
+	void pageTick(float dt) {
+		smallTick();
+		readSounds();
+		if (clicked_ >= 0 && (clickLeft_ -= dt) <= 0.f) {
+			if (!latch_)
+				noteOff(clicked_);
+			clicked_ = -1;
+		}
+	}
+	// --- the window's thread
+	std::string namesLoaded_[kSlots];  // of the patch, until its sounds are read (onAdd)
+	static void nameIt(Sample& s, const std::string& name) {
+		size_t n = std::min(name.size(), sizeof(s.name) - 1);
+		while (n > 0 && n < name.size() && (static_cast<unsigned char>(name[n]) & 0xC0) == 0x80)
+			n--;  // never the half of an accent
+		std::memcpy(s.name, name.data(), n);
+		s.name[n] = 0;
+	}
+	/// A sound read gives its buffer to the next recording: with the room of one.
+	static void roomFor(Sample& s) { s.ensureCapacity(static_cast<int>(kMaxSeconds * APP->engine->getSampleRate()) + 1); }
+	/// Before PG_PASTE: a buffer with the room of slot `from`, and of a recording. False: the copy before has not landed yet.
+	bool roomToPaste(int from) {
+		if (pasteRoom_.load(std::memory_order_acquire))
+			return false;
+		auto* s = new Sample;
+		s->ensureCapacity(slots_[from].frames);
+		roomFor(*s);
+		pasteRoom_.store(s, std::memory_order_release);
+		return true;
+	}
+	static json_t* nameJson(const Sample& s) {
+		char t[sizeof(s.name)];
+		std::memcpy(t, s.name, sizeof(t));
+		t[sizeof(t) - 1] = 0;
+		json_t* j = json_string(t);
+		return j ? j : json_string("");
+	}
+	/// {"on":slot,"rec":slot or -1,"head":0..1000 or -1,"play":0/1,"pitch":degree,"src":"what it records","cuts":[of the slot
+	/// chosen, 0..10000],"slots":[[name, seconds, a number that changes with it], null...]}
+	std::string slotsSaid() {
+		json_t* rootJ = json_object();
+		const int on = selected_;
+		json_object_set_new(rootJ, "on", json_integer(on)), json_object_set_new(rootJ, "rec", json_integer(recording_));
+		json_object_set_new(rootJ, "head", json_integer(headSaid.load(std::memory_order_relaxed)));
+		json_object_set_new(rootJ, "play", json_integer(playSaid.load(std::memory_order_relaxed)));
+		json_object_set_new(rootJ, "pitch", json_integer(pitchDegree_));
+		const char* host = fromHost_ ? guest_.hostNow() : nullptr;
+		const bool wired = inputs[IN_L_INPUT].isConnected() || inputs[IN_R_INPUT].isConnected();
+		json_object_set_new(rootJ, "src", json_string(wired ? "ITS INPUT" : host ? host : ""));
+		json_t* cuts = json_array();
+		const int frames = slots_[on].frames;
+		for (int k = 0; k < kSlices && frames > 0; k++)
+			if (slots_[on].sliceStart[k] >= 0)
+				json_array_append_new(cuts, json_integer(static_cast<int64_t>(slots_[on].sliceStart[k]) * 10000 / frames));
+		json_object_set_new(rootJ, "cuts", cuts);
+		json_t* all = json_array();
+		for (int i = 0; i < kSlots; i++) {
+			const uint32_t is = soundSaid[i].load(std::memory_order_relaxed);
+			if (!is) {
+				json_array_append_new(all, json_null());
+				continue;
+			}
+			json_t* s = json_array();
+			json_array_append_new(s, nameJson(slots_[i]));
+			json_array_append_new(s, json_real(std::round(slots_[i].seconds() * 10.f) / 10.0));
+			json_array_append_new(s, json_integer(is ^ (waveSaid_[i].load(std::memory_order_acquire) * 3u)));  // the drawing comes a little after
+			json_array_append_new(all, s);
+		}
+		json_object_set_new(rootJ, "slots", all);
+		char* t = json_dumps(rootJ, JSON_COMPACT);
+		const std::string said = t ? t : "";
+		std::free(t);
+		json_decref(rootJ);
+		return said;
+	}
+	/// Its loudest point, kWave times along the sound: '0' to 'o', 64 heights, the loudest of all at the top.
+	std::string waveSaid(int slot) const {
+		std::string said;
+		if (!soundSaid[slot].load(std::memory_order_relaxed) || !waveSaid_[slot].load(std::memory_order_acquire))
+			return said;
+		float peak[kWave], top = 0.05f;
+		for (int k = 0; k < kWave; k++) {
+			peak[k] = static_cast<float>(wave_[slot][k].load(std::memory_order_relaxed)) * (4.f / 65535.f);
+			top = std::max(top, peak[k]);
+		}
+		for (float p : peak)
+			said += static_cast<char>('0' + static_cast<int>(63.f * p / top));
+		return said;
+	}
+#endif
 
 	// Step 2c, the common grammar.
 	uint32_t undoSerial_ = 0;
@@ -361,6 +783,9 @@ struct Grain : Instrument {
 							if (v.slot == e.index)
 								v.active = false;
 						slots_[e.index].copyFrom(slots_[selected_]);
+#ifdef PUSHRACK_APP
+						readAgain(e.index);
+#endif
 					}
 				}
 				else
@@ -453,11 +878,18 @@ struct Grain : Instrument {
 	// --- audio -------------------------------------------------------------------------------
 	void processAudio(const ProcessArgs& args) override {
 		sampleRate_ = args.sampleRate;
+#ifdef PUSHRACK_APP
+		pageTick(args.sampleTime);
+#endif
 		for (int i = 0; i < kSlots; i++) {
 			int want = autoSliceWant_[i].exchange(-1, std::memory_order_acq_rel);
 			if (want >= 0 && recording_ != i) {
 				slots_[i].autoSlice = want != 0;
+#ifdef PUSHRACK_APP
+				cutAsked_ |= 1u << i;
+#else
 				slots_[i].analyse();
+#endif
 			}
 		}
 		// Samples loaded on the UI thread: swap buffers, hand the old one back
@@ -469,6 +901,14 @@ struct Grain : Instrument {
 						v.active = false;
 				if (recording_ == i)
 					recording_ = -1;
+#ifdef PUSHRACK_APP
+				if (loadUndo_.load(std::memory_order_relaxed) & (1u << i)) {  // (1.7) a sound found, or sent: Undo gives back the one it lands on
+					loadUndo_.fetch_and(~(1u << i), std::memory_order_relaxed);
+					undo_.swapWith(slots_[i]);
+					undoSlot_ = i;
+					undoSerial_++;
+				}
+#endif
 				slots_[i].swapWith(*s);
 				if (Sample* old = trash_.exchange(s, std::memory_order_acq_rel))
 					delete old;  // two loads before the UI freed one: rare
@@ -484,7 +924,7 @@ struct Grain : Instrument {
 			if (h && guest_.on.load(std::memory_order_relaxed)) {
 				if (h->id != hostCellOf_) {
 					hostCellOf_ = h->id;
-					hostCell_ = core::rackMachineSlot(h->pushName());
+					hostCell_ = core::rackMachineSlot(h->rackName());
 				}
 				float l = 0.f, r = 0.f;
 				if (hostCell_ >= 0 && core::VoiceBus::get().read(hostCell_, l, r, busSeen_, busSame_)) {
@@ -506,7 +946,11 @@ struct Grain : Instrument {
 				s.data[static_cast<size_t>(s.frames) * 2 + 1] = inR / 5.f;
 				s.frames++;
 				if (s.frames % 4096 == 0)
+#ifdef PUSHRACK_APP
+					cutAsked_ |= 1u << recording_;
+#else
 					s.analyse();
+#endif
 			}
 			else
 				toggleRecord();  // full
@@ -822,6 +1266,12 @@ struct Grain : Instrument {
 		for (int i = 0; i < kSlots; i++)
 			json_array_append_new(as, json_boolean(slots_[i].autoSlice));
 		json_object_set_new(rootJ, "autoSlice", as);
+#ifdef PUSHRACK_APP
+		json_t* names = json_array();
+		for (int i = 0; i < kSlots; i++)
+			json_array_append_new(names, slots_[i].empty() ? json_string("") : nameJson(slots_[i]));
+		json_object_set_new(rootJ, "names", names);
+#endif
 		guest_.toJson(rootJ);
 		return rootJ;
 	}
@@ -845,6 +1295,13 @@ struct Grain : Instrument {
 			monitor_ = json_boolean_value(v);
 		if (json_t* v = json_object_get(rootJ, "energy"))
 			energy_ = voice::clamp01(static_cast<float>(json_real_value(v)));
+#ifdef PUSHRACK_APP
+		if (json_t* names = json_object_get(rootJ, "names"))
+			for (int i = 0; i < kSlots; i++) {
+				const char* t = json_string_value(json_array_get(names, i));
+				namesLoaded_[i] = t ? t : "";
+			}
+#endif
 		if (json_t* as = json_object_get(rootJ, "autoSlice"))
 			for (int i = 0; i < kSlots && i < static_cast<int>(json_array_size(as)); i++)
 				autoSliceWant_[i].store(json_boolean_value(json_array_get(as, i)) ? 1 : 0);
@@ -884,8 +1341,13 @@ struct Grain : Instrument {
 			if (!system::isFile(path))
 				continue;
 			auto* s = new Sample;
-			if (WavIO::read(path, *s))
+			if (WavIO::read(path, *s)) {
+#ifdef PUSHRACK_APP
+				nameIt(*s, namesLoaded_[i]);
+				roomFor(*s);
+#endif
 				delete pending_[i].exchange(s, std::memory_order_acq_rel);
+			}
 			else
 				delete s;
 		}
@@ -898,9 +1360,37 @@ struct Grain : Instrument {
 			delete s;
 			return false;
 		}
+#ifdef PUSHRACK_APP
+		nameIt(*s, system::getStem(path));
+		roomFor(*s);
+#endif
 		delete pending_[slot].exchange(s, std::memory_order_acq_rel);
 		return true;
 	}
+#ifdef PUSHRACK_APP
+	// (sons) the slot chosen, as its menu does
+	bool takesSound() const override { return true; }
+	std::string soundPlace() const override { return string::f("slot %d", selected_ + 1); }
+	int soundPlaces() const override { return kSlots; }
+	void soundPlaceBy(int by) override { selected_ = math::eucMod(selected_ + by, kSlots); }
+	bool takeSound(const std::string& path, std::string& why) override { return sendFile(selected_, path, why); }
+	/// (1.7) SEND of ATELIER: its slots, a WAV loaded in the one chosen.
+	int sendPlaces() const override { return kSlots; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		p.file(i, "SLOT", i + 1, "S");
+		p.holds(soundSaid[i].load(std::memory_order_relaxed) ? "a sound" : "");
+	}
+	std::atomic<uint32_t> loadUndo_{0};  // the slots whose next sound is an entry of Undo
+	bool sendFile(int place, const std::string& path, std::string& why) override {
+		const int slot = math::clamp(place, 0, kSlots - 1);
+		loadUndo_.fetch_or(1u << slot, std::memory_order_relaxed);
+		if (loadInto(slot, path))
+			return true;
+		loadUndo_.fetch_and(~(1u << slot), std::memory_order_relaxed);
+		why = "it reads WAV files only, and not this one";
+		return false;
+	}
+#endif
 	bool saveSlot(int slot, const std::string& path) {
 		return recording_ != slot && !slots_[slot].empty() && WavIO::write(path, slots_[slot]);
 	}
@@ -932,9 +1422,9 @@ struct Grain : Instrument {
 	void clearSlot(int slot) { delete pending_[slot].exchange(new Sample, std::memory_order_acq_rel); }
 };
 
-struct GrainWidget : InstrumentPanel {
+struct GrainWidget : SmallPanel {
 	GrainWidget(Grain* module)
-		: InstrumentPanel(module, cernes::guestGeom::kHpGrain, PanelSpec{
+		: SmallPanel(module, cernes::guestGeom::kHpGrain, PanelSpec{
 			"GRAIN", 0xFF6FB5,
 			"Record or load sounds · slice, pitch and mangle them",
 			true,
@@ -985,6 +1475,7 @@ struct GrainWidget : InstrumentPanel {
 			return;
 		m->guest_.menu(menu, "Record its sound when IN L/R are empty");
 		menu->addChild(new MenuSeparator);
+		facade::addFindSound(menu, m);
 		menu->addChild(createMenuLabel("Samples (saved with the patch)"));
 		for (int i = 0; i < kSlots; i++) {
 			std::string name = string::f("Slot %d", i + 1);
@@ -1029,6 +1520,47 @@ struct GrainWidget : InstrumentPanel {
 			}));
 		}
 	}
+#ifdef PUSHRACK_APP
+	// (app) The buttons of its page, and what it reads there.
+	int copied_ = -1;  // the slot Paste takes from
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		(void) word;
+		auto* m = dynamic_cast<Grain*>(module);
+		if (!m)
+			return false;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		const int slot = math::clamp(n, 0, kSlots - 1);
+		if (is("slots"))
+			return said = m->slotsSaid(), true;
+		if (is("wave"))
+			return said = m->waveSaid(slot), true;
+		if (is("rec"))
+			return smallDo(Grain::PG_REC);
+		if (is("slot"))
+			return smallDo(Grain::PG_SLOT, slot);
+		if (is("slice"))
+			return smallDo(Grain::PG_SLICE, n);
+		if (is("play"))
+			return smallDo(Grain::PG_PLAY);
+		if (is("pitch"))
+			return smallDo(Grain::PG_PITCH, n);
+		if (is("clear"))
+			return smallDo(Grain::PG_CLEAR, slot);
+		if (is("copy"))
+			return copied_ = m->slots_[slot].empty() ? copied_ : slot, true;
+		if (is("paste")) {
+			if (copied_ < 0 || copied_ == slot)
+				return false;
+			if (!m->roomToPaste(copied_))
+				return said = "The copy before is not done yet", false;
+			if (smallDo(Grain::PG_PASTE, copied_ * 8 + slot))
+				return true;
+			delete m->pasteRoom_.exchange(nullptr, std::memory_order_acq_rel);  // not asked: nobody will take it
+			return false;
+		}
+		return false;
+	}
+#endif
 };
 
 Model* modelGrain = createModel<Grain, GrainWidget>("Grain");

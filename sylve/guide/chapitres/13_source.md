@@ -8,11 +8,20 @@
 
 **VP-330** (vocodeur, onglet `+VP33`). **MOD** = qui parle : SPEAK, VOWELS, une machine (la batterie qui parle), VOX IN. **CARRIER** = qui chante : VP-330 (ses scies sur les touches), une autre machine (les touches ouvrent la voix, la machine donne les notes), NOISE ; pas VOX IN. Avec une machine en MOD **et** une machine en CARRIER, les touches n'ont plus d'effet. BANDS, FORMANT, SIBIL, REACT, WIDTH, HOLD, HUMAN, ENSEMBLE ; la strip = la VOYELLE.
 
-**SPEAK** (Speak & Spell, `+SPK`). Chaque touche dit un mot de la PHRASE à sa hauteur : DIGITS, COUNT, TEKNO, ACID, PSY, RAVE, ROBOT, SPELL, ELEMENTS, PLUR, BOOM, VOWELS, TRIBE, DARK, UP, YESNO. MODE WORD / LOOP (un mot par croche tant qu'on tient) / ONE (`Word` n'agit qu'en ONE). SPEED, INFLECT, OCTAVE, FORMANT, BUZZ, WHISPER, LO-FI, BITS. **CHIP** (page TOY) = qui parle : FORMANT, SPELL, MOUTH ; **BEND** dérègle les deux derniers.
+**SPEAK** (Speak & Spell, `+SPK`). Chaque touche dit un mot de la PHRASE à sa hauteur : DIGITS, COUNT, TEKNO, ACID, PSY, RAVE, ROBOT, SPELL, ELEMENTS, PLUR, BOOM, VOWELS, TRIBE, DARK, UP, YESNO, puis **MY 1 à MY 8 : les tiennes** (plus bas). MODE WORD / LOOP (un mot par croche tant qu'on tient) / ONE (`Word` n'agit qu'en ONE) / **SING** (une syllabe par note, sa voyelle tenue autant que la touche, sa fin dite quand tu lâches). SPEED, INFLECT, OCTAVE, FORMANT, BUZZ, WHISPER, LO-FI, BITS. **VIBRATO** vient sur les notes tenues ; **VARY** = combien un mot dit deux fois diffère. Une touche frappée plus fort : plus fort, plus clair, la bouche plus ouverte. Les mots arrivent au même niveau de l'un à l'autre : les faibles sont remontés, les syllabes fortes retenues. **CHIP** (page TOY) = qui parle : FORMANT, SPELL, MOUTH ; **BEND** dérègle les deux derniers.
 
-**CHOIR** (`+CHOR`). Le chœur de CANOPÉE ; la strip fait aah > ooh. **Les gestes de la rangée du haut n'y font rien.**
+**CHOIR** (`+CHOR`). Le chœur de CANOPÉE ; la strip fait aah > ooh. Les chanteurs n'entrent pas ensemble, chacun dérive à sa façon, le vibrato vient après la note. De la rangée du haut, AAH, OOH, ROBOT, OCT+ et WHISPER y agissent.
 
-**HARMO** (harmoniseur, `+HRM`). Ce qui vient de **FROM** (la voix parlée, une machine, VOX IN) emmené à chaque touche. TUNE = ramené à la hauteur de la touche ; SHIFT = un intervalle par touche. DRY, WINDOW, DETUNE, SPREAD, GLIDE. Une machine de FROM absente : SOURCE dit sa phrase ; **une machine présente mais arrêtée : silence**.
+**HARMO** (harmoniseur, `+HRM`). Ce qui vient de **FROM** (la voix parlée, une machine, VOX IN) emmené à chaque touche. TUNE = ramené à la hauteur de la touche ; SHIFT = un intervalle par touche. **METHOD** : VOICE = la bouche garde sa taille sur toutes les notes, **FORMANT** la rapetisse ou la grandit ; TAPE = tout le son monte, la bouche avec (le « chipmunk », comme avant). Une basse emmenée loin vers l'aigu garde son niveau. DRY, WINDOW (en TAPE seulement), DETUNE, SPREAD, GLIDE. Une machine de FROM absente : SOURCE dit sa phrase ; **une machine présente mais arrêtée : silence**.
+
+## Tes mots
+
+En haut du panneau, une ligne où écrire. Clique dedans, tape, **Entrée** : le son que tu édites la dit (Phrase passe sur MY 1). **Échap** laisse la ligne comme elle était ; un clic ailleurs la garde sans la choisir. Le bouton `MY 1` ouvre les huit lignes. Dans CANOPÉE et POLLEN, les mêmes lignes sont dans le menu de la machine : « The words of SPEAK, VOCODER, HARMO ».
+
+- MY 1 à MY 8 sont des phrases comme les autres : encodeur, pas, patterns, scènes, modulation. Le texte est gardé dans la session, avec Undo. Une ligne vide dit « aah ».
+- MODE WORD : un mot par note. MODE SING : une syllabe par note. `~` = la voyelle continue, une note de plus : `love ~ ~ me`.
+- Le texte est lu comme de l'anglais. `303` se dit « three oh three », `DJ` par ses lettres.
+- Un mot mal dit : le menu de `MY 1`, « Write it in phonemes, to correct a word ». La ligne devient `[T EH1 K N OW]` : change un son, Entrée. Le 1 marque la voyelle accentuée. Voyelles : AA (father), AE (cat), AH (cut), AO (law), EH (bed), ER (bird), IH (sit), IY (see), UH (book), UW (moon), AY (my), AW (now), EY (day), OW (go), OY (boy). Les consonnes comme elles s'écrivent, et CH, DH (this), HH, JH (jungle), NG, SH, TH (thin), Y, ZH (vision).
 
 ## Les boutons
 
@@ -23,11 +32,11 @@
 | Voix / page                        | Encodeurs                                                                                                                               |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | VP-330 VOCODER, BANK, CARRIER, AMP | Mod, Carrier, Phrase, Speed, Vowel, Human, Ensemble, Hold ; Bands, Formant, Sibil, React, Width ; Wave, Sub, Cutoff, Tune, Level ; ADSR |
-| SPEAK WORDS, VOICE, TOY            | Phrase, Mode, Word, Speed, Inflect, Octave, Glide ; Formant, Buzz, Whisper, Attack, Release, Tune, Level ; Lo-Fi, Bits, Tone            |
-| HARMO HARMONY, INPUT, AMP          | From, Mode, Dry, Window, Detune, Spread, Glide ; In Gain, Phrase, Speed, Cutoff, Tune, Level ; ADSR                                     |
+| SPEAK WORDS, VOICE, TOY            | Phrase, Mode, Word, Speed, Inflect, Octave, Glide, Vibrato ; Formant, Buzz, Whisper, Attack, Release, Tune, Level, Vary ; Lo-Fi, Bits, Tone, Chip, Bend |
+| HARMO HARMONY, INPUT, AMP          | From, Mode, Dry, Window, Detune, Spread, Glide, Method ; In Gain, Phrase, Speed, Cutoff, Tune, Level, Formant ; ADSR |
 | CHOIR                              | MOUTH, SINGERS, ENVELOPE                                                                                                                |
 
-**Générer** (31 styles de CANOPÉE) : durs = SPEAK et vocodeur, mots du style, jouet sale ; PSYCHILL, AMBIENT = chœur et voyelles ; GOA, DARKPSY, FULL-ON = vocodeur et harmonies. **GEN ne change jamais MOD, CARRIER ni FROM.**
+**Générer** (31 styles de CANOPÉE) : durs = SPEAK et vocodeur, mots du style, jouet sale ; PSYCHILL, AMBIENT = chœur et voyelles ; GOA, DARKPSY, FULL-ON = vocodeur et harmonies. Chaque style a ses quatre phrases. **GEN ne change jamais MOD, CARRIER ni FROM**, ni une phrase MY que tu as choisie.
 
 **Avec les autres** : sous CHANT, elle chante sa mélodie (SPEAK : un mot par note) ; le vocodeur prend CANOPÉE en CARRIER pendant que SPEAK parle ; MOD et SÈVE peuvent l'écouter.
 
@@ -57,14 +66,17 @@ Prérequis : Play, une CANOPÉE en accords.
 12. **HARMO sans machine.** FROM sur une machine absente du rack. _Attendu :_ SOURCE chante sa phrase. (Une machine présente mais arrêtée : silence.)
 13. **CS-80 et Terrain dans SOURCE.**
 14. **Machine × machine.** VP-330, MOD = FORÊT, CARRIER = CANOPÉE. _Attendu :_ la batterie fait parler les accords ; les touches n'y changent rien.
-15. **CHOIR sans gestes.** CHOIR, tenir AAH. _Attendu :_ rien ne change.
+15. **CHOIR et les gestes.** CHOIR sur « ooh », tenir AAH. _Attendu :_ la bouche s'ouvre.
 16. **Les onglets.** Engine HARMO. _Attendu :_ dernier onglet `+HRM`.
 17. **MENTAL.** ►►, pad 1. _Attendu :_ SPEAK ou le vocodeur, des mots acides.
+18. **Tes mots.** SPEAK, clique la ligne du panneau, `open your mind tonight`, Entrée, quatre touches. _Attendu :_ un mot par touche.
+19. **SING.** La même ligne, MODE SING, tiens chaque touche. _Attendu :_ « o », « pen », « your », « mind »… chaque voyelle tenue.
+20. **METHOD.** HARMO, une touche deux octaves plus haut, VOICE puis TAPE. _Attendu :_ le même chanteur, puis le chipmunk.
 
 ## Pièges
 
-- Parole faite de formants à la main : intelligible ou non, à juger.
-- Harmoniseur au-delà d'une quinte = effet « chipmunk ».
+- La parole est calculée, pas enregistrée : CHIP sur FORMANT est le plus clair, SPELL et MOUTH sont des jouets et restent durs à comprendre. Baisse LO-FI et BITS quand les mots comptent.
+- Harmoniseur en TAPE au-delà d'une quinte = effet « chipmunk ».
 - BITS très bas peut écraser une voix douce jusqu'au silence.
 - Volume encore variable d'un style à l'autre (FOREST plus bas, TRIBE plus fort).
 - Les liens par numéro (MOD, CARRIER) ne voient pas FRICHE, POLLEN, SOURCE ni LIANE.

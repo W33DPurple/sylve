@@ -104,6 +104,25 @@ int main() {
 		s = was, s.append(was.copy(0, 192, all));
 		OK(s.len == 1152 && s.find(SCENE, -1)->at(960) == 0.f);
 	}
+	{  // a block cut in two: two blocks of the same pattern, that stay two
+		Song s;
+		s.len = 768;
+		s.lane(PATTERN, 1, "A").ev = {{0, 1}, {384, 2}};
+		const Lane& l = *s.find(PATTERN, 1);
+		OK(s.cut(192, all) && l.ev.size() == 3 && l.ev[1].v == 1.f && l.ev[1].bend == kCut && l.at(200) == 1.f && l.at(300) == 1.f);
+		OK(!s.cut(192, all) && !s.cut(384, all) && !s.cut(0, all) && !s.cut(768, all));
+		s.lane(PATTERN, 1, "A").tidy();
+		OK(l.ev.size() == 3 && toText(l.ev) == "0:1,192:1,192:2");
+		const Song was = s;
+		s.move(192, 384, 384, all, true);  // the second one again after itself: its own block, the end goes
+		OK(toText(l.ev) == "0:1,192:1,192:1,192:2" || toText(l.ev) == "0:1,192:1,192:1");
+		s = was, s.paint(PATTERN, 1, "A", 192, 384, 5);
+		OK(toText(s.find(PATTERN, 1)->ev) == "0:1,192:5,192:2");
+		s = was, s.removeTime(200, 300);  // bars out of the second one: no third
+		OK(s.find(PATTERN, 1)->ev.size() == 3);
+		s = was, s.paint(PATTERN, 1, "A", 96, 384, 1);  // the first one pulled over it: one again
+		OK(s.find(PATTERN, 1)->ev.size() == 2);
+	}
 	{  // the text
 		OK(toText(fromText("0:1,96:-2,1:0.5")) == "0:1,96:-2,1:0.5");
 		OK(fromText("0:1,96:x").size() == 1 && fromText("abc").empty() && fromText("").empty() && fromText(nullptr).empty() && fromText("-5:1").empty() && fromText("0:nan").empty());
@@ -267,6 +286,40 @@ int main() {
 			if (b.tick == 96 * 8 + 5) OK(b.lane(SCENE, -1).hand && b.lane(PATTERN, 0).hand && b.f.scene == 2), b.p.resume(b.f);
 			if (b.tick == 96 * 9 + 5) OK(b.f.scene == 3 && b.f.pat[0] == kStop && b.f.pat[1] == 3);
 		});
+	}
+	{  // the parts of the song: named, moved with their bars, copied, taken out
+		Song s;
+		s.len = 96 * 12;
+		for (int k = 0; k < 3; k++) s.paint(PATTERN, 1, "", 96 * 4 * k, 96 * 4 * (k + 1), float(k));
+		s.part(0, "INTRO"), s.part(96 * 4, "BUILD"), s.part(96 * 8, "DROP");
+		auto says = [&] { std::string r; for (const Part& p : s.parts) r += p.name + std::to_string(p.t / 96) + " "; return r; };
+		OK(s.partAt(96 * 5) == 1 && s.partEnd(1) == 96 * 8 && s.partEnd(2) == 96 * 12);
+		Song t = s;
+		OK(s.moveBars(96 * 8, 96 * 12, 96 * 4, false) == 96 * 4);
+		OK(says() == "INTRO0 DROP4 BUILD8 " && s.len == 96 * 12 && s.find(PATTERN, 1)->at(96 * 5) == 2.f && s.find(PATTERN, 1)->at(96 * 9) == 1.f);
+		s = t, OK(s.moveBars(0, 96 * 4, 96 * 12, false) == 96 * 8 && says() == "BUILD0 DROP4 INTRO8 " && s.len == 96 * 12);
+		s = t, OK(s.moveBars(96 * 4, 96 * 8, 96 * 8, true) == 96 * 8 && says() == "INTRO0 BUILD4 BUILD8 DROP12 " && s.len == 96 * 16 && s.find(PATTERN, 1)->at(96 * 13) == 2.f);
+		s = t, s.moveBars(96 * 8, 96 * 10, 96 * 2, false);
+		OK(says() == "INTRO0 DROP2 INTRO4 BUILD6 DROP10 ");
+		s = t, s.removeTime(96 * 2, 96 * 9), OK(says() == "INTRO0 DROP2 " && s.len == 96 * 5);
+		s = t, s.insertTime(96 * 4, 96 * 2), OK(says() == "INTRO0 BUILD6 DROP10 ");
+		s.part(96 * 6, ""), OK(says() == "INTRO0 DROP10 ");
+	}
+	{  // a hand a little late put on the lines; what a passage played again changes
+		Lane l;
+		l.ev = {{0, 0.f}, {101, 1.f}, {190, 0.f}, {194, 1.f}, {400, 0.f}};
+		l.onLines(0, 384, 96);
+		OK(toText(l.ev) == "0:0,96:1,304:0");
+		Lane was, now;
+		was.ev = {{0, 0.f}, {96, 1.f}};
+		now.ev = {{0, 0.f}, {97, 1.f}};
+		OK(!was.other(now, 0, 192, 0.02f));
+		now.ev = {{0, 0.f}, {60, 1.f}};
+		OK(was.other(now, 0, 192, 0.02f) && !was.other(now, 0, 48, 0.02f));
+		was.ev = {{96, 0.f}}, now.ev = {{0, 0.f}, {24, 1.f}, {72, 0.f}};
+		OK(was.other(now, 0, 192, 0.02f));  // played before the first word of the old line
+		now.ev = {{0, 0.f}, {60, 1.f}};
+		OK(!Lane().other(Lane{MUTE, 1, "", {{0, 1.f}}, -1, 0, ""}, 0, 192, 0.02f) && Lane().other(now, 0, 192, 0.02f));
 	}
 	{  // the take stays bounded
 		Take t;

@@ -17,6 +17,9 @@
 // to TRIG IN), RESET (every phase from the start); a CV OUT a source (+-5 V).
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppSpot.hpp"
+#endif
 #include "../core/FbCache.hpp"
 #include "../core/PaintCache.hpp"
 #include "../core/SongLink.hpp"
@@ -27,6 +30,7 @@
 #include "../facades/LiveMenu.hpp"
 #include "../machines/seve/PushSeve.hpp"
 #include "../machines/seve/SeveApp.hpp"
+#include "../facades/SeveSheet.hpp"  // (app) its page
 
 #include <memory>
 #include <string>
@@ -86,6 +90,8 @@ struct Seve : Instrument, pushseve::AppPage {
 	static constexpr int kMutateAsk = 1000;
 	dsp::SchmittTrigger trigIn_, resetIn_;
 	int64_t voiceSeen_[core::kRackMachines] = {};
+	int64_t earSeen_[core::kRackMachines] = {};  // (lot 29) the looks at the others, one a sample in turn
+	int earAt_ = 0;
 	int voiceSame_[core::kRackMachines] = {};
 	uint32_t saidSeen_ = 0;
 	int targetCountdown_ = 0;
@@ -491,6 +497,10 @@ struct Seve : Instrument, pushseve::AppPage {
 		b.canUndo = s.undo.canUndo();
 		b.canRedo = s.undo.canRedo();
 		b.copied = static_cast<int8_t>(s.clipFrom);
+		b.style = static_cast<uint8_t>(s.style);
+		b.genAll = s.genAll;
+		b.autoStore = s.autoStore;
+		b.amount = s.mutateAmount;
 		beside_.publish(b);
 		for (int n = 0; n < seve::kSources; n++) {
 			const seve::Source& o = s.eng.src[n];
@@ -631,6 +641,12 @@ struct Seve : Instrument, pushseve::AppPage {
 				core::VoiceBus::get().read(k, l, r, voiceSeen_[k], voiceSame_[k]);
 				voicePeak_[k] = std::max(voicePeak_[k], std::fabs(0.5f * (l + r)));
 			}
+		{  // (lot 29) the machines no FOLLOW hears, one a sample in turn: GEN knows which ones sound
+			const int k = earAt_ = (earAt_ + 1) % core::kRackMachines;
+			float l = 0.f, r = 0.f;
+			if (!((voiceMask_ >> k) & 1u) && core::VoiceBus::get().peek(k, l, r, earSeen_[k]))
+				voicePeak_[k] = std::max(voicePeak_[k], std::fabs(0.5f * (l + r)));
+		}
 		// (lot2012 console2) ENV NOTES: the lines of the machines heard, every sample
 		// (a line is kept written only while it is read).
 		const uint32_t noteMask = noteMask_;
@@ -674,6 +690,9 @@ struct Seve : Instrument, pushseve::AppPage {
 				w.voice[k] = voicePeak_[k];
 				voicePeak_[k] = 0.f;
 			}
+			w.here = 0;
+			for (int k = 0; k < core::kRackMachinesV6; k++)
+				w.here |= core::VoiceBus::get().held(k) ? 1u << k : 0u;
 			w.landings = core::SongLink::get().landings.load(std::memory_order_relaxed);
 			inPeak_ = 0.f;
 			trigLatch_ = false;
@@ -1821,10 +1840,17 @@ struct SeveKnobRow : widget::Widget {
 };
 
 /// The type of a column (a click = its menu) or its LEARN key.
-struct SeveKey : widget::OpaqueWidget {
+struct SeveKey : widget::OpaqueWidget
+#ifdef PUSHRACK_APP
+	, appcore::Menus
+#endif
+{
 	Seve* module = nullptr;
 	int src = 0;
 	bool learnKey = false;
+#ifdef PUSHRACK_APP
+	bool menuOf(const char* what, int n) override { return module && !learnKey && n == src && !std::strcmp(what, "source") && (typeMenu(), true); }
+#endif
 	facade::FbCache cache{0.f, 2.f};
 	int typeNow() const { return seveTypeOf(module, src); }
 	bool lit() const { return learnKey ? (module && module->shown().learning == src) : (module && module->shown().sel == src); }
@@ -1869,6 +1895,11 @@ struct SeveKey : widget::OpaqueWidget {
 			}
 			return;
 		}
+		typeMenu();
+	}
+	void typeMenu() {
+		Seve* m = module;
+		int s = src;
 		ui::Menu* menu = createMenu();
 		menu->addChild(createMenuLabel(string::f("SEVE %d", s + 1)));
 		for (int t = 0; t < seve::kTypes; t++)
@@ -1901,7 +1932,11 @@ struct SeveKey : widget::OpaqueWidget {
 
 }  // namespace
 
-struct SeveWidget : ModuleWidget {
+struct SeveWidget : ModuleWidget
+#ifdef PUSHRACK_APP
+	, facade::SeveSheet
+#endif
+{
 	bool roomMade = false;
 	static const look::Chrome& chrome() {
 		static const look::Chrome c = look::chromeOf(seveId());
@@ -1909,6 +1944,9 @@ struct SeveWidget : ModuleWidget {
 	}
 	SeveWidget(Seve* module) {
 		setModule(module);
+#ifdef PUSHRACK_APP
+		sheetFor(module);
+#endif
 		box.size = Vec(VG::kW, RACK_GRID_HEIGHT);
 		look::Scope scope(chrome());
 		look::addPlate(this, [](NVGcontext* vg) {

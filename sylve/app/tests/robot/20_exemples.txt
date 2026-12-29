@@ -2,6 +2,8 @@
 # already (a GEN), stopped then playing.  Sylve --robot 20_exemples.txt
 accueil 0
 bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 
 dire Canopee
 neuve
@@ -125,7 +127,7 @@ attendu autre Foret avant
 clic "UNDO"
 mesures 1
 diff avant 6
-attendu pareil Foret avant sauf /data/foret_mot_118_(1)
+attendu pareil Foret avant sauf /data/foret_mot_122_(1) /data/foret_mot_12_(1)
 lecture 1
 mesures 1
 photo avant
@@ -136,7 +138,7 @@ attendu autre Foret avant
 clic "UNDO"
 mesures 1
 diff avant 6
-attendu pareil Foret avant sauf /data/foret_mot_118_(1)
+attendu pareil Foret avant sauf /data/foret_mot_122_(1) /data/foret_mot_12_(1)
 lecture 0
 aide 0
 

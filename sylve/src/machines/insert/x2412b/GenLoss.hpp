@@ -40,9 +40,9 @@ struct GenLossFx {
 	Ring ring;
 	sons4::Biquad hp[2][2], lp[2][2], bell[2], hiss[2];
 	Rng rng;
-	float sr = 48000.f, mag[2] = {}, dc[2] = {}, wow[2] = {}, wowV[2] = {}, flu[2] = {}, fluV[2] = {}, snag[2] = {}, snagTo[2] = {}, hole[2] = {1.f, 1.f}, holeTo[2] = {1.f, 1.f}, crink[2] = {}, amp[2] = {1.f, 1.f}, held[2] = {}, holdPh = 0.f, fluPh = 0.f, hum = 0.f, speed = 1.f, lagC = 0.f, noise = 0.f, share = 0.f, sat = 0.f, dip = 1.f, pops[2] = {};
+	float sr = 48000.f, mag[2] = {}, dc[2] = {}, wow[2] = {}, wowV[2] = {}, flu[2] = {}, fluV[2] = {}, snag[2] = {}, snagTo[2] = {}, hole[2] = {1.f, 1.f}, holeTo[2] = {1.f, 1.f}, crink[2] = {}, amp[2] = {1.f, 1.f}, held[2] = {}, holdPh = 0.f, fluPh = 0.f, hum = 0.f, speed = 1.f, lagC = 0.f, noise = 0.f, share = 0.f, sat = 0.f, dip = 1.f, pops[2] = {}, loud = 0.f, awake = 1.f;
 	double behind = 0.0;  // the tape's own lateness (STOP), frames
-	int holeLeft[2] = {}, snagLeft[2] = {}, crLeft[2] = {}, count = 0, deck = -1;
+	int holeLeft[2] = {}, snagLeft[2] = {}, crLeft[2] = {}, count = 0, deck = -1, still = 0;
 
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;
@@ -66,9 +66,10 @@ struct GenLossFx {
 			holeLeft[c] = snagLeft[c] = crLeft[c] = 0;
 		}
 		holdPh = fluPh = hum = noise = sat = share = 0.f;
-		speed = dip = 1.f;
+		speed = dip = awake = 1.f;
+		loud = 0.f;
 		behind = 0.0;
-		count = 0;
+		count = still = 0;
 		deck = -1;
 	}
 	int latency() const { return static_cast<int>(kBase * sr); }
@@ -90,6 +91,14 @@ struct GenLossFx {
 			control(q);
 		sat += (clamp01(q[3]) - sat) * lagC;
 		noise += (clamp01(q[5]) - noise) * lagC;
+		// (1.6) Its noises go with the music: a crinkle is as loud as what is on the tape (in the silence after
+		// a note it cracked at 2 V, three times that behind the gain of a GEN), and the hiss and the hum go
+		// out in half a second once nothing has been on it for a second and a half: a tail that ends.
+		const float now = std::max(std::fabs(l), std::fabs(r));
+		loud = now > loud ? now : loud * (1.f - 2.f / sr);
+		still = now > 0.002f ? 0 : std::min(still + 1, 1 << 28);
+		awake += ((static_cast<float>(still) < 1.5f * sr ? 1.f : 0.f) - awake) * (1.f / (0.15f * sr));
+		const float own = awake > 1e-4f ? awake : 0.f;
 		// SATURATE: the tape keeps a part of what it was (the lag of its magnetism).
 		float x[2] = {l, r};
 		const float drive = 1.f + 5.f * sat * sat, back = 1.f / (1.f + 2.4f * sat * sat);
@@ -144,10 +153,10 @@ struct GenLossFx {
 		hum += 50.f / sr;
 		if (hum >= 1.f)
 			hum -= 1.f;
-		const float n2 = noise * noise, hm = n2 * 0.16f * kDeck[deck].hum * (std::sin(6.2831853f * hum) + 0.5f * std::sin(18.849556f * hum));
+		const float n2 = own * noise * noise, hm = n2 * 0.16f * kDeck[deck].hum * (std::sin(6.2831853f * hum) + 0.5f * std::sin(18.849556f * hum));
 		for (int c = 0; c < 2; c++) {
 			y[c] += n2 * 1.1f * hiss[c].process(rng.bi()) + hm;
-			y[c] += crink[c];
+			y[c] += crink[c] * std::min(1.f, 0.25f * loud);
 			// MODEL.
 			y[c] = hp[c][0].process(hp[c][1].process(y[c]));
 			y[c] = bell[c].process(lp[c][0].process(lp[c][1].process(y[c])));

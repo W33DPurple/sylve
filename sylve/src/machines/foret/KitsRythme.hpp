@@ -64,7 +64,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.drive(1, DT_FUZZ);
 			w.sound(2, "HAT C", P(perc::H909_CH), 0.4f, 0.58f);
 			w.fx(2, {{TF_FTYPE, FK_HP}, {TF_CUTOFF, 0.55f}});
-			w.sound(3, "HAT O", P(perc::H909_OH), 0.42f, 0.42f, {{TP_C1, 0.45f}});
+			w.sound(3, "HAT O", P(perc::H909_OH), 0.42f, 0.42f, {{TP_DECAY, 0.02f}});
 			w.fx(3, {{TF_PAMT, 1.f}});
 			w.sound(4, "TOM HI", I909_LT, 0.48f, 0.34f, {{TP_TUNE, 0.58f}, {TP_DECAY, 0.4f}});
 			w.fx(4, {{TF_DRIVE, 0.3f}, {TF_ECHO, 0.12f}});
@@ -140,7 +140,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.sound(3, "TICK", V("TICK CH"), 0.42f, 0.6f);
 			w.fx(3, {{TF_FTYPE, FK_HP}, {TF_CUTOFF, 0.6f}});
 			w.sound(4, "RIDE", P(perc::H909_RIDE), 0.3f, 0.64f);
-			w.sound(5, "HAT O", P(perc::H909_OH), 0.36f, 0.4f, {{TP_C1, 0.4f}});
+			w.sound(5, "HAT O", P(perc::H909_OH), 0.36f, 0.4f, {{TP_DECAY, 0.07f}});
 			w.sound(6, "METAL", V("METAL CH"), 0.34f, 0.36f);
 			w.fx(6, {{TF_ECHO, 0.3f}, {TF_DRIVE, 0.35f}});
 			w.drive(6, DT_RECT);
@@ -164,7 +164,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.insert(0, core::IFX_TRANSIENT, 1.f, {{sons4::TS_ATTACK, 0.72f}, {sons4::TS_SUSTAIN, 0.5f}});  // (lot 0812) the attack up
 			w.sound(1, "CLAP", V("TIGHT CP"), 0.54f, 0.48f);
 			w.fx(1, {{TF_VERB, 0.25f}});
-			w.sound(2, "HAT C", V("707 CH"), 0.42f, 0.58f);
+			w.sound(2, "HAT C", V("TIGHT CH"), 0.42f, 0.58f);
 			w.fx(2, {{TF_FTYPE, FK_HP}, {TF_CUTOFF, 0.55f}});
 			w.sound(3, "HAT O", V("PSY OH"), 0.44f, 0.42f);
 			w.fx(3, {{TF_FTYPE, FK_HP}, {TF_CUTOFF, 0.5f}, {TF_VERB, 0.1f}});

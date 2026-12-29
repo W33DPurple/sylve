@@ -14,8 +14,10 @@ namespace keys {
 void target(int64_t machine, const std::string& slug);  // the machine played, -1 = none
 void show();                                            // it takes the pads now, on its notes
 void pad(bool down, int row, int col, int velocity);
+bool note(bool down, int midi, int velocity);           // a note as it is, from the page of the machine. false: the line is full, ask again
 void press(push::Button b);                             // a button of the Push, down and up
 void chord(int64_t machine, push::Button held, const push::PushEvent& down, const push::PushEvent& up);  // a button held, another one or a pad tapped: on the notes of that machine
+void letGo();                                           // what the MIDI keyboards hold, their pedal too
 void step(double now);                                  // the MIDI keyboards come and go
 void close();                                           // before the drivers go
 

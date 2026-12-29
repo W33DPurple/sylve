@@ -977,6 +977,63 @@ struct PlayWrite {
 		}
 		sayf(h, "DOUBLE: %d lane%s twice as long", n, n > 1 ? "s" : "");
 	}
+#ifdef PUSHRACK_APP
+	/// (app) A lane made to last `ticks`, whole bars: the same curve, slower or faster. False: no lane there, or it is being written.
+	bool stretchLane(int i, int ticks, PlayHost& h) {
+		if (i < 0 || i >= kAutoLanes || !bank.lane[i].has() || autoRec || ticks <= 0 || ticks == bank.lane[i].length || ticks > kPlayMaxTicks)
+			return false;
+		int res = 1;
+		while (res < 8 && ticks / res > AutoLane::kPoints)
+			res *= 2;
+		if (ticks / res > AutoLane::kPoints)
+			return false;
+		keepLanes(h, "lane stretched");
+		const AutoLane& was = undoBank.lane[i];  // as it was, kept for Undo
+		AutoLane& l = bank.lane[i];
+		for (int p = 0; p < ticks / res; p++)
+			l.points[p] = AutoLane::pack(was.valueAt(static_cast<int64_t>(p) * res * was.length / ticks));
+		l.res = static_cast<uint8_t>(res);
+		l.length = ticks;
+		gliding[i] = false;
+		h.say("AUTOMATION: its length changed");
+		return true;
+	}
+	/// (app) A curve drawn with the mouse over the lane of `target`: `count` places (0..255) from place `from` of the kDrawn along
+	/// its length, straight between them. No lane there: one of `ticks`, flat at `flat`, before. `first`: a new gesture, one Undo.
+	static constexpr int kDrawn = 65;
+	bool drawLane(int target, int ticks, float flat, int from, int count, const uint8_t* v, bool first, PlayHost& h) {
+		if (autoRec || target < 0 || from < 0 || count < 1 || from + count > kDrawn || ticks <= 0 || ticks > kPlayMaxTicks)
+			return false;
+		int i = bank.find(target);
+		if (first || i < 0 || !bank.lane[i].has())
+			keepLanes(h, "lane drawn");
+		if (i < 0)
+			i = bank.alloc(target);
+		if (i < 0) {
+			h.say("AUTOMATION: no lane left");
+			return false;
+		}
+		AutoLane& l = bank.lane[i];
+		if (!l.has()) {
+			int res = 1;
+			while (res < 8 && ticks / res > AutoLane::kPoints)
+				res *= 2;
+			l.res = static_cast<uint8_t>(res);
+			l.length = ticks;
+			for (int p = 0; p < l.count() && p < AutoLane::kPoints; p++)
+				l.points[p] = AutoLane::pack(flat);
+		}
+		const int n = l.count();
+		for (int k = 0; k < count; k++) {
+			const int to = (from + k) * n / (kDrawn - 1), at = k ? (from + k - 1) * n / (kDrawn - 1) : to;
+			const float b = static_cast<float>(v[k]) / 255.f, a = k ? static_cast<float>(v[k - 1]) / 255.f : b;
+			for (int p = at; p <= to && p < n; p++)
+				l.points[p] = AutoLane::pack(to > at ? a + (b - a) * static_cast<float>(p - at) / static_cast<float>(to - at) : b);
+		}
+		gliding[i] = false;
+		return true;
+	}
+#endif
 	/// One-shot lanes start again (Play, a pattern change).
 	void retrigger(int64_t tick) {
 		for (AutoLane& l : bank.lane)

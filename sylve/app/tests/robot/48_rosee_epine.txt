@@ -1,0 +1,88 @@
+# (1.6, lot 30) BRUME, ROSEE, EPINE, CONFLUENCE. BRUME: a GEN over one that plays leaves no hole. EPINE: the first GEN of a new one
+# writes two bars, four in the slow styles, a length set by hand stays, one Undo; saved and opened again. ROSEE: GEN heard in
+# several styles. (Clip says its gestures first, two seconds: then LEN.)
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+ajouter Epine
+haut Epine
+dire a new EPINE, its first GEN: two bars
+photo vide
+gen Epine TEKNO 3
+lecture 1
+Clip
+attendre 3500
+attendu ecran LEN 32
+mesures 4
+son tekno
+attendu son Epine -35 3
+
+dire a new one in a slow style: four bars
+neuve
+attendre 300
+ajouter Epine
+haut Epine
+gen Epine DUB 3
+lecture 1
+Clip
+attendre 3500
+attendu ecran LEN 64
+mesures 4
+son dub
+attendu son Epine -45 3
+
+dire saved, opened again: the same length, the same law
+photo s
+sauver epine30.vcv
+neuve
+attendre 300
+ouvrir epine30.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Epine
+Clip
+attendre 3500
+attendu ecran LEN 64
+attendu pareil Epine s
+lecture 0
+
+dire BRUME: a GEN over one that plays, second by second by the ear ("son": the longest hole)
+neuve
+attendre 300
+ajouter Brume
+haut Brume
+gen Brume DEEP 3
+lecture 1
+mesures 4
+son avant
+gen Brume HARDTEK 5
+mesures 4
+son pendant
+attendu son Brume -35 0
+mesures 4
+son apres
+attendu son Brume -32 -2
+lecture 0
+
+dire ROSEE: three styles heard
+neuve
+attendre 300
+ajouter Rosee
+haut Rosee
+lecture 1
+gen Rosee MINIMAL 4
+mesures 4
+son minimal
+attendu son Rosee -35 0
+gen Rosee DUB 5
+mesures 4
+son dub
+attendu son Rosee -35 0
+gen Rosee TEKNO 6
+mesures 4
+son tekno
+attendu son Rosee -35 0
+lecture 0

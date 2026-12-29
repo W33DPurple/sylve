@@ -369,6 +369,28 @@ struct Seq {
 		else
 			clearStep(i);
 	}
+	/// (28/12) The notes of `head` last up to step `last`, no further: the rests on the way become ties, the next
+	/// written step stops it; past `last` its ties go (a chord over it starts on its own).
+	void holdTo(int head, int last) {
+		if (head < 0 || head >= kSteps || last < head || step[head].count == 0)
+			return;
+		const int end = head < len() ? len() : static_cast<int>(kSteps);
+		for (int k = head + 1; k <= last && k < end; k++) {
+			if (step[k].tie)
+				continue;
+			if (step[k].count > 0)
+				return;
+			clearStep(k);
+			step[k].tie = 1;
+		}
+		for (int k = last + 1; k < end && step[k].tie; k++) {
+			if (step[k].count > 0) {
+				step[k].tie = 0;
+				break;
+			}
+			clearStep(k);
+		}
+	}
 	/// The notes of step `i` replaced by `n` notes (a chord), its other settings kept.
 	void setNotes(int i, const int* notes, int n, int vel) {
 		if (i < 0 || i >= kSteps)

@@ -1,0 +1,142 @@
+# L'arrangement de Night walk, dans une fenêtre plus haute (1300 x 1028 à l'échelle 1.4) : quatre machines et leurs niveaux y tiennent.
+# Joué par app/outils/images_page.sh ; mots vérifiés dans app/ui/Arrangement.cpp et app/host/Robot.cpp le 29/12.
+accueil 0
+bulle 0
+depart
+accueil 0
+bulle 0
+attendre 800
+sauver ../page/brut/Night walk.vcv
+clic "HIDE"
+attendre 300
+lecture 1
+mesures 1
+
+dire l'arrangement : deux motifs par machine, joués l'un après l'autre
+choisir Foret
+attendre 300
+clic "Scene A2. Right click, or SCENE on the left: keep it, copy it, empty it, chain it" d
+attendre 150
+clic "Store what plays in A2"
+attendre 300
+choisir Racine
+attendre 300
+clic "Scene A2. Right click, or SCENE on the left: keep it, copy it, empty it, chain it" d
+attendre 150
+clic "Store what plays in A2"
+attendre 300
+choisir Canopee
+attendre 300
+clic "Scene A2. Right click, or SCENE on the left: keep it, copy it, empty it, chain it" d
+attendre 150
+clic "Store what plays in A2"
+attendre 300
+choisir Spore
+attendre 300
+clic "Scene A2. Right click, or SCENE on the left: keep it, copy it, empty it, chain it" d
+attendre 150
+clic "Store what plays in A2"
+attendre 300
+choisir Racine
+attendre 250
+clic "Scene A5. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+choisir Canopee
+attendre 250
+clic "Scene A5. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+choisir Spore
+attendre 250
+clic "Scene A5. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+mesures 2
+vue arr
+attendre 300
+clic "WHAT I PLAY"
+attendre 200
+clic "Clear"
+attendre 200
+vue machine
+mesures 4
+choisir Racine
+attendre 250
+clic "Scene A1. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+mesures 4
+choisir Canopee
+attendre 250
+clic "Scene A1. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+mesures 4
+choisir Spore
+attendre 250
+clic "Scene A1. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+choisir Foret
+attendre 250
+clic "Scene A2. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+mesures 8
+choisir Racine
+attendre 250
+clic "Scene A5. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+choisir Foret
+attendre 250
+clic "Scene A5. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+mesures 4
+choisir Foret
+attendre 250
+clic "Scene A1. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+choisir Racine
+attendre 250
+clic "Scene A2. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+choisir Canopee
+attendre 250
+clic "Scene A2. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+choisir Spore
+attendre 250
+clic "Scene A2. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 100
+mesures 8
+lecture 0
+vue arr
+attendre 300
+clic "WHAT I PLAY"
+attendre 200
+clic "Put everything into the song"
+attendre 500
+clic "SONG"
+attendre 400
+clic "WHOLE SONG"
+attendre 200
+clic "INTRO"
+attendre 200
+si "RACINE A1" clic "RACINE A1"
+attendre 200
+clic "WHOLE SONG"
+attendre 200
+clic "BUILD"
+attendre 200
+si "SPORE A1" clic "SPORE A1"
+attendre 200
+clic "WHOLE SONG"
+attendre 200
+clic "DROP"
+attendre 200
+si "SPORE A2" clic "SPORE A2"
+attendre 200
+clic "WHOLE SONG"
+attendre 200
+clic "OUTRO"
+attendre 200
+clic "BLOCK"
+attendre 300
+survol 120 27 60
+attendre 300
+capture ../page/brut/arrangement.png
+quitter

@@ -127,6 +127,9 @@ struct Note {
 	housefx::VocSaw saw[kSingers];
 	float vibPhase[kSingers] = {}, drift[kSingers] = {}, tilt[kSingers] = {};
 	float side[kSingers] = {};
+	// (lot 21) A choir is people: each comes in when it does (`wait`, samples), from a little
+	// under the note, finds its vibrato after, and never stands quite still.
+	float in[kSingers] = {}, wait[kSingers] = {}, driftTo[kSingers] = {}, sings = 0.f, dip[kSingers] = {};
 	float scoop = 0.f;   // (2026-12-25) TALKBOX, CHOPS: semitones under, climbing
 	float chop = 0.f, chopEnv = 1.f;  // CHOPS: the stutter, from the note's own start
 };
@@ -254,7 +257,15 @@ struct Engine {
 				n.tilt[s] = 0.f;
 				n.saw[s].inc = 0.f;  // its pitch at the next sample
 				n.side[s] = (s % 2 ? 1.f : -1.f) * (0.4f + 0.6f * rnd());
+				// (lot 21) the first on time, the others up to 25 ms after, 110 with a slow Attack
+				const bool people = type() == TY_CHOIR && voices() > 1;
+				n.in[s] = people && s > 0 ? 0.f : 1.f;
+				n.wait[s] = n.in[s] > 0.f ? 0.f : rnd() * (0.025f + 0.085f * clampf(v[P_ATTACK], 0.f, 1.f)) * sr;
+				n.dip[s] = type() == TY_CHOIR ? -0.5f * rnd() * clampf(2.f * v[P_DETUNE], 0.f, 1.f) : 0.f;
+				n.driftTo[s] = 2.f * rnd() - 1.f;
 			}
+		if (fresh)
+			n.sings = 0.f;
 	}
 	void noteOff(int key) {
 		for (Note& n : note)
@@ -316,6 +327,7 @@ struct Engine {
 		if (type() == TY_TALKBOX)
 			sharp *= 1.35f;
 		float glide = 1.f - std::exp(-16.f / (0.012f * sr));  // 12 ms
+		const bool twoHeads = type() == TY_CHOIR && voices() > 1 && v[P_SPREAD] > 0.01f;
 		float loud = 0.f;
 		for (int n = 0; n < 4; n++) {
 			float hz = a.hz[n] * std::pow(b.hz[n] / a.hz[n], t) * shift;
@@ -326,7 +338,12 @@ struct Engine {
 			float q = clampf(fNow[n] / (bw * (1.f + 0.3f * shift)) * sharp, 0.8f, 40.f);
 			mouth[0][n].set(fNow[n], q, sr);
 			// (corr3) the right side: the same filter, its own state
-			mouth[1][n].k = mouth[0][n].k, mouth[1][n].a1 = mouth[0][n].a1, mouth[1][n].a2 = mouth[0][n].a2, mouth[1][n].a3 = mouth[0][n].a3;
+			if (twoHeads) {  // (lot 21) but where singers stand left and right: no two heads are alike
+				static const float kHead[4] = {1.035f, 0.975f, 1.03f, 0.985f};
+				mouth[1][n].set(std::min(fNow[n] * (1.f + (kHead[n] - 1.f) * v[P_SPREAD]), 0.45f * sr), q, sr);
+			}
+			else
+				mouth[1][n].k = mouth[0][n].k, mouth[1][n].a1 = mouth[0][n].a1, mouth[1][n].a2 = mouth[0][n].a2, mouth[1][n].a3 = mouth[0][n].a3;
 			// What this formant lets through of a glottis falling 12 dB an octave.
 			loud += aNow[n] * aNow[n] * (fNow[n] / q) / (fNow[n] * fNow[n]);
 		}
@@ -392,6 +409,8 @@ struct Engine {
 				}
 			}
 			float g = n.env * n.vel * perSinger;
+			// (lot 21) A note sung harder is brighter, not only louder (100 of 127: as it was).
+			const float tiltN = std::min(0.95f, tiltC * (1.f + 1.1f * (n.vel - 0.787f)));
 			if (ty != TY_CHOIR) {
 				if (slow)
 					n.scoop *= std::exp(-16.f / (0.03f * sr));
@@ -408,20 +427,35 @@ struct Engine {
 			}
 			if (slow || n.saw[0].inc == 0.f) {
 				float hz = 261.63f * std::exp2((static_cast<float>(n.key - 60) + bend + (ty != TY_CHOIR ? n.scoop : 0.f)) / 12.f);
+				n.sings += 16.f / sr;
+				const bool choir = ty == TY_CHOIR;
+				const float warm = choir ? clampf((n.sings - 0.15f) * 2.5f, 0.f, 1.f) : 1.f;  // the vibrato of a held note
 				for (int s = 0; s < nv; s++) {
+					if (choir) {
+						if (rnd() < 48.f / sr)  // three times a second
+							n.driftTo[s] = 2.f * rnd() - 1.f;
+						n.drift[s] += 64.f / sr * (n.driftTo[s] - n.drift[s]);
+						n.wait[s] -= 16.f;
+						n.dip[s] -= 16.f / (0.07f * sr) * n.dip[s];
+					}
 					n.vibPhase[s] += 16.f * vibHz * (1.f + 0.07f * n.drift[s]) / sr;
 					if (n.vibPhase[s] >= 1.f)
 						n.vibPhase[s] -= 1.f;
-					float vib = vibDepth * std::sin(6.2831853f * n.vibPhase[s]);
+					float vib = warm * vibDepth * std::sin(6.2831853f * n.vibPhase[s]);
 					float spreadCents = nv > 1 ? detune * (2.f * static_cast<float>(s) / static_cast<float>(nv - 1) - 1.f) : 0.f;
-					float f = hz * (1.f + spreadCents + vib + 0.002f * n.drift[s]);
+					float f = hz * (1.f + spreadCents + vib + (choir ? 0.0035f : 0.002f) * n.drift[s] + 0.05946f * n.dip[s]);
 					n.saw[s].inc = clampf(f / sr, 1e-6f, 0.45f);
 				}
 			}
 			for (int s = 0; s < nv; s++) {
 				float x = n.saw[s].next();
-				n.tilt[s] += tiltC * (x - n.tilt[s]);  // the glottal spectrum falls
-				float y = g * (breath > 0.f ? n.tilt[s] + breath * 0.8f * noise.next() : n.tilt[s]);
+				n.tilt[s] += tiltN * (x - n.tilt[s]);  // the glottal spectrum falls
+				if (n.in[s] < 1.f) {  // (lot 21) not in yet, or coming in over 30 ms
+					if (n.wait[s] > 0.f)
+						continue;
+					n.in[s] = std::min(1.f, n.in[s] + 33.f / sr);
+				}
+				float y = g * n.in[s] * (breath > 0.f ? n.tilt[s] + breath * 0.8f * noise.next() : n.tilt[s]);
 				float pan = nv > 1 ? spread * n.side[s] : 0.f;
 				srcL += y * (1.f - pan);
 				srcR += y * (1.f + pan);

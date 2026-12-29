@@ -4,7 +4,7 @@ A workshop to make one sound from nothing, then send it to the machine that will
 ## Start
 1. Click **GEN**: a new sound. Again, until one has something.
 2. Click **MUTATE** to look around it.
-3. Click **SEND**: it goes to the machine chosen in **+ATELIER**.
+3. Beside **SEND**, choose where it goes: a track, a sound or a pad of any machine of the session. Click **SEND**.
 
 ## The tabs
 - **SOURCE**: the waves

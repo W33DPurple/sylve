@@ -292,12 +292,19 @@ struct Engine {
 		float hard = clamp01(p[MP_HARDNESS]);
 		float vs = clamp01(p[MP_VELOCITY]);
 		float vv = (1.f - vs) * 0.7f + vs * vel;
+		// (lot 26) The force heard in the colour: the contact below is held to 0.35 of a period, so from
+		// A3 up a soft and a hard strike had one and the same spectrum. The upper partials lean with
+		// the hand, by VELOCITY; nothing moves at 100.
+		const float lean = 1.6f * vs * (vel - 100.f / 127.f);
 		float tau = d.contactMs * 0.001f * around(1.f - hard, 1.3f) * (1.45f - 0.8f * vv);
 		// A high bar is stiffer under the mallet: the contact never so long that
 		// the note's own partial falls past the mallet's first zero.
 		float fNote = noteHz(note);
-		if (tau > 0.35f / fNote)
-			tau = 0.35f / fNote;
+		// (lot 26) A strike over 100 leaves the bar sooner (down to a quarter of a period at 127): its
+		// bar partials ring, which a marimba struck hard lets out.
+		const float most = 0.35f - 0.11f * std::fmin(1.f, vs / 0.7f) * clamp01((vel - 100.f / 127.f) / (27.f / 127.f));
+		if (tau > most / fNote)
+			tau = most / fNote;
 		float spread = (clamp01(p[MP_SPREAD]) - 0.5f) * 2.f;
 		int posIdx = static_cast<int>(clampf(d.pos * around(p[MP_POSITION], 1.5f), 0.f, 1.f) * (plonk::kPositions - 1));
 		float t60 = std::exp(lerpf(std::log(d.t60Lo), std::log(d.t60Hi), clampf((note - 48.f) / 48.f, -0.5f, 1.5f)));
@@ -331,8 +338,12 @@ struct Engine {
 			float f = f0 * ratio;
 			if (f > 0.45f * sr || f < 15.f)
 				continue;
-			if (strike)
+			if (strike) {
 				a *= contactGain(f, tau);
+				const float up = ratio / d.pitchMode;
+				if (up > 1.01f)  // (lot 26) and no two strikes fall on the very same place
+					a *= std::pow(up, lean) * (1.f + 0.16f * rng.next());
+			}
 			// Higher partials die faster than the note's own, lower ones (a bell's hum) last longer.
 			float tk = t60 / std::pow(ratio / d.pitchMode, alpha);
 			if (tk > 1.6f * t60)

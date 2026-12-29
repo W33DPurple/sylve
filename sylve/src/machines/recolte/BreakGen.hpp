@@ -202,6 +202,34 @@ inline void parseOwn(int own, int a, int b, Cut out[16]) {
 	for (int k = 8; k < 16; k++)
 		out[k] = second[k];
 }
+/// (lot 29) Templates `a` (the first half) and `b` (the second) of a family.
+inline void parseHalves(int family, int a, int b, Cut out[16]) {
+	Cut second[16];
+	parse(family, a, out);
+	parse(family, b, second);
+	for (int k = 8; k < 16; k++)
+		out[k] = second[k];
+}
+/// (lot 29) The answer of a bar: its last beat says something else than its template (a fill's
+/// part in a phrase). `spice`: the family's flag, for the one that uses it.
+constexpr int kAnswers = 8;
+inline void answer(Cut c[16], int which, uint8_t spice) {
+	auto play = [&](int k, int q, uint8_t flags = 0) {
+		c[k].on = true;
+		c[k].q = static_cast<int8_t>(q);
+		c[k].flags = flags;
+	};
+	switch (which) {
+		case 0: play(12, 12); play(13, 13); play(14, 12); play(15, 13); break;             // the beat's half, twice
+		case 1: play(14, 0); play(15, 1); break;                                           // the next one comes early
+		case 2: play(12, 4); play(13, 5); play(14, 4); play(15, 4, 4); break;              // the second beat's, rolled
+		case 3: play(13, 12); play(14, 12); play(15, 13); break;                           // three of the same, then on
+		case 4: play(14, 15, 1); play(15, 14, 1); break;                                   // it turns back
+		case 5: play(12, 8); play(13, 9); play(14, 10, spice); play(15, 11, spice); break; // the third beat's, the family's way
+		case 6: play(10, 8); play(11, 8); play(12, 12); play(13, 13); break;               // the push before the fourth beat
+		default: play(12, 12); play(13, -1, 8); play(14, 6); play(15, 7); break;           // a breath, the pickup of the second
+	}
+}
 /// The family's spice: the flag SL AMT adds here and there (STUT, HALF, CUT, REV).
 inline uint8_t spiceOf(int family) {
 	static const uint8_t s[kFamilies] = {1, 4, 4, 4, 4, 2, 8, 1, 8, 8, 4, 2};

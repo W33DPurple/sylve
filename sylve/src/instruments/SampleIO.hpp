@@ -28,6 +28,9 @@ struct Sample {
 	float energy[kSlices] = {};
 	int sliceStart[kSlices] = {};  // first frame of each pad's slice; -1 = pad unused
 	bool autoSlice = true;         // cut on transients (a voice, a loop) instead of 32 equal parts
+#ifdef PUSHRACK_APP
+	char name[40] = {};            // (app) its file, as the page says it; empty: recorded here
+#endif
 
 	bool empty() const { return frames <= 0; }
 	int sliceCount() const {
@@ -55,6 +58,9 @@ struct Sample {
 	void clear() {
 		frames = 0;
 		std::memset(energy, 0, sizeof(energy));
+#ifdef PUSHRACK_APP
+		name[0] = 0;
+#endif
 	}
 	void ensureCapacity(int f) {
 		if (f > 0 && static_cast<int>(data.size()) < f * 2)
@@ -69,6 +75,9 @@ struct Sample {
 		std::swap(autoSlice, o.autoSlice);
 		std::swap_ranges(energy, energy + kSlices, o.energy);
 		std::swap_ranges(sliceStart, sliceStart + kSlices, o.sliceStart);
+#ifdef PUSHRACK_APP
+		std::swap_ranges(name, name + sizeof(name), o.name);
+#endif
 	}
 	/// Bounded copy into an already allocated buffer (no reallocation when
 	/// the capacity is enough).
@@ -81,6 +90,9 @@ struct Sample {
 		autoSlice = o.autoSlice;
 		std::copy(o.energy, o.energy + kSlices, energy);
 		std::copy(o.sliceStart, o.sliceStart + kSlices, sliceStart);
+#ifdef PUSHRACK_APP
+		std::copy(o.name, o.name + sizeof(name), name);
+#endif
 	}
 	/// One slice as its own sound (for export).
 	void extractSlice(int k, Sample& out) const {
@@ -139,6 +151,11 @@ struct Sample {
 			env[h] = std::sqrt(static_cast<float>(acc / (2.0 * hop)));
 		}
 		std::vector<float> onset(n, 0.f);
+		return cutsFrom(env.data(), onset.data(), n, hop, frames, sliceStart);
+	}
+	/// Where to cut, from the loudness `env` of its `n` hops of `hop` frames; `onset`: as many zeros. False: fewer than two
+	/// onsets stand out, `start` as it was. Nothing allocated.
+	static bool cutsFrom(const float* env, float* onset, int n, int hop, int frames, int* start) {
 		float maxOnset = 0.f;
 		for (int h = 2; h < n; h++) {
 			float past = std::max(env[h - 1], env[h - 2]);
@@ -148,8 +165,9 @@ struct Sample {
 		if (maxOnset <= 1e-4f)
 			return false;
 		int minGap = std::max(1, static_cast<int>(0.06f / 0.005f));  // 60 ms
-		std::vector<int> picks;
-		for (int h = 2; h < n && static_cast<int>(picks.size()) < kSlices * 4; h++) {
+		int picks[kSlices * 4 + 1];
+		int count = 0;
+		for (int h = 2; h < n && count < kSlices * 4; h++) {
 			if (onset[h] < maxOnset * 0.12f)
 				continue;
 			bool localMax = true;
@@ -158,28 +176,31 @@ struct Sample {
 					localMax = false;
 			if (!localMax)
 				continue;
-			if (!picks.empty() && h - picks.back() < minGap) {
-				if (onset[h] > onset[picks.back()])
-					picks.back() = h;
+			if (count > 0 && h - picks[count - 1] < minGap) {
+				if (onset[h] > onset[picks[count - 1]])
+					picks[count - 1] = h;
 				continue;
 			}
-			picks.push_back(h);
+			picks[count++] = h;
 		}
-		if (static_cast<int>(picks.size()) < 2)
+		if (count < 2)
 			return false;
-		if (static_cast<int>(picks.size()) > kSlices) {
+		if (count > kSlices) {
 			// Keep the strongest 32, in time order.
-			std::sort(picks.begin(), picks.end(), [&](int a, int b) { return onset[a] > onset[b]; });
-			picks.resize(kSlices);
-			std::sort(picks.begin(), picks.end());
+			std::sort(picks, picks + count, [&](int a, int b) { return onset[a] > onset[b]; });
+			count = kSlices;
+			std::sort(picks, picks + count);
 		}
 		// The first pad always plays from the very start.
-		if (picks[0] > minGap)
-			picks.insert(picks.begin(), 0);
-		if (static_cast<int>(picks.size()) > kSlices)
-			picks.resize(kSlices);
-		for (size_t k = 0; k < picks.size(); k++)
-			sliceStart[k] = std::min(frames - 1, picks[k] * hop);
+		if (picks[0] > minGap) {
+			std::copy_backward(picks, picks + count, picks + count + 1);
+			picks[0] = 0;
+			count++;
+		}
+		if (count > kSlices)
+			count = kSlices;
+		for (int k = 0; k < count; k++)
+			start[k] = std::min(frames - 1, picks[k] * hop);
 		return true;
 	}
 	/// Linear-interpolated stereo read; silent outside the sound.

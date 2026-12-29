@@ -426,6 +426,7 @@ struct MalletHost : CordesHost<cordes::mallet::Engine, cordes::mallet::MP_COUNT,
 		decayId = cordes::mallet::MP_DECAY;
 		hint = "INSTRUM  HARDNESS = the mallet  TUBE  TREM = the vibraphone's motor";
 	}
+	int presetModel(int i) const override { return i >= 0 && i < cordes::kMalletSoundCount ? static_cast<int>(cordes::kMalletSounds[i].v[cordes::mallet::MP_MODEL]) : -1; }  // (lot 26) for GEN
 	void tick(int64_t t, const Context&) override { e.tick(t); }
 	void process(const Context& c, const Pressure& p, float& l, float& r) override {
 		e.running = c.running;

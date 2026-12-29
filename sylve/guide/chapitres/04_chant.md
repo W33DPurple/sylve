@@ -60,6 +60,10 @@ Un cran = 5 %, avec Shift 1 % ; l'encodeur s'arrête sur `normal`. Tout à `norm
 
 **Comment GEN écrit** : un hook (un rythme entier de la recette et un dessin de notes), redit avec ses notes, ses accents et ses glissés, déplacé en bloc sur l'accord du moment. Les autres sections sont faites avec lui : même début et autre fin, montée d'un degré, tête redite, contraste tiré du hook (en retard, renversé, étiré), relance d'un riff ou cadence d'une chanson. GEN écrit 24 phrases (jusqu'à 56) et garde l'une des quatre meilleures ; celles qui n'ont pas de hook, errent, ont un trou ou finissent en l'air sont écartées. **CANOPÉE ou des accords joués** : la phrase suit leur progression. **Sans accord** : elle reste sur l'accord de la tonique, comme la contre-mélodie et la basse dérivée (avant, elle suivait une progression que personne ne jouait).
 
+**GEN après GEN** : le rythme des quatre dernières phrases est écarté quand le style en a un autre. TECHNO, TEKNO, HARDTEK et DARKPSY mettent une section à l'octave dans une phrase sur deux, ORIENT a ses ornements et sa seconde abaissée en descendant vers la tonique, LATIN et AFRO un glissé de temps en temps. **LIBERTÉ** (encodeur 8 de GEN) écrit aussi des notes qui ne viennent pas à chaque tour (une chance de 60 à 80 %, ou un tour sur deux), et des roulements en fin de section en FULL-ON, DARKPSY, HI-TECH, HARDTEK et ACIDCORE ; à 0, la phrase est la même à chaque tour.
+
+**New touche aussi le rythme** : MUTATE en ALL bouge les hauteurs du hook et, à partir de 25 % de Mutate, une chose de son rythme : une note un pas plus loin, une coupée en deux, deux liées ; une deuxième retouche à partir de 60 %. Le même changement partout où le hook revient. L'une des huit dernières phrases ne revient pas. Ton riff doit garder son rythme : `Mut Kind` sur NOTES.
+
 ## FLOW : la mélodie qui se fabrique toute seule
 
 **+ STYLE 5/5 FLOW** : une boucle de tirages au sort lue par un quantizer, comme une Turing Machine. Elle joue à la place de la phrase, dans la gamme et sur l'horloge, avec les rythmes du style. AUTO (2/5), lui, transforme la phrase toutes les N boucles.

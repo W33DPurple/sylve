@@ -6,6 +6,16 @@
 
 **At the start**: 8 empty tracks, `EMPTY  New=REC` / `Shift+Rec=RETRO`. **Without Play, no capture.**
 
+## On its page
+
+- **Two views**: LOOPS (the eight loops together) and STEPS (the slices of the open one, step by step). **YOUR LOOPS** is at the right of the first line.
+- **A line a loop**: play, where it listens, its number of bars, then **REC** (from the next bar; a second click cancels), **RETRO** (what has just been played), **DUB**, **CLEAR**, its wave, M, S and LEVEL.
+- **Double click on a wave** puts a mark; GENES chooses between two marks.
+- **SLICES or KEYS**, under the loops: the eight keys play the slices of the loop, or its pitches. STUTTER and SCRATCH are at the top, each with its list, and the slider SWEEP.
+- **The eight big knobs**: Loop Level, Pan, Filter, Resonance, Transpose, Wear, To Reverb, To Echo.
+- **The tabs**: SOURCE (how it records, speed, grain, GENES), FILTER (with the damage), AMP, FX, MOD, SEQ (the slices, the steps, STUTTER + SCRATCH, the scenes), SETUP.
+- **SETUP, page SOUND**: load a WAV into the loop, save it as a WAV, send its slices to FORÊT.
+
 ## The buttons
 
 **Note**: column = track; row 8 = slice 1 … row 1 = slice 8 (beyond 8 slices, the 64 pads play the slices of the chosen track, 8 per row from the top left; the bottom button row still chooses the track); tap = jump on the next 16th note, then back in phase; pad held = the slice loops. **Hold Note + pad = KEYS** (the slice at every pitch). Bottom button row = track (Shift = mute; **hold Mute / Solo + button**). Encoders: Level, Pan, Filter, Reso, Half, Rev, Keep, Start (Shift + n = the last setting touched, for track n). Strip = SWEEP (filter of the whole output). Octave Down / Up = HALF / REV. **Hold Repeat = STUTTER** (scene = speed; Shift while releasing = it stays). **Shift + Repeat = SCRATCH** (8 gestures; turntable on Shift + strip). Accent = listen to IN L/R.
@@ -25,10 +35,11 @@
 | FX 4/4                        | `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` of the track; CRUSH, RING, COMB, WOW                                                                         |
 | MOD (3 pages)                 | Rate, Shape, Sync; CV IN; CV OUT                                                                                                                   |
 | SEQ 1/3               | SlcQuant, Half, Rev, Start, **Pitch** (follows / keeps / stretch), Slices (eighths, onsets, 16, 32, 64, 16 onset…), Transp, Play (loop / one-shot) |
-| SEQ 2/3 CLIP, 3/3 CHAIN       | PAGE, LEN, RETRO, DUB, SOURCE, MON, SL GEN, SL AMT; Next, Bars, GRID (loop / bar), STYLE (OWN or a genre of the rack)                              |
+| SEQ 2/3 CLIP, 3/3 CHAIN       | PAGE, LEN, RETRO, DUB, SOURCE, MON, SL GEN, SL AMT; Next, Bars, GRID (loop / bar), STYLE (OWN or a genre of the rack), Vel>Vol                              |
 | MACHINE                       | Master, In gain, SlcQuant, Xfade, MstRvb, RackNrg                                                                                                  |
 
 - `Pitch`: follows = the loop follows the tempo in pitch; keeps = keeps its pitch; stretch = keeps pitch and duration.
+- **Vel>Vol** (SEQ 3/3, encoder 5): how much the force of a pad moves the level of the slice, the one-shot or the KEYS note it plays. 35% on a new RÉCOLTE, 0 in the sessions of before; at 0 every pad plays alike.
 - **SLICES** (SEQ 1/3, encoder 6): after eighths and onsets come 16, 32, 64 (equal parts) and 16 onset… (edges placed on the attacks within ±1 ms).
 - **Model** (FILTER, encoder 6): ORIG = the basic filter, then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12 (15 ms crossfade). With a model, Filter becomes its cutoff over the whole travel (closed on the left, open on the right, the screen gives the Hz); its step locks follow. WASP costs 15 to 20 % of a core per track.
 - **FADE** (AMP 5): fade in / out over 1 beat to 8 bars (`T3: fade out 2 bars on bar`). **QUANT** (AMP 6): on the bar, at the end of the loop, on the phrase.
@@ -36,7 +47,7 @@
 - Recalling a set does not touch RÉCOLTE (`RECOLTE keeps its loops`). 32 scenes.
 - **The time signature of the rack**: a capture (New, RETRO, TAKE) counts bars in Core's time signature: 4 bars of 3/4 last 12 beats. Each take keeps the time signature it was recorded in, even if the rack changes later; it is stored with the patch. QUANT "on the bar" falls on the bar line of the rack. A loaded WAV (FILES) stays in 4/4.
 - **FILES** (Shift + Browse): encoder 1 = file, 2 = family, bottom button n = load into track n; 66 sounds supplied (loops: indus 140, psy 145, tekno 165, tribe 175). ATELIER's renders (RENDER) come first, newest at the top, marked ATELIER, read again each time it opens.
-- **A slice of a FILE take sent to FORÊT** goes at the tempo of the patch: VARI (pitch follows, by default) or STRETCH (pitch kept: Shift + Duplicate with no pad held, or the menu).
+- **A slice of a FILE take sent to FORÊT** goes at the tempo of the patch: VARI (pitch follows, by default) or STRETCH (pitch kept: Shift + Duplicate with no pad held; with the mouse, **Keep Their Pitch** in the tab SETUP, page SOUND).
 
 **Its own gestures**
 
@@ -71,9 +82,10 @@
 - Rows 4-1 apply to the **held step**; with no step held, they set the **pen** (what a tap on an empty step writes; empty pen = the slice where the step is). Press a lit flag again and it goes out.
 - Short tap on a full step = cleared; Delete + step = cleared; Duplicate + step + step = copied.
 - **Step held + encoders**: SLICE, VOL, FILTER, PROB, COND, —, —, SLIDE (off / LOCK); Delete + VOL / FILTER = lock removed; in a tab, step held + LEVEL or FILTER = its lock. With no step held: LEVEL, PAN, FILTER, RESO, HALF, REV, STUTTER, SL AMT.
-- **Shift + New = GEN of the steps** (the SL GEN draw at SL AMT, a few STUT / HALF / CUT, VOL / FILTER locks; with STYLE on a genre, SEQ 3/3 encoder 4, it draws break chops of that genre: chopped jungle, repeated house, lazy hip-hop, long-short swing…, four templates per family; the rack GEN puts its genre there; STYLE comes back with Undo); **New = MUTATE** (one to three steps); **Delete + New = steps removed**. On the bar if the track is playing. In this view, New is no longer the capture (Shift + Record = RETRO still works).
+- **Shift + New = GEN of the steps** (the SL GEN draw at SL AMT, a few STUT / HALF / CUT, VOL / FILTER locks; on empty steps and a loop of two bars or more, the first GEN sets GRID on `bar`, so that it cuts at the 16th note; the last bar answers the others; none of the last four draws comes back; with STYLE on a genre, SEQ 3/3 encoder 4, it draws break chops of that genre: chopped jungle, repeated house, lazy hip-hop, long-short swing…, four templates per family; the rack GEN puts its genre there; STYLE comes back with Undo); **New = MUTATE** (one to three steps); **Delete + New = steps removed**. On the bar if the track is playing. In this view, New is no longer the capture (Shift + Record = RETRO still works).
 - **VARY: Shift + encoder 8** (STEPS view) = the steps change by themselves. One turn out of four is the one you wrote; the other three move further and further away from it (slice from the same place in another beat, repeat, reverse, half speed, gap), then back. 0 % = as written. Also works on a loop with no steps. Per track, kept in the project and in Undo; Delete + New sets it back to 0.
-- Two identical steps in a row play the slice in one go. An empty track = the plain loop, nothing computed. Kept in the patch and Undo, **in the scenes and the User bank** (a scene stored without steps leaves the steps as they are), and **on the panel**: the 16 steps of the chosen track at the foot of its card, a click writes the slice or clears the step.
+- A step can start inside its slice (GEN does it): the screen writes `s3+1`, slice 3 and one step on. Turn SLICE, or tap a slice, and it starts at the slice again.
+- Two identical steps in a row play the slice in one go. An empty track = the plain loop, nothing computed. Kept in the patch and Undo, **in the scenes and the User bank** (a scene stored without steps leaves the steps as they are), and on its page, in the view **STEPS**: a click writes the slice or clears the step.
 
 **Also**: Duplicate + scene + another scene really copies the scene; PANIC empties the track inserts; a rack GEN in a scene that is not playing writes the steps of its loop tracks without launching it.
 
@@ -121,7 +133,7 @@ Prerequisite: a rack that is playing, Play.
 38. **Locks.** Hold a step + row 2 pad 4 (VOL 4/8), row 1 pad 1. _Expected:_ that step quieter and muffled.
 39. **GEN of the steps.** Shift + New, then New ×3. _Expected:_ on the bar, the loop reordered with a few STUT and CUT.
 40. **Return.** Delete + New. _Expected:_ the loop as it was.
-41. **Seams.** A looped pad sound, steps with different slices. _Expected:_ listen for a click or a gap at the seams (1.5 ms dip).
+41. **Seams.** A looped pad sound, steps with different slices. _Expected:_ neither a click nor a gap at the seams: steps that follow each other in the loop play it straight, the others cross in 8 ms, or at once on an attack.
 
 ## Pitfalls
 

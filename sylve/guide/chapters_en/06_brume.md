@@ -9,15 +9,27 @@
 - **Xpander**: six voices that each breathe; last page of SOURCE = its **matrix** (encoder 1 View MATRIX / LFO / ENV / RAMP, 2 the slot; MATRIX: Source, Dest, Amount, `Used n/20`).
 - **Resona**: each held note is a resonator (Model MODAL, SYMPA, STRING, FM, BOWED), struck on the tempo (Strike), blown (Breath; on BOWED, rubbed glass or bell, Breath is the bow), or excited by the layer's SOURCE; Struct, Damping, Wide.
 - **Additive**: Scan lets only one band of harmonics through (Center, Span), Travel moves it around by itself, FM twists the whole thing.
+- **Tape**: it plays as loud as the other engines from its first pass, and keeps that level as the loop fills.
+- **Mimeo** (Hold = PADS): a pad holds the loop once the memory has heard one whole; tapped earlier, it takes hold as soon as the loop is there.
 - **Binaural**: on headphones (the beating is between the ears); on speakers, Width 0 or Pulse.
 - **Synthi**: 8 patches (DRONE, XMOD, RING, BLEEP, WIND, CHAOS, TRAPEZ, RUN), 4 free pins; TIMBRE / POSITION = the joystick; **one column only**, drawn by GEN in 12 styles out of 20.
 - **Lyra**: the 8 rows = the 8 sensors; Hold = a drone without holding anything, Tail = a release of up to 20 s.
 
 **8 factory atmospheres**: Aube, Sousbois, Mycelium, Lagon, Nebula, Cathedra, Breakdwn, Ombre. **At the start**: empty, `EMPTY  Brws=ATMOS` / `Shift+New=GEN`; a tapped pad already sounds. Columns: Mangrove, Solina, PS-3100, SMR, Grains, Plonk, 3Sisters, Tape.
 
+## On its page
+
+- **Three views**: LAYERS (the eight layers together), MOVES (what each one does by itself) and VOYAGE (the stages of the journey). **ATMOSPHERES**, at the right of the first line, has the sounds.
+- **A layer**: its engine in a list, M, S, and its wave. Drag the wave up or down = its level, sideways = its pan.
+- **Its eight circles are notes**: click one = it sounds and stays, click again = it stops; the wheel or a right click chooses another note. The row C2 to C5, under the layers, plays the open one.
+- **The picture is the energy**: drag it up, all opens and moves; down, all calms down. HOLD, TRAVEL, FREEZE, ABSORB and TAPE are over the layers.
+- **MOVES**: drag a layer up = it goes further, sideways = faster. **VOYAGE**: click a stage = go there; its bars are dragged sideways.
+- **The eight big knobs**: Layer Level, Timbre, Tone, Swell, Release, Space, Move, Pan.
+- **The tabs**: SOURCE (the engine and its settings), FILTER, AMP (the swell), FX (reverb, echo, ABSORB, inserts, sends, duck), MOD, SEQ (VOYAGE, GEN), SETUP (load a WAV, ten seconds of it at most).
+
 ## The buttons
 
-**Note, the field**: column = layer; row = added note (root, fifth, octave, tenth, twelfth, fourteenth, 2 octaves, ninth). Tap = the note comes in and stays; a short tap on a note that is sounding = it goes out; the screen says `L2 Solina: C5  min 10th`. Pressure = the note swells. Bottom button row = choose the layer (Shift = mute, **hold Mute + button** = mute too, hold Solo + button = solo, Delete + button = its notes go away). Encoders: Level, Timbre, Tone, Swell, Release, **Space**, Move, Pan of the layer (touch an encoder = the pads show that setting for all 8; Shift + encoder n = layer n). Strip = breath (50 % neutral). **Repeat = FREEZE** (tap = toggle, held = as long as you press); **Delete + Repeat = TAILS**. **Accent = ABSORB** (held + enc. 1 / 2 = source / level). Record = the Tape column records. Pedal 1 = hold all the notes.
+**Note, the field**: column = layer; row = added note (root, fifth, octave, tenth, twelfth, fourteenth, 2 octaves, ninth). Tap = the note comes in and stays; a short tap on a note that is sounding = it goes out; the screen says `L2 Solina: C5  min 10th`. Pressure = the note swells. A pad struck harder makes its layer louder and brighter, a soft one darker (a BRUME of 1.6). Bottom button row = choose the layer (Shift = mute, **hold Mute + button** = mute too, hold Solo + button = solo, Delete + button = its notes go away). Encoders: Level, Timbre, Tone, Swell, Release, **Space**, Move, Pan of the layer (touch an encoder = the pads show that setting for all 8; Shift + encoder n = layer n). Strip = breath (50 % neutral). **Repeat = FREEZE** (tap = toggle, held = as long as you press); **Delete + Repeat = TAILS**. **Accent = ABSORB** (held + enc. 1 / 2 = source / level). Record = the Tape column records. Pedal 1 = hold all the notes.
 
 **Note a 2nd time: KEYS.** A keyboard in the scale for the chosen layer (bottom left = root; to the right = next degree; one row = three degrees). 8 notes per layer, shared with the field (`L2: 8 notes, take one away`). **Shift + Note = IN KEY / CHROMATIC** (`KEYS CHROMATIC: lit = in key`); the view is kept in the patch.
 

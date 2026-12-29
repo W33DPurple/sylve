@@ -81,7 +81,11 @@ static LONG WINAPI faulted(EXCEPTION_POINTERS* x) {
 		if (f[0] <= bp) break;
 		bp = f[0];
 	}
-	FATAL("Accès interdit à %p, fil %lu :%s", reinterpret_cast<void*>(x->ExceptionRecord->ExceptionInformation[1]), GetCurrentThreadId(), s.c_str());
+	wchar_t w[MAX_PATH] = {};  // the file it comes from: Sylve, a driver, Windows
+	HMODULE m = nullptr;
+	if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(x->ContextRecord->Rip), &m) && m) GetModuleFileNameW(m, w, MAX_PATH);
+	FATAL("Accès interdit à %p, fil %lu, dans %s + %llx :%s", reinterpret_cast<void*>(x->ExceptionRecord->ExceptionInformation[1]), GetCurrentThreadId(), string::UTF16toUTF8(w).c_str(),
+	      (unsigned long long) (x->ContextRecord->Rip - reinterpret_cast<uintptr_t>(m)), s.c_str());
 	return EXCEPTION_CONTINUE_SEARCH;
 }
 static LONG WINAPI crashed(EXCEPTION_POINTERS* x) {
@@ -745,10 +749,11 @@ static int run(int argc, char** argv) {
 			h.uiScale = std::max(std::round(dpi * 4.f) / 4.f, v && v->width >= 2400 && !test ? 1.25f : 1.f);
 		}
 		if (o.scale > 0.f) h.uiScale = o.scale;
+		if (!test) shell::page(h.deckShut ? -1 : h.deckAt);  // the deck as it was left
 		if (!o.mute && h.firstRun) h.audio->autoSelect();
 		if (h.firstRun && !test) shell::welcome(true);
 		else if (!h.firstRun && !test && h.before != SYLVE_VERSION && !h.noticeBad)
-			h.notice("Sylve " SYLVE_VERSION ". New: ALL SCENES over the panel turns a sound in every scene at once, AMP holds every envelope, GEN and MUTATE fall on the bar; CHANGES.txt has the whole list");
+			h.notice("Sylve " SYLVE_VERSION ". New: every machine at an even level, GEN writes longer lines and does not repeat itself, one Duck for all, SOURCE says the words you type; CHANGES.txt has the whole list");
 		if (test) {
 			shell::page(o.deck), shell::rackView(o.rackAuto), shell::gallery(o.gallery);
 			const double t0 = system::getTime();
@@ -836,12 +841,16 @@ static int run(int argc, char** argv) {
 	}
 	appeng::setListener(nullptr);
 	shell::decksClose();
+	shell::pagesClose();
+	shell::finderClose();
 	dj::close();
 	keys::close();
 	delete h.rec;
 	letGo(test);
 	delete h.rewind;
 	h.rewind = nullptr;
+	// The machines go before the window's own pieces: one of these, let go by the mouse, must not look for a machine that is no more.
+	h.items.clear(), h.seve = {}, h.core = nullptr;
 	delete APP;
 	contextSet(nullptr);
 	if (!settings::headless) window::destroy(), ui::destroy();

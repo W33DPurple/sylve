@@ -79,6 +79,7 @@
 #include "../Machine.hpp"
 #include "../../core/Editor.hpp"
 #include "../../core/GenBar.hpp"  // (lot 0812C, gestes) GEN / MUTATE on the bar
+#include "../../core/GenFresh.hpp"  // (lot 27) a GEN that does not come back on itself
 #include "../../core/RackXfade.hpp"  // (lot1512 surface) the rack crossfader
 #include "../../core/Guide.hpp"
 #include "../../core/Insert.hpp"       // (lot 0612) the house insert
@@ -143,9 +144,9 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{-1, -1, -1, -1, -1, -1, -1, -1},
 	{P_WAVE, P_SUB1, P_SUB2, P_INTERVAL, P_SUBMIX, P_GLIDE, P_TRANSPOSE, -1},
 	{P_BRASS, P_BR_LEVEL, P_BR_BRILL, P_BR_SWELL, P_BR_ATTACK, P_BR_DETUNE, P_BR_CHORUS, P_BR_CHORD},  // (lot 0312) CUIVRE
-	{P_CUTOFF, P_RESO, P_FENV, P_FATK, P_FDEC, P_FMODEL, -1, -1},  // (lot2012 filtres) 6 the filter's MODEL
-	{P_ATK, P_DEC, P_DRIVE, P_DTYPE, P_LEVEL, -1, -1, -1},
-	{P_FATK, P_FDEC, P_FENV, P_BR_ATTACK, -1, -1, -1, -1},  // (lot 7) AMPLI 2/2: the other envelopes, FILTRE's and CUIVRE's own settings
+	{P_CUTOFF, P_RESO, P_FENV, P_FATK, P_FDEC, P_FMODEL, P_FOLD, P_FTYPE},  // (lot2012 filtres) 6 the filter's MODEL; (29/12) 7 and 8
+	{P_ATK, P_DEC, P_DRIVE, P_DTYPE, P_LEVEL, P_SUSTAIN, P_VELVOL, P_TRIM},  // (lot 27) 6 to 8
+	{P_FATK, P_FDEC, P_FENV, P_BR_ATTACK, P_REL, P_FSUS, P_FREL, P_DPLACE},  // (29/12) 5 to 8; (lot 7) AMPLI 2/2: the other envelopes, FILTRE's and CUIVRE's own settings
 	{P_SENDA, P_SENDB, P_SENDC, P_SENDD, kSelSend + 0, kSelSend + 1, kSelSend + 2, kSelSend + 3},  // (lot 0612) + the liane chosen's
 	{-1, -1, -1, -1, -1, -1, -1, -1},  // (lot 0612) INSERT: the insert's own
 	{-1, -1, -1, -1, -1, -1, -1, -1},  // (lot 0612) INSERT 2
@@ -156,7 +157,7 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{kSel + LP_DIV, kSel + LP_SHIFT, kSel + LP_LEN, kSel + LP_DENS, kSel + LP_OCT, kSel + LP_MODE, kSel + LP_GATE, kSel + LP_VEL},
 	{kSel + LP_TARGET, kSel + LP_LANE, kSel + LP_BITS, kSel + LP_MUTE, X_PULSES, X_ROTATE, kSelRate, X_AUTOSTORE},  // (lot2012 liane) 5-7
 	{-1, -1, kSelLink, -1, -1, -1, P_GENWHAT, -1},  // CHAIN: Next, Bars, (lot 2512, machines) Link, what GEN draws, LIBERTE
-	{P_LEVEL, P_RATE, P_RESET, P_CHAOS, P_TRANSPOSE, -1, -1, -1},  // (corr surface, B6 / T1) Master on 1 (also AMPLI 5)
+	{P_LEVEL, P_RATE, P_RESET, P_CHAOS, P_TRANSPOSE, P_ACCENT, P_PHRASE, -1},  // (corr surface, B6 / T1) Master on 1 (also AMPLI 5); (lot 27) 6 and 7
 	{laneParam(0, LP_DIV), laneParam(1, LP_DIV), laneParam(2, LP_DIV), laneParam(3, LP_DIV),
 	 laneParam(0, LP_DENS), laneParam(1, LP_DENS), laneParam(2, LP_DENS), laneParam(3, LP_DENS)},
 };
@@ -220,6 +221,14 @@ constexpr int kModVals = kInsRefBase + core::kInsertModCount;
 constexpr bool insRef(int ref) { return ref >= kInsRefBase && ref < kModVals; }
 static_assert(kModVals <= core::kEditValuesMax, "the refs the editor may publish");
 
+/// (29/12) The settings of the fold that no page of the Push has: the mouse's (editorBuild), and MOD's.
+constexpr int kMouseOnly[4] = {P_FSYM, P_FLEVEL, P_FVEL, P_FPLACE};
+inline void mouseControl(int id, core::ModTarget& m) {
+	char key[24];
+	controlKey(id, key, sizeof(key));
+	m.set(key, "", param(id).shortName, id, param(id).min, param(id).max, stepped(id));
+}
+
 inline const core::ModTable& modTable() {
 	static const core::ModTable* table = [] {
 		static core::ModTable t;
@@ -237,6 +246,11 @@ inline const core::ModTable& modTable() {
 				m.set(key, pre, param(id).shortName, id, param(id).min, param(id).max, true);
 				t.add(m, core::TAB_PAS, kTabs.page(core::TAB_PAS, 0));
 			}
+		for (int id : kMouseOnly) {  // (29/12)
+			core::ModTarget m;
+			mouseControl(id, m);
+			t.add(m, core::TAB_FILTRE, DP_FILTRE);
+		}
 		{  // (lot 0712) then the insert's MIX and the main settings of every effect
 			core::ModTarget m;
 			m.set(kDoseKey, "", "Dose", kDoseRef, 0.f, 1.f, false);
@@ -290,10 +304,26 @@ inline void editorBuild(core::EditorTable& t) {
 	t.setPage(DP_CHAIN, core::EP_CELLS, "SEQ:CHAIN");  // (corr2 surface, S1)
 	t.setPage(DP_INSERT, core::EP_INSERT, "FX:INSERT");  // (lot 0612) (corr2 surface, S1)
 	t.setPage(DP_INSERT2, core::EP_INSERT2, "FX:INSERT 2");
+	for (int k = 0; k < 4 && t.count < core::kEditCellsMax; k++) {  // (29/12)
+		core::EditCell c;
+		mouseControl(kMouseOnly[k], c.t);
+		c.t.page = c.page = DP_FILTRE;
+		c.t.tab = static_cast<int8_t>(kTabs.tabOf(DP_FILTRE));
+		c.enc = static_cast<int8_t>(k);
+		c.element = 0;
+		c.def = param(kMouseOnly[k]).def;
+		if (c.t.stepped)
+			c.kind = core::EK_SWITCH;
+		t.c[t.count++] = c;
+	}
 	t.linkMods(modTable());
 }
 /// The buttons of the panel's editor: GEN in a style, MUTATE, the bank.
-enum PanelAction { PA_GEN, PA_MUTATE = PA_GEN + GS_COUNT, PA_USER_SAVE, PA_COUNT };
+enum PanelAction { PA_GEN, PA_MUTATE = PA_GEN + GS_COUNT, PA_USER_SAVE, PA_STEPCOPY,
+                   PA_LINE,  // (app) the list LINES of its page: PA_LINE + LineDo, `b` = the liane
+                   PA_HEAR = PA_LINE + 5,  // (app) a step heard from its page, the clock stopped: hearStep()
+                   PA_COUNT };
+enum LineDo { LD_ON, LD_OFF, LD_TURN, LD_NEXT, LD_UNLOCK };
 
 /// The colour of a target on the pads.
 inline PushColor targetColor(int t) {
@@ -507,6 +537,10 @@ struct Surface {
 		modTable();
 		lianes.locks = &locks;  // (lot 0612) GATE and VELOCITY locks, read at each hit
 		editor.showChains(true);
+#ifdef PUSHRACK_APP
+		editor.steps.open(kAppLines, kLanes, kAppWords, AW_COUNT, kAppHeads, 1);
+		editor.steps.lockKey = [](int l, int i) { return l * kSteps + i; };
+#endif
 		setSampleRate(48000.f);
 	}
 	void setSampleRate(float sr) {
@@ -541,21 +575,37 @@ struct Surface {
 	/// Rotate = its LEN steps turned by one a detent. They write BITS (Undo,
 	/// scenes, the patch keep it as a tap on a step); the steps past LEN stay.
 	void euclidTurn(bool rotate, int delta) {
-		const int l = sel, len = clampi(set.lane(l, LP_LEN), 1, kSteps), mask = (1 << len) - 1;
-		const int all = set.lane(l, LP_BITS) & 0xFF, bits = all & mask;
-		int n = 0, first = -1;
+		int first = -1;
+		if (rotate)
+			euclidDo(sel, true, delta);
+		else
+			euclidDo(sel, false, euclidCount(sel, first) + (delta > 0 ? 1 : -1));
+	}
+	/// The hits in the LEN of a liane, the step of the first one (-1: none).
+	int euclidCount(int l, int& first) const {
+		const int len = clampi(set.lane(l, LP_LEN), 1, kSteps), bits = set.lane(l, LP_BITS) & ((1 << len) - 1);
+		int n = 0;
+		first = -1;
 		for (int k = 0; k < len; k++)
 			if ((bits >> k) & 1) {
 				n++;
 				first = first < 0 ? k : first;
 			}
+		return n;
+	}
+	/// Turned by `x`, or `x` hits.
+	void euclidDo(int l, bool rotate, int x) {
+		const int len = clampi(set.lane(l, LP_LEN), 1, kSteps), mask = (1 << len) - 1;
+		const int all = set.lane(l, LP_BITS) & 0xFF, bits = all & mask;
+		int first = -1;
+		euclidCount(l, first);
 		int out = bits;
 		if (rotate) {
-			const int r = ((delta % len) + len) % len;
+			const int r = ((x % len) + len) % len;
 			out = ((bits << r) | (bits >> (len - r))) & mask;
 		}
 		else
-			out = euclidBits(clampi(n + (delta > 0 ? 1 : -1), 0, len), len, first < 0 ? 0 : first);
+			out = euclidBits(clampi(x, 0, len), len, first < 0 ? 0 : first);
 		keepGesture(1000 + laneParam(l, LP_BITS), rotate ? "Rotate" : "Pulses");
 		setValue(laneParam(l, LP_BITS), static_cast<float>((all & ~mask) | out));
 		char b[24];
@@ -634,7 +684,7 @@ struct Surface {
 	template <class M>
 	static void allVisit(M& m) {
 		for (int i = 0; i < P_COUNT; i++) {
-			if (!((i >= P_WAVE && i <= P_SENDD) || (i >= P_BRASS && i <= P_FMODEL) || i == P_DUCK || i == P_DUCKREL))
+			if (!((i >= P_WAVE && i <= P_SENDD) || (i >= P_BRASS && i <= P_FMODEL) || i == P_DUCK || i == P_DUCKREL || i == P_SUSTAIN || i == P_VELVOL || i >= P_TRIM))
 				continue;
 			const ParamDef& d = liane::param(i);
 			m.set([i](auto& s) -> auto& { return s.v[i]; }, d.min, d.max, d.unit == U_SWITCH);
@@ -703,7 +753,7 @@ struct Surface {
 	/// bare (its wave stays; filter open, no drive, no brass, no insert, no send), the
 	/// locks that colour it and its links gone; the interval, the level, the lianes stay.
 	static bool initParam(int id) {
-		return (id >= P_WAVE && id < P_LEVEL && id != P_WAVE && id != P_INTERVAL) || (id >= P_SENDA && id <= P_SENDD) || (id >= P_BRASS && id <= P_BR_CHORD) || id == P_FMODEL;
+		return (id >= P_WAVE && id < P_LEVEL && id != P_WAVE && id != P_INTERVAL) || (id >= P_SENDA && id <= P_SENDD) || (id >= P_BRASS && id <= P_BR_CHORD) || id == P_FMODEL || id == P_SUSTAIN || id >= P_TRIM;
 	}
 	void soundInit() {
 		keepText("INIT voice");
@@ -903,8 +953,19 @@ struct Surface {
 		else
 			guide.say("%s", core::SceneFullText(s).text);
 	}
+	void keepInto(int s) {
+		liane::Scene& sc = scene[s];
+		for (int k = 0; k < P_COUNT; k++)
+			sc.v[k] = set.v[k];
+		sc.locks = locks;  // (lot 0612)
+		sc.loan = rateLoan;
+		sceneIns[s] = ins.s;
+	}
 	void storeScene(int s) {
 		keep("pattern %s stored", session::sceneTag(s));
+#ifdef PUSHRACK_APP
+		firstLive = false;
+#endif
 		liane::Scene& sc = scene[s];
 		char name[9];
 		if (sc.used && sc.name[0])
@@ -915,11 +976,7 @@ struct Surface {
 			std::snprintf(name, sizeof(name), "%s%s", genStyle >= 0 ? kGenNames[genStyle] : "LIANE", session::sceneTag(s));
 		sc.used = true;
 		std::snprintf(sc.name, sizeof(sc.name), "%s", name);
-		for (int k = 0; k < P_COUNT; k++)
-			sc.v[k] = set.v[k];
-		sc.locks = locks;  // (lot 0612)
-		sc.loan = rateLoan;
-		sceneIns[s] = ins.s;
+		keepInto(s);
 		sceneNow = s;
 		guide.say("PATTERN %s stored (%s)", session::sceneTag(s), sc.name);
 	}
@@ -1324,6 +1381,7 @@ struct Surface {
 		float y = 0.f;
 		if (!engineFrozen && voiceOn && !voice.asleep()) {
 			voice.penvOct = mod.penvSemisNow() / 12.f;  // (lot1512 sounddesign) MOD:PITCH
+			voice.alive = drawLaw >= kDrawLawPro;  // (lot 27)
 			y = voice.process(v);
 		}
 		else if (engineFrozen || !voiceOn)
@@ -1472,6 +1530,10 @@ struct Surface {
 			if (o.gateLeft > 0)
 				o.gateLeft--;
 		}
+#ifdef PUSHRACK_APP
+		if (hearLeft > 0)
+			hearLeft--;
+#endif
 		guide.advance(dt);
 		undo.advance(dt);
 		lianes.advance(dt);
@@ -1522,19 +1584,98 @@ struct Surface {
 		guide.say("GEN %s into %s", kGenNames[st], session::sceneTag(s));
 		return true;
 	}
+	/// (lot 27) The law of GEN's draws ("drawLaw" in the patch, absent = 1: a patch of before draws,
+	/// and its voice strikes, as they did); a new LIANE: the last one (Liane.cpp).
+	int drawLaw = kDrawLaw1;
+	core::genfresh::Recent genRecent;  // the rhythms of the last draws
+	/// The OWN voice as a new LIANE has it: nobody chose a sound.
+	bool voiceUntouched(const float* v) const {
+		for (int k = P_WAVE; k <= P_DTYPE; k++)
+			if (std::fabs(v[k] - liane::param(k).def) > 1e-4f)
+				return false;
+		for (int k = P_REL; k < P_COUNT; k++)  // (29/12)
+			if (std::fabs(v[k] - liane::param(k).def) > 1e-4f)
+				return false;
+		return v[P_FMODEL] < 0.5f && !(v[P_BRASS] > 0.5f) && v[P_SUSTAIN] > 0.999f;
+	}
+	/// What this GEN draws: Target; on an empty LIANE whose voice nobody touched, the sound too
+	/// (BRUME and ROSEE do so): every first GEN played the same saw.
+	int genWhat(const float* v) const {
+		const int what = clampi(static_cast<int>(std::lround(set.v[P_GENWHAT])), 0, GW_COUNT - 1);
+		if (drawLaw < kDrawLawPro || what != GW_LINES || !voiceUntouched(v))
+			return what;
+		bool empty = true, own = false;
+		for (int l = 0; l < kLanes; l++) {
+			empty = empty && !(static_cast<int>(std::lround(v[laneParam(l, LP_BITS)])) & 0xFF);
+			own = own || aimsAt(v, l, TG_OWN);
+		}
+		return empty && own ? static_cast<int>(GW_ALL) : what;
+	}
 	/// (lot 2512, machines) What Target says: the lines (and their LINK), the sound of OWN, both.
 	void genAll(int st, uint32_t draw, float* v, GenRateLoan* loan) {
-		const int what = clampi(static_cast<int>(std::lround(set.v[P_GENWHAT])), 0, GW_COUNT - 1);
+		const int what = genWhat(v);
 		if (what != GW_SOUND) {
-			genLianes(st, draw, v, loan, scale);  // (lot 0812, A8) the degrees of the scale that plays
-			libertyLianes(draw, core::libertyDose(genLiberty, st == GS_FREE), v);  // (lot 1212 styles) LIBERTE
-			liane::genLinks(st, draw, v);
+			auto lines = [&](uint32_t seed) {
+				genLianes(st, seed, v, loan, scale, drawLaw);  // (lot 0812, A8) the degrees of the scale that plays
+				libertyLianes(seed, core::libertyDose(genLiberty, st == GS_FREE), v);  // (lot 1212 styles) LIBERTE
+				liane::genLinks(st, seed, v);
+			};
+			if (drawLaw < kDrawLawPro)
+				lines(draw);
+			else {  // (lot 27) never the rhythm of one of the last four
+				const liane::GenRateLoan lent = loan ? *loan : liane::GenRateLoan();
+				float was[P_COUNT];
+				std::copy(v, v + P_COUNT, was);
+				draw = genRecent.draw(
+				    draw,
+				    [&](uint32_t seed) {
+					    std::copy(was, was + P_COUNT, v);
+					    if (loan)
+						    *loan = lent;
+					    lines(seed);
+				    },
+				    [&](int i) { return liane::lineKind(v, i); });
+			}
 		}
 		if (what != GW_LINES)
-			liane::genVoice(st, draw, v);
+			liane::genVoice(st, draw, v, drawLaw);
 		liane::Brass::gen(st, draw, v);  // (lot 0312) CUIVRE dosed in the style, when it is on
 		if (what != GW_LINES)  // the filter is the sound's: LINES leaves it
 			liane::genFilterModel(st, draw, v);  // (corrfiltres, M1)
+		if (what != GW_LINES && drawLaw >= kDrawLawPro) {  // (lot 27) the new sound at the level of a new LIANE's
+			float volts[2], peak = 0.f;
+			bool plays[2];
+			voiceNotes(v, volts, plays);
+			liane::Settings plain;
+			const float target = probe.loudness(plain.v, volts, plays, peak), is = probe.loudness(v, volts, plays, peak);
+			v[P_TRIM] = Probe::trimFor(target, is, peak);
+		}
+	}
+	Probe probe;  // (lot 27) how loud a sound is, before it plays
+	/// The notes the OWN voice plays in `v`: the middle of the lines of each VCO.
+	void voiceNotes(const float* v, float* volts, bool* plays) const {
+		Clock c;
+		c.scale = scale;
+		c.root = root;
+		int n[2] = {};
+		volts[0] = volts[1] = 0.f;
+		for (int l = 0; l < kLanes; l++) {
+			if (!aimsAt(v, l, TG_OWN) || v[laneParam(l, LP_MUTE)] > 0.5f)
+				continue;
+			const int bits = static_cast<int>(std::lround(v[laneParam(l, LP_BITS)]));
+			for (int s = 0; s < kSteps; s++)
+				if ((bits >> s) & 1) {
+					int degree = 0;
+					volts[l & 1] += Lianes::pitchOf(v, l, static_cast<int>(std::lround(v[stepParam(l, s)])), c, degree);
+					n[l & 1]++;
+				}
+		}
+		for (int o = 0; o < 2; o++) {
+			plays[o] = n[o] > 0;
+			volts[o] = n[o] ? volts[o] / static_cast<float>(n[o]) : 0.f;
+		}
+		if (!plays[0] && !plays[1])
+			plays[0] = true, volts[0] = -1.f + static_cast<float>(root) / 12.f;
 	}
 	void genPress(int st) {
 		if (st < 0 || st >= GS_COUNT)
@@ -1542,10 +1683,13 @@ struct Surface {
 		genStyle = st;
 		genSeed = genSeed * 1664525u + 1013904223u;
 		keep("GEN lianes");
+		const bool sound = genWhat(set.v) != clampi(static_cast<int>(std::lround(set.v[P_GENWHAT])), 0, GW_COUNT - 1);
 		genAll(st, genSeed, set.v, &rateLoan);
 		dirty = true;
 		anchorTake();  // (lot 0812C, gestes, E3) the GEN is the anchor
-		if (running)
+		if (sound)  // (lot 27)
+			guide.say("GEN %.8s + its sound%s", kGenNames[st], running ? "" : ": Play");
+		else if (running)
 			guide.say("GEN %.13s  hold empty=keep", kGenNames[st]);
 		else  // (corrjeu, 24/12) nothing sounds before the clock runs
 			guide.say("GEN %.13s  stopped: Play", kGenNames[st]);
@@ -1563,11 +1707,22 @@ struct Surface {
 			mutateLianes(genSeed, 0.5f, set.v);
 			liane::mutateLinks(genStyle, genSeed, 0.5f, set.v);
 		}
+		float volts[2], peak = 0.f, before = 0.f;
+		bool plays[2];
+		const bool keepLoud = what != GW_LINES && drawLaw >= kDrawLawPro;  // (lot 27)
+		if (keepLoud) {
+			voiceNotes(set.v, volts, plays);
+			before = probe.loudness(set.v, volts, plays, peak);
+		}
 		if (what != GW_LINES)
 			liane::mutateVoice(genSeed, 0.5f, set.v);
 		liane::Brass::mutate(genSeed, set.v);
 		if (what != GW_LINES)
 			liane::mutateFilterModel(genStyle, genSeed, 0.5f, set.v);  // (corrfiltres, M1)
+		if (keepLoud) {
+			const float is = probe.loudness(set.v, volts, plays, peak);
+			set.v[P_TRIM] = Probe::trimFor(before + set.v[P_TRIM], is, peak);
+		}
 		mutBase.done(set.v);
 		dirty = true;
 		guide.say("MUTATE  Delete+New=back");
@@ -1648,15 +1803,7 @@ struct Surface {
 					guide.say("COPY L%d S%d: tap where it goes", l + 1, col + 1);
 				}
 				else if (l != dupLane || col != dupStep) {
-					keepText("step copied");
-					const int bit = 1 << col;
-					setValue(laneParam(l, LP_BITS), static_cast<float>(set.bit(dupLane, dupStep) ? set.lane(l, LP_BITS) | bit : set.lane(l, LP_BITS) & ~bit));
-					setValue(stepParam(l, col), set.v[stepParam(dupLane, dupStep)]);
-					locks.mask[l][col] = locks.mask[dupLane][dupStep];
-					for (int k = 0; k < LK_COUNT; k++)
-						locks.val[l][col][k] = locks.val[dupLane][dupStep][k];
-					locks.setGlide(l, col, locks.glides(dupLane, dupStep));
-					guide.say("L%d S%d COPIED TO L%d S%d", dupLane + 1, dupStep + 1, l + 1, col + 1);
+					copyStep(dupLane, dupStep, l, col);
 				}
 				return;
 			}
@@ -2414,13 +2561,195 @@ struct Surface {
 			autoStore = v > 0.5f;
 			return;
 		}
+		if ((ref == P_FTYPE || ref == P_FSYM) && !(set.v[P_FOLD] > 0.f) && set.v[P_FLEVEL] == 0.f && !(set.v[P_FVEL] > 0.f))
+			setValue(P_FOLD, 0.35f);  // (29/12) a type of fold is heard as it is chosen
 		setValue(ref, v);
 	}
+#ifdef PUSHRACK_APP
+	// --- (app) the steps of its page (core/AppSteps.hpp): a line a liane, eight discs. "s" the disc's number, as the
+	// liane's MODE reads it; "tic": where the clock is, 96 a bar, what its page turns the lianes by ----------------
+	enum AppWord { AW_ON, AW_NOTE, AW_SLIDE, AW_LOCKS, AW_COUNT };
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"s", 1.f}, {"gl", 1.f}, {"lk", 1.f}};
+	static constexpr const char* kAppLines[4] = {"T0", "T1", "T2", "T3"};
+	static constexpr const char* kAppHeads[1] = {"tic"};
+	static_assert(kLanes == 4, "a line a liane");
+	struct AppWas {  // the steps before the gesture appWasOf
+		float note[kLanes][kSteps] = {};
+		int bits[kLanes] = {};
+		StepLocks locks;
+	} appWas;
+	int appWasOf = -1;
+	void appStep(const core::EditAsk& e) {
+		const int l = e.element, i = e.b, v = static_cast<int>(std::lround(std::isfinite(e.v) ? e.v : 0.f));
+		if (l < 0 || l >= kLanes || i < 0 || i >= kSteps || e.a == appcore::kLineMute || e.a == appcore::kLineSolo)  // its Mute is a setting
+			return;
+		if (appWasOf != e.gesture) {
+			appWasOf = e.gesture;
+			for (int q = 0; q < kLanes; q++) {
+				appWas.bits[q] = set.lane(q, LP_BITS);
+				for (int k = 0; k < kSteps; k++)
+					appWas.note[q][k] = set.v[stepParam(q, k)];
+			}
+			appWas.locks = locks;
+		}
+		keepGesture(e.gesture, "steps");
+		const auto lit = [&](bool on) { setValue(laneParam(l, LP_BITS), static_cast<float>(on ? set.lane(l, LP_BITS) | 1 << i : set.lane(l, LP_BITS) & ~(1 << i))); };
+		switch (e.a) {
+			case appcore::kStepClear:  // off, as the other discs; its number stays
+				lit(false);
+				for (int k = 0; k < LK_COUNT; k++)
+					locks.clear(l, i, k);
+				locks.setGlide(l, i, false);
+				break;
+			case appcore::kStepCopy: {
+				const int q = v / 128, from = v % 128;
+				if (v < 0 || q >= kLanes || from >= kSteps)
+					break;
+				lit((appWas.bits[q] >> from) & 1);
+				setValue(stepParam(l, i), appWas.note[q][from]);
+				locks.mask[l][i] = appWas.locks.mask[q][from];
+				for (int k = 0; k < LK_COUNT; k++)
+					locks.val[l][i][k] = appWas.locks.val[q][from][k];
+				locks.setGlide(l, i, appWas.locks.glides(q, from));
+				break;
+			}
+			case appcore::kStepEnd: setValue(laneParam(l, LP_LEN), static_cast<float>(i + 1)); break;
+			case AW_ON: lit(v != 0); break;
+			case AW_NOTE: setValue(stepParam(l, i), static_cast<float>(clampi(v, kStepMin, kStepMax))); break;
+			case AW_SLIDE: locks.setGlide(l, i, v != 0); break;
+			default: break;
+		}
+	}
+	int hearLeft = 0;  // samples the links to the other machines stay open for a step heard
+	/// Step `s` of liane `l` heard from its page while the clock is stopped, its number `n` (the page's: the change may
+	/// still be on its way), played to the machine this liane plays. Not its LINK nor its chances: the step alone.
+	void hearStep(int l, int s, int n) {
+		if (running)
+			return;
+		const float* v = playedNow();
+		Clock c;
+		c.scale = scale;
+		c.root = root;
+		Fire f;
+		f.lane = l;
+		f.step = s;
+		f.volts = Lianes::pitchOf(v, l, static_cast<int>(std::lround(v[laneParam(l, LP_MODE)])) == MD_MUSE ? 0 : n, c, f.degree);
+		f.vel = std::max(0.05f, std::min(1.f, locks.get(l, s, LK_VEL, v[laneParam(l, LP_VEL)])));
+		f.gateSamples = static_cast<int>(0.2f * sampleRate);
+		hearLeft = f.gateSamples + static_cast<int>(0.05f * sampleRate);
+		hit(f, v);
+	}
+	/// The list LINES of its page, on liane `l`. An entry of Undo each.
+	void lineDo(int what, int l) {
+		const auto bits = [&](int b) { setValue(laneParam(l, LP_BITS), static_cast<float>(b)); };
+		switch (what) {
+			case LD_ON: keep("liane %d every step on", l + 1), bits((1 << kSteps) - 1); break;
+			case LD_OFF: keep("liane %d every step off", l + 1), bits(0); break;
+			case LD_TURN: {  // the steps it plays, one later, the last first: number, on, locks, slide
+				const int n = clampi(set.lane(l, LP_LEN), 1, kSteps), was = set.lane(l, LP_BITS);
+				const StepLocks from = locks;
+				float note[kSteps];
+				keep("liane %d one step later", l + 1);
+				for (int i = 0; i < kSteps; i++)
+					note[i] = set.v[stepParam(l, i)];
+				int now = was;
+				for (int i = 0; i < n; i++) {
+					const int to = (i + 1) % n;
+					now = (was >> i) & 1 ? now | 1 << to : now & ~(1 << to);
+					setValue(stepParam(l, to), note[i]);
+					putLocks(l, to, from, l, i);
+				}
+				bits(now);
+				break;
+			}
+			case LD_NEXT: {  // its steps, their locks, its length, its division, its mode, as "Copy its steps"
+				const int to = (l + 1) % kLanes;
+				const StepLocks from = locks;
+				float lane[LP_COUNT];
+				keep("liane %d copied to the next", l + 1);
+				for (int k = 0; k < LP_COUNT; k++)
+					lane[k] = set.v[laneParam(l, k)];
+				for (int k : {LP_MODE, LP_DIV, LP_LEN, LP_BITS})  // the mode first: MUSE writes steps of its own
+					setValue(laneParam(to, k), lane[k]);
+				for (int i = 0; i < kSteps; i++) {
+					setValue(stepParam(to, i), lane[LP_S1 + i]);
+					putLocks(to, i, from, l, i);
+				}
+				break;
+			}
+			case LD_UNLOCK:
+				keep("liane %d unlocked", l + 1);
+				for (int i = 0; i < kSteps; i++)
+					putLocks(l, i, StepLocks(), l, i);
+				break;
+			default: break;
+		}
+	}
+	/// Step `i` of liane `l` gets the locks and the slide of a step of `from`.
+	void putLocks(int l, int i, const StepLocks& from, int fl, int fi) {
+		locks.mask[l][i] = from.mask[fl][fi];
+		for (int k = 0; k < LK_COUNT; k++)
+			locks.val[l][i][k] = from.val[fl][fi][k];
+		locks.setGlide(l, i, from.glides(fl, fi));
+		dirty = true;
+	}
+	/// (29/12) What is written or generated on a new machine is its pattern A1, as on FORET: the song has a block to put. It
+	/// stays what is heard until a pattern is stored by hand or another one called.
+	bool firstLive = false;
+	int firstTurn = 0;
+	bool appWritten() const {
+		for (int l = 0; l < kLanes; l++)
+			for (int i = 0; i < kSteps; i++)
+				if (set.bit(l, i))
+					return true;
+		return false;
+	}
+	void firstScene() {
+		if (++firstTurn % 8 || (sceneNow >= 0 && !firstLive))
+			return;
+		if (sceneNow < 0) {
+			firstLive = false;
+			if (usedScenes() || !(appWritten()))
+				return;
+			std::snprintf(scene[0].name, sizeof(scene[0].name), "%s", "LIANEA1");
+			scene[0].used = firstLive = true;
+			keepInto(0);
+			sceneNow = 0;
+			chainStart();
+		}
+		else if (sceneNow != 0 || !scene[0].used)
+			firstLive = false;
+		else if (edited()) {
+			keepInto(0);
+		}
+	}
+	/// With the editor's values, while a page is up.
+	void publishSteps() {
+		appcore::StepsBoard& b = editor.steps;
+		firstScene();
+		if (!b.asked())
+			return;
+		for (int l = 0; l < kLanes; l++) {
+			for (int i = 0; i < kSteps; i++) {
+				int n = 0;
+				for (int k = 0; k < LK_COUNT; k++)
+					n += locks.has(l, i, k);
+				b.put(l, i, AW_ON, set.bit(l, i)), b.put(l, i, AW_NOTE, set.step(stepParam(l, i))), b.put(l, i, AW_SLIDE, locks.glides(l, i)), b.put(l, i, AW_LOCKS, n);
+			}
+			b.lineIs(l, clampi(set.lane(l, LP_LEN), 1, kSteps), running ? lianes.stepNow[l] : -1, -1);
+		}
+		b.headIs(0, running ? static_cast<int>(tickNow & 0x3FFFFFFF) : -1);
+		b.shown();
+	}
+#endif
 	void editorAsk(const core::EditAsk& e) {
 #ifdef PUSHRACK_APP
 		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
 #endif
 		switch (e.op) {
+#ifdef PUSHRACK_APP
+			case core::EA_STEP: appStep(e); break;
+#endif
 			case core::EA_SET:
 				if (e.a < 0 || e.a > kEditAutoStore)
 					break;
@@ -2469,15 +2798,115 @@ struct Surface {
 				break;
 			}
 			case core::EA_ACTION:
+#ifdef PUSHRACK_APP
+				if (e.a >= appcore::kMoreAct) {
+					appMoreSet(e.a - appcore::kMoreAct, appcore::moreOf(e.b));
+					break;
+				}
+#endif
 				if (e.a >= PA_GEN && e.a < PA_GEN + GS_COUNT)
 					genAsk(e.a - PA_GEN);  // (corr3) on the bar line while it runs, as New
 				else if (e.a == PA_MUTATE)
 					mutateAsk();
 				else if (e.a == PA_USER_SAVE)
 					userSaveAsked = true;
+				else if (e.a == PA_STEPCOPY && (e.b >> 8) != (e.b & 0xFF) && (e.b >> 8) < kLanes * kSteps && (e.b & 0xFF) < kLanes * kSteps)  // (28/12) from (8-15), to: a liane * 8 + a step
+					copyStep((e.b >> 8) / kSteps, (e.b >> 8) % kSteps, (e.b & 0xFF) / kSteps, (e.b & 0xFF) % kSteps);
+#ifdef PUSHRACK_APP
+				else if (e.a == PA_HEAR)
+					hearStep(e.b & 3, clampi(e.b >> 2 & 15, 0, kSteps - 1), clampi((e.b >> 6) - 64, kStepMin, kStepMax));
+				else if (e.a >= PA_LINE && e.a < PA_HEAR && e.b >= 0 && e.b < kLanes)
+					lineDo(e.a - PA_LINE, e.b);
+#endif
 				break;
 			default: break;
 		}
+	}
+#ifdef PUSHRACK_APP
+	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp): the hits of each liane spread, turned; the
+	/// style GEN takes.
+	enum MoreSet { MS_STYLE, MS_PULSES = 10, MS_ROTATE = 20 };
+	void appMore(appcore::MoreList& o) const {
+		o.list("GEN_STYLE", "Style", MS_STYLE, GS_COUNT, kGenNames, GS_POLY, [this] { return genStyle; });
+		for (int l = 0; l < kLanes; l++) {
+			o.element = 1 + l;  // 0 is the machine
+			const std::string n = std::to_string(1 + l);
+			o.list(appcore::wordKept(n + "_PULSES"), "Hits", MS_PULSES + l, kSteps + 1, nullptr, 0, [this, l] { int first; return euclidCount(l, first); })
+				.words = [this, l](float v) { return std::to_string(static_cast<int>(std::lround(v))) + " / " + std::to_string(set.lane(l, LP_LEN)); };
+			o.list(appcore::wordKept(n + "_ROTATE"), "First Hit", MS_ROTATE + l, kSteps, nullptr, 0, [this, l] { int first; euclidCount(l, first); return first < 0 ? 0 : first; })
+				.words = [](float v) { return "step " + std::to_string(static_cast<int>(std::lround(v)) + 1); };
+		}
+		o.element = 0;
+	}
+	void appMoreSet(int k, float v) {
+		const int n = static_cast<int>(std::lround(v));
+		if (k == MS_STYLE)
+			genStyle = clampi(n, 0, GS_COUNT - 1);
+		else if (k >= MS_PULSES && k < MS_PULSES + kLanes)
+			euclidDo(k - MS_PULSES, false, n);
+		else if (k >= MS_ROTATE && k < MS_ROTATE + kLanes) {
+			int first = -1;
+			if (euclidCount(k - MS_ROTATE, first) && n != first)
+				euclidDo(k - MS_ROTATE, true, n - first);
+		}
+	}
+#endif
+	/// A step onto another: its note, its locks, its slide.
+	void copyStep(int fl, int fs, int l, int col) {
+		keepText("step copied");
+		const int bit = 1 << col;
+		setValue(laneParam(l, LP_BITS), static_cast<float>(set.bit(fl, fs) ? set.lane(l, LP_BITS) | bit : set.lane(l, LP_BITS) & ~bit));
+		setValue(stepParam(l, col), set.v[stepParam(fl, fs)]);
+		locks.mask[l][col] = locks.mask[fl][fs];
+		for (int k = 0; k < LK_COUNT; k++)
+			locks.val[l][col][k] = locks.val[fl][fs][k];
+		locks.setGlide(l, col, locks.glides(fl, fs));
+		guide.say("L%d S%d COPIED TO L%d S%d", fl + 1, fs + 1, l + 1, col + 1);
+	}
+	/// (28/12) The insert on step `st` of liane `l` from the panel, as RACINE's: its MIX, its main settings; the
+	/// effect chosen from there, none before or the same = heard on this step only (MIX 0, locked at 100 here).
+	void insertStepAsk(const core::EditAsk& e, int l, int st) {
+		const int slot = core::editInsSlot(e.a);
+		const bool off = e.op == core::EA_UNLOCK;
+		if (core::editInsSecond(e.a) || !std::isfinite(e.v))
+			return;
+		if (slot == -3) {
+			const int fx = static_cast<int>(std::lround(e.v));
+			if (off || fx <= core::IFX_NONE || fx >= core::IFX_COUNT)
+				return;
+			const bool here = ins.s.fx == core::IFX_NONE || ins.s.fx == fx;
+			keepGesture(e.gesture, "insert of a step");
+			ins.s.fx = static_cast<uint8_t>(fx);
+			if (here) {
+				locks.set(l, st, LK_INSMIX, 1.f);
+				ins.s.mix = 0.f;
+			}
+			guide.say(here ? "L%d S%d: %s, on it only" : "L%d S%d: %s, on every step", l + 1, st + 1, core::insertSpec(fx).name);
+			return;
+		}
+		int k = slot == -2 ? static_cast<int>(LK_INSMIX) : -1;
+		float v = e.v;
+		for (int m = 0; m < core::kInsertMain && slot >= 0 && ins.s.fx != core::IFX_NONE; m++)
+			if (core::insertSpec(ins.s.fx).main[m] == slot) {
+				float lo, hi;
+				bool stp;
+				core::insertModRange(ins.s, ins.s.fx, slot, lo, hi, stp);
+				k = insLockKind(m);
+				v = hi > lo ? (e.v - lo) / (hi - lo) : 0.f;
+				break;
+			}
+		if (k < 0)
+			return;
+		if (off) {
+			if (locks.has(l, st, k)) {
+				keep("lock off step %d", st + 1);
+				locks.clear(l, st, k);
+				guide.say("L%d S%d: insert unlocked", l + 1, st + 1);
+			}
+			return;
+		}
+		keepGesture(e.gesture, "lock of a step");
+		locks.set(l, st, k, lockClamp(k, l, v));
 	}
 	/// (lot 0712) EA_LOCK / EA_UNLOCK: `e.b` the step (liane * 8 + step, the
 	/// step grid's menu sets EditorLink::lockStep), `e.a` the control; only the
@@ -2486,6 +2915,10 @@ struct Surface {
 		if (e.b < 0 || e.b >= kLanes * kSteps)
 			return;
 		const int l = e.b / kSteps, st = e.b % kSteps;
+		if (core::isEditInsLock(e.a)) {  // (28/12) the insert's: they stayed at the Push, the panel moved every step
+			insertStepAsk(e, l, st);
+			return;
+		}
 		const int k = e.a >= 0 && e.a < P_COUNT ? lockKindOf(e.a, l) : -1;
 		if (k < 0) {
 			guide.say("L%d S%d: %s has no lock", l + 1, st + 1, e.a >= 0 && e.a < P_COUNT ? param(e.a).shortName : "it");
@@ -2506,19 +2939,56 @@ struct Surface {
 		valueText(e.a, v, buf, sizeof(buf));
 		guide.say("L%d S%d: %s %s", l + 1, st + 1, param(e.a).shortName, buf);
 	}
+	/// The insert's lock `m` (-1 MIX, 0.. its main settings) at `u`: the slot of the editor and its value there. False: none.
+	bool editInsLockAt(int m, float u, int& slot, float& v) const {
+		slot = m < 0 ? -2 : ins.s.fx != core::IFX_NONE ? core::insertSpec(ins.s.fx).main[m] : -1;
+		v = u;
+		if (slot >= 0) {
+			float lo, hi;
+			bool stp;
+			core::insertModRange(ins.s, ins.s.fx, slot, lo, hi, stp);
+			v = lo + (hi - lo) * u;
+			if (stp)
+				v = std::round(v);
+		}
+		return slot != -1;
+	}
 	void publishEditor() {
 		for (int id = 0; id < P_COUNT; id++)
 			editor.show(id, set.v[id]);
-		{  // (lot 0712) the locks of the step the panel edits (the controls'; the insert's stay at the Push)
-			const int w = editor.lockWanted();
+		{  // (lot 0712) the locks of the step the panel edits 
+			const int w = editor.lockPass(0, -1);
 			if (w >= 0 && w < kLanes * kSteps) {
 				const int l = w / kSteps, st = w % kSteps;
 				int used = 0;
 				for (int k = 0; k < LK_COUNT; k++)
 					if (!lockIsInsert(k) && locks.has(l, st, k))
 						editor.showLock(used++, lockParam(k, l), locks.val[l][st][k]);
+				for (int m = -1; m < core::kInsertMain; m++) {  // (28/12) the insert's too
+					const int k = insLockKind(m);
+					int slot;
+					float v;
+					if (locks.has(l, st, k) && editInsLockAt(m, locks.val[l][st][k], slot, v))
+						editor.showLock(used++, core::editInsLock(0, false, slot), v);
+				}
 				editor.showLocksEnd(w, used);
 			}
+			// (28/12) Those the OWN voice sounds with now, as they slide: they hold until its next note.
+			editor.lockPass(1, -1);
+			int used = 0;
+			if (running && ownLane >= 0 && voiceMask) {
+				for (int k = 0; k < LK_COUNT; k++)
+					if (!lockIsInsert(k) && ((voiceMask >> k) & 1u))
+						editor.showLock(used++, lockParam(k, ownLane), voiceLock[k]);
+				for (int m = -1; m < core::kInsertMain; m++) {
+					const int k = insLockKind(m);
+					int slot;
+					float v;
+					if (((voiceMask >> k) & 1u) && editInsLockAt(m, voiceLock[k], slot, v))
+						editor.showLock(used++, core::editInsLock(0, false, slot), v);
+				}
+			}
+			editor.showLocksEnd(-1, used);
 		}
 		int s = chainEdited();
 		editor.show(kEditChain + CH_NEXT, static_cast<float>(sceneChain.next(s)));
@@ -2530,6 +3000,9 @@ struct Surface {
 			editor.showAction(PA_GEN + g, genStyle == g ? 1 : 0);
 		for (int i = 0; i < kScenes; i++)
 			editor.showChain(i, sceneChain.next(i));
+#ifdef PUSHRACK_APP
+		publishSteps();
+#endif
 	}
 
 	// --- the Push view -------------------------------------------------------------------------

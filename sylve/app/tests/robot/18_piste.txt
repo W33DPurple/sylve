@@ -2,6 +2,8 @@
 neuve
 accueil 0
 bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 page 0
 ajouter Rosee
 ajouter Recolte

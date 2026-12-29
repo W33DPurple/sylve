@@ -68,7 +68,7 @@ constexpr const char* kStyle = "Style";
 constexpr const char* kMutate = "Mutate";
 constexpr const char* kTarget = "Target";
 constexpr const char* kDensity = "Density";
-constexpr const char* kLiberte = "Liberte";
+constexpr const char* kLiberte = "Freedom";
 
 // --- (corr2 surface, S7 / G4, contract 5) the buses by their real word -----------------
 /// The word of Core's bus `bus` (0 = A) now: its real TYPE ("REVERB", "ECHO"...), as

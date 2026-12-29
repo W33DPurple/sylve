@@ -42,6 +42,7 @@ struct Canopee : Instrument, core::AllScenesMachine {
 #else
 struct Canopee : Instrument {
 #endif
+	core::DuckReport duckReport_;  // (lot22) "+M" in Core
 	enum ParamId {
 		MORPH_PARAM,  // the morph slider of the panel: the touch strip's twin
 		RATE_PARAM,   // CANOPEE's clock against Core's (core/Rate.hpp), added last
@@ -115,6 +116,7 @@ struct Canopee : Instrument {
 	std::atomic<int> askEngine_{-1};  // layer * 1000 + an entry of kInstruments
 	std::atomic<int> askSound_{-1};   // a library item
 	std::atomic<int> askScene_{-1};   // a scene, now
+	std::atomic<int> askWords_{-1};   // (lot 21) one of MY 1 .. MY 8 written or chosen: the sound edited says it
 	std::atomic<bool> askInit_{false};
 	std::atomic<bool> askEmpty_{false};  // (2026-11-05) Initialize: empty, on the audio thread
 
@@ -235,7 +237,37 @@ struct Canopee : Instrument {
 	bool stepsHas() const override { return true; }
 	void stepsAbort() override { surface_->recTaps.armed = 0; }
 #ifdef PUSHRACK_APP
+	// (sons) GRAINS of the sound edited; a sound with another engine goes to GRAINS first (Undo: "engine")
+	bool takesSound() const override { return variant_ != pushcanopee::VAR_SOURCE; }  // SOURCE has the voices alone
+	int soundSon() const { return surface_->editor.panelElement.load(std::memory_order_relaxed) == 1 ? 1 : 0; }
+	std::string soundPlace() const override {
+		return string::f("%s, %s", canopee::kSonNames[soundSon()], core().sonEngine(soundSon()) == canopee::E_GRAINS ? "GRAINS" : "it becomes GRAINS");
+	}
+	int soundPlaces() const override { return canopee::kLayers; }
+	void soundPlaceBy(int by) override { surface_->editor.panelElement.store((soundSon() + by) & 1, std::memory_order_relaxed); }
+	bool takeSound(const std::string& path, std::string& why) override {
+		const int l = soundSon();
+		grainsCollect();
+		GrainsIn* s = grainsRead(path, 1);
+		if (!s) {
+			why = "GRAINS reads WAV files only, and not this one";
+			return false;
+		}
+		if (core().sonEngine(l) != canopee::E_GRAINS)
+			askEngine_.store(l * 1000 + canopee::kInstruments.find(canopee::E_GRAINS, -1));  // before the file: grainsTake() waits for it
+		delete grainsIn_[l].exchange(s, std::memory_order_acq_rel);
+		if (l == 1 && core().combine() == canopee::CB_ONE)
+			why = "SOUND 2 is silent while SOUND 1 plays alone";
+		return true;
+	}
 	int appPlaying() const override { return surface_->seqShown.at.load(std::memory_order_relaxed); }
+	bool appSeqOff() const override { return core().resting || (!core().seq.playing && surface_->seqWritten()); }  // (lot36)
+	void appSeqOn() override {
+		if (core().resting)
+			patterns.ask(core().scene, running());
+		else if (!surface_->seqPend)
+			surface_->seqToggle();
+	}
 	int appChord(int row, int degree, int* out) const override { return surface_->chordNotes(degree, row, context(), out); }
 #endif
 	core::StepTarget stepsTarget() const override { return pushcanopee::clipTarget(); }
@@ -249,6 +281,10 @@ struct Canopee : Instrument {
 		(void) whySize;
 		return pushcanopee::clipPaste(*surface_, in);
 	}
+	// (souris) Copy, Paste, Double, Clear pattern (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN; }
+	int patternCopied(bool) const override { return core::patternBoard<pushcanopee::PatternWhole>().steps(); }
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override { return pushcanopee::patternDo(*surface_, a, said, size); }
 
 	// Automation (core/PlayWrite.hpp): what the encoders turn in the mode and on
 	// the page shown, with ids of CANOPÉE's (pushcanopee::kAuto*).
@@ -374,6 +410,15 @@ struct Canopee : Instrument {
 		core().recordMute = false;
 	}
 	int latchState() const override { return surface_->latch ? 1 : 0; }
+	bool latchShown() const override { return surface_->latch || (core().arp.on && core().arp.latch); }  // (lot36)
+	void latchOff() override {
+		surface_->latch = false;
+		surface_->releaseLatched(context());
+		if (core().arp.latch) {
+			core().arp.latch = false;
+			core().allNotesOff();
+		}
+	}
 	// The LIVE page (core/Live.hpp): the eight encoders of Note, for Push
 	// Core's console and the panel.
 	bool liveHas() const override { return true; }
@@ -678,12 +723,26 @@ struct Canopee : Instrument {
 	void rackClearScene(int scene) override {
 		core().clearScene(scene);
 	}
+#ifdef PUSHRACK_APP
+	bool appEmptyPlays() const override { return false; }  // (lot36) a new block of the arrangement
+	void appSceneBlank(int scene) override { core().blankScene(scene); }
+#endif
 	void rackCopyScene(int scene) override {
 		canopee::Canopee& c = core();
+#ifdef PUSHRACK_APP
+		c.copyPlaying(scene);
+#else
 		if (c.scene >= 0 && c.scene != scene && c.sceneUsed(c.scene))
 			c.copyScene(c.scene, scene);  // as PushCanopee's Duplicate + scene
+#endif
 	}
 	void onTransportReset() override { core().onTransportReset(); }
+	void onHush() override {  // (lot36) as Shift + Delete, LATCH and the arpeggio's off too; the sequence plays on
+		surface_->latch = false;
+		core().arp.latch = false;
+		onPanic();
+		core().hush(true);
+	}
 	void onPanic() override {  // LATCH let go, the echoes, the reverbs and the inserts emptied
 		surface_->releaseLatched(context());
 		core().hushHosts(true);
@@ -736,8 +795,10 @@ struct Canopee : Instrument {
 	/// The audio thread: a file waiting goes into the engine.
 	void grainsTake() {
 		for (int l = 0; l < canopee::kLayers; l++) {
-			if (!grainsIn_[l].load(std::memory_order_relaxed))
+			if (!grainsIn_[l].load(std::memory_order_acquire))
 				continue;  // (corr3) nothing waits: no locked exchange at each sample (as below)
+			if (askEngine_.load(std::memory_order_relaxed) >= 0)
+				continue;  // (sons) GRAINS asked with it: takePanelAsks() first
 			if (grainsTrash_[l].load(std::memory_order_acquire))
 				continue;  // the one of before not collected yet (corrlis: nothing freed here)
 			GrainsIn* s = grainsIn_[l].exchange(nullptr, std::memory_order_acq_rel);
@@ -859,8 +920,15 @@ struct Canopee : Instrument {
 		neurotable::Worker::get().remove(&core().ondeSent.shelf);  // (lot2012 atelier4)
 		canopee::FirstLevelWorker::get().remove(&surface_->firstLevel);  // (lot2012 premiere)
 	}
+	/// (1.7) SEND of ATELIER: its two sounds, each turned to ONDE.
+	int sendPlaces() const override { return canopee::kLayers; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		p.set(i, surface_->sendKind(), core::SW_ONDE, "SOUND", i + 1, "S");
+		p.holds(i == 1 && core().combine() == canopee::CB_ONE ? "" : core().sonInfo(i).name);
+	}
 	void onAdd(const AddEvent& e) override {
 		Instrument::onAdd(e);
+		surface_->sendId = id;
 		neurotable::Worker::get().add(&core().ondeSent.shelf);  // (lot2012 atelier4) ATELIER's tables
 		canopee::FirstLevelWorker::get().add(&surface_->firstLevel);  // (lot2012 premiere) a sound drawn, heard apart
 		std::string dir = getPatchStorageDirectory();
@@ -935,6 +1003,26 @@ struct Canopee : Instrument {
 		int s = take(askSound_);
 		if (s >= 0)
 			surface_->loadItem(s);
+		int w = take(askWords_);
+		if (w >= 0 && w < voix::kMine) {  // (lot 21) the sound edited, else the other one, if it talks
+			for (int l : {c.focus, 1 - c.focus}) {
+				if (l < 0 || l >= canopee::kLayers)
+					continue;
+				canopee::Host& h = c.hostOf(l, c.editedEngine(l));
+				const int p = h.phraseParam();
+				if (p < 0)
+					continue;
+				const float to = static_cast<float>(voix::kPhraseCount + w);
+				if (h.get(p) != to) {
+					c.keep("phrase");
+					c.locksAside();
+					h.set(p, to);
+					c.sync(l);
+					c.locksBack();
+				}
+				break;
+			}
+		}
 		int sc = take(askScene_);
 		if (sc >= 0) {
 			c.callScene(sc, false, true);
@@ -1124,6 +1212,7 @@ struct Canopee : Instrument {
 		c.engineFrozen = freezeEngineOff();  // (freeze, 22/11) FROZEN: the tape plays
 		if (voiceOn())
 			c.process(ctx, l, r);
+		duckReport_(id, args.frame, !voiceOn() ? 0.f : std::max(c.layer[0].duck.law.taken(), c.layer[1].duck.law.taken()));
 		for (int o = 0; o < core::kCvOuts; o++)
 			outputs[CVOUT_OUTPUT + o].setVoltage(surface_->cvOut(o));
 		if (++publishCount_ >= 256) {
@@ -1177,6 +1266,10 @@ struct Canopee : Instrument {
 		c.liveSet.learning = -1;
 		for (int i = 0; i < core::kModIns; i++)
 			c.mod.a.amount[i] = modAmountSeen_[i] = params[MODAMT_PARAM + i].getValue();
+		{  // (lot 21) no phrase written
+			const std::string none[voix::kMine];
+			c.mine.setAll(none);
+		}
 		c.autoStore = true;
 		c.ensembleComp = true;  // (final)
 		newModuleDefaults();  // (ultime)
@@ -1380,6 +1473,14 @@ struct Canopee : Instrument {
 		json_object_set_new(rootJ, "focus", json_integer(c.focus));
 		if (c.ondeSentNow.any())  // (lot2012 atelier4) ATELIER's tables; absent = none
 			json_object_set_new(rootJ, "ondeSent", json_string(c.ondeSentNow.text().c_str()));
+		if (c.mine.any()) {  // (lot 21) MY 1 .. MY 8 as they were typed; absent = none
+			json_t* sayJ = json_array();
+			for (int k = 0; k < voix::kMine; k++) {
+				json_t* line = json_string(c.mine.text(k).c_str());
+				json_array_append_new(sayJ, line ? line : json_string(""));
+			}
+			json_object_set_new(rootJ, "say", sayJ);
+		}
 		json_object_set_new(rootJ, "editB", json_boolean(c.editB));
 		json_object_set_new(rootJ, "morph", json_real(c.morphTarget));
 		json_object_set_new(rootJ, "layout", json_integer(s.layout));
@@ -1482,6 +1583,14 @@ struct Canopee : Instrument {
 			if (json_is_string(oj))
 				t.fromText(json_string_value(oj));
 			c.ondeSentTo(t);
+		}
+		{  // (lot 21) MY 1 .. MY 8; absent = none
+			std::string line[voix::kMine];
+			json_t* sayJ = json_object_get(rootJ, "say");
+			for (int k = 0; k < voix::kMine && json_is_array(sayJ); k++)
+				if (json_t* j = json_array_get(sayJ, static_cast<size_t>(k)); json_is_string(j))
+					line[k] = json_string_value(j);
+			core().mine.setAll(line);
 		}
 		// (2026-11-04 fix) A patch saved since keeps its "legacy" as it is; a
 		// patch of before gets one from the sounds tidy() brings to two.

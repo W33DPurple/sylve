@@ -13,6 +13,7 @@
 // edit of its stages); copying it says it has no stages. Timbre offsets and
 // locks stay ROSÉE's. Pure C++17.
 #include "PushRosee.hpp"
+#include "../../core/PatternClip.hpp"
 #include "../../core/StepClip.hpp"
 
 namespace pushrosee {
@@ -154,6 +155,133 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 	s.cursor = 0;
 	s.recTaps.armed = 0;
 	return true;
+}
+
+// --- the whole pattern (the stages of the eight voices), or one voice of it, with the mouse
+// (core/PatternClip.hpp) ----------------------------------------------------------------------------
+struct VoiceWhole {
+	Sequence seq;
+	float len = 16.f, rate = 0.f;
+	bool steps = false;  // its brain played them
+};
+struct PatternWhole {
+	VoiceWhole v[kVoices];
+};
+inline int patternDo(Surface& s, const core::PatternAsk& q, char* said, size_t size) {
+	const bool live = q.scene < 0 || q.scene == s.climate;
+	if (q.scene >= kClimates)
+		return core::PD_NO;
+	const bool one = q.track >= 0;
+	const int voice = clampi(q.track, 0, kVoices - 1);
+	const int shown = live ? s.climate : q.scene;
+	Climate* sc = live ? nullptr : &s.slot[q.scene];
+	char what[32];
+	if (one)
+		std::snprintf(what, sizeof(what), "VOICE %d of %s", voice + 1, session::sceneTag(shown < 0 ? 0 : shown));
+	else
+		std::snprintf(what, sizeof(what), "PATTERN %s", session::sceneTag(shown < 0 ? 0 : shown));
+	if (sc && s.cleared[q.scene] && q.op != core::PT_PASTE) {
+		std::snprintf(said, size, "SCENE %s: empty", session::sceneTag(q.scene));
+		return core::PD_NO;
+	}
+	auto knob = [&](int v, int k) -> float& { return sc ? sc->v[v][k] : s.vk(v)[k]; };
+	auto seq = [&](int v) -> Sequence& { return sc ? sc->seq[v] : s.st.seq[v]; };
+	auto length = [&](int v) { return clampi(static_cast<int>(std::lround(knob(v, V_SLEN))), 1, kStagesMax); };
+	auto read = [&](int v, VoiceWhole& w) {
+		w.seq = seq(v);
+		w.len = knob(v, V_SLEN);
+		w.rate = knob(v, V_SRATE);
+		w.steps = static_cast<int>(std::lround(knob(v, V_BRAIN))) == B_STEPS;
+	};
+	auto write = [&](int v, const VoiceWhole& w) {
+		seq(v) = w.seq;
+		knob(v, V_SLEN) = w.len;
+		knob(v, V_SRATE) = w.rate;
+		if (!w.steps && !one)
+			return;  // the voice played another brain: this one keeps its own
+		if (sc)
+			knob(v, V_BRAIN) = static_cast<float>(B_STEPS);
+		else
+			s.toStepsOf(v);
+	};
+	auto& board = core::patternBoard<PatternWhole>();
+	auto& boardOne = core::patternBoard<VoiceWhole>();
+	switch (q.op) {
+		case core::PT_COPY: {
+			int longest = 1;
+			for (int v = 0; v < kVoices; v++)
+				longest = length(v) > longest ? length(v) : longest;
+			const bool done = one ? boardOne.put(length(voice), [&](VoiceWhole& w) { read(voice, w); })
+			                      : board.put(longest, [&](PatternWhole& w) {
+				for (int v = 0; v < kVoices; v++)
+					read(v, w.v[v]);
+			});
+			std::snprintf(said, size, done ? "%s copied" : "%s: busy, again", what);
+			return !done ? core::PD_NO : live && (!one || voice == s.selected) ? core::PD_EDITED : core::PD_YES;
+		}
+		case core::PT_PASTE: {
+			if ((one ? boardOne.steps() : board.steps()) <= 0) {
+				std::snprintf(said, size, "PASTE: nothing copied yet");
+				return core::PD_NO;
+			}
+			s.keepF("%s", one ? "voice pasted" : "pattern pasted");
+			if (sc && s.cleared[q.scene]) {  // an empty scene: the sound that plays, with these notes
+				s.capture(*sc);
+				s.cleared[q.scene] = false;
+				s.climateRate[q.scene] = static_cast<int8_t>(s.rateKnob);
+			}
+			const bool done = one ? boardOne.take([&](const VoiceWhole& w) { write(voice, w); })
+			                      : board.take([&](const PatternWhole& w) {
+				for (int v = 0; v < kVoices; v++)
+					write(v, w.v[v]);
+			});
+			if (!done) {
+				std::snprintf(said, size, "PASTE: busy, again");
+				return core::PD_NO;
+			}
+			std::snprintf(said, size, "%s pasted", what);
+			break;
+		}
+		case core::PT_DOUBLE: {
+			bool any = false;
+			for (int v = 0; v < kVoices; v++)
+				any = any || ((!one || v == voice) && 2 * length(v) <= kStagesMax);
+			if (!any) {
+				std::snprintf(said, size, "DOUBLE: %d stages at most", kStagesMax);
+				return core::PD_NO;
+			}
+			s.keepF("%s", one ? "voice doubled" : "pattern doubled");
+			for (int v = 0; v < kVoices; v++) {
+				const int n = length(v);
+				if ((one && v != voice) || 2 * n > kStagesMax)
+					continue;
+				for (int i = 0; i < n; i++)
+					seq(v).st[n + i] = seq(v).st[i];
+				knob(v, V_SLEN) = static_cast<float>(2 * n);
+			}
+			std::snprintf(said, size, "%s doubled", what);
+			break;
+		}
+		case core::PT_CLEAR:
+			s.keepF("%s", one ? "voice cleared" : "pattern cleared");
+			for (int v = 0; v < kVoices; v++)
+				if (!one || v == voice)
+					for (Stage& x : seq(v).st) {
+						x = Stage();
+						x.on = false;
+					}
+			std::snprintf(said, size, "%s cleared", what);
+			break;
+		default: return core::PD_NO;
+	}
+	if (sc) {
+		s.user[q.scene] = true;
+		s.storeHand(q.scene);  // a gesture of the hand, as a copy of a scene
+		return core::PD_YES;
+	}
+	s.dirty = true;
+	s.recTaps.armed = 0;
+	return q.op == core::PT_DOUBLE ? core::PD_YES : core::PD_EDITED;
 }
 
 }  // namespace pushrosee

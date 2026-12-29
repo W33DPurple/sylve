@@ -386,7 +386,7 @@ struct OrganHost : KeysHostBase {
 		for (int i = 0; i < keys::OGP_COUNT; i++)
 			eng.p[i] = extra[i];
 	}
-	void envRun(int samples) { envHand(eng.own, 0.f, sampleRate, samples); }  // (lot 19) the added Attack and Release
+	void envRun(int samples) { envHand(eng.own, norm(keys::OGP_PERCDECAY), sampleRate, samples); }  // (lot 19) the added Attack and Release, (29/12) Sustain, reached in the time of Decay
 	void noteOn(int note, int velocity) override {
 		copyParams();
 		envRun(0);

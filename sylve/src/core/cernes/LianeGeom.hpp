@@ -16,7 +16,7 @@ constexpr float kW = 60 * kHp;  // 900
 // The lianes' well.
 constexpr float kLanesX = kMargin, kLanesY = kTop, kLanesW = 480.f, kLanesH = 120.f;  // to 164
 constexpr float kRowY0 = 20.f, kRowPitch = 24.f;  // local: the first row, the next
-constexpr float kNameX = 14.f, kDiscX = 96.f, kDiscPitch = 34.f, kDiscR = 10.f;
+constexpr float kNameX = 12.f, kMuteX = 67.f, kDiscX = 96.f, kDiscPitch = 34.f, kDiscR = 10.f;
 constexpr float kInfoX = kDiscX + 8 * kDiscPitch + 8.f;  // the target, the division
 // The bay.
 constexpr float kBayX = kLanesX + kLanesW + kGutter;  // 510

@@ -4,7 +4,7 @@ Plays a whole song by itself: it launches the scenes of all the machines, one af
 ## Start
 1. First, have a few scenes (A1, A2, A3…) on your machines.
 2. Right click on the song, **GEN in a style**: a form is written with your scenes.
-3. Press Space, then play it from its panel.
+3. Press Space, then play it from its page.
 
 ## Try
 ### The shape of an evening

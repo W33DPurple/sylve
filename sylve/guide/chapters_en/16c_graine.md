@@ -1,17 +1,28 @@
 # GRAINE — the sampler
 
-**What it is.** Eight **slots**, one file each (WAV or AIFF, any length). GRAINE finds the tempo, the attacks and the key of the file by itself. Each slot can be played on the pads, set, sequenced (1 to 128 steps) and launched at the right moment, at Core's tempo. **By genre**: the break loop, the chopped voice, the stretched pad sound, resampling the rack.
+**What it is.** Eight **slots**, one file each (WAV, AIFF, MP3, FLAC, OGG, M4A; six minutes of it at most). GRAINE finds the tempo, the attacks and the key of the file by itself. Each slot can be played on the pads, set, sequenced (1 to 128 steps) and launched at the right moment, at Core's tempo. **By genre**: the break loop, the chopped voice, the stretched pad sound, resampling the rack.
 
 A slot plays in a **MODE** (SOURCE 1/9, encoder 1):
 
 - **ONE**: the file as one sound; its 16 start points on the pads.
-- **BOUCLE** (loop): a loop at Core's tempo; its 16 start points jump inside it.
-- **TRANCHES** (slices): its slices on the pads (CUT: ATTACKS, EQUAL, BEAT, HAND; up to 64 slices, Octave = slices 33-64).
+- **LOOP**: a loop at Core's tempo; its 16 start points jump inside it.
+- **SLICES**: its slices on the pads (CUT: ATTACKS, EQUAL, BEAT, HAND; up to 64 slices, Octave = slices 33-64).
 - **NOTES**: played in Core's scale, eight voices, GLIDE.
 
 Time (SOURCE 1/9, encoder 4): FREE, REPITCH (the speed, like a record), BEATS (the attacks on the tempo), TONES (the pitch kept, with no audible grain on a voice), TEXTURE (long wandering windows: pad sounds, noises).
 
-**At the start**: empty slots; Shift + Browse opens the files, or drop a WAV on the panel.
+**At the start**: empty slots; Shift + Browse opens the files, or drop files with the mouse: one on a slot, several from that slot on, or a folder (its first eight sounds by name). One Undo takes the whole drop back. A file GRAINE cannot read says why (`S3: damaged, or not music`) and the slot keeps what it had.
+
+## On its page
+
+- **Three views**: WAVE, STEPS and NOTES. **YOUR SLOTS** is at the right of the first line.
+- **The eight slots**, at the left: a click opens one, the triangle plays it. Right click an empty one to load a file, or drop files anywhere on the page.
+- **WAVE**: a click hears the file from there; a double click puts a cut; right click chooses the part. Over it: ONE, LOOP, SLICES or NOTES, how it starts, how it follows the tempo, REVERSE, GRAIN.
+- **STEPS**: a click writes the file at the last note played; Ctrl + drag copies a step; Shift + wheel = the next slice.
+- **At the top**: the length of the slot (128 steps at most) and what GEN makes: the sounds, the sequence, or all.
+- **RECORD**, under the wave: what it records, and for how many bars. LOCK keeps the slot away from GEN and MUTATE.
+- **The eight big knobs**: Tune, Start, End, Cutoff, Resonance, Attack, Decay, Slot Level.
+- **The tabs**: SOURCE (the play mode, the tempo and the loop, the slices, the grains, the files), FILTER, AMP, FX, MOD, SEQ, SETUP.
 
 ## The buttons
 
@@ -27,7 +38,7 @@ Time (SOURCE 1/9, encoder 4): FREE, REPITCH (the speed, like a record), BEATS (t
 | Delete + slot | The file goes away |
 | Duplicate + slot + slot | Its settings copied (not its file) |
 
-**PAD** (SOURCE 1/9, encoder 2): ONESHOT, GATE (as long as held), BOUCLE (loops as long as held), BASCULE (toggle: one tap starts the loop, one tap stops it). **CHOKE**: the slots of a group cut each other off. **FOLLOW**: after F.BARS bars, AGAIN, NEXT, RANDOM or STOP.
+**PAD** (SOURCE 1/9, encoder 2): ONESHOT, GATE (as long as held), LOOP (loops as long as held), TOGGLE (one tap starts the loop, one tap stops it). **CHOKE**: the slots of a group cut each other off. **FOLLOW**: after F.BARS bars, AGAIN, NEXT, RANDOM or STOP.
 
 **Encoders** (Note): TUNE, START, END, CUTOFF, RESO, HOLD, DECAY, LEVEL of the chosen slot. In / Out or ◄ ► = previous / next slot.
 
@@ -41,14 +52,14 @@ Time (SOURCE 1/9, encoder 4): FREE, REPITCH (the speed, like a record), BEATS (t
 
 ## Record and resampling
 
-- **Record** (clock running): pad hits are written into the sequence of the slot played, on the nearest step, with their velocity and their offset (MICRO). In 16 LEVELS, the level played becomes a lock of the step (PITCH: the exact pitch). Record again = end. One take = one Undo. Loops (BOUCLE) and quantized launches are not written.
+- **Record** (clock running): pad hits are written into the sequence of the slot played, on the nearest step, with their velocity and their offset (MICRO). In 16 LEVELS, the level played becomes a lock of the step (PITCH: the exact pitch). Record again = end. One take = one Undo. Loops (LOOP) and quantized launches are not written.
 - **Shift + Record = RESAMPLE**, at the next bar (`RESAMPLE > S2: next bar`). Shift + Record again before it starts = it starts when the sound comes in (`on the sound`). **Record alone stops or cancels it.**
 - **Hold Record + scene** = BOUNCE; **hold Record + bottom button** = TAKE: what the machine of this button plays is captured without a cable, at the next bar (Shift: slots 9-16).
 - Resampling settings: MACHINE, encoders 2-5 (source, destination, length, mute of the captured machine).
 
 ## Device
 
-Tabs SOURCE (9 pages), FILTER (2), AMP (2), FX (4), MOD (5), SEQ (3), MACHINE, +SLICE.
+Tabs SOURCE (9 pages), FILTER (2), AMP (3), FX (4), MOD (5), SEQ (3), MACHINE, +SLICE.
 
 | Tab / page | Encoders 1 to 8 |
 | --- | --- |
@@ -63,8 +74,9 @@ Tabs SOURCE (9 pages), FILTER (2), AMP (2), FX (4), MOD (5), SEQ (3), MACHINE, +
 | SOURCE 9/9 ELASTIC | E.Form, E.Time, E.Size, E.Flat, E.Track |
 | FILTER 1/2 | Cutoff, Reso, Env Amt (closes after the hit), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
 | FILTER 2/2 | Type, Drv Type, Downsmp, Low, High |
-| AMP 1/2 | Attack, Hold (on the tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO` |
-| AMP 2/2 | FDecay, EnvAmt (the filter); P.Dec, P.Env (the pitch); M.Att, M.Dec, M.Amt, M.To |
+| AMP 1/3 | Attack, Hold (on the tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO` |
+| AMP 2/3 | FDecay, EnvAmt (the filter); P.Dec, P.Env (the pitch); M.Att, M.Dec, M.Amt, M.To |
+| AMP 3/3 | **Sustain**, **Release**, **Vary** |
 | FX 1/4 SENDS (sends) | Master, `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
 | FX 2/4, 3/4 | INSERT, INSERT 2 of the slot (Add Effect goes there) |
 | FX 4/4 SEND/DUCK | `REVERB`, `ECHO`, Duck, DuckRel |
@@ -79,21 +91,29 @@ Tabs SOURCE (9 pages), FILTER (2), AMP (2), FX (4), MOD (5), SEQ (3), MACHINE, +
 
 **Voice SP1200** (SOURCE 6/9): 12 bits at 26 kHz; pitch is made by skipping or repeating the stored samples. Turn TUNE down: the grain gets coarser. C.Track to the right = fixed filter, to the left = it closes with the sound (F.Decay says how fast). Lower C.Rate = the record sampled too fast.
 
-**Voice DISC** (SOURCE 6/9, settings in 8/9): the file as a record. A hit or a step = a move locked to the tempo: BABY, CHIRP, STAB, TEAR, FLARE, TRANSFRM, SCRIBBLE, TAPESTOP, BACKSPIN, START, DICE (random draw). PAD on GATE or BOUCLE: the move repeats as long as you hold. **The strip = your hand on the record** (nothing else to hold; Shift + strip = ENERGY); D.Hand does the same with the encoder. D.Fader cuts on the tempo (1/9 to 1/32) or at the changes of direction (TURNS). D.Weight = the weight of the record. D.Move can be locked per step: a different move on each step.
+**Voice DISC** (SOURCE 6/9, settings in 8/9): the file as a record. A hit or a step = a move locked to the tempo: BABY, CHIRP, STAB, TEAR, FLARE, TRANSFRM, SCRIBBLE, TAPESTOP, BACKSPIN, START, DICE (random draw). PAD on GATE or LOOP: the move repeats as long as you hold. **The strip = your hand on the record** (nothing else to hold; Shift + strip = ENERGY); D.Hand does the same with the encoder. D.Fader cuts on the tempo (1/9 to 1/32) or at the changes of direction (TURNS). D.Weight = the weight of the record. D.Move can be locked per step: a different move on each step.
 
 **Voice ELASTIC** (SOURCE 6/9, settings in 9/9): pitch, time and formants separated, like the V-Synth. Play notes: the voice keeps its size. `E.Form` makes it smaller or bigger without changing the note; `E.Time` slows down, stops (0) or goes backward; `E.Flat` to the right = the melody of the file on a single note, the one you play; `E.Size` to the left = more bite, to the right = cloud; `E.Track` = the formants follow the note, like a tape. Made for a single voice or instrument; a chord or a noise goes to grains.
+
+**Sustain and Release** (AMP 3/3): for a note or a pad that is held, and for loops. DECAY falls to `Sustain` and stays there; let go, the sound fades in `Release` (at the far left it says `DECAY`: the same time as DECAY). At 100 % and `DECAY`, nothing changes. A hit played once always falls to silence.
+
+**Vary** (AMP 3/3): no two hits alike. Each one is a little higher or lower (0.6 of a semitone at most) and a little weaker (6 dB at most), the weak ones darker. OFF by default; GEN sets some on the drums and the slices, very little on a kick or on notes, none on a loop.
+
+**Vel>Flt** (FILTER 1/2, encoder 8): soft hits are darker, not only quieter. 50 % on a new slot; hits above half velocity keep their highs.
 
 **P ENV** (MOD page 3 ENV, encoders 7-8): a pitch envelope on each note, in free playback (not on the grains).
 
 ## Files and bank
 
-**Shift + Browse = FILES**: encoder 1 = the file, encoder 2 = the family; **a bottom button = this file into this slot**; Browse = closed. The scene buttons: **1 LIBRARY**, **2 BANK** (your folder: right-click > Sample bank), **3 ATELIER** (the latest ATELIER render; they are at the top of LIBRARY, family "ATELIER"; read again each time it opens), **4 PREVIEW**, **8 REREAD**. The screen numbers them. The pads keep playing.
+**Shift + Browse = FILES**: encoder 1 = the file, encoder 2 = the family; **a bottom button = this file into this slot**; Browse = closed. The scene buttons: **1 LIBRARY**, **2 BANK** (your folder: tab SETUP, page SOUND, **Choose It**), **3 ATELIER** (the latest ATELIER render; they are at the top of LIBRARY, family "ATELIER"; read again each time it opens), **4 PREVIEW**, **8 REREAD**. The screen numbers them. The pads keep playing.
 
 **User** = the eight slots stored in your bank.
 
 ## Generating
 
 New = MUTATE (on the bar); Shift + New = GEN; hold New + ◄ ► = style pages, hold New + row 1 = that style; Delete + New = the anchor. **FREEDOM**: SEQ 2/3 encoder 6, or Select + encoder 1, or hold Shift + New + encoder 8.
+
+**A GEN of the sounds keeps the balance of your slots**: when it closes a filter or adds DRIVE, it sets LEVEL so that the slot is as loud as before, and it never closes a filter so far that the file disappears. MUTATE does the same. The kick, the bass and the loops with a kick in them stay in the middle.
 
 **24 styles** (3 pages): FOREST, PSY, PSYCHILL, DUB, TEKNO, AMBIENT, DOWNTMPO, BREAKS; DARKPSY, FULL-ON, TECHNO, TRIBE, HARDTEK, HARDCORE, FREE, FUNK; DNB, JAZZ, HOUSE, DISCO, SWING, CLASSIC, LATIN, AFRO. The last six have 5 or 6 grids each, drawn by the seed track by track; SWING delays the "and" of the beats through the MICRO of the steps.
 
@@ -109,8 +129,8 @@ Before you start: Play.
 
 1. **A file.** Shift + Browse, encoder 1, bottom button 1. _Expected:_ the file in slot 1.
 2. **Play.** Row 8, pad 1; rows 1-2. _Expected:_ the file, then its start points.
-3. **Loop.** SOURCE 1/9, Mode BOUCLE, Sync BEATS. _Expected:_ the loop at Core's tempo.
-4. **Slices.** Mode TRANCHES, Cut ATTACKS. _Expected:_ one hit per pad.
+3. **Loop.** SOURCE 1/9, Mode LOOP, Tempo BEATS. _Expected:_ the loop at Core's tempo.
+4. **Slices.** Mode SLICES, Cut ATTACKS. _Expected:_ one hit per pad.
 5. **Notes.** Mode NOTES. _Expected:_ the keyboard in the scale, rows 1-4.
 6. **Launcher.** Clip, tap in a column. _Expected:_ the slot starts on its grid.
 7. **Steps.** Clip again (STEPS), turn on some steps.
@@ -129,6 +149,8 @@ Before you start: Play.
 
 ## Pitfalls
 
+- The tempo of a file: written in its name (`120BPM`) it is certain. Else GRAINE listens, then checks that the file holds whole bars: a loop cut cleanly on 1, 2, 4, 8 or 16 bars gets its exact tempo, even a short one.
+- Key TO CORE does nothing on a file with no key (a noise, a drum loop).
 - Slot in DISC: the strip holds the record; ENERGY moves to Shift + strip.
 - Shift + bottom button chooses the slot, it does not mute it: to mute = hold Mute + button.
 - Record writes the sequence; resampling is on Shift + Record.

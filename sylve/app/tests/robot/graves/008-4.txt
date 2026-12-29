@@ -13,7 +13,7 @@ gen Foret TECHNO 5
 rythme 1
 lecture 1
 mesures 1
-clic "● REC"
+clic "● REC WAV"
 mesures 2
 attendu message Recording
 dire VERDICT
