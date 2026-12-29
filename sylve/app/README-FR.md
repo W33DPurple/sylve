@@ -2,13 +2,13 @@
 
 **Un DAW gratuit et open source pour Windows et Mac : 22 machines qui se jouent comme du matériel.** Batterie, basse, synthés, mélodies, bourdons, sampler, effets et images, sur une seule horloge et une seule gamme. On tourne les boutons et on construit le morceau à la main, en direct, à la souris ou avec un contrôleur.
 
-[![Sylve pendant qu'une session joue : les huit pistes de FORÊT, les machines à gauche, le mixeur dessous](images/sylve.png)](images/sylve.png)
+[![Sylve pendant qu'une session joue : les huit pistes de FORÊT, les machines à gauche, le mixeur dessous](images/6c9f16cd/sylve.png)](images/6c9f16cd/sylve.png)
 
-<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="images/download.png" width="520" alt="Télécharger Sylve, gratuit, pour Windows et Mac"></a></p>
+<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="images/6c9f16cd/download.png" width="520" alt="Télécharger Sylve, gratuit, pour Windows et Mac"></a></p>
 
 Sur Windows 10 ou 11, prendre le fichier qui finit par `-windows.zip`. Sur Mac, `-mac-apple-silicon.zip` (M1 et après) ou `-mac-intel.zip` : [comment l'ouvrir la première fois](#sur-mac-la-première-fois). Sans compte, rien à installer, une souris suffit.
 
-![FORÊT, RACINE, CANOPÉE, SPORE, CHANT et LUCIOLE pendant qu'on les joue](images/play.gif)
+![FORÊT, RACINE, CANOPÉE, SPORE, CHANT et LUCIOLE pendant qu'on les joue](images/6c9f16cd/play.gif)
 
 **Première fois ?** [Le guide rapide, 3 pages (PDF, en anglais)](docs/Sylve-quick-guide.pdf) · **Tu testes Sylve ?** [Le questionnaire à remplir (PDF, en anglais)](docs/Sylve-your-test.pdf) · [Read in English](../README.md)
 
@@ -34,42 +34,48 @@ Cliquer une image pour voir la page de la machine en entier. [Ce que fait chacun
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="images/machines/large/foret.jpg"><img src="images/machines/foret.jpg" alt="FORÊT"></a><br>Boîte à rythmes : huit pistes, plus de 450 sons.<br><sub>À essayer : KITS, celui fait avec un téléphone</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/rosee.jpg"><img src="images/machines/rosee.jpg" alt="ROSÉE"></a><br>Des percussions qui décident quand frapper.<br><sub>À essayer : Espace, puis ne rien toucher</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/liane.jpg"><img src="images/machines/liane.jpg" alt="LIANE"></a><br>Des polyrythmies qui jouent les autres machines.<br><sub>À essayer : GEN, puis envoyer une ligne sur un tambour</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/foret.jpg"><img src="images/6c9f16cd/machines/foret.jpg" alt="FORÊT"></a><br><b>FORÊT</b><br>Boîte à rythmes : huit pistes, plus de 450 sons.<br><sub>À essayer : KITS, celui fait avec un téléphone</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/rosee.jpg"><img src="images/6c9f16cd/machines/rosee.jpg" alt="ROSÉE"></a><br><b>ROSÉE</b><br>Des percussions qui décident quand frapper.<br><sub>À essayer : Espace, puis ne rien toucher</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="images/machines/large/epine.jpg"><img src="images/machines/epine.jpg" alt="ÉPINE"></a><br>64 pads, 64 sons courts.<br><sub>À essayer : GEN en PSYCHILL, puis en DARKPSY</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/racine.jpg"><img src="images/machines/racine.jpg" alt="RACINE"></a><br>Basse : un sub propre, et un corps par-dessus.<br><sub>À essayer : GEN, puis fermer et ouvrir Cutoff</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/spore.jpg"><img src="images/machines/spore.jpg" alt="SPORE"></a><br>Un lead qui crie.<br><sub>À essayer : GEN, puis changer le cri</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/liane.jpg"><img src="images/6c9f16cd/machines/liane.jpg" alt="LIANE"></a><br><b>LIANE</b><br>Des polyrythmies qui jouent les autres machines.<br><sub>À essayer : GEN, puis envoyer une ligne sur un tambour</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/epine.jpg"><img src="images/6c9f16cd/machines/epine.jpg" alt="ÉPINE"></a><br><b>ÉPINE</b><br>64 pads, 64 sons courts.<br><sub>À essayer : GEN en PSYCHILL, puis en DARKPSY</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="images/machines/large/canopee.jpg"><img src="images/machines/canopee.jpg" alt="CANOPÉE"></a><br>83 instruments, deux à la fois.<br><sub>À essayer : glisser d'un son vers l'autre</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/chant.jpg"><img src="images/machines/chant.jpg" alt="CHANT"></a><br>Écrit des mélodies sur les accords.<br><sub>À essayer : GEN jusqu'à pouvoir la fredonner</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/source.jpg"><img src="images/machines/source.jpg" alt="SOURCE"></a><br>Un vocodeur, un jouet qui parle, un chœur.<br><sub>À essayer : SPEAK, puis ses propres mots</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/racine.jpg"><img src="images/6c9f16cd/machines/racine.jpg" alt="RACINE"></a><br><b>RACINE</b><br>Basse : un sub propre, et un corps par-dessus.<br><sub>À essayer : GEN, puis fermer et ouvrir Cutoff</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/spore.jpg"><img src="images/6c9f16cd/machines/spore.jpg" alt="SPORE"></a><br><b>SPORE</b><br>Un lead qui crie.<br><sub>À essayer : GEN, puis changer le cri</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="images/machines/large/pollen.jpg"><img src="images/machines/pollen.jpg" alt="POLLEN"></a><br>Mange une autre machine et la rejoue en poussière.<br><sub>À essayer : FROM sur FORÊT, tenir une note</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/brume.jpg"><img src="images/machines/brume.jpg" alt="BRUME"></a><br>Des bourdons en huit couches.<br><sub>À essayer : GEN, puis bouger ENERGY lentement</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/friche.jpg"><img src="images/machines/friche.jpg" alt="FRICHE"></a><br>Grondements et tôle, calés sur le tempo.<br><sub>À essayer : un kit techno, puis GEN</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/canopee.jpg"><img src="images/6c9f16cd/machines/canopee.jpg" alt="CANOPÉE"></a><br><b>CANOPÉE</b><br>83 instruments, deux à la fois.<br><sub>À essayer : glisser d'un son vers l'autre</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/chant.jpg"><img src="images/6c9f16cd/machines/chant.jpg" alt="CHANT"></a><br><b>CHANT</b><br>Écrit des mélodies sur les accords.<br><sub>À essayer : GEN jusqu'à pouvoir la fredonner</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="images/machines/large/atelier.jpg"><img src="images/machines/atelier.jpg" alt="ATELIER"></a><br>Fabriquer des sons par tables d'ondes.<br><sub>À essayer : FREEDOM dix fois, en garder un</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/lisiere.jpg"><img src="images/machines/lisiere.jpg" alt="LISIÈRE"></a><br>Quatre sons d'ATELIER, avec leurs séquences.<br><sub>À essayer : GEN sur deux de ses pistes</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/graine.jpg"><img src="images/machines/graine.jpg" alt="GRAINE"></a><br>Un sampler qui trouve le tempo et la tonalité.<br><sub>À essayer : y déposer ses propres sons</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/source.jpg"><img src="images/6c9f16cd/machines/source.jpg" alt="SOURCE"></a><br><b>SOURCE</b><br>Un vocodeur, un jouet qui parle, un chœur.<br><sub>À essayer : SPEAK, puis ses propres mots</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/pollen.jpg"><img src="images/6c9f16cd/machines/pollen.jpg" alt="POLLEN"></a><br><b>POLLEN</b><br>Mange une autre machine et la rejoue en poussière.<br><sub>À essayer : FROM sur FORÊT, tenir une note</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="images/machines/large/recolte.jpg"><img src="images/machines/recolte.jpg" alt="RÉCOLTE"></a><br>Un looper qui rattrape ce qui vient d'être joué.<br><sub>À essayer : RETRO, puis STUTTER</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/orage.jpg"><img src="images/machines/orage.jpg" alt="ORAGE"></a><br>48 effets et transitions sur tout le mélange.<br><sub>À essayer : monter Tension pendant quatre mesures</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/ecorce.jpg"><img src="images/machines/ecorce.jpg" alt="ÉCORCE"></a><br>Le master : égaliseur, compresseur, limiteur.<br><sub>À essayer : A/B, au même volume</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/brume.jpg"><img src="images/6c9f16cd/machines/brume.jpg" alt="BRUME"></a><br><b>BRUME</b><br>Des bourdons en huit couches.<br><sub>À essayer : GEN, puis bouger ENERGY lentement</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/friche.jpg"><img src="images/6c9f16cd/machines/friche.jpg" alt="FRICHE"></a><br><b>FRICHE</b><br>Grondements et tôle, calés sur le tempo.<br><sub>À essayer : un kit techno, puis GEN</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="images/machines/large/seve.jpg"><img src="images/machines/seve.jpg" alt="SÈVE"></a><br>Des mouvements qui tournent n'importe quel bouton.<br><sub>À essayer : une courbe sur un filtre</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/sentier.jpg"><img src="images/machines/sentier.jpg" alt="SENTIER"></a><br>Enchaîne les scènes en un morceau.<br><sub>À essayer : à la souris, commencer par la page ARRANGEMENT</sub></td>
-<td width="33%" valign="top"><a href="images/machines/large/luciole.jpg"><img src="images/machines/luciole.jpg" alt="LUCIOLE"></a><br>Une image qui suit la musique.<br><sub>À essayer : la mettre sur un autre écran</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/atelier.jpg"><img src="images/6c9f16cd/machines/atelier.jpg" alt="ATELIER"></a><br><b>ATELIER</b><br>Fabriquer des sons par tables d'ondes.<br><sub>À essayer : FREEDOM dix fois, en garder un</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/lisiere.jpg"><img src="images/6c9f16cd/machines/lisiere.jpg" alt="LISIÈRE"></a><br><b>LISIÈRE</b><br>Quatre sons d'ATELIER, avec leurs séquences.<br><sub>À essayer : GEN sur deux de ses pistes</sub></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="images/machines/large/confluence.jpg"><img src="images/machines/confluence.jpg" alt="CONFLUENCE"></a><br>Une table de DJ : quatre platines, calées sur ta session.<br><sub>À essayer : un morceau sur A, un autre sur B, SYNC</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/graine.jpg"><img src="images/6c9f16cd/machines/graine.jpg" alt="GRAINE"></a><br><b>GRAINE</b><br>Un sampler qui trouve le tempo et la tonalité.<br><sub>À essayer : y déposer ses propres sons</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/recolte.jpg"><img src="images/6c9f16cd/machines/recolte.jpg" alt="RÉCOLTE"></a><br><b>RÉCOLTE</b><br>Un looper qui rattrape ce qui vient d'être joué.<br><sub>À essayer : RETRO, puis STUTTER</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/orage.jpg"><img src="images/6c9f16cd/machines/orage.jpg" alt="ORAGE"></a><br><b>ORAGE</b><br>48 effets et transitions sur tout le mélange.<br><sub>À essayer : monter Tension pendant quatre mesures</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/ecorce.jpg"><img src="images/6c9f16cd/machines/ecorce.jpg" alt="ÉCORCE"></a><br><b>ÉCORCE</b><br>Le master : égaliseur, compresseur, limiteur.<br><sub>À essayer : A/B, au même volume</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/seve.jpg"><img src="images/6c9f16cd/machines/seve.jpg" alt="SÈVE"></a><br><b>SÈVE</b><br>Des mouvements qui tournent n'importe quel bouton.<br><sub>À essayer : une courbe sur un filtre</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/sentier.jpg"><img src="images/6c9f16cd/machines/sentier.jpg" alt="SENTIER"></a><br><b>SENTIER</b><br>Enchaîne les scènes en un morceau.<br><sub>À essayer : à la souris, commencer par la page ARRANGEMENT</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/luciole.jpg"><img src="images/6c9f16cd/machines/luciole.jpg" alt="LUCIOLE"></a><br><b>LUCIOLE</b><br>Une image qui suit la musique.<br><sub>À essayer : la mettre sur un autre écran</sub></td>
+<td width="50%" valign="top"><a href="images/6c9f16cd/machines/large/confluence.jpg"><img src="images/6c9f16cd/machines/confluence.jpg" alt="CONFLUENCE"></a><br><b>CONFLUENCE</b><br>Une table de DJ : quatre platines, calées sur ta session.<br><sub>À essayer : un morceau sur A, un autre sur B, SYNC</sub></td>
 </tr>
 </table>
 
@@ -81,20 +87,20 @@ Cliquer une image pour voir la page de la machine en entier. [Ce que fait chacun
 - **GEN et MUTATE** écrivent un motif, puis des variations. ANCHOR ramène au départ.
 - **Un son qui se travaille** : 26 filtres, une saturation, un repli à cinq formes, des enveloppes entières, et un insert à choisir parmi 130 effets.
 
-![RACINE, son onglet AMP : la saturation et le repli](images/amp.png)
+![RACINE, son onglet AMP : la saturation et le repli](images/6c9f16cd/amp.png)
 
 - **Tout peut faire bouger tout** : cliquer LINKS dans une machine, choisir une source ou une des seize courbes de SÈVE, puis cliquer les réglages qu'elle bouge.
 
-![LINKS, ouvert dans RACINE : une courbe bouge quatre réglages](images/links.png)
+![LINKS, ouvert dans RACINE : une courbe bouge trois réglages](images/6c9f16cd/links.png)
 
 - **Jusqu'à quatre machines sur une voie** du mixeur : un fader, un EQ, un insert pour toutes. Elles jouent ensemble, ou l'une après l'autre, comme le disent les scènes.
 
-![Le mixeur : RACINE et SPORE sur la même voie, son EQ et ses départs à côté](images/mixer.png)
+![Le mixeur : RACINE et SPORE sur la même voie, son EQ et ses départs à côté](images/6c9f16cd/mixer.png)
 
 - **Ce qui est joué est gardé.** Les vingt dernières minutes se rejouent, se retouchent et deviennent un morceau. `K` garde ce qui vient d'être joué, même sans enregistrer.
 - **Une page pour le morceau** : enregistrer ce qu'on joue et le reprendre, ou le construire mesure par mesure. Des scènes, des pistes audio qui suivent le tempo, une courbe sur n'importe quel réglage. Elle s'exporte en WAV plus vite qu'elle ne joue, ou en film MP4 avec l'image de LUCIOLE.
 
-![ARRANGEMENT : quatre machines, leurs motifs et les parties du morceau](images/arrangement.png)
+![ARRANGEMENT : quatre machines, leurs motifs et les parties du morceau](images/6c9f16cd/arrangement.png)
 
 - **Un enregistrement par machine**, un WAV chacune, calés ensemble.
 - **Bloqué ?** Appuyer sur H et demander avec ses mots, en anglais : la réponse allume l'endroit où cliquer.
@@ -102,6 +108,9 @@ Cliquer une image pour voir la page de la machine en entier. [Ce que fait chacun
 ## Nouveau dans la 1.6
 
 - Chaque machine a une nouvelle page, faite pour la souris. Les panneaux d'avant sont toujours là : clic droit sur une machine dans la liste, « The old panels in place of the pages ».
+- **Chaque son a sa propre forme** : une enveloppe pour le volume, une pour le filtre, n'importe quel filtre de la liste, un drive et un fold de cinq types, sur les batteries, les basses, les synthés et les nappes.
+- **LINKS s'ouvre dans la machine** : choisir ce qui bouge, cliquer les boutons que ça bouge.
+- **ATELIER envoie son son à n'importe quelle machine de la session**, à l'endroit exact : une piste, un pad, le son A ou B.
 - **Find a sound** (`Ctrl+F`) : taper un mot, choisir une sorte de son, ou regarder la carte où les sons qui se ressemblent sont côte à côte.
 - ATELIER fait un son d'une image, dessinée à la souris ou déposée dessus. SOURCE dit et chante tes propres mots, en anglais.
 - FORÊT : une TR-707 faite par synthèse ; les 808, 909, CR-78 et 606 mesurées contre des enregistrements des machines, puis corrigées.

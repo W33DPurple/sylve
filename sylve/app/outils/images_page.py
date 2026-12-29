@@ -16,7 +16,8 @@ SANS_LIGNE = "chant atelier lisiere recolte sentier luciole seve confluence".spl
 GIF = ("foret", "racine", "canopee", "spore", "chant", "luciole")  # l'ordre de l'animation
 PAGES = ((APP + "/README.md", APP + "/.."), (APP + "/README-FR.md", APP), (APP + "/MACHINES.md", APP))
 LARGE_GUIDE = 1920  # app/docs/quick-guide.jpg
-KO = {"machines/": 90, "machines/large/": 700, "": 1900, "gif": 5000}
+VIGNETTE = 880  # deux par ligne dans la page : 400 à l'écran, le double sur un écran fin
+KO = {"machines/": 170, "machines/large/": 700, "": 1900, "gif": 5000}
 
 
 def ecran():
@@ -87,7 +88,7 @@ def images(t):
             if v.shape == petite.shape and np.abs(v.astype(int) - petite).mean() < 3:
                 faux.append("%s et %s sont la même image" % (m, n))
         vues[n] = petite
-        ecrit("%s/machines/%s.jpg" % (IMAGES, n), petite, 1, 86)
+        ecrit("%s/machines/%s.jpg" % (IMAGES, n), cv2.resize(i, (VIGNETTE, round(i.shape[0] * VIGNETTE / i.shape[1])), interpolation=cv2.INTER_AREA), 1, 86)
         ecrit("%s/machines/large/%s.jpg" % (IMAGES, n), i, 1, 88)
     g = lit(t + "/brut/guide.png")  # la capture numérotée du guide rapide, à la taille qu'elle a
     if g is None:
@@ -173,8 +174,8 @@ def controle(depuis=0.0):
         d = n[: n.rfind("/") + 1]
         if ko > KO["gif" if n.endswith(".gif") else d]:
             faux.append("%s pèse %d ko" % (n, ko))
-        if d == "machines/" and not (w == 640 and 340 <= h <= 400):
-            faux.append("%s fait %dx%d, pas 640 de large sur 340 à 400" % (n, w, h))
+        if d == "machines/" and not (w == VIGNETTE and 0.53 <= h / w <= 0.625):
+            faux.append("%s fait %dx%d, pas %d de large" % (n, w, h, VIGNETTE))
         if d == "machines/large/" and w < 1500:
             faux.append("%s fait %dx%d" % (n, w, h))
         if not d and n.endswith(".png") and n != "download.png" and w < 1800 and n != "arrangement.png":
