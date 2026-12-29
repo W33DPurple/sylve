@@ -1,6 +1,6 @@
-# Sylve
+# Sylve, a free DAW you play like hardware
 
-**A free, open source DAW for Windows and Mac: 22 machines you play like hardware.** Drums, bass, synths, melodies, drones, a sampler, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller.
+**A free, open source DAW and groovebox for Windows and Mac: 22 machines you play like hardware.** A drum machine, 303-style acid bass, synths, wavetable sound design, melodies, drones, a sampler, a looper, DJ decks, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller: techno, acid, psytrance, dub, ambient.
 
 [![Sylve playing: the eight drum tracks of FORÊT, the machines on the left, the mixer under them](app/images/6c9f16cd/sylve.png)](app/images/6c9f16cd/sylve.png)
 
@@ -32,48 +32,48 @@ Click a picture to see the page of the machine in full. [What each one does, and
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/foret.jpg"><img src="app/images/6c9f16cd/machines/foret.jpg" alt="FORÊT"></a><br><b>FORÊT</b><br>Drum machine: eight tracks, more than 450 sounds.<br><sub>Try: KITS, one made of a telephone</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/rosee.jpg"><img src="app/images/6c9f16cd/machines/rosee.jpg" alt="ROSÉE"></a><br><b>ROSÉE</b><br>Percussion that decides when to strike.<br><sub>Try: press Space, touch nothing</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/foret.jpg"><img src="app/images/6c9f16cd/machines/foret.jpg" alt="FORÊT, drum machine: eight tracks, more than 450 sounds"></a><br><b>FORÊT</b><br>Drum machine: eight tracks, more than 450 sounds.<br><sub>Try: KITS, one made of a telephone</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/rosee.jpg"><img src="app/images/6c9f16cd/machines/rosee.jpg" alt="ROSÉE, percussion that decides when to strike"></a><br><b>ROSÉE</b><br>Percussion that decides when to strike.<br><sub>Try: press Space, touch nothing</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/liane.jpg"><img src="app/images/6c9f16cd/machines/liane.jpg" alt="LIANE"></a><br><b>LIANE</b><br>Polyrhythms that play the other machines.<br><sub>Try: GEN, then send a lane to a drum</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/epine.jpg"><img src="app/images/6c9f16cd/machines/epine.jpg" alt="ÉPINE"></a><br><b>ÉPINE</b><br>64 pads, 64 short sounds.<br><sub>Try: GEN in PSYCHILL, then in DARKPSY</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/liane.jpg"><img src="app/images/6c9f16cd/machines/liane.jpg" alt="LIANE, polyrhythms that play the other machines"></a><br><b>LIANE</b><br>Polyrhythms that play the other machines.<br><sub>Try: GEN, then send a lane to a drum</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/epine.jpg"><img src="app/images/6c9f16cd/machines/epine.jpg" alt="ÉPINE, 64 pads, 64 short sounds"></a><br><b>ÉPINE</b><br>64 pads, 64 short sounds.<br><sub>Try: GEN in PSYCHILL, then in DARKPSY</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/racine.jpg"><img src="app/images/6c9f16cd/machines/racine.jpg" alt="RACINE"></a><br><b>RACINE</b><br>Bass: a clean sub, and a body on top.<br><sub>Try: GEN, then close and open Cutoff</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/spore.jpg"><img src="app/images/6c9f16cd/machines/spore.jpg" alt="SPORE"></a><br><b>SPORE</b><br>A lead that screams.<br><sub>Try: GEN, then change the cry</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/racine.jpg"><img src="app/images/6c9f16cd/machines/racine.jpg" alt="RACINE, bass: a clean sub, and a body on top"></a><br><b>RACINE</b><br>Bass: a clean sub, and a body on top.<br><sub>Try: GEN, then close and open Cutoff</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/spore.jpg"><img src="app/images/6c9f16cd/machines/spore.jpg" alt="SPORE, a lead that screams"></a><br><b>SPORE</b><br>A lead that screams.<br><sub>Try: GEN, then change the cry</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/canopee.jpg"><img src="app/images/6c9f16cd/machines/canopee.jpg" alt="CANOPÉE"></a><br><b>CANOPÉE</b><br>83 instruments, two at a time.<br><sub>Try: slide from one sound into the other</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/chant.jpg"><img src="app/images/6c9f16cd/machines/chant.jpg" alt="CHANT"></a><br><b>CHANT</b><br>Writes melodies over your chords.<br><sub>Try: GEN until you can hum it</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/canopee.jpg"><img src="app/images/6c9f16cd/machines/canopee.jpg" alt="CANOPÉE, 83 instruments, two at a time"></a><br><b>CANOPÉE</b><br>83 instruments, two at a time.<br><sub>Try: slide from one sound into the other</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/chant.jpg"><img src="app/images/6c9f16cd/machines/chant.jpg" alt="CHANT, writes melodies over your chords"></a><br><b>CHANT</b><br>Writes melodies over your chords.<br><sub>Try: GEN until you can hum it</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/source.jpg"><img src="app/images/6c9f16cd/machines/source.jpg" alt="SOURCE"></a><br><b>SOURCE</b><br>A vocoder, a talking toy, a choir.<br><sub>Try: SPEAK, then your own words</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/pollen.jpg"><img src="app/images/6c9f16cd/machines/pollen.jpg" alt="POLLEN"></a><br><b>POLLEN</b><br>Eats another machine, plays it back as dust.<br><sub>Try: FROM set to FORÊT, hold a note</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/source.jpg"><img src="app/images/6c9f16cd/machines/source.jpg" alt="SOURCE, a vocoder, a talking toy, a choir"></a><br><b>SOURCE</b><br>A vocoder, a talking toy, a choir.<br><sub>Try: SPEAK, then your own words</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/pollen.jpg"><img src="app/images/6c9f16cd/machines/pollen.jpg" alt="POLLEN, eats another machine, plays it back as dust"></a><br><b>POLLEN</b><br>Eats another machine, plays it back as dust.<br><sub>Try: FROM set to FORÊT, hold a note</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/brume.jpg"><img src="app/images/6c9f16cd/machines/brume.jpg" alt="BRUME"></a><br><b>BRUME</b><br>Drones in eight layers.<br><sub>Try: GEN, then move ENERGY slowly</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/friche.jpg"><img src="app/images/6c9f16cd/machines/friche.jpg" alt="FRICHE"></a><br><b>FRICHE</b><br>Rumble and sheet metal, locked to the tempo.<br><sub>Try: a techno kit, then GEN</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/brume.jpg"><img src="app/images/6c9f16cd/machines/brume.jpg" alt="BRUME, drones in eight layers"></a><br><b>BRUME</b><br>Drones in eight layers.<br><sub>Try: GEN, then move ENERGY slowly</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/friche.jpg"><img src="app/images/6c9f16cd/machines/friche.jpg" alt="FRICHE, rumble and sheet metal, locked to the tempo"></a><br><b>FRICHE</b><br>Rumble and sheet metal, locked to the tempo.<br><sub>Try: a techno kit, then GEN</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/atelier.jpg"><img src="app/images/6c9f16cd/machines/atelier.jpg" alt="ATELIER"></a><br><b>ATELIER</b><br>Wavetable sound design.<br><sub>Try: FREEDOM ten times, keep one</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/lisiere.jpg"><img src="app/images/6c9f16cd/machines/lisiere.jpg" alt="LISIÈRE"></a><br><b>LISIÈRE</b><br>Four ATELIER sounds, with their sequences.<br><sub>Try: GEN on two of its tracks</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/atelier.jpg"><img src="app/images/6c9f16cd/machines/atelier.jpg" alt="ATELIER, wavetable sound design"></a><br><b>ATELIER</b><br>Wavetable sound design.<br><sub>Try: FREEDOM ten times, keep one</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/lisiere.jpg"><img src="app/images/6c9f16cd/machines/lisiere.jpg" alt="LISIÈRE, four ATELIER sounds, with their sequences"></a><br><b>LISIÈRE</b><br>Four ATELIER sounds, with their sequences.<br><sub>Try: GEN on two of its tracks</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/graine.jpg"><img src="app/images/6c9f16cd/machines/graine.jpg" alt="GRAINE"></a><br><b>GRAINE</b><br>A sampler that finds the tempo and the key.<br><sub>Try: drop your own sounds on it</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/recolte.jpg"><img src="app/images/6c9f16cd/machines/recolte.jpg" alt="RÉCOLTE"></a><br><b>RÉCOLTE</b><br>A looper that catches what you already played.<br><sub>Try: RETRO, then STUTTER</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/graine.jpg"><img src="app/images/6c9f16cd/machines/graine.jpg" alt="GRAINE, a sampler that finds the tempo and the key"></a><br><b>GRAINE</b><br>A sampler that finds the tempo and the key.<br><sub>Try: drop your own sounds on it</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/recolte.jpg"><img src="app/images/6c9f16cd/machines/recolte.jpg" alt="RÉCOLTE, a looper that catches what you already played"></a><br><b>RÉCOLTE</b><br>A looper that catches what you already played.<br><sub>Try: RETRO, then STUTTER</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/orage.jpg"><img src="app/images/6c9f16cd/machines/orage.jpg" alt="ORAGE"></a><br><b>ORAGE</b><br>48 effects and transitions on the whole mix.<br><sub>Try: push Tension up over four bars</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/ecorce.jpg"><img src="app/images/6c9f16cd/machines/ecorce.jpg" alt="ÉCORCE"></a><br><b>ÉCORCE</b><br>The master: equaliser, compressor, limiter.<br><sub>Try: A/B, at the same volume</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/orage.jpg"><img src="app/images/6c9f16cd/machines/orage.jpg" alt="ORAGE, 48 effects and transitions on the whole mix"></a><br><b>ORAGE</b><br>48 effects and transitions on the whole mix.<br><sub>Try: push Tension up over four bars</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/ecorce.jpg"><img src="app/images/6c9f16cd/machines/ecorce.jpg" alt="ÉCORCE, the master: equaliser, compressor, limiter"></a><br><b>ÉCORCE</b><br>The master: equaliser, compressor, limiter.<br><sub>Try: A/B, at the same volume</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/seve.jpg"><img src="app/images/6c9f16cd/machines/seve.jpg" alt="SÈVE"></a><br><b>SÈVE</b><br>Movements that can turn any knob.<br><sub>Try: a curve on a filter</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/sentier.jpg"><img src="app/images/6c9f16cd/machines/sentier.jpg" alt="SENTIER"></a><br><b>SENTIER</b><br>Chains your scenes into a song.<br><sub>Try: with a mouse, begin with the ARRANGEMENT page</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/seve.jpg"><img src="app/images/6c9f16cd/machines/seve.jpg" alt="SÈVE, movements that can turn any knob"></a><br><b>SÈVE</b><br>Movements that can turn any knob.<br><sub>Try: a curve on a filter</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/sentier.jpg"><img src="app/images/6c9f16cd/machines/sentier.jpg" alt="SENTIER, chains your scenes into a song"></a><br><b>SENTIER</b><br>Chains your scenes into a song.<br><sub>Try: with a mouse, begin with the ARRANGEMENT page</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/luciole.jpg"><img src="app/images/6c9f16cd/machines/luciole.jpg" alt="LUCIOLE"></a><br><b>LUCIOLE</b><br>A picture that follows the music.<br><sub>Try: put it on another screen</sub></td>
-<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/confluence.jpg"><img src="app/images/6c9f16cd/machines/confluence.jpg" alt="CONFLUENCE"></a><br><b>CONFLUENCE</b><br>A DJ table: four decks, in step with your session.<br><sub>Try: a track on A, another on B, SYNC</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/luciole.jpg"><img src="app/images/6c9f16cd/machines/luciole.jpg" alt="LUCIOLE, a picture that follows the music"></a><br><b>LUCIOLE</b><br>A picture that follows the music.<br><sub>Try: put it on another screen</sub></td>
+<td width="50%" valign="top"><a href="app/images/6c9f16cd/machines/large/confluence.jpg"><img src="app/images/6c9f16cd/machines/confluence.jpg" alt="CONFLUENCE, a DJ table: four decks, in step with your session"></a><br><b>CONFLUENCE</b><br>A DJ table: four decks, in step with your session.<br><sub>Try: a track on A, another on B, SYNC</sub></td>
 </tr>
 </table>
 
