@@ -1,0 +1,24 @@
+# The knobs of a page: the wheel turns one by a hundredth a notch, the notches of one gesture are one UNDO; Shift: a thousandth,
+# and a drag eight times slower. (1280x720: the third of the eight big knobs of FRICHE)
+neuve
+accueil 0
+bulle 0
+ajouter Friche
+attendre 600
+choisir Friche
+attendre 1200
+photo a
+molette 577 357 5
+attendre 300
+attendu autre Friche a
+diff a 3
+attendre 1300
+touche z 2
+attendre 700
+attendu pareil Friche a
+glisser 577 357 577 337
+attendre 400
+diff a 3
+touche z 2
+attendre 700
+attendu pareil Friche a

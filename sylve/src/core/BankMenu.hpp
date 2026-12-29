@@ -14,6 +14,9 @@
 // Everything here runs on the UI thread, the one that serves the bank.
 #include "../plugin.hpp"
 #include "Instrument.hpp"
+#ifdef PUSHRACK_APP
+#include "AppSpot.hpp"
+#endif
 
 #include <functional>
 #include <string>
@@ -102,6 +105,16 @@ inline void appendBankMenu(ui::Menu* menu, Instrument* inst) {
 	menu->addChild(createSubmenuItem("Rename...", "", [inst](ui::Menu* sub) {
 		for (int i = 0; i < inst->userBank_.count(); i++) {
 			std::string from = inst->userBank_.name(i);
+#ifdef PUSHRACK_APP
+			// (app) A line: the lists of its page can click it too.
+			sub->addChild(createMenuItem(from, "", [inst, from]() {
+				appcore::typeWord("Another name for " + from, from, core::UserBank::kNameLen, true, [inst, from](const std::string& typed) -> std::string {
+					const int r = inst->userBank_.renameNow(from.c_str(), typed.c_str());
+					return r == core::UserBank::kNameOk || r == core::UserBank::kNameKept ? "" : whyNot(r, typed);
+				});
+			}));
+			continue;
+#endif
 			sub->addChild(createSubmenuItem(from, "", [inst, from](ui::Menu* sub2) {
 				NameField* f = addField(sub2, from);
 				f->done = [inst, from](const std::string& typed) -> std::string {

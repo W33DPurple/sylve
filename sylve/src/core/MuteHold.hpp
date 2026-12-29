@@ -31,6 +31,12 @@
 //  - K_FADE (new, at the end): a machine without notes (BRUME, FRICHE, RECOLTE,
 //    ORAGE, ECORCE, a cable, a machine that never reported a note) fades over
 //    `fadeSec` (Core's menu "muteFade", absent = 1 s) instead of 5 ms.
+//  - (29/12) A SOLO is no mute: the channels it leaves out are silent in 5 ms
+//    (soloCut), whatever they hold: a long note, a drone, an echo that turns were
+//    heard up to 12 s beside the machine in solo. Their machines play on, unheard,
+//    and come back as they play when the solo goes.
+//  - (29/12) K_PLAYED: K_HONORED, but notesOff holds only the machine's own line
+//    (RACINE, SPORE): the first note CHANT, a cable or the hand plays closes it.
 //  - The dry cut is Shift + Mute + the button (pressOf): the Push has no double
 //    press any more (a second press while the mute waits = taken back, at any
 //    speed); the XL (no Shift) keeps it only when nothing waits.
@@ -39,7 +45,9 @@
 namespace core {
 namespace mutehold {
 
-enum Kind : uint8_t { K_RAMP, K_NOTES, K_HONORED, K_FADE };
+enum Kind : uint8_t { K_RAMP, K_NOTES, K_HONORED, K_FADE, K_PLAYED };
+/// The machine's notes stop with the mute.
+inline bool holdsNotes(Kind k) { return k == K_HONORED || k == K_PLAYED; }
 
 constexpr float kOnsetFade = 0.002f;   // a new note: closed in 2 ms
 constexpr float kDryFade = 0.005f;     // = livecore::GainRamp::kClickSeconds
@@ -48,6 +56,7 @@ constexpr float kQuietVolts = 1e-3f;   // -80 dBFS (10 V = 0 dBFS)
 constexpr float kQuietSeconds = 0.02f;
 constexpr float kCapNotes = 6.f;       // K_NOTES: a note held (a pad) does not keep it open longer
 constexpr float kCapHonored = 12.f;    // K_HONORED: the machine's last release
+constexpr float kPlayedGrace = 0.005f; // K_PLAYED: a note already on its way when the mute came is its last one
 constexpr double kDoubleSeconds = 0.3; // the dry cut: the second press within
 constexpr float kFadeDefault = 1.f;    // (corr2 console, A3) K_FADE: "muteFade" absent
 constexpr float kFadeMin = 0.05f, kFadeMax = 8.f;
@@ -109,7 +118,7 @@ struct Hold {
 				o.opened = true;
 				notes = notesNow;
 				quiet = 0.f;
-				left = kind == K_HONORED ? kCapHonored : kCapNotes;
+				left = holdsNotes(kind) ? kCapHonored : kCapNotes;
 			}
 			dryAsk = false;
 		}
@@ -133,7 +142,9 @@ struct Hold {
 				dryAsk = false;
 				startClose(kDryFade, dt);
 			}
-			else if (kind == K_NOTES && notesNow != notes)
+			else if (kind == K_PLAYED && notesNow != notes && left > kCapHonored - kPlayedGrace)
+				notes = notesNow;
+			else if ((kind == K_NOTES || kind == K_PLAYED) && notesNow != notes)
 				startClose(kOnsetFade, dt);
 			else {
 				quiet = peak < kQuietVolts ? quiet + dt : 0.f;
@@ -157,6 +168,13 @@ struct Hold {
 		return o;
 	}
 };
+
+/// (29/12) A solo leaves this channel out: before Hold::step, at each sample. Heard
+/// until now, or in the musical part of its own mute: closed in 5 ms.
+inline void soloCut(Hold& mh) {
+	if (mh.started && (!mh.was || mh.open || mh.closing()))
+		mh.dryAsk = true;
+}
 
 /// (lot1512 resample, nuit) MUTED TAKE (Instrument::mutedTakeAt): a machine a
 /// taker (RECOLTE MUTED TAKE, GRAINE RES.MUTE) holds plays on when muted, its

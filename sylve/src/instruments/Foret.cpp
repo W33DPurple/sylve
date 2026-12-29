@@ -20,6 +20,7 @@
 // mutes, the mode) is one text in the patch, versioned (Surface::save()).
 #include "../plugin.hpp"
 #include "../core/LianeBus.hpp"  // (v3 LIANE) the hits of a LIANE
+#include "../core/SeedSeen.hpp"
 #include "../core/Instrument.hpp"
 #include "../facades/LiveMenu.hpp"
 #include "../facades/ModMenu.hpp"  // (2026-11-05) the routes of MOD in the patch
@@ -482,6 +483,14 @@ struct Foret : Instrument {
 
 	void onTransportReset() override { surface_.onTransportReset(); }
 	void onPanic() override { surface_.panic(); }  // (lot 0812F finitions)
+#ifdef PUSHRACK_APP
+	bool appSeqOff() const override { return surface_.resting(); }  // (lot36)
+	void appSeqOn() override { patterns.ask(surface_.engine.current, running()); }
+#endif
+	void onHush() override {  // (lot36) the REPEAT left on too
+		surface_.repeatLatch = false;
+		onPanic();
+	}
 	void onTick(int64_t tick) override {
 		surface_.engine.feel = feelParams(0xF02E7u, foret::kGenStyleNames[surface_.gen.style % foret::kGenStyles]);  // (lot1512 son, 5) its style  // (2026-11-17, SONS3 jeu) HUMAN
 		surface_.engine.dir = playDir();  // (reanalyse 4, manques) DIRECTION
@@ -1322,7 +1331,16 @@ struct Foret : Instrument {
 				params[i].setValue(foret::paramDefault(i));
 		surface_.samples.pool.storeDir = getPatchStorageDirectory();  // (2026-11-04) a sample's copy there is read first
 		if (json_t* t = json_object_get(root, "foret"))
-			surface_.load(json_string_value(t));
+			if (surface_.load(json_string_value(t)) && surface_.old909)  // (28/12) the 909's open hat, ride and crash of before
+				for (int k = 0; k < foret::kTracks; k++) {
+					float s[foret::kSoundParams];
+					for (int i = 0; i < foret::kSoundParams; i++)
+						s[i] = params[foret::soundParam(k, i)].getValue();
+					surface_.hats909(s, surface_.engine.altMask[k], surface_.engine.alt[k]);
+					for (int i : {foret::TP_DECAY, foret::TP_C1, foret::TP_C2})
+						if (s[i] != params[foret::soundParam(k, i)].getValue())
+							params[foret::soundParam(k, i)].setValue(s[i]);
+				}
 		// MUTATE's anchors (absent, a patch of before: none, the first MUTATE takes the pattern as it is).
 		surface_.anchorsClear();
 		if (json_t* anchors = json_object_get(root, "mutateAnchors"))
@@ -1417,6 +1435,24 @@ struct Foret : Instrument {
 		writeKnobs();
 		return done;
 	}
+	// (souris) Copy, Paste, Double, Clear pattern, or the track alone (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN | core::PC_TRACK; }
+	int patternTrack() const override { return surface_.shown.track.load(std::memory_order_relaxed); }
+	void patternTrackName(int t, char* out, size_t size) const override {
+		char name[9];
+		surface_.shown.names(t, name);
+		std::snprintf(out, size, "track %d %s", t + 1, name);
+	}
+	int patternCopied(bool track) const override {
+		return track ? core::patternBoard<pushforet::TrackWhole>().steps() : core::patternBoard<foret::Pattern>().steps();
+	}
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override {
+		readKnobs();
+		surface_.setContext(context());
+		const int did = pushforet::patternDo(surface_, a, said, size);
+		writeKnobs();
+		return did;
+	}
 	bool beatHas() const override { return true; }
 	bool stepsBeat(const core::StepClip (&in)[4], char* why, size_t whySize) override {
 		readKnobs();
@@ -1425,15 +1461,18 @@ struct Foret : Instrument {
 		writeKnobs();
 		return done;
 	}
+	core::SeedSeen rackSeen_;  // (lot 25) a seed of before given back: the sounds and the length it gave then
 	void rackGen(uint32_t seed, int style, float, const char*) override {
 		const uint32_t stamp = undoStamp();  // (lot2012 retourD)
 		readKnobs();
+		surface_.genSeedBack = rackSeen_.back(seed, id);
 		if (seed)
 			surface_.gen.seed = seed;
 		surface_.setContext(context());
 		// (lot 0812F, scenes) the target of the rack (ALL: FORET's own)
 		surface_.genTgtAsk = rackTarget() == core::rackgen::T_NOTES ? foret::GT_NOTES : rackTarget() == core::rackgen::T_SOUND ? foret::GT_SOUND : -1;
 		surface_.genPress(style);  // (lot 0812C) the style of the rack, as FORET names it (-1 its own)
+		surface_.genSeedBack = false;
 		surface_.genTgtAsk = -1;
 		writeKnobs();
 		if (!surface_.genWaiting)  // (lot2012 retourD) all kept: idle; a GEN waiting: its entry is there
@@ -1459,6 +1498,47 @@ struct Foret : Instrument {
 	bool libertyFree() const override { return surface_.gen.style == foret::GS_FREE; }  // (lot2012 retourD)
 	bool rackIntoHas() const override { return true; }
 #ifdef PUSHRACK_APP
+	// (sons) the track shown, as its menu "Load a sample file" does
+	bool takesSound() const override { return true; }
+	int soundTrack() const { return math::clamp(surface_.shown.track.load(std::memory_order_relaxed), 0, foret::kTracks - 1); }
+	std::string soundPlace() const override {
+		char n[9];
+		surface_.shown.names(soundTrack(), n);
+		return string::f("track %d, %s", soundTrack() + 1, string::trim(n).c_str());
+	}
+	int soundPlaces() const override { return foret::kTracks; }
+	void soundPlaceBy(int by) override {
+		pushforet::PanelAsk q;
+		q.track = static_cast<int8_t>(math::eucMod(soundTrack() + by, foret::kTracks));
+		surface_.panelAsks.push(q);  // PK_SELECT
+		surface_.editor.panelElement.store(q.track, std::memory_order_relaxed);
+	}
+	bool takeSound(const std::string& path, std::string& why) override { return sendFile(soundTrack(), path, why); }
+	/// (1.7) SEND of ATELIER: its sixteen tracks, a WAV loaded on the one chosen.
+	int sendPlaces() const override { return foret::kTracks; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		char n[9];
+		surface_.shown.names(i, n);
+		p.file(i, "TRACK", i + 1, "T");
+		p.holds(string::trim(n).c_str());
+	}
+	bool sendFile(int place, const std::string& path, std::string& why) override {
+		pushforet::PanelAsk q;
+		q.kind = pushforet::PK_SAMPLE;
+		q.track = static_cast<int8_t>(math::clamp(place, 0, foret::kTracks - 1));
+		const int id = surface_.samples.loadFile(path);
+		const foret::SampleEntry* e = surface_.samples.pool.at(id);
+		if (!e || e->status != foret::SST_OK) {
+			why = e && e->status == foret::SST_FULL ? "too many samples in this machine" : e && e->status == foret::SST_MISSING ? "the file is not there any more" : "this file cannot be read";
+			return false;
+		}
+		q.a = static_cast<int16_t>(id);
+		if (!surface_.panelAsks.push(q)) {
+			why = "busy, again in a moment";
+			return false;
+		}
+		return true;
+	}
 	ExampleHow exampleHow() const override { return EX_HERE; }  // (souris) its scene GEN writes the notes alone
 	void exampleGo(int scene) override {
 		if (surface_.gen.keep == 0xFF)
@@ -1487,7 +1567,9 @@ struct Foret : Instrument {
 		const uint32_t stamp = undoStamp();  // (lot2012 retourD)
 		readKnobs();
 		surface_.setContext(context());
+		surface_.genSeedBack = rackSeen_.back(seed, id);
 		surface_.rackGenInto(pattern, seed, style);
+		surface_.genSeedBack = false;
 		writeKnobs();
 		rackIdleIfNoKeep(stamp);  // (lot2012 retourD) all kept: idle
 	}

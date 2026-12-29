@@ -21,6 +21,7 @@ struct Item {  // a machine on the screen
 	Module* m = nullptr;
 	rack::app::ModuleWidget* mw = nullptr;
 	std::string name;
+	int nth = 0;  // among those of its kind, by their place in the rack: the list may be in another order
 	NVGcolor color;
 	bool aux = false;       // a guest: Turing, Chords...
 	std::string guestOf;    // the machine it plays with, empty = none
@@ -31,7 +32,10 @@ struct Item {  // a machine on the screen
 struct Host {
 	appeng::AudioIo* audio = nullptr;
 	appeng::Recorder* rec = nullptr;
-	std::vector<Item> items;  // Core first, then by place; refreshed at each frame
+	std::vector<Item> items;  // Core first, then as `order` says, then by place; refreshed at each frame
+	std::vector<int64_t> order;  // the machines carried by hand in the list, all of them then; kept in the session
+	std::map<int64_t, std::string> bands;  // the eight settings a hand put in the band of a page, by machine; kept in the session
+	void carry(int64_t id, int64_t before);  // to its place in the list: before that one, -1 = the last. With its Undo
 	Item* core = nullptr;
 	Item* find(int64_t id);
 	void refresh();
@@ -73,6 +77,8 @@ struct Host {
 	/// its left. Alone at the end when `hostId` takes none (said in the notice).
 	Module* addGuest(const std::string& slug, int64_t hostId);
 	bool takes(const Item& i, const std::string& slug) const;
+	/// A guest already there goes beside another machine; hostId -1: alone, at the end of its row. False: no room (said).
+	bool seat(int64_t id, int64_t hostId);
 	// sounds: a .vcvm a sound, in Sons/<machine>/
 	std::string soundDir(const Item& i) const;
 	std::vector<std::string> sounds(const Item& i) const;  // full paths
@@ -112,12 +118,15 @@ struct Host {
 	double raiseAt = 0.0;  // after an import: the faders left at zero in Rack go up, once the channels are known
 	void raise();
 	float fps = 40.f, uiScale = 1.f;
+	bool panels = false;  // the machines by their old panels, not by their pages
 	bool recSelf = false;     // the master is recorded from each Play to ten seconds after Stop
 	bool followPush = true;  // the panel shown is the machine the Push goes to
 	void push23(bool on);    // a Push 2 or 3 is looked for too (push/Push23.hpp, a trial), or left alone
 	bool helpOpen = false;    // closed at every start: it comes when asked for (H)
 	bool helpFrench = false;
 	float helpWidth = 350.f, deckHeight = 0.f, notesHeight = 0.f;  // 0: as it comes
+	int deckAt = 0;         // the page of the deck opened last
+	bool deckShut = false;  // folded: its tabs only
 };
 Host& get();
 std::string localAppData();  // %LOCALAPPDATA% in UTF-8, "" = none

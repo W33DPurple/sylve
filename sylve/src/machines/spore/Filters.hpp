@@ -632,8 +632,10 @@ struct BodyFilter {
 			case FT_PROPHET: r0 = 0.8f; k = 7.f; break;
 			case FT_POLYSIX: r0 = 0.5f; k = 8.f; break;
 			case FT_BELGRAD: r0 = 0.6f; k = 8.f; break;
-			case FT_SYNTHI: r0 = 0.71f; k = 8.f; break;  // (LOT0312, est.: measured in tests/test_lot0312_synthi.cpp)
-			case FT_LP12: case FT_LP24: case FT_HP12: r0 = 0.6f; k = 8.f; break;  // (corrfiltres) no whistle, but Q 29 at the top (15 V on a kick of 5)
+			case FT_SEM: r0 = 0.6f; k = 5.f; break;  // (lot 24) 17.5 V at the top on a saw
+			case FT_SYNTHI: r0 = 0.71f; k = 13.f; break;  // (lot 24) 8 before: 20.5 V there  // (LOT0312, est.: measured in tests/test_lot0312_synthi.cpp)
+			case FT_LP12: r0 = 0.6f; k = 11.f; break;  // (lot 24) 8 before: 13.4 V
+			case FT_LP24: case FT_HP12: r0 = 0.6f; k = 8.f; break;  // (corrfiltres) no whistle, but Q 29 at the top (15 V on a kick of 5)
 			default: return 1.f;
 		}
 		if (reso <= r0)

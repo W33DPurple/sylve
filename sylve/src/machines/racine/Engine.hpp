@@ -55,10 +55,32 @@
 #include "../jp8000/Effects.hpp"
 #include "../tr1000/Master.hpp"
 #include "../../core/Insert.hpp"
+#include "../../core/VelVol.hpp"  // (lot 24) VEL>VOL
 
 #include <atomic>
 
 namespace racine {
+
+/// (lot 24) The sources whose force was not heard in their timbre (tools of the analysis of 28/12:
+/// under 1.5 dB of spectrum between velocity 13 and an accent): VEL>VOL opens one of their controls too.
+enum VelWhere { VW_NONE, VW_TONE1, VW_TONE2, VW_CUTOFF };
+constexpr VelWhere velWhere(int f) {
+	switch (f) {
+		case F_SINE:      // Harm 2
+		case F_BASIMILUS: // Harm
+		case F_TRI:       // Fold
+		case F_ROLLING:   // Formant
+		case F_WEST:      // Timbre
+		case F_WAVETABLE: // Wave
+		case F_PULSAR:    // Formant
+		case F_FMDAC:     // Index
+			return VW_TONE1;
+		case F_FM: return VW_TONE2;  // Index
+		case F_BUZZER:
+		case F_DUB: return VW_CUTOFF;
+		default: return VW_NONE;
+	}
+}
 
 /// The note of the machine at one sample, as the surface decides it (the
 /// keys, the sequencer, the roll, a cable, a Chords next door).
@@ -759,6 +781,7 @@ struct Engine {
 		sendLp = scEnv = 0.f;
 		duck.reset();
 		ran[0] = ran[1] = false;
+		vel[0] = vel[1] = subVel[0] = subVel[1] = core::velvol::Follower();  // (lot 24)
 		primed = false;
 		snapEnv = 0.f;
 		levelPrimed = dualWas = stackWas = stagesWas = false;
@@ -1059,7 +1082,9 @@ struct Engine {
 			// (lot 0812D modfm, G5) F.FM: octaves per 5 V of the cutoff (303, LADDER, ACID).
 			body[b].ffmOct = 3.f * clampf(fxOf[b][FX_FFM], 0.f, 1.f);
 			body[b].foldFrom(fxOf[b][FX_FOLD], fxOf[b][FX_FSYM], fxOf[b][FX_FPOST], fxOf[b][FX_FENV], fxOf[b][FX_FVEL]);  // (corr rythme, C13)
+			body[b].ownFrom(fxOf[b][FX_OWNE], fxOf[b][FX_OWNF], fxOf[b][FX_OWNK], fxOf[b][FX_FTYPE]);  // (29/12)
 			body[b].xmodFrom(fxOf[b][FX_XMODE], fxOf[b][FX_XAMT], fxOf[b][FX_XRATIO]);  // (lot2012 basses)
+			const bool starts = !ran[b];  // (lot 24)
 			ran[b] = true;
 			body[b].userTable = shelf ? shelf->at(sx.tableSrc(oneBody && m >= 0.5f ? 1 : b) - 1) : nullptr;  // (fm_wt) the nearer's
 			onde::SentShelf::give(ondeSent, *body[b].ondeOsc.e);  // (lot2012 atelier4)
@@ -1072,7 +1097,7 @@ struct Engine {
 				                                    core::fmRatio(fxOf[b][FX_RATIO]), fxOf[b][FX_NORM] >= 0.5f)  // (lot 0812D modfm) RATIO, NORM
 				                    : 1.f;
 			}
-			yb[b] += (b == 1 && dual ? 1.f : polyGain) * weight[b] * lineLevel[b] * body[b].process(s, n, *modsOf[b]);
+			yb[b] += (b == 1 && dual ? 1.f : polyGain) * weight[b] * lineLevel[b] * struck(body[b], vel[b], s, n, *modsOf[b], fxOf[b][FX_VVOL], pl.accent, starts);  // (lot 24) VEL>VOL
 		}
 		// (lot1512 ondebasse) VOICES POLY: the other keys held, on voices of the first
 		// body (its sound, its settings of this sample); off: nothing runs here.
@@ -1127,10 +1152,12 @@ struct Engine {
 				onde::SentShelf::give(ondeSent, *pb.ondeOsc.e);  // (lot2012 atelier4)
 				pb.ffmOct = body[bb].ffmOct;
 				pb.foldFrom(fxOf[bb][FX_FOLD], fxOf[bb][FX_FSYM], fxOf[bb][FX_FPOST], fxOf[bb][FX_FENV], fxOf[bb][FX_FVEL]);
+				pb.ownFrom(fxOf[bb][FX_OWNE], fxOf[bb][FX_OWNF], fxOf[bb][FX_OWNK], fxOf[bb][FX_FTYPE]);
 				pb.xmodFrom(fxOf[bb][FX_XMODE], fxOf[bb][FX_XAMT], fxOf[bb][FX_XRATIO]);  // (lot2012 basses)
 				pb.fmMul = 1.f;
+				const bool starts = !polyRan[v];  // (lot 24)
 				polyRan[v] = true;
-				yb[bb] += polyGain * weight[bb] * lineLevel[bb] * pb.process(s, n, *modsOf[bb]);
+				yb[bb] += polyGain * weight[bb] * lineLevel[bb] * struck(pb, polyVel[v], s, n, *modsOf[bb], fxOf[bb][FX_VVOL], pl.accent, starts);
 				// The end of its release: a voice let go and under -80 dB for 50 ms stops (its
 				// sound: ACID, DEVIL, MOOG, SH-101 and TAURUS do not say their envelope).
 				if (!pl.gate && std::fabs(pb.out) < 5e-4f) {
@@ -1223,6 +1250,13 @@ struct Engine {
 		}
 		float subRaw = sub.process(subPitch, play, sa[S_SUBWAVE], subGlideSeconds(sa[S_SUBGLIDE]), octave, adsr, dt, xa);
 		float subBand = subRaw * clampf(sa[S_SUBLVL], 0.f, 1.f) * clampf(ma.level, 0.f, 1.f);
+		{  // (lot 24) VEL>VOL: the SUB as the body it carries
+			const float* vv0 = sx.fmx[0];
+			const float amount = dual || stages ? vv0[FX_VVOL] : vv0[FX_VVOL] + (sx.fmx[1][FX_VVOL] - vv0[FX_VVOL]) * m;
+			const float g = subVel[0].process(amount, play.accent, play.trigger, play.trigger && sub.level < 0.01f, play.slide, dt);
+			if (g != 1.f)
+				subBand *= g;
+		}
 		if (ma.sub != 1.f)
 			subBand *= clampf(ma.sub, 0.f, 1.f);  // (2026-11-12) LFO+ onto SUB
 		if (stages)
@@ -1238,6 +1272,7 @@ struct Engine {
 			float noteB = rootKey ? rootNear(playB->pitch, in.rootSemi) : playB->pitch;
 			float subRawB = subB.process(noteB + modsB.pitch / 12.f, *playB, B[S_SUBWAVE], subGlideSeconds(B[S_SUBGLIDE]),
 			                             B[S_SUBOCT] < 0.5f ? -1 : 0, adsrB, dt, sx.subPlain(1) ? nullptr : sx.sub[1]);
+			subRawB *= subVel[1].process(sx.fmx[1][FX_VVOL], playB->accent, playB->trigger, playB->trigger && subB.level < 0.01f, playB->slide, dt);  // (lot 24)
 			subBand = weight[0] * lineLevel[0] * subBand
 			          + weight[1] * lineLevel[1] * subRawB * clampf(B[S_SUBLVL], 0.f, 1.f) * clampf(modsB.level, 0.f, 1.f) * clampf(modsB.sub, 0.f, 1.f);
 		}
@@ -1308,13 +1343,7 @@ struct Engine {
 			duckBpmFor = in.bpm;
 			duckSet.releaseMs = scReleaseSecondsAt(knob[M_SCREL], in.bpm) * 1000.f;
 		}
-		// (2026-11-20, perf) The law (a pow) again only when SC Depth moved.
-		if (!scDepthSet || knob[M_SCDEPTH] != scDepthFor) {
-			scDepthSet = true;
-			scDepthFor = knob[M_SCDEPTH];
-			scDepthVal = scDepthLaw(knob[M_SCDEPTH]);
-		}
-		duckSet.depth = scDepthVal;
+		duckSet.depth = knob[M_SCDEPTH];  // (lot22) the law of the house (core/DuckLaw.hpp), a pow only when it moves
 		float duckGain = duck.process(duckSet, sc);
 		scEnv = duck.env();
 		low *= duckGain;
@@ -1453,19 +1482,36 @@ struct Engine {
 		k = clampf(k, 0.f, 1.f);
 		return k <= 0.45f ? k : 0.45f + 0.8f * (k - 0.45f);
 	}
-	/// (2026-11-17, crash test) SC Depth in dB: 0 to -8 dB (its default, 0.6,
-	/// as before) then on to -24 dB at the top, straight in dB (before: a
-	/// linear gain, -21 dB and a hole in the last 10 %).
-	static float scDepthLaw(float k) {
-		k = clampf(k, 0.f, 1.f);
-		float db = k <= 0.6f ? -8.f * k / 0.6f : -8.f - 16.f * (k - 0.6f) / 0.4f;
-		return k <= 0.f ? 0.f : 1.f - std::pow(10.f, db / 20.f);
-	}
-	bool scDepthSet = false;
-	float scDepthFor = 0.f, scDepthVal = 0.f;
 	tb303::LagCoef morphCoef, snapCoef, glideCoef[2], rmsCoef;
 	// (2026-11-23, clic) Each body's accent, its fall smoothed (5 ms): no step of
 	// the gain (1 + 0.6 accent) nor of the cutoff when a note ends.
+	// (lot 24) VEL>VOL: each body's, each voice's, the SUB's of A's line and of B's.
+	core::velvol::Follower vel[2], subVel[2], polyVel[2 * kPolyExtra];
+	/// One sample of a body, its level (and its timbre: velWhere) by the force of the note it plays.
+	float struck(Body& bd, core::velvol::Follower& v, const float* s, const NoteIn& n, const Mods& m, float amount, float force, bool starts) {
+		const float g = v.process(amount, n.gate || n.trigger ? force : core::velvol::kPlain, n.trigger, starts || (n.trigger && std::fabs(bd.out) < 1e-3f), n.slide, dt);
+		if (v.tone == 0.f)
+			return g == 1.f ? bd.process(s, n, m) : g * bd.process(s, n, m);
+		switch (velWhere(static_cast<int>(std::lround(s[S_FAMILY])))) {
+			case VW_TONE1: {
+				Mods mv = m;
+				mv.tone += v.tone;
+				return g * bd.process(s, n, mv);
+			}
+			case VW_CUTOFF: {
+				Mods mv = m;
+				mv.cutoff += 0.5f * v.tone;
+				return g * bd.process(s, n, mv);
+			}
+			case VW_TONE2: {
+				float sv[kSoundParams];
+				std::memcpy(sv, s, sizeof(sv));
+				sv[S_TONE2] = clampf(sv[S_TONE2] + v.tone, 0.f, 1.f);
+				return g * bd.process(sv, n, m);
+			}
+			default: return g * bd.process(s, n, m);
+		}
+	}
 	tb303::LagCoef accentCoef[2];
 	float accentNow[2] = {0.f, 0.f};
 	// (2026-11-12) Level and Volume smoothed; the SUB's wait for the insert PRE.

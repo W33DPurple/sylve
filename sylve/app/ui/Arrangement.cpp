@@ -1,13 +1,17 @@
-// The page of the arrangement: what was played on a line of bars, a track a
-// machine, a line under it for each of its knobs that moves. Two tabs: what is
-// being played (the take, kept by itself) and the piece (edited, saved). The
-// data and the playback: app/engine/Arrangement.*. In the piece, audio tracks too:
+// The page of the arrangement: a line of bars, a track a machine, a line under it for each
+// of its knobs that moves. One song, two ways to it (28/12): played, then taken from the band
+// over it (the last twenty minutes, kept by themselves) and worked on; or built block by block,
+// the patterns of a machine dragged onto its line. Under the tracks, what is done to what is
+// chosen: ArrangePanel.hpp. WHAT I PLAY opens the band at its full size.
+// The data and the playback: app/engine/Arrangement.*. In the song, audio tracks too:
 // files dropped, the card's inputs recorded (app/engine/AudioTracks.*).
 #include "Shell.hpp"
 #include "Kit.hpp"
+#include "Share.hpp"
 #include "../engine/Arrangement.hpp"
 #include "../engine/AudioTracks.hpp"
 #include "../engine/Setting.hpp"
+#include "../host/Control.hpp"
 #include "../host/Host.hpp"
 #include "../../src/core/AllScenes.hpp"
 #include "../../src/core/AppSpot.hpp"
@@ -60,8 +64,33 @@ struct Track {
 	bool same(const Track& b) const { return what == b.what && id == b.id && (what != CURVE || (kind == b.kind && set.same(b.set.how, b.set.key))); }
 };
 
+/// What the mouse takes from the panel, or from the band, onto the tracks.
+struct Carry {
+	enum What { NO, PATTERN, SCENE, PASSAGE } what = NO;
+	int64_t id = -1;  // PATTERN: of that machine
+	int v = 0;
+};
+/// What is under the tracks.
+struct Panel {
+	enum Tab { BLOCK, NOTES, CURVES, MIX, AUDIO, WHOLE, kTabs } tab = BLOCK;
+	bool shut = false;
+	std::string page;                    // CURVES: the page of the machine's settings
+	int64_t of = -1;                     // whose they are
+	std::vector<appeng::Setting> sets;   // asked again each second
+	double asked = -10.0;
+	float pagesDown = 0.f, setsDown = 0.f;
+};
+struct ArrangePage;
+static void panelDraw(ArrangePage& p, Rect r);
+
 struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
-	struct Zone { Rect r; Fn click; };
+	struct Zone {
+		Rect r;
+		Fn click;
+		Carry carry{};                                // dragged from there onto the tracks
+		std::function<void(float, bool)> turn{};      // a knob: its value, true = a new gesture
+		float from = 0.f, home = 0.f;
+	};
 	std::vector<Zone> zones;
 	std::vector<Track> tracks;
 	std::vector<std::pair<std::string, Rect>> words;  // where its buttons, its tracks ("TEMPO", "TEMPO line") are: the tests
@@ -82,9 +111,28 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 	int32_t selA = 0, selB = 0;
 	std::vector<Track> sel;
 
-	enum Drag { NONE, RULER, RECT, MOVE, STRETCH, OVERVIEW, EDGE_A, EDGE_B, FADE_A, FADE_B, POINT, BEND, DRAW } drag = NONE;
+	// the panel, what it speaks of; what the mouse holds from it
+	Panel panel;
+	Track aim;                 // the last line touched
+	bool aimed = false;
+	Zone held;                 // CARRY, TURN: where it was taken
+	double wheelAt = -1.0;     // TURN with the wheel: one Undo a gesture
+	Vec wheelOn;
+	const Rect* inside = nullptr;  // a list that scrolls: its buttons out of it are not there
+	struct Scroll { Rect r; float* down; float most; };
+	std::vector<Scroll> scrolls;
+	// the band of what was just played, over the song: the passage chosen in it
+	int32_t bandA = 0, bandB = 0, bandGone = 0;
+	uint32_t bandSerial = 0;
+	Rect band;                 // where it is drawn
+	int partGrab = -1;         // PARTS: the one dragged
+	/// The song playing over a passage while the hands change it; then what was heard replaces it.
+	struct Over { int phase = 0, wait = 0; int32_t a = 0, b = 0, last = -1; int64_t off = 0; } again;
+
+	enum Drag { NONE, RULER, RECT, MOVE, STRETCH, OVERVIEW, PARTS, BAND, CARRY, TURN, EDGE_A, EDGE_B, FADE_A, FADE_B, POINT, BEND, DRAW } drag = NONE;
 	bool moved = false;
-	Vec at, pressed;
+	Vec at, pressed, before;  // `before`: where the click before this one was
+	double aloneAt = -1.0;    // when a double click was two clicks at two places: the second may be the first of a real one
 	double grabT = 0.0;  // what was under the mouse when it was pressed
 	int32_t dragT = 0, dragTo = 0;
 	int dragTrack = -1;
@@ -115,11 +163,22 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 	struct Drop { int track; int32_t t; std::vector<std::string> files; };
 	std::vector<Drop> drops;   // files being read, laid once they are
 
-	static constexpr float kNames = 128.f, kRuler = 82.f, kRows = 104.f, kUnder = 20.f;
+	// the block whose notes are under the song (the page NOTES of the deck)
+	struct Shown { int64_t id = -1; int pattern = -1; int32_t a = 0, b = 0; } shown;
+	int asks = 0;              // the clock stopped, its machine is asked to go there: how many times more
+	double askedAt = 0.0;
+	int reveal = 0;            // its track is brought on the screen: at the next images, once the page has its size
+	int newBars = 4;           // how long a new block is
+
+	static constexpr float kNames = 128.f, kUnder = 20.f, kPanel_ = 150.f, kBandY = 44.f, kPartsY = 74.f;
 
 	Song& song() { return tab == Arr::TAKE ? A().take.s : A().song; }
 	bool edits() const { return tab == Arr::SONG; }
-	Rect lane() const { return Rect(Vec(16.f + kNames, kRows), Vec(box.size.x - 32.f - kNames, std::max(20.f, box.size.y - kRows - kUnder - 10.f))); }
+	/// The numbers of the bars; in the song, the band and the parts are over them.
+	float ruler() const { return edits() ? 96.f : 82.f; }
+	/// The panel under the tracks: of the song, when there is room and the notes are not open.
+	float panelH() const { return !edits() || deckPage() == 6 || box.size.y < 380.f ? 0.f : panel.shut ? 30.f : kPanel_; }
+	Rect lane() const { return Rect(Vec(16.f + kNames, ruler() + 22.f), Vec(box.size.x - 32.f - kNames, std::max(20.f, box.size.y - ruler() - 22.f - kUnder - 10.f - panelH()))); }
 	double bar() { return std::max(1, song().bar); }
 	float xOf(double t) { return lane().pos.x + float((t - left) * ppb / bar()); }
 	double tOf(float x) { return left + (x - lane().pos.x) * bar() / ppb; }
@@ -134,7 +193,15 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		tracks.clear();
 		const Song& s = song();
 		tracks.push_back({Track::SCENES, -1, "SCENES", hex(kText), 30.f, nullptr});
+		std::vector<Item*> order;  // (voies) the machines of one channel together: they answer each other there
 		for (Item& i : H().items) {
+			if (std::find(order.begin(), order.end(), &i) != order.end()) continue;
+			order.push_back(&i);
+			if (!i.core && i.ch.index >= 0 && i.ch.many > 1)
+				for (Item& j : H().items) if (!j.core && j.ch.index == i.ch.index && std::find(order.begin(), order.end(), &j) == order.end()) order.push_back(&j);
+		}
+		for (Item* o : order) {
+			Item& i = *o;
 			auto* inst = dynamic_cast<Instrument*>(i.m);
 			bool said = false;
 			for (const Lane& l : s.lanes) said |= l.id == i.id && l.kind == arr::CONTROL;
@@ -236,6 +303,22 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		return [s = sel](const Lane& l) { for (const Track& t : s) if (t.has(l)) return true; return false; };
 	}
 	void select(int32_t a, int32_t b, std::vector<Track> t) { selOn = b > a && !t.empty(), selA = a, selB = b, sel = std::move(t); }
+	void aimAt(const Track& t) { aim = t, aimed = true; }
+	/// The line the panel speaks of: the last one touched, else the machine chosen in the window.
+	int focus() const {
+		if (aimed) {
+			if (const int k = rowOf(aim); k >= 0) return k;
+			for (size_t k = 0; k < tracks.size(); k++) if (aim.what == Track::CURVE && tracks[k].what == Track::MACHINE && tracks[k].id == aim.id) return int(k);
+		}
+		for (size_t k = 0; k < tracks.size(); k++) if (tracks[k].what == Track::MACHINE && tracks[k].id == shell::current()) return int(k);
+		for (size_t k = 0; k < tracks.size(); k++) if (tracks[k].what == Track::MACHINE && tracks[k].inst) return int(k);
+		return tracks.empty() ? -1 : 0;
+	}
+	/// A change made by a knob: one Undo for the gesture.
+	void turned(bool fresh, const std::function<void(Song&)>& f) {
+		if (fresh) A().keep();
+		f(A().song), A().changed();
+	}
 	/// A scene takes the machines and the sounds with it (Alt: the scene alone).
 	std::vector<Track> withScene(int k) {
 		std::vector<Track> v{tracks[k]};
@@ -343,11 +426,12 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		const auto& ev = work.ev;
 		if (mod(GLFW_MOD_ALT) && n.seg >= 0 && n.seg + 1 < int(ev.size()) && ev[n.seg].v >= 0.f && ev[n.seg + 1].v >= 0.f) {
 			grab = n.seg, drag = BEND, bent = ev[grab].bend == arr::kHold ? 0.f : ev[grab].bend;
+			hit = n;
 			return true;
 		}
 		added = n.point < 0, grab = added ? point(rowOf(k), p) : n.point;
 		off = Vec(xOf(work.ev[grab].t), yOf(workT, rowOf(k), work.ev[grab].v)).minus(p);
-		drag = POINT;
+		drag = POINT, hit.point = hit.seg = grab;
 		return true;
 	}
 	/// From where the mouse was to where it is: a value held on each step of the grid.
@@ -648,7 +732,7 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		arr::AudioLanes& a = A().song.audio;
 		bool any = false;
 		for (const Track& q : sel) if (const arr::AudioClip* c = q.what == Track::AUDIO && edits() ? a.at(int(q.id), t) : nullptr) any |= c->t < t;
-		if (!any) return say("Click in a sound first: it is cut where the white line is", true);
+		if (!any) return say("Point at a block: it is cut under the mouse. Or click in a sound: it is cut at the white line", true);
 		A().keep();
 		for (const Track& q : sel) if (q.what == Track::AUDIO) a.split(int(q.id), t);
 		A().changed(), selOn = false;
@@ -849,12 +933,12 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		if (!edits()) return say("First put this passage in the song, you edit it there", true);
 		A().keep(), f(A().song), A().changed();
 	}
-	void toPiece() {
+	/// Bars of what was played, into the song at `at`, over what is there; `at` < 0: after its end. Where they went, -1: they did not.
+	int32_t putPassage(int32_t a, int32_t b, int32_t at) {
 		const Song& t = A().take.s;
-		int32_t a = 0, b = t.ceilBar(t.len);
-		if (tab == Arr::TAKE && selOn) a = selA, b = std::min(selB, b);
-		if (t.empty() || b <= a) return say("Nothing kept yet: press play and perform", true);
-		if (!A().song.empty() && A().song.bar != t.bar) return say("This passage does not have the song's time signature", true);
+		b = std::min(b, t.ceilBar(t.len));
+		if (t.empty() || b <= a) return say("Nothing kept yet: press play and perform", true), -1;
+		if (!A().song.empty() && A().song.bar != t.bar) return say("This passage does not have the song's time signature", true), -1;
 		const arr::Clip c = t.copy(a, b, [](const Lane&) { return true; });
 		A().keep();
 		Song& s = A().song;
@@ -862,18 +946,395 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 			Song none;
 			none.bar = t.bar, none.audio = s.audio, s = none;
 		}
-		const int32_t from = s.ceilBar(s.len);
-		s.append(c), A().changed();
+		const int32_t from = at < 0 ? s.ceilBar(s.len) : s.floorBar(at);
+		s.paste(from, c);
+		std::vector<Track> v;
+		for (const Track& q : tracks) if (q.blocks()) v.push_back(q);
+		apart(s, v, {from, from + c.len}), A().changed();
+		say(string::f("%d bars in the song, at bar %d", c.len / s.bar, from / s.bar + 1));
+		return from;
+	}
+	void toPiece() {
+		const Song& t = A().take.s;
+		const bool zone = tab == Arr::TAKE && selOn;
+		const int32_t from = putPassage(zone ? selA : 0, zone ? selB : t.ceilBar(t.len), -1);
+		if (from < 0) return;
 		tab = Arr::SONG, place = from, selOn = false, follow = false;
-		show(0, s.len);
-		say(string::f("%d bars added to the song, at bar %d", (b - a) / s.bar, from / s.bar + 1));
+		show(0, A().song.len);
+	}
+
+	// --- the band: what was just played, over the song
+	/// The last bars, whole ones.
+	void lastBars(int n) {
+		const Song& t = A().take.s;
+		bandB = A().take.on ? t.floorBar(t.len) : t.ceilBar(t.len), bandA = n > 0 ? std::max(0, bandB - n * t.bar) : 0;
+		if (bandB <= bandA) say("Nothing kept yet: press play and perform", true);
+	}
+	bool banded() const { return bandB > bandA; }
+	int32_t bandT(float x) const {
+		const Song& t = A().take.s;
+		return int32_t(math::clamp((x - band.pos.x) / std::max(1.f, band.size.x), 0.f, 1.f) * float(t.ceilBar(t.len)));
+	}
+	float bandX(double t) const { return band.pos.x + float(t / std::max(1, A().take.s.ceilBar(A().take.s.len))) * band.size.x; }
+	/// The oldest bars went: the passage chosen goes with what it holds.
+	void bandStep() {
+		const arr::Take& t = A().take;
+		if (t.serial != bandSerial) bandSerial = t.serial, bandGone = 0, bandA = bandB = 0;
+		if (const int32_t n = t.gone - bandGone) bandA = std::max(0, bandA - n), bandB = std::max(0, bandB - n);
+		bandGone = t.gone, bandB = std::min(bandB, t.s.ceilBar(t.s.len));
+	}
+	void listen() {
+		if (A().playing()) return A().stop();
+		if (!banded()) lastBars(8);
+		if (!banded()) return;
+		const std::string no = A().play(Arr::TAKE, bandA, bandB);
+		if (!no.empty()) say(no, true);
+	}
+	void openPassage() {
+		const int32_t a = bandA, b = bandB;
+		tab = Arr::TAKE, down = 0.f, follow = false;
+		look();
+		if (b > a) select(a, b, tracks), show(a, b), place = a;
+		else selOn = false, show(0, song().len);
+	}
+
+	// --- a passage of the song, played over
+	void overPressed() {
+		if (again.phase == 1) return A().stop();
+		if (again.phase || exporting()) return;
+		const Song& s = A().song;
+		if (s.empty()) return say("The song is empty: lay a block, or put what you played in it", true);
+		const int32_t a = s.floorBar(selOn ? selA : place), b = selOn ? s.ceilBar(selB) : s.ceilBar(s.len);
+		if (b <= a) return say("First choose a zone, or put the white line where it starts", true);
+		A().keeping(true);
+		const std::string no = A().play(Arr::SONG, a, b);
+		if (!no.empty()) return say(no, true);
+		again = {1, 0, a, b, -1, 0}, follow = true;
+		say(string::f("Bars %d to %d: what your hands change replaces what the song says there", a / s.bar + 1, b / s.bar));
+	}
+	void overStep() {
+		if (again.phase == 1) {
+			if (A().playing()) {
+				if (A().source() != Arr::SONG) again.phase = 0;
+				else if (!A().waiting()) again.last = A().pos(), again.off = T().tick.load() - again.last;
+			}
+			else if (again.last < 0) again.phase = ++again.wait > 40 ? 0 : 1;  // the sound has not taken it yet, or it stopped before it began
+			else again.phase = 2, again.wait = 0;
+			return;
+		}
+		if (again.phase != 2 || ++again.wait < 45) return;  // what was heard comes some images later
+		again.phase = 0;
+		const arr::Take& t = A().take;
+		const int32_t end = again.b - again.last <= 12 ? again.b : again.last, n = end - again.a;
+		const int64_t raw = again.off + again.a - t.zero;
+		const int32_t from = int32_t(std::floor(double(raw) / t.s.bar + 0.5)) * t.s.bar;  // the bars of both are those of the clock
+		if (n < arr::kBeat || t.s.bar != A().song.bar) return;
+		if (from < 0 || from + n > t.s.ceilBar(t.s.len)) return say("This passage was not kept", true);
+		std::vector<Lane> in;
+		for (const Lane& l : t.s.lanes) {
+			Lane now = l.bare();
+			now.ev = l.read(from, from + n);
+			const Lane* was = A().song.find(l.kind, l.id, l.key, l.how);
+			if ((was ? *was : l.bare()).other(now, again.a, n, l.kind == arr::TEMPO ? 0.6f : 0.025f)) in.push_back(std::move(now));
+		}
+		A().resume();
+		if (in.empty()) return say("Nothing was changed: the song is as it was");
+		A().keep();  // not edit(): the hand may be on another page by now
+		for (const Lane& l : in) A().song.lane(l).write(again.a, end, l.ev);
+		A().changed();
+		say(string::f("Bars %d to %d: %d line%s of the song changed by what you played", again.a / t.s.bar + 1, (end + t.s.bar - 1) / t.s.bar, int(in.size()), in.size() > 1 ? "s" : ""));
+	}
+
+	// --- the parts of the song
+	static const std::vector<std::string>& partNames() {
+		static const std::vector<std::string> v = {"INTRO", "VERSE", "BUILD", "DROP", "BREAK", "CHORUS", "BRIDGE", "OUTRO"};
+		return v;
+	}
+	static NVGcolor partColor(const std::string& s) {
+		const auto& v = partNames();
+		size_t k = size_t(std::find(v.begin(), v.end(), s) - v.begin());
+		if (k == v.size()) for (const char c : s) k = k * 31 + uint8_t(c);
+		static constexpr float hue[] = {0.55f, 0.30f, 0.12f, 0.02f, 0.62f, 0.08f, 0.45f, 0.75f};
+		return nvgHSL(hue[k % 8], 0.55f, 0.55f);
+	}
+	/// The part of the zone, else of the white line. -1: it has no name.
+	int partNow() const { return A().song.partAt(selOn ? selA : place); }
+	/// The zone gets that name (what follows keeps the one it had); without a zone, from the white line to the next part.
+	void namePart(const std::string& name) {
+		size_t n = std::min<size_t>(name.size(), 24);
+		while (n < name.size() && n > 0 && (name[n] & 0xC0) == 0x80) n--;
+		edit([&](Song& s) {
+			start(s);
+			const int32_t a = s.floorBar(selOn ? selA : place), b = selOn ? s.ceilBar(selB) : 0;
+			const int i = s.partAt(b);  // what follows the zone keeps the name it has
+			if (i >= 0 && b > a && b < s.partEnd(i) && b < s.len) s.part(b, std::string(s.parts[size_t(i)].name));
+			std::vector<arr::Part> in;
+			for (const arr::Part& q : s.parts) if (q.t > a && q.t < b) in.push_back(q);  // inside the zone: it is one part now
+			for (const arr::Part& q : in) s.part(q.t, "");
+			s.part(a, name.substr(0, n));
+		});
+	}
+	void selectPart(int i) {
+		const Song& s = A().song;
+		if (i < 0 || i >= int(s.parts.size())) return;
+		const int32_t a = s.parts[size_t(i)].t, b = std::min(s.partEnd(i), s.ceilBar(s.len));
+		select(a, b, tracks);
+		if (!A().playing()) place = a;
+	}
+	/// The bars of the zone, on every track, before what is at `to`.
+	void moveBars(int32_t a, int32_t b, int32_t to, bool keep) {
+		if (b <= a || (!keep && to >= a && to <= b)) return;
+		int32_t now = a;
+		edit([&](Song& s) { now = s.moveBars(a, b, to, keep); });
+		look(), select(now, now + b - a, tracks);
+		if (!A().playing()) place = now;
+	}
+	/// The part one place earlier or later.
+	void partBy(int by) {
+		const Song& s = A().song;
+		const int i = partNow(), n = int(s.parts.size());
+		if (i < 0) return say("First name this part", true);
+		const int32_t a = s.parts[size_t(i)].t, b = std::min(s.partEnd(i), s.ceilBar(s.len));
+		if (by < 0 ? a <= 0 : i + 1 >= n) return say(by < 0 ? "It is the first one" : "It is the last one", true);
+		moveBars(a, b, by < 0 ? (i > 0 ? s.parts[size_t(i) - 1].t : 0) : s.partEnd(i + 1), false);
+	}
+	/// What a hand did, tidied over the zone or the whole song: the changes on the lines, the curves with fewer points.
+	void tidyHand(int32_t unit) {
+		if (A().song.empty()) return say("The song is empty", true);
+		const int32_t a = selOn ? selA : 0, b = selOn ? selB : A().song.ceilBar(A().song.len);
+		edit([&](Song& s) { for (Lane& l : s.lanes) if (l.kind == arr::SCENE || (l.kind >= arr::PATTERN && l.kind <= arr::SOLO)) l.onLines(a, b, unit); });
+		say(unit == A().song.bar ? "Scenes, patterns and mutes: on the bar lines" : "Scenes, patterns and mutes: on the beats");
+	}
+	void fewerAll() {
+		if (A().song.empty()) return say("The song is empty", true);
+		const int32_t a = selOn ? selA : 0, b = selOn ? selB : A().song.ceilBar(A().song.len);
+		size_t was = 0, now = 0;
+		edit([&](Song& s) {
+			for (Lane& l : s.lanes) {
+				if (l.kind != arr::TEMPO && l.kind != arr::MACRO && l.kind != arr::LEVEL && l.kind != arr::CONTROL) continue;
+				if (l.kind == arr::CONTROL) {  // a list keeps its places
+					const Item* i = H().find(l.id);
+					auto* m = i ? dynamic_cast<Instrument*>(i->m) : nullptr;
+					if (!m || named(m, l.id, l.how, l.key).steps > 0) continue;
+				}
+				was += l.ev.size();
+				Lane part;
+				for (int32_t k = 0; k < b - a; k += 2) part.push(k, l.at(a + k));
+				part.smooth(0, l.kind == arr::TEMPO ? 0.5f : 0.02f);
+				if (!part.ev.empty() && part.ev.size() < l.ev.size()) l.write(a, b, part.ev);
+				now += l.ev.size();
+			}
+		});
+		say(string::f("The curves: %d points, they had %d", int(now), int(was)));
+	}
+
+	// --- a block laid from the panel
+	/// The song goes on to `b`; the blocks that went to its end stop where they did.
+	static void grow(Song& s, int32_t b) {
+		if (s.ceilBar(b) <= s.len) return;
+		for (Lane& l : s.lanes) if ((l.kind == arr::SCENE || l.kind == arr::PATTERN) && !l.ev.empty() && l.ev.back().t < s.len && l.ev.back().v >= 0.f) l.ev.push_back({s.len, l.kind == arr::PATTERN ? arr::kStop : arr::kNone});
+		s.len = s.ceilBar(b);
+	}
+	/// A pattern of that machine, or a scene, from `a` to `b`.
+	void layBlock(const Track q, int32_t a, int32_t b, int n) {
+		if (A().song.empty()) {  // it takes the time signature there is
+			const int32_t was = int32_t(bar()), now = core::meter::ticksPerBar();
+			a = a / was * now, b = std::max(a + now, b / was * now);
+		}
+		edit([&](Song& s) {
+			start(s), grow(s, b);
+			s.paint(q.main(), q.id, q.what == Track::MACHINE ? q.name : "", a, b, float(n));
+			if (q.what == Track::SCENES) s.erase(a, b, [](const Lane& l) { return l.kind == arr::PATTERN; });  // the machines follow the scene there
+			apart(s, {q}, {a, b}), quiet(s, {q}, a, b);
+		});
+		select(a, b, {q}), aimAt(q);
+		if (!A().playing()) place = A().song.floorBar(a);
+	}
+	/// A pattern pressed in the panel: the zone plays it; no zone on that line: a block at the white line.
+	void playHere(const Track q, int n) {
+		const bool zone = selOn && selected(q);
+		layBlock(q, zone ? selA : place, zone ? selB : place + newBars * int32_t(bar()), n);
+	}
+	/// Where what the mouse holds would go: its line (-1: all of them), its bars. False: nowhere there.
+	bool aims(int& k, int32_t& a, int32_t& b) {
+		const Rect r = lane();
+		if (drag != CARRY || !moved || at.x < r.pos.x || at.x > r.pos.x + r.size.x || at.y < kPartsY || at.y > r.pos.y + r.size.y) return false;
+		a = snap(tOf(at.x), false), k = -1;
+		if (held.carry.what == Carry::PASSAGE) return b = a + (bandB - bandA), b > a;
+		b = a + newBars * int32_t(bar());
+		for (size_t i = 0; i < tracks.size(); i++)
+			if (held.carry.what == Carry::SCENE ? tracks[i].what == Track::SCENES : tracks[i].what == Track::MACHINE && tracks[i].id == held.carry.id) k = int(i);
+		return k >= 0;
+	}
+	void dropped() {
+		int k = -1;
+		int32_t a = 0, b = 0;
+		if (!aims(k, a, b)) return;
+		if (held.carry.what != Carry::PASSAGE) return layBlock(Track(tracks[size_t(k)]), a, b, held.carry.v);
+		const int32_t n = bandB - bandA, from = putPassage(bandA, bandB, a);
+		if (from >= 0) look(), select(from, from + n, tracks), place = A().playing() ? place : from;
+	}
+
+	// --- the blocks of a machine and their notes
+	static std::string tagOf(const Instrument* m, int n) { return m->patterns.count.load() > session::kRows ? session::sceneTag(n) : string::f("%d", n + 1); }
+	static bool writes(const Track& t) { return t.what == Track::MACHINE && t.inst && t.inst->patterns.count.load() > 0 && notesCan(t.id); }
+	/// A scene of its own for a block: one that holds nothing and that no block of the song plays. -1: none left.
+	int freeOf(const Track& t) {
+		const core::PatternLink& p = t.inst->patterns;
+		uint32_t taken = p.used.load();
+		if (const Lane* l = A().song.find(arr::PATTERN, t.id))
+			for (const arr::Ev& e : l->ev) if (e.v >= 0.f && e.v < 32.f) taken |= 1u << int(e.v);
+		for (const int n : {p.queued.load(), t.inst->appEmptyPlays() ? -1 : p.current.load()}) if (n >= 0 && n < 32) taken |= 1u << n;
+		for (int k = 0; k < std::min(p.count.load(), 32); k++) if (!((taken >> k) & 1u)) return k;
+		return -1;
+	}
+	std::string full(const Track& t) { return string::f("%s has no free scene left: its %d scenes hold something or are in the song. Nothing was changed. Below, PATTERNS: one of them again", t.name.c_str(), t.inst->patterns.count.load()); }
+	/// Scene `to` made by the machine itself: a copy of `from`, or (-1) its sound and no note. `go`: then it goes there.
+	static void sceneAsk(const Track& t, int from, int to, bool go) {
+		core::AppLink& l = t.inst->app;
+		l.sceneFrom = from, l.sceneTo = to, l.sceneGo = go;
+		l.ask(core::AppLink::W_SCENE);
+	}
+	/// Where nothing is played on its track from `t` on: up to there.
+	int32_t emptyTo(const Track& q, int32_t t) {
+		if (const Lane* l = song().find(arr::PATTERN, q.id))
+			for (const arr::Ev& e : l->ev) if (e.t > t && e.v >= 0.f) return e.t;
+		return 100000000;
+	}
+	/// What is empty is silent, on a machine that can stop, unless a scene plays there: it went on with the block before.
+	static void quiet(Song& s, const std::vector<Track>& v, int32_t a, int32_t b) {
+		const Lane* sc = s.find(arr::SCENE, -1);
+		auto scene = [&](int32_t t) { return sc && sc->at(t) >= 0.f; };
+		for (const Track& q : v) {
+			if (q.what != Track::MACHINE || !q.inst || !q.inst->patterns.stoppable.load()) continue;
+			for (Lane& l : s.lanes) {
+				if (!l.is(arr::PATTERN, q.id) || l.ev.empty()) continue;
+				bool any = false;
+				for (const arr::Ev& e : l.ev) any |= e.v >= 0.f;
+				if (!any) { l.ev.clear(); continue; }  // no block left: the machine is left alone
+				for (arr::Ev& e : l.ev) if (e.v == arr::kNone && e.t >= a && e.t <= b && !scene(e.t)) e.v = arr::kStop;
+				if (l.ev.front().t > 0 && !scene(0)) l.ev.insert(l.ev.begin(), {0, arr::kStop});
+				l.tidy();
+			}
+		}
+	}
+	/// Two blocks side by side stay two, the same pattern in both.
+	static void apart(Song& s, const std::vector<Track>& v, std::initializer_list<int32_t> at) {
+		for (const Track& q : v) if (q.blocks()) for (const int32_t t : at) s.cut(t, [&](const Lane& l) { return q.has(l); });
+	}
+	/// The notes of a block, under the song.
+	void showBlock(const Track& q, int32_t a, int32_t b, int n) {
+		shown = {q.id, n, a, b}, asks = 5, askedAt = system::getTime(), reveal = 4;
+		shell::select(q.id);
+		if (deckPage() != 6) shell::page(6);
+	}
+	/// `now`: asked by a double click, the machine goes there on the bar when the clock runs without the song.
+	void openBlock(const Track q, int32_t a, int32_t b, int n, bool now) {
+		if (!writes(q)) return say(q.name + " has no notes to write here: its pattern is on its panel", true);
+		core::PatternLink& p = q.inst->patterns;
+		const bool runs = T().running.load(), go = !A().playing() && (now || !runs);
+		if (p.current.load() != n) {
+			if (!((p.used.load() >> n) & 1u) && !q.inst->appEmptyPlays()) sceneAsk(q, -1, n, go);  // it refuses a scene with nothing in it
+			else if (go) p.ask(n, runs);
+		}
+		showBlock(q, a, b, n);
+	}
+	void newBlock(const Track q, int32_t a, int32_t b) {
+		if (!writes(q)) return say(q.name + " has no notes to write here. Below, PATTERNS: one of its scenes", true);
+		const int n = freeOf(q);
+		if (n < 0) return say(full(q), true);
+		if (A().song.empty()) {  // it takes the time signature there is
+			const int32_t was = int32_t(bar()), now = core::meter::ticksPerBar();
+			a = a / was * now, b = std::max(a + now, b / was * now);
+		}
+		sceneAsk(q, -1, n, !A().playing());  // before the song says it: it is ready when it is asked
+		edit([&](Song& s) {
+			start(s);
+			grow(s, b);
+			s.paint(arr::PATTERN, q.id, q.name, a, b, float(n));
+			quiet(s, {q}, a, b);
+		});
+		select(a, b, {q});
+		if (!A().playing()) place = A().song.floorBar(a);
+		showBlock(q, a, b, n);
+		const int32_t one = A().song.bar;
+		say(string::f("%s, bar%s %d%s: a new block, on its scene %s. Its notes are below", q.name.c_str(), b - a > one ? "s" : "", a / one + 1, b - a > one ? string::f(" to %d", (b + one - 1) / one).c_str() : "", tagOf(q.inst, n).c_str()));
+	}
+	/// The block gets its own scene, a copy of the one it plays: its notes change alone.
+	void ownCopy(const Track q, int32_t a, int32_t b, int from) {
+		const core::PatternLink& p = q.inst->patterns;
+		const bool holds = ((p.used.load() >> from) & 1u) || p.current.load() == from;  // the one that plays: what was just written, not stored yet
+		if (holds && !p.copiesFrom.load()) return say(q.name + " cannot copy a scene into another", true);
+		const int n = freeOf(q);
+		if (n < 0) return say(full(q), true);
+		const bool open = deckPage() == 6 && writes(q);
+		sceneAsk(q, holds ? from : -1, n, open && !A().playing() && !T().running.load());
+		edit([&](Song& s) { s.paint(arr::PATTERN, q.id, q.name, a, b, float(n)); });
+		select(a, b, {q});
+		if (open) showBlock(q, a, b, n);
+		say(string::f("This block plays %s now, a copy of %s: its notes change alone", tagOf(q.inst, n).c_str(), tagOf(q.inst, from).c_str()));
+	}
+	/// Where Ctrl+E cuts a block: under the mouse, at the nearest bar line, at the nearest beat when it is no longer than that. -1: no block there.
+	int32_t cutAt(int k, float x) {
+		int32_t a, b;
+		float v;
+		const double t = tOf(x);
+		if (x < lane().pos.x || t < 0.0 || k < 0 || !tracks[k].blocks() || !blockAt(k, int32_t(t), a, b, v) || v < 0.f) return -1;
+		for (const double u : {bar(), double(arr::kBeat)})
+			if (const int32_t c = int32_t(std::lround(t / u) * u); c > a && c < b) return c;
+		return -1;
+	}
+	void cutBlocks(int k, int32_t t) {
+		const std::vector<Track> v = selOn && selected(tracks[k]) && t > selA && t < selB ? sel : std::vector<Track>{tracks[k]};
+		edit([&](Song& s) {
+			apart(s, v, {t});
+			for (const Track& q : v) if (q.what == Track::AUDIO) s.audio.split(int(q.id), t);
+		});
+		selOn = false;
+	}
+	/// Each image: the block moved, or gone (Undo, Del); the clock stopped, its machine goes to its scene.
+	void lookBlock() {
+		if (shown.id < 0) return;
+		const Item* i = H().find(shown.id);
+		auto* m = i ? dynamic_cast<Instrument*>(i->m) : nullptr;
+		const Lane* l = m && edits() ? A().song.find(arr::PATTERN, shown.id) : nullptr;
+		bool there = false;
+		const int32_t at = shown.a;
+		for (size_t k = 0; l && k < l->ev.size(); k++) {
+			if (l->ev[k].v != float(shown.pattern)) continue;
+			const int32_t a = l->ev[k].t, b = k + 1 < l->ev.size() ? l->ev[k + 1].t : A().song.len;
+			const bool here = at >= a && at < b;
+			if (there && !here) continue;  // another block of the same pattern, when it is no longer where it was
+			there = true, shown.a = a, shown.b = b;
+			if (here) break;
+		}
+		if (!there && deckPage() == 6) return shown.id = -1, shell::page(-1);  // its block is gone: the patterns are there again
+		if (deckPage() != 6) return void(shown.id = -1);
+		if (m->patterns.current.load() == shown.pattern) return void(asks = 0);
+		if (asks <= 0 || T().running.load() || A().playing() || system::getTime() - askedAt < 0.25) return;
+		asks--, askedAt = system::getTime(), m->patterns.ask(shown.pattern);
+	}
+	/// "A3  bars 5 to 8", "": the notes under the song are not those of a block. `waits`: why they cannot be seen yet.
+	std::string blockSays(std::string& waits) {
+		const Item* i = shown.id >= 0 && shown.id == played() ? H().find(shown.id) : nullptr;
+		auto* m = i ? dynamic_cast<Instrument*>(i->m) : nullptr;
+		if (!m) return "";
+		const std::string tag = tagOf(m, shown.pattern);
+		if (const int now = m->patterns.current.load(); now != shown.pattern) {
+			if (m->patterns.queued.load() == shown.pattern) waits = i->name + " goes to " + tag + " on the next bar.";
+			else if (T().running.load()) waits = i->name + (now >= 0 ? " plays " + tagOf(m, now) + " now" : " is silent now") + ": the notes of " + tag + " are seen while it plays.";
+			else waits = i->name + " goes to " + tag + "…";
+		}
+		const int32_t one = A().song.bar;
+		const int a = shown.a / one + 1, b = (shown.b + one - 1) / one;
+		return tag + (b > a ? string::f("  bars %d to %d", a, b) : string::f("  bar %d", a));
 	}
 	bool need() {
 		if (!selOn) say("First choose a block, or drag a zone", true);
 		return selOn;
 	}
 	void copy() { if (need()) clip = song().copy(selA, selB, picked()), clipBar = song().bar, say(string::f("Copied: %d bar(s)", int(std::ceil((selB - selA) / bar())))); }
-	void erase() { if (need()) edit([&](Song& s) { s.erase(selA, selB, picked()); }); }
+	void erase() { if (need()) edit([&](Song& s) { s.erase(selA, selB, picked()), quiet(s, sel, selA, selB); }); }
 	void cut() { if (need() && edits()) copy(); erase(); }
 	void paste(int32_t t) {
 		if (!clip) return say("Nothing is copied", true);
@@ -881,13 +1342,17 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		edit([&](Song& s) {
 			if (s.empty()) s.bar = clipBar;
 			s.paste(t, clip);
+			std::vector<Track> v;
+			for (const Track& q : tracks)
+				for (const Lane& c : clip.lanes) if (q.blocks() && c.is(q.main(), q.id)) v.push_back(q);
+			apart(s, v, {t, t + clip.len}), quiet(s, v, t, t + clip.len);
 		});
 		selOn = false, place = t;
 	}
 	void twice() {
 		if (!need()) return;
 		const int32_t n = selB - selA;
-		edit([&](Song& s) { s.move(selA, selB, selB, picked(), true); });
+		edit([&](Song& s) { s.move(selA, selB, selB, picked(), true), apart(s, sel, {selB, selB + n}), quiet(s, sel, selB, selB + n); });
 		if (edits()) selA += n, selB += n;
 	}
 	void takeOut() {
@@ -903,9 +1368,41 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 	void paint(arr::Kind k, float v) {
 		edit([&](Song& s) { for (const Track& t : sel) if (t.main() == (k >= arr::PATTERN ? arr::PATTERN : k)) s.paint(k, t.id, t.what == Track::MACHINE ? t.name : "", selA, selB, v); });
 	}
+	/// On the track of a machine: what is done to a block. The rest is under the tracks (ArrangePanel.hpp).
+	void machineMenu(ui::Menu* m, int k, int32_t there) {
+		const Track q = tracks[k];
+		int32_t a = 0, b = 0;
+		float v = arr::kNone;
+		const bool on = pressed.x >= lane().pos.x, block = on && blockAt(k, int32_t(std::max(0.0, tOf(pressed.x))), a, b, v) && v >= 0.f && q.inst;
+		if (block) {
+			const int n = int(v);
+			int same = 0;
+			if (const Lane* l = song().find(arr::PATTERN, q.id)) for (const arr::Ev& e : l->ev) same += e.v == v;
+			m->addChild(createMenuItem("Edit its notes", "double click", [=] { openBlock(q, a, b, n, true); }, !writes(q)));
+			m->addChild(createMenuItem("Make it its own copy", same > 1 ? string::f("%s is in %d blocks", tagOf(q.inst, n).c_str(), same) : "", [=] { ownCopy(q, a, b, n); }));
+			m->addChild(createMenuItem("Duplicate", "Ctrl+D", [this] { twice(); }, !selOn));
+			const int32_t c = cutAt(k, pressed.x);
+			m->addChild(createMenuItem("Cut it in two here", "Ctrl+E", [=] { if (const int j = rowOf(q); j >= 0) cutBlocks(j, c); }, c < 0));
+		}
+		else if (on && selOn && writes(q)) {
+			const int32_t from = selA, one = int32_t(bar()), room = emptyTo(q, from);
+			if (selB - selA > one) m->addChild(createMenuItem("New block on this zone", "", [=, to = std::min(selB, room)] { newBlock(q, from, to); }));
+			else
+				m->addChild(createSubmenuItem("New block here", "double click", [=](ui::Menu* s) {
+					for (const int n : {1, 2, 4, 8, 16}) s->addChild(createMenuItem(string::f("%d bar%s", n, n > 1 ? "s" : ""), CHECKMARK(n == newBars), [=] { newBars = n, newBlock(q, from, std::min(from + n * one, room)); }));
+				}));
+		}
+		m->addChild(createMenuItem("Loop here", "", [this] { loopOn(selA, selB); }, !selOn));
+		m->addChild(new ui::MenuSeparator);
+		m->addChild(createMenuItem("Copy", "Ctrl+C", [this] { copy(); }, !selOn));
+		m->addChild(createMenuItem("Cut", "Ctrl+X", [this] { cut(); }, !selOn));
+		m->addChild(createMenuItem("Paste here", "", [this, there] { paste(there); }, !clip));
+		m->addChild(createMenuItem("Remove", "Del", [this] { erase(); }, !selOn));
+	}
 	void menu(int k, int32_t t) {
 		ui::Menu* m = createMenu();
 		if (selOn) m->addChild(createMenuLabel(string::f("Bars %d to %d", int(selA / bar()) + 1, int(std::ceil(selB / bar()))) + (sel.size() == 1 ? "  " + sel[0].name : "")));
+		if (edits() && k >= 0 && tracks[k].what == Track::MACHINE) return machineMenu(m, k, t < 0 ? place : t);
 		m->addChild(createMenuItem("Copy", "Ctrl+C", [this] { copy(); }, !selOn));
 		if (!edits()) {
 			m->addChild(createMenuItem("Put into the song", "", [this] { toPiece(); }));
@@ -927,37 +1424,6 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		if (q.what == Track::AUDIO) return audioMenu(m, q, t);
 		if (q.lines()) curveMenu(m, q);
 		if (q.id >= 0 || q.what == Track::SCENES || q.what == Track::TEMPO) addMenu(m, q);
-		if (!selOn || q.lines()) return;
-		if (q.what == Track::SCENES)
-			m->addChild(createSubmenuItem("Scene", "", [this, q](ui::Menu* s) {
-				for (int n = 0; n < session::kScenes; n++) s->addChild(createMenuItem(valueName(q, float(n)), "", [this, n] {
-					edit([&](Song& g) {  // the machines follow the scene there
-						g.paint(arr::SCENE, -1, "", selA, selB, float(n));
-						if (sel.size() > 1) g.erase(selA, selB, [](const Lane& l) { return l.kind == arr::PATTERN; });
-					});
-				}));
-			}));
-		else if (q.what == Track::MACHINE) {
-			if (q.inst && q.inst->patterns.count.load() > 0) {
-				m->addChild(createSubmenuItem("Pattern", "", [this, q](ui::Menu* s) {
-					const uint32_t used = q.inst->patterns.used.load();
-					for (int n = 0; n < q.inst->patterns.count.load(); n++) s->addChild(createMenuItem(valueName(q, float(n)), (used >> n) & 1u ? "" : "empty", [this, n] { paint(arr::PATTERN, float(n)); }));
-					s->addChild(new ui::MenuSeparator);
-					s->addChild(createMenuItem("Stop", "", [this] { paint(arr::PATTERN, arr::kStop); }));
-					s->addChild(createMenuItem("The scene's own", "", [this] { paint(arr::PATTERN, arr::kNone); }));
-				}));
-			}
-			Item* i = H().find(q.id);
-			if (!i || i->ch.mute >= 0) {  // MASTER and a machine without a channel have no mute
-				m->addChild(createMenuItem("Muted here", "", [this] { paint(arr::MUTE, 1.f); }));
-				m->addChild(createMenuItem("Not muted here", "", [this] { paint(arr::MUTE, 0.f); }));
-			}
-			if (i)
-				if (const int level = i->core ? appcore::coreParams().master : i->ch.level; H().core && level >= 0) {
-					const float v = H().core->m->params[level].getValue();
-					m->addChild(createMenuItem("The mixer's level now", string::f("%.0f %%", v * 100.f), [this, v] { paint(arr::LEVEL, v); }));
-				}
-		}
 	}
 
 	// --- the mouse
@@ -969,12 +1435,22 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		if (!kit::mine(this, e) || e.action != GLFW_PRESS) return;
 		APP->event->setSelectedWidget(nullptr);
 		const bool leftB = e.button == GLFW_MOUSE_BUTTON_LEFT, rightB = e.button == GLFW_MOUSE_BUTTON_RIGHT;
-		at = pressed = e.pos, moved = false, drag = NONE, hit = Near();
+		before = pressed, at = pressed = e.pos, moved = false, drag = NONE, hit = Near();
+		struct After {
+			ArrangePage* p;
+			~After() { if (p) { DoubleClickEvent d; p->onDoubleClick(d); } }
+		} after{leftB && system::getTime() - aloneAt < 0.3 && pressed.minus(before).norm() <= 6.f ? this : nullptr};
+		aloneAt = -1.0;
 		if (leftB)
 			for (const Zone& z : zones)
-				if (z.r.contains(e.pos)) return Fn(z.click)();
+				if (z.r.contains(e.pos)) {
+					if (z.carry.what != Carry::NO || z.turn) return void((held = z, drag = z.turn ? TURN : CARRY));
+					return Fn(z.click)();
+				}
 		const Rect r = lane();
 		const int k = trackAt(e.pos.y);
+		if (k >= 0) aimAt(Track(tracks[k]));
+		if (e.pos.y < ruler()) return over_(e.pos, leftB);
 		if (e.pos.x < r.pos.x) {  // a name: the whole track
 			if (k >= 0 && (leftB || rightB)) select(0, song().ceilBar(song().len), {tracks[k]});
 			if (rightB && k >= 0) menu(k, tracks[k].what == Track::AUDIO ? -1 : place);
@@ -983,13 +1459,13 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		if (e.pos.x > r.pos.x + r.size.x) return;
 		const double t = tOf(e.pos.x);
 		dragT = dragTo = snap(t, false), dragTrack = k, grabT = t;
-		if (e.pos.y >= kRuler && e.pos.y < r.pos.y) {
+		if (e.pos.y < r.pos.y) {
 			if (leftB) drag = RULER;
 			else if (rightB) song().loop = false, A().loopChanged(tab);
 			return;
 		}
 		if (e.pos.y >= r.pos.y + r.size.y) {
-			if (leftB) drag = OVERVIEW, follow = false, slide(e.pos.x);
+			if (leftB && e.pos.y < r.pos.y + r.size.y + kUnder) drag = OVERVIEW, follow = false, slide(e.pos.x);
 			return;
 		}
 		const bool in = selOn && t >= selA && t < selB && k >= 0 && selected(tracks[k]);
@@ -1012,15 +1488,48 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		}
 		else drag = RECT, selOn = false;
 	}
-	void onDoubleClick(const DoubleClickEvent& e) override {
+	/// Over the bars: the band of what was played, the parts of the song.
+	void over_(Vec p, bool leftB) {
+		if (!edits() || !leftB) return;
+		if (band.contains(p)) {
+			const int32_t t = bandT(p.x);
+			if (banded() && t >= bandA && t < bandB) held = Zone{band, nullptr, Carry{Carry::PASSAGE, -1, 0}}, drag = CARRY;
+			else drag = BAND, dragT = A().take.s.floorBar(t);
+			return;
+		}
 		const Rect r = lane();
+		if (p.y < kPartsY || p.x < r.pos.x || p.x > r.pos.x + r.size.x) return;
+		const int32_t t = song().floorBar(int32_t(std::max(0.0, tOf(p.x))));
+		panel.tab = Panel::WHOLE, panel.shut = false;
+		partGrab = t < song().ceilBar(song().len) ? song().partAt(t) : -1;
+		if (partGrab >= 0) return selectPart(partGrab), void((drag = PARTS, dragTo = selA));
+		selOn = false, put(t);
+	}
+	void onDoubleClick(const DoubleClickEvent& e) override {
+		if (pressed.minus(before).norm() > 6.f) return aloneAt = system::getTime(), OpaqueWidget::onDoubleClick(e);  // two quick clicks at two places: each its own
+		const Rect r = lane();
+		drag = NONE;
+		if (edits() && band.contains(pressed)) return openPassage(), OpaqueWidget::onDoubleClick(e);
+		for (const Zone& z : zones)
+			if (z.turn && z.r.contains(pressed)) return std::function<void(float, bool)>(z.turn)(z.home, true), OpaqueWidget::onDoubleClick(e);
+		if (pressed.y < ruler()) return OpaqueWidget::onDoubleClick(e);
 		if (const int k = pressed.x >= r.pos.x ? trackAt(pressed.y) : -1; k >= 0 && edits() && tracks[k].lines()) {  // a point goes; not the one its first click has just put
 			const Near n = nearOf(k, pressed);
 			drag = NONE;
 			if (!drawing && n.point >= 0 && system::getTime() - addedAt > 0.8) removePoint(Track(tracks[k]), n.point);
 			return OpaqueWidget::onDoubleClick(e);
 		}
-		if (pressed.x >= r.pos.x && pressed.y >= kRuler && pressed.y < r.pos.y + r.size.y) put(song().floorBar(int32_t(std::max(0.0, tOf(pressed.x)))));
+		if (const int k = pressed.x >= r.pos.x && pressed.x <= r.pos.x + r.size.x ? trackAt(pressed.y) : -1; k >= 0 && edits() && tracks[k].what == Track::MACHINE && tracks[k].inst) {
+			const Track q = tracks[k];
+			const int32_t t = int32_t(std::max(0.0, tOf(pressed.x))), one = int32_t(bar());
+			int32_t a, b;
+			float v;
+			drag = NONE;
+			if (blockAt(k, t, a, b, v) && v >= 0.f) select(a, b, {q}), openBlock(q, a, b, int(v), true);  // its notes, under the song
+			else a = t / one * one, newBlock(q, a, std::min(a + newBars * one, emptyTo(q, a)));
+			return OpaqueWidget::onDoubleClick(e);
+		}
+		if (pressed.x >= r.pos.x && pressed.y < r.pos.y + r.size.y) put(song().floorBar(int32_t(std::max(0.0, tOf(pressed.x)))));
 		OpaqueWidget::onDoubleClick(e);
 	}
 	void onDragMove(const DragMoveEvent& e) override {
@@ -1030,11 +1539,27 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		moved = true;
 		const Rect r = lane();
 		if (drag == OVERVIEW) return slide(at.x);
+		if (drag == TURN) {
+			const float v = math::clamp(held.from + (pressed.y - at.y) / (mod(GLFW_MOD_SHIFT) ? 900.f : 150.f), 0.f, 1.f);
+			const bool fresh = held.home > -1.f;
+			return held.home = -2.f, std::function<void(float, bool)>(held.turn)(v, fresh);
+		}
+		if (drag == BAND) {
+			const Song& t = A().take.s;
+			const int32_t x = bandT(at.x);
+			return void((bandA = std::min(dragT, t.floorBar(x)), bandB = std::min(t.ceilBar(t.len), std::max(dragT, t.floorBar(x)) + t.bar)));
+		}
+		if (drag == CARRY && (at.y < kPartsY || at.y > r.pos.y + r.size.y)) return;
 		if (at.x > r.pos.x + r.size.x - 12.f) left += bar() * 8.0 / ppb;  // at an edge: it scrolls
 		else if (at.x < r.pos.x + 12.f) left = std::max(0.0, left - bar() * 8.0 / ppb);
 		if (drag >= POINT) return pulled();
 		if (drag >= EDGE_A) return pulledPiece();
 		const double t = tOf(at.x);
+		if (drag == PARTS) {
+			dragTo = std::min(snap(t, true), A().song.ceilBar(A().song.len));
+			for (const arr::Part& q : A().song.parts) if (std::fabs(xOf(q.t) - at.x) < 14.f) dragTo = q.t;
+			return;
+		}
 		if (drag == RULER || drag == RECT) {
 			const int32_t a = std::min(dragT, snap(t, false)), b = std::max(dragT, snap(t, false)) + (mod(GLFW_MOD_SHIFT) ? arr::kBeat : int32_t(bar()));
 			if (drag == RULER) selA = a, selB = b, selOn = false;
@@ -1056,7 +1581,19 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 	void onDragEnd(const DragEndEvent& e) override {
 		const Drag d = drag;
 		drag = NONE;
-		if (d == NONE || d == OVERVIEW) return;
+		if (d == NONE || d == OVERVIEW || d == TURN) return;
+		if (d == CARRY) {
+			if (!moved) return held.click ? Fn(held.click)() : void();
+			return drag = CARRY, dropped(), void(drag = NONE);  // aims() asks what is held
+		}
+		if (d == BAND) {
+			if (!moved) bandA = bandB = 0;
+			return;
+		}
+		if (d == PARTS) {
+			if (moved) moveBars(selA, selB, dragTo, mod(GLFW_MOD_CONTROL));
+			return;
+		}
 		if (d >= POINT) {
 			if (moved || added || d == DRAW) commit();
 			addedAt = d == POINT && added && !moved ? system::getTime() : -1.0;
@@ -1069,11 +1606,13 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 			return;
 		}
 		if (const int k = d == RECT && !moved && !selOn && edits() && !drawing ? trackAt(pressed.y) : -1; k >= 0 && tracks[k].lines()) {  // a click beside the line: a point there
-			begin(tracks[k]), point(rowOf(k), pressed), commit(), addedAt = system::getTime();
+			begin(tracks[k]), hit.point = hit.seg = point(rowOf(k), pressed), commit(), addedAt = system::getTime();
 			return;
 		}
 		if (!moved) {
 			if (d == RULER || (d == RECT && !selOn)) put(song().floorBar(dragT));
+			// the notes are open: they follow the block chosen
+			if (d == MOVE && deckPage() == 6 && sel.size() == 1 && writes(sel[0]) && selA == blockA && selB == blockB && blockV >= 0.f) openBlock(Track(sel[0]), blockA, blockB, int(blockV), false);
 			return;
 		}
 		if (d == RULER) loopOn(selA, selB);
@@ -1083,16 +1622,21 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		else if (d == MOVE && (dragTo != selA || mod(GLFW_MOD_CONTROL))) {
 			const int32_t to = dragTo, n = selB - selA;
 			const bool keep = mod(GLFW_MOD_CONTROL);
-			edit([&](Song& s) { s.move(selA, selB, to, picked(), keep); });
+			edit([&](Song& s) {
+				s.move(selA, selB, to, picked(), keep), apart(s, sel, {to, to + n});
+				quiet(s, sel, keep ? to + n : std::min(selA, to), keep ? to + n : std::max(selB, to + n));
+			});
+			if (shown.id >= 0 && shown.a == selA && !keep) shown.a = to;
 			selA = to, selB = to + n;
 		}
 		else if (d == STRETCH && dragTo != blockB && dragTrack >= 0 && dragTrack < int(tracks.size())) {
 			const Track q = tracks[dragTrack];
 			edit([&](Song& s) {
-				if (dragTo < blockB) return s.paint(q.main(), q.id, q.name, dragTo, blockB, arr::kNone);
+				if (dragTo < blockB) return s.paint(q.main(), q.id, q.name, dragTo, blockB, arr::kNone), quiet(s, {q}, dragTo, blockB);
 				s.paint(q.main(), q.id, q.what == Track::MACHINE ? q.name : "", blockB, dragTo, blockV);
 				if (q.what == Track::SCENES) s.erase(blockB, dragTo, [](const Lane& l) { return l.kind == arr::PATTERN; });
 				s.len = std::max(s.len, dragTo);
+				apart(s, {q}, {dragTo});  // the one it was pulled over stays another block
 			});
 			selOn = false;
 		}
@@ -1101,10 +1645,22 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		e.consume(this);
 		const Rect r = lane();
 		const float d = e.scrollDelta.y != 0.f ? e.scrollDelta.y : e.scrollDelta.x;
-		if (e.pos.y < kRuler) return;
+		for (const Scroll& s : scrolls)
+			if (s.r.contains(e.pos)) return void(*s.down = math::clamp(*s.down - d, 0.f, s.most));
+		for (const Zone& z : zones)
+			if (z.turn && z.r.contains(e.pos)) {
+				const double now = system::getTime();
+				const bool fresh = now - wheelAt > 0.8 || !wheelOn.equals(z.r.pos);
+				wheelAt = now, wheelOn = z.r.pos;
+				return std::function<void(float, bool)>(z.turn)(math::clamp(z.from + (d > 0.f ? 0.02f : -0.02f), 0.f, 1.f), fresh);
+			}
+		if (e.pos.y < ruler() || e.pos.y > r.pos.y + r.size.y + kUnder) return;
 		if (e.pos.x < r.pos.x) return void(down = math::clamp(down - d, 0.f, downMax));
+		// As in NOTES: the wheel goes down the tracks (along the song when all of them are seen), Shift along, Ctrl closer.
+		const bool closer = mod(RACK_MOD_CTRL), along = mod(GLFW_MOD_SHIFT) || std::fabs(e.scrollDelta.x) > std::fabs(e.scrollDelta.y);
+		if (!closer && !along && downMax > 0.f) return void(down = math::clamp(down - d, 0.f, downMax));
 		follow = false;
-		if (mod(GLFW_MOD_SHIFT) || e.scrollDelta.y == 0.f) left = std::max(0.0, left - d * bar() / ppb);
+		if (!closer) left = std::max(0.0, left - (along && std::fabs(e.scrollDelta.x) > std::fabs(d) ? e.scrollDelta.x : d) * bar() / ppb);
 		else {
 			const double t = tOf(e.pos.x);
 			ppb = math::clamp(float(ppb * std::exp(d * 0.004f)), 1.5f, 800.f);
@@ -1134,7 +1690,11 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		else if (is(GLFW_KEY_X, RACK_MOD_CTRL)) cut();
 		else if (is(GLFW_KEY_V, RACK_MOD_CTRL)) paste(place);
 		else if (is(GLFW_KEY_D, RACK_MOD_CTRL)) twice();
-		else if (is(GLFW_KEY_E, RACK_MOD_CTRL) && edits()) split(place);
+		else if (is(GLFW_KEY_E, RACK_MOD_CTRL) && edits()) {
+			const int k = trackAt(mouse.y);
+			const int32_t c = cutAt(k, mouse.x);
+			c > 0 ? cutBlocks(k, c) : split(place);
+		}
 		else if (is(GLFW_KEY_A, RACK_MOD_CTRL)) select(0, song().ceilBar(song().len), tracks);
 		else if (is(GLFW_KEY_DELETE) || is(GLFW_KEY_BACKSPACE)) erase();
 		else return false;
@@ -1154,8 +1714,103 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 	void btn(Rect r, const std::string& s, bool lit, Fn f, bool ok = true, NVGcolor tint = hex(kAccent)) {
 		kit::box(vg, r, lit ? tint : hex(over(r) && ok ? kHover : kRaised), 5.f);
 		text(vg, r.getCenter().x, r.getCenter().y + 0.5f, s, 13.f, lit ? hex(kGround) : hex(ok ? kText : kFaint), NVG_ALIGN_CENTER, lit, r.size.x - 8.f);
+		if (inside && (r.pos.y < inside->pos.y - 1.f || r.pos.y + r.size.y > inside->pos.y + inside->size.y + 1.f)) return;  // of a list, out of sight
 		if (ok) zones.push_back({r, std::move(f)});
 		words.push_back({s, r});
+	}
+	/// What was played, small, over the song: a line a machine, a shade a pattern; the passage chosen in it.
+	void drawBand() {
+		const Song& t = A().take.s;
+		const Rect r = lane();
+		const bool plays = A().playing() && A().source() == Arr::TAKE;
+		const float right = r.pos.x + r.size.x, tools = 306.f;
+		band = Rect(Vec(r.pos.x, kBandY), Vec(std::max(60.f, r.size.x - tools - 8.f), 26.f));
+		text(vg, 16.f, kBandY + 8.f, "WHAT I PLAYED", 12.5f, hex(kText), NVG_ALIGN_LEFT, true, kNames - 8.f);
+		text(vg, 16.f, kBandY + 21.f, t.empty() ? "nothing yet" : string::f("the last %d bars", t.bars()), 11.f, hex(kFaint), NVG_ALIGN_LEFT, false, kNames - 8.f);
+		kit::box(vg, band, hex(kGround), 4.f);
+		words.push_back({"WHAT I PLAYED band", band});
+		if (t.empty()) text(vg, band.pos.x + 10.f, band.getCenter().y, "Play: scenes, mutes, knobs. It is written here by itself, drag what you like down into the song", 12.f, hex(kFaint), NVG_ALIGN_LEFT, false, band.size.x - 16.f);
+		nvgSave(vg);
+		nvgIntersectScissor(vg, band.pos.x, band.pos.y, band.size.x, band.size.y);
+		int n = 0, k = 0;
+		for (const Track& q : tracks) n += q.what == Track::MACHINE && t.find(arr::PATTERN, q.id);
+		const float h = std::min(6.f, 22.f / std::max(1, n));
+		for (const Track& q : tracks) {
+			const Lane* l = q.what == Track::MACHINE ? t.find(arr::PATTERN, q.id) : nullptr;
+			if (!l) continue;
+			const float y = band.pos.y + 2.f + h * k++;
+			float px = -1.f;
+			for (size_t i = 0; i < l->ev.size(); i++) {
+				if (l->ev[i].v < 0.f) continue;
+				const float a = std::max(px, bandX(l->ev[i].t)), b = bandX(i + 1 < l->ev.size() ? l->ev[i + 1].t : t.len);
+				if (b < a + 0.7f) continue;
+				kit::box(vg, Rect(Vec(a, y), Vec(std::max(0.7f, b - a - 0.5f), std::max(1.f, h - 1.f))), alpha(q.color, 0.35f + 0.18f * (int(l->ev[i].v) % 4)), 0.f), px = b;
+			}
+		}
+		if (banded()) {
+			const Rect q(Vec(bandX(bandA), band.pos.y), Vec(std::max(3.f, bandX(bandB) - bandX(bandA)), band.size.y));
+			kit::box(vg, q, hex(kText, 0.14f), 3.f), frame(vg, q, hex(kAccent), 3.f, 1.6f);
+		}
+		if (plays) kit::box(vg, Rect(Vec(bandX(A().pos()) - 1.f, band.pos.y), Vec(2.f, band.size.y)), hex(kGreen), 0.f);
+		if (A().take.on && !t.empty()) kit::box(vg, Rect(Vec(band.pos.x + band.size.x - 2.f, band.pos.y), Vec(2.f, band.size.y)), hex(kRed), 0.f);
+		nvgRestore(vg);
+		float x = right - tools;
+		text(vg, x, band.getCenter().y, "Last", 12.f, hex(kDim)), x += 26.f;
+		for (const int bars : {4, 8, 16, 32}) {
+			const bool lit = banded() && bandB - bandA == bars * t.bar && bandB >= t.floorBar(t.len) - t.bar;
+			btn(Rect(Vec(x, kBandY), Vec(28, 26)), string::f("%d", bars), lit, [this, bars] { lastBars(bars); }, !t.empty()), x += 31.f;
+		}
+		btn(Rect(Vec(x, kBandY), Vec(56, 26)), plays ? "Stop it" : "Listen", plays, [this] { listen(); }, !t.empty(), hex(kGreen)), x += 60.f;
+		btn(Rect(Vec(x, kBandY), Vec(right - x, 26)), "Put it at the end", false, [this] {
+			if (!banded()) lastBars(8);
+			if (const int32_t n_ = bandB - bandA, from = putPassage(bandA, bandB, -1); from >= 0) look(), select(from, from + n_, tracks), show(0, A().song.len);
+		}, !t.empty());
+	}
+	/// The parts, over the numbers of the bars.
+	void drawParts() {
+		const Song& s = song();
+		const Rect r = lane();
+		text(vg, 16.f, kPartsY + 9.f, "PARTS", 11.5f, hex(kDim), NVG_ALIGN_LEFT, true);
+		nvgSave(vg);
+		nvgIntersectScissor(vg, r.pos.x, kPartsY, r.size.x, 18.f);
+		kit::box(vg, Rect(Vec(r.pos.x, kPartsY), Vec(r.size.x, 18.f)), hex(kGround, 0.6f), 3.f);
+		for (size_t i = 0; i < s.parts.size(); i++) {
+			const float a = xOf(s.parts[i].t), b = xOf(std::min(s.partEnd(int(i)), s.ceilBar(s.len))), from = std::max(a, r.pos.x), to = std::min(b, r.pos.x + r.size.x);
+			if (to <= from) continue;
+			const Rect q(Vec(a + 0.5f, kPartsY), Vec(std::max(2.f, b - a - 1.f), 18.f));
+			const bool on = selOn && selA == s.parts[i].t && int(i) == partNow();
+			kit::box(vg, q, alpha(partColor(s.parts[i].name), on ? 0.95f : 0.55f), 3.f);
+			if (to - from > 18.f) text(vg, from + 7.f, kPartsY + 9.5f, s.parts[i].name, 12.f, hex(on ? kGround : kText), NVG_ALIGN_LEFT, true, to - from - 10.f);
+			words.push_back({s.parts[i].name + " part", Rect(Vec(from, kPartsY), Vec(to - from, 18.f))});
+		}
+		if (s.parts.empty() && !s.empty()) text(vg, r.pos.x + 8.f, kPartsY + 9.5f, "Click: INTRO, DROP... a part moves in one piece", 11.5f, hex(kFaint));
+		nvgRestore(vg);
+	}
+	/// What the mouse holds, where it would go.
+	void drawCarry() {
+		if (drag == PARTS && moved) {
+			const Rect r = lane();
+			const float x = xOf(dragTo);
+			if (x >= r.pos.x - 1.f && x <= r.pos.x + r.size.x) kit::box(vg, Rect(Vec(x - 1.5f, kPartsY), Vec(3.f, r.pos.y + r.size.y - kPartsY)), hex(kAccent), 0.f);
+			return;
+		}
+		if (drag != CARRY || !moved) return;
+		const Rect r = lane();
+		int k = -1;
+		int32_t a = 0, b = 0;
+		const bool take = held.carry.what == Carry::PASSAGE;
+		if (aims(k, a, b)) {
+			nvgSave(vg);
+			nvgIntersectScissor(vg, r.pos.x, r.pos.y, r.size.x, r.size.y);
+			const Rect line = k < 0 ? r : rowOf(k);
+			const Rect q(Vec(xOf(a), line.pos.y), Vec(xOf(b) - xOf(a), line.size.y));
+			kit::box(vg, q, hex(kAccent, 0.25f), 3.f), frame(vg, q, hex(kAccent), 3.f, 1.6f);
+			nvgRestore(vg);
+		}
+		const std::string s = take ? string::f("%d bars", (bandB - bandA) / std::max(1, A().take.s.bar)) : held.carry.what == Carry::SCENE ? "scene " + std::string(session::sceneTag(held.carry.v)) : string::f("%s, %d bar%s", k >= 0 && k < int(tracks.size()) && tracks[size_t(k)].inst ? tagOf(tracks[size_t(k)].inst, held.carry.v).c_str() : "pattern", newBars, newBars > 1 ? "s" : "");
+		const float w = textW(vg, s, 12.5f, true) + 14.f;
+		const Rect q(Vec(math::clamp(at.x + 10.f, 4.f, box.size.x - w - 4.f), at.y - 22.f), Vec(w, 20.f));
+		kit::box(vg, q, hex(kAccent), 4.f), text(vg, q.getCenter().x, q.getCenter().y + 0.5f, s, 12.5f, hex(kGround), NVG_ALIGN_CENTER, true);
 	}
 	void steps(const Lane& l, Rect r, NVGcolor c, float lo, float hi, bool fill) {
 		const double end = std::min<double>(song().len, tOf(r.pos.x + r.size.x));
@@ -1371,7 +2026,21 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 				kit::box(vg, q, alpha(t.what == Track::SCENES ? nvgHSL(std::fmod(0.08f + 0.13f * v, 1.f), 0.45f, 0.55f) : t.color, 0.38f + 0.12f * (int(v) % 3)), 3.f);
 				const float x = std::max(a, r.pos.x) + 6.f;
 				if (b - x > 12.f) text(vg, x, r.pos.y + (t.what == Track::SCENES ? r.size.y / 2 : 11.f), valueName(t, v), 12.5f, hex(kText), NVG_ALIGN_LEFT, true, b - x - 2.f);
+				const float from = std::max(a, r.pos.x), to = std::min(b, r.pos.x + r.size.x);
+				if (to - from > 4.f) words.push_back({t.name + " " + valueName(t, v), Rect(Vec(from, r.pos.y), Vec(to - from, r.size.y))});
+				if (t.what == Track::MACHINE && t.id == shown.id && int(v) == shown.pattern && deckPage() == 6 && std::fabs(xOf(shown.a) - a) < 1.f) {  // its notes are below
+					frame(vg, q, hex(kAccent), 3.f, 2.f);
+					if (b - x > 90.f) text(vg, std::min(b, r.pos.x + r.size.x) - 6.f, r.pos.y + r.size.y - 9.f, "notes below", 11.f, hex(kAccent), NVG_ALIGN_RIGHT);
+				}
 			});
+		if (t.what == Track::MACHINE && edits() && drag == NONE && mouse.x >= r.pos.x && mouse.x < r.pos.x + r.size.x && mouse.y >= r.pos.y && mouse.y < r.pos.y + r.size.y && writes(t)) {  // what a double click lays there
+			const int32_t m = int32_t(std::max(0.0, tOf(mouse.x))), one = int32_t(bar()), a = m / one * one;
+			if (!l || m >= s.len || l->at(m) < 0.f) {
+				const Rect g(Vec(xOf(a), r.pos.y + 1), Vec(xOf(std::min(a + newBars * one, emptyTo(t, a))) - xOf(a), r.size.y - 2));
+				frame(vg, g, hex(kFaint), 3.f, 1.f);
+				if (g.size.x > 60.f) text(vg, std::max(g.pos.x, r.pos.x) + 6.f, r.pos.y + r.size.y - 10.f, "Double click: a new block", 11.5f, hex(kDim), NVG_ALIGN_LEFT, false, g.size.x - 10.f);
+			}
+		}
 		if (t.what != Track::MACHINE) return;
 		if (const Lane* v = s.find(arr::LEVEL, t.id); v && !leveled(t.id)) steps(*v, Rect(r.pos.plus(Vec(0, 4)), r.size.minus(Vec(0, 6))), hex(kText, 0.6f), 0.f, 1.f, false);
 		if (const Lane* m = s.find(arr::MUTE, t.id))
@@ -1395,7 +2064,9 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 	void step() override {
 		OpaqueWidget::step();
 		laid();
+		overStep();
 		if (!arrOpen) return;
+		bandStep();
 		if (++namesAge > 40) namesAge = 0, names.clear();
 		look();
 		if (tab == Arr::TAKE) {  // the oldest bars went
@@ -1405,6 +2076,15 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 			takeGone = t.gone;
 		}
 		place = std::min(place, std::max(0, song().len));
+		lookBlock();
+		if (reveal > 0 && shown.id >= 0) {
+			reveal--;
+			float y = 0.f;
+			for (const Track& t : tracks) {
+				if (t.what == Track::MACHINE && t.id == shown.id) down = math::clamp(down, std::max(0.f, y + t.h + 4.f - lane().size.y), y);
+				y += t.h + 4.f;
+			}
+		}
 		if (follow && drag == NONE) {
 			const bool plays = A().playing() && A().source() == tab;
 			const double t = plays ? A().pos() : tab == Arr::TAKE && A().take.on ? song().len : -1.0;
@@ -1412,23 +2092,24 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		}
 	}
 	void draw(const DrawArgs& a) override {
-		vg = a.vg, zones.clear(), words.clear();
+		vg = a.vg, zones.clear(), words.clear(), scrolls.clear();
+		const float kRuler = ruler();
 		const Song& s = song();
 		const bool plays = A().playing(), mine = plays && A().source() == tab;
-		bool toolbar = true;  // "+ Audio track" is in it
 		kit::box(vg, box.zeroPos(), hex(kPanel), 0.f);
 		float x = 16.f;
-		text(vg, x, 23.5f, "ARRANGEMENT", 17.f, hex(kText), NVG_ALIGN_LEFT, true);
-		x += 114.f;
+		const bool tight = box.size.x < 1024.f;  // a small window: the buttons before the title
+		if (box.size.x >= 1190.f) text(vg, x, 23.5f, "ARRANGEMENT", 17.f, hex(kText), NVG_ALIGN_LEFT, true), x += 114.f;
 		auto put = [&](float w, float y, const std::string& t, bool lit, Fn f, bool ok = true, NVGcolor c = hex(kAccent)) { btn(Rect(Vec(x, y), Vec(w, 28)), t, lit, std::move(f), ok, c), x += w + 5.f; };
 		auto show = [this](Arr::Source t) { if (tab != t) tab = t, selOn = false, place = 0, left = 0.0, down = 0.f, follow = true; };
 		put(118, 9, "WHAT I PLAY", tab == Arr::TAKE, [=] { show(Arr::TAKE); });
 		put(82, 9, "SONG", tab == Arr::SONG, [=] { show(Arr::SONG); });
 		x += 8.f;
-		put(158, 9, "● Keep what I play", A().keeping(), [] { A().keeping(!A().keeping()); }, true, hex(kRed));
+		put(tight ? 70 : 142, 9, tight ? "● Keep" : "● Keep what I play", A().keeping(), [] { A().keeping(!A().keeping()); }, true, hex(kRed));
 		put(92, 9, plays ? A().waiting() ? "Waiting…" : "Stop" : "Replay", plays, [=] { plays ? A().stop() : go(place); }, plays || !s.empty(), hex(kGreen));
+		if (edits()) put(tight ? 84 : 92, 9, again.phase == 1 ? "● Playing" : "● Play over", again.phase > 0, [this] { overPressed(); }, !s.empty() || again.phase, hex(kRed));
 		const int n = A().hands();
-		put(112, 9, n ? string::f("Take back (%d)", n) : "Take back", n > 0, [] { A().resume(); }, n > 0);
+		put(tight ? 82 : 112, 9, n && !tight ? string::f("Take back (%d)", n) : "Take back", n > 0, [] { A().resume(); }, n > 0);
 		put(64, 9, "Loop", s.loop, [this] {
 			Song& q = song();
 			if (!q.loop && q.loopB <= q.loopA) return say("Drag a zone on the bar numbers", true);
@@ -1443,32 +2124,11 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 			put(60, 44, "Clear", false, [] { A().wipe(); }, !s.empty() && !mine);
 			put(66, 44, "Export", false, [this] { exportMenu(false, selOn ? selA : 0, selOn ? selB : 0); }, !s.empty());
 		}
-		else {
-			put(66, 44, "Copy", false, [this] { copy(); }, selOn);
-			put(66, 44, "Cut", false, [this] { cut(); }, selOn);
-			put(66, 44, "Paste", false, [this] { paste(place); }, bool(clip));
-			put(70, 44, "Repeat", false, [this] { twice(); }, selOn);
-			put(70, 44, "Remove", false, [this] { erase(); }, selOn);
-			put(134, 44, "Remove the bars", false, [this] { takeOut(); }, selOn);
-			put(60, 44, "Clear", false, [this] { edit([](Song& q) { const int32_t b = q.bar; q = Song(), q.bar = b; }), selOn = false, place = 0; }, !s.empty());
-			put(66, 44, "Export", false, [this] { exportMenu(true, selOn ? selA : 0, selOn ? selB : 0); }, !s.empty());
-			x += 8.f;
-			put(56, 44, "Lines", !drawing, [this] { drawing = false; });
-			put(56, 44, "Steps", drawing, [this] { drawing = true; });
-			put(48, 44, grid == 24 ? "1/4" : grid == 12 ? "1/8" : grid == 6 ? "1/16" : "1/32", false, [this] { grid = grid == 3 ? 24 : grid / 2; });
-			x += 8.f, toolbar = box.size.x - x > 330.f;
-			if (toolbar) put(108, 44, "+ Audio track", false, [this] { addTrack(); });
-			const auto rec = W().recording();
-			bool any = false;
-			for (const arr::AudioTrack& t : s.audio.tracks) any |= t.on;
-			if (any) put(84, 44, rec == appeng::AudioTracks::NO ? "● Record" : rec == appeng::AudioTracks::WAITING ? "● Waits…" : rec == appeng::AudioTracks::ROLLING ? "● End" : "Writing…", rec != appeng::AudioTracks::NO, [this] { recordPressed(); }, true, hex(kRed));
-		}
+		else drawBand(), drawParts();
 		const int32_t now = mine ? A().pos() : place;
 		const std::string where = string::f("bar %d . %d", int(now / s.bar) + 1, int(now % s.bar / arr::kBeat) + 1) + (s.empty() ? "" : string::f("  of %d", s.bars()));
-		text(vg, box.size.x - 16, 58, where, 14.f, hex(mine ? kText : kDim), NVG_ALIGN_RIGHT, true);
-		const float hx = x + 6.f, hw = box.size.x - 16.f - textW(vg, where, 14.f, true) - 16.f - hx;
-		if (hw > 80.f)
-			text(vg, hx, 58, tab == Arr::TAKE ? "The last 20 minutes, kept by themselves. Drag a zone to take only a passage." : "Drag a block to move it, Ctrl = copy. Right click a machine: Add a curve, and everything else. Drop a WAV: an audio track.", 12.5f, hex(kFaint), NVG_ALIGN_LEFT, false, hw);
+		text(vg, 16.f, kRuler + 9.5f, where, 13.f, hex(mine ? kText : kDim), NVG_ALIGN_LEFT, true, kNames - 8.f);
+		if (tab == Arr::TAKE && box.size.x - x > 120.f) text(vg, x + 6.f, 58, "The last 20 minutes, kept by themselves. Drag a zone to take only a passage.", 12.5f, hex(kFaint), NVG_ALIGN_LEFT, false, box.size.x - 22.f - x);
 
 		const Rect r = lane();
 		nvgSave(vg);
@@ -1502,7 +2162,16 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 				kit::box(vg, name, hex(over(name) ? kHover : kRaised), 4.f);
 				kit::box(vg, Rect(name.pos.plus(Vec(0, 4)), Vec(3, t.h - 8)), t.color, 1.f);
 				const bool sub = t.what == Track::CURVE && t.set && !hand;  // where it is on the panel
-				text(vg, t.what == Track::CURVE ? 30 : 26, y + (t.what == Track::AUDIO ? 14.f : (hand || sub) && t.h > 34.f ? t.h / 2 - 7 : t.h / 2), t.name, t.what == Track::CURVE ? 12.5f : 13.5f, t.what == Track::MACHINE ? t.color : hex(kText), NVG_ALIGN_LEFT, true, kNames - 22.f - (hand && t.h < 34.f ? 34.f : 0.f) - (t.curves ? 26.f : 0.f));
+				const Item* on = t.what == Track::MACHINE && t.h > 34.f ? H().find(t.id) : nullptr;
+				const bool ch = on && !on->core && on->ch.index >= 0;  // (voies) its channel, under its name
+				if (t.what == Track::MACHINE || t.what == Track::CURVE)  // the machines of one channel hold together
+					if (const Item* m = H().find(t.id); m && !m->core && m->ch.index >= 0 && m->ch.many > 1) {
+						const size_t j = size_t(&t - tracks.data()) + 1;
+						const Item* next = j < tracks.size() && (tracks[j].what == Track::MACHINE || tracks[j].what == Track::CURVE) ? H().find(tracks[j].id) : nullptr;
+						kit::box(vg, Rect(Vec(10.f, y), Vec(3.f, t.h + (next && !next->core && next->ch.index == m->ch.index ? 4.5f : 0.f))), hex(kDim), 0.f);
+					}
+				const float under = ch ? 64.f : 26.f;
+				text(vg, t.what == Track::CURVE ? 30 : 26, y + (t.what == Track::AUDIO ? 14.f : (hand || sub || ch) && t.h > 34.f ? t.h / 2 - 7 : t.h / 2), t.name, t.what == Track::CURVE ? 12.5f : 13.5f, t.what == Track::MACHINE ? t.color : hex(kText), NVG_ALIGN_LEFT, true, kNames - 22.f - (hand && t.h < 34.f ? 34.f : 0.f) - (t.curves ? 26.f : 0.f));
 				if (t.what == Track::AUDIO) audioName(t, name);
 				if (sub) text(vg, 30, y + t.h / 2 + 9, t.set.where, 11.f, hex(kFaint), NVG_ALIGN_LEFT, false, kNames - 26.f);
 				if (t.curves) {  // how many under it: folded, or not
@@ -1516,7 +2185,19 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 					nvgClosePath(vg), nvgFillColor(vg, hex(kDim)), nvgFill(vg);
 					if (q.pos.y > r.pos.y && q.pos.y + q.size.y < r.pos.y + r.size.y) zones.push_back({q, [this, id = t.id] { if (!folded.erase(id)) folded.insert(id); }});
 				}
-				if (hand) t.h > 34.f ? text(vg, 26, y + t.h / 2 + 9, "by hand", 11.f, hex(kRed)) : text(vg, 16 + kNames - 12, y + t.h / 2, "hand", 11.f, hex(kRed), NVG_ALIGN_RIGHT);
+				if (ch) {
+					const Rect q(Vec(26, y + t.h - 17), Vec(34, 14));
+					words.push_back({t.name + " channel", q});
+					kit::box(vg, q, hex(over(q) ? kLine : kGround), 3.f), text(vg, q.getCenter().x, q.getCenter().y + 0.5f, string::f(on->ch.many > 1 ? "ch %d+" : "ch %d", on->ch.index + 1), 11.f, hex(on->ch.many > 1 ? kText : kDim), NVG_ALIGN_CENTER, true, 32.f);
+					if (q.pos.y > r.pos.y && q.pos.y + q.size.y < r.pos.y + r.size.y) zones.push_back({q, [id = t.id] { channelMenuOf(id); }});
+				}
+				if (t.what == Track::MACHINE && t.h > 34.f && !hand && seqOff(t.id)) {  // the clock runs, its steps do not play
+					const Rect q(Vec(under, y + t.h - 17), Vec(58, 14));
+					words.push_back({t.name + " SEQ OFF", q});
+					kit::box(vg, q, hex(kRed), 3.f), text(vg, q.getCenter().x, q.getCenter().y + 0.5f, seqOff(t.id) == 2 ? "next bar" : "SEQ OFF", 11.f, hex(kGround), NVG_ALIGN_CENTER, true);
+					if (q.pos.y > r.pos.y && q.pos.y + q.size.y < r.pos.y + r.size.y) zones.push_back({q, [id = t.id] { seqOn(id); }});
+				}
+				if (hand) t.h > 34.f ? text(vg, under, y + t.h / 2 + 9, "by hand", 11.f, hex(kRed)) : text(vg, 16 + kNames - 12, y + t.h / 2, "hand", 11.f, hex(kRed), NVG_ALIGN_RIGHT);
 				nvgSave(vg);
 				nvgIntersectScissor(vg, r.pos.x, y, r.size.x, t.h);
 				row(t, Rect(Vec(r.pos.x, y), Vec(r.size.x, t.h)));
@@ -1537,17 +2218,25 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 			}
 			y += t.h + 4.f, all += t.h + 4.f;
 		}
-		if (edits() && !toolbar) {  // no room above
-			const Rect q(Vec(16, y), Vec(kNames - 6, 26));
+		if (edits()) {
+			const Rect q(Vec(16, y), Vec(kNames - 6, 24));
 			if (q.pos.y > r.pos.y - 1.f && q.pos.y + q.size.y < r.pos.y + r.size.y + 1.f) btn(q, "+ Audio track", false, [this] { addTrack(); });
-			all += 30.f;
+			all += 28.f;
 		}
 		downMax = std::max(0.f, all - r.size.y), down = std::min(down, downMax);
 		if (s.empty()) {
-			const char* l1 = tab == Arr::TAKE ? "Nothing kept yet." : "The song is empty.";
-			const char* l2 = tab == Arr::TAKE ? "Press play and perform: everything you change is written here." : "In “What I play”, take a passage: it lands here. Or right click a machine: Add a curve. Or drop a WAV here.";
-			text(vg, r.getCenter().x, r.pos.y + 70, l1, 15.f, hex(kText), NVG_ALIGN_CENTER, true);
-			text(vg, r.getCenter().x, r.pos.y + 92, l2, 14.f, hex(kDim), NVG_ALIGN_CENTER);
+			std::vector<std::string> l;
+			if (tab == Arr::TAKE) l = {"Nothing kept yet.", "Press play and perform: everything you change is written here."};
+			else
+				l = {"Two ways to a song, and they mix.",
+				     "Play, then take what you like from the band above: drag it down here.",
+				     "Or build it: drag a pattern from below onto the line of its machine. Double click a line: an empty block, its notes open.",
+				     "Space, or Replay above, plays the song from the white line."};
+			float w = 0.f;
+			for (size_t k = 0; k < l.size(); k++) w = std::max(w, textW(vg, l[k], k ? 14.f : 15.f, !k));
+			const Rect q(Vec(r.getCenter().x - w / 2 - 18, r.pos.y + 50), Vec(w + 36, 18 + 22 * l.size()));
+			kit::box(vg, q, hex(kPanel, 0.92f), 6.f);
+			for (size_t k = 0; k < l.size(); k++) text(vg, r.getCenter().x, q.pos.y + 20 + 22 * k, l[k], k ? 14.f : 15.f, hex(k ? kDim : kText), NVG_ALIGN_CENTER, !k, r.size.x - 8.f);
 		}
 		nvgRestore(vg);
 		// where it starts, where it is
@@ -1568,15 +2257,32 @@ struct ArrangePage : widget::OpaqueWidget, appcore::Spots {
 		const float ua = math::clamp(float(left / whole()), 0.f, 1.f), ub = math::clamp(float((left + seen()) / whole()), 0.f, 1.f);
 		kit::box(vg, Rect(Vec(u.pos.x + ua * u.size.x, u.pos.y), Vec(std::max(8.f, (ub - ua) * u.size.x), 10)), hex(kLine), 4.f);
 		if (mine) kit::box(vg, Rect(Vec(u.pos.x + float(A().pos() / whole()) * u.size.x, u.pos.y), Vec(2, 10)), hex(kGreen), 0.f);
+		if (const float h = panelH(); h > 0.f) panelDraw(*this, Rect(Vec(12.f, box.size.y - h), Vec(box.size.x - 24.f, h - 6.f)));
+		drawCarry();
 		OpaqueWidget::draw(a);
 	}
 };
+#include "ArrangePanel.hpp"
+
 static ArrangePage* arrPage = nullptr;
 
 widget::Widget* createArrangement() { return arrPage = new ArrangePage; }
 bool arrangementOpen() { return arrOpen; }
+std::string arrangementBlock(std::string& waits) { return arrOpen && arrPage && arrPage->tab == Arr::SONG ? arrPage->blockSays(waits) : ""; }
+bool arrangementRests(int64_t id) {
+	const Lane* l = A().playing() ? A().song.find(arr::PATTERN, id) : nullptr;
+	return l && l->at(A().pos()) == arr::kStop;
+}
+void arrangementToBlock() {
+	if (arrPage && arrPage->shown.id >= 0) arrPage->go(arrPage->shown.a);
+}
+bool arrangementSpace() {
+	if (!arrOpen || !arrPage || !arrPage->edits() || A().song.empty() || T().running.load()) return false;
+	return arrPage->go(arrPage->place), true;
+}
 void arrangementShown(bool on) {
 	arrOpen = on;
+	if (arrPage) arrPage->shown.id = -1;
 	if (!on || !arrPage) return;
 	arrPage->follow = true, arrPage->selOn = false;
 	if (A().take.s.empty() && !A().song.empty()) arrPage->tab = Arr::SONG;
@@ -1589,6 +2295,17 @@ static void panelTouched(int64_t module, int setting, float was) {
 	appcore::Touch t;
 	t.module = module, t.was = was;
 	if (inst && appeng::settingTurned(inst, setting, t.was, t.how, t.key)) appcore::Touched::get().post(t);
+}
+/// "Learn a MIDI knob", in the menu of a setting: LEARN waits for the knob, on the page MIDI.
+static void learnTouched(int64_t module, int setting) {
+	const Item* i = H().find(module);
+	auto* inst = i && !i->core ? dynamic_cast<Instrument*>(i->m) : nullptr;
+	float v = 0.f;
+	uint8_t how = 0;
+	int32_t key = -1;
+	if (!inst || !appeng::settingTurned(inst, setting, v, how, key)) return H().notice("This setting cannot be learnt. Put it on LIVE 1-8: a knob learnt there turns it");
+	control::pick(module, how, key);
+	shell::page(7);
 }
 static void knobTouched() {
 	static const void* held = nullptr;
@@ -1609,14 +2326,14 @@ static void knobTouched() {
 	last = now;
 }
 void arrangementStep() {
-	facade::AppLinks::get().touch = panelTouched;
+	facade::AppLinks::get().touch = panelTouched, facade::AppLinks::get().learn = learnTouched, facade::AppLinks::get().live = control::live;
 	knobTouched();
 	std::vector<Arr::Machine> v;
 	for (Item& i : H().items) {
 		Arr::Machine m;
 		m.id = i.id, m.m = i.m, m.name = i.core ? "MASTER" : i.name;
 		m.inst = i.core ? nullptr : dynamic_cast<Instrument*>(i.m);
-		m.level = i.core ? appcore::coreParams().master : i.ch.level, m.mute = i.ch.mute, m.solo = i.ch.solo;
+		m.level = i.core ? appcore::coreParams().master : i.ch.level, m.mute = i.ch.mute, m.whole = i.ch.whole, m.solo = i.ch.solo;
 		if (m.inst || m.level >= 0) v.push_back(m);
 	}
 	W().place(APP->patch->path, H().recordings());
@@ -1658,6 +2375,12 @@ void arrangementLay(const std::string& path, int track, int bar) {
 	arrPage->lay(track, int32_t(bar * arrPage->bar()), {path});
 }
 /// What is on the audio tracks, a line each; "…": a file is still being read.
+void arrangementSwap(int a, int b) {
+	bool any = false;
+	for (arr::AudioTrack& t : A().song.audio.tracks)
+		if (t.on && (t.channel == a || t.channel == b)) t.channel = t.channel == a ? b : a, any = true;
+	if (any) A().changed();
+}
 std::string arrangementAudio() {
 	if (arrPage && (!arrPage->drops.empty() || !W().ready())) return "…";
 	std::string r;
@@ -1671,7 +2394,7 @@ void arrangementShake(int a, int b, int c) {
 	Song& s = A().song;
 	const int32_t t = b % 24 * 96, n = (1 + c % 8) * 48;
 	auto some = [&](const Lane& l) { return (l.id + b) % 3 != 0; };
-	switch (a % 18) {
+	switch (a % 22) {
 		case 0: arrangement(!arrOpen); break;
 		case 1: arrPage->tab = b % 2 ? Arr::SONG : Arr::TAKE; break;
 		case 2: arrPage->toPiece(); break;
@@ -1733,6 +2456,10 @@ void arrangementShake(int a, int b, int c) {
 			break;
 		}
 		case 17: A().keep(), c % 3 ? void(s.audio.tracks[b % arr::kAudioTracks].channel = c % 16) : s.audio.remove(b % arr::kAudioTracks), A().changed(); break;
+		case 18: arrPage->tab = Arr::SONG, arrPage->place = std::min(t, std::max(0, s.len - 1)), arrPage->selOn = false, arrPage->namePart(c % 5 ? ArrangePage::partNames()[size_t(c) % 8] : ""); break;
+		case 19: if (!s.empty()) arrPage->tab = Arr::SONG, arrPage->moveBars(s.floorBar(std::min(t, s.len - 1)), s.ceilBar(std::min(t + n, s.len)), s.floorBar(c % 30 * 96), b % 2); break;
+		case 20: arrPage->tab = Arr::SONG, arrPage->selOn = false, b % 2 ? arrPage->tidyHand(c % 2 ? arr::kBeat : s.bar) : arrPage->fewerAll(); break;
+		case 21: arrPage->tab = Arr::SONG, arrPage->lastBars(1 + c % 12), arrPage->putPassage(arrPage->bandA, arrPage->bandB, b % 3 ? t : -1), arrPage->panel.tab = Panel::Tab(b % Panel::kTabs); break;
 	}
 }
 

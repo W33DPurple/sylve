@@ -6,6 +6,14 @@
 
 **At the start**: empty; Shift + New draws a line and a sound.
 
+## On its page
+
+- The same page as RACINE: the views STEPS, LINE and DUO, the names of the two sounds and the slider A–B between them.
+- **A step**: a click writes the last note you played, another erases it; the wheel = the note; right click = this step only. The buttons at the left (SLIDE, TIE, ACCENT…) choose what a drag changes.
+- **The page CRY** (tab SOURCE) has what makes it scream: Scream, Cry, Speed, Feedback, Metal, Dive, and the eight pads SCREECH, DIVE, SIREN, OCT+, FEEDBK, STUTTER, METAL and CHOKE.
+- **The eight big knobs**: Cutoff, Resonance, Filter Envelope, Filter Decay, Accent Force, Drive, Scream, Glide.
+- **The tabs**: SOURCE (the body, CRY, the sub, the family, FM + X-MOD, the two sounds), FILTER, AMP (the envelope, DRIVE + DIRT), FX, MOD, SEQ (GEN, the arpeggio, the scenes), SETUP.
+
 ## The buttons
 
 **Note**: rows 1-7 = keyboard in the scale (hard = accent). **Hold row 8 = eight hits**: SCREECH, DIVE (−2 octaves over one beat), SIREN, OCT+, FEEDBK, STUTTER, METAL, CHOKE (voice cut, echo and reverb carry on); Shift + pad = it stays; a held hit is released when you change view. Pressure = feedback and cry. Encoders: SCREAM, METAL, FEEDBACK, RATE, DRIVE, TYPE, DIVE, SPACE. Strip = A<>B; Shift + strip = DIVE / RISE (comes back when you let go). In / Out = sound A / B; **Shift + In / Out = copy A↔B** (with a guest attached: the guests).
@@ -22,9 +30,9 @@
 | SOURCE 5/9 NATIVE                    | 1-6 of the source; 7 Layer; 8 Sub Key                                                                       |
 | SOURCE 6/9 FM, 7/9 TABLE, 8/9 MATRIX | As on RACINE (FM From does not offer SPORE)                                                                 |
 | SOURCE 9/9 X-MOD                     | X-Mod (OFF / AM / RING / SYNC), X Amt, X Ratio: as on RACINE                                                |
-| FILTER 1/2, 2/2 FOLD                 | Filter, Cutoff, Reso, Env Amt, `F Decay`, Key Trk, F Attack, F Sustn; the fold (MUTATE pushes it on SPORE)  |
+| FILTER 1/2, 2/2 FOLD                 | Filter, Cutoff, Reso, Env Amt, `F Decay`, Key Trk, F Attack, F Sustn; the fold and its type (MUTATE pushes it on SPORE); 7 Envelope, 8 OwnFilt: a synth opened up, as on RACINE |
 | AMP 1/5, 5/5 DIRT          | Attack, A Decay, Sustain, Release, Vel>Acc, Accent, Drive, DrvType; `Dirt`, `DirtTyp`, Crush, `Space`, echo |
-| AMP 2/5 to 4/5             | FILTER ENV; PITCH+SUB ENV; MOD ENV, as on RACINE                                                            |
+| AMP 2/5 to 4/5             | FILTER ENV (encoder 5: `Vel>Vol`); PITCH+SUB ENV; MOD ENV, as on RACINE                                     |
 | FX 1/5 … 5/5                         | Echo, Glue, SC; INSERT; INSERT 2; DYN; `REVERB` / `ECHO` / duck                                             |
 | MOD (4 pages)                        | LFO and pressure; CV IN; CV OUT; LFO+ (`FAST`)                                                              |
 | SEQ 1/7 … 7/7                | Length…; GEN (row 8 = KEEP SOUND A / B / LINE); ENV; CHAIN; CLIP; STEP; ARP (as on RACINE)                  |
@@ -35,7 +43,9 @@
 
 **Generating.** Hold Shift + New + row 1 = style (► = pages); **row 2 = MUTATE** by kind. Page 1: DARKPSY, HI-TECH, GOA, TEKNO, HARDCORE, INDUS, ACIDSCR, AMBIENT; page 2: FULL-ON, FOREST, TRIBE, HARDTEK, HRDTECHN, PSYCHILL, DOWNTMPO, RIFF; then RACINE's bass styles (including **MENTAL** and **ACIDCORE**), played **in RACINE's register** (a real bass). **Last page of the styles**: five melodic leads, TRANCE, HOUSE LD, FUNK LD, JAZZ, CLASSIC: phrases that sing (chord notes on the beats, the end of the phrase resolved and held) and a clean sound (saw, square, Moog, sine, SCREAM at 0-6 %; raising SCREAM makes it scream). A GEN in a bass style draws one figure out of 8 (TECHNO: 8 beat figures). TARGET (SEQ 2/7 enc. 7): NOTES, SOUND, ALL. A sound GEN aims at −18 LUFS at most. Family and Filter keep the volume. New = MUTATE; Delete + New = return.
 
-**The time signature of the rack**, as on RACINE: a GEN writes one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8), drawn in 4/4 then placed by role; MUTATE stays in the time signature. In 6/8 and 12/8, only the rolling bass styles (ROLLING, ACID, TECHNO, GALLOP, RUMBLE, FULL-ON, DARKPSY, HI-TECH, GOA from the bass pages) roll on the triplet 8th notes between the kicks, `Density` sets how many; the lead styles of the first two pages do not roll, nor do MENTAL and ACIDCORE (which roll on RACINE). An existing line keeps its length; when the time signature changes while playing, it starts again from step 1 on the bar line. **The name of a step's note** includes the approach semitone written by GEN: the screen names the note you hear.
+**`Vel>Vol`, the length of a new line, the rhythms**: as on RACINE. `Vel>Vol` is at **45 %** on a new sound (a ghost note 7.2 dB down, an accent 2.8 dB up), 0 % in a session from before 1.6 and on ACID, DEVIL, TB-303; the force opens the timbre of HERTZ, SYNTHI, ONDES, THEREMIN, FM HOT, TRAUTO, CLUSTER and CMOS too. In an empty pattern, Shift + New writes two bars, four in AMBIENT, PSYCHILL and DOWNTMPO.
+
+**The time signature of the rack**, as on RACINE: a GEN writes in Core's time signature (12 steps a bar in 3/4 and 6/8, 24 in 12/8), drawn in 4/4 then placed by role; MUTATE stays in the time signature. In 6/8 and 12/8, only the rolling bass styles (ROLLING, ACID, TECHNO, GALLOP, RUMBLE, FULL-ON, DARKPSY, HI-TECH, GOA from the bass pages) roll on the triplet 8th notes between the kicks, `Density` sets how many; the lead styles of the first two pages do not roll, nor do MENTAL and ACIDCORE (which roll on RACINE). An existing line keeps its length; when the time signature changes while playing, it starts again from step 1 on the bar line. **The name of a step's note** includes the approach semitone written by GEN: the screen names the note you hear.
 
 **Browse**: 24 leads on 3 pages (PSY, TEKNO / HARD, CHILL), the style follows; starting points DarkCry, TeknoAcd, AmbCry.
 
@@ -43,9 +53,9 @@
 
 ## The BASS badge, FM by genre, LFO FAST
 
-- **BASS badge** in the header: the voice plays in RACINE's register (after a GEN in a bass style).
+- **BASS badge** on the display of the Push: the voice plays in RACINE's register (after a GEN in a bass style).
 - **GEN SOUND draws FM according to the genre** (as on RACINE: RATIO, F.FM, P.ENV, more often in MENTAL).
-- **XPANDER, LFO FAST**: MATRIX, LFO view, encoder 7. **The panel** gives the FAST Rate as the Push does.
+- **XPANDER, LFO FAST**: MATRIX, LFO view, encoder 7.
 - SOURCE has 9 pages (X-MOD at 9/9); FM is page 6/9.
 - **MENTAL**: GEN draws F.FM at half strength (less harsh treble).
 
@@ -87,8 +97,8 @@ You need: Play.
 28. **KEEP SOUND.** SEQ 2/7, row 8 KEEP SOUND A, hold Shift + New + another style. _Expected:_ the line changes, sound A stays.
 29. **MENTAL bass.** ► to page 7 of the basses, MENTAL. _Expected:_ a line in the bass register, not a lead.
 30. **Hit released.** Hold SCREECH, switch to Clip. _Expected:_ the scream stops.
-31. **BASS.** Hold Shift + New, the bass page, MENTAL. _Expected:_ a `BASS` badge in the header.
-32. **FAST on the panel.** LFO+ FAST, look at the panel's editor. _Expected:_ Rate in Hz (`400Hz`) or `1/64`, as on the Push.
+31. **BASS.** Hold Shift + New, the bass page, MENTAL. _Expected:_ a `BASS` badge on the display of the Push.
+32. **FAST.** XPANDER, MATRIX, LFO view, encoder 7. _Expected:_ Rate in Hz (`400Hz`) or `1/64`.
 33. **JAZZ lead.** Last page of the styles, JAZZ. _Expected:_ a phrase that sings, a clean sound, no scream.
 34. **ARP.** SEQ 7/7 Arp on, hold a chord. _Expected:_ the arpeggio at Core's tempo.
 35. **Bend as a lock.** Clip, hold a step + strip up. _Expected:_ BEND page; that step goes up on playback.

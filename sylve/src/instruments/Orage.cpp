@@ -1342,7 +1342,7 @@ struct Orage : Instrument {
 		else
 			s.factoryFavsV1();
 		// (lot 0812F finitions) LOW KEEP: absent (a patch of before) = on everywhere.
-		s.chain.lowKeepOff = static_cast<uint8_t>(json_integer_value(json_object_get(root, "lowKeepOff")) & 7);
+		s.chain.lowKeepOff = static_cast<uint8_t>(json_integer_value(json_object_get(root, "lowKeepOff")) & 63);
 		// (2026-11-05) wave 3: the axes of the XY pad (a patch of before: the factory's).
 		json_t* xyJ = json_object_get(root, "xyAxes");
 		orage::xyAxesParse(json_is_string(xyJ) ? json_string_value(xyJ) : nullptr, s.xyAxis);

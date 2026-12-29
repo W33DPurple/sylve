@@ -71,17 +71,21 @@ attendu message plays the decks
 attendu voyant 90 0B 1
 midi 90 0B 7F
 midi 90 0B 00
-attendre 300
+reel 900
 attendu platines A stopped
 reel 200
 attendu voyant 90 0B 0
+# the fine half first: it says nothing alone
+midi B0 33 00
+reel 700
+attendu platines vol 1.00
 midi B0 13 20
 midi B0 33 00
-attendre 200
+reel 700
 attendu platines vol 0.25
 midi 91 0B 7F
 midi 91 0B 00
-attendre 300
+reel 2500
 attendu platines B stopped
 midi 97 00 7F
 midi 97 00 00

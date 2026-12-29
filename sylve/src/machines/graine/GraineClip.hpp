@@ -4,6 +4,7 @@
 // (kLockSemi) is its note, LEN its ties. The cues, the sample locks and the other locks stay
 // GRAINE's. Pasted, the slot's steps and LENGTH are replaced, its sound and MUTE stay. Pure C++17.
 #include "PushGraine.hpp"
+#include "../../core/PatternClip.hpp"
 #include "../../core/StepClip.hpp"
 
 namespace pushgraine {
@@ -99,6 +100,110 @@ inline bool clipPaste(Surface& s, const core::StepClip& in) {
 	}
 	s.dirty = true;
 	return true;
+}
+
+// --- the whole pattern (the eight tracks), or one track of it, with the mouse (core/PatternClip.hpp) -----
+struct TrackWhole {
+	graine::Track t;
+};
+inline int patternDo(Surface& s, const core::PatternAsk& q, char* said, size_t size) {
+	const bool live = q.scene < 0 || q.scene == s.sceneNow;
+	if (q.scene >= kScenes)
+		return core::PD_NO;
+	const bool one = q.track >= 0;
+	const int track = clampi(q.track, 0, kSlots - 1), shown = live ? s.sceneNow : q.scene;
+	char what[32], tag[8] = "";
+	if (shown >= 0)
+		std::snprintf(tag, sizeof(tag), " %s", session::sceneTag(shown));
+	if (one)
+		std::snprintf(what, sizeof(what), "TRACK %d%s", track + 1, tag);
+	else
+		std::snprintf(what, sizeof(what), "PATTERN%s", tag);
+	graine::Scene* sc = live ? nullptr : &s.scene[q.scene];
+	if (sc && !sc->used && q.op != core::PT_PASTE) {
+		std::snprintf(said, size, "SCENE %s: empty", session::sceneTag(q.scene));
+		return core::PD_NO;
+	}
+	graine::Seq& seq = sc ? sc->seq : s.seq;
+	auto mine = [&](int t) { return !one || t == track; };
+	auto put = [&](graine::Track& to, const graine::Track& from) {
+		const bool mute = to.mute;  // the track's own
+		to = from;
+		to.mute = mute;
+	};
+	auto& board = core::patternBoard<graine::Seq>();
+	auto& boardOne = core::patternBoard<TrackWhole>();
+	switch (q.op) {
+		case core::PT_COPY: {
+			int longest = 1;
+			for (const graine::Track& t : seq.track)
+				longest = t.length > longest ? t.length : longest;
+			const bool done = one ? boardOne.put(seq.track[track].length, [&](TrackWhole& w) { w.t = seq.track[track]; })
+			                      : board.put(longest, [&](graine::Seq& w) { w = seq; });
+			std::snprintf(said, size, done ? "%s copied" : "%s: busy, again", what);
+			return !done ? core::PD_NO : live && (!one || track == s.sel) ? core::PD_EDITED : core::PD_YES;
+		}
+		case core::PT_PASTE: {
+			if ((one ? boardOne.steps() : board.steps()) <= 0) {
+				std::snprintf(said, size, "PASTE: nothing copied yet");
+				return core::PD_NO;
+			}
+			s.keepText(one ? "track pasted" : "pattern pasted");
+			if (sc && !sc->used) {  // an empty scene: the sounds that play, with these notes
+				sc->used = true;
+				s.keepInto(*sc);
+				if (!sc->name[0])
+					std::snprintf(sc->name, sizeof(sc->name), "GRAIN%s", session::sceneTag(q.scene));
+				if (one)
+					for (graine::Track& t : sc->seq.track)
+						for (graine::Step& x : t.step)
+							x = graine::Step();
+			}
+			const bool done = one ? boardOne.take([&](const TrackWhole& w) { put(seq.track[track], w.t); })
+			                      : board.take([&](const graine::Seq& w) {
+				for (int t = 0; t < kSlots; t++)
+					put(seq.track[t], w.track[t]);
+			});
+			if (!done) {
+				std::snprintf(said, size, "PASTE: busy, again");
+				return core::PD_NO;
+			}
+			std::snprintf(said, size, "%s pasted", what);
+			break;
+		}
+		case core::PT_DOUBLE: {
+			bool any = false;
+			for (int t = 0; t < kSlots; t++)
+				any = any || (mine(t) && 2 * seq.track[t].length <= kStepsMax);
+			if (!any) {
+				std::snprintf(said, size, "DOUBLE: %d steps is the most", kStepsMax);
+				return core::PD_NO;
+			}
+			s.keepText(one ? "track doubled" : "pattern doubled");
+			for (int t = 0; t < kSlots; t++) {
+				graine::Track& tr = seq.track[t];
+				const int n = tr.length;
+				if (!mine(t) || 2 * n > kStepsMax)
+					continue;
+				for (int i = 0; i < n; i++)
+					tr.step[n + i] = tr.step[i];
+				tr.length = static_cast<uint8_t>(2 * n);
+			}
+			std::snprintf(said, size, "%s doubled", what);
+			break;
+		}
+		case core::PT_CLEAR:
+			s.keepText(one ? "track cleared" : "pattern cleared");
+			for (int t = 0; t < kSlots; t++)
+				if (mine(t))
+					for (graine::Step& x : seq.track[t].step)
+						x = graine::Step();
+			std::snprintf(said, size, "%s cleared", what);
+			break;
+		default: return core::PD_NO;
+	}
+	s.dirty = true;
+	return live ? core::PD_EDITED : core::PD_YES;
 }
 
 }  // namespace pushgraine

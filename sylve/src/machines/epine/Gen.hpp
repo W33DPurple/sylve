@@ -663,6 +663,14 @@ inline void genPadFilter(Sound& s, int st, int row, uint32_t seed) {
 	core::genfilter::Dice d(seed ^ 0x50414446u);
 	if (d.chance(0.33f) && s.k[K_TONE] >= 0.45f)
 		padFilterTake(s, st, row, d);
+	// (29/12) A model that moves with the hit, half of the time (dice of its own).
+	core::genfilter::Dice e(seed ^ 0x53484150u);
+	if (s.model && e.chance(0.5f)) {
+		float* v = s.shape.v;
+		v[core::shape::SH_FAMT] = e.chance(0.7f) ? e.range(0.15f, 0.5f) : -e.range(0.1f, 0.3f);
+		v[core::shape::SH_FATK] = e.chance(0.3f) ? e.range(0.05f, 0.35f) : 0.f;
+		v[core::shape::SH_FDEC] = e.range(0.15f, 0.6f);
+	}
 }
 
 /// (lot 2512, machines) The BURST a GEN draws, dice of its own: lasers that fall in steps,
@@ -987,6 +995,47 @@ inline void genSeq(Seq& q, int st, uint32_t seed, int meter = 0) {
 	if (bars > 1)
 		phraseSeq(q, grid, n, bars, seed, meter);
 }
+/// (lot 30) The law of a new machine (Surface::drawLaw 1): genSeq(), drawn again while its first bar holds
+/// one hit alone (three draws of ten in PSYCHILL and DOWNTMPO, four in CLASSIC: a sound a bar, no line).
+/// `seed` alone decides, as before.
+inline void genSeqFull(Seq& q, int st, uint32_t seed, int meter = 0) {
+	const uint8_t len = q.len;
+	for (int t = 0; t < 8; t++) {
+		q.len = len;
+		genSeq(q, st, seed, meter);
+		int hits = 0;
+		for (int row = 0; row < kRows; row++)
+			for (int s = 0; s < barmap::steps(meter); s++)
+				hits += q.cell[row][s] != 0;
+		if (hits > 1)
+			return;
+		seed = hash32(seed + 0x1B17u);
+	}
+}
+/// (lot 30) What GEN, DICE or MUTATE just drew must be heard (drawLaw 1; one pad of 250 was not, under -40 LUFS,
+/// and a sequence on that pad was a silent GEN): a band-pass left above every partial of the sound, a low-pass
+/// under all of a cymbal's, take their MODEL off; a GLITCH whose first fragment is a gap as long as its LENGTH
+/// takes the next dice. `was`: the pad before, left alone when nothing of this changed.
+inline void padHeard(Sound& s, const Sound* was = nullptr) {
+	namespace gf = core::genfilter;
+	if (!s.on || s.lock || padKept(s))
+		return;
+	if (was && was->fam == s.fam && was->model == s.model && was->seed == s.seed && was->k[K_TONE] == s.k[K_TONE] && was->k[K_LENGTH] == s.k[K_LENGTH])
+		return;
+	const bool band = s.model == core::OF_BANDPASS || s.model == core::OF_BP12;
+	const bool bright = s.fam == F_CYMBAL || s.fam == F_CLAPS || s.fam == F_CLAVE || s.fam == F_BRUSH || s.fam == F_NOISEFX || s.fam == F_VINYL;
+	if (s.model && ((band && s.k[K_TONE] > 0.62f) || (gf::highModel(s.model) && s.k[K_TONE] > 0.66f)
+	                || (bright && !gf::thinModel(s.model) && !gf::combModel(s.model) && s.k[K_TONE] < 0.66f)))
+		s.model = 0;
+	if (s.fam == F_GLITCH && s.k[K_LENGTH] < 0.6f)
+		for (int t = 0; t < 8; t++) {
+			Rng first(hash32(s.seed + 0x68E31DA4u));  // the voice's own dice (Sounds.hpp, strike)
+			first.uni();
+			if (first.uni() < 0.85f)
+				break;
+			s.seed = hash32(s.seed + 0x9E3779B9u) | 1u;
+		}
+}
 /// (lot 1212 styles) LIBERTE on the sequence GEN wrote (core/Liberty.hpp):
 /// in each row that plays, the hits broken (dropped, added: the row's pad
 /// before it; moved), a hit on another pad of its row now and then, the
@@ -1072,6 +1121,8 @@ inline void mutatePadFilter(Sound& s, int pad, int st, float amount, uint32_t se
 	core::genfilter::Dice d(seed ^ (0x50414D00u + static_cast<uint32_t>(pad)));
 	if (s.on && !s.lock && !padKept(s) && core::genfilter::mutates(d, s.model != 0, amount) && s.k[K_TONE] >= 0.45f)
 		padFilterTake(s, st, rowOf(pad), d);
+	if (s.on && !s.lock && !padKept(s))  // (29/12) what is on moves
+		core::shape::mutate(s.shape, amount, [&] { return d.range(0.f, 1.f); });
 }
 /// (lot 2512, machines) MUTATE's BURST: one that plays changes a little, a few come or go.
 inline void mutatePadBurst(Sound& s, int pad, int st, float amount, uint32_t seed) {

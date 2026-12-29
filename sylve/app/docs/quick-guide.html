@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- The source of Sylve-quick-guide.pdf: app/docs/quick-guide.sh prints it. The picture: quick-guide.jpg, 1920 x 1080. -->
+<html lang="en"><head><meta charset="utf-8"><title>Sylve, quick guide</title>
+<style>
+@font-face { font-family: B; font-weight: 500; src: url("../../res/fonts/BarlowSemiCondensed-Medium.ttf"); }
+@font-face { font-family: B; font-weight: 700; src: url("../../res/fonts/BarlowSemiCondensed-SemiBold.ttf"); }
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 500 9.7pt/1.38 B; color: #1f1c14; }
+section { width: 210mm; height: 296.5mm; padding: 14mm; position: relative; page-break-after: always; overflow: hidden; }
+section:last-child { page-break-after: auto; }
+footer { position: absolute; left: 14mm; right: 14mm; bottom: 8mm; display: flex; justify-content: space-between; font-size: 9pt; color: #8a836f; }
+h1 { font-size: 26pt; line-height: 1.1; margin: 0 0 2mm; }
+h2 { font-size: 15.5pt; margin: 5.5mm 0 2mm; }
+.sub { font-size: 12.5pt; color: #6a6350; margin: 0 0 3.5mm; }
+.shot { position: relative; border-radius: 2.4mm; overflow: hidden; line-height: 0; }
+.shot img { width: 100%; }
+.n { position: absolute; transform: translate(-50%, -50%); }
+.n, .k { width: 6.6mm; height: 6.6mm; border-radius: 50%; background: #ff7a1a; color: #1f1c14; font: 700 10.5pt/6.6mm B; text-align: center; display: inline-block; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
+.item { display: grid; grid-template-columns: 9mm 1fr; margin-top: 2mm; }
+ol, ul { margin: 0; padding-left: 5.5mm; } li { margin-bottom: 1.1mm; }
+p { margin: 0 0 1.8mm; }
+.t { display: grid; } .t > div { display: grid; border-bottom: .3mm solid #e4dcc8; padding: .95mm 0; }
+.m > div { grid-template-columns: 26mm 1fr 62mm; column-gap: 4mm; } .m i { font-style: normal; color: #5d5745; }
+.f > div { grid-template-columns: 54mm 1fr; } .s > div { grid-template-columns: 30mm 1fr; }
+h3 { font-size: 11.5pt; margin: 2.7mm 0 .2mm; } h3 span { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 1mm; margin-right: 2mm; vertical-align: -.2mm; }
+</style></head><body>
+
+<section>
+<h1>Sylve in five minutes</h1>
+<p class="sub">A free DAW made of 22 machines that play together, in time with each other and in the same scale. A mouse is enough. You do not need to know them all: four of them make a track.</p>
+<div class="shot"><img src="quick-guide.jpg" alt="">
+<span class="n" style="left:19.5%;top:5.6%">1</span><span class="n" style="left:11%;top:40%">2</span><span class="n" style="left:97.4%;top:26%">3</span><span class="n" style="left:97.4%;top:52%">4</span><span class="n" style="left:97.4%;top:66%">5</span><span class="n" style="left:62%;top:75.2%">6</span><span class="n" style="left:64.8%;top:5.6%">7</span><span class="n" style="left:11%;top:97.4%">8</span></div>
+<div class="two">
+<div class="item"><span class="k">1</span><div><b>Top left.</b> PLAY (or Space) and the tempo. In the middle, the key and the session menu: new, open, save, export.</div></div>
+<div class="item"><span class="k">2</span><div><b>The machines.</b> Click = show it. M = mute, S = solo. <b>+ Add a machine</b> is at the bottom.</div></div>
+<div class="item"><span class="k">3</span><div><b>The steps.</b> Click = a note, again = none. Wheel = its pitch, or how hard it hits on FORÊT. Above: the scenes 1 to 8, GEN, MUTATE, UNDO.</div></div>
+<div class="item"><span class="k">4</span><div><b>The eight big knobs.</b> The ones worth playing. The little arrow puts another setting in their place.</div></div>
+<div class="item"><span class="k">5</span><div><b>All the rest of the sound.</b> The tabs go the way the sound goes: SOURCE, FILTER, AMP, FX, MOD, SEQ, SETUP.</div></div>
+<div class="item"><span class="k">6</span><div><b>The bottom.</b> MIXER, NOTES (the piano roll), SOUNDS, KEYBOARD, RECORDING, SETTINGS. HIDE folds it.</div></div>
+<div class="item"><span class="k">7</span><div><b>The big pages.</b> ARRANGEMENT = the song. LINKS and SÈVE = what moves what. FIND = a sound, in every machine.</div></div>
+<div class="item"><span class="k">8</span><div><b>The last line.</b> What is under the mouse, and what Sylve has just done, or why it did not.</div></div>
+</div>
+<div class="two"><div>
+<h2>Your first five minutes</h2>
+<ol><li>On the first screen, click <b>Play something now</b>. Drums, bass, chords and a lead start.</li>
+<li>Click <b>RACINE</b> on the left, then <b>GEN</b>: another bass line. Again, until you like one.</li>
+<li>Drag its first big knob, <b>Cutoff</b>, down, then slowly up.</li>
+<li>Click the <b>M</b> of the bass. Wait eight bars. Bring it back.</li>
+<li>Click <b>FORÊT</b>, then <b>KITS</b> at the top right: other drums.</li></ol></div><div>
+<h2>Opening it the first time</h2>
+<p><b>Windows:</b> unzip the whole folder, open Sylve.exe. On the blue warning: More info, then Run anyway.</p>
+<p><b>Mac:</b> put Sylve in Applications and open it. macOS stops it: click <b>Done</b>, not Move to Trash. Then System Settings &gt; Privacy &amp; Security, scroll down, <b>Open Anyway</b>. It is asked once. Where this guide says Ctrl, press Command.</p></div></div>
+<footer><span>Sylve 1.6, quick guide</span><span>1 / 3</span></footer></section>
+
+<section>
+<h1>Which machine does what</h1>
+<p class="sub">Start with FORÊT, RACINE, CANOPÉE and CHANT: they are already in a new session. The others come with <b>+ Add a machine</b>. On the right, the first thing to try.</p>
+<h3><span style="background:#e79a3c"></span>Rhythm</h3><div class="t m">
+<div><b>FORÊT</b><span>Drum machine: 8 tracks, more than 450 sounds, 100 kits.</span><i>KITS, pick one, then GEN</i></div>
+<div><b>ROSÉE</b><span>Percussion that decides by itself when to strike.</span><i>Add it, press Space, then GEN</i></div>
+<div><b>LIANE</b><span>Polyrhythms (3, 4, 5, 7) that play the other machines.</span><i>GEN, then send a lane to a drum</i></div>
+<div><b>ÉPINE</b><span>64 pads of short sounds: zaps, falls, impacts, bubbles.</span><i>The arrow of GEN, PSYCHILL, then the pads</i></div></div>
+<h3><span style="background:#d9623b"></span>Bass and lead</h3><div class="t m">
+<div><b>RACINE</b><span>Bass: two sounds in one, a clean sub and a body on top. Acid is here too.</span><i>GEN, then Cutoff</i></div>
+<div><b>SPORE</b><span>Its wild twin: a lead that screams.</span><i>GEN, then SOURCE &gt; CRY</i></div></div>
+<h3><span style="background:#4fc79a"></span>Chords, melody, voice</h3><div class="t m">
+<div><b>CANOPÉE</b><span>Chords: 83 instruments, two at a time.</span><i>GEN, then other SOUNDS</i></div>
+<div><b>CHANT</b><span>Writes melodies. No sound of its own: it plays the machines you choose, CANOPÉE at first.</span><i>GEN on CANOPÉE, then GEN here</i></div>
+<div><b>SOURCE</b><span>Vocoder, talking toy, choir.</span><i>GEN, then change the Phrase</i></div>
+<div><b>POLLEN</b><span>Eats another machine and plays it back as grains.</span><i>From = FORÊT, then a few chords</i></div></div>
+<h3><span style="background:#8d9bd8"></span>Atmosphere</h3><div class="t m">
+<div><b>BRUME</b><span>Drones in eight layers.</span><i>GEN, then move Energy slowly</i></div>
+<div><b>FRICHE</b><span>Industrial rumble, locked to the tempo.</span><i>A techno kit in FORÊT, then GEN</i></div></div>
+<h3><span style="background:#b58af0"></span>Make or catch a sound</h3><div class="t m">
+<div><b>ATELIER</b><span>Wavetable sound design, in the family of Serum.</span><i>GEN until you keep one, then SEND</i></div>
+<div><b>LISIÈRE</b><span>Four tracks for the sounds of ATELIER.</span><i>In ATELIER, SEND to LISIÈRE</i></div>
+<div><b>GRAINE</b><span>Sampler: finds the tempo, the hits, the key.</span><i>Drop one of your files on it</i></div>
+<div><b>RÉCOLTE</b><span>Looper: catches what has already been played.</span><i>RETRO, then STUTTER</i></div></div>
+<h3><span style="background:#e0668c"></span>The whole mix</h3><div class="t m">
+<div><b>ORAGE</b><span>48 effects and transitions on everything.</span><i>Drag the big knob Tension up</i></div>
+<div><b>ÉCORCE</b><span>Mastering: equaliser, compressor, limiter.</span><i>A / B: before and after, same volume</i></div></div>
+<h3><span style="background:#58a6dc"></span>Around the music</h3><div class="t m">
+<div><b>SÈVE</b><span>Sixteen movements (LFOs, chance, curves) that turn any knob.</span><i>Press S, + LINK A SETTING</i></div>
+<div><b>SENTIER</b><span>Chains the scenes. With a mouse, ARRANGEMENT is easier.</span><i>Skip it the first time</i></div>
+<div><b>LUCIOLE</b><span>A picture that follows the music.</span><i>Press Space, watch the kick move it</i></div>
+<div><b>CONFLUENCE</b><span>DJ table: four decks, in time with your session.</span><i>A track on A, one on B, SYNC</i></div></div>
+<footer><span>Sylve 1.6, quick guide</span><span>2 / 3</span></footer></section>
+
+<section>
+<h1>Where to find what</h1>
+<div class="t f">
+<div><b>Hear music right now</b><span>First screen &gt; <b>Play something now</b></span></div>
+<div><b>Start from nothing</b><span>First screen &gt; <b>Start empty</b>, then KITS and GEN on FORÊT, then GEN on RACINE and CANOPÉE</span></div>
+<div><b>Another idea</b><span><b>GEN</b>: writes something new. <b>MUTATE</b>: a variation. <b>UNDO</b>: back</span></div>
+<div><b>Pick a sound from a list</b><span><b>SOUNDS</b>, at the top right of the page. FORÊT: the two lists beside the name of the track</span></div>
+<div><b>Write a note</b><span>Play it on the keys under the steps, then click a step: it writes the last one you played</span></div>
+<div><b>See the notes in large</b><span><b>NOTES</b>, at the bottom. Click = a note, drag its right end = longer</span></div>
+<div><b>A longer pattern</b><span><b>LENGTH</b>, above the steps: minus, the number, plus. Up to 128 steps</span></div>
+<div><b>Change one step only</b><span>Right click on the step, then turn any knob</span></div>
+<div><b>Keep a version, make another</b><span><b>SCENE</b> &gt; Copy A1. Click 2, then <b>SCENE</b> &gt; Paste A1 on A2</span></div>
+<div><b>Volume, pan, mute, sends</b><span><b>MIXER</b>, at the bottom</span></div>
+<div><b>Change the key or the scale</b><span>The key, in the top bar: every machine follows it</span></div>
+<div><b>Play notes yourself</b><span><b>KEYBOARD</b>, at the bottom, or any MIDI keyboard</span></div>
+<div><b>Make one thing move another</b><span><b>LINKS</b>, on the page of a machine: choose a source, drag a knob. Key L: every link at once</span></div>
+<div><b>Build a song</b><span><b>ARRANGEMENT</b> (key A). Drop your WAV files there too</span></div>
+<div><b>Record, or save it afterwards</b><span><b>R</b> records. <b>K</b> keeps the last eight bars even if you were not recording</span></div>
+<div><b>Get a WAV</b><span><b>Export</b>, in ARRANGEMENT or in the session menu</span></div>
+<div><b>Know what a machine is for</b><span><b>H</b>: ask in your own words, with examples you can click</span></div></div>
+<div class="two"><div><h2>If you come from another DAW</h2><div class="t s">
+<div><b>Track</b><span>A machine, on the left</span></div><div><b>Clip, pattern</b><span>A scene, 1 to 8</span></div><div><b>Piano roll</b><span>NOTES</span></div><div><b>Browser</b><span>FIND, SOUNDS</span></div><div><b>Modulation</b><span>LINKS and SÈVE</span></div><div><b>Automation</b><span>The curves in ARRANGEMENT</span></div><div><b>Master chain</b><span>ÉCORCE</span></div><div><b>Plug-ins</b><span>None: everything is inside</span></div></div></div>
+<div><h2>Keys</h2><div class="t s">
+<div><b>Space</b><span>play, stop</span></div><div><b>Tab</b><span>next machine</span></div><div><b>H</b><span>help of this machine</span></div><div><b>R</b><span>record</span></div><div><b>K</b><span>keep the last 8 bars</span></div><div><b>A · L · S</b><span>song, links, SÈVE</span></div><div><b>F4</b><span>all the machines at once</span></div><div><b>Ctrl + Z, Ctrl + S</b><span>undo, save</span></div></div></div></div>
+<h2>No sound?</h2>
+<ul><li>SETTINGS, first line: choose your sound card.</li>
+<li>Press Space. A scene you clicked waits for the next bar, and the clock has to run.</li>
+<li>A new session is empty: a machine needs a sound <b>and</b> notes. GEN gives both; on FORÊT, choose a kit first.</li>
+<li>Look for a red M (mute), or an S lit on another machine (solo).</li>
+<li>CHANT is silent when the machine it plays has no sound.</li></ul>
+<footer><span>Sylve 1.6, quick guide</span><span>3 / 3</span></footer></section>
+</body></html>

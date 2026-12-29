@@ -5,6 +5,9 @@
 // (pid(source, knob), their ids start at 0). UI thread only.
 #include "PushSeve.hpp"
 
+#include <string>
+#include <vector>
+
 namespace pushseve {
 
 /// What the sources hold beside their Rack params, but the curves.
@@ -16,7 +19,8 @@ struct Beside {
 	float xFrom[kSources], xRate[kSources], xDepth[kSources];
 	uint8_t sel, frozen, canUndo, canRedo;
 	int8_t copied;
-	uint8_t spare[3];
+	uint8_t style, genAll, autoStore;  // what GEN makes, on all of them or the one chosen; the scenes kept as they are left
+	float amount;                      // how much MUTATE moves
 };
 /// One writer (audio), one struct, a sequence count: nobody waits.
 template <typename T>
@@ -69,5 +73,32 @@ struct AppPage {
 	virtual void learn(int source) = 0;  // -1 = off
 	virtual int learning() const = 0;
 };
+
+/// The links from its sources to the machines, as the window knows them (app/ui/Liens.cpp, set by app/ui/Seve.cpp), for
+/// its page (facades/SeveSheet.hpp).
+struct LinksDoor {
+	struct Link {
+		int source;
+		std::string machine, name;
+		uint32_t color;
+		float amount;
+		bool off;
+		int64_t id;  // the machine, the number of its setting
+		int target;
+	};
+	std::vector<Link> (*links)() = nullptr;
+	/// The n-th of those said last; an amount of 0 takes it away; `going`: the same gesture goes on.
+	void (*set)(int n, float amount, bool off, bool going) = nullptr;
+	void (*arm)(int source, int64_t machine) = nullptr;  // that machine (-1: the one chosen) opens with its window LINKS on this source
+	/// The machines it can move: [["id", name, "#colour"], ...]. The settings of one of them, or those of all with a word in their
+	/// name, sixty at most: [["id", number, name, element, page], ...].
+	std::string (*machines)() = nullptr;
+	std::string (*goals)(const char* machine, const char* word) = nullptr;
+	void (*make)(int source, int64_t machine, int target, float amount) = nullptr;  // 0: no more
+};
+inline LinksDoor& linksDoor() {
+	static LinksDoor door;
+	return door;
+}
 
 }  // namespace pushseve

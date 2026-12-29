@@ -5,10 +5,13 @@
 #include "Shell.hpp"
 #include "Kit.hpp"
 #include "../host/Host.hpp"
+#include "../../src/core/AppSheet.hpp"
+#include "../../src/core/AppSpot.hpp"
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/SharedFx.hpp"
 #include "../../src/core/CoreBuses.hpp"
 #include "../../src/facades/Editor.hpp"
+#include <cstring>
 #include <map>
 
 using namespace rack;
@@ -18,6 +21,14 @@ using host::Item;
 namespace shell {
 static host::Host& H() { return host::get(); }
 static engine::Module* coreM() { return H().core ? H().core->m : nullptr; }
+/// What the ducks of the rack listen to (SC BUS, KEY; the MIXER, KEY).
+static std::string dipsOn() {
+	const int key = int(std::lround(appcore::stripPlace(coreM(), 0, clairiere::ST_KEY) * (clairiere::kKeyPositions - 1)));
+	if (key == 9) return "Dips on the clock";
+	for (const Item& i : H().items)
+		if (key && i.ch.index >= 0 && clairiere::keyPosition(i.ch.index) == key) return "Dips on " + i.name;
+	return key ? string::f("Dips on channel %d", key < 9 ? key : key - 1) : "Dips on the kick";
+}
 
 // -------------------------------------------------------------- what there is
 
@@ -63,7 +74,7 @@ static void look() {
 		d.t = d.inst ? d.inst->modTableOf() : nullptr;
 		if (!d.mod || !d.t || i.core) continue;
 		d.id = i.id, d.name = i.name, d.color = i.color;
-		d.place = core::rackMachineSlot(d.inst->pushName());
+		d.place = core::rackMachineSlot(d.inst->rackName());
 		devs.push_back(d);
 	}
 }
@@ -293,12 +304,69 @@ struct Link {
 	std::string from, to, at;  // OWN, MACRO: said by the machine
 };
 
+/// The settings of a source of `d`: a cell of its MOD pages (core::modPageCell), its name, its words.
+struct SrcSet {
+	int page, amp, enc;
+	const char* name;
+	std::function<std::string(int)> say;
+};
+static std::vector<SrcSet> setsOf(const Src& k) {
+	using namespace core;
+	std::vector<SrcSet> v;
+	const int s = k.s;
+	const auto add = [&](int page, int amp, int enc, const char* name, std::function<std::string(int)> say) { v.push_back({page, amp, enc, name, std::move(say)}); };
+	const auto yes = [](int v) { return std::string(v ? "yes" : "no"); };
+	if (s == MSRC_LFO2 || s == MSRC_LFO3) {
+		const int p = s == MSRC_LFO2 ? MP_LFO2 : MP_LFO3;
+		add(p, 0, 0, "Rate", [](int v) { return std::string(ModLfo::kRateNames[math::clamp(v, 0, ModLfo::kRates - 1)]); });
+		static const char* const sh[] = {"Sine", "Triangle", "Ramp", "Square", "Random", "Smooth random"};
+		add(p, 0, 1, "Shape", [](int v) { return std::string(sh[math::clamp(v, 0, 5)]); });
+		add(p, 0, 2, "Synced", yes);
+		add(p, 0, 3, "On the note", yes);
+		add(p, 0, 4, "Rise", [](int v) { return std::string(ModLfo::kFadeNames[math::clamp(v, 0, ModLfo::kFades - 1)]); });
+	}
+	else if (s == MSRC_ENV) {
+		add(MP_ENV, 0, 0, "Attack", [](int v) { return std::string(ModSources::kTimeNames[0][math::clamp(v, 0, 11)]); });
+		add(MP_ENV, 0, 1, "Decay", [](int v) { return std::string(ModSources::kTimeNames[1][math::clamp(v, 0, 11)]); });
+	}
+	else if (s == MSRC_NENV) {
+		add(MP_NOTE, 0, 0, "Attack", [](int v) { return std::string(ModSources::kTimeNames[0][math::clamp(v, 0, 11)]); });
+		add(MP_NOTE, 0, 1, "Decay", [](int v) { return std::string(ModSources::kTimeNames[1][math::clamp(v, 0, 11)]); });
+		add(MP_NOTE, 0, 2, "Sustain", [](int v) { return string::f("%d %%", v); });
+		add(MP_NOTE, 0, 3, "Release", [](int v) { return std::string(ModSources::kTimeNames[1][math::clamp(v, 0, 11)]); });
+	}
+	else if (s == MSRC_NLFO) {
+		static const char* const sh[] = {"Sine", "Triangle", "Ramp", "Square", "Random", "Smooth random"};
+		static const char* const ph[] = {"0°", "90°", "180°", "270°", "Random"};
+		add(MP_NOTE, 0, 4, "Rate", [](int v) { return std::string(ModLfo::kRateNames[math::clamp(v, 0, ModLfo::kRates - 1)]); });
+		add(MP_NOTE, 0, 5, "Shape", [](int v) { return std::string(sh[math::clamp(v, 0, 5)]); });
+		add(MP_NOTE, 0, 6, "Rise", [](int v) { return std::string(NoteMod::kFadeNames[math::clamp(v, 0, NoteMod::kFades - 1)]); });
+		add(MP_NOTE, 0, 7, "Start", [](int v) { return std::string(ph[math::clamp(v, 0, 4)]); });
+	}
+	else if (s == MSRC_PENV) {
+		add(MP_PITCH, 0, 0, "Amount", [](int v) { return string::f("%+d semitones", v); });
+		add(MP_PITCH, 0, 1, "Decay", [](int v) { return std::string(ModSources::kPenvDecayNames[math::clamp(v, 0, 11)]); });
+	}
+	else if (s >= MSRC_MAC1 && s < MSRC_PENV)
+		add(MP_MACRO, 0, s - MSRC_MAC1, "Value", [](int v) { return string::f("%d %%", v); });
+	else if (s >= MSRC_AMP1 && s < MSRC_MAC1) {
+		const int n = s - MSRC_AMP1;
+		add(MP_AMP, n, 2, "Attack", [](int v) { return std::string(AmpFollow::kAttackNames[math::clamp(v, 0, AmpFollow::kAttacks - 1)]); });
+		add(MP_AMP, n, 3, "Release", [](int v) { return std::string(AmpFollow::kReleaseNames[math::clamp(v, 0, AmpFollow::kReleases - 1)]); });
+		add(MP_AMP, n, 4, "Gain", [](int v) { return string::f("%+d dB", v); });
+		static const char* const bands[] = {"All", "Lows", "Mids", "Highs"};
+		add(MP_AMP, n, 6, "Band", [](int v) { return std::string(bands[math::clamp(v, 0, 3)]); });
+	}
+	return v;
+}
+
 // -------------------------------------------------------------------- the page
 
 struct Links : widget::OpaqueWidget, appcore::Spots {
 	struct Zone {
 		Rect r;
 		std::string word;  // what is written there
+		std::string tip;   // what it does, said while the mouse rests on it
 		Fn click, menu;
 		std::function<void(float, bool)> drag;  // pixels to the right, the same drag goes on
 		Fn twice;
@@ -355,7 +423,17 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		return z.word = side + s, z;
 	}
 	/// Labels one after the other, on as many rows as it takes. The height.
-	struct Chip { std::string s; bool lit; NVGcolor tint; Fn f; };
+	struct Chip { std::string s; bool lit; NVGcolor tint; Fn f; std::string tip; };
+	/// The height chips() takes in `w`.
+	float chipsTall(float w, const std::vector<Chip>& v, float h = 24.f, float size = 13.f) {
+		float cx = 0.f, tall = h;
+		for (const Chip& c : v) {
+			const float cw = std::min(w, textW(vg, c.s, size, true) + 18.f);
+			if (cx > 0.f && cx + cw > w) cx = 0.f, tall += h + 4.f;
+			cx += cw + 4.f;
+		}
+		return v.empty() ? 0.f : tall;
+	}
 	float chips(float x, float y, float w, const std::vector<Chip>& v, float h = 24.f, float size = 13.f) {
 		float cx = x, cy = y;
 		for (const Chip& c : v) {
@@ -364,7 +442,8 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			const Rect r(Vec(cx, cy), Vec(cw, h));
 			kit::box(vg, r, c.lit ? c.tint : hex(over(r) ? kHover : kRaised), 5.f);
 			text(vg, r.getCenter().x, r.getCenter().y + 0.5f, c.s, size, c.lit ? hex(kGround) : c.tint, NVG_ALIGN_CENTER, c.lit, cw - 6.f);
-			zone(r, c.f).word = side + c.s;
+			Zone& z = zone(r, c.f);
+			z.word = side + c.s, z.tip = c.tip;
 			cx += cw + 4.f;
 		}
 		return v.empty() ? 0.f : cy + h - y;
@@ -421,10 +500,29 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 
 	// --- the mouse
 	void onHover(const HoverEvent& e) override { mouse = e.pos, OpaqueWidget::onHover(e); }
-	void onLeave(const LeaveEvent&) override { mouse = Vec(-1, -1); }
+	void onLeave(const LeaveEvent&) override { mouse = Vec(-1, -1), hush(); }
+	// what a chip does, said while the mouse rests on it
+	ui::Tooltip* said = nullptr;
+	std::string over_;
+	double overAt = 0.0;
+	~Links() override { hush(); }
+	void hush() {
+		if (!said) return;
+		if (said->parent) said->parent->removeChild(said);
+		delete said;
+		said = nullptr;
+	}
+	void tell() {
+		std::string t;
+		if (!holding) for (const Zone& z : zones) if (!z.tip.empty() && z.r.contains(mouse)) t = z.tip;
+		const double now = system::getTime();
+		if (t != over_) over_ = t, overAt = now, hush();
+		if (!t.empty() && !said && now > overAt + 0.35) APP->scene->addChild(said = new ui::Tooltip), said->text = t;
+	}
 	void onButton(const ButtonEvent& e) override {
 		OpaqueWidget::onButton(e);
 		if (!kit::mine(this, e) || e.action != GLFW_PRESS) return;
+		hush(), overAt = 1e18;  // pressed: it has been understood
 		APP->event->setSelectedWidget(nullptr);
 		for (int k = int(zones.size()) - 1; k >= 0; k--) {
 			if (!zones[k].r.contains(e.pos)) continue;
@@ -629,41 +727,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			}
 			y += 24.f;
 		};
-		auto yes = [](int v) { return std::string(v ? "yes" : "no"); };
-		if (s == MSRC_LFO2 || s == MSRC_LFO3) {
-			const int p = s == MSRC_LFO2 ? MP_LFO2 : MP_LFO3;
-			cell(p, 0, 0, "Rate", [](int v) { return std::string(ModLfo::kRateNames[math::clamp(v, 0, ModLfo::kRates - 1)]); });
-			static const char* const sh[] = {"Sine", "Triangle", "Ramp", "Square", "Random", "Smooth random"};
-			cell(p, 0, 1, "Shape", [](int v) { return std::string(sh[math::clamp(v, 0, 5)]); });
-			cell(p, 0, 2, "Synced", yes);
-			cell(p, 0, 3, "On the note", yes);
-			cell(p, 0, 4, "Rise", [](int v) { return std::string(ModLfo::kFadeNames[math::clamp(v, 0, ModLfo::kFades - 1)]); });
-		}
-		else if (s == MSRC_ENV) {
-			cell(MP_ENV, 0, 0, "Attack", [](int v) { return std::string(ModSources::kTimeNames[0][math::clamp(v, 0, 11)]); });
-			cell(MP_ENV, 0, 1, "Decay", [](int v) { return std::string(ModSources::kTimeNames[1][math::clamp(v, 0, 11)]); });
-		}
-		else if (s == MSRC_NENV) {
-			cell(MP_NOTE, 0, 0, "Attack", [](int v) { return std::string(ModSources::kTimeNames[0][math::clamp(v, 0, 11)]); });
-			cell(MP_NOTE, 0, 1, "Decay", [](int v) { return std::string(ModSources::kTimeNames[1][math::clamp(v, 0, 11)]); });
-			cell(MP_NOTE, 0, 2, "Sustain", [](int v) { return string::f("%d %%", v); });
-			cell(MP_NOTE, 0, 3, "Release", [](int v) { return std::string(ModSources::kTimeNames[1][math::clamp(v, 0, 11)]); });
-		}
-		else if (s == MSRC_NLFO) {
-			static const char* const sh[] = {"Sine", "Triangle", "Ramp", "Square", "Random", "Smooth random"};
-			static const char* const ph[] = {"0°", "90°", "180°", "270°", "Random"};
-			cell(MP_NOTE, 0, 4, "Rate", [](int v) { return std::string(ModLfo::kRateNames[math::clamp(v, 0, ModLfo::kRates - 1)]); });
-			cell(MP_NOTE, 0, 5, "Shape", [](int v) { return std::string(sh[math::clamp(v, 0, 5)]); });
-			cell(MP_NOTE, 0, 6, "Rise", [](int v) { return std::string(NoteMod::kFadeNames[math::clamp(v, 0, NoteMod::kFades - 1)]); });
-			cell(MP_NOTE, 0, 7, "Start", [](int v) { return std::string(ph[math::clamp(v, 0, 4)]); });
-		}
-		else if (s == MSRC_PENV) {
-			cell(MP_PITCH, 0, 0, "Amount", [](int v) { return string::f("%+d semitones", v); });
-			cell(MP_PITCH, 0, 1, "Decay", [](int v) { return std::string(ModSources::kPenvDecayNames[math::clamp(v, 0, 11)]); });
-		}
-		else if (s >= MSRC_MAC1 && s < MSRC_PENV)
-			cell(MP_MACRO, 0, s - MSRC_MAC1, "Value", [](int v) { return string::f("%d %%", v); });
-		else if (s >= MSRC_AMP1 && s < MSRC_MAC1) {
+		if (s >= MSRC_AMP1 && s < MSRC_MAC1) {
 			const int n = s - MSRC_AMP1, now = d->mod->src.amp[n].from;
 			const int64_t di = d->id;
 			const int parts = d->mod->src.partCount;
@@ -671,12 +735,8 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			pick(Rect(Vec(x + 74, y), Vec(w - 74, 21)), heard(now, true), kAmpFroms, now, [parts](int f) { return f >= AF_PART1 + parts && f < AF_MACH1 ? std::string() : heard(f); },
 			     [=](int f) { if (const Dev* q = dev(di)) set(*q, ModIn::AS_AMPFROM, n << 8 | f); });
 			y += 24.f;
-			cell(MP_AMP, n, 2, "Attack", [](int v) { return std::string(AmpFollow::kAttackNames[math::clamp(v, 0, AmpFollow::kAttacks - 1)]); });
-			cell(MP_AMP, n, 3, "Release", [](int v) { return std::string(AmpFollow::kReleaseNames[math::clamp(v, 0, AmpFollow::kReleases - 1)]); });
-			cell(MP_AMP, n, 4, "Gain", [](int v) { return string::f("%+d dB", v); });
-			static const char* const bands[] = {"All", "Lows", "Mids", "Highs"};
-			cell(MP_AMP, n, 6, "Band", [](int v) { return std::string(bands[math::clamp(v, 0, 3)]); });
 		}
+		for (const SrcSet& c : setsOf(k)) cell(c.page, c.amp, c.enc, c.name, c.say);
 		return y - y0 + (y > y0 ? 4.f : 0.f);
 	}
 	/// What a follower, a sound stage listens to. "" = not in the rack.
@@ -726,7 +786,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			if (on) at += sourceSettings(k, q.pos.x + 12.f, at, q.size.x - 12.f);
 		}
 		end(0, at - top);
-		btn(Rect(Vec(r.pos.x, r.pos.y + r.size.y - 32.f), Vec(r.size.x, 30)), src ? "Link on a panel" : "Choose a source", false, [this] {
+		btn(Rect(Vec(r.pos.x, r.pos.y + r.size.y - 32.f), Vec(r.size.x, 30)), src ? "Link on the knobs" : "Choose a source", false, [this] {
 			if (!src || src.s >= kJack) return;
 			armed = src;
 			const Dev* d = dev(to);
@@ -878,6 +938,17 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	}
 
 	// --- NOTES
+	/// `d` plays the notes of the machine at place `from`, or its own (-1): the others give it theirs no more.
+	static void playsOf(const Dev& d, int from) {
+		bool given = false;  // that one writes them there already (CHANT: PLAYS)
+		for (const Dev& o : devs) {
+			if (o.id == d.id || !o.inst->notesTo(d.id)) continue;
+			if (o.place == from) given = true;
+			else o.inst->askNotesTo(d.id, false);
+		}
+		const int want = given ? -1 : from;
+		if (d.mod->followFrom != want) set(d, core::ModIn::AS_FROM, want);
+	}
 	void notes(Rect r) {
 		text(vg, r.pos.x, r.pos.y + 9, "A machine can play another one's notes, live: it keeps its own sound and effects.", 13.f, hex(kDim), NVG_ALIGN_LEFT, false, r.size.x);
 		const Rect l(Vec(r.pos.x, r.pos.y + 28), r.size.minus(Vec(0, 28)));
@@ -887,63 +958,90 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		std::vector<const Dev*> give;
 		for (const Dev& d : devs)
 			for (const char* g : givers)
-				if (d.inst->model->slug == g && d.place >= 0) give.push_back(&d);
+				if (d.inst->model->slug == g && d.place >= 0 && devAt(d.place) == &d) give.push_back(&d);
 		for (const Dev& d : devs) {
-			const float w = l.size.x - 8.f;
-			const bool can = d.mod->followVoices > 0;
+			const float w = l.size.x - 8.f, left = l.pos.x + 130.f, right = l.pos.x + w - 10.f, from = left + 38.f;
 			const int now = d.mod->followFrom;
-			const Item* driver = H().find(d.inst->noteLink.ownerId());
 			const int64_t id = d.id;
-			const float h = can ? 74.f : 34.f;
+			const Dev* writer = nullptr;  // the machine that writes its notes there (CHANT: PLAYS), and which ones
+			const char* gets = "";
+			for (const Dev& o : devs) if (!writer && o.id != id && o.inst->notesTo(id, &gets)) writer = &o;
+			const Item* driver = nullptr;  // a guest: CHORDS...
+			for (const core::NoteLink* k : {&d.inst->noteLink, &d.inst->melodyLink})
+				if (const Item* i = H().find(k->ownerId())) if (!writer || i->id != writer->id) driver = i;
+			const bool can = d.mod->followVoices > 0, follows = can && now >= 0;
+
+			// "POLLEN plays: its own notes / the notes of RACINE / the notes of CHANT", the one that is true lit
+			std::vector<Chip> c;
+			if (can || writer) {
+				c.push_back({"its own notes", now < 0 && !writer, hex(kText), [id] { if (const Dev* q = dev(id)) playsOf(*q, -1); }, d.name + " plays its own notes: its steps, its pads, the keyboard"});
+				bool there = now < 0;
+				for (const Dev* g : give) {
+					const bool lit = now == g->place || (writer && writer->id == g->id);
+					if (g->id == id || g->place == d.place || (!can && !lit)) continue;
+					there |= g->place == now;
+					c.push_back({"the notes of " + g->name, lit, g->color, [id, p = g->place] { if (const Dev* q = dev(id)) playsOf(*q, p); }, d.name + " plays the notes of " + g->name + ", with its own sound"});
+				}
+				if (!there) c.push_back({std::string("the notes of ") + core::kRackMachineKeys[math::clamp(now, 0, core::kRackMachines - 1)] + " (missing)", true, hex(kFaint), [] {}, "That machine is not in this session: " + d.name + " waits for it"});
+			}
+
+			// what happens now, in a line
+			std::string say;
+			NVGcolor ink = hex(kDim);
+			auto add = [&](const std::string& t) { say += (say.empty() ? "" : "   ") + t; };
+			if (writer) {
+				const bool no = !std::strncmp(gets, "refused", 7);
+				ink = hex(no ? kRed : kGreen);
+				add(no ? "The notes of " + writer->name + " are " + gets : "It gets " + std::string(gets) + " of " + writer->name + ": PLAYS, at the top of the panel of " + writer->name);
+			}
+			if (follows) {
+				static const char* const st[] = {"", "Playing them", "Waiting for them", "Refused: the two would follow each other in a loop", "Refused: another machine already gives it notes", "Refused: itself"};
+				const int q = math::clamp(d.mod->followState, 0, 5);
+				if (q) ink = hex(q == 1 ? kGreen : q >= 3 ? kRed : kDim), add(st[q]);
+			}
+			if (driver) {
+				if (say.empty()) ink = driver->color;
+				add("It also receives the notes of " + driver->name);
+			}
+
+			// the settings of what it follows: Octave, Semitones, Delay, Notes, on as many rows as it takes
+			static const float wide[] = {126.f, 142.f, 156.f, 160.f};
+			Vec at[4];
+			float cx = 0.f, cy = 0.f;
+			for (int k = 0; k < 4; k++) {
+				if (cx > 0.f && left + cx + wide[k] > right) cx = 0.f, cy += 28.f;
+				at[k] = Vec(left + cx, cy), cx += wide[k] + 10.f;
+			}
+			const float tall = c.empty() ? 24.f : chipsTall(right - from, c), mid = y + 5.f + tall + (say.empty() ? 0.f : 22.f);
+			const float h = mid - y + (follows ? cy + 28.f : 0.f) + 5.f;
 			if (seen(y, h)) {
 				kit::box(vg, Rect(Vec(l.pos.x, y), Vec(w, h)), hex(kRaised), 7.f);
 				kit::box(vg, Rect(Vec(l.pos.x, y + 8), Vec(3, h - 16)), d.color, 1.5f);
-				text(vg, l.pos.x + 14, y + 18, d.name, 16.f, d.color, NVG_ALIGN_LEFT, true, 110.f);
-				if (!can) text(vg, l.pos.x + 130, y + 18, "plays its own notes", 13.f, hex(kFaint));
-				else {
-					text(vg, l.pos.x + 130, y + 18, "plays", 13.f, hex(kDim));
-					std::vector<Chip> c = {{"its notes", now < 0, hex(kText), [id] { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_FROM, -1); }}};
-					bool there = now < 0;
-					for (const Dev* g : give) {
-						if (g->id == id || g->place == d.place) continue;
-						there |= g->place == now;
-						c.push_back({"those of " + g->name, now == g->place, g->color, [id, p = g->place] { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_FROM, p); }});
-					}
-					if (!there) c.push_back({std::string("those of ") + core::kRackMachineKeys[math::clamp(now, 0, core::kRackMachines - 1)] + " (missing)", true, hex(kFaint), [] {}});
-					chips(l.pos.x + 164, y + 6, w - 170, c);
-					float x = l.pos.x + 130;
-					const float ry = y + 42;
-					const bool on = now >= 0;
-					auto lab = [&](const char* s, float lw) { text(vg, x, ry + 11, s, 12.f, hex(on ? kDim : kFaint)), x += lw; };
-					auto step = [&](int v, int lo, int hi, int enc) {
+				text(vg, l.pos.x + 14, y + 17.5f, d.name, 16.f, d.color, NVG_ALIGN_LEFT, true, 110.f);
+				text(vg, left, y + 17.5f, c.empty() ? "plays its own notes, no others" : "plays", 13.f, hex(c.empty() ? kFaint : kDim));
+				side = d.name + ": ", chips(from, y + 5.f, right - from, c), side.clear();
+				if (!say.empty()) text(vg, left, y + 5.f + tall + 12.f, say, 12.5f, ink, NVG_ALIGN_LEFT, false, right - left);
+				if (follows) {
+					auto lab = [&](int k, const char* s, float lw) { text(vg, at[k].x, mid + at[k].y + 15.f, s, 12.f, hex(kDim)); return at[k].x + lw; };
+					auto step = [&](int k, const char* s, float lw, int v, int lo, int hi, int enc) {
+						const float x = lab(k, s, lw), ry = mid + at[k].y + 4.f;
 						const int pid = core::kAutoPageBit + core::MP_FOLLOW * 64 + enc;
 						auto go = [=](int q) { return [=] { if (const Dev* p = dev(id)) set(*p, core::ModIn::AS_PAGE, pid, float(math::clamp(q, lo, hi) - lo) / (hi - lo)); }; };
-						btn(Rect(Vec(x, ry), Vec(22, 22)), "−", false, go(v - 1), hex(kAccent), 14.f, on);
-						text(vg, x + 38, ry + 11.5f, string::f("%+d", v), 13.f, hex(on ? kText : kFaint), NVG_ALIGN_CENTER, true);
-						btn(Rect(Vec(x + 54, ry), Vec(22, 22)), "+", false, go(v + 1), hex(kAccent), 14.f, on);
-						x += 90.f;
+						btn(Rect(Vec(x, ry), Vec(22, 22)), "−", false, go(v - 1), hex(kAccent), 14.f);
+						text(vg, x + 38, ry + 11.5f, string::f("%+d", v), 13.f, hex(kText), NVG_ALIGN_CENTER, true);
+						btn(Rect(Vec(x + 54, ry), Vec(22, 22)), "+", false, go(v + 1), hex(kAccent), 14.f);
 					};
-					lab("Octave", 42), step(d.mod->followOct, -3, 3, 1);
-					lab("Semitones", 58), step(d.mod->followSemi, -12, 12, 2);
-					if (on) {
-						lab("Delay", 42);
-						const int de = math::clamp(d.mod->followDelay, 0, core::kFollowDelays - 1), co = math::clamp(d.mod->followCond, 0, core::kFollowConds - 1);
-						auto dn = [](int k) { return k ? std::string(core::kFollowDelayNames[k]) + " of a whole note" : std::string("none"); };
-						pick(Rect(Vec(x, ry), Vec(104, 22)), dn(de), core::kFollowDelays, de, dn, [id](int k) { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_DELAY, k); });
-						x += 114.f;
-						auto cn = [](int k) {
-							static const char* const n[] = {"all", "1st of 2", "2nd of 2", "1st of 3", "2nd of 3", "3rd of 3", "1st of 4", "4th of 4", "random, 50 %"};
-							return std::string(n[math::clamp(k, 0, 8)]);
-						};
-						lab("Notes", 38);
-						pick(Rect(Vec(x, ry), Vec(118, 22)), cn(co), core::kFollowConds, co, cn, [id](int k) { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_COND, k); });
-						x += 130.f;
-						static const char* const st[] = {"", "playing", "waiting for its notes", "refused: the two would follow each other in a loop", "another module already gives it notes", "refused: itself"};
-						const int q = math::clamp(d.mod->followState, 0, 5);
-						if (l.pos.x + w - x > 60.f) text(vg, x, ry + 11, st[q], 12.5f, hex(q == 1 ? kGreen : q >= 3 ? kRed : kDim), NVG_ALIGN_LEFT, false, l.pos.x + w - x - 8.f);
-					}
+					step(0, "Octave", 42.f, d.mod->followOct, -3, 3, 1);
+					step(1, "Semitones", 58.f, d.mod->followSemi, -12, 12, 2);
+					const int de = math::clamp(d.mod->followDelay, 0, core::kFollowDelays - 1), co = math::clamp(d.mod->followCond, 0, core::kFollowConds - 1);
+					auto dn = [](int k) { return k ? std::string(core::kFollowDelayNames[k]) + " of a whole note" : std::string("none"); };
+					pick(Rect(Vec(lab(2, "Delay", 42.f), mid + at[2].y + 4.f), Vec(104, 22)), dn(de), core::kFollowDelays, de, dn, [id](int k) { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_DELAY, k); });
+					auto cn = [](int k) {
+						static const char* const n[] = {"all", "1st of 2", "2nd of 2", "1st of 3", "2nd of 3", "3rd of 3", "1st of 4", "4th of 4", "random, 50 %"};
+						return std::string(n[math::clamp(k, 0, 8)]);
+					};
+					pick(Rect(Vec(lab(3, "Notes", 38.f), mid + at[3].y + 4.f), Vec(118, 22)), cn(co), core::kFollowConds, co, cn, [id](int k) { if (const Dev* q = dev(id)) set(*q, core::ModIn::AS_COND, k); });
 				}
-				if (driver && now < 0) text(vg, l.pos.x + w - 12, y + h - 13, "also receives the notes of " + driver->name, 12.5f, driver->color, NVG_ALIGN_RIGHT);
 			}
 			y += h + 6.f;
 		}
@@ -996,7 +1094,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			text(vg, x + cw / 2 - 2, r.pos.y + 11, string::f("%c  %s", 'A' + k, appcore::busName(t).c_str()), 13.f, hex(kText), NVG_ALIGN_CENTER, true, cw - 6.f);
 			level(Rect(Vec(x, r.pos.y + 25), Vec(cw - 6, 22)), appcore::returnParam(k), hex(kText));
 		}
-		text(vg, r.pos.x + nw + 4.5f * cw - 2, r.pos.y + 11, "Dips on the kick", 13.f, hex(kText), NVG_ALIGN_CENTER, true, cw);
+		text(vg, r.pos.x + nw + 4.5f * cw - 2, r.pos.y + 11, dipsOn(), 13.f, hex(kText), NVG_ALIGN_CENTER, true, cw);
 		text(vg, sx + 6, r.pos.y + 11, "Sound changed by another one's", 13.f, hex(kText), NVG_ALIGN_LEFT, true, r.pos.x + w - sx);
 		const Rect l(Vec(r.pos.x, r.pos.y + 56), r.size.minus(Vec(0, 56)));
 		float y = begin(4, l);
@@ -1041,10 +1139,14 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 
 	void step() override {
 		look();
+		tell();
 		if (!followed && !devs.empty()) {
 			followed = true;
 			const Dev* d = dev(current());
 			from = to = d ? d->id : devs.front().id, tabNo = -1, elem.clear();
+			if (Item* i = d ? H().find(d->id) : nullptr)  // the track, the sound its panel shows, and the tab
+				if (auto* w = i->mw->getFirstDescendantOfType<facade::EditorWidget>(); w && w->table && w->elements() > 1)
+					elem = w->table->elementName[math::clamp(w->element, 0, w->elements() - 1)], tabNo = w->tab;
 		}
 		if (from != -1 && !dev(from)) from = -1;
 		if (!dev(to)) to = devs.empty() ? -1 : devs.front().id;
@@ -1059,12 +1161,12 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	void draw(const DrawArgs& a) override {
 		vg = a.vg, zones.clear(), clip = box.zeroPos();
 		kit::box(vg, box.zeroPos(), hex(kPanel), 0.f);
-		const char* names[] = {"MODULATION", "NOTES", "SOUND"};
+		const char* names[] = {"ALL LINKS", "NOTES", "SOUND"};
 		float x = 16.f;
-		text(vg, x, 23.5f, "LINKS", 17.f, hex(kText), NVG_ALIGN_LEFT, true);
-		x += 62.f;
+		btn(Rect(Vec(x, 9), Vec(76, 28)), "CURVES", false, [this] { seve(true, core::seveOf(src.s)); }, hex(kAccent), 13.f, bool(H().seve.m));  // SÈVE: the other half of this window
+		x += 81.f;
 		for (int k = 0; k < 3; k++) {
-			const float w = k ? 76.f : 112.f;
+			const float w = k ? 76.f : 92.f;
 			btn(Rect(Vec(x, 9), Vec(w, 28)), names[k], tab == k, [this, k] { tab = k; });
 			x += w + 5.f;
 		}
@@ -1142,6 +1244,7 @@ bool linkArmed() { return bool(armed); }
 void disarm() { armed = Src(); }
 void linksShown(bool on) {
 	open_ = on;
+	if (!on && page_) page_->hush();
 	if (on) armed = Src();
 	if (on && page_) page_->followed = false, page_->only = -1, page_->ducks.clear();
 	look();
@@ -1218,10 +1321,250 @@ std::vector<SeveLink> seveLinks() {
 void seveLinkSet(const SeveLink& l, float amount, bool off, bool going) {
 	if (const Dev* d = dev(l.dev)) ask(*d, l.target, core::seveSource(l.source), amount == 0.f ? 0.f : kept(amount), l.curve, off, going);
 }
+// --- for the page of a machine (Page.cpp): the sources it can follow, its links, by numbers
+/// `group`: 0 its own and the kick, 1 SÈVE, 2 the others. `note`: the same one, a value a note; -1 = it has not that.
+struct PageSrc {
+	Src k;
+	std::string name;
+	int group, note;
+};
+static std::vector<PageSrc> pageSrc(const Dev& d) {
+	using namespace core;
+	std::vector<PageSrc> v;
+	const auto own = [&](int s, const char* name, int note) { v.push_back({{d.id, s}, name, 0, d.mod->noteOf ? note : -1}); };
+	own(MSRC_LFO, "LFO 1", MSRC_NLFO), own(MSRC_LFO2, "LFO 2", -1), own(MSRC_LFO3, "LFO 3", -1), own(MSRC_ENV, "ENVELOPE", MSRC_NENV);
+	own(MSRC_VEL, "VELOCITY", MSRC_NVEL), own(MSRC_NOTE, "NOTE", MSRC_NKEY), own(MSRC_RNDNOTE, "RANDOM", MSRC_NRND), own(MSRC_PRESS, "PRESSURE", MSRC_NPRESS);
+	v.push_back({{-1, MSRC_KICK}, "KICK", 0, -1});
+	const size_t first = v.size();
+	const auto rest = [&](const Src& k, const std::string& name) {
+		for (size_t n = 0; n < first; n++)
+			if (v[n].k == k || (k.dev == d.id && v[n].note == k.s)) return;
+		v.push_back({k, name, seveOf(k.s) >= 0 ? 1 : 2, -1});
+	};
+	for (int s : sourcesOf(nullptr)) rest({-1, s}, srcName({-1, s}));
+	for (int s : sourcesOf(&d))
+		if (s < kJack && !noteSource(s)) rest({d.id, s}, srcName({d.id, s}));
+	for (const Dev& o : devs)
+		if (o.id != d.id && o.place >= 0 && devAt(o.place) == &o) rest({o.id, MSRC_ENV}, o.name + " envelope"), rest({o.id, MSRC_LFO2}, o.name + " LFO 2");
+	return v;
+}
+static std::string written(const std::string& s) {
+	std::string o = "\"";
+	for (char c : s) {
+		if (c == '"' || c == '\\') o += '\\';
+		o += uint8_t(c) < 32 ? ' ' : c;
+	}
+	return o + "\"";
+}
+std::string pageSources(int64_t id) {
+	look();
+	std::string o = "[";
+	if (const Dev* d = dev(id))
+		for (const PageSrc& s : pageSrc(*d)) {
+			const NVGcolor c = srcColor(s.k);
+			o += string::f("%s[%s,\"#%02X%02X%02X\",%d,%d]", o.size() > 1 ? "," : "", written(s.name).c_str(), int(c.r * 255.f + 0.5f), int(c.g * 255.f + 0.5f), int(c.b * 255.f + 0.5f), s.group, int(s.note >= 0));
+		}
+	return o + "]";
+}
+std::string pageLinks(int64_t id, const std::function<int(int)>& cellOf) {
+	look();
+	std::string o = "[";
+	const Dev* d = dev(id);
+	if (!d) return "[]";
+	std::vector<PageSrc> v;
+	for (const core::ModRoute& r : d->mod->a.route) {
+		if (r.target < 0 || r.amount == 0.f) continue;
+		if (v.empty()) v = pageSrc(*d);
+		const Src k = srcOf(*d, r.source);
+		const int cell = cellOf(r.target);
+		for (size_t n = 0; n < v.size() && cell >= 0; n++) {
+			const bool note = v[n].note >= 0 && v[n].note == r.source && v[n].k.dev == k.dev;
+			if (!note && !(v[n].k == k)) continue;
+			o += string::f("%s[%d,%d,%.4g,%d,%d]", o.size() > 1 ? "," : "", cell, int(n), r.amount, int(note), int(r.off));
+			break;
+		}
+	}
+	return o + "]";
+}
+/// Source `source` of the list moves setting `target` by `amount` (0: no more), as a link of the window LINKS.
+void pageLink(int64_t id, int target, int source, float amount, int how, bool first) {
+	const bool note = how & 1, swaps = how & 2, off = how & 4;
+	look();
+	const Dev* d = dev(id);
+	if (!d || !d->t->valid(target)) return;
+	const std::vector<PageSrc> v = pageSrc(*d);
+	if (source < 0 || size_t(source) >= v.size()) return;
+	const PageSrc& p = v[size_t(source)];
+	const int s = note ? p.note : indexFor(p.k, *d);
+	if (s < 0) return H().notice(p.name + (note ? " has no value of its own for each note" : " stays inside its machine"), true);
+	if (amount == 0.f) return ask(*d, target, s, 0.f);
+	if (!routeOf(*d, target, s)) {
+		if (!fits(*d, target, s)) return H().notice(label(*d, target) + " cannot be set note by note here: take the source of the whole machine", true);
+		const int was = !swaps ? -1 : note ? indexFor(p.k, *d) : p.note;
+		if (was >= 0 && routeOf(*d, target, was)) ask(*d, target, was, 0.f);  // its place is free as the next one is read
+		else if (routesOf(*d) >= core::kModRoutes) return H().notice(d->name + " already has 32 links", true);
+	}
+	ask(*d, target, s, kept(amount), -1, off, !first);
+}
+/// A source is armed and a knob of the page is dragged: `by`, how far of its whole way, is how much that source moves it.
+bool pageArmed(int64_t id, int target, float by, bool first) {
+	static float was = 0.f;
+	if (!armed || open_ || target < 0) return false;
+	look();
+	const Dev* d = dev(id);
+	const int s = d && d->t->valid(target) ? indexFor(armed, *d) : -1;
+	if (s < 0 || (core::noteSource(s) && !fits(*d, target, s))) return false;
+	const core::ModRoute* r = routeOf(*d, target, s);
+	if (first) was = r ? r->amount : 0.f;
+	facade::AppLinks::get().turn(d->mod, target, s, math::clamp(was + by, -1.f, 1.f), !first);
+	return true;
+}
+/// The source armed, by its number in the list of this machine, for its page: it opens its own window on it (res/pages/pont.js,
+/// suitArme) and a knob dragged there is a dose; the banner has nothing more to say. -1: none, or it does not come here.
+static double takenAt = -10.0;
+int pageTakes(int64_t id) {
+	if (!armed || open_) return -1;
+	look();
+	const Dev* d = dev(id);
+	if (!d) return -1;
+	const std::vector<PageSrc> v = pageSrc(*d);
+	for (size_t n = 0; n < v.size(); n++)
+		if (v[n].k == armed || (v[n].k.dev == armed.dev && v[n].note >= 0 && v[n].note == armed.s)) return takenAt = system::getTime(), int(n);
+	return -1;
+}
+bool linkTaken() { return bool(armed) && system::getTime() - takenAt < 0.5; }
+/// What a source gives now, -1 to 1.
+float pageSource(int64_t id, int source) {
+	look();
+	const Dev* d = dev(id);
+	if (!d) return 0.f;
+	static std::vector<PageSrc> v;  // asked at each image, one source after the other: the list is made again now and then
+	static int64_t of = -1;
+	static double till = 0.0;
+	if (const double t = system::getTime(); of != id || t > till) v = pageSrc(*d), of = id, till = t + 0.4;
+	return source >= 0 && size_t(source) < v.size() ? srcNow(v[size_t(source)].k) : 0.f;
+}
+/// SÈVE set from the page of a machine: its own asks, its own Undo (facade::SeveSheet). The first settings of its table, sixteen of
+/// each: type, rate, shape, phase, the fourth, amplitude, offset, smoothing, time.
+static constexpr int kSeveSets = 9;
+static appcore::Sheet* seveSheet() {
+	auto* s = H().seve.m ? dynamic_cast<appcore::Sheet*>(H().seve.mw) : nullptr;
+	uint32_t key = 0;
+	return s && s->sheetCount(key) >= kSeveSets * core::kSeveSources ? s : nullptr;  // (it reads what the module has now)
+}
+static std::string seveSets(int curve) {
+	appcore::Sheet* s = seveSheet();
+	std::string o = "[";
+	for (int k = 0; s && k < kSeveSets; k++) {
+		const int at = k * core::kSeveSources + curve;
+		appcore::SheetCell c;
+		float v = 0.f, played = 0.f;
+		s->sheetCell(at, c), s->sheetValue(at, v, played);
+		const auto says = [&](float x) {
+			char w[48] = {};
+			s->sheetWords(at, x, w, sizeof(w));
+			return written(w);
+		};
+		const int places = c.stepped ? int(std::lround(c.max - c.min)) + 1 : 0;
+		o += string::f("%s[%s,%.6g,%.6g,%.6g,[", k ? "," : "", written(c.name).c_str(), c.min, c.max, v);
+		for (int i = 0; i < places && places <= 64; i++) o += (i ? "," : "") + says(c.min + float(i));
+		o += "]," + says(v) + "]";
+	}
+	return o + "]";
+}
+/// What a button of the page asks SÈVE by a word (appcore::Does): "1" or "0", done or not, then what it says.
+std::string seveAsk(const std::string& verb, const std::string& word, int n) {
+	std::string said;
+	appcore::Does* d = seveSheet() ? dynamic_cast<appcore::Does*>(H().seve.mw) : nullptr;
+	const bool ok = d && d->appDo(verb.c_str(), word.c_str(), n, said);
+	return (ok ? "1" : "0") + said;
+}
+/// The hand let go: one entry of SÈVE's Undo.
+void pageSourceEnd() {
+	if (auto* s = H().seve.m ? dynamic_cast<appcore::Sheet*>(H().seve.mw) : nullptr) s->sheetEnd();
+}
+/// Its settings: [[name, lowest, highest, now, [the words of each place], the word of now], ...]; a long one has only the last.
+std::string pageSourceSets(int64_t id, int source) {
+	look();
+	const Dev* d = dev(id);
+	if (!d) return "[]";
+	const std::vector<PageSrc> v = pageSrc(*d);
+	if (source < 0 || size_t(source) >= v.size()) return "[]";
+	if (const Src& k = v[size_t(source)].k; k.dev == -1 && core::seveOf(k.s) >= 0) return seveSets(core::seveOf(k.s));
+	const Dev* of = dev(v[size_t(source)].k.dev);
+	std::string o = "[";
+	for (const SrcSet& c : of ? setsOf(v[size_t(source)].k) : std::vector<SrcSet>()) {
+		core::ModPageCell x;
+		if (!core::modPageCell(*of->mod, c.page, c.amp, c.enc, x) || x.hi <= x.lo) continue;
+		const int n = x.i || x.b ? int(x.hi - x.lo) + 1 : 0;
+		o += string::f("%s[%s,%.6g,%.6g,%.6g,[", o.size() > 1 ? "," : "", written(c.name).c_str(), x.lo, x.hi, x.get());
+		for (int k = 0; k < n && n <= 32; k++) o += (k ? "," : "") + written(c.say(int(x.lo) + k));
+		o += "]," + written(c.say(int(std::lround(n || x.lo < 0.f ? x.get() : x.get() * 100.f)))) + "]";
+	}
+	return o + "]";
+}
+void pageSourceSet(int64_t id, int source, int n, float v, bool first) {
+	look();
+	const Dev* d = dev(id);
+	if (!d) return;
+	const std::vector<PageSrc> s = pageSrc(*d);
+	if (source < 0 || size_t(source) >= s.size()) return;
+	if (const Src& k = s[size_t(source)].k; k.dev == -1 && core::seveOf(k.s) >= 0) {
+		if (appcore::Sheet* q = n >= 0 && n < kSeveSets ? seveSheet() : nullptr) q->sheetSet(n * core::kSeveSources + core::seveOf(k.s), v, first);
+		return;
+	}
+	const Dev* of = dev(s[size_t(source)].k.dev);
+	int at = 0;
+	for (const SrcSet& c : of ? setsOf(s[size_t(source)].k) : std::vector<SrcSet>()) {
+		core::ModPageCell x;
+		if (!core::modPageCell(*of->mod, c.page, c.amp, c.enc, x) || x.hi <= x.lo || at++ != n) continue;
+		return set(*of, core::ModIn::AS_PAGE, core::kAutoPageBit + c.page * 64 + c.amp * 8 + c.enc, (v - x.lo) / (x.hi - x.lo));
+	}
+}
+/// For the page of SÈVE: the machines a curve can move, their settings, a link (seve::LinksDoor).
+std::string seveMachines() {
+	look();
+	std::string o = "[";
+	for (const Dev& d : devs)
+		o += string::f("%s[\"%lld\",%s,\"#%02X%02X%02X\",%d]", o.size() > 1 ? "," : "", (long long) d.id, written(d.name).c_str(), int(d.color.r * 255.f + 0.5f), int(d.color.g * 255.f + 0.5f), int(d.color.b * 255.f + 0.5f), int(d.id == current()));  // last: the machine the hand comes from, its settings are listed first
+	return o + "]";
+}
+std::string seveGoals(const char* machine, const char* word) {
+	look();
+	const std::string want = fold(string::trim(word));
+	const int64_t id = std::strtoll(machine, nullptr, 10);
+	std::string o = "[";
+	int n = 0;
+	for (const Dev& d : devs) {
+		if (want.empty() && d.id != id) continue;
+		for (int i = 0; i < d.t->count && n < (want.empty() ? 4000 : 60); i++) {
+			if (!d.t->valid(i) || !fits(d, i, core::seveSource(0))) continue;
+			if (!want.empty() && !holds(fold(d.name + " " + where(d, i) + " " + label(d, i)), want)) continue;
+			char tab[16];
+			d.t->tabName(d.t->t[i].tab, tab, sizeof(tab));
+			const std::string p = d.t->t[i].prefix;
+			o += string::f("%s[\"%lld\",%d,%s,%s,%s]", n++ ? "," : "", (long long) d.id, i, written(label(d, i)).c_str(), written(p == "*" ? "The one chosen" : p).c_str(), written(tab).c_str());
+		}
+	}
+	return o + "]";
+}
+void seveLinkMake(int source, int64_t machine, int target, float amount) {
+	look();
+	const Dev* d = dev(machine);
+	if (!d || !d->t->valid(target) || source < 0 || source >= core::kSeveSources) return;
+	const int s = core::seveSource(source);
+	if (amount != 0.f && !routeOf(*d, target, s) && routesOf(*d) >= core::kModRoutes) return H().notice(d->name + " already has 32 links", true);
+	ask(*d, target, s, amount == 0.f ? 0.f : kept(amount));
+}
 /// The page of the links, on this source of SÈVE.
 void linksOnSeve(int n) {
 	links(true);
 	if (page_) page_->tab = 0, page_->src = {-1, core::seveSource(n)}, page_->from = -1, page_->view = 3, page_->followed = true;
+}
+void linksOn(int tab) {
+	if (tab >= 3) return seve(false), links(false), page(4);
+	links(true);
+	if (page_) page_->tab = math::clamp(tab, 0, 2);
 }
 /// This source armed: the next knob pulled on a panel is its dose.
 void armSeve(int n) { look(), armed = {-1, core::seveSource(n)}; }

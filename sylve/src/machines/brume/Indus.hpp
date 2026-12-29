@@ -727,7 +727,7 @@ struct Lyra {
 	lyra8::Outputs lo;
 	/// (v6) How open the loop is: 1 while a note sounds, closed (towards 0) once
 	/// every note has gone, so the larsen dies instead of singing on alone.
-	float open = 1.f;
+	float open = 1.f, heldTop = 0.f;  // (lot 27) heldTop: how loud the notes were while held
 	float sr = 48000.f;
 	// The ratio each row's note is moved by (PITCH mod, Detune, Pitch A / B,
 	// the envelope's rise taken off), computed again only when they move.
@@ -744,6 +744,7 @@ struct Lyra {
 	void reset() {
 		eng.reset();
 		open = 1.f;
+		heldTop = 0.f;
 	}
 	template <class In>
 	void process(const In& in, float& l, float& r) {
@@ -793,16 +794,22 @@ struct Lyra {
 				ratio[v] = fastd::exp2F((in.pitchCents + det * kDet[v]) / 1200.f + shift[v >> 2] / 12.f) / (1.f + lyra8::kEnvPitch);
 		}
 		bool any = false;
+		float top = 0.f;
 		for (int v = 0; v < kV; v++) {
 			const auto& vi = in.v[v];
 			float a = vi.amp > 0.f ? clamp01(vi.amp) : 0.f;
-			any = any || a > 0.f;
+			any = any || (a > 0.f && vi.on);
+			top = std::fmax(top, a);
 			li.touch[v] = a;
 			if (vi.hz > 0.f)
 				li.hz[v] = vi.hz * ratio[v];
 		}
 		// The layer's SOURCE, when it has one, into EXT IN (before the delay).
 		li.ext = in.srcOn ? (in.srcL + in.srcR) * in.feed * 2.f : 0.f;
+		// (lot 27) The loop closes as the notes die (from 8 dB under what they were): it waited for the
+		// envelope's very zero, sang on at full level for 8 s after the pad, then was cut dead (Howl).
+		heldTop = any ? std::fmax(top, heldTop * (1.f - 1.f / sr)) : heldTop;
+		any = any || (top > 0.f && top > 0.4f * heldTop);
 		if (any || hold > 0.f)
 			open += (1.f - open) * (200.f / sr);
 		else

@@ -29,6 +29,13 @@ struct Memory {
 		mod = bend = 0.f;
 		dc.reset();
 	}
+	/// (lot 26) The three oscillators never stop: a note finds them where they are.
+	void free(float x, float y, float z) {
+		a.reset(x);
+		b.reset(y);
+		c.reset(z);
+		slowPh = x;
+	}
 	void slow(const In& in) {
 		static constexpr float kThird[7] = {0.f, -24.f, -12.f, 0.f, 7.f, 12.f, 19.f};
 		const int w = static_cast<int>(in.q[WAVE] + 0.5f), o = static_cast<int>(in.q[OSC3] + 0.5f);

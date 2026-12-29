@@ -38,6 +38,7 @@
 #include "../../core/Meter.hpp"  // (lot2012 mesure2b) RESET in bars of the meter
 #include "../../theory/Theory.hpp"
 #include "../Machine.hpp"
+#include "../ecorce/Loudness.hpp"  // (lot 27) how loud a sound is
 #include "../racine/subharm/Subharmonicon.hpp"
 #include "Params.hpp"
 
@@ -107,6 +108,7 @@ struct Lianes {
 	int64_t lineOrigin[kLanes] = {};
 	float lineChaos[kLanes] = {};
 	float lineRead[kLanes][kSteps + 1] = {};
+	int lineAnswer[kLanes] = {};  // (lot 27) PHRASE: which answer this turn plays (0 = the line as written)
 	uint32_t seed = 0x11A2E5u;
 	// ENERGY's roll: a second hit waiting (the tick it falls on).
 	int64_t rollAt[kLanes] = {-1, -1, -1, -1};
@@ -147,9 +149,15 @@ struct Lianes {
 		lineOrigin[l] = origin;
 		lineChaos[l] = chaos;
 		lineRead[l][kSteps] = v[laneParam(l, LP_BITS)];
+		int line[kSteps];
 		for (int s = 0; s < kSteps; s++) {
 			lineRead[l][s] = v[stepParam(l, s)];
-			int n = static_cast<int>(std::lround(v[stepParam(l, s)]));
+			line[s] = static_cast<int>(std::lround(v[stepParam(l, s)]));
+		}
+		if (lineAnswer[l])  // (lot 27)
+			answer(v, l, lineAnswer[l], bits, line);
+		for (int s = 0; s < kSteps; s++) {
+			int n = line[s];
 			if (chaos > 0.f) {
 				uint32_t h = hashOf(seed, static_cast<uint32_t>(origin) * 31u + static_cast<uint32_t>(l), static_cast<uint32_t>(turn), static_cast<uint32_t>(s));
 				if (unit01(h) < 0.35f * chaos)
@@ -167,6 +175,81 @@ struct Lianes {
 		}
 		liveBits[l] = static_cast<uint8_t>(bits);
 		turnOf[l] = turn;
+	}
+
+	/// (lot 27) PHRASE: what the turn of liane `l` that starts at tick `at` (`span` ticks long) plays:
+	/// 0 the line as written, 1 and up its answer (the last bar of the phrase, the last half bar of a
+	/// phrase of two), kTouch one note of it (before the middle). A turn longer than half the phrase:
+	/// one turn in two answers. A function of the clock alone: the same each time round.
+	static constexpr int kTouch = 64;
+	static int answerAt(const float* v, int64_t at, int64_t span, const core::meter::State& m) {
+		const int bars = phraseBars(v);
+		if (!bars || span <= 0)
+			return 0;
+		const int64_t bar = std::max<int64_t>(1, static_cast<int64_t>(m.ticksPerBar())), whole = bar * bars;
+		int64_t x = (at - m.origin) % whole;
+		if (x < 0)
+			x += whole;
+		if (2 * span > whole)
+			return ((at - m.origin) / span) & 1 ? 1 : 0;
+		const int64_t last = std::max(span, bars == 2 ? bar / 2 : bar);
+		if (x >= whole - last)
+			return 1 + static_cast<int>(std::min<int64_t>(7, (x - (whole - last)) / span));
+		const int64_t mid = std::max(span, bar / 2);
+		if (bars >= 4 && x >= whole / 2 - mid && x < whole / 2)
+			return kTouch;
+		return 0;
+	}
+	/// The answer of the line `line` (its hits `bits`): its end goes elsewhere along the scale and comes
+	/// home, a hit comes in or goes. Drawn from the line itself: the same as long as nobody writes in it.
+	static void answer(const float* v, int l, int which, int& bits, int* line) {
+		const int len = clampi(static_cast<int>(std::lround(v[laneParam(l, LP_LEN)])), 1, kSteps);
+		int on = 0, last = -1;
+		uint32_t h = hashOf(0xA115u + static_cast<uint32_t>(which), static_cast<uint32_t>(l), static_cast<uint32_t>(len), static_cast<uint32_t>(bits & 0xFF));
+		for (int s = 0; s < len; s++) {
+			h = hash32(h ^ static_cast<uint32_t>(line[s] + 64));
+			if ((bits >> s) & 1)
+				on++, last = s;
+		}
+		if (on == 0)
+			return;
+		const int mode = static_cast<int>(std::lround(v[laneParam(l, LP_MODE)]));
+		const bool tune = mode == MD_SCALE || mode == MD_SUB;
+		static constexpr int kWay[6] = {-2, -1, 1, 2, 1, -1};
+		if (which == kTouch) {
+			if (tune && len > 1)
+				line[last] += kWay[h % 6u];
+			return;
+		}
+		if (tune) {
+			// the second half goes a third or a step away, all together: a contour, not dice
+			static constexpr int kGo[6] = {2, -2, 1, 3, -1, 2};
+			const int go = kGo[(h >> 4) % 6u], from = len / 2;
+			for (int s = from; s < len; s++)
+				if (((bits >> s) & 1) && s > 0)
+					line[s] += go;
+			if (last >= from && last > 0 && (h >> 9) % 3u)  // ... and its last note leads home
+				line[last] = line[0] + kWay[(h >> 12) % 6u];
+		}
+		if (len < 3)
+			return;
+		// a hit comes in on the last free step, or the one before the last goes (never the first)
+		int free = -1;
+		for (int s = len - 1; s > 0 && free < 0; s--)
+			if (!((bits >> s) & 1))
+				free = s;
+		const bool in = free > 0 && (on < 3 || (h >> 16) % 5u < 3u);
+		if (in) {
+			bits |= 1 << free;
+			if (tune)
+				line[free] = line[0] + kWay[(h >> 20) % 6u];
+		}
+		else if (on > 2)
+			for (int s = len - 2; s > 0; s--)
+				if ((bits >> s) & 1) {
+					bits &= ~(1 << s);
+					break;
+				}
 	}
 
 	/// The bits or the notes written changed since turnLine() read them.
@@ -337,8 +420,10 @@ struct Lianes {
 			int64_t k = rel / div;
 			int s = core::playDirIndex(dir, k, len, 0x71u + static_cast<uint32_t>(l));  // (corrjeu)
 			int64_t turn = k / len;
-			if (turn != turnOf[l] || k % len == 0)
+			if (turn != turnOf[l] || k % len == 0) {
+				lineAnswer[l] = answerAt(v, (origin + shift + turn * len * div) * pt, static_cast<int64_t>(len) * div * pt, meterNow);  // (lot 27)
 				turnLine(v, l, origin, turn, chaos);
+			}
 			stepNow[l] = s;
 			playedNow[l] = false;
 			here[l] = true;
@@ -377,6 +462,8 @@ struct Lianes {
 			float vel = (locked ? locks->get(l, s, LK_VEL, v[laneParam(l, LP_VEL)]) : v[laneParam(l, LP_VEL)]) + (s == 0 ? 0.15f : 0.f);
 			if (chaos > 0.f)
 				vel += 0.15f * chaos * (unit01(hashOf(seed, static_cast<uint32_t>(k), static_cast<uint32_t>(l), 5u)) - 0.5f);
+			if (v[P_ACCENT] > 0.f && !(locked && locks->has(l, s, LK_VEL)))
+				vel += v[P_ACCENT] * accentAt(pulseAt[l] * pt - meterNow.origin, l, s, liveBits[l]);  // (lot 27)
 			f.vel = vel < 0.05f ? 0.05f : (vel > 1.f ? 1.f : vel);
 			float span = static_cast<float>(div * pt) * spt;
 			float g = locked ? locks->get(l, s, LK_GATE, v[laneParam(l, LP_GATE)]) : v[laneParam(l, LP_GATE)];
@@ -405,6 +492,15 @@ struct Lianes {
 			if (struck[l])
 				held[l] = next[l], hasHeld[l] = true;
 	}
+	/// (lot 27) ACCENT at 100 %: a hit on a beat of the bar over its liane's velocity, one between two
+	/// eighths well under it (a ghost), and each step of a line its own part on top, always the same.
+	static float accentAt(int64_t tick, int l, int s, int bits) {
+		int64_t in = tick % core::kPPQN;
+		if (in < 0)
+			in += core::kPPQN;
+		const float beat = in == 0 ? 0.16f : in == core::kPPQN / 2 ? -0.04f : -0.3f;
+		return beat + 0.24f * (unit01(hashOf(0xACCu, static_cast<uint32_t>(l), static_cast<uint32_t>(s), static_cast<uint32_t>(bits & 1))) - 0.5f);
+	}
 	void advance(float dt) {
 		for (float& f : flash)
 			f = f > dt * 6.f ? f - dt * 6.f : 0.f;
@@ -429,13 +525,116 @@ inline void stepNoteText(const float* v, int lane, int n, const theory::Scale& s
 }
 
 // --- the voice of its own -----------------------------------------------------------------
+/// (29/12) The drive at one of its two places (DrvPos): the stage and the followers of its make-up, that
+/// Voice had for the only one. `share` 0..1: how much of it is heard while the place changes.
+struct DriveSpot {
+	core::drive::Set set;
+	core::drive::Stage stage;
+	float msIn = 0.f, msOut = 0.f;  // (v6) mean squares, in and out
+	float wet = 1.f;  // (v10) its share while it comes back from off (1 = all of it; a patch with DRIVE plays as before)
+	void reset() {
+		stage.reset();
+		msIn = msOut = 0.f;
+	}
+	/// `full`: what the drive meets as its full scale; `k`: the followers' coefficient; `step`: of the 10 ms fade.
+	float process(float y, float drive, int type, float share, float full, float sampleRate, float k, float step) {
+		if (drive > 0.001f && share > 0.f) {
+			if (wet <= 0.f)
+				stage.reset();  // (v10) back from off: no state of long ago, faded in over 10 ms (below)
+			set.set(type, drive, sampleRate);
+			const float d = full * stage.process(y * (1.f / full), set);
+			// (v6) and the drive's out brought back to the filter's RMS (two
+			// followers of 30 ms on the steady tone, before the envelope),
+			// with a little more as DRIVE rises (+1.6 dB at the top): it
+			// thickens, it does not turn into a volume knob on a saw.
+			msIn += (y * y - msIn) * k;
+			msOut += (d * d - msOut) * k;
+			float g = std::sqrt((msIn + 1e-9f) / (msOut + 1e-9f));
+			g = g > 2.f ? 2.f : g;
+			const float driven = d * g * (1.f + 0.2f * drive);
+			if (wet < 1.f)
+				wet = wet + step >= 1.f ? 1.f : wet + step;
+			const float s = wet * share;
+			return s < 1.f ? y + (driven - y) * s : driven;
+		}
+		wet = 0.f;
+		// (v10) the followers go on with the dry note (make-up 1): DRIVE that comes
+		// back up starts from the level of now, not from a gain worked out on one sample.
+		msIn += (y * y - msIn) * k;
+		msOut = msIn;
+		return y;
+	}
+};
+
+/// (lot 27) The Subharmonicon's envelope (subharm/Subharmonicon.hpp: attack, hold, decay) with a
+/// SUSTAIN: while the step is held the level falls from the top to it, at the decay's pace, then to
+/// nothing once let go. At 100 % the hold of before, to the sample; the powers are worked out only
+/// when a time moves (they were at every sample).
+struct Env {
+	enum Stage { DECAY, ATTACK, HOLD };
+	int stage = DECAY;
+	float level = 0.f;
+	bool lastGate = false;
+	float atkAt = -1.f, atkK = 0.f, decAt = -1.f, decK = 0.f, dtAt = 0.f;
+	float relAt = -1.f, relK = 0.f;  // (29/12) its RELEASE (seconds); 0 = the decay
+	void reset() {
+		stage = DECAY;
+		level = 0.f;
+		lastGate = false;
+	}
+	float process(bool trigger, bool gate, float attack, float decay, float sustain, float dt, float release = 0.f) {
+		if ((trigger || (gate && !lastGate)) && stage != ATTACK)
+			stage = ATTACK;
+		lastGate = gate;
+		if (release > 0.f && (release != relAt || dt != dtAt)) {
+			relAt = release;
+			relK = std::exp(-dt * 4.605f / release);
+		}
+		else if (dt != dtAt)
+			relAt = -1.f;
+		if (attack != atkAt || decay != decAt || dt != dtAt) {
+			atkAt = attack, decAt = decay, dtAt = dt;
+			atkK = 1.f - std::exp(-dt / (attack / 1.4663f));
+			decK = std::exp(-dt * 4.605f / decay);
+		}
+		if (stage == ATTACK) {
+			level += (1.3f - level) * atkK;
+			if (level >= 1.f) {
+				level = 1.f;
+				stage = gate ? HOLD : DECAY;
+			}
+		}
+		else if (stage == HOLD) {
+			if (sustain >= 1.f)
+				level = 1.f;
+			else
+				level = sustain + (level - sustain) * decK;
+			if (!gate)
+				stage = DECAY;
+		}
+		else {
+			level *= release > 0.f && !gate ? relK : decK;
+			if (level < 1e-5f)
+				level = 0.f;
+		}
+		return level;
+	}
+};
+
 struct Voice {
 	subh::Voice vco[2];
 	subh::Ladder ladder;
 	core::OwnFilter own;  // (lot2012 filtres) MODEL: SUBH (0) = the ladder, as before
-	subh::Envelope fenv, aenv;
-	core::drive::Set driveSet;
-	core::drive::Stage driveStage;
+	Env fenv, aenv;
+	core::velvol::Follower force;  // (lot 27) VEL>VOL
+	bool alive = false;            // (lot 27) no two notes quite the same (a new LIANE; a patch of before: no)
+	uint32_t noteCount = 0;
+	float cutOff = 0.f, cutOffNow = 0.f, decMul = 1.f, tuneOff[2] = {};  // what this note got
+	DriveSpot spot[2];             // (29/12) before, after the filter
+	float placeNow = 1.f;          // 1 = after (as before); in 10 ms from one to the other
+	core::shape::Dirt fold;        // its FOLD (its drive stays at 0)
+	core::shape::Set foldSet;
+	float relAt = -1.f, relIs = 0.f, frelAt = -1.f, frelIs = 0.f;  // the last RELEASE and F.REL, in seconds
 	float sampleRate = 48000.f;
 	float target[2] = {-1.f, -1.f};  // volts of each VCO (target of the glide)
 	float now[2] = {-1.f, -1.f};
@@ -462,8 +661,14 @@ struct Voice {
 		own.reset();
 		fenv.reset();
 		aenv.reset();
-		driveStage.reset();
-		msIn = msOut = 0.f;
+		force = core::velvol::Follower();
+		cutOff = cutOffNow = 0.f;
+		decMul = 1.f;
+		tuneOff[0] = tuneOff[1] = 0.f;
+		trimFresh = true;
+		for (DriveSpot& d : spot)
+			d.reset();
+		fold.reset();
 		gateLeft = 0;
 		smPrimed = false;
 		trig = false;
@@ -477,7 +682,14 @@ struct Voice {
 		has[o] = true;
 		trig = true;
 		gateLeft = gateSamples;
-		vel = velocity;
+		vel = fold.vel = velocity;
+		if (alive) {  // (lot 27) an analog voice never strikes twice the same: the cutoff within a
+			// semitone and a half, the decay within 6 %, each VCO within 3 cents
+			const uint32_t h = hash32(++noteCount * 2654435761u);
+			cutOff = (unit01(h) - 0.5f) * (0.25f / 9.966f);  // of the knob's travel (9.966 octaves)
+			decMul = 1.f + 0.12f * (unit01(hash32(h ^ 0xD1u)) - 0.5f);
+			tuneOff[o] = (unit01(hash32(h ^ 0xD2u)) - 0.5f) * (6.f / 1200.f);
+		}
 	}
 	/// Which VCOs the lianes play now (the module, at each change of targets).
 	void playedBy(bool vco1, bool vco2) {
@@ -507,7 +719,9 @@ struct Voice {
 			d = d < 1 ? 1 : (d > 16 ? 16 : d);
 		float mixV = 0.f, mixS = 0.f;
 		for (int o = 0; o < 2; o++) {
-			const float pitch = penvOct == 0.f ? now[o] : now[o] + penvOct;  // (lot1512 sounddesign) + P ENV
+			float pitch = penvOct == 0.f ? now[o] : now[o] + penvOct;  // (lot1512 sounddesign) + P ENV
+			if (alive)
+				pitch += tuneOff[o];  // (lot 27)
 			if (pitch != pitchAt[o]) {
 				pitchAt[o] = pitch;
 				const float f = subh::kFreqC4 * std::exp2(pitch);
@@ -526,8 +740,18 @@ struct Voice {
 			gateLeft--;
 		float fatk = 0.001f + 2.f * v[P_FATK] * v[P_FATK], fdec = 0.01f + 4.f * v[P_FDEC] * v[P_FDEC];
 		float atk = 0.001f + 2.f * v[P_ATK] * v[P_ATK], dec = 0.01f + 6.f * v[P_DEC] * v[P_DEC];
-		float fe = fenv.process(trig, gate, fatk, fdec, dt);
-		float ae = aenv.process(trig, gate, atk, dec, dt);
+		// (lot 27) VEL>VOL: the force in the level (below) and in the filter, as on RACINE and SPORE
+		const float vv = v[P_VELVOL];
+		const float loud = force.process(vv, forceOf(vel), trig, trig && aenv.level < 1e-3f, false, dt);
+		const float sus = v[P_SUSTAIN];
+		if (alive)
+			dec *= decMul, fdec *= decMul;
+		if (v[P_REL] != relAt)  // (29/12)
+			relIs = ownpoly::addedRelease(relAt = v[P_REL]);
+		if (v[P_FREL] != frelAt)
+			frelIs = ownpoly::addedRelease(frelAt = v[P_FREL]);
+		float fe = fenv.process(trig, gate, fatk, fdec, v[P_FSUS] < 0.f ? sus : v[P_FSUS], dt, frelIs);
+		float ae = aenv.process(trig, gate, atk, dec, sus, dt, relIs);
 		trig = false;
 		// (v10) CUTOFF, F.ENV and DRIVE glide over about 8 ms: a detent turned
 		// fast was a step (v8: CUTOFF down to the bottom 3.6 V of corner, DRIVE
@@ -558,8 +782,28 @@ struct Voice {
 				driveNow = v[P_DRIVE];
 		}
 		smPrimed = true;
-		float cut = 20.f * std::pow(1000.f, cutNow) * std::exp2(5.f * fenvNow * fe);
+		if (cutOffNow != cutOff)  // (lot 27) this note's own
+			cutOffNow = std::fabs(cutOff - cutOffNow) < 1e-5f ? cutOff : cutOffNow + (cutOff - cutOffNow) * smCoef;
+		const float at = cutOffNow == 0.f && force.tone == 0.f ? cutNow : cutNow + cutOffNow + force.tone;
+		float cut = 20.f * std::pow(1000.f, at) * std::exp2(5.f * fenvNow * fe);
 		cut = cut < 20.f ? 20.f : (cut > 20000.f ? 20000.f : cut);
+		// (29/12) The drive and the fold at the place chosen: here, or after the filter (below).
+		const float drive = driveNow;  // (v10) glided
+		const int driveType = static_cast<int>(std::lround(v[P_DTYPE]));
+		{
+			const float to = v[P_DPLACE] >= 0.5f ? 1.f : 0.f;
+			if (placeNow != to)
+				placeNow = std::fabs(to - placeNow) <= wetStep ? to : placeNow + (to > placeNow ? wetStep : -wetStep);
+		}
+		if (placeNow < 1.f)
+			x = spot[0].process(x, drive, driveType, 1.f - placeNow, 1.f, sampleRate, msCoef, wetStep);
+		foldSet.v[core::shape::SH_FOLD] = v[P_FOLD];
+		foldSet.v[core::shape::SH_FSYM] = v[P_FSYM];
+		foldSet.v[core::shape::SH_FLEVEL] = v[P_FLEVEL];
+		foldSet.v[core::shape::SH_FVEL] = v[P_FVEL];
+		foldSet.v[core::shape::SH_FPLACE] = v[P_FPLACE];
+		foldSet.v[core::shape::SH_FTYPE] = v[P_FTYPE];
+		fold.before1(x, foldSet, sampleRate, 1.f);
 		// (lot2012 filtres) MODEL: SUBH = the ladder below, as before; a model =
 		// FILTER+'s cell at the same cutoff (15 ms between them), one cell (mono).
 		own.step(core::ownFilterModel(v[P_FMODEL]));
@@ -589,37 +833,22 @@ struct Voice {
 		// holds the level of a steady tone, so turning DRIVE thickens the note
 		// without sustaining its decay into a louder one (it was +13 to +16 LU
 		// after the envelope, a volume knob).
-		float drive = driveNow;  // (v10) glided
-		if (drive > 0.001f) {
-			if (driveWet <= 0.f)
-				driveStage.reset();  // (v10) back from off: no state of long ago, faded in over 10 ms (below)
-			driveSet.set(static_cast<int>(std::lround(v[P_DTYPE])), drive, sampleRate);
-			float d = kDriveIn * driveStage.process(y * (1.f / kDriveIn), driveSet);
-			// (v6) and the drive's out brought back to the filter's RMS (two
-			// followers of 30 ms on the steady tone, before the envelope),
-			// with a little more as DRIVE rises (+1.6 dB at the top): it
-			// thickens, it does not turn into a volume knob on a saw.
-			const float k = msCoef;  // (v10) worked out once a rate
-			msIn += (y * y - msIn) * k;
-			msOut += (d * d - msOut) * k;
-			float g = std::sqrt((msIn + 1e-9f) / (msOut + 1e-9f));
-			g = g > 2.f ? 2.f : g;
-			float wet = d * g * (1.f + 0.2f * drive);
-			if (driveWet < 1.f) {
-				driveWet = driveWet + wetStep >= 1.f ? 1.f : driveWet + wetStep;
-				y += (wet - y) * driveWet;
-			}
-			else
-				y = wet;
-		} else {
-			driveWet = 0.f;
-			// (v10) the followers go on with the dry note (make-up 1): DRIVE that comes
-			// back up starts from the level of now, not from a gain worked out on one sample.
-			const float k = msCoef;  // (v10) worked out once a rate
-			msIn += (y * y - msIn) * k;
-			msOut = msIn;
+		if (placeNow > 0.f)
+			y = spot[1].process(y, drive, driveType, placeNow, kDriveIn, sampleRate, msCoef, wetStep);
+		fold.after1(y, foldSet, sampleRate, kDriveIn);  // (29/12)
+		y *= ae * levelOf(vv, loud);
+		if (v[P_TRIM] != trimAt || trimFresh) {  // (lot 27) the sound's own level: up in 8 ms, down in 1 (the
+			trimAt = v[P_TRIM];                  // first hit of a GEN kept the gain of the sound before: 10 V)
+			trimTo = std::pow(10.f, trimAt / 20.f);
+			trimNow = trimFresh ? trimTo : trimNow;
+			trimFresh = false;
 		}
-		y *= ae * (0.35f + 0.65f * vel);
+		if (trimNow != trimTo) {
+			trimNow += (trimTo - trimNow) * (trimTo < trimNow ? std::min(1.f, 8.f * smCoef) : smCoef);
+			if (std::fabs(trimTo - trimNow) < 1e-5f)
+				trimNow = trimTo;
+		}
+		y *= trimNow;
 		float outV = kOutVolts * v[P_LEVEL] * 2.4f * y;  // a struck note near 5 V peak at LEVEL 0.7, as the other machines
 		outV = outGuard(outV);
 		if (!std::isfinite(outV)) {
@@ -629,6 +858,21 @@ struct Voice {
 		float r = std::fabs(outV);
 		level = r > level ? r : level * 0.9995f;
 		return outV;
+	}
+	/// (lot 27) The force as VEL>VOL's law counts it: a plain step of a liane (80 %) is its plain one.
+	static float forceOf(float vel) {
+		constexpr float kPlainVel = 0.8f, p = core::velvol::kPlain;
+		return vel <= kPlainVel ? vel * (p / kPlainVel) : p + (vel - kPlainVel) * ((1.f - p) / (1.f - kPlainVel));
+	}
+	/// The level of the note: the law of before (9 dB from the softest to the hardest) at 0 %, giving way
+	/// to VEL>VOL's from a fresh lead's amount up; a plain step the same at every amount.
+	float levelOf(float amount, float loud) const {
+		const float was = 0.35f + 0.65f * vel;
+		if (!(amount > 0.f))
+			return was;
+		constexpr float kPlainWas = 0.35f + 0.65f * 0.8f;
+		const float m = amount >= core::velvol::kFreshLead ? 1.f : amount / core::velvol::kFreshLead;
+		return was + (kPlainWas * loud - was) * m;
 	}
 	/// (v10) The gain that keeps the note's loudness as RESO turns (dB by eighths, measured).
 	static float resoLevelGain(float r) {
@@ -644,11 +888,10 @@ struct Voice {
 		return std::pow(10.f, d / 20.f);
 	}
 	float resoAt = -1.f, resoGain = 1.f;
-	/// (v6) The followers of the drive's make-up (mean squares, in and out).
-	float msIn = 0.f, msOut = 0.f;
+	float trimAt = 0.f, trimTo = 1.f, trimNow = 1.f;  // (lot 27)
+	bool trimFresh = true;
 	/// (v10) CUTOFF, F.ENV, DRIVE as they play (glided), the glide's coefficient.
 	float cutNow = 0.f, fenvNow = 0.f, driveNow = 0.f, smCoef = 1.f, msCoef = 1.f, drCoef = 1.f, wetStep = 1.f, smRate = -1.f;
-	float driveWet = 1.f;  // (v10) the drive's share while it comes back from off (1 = all of it; a patch with DRIVE plays as before)
 	bool smPrimed = false;
 	/// (v6) The filter's out that the drive meets as its full scale.
 	static constexpr float kDriveIn = 0.5f;
@@ -672,6 +915,59 @@ struct Voice {
 	}
 	/// Silent and asleep: no envelope and no gate (the machine skips process()).
 	bool asleep() const { return aenv.level <= 0.f && gateLeft <= 0 && !trig; }
+};
+
+/// (lot 27) HOW LOUD A SOUND OF THE VOICE IS, worked out before it plays: one plain note of it,
+/// K-weighted (ECORCE's meter), on a voice apart at 16 kHz (5 ms of audio time for a GEN, nothing
+/// allocated once built). A GEN of the sound sets TRIM with it, so that a dark sound and a bright
+/// one come at the level of a new LIANE's on the same notes; a MUTATE keeps the level it finds.
+struct Probe {
+	static constexpr float kRate = 16000.f;
+	Voice voice;
+	ecorce::KWeighting k;
+	Probe() {
+		voice.setSampleRate(kRate);
+		k.setSampleRate(kRate);
+	}
+	/// The loudest tenth of a second (dB, 0 = 1 V rms), its peak in volts. `volts`: the note of each
+	/// VCO, `plays`: those the lianes play.
+	float loudness(const float* v, const float* volts, const bool* plays, float& peak) {
+		std::copy(v, v + P_COUNT, at);
+		at[P_TRIM] = at[P_GLIDE] = at[P_VELVOL] = 0.f;
+		at[P_LEVEL] = param(P_LEVEL).def;
+		voice.reset();
+		voice.has[0] = voice.has[1] = false;
+		k.reset();
+		const float held = 0.12f + 2.f * at[P_ATK] * at[P_ATK];
+		for (int o = 0; o < 2; o++)
+			if (plays[o])
+				voice.note(o, volts[o], 0.8f, static_cast<int>(held * kRate));
+		constexpr int kHop = static_cast<int>(0.025f * kRate);
+		const int hops = std::min(24, 4 + static_cast<int>(held / 0.025f));
+		double sum[4] = {}, best = 0.0;
+		peak = 0.f;
+		for (int h = 0; h < hops; h++) {
+			double e = 0.0;
+			for (int i = 0; i < kHop; i++) {
+				const float y = voice.process(at);
+				peak = std::max(peak, std::fabs(y));
+				const double w = k.process(y);
+				e += w * w;
+			}
+			sum[h & 3] = e / kHop;
+			best = std::max(best, 0.25 * (sum[0] + sum[1] + sum[2] + sum[3]));
+		}
+		return best > 1e-10 ? static_cast<float>(10.0 * std::log10(best)) : -100.f;
+	}
+	/// The TRIM that brings `v` to `target` dB, its plain note never over 4.4 V of peak: an accent
+	/// (+2.6 dB) then stays under the 6 V of outGuard's knee.
+	static float trimFor(float target, float loud, float peak) {
+		float t = target - loud;
+		if (peak > 1e-3f)
+			t = std::min(t, 20.f * std::log10(4.4f / peak));
+		return clampParam(P_TRIM, 0.1f * std::round(10.f * t));
+	}
+	float at[P_COUNT] = {};
 };
 
 // --- GEN and MUTATE -------------------------------------------------------------------------
@@ -720,6 +1016,66 @@ inline int euclidBits(int pulses, int len, int rot) {
 		if (((s * pulses) % len) < pulses)
 			bits |= 1 << ((s + rot) % len);
 	return bits;
+}
+
+/// (lot 27) The laws of GEN's draws (Surface::drawLaw, "drawLaw" in the patch, absent = 1: a patch of
+/// before draws as it did). 2: the fixed rhythms have kin, the lines are shaped, accents, a phrase.
+constexpr int kDrawLaw1 = 1, kDrawLawPro = 2, kDrawLawLast = 2;
+/// (lot 27) Twelve styles wrote liane 1 (and 2) with the same eight steps at every draw. One time in
+/// three those, else one of their kin: the same place in the bar (the rolling bass keeps its gap on
+/// the kick, the offbeats stay off the beat), a hit more or less.
+inline int rhythmKin(int bits, uint32_t h) {
+	static constexpr uint8_t k[7][9] = {
+		{0xEE, 0xEE, 0xEE, 0x6E, 0xCE, 0xEC, 0xE6, 0xEA, 0xAE},  // the three after the kick
+		{0xFF, 0xFF, 0xFF, 0x7F, 0xBF, 0xFB, 0xF7, 0xDF, 0xFD},  // every one
+		{0xAA, 0xAA, 0xAA, 0xEA, 0xAE, 0xBA, 0x8A, 0xA8, 0x2A},  // the offbeats
+		{0x55, 0x55, 0x55, 0x75, 0x5D, 0xD5, 0x57, 0x51, 0x15},  // the beats
+		{0xDB, 0xDB, 0xB6, 0x6D, 0xDA, 0xD6, 0x5B, 0xDD, 0xBB},  // two and one
+		{0x44, 0x44, 0x44, 0x46, 0xC4, 0x64, 0x4C, 0x54, 0x45},  // the backbeat
+		{0x49, 0x49, 0x92, 0x4A, 0x52, 0x29, 0x25, 0xC9, 0x59},  // three and three
+	};
+	for (const auto& row : k)
+		if (bits == row[0])
+			return row[h % 9u];
+	return bits;
+}
+/// (lot 27) The eight notes were eight dice: no motif, no ending. One line in two says its first half
+/// again and ends otherwise; liane 1 starts home, and a line whose hits all fall on one note moves one.
+inline void shapeNotes(int lane, uint32_t h, int len, int bits, float* v) {
+	const int half = len / 2;
+	if (half >= 3 && unit01(h) < 0.55f)
+		for (int s = half; s < len - 1 - static_cast<int>(hash32(h ^ 1u) % 2u); s++)
+			v[stepParam(lane, s)] = v[stepParam(lane, s - half)];
+	int first = -1, last = -1;
+	bool same = true;
+	for (int s = 0; s < len; s++)
+		if ((bits >> s) & 1) {
+			if (first < 0)
+				first = s;
+			else if (v[stepParam(lane, s)] != v[stepParam(lane, first)])
+				same = false;
+			last = s;
+		}
+	if (first < 0)
+		return;
+	if (lane == 0) {
+		same = same && v[stepParam(lane, first)] == 0.f;
+		v[stepParam(lane, first)] = 0.f;
+	}
+	if (same && last > first) {
+		static constexpr int kStep[4] = {2, 4, -1, 1};
+		v[stepParam(lane, last)] = clampParam(stepParam(lane, last), v[stepParam(lane, first)] + static_cast<float>(kStep[hash32(h ^ 2u) % 4u]));
+	}
+}
+/// (lot 27) ACCENT and PHRASE of a draw, dice of their own: wide accents where the groove is, long
+/// phrases where it breathes.
+inline void genLife(int st, uint32_t seed, float* v) {
+	Rng r(hash32(seed ^ 0x4C494645u) | 1u);
+	const bool slow = st == GS_CHILL || st == GS_AMBIENT || st == GS_DOWNTMPO || st == GS_PSYCHILL || st == GS_DUB || st == GS_CLASSIC;
+	const bool groove = st == GS_JAZZ || st == GS_SWING || st == GS_LATIN || st == GS_AFRO || st == GS_HOUSE || st == GS_DISCO || st == GS_FUNK || st == GS_TRIBE;
+	const float lo = slow ? 0.25f : groove ? 0.6f : 0.4f;
+	v[P_ACCENT] = lo + (slow ? 0.35f : 0.4f) * r.uni();
+	v[P_PHRASE] = static_cast<float>(st == GS_FREE ? r.in(PH_OFF, PH_8) : slow ? (r.chance(0.6f) ? PH_8 : PH_4) : r.chance(0.25f) ? PH_2 : r.chance(0.65f) ? PH_4 : PH_8);
 }
 
 /// (lot 0812, A8) The degree of `sc` nearest to `semis` semitones from the root;
@@ -809,7 +1165,7 @@ inline bool genStyleShifts(int style) {
 /// (lot 0812, A8) MODE stays the hand's too (a SUB set for RACINE stays SUB):
 /// only POLY turns a SCALE liane to SUB, as it drew before. `sc`: the scale
 /// that plays (nullptr: Core's first, natural minor), the notes' degrees.
-inline void genLianes(int style, uint32_t seed, float* v, GenRateLoan* loan = nullptr, const theory::Scale* sc = nullptr) {
+inline void genLianes(int style, uint32_t seed, float* v, GenRateLoan* loan = nullptr, const theory::Scale* sc = nullptr, int law = kDrawLaw1) {
 	const theory::Scale& scale = sc ? *sc : theory::mood(0);
 	Rng r(seed * 2654435761u + static_cast<uint32_t>(style) * 40503u + 7u);
 	style = style < 0 ? 0 : (style >= GS_COUNT ? GS_COUNT - 1 : style);
@@ -1172,6 +1528,14 @@ inline void genLianes(int style, uint32_t seed, float* v, GenRateLoan* loan = nu
 				L(l, LP_SHIFT, static_cast<float>(loan->shift[l]));
 			loan->shift[l] = -1;
 		}
+		if (law >= kDrawLawPro && len == kSteps && !(l < 2 && (style == GS_LATIN || style == GS_AFRO)) && style != GS_CLASSIC && style != GS_FREE)  // (lot 27)
+			bits = rhythmKin(bits & 0xFF, hashOf(seed, 0x4B494Eu, static_cast<uint32_t>(style), static_cast<uint32_t>(l)));
+		else if (law >= kDrawLawPro && style == GS_CLASSIC && l < 3) {  // the bass breathes, the voices sing: 12 rhythms of 40, one in four come back
+			static const uint8_t bass[8] = {0xFF, 0xFF, 0xFF, 0x7F, 0xF7, 0xDF, 0xDD, 0x77};
+			static const uint8_t sung[10] = {0xFF, 0xFF, 0x7F, 0xF7, 0xDD, 0x75, 0x5D, 0x57, 0xD5, 0x7D};
+			const uint32_t h = hashOf(seed, 0x4B494Eu, static_cast<uint32_t>(style), static_cast<uint32_t>(l));
+			bits = l == 0 ? bass[h % 8u] : sung[h % 10u];
+		}
 		L(l, LP_LEN, static_cast<float>(len));
 		L(l, LP_BITS, static_cast<float>(bits & 0xFF));
 		L(l, LP_DENS, dens);
@@ -1186,6 +1550,8 @@ inline void genLianes(int style, uint32_t seed, float* v, GenRateLoan* loan = nu
 		if (allMute)
 			L(l, LP_MUTE, 0.f);
 		genNotes(r, style, l, v, scale);
+		if (law >= kDrawLawPro)  // (lot 27)
+			shapeNotes(l, hashOf(seed, 0x534841u, static_cast<uint32_t>(style), static_cast<uint32_t>(l)), len, bits & 0xFF, v);
 		if (style == GS_CLASSIC && l == 0) {  // (lot2012 liane) the Alberti bass in order: root, fifth, third, fifth
 			static const int alberti[4] = {0, 7, 4, 7};
 			for (int s = 0; s < kSteps; s++)
@@ -1225,6 +1591,19 @@ inline void genLianes(int style, uint32_t seed, float* v, GenRateLoan* loan = nu
 	}
 	v[P_RESET] = static_cast<float>(reset);
 	v[P_CHAOS] = chaos;
+	if (law >= kDrawLawPro)
+		genLife(style, seed, v);  // (lot 27)
+}
+
+/// (lot 27) The rhythm of a draw, for the draws that must not come back (core/GenFresh.hpp): the
+/// pulses [0, 32) of liane 1, then of the three others (its first bar is what must be new first).
+inline int lineKind(const float* v, int i) {
+	const int l = i / 32, p = i % 32;
+	if (l >= kLanes)
+		return -1;
+	auto at = [&](int k) { return static_cast<int>(std::lround(v[laneParam(l, k)])); };
+	const int div = Lianes::clampi(at(LP_DIV), 1, kDivMax), len = Lianes::clampi(at(LP_LEN), 1, kSteps), rel = p - at(LP_SHIFT);
+	return rel >= 0 && rel % div == 0 && ((at(LP_BITS) >> (rel / div % len)) & 1) ? 1 : 0;
 }
 
 /// (lot 1212 styles) LIBERTE on the lianes GEN wrote (core/Liberty.hpp): the
@@ -1283,7 +1662,7 @@ inline void genLinks(int st, uint32_t seed, float* v) {
 /// ALL: before, a GEN left it as the hand had it, every style on the same wave. The master,
 /// the sends and TRANSPOSE stay the hand's. Three frames by the style (short and dark for
 /// what goes fast, acid, long for what breathes), the rest drawn.
-inline void genVoice(int st, uint32_t seed, float* v) {
+inline void genVoice(int st, uint32_t seed, float* v, int law = kDrawLaw1) {
 	Rng r(hash32(seed ^ 0x564F4943u) | 1u);
 	auto P = [&](int id, float x) { v[id] = clampParam(id, x); };
 	const bool slow = st == GS_CHILL || st == GS_AMBIENT || st == GS_DOWNTMPO || st == GS_PSYCHILL || st == GS_DUB || st == GS_CLASSIC;
@@ -1309,6 +1688,20 @@ inline void genVoice(int st, uint32_t seed, float* v) {
 	const bool dirt = r.chance(slow || soft ? 0.25f : 0.6f);
 	P(P_DRIVE, dirt ? u(0.1f, 0.4f) : 0.f);
 	P(P_DTYPE, static_cast<float>(r.in(0, core::drive::kTypes - 1)));
+	for (int id = P_REL; id < P_COUNT; id++)  // (29/12) a new sound: its release, its fold from rest
+		v[id] = param(id).def;
+	if (law >= kDrawLawPro) {  // (lot 27) a step held falls to its sustain, no longer flat to its end
+		Rng s(hash32(seed ^ 0x5355u) | 1u);
+		P(P_SUSTAIN, slow ? 0.45f + 0.5f * s.uni() : acid ? 0.05f + 0.4f * s.uni() : 0.1f + 0.6f * s.uni());
+		Rng f(hash32(seed ^ 0x464Fu) | 1u);  // (29/12) a note that lets go slowly, a fold now and then
+		if (slow && f.chance(0.6f))
+			P(P_REL, 0.4f + 0.3f * f.uni());
+		if (f.chance(soft || slow ? 0.12f : 0.25f)) {
+			P(P_FOLD, 0.15f + 0.35f * f.uni());
+			P(P_FTYPE, static_cast<float>(f.in(0, core::drive::FO_COUNT - 1)));
+			P(P_FSYM, f.chance(0.4f) ? 0.6f * f.uni() - 0.3f : 0.f);
+		}
+	}
 }
 /// MUTATE's: a few settings of the voice moved a little, a wave or a divider now and then.
 inline void mutateVoice(uint32_t seed, float amount, float* v) {
@@ -1317,6 +1710,12 @@ inline void mutateVoice(uint32_t seed, float amount, float* v) {
 	for (int id : kMoves)
 		if (r.chance(0.5f) && !(id == P_DRIVE && v[P_DRIVE] <= 0.f))
 			v[id] = clampParam(id, v[id] + (2.f * r.uni() - 1.f) * 0.24f * amount * (id == P_RESO ? 0.6f : 1.f));
+	{  // (29/12) what is on moves too (dice of their own: the draws of before stay)
+		Rng f(hash32(seed ^ 0x464Fu) | 1u);
+		for (int id : {P_FOLD, P_FSYM, P_REL, P_FREL})
+			if (f.chance(0.5f) && v[id == P_FSYM ? P_FOLD : id] > 0.f)
+				v[id] = clampParam(id, v[id] + (2.f * f.uni() - 1.f) * 0.24f * amount);
+	}
 	if (r.chance(0.3f * amount))
 		v[P_WAVE] = static_cast<float>(r.in(0, 2));
 	if (r.chance(0.5f * amount)) {

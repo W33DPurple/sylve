@@ -32,11 +32,17 @@
 #include "../core/ScenePages.hpp"  // (patterns32) the scene cells = the rack page shown
 #include "Editor.hpp"
 #include "Facade.hpp"
+#include "FindSound.hpp"
 #include "InsertMenu.hpp"
 #include "LiveMenu.hpp"
 #include "ModMenu.hpp"
+#include "SlotNames.hpp"
 #include "Look.hpp"  // (2026-11-19, CERNES)
 #include "../core/cernes/BrumeGeom.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppSay.hpp"
+#include "../core/AppSpot.hpp"
+#endif
 
 #include <cmath>
 #include <osdialog.h>  // (ultime) the Grains layer's file
@@ -136,8 +142,74 @@ inline int brumeShownLayer(const core::EditorLink* link) {
 	return std::max(0, std::min(brume::kLayers - 1, l));
 }
 
-struct BrumeSky : widget::Widget {
+/// (souris) M and S beside the name of each layer: a click = its mute, its solo (what Shift + its button and
+/// Solo + its button do on the Push); its name: the layer the editor shows.
+struct BrumeSky : widget::Widget APP_SPOTS {
 	Brume* module = nullptr;
+	enum Hit { H_NONE, H_MUTE, H_SOLO, H_NAME };
+	static Hit hitAt(Vec p, int& l) {
+		if (p.x < G::kMuteX || p.x > G::kNameX + 70.f)
+			return H_NONE;
+		l = static_cast<int>(std::floor((G::kLayerBase + 2.5f - p.y) / G::kLayerGap));
+		if (l < 0 || l >= brume::kLayers)
+			return H_NONE;
+		return p.x < G::kMuteX + G::kMsW + 1.f ? H_MUTE : p.x < G::kSoloX + G::kMsW + 1.f ? H_SOLO : H_NAME;
+	}
+	static math::Rect keyBox(Hit h, int l) {
+		return h == H_NAME ? math::Rect(Vec(G::kNameX, G::msY(l)), Vec(60.f, G::kMsH))
+		                   : math::Rect(Vec(h == H_MUTE ? G::kMuteX : G::kSoloX, G::msY(l)), Vec(G::kMsW, G::kMsH));
+	}
+	Hit over = H_NONE;
+	int overLayer = -1;
+#ifdef PUSHRACK_APP
+	appcore::Tip hoverTip;
+	/// "#mute 3", "#solo 3", "#layer 3".
+	bool spot(const char* word, math::Rect& out) override {
+		static const struct { const char* w; Hit h; } kWords[3] = {{"#mute", H_MUTE}, {"#solo", H_SOLO}, {"#layer", H_NAME}};
+		for (const auto& k : kWords)
+			if (const int l = numbered(word, k.w); l > 0 && l <= brume::kLayers)
+				return place(this, keyBox(k.h, l - 1), out);
+		return false;
+	}
+#endif
+	void setOver(Hit h, int l) {
+		if (h == over && l == overLayer)
+			return;
+		over = h, overLayer = l;
+#ifdef PUSHRACK_APP
+		hoverTip.say(h == H_NONE ? std::string() : h == H_MUTE ? string::f("Mute layer %d", l + 1) : h == H_SOLO ? string::f("Solo layer %d", l + 1)
+		                                         : string::f("Layer %d: show its settings", l + 1));
+#endif
+	}
+	void onHover(const event::Hover& e) override {
+		int l = -1;
+		const Hit h = module ? hitAt(e.pos, l) : H_NONE;
+		setOver(h, h == H_NONE ? -1 : l);
+		if (h != H_NONE)
+			e.consume(this);
+		else
+			Widget::onHover(e);
+	}
+	void onLeave(const event::Leave& e) override {
+		setOver(H_NONE, -1);
+		Widget::onLeave(e);
+	}
+	void onButton(const event::Button& e) override {
+		int l = -1;
+		const Hit h = module && e.button == GLFW_MOUSE_BUTTON_LEFT ? hitAt(e.pos, l) : H_NONE;
+		if (h == H_NONE) {
+			Widget::onButton(e);
+			return;
+		}
+		if (e.action == GLFW_PRESS) {
+			core::EditorLink& link = module->surface_->editor;
+			if (h == H_NAME)
+				link.panelElement.store(l, std::memory_order_relaxed);
+			else
+				link.act(h == H_MUTE ? pushbrume::PA_MUTE : pushbrume::PA_SOLO, l);
+		}
+		e.consume(this);
+	}
 	bool friche = false;  // (v2 FRICHE) the browser's picture: FRICHE's engines
 	float time = 0.f;
 	float bands[32] = {};
@@ -268,6 +340,8 @@ struct BrumeSky : widget::Widget {
 			const pushbrume::Surface::Shown& s = module->surface_->front();
 			for (int l = 0; l < brume::kLayers; l++)
 				t.addInt(s.kind[l]), t.addInt(s.muted[l] ? 1 : 0), t.addInt(s.notes[l] ? 1 : 0);
+			t.addInt(module->surface_->editor.actionState(pushbrume::PA_SOLO));
+			t.addInt(over), t.addInt(overLayer);
 			t.addInt(s.current), t.addInt(s.target), t.addText(s.atmos);
 			if (s.target >= 0 && s.target < brume::kScenes)
 				t.addText(module->surface_->engine.scene[s.target].name);
@@ -359,16 +433,21 @@ struct BrumeSky : widget::Widget {
 			return;
 		}
 		// Their names, over the mist: the layer the editor shows marked.
+		const int solo = module ? module->surface_->editor.actionState(pushbrume::PA_SOLO) : 0;
 		for (int l = 0; l < brume::kLayers; l++) {
 			float base = G::kLayerBase - l * G::kLayerGap;
 			char name[32];
 			std::snprintf(name, sizeof(name), "%d  %s", l + 1, brume::kindName(s.kind[l]));
-			NVGcolor c = s.muted[l] ? rgb(kMute) : layerColor(l, s.notes[l] ? 1.f : 0.5f);
+			const bool alone = (solo >> l) & 1, silent = s.muted[l] || (solo && !alone);  // not heard: muted, or another one alone
+			NVGcolor c = s.muted[l] ? rgb(kMute) : layerColor(l, silent ? 0.3f : s.notes[l] ? 1.f : 0.5f);
 			if (l == shownLayer)
 				rrect(vg, 7.f, base - 9.f, 2.f, 9.f, 1.f, resin());
-			text(vg, 14.f, base - 4.5f, name, kFontLabel, c);
-			if (s.muted[l])
-				text(vg, 14.f + width(vg, name, kFontLabel) + 8.f, base - 4.5f, "MUTE", kFontSection, rgb(kMute));
+			const bool here = l == overLayer;
+			key(vg, G::kMuteX, G::msY(l), G::kMsW, G::kMsH, s.muted[l], rgb(kMute), "M", kFontMin, !(here && over == H_MUTE));
+			key(vg, G::kSoloX, G::msY(l), G::kMsW, G::kMsH, alone, rgb(kSolo), "S", kFontMin, !(here && over == H_SOLO));
+			text(vg, G::kNameX, base - 4.5f, name, kFontLabel, here && over == H_NAME ? ink() : c);
+			if (silent)
+				text(vg, G::kNameX + width(vg, name, kFontLabel) + 8.f, base - 4.5f, s.muted[l] ? "MUTE" : "SOLO ELSEWHERE", kFontSection, s.muted[l] ? rgb(kMute) : dim());
 		}
 		hline(vg, 4.f, w - 4.f, horizon, ink(0.25f));
 
@@ -516,9 +595,14 @@ inline void brumeTargets(int bits, char* out, size_t size) {
 
 facade::EditorConfig brumeEditor(Brume* module, bool friche = false) {
 	facade::EditorConfig c;
+	c.elementWord = "Layer";
 	pushbrume::Surface* s = module ? module->surface_.get() : nullptr;
 	core::EditorLink* link = s ? &s->editor : nullptr;
 	c.link = link;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); }, c.moreKey = [s] { return s->appMoreKey(); };
+#endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushbrume::modTable();
 	c.withLive(s ? &s->liveSet : nullptr, module);
@@ -571,8 +655,15 @@ facade::EditorConfig brumeEditor(Brume* module, bool friche = false) {
 		const int ref = cell.t.ref - brume::kBBase;
 		return ref >= 0 && ref < brume::kLayers * brume::B_COUNT && ref % brume::B_COUNT == brume::B_ENGINE ? brume::kKindTable.list() : core::families::List();
 	};
-	c.format = [kindOf](const core::EditCell& cell, float v, char* out, size_t size) {
+	c.format = [kindOf, module](const core::EditCell& cell, float v, char* out, size_t size) {
 		int ref = cell.t.ref, l = cell.element;
+		// (29/12) What it absorbs: the machine of a slot by its name
+		if (ref == brume::pG(brume::G_ABSORB_SRC) && facade::slotWord(static_cast<int>(std::lround(v)) - brume::kAbsorbSlot1, module, out, size))
+			return;
+		if (ref >= pushbrume::kEditShape) {  // (29/12)
+			core::shape::text((ref - pushbrume::kEditShape) % core::shape::SH_COUNT, v, out, size);
+			return;
+		}
 		if (ref >= pushbrume::kEditSurf) {  // (2026-11-03) the doses, AUTO STORE, GEN's settings
 			pushbrume::SurfDef d = pushbrume::surfDef(ref - pushbrume::kEditSurf);
 			pushbrume::Surface::formatValue(d.kind, d.steps, d.min, d.max, v, out, size);
@@ -793,7 +884,63 @@ const facade::Help kFricheHelp = {
 	true,
 };
 
+#ifdef PUSHRACK_APP
+struct BrumeWidget : ModuleWidget, appcore::Does {
+	/// (app) What its page (res/pages/brume.js, friche.js) shows that is no setting: the atmosphere that plays ("a", -1: none; "n",
+	/// its name), the one it goes to ("t"), the layer that holds the tape ("l", -1: none), if the tape records ("r").
+	static std::string pageState(Brume* m) {
+		const auto& s = m->surface_->front();
+		int tape = -1;
+		for (int l = brume::kLayers - 1; l >= 0; l--)
+			if (s.kind[l] == brume::K_TAPE)
+				tape = l;
+		const char* name = s.atmos[0] ? s.atmos : s.current >= 0 ? session::sceneTag(s.current) : "";
+		return string::f("{\"a\":%d,\"t\":%d,\"l\":%d,\"r\":%d,\"n\":", s.current, s.target >= 0 ? s.target : s.queued, tape,
+		                 m->surface_->editor.actionState(pushbrume::PA_TAPE) ? 1 : 0) + appcore::quoted(name) + "}";
+	}
+	/// (app) "live": where the slow movement of each layer is, -1..1. "sound": sound `n` >> 4 of the engine of layer `n` & 15.
+	/// "take": the tape takes a loop. Then the list LAYER, on layer `word` (0..7; none: `n`, the one it shows).
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		Brume* m = dynamic_cast<Brume*>(module);
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		const int l = math::clamp(word[0] ? std::atoi(word) : n, 0, brume::kLayers - 1), next = (l + 1) % brume::kLayers;
+		if (!m)
+			return false;
+		if (is("state"))
+			return said = pageState(m), true;
+		if (is("live")) {
+			said = "[";
+			for (int i = 0; i < brume::kMods; i++)
+				said += string::f(i ? ",%.2f" : "%.2f", m->surface_->engine.modCv[i] / 5.f);
+			return said += "]", true;
+		}
+		if (is("sound"))
+			return n >= 0 && (n & 15) < brume::kLayers && n >> 4 < brume::kSoundsPerKind && m->surface_->editor.act(pushbrume::PA_SOUND, n);
+		if (is("take")) {
+			if (m->surface_->engine.ownerOf(brume::K_TAPE) < 0)
+				return said = "No layer plays the engine Tape", false;
+			return m->surface_->editor.act(pushbrume::PA_TAPE, 0);
+		}
+		if (is("tonext")) {
+			const brume::Engine& e = m->surface_->engine;
+			if (!e.mayTake(next, e.layer[l].want))
+				return said = "This engine plays on one layer only", false;
+			return said = string::f("On layer %d", next + 1), m->surface_->editor.act(pushbrume::PA_NEXT, l);
+		}
+		if (is("gen"))  // in the style chosen; its button on the panel opens their list
+			return m->surface_->editor.act(pushbrume::PA_GEN, math::clamp(static_cast<int>(std::lround(m->surface_->editor.shown(pushbrume::kEditSurf + pushbrume::S_GENSTYLE))), 0, brume::gen::ST_COUNT - 1));
+		int what = -1;
+		if (is("newchord")) what = pushbrume::PA_NEW, said = "Another chord";
+		else if (is("clearnotes")) what = pushbrume::PA_CLEAR, said = "Its notes go";
+		else if (is("silent")) what = pushbrume::PA_EMPTY, said = "Silent";
+		else if (is("anchor")) what = pushbrume::PA_ANCHOR;
+		else if (is("gatenone")) what = pushbrume::PA_GATENONE, said = "No gate";
+		else if (is("gateall")) what = pushbrume::PA_GATEALL, said = "On every layer that plays";
+		return what >= 0 && m->surface_->editor.act(what, l);
+	}
+#else
 struct BrumeWidget : ModuleWidget {
+#endif
 	bool roomMade = false;  // look::makeRoom, once (58 -> 74 HP)
 	const bool friche_;     // (v2 FRICHE) FRICHE's panel
 	const look::Chrome& chrome() const {
@@ -891,6 +1038,7 @@ struct BrumeWidget : ModuleWidget {
 		                                  [link](bool on) { link->follow.store(on); }));
 		// (ultime) A file or a take (a WAV of RECOLTE's) into the Grains layer: held, saved with the patch.
 		menu->addChild(new MenuSeparator);
+		facade::addFindSound(menu, m);
 		menu->addChild(createMenuItem("Grains: load a WAV (its first 10 s)...", m->surface_->engine.grains.held ? "held" : "", [m]() {
 			osdialog_filters* filters = osdialog_filters_parse("WAV:wav,WAV");
 			char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);

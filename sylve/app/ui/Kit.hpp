@@ -1,6 +1,7 @@
 #pragma once
 // The drawing kit of the application's shell: one font, one palette, a few widgets.
 #include <rack.hpp>
+#include "../../src/core/Wheel.hpp"
 #include <functional>
 #include <string>
 
@@ -144,9 +145,11 @@ struct Fader : widget::OpaqueWidget {
 	std::function<std::string()> value;
 	std::function<bool()> enabled;
 	float home = 0.8f;
+	float notch = 0.02f;  // a notch of the wheel
 	bool vertical = false, centred = false;
 	NVGcolor tint = hex(kAccent);
 	std::function<float()> meterL, meterR;  // volts
+	std::function<float()> mean, held;      // volts: the average, solid over the peak; the peak held, a line
 	float grab = 0.f;
 	double last = -1.0;
 
@@ -172,7 +175,10 @@ struct Fader : widget::OpaqueWidget {
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
 		if (!ok()) return;
-		set(math::clamp(get() + e.scrollDelta.y / 50.f * 0.02f, 0.f, 1.f));
+		if (notch > 0.021f) {  // places: one a notch
+			if (const int d = core::wheelNotch(e.scrollDelta.y)) set(math::clamp(get() + d * notch, 0.f, 1.f));
+		}
+		else set(math::clamp(get() + e.scrollDelta.y / 50.f * notch, 0.f, 1.f));
 		e.consume(this);
 	}
 	void draw(const DrawArgs& a) override {
@@ -185,10 +191,17 @@ struct Fader : widget::OpaqueWidget {
 			for (auto* m : {&meterL, &meterR}) {
 				if (*m) {
 					const float volts = (*m)(), h = meterPos(volts) * in, w = (s.x - 10.f) / 2.f;
-					kit::box(a.vg, Rect(Vec(4.f + k * (w + 2.f), 4.f + in - h), Vec(w, h)), alpha(meterColor(volts), 0.75f * dim), 2.f);
+					kit::box(a.vg, Rect(Vec(4.f + k * (w + 2.f), 4.f + in - h), Vec(w, h)), alpha(meterColor(volts), (mean ? 0.4f : 0.75f) * dim), 2.f);
 				}
 				k++;
 			}
+			if (mean) {
+				const float h = meterPos(mean()) * in;
+				kit::box(a.vg, Rect(Vec(4.f, 4.f + in - h), Vec(s.x - 8.f, h)), alpha(hex(kGreen), 0.7f * dim), 2.f);
+			}
+			if (held)
+				if (const float volts = held(), h = meterPos(volts); h > 0.f)
+					kit::box(a.vg, Rect(Vec(4.f, 4.f + in * (1.f - h)), Vec(s.x - 8.f, 1.5f)), alpha(meterColor(volts), dim), 0.f);
 			const float y = 4.f + in * (1.f - v);
 			kit::box(a.vg, Rect(Vec(0, y - 5.f), Vec(s.x, 10.f)), alpha(hex(kText), dim), 3.f);
 			kit::box(a.vg, Rect(Vec(3, y - 1.f), Vec(s.x - 6, 2.f)), hex(kGround), 0.f);
@@ -201,7 +214,7 @@ struct Fader : widget::OpaqueWidget {
 				kit::box(a.vg, Rect(Vec(c - 0.5f, 0), Vec(1, s.y)), hex(kLine), 0.f);
 			}
 			else kit::box(a.vg, Rect(Vec(2, 2), Vec((s.x - 4) * v, s.y - 4)), alpha(tint, 0.8f * dim), 3.f);
-			if (value) text(a.vg, s.x / 2, s.y / 2 + 0.5f, value(), 12.f, alpha(hex(kText), dim), NVG_ALIGN_CENTER);
+			if (value) text(a.vg, s.x / 2, s.y / 2 + 0.5f, value(), 12.f, alpha(hex(kText), dim), NVG_ALIGN_CENTER, false, s.x - 4.f);
 		}
 	}
 };

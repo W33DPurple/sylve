@@ -74,7 +74,7 @@ constexpr ButtonMapEntry kButtonMaps[] = {
                "SH+CLIP=VOYAGE ON/OFF  SH+REC=SCENE FROM PLAY  SH+NEW=GEN"}},
     {"ORAGE", {"PAD=EFFECT ACC=ALL 100% REP=ROLL DEL+REP=TAILS DBL=XY REC=SLOT",
                "NEW=MUTATE  SH+NEW=GEN  FL+NEW=SHOT  PAD+SH tap=KEEP  SH+REC=CAPTURE",  // (lot1512 surface)
-               "FL+</>=LEN  SH+STRIP=XFADE  SEL+WAH/VOWEL/RADIO=LOW KEEP"}},
+               "FL+</>=LEN  SH+STRIP=XFADE  SEL+A PAD=LOW KEEP"}},
     {"RECOLTE", {"NEW=CAPT  SH+NEW=GEN (STEPS)  SH+REC=RETRO  (STEPS view: NEW=MUTATE)",  // (lot1512 surface)
                  "ACC=INPUTS REP=STUT SH+REP/CLIP=SCRATCH/STEPS OCT=HALF/REV",
                  "REC=CAPT REC+ROW=TAKE SH+REC=RETRO IN/OUT=TRK FL+</>=LEN </>=BARS"}},  // (lot 0812G recolte2) Shift + Clip = STEPS; (lot1512 resample) REC+ROW

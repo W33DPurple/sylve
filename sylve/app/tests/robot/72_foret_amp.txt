@@ -1,0 +1,45 @@
+# FORET, AMP on its page: DRIVE is heard, ENVELOPE ON cuts the sound, OFF gives it back. At 1920x1080: run.sh 72_foret_amp --taille 1920x1080
+neuve
+accueil 0
+bulle 0
+attendre 400
+clic 62 123
+attendre 300
+clic 494 487
+attendre 200
+clic 471 206
+attendre 300
+clic 535 213
+clic 709 213
+clic 883 213
+clic 1057 213
+clic 310 668
+attendre 400
+lecture 1
+son x
+mesures 2
+son depart
+dire DRIVE a fond
+glisser 1625 704 1625 554
+mesures 2
+son drive
+attendu bouge Foret 0.5 30
+touche z 2
+attendre 300
+dire ENVELOPE ON, HOLD a zero, DECAY a zero
+clic 751 663
+attendre 300
+photo on
+glisser 970 704 970 904
+attendre 200
+glisser 1065 704 1065 904
+mesures 2
+son court
+attendu bouge Foret -60 -3
+capture ../robot/72_amp/amp2.png
+dire ENVELOPE OFF : le son entier revient
+clic 751 663
+mesures 2
+son retour
+attendu bouge Foret 3 60
+quitter

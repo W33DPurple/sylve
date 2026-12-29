@@ -109,13 +109,13 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	  one(keys::EPP_TREMRATE)},
 	 keys::EPP_TUNE},
 	// Tonewheel Organ: TONE; Reso = the upper drawbars together (2 2/3' .. 1': the
-	// bite of the registration); the key CLICK; the percussion's decay; Sustain =
-	// the body (16' and 5 1/3' together); the scanner's speed. So MUTATE and GEN
-	// move the registration as they move a filter elsewhere. (lot 19) A key is on
-	// or off: Attack and Release are added.
+	// bite of the registration); the key CLICK; the percussion's decay; the
+	// scanner's speed. So MUTATE and GEN move the registration as they move a
+	// filter elsewhere. (lot 19) A key is on or off: Attack and Release are added.
+	// (29/12) And Sustain, reached in the time of Decay (it was the 16' and 5 1/3' together).
 	{{one(keys::OGP_TONE), Slot{5, {{keys::OGP_DRAW0 + 4, false}, {keys::OGP_DRAW0 + 5, false}, {keys::OGP_DRAW0 + 6, false},
 	                                {keys::OGP_DRAW0 + 7, false}, {keys::OGP_DRAW0 + 8, false}}},
-	  one(keys::OGP_CLICK), added(ENV_ATTACK), one(keys::OGP_PERCDECAY), two(keys::OGP_DRAW0 + 0, keys::OGP_DRAW0 + 1), added(ENV_RELEASE), one(keys::OGP_SCAN)},
+	  one(keys::OGP_CLICK), added(ENV_ATTACK), one(keys::OGP_PERCDECAY), added(ENV_SUSTAIN), added(ENV_RELEASE), one(keys::OGP_SCAN)},
 	 keys::OGP_TUNE},
 	// Choir (SONS2 voix): BRIGHT, SHARP, its envelope, VIB RATE; no tune of its own.
 	{{one(choir::P_BRIGHT), one(choir::P_SHARP), none(), one(choir::P_ATTACK), one(choir::P_DECAY), one(choir::P_SUSTAIN), one(choir::P_RELEASE), one(choir::P_VIB_RATE)}, -1},
@@ -129,8 +129,8 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	  one(synths::hoover::HP_DECAY), one(synths::hoover::HP_SUSTAIN), one(synths::hoover::HP_RELEASE), one(synths::hoover::HP_PWMRATE)},
 	 synths::hoover::HP_TUNE},
 	// (SONS3) Bowed: Bright, Wood (the body), Accent (the velocity's bite), Attack, Ring (the pizz),
-	// Speed (the bow held), Release, Vib Rate.
-	{{one(bowed::P_BRIGHT), one(bowed::P_WOOD), one(bowed::P_ACCENT), one(bowed::P_ATTACK), one(bowed::P_RING), one(bowed::P_SPEED),
+	// Release, Vib Rate. (29/12) Sustain is added, reached in the time of Ring (it was the bow's speed).
+	{{one(bowed::P_BRIGHT), one(bowed::P_WOOD), one(bowed::P_ACCENT), one(bowed::P_ATTACK), one(bowed::P_RING), added(ENV_SUSTAIN),
 	  one(bowed::P_RELEASE), one(bowed::P_VIB_RATE)},
 	 bowed::P_TUNE},
 	// (SONS3) Winds: Bright, Embouch (the reed, the lips), Tongue, Attack, Decay (added), Breath, Release, Vib Rate.
@@ -239,6 +239,10 @@ constexpr CommonMap kCommon[E_COUNT] = {
 };
 
 inline bool commonMapped(int engine, int slot) { return kCommon[engine].slot[slot].count > 0 || commonLive(engine, slot); }
+/// (29/12) Where Sustain was no level of the sound before: the low drawbars of the ORGAN, the speed of the
+/// bow of BOWED (both still on the engine's own page). A lock of then goes to them (Canopee::lockOfKey).
+constexpr bool sustainMoved(int engine) { return engine == E_ORGAN || engine == E_BOWED; }
+constexpr int sustainBefore(int engine) { return engine == E_ORGAN ? static_cast<int>(keys::OGP_DRAW0) : static_cast<int>(bowed::P_SPEED); }
 /// (lot 19) The slots of the envelope CANOPÉE adds: "--" before it.
 constexpr bool commonAdded(int engine, int slot) {
 	return slot >= C_ATTACK && slot <= C_RELEASE && ((envAdded(engine) >> (slot - C_ATTACK)) & 1) != 0;

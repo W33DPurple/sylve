@@ -599,6 +599,42 @@ inline void libertyPhrase(Phrase& ph, float amt, uint32_t seed) {
 	ph.fit();
 }
 
+/// (lot 25) What LIBERTE gives GEN's phrase besides: notes that do not come at every pass. A weak note in eight at
+/// 50 % (in four at 100 %) at 60 to 80 %, or one pass in two; in FULL-ON, DARKPSY, HI-TECH, HARDTEK, ACIDCORE a roll on the
+/// last weak note of the second and the last section. Never the first note nor the last. `amt` 0: nothing.
+inline void livingPhrase(Phrase& ph, float amt, int st, uint32_t seed) {
+	if (amt <= 0.f || ph.count < 4)
+		return;
+	const uint32_t sd = hash(seed, 0x11FEu);
+	auto weak = [&](int i) { return meterWeight(ph.n[i].start * ph.stepTicks()) < 2; };
+	for (int i = 1; i + 1 < ph.count; i++) {
+		Note& n = ph.n[i];
+		if (!weak(i) || n.prob < 100 || n.cond || hash01(sd, static_cast<uint32_t>(i)) >= 0.25f * amt)
+			continue;
+		const float x = hash01(sd, 1000u + static_cast<uint32_t>(i));
+		if (x < 0.35f)
+			n.cond = static_cast<uint8_t>(x < 0.18f ? C_1_2 : C_2_2);
+		else
+			n.prob = static_cast<uint8_t>(60 + 5 * static_cast<int>((x - 0.35f) / 0.65f * 4.99f));
+	}
+	if (st != 12 && st != 13 && st != 14 && st != 17 && st != 21)
+		return;
+	const int sec = ph.length / 4;
+	for (int j = 1; j < 4 && sec > 0; j += 2) {
+		if (hash01(sd, 2000u + static_cast<uint32_t>(j)) >= 1.6f * amt)
+			continue;
+		int at = -1;
+		for (int i = 1; i + 1 < ph.count; i++)
+			if (ph.n[i].start / sec == j && weak(i))
+				at = i;
+		if (at < 0)
+			continue;
+		ph.n[at].ratch = static_cast<uint8_t>(2 + static_cast<int>(hash01(sd, 3000u + static_cast<uint32_t>(j)) * 2.99f));
+		ph.n[at].prob = 100;
+		ph.n[at].cond = C_ALWAYS;
+	}
+}
+
 namespace write {
 /// Steps a beat on the grid `div` (1/16: 4, 1/8: 2, 1/4: 1, 1/8T: 3, 1/32: 8).
 inline int stepsPerBeat(int div) { return 24 / kDivTicks[div >= 0 && div < kDivisions ? div : kDefaultDiv]; }

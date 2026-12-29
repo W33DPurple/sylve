@@ -11,9 +11,18 @@
 //   the editor  (the right part, charter § 10) every tab of Device, LIVE
 // The menu: GEN, MUTATE, LIBERTE, SEND, RENDER (the Push's gestures), the
 // folder of the renders, LIVE, the editor following the Push.
+#include "../core/Bars.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppSay.hpp"
+#include "../core/AppSpot.hpp"
+#endif
 #include "Editor.hpp"
 #include "Facade.hpp"
+#include "FindSound.hpp"
+#include "ImagePad.hpp"   // (1.6) IMAGE: the picture drawn
 #include "Look.hpp"
+#include "PatternButton.hpp"
+#include "SendTargets.hpp"  // (1.7) where SEND can go
 #include "TableMenu.hpp"  // (lot2012 atelier3) pickWavetable: USER 1-8
 
 #include <cmath>
@@ -53,8 +62,6 @@ void paintAtelierPanel(NVGcontext* vg) {
 const float kPatX = kWellX + 10.f, kPatY = kWellY + 90.f, kPatPitch = (kWellW - 20.f) / 8.f, kPatH = 14.f;
 
 /// The live part of the well (a framebuffer, painted again when it changed; it reads, never writes).
-/// (1.4) The page BLEND of the panel's editor.
-inline int blendPanelPage() { return pushatelier::kPanelTabs.page(core::TAB_PLUS, pushatelier::kSubBlend); }
 struct AtelierDisplay : widget::TransparentWidget {
 	facade::FbCache cache{0.f};
 	Atelier* module = nullptr;
@@ -71,7 +78,7 @@ struct AtelierDisplay : widget::TransparentWidget {
 			g.addInt(static_cast<int>(std::lround(pushatelier::costOf(sh.s.v))));
 			g.addBytes(sh.s.v + onde::P_CURVEA, sizeof(float) * onde::kCurvePts);
 			g.addBytes(sh.s.v + onde::P_CURVEB, sizeof(float) * onde::kCurvePts);
-			g.addInt(sq.cur), g.addInt(sq.queued), g.addInt(sq.rate), g.addInt(pt.len), g.addInt(sq.readStep());
+			g.addInt(core::meter::ticksPerBar()), g.addInt(sq.cur), g.addInt(sq.queued), g.addInt(sq.rate), g.addInt(pt.len), g.addInt(sq.readStep());
 			g.add(used);
 			for (int i = 0; i < pt.len && i < atelier::kSeqSteps; i++)
 				g.addBool(pt.s[i].on());
@@ -94,7 +101,7 @@ struct AtelierDisplay : widget::TransparentWidget {
 		if (!cache.draw(args))
 			paint(args);
 	}
-	bool blendShown() const { return module && module->surface_->editor.panelTab.load() == blendPanelPage(); }
+	bool blendShown() const { return module && module->surface_->blendRow.load(); }  // (1.6) its row is on the screen
 	/// (1.4) A, B and the two melted, one over the other: where the curves are.
 	void blendWaves(NVGcontext* vg, const atelier::Blender& b, float x, float y, float w) const {
 		using namespace cernes;
@@ -174,7 +181,8 @@ struct AtelierDisplay : widget::TransparentWidget {
 		// the pattern: 16 steps a row
 		const atelier::Pattern& pt = sq.now();
 		const float sy = kWellY + 112.f, cell = w / 16.f;
-		std::snprintf(b, sizeof(b), "PATTERN %s  \xC2\xB7  %d steps  \xC2\xB7  %s", session::sceneTag(sq.cur), pt.len, atelier::kRateNames[sq.rate]);
+		std::snprintf(b, sizeof(b), "PATTERN %s  \xC2\xB7  %d steps = %s  \xC2\xB7  %s", session::sceneTag(sq.cur), pt.len,
+		              core::barsWord(pt.len, core::RATE_NORMAL, atelier::kRateTicks[clamp(sq.rate, 0, atelier::kRates - 1)]).t, atelier::kRateNames[sq.rate]);
 		text(vg, x, sy, b, kFontLabel, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		const int rows = (pt.len + 15) / 16;
 		for (int i = 0; i < pt.len; i++) {
@@ -201,10 +209,10 @@ const facade::Help kAtelierHelp = {
 		"New = MUTATE (its amount: +ATELIER encoder 3); Shift + New = GEN in the style and family of +ATELIER (encoders 1, 2); "
 		"Delete + New = back to the anchor (the last GEN, FREEDOM, INIT or sound loaded); FREEDOM (anything, every option more likely): its button of the lower row. Undo: 16 levels; Shift + Undo = Redo. +ATELIER encoder 4 = "
 		"the history: each GEN, MUTATE and FREEDOM replayed (the same seed, the same sound).",
-		"The settings of GEN, chosen before it: Shift + the GEN button (lower row, no page up) or +ATELIER 2/5. Encoder 8 alone = FREEDOM "
+		"The settings of GEN, chosen before it: Shift + the GEN button (lower row, no page up) or +ATELIER 2/6. Encoder 8 alone = FREEDOM "
 		"(Shift + New held + encoder 8 works too); 1 Mod (0 = no link, 200 = twice as many, deeper), 2 Speed of the LFOs, 3 Length, "
 		"4 Bright, 5 Dirt, 6 Rich, 7 FX (0 = none, 200 = twice as many). 5 % a detent, Shift 1 %. At normal and 100 %, GEN as ever. "
-		"Shift + New draws, the page stays up. +ATELIER 3/5 KEEP: OSC, FILTER, ENV, MOD, FX stay as they are through GEN and FREEDOM.",
+		"Shift + New draws, the page stays up. +ATELIER 3/6 KEEP: OSC, FILTER, ENV, MOD, FX stay as they are through GEN and FREEDOM.",
 		"INIT, to make a sound by hand from nothing: Delete + Browse, or Delete + the GEN button (lower row, no page up). One pure saw, no filter, no link, no effect; "
 		"the locks of the pattern playing go too (its notes stay); the tables USER and DRAWN and the settings of GEN stay. One Undo takes it all back. "
 		"The jacks MOD 1-4 and the routes stay plugged: the display counts them.",
@@ -214,6 +222,7 @@ const facade::Help kAtelierHelp = {
 		"Device: SOURCE (OSC, UNI: In / Out = the oscillator; SUB NOISE, FOLD, MORPH, OSC MORE, GEN TABLES, USER), FILTER (RACINE's "
 		"circuits among the types), AMP (ENV 1-4), FX (six effects: encoders 1-6 the effect of each, one after the other; "
 		"Shift = a family at a time; Delete = the slot emptied; 7 = FX MIX; 2/8 the mix of each; 3/8-8/8 the settings of effect 1-6), MOD (MATRIX, VLFO: In / Out or encoder 8 = which of the eight, MOD, MOD 2, CV IN, CV OUT), SEQ (the sequencer), CURVES (A and B), +ATELIER.",
+		"CHANT, CHORDS beside it, or a machine it follows (LINKS > NOTES) play its sound too, through its arpeggio when it is on.",
 		"The scene buttons: a short tap = the pattern 1-8 of the rack's page and its sound (at the end of the one playing; stopped: now); Delete + scene "
 		"empties it, Duplicate + scene copies the one playing there, Duplicate + scene + scene the first into the second.",
 		"A link: hold a scene button (VLFO 1-4, ENV 2, ENV 3, VEL, SND M1; with Shift: VLFO 5-8, ENV 4, RANDOM, NOTE, RND NOTE) and "
@@ -221,18 +230,26 @@ const facade::Help kAtelierHelp = {
 		"Delete + the encoder of any setting = every link onto it deleted; the setting does not move.",
 		"Lower row (no page up): PLAY (the pads a keyboard in Core's key), SEQ (rows 8-5 the steps, rows 4-1 the keyboard: a step "
 		"held + keys = its notes, + encoders 1-4 = NOTE VEL GATE PROB; a short tap on a full step clears it), DRAW (the curve: a "
-		"column a point; DRAW again = CURVE B; Left / Right = points 1-8 / 9-16), GEN, MUTATE, FREEDOM, SEND (to the machine of "
-		"+ATELIER encoder 5: the machines take it once merged), RENDER (a WAV of the note of encoder 6, as long as encoder 7, in "
+		"column a point; DRAW again = CURVE B; Left / Right = points 1-8 / 9-16), GEN, MUTATE, FREEDOM, SEND (to the place of "
+		"+ATELIER encoder 5: a track of LISIERE, a sound of RACINE or CANOPEE, a voice of ROSEE; a track of FORET, a slot of GRAINE, a pad of EPINE "
+		"get a WAV of it; Shift + the encoder = the next machine), RENDER (a WAV of the note of encoder 6, as long as encoder 7, in "
 		"<Rack user folder>/PushRack/atelier/, for GRAINE, FORET SAMPLE, RECOLTE).",
 		"MOD IN 1-4: a cable moves the setting chosen (right click on the jack, or MOD:CV IN: encoders 1-4 the target, "
 		"5-8 the amount; pads of row 8 = LEARN, then turn the setting). CV OUT 1-2: ENV, PITCH, GATE, VEL, the LFO or any "
 		"setting (MOD:CV OUT). FX 2/8: the mix of each slot.",
-		"BLEND (+ATELIER 5/5): B melted into the wave of A, not laid over it. B is read by the wave of A, so it falls with a kick and never "
+		"BLEND (+ATELIER 5/6): B melted into the wave of A, not laid over it. B is read by the wave of A, so it falls with a kick and never "
 		"fights it. A and B: the sound of ATELIER, a kick, a file, or TAKE (the next sound the rack plays). Blend = how much B; Lock = to the wave of "
 		"A, 0 = at its own pitch; Shape = to the loudness of A; Split = under it, A alone; Room = each makes room for the other; B Pitch. "
 		"Pads of row 8: A, B, BLEND (heard), WAV, TAKE A, TAKE B, SWAP, DICE. Row 7: a wavetable in USER 1-8, for ATELIER and, by SEND, for every "
 		"machine that plays ONDE; with Shift, the whole sound with the fall and the length of A. With the mouse: the BLEND button, or a file dropped "
 		"on the left half (A) or the right half (B).",
+		"IMAGE (+ATELIER 6/6, or the IMAGE button of the panel): a picture becomes a sound. Draw it with the mouse at the left of the panel, drop a PNG or "
+		"a JPG on the panel, or GEN PIC. Low notes at the bottom, bright = loud, dark = silent, orange = left, blue = right. Left button draws, "
+		"right button erases, wheel = the size of the brush, Ctrl + Z = Undo on the picture. Reading SCAN: the picture goes by from left to right, as long as Lasts; "
+		"TABLE: each column is a wave, Position goes over them. A thin line sings, a thick one is a noise. Floor = what is dim is silent; Outline = the "
+		"edges alone, for a photograph; Highest = the note of the top; In key = the notes of the rack's scale; Sides = how far the colours go. "
+		"Pads of row 8: HEAR, LOOP, GEN, MUTATE, UNDO, REDO, CLEAR, WAV. Row 7: a wavetable in USER 1-8; with Shift, ATELIER's whole sound: a held note goes "
+		"over the picture.",
 		facade::kLiveHelp,
 		facade::kEditorHelp,
 	},
@@ -245,12 +262,13 @@ const facade::EditorButton kAtelierButtons[] = {
 	{"GEN", "A new sound in the style and family of +ATELIER (Shift + New)", pushatelier::PA_GEN, facade::EB_BUTTON, -1, 0, false},
 	{"MUTATE", "The sound moved, by the amount of +ATELIER (New)", pushatelier::PA_MUTATE, facade::EB_BUTTON, -1, 0, false},
 	{"FREEDOM", "Anything: a family and a style thrown (FREEDOM, lower row)", pushatelier::PA_LIBERTE, facade::EB_BUTTON, -1, 0, false},
-	{"SEND", "The sound to the ONDE of the machine of +ATELIER", pushatelier::PA_SEND, facade::EB_BUTTON, -1, 0, false},
+	{"SEND", "The sound to the place chosen (+ATELIER, Send to): a track, a sound, a pad", pushatelier::PA_SEND, facade::EB_BUTTON, -1, 0, false},
 	{"RENDER", "A WAV of the note and length of +ATELIER", pushatelier::PA_RENDER, facade::EB_BUTTON, -1, 0, false},
 	{"UNDO", "Undo (16 levels)", 0, facade::EB_UNDO, -1, 0, false},
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
 	{"USER", "Your bank: save, load (User)", AM_USER, facade::EB_MENU, -1, 0, false},
 	{"BLEND", "Two sounds melted into one: a wavetable, a whole sound, a WAV", AM_BLEND, facade::EB_MENU, -1, 0, false},
+	{"IMAGE", "A picture becomes a sound: draw it, drop it, or GEN PIC", pushatelier::PA_IMAGE, facade::EB_TOGGLE, -1, 0, false},  // (1.6)
 };
 /// A value as the Push writes it (ONDE's words; ATELIER's own settings).
 inline void atelierFormat(Atelier* module, const core::EditCell& cell, float v, char* out, size_t size) {
@@ -297,6 +315,8 @@ inline void atelierFormat(Atelier* module, const core::EditCell& cell, float v, 
 	}
 	else if (id > pushatelier::kEditBlend && id < pushatelier::kEditBlend + atelier::kBlendKnobs)
 		atelier::blendText(id - pushatelier::kEditBlend, v, out, size);
+	else if (id >= pushatelier::kEditImage && id < pushatelier::kEditImage + atelier::kImageKnobs)  // (1.6)
+		atelier::imageText(id - pushatelier::kEditImage, v, module ? module->at_->image.scan() : true, out, size);
 	else if (id >= pushatelier::kEditKeep && id < pushatelier::kEditKeep + atelier::kKeeps)
 		std::snprintf(out, size, "%s", x ? "KEEP" : "off");
 	else if (id == pushatelier::kEditPas + 1)
@@ -313,8 +333,10 @@ inline void atelierFormat(Atelier* module, const core::EditCell& cell, float v, 
 		std::snprintf(out, size, "%d %%", static_cast<int>(std::lround(v * 100.f)));
 	else if (id == pushatelier::kEditPlus + pushatelier::PE_HISTORY)
 		std::snprintf(out, size, "%d", x + 1);
-	else if (id == pushatelier::kEditPlus + pushatelier::PE_SEND)
-		pick(onde::kSendNames, onde::kSendTargets);
+	else if (id == pushatelier::kEditPlus + pushatelier::PE_SEND) {  // (1.7) an address of the session
+		core::SendTo t;
+		std::snprintf(out, size, "%s", (module && module->surface_->sendList.at(x, t)) || x == 0 ? t.name : "");
+	}
 	else if (id == pushatelier::kEditPlus + pushatelier::PE_RKEY)
 		std::snprintf(out, size, "%s%d", theory::noteName(((x % 12) + 12) % 12), x / 12 - 1);
 	else if (id == pushatelier::kEditPlus + pushatelier::PE_RLEN)
@@ -322,7 +344,7 @@ inline void atelierFormat(Atelier* module, const core::EditCell& cell, float v, 
 	else
 		std::snprintf(out, size, "%d", x);
 }
-// --- (1.4) BLEND, with the mouse: the page +ATELIER 5/5, its menu, the picture of the three sounds --------------
+// --- (1.4) BLEND, with the mouse: the page +ATELIER 5/6, its menu, the picture of the three sounds --------------
 /// The sounds a place can take: ATELIER's, the kicks, the files by folder, one more, or the rack.
 inline void blendPlaceMenu(Atelier* m, int which, ui::Menu* menu) {
 	auto pick = [m, which](int kind, const std::string& path) {
@@ -394,6 +416,35 @@ inline facade::EditorConfig atelierEditor(Atelier* module) {
 	facade::EditorConfig c;
 	pushatelier::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s, a = module->at_.get()](appcore::MoreList& l) {
+			s->appMore(l);
+			// USER 1-8: a slot is empty, holds a WAV of the player (chosen in a window of files), or a table of the shelf
+			const auto files = std::make_shared<std::vector<std::string>>(a->shelf->factoryFiles());
+			for (int u = 0; u < onde::kUserSlots; u++) {
+				const auto now = std::make_shared<std::string>();
+				l.add(appcore::wordKept(string::f("USER_%d", u + 1)), appcore::wordKept(string::f("User %d", u + 1)), 0.f, 1.f + static_cast<float>(files->size()), 0.f, true, [=] {
+					if (std::unique_lock<std::mutex> lock(a->bench, std::try_to_lock); lock.owns_lock())
+						*now = a->userPath(u);
+					if (now->empty())
+						return 0.f;
+					const auto f = std::find(files->begin(), files->end(), *now);
+					return f == files->end() ? 1.f : 2.f + static_cast<float>(f - files->begin());
+				}, [=](float v) {
+					const int n = static_cast<int>(std::lround(v));
+					if (n >= 2)
+						return a->userSetUi(u, (*files)[static_cast<size_t>(n - 2)]);
+					const std::string p = n == 1 ? facade::pickWavetable(a->shelf->folder()) : std::string();
+					if (n == 0 || !p.empty())
+						a->userSetUi(u, p);
+				}).words = [=](float v) {
+					const size_t n = static_cast<size_t>(std::lround(v));
+					return n == 0 ? std::string("empty") : n == 1 ? std::string("A WAV...") : n - 2 < files->size() ? neurotable::stemOf((*files)[n - 2]) : std::string();
+				};
+			}
+		};
+#endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushatelier::modTable();
 	c.withLive(s ? &s->liveSet : nullptr, module);
@@ -413,14 +464,15 @@ inline facade::EditorConfig atelierEditor(Atelier* module) {
 		return static_cast<int>(core::insertWalk().order[w < 0 || w >= core::IFX_COUNT ? 0 : w]);
 	};
 	auto sounds = [module]() { return module ? module->at_->blend.count.load() : int(atelier::BP_FILES); };  // (1.4) A and B of BLEND
-	c.build = [fxOf, sounds](core::EditorTable& t) {
+	auto sends = [s]() { return s ? s->sendList.count() : int(onde::kSendTargets); };  // (1.7) the addresses of SEND
+	c.build = [fxOf, sounds, sends](core::EditorTable& t) {
 		int fx[onde::kFxSlots];
 		for (int k = 0; k < onde::kFxSlots; k++)
 			fx[k] = fxOf(k);
-		pushatelier::editorBuild(t, fx, sounds());
+		pushatelier::editorBuild(t, fx, sounds(), sends());
 	};
-	c.key = [fxOf, sounds]() {
-		uint32_t h = 1u + static_cast<uint32_t>(sounds());
+	c.key = [fxOf, sounds, sends]() {
+		uint32_t h = 1u + static_cast<uint32_t>(sounds()) + 4099u * static_cast<uint32_t>(sends());
 		for (int k = 0; k < onde::kFxSlots; k++)
 			h = h * 131u + static_cast<uint32_t>(fxOf(k));
 		return h;
@@ -467,7 +519,288 @@ inline facade::EditorConfig atelierEditor(Atelier* module) {
 	return c;
 }
 
+/// (1.7) SEND, the window's part: every address of now, for the Push, the panel and the page; the WAVs written, each
+/// loaded where it goes. A machine that comes or goes is there within a third of a second.
+struct AtelierSends {
+	std::vector<sendto::Machine> machines;
+	std::vector<core::SendTo> all;
+	core::SendTo chosen;
+	uint32_t seen = 0;
+	double next = 0.0;
+	void step(Atelier* m) {
+		pushatelier::Surface& s = *m->surface_;
+		const bool other = s.sendNow.take(seen, chosen);
+		const double t = system::getTime();
+		if (other || t >= next) {
+			next = t + 0.3;
+			machines = sendto::machines(m);
+			std::vector<core::SendTo> now = sendto::addresses(machines, chosen);
+			if (!sendto::same(now, all)) {
+				all = std::move(now);
+				s.sendList.put(all.data(), static_cast<int>(all.size()));
+				for (const core::SendTo& a : all)  // another machine of its kind came: "LISIERE" is "LISIERE 1" now
+					if (a.same(chosen) && !a.gone && std::strcmp(a.name, chosen.name))
+						s.sendAsk.put(a);
+			}
+		}
+#ifdef PUSHRACK_APP
+		if (m->at_->sentReady.load(std::memory_order_acquire))
+			files(m);
+#endif
+	}
+#ifdef PUSHRACK_APP
+	/// The machine is looked for again: it may have left while the WAV was made.
+	void files(Atelier* m) {
+		atelier::Atelier& a = *m->at_;
+		std::vector<atelier::Atelier::SentFile> l;
+		{
+			std::lock_guard<std::mutex> lock(a.bench);
+			l.swap(a.sentFiles);
+			a.sentReady.store(false, std::memory_order_release);
+		}
+		for (const atelier::Atelier::SentFile& f : l) {
+			std::string why;
+			ModuleWidget* mw = APP->scene->rack->getModule(f.to.id);
+			Instrument* i = mw ? dynamic_cast<Instrument*>(mw->module) : nullptr;
+			const bool off = i && i->isBypassed();  // it would take it once switched on again, much later
+			const bool ok = i && !off && i->sendFile(f.to.place, f.path, why);
+			std::lock_guard<std::mutex> lock(a.bench);
+			if (ok)
+				a.say("SENT > %s", f.to.name);
+			else if (!i)
+				a.say("%.26s IS GONE", f.to.name);
+			else if (off)
+				a.say("%.26s: NOT TAKEN", f.to.name);
+			else
+				a.say("NOT SENT: %.28s", why.empty() ? f.to.name : why.c_str());
+		}
+	}
+	/// For the page: the machines, their number (0: alone), how the sound travels, their places with what each one holds.
+	std::string told() const {
+		std::string o = "{\"l\":[";
+		for (const sendto::Machine& m : machines) {
+			if (o.back() == ']')
+				o += ',';
+			o += "[\"" + std::to_string(m.id) + "\"," + appcore::quoted(m.name.c_str()) + string::f(",%d,%d", m.nth, m.places.empty() ? 0 : static_cast<int>(m.places[0].way));
+			for (const core::SendPlace& p : m.places)
+				o += string::f(",[%d,%s,%s,%d]", static_cast<int>(p.place), appcore::quoted(p.name).c_str(), appcore::quoted(p.what).c_str(), p.empty ? 1 : 0);
+			o += ']';
+		}
+		return o + "]}";
+	}
+	bool choose(Atelier* m, int64_t id, int place) {
+		for (const core::SendTo& t : all)
+			if (t.id == id && t.place == place && !t.gone && (id >= 0 || t.type == onde::SEND_ALL)) {
+				m->surface_->sendAsk.put(t);
+				return true;
+			}
+		return false;
+	}
+#endif
+};
+
+#ifdef PUSHRACK_APP
+struct AtelierWidget : ModuleWidget, appcore::Does {
+	// --- what its page draws and does that is no knob (res/pages/atelier.js) ---
+	enum PageView { PV_SOUND, PV_NOTES, PV_CURVES, PV_DRAW, PV_BLEND, PV_IMAGE };  // VUES, in the page
+	int pageView = -1, pageGesture = 0;
+	double pageSeen = -10.0;
+	uint32_t pictureN = 0;
+	std::string picture;  // the picture as the panel shows it, 128 x 64: a sign each, 3 x its light 0-7 + where it is (left, middle, right)
+	bool pageShows(int v) const { return pageView == v && system::getTime() - pageSeen < 0.6; }
+	static void ints(std::string& o, const float* x, int n, float k) {
+		o += '[';
+		for (int i = 0; i < n; i++) {
+			if (i)
+				o += ',';
+			o += std::to_string(static_cast<int>(std::lround(k * x[i])));
+		}
+		o += ']';
+	}
+	/// `h` the history and where it is, `c` its cost, `s` what it says, `l` the links (source, where, amount, curve, scaled by),
+	/// `cv` `ct` `ti` the curves A and B, their times, TIMED, `d` DRAWN, `b` BLEND, `i` IMAGE.
+	std::string pageState(Atelier* m) {
+		const atelier::Atelier& a = *m->at_;
+		const atelier::Atelier::Pub& sh = a.shown();
+		const float* v = sh.s.v;
+		char said[40];
+		std::memcpy(said, a.saidText, sizeof(said));
+		said[sizeof(said) - 1] = 0;
+		std::string o = string::f("{\"h\":[%d,%d],\"c\":%d,\"s\":", sh.hist, m->surface_->history, static_cast<int>(std::lround(pushatelier::costOf(v))));
+		o += appcore::quoted(said) + string::f(",\"sn\":%u,\"to\":[", a.saidN.load());  // (1.7) where SEND goes
+		const core::SendTo& to = sends.chosen;
+		const bool gone = !sends.all.empty() && sends.all.back().gone;
+		o += appcore::quoted(to.name) + string::f(",%d,\"", gone ? 1 : 0) + std::to_string(to.id) + string::f("\",%d,%d],\"l\":[", static_cast<int>(to.place), static_cast<int>(to.way));
+		for (int i = 0; i < onde::kLinks; i++) {
+			const float l[5] = {v[onde::linkP(i, onde::LK_SRC)], v[onde::linkP(i, onde::LK_DST)], 100.f * v[onde::linkP(i, onde::LK_AMT)],
+			                    100.f * v[onde::linkP(i, onde::LK_CURVE)], v[onde::P_LINKAUX + i]};
+			if (i)
+				o += ',';
+			ints(o, l, 5, 1.f);
+		}
+		o += "],\"cv\":[";
+		ints(o, v + onde::P_CURVEA, onde::kCurvePts, 100.f), o += ',';
+		ints(o, v + onde::P_CURVEB, onde::kCurvePts, 100.f), o += "],\"ct\":[";
+		ints(o, sh.s.ct[0], onde::kCurvePts, 100.f), o += ',';
+		ints(o, sh.s.ct[1], onde::kCurvePts, 100.f);
+		o += string::f("],\"ti\":[%d,%d]", static_cast<int>(sh.s.opt[atelier::OPT_TIMEDA]), static_cast<int>(sh.s.opt[atelier::OPT_TIMEDB]));
+		const atelier::Drawn& d = sh.s.drawn;
+		o += string::f(",\"d\":{\"n\":%d,\"p\":%d,\"k\":[%d,%d,%d,%d],\"w\":[", static_cast<int>(d.frames), static_cast<int>(d.pts), static_cast<int>(d.kind[0]), static_cast<int>(d.kind[1]),
+		               static_cast<int>(d.kind[2]), static_cast<int>(d.kind[3]));
+		for (int f = 0; f < atelier::kDrawFrames; f++) {
+			if (f)
+				o += ',';
+			ints(o, d.w[f], atelier::kDrawPts, 100.f);
+		}
+		o += "],\"h\":[";
+		for (int f = 0; f < atelier::kDrawFrames; f++) {
+			if (f)
+				o += ',';
+			ints(o, d.h[f], atelier::kDrawHarm, 100.f);
+		}
+		const atelier::Blender& b = a.blend;
+		const int take = b.take.load();
+		o += "]},\"b\":{\"t\":[" + appcore::quoted(b.title[0]) + "," + appcore::quoted(b.title[1]);
+		o += string::f("],\"w\":%d,\"b\":%d,\"r\":%d}", take == atelier::Blender::TK_OFF ? -1 : b.takeFor, b.busy.load() ? 1 : 0, b.ready.load() ? 1 : 0);
+		const atelier::Imager& im = a.image;
+		o += string::f(",\"i\":{\"v\":%d,\"l\":%d,\"p\":%d,\"b\":%d,\"pen\":[%d,%d,%d,%d]}}", im.blank.load() ? 1 : 0, im.loop.load() ? 1 : 0, im.playing.load() ? 1 : 0, im.busy.load() ? 1 : 0,
+		               static_cast<int>(std::lround(100.f * pad->size)), static_cast<int>(std::lround(100.f * pad->light)), static_cast<int>(pad->side), pad->eraser ? 1 : 0);
+		return o;
+	}
+	/// What the view shows that is long: the waves of the three oscillators, those of BLEND, the picture. Signs from '#', never a
+	/// quote nor a backslash.
+	std::string pageCurves(Atelier* m, int view) {
+		atelier::Atelier& a = *m->at_;
+		std::string o;
+		if (view != PV_BLEND && view != PV_IMAGE) {
+			a.waves.looked = true;
+			o = "{\"o\":[";
+			std::lock_guard<std::mutex> lock(a.waves.ink);
+			for (int k = 0; k < onde::kOsc; k++) {
+				o += k ? ",\"" : "\"";
+				for (const auto& row : a.waves.y[k])
+					for (const int8_t y : row)
+						o += static_cast<char>(35 + (static_cast<int>(y) + 100) * 56 / 200);
+				o += '"';
+			}
+			return o + "]}";
+		}
+		if (view == PV_BLEND) {
+			o = "{\"w\":[";
+			for (int k = 0; k < 3; k++) {
+				o += k ? ",\"" : "\"";
+				for (int i = 0; i < atelier::Blender::kPoints; i++)
+					o += static_cast<char>(35 + static_cast<int>(std::lround(56.f * math::clamp(a.blend.wave[k][i].load(), 0.f, 1.f))));
+				o += '"';
+			}
+			return o + "]}";
+		}
+		pad->refresh();
+		if (pictureN != pad->pixelsN || picture.empty()) {
+			pictureN = pad->pixelsN;
+			picture.clear();
+			for (int y = 0; y < imagesound::kH; y += 2)
+				for (int x = 0; x < imagesound::kW; x += 2) {
+					int most[3] = {0, 0, 0};
+					for (int q = 0; q < 4; q++) {
+						const uint8_t* c = &pad->pixels[4 * (static_cast<size_t>(y + q / 2) * imagesound::kW + static_cast<size_t>(x + q % 2))];
+						if (c[0] + c[1] + c[2] > most[0] + most[1] + most[2])
+							most[0] = c[0], most[1] = c[1], most[2] = c[2];
+					}
+					const int light = std::max(most[0], std::max(most[1], most[2])) * 7 / 255;
+					const int side = 100 * most[2] < 55 * most[0] ? 0 : 100 * most[0] < 60 * most[2] ? 2 : 1;
+					picture += static_cast<char>(35 + 3 * light + side);
+				}
+		}
+		return "{\"p\":\"" + picture + "\"}";
+	}
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		Atelier* m = dynamic_cast<Atelier*>(module);
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		if (!m)
+			return false;
+		if (is("state")) {
+			pageView = n, pageSeen = system::getTime();
+			m->surface_->pageImage.store(n == PV_IMAGE);
+			return said = pageState(m), true;
+		}
+		if (is("curves")) {
+			said = pageCurves(m, n);
+			return !said.empty();
+		}
+		if (is("targets"))  // (1.7) SEND: every machine that takes a sound, its places
+			return said = sends.told(), true;
+		if (is("sendto"))  // the place `n` of the machine `word`; -1 and -1: ALL
+			return word && sends.choose(m, std::strtoll(word, nullptr, 10), n);
+		if (is("live"))  // where the picture is read, 0..1; under 0: silent
+			return said = string::f("[%.3f]", m->at_->image.at.load()), true;
+		core::EditorLink& link = m->surface_->editor;
+		float x = 0.f, y = 0.f;
+		const int given = word ? std::sscanf(word, "%f %f", &x, &y) : 0;
+		if (is("curve")) {  // the point `n` & 15 of the curve A or B (+ 16), its time (+ 32); + 64: a new gesture
+			if (given < 1)
+				return false;
+			if (n & 64)
+				pageGesture = editor->newGesture();
+			return link.set((n & 32 ? pushatelier::kEditTime : static_cast<int>(onde::P_CURVEA)) + (n & 31), math::clamp(x, n & 32 ? 0.f : -1.f, 1.f), pageGesture);
+		}
+		if (is("timed"))
+			return link.set(pushatelier::kEditOpt + atelier::OPT_TIMEDA + (n & 1), n & 2 ? 1.f : 0.f, editor->newGesture());
+		if (is("link")) {  // how much the link `n` & 15 moves; + 16: a new gesture
+			if (given < 1)
+				return false;
+			if (n & 16)
+				pageGesture = editor->newGesture();
+			return link.set(onde::linkP(n & 15, onde::LK_AMT), math::clamp(x, -1.f, 1.f), pageGesture);
+		}
+		if (is("point"))
+			return link.act(pushatelier::kPageDrawPt, n);
+		if (is("drawop"))
+			return link.act(pushatelier::kPageDrawOp, n);
+		if (is("hear"))
+			return m->blendHear(math::clamp(n, 0, 2)), true;
+		if (is("take"))
+			return m->blendArm.store(n & 1), true;
+		if (is("blend")) {  // `n` & 7: one of these; the place USER << 3
+			static const uint8_t kOps[5] = {atelier::BO_SWAP, atelier::BO_DICE, atelier::BO_TABLE, atelier::BO_SOUND, atelier::BO_WAV};
+			if ((n & 7) > 4)
+				return false;
+			atelier::Ask q;
+			q.kind = atelier::A_BLEND, q.a = kOps[n & 7], q.b = static_cast<uint8_t>((n >> 3) & 7), q.seed = random::u32() | 1u;
+			std::lock_guard<std::mutex> lock(m->at_->bench);
+			m->at_->blendServe(q);
+			return true;
+		}
+		if (is("give")) {  // the picture, as BLEND's
+			static const int kOps[4] = {atelier::IO_NEGATIVE, atelier::IO_TABLE, atelier::IO_SOUND, atelier::IO_WAV};
+			m->at_->imageAsk(kOps[n & 3], (n >> 2) & 7);
+			return true;
+		}
+		if (is("key")) {  // a key of the picture, as on the panel
+			if (n < 0 || n >= ImagePad::K_COUNT || n == ImagePad::K_SIZE || n == ImagePad::K_LIGHT || n == ImagePad::K_GIVE)
+				return false;
+			return pad->press(n), true;
+		}
+		if (is("pen")) {
+			if (given < 1)
+				return false;
+			return (n ? pad->light : pad->size) = math::clamp(x, 0.f, 1.f), true;
+		}
+		if (is("paint")) {  // from the left and from the bottom, 0..1; + 1: the first of a stroke, + 2: the eraser
+			if (given < 2)
+				return false;
+			if (n & 1)
+				pad->erasing = (n & 2) || pad->eraser;
+			pad->strokeTo(Vec(x * imagesound::kW - 0.5f, y * imagesound::kH - 0.5f), (n & 1) != 0);
+			return true;
+		}
+		if (is("painted"))
+			return m->at_->image.changed(true), true;
+		return false;
+	}
+#else
 struct AtelierWidget : ModuleWidget {
+#endif
 	static const look::Chrome& chrome() {
 		static const look::Chrome c = look::chromeOf(atelierId());
 		return c;
@@ -480,7 +813,11 @@ struct AtelierWidget : ModuleWidget {
 		look::Scope scope(chrome());
 		ModuleWidget::drawLayer(args, layer);
 	}
-	bool roomMade = false;
+	bool roomMade = false, imageView = false;
+	AtelierSends sends;  // (1.7)
+	facade::EditorWidget* editor = nullptr;
+	ImagePad* pad = nullptr;
+	facade::PatternButton* pattern = nullptr;
 	AtelierWidget(Atelier* module) {
 		setModule(module);
 		box.size = Vec(kAtelierW, RACK_GRID_HEIGHT);
@@ -490,9 +827,15 @@ struct AtelierWidget : ModuleWidget {
 		d->module = module;
 		d->box.size = box.size;
 		addChild(d);
-		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(kPatX, kPatY), Vec(8.f * kPatPitch, kPatH), 0.f, kPatPitch);
+		pattern = facade::addPatternButton(this, Vec(kWellX + kWellW - 10.f - facade::kPatternButtonW, kWellY + 104.5f), cernes::ink(), aResin());
+		facade::addPatternScenes(this, module ? &module->surface_->editor : nullptr, Vec(kPatX, kPatY), Vec(8.f * kPatPitch, kPatH), 0.f, kPatPitch);
+		pad = new ImagePad;  // (1.6) over the well, while IMAGE is up
+		pad->m = module;
+		pad->box = math::Rect(Vec(kWellX, kWellY), Vec(kWellW, kWellH));
+		pad->visible = false;
+		addChild(pad);
 		look::addTag(this, module, Vec(kAtelierW - cernes::kMargin - 110.f, 10.f), 110.f);
-		look::addEditor(this, atelierEditor(module), Vec(kEditorX + 5.f, kEditorY + 5.f), Vec(kEditorW - 10.f, kEditorH - 10.f), kEditorZoom);
+		editor = look::addEditor(this, atelierEditor(module), Vec(kEditorX + 5.f, kEditorY + 5.f), Vec(kEditorW - 10.f, kEditorH - 10.f), kEditorZoom);
 		core::ModIn* mod = module ? &module->surface_->mod : nullptr;
 		const core::ModTable* table = &pushatelier::modTable();
 		for (int i = 0; i < core::kModIns; i++) {
@@ -521,16 +864,42 @@ struct AtelierWidget : ModuleWidget {
 	void step() override {
 		look::Scope scope(chrome());
 		look::makeRoom(this, roomMade);
+		Atelier* m = dynamic_cast<Atelier*>(module);
+		if (m) {  // (1.6)
+			const bool view = m->at_->image.view.load();
+			if (view && !imageView)  // its settings come with it
+				editor->setTab(core::TAB_PLUS), editor->scroll = 99;
+			imageView = view;
+			pad->shown(m->at_->image.up.load());
+			pattern->visible = !pad->visible;  // the picture covers the well
+		}
 		ModuleWidget::step();
-		if (Atelier* m = dynamic_cast<Atelier*>(module))
+		if (m) {
+			bool blend = false;
+			for (int i = 0; i < editor->placed.sections; i++)
+				blend = blend || editor->placed.sec[i].page == pushatelier::kPanelTabs.page(core::TAB_PLUS, pushatelier::kSubBlend);
+			blend = blend && editor->tab == core::TAB_PLUS;
+#ifdef PUSHRACK_APP
+			blend = blend || pageShows(PV_BLEND);
+			m->surface_->pageImage.store(pageShows(PV_IMAGE));
+#endif
+			m->surface_->blendRow.store(blend);
+			sends.step(m);
 			m->serviceUser();
+		}
 	}
-	/// (part C) A WAV dropped on the panel: GEN SAMPLE's. (1.4) BLEND's page up: A, on the left half, or B.
+	/// (part C) A WAV dropped on the panel: GEN SAMPLE's. (1.4) BLEND's page up: A, on the left half, or B. (1.6) A
+	/// picture: IMAGE's.
 	void onPathDrop(const PathDropEvent& e) override {
 		Atelier* mod = dynamic_cast<Atelier*>(module);
 		if (!mod || e.paths.empty())
 			return;
-		if (mod->surface_->editor.panelTab.load() == blendPanelPage()) {
+		if (atelier::Imager::pictureFile(e.paths[0])) {
+			mod->at_->image.open(e.paths[0]);
+			e.consume(this);
+			return;
+		}
+		if (mod->surface_->blendRow.load()) {
 			mod->at_->blendFile(e.pos.x < 0.5f * box.size.x ? 0 : 1, e.paths[0]);
 			e.consume(this);
 			return;
@@ -550,11 +919,20 @@ struct AtelierWidget : ModuleWidget {
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [link]() { return link->follow.load(); },
 		                                  [link](bool on) { link->follow.store(on); }));
 		menu->addChild(new MenuSeparator);
-		static const char* const kAsk[6] = {"GEN (Shift + New)", "MUTATE (New)", "FREEDOM (lower row)", "SEND to the machines", "RENDER a WAV",
+		static const char* const kAsk[6] = {"GEN (Shift + New)", "MUTATE (New)", "FREEDOM (lower row)", "SEND to the place chosen", "RENDER a WAV",
 		                                     "INIT: one saw, no filter, no link, no FX (Delete + GEN)"};
 		for (int i = 0; i < 6; i++)
 			menu->addChild(createMenuItem(kAsk[i], "", [mod, i]() { mod->askAction.store(i, std::memory_order_release); }));
 		menu->addChild(createSubmenuItem("BLEND: two sounds melted into one", "", [mod](ui::Menu* sub) { blendMenu(mod, sub); }));
+		facade::addFindSound(menu, mod);
+		menu->addChild(createSubmenuItem("IMAGE: a picture becomes a sound", "", [mod, this](ui::Menu* sub) {  // (1.6)
+			atelier::Imager* im = &mod->at_->image;
+			sub->addChild(createBoolMenuItem("Shown on the panel", "", [im]() { return im->view.load(); }, [im](bool on) { im->view = on; }));
+			sub->addChild(createMenuItem("Load a PNG or a JPG...", "or drop it on the panel", [this]() { pad->load(); }));
+			sub->addChild(createMenuItem("Another picture (GEN)", "", [mod, im]() { im->view = true, mod->at_->imageAsk(atelier::IO_GEN, 0, random::u32() | 1u); }));
+			sub->addChild(new MenuSeparator);
+			pad->giveMenu(sub);
+		}));
 		menu->addChild(createMenuItem("Load a sample: a table of it (GEN SAMPLE)...", mod->at_->smp.name, [mod]() {
 			osdialog_filters* filters = osdialog_filters_parse("WAV:wav,WAV");
 			char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);

@@ -159,7 +159,7 @@ constexpr WorldShape kWorld[M_COUNT - M_DUDUK] = {
 	{0.f, 0.f, 0.45f, 0.30f, 0.20f, 0.55f, 0.85f, 0.45f, 1100.f, 3.2f, -1.5f, 0.10f, 0.07f, 0.f, 0.f, 0.f, 1.f},   // SHAKU: long jet, a lot of air
 	{0.f, 0.f, 0.45f, 0.30f, 0.10f, 0.35f, 0.80f, 0.40f, 1300.f, 3.4f, 2.0f, 0.006f, 0.07f, 0.f, 0.f, 0.f, 1.f},   // BANSURI: sweet; the kan from above
 	{0.f, 0.f, 0.45f, 0.34f, 0.16f, 0.60f, 0.60f, 0.25f, 1700.f, 2.6f, -0.8f, 0.06f, 0.35f, 0.f, 0.f, 0.f, 1.f},  // NEY: the band follows the note (below)
-	{0.f, 0.f, 0.36f, 0.42f, 0.02f, 0.10f, 0.35f, 0.02f, 3200.f, 1.6f, 1.0f, 0.01f, 0.12f, 1900.f, 0.9f, 1.5f, 0.45f},  // ZURNA: the bell
+	{0.f, 0.f, 0.36f, 0.42f, 0.02f, 0.10f, 0.35f, 0.02f, 3200.f, 1.6f, 1.0f, 0.01f, 0.30f, 1900.f, 0.9f, 1.5f, 0.45f},  // ZURNA: the bell
 };
 inline const WorldShape& world(int m) { return kWorld[m >= M_DUDUK && m < M_COUNT ? m - M_DUDUK : 0]; }
 
@@ -614,7 +614,8 @@ struct Engine {
 			if (m == M_NEY)
 				body = 0.35f * rad + 2.f * vo.lip.process(rad);
 			else if (m == M_ZURNA)
-				body = world(m).dry * rad + world(m).band * vo.lip.process(rad);
+				// (lot 26) its reed held at the choke gives one steady pressure: the breath is heard at the bell
+				body = (1.f + vibAmt * vo.vibNow) * (world(m).dry * rad + world(m).band * (1.f + 1.5f * vibAmt * vo.vibNow) * vo.lip.process(rad));
 			float y = vo.tone.process(body) + airHeard * vo.env * (0.4f + drive) * n * 0.25f;
 			if (!(std::fabs(y) < 50.f) || !(std::fabs(vo.bore.at(1)) < 50.f)) {
 				vo.clear();
@@ -827,7 +828,7 @@ constexpr Factory kFactory[kFactoryCount] = {
 	// (moteurs 5)
 	{"Ney", {{P_MODEL, M_NEY}, {P_AIR, 0.6f}, {P_BRIGHT, 0.5f}, {P_VIBRATO, 0.4f}, {P_VIB_RATE, 0.3f}, {P_VIB_DELAY, 0.5f}, {P_ATTACK, 0.25f}, {P_GLIDE, 0.35f},
 	         {P_ORNAMENT, 0.6f}, {P_OVERBLOW, 0.2f}, {P_PLAY, PLAY_LEGATO}, {-1, 0}}},
-	{"Zurna", {{P_MODEL, M_ZURNA}, {P_BREATH, 0.75f}, {P_AIR, 0.15f}, {P_BRIGHT, 0.65f}, {P_VIBRATO, 0.15f}, {P_ATTACK, 0.05f}, {P_TONGUE, 0.7f}, {P_RELEASE, 0.15f},
+	{"Zurna", {{P_MODEL, M_ZURNA}, {P_BREATH, 0.75f}, {P_AIR, 0.15f}, {P_BRIGHT, 0.65f}, {P_VIBRATO, 0.4f}, {P_VIB_DELAY, 0.55f}, {P_ATTACK, 0.05f}, {P_TONGUE, 0.7f}, {P_RELEASE, 0.15f},
 	           {P_ORNAMENT, 0.5f}, {P_OVERBLOW, 0.2f}, {P_PLAY, PLAY_LEGATO}, {-1, 0}}},
 };
 

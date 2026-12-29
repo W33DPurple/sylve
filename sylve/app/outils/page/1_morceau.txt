@@ -1,0 +1,226 @@
+# Night walk : la grande image, FORÊT, RACINE, CANOPÉE, SPORE, LINKS, SÈVE, AMP, ATELIER, LISIÈRE, ORAGE, le mixeur.
+# Joué par app/outils/images_page.sh ; mots vérifiés dans res/pages et app/host/Robot.cpp le 29/12.
+accueil 0
+bulle 0
+depart
+accueil 0
+bulle 0
+attendre 800
+sauver ../page/brut/Night walk.vcv
+
+dire la grande image : FORÊT, le mixeur ouvert
+choisir Foret
+attendre 300
+clic "TRACKS"
+clic "SOURCE tab"
+lecture 1
+mesures 4
+survol 120 27 60
+mesures 1
+capture ../page/brut/sylve.png
+clic "HIDE"
+attendre 400
+dire l'animation : foret
+survol 120 27 60
+fois 24
+attendre 40
+capture ../page/gif/foret_1_$i.png
+fin
+
+dire FORÊT, son filtre
+clic "FILTER tab"
+attendre 200
+survol 120 27 60
+mesures 1
+capture ../page/brut/foret.png
+
+dire RACINE, son filtre qui bouge
+choisir Racine
+attendre 400
+clic "FILTER tab"
+attendre 200
+survol 120 27 60
+mesures 1
+capture ../page/brut/racine.png
+dire l'animation : racine
+fois 12
+glisser "Cutoff" 0 7
+capture ../page/gif/racine_1_$i.png
+fin
+fois 12
+glisser "Cutoff" 0 -7
+capture ../page/gif/racine_2_$i.png
+fin
+
+dire RACINE, la page AMP : saturation et repli
+clic "AMP tab"
+attendre 200
+clic "The page DRIVE + FOLD"
+attendre 200
+glisser "Amount" 0 -70
+glisser "Drive" 0 -40
+attendre 200
+attendu vu Symmetry
+survol 120 27 60
+mesures 1
+capture ../page/brut/amp.png
+
+dire LINKS dans la machine : la courbe 1 de SÈVE sur quatre réglages
+clic "FILTER tab"
+attendre 200
+clic "What moves on its own in this machine: its sources, the curves of SÈVE, and every setting they move"
+attendre 400
+attendu vu BY SOURCE
+clic "SÈVE 1: it moves nothing here yet"
+attendre 200
+clic "Click: SÈVE 1 moves RACINE Cutoff"
+attendre 200
+clic "Click: SÈVE 1 moves RACINE Resonance"
+attendre 200
+clic "AMP tab"
+attendre 200
+clic "Click: SÈVE 1 moves RACINE Drive"
+attendre 200
+clic "Click: SÈVE 1 moves RACINE Fold Amount"
+attendre 200
+clic "FILTER tab"
+attendre 200
+survol 120 27 60
+mesures 4
+capture ../page/brut/links.png
+touche echap
+attendre 200
+
+dire SÈVE, sa courbe 1 et ce qu'elle bouge
+vue seve
+attendre 500
+survol 120 27 60
+mesures 4
+capture ../page/brut/seve.png
+vue machine
+attendre 300
+
+dire CANOPÉE, son enveloppe
+choisir Canopee
+attendre 400
+dire l'animation : canopee
+survol 120 27 60
+fois 24
+attendre 40
+capture ../page/gif/canopee_1_$i.png
+fin
+clic "AMP tab"
+attendre 200
+clic "The page ENVELOPE"
+attendre 200
+glisser "Attack" 0 -22
+glisser "Decay" 0 -12
+glisser "Release" 0 -18
+attendre 200
+survol 120 27 60
+mesures 1
+capture ../page/brut/canopee.png
+
+dire SPORE
+choisir Spore
+attendre 300
+gen Spore 0 7
+clic "FILTER tab"
+attendre 300
+survol 120 27 60
+mesures 1
+capture ../page/brut/spore.png
+dire l'animation : spore
+fois 12
+glisser "Cutoff" 0 7
+capture ../page/gif/spore_1_$i.png
+fin
+fois 12
+glisser "Cutoff" 0 -7
+capture ../page/gif/spore_2_$i.png
+fin
+
+dire ATELIER
+ajouter Atelier
+attendre 400
+choisir Atelier
+attendre 300
+gen Atelier 0 7
+attendre 400
+survol 120 27 60
+mesures 2
+capture ../page/brut/atelier.png
+
+dire LISIÈRE, ses quatre pistes
+ajouter Lisiere
+attendre 400
+choisir Lisiere
+attendre 300
+clic "GEN and MUTATE change both"
+attendre 100
+clic "Open track 1: its knobs, its tabs, its notes on the keyboard"
+attendre 200
+clic "A new pattern"
+attendre 900
+clic "Open track 2: its knobs, its tabs, its notes on the keyboard"
+attendre 200
+clic "A new pattern"
+attendre 900
+clic "Open track 3: its knobs, its tabs, its notes on the keyboard"
+attendre 200
+clic "A new pattern"
+attendre 900
+clic "Open track 4: its knobs, its tabs, its notes on the keyboard"
+attendre 200
+clic "A new pattern"
+attendre 900
+clic "Open track 1: its knobs, its tabs, its notes on the keyboard"
+attendre 200
+survol 120 27 60
+mesures 2
+capture ../page/brut/lisiere.png
+
+dire ORAGE, trois effets tenus et la tension
+ajouter Orage
+attendre 400
+choisir Orage
+attendre 300
+clic "Each effect you touch stays on"
+clic "LP: hold it and the effect plays, higher is stronger; one click: it stays, another takes it off; right click: its settings."
+clic "STUTTER: hold it and the effect plays, higher is stronger; one click: it stays, another takes it off; right click: its settings."
+clic "DUB: hold it and the effect plays, higher is stronger; one click: it stays, another takes it off; right click: its settings."
+glisser "Tension" 0 -50
+attendre 200
+survol 120 27 60
+mesures 1
+capture ../page/brut/orage.png
+enlever Orage
+attendre 300
+
+dire deux machines sur une voie du mixeur
+choisir Foret
+vue arr
+attendre 300
+clic "SONG"
+attendre 300
+clic "RACINE channel"
+attendre 300
+clic "4  SPORE"
+attendre 400
+vue machine
+choisir Racine
+attendre 300
+clic "SHOW"
+attendre 400
+page 0
+attendre 200
+clic "channel detail"
+attendre 400
+survol 120 27 60
+mesures 2
+capture ../page/brut/mixer.png
+clic "channel detail"
+attendre 200
+clic "HIDE"
+attendre 400
+quitter

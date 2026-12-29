@@ -18,7 +18,8 @@
 //   DUCK   a key 0..1 (FORET's kick envelope on core::SidechainBus, or the
 //          level of an audio key: duckKey()) goes through ATTACK, HOLD and
 //          RELEASE; the gain is 1 - DEPTH * curve(key). CURVE 0 = linear,
-//          1 = the dip held longer and released faster at the end.
+//          1 = the dip held longer and released faster at the end. (lot22)
+//          DEPTH is the knob: its law and the edge of the dip, DuckLaw.hpp.
 //   GATE   opens over THRESHOLD (and closes 4 dB below it: no chatter),
 //          ATTACK to open, HOLD, RELEASE down to RANGE (-80 dB = shut).
 //          THRESHOLD at its bottom (-80 dB) = off: the sample goes through.
@@ -30,6 +31,7 @@
 // saves it as numbers with pack / unpack) and a macro: the one-knob controls
 // of the machines write those settings, so the knob keeps its sound and the
 // detail can still be changed by hand.
+#include "DuckLaw.hpp"
 #include <cmath>
 #include <cstdint>
 
@@ -190,7 +192,7 @@ inline GlueSet glueMacroForet(float a) {
 // --- DUCK --------------------------------------------------------------------------------
 enum DuckSource : uint8_t { DUCK_KICK, DUCK_SCIN, DUCK_SOURCES };
 struct DuckSet {
-	float depth = 0.f;       // 0 .. 1 (1 = down to nothing)
+	float depth = 0.f;       // 0 .. 1, the knob (DuckLaw.hpp: 1 = -24 dB)
 	float attackMs = 1.f;    // 0 .. 50
 	float holdMs = 0.f;      // 0 .. 500
 	float releaseMs = 150.f; // 10 .. 2000
@@ -204,6 +206,7 @@ struct Duck {
 	float cAtt = 1.f, cRel = 0.f, attFor = -1.f, relFor = -1.f;
 	float gainNow = 1.f;
 	float lastKey = 0.f;  // (2026-11-12) the key at the sample before (HOLD: only a rising key is a peak)
+	DuckGain law;         // (lot22)
 
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;
@@ -213,6 +216,7 @@ struct Duck {
 	void reset() {
 		env = held = aim = lastKey = 0.f;
 		gainNow = 1.f;
+		law.reset();
 	}
 	/// True when it does nothing (no depth, the dip over).
 	bool idle(const DuckSet& s) const { return s.depth <= 0.f && gainNow >= 1.f; }
@@ -258,21 +262,33 @@ struct Duck {
 		float c = clampf(s.curve, 0.f, 1.f);
 		// Curve: the envelope bent towards 1 (the dip stays down longer).
 		float e = c > 0.f && env > 0.f ? 1.f - std::pow(1.f - env, 1.f + 3.f * c) : env;  // (r4 perf) env 0: 0, without the call
-		float g = 1.f - clampf(s.depth, 0.f, 1.f) * e;
-		gainNow = g;
-		return g;
+		gainNow = law.of(clampf(s.depth, 0.f, 1.f), e, sr);
+		return gainNow;
 	}
 };
 
 /// An audio key for DUCK (another channel, SC IN): its peak, 0..1 (5 V = 1),
-/// rising at once and falling in 10 ms.
+/// rising at once, (lot22) held for half a turn of 40 Hz, then falling in 10 ms:
+/// without the hold a kick at 50 Hz shook what it ducked a hundred times a second.
 struct KeyFollower {
 	float v = 0.f, c = 0.002f;
-	void setSampleRate(float sr) { c = coef(10.f, sr > 1000.f ? sr : 48000.f); }
+	int hold = 600, left = 0;
+	void setSampleRate(float sr) {
+		sr = sr > 1000.f ? sr : 48000.f;
+		c = coef(10.f, sr);
+		hold = static_cast<int>(0.0125f * sr);
+	}
 	float process(float l, float r) {
 		float a = std::fabs(l) > std::fabs(r) ? std::fabs(l) : std::fabs(r);
 		a /= kNominalVolts;
-		v = a > v ? a : v + c * (a - v);
+		if (a >= v) {
+			v = a;
+			left = hold;
+		}
+		else if (left > 0)
+			left--;
+		else
+			v += c * (a - v);
 		return v > 1.f ? 1.f : v;
 	}
 };

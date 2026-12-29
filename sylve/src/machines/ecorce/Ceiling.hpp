@@ -120,6 +120,62 @@ struct Clipper4x {
 	}
 };
 
+/// The highest point of the sound between its samples: four times oversampled (32 taps a phase), a parabola through
+/// the highest three. (lot 23) From Finish.hpp, for the true-peak ceiling too: its two half-band stages missed the top
+/// of the hats, and 0.1 to 0.3 dB went over what CEILING says (an export at -1.0 dBTP read -0.7).
+struct PeakFour {
+	static constexpr int kSide = 16;
+	float taps[3][2 * kSide];
+	float four[2][2] = {};  // the last two of the four times oversampled, a side (for the parabola)
+	PeakFour() {
+		auto bessel = [](double x) {
+			double s = 1.0, t = 1.0;
+			for (int k = 1; k < 40; k++) {
+				t *= (x / (2.0 * k)) * (x / (2.0 * k));
+				s += t;
+			}
+			return s;
+		};
+		for (int p = 0; p < 3; p++) {
+			double sum = 0.0, h[2 * kSide];
+			for (int k = 0; k < 2 * kSide; k++) {
+				const double x = k - kSide + 1 - 0.25 * (p + 1), w = x / kSide;
+				h[k] = std::sin(3.14159265358979323846 * x) / (3.14159265358979323846 * x) * bessel(5.0 * std::sqrt(std::fmax(0.0, 1.0 - w * w)));
+				sum += h[k];
+			}
+			for (int k = 0; k < 2 * kSide; k++)
+				taps[p][k] = static_cast<float>(h[k] / sum);
+		}
+	}
+	void reset() { four[0][0] = four[0][1] = four[1][0] = four[1][1] = 0.f; }
+	/// Around the sample kSide back in the ring `a` (its last sample at `at`), side `c`; `ceil` a volt level: nobody asks under half of it.
+	float around(const float* a, int c, int at, int mask, float ceil) {
+		const float x0 = a[(at - kSide) & mask], x1 = a[(at - kSide + 1) & mask];
+		if (std::fmax(std::fabs(x0), std::fabs(x1)) < 0.5f * ceil) {
+			four[c][0] = four[c][1] = x1;
+			return 0.f;
+		}
+		float v[6] = {four[c][0], four[c][1], 0.f, 0.f, 0.f, x1}, most = 0.f;
+		for (int p = 0; p < 3; p++) {
+			float y = 0.f;
+			for (int k = 0; k < 2 * kSide; k++)
+				y += taps[p][k] * a[(at - 2 * kSide + 1 + k) & mask];
+			v[2 + p] = y;
+		}
+		for (int i = 1; i < 5; i++) {
+			const float l = v[i - 1], m = v[i], r = v[i + 1], s = std::fabs(m);
+			most = std::fmax(most, s);
+			if (s > 0.8f * ceil && s >= std::fabs(l) && s >= std::fabs(r)) {
+				const float bend = l - 2.f * m + r;
+				if (std::fabs(bend) > 1e-9f)
+					most = std::fmax(most, std::fabs(m - 0.125f * (l - r) * (l - r) / bend));
+			}
+		}
+		four[c][0] = v[4], four[c][1] = x1;
+		return std::fmax(most, std::fabs(x1));
+	}
+};
+
 /// The release of the limiter, a step of the control (P_CEIL_REL).
 constexpr float kCeilReleaseSeconds[4] = {0.01f, 0.03f, 0.1f, 0.3f};
 constexpr int kCeilReleaseAuto = 4;
@@ -127,10 +183,9 @@ constexpr int kCeilReleaseAuto = 4;
 struct TruePeakLimiter {
 	static constexpr int kRing = 1024;  // samples, a power of two
 	static constexpr int kMask = kRing - 1;
-	static constexpr int kDetect = 19;  // the two half-band stages, in samples
+	static constexpr int kDetect = 19;  // samples the detector may take (PeakFour: 16)
 	static constexpr float kLookSeconds = 0.0015f;
-	sfx::Halfband2x<8> first[2];
-	sfx::Halfband2x<4> second[2];
+	PeakFour top;
 	float audio[2][kRing] = {};
 	// The least gain over the window: a queue of (sample, gain), increasing.
 	int64_t qAt[kRing] = {};
@@ -159,12 +214,10 @@ struct TruePeakLimiter {
 		reset();
 	}
 	void reset() {
-		for (int c = 0; c < 2; c++) {
-			first[c].reset();
-			second[c].reset();
+		top.reset();
+		for (int c = 0; c < 2; c++)
 			for (float& v : audio[c])
 				v = 0.f;
-		}
 		for (float& v : held)
 			v = 1.f;
 		sum = static_cast<double>(look);
@@ -183,19 +236,10 @@ struct TruePeakLimiter {
 		int at = static_cast<int>(n & kMask);
 		audio[0][at] = l;
 		audio[1][at] = r;
-		// The peak between the samples (four values a sample, per side), and
-		// the samples themselves, as late as the detector.
-		float peak = 0.f;
-		for (int c = 0; c < 2; c++) {
-			float x = c == 0 ? l : r, a, b, a0, a1, b0, b1;
-			first[c].up(x, a, b);
-			second[c].up(a, a0, a1);
-			second[c].up(b, b0, b1);
-			float m = std::fmax(std::fmax(std::fabs(a0), std::fabs(a1)), std::fmax(std::fabs(b0), std::fabs(b1)));
-			float s = std::fmax(std::fabs(audio[c][(at - kDetect) & kMask]), std::fabs(audio[c][(at - kDetect + 1) & kMask]));
-			peak = std::fmax(peak, std::fmax(m, s));
-		}
-		float need = peak > ceil ? ceil / peak : 1.f;
+		// The peak between the samples and the samples themselves, PeakFour::kSide back.
+		const float peak = std::fmax(top.around(audio[0], 0, at, kMask, ceil), top.around(audio[1], 1, at, kMask, ceil));
+		const float hold = 0.991f * ceil;  // 0.08 dB under: the gain that moves between two samples took that back (measured on a loud kick)
+		float need = peak > hold ? hold / peak : 1.f;
 		// The least over the window.
 		while (qTail != qHead && qGain[(qTail - 1) & kMask] >= need)
 			qTail = (qTail - 1) & kMask;

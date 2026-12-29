@@ -151,8 +151,15 @@ struct Racine : Instrument {
 		neurotable::Worker::get().remove(&surface_->tables);
 		neurotable::Worker::get().remove(&surface_->ondeSent.shelf);  // (lot2012 atelier4)
 	}
+	/// (1.7) SEND of ATELIER: its two sounds, each turned to ONDE.
+	int sendPlaces() const override { return 2; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		p.set(i, onde::SEND_RACINE, core::SW_ONDE, i ? "SOUND B" : "SOUND A", 0, i ? "B" : "A");
+		p.holds(racine::kFamilyShort[math::clamp((i ? surface_->shown.famB : surface_->shown.famA).load(std::memory_order_relaxed), 0, racine::F_COUNT - 1)]);
+	}
 	void onAdd(const AddEvent& e) override {
 		Instrument::onAdd(e);
+		surface_->sendId = id;
 		surface_->tables.setDocuments(foret::sampleDocumentsFolder());
 		surface_->tables.setFactory(asset::plugin(pluginInstance, "res/wavetables"));  // (lot 0812C genre) the twelve of the plugin
 		surface_->tables.setStore(getPatchStorageDirectory());
@@ -258,8 +265,8 @@ struct Racine : Instrument {
 			return PANEL_PARAM + r;
 		if (r >= pushracine::kOndeRef && r < pushracine::kOndeRef + 2 * pushracine::kOndeTargetMax)  // ONDE's, on a sound that is ONDE
 			return surface_->familyOf((r - pushracine::kOndeRef) / pushracine::kOndeTargetMax) == racine::F_ONDE ? kAutoX + pushracine::Surface::kAutoLanesOnde + r - pushracine::kOndeRef : -1;
-		if (y >= 0)
-			return kAutoX + pushracine::Surface::yLane(y);
+		if (y >= 0)  // (29/12) -1: a switch without a lane
+			return pushracine::Surface::yLane(y) < 0 ? -1 : kAutoX + pushracine::Surface::yLane(y);
 		return pushracine::xIndex(r) >= 0 ? kAutoX + pushracine::xIndex(r) : -1;
 	}
 #endif
@@ -323,6 +330,8 @@ struct Racine : Instrument {
 	core::RecordMode recordMode() const override { return core::RecordMode::Own; }
 	uint32_t undoStamp() const override { return surface_->undo.serial; }
 	int latchState() const override { return surface_->latch ? 1 : 0; }
+	bool latchShown() const override { return surface_->latchOn(); }  // (lot36)
+	void latchOff() override { surface_->toggleLatch(); }
 	// The LIVE page (core/Live.hpp): the eight encoders of KEYS, for Push
 	// Core's console and the panel.
 	bool liveHas() const override { return true; }
@@ -595,6 +604,8 @@ struct Racine : Instrument {
 	void stepsAbort() override { surface_->recTaps.armed = 0; }
 #ifdef PUSHRACK_APP
 	int appPlaying() const override { return surface_->shown.step.load(std::memory_order_relaxed); }
+	bool appSeqOff() const override { return !surface_->seqOn; }  // (lot36)
+	void appSeqOn() override { surface_->seqToggle(); }
 	appcore::NoteGrid appNotes() const override { return {surface_->keysLow() + 12 * surface_->keyOctave, push::kPadRows, 3}; }
 #endif
 	core::StepTarget stepsTarget() const override { return pushracine::clipTarget(); }
@@ -610,6 +621,15 @@ struct Racine : Instrument {
 		bool ok = pushracine::clipPaste(*surface_, context(), in);
 		writePanel();
 		return ok;
+	}
+	// (souris) Copy, Paste, Double, Clear pattern (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN; }
+	int patternCopied(bool) const override { return core::patternBoard<pushracine::PatternWhole>().steps(); }
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override {
+		readPanel();
+		const int did = pushracine::patternDo(*surface_, a, said, size);
+		writePanel();
+		return did;
 	}
 
 	// Push Session: the eight patterns.
@@ -745,6 +765,7 @@ struct Racine : Instrument {
 	}
 	void onTransportReset() override { surface_->onTransportReset(); }
 	void onPanic() override { surface_->panic(); }  // (lot 0812F finitions)
+	void onHush() override { surface_->hush(); }  // (lot36)
 
 	// --- FREEZE (core/MachineFreeze.hpp, 22/11) ----------------------------------------
 	bool freezeHas() const override { return true; }

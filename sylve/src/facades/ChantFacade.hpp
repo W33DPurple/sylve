@@ -7,6 +7,8 @@
 // brand disc with three rings. 80 HP (68 before). The layout, thought again
 // around what one hears and touches:
 //
+//   PLAYS         (the title band) who plays CHANT's notes: a click = the machines of
+//                 the rack, a box each
 //   the song      (top left) the phrase as a flowing line, pitch over time, its
 //                 notes as beads (the melody in the resin, the counter-melody
 //                 blue), the playhead; the chord of the moment big (gold, the
@@ -40,7 +42,13 @@
 #include "Facade.hpp"
 #include "LiveMenu.hpp"
 #include "ModMenu.hpp"
+#include "NoteNames.hpp"
+#include "PatternButton.hpp"
+#include "StepCopy.hpp"
+#include "StepDrag.hpp"
 #include "Look.hpp"
+#include "StepCard.hpp"
+#include "NoteWays.hpp"
 #include "../core/cernes/ChantGeom.hpp"
 
 #include <osdialog.h>
@@ -204,12 +212,12 @@ inline void sceneMenu(Chant* m, int s) {
 						ask(m, chant::PO_SCENE, t, s, chant::SO_CHAIN);
 				}));
 	}));
+	menu->addChild(new ui::MenuSeparator);
+	patternmenu::append(menu, m, s);
 }
 
-/// "D#5": semitones from C4 (C4 = 0), as the Push names them.
-inline std::string noteText(int semis) {
-	return string::f("%s%d", theory::noteName(theory::floorMod(semis, 12)), 4 + theory::floorDiv(semis, 12));
-}
+/// "Eb5": semitones from C4 (C4 = 0), flats where the mood has them.
+inline std::string noteText(int semis) { return facade::pitchText(semis); }
 /// A setting of CHANT as text (its switch's name, a number, a percentage).
 inline std::string settingText(int id, float v) {
 	const chant::ParamSpec& s = chant::kSpec[id];
@@ -266,7 +274,7 @@ inline chant::View demoView() {
 /// right click = the menu of the step, Ctrl + click = a span.
 #ifdef PUSHRACK_APP
 struct Seq : widget::OpaqueWidget, appcore::StepMenu {
-	void appStepMenu(int st) override { if (module) stepMenu(st); }
+	void appStepMenu(int st) override { stepCard(st, true); }
 #else
 struct Seq : widget::OpaqueWidget {
 #endif
@@ -275,7 +283,7 @@ struct Seq : widget::OpaqueWidget {
 	int hover = -1;
 	int downStep = -1, dragTo = -1;
 	bool downWasNote = false;
-	int clip = -1;  // the step copied (Copy in the menu of a step), the UI's
+	facade::StepCopy copy;  // (28/12) Ctrl + Shift + drag (Ctrl alone is the span); "Copy this step", then Ctrl + Shift + click
 	// The span (2026-10-27): Ctrl + click a step, Ctrl + click / drag to
 	// another; the transforms act on it. -1 = none (the whole phrase).
 	int spanA = -1, spanB = -1;
@@ -296,7 +304,7 @@ struct Seq : widget::OpaqueWidget {
 		}
 		core::PaintSig g;
 		g.addInt(hover), g.addInt(downStep), g.addInt(dragTo), g.addBool(downWasNote), g.addInt(rows), g.addInt(base);
-		g.addInt(spanA), g.addInt(spanB), g.addBool(spanDrag);
+		g.addInt(spanA), g.addInt(spanB), g.addBool(spanDrag), g.addInt(drag.sign()), g.addInt(copy.sign()), g.addInt(module ? module->core_.rate() : 0), g.addInt(core::meter::ticksPerBar());
 		if (module) {
 			const chant::View& v = module->view();
 			g.addBytes(&v, sizeof(v));
@@ -345,8 +353,10 @@ struct Seq : widget::OpaqueWidget {
 		Chant* m = module;
 		int mods = e.mods & RACK_MOD_MASK;
 		bool shift = (mods & GLFW_MOD_SHIFT) != 0;
+		if (!right)
+			card.follow(arg);
 		if (right)
-			stepMenu(arg);
+			stepCard(arg);
 		else if (mods == RACK_MOD_CTRL) {
 			// The span: a first step, then another (or a drag) = from one to the other.
 			// A Ctrl + click inside the span lets it go.
@@ -358,8 +368,14 @@ struct Seq : widget::OpaqueWidget {
 				spanB = arg;
 			spanDrag = spanA >= 0;
 		}
-		else if (mods & GLFW_MOD_ALT)
-			ask(m, chant::PO_LAST, arg);
+		else if (copy.press(mods, arg, e.pos, view()->ph.find(arg) >= 0, true)) {
+		}
+		else if (mods & GLFW_MOD_ALT) {
+			// (souris) On a note: dragged, its velocity (+ Shift: its probability); let go at once, the last step.
+			const int i = view()->ph.find(arg);
+			if (i < 0 || !drag.press(mods, arg, -1, view()->ph.n[i].vel, view()->ph.n[i].prob))
+				ask(m, chant::PO_LAST, arg);
+		}
 		else if (shift)
 			ask(m, chant::PO_SOFT, arg);
 		else {
@@ -387,7 +403,21 @@ struct Seq : widget::OpaqueWidget {
 		}
 		OpaqueWidget::onDragHover(e);
 	}
+	facade::StepDrag drag;
+	void onDragMove(const DragMoveEvent& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && drag.move(e.mouseDelta.y))
+			ask(module, drag.what == facade::StepDrag::VEL ? chant::PO_VEL : chant::PO_PROB, drag.step, drag.now, drag.seq());
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			copy.move(e.mouseDelta.div(getAbsoluteZoom()), [this](Vec p) { return stepAt(p); });
+		OpaqueWidget::onDragMove(e);
+	}
 	void onDragEnd(const DragEndEvent& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && drag.release())
+			ask(module, chant::PO_LAST, drag.step);
+		int a, b;
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			if (const facade::StepCopy::End end = copy.release(a, b))
+				ask(module, end == facade::StepCopy::COPY ? chant::PO_COPY : chant::PO_SOFT, b, end == facade::StepCopy::COPY ? a : 0);
 		if (downStep >= 0 && module) {
 			if (dragTo > downStep)
 				ask(module, chant::PO_TIE_TO, downStep, dragTo);
@@ -404,8 +434,11 @@ struct Seq : widget::OpaqueWidget {
 			OpaqueWidget::onHoverScroll(e);
 			return;
 		}
+		const int notch = core::stepNotch(this, arg, view()->ph.find(arg) >= 0, e.scrollDelta.y);
+		if (!notch)
+			return e.consume(this);
 		bool shift = (APP->window->getMods() & RACK_MOD_MASK) == GLFW_MOD_SHIFT;
-		ask(module, chant::PO_PITCH, arg, e.scrollDelta.y > 0.f ? 1 : -1, shift ? 1 : 0);
+		ask(module, chant::PO_PITCH, arg, notch, shift ? 1 : 0);
 		e.consume(this);
 	}
 
@@ -417,10 +450,41 @@ struct Seq : widget::OpaqueWidget {
 		const chant::View& v = *view();
 		int base = 7 * floorDiv7(degree);
 		for (int d = base; d < base + 7; d++) {
-			std::string label = string::f("%d  %s%s", theory::floorMod(d, 7) + 1, noteText(degreePitch(v, d)).c_str(), theory::floorMod(d, 7) == 0 ? "  (root)" : "");
-			sub->addChild(createCheckMenuItem(label, "", [=]() { return has && degree == d && chroma == 0; },
+			sub->addChild(createCheckMenuItem(noteText(degreePitch(v, d)), facade::degreeText(theory::floorMod(d, 7)), [=]() { return has && degree == d && chroma == 0; },
 			                                  [=]() { ask(m, pen ? chant::PO_PEN : chant::PO_NOTE, at, d, 0); }));
 		}
+	}
+	/// (28/12) The card of a step (a right click): StepCard.hpp.
+	facade::StepCardHolder card;
+	void stepCard(int st, bool anywhere = false) {
+		if (module)
+			card.toggle(this, st, [this](int at, facade::StepCardSpec& c) { return stepCardOf(at, c); }, anywhere);
+	}
+	bool stepCardOf(int st, facade::StepCardSpec& c) {
+		Chant* m = module;
+		if (!m || st < 0 || st >= chant::kMaxSteps)
+			return false;
+		const chant::View& v = *view();
+		const chant::Phrase& ph = v.ph;
+		const int i = ph.find(st);
+		const chant::Note n = i >= 0 ? ph.n[i] : v.pen;
+		const std::string name = i >= 0 ? noteText(v.notePitch[i]) : "--";
+		const int ticks = ph.stepTicks(), micro = ticks > 0 ? static_cast<int>(std::lround(24.f * n.micro / static_cast<float>(ticks))) : 0;
+		c.note = i >= 0;
+		c.title = string::f("STEP %d   %s", st + 1, i >= 0 ? name.c_str() : ph.covering(st) >= 0 ? "held" : "empty");
+		c.arrows("Note", name, [=](int d) { ask(m, chant::PO_PITCH, st, d, 0); });
+		c.arrows("Octave", "", [=](int d) { ask(m, chant::PO_PITCH, st, d, 1); });
+		c.bar("Velocity", 1, 127, 100, n.vel, facade::stepNumber, [=](int x) { ask(m, chant::PO_VEL, st, x); });
+		c.bar("Probability", 0, 100, 100, n.prob, facade::stepPercent, [=](int x) { ask(m, chant::PO_PROB, st, x); });
+		c.bar("Length", 1, 32, 1, n.len, [](int x) { return string::f(x > 1 ? "%d steps" : "%d step", x); }, [=](int x) { ask(m, chant::PO_LENGTH, st, x); });
+		c.bar("Repeats", 1, chant::kMaxRatchet, 1, n.ratch, facade::stepTimes, [=](int x) { ask(m, chant::PO_RATCH, st, x); });
+		c.bar("Timing", -12, 12, 0, micro, facade::stepMicro, [=](int x) { ask(m, chant::PO_MICRO, st, x); });
+		c.key("ACCENT", c.note && n.vel >= 127, [=]() { ask(m, chant::PO_ACCENT, st); });
+		c.key("SLIDE", c.note && n.slide != 0, [=]() { ask(m, chant::PO_SLIDE, st); });
+		const bool has = c.note;
+		c.key(has ? "CLEAR" : "WRITE", false, [=]() { ask(m, has ? chant::PO_CLEAR : chant::PO_WRITE, st); });
+		c.more = [this, st]() { stepMenu(st); };
+		return true;
 	}
 	void stepMenu(int st) {
 		Chant* m = module;
@@ -446,7 +510,7 @@ struct Seq : widget::OpaqueWidget {
 		int degree = n.degree, chroma = n.chroma;
 		if (!has)
 			menu->addChild(createMenuItem(string::f("Write the pen's note (%s)", noteText(v.penPitch).c_str()), "click", [=]() { ask(m, chant::PO_WRITE, st); }));
-		menu->addChild(createSubmenuItem(has ? "Note (degree of the key)" : "Write a note", has ? noteText(v.notePitch[i]) : "",
+		menu->addChild(createSubmenuItem(has ? "Note" : "Write a note", has ? noteText(v.notePitch[i]) : "",
 		                                 [=](ui::Menu* sub) { self->noteItems(sub, st, degree, chroma, has, false); }));
 		if (has) {
 			menu->addChild(createSubmenuItem("Octave", "Shift + wheel", [=](ui::Menu* sub) {
@@ -539,10 +603,10 @@ struct Seq : widget::OpaqueWidget {
 		if (has || tail >= 0)
 			menu->addChild(createMenuItem("Clear", "Delete + step", [=]() { ask(m, chant::PO_CLEAR, st); }));
 		if (has)
-			menu->addChild(createMenuItem("Copy this step", "Duplicate + step", [=]() { self->clip = st; }));
-		int from = clip;
+			menu->addChild(createMenuItem("Copy this step", "or " RACK_MOD_CTRL_NAME " + Shift + drag it", [=]() { self->copy.held = st, facade::sayCopied(st, true); }));
+		int from = copy.held;
 		if (from >= 0 && from != st && st < ph.length)
-			menu->addChild(createMenuItem(string::f("Paste step %d here", from + 1), "Duplicate + step + step", [=]() { ask(m, chant::PO_COPY, st, from); }));
+			menu->addChild(createMenuItem(string::f("Paste step %d here", from + 1), RACK_MOD_CTRL_NAME " + Shift + click", [=]() { ask(m, chant::PO_COPY, st, from); }));
 		if (!has && st < ph.length && st > 0)
 			menu->addChild(createMenuItem("The note before lasts up to here", "TIE", [=]() { ask(m, chant::PO_ROW, st, core::ROW_TIE); }));
 		menu->addChild(createMenuItem("Last step here (the length)", "Alt + click", [=]() { ask(m, chant::PO_LAST, st); }));
@@ -579,10 +643,11 @@ struct Seq : widget::OpaqueWidget {
 		ui::Menu* menu = createMenu();
 		menu->addChild(createMenuLabel(string::f("Phrase %s (Device > SEQ)", session::sceneTag(v.slot))));
 		int len = ph.length, div = ph.div;
-		menu->addChild(createSubmenuItem("Length", string::f("%d steps", len), [=](ui::Menu* sub) {
+		const int ticks = ph.stepTicks(), rate = m->core_.rate();
+		menu->addChild(createSubmenuItem("Length", string::f("%d steps = %s", len, core::barsWord(len, rate, ticks).t), [=](ui::Menu* sub) {
 			sub->addChild(createMenuLabel("or Alt + click on a step, LEN - / +"));
 			for (int x : {4, 8, 12, 16, 24, 32, 48, 64, 96, 128})
-				sub->addChild(createCheckMenuItem(string::f("%d", x), "", [=]() { return len == x; }, [=]() { ask(m, chant::PO_PHRASE, -1, chant::X_LENGTH, x); }));
+				sub->addChild(createCheckMenuItem(string::f("%d steps", x), core::barsWord(x, rate, ticks).t, [=]() { return len == x; }, [=]() { ask(m, chant::PO_PHRASE, -1, chant::X_LENGTH, x); }));
 		}));
 		menu->addChild(createSubmenuItem("Division (a step)", chant::kDivNames[div % chant::kDivisions], [=](ui::Menu* sub) {
 			for (int x = 0; x < chant::kDivisions; x++)
@@ -630,9 +695,9 @@ struct Seq : widget::OpaqueWidget {
 		light(vg, CG::kGridX + 4.f, ty, v.running && v.playing, resin(), 4.f);
 		text(vg, CG::kGridX + 14.f, ty + 1.f, title.c_str(), kFontBig, resin(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.6f);
 		float nx = CG::kGridX + 14.f + width(vg, title.c_str(), kFontBig, 0.6f) + 10.f;
-		std::string sub = string::f("%d ST  \xC2\xB7  %s  \xC2\xB7  PAGE %d%s", ph.length, chant::kDivNames[ph.div % chant::kDivisions], v.page + 1, v.follow ? " (FOLLOWS)" : "");
+		std::string sub = string::f("%d STEPS = %s  \xC2\xB7  %s  \xC2\xB7  PAGE %d%s", ph.length, core::barsWord(ph.length, module ? module->core_.rate() : core::RATE_NORMAL, ph.stepTicks()).t, chant::kDivNames[ph.div % chant::kDivisions], v.page + 1, v.follow ? " (FOLLOWS)" : "");
 		text(vg, nx, ty + 1.5f, sub.c_str(), kFontScreen, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.f, true);
-		const float rx = W - 14.f;
+		const float rx = W - 14.f - facade::kPatternButtonW - 8.f;  // the button PATTERN at the right end
 		if (hover >= 0) {
 			std::string info;
 			int i = ph.find(hover);
@@ -723,15 +788,16 @@ struct Seq : widget::OpaqueWidget {
 					float x1 = o.x + CG::kCellW + 2.f;
 					rrect(vg, c.x, c.y - 2.5f, x1 - c.x, 5.f, 2.5f, alpha(n.chroma != 0 ? kAltered : resin(), 0.5f));
 				}
-				stepDisc(vg, c.x, c.y, dr, 1, n.vel / 127.f, hue, false, true);
+				stepDisc(vg, c.x, c.y, dr, 1, n.vel / 127.f, alpha(hue, facade::probFade(n.prob)), false, true);
+				facade::probMark(vg, o.x + CG::kCellW - 1.f, o.y + 6.f, n.prob);
 				std::string nn = noteText(v.notePitch[i]);
 				if (stack)
 					text(vg, c.x, c.y + dr + 9.f, nn.c_str(), kFontLabel, ink(0.88f), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 				else
 					text(vg, c.x + dr + 3.f, c.y + 0.5f, nn.c_str(), kFontSection, ink(0.88f), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-				// The marks: probability / condition (a gold dot), locks (a cream dot),
+				// The marks: condition (a gold dot; the probability has its number), locks (a cream dot),
 				// ratchet (ticks under the disc), ornament (~), slide (a blue glide).
-				if (n.prob < 100 || n.cond != chant::C_ALWAYS)
+				if (n.cond != chant::C_ALWAYS)
 					disc(vg, c.x - dr * 0.8f, c.y - dr * 0.8f, 2.2f, kGold);
 				if (n.locks.count() > 0)
 					disc(vg, c.x + dr * 0.8f, c.y - dr * 0.8f, 2.2f, ink(0.95f));
@@ -764,6 +830,12 @@ struct Seq : widget::OpaqueWidget {
 			if (v.running && v.playing && s == v.playStep)
 				ring(vg, c.x, c.y, dr + 1.2f, ink(0.95f), 1.5f);
 		}
+		if (drag.on(drag.step) && drag.step >= base && drag.step < base + 16 * rows)
+			facade::stepBubble(vg, drag, discAt(drag.step), W, ink(), resin());
+		copy.draw(vg, resin(), [this](int st, math::Rect& r) {
+			r = math::Rect(cellOrigin(st), Vec(CG::kCellW, CG::cellH(rows)));
+			return st >= base && st < base + 16 * rows;
+		});
 	}
 };
 
@@ -933,7 +1005,7 @@ struct Song : widget::Widget APP_SPOTS {
 			rrect(vg, x + 1.f, CG::kGuideY, kw - 2.f, CG::kGuideH, 3.f, c);
 			if (!lit)
 				rstroke(vg, x + 1.f, CG::kGuideY, kw - 2.f, CG::kGuideH, 3.f, rgb(kKeyLine), 1.f);
-			text(vg, x + kw / 2.f, CG::kGuideY + CG::kGuideH - 8.f, theory::noteName(pc), kFontSection,
+			text(vg, x + kw / 2.f, CG::kGuideY + CG::kGuideH - 8.f, core::pitchName(pc, facade::flatsNow()), kFontSection,
 			     sounding || chordTone ? rgb(0x15100B) : ctrNow ? rgb(0x15100B) : ink(inScale ? 0.85f : 0.45f), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		}
 		// --- the transforms (on the bar): lit = the last one, blinking = the one waiting.
@@ -1049,7 +1121,9 @@ struct Keys : widget::Widget APP_SPOTS {
 	void onHoverScroll(const HoverScrollEvent& e) override {
 		if (module && toolAt(e.pos) == 8 && e.scrollDelta.y != 0.f) {
 			bool shift = (APP->window->getMods() & RACK_MOD_MASK) == GLFW_MOD_SHIFT;
-			int d = e.scrollDelta.y > 0.f ? 1 : -1;
+			const int d = core::wheelNotch(e.scrollDelta.y);
+			if (!d)
+				return e.consume(this);
 			const chant::Note& pen = module->view().pen;
 			ask(module, chant::PO_PEN, -1, pen.degree + (shift ? 7 * d : d), 0);
 			e.consume(this);
@@ -1122,6 +1196,180 @@ struct Keys : widget::Widget APP_SPOTS {
 	}
 };
 
+// --- PLAYS: who plays the notes (facades/NoteWays.hpp) ------------------------------------------
+
+/// One machine alone plays them (`to`), or the two beside CHANT (chant::PLAYS_BESIDE), or nobody:
+/// those that follow CHANT by LINKS no more either.
+inline void playsOnly(Chant* m, int64_t to) {
+	m->core_.editor.act(chant::PA_PLAYS, to < 0 ? static_cast<int>(to) : chant::playsKey(to));
+	noteway::unfollow(m);
+}
+/// "RACINE + SPORE"; "" = nobody.
+inline std::string playsText(Chant* m) {
+	std::string s;
+	for (const noteway::Machine& o : noteway::machines())
+		if (o.inst != m && noteway::way(m, o.inst) != noteway::NONE)
+			s += (s.empty() ? "" : " + ") + o.name;
+	return s;
+}
+/// What Plays says: the machine chosen, else the two beside, or nobody.
+inline std::string playsSays(Chant* m) {
+	const int64_t t = m->playsTarget_.load(std::memory_order_relaxed);
+	if (t < 0)
+		return m->params[chant::P_CLIP_LEFT].getValue() < 0.5f && m->params[chant::P_CLIP_RIGHT].getValue() < 0.5f ? "NOBODY" : "NEIGHBOURS";
+	const std::vector<noteway::Machine> all = noteway::machines();
+	const noteway::Machine* o = noteway::find(all, t);
+	return o ? o->name : "GONE";
+}
+/// "RACINE, SPORE": the machines beside it that can play its notes.
+inline std::string playsBeside(Chant* m) {
+	std::string s;
+	const std::vector<noteway::Machine> all = noteway::machines();
+	for (engine::Module* side : {m->leftExpander.module, m->rightExpander.module})
+		if (const noteway::Machine* o = side ? noteway::find(all, side->id) : nullptr)
+			if (o->inst->linkVoices() > 0)
+				s += (s.empty() ? "" : ", ") + o->name;
+	return s.empty() ? "none now" : s;
+}
+/// A box of the list: the menu stays, for the next one.
+struct PlaysItem : ui::MenuItem {
+	WeakPtr<ModuleWidget> of;  // CHANT's panel
+	int64_t id = -1;
+	Chant* singer() const { return of.get() ? static_cast<Chant*>(of.get()->module) : nullptr; }
+	void step() override {
+		Chant* m = singer();
+		const std::vector<noteway::Machine> all = noteway::machines();
+		const noteway::Machine* o = m ? noteway::find(all, id) : nullptr;
+		disabled = !o;
+		if (o) {
+			const char* what = "";
+			const bool on = noteway::way(m, o->inst, &what) != noteway::NONE;
+			const bool left = m->leftExpander.module == o->inst, right = m->rightExpander.module == o->inst;
+			rightText = std::string(on ? what : left ? "beside it, on the left" : right ? "beside it, on the right" : noteway::joins(m, o->inst) ? "" : "alone: the others stop") + (on ? "  " CHECKMARK_STRING : "");
+		}
+		MenuItem::step();
+	}
+	void onAction(const ActionEvent& e) override {
+		Chant* m = singer();
+		const std::vector<noteway::Machine> all = noteway::machines();
+		if (const noteway::Machine* o = m ? noteway::find(all, id) : nullptr)
+			if (!noteway::tick(m, o->inst, noteway::way(m, o->inst) == noteway::NONE))
+				playsOnly(m, id);  // it can only be played alone
+		e.unconsume();
+	}
+};
+/// The list of the key PLAYS: a box a machine.
+inline void playsMenu(Chant* m, ModuleWidget* mw) {
+	ui::Menu* menu = createMenu();
+	menu->addChild(createMenuLabel("These machines play CHANT's notes, with their own sound"));
+	int n = 0;
+	for (const noteway::Machine& o : noteway::machines())
+		if (o.inst != m && noteway::takes(o.inst)) {
+			PlaysItem* it = createMenuItem<PlaysItem>(o.name);
+			it->of = mw;
+			it->id = o.id;
+			menu->addChild(it);
+			n++;
+		}
+	if (!n)
+		menu->addChild(createMenuLabel("No machine of this session takes notes: add RACINE, SPORE, CANOP\xC3\x89" "E..."));
+	menu->addChild(new ui::MenuSeparator);
+	menu->addChild(createCheckMenuItem("Only the two beside CHANT", playsBeside(m), [=]() { return playsSays(m) == "NEIGHBOURS"; }, [=]() { playsOnly(m, chant::PLAYS_BESIDE); }));
+	menu->addChild(createCheckMenuItem("Nobody", "", [=]() { return playsText(m).empty(); }, [=]() { playsOnly(m, chant::PLAYS_NOBODY); }));
+}
+/// The list of the setting Plays (MACHINE): the one chosen plays alone.
+inline void playsList(Chant* m, ui::Menu* menu) {
+	menu->addChild(createMenuLabel("Plays: who plays CHANT's notes"));
+	menu->addChild(createCheckMenuItem("NEIGHBOURS (the two beside CHANT)", playsBeside(m), [=]() { return playsSays(m) == "NEIGHBOURS"; }, [=]() { playsOnly(m, chant::PLAYS_BESIDE); }));
+	for (const noteway::Machine& o : noteway::machines())
+		if (o.inst->model != m->model && o.inst->namedVoices() > 0) {  // (29/12) ROSEE, GRAINE too
+			const int64_t id = o.id;
+			menu->addChild(createCheckMenuItem(o.name, "alone", [=]() { return m->playsTarget_.load(std::memory_order_relaxed) == id; }, [=]() { playsOnly(m, id); }));
+		}
+	menu->addChild(createCheckMenuItem("NOBODY", "", [=]() { return playsSays(m) == "NOBODY"; }, [=]() { playsOnly(m, chant::PLAYS_NOBODY); }));
+	menu->addChild(createMenuLabel("Several at once: PLAYS, at the top of the panel"));
+}
+
+/// The key of the title band: "PLAYS  RACINE + SPORE", a click = the list.
+struct PlaysKey : widget::OpaqueWidget APP_SPOTS {
+#ifdef PUSHRACK_APP
+	bool spot(const char* word, math::Rect& out) override { return same(word, "#plays") && place(this, box.zeroPos(), out); }
+	bool says(const char* word, std::string& out) override { return same(word, "#plays") && (out = who.empty() ? "NOBODY" : who, true); }
+#endif
+	facade::FbCache cache{0.f};
+	Chant* module = nullptr;
+	ModuleWidget* panel = nullptr;
+	std::string who;
+	bool hover = false;
+	ui::Tooltip* tip = nullptr;
+	~PlaysKey() override { hush(); }
+	void hush() {
+		if (!tip)
+			return;
+		if (tip->parent)
+			tip->parent->removeChild(tip);
+		delete tip;
+		tip = nullptr;
+	}
+	void step() override {
+		who = module ? playsText(module) : "RACINE + CANOP\xC3\x89" "E";
+		if (tip)
+			tip->text = who.empty() ? "Nobody plays CHANT's notes: it is silent.\nClick: choose the machines that play them"
+			                        : who + (who.find(" + ") == std::string::npos ? " plays" : " play") + " CHANT's notes.\nClick: choose the machines, one or several";
+		core::PaintSig g;
+		g.addText(who.c_str());
+		g.addBool(hover);
+		cache.step(this, g.h);
+		OpaqueWidget::step();
+	}
+	void onEnter(const EnterEvent& e) override {
+		hover = true;
+		if (module && !tip)
+			APP->scene->addChild(tip = new ui::Tooltip);
+		OpaqueWidget::onEnter(e);
+	}
+	void onLeave(const LeaveEvent& e) override {
+		hover = false;
+		hush();
+		OpaqueWidget::onLeave(e);
+	}
+	void onButton(const ButtonEvent& e) override {
+		if (module && e.action == GLFW_PRESS && (e.button == GLFW_MOUSE_BUTTON_LEFT || e.button == GLFW_MOUSE_BUTTON_RIGHT)) {
+			hush();
+			playsMenu(module, panel);
+			e.consume(this);
+			return;
+		}
+		OpaqueWidget::onButton(e);
+	}
+	void draw(const DrawArgs& args) override {
+		if (!module)
+			paint(args);
+	}
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer == 1 && module && !cache.draw(args))
+			paint(args);
+	}
+	void paint(const DrawArgs& args) {
+		using namespace cernes;
+		NVGcontext* vg = args.vg;
+		const float w = box.size.x, h = CG::kPlaysH, y = h / 2.f + 0.5f;
+		key(vg, 0.f, 0.f, w, h, false, resin());
+		if (hover)
+			rstroke(vg, 0.f, 0.f, w, h, 4.f, resin(0.8f), 1.f);
+		text(vg, 10.f, y, "PLAYS", kFontLabel, dim());
+		const float x = 10.f + width(vg, "PLAYS", kFontLabel) + 8.f;
+		textCut(vg, x, y, who.empty() ? "NOBODY: CLICK TO CHOOSE" : who.c_str(), kFontLabel, who.empty() ? rgb(kRec) : resin(), w - x - 20.f);
+		nvgBeginPath(vg);  // a list opens
+		nvgMoveTo(vg, w - 15.f, h / 2.f - 2.f);
+		nvgLineTo(vg, w - 7.f, h / 2.f - 2.f);
+		nvgLineTo(vg, w - 11.f, h / 2.f + 3.f);
+		nvgClosePath(vg);
+		nvgFillColor(vg, dim());
+		nvgFill(vg);
+	}
+};
+
 // --- the editor of the panel (facades/Editor.hpp) ---------------------------------------------
 /// The buttons of the Push on CHANT (chant::PanelAction): the bar, the parts
 /// (SOURCE, the pads of Track) and + STYLE (its row 5, the chain).
@@ -1131,7 +1379,7 @@ const facade::EditorButton kChantButtons[] = {
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
 	{"LATCH", "The notes held stay (Latch)", chant::PA_LATCH, facade::EB_TOGGLE, -1, 0, false},
 	{"MUTATE", "MUTATE the phrase that plays, as strong as Variation, on the bar (New)", chant::PA_NEW, facade::EB_BUTTON, -1, 0, false},
-	{"GEN", "GEN: a whole new phrase, two bars in the style, on the bar (Shift + New)", chant::PA_GEN, facade::EB_BUTTON, -1, 0, false},
+	{"GEN", "GEN: a whole new phrase, 2, 4 or 8 bars by the style, on the bar (Shift + New)", chant::PA_GEN, facade::EB_BUTTON, -1, 0, false},
 	{"ANCHOR", "MUTATE back to the anchor: the phrase before the first MUTATE (Delete + New)", chant::PA_ANCHOR, facade::EB_BUTTON, -1, 0, false},
 	{"x2", "The phrase twice (Double)", chant::PA_DOUBLE, facade::EB_BUTTON, -1, 0, false},
 	{"QUANT", "The notes on the grid (Quantize)", chant::PA_QUANTIZE, facade::EB_BUTTON, -1, 0, false},
@@ -1148,7 +1396,7 @@ const facade::EditorButton kChantButtons[] = {
 	{"CONTINUE", "CONTINUE: the phrase goes on, a proposal (row 5)", chant::PA_CONTINUE, facade::EB_TOGGLE, core::TAB_PLUS, 0, false},
 	{"KEEP", "KEEP the proposal", chant::PA_KEEP, facade::EB_TOGGLE, core::TAB_PLUS, 0, false},
 	{"AGAIN", "AGAIN: another proposal", chant::PA_AGAIN, facade::EB_BUTTON, core::TAB_PLUS, 0, false},
-	{"GEN", "GEN: a whole new phrase, two bars in the style (row 5, pad 4; Shift + New)", chant::PA_GEN, facade::EB_BUTTON, core::TAB_PLUS, 0, false},
+	{"GEN", "GEN: a whole new phrase, 2, 4 or 8 bars by the style (row 5, pad 4; Shift + New)", chant::PA_GEN, facade::EB_BUTTON, core::TAB_PLUS, 0, false},
 	{"COUNTER", "The counter-melody on / off (its last mode)", chant::PA_COUNTER, facade::EB_TOGGLE, core::TAB_PLUS, 0, false},
 	{"FIT", "Fit to the chord: off, strong beats, every note", chant::PA_FIT, facade::EB_TOGGLE, core::TAB_PLUS, 0, false},
 	{"PRESS", "The pressure moves the vibrato or the brightness", chant::PA_PRESS, facade::EB_TOGGLE, core::TAB_PLUS, 0, false},
@@ -1162,6 +1410,10 @@ inline facade::EditorConfig chantEditor(Chant* module) {
 	facade::EditorConfig c;
 	core::EditorLink* link = module ? &module->core_.editor : nullptr;
 	c.link = link;
+#ifdef PUSHRACK_APP
+	if (module)
+		c.more = [module](appcore::MoreList& l) { module->core_.appMore(l); };
+#endif
 	c.mod = module ? &module->core_.mod : nullptr;
 	c.mods = &chant::modTable();
 	c.withLive(module ? &module->core_.liveSet : nullptr, module);
@@ -1178,7 +1430,24 @@ inline facade::EditorConfig chantEditor(Chant* module) {
 	c.metrics.cellW = std::floor(((CG::kEditorW - 10.f) / CG::kEditorZoom - 14.f) / core::kEditCols);
 	c.metrics.gapX = 16.f;
 	c.build = [](core::EditorTable& t) { chant::editorBuild(t); };
-	c.format = [](const core::EditCell& cell, float v, char* out, size_t size) { chant::Core::editValueText(cell.t.ref, v, out, size); };
+	c.format = [module](const core::EditCell& cell, float v, char* out, size_t size) {
+		if (cell.t.ref == chant::X_TARGET && module)  // (souris) the machine by its name
+			std::snprintf(out, size, "%s", playsSays(module).c_str());
+		else
+			chant::Core::editValueText(cell.t.ref, v, out, size);
+	};
+	c.listMenu = [module](const core::EditCell& cell, float, ui::Menu* menu, const std::function<void(float)>&) {
+		if (cell.t.ref != chant::X_TARGET || !module)
+			return false;
+		playsList(module, menu);
+		return true;
+	};
+	c.idle = [module](const core::EditCell& cell, char* why, size_t size) {
+		if ((cell.t.ref != chant::P_CLIP_LEFT && cell.t.ref != chant::P_CLIP_RIGHT) || !module || module->playsTarget_.load(std::memory_order_relaxed) < 0)
+			return false;
+		std::snprintf(why, size, "a machine is chosen in Plays");
+		return true;
+	};
 	c.buttons = kChantButtons;
 	c.buttonCount = static_cast<int>(sizeof(kChantButtons) / sizeof(kChantButtons[0]));
 	c.buttonLabel = [](int id, int state, char* out, size_t size) {
@@ -1234,7 +1503,77 @@ inline facade::EditorConfig chantEditor(Chant* module) {
 
 }  // namespace chantpanel
 
+#ifdef PUSHRACK_APP
+struct ChantWidget : ModuleWidget, appcore::Does {
+	/// (app) What its page draws over the phrase: `h` the chords it followed [step, how long, root, its notes a bit each], `c` the
+	/// second voice, `b` the bass [step, how long, semitones], as they sounded the last time each step went by; `f` FLOW's notes
+	/// [step, semitones] on its `n` steps; `k` the chord of the moment; `w` the change that waits for the bar (Transform), -1 none.
+	std::string pageState(const chant::View& v) {
+		using chant::AppHeard;
+		const AppHeard& a = v.heard;
+		const bool here = a.slot == v.slot;
+		const int len = here ? std::min(static_cast<int>(v.ph.length), chant::kMaxSteps) : 0;
+		std::string s = "{\"h\":[";
+		bool one = false;
+		for (int i = 0, l = 1; i < len; i += l) {
+			for (l = 1; i + l < len && a.chord[i + l] == a.chord[i] && a.root[i + l] == a.root[i];)
+				l++;
+			if (!a.chord[i])
+				continue;
+			s += string::f("%s[%d,%d,%d,%d]", one ? "," : "", i, l, static_cast<int>(a.root[i]), static_cast<int>(a.chord[i]));
+			one = true;
+		}
+		const auto voice = [&](const char* name, const int16_t* x, int bit, int from) {
+			s += string::f("],\"%s\":[", name);
+			bool any = false;
+			for (int i = 0, l = 1; i < len; i += l) {
+				for (l = 1; i + l < len && x[i + l] == x[i] && !(a.struck[i + l] & bit);)
+					l++;
+				if (x[i] == AppHeard::kSilent)
+					continue;
+				s += string::f("%s[%d,%d,%d]", any ? "," : "", i, l, x[i] - from);
+				any = true;
+			}
+		};
+		voice("c", a.ctr, 1, v.heardFrom);
+		voice("b", a.bass, 2, v.keyRoot - 12);
+		s += "],\"f\":[";
+		one = false;
+		for (int i = 0; here && i < v.flowSteps && i < chant::kMaxSteps; i++)
+			if (a.flow[i] != AppHeard::kSilent) {
+				s += string::f("%s[%d,%d]", one ? "," : "", i, a.flow[i] - v.heardFrom);
+				one = true;
+			}
+		return s + string::f("],\"n\":%d,\"k\":[%d,%d],\"w\":%d}", v.flowSteps, v.rootPc, static_cast<int>(v.chordMask), v.pending);
+	}
+	/// (app) For its page: "state"; "change" and the word of a change of the phrase (kTransformNames), as its pads on the Push, on
+	/// the steps of `n` alone (the first + 1, then 256 times the last), 0 = the whole phrase.
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		Chant* m = dynamic_cast<Chant*>(module);
+		if (!m)
+			return false;
+		if (!std::strcmp(verb, "state")) {
+			const chant::View v = m->view();  // a copy: the audio side publishes over it
+			said = pageState(v);
+			return true;
+		}
+		if (std::strcmp(verb, "change"))
+			return false;
+		const int lo = (n & 255) - 1, hi = (n >> 8) & 255;
+		for (int t = 0; t <= chant::TAgain; t++) {
+			if (std::strcmp(word, chant::kTransformNames[t]))
+				continue;
+			if (t == chant::TContinue || t == chant::TAgain)
+				chantpanel::ask(m, chant::PO_ACTION, -1, t == chant::TContinue ? 0 : 2);
+			else
+				chantpanel::ask(m, chant::PO_TRANSFORM, lo, t, lo >= 0 ? hi : 0);
+			return true;
+		}
+		return false;
+	}
+#else
 struct ChantWidget : ModuleWidget {
+#endif
 	bool roomMade = false;  // look::makeRoom, once
 	static const look::Chrome& chrome() {
 		static const look::Chrome c = look::chromeOf(chantpanel::chantId());
@@ -1267,6 +1606,7 @@ struct ChantWidget : ModuleWidget {
 		seq->box.pos = Vec(CG::kStepX, CG::kStepY);
 		seq->box.size = Vec(CG::kStepW, CG::kStepH);
 		addChild(seq);
+		facade::addPatternButton(this, Vec(CG::kStepX + CG::kStepW - 14.f - facade::kPatternButtonW, CG::kStepY + 9.f), cernes::ink(), chantpanel::resin());
 		chantpanel::Song* song = new chantpanel::Song;
 		song->module = module;
 		song->seq = seq;
@@ -1279,6 +1619,12 @@ struct ChantWidget : ModuleWidget {
 		keys->box.pos = Vec(CG::kSceneX, CG::kKeysY);
 		keys->box.size = Vec(CG::kW - 2.f * cernes::kMargin, CG::kKeyLabelY + 7.f - CG::kKeysY);
 		addChild(keys);
+		chantpanel::PlaysKey* plays = new chantpanel::PlaysKey;
+		plays->module = module;
+		plays->panel = this;
+		plays->box.pos = Vec(CG::kPlaysX, CG::kPlaysY);
+		plays->box.size = Vec(CG::kPlaysW, CG::kPlaysH);
+		addChild(plays);
 		// The editor, magnified (its words at 12 px).
 		look::addEditor(this, chantpanel::chantEditor(module), Vec(CG::kEditorX + 5.f, CG::kEditorY + 4.f), Vec(CG::kEditorW - 10.f, CG::kEditorH - 8.f),
 		                CG::kEditorZoom);
@@ -1339,7 +1685,7 @@ struct ChantWidget : ModuleWidget {
 				"A run of automatic changes = one Undo.",
 				"+ STYLE 3/5 GEN: set before GEN, heard at the next one (normal = the style as it is): Hook short-long, "
 				"Repeat new-same, Motion steps-leaps, Range small-wide, Space full-airy, Tension calm-tense, Groove "
-				"straight-syncopated, Liberte. 4/5 KEEP: RHYTHM, NOTES, HOOK, FORM, ENDING stay through GEN and MUTATE; "
+				"straight-syncopated, Freedom. 4/5 KEEP: RHYTHM, NOTES, HOOK, FORM, ENDING stay through GEN and MUTATE; "
 				"History = the last 32 phrases GEN and MUTATE wrote, each with its settings.",
 				"+ STYLE 5/5 FLOW: a melody that makes itself, note by note, without end. Flow ON (PHRASE = from the phrase, "
 				"which drifts), Lock 0 = always new, 100 = the loop frozen, Steps, Fill, Spread, Bias, Chord, Jump: heard at the "
@@ -1358,6 +1704,9 @@ struct ChantWidget : ModuleWidget {
 				"(its settings, its RATE), whatever changes the scene; one Undo takes the recall and the keeping back. "
 				"On for a new CHANT, off for a patch saved before it.",
 				"Strip = ENERGY; Shift + strip = pitch bend. Shift + pad = the ornament. Repeat held = roll.",
+				"PLAYS, at the top of the panel: the machines that play CHANT's notes. A click = the list, a box a machine (the two beside "
+				"CHANT or one chosen get their part from it: the melody, the counter-melody, the bass line; any other one follows its melody, as in LINKS). "
+				"The setting Plays (MACHINE) chooses one machine alone.",
 				"THE PANEL (CERNES, 80 HP). Top left, the song: the phrase as a line (the melody in rose, the counter-melody blue, the "
 				"playhead), the chord big in gold, the phrase (A1, its mode), the last transform; under the line the harmony guide (the chord gold, its "
 				"root brighter, the mood blue, the note that sounds cream); at its right the eight TRANSFORMS (on the bar; Shift + SEQ + = SEQ -; "
@@ -1366,7 +1715,7 @@ struct ChantWidget : ModuleWidget {
 				"a gold dot = probability / condition, a cream dot = locks, ticks = ratchet, ~ = ornament, a blue glide = slide; only the rows the "
 				"length needs. The first line: the phrase, its length and grid, the page; at the right the step under the mouse, else the cursor. "
 				"Click an empty step = the pen's note, click a note = erased, drag a "
-				"note to a later step = it lasts up to there, Shift + click = soft (40) / back to 100, Alt + click = the last step, "
+				"note to a later step = it lasts up to there, Shift + click = soft (40) / back to 100, Alt + click = the last step, " RACK_MOD_CTRL_NAME " + Shift + drag = the step copied where it is let go, "
 				"wheel = its pitch (Shift: an octave), right click = note, octave, alteration, velocity, accent, length, probability, "
 				"condition, ratchet, micro-timing, slide, ornament, locks, clear, copy / paste, TIE, last step, page. Ctrl + click a step and "
 				"another (or Ctrl + drag) = a span, framed: the transforms on its notes only; Ctrl + click inside it lets it go.",
@@ -1403,11 +1752,17 @@ struct ChantWidget : ModuleWidget {
 		core::EditorLink* link = &m->core_.editor;
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [link]() { return link->follow.load(); },
 		                                  [link](bool v) { link->follow.store(v); }));
+#ifdef PUSHRACK_APP
+		menu->addChild(createSubmenuItem("Your keys", "", [link](ui::Menu* sub) {  // (29/12) the key LATCH of the panel, for the page
+			sub->addChild(createCheckMenuItem("Held notes stay", "", [link]() { return link->actionState(chant::PA_LATCH) == 1; }, [link]() { link->act(chant::PA_LATCH); }));
+		}));
+#endif
 		menu->addChild(createSubmenuItem("Factory phrase (into the scene that plays)", "", [=](Menu* sub) {
 			for (int i = 0; i < chant::kFactoryCount; i++)
 				sub->addChild(createMenuItem(chant::kFactory[i].name, "", [=]() { m->askFactory.store(i, std::memory_order_release); }));
 		}));
-		menu->addChild(createMenuItem("Copy the phrase (text)", "", [=]() {
+		menu->addChild(createMenuItem("Copy the phrase (CHANT or any machine)", "", [=]() {
+			m->stepClipAsk.store(1, std::memory_order_release);  // LISIERE, RACINE...: "Paste steps from CHANT"
 			std::string text = m->phraseClip();
 			glfwSetClipboardString(APP->window->win, text.c_str());
 		}));

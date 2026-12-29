@@ -93,6 +93,7 @@ struct SceneMapData {
 	char names[kScenes][9];  // (2026-11-05) the names of the scenes, "" = none
 	scenemood::SceneMood moods[kScenes];  // (2026-11-05) wave 3: scene key & tempo (KEEP = default)
 	uint16_t mutes[kScenes], solos[kScenes];  // (lot2012 rack) SCENE MUTES
+	uint64_t cuts[kScenes];  // (voies)
 	uint32_t mutesHas;
 	// (corrjeu) An entry of Session's Undo that holds the rack's clock, not its scenes.
 	enum Clock : uint8_t { CLOCK_NONE = 0, CLOCK_TEMPO, CLOCK_METER };
@@ -144,19 +145,24 @@ struct SceneMap {
 	/// a scene keeps (bit c = channel c), `mutesHas` a bit a scene (none: the
 	/// scene leaves the mutes alone, as before). Push Core alone writes them.
 	uint16_t mutes[kScenes] = {}, solos[kScenes] = {};
+	/// (voies) The machines cut alone out of a channel they share, a bit a place
+	/// (core/ChannelOrder.hpp: channel * kShare + place).
+	uint64_t cuts[kScenes] = {};
 	uint32_t mutesHas = 0;
 	bool hasMutes(int n) const { return validScene(n) && ((mutesHas >> n) & 1u) != 0; }
-	void setMutes(int n, uint16_t m, uint16_t s) {
+	void setMutes(int n, uint16_t m, uint16_t s, uint64_t c = 0) {
 		if (!validScene(n))
 			return;
 		mutes[n] = m;
 		solos[n] = s;
+		cuts[n] = c;
 		mutesHas |= 1u << n;
 	}
 	void dropMutes(int n) {
 		if (!validScene(n))
 			return;
 		mutes[n] = solos[n] = 0;
+		cuts[n] = 0;
 		mutesHas &= ~(1u << n);
 	}
 
@@ -314,7 +320,7 @@ struct SceneMap {
 		chainChance[to].store(chainChance[from].load(std::memory_order_relaxed), std::memory_order_relaxed);
 		moods[to] = moods[from];  // (2026-11-05) wave 3: its key & tempo too
 		if (hasMutes(from))  // (lot2012 rack) SCENE MUTES
-			setMutes(to, mutes[from], solos[from]);
+			setMutes(to, mutes[from], solos[from], cuts[from]);
 		else
 			dropMutes(to);
 		for (int s = 0; s < kSlots; s++) {
@@ -402,6 +408,7 @@ struct SceneMap {
 			d.moods[r] = moods[r];
 		std::memcpy(d.mutes, mutes, sizeof(mutes));  // (lot2012 rack) SCENE MUTES
 		std::memcpy(d.solos, solos, sizeof(solos));
+		std::memcpy(d.cuts, cuts, sizeof(cuts));
 		d.mutesHas = mutesHas;
 	}
 	void load(const SceneMapData& d) {
@@ -423,6 +430,7 @@ struct SceneMap {
 		}
 		std::memcpy(mutes, d.mutes, sizeof(mutes));  // (lot2012 rack) SCENE MUTES
 		std::memcpy(solos, d.solos, sizeof(solos));
+		std::memcpy(cuts, d.cuts, sizeof(cuts));
 		mutesHas = d.mutesHas;
 	}
 

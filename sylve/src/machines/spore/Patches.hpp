@@ -15,6 +15,7 @@
 #include "Generator.hpp"  // (v2-spore) the GEN style of a lead patch
 
 #include <algorithm>
+#include <cmath>
 #include <initializer_list>
 #include <utility>
 
@@ -415,6 +416,56 @@ inline void familySound(int family, float* s) {
 			break;
 	}
 }
+/// (lot 24) What the opening sound of a family needs to come within 6 dB of the others (measured on one
+/// note, K-weighted, LOT2012 analyse_2812/rapports/niveaux_spore.txt), dB: its Level, then its Body Lvl
+/// for what the Level cannot give. The hand's alone (openSound): GEN and the factory sounds have their own.
+inline float openDb(int family) {
+	switch (family) {
+		case F_FM: return -9.f;
+		case F_WAVETABLE: return -6.f;
+		case F_SINE: return -5.5f;
+		case F_SUB808: case F_WEST: return -4.f;
+		case F_BASIC: return -3.f;
+		case F_DUB: case F_HERTZ: return -2.f;
+		case F_CZ: case F_POLIVOKS: case F_TRAVELER: return -1.f;
+		case F_PLUCKED: return 6.f;
+		case F_BASSGTR: return 4.f;
+		case F_DEVIL: return 3.f;
+		case F_TRAUTO: return 1.5f;
+		default: return 0.f;
+	}
+}
+/// The same for a family turned by the hand on a new sound, before anything is heard (its other controls are
+/// those of the sound there, not the family's own): measured there, one note.
+inline float handDb(int family) {
+	switch (family) {
+		case F_SQUARE: return -12.f;
+		case F_PROONE: case F_KOBOL: return -10.7f;
+		case F_FM: return -9.f;
+		case F_WAVETABLE: return -6.5f;
+		case F_ODYSSEY: return -5.6f;
+		case F_BOARD: return -4.9f;
+		case F_XMOD: case F_WASP: case F_HERTZ: case F_ROLLING: case F_SUB808: return -4.2f;
+		case F_BASIC: return -3.8f;
+		case F_SHIFTER: case F_MACRO: case F_MS20: case F_ARP2600: return -3.f;
+		case F_SAW: case F_DUB: case F_CS30: case F_MACROB: case F_ACID: return -2.3f;
+		case F_SINE: case F_WEST: return -2.f;
+		case F_DEVIL: return 0.8f;
+		case F_SEM: case F_MOTHER32: case F_CHAOS: return 2.4f;
+		case F_FMHOT: case F_BUZZER: return 3.f;
+		case F_PLUCKED: case F_BASSGTR: case F_RING: case F_GENDY: case F_BASIMILUS: case F_SYNTHI: case F_ONDES: return 3.9f;
+		case F_TRAUTO: return 3.6f;
+		default: return 0.f;
+	}
+}
+inline void openLevel(int family, float* s, bool hand = false) {
+	const float db = hand ? handDb(family) : openDb(family);
+	if (db == 0.f)
+		return;
+	const float g = std::pow(10.f, db / 20.f), was = s[S_LEVEL];
+	s[S_LEVEL] = std::min(1.f, was * g);
+	s[S_BODYLVL] = std::min(1.f, s[S_BODYLVL] * g * was / std::max(s[S_LEVEL], 1e-3f));
+}
 /// (mot5 son) A family as the hand opens it: familySound(), which GEN draws round (its seeds keep
 /// their sound), but for three that opened on the sound of another (tests/son, dB between the
 /// spectra, their time and their level): MOTH32 0.8 from ONDE, now on its pulse 1.8 from the nearest;
@@ -425,8 +476,11 @@ inline void openSound(int family, float* s) {
 		case F_MOTHER32: s[S_TONE1] = 1.f; s[S_CUTOFF] = 0.55f; s[S_RESO] = 0.5f; s[S_DECAY] = 0.5f; break;
 		case F_SUB37: s[S_TONE1] = 0.66f; s[S_CUTOFF] = 0.55f; break;
 		case F_CS30: s[S_TONE1] = 0.5f; s[S_CUTOFF] = 0.55f; break;
+		case F_FM: s[S_TONE2] = 0.75f; s[S_FSUSTAIN] = 0.7f; break;  // (lot 24) its Index died in 50 ms: a SINE
+		case F_DUB: s[S_RELEASE] = 0.08f; break;  // (lot 24) TAURUS still rang at -18 dB 2.7 s after the note
 		default: break;
 	}
+	openLevel(family, s);  // (lot 24)
 }
 
 struct FactoryPatch {

@@ -18,7 +18,7 @@
 
 **Device** : les pages de BRUME, plus +ESPACE 4/4 **PULSE** (1-3 Div, Gate, Filt de la couche ; 4-8 Grit, Depth, Metal, Motion, Dark). MOD et LIVE visent le pouls (sauf Div et Roll) et les envois C / D. **Filtre de couche** : la dernière page de FILTRE, comme BRUME (Model : TONE puis les 19 ; Tone ; Reso).
 
-**16 styles** (2 pages, chacun son pouls) : INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY ; TRIBE, HARDTEK, HARDCORE, FULL-ON, FOREST, PSYCHILL, AMBIENT, DOWNTMPO. GEN écrit aussi les portes ; New les fait bouger un peu.
+**16 styles** (2 pages, chacun son pouls) : INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY ; TRIBE, HARDTEK, HARDCORE, FULL-ON, FOREST, PSYCHILL, AMBIENT, DOWNTMPO. GEN écrit aussi les portes et leurs accents : ils montent vers le temps, tombent à contretemps ou marquent la demi-mesure (une FRICHE de la 1.6) ; New les fait bouger un peu.
 
 ## Parcours d'essai
 

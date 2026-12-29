@@ -1,4 +1,6 @@
 # The inserts of 25/12, on a line of RACINE that plays.
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 haut Racine
 +Shift
 New

@@ -1,0 +1,152 @@
+# GEN, MUTATE, UNDO on the page of each machine, with the mouse: each does something, and UNDO takes it back
+# (but the seeds, the take of Feel, and the level of a layer still being measured).
+neuve
+accueil 0
+bulle 0
+attendre 400
+
+dire Foret
+neuve
+attendre 300
+choisir Foret
+attendre 1200
+photo foret0
+clic "GEN"
+attendre 1500
+attendu autre Foret foret0
+photo foret1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Foret foret1
+clic "UNDO"
+attendre 900
+attendu pareil Foret foret1 sauf /data/foret_mot_101_
+clic "UNDO"
+attendre 900
+attendu pareil Foret foret0 sauf /data/foret_mot_101_
+
+dire Racine
+neuve
+attendre 300
+choisir Racine
+attendre 1200
+photo racine0
+clic "GEN"
+attendre 1500
+attendu autre Racine racine0
+photo racine1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Racine racine1
+clic "UNDO"
+attendre 900
+attendu pareil Racine racine1
+clic "UNDO"
+attendre 900
+attendu pareil Racine racine0
+
+dire Canopee
+neuve
+attendre 300
+choisir Canopee
+attendre 1200
+photo canopee0
+clic "GEN"
+attendre 1500
+attendu autre Canopee canopee0
+photo canopee1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Canopee canopee1
+clic "UNDO"
+attendre 900
+attendu pareil Canopee canopee1
+clic "UNDO"
+attendre 900
+attendu pareil Canopee canopee0
+
+dire Chant
+neuve
+attendre 300
+choisir Chant
+attendre 1200
+photo chant0
+clic "GEN"
+attendre 1500
+attendu autre Chant chant0
+photo chant1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Chant chant1
+clic "UNDO"
+attendre 900
+attendu pareil Chant chant1 sauf /data/chant_mot_4_(1)
+clic "UNDO"
+attendre 900
+attendu pareil Chant chant0 sauf /data/chant_mot_4_(1) /data/genForm
+
+dire Spore
+neuve
+attendre 300
+ajouter Spore
+attendre 600
+choisir Spore
+attendre 1200
+photo spore0
+clic "GEN"
+attendre 1500
+attendu autre Spore spore0
+photo spore1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Spore spore1
+clic "UNDO"
+attendre 900
+attendu pareil Spore spore1 sauf /data/mutateSeed
+clic "UNDO"
+attendre 900
+attendu pareil Spore spore0 sauf /data/mutateSeed
+
+dire Rosee
+neuve
+attendre 300
+ajouter Rosee
+attendre 600
+choisir Rosee
+attendre 1200
+photo rosee0
+clic "GEN"
+attendre 1500
+attendu autre Rosee rosee0
+photo rosee1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Rosee rosee1
+clic "UNDO"
+attendre 900
+attendu pareil Rosee rosee1 sauf /pushFeel
+clic "UNDO"
+attendre 900
+attendu pareil Rosee rosee0 sauf /pushFeel
+
+dire Pollen
+neuve
+attendre 300
+ajouter Pollen
+attendre 600
+choisir Pollen
+attendre 1200
+photo pollen0
+clic "GEN"
+attendre 1500
+attendu autre Pollen pollen0
+photo pollen1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Pollen pollen1
+clic "UNDO"
+attendre 900
+attendu pareil Pollen pollen1
+clic "UNDO"
+attendre 900
+attendu pareil Pollen pollen0

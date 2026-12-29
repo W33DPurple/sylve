@@ -8,7 +8,7 @@ Sixty-four short sounds under sixty-four pads: zaps, drops, falls, impacts, sire
 
 ## The tabs
 - **SOURCE**: the family and the shape of the pad you chose
-- **AMP**, **FX**: its length, its effect, its space
+- **AMP**, **FX**: its length, its effect, its space; **INSERTS**, two effects on the 64 pads together
 - **MOD**: two movements of the pad's own
 - **SEQ**: sixteen steps for each row
 
@@ -18,7 +18,7 @@ Sixty-four short sounds under sixty-four pads: zaps, drops, falls, impacts, sire
 3. Right button on the wave: ten shapes to start from.
 
 ## Your own sounds
-Drop a WAV, an MP3 or a whole folder on the pads. Right button on the panel: "Chop it over its row" puts its hits on the pads.
+Drop a WAV, an MP3 or a whole folder on the pads. **SETUP**, "Over Its Row" cuts it and puts its hits on the pads.
 
 ## Try
 ### Forest creatures

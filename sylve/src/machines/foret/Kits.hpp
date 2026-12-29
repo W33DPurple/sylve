@@ -19,13 +19,14 @@
 #include "Pattern.hpp"
 #include "Gen.hpp"  // (v9 gen browse) the DUBSTEP kit: its pattern written by GEN
 #include "../../core/Insert.hpp"  // (lot 0812) the insert a kit brings (KitSound::Ins)
+#include "../../core/DuckLaw.hpp"
 
 #include <initializer_list>
 #include <utility>
 
 namespace foret {
 
-constexpr int kKits = 100;  // (lot 2512) + the seven of the world (KitsMonde.hpp), then twenty-five drum boxes (KitsBoites.hpp)
+constexpr int kKits = 101;  // (lot 2512) + the seven of the world (KitsMonde.hpp), then twenty-six drum boxes (KitsBoites.hpp)
 // (was 68)  // (lot 2412) + the twelve of the drum boxes (KitsBoites.hpp)
 // (was 56)  // (lot 0812D mental) + MENTAL, ACIDCORE (KitsMental.hpp); (lot 0312, percus) + SIMMONS, DRUMSYN (KitsSds.hpp); (v9 gen browse) + DUBSTEP (GEN's style that had no kit); (v4 balayage) + INDUS; (v2 styles rythme) + TRIBE, GABBER, RUMBLE, FULLON, DARKPSY, HITECH, DOWNTMPO (KitsRythme.hpp)
 // (was 43)  // (SONS4) + ACOUSTIC, JAZZ, LATIN, ORCHESTRA, WORLD (KitsPerc.hpp); (reana3) + HARDSTYL, BAZAAR, BATUCADA, TURNTBL (KitsPerc2.hpp); (v2 moteurs) + FREETEK, DFAM (KitsPerc3.hpp)
@@ -86,18 +87,19 @@ struct KitWriter {
 		k.params[trackParam(t, TP_PAN)] = pan;
 		for (const auto& c : ctl)
 			k.params[trackParam(t, c.first)] = c.second;
+		k.params[trackParam(t, TP_DECAY)] = decay909(instrument - 1, k.params[trackParam(t, TP_DECAY)]);  // written before 28/12
 		return *this;
 	}
 	/// The step-2 sound of track `t`: (TrackFx, value).
 	KitWriter& fx(int t, Ctl ctl) {
 		for (const auto& c : ctl)
-			k.params[fxParam(t, c.first)] = c.second;
+			k.params[fxParam(t, c.first)] = c.first == TF_DUCK ? core::duckKnobOf(c.second) : c.second;  // (lot22) as deep as it was written
 		return *this;
 	}
 	/// The machine's own: the master bus, the side chain (MachineParam, value).
 	KitWriter& machine(Ctl ctl) {
 		for (const auto& c : ctl)
-			k.params[c.first] = c.second;
+			k.params[c.first] = c.first == M_FX_DUCK ? core::duckKnobOf(c.second) : c.second;
 		return *this;
 	}
 	/// (v2 styles rythme) The TYPE of DRIVE of track `t` (core::drive::Type).
@@ -185,7 +187,7 @@ struct KitWriter {
 		return *this;
 	}
 	KitWriter& lock(int t, int i, int param, float v) {
-		at(t, i).setLock(param, v);
+		at(t, i).setLock(param, param == TP_DECAY ? decay909(static_cast<int>(std::lround(k.params[trackParam(t, TP_VOICE)])), v) : v);
 		return *this;
 	}
 	KitWriter& on(int t, int i, int vel) {
@@ -213,7 +215,7 @@ inline const char* kitName(int i) {
 	                                         "INDIA", "AFRICA", "DESERT", "CAPOEIRA", "CARIBE", "TAIKO", "BRUSHES",  // (lot 2512)
 	                                         "XBASE", "PERKONS", "PLUMBUTT", "HARDCORE", "DMX",
 	                                         "TUBES", "BENT", "MOUTH", "VACTROL", "MESH", "MOTORS", "WATER", "GLASS", "PAPER", "WIRES", "PHONE", "RADIO", "FAUNA", "PALMAS",
-	                                         "DISCO BX", "LARSEN", "PREPARED", "SCRAP", "GATED", "SWARM"};  // (lot 2512); (lot 2612) the last six
+	                                         "DISCO BX", "LARSEN", "PREPARED", "SCRAP", "GATED", "SWARM", "TR-707"};  // (lot 2512); (lot 2612) the six before the last; (28/12) TR-707
 	return names[i < 0 ? 0 : (i >= kKits ? kKits - 1 : i)];
 }
 
@@ -242,6 +244,7 @@ constexpr int kKitOrder[kKits] = {
 	80, 81, 82, 83, 84, 85,          // (lot 2512c) TUBES BENT MOUTH VACTROL MESH MOTORS
 	86, 87, 88, 89, 90, 91, 92, 93,  // (lot 2512d) WATER GLASS PAPER WIRES PHONE RADIO FAUNA PALMAS
 	94, 95, 96, 97, 98, 99,          // (lot 2612) DISCO BX LARSEN PREPARED SCRAP GATED SWARM
+	100,                             // (28/12) TR-707
 };
 /// (v2 styles rythme) Some kits by name (GenSound.hpp kStyleKits): their indices.
 constexpr int kKitForest = 0, kKitPsychill = 1, kKitNight = 2, kKitDub = 5, kKitGlitch = 6, kKitTechno = 8, kKitAmbient = 13,
@@ -260,7 +263,8 @@ constexpr int kKitVermona = 56, kKitMinipops = 57, kKitEr1 = 58, kKitDr110 = 59,
               kKitXbase = 75, kKitPerkons = 76, kKitPlumbutt = 77, kKitHardcore = 78, kKitDmx = 79,  // (lot 2512)
               kKitTubes = 80, kKitBent = 81, kKitMouth = 82, kKitVactrol = 83, kKitMesh = 84, kKitMotors = 85,  // (lot 2512c)
               kKitWater = 86, kKitGlass = 87, kKitPaper = 88, kKitWires = 89, kKitPhone = 90, kKitRadio = 91, kKitFauna = 92, kKitPalmas = 93,  // (lot 2512d)
-              kKitDiscoBox = 94, kKitLarsen = 95, kKitPrepared = 96, kKitScrap = 97, kKitGated = 98, kKitSwarm = 99;  // (lot 2612)
+              kKitDiscoBox = 94, kKitLarsen = 95, kKitPrepared = 96, kKitScrap = 97, kKitGated = 98, kKitSwarm = 99,  // (lot 2612)
+              kKitTr707 = 100;  // (28/12)
 /// (v6) The kits the sixteen styles of before draw from (GenSound.hpp kStyleKits).
 constexpr int kKitOrganic = 3, kKitHouse = 9, kKitDnb = 10, kKitDubtech = 11, kKitElectro = 12, kKitOrient = 16, kKitRituel = 18,
               kKitAcid = 22, kKitDisco = 23, kKitAfro = 24, kKitJungle = 25, kKitBreaks = 26, kKitGarage = 27, kKitTrap = 28,
@@ -314,7 +318,8 @@ inline constexpr float kKitTrimDb[kKits] = {
     0.8f, -1.f, 4.5f, -1.f, 2.f,  // (lot 2512) XBASE PERKONS PLUMBUTT HARDCORE DMX (tests/moteurs/foret_boites.cpp)
     2.f, 0.7f, 1.2f, 0.5f, 1.1f, 2.1f,  // (lot 2512c) TUBES BENT MOUTH VACTROL MESH MOTORS (the same bench)
     1.2f, 0.8f, 2.4f, 1.7f, 0.8f, 1.3f, 1.4f, 2.5f,  // (lot 2512d) WATER GLASS PAPER WIRES PHONE RADIO FAUNA PALMAS
-    0.f, -2.3f, 4.5f, -1.9f, 0.f, 0.f};  // (lot 2612) DISCO BX LARSEN PREPARED SCRAP GATED SWARM (the same bench)
+    0.f, -2.3f, 4.5f, -1.9f, 0.f, 0.f,  // (lot 2612) DISCO BX LARSEN PREPARED SCRAP GATED SWARM (the same bench)
+    0.f};  // (28/12) TR-707 (not measured yet)
     // (lot 2412) the line before those two: VERMONA MINIPOPS ER-1 DR-110 PULSAR23 KPR-77 TECHSTAR; MACHDRUM RYTM NORDDRUM VOLCA K, VOLCA B (tests/moteurs/foret_boites.cpp)
 inline void kitTrim(int index, KitSound& k);
 inline void factoryKit(int index, KitSound& k, Pattern& p);
@@ -465,7 +470,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.sound(3, "TAMB", I78_TB, 0.4f, 0.38f, {{TP_DECAY, 0.45f}});
 			w.sound(4, "CONGA", I808_LC, 0.55f, 0.3f, {{TP_TUNE, 0.45f}, {TP_DECAY, 0.6f}});
 			w.sound(5, "BONGO", I78_HB, 0.5f, 0.7f);
-			w.sound(6, "GUIRO", I78_GU, 0.42f, 0.25f, {{TP_C1, 0.4f}});
+			w.sound(6, "GUIRO", I78_GU, 0.42f, 0.25f, {{TP_DECAY, 0.3f}});  // (28/12) the short scrape has its length
 			w.sound(7, "BELL", ISYN_FM, 0.36f, 0.62f,
 			        {{TP_TUNE, 0.8f}, {TP_DECAY, 0.7f}, {TP_C1, 0.3f}, {TP_C2, 0.85f}, {TP_X1, 0.f}, {TP_X2, 0.2f}, {TP_X3, 0.1f}, {TP_X4, 0.6f}});
 			w.alt(0, {{TP_DECAY, 0.75f}});

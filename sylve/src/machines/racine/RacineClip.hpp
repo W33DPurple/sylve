@@ -7,6 +7,7 @@
 // the mood (a note outside it: the nearest one of it). The locks and the ENV
 // of a step stay RACINE's: a pasted step has none. Pure C++17.
 #include "PushRacine.hpp"
+#include "../../core/PatternClip.hpp"
 #include "../../core/StepClip.hpp"
 
 namespace pushracine {
@@ -119,6 +120,86 @@ inline bool clipPaste(Surface& s, const machine::Context& c, const core::StepCli
 	s.cursor = 0;
 	s.page = 0;
 	return true;
+}
+
+// --- the whole pattern with the mouse (core/PatternClip.hpp) ----------------------------------------
+/// A's line and B's (DUO), every step whole. What follows the pattern (its chain) stays the scene's.
+struct PatternWhole {
+	racine::Pattern a, b;
+};
+inline int patternDo(Surface& s, const core::PatternAsk& q, char* said, size_t size) {
+	using racine::Pattern;
+	const int i = q.scene < 0 ? s.selected : racine::clampi(q.scene, 0, racine::kUserPatterns - 1);
+	const bool edited = i == s.selected;
+	const char* tag = i < racine::kUserPatterns ? session::sceneTag(i) : "the line";
+	auto& board = core::patternBoard<PatternWhole>();
+	Pattern &a = s.bank[i], &b = s.bankB[i];
+	switch (q.op) {
+		case core::PT_COPY:
+			if (!board.put(a.length, [&](PatternWhole& w) { w.a = a, w.b = b; })) {
+				std::snprintf(said, size, "COPY: busy, again");
+				return core::PD_NO;
+			}
+			std::snprintf(said, size, "PATTERN %s copied: %d steps", tag, a.length);
+			return edited ? core::PD_EDITED : core::PD_YES;
+		case core::PT_PASTE: {
+			if (board.steps() <= 0) {
+				std::snprintf(said, size, "PASTE: nothing copied yet");
+				return core::PD_NO;
+			}
+			s.keep("pattern pasted");
+			auto into = [](Pattern& to, const Pattern& from) {
+				const int8_t next = to.chainNext;
+				const uint8_t times = to.chainTimes;
+				const bool any = to.chainAny;
+				to = from;
+				to.chainNext = next;
+				to.chainTimes = times;
+				to.chainAny = any;
+			};
+			const bool done = board.take([&](const PatternWhole& w) {
+				into(a, w.a);
+				if (w.a.dual)
+					into(b, w.b);
+			});
+			if (!done) {
+				std::snprintf(said, size, "PASTE: busy, again");
+				return core::PD_NO;
+			}
+			std::snprintf(said, size, "PATTERN pasted into %s: %d steps", tag, a.length);
+			break;
+		}
+		case core::PT_DOUBLE:
+			if (2 * a.length > racine::kSteps) {
+				std::snprintf(said, size, "DOUBLE: %d steps is the most", racine::kSteps);
+				return core::PD_NO;
+			}
+			s.keep("pattern doubled");
+			a.makeDouble();
+			if (a.dual)
+				b.makeDouble();
+			std::snprintf(said, size, "PATTERN %s doubled: %d steps", tag, a.length);
+			return core::PD_YES;  // the cursor, the page stay
+		case core::PT_CLEAR:
+			s.keep("pattern cleared");
+			for (racine::Step& st : a.step)
+				st = racine::Step();
+			if (a.dual)
+				for (racine::Step& st : b.step)
+					st = racine::Step();
+			std::snprintf(said, size, "PATTERN %s cleared", tag);
+			break;
+		default: return core::PD_NO;
+	}
+	if (s.genTarget == i || s.genTarget == i + Surface::kLaneB)
+		s.genTarget = -1;  // a GEN setting turned no longer re-shapes it
+	if (edited) {
+		s.heldStep = s.dupSource = -1;
+		s.recTaps.armed = 0;
+		s.cursor = 0;
+		s.page = 0;
+	}
+	return edited ? core::PD_EDITED : core::PD_YES;
 }
 
 }  // namespace pushracine

@@ -21,8 +21,9 @@ struct Arrangement : Listener {
 		rack::engine::Module* m = nullptr;
 		Instrument* inst = nullptr;
 		int level = -1, mute = -1, solo = -1;  // params of Core
+		int whole = -1;                        // the mute of its channel, when it shares it: silent by one or the other
 		std::string name;
-		bool operator==(const Machine& b) const { return id == b.id && m == b.m && level == b.level && mute == b.mute && solo == b.solo; }
+		bool operator==(const Machine& b) const { return id == b.id && m == b.m && level == b.level && mute == b.mute && whole == b.whole && solo == b.solo; }
 	};
 	enum Source { TAKE, SONG };
 

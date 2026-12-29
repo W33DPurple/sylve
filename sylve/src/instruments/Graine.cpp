@@ -23,6 +23,8 @@
 #include "../machines/graine/GraineClip.hpp"  // (corrjeu) Duplicate + Clip
 #include "../machines/foret/Samples.hpp"  // FORET's library of files, for Shift + Browse (read only)
 #include "../machines/graine/Folders.hpp"  // (graine2) his bank, folder by folder (page BANK)
+#include "../machines/graine/ReadAny.hpp"  // (lot 20) MP3, FLAC, OGG, M4A
+#include "../facades/AppLinks.hpp"
 #include "../machines/graine/Recordings.hpp"  // (corr flux F6) PushRack\recordings in the browser
 #include "../core/LianeBus.hpp"                // (corr flux F14) LIANE's hits on the slots
 
@@ -40,6 +42,7 @@ struct Graine : Instrument, core::AllScenesMachine {
 #else
 struct Graine : Instrument {
 #endif
+	core::DuckReport duckReport_;  // (lot22) "+M" in Core
 	enum ParamId {
 		ENUMS(PANEL_PARAM, graine::P_COUNT),
 		ENUMS(MODAMT_PARAM, core::kModIns),
@@ -68,6 +71,7 @@ struct Graine : Instrument {
 
 	Graine() {
 		surface_ = std::make_unique<pushgraine::Surface>();
+		graine::decoder().store(graine::readAny, std::memory_order_release);  // (lot 20)
 		surface_->genSeed = rack::random::u32() | 1u;
 		loadSettings();  // (graine2) the bank's folder
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
@@ -110,6 +114,10 @@ struct Graine : Instrument {
 	// --- Instrument -----------------------------------------------------------------------
 	const char* pushName() const override { return "Graine"; }
 	void onPanic() override { surface_->engine.fadeAll(5.f); }
+	void onHush() override {  // (lot36)
+		surface_->letPadsGo();
+		onPanic();
+	}
 	PushColor pushColor() const override { return PushColor::Lime; }
 	ButtonColor slotColor() const override { return ButtonColor::Yellow; }
 #ifdef PUSHRACK_APP
@@ -191,7 +199,7 @@ struct Graine : Instrument {
 	int ownDevicePageShown() const override { return surface_->devPage; }
 	void ownDevicePage(int page) override { surface_->devicePage(page); }
 	const core::TabSet* deviceTabs() const override { return &pushgraine::kTabs; }
-	const char* subPageNames(int tab) const override { return tab == core::TAB_AMPLI ? "AMPENV|FPMENV" : nullptr; }  // (lot 7)
+	const char* subPageNames(int tab) const override { return tab == core::TAB_AMPLI ? "AMPENV|FPMENV|SUSVAR" : nullptr; }  // (lot 7)
 	int sendDuckPage() const override { return pushgraine::kTabs.page(core::TAB_FX, pushgraine::kFxSendDuck); }
 	bool surfaceLegend(bool shiftLayer) const override {
 		core::Legend l;
@@ -281,6 +289,18 @@ struct Graine : Instrument {
 			vel = surface_->lastVel;
 		return hit;
 	}
+	/// (29/12) It plays the notes of another machine: CHANT (WHO PLAYS IT), or the one it follows (MOD:FOLLOW).
+	core::FollowEdges lineEdges_;
+	int followVoicesOf() const override { return pushgraine::Surface::kLineNotes; }
+	bool followTakes(const core::NoteFrame& f) override {
+		if (!surface_)
+			return true;
+		const bool off = notesOff.load(std::memory_order_relaxed);
+		lineEdges_.feed(
+		    f, pushgraine::Surface::kLineNotes, [&](int c, float volts, float vel, bool) { off ? surface_->lineUp(c) : surface_->lineDown(c, volts, vel); },
+		    [&](int c) { surface_->lineUp(c); });
+		return true;
+	}
 	/// (corr2 flux F2, G28) NOTE: the pitch of the hit (semitones played), volts.
 	bool modNotePitch(float& volts) override {
 		volts = surface_ ? surface_->lastSemis / 12.f : 0.f;
@@ -325,6 +345,28 @@ struct Graine : Instrument {
 		surface_->editor.panelElement.store(surface_->sel, std::memory_order_relaxed);
 	}
 	void appTrackName(int t, char* out, size_t size) const override { std::snprintf(out, size, "SAMPLE %d", t + 1); }
+	bool appEmptyPlays() const override { return false; }  // (lot36) a new block of the arrangement
+	void appSceneBlank(int scene) override { surface_->blankScene(scene); }
+	// (sons) the slot shown, as a file dropped on it
+	bool takesSound() const override { return true; }
+	std::string soundPlace() const override { return string::f("slot %d", surface_->sel + 1); }
+	int soundPlaces() const override { return pushgraine::kSlots; }
+	void soundPlaceBy(int by) override { appTrackPick(math::eucMod(surface_->sel + by, pushgraine::kSlots)); }
+	bool takeSound(const std::string& path, std::string& why) override { return sendFile(surface_->sel, path, why); }
+	/// (1.7) SEND of ATELIER: its slots, a WAV as a file dropped on the one chosen.
+	int sendPlaces() const override { return pushgraine::kSlots; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		p.file(i, "SLOT", i + 1, "S");
+		p.holds(paths_[i].empty() ? (surface_->has(i) ? "a sound" : "") : system::getStem(paths_[i]).c_str());
+	}
+	bool sendFile(int place, const std::string& path, std::string& why) override {
+		if (!system::isFile(path)) {
+			why = "the file is not there any more";
+			return false;
+		}
+		dropFiles({path}, place);
+		return true;
+	}
 #endif
 	core::StepTarget stepsTarget() const override { return pushgraine::clipTarget(); }
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override { return pushgraine::clipCopy(*surface_, out, why, whySize); }
@@ -333,6 +375,19 @@ struct Graine : Instrument {
 		const bool done = pushgraine::clipPaste(*surface_, in);
 		writePanel();
 		return done;
+	}
+	// (souris) Copy, Paste, Double, Clear pattern, or the track alone (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN | core::PC_TRACK; }
+	int patternTrack() const override { return surface_->sel; }
+	void patternTrackName(int t, char* out, size_t size) const override { std::snprintf(out, size, "track %d", t + 1); }
+	int patternCopied(bool track) const override {
+		return track ? core::patternBoard<pushgraine::TrackWhole>().steps() : core::patternBoard<graine::Seq>().steps();
+	}
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override {
+		readPanel();
+		const int did = pushgraine::patternDo(*surface_, a, said, size);
+		writePanel();
+		return did;
 	}
 	bool rackGenHas() const override { return true; }
 	const char* rackGenBare() const override {  // (corrjeu) nothing in the slots and no file asked by GEN
@@ -565,6 +620,12 @@ struct Graine : Instrument {
 	/// file of their role (and of the style, mostly) picked in his bank and loaded.
 	uint32_t fileGenRng_ = 0x2545F491u;
 	void serviceFileGen() {
+		// (29/12) The first GEN of a session: the lists are read first, its files after (it said NO BANK, and nothing came).
+		if (!bankLib_ && surface_->fileGenMask.load(std::memory_order_acquire)) {
+			if (!scanning_)
+				startScan();
+			return;
+		}
 		const uint32_t m = surface_->fileGenMask.exchange(0, std::memory_order_acq_rel);
 		if (!m)
 			return;
@@ -828,7 +889,7 @@ struct Graine : Instrument {
 		scanning_ = true;
 		scanDone_.store(false, std::memory_order_relaxed);
 		std::vector<foret::SampleRoot> roots = libraryRoots();
-		std::string bank = bankRoot_;
+		std::string bank = bankRoot_.empty() ? asset::plugin(pluginInstance, "res/samples") : bankRoot_;  // (29/12) none chosen: the sounds it comes with, for GEN
 		std::string recs = asset::user(graine::kRecordingsFolder);  // (corr flux F6)
 		std::string atel = asset::user(foret::kAtelierFolder);       // (lot2012 graine2)
 		std::shared_ptr<const foret::SampleLibrary> base = full ? nullptr : baseLib_;
@@ -1002,11 +1063,12 @@ struct Graine : Instrument {
 	};
 	Before before_[graine::kLoadSlots];
 	void serviceFailures() {
-		for (const std::pair<int, std::string>& f : surface_->loader.takeFailures()) {
+		for (const graine::Loader::Failure& f : surface_->loader.takeFailures()) {
 			const int i = f.first;
 			if (i < 0 || i >= graine::kLoadSlots || paths_[i] != f.second)
 				continue;  // another file asked since
-			flash("S%d: cannot read this file", i % graine::kSlots + 1);
+			flash("S%d: %.26s", i % graine::kSlots + 1, f.why.empty() ? "cannot read this file" : f.why.c_str());  // (lot 20) why
+			tell(string::f("GRAINE, slot %d: %s: %s", i % graine::kSlots + 1, system::getFilename(f.second).c_str(), f.why.empty() ? "cannot be read" : f.why.c_str()));
 			if (!before_[i].on)
 				continue;
 			paths_[i] = before_[i].path;
@@ -1016,6 +1078,53 @@ struct Graine : Instrument {
 			}
 			before_[i].on = false;
 		}
+	}
+	/// (lot 20) UI thread: a line of the window (nothing in Rack: its log).
+	static void tell(const std::string& what) {
+		INFO("PushRack %s", what.c_str());
+#ifdef PUSHRACK_APP
+		if (facade::AppLinks::get().say)
+			facade::AppLinks::get().say(what.c_str());
+#endif
+	}
+	/// (lot 20) UI thread: files dropped (a folder: the sounds in it, by name), from slot `slot` up,
+	/// one Undo for all of them.
+	void dropFiles(const std::vector<std::string>& paths, int slot) {
+		std::vector<std::string> all;
+		const bool one = paths.size() == 1 && !system::isDirectory(paths[0]);
+		for (const std::string& p : paths) {
+			if (system::isDirectory(p)) {
+				std::vector<std::string> in = system::getEntries(p);
+				std::sort(in.begin(), in.end());
+				for (const std::string& f : in)
+					if (!system::isDirectory(f) && graine::FolderLib::soundExt(system::getExtension(f)) && system::getFilename(f).compare(0, 2, "._") != 0)
+						all.push_back(f);
+			}
+			else if (one || graine::FolderLib::soundExt(system::getExtension(p)))  // a file alone, whatever it is: what is wrong with it is said
+				all.push_back(p);
+		}
+		slot = std::max(0, std::min(graine::kSlots - 1, slot));
+		if (all.empty()) {
+			flash("DROP: no sound file there");
+			tell("GRAINE: no sound file there");
+			return;
+		}
+		pushgraine::Surface& s = *surface_;
+		if (!s.dropIn.load(std::memory_order_acquire))  // else a drop just before is not kept yet: one entry for both
+			for (int i = 0; i < graine::kSlots; i++)
+				s.dropWas[i] = s.fileId[i].load(std::memory_order_acquire);
+		const int n = std::min(static_cast<int>(all.size()), graine::kSlots - slot);
+		for (int i = 0; i < n; i++) {
+			loadFileInto(slot + i, all[static_cast<size_t>(i)], true);  // as a file drawn: Undo takes it back
+			s.dropId[slot + i].store(s.fileId[slot + i].load(std::memory_order_acquire), std::memory_order_release);
+		}
+		s.dropIn.store(n, std::memory_order_release);
+		if (n < static_cast<int>(all.size()))
+			flash("DROP: %d of %d files", n, static_cast<int>(all.size()));
+		else if (n > 1)
+			flash("DROP: S%d to S%d", slot + 1, slot + n);
+		else
+			flash("LOAD S%d: %.18s...", slot + 1, graine::stemOf(all[0]).c_str());
 	}
 	/// UI thread: a file into a slot (read by the loader's thread). `drawn`: GEN FILES's;
 	/// `back`: the id it had (Undo, the anchor), else a new one.
@@ -1150,6 +1259,12 @@ struct Graine : Instrument {
 		serviceFileGen();  // (graine3)
 		serviceFileBack();  // (lot2012 retourB)
 		serviceFailures();
+		if (const uint32_t cut = surface_->loader.cutMask.exchange(0, std::memory_order_acq_rel))  // (lot 20)
+			for (int i = 0; i < graine::kLoadSlots; i++)
+				if ((cut >> i) & 1u) {
+					flash("S%d: its first 6 minutes", i % graine::kSlots + 1);
+					tell(string::f("GRAINE, slot %d: longer than 6 minutes, its first 6 are loaded", i % graine::kSlots + 1));
+				}
 		surface_->loader.freeTrash();
 		serviceResample();
 	}
@@ -1468,6 +1583,10 @@ struct Graine : Instrument {
 			s.setSampleRate(args.sampleRate);
 		if (--panelCountdown_ <= 0 || s.dirty) {
 			panelCountdown_ = 32;
+			if (s.genLateMask && !s.dirty) {  // (29/12) the files of GEN are in: their notes, over the cells as they are now
+				readPanel();
+				s.genLate();
+			}
 			if (s.dirty)
 				writePanel();
 			readPanel();
@@ -1525,6 +1644,7 @@ struct Graine : Instrument {
 		float l = 0.f, r = 0.f;
 		s.prevAllowed = filesOpen_ && preview_;
 		s.process(voiceOn(), l, r);
+		duckReport_(id, args.frame, s.engine.duckDepth > 0.001f ? s.engine.duckLaw.taken() : 0.f);
 		s.cvOutputs();
 		outputs[TRIG_OUTPUT].setVoltage(s.trigLeft > 0 ? 10.f : 0.f);
 		s.advance(args.sampleTime);

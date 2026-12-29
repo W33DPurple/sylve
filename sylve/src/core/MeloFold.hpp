@@ -28,7 +28,12 @@ struct MeloFold {
 	double eIn = 0.0, eOut = 0.0;
 	float comp = 1.f;
 	bool running = false;
+	// (29/12) A sound of hits (a drum, a grain, a zap): over before the measure of 250 ms had spoken, it came
+	// out up to 7 dB louder. Its first 60 ms settle the level in 3 ms, from what they show. Not reset().
+	bool quick = false;
+	int heard = 0;  // samples since the sound showed itself, while they settle
 	void reset() {
+		heard = 0;
 		f[0].reset();
 		f[1].reset();
 		follow = amtNow = xf = 0.f;
@@ -36,6 +41,8 @@ struct MeloFold {
 		comp = 1.f;
 		running = false;
 	}
+	/// (29/12) The type of the fold (FoldType), as RACINE's.
+	void setType(int t) { f[0].type = f[1].type = t < 0 ? 0 : t >= FO_COUNT ? FO_COUNT - 1 : t; }
 	/// True when the settings want the stage (or it is still fading out).
 	static bool wanted(float amount, float envAmt) { return amount > 0.f || envAmt != 0.f; }
 	bool active(float amount, float envAmt) const { return running || wanted(amount, envAmt); }
@@ -77,9 +84,15 @@ struct MeloFold {
 		float want_c = 1.f;
 		if (eOut > 1e-12 && eIn > 1e-12) {
 			want_c = static_cast<float>(std::sqrt(eIn / eOut));
-			want_c = want_c < 0.25f ? 0.25f : (want_c > 1.5f ? 1.5f : want_c);
+			const float most = quick ? 3.f : 1.5f;
+			want_c = want_c < 0.25f ? 0.25f : (want_c > most ? most : want_c);
 		}
-		comp += kRms * 4.f * (want_c - comp);
+		float kComp = kRms * 4.f;
+		if (quick && lvl > 0.003f && static_cast<float>(heard) < 0.06f * sr) {
+			heard++;
+			kComp = 1.f / (0.003f * sr);
+		}
+		comp += kComp * (want_c - comp);
 		const float g = comp * (1.f - 0.16f * amtNow);  // -1.5 dB at FOLD 1: a brighter sound at the same RMS
 		// The fade between the dry sound and the folded one.
 		xf += want ? kXf : -kXf;

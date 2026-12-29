@@ -1,0 +1,83 @@
+# FORET and CHANT of 1.6: GEN of four bars in an empty pattern, the pattern keeps its length after, Vel>Tone on the MOD
+# page, New that touches the rhythm in CHANT, the same count of pages on the tab and on the page.
+# Played with the application on 28/12 (FORET -11 dB); the levels asked are wide.
+neuve
+accueil 0
+bulle 0
+lecture 0
+bpm 120
+choisir Foret
+haut Foret
+attendre 300
+
+dire GEN in an empty pattern: four bars, the second and the fourth are not the first
+onglet 6 1
+attendre 100
+photo vide
+gen Foret PSY 11
+attendre 600
+attendu change vide
+ecran longueur
+attendu ecran 64
+lecture 1
+mesures 2
+son
+mesures 4
+son
+attendu son Foret -30 0
+
+dire GEN again on a pattern that has hits: its length stays
+gen Foret TEKNO 12
+mesures 2
+attendu ecran 64
+
+dire Undo to the empty pattern, Length by hand on 16, GEN: 16 stays
+lecture 0
+attendre 300
+Undo
+Undo
+attendre 200
+# (one word stays, KKEY: the mark of a kick put in key, taken off by itself)
+diff vide 3
+enc 1 -112
+attendre 100
+gen Foret PSY 13
+attendre 600
+attendu ecran pas 64
+
+dire Vel>Tone, MOD page 2, encoder 3 (a setting of the mix: no Undo, as K.BASS)
+onglet 5 2
+attendre 100
+attendu ecran Vel>Tone
+photo ton
+enc 3 10
+attendre 200
+attendu change ton
+
+dire CHANT: GEN, then New twelve times, never the phrase of before
+choisir Chant
+haut Chant
+attendre 300
+gen Chant TECHNO 5
+attendre 600
+photo riff
+New
+attendre 300
+attendu change riff
+photo riff
+New
+attendre 300
+attendu change riff
+photo riff
+New
+attendre 300
+attendu change riff
+
+dire the panel of CHANT: the tab and the page count the same
+clic "SEQ"
+attendre 200
+capture ../robot/43_foret_chant/pages.png
+lecture 1
+mesures 4
+lecture 0
+attendu son Foret -40 3

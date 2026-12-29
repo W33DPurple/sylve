@@ -28,6 +28,7 @@
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
 #include "../core/InstrumentPanel.hpp"
+#include "../facades/ParamSheet.hpp"  // (app) its page
 #include "../core/cernes/GuestGeom.hpp"  // (CERNES) its width, its identity
 #include "HomeGrammar.hpp"
 #include "RandomGates.hpp"
@@ -49,7 +50,11 @@ const PushColor kColors[kCh] = {
 
 }  // namespace
 
-struct Chance : Instrument {
+struct Chance : Instrument
+#ifdef PUSHRACK_APP
+	, appcore::Small
+#endif
+{
 	enum ParamId { ENUMS(PROB_PARAM, kCh), ENUMS(RATCHET_PARAM, kCh), ENUMS(MUTE_PARAM, kCh), DENSITY_PARAM, DELAY_PARAM, GATE_PARAM,
 	               JITTER_PARAM, DEJAVU_PARAM, LOOP_PARAM,  // (lot2012 console2) at the end
 	               NUM_PARAMS };
@@ -166,6 +171,110 @@ struct Chance : Instrument {
 		return slot;
 	}
 
+	void resetChannels() {
+		undo_.keep(0, settingsNow(), "channels reset");
+		for (int c = 0; c < kCh; c++) {
+			params[PROB_PARAM + c].setValue(1.f);
+			params[RATCHET_PARAM + c].setValue(1.f);
+			params[MUTE_PARAM + c].setValue(0.f);
+		}
+		randomgates::resetDivs(div_);  // (lot1512 liste) the divisions too (1/16, a new Chance's)
+	}
+
+#ifdef PUSHRACK_APP
+	// (app) What its page sets and shows (core/AppSmall.hpp): the settings, and the last two bars of each gate.
+	enum Own { OW_ENERGY, OW_DIV, OW_SEEN };
+	enum PageAsk { PG_SAME, PG_ALWAYS, PG_DICE, PG_RESET };  // `b` of PG_SAME: the gate the others take from
+	struct Bars {  // a bit a 16th, 32 of them
+		uint32_t in[kCh] = {}, out[kCh] = {}, heard = 0;
+		int at = -1;
+	} bars_;
+	std::atomic<uint32_t> inSaid[kCh] = {}, outSaid[kCh] = {}, heardSaid{0};
+	std::atomic<int> atSaid{-1}, fedSaid{0};
+	void barsAt(int64_t tick) {
+		if (tick < 0 || tick % 6 != 0)
+			return;
+		bars_.at = static_cast<int>((tick / 6) % 32);
+		const uint32_t bit = 1u << bars_.at;
+		for (int c = 0; c < kCh; c++)
+			bars_.in[c] &= ~bit, bars_.out[c] &= ~bit;
+		bars_.heard |= bit;
+	}
+	void barsHit(int c, bool through) {
+		if (bars_.at < 0)
+			return;
+		(through ? bars_.out[c] : bars_.in[c]) |= 1u << bars_.at;
+	}
+	const appcore::SmallParam* smallParams(int& n) const override {
+		static const appcore::SmallParam k[] = {
+			{"PROB#", PROB_PARAM, kCh, "%.0f%%", 100.f},
+			{"RATCHET#", RATCHET_PARAM, kCh, "x%.0f"},
+			{"MUTE#", MUTE_PARAM, kCh},
+			{"DENSITY", DENSITY_PARAM, 1, "%.0f%%", 100.f},
+			{"DELAY", DELAY_PARAM, 1, "%.0f%%", 100.f},
+			{"GATE", GATE_PARAM, 1, "%.0f%%", 100.f},
+			{"JITTER", JITTER_PARAM, 1, "%.0f%%", 100.f},
+			{"DEJAVU", DEJAVU_PARAM, 1, "%.0f%%", 100.f},
+			{"LOOP", LOOP_PARAM, 1, "%.0f hits"},
+		};
+		return appcore::allOf(k, n);
+	}
+	const appcore::SmallOwn* smallOwns(int& n) const override {  // in the order of Own
+		static const appcore::SmallOwn k[] = {
+			{"ENERGY", "Energy", 0.f, 1.f, 0.5f},
+			{"DIV#", "Its own speed", 0.f, 8.f, 3.f, randomgates::kDivNames, "%.0f", 1.f, kCh},
+			{"SEEN", "Seen", 0.f, 1048575.f, 0.f, nullptr, "%.0f", 1.f, 1, true},
+		};
+		return appcore::allOf(k, n);
+	}
+	float ownGet(int n, int c) const override {
+		if (n == OW_ENERGY)
+			return energy_;
+		if (n == OW_DIV)
+			return static_cast<float>(div_[c]);
+		uint32_t h = static_cast<uint32_t>(bars_.at + 1);  // changes with what is heard: the page reads it again
+		for (int k = 0; k < kCh; k++)
+			h = ((h ^ bars_.in[k]) * 16777619u ^ bars_.out[k]) * 16777619u ^ (fed_[k] ? 1u : 0u);
+		return static_cast<float>((h ^ (h >> 20)) & 0xFFFFF);
+	}
+	void ownSet(int n, int c, float v) override {
+		if (n == OW_ENERGY)
+			energy_ = v;
+		else if (n == OW_DIV)
+			div_[c] = randomgates::clampDiv(static_cast<int>(v));
+	}
+	void smallAsk(const core::EditAsk& a) override {
+		if (a.op != core::EA_ACTION)
+			return;
+		if (a.a == PG_SAME && a.b >= 0 && a.b < kCh) {
+			undo_.keep(0, settingsNow(), "all the same");
+			for (int c = 0; c < kCh; c++) {
+				params[PROB_PARAM + c].setValue(params[PROB_PARAM + a.b].getValue());
+				params[RATCHET_PARAM + c].setValue(params[RATCHET_PARAM + a.b].getValue());
+			}
+		}
+		else if (a.a == PG_ALWAYS) {
+			undo_.keep(0, settingsNow(), "all always");
+			for (int c = 0; c < kCh; c++)
+				params[PROB_PARAM + c].setValue(1.f);
+		}
+		else if (a.a == PG_DICE)
+			for (int& kept : coinsKept_)  // DEJA VU brings back new coins from here
+				kept = 0;
+		else if (a.a == PG_RESET)
+			resetChannels();
+	}
+	void smallShow() override {
+		int fed = 0;
+		for (int c = 0; c < kCh; c++) {
+			inSaid[c].store(bars_.in[c], std::memory_order_relaxed), outSaid[c].store(bars_.out[c], std::memory_order_relaxed);
+			fed |= fed_[c] ? 1 << c : 0;
+		}
+		heardSaid.store(bars_.heard, std::memory_order_relaxed), fedSaid.store(fed, std::memory_order_relaxed);
+		atSaid.store(running() ? bars_.at : -1, std::memory_order_relaxed);
+	}
+#endif
+
 	void onPushEvent(const PushEvent& e) override {
 		switch (e.type) {
 			case PushEvent::Type::PadDown:
@@ -233,15 +342,7 @@ struct Chance : Instrument {
 						flash("UNDO: nothing to undo");
 				}
 				if (e.button == push::Button::Delete && e.down)
-					undo_.keep(0, settingsNow(), "channels reset");
-				if (e.button == push::Button::Delete && e.down)
-					for (int c = 0; c < kCh; c++) {
-						params[PROB_PARAM + c].setValue(1.f);
-						params[RATCHET_PARAM + c].setValue(1.f);
-						params[MUTE_PARAM + c].setValue(0.f);
-					}
-				if (e.button == push::Button::Delete && e.down)
-					randomgates::resetDivs(div_);  // (lot1512 liste) the divisions too (1/16, a new Chance's)
+					resetChannels();
 				break;
 			case PushEvent::Type::Strip:
 				energy_ = e.strip;
@@ -267,12 +368,18 @@ struct Chance : Instrument {
 
 	/// (2026-12-10) The channels with no cable, on their divisions of Core's clock.
 	void onTick(int64_t tick) override {
+#ifdef PUSHRACK_APP
+		barsAt(tick);
+#endif
 		float bpm = std::max(transport().bpm.load(std::memory_order_relaxed), 20.f);
 		float sixteenth = 60.f / bpm / 4.f;
 		float density = params[DENSITY_PARAM].getValue() * (0.5f + energy_);
 		for (int c = 0; c < kCh; c++) {
 			if (!randomgates::generates(fed_[c], div_[c]) || !randomgates::onDivision(div_[c], tick))
 				continue;
+#ifdef PUSHRACK_APP
+			barsHit(c, false);
+#endif
 			if (params[MUTE_PARAM + c].getValue() > 0.5f)
 				continue;
 			if (coin(c) < randomgates::probability(params[PROB_PARAM + c].getValue(), density, densityCv_)) {  // (lot2012 console2) rng_.chance's draw at DEJA VU 0
@@ -280,6 +387,9 @@ struct Chance : Instrument {
 				schedule(c, step, sixteenth);
 				own_[c] = true;
 				ownStep_[c] = step;
+#ifdef PUSHRACK_APP
+				barsHit(c, true);
+#endif
 			}
 		}
 	}
@@ -298,6 +408,9 @@ struct Chance : Instrument {
 	}
 
 	void processAudio(const ProcessArgs& args) override {
+#ifdef PUSHRACK_APP
+		smallTick();
+#endif
 		float bpm = std::max(transport().bpm.load(std::memory_order_relaxed), 20.f);
 		float stepSeconds = 60.f / bpm / 4.f;
 		float gateLen = std::max(0.002f, params[GATE_PARAM].getValue() * stepSeconds);
@@ -311,11 +424,17 @@ struct Chance : Instrument {
 			float in = jack ? inputs[GATE_INPUT + c].getVoltage()
 			         : (c < polyIn ? inputs[GATE_INPUT].getVoltage(c) : 0.f);
 			if (trig_[c].process(in, 0.1f, 1.f)) {
+#ifdef PUSHRACK_APP
+				barsHit(c, false);
+#endif
 				bool muted = params[MUTE_PARAM + c].getValue() > 0.5f;
 				float p = randomgates::probability(params[PROB_PARAM + c].getValue(), density, densityCv_);
 				if (!muted && coin(c) < p) {  // (lot2012 console2) rng_.chance(p) at DEJA VU 0
 					schedule(c, stepSeconds);
 					own_[c] = false;
+#ifdef PUSHRACK_APP
+					barsHit(c, true);
+#endif
 				}
 			}
 			for (int k = 0; k < kPending; k++) {
@@ -428,9 +547,9 @@ struct Chance : Instrument {
 	}
 };
 
-struct ChanceWidget : InstrumentPanel {
+struct ChanceWidget : SmallPanel {
 	ChanceWidget(Chance* module)
-		: InstrumentPanel(module, cernes::guestGeom::kHpChance, PanelSpec{
+		: SmallPanel(module, cernes::guestGeom::kHpChance, PanelSpec{
 			"CHANCE", 0xFF0054,
 			"8 channels of probability, ratchets and delay",
 			false,
@@ -461,6 +580,29 @@ struct ChanceWidget : InstrumentPanel {
 					{Chance::POLY_OUTPUT, "ALL ×8", JackKind::Poly},
 				}, 8},
 			}, cernes::kIdChance, "density 70%"}) {}
+#ifdef PUSHRACK_APP
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		(void) word;
+		auto* m = dynamic_cast<Chance*>(module);
+		if (!m)
+			return false;
+		if (!std::strcmp(verb, "same"))
+			return smallDo(Chance::PG_SAME, math::clamp(n, 0, kCh - 1));
+		if (!std::strcmp(verb, "always"))
+			return smallDo(Chance::PG_ALWAYS);
+		if (!std::strcmp(verb, "dice"))
+			return smallDo(Chance::PG_DICE);
+		if (!std::strcmp(verb, "reset"))
+			return smallDo(Chance::PG_RESET);
+		if (!std::strcmp(verb, "bars")) {  // "the 16th it is at,a bit a 16th heard,a bit a gate a cable feeds" then in, out of each gate
+			said = string::f("%d,%u,%d", m->atSaid.load(std::memory_order_relaxed), static_cast<unsigned>(m->heardSaid.load(std::memory_order_relaxed)), m->fedSaid.load(std::memory_order_relaxed));
+			for (int c = 0; c < kCh; c++)
+				said += string::f(",%u,%u", static_cast<unsigned>(m->inSaid[c].load(std::memory_order_relaxed)), static_cast<unsigned>(m->outSaid[c].load(std::memory_order_relaxed)));
+			return true;
+		}
+		return false;
+	}
+#endif
 };
 
 Model* modelChance = createModel<Chance, ChanceWidget>("Chance");

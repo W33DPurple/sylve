@@ -11,6 +11,7 @@
 #include "../../core/Words.hpp"  // (corr surface) the words of the display
 #include "../../core/VoiceBus.hpp"
 #include "../../core/OwnFilter.hpp"  // (lot2012 filtres3) the voice's filter MODEL
+#include "../../core/SoundShape.hpp"  // (29/12) the envelopes, the drive and the fold a voice had not
 
 #include "../../core/Families.hpp"  // (2026-12-24, familles)
 
@@ -577,6 +578,9 @@ struct VoiceX {
 	float sent[6] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
 	// (lot14) VX_DEW and after (DewSet). Saved as source -1, k 12..19, only when not at rest.
 	float dew[DS_COUNT] = {0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.f};
+	// (29/12) The envelope of its filter, the one over its volume, its drive, what its fold lacked (its
+	// amount, symmetry and follower stay the three above). Saved as source -2, k = shape::Ctl.
+	core::shape::Set shape;
 	VoiceX() {
 		for (auto& s : own)
 			for (float& f : s)
@@ -590,6 +594,8 @@ struct VoiceX {
 		for (int i = 0; i < DS_COUNT; i++)  // (lot14)
 			if (dew[i] != kVxDefs[VX_DEW + i].def)
 				return false;
+		if (!shape.plain())  // (29/12)
+			return false;
 		for (float f : lyra)
 			if (f >= 0.f)
 				return false;
@@ -600,6 +606,11 @@ struct VoiceX {
 		return true;
 	}
 };
+/// (29/12) The settings of VoiceX::shape a voice of ROSEE shows (its gate has a Hold, its fold an amount, a symmetry and a follower already).
+constexpr int kShapeOf[] = {core::shape::SH_FAMT, core::shape::SH_FATK, core::shape::SH_FDEC, core::shape::SH_FSUS, core::shape::SH_FREL, core::shape::SH_ATK,
+                            core::shape::SH_DEC, core::shape::SH_SUS, core::shape::SH_REL, core::shape::SH_DRIVE, core::shape::SH_DTYPE, core::shape::SH_DPLACE,
+                            core::shape::SH_FVEL, core::shape::SH_FPLACE, core::shape::SH_FTYPE};
+constexpr int kShapeCount = static_cast<int>(sizeof(kShapeOf) / sizeof(int));
 /// The definition of a lock id (a control of the table or one of LockExtra).
 inline const ParamDef& lockDef(int id) {
 	if (id >= VP_COUNT && id < kLockIds)

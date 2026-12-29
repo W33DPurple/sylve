@@ -52,12 +52,19 @@ Pages (◄ ►) : VOLUME, SENDS, SENDS, PAN. Encodeur = la voie ; rangée 8 pres
 | Onglet Device         | Contenu                                                                                    |
 | --------------------- | ------------------------------------------------------------------------------------------ |
 | EQ 1/2, 2/2           | EQ du canal (encodeur 6 = WIDTH) ; KILL                                                    |
-| COMP, DUCK            | Compresseur ; duck sur le kick                                                             |
+| COMP, DUCK            | Compresseur ; le duck de la voie, son gate, et SC BUS (voir Le duck, plus bas)             |
 | SENDS, BUSES, RETURNS | Envois, les 4 bus (A REVERB, B ECHO, C GRAINS, D SHIMMER ; TYPE dans BUSES), leurs retours |
 | MASTER 1/3, 2/3, 3/3  | Le master ; CEILING en 2/3                                                                 |
 | MIX 1/2               | 1 MUTE QUANT, 2 GLIDE, 3 ORDER, 4 **RACK NRG** (EACH / ALL / NONE)                         |
 
 **Une machine garde sa voie.** Ajouter, enlever ou déplacer une machine dans Rack ne change plus la voie des autres : une nouvelle prend la première voie libre. Avec **ORDER** (RACK / FIXED), les machines sont rangées à nouveau, et volume, pan, envois, mute, solo, inserts, EQ, duck, groove et groupe suivent chacune. **Le filtre DJ d'une voie** est ici : Volume, Device, onglet EQ, encodeur 4 FILTER (ou XL, mode FILTRES).
+
+**Le duck.** Le Duck de chaque machine et le DUCK de chaque voie ont la même course : 25 % = -3 dB, 50 % = -8, 75 % = -15, 100 % = -24. Le creux commence et finit sans clic.
+
+- **Sous quoi on se creuse.** Volume, Device, onglet DUCK, appuyer encore jusqu'à **SC BUS**. Encodeur 1 **KEY** : le kick de FORÊT, une voie (CH 1 à 16), ou CLOCK, un coup par temps. La clé suit sa machine quand les voies sont rangées à nouveau. **DUCK+**, encodeur 1 SOURCE : le même choix pour une voie seule.
+- **Combien de temps.** SC BUS, encodeur 3 **LENGTH** : KEY = aussi long que le kick sonne ; OWN = la frappe seule, puis le RELEASE de chaque machine ; 1/32 à 1/4 = sur le tempo, revenu avant la frappe suivante. Une session neuve part sur OWN, une ancienne garde KEY.
+- **Quelle partie.** DUCK+, encodeur 7 **BAND** : FULL ; LOW, sous 250 Hz ; SUB, sous 120 Hz (la basse laisse la place au kick, son grain reste) ; MID, de 250 Hz à 2,5 kHz (une nappe laisse la place à une voix).
+- Une machine qui a son propre Duck, sur une voie qui en a un aussi, se creuse deux fois. Le MIXER, à la souris, le dit : « its machine ducks too ».
 
 Avec Device ouvert, la ligne 4 nomme **toujours** les huit onglets (le 5e s'appelle **REV BUS**) ; Select tenu ne la change pas. **Changer la réverbe** : Volume, Device, 5e bouton **REV BUS**, encodeur 1 = **TYPE** ; Gauche / Droite = les bus B, C, D.
 

@@ -3,6 +3,8 @@
 neuve
 accueil 0
 bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 attendre 500
 photo vide
 son
@@ -273,7 +275,7 @@ photo creuse
 glisser "dips RACINE" -60 0
 attendu autre Racine creuse
 glisser "dips RACINE" 60 0
-clic "MODULATION"
+clic "ALL LINKS"
 clic "CANOPÉE#2"
 clic "LFO 1"
 clic "to CANOPÉE"

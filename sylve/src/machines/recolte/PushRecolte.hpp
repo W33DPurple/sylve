@@ -84,6 +84,7 @@
 #include "../../core/ModSpan.hpp"  // (corrfiltres) modGrown
 #include "../../core/FmtValue.hpp"  // (corr surface) one way to write a value
 #include "../../core/Editor.hpp"
+#include "../../core/DuckLaw.hpp"
 #include "../../core/SharedFxPage.hpp"  // (dekel vue) the names of REVERB/ECHO/DUCK
 #include "../../core/Guide.hpp"
 #include "../../core/RackNrg.hpp"  // (lot 0812B) the rack's reach of its ENERGY
@@ -100,6 +101,7 @@
 #include "../Machine.hpp"
 #include "RecolteEngine.hpp"
 #include "../../core/Liberty.hpp"
+#include "../../core/GenFresh.hpp"  // (lot 29) mix(): what the last GEN were
 #include "BreakGen.hpp"  // (lot2012 recolte2) the steps GEN in the rack's genre
 #include "TempoDetect.hpp"  // (2026-12-11, long WAV) the tempo of a file loaded
 #include "../../core/InputStrip.hpp"  // (lot 0812H entree) "IN -12dB", "IN CLIP"
@@ -190,18 +192,22 @@ inline bool isDuckCtl(int id) { return id >= kDuckCtl && id < kDuckCtl + DK_COUN
 /// genre of the rack; no Rack param, saved "stepStyle"); encoder 3 is the
 /// track's GRID (a Rack param).
 constexpr int kStyleCtl = 20200;
+/// (lot 29) SEQ 3/3 encoder 5: Vel>Vol, the force of a pad on the slice it plays (no Rack param,
+/// saved "velVol"; absent: 0, as before).
+constexpr int kVelCtl = 20201;
 inline float duckReleaseSeconds(float v) { return 0.02f * std::pow(100.f, v < 0.f ? 0.f : (v > 1.f ? 1.f : v)); }
 /// The gain of the duck at this sample (`env` follows the kick: up at once, down at `relCoef`).
 struct Ducker {
 	float depth = 0.f, rel = 0.5f;  // Release 0.5 = 200 ms
 	float env = 0.f;
-	float gain(float sc, float relCoef) {
+	core::DuckGain law;  // (lot22)
+	float gain(float sc, float relCoef, float sampleRate) {
 		if (!(depth > 0.001f)) {
 			env = 0.f;
 			return 1.f;
 		}
 		env = sc > env ? sc : env * relCoef;
-		return 1.f - depth * env;
+		return law.of(depth, env, sampleRate);
 	}
 };
 constexpr core::TabSet kTabs = {{2, 1, 1, 4, 3, 3, 1, 0}, ""};  // (moteurs) SOURCE 2/2 GENES  // (r1) MOD 2/3 CV IN, 3/3 CV OUT (the jacks, as the other machines)  // (2026-11-04) PAS 2/3 = CLIP, 3/3 = CHAIN; (2026-11-13) FX 2-3/4 inserts, MOD 1/1 LFO; (ultime v2) FX 4/4 SEND/DUCK
@@ -269,7 +275,7 @@ inline int slotAt(int page, int enc, int s) {
 			if (kTabs.subOf(page) == 1)  // (2026-11-04) PAS 2/3 CLIP
 				return enc < CC_COUNT ? kClipCtl + enc : -1;
 			if (kTabs.subOf(page) == 2)  // (2026-11-04) PAS 3/3 CHAIN
-				return enc < CH_COUNT ? kChainCtl + enc : enc == 2 ? pGrid(s) : enc == 3 ? kStyleCtl : -1;  // (lot2012 recolte2) 3 GRID, 4 STYLE
+				return enc < CH_COUNT ? kChainCtl + enc : enc == 2 ? pGrid(s) : enc == 3 ? kStyleCtl : enc == 4 ? kVelCtl : -1;  // (lot2012 recolte2) 3 GRID, 4 STYLE
 			// (2026-11-05) START; (son) PITCH: the loop keeps its pitch when the tempo moves it
 			// (2026-11-13, ultime) 6 SLICES (eighths | onsets), 7 TRANSPOSE, 8 PLAY (loop | one-shot)
 			const int c[8] = {pG(G_QUANT), pT(s, T_HALF), pT(s, T_REV), pStart(s), pPitch(s), pSlices(s), pTranspose(s), pOneShot(s)};
@@ -303,6 +309,8 @@ inline void controlKey(int id, char* out, size_t size) {
 		std::snprintf(out, size, "%s", "MORPH");
 	else if (id == pUndo)
 		std::snprintf(out, size, "%s", "UNDODEPTH");
+	else if (id >= pShape0)  // (29/12)
+		std::snprintf(out, size, "%d_%s", t + 1, core::shape::kDefs[shapeCtl(id)].key);
 	else if (id >= pFEnv0)  // (corrfiltres)
 		std::snprintf(out, size, "%d_FENV", t + 1);
 	else if (id >= pGrid0)  // (lot2012 recolte2)
@@ -399,6 +407,14 @@ inline const core::ModTable& modTable() {
 				m.set(key, pre, kGrNames[g], kGrRef + tr * kGrStride + g, 0.f, 1.f, false);
 				t.add(m, g == GN_WEAR ? core::TAB_FILTRE : core::TAB_SOURCE, g == GN_WEAR ? kTabs.page(core::TAB_FILTRE, 0) : kTabs.page(core::TAB_SOURCE, 1));
 			}
+		for (int id = pShape0; id < kParamCount; id++) {  // (29/12) the shape of each track, after them (no encoder: the mouse's)
+			char pre[4], key[24];
+			std::snprintf(pre, sizeof(pre), "%d", trackOf(id) + 1);
+			controlKey(id, key, sizeof(key));
+			core::ModTarget m;
+			m.set(key, pre, param(id).shortName, id, param(id).min, param(id).max, param(id).stepped);
+			t.add(m, core::TAB_FILTRE, kTabs.page(core::TAB_FILTRE, 0));
+		}
 		t.setNaturals(nullptr, 0, false);
 		return &t;
 	}();
@@ -421,13 +437,52 @@ constexpr int kEditFileEnd = kEditFileBpm + kTracks;
 /// (moteurs) Then the GENES of each track.
 constexpr int kEditGene = kEditFileEnd;
 constexpr int kEditGeneEnd = kEditGene + kTracks * (GR_EVERY - GN_ON);
-static_assert(kEditGeneEnd <= core::kEditValuesMax, "the editor's values fit");
+/// (app) Then what the Push alone had: DUCK, its release, the style of the steps' GEN (0 = its own), Vel>Vol, VARY of each
+/// track, the slices sent to FORET at their pitch.
+constexpr int kEditDuck = kEditGeneEnd, kEditStyle = kEditDuck + DK_COUNT, kEditVelVol = kEditStyle + 1, kEditVary = kEditVelVol + 1, kEditStretch = kEditVary + kTracks, kEditMore = kEditStretch + 1;
+static_assert(kEditMore <= core::kEditValuesMax, "the editor's values fit");
 /// The cells of the panel's editor: every tab for each track (the elements
 /// 1-8), the Push's names; PAS 2/3 CLIP is the tab's buttons (its encoders
 /// are presses of the old row of Clip), PAS 3/3 CHAIN its two cells.
 inline void editorBuild(core::EditorTable& t) {
 	t.build(kTabs, kTracks, [](int page, int enc, int el, core::EditCell& c) {
+#ifdef PUSHRACK_APP  // Sylve: what only the Push had, at its places there (VARY is Shift + SL AMT)
+		{
+			const auto one = [&c](const char* key, const char* name, int ref, float hi, bool stepped, float def) {
+				c.t.set(key, "", name, ref, 0.f, hi, stepped);
+				c.def = def;
+				return true;
+			};
+			const int tab = kTabs.tabOf(page), sub = kTabs.subOf(page);
+			if (tab == core::TAB_FX && sub == 0 && (enc == 5 || enc == 6))
+				return one(enc == 5 ? "DUCK" : "DUCKREL", kDuckCtlNames[enc == 5 ? DK_DEPTH : DK_REL], kEditDuck + (enc == 5 ? DK_DEPTH : DK_REL), 1.f, false, enc == 5 ? 0.f : 0.5f);
+			if (tab == core::TAB_PAS && sub == 2 && enc == 3)
+				return one("STYLE", "Style", kEditStyle, static_cast<float>(core::rackgen::kGenres), true, 0.f);
+			if (tab == core::TAB_PAS && sub == 2 && enc == 4)
+				return one("VELVOL", "Vel>Vol", kEditVelVol, 1.f, false, 0.f);
+			if (tab == core::TAB_PAS && sub == 1 && enc == (CC_SAMT + 2) % push::kEncoders)
+				return one("STRETCH", "Stretch", kEditStretch, 1.f, true, 0.f);
+			if (tab == core::TAB_PAS && sub == 1 && enc == (CC_SAMT + 1) % push::kEncoders) {
+				char key[24], pre[4];
+				std::snprintf(key, sizeof(key), "%d_VARY", el + 1);
+				std::snprintf(pre, sizeof(pre), "%d", el + 1);
+				c.t.set(key, pre, "Vary", kEditVary + el, 0.f, 1.f, false);
+				c.def = 0.f;
+				return true;
+			}
+		}
+#endif
 		if (kTabs.tabOf(page) == core::TAB_PAS && kTabs.subOf(page) == 2) {
+#ifdef PUSHRACK_APP
+			if (enc == CH_COUNT) {  // GRID, its encoder on the Push: the panel had no place for it
+				char key[24], pre[4];
+				std::snprintf(key, sizeof(key), "%d_GRID", el + 1);
+				std::snprintf(pre, sizeof(pre), "%d", el + 1);
+				c.t.set(key, pre, "Grid", pGrid(el), 0.f, 1.f, true);
+				c.def = param(pGrid(el)).def;
+				return true;
+			}
+#endif
 			if (enc >= CH_COUNT)
 				return false;
 			if (enc == CH_NEXT)
@@ -518,6 +573,23 @@ inline void editorBuild(core::EditorTable& t) {
 	t.setPage(kTabs.page(core::TAB_MOD, 0), core::EP_CELLS, "MOD:LFO");  // (v10) was on the Push only
 	t.setPage(kTabs.page(core::TAB_MOD, 1), core::EP_EMPTY, "MOD:CV IN (jacks)");  // (r1)
 	t.setPage(kTabs.page(core::TAB_MOD, 2), core::EP_EMPTY, "MOD:CV OUT (jacks)");
+	for (int id = pShape0; id < kParamCount && t.count < core::kEditCellsMax; id++) {  // (29/12) the shape of each track: no place on the Push
+		char key[24], pre[4];
+		const ParamDef& d = param(id);
+		core::EditCell c;
+		controlKey(id, key, sizeof(key));
+		std::snprintf(pre, sizeof(pre), "%d", trackOf(id) + 1);
+		c.t.set(key, pre, d.shortName, id, d.min, d.max, d.stepped);
+		c.t.page = c.page = static_cast<int16_t>(kTabs.page(core::TAB_FILTRE, 0));
+		c.t.tab = static_cast<int8_t>(core::TAB_FILTRE);
+		c.enc = static_cast<int8_t>((id - pShape0) / kTracks % core::kEditCols);
+		c.element = static_cast<int8_t>(trackOf(id));
+		c.def = d.def;
+		c.help = d.name;
+		if (c.t.stepped)
+			c.kind = c.positions() <= 3 ? core::EK_SWITCH : core::EK_LIST;
+		t.c[t.count++] = c;
+	}
 	t.linkMods(modTable());
 }
 /// The buttons of the panel's editor: what the Push does by a button.
@@ -624,7 +696,18 @@ struct Surface {
 	// that slice; a tap on Note = back to the slices. The track's loop rests
 	// meanwhile (in phase). Not saved: a way of playing.
 	bool noteHeld = false, noteUsed = false;
+#ifdef PUSHRACK_APP
+	/// (app) A slice clicked on the page while the clock is stopped sounds by the way of KEYS: no keyboard for all that.
+	bool appHear = false;
+	void appHeard() {
+		if (appHear)
+			engine.keysEnd();
+		appHear = false;
+	}
+	bool keysOn() const { return engine.keysTrack >= 0 && mode == MODE_NOTE && !appHear; }
+#else
 	bool keysOn() const { return engine.keysTrack >= 0 && mode == MODE_NOTE; }
+#endif
 	/// (lot2012 recolte2) SLICES 16 / 32 / 64 on the selected track: Note's 64
 	/// pads are its slices (from the top left, eight a row: 16 = rows 8-7,
 	/// 32 = rows 8-5, 64 = every pad); the row above the pads still selects a
@@ -647,6 +730,9 @@ struct Surface {
 	}
 	static int keysSemis(int row, int col) { return col + 5 * (7 - row) - 5; }
 	void keysBegin(int t, int k) {
+#ifdef PUSHRACK_APP
+		appHeard();
+#endif
 		const bool loop = !engine.shotPath(t);
 		engine.keysEnd();
 		if (loop)
@@ -1232,6 +1318,7 @@ struct Surface {
 		LaneStep lane[kTracks][kLaneSteps];  // (lot 0812F recolte, G11) the steps
 		float duckDepth, duckRel;            // (lot1512 liste) the DUCK
 		int stepStyle;                       // (lot2012 epine2) PAS 3/3 STYLE
+		float velVol;                        // (lot 29) PAS 3/3 Vel>Vol
 	};
 	core::UndoStack<State> undo;
 	State scratch;
@@ -1329,6 +1416,19 @@ struct Surface {
 		int8_t laneNow = -1;
 		int8_t laneCount = kLaneLoopSteps;  // the steps there on the page shown (12 in 3/4)
 		bool laneAny = false;
+#ifdef PUSHRACK_APP
+		// (app) For its page. The take of each loop: its shape, its number (0: none), where each slice starts, the marks of
+		// GENES, 0..10000 of the take; the order of its eighths; where it is in the loop as it is heard; the file it is.
+		uint8_t fine[kTracks][kFine] = {};
+		uint32_t take[kTracks] = {};
+		int slices[kTracks] = {}, start[kTracks] = {}, marks[kTracks] = {};
+		int16_t cut[kTracks][kMaxSlices] = {}, markAt[kTracks][genes::kSplicesMax] = {};
+		uint8_t order[kTracks][kSlices] = {};
+		bool ordered[kTracks] = {}, waits[kTracks] = {}, file[kTracks] = {};
+		float phase[kTracks] = {}, fileBpm[kTracks] = {};
+		int keysTrack = -1, keysSlice = 0;
+		bool scratch = false;
+#endif
 	};
 	enum StepMark : uint8_t { SM_ON = 1, SM_LOCK = 2, SM_DICE = 4, SM_SLIDE = 8 };
 	Shown shown[2];
@@ -1338,6 +1438,10 @@ struct Surface {
 		stripRest = push::stripValue(8192);
 		modTable();               // (2026-11-05) built here, not on the audio thread
 		editor.showChains(true);  // the panel's "Chain to..."
+#ifdef PUSHRACK_APP
+		editor.steps.open(kAppLines, kTracks, kAppWords, AW_COUNT);
+		editor.steps.lockKey = [](int t, int i) { return kAppKey * (t + 1) + i; };
+#endif
 	}
 
 	void setSampleRate(float sr) {
@@ -1769,7 +1873,7 @@ struct Surface {
 		char b[64];
 		int n = std::snprintf(b, sizeof(b), "%s", s.slice >= 0 ? "" : "loop");
 		if (s.slice >= 0)
-			n += std::snprintf(b + n, sizeof(b) - n, "s%d", s.slice + 1);
+			n += std::snprintf(b + n, sizeof(b) - n, s.part > 4 ? "s%d+%d" : "s%d", s.slice + 1, (s.part - 1) / 4);  // (lot 29) PART: so many steps into it
 		static const char* const fl[4] = {" REV", " HALF", " STUT", " CUT"};
 		for (int i = 0; i < 4; i++)
 			if (s.flags & (1 << i))
@@ -1890,6 +1994,7 @@ struct Surface {
 		if (row == kSliceRow) {
 			sliceBank = bankSlice / 8;  // the bank stays where it was picked
 			s.slice = static_cast<int8_t>(bankSlice);  // the loop as it is: LOOP (row 3, pad 5)
+			s.part = 0;
 		}
 		else if (row == kFlagRow) {
 			switch (col) {
@@ -1897,7 +2002,7 @@ struct Surface {
 				case 1: s.flags ^= LF_HALF; break;
 				case 2: s.flags ^= LF_STUT; break;
 				case 3: s.flags ^= LF_CUT; break;
-				case 4: s.slice = -1; break;
+				case 4: s.slice = -1; s.part = 0; break;
 				case 5:
 				case 6: {
 					int c = core::trigRatioCond(col - 4, 2);
@@ -1970,7 +2075,7 @@ struct Surface {
 		const float by = 0.02f * static_cast<float>(delta) * (shift ? 0.1f : 1.f);
 		keepGesture(kStepGesture + t * kLaneSteps + stepHeld, "step");
 		switch (enc) {
-			case 0: s.slice = static_cast<int8_t>(clampi(s.slice + (delta > 0 ? 1 : -1), -1, engine.nSl(t) - 1)); break;
+			case 0: s.slice = static_cast<int8_t>(clampi(s.slice + (delta > 0 ? 1 : -1), -1, engine.nSl(t) - 1)); s.part = 0; break;
 			case 1: s.vol = deleteHeld ? kLaneNoVol : clamp01((s.vol < 0.f ? 1.f : s.vol) + by); break;
 			case 2: s.filt = deleteHeld ? kLaneNoFilt : std::max(-1.f, std::min(1.f, (s.filt < -1.5f ? kv(pT(t, T_FILTER)) : s.filt) + by)); break;
 			case 5: {  // (lot1512 resample, nuit) TAKE: own, or another track's take at this step
@@ -2131,10 +2236,37 @@ struct Surface {
 		}
 		bool mutate = what == kLaneMutate && engine.laneOn[t];
 		keep(mutate ? "T%d STEPS MUTATE" : "T%d STEPS GEN", t + 1);
-		laneDraw(t, mutate, sliceAmt);
+		// (lot 29) The first GEN of a track: its steps are sixteenths (GRID BAR). Sixteen steps over
+		// four bars are quarter notes: no figure of a break can be written with them.
+		const bool finer = !mutate && !engine.laneOn[t] && !engine.kb(pGrid(t)) && engine.track[t].bars > 1;
+		if (finer)
+			engine.knob[pGrid(t)] = 1.f;
+		// (lot 29) GEN: none of the last four again; MUTATE: something moves.
+		const uint32_t was = laneHash(t);
+		for (int tries = 0; tries < 16; tries++) {
+			laneDraw(t, mutate, sliceAmt);
+			const uint32_t h = laneHash(t);
+			bool again = h == was;
+			for (uint32_t r : laneLast[t])
+				again = again || (!mutate && h == r);
+			if (!again)
+				break;
+		}
+		laneLast[t][laneLastAt[t]++ & 3] = laneHash(t);
 		engine.laneChanged(t);
-		guide.say("T%d STEPS %s", t + 1, mutate ? "MUTATE" : "GEN");
+		guide.say("T%d STEPS %s%s", t + 1, mutate ? "MUTATE" : "GEN", finer ? "  GRID bar" : "");
 	}
+	/// (lot 29) What the steps of track `t` play, in one number; the last four GEN of each track.
+	uint32_t laneHash(int t) const {
+		uint32_t h = 2166136261u;
+		for (int k = 0; k < engine.laneN(t); k++) {
+			const LaneStep& q = engine.lane[t][k];
+			h = core::genfresh::mix(h, static_cast<uint32_t>((q.slice + 1) | (q.flags << 8) | (q.part << 12)));
+		}
+		return h;
+	}
+	uint32_t laneLast[kTracks][4] = {};
+	uint8_t laneLastAt[kTracks] = {};
 	/// GEN: SL GEN's order of the slices written into the sixteen steps (two a
 	/// slice), with a few flags and locks as far as `a` (SL AMT); MUTATE: one
 	/// to three steps of the lane change. Audio thread, nothing allocated.
@@ -2156,7 +2288,7 @@ struct Surface {
 			if (!dice.roll(laneBeat(t, k) ? 0.18f : 0.62f))
 				continue;
 			auto& step = L[k];
-			step.slice = static_cast<int8_t>(dice.below(slices));
+			engine.lanePlace(t, step, dice.below(slices) * n / slices);  // (lot 29) its place, whatever the step before
 			step.flags &= ~LF_CUT;
 			if (dice.roll(0.45f))
 				step.flags ^= dice.below(2) ? LF_REV : LF_STUT;
@@ -2181,8 +2313,16 @@ struct Surface {
 				const int pos = k * N / n, g = pos / per, in = pos % per;
 				int j = o[g] & 7;
 				bool back = (o[g] & 8) != 0;
+				// (lot 29) the step's own place in the eighth it takes (backwards: from its end)
+				const int m = n % kSlices == 0 ? n / kSlices : 0, off = m ? k % m : 0;
+				auto place = [&] {
+					if (m)
+						engine.lanePlace(t, s, j * m + (back ? m - 1 - off : off));
+					else
+						s.slice = static_cast<int8_t>(j * per + in);
+				};
 				if (j != g || back)
-					s.slice = static_cast<int8_t>(j * per + in);
+					place();
 				if (back)
 					s.flags |= LF_REV;
 				if (k > 0 && sliceUni() < 0.15f * a)
@@ -2196,7 +2336,7 @@ struct Surface {
 				if (sliceUni() < 0.1f * a)
 					s.filt = sliceUni() < 0.5f ? -0.3f - 0.4f * sliceUni() : 0.2f + 0.4f * sliceUni();
 				if ((s.flags & LF_STUT) && s.slice < 0)
-					s.slice = static_cast<int8_t>(j * per + in);  // a repeat of the slice it is in
+					place();  // a repeat of the slice it is in
 				L[k] = s;
 			}
 			return;
@@ -2206,8 +2346,16 @@ struct Surface {
 			int k = std::min(n - 1, static_cast<int>(sliceUni() * n));
 			LaneStep& s = L[k];
 			float r = sliceUni();
-			if (r < 0.5f)
-				s.slice = static_cast<int8_t>(std::min(N, static_cast<int>(sliceUni() * (N + 1))) - 1);
+			if (r < 0.5f) {
+				// (lot 29) any step of the lane, at its own place (one in N + 1: the loop as it is)
+				const float u = sliceUni() * static_cast<float>(N + 1);
+				if (u < 1.f) {
+					s.slice = -1;
+					s.part = 0;
+				}
+				else
+					engine.lanePlace(t, s, std::min(n - 1, static_cast<int>((u - 1.f) / static_cast<float>(N) * static_cast<float>(n))));
+			}
 			else if (r < 0.75f) {
 				static const uint8_t f[3] = {LF_REV, LF_HALF, LF_STUT};
 				s.flags ^= f[std::min(2, static_cast<int>(sliceUni() * 3.f))];
@@ -2245,7 +2393,7 @@ struct Surface {
 		return per == bs ? bs : 16;
 	}
 	void styledDraw(int t, LaneStep* L, float a) {
-		const int n = engine.laneN(t), N = engine.nSl(t);
+		const int n = engine.laneN(t);
 		const int fam = breakgen::familyOf(stepStyle);
 		const uint8_t spice = breakgen::spiceOf(fam);
 		breakgen::Cut cut[16];
@@ -2253,6 +2401,8 @@ struct Surface {
 		// (lot2012 styles3) A genre with figures of its own draws one, or two halves.
 		const int own = breakgen::ownOf(stepStyle), nTpl = own >= 0 ? breakgen::kOwnTemplates : breakgen::kTemplates;
 		int tpl = std::min(nTpl - 1, static_cast<int>(sliceUni() * nTpl));
+		breakgen::Cut before;  // (lot 29) the step before in its block, and how many alike in a row
+		int alike = 0;
 		for (int k = 0; k < kLaneSteps; k++) {
 			if (k >= n) {
 				L[k] = LaneStep{};
@@ -2266,8 +2416,17 @@ struct Surface {
 					const int other = std::min(nTpl - 1, static_cast<int>(sliceUni() * nTpl));
 					breakgen::parseOwn(own, tpl, halves ? other : tpl, cut);
 				}
-				else
-					breakgen::parse(fam, tpl, cut);
+				else {  // (lot 29) the family's too: the first half of one, the second of another
+					const bool halves = sliceUni() < 0.5f;
+					const int other = std::min(nTpl - 1, static_cast<int>(sliceUni() * nTpl));
+					breakgen::parseHalves(fam, tpl, halves ? other : tpl, cut);
+				}
+				// (lot 29) its answer: the last beat of the last bar (one bar in four else) says something else
+				const bool last = k + blk >= n;
+				if (sliceUni() < (last ? 0.35f + 0.65f * a : 0.25f * a))
+					breakgen::answer(cut, static_cast<int>(sliceUni() * breakgen::kAnswers), spice);
+				alike = 0;
+				before = breakgen::Cut{};
 			}
 			const int col = mtr ? barmap::col44(mtr, k % blk) : k % 16;
 			const breakgen::Cut c = col >= 0 ? cut[col] : breakgen::Cut{};
@@ -2284,13 +2443,16 @@ struct Surface {
 							}
 					}
 					const int at = (k / blk) * blk + j;  // that step of the same sixteen
-					s.slice = static_cast<int8_t>(std::min(N - 1, at * N / n));
+					// (lot 29) "4h 4h": the half speed goes on through the second one
+					alike = before.on && before.q == c.q && before.flags == c.flags && (c.flags & LF_HALF) ? alike + 1 : 0;
+					engine.lanePlace(t, s, at, 2 * alike);
 				}
 				s.flags = c.flags;
 			}
+			before = c;
 			if (!laneBeat(t, k) && sliceUni() < 0.18f * a) {
 				if (s.slice < 0 && !(spice & LF_CUT))
-					s.slice = static_cast<int8_t>(std::min(N - 1, k * N / n));
+					engine.lanePlace(t, s, k);
 				s.flags ^= spice;
 			}
 			if (laneBeat(t, k) && sliceUni() < 0.1f * a)
@@ -2354,8 +2516,23 @@ struct Surface {
 		k(id) = v < d.min ? d.min : (v > d.max ? d.max : v);
 		changed(id);
 	}
+	/// (29/12) What a hand on setting `id` of a track's shape needs to be heard (core::shape::Set::wake):
+	/// a time of an envelope, its amount; the filter's, on a low-pass wide open, closes it half way.
+	void shapeWakes(int id) {
+		const int t = trackOf(id), i = shapeCtl(id);
+		core::shape::Set s;
+		for (int n : core::shape::kHitList)
+			s.v[n] = kv(pShape(t, n));
+		if (s.wake(i, false))
+			for (int n : core::shape::kHitList)
+				k(pShape(t, n)) = s.v[n];
+		if (i <= core::shape::SH_FREL && s.v[core::shape::SH_FAMT] > 0.f && engine.ki(pFModel(t)) == 0 && std::fabs(kv(pT(t, T_FILTER))) < 0.02f)
+			k(pT(t, T_FILTER)) = -0.5f;
+	}
 	/// After a knob moved (here or on the panel): what follows it.
 	void changed(int id) {
+		if (id >= pShape0 && id < kParamCount && kv(id) != param(id).def)
+			shapeWakes(id);
 		if (id == pG(G_RACKNRG))
 			applyRack();
 		if (id >= pStart(0) && id < pStart(0) + kTracks)
@@ -2546,6 +2723,10 @@ struct Surface {
 			std::snprintf(out, size, "%s", stepStyle >= 0 ? core::rackgen::genreName(stepStyle) : "OWN");
 			return;
 		}
+		if (id == kVelCtl) {  // (lot 29)
+			std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(engine.velVol * 100.f)));
+			return;
+		}
 		if (isDuckCtl(id)) {  // (lot1512 liste)
 			if (id == kDuckCtl + DK_DEPTH)
 				std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(ducker.depth * 100.f)));
@@ -2581,6 +2762,10 @@ struct Surface {
 			sourceName(engine.sourceOf(id / T_COUNT), out, size);
 			if (size > 8)
 				out[8] = 0;
+			return;
+		}
+		if (id >= pShape0 && id < kParamCount) {  // (29/12)
+			core::shape::text(shapeCtl(id), kv(id), out, size);
 			return;
 		}
 		if (id >= pKeep(0) && id < pKeep(0) + kTracks) {  // (2026-11-05) KEEP: what a pass keeps
@@ -2620,6 +2805,8 @@ struct Surface {
 			return kDuckCtlNames[id - kDuckCtl];
 		if (id == kStyleCtl)  // (lot2012 recolte2)
 			return "Style";
+		if (id == kVelCtl)  // (lot 29)
+			return "Vel>Vol";
 		if (id >= kInsertCtl) {  // (2026-11-13, ultime)
 			int sub = insertSub();
 			return core::insertNameOf(engine.trackIns[sel()].s, sub < 0 ? 0 : sub, id - kInsertCtl, false);
@@ -2671,6 +2858,7 @@ struct Surface {
 		s.duckDepth = ducker.depth;  // (lot1512 liste)
 		s.duckRel = ducker.rel;
 		s.stepStyle = stepStyle;  // (lot2012 epine2)
+		s.velVol = engine.velVol;  // (lot 29)
 	}
 	int lostAudio = 0;
 	void apply(const State& s) {
@@ -2721,6 +2909,7 @@ struct Surface {
 		ducker.depth = s.duckDepth;  // (lot1512 liste)
 		ducker.rel = s.duckRel;
 		stepStyle = s.stepStyle;  // (lot2012 epine2)
+		engine.velVol = s.velVol;  // (lot 29)
 		queued = -1;
 		applyRack();
 	}
@@ -2746,6 +2935,9 @@ struct Surface {
 		                   pTranspose(t), pSendA(t), pSendB(t), pSendC(t), pSendD(t), pFModel(t)};
 		for (int id : ids)
 			k(id) = param(id).def;
+		k(pFEnv(t)) = 0.f;
+		for (int id = pShape0 + t; id < kParamCount; id += kTracks)  // (29/12)
+			k(id) = param(id).def;
 		for (int g = 0; g < GR_EVERY; g++)
 			engine.grain[t][g] = grainDefault(g);
 		engine.trackIns[t].s.clear();
@@ -2753,6 +2945,8 @@ struct Surface {
 			for (int id : ids)
 				if (m.ref == id)
 					return true;
+			if (m.ref >= pFEnv0 && m.ref < kParamCount && trackOf(m.ref) == t)  // (29/12)
+				return true;
 			return (isGrRef(m.ref) && (m.ref - kGrRef) / kGrStride == t) || (isInsMod(m.ref) && (m.ref - kInsModRef) / kInsModStride == t);
 		});
 		char what[12], msg[48];
@@ -3423,6 +3617,9 @@ struct Surface {
 		if (current >= 0 && current != s) {
 			keep("scene copied to %d", s + 1);
 			scene[s] = scene[current];
+#ifdef PUSHRACK_APP
+			sceneLanesOut(scene[s]);  // (29/12) the steps as they play, those just written too
+#endif
 			sceneChain.link[s] = sceneChain.link[current];  // (2026-11-04) its chain too
 			guide.say("SCENE %s: a copy of %s", session::sceneTag(s), session::sceneTag(current));
 		}
@@ -3445,6 +3642,10 @@ struct Surface {
 			sceneChain.start(current);
 			chainOrigin = -1;
 		}
+#ifdef PUSHRACK_APP
+		if (run)
+			appHeard();
+#endif
 		engine.running = run;
 		if (!run && queued >= 0)
 			launch(queued);
@@ -3629,7 +3830,7 @@ struct Surface {
 		using T = push::PushEvent::Type;
 		guide.onEvent(e, shift);
 		switch (e.type) {
-			case T::PadDown: padDown(e.row, e.col); break;
+			case T::PadDown: padDown(e.row, e.col, static_cast<float>(e.value) / 127.f); break;
 			case T::PadUp: padUp(e.row, e.col); break;
 			case T::LowerButton:
 				if (e.down)
@@ -3745,6 +3946,15 @@ struct Surface {
 					guide.say("STEPS %s: %s", stepStyle >= 0 ? core::families::styleFamily(core::rackgen::genreName(stepStyle)) : "GEN", stepStyle >= 0 ? core::rackgen::genreName(stepStyle) : "OWN");
 					break;
 				}
+				if (devPage > 0 && slotOf(devPage, i) == kVelCtl) {  // (lot 29) PAS 3/3 5: Vel>Vol
+					const float v = engine.velVol + static_cast<float>(e.delta) * (shift ? 0.002f : 0.01f), n = v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
+					if (n != engine.velVol) {
+						keepGesture(kVelCtl, "Vel>Vol");
+						engine.velVol = n;
+						guide.say(n > 0.f ? "Vel>Vol %d%%: soft pad = soft slice" : "Vel>Vol 0: every pad alike", static_cast<int>(std::lround(n * 100.f)));
+					}
+					break;
+				}
 				if (devPage > 0 && isDuckCtl(slotOf(devPage, i))) {  // (lot1512 liste) FX 1/4 6-7: DUCK
 					duckTurn(slotOf(devPage, i) - kDuckCtl, e.delta);
 					break;
@@ -3836,7 +4046,7 @@ struct Surface {
 			guide.say("SWEEP (strip=filter): %.2s %d", v < 0.f ? "LP" : "HP", static_cast<int>(std::lround(std::fabs(v) * 99.f)));
 	}
 
-	void padDown(int row, int col) {
+	void padDown(int row, int col, float force = 0.7f) {
 		int i = row * push::kPadCols + col;
 		padHeld[i] = true;
 		int t = col;
@@ -3882,7 +4092,7 @@ struct Surface {
 		}
 		// (r2) KEYS: the pads are the slice's notes.
 		if (keysOn()) {
-			engine.keysNote(keysSemis(row, col));
+			engine.keysNote(keysSemis(row, col), force);
 			return;
 		}
 		if (engine.cap_.active && engine.cap_.track == t) {  // (moteurs) while it records, a pad of its column = a splice
@@ -3906,14 +4116,14 @@ struct Surface {
 			return;
 		}
 		if (engine.kb(pOneShot(t))) {  // (2026-11-13, ultime) PLAY one-shot: at once, no clock needed
-			engine.shot(t, sk);
+			engine.shot(t, sk, force);
 			return;
 		}
 		if (!engine.running) {
 			guide.say("T%d: press Play (slices on bars)", t + 1);
 			return;
 		}
-		engine.slice(t, sk, true);
+		engine.slice(t, sk, true, force);
 	}
 	/// (moteurs) GENES: a splice marked on track `t` (else the nearest one taken away).
 	void splice(int t, bool add) {
@@ -4505,6 +4715,15 @@ struct Surface {
 	/// (lot1512 resample, nuit) MUTED TAKE is the module's, not a snapshot's:
 	/// version 9 stops before it, a recall keeps it.
 	static constexpr int kSnapV9Knobs = pMuteTake;
+	/// (29/12) The ENV of track `t` is on its own filter (ORIG), where it was not heard before.
+	static bool envOnOrig(const float* knob, int t) { return core::ownFilterModel(knob[pFModel(t)]) == 0; }
+	/// What a patch says when one is ("envOrig"): one that does not say it was made before, its ENV on ORIG at 0.
+	bool envOrigUsed() const {
+		for (int t = 0; t < kTracks; t++)
+			if (envOnOrig(engine.knob, t) && engine.knob[pFEnv(t)] != 0.f)
+				return true;
+		return false;
+	}
 	static std::string snapText(const Snap& s) {
 		std::string out = "recolteU A";  // (lot1512 resample, nuit) A: + the scenes' settings and the steps' TAKE, last
 		char b[48];
@@ -4561,6 +4780,18 @@ struct Surface {
 				std::snprintf(b, sizeof(b), " %d %d %d %d", i, t, k, q.take);
 				out += b;
 			});
+			int np = 0;  // (lot 29) " P", how many, then "scene track step part": the steps GEN wrote (none: the text of before)
+			each([&](int, int, int, const LaneStep& q) { np += q.part ? 1 : 0; });
+			if (np) {
+				std::snprintf(b, sizeof(b), " P %d", np);
+				out += b;
+				each([&](int i, int t, int k, const LaneStep& q) {
+					if (!q.part)
+						return;
+					std::snprintf(b, sizeof(b), " %d %d %d %d", i, t, k, q.part);
+					out += b;
+				});
+			}
 		}
 		// (lot1512 resample, nuit) Version A: " K", how many scenes hold settings,
 		// then for each: scene, its MORPH settings away from their default
@@ -4614,16 +4845,32 @@ struct Surface {
 			for (int t = 0; t < kTracks; t++)
 				out += s.knob[pGrid(t)] > 0.5f ? " 1" : " 0";
 		}
-		// (corrfiltres) The tracks' filter ENV, last, when one is not 0: " E" and eight.
-		bool anyEnv = false;
-		for (int t = 0; t < kTracks; t++)
-			anyEnv = anyEnv || s.knob[pFEnv(t)] != 0.f;
-		if (anyEnv) {
-			out += " E";
+		// (corrfiltres) The tracks' filter ENV, last, when one is not 0: " E" and eight. (29/12) The ones of
+		// a track on ORIG apart, " V" and eight: before, an ENV without a MODEL was not heard (snapFromText).
+		for (int orig = 0; orig < 2; orig++) {
+			bool any = false;
+			for (int t = 0; t < kTracks; t++)
+				any = any || (envOnOrig(s.knob, t) == (orig == 1) && s.knob[pFEnv(t)] != 0.f);
+			if (!any)
+				continue;
+			out += orig ? " V" : " E";
 			for (int t = 0; t < kTracks; t++) {
-				std::snprintf(b, sizeof(b), " %.6g", static_cast<double>(s.knob[pFEnv(t)]));
+				std::snprintf(b, sizeof(b), " %.6g", envOnOrig(s.knob, t) == (orig == 1) ? static_cast<double>(s.knob[pFEnv(t)]) : 0.0);
 				out += b;
 			}
+		}
+		// (29/12) The tracks' shape, last, when one is not at rest: " H", how many, then the place in its block and the value.
+		int nh = 0;
+		for (int i = pShape0; i < kParamCount; i++)
+			nh += s.knob[i] != param(i).def ? 1 : 0;
+		if (nh) {
+			std::snprintf(b, sizeof(b), " H %d", nh);
+			out += b;
+			for (int i = pShape0; i < kParamCount; i++)
+				if (s.knob[i] != param(i).def) {
+					std::snprintf(b, sizeof(b), " %d %.6g", i - pShape0, static_cast<double>(s.knob[i]));
+					out += b;
+				}
 		}
 		return out;
 	}
@@ -4678,7 +4925,10 @@ struct Surface {
 				s.knob[pGrid(t)] = v > 0.5 ? 1.f : 0.f;
 			}
 		}
-		if (const char* m = std::strstr(text, " E ")) {  // (corrfiltres) the tracks' filter ENV (snapText, last)
+		for (int orig = 0; orig < 2; orig++) {  // (corrfiltres) the tracks' filter ENV (snapText, last); (29/12) an " E" of a track on ORIG: not heard then, not now
+			const char* m = std::strstr(text, orig ? " V " : " E ");
+			if (!m)
+				continue;
 			const char* q = m + 2;
 			for (int t = 0; t < kTracks; t++) {
 				char* e2 = nullptr;
@@ -4686,7 +4936,23 @@ struct Surface {
 				if (e2 == q)
 					break;
 				q = e2;
-				s.knob[pFEnv(t)] = std::isfinite(v) ? std::fmin(1.f, std::fmax(-1.f, v)) : 0.f;
+				if (envOnOrig(s.knob, t) == (orig == 1))
+					s.knob[pFEnv(t)] = std::isfinite(v) ? std::fmin(1.f, std::fmax(-1.f, v)) : 0.f;
+			}
+		}
+		if (const char* m = std::strstr(text, " H ")) {  // (29/12) the tracks' shape (snapText, last)
+			char* e2 = nullptr;
+			const char* q = m + 2;
+			const long n = std::strtol(q, &e2, 10);
+			for (long j = 0; j < n && e2 != q; j++) {
+				q = e2;
+				const long i = std::strtol(q, &e2, 10);
+				if (e2 == q)
+					break;
+				q = e2;
+				const float v = static_cast<float>(std::strtod(q, &e2));
+				if (e2 != q && i >= 0 && i < kParamCount - pShape0)
+					s.knob[pShape0 + i] = core::shape::clampCtl(shapeCtl(pShape0 + static_cast<int>(i)), v);
 			}
 		}
 		for (int t = 0; t < kTracks; t++) {
@@ -4753,6 +5019,18 @@ struct Surface {
 				int k = clampi(static_cast<int>(num()), 0, kLaneSteps - 1);
 				int v = clampi(static_cast<int>(num()), -1, kTracks - 1);
 				(i < 0 ? s.lane[t][k] : s.scene[i].lane[t][k]).take = static_cast<int8_t>(v == t ? -1 : v);
+			}
+			while (*p == ' ')
+				p++;
+		}
+		if (ok && *p == 'P') {  // (lot 29) PART
+			p++;
+			int np = clampi(static_cast<int>(num()), 0, (kScenes + 1) * kTracks * kLaneSteps);
+			for (int j = 0; j < np && ok; j++) {
+				int i = clampi(static_cast<int>(num()), -1, kScenes - 1);
+				int t = clampi(static_cast<int>(num()), 0, kTracks - 1);
+				int k = clampi(static_cast<int>(num()), 0, kLaneSteps - 1);
+				(i < 0 ? s.lane[t][k] : s.scene[i].lane[t][k]).part = static_cast<uint8_t>(clampi(static_cast<int>(num()), 0, 255));
 			}
 			while (*p == ' ')
 				p++;
@@ -4921,6 +5199,20 @@ struct Surface {
 			sliceAmt = std::isfinite(v) ? clamp01(v) : 0.5f;
 			return;
 		}
+		if (ref >= kEditDuck && ref < kEditMore) {
+			v = std::isfinite(v) ? v : 0.f;
+			if (ref < kEditStyle)
+				(ref - kEditDuck == DK_DEPTH ? ducker.depth : ducker.rel) = clamp01(v);
+			else if (ref == kEditStyle)
+				stepStyle = clampi(static_cast<int>(std::lround(v)), 0, core::rackgen::kGenres) - 1;
+			else if (ref == kEditVelVol)
+				engine.velVol = clamp01(v);
+			else if (ref == kEditStretch)
+				sliceStretch = v > 0.5f;
+			else
+				engine.setVary(ref - kEditVary, clamp01(v));
+			return;
+		}
 		if (ref >= kEditGene && ref < kEditGeneEnd) {  // (moteurs) GENES
 			const int n = GR_EVERY - GN_ON, t = (ref - kEditGene) / n, g = GN_ON + (ref - kEditGene) % n;
 			v = std::isfinite(v) ? clamp01(v) : grainDefault(g);
@@ -4955,12 +5247,133 @@ struct Surface {
 		k(ref) = v < d.min ? d.min : (v > d.max ? d.max : v);
 		changed(ref);
 	}
+#ifdef PUSHRACK_APP
+	// --- (app) the steps of its page (core/AppSteps.hpp): a line a loop. "cu" the slice (-1: the loop as it is), "tk" the
+	// loop it plays (-1: its own), "lv" and "fi" its volume and its filter, 0..1 as the page draws them, or none ------
+	enum AppWord { AW_ON, AW_SLICE, AW_TAKE, AW_REV, AW_HALF, AW_STUT, AW_CUT, AW_PROB, AW_COND, AW_SLIDE, AW_VOL, AW_FILTER, AW_COUNT };
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"cu", 1.f}, {"tk", 1.f}, {"rv", 1.f}, {"hf", 1.f}, {"st", 1.f}, {"ct", 1.f}, {"p", 1.f}, {"c", 1.f}, {"sl", 1.f},
+	    {"lv", 0.001f}, {"fi", 0.0005f}};
+	static constexpr const char* kAppLines[8] = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"};
+	static_assert(kTracks == 8 && kLaneSteps <= 128, "a line a loop");
+	static constexpr int kAppKey = 128;  // EditorLink::lockStep from the page: the loop + 1, the step
+	LaneStep appWas[kTracks][kLaneSteps];  // the steps before the gesture appWasOf
+	int appWasOf = -1;
+	void appStep(const core::EditAsk& e) {
+		const int t = e.element, i = e.b, v = static_cast<int>(std::lround(std::isfinite(e.v) ? e.v : 0.f));
+		if (t < 0 || t >= kTracks || i < 0 || i >= kLaneSteps)
+			return;
+		if (e.a == appcore::kLineMute || e.a == appcore::kLineSolo) {
+			if (e.a == appcore::kLineMute && (kv(pT(t, T_MUTE)) > 0.5f) != (v != 0))
+				muteTrack(t);
+			else if (e.a == appcore::kLineSolo && engine.solo[t] != (v != 0))
+				soloTrack(t);
+			return;
+		}
+		if (e.a == appcore::kStepEnd)
+			return;  // as many steps as its bars and its GRID say (engine.laneN)
+		if (appWasOf != e.gesture) {
+			appWasOf = e.gesture;
+			std::memcpy(static_cast<void*>(appWas), engine.lane, sizeof(appWas));
+		}
+		keepGesture(e.gesture, "steps");
+		LaneStep& s = engine.lane[t][i];
+		const auto flag = [&](int f) { s.flags = static_cast<uint8_t>(v ? s.flags | f : s.flags & ~f); };
+		switch (e.a) {
+			case appcore::kStepClear: s = LaneStep{}; break;
+			case appcore::kStepCopy:
+				if (v >= 0 && v / 128 < kTracks && v % 128 < kLaneSteps) {
+					s = appWas[v / 128][v % 128];
+					if (s.take == t)
+						s.take = -1;
+				}
+				break;
+			case AW_ON:
+				if (!v)
+					s = LaneStep{};
+				else if (!s.on())
+					s.slice = static_cast<int8_t>(sliceOfStep(t, i));
+				break;
+			case AW_SLICE: s.slice = static_cast<int8_t>(clampi(v, -1, engine.nSl(t) - 1)), s.part = 0; break;
+			case AW_TAKE: s.take = static_cast<int8_t>(v == t ? -1 : clampi(v, -1, kTracks - 1)); break;
+			case AW_REV: flag(LF_REV); break;
+			case AW_HALF: flag(LF_HALF); break;
+			case AW_STUT: flag(LF_STUT); break;
+			case AW_CUT: flag(LF_CUT); break;
+			case AW_PROB: s.prob = static_cast<uint8_t>(clampi(v, 0, 100)); break;
+			case AW_COND: s.cond = static_cast<uint8_t>(clampi(v, 0, core::kTrigConds - 1)); break;  // its page lists core::TrigCond
+			case AW_SLIDE: s.glide = v ? 1 : 0; break;
+			case AW_VOL: s.vol = v == appcore::kNoWord ? kLaneNoVol : clamp01(static_cast<float>(v) * 0.001f); break;
+			case AW_FILTER: s.filt = v == appcore::kNoWord ? kLaneNoFilt : std::max(-1.f, std::min(1.f, static_cast<float>(v) * 0.001f - 1.f)); break;
+			default: break;
+		}
+		engine.laneChanged(t);
+	}
+	/// LEVEL or FILTER of the loop on one step (EA_LOCK), or as on the others again: no other setting is kept by a step.
+	void appLock(const core::EditAsk& e) {
+		const int t = e.b / kAppKey - 1, i = e.b % kAppKey;
+		if (e.b < kAppKey || t >= kTracks || i >= kLaneSteps)
+			return;
+		const bool vol = e.a == pT(t, T_LEVEL);
+		if (!vol && e.a != pT(t, T_FILTER)) {
+			guide.say("A step keeps LEVEL and FILTER only");
+			return;
+		}
+		keepGesture(e.gesture, "step");
+		LaneStep& s = engine.lane[t][i];
+		const bool none = e.op == core::EA_UNLOCK || !std::isfinite(e.v);
+		if (vol)
+			s.vol = none ? kLaneNoVol : clamp01(e.v);
+		else
+			s.filt = none ? kLaneNoFilt : std::max(-1.f, std::min(1.f, e.v));
+		engine.laneChanged(t);
+	}
+	/// With the editor's values: the locks of the step the page has open, its steps while it is up.
+	void publishSteps() {
+		const int key = editor.lockPass(0, -1), ot = key / kAppKey - 1, oi = key % kAppKey;
+		const bool open = key >= kAppKey && ot < kTracks && oi < kLaneSteps;
+		int used = 0;
+		if (open) {
+			const LaneStep& s = engine.lane[ot][oi];
+			if (s.vol >= 0.f)
+				editor.showLock(used++, pT(ot, T_LEVEL), s.vol);
+			if (s.filt > -1.5f)
+				editor.showLock(used++, pT(ot, T_FILTER), s.filt);
+		}
+		editor.showLocksEnd(open ? key : -1, used);
+		appcore::StepsBoard& b = editor.steps;
+		if (!b.asked())
+			return;
+		for (int t = 0; t < kTracks; t++) {
+			for (int i = 0; i < kLaneSteps; i++) {
+				const LaneStep& s = engine.lane[t][i];
+				const auto put = [&](int w, int v) { b.put(t, i, w, v); };
+				put(AW_ON, s.on()), put(AW_SLICE, s.slice), put(AW_TAKE, s.take), put(AW_REV, (s.flags & LF_REV) != 0), put(AW_HALF, (s.flags & LF_HALF) != 0);
+				put(AW_STUT, (s.flags & LF_STUT) != 0), put(AW_CUT, (s.flags & LF_CUT) != 0), put(AW_PROB, s.prob), put(AW_COND, s.cond), put(AW_SLIDE, s.glide != 0);
+				put(AW_VOL, s.vol >= 0.f ? static_cast<int>(std::lround(s.vol * 1000.f)) : appcore::kNoWord);
+				put(AW_FILTER, s.filt > -1.5f ? static_cast<int>(std::lround((s.filt + 1.f) * 1000.f)) : appcore::kNoWord);
+			}
+			const Track& tr = engine.track[t];
+			b.lineIs(t, engine.laneN(t), tr.playing && engine.running && !tr.take.empty() ? engine.laneStepAt(t, tr.phase * engine.playFrames(t)) : -1, -1);
+			b.lineSays(t, "", kv(pT(t, T_MUTE)) > 0.5f, engine.solo[t]);
+		}
+		b.shown();
+	}
+#endif
 	void editorAsk(const core::EditAsk& e) {
 		switch (e.op) {
+#ifdef PUSHRACK_APP
+			case core::EA_STEP: appStep(e); break;
+			case core::EA_LOCK:
+			case core::EA_UNLOCK: appLock(e); break;
+#endif
 			case core::EA_SET:
-				if (e.a < 0 || e.a >= kEditGeneEnd)  // (r1) the GRAINS, (v10) SL AMT and the LFO, (lot 0812H) the deformations, (2026-12-11) File BPM too
+				if (e.a < 0 || e.a >= kEditMore)  // (r1) the GRAINS, (v10) SL AMT and the LFO, (lot 0812H) the deformations, (2026-12-11) File BPM too
 					break;
 				keepGesture(e.gesture, e.a < kParamCount      ? nameOf(e.a)
+				                       : e.a >= kEditVary     ? "steps VARY"
+				                       : e.a >= kEditVelVol   ? "Vel>Vol"
+				                       : e.a >= kEditStyle    ? "STEPS style"
+				                       : e.a >= kEditDuck     ? "DUCK"
 				                       : e.a >= kEditGene     ? "genes"
 				                       : e.a >= kEditFileBpm  ? "File BPM"
 				                       : e.a >= kEditDeform   ? "deform"
@@ -5006,9 +5419,120 @@ struct Surface {
 			default: break;  // no steps, no jacks
 		}
 	}
+#ifdef PUSHRACK_APP
+	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp): the length of each loop, its file that keeps
+	/// its own speed, the move of the scratch.
+	enum MoreSet { MS_MOVE, MS_BARS = 10, MS_RAW = 30 };
+	void appMore(appcore::MoreList& o) const {
+		o.list("SCRATCH_MOVE", "Move", MS_MOVE, SC_COUNT, kScratchNames, SC_BABY, [this] { return scratchMove; });
+		for (o.element = 0; o.element < kTracks; o.element++) {
+			const int t = o.element;
+			o.add(o.of("BARS"), "Length", 1.f, static_cast<float>(kMaxBars), 4.f, true, [this, t] { return static_cast<float>(engine.track[t].bars); }, o.sets(MS_BARS + t))
+				.words = [](float v) { return std::to_string(static_cast<int>(std::lround(v))) + (v > 1.5f ? " bars" : " bar"); };
+			o.toggle(o.of("RAW"), "Never Follow The Tempo", MS_RAW + t, false, [this, t] { return engine.track[t].take.raw; });
+		}
+		o.element = 0;
+	}
+	void appMoreSet(int k, float v) {
+		const int n = static_cast<int>(std::lround(v));
+		if (k == MS_MOVE) {
+			scratchMove = clampi(n, 0, SC_COUNT - 1);
+			engine.scratchMove(scratchMove);
+		}
+		else if (k >= MS_BARS && k < MS_BARS + kTracks)
+			setBarsTo(k - MS_BARS, clampi(n, 1, kMaxBars));
+		else if (k >= MS_RAW && k < MS_RAW + kTracks && (n > 0) != engine.track[k - MS_RAW].take.raw)
+			fileRaw(k - MS_RAW, n > 0);
+	}
+#endif
+#ifdef PUSHRACK_APP
+	/// (app) What its page asks beyond the buttons of the panel (RecolteWidget::appDo). `arg`: the track, then the slice,
+	/// the semitones + 64, the mark or the track copied to, then where, 0..10000 of the take.
+	enum AppAct { AA_SLICE = 900, AA_PLACE, AA_KEYS, AA_KEYS_OFF, AA_NOTE, AA_MARK, AA_UNMARK, AA_MARK_TO, AA_COPY, AA_GIVE, AA_END };
+	static int appArg(int t, int v = 0, int at = 0) { return (t & 15) | (v & 127) << 4 | (at & 16383) << 11; }
+	void appAct(int a, int arg) {
+		const int t = clampi(arg & 15, 0, kTracks - 1), v = arg >> 4 & 127, at = arg >> 11 & 16383;
+		const Take& take = engine.track[t].take;
+		const int n = engine.nSl(t), frame = static_cast<int>(static_cast<int64_t>(at) * take.frames / 10000);
+		if (a == AA_KEYS_OFF) {
+			appHeard();
+			keysLeave();
+			return;
+		}
+		if (take.empty()) {
+			guide.say("T%d is empty: New = capture", t + 1);
+			return;
+		}
+		switch (a) {
+			case AA_SLICE:    // the slice as recorded, by its number
+			case AA_PLACE: {  // the one under `at`, of the loop as it is heard (NEW ORDER): its cuts are where the engine has them
+				int j = clampi(v, 0, n - 1), rec = j;  // the same one, as it was recorded
+				if (a == AA_PLACE) {
+					const double tl = std::min(at, 9999) / 10000.0 * engine.playFrames(t);
+					const int x = engine.sliceOfTl(t, engine.orderTl(t, tl)), s = engine.startSlice(t);
+					j = engine.sliceOfTl(t, tl);
+					rec = (engine.rev(t) ? n - 1 - x + s : x + s) % n;
+				}
+				engine.selected = t;
+				if (!appHear && engine.keysTrack >= 0)
+					keysLeave();
+				appHeard();
+				if (engine.kb(pOneShot(t)))
+					engine.shot(t, rec);
+				else if (!engine.running) {
+					appHear = true;
+					engine.keysTrack = t;
+					engine.keysSlice = rec;
+					engine.keysNote(0);
+				}
+				else
+					engine.slice(t, a == AA_PLACE ? j : (engine.rev(t) ? n - 1 - j + engine.startSlice(t) : j - engine.startSlice(t) + n) % n, false);
+				break;
+			}
+			case AA_KEYS: keysBegin(t, v); break;
+			case AA_NOTE:
+				if (keysOn() && engine.keysTrack == t)
+					engine.keysNote(v - 64);
+				break;
+			case AA_MARK: {
+				genes::Marks* m = engine.marksFor(take.gen);
+				if (m && m->add(frame, take.frames))
+					guide.say("T%d SPLICE %d marked", t + 1, m->n);
+				else
+					guide.say("T%d: no splice here (full, or too near)", t + 1);
+				break;
+			}
+			case AA_UNMARK:
+			case AA_MARK_TO: {
+				genes::Marks* m = engine.marksFor(take.gen);
+				if (!m || v >= m->n)
+					break;
+				const int was = m->at[v];
+				m->removeNear(was);
+				if (a == AA_UNMARK)
+					guide.say("T%d: %d splices left", t + 1, m->n);
+				else if (!m->add(frame, take.frames))
+					m->add(was, take.frames);
+				break;
+			}
+			case AA_COPY:
+				engine.selected = t;
+				duplicateTo(clampi(v, 0, kTracks - 1));
+				break;
+			case AA_GIVE: sliceCopy(t, clampi(v, 0, n - 1)); break;  // for FORET
+			default: break;
+		}
+	}
+#endif
 	/// A button of the panel's editor: what the Push's button does, on the
 	/// track `arg` the panel shows (the selection follows, as a pad does).
 	void panelAction(int a, int arg) {
+#ifdef PUSHRACK_APP
+		if (a >= AA_SLICE && a < AA_END)
+			return appAct(a, arg);
+		if (a >= appcore::kMoreAct)
+			return appMoreSet(a - appcore::kMoreAct, appcore::moreOf(arg));
+#endif
 		int t = clampi(arg & 15, 0, kTracks - 1);
 		switch (a) {
 			case PA_NEW: engine.selected = t; capturePress(t); break;
@@ -5076,6 +5600,13 @@ struct Surface {
 			for (int g = GN_ON; g < GR_EVERY; g++)
 				editor.show(kEditGene + t * (GR_EVERY - GN_ON) + (g - GN_ON), engine.grain[t][g]);
 		editor.show(kEditSliceAmt, sliceAmt);  // (v10)
+		editor.show(kEditDuck + DK_DEPTH, ducker.depth);
+		editor.show(kEditDuck + DK_REL, ducker.rel);
+		editor.show(kEditStyle, static_cast<float>(stepStyle + 1));
+		editor.show(kEditVelVol, engine.velVol);
+		editor.show(kEditStretch, sliceStretch ? 1.f : 0.f);
+		for (int t = 0; t < kTracks; t++)
+			editor.show(kEditVary + t, engine.laneVary[t]);
 		for (int t = 0; t < kTracks; t++) {  // (2026-12-11, long WAV)
 			const Take& fk = engine.track[t].take;
 			editor.show(kEditFileBpm + t, !fk.isFile() ? -1.f : fk.raw ? 0.f : fk.fileBpm);
@@ -5109,6 +5640,9 @@ struct Surface {
 			editor.showChain(i, sceneChain.next(i));
 		for (core::Insert& ti : engine.trackIns)  // (2026-11-13, ultime) for the panel's insert pages
 			ti.publish();
+#ifdef PUSHRACK_APP
+		publishSteps();
+#endif
 	}
 	/// (2026-11-05) Nothing to play yet: every track empty, nothing captured.
 	bool machineEmpty() const {
@@ -5583,7 +6117,39 @@ struct Surface {
 				s.mark[t][k] = tr.take.frames > 0 ? static_cast<float>(a) / tr.take.frames : static_cast<float>(k) / kSlices;
 			}
 			s.insert[t] = engine.trackIns[t].s.fx;
+#ifdef PUSHRACK_APP
+			if (s.take[t] != (tr.take.empty() ? 0u : engine.anaGen[t])) {
+				s.take[t] = tr.take.empty() ? 0u : engine.anaGen[t];
+				std::copy(engine.fine[t], engine.fine[t] + kFine, s.fine[t]);
+			}
+			const auto part = [&tr](int frame) { return static_cast<int16_t>(tr.take.frames > 0 ? static_cast<int64_t>(frame) * 10000 / tr.take.frames : 0); };
+			s.slices[t] = engine.nSl(t);
+			s.start[t] = engine.startSlice(t);
+			for (int j = 0; j < s.slices[t]; j++) {
+				int a = 0, b = 0;
+				engine.sliceSpan(t, j, a, b);
+				s.cut[t][j] = part(a);
+			}
+			const genes::Marks* mk = tr.take.empty() ? nullptr : engine.marksOf(tr.take.gen);
+			s.marks[t] = mk ? mk->n : 0;
+			for (int j = 0; j < s.marks[t]; j++)
+				s.markAt[t][j] = part(mk->at[j]);
+			std::copy(engine.sliceOrder[t], engine.sliceOrder[t] + kSlices, s.order[t]);
+			s.ordered[t] = engine.orderOn[t];
+			s.waits[t] = slicePend[t] != 0;
+			s.file[t] = tr.take.isFile();
+			s.fileBpm[t] = tr.take.raw ? 0.f : tr.take.fileBpm;
+			s.phase[t] = tr.playing && engine.running && !tr.take.empty() ? static_cast<float>(engine.timeline(t) / std::max(1.0, engine.playFrames(t))) : -1.f;
+			// a slice played by itself: where that one is
+			if (engine.shotPath(t))
+				s.head[t] = s.phase[t] = tr.os && tr.take.frames > 0 ? static_cast<float>(tr.osPos / tr.take.frames) : -1.f;
+#endif
 		}
+#ifdef PUSHRACK_APP
+		s.keysTrack = appHear ? -1 : engine.keysTrack;
+		s.keysSlice = engine.keysSlice;
+		s.scratch = engine.scr.on() && engine.scr.held;
+#endif
 		s.missing = static_cast<uint8_t>(missing);
 		{  // (lot 0812G recolte2) the steps of the selected track
 			const int t = sel();
@@ -5826,6 +6392,22 @@ struct Surface {
 					out += b;
 					geneLine(scene[sc].grain[t]);
 				}
+		// (lot 29) Last: PART of the steps GEN wrote, "u track step part", of a scene's "r scene track step part"
+		// (none: the text of before; a reader of before stops there, the steps play from their slices' starts).
+		for (int sc = -1; sc < savedScenes(); sc++)
+			for (int t = 0; t < kTracks; t++)
+				for (int k = 0; k < kLaneSteps; k++) {
+					if (sc >= 0 && !((scene[sc].laneMask >> t) & 1u))
+						continue;
+					const int part = sc < 0 ? engine.lane[t][k].part : scene[sc].lane[t][k].part;
+					if (!part)
+						continue;
+					if (sc < 0)
+						std::snprintf(b, sizeof(b), "u %d %d %d\n", t, k, part);
+					else
+						std::snprintf(b, sizeof(b), "r %d %d %d %d\n", sc, t, k, part);
+					out += b;
+				}
 	}
 	/// (lot 0812F recolte, lot 0812G recolte2) The fields of a step after its
 	/// numbers (slice flags vol filt prob cond slide), read and bounded.
@@ -5986,6 +6568,17 @@ struct Surface {
 			else if (word("mk")) {
 				const int t = clampi(static_cast<int>(num()), 0, kTracks - 1);
 				loadMake[t] = static_cast<float>(num());
+			}
+			else if (word("u")) {  // (lot 29) PART of a step
+				int t = clampi(static_cast<int>(num()), 0, kTracks - 1);
+				int k = clampi(static_cast<int>(num()), 0, kLaneSteps - 1);
+				engine.lane[t][k].part = static_cast<uint8_t>(clampi(static_cast<int>(num()), 0, 255));
+			}
+			else if (word("r")) {  // (lot 29) of a scene's step
+				int sc = clampi(static_cast<int>(num()), 0, kScenes - 1);
+				int t = clampi(static_cast<int>(num()), 0, kTracks - 1);
+				int k = clampi(static_cast<int>(num()), 0, kLaneSteps - 1);
+				scene[sc].lane[t][k].part = static_cast<uint8_t>(clampi(static_cast<int>(num()), 0, 255));
 			}
 			else if (word("x")) {  // (lot1512 resample, nuit) TAKE of a step
 				int t = clampi(static_cast<int>(num()), 0, kTracks - 1);

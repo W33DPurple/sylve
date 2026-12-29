@@ -1,17 +1,17 @@
 # GRAINE — le sampler
 
-**Ce que c'est.** Huit **slots**, un fichier chacun (WAV ou AIFF, de toute longueur). GRAINE trouve seule le tempo, les attaques et la tonalité du fichier. Chaque slot se joue aux pads, se règle, se séquence (1 à 128 pas) et se lance au bon moment, sur le tempo de Core. **Dans tes genres** : la boucle de break, la voix découpée, la nappe étirée, le resampling du rack.
+**Ce que c'est.** Huit **slots**, un fichier chacun (WAV, AIFF, MP3, FLAC, OGG, M4A ; six minutes au plus). GRAINE trouve seule le tempo, les attaques et la tonalité du fichier. Chaque slot se joue aux pads, se règle, se séquence (1 à 128 pas) et se lance au bon moment, sur le tempo de Core. **Dans tes genres** : la boucle de break, la voix découpée, la nappe étirée, le resampling du rack.
 
 Un slot joue dans un **MODE** (SOURCE 1/9, encodeur 1) :
 
 - **ONE** : le fichier comme un son ; ses 16 points de départ sur les pads.
-- **BOUCLE** : une boucle sur le tempo de Core ; ses 16 points de départ sautent dedans.
-- **TRANCHES** : ses tranches sur les pads (CUT : ATTACKS, EQUAL, BEAT, HAND ; jusqu'à 64 tranches, Octave = tranches 33-64).
+- **LOOP** : une boucle sur le tempo de Core ; ses 16 points de départ sautent dedans.
+- **SLICES** : ses tranches sur les pads (CUT : ATTACKS, EQUAL, BEAT, HAND ; jusqu'à 64 tranches, Octave = tranches 33-64).
 - **NOTES** : joué dans la gamme de Core, huit voix, GLIDE.
 
 Le temps (SOURCE 1/9, encodeur 4) : FREE, REPITCH (la vitesse, comme un disque), BEATS (les attaques sur le tempo), TONES (la hauteur gardée, sans grain entendu sur une voix), TEXTURE (fenêtres longues qui errent : nappes, bruits).
 
-**Au départ** : slots vides ; Shift + Browse ouvre les fichiers, ou dépose un WAV sur le panneau.
+**Au départ** : slots vides ; Shift + Browse ouvre les fichiers, ou dépose des fichiers à la souris : un sur un slot, plusieurs à partir de ce slot, ou un dossier (ses huit premiers sons, par nom). Un seul Undo reprend tout le dépôt. Un fichier que GRAINE ne peut pas lire dit pourquoi (`S3: damaged, or not music`) et le slot garde ce qu'il avait.
 
 ## Les boutons
 
@@ -27,7 +27,7 @@ Le temps (SOURCE 1/9, encodeur 4) : FREE, REPITCH (la vitesse, comme un disque),
 | Delete + slot           | Le fichier s'en va                                                                               |
 | Duplicate + slot + slot | Ses réglages copiés (pas son fichier)                                                            |
 
-**PAD** (SOURCE 1/9, encodeur 2) : ONESHOT, GATE (tant que tenu), BOUCLE (boucle tant que tenu), BASCULE (un tap lance la boucle, un tap l'arrête). **CHOKE** : les slots d'un groupe se coupent l'un l'autre. **FOLLOW** : après F.BARS mesures, AGAIN, NEXT, RANDOM ou STOP.
+**PAD** (SOURCE 1/9, encodeur 2) : ONESHOT, GATE (tant que tenu), LOOP (boucle tant que tenu), TOGGLE (un tap lance la boucle, un tap l'arrête). **CHOKE** : les slots d'un groupe se coupent l'un l'autre. **FOLLOW** : après F.BARS mesures, AGAIN, NEXT, RANDOM ou STOP.
 
 **Encodeurs** (Note) : TUNE, START, END, CUTOFF, RESO, HOLD, DECAY, LEVEL du slot choisi. In / Out ou ◄ ► = slot d'avant / d'après.
 
@@ -41,14 +41,14 @@ Le temps (SOURCE 1/9, encodeur 4) : FREE, REPITCH (la vitesse, comme un disque),
 
 ## Record et resampling
 
-- **Record** (horloge en marche) : les frappes aux pads s'écrivent dans la séquence du slot joué, sur le pas le plus proche, avec leur vélocité et leur décalage (MICRO). En 16 LEVELS, le niveau joué devient un verrou du pas (PITCH : la hauteur exacte). Record encore = fin. Une prise = un Undo. Les boucles (BOUCLE) et les lancements quantifiés ne s'écrivent pas.
+- **Record** (horloge en marche) : les frappes aux pads s'écrivent dans la séquence du slot joué, sur le pas le plus proche, avec leur vélocité et leur décalage (MICRO). En 16 LEVELS, le niveau joué devient un verrou du pas (PITCH : la hauteur exacte). Record encore = fin. Une prise = un Undo. Les boucles (LOOP) et les lancements quantifiés ne s'écrivent pas.
 - **Shift + Record = RESAMPLE**, à la mesure suivante (`RESAMPLE > S2: next bar`). Shift + Record encore avant le départ = il part quand le son arrive (`on the sound`). **Record seul l'arrête ou l'annule.**
 - **Record tenu + scène** = BOUNCE ; **Record tenu + bouton du bas** = TAKE : ce que joue la machine de ce bouton est pris sans câble, à la mesure suivante (Shift : slots 9-16).
 - Réglages du resampling : MACHINE, encodeurs 2-5 (source, destination, longueur, mute de la machine prise).
 
 ## Device
 
-Onglets SOURCE (9 pages), FILTRE (2), AMP (2), FX (4), MOD (5), PAS (3), MACHINE, +SLICE.
+Onglets SOURCE (9 pages), FILTRE (2), AMP (3), FX (4), MOD (5), PAS (3), MACHINE, +SLICE.
 
 | Onglet / page    | Encodeurs 1 à 8                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------ |
@@ -63,8 +63,9 @@ Onglets SOURCE (9 pages), FILTRE (2), AMP (2), FX (4), MOD (5), PAS (3), MACHINE
 | SOURCE 9/9 ELASTIC | E.Form, E.Time, E.Size, E.Flat, E.Track                                              |
 | FILTRE 1/2       | Cutoff, Reso, Env Amt (ferme après la frappe), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
 | FILTRE 2/2       | Type, Drv Type, Downsmp, Low, High                                             |
-| AMP 1/2          | Attack, Hold (sur le tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO`                  |
-| AMP 2/2          | FDecay, EnvAmt (le filtre) ; P.Dec, P.Env (la hauteur) ; M.Att, M.Dec, M.Amt, M.To        |
+| AMP 1/3          | Attack, Hold (sur le tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO`                  |
+| AMP 2/3          | FDecay, EnvAmt (le filtre) ; P.Dec, P.Env (la hauteur) ; M.Att, M.Dec, M.Amt, M.To        |
+| AMP 3/3          | **Sustain**, **Release**, **Vary**                                                       |
 | FX 1/4 ENVOIS    | Master, `REVERB`, `ECHO`, `GRAINS`, `SHIMMER`                                                                     |
 | FX 2/4, 3/4      | INSERT, INSERT 2 du slot (Add Effect y mène)                                         |
 | FX 4/4 SEND/DUCK | `REVERB`, `ECHO`, Duck, DuckRel                                                        |
@@ -79,9 +80,15 @@ Onglets SOURCE (9 pages), FILTRE (2), AMP (2), FX (4), MOD (5), PAS (3), MACHINE
 
 **Voice SP1200** (SOURCE 6/9) : 12 bits à 26 kHz ; la hauteur se fait en sautant ou en répétant les échantillons rangés. Descends TUNE : le grain grossit. C.Track à droite = filtre fixe, à gauche = il se ferme avec le son (F.Decay dit en combien de temps). C.Rate plus bas = le disque échantillonné trop vite.
 
-**Voice DISC** (SOURCE 6/9, réglages en 8/9) : le fichier comme un disque. Une frappe ou un pas = un geste calé sur le tempo : BABY, CHIRP, STAB, TEAR, FLARE, TRANSFRM, SCRIBBLE, TAPESTOP, BACKSPIN, START, DICE (tiré au sort). PAD sur GATE ou BOUCLE : le geste se répète tant que tu tiens. **Le ruban = ta main sur le disque** (rien d'autre à tenir ; Shift + ruban = ENERGY) ; D.Hand fait la même chose à l'encodeur. D.Fader coupe sur le tempo (1/9 à 1/32) ou aux changements de sens (TURNS). D.Weight = le poids du disque. D.Move se verrouille par pas : un geste différent à chaque pas.
+**Voice DISC** (SOURCE 6/9, réglages en 8/9) : le fichier comme un disque. Une frappe ou un pas = un geste calé sur le tempo : BABY, CHIRP, STAB, TEAR, FLARE, TRANSFRM, SCRIBBLE, TAPESTOP, BACKSPIN, START, DICE (tiré au sort). PAD sur GATE ou LOOP : le geste se répète tant que tu tiens. **Le ruban = ta main sur le disque** (rien d'autre à tenir ; Shift + ruban = ENERGY) ; D.Hand fait la même chose à l'encodeur. D.Fader coupe sur le tempo (1/9 à 1/32) ou aux changements de sens (TURNS). D.Weight = le poids du disque. D.Move se verrouille par pas : un geste différent à chaque pas.
 
 **Voice ELASTIC** (SOURCE 6/9, réglages en 9/9) : la hauteur, le temps et les formants séparés, comme le V-Synth. Joue des notes : la voix garde sa taille. `E.Form` la rapetisse ou la grossit sans changer la note ; `E.Time` ralentit, arrête (0) ou recule ; `E.Flat` à droite = la mélodie du fichier sur une seule note, que tu joues ; `E.Size` à gauche = plus mordant, à droite = nuage ; `E.Track` = les formants suivent la note, comme une bande. Fait pour une voix ou un instrument seul ; un accord ou un bruit passe en grains.
+
+**Sustain et Release** (AMP 3/3) : pour une note ou un pad tenu, et pour les boucles. DECAY descend jusqu'à `Sustain` et y reste ; relâché, le son s'éteint en `Release` (tout à gauche l'écran dit `DECAY` : le même temps que DECAY). À 100 % et `DECAY`, rien ne change. Une frappe jouée une fois descend toujours jusqu'au silence.
+
+**Vary** (AMP 3/3) : pas deux frappes pareilles. Chacune est un peu plus haute ou plus basse (0,6 demi-ton au plus) et un peu plus faible (6 dB au plus), les faibles plus sombres. OFF par défaut ; GEN en met sur les percussions et les tranches, très peu sur un kick ou des notes, pas du tout sur une boucle.
+
+**Vel>Flt** (FILTRE 1/2, encodeur 8) : une frappe douce est plus sombre, pas seulement moins forte. 50 % sur un slot neuf ; au-dessus de la moitié de la vélocité, les aigus restent.
 
 **P ENV** (MOD page 3 ENV, encodeurs 7-8) : une enveloppe de hauteur à chaque note, en lecture libre (pas sur les grains).
 
@@ -94,6 +101,8 @@ Onglets SOURCE (9 pages), FILTRE (2), AMP (2), FX (4), MOD (5), PAS (3), MACHINE
 ## Générer
 
 New = MUTATE (sur la mesure) ; Shift + New = GEN ; New tenu + ◄ ► = pages des styles, New tenu + rangée 1 = ce style ; Delete + New = l'ancre. **LIBERTÉ** : PAS 2/3 encodeur 6, ou Select + encodeur 1, ou Shift + New tenu + encodeur 8.
+
+**Un GEN des sons garde l'équilibre des slots** : quand il ferme un filtre ou ajoute du DRIVE, il règle LEVEL pour que le slot reste aussi fort qu'avant, et il ne ferme jamais un filtre au point de faire disparaître le fichier. MUTATE fait pareil. Le kick, la basse et les boucles qui ont un kick restent au milieu.
 
 **24 styles** (3 pages) : FOREST, PSY, PSYCHILL, DUB, TEKNO, AMBIENT, DOWNTMPO, BREAKS ; DARKPSY, FULL-ON, TECHNO, TRIBE, HARDTEK, HARDCORE, FREE, FUNK ; DNB, JAZZ, HOUSE, DISCO, SWING, CLASSIC, LATIN, AFRO. Les six derniers ont 5 ou 6 grilles chacun, tirées par la graine piste par piste ; SWING retarde le « et » des temps par le MICRO des pas.
 
@@ -109,8 +118,8 @@ Prérequis : Play.
 
 1. **Un fichier.** Shift + Browse, encodeur 1, bouton du bas 1. _Attendu :_ le fichier dans le slot 1.
 2. **Jouer.** Rangée 8, pad 1 ; rangées 1-2. _Attendu :_ le fichier, puis ses points de départ.
-3. **Boucle.** SOURCE 1/9, Mode BOUCLE, Sync BEATS. _Attendu :_ la boucle sur le tempo de Core.
-4. **Tranches.** Mode TRANCHES, Cut ATTACKS. _Attendu :_ une frappe par pad.
+3. **Boucle.** SOURCE 1/9, Mode LOOP, Tempo BEATS. _Attendu :_ la boucle sur le tempo de Core.
+4. **Tranches.** Mode SLICES, Cut ATTACKS. _Attendu :_ une frappe par pad.
 5. **Notes.** Mode NOTES. _Attendu :_ le clavier dans la gamme, rangées 1-4.
 6. **Lanceur.** Clip, tap dans une colonne. _Attendu :_ le slot part sur sa grille.
 7. **Pas.** Clip encore (STEPS), allumer des pas.
@@ -129,6 +138,8 @@ Prérequis : Play.
 
 ## Pièges
 
+- Le tempo d'un fichier : écrit dans son nom (`120BPM`), il est sûr. Sinon GRAINE écoute, puis vérifie que le fichier tient des mesures entières : une boucle coupée net sur 1, 2, 4, 8 ou 16 mesures a son tempo exact, même courte.
+- Key TO CORE ne fait rien sur un fichier sans tonalité (un bruit, une boucle de batterie).
 - Slot en DISC : le ruban tient le disque ; ENERGY passe sur Shift + ruban.
 - Shift + bouton du bas choisit le slot, il ne le coupe plus : couper = Mute tenu + bouton.
 - Record écrit la séquence ; le resampling est sur Shift + Record.

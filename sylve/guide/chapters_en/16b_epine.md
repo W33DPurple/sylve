@@ -4,7 +4,16 @@
 
 **64 families**: ÉPINE's own 13 (ZAP, LASER, ACID, BUBBLE, DROP, RISE, FALL, IMPACT, TAPESTOP, ALIEN, SIREN, GLITCH, VOX); 43 borrowed (303, PULSAR, DX FM, FM HOT, VIRUS, WASP, CHAOS, BYTEBEAT, THEREMIN, SYNTHI, RING, MANGROVE, PLONK, EASEL, X-MOD, CZ, NEURO, 808 BOOM; DPO, BIA, SCREAM, DIVEBOMB, FORMANT, METAL; SIMMONS, DFAM, SYNCUSS, BLIP, CHIRP, GONG, TAIKO, MORSING; NOISEFX; DUBSIREN; BINAURAL, TANPURA, THUNDER, RAIN, FIRE, BIRDS; MBIRA, BELLS, GAMELAN); SAMPLE; then seven acoustic families: **CLAPS** (clap, snap, shaker, tambourine), **CONGA** (conga, bongo, timbale, cajon), **CLAVE** (clave, wood-block, 808 cowbell, agogo), **STAB** (brass, orchestra hit, strings, house chord), **BRUSH** (swept brush, tapped brush, rimshot, cross-stick), **SOFT CYM** (ride, soft crash, reversed cymbal, triangle), **VINYL** (crackle, scratch, spin back, 78 rpm surface). For these, **SHAPE (SOURCE 2/5) chooses the kind** in four quarters. Layer B takes them too.
 
-**Connecting**: Core picks it up on a free channel. Jacks OUT L / R, TRIG, TRIG IN, MOD / CV. Eight sounds at a time. **At the start**: empty, `EMPTY  Brws=STYLES` / `Shift+New=GEN`.
+**Connecting**: Core picks it up on a free channel. Eight sounds at a time. **At the start**: empty, `EMPTY  Brws=STYLES` / `Shift+New=GEN`.
+
+## On its page
+
+- **Two views**: PADS and STEPS. **YOUR KITS** is at the right of the first line.
+- **PADS**: the sixty-four pads at the left; a click plays one and opens it. Right click an empty pad: load a file, paste a pad, draw a new sound. At the right, the picture of the pad chosen (below: "The picture beside the pads").
+- **Under them**: MUTE, the family of the pad, LOCK, DICE, LOAD A FILE, EMPTY IT, and PLAY THE ROW, 1 to 8.
+- **At the top**: the length (64 steps at most), the list that says what a drag on a step changes, and what GEN makes: the sounds, the sequence, or all.
+- **The eight big knobs**: Pitch, Sweep, Length, Space, Drive, Pad Tone, Spread, Pad Level.
+- **The tabs**: SOURCE (the sound, the second sound, the file), FILTER, AMP (LENGTH + BURST), FX (the pad's effect, the room, the sends, INSERTS), MOD (two movers, ENERGY), SEQ, ALL PADS, SETUP.
 
 ## The buttons
 
@@ -16,9 +25,9 @@
 
 **Locks**: hold step with a Device page of the sound open (SOURCE, AMP…) + one of its encoders = this setting locked on this step, for the pad it plays (`step 5 LOCK …`). Six locks at most per step; the 7th replaces the oldest. 192 locked steps at most per sequence (`LOCKS: 192 steps locked`). The screen shows `--` under a setting that is not locked. The locked step takes the shade of the locks; erasing the step erases its locks and its MICRO. The attributes of the step are read with no page open.
 
-**Length 1 to 64 steps**: in Clip, **Fixed Length + ◄ ►** = LEN − / + by one step, **Shift** as well = by 16 (as on FORÊT, ORAGE, RÉCOLTE). The screen says `LEN 48  p 2/6` (` F`: the page follows). The steps beyond the length are kept as long as the patch is not saved: shorten then lengthen and they are back. **Double** = the sequence copied after itself (16 → 32 → 64), with its locks, MICRO, PROB, RATCH and conditions, to lengthen it then vary it by hand. **GEN** (Shift + New) on a sequence of 32 or 64 steps writes 2 or 4 bars: the 2nd and the 4th answer the 1st (one hit moved, one soft hit added), the last one ends on a fill (rising roll, ratchet or break on the last beat). 16 steps = one bar. The panel shows the 16 steps of the page.
+**Length 1 to 64 steps**: in Clip, **Fixed Length + ◄ ►** = LEN − / + by one step, **Shift** as well = by 16 (as on FORÊT, ORAGE, RÉCOLTE). The screen says `LEN 48  p 2/6` (` F`: the page follows). The steps beyond the length are kept as long as the patch is not saved: shorten then lengthen and they are back. **Double** = the sequence copied after itself (16 → 32 → 64), with its locks, MICRO, PROB, RATCH and conditions, to lengthen it then vary it by hand. **GEN** (Shift + New) on a sequence of 32 or 64 steps writes 2 or 4 bars: the 2nd and the 4th answer the 1st (one hit moved, one soft hit added), the last one ends on a fill (rising roll, ratchet or break on the last beat). **On an empty sequence, GEN takes two bars (32 steps), four in the slow styles (DUB, PSYCHILL, AMBIENT, DOWNTMPO)**; a length you set first is kept, and a sequence already written keeps its own. The rhythm of one of the last four GENs does not come back.
 
-**The time signature of the rack**: a GEN writes a sequence of one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8, 16 in 4/4); an empty sequence you record into also takes one bar. A sequence that exists keeps its length: 16 steps against a 3/4 turn across the bars. The beats of the bar are gray on the pads; the steps beyond the length stay off.
+**The time signature of the rack**: a GEN writes bars of Core's time signature (12 steps each in 3/4 and 6/8, 24 in 12/8, 16 in 4/4); an empty sequence you record into also takes one bar. A sequence that exists keeps its length: 16 steps against a 3/4 turn across the bars. The beats of the bar are gray on the pads; the steps beyond the length stay off.
 
 **Device** (SOURCE, AMP, FX, MOD, SEQ, MACHINE, +GLOBAL; FILTER off)
 
@@ -32,7 +41,7 @@
 | AMP 1/2 | Length, Choke, Vel>Ton, Press, Curve, Sweep, the filter's ENV, Level |
 | AMP 2/2 DRAWN | **Line** (PITCH, TONE, LEVEL), **Depth**, Cycle, Form, Point, Time, Value, Bend |
 | FX 1/3 SPACE, 2/3 SENDS (sends) | Size, Decay, Damp, Width, OwnEcho, EchoTim, EchoFbk, **Space**; `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
-| FX 3/3 THIS PAD'S | **Effect**, FX Mix, its two settings under their own names |
+| FX 3/3 THIS PAD'S | **Effect**, FX Mix, its two settings under their own names; encoders 5-8, the **insert** of the whole machine: its effect (Shift: by family), MIX, PRE / POST (Shift: slot B), its first setting |
 | MOD 1/5 to 3/5 | Energy, Nrg>Seq, Nrg>Spc; CV IN; CV OUT |
 | MOD 4/5, 5/5 MOVER 1, 2 | Wave, Moves, Rate, Move 1 / Move 2 (how far), Climb, Start, Step, Value |
 | SEQ 1/3 | Seq, Quant, Rec, Mutes, **Pulses**, **Rotate** (the row of the pad), —, AutoStor |
@@ -45,7 +54,7 @@
 
 **BURST** (SOURCE 3/5, encoders 5-8): the pad strikes several times from one hit. **Burst** = 1 to 16 strikes, **Gap** = the spacing (on the tempo), **Climb** = the pitch going up or down at each strike, **Accel** = the burst tightening or stretching. 1 = a single strike. GEN and New give some to a few pads; kept with the pad.
 
-**The picture beside the pads** (the panel): the wave of the pad chosen as it was last heard, the note it plays (white), and over them the line drawn on its PITCH, its TONE or its LEVEL (the words above choose; KNOBS = the eight knobs). Drag a point; drag the line between two points to bend it; double-click = a point more, or that one away; right button = ten shapes to start from, how long the line lasts, how far it goes. The first point you move makes the line heard. One gesture = one Undo.
+**The picture beside the pads**: the wave of the pad chosen as it was last heard, and over it the line drawn on its PITCH, its TONE or its LEVEL (the words above choose; beside them, HOW FAR it goes and the SHAPES to start from). Drag a point; drag the line between two points to bend it; double click = a point more, eight at most, or that one away; right click = ten shapes. The first point you move makes the line heard. One gesture = one Undo.
 
 **DRAWN** (AMP 2/2), the same on the Push: Line, Depth (the pitch in semitones, 48 at most; at 0 the line is not heard), Cycle (ONCE = along the sound, or 1 bar to 1/32, again and again), Form (FALL, RISE, HILL, DIP, TWICE, STAIRS, ZIGZAG, BOUNCE, WOW, LEAP; for the level DECAY, SWELL, HOLD, HIT+TAIL, HILL, TWO HITS, GATE, PUMP, BOUNCE, REVERSE), then the point: which one, its time, its value, the bend after it. Shift + the Point encoder adds a point or takes it away; eight at most.
 
@@ -53,9 +62,11 @@
 
 **The effect of the pad** (FX 3/3): DISPERSE (the highs first, the lows after: a laser out of any click), COMB (tuned on the pad's note), FLANGE, PHASER, SHIFT, RING, FOLD, STUTTER (its first slice again, higher or softer each time), ECHO, ROOM, VOWEL. Its tail goes on after the sound.
 
+**The two inserts** (tab FX, page INSERTS): any effect of the house on the 64 pads together, and a second one after it, each with its eight settings and its MIX. **PRE** = on the pads alone, their room and their echo stay clean around them; **POST** = on everything, the room too. Off on a new machine. Right click a step, **INSERT**: an effect chosen there when the machine has none is heard on that step only, until the next step that plays; the amount is the step's own. Each scene keeps its inserts. GEN puts one now and then, at a small MIX, on a new ÉPINE and never in the place of yours. On the Push, the other settings of the first one and those of the second are on the panel (FX > INSERT, INSERT 2).
+
 **The space** (FX 1/3, encoder 8): ORIG = the one of before; ROOM, PLATE, HALL, CAVE, BLOOM (it opens after the hit). Size, Decay, Damp, Width set them all.
 
-**Files** (SOURCE 5/5): drop WAV, AIFF, MP3, FLAC, OGG or M4A on a pad (several files, or a folder: one a pad from there; locked pads are passed by), or right button, `Load a sound file`; on the Push, Folder and File go through `PushRack/Samples` and the factory sounds, and with the clock stopped each file is played as it arrives. A folder dropped is one Undo. The first minute of a file, 240 files a session, every file at the same peak (24 dB louder at most: a nearly silent one stays quiet). **Reverse** turns the piece START and LENGTH say round. **Stretch** = its time from x0.25 to x4 without its pitch, **Formant** = the size of the mouth; as soon as one of the two leaves 0, PITCH no longer changes the length. **Chop** turned right = its hits over the pads of the row, one each (the menu can take the rows above too). The session keeps the path of a file, not the file: `LOST` = it has moved.
+**Files** (SOURCE 5/5): drop WAV, AIFF, MP3, FLAC, OGG or M4A on a pad (several files, or a folder: one a pad from there; locked pads are passed by), or **LOAD A FILE**, under the picture; on the Push, Folder and File go through `PushRack/Samples` and the factory sounds, and with the clock stopped each file is played as it arrives. A folder dropped is one Undo. The first minute of a file, 240 files a session, every file at the same peak (24 dB louder at most: a nearly silent one stays quiet). **Reverse** turns the piece START and LENGTH say round. **Stretch** = its time from x0.25 to x4 without its pitch, **Formant** = the size of the mouth; as soon as one of the two leaves 0, PITCH no longer changes the length. **Chop** turned right = its hits over the pads of the row, one each (with the mouse, tab SOURCE, page FILE: **CUT IT OVER THE ROW**, or **OVER THE ROWS ABOVE** too). The session keeps the path of a file, not the file: `LOST` = it has moved.
 
 **Names of SOURCE 2/5**: ÉPINE's own families say what each encoder does there (`Click`, `Grit`, `Metal`, `Wobble`, `Vowel`…), `-` = nothing in this family; RACINE / SPORE sources = `Tone 1`, `F.Decay`, `Tone 2`, `Env Amt`; screams = `Scream`, `CryRate`, `Feedbk`; drums = `Ctrl 1`, `X 1`, `Ctrl 2`, `X 2`, `X 3`; bars and tines = `Hardnes`, `Positn`, `Spread`, `Click`, `Buzz`; nature = `Density`, `Size`, `Gust`; **TANPURA** = `Jawari`, `Rate`, `Symp`, `Drift`; **BINAURAL** = `Beat`, `Pulse`, `Harm`; SAMPLE = `Start`, `Slices`, `Reverse`.
 
@@ -105,12 +116,13 @@ Before you start: Play.
 26. **SHAPE of an acoustic family.** CLAPS pad, SOURCE 2/5 SHAPE from 0 to 100 %. _Expected:_ clap, snap, shaker, tambourine, one per quarter.
 27. **PROB and RATCH.** Clip, hold step + encoder 4 at 50 %, encoder 7 at x3. _Expected:_ the step plays one time out of two, as three hits.
 28. **8 s take.** MACHINE Smp Len 8 s, hold pad + Record, LENGTH 100 %. _Expected:_ the whole take.
-29. **Draw.** On the panel, PITCH, drag the first point up. _Expected:_ the pad falls from higher; Undo gives it back.
+29. **Draw.** View PADS, PITCH, drag the first point up. _Expected:_ the pad falls from higher; Undo gives it back.
 30. **An effect.** FX 3/3, Effect on ECHO. _Expected:_ the repeats go on after the sound.
 31. **A mover.** MOD 4/5, Moves on LEVEL, Rate 1/16, the depth at +60 %. _Expected:_ the sound is chopped on the tempo.
 32. **CAVE.** FX 1/3 encoder 8, SPACE of a pad at 60 %. _Expected:_ a long dark tail.
 33. **A file.** Drop a WAV on a pad, Chop. _Expected:_ its hits on the pads of the row.
 34. **Series.** SEQ 2/3, Series ROWS, Life 50 %, Shift + New. _Expected:_ each row is one sound and its answers.
+35. **Insert.** FX, INSERTS, COMB, PRE then POST. _Expected:_ PRE, the pads ring and the room does not; POST, the room rings too.
 
 ## Pitfalls
 

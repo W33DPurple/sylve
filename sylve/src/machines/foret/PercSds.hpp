@@ -35,7 +35,7 @@
 		float c2 = clamp01(c.c2);
 		xsT = 0.f;
 		xsLp = 0.f;
-		ph[0] = 0.f;
+		ph[0] = 0.25f;  // (28/12) from the triangle's zero: at 0 it was at its top, a click of its own that hid CLICK
 		float hard = 0.3f + 0.7f * vel;  // the pads: harder, more bend (est.)
 		switch (kind) {
 			case SDS_KICK: {
@@ -91,11 +91,11 @@
 				nz = xsf.low * xsNEnv;
 				xsNEnv *= xsNK;
 			}
-			y = oEnv * (1.f - 0.4f * mix) * tone + 1.2f * mix * (0.25f + 0.75f * vel) * nz + 1.5f * click;
+			y = oEnv * (1.f - 0.4f * mix) * tone + 1.2f * mix * (0.25f + 0.75f * vel) * nz + 2.2f * click;
 		}
 		else {
 			xsf.step(noise.next(), xsG, 0.9f);
-			y = (1.f - 0.75f * mix) * (0.25f + 0.75f * vel) * xsTEnv * tone + 1.6f * mix * oEnv * xsf.low + 1.2f * click;
+			y = (1.f - 0.75f * mix) * (0.25f + 0.75f * vel) * xsTEnv * tone + 1.6f * mix * oEnv * xsf.low + 2.f * click;
 			xsTEnv *= xsTK;
 		}
 		oEnv *= oK;

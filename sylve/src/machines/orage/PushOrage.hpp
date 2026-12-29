@@ -181,6 +181,7 @@
 #include "../../core/ScenePages.hpp"  // (patterns32) 32 scenes, the rack page on the buttons
 #include "../../core/RackXfade.hpp"  // (r2) the rack crossfader
 #include "../../core/Device.hpp"
+#include "../../core/DuckLaw.hpp"
 #include "../../core/Editor.hpp"
 #include "../../core/Guide.hpp"
 #include "../../core/Live.hpp"
@@ -242,6 +243,17 @@ constexpr float kHoldSeconds = core::kSceneStoreSeconds;  // a scene button held
 /// (2026-11-12, final) A CUT of the rack opens this long before its landing
 /// (the silence goes in 1 ms: 6 time constants, the first kick comes whole).
 constexpr float kCutOpenSeconds = 0.006f;
+/// (lot 23) What a slot lets go on a tick leaves over the 10 ms before it: the front of the kick of the drop comes back
+/// whole (the effects went over the 20 ms after it, on top of it).
+constexpr float kLeaveSeconds = 0.010f, kLeaveEarly = 0.001f;
+/// How much of it is left, `u` from 1 to 0 over that time. The effects are whole down to a quarter (the weight of
+/// the chain, min(1, 4 a)): quickly there, then the crossfade to the dry, round at both ends (no click).
+inline float leaveShape(float u) {
+	if (u >= 0.65f)
+		return 0.25f + 0.75f * std::min(1.f, (u - 0.65f) / 0.35f);
+	const float x = std::max(0.f, u) / 0.65f;
+	return 0.25f * x * x * (3.f - 2.f * x);
+}
 /// (2026-11-12, final) BYPASS in and out (core::InsertFade's time).
 constexpr float kBypassSeconds = 0.015f;
 constexpr int kMaxEvents = 1536;       // per recorded transition
@@ -821,6 +833,8 @@ enum PanelAction {
 	PA_HOLD_END,    // (mouse) let go: arg / 2 the effect, arg % 2 = a click (latched / off, as before)
 	PA_DRAW,        // (mouse) a curve of the slot edited: drawArg()
 	PA_FAV,         // (mouse) favourite arg % 16 (row * 8 + column) = effect arg / 256, its variant arg / 16 % 16 - 1
+	PA_SLOT_TWICE,  // (app) the slot edited, every curve twice as long
+	PA_FAV_HOLD,    // (app) favourite `arg` (row * 8 + column) held by the mouse, as its variant plays it; then PA_HOLD, PA_HOLD_END
 	PA_COUNT
 };
 static_assert(PA_COUNT <= core::kEditActionsMax, "the buttons of the editor");
@@ -937,6 +951,27 @@ inline float lfoValue(int shape, int rate, int effect, double pos) {
 	}
 }
 
+#ifdef PUSHRACK_APP
+/// (app) What the page of ORAGE (res/pages/orage.js) shows that no setting says: written with the editor's values, read by
+/// the UI thread (OrageWidget::appDo).
+struct PageView {
+	std::atomic<uint16_t> slot[kSlots];     // its bars (0 = empty) + 32 * the transition of the Session that plays it
+	std::atomic<uint16_t> fav[16];          // row * 8 + column: the effect * 16 + its variant + 1
+	std::atomic<uint8_t> amount[kEffects];  // how much of it is heard, in %
+	std::atomic<int> playing{-1};           // the slot; + 16 = it waits for the bar
+	std::atomic<int> along{-1};             // how far what moves is, in 1/256; -1 = nothing moves
+	std::atomic<int> left{0};               // its bars left, in tenths
+	PageView() {
+		for (auto& a : slot)
+			a.store(0);
+		for (auto& a : fav)
+			a.store(0);
+		for (auto& a : amount)
+			a.store(0);
+	}
+};
+#endif
+
 struct Surface {
 	DrawView drawView;  // (lot 9, orage2) the curves of the slot edited, while the panel draws them (not in `shown`: the display is not painted for them)
 	Chain chain;
@@ -986,6 +1021,10 @@ struct Surface {
 	float replay[kEffects] = {}, replayS[kEffects] = {};  // a recorded one
 	uint32_t replaySn[kEffects] = {}, replaySerial = 0;    // its lanes in the order they came up
 	float user[kEffects] = {};                            // this sample: env x depth
+	// (lot 23) The depth heard: it follows the hand over a few ms (a tap elsewhere on the strip, a
+	// fast drag moved a filter in one sample), and stays where it was once let go (the mouse let
+	// go at 10 % threw the effect to 60 % for the length of its release).
+	float doseNow[kEffects] = {};
 	int lastFocus = E_LP;
 	// (2026-11-04) Note: the row of pads touched last (row 0 = the lowest; the
 	// display names its eight pads, line 4), and the effect each pad held
@@ -1080,12 +1119,13 @@ struct Surface {
 	int gateFx = E_LP;    // the GATE input: channel n holds effect gateFx + n
 	bool gateWas[16] = {}, slotWas[16] = {};
 	float duckEnv = 0.f;
+	core::DuckGain duckLaw;  // (lot22)
 	int impactLeft = 0;   // samples of the IMPACT trigger still out
 	float outProgress = 0.f;
 
 	// Clock.
 	float sr = 48000.f;
-	float coefSr = -1.f, coefFill = 0.f, coefGlide = 0.f, coefFast = 0.f, coefMacro = 0.f;  // (r4 perf)
+	float coefSr = -1.f, coefDose = 1.f, coefLetGo = 0.f, coefFill = 0.f, coefGlide = 0.f, coefFast = 0.f, coefMacro = 0.f;  // (r4 perf)
 	float coefColor = 0.f, colorS = 0.f;  // (v10) COLOR glides over 20 ms (a jump clicked)
 	float duckRelAt = -1.f, duckRelSr = -1.f, duckRelCoef = 0.f;                             // (r4 perf)
 	int64_t tick = 0;
@@ -1144,6 +1184,8 @@ struct Surface {
 	bool playArmed = false;
 	int64_t playStart = 0;
 	int playIndex = 0;
+	uint64_t leaving = 0;     // (lot 23) the effects the slot lets go on the next tick
+	bool leavingAll = false;  // the next tick is its end
 	int fixedBars = 0;  // Fixed Length (from the module, PlayWrite's)
 	// The editor (Clip).
 	int clipPage = 0;      // four bars a page
@@ -1782,11 +1824,11 @@ struct Surface {
 		sl.land = land;
 		sl.depth = 1.f;
 		constexpr int kTicks16 = kWholeTicks / 16;
-		int last[styles::kMoves + 1];
+		int last[styles::kPlanLanes];
 		for (int& l : last)
 			l = -1;
 		for (int i = 0; i < pl.steps && sl.count < kMaxEvents; i++)
-			for (int m = 0; m <= styles::kMoves && sl.count < kMaxEvents; m++) {
+			for (int m = 0; m < styles::kPlanLanes && sl.count < kMaxEvents; m++) {
 				if (pl.lane[m] < 0 || pl.v[m][i] == last[m])
 					continue;
 				last[m] = pl.v[m][i];
@@ -2083,7 +2125,7 @@ struct Surface {
 		float spb = c.spt * kPPQN / sr;  // seconds a beat
 		// (2026-11-05) The velocity's fade: FILTER and SPACE only; the rest on time.
 		float attack = velocityFade(e) ? 0.003f + (1.f - v) * (1.f - v) * spb : 0.003f;
-		float release = std::max(0.005f, 1.5f * c.spt / sr);
+		float release = std::max(0.004f, 0.5f * c.spt / sr);  // (lot 23) 10 ms at 125 (30 before): the 1 comes back whole
 		if (e == E_SILENCE)
 			attack = release = 0.001f + 0.03f * k(E_SILENCE, 1);
 		p.env.setTimes(attack, release, sr);
@@ -2108,7 +2150,7 @@ struct Surface {
 		if (isRiser(e))
 			startRiser(e, c);
 		else if (isOneShot(e))
-			fire(e, c, 1.f);
+			fire(e, c, depthOf(e));
 	}
 	double freezeGrabUntil = -1.0;
 	double grabTicks() const {
@@ -2141,9 +2183,11 @@ struct Surface {
 		}
 		chain.startRiser(e, pos, land, c.tick);
 	}
-	void fire(int e, const Clock& c, float gain) {
+	/// (lot 23) `dose` says how hard it falls (the hand's was always whole, and came back 4 dB
+	/// under it from a recording): 100 % whole, 60 % -2.2 dB, 30 % -5.2.
+	void fire(int e, const Clock& c, float dose) {
 		chain.startRiser(e, c.pos, c.pos + 1.0, c.tick);
-		chain.voice[e - E_NOISEUP].gain = gain;
+		chain.voice[e - E_NOISEUP].gain = std::sqrt(clampf(dose, 0.f, 1.f));
 		if (e == E_IMPACT)
 			impactLeft = static_cast<int>(0.001f * sr) + 1;  // the IMPACT output: a 1 ms trigger
 	}
@@ -3073,6 +3117,7 @@ struct Surface {
 	bool replaying() const { return playSlot >= 0 && !playArmed; }
 	void stopReplay(bool glide = false) {
 		playSlot = -1;
+		leaving = 0, leavingAll = false;
 		playArmed = playCurve = false;
 		for (float& r : replay)
 			r = 0.f;
@@ -5351,7 +5396,48 @@ struct Surface {
 	}
 	/// A button of the panel's editor (PanelAction): what the Push's button or
 	/// pad does, by the same functions.
+#ifdef PUSHRACK_APP
+	// (app) The settings the panel has no knob for (core/AppMore.hpp), and what its page draws.
+	enum MoreSet { MS_STYLE };
+	void appMore(appcore::MoreList& l) const {
+		l.list("STYLE", "Style", MS_STYLE, styles::TS_COUNT, styles::kStyleNames, 0, [this] { return transStyle; });
+	}
+	void appMoreSet(int k, float v) {
+		if (k == MS_STYLE)  // what the next GEN writes: no Undo, as its page of styles on the Push
+			transStyle = Chain::clampi(static_cast<int>(std::lround(v)), 0, styles::TS_COUNT - 1);
+	}
+	PageView pageView;
+	void publishPage() {
+		constexpr auto kLoose = std::memory_order_relaxed;
+		PageView& p = pageView;
+		for (int s = 0; s < kSlots; s++)
+			p.slot[s].store(static_cast<uint16_t>((slot[s].used() ? slot[s].bars : 0) + 32 * kindOf(s)), kLoose);
+		for (int f = 0; f < 16; f++)
+			p.fav[f].store(static_cast<uint16_t>(favs[f / 8][f % 8] * 16 + favVariant(f / 8, f % 8) + 1), kLoose);
+		for (int e = 0; e < kEffects; e++) {
+			const float v = chain.amount[e] <= 0.f && familyOf(e) == F_RISER && chain.riserOn(e) ? 1.f : chain.amount[e];
+			p.amount[e].store(static_cast<uint8_t>(std::lround(100.f * clampf(v, 0.f, 1.f))), kLoose);
+		}
+		p.playing.store(playSlot < 0 ? -1 : playSlot + (playArmed ? 16 : 0), kLoose);
+		float along = -1.f, left = 0.f;
+		const float bar = static_cast<float>(barT());
+		if (tKind)
+			along = tProg, left = ticksLeft() / bar;
+		else if (replaying()) {
+			const float len = static_cast<float>(std::max(1, slot[playSlot].bars)) * bar, at = clampf(static_cast<float>(tick - playStart), 0.f, len);
+			along = at / len, left = (len - at) / bar;
+		}
+		else if (chain.riserShown > 0.f)
+			along = chain.riserShown, left = riserBarsLeft();
+		p.along.store(along < 0.f ? -1 : static_cast<int>(256.f * clampf(along, 0.f, 1.f)), kLoose);
+		p.left.store(static_cast<int>(std::lround(10.f * std::max(0.f, left))), kLoose);
+	}
+#endif
 	void panelAction(int a, int arg) {
+#ifdef PUSHRACK_APP
+		if (a >= appcore::kMoreAct)
+			return appMoreSet(a - appcore::kMoreAct, appcore::moreOf(arg));
+#endif
 		if (a >= PA_FAM_ON && a < PA_FAM_ON + kFamilies) {
 			trackPad(0, a - PA_FAM_ON);
 			return;
@@ -5381,7 +5467,7 @@ struct Surface {
 				break;
 			case PA_USER_SAVE: userSaveAsked = true; break;
 			case PA_TEN_RETURN:  // (2026-11-12, final) the panel holds no pad: TENSION only
-				if (knob[G_ENERGY] > 0.f)
+				if (knob[G_ENERGY] > 0.f || arg == 1)  // 1: its page, the effects that stay on too
 					returnPress(false);
 				break;
 			case PA_SLOT_PLAY: clipLowerNow(CL_PLAY); break;
@@ -5397,6 +5483,14 @@ struct Surface {
 			case PA_HOLD: mouseHold(arg / 256, 0.01f * static_cast<float>(arg % 256 - 100)); break;
 			case PA_HOLD_END: mouseLet(arg / 2, arg % 2 != 0); break;
 			case PA_DRAW: drawStroke(arg); break;
+			case PA_FAV_HOLD: {
+				const int row = (arg & 15) / 8, col = arg & 7, e = favs[row][col];
+				if (e < 0 || e >= kEffects)
+					break;
+				variantOn[e] = static_cast<int8_t>(favVariant(row, col));
+				mouseHold(e, 0.f);
+				break;
+			}
 			case PA_FAV: {
 				const int row = (arg & 15) / 8, col = arg & 7, e = Chain::clampi(arg / 256, 0, kEffects - 1), v = ((arg >> 4) & 15) - 1;
 				keep("favourite");
@@ -5416,6 +5510,22 @@ struct Surface {
 				slot[arg] = slot[selected];
 				guide.say("T%d copied to T%d", selected + 1, arg + 1);
 				break;
+			case PA_SLOT_TWICE: {
+				Slot& s = slot[selected];
+				if (!s.used() || s.bars * 2 > 16) {
+					guide.say(s.used() ? "T%d: 16 bars is the most" : "T%d: empty", selected + 1);
+					break;
+				}
+				keep("T%d twice as long", selected + 1);
+				for (int n = 0; n < s.count; n++)
+					s.ev[n].tick = static_cast<uint16_t>(s.ev[n].tick * 2);
+				for (int n = 0; n < s.knobs.count; n++)
+					s.knobs.ev[n].tick = static_cast<uint16_t>(s.knobs.ev[n].tick * 2);
+				s.bars *= 2;
+				slotMoved();
+				guide.say("T%d: %d bars", selected + 1, s.bars);
+				break;
+			}
 			default: break;
 		}
 	}
@@ -5484,6 +5594,9 @@ struct Surface {
 			if (w % 6 == 0)
 				publishDraw();
 		}
+#ifdef PUSHRACK_APP
+		publishPage();
+#endif
 		editor.showLocksEnd(-1, 0);
 	}
 	/// A setting of the editor that is no param, as the display writes it.
@@ -5888,7 +6001,20 @@ struct Surface {
 			}
 		}
 		kplay.to(s.knobs, static_cast<int>(at), [this](const KnobLane& l, int d) { knobSend(l, d); });
+		// (lot 23) What goes at the next tick (a stretched slot: its landing alone, its ticks are not the clock's).
+		leaving = 0;
+		leavingAll = playStretch ? ticksLeft() <= 1.5f : at + 1 >= slotTicks(s);
+		if (leavingAll)
+			leaving = ~uint64_t(0);
+		else if (!playStretch)
+			for (int i = playIndex; i < s.count && s.ev[i].tick <= at + 1; i++)
+				if (s.ev[i].lane < kEffects) {
+					const uint64_t bit = uint64_t(1) << s.ev[i].lane;
+					leaving = s.ev[i].value ? leaving & ~bit : leaving | bit;
+				}
 	}
+	/// (lot 23) An effect a slot, a transition or a curve let go: as Env (10 ms, fast first).
+	float letGo(float v) const { return std::max(0.f, v - coefLetGo * (0.25f + 3.f * v)); }
 
 	// --- audio --------------------------------------------------------------------------------
 	struct In {
@@ -6139,6 +6265,8 @@ struct Surface {
 		// MinGW's x87 libm at every sample before); the same numbers, to the bit.
 		if (coefSr != sr) {
 			coefSr = sr;
+			coefDose = 1.f - std::exp(-1.f / (0.008f * sr));
+			coefLetGo = 1.f / (0.01f * sr);
 			coefFill = 1.f - std::exp(-1.f / (0.004f * sr));
 			coefGlide = 1.f - std::exp(-1.f / (0.004f * sr));
 			coefFast = 1.f - std::exp(-1.f / (0.001f * sr));
@@ -6159,17 +6287,25 @@ struct Surface {
 		int repeatOwner = -1;
 		uint32_t best = 0;
 		bool arrLeft = false;
+		const float leaveLeft = (clk.spt - tickPhase) / sr - kLeaveEarly;  // (lot 23) 1 ms of the dry before the tick
+		const bool leave = leaving && leaveLeft < kLeaveSeconds;
+		const float leaveAt = leave ? leaveShape(leaveLeft / kLeaveSeconds) : 1.f;
 		for (int e = 0; e < kEffects; e++) {
 			Pad& p = pad[e];
+			const bool fresh = p.env.value <= 0.f;
 			float env = p.env.step();
-			user[e] = env > 0.f ? env * depthOf(e) * xfGain[e] : 0.f;
-			float tr = transS[e] + (trans[e] - transS[e]) * (e == E_SILENCE ? fast : glide);
+			if (env > 0.f && (fresh || p.env.gate)) {
+				const float to = depthOf(e);
+				doseNow[e] = fresh ? to : doseNow[e] + (to - doseNow[e]) * coefDose;
+			}
+			user[e] = env > 0.f ? env * doseNow[e] * xfGain[e] : 0.f;
+			float tr = trans[e] <= 0.f && e != E_SILENCE ? letGo(transS[e]) : transS[e] + (trans[e] - transS[e]) * (e == E_SILENCE ? fast : glide);
 			transS[e] = tr < 1e-4f && trans[e] <= 0.f ? 0.f : tr;
-			float rp = replayS[e] + (replay[e] - replayS[e]) * glide;
+			float rp = leave && (leaving >> e & 1) && !isRiser(e) && !isOneShot(e) ? std::min(replayS[e], replay[e] * leaveAt) : replay[e] <= 0.f ? letGo(replayS[e]) : replayS[e] + (replay[e] - replayS[e]) * glide;
 			replayS[e] = rp < 1e-4f && replay[e] <= 0.f ? 0.f : rp;
 			float a = std::max(user[e], std::max(transS[e], replayS[e]));
 			if (arrAny) {  // (lot 9, orage2) held by a curve
-				float ar = arrS[e] + (arr[e] - arrS[e]) * (e == E_SILENCE ? fast : glide);
+				float ar = arr[e] <= 0.f && e != E_SILENCE ? letGo(arrS[e]) : arrS[e] + (arr[e] - arrS[e]) * (e == E_SILENCE ? fast : glide);
 				arrS[e] = ar < 1e-4f && arr[e] <= 0.f ? 0.f : ar;
 				a = std::max(a, arrS[e]);
 				arrLeft |= arrS[e] > 0.f || arr[e] > 0.f;
@@ -6201,10 +6337,13 @@ struct Surface {
 			chain.famOn[f] = familyHeard(f);
 		// The intensity macro: the strip with nothing held, the rack's energy
 		// (unless RACK NRG says the depth only) and the ENERGY input.
+		const bool leaveMacro = leave && leavingAll && replayEnergy >= 0.f;
 		float energy = replayEnergy >= 0.f ? replayEnergy : g(G_ENERGY);
+		if (leaveMacro)
+			energy = lerpf(std::min(energy, g(G_ENERGY)), energy, leaveAt);
 		float rack = rackMacro();
 		float target = clampf(energy + rack + cvEnergy, 0.f, 1.f);
-		macroS += (target - macroS) * coefMacro;
+		macroS = leaveMacro && target < macroS ? target : macroS + (target - macroS) * coefMacro;
 		if (target <= 0.f && macroS < 1e-5f)
 			macroS = 0.f;
 		chain.macro = macroS;
@@ -6278,7 +6417,7 @@ struct Surface {
 			duckEnv = x > duckEnv ? x : duckEnv + (x - duckEnv) * rel;
 			if (duckEnv < 1e-6f || !std::isfinite(duckEnv))
 				duckEnv = 0.f;
-			float gain = 1.f - duck * duckEnv * (1.f - bypassMix);
+			float gain = 1.f - (1.f - duckLaw.of(duck, duckEnv, sr)) * (1.f - bypassMix);  // (lot22) core/DuckLaw.hpp
 			l *= gain;
 			r *= gain;
 		}
@@ -6377,7 +6516,7 @@ struct Surface {
 		cvFrame.morph = xfOn ? xfPos : (morphing ? clampf(static_cast<float>((clk.pos - morphStart) / morphLen), 0.f, 1.f) : 0.f);
 		cvFrame.natural[CVN_DEPTH] = clampf(chain.amount[e], 0.f, 1.f);
 		float pump = chainRan ? chain.pumpShown : 0.f;
-		float duck = clampf(g(G_DUCK) * duckEnv, 0.f, 1.f);
+		float duck = g(G_DUCK) > 0.f ? clampf(duckLaw.taken(), 0.f, 1.f) : 0.f;
 		cvFrame.natural[CVN_DUCK] = 1.f - (1.f - pump) * (1.f - duck);
 		const float* played = chain.knob ? chain.knob : live;
 		for (int o = 0; o < core::kCvOuts; o++)

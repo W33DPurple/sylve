@@ -35,7 +35,8 @@ struct Frame {
 };
 struct Word {
 	Frame f[kFrames];
-	uint8_t count = 0, hold = 0;  // `hold`: the frame a note stays on
+	uint8_t count = 0, hold = 0;  // `hold`: the frame a note stays on (the loudest)
+	uint8_t vowel = 0;           // (lot 21) the same for a syllable sung whole: the middle of its stressed vowel
 };
 /// A code to its coefficient, in `bits` bits, even on the arc sine.
 inline float decode(int code, int bits) {
@@ -49,77 +50,89 @@ inline int encode(float k, int bits) {
 }
 inline float energyOf(int e) { return e <= 0 ? 0.f : 0.03f * pow2(0.36f * static_cast<float>(e)); }  // 2.2 dB a step
 
-struct Book {
-	Word w[voix::kWordCount];
-	Book() {
-		constexpr int kN = 200, kWin = 300;
-		std::vector<float> x;
-		std::vector<uint8_t> v;
-		float win[kWin];
-		for (int i = 0; i < kWin; i++)
-			win[i] = 0.54f - 0.46f * std::cos(6.2831853f * static_cast<float>(i) / (kWin - 1));
-		for (int n = 0; n < voix::kWordCount; n++) {
-			voix::Talker t;
-			t.setSampleRate(8000.f);
-			t.pitchHz = 100.f;
-			t.buzz = 0.9f;
-			t.say(n);
-			x.assign(kWin / 2, 0.f);
-			v.assign(kWin / 2, 0);
-			while (t.busy() && x.size() < static_cast<size_t>(kFrames * kN)) {
-				x.push_back(t.next());
-				v.push_back(t.av > 0.25f * (t.ah + t.af) + 0.05f ? 1 : 0);
-			}
-			x.resize(x.size() + kWin, 0.f);
-			v.resize(x.size(), 0);
-			const int frames = std::min(kFrames - 1, static_cast<int>(x.size() - kWin) / kN + 1);
-			double g[kFrames] = {}, top = 1e-9;
-			Word& o = w[n];
-			for (int f = 0; f < frames; f++) {
-				double r[kPoles + 1] = {}, a[kPoles + 1] = {1.}, k[kPoles] = {}, e;
-				const float* p = &x[static_cast<size_t>(f * kN)];
-				for (int l = 0; l <= kPoles; l++) {
-					for (int i = l; i < kWin; i++)
-						r[l] += static_cast<double>(p[i] * win[i]) * p[i - l] * win[i - l];
-					const double u = 6.2831853 * 45. / 8000. * l;  // the lines spread 45 Hz: no peak on a harmonic of the talker
-					r[l] *= std::exp(-0.5 * u * u);
-				}
-				e = r[0] = r[0] * 1.0002 + 1e-9;
-				for (int m = 1; m <= kPoles; m++) {
-					double c = r[m];
-					for (int j = 1; j < m; j++)
-						c += a[j] * r[m - j];
-					k[m - 1] = -c / e;
-					double b[kPoles + 1];
-					std::copy(a, a + kPoles + 1, b);
-					for (int j = 1; j < m; j++)
-						a[j] = b[j] + k[m - 1] * b[m - j];
-					a[m] = k[m - 1];
-					e *= 1. - k[m - 1] * k[m - 1];
-				}
-				int said = 0;
-				for (int i = 50; i < 250; i++)
-					said += v[static_cast<size_t>(f * kN + i)];
-				o.f[f].voiced = said > 100;
-				for (int m = 0; m < kPoles; m++)
-					o.f[f].k[m] = static_cast<uint8_t>(encode(static_cast<float>(k[m]), kBits[m]));
-				g[f] = r[0] > 1e-4 ? std::sqrt(e) : 0.;
-				if (o.f[f].voiced)
-					top = std::max(top, g[f]);
-			}
-			o.count = static_cast<uint8_t>(frames);
-			int best = 0;
-			for (int f = 0; f < frames; f++) {
-				const float u = static_cast<float>(g[f] / top);
-				int c = u < 0.02f ? 0 : 1;
-				while (c && c < 14 && energyOf(c) < u)
-					c++;
-				o.f[f].e = static_cast<uint8_t>(c);
-				if (o.f[f].voiced && c >= 9 && c + (f > best ? 2 : 0) >= o.f[best].e)
-					best = f;
-			}
-			o.hold = static_cast<uint8_t>(best);
+/// (lot 21) `u` said by the formant voice, analysed and coded: allocates (never the audio thread).
+inline void analyse(const voix::Unit& u, Word& o) {
+	constexpr int kN = 200, kWin = 300;
+	std::vector<float> x;
+	std::vector<uint8_t> v;
+	float win[kWin];
+	for (int i = 0; i < kWin; i++)
+		win[i] = 0.54f - 0.46f * std::cos(6.2831853f * static_cast<float>(i) / (kWin - 1));
+	voix::Talker t;
+	t.setSampleRate(8000.f);
+	t.pitchHz = 100.f;
+	t.buzz = 0.9f;
+	t.say(u);
+	x.assign(kWin / 2, 0.f);
+	v.assign(kWin / 2, 0);
+	size_t sungFrom = 0, sungTo = 0;  // the vowel a note stays on
+	while (t.busy() && x.size() < static_cast<size_t>(kFrames * kN)) {
+		x.push_back(t.next());
+		v.push_back(t.av > 0.25f * (t.ah + t.af) + 0.05f ? 1 : 0);
+		if (t.segAt == t.sungAt) {
+			sungFrom = sungFrom ? sungFrom : x.size();
+			sungTo = x.size();
 		}
+	}
+	x.resize(x.size() + kWin, 0.f);
+	v.resize(x.size(), 0);
+	const int frames = std::min(kFrames - 1, static_cast<int>(x.size() - kWin) / kN + 1);
+	double g[kFrames] = {}, top = 1e-9;
+	for (int f = 0; f < frames; f++) {
+		double r[kPoles + 1] = {}, a[kPoles + 1] = {1.}, k[kPoles] = {}, e;
+		const float* p = &x[static_cast<size_t>(f * kN)];
+		for (int l = 0; l <= kPoles; l++) {
+			for (int i = l; i < kWin; i++)
+				r[l] += static_cast<double>(p[i] * win[i]) * p[i - l] * win[i - l];
+			const double w = 6.2831853 * 45. / 8000. * l;  // the lines spread 45 Hz: no peak on a harmonic of the talker
+			r[l] *= std::exp(-0.5 * w * w);
+		}
+		e = r[0] = r[0] * 1.0002 + 1e-9;
+		for (int m = 1; m <= kPoles; m++) {
+			double c = r[m];
+			for (int j = 1; j < m; j++)
+				c += a[j] * r[m - j];
+			k[m - 1] = -c / e;
+			double b[kPoles + 1];
+			std::copy(a, a + kPoles + 1, b);
+			for (int j = 1; j < m; j++)
+				a[j] = b[j] + k[m - 1] * b[m - j];
+			a[m] = k[m - 1];
+			e *= 1. - k[m - 1] * k[m - 1];
+		}
+		int said = 0;
+		for (int i = 50; i < 250; i++)
+			said += v[static_cast<size_t>(f * kN + i)];
+		o.f[f].voiced = said > 100;
+		for (int m = 0; m < kPoles; m++)
+			o.f[f].k[m] = static_cast<uint8_t>(encode(static_cast<float>(k[m]), kBits[m]));
+		g[f] = r[0] > 1e-4 ? std::sqrt(e) : 0.;
+		if (o.f[f].voiced)
+			top = std::max(top, g[f]);
+	}
+	o.count = static_cast<uint8_t>(frames);
+	int best = 0;
+	for (int f = 0; f < frames; f++) {
+		const float u1 = static_cast<float>(g[f] / top);
+		int c = u1 < 0.02f ? 0 : 1;
+		while (c && c < 14 && energyOf(c) < u1)
+			c++;
+		o.f[f].e = static_cast<uint8_t>(c);
+		if (o.f[f].voiced && c >= 9 && c + (f > best ? 2 : 0) >= o.f[best].e)
+			best = f;
+	}
+	o.hold = static_cast<uint8_t>(best);
+	const int mid = static_cast<int>((sungFrom + sungTo) / 2) / kN;
+	o.vowel = static_cast<uint8_t>(sungFrom && mid < frames && o.f[mid].voiced ? mid : best);
+}
+struct Book {
+	Word w[voix::kUnitMax];
+	int count = 0;
+	Book() {
+		const voix::Dictionary& d = voix::Dictionary::get();
+		count = d.unitCount;
+		for (int n = 0; n < count; n++)
+			analyse(d.unit[n], w[n]);
 	}
 	static const Book& get() {
 		static const Book b;
@@ -147,11 +160,14 @@ struct Speaker {
 	// what the caller sets; the names of voix::Talker, so that SOURCE plays either
 	float pitchHz = 110.f, rate = 1.f, shift = 1.f, buzz = 0.5f, whisper = 0.f;
 	bool frozen = false, sing = false;
+	bool whole = false;  // (lot 21) sung from its first consonant, its end said when `sing` goes (SOURCE)
 	float bend = 0.f;
 	int rough = 0;  // bits taken from each coefficient, 0..3
 	float sr = 48000.f;
 	const Book* book = nullptr;
 	const Chirp* chirp = nullptr;
+	const Word* cur = nullptr;  // (lot 21) the word said: one of the book, or `own`
+	Word own;
 	int word = 0, at = 0, step = 0, said = 0;
 	bool talking = false;
 	float part = 0.f, clock = 0.f, since = 1e6f, y1 = 0.f, y2 = 0.f, lp = 0.f, kLp = 0.5f, kGain = 0.05f;
@@ -176,12 +192,28 @@ struct Speaker {
 		rng.s = 0x7153u;
 	}
 	bool busy() const { return talking; }
-	float inflection() const { return book && talking ? 2.f - 5.f * static_cast<float>(at) / static_cast<float>(std::max<int>(1, book->w[word].count)) : -3.f; }
+	float inflection() const { return cur && talking ? 2.f - 5.f * static_cast<float>(at) / static_cast<float>(std::max<int>(1, cur->count)) : -3.f; }
 	void say(int n) {
 		if (!book)
 			return;
-		word = n < 0 ? 0 : (n >= voix::kWordCount ? voix::kWordCount - 1 : n);
-		at = sing ? std::max(0, book->w[n < 0 ? 0 : (n >= voix::kWordCount ? voix::kWordCount - 1 : n)].hold - 2) : 0;  // sung, the vowel is there within 50 ms
+		word = n < 0 ? 0 : (n >= book->count ? 0 : n);
+		cur = &book->w[word];
+		begin();
+	}
+	/// (lot 21) A word that is not in the book (copied: its owner may change it).
+	void say(const Word& w) {
+		own = w;
+		cur = &own;
+		word = voix::kUnitMax;
+		begin();
+	}
+	void again() {
+		if (cur)
+			begin();
+	}
+	int holdAt() const { return whole ? cur->vowel : cur->hold; }
+	void begin() {
+		at = sing && !whole ? std::max(0, cur->hold - 2) : 0;  // sung, the vowel is there within 50 ms
 		step = 0;
 		part = 0.f;
 		talking = true;
@@ -191,7 +223,7 @@ struct Speaker {
 	}
 	/// The frame `at` read, bent or not.
 	void target() {
-		const Word& w = book->w[word];
+		const Word& w = *cur;
 		Frame f = w.f[at];
 		if (bend > 0.001f && rng.uni() < 0.75f * bend) {
 			const float what = rng.uni();
@@ -216,21 +248,28 @@ struct Speaker {
 			kTo[m] = f.voiced || m < 4 ? decode(c, bits) : 0.f;
 		}
 		gTo = energyOf(f.e);
+		// (lot 21) As the chip: from a silence, and from a voice to a breath or back, the frame is there at once.
+		// Drawn out over 25 ms, a T was a vowel that fades.
+		if (f.voiced != (vo > 0.5f) || gain < 0.02f) {
+			std::copy(kTo, kTo + kPoles, k);
+			vo = f.voiced;
+		}
 		vTo = f.voiced;
 	}
 	/// One sample of the chip.
 	float chip(float fi) {
-		if (talking && !(frozen && at >= book->w[word].hold)) {  // frozen: it goes to the vowel, then holds
+		if (talking && !(frozen && at >= holdAt())) {  // frozen: it goes to the vowel, then holds
 			part += rate * 40.f / fi * 8.f;  // eight steps a frame, forty frames a second
 			while (part >= 1.f) {
 				part -= 1.f;
 				if (++step >= 8) {
 					step = 0;
-					const Word& w = book->w[word];
-					if (sing && at == w.hold && bend < 0.001f)
+					const Word& w = *cur;
+					const int stay = holdAt();
+					if (sing && at == stay && bend < 0.001f)
 						continue;
-					if (sing && at >= w.hold)
-						at = std::max(0, w.hold - (bend > 0.001f ? 3 : 0));
+					if (sing && at >= stay)
+						at = std::max(0, stay - (bend > 0.001f ? 3 : 0));
 					else if (++at >= w.count) {
 						talking = false;
 						at = w.count - 1;
@@ -261,7 +300,7 @@ struct Speaker {
 		since += 1.f;
 		if (since >= period)
 			since = since < 2.f * period ? since - period : 0.f;
-		const float len = 0.6f + 0.8f * buzz, t = since / len;
+		const float len = 0.4f + 0.53f * buzz, t = since / len;
 		float pulse = 0.f;
 		if (t < 48.f) {
 			const int i = static_cast<int>(t);
@@ -269,7 +308,7 @@ struct Speaker {
 		}
 		const float v = clampf(vo * (1.f - whisper), 0.f, 1.f);
 		const float noise = rng.next() & 0x10000u ? 1.f : -1.f;
-		float u = gain * (v * pulse * 0.62f * std::sqrt(period) + (1.f - v) * noise * 0.75f);
+		float u = gain * (v * pulse * 0.74f * std::sqrt(period) + (1.f - v) * noise * 0.6f);
 		for (int m = kPoles - 1; m >= 0; m--) {
 			u -= k[m] * b[m];
 			b[m + 1] = b[m] + k[m] * u;
@@ -293,7 +332,7 @@ struct Speaker {
 		lp += kLp * (mixf(y2, y1, std::min(1.f, 1.6f * clock)) - lp);
 		if (std::fabs(lp) < 1e-9f)
 			lp = 0.f;
-		return 1.5f * lp;
+		return 2.05f * lp;
 	}
 };
 

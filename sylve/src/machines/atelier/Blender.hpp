@@ -257,10 +257,11 @@ struct Blender {
 			if (at_ != SIZE_MAX) offL_ += lastL_, offR_ += lastR_;  // the one before goes out in 3 ms: no click
 			which_ = ask_ > 2 ? 2 : ask_, at_ = 0, ask_ = -1;
 		}
+		const float endL = lastL_, endR = lastR_;
 		lastL_ = lastR_ = 0.f;
 		if (at_ != SIZE_MAX) {
 			if (at_ < live_->l[which_].size() && at_ < live_->r[which_].size()) lastL_ = live_->l[which_][at_], lastR_ = live_->r[which_][at_], at_++;
-			else at_ = SIZE_MAX;
+			else at_ = SIZE_MAX, offL_ += endL, offR_ += endR;  // (1.6) a file cut short: no click at its end either
 		}
 		offL_ = std::fabs(offL_) < 1e-4f ? 0.f : offL_ * 0.98f, offR_ = std::fabs(offR_) < 1e-4f ? 0.f : offR_ * 0.98f;
 		l += lastL_ + offL_, r += lastR_ + offR_;

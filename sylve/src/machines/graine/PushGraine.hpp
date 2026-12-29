@@ -4,12 +4,12 @@
 // tests/test_lot1212_graine_*.cpp drive it with the host compiler;
 // instruments/Graine.cpp is the Rack module (the jacks, the files, the patch).
 //
-// Eight SLOTS, a file each (WAV, any length: Bank.hpp reads it off the audio
+// Eight SLOTS, a file each (WAV, AIFF, MP3, FLAC, OGG, M4A: Bank.hpp and ReadAny.hpp read it off the audio
 // thread, finds its tempo, its attacks, its key). A slot plays in a MODE:
 //   ONE       the file (START..END) as a sound; its 16 cue points on the pads
-//   BOUCLE    a loop on Core's tempo (TEMPO: VARI = its speed, STRETCH = its
+//   LOOP      a loop on Core's tempo (TEMPO: REPITCH = its speed, BEATS = its
 //             hits on the tempo, its pitch kept); its 16 cue points jump in it
-//   TRANCHES  its slices on the pads (CUT: ATTACKS, EQUAL, BEAT, HAND)
+//   SLICES    its slices on the pads (CUT: ATTACKS, EQUAL, BEAT, HAND)
 //   NOTES     played in Core's key on the pads, eight voices, GLIDE
 //
 // NOTE (the pads, row 8 at the top)
@@ -21,8 +21,8 @@
 //                  NOTES: rows 1-4 = the keyboard in Core's key (row 2 = the root)
 //   Shift + slot = lock it (GEN passes it by); Delete + slot = the file goes;
 //   Duplicate + slot + slot = its settings copied (not its file).
-//   PAD (SOURCE 1/3): ONESHOT, GATE (held), BOUCLE (loops while held),
-//   BASCULE (a tap starts it looping, a tap stops it). CHOKE: a group of slots
+//   PAD (SOURCE 1/3): ONESHOT, GATE (held), LOOP (loops while held),
+//   TOGGLE (a tap starts it looping, a tap stops it). CHOKE: a group of slots
 //   that silence each other.
 // CLIP = the launcher: a column a slot, a row a pattern of the page (Left /
 //   Right: A, B, C, D): tap = the slot takes the settings it has in that
@@ -37,7 +37,7 @@
 //   FILTRE 1/2 (CUTOFF RESO F.ENV: closes it after the hit, F.DECAY LOWCUT DRIVE
 //   CRUSH VEL>FLT), FILTRE 2/2 (TYPE: GRAINE's own or FORET's fourteen kinds,
 //   DRV TYPE: SOFT or the hard types, DOWNSMP, EQ LOW, EQ HIGH), AMPLI (ATTACK HOLD on the tempo DECAY LEVEL PAN VEL SEND A
-//   SEND B), FX 1/4 ENVOIS, (graine2) 2/4 INSERT and 3/4 INSERT 2 of the slot
+//   SEND B), (lot 7) 2/3 the other envelopes, (lot 20) 3/3 SUSTAIN RELEASE VARY, FX 1/4 ENVOIS, (graine2) 2/4 INSERT and 3/4 INSERT 2 of the slot
 //   chosen (an effect of the house, A then B: Shift + encoder 3 shows B; Add
 //   Effect opens it), 4/4 SEND/DUCK, MOD (ENERGY, CV IN, CV OUT), PAS,
 //   MACHINE, + TRANCHE (the cut by hand).
@@ -53,6 +53,7 @@
 #include "../../core/Editor.hpp"  // (graine2) the editor of the panel
 #include "../../core/RackXfade.hpp"  // (graine2) the rack crossfader
 #include "../../core/GenBar.hpp"
+#include "../../core/Bars.hpp"
 #include "../../core/Guide.hpp"
 #include "../../core/Live.hpp"
 #include "../../core/LiveCore.hpp"  // (graine3) PendingMix: Track's mutes on the bar
@@ -98,13 +99,13 @@ constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", 
 // layers, role), 5/5 LOOP, MOD 2/5 LFO, 3/5 ENV, MACHINE 2/2 (the GEN of files, RESAMPLE's slot).
 // (corr surface, B6 / B8 / B9) PAS 1/3 the sequence and the scenes, PAS 2/3 GEN (Style 1, Density 2,
 // Target 7, Mutate 8, as every machine), MACHINE one page: Master on 1, RESAMPLE (was MACHINE 1/2, 2/2).
-constexpr core::TabSet kTabs = {{9, 2, 2, 4, 5, 3, 1, 1}, "SLICE", kTabTitles};  // (corr surface) "+SLICE": 7 with the "+" (was "+TRANCH" cut)
+constexpr core::TabSet kTabs = {{9, 2, 3, 4, 5, 3, 1, 1}, "SLICE", kTabTitles};  // (corr surface) "+SLICE": 7 with the "+" (was "+TRANCH" cut)
 enum DevPage {
-	DP_NONE, DP_SRC1, DP_SRC2, DP_SRC3, DP_SRC4, DP_SRC5, DP_SRC6, DP_SRC7, DP_SRC8, DP_SRC9, DP_FILTRE, DP_FILTRE2, DP_AMPLI, DP_AMPENV, DP_SENDS, DP_INSERT, DP_INSERT2, DP_DUCK,
+	DP_NONE, DP_SRC1, DP_SRC2, DP_SRC3, DP_SRC4, DP_SRC5, DP_SRC6, DP_SRC7, DP_SRC8, DP_SRC9, DP_FILTRE, DP_FILTRE2, DP_AMPLI, DP_AMPENV, DP_AMPHAND, DP_SENDS, DP_INSERT, DP_INSERT2, DP_DUCK,
 	DP_MOD, DP_LFO, DP_MENV, DP_CVIN, DP_CVOUT, DP_PAS, DP_GEN, DP_CHAIN, DP_MACHINE, DP_PLUS,
 	DP_COUNT
 };
-static_assert(DP_COUNT == 28, "twenty-seven pages");
+static_assert(DP_COUNT == 29, "twenty-eight pages");
 constexpr int kFxSendDuck = 3;  // FX 4/4: SEND/DUCK, the last of FX (the charter, Ultime 4); (graine2) after INSERT, INSERT 2
 /// A code of the pages: a param id, a knob of the slot chosen (kKnob + k), or one of the X_.
 constexpr int kKnob = 1000;
@@ -144,10 +145,11 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{kKnob + K_DMOVE, kKnob + K_DTIME, kKnob + K_DSPAN, kKnob + K_DWEIGHT, kKnob + K_DFADER, kKnob + K_DHAND, -1, -1},  // (hiphop) 8/9 DISC
 	{kKnob + K_EFORM, kKnob + K_ETIME, kKnob + K_ESIZE, kKnob + K_EFLAT, kKnob + K_ETRACK, -1, -1, -1},  // (puces) 9/9 ELASTIC
 	{kKnob + K_CUTOFF, kKnob + K_RESO, kKnob + K_FENV, kKnob + K_FDECAY, kKnob + K_LOWCUT, kKnob + K_DRIVE, kKnob + K_CRUSH, kKnob + K_VELFLT},
-	{kKnob + K_FTYPE, kKnob + K_DTYPE, kKnob + K_DOWNSMP, kKnob + K_EQLOW, kKnob + K_EQHIGH, -1, -1, -1},  // (graine2) FILTRE 2/2
+	{kKnob + K_FTYPE, kKnob + K_DTYPE, kKnob + K_DOWNSMP, kKnob + K_EQLOW, kKnob + K_EQHIGH, kKnob + K_DPLACE, kKnob + K_FOLD, kKnob + K_FLDTYPE},  // (graine2) FILTRE 2/2; (29/12) 6 to 8
 	{kKnob + K_ATTACK, kKnob + K_HOLD, kKnob + K_DECAY, kKnob + K_LEVEL, kKnob + K_PAN, kKnob + K_VEL, kKnob + K_SENDA, kKnob + K_SENDB},
 	// (lot 7) AMPLI 2/2: the other envelopes, the same settings as on FILTRE 1/2 and MOD 3/5
 	{kKnob + K_FDECAY, kKnob + K_FENV, kKnob + K_PEDEC, kKnob + K_PEAMT, kKnob + K_MEATT, kKnob + K_MEDEC, kKnob + K_MEAMT, kKnob + K_MEDEST},
+	{kKnob + K_SUST, kKnob + K_REL, kKnob + K_VARY, kKnob + K_FATT, kKnob + K_FSUS, kKnob + K_FREL, -1, -1},  // (29/12) 4 to 6; (lot 20) AMP 3/3: a note held, and what no two hits have alike
 	{P_LEVEL, P_SENDA, P_SENDB, P_SENDC, P_SENDD, -1, -1, -1},
 	{-1, -1, -1, -1, -1, -1, -1, -1},  // (graine2) FX 2/4 INSERT of the slot chosen (core/Insert.hpp)
 	{-1, -1, -1, -1, -1, -1, -1, -1},  // FX 3/4 INSERT 2
@@ -211,6 +213,8 @@ inline bool knobModOf(int ref, int& slot, int& k) {
 	k = (ref - kKnobMod) % K_COUNT;
 	return true;
 }
+/// (29/12) The settings of the fold that no page of the Push has: the mouse's, and MOD's.
+constexpr int kMouseKnobs[4] = {K_FSYM, K_FLEVEL, K_FVEL, K_FPLACE};
 inline bool knobModable(int k) { return k == K_REVERSE || (!knobStepped(k) && k != K_THRESH); }
 inline const core::ModTable& modTable() {
 	static const core::ModTable* table = [] {
@@ -243,6 +247,16 @@ inline const core::ModTable& modTable() {
 					m.set(key, pre, knob(k).shortName, knobModRef(sl, k), knob(k).min, knob(k).max, knobStepped(k));
 					t.add(m, kTabs.tabOf(page), page);
 				}
+		for (int sl = 0; sl < kSlots; sl++)  // (29/12)
+			for (int k : kMouseKnobs) {
+				if (!knobModable(k))
+					continue;
+				char key[24], pre[4];
+				std::snprintf(pre, sizeof(pre), "%d", sl + 1);
+				std::snprintf(key, sizeof(key), "%d_%s", sl + 1, kKnobKeys[k]);
+				m.set(key, pre, knob(k).shortName, knobModRef(sl, k), knob(k).min, knob(k).max, false);
+				t.add(m, core::TAB_FILTRE, DP_FILTRE2);
+			}
 		return &t;
 	}();
 	return *table;
@@ -266,7 +280,7 @@ constexpr int kEditResMute = kEditResLen + 1;  // (lot1512 resample, nuit)
 constexpr int kEditEnd = kEditResMute + 1;
 static_assert(kEditEnd <= core::kEditValuesMax, "the editor's refs fit");
 /// The buttons of the panel's editor: what the Push does by a button (arg = the slot shown).
-enum EditorAction { EA_PLAY = 1, EA_STOP, EA_GEN, EA_MUTATE, EA_ANCHOR, EA_RESAMPLE, EA_USER_SAVE, EA_TAKE, EA_DROP, EA_COUNT };
+enum EditorAction { EA_PLAY = 1, EA_STOP, EA_GEN, EA_MUTATE, EA_ANCHOR, EA_RESAMPLE, EA_USER_SAVE, EA_TAKE, EA_DROP, EA_SLOTMUTE, EA_SLOTSOLO, EA_COUNT };
 inline void editorBuild(core::EditorTable& t) {
 	t.build(kTabs, kSlots, [](int page, int enc, int el, core::EditCell& c) {
 		if (page <= 0 || page >= DP_COUNT || enc < 0 || enc >= push::kEncoders)
@@ -352,6 +366,24 @@ inline void editorBuild(core::EditorTable& t) {
 	t.setPage(DP_CVIN, core::EP_CVIN, "MOD:CV IN");
 	t.setPage(DP_CVOUT, core::EP_CVOUT, "MOD:CV OUT");
 	t.setPage(DP_CHAIN, core::EP_CELLS, "SEQ:CHAIN");
+	for (int el = 0; el < kSlots; el++)  // (29/12)
+		for (int n = 0; n < 4 && t.count < core::kEditCellsMax; n++) {
+			const int k = kMouseKnobs[n];
+			const KnobDef& d = knob(k);
+			char key[24], pre[4];
+			std::snprintf(pre, sizeof(pre), "%d", el + 1);
+			std::snprintf(key, sizeof(key), "%d_%s", el + 1, kKnobKeys[k]);
+			core::EditCell c;
+			c.t.set(key, pre, d.shortName, kEditKnob + el * K_COUNT + k, d.min, d.max, knobStepped(k));
+			c.t.page = c.page = DP_FILTRE2;
+			c.t.tab = static_cast<int8_t>(core::TAB_FILTRE);
+			c.enc = static_cast<int8_t>(n);
+			c.element = static_cast<int8_t>(el);
+			c.def = d.def;
+			if (c.t.stepped)
+				c.kind = core::EK_SWITCH;
+			t.c[t.count++] = c;
+		}
 	t.linkMods(modTable());
 }
 
@@ -750,10 +782,14 @@ struct Surface {
 	// loader's way) loads again a file a draw brought or took away (filesBack).
 	std::atomic<uint32_t> fileId[kSlots] = {};
 	std::atomic<uint32_t> fileBack[kSlots] = {};
+	std::atomic<uint32_t> dropId[kSlots] = {};  // (lot 20) the id of the last file dropped by the mouse
 	std::atomic<uint32_t> fileBackMask{0};
 	std::atomic<int> fileGenOut{0};  // slots asked a file not served yet (the anchor waits for them)
 	uint32_t anchorFile[kSlots] = {};
 	bool anchorFilesWait = false;    // the last GEN's files not in yet: the anchor takes them when they are
+	// (29/12) The empty slots GEN asked a file for: once it is in, that slot gets its settings and its notes (genLate).
+	uint8_t genLateMask = 0;
+	int genLateWhat = 0;  // GenTarget of that GEN
 	// (lot2012 retour) The slot's file was loaded by hand (Browse, a take, a patch) since the
 	// last draw or the last file brought back: Undo and the anchor leave it (module, UI thread).
 	std::atomic<bool> fileHand[kSlots] = {};
@@ -770,6 +806,7 @@ struct Surface {
 	}
 	/// The drawing of files that waits for the module, dropped. True = some did.
 	bool cancelFileGen() {
+		genLateMask = 0;
 		const uint32_t m = fileGenMask.exchange(0, std::memory_order_acq_rel);
 		int n = 0;
 		for (int s = 0; s < kSlots; s++)
@@ -808,6 +845,8 @@ struct Surface {
 				continue;
 			if (now && fileHand[s].load(std::memory_order_acquire))
 				continue;  // (lot2012 retour) a file he loaded by hand since: his, it stays
+			if (!hand && now && now == dropId[s].load(std::memory_order_acquire))
+				continue;  // (lot 20) dropped by the mouse: Undo takes it back, the anchor leaves it
 			if (to == 0) {
 				unloadSlot(s);
 				n++;
@@ -850,6 +889,7 @@ struct Surface {
 		float genTrim = 1.f;  // (corr2 rythme, R14)
 		uint32_t genDrawn = 0;  // (corrjeu, S14)
 		uint32_t fileId[kSlots] = {};  // (lot2012 retourB) the slots' files (filesBack)
+		uint8_t mutes = 0, solos = 0;  // (29/12) Sylve: a mute, a solo is an entry of its own
 	};
 	core::UndoStack<State> undo;
 	State scratch;
@@ -924,9 +964,28 @@ struct Surface {
 		int8_t key[kSlots] = {};      // -1 none, 0..11, +12 = minor
 		uint8_t lit[kSlots] = {};     // 0 silent, 1 rings, 2 loud
 		int8_t head[kSlots] = {};     // the playhead 0..63, -1 none
+		uint8_t mix[kSlots] = {};     // (souris) 1 muted, 2 solo, 4 / 8 = waits for the bar (facades/MuteSolo.hpp, which paints it: not in paintSig)
 		bool loading = false, running = false, mod = false;
 		float energy = 0.5f;
 		int genStyle = 0;
+#ifdef PUSHRACK_APP
+		// (app) For its page (GraineWidget::pageState); not in paintSig. What a file gives is copied when a file or a layer
+		// came or went (`swaps`), not at each time.
+		uint32_t fileSwaps = 0xFFFFFFFFu;
+		uint32_t fileNo[kSlots] = {};                 // another number: another file; 0 = none
+		char fullName[kSlots][48] = {};
+		char layName[kSlots][kLayers - 1][48] = {};
+		uint8_t fine[kSlots][SlotBuf::kFine] = {};
+		float seconds[kSlots] = {};
+		bool keySure[kSlots] = {};
+		uint8_t now[kSlots] = {};                     // 1 it loops, 2 it starts on its grid, 4 it stops on it, 8 GEN passes it by
+		uint8_t cuts[kSlots] = {};                    // its parts, and where each starts, 0..65535 of the file
+		uint16_t cutAt[kSlots][kSlicesMax] = {};
+		float headAt[kSlots] = {-1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f};
+		uint8_t rec = 0;                              // RESAMPLE: 1 waits, 2 records
+		int8_t recSlot = -1;
+		int recTenths = 0;                            // what it has, in tenths of a second
+#endif
 		uint32_t paintSig() const {
 			uint32_t h = 2166136261u;
 			auto bytes = [&h](const void* p, size_t n) {
@@ -962,6 +1021,11 @@ struct Surface {
 		engine.tails = true;  // (corr rythme, C14) GRAINE's mutes are musical (A1); the dry cut: Mute held + twice
 		param(0);
 		modTable();
+#ifdef PUSHRACK_APP
+		editor.steps.open(kAppLines, kSlots, kAppWords, AW_COUNT, kAppHeads, 1);
+		editor.steps.element = true;  // a line = the track of a slot
+		editor.steps.lockKey = [](int t, int i) { return kAppKey * (t + 1) + i; };
+#endif
 		grainWindows();  // (graine3) GRAIN's windows, made here
 		for (int i = 0; i < kScenes; i++)  // (graine3) the Undo's pool of patterns
 			sceneAt[i] = -1;
@@ -999,6 +1063,20 @@ struct Surface {
 	}
 
 	// --- the files (the audio thread's side) --------------------------------------------------
+	// (lot 20) Files dropped by the mouse: the window asked for them already and left here what the
+	// slots held before; one entry of Undo for the whole drop.
+	uint32_t dropWas[kSlots] = {};
+	std::atomic<int> dropIn{0};  // how many files (0: no drop waits)
+	void dropKeep() {
+		if (!dropIn.load(std::memory_order_acquire))
+			return;
+		const int n = dropIn.load(std::memory_order_relaxed);
+		if (State* s = undo.keep("DROP: %d file(s)", n)) {
+			capture(*s);
+			std::memcpy(s->fileId, dropWas, sizeof(s->fileId));
+		}
+		dropIn.store(0, std::memory_order_release);
+	}
 	/// The buffers the loader made ready, put in their slots; those replaced
 	/// handed back once no voice reads them. Nothing allocated or freed here.
 	void takeBuffers() {
@@ -1115,7 +1193,7 @@ struct Surface {
 	/// nearest way), 0 when off or the key is not known.
 	float keyShiftOf(int s) const {
 		const SlotBuf* b = file(s);
-		if (!b || b->key < 0 || !kit.slot[s].on(K_KEYFIT))
+		if (!b || b->key < 0 || b->keyConf < kKeySure || !kit.slot[s].on(K_KEYFIT))  // (lot 20) a noise has no key: it was moved up to 6 semitones
 			return 0.f;
 		int d = ((root - b->key) % 12 + 12) % 12;
 		return static_cast<float>(d > 6 ? d - 12 : d);
@@ -1353,8 +1431,16 @@ struct Surface {
 		s.genDrawn = genDrawn;
 		for (int i = 0; i < kSlots; i++)
 			s.fileId[i] = fileId[i].load(std::memory_order_acquire);  // (lot2012 retourB)
+		s.mutes = slotMute;
+		s.solos = slotSolo;
 	}
 	void apply(const State& s) {
+#ifdef PUSHRACK_APP
+		slotMute = s.mutes;
+		slotSolo = s.solos;
+		mutesAsked.clear();
+		engine.audible = audibleMask();
+#endif
 		float e = set.v[P_ENERGY];
 		set = s.set;
 		set.v[P_ENERGY] = e;
@@ -1550,6 +1636,9 @@ struct Surface {
 				guide.say("S%d %s", s + 1, !waits ? "mute taken back" : now ? "plays on the bar" : "MUTED on the bar");
 			return;
 		}
+#ifdef PUSHRACK_APP
+		keep(isSolo ? (now ? "solo off" : "solo") : now ? "unmute" : "mute");
+#endif
 		(isSolo ? mutesAsked.solo[s] : mutesAsked.mute[s]) = -1;
 		uint8_t& m = isSolo ? slotSolo : slotMute;
 		m = static_cast<uint8_t>(m ^ (1u << s));
@@ -1560,6 +1649,10 @@ struct Surface {
 			guide.say("S%d %s", s + 1, (slotMute >> s) & 1u ? "MUTED" : "on");
 	}
 	void landMutes() {
+#ifdef PUSHRACK_APP
+		if (mutesAsked.any())
+			keep("mutes on the bar");
+#endif
 		mutesAsked.land([this](int i, bool isSolo, bool value) {
 			if (i < 0 || i >= kSlots)
 				return;
@@ -1581,6 +1674,9 @@ struct Surface {
 		muteDryAt = muteClock;
 		if (!twice)
 			return false;
+#ifdef PUSHRACK_APP
+		keep("mute");
+#endif
 		mutesAsked.mute[s] = -1;
 		slotMute = static_cast<uint8_t>(slotMute | (1u << s));
 		engine.audible = audibleMask();
@@ -1593,6 +1689,9 @@ struct Surface {
 	/// slot muted already: heard again at once.
 	void dryCutSlot(int s) {
 		s = clampi(s, 0, kSlots - 1);
+#ifdef PUSHRACK_APP
+		keep((slotMute >> s) & 1u ? "unmute" : "mute");
+#endif
 		mutesAsked.mute[s] = -1;
 		if ((slotMute >> s) & 1u) {
 			slotMute = static_cast<uint8_t>(slotMute & ~(1u << s));
@@ -1961,6 +2060,9 @@ struct Surface {
 	}
 	void storeScene(int s) {
 		keep("pattern %s stored", session::sceneTag(s));
+#ifdef PUSHRACK_APP
+		firstLive = false;
+#endif
 		graine::Scene& sc = scene[s];
 		char name[9];
 		if (sc.used && sc.name[0])
@@ -2090,6 +2192,21 @@ struct Surface {
 			queued = -1;
 		guide.say("PATTERN %s cleared", session::sceneTag(s));
 	}
+	/// (lot36) Pattern `s` = the samples and the settings that play, no step, no loop going on.
+	void blankScene(int s) {
+		if (s < 0 || s >= kScenes)
+			return;
+		keep("pattern %s: new", session::sceneTag(s));
+		graine::Scene& sc = scene[s];
+		keepInto(sc);
+		for (graine::Track& t : sc.seq.track)
+			for (graine::Step& x : t.step)
+				x = graine::Step();
+		sc.plays = 0;
+		sc.used = true;
+		std::snprintf(sc.name, sizeof(sc.name), "GRAIN%s", session::sceneTag(s));
+		sceneChain.unlink(s);
+	}
 	void copySceneFrom(int from, int to) {
 		if (from < 0 || from >= kScenes || to < 0 || to >= kScenes || from == to)
 			return;
@@ -2204,6 +2321,10 @@ struct Surface {
 			info[t].seconds = b ? static_cast<float>(b->seconds()) : 0.f;
 			info[t].low = !b ? 0.f : b->low >= 0.f ? b->low : lowShare(*b);  // (corr rythme, C12) read once, with the file
 			info[t].cues = b ? cuesReal(t, k.slot[t]) : kSlicesMax;
+			info[t].band = b ? b->band : nullptr;  // (lot 20)
+			info[t].loud = b ? b->loud : 0.f;
+			info[t].rise = b ? b->rise : 0.f;
+			info[t].tail = b ? b->tail : 1.f;
 		}
 	}
 	int genTarget() const { return targetAsk >= 0 ? targetAsk : clampi(set.step(P_GENTARGET), 0, GT_COUNT - 1); }
@@ -2230,17 +2351,29 @@ struct Surface {
 		genStyle = st;
 		SlotInfo info[kSlots];
 		slotInfo(info, kit);
-		bool any = false;
+		bool any = false, bring = false;
 		for (const SlotInfo& i : info)
 			any = any || i.has;
 		if (!any && !genFilesAsk(st, false)) {  // (graine3)
-			guide.say("NO BANK: Shift+Browse = files");  // (corr2 rythme, R16, D20) 30 characters
-			return;
+			// (29/12) A GRAINE just added: eight empty slots and GEN FILES off, GEN did nothing. It brings a file to each slot.
+			for (int s = 0; s < kSlots && genFiles == GF_OFF; s++)
+				bring = bring || !kit.slot[s].lock;
+			if (!bring) {
+				guide.say("NO BANK: Shift+Browse = files");  // (corr2 rythme, R16, D20) 30 characters
+				return;
+			}
 		}
 		keep("GEN %s", kGenNames[st]);
+		if (bring)
+			genFiles = GF_EMPTY;
 		const int files = genFilesAsk(st);  // (lot2012 retourB) asked after Undo kept the files of before
 		genSeed = hash32(genSeed + 0x9E3779B9u) | 1u;
 		const int tg = genTarget();
+		genLateMask = 0;
+		genLateWhat = tg;
+		for (int s = 0; s < kSlots && files > 0; s++)
+			if (!info[s].has && !kit.slot[s].lock)
+				genLateMask |= static_cast<uint8_t>(1u << s);
 		if (tg != GT_SEQ)
 			genKit(kit, info, st, genSeed);
 		if (tg != GT_SOUNDS) {
@@ -2257,6 +2390,45 @@ struct Surface {
 				anchorFile[s] = fileId[s].load(std::memory_order_acquire);
 		genTrimStart();  // (corr2 rythme, R14) the soft level of the new draw
 		guide.say("GEN %s %s", kGenNames[st], tg == GT_SEQ ? "(phrases)" : tg == GT_SOUNDS ? "(sounds)" : "(all)");
+	}
+	/// (29/12) The files GEN asked for its empty slots come after it: each takes its settings and its notes when it is in
+	/// (GEN had written none, the slot stayed silent until another GEN). A slot that got no file is waited for no more.
+	/// Called with the panel's cells, played or stopped.
+	void genLate() {
+		if (!genLateMask || fileGenOut.load(std::memory_order_acquire) > 0)
+			return;
+		SlotInfo info[kSlots];
+		slotInfo(info, kit);
+		uint8_t in = 0;
+		for (int s = 0; s < kSlots; s++) {
+			const uint8_t bit = static_cast<uint8_t>(1u << s);
+			if (!(genLateMask & bit))
+				info[s].has = false;
+			else if (info[s].has)
+				in |= bit;
+			else if (!fileId[s].load(std::memory_order_acquire))
+				genLateMask &= static_cast<uint8_t>(~bit);
+		}
+		if (!in)
+			return;
+		genLateMask &= static_cast<uint8_t>(~in);
+		if (genLateWhat != GT_SEQ)
+			genKit(kit, info, genStyle, genSeed);
+		if (genLateWhat != GT_SOUNDS) {
+			Seq q = seq;
+			genSeq(q, kit, info, genStyle, genSeed, set.v[P_GENDENS], core::meter::id(), core::meter::id());
+			libertySeqGr(q, genSeed, core::libertyDose(genLiberty, genStyle == GS_FREE), core::meter::stepsPerBar());
+			for (int s = 0; s < kSlots; s++)
+				if ((in >> s) & 1u)
+					seq.track[s] = q.track[s];
+		}
+		if (anchorSet)
+			for (int s = 0; s < kSlots; s++)
+				if ((in >> s) & 1u) {
+					anchorKit.slot[s] = kit.slot[s];
+					anchorSeq.track[s] = seq.track[s];
+				}
+		dirty = true;
 	}
 	/// (graine3) The role of slot `s` (ROLE, its file's name, its place).
 	int roleOf(int s) const {
@@ -3383,6 +3555,41 @@ struct Surface {
 		h.xsemis = static_cast<float>(semis - theory::degreeToSemitone(*scale, deg));
 		recTake(sel, h, kNoteCue0 + deg);
 	}
+	/// (29/12) The notes of another machine (CHANT: WHO PLAYS IT; MOD:FOLLOW), note `c` of its line, volts from C4. The
+	/// slot a MIDI keyboard would play: the one chosen, or the first in NOTES when it is not. In another mode: the slot
+	/// chosen, moved by the note.
+	static constexpr int kLineNotes = 8, kLineKey = 520;  // no pad's key
+	int8_t lineSlot[kLineNotes] = {-1, -1, -1, -1, -1, -1, -1, -1};
+	void lineDown(int c, float volts, float vel) {
+		if (c < 0 || c >= kLineNotes)
+			return;
+		lineUp(c);
+		int s = sel;
+		for (int k = 0; k < kSlots && !noteKeys(); k++)
+			if (has(k) && kit.slot[k].step(K_MODE) == M_NOTES) {
+				s = k;
+				break;
+			}
+		if (!has(s))
+			return;
+		const bool notes = kit.slot[s].step(K_MODE) == M_NOTES;
+		const SlotBuf* b = file(s);
+		const int home = notes && b && b->key >= 0 && kit.slot[s].on(K_KEYFIT) ? theory::floorMod(root, 12) : 0;
+		const float semis = std::max(-48.f, std::min(48.f, 12.f * volts)) - static_cast<float>(home);
+		Hit h = hitOf(s, -1, std::max(0.05f, std::min(1.f, vel > 0.f ? vel : 0.8f)), kLineKey + c, notes ? semis : 0.f);
+		if (!notes)
+			h.xsemis = semis;
+		if (play(h, running ? tickNow : -1))
+			lineSlot[c] = static_cast<int8_t>(s);
+	}
+	void lineUp(int c) {
+		if (c < 0 || c >= kLineNotes || lineSlot[c] < 0)
+			return;
+		const int s = lineSlot[c], pm = kit.slot[s].step(K_PADMODE);
+		if (kit.slot[s].step(K_MODE) == M_NOTES || pm == PM_GATE || pm == PM_LOOP)
+			engine.release(s, kLineKey + c);
+		lineSlot[c] = -1;
+	}
 	void sayFile(int s) {
 		const SlotBuf* b = file(s);
 		if (!b) {
@@ -3696,12 +3903,15 @@ struct Surface {
 	int padCue(int row, int col) const { return (cueCount(kit.slot[sel]) > 32 ? cuePage : 0) * 32 + row * 8 + col; }
 	/// A cut placed where slot `sel` plays now (the HAND cut takes the cuts heard
 	/// first): the slices of TRANCHES, the markers of a long file in ONE.
-	bool chopAt(double frac) {
+	/// (app) `have`: the cuts it really has, when they are fewer than SLICES says; 0 = as many as it says.
+	bool chopAt(double frac, int have = 0) {
 		Sound& so = kit.slot[sel];
 		const SlotBuf* b = file(sel);
 		if (!b)
 			return false;
 		keep("S%d chop", sel + 1);
+		if (have > 0)
+			so.k[K_SLICES] = static_cast<float>(have);
 		if (so.step(K_CUT) != CUT_HAND) {
 			if (so.step(K_MODE) == M_SLICE)
 				handFromCut(so);
@@ -3782,8 +3992,9 @@ struct Surface {
 				so.hand[c] = static_cast<uint16_t>(std::min(65535, so.hand[c - 1] + 1));
 	}
 	/// (corrjeu) The Euclid of the slot chosen (as LIANE's): its hits in LENGTH, and the first one.
-	int euclidCount(int& first) const {
-		const Track& t = seq.track[sel];
+	int euclidCount(int& first) const { return euclidCount(first, sel); }
+	int euclidCount(int& first, int slot) const {
+		const Track& t = seq.track[slot];
 		int n = 0;
 		first = -1;
 		for (int k = 0; k < clampi(t.length, 1, kStepsMax); k++)
@@ -3797,20 +4008,29 @@ struct Surface {
 	/// stays a hit keeps all it holds, a new one takes the velocity and the cue of the first.
 	/// Rotate: the steps of LENGTH turned by one, with what they hold. One entry of Undo a run.
 	void euclidTurn(bool rotate, int delta) {
-		Track& t = seq.track[sel];
+		int first = -1;
+		if (rotate)
+			euclidRotate(sel, delta > 0 ? 1 : -1);
+		else
+			euclidSpread(sel, euclidCount(first) + (delta > 0 ? 1 : -1));
+	}
+	/// The LENGTH steps of a slot turned by `by`.
+	void euclidRotate(int slot, int by) {
+		Track& t = seq.track[slot];
+		const int len = clampi(t.length, 1, kStepsMax), r = ((by % len) + len) % len;
+		int first = -1;
+		keepGesture(4600 + kSlots + slot, "Rotate");
+		std::rotate(t.step, t.step + len - r, t.step + len);
+		guide.say("T%d ROTATE: hit 1 on %d", slot + 1, euclidCount(first, slot) ? first + 1 : 0);
+	}
+	/// `hits` hits in the LENGTH of a slot.
+	void euclidSpread(int slot, int hits) {
+		Track& t = seq.track[slot];
 		const int len = clampi(t.length, 1, kStepsMax);
 		int first = -1;
-		const int n = euclidCount(first);
-		keepGesture(4600 + (rotate ? kSlots : 0) + sel, rotate ? "Rotate" : "Pulses");
-		if (rotate) {
-			if (delta > 0)
-				std::rotate(t.step, t.step + len - 1, t.step + len);
-			else
-				std::rotate(t.step, t.step + 1, t.step + len);
-			guide.say("T%d ROTATE: hit 1 on %d", sel + 1, euclidCount(first) ? first + 1 : 0);
-			return;
-		}
-		const int to = clampi(n + (delta > 0 ? 1 : -1), 0, len);
+		euclidCount(first, slot);
+		keepGesture(4600 + slot, "Pulses");
+		const int to = clampi(hits, 0, len);
 		Step model;
 		model.vel = first < 0 ? 100 : t.step[first].vel;
 		model.cue = first < 0 ? static_cast<int8_t>(-1) : t.step[first].cue;
@@ -3822,7 +4042,7 @@ struct Surface {
 			else if (!hit)
 				t.step[k] = Step();
 		}
-		guide.say("T%d PULSES %d/%d", sel + 1, to, len);
+		guide.say("T%d PULSES %d/%d", slot + 1, to, len);
 	}
 	void specialTurn(int code, int delta) {
 		if (code == X_LIBERTE) {  // (corr2 surface, S8) turned here (was only a hint)
@@ -3859,7 +4079,7 @@ struct Surface {
 			Track& t = seq.track[sel];
 			// (graine2) one step at a time, any length 1..kStepsMax (25, 37...); Shift = 16 at a time.
 			t.length = static_cast<uint8_t>(clampi(t.length + (delta > 0 ? 1 : -1) * (shift ? 16 : 1), 1, kStepsMax));
-			guide.say("T%d length %d steps", sel + 1, t.length);
+			guide.say("T%d LENGTH %d = %s", sel + 1, t.length, core::barsWord(t.length).t);
 		}
 		else if (code == X_PULSES || code == X_ROTATE)  // (corrjeu)
 			euclidTurn(code == X_ROTATE, delta);
@@ -4064,6 +4284,17 @@ struct Surface {
 		}
 		return n;
 	}
+	/// (29/12) What a hand on `k` needs to be heard (in the same entry of Undo): a filter that is open
+	/// has nothing to open, an envelope no amount, a type of fold no fold.
+	static void wakeFor(Sound& s, int k) {
+		const bool time = k == K_FATT || k == K_FSUS || k == K_FREL || k == K_FDECAY;
+		if (time && s.k[K_FENV] <= 0.f)
+			s.k[K_FENV] = 0.5f;
+		if ((time || k == K_FENV) && s.k[K_CUTOFF] > 0.95f)
+			s.k[K_CUTOFF] = 0.45f;
+		if ((k == K_FLDTYPE || k == K_FSYM) && !(s.k[K_FOLD] > 0.f) && s.k[K_FLEVEL] == 0.f && !(s.k[K_FVEL] > 0.f))
+			s.k[K_FOLD] = 0.35f;
+	}
 	void editorSet(int ref, float v) {
 		if (ref >= 0 && ref < P_COUNT) {
 			setValue(ref, std::isfinite(v) ? (stepped(ref) ? std::round(v) : v) : param(ref).def);
@@ -4072,7 +4303,10 @@ struct Surface {
 		if (ref >= kEditKnob && ref < kEditTrkLen) {
 			const int sl = (ref - kEditKnob) / K_COUNT, k = (ref - kEditKnob) % K_COUNT;
 			v = std::isfinite(v) ? v : knob(k).def;
-			kit.slot[sl].k[k] = clampKnob(k, knobStepped(k) ? std::round(v) : v);
+			v = clampKnob(k, knobStepped(k) ? std::round(v) : v);
+			if (v != kit.slot[sl].k[k] && v != knob(k).def)
+				wakeFor(kit.slot[sl], k);
+			kit.slot[sl].k[k] = v;
 			return;
 		}
 		const int x = std::isfinite(v) ? static_cast<int>(std::lround(v)) : 0;
@@ -4102,11 +4336,211 @@ struct Surface {
 			sceneChain.set(sc, next, times, core::kChainBarsMax);
 		}
 	}
+#ifdef PUSHRACK_APP
+	// --- (app) the steps of its page (core/AppSteps.hpp): a line a slot -----------------------
+	enum AppWord { AW_ON, AW_NOTE, AW_CUE, AW_SMP, AW_VEL, AW_PROB, AW_RATCH, AW_MICRO, AW_COND, AW_LEN, AW_SLIDE, AW_LOCKS, AW_COUNT };
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"s", 1.f}, {"cu", 1.f}, {"sm", 1.f}, {"v", 1.f}, {"p", 1.f}, {"r", 1.f}, {"mi", 1.f}, {"c", 1.f},
+	    {"g", 1.f}, {"sl", 1.f}, {"lk", 1.f}};
+	static constexpr const char* kAppLines[8] = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"};
+	static constexpr const char* kAppHeads[1] = {"seq"};
+	static_assert(kSlots <= 8 && kStepsMax <= 128, "a line a slot");
+	static constexpr int kAppKey = 128;  // EditorLink::lockStep from the page: the track + 1, the step
+	graine::Seq appWas;                  // the steps before the gesture appWasOf
+	int appWasOf = -1;
+	/// The sound step `p` of track `t` plays.
+	const Sound& appSound(int t, const Step& p) const { return kit.slot[p.smp >= 0 && p.smp < kSlots ? p.smp : t]; }
+	void appStep(const core::EditAsk& e) {
+		const int t = e.element, i = e.b, v = static_cast<int>(std::lround(std::isfinite(e.v) ? e.v : 0.f));
+		if (t < 0 || t >= kSlots || i < 0 || i >= kStepsMax)
+			return;
+		if (e.a == appcore::kLineMute || e.a == appcore::kLineSolo) {
+			const bool solo = e.a == appcore::kLineSolo;
+			if ((((solo ? slotSolo : slotMute) >> t) & 1) != (v != 0))
+				muteSlot(t, solo);
+			return;
+		}
+		if (appWasOf != e.gesture)
+			appWasOf = e.gesture, appWas = seq;
+		keepGesture(e.gesture, "steps");
+		Step& p = seq.track[t].step[i];
+		const bool notes = appSound(t, p).step(K_MODE) == M_NOTES;
+		switch (e.a) {
+			case appcore::kStepClear: p = Step(); return;
+			case appcore::kStepCopy:
+				if (v >= 0 && v < kSlots * 128 && v % 128 < kStepsMax)
+					p = appWas.track[v / 128].step[v % 128];
+				return;
+			case appcore::kStepEnd: seq.track[t].length = static_cast<uint8_t>(i + 1); return;
+			case AW_ON:
+				if (!v)
+					p = Step();
+				else if (!p.on()) {
+					p.vel = 100;
+					p.cue = static_cast<int8_t>(notes ? kNoteCue0 : -1);
+				}
+				return;
+			default: break;
+		}
+		if (!p.on())
+			return;
+		switch (e.a) {
+			case AW_NOTE:  // semitones over the root, for a slot in NOTES
+				if (notes)
+					p.cue = penCue[t] = static_cast<int8_t>(kNoteCue0 + clampi(theory::pitchToDegree(*scale, 0, v), -kNoteCue0, 27));
+				break;
+			case AW_CUE:
+				if (!notes)
+					p.cue = static_cast<int8_t>(clampi(v, -1, cueCount(appSound(t, p)) - 1));
+				break;
+			case AW_SMP: p.smp = static_cast<int8_t>(v < 0 || v == t ? -1 : clampi(v, 0, kSlots - 1)); break;
+			case AW_VEL: p.vel = static_cast<uint8_t>(clampi(v, 1, 127)); break;
+			case AW_PROB: p.prob = static_cast<uint8_t>(clampi(v, 0, 100)); break;
+			case AW_RATCH: p.retrig = static_cast<uint8_t>(clampi(v, 1, 8)); break;
+			case AW_MICRO: p.micro = static_cast<int8_t>(clampi(v * (kMicroPerSix / 24), -kMicroMax, kMicroMax)); break;
+			case AW_COND: p.cond = static_cast<uint8_t>(clampi(v, 0, core::kTrigConds - 1)); break;  // its page lists core::TrigCond
+			case AW_LEN: p.len = static_cast<uint8_t>(clampi(v, 0, kStepsMax)); break;
+			case AW_SLIDE: p.slide = v != 0; break;
+			default: break;
+		}
+	}
+	void appHead(int what, int arg) {  // -1: the other way
+		const bool on = set.v[P_SEQ] > 0.5f;
+		if (what != 0 || (arg >= 0 && (arg != 0) == on))
+			return;
+		keep(on ? "SEQ off" : "SEQ on");
+		setValue(P_SEQ, on ? 0.f : 1.f);
+	}
+	/// A setting on one step (EA_LOCK), or as on the others again: the Push's lockTurn and insLockTurn.
+	void appLock(const core::EditAsk& e) {
+		const int t = e.b / kAppKey - 1, i = e.b % kAppKey;
+		if (e.b < kAppKey || t >= kSlots || i >= kStepsMax || !seq.track[t].step[i].on())
+			return;
+		Step& p = seq.track[t].step[i];
+		int code = -1;
+		if (e.a >= kEditKnob && e.a < kEditTrkLen) {
+			const int k = (e.a - kEditKnob) % K_COUNT;
+			if (k != K_LAUNCH && k != K_FOLLOW && k != K_FBARS && k != K_KEYFIT && k != K_LEVELS && k != K_ROLE)
+				code = k;
+		}
+		else if (core::isEditInsLock(e.a)) {
+			const bool b = core::editInsSecond(e.a);
+			const core::InsertState& in = engine.ins[p.smp >= 0 && p.smp < kSlots ? p.smp : t].s;
+			const int fx = b ? in.fx2 : in.fx, slot = core::editInsSlot(e.a);
+			for (int n = 0; n < 6 && fx != core::IFX_NONE; n++) {
+				const int m = n ? core::insertSpec(fx).main[n - 1] : -2;
+				if (m == slot && (m < 0 || !core::insertSpec(fx).p[m].steps))
+					code = kLockIns + (b ? 6 : 0) + n;
+			}
+		}
+		if (code < 0) {
+			guide.say("No lock here: a step does not play it");
+			return;
+		}
+		keepGesture(e.gesture, "lock");
+		if (e.op == core::EA_UNLOCK) {
+			for (int k = 0; k < kStepLocks; k++)
+				if (p.lockK[k] == code)
+					p.lockK[k] = 0xFF, p.lockV[k] = 0;
+			return;
+		}
+		const uint8_t q = lockQuant(code, std::isfinite(e.v) ? e.v : isInsLock(code) ? 0.5f : knob(code).def);
+		p.lockV[p.lockSlot(code, q)] = q;  // six, the oldest goes
+	}
+	/// The locks of the step its page has open, on the slot of its track.
+	void appShowLocks() {
+		const int key = editor.lockPass(0, -1), t = key / kAppKey - 1, i = key % kAppKey;
+		int n = 0;
+		const bool open = key >= kAppKey && t < kSlots && i < kStepsMax;
+		if (open) {
+			const Step& p = seq.track[t].step[i];
+			const core::InsertState& in = engine.ins[p.smp >= 0 && p.smp < kSlots ? p.smp : t].s;
+			for (int k = 0; k < kStepLocks; k++) {
+				const int c = p.lockK[k];
+				if (c < K_COUNT)
+					editor.showLock(n++, kEditKnob + t * K_COUNT + c, lockValue(c, p.lockV[k]));
+				else if (isInsLock(c)) {
+					const int s = (c - kLockIns) % 6;
+					const bool b = c - kLockIns >= 6;
+					const int fx = b ? in.fx2 : in.fx, m = s && fx != core::IFX_NONE ? core::insertSpec(fx).main[s - 1] : -1;
+					if (fx != core::IFX_NONE && (!s || m >= 0))
+						editor.showLock(n++, core::editInsLock(t, b, s ? m : -2), lockValue(c, p.lockV[k]));
+				}
+			}
+		}
+		editor.showLocksEnd(open ? key : -1, n);
+	}
+	/// (29/12) What is written or generated on a new machine is its pattern A1, as on FORET: the song has a block to put. It
+	/// stays what is heard until a pattern is stored by hand or another one called.
+	bool firstLive = false;
+	int firstTurn = 0;
+	bool appWritten() const {
+		for (const Track& tr : seq.track)
+			for (const Step& p : tr.step)
+				if (p.on())
+					return true;
+		return false;
+	}
+	void firstScene() {
+		if (++firstTurn % 8 || (sceneNow >= 0 && !firstLive))
+			return;
+		if (sceneNow < 0) {
+			firstLive = false;
+			if (usedScenes() || !(appWritten()))
+				return;
+			std::snprintf(scene[0].name, sizeof(scene[0].name), "%s", "GRAINA1");
+			scene[0].used = firstLive = true;
+			keepInto(scene[0]);
+			sceneNow = 0;
+			chainStart();
+		}
+		else if (sceneNow != 0 || !scene[0].used)
+			firstLive = false;
+		else if (edited()) {
+			keepInto(scene[0]);
+		}
+	}
+	/// With the editor's values, while a page is up.
+	void publishSteps() {
+		appcore::StepsBoard& b = editor.steps;
+		firstScene();
+		if (!b.asked())
+			return;
+		for (int t = 0; t < kSlots; t++) {
+			const Track& tr = seq.track[t];
+			for (int i = 0; i < kStepsMax; i++) {
+				const Step& p = tr.step[i];
+				const auto put = [&](int w, int v) { b.put(t, i, w, v); };
+				const bool notes = appSound(t, p).step(K_MODE) == M_NOTES && p.on();
+				put(AW_ON, p.on()), put(AW_NOTE, notes && p.cue >= 0 ? theory::degreeToSemitone(*scale, p.cue - kNoteCue0) : 0), put(AW_CUE, notes ? -1 : p.cue), put(AW_SMP, p.smp);
+				put(AW_VEL, p.on() ? p.vel : 100), put(AW_PROB, p.prob), put(AW_RATCH, p.retrig);
+				put(AW_MICRO, static_cast<int>(std::lround(p.micro * 24.f / kMicroPerSix))), put(AW_COND, p.cond), put(AW_LEN, p.len), put(AW_SLIDE, p.slide != 0), put(AW_LOCKS, p.lockCount());
+			}
+			const SlotBuf* f = file(t);
+			const bool notes = kit.slot[t].step(K_MODE) == M_NOTES;
+			const int home = 60 + (f && f->key >= 0 && kit.slot[t].on(K_KEYFIT) ? theory::floorMod(root, 12) : 0);
+			b.lineIs(t, tr.length < 1 ? 16 : tr.length, running && set.v[P_SEQ] > 0.5f ? seqPos[t] : -1, notes ? home : -1);
+			b.lineSays(t, f ? f->name : "", (slotMute >> t) & 1, (slotSolo >> t) & 1);
+			if (t == sel && notes) {
+				const int last = home + theory::degreeToSemitone(*scale, penNow() - kNoteCue0);
+				if (last >= 0 && last < 128)
+					b.penIs(&last, 1);
+			}
+		}
+		b.headIs(0, set.v[P_SEQ] > 0.5f);
+		b.shown();
+	}
+#endif
 	void editorAsk(const core::EditAsk& e) {
 #ifdef PUSHRACK_APP
 		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
 #endif
 		switch (e.op) {
+#ifdef PUSHRACK_APP
+			case core::EA_STEP: appStep(e); break;
+			case core::EA_HEAD: appHead(e.a, e.b); break;
+			case core::EA_LOCK:
+			case core::EA_UNLOCK: appLock(e); break;
+#endif
 			case core::EA_SET:
 				if (e.a < 0 || e.a >= kEditEnd)
 					break;
@@ -4148,8 +4582,254 @@ struct Surface {
 			default: break;  // the locks of a step: at the Push (Delete or a step held + encoder)
 		}
 	}
+#ifdef PUSHRACK_APP
+	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp): the hits of a slot spread, turned; what
+	/// starts RESAMPLE.
+	enum MoreSet { MS_RESGATE, MS_PULSES = 10, MS_ROTATE = 20 };
+	void appMore(appcore::MoreList& o) const {
+		static const char* const start[2] = {"ON THE NEXT BAR", "WHEN IT SOUNDS"};
+		o.list("RES_GATE", "Starts", MS_RESGATE, 2, start, 0, [this] { return resGate ? 1 : 0; });
+		for (o.element = 0; o.element < kSlots; o.element++) {
+			const int s = o.element;
+			o.list(o.of("PULSES"), "Hits", MS_PULSES + s, kStepsMax + 1, nullptr, 0, [this, s] { int first = -1; return euclidCount(first, s); })
+				.words = [this, s](float v) { return std::to_string(static_cast<int>(std::lround(v))) + " / " + std::to_string(static_cast<int>(seq.track[s].length)); };
+			o.list(o.of("ROTATE"), "First Hit", MS_ROTATE + s, kStepsMax, nullptr, 0, [this, s] { int first = -1; euclidCount(first, s); return first < 0 ? 0 : first; })
+				.words = [](float v) { return "step " + std::to_string(static_cast<int>(std::lround(v)) + 1); };
+		}
+		o.element = 0;
+	}
+	void appMoreSet(int k, float v) {
+		const int n = static_cast<int>(std::lround(v));
+		if (k == MS_RESGATE)
+			resGate = n > 0;
+		else if (k >= MS_PULSES && k < MS_PULSES + kSlots)
+			euclidSpread(k - MS_PULSES, n);
+		else if (k >= MS_ROTATE && k < MS_ROTATE + kSlots) {
+			int first = -1;
+			if (euclidCount(first, k - MS_ROTATE) && n != first)
+				euclidRotate(k - MS_ROTATE, n - first);
+		}
+	}
+#endif
+#ifdef PUSHRACK_APP
+	// --- (app) what its page shows (Shown), and asks beyond the buttons of the panel (GraineWidget::appDo) ---
+	const SlotBuf* appBuf[kSlots] = {};
+	uint32_t appNo[kSlots] = {};
+	uint32_t appFiles = 0;
+	uint8_t appCuts[kSlots] = {};
+	uint16_t appCutAt[kSlots][kSlicesMax] = {};
+	int appTurn = 0;
+	void appShow(Shown& s) {
+		for (int k = 0; k < kSlots; k++)
+			if (appBuf[k] != buf[k]) {
+				appBuf[k] = buf[k];
+				appNo[k] = has(k) ? ++appFiles : 0u;
+				appCuts[k] = 0;
+			}
+		appTurn = (appTurn + 1) % kSlots;  // the cuts of one slot at a time: the attacks of a file are many
+		if (const SlotBuf* f = file(appTurn)) {
+			double at[kSlicesMax + 1];
+			const Sound& so = kit.slot[appTurn];
+			const int n = computeCues(*f, so, cueCount(so), at);
+			for (int c = 0; c < n; c++)
+				appCutAt[appTurn][c] = static_cast<uint16_t>(clampi(static_cast<int>(std::lround(at[c] * 65535.0 / f->frames)), 0, 65535));
+			appCuts[appTurn] = static_cast<uint8_t>(n);
+		}
+		const bool files = s.fileSwaps != swaps;
+		s.fileSwaps = swaps;
+		for (int k = 0; k < kSlots; k++) {
+			const SlotBuf* f = file(k);
+			s.fileNo[k] = appNo[k];
+			s.cuts[k] = appCuts[k];
+			std::copy(appCutAt[k], appCutAt[k] + kSlicesMax, s.cutAt[k]);
+			s.headAt[k] = engine.playhead(k);
+			s.now[k] = static_cast<uint8_t>((engine.slotLoops(k) ? 1 : 0) | (ask[k].on ? (ask[k].stop ? 4 : 2) : 0) | (kit.slot[k].lock ? 8 : 0));
+			if (!files)
+				continue;
+			std::snprintf(s.fullName[k], sizeof(s.fullName[k]), "%s", f ? f->name : "");
+			for (int j = 0; j < kLayers - 1; j++)
+				std::snprintf(s.layName[k][j], sizeof(s.layName[k][j]), "%s", f && lay[k][j] ? lay[k][j]->name : "");
+			s.seconds[k] = f ? static_cast<float>(f->seconds()) : 0.f;
+			s.keySure[k] = f && f->key >= 0 && f->keyConf >= kKeySure;
+			if (f)
+				std::copy(f->fine, f->fine + SlotBuf::kFine, s.fine[k]);
+			else
+				std::fill(s.fine[k], s.fine[k] + SlotBuf::kFine, static_cast<uint8_t>(0));
+		}
+		s.rec = resRecording ? 2 : resArmed ? 1 : 0;
+		s.recSlot = static_cast<int8_t>(resArmed || resRecording ? resSlot : -1);
+		s.recTenths = resRecording ? static_cast<int>(resFrames * 10.f / sampleRate) : 0;
+	}
+	/// `arg` = the slot + 16 x v + 2048 x at (vers_ in res/pages/graine.js). v: a part + 1, the semitones + 64, the cut or the slot
+	/// copied to. at: 2 x the velocity + 1 when it is not held, or where, 0..65535 of the file.
+	enum AppAct { AA_HIT = 900, AA_NOTE, AA_LEVEL, AA_LET, AA_CHOP, AA_UNCUT, AA_CUT_TO, AA_COPY, AA_LOCK, AA_BARE, AA_OUT, AA_END };
+	static constexpr int kPageKey = 501;  // no pad's key: what the mouse holds down
+	int appHeld = -1;                     // its slot, -1 = nothing
+	/// The mouse lets go, as a pad does (padLetGo).
+	void appLet() {
+		if (appHeld < 0)
+			return;
+		const int s = appHeld, pm = kit.slot[s].step(K_PADMODE);
+		appHeld = -1;
+		if (pm != PM_GATE && pm != PM_LOOP && kit.slot[s].step(K_MODE) != M_NOTES)
+			return;
+		engine.release(s, kPageKey);
+		recLet(kPageKey);
+		if (ask[s].on && !ask[s].stop && ask[s].hit.key == kPageKey)
+			ask[s].on = false;
+	}
+	/// A pad of slot `s`, by the mouse (padDown): the slot (`v` 0) or its part `v` (AA_HIT), a note, one of the 16 LEVELS.
+	/// `held`: until appLet(); else a pad that needs a finger is let go by itself.
+	void appHit(int a, int s, int v, int velocity, bool held) {
+		appLet();
+		const Sound& so = kit.slot[s];
+		const int pm = so.step(K_PADMODE), mode = so.step(K_MODE);
+		const bool whole = a == AA_HIT && v == 0;
+		if (whole && pm == PM_TOGGLE && (engine.slotPlays(s) || (ask[s].on && !ask[s].stop))) {
+			stopSlot(s);
+			return;
+		}
+		if (a == AA_HIT && v > cuesReal(s, so))
+			return;  // past the last part
+		const float vel = clampi(velocity, 1, 127) / 127.f;
+		Hit h = a == AA_LEVEL ? levelHit(v, vel, kPageKey) : hitOf(s, a == AA_HIT ? v - 1 : -1, vel, kPageKey, a == AA_NOTE ? static_cast<float>(v - 64) : 0.f);
+		if (held)
+			appHeld = s;
+		else if (pm == PM_GATE || pm == PM_LOOP || mode == M_NOTES)
+			h.gateSamples = static_cast<int64_t>(0.35f * sampleRate);
+		if (a == AA_HIT && (whole || mode == M_LOOP))
+			launch(s, h);
+		else
+			play(h, running ? tickNow : -1);
+		if (!held)
+			h.key = -1;  // RECORD: nothing will say how long it lasted
+		if (whole) {
+			if (mode != M_LOOP && so.step(K_LAUNCH) == LQ_NOW)
+				recTake(s, h, -1);
+		}
+		else if (a == AA_NOTE) {  // the degree, what is left in the pitch lock (noteDown)
+			const int semis = v - 64, deg = clampi(theory::pitchToDegree(*scale, 0, semis), -kNoteCue0, 63 - kNoteCue0);
+			h.xsemis = static_cast<float>(semis - theory::degreeToSemitone(*scale, deg));
+			recTake(s, h, kNoteCue0 + deg);
+		}
+		else if (a == AA_LEVEL || mode != M_LOOP)
+			recTake(s, h, a == AA_HIT ? v - 1 : -1);
+	}
+	/// The part START..END of file `b`, as computeCues takes it.
+	static void appPart(const Sound& so, const SlotBuf& b, double& from, double& to) {
+		const double len = static_cast<double>(b.frames);
+		from = clamp01(so.k[K_START]) * len;
+		to = clamp01(so.k[K_END]) * len;
+		if (to < from + 64.0) {
+			from = 0.0;
+			to = len;
+		}
+	}
+	/// The cuts slot `s` has now become cuts by hand: as many, at the same places.
+	void appHand(int s) {
+		Sound& so = kit.slot[s];
+		const SlotBuf* b = file(s);
+		if (!b || (so.step(K_CUT) == CUT_HAND && (cueCount(so) <= kCues || so.handMoved())))
+			return;
+		double at[kSlicesMax + 1], from = 0.0, to = 0.0;
+		const int n = computeCues(*b, so, cueCount(so), at);
+		appPart(so, *b, from, to);
+		for (int c = 0; c < kSlicesMax; c++)
+			so.hand[c] = c < n ? static_cast<uint16_t>(clampi(static_cast<int>(std::lround((at[c] - from) / (to - from) * 65535.0)), 0, 65535)) : static_cast<uint16_t>(65535);
+		so.k[K_CUT] = static_cast<float>(CUT_HAND);
+		so.k[K_SLICES] = static_cast<float>(std::max(2, n));
+	}
+	void appAct(int a, int arg) {
+		const int s = clampi(arg & 15, 0, kSlots - 1), v = arg >> 4 & 127, at = arg >> 11 & 65535;
+		if (a == AA_LET) {
+			appLet();
+			return;
+		}
+		sel = s;
+		Sound& so = kit.slot[s];
+		if (a == AA_LOCK) {
+			keep("S%d lock", s + 1);
+			so.lock = !so.lock;
+			guide.say("S%d %s", s + 1, so.lock ? "LOCKED (GEN passes)" : "unlocked");
+			return;
+		}
+		if (a == AA_COPY) {
+			const int to = clampi(v, 0, kSlots - 1);
+			if (to == s)
+				return;
+			keep("S%d settings copied", to + 1);
+			kit.slot[to] = so;
+			insPut(to, engine.ins[s].s);
+			guide.say("S%d settings > S%d", s + 1, to + 1);
+			sel = to;
+			return;
+		}
+		const SlotBuf* b = file(s);
+		if (!b) {
+			sayFile(s);
+			return;
+		}
+		switch (a) {
+			case AA_HIT:
+			case AA_NOTE:
+			case AA_LEVEL: appHit(a, s, v, at >> 1 & 127, (at & 1) == 0); break;
+			case AA_CHOP: {  // a cut there; refused, nothing changes
+				const bool found = so.step(K_MODE) == M_SLICE && so.step(K_CUT) != CUT_HAND;  // ATTACKS may find fewer than SLICES: as many as there are
+				const int n = found ? std::max(2, cuesReal(s, so)) : so.step(K_CUT) == CUT_HAND ? so.step(K_SLICES) : 1;
+				double from = 0.0, to = 0.0;
+				appPart(so, *b, from, to);
+				const double x = at / 65535.0 * static_cast<double>(b->frames);
+				if (n >= kSlicesMax || !(x > from && x < to)) {
+					guide.say(n >= kSlicesMax ? "S%d: 64 cuts, no more" : "S%d: outside the region", s + 1);
+					break;
+				}
+				chopAt(at / 65535.0, found ? n : 0);
+				break;
+			}
+			case AA_UNCUT:
+			case AA_CUT_TO: {
+				const int n = cuesReal(s, so);
+				if (v < 1 || v >= n || (a == AA_UNCUT && n <= 2)) {
+					guide.say("S%d: no cut to %s there", s + 1, a == AA_UNCUT ? "remove" : "move");
+					break;
+				}
+				if (a == AA_UNCUT)
+					keep("S%d cut removed", s + 1);
+				else
+					keepGesture(4000 + s, "hand cut");
+				appHand(s);
+				if (a == AA_UNCUT) {
+					for (int c = v; c < kSlicesMax - 1; c++)
+						so.hand[c] = so.hand[c + 1];
+					so.hand[kSlicesMax - 1] = 65535;
+					so.k[K_SLICES] = static_cast<float>(std::max(2, so.step(K_SLICES) - 1));
+					handSel = clampi(handSel, 1, std::max(1, n - 2));
+					guide.say("S%d: cut %d removed", s + 1, v + 1);
+					break;
+				}
+				double from = 0.0, to = 0.0;
+				appPart(so, *b, from, to);
+				const int lo = (v > 1 ? static_cast<int>(so.hand[v - 1]) : 0) + 64, hi = (v + 1 < std::min(so.step(K_SLICES), kSlicesMax) ? static_cast<int>(so.hand[v + 1]) : 65535) - 64;
+				if (lo <= hi)
+					so.hand[v] = static_cast<uint16_t>(clampi(static_cast<int>(std::lround((at / 65535.0 * b->frames - from) / (to - from) * 65535.0)), lo, hi));
+				handSel = v;
+				guide.say("S%d CUT %d at %d%%", s + 1, v + 1, so.hand[v] * 100 / 65535);
+				break;
+			}
+			case AA_BARE: soundInit(); break;
+			case AA_OUT: dropFile(s); break;
+			default: break;
+		}
+	}
+#endif
 	/// A button of the panel's editor, on the slot `arg` the panel shows (the Push's same functions).
 	void panelAction(int a, int arg) {
+#ifdef PUSHRACK_APP
+		if (a >= AA_HIT && a < AA_END)
+			return appAct(a, arg);
+		if (a >= appcore::kMoreAct)
+			return appMoreSet(a - appcore::kMoreAct, appcore::moreOf(arg));
+#endif
 		const int sl = clampi(arg & 7, 0, kSlots - 1);
 		switch (a) {
 			case EA_PLAY:
@@ -4158,6 +4838,8 @@ struct Surface {
 				onEvent(push::PushEvent::padUp(kRowSlots, sl));
 				break;
 			case EA_STOP: stopSlot(sl); break;
+			case EA_SLOTMUTE: muteSlot(sl, false); break;  // (souris) Mute held + its button
+			case EA_SLOTSOLO: muteSlot(sl, true); break;
 			case EA_GEN: genAsk(genStyle); break;  // (corr3) on the bar line while it runs, as New
 			case EA_MUTATE: mutateAsk(); break;
 			case EA_ANCHOR: anchorPress(); break;
@@ -4169,7 +4851,7 @@ struct Surface {
 					dirty = true;
 					editor.says.store("No slot has a file yet: RESAMP records the other machines (Res.Src is now MST-GRN)", std::memory_order_release);
 				}
-				resamplePress();
+				resamplePress(resGate);  // (app) on the bar, or when it sounds: what its page says
 				break;
 			case EA_TAKE: {  // (app) the help's example: four bars of the others into the slot `arg`
 				if (resArmed || resRecording || has(sl))
@@ -4214,6 +4896,30 @@ struct Surface {
 			editor.show(kEditTrkLen + sl, static_cast<float>(seq.track[sl].length));
 			editor.show(kEditMute + sl, seq.track[sl].mute ? 1.f : 0.f);
 		}
+#ifdef PUSHRACK_APP
+		appShowLocks();
+#endif
+		// (28/12) The locks of the step's voice that sounds, on the slot the panel shows.
+		editor.lockPass(1, -1);
+		int heard = 0;
+		const int on = editor.panelElement.load(std::memory_order_relaxed);
+		if (const Voice* y = running && on >= 0 && on < kSlots ? engine.youngest(on) : nullptr)
+			for (int i = 0; i < kStepLocks; i++) {
+				const int k = y->lockK[i];
+				if (k >= 0 && k < K_COUNT) {
+					editor.showLock(heard++, kEditKnob + on * K_COUNT + k, lockValue(k, y->lockV[i]));
+					continue;
+				}
+				if (!isInsLock(k))
+					continue;
+				const int n = (k - kLockIns) % 6;  // 0 the slot's MIX, then its main settings (Engine.hpp)
+				const bool b = k - kLockIns >= 6;
+				const core::InsertState& in = engine.ins[on].s;
+				const int fx = b ? in.fx2 : in.fx, m = n && fx != core::IFX_NONE ? core::insertSpec(fx).main[n - 1] : -1;
+				if (fx != core::IFX_NONE && (!n || m >= 0))
+					editor.showLock(heard++, core::editInsLock(on, b, n ? m : -2), lockValue(k, y->lockV[i]));
+			}
+		editor.showLocksEnd(-1, heard);
 		editor.show(kEditStyle, static_cast<float>(genStyle));
 		editor.show(kEditResSrc, static_cast<float>(resSrc));
 		editor.show(kEditGenFiles, static_cast<float>(genFiles));  // (graine3)
@@ -4231,6 +4937,9 @@ struct Surface {
 			editor.showChain(i, sceneChain.next(i));
 		for (core::Insert& in : engine.ins)
 			in.publish();
+#ifdef PUSHRACK_APP
+		publishSteps();
+#endif
 	}
 
 	// --- events ------------------------------------------------------------------------------
@@ -4772,6 +5481,7 @@ struct Surface {
 	}
 	float duckRelAt = -1.f, duckRelSr = 0.f;  // what the duck's return was worked out for
 	void processSound(bool voiceOn, float& l, float& r) {
+		dropKeep();  // (lot 20)
 		takeBuffers();
 		takeInsertAsks();  // (graine2)
 		if (filesMissing.load(std::memory_order_relaxed))
@@ -5068,6 +5778,8 @@ struct Surface {
 			std::snprintf(out, size, "%s", insSub() ? "FX:INSERT 2" : "FX:INSERT");
 		else if (devPage == DP_AMPENV)  // (lot 7)
 			std::snprintf(out, size, "AMP:FLT PIT MOD ENV");
+		else if (devPage == DP_AMPHAND)  // (lot 20)
+			std::snprintf(out, size, "AMP:SUSTAIN VARY");
 		else if (devPage > 0)
 			kTabs.title(devPage, out, size);
 		else
@@ -5315,6 +6027,7 @@ struct Surface {
 			float lv = engine.level(k);
 			s.lit[k] = static_cast<uint8_t>(lv > 0.5f ? 2 : (lv > 0.02f ? 1 : 0));
 			float ph = engine.playhead(k);
+			s.mix[k] = static_cast<uint8_t>(((slotMute >> k) & 1u) | ((slotSolo >> k) & 1u) << 1 | (muteWaits(k, false) ? 4u : 0u) | (muteWaits(k, true) ? 8u : 0u));
 			s.head[k] = static_cast<int8_t>(ph < 0.f ? -1 : clampi(static_cast<int>(ph * 64.f), 0, 63));
 		}
 		s.loading = loader.busy.load() > 0;
@@ -5324,6 +6037,9 @@ struct Surface {
 		s.genStyle = genStyle;
 		for (int k = 0; k < kSlots; k++)  // (graine2) the inserts, for the panel
 			engine.ins[k].publish();
+#ifdef PUSHRACK_APP
+		appShow(s);
+#endif
 		shownFront.store(back, std::memory_order_release);
 	}
 	const Shown& front() const { return shown[shownFront.load(std::memory_order_acquire)]; }

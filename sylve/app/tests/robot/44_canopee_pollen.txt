@@ -1,0 +1,118 @@
+# (lot 26) CANOPEE: an instrument chosen by the hand comes at the level of the others; a rate with nothing to move says why; SPEAK says
+# a word as loud each time. SOURCE's harmonizer. POLLEN: GEN has a cloud of its own in every style, sound in all of them.
+# Never played with the application: every threshold here is ESTIMATED from the engine rendered alone (build/tmp/b26.cpp), and wide.
+accueil 0
+bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
+neuve
+accueil 0
+bulle 0
+haut Canopee
++Shift
+New
+-Shift
+attendre 300
+Note
+onglet 1 1
+
+dire the first strike of an instrument, against the one before (GRUNGE came 27 dB loud, Solina 11)
+jusqua 3 Juno-106
+attendre 400
+son
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 900
+son Juno
+jusqua 3 GRUNGE
+attendre 400
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 900
+son GRUNGE, its first strike
+attendu bouge Canopee -9 9
+jusqua 3 Solina
+attendre 400
++pad 5 3
+attendre 600
+-pad 5 3
+attendre 900
+son Solina, its first strike
+attendu bouge Canopee -9 9
+
+dire LFO Rate with no depth says so
+jusqua 3 TX81Z
+attendre 300
+Note
+attendre 100
+enc 8 3
+attendu ecran no effect
+
+dire SPEAK: the same key four times, each word as loud as the one before
+onglet 1 1
+jusqua 3 Speak
+attendre 300
+Note
+attendre 100
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 800
+son
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 800
+son word 2
+attendu bouge Canopee -5 5
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 800
+son word 3
+attendu bouge Canopee -5 5
++pad 5 3
+attendre 1200
+-pad 5 3
+attendre 800
+son word 4
+attendu bouge Canopee -5 5
+
+dire GEN of WORLD and AFRO: heard
+lecture 1
+gen Canopee WORLD 3
+mesures 2
+son WORLD 3
+attendu son Canopee -45 6
+gen Canopee WORLD 4
+mesures 2
+son WORLD 4
+attendu son Canopee -45 6
+gen Canopee AFRO 3
+mesures 2
+son AFRO 3
+attendu son Canopee -45 6
+
+dire POLLEN: the styles that had HI-TECH's cloud have theirs, and sound
+ajouter Pollen
+choisir Pollen
+attendre 300
+gen Pollen HOUSE 1
+mesures 2
+son HOUSE
+attendu son Pollen -45 6
+gen Pollen JAZZ 1
+mesures 2
+son JAZZ
+attendu son Pollen -45 6
+gen Pollen CLASSIC 1
+mesures 2
+son CLASSIC
+attendu son Pollen -45 6
+gen Pollen MENTAL 1
+mesures 2
+son MENTAL
+attendu son Pollen -45 6
+lecture 0

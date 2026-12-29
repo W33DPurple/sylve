@@ -118,11 +118,18 @@ struct Matcher {
 	// check after it lifted the climate 2.8 dB around 12 s. Set by the caller, kept by start().
 	float peakSkip = 0.f;
 	float pk1 = 0.f, pk2 = 0.f, subPk = 0.f;
-	// (lot2012 niveaux3) A block from the 100 ms steps with sound alone, and from the first one
+	// (lot2012 niveaux3) A block from the first 100 ms step with sound (28/12: the silences after it count,
+	// as in the look that follows: leaving them out, a stab came 4 dB low, then rose after eight seconds)
 	// (false = the four last steps, from the fourth, as before). CANOPEE's first note of a GEN
 	// played at the gain it started from for 400 ms, then a block of mostly silence: 6 to 7 dB
 	// off. Set after start().
 	bool quick = false;
+	int lead = 0;  // quick: the steps since the first with sound, 4 at most
+	// (28/12) A block under this (LUFS, before the gain) is not the sound: its gain is known, so what
+	// comes far under is the tail of the sound before, or a slow attack. CANOPEE's instruments chosen
+	// by the hand: KORA and BOUZOUKI came at +30 dB, OMNI, Polysix, NOVA 7 dB over themselves, on the
+	// guard. Set after start(); not saved.
+	float quietLufs = kSilentLufs;
 	float sampleRate = 48000.f;
 	float want = 1.f;      // the gain toward the target (follows each block)
 	KWeight kl, kr;
@@ -156,6 +163,8 @@ struct Matcher {
 		holdUp = 0;  // (corr rythme, C7)
 		doneBlocks = kBlocksDone;
 		quick = false;  // (lot2012 niveaux3)
+		lead = 0;
+		quietLufs = kSilentLufs;
 	}
 	void stop() { active = false; }
 	/// (2026-12-26) The same sound on other notes: what it heard is dropped, its target, its
@@ -163,7 +172,7 @@ struct Matcher {
 	void again() {
 		kl.reset();
 		kr.reset();
-		subAt = subCount = subN = 0;
+		subAt = subCount = subN = lead = 0;
 		subSum = 0.0;
 		blocks = 0;
 		seen = 0;
@@ -245,22 +254,19 @@ struct Matcher {
 			active = false;
 			return true;
 		}
+		if (quick && (lead > 0 || lufsOf(sub[(subAt + 3) & 3]) >= quietLufs))
+			lead = lead < 4 ? lead + 1 : 4;
 		if (subCount < 4 && !quick)
 			return false;
 		if (every > 1 && seen % every != 0)
 			return false;
 		double z = 0.25 * (sub[0] + sub[1] + sub[2] + sub[3]);
-		if (quick) {  // (lot2012 niveaux3) the steps with sound alone
-			double zs = 0.0;
-			int ns = 0;
-			for (int i = 0; i < subCount; i++)
-				if (lufsOf(sub[i]) >= kSilentLufs) {
-					zs += sub[i];
-					ns++;
-				}
-			z = ns ? zs / ns : 0.0;
+		if (quick) {  // (lot2012 niveaux3) from its first step with sound
+			z = 0.0;
+			for (int i = 1; i <= lead; i++)
+				z += sub[(subAt + 4 - i) & 3] / lead;
 		}
-		if (lufsOf(z) < kSilentLufs)
+		if (lufsOf(z) < quietLufs)
 			return false;
 		if (blocks < kBlocksMax)
 			block[blocks++] = static_cast<float>(z);

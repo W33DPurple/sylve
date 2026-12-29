@@ -1,4 +1,5 @@
 #include "VirtualPush.hpp"
+#include "Wheel.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -308,7 +309,7 @@ void VirtualPush::onHoverScroll(const HoverScrollEvent& e) {
 	if (h.kind != Kind::Encoder)
 		return;
 	e.consume(this);
-	int d = e.scrollDelta.y > 0 ? 1 : (e.scrollDelta.y < 0 ? -1 : 0);
+	int d = core::wheelNotch(e.scrollDelta.y);
 	if (d != 0)
 		send(PushEvent::encoderTurn(h.encoder, d));
 }

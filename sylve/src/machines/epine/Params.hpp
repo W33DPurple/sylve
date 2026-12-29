@@ -16,7 +16,9 @@
 // Ids are in saved patches: add at the end, never move.
 #include "../../core/DuckUnder.hpp"
 #include "../../core/Device.hpp"
+#include "../../core/Insert.hpp"  // (29/12) the effects of the whole machine
 #include "../../core/OwnFilter.hpp"  // (lot2012 filtres3) a pad's filter MODEL
+#include "../../core/SoundShape.hpp"  // (29/12) a pad's envelopes, drive and fold
 
 #include "../../core/Families.hpp"  // (2026-12-24, familles)
 #include "Motion.hpp"  // (lot 16) the lines drawn, the movers
@@ -222,6 +224,13 @@ inline void knobText(int k, float v, char* out, size_t size) {
 constexpr const char* kKnobKeys[K_COUNT] = {"PITCH", "SWEEP", "LENGTH", "SPACE", "DRIVE", "TONE", "SPREAD", "LEVEL",
                                            "SHAPE", "RATE", "CURVE", "RESO", "FM", "NOISE", "CRUSH", "PAN",
                                            "DRAWPITCH", "DRAWTONE", "DRAWLEVEL", "MOVE1", "MOVE2", "FXMIX", "FXA", "FXB", "STRETCH", "FORMANT"};
+/// (29/12) What a step locks of the insert of the whole machine (core/Insert.hpp, slot A): its MIX and its five main
+/// settings, 0..1 of the range of the effect chosen. In the locks of a step (Seq::LockSet) after the knobs: K_COUNT + these.
+enum InsLock { IL_MIX, IL_MAIN, IL_COUNT = IL_MAIN + core::kInsertMain };
+constexpr const char* kInsLockKeys[IL_COUNT] = {"INS_MIX", "INS_1", "INS_2", "INS_3", "INS_4", "INS_5"};
+static_assert(IL_COUNT == 6 && K_COUNT + IL_COUNT < 255, "a key each, a lock in one byte");
+/// The key of lock `k` (0..K_COUNT - 1 a knob, then the insert's).
+constexpr const char* lockKey(int k) { return k < K_COUNT ? kKnobKeys[k] : kInsLockKeys[k - K_COUNT]; }
 
 /// A pad: its family, its knobs, the seed of its own dice (the details a
 /// family draws: the FM ratio, the bubbles' times, the glitch's fragments...).
@@ -321,6 +330,7 @@ struct Sound {
 	Drawn draw[DR_COUNT] = {drawRest(DR_PITCH), drawRest(DR_TONE), drawRest(DR_LEVEL)};
 	Mover move[kMovers];
 	uint8_t fx = PX_OFF;
+	core::shape::Set shape;  // (29/12) the envelope of its filter, the one over its volume, a drive of nine types, a fold (layer B takes them too)
 	uint8_t clean = 0;  // its DRIVE folds nothing back (Drive.hpp): the pads made since; 0 in a session of before
 	Sound() { defaults(); }
 	void defaults() {
@@ -336,6 +346,7 @@ struct Sound {
 		for (Mover& m : move)
 			m = Mover();
 		fx = PX_OFF;
+		shape.rest();
 	}
 	bool sameLife(const Sound& o) const {
 		for (int i = 0; i < DR_COUNT; i++)
@@ -344,7 +355,7 @@ struct Sound {
 		for (int i = 0; i < kMovers; i++)
 			if (!move[i].same(o.move[i]))
 				return false;
-		return fx == o.fx && clean == o.clean;
+		return fx == o.fx && clean == o.clean && shape.same(o.shape);
 	}
 	bool same(const Sound& o) const {
 		if (fam != o.fam || on != o.on || lock != o.lock || seed != o.seed)
@@ -451,7 +462,7 @@ struct Seq {
 	// (lot2012 epine64) The locks of a step: lockAt = 1 + its set in the pool (0 = none). A set
 	// in use has K[0] != 0; a step cleared gives its set back (K zeroed).
 	struct LockSet {
-		uint8_t K[kStepLocks];  // the knob + 1, 0 = none
+		uint8_t K[kStepLocks];  // the knob + 1, 0 = none; (29/12) past K_COUNT: the insert's (InsLock)
 		float V[kStepLocks];    // the knob's value
 	};
 	uint8_t lockAt[kRows][kStepsMax] = {};
@@ -512,14 +523,14 @@ struct Seq {
 			lockAt[r][s] = 0;
 		}
 	}
-	/// (ergo) The locks of step (r, s) but the pitch's and the level's (INIT of its pad).
+	/// (ergo) The locks of step (r, s) but the pitch's and the level's (INIT of its pad); (29/12) the insert's stay.
 	void dryLocks(int r, int s) {
 		if (!lockAt[r][s])
 			return;
 		LockSet& L = lockPool[lockAt[r][s] - 1];
 		int n = 0;
 		for (int i = 0; i < kStepLocks && L.K[i]; i++)
-			if (L.K[i] == K_PITCH + 1 || L.K[i] == K_LEVEL + 1) {
+			if (L.K[i] == K_PITCH + 1 || L.K[i] == K_LEVEL + 1 || L.K[i] > K_COUNT) {
 				L.K[n] = L.K[i];
 				L.V[n++] = L.V[i];
 			}
@@ -766,6 +777,7 @@ struct Scene {
 	float v[P_COUNT] = {};
 	Kit kit;
 	Seq seq;
+	core::InsertState ins;  // (29/12) the effects of the whole machine: none in a patch of before
 };
 
 }  // namespace epine

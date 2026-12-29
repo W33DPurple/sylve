@@ -15,13 +15,13 @@
 //           nothing at the far left (KILL); a kill pad takes the band away
 //           whatever the encoder says. The three bands add up to the input
 //           through two all-passes, as on a DJ mixer: a kill is a real kill.
-//           Right of the middle the band is pushed by the API 550B, in its
-//           own steps: +2, +4, +6, +9, +12 dB (LO a shelf at 100 Hz, MID a
-//           bell at 1 kHz, HI a shelf at 10 kHz).
-//   FILTER  the Cut Filter 9067B as a DJ filter on one encoder: left of the
-//           middle its low-pass (10 kHz down to 250 Hz), right its high-pass
-//           (70 Hz up to 7.5 kHz), ten steps each way (it is a stepped unit:
-//           each step crossfades in 5 ms), OFF in the middle.
+//           Right of the middle the band is pushed, 0 to +12 dB (LO a shelf
+//           at 100 Hz, MID a bell at 1 kHz, HI a shelf at 10 kHz); (lot22)
+//           without a step (Sweep.hpp), it was the API 550B and its five.
+//   FILTER  a DJ filter on one encoder, 18 dB an octave: left of the middle
+//           a low-pass (down to 250 Hz), right a high-pass (up to 7.5 kHz),
+//           OFF in the middle; (lot22) without a step (Sweep.hpp), it was
+//           the Cut Filter 9067B and its ten steps each way.
 //   COMP    the Leveler 2A on one knob: PEAK REDUCTION, with a make-up gain
 //           that follows it.
 //   DUCK    the channel dips under the kick FORÊT publishes on the
@@ -30,19 +30,17 @@
 // Every stage at its neutral setting is skipped: not run at all, the sample
 // goes through untouched (a console at rest sounds as before, sample for
 // sample, and costs nothing). A stage that leaves or reaches its neutral
-// crossfades with the dry signal over kFadeSeconds. The 550B, the 9067B and
-// the 1A run oversampled: a channel with one of them in is late by their
-// latency (63, 38 and 38.5 samples), the other channels are not.
+// crossfades with the dry signal over kFadeSeconds. The 1A runs oversampled:
+// a channel with DRIVE in is late by its latency (38.5 samples), the other
+// channels are not; (lot22) the EQ and the FILTER are not late any more.
 //
 // (2026-11-05, sound batch, core/Dyn.hpp)
-//   - the latencies are compensated (Strips): while one of those three
-//     stages is in on any channel, every stage of every channel that is not
-//     in is replaced by a plain delay of its latency, and the dry side of a
-//     stage fading is delayed as its wet: all eight channels stay aligned
-//     (no comb between two channels that carry the same sound, nor during a
-//     fade). The console as a whole is then late by their sum (about 140
-//     samples, 3 ms at 48 kHz); it comes in and goes out with a 10 ms fade.
-//     A console at rest is not delayed at all, as before.
+//   - the latency is compensated (Strips): while DRIVE is in on any channel,
+//     the channels where it is not are delayed by as much, and its dry side
+//     while it fades too: all the channels stay aligned (no comb between two
+//     channels that carry the same sound, nor during a fade). The console as
+//     a whole is then late by 38 samples (0.8 ms at 48 kHz); it comes in and
+//     goes out with a 10 ms fade. A console at rest is not delayed at all.
 //   - COMP has its detail: RATIO's first position, "2A", is the Leveler as
 //     before (the default); the others are core::dyn::Glue (threshold,
 //     ratio, attack, release or AUTO, knee, side-chain high-pass, make-up,
@@ -56,10 +54,9 @@
 //     light console saturation (core::dyn::Sat, ADAA), the same on all.
 #include "../../core/Dyn.hpp"
 #include "../orage/Fx.hpp"
-#include "../studiofx/CutFilter.hpp"
-#include "../studiofx/Equalizer550.hpp"
 #include "../studiofx/Leveler.hpp"
 #include "../studiofx/ProgramEQ.hpp"
+#include "Sweep.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -101,8 +98,11 @@ inline int duckSourceChannel(int src) {
 }
 // (2026-11-12) DUCK+ BAND: the whole channel, or under 250 Hz only (the
 // isolator's low crossover): the bass dips, the rest of the sound stays.
-enum DuckBand : uint8_t { DBAND_FULL, DBAND_LOW, kDuckBands };
-constexpr const char* kDuckBandNames[kDuckBands] = {"FULL", "LOW"};
+// (lot22) SUB: under 120 Hz only, the kick's own place; MID: 250 Hz to 2.5 kHz,
+// room for a voice or a lead (SOURCE = its channel).
+enum DuckBand : uint8_t { DBAND_FULL, DBAND_LOW, DBAND_SUB, DBAND_MID, kDuckBands };
+constexpr const char* kDuckBandNames[kDuckBands] = {"FULL", "LOW", "SUB", "MID"};
+constexpr float kSubCrossHz = 120.f;
 // (2026-11-12) DUCK+ SHAPE: USER (the four settings as turned), or a shape
 // that writes ATTACK, HOLD, RELEASE and CURVE (turning one of them again = USER).
 enum DuckShape : uint8_t { DSHAPE_USER, DSHAPE_SOFT, DSHAPE_HOUSE, DSHAPE_PSY, kDuckShapes };
@@ -126,8 +126,9 @@ struct Settings {
 	// (2026-11-05) the detail: COMP+ (RATIO 0 = the 2A, as before)...
 	float cRatio = 0.f, cThresh = -18.f, cAttack = 10.f, cRelease = 150.f, cKnee = 6.f, cScHp = 0.f,
 	      cMakeup = 0.f, cMix = 1.f;
-	// ... DUCK+ (the old law: 1 ms down, 20 ms back, linear) ...
-	float dSource = 0.f, dAttack = 1.f, dHold = 0.f, dRelease = 20.f, dCurve = 0.f;
+	// ... DUCK+ (1 ms down, linear) ...
+	// (lot22) RELEASE 120 ms: SC BUS LENGTH OWN lets it play as it says; a patch keeps the 20 it saved.
+	float dSource = 0.f, dAttack = 1.f, dHold = 0.f, dRelease = 120.f, dCurve = 0.f;
 	// ... GATE (THRESH at -80 = off).
 	float gThresh = core::dyn::kGateOffDb, gAttack = 0.5f, gHold = 30.f, gRelease = 120.f, gRange = -80.f;
 	// (2026-11-12) DUCK+ BAND and SHAPE (FULL, USER: as before).
@@ -136,7 +137,10 @@ struct Settings {
 	// comes .. +1 the sides twice as loud. Core applies it after the strip
 	// (clairiere::widen), so it is not a stage of the strip (neutral() ignores it).
 	float width = 0.f;
-	bool duckLow() const { return dBand >= 0.5f; }
+	int duckBand() const {
+		const int b = static_cast<int>(dBand + 0.5f);
+		return b < 0 ? 0 : (b >= kDuckBands ? kDuckBands - 1 : b);
+	}
 
 	bool neutral() const {
 		for (int b = 0; b < kBands; b++)
@@ -160,19 +164,9 @@ struct Settings {
 		g.mix = cMix;
 		return g;
 	}
-	/// (2026-11-17, crash test) DUCK's knob as decibels: 0.25 -2.7 dB (as
-	/// before), 0.5 -8, 0.75 -15, 1 -24 dB at the kick. It was the depth as it
-	/// is (0.75 -12 dB, 1 a hole of -80 dB): all of its travel was in its last
-	/// quarter, and a machine ducking as well (RACINE, "+M") made a hole.
-	static float duckDepthOf(float knob) {
-		if (!(knob > 0.f))
-			return 0.f;
-		float k = knob > 1.f ? 1.f : knob;
-		return 1.f - std::pow(10.f, -1.2f * std::pow(k, 1.58f));
-	}
 	core::dyn::DuckSet duckSet() const {
 		core::dyn::DuckSet d;
-		d.depth = duckDepthOf(duck);
+		d.depth = duck;  // its decibels: core/DuckLaw.hpp (once here only, now the law of every machine)
 		d.attackMs = dAttack;
 		d.holdMs = dHold;
 		d.releaseMs = dRelease;
@@ -287,27 +281,6 @@ inline float cutGain(float v, bool kill) {
 	float g = 1.f + clampf(v, -1.f, 0.f);
 	return g * g;
 }
-/// The step of the 550B's boost switch (api550::kGainDb), kFlatStep = 0 dB.
-inline int boostStep(float v) {
-	if (!(v > 0.f))
-		return api550::kFlatStep;
-	int n = static_cast<int>(std::ceil(clampf(v, 0.f, 1.f) * 5.f - 1e-4f));
-	return api550::kFlatStep + std::min(std::max(n, 1), 5);
-}
-/// The 9067B's switches for the bipolar FILTER: the HI CUT position (0..9,
-/// kHiOff = out) and the LO CUT one (1..10, kLoOff = out).
-inline int filterHi(float v) {
-	if (!(v < 0.f))
-		return cf9067::kHiOff;
-	int n = static_cast<int>(std::ceil(clampf(-v, 0.f, 1.f) * 10.f - 1e-4f));
-	return cf9067::kSteps - std::min(std::max(n, 1), cf9067::kSteps);
-}
-inline int filterLo(float v) {
-	if (!(v > 0.f))
-		return cf9067::kLoOff;
-	int n = static_cast<int>(std::ceil(clampf(v, 0.f, 1.f) * 10.f - 1e-4f));
-	return std::min(std::max(n, 1), cf9067::kSteps);
-}
 /// The GAIN knob of the 2A for a gain ratio (its law: 100 * audio taper).
 inline float levelerKnob(float ratio) {
 	return std::log(1.f + 0.8f * ratio) / std::log(81.f);
@@ -382,11 +355,8 @@ struct Strip {
 	float cIso = 0.01f;
 	Fade isoFade;
 
-	api550::Engine eq;
-	api550::Params eqParams;
-	Fade eqFade;
-	cf9067::Engine filter;
-	Fade filterFade;
+	sweep::Boost boost;  // (lot22) the EQ's boosts, FILTER: continuous
+	sweep::Filter filter;
 	la2a::Engine comp;
 	Fade compFade;
 	eqp1a::Engine drive;
@@ -402,23 +372,19 @@ struct Strip {
 	Fade gateFade;
 	bool align = false;     // set by Strips: the latencies compensated
 	int color = COLOR_OFF;  // set by Strips
-	Delay dDrive, dEq, dFilter;
+	Delay dDrive;
 	core::dyn::Sat sat[2];
 	Fade colorFade;
 	int colorNow = COLOR_OFF;
-	// (2026-11-12) DUCK+ BAND LOW: a Linkwitz-Riley crossover at the isolator's
-	// 250 Hz (two low-passes, two high-passes a side: LOW + HIGH = an
-	// all-pass, as the isolator); the dip is on LOW only.
+	// (2026-11-12) DUCK+ BAND LOW, SUB: a Linkwitz-Riley crossover at 250 or 120 Hz
+	// (two low-passes, two high-passes a side: LOW + HIGH = an all-pass, as the
+	// isolator); the dip is on LOW only. (lot22) MID: an isolator, its middle dips.
+	// A band comes in and goes out by a fade: its all-pass turns the phase.
 	orage::Svf duckLp[2][4];
-	bool duckLpOn = false;
-
-	Strip() {
-		eqParams.lowShelf = true;
-		eqParams.highShelf = true;
-		eqParams.freq[0] = 3;  // 100 Hz
-		eqParams.freq[1] = 6;  // 1 kHz
-		eqParams.freq[3] = 3;  // 10 kHz
-	}
+	Isolator duckIso;
+	Fade duckFade;
+	int duckBand = DBAND_FULL;
+	float duckSr = 48000.f;
 
 	void setSampleRate(float sr) {
 		iso.set(kLowCrossHz, kHighCrossHz, sr);
@@ -426,11 +392,11 @@ struct Strip {
 		cIso = 1.f - std::exp(-1.f / (0.003f * sr));
 		cDuckDown = 1.f - std::exp(-1.f / (0.001f * sr));
 		cDuckUp = 1.f - std::exp(-1.f / (0.02f * sr));
-		eq.setSampleRate(sr);
+		boost.setSampleRate(sr);
 		filter.setSampleRate(sr);
 		comp.setSampleRate(sr);
 		drive.setSampleRate(sr);
-		for (Fade* f : {&isoFade, &eqFade, &filterFade, &compFade, &driveFade, &gateFade, &colorFade}) {
+		for (Fade* f : {&isoFade, &compFade, &driveFade, &gateFade, &colorFade, &duckFade}) {
 			f->set(sr);
 			f->g = 0.f;
 		}
@@ -441,38 +407,23 @@ struct Strip {
 		ducker.setSampleRate(sr);
 		gate.setSampleRate(sr);
 		dDrive.set(static_cast<int>(std::lround(drive.latency())));
-		dEq.set(eq.latency());
-		dFilter.set(static_cast<int>(std::lround(filter.latency())));
-		for (Delay* d : {&dDrive, &dEq, &dFilter})
-			d->reset();
+		dDrive.reset();
 		for (auto& x : sat)
 			x.reset();
-		for (auto& side : duckLp)
-			for (orage::Svf& f : side) {
-				f.set(kLowCrossHz, 0.7071f, sr);
-				f.reset();
-			}
-		duckLpOn = false;
+		duckIso.set(kLowCrossHz, kHighCrossHz, sr);
+		duckSr = sr;
+		duckBand = DBAND_FULL;
 	}
-	/// (2026-11-05) The latency of the three oversampled stages together, in
-	/// samples (what the console is late by while it is aligned).
-	int alignedLatency() const { return dDrive.n + dEq.n + dFilter.n; }
-	/// One of the oversampled stages is in (or fading).
-	bool latent(const Settings& s) const {
-		return s.drive > 0.f || s.filter != 0.f || boosting(s) || driveFade.g > 0.f || eqFade.g > 0.f
-		       || filterFade.g > 0.f;
-	}
-	static bool boosting(const Settings& s) {
-		for (int b = 0; b < kBands; b++)
-			if (!s.kill[b] && boostStep(s.eq[b]) != api550::kFlatStep)
-				return true;
-		return false;
-	}
+	/// (2026-11-05) The latency of DRIVE, in samples (what the console is late by
+	/// while it is aligned).
+	int alignedLatency() const { return dDrive.n; }
+	/// The oversampled stage is in (or fading).
+	bool latent(const Settings& s) const { return s.drive > 0.f || driveFade.g > 0.f; }
 
 	/// Nothing runs: the next sample goes through untouched.
 	bool idle(const Settings& s) const {
-		return s.neutral() && isoFade.g == 0.f && eqFade.g == 0.f && filterFade.g == 0.f && compFade.g == 0.f
-		       && driveFade.g == 0.f && duckGain == 1.f && gateFade.g == 0.f && !align && color == COLOR_OFF
+		return s.neutral() && isoFade.g == 0.f && !boost.on && !filter.on() && compFade.g == 0.f
+		       && driveFade.g == 0.f && duckGain == 1.f && duckFade.g == 0.f && gateFade.g == 0.f && !align && color == COLOR_OFF
 		       && colorFade.g == 0.f;
 	}
 
@@ -528,54 +479,12 @@ struct Strip {
 			r = Fade::mix(r, ir, isoFade.g);
 		}
 
-		// EQ, the boosts: the 550B (band 2 stays flat).
-		eqParams.gain[0] = s.kill[LO] ? api550::kFlatStep : boostStep(s.eq[LO]);
-		eqParams.gain[1] = s.kill[MID] ? api550::kFlatStep : boostStep(s.eq[MID]);
-		eqParams.gain[3] = s.kill[HI] ? api550::kFlatStep : boostStep(s.eq[HI]);
-		bool boosting = eqParams.gain[0] != api550::kFlatStep || eqParams.gain[1] != api550::kFlatStep
-		                || eqParams.gain[3] != api550::kFlatStep;
-		if (boosting && eqFade.g == 0.f)
-			eq.reset();
-		if (eqFade.advance(boosting)) {
-			api550::Inputs in;
-			in.audio[0] = l;
-			in.audio[1] = r;
-			in.second = true;
-			api550::Outputs out;
-			eq.process(eqParams, in, out);
-			float dl = l, dr = r;
-			if (align)
-				dEq.process(dl, dr);
-			l = Fade::mix(dl, out.audio[0], eqFade.g);
-			r = Fade::mix(dr, out.audio[1], eqFade.g);
-		}
-		else if (align)
-			dEq.process(l, r);
-
-		// FILTER: the 9067B, one side at a time.
-		bool filtering = s.filter != 0.f;
-		if (filtering && filterFade.g == 0.f)
-			filter.reset();
-		if (filterFade.advance(filtering)) {
-			cf9067::Params p;
-			p.in = filtering;
-			p.select = cf9067::SELECT_BOTH;
-			p.lo = filterLo(s.filter);
-			p.hi = filterHi(s.filter);
-			cf9067::Inputs in;
-			in.audio[0] = l;
-			in.audio[1] = r;
-			in.second = true;
-			cf9067::Outputs out;
-			filter.process(p, in, out);
-			float dl = l, dr = r;
-			if (align)
-				dFilter.process(dl, dr);
-			l = Fade::mix(dl, out.audio[0], filterFade.g);
-			r = Fade::mix(dr, out.audio[1], filterFade.g);
-		}
-		else if (align)
-			dFilter.process(l, r);
+		// EQ, the boosts, then FILTER: Sweep.hpp (nothing runs at rest).
+		float up[kBands];
+		for (int b = 0; b < kBands; b++)
+			up[b] = s.kill[b] ? 0.f : clampf(s.eq[b], 0.f, 1.f);
+		boost.process(up, l, r);
+		filter.process(s.filter, l, r);
 
 		// (2026-11-05) GATE: the house's, after the filter.
 		core::dyn::GateSet gs = s.gateSet();
@@ -627,37 +536,52 @@ struct Strip {
 
 		// DUCK: under the kick of the bus (or the key Strips hands: another
 		// channel), core::dyn::Duck (2026-11-05; its defaults are the old law).
-		if (s.duck > 0.f || duckGain != 1.f) {
+		if (s.duck > 0.f || duckGain != 1.f || duckFade.g > 0.f) {
 			core::dyn::DuckSet ds = s.duckSet();
 			duckGain = ducker.process(ds, kick);
-			if (s.duck <= 0.f && ducker.env < 1e-4f) {  // (closer, the float would never land)
+			// (closer, the float would never land; its depth is back at 0: the same)
+			const bool leaving = s.duck <= 0.f && (ducker.env < 1e-4f || duckGain >= 1.f);
+			if (leaving) {
 				duckGain = 1.f;
 				ducker.reset();
 			}
-			if (s.duckLow()) {
-				// (2026-11-12) BAND LOW: only what is under 250 Hz dips.
-				if (!duckLpOn) {
+			if (duckFade.g <= 0.f && !leaving) {
+				duckBand = s.duckBand();
+				if (duckBand == DBAND_FULL) {
+					if (duckGain > 0.999f)
+						duckFade.g = 1.f;  // a gain: nothing to fade in (but from another band, in a dip)
+				}
+				else if (duckBand == DBAND_MID)
+					duckIso.reset();
+				else
 					for (auto& side : duckLp)
-						for (orage::Svf& f : side)
+						for (orage::Svf& f : side) {
+							f.set(duckBand == DBAND_SUB ? kSubCrossHz : kLowCrossHz, 0.7071f, duckSr);
 							f.reset();
-					duckLpOn = true;
-				}
-				float io[2] = {l, r};
-				for (int c = 0; c < 2; c++) {
-					orage::Svf* f = duckLp[c];
-					f[0].process(io[c]);
-					f[1].process(f[0].lp);
-					f[2].process(io[c]);
-					f[3].process(f[2].hp);
-					io[c] = duckGain * f[1].lp + f[3].hp;
-				}
-				l = io[0];
-				r = io[1];
+						}
 			}
-			else {
-				duckLpOn = false;
-				l *= duckGain;
-				r *= duckGain;
+			if (duckBand == DBAND_FULL && leaving)
+				duckFade.g = 0.f;
+			else if (duckFade.advance(!leaving && s.duckBand() == duckBand)) {
+				float io[2] = {l, r};
+				if (duckBand == DBAND_FULL)
+					io[0] *= duckGain, io[1] *= duckGain;
+				else if (duckBand == DBAND_MID) {
+					const float g[kBands] = {1.f, duckGain, 1.f};
+					io[0] = duckIso.process(0, l, g);
+					io[1] = duckIso.process(1, r, g);
+				}
+				else
+					for (int c = 0; c < 2; c++) {
+						orage::Svf* f = duckLp[c];
+						f[0].process(io[c]);
+						f[1].process(f[0].lp);
+						f[2].process(io[c]);
+						f[3].process(f[2].hp);
+						io[c] = duckGain * f[1].lp + f[3].hp;
+					}
+				l = Fade::mix(l, io[0], duckFade.g);
+				r = Fade::mix(r, io[1], duckFade.g);
 			}
 		}
 
@@ -781,7 +705,7 @@ struct Strips {
 /// strip, with Core's MASTER+ EL SENDS on STRIP (a new Core; a patch of before
 /// stays on FADER: the fader alone, as before): the cuts of the EQ (left of
 /// the middle, the kills), the DJ FILTER (as two 12 dB filters at the
-/// 9067B's step), and the DUCK's gain of this sample. The boosts, the COMP,
+/// FILTER's corner), and the DUCK's gain of this sample. The boosts, the COMP,
 /// the DRIVE and the colour are left out (a send is not a second strip: the
 /// reverb gets the channel's balance, not its processing). Untouched while
 /// none of those is in: the send as it comes.
@@ -802,10 +726,6 @@ struct SendShaper {
 			a = 1.f;
 		filterFor = 0.f;
 		isoOn = filterOn = false;
-	}
-	/// The filter's corner for a FILTER value (the 9067B's step), Hz.
-	static float filterHz(float v) {
-		return v < 0.f ? cf9067::kHiHz[filterHi(v)] : cf9067::kLoHz[filterLo(v) - 1];
 	}
 	void process(const Settings& s, float duckGain, float& l, float& r) {
 		bool cutting = false;
@@ -839,7 +759,7 @@ struct SendShaper {
 					for (auto& side : f)
 						for (orage::Svf& x : side)
 							x.reset();
-				float hz = filterHz(s.filter);
+				float hz = sweep::filterHz(s.filter);
 				for (auto& side : f)
 					for (orage::Svf& x : side)
 						x.set(hz, 0.7071f, sr);

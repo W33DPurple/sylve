@@ -1,0 +1,96 @@
+# (1.6, lot 29) RECOLTE, SEVE, SENTIER. RECOLTE: Vel>Vol on a new one, a loop of FORET taken, the steps drawn at the sixteenth, one
+# Undo. SEVE: GEN moves without a drum machine and with one, never the same twice. SENTIER: a song in several styles, four minutes
+# at least, MUTATE always changes something. The doors "attendu son" are ESTIMATED: played on the app of before (all but Vel>Vol answer), never on this code.
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+gen Foret TEKNO 3
+ajouter Recolte
+haut Recolte
+dire the new setting is where the guide says, 35 % on a new RECOLTE
+onglet 6 3
+ecran
+attendu ecran Vel>Vol
+attendu ecran 35%
+photo force
+enc 5 -20
+attendre 100
+attendu change force
+Undo
+attendre 200
+attendu egal force
+
+dire a loop of four bars taken from the rack, FORET let go: it goes on
+lecture 1
+mesures 2
+New
+mesures 6
+son boucle
+attendu son Recolte -40 3
+
+dire the steps: the first GEN of an empty lane cuts by bars, New varies, Delete + New takes them off
++Shift
+Clip
+-Shift
+photo sans
++Shift
+New
+-Shift
+mesures 2
+attendu change sans
+son pas
+attendu son Recolte -45 3
+photo pas
+New
+mesures 2
+attendu change pas
++Delete
+New
+-Delete
+mesures 2
+Clip
+
+dire SEVE with a drum machine: three GEN, three other sources, one Undo
+haut Seve
+photo s0
+gen Seve GLITCH 3
+attendu autre Seve s0
+photo s1
+gen Seve GLITCH 3
+attendu autre Seve s1
+Undo
+attendre 200
+attendu pareil Seve s1 sauf /data/anchor
+
+dire SEVE alone
+neuve
+accueil 0
+bulle 0
+enlever Foret
+haut Seve
+lecture 1
+mesures 1
+photo seule
+gen Seve AMBIENT 5
+attendu autre Seve seule
+mesures 2
+
+dire SENTIER: a song, MUTATE changes it, Undo gives it back
+ajouter Sentier
+haut Sentier
+photo vide
++Shift
+New
+-Shift
+attendre 200
+attendu change vide
+ecran
+photo morceau
+New
+attendre 200
+attendu change morceau
+Undo
+attendre 200
+attendu egal morceau

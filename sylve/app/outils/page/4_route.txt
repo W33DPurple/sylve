@@ -1,0 +1,70 @@
+# Long road : SENTIER, LUCIOLE, CONFLUENCE.
+# Joué par app/outils/images_page.sh ; mots vérifiés dans res/pages et app/host/Robot.cpp le 29/12.
+accueil 0
+bulle 0
+depart
+accueil 0
+bulle 0
+attendre 800
+sauver ../page/brut/Long road.vcv
+clic "HIDE"
+attendre 300
+lecture 1
+mesures 2
+
+dire SENTIER : GEN écrit l'ordre des scènes
+ajouter Sentier
+attendre 400
+choisir Sentier
+attendre 300
+clic "GEN"
+attendre 400
+survol 120 27 60
+mesures 2
+capture ../page/brut/sentier.png
+
+dire LUCIOLE
+ajouter Luciole
+attendre 400
+choisir Luciole
+attendre 300
+survol 120 27 60
+mesures 2
+capture ../page/brut/luciole.png
+dire l'animation : luciole
+survol 120 27 60
+fois 24
+attendre 40
+capture ../page/gif/luciole_1_$i.png
+fin
+
+dire CONFLUENCE : six morceaux faits par nos outils, deux qui jouent ensemble
+ajouter Confluence
+attendre 400
+choisir Confluence
+attendre 400
+disque ../page/sons/tide.wav 1
+attendre 200
+disque ../page/sons/cedar.wav 2
+attendre 200
+disque ../page/sons/ember.wav 1
+attendre 200
+disque ../page/sons/slate.wav 2
+attendre 200
+disque ../page/sons/moss.wav 2
+attendre 200
+disque ../page/sons/lantern.wav 1
+attendre 200
+clic "PLAY A"
+attendre 6000
+clic "SYNC B"
+clic "PLAY B"
+attendre 3000
+clic "CUE 3 A"
+attendre 200
+clic "CUE 3 B"
+attendre 200
+survol 120 27 60
+mesures 4
+capture ../page/brut/confluence.png
+quitter

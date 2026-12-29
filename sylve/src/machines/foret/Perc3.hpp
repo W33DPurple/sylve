@@ -117,6 +117,7 @@
 				break;
 			}
 			case SDSV: {
+				ph[0] = 0.25f;  // (28/12) from the triangle's zero: its top was a click of its own that hid CLICK
 				baseHz = free12(180.f);
 				oEnv = 0.25f + 0.75f * vel;
 				oK = std::exp(-1.f / (lib::expo(0.04f, 0.9f, c.decay) * sr));
@@ -247,7 +248,7 @@
 					x3DAt = d;
 					x3DNorm = 1.f / lib::fastTanh(d);
 				}
-				y = oEnv * lib::fastTanh(d * s) * x3DNorm;
+				y = oEnv * lib::fastTanh(d * s) * x3DNorm + 0.8f * x3Click * (pulse - x3Lp);  // (28/12) beside the drive too: it flattened the PULSE
 				break;
 			}
 			case SDSV: {
@@ -263,7 +264,7 @@
 				float pulse = t < 0.0005f ? 1.f : 0.f;
 				x3Lp += 0.25f * (pulse - x3Lp);
 				float mix = clamp01(c1);
-				y = oEnv * ((1.f - 0.7f * mix) * tone + 1.3f * mix * nz) + x3Click * (pulse - x3Lp);
+				y = oEnv * ((1.f - 0.7f * mix) * tone + 1.3f * mix * nz) + 1.6f * x3Click * (pulse - x3Lp);
 				break;
 			}
 			case SYNCUSS: {

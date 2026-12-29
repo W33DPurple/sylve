@@ -1,0 +1,780 @@
+SYLVE-PAGE 1 88 777 11 37 5018
+47 What was just played, the order of the steps > 
+9 ACTES_DIT
+36 line:panel:USER > Save || press:USER
+11 ACTES_GARDE
+23 Tuning (micro-tonality)
+12 ACTES_ACCORD
+3 all
+6 Player
+14 cell:HUMAN_NEW
+6 SuKeep
+24 line:app:Keep this sound
+20 SOUNDS/Keep this one
+6 SuMine
+30 line:app:Its sounds, in a list
+11 SOUNDS/Mine
+13 SOUNDS/Browse
+6 SuHelp
+35 line:app:Help, with examples to try
+6 SuFind
+20 line:Find a sound...
+5 SuDup
+14 line:Duplicate
+6 SuFact
+15 line:Initialize
+6 SuGone
+27 line:app:Remove the machine
+6 SuHush
+23 line:app:Silence it now
+7 SuAlone
+33 line:app:Record this machine only
+5 SuAdd
+32 line:app:Add a guest > {SuGuest}
+8 SuFreeze
+30 freeze:{SuFreeze:0|1|2|4|8|16}
+7 SuScale
+10 line:core:
+151  > {SuScale:Equal|Just|Just|Just|EDO|EDO|EDO|Maqam|Maqam|Maqam|Maqam|Maqam|Makam|Makam|Makam|Raga|Raga|Raga|Raga|Raga|Raga|Gamelan|Gamelan} > {SuScale}
+5 SuScl
+25  > Open the Scales folder
+6 SuScls
+9  > Rescan
+23 Keep what I just played
+9 line:app:
+28 Write down what chance chose
+12 PATTERN/Copy
+12 pattern:copy
+13 PATTERN/Paste
+13 pattern:paste
+14 PATTERN/Double
+14 pattern:double
+13 PATTERN/Clear
+13 pattern:clear
+5 foret
+10 press:USER
+9 press:KIT
+18 SOUNDS/Start again
+49 line:Factory kit (sound only) > BREAKS/DNB > INIT
+6 SuLoad
+77 line:Factory kit ({SuTakes:sound and pattern|sound only}) > {SuFam} > {SuKit}
+6 SuScan
+19 line:Rescan samples
+7 SuKeepV
+30 line:sound {n}:Save this sound
+6 SuFile
+33 line:sound {n}:Load a sample file
+30 line:sound {n}:Find a sound...
+6 SuTune
+30 line:sound {n}:Tune the sample
+6 SuBare
+30 open:sound {n}:The voice alone
+7 SuVideP
+20 line:sound {n}:EMPTY
+6 racine
+11 press:PATCH
+14 press:FAM INIT
+16 PATTERN/Quantize
+11 press:QUANT
+33 PATTERN/Play a ready-made line...
+11 press:LINES
+22 PATTERN/Stop that line
+10 press:STOP
+38 PATTERN/Write that line in the pattern
+10 press:COPY
+50 PATTERN/That line comes in on the beat, or the bar
+10 press:SYNC
+70 line:{SuTakes:Factory patch|Factory patch with its line} > {SuBank}  (
+6 SuInit
+6 SuCopy
+15 press:{A>B|B>A}
+6 SuSwap
+33 line:The two sounds change places
+7 SuTable
+102 line:Wavetables > Factory wavetables > {SuTable:01|02|03|04|05|06|07|08|09|10|11|12} > for sound {A|B}
+5 SuWav
+47 line:Wavetables > USER {SuSlot} > Load a WAV...
+6 SuVide
+49 line:Wavetables > USER {SuSlot} > Empty this slot
+7 canopee
+29 line:Init (the starting sound
+19 press:{S1>S2|S2>S1}
+6 SuSolo
+10 press:SOLO
+6 SuMute
+10 press:MUTE
+38 line:SOUND {n}: load a WAV into GRAINS
+8 SuPhrase
+20 do:phrase {SuPhrase}
+7 SuWords
+19 do:words {SuPhrase}
+6 SuSave
+21 line:Preset > Save as
+6 SuOpen
+18 line:Preset > Open
+8 Quantize
+18 Put it on the grid
+5 chant
+29 line:Factory phrase > {SuPhr}
+7 SuCopyP
+20 line:Copy the phrase
+8 SuPasteP
+37 line:Paste a phrase copied from CHANT
+6 SuMidi
+35 line:Save the phrase as a MIDI file
+5 rosee
+24 SOUNDS/Keep this climate
+18 SOUNDS/My climates
+3 GEN
+24 gen:GEN || press:NEW ALL
+6 MUTATE
+23 gen:MUTATE || press:NEW
+35 PATTERN/Another seed for this voice
+7 do:seed
+36 PATTERN/Another seed for every voice
+8 do:seeds
+24 PATTERN/Double its steps
+9 do:double
+33 PATTERN/Copy it to the next voice
+7 do:copy
+35 PATTERN/Its last bar into its steps
+9 do:caught
+23 PATTERN/Clear its steps
+8 do:clear
+5 brume
+21 SOUNDS/My atmospheres
+23 line:Grains: load a WAV
+6 SuLive
+39 line:Grains: back to the living capture
+6 do:gen
+19 PATTERN/A new chord
+11 press:CHORD
+23 PATTERN/Clear its notes
+11 press:CLEAR
+24 PATTERN/Empty it: silent
+39 line:panel:SOUND > EMPTY || press:SOUND
+33 PATTERN/Copy it to the next layer
+9 do:tonext
+39 PATTERN/Back to the sound before MUTATE
+12 press:ANCHOR
+26 PATTERN/Grains: load a WAV
+37 PATTERN/Grains: back to what it hears
+5 liane
+10 press:SAVE
+23 open:Load from the bank
+22 SOUNDS/Keep this sound
+16 SOUNDS/My sounds
+29 line:GEN in a style > {Style}
+22 PATTERN/Copy its steps
+10 track:copy
+24 PATTERN/Paste steps here
+11 track:paste
+21 PATTERN/Every step on
+8 do:allon
+22 PATTERN/Every step off
+9 do:alloff
+30 PATTERN/Turn it one step later
+7 do:turn
+33 PATTERN/Copy it to the next liane
+25 PATTERN/Unlock every step
+9 do:unlock
+5 epine
+32 SOUNDS/Save the kit in your bank
+30 SOUNDS/Load a kit of your bank
+40 line:Load a sound file on the pad chosen
+6 SuDice
+10 press:DICE
+6 SuPadC
+10 do:copypad
+6 SuPadP
+11 do:pastepad
+6 SuChop
+10 do:choprow
+7 SuChop2
+12 do:chopabove
+33 SOUNDS/Load a file on this pad…
+32 SOUNDS/Cut its file over the row
+39 SOUNDS/Cut its file over the rows above
+24 PATTERN/Copy the pattern
+22 PATTERN/Clear this row
+11 do:clearrow
+28 PATTERN/Clear the eight rows
+24 SOUNDS/Empty the 64 pads
+11 do:emptykit
+6 graine
+27 SOUNDS/Save the eight slots
+26 SOUNDS/Load eight slots…
+45 line:Load a sound file into a slot > Slot {n}
+7 SuLayer
+37 line:Add a layer to a slot > Slot {n}
+7 do:bare
+5 SuOut
+8 do:empty
+27 SOUNDS/Load a sound file…
+6 SuDirG
+16 line:Sample bank
+35 SOUNDS/Choose your sample folder…
+25 line:Read the files again
+27 SOUNDS/Read the files again
+28 PATTERN/Copy the eight slots
+23 PATTERN/Clear this slot
+11 track:clear
+29 PATTERN/Clear the eight slots
+28 PATTERN/Back to the last GEN
+7 recolte
+27 SOUNDS/Save the eight loops
+26 SOUNDS/Load eight loops…
+43 line:Load a WAV into a track... > Track {n}
+35 SOUNDS/Load a WAV into this loop…
+6 SuWavS
+53 line:Save a track's loop as a WAV file... > Track {n}
+7 SuBreak
+52 line:A track's loop as a break for FORET > Track {n}
+5 SuCut
+50 line:All 8 slices of a track for FORET > Track {n}
+5 SuOne
+17 do:give {tranche}
+7 SuOpenS
+34 line:Open the folder of the slices
+7 SuClean
+35 line:Clean the folder of the slices
+36 SOUNDS/Open the folder of the slices
+44 SOUNDS/Clean that folder: keep the 64 newest
+7 gen:GEN
+10 gen:MUTATE
+35 PATTERN/Copy the steps of this loop
+31 PATTERN/Paste them on this loop
+41 PATTERN/Copy the steps of the eight loops
+22 PATTERN/Paste them all
+36 PATTERN/Clear the steps of this loop
+27 PATTERN/Clear all the steps
+7 atelier
+32 SOUNDS/Save the sound that plays
+24 SOUNDS/Load one of yours
+18 line:INIT: one saw
+34 SOUNDS/Init: one saw, nothing else
+8 SuSample
+33 line:Load a sample: a table of it
+34 SOUNDS/Load a sample as a table...
+6 SuRack
+92 line:BLEND: two sounds melted into one > A, whose wave leads > Take what the rack plays next
+8 SuTableA
+110 line:Wavetables USER 1-8 > USER {SuSlot} > Factory wavetables > {SuTableA:01|02|03|04|05|06|07|08|09|10|11|12}
+56 line:Wavetables USER 1-8 > USER {SuSlot} > Load a WAV...
+58 line:Wavetables USER 1-8 > USER {SuSlot} > Empty this slot
+5 SuDir
+42 line:Wavetables USER 1-8 > Open the folder
+34 SOUNDS/Open the folder of the WAVs
+6 SuRend
+35 line:Open the folder of the renders
+11 LOAD ONE...
+59 line:IMAGE: a picture becomes a sound > Load a PNG or a JPG
+7 lisiere
+4 SuAt
+12 press:BROWSE
+6 SuEdit
+12 press:RETURN
+10 press:INIT
+25 SOUNDS/Edit it in ATELIER
+35 SOUNDS/Back to the sound as it came
+10 press:BACK
+23 SOUNDS/Empty this track
+28 PATTERN/Copy the four tracks
+23 PATTERN/Copy this track
+27 PATTERN/Paste on this track
+24 PATTERN/Clear this track
+29 PATTERN/Clear the four tracks
+5 orage
+20 SOUNDS/Save this set
+17 SOUNDS/My sets...
+30 line:Factory presets > {SuPre}
+7 SuInitO
+15 line:Init ORAGE
+16 PATTERN/Clear it
+21 PATTERN/Copy it to...
+33 open:Copy the transition shown to
+33 PATTERN/Every curve twice as long
+8 do:twice
+5 Reset
+8 do:reset
+2 M1
+10 do:model 1
+2 M2
+10 do:model 2
+2 M3
+10 do:model 3
+2 M4
+10 do:model 4
+17 WHO/On the master
+16 on:Master insert
+21 WHO/Send A > Return A
+40 line:On a send bus of Push Core > Send A
+21 WHO/Send B > Return B
+40 line:On a send bus of Push Core > Send B
+21 WHO/Send C > Return C
+40 line:On a send bus of Push Core > Send C
+21 WHO/Send D > Return D
+40 line:On a send bus of Push Core > Send D
+31 WHO/Send C, fed by each machine
+21 on:Push Core's Send C
+6 ecorce
+20 SOUNDS/Save this one
+14 SOUNDS/Open...
+16 SOUNDS/Delete...
+11 open:Delete
+5 SuRef
+34 line:Reference: open a WAV or AIFF
+22 PATTERN/Start it again
+9 scene:now
+11 scene:clear
+34 open:Copy the master that plays to
+20 PATTERN/Rename it...
+7 do:name
+7 Apprend
+8 do:learn
+30 WHO/On the master, after ORAGE
+29 on:Master insert, after ORAGE
+21 WHO/Not on the master
+30 off:Master insert, after ORAGE
+7 luciole
+23 SOUNDS/Save this one...
+5 SuPic
+32 line:Pictures > Add a picture...
+6 SuPics
+44 line:Pictures > Open a folder of pictures...
+6 SuNone
+31 line:Pictures > Remove them all
+6 SuObsA
+57 line:The image in OBS > Copy the address: the image alone
+6 SuObsB
+55 line:The image in OBS > Copy the address: over the rest
+5 SuObs
+74 line:The image in OBS > {SuObs:Close it|Copy the address: the image alone}
+10 scene:copy
+11 scene:paste
+9 do:anchor
+19 SOUNDS/Rename it...
+14 open:Rename...
+4 seve
+11 line:MUTATE
+15 PATTERN/All new
+8 do:other
+15 PATTERN/Vary it
+7 do:vary
+12 PATTERN/Dice
+7 do:dice
+8 do:paste
+7 sentier
+41 line:song {song}:GEN in a style > {Style}
+23 line:song {song}:MUTATE
+35 line:song {song}:Back to the anchor
+22 line:song {song}:Clear
+7 SuGoBar
+36 line:section {n}:Go there (next bar)
+7 SuGoNow
+29 line:section {n}:Go there now
+7 SuAfter
+36 line:section {n}:Insert a copy after
+6 SuCutS
+23 line:section {n}:Remove
+6 SuLong
+16 do:double {song}
+7 SuSplit
+15 do:split {song}
+6 SuNewS
+13 do:add {song}
+15 PATTERN/Copy it
+14 do:copy {song}
+18 PATTERN/Paste here
+15 do:paste {song}
+17 PATTERN/Rename it
+14 do:name {song}
+5 knobs
+5 Learn
+6 Forget
+9 do:forget
+5 Clear
+4 Keep
+7 do:keep
+23 PATTERN/Forget them all
+12 do:forgetall
+28 PATTERN/Clear every movement
+11 do:clearall
+47 PATTERN/Take the eight best of the next machine
+7 do:take
+5 grain
+29 line:Slot {n} > Import WAV...
+5 SuExp
+29 line:Slot {n} > Export WAV...
+6 SuExpK
+41 line:Slot {n} > Export the slices as WAVs
+7 SuSlice
+40 line:Slot {n} > Auto-slice on transients
+22 SOUNDS/Find a sound…
+22 PATTERN/Open a file…
+24 PATTERN/Export as WAV…
+37 PATTERN/Export the slices as a kit…
+6 keybed
+7 SuInstr
+24 line:Slot {n} > Load SFZ
+6 SuDirK
+37 line:Slot {n} > Load a folder of WAVs
+7 SuFindI
+21 line:Slot {n} > Clear
+28 SOUNDS/Find an instrument…
+41 PATTERN/Open SFZ, DecentSampler or WAV…
+31 PATTERN/Open a folder of WAV…
+21 PATTERN/All notes off
+6 do:off
+23 WHO/A layer of CANOPÉE
+29 on:Play as a layer of CANOPEE
+16 WHO/Its own keys
+30 off:Play as a layer of CANOPEE
+4 keys
+6 chance
+32 PATTERN/All the same as this one
+7 do:same
+18 PATTERN/All always
+9 do:always
+18 PATTERN/Other dice
+19 PATTERN/Start again
+6 chords
+9 do:mutate
+26 PATTERN/Clear these chords
+23 PATTERN/Clear all eight
+5 steps
+27 PATTERN/Turn it by one step
+23 PATTERN/Clear this line
+17 PATTERN/Clear all
+6 turing
+16 PATTERN/New loop
+6 do:new
+28 PATTERN/Turn every bead over
+38 PATTERN/Keep it in the next free place
+8 pushcore
+5 SuRec
+61 line:{SuRec:Stop recording|Start recording the master to WAV}
+8 SuRecDir
+27 line:Open recordings folder
+8 SuSetDir
+21 line:Open sets folder
+6 SuMacL
+50 line:Rack macros > {SuMac}  > Learn with the mouse
+6 SuMacE
+48 line:Rack macros > {SuMac}  > Clear its controls
+7 SuXlClr
+25 line:Clear every XL LEARN
+6 SuMacN
+20 do:macroname {SuMac}
+25 PATTERN/Copy this channel
+14 do:copychannel
+25 PATTERN/Paste on this one
+15 do:pastechannel
+20 PATTERN/Back to flat
+7 do:flat
+31 PATTERN/Let go of all the solos
+9 do:nosolo
+31 PATTERN/Let go of all the mutes
+9 do:nomute
+28 SOUNDS/Sylve gives the tempo
+15 line:SYNC > Off
+24 SOUNDS/MIDI: Sylve leads
+21 line:SYNC > MIDI lead
+26 SOUNDS/MIDI: Sylve follows
+23 line:SYNC > MIDI follow
+19 SOUNDS/Ableton Link
+24 line:SYNC > Ableton Link
+7 session
+13 do:copy {tag}
+14 do:paste {tag}
+31 PATTERN/Double all its patterns
+15 do:double {tag}
+34 PATTERN/Everything on the same row
+16 do:samerow {tag}
+16 PATTERN/Empty it
+14 do:empty {tag}
+35 SOUNDS/Keep the whole rack as a set
+10 do:keepset
+27 open:Sets of the whole rack
+4 Snap
+10 do:keepnew
+8 SuCalled
+9 do:called
+7 DoINTRO
+13 do:makefrom 0
+8 DoGROOVE
+13 do:makefrom 1
+7 DoBUILD
+13 do:makefrom 2
+6 DoDROP
+13 do:makefrom 3
+7 DoBREAK
+13 do:makefrom 4
+6 DoPEAK
+13 do:makefrom 5
+7 DoOUTRO
+13 do:makefrom 6
+6 DoAMBI
+13 do:makefrom 7
+6 BpmNow
+66 line:core:Rack scenes: key & tempo > {tag} > Tempo > The tempo now
+7 AllKeep
+61 line:core:Rack scenes: key & tempo > {tag} > All back to KEEP
+5 ACTES
+6 source
+6 pollen
+5 spore
+22 PATTERN/Empty its gate
+11 do:gatenone
+42 PATTERN/Its gate on every layer that plays
+10 do:gateall
+6 friche
+19 line:panel:ATMOS > 
+16   || press:ATMOS
+7 SOUNDS/
+0 
+7 forEach
+4 Aube
+8 Sousbois
+8 Mycelium
+5 Lagon
+6 Nebula
+8 Cathedra
+8 Breakdwn
+5 Ombre
+7 Factory
+6 Hangar
+7 Foundry
+5 Night
+7 Circuit
+4 Rust
+4 Void
+8 Workshop
+21 line:panel:CLIMATE > 
+18   || press:CLIMATE
+11 Morning dew
+4 Cave
+8 Tin roof
+11 Night swamp
+10 Greenhouse
+8 Tropical
+12 Under canopy
+6 Bamboo
+8 Min dots
+8 Min wood
+9 Min glass
+23 line:Factory presets > 
+8 DUB ECHO
+5 LO-FI
+8 TELEPHON
+7 PUMPING
+8 BIG HALL
+7 SHIMMER
+7 SPRINGS
+4 TAPE
+7 GATE 16
+8 HALFTIME
+5 NIGHT
+8 PHASE 90
+5 ROBOT
+8 WIDE OFF
+6 DESERT
+8 SCREAMER
+8 BUILD303
+8 TRANCEGT
+8 PRE DROP
+7 DUB END
+8 RPT SHUF
+6 SuPush
+23 Editor: follow the Push
+5 SuOff
+6 Bypass
+6 SuDuck
+28 app:Every duck listens to it
+5 SuArm
+21 app:Arm for recording
+6 SuChan
+15 app:Its channel
+5 OpBar
+36 Options > Mutes and solos on the bar
+6 OpTail
+34 Options > Mute: lets the tail ring
+7 OpGhost
+46 Options > Side-chain: a muted kick still pumps
+7 OpVtone
+18 Options > Vel>Tone
+7 OpStrip
+29 Options > Strip: takes ENERGY
+7 OpGuard
+30 Options > Note: VOICE / FAMILY
+8 OpLevels
+35 Options > Voices: each at the level
+6 OpClip
+28 Options > Bus: a linear zone
+7 SuCycle
+34 Wavetables > USER {SuSlot} > Cycle
+7 OpLatch
+27 Your keys > Held notes stay
+6 OpRoll
+33 Your keys > What you hold repeats
+8 OpAccent
+31 Your keys > Every note accented
+8 OpRollRt
+17 Speed of the roll
+38 Your keys > Every strike at full force
+7 SuPitch
+35 Slices of a file take: time-stretch
+7 SuQuant
+33 Quantizer always follows the mood
+6 SuRecF
+16 Recording format
+7 SuStems
+16 Record stems too
+6 SuSetQ
+14 A set lands on
+6 SuConc
+12 Concert mode
+6 SuTwin
+14 Twinned synths
+8 SuPuAuto
+21 Auto-detect User port
+6 SuPuIn
+29 Push MIDI input # MIDI device
+7 SuPuOut
+30 Push MIDI output # MIDI device
+8 SuPuPoly
+15 Poly aftertouch
+8 SuPuUser
+14 Keep User mode
+5 SuSyO
+39 SYNC: MIDI clock out port # MIDI device
+5 SuSyI
+38 SYNC: MIDI clock in port # MIDI device
+8 SuXlAuto
+29 Auto-detect Launch Control XL
+7 SuXlMod
+8 XL model
+8 SuXlUnit
+7 XL unit
+6 SuXlIn
+27 XL MIDI input # MIDI device
+7 SuXlOut
+28 XL MIDI output # MIDI device
+7 SuXlTwo
+23 XL second plane latched
+5 ETATS
+6 actesN
+6 choisi
+1 M
+2 ed
+1 e
+8 actesIci
+1 n
+6 String
+4 song
+7 chanson
+3 tag
+1 A
+7 tranche
+1 :
+7 indexOf
+1 S
+1 m
+1 .
+5 slice
+1 |
+5 split
+1 v
+5 round
+4 Math
+1 o
+8 actesMot
+4 join
+1 }
+3 map
+1 {
+9 actesMots
+3  # 
+5 lines
+5 sylve
+5 parse
+4 JSON
+9 findIndex
+6 length
+11 actesLignes
+3  > 
+9 actesVers
+11 lastIndexOf
+4 app:
+11 toLowerCase
+4 find
+10 actesLigne
+6 filter
+1 x
+1 y
+1 w
+1 i
+3 ✔
+1 f
+10 actesOuvre
+4 line
+4 menu
+28 They already hear what plays
+18 No master kept yet
+18 This loop is empty
+14 No picture yet
+16 No look kept yet
+19 No section here yet
+18 This slot is empty
+5 PALES
+5 press
+3 can
+4 open
+4 some
+2 on
+3 off
+4 all8
+1 *
+4 cell
+3 key
+5 cells
+9 actesPeut
+4  || 
+9 actesPale
+11 NO MACHINE 
+24 Nobody in this place yet
+8 PATTERN/
+10 actesPales
+8 actesDit
+5 track
+7 pattern
+2 do
+1  
+3 act
+1 1
+3 set
+3 gen
+6 freeze
+5 scene
+3 ici
+3 SCN
+4 copy
+5 copie
+5 clear
+3 now
+6 copyTo
+4 acte
+4 agis
+10 0123456789
+3 Cue
+8 actesCle
+9 actesVoie
+4 lien
+1 t
+1 !
+5 line:
+7 litEtat
+8 poseEtat
+8 actes.js
+1 -1 0 2 4 3 700 96 260 9 5
+2 -1 2 0 533 168 74 1 28 25 142 10 521 32 2 532 8 0 32 32 2 530 32 8 1 1 0 2 531 2 -1 2 0 533 169 74 1 28 25 529 10 521 32 2 532 8 0 32 32 2 530 32 8 1 1 0 2 531 2 -1 2 0 533 170 74 1 28 25 123 10 521 32 2 532 8 0 32 32 2 551 32 8 1 1 0 2 552 1 -1 1 0 533 171 74 1 28 25 285 10 521 32 2 532 8 0 32 2 564 8 0 0 -1 0 0 669 199 74 1 80 56 45 10 664 1 2 10 664 56 25 665 66 0 10 666 0 67 0 665 66 0 10 666 0 0 54 25 667 66 0 10 668 0 1 2 1 -1 4 0 689 200 74 8 75 38 8 0 2 670 80 66 0 10 671 1 32 66 0 10 669 0 1 0 0 75 38 8 0 2 672 80 66 0 10 671 1 32 56 25 673 66 0 10 666 0 67 0 673 66 0 10 666 0 0 1 2 1 0 0 75 38 8 0 2 674 80 56 25 674 66 0 10 666 0 67 0 674 66 0 10 666 0 0 32 2 675 32 66 0 10 669 0 1 0 0 75 38 8 0 2 676 80 66 0 10 671 1 32 56 25 676 66 0 10 666 0 67 0 676 66 0 10 666 0 0 1 2 1 0 0 64 2 11 1 67 0 678 8 0 1 2 677 11 2 26 10 679 32 32 10 680 2 681 56 42 8 1 1 2 8 0 67 0 682 8 0 2 1 2 8 1 75 57 8 2 80 54 26 67 0 684 8 0 1 2 683 66 0 10 669 0 2 533 0 11 3 67 0 686 10 687 1 25 685 8 2 80 56 42 8 1 1 2 66 0 10 671 1 26 25 688 8 2 8 3 54 26 67 0 684 67 0 682 8 0 1 32 8 1 1 0 1 2 683 8 3 2 533 2 -1 3 0 533 209 74 2 11 2 56 8 1 67 0 678 8 0 1 2 691 1 1 80 56 42 8 2 1 2 8 0 32 66 0 10 689 1 67 0 682 8 0 2 1 2 8 2 67 0 682 8 0 1 32 8 2 1 0 1 -1 1 0 694 209 74 1 80 67 0 690 67 0 692 67 0 684 8 0 1 2 693 1 65 6 1 2 533 1 -1 1 0 533 213 74 1 80 53 38 26 8 0 1 3 1 2 38 26 8 0 1 2 9 0 0 2 -1 2 0 533 213 74 1 80 53 45 8 1 9 0 1 39 26 8 0 1 3 1 0 1 -1 5 2 702 211 74 4 64 4 11 1 70 67 0 684 8 0 1 2 695 11 2 26 8 1 1 2 12 0 0 26 8 1 1 0 11 3 54 67 0 698 10 699 1 67 0 696 10 697 1 8 2 18 0 75 57 9 0 0 80 8 3 0 64 2 12 0 1 32 67 0 700 8 3 1 65 8 1 0 11 4 56 9 0 1 67 0 700 8 3 1 65 9 1 2 80 56 9 0 1 67 0 682 8 3 2 9 0 1 56 42 8 4 1 2 25 701 8 3 8 4 18 0 2 -1 2 0 704 215 74 1 80 32 56 54 38 8 0 2 533 38 67 0 682 8 0 1 1 1 2 677 8 0 32 26 67 0 684 8 0 1 2 695 1 2 2 703 26 67 0 684 8 1 1 2 703 1 2 1 -1 1 0 533 219 74 1 80 53 38 26 8 0 1 3 1 0 38 67 0 678 67 0 707 26 8 0 1 2 0 1 9 0 0 1 2 1 -1 3 1 709 217 74 2 64 3 11 1 67 0 705 8 0 1 2 703 11 2 56 53 42 8 1 1 2 38 67 0 678 8 0 1 2 706 1 2 1 4 1 2 12 0 0 67 0 707 56 42 8 1 1 2 67 0 682 8 0 1 8 2 67 0 682 8 0 1 32 8 1 1 5 0 80 67 0 708 66 0 10 702 1 56 42 8 1 1 2 67 0 682 8 0 2 1 2 8 2 67 0 682 8 0 2 1 2 8 1 1 65 12 1 -1 1 0 533 222 74 1 80 54 38 26 8 0 1 3 1 0 38 26 8 0 1 3 1 3 1 -1 1 0 533 223 74 1 80 26 8 0 1 2 1 -1 1 0 533 223 74 1 80 45 67 0 678 26 8 0 1 0 1 2 715 1 2 1 -1 1 0 716 223 74 1 80 56 38 26 26 9 0 1 8 0 1 3 1 3 66 0 10 717 1 66 0 10 704 2 9 0 0 26 26 9 0 1 8 0 1 2 67 0 718 10 697 2 66 0 10 704 2 9 0 0 26 26 9 0 1 8 0 1 2 1 2 1 -1 1 2 717 221 74 5 12 0 0 8 0 12 0 1 67 0 710 66 0 10 702 1 9 0 0 1 65 14 75 57 25 701 9 0 1 80 6 0 13 719 19 6 20 711 1 6 20 712 1 7 20 713 1 8 20 688 67 0 692 9 0 1 1 65 15 20 714 67 0 700 9 0 1 1 65 16 20 716 65 17 80 5 1 -1 1 0 533 241 74 1 80 54 38 26 8 0 1 3 1 0 38 26 8 0 1 3 1 3 1 -1 1 0 533 244 74 1 80 38 25 737 8 0 9 0 0 1 -1 3 1 739 238 74 7 64 3 11 1 67 0 678 8 0 1 2 677 11 2 67 0 682 8 0 2 1 2 8 1 12 0 0 66 0 10 694 1 67 0 682 8 0 1 32 8 1 1 0 75 54 38 8 2 2 718 38 8 2 2 728 80 54 57 25 729 10 697 57 57 67 0 729 10 697 2 8 2 9 0 0 0 75 38 8 2 2 730 80 67 0 731 66 0 10 702 1 9 0 0 1 65 19 0 75 54 38 8 2 2 732 38 8 2 2 733 80 57 57 66 0 10 709 1 9 0 0 0 75 38 8 2 2 734 80 54 57 25 729 10 697 57 57 67 0 729 10 697 2 2 718 67 0 690 67 0 684 9 0 0 1 2 735 1 1 0 0 75 38 8 2 2 736 80 67 0 731 10 738 1 65 20 0 80 5 1 -1 3 0 741 248 74 2 64 2 11 1 26 54 26 10 727 10 680 19 0 8 0 11 2 53 8 1 54 26 54 26 10 521 10 680 19 0 8 0 26 25 6 10 521 8 0 80 56 53 8 2 57 67 0 731 67 0 684 8 2 1 2 740 1 10 739 8 1 2 533 2 -1 3 0 533 250 74 2 11 2 56 38 67 0 678 66 0 10 671 1 8 0 1 2 742 1 2 2 743 54 66 0 10 741 1 32 2 532 8 0 66 0 10 741 1 32 2 744 8 0 75 8 2 28 9 0 0 8 1 8 2 0 1 -1 1 1 745 250 74 3 12 0 0 19 0 67 0 534 8 0 1 65 23 80 9 0 0 1 -1 1 0 533 258 74 1 80 38 25 737 8 0 9 0 0 1 -1 10 1 533 253 74 11 64 3 11 1 67 0 678 8 0 1 2 677 11 2 67 0 682 8 0 2 1 2 8 1 12 0 0 66 0 10 694 1 67 0 682 8 0 1 32 8 1 1 0 75 38 8 2 2 730 80 66 0 10 717 1 9 0 0 0 75 38 8 2 2 747 80 57 57 67 0 748 10 697 3 9 0 0 1 1 66 0 10 669 0 0 75 38 8 2 2 749 74 3 64 2 11 3 67 0 678 9 0 0 1 2 750 11 4 67 0 751 10 697 3 56 42 8 3 1 2 9 0 0 67 0 682 9 0 0 2 1 2 8 3 56 42 8 3 1 2 2 533 67 0 682 9 0 0 1 32 8 3 1 0 66 0 10 669 0 13 746 67 0 682 8 4 1 1 0 80 54 38 26 8 4 1 2 2 752 39 10 746 2 533 0 75 38 8 2 2 736 74 3 11 5 67 0 708 10 738 1 65 25 75 8 5 67 0 753 10 697 3 25 670 8 5 1 0 1 0 0 80 57 57 8 5 0 75 38 8 2 2 754 80 57 57 53 25 754 10 697 67 0 754 10 697 1 9 0 0 0 75 38 8 2 2 734 74 3 11 6 6 74 2 11 7 1 0 76 0 42 8 7 1 9 29 33 1 8 7 1 1 11 6 54 67 0 718 10 697 2 67 0 690 67 0 684 9 0 0 1 2 735 1 8 7 1 2 8 6 80 57 57 8 6 0 75 54 38 8 2 2 732 38 8 2 2 733 74 2 11 8 66 0 10 709 1 9 0 0 80 53 57 57 8 8 54 38 45 67 0 678 26 8 8 1 0 1 2 715 1 2 38 8 2 2 732 57 57 67 0 718 10 697 2 9 0 0 1 2 0 75 38 8 2 2 755 74 2 67 0 755 10 697 1 59 9 0 0 80 5 0 75 38 8 2 2 756 74 4 11 9 25 757 10 758 75 42 8 9 1 2 80 6 0 75 38 9 0 0 2 759 27 760 10 758 8 9 75 54 38 9 0 0 2 761 38 9 0 0 2 762 67 0 756 10 697 3 9 0 0 8 9 1 2 75 38 25 760 10 758 4 80 6 67 0 756 10 697 3 2 763 25 760 10 758 8 9 80 5 0 80 66 0 10 764 1 32 32 8 2 2 677 9 0 0 1 -1 1 0 765 253 74 1 80 67 0 731 67 0 684 64 2 13 746 2 533 54 8 0 2 533 1 2 740 1 65 26 1 -1 5 0 768 267 74 4 64 3 11 1 70 67 0 684 8 0 1 2 681 11 2 26 8 1 1 2 11 3 26 8 1 1 0 11 4 25 701 8 2 76 0 53 43 8 4 1 2 45 67 0 678 2 766 1 26 8 2 33 8 4 1 0 1 2 0 29 33 1 8 4 1 0 80 18 3 67 0 682 8 2 2 1 2 8 4 8 3 56 42 8 4 25 701 8 2 33 59 67 0 682 8 2 1 8 4 1 0 56 38 8 3 2 767 1 2 1 1 2 -1 3 0 769 268 74 4 13 664 26 66 0 10 768 1 8 0 1 3 11 2 66 0 10 694 1 8 1 13 664 1 1 80 8 2 1 -1 1 0 533 281 74 1 80 38 26 8 0 1 3 1 0 1 -1 1 0 533 281 74 1 80 45 67 0 678 26 8 0 1 0 1 2 715 1 2 1 -1 1 0 533 282 74 1 80 26 8 0 1 2 1 -1 11 0 774 271 74 6 64 5 11 1 70 66 0 10 768 1 8 0 11 2 26 8 1 1 2 11 3 26 8 1 1 0 11 4 54 26 54 26 10 663 8 2 19 0 8 3 26 25 6 10 663 8 3 11 5 26 10 679 8 0 75 54 57 8 5 25 770 8 5 80 6 0 75 57 8 4 74 5 11 6 54 26 54 26 10 521 8 2 19 0 8 3 2 533 75 54 54 39 25 771 8 5 2 772 39 67 0 678 8 6 1 2 773 1 2 42 67 0 678 8 6 1 32 32 2 693 8 3 2 677 1 2 80 6 0 27 685 8 5 1 2 27 685 8 5 56 66 0 10 709 1 66 0 10 769 2 8 0 67 0 682 8 6 1 1 10 1 0 1 2 80 5 0 11 7 66 0 10 769 2 8 0 8 4 75 38 25 771 8 5 2 772 74 2 11 8 66 0 10 709 1 8 7 75 8 8 27 685 8 5 56 45 67 0 678 26 8 8 1 0 1 2 715 1 2 1 0 1 2 0 74 3 64 2 11 9 67 0 710 66 0 10 702 1 8 7 1 65 30 11 10 67 0 700 8 9 1 65 31 75 53 25 701 8 9 54 39 25 701 8 9 25 701 25 688 8 5 45 67 0 678 8 7 1 2 695 1 2 27 688 8 5 67 0 692 8 9 1 65 32 0 75 45 8 10 1 2 27 685 8 5 8 10 0 80 5 1 -1 1 0 533 292 74 1 80 38 26 8 0 1 3 1 0 2 -1 10 0 775 288 74 8 64 5 11 2 70 66 0 10 768 1 8 0 11 3 26 8 2 1 2 11 4 26 8 2 1 0 11 5 54 26 54 26 10 663 8 3 19 0 8 4 26 25 6 10 663 8 4 11 6 26 10 679 8 0 75 54 57 8 6 25 770 8 6 80 6 0 75 57 8 5 74 2 27 685 8 6 8 1 80 66 0 10 765 1 54 26 54 26 10 521 8 3 19 0 8 4 26 25 6 10 521 8 4 0 66 0 10 774 1 8 0 75 38 67 0 686 10 687 1 25 685 8 6 8 1 80 5 0 64 3 11 7 66 0 10 769 2 8 0 8 5 11 8 56 38 25 771 8 6 2 772 4 26 67 0 710 66 0 10 702 1 8 7 1 65 34 8 1 11 9 57 57 56 38 25 771 8 6 2 772 67 0 718 10 697 2 8 7 1 2 53 8 8 67 0 718 10 697 2 66 0 10 704 2 8 7 26 8 8 1 2 1 2 75 8 9 27 685 8 6 8 1 0 80 8 9 0 -1 0 0 776 1 74 31 64 3 14 1 2 0 14 3 2 2 14 5 2 4 14 521 19 28 20 6 19 24 20 7 2 8 20 9 2 10 20 11 2 10 20 12 2 13 20 14 2 13 20 15 2 13 20 16 2 17 20 18 2 19 20 20 2 21 20 22 2 23 20 24 2 25 20 26 2 27 20 28 2 29 20 30 2 31 20 32 2 33 20 34 32 32 2 35 10 5 2 36 20 37 32 32 2 35 10 5 2 38 20 39 32 32 2 35 10 5 2 40 20 41 32 32 2 42 10 1 2 41 20 43 32 32 2 42 10 1 2 43 20 44 2 45 20 46 2 47 20 48 2 49 20 50 2 51 20 52 19 14 20 9 10 3 20 12 2 53 20 11 10 3 20 14 2 53 20 15 2 54 20 55 2 56 20 57 2 58 20 59 2 60 20 61 2 62 20 63 2 64 20 18 2 65 20 66 2 67 20 68 2 69 20 70 2 71 20 72 19 18 20 9 10 3 20 12 2 53 20 11 10 3 20 14 2 53 20 15 2 73 20 55 2 74 20 75 2 76 20 77 2 78 20 79 2 80 20 81 2 82 20 83 2 84 20 57 2 85 20 86 2 74 20 87 2 88 20 89 2 90 20 91 2 92 20 93 2 94 20 95 2 96 20 97 19 16 20 9 10 3 20 12 2 53 20 11 10 3 20 14 2 53 20 55 2 98 20 86 2 98 20 87 2 99 20 89 2 90 20 100 2 101 20 102 2 103 20 93 2 104 20 105 2 106 20 107 2 108 20 109 2 110 20 111 2 112 20 113 32 32 2 42 10 1 2 114 20 115 19 7 20 9 10 3 20 12 2 53 20 57 2 116 20 117 2 118 20 119 2 120 20 121 2 122 20 75 2 76 20 123 19 12 20 9 10 3 20 12 2 53 20 124 10 3 20 125 2 53 20 126 2 127 20 128 2 129 20 130 2 131 20 132 2 133 20 134 2 135 20 136 2 137 20 138 2 139 20 140 2 141 20 142 19 14 20 9 10 3 20 12 2 53 20 11 10 3 20 143 2 53 20 93 2 144 20 145 2 146 20 126 2 147 20 148 2 149 20 150 2 151 20 152 2 153 20 154 2 155 20 156 2 157 20 158 2 144 20 159 2 146 20 160 19 12 20 9 2 161 20 12 2 162 20 163 2 161 20 164 2 162 20 126 2 165 20 166 2 167 20 168 2 169 20 170 2 171 20 172 2 173 20 174 2 175 20 176 2 155 20 177 2 178 20 179 19 18 20 9 2 161 20 12 2 162 20 180 2 161 20 181 2 162 20 126 2 165 20 63 2 182 20 183 2 184 20 185 2 186 20 187 2 188 20 189 2 190 20 191 2 192 20 193 2 182 20 194 2 190 20 195 2 192 20 196 2 45 20 197 2 198 20 199 2 51 20 200 2 201 20 202 19 17 20 9 10 3 20 12 2 53 20 203 10 3 20 204 2 53 20 63 2 205 20 206 2 207 20 68 2 208 20 209 2 210 20 211 2 205 20 212 2 213 20 214 2 213 20 59 2 215 20 216 2 215 20 217 2 45 20 218 2 219 20 220 2 51 20 221 2 157 20 222 19 22 20 9 10 3 20 12 2 53 20 223 10 3 20 224 2 53 20 63 2 225 20 226 2 225 20 227 2 228 20 229 2 230 20 231 2 232 20 233 2 234 20 235 2 236 20 237 2 238 20 239 2 236 20 240 2 238 20 126 2 241 20 128 2 242 20 243 2 167 20 244 2 169 20 245 2 45 20 246 2 47 20 247 2 219 20 248 2 51 20 249 19 16 20 9 10 3 20 12 2 53 20 250 10 3 20 251 2 53 20 86 2 252 20 253 2 252 20 254 2 255 20 256 2 255 20 257 2 258 20 259 2 260 20 93 2 261 20 95 2 262 20 263 2 264 20 265 2 264 20 266 2 267 20 268 2 269 20 270 19 11 20 271 2 272 20 273 2 274 20 95 2 275 20 276 2 274 20 277 2 278 20 279 2 275 20 280 2 45 20 281 2 167 20 282 2 169 20 283 2 219 20 284 2 51 20 285 19 21 20 9 10 3 20 12 2 53 20 286 10 3 20 287 2 53 20 57 2 288 20 289 2 290 20 128 2 242 20 291 2 151 20 292 2 293 20 294 2 295 20 296 2 297 20 298 2 299 20 300 2 301 20 302 2 303 20 304 2 305 20 306 2 307 20 308 2 309 20 310 2 311 20 312 2 313 20 314 2 315 20 316 2 317 20 318 19 13 20 9 2 161 20 12 2 162 20 319 2 161 20 320 2 162 20 321 2 322 20 323 2 324 20 325 2 326 20 291 2 327 20 292 2 328 20 329 2 330 20 331 2 332 20 333 2 334 20 335 2 336 20 337 19 15 20 9 2 161 20 12 2 162 20 338 2 161 20 126 2 165 20 339 2 340 20 341 2 342 20 343 2 344 20 345 2 346 20 347 2 348 20 349 2 350 20 44 2 351 20 46 2 352 20 50 2 327 20 221 2 353 20 354 2 355 20 356 19 8 20 126 2 165 20 128 2 357 20 358 2 359 20 360 2 361 20 362 2 363 20 44 2 137 20 46 2 364 20 50 2 141 20 365 19 14 20 126 2 366 20 128 2 367 20 221 2 368 20 291 2 369 20 370 2 371 20 372 2 373 20 374 2 375 20 376 2 377 20 378 2 379 20 380 2 381 20 382 2 383 20 384 2 385 20 386 2 387 20 388 2 389 20 390 19 7 20 391 2 332 20 392 2 393 20 394 2 141 20 395 2 396 20 397 2 398 20 399 2 400 20 401 2 402 20 403 19 12 20 63 2 404 20 405 2 406 20 95 2 141 20 407 2 408 20 409 2 410 20 411 2 19 20 412 2 404 20 413 2 406 20 414 2 408 20 50 2 141 20 44 2 137 20 46 2 364 20 415 19 11 20 416 2 417 20 418 2 419 20 420 2 19 20 95 2 421 20 422 2 19 20 423 2 417 20 424 2 419 20 425 2 426 20 50 2 421 20 427 2 428 20 429 2 430 20 431 19 1 20 425 2 426 20 432 19 4 20 433 2 434 20 435 2 436 20 437 2 363 20 438 2 297 20 439 19 6 20 126 2 147 20 128 2 440 20 44 2 137 20 46 2 364 20 441 2 141 20 442 2 400 20 443 19 8 20 126 2 147 20 128 2 440 20 44 2 137 20 46 2 364 20 48 2 135 20 444 2 175 20 445 2 141 20 446 2 400 20 447 19 4 20 448 2 449 20 50 2 141 20 450 2 175 20 451 2 396 20 452 19 16 20 453 2 454 20 455 2 456 20 457 2 458 20 459 2 460 20 461 2 462 20 463 2 464 20 465 2 466 20 467 2 468 20 469 2 470 20 471 2 472 20 473 2 474 20 475 2 476 20 477 2 478 20 479 2 480 20 481 2 482 20 483 2 484 20 485 19 19 20 44 2 486 20 46 2 487 20 488 2 489 20 490 2 491 20 492 2 493 20 494 2 495 20 287 2 496 20 497 2 498 20 499 2 500 20 501 2 502 20 503 2 504 20 505 2 506 20 507 2 508 20 509 2 510 20 511 2 512 20 513 2 514 20 515 2 516 20 517 2 518 20 519 2 520 27 523 10 521 27 522 10 521 25 97 10 521 27 524 10 521 25 72 10 521 27 529 10 521 19 3 22 25 142 10 521 20 525 2 526 20 527 2 528 67 0 534 18 8 2 535 2 536 2 537 2 538 2 539 2 540 2 541 2 542 1 65 0 67 0 534 18 8 2 543 2 544 2 545 2 546 2 547 2 548 2 549 2 550 1 65 1 67 0 534 18 11 2 553 2 554 2 555 2 556 2 557 2 558 2 559 2 560 2 561 2 562 2 563 1 65 2 67 0 534 18 21 2 565 2 566 2 567 2 568 2 569 2 570 2 571 2 572 2 573 2 574 2 575 2 576 2 577 2 578 2 579 2 580 2 581 2 582 2 583 2 584 2 585 1 65 3 14 663 19 9 20 6 19 5 20 586 2 587 20 588 2 589 20 590 2 591 20 592 2 593 20 594 2 595 20 52 19 8 20 596 2 597 20 598 2 599 20 600 2 601 20 602 2 603 20 604 2 605 20 606 2 607 20 608 2 609 20 610 2 611 20 72 19 4 20 612 2 613 20 614 2 615 20 616 2 617 20 618 2 619 20 97 19 2 20 616 2 617 20 620 2 621 20 115 19 1 20 614 2 615 20 123 19 1 20 618 2 622 20 222 19 1 20 623 2 624 20 439 19 1 20 625 2 626 20 452 19 18 20 627 2 628 20 629 2 630 20 631 2 632 20 633 2 634 20 635 2 636 20 637 2 638 20 639 2 640 20 641 2 642 20 643 2 644 20 645 2 646 20 647 2 648 20 649 2 650 20 651 2 652 20 653 2 654 20 655 2 656 20 657 2 658 20 659 2 660 20 661 2 662 27 524 10 663 25 72 10 663 27 523 10 663 27 522 10 663 25 97 10 663 14 664 1 1 14 669 65 4 14 689 65 5 14 694 65 7 14 702 65 10 14 704 65 11 14 709 65 13 14 717 65 18 14 727 19 7 20 142 19 2 20 145 2 720 20 159 2 720 20 318 19 3 20 320 2 721 20 321 2 721 20 12 2 721 20 222 19 3 20 227 2 722 20 229 2 722 20 231 2 722 20 337 19 3 20 343 2 723 20 12 2 724 20 354 2 724 20 365 19 4 20 370 2 725 20 372 2 725 20 374 2 725 20 376 2 725 20 415 19 2 20 95 2 726 20 50 2 726 20 403 19 4 20 405 2 726 20 407 2 726 20 413 2 726 20 414 2 726 27 529 10 727 25 142 10 727 14 739 65 21 14 741 65 22 14 745 65 24 14 746 2 533 14 765 65 27 14 768 65 28 14 769 65 29 14 774 65 33 14 775 65 35

@@ -110,12 +110,18 @@ constexpr int kLateVoiceFirst = kPercFirst + perc::kLateKind;  // then the late 
 constexpr int kVoice2512cFirst = kPercFirst + perc::ofBox(boites::kLot2512c);  // (lot 2512c) TUBES to MOTORS
 constexpr int kVoice2512dFirst = kPercFirst + perc::ofBox(boites::kLot2512d);  // (lot 2512d) WATER to PALMAS
 constexpr int kVoice2612First = kPercFirst + perc::ofBox(boites::kLot2612);  // (lot 2612) DISCO to SWARM
+constexpr int kVoice2812First = kPercFirst + perc::ofBox(boites::kLot2812);  // (28/12) the TR-707
 constexpr bool worldVoice(int voice) { return voice >= kWorldVoiceFirst && voice < kLateVoiceFirst; }
 constexpr bool boxVoice(int voice) { return voice >= kPercFirst && voice < kAllVoices && perc::isBox(voice - kPercFirst); }
 /// The voice as boites::Kind (a drum box's: boxVoice()), and back.
 constexpr int boxKindOfVoice(int voice) { return perc::boxKind(voice - kPercFirst); }
 constexpr int voiceOfBoxKind(int box) { return kPercFirst + perc::ofBox(box); }
 constexpr int boxOfVoice(int voice) { return boxVoice(voice) ? boites::boxOf(boxKindOfVoice(voice)) : -1; }
+/// (28/12, analog) DECAY of the 909's kick and snare has the machine's length in its middle now, three times what it
+/// was: the knob that gives the length of before. The kits and the patches written before go through it.
+inline float decay909(int voice, float d) {
+	return voice + 1 == lib::I909_BD ? 0.42f * d : voice + 1 == lib::I909_SD ? 0.5f * d + 0.024f : d;
+}
 /// A voice VOICE can hold that is a circuit (not SAMPLE).
 constexpr bool circuitVoice(int voice) { return voice >= 0 && voice < kAllVoices && voice != kSampleVoice; }
 struct BiaDef {
@@ -235,6 +241,44 @@ inline const lib::InstrumentInfo& infoOf(int instrument) {
 	return isAcoustic(instrument) ? acoustic::info(instrument - kAcousticFirst) : lib::instrumentInfo(instrument);
 }
 
+/// (lot 25) A control nobody hears while another of the voice is at 0: the time of an echo without
+/// its depth, the colour of a noise that is not there. Found by playing every voice with each control
+/// at two far positions and each other one at 0 (the same samples), kept by their names; `only`: the
+/// one voice where it holds.
+struct SilentPair {
+	const char* of;
+	const char* by;
+	const char* only;
+};
+// clang-format off
+inline constexpr SilentPair kSilentPairs[] = {
+	{"STUT TIM", "STUT DEP", nullptr}, {"RTRG TIM", "RETRIG", nullptr}, {"SNAP LEN", "SNAP", nullptr}, {"TREM FRQ", "TREMOLO", nullptr}, {"PATTERN", "SEQ", nullptr},
+	{"RATE", "MOD", nullptr}, {"SHAOS", "MOD", nullptr}, {"RATE", "WOBBLE", nullptr}, {"RATE", "DEPTH", nullptr}, {"SHAPE", "DEPTH", nullptr}, {"RUSH", "DEPTH", nullptr},
+	{"N.COLOR", "NOISE", nullptr}, {"N.DECAY", "NOISE", "DRUM SYNTH"}, {"NOI FREQ", "NOISE", nullptr}, {"NOI DEC", "NOISE", nullptr}, {"NOI TONE", "NOISE", nullptr}, {"LPF", "NOISE", nullptr}, {"RESO", "NOISE", nullptr},
+	{"B.TIME", "BEND", nullptr}, {"TIME", "BEND", nullptr}, {"TIME", "SWEEP", nullptr}, {"SWEEP T", "SWEEP D", nullptr}, {"RAMP DEC", "RAMP", nullptr}, {"P.TIME", "P.DEPTH", nullptr}, {"BUMP ENV", "BUMP", nullptr},
+	{"MOD FREQ", "MOD", nullptr}, {"MOD DEC", "MOD", nullptr}, {"MOD FB", "MOD", nullptr}, {"TYPE", "MOD", nullptr},
+	{"FM FREQ", "FM INT", nullptr}, {"FM RATE", "FM", nullptr}, {"SLOPE", "FM", nullptr}, {"RATIO", "FM", nullptr},
+	{"FM TUNE", "FM AMT", nullptr}, {"FM DEC", "FM AMT", nullptr}, {"FM SWP T", "FM AMT", nullptr}, {"RATIO", "FM AMT", nullptr}, {"MODE", "FM AMT", nullptr},
+	{"RATIO", "INDEX", nullptr}, {"FEEDBACK", "INDEX", nullptr}, {"I.DECAY", "INDEX", nullptr},
+	{"SNR TUNE", "SNARE", nullptr}, {"SNR DEC", "SNARE", nullptr}, {"SNR MOD", "SNARE", nullptr},
+	{"HOLD", "ROOM", nullptr}, {"SIZE", "ROOM", nullptr}, {"ROOM TUN", "ROOM", nullptr}, {"REV DEC", "REVERB", nullptr},
+	{"SPREAD", "HARM", nullptr}, {"SPECTRA", "TIMBRE", nullptr}, {"COLOUR", "PULSE", nullptr}, {"BELL PIT", "BELL", nullptr}, {"DETUNE", "BALANCE", nullptr},
+	{"KNK FRQ", "KNOCK", nullptr}, {"MID FRQ", "MID", nullptr}, {"GLIDE", "PIEP", nullptr}, {"HARMONIC", "PIEP", nullptr},
+};
+// clang-format on
+/// The control of `in` at 0 now that keeps its control `i` from being heard, or -1. `at(k)`: control k.
+template <typename At>
+int silentBy(const lib::InstrumentInfo& in, int i, At at) {
+	if (i < 0 || i >= lib::kControls)
+		return -1;
+	for (const SilentPair& p : kSilentPairs)
+		if (!std::strcmp(in.label[i], p.of) && (!p.only || !std::strcmp(in.name, p.only)))
+			for (int k = 0; k < lib::kControls; k++)
+				if (!std::strcmp(in.label[k], p.by) && at(k) <= 0.002f)
+					return k;
+	return -1;
+}
+
 /// Eight characters at most, for the display and the panel, in the order of
 /// lib::Instrument (from I808_BD on).
 constexpr const char* kVoiceShort[kVariantFirst] = {
@@ -263,7 +307,7 @@ constexpr const char* kVoiceSteps =
 	"DRB DOUM|DRB TEK|DRB KA|DJEMBE|BENDIR|RIQQ|TABLA NA|TABLA GE|"
 	"HANG|BOWL|KALIMBA|SHAKER|WOODBLCK|CLAVES|CAJON|UDU|NONE"
 	// (2026-11-03) the voices of Variants.hpp, in their order.
-	"|PSY KICK|PSY LONG|FOREST K|RUMBLE K|TEKPUNCH|DUB KICK|FM KICK|HARDKICK|LOFI K|CLICK K|SUB 808|SUB SINE|707 CH"
+	"|PSY KICK|PSY LONG|FOREST K|RUMBLE K|TEKPUNCH|DUB KICK|FM KICK|HARDKICK|LOFI K|CLICK K|SUB 808|SUB SINE|TIGHT CH"
 	"|METAL CH|DARK CH|NOISE CH|FM HAT|TICK CH|DARK OH|SIZZ OH|METAL OH|NOISE OH|PSY OH|PSY SNR|DUB SNR|SYN SNR"
 	"|LOFI SN|BIG CLAP|TIGHT CP|DARK CP|PSY TOM|DEEP TOM|FM TOM|RIDE|FM RIDE|DARK CYM|TIGHT SH|SOFT SH|PSY RIM"
 	"|FM WOOD|DUB BELL|PSY ZAP"
@@ -365,7 +409,7 @@ inline bool isOpenHat(int instrument) {
 struct VariantShape {
 	int def = -1;          // an index of variant::kDefs, -1 = none
 	lib::Svf hp, lp;
-	float env = 1.f, srAt = 0.f, gHp = 0.f, gLp = 0.f, fall = 1.f, chokeFall = 1.f;
+	float env = 1.f, srAt = 0.f, gHp = 0.f, gLp = 0.f, fall = 1.f, chokeFall = 1.f, knobAt = 0.5f;
 	bool choked = false;
 
 	void strike(int d) {
@@ -376,13 +420,18 @@ struct VariantShape {
 		choked = false;
 	}
 	void off() { def = -1; }
-	float step(float y, float sampleRate) {
+	/// `knob`: the track's DECAY; the gate follows it, a quarter to four times its time (28/12: under a gate shorter
+	/// than the circuit DECAY did next to nothing), its own in the middle.
+	float step(float y, float sampleRate, float knob = -1.f) {
 		const variant::Def& d = variant::kDefs[def];
-		if (srAt != sampleRate) {
+		if (knob < 0.f)
+			knob = knobAt;  // it rings out under another voice: with what it had
+		if (srAt != sampleRate || (d.gate > 0.f && knob != knobAt)) {
 			srAt = sampleRate;
+			knobAt = knob;
 			gHp = d.hp > 0.f ? lib::svfG(d.hp, sampleRate) : 0.f;
 			gLp = d.lp > 0.f ? lib::svfG(d.lp, sampleRate) : 0.f;
-			fall = d.gate > 0.f ? std::exp(-1.f / (d.gate * sampleRate)) : 1.f;
+			fall = d.gate > 0.f ? std::exp(-1.f / (d.gate * lib::expo(0.25f, 4.f, knob) * sampleRate)) : 1.f;
 			chokeFall = std::exp(-1.f / (0.003f * sampleRate));
 		}
 		if (d.drive > 0.f)
@@ -455,6 +504,8 @@ struct CircuitLayer {
 	/// again at the trigger, are left as they are.
 	bool again = false;
 	float seam = 0.f, seamK = 0.f, was = 0.f;
+	int seamHold = 0;  // (lot 25) the Basimilus starts again two samples after its trigger: the ring is held until then
+	float seamFrom = 0.f;
 	static bool ringsTonal(int instrument) {
 		if (isPerc(instrument)) {
 			const int k = percKind(instrument);
@@ -467,6 +518,7 @@ struct CircuitLayer {
 	}
 	void strike(int instrument, float velocity, const acoustic::Key& key = acoustic::Key()) {
 		again = std::fabs(was) > 0.01f && ringsTonal(instrument) && instrument == this->instrument();
+		seamHold = 0;
 		struck = instrument;
 		left = false;
 		voiceAt = -1.f;
@@ -567,6 +619,12 @@ struct CircuitLayer {
 			again = false;
 			seamK = std::exp(-1.f / (0.0015f * sampleRate));
 			seam = was - y;
+			seamHold = percOn || sampleOn || !biaOn ? 0 : 3;
+			seamFrom = was;
+		}
+		else if (seamHold > 0) {
+			seamHold--;
+			seam = seamFrom - y;
 		}
 		if (seam != 0.f) {
 			y += seam;
@@ -662,7 +720,7 @@ private:
 				m = variant::mapped(c, variant::kDefs[libShape.def]);
 			float y = voice.step(m, sampleRate, !left);
 			if (libShape.def >= 0)
-				y = libShape.step(y, sampleRate);
+				y = libShape.step(y, sampleRate, left ? -1.f : c.decay);
 			if (acousticVoice.active) {
 				float a = acousticVoice.step(c, sampleRate, false);
 				y += acousticShape.def >= 0 ? acousticShape.step(a, sampleRate) : a;
@@ -673,7 +731,7 @@ private:
 			m = variant::mapped(c, variant::kDefs[acousticShape.def]);
 		float y = acousticVoice.step(m, sampleRate, !left);
 		if (acousticShape.def >= 0)
-			y = acousticShape.step(y, sampleRate);
+			y = acousticShape.step(y, sampleRate, left ? -1.f : c.decay);
 		if (libTail) {
 			float t = voice.step(c, sampleRate, false);
 			libTail = voice.recent > 1e-4f;

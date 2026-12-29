@@ -575,6 +575,16 @@ inline void genVoiceFilter(VoiceX& x, const float* kv, uint32_t seed, int style)
 	x.model = 0.f;
 	if (d.chance(0.4f))
 		voiceFilterTake(x.model, x.cut, x.res, kv, style, d);
+	// (29/12) A filter that moves, half of the time (dice of its own: what was drawn before is the same).
+	core::genfilter::Dice e(seed ^ 0x53484150u);
+	if ((x.model > 0.f || x.filt > 0.f) && e.chance(0.5f)) {
+		float* s = x.shape.v;
+		s[core::shape::SH_FAMT] = e.chance(0.75f) ? e.range(0.15f, 0.55f) : -e.range(0.1f, 0.3f);
+		s[core::shape::SH_FATK] = e.chance(0.35f) ? e.range(0.1f, 0.5f) : 0.f;
+		s[core::shape::SH_FDEC] = e.range(0.2f, 0.7f);
+		if (s[core::shape::SH_FAMT] > 0.f)
+			x.cut = std::max(0.25f, x.cut - 0.3f * s[core::shape::SH_FAMT]);
+	}
 }
 /// (lot14) What a climate is made of: two kinds of drop and two of body that its voices
 /// share, the first more often. Eight voices of one place, not eight samples of a catalogue.
@@ -598,6 +608,7 @@ inline void genDew(VoiceX& x, float* kv, uint32_t seed, const DewPalette& of, bo
 	auto rest = [&x](int i) { x.dew[i] = kVxDefs[VX_DEW + i].def; };
 	for (int i : {DS_DROP, DS_GATE, DS_AMT, DS_BODY, DS_VARY})
 		rest(i);
+	x.shape.rest();  // (29/12) a new sound: not the envelopes, the drive and the fold of the one before
 	const bool low = kv[V_OCTAVE] <= -1.f;  // a bass stays a point in the middle of its place
 	if (kv[V_DROP] <= 0.05f && !low && d.chance(0.16f))
 		kv[V_DROP] = d.range(0.3f, 0.6f);
@@ -749,6 +760,7 @@ struct VoiceState {
 	float fmodel = 0.f, fcut = 0.7f, fres = 0.2f;  // (corrfiltres, M1) its filter's MODEL, cutoff, resonance
 	float own[4] = {-1.f, -1.f, -1.f, -1.f};  // its source's own settings (kOwnMap; -1: the control plays)
 	float dew[DS_COUNT] = {0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.f};  // (lot14) VoiceX::dew
+	core::shape::Set shape;  // (29/12) VoiceX::shape
 };
 /// (corrfiltres, M1) MUTATE of the SOUND, or ALL: the voice's MODEL changes now and then.
 inline void mutateFilter(VoiceState& out, float amount, int kind, uint32_t seed, int style) {
@@ -778,6 +790,7 @@ inline void mutateDew(VoiceState& out, float amount, int kind, uint32_t seed) {
 	out.dew[DS_AMT] = clampf(out.dew[DS_AMT] + 0.3f * a * d.range(-1.f, 1.f), 0.f, 1.f);
 	if (out.dew[DS_VARY] > 0.f)
 		out.dew[DS_VARY] = clampf(out.dew[DS_VARY] + 0.2f * a * d.range(-1.f, 1.f), 0.05f, 1.f);
+	core::shape::mutate(out.shape, a, [&] { return d.range(0.f, 1.f); });  // (29/12) what is on moves
 }
 
 /// MUTATE: `out` = `anchor` varied `amount` (0..1) of kind `kind`, from `seed`.

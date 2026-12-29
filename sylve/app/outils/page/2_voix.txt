@@ -1,0 +1,89 @@
+# River stones : CHANT, ROSÉE, LIANE, ÉPINE, POLLEN, SOURCE.
+# Joué par app/outils/images_page.sh ; mots vérifiés dans res/pages et app/host/Robot.cpp le 29/12.
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+attendre 800
+sauver ../page/brut/River stones.vcv
+gen Foret 0 7
+gen Racine 0 7
+gen Canopee 0 7
+gen Chant 0 7
+clic "HIDE"
+attendre 300
+lecture 1
+mesures 4
+
+dire CHANT
+choisir Chant
+attendre 300
+survol 120 27 60
+mesures 2
+capture ../page/brut/chant.png
+dire l'animation : chant
+survol 120 27 60
+fois 24
+attendre 40
+capture ../page/gif/chant_1_$i.png
+fin
+
+dire ROSÉE
+ajouter Rosee
+attendre 400
+choisir Rosee
+attendre 300
+gen Rosee 0 7
+attendre 300
+survol 120 27 60
+mesures 2
+capture ../page/brut/rosee.png
+
+dire LIANE
+ajouter Liane
+attendre 400
+choisir Liane
+attendre 300
+gen Liane 0 7
+attendre 300
+survol 120 27 60
+mesures 2
+capture ../page/brut/liane.png
+
+dire ÉPINE : un pad joué, pour voir son onde
+ajouter Epine
+attendre 400
+choisir Epine
+attendre 300
+gen Epine 0 7
+attendre 300
+clic "Play pad 5 of the row (keys 1 to 8)"
+attendre 200
+clic "Play pad 1 of the row (keys 1 to 8)"
+survol 120 27 60
+mesures 2
+capture ../page/brut/epine.png
+
+dire POLLEN
+ajouter Pollen
+attendre 400
+choisir Pollen
+attendre 300
+gen Pollen 0 7
+attendre 300
+survol 120 27 60
+mesures 2
+capture ../page/brut/pollen.png
+
+dire SOURCE
+ajouter Source
+attendre 400
+choisir Source
+attendre 300
+gen Source 0 7
+attendre 300
+survol 120 27 60
+mesures 2
+capture ../page/brut/source.png
+quitter

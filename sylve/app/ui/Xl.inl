@@ -91,6 +91,8 @@ struct XlPage : widget::Widget {
 			return p.y >= 18.f && c >= 0 && c < 8 && r >= 0 && r < 6 ? r * 8 + c : -1;
 		}
 		static Item* column(int ch) {
+			if (engine::Module* front = appcore::frontOf(ch))  // (voies) the one its knobs play
+				if (Item* i = H().find(front->id); i && i->ch.index == ch) return i;
 			for (Item& i : H().items)
 				if (i.ch.index == ch) return &i;
 			return nullptr;

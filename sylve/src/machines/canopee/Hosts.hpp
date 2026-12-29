@@ -47,6 +47,9 @@
 #include <memory>
 #include <vector>
 
+namespace voix {
+struct Mine;  // (lot 21) Lyrics.hpp: the phrases written by hand
+}
 namespace canopee {
 
 using machine::Context;
@@ -198,10 +201,11 @@ enum EnvSetting { ENV_ATTACK, ENV_DECAY, ENV_SUSTAIN, ENV_RELEASE };
 constexpr uint8_t envAdded(int e) {
 	constexpr int A = 1 << ENV_ATTACK, D = 1 << ENV_DECAY, S = 1 << ENV_SUSTAIN, R = 1 << ENV_RELEASE;
 	return static_cast<uint8_t>(e == E_TINE || e == E_REED || e == E_PIANO || e == E_PLUCK || e == E_MALLET ? A | S  // struck, plucked
-	                            : e == E_ORGAN                                                                 ? A | R  // contacts
+	                            : e == E_ORGAN                                                                 ? A | S | R  // contacts; Decay = the percussion's
 	                            : e == E_DRONES || e == E_SOLINA || e == E_SPEAK                               ? D | S  // they hold
 	                            : e == E_WINDS                                                                 ? D      // Sustain = the breath
 	                            : e == E_FARFISA                                                               ? S      // Decay = the percussion's
+	                            : e == E_BOWED                                                                 ? S      // (29/12) Decay = RING, the pizz's
 	                                                                                                           : 0);
 }
 /// Where it does nothing: no Attack, Sustain at its top, no Release. Decay waits in its middle for
@@ -306,17 +310,19 @@ struct Host {
 	}
 	/// (moteurs 5) How many entries MODEL had when the first patches were saved (0: its list never grew).
 	virtual int modelsBefore() const { return 0; }
-	bool grown(int id) const { return modelsBefore() > 0 && id == modelParam(); }
+	/// (lot 21) The same for any list that grew at its end (SPEAK's Phrase, Mode and Word).
+	virtual int stepsBefore(int id) const { return id == modelParam() ? modelsBefore() : 0; }
+	bool grown(int id) const { return stepsBefore(id) > 0; }
 	/// The value a step's lock 0..1 stands for, and back: as norm(), but a MODEL whose list grew keeps
 	/// the places of the entries of before; the others stand between them (core/GrownSwitch.hpp).
 	float lockValue(int id, float x) const {
 		if (grown(id))
-			return lo[id] + static_cast<float>(core::grownIndex(x, modelsBefore(), static_cast<int>(hi[id] - lo[id] + 1.5f)));
+			return lo[id] + static_cast<float>(core::grownIndex(x, stepsBefore(id), static_cast<int>(hi[id] - lo[id] + 1.5f)));
 		return lo[id] + (hi[id] - lo[id]) * x;
 	}
 	float lockNorm(int id, float value) const {
 		if (grown(id))
-			return core::grownNorm(static_cast<int>(std::lround(value - lo[id])), modelsBefore());
+			return core::grownNorm(static_cast<int>(std::lround(value - lo[id])), stepsBefore(id));
 		const float a = lo[id], b = hi[id];
 		return b > a ? (value - a) / (b - a) : 0.f;
 	}
@@ -503,6 +509,12 @@ struct Host {
 	virtual void genStyle(int st) { (void) st; }
 	/// (moteurs 5) The law of the draw (PushCanopee.hpp kDrawLaw*): what an engine learnt later it draws only from its law on.
 	virtual void genLaw(int law) { (void) law; }
+	/// (lot 21) How many params it had before law 16: DRAW throws no die for the others by an older law.
+	virtual int paramsBefore16() const { return kMaxParams; }
+	/// (lot 21) The phrases written by hand (MY 1 .. MY 8), nullptr = none: SPEAK, VOCODER, HARMO say them.
+	virtual void lyrics(const voix::Mine* m) { (void) m; }
+	/// The param that chooses the phrase, -1 = it says none.
+	virtual int phraseParam() const { return -1; }
 
 	// --- (lot 1412) its own words on its pages ------------------------------------------------
 	/// What control `id` of its pages reads, with its unit, in its own words
@@ -694,6 +706,7 @@ struct JunoHost : SurfaceHost<pushjuno::Surface> {
 		range(d::kLevel, 0.f, 2.f, PF_SOUND | PF_STEPPED);
 		range(d::kProtect, 0.f, 1.f, PF_STEPPED);
 		extra[d::kLevel] = 2.f;
+		s->engine.chorus.rests = true;  // (lot 26) no hiss under a silence
 	}
 	const core::DeviceMap& pages() const override { return pushjuno::device::kMap; }
 	int firstParam(int e) const override { return pushjuno::kEncoderParam[e]; }

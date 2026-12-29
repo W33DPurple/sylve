@@ -10,6 +10,8 @@
 #include "../../core/Device.hpp"
 #include "../../core/Drive.hpp"
 #include "../../core/OwnFilter.hpp"  // (lot2012 filtres) the filter's MODEL
+#include "../../core/SoundShape.hpp"  // (29/12) the release, the filter's own sustain, the fold
+#include "../../core/VelVol.hpp"  // (lot 27) VEL>VOL
 #include "../seve/Muse.hpp"
 
 #include <cmath>
@@ -119,6 +121,16 @@ enum Param {
 	// (lot 2512, machines) LINK, a liane (P_LINK + lane): what it takes from the liane before
 	// it; and what a GEN draws. In Rack these ids come after DUCK's (Liane.cpp).
 	P_LINK, P_GENWHAT = P_LINK + kLanes,
+	// (lot 27) The life of a note and of a line: SUSTAIN (where both envelopes of the OWN
+	// voice fall while the step is held), VEL>VOL (the force in its level and its filter),
+	// ACCENT (the beats over the steps between, on every target), PHRASE (the bars after
+	// which the lines answer). In Rack these ids come after GENWHAT's (Liane.cpp).
+	// TRIM: the level of the sound itself, in dB (a GEN of the sound sets it: Probe, Engine.hpp).
+	P_SUSTAIN, P_VELVOL, P_ACCENT, P_PHRASE, P_TRIM,
+	// (29/12) What the OWN voice lacked (core/SoundShape.hpp's words and texts): RELEASE of its volume
+	// (0 = its decay, as before), the filter's own SUSTAIN (under 0 = the volume's, as before) and
+	// RELEASE, the DRIVE before or after the filter, a FOLD. In Rack after TRIM.
+	P_REL, P_FSUS, P_FREL, P_DPLACE, P_FOLD, P_FSYM, P_FLEVEL, P_FVEL, P_FPLACE, P_FTYPE,
 	P_COUNT
 };
 /// The params of before CUIVRE: their Rack ids are their numbers.
@@ -133,6 +145,12 @@ constexpr int P_COUNT_V4 = P_LRATE;
 constexpr int P_COUNT_V5 = P_DUCK;
 /// ... and before LINK (lot 2512, machines).
 constexpr int P_COUNT_V6 = P_LINK;
+/// ... and before SUSTAIN (lot 27).
+constexpr int P_COUNT_V7 = P_SUSTAIN;
+/// (29/12) What P_REL and the ones after it are in core/SoundShape.hpp.
+constexpr int kShapeOf[P_COUNT - P_REL] = {core::shape::SH_REL,    core::shape::SH_FSUS, core::shape::SH_FREL,   core::shape::SH_DPLACE, core::shape::SH_FOLD,
+                                           core::shape::SH_FSYM, core::shape::SH_FLEVEL, core::shape::SH_FVEL, core::shape::SH_FPLACE, core::shape::SH_FTYPE};
+constexpr float kFilterSusSame = -0.05f;  // P_FSUS: at the bottom, the volume's Sustain
 /// LINK: a liane hears the one before it (1 hears 4). Its hits: WITH = only when both
 /// strike, GAPS = only when the other does not, BAR 1/2, 2/2, 4/4 = its bars of every two or
 /// four. Its notes: TUNE = the other's tune at its own pace (a canon by prolation), MIRROR =
@@ -149,6 +167,13 @@ inline int linkOf(const float* v, int lane) {
 /// What GEN and MUTATE draw: the lines, the sound of the voice of its own, both.
 enum GenWhat { GW_LINES, GW_SOUND, GW_ALL, GW_COUNT };
 constexpr const char* kGenWhatSteps = "LINES|SOUND|ALL";
+/// (lot 27) PHRASE's steps: OFF = the eight steps as written, turn after turn (as before).
+enum PhraseLen { PH_OFF, PH_2, PH_4, PH_8, PH_COUNT };
+constexpr const char* kPhraseSteps = "OFF|2 BARS|4 BARS|8 BARS";
+inline int phraseBars(const float* v) {
+	const int k = static_cast<int>(std::lround(v[P_PHRASE]));
+	return k <= PH_OFF || k >= PH_COUNT ? 0 : 1 << k;
+}
 /// (lot2012 liane) RATE PAR LIANE's steps: MACH = the machine's RATE, then kRateSteps.
 constexpr const char* kLaneRateSteps = "MACH|1/4|1/8|1/16|1/32|1/8T|1/16T";
 /// (lot2012 liane) The RATE liane `lane` plays at (Rate), from the machine's and its own.
@@ -168,7 +193,7 @@ enum BrassChord { BC_FIFTH, BC_TRIAD, BC_SEVENTH, BC_SUS4, BC_COUNT };
 constexpr const char* kBrassChordSteps = "5TH|TRIAD|7TH|SUS4";
 
 /// How a value reads on the display.
-enum Unit : uint8_t { U_PCT, U_SWITCH, U_INT, U_SEMI, U_BIP, U_STEP, U_BITS, U_DIV, U_SEC };
+enum Unit : uint8_t { U_PCT, U_SWITCH, U_INT, U_SEMI, U_BIP, U_STEP, U_BITS, U_DIV, U_SEC, U_DB };
 
 struct ParamDef {
 	char name[28];      // the Rack param's name
@@ -260,14 +285,14 @@ inline const ParamDef& param(int id) {
 			set(P_ENERGY, "Energy (the strip)", "Energy", 0.f, 1.f, 0.5f, U_PCT);
 			set(P_NRG_DENS, "Energy > density", "Nrg>Den", 0.f, 1.f, 0.8f, U_PCT);
 			set(P_NRG_CHAOS, "Energy > chaos", "Nrg>Cha", 0.f, 1.f, 0.6f, U_PCT);
-			set(P_BRASS, "Cuivre (CS-80 brass layer)", "Cuivre", 0.f, 1.f, 0.f, U_SWITCH, "OFF|ON");
-			set(P_BR_LEVEL, "Cuivre level", "Level", 0.f, 1.f, 0.6f, U_PCT);
-			set(P_BR_BRILL, "Cuivre brilliance", "Brill", 0.f, 1.f, 0.5f, U_PCT);
-			set(P_BR_SWELL, "Cuivre swell (the pads' pressure)", "Swell", 0.f, 1.f, 0.7f, U_PCT);
-			set(P_BR_ATTACK, "Cuivre attack", "Attack", 0.f, 1.f, 0.55f, U_PCT);
-			set(P_BR_DETUNE, "Cuivre detune (channel II)", "Detune", 0.f, 1.f, 0.35f, U_PCT);
-			set(P_BR_CHORUS, "Cuivre chorus", "Chorus", 0.f, 1.f, 0.4f, U_PCT);
-			set(P_BR_CHORD, "Cuivre chord", "Chord", 0.f, BC_COUNT - 1, BC_TRIAD, U_SWITCH, kBrassChordSteps);
+			set(P_BRASS, "Brass (CS-80 brass layer)", "Brass", 0.f, 1.f, 0.f, U_SWITCH, "OFF|ON");
+			set(P_BR_LEVEL, "Brass level", "Level", 0.f, 1.f, 0.6f, U_PCT);
+			set(P_BR_BRILL, "Brass brilliance", "Brill", 0.f, 1.f, 0.5f, U_PCT);
+			set(P_BR_SWELL, "Brass swell (the pads' pressure)", "Swell", 0.f, 1.f, 0.7f, U_PCT);
+			set(P_BR_ATTACK, "Brass attack", "Attack", 0.f, 1.f, 0.55f, U_PCT);
+			set(P_BR_DETUNE, "Brass detune (channel II)", "Detune", 0.f, 1.f, 0.35f, U_PCT);
+			set(P_BR_CHORUS, "Brass chorus", "Chorus", 0.f, 1.f, 0.4f, U_PCT);
+			set(P_BR_CHORD, "Brass chord", "Chord", 0.f, BC_COUNT - 1, BC_TRIAD, U_SWITCH, kBrassChordSteps);
 			for (int l = 0; l < kLanes; l++)  // (lot 0612) ENVOIS PAR LIANE
 				for (int b = 0; b < 4; b++) {
 					char sh[9];
@@ -287,6 +312,23 @@ inline const ParamDef& param(int id) {
 				set(P_LINK + l, n, "Link", 0.f, LN_COUNT - 1, LN_FREE, U_SWITCH, kLinkSteps);
 			}
 			set(P_GENWHAT, "GEN draws", "Target", 0.f, GW_COUNT - 1, GW_LINES, U_SWITCH, kGenWhatSteps);
+			// (lot 27) their defaults are the machine of before; a new LIANE starts elsewhere (freshValues)
+			set(P_SUSTAIN, "Sustain (a step held)", "Sustain", 0.f, 1.f, 1.f, U_PCT);
+			set(P_VELVOL, "Vel>Vol (force > level)", "Vel>Vol", 0.f, 1.f, 0.f, U_PCT);
+			set(P_ACCENT, "Accent of the beats", "Accent", 0.f, 1.f, 0.f, U_PCT);
+			set(P_PHRASE, "Phrase (the lines answer)", "Phrase", 0.f, PH_COUNT - 1, PH_OFF, U_SWITCH, kPhraseSteps);
+			set(P_TRIM, "Trim (the sound's level)", "Trim", -12.f, 12.f, 0.f, U_DB);
+			// (29/12) at their defaults: the voice of before
+			set(P_REL, "Release (0 = the decay)", "Release", 0.f, 1.f, 0.f, U_PCT);
+			set(P_FSUS, "Filter sustain", "F.Sus", kFilterSusSame, 1.f, kFilterSusSame, U_PCT);
+			set(P_FREL, "Filter release", "F.Rel", 0.f, 1.f, 0.f, U_PCT);
+			set(P_DPLACE, "Drive: its place", "DrvPos", 0.f, 1.f, 1.f, U_SWITCH, core::shape::kPlaceSteps);
+			set(P_FOLD, "Fold", "Fold", 0.f, 1.f, 0.f, U_PCT);
+			set(P_FSYM, "Fold: symmetry", "Symm", -1.f, 1.f, 0.f, U_BIP);
+			set(P_FLEVEL, "Fold follows the level", "FoldEnv", -1.f, 1.f, 0.f, U_BIP);
+			set(P_FVEL, "Fold follows the force", "FoldVel", 0.f, 1.f, 0.f, U_PCT);
+			set(P_FPLACE, "Fold: its place", "FoldPos", 0.f, 1.f, 1.f, U_SWITCH, core::shape::kPlaceSteps);
+			set(P_FTYPE, "Fold: its type", "FoldTyp", 0.f, core::drive::FO_COUNT - 1, 0.f, U_SWITCH, core::drive::kFoldTypeSteps);
 		}
 	};
 	static const Table t;
@@ -295,7 +337,7 @@ inline const ParamDef& param(int id) {
 
 inline bool stepped(int id) {
 	const ParamDef& d = param(id);
-	return d.unit != U_PCT && d.unit != U_BIP && d.unit != U_SEC;  // (corrmod) DUCK Release went by whole steps: 0 or 1
+	return d.unit != U_PCT && d.unit != U_BIP && d.unit != U_SEC && d.unit != U_DB;  // (corrmod) DUCK Release went by whole steps: 0 or 1
 }
 
 inline float clampParam(int id, float v) {
@@ -329,6 +371,12 @@ inline void controlKey(int id, char* out, size_t size) {
 		std::snprintf(out, size, "%d_LINK", id - P_LINK + 1);
 	else if (id == P_GENWHAT)
 		std::snprintf(out, size, "GENWHAT");
+	else if (id >= P_SUSTAIN && id <= P_TRIM) {  // (lot 27)
+		static const char* const late[5] = {"SUSTAIN", "VELVOL", "ACCENT", "PHRASE", "TRIM"};
+		std::snprintf(out, size, "%s", late[id - P_SUSTAIN]);
+	}
+	else if (id >= P_REL && id < P_COUNT)  // (29/12)
+		std::snprintf(out, size, "%s", core::shape::kDefs[kShapeOf[id - P_REL]].key);
 	else if (id >= P_LRATE && id < P_DUCK)  // (lot2012 liane) "1_RATE": the liane's own
 		std::snprintf(out, size, "%d_RATE", id - P_LRATE + 1);
 	else if (size)
@@ -347,9 +395,21 @@ inline int degreeSemis(const int* semis, int size, int degree) {
 inline void valueText(int id, float v, char* out, size_t size) {
 	const ParamDef& d = param(id);
 	int n = static_cast<int>(std::lround(v));
+	if (id == P_FSUS && v < 0.f) {  // (29/12)
+		std::snprintf(out, size, "AS AMP");
+		return;
+	}
+	if (id == P_REL || id == P_FREL) {
+		if (v <= 0.f)
+			std::snprintf(out, size, "DECAY");
+		else
+			core::shape::text(core::shape::SH_REL, v, out, size);
+		return;
+	}
 	switch (d.unit) {
 		case U_PCT: std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(v * 100.f))); break;
 		case U_BIP: std::snprintf(out, size, "%+d%%", static_cast<int>(std::lround(v * 100.f))); break;
+		case U_DB: std::snprintf(out, size, "%+.1fdB", static_cast<double>(v)); break;
 		case U_SEMI: std::snprintf(out, size, "%+dst", n); break;
 		case U_SEC: std::snprintf(out, size, "%dms", static_cast<int>(std::lround(core::duckUnderSeconds(v) * 1000.f))); break;  // (corrlis)
 		case U_DIV: std::snprintf(out, size, "/%d", n); break;
@@ -396,6 +456,12 @@ struct Settings {
 	void defaults() {
 		for (int i = 0; i < P_COUNT; i++)
 			v[i] = param(i).def;
+	}
+	/// (lot 27) What a NEW LIANE (or one initialized) starts from, over the defaults (which are
+	/// what a patch of before, that has none of these, keeps): the force is heard.
+	void fresh() {
+		defaults();
+		v[P_VELVOL] = core::velvol::kFreshLead;
 	}
 	int step(int id) const { return static_cast<int>(std::lround(v[id])); }
 	bool on(int id) const { return v[id] > 0.5f; }

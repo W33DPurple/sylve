@@ -28,7 +28,7 @@ The screen: `> SET 05 in 1.3`, `REC 02:31`, `LINK 128.0 2p`, `FOLLOW 127.9`; Ses
 ## Playing with others
 
 - **LINK**: tempo and bar shared with Live; Play waits for Link's bar; Core joins the bar by speeding up or slowing down (25 % at most). Windows may ask for network permission.
-- **FOLLOW**: Core follows a MIDI clock. **LEAD**: Core sends it. Ports: right click on Core > SYNC.
+- **FOLLOW**: Core follows a MIDI clock. **LEAD**: Core sends it. With the mouse: PUSH CORE, tab TEMPO, page CLOCK chooses who leads; tab SETUP, page PUSH + CLOCK chooses the MIDI ports.
 
 ## Recording
 
@@ -36,9 +36,9 @@ Red pad (or Record on SETS): a dated WAV in `%LOCALAPPDATA%\Sylve\PushRack\recor
 
 ## The arrangement and its curves
 
-In Sylve, key **A**. **WHAT I PLAY** keeps the last 20 minutes by itself: patterns, scenes, mutes, levels, macros, tempo, and **every knob you turn**, on the Push, the Launch Control XL or a panel. Each knob that moved has a line of its own under its machine; the small arrow beside the machine's name folds them. **Put into the song**, and you edit it in **SONG**.
+In Sylve, key **A**. **WHAT I PLAY** keeps the last 20 minutes by itself: patterns, scenes, mutes, levels, macros, tempo, and **every knob you turn**, on the Push, the Launch Control XL or a page. Each knob that moved has a line of its own under its machine; the small arrow beside the machine's name folds them. **Put into the song**, and you edit it in **SONG**.
 
-- **Add a curve**: right click a machine. The last knob you turned comes first, then the pages of its panel, then its level. In an empty song you get 8 bars to start with. Right click SCENES or TEMPO for a macro.
+- **Add a curve**: right click a machine. The last knob you turned comes first, then all its settings page by page, then its level. In an empty song you get 8 bars to start with. Right click SCENES or TEMPO for a macro.
 - **Lines**: a click puts a point, a double click removes it, a drag moves it (on the grid chosen, Shift: anywhere). Alt + drag bends the line; right click for straight, slow then fast, fast then slow, or held.
 - **Steps**: drag from left to right and each step of the grid (1/4, 1/8, 1/16, 1/32) holds the value you draw; drag inside one step to change its height.
 - **Over a zone** (drag on empty space to choose it): Rise, Fall, The value now, Fewer points, and the same Copy, Paste and Repeat as the blocks. A block you move takes the curves of its machine with it.

@@ -1,28 +1,26 @@
-// How Rack's menus look in the application: rows a mouse finds at once (26 px, letters of 15). Used by our
-// versions of MenuItem.cpp, MenuLabel.cpp and MenuEntry.cpp (app/outils/generer.py).
+// How the menus of the application look and move, in every machine and every page: one letter, one amber mark on
+// what is chosen, a title that stays, a list that slides under it, a word typed to find a row. Drawn and placed by
+// app/ui/Menus.cpp, called by our versions of Rack's Menu, MenuItem and MenuLabel (app/outils/generer.py).
 #pragma once
-#include <blendish.h>
-#include <context.hpp>
-#include <window/Window.hpp>
-#include <cmath>
+#include <ui/Menu.hpp>
+#include <ui/MenuItem.hpp>
+#include <ui/MenuLabel.hpp>
 
 namespace menulook {
+using namespace rack;
 
 constexpr float kRow = 26.f;
-constexpr float kFont = 15.f;
 
-/// blendish hangs its letters under the top of the row, for a row of 21 and letters of 13.
-inline float down(float h) { return h / 2.f - 9.f; }
-
-/// bndLabelWidth(), with our letters.
-inline float width(NVGcontext* vg, const char* text) {
-	if (!text || !APP->window->uiFont) return 16.f;
-	float b[4] = {};
-	nvgSave(vg);
-	nvgFontFaceId(vg, APP->window->uiFont->handle), nvgFontSize(vg, kFont), nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-	nvgTextBoxBounds(vg, 1, 1, INFINITY, text, NULL, b);
-	nvgRestore(vg);
-	return std::ceil(16.f + b[2]);
-}
-
+void layout(ui::Menu* m);                                               // after its rows' step
+void draw(ui::Menu* m, const widget::Widget::DrawArgs& a);
+void wheel(ui::Menu* m, const widget::Widget::HoverScrollEvent& e);
+void gone(ui::Menu* m);
+float top(ui::Menu* m);                                                 // where its first row is
+void row(NVGcontext* vg, ui::MenuItem* i, float offset);
+float rowWidth(const ui::MenuItem* i);
+void label(NVGcontext* vg, ui::MenuLabel* l);
+float labelWidth(const ui::MenuLabel* l);
+bool key(const widget::Widget::HoverKeyEvent& e);                       // the arrows, Enter, a word typed, while a menu is open
+void open(ui::MenuItem* i, ui::Menu* m, ui::Menu* child);               // MenuItem.cpp: beside its row, and it stays
+void theme();                                                           // the fields and the tooltips in the same colours
 }  // namespace menulook

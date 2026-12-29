@@ -21,6 +21,7 @@
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
 #include "../core/InstrumentPanel.hpp"
+#include "../facades/ParamSheet.hpp"  // (app) its page
 #include "../core/cernes/GuestGeom.hpp"  // (CERNES) its width, its identity
 #include "GuestSide.hpp"  // (réanalyse 4) guest of the machine next door
 #include "HomeGrammar.hpp"
@@ -43,7 +44,11 @@ constexpr const char* kEncoderLabels[8] = {"Chance", "Length", "Range", "Octave"
 
 }  // namespace
 
-struct Turing : Instrument {
+struct Turing : Instrument
+#ifdef PUSHRACK_APP
+	, appcore::Small
+#endif
+{
 	enum ParamId { CHANCE_PARAM, LENGTH_PARAM, RANGE_PARAM, OCTAVE_PARAM, DIV_PARAM, GATE_PARAM, SLEW_PARAM, TRANSP_PARAM, NUM_PARAMS };
 	enum InputId { CHANCE_INPUT, CLOCK_INPUT, RESET_INPUT, NUM_INPUTS };  // (2026-12-10) after nothing: old cables stay
 	enum OutputId { VOCT_OUTPUT, GATE_OUTPUT, VEL_OUTPUT, CV_OUTPUT, POLY_PULSE_OUTPUT, STEP_OUTPUT, VOCT2_OUTPUT, GATE2_OUTPUT, NUM_OUTPUTS };
@@ -119,6 +124,9 @@ struct Turing : Instrument {
 		configInput(CLOCK_INPUT, "Clock (patched: the loop steps on its rising edges, Div and Core's clock ignored)");
 		configInput(RESET_INPUT, "Reset (rising edge: back to the loop's first step at the next step)");
 		rng_.seed(1968);
+#ifdef PUSHRACK_APP
+		openSeq();
+#endif
 	}
 
 	const char* pushName() const override { return "TURING"; }
@@ -128,6 +136,7 @@ struct Turing : Instrument {
 	uint16_t slotUndo_ = 0;  // the memory a long press replaced
 	int slotKept_ = -1;
 	bool slotNewest_ = false, slotUndone_ = false;
+	bool slotUndoUsed_ = true;  // that memory held a loop
 	int lastSlot_ = -1;      // the memory the loop came from
 	/// Before the loop is replaced: Undo brings it back.
 	void keepReg(const char* what) {
@@ -141,6 +150,58 @@ struct Turing : Instrument {
 		keepReg("loop recalled");
 		reg_ = slots_[s];
 		lastSlot_ = s;
+		loop_.anchorAt(reg_);
+	}
+	/// The loop into memory `s`.
+	void keepSlot(int s) {
+		if (slotUsed_[s] && slots_[s] != reg_)  // a memory is replaced: Undo brings it back
+			keepMemory(s);
+		lastSlot_ = s;
+		slots_[s] = reg_;
+		slotUsed_[s] = true;
+		flashSlot_ = s;
+		flashUntil_ = now_ + 0.6;
+	}
+	void keepMemory(int s) {
+		slotUndo_ = slots_[s];
+		slotUndoUsed_ = slotUsed_[s];
+		slotKept_ = s;
+		slotNewest_ = true;
+		slotUndone_ = false;
+		undoSerial_++;
+	}
+	void newLoop() {
+		keepReg("random loop");
+		reg_ = static_cast<uint16_t>(rng_.next() & 0xFFFF);
+		lastSlot_ = -1;
+		loop_.anchorAt(reg_);
+	}
+	void clearLoop() {
+		keepReg("loop cleared");
+		reg_ = 0;
+		lastSlot_ = -1;
+		loop_.anchorAt(reg_);
+	}
+	void undoPress() {
+		if (slotKept_ >= 0 && slotNewest_) {
+			// A memory a long press replaced: it comes back (again: redo).
+			uint16_t t = slots_[slotKept_];
+			slots_[slotKept_] = slotUndo_;
+			slotUndo_ = t;
+			std::swap(slotUsed_[slotKept_], slotUndoUsed_);
+			slotUndone_ = !slotUndone_;
+			flash("%s: loop %d overwritten", slotUndone_ ? "UNDO" : "REDO", slotKept_ + 1);
+		}
+		else
+			loopBefore();
+	}
+	void loopBefore() {
+		if (!hasUndo_)
+			return;
+		flash("UNDO: %s", undoWhat_);
+		uint16_t t = reg_;
+		reg_ = undo_;
+		undo_ = t;
 		loop_.anchorAt(reg_);
 	}
 	uint32_t undoStamp() const override { return undoSerial_; }
@@ -275,33 +336,12 @@ struct Turing : Instrument {
 			case PushEvent::Type::Button:
 				if (!e.down)
 					break;
-				if (e.button == push::Button::New) {
-					keepReg("random loop");
-					reg_ = static_cast<uint16_t>(rng_.next() & 0xFFFF);
-					lastSlot_ = -1;
-					loop_.anchorAt(reg_);
-				}
-				else if (e.button == push::Button::Delete) {
-					keepReg("loop cleared");
-					reg_ = 0;
-					lastSlot_ = -1;
-					loop_.anchorAt(reg_);
-				}
-				else if (e.button == push::Button::Undo && slotKept_ >= 0 && slotNewest_) {
-					// A memory a long press replaced: it comes back (again: redo).
-					uint16_t t = slots_[slotKept_];
-					slots_[slotKept_] = slotUndo_;
-					slotUndo_ = t;
-					slotUndone_ = !slotUndone_;
-					flash("%s: loop %d overwritten", slotUndone_ ? "UNDO" : "REDO", slotKept_ + 1);
-				}
-				else if (e.button == push::Button::Undo && hasUndo_) {
-					flash("UNDO: %s", undoWhat_);
-					uint16_t t = reg_;
-					reg_ = undo_;
-					undo_ = t;
-					loop_.anchorAt(reg_);
-				}
+				if (e.button == push::Button::New)
+					newLoop();
+				else if (e.button == push::Button::Delete)
+					clearLoop();
+				else if (e.button == push::Button::Undo)
+					undoPress();
 				break;
 			case PushEvent::Type::Strip:
 				energy_ = e.strip;
@@ -314,6 +354,10 @@ struct Turing : Instrument {
 	void onTick(int64_t tick) override {
 		if (externalClock())
 			return;  // (2026-12-10) CLOCK patched: its edges step the loop
+#ifdef PUSHRACK_APP
+		if (!seqOn)
+			return;
+#endif
 		int div = kDivTicks[static_cast<int>(std::lround(params[DIV_PARAM].getValue()))];
 		if (tick % div != 0)
 			return;
@@ -321,7 +365,126 @@ struct Turing : Instrument {
 		advance(div / static_cast<float>(core::kPPQN) * 60.f / bpm);
 	}
 
+#ifdef PUSHRACK_APP
+	// (app) What its page sets and shows (core/AppSmall.hpp): its loop, its eight memories.
+	enum Own { OW_ENERGY, OW_HOLD, OW_MSLEW, OW_SEEN };
+	enum PageAsk { PG_NEW, PG_CLEAR, PG_TURN, PG_BEFORE, PG_BEAD, PG_KEEP, PG_COPY };  // `b` of PG_BEAD: the bit
+	static constexpr const char* kHoldWords[randomgates::kGuestHolds] = {"1 step", "2 steps", "4 steps", "8 steps", "16 steps", "32 steps"};
+	std::atomic<uint32_t> loopSaid{0};                // the register, then its place in the loop (5 bits), 1 there is one before, 1 it plays
+	std::atomic<int32_t> slotSaid[kSlots] = {};       // each memory, + 1; 0: empty
+	std::atomic<int> lastSaid{-1};
+	const appcore::SmallParam* smallParams(int& n) const override {
+		static const appcore::SmallParam k[] = {
+			{"CHANCE", CHANCE_PARAM, 1, "%.0f%%", 100.f},
+			{"LENGTH", LENGTH_PARAM},
+			{"RANGE", RANGE_PARAM, 1, "%.0f oct"},
+			{"OCTAVE", OCTAVE_PARAM, 1, "%+.0f"},
+			{"DIV", DIV_PARAM},
+			{"GATE", GATE_PARAM, 1, "%.0f%%", 100.f},
+			{"SLEW", SLEW_PARAM, 1, "%.0f ms", 1000.f},
+			{"TRANSP", TRANSP_PARAM, 1, "%+.0f notes"},
+		};
+		return appcore::allOf(k, n);
+	}
+	const appcore::SmallOwn* smallOwns(int& n) const override {  // in the order of Own
+		static const appcore::SmallOwn k[] = {
+			{"ENERGY", "Energy", 0.f, 1.f, 0.5f},
+			{"MODHOLD", "A new value every", 0.f, 5.f, 0.f, kHoldWords},
+			{"MODSLEW", "Curve slew", 0.f, 2.f, 0.f, nullptr, "%.2f s", 1.f},
+			{"SEEN", "Seen", 0.f, 1048575.f, 0.f, nullptr, "%.0f", 1.f, 1, true},
+		};
+		return appcore::allOf(k, n);
+	}
+	uint32_t loopNow() const {
+		return reg_ | static_cast<uint32_t>(loop_.pos & 31) << 16 | (hasUndo_ ? 1u << 21 : 0u) | (stepped_ && seqOn && running() ? 1u << 22 : 0u);
+	}
+	float ownGet(int n, int) const override {
+		switch (n) {
+			case OW_ENERGY: return energy_;
+			case OW_HOLD: return static_cast<float>(randomgates::clampGuestHold(pace_.hold));
+			case OW_MSLEW: return pace_.slew;
+			case OW_SEEN: {  // changes with the loop, its place and the memories: the page reads them again
+				uint32_t h = loopNow() * 2654435761u ^ static_cast<uint32_t>(lastSlot_ + 1);
+				for (int s = 0; s < kSlots; s++)
+					h = (h ^ (slotUsed_[s] ? slots_[s] + 1u : 0u)) * 16777619u;
+				return static_cast<float>((h ^ (h >> 20)) & 0xFFFFF);
+			}
+			default: return 0.f;
+		}
+	}
+	void ownSet(int n, int, float v) override {
+		switch (n) {
+			case OW_ENERGY: energy_ = v; break;
+			case OW_HOLD: pace_.hold = randomgates::clampGuestHold(static_cast<int>(v)); break;
+			case OW_MSLEW: pace_.slew = randomgates::clampGuestSlew(v); break;
+			default: break;
+		}
+	}
+	void rackCopySceneFrom(int from, int to) override { editor.act(PG_COPY, from * kSlots + to); }  // (window) a memory pasted on another
+	void smallAsk(const core::EditAsk& a) override {
+		if (a.op == core::EA_SCENE && a.b >= 0 && a.b < kSlots) {  // a memory
+			if (a.a == core::SC_GO || a.a == core::SC_NOW) {
+				if (slotUsed_[a.b])
+					recall(a.b);
+			}
+			else if (a.a == core::SC_CLEAR) {
+				if (slotUsed_[a.b])
+					keepMemory(a.b);
+				slotUsed_[a.b] = false;
+				if (lastSlot_ == a.b)
+					lastSlot_ = -1;
+			}
+			else if (a.a != core::SC_CHAIN)
+				keepSlot(a.b);
+			return;
+		}
+		if (a.op != core::EA_ACTION)
+			return;
+		switch (a.a) {
+			case PG_NEW: newLoop(); break;
+			case PG_CLEAR: clearLoop(); break;
+			case PG_BEFORE: loopBefore(); break;
+			case PG_TURN:
+				keepReg("beads turned");
+				reg_ = static_cast<uint16_t>(reg_ ^ 0xFFFF);
+				loop_.anchor = static_cast<uint16_t>(loop_.anchor ^ 0xFFFF);
+				break;
+			case PG_BEAD:
+				if (a.b >= 0 && a.b < kBits) {  // as its pad
+					keepReg("bead");
+					reg_ = static_cast<uint16_t>(reg_ ^ (1u << a.b));
+				}
+				break;
+			case PG_COPY: {
+				const int from = a.b / kSlots, to = a.b % kSlots;
+				if (a.b < 0 || from >= kSlots || from == to || !slotUsed_[from])
+					break;
+				keepMemory(to);
+				slots_[to] = slots_[from], slotUsed_[to] = true;
+				break;
+			}
+			case PG_KEEP:
+				for (int s = 0; s < kSlots; s++)
+					if (!slotUsed_[s]) {
+						keepSlot(s);
+						break;
+					}
+				break;
+			default: break;
+		}
+	}
+	void smallShow() override {
+		loopSaid.store(loopNow(), std::memory_order_relaxed);
+		lastSaid.store(lastSlot_, std::memory_order_relaxed);
+		for (int s = 0; s < kSlots; s++)
+			slotSaid[s].store(slotUsed_[s] ? slots_[s] + 1 : 0, std::memory_order_relaxed);
+	}
+#endif
+
 	void processAudio(const ProcessArgs& args) override {
+#ifdef PUSHRACK_APP
+		smallTick();
+#endif
 		frame_++;
 		now_ = frame_ * static_cast<double>(args.sampleTime);
 		// (2026-12-10) RESET first (a reset and a clock on the same edge: the
@@ -333,26 +496,18 @@ struct Turing : Instrument {
 			if (clockEdge_.process(inputs[CLOCK_INPUT].getVoltage())) {
 				period_.edge();
 				float bpm = std::max(transport().bpm.load(std::memory_order_relaxed), 20.f);
-				advance(period_.seconds(15.f / bpm));  // before two edges: a 16th of Core's tempo
+#ifdef PUSHRACK_APP
+				if (seqOn)
+#endif
+					advance(period_.seconds(15.f / bpm));  // before two edges: a 16th of Core's tempo
 			}
 		}
 		else
 			clockEdge_.high = false;
 		for (int s = 0; s < kSlots; s++)
 			if (padDownTime_[s] > 0.0 && now_ - padDownTime_[s] > 1.0) {
-				if (slotUsed_[s] && slots_[s] != reg_) {  // a memory is replaced: Undo brings it back
-					slotUndo_ = slots_[s];
-					slotKept_ = s;
-					slotNewest_ = true;
-					slotUndone_ = false;
-					undoSerial_++;
-				}
-				lastSlot_ = s;
-				slots_[s] = reg_;
-				slotUsed_[s] = true;
+				keepSlot(s);
 				padDownTime_[s] = 0.0;
-				flashSlot_ = s;
-				flashUntil_ = now_ + 0.6;
 			}
 		if (now_ > flashUntil_)
 			flashSlot_ = -1;
@@ -487,10 +642,17 @@ struct Turing : Instrument {
 			json_object_set_new(rootJ, "guestHold", json_integer(pace_.hold));
 			json_object_set_new(rootJ, "guestSlew", json_real(pace_.slew));
 		}
+#ifdef PUSHRACK_APP
+		if (!seqOn)
+			json_object_set_new(rootJ, "seqOff", json_true());
+#endif
 		return rootJ;
 	}
 
 	void dataFromJson(json_t* rootJ) override {
+#ifdef PUSHRACK_APP
+		seqOn = !json_is_true(json_object_get(rootJ, "seqOff"));
+#endif
 		if (json_t* v = json_object_get(rootJ, "energy"))
 			energy_ = math::clamp(static_cast<float>(json_real_value(v)), 0.f, 1.f);
 		if (json_t* v = json_object_get(rootJ, "reg"))
@@ -511,9 +673,9 @@ struct Turing : Instrument {
 	}
 };
 
-struct TuringWidget : InstrumentPanel {
+struct TuringWidget : SmallPanel {
 	TuringWidget(Turing* module)
-		: InstrumentPanel(module, cernes::guestGeom::kHpTuring, PanelSpec{
+		: SmallPanel(module, cernes::guestGeom::kHpTuring, PanelSpec{
 			"TURING", 0xFF00FF,
 			"Random bits that mutate · 2 voices",
 			false,
@@ -571,6 +733,32 @@ struct TuringWidget : InstrumentPanel {
 				m->pace_.slew = k[i < 6 ? i : 0];
 			}));
 	}
+#ifdef PUSHRACK_APP
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		(void) word;
+		auto* m = dynamic_cast<Turing*>(module);
+		if (!m)
+			return false;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		const int ask = is("new") ? Turing::PG_NEW : is("clear") ? Turing::PG_CLEAR : is("turn") ? Turing::PG_TURN : is("before") ? Turing::PG_BEFORE : is("bead") ? Turing::PG_BEAD : -1;
+		if (ask >= 0)
+			return smallDo(ask, n);
+		if (is("keep")) {
+			for (const auto& s : m->slotSaid)
+				if (!s.load(std::memory_order_relaxed))
+					return said = "Kept", smallDo(Turing::PG_KEEP);
+			return said = "The eight places are full", false;
+		}
+		if (is("loop")) {  // "register,place,one before,it plays,the memory it came from,the eight memories" (-1: empty)
+			const uint32_t l = m->loopSaid.load(std::memory_order_relaxed);
+			said = string::f("%d,%d,%d,%d,%d", static_cast<int>(l & 0xFFFF), static_cast<int>((l >> 16) & 31), static_cast<int>((l >> 21) & 1), static_cast<int>((l >> 22) & 1), m->lastSaid.load(std::memory_order_relaxed));
+			for (const auto& s : m->slotSaid)
+				said += "," + std::to_string(s.load(std::memory_order_relaxed) - 1);
+			return true;
+		}
+		return false;
+	}
+#endif
 };
 
 Model* modelTuring = createModel<Turing, TuringWidget>("Turing");

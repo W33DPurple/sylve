@@ -279,7 +279,10 @@ inline void editorBuild(core::EditorTable& t) {
 }
 /// The buttons of the panel's editor: GEN in a style, MUTATE, the bank, the scene before / after.
 /// (lot 12) Open pictures, the next one.
-enum PanelAction { PA_GEN, PA_MUTATE = PA_GEN + GS_COUNT, PA_USER_SAVE, PA_SCENE_BACK, PA_SCENE_NEXT, PA_PIC_OPEN, PA_PIC_NEXT, PA_COUNT };
+enum PanelAction { PA_GEN, PA_MUTATE = PA_GEN + GS_COUNT, PA_USER_SAVE, PA_SCENE_BACK, PA_SCENE_NEXT, PA_PIC_OPEN, PA_PIC_NEXT,
+                   PA_ANCHOR,  // (app) Delete + New: back to the last GEN
+                   PA_EVENT,   // (app) the event `b` % 8: `b` / 8 = 0 let go, 1 held, 2 latched, or off again
+                   PA_COUNT };
 
 /// GEN: what each style draws. (lot mot5) Six scenes, four palettes; the scenes
 /// and the palettes that come twice come twice as often.
@@ -398,7 +401,7 @@ struct Surface {
 	std::atomic<bool> openAsked{false};  // the panel's button: its widget opens the files
 	// The events (not saved): held, latched, their strength now.
 	float evLevel[EV_COUNT] = {};
-	bool evHeld[EV_COUNT] = {}, evLatch[EV_COUNT] = {};
+	std::atomic<bool> evHeld[EV_COUNT] = {}, evLatch[EV_COUNT] = {};  // (its page reads them)
 	// GEN.
 	bool newHeld = false, newUsed = false;
 	int genStyle = GS_FORET;
@@ -1588,7 +1591,7 @@ struct Surface {
 	// what played before the first MUTATE), as every machine; it was an Undo.
 	// The machine's own controls (as a pattern recall) stay the hand's.
 	float anchorV[P_COUNT] = {};
-	bool anchored = false;
+	std::atomic<bool> anchored{false};  // (its page reads it)
 	void anchorTake() {
 		for (int k = 0; k < P_COUNT; k++)
 			anchorV[k] = set.v[k];
@@ -2130,9 +2133,45 @@ struct Surface {
 				}
 				break;
 			}
-			case core::EA_ACTION: panelAction(e.a); break;
+			case core::EA_ACTION:
+#ifdef PUSHRACK_APP
+				if (e.a >= appcore::kMoreAct) {
+					appMoreSet(e.a - appcore::kMoreAct, appcore::moreOf(e.b));
+					break;
+				}
+#endif
+				if (e.a == PA_EVENT)
+					eventDo(e.b & 7, e.b >> 3);
+				else
+					panelAction(e.a);
+				break;
 			default: break;
 		}
+	}
+#ifdef PUSHRACK_APP
+	// (app) What the panel has no knob for (core/AppMore.hpp): the style of the next GEN.
+	enum MoreSet { MS_STYLE };
+	void appMore(appcore::MoreList& l) const {
+		l.list("STYLE", "Style", MS_STYLE, GS_COUNT, kGenNames, GS_FORET, [this] { return genStyle; });
+	}
+	void appMoreSet(int k, float v) {
+		if (k == MS_STYLE)  // what the next GEN makes: no Undo, as its page of styles on the Push
+			genStyle = clampi(static_cast<int>(std::lround(v)), 0, GS_COUNT - 1);
+	}
+#endif
+	/// (app) An event with the mouse, as its pad.
+	void eventDo(int ev, int how) {
+		if (ev < 0 || ev >= EV_COUNT)
+			return;
+		if (how == 2) {
+			evLatch[ev] = !evLatch[ev];
+			evLevel[ev] = evLatch[ev] ? 1.f : 0.f;
+			guide.say("%s %s", kEventNames[ev], evLatch[ev] ? "LATCHED" : "off");
+			return;
+		}
+		evHeld[ev] = how == 1;
+		if (how == 1)
+			evLevel[ev] = 1.f;
 	}
 	/// The panel's buttons: the same functions as the Push's.
 	void panelAction(int a) {
@@ -2150,6 +2189,8 @@ struct Surface {
 			openAsked.store(true, std::memory_order_release);
 		else if (a == PA_PIC_NEXT)
 			picturePad((picShown() + 1) % std::max(1, shelf.count.load(std::memory_order_relaxed)));
+		else if (a == PA_ANCHOR)
+			anchorPress();
 	}
 	/// What the panel reads (about 30 times a second, the audio thread): no allocation.
 	void publishEditor() {

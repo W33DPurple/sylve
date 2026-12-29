@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include "../../core/OwnFilter.hpp"
+#include "../../core/SoundShape.hpp"
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -33,6 +35,9 @@ struct FirstLevelJob {
 	float seconds = 0.3f;
 	float sampleRate = 48000.f;
 	float resoGain = 1.f;
+	float trim = 1.f;          // the layer's as it starts
+	float lf[5] = {};          // (lot 26) the layer's own filter: MODEL (0 none), CUTOFF, RESO, KEY, ENV
+	core::shape::Set shape;    // (29/12) and its envelope (LayerSettings::shape)
 	uint32_t id = 0;
 	// What it plays: the first steps of the layer's line from its first note (each step's
 	// notes, velocity and gate, at the tempo), else one note held. Samples from the start.
@@ -80,11 +85,19 @@ struct FirstLevel {
 	// PROPHET-5, 2.7 us a sample: 20 ms for 150 ms; the others render 0.3 to 2 s).
 	static constexpr float kBudgetMs = 25.f;
 	static constexpr float kMinSeconds = 0.15f;
+	// (28/12) A sound that still rises when the budget ends (a pad, a wind: PSYCHILL, AMBIENT) goes on to four
+	// budgets; rising still, what was heard is the start of its attack: no more than 3 dB over the trim it
+	// starts from (the gain came 28 dB too high, the first bar on the guard), and no block for the match.
+	static constexpr float kRisingUp = 1.41f;
+	static bool rising(const levelmatch::Matcher& m) {
+		return m.subCount < 3 || m.sub[(m.subAt + 3) & 3] > 1.26 * m.sub[(m.subAt + 2) & 3];
+	}
 	/// True: engine `e` can be rendered apart (its sound in its params and extras).
-	/// GRAINS plays a sample held in memory (POLLEN): not copied, the table's trim. ONDE's
+	/// GRAINS on a SEED too (lot 26: the bank is shared); a cloud of a machine's memory, of the
+	/// microphone or of a file is not copied: the table's trim. ONDE's
 	/// tables of the house are shared (onde::Bank); a USER, GEN or DRAWN table is not
 	/// copied (the render reads ANALOG there: the level of a wavetable, not its timbre).
-	static bool renderable(int e) { return e >= 0 && e < E_COUNT && e != E_GRAINS; }
+	static bool renderable(int e, float from) { return e >= 0 && e < E_COUNT && (e != E_GRAINS || from < 0.5f); }
 
 	void service() {
 		if (state.load(std::memory_order_acquire) != FL_ASKED)
@@ -92,7 +105,7 @@ struct FirstLevel {
 		const auto t0 = std::chrono::steady_clock::now();
 		float g = 0.f;
 		const int e = job.engine;
-		if (renderable(e)) {
+		if (renderable(e, job.v[pollen::P_FROM])) {
 			std::unique_ptr<Host> h = makeHost(e);
 			if (h) {
 				h->setSampleRate(job.sampleRate);
@@ -100,6 +113,17 @@ struct FirstLevel {
 					h->set(p, job.v[p]);
 				h->extrasFrom(job.extras);
 				levelmatch::Matcher m = job.match;
+				// (lot 26) The filter GEN puts on the layer (one draw in three) comes after the match's ear: rendered
+				// without it, a sound cut by 20 dB was believed right and its crests held the match there for good.
+				std::unique_ptr<core::OwnFilter> lf;
+				if (const int model = core::ownFilterModel(job.lf[0])) {
+					lf.reset(new core::OwnFilter);
+					lf->setSampleRate(job.sampleRate);
+					lf->jump(model);
+				}
+				core::shape::Envs env;  // (29/12) its envelope, as the notes strike it
+				int down = 0;           // the notes held
+				int key = job.note;
 				const float target = m.target, ceiling = m.ceiling, room = m.earlyRoom, skip = m.peakSkip;
 				m.setRate(job.sampleRate);
 				m.start(target, 1.f);
@@ -118,8 +142,10 @@ struct FirstLevel {
 				const int look = static_cast<int>(0.01f * job.sampleRate);
 				const int nEarly = static_cast<int>(kEarlySeconds * job.sampleRate);
 				int done = 0;
-				if (job.events <= 0)
+				if (job.events <= 0) {
 					h->noteOn(job.note, job.velocity);
+					env.strike(job.shape, true, job.sampleRate, false);
+				}
 				int at = 0;  // the next event to strike
 				int64_t tick = 0;
 				double nextTick = 0.0;
@@ -130,21 +156,37 @@ struct FirstLevel {
 					}
 					for (int k = 0; k < job.events; k++) {  // a few events: the gates that fall
 						const FirstLevelJob::Event& ev = job.ev[k];
-						if (ev.off == i && k < at)
+						if (ev.off == i && k < at) {
 							for (int q = 0; q < ev.n; q++)
 								h->noteOff(ev.note[q]);
+							if (ev.n && --down <= 0)
+								env.release();
+						}
 					}
 					while (at < job.events && job.ev[at].on <= i) {
 						const FirstLevelJob::Event& ev = job.ev[at++];
 						for (int q = 0; q < ev.n; q++)
 							h->noteOn(ev.note[q], ev.vel);
+						if (ev.n) {
+							key = ev.note[ev.n - 1];
+							env.strike(job.shape, true, job.sampleRate, true);
+							down++;
+						}
 					}
 					float l = 0.f, r = 0.f;
 					h->process(c, none, l, r);
+					if (lf) {
+						const float in = m.blocks > 0 && m.want > 0.f ? m.want : (job.trim > 0.f ? job.trim : 1.f);
+						l *= in;
+						r *= in;
+						lf->plus(l, r, 10.f * job.lf[1] + job.lf[3] * static_cast<float>(key - 60) * (1.f / 12.f) + env.octaves(job.shape), job.lf[2], false, job.lf[4]);
+						l /= in;
+						r /= in;
+					}
 					m.feed(l * job.resoGain, r * job.resoGain);
 					done = i + 1;
 					if (done == nEarly && m.blocks > 0 && std::isfinite(m.want)) {
-						earlyGain.store(m.want, std::memory_order_relaxed);
+						earlyGain.store(std::fmin(m.want, kRisingUp * (job.trim > 0.f ? job.trim : 1.f)), std::memory_order_relaxed);
 						earlyId.store(job.id, std::memory_order_release);
 					}
 					if (done % look == 0) {
@@ -153,7 +195,7 @@ struct FirstLevel {
 						if (!served.load(std::memory_order_acquire))
 							break;
 						const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
-						if ((done >= nMin && ms > kBudgetMs) || ms > 4.f * kBudgetMs)
+						if ((done >= nMin && ms > kBudgetMs && !rising(m)) || ms > 4.f * kBudgetMs)
 							break;
 					}
 				}
@@ -162,6 +204,11 @@ struct FirstLevel {
 				if (m.blocks > 0 && std::isfinite(m.want) && lufs > levelmatch::Matcher::kSilentLufs) {
 					g = m.want;
 					measuredZ = std::pow(10.f, (lufs + 0.691f) / 10.f);
+					const float roof = kRisingUp * (job.trim > 0.f ? job.trim : 1.f);
+					if (done < n && rising(m) && g > roof) {
+						g = roof;
+						measuredZ = 0.f;
+					}
 					peakIn = m.peakIn;
 					pk1 = m.pk1;
 					pk2 = m.pk2;

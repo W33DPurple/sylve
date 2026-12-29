@@ -216,6 +216,7 @@ struct Note {
 	int key = -1;
 	bool gate = false;
 	float vel = 1.f, env = 0.f, speak = 0.f;  // speak: the reed's flat start, in semitones
+	float reedPh = 0.f, reedHz = 0.2f;         // (lot 26) this reed's own slow drift
 	int stage = 0;  // 0 off, 1 attack, 2 held, 3 release
 	uint32_t age = 0;
 	Pipe pipe;
@@ -236,6 +237,7 @@ struct Engine {
 	float mouthAmp[3] = {1.f, 0.5f, 0.45f};
 	float toneL = 0.f, toneR = 0.f, toneA = 0.5f;
 	float pumpPhase = 0.f, pumpNow = 1.f, motPhase = 0.f;
+	float airPh[2] = {0.f, 0.25f}, airNow = 0.f, airDepth = 1.f;  // (lot 26) the bellows' slow breath
 	float vowelNow = 0.f;
 	float sung = -1.f;    // the vowel CHANT sings (-1 none), set by the host
 	float press = 0.f;    // pressure (0..1), set by the host
@@ -289,6 +291,8 @@ struct Engine {
 		if (fresh) {
 			rng = rng * 1664525u + 1013904223u;
 			voicing.model = model();
+			n.reedPh = rnd();
+			n.reedHz = 0.15f + 0.25f * rnd();
 			n.wheel.clear();
 			tuneNote(n);
 			n.pipe.start(rng);
@@ -321,7 +325,7 @@ struct Engine {
 		return c;
 	}
 	void tuneNote(Note& n) {
-		float hz = 261.63f * std::exp2((static_cast<float>(n.key - 60) + bend + v[P_TUNE] + n.speak + n.bent) / 12.f);
+		float hz = 261.63f * std::exp2((static_cast<float>(n.key - 60) + bend + v[P_TUNE] + n.speak + n.bent + 0.03f * airDepth * sin01(n.reedPh)) / 12.f);
 		n.pipe.tune(hz, sr, voicing);
 		if (voicing.model == M_HURDY)
 			n.wheel.tune(hz, 3.f + 22.f * clampf(v[P_MUSETTE], 0.f, 1.f), clampf(v[P_BRIGHT], 0.f, 1.f), sr, 16);
@@ -340,8 +344,19 @@ struct Engine {
 		float depth = clampf(v[P_PUMP], 0.f, 1.f);
 		float want = 1.f - depth * (0.75f * (1.f - stroke) * (1.f - stroke) * (1.f - stroke) + 0.12f * (1.f - stroke));
 		pumpNow += (want - pumpNow) * 0.3f;
+		// (lot 26) The arm is never even: a slow breath under the strokes, +-1 dB with a little of the
+		// brightness, and each reed +-3 cents of its own. PUMP 0 takes it away.
+		airPh[0] += 0.23f * dt, airPh[1] += 0.61f * dt;
+		for (float& ph : airPh)
+			ph -= ph >= 1.f ? 1.f : 0.f;
+		airDepth = clampf(depth / 0.15f, 0.f, 1.f);
+		airNow = airDepth * (0.6f * sin01(airPh[0]) + 0.4f * sin01(airPh[1]));
+		for (Note& n : note) {
+			n.reedPh += n.reedHz * dt;
+			n.reedPh -= n.reedPh >= 1.f ? 1.f : 0.f;
+		}
 		voicing.model = m;
-		voicing.bright = v[P_BRIGHT];
+		voicing.bright = clampf(v[P_BRIGHT] + 0.08f * airNow, 0.f, 1.f);
 		voicing.reeds = v[P_REEDS];
 		voicing.musette = v[P_MUSETTE];
 		voicing.drone = v[P_DRONE];
@@ -466,7 +481,7 @@ struct Engine {
 			sl += air * n0;
 			sr2 += air * (0.6f * n0 + 0.4f * white());
 		}
-		float pump = pumpNow * (0.8f + 0.25f * press);
+		float pump = pumpNow * (0.8f + 0.25f * press) * (1.f + 0.12f * airNow);
 		sl *= pump;
 		sr2 *= pump;
 		float bd = clampf(v[P_BODY], 0.f, 1.f), mo = clampf(v[P_MOUTH], 0.f, 1.f);

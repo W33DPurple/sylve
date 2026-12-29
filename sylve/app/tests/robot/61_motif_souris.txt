@@ -1,0 +1,122 @@
+# The whole pattern with the mouse: the button PATTERN at the top of a page, Copy, Paste, Double, Clear; one Undo each.
+# (FORET plays eight bars first: the level its GEN looks for, saved while it is still sought, has then settled.)
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+
+dire Foret : effacer, reprendre par Undo, coller dans la meme scene
+haut Foret
+choisir Foret
+gen Foret HOUSE 3
+lecture 1
+mesures 8
+lecture 0
+attendre 800
+# what GEN has just written it writes again when a setting of GEN moves; pasted, it is the hand's (see the end)
+clic "PATTERN ▾"
+attendre 200
+clic "Copy"
+attendre 300
+clic "PATTERN ▾"
+attendre 200
+clic "Paste"
+attendre 300
+attendu vu PATTERN ▾
+photo plein
+clic "PATTERN ▾"
+attendre 200
+clic "Copy"
+attendre 300
+attendu egal plein
+clic "PATTERN ▾"
+attendre 200
+clic "Clear"
+attendre 300
+attendu change plein
+photo vide
+clic "PATTERN ▾"
+attendre 200
+clic "Paste"
+attendre 300
+attendu change vide
+attendu egal plein
+Undo
+attendre 200
+attendu egal vide
+Undo
+attendre 200
+attendu egal plein
+
+dire Racine : le double, un Undo
+haut Racine
+choisir Racine
+attendre 300
+photo seize
+clic "PATTERN ▾"
+attendre 200
+clic "Double"
+attendre 300
+attendu change seize
+Undo
+attendre 200
+attendu egal seize
+
+dire le bouton est la, partout ou il y a des pas
+choisir Spore
+attendre 300
+attendu vu PATTERN ▾
+choisir Canopee
+attendre 300
+attendu vu PATTERN ▾
+choisir Chant
+attendre 300
+attendu vu PHRASE ▾
+ajouter Rosee
+choisir Rosee
+attendre 500
+attendu vu VOICE ▾
+ajouter Lisiere
+choisir Lisiere
+attendre 500
+attendu vu PATTERN ▾
+ajouter Atelier
+choisir Atelier
+attendre 500
+attendu vu PATTERN ▾
+ajouter Epine
+choisir Epine
+attendre 500
+attendu vu PATTERN ▾
+ajouter Graine
+choisir Graine
+attendre 500
+attendu vu PATTERN ▾
+ajouter Liane
+choisir Liane
+attendre 500
+attendu vu LINES ▾
+ajouter Recolte
+choisir Recolte
+attendre 500
+attendu vu PATTERN ▾
+
+dire Foret : effacer ce que GEN vient d ecrire, puis Undo : GEN le suit encore (genShaped, ForetClip.hpp, hors du Undo : FAUX le 29/12)
+haut Foret
+choisir Foret
+attendre 300
+gen Foret HOUSE 3
+lecture 1
+mesures 8
+lecture 0
+attendre 800
+photo ecrit
+clic "PATTERN ▾"
+attendre 200
+clic "Clear"
+attendre 300
+attendu change ecrit
+Undo
+attendre 200
+attendu egal ecrit

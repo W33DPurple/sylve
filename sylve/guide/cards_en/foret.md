@@ -2,7 +2,7 @@
 The drums: eight tracks, one sound each, up to 128 steps.
 
 ## Start
-1. Click **KIT**, then **Kit + pattern**, and choose one. Press Space.
+1. Click **SETUP**, then **SOUND**: choose a **Kit**, **Takes** on SOUND + PATTERN, and **Load It**. Press Space.
 2. Click a strip at the bottom right to choose a track: the tabs and the large screen go to it. The screen is its steps: click to write, click to erase.
 3. Click **MUTATE** for a variation, **UNDO** to come back.
 

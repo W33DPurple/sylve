@@ -54,6 +54,8 @@ s = src("app/RackScrollWidget.cpp")
 s = rep(s, "		APP->scene->menuBar->hide();\n", "")
 s = rep(s, "scrollBox.grow(box.size.mult(0.9))", "scrollBox.grow(box.size.mult(0.5))")
 s = rep(s, "	hideScrollbars = APP->window->isFullScreen();\n", "")  # la fenêtre de l'appli en décide
+s = rep(s, "		// Dispatch to children first and zoom only if they don't consume\n		OpaqueWidget::onHoverScroll(e);\n		if (e.isConsumed())\n			return;\n",
+        "		// With Ctrl, over a step or a setting too\n		if (!(mods & RACK_MOD_CTRL)) {\n			OpaqueWidget::onHoverScroll(e);\n			if (e.isConsumed())\n				return;\n		}\n")
 put("RackScrollWidget.cpp", s)
 
 s = src("asset.cpp")
@@ -61,7 +63,7 @@ s = rep(s, '"Rack" + APP_VERSION_MAJOR', '"Sylve"', 0)
 s = rep(s, 'oldUserDir = system::join(documentsDir, "Sylve");', '')
 put("asset.cpp", s)
 
-# --- les menus : une ligne à flèche s'ouvre au clic et reste, un menu plus haut que l'écran défile, des lignes plus grandes
+# --- les menus : une ligne à flèche s'ouvre au clic et reste ; l'allure, la recherche, le défilement : app/ui/Menus.cpp
 s = src("ui/MenuItem.cpp")
 s = rep(s, "#include <ui/MenuOverlay.hpp>\n", "#include <ui/MenuOverlay.hpp>\n#include <system.hpp>\n#include \"ui/MenuLook.hpp\"\n")
 s = rep(s, "void MenuItem::draw(const DrawArgs& args) {", """/// The menu opened by a click: only another row that opens one takes its place.
@@ -85,26 +87,35 @@ static void openChild(MenuItem* item, Menu* menu, Menu* child) {
 		pinned = NULL;  // the address of one closed long ago
 	menu->activeEntry = child ? item : NULL;
 	if (child)
-		child->box.pos = menu->box.pos.plus(item->box.getTopRight());
+		child->box.pos = math::Vec(menu->box.getRight(), menu->box.pos.y + item->box.pos.y);  // beside the menu: the row under the mouse is as wide as its own text
 	menu->setChildMenu(child);
 	if (!child)
 		return;
 	child->step();  // its size
+	child->box.pos.y = menu->box.pos.y + item->box.pos.y - menulook::top(child);  // its first row beside this one
+	child->step();
 	const float left = menu->box.pos.x - child->box.size.x;
 	if (menu->box.getRight() + child->box.size.x > menu->parent->box.size.x && left >= 0.f)
 		child->box.pos.x = left;  // no room at the right: beside the menu all the same, never over it
 }
+}  // namespace ui
+}  // namespace rack
+void menulook::open(ui::MenuItem* item, ui::Menu* menu, ui::Menu* child) {
+	ui::openChild(item, menu, child);
+	ui::pinned = child;
+}
+namespace rack {
+namespace ui {
 
 
 void MenuItem::draw(const DrawArgs& args) {""")
-s = rep(s, "BND_LABEL_FONT_SIZE", "menulook::kFont", 0)
-s = rep(s, "bndIconLabelValue(vg, offset + 0.0, 0.0,", "bndIconLabelValue(vg, offset + 0.0, menulook::down(box.size.y),", 0)
-s = rep(s, "bndIconLabelValue(vg, x, 0.0,", "bndIconLabelValue(vg, x, menulook::down(box.size.y),")
-s = rep(s, "bndLabelWidth(vg, -1, ", "menulook::width(vg, ", 0)
-s = rep(s, "bndLabelWidth(APP->window->vg, -1, ", "menulook::width(APP->window->vg, ", 0)
-s = rep(s, "	box.size.x += 10.0;\n\n	Widget::step();\n", """	box.size.x += 10.0;
-
-	if (waiting == this) {
+d0 = s.index("	BNDwidgetState state = BND_DEFAULT;\n")
+d1 = s.index("}\n\nvoid MenuItem::step()")
+s = s[:d0] + "	menulook::row(vg, this, offset);\n" + s[d1:]
+m0 = s.index("	// HACK use APP->window->vg from the window.\n")
+m1 = s.index("	box.size.x += 10.0;\n")
+s = s[:m0] + "	box.size.x = menulook::rowWidth(this);\n" + s[m1:]
+s = rep(s, "	box.size.x += 10.0;\n\n	Widget::step();\n", """	if (waiting == this) {
 		Menu* menu = dynamic_cast<Menu*>(parent);
 		const bool kept = menu && isKept(menu->childMenu);
 		if (!menu || APP->event->hoveredWidget != this)
@@ -144,56 +155,22 @@ put("MenuItem.cpp", s)
 
 s = src("ui/MenuLabel.cpp")
 s = rep(s, "#include <context.hpp>\n", "#include <context.hpp>\n#include \"ui/MenuLook.hpp\"\n")
-s = rep(s, "bndMenuLabel(args.vg, 0.0, 0.0, box.size.x, box.size.y, -1, text.c_str());", "bndIconLabelValue(args.vg, 0.0, menulook::down(box.size.y), box.size.x, box.size.y, -1, bndGetTheme()->menuTheme.textColor, BND_LEFT, menulook::kFont, text.c_str(), NULL);")
-s = rep(s, "bndLabelWidth(APP->window->vg, -1, ", "menulook::width(APP->window->vg, ")
+s = rep(s, "	bndMenuLabel(args.vg, 0.0, 0.0, box.size.x, box.size.y, -1, text.c_str());", "	menulook::label(args.vg, this);")
+s = rep(s, "	// Add 10 more pixels because Retina measurements are sometimes too small\n	const float rightPadding = 10.0;\n	// HACK use APP->window->vg from the window.\n	box.size.x = bndLabelWidth(APP->window->vg, -1, text.c_str()) + rightPadding;\n", "	box.size.x = menulook::labelWidth(this);\n")
 put("MenuLabel.cpp", s)
 s = src("ui/MenuEntry.cpp")
 s = rep(s, "#include <ui/MenuEntry.hpp>\n", "#include <ui/MenuEntry.hpp>\n#include \"ui/MenuLook.hpp\"\n")
 s = rep(s, "BND_WIDGET_HEIGHT", "menulook::kRow")
 put("MenuEntry.cpp", s)
 
-s = src("ui/Menu.cpp")
-s = rep(s, "#include <ui/Menu.hpp>\n", "#include <ui/Menu.hpp>\n#include <app/Scene.hpp>\n#include <context.hpp>\n#include <window/Window.hpp>\n")
-s = rep(s, "	assert(parent);\n	box = box.nudge(parent->box.zeroPos());\n", """	assert(parent);
-	// Higher than the screen: it slides while the mouse is against the edge.
-	if (box.size.y > parent->box.size.y && APP->scene) {
-		const math::Vec m = APP->scene->getMousePos();
-		if (m.x >= box.pos.x && m.x < box.getRight()) {
-			const float by = 700.f * std::min(0.05, APP->window->getLastFrameDuration());
-			if (m.y < kEdge)
-				box.pos.y += by;
-			else if (m.y > parent->box.size.y - kEdge)
-				box.pos.y -= by;
-		}
-	}
-	box = box.nudge(parent->box.zeroPos());
-""")
-s = rep(s, "Menu::Menu() {", """/// The band at the edge of the screen where a menu higher than it slides.
-static const float kEdge = 26.f;
-
-/// What is left above or below the screen.
-static void drawMore(NVGcontext* vg, float y, float w, bool up) {
-	const NVGcolor in = bndGetTheme()->menuTheme.innerColor, out = nvgTransRGBAf(in, 0.f);
-	nvgBeginPath(vg);
-	nvgRect(vg, 1, y, w - 2, kEdge);
-	nvgFillPaint(vg, up ? nvgLinearGradient(vg, 0, y + kEdge * 0.6f, 0, y + kEdge, in, out) : nvgLinearGradient(vg, 0, y + kEdge * 0.4f, 0, y, in, out));
-	nvgFill(vg);
-	const float x = w / 2, m = y + kEdge / 2, d = up ? -4.f : 4.f;
-	nvgBeginPath(vg);
-	nvgMoveTo(vg, x - 7, m - d), nvgLineTo(vg, x + 7, m - d), nvgLineTo(vg, x, m + d);
-	nvgClosePath(vg);
-	nvgFillColor(vg, bndGetTheme()->menuTheme.textSelectedColor);
-	nvgFill(vg);
-}
-
-
-Menu::Menu() {""")
-s = rep(s, "	Widget::draw(args);\n}", """	Widget::draw(args);
-	if (parent && box.pos.y < -0.5f)
-		drawMore(args.vg, -box.pos.y, box.size.x, true);
-	if (parent && box.getBottom() > parent->box.size.y + 0.5f)
-		drawMore(args.vg, parent->box.size.y - box.pos.y - kEdge, box.size.x, false);
-}""")
+s = src("ui/Menu.cpp")  # sa place, son dessin, sa molette : app/ui/Menus.cpp
+s = rep(s, "#include <ui/Menu.hpp>\n", "#include <ui/Menu.hpp>\n#include \"ui/MenuLook.hpp\"\n")
+s = rep(s, "	setChildMenu(NULL);\n}", "	setChildMenu(NULL);\n	menulook::gone(this);\n}")
+s0 = s.index("	// Set positions of children\n")
+s1 = s.index("}\n\nvoid Menu::draw")
+s = s[:s0] + "	menulook::layout(this);\n" + s[s1:]
+s = rep(s, "	bndMenuBackground(args.vg, 0.0, 0.0, box.size.x, box.size.y, cornerFlags);\n	Widget::draw(args);\n", "	menulook::draw(this, args);\n")
+s = rep(s, "	if (parent && !parent->box.contains(box))\n		box.pos.y += e.scrollDelta.y;\n", "	menulook::wheel(this, e);\n")
 put("Menu.cpp", s)
 import re
 h = open(os.path.join(rack, "include", "rack.hpp"), encoding="utf-8").read().replace("\r\n", "\n")

@@ -1,0 +1,115 @@
+# The menus: read at a glance, found by a word, walked with the arrows; "Learn a MIDI knob"; the page of the machines
+neuve
+accueil 0
+bulle 0
+attendre 400
+clic "RACINE"
+attendre 400
+clavier 1
+reel 2500
+attendu clavier Robot Keys
+
+dire a long list: its groups, the one chosen, a word typed
+photo r0
+clic "SOUNDS ▾"
+attendre 200
+clic "Browse"
+attendre 300
+capture menu_1_liste.png
+touche A
+touche C
+touche I
+touche D
+attendre 200
+capture menu_2_mot.png
+touche entree
+attendre 400
+attendu autre Racine r0
+clic "SOUNDS ▾"
+attendre 200
+clic "Browse"
+attendre 300
+capture menu_3_choisi.png
+touche bas
+touche bas
+touche entree
+attendre 300
+clic "SOUNDS ▾"
+attendre 200
+clic "Browse"
+attendre 200
+touche Z
+touche Q
+touche X
+attendre 200
+capture menu_4_rien.png
+touche echap
+attendre 200
+
+dire a menu in a menu, with the mouse then with the arrows
+clic "FORÊT"
+attendre 400
+clic "KITS ▾"
+attendre 200
+clic "Browse"
+attendre 200
+clic "Kit + pattern"
+attendre 300
+capture menu_5_famille.png
+touche bas
+touche droite
+attendre 200
+capture menu_6_fleches.png
+touche gauche
+touche gauche
+attendre 200
+photo f0
+touche echap
+attendre 200
+attendu pareil Foret f0
+
+dire a setting: its window, then (the button MIDI of the page) a knob of a controller learnt from it
+clic "RACINE"
+attendre 400
+clic "FILTER tab"
+attendre 300
+clic "Cutoff" d
+attendre 300
+capture menu_7_reglage.png
+attendu vu BY SETTING
+touche echap
+attendre 200
+attendu vu pas BY SETTING
+clic "MIDI"
+attendre 300
+clic "Cutoff"
+attendre 300
+attendu vu Learn a MIDI knob
+clic "Learn a MIDI knob"
+attendre 300
+capture menu_8_midi.png
+midi B0 15 40
+midi B0 15 41
+midi B0 15 42
+midi B0 15 43
+reel 1300
+controles
+attendu controle 1 CC 21 > RACINE A Cutoff
+touche echap
+attendre 200
+clic "HIDE"
+attendre 200
+
+dire the page of the machines
+clic "+  Add a machine"
+attendre 300
+capture menu_9_machines.png
+touche echap
+attendre 200
+
+dire a short menu, in a corner of the window
+clic "RACINE" d
+attendre 300
+capture menu_a_machine.png
+touche echap
+attendre 200

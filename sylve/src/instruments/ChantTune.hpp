@@ -201,6 +201,30 @@ constexpr Recipe kRecipes[] = {
 	{21, "OCTAVE", {"x.x.xxx.x.x.xxxx", "x.xxx.x.x.xxx.x.", "xx.xx.xxxx.xx.x.", nullptr, nullptr}},
 };
 // clang-format on
+/// (lot 25) The styles that gave back the same rhythm once in three GENs (of 40: 11 in ARPEGGIO, 12 in TEKNO and
+/// ACIDCORE, 13 in TECHNO, 15 to 17 in ACID, HRDTECHN, HARDTEK, TRIBE) have more figures, and their psy rolls more orders and runs (law 1; (est.), of no tune).
+struct MoreCells {
+	uint8_t st;
+	const char* cells[4];
+};
+constexpr int kMoreFigures = 4;
+constexpr MoreCells kMoreCells[] = {
+	{2, {"x..x.x..", "..x.x..x", "x....x..x..x....", "..x..x....x..x.."}},
+	{3, {"xx.xx.x.", "x.x.xx.x", "x..xx.x.x..xx.x.", "xx.x.xx.x.xx.x.x"}},
+	{9, {"x.xx.x.xx.x.x.xx", "xx..x.xxx.xx.x..", ".xx.xx.x.xx.x.xx", "x.xxx.x..xx.x.x."}},
+	{10, {".x..x.x.", "..x..xx.", "x..x.xx.", ".xx.x..x..x..xx."}},
+	{11, {"x.x...x.", "..x.x..x", "x...x.x...x.x...", ".x..x...x..x.x.."}},
+	{16, {"x.xx..xx", ".xx.x.x.", "x..xx.x.xx..x.x.", "xx.x..x.x.xx.x.x"}},
+	{17, {"x..x...x", "..x..x.x", ".x.x..x.x..x..x.", "x.x..x....x.x.x."}},
+	{21, {"xx.xxx.x", "xxxx.xx.", "x.xxx.xxxx.x.xxx", "xxx.xx.xxx.xxxx."}},
+};
+inline const char* const* moreCells(int st) {
+	for (const MoreCells& m : kMoreCells)
+		if (m.st == st)
+			return m.cells;
+	return nullptr;
+}
+constexpr RollSet kRunMore = {4, 5, {0xF, 0xB, 0x7, 0xD, 0xE}, {4.f, 1.2f, 1.f, 1.f, 1.f}};  // RUN, the long goa runs: 20 GENs of 40 were all sixteenths
 constexpr int kRecipesOwn = static_cast<int>(sizeof(kRecipes) / sizeof(kRecipes[0]));
 inline const Recipe* ownRecipe(int st, int r) {
 	for (int i = 0; i < kRecipesOwn; i++)
@@ -335,6 +359,7 @@ struct Ctx {
 	Voice v;
 	Taste T;
 	GenSet set;
+	int st = 0, law = 0;          // the style; (lot 25) how it is drawn: 0 as before, 1 with what lot 25 added
 	const Key* k = nullptr;
 	const ChordPlan* plan = nullptr;
 	const Phrase* was = nullptr;  // KEEP HOOK, ENDING: the phrase they are read from
@@ -498,7 +523,7 @@ inline void hookRhythm(const Ctx& c, Rng& r, bool* on, int& H) {
 		return std::exp(-1.5f * x * x - 5.f * g * g);
 	};
 	if (c.T.fam == FM_ROLL) {
-		const RollSet& R = kRoll[c.v.rollKind < RollKinds ? c.v.rollKind : 0];
+		const RollSet& R = c.law && c.v.rollKind == RK_RUN ? kRunMore : kRoll[c.v.rollKind < RollKinds ? c.v.rollKind : 0];
 		float w[5];
 		for (int f = 0; f < 5; f++) {
 			const int nn = popcount4(R.fig[f]);
@@ -512,8 +537,8 @@ inline void hookRhythm(const Ctx& c, Rng& r, bool* on, int& H) {
 					on[p + q] = H - p < 3 ? q == 0 : (f1 >> q) & 1;
 		}
 		else {
-			static constexpr uint8_t kOrder[4] = {0x0, 0x8, 0xA, 0x4};  // 1111 1112 1212 1121
-			const int order = kOrder[r.below(4)];
+			static constexpr uint8_t kOrder[8] = {0x0, 0x8, 0xA, 0x4, 0x2, 0xC, 0x6, 0xE};  // 1111 1112 1212 1121, (lot 25) 1211 1122 1221 1222
+			const int order = kOrder[r.below(c.law ? 8 : 4)];
 			const float restP = unit(c.v.beatRest * 2.f + 0.8f * c.set.x(GK_SPACE));
 			const int restAt = restP > 0.f && r.chance(restP) ? 1 + r.below(3) : -1;
 			for (int u = 0; u < hu; u++)
@@ -528,16 +553,18 @@ inline void hookRhythm(const Ctx& c, Rng& r, bool* on, int& H) {
 			fam = fam == FM_ROLL ? static_cast<int>(FM_ACID) : fam == FM_AFRO ? static_cast<int>(FM_FUNK) : fam;
 		}
 		const char* const* cells = c.T.cells ? c.T.cells : kCells[fam];
-		const int nc = c.T.cells ? 5 : kFamCells;
+		const char* const* more = c.law ? moreCells(c.st) : nullptr;
+		const int own = c.T.cells ? 5 : kFamCells, nc = own + (more ? kMoreFigures : 0);
 		const bool three = fam == FM_AFRO && !c.T.cells;
-		float w[kFamCells] = {};
+		auto cellAt = [&](int q) { return q < own ? cells[q] : more[q - own]; };
+		float w[kFamCells + kMoreFigures] = {};
 		for (int q = 0; q < nc; q++) {
-			const Cell cell = readCell(cells[q], three);
+			const Cell cell = readCell(cellAt(q), three);
 			if (cell.notes)
 				w[q] = like(static_cast<float>(cell.notes), static_cast<float>(cell.off), static_cast<float>(cell.notes) / static_cast<float>(cell.units)) *
 				       (cell.units == hu ? 1.f : cell.units < hu ? 0.5f : 0.3f) + 1e-4f;
 		}
-		const Cell cell = readCell(cells[roulette(w, r)], three);
+		const Cell cell = readCell(cellAt(roulette(w, r)), three);
 		for (int u = 0; u < hu && cell.units; u++)
 			for (int s = c.unit[u]; s < c.unit[u + 1]; s++)
 				on[s] = unitOn(cell.bits[u % cell.units], c.unit[u + 1] - c.unit[u], s - c.unit[u]);
@@ -1329,12 +1356,41 @@ inline void dress(const Ctx& c, uint32_t ds, const Line& L, const int16_t* lens,
 		micro += static_cast<int>(std::lround(v.lazy));
 		nn.micro = static_cast<int8_t>(micro > half ? half : micro);
 		const int by = std::abs(nd - a.deg);
-		if (i + 1 < L.c && by > 0 && (by <= 2 || !c.T.song) && next - s <= c.S && hash01(ss, who) < v.slide) {
+		// (lot 25) LATIN, AFRO: a slide now and then (none before)
+		const float slide = c.law && (c.st == 28 || c.st == 29) && v.slide < 0.07f ? 0.07f : v.slide;
+		if (i + 1 < L.c && by > 0 && (by <= 2 || !c.T.song) && next - s <= c.S && hash01(ss, who) < slide) {
 			nn.slide = 1;  // tied: held to the next
 			nn.len = static_cast<uint8_t>(next - s);
 		}
-		if (i + 1 < L.c && nn.len >= 2 * c.S && v.ornKind != OrnNone && hash01(so, who) < v.orn)
+		if (c.law && c.st == 30) {
+			// (lot 25) ORIENT: a grace from below or a mordent on three held notes in ten; and the second lowered on
+			// its way down to the tonic, off the beat, when the scale of Core has none (it sounded plain minor)
+			if (i + 1 < L.c && nn.len * 2 >= c.S && next - s >= 2 && !nn.slide && hash01(so, who) < 0.3f)
+				nn.orn = static_cast<uint8_t>(hash01(so, who + 977u) < 0.5f ? OrnMordent : OrnGrace);
+			const int from = a.deg - nd;  // the note before the tonic, off the beat: a step over it, or two, or one under
+			if (i > 0 && i + 1 < L.c && !strong && !nn.chroma && nn.degree == a.deg && theory::floorMod(nd, 7) == 0 && (from == 1 || from == 2 || from == -1) &&
+			    next - s <= c.S && c.k->pitch(nd + 1) - c.k->pitch(nd) == 2 && hash01(sc, who + 977u) < (from == 1 ? 0.7f : 0.4f)) {
+				nn.degree = static_cast<int8_t>(nd + 1);
+				nn.chroma = -1;
+			}
+		}
+		else if (i + 1 < L.c && nn.len >= 2 * c.S && v.ornKind != OrnNone && hash01(so, who) < v.orn)
 			nn.orn = v.ornKind;
+	}
+	// (lot 25) TECHNO, TEKNO, DARKPSY, HARDTEK held in six or seven half tones: every other phrase has its third or its
+	// last section an octave up
+	if (c.law && !kept && (c.st == 2 || c.st == 10 || c.st == 13 || c.st == 17) && hash01(so, 0x0C7u) < 0.5f) {
+		const int j = hash01(so, 0x0C8u) < 0.5f ? 2 : 3;
+		int lo = 127, hi = -128;
+		for (int i = 0; i < out.count; i++)
+			if (out.n[i].start / c.sec == j) {
+				lo = out.n[i].degree < lo ? out.n[i].degree : lo;
+				hi = out.n[i].degree > hi ? out.n[i].degree : hi;
+			}
+		const int by = hi + 7 <= 14 ? 7 : (lo - 7 >= -7 ? -7 : 0);
+		for (int i = 0; i < out.count; i++)
+			if (out.n[i].start / c.sec == j)
+				out.n[i].degree = static_cast<int8_t>(out.n[i].degree + by);
 	}
 }
 
@@ -1611,7 +1667,21 @@ struct TuneAsk {
 	GenSet set;
 	const Phrase* was = nullptr;  // the phrase KEEP reads
 	char form[4] = {};            // KEEP FORM: the letters (0 = drawn)
+	int law = 1;                  // (lot 25) 0: a seed of before, the same phrase
+	uint32_t avoid[4] = {};       // (lot 25) the rhythms of the last GENs (rhythmId), 0 = none: left for another when there is one
 };
+/// (lot 25) The rhythm of a phrase's first section, the hook's: a number (0: nothing there).
+template <class N>
+inline uint32_t rhythmId(int n, int sec, N&& at) {
+	uint32_t h = 0;
+	for (int i = 0; i < n; i++)
+		if (at(i) < sec)
+			h = hash(h ? h : 0x2D1u, static_cast<uint32_t>(at(i)) + 1u);
+	return h;
+}
+inline uint32_t rhythmId(const Phrase& p) {
+	return rhythmId(p.count, p.length / 4 > 0 ? p.length / 4 : 1, [&](int i) { return static_cast<int>(p.n[i].start); });
+}
 /// GEN, a draft at a time, so that the audio thread spreads it over its blocks: begin(), step() until it says no more,
 /// end(). Stopped before, end() takes the best of those written. The same ask, all its drafts: the same phrase.
 struct TuneJob {
@@ -1628,6 +1698,10 @@ struct TuneJob {
 			len = was.length;
 		}
 		c = Ctx();
+		c.st = a.st;
+		c.law = a.law;
+		for (int q = 0; q < 4; q++)
+			avoid[q] = a.avoid[q];
 		const int rec = recipeOf(a.st, a.seed);
 		Taste t0;
 		recipe(a.st, rec, c.v, t0);
@@ -1666,7 +1740,15 @@ struct TuneJob {
 		measureNotes(t, m, end, c.stT, k, plan, s);
 		const int f = m ? failsOf(s, c.T, sparse) : 15;
 		clean = clean || f == 0;
-		const float w = worth(s, c, f);
+		float w = worth(s, c, f);
+		if (avoid[0] | avoid[1] | avoid[2] | avoid[3]) {  // (lot 25) the rhythm of one of the last four GENs: under the others
+			const uint32_t id = rhythmId(m, c.sec, [&](int i) { return static_cast<int>(t[i].at); });
+			for (uint32_t x : avoid)
+				if (x && x == id) {
+					w -= 4.f;
+					break;
+				}
+		}
 		int at = nb < kBest ? nb++ : (w > bw[kBest - 1] ? kBest - 1 : -1);
 		if (at >= 0) {
 			while (at > 0 && bw[at - 1] < w) {
@@ -1728,6 +1810,7 @@ private:
 	bool reads = false, sparse = false, clean = false;
 	int best[kBest] = {};
 	float bw[kBest] = {};
+	uint32_t avoid[4] = {};
 };
 /// GEN at once: true = a phrase written. `form`: the letters it has.
 inline bool genTune(Phrase& out, const Key& k, const Harmony& h, const TuneAsk& a, char* form = nullptr) {
@@ -1748,6 +1831,8 @@ struct TuneMemory {
 	};
 	Opening o[kKept];
 	int at = 0, count = 0;
+	uint32_t rhythm[4] = {};  // (lot 25) the rhythms of the last four (TuneAsk::avoid)
+	int rhythmAt = 0;
 	static Opening of(const Phrase& ph) {
 		Opening r;
 		const int sec = ph.length / 4 > 0 ? ph.length / 4 : 1;
@@ -1779,6 +1864,8 @@ struct TuneMemory {
 		return false;
 	}
 	void keep(const Phrase& ph) {
+		rhythm[rhythmAt] = rhythmId(ph);
+		rhythmAt = (rhythmAt + 1) % 4;
 		o[at] = of(ph);
 		at = (at + 1) % kKept;
 		count = count < kKept ? count + 1 : kKept;

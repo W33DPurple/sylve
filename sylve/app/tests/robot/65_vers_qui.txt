@@ -1,0 +1,234 @@
+# Who plays the notes of CHANT, with the mouse alone: WHO PLAYS IT on its page (a dot a machine and a part), the list at the top
+# of the page (Nobody), LINKS > NOTES (a sentence a machine), LISIERE that receives. Pictures in build_app/robot/65_vers_qui.
+neuve
+accueil 0
+bulle 0
+lecture 0
+bpm 120
+ajouter Spore
+ajouter Pollen
+choisir Chant
+haut Chant
+attendre 500
+
+dire WHO PLAYS IT: CANOPEE beside it; SPORE too, then CANOPEE no more
+reel 1200
+attendu vu It plays CANOPÉE
+clic "SPORE does not play the melody, with its own sound. Click: play it."
+attendre 400
+reel 400
+attendu vu SPORE plays the melody, with its own sound. Click: stop playing it.
+reel 1200
+attendu vu It plays CANOPÉE + SPORE
+capture ../robot/65_vers_qui/plays.png
+clic "CANOPÉE plays the melody, with its own sound. Click: stop playing it."
+attendre 400
+reel 400
+attendu vu CANOPÉE does not play the melody, with its own sound. Click: play it.
+si "CANOPÉE plays the counter-melody, with its own sound. Click: stop playing it." clic "CANOPÉE plays the counter-melody, with its own sound. Click: stop playing it."
+attendre 400
+reel 1200
+attendu vu It plays SPORE
+
+dire Nobody, then CANOPEE again
+clic "Who plays its notes: a click on one, it plays them too; another click, it stops"
+attendre 200
+clic "Nobody"
+attendre 500
+reel 1200
+attendu vu It plays nobody
+clic "CANOPÉE does not play the melody, with its own sound. Click: play it."
+attendre 400
+reel 400
+attendu vu CANOPÉE plays the melody, with its own sound. Click: stop playing it.
+reel 1200
+attendu vu It plays CANOPÉE
+
+dire RACINE alone, one Undo, the session opened again
+clic "CANOPÉE plays the melody, with its own sound. Click: stop playing it."
+attendre 400
+reel 400
+attendu vu CANOPÉE does not play the melody, with its own sound. Click: play it.
+si "CANOPÉE plays the counter-melody, with its own sound. Click: stop playing it." clic "CANOPÉE plays the counter-melody, with its own sound. Click: stop playing it."
+attendre 400
+reel 400
+clic "RACINE does not play the melody, with its own sound. Click: play it."
+attendre 400
+reel 400
+attendu vu RACINE plays the melody, with its own sound. Click: stop playing it.
+reel 1200
+attendu vu It plays RACINE
+sauver vers_qui.vcv
+attendre 1000
+reel 1000
+Undo
+attendre 500
+reel 1200
+attendu vu RACINE does not play the melody, with its own sound. Click: play it.
+reel 1200
+attendu vu It plays nobody
+# opening writes the session that plays into its file first: this one goes to another
+sauver vers_qui_apres.vcv
+attendre 500
+ouvrir vers_qui.vcv
+attendre 800
+choisir Chant
+attendre 500
+reel 1200
+attendu vu It plays RACINE
+clic "RACINE plays the melody, with its own sound. Click: stop playing it."
+attendre 400
+reel 400
+attendu vu RACINE does not play the melody, with its own sound. Click: play it.
+clic "CANOPÉE does not play the melody, with its own sound. Click: play it."
+attendre 400
+reel 400
+attendu vu CANOPÉE plays the melody, with its own sound. Click: stop playing it.
+reel 1200
+attendu vu It plays CANOPÉE
+
+dire LINKS > NOTES: POLLEN plays the notes of RACINE, then its own
+vue liens
+attendre 300
+clic "NOTES"
+attendre 300
+capture ../robot/65_vers_qui/liens.png
+attendu vu CANOPÉE: the notes of CHANT
+clic "POLLEN: the notes of RACINE"
+attendre 400
+capture ../robot/65_vers_qui/liens_suit.png
+clic "POLLEN: its own notes"
+attendre 400
+vue machine
+
+dire a sound of ATELIER in LISIERE, track 1
+ajouter Atelier
+ajouter Lisiere
+haut Atelier
+onglet 8 1
+jusqua 5 LISIERE
+Note
+gen Atelier PSY 20
+reel 1200
+bas 6
+attendre 600
+attendu ecran SENT > LISIERE
+
+dire the notes of CHANT on it, no others
+choisir Chant
+haut Chant
+gen Chant TECHNO 5
+attendre 400
+clic "Who plays its notes: a click on one, it plays them too; another click, it stops"
+attendre 200
+clic "Nobody"
+attendre 500
+clic "The machines after"
+attendre 200
+clic "LISIÈRE does not play the melody, with its own sound, on the track that takes the notes of the others. Click: play it."
+attendre 400
+reel 400
+attendu vu LISIÈRE plays the melody, with its own sound, on the track that takes the notes of the others. Click: stop playing it.
+reel 1200
+attendu vu It plays LISIÈRE
+choisir Lisiere
+haut Lisiere
+attendre 600
+reel 400
+attendu vu CHANT plays it
+clic "SEQ tab"
+attendre 200
+clic "ONE KEY, A CHORD"
+attendre 200
+reel 400
+attendu vu THE OPEN TRACK
+capture ../robot/65_vers_qui/lisiere.png
+lecture 1
+mesures 1
+son
+mesures 4
+son heard
+attendu son Lisiere -45 0
+
+dire the track muted (Shift: now): no note stays; then it plays again
++Shift
+bas 4
+-Shift
+mesures 4
+son
+mesures 2
+son muted
+attendu son Lisiere -130 -60
++Shift
+bas 4
+-Shift
+mesures 2
+son
+mesures 4
+son back
+attendu son Lisiere -45 0
+
+dire always track 2, which is empty: silence, no note left on track 1; one Undo
+clic "They Play"
+attendre 200
+clic "TRACK 2"
+attendre 500
+reel 400
+attendu vu TRACK 2
+attendu vu pas THE OPEN TRACK
+mesures 4
+son
+mesures 2
+son empty
+attendu son Lisiere -130 -60
+Undo
+attendre 500
+reel 400
+attendu vu THE OPEN TRACK
+
+dire nobody plays CHANT any more while it sings: nothing held
+mesures 2
+choisir Chant
+attendre 300
+clic "Who plays its notes: a click on one, it plays them too; another click, it stops"
+attendre 200
+clic "Nobody"
+mesures 4
+son
+mesures 2
+son cut
+attendu son Lisiere -130 -60
+lecture 0
+attendre 500
+
+dire CHANT on ATELIER, its own pattern emptied (Delete + scene)
+haut Atelier
++Delete
+scene 0
+-Delete
+choisir Chant
+attendre 300
+clic "The machines after"
+attendre 200
+clic "ATELIER does not play the melody, with its own sound. Click: play it."
+attendre 400
+reel 400
+attendu vu ATELIER plays the melody, with its own sound. Click: stop playing it.
+reel 1200
+attendu vu It plays ATELIER
+lecture 1
+mesures 1
+son
+mesures 4
+son atelier
+attendu son Atelier -45 3
+clic "Who plays its notes: a click on one, it plays them too; another click, it stops"
+attendre 200
+clic "Nobody"
+mesures 4
+son
+mesures 2
+son cut
+attendu son Atelier -130 -60
+lecture 0
+attendre 500

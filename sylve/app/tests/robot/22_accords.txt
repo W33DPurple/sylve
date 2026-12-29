@@ -1,5 +1,7 @@
 # A chord written with the mouse: NOTE / TRIAD / WIDE / 7TH / 9TH over the grid of NOTES, one click, one UNDO; with NOTE the
 # notes of a step pile up, a click takes one away, a full step says so. ATELIER has four voices. RACINE and SPORE: one note at a time, no choice.
+# the panels: the page of the machine has words of the same name (TRIAD, 9TH)
+vue panneaux
 accueil 0
 bulle 0
 

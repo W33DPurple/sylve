@@ -1,0 +1,45 @@
+# MIXER, the four returns: a click on the name of a bus opens what it is and its settings, in words; Ctrl+Z takes a turn back.
+# (`attendu dit` asks the panel of the machine shown, never the MIXER for a word "bus ...": Spot.cpp, panelSays. What a bus is, is
+# read on its button, how long it lasts in what PUSH CORE keeps.)
+neuve
+accueil 0
+bulle 0
+attendre 400
+gen Racine HOUSE 5
+choisir Racine
+attendre 300
+attendu vu bus A
+attendu vu return A
+attendu vu pas bus DECAY
+clic "bus A"
+attendre 300
+attendu vu bus TYPE
+attendu vu REVERB  ▾
+photo avant
+capture ../robot/bus_1.png
+dire the decay longer, then back
+glisser "bus DECAY" 60 0
+attendre 200
+attendu autre PushCore avant
+capture ../robot/bus_2.png
+touche Z 2
+attendre 200
+attendu pareil PushCore avant
+dire another type, from the list
+clic "bus TYPE"
+attendre 200
+clic "PLATE"
+attendre 300
+attendu vu PLATE  ▾
+attendu vu pas REVERB  ▾
+attendu autre PushCore avant
+clic "bus B"
+attendre 200
+attendu vu ECHO  ▾
+attendu vu bus FEEDBACK
+dire from the SENDS of a machine
+clic "CLOSE"
+clic "channel detail"
+attendre 200
+attendu vu strip DEPTH
+capture ../robot/bus_3.png

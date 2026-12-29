@@ -342,6 +342,11 @@ struct VoiceInputs {
 	bool filterEnvOn = false;  // ...when this is set
 	float vcaEnvIn = 0.f;    // 0..10 V, replaces gate and envelopes on the VCA...
 	bool vcaEnvOn = false;   // ...when this is set
+	// (29/12) A host's own envelope in the place of the VCA's decay and of the gate, 0..1: unlike vcaEnvIn the
+	// main envelope and the accent still push the VCA, so that an accented note stays one.
+	float ampEnv = 0.f;
+	bool ampEnvOn = false;
+	float cutoffOct = 0.f;   // octaves added to the cutoff (a host's key tracking)
 	// (lot 0812) A host's drive between the oscillators and the filter (RACINE
 	// and SPORE's Drv Pos PRE), at the rate of the voice, 1.0 = the VCO's peak (5 V).
 	// None (as constructed): the stock voice, sample for sample.
@@ -523,7 +528,7 @@ struct Voice {
 		// A patched envelope takes the place of the main one here; the accent
 		// sweep keeps the internal one.
 		const float env = in.filterEnvOn ? clampf(sane(in.filterEnv) * 0.1f, 0.f, 1.f) * board.part.megPeak : board.meg;
-		const float cutoff = board.part.cutoffLow * std::exp2(clampf(p.cutoff, 0.f, 1.f) * board.part.cutoffOctaves + board.octaves(p.envMod, env));
+		const float cutoff = board.part.cutoffLow * std::exp2(clampf(p.cutoff, 0.f, 1.f) * board.part.cutoffOctaves + board.octaves(p.envMod, env) + clampf(in.cutoffOct, -6.f, 6.f));
 		lastCutoff = cutoff;
 		const float rateNext = board.rate(cutoff);
 		if (rateNow < 0.f)
@@ -531,7 +536,7 @@ struct Voice {
 		const float wiper = Board::resonanceWiper(resKnob);
 
 		// --- VCA's current --------------------------------------------------
-		float amps = board.iVca;
+		float amps = in.ampEnvOn ? Board::kVegAmps * clampf(in.ampEnv, 0.f, 1.f) + board.iAccentNow * std::min(1.f, 4.f * clampf(in.ampEnv, 0.f, 1.f)) : board.iVca;
 		// SOFT ATTACK: it rises through a lag and falls at once; an accent keeps its snap.
 		if (p.softAttack > 0.f && !board.accent && amps > softLevel)
 			amps = softLevel + (amps - softLevel) * softCoef.get(p.softAttack, dt);
@@ -653,7 +658,7 @@ struct Voice {
 		float env = in.filterEnvOn ? clampf(sane(in.filterEnv) * 0.1f, 0.f, 1.f) : meg;
 		if (devil)  // three times as wide, and nothing at the bottom
 			scale = 3.f * e * e * (4.51f + 0.55f * c);
-		float octaves = scale * (env - offset) + accentAmount * swept;
+		float octaves = scale * (env - offset) + accentAmount * swept + clampf(in.cutoffOct, -6.f, 6.f);
 		float cutoff = devil ? 0.5f * kCutoffLow * std::pow(4.f * kCutoffHigh / kCutoffLow, c) * std::exp2(std::min(octaves, 8.f))
 		                     : kCutoffLow * std::pow(kCutoffHigh / kCutoffLow, c) * std::exp2(octaves);
 		if (devil && p.df.tracking != 0.f)  // linear in hertz, still at 2 V (the 303's C, 65.4 Hz: -2 V here)
@@ -707,7 +712,7 @@ struct Voice {
 		// --- VCA ------------------------------------------------------------
 		// The main envelope adds to the VCA, a little on every note and a lot
 		// on accented ones [Open303: 0.45 + 4 * accent].
-		float level = gate ? vcaEnv + (0.45f + 4.f * accentAmount) * meg : 0.f;
+		float level = in.ampEnvOn ? clampf(in.ampEnv, 0.f, 1.f) * (1.f + (0.45f + 4.f * accentAmount) * meg) : gate ? vcaEnv + (0.45f + 4.f * accentAmount) * meg : 0.f;
 		// SOFT ATTACK: the VCA's level rises through a lag and falls at once; an accent keeps its snap.
 		if (p.softAttack > 0.f && !in.accent && level > softLevel)
 			level = softLevel + (level - softLevel) * softCoef.get(p.softAttack, dt);

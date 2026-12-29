@@ -1,0 +1,122 @@
+# (1.6, lot 24) RACINE and SPORE: the force heard in the level (Vel>Vol), the level kept when the Filter turns, a new line
+# of two bars (four in DUB), GEN heard, BASS GTR and OSCAR there. The doors "attendu son" and "attendu bouge" are ESTIMATED from the
+# measures of the machines alone (build/tmp/b24, one note, no Sylve): this file has not been played with this code yet.
+accueil 0
+bulle 0
+ajouter Spore
+haut Racine
+Note
+dire Vel>Vol is on AMP 2/4, encoder 5: a soft note is lower than a hard one
+onglet 3 2
+attendu ecran Vel>Vol
+onglet 1 1
+jusqua 1 SAW
++pad 3 1 36
+attendre 500
+son soft
+-pad 3 1
++pad 3 1 100
+attendre 500
+son hard
+attendu bouge Racine 2 14
+-pad 3 1
+attendre 900
+dire it goes down to 0 and comes back by Undo
+onglet 3 2
+photo v
+enc 5 -100
+attendre 100
+attendu change v
+Undo
+attendre 100
+attendu egal v
+
+dire the Filter turned while the note holds: the level is kept
+onglet 1 1
+jusqua 1 SAW
+onglet 2 1
++pad 3 1 100
+attendre 3000
+son first
+enc 1 3
+attendre 3000
+son
+attendre 500
+son turned
+attendu bouge Racine -3 3
+-pad 3 1
+attendre 900
+
+dire a new line: two bars, four in DUB
+neuve
+accueil 0
+bulle 0
+haut Racine
++Shift
+New
+-Shift
+attendre 300
+onglet 6 1
+ecran
+attendu ecran 32
+neuve
+accueil 0
+bulle 0
+haut Racine
+gen Racine DUB 3
+attendre 300
+onglet 6 1
+ecran
+attendu ecran 64
+
+dire GEN of SPORE in the two styles that drew a mute sound: each is heard
+neuve
+accueil 0
+bulle 0
+ajouter Spore
+haut Spore
+onglet 6 2
+jusqua 1 FULL-ON
+Play
++Shift
+New
+-Shift
+attendre 4000
+son g1
+attendu son Spore -45 0
++Shift
+New
+-Shift
+attendre 4000
+son g2
+attendu son Spore -45 0
++Shift
+New
+-Shift
+attendre 4000
+son g3
+attendu son Spore -45 0
+onglet 6 2
+jusqua 1 ACIDSCR
++Shift
+New
+-Shift
+attendre 4000
+son g4
+attendu son Spore -45 0
+Play
+attendre 500
+
+dire BASS GTR an octave and two higher: still there
+Note
+onglet 1 1
+jusqua 1 BASS GTR
+Oct+
+Oct+
++pad 5 3 100
+attendre 500
+son high
+attendu son Spore -45 0
+-pad 5 3
+attendre 500
+charge

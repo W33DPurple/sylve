@@ -231,7 +231,7 @@ struct Source {
 		if (!gate)
 			t60 = std::min(t60, 0.09f);  // the hand lifts: the string stops
 		if (dampLeft > 0) {
-			t60 = 0.015f;  // the finger meets the string before it plucks it
+			t60 = std::min(0.015f, 3.75f * period / sr);  // the finger meets the string before it plucks it: (lot 24) 16 dB, in one turn of the string at most
 			dampLeft--;
 		}
 		float br = clampf(bright, 0.f, 1.f) * (1.f - 0.7f * clampf(mute, 0.f, 1.f)) * (upright ? 0.55f : 1.f);
@@ -278,9 +278,12 @@ struct Source {
 				exLpA = std::min(exLpA, 1.f - std::exp(-kTwoPi * (700.f + 1200.f * a) / sr));
 			}
 			exAmp *= 0.6f + 0.4f * a;
+			// (lot 24) High up the neck the finger is no longer than the string's turn: its 2 to 3.6 ms had
+			// nothing left to give at A4 (-10 dB), A5 (-30), A6 (-40).
+			exLen = std::min(exLen, 0.7f * sr / std::max(hz, 20.f));
 			// Where it is plucked: from near the bridge (thin) to the middle (round).
 			exDelay = (0.04f + 0.4f * clampf(position, 0.f, 1.f)) * period;
-			dampLeft = static_cast<int>(0.004f * sr);
+			dampLeft = std::max(2, static_cast<int>(std::min(0.004f * sr, 0.95f * sr / std::max(hz, 20.f))));  // (lot 24) one turn at most: past it, it damped the new pluck
 			fretPitch = fret == FRET_FRETTED ? target + std::round((glided - target) * 12.f) / 12.f : fretPitch;
 		}
 		float ex = 0.f;

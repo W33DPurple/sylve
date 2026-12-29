@@ -1,0 +1,1366 @@
+SYLVE-PAGE 1 88 1363 221 385 35504
+8 TRIANGLE
+4 SINE
+4 HALF
+4 WRAP
+6 STAGES
+5 PLIS_
+5 modes
+3 ONE
+4 LOOP
+6 SLICES
+5 NOTES
+3 pad
+7 ONESHOT
+4 GATE
+6 TOGGLE
+6 depart
+3 NOW
+4 1/16
+4 BEAT
+3 BAR
+6 2 BARS
+6 4 BARS
+5 tempo
+4 FREE
+7 REPITCH
+5 BEATS
+5 TONES
+7 TEXTURE
+6 CYCLIC
+5 coupe
+7 ATTACKS
+5 EQUAL
+4 HAND
+5 tenue
+3 1/8
+3 1/4
+3 1/2
+5 1 BAR
+5 suite
+3 OFF
+5 AGAIN
+4 NEXT
+6 RANDOM
+4 STOP
+5 choke
+1 1
+1 2
+1 3
+1 4
+3 ton
+7 TO CORE
+7 filtres
+6 GRAINE
+5 LP 12
+5 HP 12
+2 BP
+5 LP 24
+5 HP 24
+5 MS-20
+3 SEM
+5 NOTCH
+6 LADDER
+3 303
+8 POLIVOKS
+4 WASP
+4 COMB
+5 VOWEL
+7 JUPITER
+7 PROPHET
+7 POLYSIX
+7 ODYSSEY
+8 LOPASS G
+7 FORMANT
+8 BANDPASS
+7 BELGRAD
+6 SCREAM
+6 SYNTHI
+5 MORPH
+5 COMB-
+7 niveaux
+5 PITCH
+6 FILTER
+8 VELOCITY
+5 START
+5 DECAY
+7 couches
+5 ROBIN
+4 role
+4 AUTO
+5 VOICE
+3 HIT
+4 sens
+7 FORWARD
+8 PINGPONG
+4 vers
+6 CUTOFF
+5 GRAIN
+3 PAN
+6 INSERT
+5 LEVEL
+3 lfo
+3 TRI
+3 SAW
+6 SQUARE
+7 S&amp;H
+7 lfoSync
+6 4 bars
+6 2 bars
+5 1 bar
+5 1/16T
+4 1/32
+4 voix
+8 TRANSWAV
+4 TAPE
+3 CMI
+4 LM-1
+6 SP1200
+4 DISC
+7 ELASTIC
+6 gestes
+4 BABY
+5 CHIRP
+4 STAB
+4 TEAR
+5 FLARE
+8 TRANSFRM
+8 SCRIBBLE
+8 TAPESTOP
+8 BACKSPIN
+4 DICE
+5 tours
+5 fader
+4 OPEN
+5 TURNS
+4 1/8T
+5 drive
+4 SOFT
+4 HARD
+7 RECTIFY
+7 DIGITAL
+6 SHAPER
+4 FUZZ
+4 FOLD
+4 TUBE
+5 STACK
+5 cible
+6 SOUNDS
+3 SEQ
+3 ALL
+6 styles
+6 FOREST
+3 PSY
+8 PSYCHILL
+3 DUB
+5 TEKNO
+7 AMBIENT
+8 DOWNTMPO
+6 BREAKS
+7 DARKPSY
+7 FULL-ON
+6 TECHNO
+5 TRIBE
+7 HARDTEK
+8 HARDCORE
+4 FUNK
+3 DNB
+4 JAZZ
+5 HOUSE
+5 DISCO
+5 SWING
+7 CLASSIC
+5 LATIN
+4 AFRO
+8 fichiers
+5 EMPTY
+5 vers2
+4 SLOT
+9 longueurs
+6 8 bars
+7 16 bars
+7 sources
+3 OWN
+6 MASTER
+7 MST-GRN
+2 IN
+6 SLOT 1
+6 SLOT 2
+6 SLOT 3
+6 SLOT 4
+6 SLOT 5
+6 SLOT 6
+6 SLOT 7
+6 SLOT 8
+6 SLOT 9
+7 SLOT 10
+7 SLOT 11
+7 SLOT 12
+7 SLOT 13
+7 SLOT 14
+7 SLOT 15
+7 SLOT 16
+6 REC T1
+6 REC T2
+6 REC T3
+6 REC T4
+6 REC T5
+6 REC T6
+6 REC T7
+6 REC T8
+5 BUS A
+5 BUS B
+5 BUS C
+5 BUS D
+5 encre
+7 #F0A040
+7 #F0D040
+7 #A8E040
+7 #60D060
+7 #50E0C0
+7 #4090E0
+7 #B070F0
+7 #E050E0
+5 conds
+1 -
+4 FILL
+5 !FILL
+3 PRE
+4 !PRE
+3 NEI
+4 !NEI
+3 1ST
+4 !1ST
+3 1:2
+3 2:2
+3 1:3
+3 2:3
+3 3:3
+3 1:4
+3 2:4
+3 3:4
+3 4:4
+3 1:5
+3 2:5
+3 3:5
+3 4:5
+3 5:5
+3 1:6
+3 2:6
+3 3:6
+3 4:6
+3 5:6
+3 6:6
+3 1:7
+3 2:7
+3 3:7
+3 4:7
+3 5:7
+3 6:7
+3 7:7
+3 1:8
+3 2:8
+3 3:8
+3 4:8
+3 5:8
+3 6:8
+3 7:8
+3 8:8
+4 LAST
+2 LM
+0 
+4 join
+2 ed
+1 e
+3 now
+4 Date
+2 mu
+2 so
+4 some
+6 tourne
+3 att
+4 lock
+5 floor
+4 Math
+4 clic
+4 menu
+1 x
+1 y
+1 w
+1 o
+1 i
+1 f
+1 h
+3 son
+5 Slot 
+2 : 
+1 n
+7 propreT
+53 . Click: open it. Right click: load, copy, take away.
+38 Empty slot: right click to load a file
+3 sel
+1 K
+9 url(#tir)
+8 stroke="
+20 " stroke-width="1.5"
+1 R
+3 DIM
+3 INK
+5 FAINT
+1 T
+15 WAITS TO RECORD
+13 STARTS SOON: 
+6 Launch
+3 fin
+12 STOPS SOON: 
+4  · 
+7 Boolean
+6 filter
+4 Mode
+1 C
+4 zone
+4 push
+4 stop
+7 demande
+10 Stop slot 
+15  (on its grid: 
+1 )
+2 v0
+10 Play slot 
+25  (it starts on its grid: 
+4 #FFF
+4 noir
+3 mel
+3 enc
+10 <path d="M
+1  
+2 f1
+20 l11 6l-11 6z" fill="
+3 "/>
+3 fil
+25 " pointer-events="none"/>
+6 middle
+7 forEach
+1 M
+7 #FF7A5C
+4 Mute
+1 S
+7 #F0D060
+4 Solo
+3 map
+6 places
+6 ecrire
+2 g_
+1 v
+6 SOURCE
+3 vaA
+12 TEMPO + LOOP
+1 s
+69 The file played as one sound, its sixteen starting points on the pads
+26 A loop locked to the tempo
+23 Its slices, one per pad
+42 The file played in the scale, eight voices
+6 bouton
+3 max
+9 ouvreMenu
+5 liste
+2 li
+3 Pad
+65 What a click does: one shot, while held, in a loop, or on and off
+45 When the slot starts: at once, or on the grid
+4 Sync
+30 How the file follows the tempo
+3 Cut
+69 Where it is cut: on the attacks, in equal parts, on the beat, by hand
+7 LoopDir
+35 The loop forward, or back and forth
+7 REVERSE
+7 Reverse
+18 The file backwards
+5 Grain
+45 The file read in grains: stretched, or frozen
+3 sec
+3 end
+7 #2A1310
+16 READING THE FILE
+26 DROP A FILE HERE, OR CLICK
+7 #FF8A78
+98 WAV, AIFF, MP3, FLAC, OGG, M4A. Or RECORD, below: what GRAINE, another machine or the input plays.
+58 GEN fills the eight slots by itself, with their sequences.
+22 Load a file into slot 
+11 transparent
+5 Start
+3 End
+2 PX
+3 lim
+3 uDe
+6 coupes
+6 length
+4 quel
+4 chop
+7 coupeLa
+2 op
+35 opacity=".68" pointer-events="none"
+75 Click: the file at the last note you played. Right click: which part of it.
+88 Click: hear it from here. Double click: a cut here. Right click: which part of the file.
+5 plume
+6 double
+14 The whole file
+10 Half of it
+17 Its first quarter
+13 Its last half
+10 A cut here
+35 opacity=".22" pointer-events="none"
+25 <g pointer-events="none">
+3 min
+4 </g>
+80 Drag: move this cut (the cuts are then set by hand). Double click: take it away.
+32 Where the part that plays starts
+4 tire
+5 cutto
+5 uncut
+1 V
+1 L
+16 h7l-7 7z" fill="
+2 ew
+2 v7
+6 LStart
+6 LXFade
+3 acc
+34 opacity=".8" pointer-events="none"
+20 LOOP  back and forth
+9 z" fill="
+38 " opacity=".3" pointer-events="none"/>
+58 The start of the loop, after the first pass: drag sideways
+31 : drag sideways. Double click: 
+9 the start
+7 the end
+13  of the file.
+3 txt
+5 v-15h
+3 poi
+3 END
+4 onde
+6 longDe
+6 ouJoue
+2 on
+2 sm
+4 bout
+8 poseLong
+7 Click: 
+24 the last note you played
+39 the last part you played from this slot
+28 ; click again: erase. Drag: 
+11 toLowerCase
+9 . Wheel: 
+8 its note
+39 velocity; Shift + wheel: the next slice
+76 . Right click: this step only. Ctrl + drag: copy. Alt + click: it ends here.
+2 nf
+1 u
+2 ct
+4 ctrl
+1 p
+9 stringify
+4 JSON
+5 parse
+6 assign
+6 Object
+5 roule
+7 versDeg
+3 deg
+2 cu
+2 lp
+8 ouvrePas
+2 c2
+2 c1
+9 pasOuvert
+33 stroke="#FFF1DC" stroke-width="2"
+35 " stroke-width="1" stroke-opacity="
+1 "
+13  opacity=".3"
+34 <g pointer-events="none" opacity="
+7 toFixed
+2 ">
+13 opacity=".28"
+13 opacity=".95"
+39 " stroke-width="3" paint-order="stroke"
+1 r
+1 c
+7 #9CC7FF
+1 k
+1 g
+12 opacity=".8"
+5 pasDe
+1 |
+1 B
+2 PI
+5 round
+2  %
+3 pct
+1 +
+3 sig
+1 .
+5 split
+4 lien
+5 texte
+6 ditVal
+4 regl
+1 m
+2 id
+4 joue
+2 vu
+1 >
+7 </text>
+11 lastIndexOf
+5 slice
+13 vraiesValeurs
+2 NP
+3 get
+3 set
+14 defineProperty
+1 d
+5 borne
+3 met
+6 Length
+4  of 
+8 shiftKey
+4 saut
+6 LENGTH
+3 −
+25 one step less (Shift: 16)
+92 click for the list; drag or wheel: one step at a time. Alt + click on a step: it ends here. 
+15  steps at most.
+6  steps
+6 barres
+7 indexOf
+3 ▾
+25 one step more (Shift: 16)
+8 longueur
+6 CHANCE
+6 fenPas
+5 bulle
+3 seq
+4 plan
+1 l
+1 W
+4 keys
+44 Turn any knob: it changes on this step only.
+55 Click: this knob goes back to what the other steps have
+20 " stroke-width="1.2"
+2 ×
+3 VAL
+1 t
+7 curseur
+9 CONDITION
+4 MENU
+35 This step plays only on some rounds
+5 SLIDE
+2 sl
+33 The note slides into the next one
+3 TIE
+23 The note before goes on
+11 CLEAR KNOBS
+59 The knobs of this step go back to what the other steps have
+5 Step 
+3    
+2   
+4 octV
+3 nom
+6 cadreB
+10 fenetrePas
+7 notesDe
+4 sort
+3 Set
+8 metNotes
+6 colsDe
+5 plein
+2 lo
+2 hi
+3 oct
+2 n_
+4 vide
+6 essaie
+7 marques
+2 GO
+1 Y
+2 Xc
+3 iDe
+3 sDe
+8 colonnes
+4 from
+5 Array
+4 nums
+43 Click an empty spot: a note at that pitch (
+97  per step at most). Drag a dot: its note. Right click: this step only. Alt + click: it ends here.
+3 der
+24 style="cursor:crosshair"
+3 GAM
+3 mod
+8 includes
+1 H
+3 bas
+4 haut
+4 coul
+3 bar
+70 Drag or wheel: its note. Click: erase it. Right click: this step only.
+5 passe
+6 disque
+3 arc
+6 Drag: 
+40 . Slide sideways: several steps at once.
+7 url(#p)
+7 url(#v)
+7 bascule
+1 a
+6 Accent
+34 Slide: it glides into the next one
+28 Tie: the note before goes on
+4 none
+20 " stroke-width="1.3"
+8 creuxFin
+18 What the bars show
+6   ·  
+6 ACCENT
+7 rouleau
+6 String
+10 charCodeAt
+4 hach
+3 sin
+5 DRAWN
+4 test
+5 ^USER
+6 ANALOG
+3 abs
+3 PWM
+35 VOWEL|CHOIR|VOX|WARMPAD|STRINGS|AIR
+3 exp
+30 ^FM|BELL|METAL|GONG|BARS|GLASS
+28 SYNC|ACID|GROWL|REESE|HOOVER
+15 DIGI|GRIT|NOISE
+4 ^GEN
+3 cos
+4 sqrt
+7 cycleDe
+11 pointerdown
+3 maj
+7 ctrlKey
+16 addEventListener
+11 suitTouches
+6 TIMING
+2 mi
+3 /24
+7 on time
+4 ROLL
+5  hits
+4  hit
+13  in this step
+11 fenetreCoup
+6 graine
+4 WAVE
+5 STEPS
+4 cleP
+1 G
+2 L8
+1 =
+2 vk
+2 v_
+3 opt
+3 bpm
+2 F0
+2 de
+3 Map
+28 C C# D D# E F F# G G# A A# B
+7 #E8503C
+4 zero
+5 vers_
+4 ou16
+4 frap
+3 rec
+4 load
+3 bit
+4 wave
+3 act
+5 sylve
+6 recoit
+6 tetesD
+5 cadre
+5 heads
+1 ,
+6 #tetes
+13 querySelector
+8 document
+9 innerHTML
+6 listen
+3 …
+4 nomF
+4  BPM
+4 bpmT
+1 b
+4 ceil
+1 Z
+4 size
+5 clear
+9 <path d="
+8 " fill="
+10 " stroke="
+28 " stroke-width="1" opacity="
+5 dOnde
+4 part
+6 Levels
+6 etages
+5 nPads
+6 ditCue
+3 let
+5 lache
+3 hit
+6 frappe
+4 note
+6 chante
+5 level
+5 etage
+6 marche
+5 joueN
+4 nouv
+6 metPas
+7 videPas
+14 Load a file…
+15 Find a sound…
+14 Add a layer…
+17 Copy its settings
+19 Paste settings here
+34 Make it bare: no filter, no effect
+23 GEN passes it by (LOCK)
+18 Take the file away
+11 suitElement
+6 SuFile
+6 SuFind
+7 SuLayer
+4 fait
+4 copy
+4 bare
+5 empty
+6 gesteF
+11 RECORDING  
+2  s
+7 ResGate
+22 RECORDS WHEN IT SOUNDS
+23 RECORDS ON THE NEXT BAR
+6 ditEnr
+5 colsL
+7 numeros
+5 SLOT 
+10 Mute slot 
+18 , or bring it back
+5 MUTED
+4 MUTE
+7 vueOnde
+15 Length of slot 
+15 : one step less
+75 : click for the list; drag or wheel: one step at a time. 128 steps at most.
+3  st
+15 : one step more
+7 vuePasR
+8 vueNotes
+2 gs
+7  PLAYS 
+17 ITS FILE AS IT IS
+6 A LOOP
+11 NOTHING YET
+16 PLAY IT AS NOTES
+6 notesK
+3  ms
+4 secT
+3  Hz
+4  kHz
+3 hzT
+2 bi
+2 .0
+7 replace
+3 stT
+4 HELD
+6 carre4
+3 ^HP
+18 BP|BAND|FORM|VOWEL
+5 log10
+2 zf
+3 hzC
+5 FType
+6 Cutoff
+4 Reso
+4 FEnv
+5 trace
+2 tr
+5 cerne
+22 stroke-dasharray="5 5"
+9 Z" fill="
+39 " opacity=".13" pointer-events="none"/>
+107 The filter of this slot: drag sideways for Cutoff, up for Resonance. Dashes: where it closes after the hit.
+20 " stroke-width="2.6"
+7 filtreG
+5 chute
+5 &amp;
+1 &
+5 Shape
+4 Rate
+3 Amt
+3 S&H
+4 lfoG
+35 opacity=".75" pointer-events="none"
+10 EMPTY SLOT
+6 boucle
+10 l-5 -9h10z
+18 l-5 -9h10z" fill="
+13 opacity=".35"
+6 grains
+5 GDens
+5 GSize
+6 GSpray
+9 opacity="
+23 " pointer-events="none"
+5 Voice
+2 sn
+4 SYNC
+4 WPos
+20 " stroke-width="1.4"
+18 " stroke-width="4"
+15 CMI|LM-1|SP1200
+5 CRate
+5 DHand
+31 " stroke-width="1" opacity=".6"
+5 DMove
+5 DSpan
+5 EForm
+8 AS IT IS
+7 unlayer
+67 Click: take this file out of the slot. UNDO does not bring it back.
+45 The file of the slot. Click: load another one
+68 One more file on this slot, four at most: each hit plays one of them
+12 + add a file
+5 fenvG
+14 stroke-opacity
+6 data-o
+6 FDecay
+4 ampG
+6 Attack
+4 Hold
+5 Decay
+7 Sustain
+7 Release
+20 " stroke-width="2.4"
+2 pt
+5 nappe
+22 Attack: drag sideways.
+52 Decay: drag sideways (all the way: the whole sound).
+23 Release: drag sideways.
+4 penv
+4 PEnv
+4 PDec
+4 menv
+4 MAmt
+4 MAtt
+4 MDec
+2 eq
+5 EqLow
+6 EqHigh
+6 LowCut
+6 anneau
+3  / 
+7 energie
+6 Energy
+6 NrgSeq
+18 " stroke-width="1"
+5 fondu
+5 XFade
+7 flatMap
+4 ABCD
+3 A  
+2 XA
+2 XB
+3   B
+13 GRAINE ITSELF
+13 THE WHOLE MIX
+19 THE MIX, NOT GRAINE
+8 AUDIO IN
+10 THE REVERB
+8 THE ECHO
+10 THE GRAINS
+11 THE SHIMMER
+5 REC T
+9 RÉCOLTE 
+8 MACHINE 
+7 #60D0E0
+4 LFO 
+12 Shape~Shape=
+9 To~Moves=
+18 Sync~On The Tempo!
+10 Rate~Rate:
+14 Amt~How Far:.5
+4 LFOG
+9 &(?!amp;)
+4 barS
+20 Save the eight slots
+19 Load eight slots…
+20 Load a sound file…
+28 Choose your sample folder…
+20 Read the files again
+5 voies
+5 etat_
+6 teinte
+7 #9ED85A
+4 vues
+4 xJeu
+3 env
+8 sansBend
+9 sansDefil
+4 huit
+9 Tune~Tune
+11 Start~Start
+7 End~End
+13 Cutoff~Cutoff
+14 Reso~Resonance
+13 Attack~Attack
+11 Decay~Decay
+16 Level~Slot Level
+2 mv
+5 LFO 1
+4 aide
+72 how the slot plays its file: mode, tempo, slices, grains, voices, layers
+63 the filter of the slot, what dirties it, its lows and its highs
+3 AMP
+54 the envelope of the sound, the pitch fall, what varies
+2 FX
+41 two effects per slot, the sends, the duck
+3 MOD
+46 two LFOs and one envelope per slot, and ENERGY
+62 the length of the slot, EUCLID, GEN, the scenes and their fade
+5 setup
+4 sons
+14 MY EIGHT SLOTS
+6 BANQUE
+22 THE SOUND OF THIS SLOT
+45 SuFile*~Load A Sound File>A file window opens
+37 SuFind*~Find A Sound>The search opens
+45 SuLayer*~Add Another File>A file window opens
+31 SuOut*~Take The File Away>Empty
+12 ITS SETTINGS
+26 SuSlCopy*~Copy Them>Copied
+33 SuSlPaste*~Paste Them Here>Pasted
+33 SuBare*~No Filter, No Effect>Bare
+16 MY SAMPLE FOLDER
+39 SuDirG*~Choose It>A folder window opens
+32 SuScan*~Read It Again>Read again
+3 ong
+4 PLAY
+16 WHAT A HIT PLAYS
+5 Mode=
+12 Pad~A Click=
+17 Launch~Starts On=
+10 WHICH PART
+7 Start:0
+5 End:1
+9 Reverse!0
+7 Tune:.5
+7 Fine:.5
+7 Glide:0
+15 KeyFit~Its Key=
+24 HOW IT FOLLOWS THE TEMPO
+10 Sync~Time=
+12 Stretch:.316
+16 CycLong~Cycle:.7
+18 CycXF~Crossfade:.2
+8 THE LOOP
+12 LoopDir~Way=
+19 LStart~Loop Start:0
+18 LXFade~Crossfade:0
+30 Cue~Resumes Where It Stopped!0
+13 HOW IT IS CUT
+4 Cut=
+16 Slices~How Many=
+20 Thresh~Louder Than:0
+23 ONE SOUND, SIXTEEN PADS
+16 Levels~Steps Of=
+20 WITH THE OTHER SLOTS
+16 Choke~Cut Group=
+12 Follow~Then=
+12 FBars~After=
+5  bars
+4  bar
+14 READ AS GRAINS
+7 Grain!0
+13 GSize~Size:.4
+16 GDens~Density:.5
+15 GSpray~Spray:.1
+20 THEIR TIME AND PITCH
+17 GSpeed~Speed:.625
+15 GPitch~Pitch:.5
+20 GDev~Random Pitch:.5
+16 GRev~Backwards:0
+11 THEIR SOUND
+14 GWin~Window:.5
+16 GSpread~Width:.5
+10 GMix~Mix:1
+21 HOW IT READS THE FILE
+6 Voice=
+26 ONE CYCLE, ITS PLACE MOVES
+12 WPos~Place:0
+16 WScan~Moves:.625
+14 WSmth~Smooth:1
+13 WEven~Even:.7
+21 A STRIP OF TAPE A KEY
+19 TSoft~Soft Start:.4
+12 TWow~Wow:.35
+13 TTone~Tone:.7
+20 TapeLong~Lasts:.9255
+16 AN OLD CONVERTER
+14 CRate~Clock:.9
+12 CIn~Input:.5
+15 CFilt~Filter:.9
+22 CTrack~Follows Pitch:1
+23 A RECORD UNDER THE HAND
+11 DMove~Move=
+12 DTime~Lasts=
+13 DFader~Fader=
+16 DSpan~How Far:.5
+18 DWeight~Weight:.35
+17 DHand~Your Hand:0
+27 PITCH, TIME, FORMANTS APART
+17 EForm~Formants:.5
+14 ETime~Time:.75
+18 ESize~Periods:.333
+19 EFlat~Flat Melody:0
+24 ETrack~Formants Follow:0
+5 FILES
+18 FILES OF THIS SLOT
+24 Layer~Each Hit Picks By=
+19 Role~For GEN It Is=
+18 RECORD INTO A SLOT
+16 ResSrc*~Records=
+14 ResDest*~Into=
+9 THIS SLOT
+11 A FREE SLOT
+13 ResLong*~For=
+46 ResGate*~Starts=ON THE NEXT BAR|WHEN IT SOUNDS
+29 ResMute*~Mute What It Takes!0
+19 FILTER OF THIS SLOT
+11 FType~Type=
+8 Cutoff:1
+16 Reso~Resonance:0
+23 IT CLOSES AFTER THE HIT
+14 FEnv~How Far:0
+18 FDecay~How Fast:.4
+15 ShFAtk~Attack:0
+16 ShFSus~Sustain:0
+16 ShFRel~Release:0
+16 HOW HARD YOU HIT
+26 VelFlt~Soft Hits Darker:.5
+9 DIRT + EQ
+4 DIRT
+6 sature
+13 DrvType~Type=
+29 ShDPos~Place=ITS OWN|PRE|POST
+7 Drive:0
+7 Crush:0
+26 Downsmp~Sample Rate Down:0
+12 LOW AND HIGH
+16 LowCut~Low Cut:0
+12 EqLow~Low:.5
+14 EqHigh~High:.5
+12 ShFTyp~Type=
+21 ShFPos~Place=PRE|POST
+15 ShFold~Amount:0
+17 ShSym~Symmetry:.5
+18 ShFLev~Envelope:.5
+17 ShFVel~Velocity:0
+8 ENVELOPE
+21 ENVELOPE OF THE SOUND
+5 Hold=
+8 Attack:0
+7 Decay:1
+9 Sustain:1
+9 Release:0
+16 Vel~To Volume:.6
+18 LEVEL OF THIS SLOT
+15 Level~Volume:.7
+6 Pan:.5
+12 PITCH + VARY
+25 PITCH BENDS AFTER THE HIT
+15 PEnv~How Far:.5
+16 PDec~How Fast:.3
+17 NO TWO HITS ALIKE
+15 Vary~How Much:0
+7 INSERTS
+12 FIRST EFFECT
+13 SECOND EFFECT
+5 SENDS
+15 THIS SLOT SENDS
+17 SlRev~To Reverb:1
+16 SlEcho~To Echo:1
+17 THE MACHINE SENDS
+14 SRev*~Reverb:0
+13 SEcho*~Echo:0
+14 SGra*~Grains:0
+15 SShi*~Shimmer:0
+7 RETOURS
+12 DUCK + LEVEL
+19 DUCK UNDER THE KICK
+4 duck
+14 Duck*~Amount:0
+19 DuckRel*~Release:.4
+15 THE EIGHT SLOTS
+10 Master*:.8
+9 LFO 1 + 2
+12 ONE ENVELOPE
+24 AN ENVELOPE TO ONE PLACE
+10 MTo~Moves=
+13 MAtt~Attack:0
+13 MDec~Decay:.5
+15 MAmt~How Far:.5
+6 ENERGY
+27 ONE KNOB FOR THE WHOLE PART
+10 Energy*:.5
+13 WHAT IT MOVES
+25 NrgSeq*~How Many Steps:.7
+22 NrgFlt*~The Filters:.5
+12 Len~Length:1
+13 SPREAD EVENLY
+12 Pulses~Hits=
+7 BY HAND
+12 Rotate~Turn=
+46 Dir*~Direction=FORWARD|REVERSE|PENDULUM|RANDOM
+3 GEN
+9 GEN MAKES
+14 NewDoes*~What=
+20 GenFiles*~New Files=
+2 NO
+15 FOR EMPTY SLOTS
+13 FOR ALL SLOTS
+24 MutAmt*~Mutate Amount:.3
+13 IN THIS STYLE
+7 Style*=
+16 Dens*~Density:.5
+18 Liberte*~Freedom:0
+6 SCENES
+8 ENCHAINE
+31 SLIDE FROM ONE SCENE TO ANOTHER
+12 XA*~Scene A=
+12 XB*~Scene B=
+14 XFade*~A - B:0
+5 Layer
+5 DTime
+7 L2Shape
+6 Slices
+2 16
+6 ShFPos
+4 POST
+11 fromEntries
+11 graine.Mode
+13 graine.Slices
+2 10
+11 graine.Sync
+12 graine2.Sync
+14 graine2.Launch
+13 graine2.Decay
+11 graine2.End
+12 graine3.Mode
+11 graine3.Pad
+14 graine3.Launch
+12 graine3.Sync
+14 graine3.LStart
+14 graine3.Cutoff
+12 graine3.Reso
+12 graine4.Mode
+12 graine4.Sync
+15 graine4.LoopDir
+14 graine4.LXFade
+13 graine4.Grain
+13 graine4.Level
+12 graine5.Mode
+13 graine5.Decay
+14 graine6.Launch
+13 graine6.Decay
+11 graine.L1To
+12 graine.L1Amt
+14 graine.ResLong
+14 graine.NewDoes
+13 graine.InMix1
+7 prepare
+2 vi
+6 ecrits
+3 Len
+3 cle
+13 graine.Cutoff
+2 G0
+2 lf
+2 dc
+2 fd
+2 at
+3 off
+3  dB
+2 db
+3 pan
+4 Tune
+4 Fine
+3  ct
+5 Glide
+7 Stretch
+7 CycLong
+4  smp
+6 Thresh
+6 GSpeed
+6 GPitch
+4 GDev
+4 any 
+8 in tune 
+4 GWin
+7 square 
+4 saw 
+5 WScan
+5 ETime
+5 ESize
+5 TSoft
+8 TapeLong
+5 TTone
+3 CIn
+5 CFilt
+7 DWeight
+7 Downsmp
+5 WHOLE
+8 as Decay
+3 Pan
+4 Vary
+5 L1Amt
+5 L2Amt
+6 L1Rate
+6 L2Rate
+7 DuckRel
+2 va
+12 AS ITS SOUND
+5  step
+4 NOTE
+5 SLICE
+4 FROM
+15 The part before
+14 The part after
+2 OF
+43 This step can play the file of another slot
+5 LASTS
+17 How long it lasts
+8 SLIDE IN
+37 Its pitch slides from the note before
+8 · slot 
+6 slice 
+6 remets
+5 ligne
+6 lignes
+5 cycle
+7 enRangs
+5 piste
+8 visibles
+23 ^W(Pos|Scan|Smth|Even)$
+29 ^(TSoft|TWow|TTone|TapeLong)$
+23 ^C(Rate|In|Filt|Track)$
+37 ^D(Move|Time|Span|Weight|Fader|Hand)$
+30 ^E(Form|Time|Size|Flat|Track)$
+4 ^Cyc
+20 TONES|TEXTURE|CYCLIC
+5 FBars
+6 Follow
+55 ^G(Size|Dens|Spray|Speed|Pitch|Dev|Rev|Win|Spread|Mix)$
+8 SuSlCopy
+8 : copied
+9 SuSlPaste
+17 Copy a slot first
+17 Open another slot
+10 From slot 
+5 motif
+11 PATTERN ▾
+20 Copy the eight slots
+5 Paste
+6 Double
+15 Clear this slot
+21 Clear the eight slots
+20 Back to the last GEN
+46 The pattern of the eight slots, or of one only
+3 gen
+14 YOUR SLOTS ▾
+38 Your eight slots, kept, and your files
+7 ditVues
+56 The eight slots, the wave of the open slot and its steps
+53 The eight sequences at once, each with its own length
+45 The open slot played as notes, at their pitch
+5 barre
+4 muet
+7 SEQ OFF
+6 SEQ ON
+32 The eight sequences play, or not
+3 vue
+11 DRAG A STEP
+55 What dragging a step changes, and what its height shows
+7 NewDoes
+8 .NewDoes
+47 GEN and MUTATE change the settings of the slots
+35 GEN and MUTATE change the sequences
+26 GEN and MUTATE change both
+5 Style
+16 The style of GEN
+9 NEW FILES
+8 GenFiles
+37 GEN also picks files from your folder
+6 splice
+36 <g id="tetes" pointer-events="none">
+4 tete
+11 LOAD A FILE
+17 The file of slot 
+50 : load, look for one, add a layer, copy, take away
+8 no tempo
+4 LOCK
+40 Locked: GEN and MUTATE pass this slot by
+4 REC 
+6 CANCEL
+6 RECORD
+6 record
+29 It records: click to stop now
+28 It waits: click to forget it
+12 Record into 
+7 ResDest
+11 a free slot
+9 this slot
+6 ResSrc
+2 , 
+7 ResLong
+56 What is recorded: GRAINE, the whole mix, another machine
+8 How long
+3 jeu
+49 Play this note; a click in the sequence writes it
+8  of 16: 
+11 Play slice 
+16 Play from point 
+29 ; a click on a step writes it
+12 Nothing here
+6 touche
+8 joueNote
+7 dessins
+4 lfo1
+4 lfo2
+3 cas
+5 ferme
+6 tiroir
+3 pas
+5 steps
+6 steps2
+5 notes
+6 notes2
+2 un
+5 grain
+4 main
+10 graine.Cut
+8 transwav
+12 graine.Voice
+4 tape
+2 sp
+9 elastique
+6 NEUVES
+9 graine.js
+8 4 0 200 1 112 10 7.4 40 250 -1 42 2 -4 -2 5 13.5 14 12 11.5 62 3.4 104 110 13 28 26 6 0.45 1.5 3 52 25 11 22 66 12.5 69 88 78 94 74 60 146 18 32 9 17 24 20 0.88 0.001 0.999 100 220 0.5 0.25 260 15 1.4 0.75 0.004 0.01 0.98 7 2.4 0.2 -24 36 127 0.8 0.3 0.6 0.35 0.65 30 34 14.5 9.5 2.8 2.6 16 48 64 96 128 19 7.6 54 160 150 168 184 222 640 236 190 56 6.9 44 63 204 176 144 21 122 232 312 -3 -9 0.18 0.4 50 77 0.9 0.55 0.48 126 0.92 3.6 4.6 3.5 4.4 106 120 31 9973 0.12 0.42 0.85 -0.85 -2.6 0.7 0.95 1.2 1.7 -12 660 211 182 218 254 2048 65535 9999 2.5 -60 380 27 330 226 82 262 -5 130 1000 0.02 20000 1.6 7.5 80 240 2.2 46 12.9898 43758.5 0.04 0.96 78.233 0.13 70 0.16 0.28 0.74 0.26 0.76 0.1 6.5 0.03 0.33 0.72 0.002 7.7 800 0.78 116 84 108 86 92 0.005 2000 0.316 0.006 0.684 -48 0.49 0.51 1500 8000 0.995 75 326 370 124 504 72 73 202 118 152 196 58 158 134 170 296 76 382 1200 372
+1 -1 1 0 269 76 74 1 80 25 276 8 0 0 -1 0 0 283 76 74 1 27 271 66 0 10 272 0 9 0 0 1 -1 1 0 290 76 74 1 80 66 0 9 2 68 2 9 0 0 8 0 0 -1 0 0 284 76 74 2 27 271 66 0 10 272 0 9 0 0 13 284 19 6 20 285 32 9 1 0 1 8 20 286 9 0 2 20 287 1 9 20 288 9 2 67 20 289 1 10 20 290 65 2 0 -1 0 0 283 78 74 1 80 66 0 10 322 2 2 321 9 0 0 0 -1 0 0 326 78 74 2 66 0 9 2 60 4 9 0 0 1 10 1 4 1 23 80 1 2 0 -1 0 0 283 79 74 1 28 9 1 1 9 0 0 56 26 9 1 1 9 0 0 1 2 1 4 2 -1 7 1 269 79 74 7 11 2 70 8 0 11 3 26 8 2 1 2 12 0 0 26 8 2 1 4 11 4 26 8 2 1 12 11 5 26 8 2 1 30 11 6 32 33 32 9 2 0 9 2 2 1 31 34 8 1 1 32 29 32 0 9 1 4 66 0 10 319 2 19 2 20 283 65 6 20 291 8 5 32 66 0 10 304 6 8 6 33 32 9 1 2 35 9 1 3 1 12 1 33 1 34 1 34 1 15 56 26 9 1 1 9 0 0 8 4 25 330 10 300 66 0 10 308 6 32 8 6 1 33 32 32 9 1 2 35 9 1 3 1 12 1 15 8 3 1 18 56 26 9 1 1 9 0 0 25 332 10 300 10 305 2 340 1 -1 8 5 269 76 74 7 12 0 0 8 0 64 10 12 0 1 26 9 2 29 9 0 0 12 0 2 32 9 1 1 34 9 0 0 9 1 3 12 0 3 33 9 1 3 1 1 11 1 38 25 271 66 0 10 272 0 9 0 0 11 2 66 0 9 2 28 1 9 0 0 11 3 53 26 9 2 33 9 0 0 42 33 67 0 273 10 274 0 26 26 9 2 33 9 0 0 1 2 1 3 11 4 54 25 275 9 0 1 53 67 0 277 9 2 29 1 65 0 57 25 276 9 0 1 11 5 54 25 278 9 0 1 25 279 9 0 1 11 6 53 26 9 2 34 1 2 38 26 9 2 34 1 4 9 0 0 11 7 67 0 281 10 282 1 35 33 33 9 1 2 1 5 56 25 280 9 0 1 1 6 1 2 1 7 12 0 4 66 0 10 319 2 19 3 20 283 65 1 20 284 65 3 20 291 56 25 292 9 0 1 32 32 32 32 2 293 32 9 0 0 1 4 2 294 66 0 10 296 1 25 295 9 0 1 2 297 2 298 32 32 32 66 0 10 304 7 9 1 0 9 0 2 9 1 2 9 0 3 1 0 56 8 1 25 299 10 300 2 301 56 8 6 17 3 2 302 9 2 45 2 303 56 8 1 17 3 2 302 8 2 2 303 2 269 66 0 10 308 5 32 9 1 0 1 11 32 32 9 0 2 35 9 0 3 1 12 56 54 25 292 9 0 1 8 6 56 43 9 0 3 1 8 1 13 1 14 1 15 56 25 292 9 0 1 66 0 9 2 51 2 25 295 9 0 1 8 7 2 174 1 16 56 25 292 9 0 1 56 8 4 10 305 56 8 1 8 2 10 306 10 307 56 8 6 66 0 10 308 5 32 9 1 0 1 11 32 32 9 0 2 35 9 0 3 1 12 56 43 9 0 3 1 8 1 17 1 18 56 38 26 9 2 34 1 2 1 12 66 0 9 2 69 0 2 309 1 19 9 2 45 56 25 292 9 0 1 66 0 10 308 5 32 9 1 0 1 11 32 32 9 0 2 35 9 0 3 1 12 56 43 9 0 3 1 8 1 17 1 18 56 25 279 9 0 1 32 2 310 66 0 9 2 25 2 9 0 0 2 311 56 25 312 9 0 1 32 2 313 66 0 9 2 25 2 9 0 0 2 311 67 0 270 67 0 316 18 3 66 0 9 2 25 2 9 0 0 2 317 66 0 9 2 52 1 9 0 1 25 49 9 0 1 1 10 315 1 2 314 1 19 10 305 2 269 56 25 280 9 0 1 66 0 10 318 4 33 32 9 1 0 9 1 2 1 20 32 9 0 2 35 9 0 3 1 12 1 21 10 306 2 269 75 25 292 9 0 1 67 0 320 9 2 43 1 18 5 9 0 0 32 9 1 0 1 11 33 32 9 0 2 9 0 3 1 15 33 9 1 2 1 22 1 1 0 75 25 292 9 0 1 29 32 0 9 0 4 66 0 10 319 2 56 8 5 19 2 20 283 65 4 20 291 32 32 32 32 2 323 32 9 0 0 1 4 2 324 66 0 9 2 25 2 9 0 0 2 311 2 325 19 3 20 326 65 5 20 312 9 2 59 20 291 32 32 32 32 2 327 32 9 0 0 1 4 2 328 66 0 9 2 25 2 9 0 0 2 311 2 325 32 66 0 10 304 6 32 9 1 0 1 15 33 32 9 0 2 35 9 0 3 1 12 1 24 1 25 1 26 1 27 56 8 3 2 329 56 8 5 8 2 66 0 10 331 3 25 330 10 300 8 2 1 28 56 8 5 66 0 10 304 6 32 9 1 0 1 17 33 32 9 0 2 35 9 0 3 1 12 1 15 1 6 1 6 1 29 25 332 10 300 17 7 2 333 32 9 1 0 1 17 2 334 66 0 10 335 1 33 32 9 0 2 35 9 0 3 1 12 1 27 2 336 56 8 3 25 332 10 300 8 2 2 337 29 32 0 9 0 4 17 7 2 333 32 9 1 0 1 17 2 334 66 0 10 335 1 33 32 9 0 2 35 9 0 3 1 12 1 27 2 336 25 338 10 300 2 339 75 25 292 9 0 1 67 0 341 18 2 18 4 2 342 2 275 2 343 2 344 18 4 2 345 2 276 2 346 2 347 1 65 7 0 80 9 0 4 4 -1 4 4 349 76 74 5 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 35 8 3 1 0 80 67 0 270 67 0 348 9 1 22 1 65 8 1 2 269 2 -1 2 0 351 80 74 1 80 66 0 10 350 2 66 0 9 1 23 2 9 0 3 8 0 8 1 0 -1 0 0 269 81 74 3 66 0 9 1 6 2 2 317 9 0 1 75 38 9 0 0 2 9 66 0 10 354 2 2 353 2 9 0 75 38 9 0 0 2 8 66 0 10 354 2 2 353 2 355 0 2 -1 2 2 269 81 74 4 12 0 0 8 0 12 0 1 8 1 29 32 0 9 1 8 66 0 10 361 8 9 1 7 9 1 1 1 35 1 26 9 0 0 38 25 352 26 10 345 66 0 9 2 23 2 9 1 3 2 317 9 0 1 65 11 19 2 20 356 1 36 20 291 26 18 4 2 357 2 358 2 359 2 360 9 0 1 29 32 0 9 1 7 1 37 3 -1 3 0 365 82 74 2 29 32 0 9 0 8 66 0 10 364 7 9 0 7 9 0 1 8 1 1 26 66 0 9 1 25 2 9 0 3 8 0 66 0 10 363 4 66 0 9 1 23 2 9 0 3 8 0 9 0 7 9 0 1 67 0 362 10 282 2 8 1 1 23 19 2 20 356 1 36 20 291 8 2 29 32 0 9 0 7 32 8 1 1 1 0 -1 0 0 269 83 74 1 80 66 0 9 0 6 2 2 376 56 25 352 26 10 345 66 0 9 1 23 2 9 0 3 2 376 1 2 1 4 0 -1 0 0 269 83 74 2 66 0 9 0 6 2 2 378 56 25 352 26 10 345 66 0 9 1 23 2 9 0 3 2 378 1 2 1 4 66 0 10 354 2 2 353 2 96 1 -1 1 0 269 84 74 1 80 25 292 8 0 0 -1 0 0 283 84 74 1 80 66 0 9 1 68 2 9 0 3 1 2 1 -1 1 0 392 85 74 1 80 32 9 0 13 34 8 0 9 0 14 1 -1 1 0 394 85 74 1 80 66 0 10 393 3 35 33 8 0 9 0 13 9 0 14 1 2 1 4 1 -1 2 0 397 85 74 3 11 1 1 2 76 0 53 42 32 8 1 1 4 25 396 9 0 19 44 26 9 0 19 32 8 1 1 4 8 0 0 29 33 1 8 1 1 10 80 8 1 1 -1 1 0 399 85 74 1 80 66 0 10 322 2 2 398 66 0 9 1 47 3 9 0 3 1 2 66 0 9 1 48 1 8 0 1 -1 1 0 326 86 74 2 75 38 9 0 5 2 10 66 0 9 1 61 3 9 0 3 10 404 1 4 66 0 9 1 60 3 9 0 3 66 0 9 0 20 1 66 0 9 0 18 1 25 285 8 0 1 4 80 1 2 1 -1 1 0 405 86 74 1 75 39 9 0 5 2 10 66 0 9 0 21 1 66 0 9 0 18 1 25 285 8 0 0 1 -1 1 0 290 86 74 1 75 42 8 0 1 1 74 2 66 0 9 1 6 2 2 390 26 18 4 1 2 1 2 1 2 1 55 8 0 66 0 9 1 6 2 2 391 26 18 4 1 4 1 55 1 56 1 4 8 0 66 0 9 1 21 1 9 0 0 1 -1 1 1 284 86 74 2 12 0 0 66 0 9 1 18 1 25 285 8 0 13 284 19 6 20 285 33 32 9 1 0 35 9 1 2 1 12 1 53 20 286 32 9 1 9 1 49 20 287 1 54 20 288 18 5 2 406 2 407 2 408 2 409 22 56 38 9 1 5 2 10 18 0 18 1 2 410 20 289 1 10 20 290 65 24 0 -1 0 0 326 87 74 1 80 9 0 0 3 -1 4 0 417 87 74 4 75 57 9 0 1 80 3 0 11 3 66 0 10 393 3 32 25 326 8 2 35 8 1 9 2 14 32 26 9 2 19 33 9 0 1 1 4 1 51 33 56 42 32 9 0 1 1 4 25 396 9 2 19 26 9 2 19 32 9 0 1 1 4 9 2 12 1 51 28 25 395 26 9 3 29 9 2 3 9 0 1 8 3 66 0 10 322 2 2 418 66 0 9 3 47 3 9 2 3 9 0 1 66 0 9 3 48 1 8 3 0 -1 0 0 405 87 74 1 75 53 9 0 1 43 25 396 9 2 19 1 12 66 0 10 322 2 2 419 66 0 9 3 47 2 9 2 3 9 0 1 0 2 -1 4 2 269 87 74 6 12 0 0 8 0 12 0 1 8 1 64 2 11 2 66 0 9 2 15 1 9 0 0 11 3 33 66 0 9 2 15 1 56 42 32 9 0 1 1 4 25 396 9 2 19 26 9 2 19 32 9 0 1 1 4 9 2 12 8 2 75 53 38 9 0 1 9 1 0 43 8 3 1 2 29 32 0 9 2 8 66 0 10 304 7 8 2 9 2 16 8 3 9 2 17 1 2 2 329 2 411 0 75 43 8 3 1 58 29 32 0 9 2 8 32 32 2 412 66 0 10 308 6 32 8 2 67 0 413 10 282 2 35 8 3 1 12 1 17 32 9 2 9 1 58 32 9 0 1 1 4 1 18 56 38 9 0 1 26 9 3 30 9 2 3 9 2 4 10 306 2 340 2 414 0 29 32 0 9 2 8 66 0 10 319 3 19 4 20 291 56 9 0 1 2 415 2 416 20 326 65 26 20 417 65 27 20 405 65 28 32 32 66 0 10 304 6 33 8 2 1 15 9 2 16 1 6 9 2 17 1 2 2 389 66 0 10 421 4 17 6 2 342 66 0 10 335 1 8 2 2 334 32 9 2 9 1 1 2 420 32 9 2 16 9 2 17 10 306 1 59 1 60 17 7 2 333 66 0 10 335 1 8 2 2 334 32 9 2 9 1 30 2 422 10 306 2 337 2 423 2 -1 4 0 269 88 74 2 64 2 11 2 66 0 9 0 15 1 8 0 11 3 33 66 0 9 0 15 1 56 42 32 8 1 1 4 25 396 9 0 19 26 9 0 19 32 8 1 1 4 9 0 12 8 2 75 43 8 3 1 46 29 32 0 9 0 8 32 32 32 2 412 66 0 10 421 3 17 5 2 342 66 0 10 335 1 8 2 2 334 33 9 0 16 1 30 2 424 56 38 8 1 26 9 1 30 9 0 3 9 0 4 25 338 10 300 1 12 56 43 8 3 1 44 66 0 10 308 6 32 8 2 35 8 3 1 12 32 9 0 9 1 58 32 8 1 1 4 1 19 56 38 8 1 26 9 1 30 9 0 3 9 0 4 10 305 2 340 2 269 2 414 0 0 -1 0 0 326 89 74 1 80 66 0 9 1 25 2 9 0 3 2 425 3 -1 3 0 417 89 74 1 80 66 0 9 0 6 2 2 425 66 0 10 393 3 32 25 326 8 2 35 35 8 1 9 0 14 67 0 362 10 282 2 1 62 33 9 0 12 9 0 11 1 2 1 63 0 -1 0 0 326 90 74 1 80 66 0 9 2 25 2 9 1 3 9 0 0 3 -1 3 0 417 90 74 1 80 66 0 9 1 6 2 9 0 0 56 38 9 0 0 2 390 66 0 10 393 3 32 25 326 8 2 35 8 1 9 1 14 1 2 33 66 0 9 2 25 2 9 1 3 2 391 1 62 66 0 10 393 3 32 25 326 8 2 35 8 1 9 1 14 32 66 0 9 2 25 2 9 1 3 2 390 1 62 1 4 0 -1 0 0 405 90 74 1 80 66 0 9 1 6 2 9 0 0 56 38 9 0 0 2 390 1 2 1 4 4 -1 4 1 439 90 74 2 12 0 0 8 0 80 66 0 10 319 3 19 4 20 291 32 32 32 8 2 2 433 56 38 9 0 0 2 390 2 434 2 435 2 436 20 326 65 33 20 417 65 34 20 405 65 35 32 32 66 0 10 304 6 33 66 0 9 1 15 1 8 1 1 46 9 1 9 1 44 9 1 10 1 2 2 389 66 0 10 421 3 17 6 2 342 66 0 10 335 1 66 0 9 1 15 1 8 1 2 334 9 1 16 2 420 32 9 1 16 9 1 17 25 437 10 300 1 30 17 9 2 333 66 0 10 335 1 66 0 9 1 15 1 8 1 2 334 66 0 10 335 1 32 9 1 16 9 1 17 2 438 34 1 24 8 3 2 430 25 437 10 300 2 337 2 423 4 -1 11 22 441 80 74 30 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 64 5 12 0 3 25 271 66 0 10 272 0 11 4 26 9 1 29 9 0 3 12 0 4 66 0 9 1 28 1 9 0 3 12 0 5 66 0 9 1 25 2 9 0 3 2 317 12 0 6 65 10 64 2 12 0 7 9 0 0 12 0 8 2 269 67 0 341 25 6 10 268 1 65 12 29 32 0 9 0 7 1 0 11 5 65 13 66 0 8 5 3 2 366 1 38 2 367 66 0 8 5 3 2 311 1 39 2 368 75 39 9 0 5 2 10 66 0 8 5 3 2 369 1 38 2 370 0 75 38 9 0 5 2 9 66 0 8 5 3 2 371 1 38 2 372 0 75 38 9 0 5 2 8 66 0 8 5 3 2 373 1 40 2 374 0 29 32 0 9 0 8 32 66 0 10 361 8 9 0 7 9 0 1 1 41 1 26 2 375 25 352 26 10 345 66 0 9 1 23 2 9 0 3 2 376 65 14 19 2 20 356 1 36 20 291 2 377 66 0 10 361 8 32 9 0 7 1 39 9 0 1 1 42 1 26 2 96 25 352 26 10 345 66 0 9 1 23 2 9 0 3 2 378 65 15 19 2 20 356 1 36 20 291 2 379 29 32 0 9 0 7 1 43 75 53 25 292 8 4 42 9 0 7 33 32 9 0 0 9 0 2 1 42 29 32 0 9 0 8 66 0 10 308 6 33 32 9 0 0 9 0 2 1 12 32 9 0 1 1 44 66 0 9 1 79 1 25 380 8 4 1 24 10 306 2 381 0 64 3 12 0 9 32 9 0 1 1 45 12 0 10 33 8 3 1 45 11 6 53 26 9 1 34 1 2 38 26 9 1 34 1 4 9 0 3 29 32 0 9 0 8 66 0 10 304 6 9 0 0 9 0 9 9 0 2 9 0 10 1 46 56 8 6 2 382 2 301 75 57 25 292 8 4 80 32 32 32 9 0 8 66 0 10 308 6 32 9 0 0 35 9 0 2 1 12 33 32 9 0 9 35 9 0 10 1 12 1 27 56 8 6 66 0 9 1 69 0 56 9 1 35 2 383 2 384 1 47 56 8 6 2 385 10 305 2 340 56 8 6 2 269 32 66 0 10 308 6 32 9 0 0 35 9 0 2 1 12 32 32 9 0 9 35 9 0 10 1 12 1 44 2 386 1 24 10 307 2 340 56 54 9 1 35 67 0 277 9 1 29 1 65 16 2 269 66 0 10 308 6 32 9 0 0 35 9 0 2 1 12 32 32 9 0 9 35 9 0 10 1 12 1 11 2 387 1 17 10 306 2 340 66 0 10 319 2 19 2 20 283 65 17 20 291 32 2 388 32 9 0 3 1 4 66 0 10 304 6 9 0 0 9 0 9 9 0 2 9 0 10 1 46 2 389 0 64 12 12 0 11 66 0 9 1 25 2 9 0 3 2 390 12 0 12 66 0 9 1 25 2 9 0 3 2 391 12 0 13 32 9 0 0 1 18 12 0 14 33 9 0 2 1 48 12 0 15 65 18 12 0 16 32 9 0 9 1 49 12 0 17 33 9 0 10 1 26 12 0 18 65 19 12 0 19 25 395 8 4 11 7 54 38 9 0 5 2 9 53 39 9 0 5 2 10 38 66 0 9 1 25 2 9 0 3 2 371 2 32 12 0 20 65 20 12 0 21 65 21 29 32 0 9 0 8 66 0 9 1 53 7 9 0 3 9 0 13 9 0 16 9 0 14 9 0 17 9 0 4 19 1 20 400 1 50 75 43 9 0 11 1 51 29 32 0 9 0 8 66 0 10 304 7 9 0 13 9 0 16 33 66 0 9 0 15 1 9 0 11 9 0 13 9 0 17 1 2 25 330 10 300 2 401 0 75 42 9 0 12 1 52 29 32 0 9 0 8 66 0 10 304 7 66 0 9 0 15 1 9 0 12 9 0 16 33 32 9 0 13 9 0 14 66 0 9 0 15 1 9 0 12 9 0 17 1 2 25 330 10 300 2 401 0 29 32 0 9 0 8 66 0 10 319 3 19 5 20 291 56 38 9 0 5 2 10 2 402 2 403 20 326 65 22 20 312 9 1 59 20 405 65 23 20 284 65 25 66 0 10 304 6 9 0 13 9 0 16 9 0 14 9 0 17 1 1 2 389 2 269 75 8 7 87 1 74 2 12 0 0 56 53 26 9 2 33 9 1 3 42 33 67 0 273 10 274 0 26 26 9 2 33 9 1 3 1 2 1 57 26 26 9 2 33 9 1 3 1 4 1 10 67 0 341 9 1 19 1 65 29 75 38 9 0 5 2 7 67 0 341 9 0 19 1 65 30 0 75 38 9 0 5 2 8 74 2 64 2 11 8 32 9 0 11 34 66 0 9 1 25 2 9 0 3 2 425 33 9 0 12 9 0 11 11 9 34 66 0 9 1 25 2 9 0 3 2 426 1 55 29 32 0 9 0 8 32 32 32 32 32 66 0 10 304 7 66 0 9 0 15 1 8 8 32 9 0 9 1 1 33 66 0 9 0 15 1 9 0 12 66 0 9 0 15 1 8 8 1 18 1 27 25 427 10 300 2 428 2 412 66 0 10 308 6 35 32 66 0 9 0 15 1 8 8 66 0 9 0 15 1 9 0 12 1 12 32 9 0 9 1 17 56 38 66 0 9 1 25 2 9 0 3 2 373 2 93 2 429 2 8 1 33 25 332 10 300 2 340 2 414 56 43 8 9 1 61 17 13 2 333 66 0 10 335 1 66 0 9 0 15 1 33 9 0 12 34 8 9 33 9 0 12 9 0 11 2 334 32 9 0 16 9 0 17 2 421 66 0 10 335 1 66 0 9 0 15 1 9 0 12 2 334 9 0 16 2 420 32 9 0 16 9 0 17 2 430 25 427 10 300 2 431 2 269 66 0 10 319 3 19 3 20 291 2 432 20 326 65 31 20 417 65 32 32 66 0 10 304 6 33 66 0 9 0 15 1 8 8 1 64 9 0 9 1 17 9 0 10 1 2 2 389 66 0 10 421 3 17 6 2 342 66 0 10 335 1 66 0 9 0 15 1 8 8 2 334 32 9 0 9 1 1 2 420 32 9 0 16 9 0 17 25 427 10 300 1 65 2 423 0 11 10 65 36 29 32 0 9 0 8 32 66 0 8 10 4 2 390 9 0 11 2 83 1 4 66 0 8 10 4 2 391 9 0 12 2 440 1 10 67 0 320 9 1 43 1 18 5 9 0 3 9 0 13 32 9 0 9 1 12 9 0 14 33 9 0 10 1 1 80 9 0 8 1 -1 1 0 269 93 74 1 80 25 276 8 0 0 -1 0 0 446 93 74 1 80 66 0 10 447 2 9 2 4 32 9 1 0 1 4 0 -1 1 0 326 93 74 4 11 0 57 25 444 9 0 0 27 271 66 0 10 272 0 9 2 0 75 8 0 74 2 66 0 9 3 65 2 9 2 0 9 1 0 66 0 9 3 63 2 9 2 0 9 0 0 0 80 19 3 20 457 8 0 20 458 67 0 458 9 2 6 1 9 0 0 20 459 25 460 9 3 16 4 -1 4 0 417 93 74 2 27 461 8 2 8 3 75 57 25 459 25 326 8 2 67 0 461 9 2 6 2 9 0 0 32 25 458 25 326 8 2 35 8 0 1 23 0 2 -1 3 0 312 93 74 1 75 53 53 8 0 25 459 25 326 8 1 25 461 8 1 74 2 11 2 66 0 10 393 3 67 0 281 10 282 1 35 33 25 285 25 461 8 1 9 2 1 9 2 5 1 2 33 9 2 3 1 4 75 39 8 2 9 1 0 67 0 465 10 466 2 26 9 2 4 8 2 67 0 464 10 463 1 67 0 462 10 463 1 9 0 0 0 75 53 57 8 0 57 25 457 25 326 8 1 66 0 9 3 66 1 9 0 0 0 2 -1 2 0 467 93 74 3 75 57 25 444 9 0 0 80 3 0 75 9 0 2 27 356 9 0 0 13 404 56 8 1 66 0 10 393 3 32 25 356 9 0 0 34 1 18 8 0 1 67 1 68 66 0 10 469 1 32 66 0 10 468 1 25 356 9 0 0 8 0 75 8 1 74 2 27 470 9 0 0 66 0 10 393 3 32 25 470 9 0 0 8 0 1 10 67 0 362 10 282 2 1 2 33 25 396 66 0 9 3 54 1 9 2 0 1 4 28 9 3 30 9 2 0 25 470 9 0 0 27 352 9 0 0 66 0 10 393 3 32 25 352 9 0 0 34 1 15 8 0 1 4 1 69 66 0 9 3 63 2 9 2 0 9 0 0 0 -1 0 0 284 93 74 1 75 25 444 9 0 0 74 2 27 271 66 0 10 272 0 9 2 0 66 0 10 472 5 9 0 0 9 1 0 32 9 0 1 35 9 2 5 1 12 9 2 2 32 35 9 2 5 1 12 1 1 0 6 -1 14 7 492 93 74 8 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 5 64 7 12 0 4 66 0 9 1 24 1 9 0 0 11 6 66 0 10 442 1 9 0 4 12 0 5 35 8 3 9 0 3 11 7 66 0 10 443 1 9 0 4 12 0 6 26 9 1 18 9 1 31 11 8 26 9 1 29 9 0 0 11 9 54 25 275 8 8 53 67 0 277 9 1 29 1 65 38 57 25 276 8 8 64 2 11 10 2 269 11 11 2 269 87 1 74 2 12 0 0 1 2 76 1 42 9 0 0 9 1 3 29 33 1 9 0 0 1 10 87 3 74 3 64 5 12 0 0 26 9 2 4 9 1 0 12 0 1 32 9 2 1 34 9 1 0 9 2 5 11 12 33 9 2 5 67 0 413 10 282 2 1 30 34 9 2 5 1 66 11 13 56 25 444 9 0 0 66 0 9 3 28 1 56 45 25 445 9 0 0 1 2 25 445 9 0 0 9 2 0 1 2 12 0 2 38 66 0 9 3 25 2 9 2 0 2 317 2 10 29 32 0 8 10 66 0 10 319 3 19 8 20 446 65 39 20 291 32 32 32 32 32 32 2 448 56 9 0 2 2 449 2 450 2 451 67 0 452 9 3 31 0 2 453 56 9 0 2 2 454 2 455 2 456 20 326 65 40 20 417 65 41 20 312 65 42 20 467 65 43 20 471 1 4 20 284 65 44 32 66 0 10 304 7 32 9 0 1 1 70 9 2 2 8 12 8 4 67 0 413 10 282 2 1 64 35 9 2 5 1 15 56 38 9 1 0 8 7 25 299 10 300 56 36 9 1 0 1 1 25 473 10 300 25 474 10 300 32 56 38 66 0 10 475 0 9 0 0 2 476 17 5 2 302 25 338 10 300 2 477 56 36 9 1 0 1 1 1 71 1 72 2 478 56 45 9 1 0 8 6 2 479 2 269 56 25 444 9 0 0 32 32 32 32 32 32 32 17 3 2 480 56 45 9 1 0 8 6 1 56 56 8 9 1 71 67 0 481 32 1 73 35 34 1 74 25 461 9 0 0 1 53 1 1 12 2 482 66 0 10 304 7 32 9 0 1 1 70 9 2 2 8 12 8 4 67 0 413 10 282 2 1 64 35 9 2 5 1 15 8 13 2 483 66 0 10 304 7 32 9 0 1 1 70 33 32 9 2 2 8 4 67 0 362 10 282 2 1 1 34 8 4 66 0 10 393 3 67 0 458 9 2 6 1 9 0 0 1 2 1 4 8 12 67 0 362 10 282 2 1 1 34 8 4 66 0 10 393 3 67 0 458 9 2 6 1 9 0 0 1 2 1 4 67 0 413 10 282 2 1 64 35 9 2 5 1 15 56 38 9 1 0 8 7 2 329 8 13 2 484 56 53 43 9 2 5 1 44 54 54 43 9 2 5 1 75 9 0 2 45 25 470 9 0 0 1 2 66 0 10 308 7 32 9 0 1 35 9 2 5 1 12 32 32 9 2 2 35 8 4 1 12 1 15 66 0 9 3 58 2 56 45 25 445 9 0 0 1 2 25 445 9 0 0 9 2 0 9 0 0 56 43 9 2 5 1 76 1 77 56 9 0 2 1 78 1 33 25 332 10 300 2 340 17 3 2 302 8 13 2 485 2 269 56 53 43 25 486 9 0 0 1 4 43 9 2 5 1 76 66 0 10 308 6 33 32 9 0 1 9 2 5 1 27 32 9 2 2 1 24 32 2 285 25 486 9 0 0 1 33 10 306 2 381 2 269 56 53 25 487 9 0 0 43 9 2 5 1 44 66 0 10 318 4 32 9 0 1 1 27 32 9 2 2 1 27 1 79 2 488 2 269 56 53 25 489 9 0 0 43 9 2 5 1 44 66 0 10 318 4 33 32 9 0 1 9 2 5 1 64 33 32 9 2 2 8 4 1 27 1 80 2 329 2 269 2 414 2 269 2 295 75 53 53 25 444 9 0 0 43 25 490 9 0 0 1 4 42 9 1 0 8 6 29 32 0 8 11 66 0 10 304 7 33 32 9 0 1 9 2 5 1 30 33 32 9 2 2 8 4 1 27 34 67 0 413 10 282 2 33 33 8 6 9 1 0 1 4 33 25 490 9 0 0 1 4 9 2 5 1 1 1 12 8 13 2 491 0 80 32 8 10 17 3 2 412 8 11 2 414 1 -1 1 0 494 5 74 1 80 67 0 270 8 0 1 2 493 1 -1 1 0 498 5 74 1 80 32 67 0 496 10 282 1 34 8 0 1 53 2 497 2 -1 2 0 500 5 74 1 80 32 32 56 43 8 0 1 2 2 499 2 269 8 0 8 1 2 -1 3 0 505 6 74 2 11 2 26 9 0 4 26 67 0 502 8 0 1 2 501 1 4 80 56 53 8 2 57 25 503 26 10 345 8 0 66 0 8 2 1 8 1 66 0 10 504 2 8 0 8 1 2 1 10 0 506 7 74 5 11 2 8 1 64 2 11 3 66 1 9 0 2 2 8 0 22 8 2 11 4 53 53 38 10 507 9 0 0 57 25 503 26 10 345 66 0 10 508 1 8 0 26 9 0 1 8 0 75 57 8 4 80 8 3 0 64 5 11 5 66 0 10 508 1 8 0 11 6 66 0 10 475 0 11 7 56 53 53 8 6 25 489 8 6 52 8 5 25 489 8 6 26 25 489 8 6 8 5 56 45 10 509 1 2 66 0 10 510 1 8 5 25 352 26 10 345 8 5 11 8 32 32 2 511 66 0 10 504 2 8 5 8 7 2 512 11 9 67 0 513 8 3 1 8 8 80 56 42 8 9 1 2 8 3 32 32 32 32 67 0 514 8 3 2 1 2 8 9 2 511 66 0 8 4 1 8 7 2 512 67 0 514 8 3 1 32 8 9 25 396 8 8 2 -1 2 3 515 7 74 5 12 0 0 8 0 12 0 1 8 1 12 1 4 9 0 1 12 0 2 10 506 13 506 65 50 0 -1 0 0 517 8 74 1 80 9 0 1 1 -1 1 0 518 8 74 1 12 0 1 66 0 10 393 3 8 0 1 2 35 33 9 0 0 1 4 33 10 516 1 4 3 -1 3 2 521 8 74 4 12 0 0 8 1 12 0 1 35 33 8 2 1 4 33 10 516 1 4 67 0 519 10 466 3 26 10 345 8 0 2 352 19 2 20 517 65 52 20 518 65 53 27 520 26 10 345 8 0 9 0 1 1 -1 1 0 269 9 74 1 80 44 8 0 9 0 2 1 -1 1 0 522 9 74 1 80 66 0 10 447 2 9 0 1 66 0 10 393 3 8 0 1 4 9 0 2 1 -1 1 0 269 9 74 1 80 66 0 9 1 5 1 32 9 1 3 34 9 0 0 56 53 8 0 25 525 8 0 1 81 1 4 1 -1 1 1 526 9 74 2 12 0 0 8 0 80 65 57 0 -1 0 0 326 10 74 1 80 9 0 3 3 -1 3 0 417 10 74 1 80 66 0 9 0 5 1 32 25 326 8 2 67 0 496 10 282 1 35 8 0 1 1 1 -1 1 0 269 10 74 1 80 32 32 8 0 2 532 66 0 10 533 1 8 0 1 -1 1 0 290 10 74 1 80 66 0 9 1 5 1 26 9 1 4 8 0 1 -1 1 0 269 10 74 1 75 57 8 0 13 284 19 6 20 285 9 0 0 20 286 9 1 0 20 287 1 89 20 288 67 0 348 9 1 4 1 65 61 20 289 67 0 534 9 1 4 1 9 1 3 20 290 65 62 0 1 -1 1 1 269 10 74 2 12 0 0 8 0 80 65 63 1 -1 1 0 467 10 74 1 80 66 0 9 0 5 1 32 9 0 3 8 0 6 -1 12 6 537 9 74 12 12 0 0 8 1 12 0 1 8 2 12 0 2 8 3 11 6 71 8 4 2 269 11 7 71 8 5 25 437 10 300 64 5 12 0 3 66 0 10 442 1 9 0 1 12 0 4 67 0 316 18 9 1 0 1 18 1 81 1 48 1 45 1 82 1 83 1 84 1 85 1 65 55 12 0 5 65 56 11 8 32 32 2 523 56 8 6 32 2 524 8 6 2 269 2 294 11 9 65 58 64 2 11 10 2 269 11 11 8 0 75 8 6 74 2 29 32 0 8 10 66 0 10 308 5 8 11 32 9 0 0 1 86 8 6 1 16 8 7 29 32 0 8 11 32 34 25 396 8 6 1 87 1 0 0 29 32 0 8 10 66 0 10 308 5 8 11 32 9 0 0 1 86 2 527 1 24 10 306 29 32 0 8 11 1 88 29 32 0 8 10 32 32 66 0 10 361 8 8 11 9 0 0 1 26 1 25 2 528 1 2 66 0 8 9 1 1 10 19 2 20 356 1 47 20 291 32 8 8 2 529 66 0 10 319 3 19 5 20 291 32 32 32 8 8 2 530 9 0 2 2 531 20 326 65 59 20 417 65 60 20 312 66 0 65 64 1 32 8 11 1 75 20 467 65 65 32 32 66 0 10 304 6 32 8 11 1 75 9 0 0 1 90 1 25 1 0 25 330 10 300 66 0 10 308 5 32 8 11 1 8 32 9 0 0 1 86 32 32 9 0 3 2 532 66 0 10 533 1 9 0 3 1 16 25 437 10 300 66 0 10 308 6 32 8 11 1 91 32 9 0 0 1 86 2 535 1 18 10 305 2 340 2 295 66 0 10 361 8 32 8 11 1 92 9 0 0 1 26 1 25 2 499 1 2 66 0 8 9 1 1 4 19 2 20 356 1 47 20 291 32 8 8 2 536 80 18 2 8 10 32 8 11 1 93 0 -1 0 0 283 14 74 1 31 25 489 9 1 0 9 0 0 1 -1 3 1 269 14 74 5 12 0 0 8 0 64 2 11 1 32 32 25 295 26 10 345 9 0 0 2 334 66 0 9 3 5 2 9 0 0 26 25 489 9 1 0 9 0 0 11 2 32 1 76 34 25 396 8 1 1 98 75 43 32 9 1 5 8 2 33 32 9 1 2 9 1 1 1 81 80 3 0 29 32 0 9 1 4 66 0 10 319 2 19 2 20 283 65 67 20 291 2 547 32 32 66 0 10 304 7 9 1 5 32 9 1 3 1 99 8 2 1 25 1 17 25 330 10 300 17 3 2 302 25 437 10 300 2 548 66 0 10 308 5 32 9 1 5 1 18 32 9 1 3 1 100 8 1 1 24 25 437 10 300 66 0 10 308 6 33 32 9 1 5 8 2 1 24 32 9 1 3 1 100 2 549 1 58 10 306 2 340 29 32 0 9 1 5 32 8 2 1 27 1 -1 1 0 269 15 74 1 80 67 0 461 9 0 0 2 9 1 0 8 0 2 -1 3 1 269 15 74 2 64 2 11 2 32 32 9 1 2 1 44 34 8 1 1 101 12 0 0 26 10 550 8 0 29 32 0 9 1 4 32 32 66 0 10 308 5 8 2 9 1 6 8 0 1 24 25 437 10 300 66 0 10 308 6 32 8 2 1 92 9 1 6 67 0 551 9 0 0 1 9 1 0 1 24 10 306 2 381 66 0 10 552 6 32 8 2 1 1 32 9 1 6 1 18 1 102 67 0 458 9 0 0 1 9 1 0 65 69 25 427 10 300 1 -1 1 0 269 16 74 1 80 27 487 9 0 0 8 0 0 -1 0 0 269 16 74 1 27 557 9 0 0 56 25 557 9 0 0 1 2 1 4 0 -1 0 0 269 16 74 2 27 551 9 0 0 56 25 551 9 0 0 1 2 1 4 75 25 551 9 0 0 27 444 9 0 0 1 2 0 0 -1 0 0 269 16 74 1 30 489 9 0 0 1 -1 1 0 269 18 74 1 80 66 0 10 567 2 8 0 66 0 10 566 0 0 -1 5 7 539 12 74 11 75 39 10 507 9 1 0 80 66 0 9 1 3 0 0 64 8 12 0 0 25 295 10 540 12 0 1 1 94 11 0 56 9 1 2 1 95 1 96 11 1 25 541 66 0 10 542 0 11 2 32 54 25 543 10 540 1 2 1 6 12 0 2 66 0 10 393 3 56 42 32 32 25 285 10 540 8 2 9 0 1 33 10 544 1 18 32 25 285 10 540 8 2 33 33 25 285 10 540 8 2 9 0 1 1 18 33 33 10 544 9 0 1 1 18 12 0 3 66 0 10 393 3 25 286 10 540 1 97 67 0 362 10 282 2 1 97 33 32 25 286 8 1 25 291 8 1 8 0 11 3 67 0 545 10 466 1 54 25 489 9 0 0 19 0 64 2 12 0 4 2 269 12 0 5 32 9 0 2 1 44 75 57 25 396 8 3 29 32 0 9 0 4 66 0 10 308 5 32 9 0 2 1 44 32 9 0 3 1 20 2 546 1 17 10 305 0 67 0 341 67 0 514 8 3 2 1 2 1 15 1 65 68 12 0 6 32 9 0 3 1 53 67 0 341 67 0 545 10 466 1 9 2 9 1 65 70 11 4 32 9 0 3 1 103 29 32 0 9 0 4 32 32 32 32 66 0 10 308 5 32 9 0 2 1 44 32 8 4 1 104 2 553 1 24 25 437 10 300 66 0 10 364 7 32 9 0 2 1 84 8 4 1 105 1 45 26 9 1 1 25 487 9 0 0 66 0 10 554 6 32 9 0 2 1 84 8 4 1 105 9 1 1 65 71 25 487 9 0 0 19 1 20 291 2 555 66 0 10 361 8 32 9 0 2 1 106 8 4 1 41 1 45 2 556 25 557 9 0 0 65 72 19 2 20 356 1 24 20 291 2 558 66 0 10 361 8 32 9 0 2 1 107 8 4 1 83 1 45 2 559 25 551 9 0 0 65 73 19 2 20 356 1 24 20 291 2 560 56 25 396 8 3 66 0 10 361 8 33 32 9 0 2 9 0 1 1 105 8 4 1 22 1 45 2 561 1 2 65 74 19 2 20 356 1 24 20 291 2 562 2 269 75 9 1 2 29 32 0 9 0 4 66 0 9 1 2 4 9 0 0 9 0 2 32 9 0 3 1 96 9 0 1 0 80 66 0 10 568 6 9 0 2 9 0 3 9 0 1 8 0 17 4 2 563 32 25 289 10 540 1 4 2 564 56 25 444 9 0 0 67 0 270 67 0 348 66 0 9 2 10 1 9 0 0 1 65 75 1 2 565 2 269 9 0 4 3 -1 3 4 569 12 74 5 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 10 539 13 539 65 76 1 -1 1 0 570 19 74 1 80 18 2 25 356 8 0 22 54 25 285 8 0 18 0 2 -1 2 0 269 19 74 1 80 33 8 0 8 1 2 -1 2 0 573 19 74 6 11 1 67 0 571 18 1 22 69 0 10 572 1 8 1 1 65 79 75 57 25 396 8 1 74 3 27 444 8 0 1 2 30 285 8 0 80 3 0 27 444 8 0 1 4 27 551 8 0 1 2 27 356 8 0 26 8 1 1 2 75 43 25 396 8 1 1 4 27 285 8 0 67 0 514 8 1 1 1 4 30 285 8 0 2 -1 3 0 574 20 74 2 11 2 66 0 10 442 1 8 0 80 56 44 8 2 1 81 1 81 56 44 8 2 1 45 1 45 56 54 44 8 2 1 83 44 8 1 1 83 1 83 1 85 1 -1 1 0 269 22 74 1 80 66 0 10 581 1 19 4 22 66 0 10 580 0 20 444 1 4 20 356 26 8 0 1 2 20 285 67 0 514 8 0 1 1 4 1 -1 1 0 584 22 74 1 80 32 32 9 0 11 1 18 34 35 33 9 0 4 8 0 33 9 0 4 9 0 3 33 9 0 17 1 48 1 -1 1 0 585 22 74 1 80 32 9 0 13 34 32 8 0 1 55 9 0 14 1 -1 1 0 586 22 74 1 80 66 0 10 393 3 67 0 281 10 282 1 35 33 8 0 9 0 13 9 0 14 1 2 33 9 0 6 1 4 1 -1 1 0 587 22 74 1 80 66 0 10 469 1 66 0 10 468 1 66 0 10 393 3 33 9 0 4 34 35 33 33 8 0 9 0 11 1 18 33 9 0 17 1 48 33 9 0 4 9 0 3 9 0 3 9 0 4 2 -1 2 0 269 22 74 1 80 66 0 10 308 6 32 9 0 13 34 32 34 8 1 1 1 1 55 9 0 14 33 32 9 0 9 9 0 10 1 15 32 34 8 1 1 1 1 4 1 18 56 36 8 1 1 1 10 306 25 437 10 300 2 340 1 -1 1 0 446 23 74 1 80 66 0 10 447 2 9 0 0 67 0 413 10 282 2 9 0 1 32 66 0 9 0 22 1 25 285 8 0 1 4 1 -1 5 0 326 23 74 6 64 4 11 1 66 0 9 0 22 1 25 285 8 0 11 2 66 0 9 0 23 1 25 286 8 0 11 3 26 9 0 0 8 1 11 4 56 25 444 8 3 66 0 9 1 10 1 8 3 18 0 75 45 8 1 9 0 1 80 4 0 75 42 25 396 8 4 9 0 2 66 0 9 1 11 2 8 3 18 2 22 8 4 8 2 66 0 9 1 11 2 8 3 18 2 22 67 0 514 8 4 2 1 2 33 9 0 2 1 4 8 2 13 404 8 2 66 0 9 0 7 1 66 0 9 1 10 1 8 3 80 19 2 20 289 8 1 20 356 8 2 1 -1 1 0 269 23 74 1 80 39 8 0 55 25 594 9 0 0 25 356 25 326 9 0 0 3 -1 6 1 417 23 74 5 12 0 0 8 2 75 57 25 326 9 0 0 80 3 0 64 3 11 3 26 9 1 0 25 289 25 326 9 0 0 11 4 66 0 10 469 1 66 0 10 393 3 32 66 0 10 468 1 25 356 25 326 9 0 0 67 0 496 10 282 1 35 8 0 1 33 9 1 24 9 1 25 11 5 67 0 316 66 0 9 2 10 1 8 3 1 65 90 66 0 9 2 11 2 8 3 18 2 22 8 5 8 4 27 594 9 0 0 13 404 8 4 1 -1 1 0 602 25 74 1 80 66 0 10 331 3 25 600 10 300 25 601 10 300 66 0 10 393 3 35 33 25 352 8 0 1 112 1 113 1 2 1 4 2 -1 8 0 269 26 74 3 11 2 66 0 9 2 19 1 8 0 29 32 0 9 2 26 66 0 10 421 4 17 6 2 342 66 0 10 335 1 66 0 9 2 20 1 9 1 0 2 334 66 0 10 335 1 8 2 2 599 66 0 10 335 1 56 43 9 0 1 9 1 0 32 66 0 9 2 20 1 9 0 1 34 9 2 14 1 111 32 66 0 9 2 20 1 9 1 0 67 0 362 10 282 2 1 2 33 9 0 4 34 9 2 14 1 111 9 0 3 9 2 28 56 43 9 0 1 9 1 0 1 4 1 115 75 53 53 53 25 557 9 0 0 9 0 2 25 444 9 0 2 42 32 9 0 1 1 4 9 2 27 74 2 64 5 11 3 66 0 9 3 10 1 9 0 2 11 4 66 0 9 2 19 1 26 8 3 67 0 413 10 282 2 8 1 33 25 396 8 3 1 4 11 5 66 0 9 2 20 1 9 0 1 11 6 66 0 9 2 20 1 32 9 0 1 1 4 11 7 34 33 8 6 8 5 1 115 29 32 0 9 2 26 66 0 10 421 3 17 16 2 342 66 0 10 335 1 8 5 2 334 66 0 10 335 1 8 2 2 318 66 0 10 335 1 32 8 5 8 7 2 334 66 0 10 335 1 8 2 2 334 66 0 10 335 1 33 8 6 8 7 2 334 66 0 10 335 1 8 4 2 334 66 0 10 335 1 8 6 2 334 66 0 10 335 1 8 4 9 0 3 9 2 28 0 0 -1 0 0 326 28 74 1 80 19 2 20 356 9 0 0 20 520 66 0 10 468 1 9 0 0 1 -1 1 0 269 28 74 1 80 39 8 0 9 0 0 3 -1 4 1 417 28 74 5 64 2 11 3 66 0 10 469 1 66 0 10 393 3 32 25 520 25 326 8 2 67 0 496 10 282 1 35 8 0 1 33 9 5 24 9 5 25 12 0 0 55 25 594 8 2 25 356 25 326 8 2 75 38 8 3 9 0 0 80 3 0 66 0 9 6 11 2 9 3 0 18 2 22 67 0 316 66 0 9 6 10 1 9 3 0 1 65 95 8 3 27 594 8 2 13 404 8 3 66 0 9 5 7 1 18 1 8 3 1 -1 1 0 269 28 74 1 80 39 8 0 9 0 0 1 -1 1 0 312 28 74 1 75 57 8 0 66 0 9 5 11 2 9 2 0 67 0 316 66 0 9 5 10 1 9 2 0 1 65 97 0 1 -1 1 0 269 28 74 1 80 39 8 0 9 0 0 2 -1 3 0 467 28 74 4 11 2 56 8 1 66 0 10 393 3 32 9 0 0 34 1 18 8 0 1 67 1 68 66 0 10 469 1 32 66 0 10 468 1 9 0 0 8 0 66 0 9 5 11 2 9 2 0 18 2 22 67 0 316 66 0 9 5 10 1 9 2 0 1 65 99 8 2 13 404 8 2 66 0 9 4 7 1 18 1 8 2 0 -1 0 0 446 28 74 1 80 66 0 10 447 2 9 4 0 32 9 3 0 1 4 0 -1 0 0 284 28 74 1 80 66 0 10 472 5 9 2 0 9 3 0 9 2 1 32 9 4 9 1 17 32 35 9 4 14 1 12 1 27 1 -1 1 1 269 28 74 2 12 0 0 8 0 29 32 0 9 4 26 66 0 10 319 3 19 8 20 326 65 94 20 417 65 96 20 312 65 98 20 467 65 100 20 446 65 101 20 471 1 4 20 284 65 102 20 291 2 604 32 32 66 0 10 606 8 9 2 0 9 2 1 66 0 9 4 19 1 9 0 0 9 1 0 67 0 413 10 282 2 1 36 34 9 1 0 1 118 38 9 3 0 9 4 18 26 10 605 9 3 0 56 43 9 1 0 1 46 66 0 10 567 2 9 0 0 9 4 5 2 269 56 42 25 461 9 2 0 1 53 66 0 10 421 3 66 0 10 607 5 9 2 1 66 0 9 4 19 1 9 0 0 32 9 1 0 1 4 1 2 34 1 119 25 461 9 2 0 10 306 1 80 2 269 56 53 25 487 9 2 0 43 9 1 0 1 46 66 0 10 318 4 33 9 2 1 34 9 1 0 1 70 33 66 0 9 4 19 1 9 0 0 34 9 1 0 1 70 1 119 2 488 2 269 2 295 1 -1 1 0 326 29 74 1 80 64 2 53 25 444 9 0 0 67 0 461 9 2 29 2 9 0 0 33 1 4 35 33 25 286 8 0 9 2 30 9 2 16 1 2 4 -1 5 0 417 29 74 2 11 4 66 0 9 2 22 1 25 285 8 3 75 25 444 26 9 2 0 8 4 67 0 461 9 2 29 2 26 9 2 0 8 4 33 1 4 35 33 25 286 8 3 9 2 30 9 2 16 0 0 -1 0 0 283 30 74 1 80 66 0 10 612 3 9 3 0 9 2 0 9 0 0 1 -1 6 1 269 30 74 5 11 1 70 8 0 12 0 0 26 8 1 1 2 11 2 26 8 1 1 4 64 3 11 3 26 9 1 0 9 0 0 11 4 32 9 1 1 34 8 2 9 3 21 11 5 32 33 32 9 3 11 9 3 12 35 9 3 15 1 12 1 4 29 32 0 9 3 26 66 0 10 319 3 19 2 20 283 65 106 20 291 26 19 3 20 613 2 614 20 557 2 615 20 551 2 616 9 0 0 32 66 0 10 304 6 33 8 4 34 1 0 9 3 21 33 8 5 35 9 3 15 1 12 34 1 81 9 3 21 9 3 15 1 30 2 389 56 38 9 0 0 2 613 66 0 10 318 5 8 4 8 5 56 8 3 1 120 1 80 56 8 3 25 437 10 300 2 617 56 8 3 2 269 17 3 2 302 25 338 10 300 2 618 56 38 9 0 0 2 557 66 0 10 421 3 17 16 2 342 66 0 10 335 1 33 8 4 34 1 15 9 3 21 2 334 32 8 5 1 121 2 318 66 0 10 335 1 33 8 4 1 4 2 334 32 8 5 1 121 2 334 66 0 10 335 1 32 8 4 1 4 2 334 33 8 5 1 121 2 334 66 0 10 335 1 32 8 4 34 1 15 9 3 21 2 334 33 8 5 1 121 56 8 3 25 437 10 300 25 338 10 300 56 8 3 1 119 1 29 66 0 10 421 3 17 6 2 342 66 0 10 335 1 33 8 4 34 1 15 9 3 21 2 334 8 5 2 599 66 0 10 335 1 32 8 4 34 1 15 9 3 21 56 8 3 25 437 10 300 25 338 10 300 56 8 3 1 122 1 29 2 295 1 -1 1 0 290 32 74 1 80 13 603 26 9 0 31 8 0 0 -1 0 0 269 32 74 1 13 284 19 6 20 285 9 0 8 20 286 9 0 30 20 287 1 124 20 288 9 0 31 20 289 67 0 534 9 0 31 1 10 603 20 290 65 108 1 -1 1 0 269 32 74 1 80 26 19 3 20 613 2 622 20 557 2 556 20 551 2 559 26 8 0 1 2 3 -1 15 32 623 21 74 13 12 0 0 8 1 11 3 71 8 2 19 0 64 32 11 4 8 3 12 0 1 71 25 362 8 4 1 83 12 0 2 71 25 575 8 4 1 1 12 0 3 71 25 576 8 4 1 108 12 0 4 71 25 577 8 4 1 49 12 0 5 71 25 578 8 4 66 0 10 566 0 12 0 6 71 25 579 8 4 66 0 9 1 12 2 9 0 0 9 0 1 11 5 25 222 8 4 12 0 7 71 25 292 8 4 65 82 11 6 71 25 582 8 4 18 2 18 2 2 557 1 109 18 2 2 551 1 46 11 7 8 0 12 0 8 25 285 8 7 11 8 25 287 8 7 12 0 9 25 286 8 0 12 0 10 56 43 25 291 8 0 1 3 1 49 1 58 12 0 11 32 9 0 9 9 0 10 12 0 12 33 25 291 8 0 9 0 10 12 0 13 32 9 0 8 10 583 12 0 14 35 33 8 8 10 583 9 0 6 11 9 43 9 0 12 1 3 12 0 15 56 8 9 1 48 1 81 12 0 16 56 8 9 1 88 1 26 12 0 17 33 33 33 9 0 12 9 0 15 9 0 16 1 0 11 10 66 0 10 442 1 9 0 0 12 0 18 66 0 10 443 1 9 0 0 12 0 19 65 83 12 0 20 65 84 12 0 21 67 0 413 10 282 2 1 4 35 9 0 14 1 99 12 0 22 65 85 12 0 23 65 86 12 0 24 66 0 10 468 1 9 0 3 12 0 25 66 0 10 468 1 9 0 4 12 0 26 32 66 0 10 588 8 9 0 13 9 0 11 9 0 14 9 0 12 1 2 9 0 6 8 10 9 0 18 56 42 9 0 14 1 49 67 0 270 67 0 589 10 590 2 19 1 20 396 35 9 0 6 1 1 65 87 1 2 269 66 0 10 591 7 9 0 13 33 32 9 0 9 9 0 10 1 15 9 0 14 1 2 9 0 6 8 10 9 0 18 29 32 0 9 0 26 66 0 10 319 3 19 5 20 291 32 32 2 592 9 0 2 2 593 20 446 65 88 20 326 65 89 20 417 65 91 20 284 4 66 0 10 304 7 9 0 13 9 0 11 33 32 9 0 8 8 8 9 0 13 9 0 17 1 0 2 389 2 595 2 269 74 2 11 11 9 0 24 76 0 44 8 11 9 0 25 29 33 1 8 11 1 10 75 67 0 598 18 2 1 2 1 1 1 66 0 10 597 2 8 11 25 396 10 596 29 32 0 9 0 26 32 66 0 10 421 4 17 6 2 342 9 0 13 2 334 66 0 10 335 1 66 0 9 0 19 1 66 0 10 469 1 8 11 2 599 32 9 0 8 8 8 25 338 10 300 1 4 56 66 0 10 597 2 8 11 25 396 10 596 1 110 1 111 66 0 10 308 6 33 9 0 13 1 6 32 66 0 9 0 19 1 66 0 10 469 1 8 11 1 15 66 0 10 567 2 66 0 10 469 1 8 11 9 0 5 56 8 9 1 24 1 33 56 66 0 10 597 2 8 11 25 396 10 596 10 305 10 306 2 381 0 64 3 12 0 27 67 0 413 10 282 2 9 0 6 8 10 12 0 28 56 8 9 1 46 1 64 11 12 65 92 87 1 74 2 12 0 0 1 2 76 1 42 9 0 0 9 1 27 29 33 1 9 0 0 1 10 87 5 74 6 12 0 0 26 9 2 0 9 1 0 75 57 25 444 9 0 0 82 0 12 0 1 9 1 0 76 0 53 53 42 32 9 0 1 1 4 9 2 27 25 551 26 9 2 0 32 9 0 1 1 4 57 25 444 26 9 2 0 32 9 0 1 1 4 0 29 33 1 9 0 1 1 10 64 3 12 0 2 26 9 2 0 32 9 0 1 1 4 12 0 3 66 0 8 12 1 9 0 0 12 0 4 34 34 25 490 9 0 0 9 2 14 1 114 67 0 341 66 0 9 3 10 1 9 0 0 1 65 93 64 2 12 0 29 54 26 10 550 10 603 25 82 10 550 12 0 30 32 32 9 0 11 9 0 17 1 1 87 1 74 2 12 0 0 1 2 76 1 42 9 0 0 9 1 27 29 33 1 9 0 0 1 10 87 2 74 5 64 2 12 0 0 26 9 2 0 9 1 0 12 0 1 66 0 9 2 20 1 9 1 0 75 25 444 9 0 0 87 1 74 2 12 0 0 67 0 413 10 282 2 34 9 3 14 1 116 32 32 56 8 9 1 18 1 46 35 34 56 8 9 1 27 1 30 33 25 352 9 1 0 1 4 1 117 56 38 9 3 6 1 81 1 12 1 2 67 0 341 66 0 9 4 10 1 9 1 0 1 65 103 0 11 13 67 0 413 10 282 2 34 1 0 9 2 21 33 35 9 2 14 1 12 1 29 29 32 0 9 2 26 66 0 10 319 3 19 3 20 291 32 32 2 608 67 0 452 10 603 0 2 609 20 326 65 104 20 417 65 105 32 32 66 0 10 304 6 32 33 9 0 1 35 9 2 14 1 12 1 4 33 9 2 30 1 12 33 9 2 14 1 12 32 9 2 16 1 1 1 1 2 389 66 0 10 304 7 33 9 0 1 8 13 9 2 30 34 1 12 8 13 9 2 16 67 0 413 10 282 2 1 64 8 13 25 330 10 300 2 491 56 25 444 9 0 0 66 0 10 304 6 33 9 0 1 8 13 33 32 9 2 30 9 2 16 67 0 362 10 282 2 1 6 34 9 2 16 67 0 458 9 2 29 1 9 0 0 34 1 12 8 13 67 0 362 10 282 2 1 6 34 9 2 16 67 0 458 9 2 29 1 9 0 0 67 0 413 10 282 2 1 64 8 13 56 38 10 603 2 538 2 610 2 611 2 269 2 295 75 43 9 2 14 1 49 67 0 341 8 6 1 65 107 0 74 2 11 14 8 10 76 0 42 8 14 9 0 6 29 33 1 8 14 1 10 75 53 26 9 0 0 8 14 25 444 26 9 0 0 8 14 29 32 0 9 0 26 66 0 10 619 4 26 9 0 0 8 14 66 0 9 0 20 1 8 14 66 0 9 0 19 1 25 356 26 9 0 0 8 14 67 0 413 10 282 2 1 46 34 9 0 14 1 111 0 12 0 31 18 2 22 67 0 545 10 466 1 9 1 9 2 553 80 32 32 9 0 26 66 0 10 364 7 9 0 8 9 0 30 1 123 1 26 10 603 65 109 19 2 20 356 1 18 20 291 2 620 56 53 43 9 0 14 1 49 8 9 66 0 10 308 6 32 9 0 8 1 123 32 33 32 9 0 11 9 0 12 35 9 0 15 1 12 1 15 67 0 270 67 0 348 8 6 1 65 110 1 2 621 1 33 10 305 2 381 2 269 1 -1 4 0 626 34 74 3 11 1 1 64 78 2 66 0 10 624 1 8 0 74 2 11 3 8 2 11 1 36 32 34 8 1 1 125 67 0 625 8 3 1 1 2 1 126 80 8 1 2 -1 3 0 356 35 74 2 11 2 71 8 1 1 2 80 67 0 627 10 282 1 34 9 1 1 32 34 8 0 9 0 0 8 2 4 -1 15 1 642 35 74 15 12 0 0 8 2 64 2 11 4 65 113 11 5 66 0 9 1 14 1 8 0 75 53 38 8 0 2 628 8 3 80 66 0 8 3 2 8 1 9 0 0 0 75 67 0 629 7 630 269 1 8 0 11 0 2 631 0 75 38 8 0 2 631 74 2 64 4 11 6 18 5 66 0 8 4 1 1 4 33 1 4 34 1 1 67 0 632 10 282 1 33 36 32 9 0 0 1 60 1 4 1 55 33 1 4 34 1 12 9 0 0 56 42 9 0 0 1 55 1 4 1 10 56 42 9 0 0 1 127 1 4 1 10 11 7 34 8 1 1 1 11 8 67 0 413 10 282 2 1 30 67 0 281 10 282 1 8 7 11 9 33 8 7 8 8 80 34 32 34 26 8 6 8 8 33 1 4 8 9 34 26 8 6 32 8 8 1 4 8 9 1 118 0 75 67 0 629 7 633 269 1 8 0 80 56 42 9 0 0 33 1 55 34 1 128 8 1 1 129 1 130 0 75 67 0 629 7 634 269 1 8 0 80 32 34 67 0 635 10 282 1 34 1 131 9 0 0 32 32 34 1 60 66 0 8 4 1 1 4 34 1 132 66 0 8 4 1 32 32 1 12 36 8 5 1 30 34 1 15 8 1 34 1 71 66 0 8 4 1 32 1 46 34 1 1 8 1 34 1 56 66 0 8 4 1 1 4 0 75 67 0 629 7 636 269 1 8 0 80 34 1 114 67 0 627 10 282 1 32 34 34 9 1 1 32 1 4 36 8 5 1 12 9 0 0 34 32 1 111 34 1 120 8 1 66 0 8 4 1 32 1 12 36 8 5 1 1 0 75 67 0 629 7 637 269 1 8 0 80 34 34 33 1 4 34 1 12 36 34 9 0 0 32 32 1 4 34 1 21 8 1 34 36 8 5 1 30 1 111 1 4 33 1 4 34 1 28 9 0 0 1 133 0 75 67 0 629 7 638 269 1 8 0 74 2 11 10 32 1 27 36 8 5 1 64 80 35 67 0 496 10 282 1 34 8 10 67 0 627 10 282 1 32 34 9 1 1 9 0 0 34 34 1 30 8 1 66 0 8 4 1 32 1 30 36 8 5 1 15 8 10 0 75 67 0 629 7 142 269 1 8 0 80 67 0 627 10 282 1 34 32 1 134 34 1 27 8 1 66 0 8 4 1 1 4 0 75 67 0 629 7 639 269 1 8 0 74 3 11 11 1 2 74 2 11 12 1 4 76 0 42 8 12 1 46 29 33 1 8 12 1 10 29 32 0 8 11 35 34 67 0 627 10 282 1 32 34 34 8 5 8 12 1 135 34 34 8 12 8 1 1 1 66 0 8 4 2 8 12 35 36 8 5 32 8 12 1 12 1 64 8 12 80 66 0 10 393 3 34 8 11 1 132 1 10 1 4 0 11 13 1 2 74 2 11 14 1 4 76 0 42 8 14 1 0 29 33 1 8 14 1 10 29 32 0 8 13 35 34 66 0 8 4 1 8 14 67 0 362 10 282 2 1 2 67 0 640 10 282 1 32 34 8 14 32 1 72 34 36 8 5 1 15 1 66 34 8 1 1 15 67 0 641 10 282 1 8 14 80 66 0 10 393 3 34 8 13 1 115 1 10 1 4 1 -1 1 0 269 44 74 1 12 0 16 19 2 20 644 25 525 8 0 20 460 25 645 8 0 0 -1 0 0 647 44 74 1 80 66 0 10 646 3 2 643 65 115 5 1 -1 1 0 458 45 74 1 80 35 33 25 352 8 0 1 4 1 117 1 -1 1 0 551 45 74 1 80 25 352 8 0 2 -1 2 0 461 45 74 1 27 352 8 0 66 0 10 393 3 67 0 496 10 282 1 32 1 4 34 8 1 1 117 1 4 1 69 1 -1 1 0 458 45 74 1 80 35 25 461 8 0 1 53 1 -1 1 0 551 45 74 1 80 32 25 461 8 0 2 497 2 -1 2 0 461 45 74 1 27 461 8 0 66 0 10 393 3 67 0 496 10 282 1 34 8 1 1 53 1 4 1 53 1 -1 1 0 458 45 74 1 80 32 35 25 649 8 0 1 48 1 55 1 -1 1 0 551 45 74 1 80 56 25 649 8 0 66 0 9 0 3 2 25 649 8 0 2 650 2 651 2 -1 2 0 461 45 74 1 27 649 8 0 66 0 10 393 3 67 0 496 10 282 1 34 33 8 1 1 55 1 48 1 136 1 18 1 -1 1 0 458 45 74 1 80 35 33 25 486 8 0 1 4 1 64 1 -1 1 0 551 45 74 1 80 32 2 285 25 486 8 0 2 -1 2 0 461 45 74 1 27 486 8 0 66 0 10 393 3 32 1 4 67 0 496 10 282 1 34 8 1 1 64 1 4 1 0 0 -1 0 0 283 48 74 1 31 25 489 9 1 0 9 0 0 1 -1 3 1 269 48 74 5 12 0 0 8 0 64 2 11 1 32 32 25 295 26 10 345 9 0 0 2 334 66 0 9 3 5 2 9 0 0 26 25 489 9 1 0 9 0 0 11 2 32 1 76 34 25 396 8 1 1 98 75 43 32 9 1 5 8 2 33 32 9 1 2 9 1 1 1 81 80 3 0 29 32 0 9 1 4 66 0 10 319 2 19 2 20 283 65 129 20 291 2 547 32 32 66 0 10 304 7 9 1 5 32 9 1 3 1 99 8 2 1 25 1 17 25 330 10 300 17 3 2 302 25 437 10 300 2 548 66 0 10 308 5 32 9 1 5 1 18 32 9 1 3 1 100 8 1 1 24 25 437 10 300 66 0 10 308 6 33 32 9 1 5 8 2 1 24 32 9 1 3 1 100 2 549 1 58 10 306 2 340 29 32 0 9 1 5 32 8 2 1 27 1 -1 1 0 269 49 74 1 80 67 0 461 9 0 0 2 9 1 0 8 0 2 -1 3 1 269 49 74 2 64 2 11 2 32 32 9 1 2 1 44 34 8 1 1 138 12 0 0 26 9 3 18 8 0 29 32 0 9 1 4 32 32 66 0 10 308 5 8 2 9 1 6 8 0 1 24 25 437 10 300 66 0 10 308 6 32 8 2 1 96 9 1 6 67 0 551 9 0 0 1 9 1 0 1 24 10 306 2 381 66 0 10 552 7 32 8 2 1 1 32 9 1 6 1 18 1 139 67 0 458 9 0 0 1 9 1 0 65 131 25 427 10 300 38 8 0 2 648 1 -1 1 0 269 50 74 1 80 27 487 9 0 0 8 0 0 -1 0 0 269 50 74 1 27 486 9 1 0 9 0 0 0 -1 0 0 269 51 74 1 30 489 9 0 0 0 -1 5 7 539 46 74 12 75 39 10 507 9 1 0 80 66 0 9 1 4 0 0 64 8 12 0 0 25 295 10 540 12 0 1 1 137 11 0 1 95 11 1 25 541 66 0 10 542 0 11 2 32 54 25 543 10 540 1 2 1 6 12 0 2 66 0 10 393 3 56 42 32 32 25 285 10 540 8 2 9 0 1 33 10 544 1 18 32 25 285 10 540 8 2 33 33 25 285 10 540 8 2 9 0 1 1 18 33 33 10 544 9 0 1 1 18 12 0 3 66 0 10 393 3 25 286 10 540 1 97 67 0 362 10 282 2 1 97 33 32 25 286 8 1 25 291 8 1 8 0 11 3 67 0 545 10 466 1 54 25 489 9 0 0 19 0 64 2 12 0 4 2 269 12 0 5 32 9 0 2 1 44 75 57 25 396 8 3 29 32 0 9 0 4 66 0 10 308 5 32 9 0 2 1 44 32 9 0 3 1 20 2 546 1 17 10 305 0 67 0 341 67 0 514 8 3 2 1 2 1 15 1 65 130 12 0 6 32 9 0 3 1 53 67 0 341 18 3 2 82 2 538 2 648 1 65 132 11 4 32 9 0 3 1 103 29 32 0 9 0 4 32 32 66 0 10 308 5 32 9 0 2 1 44 32 8 4 1 104 2 553 1 24 25 437 10 300 66 0 10 364 7 32 9 0 2 1 84 8 4 1 22 1 45 26 9 1 1 25 487 9 0 0 66 0 10 554 6 32 9 0 2 1 84 8 4 1 105 9 1 1 65 133 25 487 9 0 0 19 1 20 291 2 555 66 0 10 308 5 32 9 0 2 1 140 32 8 4 1 104 2 652 1 24 25 437 10 300 87 1 74 2 12 0 0 1 4 76 1 44 9 0 0 1 0 29 33 1 9 0 0 1 10 29 32 0 9 1 4 66 0 10 361 8 32 32 9 1 2 1 141 34 33 9 0 0 1 4 1 76 8 4 1 125 1 45 32 2 285 9 0 0 38 25 486 9 1 0 9 0 0 65 134 19 2 20 356 1 36 20 291 32 32 9 0 0 56 43 9 0 0 1 4 2 653 2 654 2 655 75 25 396 8 3 29 32 0 9 0 4 66 0 10 361 8 33 32 9 0 2 9 0 1 1 105 8 4 1 123 1 45 2 561 1 2 65 135 19 2 20 356 1 36 20 291 2 562 0 80 66 0 10 568 6 9 0 2 9 0 3 9 0 1 8 0 17 4 2 563 32 25 289 10 540 1 4 2 564 66 0 9 1 3 1 9 0 0 32 9 0 4 66 0 9 1 2 4 9 0 0 32 9 0 2 1 44 32 9 0 3 1 96 33 9 0 1 1 68 4 -1 4 5 656 46 74 6 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 12 0 4 10 539 13 539 65 136 2 -1 2 0 660 53 74 1 80 32 32 32 9 0 20 56 8 0 32 8 0 1 4 2 269 2 501 8 1 1 -1 1 0 662 53 74 1 80 26 10 147 32 2 661 8 0 2 -1 3 0 664 53 74 2 11 2 26 10 345 66 0 9 0 23 2 8 0 8 1 80 56 38 25 551 8 2 2 663 26 25 288 8 2 25 352 8 2 25 352 8 2 1 -1 1 0 665 53 74 1 80 25 352 26 10 345 66 0 10 508 1 8 0 1 -1 2 0 666 53 74 2 11 1 26 10 345 66 0 10 508 1 8 0 80 26 25 288 8 1 25 352 8 1 1 -1 1 0 602 53 74 1 80 26 25 213 10 268 8 0 0 -1 0 0 668 56 74 1 80 19 13 20 295 2 269 20 292 1 2 20 667 1 2 20 49 2 269 20 380 1 2 20 395 18 0 20 85 18 3 2 269 2 269 2 269 20 280 1 2 20 278 1 2 20 279 1 2 20 312 1 2 20 275 1 2 20 276 1 2 0 -1 0 0 269 56 74 1 80 19 2 20 669 1 2 20 287 18 0 0 -1 0 0 269 56 74 1 80 1 10 0 -1 0 0 269 57 74 1 80 4 0 -1 0 0 673 57 74 5 12 0 29 67 0 348 9 0 22 1 9 0 39 12 0 30 67 0 348 9 0 22 1 65 147 12 0 31 2 82 12 0 34 18 3 1 2 1 10 1 2 12 0 33 19 0 3 -1 5 0 674 58 74 3 11 3 71 8 1 1 2 11 4 71 8 2 1 2 80 32 32 8 0 34 8 3 1 81 34 8 4 1 142 1 -1 1 0 675 58 74 1 80 66 0 10 393 3 67 0 496 10 282 1 34 8 0 1 143 1 2 1 143 2 -1 2 0 676 58 74 1 80 32 34 1 12 66 0 10 393 3 67 0 496 10 282 1 8 0 1 4 1 69 56 8 1 1 2 1 4 1 -1 1 0 679 59 74 1 80 36 67 0 281 10 282 1 35 9 0 0 8 0 1 12 1 -1 1 0 269 59 74 1 80 35 8 0 1 143 2 -1 14 1 269 59 74 13 11 2 70 8 0 12 0 0 26 8 2 1 2 11 3 26 8 2 1 4 11 4 26 8 2 1 12 11 5 26 8 2 1 30 11 6 26 8 2 1 1 11 7 26 8 2 1 15 11 8 26 8 2 1 27 11 9 26 8 2 1 64 11 10 65 152 67 0 465 10 466 2 26 9 1 29 8 1 19 11 20 292 8 3 20 295 8 4 20 278 66 0 8 10 1 1 4 20 279 66 0 8 10 1 1 12 20 312 66 0 8 10 1 1 1 20 280 66 0 8 10 1 1 0 20 667 35 8 5 1 6 20 49 56 42 8 6 1 2 2 269 32 26 9 1 44 36 8 6 1 18 56 43 8 6 1 33 2 507 2 269 20 380 8 7 20 85 8 8 20 395 67 0 348 8 9 1 65 153 75 53 25 396 8 9 45 26 9 1 30 8 1 25 396 8 9 28 9 1 30 8 1 4 0 75 53 8 3 39 25 669 26 9 1 40 8 1 8 3 74 3 64 2 11 11 66 0 10 624 1 67 0 681 10 682 3 2 680 2 269 8 1 11 12 18 0 74 2 11 13 1 4 76 0 42 8 13 25 396 8 11 29 33 1 8 13 1 10 67 0 320 8 12 1 35 33 67 0 625 8 11 1 8 13 1 82 1 100 28 9 1 40 8 1 19 2 20 669 8 3 20 287 8 12 0 1 -1 1 0 683 59 74 3 12 0 34 25 677 8 0 12 0 35 25 678 8 0 67 0 341 25 551 8 0 1 65 154 1 -1 7 0 269 60 74 7 11 1 70 8 0 11 2 26 8 1 1 2 11 3 26 8 1 1 4 11 4 26 8 1 1 12 11 5 26 8 1 1 30 11 6 26 8 1 1 1 80 56 54 42 26 9 0 42 8 2 1 2 57 25 292 26 9 0 29 8 2 2 269 66 0 10 421 3 17 6 2 342 66 0 10 335 1 32 8 3 34 35 26 9 0 42 8 2 1 144 8 5 2 334 66 0 10 335 1 8 4 2 352 66 0 10 335 1 8 6 2 329 1 65 0 -1 0 0 684 60 74 1 80 67 0 270 67 0 348 9 0 43 1 65 156 1 2 269 2 -1 2 0 269 61 74 1 28 9 0 42 8 1 59 8 0 0 -1 3 0 269 61 74 9 11 0 67 0 273 10 682 0 75 42 8 0 9 0 38 80 3 0 12 0 38 32 8 0 1 8 11 1 66 0 10 624 1 67 0 681 10 682 3 2 686 2 269 1 2 75 54 54 38 8 1 9 0 37 39 26 8 1 1 2 2 45 42 25 396 8 1 1 46 80 3 0 12 0 37 8 1 67 0 341 67 0 502 67 0 514 8 1 1 1 4 1 2 687 1 65 158 11 2 67 0 689 10 690 1 2 688 75 8 2 27 691 8 2 66 0 9 0 50 0 0 2 -1 2 0 694 62 74 1 80 66 0 10 296 1 56 43 25 396 8 0 8 1 32 67 0 514 8 0 2 1 2 33 8 1 1 4 2 693 8 0 1 -1 1 0 696 62 74 1 80 56 25 667 8 0 32 66 0 10 624 1 25 667 8 0 2 695 2 269 7 -1 25 0 706 63 74 10 11 7 71 8 6 19 0 11 8 71 25 613 8 7 1 2 11 9 71 25 697 8 7 1 4 11 10 71 25 400 8 7 1 4 64 2 11 11 25 287 26 9 0 40 8 0 11 12 25 396 8 11 75 57 8 12 80 2 269 0 11 13 67 0 270 18 7 25 669 26 9 0 40 8 0 8 8 8 9 8 1 8 2 8 3 8 4 0 11 14 67 0 517 9 0 41 1 8 13 75 57 8 14 74 7 64 2 11 15 67 0 362 10 282 2 1 0 67 0 413 10 282 2 67 0 698 10 282 1 34 33 8 9 8 8 8 12 67 0 496 10 282 1 35 8 3 1 145 11 16 32 8 2 35 8 4 1 12 11 17 2 269 11 14 2 269 74 2 11 18 1 2 76 0 42 8 18 8 15 29 33 1 8 18 1 10 74 6 64 2 11 19 66 0 10 393 3 67 0 281 10 282 1 34 32 8 8 35 34 33 8 9 8 8 8 18 8 15 8 12 1 2 33 8 12 1 4 11 20 67 0 413 10 282 2 8 12 67 0 362 10 282 2 32 8 19 1 4 67 0 281 10 282 1 34 32 8 8 35 34 33 8 9 8 8 32 8 18 1 4 8 15 8 12 11 21 1 2 74 2 11 22 8 19 76 0 42 8 22 8 20 29 33 1 8 22 1 10 11 21 67 0 362 10 282 2 8 21 26 8 11 8 22 64 2 11 23 66 0 10 335 1 32 8 1 35 34 32 8 18 1 55 8 3 8 15 11 24 67 0 362 10 282 2 1 72 35 34 8 21 8 4 1 12 29 32 0 8 14 32 32 32 56 8 18 2 421 2 342 8 23 2 334 66 0 10 335 1 33 8 16 8 24 11 17 32 32 32 32 2 421 8 23 2 334 66 0 10 335 1 32 8 16 8 24 8 17 29 32 0 8 14 32 8 17 2 699 75 43 25 700 9 0 41 1 42 67 0 701 9 0 41 0 0 67 0 518 9 0 41 2 8 13 8 14 0 80 17 9 2 702 8 14 2 703 8 5 2 704 8 5 2 705 8 10 2 339 1 -1 1 0 395 64 74 1 80 25 395 26 9 0 29 8 0 1 -1 1 0 707 64 74 1 80 55 26 9 0 30 8 0 56 38 66 0 9 0 25 2 8 0 2 317 2 9 1 2 1 10 1 -1 1 0 709 64 74 1 80 53 39 66 0 9 0 25 2 8 0 2 317 2 10 39 66 0 9 0 25 2 8 0 2 708 2 39 1 -1 1 0 710 65 74 1 80 56 54 38 66 0 9 0 25 2 8 0 2 317 2 10 66 0 9 0 56 1 8 0 1 81 67 0 362 10 282 2 1 4 25 396 66 0 9 0 54 1 8 0 2 -1 3 0 711 65 74 2 11 2 66 0 9 0 25 2 8 0 2 317 80 56 38 8 2 2 10 66 0 10 567 2 25 356 8 1 66 0 10 566 0 56 42 25 470 8 1 1 2 2 148 66 0 10 624 1 32 25 470 8 1 1 4 0 -1 0 0 713 67 74 2 75 9 0 36 66 0 10 322 1 2 712 0 12 0 36 1 2 4 -1 6 0 715 68 74 8 11 4 71 8 2 1 2 11 5 71 8 3 1 53 27 271 66 0 10 272 0 8 0 75 57 25 292 26 9 0 29 8 0 80 3 0 28 9 0 33 8 0 18 2 67 0 273 10 274 0 8 1 28 9 0 30 8 0 8 1 12 0 36 8 4 66 0 10 322 2 2 714 66 0 9 0 47 3 8 0 32 8 1 1 4 66 0 9 0 49 2 8 5 8 4 4 -1 6 0 717 69 74 8 11 4 71 8 2 1 2 11 5 71 8 3 1 53 27 271 66 0 10 272 0 8 0 13 404 8 1 75 57 25 292 26 9 0 29 8 0 80 3 0 28 9 0 33 8 0 18 2 67 0 273 10 274 0 8 1 12 0 36 8 4 66 0 10 322 2 2 716 66 0 9 0 47 3 8 0 32 66 0 10 393 3 8 1 1 146 1 42 1 83 66 0 9 0 49 2 8 5 8 4 3 -1 4 0 719 70 74 6 11 3 71 8 2 1 2 27 271 66 0 10 272 0 8 0 75 57 25 292 26 9 0 29 8 0 80 3 0 28 9 0 33 8 0 18 2 67 0 273 10 274 0 8 1 12 0 36 8 3 66 0 10 322 2 2 718 66 0 9 0 47 3 8 0 8 1 66 0 9 0 49 2 1 53 8 3 2 -1 4 0 721 71 74 3 64 2 11 2 56 45 25 445 8 1 1 2 25 445 8 1 8 0 11 3 66 0 9 0 25 2 8 2 2 317 75 54 54 10 720 38 8 3 2 8 57 25 292 26 9 0 29 8 2 80 3 0 75 38 8 3 2 10 66 0 10 322 2 2 716 66 0 9 0 47 3 8 2 32 66 0 10 393 3 25 356 8 1 1 146 1 42 1 83 66 0 9 0 49 2 25 352 8 1 1 2 66 0 10 322 2 2 714 66 0 9 0 47 3 8 2 32 66 0 10 393 3 25 470 8 1 1 10 1 100 1 4 66 0 9 0 49 2 25 352 8 1 1 2 2 -1 3 0 722 72 74 2 11 2 71 8 1 1 53 80 19 7 22 66 0 10 580 0 20 444 1 4 20 352 8 2 20 490 1 2 20 356 56 38 66 0 9 0 25 2 8 0 2 317 2 10 10 404 1 2 20 470 56 38 66 0 9 0 25 2 8 0 2 317 2 10 1 2 66 0 9 0 55 1 8 0 20 445 1 10 3 -1 5 0 723 72 74 4 11 3 71 8 2 19 0 11 4 26 66 0 9 0 24 1 8 0 8 1 30 489 8 4 67 0 465 10 466 3 8 4 66 0 9 0 64 1 8 0 8 3 1 -1 1 0 724 72 74 2 30 489 8 0 67 0 465 10 466 3 8 0 66 0 10 580 0 19 3 20 470 1 10 20 445 1 10 20 490 1 2 2 -1 2 0 741 74 74 2 27 271 66 0 10 272 0 8 0 75 42 8 1 1 30 74 2 66 0 10 733 0 66 0 10 737 1 26 18 3 2 734 2 735 2 736 8 1 75 38 8 1 1 30 12 0 32 8 0 75 38 8 1 1 1 75 53 39 9 0 32 4 39 9 0 32 8 0 66 0 10 322 2 2 738 66 0 9 0 47 2 9 0 32 8 0 0 66 0 10 322 2 26 18 3 2 739 2 280 2 740 33 8 1 1 15 8 0 0 -1 0 0 747 75 74 1 80 56 38 26 9 0 34 1 2 1 12 32 32 2 742 67 0 481 35 26 9 0 34 1 12 1 6 1 1 4 2 743 56 66 0 9 0 26 1 2 744 2 745 2 746 1 -1 1 0 748 92 74 1 80 56 44 8 0 1 81 1 81 56 44 8 0 1 45 1 45 56 44 8 0 1 83 1 83 1 85 2 -1 2 0 269 95 74 1 80 66 0 10 308 6 32 9 0 0 34 32 34 8 1 9 0 5 1 55 35 9 0 2 9 0 3 9 0 1 32 34 8 1 9 0 5 1 4 1 18 56 45 34 8 1 9 0 5 9 0 4 10 307 56 36 34 8 1 9 0 5 1 81 10 306 25 437 10 300 2 340 6 -1 6 6 749 95 74 7 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 12 0 4 8 4 12 0 5 56 43 9 0 3 1 83 1 0 1 1 80 56 43 9 0 3 1 45 67 0 270 67 0 589 10 590 2 19 1 20 396 35 9 0 3 9 0 5 65 179 1 2 269 66 0 10 591 7 9 0 0 9 0 1 35 9 0 2 9 0 3 1 2 9 0 3 9 0 4 8 5 0 -1 0 0 283 96 74 1 27 275 26 9 1 29 9 0 0 56 25 275 26 9 1 29 9 0 0 1 2 1 4 1 -1 9 1 755 96 74 2 64 9 11 1 1 9 11 2 32 32 25 285 8 0 8 1 1 17 11 3 33 33 25 287 8 0 8 1 1 17 12 0 0 25 271 66 0 10 272 0 11 4 66 0 9 1 24 1 9 0 0 11 5 66 0 10 442 1 8 4 11 6 66 0 9 1 72 1 8 5 11 7 56 43 25 291 8 0 1 147 1 83 1 82 11 8 33 32 25 286 8 0 25 291 8 0 8 7 80 32 32 32 32 32 66 0 9 1 70 4 25 285 8 0 25 286 8 0 8 1 32 25 291 8 0 1 1 66 0 9 1 71 4 8 2 25 286 8 0 8 3 33 33 25 291 8 0 8 7 1 26 66 0 10 308 5 8 2 33 8 8 1 27 32 2 750 32 9 0 0 1 4 1 24 66 0 9 1 28 1 9 0 0 66 0 9 1 74 6 32 8 2 1 20 33 8 8 1 27 33 8 3 1 20 8 6 8 5 66 0 10 443 1 8 4 66 0 10 319 2 19 2 20 283 65 181 20 291 32 32 2 751 32 9 0 0 1 4 2 752 32 66 0 10 304 6 8 2 8 8 1 88 8 7 1 0 56 25 275 26 9 1 29 9 0 0 2 343 25 330 10 300 66 0 10 308 6 32 8 2 1 148 32 32 8 8 35 8 7 1 12 1 15 56 25 275 26 9 1 29 9 0 0 2 753 2 754 1 18 56 25 275 26 9 1 29 9 0 0 25 332 10 300 10 306 2 340 66 0 9 1 73 6 9 0 0 32 8 2 1 20 8 8 33 8 3 1 20 8 7 8 6 1 -1 1 0 269 97 74 1 80 66 0 10 442 1 66 0 9 0 24 1 8 0 1 -1 1 0 522 97 74 1 80 66 0 10 447 2 9 0 1 66 0 10 393 3 8 0 1 4 1 85 0 -1 0 0 269 97 74 1 80 66 0 9 0 4 1 33 9 0 2 1 4 0 -1 0 0 326 97 74 1 80 9 0 2 3 -1 3 0 417 97 74 1 80 66 0 9 0 4 1 32 25 326 8 2 67 0 496 10 282 1 35 8 0 1 1 1 -1 1 0 467 97 74 1 80 66 0 9 0 4 1 32 9 0 2 8 0 1 -1 1 0 269 97 74 1 80 32 32 8 0 2 532 66 0 10 533 1 8 0 1 -1 1 0 290 97 74 1 80 66 0 9 1 4 1 26 9 0 0 8 0 1 -1 1 0 312 97 74 1 75 57 8 0 87 1 74 2 12 0 0 18 10 1 1 1 0 1 18 1 81 1 48 1 45 1 82 1 83 1 84 1 85 13 284 19 6 20 285 9 1 3 20 286 9 1 0 20 287 1 90 20 288 67 0 348 9 0 0 1 65 189 20 289 67 0 534 9 0 0 1 9 1 2 20 290 65 190 0 0 -1 0 0 269 97 74 1 80 66 0 9 0 4 1 32 9 0 2 1 4 1 -1 10 0 761 97 74 4 64 6 11 1 1 149 11 2 32 32 25 285 8 0 8 1 1 18 11 3 33 33 25 287 8 0 8 1 1 18 11 4 67 1 362 10 282 1 22 67 0 348 9 0 22 1 65 183 11 5 66 0 9 0 72 1 8 4 11 6 35 33 25 291 8 0 1 44 1 0 11 7 32 66 0 9 0 70 4 25 285 8 0 32 25 286 8 0 1 44 1 54 32 33 25 291 8 0 1 44 1 4 66 0 9 0 74 6 8 2 32 25 286 8 0 1 18 8 3 8 5 8 4 1 10 78 8 9 0 22 74 2 11 9 8 8 87 5 74 2 64 5 12 0 0 32 32 25 286 8 0 1 44 34 8 9 8 6 12 0 1 66 0 9 1 24 1 8 9 12 0 2 66 0 10 442 1 9 0 1 12 0 3 32 25 285 8 0 1 150 12 0 4 65 184 29 32 0 8 7 32 32 32 66 0 10 361 8 9 0 3 33 32 9 0 0 35 8 6 1 12 1 17 1 34 1 48 2 528 1 2 65 185 19 2 20 356 1 58 20 291 32 32 2 756 32 8 9 1 4 2 757 66 0 10 319 3 19 5 20 291 32 32 2 756 32 8 9 1 4 2 758 20 326 65 186 20 417 65 187 20 467 65 188 20 312 65 191 32 66 0 10 304 6 32 9 0 3 1 48 33 32 9 0 0 35 8 6 1 12 1 17 1 97 1 48 1 27 25 330 10 300 66 0 10 308 6 32 9 0 3 1 31 32 32 9 0 0 35 8 6 1 12 1 30 32 9 0 2 2 759 1 36 66 0 9 1 28 1 8 9 2 340 2 295 66 0 10 361 8 32 9 0 3 1 151 33 32 9 0 0 35 8 6 1 12 1 17 1 34 1 48 2 499 1 2 65 192 19 2 20 356 1 58 20 291 32 32 2 756 32 8 9 1 4 2 760 66 0 9 1 73 6 8 9 8 2 9 0 0 8 3 33 8 6 1 15 8 5 80 8 7 1 -1 3 0 762 98 74 2 64 2 11 1 25 271 66 0 10 272 0 11 2 19 3 22 8 0 20 285 32 25 285 8 0 1 152 20 287 33 25 287 8 0 1 152 80 32 66 0 9 0 70 4 25 285 8 0 25 286 8 0 1 9 32 25 291 8 0 1 1 66 0 9 0 78 2 8 2 8 1 1 -1 1 0 269 99 74 1 75 53 25 444 8 0 44 25 490 8 0 1 2 27 763 8 0 1 4 0 1 -1 1 0 292 99 74 2 13 404 26 8 0 1 2 66 0 9 1 63 2 9 0 0 19 3 22 66 0 9 1 64 1 9 0 0 20 356 26 8 0 1 2 20 470 1 2 0 -1 0 0 269 100 74 1 27 352 26 10 345 66 0 9 1 23 2 9 0 0 2 317 1 30 2 -1 2 1 769 99 74 3 12 0 0 8 1 75 38 66 0 9 1 25 2 9 0 0 2 317 2 10 74 2 67 0 341 66 0 9 1 24 1 9 0 0 1 65 195 80 66 0 9 1 13 3 8 0 66 0 9 1 24 1 9 0 0 19 8 20 362 1 85 20 575 1 4 20 222 25 222 10 268 20 576 1 153 20 577 1 34 20 578 1 30 20 582 18 1 18 2 2 557 1 2 20 292 65 196 0 80 32 32 66 0 10 304 6 25 285 8 0 25 286 8 0 25 287 8 0 25 291 8 0 1 6 2 301 66 0 10 308 6 32 25 285 8 0 35 25 287 8 0 1 12 33 32 25 286 8 0 35 25 291 8 0 1 12 1 76 17 4 2 750 32 9 0 0 1 4 2 764 56 25 292 26 9 1 29 9 0 0 26 19 3 20 7 2 765 20 8 2 766 20 9 2 9 66 0 9 1 25 2 9 0 0 2 317 2 767 1 47 10 306 2 340 66 0 10 361 8 33 32 25 285 8 0 35 25 287 8 0 1 12 1 154 33 32 25 286 8 0 35 25 291 8 0 1 12 1 18 1 57 1 76 2 768 1 2 65 197 19 2 20 356 1 17 20 291 2 360 1 -1 1 0 771 101 74 1 80 56 42 8 0 1 4 32 67 0 496 10 282 1 34 8 0 1 155 2 770 32 67 0 481 8 0 1 1 12 2 743 1 -1 1 0 774 101 74 1 80 56 42 8 0 1 155 32 67 0 496 10 282 1 8 0 2 772 32 67 0 481 35 8 0 1 155 1 1 4 2 773 1 -1 1 0 775 101 74 1 80 66 0 9 0 3 2 67 0 496 10 282 1 34 33 34 8 0 1 12 1 4 1 53 2 497 1 -1 1 0 269 101 74 1 80 66 0 9 1 3 2 67 0 777 67 0 481 34 33 34 8 0 1 12 1 4 9 0 0 1 1 4 2 2 776 2 269 2 759 1 -1 1 1 778 101 74 2 12 0 0 8 0 80 65 202 1 -1 3 0 780 101 74 2 64 2 11 1 33 34 8 0 1 12 1 4 11 2 67 0 632 10 282 1 8 1 80 56 42 8 2 1 156 2 779 32 32 2 285 56 42 8 1 1 2 2 223 2 269 67 0 481 34 34 1 1 8 2 8 2 1 1 12 4 -1 10 0 784 102 74 2 64 6 11 4 35 8 0 8 1 11 5 32 1 115 34 34 1 46 8 2 8 2 11 6 35 1 4 67 0 641 10 282 1 32 37 33 1 4 34 8 4 8 4 1 12 37 35 8 4 8 5 1 12 11 7 34 34 8 4 8 4 8 6 11 8 34 35 8 4 8 5 8 6 11 9 56 67 0 629 7 781 269 1 8 3 8 7 56 67 0 629 7 782 269 1 8 3 34 8 8 1 59 56 38 8 3 2 60 34 67 0 632 10 282 1 33 1 4 34 8 4 8 4 8 6 56 67 0 629 7 65 269 1 8 3 32 1 73 34 1 74 37 67 0 632 10 282 1 67 0 640 10 282 1 34 34 25 495 10 282 8 4 56 38 8 3 2 78 1 4 1 55 32 1 4 34 1 15 8 2 56 38 8 3 2 77 35 32 8 6 8 8 1 12 8 6 80 34 1 49 67 0 783 10 282 1 67 0 362 10 282 2 1 51 8 9 1 -1 1 0 785 102 74 1 80 34 1 75 37 35 1 157 1 75 8 0 1 -1 1 0 584 103 74 1 80 66 0 10 393 3 33 32 9 0 1 34 9 0 3 1 128 35 34 8 0 9 0 3 1 41 32 9 0 1 1 1 32 9 0 1 9 0 3 1 -1 1 0 269 103 74 1 80 32 9 1 0 34 9 1 2 8 0 1 -1 1 0 269 103 74 1 80 66 0 9 1 6 1 66 0 9 2 84 4 66 0 9 2 85 1 8 0 66 0 9 2 85 1 9 0 0 9 1 5 9 1 4 1 -1 1 1 791 103 74 2 12 0 0 8 0 80 66 0 10 790 3 1 53 65 208 65 209 0 -1 0 0 326 103 74 1 80 18 2 66 0 10 420 1 2 787 66 0 10 420 1 2 788 3 -1 3 0 417 103 74 2 66 0 10 350 2 66 0 10 508 1 2 787 66 0 10 393 3 32 26 25 326 8 2 1 2 35 8 1 9 0 2 1 2 1 4 66 0 10 350 2 66 0 10 508 1 2 788 66 0 10 393 3 32 26 25 326 8 2 1 4 35 8 0 9 0 3 1 2 1 4 4 -1 9 7 798 103 74 6 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 64 8 12 0 4 66 0 9 1 27 1 2 786 11 4 66 0 10 420 1 2 787 12 0 5 66 0 10 420 1 2 788 11 5 66 0 10 420 1 2 789 12 0 6 65 207 11 6 65 210 11 7 32 9 0 0 34 9 0 2 8 4 11 8 66 0 9 0 6 1 66 0 9 1 84 4 66 0 9 1 85 1 8 4 66 0 9 1 85 1 8 4 9 0 5 9 0 4 80 32 32 32 56 43 8 5 1 156 66 0 10 421 5 66 0 8 6 1 66 0 10 393 3 33 8 4 34 8 5 1 132 1 2 1 4 25 792 10 300 1 158 1 28 2 793 2 269 17 9 2 702 66 0 8 6 1 8 4 2 420 66 0 10 335 1 32 9 0 1 9 0 3 2 599 66 0 10 335 1 9 0 0 2 794 25 792 10 300 2 795 66 0 10 421 3 66 0 8 6 1 8 4 25 792 10 300 1 79 66 0 10 319 3 19 3 20 291 2 796 20 326 65 211 20 417 65 212 32 66 0 10 318 4 67 0 413 10 282 2 8 7 33 32 9 0 0 9 0 2 1 0 8 8 1 81 2 389 66 0 10 318 5 67 0 413 10 282 2 8 7 33 32 9 0 0 9 0 2 1 0 8 8 1 159 25 330 10 300 17 3 2 302 25 792 10 300 2 797 2 295 1 -1 1 0 269 104 74 1 80 32 32 9 0 0 1 27 34 33 9 0 1 1 18 8 0 1 -1 1 0 269 104 74 1 80 33 9 0 3 34 9 0 4 67 0 635 10 282 1 35 34 58 8 0 1 15 32 1 127 34 9 0 2 1 158 7 -1 9 5 799 104 74 6 12 0 0 8 0 12 0 1 8 2 12 0 2 8 5 11 7 71 8 6 1 4 64 3 12 0 3 56 43 8 7 1 2 33 32 8 1 8 3 1 27 32 8 1 1 27 12 0 4 34 34 33 8 3 1 17 8 4 8 7 11 8 66 0 10 790 3 1 160 65 214 65 215 80 66 0 10 421 3 8 8 25 792 10 300 1 79 1 -1 1 0 1 105 74 1 80 67 0 627 10 282 1 34 9 2 1 8 0 1 -1 1 0 101 105 74 1 80 33 1 4 34 1 1 67 0 632 10 282 1 33 66 0 10 597 2 32 8 0 1 60 1 4 1 55 1 -1 1 0 102 105 74 1 80 33 1 4 34 1 12 66 0 10 597 2 8 0 1 4 1 -1 1 0 103 105 74 1 80 56 42 66 0 10 597 2 8 0 1 4 1 55 1 4 1 10 1 -1 1 0 805 105 74 1 80 67 0 627 10 282 1 34 67 0 281 10 282 1 32 34 8 0 1 12 1 4 1 65 1 -1 1 0 269 105 74 1 80 32 9 0 0 34 9 0 2 8 0 1 -1 1 0 269 105 74 1 80 33 32 9 0 1 35 9 0 3 1 12 34 34 66 0 9 0 6 1 34 8 0 9 0 4 9 0 5 33 35 9 0 3 1 12 1 27 4 -1 5 7 269 105 74 6 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 64 4 11 4 67 0 777 66 0 9 2 27 1 32 32 2 421 9 1 0 2 802 2 2 800 2 801 12 0 4 32 1 4 67 0 496 10 282 1 34 66 0 10 420 1 32 32 2 421 9 1 0 2 803 1 64 12 0 5 32 1 66 34 1 70 67 0 632 10 282 1 33 34 66 0 10 420 1 32 32 2 421 9 1 0 2 804 1 12 1 4 12 0 6 26 19 5 20 1 65 217 20 101 65 218 20 102 65 219 20 103 65 220 20 805 65 221 8 4 80 32 66 0 10 421 4 17 6 2 342 9 0 0 2 334 66 0 10 335 1 32 9 0 1 35 9 0 3 1 12 2 599 66 0 10 335 1 32 9 0 0 9 0 2 25 338 10 300 1 4 1 111 66 0 10 421 3 66 0 10 790 3 1 161 65 222 65 223 25 792 10 300 1 80 1 -1 1 1 806 105 74 2 12 0 0 8 0 80 65 224 4 -1 8 0 707 107 74 2 64 4 11 4 25 271 66 0 10 272 0 11 5 26 9 0 29 8 4 11 6 66 0 10 420 1 2 390 11 7 66 0 10 420 1 2 391 80 56 25 292 8 5 32 32 32 66 0 9 0 53 7 8 4 8 0 8 1 8 2 8 3 66 0 9 0 28 1 8 4 19 1 20 400 1 114 66 0 10 304 7 8 0 8 1 34 8 2 8 6 8 3 1 2 25 330 10 300 2 807 66 0 10 304 7 32 8 0 34 8 2 8 7 8 1 34 8 2 33 1 4 8 7 8 3 1 2 25 330 10 300 2 807 66 0 10 421 3 17 12 2 342 66 0 10 335 1 32 8 0 34 8 2 8 6 2 334 8 1 2 352 8 3 2 342 66 0 10 335 1 32 8 0 34 8 2 8 7 2 334 8 1 2 352 8 3 25 437 10 300 1 162 66 0 10 308 6 32 8 0 35 8 2 1 12 32 32 8 1 35 8 3 1 12 1 15 2 808 1 17 10 307 2 340 4 -1 10 0 809 108 74 2 64 6 11 4 26 9 0 29 25 271 66 0 10 272 0 11 5 66 0 10 420 1 2 425 11 6 34 66 0 10 420 1 2 426 1 55 11 7 32 32 8 0 1 27 34 8 5 33 8 2 1 18 11 8 33 32 8 0 8 2 1 27 11 9 38 66 0 9 0 27 1 2 373 2 93 80 32 32 32 56 25 292 8 4 66 0 9 0 53 7 25 271 66 0 10 272 0 32 8 0 1 27 32 8 1 1 26 33 8 2 1 18 33 8 3 1 45 66 0 9 0 28 1 25 271 66 0 10 272 0 19 1 20 400 1 55 2 269 66 0 10 421 3 17 16 2 342 66 0 10 335 1 8 7 2 334 32 8 1 1 49 2 318 66 0 10 335 1 8 7 2 334 33 8 1 1 12 2 334 66 0 10 335 1 8 8 2 334 33 8 1 1 12 2 334 66 0 10 335 1 8 8 2 334 32 8 1 1 49 25 437 10 300 1 65 17 9 2 702 56 8 9 17 5 2 342 66 0 10 335 1 8 8 2 334 32 8 1 1 48 2 810 2 269 2 342 66 0 10 335 1 8 7 2 334 32 8 1 1 48 2 811 25 437 10 300 2 337 66 0 10 304 7 33 8 8 34 8 6 33 8 2 1 18 32 8 1 1 26 34 8 6 33 8 2 1 18 33 8 3 1 45 1 2 25 427 10 300 2 812 1 -1 1 0 269 109 74 1 80 56 54 42 8 0 33 9 0 4 1 51 43 8 0 9 0 5 2 269 66 0 10 421 4 17 6 2 342 66 0 10 335 1 32 9 0 0 34 35 33 8 0 9 0 4 33 9 0 5 9 0 4 9 0 2 2 334 9 0 1 2 352 9 0 3 10 306 1 59 1 129 4 -1 6 6 395 109 74 8 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 64 2 11 4 25 271 66 0 10 272 0 11 5 26 9 1 29 8 4 75 57 25 292 8 5 80 66 0 10 308 6 32 9 0 0 35 9 0 2 1 12 32 32 9 0 1 35 9 0 3 1 12 1 15 2 808 1 17 10 307 2 340 0 64 2 12 0 4 66 0 9 1 25 2 8 4 2 390 12 0 5 67 0 362 10 282 2 32 9 0 4 1 62 66 0 9 1 25 2 8 4 2 391 80 32 66 0 9 1 53 7 8 4 9 0 0 9 0 1 9 0 2 9 0 3 66 0 9 1 28 1 8 4 19 3 20 613 9 0 4 20 697 9 0 5 20 400 1 70 67 0 270 67 0 348 66 0 9 1 54 1 8 4 1 65 228 1 2 269 4 -1 12 0 813 110 74 4 64 5 11 4 66 0 9 0 26 1 2 378 11 5 26 9 0 29 25 271 66 0 10 272 0 11 6 32 1 27 67 0 496 10 282 1 34 66 0 10 420 1 2 814 1 8 11 7 32 1 27 34 66 0 10 420 1 2 815 1 163 11 8 66 0 10 420 1 2 816 11 9 56 25 292 8 5 66 0 9 0 53 7 25 271 66 0 10 272 0 8 0 32 8 1 34 8 3 1 71 8 2 34 8 3 1 111 25 338 10 300 19 1 20 400 1 72 2 269 74 2 11 10 1 2 76 0 42 8 10 8 6 29 33 1 8 10 1 10 74 2 11 11 66 0 10 393 3 32 1 111 34 33 34 66 0 10 597 2 34 67 0 627 10 282 1 32 34 8 10 1 164 1 12 1 165 1 4 1 12 1 4 32 1 166 34 8 8 1 55 1 2 1 167 29 32 0 8 9 66 0 10 304 7 32 8 0 34 8 11 8 2 32 32 8 1 1 27 34 66 0 10 597 2 34 67 0 627 10 282 1 32 34 8 10 1 168 1 4 1 165 1 4 33 8 3 1 44 67 0 413 10 282 2 8 7 33 8 2 34 8 11 8 2 1 64 1 121 25 792 10 300 17 3 2 817 56 8 4 1 60 1 66 2 818 80 32 8 9 56 8 4 2 269 66 0 10 308 6 32 8 0 35 8 2 1 12 32 8 1 1 44 2 39 1 24 10 305 2 340 1 -1 1 0 269 111 74 1 80 32 32 9 1 0 1 27 34 33 9 1 2 1 18 8 0 1 -1 1 0 269 111 74 1 80 33 9 1 4 34 66 0 9 0 0 1 8 0 33 35 9 1 3 1 12 1 0 1 -1 1 1 356 111 74 2 12 0 0 8 0 80 66 0 10 421 3 66 0 10 790 3 1 3 65 231 65 232 25 792 10 300 1 80 1 -1 1 0 820 111 74 1 80 67 0 627 10 282 1 34 34 9 1 1 8 0 1 30 1 -1 1 0 269 111 74 1 80 32 32 32 9 1 0 1 6 34 9 0 0 1 0 34 33 9 1 2 1 42 8 0 1 -1 1 0 269 111 74 1 80 33 33 33 32 9 1 1 9 1 3 1 34 34 9 0 0 35 33 9 1 3 1 99 1 1 34 66 0 9 2 15 3 2 821 35 9 0 0 1 1 8 0 1 58 1 -1 1 1 269 111 74 2 12 0 0 8 0 80 66 0 10 421 3 66 0 10 790 3 1 42 65 235 65 236 56 42 67 0 632 10 282 1 33 35 9 0 0 1 1 66 0 10 420 1 2 822 1 169 25 792 10 300 25 338 10 300 56 42 67 0 632 10 282 1 33 35 9 0 0 1 1 66 0 10 420 1 2 822 1 169 1 30 1 59 1 -1 4 0 269 111 74 4 11 1 70 8 0 11 2 26 8 1 1 2 11 3 26 8 1 1 4 80 32 32 66 0 10 318 5 8 2 9 1 4 9 0 0 25 474 10 300 17 3 2 302 25 338 10 300 2 823 66 0 10 318 5 8 2 9 1 4 34 9 0 0 8 3 2 617 17 3 2 302 25 792 10 300 2 824 66 0 10 318 4 8 2 9 1 4 1 64 25 792 10 300 1 -1 1 0 269 111 74 1 80 35 67 0 496 10 282 1 34 67 0 627 10 282 1 34 34 9 2 1 1 12 35 67 0 281 10 282 1 34 8 0 9 0 0 9 0 0 9 0 1 9 0 1 1 -1 1 0 120 111 74 1 80 67 0 627 10 282 1 34 9 2 1 8 0 1 -1 1 0 121 111 74 1 80 67 0 632 10 282 1 67 0 627 10 282 1 34 9 2 1 8 0 1 -1 1 0 122 111 74 1 80 56 42 8 0 1 71 34 8 0 1 30 1 2 1 -1 1 0 123 111 74 1 80 56 42 8 0 1 55 35 67 0 281 10 282 1 34 8 0 1 27 1 30 33 1 4 34 33 8 0 1 55 1 12 1 -1 1 0 126 111 74 1 80 34 1 71 67 0 627 10 282 1 34 34 9 2 1 8 0 1 46 1 -1 1 0 127 111 74 1 80 33 1 4 37 33 1 4 8 0 1 12 1 -1 1 0 128 111 74 1 80 33 1 4 34 8 0 1 12 1 -1 1 0 83 111 74 1 80 34 8 0 8 0 1 -1 1 0 269 111 74 1 80 34 67 0 627 10 282 1 34 34 9 2 1 8 0 1 12 1 70 1 -1 1 0 269 111 74 1 80 32 9 0 1 34 9 0 2 8 0 1 -1 1 0 269 111 74 1 80 33 9 1 4 34 34 66 0 9 0 0 1 8 0 33 35 9 1 3 1 12 1 18 32 1 71 34 1 132 66 0 10 420 1 2 830 1 -1 2 0 269 111 74 2 11 1 36 34 8 0 1 15 1 4 80 34 67 0 635 10 282 1 34 58 8 1 1 1 67 0 627 10 282 1 34 34 34 9 2 1 8 1 1 1 9 0 0 1 -1 1 0 269 111 74 1 80 34 66 0 9 0 5 1 8 0 1 70 4 -1 13 6 111 111 74 11 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 64 4 11 4 66 0 9 1 27 1 2 819 12 0 4 32 9 0 1 35 9 0 3 1 12 11 5 65 233 12 0 5 65 234 75 38 8 4 2 112 80 67 0 270 67 0 348 18 5 1 2 1 4 1 12 1 30 1 1 1 65 237 1 2 269 0 75 38 8 4 2 113 87 1 74 2 64 3 12 0 0 67 0 413 10 282 2 33 35 9 1 3 1 12 1 0 1 11 11 6 33 33 32 9 1 0 35 9 1 2 1 12 9 0 0 1 48 11 7 32 32 32 9 1 0 35 9 1 2 1 12 9 0 0 1 48 80 32 67 0 270 67 0 348 18 2 18 2 8 6 1 4 18 2 8 7 1 132 1 65 238 1 2 269 66 0 10 421 3 17 6 2 342 66 0 10 335 1 8 6 2 334 66 0 10 335 1 32 9 1 4 9 0 0 2 599 66 0 10 335 1 8 7 25 792 10 300 1 12 0 75 67 0 629 7 825 269 1 8 4 87 2 74 2 64 2 12 0 0 67 0 496 10 282 1 32 1 17 34 66 0 10 420 1 2 826 1 170 12 0 1 56 38 8 4 2 116 1 17 1 64 80 66 0 8 5 1 65 239 0 75 38 8 4 2 117 87 3 74 6 64 3 11 8 33 35 9 1 3 1 12 1 27 11 9 32 32 9 1 0 8 8 1 17 11 10 34 66 0 10 420 1 2 827 9 2 1 11 11 66 0 10 318 5 8 9 9 1 4 8 8 25 330 10 300 17 3 2 302 25 338 10 300 2 303 74 2 11 12 1 4 76 0 42 8 12 1 15 29 33 1 8 12 1 10 29 32 0 8 11 66 0 10 318 5 8 9 9 1 4 34 8 8 33 1 4 34 8 12 1 171 2 617 17 3 2 302 25 338 10 300 2 828 29 32 0 8 11 32 66 0 10 318 4 8 9 9 1 4 34 8 8 1 172 25 792 10 300 66 0 10 421 3 17 8 2 342 66 0 10 335 1 8 9 2 334 66 0 10 335 1 9 1 4 2 421 66 0 10 335 1 32 8 9 34 8 8 67 0 627 10 282 1 8 10 2 334 66 0 10 335 1 33 9 1 4 34 8 8 67 0 640 10 282 1 8 10 10 306 1 65 64 3 12 0 0 54 26 19 8 20 120 65 240 20 121 65 241 20 122 65 242 20 123 65 243 20 126 65 244 20 127 65 245 20 128 65 246 20 83 65 247 66 0 9 2 27 1 2 829 65 248 12 0 1 32 32 8 9 8 8 1 81 12 0 2 33 33 32 9 1 0 9 1 2 9 0 1 1 0 80 32 8 11 56 43 9 0 2 1 8 66 0 10 421 3 66 0 10 790 3 1 53 65 249 65 250 25 792 10 300 1 80 2 269 0 75 38 8 4 2 118 87 1 74 2 12 0 0 32 1 4 34 33 66 0 10 420 1 2 831 1 55 1 158 80 66 0 8 5 1 65 251 0 80 32 66 0 8 5 1 65 252 66 0 10 308 6 32 9 0 0 35 9 0 2 1 12 33 32 9 0 1 9 0 3 1 27 2 832 1 18 10 305 2 340 0 -1 0 0 283 112 74 1 75 9 0 0 66 0 10 322 2 2 833 32 9 1 3 34 1 0 9 0 0 66 0 9 2 68 2 9 1 3 1 2 0 -1 0 0 283 112 74 1 80 66 0 9 2 68 2 9 1 3 1 12 1 -1 3 1 269 112 74 4 12 0 0 8 0 64 2 11 1 32 9 1 1 34 9 0 0 9 1 5 11 2 56 9 0 0 26 25 85 9 1 4 33 9 0 0 1 4 25 295 9 1 4 75 53 9 0 0 57 25 292 9 1 4 80 2 269 0 80 56 54 8 2 57 9 0 0 66 0 10 319 2 19 2 20 283 65 254 20 291 56 9 0 0 2 834 2 835 32 32 32 66 0 10 304 6 9 1 0 8 1 9 1 2 33 9 1 5 1 1 1 15 2 301 66 0 10 318 4 32 9 1 0 1 24 33 32 8 1 35 9 1 5 1 12 1 12 1 1 56 25 292 9 1 4 66 0 9 2 28 1 9 1 3 25 338 10 300 66 0 10 308 5 32 9 1 0 1 26 32 32 8 1 35 9 1 5 1 12 1 145 56 8 2 66 0 9 2 51 2 8 2 67 0 281 10 282 1 35 33 9 1 2 1 112 1 98 2 808 1 36 56 25 292 9 1 4 10 306 10 307 56 9 0 0 66 0 10 308 6 33 32 9 1 0 9 1 2 1 17 32 32 8 1 35 9 1 5 1 12 1 30 2 549 1 17 10 305 2 340 2 269 56 38 9 0 0 32 9 1 6 1 4 66 0 10 319 2 19 2 20 283 65 255 20 291 2 836 32 66 0 10 304 6 9 1 0 8 1 9 1 2 33 9 1 5 1 1 1 15 25 330 10 300 66 0 10 308 5 32 9 1 0 1 26 32 32 8 1 35 9 1 5 1 12 1 145 2 837 1 36 10 305 2 269 4 -1 4 7 85 112 74 5 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 64 4 12 0 3 25 271 66 0 10 272 0 12 0 4 26 9 1 29 9 0 3 12 0 5 35 8 3 1 1 12 0 6 67 0 534 25 85 9 0 4 1 2 269 80 67 0 270 67 0 348 18 4 1 2 1 4 1 12 1 30 1 65 256 1 2 269 4 -1 4 0 838 113 74 1 80 32 67 0 777 66 0 9 0 86 7 8 0 8 1 8 2 8 3 33 1 4 1 2 66 0 10 420 1 2 841 1 4 2 2 839 2 840 56 42 66 0 10 420 1 2 789 1 156 66 0 10 308 6 33 32 8 0 8 2 1 0 32 8 1 1 44 2 39 1 36 10 305 2 381 2 269 0 -1 0 0 326 114 74 1 80 66 0 10 420 1 9 0 0 3 -1 3 0 417 114 74 1 80 66 0 10 350 2 66 0 10 508 1 9 0 0 66 0 10 393 3 32 25 326 8 2 35 8 1 9 0 1 1 2 1 4 5 -1 5 2 849 114 74 3 12 0 0 8 2 12 0 1 8 3 80 66 0 10 319 3 19 3 20 291 8 4 20 326 65 259 20 417 65 260 32 66 0 10 318 4 8 0 8 1 1 17 2 389 66 0 10 318 5 8 0 8 1 1 177 25 330 10 300 17 3 2 302 25 437 10 300 2 848 2 295 4 -1 18 0 842 114 74 2 64 14 11 4 66 0 10 420 1 2 843 11 5 35 25 352 26 10 345 66 0 10 508 1 2 844 1 27 11 6 66 0 10 420 1 2 845 11 7 66 0 10 420 1 2 846 11 8 66 0 10 420 1 2 847 11 9 33 32 8 1 8 3 1 15 11 10 33 8 3 1 17 11 11 32 32 8 0 1 27 34 34 8 4 8 2 1 66 11 12 32 32 8 11 1 27 34 34 8 5 8 2 1 56 11 13 56 45 8 6 1 52 32 8 0 34 8 2 1 173 32 32 8 12 1 0 34 34 8 6 8 2 1 174 11 14 56 45 8 6 1 52 33 8 9 8 10 33 8 9 34 8 10 8 7 11 15 67 0 413 10 282 2 33 32 8 0 8 2 1 27 32 32 32 8 0 34 8 2 1 175 1 27 34 34 54 8 8 34 8 6 1 72 8 2 1 66 11 16 17 28 2 342 32 8 0 1 27 2 334 8 9 2 421 66 0 10 335 1 8 11 2 334 66 0 10 335 1 33 8 9 8 10 2 599 66 0 10 335 1 8 12 2 318 66 0 10 335 1 32 8 12 34 33 8 13 8 12 1 71 2 334 66 0 10 335 1 33 8 14 34 32 33 8 14 8 9 8 10 1 176 2 334 66 0 10 335 1 32 8 12 34 33 8 13 8 12 1 72 2 334 66 0 10 335 1 8 14 2 334 66 0 10 335 1 8 13 2 334 66 0 10 335 1 8 14 2 599 66 0 10 335 1 32 8 0 34 8 2 1 175 2 421 66 0 10 335 1 8 15 2 334 8 9 11 17 65 261 80 32 32 32 32 66 0 10 850 3 8 16 8 9 32 8 0 1 27 66 0 10 421 3 8 16 25 792 10 300 1 79 66 0 8 17 5 8 11 33 8 9 8 10 2 843 34 8 2 1 66 2 851 66 0 8 17 5 8 13 8 14 2 845 34 8 2 1 174 2 852 66 0 8 17 5 8 15 8 9 2 847 34 8 2 1 66 2 853 1 -1 1 0 269 115 74 1 80 32 32 9 0 0 1 27 34 33 9 0 2 1 18 8 0 1 -1 1 0 269 115 74 1 80 33 32 9 0 1 35 9 0 3 1 12 34 34 9 0 4 33 35 9 0 3 1 12 1 0 67 0 635 10 282 1 35 34 58 8 0 1 15 32 1 127 34 66 0 10 420 1 2 856 1 158 4 -1 4 5 854 115 74 6 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 12 0 4 33 34 66 0 10 420 1 2 855 1 12 1 4 80 32 66 0 10 421 4 17 6 2 342 9 0 0 2 334 66 0 10 335 1 32 9 0 1 35 9 0 3 1 12 2 599 66 0 10 335 1 32 9 0 0 9 0 2 25 338 10 300 1 4 1 55 66 0 10 421 3 66 0 10 790 3 1 160 65 263 65 264 25 792 10 300 1 79 1 -1 1 0 269 116 74 1 80 32 32 9 0 0 1 27 34 33 9 0 2 1 18 8 0 1 -1 1 0 269 116 74 1 80 33 32 9 0 1 35 9 0 3 1 12 34 34 56 42 67 0 632 10 282 1 9 0 4 1 156 1 178 9 0 4 33 35 9 0 3 1 12 1 0 56 42 8 0 9 0 5 35 8 0 9 0 5 67 0 635 10 282 1 35 34 58 33 8 0 9 0 5 1 15 32 1 127 34 66 0 10 420 1 2 860 1 158 4 -1 4 6 857 116 74 6 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 64 2 12 0 4 33 34 66 0 10 420 1 2 858 1 12 1 4 12 0 5 32 1 156 34 66 0 10 420 1 2 859 1 71 80 32 66 0 10 421 4 17 6 2 342 9 0 0 2 334 66 0 10 335 1 32 9 0 1 35 9 0 3 1 12 2 599 66 0 10 335 1 32 9 0 0 9 0 2 25 338 10 300 1 4 1 55 66 0 10 421 3 66 0 10 790 3 1 124 65 266 65 267 25 792 10 300 1 79 1 -1 1 0 269 117 74 1 80 32 9 0 0 34 9 0 2 8 0 1 -1 1 0 269 117 74 1 80 66 0 10 393 3 32 33 32 9 0 1 35 9 0 3 1 12 34 32 35 9 0 4 32 1 4 67 0 635 10 282 1 34 33 8 0 1 179 1 34 35 9 0 5 32 1 4 67 0 635 10 282 1 34 33 1 180 8 0 1 34 33 35 9 0 3 1 12 1 0 56 43 9 0 6 1 181 34 34 67 0 362 10 282 2 1 2 33 32 1 176 34 9 0 6 1 115 8 0 9 0 3 1 30 1 2 32 9 0 1 1 30 33 32 9 0 1 9 0 3 1 30 4 -1 4 7 861 117 74 6 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 64 3 12 0 4 33 34 66 0 10 420 1 2 862 1 12 1 4 12 0 5 33 34 66 0 10 420 1 2 863 1 12 1 4 12 0 6 66 0 10 420 1 2 864 80 32 66 0 10 421 4 17 6 2 342 9 0 0 2 334 66 0 10 335 1 32 9 0 1 35 9 0 3 1 12 2 599 66 0 10 335 1 32 9 0 0 9 0 2 25 338 10 300 1 4 1 55 66 0 10 421 3 66 0 10 790 3 1 124 65 269 65 270 25 792 10 300 1 79 1 -1 1 0 269 118 74 1 80 25 444 8 0 4 -1 13 0 865 118 74 4 64 6 11 4 66 0 9 0 24 1 25 271 66 0 10 272 0 11 5 66 0 10 442 1 8 4 11 6 67 0 413 10 282 2 1 81 8 5 11 7 33 35 67 0 413 10 282 2 8 2 8 3 1 12 1 0 11 8 32 8 0 35 8 2 1 12 11 9 32 8 1 35 8 3 1 12 11 10 2 269 74 2 11 11 1 2 76 0 42 8 11 8 6 29 33 1 8 11 1 10 74 2 11 12 33 34 9 0 1 35 8 11 8 6 35 9 0 1 1 1 29 32 0 8 10 66 0 10 318 4 32 8 8 34 8 7 67 0 640 10 282 1 8 12 32 8 9 34 8 7 67 0 627 10 282 1 8 12 56 25 444 26 8 4 8 11 1 27 1 30 56 25 444 26 8 4 8 11 66 0 9 0 28 1 25 271 66 0 10 272 0 25 338 10 300 80 32 8 10 66 0 10 308 6 8 8 32 8 9 1 15 32 32 25 396 67 0 316 67 0 514 8 4 2 1 2 8 5 1 65 272 2 866 8 5 1 24 10 306 2 340 4 -1 10 0 867 119 74 4 64 2 11 4 66 0 10 420 1 2 868 11 5 1 45 11 6 2 269 74 2 11 7 1 2 76 0 42 8 7 8 5 29 33 1 8 7 1 10 74 2 64 2 11 8 32 1 66 34 1 70 67 0 632 10 282 1 67 0 627 10 282 1 34 8 7 1 182 11 9 43 8 8 33 33 1 4 34 8 4 66 0 10 420 1 2 869 34 33 1 4 66 0 10 420 1 2 869 1 72 29 32 0 8 6 66 0 10 304 7 32 32 8 0 1 27 34 8 7 35 33 8 2 1 18 8 5 33 33 32 8 1 8 3 1 1 34 8 8 33 8 3 1 18 33 35 33 8 2 1 18 8 5 1 30 34 8 8 33 8 3 1 18 1 12 56 8 9 25 792 10 300 25 330 10 300 56 8 9 2 269 17 3 2 302 25 338 10 300 2 870 80 17 3 2 412 8 6 2 414 1 -1 1 0 269 120 74 1 80 32 9 0 0 32 8 0 1 4 1 -1 1 1 269 120 74 2 12 0 0 8 0 80 67 0 348 9 2 22 1 65 275 1 -1 1 0 551 120 74 1 80 26 18 2 2 617 22 67 0 873 67 0 502 2 874 1 2 269 1 65 276 25 352 26 10 345 66 0 10 508 1 8 0 1 -1 1 0 269 120 74 1 80 32 32 9 0 0 1 0 34 33 9 0 2 1 81 8 0 1 -1 1 0 269 120 74 1 80 32 32 9 0 1 1 76 34 34 8 0 8 0 33 9 0 3 1 82 1 -1 1 0 269 120 74 1 80 32 32 9 0 0 1 0 34 33 9 0 2 1 81 8 0 1 -1 1 0 269 120 74 1 80 32 32 9 0 1 1 76 34 37 33 1 4 8 0 1 12 33 9 0 3 1 82 4 -1 6 4 871 120 74 6 12 0 0 8 0 12 0 1 8 1 12 0 2 8 2 12 0 3 8 3 64 2 11 4 66 0 10 420 1 2 872 11 5 65 277 80 32 32 32 32 66 0 10 421 4 66 0 10 790 3 1 8 65 278 65 279 25 792 10 300 1 80 33 1 4 34 8 4 1 132 66 0 10 421 4 66 0 10 790 3 1 8 65 280 65 281 9 1 87 1 80 32 1 71 34 8 4 1 132 66 0 10 421 3 17 6 2 342 66 0 10 335 1 32 32 9 0 0 1 0 34 33 9 0 2 1 81 8 4 2 334 32 9 0 1 1 25 2 420 33 32 9 0 1 9 0 3 1 27 25 437 10 300 1 65 66 0 10 308 5 32 9 0 0 1 0 32 9 0 1 1 49 32 2 875 66 0 8 5 1 2 876 1 24 25 792 10 300 66 0 10 308 6 33 32 9 0 0 9 0 2 1 0 32 9 0 1 1 49 32 66 0 8 5 1 2 877 2 878 1 24 9 1 87 2 381 1 -1 1 0 269 122 74 1 80 54 26 19 8 20 181 2 879 20 182 2 880 20 183 2 881 20 184 2 882 20 209 2 883 20 210 2 884 20 211 2 885 20 212 2 886 8 0 67 0 777 67 0 777 8 0 2 2 750 2 889 2 2 887 2 888 1 -1 1 0 269 123 74 1 80 32 9 0 0 32 8 0 1 4 1 -1 1 1 269 123 74 2 12 0 0 8 0 80 67 0 348 9 1 22 1 65 284 2 -1 2 0 897 124 74 1 80 18 3 32 2 891 8 0 32 2 100 8 0 18 5 17 4 2 421 8 0 2 892 66 0 9 0 0 1 25 100 10 268 17 4 2 421 8 0 2 893 66 0 9 0 0 1 25 94 10 268 17 4 2 421 8 0 2 894 56 38 8 0 1 4 1 4 1 2 17 4 2 421 8 0 2 895 8 1 17 3 2 421 8 0 2 896 1 -1 1 0 899 124 74 1 80 67 0 777 66 0 9 0 0 1 8 0 2 7 898 490 2 800 0 -1 0 0 905 126 74 1 80 9 0 29 1 -1 1 0 269 126 74 1 80 32 2 750 32 8 0 1 4 0 -1 0 0 913 126 74 1 80 5 2 -1 2 0 269 134 74 1 80 32 8 1 1 12 2 -1 2 0 269 134 74 1 80 32 32 8 1 1 4 56 8 1 2 985 2 986 2 -1 2 0 269 142 74 1 80 32 8 1 1 4 2 -1 2 0 269 142 74 1 80 8 1 1 -1 4 0 269 144 74 4 11 1 70 8 0 11 2 26 8 1 1 2 11 3 26 8 1 1 4 80 18 2 66 0 9 1 23 2 9 0 0 8 2 8 3 1 -1 1 1 269 144 74 2 12 0 0 8 0 80 67 0 348 18 6 18 2 2 1147 2 86 18 2 2 829 2 120 18 2 2 1148 2 35 18 2 2 1149 2 101 18 2 2 1150 2 1151 18 2 2 1152 2 1153 1 65 295 1 -1 1 0 1186 146 74 4 27 470 8 0 1 10 27 445 8 0 1 10 27 490 8 0 1 2 80 8 0 1 -1 7 0 269 148 74 7 11 1 70 8 0 11 2 26 8 1 1 2 11 3 26 8 1 1 4 11 4 26 8 1 1 12 11 5 26 8 1 1 30 11 6 26 8 1 1 1 80 67 0 465 10 466 2 26 9 0 0 8 2 19 5 20 444 1 4 20 470 8 3 20 356 8 4 20 352 8 5 22 54 8 6 19 0 1 -1 1 1 269 148 74 6 12 0 0 66 0 10 1187 2 18 0 1 85 67 0 341 9 0 0 1 9 1 0 67 0 341 26 9 1 1 8 0 1 65 298 28 10 147 32 2 661 8 0 9 0 0 27 1189 9 0 0 66 0 9 2 23 2 8 0 2 1188 66 0 9 2 7 3 66 0 9 2 23 2 8 0 2 1188 1 85 26 18 8 1 81 1 45 1 83 1 83 1 45 1 45 1 81 1 81 8 0 1 -1 1 0 269 149 74 1 80 56 66 0 9 2 26 1 32 32 2 421 9 0 0 2 369 26 25 105 10 268 67 0 496 10 282 1 34 8 0 1 0 32 67 0 481 34 1 156 37 1 155 8 0 1 1 12 2 772 1 -1 1 1 1192 149 74 2 12 0 0 8 0 80 65 300 1 -1 1 0 1193 149 74 1 80 66 0 9 1 79 1 34 1 62 37 1 155 8 0 1 -1 1 0 1194 149 74 1 80 66 0 9 1 79 1 34 1 190 37 1 183 8 0 1 -1 1 0 1195 149 74 1 80 66 0 9 1 79 1 56 44 8 0 1 2 1 51 34 1 51 37 1 191 8 0 1 -1 1 0 269 149 74 1 80 56 44 8 0 1 51 2 39 66 0 9 0 0 1 8 0 1 -1 1 1 1196 149 74 2 12 0 0 8 0 80 65 305 1 -1 1 0 1198 149 74 1 80 66 0 9 1 3 2 67 0 481 34 33 34 8 0 1 12 1 4 1 58 1 1 4 2 1197 1 -1 2 0 1199 149 74 2 11 1 67 0 496 10 282 1 34 33 34 8 0 1 12 1 4 1 53 80 56 8 1 32 56 42 8 1 1 2 2 421 2 304 67 0 632 10 282 1 8 1 2 318 1 -1 1 0 1201 150 74 1 80 66 0 9 1 3 2 67 0 496 10 282 1 34 33 34 8 0 1 12 1 4 1 53 2 1202 1 -1 1 0 1203 150 74 1 80 66 0 9 1 79 1 34 8 0 8 0 1 -1 1 0 787 150 74 1 80 56 45 8 0 1 52 2 132 66 0 9 1 80 1 34 1 75 37 35 1 157 1 75 8 0 1 -1 1 0 1204 150 74 1 80 32 67 0 496 10 282 1 34 56 42 67 0 632 10 282 1 33 8 0 1 192 1 193 1 4 56 42 8 0 1 192 34 1 56 37 1 1 35 8 0 1 192 37 1 49 35 33 8 0 1 192 1 194 1 53 2 497 1 -1 1 0 1205 150 74 1 80 56 44 8 0 1 61 2 88 32 67 0 496 10 282 1 34 1 83 37 1 85 8 0 2 1206 1 -1 1 0 269 150 74 1 80 32 67 0 496 10 282 1 34 8 0 1 112 2 497 1 -1 1 0 1207 150 74 1 80 56 44 8 0 1 51 2 148 32 67 0 496 10 282 1 34 1 195 33 1 4 8 0 2 1197 1 -1 1 0 1210 150 74 1 80 56 42 8 0 1 196 32 32 2 1211 67 0 496 10 282 1 34 33 1 55 8 0 1 3 2 497 56 43 8 0 1 197 32 32 2 1212 67 0 496 10 282 1 34 33 8 0 1 55 1 3 2 497 2 617 1 -1 1 0 1213 150 74 1 80 56 42 8 0 1 28 32 2 1214 67 0 496 10 282 1 34 33 1 55 8 0 1 3 56 43 8 0 1 115 32 2 1215 67 0 496 10 282 1 34 33 8 0 1 55 1 3 2 496 1 -1 1 0 1218 150 74 1 80 67 0 481 37 1 0 8 0 1 1 4 1 -1 1 0 1219 150 74 1 80 66 0 9 1 79 1 34 1 51 37 1 90 8 0 1 -1 1 0 1220 150 74 1 80 32 67 0 481 34 1 55 37 1 49 8 0 1 1 4 2 743 1 -1 1 0 1221 150 74 1 80 66 0 9 1 80 1 34 1 198 37 1 18 8 0 1 -1 1 0 826 150 74 1 80 66 0 9 1 80 1 34 1 199 37 1 1 8 0 1 -1 1 0 1222 150 74 1 80 66 0 9 1 3 2 67 0 496 10 282 1 34 33 8 0 1 55 1 82 2 1197 1 -1 1 0 1223 150 74 1 80 56 45 8 0 1 200 2 132 66 0 9 1 80 1 34 1 3 37 1 53 8 0 1 -1 1 0 830 150 74 1 80 32 2 285 67 0 481 34 1 56 37 1 81 8 0 1 1 12 1 -1 1 0 1224 150 74 1 80 66 0 9 1 79 1 34 1 51 37 1 42 8 0 1 -1 1 0 827 150 74 1 80 32 67 0 481 34 8 0 1 1 1 1 12 2 743 1 -1 1 0 269 150 74 1 80 66 0 9 1 80 1 34 1 49 37 1 53 8 0 1 -1 1 0 845 150 74 1 80 56 45 8 0 1 52 2 1226 66 0 9 0 2 1 8 0 1 -1 1 0 847 150 74 1 80 56 44 8 0 1 51 2 1227 66 0 9 0 2 1 8 0 1 -1 1 0 1234 150 74 1 80 66 0 9 1 79 1 34 1 156 37 1 53 8 0 1 -1 1 0 1235 151 74 2 75 9 0 1 27 356 9 0 0 13 404 66 0 10 469 1 32 66 0 10 468 1 25 356 9 0 0 8 0 27 470 9 0 0 66 0 10 393 3 32 25 470 9 0 0 8 0 1 10 33 9 0 2 1 4 66 0 9 2 63 2 25 271 66 0 10 272 0 9 0 0 1 -1 1 0 269 151 74 1 80 32 8 0 56 43 8 0 1 4 2 532 2 1237 0 -1 0 0 269 151 74 1 80 66 0 9 0 3 1 1 10 0 -1 0 0 269 151 74 1 80 66 0 9 0 3 1 1 4 1 -1 1 0 269 151 74 1 80 32 2 750 32 8 0 1 4 1 -1 1 0 269 151 74 2 27 445 9 0 0 33 8 0 1 4 66 0 9 2 63 2 25 271 66 0 10 272 0 9 0 0 1 -1 1 0 269 151 74 1 27 490 9 0 0 26 9 0 4 8 0 0 -1 0 0 269 151 74 1 27 557 9 0 0 56 25 557 9 0 0 1 2 1 4 4 -1 6 5 269 151 74 6 12 0 0 8 0 64 3 11 4 56 45 25 445 9 0 0 1 2 25 445 9 0 0 25 271 66 0 10 272 0 12 0 1 38 66 0 9 2 25 2 8 4 2 317 2 10 12 0 2 67 0 362 10 282 2 1 4 25 396 66 0 9 2 54 1 8 4 63 8 3 12 0 3 65 332 64 2 11 5 18 2 2 1236 22 67 0 348 18 10 1 4 1 12 1 30 1 1 1 27 1 0 1 18 1 81 1 45 1 83 1 65 333 12 0 4 18 11 1 2 1 4 1 12 1 30 1 1 1 27 1 0 1 18 1 81 1 45 1 83 80 32 32 32 32 32 32 32 32 32 66 0 10 308 5 8 1 32 8 2 1 104 56 9 0 1 2 1238 56 38 66 0 9 2 25 2 8 4 2 317 2 9 2 1239 2 1240 1 24 25 437 10 300 66 0 10 361 8 32 8 1 1 163 8 2 1 26 1 45 2 528 1 2 65 334 19 2 20 356 1 47 20 291 2 1241 66 0 10 304 6 32 8 1 1 201 8 2 1 112 1 45 1 27 25 330 10 300 66 0 10 308 6 32 8 1 1 53 32 8 2 1 104 66 0 9 2 58 2 8 4 9 0 0 1 17 25 437 10 300 2 340 66 0 10 361 8 32 8 1 1 85 8 2 1 26 1 45 2 499 1 2 65 335 19 2 20 356 1 47 20 291 2 1242 66 0 10 308 5 32 8 1 1 91 32 8 2 1 104 2 1243 1 24 25 437 10 300 66 0 10 364 7 32 8 1 1 96 8 2 1 105 1 45 56 42 25 445 9 0 0 1 2 2 1038 32 2 750 32 25 445 9 0 0 1 4 66 0 10 554 6 32 8 1 1 96 8 2 1 154 18 2 2 1038 22 67 0 348 9 2 22 1 65 336 65 337 32 25 445 9 0 0 1 4 19 2 20 356 1 24 20 291 2 1244 66 0 10 308 5 32 8 1 1 202 32 8 2 1 104 2 1245 1 24 25 437 10 300 66 0 10 364 7 32 8 1 1 203 8 2 1 204 1 45 26 8 5 67 0 362 10 282 2 1 2 67 0 534 9 0 4 1 25 490 9 0 0 66 0 10 554 6 32 8 1 1 203 8 2 1 154 8 5 65 338 67 0 534 9 0 4 1 25 490 9 0 0 19 2 20 356 1 24 20 291 2 1246 66 0 10 361 8 32 8 1 1 205 8 2 1 186 1 45 2 1247 25 557 9 0 0 65 339 19 2 20 356 1 24 20 291 2 1248 1 -1 1 0 269 151 74 1 80 67 0 270 18 3 32 2 1249 32 25 271 66 0 10 272 0 1 4 66 0 9 1 51 2 25 295 26 9 1 29 25 271 66 0 10 272 0 1 25 32 56 38 66 0 9 1 25 2 25 271 66 0 10 272 0 2 317 2 9 2 1250 2 269 66 0 9 1 58 2 25 271 66 0 10 272 0 8 0 1 2 314 0 -1 6 3 1185 145 74 9 66 0 9 1 17 0 66 0 9 1 46 0 12 0 0 65 297 12 0 1 18 8 18 9 18 4 1 2 1 2 1 2 1 185 18 4 1 30 1 12 1 2 1 38 18 4 1 1 1 1 1 2 1 23 18 4 1 27 1 15 1 2 1 186 18 4 1 0 1 2 1 2 1 22 18 4 1 6 1 27 1 2 1 187 18 4 1 18 1 64 1 2 1 5 18 5 1 17 1 0 1 2 1 188 19 1 20 461 1 170 18 5 1 58 1 1 1 2 1 39 19 1 20 486 1 30 18 3 18 5 1 2 1 2 1 2 1 53 19 1 20 490 1 1 18 5 1 49 1 27 1 2 1 189 19 1 20 490 1 30 18 5 1 26 1 33 1 2 1 186 19 1 20 461 1 42 18 1 18 4 1 2 1 10 1 2 1 22 18 1 18 4 1 2 1 10 1 2 1 38 18 9 18 4 1 12 1 2 1 64 1 84 18 4 1 15 1 2 1 18 1 186 18 4 1 0 1 2 1 58 1 189 18 4 1 33 1 2 1 17 1 160 18 4 1 81 1 2 1 6 1 84 18 4 1 86 1 2 1 18 1 151 18 5 1 34 1 2 1 86 1 53 19 1 20 490 1 30 18 4 1 148 1 2 1 47 1 188 18 4 1 75 1 2 1 17 1 39 18 5 18 4 1 2 1 10 1 2 1 124 18 4 1 0 1 10 1 2 1 185 18 4 1 81 1 10 1 2 1 124 18 4 1 48 1 10 1 2 1 185 18 4 1 75 1 10 1 2 1 186 18 0 18 0 67 0 341 9 1 22 1 65 299 27 489 26 25 1191 10 147 1 6 19 1 20 1190 1 115 64 7 11 0 65 301 12 0 2 65 302 11 1 65 303 11 2 65 304 11 3 65 306 11 4 65 307 11 5 65 308 66 0 9 1 6 2 9 1 20 19 45 20 1200 66 0 9 1 82 1 1 48 20 1201 65 309 20 1203 65 310 20 787 65 311 20 1204 65 312 20 1205 65 313 20 426 66 0 8 3 1 65 314 20 1207 65 315 20 1208 9 1 81 20 1209 66 0 9 1 82 1 1 48 20 1210 65 316 20 1213 65 317 20 1216 9 1 83 20 1217 9 1 83 20 831 66 0 9 1 82 1 1 48 20 1218 65 318 20 1219 65 319 20 1220 65 320 20 1221 65 321 20 826 65 322 20 1222 65 323 20 1223 65 324 20 830 65 325 20 1224 65 326 20 827 65 327 20 841 8 1 20 856 8 1 20 864 66 0 8 3 1 65 328 20 1225 66 0 8 3 1 9 1 2 20 862 8 4 20 863 8 4 20 843 8 2 20 859 8 2 20 845 65 329 20 860 9 0 2 20 847 65 330 20 1228 8 5 20 1229 66 0 8 3 1 9 1 2 20 855 66 0 9 1 82 1 1 48 20 858 9 1 81 20 1230 9 1 81 20 1231 9 1 81 20 1232 66 0 8 0 1 1 4 20 1233 66 0 8 0 1 1 12 20 1234 65 331 66 0 9 1 19 4 9 1 20 25 222 10 268 65 340 65 341 0 -1 0 0 1252 153 74 1 80 66 0 9 0 24 1 25 271 66 0 10 272 0 0 -1 0 0 1253 153 74 1 80 67 0 348 9 0 22 1 9 0 24 1 -1 1 0 269 153 74 1 80 66 0 10 442 1 66 0 9 0 24 1 8 0 0 -1 0 0 1254 153 74 1 80 67 1 362 10 282 1 22 67 0 348 9 0 22 1 65 345 0 -1 0 0 1255 153 74 1 80 6 0 -1 0 0 1256 153 74 1 80 18 5 32 2 750 32 25 271 66 0 10 272 0 1 4 1 2 1 2 1 2 66 0 9 0 28 1 25 271 66 0 10 272 0 1 -1 3 0 269 154 74 12 64 2 11 1 66 0 9 0 27 1 2 819 11 2 66 0 9 0 27 1 2 369 75 67 0 629 7 1258 269 1 8 0 80 38 8 1 2 112 0 75 67 0 629 7 1259 269 1 8 0 80 38 8 1 2 113 0 75 67 0 629 7 1260 269 1 8 0 80 67 0 629 7 825 269 1 8 1 0 75 67 0 629 7 1261 269 1 8 0 80 38 8 1 2 117 0 75 67 0 629 7 1262 269 1 8 0 80 38 8 1 2 118 0 75 67 0 629 7 1263 269 1 8 0 80 38 8 2 2 28 0 75 38 8 0 2 1204 80 67 0 629 7 1264 269 1 8 2 0 75 38 8 0 2 1265 80 39 66 0 9 0 27 1 2 1266 2 39 0 75 38 8 0 2 1207 80 38 66 0 9 0 27 1 2 371 2 30 0 75 67 0 629 7 1267 269 1 8 0 80 57 57 66 0 9 0 26 1 2 378 0 80 5 1 -1 1 0 1257 154 74 1 80 67 0 316 8 0 1 65 349 0 -1 0 0 1268 156 74 2 12 0 32 25 271 66 0 10 272 0 80 32 32 2 293 32 9 0 32 1 4 2 1269 0 -1 1 0 1270 157 74 5 11 0 25 271 66 0 10 272 0 75 38 9 0 32 4 80 2 1271 0 75 38 9 0 32 8 0 80 2 1272 0 66 0 10 322 2 2 738 66 0 9 0 47 2 9 0 32 8 0 80 32 2 1273 32 9 0 32 1 4 0 -1 0 0 269 162 74 1 28 10 1291 10 507 57 26 10 1291 10 507 0 -1 0 0 269 163 74 2 27 1295 66 0 10 272 0 9 0 0 13 540 4 1 -1 1 0 269 164 74 1 12 1 31 26 67 0 545 10 466 1 9 1 18 8 0 0 -1 0 0 269 165 74 1 27 352 26 10 345 32 9 2 20 2 1299 9 0 0 2 -1 2 1 269 165 74 3 12 0 0 8 1 29 32 0 9 1 1 66 0 10 361 8 9 1 2 9 1 0 1 35 1 25 8 0 38 66 0 9 2 26 1 2 1298 9 0 0 65 356 19 2 20 356 1 36 20 291 26 18 3 2 1300 2 1301 2 1302 9 0 0 29 32 0 9 1 2 1 37 1 -1 8 3 1290 161 74 15 64 4 11 1 8 0 11 2 25 285 8 1 12 0 0 25 286 8 1 11 3 25 271 66 0 10 272 0 64 2 12 0 1 66 0 10 361 8 8 2 9 0 0 1 206 1 25 56 26 10 1291 10 507 2 1292 2 1293 57 26 10 1291 10 507 65 353 19 2 20 356 1 24 20 291 2 1294 12 0 2 32 8 2 1 188 78 4 9 1 21 87 1 74 2 12 0 0 8 4 74 2 29 32 0 9 1 1 66 0 10 361 8 9 1 2 9 1 0 1 170 1 25 9 0 0 38 25 1295 66 0 10 272 0 9 0 0 65 354 19 2 20 356 1 24 20 291 26 25 1286 66 0 10 342 0 9 0 0 29 32 0 9 1 2 1 207 64 3 11 5 70 66 0 9 1 8 6 32 9 0 2 1 18 9 0 0 66 0 9 1 24 1 8 3 1 85 32 2 750 32 8 3 1 4 66 0 9 1 28 1 8 3 11 6 26 8 5 1 2 11 7 26 8 5 1 4 29 32 0 9 0 1 8 6 12 0 2 32 8 7 1 27 29 32 0 9 0 1 32 66 0 10 308 5 9 0 2 32 9 0 0 1 86 2 1296 1 24 10 306 66 0 10 364 7 32 9 0 2 1 38 9 0 0 1 53 1 25 9 1 31 66 0 10 554 6 32 9 0 2 1 38 9 0 0 1 23 67 0 545 10 466 1 9 1 18 65 355 67 0 534 67 0 545 10 466 1 9 1 18 1 9 1 31 19 2 20 356 1 36 20 291 2 1297 29 32 0 9 0 2 1 208 29 32 0 9 0 1 66 0 10 308 5 9 0 2 32 9 0 0 1 86 2 1130 1 24 10 306 29 32 0 9 0 2 1 41 67 0 341 25 145 10 268 1 65 357 29 32 0 9 0 2 1 27 29 32 0 9 0 1 66 0 10 364 7 9 0 2 9 0 0 1 23 1 25 66 0 9 1 27 1 2 1303 66 0 10 363 4 66 0 10 508 1 2 1303 9 0 2 9 0 0 1 209 19 2 20 356 1 24 20 291 2 1304 29 32 0 9 0 2 1 105 80 32 32 9 0 1 66 0 10 308 5 9 0 2 32 9 0 0 1 86 2 1305 1 24 10 306 66 0 10 364 7 32 9 0 2 1 206 9 0 0 1 210 1 25 66 0 9 1 27 1 2 1306 66 0 10 363 4 66 0 10 508 1 2 1306 32 9 0 2 1 206 9 0 0 1 210 19 2 20 356 1 36 20 291 2 1307 2 -1 3 0 541 168 74 3 67 0 1308 9 0 43 2 1 2 25 396 9 0 43 11 2 56 38 8 1 2 659 66 0 9 0 76 1 8 0 56 38 8 1 2 10 66 0 9 0 77 1 8 0 66 0 9 0 75 1 8 0 80 32 8 2 17 3 2 1309 66 0 9 0 50 0 2 414 1 -1 1 0 269 169 74 1 80 66 0 9 1 68 2 9 0 0 8 0 0 -1 0 0 269 170 74 1 80 66 0 10 322 2 2 280 9 0 0 0 -1 0 0 269 170 74 1 80 66 0 10 322 2 2 1320 9 0 0 1 -1 7 1 1310 169 74 8 64 5 11 1 8 0 11 2 25 285 8 1 11 3 25 286 8 1 12 0 0 25 271 66 0 10 272 0 11 4 26 9 1 29 9 0 0 64 2 11 5 8 2 11 6 32 66 0 10 304 6 8 5 32 8 3 1 30 1 27 1 26 1 30 66 0 9 1 28 1 9 0 0 66 0 10 364 7 32 8 5 1 17 8 3 1 211 1 45 56 25 292 8 4 66 0 9 1 51 2 25 295 8 4 1 34 2 1311 66 0 10 554 5 32 8 5 1 17 8 3 1 9 9 1 67 65 360 19 3 20 356 1 17 20 487 56 25 292 8 4 66 0 9 1 28 1 9 0 0 10 305 20 291 32 32 2 1312 32 9 0 0 1 4 2 1313 29 32 0 8 5 1 140 29 32 0 8 6 66 0 10 308 5 8 5 32 8 3 1 104 54 67 0 270 67 0 316 18 2 66 0 9 1 52 1 8 4 25 49 8 4 1 10 315 1 2 565 56 25 292 8 4 2 1314 2 269 1 24 10 305 29 32 0 8 5 1 84 29 32 0 8 6 32 32 32 66 0 10 361 8 8 5 8 3 1 212 1 45 2 1315 25 280 8 4 65 361 19 2 20 356 1 24 20 291 2 1316 66 0 10 361 8 32 8 5 1 20 8 3 1 189 1 45 56 38 26 9 1 34 1 2 1 12 32 32 2 1317 67 0 481 35 26 9 1 34 1 12 1 6 1 1 4 2 743 56 26 9 1 34 1 2 2 1318 2 1319 57 57 26 9 1 34 1 2 65 362 19 2 20 356 1 24 20 291 56 38 26 9 1 34 1 2 1 12 2 1321 56 26 9 1 34 1 2 2 1322 32 32 32 32 32 2 1323 56 25 352 26 10 345 66 0 10 508 1 2 1324 2 1325 2 1326 2 294 66 0 9 1 27 1 2 1327 2 1328 66 0 9 1 27 1 2 1329 66 0 10 364 7 32 8 5 1 213 8 3 1 214 1 45 66 0 9 1 27 1 2 1327 66 0 10 363 4 66 0 10 508 1 2 1327 32 8 5 1 213 8 3 1 215 19 2 20 356 1 36 20 291 2 1330 66 0 10 364 7 32 8 5 1 216 8 3 1 217 1 45 66 0 9 1 27 1 2 1329 66 0 10 363 4 66 0 10 508 1 2 1329 32 8 5 1 216 8 3 1 53 19 2 20 356 1 36 20 291 2 1331 29 32 0 8 5 1 218 80 32 8 6 66 0 10 308 5 8 5 32 8 3 1 104 56 66 0 9 1 56 1 9 0 0 66 0 9 1 27 1 2 708 56 38 66 0 9 1 25 2 9 0 0 2 317 2 10 2 10 56 38 66 0 9 1 25 2 9 0 0 2 317 2 9 2 9 2 1240 1 36 10 305 0 -1 0 0 326 171 74 2 75 9 0 1 56 9 2 1 66 0 9 3 61 3 9 2 0 9 0 0 1 4 56 9 2 2 66 0 9 3 62 3 9 2 0 9 1 0 1 4 66 0 9 3 60 3 9 2 0 9 1 0 1 4 0 80 1 2 3 -1 12 3 1332 171 74 4 64 8 12 0 0 25 271 66 0 10 272 0 12 0 1 38 66 0 9 1 25 2 9 0 0 2 317 2 10 12 0 2 66 0 9 1 56 1 9 0 0 11 3 66 0 9 1 57 1 9 0 0 11 4 67 0 362 10 282 2 1 81 8 3 11 5 56 43 8 4 1 45 1 29 1 1 11 6 35 33 8 2 34 33 8 4 1 4 8 5 8 4 11 7 56 53 26 9 1 33 9 0 0 42 33 67 0 273 10 274 0 26 26 9 1 33 9 0 0 1 2 1 54 26 26 9 1 33 9 0 0 1 4 1 109 11 8 2 269 87 1 74 2 12 0 0 1 2 76 1 42 9 0 0 8 4 29 33 1 9 0 0 1 10 87 2 74 2 64 5 11 9 32 8 0 34 9 1 0 32 8 6 8 5 12 0 0 66 0 10 469 1 32 9 1 0 1 30 11 10 56 9 2 1 38 10 404 9 0 0 53 57 9 2 2 38 26 9 3 30 9 2 0 9 1 0 11 11 38 8 7 56 9 2 1 9 0 0 9 1 0 12 0 1 53 25 292 26 9 3 29 9 2 0 42 9 1 0 8 3 29 32 0 8 8 66 0 10 319 2 19 3 20 326 65 364 20 312 9 3 59 20 291 56 9 0 1 56 9 2 1 2 1333 56 9 2 2 32 32 32 2 563 32 9 1 0 1 4 2 1334 67 0 452 66 0 9 3 27 1 2 708 0 32 32 56 38 66 0 9 3 25 2 9 2 0 2 317 2 9 2 1335 2 1336 32 9 1 0 1 4 2 1337 2 1338 32 66 0 10 304 6 8 9 8 1 8 6 1 45 67 0 413 10 282 2 1 27 35 8 6 1 30 56 53 8 11 9 0 1 2 329 56 53 8 10 9 0 1 66 0 9 3 28 1 9 2 0 56 9 0 1 66 0 10 331 3 25 330 10 300 66 0 9 3 28 1 9 2 0 1 172 25 330 10 300 56 54 43 8 6 1 49 38 36 9 1 0 1 0 1 2 66 0 10 308 6 32 8 9 35 8 6 1 12 32 8 1 1 104 56 9 2 1 66 0 10 567 2 9 0 0 1 30 32 9 1 0 1 4 56 9 2 1 1 36 56 43 8 6 1 49 1 24 1 46 56 53 54 8 10 8 11 9 0 1 25 332 10 300 56 9 0 1 10 306 10 307 2 340 2 269 80 8 8 1 -1 2 0 1339 172 74 3 11 1 25 271 66 0 10 272 0 75 42 8 0 66 0 9 0 57 1 8 1 75 38 66 0 9 0 25 2 8 1 2 317 2 10 66 0 9 0 61 2 8 1 66 0 10 469 1 32 8 0 1 30 75 66 0 9 0 56 1 8 1 66 0 9 0 62 2 8 1 8 0 66 0 9 0 60 2 8 1 8 0 0 80 5 1 -1 2 0 1340 172 74 2 11 1 25 271 66 0 10 272 0 75 38 66 0 9 0 25 2 8 1 2 317 2 10 66 0 9 0 61 2 8 1 66 0 10 469 1 8 0 75 66 0 9 0 56 1 8 1 66 0 9 0 62 2 8 1 66 0 10 597 2 8 0 1 81 66 0 9 0 60 2 8 1 66 0 10 597 2 8 0 66 0 9 0 57 1 8 1 0 -1 0 0 1345 174 74 1 13 1346 4 0 -1 0 0 1347 174 74 1 66 0 10 472 5 26 25 1191 10 147 1 6 1 6 1 219 1 220 1 8 0 -1 0 0 1348 174 74 1 27 1295 66 0 10 272 0 2 659 0 -1 0 0 1349 174 74 3 27 1295 66 0 10 272 0 2 659 13 1346 4 66 0 10 447 2 66 0 9 0 24 1 1 12 1 85 0 -1 0 0 1350 174 74 2 27 1295 66 0 10 272 0 2 10 27 271 66 0 10 272 0 1 1 0 -1 0 0 1351 174 74 3 27 1295 66 0 10 272 0 2 10 27 271 66 0 10 272 0 1 4 13 1346 4 0 -1 0 0 809 174 74 2 27 271 66 0 10 272 0 1 12 66 0 10 354 2 2 353 2 355 0 -1 0 0 1352 174 74 1 27 271 66 0 10 272 0 1 4 0 -1 0 0 1353 174 74 3 27 271 66 0 10 272 0 1 30 66 0 10 354 2 2 353 2 96 13 1346 4 0 -1 0 0 580 174 74 1 27 271 66 0 10 272 0 1 27 0 -1 0 0 1354 174 74 2 27 352 25 1355 10 345 1 30 66 0 10 354 2 2 353 2 9 0 -1 0 0 1356 174 74 2 27 352 25 1357 10 345 1 4 66 0 10 354 2 2 353 2 89 0 -1 0 0 1358 174 74 2 27 352 25 1357 10 345 1 12 66 0 10 354 2 2 353 2 89 0 -1 0 0 1359 174 74 2 27 352 25 1357 10 345 1 15 66 0 10 354 2 2 353 2 89 0 -1 0 0 606 174 74 2 27 352 25 1357 10 345 1 27 66 0 10 354 2 2 353 2 89 0 -1 0 0 1360 174 74 2 27 352 25 1357 10 345 1 64 66 0 10 354 2 2 353 2 89 0 -1 11 0 1362 1 74 3 14 5 18 5 2 0 2 1 2 2 2 3 2 4 14 268 19 30 20 6 18 4 2 7 2 8 2 9 2 10 20 11 18 4 2 12 2 13 2 8 2 14 20 15 18 6 2 16 2 17 2 18 2 19 2 20 2 21 20 22 18 6 2 23 2 24 2 25 2 26 2 27 2 28 20 29 18 4 2 30 2 31 2 18 2 32 20 33 18 7 2 23 2 17 2 34 2 35 2 36 2 37 2 20 20 38 18 5 2 39 2 40 2 41 2 42 2 43 20 44 18 5 2 39 2 45 2 46 2 47 2 48 20 49 18 2 2 39 2 50 20 51 18 27 2 52 2 53 2 54 2 55 2 56 2 57 2 58 2 59 2 60 2 61 2 62 2 63 2 64 2 65 2 66 2 67 2 68 2 69 2 70 2 71 2 72 2 73 2 74 2 75 2 76 2 77 2 78 20 79 18 6 2 39 2 80 2 81 2 82 2 83 2 84 20 85 18 3 2 82 2 86 2 42 20 87 18 5 2 88 2 89 2 27 2 90 2 8 20 91 18 2 2 92 2 93 20 94 18 8 2 39 2 80 2 83 2 95 2 96 2 97 2 98 2 99 20 100 18 5 2 1 2 101 2 102 2 103 2 104 20 105 18 9 2 106 2 107 2 108 2 36 2 35 2 34 2 17 2 109 2 110 20 111 18 8 2 39 2 112 2 113 2 114 2 115 2 116 2 117 2 118 20 119 18 12 2 32 2 120 2 121 2 122 2 123 2 124 2 125 2 126 2 127 2 128 2 83 2 129 20 130 18 6 2 17 2 34 2 35 2 36 2 37 2 20 20 131 18 7 2 132 2 133 2 34 2 134 2 17 2 109 2 110 20 135 18 9 2 136 2 137 2 138 2 139 2 140 2 141 2 142 2 143 2 144 20 145 18 3 2 146 2 147 2 148 20 149 18 24 2 150 2 151 2 152 2 153 2 154 2 155 2 156 2 157 2 158 2 159 2 160 2 161 2 162 2 163 2 23 2 164 2 165 2 166 2 167 2 168 2 169 2 170 2 171 2 172 20 173 18 3 2 39 2 174 2 148 20 175 18 2 2 176 2 23 20 177 18 6 2 23 2 108 2 107 2 106 2 178 2 179 20 180 18 32 2 181 2 182 2 183 2 184 2 185 2 186 2 187 2 188 2 189 2 190 2 191 2 192 2 193 2 194 2 195 2 196 2 197 2 198 2 199 2 200 2 201 2 202 2 203 2 204 2 205 2 206 2 207 2 208 2 209 2 210 2 211 2 212 20 213 18 8 2 214 2 215 2 216 2 217 2 218 2 219 2 220 2 221 20 222 18 45 2 223 2 224 2 225 2 226 2 227 2 228 2 229 2 230 2 231 2 232 2 233 2 234 2 235 2 236 2 237 2 238 2 239 2 240 2 241 2 242 2 243 2 244 2 245 2 246 2 247 2 248 2 249 2 250 2 251 2 252 2 253 2 254 2 255 2 256 2 257 2 258 2 259 2 260 2 261 2 262 2 263 2 264 2 265 2 266 2 267 87 88 74 58 12 0 70 65 9 12 0 71 65 37 12 0 73 65 45 11 0 1 2 64 4 12 0 0 65 46 12 0 1 34 1 12 25 495 10 282 12 0 2 65 47 12 0 3 65 48 12 0 4 19 0 12 0 5 65 49 12 0 6 65 51 12 0 7 65 54 12 0 8 65 66 12 0 9 19 3 20 82 2 352 20 538 2 461 20 527 2 490 11 1 65 77 64 2 12 0 10 65 78 12 0 11 65 80 12 0 12 65 81 12 0 13 65 111 12 0 14 65 112 12 0 15 65 114 12 0 16 19 0 12 0 17 65 116 12 0 18 19 4 20 82 19 3 20 458 65 117 20 551 65 118 20 461 65 119 20 538 19 3 20 458 65 120 20 551 65 121 20 461 65 122 20 648 19 3 20 458 65 123 20 551 65 124 20 461 65 125 20 652 19 3 20 458 65 126 20 551 65 127 20 461 65 128 12 0 19 65 137 64 9 12 0 20 2 657 12 0 21 18 3 2 658 2 659 2 10 12 0 22 18 8 1 2 1 4 1 12 1 30 1 1 1 15 1 27 1 64 12 0 23 65 138 12 0 24 65 139 12 0 25 65 140 12 0 26 65 141 12 0 27 65 142 12 0 28 65 143 64 10 12 0 29 3 12 0 30 3 12 0 31 2 82 12 0 32 4 12 0 33 19 0 12 0 34 18 3 1 2 1 10 1 2 12 0 35 1 2 12 0 36 1 2 12 0 37 2 269 12 0 38 1 2 64 7 12 0 39 65 144 12 0 40 67 0 348 9 0 22 1 65 145 12 0 41 69 0 10 670 0 12 0 42 67 0 348 9 0 22 1 65 146 12 0 43 18 0 12 0 44 67 0 502 2 671 1 2 334 12 0 45 2 672 12 0 46 65 148 64 3 12 0 47 65 149 12 0 48 65 150 12 0 49 65 151 11 2 65 155 12 0 50 65 157 66 0 10 692 2 2 685 65 159 64 2 12 0 51 65 160 12 0 52 65 161 12 0 53 65 162 64 3 12 0 54 65 163 12 0 55 65 164 12 0 56 65 165 64 2 12 0 57 65 166 12 0 58 65 167 12 0 59 65 168 12 0 60 65 169 12 0 61 65 170 12 0 62 65 171 12 0 63 65 172 64 3 12 0 64 65 173 12 0 65 65 174 12 0 66 65 175 12 0 67 18 8 2 725 2 726 2 727 2 728 2 729 2 730 2 731 2 732 12 0 68 65 176 12 0 69 65 177 12 0 72 65 178 12 0 74 65 180 12 0 75 65 182 12 0 76 65 193 12 0 77 65 194 12 0 78 65 198 64 5 12 0 79 65 199 12 0 80 65 200 12 0 81 65 201 12 0 82 65 203 12 0 83 65 204 64 2 12 0 84 65 205 12 0 85 65 206 11 3 65 213 12 0 86 65 216 11 4 65 225 11 5 19 14 20 707 65 226 20 809 65 227 20 395 65 229 20 813 65 230 20 111 65 253 20 85 65 257 20 838 65 258 20 842 65 262 20 854 65 265 20 857 65 268 20 861 65 271 20 865 65 273 20 867 65 274 20 871 65 282 11 6 67 0 348 25 180 10 268 1 65 283 64 2 12 0 87 2 890 11 7 18 2 2 617 22 67 0 873 67 0 502 2 874 1 2 269 1 65 285 64 3 11 8 65 286 11 9 65 287 11 10 18 5 2 900 2 901 2 902 2 903 2 904 27 657 10 1361 19 41 20 567 2 52 20 222 25 222 10 268 20 905 65 288 20 906 8 2 20 907 2 908 20 295 1 0 20 292 67 0 348 9 0 22 1 65 289 20 909 9 0 21 20 910 1 183 20 911 2 842 20 912 5 20 913 65 290 20 576 1 153 20 577 1 34 20 578 1 30 20 914 18 8 2 915 2 916 2 917 2 918 2 919 2 920 2 921 2 922 20 923 19 1 20 787 18 1 19 2 20 356 2 924 20 613 1 110 20 925 19 6 20 353 2 926 20 81 2 927 20 928 2 929 20 930 2 931 20 932 2 933 20 147 2 934 20 935 19 1 20 936 18 4 18 3 2 937 4 10 938 18 3 2 939 4 18 4 2 940 2 941 2 942 2 943 18 3 2 944 4 18 3 2 945 2 946 2 947 18 3 2 948 4 18 2 2 949 2 950 20 951 19 6 20 353 19 6 20 952 18 3 18 3 2 953 4 18 3 17 2 2 954 66 0 9 0 0 1 25 6 10 268 17 2 2 955 66 0 9 0 0 1 25 11 10 268 17 2 2 956 66 0 9 0 0 1 25 15 10 268 18 3 2 957 2 707 18 3 2 958 2 959 2 960 18 3 2 80 4 18 4 2 961 2 962 2 963 17 2 2 964 66 0 9 0 0 1 25 49 10 268 20 355 18 2 18 3 2 965 4 18 4 17 2 2 966 66 0 9 0 0 1 25 22 10 268 2 967 2 968 2 969 18 3 2 970 2 809 18 4 17 2 2 971 66 0 9 0 0 1 25 91 10 268 2 972 2 973 2 974 20 9 18 3 18 3 2 975 2 395 18 3 17 2 2 976 66 0 9 0 0 1 25 29 10 268 32 2 977 66 0 9 0 0 1 67 0 589 10 590 2 19 1 20 396 1 100 65 291 2 978 18 3 2 979 4 18 1 17 2 2 980 66 0 9 0 0 1 25 79 10 268 18 3 2 981 4 18 3 17 2 2 982 66 0 9 0 0 1 25 44 10 268 17 2 2 983 66 0 9 0 0 1 25 38 10 268 32 2 984 66 0 9 0 0 1 67 0 589 10 590 2 19 1 20 396 1 81 65 292 20 96 18 3 18 3 2 987 2 813 18 4 2 988 2 989 2 990 2 991 18 3 2 992 4 18 4 2 993 2 994 2 995 2 996 18 3 2 997 4 18 3 2 998 2 999 2 1000 20 89 18 6 18 3 2 1001 2 111 18 1 17 2 2 1002 66 0 9 0 0 1 25 111 10 268 18 3 2 1003 4 18 4 2 1004 2 1005 2 1006 2 1007 18 3 2 1008 4 18 4 2 1009 2 1010 2 1011 2 1012 18 3 2 1013 4 18 4 2 1014 2 1015 2 1016 2 1017 18 3 2 1018 4 18 6 17 2 2 1019 66 0 9 0 0 1 25 119 10 268 17 2 2 1020 66 0 9 0 0 1 25 130 10 268 17 2 2 1021 66 0 9 0 0 1 25 131 10 268 2 1022 2 1023 2 1024 18 3 2 1025 4 18 5 2 1026 2 1027 2 1028 2 1029 2 1030 20 1031 18 2 18 3 2 1032 2 85 18 2 17 2 2 1033 66 0 9 0 0 1 25 85 10 268 17 2 2 1034 66 0 9 0 0 1 25 87 10 268 18 3 2 1035 4 18 5 17 2 2 1036 66 0 8 9 1 8 6 17 2 2 1037 66 0 9 0 0 1 18 2 2 1038 2 1039 17 2 2 1040 66 0 9 0 0 1 25 177 10 268 2 1041 2 1042 20 81 19 3 20 81 18 3 18 3 2 1043 2 798 18 3 17 2 2 1044 66 0 8 9 1 25 51 10 268 2 1045 2 1046 18 3 2 1047 2 838 18 5 2 1048 2 1049 2 1050 2 1051 2 1052 18 3 2 1053 4 18 1 2 1054 20 1055 18 2 18 3 2 1056 2 1057 18 5 17 2 2 1058 66 0 9 0 0 1 25 135 10 268 2 1059 2 1060 2 1061 2 1062 18 3 2 1063 2 861 18 3 2 1064 2 1065 2 1066 20 142 18 1 18 3 2 142 4 18 6 17 2 2 1067 66 0 9 0 0 1 10 5 2 1068 2 1069 2 1070 2 1071 2 1072 20 928 19 2 20 1073 18 3 18 3 2 1074 2 842 18 5 17 2 2 1075 66 0 9 0 0 1 25 33 10 268 2 1076 2 1077 2 1078 2 1079 18 3 2 1053 4 18 1 2 1080 18 3 2 1081 4 18 2 2 1082 2 1083 20 1084 18 2 18 3 2 1085 2 854 18 2 2 1086 2 1087 18 3 2 1088 4 18 1 2 1089 20 930 19 3 20 1090 18 2 18 3 2 1091 4 66 0 10 98 3 1 4 2 269 1 2 18 3 2 1092 4 66 0 10 98 3 1 12 2 269 1 2 20 1093 18 3 18 3 2 1094 4 18 2 2 1095 2 1096 18 3 2 1097 4 18 4 2 1098 2 1099 2 1100 2 1101 10 1102 20 1103 18 2 18 3 2 1104 2 1105 18 2 2 1106 2 1107 18 3 2 1108 4 18 1 2 1109 20 932 19 3 20 1110 18 2 66 0 8 8 2 1 4 1 55 66 0 8 8 2 1 12 1 71 20 1111 18 1 18 3 2 1112 2 857 18 4 17 2 2 1113 66 0 9 0 0 1 25 94 10 268 2 1114 2 1115 2 1116 20 1117 18 2 18 3 2 1118 2 867 18 1 2 1119 18 3 2 1120 4 18 2 2 1121 2 1122 20 147 19 3 20 952 18 3 18 3 2 1038 4 18 1 2 1123 18 3 2 1124 2 865 18 2 32 2 1125 66 0 9 0 0 1 18 2 2 1126 22 67 0 589 10 590 2 19 1 20 396 1 81 65 293 32 2 1127 66 0 9 0 0 1 67 0 589 10 590 2 19 1 20 396 1 81 65 294 18 3 2 1108 4 18 1 2 1128 20 1129 18 2 18 3 2 1130 4 18 3 17 2 2 1131 66 0 9 0 0 1 25 145 10 268 17 2 2 1132 66 0 9 0 0 1 18 3 2 1133 2 1134 2 1135 2 1136 18 3 2 1137 4 18 3 17 2 2 1138 66 0 9 0 0 1 25 149 10 268 2 1139 2 1140 20 1141 18 2 10 1142 18 3 2 1143 2 871 18 3 17 2 2 1144 66 0 9 0 0 1 8 7 17 2 2 1145 66 0 9 0 0 1 8 7 2 1146 20 15 19 30 22 67 0 1154 10 466 1 67 0 873 9 0 22 1 65 296 20 1155 2 9 20 1156 2 1157 20 1158 2 25 20 1159 2 26 20 1160 2 16 20 1161 1 180 20 1162 1 118 20 1163 2 8 20 1164 2 14 20 1165 2 19 20 1166 2 25 20 1167 1 56 20 1168 1 180 20 1169 1 111 20 1170 2 8 20 1171 2 27 20 1172 2 93 20 1173 1 111 20 1174 1 4 20 1175 1 28 20 1176 2 10 20 1177 1 184 20 1178 2 16 20 1179 1 72 20 1180 2 95 20 1181 1 132 20 1182 2 106 20 1183 2 147 20 1184 1 111 20 1185 65 342 20 724 9 0 66 20 1251 9 0 46 20 1252 65 343 20 1253 65 344 20 1254 65 346 20 1255 65 347 20 1256 65 348 20 1257 65 350 20 737 19 2 20 1268 65 351 20 1270 65 352 20 119 19 3 20 1274 18 4 2 1275 18 6 2 1276 2 1277 2 1278 2 1279 2 1280 2 1281 4 2 1282 20 1283 18 2 2 147 2 1129 20 936 18 4 2 1284 8 10 4 2 1285 20 1286 19 3 20 658 2 1287 20 659 2 1288 20 10 2 1289 20 1290 65 358 20 541 65 359 20 1310 65 363 20 1332 65 365 20 1339 65 366 20 1340 65 367 20 1341 19 4 22 8 5 20 798 8 3 20 1342 66 0 8 4 1 1 4 20 1343 66 0 8 4 1 1 12 20 1344 19 16 20 1345 65 368 20 1347 65 369 20 1348 65 370 20 1349 65 371 20 1350 65 372 20 1351 65 373 20 809 65 374 20 1352 65 375 20 1353 65 376 20 580 65 377 20 1354 65 378 20 1356 65 379 20 1358 65 380 20 1359 65 381 20 606 65 382 20 1360 65 383

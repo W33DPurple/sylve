@@ -56,6 +56,8 @@ Réglages des cerveaux : STEPS Length, Rate, Dir, Gate, Transp, Spread ; UNCERT 
 
 **GEN et le son.** Un GEN **du même style avec `Target` NOTES garde le son** : seuls les motifs changent. Le pad d'**un autre style**, ou `Target` SOUND / ALL, tire aussi les sources. Browse règle le style (Cave → DUB, Tin roof → GLITCH, Night swamp → DARKPSY, Greenhouse → PSYCHILL…).
 
+**Velocity** (AMP, 70 % sur une voix neuve) dit combien compte la force d'une frappe, pour son niveau et pour l'ouverture de sa porte : à 70 %, une frappe douce (40) sort 11 à 15 dB sous la plus forte, quel que soit le LPG Mode. À 0, toutes les frappes se valent. Une ROSÉE enregistrée avant la 1.6 garde la porte seule (2 à 6 dB).
+
 **MONO, LEGATO et Glide** (20/12). **Shift + encodeur 6 de FILTRE (Tails)** = **Voices** de la voix choisie : POLY (comme avant, ses Tails), MONO (une seule frappe sonne, chaque note refrappe), LEGATO (une note qui arrive pendant la porte de la précédente ne refrappe pas : la frappe continue et change de hauteur ; toutes les sources et le corps suivent la nouvelle note). Hors POLY, la colonne Tails affiche MONO / LEGATO. **Shift + encodeur 5 (Hold)** = **Glide**, 0 à 500 ms (10 ms par cran) : en LEGATO la note liée glisse, en MONO la nouvelle frappe part de la note qui sonne encore ; 0 = saut net ; en POLY il ne fait rien (affiché entre parenthèses).
 
 **Pli** (FX 8/9, encodeurs 5-7) : Fold, Symm, F.Env de la voix choisie, le même pli que CANOPÉE (épaissit sans monter le niveau) ; 0 = rien dans le chemin.

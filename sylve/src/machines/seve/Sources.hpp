@@ -568,6 +568,7 @@ struct World {
 	float voice[core::kRackMachines] = {};  // each machine's sound (volts), the voice bus
 	float luciole[core::kLucioleValues] = {};  // (corr flux F18) LUCIOLE's values 0..1
 	uint32_t landings = 0;   // Core's count of rack scenes landed (SCENE triggers)
+	uint32_t here = 0xFFFFFFFFu;  // (lot 29) the machines on the rack that sound, a bit each (GEN)
 	// (lot2012 console2) the notes each machine started (a count; core/LineBus.hpp,
 	// read only for the machines an ENV listens to): ENV NOTES
 	uint32_t notes[core::kRackMachinesV6] = {};
@@ -706,7 +707,13 @@ struct Source {
 	}
 	void trigger(float amp) {
 		envStage = 1;
-		envAmp = amp < 0.f ? 0.f : (amp > 1.f ? 1.f : amp);
+		// (lot 29) Struck again before its end, softer or harder: it goes on from where it is (it
+		// fell or leapt at once to the new force: a tick on what it moves).
+		const float now = env * envAmp, to = amp < 0.f ? 0.f : (amp > 1.f ? 1.f : amp);
+		if (to != envAmp) {
+			envAmp = to > now ? to : now;
+			env = envAmp > 0.f ? now / envAmp : 0.f;
+		}
 		curveFire = true;  // (02/12) a CURVE played ONCE (tick() forgets it on another type)
 	}
 	/// Back to the start (SYNC, RESET): the phases, the sequence, the clock.
@@ -1370,11 +1377,35 @@ struct Engine {
 	bool frozen = false;
 	float shown[kSources] = {};
 	float was[kSources] = {};  // (lot 0812D modfm) the block before, for outAt()
+	// (lot 29) What GEN may listen to: the peak each FOLLOW (IN, KICK, the machines) gave lately
+	// (it falls by half in 5 s), and for how long the rack ran.
+	static constexpr int kEars = 2 + core::kRackMachinesV6;
+	float ears[kEars] = {};
+	float ranFor = 0.f;
+	uint32_t here = 0xFFFFFFFFu;
+	void listen(const World& w) {
+		here = w.here;
+		const float keep = 1.f - w.dt * 0.139f;
+		for (int f = 0; f < kEars; f++) {
+			const float x = f == 0 ? std::fabs(w.in) / 5.f : f == 1 ? w.kick : std::fabs(w.voice[f - 2]) / 5.f;
+			ears[f] = x > ears[f] ? x : ears[f] * keep;
+		}
+		ranFor = w.running ? (ranFor < 60.f ? ranFor + w.dt : ranFor) : ranFor;
+	}
+	bool hears(int f) const { return f >= 0 && f < kEars && ears[f] > 0.03f; }
+	/// Will FOLLOW `f` move? What it heard once the rack ran; before that, the machine is there (the
+	/// kick: FORET is).
+	bool willHear(int f) const {
+		if (f < 1 || ranFor > 2.f)
+			return hears(f);
+		return ((here >> (f == 1 ? 0 : f - 2)) & 1u) != 0;
+	}
 	Engine() {
 		for (int s = 0; s < kSources; s++)  // (v6, V7) a seed each: two RANDOM set alike no longer give the same run
 			src[s].seed = 0x2545F491u ^ (0x9E3779B9u * static_cast<uint32_t>(s + 1));
 	}
 	void process(const Settings& st, const World& w) {
+		listen(w);
 		if (frozen)
 			return;
 		for (int s = 0; s < kSources; s++) {

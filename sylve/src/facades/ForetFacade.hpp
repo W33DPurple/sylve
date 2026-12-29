@@ -52,9 +52,15 @@
 #include "../core/ScenePages.hpp"  // (patterns32) the scene cells = the rack page shown
 #include "Editor.hpp"
 #include "Facade.hpp"
+#include "FindSound.hpp"
 #include "InsertMenu.hpp"
 #include "LiveMenu.hpp"
 #include "ModMenu.hpp"
+#include "StepCard.hpp"
+#include "PatternButton.hpp"
+#include "../core/Bars.hpp"
+#include "StepCopy.hpp"
+#include "StepDrag.hpp"
 #include "Look.hpp"  // (2026-11-19, CERNES)
 
 #include <osdialog.h>
@@ -318,6 +324,7 @@ void voiceMenu(M* m, int t) {
 			                              [=]() { ask(m, pushforet::PK_KEYFIT, t); }));
 		}
 	}
+	facade::addFindSound(menu, m, [=]() { pickTrack(m, t); });
 	// (2026-11-04) Any WAV / AIFF, anywhere, as the track's sample.
 	menu->addChild(createMenuItem("Load a sample file (WAV / AIFF)...", "", [=]() {
 		osdialog_filters* filters = osdialog_filters_parse("Audio:wav,aif,aiff,aifc");
@@ -405,6 +412,30 @@ std::string lockText(int k, float v, int voice) {
 	return string::f("%s %d%%", name, static_cast<int>(std::lround(u * 100.f)));
 }
 
+/// (28/12) "Copy this step" of a FORET: the machine, its track * 128 + the step (the grid's StepCopy::held).
+struct StepHeld {
+	const M* m = nullptr;
+	int at = -1;
+};
+static StepHeld stepHeld;
+/// (28/12) How long `length` steps of track `t` last, in bars, at its SPEED and the machine's RATE.
+inline core::BarsWord trackBars(M* m, int t, int length) {
+	const int sp = m ? clamp(static_cast<int>(std::lround(m->surface_.editor.shown(pushforet::kEditSpeed + t))), 0, foret::kTrackSpeeds - 1) : foret::kSpeedNormal;
+	return core::barsWord(length, m ? m->surface_.rate() : static_cast<int>(core::RATE_NORMAL), foret::kTicksPerStep * foret::kSpeedDen[sp], foret::kSpeedNum[sp]);
+}
+/// The length most of the eight tracks have (the longest of two as frequent).
+inline int usualLength(const pushforet::Shown& s) {
+	int best = 0, times = 0;
+	for (int t = 0; t < kTracks; t++) {
+		const int len = s.lengths[t].load(std::memory_order_relaxed);
+		int n = 0;
+		for (int k = 0; k < kTracks; k++)
+			n += s.lengths[k].load(std::memory_order_relaxed) == len ? 1 : 0;
+		if (n > times || (n == times && len > best))
+			best = len, times = n;
+	}
+	return best;
+}
 /// The menu of a step (a right click): what holding it on the Push reaches.
 void stepMenu(M* m, int t, int i) {
 	if (!m)
@@ -432,7 +463,11 @@ void stepMenu(M* m, int t, int i) {
 	menu->addChild(new ui::MenuSeparator);
 	menu->addChild(createCheckMenuItem("Hit", "click", [=]() { return p.on != 0; }, [=]() { ask(m, PK_STEP, t, i); }));
 	menu->addChild(createMenuItem("Clear the step", "Delete + step", [=]() { ask(m, PK_CLEAR, t, i); }));
-	menu->addChild(createMenuItem("Last step of the track", "Alt + click", [=]() { ask(m, PK_LAST, t, i); }));
+	menu->addChild(createMenuItem("Copy this step", facade::kCopyKeys, [=]() { stepHeld.m = m, stepHeld.at = t * 128 + i, facade::sayCopied(i); }));
+	if (const int from = stepHeld.at; stepHeld.m == m && from >= 0 && from != t * 128 + i)
+		menu->addChild(createMenuItem(from / 128 == t ? string::f("Paste step %d here", from % 128 + 1) : string::f("Paste step %d of track %d here", from % 128 + 1, from / 128 + 1),
+		                              facade::kPasteKeys, [=]() { ask(m, PK_COPY, t, i, from); }));
+	menu->addChild(createMenuItem(string::f("Last step of the track (%d = %s)", i + 1, trackBars(m, t, i + 1).t), "Alt + click", [=]() { ask(m, PK_LAST, t, i); }));
 	menu->addChild(new ui::MenuSeparator);
 	menu->addChild(createSubmenuItem("Velocity", string::f("%d", p.vel), [=](ui::Menu* sub) {
 		for (int v : {20, 40, 64, 80, 100, 110, 127})
@@ -485,6 +520,50 @@ void stepMenu(M* m, int t, int i) {
 }
 
 
+
+/// (28/12) The card of a step (a right click): StepCard.hpp. `key` = the track * 256 + the step; `last` = what was
+/// read of it (the audio thread copies one step at a time, the mouse's own when it is over the grid).
+bool foretStepCard(M* m, int key, const std::shared_ptr<std::pair<int, Peek>>& last, facade::StepCardSpec& c) {
+	using namespace pushforet;
+	const int t = key / 256, i = key % 256;
+	if (!m || key < 0 || t >= kTracks || i >= foret::kSteps)
+		return false;
+	Peek p;
+	if (peek(m, t, i, p))
+		*last = std::make_pair(key, p);
+	else {
+		m->surface_.shown.peekAsk.store(key, std::memory_order_relaxed);
+		p = last->first == key ? last->second : Peek();
+	}
+	char name[9];
+	m->surface_.shown.names(t, name);
+	c.note = p.on != 0;
+	c.title = string::f("STEP %d   %s", i + 1, name);
+	c.bar("Velocity", 1, 127, 100, p.vel, facade::stepNumber, [=](int x) { ask(m, PK_VEL, t, i, x); });
+	c.bar("Probability", 0, 100, 100, p.prob, facade::stepPercent, [=](int x) { ask(m, PK_PROB, t, i, x); });
+	int hits = 0;
+	for (int k = 0; k < 6; k++)
+		if (foret::kRatchets[k] <= p.ratch)
+			hits = k;
+	c.bar("Repeats", 0, 5, 0, hits, [](int x) { return facade::stepTimes(foret::kRatchets[clamp(x, 0, 5)]); },
+	      [=](int x) { ask(m, PK_RATCH, t, i, foret::kRatchets[clamp(x, 0, 5)]); });
+	c.bar("Timing", -12, 12, 0, p.micro, facade::stepMicro, [=](int x) { ask(m, PK_MICRO, t, i, x); });
+	c.key("HIT", p.on != 0, [=]() { ask(m, PK_STEP, t, i); });
+	c.key("ACCENT", p.on && p.vel >= kAccentVelocity, [=]() { ask(m, PK_ACCENT, t, i); });
+	c.fx = [=](ui::Menu* menu) {
+		core::EditorLink* link = &m->surface_.editor;
+		facade::stepLevelMenu(menu, "Echo on this step", link, key, foret::soundParam(t, foret::TP_COUNT + foret::TF_ECHO));
+		facade::stepLevelMenu(menu, "Reverb on this step", link, key, foret::soundParam(t, foret::TP_COUNT + foret::TF_VERB));
+		facade::stepInsertMenu(menu, link, &m->surface_.engine.trackIns[t], key, t);
+		facade::stepOnlyMenu(menu, link, key, t);
+	};
+	c.more = [=]() { stepMenu(m, t, i); };
+	return true;
+}
+inline void foretCard(facade::StepCardHolder& card, widget::Widget* grid, M* m, int key, bool anywhere) {
+	auto last = std::make_shared<std::pair<int, Peek>>(-1, Peek());
+	card.toggle(grid, key, [m, last](int at, facade::StepCardSpec& c) { return foretStepCard(m, at, last, c); }, anywhere);
+}
 
 // --- live parts ----------------------------------------------------------------------------
 
@@ -744,7 +823,15 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 		}
 		const std::memory_order r = std::memory_order_relaxed;
 		core::PaintSig g, o, c, oc;
+		for (int t = 0; m && t < kTracks; t++)  // the bars said beside the lengths
+			g.addFloat(m->surface_.editor.shown(pushforet::kEditSpeed + t)), o.addFloat(m->surface_.editor.shown(pushforet::kEditSpeed + t));
+		for (core::PaintSig* p : {&g, &o})
+			p->addInt(m ? m->surface_.rate() : 0), p->addInt(core::meter::ticksPerBar());
 		g.addInt(hover);
+		g.addInt(drag.sign());
+		if (m)
+			copy.held = stepHeld.m == m ? stepHeld.at : -1;
+		g.addInt(copy.sign());
 		g.addInt(rows);
 		g.addInt(gridBase);
 		c.addInt(rows);
@@ -781,7 +868,7 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 			c.addInt(t), c.addInt(play), c.addInt(sh.length.load(r));
 			c.add(sh.muted.load(r));
 			c.addBool(sh.flash[t].load(r) > 0.f);
-			c.add(play >= 0 && play < kSteps ? sh.cell[play].load(r) : 0u);
+			c.add(play >= 0 && play < kSteps ? sh.cell[play].load(r) | sh.cellVel[play].load(r) << 8 : 0u);
 		}
 		g.addInt(session::shownPage());  // (patterns32) the page of scenes shown
 		cache.step(this, g.h);
@@ -796,6 +883,7 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 		float ch = G::cellH(rows);
 		return Vec(G::kGridX + col * G::kCellW + (col / 4) * G::kGroupGap + G::kCellW / 2.f, G::kGridY + row * ch + ch / 2.f);
 	}
+	static constexpr float patternX() { return G::kGridX + 16 * G::kCellW + 3 * G::kGroupGap - facade::kPatternButtonW; }
 	int stepAt(Vec p) const {
 		for (int i = 0; i < 16 * rows && gridBase + i < kSteps; i++) {
 			Vec c = cellCenter(i);
@@ -825,6 +913,7 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 			return H_TRACK;
 		return H_NONE;
 	}
+	facade::StepCardHolder card;  // (28/12) the card of a step
 	void setHover(int i) {
 		hover = i;
 		if (m)
@@ -850,9 +939,18 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 			if (h == H_STEP) {
 				setHover(arg);
 				if (e.button == GLFW_MOUSE_BUTTON_RIGHT)
-					stepMenu(m, t, gridBase + arg);
+					foretCard(card, this, m, t * 256 + gridBase + arg, false);
 				else if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
-					if (mods & GLFW_MOD_ALT)
+					card.follow(t * 256 + gridBase + arg);
+					const pushforet::Shown& sh = m->surface_.shown;
+					const int i = gridBase + arg;
+					if (copy.press(mods, t * 128 + i, e.pos, (sh.cell[i].load(std::memory_order_relaxed) & 3) != 0)) {
+					}
+					// (souris) Alt on a hit: dragged, its velocity (+ Shift: its probability); let go at once, the last step.
+					else if ((sh.cell[i].load(std::memory_order_relaxed) & 3)
+					         && drag.press(mods, i, t, sh.cellVel[i].load(std::memory_order_relaxed), sh.cellProb[i].load(std::memory_order_relaxed))) {
+					}
+					else if (mods & GLFW_MOD_ALT)
 						ask(m, pushforet::PK_LAST, t, gridBase + arg);
 					else if (mods & GLFW_MOD_SHIFT)
 						ask(m, pushforet::PK_SOFT, t, gridBase + arg);
@@ -876,6 +974,27 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 		}
 		e.consume(this);
 	}
+	facade::StepDrag drag;
+	facade::StepCopy copy;  // (28/12) Ctrl + drag; "Copy this step", then Ctrl + click (on another track too)
+	void onDragMove(const event::DragMove& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && drag.move(e.mouseDelta.y))
+			ask(m, drag.what == facade::StepDrag::VEL ? pushforet::PK_VEL : pushforet::PK_PROB, drag.track, drag.step, drag.now, drag.seq() == facade::StepDrag::DS_NEXT);
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && m)
+			copy.move(e.mouseDelta.div(getAbsoluteZoom()), [this](Vec p) { return stepAt(p) < 0 ? -1 : shownTrack(m) * 128 + gridBase + stepAt(p); });
+		Widget::onDragMove(e);
+	}
+	void onDragEnd(const event::DragEnd& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && drag.release())
+			ask(m, pushforet::PK_LAST, drag.track, drag.step);
+		int a, b;
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			if (const facade::StepCopy::End end = copy.release(a, b))
+				ask(m, end == facade::StepCopy::COPY ? pushforet::PK_COPY : (copy.mods & GLFW_MOD_SHIFT) ? pushforet::PK_SOFT : pushforet::PK_STEP, b / 128, b % 128,
+				    end == facade::StepCopy::COPY ? a : 0);
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && stepHeld.m == m && copy.held < 0)  // clicked again: let go
+			stepHeld = StepHeld();
+		Widget::onDragEnd(e);
+	}
 	/// The wheel over a hit: its velocity (Shift: one at a time).
 	void onHoverScroll(const event::HoverScroll& e) override {
 		int i = m ? stepAt(e.pos) : -1;
@@ -885,8 +1004,11 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 			Widget::onHoverScroll(e);
 			return;
 		}
+		const int notch = core::stepNotch(this, i, true, e.scrollDelta.y);
+		if (!notch)
+			return e.consume(this);
 		bool fine = (APP->window->getMods() & RACK_MOD_MASK) & GLFW_MOD_SHIFT;
-		int d = (fine ? 1 : pushforet::kWheelVelocity) * (e.scrollDelta.y > 0.f ? 1 : -1);
+		int d = (fine ? 1 : pushforet::kWheelVelocity) * notch;
 		ask(m, pushforet::PK_VEL_NUDGE, shownTrack(m), i, d);
 		e.consume(this);
 	}
@@ -944,8 +1066,7 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 				uint8_t cell = s ? s->cell[gridBase + play].load(r) : 0;
 				bool in = play < length, on = (cell & 3) != 0;
 				if (in && on && flash > 0.f && !silent) {
-					int level = cell & 3;
-					float vel = level == 3 ? 1.f : level == 2 ? 0.62f : 0.3f;
+					const float vel = s->cellVel[gridBase + play].load(r) / 127.f;
 					NVGcolor col = mix(rgbOf((cell & 4) ? pushforet::lockHue(hueC) : hueC), ink(), 0.55f);
 					stepDisc(vg, c.x, c.y, dr, 1, vel, col, play % 4 == 0, in);
 					if (cell & 8)  // conditional: its dark heart, over the disc again
@@ -970,7 +1091,7 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 			text(vg, nx, ty + 1.5f, buf, kFontScreen, dim(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.f, true);
 
 			// At the right of the grid: the step under the mouse, or the pattern, the mode, the length.
-			const float rx = G::kGridX + 16 * G::kCellW + 3 * G::kGroupGap;
+			const float rx = patternX() - 8.f;  // the button PATTERN at the right end
 			Peek p;
 			if (hover >= 0 && peek(m, t, gridBase + hover, p)) {
 				char cond[8];
@@ -983,7 +1104,8 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 				text(vg, rx, ty + 1.f, buf, kFontLabel + 1.f, resin(), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 			}
 			else {
-				std::snprintf(buf, sizeof(buf), "%s%s   %s   LEN %d", session::sceneTag(pattern), queued >= 0 ? string::f(" \xE2\x80\xBA %s", session::sceneTag(queued)).c_str() : "", pushforet::kModeNames[mode], length + gridBase);
+				std::snprintf(buf, sizeof(buf), "%s%s   %s   LEN %d = %s", session::sceneTag(pattern), queued >= 0 ? string::f(" \xE2\x80\xBA %s", session::sceneTag(queued)).c_str() : "", pushforet::kModeNames[mode], length + gridBase,
+				              trackBars(m, t, length + gridBase).t);
 				text(vg, rx, ty + 1.f, buf, kFontScreen, ink(), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 				float x = rx - width(vg, buf, kFontScreen) - 12.f;
 				bool fill = s && s->fill.load(r), rec = s && s->record.load(r);
@@ -1014,13 +1136,16 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 				uint8_t cell = s ? s->cell[gridBase + i].load(r) : (i % 4 == 0 ? 3 : (i == 6 || i == 14) ? 1 : 0);
 				bool in = i < length, on = (cell & 3) != 0;
 				int level = cell & 3;
-				float vel = level == 3 ? 1.f : level == 2 ? 0.62f : 0.3f;
+				float vel = s ? s->cellVel[gridBase + i].load(r) / 127.f : level == 3 ? 1.f : level == 2 ? 0.62f : 0.3f;
+				const int prob = s && on ? s->cellProb[gridBase + i].load(r) : 100;
 				NVGcolor col = rgbOf((cell & 4) ? pushforet::lockHue(hueC) : hueC);
 				if (in && on && i == play && flash > 0.f && !silent)
 					col = mix(col, ink(), 0.55f);
-				stepDisc(vg, c.x, c.y, dr, on ? 1 : 0, vel, silent ? alpha(col, 0.4f) : col, i % 4 == 0, in);
+				stepDisc(vg, c.x, c.y, dr, on ? 1 : 0, vel, alpha(col, silent ? 0.4f : facade::probFade(prob)), i % 4 == 0, in);
 				if (in && on && (cell & 8))  // conditional: a dark heart
 					disc(vg, c.x, c.y, 2.4f, rgb(kWell));
+				if (in)
+					facade::probMark(vg, c.x + G::kCellW / 2.f, c.y - G::cellH(rows) / 2.f + 5.f, prob);
 				if (i == hover && m)
 					ring(vg, c.x, c.y, dr + 2.f, resin(0.8f), 1.2f);
 				if (m && m->surface_.editor.lockStep.load(r) == pushforet::editLockKey(t, gridBase + i))
@@ -1028,6 +1153,14 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 				if (i == play || i == heldStep)
 					ring(vg, c.x, c.y, dr + 1.f, ink(i == play ? 0.95f : 0.6f), 1.5f);
 			}
+			if (const int i = drag.step - gridBase; drag.on(drag.step, t) && i >= 0 && i < 16 * rows)
+				facade::stepBubble(vg, drag, cellCenter(i), box.size.x, ink(), hueOf(t));
+			copy.draw(vg, hueOf(t), [this, t](int at, math::Rect& r) {
+				const int i = at % 128 - gridBase;
+				const Vec size(G::kCellW, G::cellH(rows));
+				r = math::Rect(cellCenter(i).minus(size.div(2.f)), size);
+				return at / 128 == t && i >= 0 && i < 16 * rows;
+			});
 		}
 
 		if (ocur) {  // (v10) the step each track plays and its light, over OVER
@@ -1050,7 +1183,18 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 		}
 		if (over) {
 			// --- the eight tracks at once.
-			section(vg, G::kTracksX, ty + 1.f, "TRACKS", G::kScreenW - 12.f);
+			// (28/12) A track whose length is not the others': said over the rows, and its number at the end of its row.
+			const int usual = s ? usualLength(*s) : 16;
+			std::string odd;
+			int odds = 0;
+			for (int k = 0; s && k < kTracks; k++)
+				if (const int len = s->lengths[k].load(r); len != usual) {
+					odd = ++odds == 1 ? string::f("TRACK %d: %d STEPS = %s", k + 1, len, trackBars(m, k, len).t) : string::f("%d TRACKS OF ANOTHER LENGTH", odds);
+				}
+			const float oddW = odds ? width(vg, odd.c_str(), kFontSection) + 10.f : 0.f;
+			section(vg, G::kTracksX, ty + 1.f, "TRACKS", G::kScreenW - 12.f - oddW);
+			if (odds)
+				text(vg, G::kScreenW - 12.f, ty + 1.f, odd.c_str(), kFontSection, rgb(kSolo), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 			for (int k = 0; k < kTracks; k++) {
 				float y = rowY(k), h = G::kRowH, mid = y + h / 2.f;
 				bool kOff = (muted >> k) & 1u;
@@ -1088,6 +1232,11 @@ struct PatternScreen : widget::Widget APP_SPOTS {
 					nvgRoundedRect(vg, miniX(i), y + 3.f, 2.6f, h - 6.f, 1.f);
 					nvgFillColor(vg, c);
 					nvgFill(vg);
+				}
+				if (len != usual && (len <= 56 || len > 64)) {  // over the end of the row: nothing of it is there, or more is past it
+					std::snprintf(buf, sizeof(buf), "%d", len);
+					rrect(vg, miniX(57) - 1.f, y + 1.5f, 25.f, h - 3.f, 2.f, rgb(kWell));
+					text(vg, miniX(57) + 11.5f, mid + 0.5f, buf, kFontSection, rgb(kSolo), NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 				}
 			}
 		}
@@ -1275,7 +1424,8 @@ const facade::Help kForetHelp = {
 		"Six more (lot 2612): DS (DISCO, the drum synthesizers of 1976: a sweep that a fast saw shakes, FM on the pressure; the filter that sings and falls; the siren), LS (LARSEN, every hit wakes a loop in tune: FEED from a dead drum to a howl, GRUNGE folds it, MODE and SWEEP choose the harmonic that wins), "
 		"PR (PREPARED, a piano with a bolt, a loose nut, an eraser, a coin, a sheet of paper in its strings: WEIGHT and PLACE move the harmonics, LOOSE = how the nut dances), SC (SCRAP: an oil barrel and its LIQUID, a dropped tube, a chain, a blade bent as it rings, a hub cap that spins down, a grinder, a spray can), "
 		"GT (GATED: ROOM, HOLD, SIZE = the great room of 1980 and the gate that shuts it, GRAIN its converter; a snare backwards, the orchestra on one beat with CHORD), SW (SWARM: seven tones; SPREAD how far apart, LOCK pulls them into one voice). "
-		"The sounds of a track by machine: Shift + rows 8 to 4 = the thirty-seven boxes, or encoder 1. A kit each: Browse > MACHINES, MACHINES 2, 3 and 4, MATTER and MATTER 2, after the sixteen pages of the scene buttons (encoder 2 = the next family; pages 17, 19, 23, 25, 27 and 29 with the pattern, 18, 20, 24, 26, 28 and 30 the sound alone). "
+		"Then the TR-707 (its converter, its memories that stop, the envelopes after them; the words made here, not one of Roland's samples): TUNE = its clock, DECAY longer than the machine past the middle, TONE; every control in the middle = the machine. "
+		"The sounds of a track by machine: Shift + rows 8 to 4 = the thirty-eight boxes, or encoder 1. A kit each: Browse > MACHINES, MACHINES 2, 3 and 4, MATTER and MATTER/707, after the sixteen pages of the scene buttons (encoder 2 = the next family; pages 17, 19, 23, 25, 27 and 29 with the pattern, 18, 20, 24, 26, 28 and 30 the sound alone). "
 		"The pressure reaches CTRL 1: WAVE, FM, RING, NOISE; on the PULSAR-23 it also holds the sound as long as the pad is down, and HOLD keeps it up to 8 s: a drum becomes a drone.",
 		"PERCUSSION OF THE WORLD (lot 2512), physical models at the end of each instrument's list, under ACOUSTIC by machine. HANDDRUM: TABLA (CTRL 2 = the bol: NA TIN TUN TE GE KE DHA DHIN; the pressure = MEEND, the palm that bends the bass drum; GLIDE, BAYAN, SYAHI, FINGER), GHATAM, TAMBORIM. "
 		"TOM: DUNUN (with its iron bell), SHIME (FLAM, TENSION), REPIQUE (STICK RIM HAND SLAP). WOOD: TEMPLE B (five blocks). SHAKER: GUIRO, GUIRA (LONG SHORT TWO WAY; the pressure keeps scraping), CAXIXI. COWBELL: CENCERRO (neck .. mouth). TAMB: GHUNGROO. "
@@ -1290,7 +1440,7 @@ const facade::Help kForetHelp = {
 		"GEN and MUTATE: New = MUTATE (a variation of the tracks not kept, as strong as MUTATE), Shift + New = GEN (a new pattern on the tracks not kept, a new seed, on the next bar when it plays; Undo = back). SEQ 2/5 GEN: STYLE (PSY, PSYCHILL, TECHNO, HOUSE, DnB, BREAK, DUB, ORIENT; eight more: Shift + New held + row 3; then Shift + New held + Right = page 3 TEKNO HARDTEK HARDTECH HARDCORE GOA FULLON DARKPSY HITECH, page 4 AMBIENT DOWNTMPO TRIBE FOREST INDUS), DENSITY, SWING, GHOSTS, FILLS, COMPLEX, TARGET, MUTATE; a turn re-shapes the pattern GEN wrote (the same dice); row 8 = KEEP (a pad a track). ORIENT: the kick's length 14 or 28 = 7/8, 18 or 36 = 9/8. Each track plays the role of its voice (the kick = SC Trk's track). The editor: SEQ > GEN, STYLE, KEEP, MUTATE.",
 		"Browse: the factory kits by family, a page each: scene 1-8 = FOREST PSY, PSY CHILL, ACOUSTIC, TECHNO, HOUSE, BREAKS/DNB, HIPHOP/LOFI, INIT with their pattern, Shift + scene = the same, the sound alone; encoder 1 = the kit, encoder 2 = the next family. User in Browse = your own, sorted by family (a kit takes the family of the kit it came from; encoder 3 = move the highlighted one to another family). A track set to the voice NONE plays nothing. User = save into your bank (Clip: kit + pattern, Note / Track: the kit, Device > SEQ: the pattern).",
 		"The voices by family: KICK, SNARE/CLAP, HATS/CYMB, TOMS/CONGA, PERC, HAND DRUM, TONAL, SYNTH, NONE. FAMILY (2026-11-03, page 1 encoder 8, next to VOICE; Shift + a VOICE of Device > KIT; the editor's Family cell) chooses the instrument: EMPTY, KICK, CLAP, SNARE, CH, OH, CYMBAL, TOM ... and the track takes the voice it had last there; VOICE then turns only inside it (KICK: the kicks, \"KICK 3/14 PSY KICK\"). LENGTH stays on SEQ 1/5 and Fixed Length + a step. On the panel: right click a track = its family first, then every family.",
-		"The panel with the mouse (what the Push does, each edit one entry of the same Undo): the pattern screen shows 64 steps of the selected track (of 128: the half where the Push's page is) as discs (the bigger, the louder); click = a hit (100) / erased, Shift + click = soft (40) / back to 100, Alt + click = the last step, the wheel = the velocity (Shift: by one), right click = the step's menu (velocity, accent, probability, condition, ratchet, micro-timing, its locks to see and take off, erase). The step under the mouse is written on the first line of the screen. The track's name on that line = its voices. A strip's name = select its track (the steps and the editor go to it), its voice line or a right click = the voices by family (the track is selected too); M / S = mute / solo.",
+		"The panel with the mouse (what the Push does, each edit one entry of the same Undo): the pattern screen shows 64 steps of the selected track (of 128: the half where the Push's page is) as discs (the bigger, the louder); click = a hit (100) / erased, Shift + click = soft (40) / back to 100, Alt + click = the last step, " RACK_MOD_CTRL_NAME " + drag = the step copied where it is let go, the wheel = the velocity (Shift: by one), right click = the step's menu (velocity, accent, probability, condition, ratchet, micro-timing, its locks to see and take off, copy, erase). The step under the mouse is written on the first line of the screen. The track's name on that line = its voices. A strip's name = select its track (the steps and the editor go to it), its voice line or a right click = the voices by family (the track is selected too); M / S = mute / solo.",
 		"The eight tracks at the right of the screen, a row each: click = select (the editor too), right click = the voices, M / S; the step that plays white, bright on a hit, the light of the track that strikes. Under the screen: the 32 scenes (A1-D8: the buttons = the rack's page shown), then the row of Clip as keys (PAGE < >, LENGTH - +, EUCLID with its pulses, ROTATE, DOUBLE = LEN x2, FILL held; Shift + click = with the Push's Shift), then the ENERGY gauge (the touch strip: the middle = as written, the red mark = FILL). UNDO / REDO are on the editor's bar.",
 		facade::kEditorHelp,
 		"FORET's editor (bottom left): the tracks 1-8 on the left (what is edited; they move neither the steps nor the Push's track; a click on a strip, on a row of the tracks or in the menu of a sound brings the steps and the editor to that track), the eight tabs; SOURCE names the voice's own controls, KIT the tracks. The bar = UNDO, REDO, x2 (Double), QUANT (Quantize the track shown), KIT (the 32 factory kits by family, with their pattern or the sound only), USER (save, load by family, move a kit to another family); SEQ adds CLEAR (Delete + track pad) and COPY TO (Duplicate + track pad). "
@@ -1391,9 +1541,14 @@ const facade::EditorButton kForetButtons[] = {
 
 facade::EditorConfig foretEditor(M* module) {
 	facade::EditorConfig c;
+	c.elementWord = "Track";
 	pushforet::Surface* s = module ? &module->surface_ : nullptr;
 	core::EditorLink* link = s ? &s->editor : nullptr;
 	c.link = link;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushforet::modTable();
 	c.withLive(s ? &s->liveSet : nullptr, module);
@@ -1402,6 +1557,9 @@ facade::EditorConfig foretEditor(M* module) {
 	for (int t = 0; t < kTracks; t++)
 		c.insOf[t] = s ? &s->engine.trackIns[t] : nullptr;
 	c.insOfPages = (1ull << pushforet::DP_TINSERT) | (1ull << pushforet::DP_TINSERT2);
+	c.insLocks = [](int page, int key) {  // (28/12) a step of a track: both slots of its insert; not the master's, not its ALT sound
+		return (page == pushforet::DP_TINSERT || page == pushforet::DP_TINSERT2) && key % 256 != pushforet::kAltLock ? 1 | 2 : 0;
+	};
 	for (int t = 0; t < kTracks; t++)
 		c.element[t] = hueOf(t);
 	// (2026-11-19, CERNES) the editor in the wood and the cream of the panel,
@@ -1437,6 +1595,13 @@ facade::EditorConfig foretEditor(M* module) {
 			module->surface_.shown.names(k, names[k]);
 		}
 		pushforet::editorBuild(t, voices, names, module ? module->surface_.shown.dynSection.load(std::memory_order_relaxed) : 0);
+#ifdef PUSHRACK_APP  // the sections FX:DYN shows one at a time, all of them for the page of the window
+		auto o = std::make_unique<core::EditorTable>();
+		for (int k = 0; k < foret::kDynSections; k++) {
+			pushforet::editorBuild(*o, voices, names, k);
+			t.also(*o);
+		}
+#endif
 	};
 	// The words of the Push.
 	// TUNE of a track in Core's key (MACHINE:SCALE ON, 27/10/2026): the note it plays ("A1").
@@ -1446,6 +1611,30 @@ facade::EditorConfig foretEditor(M* module) {
 		    && pushforet::scaleCellText(module->surface_.shown, voiceOf(module, t), module->params[foret::trackParam(t, foret::TP_C2)].getValue(), cell.t.ref, v, out, size))
 			return;
 		pushforet::editorValueText(cell, v, out, size);
+	};
+	// (lot 25) A setting of a voice that nobody hears while its neighbour is at 0 (the time of a
+	// stutter whose depth is 0): dim, and its tooltip says which one to turn first.
+	c.idle = [module](const core::EditCell& cell, char* why, size_t size) {
+		const int t = foret::soundTrack(cell.t.ref);
+		if (!module || t < 0)
+			return false;
+		const foret::lib::InstrumentInfo& in = foret::infoOf(foret::voiceInstrument(voiceOf(module, t)));
+		const int k = foret::soundIndex(cell.t.ref);
+		for (int i = 2; i < 10; i++) {
+			if (foret::controlParam(i) != k)
+				continue;
+			const int by = foret::silentBy(in, i, [&](int n) {
+				const int ref = foret::trackParam(t, foret::controlParam(n));
+				float v = module->surface_.editor.shown(ref);
+				module->surface_.editor.lockOf(ref, v);  // the lock of the step edited, when it has one
+				return v;
+			});
+			if (by < 0)
+				return false;
+			std::snprintf(why, size, "Nothing to hear while %s is at 0: turn it up first", in.label[by]);
+			return true;
+		}
+		return false;
 	};
 	c.lockName = [](int key, char* out, size_t size) {
 		if (key % 256 == pushforet::kAltLock)
@@ -1562,7 +1751,18 @@ facade::EditorConfig foretEditor(M* module) {
 }
 
 #ifdef PUSHRACK_APP
-struct ForetWidget : ModuleWidget, appcore::Drums {
+struct ForetWidget : ModuleWidget, appcore::Drums, appcore::Does {
+	/// "voices": the voices of the family at place `n` of FAMILY, [voice, name] each, in the order the Push walks them.
+	bool appDo(const char* verb, const char*, int n, std::string& said) override {
+		if (std::strcmp(verb, "voices") || n < 0 || n >= foret::kFamilyPlaces)
+			return false;
+		int vs[foret::kOrderCount];
+		const int count = foret::voicesOfSound(foret::familyAt(n), vs);
+		said = "[";
+		for (int i = 0; i < count; i++)
+			said += string::f("%s[%d,\"%s\"]", i ? "," : "", vs[i], foret::voiceShort(vs[i]));
+		return said += "]", true;
+	}
 	// (souris) The eight tracks for the page NOTES of the window.
 	mutable int soundAt[kTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
 	double soundAsked[kTracks] = {};  // when it was chosen (the machine takes it a moment after)
@@ -1580,6 +1780,8 @@ struct ForetWidget : ModuleWidget, appcore::Drums {
 		out.muted = (s.muted.load(r) >> t) & 1, out.soloed = (s.soloed.load(r) >> t) & 1;
 		out.meter = s.meter[t].load(r), out.flash = s.flash[t].load(r);
 		out.color = hueOf(t);
+		const int sp = clamp(static_cast<int>(std::lround(m->surface_.editor.shown(pushforet::kEditSpeed + t))), 0, foret::kTrackSpeeds - 1);
+		out.num = foret::kSpeedNum[sp], out.den = foret::kSpeedDen[sp];
 	}
 	uint8_t drumCell(int t, int i) const override { return m ? m->surface_.shown.all[t][i].load(std::memory_order_relaxed) : 0; }
 	void drumAsk(int op, int t, int i, int a, bool kept) override {
@@ -1654,7 +1856,8 @@ struct ForetWidget : ModuleWidget, appcore::Drums {
 		return text;
 	}
 	void drumSoundMenu(int t) override { voiceMenu(m, t); }
-	void drumStepMenu(int t, int i) override { stepMenu(m, t, i); }
+	facade::StepCardHolder drumCard;
+	void drumStepMenu(int t, int i) override { if (m) foretCard(drumCard, this, m, t * 256 + i, true); }
 #else
 struct ForetWidget : ModuleWidget {
 #endif
@@ -1699,13 +1902,14 @@ struct ForetWidget : ModuleWidget {
 		screen->box.pos = Vec(G::kScreenX, G::kScreenY);
 		screen->box.size = Vec(G::kScreenW, G::kScreenH);
 		addChild(screen);
+		facade::addPatternButton(this, Vec(G::kScreenX + PatternScreen::patternX(), G::kScreenY + 9.f), cernes::ink(), resin());
 		ClipKeys* keys = new ClipKeys;
 		keys->m = module;
 		keys->box.pos = Vec(G::kScreenX, G::kKeysY);
 		keys->box.size = Vec(G::kScreenW, G::kKeyH + 2.f);
 		addChild(keys);
 		// The scenes' clicks (facades/Editor.hpp), over their keys.
-		facade::addEditorScenes(this, module ? &module->surface_.editor : nullptr, Vec(G::kSceneX, G::kKeysY), Vec(8 * G::kScenePitch, G::kKeyH), 0.f, G::kScenePitch);
+		facade::addPatternScenes(this, module ? &module->surface_.editor : nullptr, Vec(G::kSceneX, G::kKeysY), Vec(8 * G::kScenePitch, G::kKeyH), 0.f, G::kScenePitch);
 
 		// The editor, magnified (its words at 10.4 px).
 		look::addEditor(this, foretEditor(module), Vec(G::kEditorX + 5.f, G::kRowY + 4.f), Vec(G::kEditorW - 10.f, G::kRowH3 - 8.f), G::kEditorZoom);
@@ -1814,6 +2018,8 @@ struct ForetWidget : ModuleWidget {
 				"Strip: takes ENERGY when it passes its value",
 				"Note: VOICE / FAMILY when the encoder is let go",
 				"Mute: lets the tail ring (no new hits)",
+				"Voices: each at the level of its family",
+				"Vel>Tone: 30% where it was never set",
 			};
 			pushforet::Surface* s = &mod->surface_;
 			for (int i = 0; i < pushforet::kFinalOpts; i++)

@@ -212,7 +212,7 @@ inline int genRole(int instrument) {
 /// The settings of the page GEN (PAS 3/3), the machine's: not in the scenes
 /// nor the bank (tools, as the jacks), in the patch and the Undo.
 /// (lot 2512) The widest choice of sounds (GenSettings::pool): what a new seed draws from.
-constexpr int kGenPool = 5;
+constexpr int kGenPool = 7;  // (28/12) 7: the TR-707; (lot 25) 6: a kick has its low end (genKickHollow), an empty pattern takes several bars
 struct GenSettings {
 	uint8_t style = GS_PSY;
 	float density = 0.5f, swing = 0.f, ghosts = 0.3f, fills = 0.3f, complex = 0.3f;
@@ -226,7 +226,7 @@ struct GenSettings {
 	/// is still its own, GEN SOUND draws in that kit's family (genSoundPick).
 	int8_t kit = -1;
 	/// (lot 2512) The sounds GEN SOUND draws from: 0 those a seed of before chose among (a patch with no
-	/// "pool"), 1 with the percussion of the world, 2 with the five late drum boxes too, 3 with the six of lot 2512c, 4 with the eight of lot 2512d, 5 with the six of lot 2612. A new seed takes
+	/// "pool"), 1 with the percussion of the world, 2 with the five late drum boxes too, 3 with the six of lot 2512c, 4 with the eight of lot 2512d, 5 with the six of lot 2612, 6 the same and no kick without a low end, 7 with the TR-707. A new seed takes
 	/// them all (GEN pressed).
 	uint8_t pool = 0;
 	/// (lot 2012 sforet) Never saved: GEN draws one of the style's grids

@@ -143,6 +143,53 @@ inline float fastTanh(float x) {
 	float x2 = x * x;
 	return clampf(x * (27.f + x2) / (27.f + 9.f * x2), -1.f, 1.f);
 }
+/// (1.6) The soft drive, fastTanh, with nothing folded back: at twice the rate, each sample the mean of the
+/// curve since the one before (its antiderivative, ADAA). One sample at a time, a saw at C4 under Drive 100 %
+/// held sounds that are none of its harmonics at -38 dB, -18 dB at C8.
+struct SoftDrive {
+	halfband::Up2<> up;
+	halfband::Down2<> down;
+	float x1 = 0.f, f1 = 0.f;
+	bool idle = true;
+	/// ln x, 1 <= x <= 4, within 1e-7: four times as fast as the library's.
+	static float ln(float x) {
+		const float add = x > 2.8284271f ? 1.3862944f : x > 1.4142136f ? 0.69314718f : 0.f;
+		x *= x > 2.8284271f ? 0.25f : x > 1.4142136f ? 0.5f : 1.f;
+		const float t = (x - 1.f) / (x + 1.f), t2 = t * t;
+		return add + 2.f * t * (1.f + t2 * (1.f / 3.f + t2 * (1.f / 5.f + t2 * (1.f / 7.f))));
+	}
+	static float area(float x) {
+		const float a = std::fabs(x), b = a < 3.f ? a : 3.f, q = b * b * (1.f / 3.f);
+		return q * (1.f / 6.f) + (4.f / 3.f) * ln(1.f + q) + (a - b);  // flat from 3 on
+	}
+	float curve(float x) {
+		const float d = x - x1, fx = area(x);
+		const float y = std::fabs(d) < 0.02f ? fastTanh(0.5f * (x + x1)) : (fx - f1) / d;
+		x1 = x;
+		f1 = fx;
+		return y;
+	}
+	void reset() {
+		up.reset();
+		down.reset();
+		x1 = f1 = 0.f;
+	}
+	float run(float x, float g) {
+		if (idle) {
+			reset();
+			idle = false;
+		}
+		float a, b;
+		up.process(x, a, b);
+		const float ya = curve(g * a), yb = curve(g * b);
+		const float y = down.process(ya, yb) * 0.5f / fastTanh(0.5f * g);
+		if (!std::isfinite(y)) {
+			reset();
+			return 0.f;
+		}
+		return y;
+	}
+};
 /// sin(2 pi ph), ph any, within 0.1 %.
 inline float sin01(float ph) {
 	ph -= ffloor(ph);
@@ -184,24 +231,55 @@ struct Rng {
 /// the spread the fold makes (Engine::block reads a darker octave of the table:
 /// foldSpread). Amount 0: the signal as it is (the fold blended in over the
 /// first quarter). Bounded: |y| <= 1 + |x| at any setting.
+// (29/12) The TYPE of a fold (P_FTYPE): SINE, the one above, then the other curves of core/Drive.hpp
+// (core::drive::FoldType), each through its antiderivative.
+enum FoldKind : int { FK_SINE, FK_TRIANGLE, FK_HALF, FK_WRAP, FK_STAGES, FK_COUNT };
+static_assert(FK_COUNT == core::drive::FO_COUNT, "a fold of ONDE for each of core/Drive.hpp");
+constexpr const char* kFoldSteps = "SINE|TRIANGLE|HALF|WRAP|STAGES";
 struct Fold {
 	float x1[2] = {}, f1[2] = {};
+	float gWas[2] = {}, bWas[2] = {};
 	bool primed = false;
-	void reset() {
+	// (29/12) What plays: its type, + kAfter when the fold of the mix stands after the filters (-1: what is
+	// asked, at once). A change of either fades the fold out, then in (3 ms each way).
+	static constexpr int kAfter = 8;
+	int plays = -1;
+	float fade = 1.f;
+	core::drive::Adaa ad[2];
+	float dcX[2] = {}, dcY[2] = {};  // the DC of the four other curves (HALF's) out
+	void rest() {
 		x1[0] = x1[1] = f1[0] = f1[1] = 0.f;
 		primed = false;
+		ad[0].reset();
+		ad[1].reset();
+		dcX[0] = dcX[1] = dcY[0] = dcY[1] = 0.f;
+	}
+	void reset() {
+		rest();
+		plays = -1;
+		fade = 1.f;
+	}
+	/// How far the harmonics of a type go, beside SINE's (spread()).
+	static float reach(int type) {
+		static constexpr float k[FK_COUNT] = {1.f, 1.5f, 1.5f, 2.f, 1.5f};
+		return k[type % kAfter % FK_COUNT];
 	}
 	/// Its gain for `amount` and the blend (1 from a quarter on).
 	static float gainOf(float amount) { return 1.f + 7.f * amount; }
 	static float blendOf(float amount) { return amount >= 0.25f ? 1.f : 4.f * amount; }
 	/// How much higher the spectrum reaches after the fold (the octave read is
 	/// darker by as much): a sine of level 1 folded g times reaches harmonic ~pi/2 g + 1.
-	static float spread(float g, float w) { return 1.f + w * 2.f * g; }
+	static float spread(float g, float w, float wide = 1.f) { return 1.f + w * 2.f * g * wide; }
 	static float curve(float x, float g, float b, float sb) { return sin01(0.25f * (g * x + b)) - sb; }
 	static float anti(float x, float g, float b, float sb) { return -sin01(0.25f * (g * x + b) + 0.25f) * (0.636619772f / g) - sb * x; }
 	/// One channel `c`: `g` and `w` from gainOf / blendOf, `b` the symmetry (-1..1, in half folds).
 	float run(int c, float x, float g, float w, float b) {
 		const float sb = sin01(0.25f * b);
+		if (g != gWas[c] || b != bWas[c]) {  // (29/12) its gain moved (a link, ENV): the last sample through the curve of now, or each block clicks
+			gWas[c] = g;
+			bWas[c] = b;
+			f1[c] = anti(x1[c], g, b, sb);
+		}
 		const float fx = anti(x, g, b, sb);
 		float y;
 		const float d = x - x1[c];
@@ -216,6 +294,57 @@ struct Fold {
 	void stereo(float& l, float& r, float g, float w, float b) {
 		l = run(0, l, g, w, b);
 		r = run(1, r, g, w, b);
+		primed = true;
+	}
+	/// (29/12) The same with the curve `f` and its antiderivative `F` (in the curve's own units: 1 = its first top).
+	template <class A, class C>
+	float bent(int c, float x, float g, float w, float b, A F, C f) {
+		const double u = static_cast<double>(g) * x + b;
+		if (!primed)
+			ad[c].x1 = u;
+		const float y = ad[c].run(u, F, f, primed) - static_cast<float>(f(b));
+		const float o = y - dcX[c] + 0.9993f * dcY[c];  // 5 Hz
+		dcX[c] = y;
+		dcY[c] = o;
+		return x + w * (o - x);
+	}
+	/// The fold `want` (its type, + kAfter), at the place `here` (0 before the filters, kAfter after them;
+	/// 0 is called first, once a sample).
+	void at(int here, float& l, float& r, float g, float w, float b, int want) {
+		namespace cd = core::drive;
+		if (here == 0 && (plays != want || fade < 1.f)) {
+			constexpr float kStep = 1.f / 144.f;
+			if (plays < 0)
+				plays = want;
+			else if (plays != want) {
+				fade -= kStep;
+				if (fade <= 0.f) {
+					rest();
+					fade = 0.f;
+					plays = want;
+				}
+			}
+			else
+				fade = fade + kStep < 1.f ? fade + kStep : 1.f;
+		}
+		if ((plays >= kAfter) != (here != 0))
+			return;
+		const float wf = w * fade;
+		const int type = plays % kAfter;
+		if (type == FK_SINE) {
+			stereo(l, r, g, wf, b);
+			return;
+		}
+		float* side[2] = {&l, &r};
+		for (int c = 0; c < 2; c++) {
+			float& x = *side[c];
+			switch (type) {
+				case FK_HALF: x = bent(c, x, g, wf, b, cd::foldHalfF, cd::foldHalfC); break;
+				case FK_WRAP: x = bent(c, x, g, wf, b, cd::foldWrapF, cd::foldWrapC); break;
+				case FK_STAGES: x = bent(c, x, g, wf, b, cd::foldStageF, cd::foldStageC); break;
+				default: x = bent(c, x, g, wf, b, cd::foldF, cd::foldC); break;
+			}
+		}
 		primed = true;
 	}
 };
@@ -283,7 +412,11 @@ enum Param : int {
 	// type x 2 + 1 after the filter): 0 SOFT>F, ONDE's curve before the filter (the
 	// drive of before, to the bit); encoders 1, 2 of the FILT DRIVE page (lot2012 drive)
 	P_DRIVEX,
-	P_COUNT = P_DRIVEX + 2
+	// (29/12) the folds: 4 types (FoldKind: each oscillator's, the mix's), the place of the mix's (before,
+	// after the filters), what ENV 1 and the velocity add to it
+	P_FTYPE = P_DRIVEX + 2,
+	P_FPLACE = P_FTYPE + 4, P_FENV, P_FVEL,
+	P_COUNT = P_FVEL + 1
 };
 constexpr int P_GENT_END = P_VELCURVE;  // the end of GEN 1-2's eight
 /// (lot1512 atelier) The params of before: 0..P_LAW (a sound of 14/12 and 15/12 has no other).
@@ -972,6 +1105,15 @@ inline const ParamDef* params() {
 	t[P_SHAPES] = {"Shapes", 0.f, 1.f, 1.f, true, DEV_NUMBER, nullptr};  // (lot2012 onde) on no page
 	t[P_DRIVEX] = {"DrvTyp1", 0.f, static_cast<float>(kDrivePlaces - 1), 0.f, true, DEV_SWITCH, driveSteps()};  // (lot2012 onde)
 	t[P_DRIVEX + 1] = {"DrvTyp2", 0.f, static_cast<float>(kDrivePlaces - 1), 0.f, true, DEV_SWITCH, driveSteps()};
+	// (29/12) the folds: what they were at 0
+	t[P_FTYPE] = {"FldTyp1", 0.f, 4.f, 0.f, true, DEV_SWITCH, kFoldSteps};
+	t[P_FTYPE + 1] = {"FldTyp2", 0.f, 4.f, 0.f, true, DEV_SWITCH, kFoldSteps};
+	t[P_FTYPE + 2] = {"FldTyp3", 0.f, 4.f, 0.f, true, DEV_SWITCH, kFoldSteps};
+	t[P_FTYPE + 3] = {"MixType", 0.f, 4.f, 0.f, true, DEV_SWITCH, kFoldSteps};
+	static_assert(FK_COUNT == 5, "0..4");
+	t[P_FPLACE] = {"FoldPos", 0.f, 1.f, 0.f, true, DEV_SWITCH, "PRE|POST"};
+	t[P_FENV] = {"FoldEnv", -1.f, 1.f, 0.f, false, DEV_BIPOLAR, nullptr};
+	t[P_FVEL] = {"FoldVel", 0.f, 1.f, 0.f, false, DEV_PERCENT, nullptr};
 	built = true;
 	return t;
 }
@@ -1071,6 +1213,19 @@ inline float shapesTurn(float* v, int p, float from, float to) {
 	return k == OP_POS ? shapeDetent(from, to) : to;
 }
 
+/// (29/12) A hand on `p`, a type, a place or a symmetry of a fold that is at 0: the fold to raise so that
+/// the gesture is heard (kFoldWoken), or -1.
+constexpr float kFoldWoken = 0.35f;
+inline int foldToWake(const float* v, int p) {
+	int at = -1;
+	if (p >= P_FTYPE && p < P_FTYPE + 3)
+		at = foldP(p - P_FTYPE, 0);
+	else if (p >= P_OFOLD && p < P_FOLD && (p - P_OFOLD) % 2 == 1)
+		at = p - 1;
+	else if ((p == P_FTYPE + 3 || p == P_FPLACE || p == P_FOLDSYM) && v[P_FENV] == 0.f && v[P_FVEL] == 0.f)
+		at = P_FOLD;
+	return at >= 0 && v[at] < 0.001f ? at : -1;
+}
 /// The filter whose drive `p` is (0, 1), -1 when `p` is no Drive (ATELIER's panel:
 /// the drive type at a right click on Drive).
 inline int driveFilterOf(int p) { return p == filtP(0, FP_DRIVE) ? 0 : (p == filtP(1, FP_DRIVE) ? 1 : -1); }
@@ -1120,7 +1275,7 @@ constexpr int kPageParams[kPagesAll][8] = {
 	{P_CURVEB, P_CURVEB + 1, P_CURVEB + 2, P_CURVEB + 3, P_CURVEB + 4, P_CURVEB + 5, P_CURVEB + 6, P_CURVEB + 7},
 	{P_CURVEB + 8, P_CURVEB + 9, P_CURVEB + 10, P_CURVEB + 11, P_CURVEB + 12, P_CURVEB + 13, P_CURVEB + 14, P_CURVEB + 15},
 	{P_GENT, P_GENT + 1, P_GENT + 2, P_GENT + 3, P_GENT + 4, P_GENT + 5, P_GENT + 6, P_GENT + 7},
-	{P_DRIVEX, P_DRIVEX + 1, -1, -1, -1, -1, -1, -1},  // (lot2012 drive) FILT DRIVE
+	{P_DRIVEX, P_DRIVEX + 1, P_FTYPE, P_FTYPE + 1, P_FTYPE + 2, P_FTYPE + 3, P_FPLACE, P_FENV},  // (lot2012 drive) FILT DRIVE; (29/12) the types of the folds
 };
 #undef ONDE_OSC_PAGES
 /// (lot 7) The four envelopes, a page each, for the machines that are ONDE alone (ATELIER, LISIERE): AMP opens on
@@ -1285,6 +1440,7 @@ struct Engine {
 		float warpAmt = 0.f, spectAmt = 0.f, k = 1.f, inc2 = 1.f, qs = 1.f, depth = 0.f, gainB = 1.f, syncR = 1.f;
 		Fold fold;
 		float fg = 1.f, fw = 0.f, fb = 0.f;  // its fold this block: gain, blend, symmetry
+		int ft = 0;                          // (29/12) and its type
 		int warp = 0, spect = 0;
 		bool on = false;
 		// (lot1512 atelier) the second table (Morph), PWM's distance, RANDOM's offsets
@@ -1326,12 +1482,41 @@ struct Engine {
 		bool dIdle[2] = {true, true};
 		core::drive::Set dset[2];
 		core::drive::Stage dst[2][2];
+		SoftDrive soft[2][2];  // (1.6) SOFT, each filter's, each channel's
 		float fg = 1.f, fw = 0.f, fb = 0.f;
+		int ft = 0;  // (29/12) the type of the mix's fold, its place (Fold::plays)
 		float subLvl = 0.f, noiseLvl = 0.f, noiseCol = 0.5f, res[2] = {}, drv[2] = {}, vow[2] = {}, fmix = 0.5f, level = 0.7f;
 		int txPos = 0;                    // (lot1512 atelier) the texture's place
 		float dgPh = 0.f, dgHold = 0.f;   // DIGI: its sample and hold
+		// (1.6) What it said last, and the step a note that takes it while it sounds would make: the new
+		// note starts from there and joins its own wave in a few ms (joinIn()).
+		float lastL = 0.f, lastR = 0.f, wasL = 0.f, wasR = 0.f, joinL = 0.f, joinR = 0.f, joinVL = 0.f, joinVR = 0.f;
+		int joinLeft = 0;  // samples; -1: the next one begins it
 		bool active() const { return env[0].stage != 0; }
 	} voice[kVoices];
+	/// (1.6) A voice taken by a note while it sounds (MONO, the same key again, a ninth note, a force on a
+	/// tied note) jumped to the start of its new wave: a step of up to 3 V, a click at each one. What is
+	/// between the two (from where the old wave was going) goes to nothing over some 6 ms, without a
+	/// corner: (1 + t / T) e^(-t / T), T 1.5 ms.
+	void joinIn(Voice& vo, float& l, float& r) const {
+		const float k = 1.f / (0.0015f * sr), e = 1.f - k + 0.5f * k * k;  // e^-k
+		if (vo.joinLeft < 0) {
+			vo.joinLeft = static_cast<int>(0.015f * sr);
+			vo.joinL = vo.lastL + clampf(vo.lastL - vo.wasL, -0.25f, 0.25f) - l;
+			vo.joinR = vo.lastR + clampf(vo.lastR - vo.wasR, -0.25f, 0.25f) - r;
+			vo.joinVL = vo.joinVR = 0.f;
+		}
+		else {
+			vo.joinLeft--;
+			const float ql = vo.joinVL + k * vo.joinL, qr = vo.joinVR + k * vo.joinR;
+			vo.joinL = (vo.joinL + ql) * e;
+			vo.joinR = (vo.joinR + qr) * e;
+			vo.joinVL = (vo.joinVL - k * ql) * e;
+			vo.joinVR = (vo.joinVR - k * qr) * e;
+		}
+		l += vo.joinL;
+		r += vo.joinR;
+	}
 	/// (corrlis, CPU) Bit i: voice i may sound (set where a note starts, taken off at
 	/// the sample that finds it silent): the sample loop no longer looks into every
 	/// voice, a big structure each, to find those at rest.
@@ -1426,6 +1611,7 @@ struct Engine {
 			vo.hzNow = hz;
 		vo.hz = hz;
 		vo.sliding = false;  // (lot2012 atelier4)
+		vo.joinLeft = was ? -1 : 0;  // (1.6)
 		if (!retrigger && was)
 			return;
 		vo.rndNote = rng.bi();
@@ -1462,7 +1648,7 @@ struct Engine {
 				for (int u = 0; u < kUni; u++)
 					o.rr[u] = rng2.bi();
 			if (!was) {
-				o.last = 0.f;
+				o.last = !o.on && iv(oscP((k + 1) % kOsc, OP_WARP)) == W_RM ? 1.f : 0.f;
 				o.fold.reset();
 				std::memset(o.ap, 0, sizeof(o.ap));
 				o.lvl = 0.f;
@@ -2116,6 +2302,12 @@ struct Engine {
 		// no more folds than the highest oscillator's last octave leaves room for.
 		{
 			float a = clamp01(eff(vo, P_FOLD));
+			vo.ft = 0;
+			if (X) {  // (29/12) its type, its place, what ENV 1 and the velocity add
+				vo.ft = iv(P_FTYPE + 3) + (iv(P_FPLACE) ? Fold::kAfter : 0);
+				a = clamp01(a + eff(vo, P_FENV) * vo.env[0].out + eff(vo, P_FVEL) * vo.vel);
+			}
+			const float wide = Fold::reach(vo.ft);
 			vo.fw = Fold::blendOf(a);
 			vo.fg = Fold::gainOf(a);
 			vo.fb = clampf(eff(vo, P_FOLDSYM), -1.f, 1.f);
@@ -2125,18 +2317,18 @@ struct Engine {
 				for (int k = 0; k < kOsc; k++)
 					if (oscLvl[k] > 0.f) {
 						float fa = clamp01(eff(vo, foldP(k, 0)));
-						float own = Fold::blendOf(fa) > 0.f ? Fold::spread(Fold::gainOf(fa), Fold::blendOf(fa)) : 1.f;
+						float own = Fold::blendOf(fa) > 0.f ? Fold::spread(Fold::gainOf(fa), Fold::blendOf(fa), Fold::reach(X ? iv(P_FTYPE + k) : 0)) : 1.f;
 						float rk = 0.45f * sr / (oscHz[k] * static_cast<float>(harm0Of(iv(oscP(k, OP_TABLE))) >> (kLevels - 1)));
 						room = std::min(room, std::max(std::sqrt(rk), rk / own));  // half of it (in octaves) at least for the mix
 					}
 				room = std::max(1.f, room);
-				if (Fold::spread(vo.fg, vo.fw) > room)
-					vo.fg = std::max(1.f, (room - 1.f) / (2.f * vo.fw));
-				if (Fold::spread(vo.fg, vo.fw) > room)
-					vo.fw = std::max(0.f, (room - 1.f) / 2.f);
+				if (Fold::spread(vo.fg, vo.fw, wide) > room)
+					vo.fg = std::max(1.f, (room - 1.f) / (2.f * vo.fw * wide));
+				if (Fold::spread(vo.fg, vo.fw, wide) > room)
+					vo.fw = std::max(0.f, (room - 1.f) / (2.f * wide));
 			}
 		}
-		const float postSpread = vo.fw > 0.f ? Fold::spread(vo.fg, vo.fw) : 1.f;
+		const float postSpread = vo.fw > 0.f ? Fold::spread(vo.fg, vo.fw, Fold::reach(vo.ft)) : 1.f;
 		for (int k = 0; k < kOsc; k++) {
 			Osc& o = vo.osc[k];
 			if (!o.on)
@@ -2221,17 +2413,19 @@ struct Engine {
 			// mix's), the folds no more than the note leaves room for.
 			{
 				float fa = clamp01(eff(vo, foldP(k, 0)));
+				o.ft = X ? iv(P_FTYPE + k) : 0;  // (29/12)
+				const float wide = Fold::reach(o.ft);
 				o.fw = Fold::blendOf(fa);
 				o.fg = Fold::gainOf(fa);
 				o.fb = clampf(eff(vo, foldP(k, 1)), -1.f, 1.f);
 				if (o.fw > 0.f) {
 					const float room = 0.45f * sr / (hz * static_cast<float>(harm0Of(iv(oscP(k, OP_TABLE))) >> (kLevels - 1))) / (speed * postSpread);
-					if (Fold::spread(o.fg, o.fw) > room)
-						o.fg = std::max(1.f, (room - 1.f) / (2.f * o.fw));
-					if (Fold::spread(o.fg, o.fw) > room)
-						o.fw = std::max(0.f, (room - 1.f) / 2.f);
+					if (Fold::spread(o.fg, o.fw, wide) > room)
+						o.fg = std::max(1.f, (room - 1.f) / (2.f * o.fw * wide));
+					if (Fold::spread(o.fg, o.fw, wide) > room)
+						o.fw = std::max(0.f, (room - 1.f) / (2.f * wide));
 				}
-				speed *= (o.fw > 0.f ? Fold::spread(o.fg, o.fw) : 1.f) * postSpread;
+				speed *= (o.fw > 0.f ? Fold::spread(o.fg, o.fw, wide) : 1.f) * postSpread;
 			}
 			const float a = o.spectAmt;
 			if (o.spect == S_STRETCH)
@@ -2440,19 +2634,34 @@ struct Engine {
 		float g = 1.f + 9.f * d;
 		return fastTanh(x * g) * 0.5f / fastTanh(0.5f * g);
 	}
+	/// (1.6) driveIt's curve on channel `ch` of filter `f`, nothing folded back; it comes in over the first
+	/// percents of Drive (a drive an LFO opens does not jump by the two samples it takes).
+	static float soften(Voice& vo, int f, int ch, float x) {
+		const float d = vo.drv[f];
+		SoftDrive& sd = vo.soft[f][ch];
+		if (d < 0.01f) {
+			sd.idle = true;
+			return x;
+		}
+		const float y = sd.run(x, 1.f + 9.f * d);
+		if (d >= 0.06f)
+			return y;
+		const float dry = driveIt(x, d);
+		return dry + (y - dry) * (d - 0.01f) * 20.f;
+	}
 	/// (lot2012 onde) Filter `f`'s drive before its filter, channel `ch` (the X code):
-	/// SOFT>F is the drive of before (driveIt), the same samples.
+	/// SOFT>F is the drive of before, its curve.
 	static float drvIn(Voice& vo, int f, int ch, float x) {
 		const int dx = vo.dx[f];
 		if (dx == 0)
-			return driveIt(x, vo.drv[f]);
+			return soften(vo, f, ch, x);
 		return dx & 1 ? x : drvType(vo, f, ch, x);
 	}
 	/// ... and after it (F>...).
 	static float drvOut(Voice& vo, int f, int ch, float y) { return vo.dx[f] & 1 ? drvType(vo, f, ch, y) : y; }
 	static float drvType(Voice& vo, int f, int ch, float x) {
 		if (vo.dx[f] < 2)
-			return driveIt(x, vo.drv[f]);  // F>SOFT: ONDE's curve after the filter
+			return soften(vo, f, ch, x);  // F>SOFT: ONDE's curve after the filter
 		if (vo.drv[f] < 0.01f) {
 			vo.dIdle[f] = true;
 			return x;
@@ -2684,12 +2893,14 @@ struct Engine {
 				yr = drvOut(vo, f, 1, filter<X>(b, type, drvIn(vo, f, 1, xr), vo.gR[f], vo.res[f], vo.vow[f]));
 		}
 		else {
-			yl = filter<X>(a, type, driveIt(xl, vo.drv[f]), vo.g[f], vo.res[f], vo.vow[f]);
+			yl = filter<X>(a, type, soften(vo, f, 0, xl), vo.g[f], vo.res[f], vo.vow[f]);
 			if (!twin)
-				yr = filter<X>(b, type, driveIt(xr, vo.drv[f]), vo.gR[f], vo.res[f], vo.vow[f]);
+				yr = filter<X>(b, type, soften(vo, f, 1, xr), vo.gR[f], vo.res[f], vo.vow[f]);
 		}
 		if (twin) {
 			std::memcpy(static_cast<void*>(&b), &a, kHead);
+			if (vo.drv[f] >= 0.01f)
+				vo.soft[f][1] = vo.soft[f][0];
 			yr = yl;
 		}
 	}
@@ -2816,11 +3027,16 @@ struct Engine {
 			float aL = 0.f, aR = 0.f, bL = 0.f, bR = 0.f;  // into filter 1, into filter 2 (SPLIT)
 			for (int k = 0; k < kOsc; k++) {
 				Osc& o = vo.osc[k];
-				if (!o.on)
+				if (o.on)
+					o.lvl += (o.lvlTo - o.lvl) * glide;
+				if (!o.on || (o.lvl < 1e-5f && o.lvlTo < 1e-5f)) {
+					// (1.6) Silent, it no longer bends the next one (FM, RM, PM of the one before): its last
+					// sample stayed there, a detune or a gain for the rest of the note; RM of nothing was silence.
+					const int w = vo.osc[(k + 1) % kOsc].warp;
+					if (w == W_FM || w == W_PM || w == W_RM)
+						o.last += ((w == W_RM ? 1.f : 0.f) - o.last) * glide;
 					continue;
-				o.lvl += (o.lvlTo - o.lvl) * glide;
-				if (o.lvl < 1e-5f && o.lvlTo < 1e-5f)
-					continue;
+				}
 				const float mod = vo.osc[(k + kOsc - 1) % kOsc].last;
 				const float fm = o.warp == W_FM ? 1.f + 4.f * o.depth * mod : 1.f;
 				float sl = 0.f, sr2 = 0.f;
@@ -2851,7 +3067,7 @@ struct Engine {
 					}
 				}
 				if (o.fw > 0.f)
-					o.fold.stereo(sl, sr2, o.fg, o.fw, o.fb);
+					o.fold.at(0, sl, sr2, o.fg, o.fw, o.fb, o.ft);
 				sl *= o.lvl;
 				sr2 *= o.lvl;
 				if (route == RT_SPLIT && k > 0) {
@@ -2927,7 +3143,7 @@ struct Engine {
 			if (vo.fw > 0.f) {
 				aL *= 0.7f;
 				aR *= 0.7f;
-				vo.fold.stereo(aL, aR, vo.fg, vo.fw, vo.fb);
+				vo.fold.at(0, aL, aR, vo.fg, vo.fw, vo.fb, vo.ft);
 				aL *= 1.f / 0.7f;
 				aR *= 1.f / 0.7f;
 			}
@@ -2991,6 +3207,14 @@ struct Engine {
 					oR = wa * yr + wb * zr;
 				}
 			}
+			if constexpr (X)
+				if (vo.fw > 0.f && vo.fold.plays >= Fold::kAfter) {  // (29/12) the fold after the filters (both ways of SPLIT)
+					oL *= 0.7f;
+					oR *= 0.7f;
+					vo.fold.at(Fold::kAfter, oL, oR, vo.fg, vo.fw, vo.fb, vo.ft);
+					oL *= 1.f / 0.7f;
+					oR *= 1.f / 0.7f;
+				}
 			float gain = a * (1.f - velAmp * (1.f - vo.vel)) * vo.level;
 			if constexpr (X) {
 				const float vs = clamp01(v[P_VSPREAD]);  // (lot1512 atelier) the voices across the stereo
@@ -3000,8 +3224,16 @@ struct Engine {
 					oR *= pan < 0.f ? 1.f + pan : 1.f;
 				}
 			}
-			l += oL * gain;
-			r += oR * gain;
+			oL *= gain;
+			oR *= gain;
+			if (vo.joinLeft)  // (1.6) a note that took it while it sounded
+				joinIn(vo, oL, oR);
+			vo.wasL = vo.lastL;
+			vo.wasR = vo.lastR;
+			vo.lastL = oL;
+			vo.lastR = oR;
+			l += oL;
+			r += oR;
 		}
 		// Width (mid / side), the DC, the output: about 2 V a note.
 		float wdt = 2.f * clamp01(v[P_WIDTH]);
@@ -3217,8 +3449,12 @@ struct Engine {
 			std::snprintf(out, n, "%d v", i);
 			return true;
 		}
-		if (p == P_DRIVEX || p == P_DRIVEX + 1) {  // (lot2012 onde)
+		if (p == P_DRIVEX || p == P_DRIVEX + 1 || (p >= P_FTYPE && p <= P_FPLACE)) {  // (lot2012 onde), (29/12) the folds
 			stepTo(d.steps, i, out, n);
+			return true;
+		}
+		if (p == P_FENV) {
+			spct(out, n, x);
 			return true;
 		}
 		if ((p >= P_UNIMODE && p < P_PHOFF) || (p >= P_TABLEB && p < P_TMORPH) || p == P_ENVMODE || p == P_ENVMODE + 1 ||
@@ -3632,6 +3868,11 @@ inline void Engine::gen(uint32_t seed, int role, int style) {
 			v[P_FOLD] = r.in(0.05f, 0.3f);
 			v[P_FOLDSYM] = r.in(-0.3f, 0.3f);
 		}
+		Rng q = r;  // (29/12) another curve one time in two (its own dice: the draws of before stay)
+		if (q.uni() < 0.5f)
+			v[P_FTYPE] = static_cast<float>(q.pick(FK_COUNT));
+		if (v[P_FOLD] > 0.f && q.uni() < 0.5f)
+			v[P_FTYPE + 3] = static_cast<float>(q.pick(FK_COUNT));
 	}
 	v[P_LEVEL] = soundLevel(role);
 	v[P_LINK] = 0.f;

@@ -186,17 +186,19 @@ private:
 			r += w * b;
 		}
 	}
+public:
 	/// Near `target` (+/- `tol`), the start that best goes on from `natural`:
 	/// the normalised cross-correlation over the overlap (a hop), decimated.
+	/// (lot 29) `rate` < 0: read backwards; used by the two grains of PITCH keeps too.
 	template <class Src>
-	double search(Src& src, double natural, double target, double tol, double rate, float sr) {
+	double search(const Src& src, double natural, double target, double tol, double rate, float sr) {
 		searches++;
 		int dec = std::max(2, static_cast<int>(std::lround(sr / 12000.f)));
 		double stepF = dec * rate;
 		int nRef = std::min(kRefMax, std::max(4, hop / dec));
-		int nLag = static_cast<int>(2.0 * tol / stepF) + 1;
+		int nLag = static_cast<int>(2.0 * tol / std::fabs(stepF)) + 1;
 		nLag = std::max(1, std::min(kCandMax - nRef, nLag));
-		double c0 = target - tol;
+		double c0 = rate < 0.0 ? target + tol : target - tol;
 		for (int j = 0; j < nRef; j++)
 			ref[j] = src.mono(natural + j * stepF);
 		for (int m = 0; m < nLag + nRef; m++)

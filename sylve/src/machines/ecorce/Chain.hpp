@@ -350,7 +350,7 @@ struct Chain {
 	// all-pass, so a band's width is its own; the band path faded in and out (15 ms).
 	Biquad widLoLp[2], widLoHp[2], widHiLp[2], widHiHp[2];
 	int widLoAt = -1, widHiAt = -1;
-	Glide gWidLo, gWidHi, gWidOn;
+	Glide gWidLo, gWidHi, gWidOn, gMonoBass;
 	bool widRunning = false;
 	Biquad deqDet, deqPk[2];
 	int deqAt = -1, deqCount = 0;
@@ -417,6 +417,8 @@ struct Chain {
 		gWidLo.set(0.02f, sr);
 		gWidHi.set(0.02f, sr);
 		gWidOn.set(0.015f, sr);
+		gMonoBass.set(0.015f, sr);
+		gMonoBass.started = false;
 		gVca.set(0.015f, sr);
 		gDrvW.set(0.015f, sr);
 		widLoAt = widHiAt = deqAt = busHpAt = -1;
@@ -597,7 +599,9 @@ struct Chain {
 			x1 *= bal < 0.f ? 1.f + bal : 1.f;
 		}
 		float w = gWidth.step(p.width);
-		if (p.monoBass != monoBassAt) {
+		// (lot 23) Out over 15 ms, then the new one in: MonoBass turned clicked (0.13 V over 6 kHz on a held chord).
+		const float mbas = gMonoBass.step(p.monoBass > 0 && p.monoBass == monoBassAt ? 1.f : 0.f);
+		if (p.monoBass != monoBassAt && (mbas < 0.002f || monoBassAt <= 0)) {
 			monoBassAt = p.monoBass;
 			if (monoBassAt > 0)
 				sideHp.butterworth(kMonoBassHz[monoBassAt < 6 ? monoBassAt : 5], sampleRate, true);
@@ -606,7 +610,9 @@ struct Chain {
 		// (lot2012 console2) The lows and the highs of the side, each with its own
 		// width on top of WIDTH (100 % = as WIDTH: every patch of before, to the bit).
 		const float wlo = gWidLo.step(p.widLo), whi = gWidHi.step(p.widHi);
-		const float won = gWidOn.step(p.widLo != 1.f || p.widHi != 1.f || wlo != 1.f || whi != 1.f ? 1.f : 0.f);
+		// (lot 23) Another crossover: the bands out over 15 ms, moved, and in again (WidHiX turned clicked, 0.15 V).
+		const bool widMoved = widRunning && (p.widLoX != widLoAt || p.widHiX != widHiAt);
+		const float won = gWidOn.step(!widMoved && (p.widLo != 1.f || p.widHi != 1.f || wlo != 1.f || whi != 1.f) ? 1.f : 0.f);
 		const bool bands = won > 0.f;
 		if (bands && !widRunning) {
 			for (Biquad* b : {&widLoLp[0], &widLoLp[1], &widLoHp[0], &widLoHp[1], &widHiLp[0], &widHiLp[1], &widHiHp[0], &widHiHp[1]})
@@ -615,14 +621,15 @@ struct Chain {
 		}
 		else if (!bands)
 			widRunning = false;
-		if (bands && p.widLoX != widLoAt) {
+		const bool widTurn = won < 0.002f || widLoAt < 0 || widHiAt < 0;
+		if (bands && widTurn && p.widLoX != widLoAt) {
 			widLoAt = p.widLoX;
 			for (int k = 0; k < 2; k++) {
 				widLoLp[k].butterworth(kWidLoXHz[widLoAt], sampleRate, false);
 				widLoHp[k].butterworth(kWidLoXHz[widLoAt], sampleRate, true);
 			}
 		}
-		if (bands && p.widHiX != widHiAt) {
+		if (bands && widTurn && p.widHiX != widHiAt) {
 			widHiAt = p.widHiX;
 			for (int k = 0; k < 2; k++) {
 				widHiLp[k].butterworth(kWidHiXHz[widHiAt], sampleRate, false);
@@ -641,7 +648,7 @@ struct Chain {
 			}
 			side *= w;
 			if (monoBassAt > 0)
-				side = static_cast<float>(sideHp.process(side));
+				side += mbas * (static_cast<float>(sideHp.process(side)) - side);
 			x0 = mid + side;
 			x1 = mid - side;
 		}

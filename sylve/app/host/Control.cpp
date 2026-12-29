@@ -49,6 +49,7 @@ static SpscQueue<Event, 512> fromKeys;
 static SpscQueue<Event, 1024> toUi;
 static std::atomic<bool> learning_{false};
 static std::atomic<uint32_t> recAsks{0};
+static std::atomic<int64_t> shown_{-1};  // the machine the LIVE controls turn
 
 void post(const Event& e) { fromKeys.push(e); }
 
@@ -121,6 +122,13 @@ struct Ctl : appeng::Listener {
 			else if (press) recAsks.fetch_add(1, std::memory_order_relaxed);
 			return;
 		}
+		if (r.kind == LIVE) {  // as an encoder of Note: detents, of the machine shown now
+			const int64_t id = shown_.load(std::memory_order_relaxed);
+			auto* inst = id >= 0 ? dynamic_cast<Instrument*>(APP->engine->getModule_NoLock(id)) : nullptr;
+			const int d = spins ? by : r.way == BUTTON || r.way == LATCH ? int(press) : last < 0.f ? 0 : int(std::lround((v - last) * 127.f));
+			if (inst && d) inst->askLiveTurn(r.key, d, false);
+			return;
+		}
 		if (!there(r.id, r.m)) return;
 		const bool fresh = frame - r.wrote < 2048;  // Core takes a macro, a tempo, at its next turn: what was asked stands
 		const float now = fresh ? r.out : read(r);
@@ -164,7 +172,7 @@ appeng::Listener& get() { return ctl(); }
 // ------------------------------------------------------------------ UI thread
 
 static const char* const kWays[WAYS] = {"Knob or fader", "Endless encoder (1 / 127)", "Endless encoder (65 / 63)", "Endless encoder (1 / 65)", "Button: 127, then 0", "Button: one message a press"};
-static const char* const kKinds[KINDS] = {"setting", "level", "pan", "mute", "solo", "send", "master", "return", "swing", "tempo", "macro", "play", "rec", "next", "previous"};
+static const char* const kKinds[KINDS] = {"setting", "level", "pan", "mute", "solo", "send", "master", "return", "swing", "tempo", "macro", "live", "play", "rec", "next", "previous"};
 const char* wayName(int w) { return kWays[math::clamp(w, 0, WAYS - 1)]; }
 uint32_t tagOf(const std::string& s) {
 	uint32_t h = 2166136261u;
@@ -185,18 +193,13 @@ static std::vector<Live> live_;
 static uint32_t version = 1;
 
 static host::Item* itemOf(const Target& t) {
-	int n = t.nth;
 	for (host::Item& i : H().items)
-		if (i.m->model->slug == t.slug && n-- == 0) return &i;
+		if (i.nth == t.nth && i.m->model->slug == t.slug) return &i;
 	return nullptr;
 }
 static Target of(const host::Item& i, Kind k, const char* name, int arg = 0) {
 	Target t;
-	t.kind = k, t.slug = i.m->model->slug, t.arg = arg, t.name = name;
-	for (host::Item& j : H().items) {
-		if (&j == &i) break;
-		if (j.m->model->slug == t.slug) t.nth++;
-	}
+	t.kind = k, t.slug = i.m->model->slug, t.nth = i.nth, t.arg = arg, t.name = name;
 	return t;
 }
 static Target own(Kind k, const std::string& name, int arg = 0) {
@@ -223,7 +226,7 @@ static void sync() {
 	static uint64_t was = 0;
 	uint64_t h = version;
 	auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
-	for (const host::Item& i : H().items) mix(uint64_t(i.id)), mix(uint64_t(uintptr_t(i.m))), mix(uint64_t(i.ch.index + 1)), mix(uint64_t(i.ch.level + 1));
+	for (const host::Item& i : H().items) mix(uint64_t(i.id)), mix(uint64_t(uintptr_t(i.m))), mix(uint64_t(i.ch.index + 1)), mix(uint64_t(i.ch.level + 1)), mix(uint64_t(i.ch.mute + 1));  // (voies) its mute is its own on a channel it shares
 	Ctl& c = ctl();
 	for (Plan* p; c.dead.pop(p);) delete p;
 	if (h == was) return;
@@ -249,6 +252,7 @@ static void sync() {
 			if (!H().core) continue;
 			l.id = H().core->id, l.m = H().core->m;
 			if (m.to.kind == MACRO) r.key = math::clamp(m.to.arg, 0, appcore::kMacros - 1);
+			else if (m.to.kind == LIVE) r.key = math::clamp(m.to.arg, 0, 7);
 			else if (m.to.kind != TEMPO && m.to.kind < PLAY) {
 				l.param = r.key = paramOf(m.to);
 				engine::ParamQuantity* q = r.key >= 0 ? l.m->getParamQuantity(r.key) : nullptr;
@@ -282,6 +286,7 @@ struct Learn {
 	std::vector<uint8_t> sent;
 	uint32_t turns = 0;
 	std::vector<std::pair<Target, float>> was;  // of Core
+	int eight = -1;           // LIVE 1 to 8 asked one after the other: the one it waits for
 	std::string said;
 };
 static Learn L;
@@ -317,6 +322,7 @@ static void look(bool over) {
 	if (L.last < 0 || L.last >= int(maps_.size())) return;
 	if (const int w = guess(L.sent, over); w >= 0 && w != maps_[L.last].way) way(L.last, Way(w));
 }
+static Target liveOf(int slot) { return own(LIVE, string::f("LIVE %d of the machine shown", slot + 1), slot); }
 static void marry() {
 	if (!L.target || !L.heard) return;
 	Map m;
@@ -328,20 +334,44 @@ static void marry() {
 	L.target = false, L.done = L.to, L.last = int(maps_.size()) - 1, L.lastE = L.e, L.doneAt = L.toAt = system::getTime();
 	L.said = called(m.channel, m.cc) + ": " + label(m.to) + ". The next one?";
 	look(false);
+	if (L.eight >= 0) {
+		L.eight = L.eight < 7 ? L.eight + 1 : -1;
+		if (L.eight >= 0) L.to = liveOf(L.eight), L.target = true;
+		else L.said = "The eight knobs turn LIVE 1 to 8 of the machine shown. Click LEARN to finish.";
+	}
 }
 void pick(const Target& t) {
 	if (!learning()) learn(true);
-	L.to = t, L.target = true, L.said.clear();
+	L.to = t, L.target = true, L.eight = -1, L.said.clear();
 	marry();
 }
+void pick(int64_t machine, uint8_t how, int32_t key) {
+	for (const host::Item& i : H().items) {
+		Instrument* k = i.id == machine ? dynamic_cast<Instrument*>(i.m) : nullptr;
+		const appeng::Setting s = k ? appeng::settingOf(k, how, key) : appeng::Setting();
+		if (!s) continue;
+		Target t = of(i, SETTING, s.name.c_str());
+		t.how = how, t.key = key;
+		return pick(t);
+	}
+}
+void eight() {
+	if (!learning()) learn(true);
+	L.heard = false, L.to = liveOf(0), L.target = true, L.eight = 0, L.said.clear();
+}
+int asking() { return learning() ? L.eight : -1; }
+void shown(int64_t machine) { shown_.store(machine, std::memory_order_relaxed); }
 static void touched(const Target& t) {
 	const double now = system::getTime();
 	if (L.done.same(t) && !L.target && now - L.toAt < 1.0) return void(L.toAt = now);  // the same gesture goes on
 	pick(t);
 }
+void live(int slot) {
+	if (learning() && slot >= 0 && slot < 8) touched(liveOf(slot));
+}
 static void hear(const Event& e) {
 	const double now = system::getTime();
-	if (L.last >= 0 && same(e, L.lastE) && (now - L.doneAt < 1.0 || !e.value)) {  // the same gesture; a button let go late
+	if (L.last >= 0 && same(e, L.lastE) && (now - L.doneAt < 1.0 || !e.value || L.eight > 0)) {  // the same gesture; a button let go late
 		L.doneAt = now, L.sent.push_back(e.value);
 		return look(false);
 	}
@@ -383,6 +413,7 @@ void learn(bool on) {
 }
 std::string says() {
 	if (!learning()) return maps_.empty() ? "Click LEARN, turn a setting here or on the Push, then move a knob of your controller." : "Click LEARN to add a control. Right click on one: what it sends, forget it.";
+	if (L.eight >= 0) return string::f("Knob %d of 8: turn the %s knob of your controller. It will turn LIVE %d of the machine shown.", L.eight + 1, L.eight ? "next" : "first", L.eight + 1);
 	if (L.target) return label(L.to) + ": now move a knob, a fader or a button of the controller";
 	if (L.heard) return called(L.e.channel, L.e.cc) + " of " + keys::nameOf(L.e.tag) + ": now turn a setting, here or on the Push";
 	return !L.said.empty() ? L.said : "Turn a setting, here or on the Push, and move a control of the controller: either one first";
@@ -436,6 +467,14 @@ View view(int n) {
 	const Map& m = maps_[n];
 	v.control = called(m.channel, m.cc), v.target = label(m.to);
 	if (n >= int(live_.size()) || !live_[n].m) return v;
+	if (m.to.kind == LIVE) {
+		const host::Item* i = H().find(shown_.load(std::memory_order_relaxed));
+		auto* k = i ? dynamic_cast<Instrument*>(i->m) : nullptr;
+		if (!k || !k->liveShown.on.load(std::memory_order_relaxed)) return v;
+		const core::LiveShown::Page p = k->liveShown.read();
+		v.there = true, v.target = string::f("LIVE %d", m.to.arg + 1) + "  " + i->name + " " + p.name[m.to.arg], v.value = p.value[m.to.arg];
+		return v;
+	}
 	const Live& l = live_[n];
 	v.there = true;
 	switch (m.to.kind) {

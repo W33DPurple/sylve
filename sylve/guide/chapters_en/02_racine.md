@@ -6,6 +6,15 @@
 
 **At the start**: empty, the pads play MANGROVE; `EMPTY Brws=PATCH` / `Shift+New=GEN`.
 
+## On its page
+
+- **Three views**: STEPS (one square a step), LINE (the notes at their pitch) and DUO (two sequences, one over the other).
+- **Its two sounds**: the names of A and B, each with its list, and the slider A–B between them.
+- **A step**: a click writes the last note you played, another erases it; the wheel = the note, along the scale; right click = this step only. The buttons at the left (NOTE, VELOCITY, CHANCE, LENGTH, ACCENT, SLIDE, TIE…) choose what a drag changes. In LINE, click an empty place = a note at that pitch.
+- **The eight big knobs**: Cutoff, Resonance, Filter Envelope, Filter Decay, Accent Force, Drive, Sub, Glide.
+- **The tabs**: SOURCE (the body and its family, the sub, FM + X-MOD, the two sounds), FILTER (drag the drawing: sideways the cutoff, up the resonance), AMP (the envelope, DRIVE + FOLD), FX (echo, sends, inserts, duck, glue), MOD, SEQ (GEN, the arpeggio, the scenes), SETUP.
+- **SETUP, page SOUND**: copy one sound onto the other, exchange the two, start again, load a WAV as a wave for ONDE.
+
 ## The buttons
 
 **Note**: 64 pads = keyboard in the scale (hit hard = accent; pressure = `Press To`). Bottom button row: 1 LATCH, 2 FILL (held), 3 SEQ, 4 TRANSP, 5 DUO (B has its own line), 6 ANCHOR, 7 LEGATO, 8 ROLL. Encoders: Cutoff, Reso, Env Amt, `F Decay`, Accent, Drive, Sub Lvl, Glide of the edited sound. Strip = A↔B mix (it stays; soft takeover); Shift + strip = bend; **hold a step + strip = bend lock** (see below). **Record** (clock running) writes into the pattern, with the pad's velocity and the length of a short note. In / Out = edit A / B; Shift + In / Out = copy B→A / A→B (with a guest attached: the guests). Hold Repeat = ROLL (Shift while letting go = it stays).
@@ -27,9 +36,9 @@
 | SOURCE 7/8 MATRIX       | XPANDER: the full matrix                                                                                   |
 | SOURCE 8/8 X-MOD        | X-Mod (OFF / AM / RING / SYNC), X Amt, X Ratio                                                             |
 | FILTER 1/2     | Filter, Cutoff, Reso, Env Amt, `F Decay`, Key Trk, F Attack, F Sustn                                       |
-| FILTER 2/2 FOLD         | The fold (Fold, Symm, Place, Fld Env, Fld Vel); MUTATE never touches it                                    |
+| FILTER 2/2 FOLD         | The fold (Fold, Symm, Place, Fld Env, Fld Vel, FoldType); 7 Envelope, 8 OwnFilt (ITS OWN / FULL, ITS OWN / LIST); MUTATE never touches the fold |
 | AMP 1/4         | Attack, A Decay, Sustain, Release, Vel>Acc, Accent, Drive, `DrvType` (curve and place)                     |
-| AMP 2/4 to 4/4  | FILTER ENV (F Attack, Decay, F Sustain, Env Amt); PITCH+SUB ENV (P.ENV, P.TIME, the sub's pitch and loudness); MOD ENV (the family's own envelopes, if it has any) |
+| AMP 2/4 to 4/4  | FILTER ENV (F Attack, Decay, F Sustain, Env Amt, `Vel>Vol`); PITCH+SUB ENV (P.ENV, P.TIME, the sub's pitch and loudness); MOD ENV (the family's own envelopes, if it has any) |
 | FX 1/5                  | OwnEcho, EchoTim, EchoFbk, Glue, Duck, DuckRel (7-8 empty)                                                 |
 | FX 2/5, 3/5             | INSERT, INSERT 2                                                                                           |
 | FX 4/5 DYN              | GLUE or duck; SENDS view: the 4 sends (`GRAINS`, `SHIMMER` included)                                       |
@@ -60,11 +69,19 @@
 
 **Bend lock**: hold a step + strip (without Shift) = the finger's position gives the value, in whole semitones over the range. As long as the step is held, the **BEND** page is on the screen: encoder 1 BEND (±12; Shift = 1/8 of a semitone), 2 RANGE (±2 to ±12, the finger's travel), 3 SHAPE (FIXED held on the step, GLIDE from the note to the value, RETURN from the value to the note), 4 TIME (1/16 to 1 step). Hold a step + Fixed Length + encoder 1-4 = its condition; hold a step + Delete + strip or encoder = lock removed. The step's note goes up or down, the next step goes back to its own note.
 
-**SEND from ATELIER**: the sound lands in the ONDE sound (A or B; otherwise the edited sound switches to the ONDE family), reduced: the bass keeps its filter, its envelope, its glide and its level; TONE 1 / 2 go back to the middle.
+**SEND from ATELIER**: the sound lands in A or B, the one chosen beside SEND, which switches to the ONDE family (with ALL: the sound that plays ONDE, otherwise the edited one), reduced: the bass keeps its filter, its envelope, its glide and its level; TONE 1 / 2 go back to the middle.
 
 **55 styles** (hold Shift + New, ◄ ►): 1 ROLLING, ACID, OFFBEAT, DUB, FUNK, TECHNO, REESE, TRAP; 2 FULL-ON, GOA, DARKPSY, FOREST, HI-TECH, PSYCHILL, DOWNTMPO, AMBIENT; 3 TEKNO, HARDTEK, TRIBACID, HARDTECH, HARDCORE, KICKBASS, HARDSTYL, EBM; 4 MINIMAL, HOUSE, GARAGE, ELECTRO, SYNTH, DISCO, WALKING, GALLOP; 5 DNB, BREAKS, DUBSTEP, RUMBLE, FREE, DRILL, PHONK, REGGAE; 6 AMAPIANO, AFROHOUSE, GQOM, BOUNCE, UKFUNKY, BAILE, JERSEY, KWAITO; 7 **MENTAL**, **ACIDCORE** (the 303 imposed, drive before the filter), **BOOMBAP**, **SWING** (walking on all four beats), **TRANCE**, **CLASSIC** (basso continuo, pedal or Alberti bass), **LATIN** (tumbao: the root of the next bar played early, on the 4). Each style draws one figure out of eight, and the second half of the last bar of a phrase plays another one: two GENs of the same style do not sound alike. **WALKING and SWING**: chromatic approaches on beat 2 and in the triplet before the beat, octave jump in triplets, dead notes on the swung "and", 2-feel one line out of three; the approaches aim at CANOPÉE's next chord. **SWING + Kick WITH** (SEQ 1/7, encoder 6) = electro swing: a note on every kick, the swung "and" at the octave. A Shift + New that draws only a line readjusts the level (same target as the sound's GEN, the bass below the kick). GEN ACID gives a 303 three times out of four. TEKNO plays its 3/16, HARDTECH rumbles under the kick, FOREST has holes and 32nd notes. The GEN of a line on the kick sets the duck by itself (FX 4/5, SC Depth 0.8). GEN writes in five-note scales when the style calls for it.
 
-**The time signature of the rack**: a GEN writes one bar in Core's time signature (12 steps in 3/4 and 6/8, 24 in 12/8; 2 or 4 bars if the line had 2 or 4). The line is drawn in 4/4 then placed by role: **3/4** keeps beats 1, 2 and the pickup at the end of the bar; a walking line walks on 1, 2, 3. **6/8, 12/8**: the rolling styles (ROLLING, ACID, TECHNO, GALLOP, RUMBLE, FULL-ON, DARKPSY, HI-TECH, GOA, FOREST, TRIBACID, MENTAL, ACIDCORE) roll kick - bass - bass on the triplet 8th notes; `Density` sets how many 8th notes play, and the bass avoids the kick if Kick = AVOID. Line B of a DUO does not roll. MUTATE keeps the line in the time signature. An existing line keeps its length; when the time signature changes while playing, the line starts again from step 1 on that bar line. An emptied pattern is one bar long. The beats of the bar are marked on the pads.
+**A synth opened up.** ACID, TB-303, DEVIL, MOOG, SH-101, TAURUS, SID and the others that copy a whole synth start with its filter and its envelopes. Choose any **Filter** in the list and the sound goes through that one; on ACID, TB-303, DEVIL, SH-101 and TAURUS, turn **Attack, Decay, Sustain or Release** (of the filter or of the volume) and the whole envelopes take the place of the synth's. The buttons on the two drawings, **ITS OWN FILTER** and **ENVELOPE**, go back. On one step (right click on it), only that step opens.
+
+**`Vel>Vol`** (AMP 2/4 FILTER ENV, encoder 5; with the mouse, **To Volume** in the tab AMP, page ENVELOPE): what the force of a note does to its level. 0 % = nothing (sessions from before 1.6, and ACID, DEVIL, TB-303, whose accent is enough); **35 %** on a new sound: a ghost note 5.6 dB down, an accent 2.2 dB up, a plain note does not move. On SINE, TRI, FM, MANGROVE, EASEL, PPG, PULSAR and FM DAC the force opens the timbre too (`Tone 1` or `Tone 2`); on BUZZER, the filter. It locks per step like the others.
+
+**How long a new line is**: in an empty pattern, Shift + New writes **two bars**, four in DUB, REESE, WALKING, AMBIENT, PSYCHILL and DOWNTMPO. A length you chose by hand before is kept; a written line keeps its own; line B of a DUO takes A's. Four GENs in a row never come back on the same rhythm when the style has others, and a MUTATE of 40 % or more moves at least one attack of the line it starts from (two MUTATE in a row can land on the same rhythm).
+
+**On small speakers**: a GEN whose bass has next to nothing above 200 Hz corrects itself during its first seconds, in small steps: `Sub Lvl` gives way to the body, Cutoff and Drive open, and `Tone 1` or `Tone 2` on the sources without harmonics (SINE, TRI, FM...). The level and the low end stay. Not in DUB, REGGAE and AMAPIANO, which are made of sub. Touching one of these controls stops the help.
+
+**The time signature of the rack**: a GEN writes in Core's time signature (12 steps a bar in 3/4 and 6/8, 24 in 12/8) and keeps the number of bars of the line. The line is drawn in 4/4 then placed by role: **3/4** keeps beats 1, 2 and the pickup at the end of the bar; a walking line walks on 1, 2, 3. **6/8, 12/8**: the rolling styles (ROLLING, ACID, TECHNO, GALLOP, RUMBLE, FULL-ON, DARKPSY, HI-TECH, GOA, FOREST, TRIBACID, MENTAL, ACIDCORE) roll kick - bass - bass on the triplet 8th notes; `Density` sets how many 8th notes play, and the bass avoids the kick if Kick = AVOID. Line B of a DUO does not roll. MUTATE keeps the line in the time signature. An existing line keeps its length; when the time signature changes while playing, the line starts again from step 1 on that bar line. An emptied pattern is one bar long. The beats of the bar are marked on the pads.
 
 **The name of a step's note** (step held, columns, lit key) includes the approach semitone that GEN writes in walking lines: the screen names the note you hear, not its neighbour in the scale.
 
@@ -88,7 +105,6 @@
 
 - **GEN SOUND draws FM according to the genre**: RATIO, F.FM, P.ENV / P.TIME, each with its own dice. Chances (RATIO / F.FM / P.ENV): chill 3 / 6 / 4 %, club 10 / 20 / 12 %, psy 25 / 35 / 25 %, MENTAL 35 / 60 / 45 %. P.ENV up to 16 semitones, P.TIME 35 ms at most. MUTATE moves only what is on.
 - **XPANDER, LFO FAST**: MATRIX page, LFO view, **encoder 7 = FAST**: FREE ×20 (0.4 to 205 Hz), TEMPO = a quarter of the division (1/16 → 1/64). Recipes: LFO 1 SINE FAST to CUTOFF at 60-200 Hz (grain); RANDOM FAST TEMPO 1/64 (liquid S&H).
-- **The panel** gives the FAST Rate as the Push does (`400Hz`, `1/64`).
 - **GEN in another scene** (Session, hold a scene + Shift + New): RACINE writes that scene's line, avoiding FORÊT's kick **from that scene**. With the rack's target on NOTES, the sound does not change.
 
 ## A condition per lock
@@ -166,7 +182,7 @@ You need: Play running; FORÊT with a kick for steps 4 and 16.
 
 - Browse = the sound alone; Shift while loading for the line.
 - Delete + New brings back the line, not a sound drawn by GEN SOUND: Undo for the sound.
-- On ACID, MOOG, TAURUS, SH-101, `Filter` does nothing.
+- ACID, TB-303, DEVIL, MOOG, TAURUS, SH-101 go through their own filter until you turn `Filter`: then through the one of the list. Before its first position: ITS OWN again.
 - In `Output` SAFE, the sub goes neither into the insert nor into the sends.
 - FM: above about 71 % of Amt the sound folds over and becomes inharmonic; in small doses it stays in tune.
 - A scene that brings its own sound: the note that is sounding keeps the old sound to the end of its release; the scene's sound is heard from its first note. To cut dead: Shift + Mute + top row button.

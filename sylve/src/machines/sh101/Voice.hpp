@@ -690,6 +690,8 @@ struct VoiceInputs {
 	float vcaCv = 10.f;      // linear gain after the VCA, 10 V = unity
 	float envIn = 0.f;       // 0..10 V, takes the place of the envelope (VCF, VCA, PWM)...
 	bool envInOn = false;    // ...when this is set
+	float vcfEnvIn = 0.f;    // (29/12) 0..1, an envelope of its own for the VCF alone...
+	bool vcfEnvOn = false;   // ...when this is set
 	bool envTrig = false;    // the envelope attacks again at this sample, if its gate is high
 	// (lot 0812) A host's drive between the oscillators and the filter (RACINE
 	// and SPORE's Drv Pos PRE), at the rate of the voice, 1.0 = the saw at 10 (kSawVolts).
@@ -706,6 +708,7 @@ inline float sliderCv(float slider, float cv) {
 }
 
 struct Voice {
+	float vcfEnvNow = 0.f, gainNow = 0.f;  // (29/12) 0..1, what moved the VCF and the VCA at the last sample
 	float sampleRate = 48000.f, dt = 1.f / 48000.f;
 	Vco vco;
 	Ir3109 filter;
@@ -852,7 +855,7 @@ struct Voice {
 			cutoffOct = cutoffSliderOct(p.cutoff) - cutoffSliderOct(1.f);
 		}
 		float octaves = cutoffOct + clampf(p.vcfKybd, 0.f, 1.f) * (pitch + kKybdOffsetVolts)
-			+ kVcfEnvOct * loaded(sliderCv(p.vcfEnv, in.vcfEnvCv), kVcfEnvLoad) * envelope
+			+ kVcfEnvOct * loaded(sliderCv(p.vcfEnv, in.vcfEnvCv), kVcfEnvLoad) * (in.vcfEnvOn ? clampf(in.vcfEnvIn, 0.f, 1.f) : envelope)
 			+ kVcfModOct * loaded(vcfModTaper.get(p.vcfMod), kVcfModLoad) * mod
 			+ kBendVcfOct * loaded(p.bendVcf, kBendLoad) * bend + kLeverLfoVcfOct * lever + sane(in.cutoffCv);
 		float cutoff = kCutoffTop * std::exp2(clampf(octaves, -20.f, 6.f));
@@ -871,6 +874,7 @@ struct Voice {
 		tapFilter = filtered;
 
 		// --- VCA ---------------------------------------------------------------
+		vcfEnvNow = in.vcfEnvOn ? clampf(in.vcfEnvIn, 0.f, 1.f) : envelope;
 		float gain;
 		if (p.vcaMode == VCA_GATE) {
 			if (in.gate)
@@ -884,6 +888,7 @@ struct Voice {
 			gain = (envelope - kVcaEnvThreshold) / (1.f - kVcaEnvThreshold);
 		}
 		gain = std::max(gain, 0.f) * clampf(sane(in.vcaCv) * 0.1f, 0.f, 1.f);
+		gainNow = gain;
 		// VOLUME: VR1 of the bender board, 100k A [Service p.5].
 		float volume = volumeTaper.get(p.volume);
 		return kVcaSat * std::tanh(filtered / kVcaSat) * gain * volume * kOutScale;

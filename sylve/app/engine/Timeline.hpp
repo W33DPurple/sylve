@@ -25,15 +25,16 @@ constexpr float kNone = -1.f;
 constexpr float kStop = -2.f;  // PATTERN: the machine is silent
 
 constexpr int8_t kHold = -128;
+constexpr int8_t kCut = -127;  // SCENE, PATTERN: held too, and a block of its own starts there, even with the pattern of the one before
 
 struct Ev {
 	int32_t t = 0;  // ticks from the start
 	float v = 0.f;
-	int8_t bend = kHold;  // how it goes to the next one: it does not (kHold), straight (0), slow then fast (> 0), fast then slow (< 0)
+	int8_t bend = kHold;  // how it goes to the next one: it does not (kHold, kCut), straight (0), slow then fast (> 0), fast then slow (< 0)
 	bool operator==(const Ev& b) const { return t == b.t && v == b.v && bend == b.bend; }
 };
 /// A line leaves `a` for `b`.
-inline bool goes(const Ev& a, const Ev& b) { return a.bend != kHold && a.v >= 0.f && b.v >= 0.f; }
+inline bool goes(const Ev& a, const Ev& b) { return a.bend > kCut && a.v >= 0.f && b.v >= 0.f; }
 inline float between(const Ev& a, const Ev& b, double t) {
 	if (!goes(a, b) || b.t <= a.t) return a.v;
 	float x = float(std::min(1.0, std::max(0.0, (t - a.t) / double(b.t - a.t))));
@@ -78,7 +79,7 @@ struct Lane {
 		if (it == ev.begin()) r.push_back({a, kNone});
 		else {
 			const Ev p = *std::prev(it);
-			if (p.t == a || it == ev.end() || !goes(p, *it)) r.push_back({a, p.v, p.bend});
+			if (p.t == a || it == ev.end() || !goes(p, *it)) r.push_back({a, p.v, p.t < a && p.bend == kCut ? kHold : p.bend});
 			else {
 				r.push_back({a, between(p, *it, a), 0});
 				for (int k = 1; p.bend && k < 8; k++)  // the end of a bent line is no such line: a few straight ones
@@ -105,7 +106,7 @@ struct Lane {
 		size_t n = 0;
 		Ev was{0, kNone};
 		for (const Ev e : ev)
-			if (e.v != was.v || (e.v >= 0.f && (e.bend != kHold || was.bend != kHold))) ev[n++] = e, was = e;
+			if (e.v != was.v || (e.v >= 0.f && (e.bend != kHold || was.bend > kCut))) ev[n++] = e, was = e;
 		ev.resize(n);
 	}
 	/// The steps a hand wrote from `a` on, one a tick: the fewest straight lines that stay within `e` of them.
@@ -145,7 +146,7 @@ struct Lane {
 		before(a, r);
 		if (in.empty() || in.front().t > 0) r.push_back({a, kNone});
 		for (const Ev& e : in) if (e.t >= 0 && e.t < b - a) r.push_back({a + e.t, e.v, e.bend});
-		if (r.back().t >= a) r.back().bend = kHold;  // it does not go on to what follows
+		if (r.back().t >= a && r.back().bend > kCut) r.back().bend = kHold;  // it does not go on to what follows
 		after(b, r);
 		ev = std::move(r);
 		tidy();
@@ -159,6 +160,48 @@ struct Lane {
 		if (!r.empty() && r.front().v == kNone) r.erase(r.begin());
 		for (Ev& e : r) e.t -= a;
 		return r;
+	}
+	/// Two blocks from `t` on where there was one, the same pattern in both. False: nothing held there, or they are two already.
+	bool cut(int32_t t) {
+		auto it = std::lower_bound(ev.begin(), ev.end(), t, [](const Ev& e, int32_t x) { return e.t < x; });
+		if (it == ev.begin() || std::prev(it)->v < 0.f) return false;
+		if (it != ev.end() && it->t == t) return false;
+		const float v = std::prev(it)->v;
+		ev.insert(it, {t, v, kCut});
+		return true;
+	}
+	/// The changes in [a, b) put on the nearest line of `u` ticks; two on the same one: the last.
+	void onLines(int32_t a, int32_t b, int32_t u) {
+		std::vector<Ev> r;
+		for (Ev e : ev) {
+			if (e.t >= a && e.t < b && u > 1)
+				if (const int32_t q = (e.t + u / 2) / u * u; q >= a && q < b) e.t = q;  // a line out of the zone: it stays, what is there is not its
+			while (!r.empty() && r.back().t >= e.t) r.pop_back();
+			r.push_back(e);
+		}
+		ev = std::move(r);
+		tidy();
+	}
+	/// Another thing is said than `now` over [a, a + n): more than `e` away, and not only a tick late.
+	/// Where this one says nothing, a value that stays is not another thing.
+	bool other(const Lane& now, int32_t a, int32_t n, float e) const {
+		bool any = false;
+		float rests = kNone;  // where it was as this one stopped speaking
+		float first = kNone;  // where it was before this one said a word
+		for (int32_t t = 2; t + 2 < n; t += 3) {
+			const float v = now.at(t);
+			if (v == kNone) continue;
+			if (at(a + t) == kNone) {
+				if (any ? std::fabs(v - rests) > e : first != kNone && std::fabs(v - first) > e) return true;
+				if (first == kNone) first = v;
+				continue;
+			}
+			any = true, rests = v;
+			bool far = true;
+			for (const int32_t d : {-2, 0, 2}) far &= std::fabs(at(a + t + d) - v) > e;
+			if (far) return true;
+		}
+		return !any && now.ev.size() > 1;
 	}
 	/// The time [a, b) taken out: what follows comes earlier.
 	void close(int32_t a, int32_t b) {
@@ -194,6 +237,13 @@ struct Clip {
 	explicit operator bool() const { return len > 0 && (!lanes.empty() || !audio.empty()); }
 };
 
+/// A part of the song, "DROP": from its tick, a bar line, to the next one's.
+struct Part {
+	int32_t t = 0;
+	std::string name;
+	bool operator==(const Part& b) const { return t == b.t && name == b.name; }
+};
+
 struct Song {
 	int32_t bar = 96;  // ticks in a bar
 	int32_t len = 0;
@@ -201,8 +251,24 @@ struct Song {
 	bool loop = false;
 	std::vector<Lane> lanes;
 	AudioLanes audio;
+	std::vector<Part> parts;  // in order, one a tick at most; what is before the first one has no name
 
 	bool empty() const { return len <= 0; }
+	/// The part `t` is in, -1: before the first.
+	int partAt(int32_t t) const {
+		int n = -1;
+		for (const Part& p : parts) n += p.t <= t;
+		return n;
+	}
+	int32_t partEnd(int i) const { return i + 1 < int(parts.size()) ? parts[size_t(i) + 1].t : std::max(ceilBar(len), i >= 0 && i < int(parts.size()) ? parts[size_t(i)].t + bar : 0); }
+	/// A part from `t` on, or the name of the one that starts there. "": it is one with the part before.
+	void part(int32_t t, const std::string& name) {
+		auto it = std::lower_bound(parts.begin(), parts.end(), t, [](const Part& p, int32_t x) { return p.t < x; });
+		const bool there = it != parts.end() && it->t == t;
+		if (name.empty()) { if (there) parts.erase(it); }
+		else if (there) it->name = name;
+		else parts.insert(it, {t, name});
+	}
 	int bars() const { return (len + bar - 1) / bar; }
 	size_t events() const {
 		size_t n = 0;
@@ -254,6 +320,13 @@ struct Song {
 		paste(std::max(0, to), c);
 	}
 	void paint(Kind k, int64_t id, const std::string& name, int32_t a, int32_t b, float v) { lane(k, id, name).write(a, b, {{0, v}}); }
+	/// The blocks chosen cut in two at `t`. False: there was none to cut.
+	bool cut(int32_t t, const Pick& sel) {
+		bool any = false;
+		if (t > 0 && t < len)
+			for (Lane& l : lanes) if ((l.kind == SCENE || l.kind == PATTERN) && sel(l)) any |= l.cut(t);
+		return any;
+	}
 	/// A piece of sound laid down; the song goes on to the bar it ends in.
 	void put(const AudioClip& c) {
 		audio.put(c);
@@ -268,6 +341,15 @@ struct Song {
 		auto back = [&](int32_t& x) { x = x <= a ? x : x <= b ? a : x - (b - a); };
 		back(loopA), back(loopB);
 		if (loopB <= loopA) loop = false, loopA = loopB = 0;
+		std::vector<Part> r;
+		for (size_t i = 0; i < parts.size(); i++) {
+			const int32_t t = parts[i].t, e = partEnd(int(i));
+			if (t >= a && e <= b && t < b) continue;  // gone with its bars
+			const int32_t to = t < a ? t : t < b ? a : t - (b - a);
+			if (!r.empty() && r.back().t == to) r.pop_back();
+			r.push_back({to, parts[i].name});
+		}
+		parts = std::move(r);
 		len -= b - a;
 	}
 	void insertTime(int32_t a, int32_t n) {
@@ -277,7 +359,31 @@ struct Song {
 		audio.open(a, n);
 		if (loopA >= a) loopA += n;
 		if (loopB > a) loopB += n;
+		for (Part& p : parts) if (p.t >= a) p.t += n;
 		len += n;
+	}
+	/// The bars [a, b) of every track, their parts with them, go before what is at `to`; `keep`: they stay where they are too.
+	/// Gives back where they start now.
+	int32_t moveBars(int32_t a, int32_t b, int32_t to, bool keep) {
+		len = ceilBar(len), a = std::max(0, a), b = std::min(b, len), to = std::max(0, std::min(to, len));
+		if (b <= a || (!keep && to >= a && to <= b)) return a;
+		const int32_t n = b - a;
+		const Clip c = copy(a, b, [](const Lane&) { return true; });
+		std::vector<Part> in;
+		if (const int i = partAt(a); i >= 0 && parts[size_t(i)].t < a) in.push_back({0, parts[size_t(i)].name});
+		for (const Part& p : parts) if (p.t >= a && p.t < b) in.push_back({p.t - a, p.name});
+		const auto split = [&](int32_t t) { cut(t, [](const Lane&) { return true; }); };  // a block that went on over there is two
+		if (!keep) {
+			removeTime(a, b), split(a);
+			if (to > a) to -= n;
+		}
+		const int at = partAt(to);
+		const std::string rest = at >= 0 && parts[size_t(at)].t < to && to < len ? parts[size_t(at)].name : "";
+		insertTime(to, n), paste(to, c);
+		if (!rest.empty()) part(to + n, rest);
+		for (const Part& p : in) part(to + p.t, p.name);
+		split(to), split(to + n);
+		return to;
 	}
 	/// `c`, whole bars, after the end.
 	void append(const Clip& c) { paste(ceilBar(len), c); }
@@ -301,7 +407,7 @@ inline std::string toText(const std::vector<Ev>& ev) {
 	for (const Ev& e : ev) {
 		std::snprintf(b, sizeof(b), "%s%d:%.5g", s.empty() ? "" : ",", int(e.t - was), double(e.v));
 		s += b, was = e.t;
-		if (e.bend != kHold) s += "~" + std::to_string(int(e.bend));
+		if (e.bend > kCut) s += "~" + std::to_string(int(e.bend));  // a cut is saved beside (Arrangement.cpp): an older Sylve reads the same song
 	}
 	return s;
 }

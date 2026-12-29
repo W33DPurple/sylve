@@ -34,7 +34,7 @@ inline void mentalKit(int index, KitWriter& w) {
 			w.fx(1, {{TF_FTYPE, FK_HP}, {TF_CUTOFF, 0.4f}, {TF_DRIVE, 0.3f}});
 			w.sound(2, "HAT C", P(perc::H909_CH), 0.7f, 0.58f, {{TP_DECAY, 0.25f}});
 			w.fx(2, {{TF_FTYPE, FK_HP}, {TF_CUTOFF, 0.6f}});
-			w.sound(3, "HAT O", P(perc::H909_OH), 0.6f, 0.42f, {{TP_C1, 0.4f}});
+			w.sound(3, "HAT O", P(perc::H909_OH), 0.6f, 0.42f, {{TP_DECAY, 0.07f}});
 			w.fx(3, {{TF_FTYPE, FK_HP}, {TF_CUTOFF, 0.5f}});
 			w.sound(4, "CLAP", I909_CP, 0.6f, 0.5f, {{TP_DECAY, 0.4f}});
 			w.fx(4, {{TF_VERB, 0.25f}, {TF_DRIVE, 0.2f}});

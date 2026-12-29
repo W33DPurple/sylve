@@ -1,0 +1,21 @@
+# CANOPEE names the chord of each step, on its panel and in the page NOTES (to look at: the two pictures).
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+choisir Canopee
+attendre 300
+clic "NOTES"
+attendre 300
+clic "7TH"
+clic "#C4:1"
+attendre 200
+clic "TRIAD"
+clic "#A3:5"
+attendre 300
+capture accords_notes.png
+page 0
+attendre 300
+survol "#step 1" 300
+capture accords_panneau.png

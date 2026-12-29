@@ -9,9 +9,9 @@ constexpr int kBoitesKitFirst = 56;
 constexpr int kBoitesKits = 12;
 /// (lot 2512) XBASE, PERKONS, PLUMBUTT, HARDCORE, DMX, after the kits of the world (KitsMonde.hpp);
 /// (lot 2512c) then TUBES, BENT, MOUTH, VACTROL, MESH, MOTORS; (lot 2512d) WATER, GLASS, PAPER, WIRES, PHONE, RADIO, FAUNA, PALMAS;
-/// (lot 2612) DISCO BX, LARSEN, PREPARED, SCRAP, GATED, SWARM.
+/// (lot 2612) DISCO BX, LARSEN, PREPARED, SCRAP, GATED, SWARM; (28/12) TR-707.
 constexpr int kLateKitFirst = 75;
-constexpr int kLateKits = 25;
+constexpr int kLateKits = 26;
 static_assert(kBoitesKits + kLateKits == boites::kBoxes, "a kit a box");
 
 inline void boitesKit(int index, KitWriter& w) {
@@ -956,6 +956,28 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.steps(6, "..x..x....x..x....x...x.").probBelow(6, 110, 70);
 			w.steps(7, "................................x...............................").cond(7, 32, ratioCond(1, 2));
 			w.machine({{M_ECHO_TIME, 3.f}, {M_ECHO_FBK, 0.45f}, {M_VERB_SIZE, 0.45f}, {M_GLUE, 0.3f}});
+			break;
+		case kLateKitFirst + 25:  // TR-707: a house of the first years; the toms talk before the bar, the cowbell answers the clap.
+			w.sound(0, "KICK", P(S7_BD), 0.84f, 0.5f);
+			w.sound(1, "SNARE", P(S7_SD), 0.46f, 0.5f);
+			w.sound(2, "HAT C", P(S7_CH), 0.42f, 0.58f);
+			w.sound(3, "HAT O", P(S7_OH), 0.42f, 0.42f);
+			w.sound(4, "TOM", P(S7_TM), 0.48f, 0.36f);
+			w.sound(5, "CLAP", P(S7_CP), 0.5f, 0.5f);
+			w.fx(5, {{TF_VERB, 0.2f}});
+			w.sound(6, "BELL", P(S7_CB), 0.34f, 0.66f);
+			w.sound(7, "TAMB", P(S7_TB), 0.34f, 0.4f);
+			w.alt(4, {{TP_TUNE, 0.6458333f}});
+			w.alt(6, {{TP_DECAY, 0.3f}});
+			w.steps(0, "X...X...X...X...");
+			w.steps(1, "...............o.........x..o..o").probBelow(1, 100, 85);
+			w.steps(2, "x.xxx.xxx.xxx.xx").probBelow(2, 110, 94);
+			w.steps(3, "..x...x...x...x.");
+			w.steps(4, "..........................x..xxx").cond(4, 26, COND_FILL).cond(4, 31, ratioCond(1, 2));
+			w.steps(5, "....X.......X...");
+			w.steps(6, "...x..x....x....").probBelow(6, 110, 80);
+			w.steps(7, "x.x.x.x.x.x.x.x.").probBelow(7, 110, 90);
+			w.machine({{M_ECHO_TIME, 3.f}, {M_ECHO_FBK, 0.3f}, {M_VERB_SIZE, 0.35f}, {M_GLUE, 0.35f}});
 			break;
 	}
 }

@@ -2,6 +2,8 @@
 neuve
 accueil 0
 bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 page 0
 gen Foret TECHNO 3
 gen Racine TECHNO 3
@@ -25,7 +27,7 @@ attendre 100
 attendu vu FORET
 clic "FORET"
 attendre 100
-attendu dit Res.Src : SLOT 1
+attendu dit Res.Src : 1 FORET
 clic "Res.Src"
 clic "MASTER"
 attendre 100

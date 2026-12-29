@@ -2,6 +2,24 @@
 
 Three Core pages go on top of the machine: **Session** (the scenes of the rack and the style of the rack), **Scales** (scale, root, tuning) and **Volume** (the console). **Short press = the page stays; button held = a quick look**, it closes when you let go. Note closes everything.
 
+## On their pages
+
+With the mouse, these are two machines of the list on the left: SESSION and PUSH CORE.
+
+**SESSION**, the scenes of the rack:
+
+- **The grid**: a line a scene, a column a machine. Click a pattern = play it or stop it; drag it into another scene = it goes there; right click = the rest.
+- **At the top**: KEEP WHAT PLAYS NOW (a new scene, in the first empty one), BACK AS STORED, STOP ALL, and a slider that goes by hand from the present sound to another scene. SETS is at the right of the first line.
+- **The tabs**: SCENE (who plays, its name, its key), FOLLOWS (what comes next), MAKE (an intro, a build, a drop made from the scene), ALL (how the scenes land, the macros), SETUP.
+
+**PUSH CORE**, the mixer and what counts for everything:
+
+- **Three views**: MIXER, SENDS and EFFECTS. Each of the sixteen channels has H, M, L (the equalizer), F (the filter), its four sends, its pan, its two inserts, M and S. A double click puts a knob back.
+- **At the top**: the tempo, SWING, CLICK, the root and the scale of every machine.
+- **Drag a name onto another channel**: the two machines share it, with one volume for both.
+- **The eight big knobs**: Low, Mid, High, Filter, Drive, Width, Pan, Level.
+- **The tabs**: CHANNEL, EFFECTS (the four returns), MASTER, TEMPO, GROUPS, MOVES, SETUP (recording, the macros, the Push and the clock, the Launch Control).
+
 ## Session: the whole rack
 
 Column = a machine (◄ ► = columns 9-16), pad = one of its patterns; scene buttons = the scenes of the rack (A1 … D8). The row above the pads = mute of the column. Device = rack view / RACK MACRO. Tapping the playing pattern again does nothing (Shift = restart it). **Shift + Session = EVERYBODY ON THE BAR** (all the machines realigned on the bar).
@@ -52,12 +70,19 @@ Pages (◄ ►): VOLUME, SENDS, SENDS, PAN. Encoder = the channel; row 8 pressed
 | Device tab | Contents |
 | --- | --- |
 | EQ 1/2, 2/2 | EQ of the channel (encoder 6 = WIDTH); KILL |
-| COMP, DUCK | Compressor; duck on the kick |
+| COMP, DUCK | Compressor; the duck of the channel, its gate, and SC BUS (see Ducking below) |
 | SENDS, BUSES, RETURNS | Sends, the 4 buses (A REVERB, B ECHO, C GRAINS, D SHIMMER; TYPE in BUSES), their returns |
 | MASTER 1/3, 2/3, 3/3 | The master; CEILING in 2/3 |
 | MIX 1/2 | 1 MUTE QUANT, 2 GLIDE, 3 ORDER, 4 **RACK NRG** (EACH / ALL / NONE) |
 
-**A machine keeps its channel.** Adding, removing or moving a machine in Rack does not change the channel of the others: a new one takes the first free channel. With **ORDER** (RACK / FIXED), the machines are arranged again, and volume, pan, sends, mute, solo, inserts, EQ, duck, groove and group follow each one. **The DJ filter of a channel** is here: Volume, Device, EQ tab, encoder 4 FILTER (or XL, FILTERS mode).
+**A machine keeps its channel.** Adding, removing or moving a machine does not change the channel of the others: a new one takes the first free channel. With **ORDER** (RACK / FIXED), the machines are arranged again, and volume, pan, sends, mute, solo, inserts, EQ, duck, groove and group follow each one. **The DJ filter of a channel** is here: Volume, Device, EQ tab, encoder 4 FILTER (or XL, FILTERS mode).
+
+**Ducking.** The Duck of every machine and the DUCK of every channel have the same travel: 25 % = -3 dB, 50 % = -8, 75 % = -15, 100 % = -24. The dip begins and ends without a click.
+
+- **What it dips under.** Volume, Device, DUCK tab, press it again up to **SC BUS**. Encoder 1 **KEY**: the kick of FORÊT, a channel (CH 1 to 16), or CLOCK, one hit a beat. The key follows its machine when the channels are arranged again. **DUCK+**, encoder 1 SOURCE: the same choice for one channel alone.
+- **How long it lasts.** SC BUS, encoder 3 **LENGTH**: KEY = as long as the kick rings; OWN = the hit alone, then the RELEASE of each machine; 1/32 to 1/4 = on the tempo, back in time for the next hit. A new session starts on OWN, an older one keeps KEY.
+- **Which part.** DUCK+, encoder 7 **BAND**: FULL; LOW, under 250 Hz; SUB, under 120 Hz (the bass leaves room for the kick, its growl stays); MID, 250 Hz to 2.5 kHz (a pad leaves room for a voice).
+- A machine that has its own Duck and a channel that has one too dip twice. The MIXER, with the mouse, says "its machine ducks too".
 
 With Device open, line 4 **always** names the eight tabs (the 5th is called **REV BUS**); holding Select does not change it. **Changing the reverb**: Volume, Device, 5th button **REV BUS**, encoder 1 = **TYPE**; Left / Right = buses B, C, D.
 
@@ -111,7 +136,7 @@ With Device open, line 4 **always** names the eight tabs (the 5th is called **RE
 | Gesture (Session) | Effect |
 | --- | --- |
 | Hold Mute + scene | The scene stores the mutes and solos of the 16 channels; again = forgotten |
-| Shift + Mute + scene | SCENE MUTES ON / OFF (also in the Core menu) |
+| Shift + Mute + scene | SCENE MUTES ON / OFF (with the mouse: SESSION, tab ALL, **Bring Mutes Back**) |
 | Duplicate + scene | Stores the mutes too, when SCENE MUTES is ON |
 
 The mutes come back with the scene, on its bar (by hand, chain or SENTIER); they are musical mutes. New rack: ON; a patch without this setting: OFF.

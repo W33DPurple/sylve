@@ -1,0 +1,76 @@
+# GRAINE of 1.6: sounds dropped on its slots (one, two, a file that is no sound), one Undo, the third page of AMP,
+# GEN at an even level. The levels (dB) asked here are estimated: never played with this code.
+depart
+accueil 0
+bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
+lecture 0
+bpm 120
+attendre 500
+lecture 1
+mesures 4
+lecture 0
+attendre 2000
+export ../robot/41_graine_sons/son 1 2 prise boucle
+neuve
+accueil 0
+bulle 0
+ajouter Graine
+choisir Graine
+haut Graine
+attendre 200
+
+dire a sound on the slot 2, played
+photo vide
+deposer "#slot 2" ../robot/41_graine_sons/son_MASTER.wav
+reel 800
+attendu change vide
+clic "#slot 2"
+son
+mesures 1
+son
+attendu son Graine -40 3
+
+dire a file that is no sound: said, the slot keeps what it had
+photo un
+deposer "#slot 2" ../../app/tests/robot/41_graine_sons.txt
+reel 500
+attendu message slot 2
+attendu egal un
+
+dire two at once, from the slot 4: one Undo takes both back
+deposer "#slot 4" ../robot/41_graine_sons/son_MASTER.wav ../robot/41_graine_sons/son_MASTER.wav
+reel 800
+attendu change un
+attendre 200
+Undo
+reel 800
+attendu egal un
+
+dire AMP 3/3: Sustain, Release, Vary, and what each changes
+onglet 3 3
+ecran
+attendu ecran Sustain
+attendu ecran Vary
+balaye 8 2 3 3
+
+dire GEN: the slot as loud as before (6 dB at most)
+lecture 1
+son
+mesures 2
+son
+gen Graine TECHNO 5
+mesures 1
+son
+mesures 2
+son
+attendu son Graine -40 3
+lecture 0
+photo fin
+sauver ../robot/41_graine_sons/graine.vcv
+ouvrir ../robot/41_graine_sons/graine.vcv
+accueil 0
+bulle 0
+reel 800
+diff fin 8

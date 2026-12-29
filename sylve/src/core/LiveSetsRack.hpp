@@ -690,6 +690,15 @@ private:
 					json_array_set_new(own, i, json_integer(mv.second));
 					break;
 				}
+		json_t* seats = data ? json_object_get(data, "chSeats") : nullptr;  // (voies) [channel, place, machine, by hand]
+		for (size_t i = 0; i < json_array_size(seats); i++) {
+			json_t* o = json_array_get(seats, i);
+			for (const auto& mv : moved)
+				if (json_is_array(o) && json_integer_value(json_array_get(o, 2)) == mv.first) {
+					json_array_set_new(o, 2, json_integer(mv.second));
+					break;
+				}
+		}
 		for (size_t i = 0; i < json_array_size(arr); i++) {
 			json_t* o = json_array_get(arr, i);
 			json_t* id = json_object_get(o, "id");

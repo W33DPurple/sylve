@@ -10,6 +10,8 @@
 - **Xpander** : six voix qui respirent chacune ; dernière page de SOURCE = sa **matrice** (encodeur 1 View MATRIX / LFO / ENV / RAMP, 2 la case ; MATRIX : Source, Dest, Amount, `Used n/20`).
 - **Resona** : chaque note tenue est un résonateur (Model MODAL, SYMPA, STRING, FM, BOWED), frappé sur le tempo (Strike), soufflé (Breath ; sur BOWED, verre ou cloche frottés, Breath est l'archet), ou excité par la SOURCE de la couche ; Struct, Damping, Wide.
 - **Additive** : Scan ne laisse passer qu'une bande d'harmoniques (Center, Span), Travel la promène seule, FM tord le tout.
+- **Tape** : elle joue aussi fort que les autres moteurs dès son premier passage, et garde ce niveau quand la boucle se remplit.
+- **Mimeo** (Hold = PADS) : un pad tient la boucle une fois que la mémoire en a entendu une entière ; tapé plus tôt, il la prend dès qu'elle est là.
 - **Binaural** : au casque (le battement est entre les oreilles) ; sur enceintes, Width 0 ou Pulse.
 - **Synthi** : 8 patchs (DRONE, XMOD, RING, BLEEP, WIND, CHAOS, TRAPEZ, RUN), 4 broches libres ; TIMBRE / POSITION = le manche ; **une seule colonne**, tiré par GEN dans 12 styles sur 20.
 - **Lyra** : les 8 rangées = les 8 capteurs ; Hold = drone sans rien tenir, Tail = relâché jusqu'à 20 s.
@@ -18,7 +20,7 @@
 
 ## Les boutons
 
-**Note, le champ** : colonne = couche ; rangée = note ajoutée (tonique, quinte, octave, dixième, douzième, quatorzième, 2 octaves, neuvième). Tap = la note entre et reste ; tap bref sur une note qui sonne = elle s'éteint ; l'écran dit `L2 Solina: C5  min 10th`. Pression = la note gonfle. Rangée du bas = choisir la couche (Shift = muet, **Mute tenu + bouton** = muet aussi, Solo tenu + bouton = solo, Delete + bouton = ses notes s'en vont). Encodeurs : Level, Timbre, Tone, Swell, Release, **Space**, Move, Pan de la couche (toucher un encodeur = les pads montrent ce réglage pour les 8 ; Shift + encodeur n = couche n). Strip = souffle (50 % neutre). **Repeat = FREEZE** (tap = bascule, tenu = le temps de l'appui) ; **Delete + Repeat = TAILS**. **Accent = ABSORB** (tenu + enc. 1 / 2 = source / niveau). Record = la colonne Tape enregistre. Pédale 1 = tenir toutes les notes.
+**Note, le champ** : colonne = couche ; rangée = note ajoutée (tonique, quinte, octave, dixième, douzième, quatorzième, 2 octaves, neuvième). Tap = la note entre et reste ; tap bref sur une note qui sonne = elle s'éteint ; l'écran dit `L2 Solina: C5  min 10th`. Pression = la note gonfle. Un pad frappé plus fort rend sa couche plus forte et plus claire, un pad doux plus sombre (une BRUME de la 1.6). Rangée du bas = choisir la couche (Shift = muet, **Mute tenu + bouton** = muet aussi, Solo tenu + bouton = solo, Delete + bouton = ses notes s'en vont). Encodeurs : Level, Timbre, Tone, Swell, Release, **Space**, Move, Pan de la couche (toucher un encodeur = les pads montrent ce réglage pour les 8 ; Shift + encodeur n = couche n). Strip = souffle (50 % neutre). **Repeat = FREEZE** (tap = bascule, tenu = le temps de l'appui) ; **Delete + Repeat = TAILS**. **Accent = ABSORB** (tenu + enc. 1 / 2 = source / niveau). Record = la colonne Tape enregistre. Pédale 1 = tenir toutes les notes.
 
 **Note une 2e fois : KEYS.** Clavier dans la gamme pour la couche choisie (en bas à gauche = tonique ; à droite = degré suivant ; une rangée = trois degrés). 8 notes par couche, communes au champ (`L2: 8 notes, take one away`). **Shift + Note = IN KEY / CHROMATIC** (`KEYS CHROMATIC: lit = in key`) ; la vue est gardée dans le patch.
 

@@ -30,8 +30,11 @@
 #include "../core/ScenePages.hpp"  // (patterns32) the scene cells = the rack page shown
 #include "Editor.hpp"
 #include "Facade.hpp"
+#include "FindSound.hpp"
 #include "InsertMenu.hpp"
 #include "ModMenu.hpp"
+#include "MuteSolo.hpp"
+#include "PatternButton.hpp"
 #include "Look.hpp"  // (2026-11-19, CERNES)
 #include "SlotNames.hpp"
 #include "../core/cernes/RecolteGeom.hpp"
@@ -479,6 +482,7 @@ struct RecolteView : widget::Widget APP_SPOTS {
 };
 
 // --- (2026-11-05) the editor of the panel ---------------------------------------------------
+constexpr int kRecolteUser = 100;  // the menu of the bank, on the panel only
 const facade::EditorButton kRecolteButtons[] = {
 	{"REC", "Capture into the track from the next bar (New; again = cancelled)", pushrecolte::PA_NEW, facade::EB_TOGGLE, -1, 0, true},
 	{"RETRO", "The last bars of the memory become the loop, in phase (Shift + New)", pushrecolte::PA_RETRO, facade::EB_BUTTON, -1, 0, true},
@@ -487,7 +491,7 @@ const facade::EditorButton kRecolteButtons[] = {
 	{"MUTE", "Mute (Shift + its button, or Mute held + it)", pushrecolte::PA_MUTE, facade::EB_TOGGLE, -1, 0, true},
 	{"SOLO", "Solo (Solo held + its button)", pushrecolte::PA_SOLO, facade::EB_TOGGLE, -1, 0, true},
 	{"STUTTER", "Repeat: every playing track repeats its last 1/16 (a click = on, again = off)", pushrecolte::PA_STUTTER, facade::EB_TOGGLE, -1, 0, false},
-	{"USER", "The eight loops into your bank as WAV files (User)", pushrecolte::PA_USER_SAVE, facade::EB_BUTTON, -1, 0, false},
+	{"USER", "Your bank: save, load (User)", kRecolteUser, facade::EB_MENU, -1, 0, false},
 	// (reana3) SCRATCH: the loop as a record (Shift + Repeat; Shift + the strip = by hand)
 	{"SCRATCH", "Scratch the track: the loop as a record, its moves on the clock (Shift + Repeat; a click = on, again = off)", pushrecolte::PA_SCRATCH,
 	 facade::EB_TOGGLE, -1, 0, true},
@@ -529,6 +533,18 @@ inline void recolteFormat(const core::EditCell& cell, float v, char* out, size_t
 		std::snprintf(out, size, "%d bar%s", static_cast<int>(std::lround(v)), std::lround(v) == 1 ? "" : "s");
 		return;
 	}
+	if (id >= pushrecolte::kEditDuck && id < pushrecolte::kEditMore) {  // the words of the Push
+		const int i = static_cast<int>(std::lround(v));
+		if (id == pushrecolte::kEditDuck + pushrecolte::DK_REL)
+			std::snprintf(out, size, "%d ms", static_cast<int>(std::lround(pushrecolte::duckReleaseSeconds(v) * 1000.f)));
+		else if (id == pushrecolte::kEditStyle)
+			std::snprintf(out, size, "%s", i > 0 ? core::rackgen::genreName(i - 1) : "ITS OWN");
+		else if (id == pushrecolte::kEditStretch)
+			std::snprintf(out, size, "%s", i ? "ON" : "OFF");
+		else
+			std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(v * 100.f)));
+		return;
+	}
 	if (id >= pushrecolte::kEditGene && id < pushrecolte::kEditGeneEnd) {  // (moteurs) GENES
 		const int n = recolte::GR_EVERY - recolte::GN_ON;
 		pushrecolte::Surface::geneText(recolte::GN_ON + (id - pushrecolte::kEditGene) % n, v, out, size);
@@ -556,6 +572,10 @@ inline void recolteFormat(const core::EditCell& cell, float v, char* out, size_t
 	}
 	if (id < 0 || id >= recolte::kParamCount) {
 		core::editPlainText(cell, v, out, size);
+		return;
+	}
+	if (id >= recolte::pShape0) {  // (29/12)
+		core::shape::text(recolte::shapeCtl(id), v, out, size);
 		return;
 	}
 	if (id >= recolte::pKeep(0) && id < recolte::pKeep(0) + recolte::kTracks) {
@@ -598,8 +618,13 @@ inline void recolteSource(int src, const Recolte* module, char* out, size_t size
 
 inline facade::EditorConfig recolteEditor(Recolte* module) {
 	facade::EditorConfig c;
+	c.elementWord = "Track";
 	pushrecolte::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
 	c.mods = &pushrecolte::modTable();
 	c.mod = s ? &s->mod : nullptr;  // (corr3) what plays on a cell, and its menu
 	c.withLive(s ? &s->liveSet : nullptr, module);
@@ -659,6 +684,18 @@ inline facade::EditorConfig recolteEditor(Recolte* module) {
 	};
 	c.buttons = kRecolteButtons;
 	c.buttonCount = static_cast<int>(sizeof(kRecolteButtons) / sizeof(kRecolteButtons[0]));
+	c.buttonMenu = [module](int id, ui::Menu* menu) {  // (souris) as on the other machines: save, load
+		if (id != kRecolteUser || !module)
+			return;
+		core::EditorLink* link = &module->surface_->editor;
+		menu->addChild(createMenuItem("Save the eight loops (WAV files)", "User", [link]() { link->act(pushrecolte::PA_USER_SAVE); }));
+		module->serviceUser();
+		const int n = module->userBank_.count();
+		if (n > 0)
+			menu->addChild(new MenuSeparator);
+		for (int i = 0; i < n; i++)
+			menu->addChild(createMenuItem(std::string("Load ") + module->userBank_.name(i), "", [module, i]() { module->userBank_.askLoad(i); }));
+	};
 	return c;
 }
 
@@ -715,7 +752,94 @@ const facade::Help kRecolteHelp = {
 	true,
 };
 
+#ifdef PUSHRACK_APP
+struct RecolteWidget : ModuleWidget, appcore::Does {
+	/// (app) What its page (res/pages/recolte.js) draws that is no setting: {"ring": the bars in memory, "st" STUTTER, "sc"
+	/// SCRATCH, "k": [the loop played as notes or -1, its slice], "t": a list a loop: bits (1 a take, 2 it plays, 4 it will at
+	/// the bar, 8 recording, 16 it waits to record, 32 overdub, 64 a new order at the bar, 128 a file, 256 its file is
+	/// missing), the number of its take, the bars recorded, its bars, its slices, the one START is on, the tempo of its file,
+	/// its order (0: as recorded), where its slices start (0: equal parts), its marks}.
+	std::string pageState() {
+		const pushrecolte::Surface& u = *rm()->surface_;
+		const pushrecolte::Surface::Shown& s = u.front();
+		const int plays = u.editor.actionState(pushrecolte::PA_PLAY);
+		std::string o = string::f("{\"ring\":%d,\"st\":%d,\"sc\":%d,\"k\":[%d,%d],\"t\":[", s.ringBars, int(s.stutter), int(s.scratch), s.keysTrack, s.keysSlice);
+		const auto list = [&o](const int16_t* v, int n) {
+			for (int j = 0; j < n; j++)
+				o += string::f(j ? ",%d" : "[%d", int(v[j]));
+			o += n ? "]" : "[]";
+		};
+		for (int t = 0; t < recolte::kTracks; t++) {
+			const int bits = int(!s.empty[t]) | (plays >> t & 1) << 1 | int(s.queued[t]) << 2 | int(s.rec[t]) << 3 | int(s.armed[t]) << 4 | int(s.dub[t]) << 5
+			                 | int(s.waits[t]) << 6 | int(s.file[t]) << 7 | (s.missing >> t & 1) << 8;
+			const int n = std::max(1, std::min(s.slices[t], int(recolte::kMaxSlices)));
+			o += string::f("%s[%d,%u,%d,%d,%d,%d,%.1f,", t ? "," : "", bits, s.take[t], s.recDone[t], s.bars[t], n, s.start[t], s.fileBpm[t]);
+			if (s.ordered[t])
+				for (int j = 0; j < recolte::kSlices; j++)
+					o += string::f(j ? ",%d" : "[%d", int(s.order[t][j]));
+			o += s.ordered[t] ? "]," : "0,";
+			bool equal = true;
+			for (int j = 0; j < n; j++)
+				equal = equal && std::abs(s.cut[t][j] - j * 10000 / n) < 2;
+			if (equal)
+				o += "0";
+			else
+				list(s.cut[t], n);
+			o += ",";
+			list(s.markAt[t], std::max(0, std::min(s.marks[t], genes::kSplicesMax)));
+			o += "]";
+		}
+		return o + "]}";
+	}
+	/// Where each loop is, 0..9999: in its take, then in the loop as it is heard; -1: it is silent.
+	std::string pageHeads() {
+		const pushrecolte::Surface::Shown& s = rm()->surface_->front();
+		std::string o;
+		for (int t = 0; t < recolte::kTracks; t++)
+			o += string::f("%s%d,%d", t ? "," : "", s.head[t] < 0.f ? -1 : int(s.head[t] * 9999.f), s.phase[t] < 0.f ? -1 : int(s.phase[t] * 9999.f));
+		return o;
+	}
+	/// The shape of a take: '0' to 'o', 64 heights, a letter for each of its 512 parts.
+	std::string pageWave(int t) {
+		const uint8_t* w = rm()->surface_->front().fine[clamp(t, 0, recolte::kTracks - 1)];
+		const float top = std::max(48.f, float(*std::max_element(w, w + recolte::kFine)));
+		std::string o(recolte::kFine, '0');
+		for (int i = 0; i < recolte::kFine; i++)
+			o[i] = static_cast<char>('0' + static_cast<int>(63.f * w[i] / top));
+		return o;
+	}
+	Recolte* rm() { return dynamic_cast<Recolte*>(module); }
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		if (!rm())
+			return false;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		if (is("state"))
+			return said = pageState(), true;
+		if (is("heads"))
+			return said = pageHeads(), true;
+		if (is("wave"))
+			return said = pageWave(n), true;
+		using U = pushrecolte::Surface;
+		static const struct {
+			const char* word;
+			int action;
+		} kDoes[] = {{"play", pushrecolte::PA_PLAY}, {"rec", pushrecolte::PA_NEW}, {"retro", pushrecolte::PA_RETRO}, {"dub", pushrecolte::PA_DUB},
+		             {"clear", pushrecolte::PA_CLEAR}, {"stutter", pushrecolte::PA_STUTTER}, {"scratch", pushrecolte::PA_SCRATCH},
+		             {"order", pushrecolte::PA_SLGEN}, {"straight", pushrecolte::PA_SLBACK}, {"twice", pushrecolte::PA_FILE_X2}, {"half", pushrecolte::PA_FILE_HALF},
+		             {"slice", U::AA_SLICE}, {"place", U::AA_PLACE}, {"keys", U::AA_KEYS}, {"keysoff", U::AA_KEYS_OFF}, {"note", U::AA_NOTE},
+		             {"mark", U::AA_MARK}, {"unmark", U::AA_UNMARK}, {"markto", U::AA_MARK_TO}, {"copy", U::AA_COPY}, {"give", U::AA_GIVE}};
+		if (is("give") && rm()->surface_->front().empty[clamp(n & 15, 0, recolte::kTracks - 1)])  // (29/12) the loop is in the first four bits
+			return said = "This loop is empty", false;
+		if (is("give") && word[0])  // the slice in words, 1 the first
+			n = U::appArg(n, std::atoi(word) - 1);
+		for (const auto& d : kDoes)
+			if (is(d.word))
+				return rm()->surface_->editor.act(d.action, n);
+		return false;
+	}
+#else
 struct RecolteWidget : ModuleWidget {
+#endif
 	bool roomMade = false;
 	int inScan_ = 0;  // (lot 0812H entree)
 	/// (lot 0812H entree) The channel of Push Core (1-8) that the output cabled
@@ -764,8 +888,15 @@ struct RecolteWidget : ModuleWidget {
 		view->module = module;
 		view->box.size = Vec(kRecolteWidth, G::kFootY);
 		addChild(view);
+		for (int t = 0; t < recolte::kTracks; t++)  // (souris) the mute and the solo of each track
+			facade::addMuteSolo(this, Vec(G::kLanesX + G::kMsX, G::kLanesY + G::kLane0Y + t * G::kLanePitch + (G::kLaneH - G::kKeySize) / 2.f), Vec(G::kMsW, G::kKeySize + 1.f),
+			                    "track", t + 1, [module, t]() {
+				const pushrecolte::Surface::Shown& s = module->surface_->front();
+				return (s.muted[t] ? facade::MuteSolo::MS_MUTED : 0) | (s.solo[t] ? facade::MuteSolo::MS_SOLO : 0);
+			}, [module, t](bool solo) { module->surface_->editor.act(solo ? pushrecolte::PA_SOLO : pushrecolte::PA_MUTE, t); });
 		// The scenes' clicks: as on the other machines (Shift = now, hold = store, right click = the rest).
-		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(G::kScenesX, G::kSceneY), Vec(8 * G::kScenePitch, G::kSceneH), 0.f, G::kScenePitch);
+		facade::addPatternButton(this, Vec(G::kRightX + G::kCardW - 14.f - facade::kPatternButtonW, G::kCardY + 50.5f), cernes::ink(), resin());
+		facade::addPatternScenes(this, module ? &module->surface_->editor : nullptr, Vec(G::kScenesX, G::kSceneY), Vec(8 * G::kScenePitch, G::kSceneH), 0.f, G::kScenePitch);
 		look::addTag(this, module, Vec(kRecolteWidth - cernes::kMargin - 240.f, 10.f), 240.f);
 		// (2026-11-05) The editor, magnified (its words at 12 px): everything the Push sets, with the mouse.
 		look::addEditor(this, recolteEditor(module), Vec(G::kRightX + 5.f, G::kEditorY + 5.f), Vec(G::kRightW - 10.f, G::kEditorH - 10.f), G::kEditorZoom);
@@ -830,6 +961,7 @@ struct RecolteWidget : ModuleWidget {
 		menu->addChild(createBoolMenuItem("Editor: follow the Push", "", [m]() { return m->surface_->editor.follow.load(); },
 		                                  [m](bool v) { m->surface_->editor.follow.store(v); }));
 		menu->addChild(createMenuLabel("Memory: 10 buffers of 64 s (48 kHz, 16 bits), 123 MB, allocated with the module."));
+		facade::addFindSound(menu, m);
 		// (2026-11-13, ultime) A WAV file into a track (by the spare: Undo brings
 		// back the loop it replaces); its bars the nearest of 1-16 at the tempo
 		// now, PITCH keeps. The Push: Shift + Browse.
@@ -883,7 +1015,7 @@ struct RecolteWidget : ModuleWidget {
 					c.kind = pushrecolte::MouseCmd::BREAK_COPY;
 					c.track = static_cast<int8_t>(t);
 					m->surface_->mouse.push(c);
-				}));
+				}, m->surface_->front().empty[t]));  // (29/12) an empty loop has nothing to give
 		}));
 		menu->addChild(createSubmenuItem("All 8 slices of a track for FORET (REC 1-8)", "", [m](ui::Menu* sub) {
 			for (int t = 0; t < recolte::kTracks; t++)
@@ -892,7 +1024,7 @@ struct RecolteWidget : ModuleWidget {
 					c.kind = pushrecolte::MouseCmd::SLICE_ALL;
 					c.track = static_cast<int8_t>(t);
 					m->surface_->mouse.push(c);
-				}));
+				}, m->surface_->front().empty[t]));
 		}));
 		// (2026-11-05) wave 3: a slice for FORET (the Push: a slice held + Duplicate).
 		menu->addChild(createSubmenuItem("Copy a slice for FORET (REC 1)", "", [m](ui::Menu* sub) {

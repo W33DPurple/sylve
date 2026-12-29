@@ -71,6 +71,9 @@ struct Inputs {
 	// Added to a foot slider, 10 V for its whole travel, the sum kept within it.
 	float loudnessCv = 0.f, filterCv = 0.f;
 	bool noteSync = false;  // (lot 2412 moteurs) the Minitaur's Note Sync: both ramps start again at this sample
+	// (29/12) A host's own envelopes in the place of the two contours, 0..1, and octaves added to the cutoff.
+	float ampEnv = 0.f, filtEnv = 0.f, cutoffOct = 0.f;
+	bool envOn = false;
 	// (lot 0812) A host's drive between the oscillators and the filter (RACINE
 	// and SPORE's Drv Pos PRE), at the rate of the voice, 1.0 = half the reference (the sawtooth's swing, Voice.hpp).
 	// None (as constructed): the stock voice, sample for sample.
@@ -308,6 +311,10 @@ struct Engine {
 		// --- Contours.
 		float c = loudness.process(trigger, loudnessNetwork, p.decayOn, dt);
 		float e = contour.process(trigger, filterNetwork, dt);
+		if (in.envOn) {  // as high as the two capacitors go: 11.4 V, and 8.7 V of CONTOUR AMOUNT
+			c = 11.4f * clampf(in.ampEnv, 0.f, 1.f);
+			e = 8.7f * clampf(p.contour, 0.f, 1.f) * clampf(in.filtEnv, 0.f, 1.f);
+		}
 		tapLoudness = c;
 		tapContour = e;
 
@@ -330,6 +337,8 @@ struct Engine {
 		float amps = sAmps + e / kContourOhm + key / kKeyTrackOhm + kSupply * sFilter / footOhm;
 		float volts = amps / (tSiemens + 1.f / footOhm);
 		float cutoff = kCutoffZeroHz * std::exp2(clampf(volts / kVoltsPerOctave, -6.f, 14.f));
+		if (in.cutoffOct != 0.f)
+			cutoff *= std::exp2(clampf(in.cutoffOct, -6.f, 6.f));
 		cutoff = clampf(cutoff, kCutoffMinHz, voice.maxCutoff);
 		tapCutoff = cutoff;
 

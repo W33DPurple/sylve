@@ -29,6 +29,9 @@
 #include "Facade.hpp"
 #include "Look.hpp"  // (2026-11-19, CERNES)
 #include "../core/cernes/EcorceGeom.hpp"
+#ifdef PUSHRACK_APP
+#include "../core/AppSpot.hpp"
+#endif
 
 #include <cmath>
 
@@ -42,6 +45,9 @@ inline NVGcolor resin(float a = 1.f) { return cernes::rgb(ecorceId().resin, a); 
 }  // namespace
 
 #include "EcorceGraph.hpp"  // (lot 9)
+#ifdef PUSHRACK_APP
+#include "../core/AppSay.hpp"
+#endif
 
 namespace {
 
@@ -389,6 +395,10 @@ inline facade::EditorConfig ecorceEditor(Ecorce* module) {
 	facade::EditorConfig c;
 	pushecorce::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
 	c.mods = &pushecorce::modTable();
 	c.mod = s ? &s->mod : nullptr;  // (corr3) what plays on a cell, and its menu
 	c.withLive(s ? &s->liveSet : nullptr, module);
@@ -488,7 +498,91 @@ const facade::Help kEcorceHelp = {
 	false,
 };
 
+#ifdef PUSHRACK_APP
+struct EcorceWidget : ModuleWidget, appcore::Does {
+	EcorceGraph* graph_ = nullptr;
+	bool deltaPage_ = false;  // DELTA asked on its page: it goes with the page
+	/// All its page draws that does not move: the masters, the ways to listen, LEARN's round, the band alone, the reference.
+	std::string pageState() const {
+		const pushecorce::Surface::Shown& s = m->surface_->front();
+		std::string o = "{\"names\":[";
+		for (int i = 0; i < ecorce::kScenes; i++)
+			o += (i ? "," : "") + appcore::quoted((s.used >> i) & 1u ? s.name[i] : "");
+		o += string::f("],\"aids\":[%d,%d,%d,%d],\"learn\":%d,\"out\":%d,\"alone\":%d,\"ours\":%d,\"ref\":", s.mono, s.bass, s.before, s.delta, s.learn, s.learnOut, s.listen,
+		               s.ours <= ecorce::kNoLoudness + 1.f ? -9999 : static_cast<int>(std::lround(10.f * s.ours)));
+		const ecorce::RefSound* r = m->surface_->ref.shown();
+		const std::string lost = m->surface_->ref.lost();
+		if (!r)
+			return o + string::f("null,\"reads\":%d,\"lost\":%s}", m->surface_->ref.loading(), appcore::quoted(lost.c_str()).c_str());
+		o += string::f("{\"n\":%s,\"l\":%d,\"bpm\":%.4g,\"on\":%d,\"at\":%d,\"w\":\"", appcore::quoted(r->name.c_str()).c_str(), r->lufs <= ecorce::kNoLoudness + 1.f ? -9999 : static_cast<int>(std::lround(10.f * r->lufs)),
+		               r->tempo.bpm, s.ref, m->surface_->editor.actionState(pushecorce::PA_REF_MATCH));
+		for (int i = 0; i + 1 < ecorce::RefSound::kWave; i += 2)
+			o += string::f("%02x", std::max(r->wave[i], r->wave[i + 1]));
+		o += "\",\"s\":[";
+		double all = 0.0;  // as on the graph of the panel: its bands cover each sound twice, 3 dB over the whole of it
+		for (float db : r->spectrum)
+			all += std::pow(10.0, 0.1 * db);
+		const float lift = 3.f - static_cast<float>(10.0 * std::log10(std::max(all, 1e-12)));
+		for (int i = 0; i < ecorce::kSpecBands; i++)
+			o += string::f(i ? ",%d" : "%d", static_cast<int>(std::lround(10.f * math::clamp(r->spectrum[i] + lift, -99.f, 99.f))));
+		return o + string::f("]},\"reads\":%d,\"lost\":%s}", m->surface_->ref.loading(), appcore::quoted(lost.c_str()).c_str());
+	}
+	/// (app) What its page asks, and the list MASTER of it: the master that plays.
+	bool appDo(const char* verb, const char*, int n, std::string& said) override {
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		if (!m)
+			return false;
+		if (is("state"))
+			return said = pageState(), true;
+		if (is("curves"))
+			return graph_ ? (said = graph_->pageCurves(), true) : false;
+		if (is("tool")) {  // a pad of the first row: 4 MONO, 5 the lows alone, 6 the meters again, 7 A / B
+			if (n < 0 || n >= pushecorce::T_COUNT)
+				return false;
+			return m->askTool.store(n, std::memory_order_release), true;
+		}
+		if (is("learn"))
+			return m->askTool.store(Ecorce::kAskLearn, std::memory_order_release), true;
+		if (is("delta"))
+			return deltaPage_ = !m->surface_->front().delta, m->askTool.store(Ecorce::kAskDelta, std::memory_order_release), true;
+		if (is("alone"))  // -1: everything again
+			return m->surface_->editor.act(n >= 0 && n < ecorce::kPeqBands ? pushecorce::PA_LISTEN + n : pushecorce::PA_LISTEN_OFF), true;
+		if (is("hear"))
+			return m->surface_->editor.act(pushecorce::PA_REF_HEAR), true;
+		if (is("match"))
+			return m->surface_->editor.act(pushecorce::PA_REF_MATCH), true;
+		if (is("away"))
+			return m->surface_->ref.ask(""), true;
+		if (is("seek"))
+			return m->surface_->seekAsk.store(math::clamp(static_cast<float>(n) / 1000.f, 0.f, 0.999f), std::memory_order_release), true;
+		if (!is("name"))
+			return false;
+		const int s = m->surface_->front().sceneNow;
+		if (s < 0 || s >= ecorce::kScenes)
+			return said = "No master plays", false;
+		Ecorce* mod = m;
+		appcore::typeWord(string::f("The name of master %s", session::sceneTag(s)), m->surface_->front().name[s], 8, true, [mod, s](const std::string& t) {
+			if (t.empty())
+				return std::string("A name first");
+			for (int part = 0; part < 2; part++) {
+				core::EditAsk e;
+				e.op = core::EA_ACTION;
+				e.a = static_cast<int16_t>(pushecorce::PA_NAME + part);
+				e.element = static_cast<int8_t>(s);  // whatever plays by then
+				uint32_t letters = 0;
+				for (int i = 0; i < 4; i++)
+					if (const size_t at = static_cast<size_t>(part * 4 + i); at < t.size())
+						letters |= static_cast<uint32_t>(t[at] & 0x7F) << (8 * i);
+				e.b = static_cast<int32_t>(letters);
+				mod->surface_->editor.ask(e);
+			}
+			return std::string();
+		});
+		return true;
+	}
+#else
 struct EcorceWidget : ModuleWidget {
+#endif
 	Ecorce* m = nullptr;
 	bool roomMade = false;  // look::makeRoom, once (24 -> 50 HP)
 	bool deltaMouse = false;  // (corr3) DELTA asked here: it goes with the panel (nothing else would say it)
@@ -523,6 +617,9 @@ struct EcorceWidget : ModuleWidget {
 		addChild(figures);
 #endif
 		EcorceGraph* graph = new EcorceGraph;  // (lot 9)
+#ifdef PUSHRACK_APP
+		graph_ = graph;
+#endif
 		graph->m = graph->hand.m = module;
 		graph->box = math::Rect(Vec(G::kGraphX, G::kGraphY), Vec(G::kGraphW, G::kGraphH));
 		addChild(graph);
@@ -571,7 +668,16 @@ struct EcorceWidget : ModuleWidget {
 		if (m) {
 			m->serviceUser();
 			m->surface_->ref.service();  // (lot 9)
+#ifdef PUSHRACK_APP
+			const bool paged = graph_ && graph_->pageAsks();
+			const bool here = !ecorceOffScreen(this) || paged;
+			if (deltaPage_ && !paged) {
+				m->askTool.store(Ecorce::kAskDeltaOff, std::memory_order_release);
+				deltaPage_ = false;
+			}
+#else
 			const bool here = !ecorceOffScreen(this);
+#endif
 			if (wasHere && !here && m->surface_->front().ref)
 				m->askRefOff.store(true, std::memory_order_release);
 			if (wasHere && !here && m->surface_->front().listen >= 0)  // (lot 10)
@@ -611,6 +717,18 @@ struct EcorceWidget : ModuleWidget {
 				deltaMouse = true;
 			}));
 		menu->addChild(createMenuItem("Reference: open a WAV or AIFF...", "or drop it on ECORCE", [mod]() { ecorceOpenRef(mod); }));  // (lot 9)
+#ifdef PUSHRACK_APP
+		menu->addChild(createSubmenuItem("Copy the master that plays to", "", [mod](ui::Menu* sub) {
+			const auto& now = mod->surface_->front();
+			const int page = session::clampScenePage(session::sharedPage().load(std::memory_order_relaxed));
+			for (int k = 0; k < session::kScenesPerPage; k++) {
+				const int i = page * session::kScenesPerPage + k;
+				if (i != now.sceneNow)
+					sub->addChild(createMenuItem(std::string(session::sceneTag(i)) + "  " + ((now.used >> i) & 1u ? now.name[i] : "empty"), "",
+					                             [mod, i]() { mod->surface_->editor.scene(core::SC_COPY, i); }));
+			}
+		}));
+#endif
 		menu->addChild(createMenuItem("Save the controls in the bank", "",
 			[mod]() { mod->askUserSave.store(true, std::memory_order_release); }));
 		menu->addChild(createSubmenuItem("Load from the bank", "", [mod](ui::Menu* sub) {

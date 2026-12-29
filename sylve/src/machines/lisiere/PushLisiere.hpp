@@ -46,6 +46,7 @@
 #include "../../core/Live.hpp"
 #include "../../core/MeterGen.hpp"
 #include "../../core/ModIn.hpp"
+#include "../../core/NoteLink.hpp"
 #include "../../core/ScenePages.hpp"
 #include "../../core/Shared.hpp"
 #include "../../core/StepClip.hpp"
@@ -76,6 +77,7 @@ constexpr int R_VOL = 900, R_PAN = 901, R_DUCK = 902, R_DUCKREL = 903;  // (corr
 constexpr int R_PLAY = 4000;  // + PlayKnob: the four tracks at once
 // ... and those of the panel's editor only, in a track's thousand.
 constexpr int R_FXSLOT = 400, R_FXFAM = 401, R_FXMIX = 402, R_FXSET = 410, R_PAS = 420, R_ARP = 430, R_ECO = 440, R_SENDTO = 441;
+constexpr int R_RECV = R_PAS + 7;  // (souris) which track the notes of another machine play: 0 = the one shown, 1-4
 constexpr int kSubPlay = 0, kSubMix = 1, kSubDuck = 2, kSubVlfo = 0, kSubMacro = 1, kSubCvIn = 2, kSubCvOut = 3, kSubSeq = 0, kSubArp = 1;
 constexpr int kOwn[push::kEncoders] = {R_VOL, onde::filtP(0, onde::FP_CUTOFF), onde::filtP(0, onde::FP_RESO), onde::envP(0, 1), onde::envP(0, 3), onde::P_M1, onde::P_FXMIX, R_PAN};
 constexpr const char* kOwnNames[push::kEncoders] = {"Volume", "Cutoff", "Reso", "Decay", "Release", "Snd M1", "FX MIX", "Pan"};
@@ -83,7 +85,10 @@ constexpr int kSourcePage[push::kEncoders] = {onde::oscP(0, onde::OP_LEVEL), ond
                                               onde::oscP(2, onde::OP_LEVEL), onde::P_SUBLVL,                onde::P_NOISE,                  onde::P_M1};
 constexpr const char* kSourceNames[push::kEncoders] = {"Osc1 Lv", "Osc1Pos", "Osc2 Lv", "Osc2Pos", "Osc3 Lv", "Sub", "Noise", "Snd M1"};
 constexpr int kPlusPage[push::kEncoders] = {-2, onde::P_VOICES, onde::P_LEGATO, onde::P_GLIDE, onde::P_VELAMP, onde::P_WIDTH, onde::P_DRIFT, -3};
-constexpr int kDrivePage[push::kEncoders] = {onde::P_DRIVEX, onde::P_DRIVEX + 1, onde::P_FMORPH, onde::P_FMORPH + 1, onde::P_FOLD, onde::P_FOLDSYM, -1, -1};
+constexpr int kDrivePage[push::kEncoders] = {onde::P_DRIVEX, onde::P_DRIVEX + 1, onde::P_FMORPH, onde::P_FMORPH + 1, onde::P_FOLD, onde::P_FOLDSYM, onde::P_FTYPE + 3, onde::P_FPLACE};
+/// (29/12) The other settings of the folds, on the panel only: each oscillator's, then what ENV 1 and the velocity add to the mix's.
+constexpr int kFoldCells[] = {onde::foldP(0, 0),    onde::foldP(0, 1),     onde::foldP(1, 0),     onde::foldP(1, 1), onde::foldP(2, 0), onde::foldP(2, 1),
+                              onde::P_FTYPE,        onde::P_FTYPE + 1,     onde::P_FTYPE + 2,     onde::P_FENV,      onde::P_FVEL};
 constexpr int kMacroPage[push::kEncoders] = {onde::P_M1, onde::P_M2, onde::P_M3, onde::P_M4, onde::P_M5, onde::P_M6, onde::P_M7, onde::P_M8};
 constexpr int kLfoPages[4] = {12, 13, 18, 19};  // ONDE's pages of VLFO 1-2, 3-4, 5-6, 7-8
 constexpr const char* kSendToNames[2] = {"TRACK", "EMPTY"};
@@ -189,6 +194,8 @@ struct State {
 	lisiere::PlaySet play;
 	float mutAmt = 0.3f;
 	bool eco = false;
+	int drawLaw = atelier::kDrawLaw1;       // (1.6) Surface::drawLaw
+	uint8_t handLen[kTracks][kScenes] = {};  // and its lengths chosen by hand
 };
 /// The buttons of the panel's editor.
 enum PanelAction { PA_GEN, PA_MUTATE, PA_RETURN, PA_INIT, PA_BACK, PA_COUNT };
@@ -231,8 +238,16 @@ struct Surface {
 		lisiere::Deck* deck = nullptr;  // nullptr: nothing taken, or the arpeggiator's
 		uint32_t gen = 0;
 		bool rec = false, arp = false;
+		bool guest = false;  // (souris) a note of another machine: HOLD and the last key played are not its
 	} hand[push::kPadCount];
 	Hand cv[kTracks][4];
+	struct Linked {  // (souris) a voice of the note link: CHANT, CHORDS beside it, a line it follows
+		Hand h;
+		bool down = false;
+		uint16_t serial = 0;
+		int key = -1;
+		float volts = 0.f;
+	} linked[core::kLinkVoices];
 	struct Latched {  // HOLD with no arpeggiator: what the hand left sounding
 		static constexpr int kMax = 32;
 		int8_t key[kMax];
@@ -267,7 +282,13 @@ struct Surface {
 	}
 	int64_t meterOriginSeen = 0;
 
-	Surface() { modTable(); }
+	Surface() {
+		modTable();
+#ifdef PUSHRACK_APP
+		editor.steps.open(kAppLines, kTracks + 1, kAppWords, AW_COUNT);
+		editor.steps.lockKey = [](int t, int i) { return kAppKey * (t + 1) + i; };
+#endif
+	}
 	int tab() const { return kTabs.tabOf(devPage); }
 	int sub() const { return kTabs.subOf(devPage); }
 	atelier::Seq& seq() const { return m->seq[track]; }
@@ -471,7 +492,7 @@ struct Surface {
 		switch (i) {
 			case 0:
 				keepRun(3000, "the length");
-				seq().now().len = machine::nudgeStepped(seq().now().len, delta, 1, atelier::kSeqSteps);
+				handLen[track][m->cur] = static_cast<uint8_t>(seq().now().len = machine::nudgeStepped(seq().now().len, delta, 1, atelier::kSeqSteps));
 				break;
 			case 1:
 			case 2:
@@ -916,13 +937,24 @@ struct Surface {
 		while (m->results.pop(r)) {
 			switch (r.kind) {
 				case lisiere::R_SENT: {
-					int t = track;
-					for (int k = 0; sendTo == 1 && k < kTracks; k++)
-						if (!m->slot((track + k) % kTracks).full) {
-							t = (track + k) % kTracks;
-							break;
-						}
+					if (core::SendTickets::get().dropped(r.ticket))
+						break;  // it was off: ATELIER has said it was not taken
+					// (1.7) the track ATELIER named, whichever is open here; none named: the one open, or the first empty
+					const bool empty = r.place == core::kSendEmpty || (r.place == core::kSendOpen && sendTo == 1);
+					int t = r.place >= 0 && r.place < kTracks ? r.place : track;
+					bool found = !empty;
+					for (int k = 0; empty && k < kTracks && !found; k++) {
+						const int at = r.place == core::kSendEmpty ? k : (track + k) % kTracks;
+						if (!m->slot(at).full)
+							t = at, found = true;
+					}
+					if (!found && r.place == core::kSendEmpty) {
+						core::SendTickets::get().landed(r.ticket, core::kSendNoRoom);
+						guide.say("No empty track for ATELIER's sound");
+						break;
+					}
 					soundIn(t, r.slot, "SEND", " from ATELIER");
+					core::SendTickets::get().landed(r.ticket, t);
 					break;
 				}
 				default:
@@ -945,6 +977,7 @@ struct Surface {
 		c.style = static_cast<uint8_t>(st);
 		c.family = c.base.family;
 		c.seed = seed ? seed : 1u;
+		c.law = static_cast<uint8_t>(lawNow());
 		c.epoch = m->epoch;
 		c.stamp = m->stamp;
 		c.rev = m->rev[scene][t];
@@ -959,23 +992,52 @@ struct Surface {
 		m->seq[t].pat[scene] = p;
 		m->scenes[scene].used = 1;
 	}
+	/// (1.6) The law of GEN's draws (atelier::kDrawLaw1 ..), as ATELIER's surface: a machine of before keeps
+	/// its own, a seed of before given back on Session plays by the first.
+	int drawLaw = atelier::kDrawLaw1;
+	bool seedOfBefore = false;
+	int lawNow() const { return seedOfBefore ? atelier::kDrawLaw1 : drawLaw; }
+	core::genfresh::Recent genRecent[kTracks];  // each track's last four rhythms
+	uint8_t handLen[kTracks][kScenes] = {};     // the length of each line last set by hand
+	/// line(), by a rhythm that is none of the track's last four when the style has others.
+	atelier::Pattern lineNew(int t, int scene, int st, uint32_t sd, const Context& c, uint32_t soundSeed = 0) {
+		if (lawNow() < atelier::kDrawLaw2)
+			return line(t, scene, st, sd, c, soundSeed);
+		atelier::Pattern p;
+		genRecent[t].draw(sd, [&](uint32_t s) { p = line(t, scene, st, s, c, soundSeed); }, [&](int i) { return atelier::seqKind(p, i); });
+		return p;
+	}
 	/// A line for the family of track `t` in style `st`.
 	/// (lot8) `soundSeed`: the GEN of sound asked with it (0: the notes alone), for a RISER's length.
 	atelier::Pattern line(int t, int scene, int st, uint32_t sd, const Context& c, uint32_t soundSeed = 0) const {
 		const int fam = m->scenes[scene].s[t].family;
 		const atelier::Pattern& was = m->seq[t].pat[scene];
 		atelier::Pattern p;
-		p.len = was.any() ? was.len : barLen();
+		p.len = was.any() ? was.len : lawNow() >= atelier::kDrawLaw2 ? atelier::lines::freshLen(was.len, handLen[t][scene], st) : barLen();
 		atelier::Dice d(sd ^ 0xB42FCDA5u ^ (0x9E37u * static_cast<uint32_t>(t)));
 		core::Liberty freedom(core::libertyDose(liberty, st == atelier::AS_FREE), sd);
 		const int bar = core::metergen::barSteps(core::meter::id());
 		if (fam == onde::R_PAD || fam == onde::R_STRINGS || fam == onde::R_TEXTURE) {  // chords, tied: a bar, or half of one
 			static constexpr int roots[6] = {0, 5, 3, 4, 2, 6};
-			const int span = d.chance(0.35f) ? std::max(1, bar / 2) : bar;
-			int k = 0;
+			int span = d.chance(0.35f) ? std::max(1, bar / 2) : bar;
+			// (1.6) law 2: where the chord changes in each bar, in eighths of it (0: it holds the whole bar). There
+			// were two rhythms, all bars alike; a change before the beat, or late, and never the same chord again.
+			static constexpr int turns[8] = {0, 0, 4, 4, 6, 6, 3, 5};
+			const bool law2 = lawNow() >= atelier::kDrawLaw2;
+			int cut[2] = {};
+			for (int& x : cut)
+				x = law2 ? turns[d.below(8)] : 0;  // law 1 draws nothing here
+			int k = 0, last = -1;
 			for (int i = 0; i < p.len; i += span, k++) {
+				if (law2) {
+					const int in = i % bar, at = bar * cut[i / bar % 2] / 8;
+					span = in < at ? at - in : bar - in;
+				}
 				atelier::SeqStep& a = p.s[i];
-				const int root = k == 0 ? 0 : freedom.degree(roots[d.below(6)]);
+				int root = k == 0 ? 0 : freedom.degree(roots[d.below(6)]);
+				for (int turn = 0; law2 && root == last && turn < 4; turn++)
+					root = roots[d.below(6)];
+				last = root;
 				const int shape[3] = {0, d.chance(0.2f) ? 3 : 2, d.chance(0.3f) ? 6 : 4};
 				for (int n = 0; n < 3; n++)
 					a.note[n] = static_cast<int8_t>(std::max(0, std::min(127, 48 + theory::degreePitch(*c.scale, c.root, root + shape[n], 0))));
@@ -990,12 +1052,14 @@ struct Surface {
 			const float beats = !atelier::fams::travels(fam) ? 0.f
 			                    : soundSeed ? onde::kDivBeats[atelier::fams::travelDiv(fam, soundSeed, 0.f)]
 			                                : atelier::fams::beatsOf(m->scenes[scene].s[t].s.v);
-			if (atelier::fams::line(p, fam, beats > 0.f ? beats : 4.f, barLen(), d, freedom, *c.scale, c.root))
+			if (atelier::fams::line(p, fam, beats > 0.f ? beats : 4.f, barLen(), d, freedom, *c.scale, c.root, lawNow() >= atelier::kDrawLaw2))
 				return p;
 		}
 		const int base = fam == onde::R_BASS ? 36 : 60;
 		if (fam != onde::R_FX) {
 			atelier::lines::write(p, st, base, d, freedom, *c.scale, c.root);
+			if (lawNow() >= atelier::kDrawLaw2 && fam == atelier::FAM_ALIEN)
+				atelier::fams::holdOn(p);
 			return p;
 		}
 		static constexpr int degrees[8] = {0, 2, 4, 6, 4, 2, 1, 0};
@@ -1070,11 +1134,15 @@ struct Surface {
 	/// GEN of the tracks of `mask` in scene `scene`: the notes now, the sounds when the worker made them.
 	/// A scene still empty takes the sounds of the one that plays first (as when it is launched).
 	/// False: no track with a sound, nothing done.
-	bool gen(uint8_t mask, int scene, int what, int st, uint32_t seed, const Context& c) {
+	/// `make`: a track with no sound gets one too, with its notes (the GEN of the panel and of the page: a machine just added plays).
+	bool gen(uint8_t mask, int scene, int what, int st, uint32_t seed, const Context& c, bool make = false) {
 		if (!c.scale)
 			return false;
 		const bool blank = !m->scenes[scene].used;
-		mask = withSound(mask, blank ? m->cur : scene);
+		if (make && !(mask & m->filled(blank ? m->cur : scene)))
+			what = T_ALL;
+		else
+			mask = withSound(mask, blank ? m->cur : scene);
 		if (!mask)
 			return false;
 		st = st < 0 || st >= atelier::kStyles ? style : st;
@@ -1089,7 +1157,7 @@ struct Surface {
 			if (!((mask >> t) & 1u))
 				continue;
 			if (what != T_SOUND)
-				writeNotes(t, scene, line(t, scene, st, seed, c, what == T_NOTES ? 0u : std::max(1u, seed + 7919u * static_cast<uint32_t>(t))));
+				writeNotes(t, scene, lineNew(t, scene, st, seed, c, what == T_NOTES ? 0u : std::max(1u, seed + 7919u * static_cast<uint32_t>(t))));
 			if (what != T_NOTES)
 				askSound(t, scene, lisiere::C_GEN, st, seed + 7919u * static_cast<uint32_t>(t));
 		}
@@ -1111,7 +1179,7 @@ struct Surface {
 			if (!anchor(t).ok)
 				anchorNow(t);  // no SEND nor GEN here yet: what played before the first MUTATE
 			if (what != T_SOUND)
-				writeNotes(t, m->cur, m->seq[t].now().any() ? mutated(t, seed, c) : line(t, m->cur, style, seed, c));
+				writeNotes(t, m->cur, m->seq[t].now().any() ? mutated(t, seed, c) : lineNew(t, m->cur, style, seed, c));
 			if (what != T_NOTES)
 				askSound(t, m->cur, lisiere::C_MUTATE, style, seed);
 		}
@@ -1124,6 +1192,7 @@ struct Surface {
 			return;
 		}
 		keep("track emptied");
+		handLen[t][m->cur] = 0;
 		m->clearTrack(t, barLen());
 		guide.say("TRACK %d: emptied  Undo = back", t + 1);
 	}
@@ -1354,6 +1423,8 @@ struct Surface {
 	}
 	void clearScene(int p) {
 		m->remember(p, "scene emptied");
+		for (auto& h : handLen)
+			h[p] = 0;
 		m->clearScene(p, barLen());
 		runParam = -1;
 		guide.say(p == m->cur ? "SCENE %s: notes gone, sounds kept" : "SCENE %s: emptied", session::sceneTag(p));
@@ -1387,6 +1458,10 @@ struct Surface {
 		if (t < 0 || t >= kTracks)
 			return;
 		const uint8_t bit = static_cast<uint8_t>(1u << t);
+#ifdef PUSHRACK_APP
+		if (now || !running || !(m->muteWait & bit))
+			keep("mute");
+#endif
 		if (now || !running) {
 			m->muteWait &= static_cast<uint8_t>(~bit);
 			m->turnMutes(bit);
@@ -1404,6 +1479,10 @@ struct Surface {
 			return;
 		const uint8_t bit = static_cast<uint8_t>(1u << t);
 		lisiere::Play& p = m->play;
+#ifdef PUSHRACK_APP
+		if (now || !running || !(p.soloWait & bit))
+			keep("solo");
+#endif
 		if (now || !running) {
 			p.soloWait &= static_cast<uint8_t>(~bit);
 			p.solo ^= bit;
@@ -1691,6 +1770,8 @@ struct Surface {
 		for (auto& t : cv)
 			for (Hand& h : t)
 				f(h);
+		for (Linked& l : linked)
+			f(l.h);
 	}
 	bool live(const lisiere::Deck* d, uint32_t gen, int t) const { return d && d == &m->tr[t].on() && d->gen == gen; }
 	void voiceQuiet(lisiere::Deck* d, uint32_t gen, int t, int k) {
@@ -1715,15 +1796,17 @@ struct Surface {
 	}
 	bool fingersOn(int t, const Hand* but) {
 		bool any = false;
-		eachFinger([&](const Hand& h) { any = any || (&h != but && h.key >= 0 && h.track == t); });
+		eachFinger([&](const Hand& h) { any = any || (&h != but && h.key >= 0 && h.track == t && !h.guest); });
 		return any;
 	}
 	/// A key, its chord, on track `t`. False: nothing takes it.
-	bool fingerOn(Hand& h, int t, int k, int vel, const theory::Scale& sc, int root) {
+	bool fingerOn(Hand& h, int t, int k, int vel, const theory::Scale& sc, int root, bool guest = false) {
 		h = Hand();
+		h.guest = guest;
 		h.key = static_cast<int8_t>(k);
 		h.track = static_cast<int8_t>(t);
-		pen[t] = k;
+		if (!guest)
+			pen[t] = k;
 		if (!m->slot(t).full)
 			return false;
 		h.note[0] = static_cast<int8_t>(k);
@@ -1740,6 +1823,18 @@ struct Surface {
 		arp::Arp& a = m->play.arp[t];
 		if (a.on) {
 			h.arp = true;
+			if (guest) {  // as a step of the sequence: what the hand latched stays
+				const bool latch = a.latch;
+				a.latch = false;
+				for (int8_t& x : h.note) {
+					if (x >= 0 && a.find(x) < 0)
+						a.press(x, vel);
+					else
+						x = -1;  // the hand or the sequence gave it already: it is not its to take away
+				}
+				a.latch = latch;
+				return true;
+			}
 			for (int x : h.note)
 				if (x >= 0) {
 					a.press(x, vel);
@@ -1749,7 +1844,7 @@ struct Surface {
 		}
 		if (!m->plays(t))
 			return false;
-		if (a.latch && !fingersOn(t, &h))
+		if (a.latch && !guest && !fingersOn(t, &h))
 			dropLatched(t);
 		h.deck = &m->tr[t].on();
 		h.gen = h.deck->gen;
@@ -1772,11 +1867,17 @@ struct Surface {
 					for (int x : o.note)
 						other = other || (&o != &h && o.arp && o.track == t && x == k);
 				});
-				if (k >= 0 && !other)
-					m->play.arp[t].release(k);
+				if (k >= 0 && !other) {
+					arp::Arp& a = m->play.arp[t];
+					const int i = h.guest ? a.find(k) : -1;
+					if (!h.guest)
+						a.release(k);
+					else if (i >= 0)
+						a.remove(i);
+				}
 			}
 		}
-		else if (m->play.arp[t].latch && live(h.deck, h.gen, t)) {
+		else if (m->play.arp[t].latch && !h.guest && live(h.deck, h.gen, t)) {
 			Latched& l = latched[t];
 			if (l.deck != h.deck || l.gen != h.gen)
 				l.n = 0;
@@ -1835,6 +1936,64 @@ struct Surface {
 			fingerOff(h);
 		if (on && h.key < 0 && c.scale)
 			fingerOn(h, t, k, 100, *c.scale, c.root);
+	}
+
+	// --- (souris) the notes of another machine ---------------------------------------------------------------
+	/// The track they play: the one chosen for them, or the one shown.
+	int receiver() const { return m->play.recv > 0 && m->play.recv <= kTracks ? m->play.recv - 1 : track; }
+	/// The voice of `h` can glide to another key: it sounds, alone under its note, on the track that receives.
+	bool glides(const Hand& h) const {
+		return h.key >= 0 && !h.arp && h.track == receiver() && h.note[1] < 0 && live(h.deck, h.gen, h.track) && m->hand[h.track][h.note[0]] == 1;
+	}
+	/// What the link says, every sample: each of its voices is a finger on the track that receives (its
+	/// chord, its arpeggiator). A note that numbers itself starts at a new number; its pitch that moves
+	/// under the same one, or a slide, is a glide. A note struck goes where it was struck: the track may
+	/// change under it. Nobody writes any more, a track muted: it is let go.
+	void linkNotes(bool driven, const core::NoteFrame& f, const Context& c) {
+		for (int ch = 0; ch < core::kLinkVoices; ch++) {
+			Linked& l = linked[ch];
+			if (!driven || ch >= f.channels || f.gate[ch] < 1.f || !c.scale) {
+				if (l.down) {
+					l.down = false;
+					fingerOff(l.h);
+				}
+				continue;
+			}
+			if (l.h.deck && (m->muted(l.h.track) || m->play.shut(l.h.track)))
+				fingerQuiet(l.h);  // it stays down, silent: the next one sounds when the track is back
+			const float volts = std::isfinite(f.pitch[ch]) ? f.pitch[ch] : 0.f, semis = 60.f + 12.f * volts;
+			const int k = std::max(0, std::min(127, static_cast<int>(std::lround(semis))));
+			const uint16_t id = f.serial[ch];
+			bool strike = !l.down || (id ? id != l.serial && !f.slide[ch] : k != l.key);
+			if (!strike && l.key >= 0 && k != l.key && std::fabs(semis - static_cast<float>(l.key)) > 0.75f) {
+				if (glides(l.h))
+					slideLinked(l, k);
+				else
+					strike = std::fabs(volts - l.volts) < 1e-5f;  // where the glide ends
+			}
+			if (strike) {
+				if (l.down)
+					fingerOff(l.h);
+				const float vel = std::isfinite(f.vel[ch]) ? f.vel[ch] : 0.8f;
+				fingerOn(l.h, receiver(), k, std::max(1, std::min(127, static_cast<int>(std::lround(127.f * vel)))), *c.scale, c.root, true);
+				l.down = true;
+				l.key = k;
+			}
+			l.serial = id;
+			l.volts = volts;
+		}
+	}
+	void slideLinked(Linked& l, int to) {
+		Hand& h = l.h;
+		const int t = h.track, from = h.note[0];
+		l.key = to;
+		if (!h.deck->a.slideTo(from, to, h.deck->a.lastVel))
+			return;  // its voice was taken: the next note
+		m->hand[t][from] = 0;
+		if (m->hand[t][to] < 255)
+			m->hand[t][to]++;
+		h.key = h.note[0] = static_cast<int8_t>(to);
+		m->play.lastKey[t] = to;
 	}
 	/// ALL OFF: every note held, latched, arpeggiated or left by the sequence, of every track.
 	void allKeysOff() {
@@ -2196,7 +2355,7 @@ struct Surface {
 			m->queued = heldWas = -1;
 			m->muteWait = 0;
 			m->eco = in.eco;
-			m->putPlay(in.play, Lisiere::PART_ARP | Lisiere::PART_CHAIN);  // PLAY's page: Rack's own params
+			m->putPlay(in.play, Lisiere::PART_ARP | Lisiere::PART_CHAIN | Lisiere::PART_RECV);  // PLAY's page: Rack's own params
 			for (int t = 0; t < kTracks; t++)
 				fingersFollow(t);
 			m->play.solo = m->play.soloWait = 0;
@@ -2209,6 +2368,10 @@ struct Surface {
 			track = in.track;
 			target = in.target;
 			style = in.style;
+			drawLaw = in.drawLaw;
+			std::memcpy(handLen, in.handLen, sizeof(handLen));
+			for (auto& r : genRecent)
+				r.clear();
 			mutAmt = in.mutAmt;
 			panelMake = 0;
 			m->rates();
@@ -2476,6 +2639,8 @@ struct Surface {
 			of(h);
 		for (const Hand& h : cv[t])
 			of(h);
+		for (const Linked& n : linked)
+			of(n.h);
 		const Latched& l = latched[t];
 		for (int i = 0; i < l.n && live(l.deck, l.gen, t); i++)
 			lit = lit || l.key[i] == k;
@@ -2571,6 +2736,10 @@ struct Surface {
 				static constexpr float lo[8] = {1.f, 0.f, -24.f, 0.f, 0.f, 0.f, 0.05f, 0.f};
 				static constexpr float hi[8] = {atelier::kSeqSteps, atelier::kRates - 1, 24.f, T_COUNT - 1, atelier::kStyles - 1, atelier::kFamilies - 1, 1.f, 0.f};
 				static constexpr float def[8] = {16.f, 1.f, 0.f, 0.f, 0.f, onde::R_LEAD, 0.3f, 0.f};
+				if (e == 7) {  // (souris) on the panel only
+					c.help = "Which track plays the notes another machine sends (CHANT, LINKS): the track shown, or always the same";
+					return own("SEQ", "Notes in", R_RECV, 0.f, kTracks, 0.f, true);
+				}
 				return e < 7 && own("SEQ", kPasNames[e], R_PAS + e, lo[e], hi[e], def[e], e != 6, e == 0 || e == 2);
 			}
 			const core::InsertSpec& sp = core::insertSpec(fx[el]);
@@ -2603,6 +2772,24 @@ struct Surface {
 		for (int el = 0; el < kTracks; el++) {
 			const char name[2] = {static_cast<char>('1' + el), 0};
 			t.setElement(el, name);
+			int at = 0;
+			for (int p : kFoldCells) {  // (29/12)
+				if (t.count >= core::kEditCellsMax)
+					break;
+				const onde::ParamDef& d = onde::params()[p];
+				core::EditCell c;
+				char key[24];
+				std::snprintf(key, sizeof(key), "T%d_P%d", el + 1, p);
+				c.t.set(key, name, d.name, el * kRefs + p, d.lo, d.hi, d.stepped);
+				c.t.page = c.page = static_cast<int16_t>(kTabs.page(core::TAB_FILTRE, 2));
+				c.t.tab = core::TAB_FILTRE;
+				c.enc = static_cast<int8_t>(at++ % core::kEditCols);
+				c.element = static_cast<int8_t>(el);
+				c.def = d.def;
+				if (d.stepped)
+					c.kind = c.positions() <= 3 ? core::EK_SWITCH : core::EK_LIST;
+				t.c[t.count++] = c;
+			}
 			t.addView(core::EV_FILTER, kTabs.page(core::TAB_FILTRE, 0), el, "FILTER 1", el * kRefs + onde::filtP(0, onde::FP_CUTOFF), el * kRefs + onde::filtP(0, onde::FP_RESO));
 			t.addView(core::EV_ADSR, kTabs.page(core::TAB_AMPLI, 0), el, "ENV 1", el * kRefs + onde::envP(0, 0), el * kRefs + onde::envP(0, 1), el * kRefs + onde::envP(0, 2),
 			          el * kRefs + onde::envP(0, 3));
@@ -2652,6 +2839,10 @@ struct Surface {
 			std::snprintf(out, n, "%d %%", static_cast<int>(std::lround(v * 100.f)));
 		else if (p == R_PAS + 2)
 			std::snprintf(out, n, "%+d st", i);
+		else if (p == R_RECV && i <= 0)
+			std::snprintf(out, n, "SHOWN");
+		else if (p == R_RECV)
+			std::snprintf(out, n, "TRACK %d", std::min(kTracks, i));
 		else if (p == R_ARP + 1)
 			std::snprintf(out, n, "%s", arp::kArpModeNames[std::max(0, std::min(arp::ARP_MODES - 1, i))]);
 		else if (p == R_ARP + 2)
@@ -2736,8 +2927,13 @@ struct Surface {
 				m->now().duck[t] = onde::clampf(v, 0.f, 1.f);
 			else if (p == R_DUCKREL)
 				m->now().duckRel[t] = onde::clampf(v, 0.f, 1.f);
-			else
-				m->edit(t, p, onde::clampf(onde::params()[p].stepped ? std::round(v) : v, onde::params()[p].lo, onde::params()[p].hi));
+			else {
+				const float x = onde::clampf(onde::params()[p].stepped ? std::round(v) : v, onde::params()[p].lo, onde::params()[p].hi);
+				const int up = x != onde::params()[p].def ? onde::foldToWake(m->slot(t).s.v, p) : -1;  // (29/12) a type chosen on a fold at 0: it opens
+				m->edit(t, p, x);
+				if (up >= 0)
+					m->edit(t, up, onde::kFoldWoken);
+			}
 			return;
 		}
 		if (track != t)
@@ -2778,14 +2974,17 @@ struct Surface {
 			style = std::max(0, std::min(atelier::kStyles - 1, i));
 		else if (p == R_PAS + 6)
 			mutAmt = onde::clampf(v, 0.05f, 1.f);
-		else if (p >= R_PAS && p < R_PAS + 6) {
-			if (p == R_PAS + 5 && !m->slot(t).full) {
-				sayEmpty(t);
+		else if (p == R_RECV) {
+			const int to = std::max(0, std::min(kTracks, i));
+			if (to == m->play.recv)
 				return;
-			}
-			keepRun(3000 + p - R_PAS, kPasNames[p - R_PAS]);
+			keepRun(3000 + p - R_PAS, Lisiere::kRecvWhat);
+			m->play.recv = static_cast<uint8_t>(to);
+		}
+		else if (p >= R_PAS && p < R_PAS + 6) {
+			keepRun(3000 + p - R_PAS, kPasNames[p - R_PAS]);  // the family of an empty track: what GEN makes there
 			if (p == R_PAS)
-				seq().now().len = std::max(1, std::min(atelier::kSeqSteps, i));
+				handLen[track][m->cur] = static_cast<uint8_t>(seq().now().len = std::max(1, std::min(atelier::kSeqSteps, i)));
 			else if (p == R_PAS + 1)
 				m->now().rate[t] = static_cast<uint8_t>(std::max(0, std::min(atelier::kRates - 1, i)));
 			else if (p == R_PAS + 2)
@@ -2824,8 +3023,159 @@ struct Surface {
 			m->now().used = 1;
 		}
 	}
+#ifdef PUSHRACK_APP
+	// --- (app) the steps of its page (core/AppSteps.hpp), as ATELIER's: a line a track; then the names of the
+	// four sounds, to look at: a letter a step ("v"), sixteen a track --------------------------------------------
+	enum AppWord { AW_ON, AW_TIE, AW_NOTE, AW_NOTE4 = AW_NOTE + atelier::kStepNotes - 1, AW_VEL, AW_PROB, AW_GATE, AW_SLIDE, AW_COND, AW_LOCKS, AW_COUNT };
+	static_assert(atelier::kStepNotes == 4 && atelier::kSeqSteps <= 128 && kTracks == 4, "a word a note, a line a track");
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"t", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"v", 1.f}, {"p", 1.f}, {"g", 0.25f},
+	    {"sl", 1.f}, {"c", 1.f}, {"lk", 1.f}};
+	static constexpr const char* kAppLines[kTracks + 1] = {"T0", "T1", "T2", "T3", "PNAMES"};
+	static constexpr int kAppKey = 128;          // EditorLink::lockStep from the page: the track + 1, the step
+	int appLow[kTracks] = {48, 48, 48, 48};      // the note of a step whose semitones are 0: the root under the keys, two octaves down for a bass
+	atelier::Pattern appWas[kTracks];            // the patterns before the gesture appWasOf
+	int appWasOf = -1;
+	/// The entry of Undo of a gesture of the page.
+	void appKeep(int gesture, const char* what) {
+		if (appWasOf == gesture)
+			return;
+		keep(what);
+		appWasOf = gesture;
+		for (int t = 0; t < kTracks; t++)
+			appWas[t] = m->seq[t].now();
+	}
+	/// A track silent, alone: with what waits for its bar (muteWait, soloWait).
+	bool appMute(int t) const { return m->muted(t) != (((m->muteWait >> t) & 1) != 0); }
+	bool appSolo(int t) const { return (((m->play.solo ^ m->play.soloWait) >> t) & 1) != 0; }
+	/// One word of one step, asked by the page: one entry of Undo a gesture.
+	void appStep(const core::EditAsk& e) {
+		const int t = e.element, i = e.b, v = static_cast<int>(std::lround(std::isfinite(e.v) ? e.v : 0.f));
+		if (t < 0 || t >= kTracks || i < 0 || i >= atelier::kSeqSteps)
+			return;
+		if (e.a == appcore::kLineMute || e.a == appcore::kLineSolo) {  // on the bar, as the Push's
+			if (e.a == appcore::kLineMute && appMute(t) != (v != 0))
+				muteTake(t, false);
+			else if (e.a == appcore::kLineSolo && appSolo(t) != (v != 0))
+				soloTake(t, false);
+			return;
+		}
+		appKeep(e.gesture, "steps");
+		const auto lim = [](int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); };
+		atelier::Pattern& pt = m->seq[t].now();
+		atelier::SeqStep& s = pt.s[i];
+		if (e.a >= AW_NOTE && e.a <= AW_NOTE4) {  // semitones over the root; the list ends with kNoWord
+			s.note[e.a - AW_NOTE] = static_cast<int8_t>(v == appcore::kNoWord ? -1 : lim(appLow[t] + v, 0, 127));
+			if (e.a == AW_NOTE && s.on())
+				s.tie = 0, pen[t] = s.note[0];
+			return;
+		}
+		switch (e.a) {
+			case appcore::kStepClear: s.clear(); break;
+			case appcore::kStepCopy:
+				if (v >= 0 && v / 128 < kTracks && v % 128 < atelier::kSeqSteps)
+					s = appWas[v / 128].s[v % 128], m->now().used = 1;
+				break;
+			case appcore::kStepEnd:
+				handLen[t][m->cur] = static_cast<uint8_t>(pt.len = i + 1);
+				m->rates();
+				break;
+			case AW_ON:
+				if (v)
+					s.tie = 0, m->now().used = 1;
+				if (v && !s.on())
+					s.note[0] = static_cast<int8_t>(lim(appLow[t], 0, 127));
+				else if (!v && !s.tie)
+					for (int8_t& n : s.note)
+						n = -1;
+				break;
+			case AW_TIE:
+				if (v && !s.tie)
+					s.clear();
+				s.tie = v != 0;
+				break;
+			case AW_VEL: s.vel = static_cast<uint8_t>(lim(v, 1, 127)); break;
+			case AW_PROB: s.prob = static_cast<uint8_t>(lim(v, 0, 100)); break;
+			case AW_GATE: s.gate = static_cast<uint8_t>(lim(v, 1, 16)); break;
+			case AW_SLIDE: s.slide = v != 0; break;
+			case AW_COND: s.cond = static_cast<uint8_t>(lim(v, 0, core::kTrigConds - 1)); break;  // its page lists core::TrigCond
+			default: break;
+		}
+	}
+	/// A setting of the track's sound on one step (EA_LOCK), or as on the others again: the Push's lockTurn.
+	void appLock(const core::EditAsk& e) {
+		const int t = e.b / kAppKey - 1, i = e.b % kAppKey, p = e.a - t * kRefs;
+		if (e.b < kAppKey || t >= kTracks || i >= atelier::kSeqSteps)
+			return;
+		if (p < 0 || p >= onde::P_COUNT || !m->slot(t).full) {
+			guide.say("No lock here: the sound's settings only");
+			return;
+		}
+		auto to = m->seq[t].now().s[i].locks;
+		if (e.op == core::EA_UNLOCK)
+			to.remove(p);
+		else if (!to.set(p, onde::lockNorm(p, std::isfinite(e.v) ? e.v : onde::params()[p].def))) {
+			guide.say("LOCKS: eight on this step already");
+			return;
+		}
+		appKeep(e.gesture, "a lock");
+		m->seq[t].now().s[i].locks = to;
+	}
+	/// With the editor's values: the locks of the step the page has open, its steps while it is up. `root`: of the rack's key.
+	void publishSteps(int root) {
+		const int key = editor.lockPass(0, -1), ot = key / kAppKey - 1, oi = key % kAppKey;
+		const bool open = key >= kAppKey && ot < kTracks && oi < atelier::kSeqSteps;
+		int used = 0;
+		if (open) {
+			const auto& l = m->seq[ot].now().s[oi].locks;
+			for (int k = 0; k < l.kMax; k++)
+				if (l.id[k] >= 0 && l.id[k] < onde::P_COUNT)
+					editor.showLock(used++, ot * kRefs + l.id[k], onde::lockReal(l.id[k], l.value[k]));
+		}
+		editor.showLocksEnd(open ? key : -1, used);
+		appcore::StepsBoard& b = editor.steps;
+		if (!b.asked())
+			return;
+		for (int t = 0; t < kTracks; t++) {
+			const lisiere::Slot& sl = m->slot(t);
+			appLow[t] = (sl.full && sl.family == onde::R_BASS ? 24 : 48) + (root % 12 + 12) % 12;
+			const atelier::Pattern& pt = m->seq[t].now();
+			for (int i = 0; i < atelier::kSeqSteps; i++) {
+				const atelier::SeqStep& s = pt.s[i];
+				const auto put = [&](int w, int v) { b.put(t, i, w, v); };
+				const bool on = s.on() && !s.tie;
+				int8_t n[atelier::kStepNotes];
+				int c = 0;
+				for (int8_t k : s.note)
+					if (on && k >= 0)
+						n[c++] = k;
+				std::sort(n, n + c);
+				put(AW_ON, on), put(AW_TIE, s.tie != 0);
+				for (int k = 0; k < atelier::kStepNotes; k++)
+					put(AW_NOTE + k, k < c ? n[k] - appLow[t] : appcore::kNoWord);
+				put(AW_VEL, s.vel), put(AW_PROB, s.prob), put(AW_GATE, s.gate), put(AW_SLIDE, s.slide != 0), put(AW_COND, s.cond), put(AW_LOCKS, s.locks.count());
+			}
+			b.lineIs(t, pt.len, m->seq[t].readStep(), appLow[t]);
+			b.lineSays(t, sl.full ? sl.name : "", appMute(t), appSolo(t));
+			for (int i = 0, end = !sl.full; i < 16; i++) {
+				end |= !sl.name[i];
+				b.put(kTracks, t * 16 + i, AW_VEL, end ? 0 : static_cast<uint8_t>(sl.name[i]));
+			}
+		}
+		for (int i = 0; i < 64; i++)
+			for (int k = 0; k < atelier::kStepNotes; k++)
+				b.put(kTracks, i, AW_NOTE + k, appcore::kNoWord);
+		b.lineIs(kTracks, 64, -1, -1);
+		b.penIs(&pen[track], 1);
+		b.shown();
+	}
+#endif
 	void editorAsk(const core::EditAsk& e) {
 		switch (e.op) {
+#ifdef PUSHRACK_APP
+			case core::EA_STEP: appStep(e); break;
+			case core::EA_LOCK:
+			case core::EA_UNLOCK: appLock(e); break;
+#endif
 			case core::EA_SET:
 				if (e.gesture != editGesture)
 					runLeft = 0.f;  // another gesture of the mouse: another entry of Undo
@@ -2848,7 +3198,61 @@ struct Surface {
 	}
 	/// The clicks of the façade besides the editor: EA_ACTION from PA_TRACK on, `b` what it says.
 	static constexpr int PA_TRACK = 40, PA_STEP = 41, PA_MUTE = 42, PA_SOLO = 43;
+	/// (souris) The velocity, the probability of a step dragged (facades/StepDrag.hpp): the same drag going on (bit 20),
+	/// the track (16-19), the step (8-15), the value.
+	static constexpr int PA_VEL = 44, PA_PROB = 45;
+	static constexpr int PA_STEPCOPY = 46;  // (28/12) the step `b` >> 16 (track * 256 + step) copied onto the step `b` & 0xFFFF
+#ifdef PUSHRACK_APP
+	static constexpr int PA_AFTER = 47;  // (app) what follows a scene, from its page: afterArg
+	static int afterArg(int s, int next, int times, bool any) { return (s & 31) | (next + 1) << 5 | times << 11 | (any ? 1 << 20 : 0); }
+	void afterScene(int b) {
+		const int s = b & 31, next = (b >> 5 & 63) - 1, times = b >> 11 & 511;
+		keep("the chain");
+		m->play.chain.set(s, next == s ? -1 : next, times, core::kChainBarsMax);
+		m->play.chain.link[s].any = m->play.chain.chained(s) && (b >> 20 & 1);
+		chainSay(s);
+	}
+#endif
+	static int stepArg(int t, int st, int v, bool goesOn) { return (goesOn ? 1 << 20 : 0) | t << 16 | st << 8 | v; }
+	void stepSet(int b, bool prob) {
+		const int t = (b >> 16) & 15, st = (b >> 8) & 0xFF, v = b & 0xFF;
+		if (t >= kTracks || st >= m->seq[t].now().len)
+			return;
+		atelier::SeqStep& s = m->seq[t].now().s[st];
+		if (!s.on())
+			return;
+		if (!((b >> 20) & 1))
+			keep(prob ? "probability of a step" : "velocity of a step");
+		if (prob)
+			s.prob = static_cast<uint8_t>(std::min(100, v));
+		else
+			s.vel = static_cast<uint8_t>(std::max(1, std::min(127, v)));
+	}
+#ifdef PUSHRACK_APP
+	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp): what follows the scene that plays.
+	enum MoreSet { MS_NEXT, MS_TIMES };
+	void appMore(appcore::MoreList& o) const {
+		o.add("CHAIN_NEXT", "Next Scene", 0.f, static_cast<float>(kScenes), 0.f, true, [this] { return static_cast<float>(m->play.chain.next(m->cur) + 1); }, o.sets(MS_NEXT))
+			.words = [](float v) { const int i = static_cast<int>(std::lround(v)); return i > 0 ? std::to_string(i) : std::string("none"); };
+		o.add("CHAIN_TIMES", "After", 1.f, static_cast<float>(core::kChainBarsMax), 1.f, true, [this] { return static_cast<float>(m->play.chain.times(m->cur)); }, o.sets(MS_TIMES))
+			.words = [](float v) { return "x" + std::to_string(static_cast<int>(std::lround(v))); };
+	}
+	void appMoreSet(int k, float v) {
+		if (k != MS_NEXT && k != MS_TIMES)
+			return;
+		const int s = m->cur, n = static_cast<int>(std::lround(v));
+		keepRun(3200 + 10 * s + k, "the chain");
+		m->play.chain.set(s, k == MS_TIMES ? m->play.chain.next(s) : n - 1 == s ? -1 : n - 1, k == MS_TIMES ? n : m->play.chain.times(s), core::kChainBarsMax);
+		chainSay(s);
+	}
+#endif
 	void panelAction(int a, int b) {
+#ifdef PUSHRACK_APP
+		if (a >= appcore::kMoreAct)
+			return appMoreSet(a - appcore::kMoreAct, appcore::moreOf(b));
+		if (a == PA_AFTER)
+			return afterScene(b);
+#endif
 		const uint8_t mask = static_cast<uint8_t>(1u << track);
 		switch (a) {
 			case PA_GEN: panelMake = 1; break;
@@ -2862,6 +3266,18 @@ struct Surface {
 			case PA_BACK: toAnchor(mask); break;
 			case PA_TRACK: selectTrack(b); break;
 			case PA_STEP: stepClick(b >> 8, b & 0xFF); break;
+			case PA_VEL:
+			case PA_PROB: stepSet(b, a == PA_PROB); break;
+			case PA_STEPCOPY: {
+				const int from = b >> 16, to = b & 0xFFFF, ft = from >> 8, tt = to >> 8, fs = from & 0xFF, ts = to & 0xFF;
+				if (from == to || ft < 0 || ft >= kTracks || tt >= kTracks || fs >= m->seq[ft].now().len || ts >= m->seq[tt].now().len)
+					break;
+				keep("a step copied");
+				m->seq[tt].now().s[ts] = m->seq[ft].now().s[fs];
+				m->now().used = 1;
+				guide.say("STEP %d = copy of %d", ts + 1, fs + 1);
+				break;
+			}
 			case PA_MUTE: muteTake(b & 3, (b & 4) != 0); break;
 			case PA_SOLO: soloTake(b & 3, (b & 4) != 0); break;
 			default: break;
@@ -2872,7 +3288,7 @@ struct Surface {
 		const int k = panelMake;
 		panelMake = 0;
 		const uint8_t mask = static_cast<uint8_t>(1u << track);
-		if (k == 1 && gen(mask, m->cur, target, style, nextSeed(), c))
+		if (k == 1 && gen(mask, m->cur, target, style, nextSeed(), c, true))
 			guide.say("GEN %s, track %d", kTargetNames[target], track + 1);
 		else if (k == 2 && mutate(mask, target, c))
 			guide.say("MUTATE %s, track %d", kTargetNames[target], track + 1);
@@ -2927,6 +3343,7 @@ struct Surface {
 			                      static_cast<float>(target), static_cast<float>(style), static_cast<float>(s.family), mutAmt};
 			for (int k = 0; k < 7; k++)
 				editor.show(at + R_PAS + k, pas[k]);
+			editor.show(at + R_RECV, static_cast<float>(m->play.recv));
 			const arp::Arp& a = m->play.arp[t];
 			const float ar[8] = {a.on ? 1.f : 0.f, static_cast<float>(a.mode), static_cast<float>(a.rate), a.gate, static_cast<float>(a.octaves), a.latch ? 1.f : 0.f,
 			                     static_cast<float>(arp::patShape(a.pat)), static_cast<float>(m->play.chord[t])};
@@ -2937,6 +3354,14 @@ struct Surface {
 		}
 		for (int k = 0; k < lisiere::PK_COUNT; k++)
 			editor.show(R_PLAY + k, m->play.v[k]);
+		// (28/12) The locks of the step that plays, on the track the panel shows.
+		editor.lockPass(1, -1);
+		int heard = 0;
+		if (const int on = editor.panelElement.load(std::memory_order_relaxed); on >= 0 && on < kTracks)
+			for (int k = 0; k < 8; k++)
+				if (m->tr[on].lockId[k] >= 0)
+					editor.showLock(heard++, on * kRefs + m->tr[on].lockId[k], m->tr[on].lockV[k]);
+		editor.showLocksEnd(-1, heard);
 		editor.showChains(true);
 		for (int i = 0; i < kScenes; i++)
 			editor.showChain(i, m->play.chain.next(i));

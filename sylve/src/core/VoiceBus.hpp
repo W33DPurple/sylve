@@ -137,6 +137,23 @@ struct VoiceBus {
 		right = c.right.load(std::memory_order_relaxed);
 		return true;
 	}
+	/// (lot 29) A look at `cell` now and then (SEVE's GEN: which machines sound), without keeping its
+	/// machine awake; false when nobody wrote it since the last look (`seen`, one a cell).
+	bool peek(int cell, float& left, float& right, int64_t& seen) const {
+		left = right = 0.f;
+		if (!held(cell))
+			return false;
+		const Cell& c = cells_[cell];
+		const int64_t f = c.frame.load(std::memory_order_acquire);
+		if (f == seen)
+			return false;
+		seen = f;
+		left = c.left.load(std::memory_order_relaxed);
+		right = c.right.load(std::memory_order_relaxed);
+		return true;
+	}
+	/// Does a machine own `cell` (it is on the rack)?
+	bool held(int cell) const { return cell >= 0 && cell < VB_COUNT && cells_[cell].owner.load(std::memory_order_relaxed) >= 0; }
 	/// (lot 0812E dormir) The writer's frame a reader last read `cell` at
 	/// (far in the past: nobody reads it).
 	int64_t readAt(int cell) const {

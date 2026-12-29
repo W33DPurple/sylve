@@ -30,7 +30,9 @@ Rangée du bas : LEARN, TARGETS (encodeurs = profondeurs), SEQ (pads = 8 pas, ou
 
 **Générer** : New = MUTATE ; Shift + New = GEN ; New tenu + rangée 1 = ce caractère (3 pages) ; Delete + New = l'ancre. **New agit au lâcher** et, comme partout, sur la mesure. Page 1 : PSY ROLL, TEK PUMP, ACID WOB, DUBDRIFT, AMB TIDE, HCSTROBE, GLITCH, BREATH ; 2 : HI-TECH, GOA, FOREST, DARK, TRIBE, HARDTEK, HRDTECHN, DOWNTMPO ; 3 : PSYCHILL, MENTAL, ACIDCORE, FREE, **SWING** (pompe sur les triolets), **HOUSE** (pompe douce à la noire), **CLASSIC** (crescendo lent) ; HOUSE et CLASSIC ont chacun quatre cadres tirés par la graine. Genres du rack : FUNK prend HOUSE ; IDM, BREAKS, DNB prennent GLITCH. **Un GEN peut changer le type d'une source et efface une courbe dessinée** (Undo la rend ; WHICH = CHOSEN sur une autre source pour la protéger).
 
-**GEN et les sources 1-8** (25/12) : environ deux sources sur cinq de celles qui le permettent prennent un cousin de leur type (hasard → DEJAVU, TURING, WOGGLE ; séquence → GRID, MUSE, TURING ou plus longue ; LFO lent → FRIENDS ou une autre onde). Les pompes, FOLLOW et le style FREE restent comme tirés.
+**GEN et les sources 1-8** (25/12) : environ deux sources sur cinq de celles qui le permettent prennent un cousin de leur type (hasard → DEJAVU, TURING, WOGGLE ; séquence → GRID, MUSE, TURING ou plus longue ; LFO lent → FRIENDS ou une autre onde). Les pompes et le style FREE restent comme tirés.
+
+**Un GEN ne laisse plus de source immobile** : FOLLOW écoute une machine qui sonne en ce moment (le kick le plus souvent, une autre machine une fois sur trois ; sans rien à suivre, une onde lente prend sa place) ; une ENV part à l'horloge quand il n'y a pas de kick, jamais sur un pad ou un changement de scène ; COMBO et SHIFT lisent des sources qui bougent. Une source ne reprend pas ce qu'elle était dans l'un des quatre derniers GEN.
 
 **Crossfader du rack** (Session, Shift + strip ; XL mode MACROS, fader 8) : SÈVE glisse vers sa scène B.
 

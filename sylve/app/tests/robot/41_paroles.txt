@@ -1,0 +1,90 @@
+# (lot 21) SOURCE says and sings the words one types: the field of its header, the lines MY 1-8, Undo, the session saved and opened again.
+# Played with the application on 28/12; the levels asked are wide on purpose.
+accueil 0
+bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
+neuve
+accueil 0
+bulle 0
+ajouter Source
+choisir Source
+attendre 300
+haut Source
++Shift
+New
+-Shift
+attendre 300
+Note
+onglet 1 1
+jusqua 3 Speak
+attendre 200
+attendu vu #words
+photo before
+
+dire words typed with the mouse and the keys, Enter: the sound says them from now on
+clic "#words"
+texte open your mind tonight
+touche entree
+attendre 300
+attendu autre Source before
+onglet 1 2
+attendre 200
+ecran
+capture ../robot/41_paroles/typed.png
+attendu ecran 1 OPEN
++pad 3 3
+attendre 500
+-pad 3 3
+attendre 300
+son
+attendu son Source -45 6
+
+dire Esc leaves the line as it was
+photo typed
+clic "#words"
+texte nobody will hear this
+touche echap
+attendre 200
+attendu pareil Source typed sauf /pushFeel_-_>_{} /data/sound/layers/0/trim
+
+dire Undo takes the words back, Shift + Undo gives them again
+clic "UNDO"
+attendre 300
+attendu autre Source typed
++Shift
+Undo
+-Shift
+attendre 300
+
+dire SING: a syllable a key, held; the Vary and Vibrato of the pages turn
+onglet 1 2
+jusqua 2 SING
++pad 3 3
+attendre 900
+-pad 3 3
++pad 3 5
+attendre 900
+-pad 3 5
+son
+attendu son Source -45 6
+
+dire saved and opened again: the same words, the same phrase
+photo s
+sauver paroles.vcv
+neuve
+attendre 300
+ouvrir paroles.vcv
+accueil 0
+bulle 0
+attendre 600
+haut Source
+attendu pareil Source s sauf /pushFeel_-_>_{} /data/sound/layers/0/trim
+onglet 1 2
+attendre 200
+attendu ecran 1 OPEN
+
+dire the lists that grew (Phrase, Mode, Word) hold in the locks of the steps
+onglet 1 2
+verrous 2 2
+charge

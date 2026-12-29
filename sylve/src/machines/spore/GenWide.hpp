@@ -40,4 +40,15 @@ constexpr int8_t kTechno[kTechnoLines][8] = {
 constexpr const char* kAmbient[8] = {"x..............-", "x.......x.......", "x.........x.....", "x.....x.........",
                                      "x...........x...", "x.....x...x.....", "....x.......x...", "x.......x.....x."};
 
+/// (lot 24) MORE FIGURES, after the eight of a style, for the draws of a new machine (its drawLaw):
+/// HARDCORE's hoover (18 rhythms in 40 draws, one of them 11 times), AMBIENT's cries (19), DARKPSY's stabs,
+/// BOUNCE (22, the plain off-beat 14 times), HARDSTYL (27, 11 times), SYNTH (15).
+constexpr int kMore = 4;
+constexpr const char* kMoreHardcore[kMore] = {"..x...x..x.x..x.", "..x.x.x...x.x.x.", "...x..x...xx..x.", "x..x..x.x..x..x."};
+constexpr const char* kMoreAmbient[kMore] = {"x....x..........", "x.........x...x.", "..x.......x.....", "x...x.......x..."};
+constexpr const char* kMoreBounce[kMore] = {"..x...x..xx...x.", "..xx..x...xx..x.", "..x..xx...x..xx.", "..x...x...x.x.x."};
+constexpr const char* kMoreHardstyle[kMore] = {"..xx..x...x..xx.", "..x..xx...x...xx", "..x...xx..xx..x.", "..x...x..xx..xx."};
+constexpr const char* kMoreSynth[kMore] = {"x.xxx.x.x.x.x.xx", "x..xx.x.x..xx.x.", "x.xx.xx.x.xx.xx.", "xx.xxx.xxx.xx.xx"};
+constexpr const char* kMoreDarkpsy[kMore] = {"..x..x.x..x..xxx", ".x.x..x..x.x..x.", "..xx...x..xx.x.x", ".x....xx.x...xx."};
+
 }  // namespace genwide

@@ -30,6 +30,7 @@
 #include "Transition.hpp"
 #include "Twin.hpp"
 #include "UserBank.hpp"
+#include "SendPlaces.hpp"  // (1.7) where a sound of ATELIER can go
 #include "LineBus.hpp"  // (lot1512 sounddesign) FOLLOW: the line of another machine
 #include "VoiceBus.hpp"  // (SONS2 voix) the sound of each machine for the VOCODER
 #include "ParamBank.hpp"
@@ -40,6 +41,7 @@
 #include "AppLink.hpp"
 #include "PadAsk.hpp"
 #endif
+#include "PatternClip.hpp"  // (souris) the whole pattern: copy, paste, double, clear
 #include "Feel.hpp"  // (2026-11-17, SONS3 jeu) HUMAN
 #include "Tuning.hpp"  // (2026-11-17, SONS3 jeu) TUNING
 #include "MachineFreeze.hpp"  // (freeze, 22/11) FREEZE
@@ -87,6 +89,15 @@ struct Instrument : Module {
 	/// module's audio thread: empty what rings for ever (an infinite space, a
 	/// latched FREEZE...). Nothing saved is touched.
 	virtual void onPanic() {}
+	/// (lot36) PANIC of the application's window, for every machine or this one, on its audio thread:
+	/// all it holds let go (a finger, LATCH, HOLD, an arpeggio, a note another machine holds here),
+	/// then the tails, as onPanic(). The sequence plays on. A machine that holds more than its
+	/// latch says so here.
+	virtual void onHush() {
+		if (latchState() == 1)
+			latchToggle();
+		onPanic();
+	}
 	// --- rack transitions (optional; core/Transition.hpp) ---------------------------
 	/// A rack transition of the Session page. kind: transition::Kind (0 = none,
 	/// 1 BUILD, 2 CUT, 3 BREAKDOWN, 4 FADE); progress 0 -> 1 over the waiting
@@ -509,6 +520,29 @@ struct Instrument : Module {
 	virtual bool followTakes(const core::NoteFrame& f) {
 		(void) f;
 		return false;
+	}
+	/// (29/12) How many notes it takes from a machine that NAMES it (CHANT: WHO PLAYS IT, Plays), wherever it is:
+	/// those of a driver next door, else those it follows a line with (ROSEE, GRAINE: they take none from their
+	/// neighbours, an old session stays as it was). UI and audio threads.
+	int namedVoices() const {
+		const int n = linkVoices();
+		return n > 0 ? n : followVoicesOf();
+	}
+	bool named_ = false;  // it plays the notes of the machine that named it now
+	/// Those notes, for a machine that reads no note link itself: followTakes() plays them, before the line it
+	/// follows. False: nobody writes any. Audio thread.
+	bool namedTick(const ProcessArgs& args) {
+		if ((!named_ && !melodyLink.live(args.frame)) || linkVoices() > 0 || followVoicesOf() <= 0)
+			return false;
+		core::NoteFrame f;
+		const bool on = melodyLink.take(args.frame, false, false, f);
+		if (!on)
+			f = core::NoteFrame();
+		if (freeze_.active())
+			freezeNotes(on, f);
+		followTakes(f);
+		named_ = on;
+		return on;
 	}
 	void followStop() {
 		noteLink.drop(followWho());
@@ -1237,6 +1271,18 @@ struct Instrument : Module {
 #ifdef PUSHRACK_APP
 	// (souris) The window of the application: the grid of the page NOTES, the sounds beside the name.
 	core::AppLink app;
+	/// (lot36) A new block of the arrangement: true, a scene that holds nothing plays its empty pattern with the
+	/// sound there is; false, the machine refuses such a scene: appSceneBlank() makes it first. Any thread.
+	virtual bool appEmptyPlays() const { return true; }
+	/// Audio thread: scene `scene` = the sound that plays, and no note. One entry of its Undo.
+	virtual void appSceneBlank(int scene) { (void) scene; }
+	/// (lot36) Its steps do not play though the clock runs: its SEQ is off, or it was stopped from Session.
+	virtual bool appSeqOff() const { return false; }
+	/// Audio thread: they play again, as with its own button.
+	virtual void appSeqOn() {}
+	/// SEQ ON / OFF of its page, when its sequence has no button of its own: Session's silence.
+	virtual bool appSeqCan() const { return patternStops(); }
+	virtual void appSeqRest() { stopPattern(); }
 	/// The step of stepsCopy() heard now, -1 = stopped.
 	virtual int appPlaying() const { return -1; }
 	/// The chord `row` (theory::kChordRows) on degree `degree` of the mood, for a step: its notes in `out`
@@ -1287,11 +1333,67 @@ struct Instrument : Module {
 	void appPost(int kind, int target);
 	const core::DeviceMap* appPages() const { return deviceMap(); }
 	bool appHole(int i) const;  // a place of the list with no sound in it (a hole, a dice)
+	/// (1.7) SEND of ATELIER: `path` loaded at `place` (one of sendPlace's), whatever is open here, one Undo. As takeSound.
+	virtual bool sendFile(int place, const std::string& path, std::string& why) {
+		(void) place;
+		(void) path;
+		(void) why;
+		return false;
+	}
+	// (sons) A sound file found in the window "Find a sound" (app/ui/Finder.cpp) put on the machine. The window's thread.
+	/// It plays sound files (WAV, AIFF).
+	virtual bool takesSound() const { return false; }
+	/// Where it goes now: "track 3", "slot 5"; empty: the machine has one place.
+	virtual std::string soundPlace() const { return ""; }
+	/// The place `by` further (the track, the slot shown); how many there are.
+	virtual int soundPlaces() const { return 1; }
+	virtual void soundPlaceBy(int by) { (void) by; }
+	/// `path` loaded there, as its own menu does, with its own Undo. False: `why` says what is wrong with it; true: `why`
+	/// may say what to do to hear it.
+	virtual bool takeSound(const std::string& path, std::string& why) {
+		(void) path;
+		(void) why;
+		return false;
+	}
 #endif
+	/// (1.7) The places of this machine that take a sound of ATELIER, one by one (core/SendPlaces.hpp); 0: none. The
+	/// window's thread, several times a second: it reads what the panels read.
+	virtual int sendPlaces() const { return 0; }
+	virtual void sendPlace(int i, core::SendPlace& p) const {
+		(void) i;
+		(void) p;
+	}
 	/// The Rack menu (any thread): 1 = copy, 2 = paste, taken by process().
 	std::atomic<int> stepClipAsk{0};
 	/// Audio thread: copy (core::CLIP_COPY) or paste (core::CLIP_PASTE), and the display says it.
 	void stepClipDo(int act);
+	// (souris) The whole pattern copied, pasted, doubled, cleared with the mouse (core/PatternClip.hpp; the
+	// lines of the menus: core/PatternMenu.hpp).
+	/// core::PatternCan: PC_PATTERN = it has patterns of steps, PC_TRACK = a track of one too.
+	virtual int patternCan() const { return core::PC_NONE; }
+	/// The track shown, and its name in the menu ("track 3 HAT", "voice 2").
+	virtual int patternTrack() const { return -1; }
+	virtual void patternTrackName(int t, char* out, size_t size) const { std::snprintf(out, size, "track %d", t + 1); }
+	/// Any thread: the steps of what was copied of this kind of machine (`track`: of a track of one), 0 = nothing.
+	virtual int patternCopied(bool track) const { (void) track; return 0; }
+	/// Audio thread: core::PatternDid. `said`: what was done, or why not, for the display. One entry of
+	/// the machine's Undo for what writes.
+	virtual int patternDo(const core::PatternAsk& a, char* said, size_t size) {
+		(void) a;
+		if (size)
+			std::snprintf(said, size, "no pattern here");
+		return core::PD_NO;
+	}
+	/// Any thread: asked, done by process().
+	std::atomic<uint32_t> patternAsk{0};
+	void askPattern(int op, int scene = -1, int track = -1) {
+		core::PatternAsk a;
+		a.op = static_cast<uint8_t>(op);
+		a.scene = scene;
+		a.track = track;
+		patternAsk.store(a.pack(), std::memory_order_release);
+	}
+	void patternTake(uint32_t asked);  // audio thread
 
 	// --- the instrument row (core/Slots.hpp) --------------------------------------
 	/// False: the module never takes a button of the row (Push Session).
@@ -1469,6 +1571,9 @@ struct Instrument : Module {
 	/// The latch pedal 1 holds: -1 = this instrument has none, else off / on.
 	virtual int latchState() const { return -1; }
 	virtual void latchToggle() {}
+	/// (lot36) What the application's window says of it, and its click: the arpeggio's own too, where there is one.
+	virtual bool latchShown() const { return latchState() == 1; }
+	virtual void latchOff() { latchToggle(); }
 	core::PlayWrite play_;
 	/// (reanalyse 4, manques) PAGE MUTATE / DICE (core/PageDice.hpp): Select +
 	/// New / Select + Shift + New on the eight encoders under the hand. A
@@ -1504,6 +1609,8 @@ struct Instrument : Module {
 	int playDir_ = core::DIR_FORWARD;  // saved as "pushDir" (absent: FORWARD)
 	uint8_t dirLower_ = 0;             // the lower buttons pressed while Double was held
 	void playDirAsk(int d);
+	std::atomic<int> dirAsk{-1};  // (app) DIRECTION asked by the page of the machine
+	std::atomic<bool> fillAsk{false};  // (app) FILL of this machine alone, on its page
 	/// The table of the machine's scene chains (core/SceneChain.hpp), for
 	/// scene held + Shift + another scene = "?" (at random). nullptr: none.
 	virtual core::ChainLink* chainLinks(int& n) {
@@ -1565,6 +1672,30 @@ struct Instrument : Module {
 	/// The name a driver shows for this synth when there is little room: four
 	/// characters at most ("JUNO").
 	virtual const char* linkTag() const { return pushName(); }
+	/// The name its place on the rack bus is found by (core::rackMachineSlot): the
+	/// machine's own, whatever it shows. CHANT shows what it plays ("CT>SPOR").
+	virtual const char* rackName() const { return pushName(); }
+	/// (souris) A machine that writes its notes into others (CHANT: Plays, the two beside it),
+	/// as its panel and LINKS see it, UI thread. Is machine `id` one of them; `what` it gets
+	/// ("the melody"), a text that stays.
+	virtual bool notesTo(int64_t id, const char** what = nullptr) const {
+		(void) id, (void) what;
+		return false;
+	}
+	/// Can it write to machine `id` as well as to those it plays now (else that one follows it).
+	virtual bool notesRoom(int64_t id) const {
+		(void) id;
+		return false;
+	}
+	/// Asked, with its Undo: machine `id` (-1 = all of them, `on` false) takes its notes, or no more.
+	virtual void askNotesTo(int64_t id, bool on) { (void) id, (void) on; }
+	/// (app) The parts of its notes machine `id` gets now (CHANT: 1 the melody, 2 the counter-melody, 4 the bass), -1 = its
+	/// notes have no parts; asked, with its Undo: machine `id` gets part `part` (0..2), or no more.
+	virtual int notesParts(int64_t id) const {
+		(void) id;
+		return -1;
+	}
+	virtual void askNotesPart(int64_t id, int part, bool on) { (void) id, (void) part, (void) on; }
 	/// The melody lane of a polyphonic synth (the unified charter: Push Chant
 	/// plays the melody, Push Chords the chords, both at once on a poly synth):
 	/// what a melody driver writes; takeNotes() puts it on the first channels
@@ -1838,7 +1969,7 @@ protected:
 		// (2026-11-17, SONS2 voix) And on the voice bus, patched or not: what a
 		// VOCODER elsewhere takes as its modulator or its carrier.
 		if (rackMachine_ == -2)
-			rackMachine_ = core::rackMachineSlot(pushName());
+			rackMachine_ = core::rackMachineSlot(rackName());
 		if (rackMachine_ >= 0)
 			core::VoiceBus::get().write(rackMachine_, id, args.frame, left, right);
 		else
@@ -2214,6 +2345,8 @@ private:
 	int64_t tickNow(const core::Transport& t);
 	uint32_t lastPanic_ = 0;  // (lot 0812F finitions) Transport::panicCount seen
 	bool panicSeen_ = false;
+	uint32_t lastHush_ = 0;  // (lot36) Transport::hushCount seen
+	bool hushSeen_ = false;
 	bool wasFocused_ = false;
 	core::ButtonMapShow buttonMap_;  // (lot 0812C, gestes, E1) line 4 for a few seconds when the Push arrives
 	bool shift_ = false;

@@ -30,7 +30,7 @@ inline void perc2Kit(int index, KitWriter& w) {
 			w.fx(0, {{TF_PAMT, 0.6f}});
 			w.sound(1, "CLAP", I909_CP, 0.62f, 0.5f, {{TP_DECAY, 0.55f}});
 			w.fx(1, {{TF_VERB, 0.25f}});
-			w.sound(2, "HAT", P(perc::H909_OH), 0.42f, 0.62f, {{TP_C1, 0.5f}});
+			w.sound(2, "HAT", P(perc::H909_OH), 0.42f, 0.62f, {{TP_DECAY, 0.f}});
 			w.fx(2, {{TF_PAMT, 1.f}});
 			w.sound(3, "RIDE", P(perc::H909_RIDE), 0.34f, 0.36f);
 			w.sound(4, "CRASH", P(perc::H909_CRASH), 0.36f, 0.44f, {{TP_DECAY, 0.6f}});

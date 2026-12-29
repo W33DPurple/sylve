@@ -40,7 +40,7 @@
 | Clip, encodeurs               | aucune page ouverte : la note des huit pas de la rangée touchée en dernier ; Shift : l'octave      |
 | Record                        | les touches s'écrivent dans les pas ; une prise = un Undo                                          |
 | Double                        | la séquence deux fois plus longue (64 pas au plus)                                                 |
-| New / Shift + New             | MUTATE / GEN de la piste choisie                                                                   |
+| New / Shift + New             | MUTATE / GEN de la piste choisie (une ligne neuve : deux mesures, quatre en CHILL, DUB et AMBIENT ; le son arrive au niveau des trois autres) |
 | Delete + New                  | la piste comme au dernier SEND, Browse ou GEN                                                      |
 | Undo / Shift + Undo           | 16 niveaux, sons et notes ; Redo                                                                   |
 

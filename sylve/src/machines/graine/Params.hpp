@@ -16,6 +16,7 @@
 #include "../../core/Device.hpp"
 #include "../../core/StepExtras.hpp"
 #include "../../core/Drive.hpp"  // (lot 1212 graine2) the types of DRIVE
+#include "../../core/SoundShape.hpp"  // (29/12) the drive before or after the filter, the fold
 #include "Clocked.hpp"
 #include "Disc.hpp"
 #include "Elastic.hpp"  // (hiphop) VOICE DISC
@@ -36,7 +37,8 @@ constexpr int kScenes = 32;       // the patterns, A1-D8 (core/ScenePages.hpp)
 constexpr int kStepsMax = 128;    // a track: 1 to 128 steps, any length (lot 1212 graine2: was 64, in steps of 16)
 constexpr int kCues = 16;         // the cue points of ONE / BOUCLE on the pads (two rows)
 constexpr int kSlicesMax = 64;    // (graine3) TRANCHES: up to 64 slices (rows 1-4, two pages: Octave)
-constexpr int kVoices = 16;       // voices at once (NOTES takes up to eight of them)
+constexpr int kVoices = 24;       // (lot 20: was 16) the sixteen heard, and those that fade out when one more is asked
+constexpr int kPolyphony = 16;    // voices at once (NOTES takes up to eight of them)
 constexpr int kNoteVoices = 8;
 constexpr int kStepLocks = 6;     // locks a step holds (lot2012 graine3: was 2; the patch text reads the 2 of before)
 /// (lot2012 graine3) MICRO of a step, in 1/240 of a step: +/- half a step (shown in 1/24, FORET's unit).
@@ -47,9 +49,9 @@ constexpr int kNoteCue0 = 16;
 
 // --- the knobs of a slot -----------------------------------------------------------------
 enum Mode { M_ONE, M_LOOP, M_SLICE, M_NOTES, M_COUNT };
-constexpr const char* kModeSteps = "ONE|BOUCLE|TRANCHES|NOTES";
+constexpr const char* kModeSteps = "ONE|LOOP|SLICES|NOTES";  // (lot 20) in English as the rest: they were BOUCLE, TRANCHES
 enum PadMode { PM_SHOT, PM_GATE, PM_LOOP, PM_TOGGLE, PM_COUNT };
-constexpr const char* kPadModeSteps = "ONESHOT|GATE|BOUCLE|BASCULE";
+constexpr const char* kPadModeSteps = "ONESHOT|GATE|LOOP|TOGGLE";
 /// The launch grid of a slot: at once, the next 1/16, beat, bar, 2 or 4 bars.
 enum Launch { LQ_NOW, LQ_16, LQ_BEAT, LQ_BAR, LQ_2BAR, LQ_4BAR, LQ_COUNT };
 constexpr const char* kLaunchSteps = "NOW|1/16|BEAT|BAR|2 BARS|4 BARS";
@@ -146,6 +148,9 @@ enum Knob {
 	K_TSOFT, K_TWOW, K_TTONE, K_TLEN, K_CRATE, K_CIN, K_CFILT, K_CTRACK,         // (moteurs) SOURCE 7: TAPE, the converter
 	K_DMOVE, K_DTIME, K_DSPAN, K_DWEIGHT, K_DFADER, K_DHAND,                    // (hiphop) SOURCE 8: DISC
 	K_EFORM, K_ETIME, K_ESIZE, K_EFLAT, K_ETRACK,                               // (puces) SOURCE 9: ELASTIC
+	K_SUST, K_REL, K_VARY,                                                      // (lot 20) AMP 3/3
+	K_FATT, K_FSUS, K_FREL,                                                     // (29/12) F.ENV's attack, sustain, release
+	K_DPLACE, K_FOLD, K_FSYM, K_FLEVEL, K_FVEL, K_FPLACE, K_FLDTYPE,            // (29/12) the drive's place, a fold (core/SoundShape.hpp)
 	K_COUNT
 };
 /// How a value reads on the display.
@@ -158,9 +163,11 @@ struct KnobDef {
 	Unit unit;
 	const char* steps;      // U_SWITCH: the positions, '|' between them
 };
+/// (29/12) ITS OWN: the place of before (after GRAINE's own filter, before a MODEL).
+constexpr const char* kDrivePlaceSteps = "ITS OWN|PRE|POST";
 inline const KnobDef& knob(int k) {
 	static const KnobDef d[K_COUNT] = {
-		{"Mode (ONE, BOUCLE, TRANCHES, NOTES)", "Mode", 0.f, M_COUNT - 1, M_ONE, U_SWITCH, kModeSteps},
+		{"Mode (ONE, LOOP, SLICES, NOTES)", "Mode", 0.f, M_COUNT - 1, M_ONE, U_SWITCH, kModeSteps},
 		{"Pad mode", "Pad", 0.f, PM_COUNT - 1, PM_SHOT, U_SWITCH, kPadModeSteps},
 		{"Launch on the grid", "Launch", 0.f, LQ_COUNT - 1, LQ_BEAT, U_SWITCH, kLaunchSteps},
 		{"Tempo (how it meets Core's)", "Tempo", 0.f, SY_COUNT - 1, SY_STRETCH, U_SWITCH, kSyncSteps},
@@ -183,7 +190,7 @@ inline const KnobDef& knob(int k) {
 		{"Low cut", "LowCut", 0.f, 1.f, 0.f, U_PCT, nullptr},
 		{"Drive", "Drive", 0.f, 1.f, 0.f, U_PCT, nullptr},
 		{"Crush (bits)", "Crush", 0.f, 1.f, 0.f, U_PCT, nullptr},
-		{"Velocity > filter", "Vel>Flt", 0.f, 1.f, 0.f, U_PCT, nullptr},
+		{"Velocity > filter (the soft hits darker)", "Vel>Flt", 0.f, 1.f, 0.5f, U_PCT, nullptr},
 		{"Attack", "Attack", 0.f, 1.f, 0.f, U_SEC, nullptr},
 		{"Hold, on the tempo", "Hold", 0.f, H_COUNT - 1, H_FREE, U_SWITCH, kHoldSteps},
 		{"Decay (after the hold, or at the release)", "Decay", 0.f, 1.f, 1.f, U_SEC, nullptr},
@@ -259,6 +266,20 @@ inline const KnobDef& knob(int k) {
 		{"ELASTIC: periods in a grain (left: a pulse, right: a cloud)", "E.Size", 0.f, 1.f, 0.3333f, U_PCT, nullptr},
 		{"ELASTIC: the file's own melody made flat", "E.Flat", 0.f, 1.f, 0.f, U_PCT, nullptr},
 		{"ELASTIC: the formants follow the note (right: as a tape)", "E.Track", 0.f, 1.f, 0.f, U_PCT, nullptr},
+		{"Sustain (what a held note or a loop falls to after DECAY)", "Sustain", 0.f, 1.f, 1.f, U_PCT, nullptr},
+		{"Release (a held note let go; DECAY = the same as it)", "Release", 0.f, 1.f, 0.f, U_SEC, nullptr},
+		{"Vary: no two hits alike (pitch, level, brightness)", "Vary", 0.f, 1.f, 0.f, U_PCT, nullptr},
+		// (29/12) at their defaults: the slot of before
+		{"Filter envelope: attack", "F.Att", 0.f, 1.f, 0.f, U_SEC, nullptr},
+		{"Filter envelope: sustain (what it falls to)", "F.Sus", 0.f, 1.f, 0.f, U_PCT, nullptr},
+		{"Filter envelope: release (a held note let go; DECAY = the same as it)", "F.Rel", 0.f, 1.f, 0.f, U_SEC, nullptr},
+		{"The drive, before or after the filter", "DrvPos", 0.f, 2.f, 0.f, U_SWITCH, kDrivePlaceSteps},
+		{"Fold", "Fold", 0.f, 1.f, 0.f, U_PCT, nullptr},
+		{"Symmetry of the fold (the even harmonics)", "Symm", -1.f, 1.f, 0.f, U_BIP, nullptr},
+		{"The fold follows the sound's own level", "FoldEnv", -1.f, 1.f, 0.f, U_BIP, nullptr},
+		{"A harder hit folds more", "FoldVel", 0.f, 1.f, 0.f, U_PCT, nullptr},
+		{"The fold, before or after the filter", "FoldPos", 0.f, 1.f, 1.f, U_SWITCH, core::shape::kPlaceSteps},
+		{"Type of the fold", "FoldTyp", 0.f, core::drive::FO_COUNT - 1, 0.f, U_SWITCH, core::drive::kFoldTypeSteps},
 	};
 	return d[k < 0 ? 0 : (k >= K_COUNT ? K_COUNT - 1 : k)];
 }
@@ -290,7 +311,9 @@ constexpr const char* kKnobKeys[K_COUNT] = {
 	"VKIND", "WPOS", "WSCAN", "WSMTH", "WEVEN",
 	"TSOFT", "TWOW", "TTONE", "TLEN", "CRATE", "CIN", "CFILT", "CTRACK",
 	"DMOVE", "DTIME", "DSPAN", "DWEIGHT", "DFADER", "DHAND",
-	"EFORM", "ETIME", "ESIZE", "EFLAT", "ETRACK"};
+	"EFORM", "ETIME", "ESIZE", "EFLAT", "ETRACK",
+	"SUST", "REL", "VARY",
+	"SHFATK", "SHFSUS", "SHFREL", "SHDPOS", "SHFOLD", "SHFSYM", "SHFLEV", "SHFVEL", "SHFPOS", "SHFTYP"};
 inline int knobOfKey(const char* key) {
 	for (int k = 0; k < K_COUNT; k++)
 		if (!std::strcmp(kKnobKeys[k], key))
@@ -305,6 +328,15 @@ inline float attackSeconds(float v) { v = clamp01(v); return v <= 0.f ? 0.001f :
 /// DECAY 0..1 -> seconds, 10 ms .. 10 s; 1 = no decay (the whole sound).
 inline bool decayEndless(float v) { return v >= 0.999f; }
 inline float decaySeconds(float v) { return 0.01f * std::pow(1000.f, clamp01(v)); }
+/// (lot 20) RELEASE: 0 = as DECAY, as before; else DECAY's law.
+inline bool releaseAsDecay(float v) { return v <= 0.001f; }
+/// (lot 20) VEL>FLT: how far a hit under full velocity closes the filter (0..1 of its way). The
+/// soft hits as before; a hit over the half keeps its air (it was a straight line: a step at
+/// velocity 100 lost a third of an octave).
+inline float velDark(float vel) {
+	const float t = 1.f - clamp01(vel);
+	return t * t * (2.f - t);
+}
 /// F.DECAY 0..1 -> seconds, 5 ms .. 4 s.
 inline float fdecaySeconds(float v) { return 0.005f * std::pow(800.f, clamp01(v)); }
 /// CUTOFF 0..1 -> Hz, 30 Hz .. 20 kHz (exponential).
@@ -377,12 +409,16 @@ inline void knobText(int k, float v, char* out, size_t size) {
 				std::snprintf(out, size, "WHOLE");
 				break;
 			}
-			float s = k == K_ATTACK || k == K_MEATT ? attackSeconds(v) : k == K_FDECAY || k == K_PEDEC ? fdecaySeconds(v) : decaySeconds(v);
+			if ((k == K_REL || k == K_FREL) && releaseAsDecay(v)) {  // (lot 20)
+				std::snprintf(out, size, "DECAY");
+				break;
+			}
+			float s = k == K_ATTACK || k == K_MEATT || k == K_FATT ? attackSeconds(v) : k == K_FDECAY || k == K_PEDEC || k == K_FREL ? fdecaySeconds(v) : decaySeconds(v);
 			timeText(s, out, size);
 			break;
 		}
 		default:
-			if ((k == K_LOWCUT || k == K_DOWNSMP || k == K_LXFADE) && v <= 0.001f)
+			if ((k == K_LOWCUT || k == K_DOWNSMP || k == K_LXFADE || k == K_VARY) && v <= 0.001f)
 				std::snprintf(out, size, "OFF");
 			else if (k == K_THRESH && v <= 0.001f)
 				std::snprintf(out, size, "ALL");

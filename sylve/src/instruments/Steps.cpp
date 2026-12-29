@@ -14,6 +14,7 @@
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
 #include "../core/InstrumentPanel.hpp"
+#include "../facades/ParamSheet.hpp"  // (app) its page
 #include "../core/cernes/GuestGeom.hpp"  // (CERNES) its width, its identity
 #include "HomeGrammar.hpp"
 #include "GuestSide.hpp"  // (réanalyse 4) guest of the machine next door
@@ -57,7 +58,11 @@ struct Lane {
 
 }  // namespace
 
-struct Steps : Instrument {
+struct Steps : Instrument
+#ifdef PUSHRACK_APP
+	, appcore::Small
+#endif
+{
 	enum ParamId { ENUMS(OCTAVE_PARAM, kLanes), ENUMS(DIV_PARAM, kLanes), ENUMS(SWING_PARAM, kLanes), ENUMS(TRANSP_PARAM, kLanes), NUM_PARAMS };
 	enum InputId { NUM_INPUTS };
 	enum OutputId { ENUMS(GATE_OUTPUT, kLanes), ENUMS(VOCT_OUTPUT, kLanes), POLY_GATE_OUTPUT, POLY_VOCT_OUTPUT, POLY_VEL_OUTPUT, END_OUTPUT, POLY_END_OUTPUT, NUM_OUTPUTS };
@@ -103,6 +108,9 @@ struct Steps : Instrument {
 		configOutput(END_OUTPUT, "End of lane 1 (trigger)");
 		configOutput(POLY_END_OUTPUT, "End of each lane (8 ch)");
 		rng_.seed(2024);
+#ifdef PUSHRACK_APP
+		openSeq(kAppLines, kLanes, kAppWords, AW_COUNT);
+#endif
 		// A small starter line on lane 1 so it is audible right away.
 		int starter[8] = {0, 4, 7, 4, 9, 7, 4, 2};
 		for (int i = 0; i < 8; i++) {
@@ -115,8 +123,173 @@ struct Steps : Instrument {
 	// Step 2c, the common grammar.
 	core::UndoSlot<Lane> undo_;
 	bool fixedHeld_ = false;
+#ifdef PUSHRACK_APP
+	void keepLane(int lane, const char* what) { pageNewest_ = false, undo_.keep(lane, lanes_[lane], "lane %d %s", lane + 1, what); }
+	uint32_t undoStamp() const override { return undo_.serial + pageSerial_; }
+
+	// (app) What its page sets and shows (core/AppSmall.hpp, core/AppSteps.hpp): the settings, the eight lanes. A gesture of
+	// the page is one entry of Undo: the lanes and the mutes as they were before it.
+	enum Own { OW_ENERGY, OW_LEN };
+	enum AppWord { AW_ON, AW_S, AW_VEL, AW_PROB, AW_GATE, AW_COUNT };
+	enum PageAsk { PG_COPY, PG_PASTE, PG_DOUBLE, PG_TURN, PG_CLEAR, PG_CLEAR_ALL, PG_GEN, PG_MUTATE };  // `b`: the lane
+	static constexpr const char* kAppLines[kLanes] = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"};
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"s", 1.f}, {"v", 1.f}, {"p", 1.f}, {"g", 0.01f}};
+	struct Page {
+		Lane lanes[kLanes];
+		bool mute[kLanes] = {};
+	};
+	Page was_;                 // before the last gesture of the page
+	bool pageNewest_ = false;  // that gesture is the last change: Undo takes it back
+	bool pageUndone_ = false;
+	unsigned pageSerial_ = 0;
+	int pageGesture_ = -1;
+	const char* pageWhat_ = "";
+	Lane clip_;
+	std::atomic<bool> clipOn_{false};
+	void keepPage(const char* what) {
+		for (int t = 0; t < kLanes; t++)
+			was_.lanes[t] = lanes_[t], was_.mute[t] = mute_[t];
+		pageWhat_ = what, pageNewest_ = true, pageUndone_ = false, pageSerial_++;
+	}
+	void swapPage() {
+		for (int t = 0; t < kLanes; t++)
+			std::swap(was_.lanes[t], lanes_[t]), std::swap(was_.mute[t], mute_[t]);
+		pageUndone_ = !pageUndone_;
+		flash("%s: %s", pageUndone_ ? "UNDO" : "REDO", pageWhat_);
+	}
+	const appcore::SmallParam* smallParams(int& n) const override {
+		static const appcore::SmallParam k[] = {
+			{"OCTAVE#", OCTAVE_PARAM, kLanes, "%+.0f"},
+			{"DIV#", DIV_PARAM, kLanes},
+			{"SWING#", SWING_PARAM, kLanes, "%.0f%%", 100.f},
+			{"TRANSP#", TRANSP_PARAM, kLanes, "%+.0f notes"},
+		};
+		return appcore::allOf(k, n);
+	}
+	const appcore::SmallOwn* smallOwns(int& n) const override {  // in the order of Own
+		static const appcore::SmallOwn k[] = {
+			{"ENERGY", "Energy", 0.f, 1.f, 0.5f},
+			{"LEN#", "Length", 1.f, 32.f, 16.f, nullptr, "%.0f steps", 1.f, kLanes, true},
+		};
+		return appcore::allOf(k, n);
+	}
+	float ownGet(int n, int t) const override { return n == OW_ENERGY ? energy_ : static_cast<float>(lanes_[t].length); }
+	void ownSet(int n, int t, float v) override {
+		if (n == OW_ENERGY)
+			energy_ = v;
+		else if (n == OW_LEN)
+			lanes_[t].length = math::clamp(static_cast<int>(v), 1, kSteps);
+	}
+	/// The page counts a note in semitones over the root under the ladder: the "0" of a lane is that root, its octave with it.
+	int ladderFloor() const { return 12 * theory::floorDiv(-7, scale().size); }
+	int semisOf(int degree) const { return theory::degreePitch(scale(), 0, degree - 7, 0) - ladderFloor(); }
+	int degreeOf(int semis) const {
+		int best = 0;
+		for (int d = 1; d < kSteps; d++)
+			if (std::abs(semisOf(d) - semis) < std::abs(semisOf(best) - semis))
+				best = d;
+		return best;
+	}
+	void appStep(const core::EditAsk& a) {
+		const int t = a.element, i = a.b, v = static_cast<int>(std::lround(std::isfinite(a.v) ? a.v : 0.f));
+		if (t < 0 || t >= kLanes || i < 0 || i >= kSteps || a.a == appcore::kLineSolo)
+			return;
+		if (a.gesture != pageGesture_ || !pageNewest_ || pageUndone_)
+			keepPage("steps");
+		pageGesture_ = a.gesture;
+		Lane& L = lanes_[t];
+		Step& s = L.steps[i];
+		switch (a.a) {
+			case appcore::kStepClear: s = Step(); break;
+			case appcore::kStepCopy:  // from lane * 128 + step, as the lanes were
+				if (v >= 0 && v / 128 < kLanes && v % 128 < kSteps)
+					s = was_.lanes[v / 128].steps[v % 128];
+				break;
+			case appcore::kStepEnd: L.length = i + 1; break;
+			case appcore::kLineMute: mute_[t] = v != 0; break;
+			case AW_ON: s.on = v != 0; break;
+			case AW_S:
+				s.degree = static_cast<int8_t>(degreeOf(v));
+				pen_ = s.degree;
+				if (!running())  // as the ladder: it is heard
+					trigger(t, s, 0.25f);
+				break;
+			case AW_VEL: s.vel = static_cast<uint8_t>(math::clamp(v, 1, 127)); break;
+			case AW_PROB: s.prob = static_cast<uint8_t>(math::clamp(v, 0, 100)); break;
+			case AW_GATE: s.gate = static_cast<uint8_t>(math::clamp(v, 5, 100)); break;
+			default: break;
+		}
+	}
+	/// Another line on the notes of the scale; `near`: a third of its steps only.
+	void newLine(Lane& L, bool nearly) {
+		static constexpr int kDegrees[8] = {0, 0, 2, 4, 4, 6, 7, 9};
+		for (int i = 0; i < L.length; i++) {
+			if (nearly && !rng_.chance(0.3f))
+				continue;
+			L.steps[i] = Step();
+			if (!rng_.chance(i % 4 ? 0.4f : 0.8f))
+				continue;
+			L.steps[i].on = true;
+			L.steps[i].degree = static_cast<int8_t>(7 + kDegrees[rng_.below(8)]);
+			L.steps[i].vel = static_cast<uint8_t>(70 + rng_.below(50));
+		}
+	}
+	void smallAsk(const core::EditAsk& a) override {
+		if (a.op == core::EA_STEP)
+			appStep(a);
+		if (a.op != core::EA_ACTION || a.b < 0 || a.b >= kLanes)
+			return;
+		Lane& L = lanes_[a.b];
+		switch (a.a) {
+			case PG_COPY: clip_ = L, clipOn_.store(true, std::memory_order_relaxed); break;
+			case PG_PASTE:
+				if (clipOn_.load(std::memory_order_relaxed))
+					keepPage("lane pasted"), L = clip_;
+				break;
+			case PG_DOUBLE:
+				if (2 * L.length <= kSteps)
+					keepPage("lane doubled"), homeloop::doubleSteps(L.steps, L.length, kSteps);
+				break;
+			case PG_TURN:
+				keepPage("lane turned");
+				std::rotate(L.steps, L.steps + L.length - 1, L.steps + L.length);
+				break;
+			case PG_CLEAR: {
+				keepPage("lane cleared");
+				const int length = L.length;
+				L.clear(), L.length = length;
+				break;
+			}
+			case PG_CLEAR_ALL:
+				keepPage("every lane cleared");
+				for (Lane& l : lanes_) {
+					const int length = l.length;
+					l.clear(), l.length = length;
+				}
+				break;
+			case PG_GEN: keepPage("another line"), newLine(L, false); break;
+			case PG_MUTATE: keepPage("line changed"), newLine(L, true); break;
+			default: break;
+		}
+	}
+	void smallShow() override {
+		appcore::StepsBoard& b = editor.steps;
+		if (!b.asked())
+			return;
+		for (int t = 0; t < kLanes; t++) {
+			for (int i = 0; i < kSteps; i++) {
+				const Step& s = lanes_[t].steps[i];
+				b.put(t, i, AW_ON, s.on), b.put(t, i, AW_S, semisOf(s.degree)), b.put(t, i, AW_VEL, s.vel), b.put(t, i, AW_PROB, s.prob), b.put(t, i, AW_GATE, s.gate);
+			}
+			b.lineIs(t, lanes_[t].length, running() && seqOn ? pos_[t] : -1, math::clamp(60 + root() + ladderFloor() + 12 * ip(OCTAVE_PARAM, t), 0, 127));
+			b.lineSays(t, nullptr, mute_[t], false);
+		}
+		b.shown();
+	}
+#else
 	void keepLane(int lane, const char* what) { undo_.keep(lane, lanes_[lane], "lane %d %s", lane + 1, what); }
 	uint32_t undoStamp() const override { return undo_.serial; }
+#endif
 	void onFocusChanged(bool focused) override {
 		if (!focused)
 			fixedHeld_ = false;
@@ -247,6 +420,12 @@ struct Steps : Instrument {
 				else if (e.button == push::Button::FixedLength)
 					fixedHeld_ = e.down;
 				else if (e.button == push::Button::Undo && e.down) {
+#ifdef PUSHRACK_APP
+					if (pageNewest_) {
+						swapPage();
+						break;
+					}
+#endif
 					if (undo_.armed && undo_.swap(lanes_[undo_.index]))
 						flash("%s: %s", undo_.verb(), undo_.what);
 					else
@@ -315,6 +494,10 @@ struct Steps : Instrument {
 	}
 
 	void onTick(int64_t tick) override {
+#ifdef PUSHRACK_APP
+		if (!seqOn)
+			return;
+#endif
 		float bpm = std::max(transport().bpm.load(std::memory_order_relaxed), 20.f);
 		float globalSwing = swing();
 		for (int t = 0; t < kLanes; t++) {
@@ -342,6 +525,9 @@ struct Steps : Instrument {
 
 	// --- outputs ----------------------------------------------------------------------
 	void processAudio(const ProcessArgs& args) override {
+#ifdef PUSHRACK_APP
+		smallTick();
+#endif
 		sampleRate_ = args.sampleRate;
 		outputs[POLY_GATE_OUTPUT].setChannels(kLanes);
 		outputs[POLY_VOCT_OUTPUT].setChannels(kLanes);
@@ -476,11 +662,18 @@ struct Steps : Instrument {
 			json_array_append_new(mutes, json_boolean(m));
 		json_object_set_new(rootJ, "mutes", mutes);
 		guest_.toJson(rootJ);
+#ifdef PUSHRACK_APP
+		if (!seqOn)
+			json_object_set_new(rootJ, "seqOff", json_true());
+#endif
 		return rootJ;
 	}
 
 	void dataFromJson(json_t* rootJ) override {
 		guest_.fromJson(rootJ);  // absent (old patch): on
+#ifdef PUSHRACK_APP
+		seqOn = !json_is_true(json_object_get(rootJ, "seqOff"));
+#endif
 		if (json_t* v = json_object_get(rootJ, "energy"))
 			energy_ = math::clamp(static_cast<float>(json_real_value(v)), 0.f, 1.f);
 		json_t* lanes = json_object_get(rootJ, "lanes");
@@ -514,9 +707,9 @@ struct Steps : Instrument {
 	}
 };
 
-struct StepsWidget : InstrumentPanel {
-	StepsWidget(Steps* module)
-		: InstrumentPanel(module, cernes::guestGeom::kHpSteps, PanelSpec{
+struct StepsWidget : SmallPanel {  // `Steps` is appcore::Steps in here: the machine is ::Steps
+	StepsWidget(::Steps* module)
+		: SmallPanel(module, cernes::guestGeom::kHpSteps, PanelSpec{
 			"STEPS", 0xFFE23C,
 			"8 lanes × 32 steps · pitch in the mood · END triggers",
 			false,
@@ -532,27 +725,43 @@ struct StepsWidget : InstrumentPanel {
 			},
 			{
 				{"GATE PER LANE", {
-					{Steps::GATE_OUTPUT + 0, "1"}, {Steps::GATE_OUTPUT + 1, "2"}, {Steps::GATE_OUTPUT + 2, "3"},
-					{Steps::GATE_OUTPUT + 3, "4"}, {Steps::GATE_OUTPUT + 4, "5"}, {Steps::GATE_OUTPUT + 5, "6"},
-					{Steps::GATE_OUTPUT + 6, "7"}, {Steps::GATE_OUTPUT + 7, "8"},
+					{::Steps::GATE_OUTPUT + 0, "1"}, {::Steps::GATE_OUTPUT + 1, "2"}, {::Steps::GATE_OUTPUT + 2, "3"},
+					{::Steps::GATE_OUTPUT + 3, "4"}, {::Steps::GATE_OUTPUT + 4, "5"}, {::Steps::GATE_OUTPUT + 5, "6"},
+					{::Steps::GATE_OUTPUT + 6, "7"}, {::Steps::GATE_OUTPUT + 7, "8"},
 				}, 8},
 				{"V/OCT PER LANE", {
-					{Steps::VOCT_OUTPUT + 0, "1"}, {Steps::VOCT_OUTPUT + 1, "2"}, {Steps::VOCT_OUTPUT + 2, "3"},
-					{Steps::VOCT_OUTPUT + 3, "4"}, {Steps::VOCT_OUTPUT + 4, "5"}, {Steps::VOCT_OUTPUT + 5, "6"},
-					{Steps::VOCT_OUTPUT + 6, "7"}, {Steps::VOCT_OUTPUT + 7, "8"},
+					{::Steps::VOCT_OUTPUT + 0, "1"}, {::Steps::VOCT_OUTPUT + 1, "2"}, {::Steps::VOCT_OUTPUT + 2, "3"},
+					{::Steps::VOCT_OUTPUT + 3, "4"}, {::Steps::VOCT_OUTPUT + 4, "5"}, {::Steps::VOCT_OUTPUT + 5, "6"},
+					{::Steps::VOCT_OUTPUT + 6, "7"}, {::Steps::VOCT_OUTPUT + 7, "8"},
 				}, 8},
 				{"POLY ×8  ·  END", {
-					{Steps::POLY_GATE_OUTPUT, "GATE", JackKind::Poly}, {Steps::POLY_VOCT_OUTPUT, "V/OCT", JackKind::Poly},
-					{Steps::POLY_VEL_OUTPUT, "VEL", JackKind::Poly},
-					{Steps::END_OUTPUT, "END 1"}, {Steps::POLY_END_OUTPUT, "END ×8", JackKind::Poly},
+					{::Steps::POLY_GATE_OUTPUT, "GATE", JackKind::Poly}, {::Steps::POLY_VOCT_OUTPUT, "V/OCT", JackKind::Poly},
+					{::Steps::POLY_VEL_OUTPUT, "VEL", JackKind::Poly},
+					{::Steps::END_OUTPUT, "END 1"}, {::Steps::POLY_END_OUTPUT, "END ×8", JackKind::Poly},
 				}},
 			}, cernes::kIdSteps, "lane 2  5/16"}) {}
 
 	void appendContextMenu(Menu* menu) override {
 		InstrumentPanel::appendContextMenu(menu);
-		if (auto* m = dynamic_cast<Steps*>(module))
+		if (auto* m = dynamic_cast<::Steps*>(module))
 			m->guest_.menu(menu, "Feed its MOD 1-4 (the pitch CV of lanes 1-4)");
 	}
+#ifdef PUSHRACK_APP
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		(void) word;
+		auto* m = dynamic_cast<::Steps*>(module);
+		if (!m || n < 0 || n >= kLanes)
+			return false;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		if (is("paste") && !m->clipOn_.load(std::memory_order_relaxed))
+			return said = "Nothing copied", false;
+		if (is("double") && 2 * m->editor.steps.length[n].load(std::memory_order_relaxed) > kSteps)
+			return said = "No room: 32 steps at most", false;
+		const int ask = is("copy") ? ::Steps::PG_COPY : is("paste") ? ::Steps::PG_PASTE : is("double") ? ::Steps::PG_DOUBLE : is("turn") ? ::Steps::PG_TURN
+		              : is("clear") ? ::Steps::PG_CLEAR : is("clearall") ? ::Steps::PG_CLEAR_ALL : is("gen") ? ::Steps::PG_GEN : is("mutate") ? ::Steps::PG_MUTATE : -1;
+		return ask >= 0 && smallDo(ask, n);
+	}
+#endif
 };
 
 Model* modelSteps = createModel<Steps, StepsWidget>("Steps");

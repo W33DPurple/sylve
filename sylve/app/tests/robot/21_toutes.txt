@@ -88,8 +88,7 @@ ajouter Luciole
 attendre 500
 choisir Sentier
 photo chemin
-# its own panel, without words for the robot: GEN is there at 1280x720
-clic 850 317
+clic "GEN"
 attendre 500
 attendu autre Sentier chemin
 choisir Luciole
@@ -117,6 +116,8 @@ dire LISIERE: a sound of ATELIER, sent
 neuve
 accueil 0
 bulle 0
+# its panel: the tabs of ATELIER are named there as on the Push
+vue panneaux
 ajouter Lisiere
 ajouter Atelier
 choisir Atelier
@@ -127,7 +128,7 @@ attendre 200
 feuille "Send to"
 clic "Send to"
 attendre 200
-clic "LISIERE"
+clic "LISIERE, TRACK 1"
 attendre 200
 clic "SEND"
 attendre 800

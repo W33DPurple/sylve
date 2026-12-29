@@ -15,6 +15,7 @@
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
 #include "../core/InstrumentPanel.hpp"
+#include "../facades/ParamSheet.hpp"  // (app) its page
 #include "../core/cernes/GuestGeom.hpp"  // (CERNES) its width, its identity
 #include "ChordsCore.hpp"
 #include "../core/HarmonyLink.hpp"
@@ -51,7 +52,11 @@ struct SynthVoice {
 
 }  // namespace
 
-struct Chords : Instrument {
+struct Chords : Instrument
+#ifdef PUSHRACK_APP
+	, appcore::Small
+#endif
+{
 	enum ParamId {
 		TENSION_PARAM, SPREAD_PARAM, OCTAVE_PARAM, STRUM_PARAM,
 		GLIDE_PARAM, BRIGHT_PARAM, LENGTH_PARAM, SPACE_PARAM,
@@ -148,6 +153,9 @@ struct Chords : Instrument {
 		for (int v = 0; v < kVoices; v++)
 			voices_[v].pan = -0.5f + v * (1.f / (kVoices - 1));
 		core_.tensionFill = 1;  // (corr2 melodie, M17) a new Push Chords: every step of Tension changes the chord
+#ifdef PUSHRACK_APP
+		openSeq();
+#endif
 	}
 
 	// --- what the encoders turn ---------------------------------------------------
@@ -190,7 +198,11 @@ struct Chords : Instrument {
 	// Automation (core/PlayWrite.hpp): an encoder writes the lane of the Rack
 	// param it turns; Undo is shared with the surface's own.
 	int autoTarget(int encoder) const override { return encoderParam(encoder); }
+#ifdef PUSHRACK_APP
+	uint32_t undoStamp() const override { return core_.player.bank.undo.serial + allCount_; }
+#else
 	uint32_t undoStamp() const override { return core_.player.bank.undo.serial; }
+#endif
 	// The Device button (core/Device.hpp): Drift, Density and Range of the
 	// generative player are its second page, with Gate, Velocity and the switch
 	// of the quantizer.
@@ -200,7 +212,13 @@ struct Chords : Instrument {
 	core::RecordMode recordMode() const override { return core::RecordMode::Loop; }
 	// The loop of a chord instrument starts on its first chord (PlayWrite.hpp).
 	bool loopFromFirstNote() const override { return true; }
-	void onLoopEvent(const PushEvent& e) override { core_.onLoopEvent(e, world(play_.lastTick)); }
+	void onLoopEvent(const PushEvent& e) override {
+#ifdef PUSHRACK_APP
+		if (!seqOn && e.type == PushEvent::Type::PadDown)
+			return;
+#endif
+		core_.onLoopEvent(e, world(play_.lastTick));
+	}
 	void onLoopAux(int pad, int value) override { core_.onLoopAux(pad, value, world(play_.lastTick)); }
 	// The scene buttons are latch and arpeggio: the loops are Record held + a
 	// scene button. A loop holds the chord pads with their real timing and
@@ -241,8 +259,313 @@ struct Chords : Instrument {
 		flash("%s", pl.said);
 	}
 
+#ifdef PUSHRACK_APP
+	// (app) What its page sets and shows (core/AppSmall.hpp): the settings, the pads, the eight rows of chords. A button of
+	// the page does what the Push's does (the player, its Undo); a row edited there is one entry of the same Undo.
+	enum Own { OW_LATCH, OW_ROWS, OW_ARP, OW_ARPRATE, OW_WANDER, OW_VOICE, OW_SEEN };
+	enum PageAsk { PG_PAD, PG_PLAY, PG_RECORD, PG_PUT, PG_CUT, PG_COPY, PG_PASTE, PG_CLEAR, PG_CLEAR_ALL, PG_GEN, PG_MUTATE, PG_DICE, PG_KEEP, PG_ONTO };
+	static constexpr const char* kArpWords[5] = {"OFF", "UP", "DOWN", "UP + DOWN", "RANDOM"};
+	static constexpr const char* kRowWords[4] = {"PLAIN", "JAZZ", "JAZZ ROOTLESS", "JAZZ DROP 2"};
+	int clicked_ = -1;  // the pad clicked, let go by itself
+	float clickLeft_ = 0.f;
+	bool seqWas_ = true;
+	chordsbank::Progression clip_;
+	std::atomic<bool> clipOn_{false};
+	chordsbank::Progression all_[kProgressions];  // before "Clear all eight": what Undo brings back, while nothing else was kept
+	unsigned allCount_ = 0, allSerial_ = 0;
+	bool allArmed_ = false, allUndone_ = false;
+	std::atomic<uint32_t> rowSaid[kProgressions][kProgressionMax] = {};  // degree + 1, flavour, ticks: 4, 4, 16 bits
+	std::atomic<int> rowLen[kProgressions] = {};
+	std::atomic<uint32_t> nowSaid{0};  // the row that plays, its chord, the row that records, the pad lit: + 1 each; a chord sounds
+	std::atomic<uint64_t> notesSaid{0};  // a byte a note of the chord, over the root, + 64; 0: no more
+	const appcore::SmallParam* smallParams(int& n) const override {
+		static const appcore::SmallParam k[] = {
+			{"TENSION", TENSION_PARAM, 1, "%.0f"},
+			{"SPREAD", SPREAD_PARAM, 1, "%.0f"},
+			{"OCTAVE", OCTAVE_PARAM, 1, "%+.0f"},
+			{"STRUM", STRUM_PARAM, 1, "%.0f ms", 1000.f},
+			{"GLIDE", GLIDE_PARAM, 1, "%.0f ms", 1000.f},
+			{"BRIGHT", BRIGHT_PARAM, 1, "%.0f%%", 100.f},
+			{"LENGTH", LENGTH_PARAM, 1, "%.2f s"},
+			{"SPACE", SPACE_PARAM, 1, "%.0f%%", 100.f},
+			{"DRIFT", DRIFT_PARAM, 1, "%.0f%%", 100.f},
+			{"DENSITY", DENSITY_PARAM, 1, "%.0f%%", 100.f},
+			{"RANGE", RANGE_PARAM, 1, "%.0f%%", 100.f},
+			{"GATE", GATE_PARAM, 1, nullptr, 1.f, nullptr, chordscore::gateText},
+			{"VEL", VEL_PARAM, 1, "%.0f%%", 200.f},
+			{"QMODE", QMODE_PARAM},
+		};
+		return appcore::allOf(k, n);
+	}
+	const appcore::SmallOwn* smallOwns(int& n) const override {  // in the order of Own
+		static const appcore::SmallOwn k[] = {
+			{"LATCH", "The chord goes on", 0.f, 1.f, 1.f, appcore::kOffOn},
+			{"ROWS", "The eight rows", 0.f, 3.f, 0.f, kRowWords},
+			{"ARP", "Arpeggio", 0.f, 4.f, 0.f, kArpWords},
+			{"ARPRATE", "Arpeggio speed", 0.f, 2.f, 1.f, kArpRateNames},
+			{"WANDER", "Wanders", 0.f, 1.f, 0.f, appcore::kOffOn},
+			{"VOICE", "Its own sound", 0.f, 1.f, 0.f, appcore::kOffOn},
+			{"SEEN", "Seen", 0.f, 1048575.f, 0.f, nullptr, "%.0f", 1.f, 1, true},
+		};
+		return appcore::allOf(k, n);
+	}
+	float ownGet(int n, int) const override {
+		switch (n) {
+			case OW_LATCH: return core_.latch ? 1.f : 0.f;
+			case OW_ROWS: return core_.colours ? 1.f + static_cast<float>(core_.jazzVoicing) : 0.f;
+			case OW_ARP: return static_cast<float>(core_.perf.arp.mode);
+			case OW_ARPRATE: return static_cast<float>(core_.perf.arp.rate);
+			case OW_WANDER: return core_.player.genOn ? 1.f : 0.f;
+			case OW_VOICE: return voiceOn() ? 1.f : 0.f;
+			case OW_SEEN: {  // changes with the rows and what sounds: the page reads them again
+				uint32_t h = nowSaid.load(std::memory_order_relaxed);
+				const uint64_t notes = notesSaid.load(std::memory_order_relaxed);
+				h = ((h * 16777619u) ^ static_cast<uint32_t>(notes)) * 16777619u ^ static_cast<uint32_t>(notes >> 32);
+				for (int r = 0; r < kProgressions; r++) {
+					const int len = rowLen[r].load(std::memory_order_relaxed);
+					h = h * 16777619u ^ static_cast<uint32_t>(len);
+					for (int i = 0; i < len; i++)
+						h = h * 16777619u ^ rowSaid[r][i].load(std::memory_order_relaxed);
+				}
+				return static_cast<float>((h ^ (h >> 20)) & 0xFFFFF);
+			}
+			default: return 0.f;
+		}
+	}
+	/// `f` with the player of the machine, as a button of the Push at this moment.
+	template <typename F>
+	void onPlayer(F&& f) {
+		const chordscore::World w = world(currentTick());
+		core_.player.params = w.gen;
+		core_.now = w.tick;
+		chordscore::Core::Out out(&core_, w);
+		f(core_.player, w, core_.context(w), out);
+		showNews();
+	}
+	void ownSet(int n, int, float v) override {
+		const int i = static_cast<int>(v);
+		switch (n) {
+			case OW_LATCH:  // as scene button 1
+				core_.latch = i != 0;
+				if (!core_.latch && core_.heldDegree < 0)
+					core_.perf.release();
+				break;
+			case OW_ROWS: core_.colours = i > 0 ? 1 : 0, core_.jazzVoicing = i > 1 ? i - 1 : 0; break;
+			case OW_ARP:
+				if (i != core_.perf.arp.mode)
+					core_.perf.setArp(i ? i : core_.perf.arp.mode);  // the same again: off
+				break;
+			case OW_ARPRATE: core_.perf.arp.rate = i; break;
+			case OW_WANDER:
+				if ((i != 0) != core_.player.genOn)
+					onPlayer([this](chordsgen::Player& p, const chordscore::World& w, const chordsgen::Ctx& c, chordsgen::Sink& out) { p.toggleGen(w.tick, c, play_, host_, out); });
+				break;
+			case OW_VOICE: voiceEnabled.store(i != 0, std::memory_order_relaxed); break;
+			default: break;
+		}
+	}
+	static Step plainStep(int degree, int flavor) {  // a chord written by hand: a bar
+		Step s = {static_cast<int8_t>(degree), static_cast<int8_t>(flavor)};
+		s.ticks = static_cast<int16_t>(core::meter::ticksPerBar());
+		return s;
+	}
+	/// Four chords, the first at home, the last on the fifth; `nearly`: a third of the chords of the row, others.
+	void newRow(chordsbank::Progression& p, bool nearly) {
+		static constexpr int kFlavors[5] = {0, 1, 4, 5, 6};
+		if (nearly && p.len > 0) {
+			for (int i = 0; i < p.len; i++) {
+				Step& s = p.step[i];
+				if (s.rest() || !rng_.chance(0.35f))
+					continue;
+				if (i > 0 && rng_.chance(0.5f))
+					s.degree = static_cast<int8_t>(rng_.below(7));
+				else
+					s.flavor = static_cast<int8_t>(kFlavors[rng_.below(5)]);
+				s.inv = s.wide = s.tens = 0;
+			}
+			return;
+		}
+		p = chordsbank::Progression();
+		for (p.len = 0; p.len < 4; p.len++)
+			p.step[p.len] = plainStep(p.len == 0 ? 0 : p.len == 3 ? 4 : rng_.below(7), kFlavors[rng_.below(5)]);
+	}
+	/// A row was changed: what plays follows, and stops where it holds nothing any more.
+	void rowsChanged() {
+		onPlayer([](chordsgen::Player& p, const chordscore::World& w, const chordsgen::Ctx& c, chordsgen::Sink& out) {
+			if (p.playing >= 0 && p.bank.prog[p.playing].len <= 0)
+				out.release();
+			p.sync(w.tick, c, out);
+		});
+	}
+	void rowEdit(int r, const char* what) { core_.player.bank.undo.keep(r, core_.player.bank.prog[r], "progression %d %s", r + 1, what); }
+	/// "Clear all eight" is the last thing kept: Undo is its own.
+	bool allNewest() const { return allArmed_ && core_.player.bank.undo.serial == allSerial_; }
+	void allSwap() {
+		for (int r = 0; r < kProgressions; r++)
+			std::swap(all_[r], core_.player.bank.prog[r]);
+		allUndone_ = !allUndone_;
+		rowsChanged();
+		flash("%s: eight progressions cleared", allUndone_ ? "UNDO" : "REDO");
+	}
+	void clickPad(int pad) {
+		if (clicked_ >= 0)
+			core_.onPushEvent(PushEvent::padUp(clicked_ / 8, clicked_ % 8), world(currentTick()));
+		core_.onPushEvent(PushEvent::padDown(pad / 8, pad % 8, 96), world(currentTick()));
+		clicked_ = pad, clickLeft_ = 0.5f;
+	}
+	void rackCopySceneFrom(int from, int to) override { editor.act(PG_ONTO, from * kProgressions + to); }  // (window) a row pasted on another
+	void smallAsk(const core::EditAsk& a) override {
+		chordsbank::Bank& bank = core_.player.bank;
+		if (a.op == core::EA_SCENE && a.b >= 0 && a.b < kProgressions) {  // a row, from the scenes of the window
+			if (a.a == core::SC_GO || a.a == core::SC_NOW)
+				core_.select(a.b, world(currentTick()));
+			else if (a.a == core::SC_CLEAR) {
+				if (bank.clear(a.b))
+					rowsChanged();
+			}
+			else if (a.a != core::SC_CHAIN && core_.player.playing >= 0 && core_.player.playing != a.b) {
+				rowEdit(a.b, "overwritten");
+				bank.prog[a.b] = bank.prog[core_.player.playing];
+			}
+			return;
+		}
+		if (a.op != core::EA_ACTION || a.b < 0)
+			return;
+		const int r = a.b;  // the row, where that is all it says
+		if (a.a >= PG_COPY && a.a <= PG_MUTATE && r >= kProgressions)
+			return;
+		switch (a.a) {
+			case PG_PAD:
+				if (a.b < 64)
+					clickPad(a.b);
+				break;
+			case PG_PLAY:
+				if (r < kProgressions)
+					onPlayer([this, r](chordsgen::Player& p, const chordscore::World& w, const chordsgen::Ctx& c, chordsgen::Sink& out) {
+						p.genStarted = false;
+						if (p.playing == r)
+							p.stop(w.tick, c, out);
+						else
+							p.select(r, w.tick, c, out);
+					});
+				break;
+			case PG_RECORD:  // the button of the row held, or let go
+				if (bank.recording < 0 && r < kProgressions)
+					bank.hold(r);
+				else if (bank.recorded == 0)
+					bank.recording = -1;
+				else if (bank.recording >= 0)
+					bank.release(bank.recording, currentTick());
+				break;
+			case PG_PUT: {  // row, place, flavour, degree: a chord there, or one more at the end
+				const int row = a.b >> 10, at = (a.b >> 6) & 15;
+				if (row >= kProgressions)
+					break;
+				chordsbank::Progression& p = bank.prog[row];
+				if (at > p.len)
+					break;
+				rowEdit(row, "chord written");
+				if (at == p.len)
+					p.step[p.len++] = plainStep(a.b & 7, (a.b >> 3) & 7);
+				else {
+					const int16_t ticks = p.step[at].ticks;
+					p.step[at] = plainStep(a.b & 7, (a.b >> 3) & 7), p.step[at].ticks = ticks;
+				}
+				rowsChanged();
+				break;
+			}
+			case PG_CUT: {  // row, place
+				const int row = a.b >> 4, at = a.b & 15;
+				if (row >= kProgressions || at >= bank.prog[row].len)
+					break;
+				chordsbank::Progression& p = bank.prog[row];
+				rowEdit(row, "chord taken away");
+				for (int i = at; i + 1 < p.len; i++)
+					p.step[i] = p.step[i + 1];
+				p.step[--p.len] = Step();
+				rowsChanged();
+				break;
+			}
+			case PG_COPY: clip_ = bank.prog[r], clipOn_.store(clip_.len > 0, std::memory_order_relaxed); break;
+			case PG_PASTE:
+				if (clip_.len > 0) {
+					rowEdit(r, "overwritten");
+					bank.prog[r] = clip_;
+					rowsChanged();
+				}
+				break;
+			case PG_ONTO: {
+				const int from = a.b / kProgressions, to = a.b % kProgressions;
+				if (from >= kProgressions || from == to || bank.prog[from].len <= 0)
+					break;
+				rowEdit(to, "overwritten");
+				bank.prog[to] = bank.prog[from];
+				rowsChanged();
+				break;
+			}
+			case PG_CLEAR:
+				if (bank.clear(r))
+					rowsChanged();
+				break;
+			case PG_CLEAR_ALL:
+				if (bank.firstUsed() < 0)
+					break;
+				for (int k = 0; k < kProgressions; k++)
+					all_[k] = bank.prog[k], bank.prog[k] = chordsbank::Progression();
+				allSerial_ = bank.undo.serial, allArmed_ = true, allUndone_ = false, allCount_++;
+				rowsChanged();
+				break;
+			case PG_GEN:
+			case PG_MUTATE:
+				rowEdit(r, a.a == PG_GEN ? "replaced" : "changed");
+				newRow(bank.prog[r], a.a == PG_MUTATE);
+				rowsChanged();
+				break;
+			case PG_DICE: core_.player.reroll(), showNews(); break;
+			case PG_KEEP: core_.player.capture(), showNews(); break;
+			default: break;
+		}
+	}
+	void smallShow() override {
+		const chordsgen::Player& pl = core_.player;
+		const chordscore::Performer& pf = core_.perf;
+		for (int r = 0; r < kProgressions; r++) {
+			const chordsbank::Progression& p = pl.bank.prog[r];
+			for (int i = 0; i < p.len; i++)
+				rowSaid[r][i].store(static_cast<uint32_t>((p.step[i].degree + 1) & 15) | static_cast<uint32_t>(p.step[i].flavor & 15) << 4 | static_cast<uint32_t>(p.step[i].ticks & 0xFFFF) << 8, std::memory_order_relaxed);
+			rowLen[r].store(p.len, std::memory_order_relaxed);
+		}
+		nowSaid.store(static_cast<uint32_t>((pl.playing + 1) & 15) | static_cast<uint32_t>((pl.position() + 1) & 31) << 4 | static_cast<uint32_t>((pl.bank.recording + 1) & 15) << 9
+		              | static_cast<uint32_t>((pf.litDegree + 1) & 15) << 13 | static_cast<uint32_t>((pf.litRow + 1) & 15) << 17 | (pf.chordOn ? 1u << 21 : 0u), std::memory_order_relaxed);
+		uint64_t notes = 0;
+		for (int i = 0; pf.chordOn && i < pf.voicing.sound.size && i < 8; i++)
+			notes |= static_cast<uint64_t>(math::clamp(pf.voicing.sound.pitches[i] - root() + 64, 1, 127)) << (8 * i);
+		notesSaid.store(notes, std::memory_order_relaxed);
+	}
+	void pageTick(float dt) {
+		smallTick();
+		if (clicked_ >= 0 && (clickLeft_ -= dt) <= 0.f) {
+			core_.onPushEvent(PushEvent::padUp(clicked_ / 8, clicked_ % 8), world(currentTick()));
+			clicked_ = -1;
+		}
+		if (seqOn != seqWas_) {  // SEQ OFF: its rows stop, the hand and the arpeggio go on
+			seqWas_ = seqOn;
+			if (seqOn)
+				core_.player.resync = true;
+			else if (!core_.handOwns)
+				onPanic();
+		}
+	}
+#endif
+
 	// --- Push events ------------------------------------------------------------
 	void onPushEvent(const PushEvent& e) override {
+#ifdef PUSHRACK_APP
+		if (e.type == PushEvent::Type::Button && e.button == push::Button::Undo && e.down && allNewest()) {
+			allSwap();
+			return;
+		}
+#endif
 		if (e.type == PushEvent::Type::Encoder) {
 			onEncoder(static_cast<int>(e.encoder), e.delta);
 			return;
@@ -273,8 +596,18 @@ struct Chords : Instrument {
 		core_.player.offAt = -1;
 		core_.perf.release();
 	}
+	void onHush() override { onPanic(); }  // (lot36) LATCH stays on: the next chord latches
 	bool ran_ = false;
-	void onTick(int64_t tick) override { core_.onTick(tick, world(tick)); }
+	void onTick(int64_t tick) override {
+#ifdef PUSHRACK_APP
+		if (!seqOn) {
+			core_.now = tick;
+			core_.perf.arpTick(tick, settings(), [this](int n) { return n <= 0 ? 0 : static_cast<int>(core_.rng.uniform() * static_cast<float>(n)); });
+			return;
+		}
+#endif
+		core_.onTick(tick, world(tick));
+	}
 
 	// --- the synths next door -------------------------------------------------------
 	/// What the side does, as the displays say it.
@@ -342,6 +675,9 @@ struct Chords : Instrument {
 
 	// --- audio --------------------------------------------------------------------
 	void processAudio(const ProcessArgs& args) override {
+#ifdef PUSHRACK_APP
+		pageTick(args.sampleTime);
+#endif
 		spaceSend.store(params[SPACE_PARAM].getValue(), std::memory_order_relaxed);
 		float bright = params[BRIGHT_PARAM].getValue();
 		float release = params[LENGTH_PARAM].getValue();
@@ -658,6 +994,10 @@ struct Chords : Instrument {
 		for (int s = 0; s < 2; s++)
 			json_array_append_new(sides, json_integer(!core_.sideOn[s] ? 2 : core_.sideMono[s] == core::NoteLink::Lead ? 1 : 0));
 		json_object_set_new(rootJ, "clip", sides);
+#ifdef PUSHRACK_APP
+		if (!seqOn)
+			json_object_set_new(rootJ, "seqOff", json_true());
+#endif
 		return rootJ;
 	}
 
@@ -690,6 +1030,9 @@ struct Chords : Instrument {
 	}
 
 	void dataFromJson(json_t* rootJ) override {
+#ifdef PUSHRACK_APP
+		seqOn = !json_is_true(json_object_get(rootJ, "seqOff"));
+#endif
 		chordsbank::Bank& bank = core_.player.bank;
 		core_.colours = json_is_true(json_object_get(rootJ, "jazzRows")) ? 1 : 0;  // (corr melodie, M3)
 		{  // (lot1512 son, 6) absent: as before
@@ -780,9 +1123,9 @@ static_assert(Chords::GATE_PARAM == chordsgen::device::kGate && Chords::VEL_PARA
               && Chords::LENGTH_PARAM == chordscore::kLengthParam,
               "the encoders of Chords are written with the ids of its params");
 
-struct ChordsWidget : InstrumentPanel {
+struct ChordsWidget : SmallPanel {
 	ChordsWidget(Chords* module)
-		: InstrumentPanel(module, cernes::guestGeom::kHpChords, PanelSpec{
+		: SmallPanel(module, cernes::guestGeom::kHpChords, PanelSpec{
 			"CHORDS", 0x3A7CFF,
 			"Chords for the synths · clip-on · quantizer",
 			true,
@@ -880,6 +1223,44 @@ struct ChordsWidget : InstrumentPanel {
 			[m]() { m->paramQuantities[Chords::QMODE_PARAM]->setValue(m->params[Chords::QMODE_PARAM].getValue() > 0.5f ? 0.f : 1.f); }));
 		m->sampled_.appendMenu(menu);
 	}
+#ifdef PUSHRACK_APP
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		(void) word;
+		auto* m = dynamic_cast<Chords*>(module);
+		if (!m || n < 0)
+			return false;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		if (is("rows")) {  // {"play":row,"pos":its chord,"rec":row,"d":degree lit,"f":its pad row,"notes":[over the root],"rows":[[[degree,flavour,bars]...]x8]}
+			const uint32_t s = m->nowSaid.load(std::memory_order_relaxed);
+			said = string::f("{\"play\":%d,\"pos\":%d,\"rec\":%d,\"d\":%d,\"f\":%d,\"on\":%d,\"notes\":[", static_cast<int>(s & 15) - 1, static_cast<int>((s >> 4) & 31) - 1,
+			                 static_cast<int>((s >> 9) & 15) - 1, static_cast<int>((s >> 13) & 15) - 1, static_cast<int>((s >> 17) & 15) - 1, static_cast<int>((s >> 21) & 1));
+			const uint64_t notes = m->notesSaid.load(std::memory_order_relaxed);
+			for (int i = 0; i < 8 && ((notes >> (8 * i)) & 255); i++)
+				said += string::f(i ? ",%d" : "%d", static_cast<int>((notes >> (8 * i)) & 255) - 64);
+			said += "],\"rows\":[";
+			const float bar = static_cast<float>(core::meter::ticksPerBar());
+			for (int r = 0; r < kProgressions; r++) {
+				said += r ? ",[" : "[";
+				const int len = std::min(m->rowLen[r].load(std::memory_order_relaxed), kProgressionMax);
+				for (int i = 0; i < len; i++) {
+					const uint32_t c = m->rowSaid[r][i].load(std::memory_order_relaxed);
+					said += string::f("%s[%d,%d,%g]", i ? "," : "", static_cast<int>(c & 15) - 1, static_cast<int>((c >> 4) & 15), std::round(static_cast<float>(c >> 8) / bar * 100.f) / 100.f);
+				}
+				said += "]";
+			}
+			said += "]}";
+			return true;
+		}
+		if (is("paste") && !m->clipOn_.load(std::memory_order_relaxed))
+			return said = "Nothing copied", false;
+		if (is("keep") && m->usedPatterns() == 0xFFu)
+			return said = "The eight rows are full", false;
+		const int ask = is("pad") ? Chords::PG_PAD : is("play") ? Chords::PG_PLAY : is("record") ? Chords::PG_RECORD : is("put") ? Chords::PG_PUT : is("cut") ? Chords::PG_CUT
+		              : is("copy") ? Chords::PG_COPY : is("paste") ? Chords::PG_PASTE : is("clear") ? Chords::PG_CLEAR : is("clearall") ? Chords::PG_CLEAR_ALL
+		              : is("gen") ? Chords::PG_GEN : is("mutate") ? Chords::PG_MUTATE : is("dice") ? Chords::PG_DICE : is("keep") ? Chords::PG_KEEP : -1;
+		return ask >= 0 && smallDo(ask, n);
+	}
+#endif
 };
 
 Model* modelChords = createModel<Chords, ChordsWidget>("Chords");

@@ -1,16 +1,27 @@
 # LISIÈRE — four ATELIER sounds to play
 
-**What it is.** ATELIER makes one sound, LISIÈRE plays four together. Each track is a **complete ATELIER sound** (its links, its curves, its USER / DRAWN / GEN tables, its six effects), with its sequence of 1 to 64 steps. **Eight scenes** change the four sounds, the four sequences, the mutes and the volumes all at once.
+**What it is.** ATELIER makes one sound, LISIÈRE plays four together. Each track is a **complete ATELIER sound** (its links, its curves, its USER / DRAWN / GEN tables, its six effects), with its sequence of 1 to 64 steps. **Thirty-two scenes** change the four sounds, the four sequences, the mutes and the volumes all at once.
 
-**At the start it is empty**: four tracks with no sound or notes, silence, no load. It waits for your sounds; GEN and MUTATE never invent any in an empty track.
+**At the start it is empty**: four tracks with no sound or notes, silence, no load. It waits for your sounds: on the Push, GEN and MUTATE never invent any in an empty track. With the mouse, GEN gives the open track a sound and its notes when it has none.
 
-**Connecting**: Core hears it without a cable. MIX L / R jacks and one pair per track, LEVEL knob; V/OCT and GATE per track, MOD IN 1-4, CV OUT 1-2.
+**Connecting**: Core hears it without a cable.
+
+## On its page
+
+- **Three views**: TRACKS (the four tracks), NOTES (the open one) and SCENES (the thirty-two scenes). **ATELIER SOUNDS** is at the right of the first line.
+- **A track**: a click opens it. **PICK A SOUND** gives it a new one, or one kept in ATELIER; beside it, its volume and its pan (double click = 100 %, or the middle), M, S and its length.
+- **A step**: a click writes the last note you played, another erases it; right click = this step only.
+- **GEN MAKES**: the notes, the sound, or both, in the style and the family chosen beside it.
+- **SCENES**: a click launches one on the bar; right click = keep what plays there, copy, empty, what follows it.
+- **The eight big knobs**: Volume, Cutoff, Resonance, Decay, Release, Sound Macro 1, Effects, Pan.
+- **The tabs**: SOURCE, FILTER, AMP, FX, MOD, SEQ, PLAY (the four at once), SETUP (take a sound from ATELIER, edit it there, empty the track).
 
 ## Filling it
 
-1. Choose the track in LISIÈRE (bottom row, buttons 1-4).
-2. In ATELIER: **SEND**, with `LISIERE` (or `ALL`) as the target (+ATELIER, encoder 5). The sound lands on the chosen track, with its effects, in place of the one it had. **+LISIERE, encoder 8, SEND to = EMPTY**: it goes to the first empty track, replacing nothing (all full: the chosen track).
-3. Or **Browse** in LISIÈRE: the list is ATELIER's own (`User` stores a sound, on either side).
+1. In ATELIER, beside **SEND** (on the Push: +ATELIER, encoder 5), choose LISIÈRE and its track, 1 to 4, or **First empty**; with two LISIÈRE, 1 or 2.
+2. **SEND**: the sound lands there with its effects, in place of the one the track had, whichever track is open here. First empty, and all four are full: nothing is replaced, ATELIER says so.
+3. With **ALL** it lands on the track chosen in LISIÈRE (bottom row, buttons 1-4), or on the first empty one if **+LISIERE, encoder 8, SEND to** is EMPTY.
+4. Or **Browse** in LISIÈRE: the list is ATELIER's own (`User` stores a sound, on either side).
 
 **Undo** brings back the previous sound. **Shift + track button = RETURN**: the sound goes back to ATELIER to be edited, then SEND brings it back.
 
@@ -40,7 +51,7 @@
 | Clip, encoders | no page open: the note of the eight steps of the last row touched; Shift: the octave |
 | Record | the keys are written into the steps; one take = one Undo |
 | Double | the sequence twice as long (64 steps at most) |
-| New / Shift + New | MUTATE / GEN of the chosen track |
+| New / Shift + New | MUTATE / GEN of the chosen track (a new line: two bars, four in CHILL, DUB and AMBIENT; the sound comes at the level of the three others) |
 | Delete + New | the track as at the last SEND, Browse or GEN |
 | Undo / Shift + Undo | 16 levels, sounds and notes; Redo |
 
@@ -77,10 +88,6 @@ Next page, **MIX**: the four volumes, the four pans.
 - **Empty scene**: same sounds, no notes. This is the way to start a new part.
 
 The rack drives it like the other machines: Session (scenes, sequence stop), GEN / MUTATE / ANCHOR, energy, fill, transitions, freeze, panic, crossfader, copying steps from one machine to another. The mutes are also on the Launch Control.
-
-## The front panel
-
-In the screen: the four tracks (sound, family, style, level, steps) and the eight scenes. Click a track = chosen; click a step = written with the last note played, or erased; click a scene = on the bar (Shift: at once, right-click: its menu). Below, volume, pan, M, S and jacks of each track. On the right, the editor: all the Push pages with the mouse, with GEN, MUTATE, BACK, RETURN, BROWSE, INIT, UNDO, REDO.
 
 ## The load
 

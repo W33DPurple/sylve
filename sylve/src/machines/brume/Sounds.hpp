@@ -3,6 +3,8 @@
 // atmospheres. Each one sets some native controls of the engine the selected
 // column holds (from the engine's defaults in BRUME). Pure C++17.
 #include "Natives.hpp"
+#include <algorithm>
+#include <cmath>
 
 namespace brume {
 
@@ -161,7 +163,7 @@ inline const Sound& sound(int kind, int i) {
 			{"Organ", {{indus::LY_FM, 0.f}, {indus::LY_SRC12, 2.f}, {indus::LY_SRC34, 2.f}, {indus::LY_SRC56, 2.f}, {indus::LY_SRC78, 2.f}, {indus::LY_FEEDBACK, 0.4f}, {indus::LY_DRIVE, 0.f}, {indus::LY_TAIL, 0.5f}}, 8},
 			{"Howl", {{indus::LY_FM, 0.6f}, {indus::LY_FEEDBACK, 0.8f}, {indus::LY_DRIVE, 0.7f}, {indus::LY_TIME, 0.2f}, {indus::LY_SELF, 1.f}, {indus::LY_STRUCT, 1.f}}, 6},
 			{"Swarm", {{indus::LY_SHARP, 0.6f}, {indus::LY_SRC12, 1.f}, {indus::LY_SRC56, 1.f}, {indus::LY_AND, 1.f}, {indus::LY_RATE, 0.55f}, {indus::LY_FREQB, 0.62f}, {indus::LY_VIBRATO, 1.f}, {indus::LY_DETUNE, 0.7f}}, 8},
-			{"Abyss", {{indus::LY_TIME, 0.9f}, {indus::LY_FEEDBACK, 0.75f}, {indus::LY_FM, 0.4f}, {indus::LY_MOD, 0.2f}, {indus::LY_TOTALFB, 1.f}, {indus::LY_SRC34, 1.f}, {indus::LY_TAIL, 0.4f}, {indus::LY_HOLD, 0.25f}}, 8},
+			{"Abyss", {{indus::LY_TIME, 0.9f}, {indus::LY_FEEDBACK, 0.75f}, {indus::LY_FM, 0.4f}, {indus::LY_MOD, 0.2f}, {indus::LY_TOTALFB, 1.f}, {indus::LY_SRC34, 1.f}, {indus::LY_TAIL, 0.7f}}, 7},
 		},
 		{   // Spectral
 			{"Smear", {{indus::SX_BLUR, 0.75f}, {indus::SX_PARTIALS, 16.f}}, 2},
@@ -267,45 +269,47 @@ inline void loadSound(int kind, int i, float* native) {
 /// sound of before). Each on layer 2, root + fifth + octave, 6 s
 /// (tools/lot0812b_niveaux.cpp PART_BRUME): the 120 spread 20.8 LU (-36.5 .. -15.8 LUFS); brought to
 /// -22.9 +-2 LU (their median), a boost at most 12 dB and its peak 6 V.
+/// (lot 27) Those of the engines come since, and the ones measured again, at the layer itself, before
+/// the output's limiter (it hid Resona's Bow, 13 dB over the others): all within 2 dB of their median.
 inline float soundTrimDb(int kind, int i) {
-	static const int8_t kTrim[K_COUNT][kSoundsPerKind] = {
-		{0, 0, 0, 0},  // Mangrove
-		{-14, 0, -34, 73},  // Easel
-		{22, 56, 51, 0},  // Solina
-		{0, -8, 0, 48},  // PS-3100
+	static const int16_t kTrim[K_COUNT][kSoundsPerKind] = {
+		{0, -23, 0, 0},  // Mangrove
+		{-37, 0, -55, 73},  // Easel
+		{22, 80, 80, 0},  // Solina
+		{0, -8, 29, 74},  // PS-3100
 		{0, 0, 0, 82},  // SMR
 		{-51, -16, -45, -48},  // Grains
 		{0, 0, 0, 0},  // Plonk
-		{116, 0, 0, 80},  // 3Sisters
+		{120, 0, 0, 102},  // 3Sisters
 		{0, 0, 0, 0},  // Tape
-		{21, 0, 83, 0},  // Taurus
+		{21, 0, 105, 0},  // Taurus
 		{-12, 14, -15, -10},  // FM ((lot 0812G enquetes) its sounds now FM: -20.6 / -23.2 / -20.3 / -20.8 LUFS, to the default's -21.8)
-		{-5, -10, 0, 0},  // PPG
-		{0, 0, 0, 0},  // Mimeo
+		{-5, -10, 0, -23},  // PPG
+		{-50, -35, 0, -65},  // Mimeo
 		{11, 0, 46, 0},  // Nature
-		{0, 0, 0, 0},  // Additive
+		{0, 0, 23, 0},  // Additive
 		{0, 0, 0, 0},  // Drones
-		{0, 0, 0, 15},  // Subharm
-		{0, 0, 0, 0},  // Feedback
-		{0, 0, 0, 0},  // Metal
-		{-7, -7, -8, -5},  // Shepard
+		{0, 24, 0, 42},  // Subharm
+		{0, -23, 0, 0},  // Feedback
+		{0, 0, 0, 23},  // Metal
+		{-28, -29, -29, -30},  // Shepard
 		{0, 0, 0, -10},  // Rumble
 		{0, 0, 0, -8},  // Hum
-		{56, 0, 0, 6},  // Lyra
-		{0, 0, 0, 0},  // Spectral
-		{-7, 33, 18, -14},  // Storm
-		{0, 0, 0, 0},  // Tanpura
+		{56, 0, 25, 28},  // Lyra
+		{0, 25, 0, 0},  // Spectral
+		{-7, 101, 47, -14},  // Storm
+		{-23, 0, 0, 0},  // Tanpura
 		{0, 0, 0, 0},  // Chaos
-		{0, 0, 0, 0},  // Xpander
+		{0, 0, 0, 26},  // Xpander
 		{0, 0, 0, 0},  // Binaural
-		{0, 65, -23, 0},  // Synthi
-		{0, 0, 0, 0},  // Baschet
+		{0, 65, -45, 0},  // Synthi
+		{0, -25, 0, -53},  // Baschet
 		{0, 0, 0, 0},  // Scanned
 		{0, 0, 0, 0},  // ANS
 		{0, 0, 0, 0},  // DroneCmd
-		{0, 0, 0, 0},  // Resona
-		{0, 0, 0, 0},  // Fourses
-		{0, 0, 0, 0},  // Weird
+		{0, -41, -133, 60},  // Resona
+		{22, -28, 0, 0},  // Fourses
+		{53, 87, 63, 66},  // Weird
 	};
 	return kind >= 0 && kind < K_COUNT && i >= 0 && i < kSoundsPerKind ? 0.1f * kTrim[kind][i] : 0.f;
 }
@@ -313,6 +317,28 @@ inline float soundTrimDb(int kind, int i) {
 inline void loadSoundByHand(int kind, int i, float* native) {
 	loadSound(kind, i, native);
 	native[kSoundLevelSlot] = soundTrimDb(kind, i);
+}
+/// (lot 27) The level of a RESONA whose model and breath GEN or MUTATE drew: measured, two notes held,
+/// struck twice a bar (its four sounds: +-4 dB around). A blown string came out 15 dB over a struck glass.
+inline float resonaTrimDb(const float* native) {
+	static const float kStruck[4] = {-25.f, -23.5f, -32.f, -25.5f}, kBlown[4] = {-15.6f, -20.3f, -25.4f, -24.6f};  // breath 0, 35 %
+	const int m = std::min(3, std::max(0, static_cast<int>(native[resona::RE_MODEL] + 0.5f)));
+	const float b = native[resona::RE_BREATH] / 0.35f;
+	const float s = std::pow(10.f, 0.1f * kStruck[m]), e = s + b * b * (std::pow(10.f, 0.1f * kBlown[m]) - s);
+	return std::min(0.f, std::max(-14.f, -23.f - 10.f * std::log10(e)));  // never raised: a chord that rings swings by 20 dB
+}
+/// (lot 30) PS-3100's Dark once its low-pass is over the note: 4 dB over Glass and Choir (measured, one and
+/// two notes, 110 to 760 Hz). Its cutoff (177 Hz, its Peak at half) goes from 50 Hz to 2.7 kHz with TIMBRE:
+/// under the note it is lost (-24 to -70 LUFS), and with the +7.4 dB of the hand's it was 12 to 20 dB over.
+constexpr float kDarkOpenDb = -3.f;
+/// (lot 27) A starting point GEN or MUTATE draws: with its level too on a BRUME made since (`level`,
+/// gen::Material::level). It was mixed as it came: Resona's Bow 13 dB over its neighbours, Weird 9 under.
+inline void loadSoundGen(int kind, int i, float* native, bool level) {
+	if (!level)
+		return loadSound(kind, i, native);
+	loadSoundByHand(kind, i, native);
+	if (kind == K_PS3100 && i == 3)  // (lot 30) Dark: its +7.4 dB are for its cutoff under the note, GEN opens it (openPs3100)
+		native[kSoundLevelSlot] = kDarkOpenDb;
 }
 
 }  // namespace brume

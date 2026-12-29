@@ -484,14 +484,17 @@ struct Deck {
 		pos += speed;
 		if (slipOn || rolling_ || reverse) slip += std::fabs(free);
 		else slip = pos;
-		const bool moving = std::fabs(speed) > 1e-5;
+		bool moving = std::fabs(speed) > 1e-5;
 		if (loopOn && loopOut > loopIn && !hand_ && speed > 0.0) {
 			const double len = loopOut - loopIn, ahead = std::min(len * 0.25, kFade * t.rate * speed);
 			if (before < loopOut && pos >= loopOut - ahead) place(pos - len, false, int(ahead / speed));
 		}
-		if (pos >= double(t.frames) && speed > 0.0 && playing && !loopOn) {
+		// (lot 30) its last 4 ms fade: a piece that ends on a full sample clicked, its last one played twice
+		if (pos >= double(t.frames) - 0.004 * t.rate * speed && speed > 0.0 && playing && !loopOn) {
 			playing = false, motor = 0.f, held_ = false, ended++;
+			pos = double(t.frames);
 			dying();
+			moving = false;
 		}
 		if (pos < -2.0 * t.rate) pos = -2.0 * t.rate;
 		if (hand_ && pos > double(t.frames)) pos = double(t.frames);

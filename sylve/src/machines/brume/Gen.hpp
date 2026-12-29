@@ -146,6 +146,7 @@ struct Rng {
 struct Material {
 	Atmos a;
 	VoyLock locks[kVoyageSteps][kVoyLocks];
+	bool level = false;  // (lot 27) the sounds drawn come with their level (Engine::Fin::life)
 };
 
 inline float clampTo(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -904,7 +905,7 @@ inline void libertyMaterial(Material& m, uint32_t seed, int target, float amt, i
 					m.a.param[pB(l, B_ENGINE)] = static_cast<float>(k);
 					nativeDefaults(k, m.a.native[l]);
 					const Recipe& R = recipe(style);
-					loadSound(k, R.sound[k] >= 0 && gk.chance(0.5f) ? R.sound[k] : gk.below(kSoundsPerKind), m.a.native[l]);
+					loadSoundGen(k, R.sound[k] >= 0 && gk.chance(0.5f) ? R.sound[k] : gk.below(kSoundsPerKind), m.a.native[l], m.level);
 					genFmSoften(style, k, m.a.native[l]);
 					if (k == K_TANPURA)
 						m.a.notes[l] = 1;  // its SA on the root row, as GEN
@@ -1008,9 +1009,10 @@ inline void generate(Material& out, const Material& base, int scene, uint32_t se
 			out.a.filt.reso[l] = base.a.filt.reso[l];
 			out.a.filt.xfm[l] = base.a.filt.xfm[l];  // (lot2012 restes3)
 			out.a.filt.env[l] = base.a.filt.env[l];
+			out.a.filt.shape[l] = base.a.filt.shape[l];  // (29/12)
 			int kind = static_cast<int>(std::lround(base.a.param[pB(l, B_ENGINE)]));
 			int snd = kind >= K_TAURUS ? newSoundFor(style, kind) : (R.sound[kind] >= 0 && g.chance(0.6f) ? R.sound[kind] : g.below(kSoundsPerKind));
-			loadSound(kind, snd, out.a.native[l]);
+			loadSoundGen(kind, snd, out.a.native[l], base.level);
 			genFmSoften(style, kind, out.a.native[l]);  // (lot 0812I)
 		}
 	}
@@ -1285,6 +1287,27 @@ inline void raiseRegister(Atmos& a, const theory::Scale& scale, int root, uint8_
 	}
 }
 
+/// (lot 30) The PS-3100 of a GEN is heard: its low-pass (TIMBRE on the cutoff of its sound) at the lowest
+/// note of the layer at least. Under it, 20 dB an octave are lost: Dark and Choir came out at -28 to
+/// -70 LUFS. TIMBRE goes up, the sound stays. `was`: a MUTATE, the layers it left as they were stay.
+inline void openPs3100(Atmos& a, const theory::Scale& scale, int root, uint8_t keep, const Atmos* was = nullptr) {
+	const bool partials = a.param[pG(G_TUNING)] > 0.5f;
+	for (int l = 0; l < kLayers; l++) {
+		if (!a.notes[l] || ((keep >> l) & 1) || std::lround(a.param[pB(l, B_ENGINE)]) != K_PS3100)
+			continue;
+		float& timbre = a.param[pA(l, A_TIMBRE)];
+		const float cut = a.native[l][ps3100::CUTOFF_PARAM];
+		if (was && was->native[l][ps3100::CUTOFF_PARAM] == cut && was->param[pA(l, A_TIMBRE)] == timbre)
+			continue;
+		float hz = 1e9f;
+		for (int r = 0; r < kRows; r++)
+			if ((a.notes[l] >> r) & 1u)
+				hz = std::min(hz, padHz(scale, root, l, static_cast<int>(std::lround(a.param[pB(l, B_OCTAVE)])), r, partials, a.param[pB(l, B_BANK)] > 0.5f ? 1 : 0));
+		const float least = 1.f + std::log2(hz * 1.1f / ps3100::kCutoffTop) / ps3100::kCutoffOctaves;  // the knob there
+		timbre = clampTo(std::max(timbre, 0.5f + (least - cut) / 0.8f), 0.f, 1.f);  // Ps3100Layer::params()
+	}
+}
+
 /// (lot2012 filtres) The layer's own filter (LayerFilt.hpp) a GEN draws, past its
 /// Tone, with its own dice (every draw of before stays as it was): mostly the Tone;
 /// sometimes a warm low-pass of the classics (BRUME: 1 in 4), a darker, more
@@ -1295,6 +1318,29 @@ inline void genFilter(Atmos& a, int l, bool deepest, int style, uint32_t seed) {
 	a.filt.model[l] = 0.f;
 	a.filt.reso[l] = core::kOwnFilterReso;
 	const bool fr = isFricheStyle(style);
+	a.filt.shape[l].rest();
+	if (!deepest) {  // (29/12) its shape, with its own dice too: a filter that opens at each note; for FRICHE a dirt or a fold
+		namespace sh = core::shape;
+		Rng gs(seed * 0x51ED270Bu + static_cast<uint32_t>(style) * 211u + static_cast<uint32_t>(l) * 37u + 0x5348u);
+		sh::Set& s = a.filt.shape[l];
+		if (gs.chance(fr ? 0.3f : 0.2f)) {
+			s.v[sh::SH_FAMT] = gs.range(0.15f, 0.45f) * (gs.chance(0.25f) ? -1.f : 1.f);
+			s.v[sh::SH_FATK] = fr ? gs.range(0.f, 0.3f) : gs.range(0.3f, 0.7f);
+			s.v[sh::SH_FDEC] = fr ? gs.range(0.3f, 0.6f) : gs.range(0.5f, 0.85f);
+			s.v[sh::SH_FSUS] = gs.range(0.1f, 0.6f);
+			s.v[sh::SH_FREL] = gs.range(0.4f, 0.7f);
+		}
+		if (fr && gs.chance(0.25f)) {
+			s.v[sh::SH_DTYPE] = static_cast<float>(gs.below(core::drive::kTypes));
+			s.v[sh::SH_DRIVE] = gs.range(0.15f, 0.4f);
+			s.v[sh::SH_DPLACE] = gs.chance(0.5f) ? 1.f : 0.f;
+		}
+		if (gs.chance(fr ? 0.2f : 0.08f)) {
+			s.v[sh::SH_FTYPE] = static_cast<float>(gs.below(core::drive::FO_COUNT));
+			s.v[sh::SH_FOLD] = gs.range(0.1f, 0.35f);
+			s.v[sh::SH_FSYM] = gs.range(-0.4f, 0.4f);
+		}
+	}
 	if (deepest || !gf.chance(fr ? 0.33f : 0.25f))
 		return;
 	// The steps of core::kOwnFilterSteps.
@@ -1308,6 +1354,9 @@ inline void genFilter(Atmos& a, int l, bool deepest, int style, uint32_t seed) {
 /// now and then (with the amount) another model; the Tone stays the Tone but for a
 /// rare draw. Its own dice (`salt`): the draws of before stay.
 inline void mutateFilter(Atmos& a, const Atmos& anchor, int l, float amount, uint32_t salt) {
+	Rng gs(salt * 0x3C6EF35Fu + static_cast<uint32_t>(l) * 97u + 0x5348u);  // (29/12) its shape
+	a.filt.shape[l] = anchor.filt.shape[l];
+	core::shape::mutate(a.filt.shape[l], amount, [&gs] { return gs.range(0.f, 1.f); });
 	Rng gf(salt * 0x2545F491u + static_cast<uint32_t>(l) * 131u + 0x4C46u);
 	int m = core::ownFilterModel(anchor.filt.model[l]);
 	static const int kSoft[7] = {1, 5, 7, 8, 9, 11, 17};
@@ -1411,7 +1460,7 @@ inline void generateAll(Material& out, const Material& base, int scene, uint32_t
 			snd = newSoundFor(style, kind);
 		if (kind == newest)
 			snd = gm.below(kSoundsPerKind);
-		loadSound(kind, snd, a.native[l]);
+		loadSoundGen(kind, snd, a.native[l], base.level);
 		genFmSoften(style, kind, a.native[l]);  // (lot 0812I)
 		if (kind == K_ANS)  // (lot 2412) a plate of its own
 			a.native[l][ans::AN_IMAGE] = static_cast<float>(gm.below(ans::kImages));
@@ -1428,6 +1477,8 @@ inline void generateAll(Material& out, const Material& base, int scene, uint32_t
 			a.native[l][resona::RE_MODEL] = static_cast<float>(gm.below(moteurs::rings::kModelsOld));
 			a.native[l][resona::RE_STRIKE] = static_cast<float>(1 + gm.below(5));
 			a.native[l][resona::RE_BREATH] = gm.chance(0.5f) ? 0.15f + 0.4f * gm.uni() : 0.f;
+			if (base.level)  // (lot 27)
+				a.native[l][kSoundLevelSlot] = resonaTrimDb(a.native[l]);
 		}
 		if (kind == K_SYNTHI)
 			synthidrone::genPins(gy, a.native[l], synPatch);  // its patch and pins
@@ -1660,7 +1711,7 @@ inline void mutateHarmonyGentle(Rng& g, Atmos& a, const Atmos& anchor, float amo
 	a.notes[l] = m ? m : anchor.notes[l];
 	tidyKeys(a);  // a note moved is on the field
 }
-inline void mutateLayers(Rng& g, Atmos& a, const Atmos& anchor, float amount) {
+inline void mutateLayers(Rng& g, Atmos& a, const Atmos& anchor, float amount, bool level = false) {
 	int done = 0;
 	for (int pass = 0; pass < 2 && !done; pass++)
 		for (int l = 0; l < kLayers; l++) {
@@ -1732,8 +1783,11 @@ inline void mutateLayers(Rng& g, Atmos& a, const Atmos& anchor, float amount) {
 				a.native[l][dronecmd::DC_PULSE] = static_cast<float>(gan.below(4));
 			// (lot 2412 moteurs 2) RESONA: another model now and then.
 			Rng gre(g.s ^ (0x5245534Fu + static_cast<uint32_t>(l)));
-			if (kind == K_RESONA && gre.chance(0.1f + 0.5f * amount))
+			if (kind == K_RESONA && gre.chance(0.1f + 0.5f * amount)) {
 				a.native[l][resona::RE_MODEL] = static_cast<float>(gre.below(moteurs::rings::kModelsOld));
+				if (level)  // (lot 27)
+					a.native[l][kSoundLevelSlot] = resonaTrimDb(a.native[l]);
+			}
 			// (lot 2512, circuits) FOURSES: another LOCK; WEIRD: another shake, another meeting.
 			Rng gci(g.s ^ (0x43495243u + static_cast<uint32_t>(l)));
 			if (kind == K_FOURSES && gci.chance(0.4f * amount))
@@ -1745,7 +1799,7 @@ inline void mutateLayers(Rng& g, Atmos& a, const Atmos& anchor, float amount) {
 			}
 			// Far: another sound of the same engine.
 			if (amount > 0.7f && g.chance(0.3f * (amount - 0.7f) / 0.3f)) {
-				loadSound(kind, g.below(kSoundsPerKind), a.native[l]);
+				loadSoundGen(kind, g.below(kSoundsPerKind), a.native[l], level);
 				if (dt >= 0 && dt < t.count)
 					a.native[l][dt] = anchor.native[l][dt];
 			}
@@ -1827,13 +1881,13 @@ inline void mutate(Material& out, const Material& anchor, uint32_t seed, int kin
 	out = anchor;
 	switch (kind) {
 		case MK_HARMONY: mutateHarmonyLayer(g, out.a, layer < 0 ? 0 : (layer >= kLayers ? kLayers - 1 : layer)); break;
-		case MK_LAYERS: mutateLayers(g, out.a, anchor.a, amount); break;
+		case MK_LAYERS: mutateLayers(g, out.a, anchor.a, amount, anchor.level); break;
 		case MK_VOYAGE: mutateVoyage(g, out, anchor, amount); break;
 		case MK_MOTION: mutateMotion(g, out.a, anchor.a, amount); break;
 		case MK_SPACE: mutateSpace(g, out.a, anchor.a, amount); break;
 		default:
 			mutateHarmonyGentle(g, out.a, anchor.a, amount);
-			mutateLayers(g, out.a, anchor.a, 0.6f * amount);
+			mutateLayers(g, out.a, anchor.a, 0.6f * amount, anchor.level);
 			mutateMotion(g, out.a, anchor.a, 0.6f * amount);
 			mutateSpace(g, out.a, anchor.a, 0.4f * amount);
 			mutateVoyage(g, out, anchor, 0.5f * amount);
@@ -1851,7 +1905,7 @@ inline void mutateStyled(Material& out, const Material& anchor, uint32_t seed, i
 	const float* sw = style >= 0 && style < ST_COUNT ? (anchor.a.param[pG(G_TUNING)] > 0.5f ? recipe(style).partW : recipe(style).rowW) : nullptr;
 	switch (kind) {
 		case MK_HARMONY: mutateHarmonyLayer(g, out.a, layer < 0 ? 0 : (layer >= kLayers ? kLayers - 1 : layer)); break;
-		case MK_LAYERS: mutateLayers(g, out.a, anchor.a, amount); doLayers = true; break;
+		case MK_LAYERS: mutateLayers(g, out.a, anchor.a, amount, anchor.level); doLayers = true; break;
 		case MK_VOYAGE: mutateVoyage(g, out, anchor, amount); break;
 		case MK_MOTION: mutateMotion(g, out.a, anchor.a, amount); doMotion = true; break;
 		case MK_SPACE: mutateSpace(g, out.a, anchor.a, amount); doSpace = true; break;
@@ -1862,13 +1916,13 @@ inline void mutateStyled(Material& out, const Material& anchor, uint32_t seed, i
 					mutateHarmonyGentle(g, out.a, anchor.a, amount < 0.5f ? 0.5f : amount, sw);
 			}
 			else if (target == TG_SOUND) {
-				mutateLayers(g, out.a, anchor.a, amount);
+				mutateLayers(g, out.a, anchor.a, amount, anchor.level);
 				mutateSpace(g, out.a, anchor.a, 0.7f * amount);
 				doLayers = doSpace = true;
 			}
 			else {
 				mutateHarmonyGentle(g, out.a, anchor.a, amount, sw);
-				mutateLayers(g, out.a, anchor.a, 0.6f * amount);
+				mutateLayers(g, out.a, anchor.a, 0.6f * amount, anchor.level);
 				mutateMotion(g, out.a, anchor.a, 0.6f * amount);
 				mutateSpace(g, out.a, anchor.a, 0.4f * amount);
 				mutateVoyage(g, out, anchor, 0.5f * amount);
@@ -1924,7 +1978,7 @@ inline void mutateStyled(Material& out, const Material& anchor, uint32_t seed, i
 			int snd = k >= K_TAURUS ? newSoundFor(style, k) : (R.sound[k] >= 0 ? R.sound[k] : gs.below(kSoundsPerKind));
 			int dt = detuneOf(k);
 			float keep = dt >= 0 ? a.native[l][dt] : 0.f;
-			loadSound(k, snd, a.native[l]);
+			loadSoundGen(k, snd, a.native[l], anchor.level);
 			if (dt >= 0)
 				a.native[l][dt] = keep;
 			genFmSoften(style, k, a.native[l]);  // (lot 0812I)

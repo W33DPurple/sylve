@@ -53,23 +53,23 @@ inline bool fxUnitText(int e, int k, float v, char* out, size_t size) {
 		case E_GATER * kFxParams + 1: unitPercent(lerpf(0.1f, 0.9f, v), out, size); return true;  // the duty
 		// SPACE
 		case E_REVERB * kFxParams + 0: unitSeconds(expMap(v, 1.f, 12.f), out, size); return true;
-		case E_REVERB * kFxParams + 1: unitHz(expMap(v, 1500.f, 10000.f), out, size); return true;
+		case E_REVERB * kFxParams + 1: unitHz(expMap(v, 600.f, 14000.f), out, size); return true;
 		case E_DELAY * kFxParams + 1: unitPercent(0.9f * v, out, size); return true;
 		case E_DELAY * kFxParams + 2: unitHz(expMap(v, 1500.f, 12000.f), out, size); return true;
 		case E_FREEZE * kFxParams + 1: unitHz(expMap(v, 2000.f, 10000.f), out, size); return true;
 		case E_FREEZE * kFxParams + 2: unitSeconds(lerpf(1.f, 8.f, v), out, size); return true;  // the release
 		case E_SHIMMER * kFxParams + 0: unitSeconds(expMap(v, 2.f, 16.f), out, size); return true;
-		case E_SPRING * kFxParams + 0: unitHz(expMap(v, 2000.f, 9000.f), out, size); return true;
+		case E_SPRING * kFxParams + 0: unitHz(expMap(v, 600.f, 9000.f), out, size); return true;
 		case E_WASH * kFxParams + 0: unitSeconds(expMap(v, 4.f, 35.f), out, size); return true;
 		case E_WASH * kFxParams + 1: unitHz(expMap(v, 80.f, 1500.f), out, size); return true;  // its low cut
 		case E_WASH * kFxParams + 2: unitHz(expMap(v, 1500.f, 9000.f), out, size); return true;
 		case E_ROOM * kFxParams + 0: unitSeconds(expMap(v, 0.6f, 2.5f), out, size); return true;
-		case E_ROOM * kFxParams + 1: unitHz(expMap(v, 2000.f, 10000.f), out, size); return true;
+		case E_ROOM * kFxParams + 1: unitHz(expMap(v, 700.f, 14000.f), out, size); return true;
 		// DESTROY (at full dose: the pad's depth goes there)
-		case E_CRUSH * kFxParams + 0: std::snprintf(out, size, "%dbit", static_cast<int>(lerpf(10.f, 2.f, v) + 0.5f)); return true;
+		case E_CRUSH * kFxParams + 0: std::snprintf(out, size, "%.1fbit", static_cast<double>(lerpf(4.6f, 1.f, v))); return true;
 		case E_DOWNSMP * kFxParams + 0: unitHz(expMap(v, 12000.f, 500.f), out, size); return true;
 		case E_RADIO * kFxParams + 0: unitHz(expMap(v, 500.f, 3000.f), out, size); return true;
-		case E_RADIO * kFxParams + 2: std::snprintf(out, size, "%dbit", static_cast<int>(lerpf(12.f, 5.f, v) + 0.5f)); return true;
+		case E_RADIO * kFxParams + 2: std::snprintf(out, size, "%.1fbit", static_cast<double>(lerpf(9.f, 2.5f, v))); return true;
 		// CUTS
 		case E_KILLLO * kFxParams + 0: unitHz(expMap(v, 60.f, 600.f), out, size); return true;
 		case E_KILLHI * kFxParams + 0: unitHz(expMap(v, 1500.f, 10000.f), out, size); return true;

@@ -179,6 +179,7 @@ struct Device {
 	Row row[3][16][128];  // a key, a knob, a bend
 	// the reader's
 	uint8_t high[16][128] = {}, low[16][128] = {};
+	bool known[16][128] = {};  // `high` has come: the fine half alone is not a place (it would read 0, a fader closed)
 	bool down[16][128] = {};
 	int8_t centred[2] = {};  // how a platter, the list's knob say a turn: 64 + n, or n and 128 - n
 };
@@ -291,10 +292,10 @@ bool take(uint32_t tag, const midi::Message& m) {
 	else if (k == 2) turn(*v, r, b << 7 | a, 16383);
 	else if (r.flags & 2) {  // the fine half: with the other one, 32 lower most of the time
 		v->low[ch][a] = uint8_t(b);
-		if (a >= 32 && (v->row[1][ch][a - 32].flags & 4)) turn(*v, v->row[1][ch][a - 32], v->high[ch][a - 32] << 7 | b, 16383);
+		if (a >= 32 && (v->row[1][ch][a - 32].flags & 4) && v->known[ch][a - 32]) turn(*v, v->row[1][ch][a - 32], v->high[ch][a - 32] << 7 | b, 16383);
 	}
 	else {
-		v->high[ch][a] = uint8_t(b);
+		v->high[ch][a] = uint8_t(b), v->known[ch][a] = true;
 		if (r.flags & 4) turn(*v, r, b << 7 | v->low[ch][a + 32], 16383);
 		else turn(*v, r, b, 127);
 	}

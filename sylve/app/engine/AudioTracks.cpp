@@ -386,7 +386,8 @@ void AudioTracks::quantum(int64_t frame, int n, const Clock& c) {
 	wasOn_ = c.on;
 
 	appcore::AudioIn& to = appcore::audioIn;
-	to.core = core_.load(std::memory_order_relaxed), to.frame = frame + n, to.n = n, to.on = on;
+	to.core.store(core_.load(std::memory_order_relaxed), std::memory_order_relaxed), to.on.store(on, std::memory_order_relaxed);
+	to.frame = frame + n, to.n = n;
 	for (int ch = 0; on >> ch; ch++) {
 		if (!((on >> ch) & 1u)) continue;
 		const bool held = lateN_ == n && ((lateOn_ >> ch) & 1u);

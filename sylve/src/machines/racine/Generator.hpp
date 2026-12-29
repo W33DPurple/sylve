@@ -395,7 +395,7 @@ inline int genFrameDegree(const theory::Scale& sc, int d) {
 /// written in seven and each note put on the nearest note of the scale (the
 /// fifth stays the fifth in a pentatonic); nullptr or seven notes: as before.
 inline void generate(Pattern& out, const GenSettings& gIn, uint32_t seed, int length, uint64_t kickBits, int kickLength,
-                     const Pattern* partner = nullptr, const theory::Scale* scale = nullptr) {
+                     const Pattern* partner = nullptr, const theory::Scale* scale = nullptr, bool more = false) {  // (lot 24) `more`: GenWide.hpp's figures after the eight
 	GenSettings g = gIn;
 	g.clampAll();
 	const int L = clampi(length, 1, kSteps);
@@ -604,11 +604,16 @@ inline void generate(Pattern& out, const GenSettings& gIn, uint32_t seed, int le
 	// of its last bar) plays another of the eight: the last bar varies.
 	// CLASSIC and LATIN have six figures of their own (GenStyles9.hpp).
 	const bool threeFigs = style == GS_ROLLING || style == GS_ACID || style == GS_OFFBEAT || style == GS_RUMBLE || style == GS_PSYFULL || style == GS_DARKPSY;
-	const int fig = static_cast<int>(u(-2, 47) * 8.f) % 8;
+	const char* const* extra = !more ? nullptr : style == GS_SYNTH ? genwide::kMoreSynth : style == GS_REESE ? genwide::kMoreReese : style == GS_DARKPSY ? genwide::kMoreDarkpsy
+	                         : style == GS_BOUNCE ? genwide::kMoreBounce : style == GS_GOA ? genwide::kMoreGoa : style == GS_KWAITO ? genwide::kMoreKwaito : nullptr;  // (lot 24)
+	const int figs = extra ? 8 + genwide::kMore : 8;
+	const int fig = static_cast<int>(u(-2, 47) * static_cast<float>(figs)) % figs;
 	const int classicMode = style == GS_CLASSIC ? static_cast<int>(u(-31, 71) * 3.f) % 3 : 1;  // 0 PEDAL, 1 CONTINUO, 2 ALBERTI
 	const int figWide = static_cast<int>(u(-32, 91) * 60.f) % 60;  // (lot2012 styles3) CLASSIC, LATIN: which of their own
 	auto figAt = [&](int i, int f) -> float {
 		const int q = i % 16, bar = i - q;
+		if (extra && f >= 8)  // (lot 24)
+			return std::max(style == GS_REESE ? 0.02f : 0.f, genwide::weight(extra[f - 8][q]));
 		if (style == GS_SYNTH)  // (lot2012 styles3) GenWide.hpp: eight figures of its own
 			return genwide::weight(genwide::kSynth[f][q]);
 		if (style == GS_REESE)
@@ -619,7 +624,9 @@ inline void generate(Pattern& out, const GenSettings& gIn, uint32_t seed, int le
 			return genwide::weight(genwide::kClassicEven[(figWide + (f != fig ? 1 : 0)) % 6][q]);
 		if (style == GS_CLASSIC || style == GS_LATIN) {
 			// (lot2012 styles3) GenStyles9.hpp's six and GenWide.hpp's
-			const int n = style == GS_CLASSIC ? 10 : 12, k = (figWide + (f != fig ? 5 : 0)) % n;
+			const int n = style == GS_CLASSIC ? 10 : more ? 12 + genwide::kMore : 12, k = (figWide + (f != fig ? 5 : 0)) % n;
+			if (style == GS_LATIN && k >= 12)  // (lot 24)
+				return genwide::weight(genwide::kMoreLatin[k - 12][q]);
 			return k < 6 ? genfig9::kFigs[style - GS_CLASSIC][k][q]
 			             : genwide::weight(style == GS_CLASSIC ? genwide::kClassicWalk[k - 6][q] : genwide::kLatin[k - 6][q]);
 		}
@@ -666,7 +673,7 @@ inline void generate(Pattern& out, const GenSettings& gIn, uint32_t seed, int le
 		}
 		const int c = i / cell, qc = i % cell;
 		const bool answer = L > cell && c % phraseCells == phraseCells - 1 && qc >= cell / 2;
-		float w = figAt(i, answer ? (fig + 3) % 8 : fig);
+		float w = figAt(i, answer ? (fig + 3) % figs : fig);
 		if (partnerAt(i))
 			w *= 0.35f;
 		start[i] = u(place(i), 0) < chance(w);

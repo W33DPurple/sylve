@@ -303,6 +303,10 @@
 #include "../../core/Device.hpp"
 #include "../../core/StylePages.hpp"  // (v1 coherence) Shift + New + arrows = the pages of styles
 #include "../../core/Editor.hpp"
+#ifdef PUSHRACK_APP
+#include "../../core/AppInsert.hpp"
+#endif
+#include "../../core/Bars.hpp"
 #include "../../core/Guide.hpp"
 #include "../../core/Live.hpp"
 #include "../../core/LiveCore.hpp"  // (final) PendingMix: the mutes on the bar
@@ -477,10 +481,12 @@ enum FinalOpt {
 	FO_GUARD = 16,   // VOICE / FAMILY of Note load when the encoder is let go
 	FO_ALL = 31,     // what a new FORET started with ((corr rythme, C14) now FO_ALL | FO_TAIL, startEmpty)
 	FO_TAIL = 32,    // a mute lets the tail ring (no new hit) instead of closing in 5 ms: off unless asked
-	FO_MASK = 63
+	FO_LEVELS = 64,  // (lot 25) each voice at the level of its family (VoiceLevels.hpp); the kits and the sounds loaded keep theirs
+	FO_VTONE = 128,  // (lot 25) VEL>TONE at 30 % on a track where nobody set it (0 on the circuits of the 808 and the 606)
+	FO_MASK = 255
 };
-constexpr int kFinalOpts = 6;
-constexpr const char* kFinalKeys[kFinalOpts] = {"clip", "ghost", "mbar", "strip", "guard", "tail"};
+constexpr int kFinalOpts = 8;
+constexpr const char* kFinalKeys[kFinalOpts] = {"clip", "ghost", "mbar", "strip", "guard", "tail", "levels", "vtone"};
 /// (final) PAS folds from six sub-pages to four: CLIP went (PAGE = the arrows,
 /// LEN / EUCLID / ROTATE = PAS 1/4, LEN x2 = Fixed Length + Double, its FILL
 /// latch = PAS 1/4 encoder 7) and CHAIN went into PAS 1/4 (encoders 5-6).
@@ -619,7 +625,7 @@ enum PanelKind : uint8_t {
 	PK_SELECT,     // the track
 	PK_STEP,       // a click on a step: on at 100 / off (the Push's tap)
 	PK_SOFT,       // Shift + click: soft (40) / back to 100 (Shift + step)
-	PK_VEL,        // a = the velocity, 1..127 (the step turns on)
+	PK_VEL,        // a = the velocity, 1..127 (the step turns on); PK_VEL, PK_PROB with shift: the same drag goes on
 	PK_VEL_NUDGE,  // the wheel over a step that is on: a = how much
 	PK_ACCENT,     // the step's accent: 127 / back to 100 (Accent + step)
 	PK_PROB,       // a = percent
@@ -648,6 +654,7 @@ enum PanelKind : uint8_t {
 	PK_PUT,        // the step becomes the step a = track * 128 + step of the group's start (shift: of PK_GRAB)
 	PK_PAINT,      // a = 0: off, else on at that velocity (its locks and the rest of it stay)
 	PK_AUTOFILL,   // a = AUTO FILL (AutoFill.hpp), as Shift + encoder 7 of SEQ 1/5
+	PK_COPY,       // (28/12) the step becomes a copy of step a = track * 128 + step (Duplicate + a step + another)
 };
 struct PanelAsk {
 	uint8_t kind = PK_SELECT;
@@ -717,6 +724,12 @@ constexpr int kEditKLen = kEditMuteTail + 1;
 constexpr int kEditKClick = kEditKLen + kTracks;
 constexpr int kEditKBass = kEditKClick + kTracks;
 static_assert(kEditKBass < core::kEditValuesMax, "the refs of LEN, CLICK, K.BASS fit");
+/// (lot 25) MOD 2/4 encoder 3: VEL>TONE of each track.
+constexpr int kEditVTone = kEditKBass + 1;
+static_assert(kEditVTone + kTracks <= core::kEditValuesMax, "the refs of VEL>TONE fit");
+/// (29/12) The panel's: the place of each track's DRIVE and its FOLD (track * DI_COUNT + DirtVal, Dirt.hpp).
+constexpr int kEditDirt = kEditVTone + kTracks;
+static_assert(kEditDirt + kTracks * DI_COUNT <= core::kEditValuesMax, "the refs of the fold fit");
 /// EditorLink::lockStep on FORET: which locks the panel edits. A step of a
 /// track (track * 256 + step), or the alternate sound of a track (+ 255).
 constexpr int kAltLock = 255;
@@ -767,6 +780,7 @@ struct Shown {
 	std::atomic<int> track{0}, mode{MODE_STEP}, pattern{0}, queued{-1}, page{0}, held{-1};
 	std::atomic<int> length{16}, playStep{-1};
 	std::atomic<uint8_t> cell[kSteps];  // bit 0-1: velocity (0 off, 1-3), 2 locked, 3 conditional
+	std::atomic<uint8_t> cellVel[kSteps], cellProb[kSteps];  // (souris) of the same steps: 1-127, percent
 	std::atomic<uint8_t> muted{0}, soloed{0};
 	std::atomic<uint32_t> used{0};  // (patterns32) the 32 scenes
 	std::atomic<float> meter[kTracks];
@@ -811,6 +825,10 @@ struct Shown {
 	Shown() {
 		for (auto& c : cell)
 			c.store(0, std::memory_order_relaxed);
+		for (auto& c : cellVel)
+			c.store(100, std::memory_order_relaxed);
+		for (auto& c : cellProb)
+			c.store(100, std::memory_order_relaxed);
 		for (int t = 0; t < kTracks; t++) {
 			meter[t].store(0.f, std::memory_order_relaxed);
 			flash[t].store(0.f, std::memory_order_relaxed);
@@ -1079,6 +1097,8 @@ struct Surface {
 	enum UndoKind { UNDO_PATTERN = 1, UNDO_KIT = 2, UNDO_SCENE = 4 };  // (the kinds of before: all kept now)
 	struct State {
 		float param[kParams];
+		uint32_t lenHand;  // (29/12) the scenes whose length the hand set, the one GEN's settings write again
+		int genShaped;
 		char names[kTracks][9];
 		uint64_t altMask[kTracks];
 		float alt[kTracks][kLockParams];
@@ -1150,6 +1170,8 @@ struct Surface {
 		// (userCapture: no allocation); the UI thread loads it back (resolveUserSamples).
 		int16_t sampleId[kTracks] = {-1, -1, -1, -1, -1, -1, -1, -1};
 		char samplePath[kTracks][kSamplePathMax] = {};
+		bool hat909 = false;  // (28/12) saved with the 909's TONE and METAL (line "H909 1"; absent: before, hats909())
+		bool levels = false;  // (lot 25) its LEVELs were set with FO_LEVELS (line "LV 1"; absent: before)
 		int autoFill = 0;  // (lot2012 restes3) with the kit: its AUTO FILL (line "AFILL"; a kit of before: OFF)
 		int8_t sync[kTracks] = {};  // with the kit: its times on the tempo (syncOf(); line "KSYNC"; a kit of before: none)
 	};
@@ -1200,6 +1222,8 @@ struct Surface {
 		engine.clipKnee = opt(FO_CLIP);
 		engine.ghostKick = opt(FO_GHOST);
 		engine.muteTail = opt(FO_TAIL);
+		engine.voiceTrims = opt(FO_LEVELS);
+		engine.velToneNew = opt(FO_VTONE);
 		if (!opt(FO_MUTEBAR))
 			mutesAsked.clear();
 		if (!opt(FO_GUARD))
@@ -1388,7 +1412,122 @@ struct Surface {
 		emptyItem();     // and EMPTY (2026-11-03): made here, not on the audio thread
 		foretlib::r1000::warmShapers();  // (lot 0812C live, D5) the 909 clips, not at a tom's first hit
 		editor.showChains(true);  // the panel's scenes: "Chain to..." (2026-11-04)
+#ifdef PUSHRACK_APP
+		editor.steps.open(kAppLines, kTracks, kAppWords, AW_COUNT);
+		editor.steps.element = true;  // a line = a track
+		editor.steps.lockKey = [](int t, int i) { return editLockKey(t, i); };
+#endif
 	}
+#ifdef PUSHRACK_APP
+	// --- (app) the steps of its page (core/AppSteps.hpp): a line a track ---------------------
+	enum AppWord { AW_ON, AW_VEL, AW_PROB, AW_RATCH, AW_MICRO, AW_COND, AW_GLIDE, AW_ROLL, AW_INS, AW_FX, AW_MIX, AW_INS2, AW_FX2, AW_MIX2, AW_LOCKS, AW_COUNT };
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"v", 1.f}, {"p", 1.f}, {"r", 1.f}, {"mi", 1.f}, {"c", 1.f}, {"gl", 1.f}, {"ro", 1.f},
+	    {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"ins2", 1.f}, {"ef2", 1.f}, {"mix2", 0.01f}, {"lk", 1.f}};
+	static constexpr const char* kAppLines[8] = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"};
+	static_assert(kTracks <= 8, "a line a track");
+	int appWasOf = -1;  // the gesture gridWas was taken for
+	/// One word of one step, asked by the page: one entry of Undo a gesture.
+	void appStep(const core::EditAsk& e) {
+		const int t = e.element, i = e.b, v = static_cast<int>(std::lround(std::isfinite(e.v) ? e.v : 0.f));
+		if (t < 0 || t >= kTracks || i < 0 || i >= kSteps)
+			return;
+		if (e.a == appcore::kLineMute || e.a == appcore::kLineSolo) {
+			const uint8_t bits = (e.a == appcore::kLineMute ? shown.muted : shown.soloed).load(std::memory_order_relaxed);
+			if (((bits >> t) & 1) != (v != 0))
+				e.a == appcore::kLineMute ? toggleMute(t) : toggleSolo(t);
+			return;
+		}
+		if (appWasOf != e.gesture)
+			appWasOf = e.gesture, gridCopy(gridWas);
+		keepGesture(e.gesture, "steps");
+		Track& tr = trackData(t);
+		Step& s = tr.steps[i];
+		core::InsertState& st = engine.trackIns[t].s;
+		// The effect of slot A or B on this step only: its MIX is 0 on the others, locked here.
+		const auto effect = [&](bool b, int family, int n) {
+			uint8_t& fx = b ? st.fx2 : st.fx;
+			const int lock = b ? LK_INSBDOSE : LK_INSDOSE;
+			if (family <= 0) {
+				s.clearLock(lock);
+				return;
+			}
+			const int want = appcore::insertNth(family, n);
+			if (want == core::IFX_NONE)
+				return;
+			if (!s.hasLock(lock)) {
+				if (!s.setLock(lock, 1.f)) {
+					sayFull(i);
+					return;
+				}
+				if (fx == core::IFX_NONE)
+					(b ? st.mix2 : st.mix) = 0.f;
+			}
+			fx = static_cast<uint8_t>(want);
+		};
+		const auto place = [&](bool b) { const int fx = b ? st.fx2 : st.fx; return fx == core::IFX_NONE || !s.hasLock(b ? LK_INSBDOSE : LK_INSDOSE) ? 0 : static_cast<int>(core::insertSpec(fx).family); };
+		switch (e.a) {
+			case appcore::kStepClear: s = Step(); break;
+			case appcore::kStepCopy:
+				if (v >= 0 && v < kTracks * 128 && v % 128 < kSteps)
+					s = gridWas[v / 128][v % 128];
+				break;
+			case appcore::kStepEnd:
+				lenByHand();
+				tr.length = static_cast<uint8_t>(i + 1);
+				trackChanged(t);
+				break;
+			case AW_ON: s.on = v != 0; break;
+			case AW_VEL: s.vel = static_cast<uint8_t>(clampInt(v, 1, 127)); break;
+			case AW_PROB: s.prob = static_cast<uint8_t>(clampInt(v, 0, 100)); break;
+			case AW_RATCH: s.ratchet = static_cast<uint8_t>(kRatchets[ratchetIndex(clampInt(v, 1, 8))]); break;
+			case AW_MICRO: s.micro = static_cast<int8_t>(clampInt(v, -kMicroMax, kMicroMax)); break;
+			case AW_COND: s.cond = static_cast<uint8_t>(clampInt(appcore::condOfPage(v), 0, kConds - 1)); break;
+			case AW_GLIDE: s.glide = v != 0; break;
+			case AW_ROLL: s.roll = static_cast<uint8_t>(clampInt(v, 0, core::kRollShapes - 1)); break;
+			case AW_INS: effect(false, v, 0); break;
+			case AW_FX: effect(false, place(false), v); break;
+			case AW_INS2: effect(true, v, 0); break;
+			case AW_FX2: effect(true, place(true), v); break;
+			case AW_MIX:
+			case AW_MIX2: {
+				const int k = e.a == AW_MIX ? LK_INSDOSE : LK_INSBDOSE;
+				if (s.hasLock(k))
+					s.setLock(k, clampF(0.01f * static_cast<float>(v), 0.f, 1.f));
+				break;
+			}
+			default: break;
+		}
+	}
+	/// With the editor's values, while a page is up.
+	void publishSteps() {
+		appcore::StepsBoard& b = editor.steps;
+		if (!b.asked())
+			return;
+		for (int t = 0; t < kTracks; t++) {
+			const Track& tr = trackData(t);
+			const core::InsertState& st = engine.trackIns[t].s;
+			const int fam[2] = {st.fx == core::IFX_NONE ? 0 : core::insertSpec(st.fx).family, st.fx2 == core::IFX_NONE ? 0 : core::insertSpec(st.fx2).family};
+			const int at[2] = {fam[0] ? appcore::insertPlace(st.fx) : 0, fam[1] ? appcore::insertPlace(st.fx2) : 0};
+			for (int i = 0; i < kSteps; i++) {
+				const Step& s = tr.steps[i];
+				const auto put = [&](int w, int v) { b.put(t, i, w, v); };
+				put(AW_ON, s.on != 0), put(AW_VEL, s.vel), put(AW_PROB, s.prob), put(AW_RATCH, s.ratchet), put(AW_MICRO, s.micro);
+				put(AW_COND, appcore::condToPage(s.cond)), put(AW_GLIDE, s.glide != 0), put(AW_ROLL, s.roll), put(AW_LOCKS, s.nlocks);
+				for (int j = 0; j < 2; j++) {
+					const int k = j ? LK_INSBDOSE : LK_INSDOSE;
+					const bool here = fam[j] && s.nlocks && s.hasLock(k);
+					put(j ? AW_INS2 : AW_INS, here ? fam[j] : 0), put(j ? AW_FX2 : AW_FX, here ? at[j] : 0);
+					put(j ? AW_MIX2 : AW_MIX, here ? static_cast<int>(std::lround(100.f * s.lockValue(k))) : 50);
+				}
+			}
+			char name[9];
+			shown.names(t, name);
+			b.lineIs(t, tr.length, ctx.running ? engine.playingStep[t] : -1, -1);
+			b.lineSays(t, name, (shown.muted.load(std::memory_order_relaxed) >> t) & 1, (shown.soloed.load(std::memory_order_relaxed) >> t) & 1);
+		}
+		b.shown();
+	}
+#endif
 
 	// --- the sound -----------------------------------------------------------------------
 	int voiceOf(int t) const { return static_cast<int>(std::lround(param[trackParam(t, TP_VOICE)])); }
@@ -1490,6 +1629,8 @@ struct Surface {
 	/// The whole machine, for Undo.
 	void capture(State& st) const {
 		std::memcpy(st.param, param, sizeof(param));
+		st.lenHand = lenHand;
+		st.genShaped = genShaped;
 		std::memcpy(st.names, names, sizeof(names));
 		std::memcpy(st.altMask, engine.altMask, sizeof(st.altMask));
 		std::memcpy(st.alt, engine.alt, sizeof(st.alt));
@@ -1535,6 +1676,8 @@ struct Surface {
 	void applyState(const State& st) {
 		float energy = param[P_ENERGY], rate = param[P_RATE];
 		std::memcpy(param, st.param, sizeof(param));
+		lenHand = st.lenHand;
+		genShaped = st.genShaped;
 		param[P_ENERGY] = energy;
 		param[P_RATE] = rate;
 		std::memcpy(names, st.names, sizeof(names));
@@ -1717,6 +1860,9 @@ struct Surface {
 		for (int t = 0; t < kTracks; t++)
 			setScale(t, false);
 		factoryKit(i, kitScratch, patScratch);
+		if (opt(FO_LEVELS))  // (lot 25) mixed with the voices as they were: the kit does not move
+			for (int t = 0; t < kTracks; t++)
+				relevel(kitScratch.params + soundParam(t, 0), kitScratch.altMask[t], kitScratch.alt[t], true);
 		// The sound of the eight tracks (step 1 and step 2) and the machine's
 		// step-2 block (master bus, side chain); MASTER, MORPH, ENERGY and RATE
 		// are the hand's.
@@ -1824,10 +1970,13 @@ struct Surface {
 		spaceRest();
 		for (Pattern& p : engine.patterns)
 			p.clear();
+		lenHand = 0;
 		kit = -1;
 		kitWithPattern = false;
 		paramsChanged = false;  // the module writes them to Rack itself (its constructor, onReset)
-		finalSet(FO_ALL | FO_TAIL);  // (final) a new FORET: the options of the final phase on; (corr rythme, C14) the musical mute too (A1)
+		for (float& v : engine.velTone)
+			v = -1.f;
+		finalSet(FO_ALL | FO_TAIL | FO_LEVELS | FO_VTONE);  // (final) a new FORET: the options of the final phase on; (corr rythme, C14) the musical mute too (A1)
 		mutRowCommon = true;  // (r1) row 2 in the common order
 	}
 	/// What a Surface is made with (the first kit, FOREST, with its pattern
@@ -1838,6 +1987,7 @@ struct Surface {
 		for (Pattern& p : engine.patterns)
 			p.clear();
 		engine.current = 0;
+		finalSet(FO_TAIL);  // (lot 25) before the kit: its LEVELs as they were
 		loadKit(0, true, false);
 		clearKitInserts();  // (lot 0812) a patch of before had none from its kit
 		// (final) a patch of before: as it played (its text's FINAL line says otherwise);
@@ -2580,8 +2730,9 @@ struct Surface {
 				int n = ctx.shift ? kLenShift : 1;
 				keepTrack("length");
 				tr.length = static_cast<uint8_t>(clampInt(tr.length + (b == core::ROW_LEN_UP ? n : -n), 1, kSteps));
+				lenByHand();
 				trackChanged();
-				guide.say("LENGTH: %d steps", tr.length);
+				guide.say("LENGTH: %d = %s", tr.length, trackBars(tr).t);
 				break;
 			}
 			case CT_EUCLID:
@@ -2715,13 +2866,19 @@ struct Surface {
 	}
 
 	// --- steps ---------------------------------------------------------------------------
+	/// (28/12) How long track `tr` lasts, in bars, at its SPEED and the machine's RATE.
+	core::BarsWord trackBars(const Track& tr) const {
+		const int sp = tr.speed < kTrackSpeeds ? tr.speed : kSpeedNormal;
+		return core::barsWord(tr.length, rateClock.rate, kTicksPerStep * kSpeedDen[sp], kSpeedNum[sp]);
+	}
 	void stepDown(int i, int velocity) {
 		Track& tr = trackData(track);
 		if (fixedHeld) {
 			keepTrack("length");
+			lenByHand();
 			tr.length = static_cast<uint8_t>(i + 1);
 			trackChanged();
-			guide.say("LAST STEP: %d", tr.length);
+			guide.say("LAST STEP: %d = %s", tr.length, trackBars(tr).t);
 			return;
 		}
 		if (i >= tr.length) {
@@ -3299,6 +3456,8 @@ struct Surface {
 				layerRange(k, lo, hi);
 				m.set([t, k](auto& s) -> auto& { return s.trackIns[t].lay[k]; }, lo, hi, layerStepped(k));
 			}
+			for (int k = 0; k < DI_COUNT; k++)  // (29/12)
+				m.set([t, k](auto& s) -> auto& { return s.trackIns[t].dirt[k]; }, dirtDef(k).min, dirtDef(k).max, dirtDef(k).steps != nullptr);
 		}
 		for (int i = kTracks * kSoundParams; i < kSceneParams; i++)
 			one(m, i);
@@ -3743,6 +3902,7 @@ struct Surface {
 		for (Track& tr : engine.patterns[i].track)  // (lot2012 mesure2) a bar of the rack's meter
 			tr.length = static_cast<uint8_t>(barSteps());
 		sceneMeter[i] = static_cast<int8_t>(core::meter::id());
+		lenHand &= ~(1u << i);  // (lot 25)
 		sceneLevel.clear(i);  // (r4)
 		if (lvl.scene == i) {
 			lvl.scene = -1;
@@ -4137,6 +4297,7 @@ struct Surface {
 				return;
 			Track& tr = trackData(track);
 			keepTrack("length");
+			lenByHand();
 			tr.length = static_cast<uint8_t>(clampInt(tr.length + (delta > 0 ? 1 : -1), 1, kSteps));
 			trackChanged();
 			return;
@@ -4492,6 +4653,7 @@ struct Surface {
 		if (k == kEncLength) {
 			Track& tr = trackData(track);
 			keepTrack("length");
+			lenByHand();
 			tr.length = static_cast<uint8_t>(clampInt(tr.length + (delta > 0 ? 1 : -1), 1, kSteps));
 			trackChanged();
 			return;
@@ -5291,6 +5453,27 @@ struct Surface {
 		engine.trackIns[t].s.drive = static_cast<uint8_t>(v);
 		guide.say("%.8s DRIVE %s", names[t], core::drive::kTypeNames[v]);
 	}
+	/// (29/12) The place of track `t`'s DRIVE and its FOLD (Dirt.hpp), kept in the same place. A
+	/// type or a symmetry chosen on a fold at 0 opens it, in the same entry of Undo.
+	float dirtValue(int t, int k) const {
+		return k >= 0 && k < DI_COUNT ? engine.trackIns[clampInt(t, 0, kTracks - 1)].s.dirt[k] : 0.f;
+	}
+	void setDirt(int t, int k, float v, int gesture) {
+		if (k < 0 || k >= DI_COUNT)
+			return;
+		t = clampInt(t, 0, kTracks - 1);
+		v = dirtClamp(k, v);
+		float* d = engine.trackIns[t].s.dirt;
+		if (d[k] == v)
+			return;
+		keepGesture(gesture, k == DI_DPLACE ? "drive place" : "fold");
+		d[k] = v;
+		if ((k == DI_TYPE || k == DI_SYM) && v != dirtDef(k).def && !dirtFolds(d))
+			d[DI_FOLD] = 0.35f;
+		char b[16];
+		dirtText(k, v, b, sizeof(b));
+		guide.say("%.8s %s %s", names[t], dirtDef(k).name, b);
+	}
 	/// (v3 couches) The layers of track `t` (Layers.hpp), kept in its insert's
 	/// state as its drive type is (Undo, scenes, kits, the bank, a sound saved).
 	float layerValue(int t, int k) const {
@@ -5321,6 +5504,17 @@ struct Surface {
 	// (lot1512 son, 4) K.BASS: the kick (the side chain's track) on the note of RACINE's line at
 	// each hit (core/BassLink.hpp; its class in 43-62 Hz, else its fifth); RACINE absent or
 	// silent so far: the TUNE as ever. Off by default; saved ("KBASS 1") only when on.
+	/// (lot 25) VEL>TONE of track `t` (VoiceLevels.hpp VelTone): what it plays, whether the hand set
+	/// it or not. Saved ("VTONE") where the hand did.
+	float velToneOf(int t) const {
+		t = clampInt(t, 0, kTracks - 1);
+		return engine.velToneOf(t, voiceInstrument(voiceOf(t)));
+	}
+	void setVelTone(int t, float v) {
+		t = clampInt(t, 0, kTracks - 1);
+		engine.velTone[t] = clampF(v, 0.f, 1.f);
+		guide.say("%d:%.8s VEL>TONE %d%%: soft hits darker", t + 1, names[t], static_cast<int>(std::lround(100.f * engine.velTone[t])));
+	}
 	bool kickBass = false;
 	void setKickBass(bool on) {
 		if (on == kickBass)
@@ -5379,6 +5573,8 @@ struct Surface {
 	/// the caller keeps one).
 	void euclidOf(int t, int pulses, int rotate, int length) {
 		Track& tr = trackData(t);
+		if (length != tr.length)
+			lenByHand();
 		tr.length = static_cast<uint8_t>(clampInt(length, 1, kSteps));
 		tr.pulses = static_cast<uint8_t>(clampInt(pulses, 0, tr.length));
 		tr.rotate = static_cast<uint8_t>(clampInt(rotate, 0, tr.length - 1));
@@ -5525,7 +5721,34 @@ struct Surface {
 		const int l = genLengthBase();
 		return genBellBars(l) ? 2 * l : l;
 	}
+	/// (lot 25) SEVERAL BARS IN AN EMPTY PATTERN. GEN wrote the one bar a cleared pattern has:
+	/// in 26 styles of 39 the second bar was the first, and the phrases of Gen.hpp (its end, its
+	/// answer) never came. An empty pattern whose length nobody chose takes 4 bars (64 steps),
+	/// 2 in TEKNO, HARDTEK, HARDTECH; written, it keeps the length it has, whatever GEN comes.
+	uint32_t lenHand = 0;       // the scenes whose length the hand set (saved while empty: LENHAND)
+	int genLenAsk = 0;          // the length of the GEN being drawn (0: the kick track's)
+	bool genSeedBack = false;   // (Foret.cpp rackGen) a seed of before given back by hand: its law, its bar
+	void lenByHand() { lenHand |= 1u << clampInt(engine.current, 0, kPatterns - 1); }
+	int genNewLength() const {
+		int bars = gen.style == GS_TEKNO || gen.style == GS_HARDTEK || gen.style == GS_HARDTECH ? 2 : 4;
+		while (bars > 1 && bars * barSteps() > 64)
+			bars /= 2;
+		return bars * barSteps();
+	}
+	/// Scene `p` waits for a GEN to say how long it is.
+	bool genLenOpen(int p) const {
+		if (genSeedBack || p < 0 || p >= kPatterns || (!genAnew && (((lenHand >> p) & 1u) || !engine.patterns[p].empty())))
+			return false;
+		for (int t = 0; t < kTracks; t++) {
+			const int n = engine.patterns[p].track[t].length;
+			if (!genAnew && n != 16 && n != barSteps())
+				return false;
+		}
+		return true;
+	}
 	int genLengthBase() const {
+		if (genLenAsk > 0)
+			return genLenAsk;
 		int n = trackData(kickTrack()).length;
 		if (n < 4)
 			return barSteps();
@@ -5659,10 +5882,12 @@ struct Surface {
 		if (!genWaiting)
 			keep(what);
 		gen.seed = nextSeed(gen.seed);
-		gen.pool = kGenPool;  // (lot 2512)
+		gen.pool = genSeedBack ? 5 : kGenPool;  // (lot 2512); (lot 25) a seed of before given back: the sounds it drew from
 		genFillEmpty();
+		genLenAsk = genLenOpen(engine.current) ? genNewLength() : 0;  // (lot 25)
 		const bool bell = genNotes(genTgt) && genBellBars(genLengthBase());  // (lot2012 mesure3)
 		genPrepare();
+		genLenAsk = 0;
 		const char* where = genTgt == GT_SOUND ? "SOUND" : genTgt == GT_ALL ? "ALL" : "PATTERN";
 		if (ctx.running && engine.lastTick >= 0) {
 			genWaiting = true;
@@ -5698,6 +5923,10 @@ struct Surface {
 		int roles[kTracks];
 		genRolesNow(roles);
 		rackNext = engine.patterns[p];
+		// (lot 25) the length of the scene it writes: several bars when it is empty, else its own
+		// (it took the length of the scene that plays: 64 steps came back to 16)
+		if (!genSeedBack)
+			genLenAsk = genLenOpen(p) ? genNewLength() : std::max<int>(1, engine.patterns[p].track[kickTrack()].length);
 		generate(rackNext, roles, gen, genLength());
 		sceneGrid[p] = static_cast<int8_t>(gridVarOf(gen));  // (lot2012 foret2)
 		sceneMeter[p] = static_cast<int8_t>(gen.meter);  // (lot2012 mesure2)
@@ -5705,6 +5934,7 @@ struct Surface {
 		genCycles(rackNext, roles, gen, genLength());
 		genBreaks(rackNext);
 		libertyKit(rackNext, roles, gen, genLength(), core::libertyDose(genLiberty, gen.style == GS_FREE));  // (lot 1212 styles) LIBERTE (FREE: 50 % at least)
+		genLenAsk = 0;
 		for (int t = 0; t < kTracks; t++)
 			if (!gen.kept(t))
 				engine.patterns[p].track[t] = rackNext.track[t];
@@ -6125,6 +6355,7 @@ struct Surface {
 				dr = std::max(dr, genStyleDriveMin(gen.style, roles[t]));
 			}
 			genLayers(genSnd[t].ins.lay, gen.style, roles[t], gen.seed, t);  // (v3 couches)
+			genFold(genSnd[t].ins.dirt, roles[t], gen.seed, t);  // (29/12)
 			genSpColour(genSnd[t].ins, gen.style, gen.seed, t);  // (lot 0312, percus) the SP-1200 of the samplers' styles
 			if (roles[t] == GR_KICK && psyKickStyle(gen.style)) {  // (corr rythme, C1, T14) short, with its click
 				genPsyKickAmp(genSnd[t].s, gen.style, gen.seed, t);
@@ -6144,7 +6375,7 @@ struct Surface {
 			}
 			genTrackFilter(genSnd[t].s, roles[t], kGenStyleNames[gen.style < kGenStyles ? gen.style : 0], gen.seed, t);  // (corrfiltres, M1)
 			if (roles[t] == GR_KICK)  // (corrfiltres, S6)
-				genSnd[t].s[TP_DECAY] = std::max(genSnd[t].s[TP_DECAY], genKickDecayMin(gen.style, static_cast<int>(std::lround(genSnd[t].s[TP_VOICE]))));
+				genSnd[t].s[TP_DECAY] = std::max(genSnd[t].s[TP_DECAY], genKickDecayMin(gen.style, static_cast<int>(std::lround(genSnd[t].s[TP_VOICE])), gen.pool));
 			genKickTune[t] = -1.f;  // (corr2 rythme, R5)
 			if (roles[t] == GR_KICK && genTunesKick(gen.style)) {  // (corr rythme, C2, T15) in Core's key
 				const float d = genKickDegree(genSnd[t]);
@@ -6241,6 +6472,21 @@ struct Surface {
 		const float shortBy = m.target - reach;
 		if (held && shortBy > kCrestSayLu)
 			guide.say("GEN: -%d LU (crests)", static_cast<int>(shortBy + 0.5f));
+	}
+	/// (29/12) GEN SOUND draws the fold too: a new sound starts without one (the drive keeps its place),
+	/// then, one percussion in seven, a light one of any type, more on the harder hits. Never the kick.
+	static void genFold(float* d, int role, uint32_t seed, int t) {
+		for (int i = 0; i < DI_COUNT; i++)
+			if (i != DI_DPLACE)
+				d[i] = core::InsertState::dirtDefault(i);
+		const bool perc = role == GR_PERC || role == GR_TONE;
+		if (role == GR_KICK || genDice(seed, t, 60, 977) >= (perc ? 0.15f : 0.05f))
+			return;
+		d[DI_FOLD] = 0.15f + 0.25f * genDice(seed, t, 61, 977);
+		d[DI_VEL] = 0.3f * genDice(seed, t, 62, 977);
+		d[DI_TYPE] = static_cast<float>(clampInt(static_cast<int>(genDice(seed, t, 63, 977) * static_cast<float>(core::drive::FO_COUNT)), 0, core::drive::FO_COUNT - 1));
+		if (genDice(seed, t, 64, 977) < 0.4f)
+			d[DI_SYM] = 0.6f * genDice(seed, t, 65, 977) - 0.3f;
 	}
 	/// (v3 couches) GEN SOUND draws the layers too: a new sound starts with its
 	/// layers at rest, then, by the dice and the style, the click of a psy or
@@ -6388,8 +6634,12 @@ struct Surface {
 		if (genSndMask) {
 			genLevel.barLen = barSamples();  // (v10) the span it matches over: two bars
 			genLevel.patternAfter = patternHash(p);
-			genLevel.emptyOffsetDb = genStyleLevelDb(gen.style);  // (corr rythme, C3)
-			genLevel.start(genSndMask, param, genFromEmpty);
+			genLevel.emptyOffsetDb = gen.pool >= 6 ? 0.f : genStyleLevelDb(gen.style);  // (corr rythme, C3) (lot 25) AMBIENT, freed of its kick below, gets there by itself
+			int kick = -1;  // (lot 25) none in CLASSIC and AMBIENT, where it is one colour of eight (held to it, CLASSIC stayed 5 to 12 dB short)
+			for (int t = gen.style == GS_CLASSIC || gen.style == GS_AMBIENT ? -1 : kTracks - 1; t >= 0; t--)
+				if (voiceSoundFamily(static_cast<int>(std::lround(param[trackParam(t, TP_VOICE)]))) == SF_KICK)
+					kick = t;
+			genLevel.start(genSndMask, param, genFromEmpty, gen.pool >= 6 && genNotes(genTgt), kick);
 			// (corr rythme, C3) a second look once it is matched; (corr2 rythme, R4, U21)
 			// no more: what GEN gave never changes after (2-3 LU between GENs kept).
 			// (lot2012 foret2) a look that only tells: what stayed short of its level.
@@ -7395,9 +7645,10 @@ struct Surface {
 		Track& tr = trackData(t);
 		if (q.kind == PK_LAST) {
 			keepTrack("length");
+			lenByHand();
 			tr.length = static_cast<uint8_t>(i + 1);
 			trackChanged();
-			guide.say("LAST STEP: %d", tr.length);
+			guide.say("LAST STEP: %d = %s", tr.length, trackBars(tr).t);
 			return;
 		}
 		if (i >= tr.length) {
@@ -7440,6 +7691,16 @@ struct Surface {
 				}
 				s = Step();
 				return;
+			case PK_COPY: {
+				const int from = clampInt(q.a % 128, 0, kSteps - 1), ft = clampInt(q.a / 128, 0, kTracks - 1);
+				if (ft == t && from == i)
+					return;
+				std::snprintf(what, sizeof(what), "step %d copied", from + 1);
+				keep(what);
+				s = trackData(ft).steps[from];
+				guide.say("STEP %d COPIED TO %d", from + 1, i + 1);
+				return;
+			}
 			case PK_LOCK_OFF:
 				if (q.a >= 0 ? !s.hasLock(q.a) : !s.locked())
 					return;
@@ -7455,7 +7716,8 @@ struct Surface {
 		// An attribute: the step is on with it (on the Push a step held to be
 		// edited is on too).
 		std::snprintf(what, sizeof(what), "step %d settings", i + 1);
-		keep(what);
+		if (!q.shift)  // the drag of facades/StepDrag.hpp goes on: the entry of its start
+			keepGesture(1000000 + (t * kSteps + i) * 128 + q.kind, what);  // (28/12) a bar dragged: one entry
 		s.on = 1;
 		switch (q.kind) {
 			case PK_VEL: s.vel = static_cast<uint8_t>(clampInt(q.a, 1, 127)); break;
@@ -7515,7 +7777,12 @@ struct Surface {
 			if (ref == M_GLUE)
 				engine.dyn.glueOwn = 0;  // (2026-11-05) the knob's law again (FX 4/4 DYN's detail set aside)
 			v = clampF(std::isfinite(v) ? v : paramDefault(ref), lo, hi);
+			const int was = k == TP_VOICE ? voiceOf(t) : 0;
 			param[ref] = paramStepped(ref) ? static_cast<float>(std::lround(v)) : v;
+			if (k == TP_VOICE) {  // (29/12) as from Note: the controls the voice before had under another name are not kept
+				settleVoice(t, was, voiceOf(t));
+				rememberVoice(t, voiceOf(t));
+			}
 			if (k == TP_TUNE && scaleOn(t)) {  // in Core's key: the degree it names
 				param[ref] = tuneSnap(t, param[ref]);
 				sayTune(t, param[ref]);
@@ -7572,6 +7839,11 @@ struct Surface {
 				setKickClick(ref - kEditKClick, v, gesture);
 			return;
 		}
+		if (ref >= kEditVTone && ref < kEditVTone + kTracks) {  // (lot 25)
+			if (std::isfinite(v))
+				setVelTone(ref - kEditVTone, v);
+			return;
+		}
 		if (ref == kEditKBass) {  // (lot1512 son, 4) K.BASS
 			setKickBass(std::isfinite(v) && v >= 0.5f);
 			return;
@@ -7582,6 +7854,10 @@ struct Surface {
 		}
 		if (ref >= kEditDType && ref < kEditDType + kTracks) {  // (2026-11-23, v1 drives) a track's drive TYPE
 			setDriveType(ref - kEditDType, std::isfinite(v) ? static_cast<int>(std::lround(v)) : 0, gesture);
+			return;
+		}
+		if (ref >= kEditDirt && ref < kEditDirt + kTracks * DI_COUNT) {  // (29/12) the drive's place, the fold
+			setDirt((ref - kEditDirt) / DI_COUNT, (ref - kEditDirt) % DI_COUNT, v, gesture);
 			return;
 		}
 		if (ref >= kEditLayer && ref < kEditLayer + kTracks * LY_COUNT) {  // (v3 couches) a layer of a track
@@ -7643,6 +7919,52 @@ struct Surface {
 	/// locked to `v` (or off) on step key % 256 of track key / 256, or in the
 	/// alternate sound of that track (kAltLock). False: `ref` is no sound of
 	/// that track (the caller sets it as usual).
+	/// (28/12) The insert of a track from the panel while one step is edited: MIX and the main settings are the
+	/// locks of the Push's steps held (insLockTurn); they moved on every step. The effect chosen from there, when
+	/// the slot was empty or had it: heard on this step only (MIX 0, locked at 100 here).
+	void insertStepAsk(const core::EditAsk& e) {
+		const int t = e.b / 256, i = e.b % 256, slot = core::editInsSlot(e.a);
+		if (e.b < 0 || t >= kTracks || i >= kSteps || !std::isfinite(e.v))
+			return;
+		const bool slotB = core::editInsSecond(e.a), off = e.op == core::EA_UNLOCK;
+		core::InsertState& st = engine.trackIns[t].s;
+		Step& s = trackData(t).steps[i];
+		if (slot == -3) {
+			const int fx = static_cast<int>(std::lround(e.v));
+			if (off || slotB || fx <= core::IFX_NONE || fx >= core::IFX_COUNT)
+				return;
+			const bool here = st.fx == core::IFX_NONE || st.fx == fx;
+			keepGesture(e.gesture, "insert of a step");
+			if (here && !s.setLock(LK_INSDOSE, 1.f)) {
+				sayFull(i);
+				return;
+			}
+			st.fx = static_cast<uint8_t>(fx);
+			if (here)
+				st.mix = 0.f;
+			guide.say(here ? "STEP %d: %s, on it only" : "STEP %d: %s, on every step", i + 1, core::insertSpec(fx).name);
+			return;
+		}
+		int k = slot == -2 ? (slotB ? LK_INSBDOSE : LK_INSDOSE) : -1;
+		const int fx = slotB ? st.fx2 : st.fx;
+		for (int m = 0; m < core::kInsertMain && slot >= 0 && fx != core::IFX_NONE; m++)
+			if (core::insertSpec(fx).main[m] == slot && !core::insertSpec(fx).p[slot].steps)
+				k = (slotB ? LK_INSB4 : LK_INS4) + m;
+		if (k < 0)
+			return;
+		if (off) {
+			if (!s.hasLock(k))
+				return;
+			char what[40];
+			std::snprintf(what, sizeof(what), "lock of step %d off", i + 1);
+			keep(what);
+			s.clearLock(k);
+			return;
+		}
+		keepGesture(e.gesture, "lock of a step");
+		if (!s.setLock(k, clampF(e.v, 0.f, 1.f)))
+			sayFull(i);
+	}
 	bool editorLock(int key, int ref, float v, bool off, int gesture) {
 		int t = key / 256, i = key % 256, k = soundIndex(ref);
 		if (key < 0 || t >= kTracks || k < 0 || k >= kLockParams || soundTrack(ref) != t || (i >= kSteps && i != kAltLock))
@@ -7687,15 +8009,27 @@ struct Surface {
 		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
 #endif
 		switch (e.op) {
+#ifdef PUSHRACK_APP
+			case core::EA_STEP: appStep(e); break;
+#endif
 			case core::EA_SET: editorSet(e.a, e.v, e.gesture); break;
 			case core::EA_END: undo.endGesture(-1); break;
 			case core::EA_LOCK:
+				if (core::isEditInsLock(e.a)) {
+					insertStepAsk(e);
+					break;
+				}
 				// Not a sound of the track whose locks are edited (the machine, a
 				// sequencer setting, another track): set as usual.
 				if (!editorLock(e.b, e.a, e.v, false, e.gesture))
 					editorSet(e.a, e.v, e.gesture);
 				break;
-			case core::EA_UNLOCK: editorLock(e.b, e.a, 0.f, true, e.gesture); break;
+			case core::EA_UNLOCK:
+				if (core::isEditInsLock(e.a))
+					insertStepAsk(e);
+				else
+					editorLock(e.b, e.a, 0.f, true, e.gesture);
+				break;
 			case core::EA_INSERT: {
 				// `b` = the editor's page: FX 2/5, 3/5 are the insert of track
 				// `element` (no POSITION there), any other the master bus's.
@@ -7739,7 +8073,25 @@ struct Surface {
 		}
 	}
 	/// A button of the panel's editor (PanelAction): what the Push button does.
+#ifdef PUSHRACK_APP
+	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp).
+	void appMore(appcore::MoreList& o) const {
+		o.kinds(PA_MUTATE_KIND, kMutKinds, kMutKindNames);
+		o.list("AUTOFILL", "Every", 0, kAutoFills, kAutoFillNames, 0, [this] { return autoFill; }).words = [](float v) {
+			const int i = clampInt(static_cast<int>(std::lround(v)), 0, kAutoFills - 1);
+			return i ? std::to_string(kAutoFillEvery[i]) + (autoFillLong(i) ? " BARS, A BAR" : " BARS, A BEAT") : std::string("OFF");
+		};
+	}
+	void appMoreSet(int k, float v) {
+		if (k == 0)
+			setAutoFill(static_cast<int>(std::lround(v)));
+	}
+#endif
 	void panelAction(int a, int arg) {
+#ifdef PUSHRACK_APP
+		if (a >= appcore::kMoreAct)
+			return appMoreSet(a - appcore::kMoreAct, appcore::moreOf(arg));
+#endif
 		switch (a) {
 			case PA_DOUBLE: doublePattern(); break;
 			case PA_QUANTIZE: quantizeTrack(clampInt(arg, 0, kTracks - 1)); break;
@@ -7790,6 +8142,7 @@ struct Surface {
 		for (int t = 0; t < kTracks; t++) {  // (lot1512 son, 3)
 			editor.show(kEditKLen + t, kickLenOf(t));
 			editor.show(kEditKClick + t, kickClickOf(t));
+			editor.show(kEditVTone + t, velToneOf(t));  // (lot 25)
 		}
 		editor.show(kEditKBass, kickBass ? 1.f : 0.f);  // (lot1512 son, 4)
 		for (int t = 0; t < kTracks; t++)  // (reanalyse 4, manques)
@@ -7799,6 +8152,9 @@ struct Surface {
 		for (int t = 0; t < kTracks; t++)  // (v3 couches)
 			for (int k = 0; k < LY_COUNT; k++)
 				editor.show(kEditLayer + t * LY_COUNT + k, layerValue(t, k));
+		for (int t = 0; t < kTracks; t++)  // (29/12)
+			for (int k = 0; k < DI_COUNT; k++)
+				editor.show(kEditDirt + t * DI_COUNT + k, dirtValue(t, k));
 		for (int i = 0; i < kSpaceDetails; i++)
 			editor.show(kEditSpace + i, engine.space[i]);
 		for (int t = 0; t < kTracks; t++)
@@ -7814,12 +8170,12 @@ struct Surface {
 		editor.pushPage.store(devPage, std::memory_order_relaxed);
 		editor.pushElement.store(track, std::memory_order_relaxed);
 		editor.showAction(PA_KIT, kit < 0 ? -1 : kit + (kitWithPattern ? 0 : kKits));
-		int key = editor.lockWanted(), t = key / 256, i = key % 256, n = 0;
+		int key = editor.lockPass(0, -1), t = key / 256, i = key % 256, n = 0;
 		if (key >= 0 && t < kTracks && i < kSteps) {
 			const Step& s = trackData(t).steps[i];
 			for (int l = 0; l < s.nlocks && n < core::kEditLocksMax; l++)
-				if (s.lock[l].id < kLockParams)
-					editor.showLock(n++, soundParam(t, s.lock[l].id), s.lock[l].value);
+				if (const int ref = editLockRef(t, s.lock[l].id); ref >= 0)
+					editor.showLock(n++, ref, s.lock[l].value);
 			editor.showLocksEnd(key, n);
 		}
 		else if (key >= 0 && t < kTracks && i == kAltLock) {
@@ -7830,6 +8186,27 @@ struct Surface {
 		}
 		else
 			editor.showLocksEnd(-1, 0);
+		// (28/12) Those of the hit that sounds, on the track the panel shows: they hold until its next hit.
+		editor.lockPass(1, -1);
+		n = 0;
+		if (const int on = editor.panelElement.load(std::memory_order_relaxed); ctx.running && on >= 0 && on < kTracks)
+			for (int k = 0; k < kLockIds && n < core::kEditLocksMax && engine.voice[on].lockMask >> k; k++)
+				if ((engine.voice[on].lockMask >> k) & 1ull)
+					if (const int ref = editLockRef(on, k); ref >= 0)
+						editor.showLock(n++, ref, engine.voice[on].lock[k]);
+		editor.showLocksEnd(-1, n);
+	}
+	/// The editor's ref of lock `id` (Step::lock) of track `t`, -1 = no cell of its own.
+	int editLockRef(int t, int id) const {
+		if (id < kLockParams)
+			return soundParam(t, id);
+		if (!isInsertLock(id))
+			return -1;
+		const bool b = isInsertLockB(id);  // (28/12) the insert of the track
+		const core::InsertState& is = engine.trackIns[t].s;
+		const int fx = b ? is.fx2 : is.fx, main = id - (b ? LK_INSB4 : LK_INS4);
+		const int slot = main < 0 ? -2 : fx != core::IFX_NONE ? core::insertSpec(fx).main[main] : -1;
+		return slot == -1 ? -1 : core::editInsLock(t, b, slot);
 	}
 
 	// --- the assignable jacks: MOD 3/4 CV IN, 4/4 CV OUT (core/ModIn.hpp) ------------------
@@ -8316,6 +8693,8 @@ struct Surface {
 			uint8_t v = !s.on ? 0 : s.vel >= 110 ? 3 : s.vel >= 56 ? 2 : 1;
 			v = static_cast<uint8_t>(v | (s.on && s.locked() ? 4 : 0) | (s.on && (s.conditional() || s.lockConditional()) ? 8 : 0));
 			shown.cell[i].store(v, r);
+			shown.cellVel[i].store(s.vel, r);
+			shown.cellProb[i].store(s.prob, r);
 		}
 		uint8_t m = 0, so = engine.solo;
 		for (int t = 0; t < kTracks; t++) {
@@ -8373,8 +8752,12 @@ struct Surface {
 			}
 			shown.peekAt.store(key, std::memory_order_release);
 		}
-		if (publishTurn == 0)  // (relecture) every eighth publish: 94 times a second, the screen reads 60
+		if (publishTurn == 0) {  // (relecture) every eighth publish: 94 times a second, the screen reads 60
 			publishEditor();
+#ifdef PUSHRACK_APP
+			publishSteps();
+#endif
+		}
 		publishTurn = (publishTurn + 1) % 8;
 	}
 	int publishTurn = 0;
@@ -9066,6 +9449,8 @@ struct Surface {
 			userSnap.sync[t] = syncOf(t);
 		userSnap.pattern = engine.patterns[engine.current];
 		userSnap.autoFill = autoFill;  // (lot2012 restes3)
+		userSnap.levels = opt(FO_LEVELS);
+		userSnap.hat909 = true;
 		userSnap.family = userSnap.what == USER_PATTERN ? kBankPattern : kitFamilyNow();
 		guide.say("USER: saving the %s", userWhatName(userSnap.what));
 	}
@@ -9076,6 +9461,16 @@ struct Surface {
 	/// `file`: its place in the bank (-1 = unknown). A track's sound saved
 	/// alone (USER_SOUND) goes to the sounds' browser or onto a track (soundIncoming).
 	void userApply(int file) {
+		if (userIn.what != USER_PATTERN && !userIn.hat909) {
+			for (int t = 0; t < (userIn.what == USER_SOUND ? 1 : kTracks); t++)
+				hats909(userIn.param + soundParam(t, 0), userIn.altMask[t], userIn.alt[t]);
+			userIn.hat909 = true;
+		}
+		if (userIn.what != USER_PATTERN && userIn.levels != opt(FO_LEVELS)) {  // (lot 25) saved the other side of FO_LEVELS
+			for (int t = 0; t < (userIn.what == USER_SOUND ? 1 : kTracks); t++)
+				relevel(userIn.param + soundParam(t, 0), userIn.altMask[t], userIn.alt[t], opt(FO_LEVELS));
+			userIn.levels = opt(FO_LEVELS);
+		}
 		if (userIn.what == USER_SOUND) {
 			soundIncoming(file);
 			unpinUserIn();
@@ -9162,6 +9557,10 @@ struct Surface {
 		// those not at their defaults (a kit with none writes what it wrote before).
 		writeTrackInserts(s, "I", -1, u.trackIns);
 		writeSamplePaths(s, u);
+		if (u.levels)  // (lot 25)
+			s += "LV 1\n";
+		if (u.hat909)
+			s += "H909 1\n";
 		if (u.autoFill > 0) {  // (lot2012 restes3) its AUTO FILL, only when on (a reader of before skips it)
 			std::snprintf(buf, sizeof(buf), "AFILL %d\n", u.autoFill);
 			s += buf;
@@ -9252,6 +9651,7 @@ struct Surface {
 		std::memset(u.alt, 0, sizeof(u.alt));
 		u.scaleMask = 0;
 		u.autoFill = 0;  // (lot2012 restes3) a kit of before: AUTO FILL OFF
+		u.levels = u.hat909 = false;
 		syncUnpack(u.sync, 0);
 		for (core::InsertState& i : u.trackIns)
 			i.clear();  // a kit of before: no track insert
@@ -9268,6 +9668,18 @@ struct Surface {
 			if (!std::strcmp(w, "AFILL")) {  // (lot2012 restes3) the kit's AUTO FILL (before the 'A' of the alternate sounds)
 				q = nextWord(q, w, sizeof(w));
 				u.autoFill = clampInt(static_cast<int>(std::strtol(w, nullptr, 10)), 0, kAutoFills - 1);
+				kind = 0;
+				w[0] = 0;
+			}
+			else if (!std::strcmp(w, "LV")) {  // (lot 25)
+				q = nextWord(q, w, sizeof(w));
+				u.levels = std::strtol(w, nullptr, 10) != 0;
+				kind = 0;
+				w[0] = 0;
+			}
+			else if (!std::strcmp(w, "H909")) {  // (28/12)
+				q = nextWord(q, w, sizeof(w));
+				u.hat909 = std::strtol(w, nullptr, 10) != 0;
 				kind = 0;
 				w[0] = 0;
 			}
@@ -9399,13 +9811,49 @@ struct Surface {
 		engine.sampleId[t] = snd.sampleId;
 		paramsChanged = true;
 	}
+	/// (lot 25) The LEVEL of a sound set with the voices as they were (`on`), for a FORET with
+	/// FO_LEVELS: it keeps the loudness it had (`s`: kSoundParams, its step-1 params first); its
+	/// alternate sound too. `on` false: back, for a patch of before.
+	static void relevel(float* s, uint64_t altMask, float* alt, bool on) {
+		static_assert(TP_VOICE < TP_COUNT && TP_LEVEL < TP_COUNT, "VOICE and LEVEL side by side in a track");
+		const int voice = static_cast<int>(std::lround(s[TP_VOICE]));
+		s[TP_LEVEL] = levelledFor(s[TP_LEVEL], voice, on);
+		if ((altMask >> TP_LEVEL) & 1ull)
+			alt[TP_LEVEL] = levelledFor(alt[TP_LEVEL], (altMask >> TP_VOICE) & 1ull ? static_cast<int>(std::lround(alt[TP_VOICE])) : voice, on);
+	}
+	/// (28/12, analog) A sound whose voice is the 909's open hat, ride or crash, saved when their
+	/// CTRL 1 was PEDAL / DAMP (a second DECAY) and their CTRL 2 BITS (nothing heard): the
+	/// length goes to DECAY, TONE and METAL stand in the middle. The 909's kick and snare:
+	/// their DECAY, now with the machine's length in its middle (decay909()). (The locks of steps stay.)
+	static void hats909(float* s, uint64_t altMask, float* alt) {
+		const int voice = static_cast<int>(std::lround(s[TP_VOICE]));
+		s[TP_DECAY] = decay909(voice, s[TP_DECAY]);
+		if ((altMask >> TP_DECAY) & 1ull)
+			alt[TP_DECAY] = decay909(voice, alt[TP_DECAY]);
+		const int k = voice - kPercFirst;
+		if (k < perc::H909_OH || k > perc::H909_CRASH)
+			return;
+		const float per = std::log(k == perc::H909_OH ? 0.12f : 0.04f) / std::log(2.5f / 0.35f);  // of DECAY, for the whole pedal
+		const bool altC1 = (altMask >> TP_C1) & 1ull, altDecay = (altMask >> TP_DECAY) & 1ull;
+		if (altDecay)
+			alt[TP_DECAY] = clampF(alt[TP_DECAY] + per * (altC1 ? alt[TP_C1] : s[TP_C1]), 0.f, 1.f);
+		s[TP_DECAY] = clampF(s[TP_DECAY] + per * s[TP_C1], 0.f, 1.f);
+		s[TP_C1] = s[TP_C2] = 0.5f;
+		if (altC1)
+			alt[TP_C1] = 0.5f;
+		if ((altMask >> TP_C2) & 1ull)
+			alt[TP_C2] = 0.5f;
+	}
+	bool old909 = false;  // the text just read is of before (no "hat909" in its FINAL line): the module turns its params too
 	/// A sound of the library as a track's: no insert, SCALE off (a factory kit's).
-	static void itemSound(const SoundItem& it, TrackSound& o) {
+	void itemSound(const SoundItem& it, TrackSound& o) const {
 		std::memcpy(o.s, it.s, sizeof(o.s));
 		std::snprintf(o.name, sizeof(o.name), "%s", it.name);
 		o.keepName = it.bare();
 		o.altMask = it.altMask;
 		std::memcpy(o.alt, it.alt, sizeof(o.alt));
+		if (opt(FO_LEVELS) && !it.bare())  // (lot 25) a kit's sound; a bare voice takes its level
+			relevel(o.s, o.altMask, o.alt, true);
 		o.ins.clear();
 		o.ins.drive = it.drive;  // (v2 styles rythme) the kit's TYPE of DRIVE comes with the sound
 		o.scale = false;
@@ -10022,6 +10470,7 @@ struct Surface {
 		else
 			takeTrackSound(t, soundScratch);
 		userSnap.what = USER_SOUND;
+		userSnap.levels = opt(FO_LEVELS);
 		for (int i = 0; i < kParams; i++)
 			userSnap.param[i] = paramDefault(i);
 		std::memset(userSnap.names, 0, sizeof(userSnap.names));
@@ -10305,6 +10754,8 @@ struct Surface {
 		                                                 PushColor::Cyan, PushColor::Turquoise, PushColor::Amber, PushColor::Yellow, PushColor::Red, PushColor::Sky, PushColor::Lime, PushColor::Orange,
 		                                                 // (lot 2612) Disco, Larsen, Prepared, Scrap, Gated, Swarm
 		                                                 PushColor::Yellow, PushColor::Red, PushColor::Turquoise, PushColor::Amber, PushColor::Sky, PushColor::Lime,
+		                                                 // (28/12) TR-707
+		                                                 PushColor::Orange,
 		                                                 PushColor::Orchid, PushColor::Pink};  // (lot2012 graine2) ATELIER pink
 		return hue[clampInt(m, 0, kSoundAtelier)];
 	}
@@ -11191,6 +11642,7 @@ struct Surface {
 				s += buf;
 			}
 			s += opt(FO_TAIL) ? " mtail 1" : " mtail 0";
+			s += " hat909 1";  // (28/12) the 909's open hat, ride and crash with TONE and METAL: hats909()
 			s += "\n";
 		}
 		{  // (corr2 rythme, R5) the kicks GEN put in Core's key; none: no line (as before)
@@ -11203,8 +11655,28 @@ struct Surface {
 			if (!kk.empty())
 				s += "KKEY" + kk + "\n";
 		}
+		{  // (lot 25) VEL>TONE where the hand set it; nowhere: no line
+			std::string vt;
+			for (int t = 0; t < kTracks; t++)
+				if (engine.velTone[t] >= 0.f) {
+					std::snprintf(buf, sizeof(buf), " %d %.4f", t, static_cast<double>(engine.velTone[t]));
+					vt += buf;
+				}
+			if (!vt.empty())
+				s += "VTONE" + vt + "\n";
+		}
 		if (kickBass)  // (lot1512 son, 4) only when on: a FORET of before writes as it did
 			s += "KBASS 1\n";
+		{  // (lot 25) the empty scenes whose length the hand chose; none: no line (as before)
+			uint32_t m = 0;
+			for (int p = 0; p < kPatterns; p++)
+				if (((lenHand >> p) & 1u) && engine.patterns[p].empty())
+					m |= 1u << p;
+			if (m) {
+				std::snprintf(buf, sizeof(buf), "LENHAND %u\n", static_cast<unsigned>(m));
+				s += buf;
+			}
+		}
 		if (autoFill) {  // (lot2012 foret2) only when on
 			std::snprintf(buf, sizeof(buf), "AFILL %d\n", autoFill);
 			s += buf;
@@ -11254,11 +11726,13 @@ struct Surface {
 		wakeTo = -1;
 		coreQueued = false;
 		int version = static_cast<int>(std::strtol(text + 6, nullptr, 10));
+		old909 = true;
 		gen = GenSettings();  // a text of before: the page GEN as new
 		genWaiting = false;
 		mutWaiting = false;  // (corr 2212) a MUTATE waiting too
 		// (an2212 robot) nor what listened to the pattern of before: its level went on to this one
 		genLevel.cancel();
+		lenHand = 0;  // (lot 25)
 		fillLatch = false;  // (relecture) FILL left on, and the grids of the GENs of the set before
 		for (int8_t& g : sceneGrid)
 			g = -1;
@@ -11303,6 +11777,8 @@ struct Surface {
 		for (float& k : kickKeyed)  // (corr2 rythme, R5) a text without KKEY: none
 			k = -1.f;
 		kickBass = engine.bassFollow = false;  // (lot1512 son, 4) a text without KBASS: off
+		for (float& v : engine.velTone)  // (lot 25) a text without VTONE: nobody set it
+			v = -1.f;
 		autoFill = 0;  // (lot2012 foret2) a text without AFILL: off
 		engine.fillPlan.bar = -1;
 		finalSet(FO_TAIL);  // (final) a text without FINAL: the sound and the gestures of before; (corr2 rythme, R2, U6) the mutes musical
@@ -11383,6 +11859,8 @@ struct Surface {
 							bits |= 1 << i;
 					if (!std::strcmp(w, "mtail"))
 						mtail = std::strtol(v, nullptr, 10) != 0 ? 1 : 0;
+					if (!std::strcmp(w, "hat909"))
+						old909 = false;
 				}
 				// (corr2 rythme, R2, U6) MUTE TAIL: as the player set it; a text of
 				// before (no "mtail"): on, its "tail 0" too (the musical mute everywhere).
@@ -11391,6 +11869,24 @@ struct Surface {
 				else
 					bits &= ~FO_TAIL;
 				finalSet(bits);
+			}
+			else if (!std::strcmp(w, "VTONE")) {  // (lot 25) " track dose" pairs
+				for (;;) {
+					q = nextWord(q, w, sizeof(w));
+					if (!w[0])
+						break;
+					const int t = static_cast<int>(std::strtol(w, nullptr, 10));
+					char v[24];
+					q = nextWord(q, v, sizeof(v));
+					const float x = std::strtof(v, nullptr);
+					if (t >= 0 && t < kTracks && std::isfinite(x))
+						engine.velTone[t] = clampF(x, 0.f, 1.f);
+				}
+			}
+			else if (!std::strcmp(w, "LENHAND")) {  // (lot 25)
+				char v[24];
+				q = nextWord(q, v, sizeof(v));
+				lenHand = static_cast<uint32_t>(std::strtoul(v, nullptr, 10));
 			}
 			else if (!std::strcmp(w, "AFILL")) {  // (lot2012 foret2)
 				char v[24];
@@ -11547,6 +12043,13 @@ struct Surface {
 		glideScene = -1;
 		for (core::Insert& ti : engine.trackIns)
 			ti.restart();  // the tracks' inserts sound at once, from their start
+		if (old909)
+			for (int p = 0; p < kPatterns; p++)
+				for (int t = 0; t < kTracks; t++) {
+					hats909(sceneSound[p].params + t * kSoundParams, sceneSound[p].altMask[t], sceneSound[p].alt[t]);
+					if (handLoad[p] == HL_OWN)
+						hats909(sceneHand[p].params + t * kSoundParams, sceneHand[p].altMask[t], sceneHand[p].alt[t]);
+				}
 		// (2026-11-05) The scenes as stored by hand: a text of before (or HSAME)
 		// = the scene as it was saved; HNONE = nothing stored by hand there.
 		for (int p = 0; p < kPatterns; p++) {
@@ -11610,6 +12113,8 @@ enum Selected {
 	X_KLEN, X_KCLICK,
 	// (lot1512 son, 4) encoder 8: K.BASS, the kick on the note of RACINE's line (off by default).
 	X_KBASS,
+	// (lot 25) MOD 2/4 encoder 3: VEL>TONE, the selected track's.
+	X_VTONE,
 	// (corrjeu) PAS 5/5: the second Euclid of the track.
 	X_E2PUL, X_E2ROT, X_E2MODE,
 	X_END
@@ -11684,7 +12189,7 @@ constexpr DevicePage kPages[] = {
 		{T(TF_LMODE), "Mode", DEV_SWITCH, kModeSteps}, {T(TF_LPHASE), "Phase", DEV_PERCENT, nullptr}}},
 	{"MOD", {
 		{T(TF_PDEST), core::words::kPressTo, DEV_SWITCH, kPressSteps}, {T(TF_PAMT), core::words::kPress, DEV_PERCENT, nullptr},
-		kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone}},
+		{X_VTONE, "Vel>Tone", DEV_PERCENT, nullptr}, kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone, kDeviceNone}},
 	{"SEQ", {
 		{X_LENGTH, "Length", DEV_NUMBER, nullptr}, {X_PULSES, "Euclid", DEV_NUMBER, nullptr},
 		{X_ROTATE, "Rotate", DEV_NUMBER, nullptr}, {X_EMODE, "E.Mode", DEV_SWITCH, kEnergyModeSteps},
@@ -11985,6 +12490,12 @@ inline bool extra(const Surface& s, int id, float& min, float& max, float& value
 		value = s.layerValue(s.track, id - X_LAY);
 		return true;
 	}
+	if (id == X_VTONE) {  // (lot 25)
+		min = 0.f;
+		max = 1.f;
+		value = s.velToneOf(s.track);
+		return true;
+	}
 	if (id == X_KBASS) {  // (lot1512 son, 4) K.BASS
 		min = 0.f;
 		max = 1.f;
@@ -12088,6 +12599,8 @@ inline void setExtra(Surface& s, int id, float value) {
 		s.setKickLen(s.track, value, G_PAGE + DP_LAYS * push::kEncoders + 5);
 	else if (id == X_KCLICK)
 		s.setKickClick(s.track, value, G_PAGE + DP_LAYS * push::kEncoders + 6);
+	else if (id == X_VTONE)  // (lot 25) a setting, no Undo (as K.BASS)
+		s.setVelTone(s.track, value);
 	else if (id == X_KBASS)  // (lot1512 son, 4) a setting, no Undo (as MUTE TAIL)
 		s.setKickBass(n != 0);
 	else if (id == X_LENGTH)
@@ -12863,6 +13376,12 @@ inline void editorBuild(core::EditorTable& t, const int* voices = nullptr, const
 				c.def = 0.f;
 				return true;
 			}
+			if (code == device::X_VTONE) {  // (lot 25)
+				std::snprintf(key, sizeof(key), "%s_vtone", pre);
+				c.t.set(key, pre, "Vel>Tone", kEditVTone + tr, 0.f, 1.f, false);
+				c.def = kVelToneNew;
+				return true;
+			}
 			if (code == device::X_MTAIL) {  // (corr2 rythme, R2) MUTE TAIL, the machine's
 				c.t.set("machine_mtail", "", "M.Tail", kEditMuteTail, 0.f, 1.f, true);
 				c.def = 1.f;
@@ -12949,6 +13468,26 @@ inline void editorBuild(core::EditorTable& t, const int* voices = nullptr, const
 		std::snprintf(n, sizeof(n), "%d", tr + 1);
 		t.setElement(tr, n);
 	}
+	// (29/12) The place of the drive and the fold of each track: no encoder is free for them on AMP,
+	// they are the panel's alone.
+	for (int tr = 0; tr < kTracks; tr++)
+		for (int k = 0; k < DI_COUNT && t.count < core::kEditCellsMax; k++) {
+			const core::shape::Def& d = dirtDef(k);
+			core::EditCell c;
+			char key[24], pre[4];
+			std::snprintf(pre, sizeof(pre), "%d", tr + 1);
+			std::snprintf(key, sizeof(key), "%s_%s", pre, kDirtKeys[k]);
+			c.t.set(key, pre, d.name, kEditDirt + tr * DI_COUNT + k, d.min, d.max, d.steps != nullptr);
+			c.t.page = c.page = static_cast<int16_t>(DP_AMPLI);
+			c.t.tab = core::TAB_AMPLI;
+			c.enc = static_cast<int8_t>(k);
+			c.element = static_cast<int8_t>(tr);
+			c.def = d.def;
+			c.help = d.hint;
+			if (d.steps)
+				c.kind = c.positions() <= 3 ? core::EK_SWITCH : core::EK_LIST;
+			t.c[t.count++] = c;
+		}
 	// (2026-11-04) The FX tab from the track to the master: its sends, its insert, the master's.
 	t.setPage(kTabs.page(core::TAB_FX, 0), core::EP_CELLS, "FX 1/7 TRACK");  // (fx2) FX has seven
 	// The track's insert (2026-11-02): the same pieces, on the insert of the track shown.
@@ -13005,6 +13544,10 @@ inline void editorValueText(const core::EditCell& c, float v, char* out, size_t 
 	}
 	if (ref >= kEditDType && ref < kEditDType + kTracks) {  // (2026-11-23, v1 drives) the drive TYPE
 		std::snprintf(out, size, "%s", core::drive::kTypeNames[core::drive::clampType(static_cast<int>(std::lround(v)))]);
+		return;
+	}
+	if (ref >= kEditDirt && ref < kEditDirt + kTracks * DI_COUNT) {  // (29/12) the drive's place, the fold
+		dirtText((ref - kEditDirt) % DI_COUNT, v, out, size);
 		return;
 	}
 	if (ref >= kEditLayer && ref < kEditLayer + kTracks * LY_COUNT) {  // (v3 couches) a layer

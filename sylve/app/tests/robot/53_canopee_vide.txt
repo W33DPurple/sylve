@@ -1,0 +1,16 @@
+# (28/12) A new CANOPEE stayed silent until COMBINE had been turned to ENSEMBLE and back to 1 SOUND. The first
+# note, from a key, a step or another machine, is played by SOUND 1 on the engine its panel shows.
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+haut Canopee
+Note
+attendre 300
+son before any note
++pad 5 3
+attendre 900
+son its first note
+-pad 5 3
+attendu son Canopee -45 0

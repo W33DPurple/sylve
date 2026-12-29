@@ -1,0 +1,50 @@
+# SEND of ATELIER to one place of one machine (1.7): two LISIERE, the second one's track 2 alone takes the sound; the
+# machine taken away, nothing goes anywhere; FORET takes a WAV on its track 5.
+neuve
+accueil 0
+bulle 0
+lecture 0
+ajouter Lisiere
+ajouter Lisiere
+ajouter Atelier
+choisir Atelier
+haut Atelier
+attendre 500
+
+dire LISIERE 2, TRACK 2: there, and only there
+onglet 8 1
+jusqua 5 LISI2 T2
+Note
+gen Atelier PSY 20
+reel 1200
+photo avant
+bas 6
+reel 900
+attendu ecran SENT > LISIERE 2, TRACK 2
+attendu autre Lisiere#2 avant
+attendu pareil Lisiere#1 avant
+
+dire LISIERE 2 taken away: said, and LISIERE 1 takes nothing
+enlever Lisiere#2
+attendre 500
+haut Atelier
+Note
+photo seule
+bas 6
+attendre 200
+attendu ecran IS GONE
+reel 900
+attendu pareil Lisiere seule
+
+dire FORET, TRACK 5: a WAV, written then loaded
+ajouter Foret
+attendre 500
+haut Atelier
+onglet 8 1
+jusqua 5 FORE2 T5
+Note
+photo bois
+bas 6
+reel 2500
+ecran apres le WAV
+attendu autre Foret bois

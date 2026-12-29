@@ -78,6 +78,7 @@
 #include "Arp.hpp"
 #include "Common.hpp"
 #include "Fx.hpp"
+#include "LayerShape.hpp"  // (29/12) the envelope of the layer's filter, its drive, its fold's place
 #include "../orage/Fx.hpp"  // (final) orage::Limiter, the guard of the output
 #include "../LevelMatch.hpp"  // (r2, son.md S1) the level of a sound DRAW drew, matched as it plays
 #include "Json.hpp"
@@ -178,6 +179,12 @@ struct LayerSettings {
 	// an octave), ENV (-1..1, the layer's level, FILTER+'s ENV). "lfModel", "lfCut",
 	// "lfReso", "lfKey", "lfEnv" in the sound, written only when set: absent = OFF.
 	float lfModel = 0.f, lfCut = 0.7f, lfReso = core::kOwnFilterReso, lfKey = 0.f, lfEnv = 0.f;
+	// (29/12) Whatever the engine (LayerShape.hpp, core/SoundShape.hpp): an ADSR on that filter and how far
+	// it moves the cutoff, a drive (its type, before or after the filter), what the velocity adds to the
+	// FOLD and its place. FOLD's type (core::drive::FoldType). By key in the sound ("SHFAMT"...), written
+	// only when set: absent = nothing added, the fold before the filter.
+	core::shape::Set shape = layerShape();
+	float foldType = 0.f;
 };
 
 /// (corr3) What Canopee::fxGet() / fxSet() reach of a LayerSettings, for the sample
@@ -190,7 +197,8 @@ struct FxPlay {
 	Dose ins;
 	float level = 1.f, pan = 0.f, fine = 0.f, fold = 0.f, foldSym = 0.f, foldEnv = 0.f;
 	float lfModel = 0.f, lfCut = 0.f, lfReso = 0.f, lfKey = 0.f, lfEnv = 0.f;
-	explicit FxPlay(const LayerSettings& s) {
+	core::shape::Set shape;
+	explicit FxPlay(const LayerSettings& s) : shape(s.shape) {
 		fx = s.fx;
 		ins.mix = s.ins.mix;
 		level = s.level, pan = s.pan, fine = s.fine;
@@ -256,6 +264,7 @@ struct Layer {
 	core::drive::MeloFold mfold;      // (lot1512 son, 1) the sound's FOLD
 	core::OwnFilter lfilt;            // (lot2012 filtres2) the layer's own filter (LayerSettings::lfModel)
 	int keyNote = 60;                 // (lot2012 filtres2) its last note (KEYTRK)
+	LayerShape shape;                 // (29/12) that filter's envelope, the drive, the fold after the filter
 	float fade = 1.f;                 // on / off without a click
 	float structGain = 1.f;           // (crash test) the chord and the resonance (Canopee::structStep)
 	float resoGain = 1.f;             // (v10, pass 2) its resonance part alone: what the match hears
@@ -354,6 +363,7 @@ struct Layer {
 };
 
 struct Canopee : NoteSink {
+	voix::Mine mine;  // (lot 21) MY 1 .. MY 8: the phrases written by hand, for SPEAK, VOCODER and HARMO (Lyrics.hpp)
 	Sound sound;
 	Layer layer[kLayers];
 	Library library;
@@ -564,6 +574,7 @@ struct Canopee : NoteSink {
 	uint8_t czOpening[32][128] = {};
 
 	Canopee() {
+		core::drive::compTable();  // (29/12) made here, not at the first DRIVE on the audio thread
 		for (int e = 0; e < E_COUNT; e++)
 			hostOf(kUpper, e).copyTo(opening[e]);
 		{
@@ -574,6 +585,9 @@ struct Canopee : NoteSink {
 
 		for (int l = 0; l < kLayers; l++)  // (lot 1412, analyse liens) ONDE reads the machine's common sources
 			static_cast<OndeHost&>(hostOf(l, E_ONDE)).mod = &mod;
+		for (int l = 0; l < kLayers; l++)  // (lot 21)
+			for (int e = 0; e < E_COUNT; e++)
+				hostOf(l, e).lyrics(&mine);
 		sound = initSound();
 		upSink.c = loSink.c = melSink.c = this;
 		upSink.mask = 1;
@@ -606,6 +620,20 @@ struct Canopee : NoteSink {
 	}
 	/// No sound plays (a new CANOPEE, both sounds off).
 	bool empty() const { return !sound.layer[kUpper].on && !sound.layer[kLower].on; }
+	/// A note comes to an empty CANOPEE (a key, a step, another machine): SOUND 1 plays it, on the engine the
+	/// panel shows. It stayed silent until COMBINE had been turned away and back.
+	void firstNote() {
+		if (!empty())
+			return;
+		stopGlides();
+		sound.layer[kUpper].on = true;
+		named();
+	}
+	/// No longer EMPTY: the name of the engine that plays.
+	void named() {
+		if (std::strcmp(sound.name, "EMPTY") == 0)
+			std::snprintf(sound.name, sizeof(sound.name), "%s", sonInfo(0).tag);
+	}
 
 	// --- hosts -----------------------------------------------------------------------
 	Host& hostOf(int l, int e) { return *layer[l].host[e]; }
@@ -768,6 +796,49 @@ struct Canopee : NoteSink {
 		const float v = fxGet(sound.layer[l], k);
 		fxSet(g.fromS, k, v);
 		fxSet(g.toS, k, v);
+	}
+	/// (29/12) And setting `i` of core/SoundShape.hpp (-1: the type of FOLD).
+	void glideHandShape(int l, int i) {
+		Glide& g = glide[l];
+		if (!g.on || !g.params)
+			return;
+		if (i < 0)
+			g.fromS.foldType = g.toS.foldType = sound.layer[l].foldType;
+		else
+			g.fromS.shape.v[i] = g.toS.shape.v[i] = sound.layer[l].shape.v[i];
+	}
+	/// (29/12) A hand on a setting of the layer's filter while its MODEL is OFF: the plain low-pass takes it,
+	/// so that the setting is heard. True: it did (the same entry of Undo).
+	bool filterWake(int l) {
+		LayerSettings& s = sound.layer[l];
+		if (core::ownFilterModel(s.lfModel) != 0)
+			return false;
+		s.lfModel = static_cast<float>(core::OF_CLEAN24);
+		glideHandFx(l, kFxLfModel);
+		return true;
+	}
+	/// (29/12) A hand on setting `i` of core/SoundShape.hpp (-1: the type of FOLD), away from its rest: what it
+	/// needs to be heard comes with it. A stage of the filter's envelope gives it a reach and a filter, a
+	/// type chosen with DRIVE or FOLD at 0 turns that one up.
+	void shapeWake(int l, int i) {
+		LayerSettings& s = sound.layer[l];
+		auto dose = [&](int at, float v) {
+			if (s.shape.v[at] != 0.f)
+				return;
+			s.shape.v[at] = v;
+			glideHandShape(l, at);
+		};
+		if (i >= core::shape::SH_FAMT && i <= core::shape::SH_FREL) {
+			if (i != core::shape::SH_FAMT)
+				dose(core::shape::SH_FAMT, 0.4f);
+			filterWake(l);
+		}
+		else if (i == core::shape::SH_DTYPE)
+			dose(core::shape::SH_DRIVE, 0.35f);
+		else if (i < 0 && s.fold <= 0.f && s.foldEnv == 0.f && s.shape.v[core::shape::SH_FVEL] <= 0.f) {
+			s.fold = 0.35f;
+			glideHandFx(l, kFxFold);
+		}
 	}
 	/// And setting `k` of the sends and Duck (sdGet).
 	void glideHandSd(int l, int k) {
@@ -937,6 +1008,21 @@ struct Canopee : NoteSink {
 		if (std::fabs(nrgGain - 1.f) < 1e-5f && want == 1.f)
 			nrgGain = 1.f;
 	}
+	/// (29/12) The envelope of the layer's filter, its drive and the place of its fold (LayerShape.hpp), every
+	/// `n` samples: the settings as they play (the locks of the step, the jacks), the keys held.
+	void shapeStep(int l, int n) {
+		Layer& L = layer[l];
+		L.shape.play = sound.layer[l].shape;
+		constexpr uint32_t kBits = (1u << kFxShAmt) | (1u << kFxShDec) | (1u << kFxDrive);
+		if ((fxLockMask[l] | modFxMask[l]) & kBits)
+			for (int k = kFxShAmt; k <= kFxDrive; k++)
+				L.shape.play.v[shapeOfFx(k)] = fxPlayed(l, k);
+		bool held = false;
+		if (L.shape.play.filterMoves())
+			for (int i = 0; i < 128 && !held; i++)
+				held = L.sent[i] >= 0;
+		L.shape.step(held, sampleRate, n);
+	}
 	/// The structure's gain of each layer, every `n` samples: the notes it holds, its resonance.
 	static constexpr float kResoCutDb = 14.f;  // at the top of the common Reso (from half way, squared)
 	void structStep(int n) {
@@ -1076,13 +1162,14 @@ struct Canopee : NoteSink {
 	float hushGain = 1.f;
 	int hushQuiet = 0;
 	bool hushCleared = false;
-	void hush() {
+	void hush(bool playsOn = false) {  // (lot36) playsOn: the sequence goes on
 		allNotesOff();
 		for (int l = 0; l < kLayers; l++) {
 			silenceLayer(l);  // what an engine holds that no key counts any more
 			dropHeld(l);
 		}
-		seq.playing = false;  // the sequence stops too (Play / SEQ start it again)
+		if (!playsOn)
+			seq.playing = false;  // the sequence stops too (Play / SEQ start it again)
 		hushing = true;
 		hushQuiet = 0;
 		hushCleared = false;
@@ -1533,6 +1620,7 @@ struct Canopee : NoteSink {
 			sound.layer[kLower].on = cb != CB_ONE;
 		}
 		sound.layer[kUpper].on = true;  // (2026-11-05) SON 1 always plays (an empty CANOPEE gets its sound)
+		named();
 		for (int l = 0; l < kLayers; l++)
 			applyLayer(l);
 		for (int n = 0; n < 128; n++)
@@ -1573,6 +1661,50 @@ struct Canopee : NoteSink {
 		std::memcpy(sound.part[to], sound.part[from], sizeof(sound.part[to]));
 		nameParts();
 	}
+#ifdef PUSHRACK_APP
+	/// (app) SON 1 and SON 2 change places, every setting with them (one entry of Undo). As copySon: the notes held
+	/// go on in the sound that comes. Which of the two layers is on stays (1 SON: the one that rested is heard).
+	void swapSons() {
+		syncAll();
+		keep("SOUND 1 and SOUND 2 exchanged");
+		stopGlides();
+		const bool morphed = combine() == CB_MORPH;
+		int8_t sentWas[kLayers][128];
+		for (int l = 0; l < kLayers; l++) {
+			std::memcpy(sentWas[l], layer[l].sent, sizeof(sentWas[l]));
+			silenceLayer(l);
+		}
+		if (morphed)
+			std::swap(sound.a[kUpper], sound.b[kUpper]);
+		else {
+			const int up = sound.a[kUpper].engine, lo = sound.a[kLower].engine;
+			if (up == lo) {
+				hostOf(kUpper, up).extrasTo(*extrasMove);
+				hostOf(kLower, up).extrasTo(*extrasBack);
+				hostOf(kLower, up).extrasFrom(*extrasMove);
+				hostOf(kUpper, up).extrasFrom(*extrasBack);
+			}
+			else {
+				moveExtras(kUpper, kLower, up);
+				moveExtras(kLower, kUpper, lo);
+			}
+			std::swap(sound.layer[kUpper], sound.layer[kLower]);
+			std::swap(sound.layer[kUpper].on, sound.layer[kLower].on);
+			std::swap(sound.a[kUpper], sound.a[kLower]);
+			std::swap(oldCommon[kUpper], oldCommon[kLower]);
+		}
+		for (int l = 0; l < kLayers; l++) {
+			applyLayer(l);
+			std::memcpy(layer[l].sent, sentWas[l], sizeof(sentWas[l]));
+			resend(l, hostA(l));
+			if (Host* b = hostB(l))
+				resend(l, *b);
+		}
+		std::swap(sound.part[0], sound.part[1]);
+		nameParts();
+	}
+	std::unique_ptr<HostExtras> extrasBack = std::make_unique<HostExtras>();
+#endif
 	/// (2026-11-05) The name of the sound from its two parts: "Brass + Pad"
 	/// with two sounds, "Brass" with one; nothing named = the name stays.
 	void nameParts() {
@@ -1920,7 +2052,7 @@ struct Canopee : NoteSink {
 	/// brings it in).
 	void wakeLayer(int l) {
 		if (!sound.layer[l].on && !(l == kLower && combine() == CB_ONE))
-			setLayerOn(l, true);
+			setLayerOn(l, true), named();
 	}
 	static int categoryOf(int engine, int index) {
 		const FactoryTags& t = kFactoryTags[engine];
@@ -2157,6 +2289,7 @@ struct Canopee : NoteSink {
 			L.glideNow = slide ? pitchNow - static_cast<float>(t) : 0.f;
 			L.glideTo = 0.f;
 			L.monoT = t;
+			L.shape.strike(velocity);  // (29/12)
 		}
 		L.monoSrc = src;
 		L.keyNote = L.monoT;  // (lot2012 filtres2) KEYTRK
@@ -2244,6 +2377,7 @@ struct Canopee : NoteSink {
 		L.sent[note] = static_cast<int8_t>(t);
 		L.sentVel[note] = static_cast<uint8_t>(velocity);
 		L.keyNote = t;  // (lot2012 filtres2) KEYTRK
+		L.shape.strike(velocity);  // (29/12)
 		hostA(l).noteOn(t, velocity);
 		if (Host* b = hostB(l))
 			b->noteOn(t, velocity);
@@ -2288,6 +2422,7 @@ struct Canopee : NoteSink {
 		if (strumQ.take(sound.strum, note, velocity, 0))  // (SONS4) STRUM
 			return;
 		hushing = false;  // (final) after ALL OFF, the next note brings the output back
+		firstNote();
 		uint8_t m = routeOf(note, velocity);
 		if (refs[note]++ > 0) {  // (corr3) a line holds it on the other sound: the ones that lack it, as sinkOnMask
 			aims[note] = static_cast<uint8_t>(aims[note] | kAimHand);
@@ -2322,6 +2457,8 @@ struct Canopee : NoteSink {
 		if (mask != 0 && strumQ.take(sound.strum, note, velocity, mask, mel))  // (SONS4) STRUM
 			return;
 		hushing = false;  // (final) ALL OFF ends with a note
+		if (mask != 0)
+			firstNote();
 		uint8_t m = 0;
 		for (int l = 0; l < kLayers; l++)
 			if ((mask & (1u << l)) && heard(l))
@@ -2978,6 +3115,8 @@ struct Canopee : NoteSink {
 				lockGlideApply();  // (lot 0812F, glisse) the locks as they slide
 			// The MOD jacks over what plays (the locks too).
 			modPass();
+			for (int l = 0; l < kLayers; l++)
+				shapeStep(l, 16);  // (29/12)
 			// (2026-11-05) Fine: the bend of each layer's engines.
 			for (int l = 0; l < kLayers; l++)
 				applyBend(l, false);
@@ -3197,6 +3336,8 @@ struct Canopee : NoteSink {
 				L.heardSum += 0.5 * (static_cast<double>(al) * al + static_cast<double>(ar) * ar);
 				L.heardN++;
 			}
+			L.shape.driven(0, al, ar, sampleRate);  // (29/12) DRIVE before the filter (none: not run)
+			float foldA = 0.f, foldS = 0.f, foldE = 0.f;  // (29/12) the FOLD that plays after the filter
 			{  // (lot1512 son, 1) FOLD, on the engine's sound (nothing set: not run, the sound of before)
 				float fa = s.fold, fs = s.foldSym, fe = s.foldEnv;
 				if (fxLockMask[l] || modFxMask[l]) {
@@ -3211,8 +3352,18 @@ struct Canopee : NoteSink {
 					fs = t.foldSym;
 					fe = t.foldEnv;
 				}
-				if (L.mfold.active(fa, fe))
+				if (s.shape.v[core::shape::SH_FVEL] > 0.f)  // (29/12) a harder hit folds more
+					fa = core::drive::clamp01(fa + s.shape.v[core::shape::SH_FVEL] * L.shape.vel);
+				if (s.shape.v[core::shape::SH_FPLACE] >= 0.5f) {
+					foldA = fa;
+					foldS = fs;
+					foldE = fe;
+					fa = fe = 0.f;  // this one fades out, the other fades in
+				}
+				if (L.mfold.active(fa, fe)) {
+					L.mfold.setType(core::drive::foldTypeOf(s.foldType));
 					L.mfold.process(al, ar, fa, fs, fe, sampleRate);
+				}
 			}
 			{  // (lot2012 filtres2) The layer's own filter: OFF (every sound of before) = not run.
 				float fv[kFxLfEnv - kFxLfModel + 1] = {s.lfModel, s.lfCut, s.lfReso, s.lfKey, s.lfEnv};
@@ -3229,16 +3380,22 @@ struct Canopee : NoteSink {
 					}
 				}
 				core::OwnFilter& lf = L.lfilt;
+				const float swing = L.shape.octaves(sampleRate);  // (29/12) its envelope
 				lf.step(core::ownFilterModel(fv[0]));
 				if (lf.needPlus()) {
 					float pl = al, pr = ar;
 					if (L.match.active || L.look.active)  // (corrfiltres, M1)
 						L.filtEin = L.filtEin * L.clipFade + clipKE(L.filtK[0].process(0.1f * al), L.filtK[1].process(0.1f * ar));
-					lf.plus(pl, pr, 10.f * fv[1] + fv[3] * static_cast<float>(L.keyNote - 60) * (1.f / 12.f), fv[2], false, fv[4]);
+					lf.plus(pl, pr, 10.f * fv[1] + fv[3] * static_cast<float>(L.keyNote - 60) * (1.f / 12.f) + swing, fv[2], false, fv[4]);
 					lf.blend(al, ar, pl, pr);  // fading to / from OFF: the dry sound
 					if (L.match.active || L.look.active)
 						L.filtEout = L.filtEout * L.clipFade + clipKE(L.filtK[2].process(0.1f * al), L.filtK[3].process(0.1f * ar));
 				}
+			}
+			L.shape.driven(1, al, ar, sampleRate);  // (29/12) DRIVE, then FOLD, after the filter
+			if (L.shape.foldAfter.active(foldA, foldE)) {
+				L.shape.foldAfter.setType(core::drive::foldTypeOf(s.foldType));
+				L.shape.foldAfter.process(al, ar, foldA, foldS, foldE, sampleRate);
 			}
 			// The insert, PRE: on the engine's sound (none: untouched).
 			insPlay(l);  // (ultime v2_b) its main settings as the locks and jacks play them
@@ -3662,6 +3819,9 @@ struct Canopee : NoteSink {
 			ALL_SET(lfReso, 0.f, 1.f);
 			ALL_SET(lfKey, 0.f, 1.f);
 			ALL_SET(lfEnv, -1.f, 1.f);
+			for (int i : kLayerShape)  // (29/12)
+				m.set([l, i](auto& s) -> auto& { return s.layer[l].shape.v[i]; }, core::shape::kDefs[i].min, core::shape::kDefs[i].max, core::shape::isSwitch(i));
+			ALL_SET(foldType, 0.f, 0.f, true);
 			ALL_SET(fx.chorus, 0.f, 1.f);
 			ALL_SET(fx.chorusMode, 0.f, 0.f, true);
 			ALL_SET(fx.echo, 0.f, 1.f);
@@ -3779,6 +3939,25 @@ struct Canopee : NoteSink {
 		if (sceneQueued == i)
 			sceneQueued = -1;
 	}
+	/// (lot36) Scene `i` = the sound that plays, its sequence on and without a note.
+	void blankScene(int i) {
+		if (i < 0 || i >= kScenes)
+			return;
+		char what[32];
+		std::snprintf(what, sizeof(what), "scene %s: new", session::sceneTag(i));
+		keep(what);
+		Scene& s = scenes[i];
+		fillScene(s);
+		for (int k = 0; k < Seq::kSteps; k++)
+			s.steps[k] = s.loSteps[k] = s.melSteps[k] = Seq::Step();
+		s.melAnchor.set = false;
+		for (LineAnchor& a : s.anchor)
+			a.set = false;
+		s.arpLatch = false;
+		s.seqPlaying = true;
+		hand[i] = s;
+		chain.unlink(i);
+	}
 	void copyScene(int from, int to) {
 		if (!sceneUsed(from) || to < 0 || to >= kScenes || from == to)
 			return;
@@ -3789,6 +3968,29 @@ struct Canopee : NoteSink {
 		hand[to] = scenes[from];  // (2026-11-05) a copy is a gesture of the hand
 		chain.link[to] = chain.link[from];  // the copy goes where the scene went (as RACINE's patterns)
 	}
+#ifdef PUSHRACK_APP
+	/// (29/12) What is written or generated on a new machine is its scene A1, as on the others: the song has a block to put,
+	/// the scenes a place to come back to.
+	void firstScene() {
+		if (scene >= 0 || resting || scenesUsed())
+			return;
+		fillScene(scenes[0]);
+		hand[0] = scenes[0];
+		chainStart(0);
+		scene = 0;
+	}
+	/// (29/12) The scene that plays copied as it is heard, the notes just written too: copyScene() takes it as it was stored.
+	void copyPlaying(int to) {
+		if (scene < 0 || to < 0 || to >= kScenes || scene == to)
+			return;
+		char what[32];
+		std::snprintf(what, sizeof(what), "scene %s copied", session::sceneTag(to));
+		keep(what);
+		fillScene(scenes[to]);
+		hand[to] = scenes[to];
+		chain.link[to] = chain.link[scene];
+	}
+#endif
 	/// The chain (2026-11-04): scene `from` held + scene `to` = `from` goes to
 	/// `to` after its passes; the same pair again = off. One entry of Undo.
 	bool chainScenes(int from, int to) {
@@ -4120,7 +4322,14 @@ struct Canopee : NoteSink {
 				s.lfReso = lerp(g.fromS.lfReso, g.toS.lfReso);
 				s.lfKey = lerp(g.fromS.lfKey, g.toS.lfKey);
 				s.lfEnv = lerp(g.fromS.lfEnv, g.toS.lfEnv);
+				for (int i : kLayerShape)  // (29/12)
+					if (!core::shape::isSwitch(i))
+						s.shape.v[i] = lerp(g.fromS.shape.v[i], g.toS.shape.v[i]);
 				if (t >= 0.5f) {
+					for (int i : kLayerShape)
+						if (core::shape::isSwitch(i))
+							s.shape.v[i] = g.toS.shape.v[i];
+					s.foldType = g.toS.foldType;
 					s.lfModel = g.toS.lfModel;  // (lot2012 filtres2) its MODEL half way (15 ms between them)
 					s.fx.chorusMode = g.toS.fx.chorusMode;
 					s.fx.echoTime = g.toS.fx.echoTime;
@@ -4312,6 +4521,9 @@ struct Canopee : NoteSink {
 			s.lfReso = xfMix(fa.lfReso, fb.lfReso, x);
 			s.lfKey = xfMix(fa.lfKey, fb.lfKey, x);
 			s.lfEnv = xfMix(fa.lfEnv, fb.lfEnv, x);
+			for (int i : kLayerShape)  // (29/12)
+				if (!core::shape::isSwitch(i))
+					s.shape.v[i] = xfMix(fa.shape.v[i], fb.shape.v[i], x);
 			sound.layer[l] = s;
 		}
 		lockDirty = true;
@@ -4613,7 +4825,10 @@ struct Canopee : NoteSink {
 	static constexpr int kFxFold = 21, kFxFoldSym = 22, kFxFoldEnv = 23;
 	/// (lot2012 filtres2) The layer's own filter (FILTRE's last page): MODEL, CUTOFF, RESO, KEYTRK, ENV, after them.
 	static constexpr int kFxLfModel = 24, kFxLfCut = 25, kFxLfReso = 26, kFxLfKey = 27, kFxLfEnv = 28;
-	static constexpr int kFxLockAll = 29;
+	/// (29/12) What core/SoundShape.hpp gives the layer: F.AMT and F.DEC of its filter's envelope, DRIVE, after them. The last bits.
+	static constexpr int kFxShAmt = 29, kFxShDec = 30, kFxDrive = 31;
+	static constexpr int kFxLockAll = 32;
+	static constexpr int shapeOfFx(int k) { return k == kFxShAmt ? core::shape::SH_FAMT : k == kFxShDec ? core::shape::SH_FDEC : core::shape::SH_DRIVE; }
 	static_assert(kFxLockAll <= 32, "the FX locks and MOD offsets are bits of a uint32_t");
 	/// The setting encoder `enc` of ECHO+RVB turns, -1 = none (1-4 the echo, 5-8 the reverb).
 	static int fxDetailOf(int enc) {
@@ -4841,13 +5056,13 @@ struct Canopee : NoteSink {
 	// (dekel vue) The sound's own echo and reverb (Fx.hpp) are "Own"; Core's are REVERB / ECHO (once Send A / B).
 	static constexpr const char* kFxNames[kFxLockAll] = {"Chorus", "ChoMode", core::words::kOwnEcho, core::words::kEchoTim, core::words::kEchoFbk, "Own Rvb", "Decay", "Duck", "Level", "InsDose", "Pan", "Fine",
 	                                                       "Ec HiCut", "EcLoCut", "Ec Ping", "Rv Pre", "Rv Damp", "REVERB", "ECHO", "GRAINS", "SHIMMER", "FOLD", "SYMM", "F.ENV",
-	                                                       "Model", "Cutoff", "Reso", "KeyTrk", "Env"};
+	                                                       "Model", "Cutoff", "Reso", "KeyTrk", "Env", "F.Amt", "F.Dec", "Drive"};
 	static void fxRange(int k, float& lo, float& hi, bool& stepped) {
 		static const float kLo[kFxLockAll] = {0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, -1.f, -50.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, -1.f, -1.f,
-		                                        0.f, 0.f, 0.f, 0.f, -1.f};
+		                                        0.f, 0.f, 0.f, 0.f, -1.f, -1.f, 0.f, 0.f};
 		static const float kHi[kFxLockAll] = {1.f, 3.f, 1.f, static_cast<float>(kEchoTimes - 1), 0.9f, 1.f, 20.f, 1.f, 1.5f, 1.f, 1.f, 50.f,
 		                                        1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f,
-		                                        static_cast<float>(core::kOwnFilters - 1), 1.f, 1.f, 1.f, 1.f};
+		                                        static_cast<float>(core::kOwnFilters - 1), 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f};
 		int i = k < 0 ? 0 : (k >= kFxLockAll ? kFxLockAll - 1 : k);
 		lo = kLo[i];
 		hi = kHi[i];
@@ -4884,6 +5099,9 @@ struct Canopee : NoteSink {
 			case kFxLfReso: return s.lfReso;
 			case kFxLfKey: return s.lfKey;
 			case kFxLfEnv: return s.lfEnv;
+			case kFxShAmt:  // (29/12)
+			case kFxShDec:
+			case kFxDrive: return s.shape.v[shapeOfFx(k)];
 			default: return s.level;
 		}
 	}
@@ -4924,6 +5142,9 @@ struct Canopee : NoteSink {
 			case kFxLfReso: s.lfReso = v; break;
 			case kFxLfKey: s.lfKey = v; break;
 			case kFxLfEnv: s.lfEnv = v; break;
+			case kFxShAmt:  // (29/12)
+			case kFxShDec:
+			case kFxDrive: s.shape.v[shapeOfFx(k)] = v; break;
 			default: s.level = v; break;
 		}
 	}
@@ -4958,7 +5179,12 @@ struct Canopee : NoteSink {
 		const char lay = t.layer == kUpper ? 'U' : 'L';
 		switch (t.kind) {
 			case LK_NATIVE: std::snprintf(buf, size, "%c_%s_%d", lay, kEngines[t.engine].slug, t.index); break;
-			case LK_COMMON: std::snprintf(buf, size, "%c_%s_C%d", lay, kEngines[t.engine].slug, t.index); break;
+			case LK_COMMON:
+				if (t.index == C_SUSTAIN && sustainMoved(t.engine))  // (29/12) "C5" was another setting there
+					std::snprintf(buf, size, "%c_%s_S", lay, kEngines[t.engine].slug);
+				else
+					std::snprintf(buf, size, "%c_%s_C%d", lay, kEngines[t.engine].slug, t.index);
+				break;
 			case LK_FX: std::snprintf(buf, size, "%c_FX%d", lay, t.index); break;
 			case LK_INS: {  // (ultime v2_b) "U_INS_FILTER_1": the common table's key
 				int fx, k;
@@ -5006,8 +5232,12 @@ struct Canopee : NoteSink {
 		const char* n = us + 1;
 		if (n[0] == 'C') {
 			int slot = std::atoi(n + 1);
+			if (slot == C_SUSTAIN && sustainMoved(e))  // (29/12) a lock of before: what it turned then
+				return nativeLock(l, e, sustainBefore(e));
 			return slot >= 0 && slot < C_COUNT ? commonLock(l, e, slot) : -1;
 		}
+		if (n[0] == 'S')  // (29/12)
+			return sustainMoved(e) ? commonLock(l, e, C_SUSTAIN) : -1;
 		int p = std::atoi(n);
 		return p >= 0 && p < kMaxParams ? nativeLock(l, e, p) : -1;
 	}
@@ -5485,11 +5715,20 @@ struct Canopee : NoteSink {
 	// came back only with the next one).
 	uint8_t behindVel[128] = {};
 	bool behindAny = false;
+	/// Only a note not counted yet: one that sounded since before the mute, struck by another
+	/// line or the hand meanwhile, was counted twice, let go once, and never ended.
 	void behindIn(int64_t tick) {
+		int due[128] = {};  // who holds each note now
+		for (const Seq* q : {&seq, &seqLo, &seqMel})
+			for (int i = 0; i < q->soundingCount; i++)
+				if (q->sounding[i] >= 0 && q->sounding[i] < 128)
+					due[q->sounding[i]]++;
+		for (int n = 0; n < 128; n++)
+			due[n] += linkDirectHeld[n] + (arp.on ? 0 : held[n]);
 		auto line = [&](Seq& q, NoteSink& sink) {
 			for (int i = 0; i < q.soundingCount; i++) {
 				const int n = q.sounding[i];
-				if (n >= 0 && n < 128 && behindVel[n] && q.soundOff[i] - tick >= machine::kTicksPerStep)
+				if (n >= 0 && n < 128 && behindVel[n] && refs[n] < due[n] && q.soundOff[i] - tick >= machine::kTicksPerStep)
 					sink.sinkOn(n, behindVel[n]);
 			}
 		};
@@ -5612,7 +5851,7 @@ struct Canopee : NoteSink {
 		// (core/ModSpan.hpp), unless the sound itself stands on one added since.
 		float span = h.hi[p] - h.lo[p], top = h.hi[p];
 		if (h.grown(p)) {
-			span = static_cast<float>(h.modelsBefore() - 1);
+			span = static_cast<float>(h.stepsBefore(p) - 1);
 			top = baseOf(l, e, p) <= h.lo[p] + span + 1e-3f ? h.lo[p] + span : h.hi[p];
 		}
 		for (int i = 0; i < modWriteCount; i++) {
@@ -6389,6 +6628,20 @@ struct Canopee : NoteSink {
 					w.raw(",");
 				}
 			}
+			for (int i : kLayerShape)  // (29/12) only what is set, by key; the type of the drive by its name
+				if (layerShapeSet(L.shape, i)) {
+					w.key(core::shape::kDefs[i].key);
+					if (i == core::shape::SH_DTYPE)
+						w.str(core::drive::kTypeKeys[core::drive::clampType(static_cast<int>(L.shape.v[i]))]);
+					else
+						w.num(L.shape.v[i]);
+					w.raw(",");
+				}
+			if (core::drive::foldTypeOf(L.foldType) != core::drive::FO_TRIANGLE) {
+				w.key("foldType");
+				w.str(core::drive::kFoldTypeNames[core::drive::foldTypeOf(L.foldType)]);
+				w.raw(",");
+			}
 			if (L.voice != 0 || L.prio != 0 || L.glide != 0.f || L.glideLegato) {  // (lot1512 ondebasse) only when set
 				w.key("voice");
 				w.integer(L.voice);
@@ -6562,6 +6815,18 @@ struct Canopee : NoteSink {
 					const float v = static_cast<float>(L.num(kK[k], kD[k]));
 					fxSet(o, kFxLfModel + k, std::isfinite(v) ? v : static_cast<float>(kD[k]));
 				}
+			}
+			for (int i : kLayerShape) {  // (29/12) absent: nothing added (s is a Sound just made)
+				if (i == core::shape::SH_DTYPE)
+					o.shape.v[i] = static_cast<float>(core::drive::typeByKey(L.str(core::shape::kDefs[i].key, core::drive::kTypeKeys[0]).c_str()));
+				else
+					o.shape.v[i] = core::shape::clampCtl(i, static_cast<float>(L.num(core::shape::kDefs[i].key, o.shape.v[i])));
+			}
+			{
+				const std::string type = L.str("foldType", core::drive::kFoldTypeNames[0]);
+				for (int i = 0; i < core::drive::FO_COUNT; i++)
+					if (type == core::drive::kFoldTypeNames[i])
+						o.foldType = static_cast<float>(i);
 			}
 			o.voice = static_cast<int>(L.num("voice", 0));  // (lot1512 ondebasse) absent: POLY
 			o.voice = o.voice < 0 || o.voice > 2 ? 0 : o.voice;

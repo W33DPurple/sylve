@@ -22,7 +22,8 @@ constexpr float kRow1Y = kTop, kRow1H = 146.f;
 // The lanes.
 constexpr float kLanesX = kMargin, kLanesW = 372.f;
 constexpr float kLaneX0 = 14.f, kLaneW = 43.f;                  // local
-constexpr float kLaneNameY = 36.f, kLaneTop = 46.f, kLaneBottom = 118.f;
+constexpr float kLaneNameY = 36.f, kLaneTop = 46.f, kLaneBottom = 104.f;
+constexpr float kMsY = 107.f, kMsH = 13.f;  // (souris) M and S of each voice
 constexpr float kScopeTop = 122.f, kScopeBottom = 138.f;
 // The stages.
 constexpr float kStepX = kLanesX + kLanesW + kGutter, kStepW = 618.f;  // 402

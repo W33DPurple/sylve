@@ -1,0 +1,49 @@
+# Changing scene with the mouse on the page of FORÊT: a click waits for the bar; an empty scene plays nothing, nothing is copied
+# there; the menu of a scene (right click) goes there now, keeps in it the pattern that plays, and it is said.
+neuve
+accueil 0
+bulle 0
+attendre 400
+choisir Foret
+attendre 400
+gen Foret 0 7
+lecture 1
+mesures 2
+capture ../robot/scenes_1.png
+dire a click on an empty scene: it waits for the bar, then nothing is played, nothing was copied there
+photo joue
+clic "Scene A5. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+attendre 60
+capture ../robot/scenes_2.png
+mesures 2
+son
+mesures 2
+son
+attendu son Foret -200 -40
+dire its menu, Go to A1 now: at once, not on the bar
+barre 1
+mesures 0.3
+clic "Scene A1. Right click, or SCENE on the left: keep it, copy it, empty it, chain it" d
+attendre 100
+clic "Go to A1 now"
+attendre 200
+son
+mesures 0.4
+son
+attendu son Foret -50 0
+dire its menu, Store what plays in A6: a copy
+photo vide6
+clic "Scene A6. Right click, or SCENE on the left: keep it, copy it, empty it, chain it" d
+attendre 100
+clic "Store what plays in A6"
+attendre 300
+attendu autre Foret vide6
+ecran
+capture ../robot/scenes_3.png
+clic "Scene A6. Right click, or SCENE on the left: keep it, copy it, empty it, chain it"
+mesures 2
+son
+mesures 1
+son
+attendu son Foret -50 0
+lecture 0

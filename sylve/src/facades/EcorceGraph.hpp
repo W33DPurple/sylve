@@ -12,6 +12,7 @@
 // The sound is looked at 24 times a second, and only while the panel is on the screen
 // (ScopeFeed::watch).
 #include "../machines/ecorce/Response.hpp"
+#include "../core/Wheel.hpp"
 
 #include <osdialog.h>
 
@@ -207,8 +208,13 @@ struct EcorceGraph : widget::OpaqueWidget {
 	void step() override {
 		ecorce::ScopeFeed* f = m ? &m->surface_->scope : nullptr;
 		const bool on = !ecorceOffScreen(this);
-		if (f && f->watch.load(std::memory_order_relaxed) != on)
-			f->watch.store(on, std::memory_order_relaxed);
+#ifdef PUSHRACK_APP
+		const bool watch = on || pageAsks();
+#else
+		const bool watch = on;
+#endif
+		if (f && f->watch.load(std::memory_order_relaxed) != watch)
+			f->watch.store(watch, std::memory_order_relaxed);
 		if (wheelOn >= 0 && (!on || system::getTime() > wheelEnd)) {
 			hand.end();
 			wheelOn = -1;
@@ -260,6 +266,57 @@ struct EcorceGraph : widget::OpaqueWidget {
 		cache.step(this, g.h);
 		OpaqueWidget::step();
 	}
+#ifdef PUSHRACK_APP
+	// --- its page (res/pages/ecorce.js) draws the same, whether the panel is on the screen or not
+	double paged = 0.0;  // it asked, until then
+	bool pageAsks() const { return system::getTime() < paged; }
+	/// All that moves, in tenths (-9999: nothing to say). "a": the peaks IN, L, R, what GLUE and LIMIT take; "l": momentary,
+	/// short term, integrated, true peak, range, PLR, PSR; "h": the last seconds, a point = glue, limit, peak; "s": the stereo,
+	/// the lows (hundredths); "b", "f": the spectra before and after, under the whole of each; "c": the curve, middle and sides.
+	std::string pageCurves() {
+		ecorce::ScopeFeed& f = m->surface_->scope;
+		const pushecorce::Surface::Shown& s = m->surface_->front();
+		const double t = system::getTime();
+		if (!pageAsks() && !seen) {
+			lookAt = t + 0.2;  // the ring fills first
+			warn = 0.0;
+			spec[0].clear();
+			spec[1].clear();
+		}
+		paged = t + 1.0;
+		f.watch.store(true, std::memory_order_relaxed);
+		if (t >= lookAt) {
+			lookAt = t + 1.0 / 24.0;
+			look(f, s.sampleRate, t);
+		}
+		bend(s.engine, s.dynCut, s.sampleRate, s.peqMove);
+		const auto ten = [](float v) { return static_cast<int>(std::lround(10.f * math::clamp(v, -99.f, 99.f))); };
+		const auto peak = [&](float volts) { return ten(ecorce::TruePeak::dbtp(volts)); };
+		const auto loud = [&](float v) { return v <= ecorce::kNoLoudness + 1.f ? -9999 : ten(v); };
+		std::string o = string::f("{\"a\":[%d,%d,%d,%d,%d],\"l\":[%d,%d,%d,%d,%d,%d,%d],\"h\":[", peak(s.in), peak(s.out[0]), peak(s.out[1]), ten(s.glueGr), ten(s.limGr + s.ceilGr), loud(s.mom),
+		                          loud(s.shortTerm), loud(s.integrated), loud(s.tpMost), ten(s.range), ten(s.plr), ten(s.psr));
+		uint32_t first = 0;
+		const int n = f.points(first);
+		for (int i = 0; i < n; i++) {
+			const ecorce::ScopeFeed::Point& p = f.hist[(first + static_cast<uint32_t>(i)) % ecorce::ScopeFeed::kHist];
+			o += string::f(i ? ",%d,%d,%d" : "%d,%d,%d", ten(p.glue), ten(p.limit), peak(p.peak));
+		}
+		bool wide = false, low = false;
+		const float all = heard ? spec[1].stereo(wide) : 0.f, lows = heard ? spec[1].stereoLow(low) : 0.f;
+		o += string::f("],\"s\":[%d,%d],\"b\":[", wide ? static_cast<int>(std::lround(100.f * all)) : -9999, low ? static_cast<int>(std::lround(100.f * lows)) : -9999);
+		for (int k = 0; k < 2; k++) {
+			for (int i = 0; heard && i < ecorce::kSpecBands; i++)
+				o += string::f(i ? ",%d" : "%d", ten(spec[k].db(i) - whole[k]));
+			o += k ? "],\"c\":[[" : "],\"f\":[";
+		}
+		for (int part = 0; part < (split ? 2 : 1); part++) {
+			o += part ? "],[" : "";
+			for (int i = 0; i < kPts; i++)
+				o += string::f(i ? ",%d" : "%d", ten(curve[part][i]));
+		}
+		return o + string::f("]],\"pos\":%d}", static_cast<int>(1000.f * m->surface_->ref.posShown.load(std::memory_order_relaxed)));
+	}
+#endif
 	void look(const ecorce::ScopeFeed& f, float sr, double t) {
 		turn ^= 1;
 		const std::vector<float>& ring = turn ? f.out : f.in;
@@ -621,6 +678,9 @@ struct EcorceGraph : widget::OpaqueWidget {
 			OpaqueWidget::onHoverScroll(e);
 			return;
 		}
+		const int notch = core::wheelNotch(e.scrollDelta.y);
+		if (!notch)
+			return e.consume(this);
 		if (drag < 0 && wheelOn != h) {
 			if (wheelOn >= 0)
 				hand.end();
@@ -631,7 +691,7 @@ struct EcorceGraph : widget::OpaqueWidget {
 		const bool fine = (APP->window->getMods() & RACK_MOD_MASK) == GLFW_MOD_SHIFT;
 		const int id = at_(h, PQ_Q);
 		const ParamDef& d = param(id);
-		hand.set(id, math::clamp(hand.value(id) + (e.scrollDelta.y > 0.f ? 1.f : -1.f) / (fine ? 30.f : 6.f), d.min, d.max));
+		hand.set(id, math::clamp(hand.value(id) + static_cast<float>(notch) / (fine ? 30.f : 6.f), d.min, d.max));
 		e.consume(this);
 	}
 	void onDragEnd(const DragEndEvent& e) override {

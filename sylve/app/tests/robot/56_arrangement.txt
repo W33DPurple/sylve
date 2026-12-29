@@ -1,0 +1,115 @@
+# The song written with the mouse, as in a DAW: a double click lays an empty block, its notes are written under the song; a
+# block opened, cut in two, given its own copy, doubled, erased; Space plays the song. Pictures: arrangement_1..4.png.
+neuve
+accueil 0
+bulle 0
+attendre 400
+lecture 0
+vue arr
+clic "SONG"
+attendre 200
+dire an empty song: three lines say what to do
+capture ../robot/arrangement_1.png
+
+dire a double click where nothing is: a block of four bars, on a scene that held nothing, its notes open and empty
+double "CANOPÉE line"
+attendre 900
+attendu message a new block, on its scene
+attendu notes 1 : -
+clic "#C4:1"
+attendre 300
+attendu notes 1 : C4
+clic "#C4:5"
+attendre 300
+attendu notes 5 : C4
+capture ../robot/arrangement_2.png
+
+dire the same on RACINE: its notes, then those of the first block again, by one click on it
+double "RACINE line"
+attendre 900
+attendu message RACINE, bar
+attendu notes 1 : -
+clic "CANOPÉE line"
+attendre 900
+attendu notes 5 : C4
+
+dire its own copy: the copy's notes change alone
+clic "CANOPÉE line"
+touche D 2
+attendre 300
+clic "CANOPÉE line" d
+attendre 200
+attendu vu Edit its notes
+attendu vu Loop here
+clic "Make it its own copy"
+attendre 900
+attendu message a copy of
+attendu notes 5 : C4
+clic "#C4:5"
+attendre 300
+attendu notes 5 : -
+capture ../robot/arrangement_3.png
+
+dire cut in two under the mouse; Undo; Escape closes the notes, then the song
+clic "CANOPÉE line" d
+attendre 200
+clic "Cut it in two here"
+attendre 200
+touche echap
+attendre 200
+attendu vu SONG
+capture ../robot/arrangement_4.png
+
+dire Space plays the song from the white line
+touche espace
+attendre 1500
+attendu vu Take back
+mesures 2
+son
+mesures 2
+son
+attendu son Canopee -60 0
+touche espace
+attendre 300
+
+dire a pattern dragged from below onto its line; a part named, moved after the next one; its Undo
+neuve
+accueil 0
+bulle 0
+attendre 400
+vue arr
+clic "SONG"
+clic "RACINE"
+attendre 200
+capture ../robot/arrangement_5.png
+clic "RACINE pattern A2"
+attendre 300
+attendu vu RACINE A2
+clic "WHOLE SONG"
+attendre 100
+clic "INTRO"
+attendre 100
+attendu vu INTRO part
+capture ../robot/arrangement_6.png
+
+dire what is played, then taken: the last bars at the end of the song
+lecture 1
+mesures 5
+lecture 0
+attendre 400
+clic "4"
+attendre 100
+clic "Put it at the end"
+attendu message 4 bars in the song
+capture ../robot/arrangement_7.png
+clic "CURVES"
+attendre 200
+capture ../robot/arrangement_8.png
+clic "MIX"
+attendre 200
+capture ../robot/arrangement_9.png
+clic "AUDIO"
+attendre 200
+capture ../robot/arrangement_10.png
+
+vue machine

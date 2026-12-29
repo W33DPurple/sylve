@@ -2,6 +2,7 @@
 #include "../engine/Film.hpp"
 #include <rack.hpp>
 #include <memory>
+#include <functional>
 #include <string>
 #include <vector>
 namespace shell {
@@ -10,7 +11,9 @@ namespace shell {
 rack::app::Scene* create();
 void select(int64_t moduleId);
 void page(int deck);      // 0 mixer, 1 sounds, 2 recording, 3 settings, 4 XL and macros, 5 keyboard, 6 notes, 7 MIDI controllers, -1 closed
-void rackView(bool on);   // every machine and its cables, or the one chosen
+constexpr float kPageWide = 1684.f, kPageLow = 700.f;  // a machine's page, in its own units: how wide it is, the least it is high
+int deckPage();           // the one open
+void rackView(bool on);   // every machine, its page reduced (by the old panels: with the cables), or the one chosen
 void gallery(bool open);
 void feedback(bool open);  // the window that writes to the author
 int64_t current();        // the machine chosen
@@ -35,15 +38,21 @@ void refit();             // the panel at its best size again
 // the page NOTES of the deck (Notes.cpp)
 rack::widget::Widget* createNotes();
 void notesShown(bool on);
+bool notesCan(int64_t moduleId);  // that machine has a grid there
 std::string notesOf(int step);  // tests: the notes of a step (from 1) in the grid shown, "C4 E4 G4"
 // the bar over the panel, the list of its sounds (Bar.cpp)
 rack::widget::Widget* createBar();
 bool nextPage();          // of the tab of the panel shown; false: one only
+rack::widget::Widget* createSceneLights();  // over the panel: its scenes, the one that waits, the empty ones
 bool barWanted();         // the machine shown has something to say on it
 void machineMore(rack::ui::Menu* m, int64_t id);  // what its panel does not show
 rack::widget::Widget* createSoundList();
 bool soundListOpen();
 void soundList(bool open);
+int seqOff(int64_t moduleId);       // the clock runs and its steps do not play: 1, seqOn() plays them; 2, asked, on the next bar; 0: they play, or the song wants its silence
+void seqOn(int64_t moduleId);
+const char* seqOffSays(int64_t moduleId);
+void panic(int64_t moduleId = -1);  // silence now: what that machine holds, its tails; -1: every machine's, and Core's returns. The clock plays on
 /// The button `word` of the bar of a machine's panel: is it there; pressed; its tooltip.
 bool panelButton(int64_t id, const char* word, bool press = false, std::string* tip = nullptr);
 // the help of the machine shown, beside its panel (Help.cpp)
@@ -67,9 +76,14 @@ rack::widget::Widget* createArrangement();
 void arrangementShown(bool on);
 bool arrangementOpen();
 bool arrangementKey(const rack::widget::Widget::HoverKeyEvent& e);
+bool arrangementSpace();  // Space, the clock stopped and a song on the page: it plays from the white line. False: nothing to play there
+std::string arrangementBlock(std::string& waits);  // the block whose notes are under the song, "A3  bars 5 to 8"; `waits`: why they cannot be seen yet
+bool arrangementRests(int64_t moduleId);           // the song plays and stops that machine here
+void arrangementToBlock();                         // the song plays from it
 void arrangementStep();   // each frame, open or not: what is played is kept
 void arrangementLay(const std::string& path, int track, int bar);  // tests: a file dropped on the song; track -1: a new one
 std::string arrangementAudio();                    // tests: what the audio tracks hold
+void arrangementSwap(int a, int b);                // two channels of the mixer have exchanged all they have: the audio tracks follow
 void arrangementShake(int a, int b, int c);
 bool arrangementTest();   // tests: moves kept, played back, compared, one step a frame. true = over
 // the song written to files faster than it plays (Export.cpp)
@@ -94,11 +108,25 @@ void linksShown(bool on);
 bool linksOpen();
 int linksTab(int tab);    // 0 modulation, 1 notes, 2 sound
 bool linkArmed();
+bool linkTaken();         // the page of the machine shows its own window on it: no banner, a knob is not the banner's
 void linksShake(int a, int b, int c);  // tests: one thing at random
 bool linksTest();         // tests: a link made, dosed, cut, undone, one a frame. true = over
 void disarm();
 // the page of CONFLUENCE (Decks.cpp), in place of its panel
 rack::widget::Widget* createDecks();
+// the page of the machine chosen (Page.cpp), in place of its panel
+rack::widget::Widget* createPages();
+rack::widget::Widget* createWall();   // every machine at once, its page reduced (the view RACK)
+bool pageHere();          // it has one, and it is wanted; SÈVE's while SÈVE is open
+bool pageEscape();        // a menu or a window of the page goes first: true, one went
+std::string pageHint();   // what is under the mouse there, in a line; "": nothing to say
+std::string pageAsk(const char* what);  // the robot: what a function of the page answers ("pageAudit")
+bool pageKeys(const rack::widget::Widget::HoverKeyEvent& e);  // a value is typed there: the keys are its
+bool pageText(uint32_t codepoint);
+void busTurn(int bus, int k, float place);  // a bus of the sends: a setting (1 to 7), its type (0); with its Undo
+void machineMenu(int64_t id);  // the menu of its name
+void keyMenu();           // the key of every machine, at the mouse
+void pagesClose();        // before the end
 bool decksHere();         // it is the machine chosen
 void decksStep();         // each frame, seen or not: the files, what the decks give back
 void decksClose();        // before the end
@@ -110,6 +138,17 @@ void decksDrop(int deck, bool notes);  // its separation given up, or its notes
 void decksNotes(const std::string& file, int deck, const std::string& what, bool sixteenths);  // parts, melody, bass, drums
 void decksPour(int deck, int bars, const std::string& part, int64_t machine);  // voice, drums, bass, rest; whole-melody, whole-bass, whole-drums
 bool decksWait();         // a piece is being read
+int decksFree();          // the first deck with nothing on it, -1: none
+// "Find a sound" (Finder.cpp): the sound files of the disk, by a word or on a map
+rack::widget::Widget* createFinder();
+void finder(bool open);
+bool finderOpen();
+rack::widget::Widget* finderTop();  // the window, null while it is closed
+bool finderKey(const rack::widget::Widget::HoverKeyEvent& e);
+void finderClose();       // before the end: its threads
+void finderOnly(const std::string& folder);  // tests: this folder, and no other
+bool finderReady();       // tests: every file of it was heard
+std::string finderSays();  // tests: the last one listened to, then a line a sound
 // the page SÈVE (Seve.cpp), in place of the panel too: one of the two at a time
 void seve(bool open, int source = -1);
 rack::widget::Widget* createSeve();
@@ -131,6 +170,23 @@ struct SeveLink {         // what a source of SÈVE moves (Liens.cpp)
 std::vector<SeveLink> seveLinks();
 void seveLinkSet(const SeveLink& l, float amount, bool off, bool going);
 void linksOnSeve(int n);
+void linksOn(int tab);    // the window on this tab, 3: XL AND MACROS
+std::string seveMachines();  // for the page of SÈVE: what a curve can move (seve::LinksDoor)
+std::string seveGoals(const char* machine, const char* word);
+void seveLinkMake(int source, int64_t machine, int target, float amount);
 void armSeve(int n);
 NVGcolor seveColor(int n);
+// for the page of a machine (Page.cpp): its sources and links by numbers (Liens.cpp), a curve of SÈVE (Seve.cpp)
+std::string pageSources(int64_t id);
+std::string pageLinks(int64_t id, const std::function<int(int)>& cellOf);
+void pageLink(int64_t id, int target, int source, float amount, int how, bool first);  // `how`: 1 = note by note, 2 = it takes the place of the other, 4 = off, and kept
+int pageTakes(int64_t id);                            // the source armed, by its number here: the page takes it. -1: none
+bool pageArmed(int64_t id, int target, float by, bool first);  // a knob dragged while a source is armed. false: it turns, as ever
+float pageSource(int64_t id, int source);
+std::string pageSourceSets(int64_t id, int source);
+void pageSourceSet(int64_t id, int source, int n, float v, bool first);
+void pageSourceEnd();
+std::string seveAsk(const std::string& verb, const std::string& word, int n);  // a word to SÈVE, from any page
+std::vector<float> seveCurve(int source);             // drawn: 128 values, -1 to 1; empty: it is no curve
+void seveDraw(int source, const std::vector<float>& v);  // it becomes the curve drawn
 }

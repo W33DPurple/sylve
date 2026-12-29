@@ -22,6 +22,15 @@ All of them lock on a step, take a MOD, are kept by the climates, and are drawn 
 
 **At the start**: a new ROSÉE is **empty and silent** (the screen says `EMPTY`): Shift + New or Browse fills it. The brains only run with Play.
 
+## On its page
+
+- **Three views**: VOICES (the eight voices together), STEPS and LINE (the open one). **CLIMATES**, at the right of the first line, has the factory climates and yours.
+- **A card a voice**: click = hear it and open it; drag up or down = its level, sideways = its pan; right click = copy, double, empty. On the card: M, S and the list of its brain.
+- **The picture of the weather**: drag it up and every voice plays more.
+- **A step written by hand**: a click in STEPS; that voice then plays its steps, not its brain. **CATCH** loops what was just played, again = let go; with **FREEZE ALL**, the eight voices stay on their last bar until the next click.
+- **The eight big knobs**: Density, Octave, Timbre, Decay, Body, Drop, To Its Echo, To Its Reverb.
+- **The tabs**: SOURCE (the sound, the body, DROP + NOISE), FILTER (the gate, the filter), AMP (the envelope, the place, DRIVE + FOLD), FX (its echo, its reverb, the inserts, the whole machine), MOD (DAY + NIGHT, the LFO), SEQ (the brain, the step, CATCH, GEN), SETUP.
+
 ## The buttons
 
 **Note**: column = voice; a press strikes it, the row gives the pitch; pressure = the brain plays more (`Press to`); **Shift + pad** = freeze the voice on its last bar. Bottom button row = choose the voice (Shift = mute; hold the button + scene 1-6 = its brain). Encoders: Density, Octave, Timbre, Decay, Body, Drop, Echo, Space of the voice (Shift + encoder n = that setting for voice n). Strip = ENERGY (dew, drizzle, rain, downpour, storm). In / Out = previous / next voice. **Record = CATCH** (the last bars loop; again = let go). **Octave = the octave of the keyboard** (rows 4-1 of Clip) on every page; **Shift + Octave = the octave of the chosen voice**.
@@ -67,6 +76,8 @@ Settings of the brains: STEPS Length, Rate, Dir, Gate, Transp, Spread; UNCERT Mu
 
 **GEN and the sound.** A GEN **of the same style with `Target` NOTES keeps the sound**: only the patterns change. The pad of **another style**, or `Target` SOUND / ALL, also draws the sources. Browse sets the style (Cave → DUB, Tin roof → GLITCH, Night swamp → DARKPSY, Greenhouse → PSYCHILL…).
 
+**Velocity** (AMP, 70 % on a new voice) is how much the force of a strike counts, for its level and for how far its gate opens: at 70 %, a soft strike (40) comes 11 to 15 dB under the hardest, whatever the LPG Mode. At 0, all strikes are alike. A ROSÉE saved before 1.6 keeps the gate alone (2 to 6 dB).
+
 **MONO, LEGATO and Glide.** **Shift + encoder 6 of FILTER (Tails)** = **Voices** of the chosen voice: POLY (the default, with its Tails), MONO (a single strike sounds, each note strikes again), LEGATO (a note that arrives during the gate of the previous one does not strike again: the strike continues and changes pitch; all the sources and the body follow the new note). Outside POLY, the Tails column shows MONO / LEGATO. **Shift + encoder 5 (Hold)** = **Glide**, 0 to 500 ms (10 ms per click): in LEGATO the tied note glides, in MONO the new strike starts from the note still sounding; 0 = clean jump; in POLY it does nothing (shown in brackets).
 
 **Fold** (FX 8/9, encoders 5-7): Fold, Symm, F.Env of the chosen voice, the same fold as CANOPÉE (thickens without raising the level); 0 = nothing in the path.
@@ -75,11 +86,11 @@ Settings of the brains: STEPS Length, Rate, Dir, Gate, Transp, Spread; UNCERT Mu
 
 **Follow the chords** (MACHINE 2/2 SETUP, encoder 1 **Chords**): OFF (the default), STRONG (the notes on a beat land on a note of the chord played by CANOPÉE or a Push Chords), ALL (every note). The drops stay in the scale, but the chord can be heard; with no published chord, nothing changes.
 
-**ATELIER → ROSÉE** (ATELIER's SEND, target ROSEE or ALL): the chosen voice switches to the ONDE source with the table, position, fold and symmetry of ATELIER's OSC 1 (the rest of ATELIER's sound is not carried over): `V3 ONDE: name from ATELIER`, one Undo entry. **CHANT**: when ROSÉE follows CHANT (FOLLOW) and CHANT's GEN draws a sax, trumpet or vibraphone, voice V1 takes a close sound (breathy DRONES, BIA METAL), `CHANT > SAX on V1`; a voice in KEEP does not move.
+**ATELIER → ROSÉE** (ATELIER's SEND, to ROSÉE and one of its voices; with ALL, the voice chosen here): that voice switches to the ONDE source with the table, position, fold and symmetry of ATELIER's OSC 1 (the rest of ATELIER's sound is not carried over): `V3 ONDE: name from ATELIER`, one Undo entry. **CHANT**: when ROSÉE follows CHANT (FOLLOW) and CHANT's GEN draws a sax, trumpet or vibraphone, voice V1 takes a close sound (breathy DRONES, BIA METAL), `CHANT > SAX on V1`; a voice in KEEP does not move.
 
 **The time signature of the rack**: CATCH counts bars in Core's time signature (hold Record + scene = 1 to 32 of those bars); Duplicate + Record writes the first bar into the steps, in 16th notes of the time signature (12 steps in 3/4 and 6/8, 24 in 12/8). MORPH glides over bars of the rack, and BOUNCE lasts whole bars. The beats of the bar are marked on the step pads.
 
-**With the mouse.** The lanes at the top left show each voice alive: a strike opens a ring on its row, where it lands from left to right (small and pale = far), that widens and fades for as long as the voice really rings; its note is over the scope, its level on the right edge. **Drag** a lane up or down = its Level, left or right = its Pan; the **wheel** = its Level (Shift: fine); **Shift + click** = mute; click = that voice, right click = its menu. The editor under them has every page of a voice, SOURCE:ITS OWN (the settings of its source, Voices, Glide), SOURCE:KINDS+PLACE, FILTER:ITS MODEL and FX:ITS SENDS (its four sends) among them; a lock is set there as anywhere (right click on a step > Locks, then turn).
+**With the mouse.** Every page of a voice is in the tabs of its page. A lock is set there as anywhere: right click on a step, then turn the knob.
 
 **Browse**: page 1 = climates F1-F8; 2 = F9-F11 and `? DICE`; 3 = the scenes; 4-5 = starting sounds; 6+ = Plonk bodies. **User** = the climate that is playing; it also keeps, voice by voice, the filter (FILTER, MODEL), VOICES, FOLD / SYMM / F.ENV and the source's own settings.
 

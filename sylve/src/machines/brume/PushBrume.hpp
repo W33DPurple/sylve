@@ -167,10 +167,15 @@
 // quarter; tap = a pin in / out, a pad held + an encoder = its pin, Delete +
 // a pad = as the patch (see Surface::matrixPage). The other pages, and every
 // other engine, as before.
+#include "../../core/GenFresh.hpp"  // (lot 27) GEN not twice the same
 #include "../../core/Quantum.hpp"
 #include "../../core/FmtValue.hpp"  // (corr surface) one way to write a value
 #include "../../core/Words.hpp"  // (corr surface) the words of the display
 #include "../../core/Editor.hpp"
+#include "../../core/ShapeCells.hpp"  // (29/12) the shape of a layer
+#ifdef PUSHRACK_APP
+#include "../racine/XpanderMore.hpp"
+#endif
 #include "../../core/Guide.hpp"
 #include "../../core/InsertMod.hpp"
 #include "../../core/StylePages.hpp"  // (v2 styles melo) Shift + New + arrows = the pages of styles
@@ -894,7 +899,8 @@ constexpr int kEditNative = kModAmtId + core::kModIns;
 constexpr int kEditKind = kEditNative + kLayers * kNativeMax;
 constexpr int kEditNotes = kEditKind + kLayers;
 constexpr int kEditSurf = kEditNotes + kLayers;  // (2026-11-03) the surface's controls (SurfCtl)
-constexpr int kEditRefs = kEditSurf + S_COUNT;
+constexpr int kEditShape = kEditSurf + S_COUNT;  // (29/12) + core::shape::refOf(0, layer, setting): engine.filt.shape (the panel's, no encoder)
+constexpr int kEditRefs = kEditShape + core::shape::refsOf(kLayers);
 static_assert(kEditRefs <= core::kEditValuesMax, "the refs of the editor fit");
 /// The names of the rows of the field (row 1 = the root), as the help says them.
 constexpr const char* kRowNames[kRows] = {"root", "fifth", "octave", "tenth", "twelfth", "fourteenth", "two octaves", "ninth"};
@@ -1113,6 +1119,11 @@ inline void editorBuild(core::EditorTable& t, core::TabSet& tabs, const int* kin
 		std::snprintf(title, sizeof(title), "MOD %d", l + 1);
 		t.addView(core::EV_LFO, tabs.page(core::TAB_MOD), l, title, pM(l, M_RATE), pM(l, M_SHAPE), pM(l, M_DEPTH));
 	}
+	for (int l = 0; l < kLayers; l++) {  // (29/12)
+		char n[4];
+		std::snprintf(n, sizeof(n), "%d", l + 1);
+		core::shape::addCells(t, tabs.page(core::TAB_FILTRE), l, n, kEditShape, kLayerShape, kLayerShapes);
+	}
 	t.linkMods(modTable());
 }
 
@@ -1141,6 +1152,11 @@ enum PanelAction {
 	PA_VOYLOCKS,    // the locks of voyage step `arg` cleared (Delete + the step); shown: a bit a step that has some
 	PA_EMPTY,       // (2026-11-04) the SOUND menu's EMPTY: layer `arg` silent (Surface::layerEmpty)
 	PA_TAILS,       // (FINAL) Delete + Repeat: TAILS, the space emptied
+	PA_MUTE,        // (souris) Track, row 1: layer `arg` muted / back
+	// (app) the list LAYER of its page, on layer `arg`
+	PA_NEXT,      // copied onto the next one
+	PA_GATENONE,  // its gate emptied: Delete + a pad of GATE
+	PA_GATEALL,   // its gate on every layer that plays: Duplicate + a pad of GATE
 	PA_COUNT
 };
 
@@ -1449,6 +1465,9 @@ struct Surface {
 		rebuildTabs();
 		modTable();  // built here, not on the audio thread
 		editor.showChains(true);  // (2026-11-04) the panel's "Chain to..."
+#ifdef PUSHRACK_APP
+		editor.steps.open(kAppLines, APP_LINES, kAppWords, AW_COUNT, kAppHeads, 2);
+#endif
 	}
 
 	// --- an empty BRUME (2026-11-04, "mets rien par défaut dans BRUME comme dans FORÊT") ---
@@ -1517,6 +1536,7 @@ struct Surface {
 		engine.layerIns[l].s.clear();
 		for (brume::LayerFilt* f : {&engine.filt, &engine.morph.filtTo}) {  // (corr3) its filter, its sends to Core and its gate too
 			f->model[l] = f->xfm[l] = f->env[l] = 0.f;
+			f->shape[l].rest();  // (29/12)
 			f->reso[l] = core::kOwnFilterReso;
 		}
 		for (float* send : {engine.coreFx.sendA, engine.coreFx.sendB, engine.coreFx.sendC, engine.coreFx.sendD})
@@ -1530,6 +1550,57 @@ struct Surface {
 		guide.say("L%d %.15s: EMPTY (silent)", l + 1, kindName(kind));
 	}
 
+#ifdef PUSHRACK_APP
+	/// (app) Layer `l` copied onto the next one, all it holds: engine, sound, notes, filter, insert, sends, gate. The mute
+	/// of the next one stays. One entry of Undo.
+	void layerToNext(int l) {
+		const int to = (l + 1) % kLayers, kind = engine.layer[l].want;
+		if (!engine.mayTake(to, kind)) {
+			guide.say("%.13s: on one layer only", kindName(kind));
+			return;
+		}
+		keepF("layer %d copied to the next", l + 1);
+		for (int c = 0; c < A_COUNT; c++) {
+			k(pA(to, c)) = kv(pA(l, c));
+			engine.handMoved(pA(to, c));
+		}
+		for (int c = 0; c < B_COUNT; c++)
+			if (c != B_ENGINE && c != B_MUTE) {
+				k(pB(to, c)) = kv(pB(l, c));
+				engine.handMoved(pB(to, c));
+			}
+		std::memcpy(engine.native[to][kind], engine.native[l][kind], sizeof(engine.native[to][kind]));
+		engine.handMovedSound(to);
+		if (kind != engine.layer[to].want) {
+			k(pB(to, B_ENGINE)) = static_cast<float>(kind);
+			engine.handMoved(pB(to, B_ENGINE));
+			engine.requestKind(to, kind);
+		}
+		engine.layerIns[to].s = engine.layerIns[l].s;
+		for (brume::LayerFilt* f : {&engine.filt, &engine.morph.filtTo}) {
+			f->shape[to] = f->shape[l];  // (29/12)
+			f->model[to] = f->model[l];
+			f->reso[to] = f->reso[l];
+			f->xfm[to] = f->xfm[l];
+			f->env[to] = f->env[l];
+		}
+		for (float* send : {engine.coreFx.sendA, engine.coreFx.sendB, engine.coreFx.sendC, engine.coreFx.sendD})
+			send[to] = send[l];
+		for (friche::Pulse* p : {&engine.pulse, &engine.morph.pulseTo}) {
+			p->pat[to] = p->pat[l];
+			p->acc[to] = p->acc[l];
+			p->div[to] = p->div[l];
+			p->gate[to] = p->gate[l];
+			p->filt[to] = p->filt[l];
+			p->drift[to] = p->drift[l];
+		}
+		uint8_t key[kRows];
+		for (int r = 0; r < kRows; r++)
+			key[r] = engine.voice[l][r].key;
+		engine.setNotes(to, engine.notesOf(l), 1.f, 1.f, key);
+		guide.say("L%d > L%d (Undo)", l + 1, to + 1);
+	}
+#endif
 	/// (corrjeu, M11) INIT (Delete + Browse): the layer selected keeps its engine, its notes,
 	/// its octave, its level and its mute; its other controls and the engine's own at their
 	/// defaults, no send, no insert, no route on it. One entry of Undo.
@@ -1552,6 +1623,7 @@ struct Surface {
 		engine.layerIns[l].s.clear();
 		for (brume::LayerFilt* f : {&engine.filt, &engine.morph.filtTo}) {  // (corr3) its filter and its sends to Core too
 			f->model[l] = f->xfm[l] = f->env[l] = 0.f;
+			f->shape[l].rest();  // (29/12)
 			f->reso[l] = core::kOwnFilterReso;
 		}
 		for (float* send : {engine.coreFx.sendA, engine.coreFx.sendB, engine.coreFx.sendC, engine.coreFx.sendD})
@@ -1906,7 +1978,7 @@ struct Surface {
 			if (n < S_FRESO0)
 				guide.say("L%d FILTER %s", n - S_FMODEL0 + 1, core::ownFilterName(core::ownFilterModel(v)));
 			else if (n >= S_FENV0)  // (corrfiltres)
-				guide.say(core::ownFilterModel(engine.filt.model[n - S_FENV0]) ? "L%d FILTER ENV %+d%%" : "L%d ENV %+d%%: choose a MODEL", n - S_FENV0 + 1, static_cast<int>(std::lround(v * 100.f)));
+				guide.say("L%d FILTER ENV %+d%%", n - S_FENV0 + 1, static_cast<int>(std::lround(v * 100.f)));
 			else if (n >= S_FXFM0)  // (lot2012 restes3)
 			{
 				const int l = n - S_FXFM0, src = static_cast<int>(std::lround(engine.knob[pB(l, B_SOURCE)]));
@@ -3179,6 +3251,8 @@ struct Surface {
 			m.set([l](auto& s) -> auto& { return s.filt.reso[l]; }, 0.f, 1.f);
 			m.set([l](auto& s) -> auto& { return s.filt.xfm[l]; }, 0.f, 1.f);
 			m.set([l](auto& s) -> auto& { return s.filt.env[l]; }, -1.f, 1.f);
+			for (int i : kLayerShape)  // (29/12)
+				m.set([l, i](auto& s) -> auto& { return s.filt.shape[l].v[i]; }, core::shape::kDefs[i].min, core::shape::kDefs[i].max, core::shape::isSwitch(i));
 			core::allInsert(m, [l](auto& s) -> auto& { return s.layerIns[l]; });
 		}
 		core::allInsert(m, [](auto& s) -> auto& { return s.ins; });
@@ -3923,6 +3997,7 @@ struct Surface {
 		else {
 			engine.noteOn(l, r, 1.f, key);
 			engine.voice[l][r].velGain = 0.35f + 0.65f * vel;
+			engine.voice[l][r].force = brume::Engine::forceOf(vel);  // (lot 27)
 		}
 	}
 	/// A pad pressed in the KEYS view let go, whatever the view is now. False: another pad.
@@ -3980,34 +4055,38 @@ struct Surface {
 		}
 		return static_cast<int>(std::floor(static_cast<float>(engine.beat) / sb)) % friche::kSteps;
 	}
+	void gateNone(int l) {
+		friche::Pulse& p = engine.pulse;
+		keepF("L%d gate emptied", l + 1);  // (v10) UNDO n/10 : + it under 34
+		p.pat[l] = 0;
+		p.gate[l] = 0.f;
+		p.acc[l] = 0;  // (corr3) the levels of its steps, its DRIFT
+		p.drift[l] = 0.f;
+		guide.say("L%d GATE: none", l + 1);
+	}
+	void gateToAll(int l) {
+		friche::Pulse& p = engine.pulse;
+		keepF("L%d gate to all", l + 1);
+		for (int o = 0; o < kLayers; o++)
+			if (o != l && engine.notesOf(o)) {
+				p.pat[o] = p.pat[l];
+				p.div[o] = p.div[l];
+				p.gate[o] = std::fmax(p.gate[o], p.gate[l]);
+				p.acc[o] = p.acc[l];  // (corr3) the whole gate
+				p.filt[o] = p.filt[l];
+				p.drift[o] = p.drift[l];
+			}
+		guide.say("L%d GATE: to all layers playing", l + 1);
+	}
 	void gatePad(int row, int col) {
 		int l = gateLayerOfRow(row);
 		int step = gatePage * 8 + col;
 		friche::Pulse& p = engine.pulse;
 		selected = l;
-		if (deleteHeld) {
-			keepF("L%d gate emptied", l + 1);  // (v10) UNDO n/10 : + it under 34
-			p.pat[l] = 0;
-			p.gate[l] = 0.f;
-			p.acc[l] = 0;  // (corr3) the levels of its steps, its DRIFT
-			p.drift[l] = 0.f;
-			guide.say("L%d GATE: none", l + 1);
-			return;
-		}
-		if (duplicateHeld) {
-			keepF("L%d gate to all", l + 1);
-			for (int o = 0; o < kLayers; o++)
-				if (o != l && engine.notesOf(o)) {
-					p.pat[o] = p.pat[l];
-					p.div[o] = p.div[l];
-					p.gate[o] = std::fmax(p.gate[o], p.gate[l]);
-					p.acc[o] = p.acc[l];  // (corr3) the whole gate
-					p.filt[o] = p.filt[l];
-					p.drift[o] = p.drift[l];
-				}
-			guide.say("L%d GATE: to all layers playing", l + 1);
-			return;
-		}
+		if (deleteHeld)
+			return gateNone(l);
+		if (duplicateHeld)
+			return gateToAll(l);
 		if (shift) {  // (lot2012 rosee4) Shift + step: its level (an empty one comes in soft)
 			keepF("L%d step level", l + 1);
 			edited();
@@ -4077,6 +4156,50 @@ struct Surface {
 			return n;
 		return friche::stepsOn(engine.pulse.pat[l]);
 	}
+	/// DRIFT of layer `l`; `up`: a gate at 0 opens, it is heard at once.
+	void driftTo(int l, float to, bool up) {
+		friche::Pulse& p = engine.pulse;
+		keepGesture(1000 + kSurfBase + S_FEND + 1000 + l, "gate drift");
+		p.on = true;
+		float& d = p.drift[l];
+		d = std::min(1.f, std::max(0.f, to));
+		if (d > 0.f && up && p.gate[l] <= 0.f)
+			p.gate[l] = 1.f;  // as FILL: heard at once
+		guide.say("L%d DRIFT %d%%%s", l + 1, static_cast<int>(std::lround(100.f * d)), d > 0.f ? "" : ": as written");
+	}
+	/// Where FILL is on layer `l`: 0..16 steps, then the shapes (friche::kShapeList: CLAVE .. TRIP 1/8, their division with them).
+	int fillNow(int l) const {
+		const int sh = fillShapeOf(l);
+		return sh >= 0 ? friche::kSteps + 1 + sh : fillCountOf(l);
+	}
+	void fillTo(int l, int n) {
+		friche::Pulse& p = engine.pulse;
+		const int sh = fillShapeOf(l);
+		n = clampi(n, 0, friche::kSteps + friche::kShapes);
+		keepGesture(1000 + kSurfBase + S_FEND, "gate fill");
+		edited();  // (corr3) its number is one of the "free" ones: MUTATE's next anchor all the same
+		p.on = true;
+		if (n > friche::kSteps) {
+			const friche::GateShape& g = friche::kShapeList[n - friche::kSteps - 1];
+			if (sh < 0)
+				fillDivBefore[l] = p.div[l];  // back under 17: the division of before
+			p.div[l] = g.div;
+			p.pat[l] = fillPat(g.pat, g.div);  // (lot2012 mesure3) by role in the meter
+			fillShape[l] = static_cast<int8_t>(n - friche::kSteps - 1);
+			if (p.gate[l] <= 0.f)
+				p.gate[l] = 1.f;
+			guide.say("L%d FILL %s", l + 1, g.name);
+			return;
+		}
+		if (sh >= 0)
+			p.div[l] = fillDivBefore[l];
+		fillShape[l] = -1;
+		p.pat[l] = fillEuclid(n, l);  // (lot2012 mesure3) in the meter
+		fillCount[l] = static_cast<int8_t>(n);
+		if (n > 0 && p.gate[l] <= 0.f)
+			p.gate[l] = 1.f;
+		guide.say("L%d FILL %d/16", l + 1, n);
+	}
 	void gateEncoder(int i, int delta) {
 		if (i == 6) {
 			gatePage = delta > 0 ? 1 : 0;
@@ -4084,48 +4207,12 @@ struct Surface {
 			return;
 		}
 		if (i == 7 && shift) {  // (lot 2512, machines) DRIFT: the gate wanders from turn to turn, home every fourth
-			friche::Pulse& p = engine.pulse;
-			keepGesture(1000 + kSurfBase + S_FEND + 1000 + selected, "gate drift");
-			p.on = true;
-			float& d = p.drift[selected];
-			d = std::min(1.f, std::max(0.f, std::round(d * 20.f + (delta > 0 ? 1.f : -1.f)) / 20.f));
-			if (d > 0.f && delta > 0 && p.gate[selected] <= 0.f)
-				p.gate[selected] = 1.f;  // as FILL: heard at once
-			guide.say("L%d DRIFT %d%%%s", selected + 1, static_cast<int>(std::lround(100.f * d)), d > 0.f ? "" : ": as written");
+			driftTo(selected, std::round(engine.pulse.drift[selected] * 20.f + (delta > 0 ? 1.f : -1.f)) / 20.f, delta > 0);
 			return;
 		}
 		if (i == 7) {
 			// FILL: n steps of 16 spread evenly (Euclid), one more or one less a detent.
-			friche::Pulse& p = engine.pulse;
-			int l = selected;
-			// (lot2012 rosee4) After 16/16 the shapes that are not euclidean
-			// (friche::kShapeList: CLAVE .. TRIP 1/8, their division with them).
-			const int sh = fillShapeOf(l);
-			int n = (sh >= 0 ? friche::kSteps + 1 + sh : fillCountOf(l)) + (delta > 0 ? 1 : -1);
-			n = clampi(n, 0, friche::kSteps + friche::kShapes);
-			keepGesture(1000 + kSurfBase + S_FEND, "gate fill");
-			edited();  // (corr3) its number is one of the "free" ones: MUTATE's next anchor all the same
-			p.on = true;
-			if (n > friche::kSteps) {
-				const friche::GateShape& g = friche::kShapeList[n - friche::kSteps - 1];
-				if (sh < 0)
-					fillDivBefore[l] = p.div[l];  // back under 17: the division of before
-				p.div[l] = g.div;
-				p.pat[l] = fillPat(g.pat, g.div);  // (lot2012 mesure3) by role in the meter
-				fillShape[l] = static_cast<int8_t>(n - friche::kSteps - 1);
-				if (p.gate[l] <= 0.f)
-					p.gate[l] = 1.f;
-				guide.say("L%d FILL %s", l + 1, g.name);
-				return;
-			}
-			if (sh >= 0)
-				p.div[l] = fillDivBefore[l];
-			fillShape[l] = -1;
-			p.pat[l] = fillEuclid(n, l);  // (lot2012 mesure3) in the meter
-			fillCount[l] = static_cast<int8_t>(n);
-			if (n > 0 && p.gate[l] <= 0.f)
-				p.gate[l] = 1.f;
-			guide.say("L%d FILL %d/16", l + 1, n);
+			fillTo(selected, fillNow(selected) + (delta > 0 ? 1 : -1));
 			return;
 		}
 		int id = gateParam(i);
@@ -4485,6 +4572,7 @@ struct Surface {
 		else {
 			engine.noteOn(col, row);
 			v.velGain = 0.35f + 0.65f * vel;
+			v.force = brume::Engine::forceOf(vel);  // (lot 27)
 		}
 	}
 	/// (uifin) The pads show something else: the pressure of the pads held goes with the
@@ -5106,6 +5194,7 @@ struct Surface {
 		m.a = engine.current >= 0 ? engine.scene[engine.current] : engine.scene[0];
 		engine.nowInto(m.a);
 		m.a.used = true;
+		m.level = engine.fin.life;  // (lot 27)
 		if (engine.current < 0)
 			std::snprintf(m.a.name, sizeof(m.a.name), "drone");
 		std::memcpy(m.locks, engine.voyLock, sizeof(m.locks));
@@ -5156,6 +5245,7 @@ struct Surface {
 		out.filt.reso[l] = was.filt.reso[l];
 		out.filt.xfm[l] = was.filt.xfm[l];  // (lot2012 restes3)
 		out.filt.env[l] = was.filt.env[l];
+		out.filt.shape[l] = was.filt.shape[l];  // (29/12)
 		friche::Pulse& p = out.pulse;
 		const friche::Pulse& w = was.pulse;
 		if (w.on && !p.on && (w.gate[l] > 0.f || w.filt[l] > 0.f)) {  // the GEN has no pulse: this one's, for the layers kept alone
@@ -5188,6 +5278,8 @@ struct Surface {
 		inMutate = false;
 		// (ultime) MUTATE reads the style of PAS 2/5 GEN, and its Target (New alone).
 		gen::mutate(genOut, anchor, seed, kind, amount, layer < 0 ? selected : layer, genSet.style, genSet.target);
+		if (engine.fin.life)  // (lot 30)
+			gen::openPs3100(genOut.a, *engine.ctx.scale, engine.ctx.root, genKeep, &anchor.a);
 		if (friche && (kind == gen::MK_ALL || kind == gen::MK_MOTION))  // (v2 FRICHE) the gates and the macros too
 		{
 			friche::mutatePulse(genOut.a.pulse, anchor.a.pulse, seed, amount, core::meter::id());  // (lot2012 mesure3)
@@ -5241,7 +5333,7 @@ struct Surface {
 		if (w == PEND_MUTATE)
 			mutateNow(pendKind);
 		else if (w == PEND_GEN)
-			genApply(nextSeed(genSeed), genSet.style, genSet.density, "GEN");
+			genApply(nextSeed(genSeed), genSet.style, genSet.density, "GEN", true);
 		else if (w == PEND_ANCHOR)
 			anchorBackNow();
 	}
@@ -5296,12 +5388,40 @@ struct Surface {
 		mutateKeepLevel(anchor);  // (r4) the anchor where the variation was heard
 		guide.say("MUTATE: back to the anchor");
 	}
+	/// (lot 27) What the last four GEN drew (their engines, their gates), as a number each.
+	struct LastDraws {
+		uint32_t h[4] = {};
+		int at = 0, count = 0;
+		bool has(uint32_t v) const { return core::genfresh::Recent::in(h, count, v); }
+		void add(uint32_t v) {
+			h[at] = v;
+			at = (at + 1) & 3;
+			count = count < 4 ? count + 1 : 4;
+		}
+	} lastKinds, lastGates;
+	/// The engines that play, whichever their columns.
+	static uint32_t kindsOf(const Atmos& a) {
+		uint64_t set = 0;
+		for (int l = 0; l < kLayers; l++)
+			if (a.notes[l] && a.param[pB(l, B_MUTE)] < 0.5f)
+				set |= 1ull << (static_cast<int>(std::lround(gen::clampTo(a.param[pB(l, B_ENGINE)], 0.f, K_COUNT - 1.f))) & 63);
+		return core::genfresh::mix(static_cast<uint32_t>(set), static_cast<uint32_t>(set >> 32));
+	}
+	/// The gates of the layers that play, their divisions.
+	static uint32_t gatesOf(const Atmos& a) {
+		uint32_t h = 2166136261u;
+		for (int l = 0; l < kLayers; l++)
+			if (a.notes[l] && a.pulse.gate[l] > 0.f)
+				h = core::genfresh::mix(h, a.pulse.pat[l] | static_cast<uint32_t>(l) << 16 | static_cast<uint32_t>(a.pulse.div[l] + 2) << 20);
+		return h;
+	}
 	/// GEN: a whole atmosphere in `style` (seed: the same gives the same;
 	/// `amount` = its density), into the atmosphere that plays, or the first
 	/// empty one (none: it plays, Duplicate + a scene keeps it); PAS 3/3 Voyage on:
 	/// the voyage of that atmosphere too, with its locks. A new anchor. One
 	/// entry of Undo. For the rack too: audio thread, nothing allocated.
-	void genApply(uint32_t seed, int style, float amount, const char* what) {
+	/// `ownSeed`: a seed nobody asked for (the button's), changed when it draws what just came out.
+	void genApply(uint32_t seed, int style, float amount, const char* what, bool ownSeed = false) {
 		style = clampi(style, 0, gen::ST_COUNT - 1);
 		if (friche != gen::isFricheStyle(style))  // (v2 FRICHE) a rack GEN in the other's style: this machine's own
 			style = styleIn(style);
@@ -5317,22 +5437,43 @@ struct Surface {
 			if (!engine.scene[s].used)
 				target = s;
 		materialNow(genBase);
-		// (ultime) Its Target (ALL as before) and its engines (CLASSIC as before).
-		gen::generate(genOut, genBase, genSet.voyage && tg == gen::TG_ALL ? target : -1, seed, style, amount, tg, genSet.pool, genSet.bars - 2);
-		if (gen::isFricheStyle(style))  // (lot2012 rosee4) shapes that are not euclidean, accents
-		{
-			if (tg != gen::TG_SOUND)  // (corr3) SOUND: the gates stay
-				friche::genShapes(genOut.a.pulse, seed, gen::fricheIndex(style), core::meter::id());  // (lot2012 mesure3) in the meter
+		const auto write = [&](uint32_t sd) {
+			// (ultime) Its Target (ALL as before) and its engines (CLASSIC as before).
+			gen::generate(genOut, genBase, genSet.voyage && tg == gen::TG_ALL ? target : -1, sd, style, amount, tg, genSet.pool, genSet.bars - 2);
+			if (gen::isFricheStyle(style))  // (lot2012 rosee4) shapes that are not euclidean, accents
+			{
+				if (tg != gen::TG_SOUND)  // (corr3) SOUND: the gates stay
+					friche::genShapes(genOut.a.pulse, sd, gen::fricheIndex(style), core::meter::id());  // (lot2012 mesure3) in the meter
+				if (tg != gen::TG_SOUND && engine.fin.life)
+					friche::genAccents(genOut.a.pulse, sd, gen::fricheIndex(style), core::meter::id());  // (lot 27)
+				if (tg == gen::TG_ALL)
+					friche::genDrift(genOut.a.pulse, sd, gen::fricheIndex(style));  // (lot 2512, machines)
+			}
+			gen::libertyMaterial(genOut, sd, tg, core::libertyDose(genLiberty, style == gen::ST_BFREE), style, genSet.pool);  // (lot2012 liane) + the engines  // (lot 1212 styles) LIBERTE
+		};
+		write(seed);
+		if (tg != gen::TG_SOUND && engine.fin.life) {
+			// (lot 27) Not the engines (Target ALL) nor the gates (FRICHE) of one of the last four GEN: a few
+			// seeds further when they come back. A seed the rack asks for is played as it is.
+			uint32_t sd = seed;
+			const auto again = [&] { return (tg == gen::TG_ALL && lastKinds.has(kindsOf(genOut.a))) || (friche && lastGates.has(gatesOf(genOut.a))); };
+			int t = 0;
+			for (; ownSeed && t < 8 && again(); t++)
+				write(sd = core::genfresh::mix(sd + 0x9E3779B9u, 0x47454E46u) | 1u);
+			if (t == 8 && again())
+				write(sd = seed);
 			if (tg == gen::TG_ALL)
-				friche::genDrift(genOut.a.pulse, seed, gen::fricheIndex(style));  // (lot 2512, machines)
+				lastKinds.add(kindsOf(genOut.a));
+			lastGates.add(gatesOf(genOut.a));
 		}
-		gen::libertyMaterial(genOut, seed, tg, core::libertyDose(genLiberty, style == gen::ST_BFREE), style, genSet.pool);  // (lot2012 liane) + the engines  // (lot 1212 styles) LIBERTE
 		keepLayers(genOut.a);  // (ultime v2) KEEP
 		// (lot 0812C, C7) A GEN of notes: the chord of its style for that atmosphere.
 		if (tg != gen::TG_SOUND)
 			genOut.a.degree = static_cast<int8_t>(gen::chordDegree(style, target));
 		if (tg != gen::TG_SOUND)  // (corrfiltres, S7) in a register its engines sound in (SOUND: the notes stay)
 			gen::raiseRegister(genOut.a, *engine.ctx.scale, engine.ctx.root, genKeep);
+		if (tg != gen::TG_NOTES && engine.fin.life)  // (lot 30)
+			gen::openPs3100(genOut.a, *engine.ctx.scale, engine.ctx.root, genKeep);
 		if (target >= 0) {
 			engine.handDrop(target);  // (2026-11-05) GEN stores by hand
 			engine.scene[target] = genOut.a;
@@ -5377,7 +5518,7 @@ struct Surface {
 	static constexpr int kGenLvlShown = -4;
 	uint32_t genTrimSerial = 0;
 	int genTrimScene = -1;
-	// (lot1512 niveaux, M16) FRICHE: a GEN whose morph moves the LEVELs. The trim waited for the
+	// (lot1512 niveaux, M16) FRICHE ((lot 27) and a new BRUME): a GEN whose morph moves the LEVELs. The trim waited for the
 	// end of the morph (2 to 4 bars) and FRICHE's first bars came 2 to 5 LU over the rest (TEKNO
 	// -18.3 / -18.1 / -15.4, then -20 to -22). Now it listens from the GEN and holds the level of
 	// what plays (the morph's mix of the two) at its target: its factor goes on both ends of the
@@ -5403,6 +5544,8 @@ struct Surface {
 				return true;
 			}
 		genTrim.upDb = 0.f;  // up once the morph is there
+		if (!friche && engine.fin.life)  // (lot 30) BRUME: little by little from its middle (a bed left at -28 to -34 for 5 s, then up at once)
+			genTrim.upDb = GenTrim::kMaxUp * gen::clampTo((engine.morph.t - 0.4f) / 0.4f, 0.f, 1.f);
 		if (morphTrim == MT_ON) {
 			constexpr float kBack = 2.2f / Space::kMasterGain;
 			genTrim.tick(engine.outL * kBack, engine.outR * kBack, [&](int l) -> float& { return mtLevel[l]; });
@@ -5412,7 +5555,7 @@ struct Surface {
 		for (int l = 0; l < kLayers; l++)
 			if (((genTrim.layers >> l) & 1) && mtTo[l] > 1e-6f) {
 				const int id = pA(l, A_LEVEL);
-				engine.morph.from[id] = mtFrom[l] * (mtLevel[l] / mtTo[l]);
+				engine.morph.from[id] = engine.morph.there[l] ? mtLevel[l] : mtFrom[l] * (mtLevel[l] / mtTo[l]);
 				engine.morph.to[id] = mtLevel[l];
 			}
 		return true;
@@ -5486,7 +5629,9 @@ struct Surface {
 			for (int l = 0; l < kLayers; l++)
 				if ((genTrim.layers >> l) & 1)
 					engine.morph.held[pA(l, A_LEVEL)] = true;
-		if (friche && engine.morph.active && !levelsStill && (genTrim.busy() || morphTrim == MT_DONE) && engine.sceneSerial == genTrimSerial &&
+		// (lot 27) BRUME too: during its morph a GEN was left as it came, up to 11 dB over, for 8 s, then
+		// went down at once.
+		if ((friche || engine.fin.life) && engine.morph.active && !levelsStill && (genTrim.busy() || morphTrim == MT_DONE) && engine.sceneSerial == genTrimSerial &&
 		    engine.current == genTrimScene && !(mutated && !mutTrim) && morphTrimTick())  // (lot1512 niveaux, M16)
 			return;
 		if (engine.morph.active && !levelsStill && genTrim.state == GenTrim::SETTLE && genTrim.t == 0.f)
@@ -5535,6 +5680,7 @@ struct Surface {
 		}
 		else
 			materialNow(intoBase);
+		intoBase.level = engine.fin.life;  // (lot 27)
 		const int tg = machineEmpty() ? gen::TG_ALL : (target >= 0 && target < gen::TG_COUNT ? target : genSet.target);
 		uint32_t sd = seed ? seed : genSeed;
 		gen::generate(intoOut, intoBase, -1, nextSeed(sd), st, genSet.density, tg, genSet.pool, genSet.bars - 2);
@@ -5542,6 +5688,8 @@ struct Surface {
 		{
 			if (tg != gen::TG_SOUND)  // (corr3)
 				friche::genShapes(intoOut.a.pulse, sd, gen::fricheIndex(st), core::meter::id());  // (lot2012 mesure3)
+			if (tg != gen::TG_SOUND && engine.fin.life)
+				friche::genAccents(intoOut.a.pulse, sd, gen::fricheIndex(st), core::meter::id());  // (lot 27)
 			if (tg == gen::TG_ALL)
 				friche::genDrift(intoOut.a.pulse, sd, gen::fricheIndex(st));  // (lot 2512, machines)
 		}
@@ -5553,6 +5701,8 @@ struct Surface {
 			intoOut.a.degree = static_cast<int8_t>(gen::chordDegree(st, s));
 		if (tg != gen::TG_SOUND)  // (corrfiltres, S7)
 			gen::raiseRegister(intoOut.a, *engine.ctx.scale, engine.ctx.root, genKeep);
+		if (tg != gen::TG_NOTES && engine.fin.life)  // (lot 30)
+			gen::openPs3100(intoOut.a, *engine.ctx.scale, engine.ctx.root, genKeep);
 		intoOut.a.used = true;
 		engine.handDrop(s);  // a GEN stores by hand
 		engine.scene[s] = intoOut.a;
@@ -5575,7 +5725,7 @@ struct Surface {
 			guide.say("GEN %.13s > ... on the bar", gen::styleName(genSet.style));
 			return;
 		}
-		genApply(nextSeed(genSeed), genSet.style, genSet.density, "GEN");
+		genApply(nextSeed(genSeed), genSet.style, genSet.density, "GEN", true);
 	}
 
 	/// Notes from outside, every sample (the module: V/OCT + GATE, or the link
@@ -5645,6 +5795,13 @@ struct Surface {
 		engine.ins.flush();
 		for (core::Insert& li : engine.layerIns)
 			li.flush();
+	}
+	/// (lot36) PANIC of the window: the drones let go (one entry of Undo brings their notes back), the space cut.
+	void hush() {
+		if (engine.anyOn())
+			keepState("the notes of every layer");
+		engine.hush();
+		panic();
 	}
 	void setRunning(bool run) {
 		if (running && !run)
@@ -5865,6 +6022,16 @@ struct Surface {
 		}
 		std::snprintf(b, sizeof(b), " adeg %d", static_cast<int>(a.degree));  // CHORDS: after, a reader of before stops before it
 		out += b;
+		if (layerShapeUsed(a.filt)) {  // (29/12) after: a reader of before stops before it
+			out += " lshape";
+			layerShapeTo(a.filt, out);
+		}
+		if (layerToneUsed(a.filt)) {  // (29/12) after too
+			float tv[kLayerToneFloats];
+			layerToneTo(a.filt, tv);
+			out += " ltone";
+			putFloats(out, tv, kLayerToneFloats);
+		}
 		return out;
 	}
 	/// (2026-12-01) The notes of the KEYS view, 64 numbers (written only when there are any).
@@ -5982,11 +6149,28 @@ struct Surface {
 				for (int l = 0; l < kLayers; l++)
 					a.filt.env[l] = clampFenv(ev[l]);
 		}
+		layerToneRest(a.filt);  // (29/12) not heard before on the Tone: only "ltone" says it
 		while (*p == ' ')
 			p++;
 		if (ok && !std::strncmp(p, "adeg", 4)) {  // absent (a text of before): `a` keeps the degree it had
 			p += 4;
 			a.degree = static_cast<int8_t>(clampi(static_cast<int>(num()), -12, 12));
+		}
+		while (*p == ' ')
+			p++;
+		if (ok && !std::strncmp(p, "lshape", 6)) {  // (29/12)
+			p += 6;
+			layerShapeFrom(a.filt, num);
+		}
+		while (*p == ' ')
+			p++;
+		if (ok && !std::strncmp(p, "ltone", 5)) {  // (29/12)
+			p += 5;
+			float tv[kLayerToneFloats];
+			for (float& v : tv)
+				v = static_cast<float>(num());
+			if (ok)
+				layerToneFrom(a.filt, tv);
 		}
 		a.used = true;
 		return ok;
@@ -6007,7 +6191,24 @@ struct Surface {
 	/// A control set from the panel (its ref, core::EditCell::t.ref): as an
 	/// encoder sets it (handMoved, the engine of a layer only when it may take it).
 	void editorSet(int ref, float v) {
-		if (ref >= kEditSurf && ref < kEditRefs) {
+		if (ref >= kEditShape && ref < kEditRefs) {  // (29/12)
+			const int l = (ref - kEditShape) / core::shape::SH_COUNT, i = (ref - kEditShape) % core::shape::SH_COUNT;
+			core::shape::Set& s = engine.filt.shape[l];
+			const float x = core::shape::clampCtl(i, v);
+			if (s.v[i] == x)
+				return;
+			s.v[i] = x;
+			if (x == core::shape::kDefs[i].def)
+				return;
+			s.wake(i, true);
+			// the envelope opens a filter that is open already: the Tone comes down half way, or nothing is heard
+			if (i <= core::shape::SH_FREL && s.v[core::shape::SH_FAMT] > 0.f && kv(pA(l, A_TONE)) > 0.75f) {
+				k(pA(l, A_TONE)) = 0.45f;
+				engine.handMoved(pA(l, A_TONE));
+			}
+			return;
+		}
+		if (ref >= kEditSurf && ref < kEditShape) {
 			surfSet(ref - kEditSurf, v);
 			return;
 		}
@@ -6058,18 +6259,187 @@ struct Surface {
 		if (ref == pG(G_ABSORB_SRC))
 			sayAbsorb();
 	}
+#ifdef PUSHRACK_APP
+	// --- (app) the steps of its page (core/AppSteps.hpp) -------------------------------------------------------
+	// "G0".."G7": a layer. The eight notes it can hold ("no": semitones over its root, kAppOwn: the field's own, none:
+	// off; "d": the field's own, to look at) and FRICHE's gate, sixteen steps ("g": 0 closed, else its level).
+	// "A": the voyage, eight stages: "s" its atmosphere (-1: skipped), "b" its bars, "lk" its locks.
+	// "PN", "PL", "PP": to look at, two a step, four steps an atmosphere: the letters of its name, the level of each layer
+	// that holds a note, its gates (fifteen bits; the sixteenth steps in "lk", a bit each: 0x8000 is kNoWord). ----
+	enum AppWord { AW_NOTE, AW_OWN, AW_GATE, AW_S, AW_B, AW_LOCKS, AW_COUNT };
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"no", 1.f}, {"d", 1.f}, {"g", 0.01f}, {"s", 1.f}, {"b", 1.f}, {"lk", 1.f}};
+	enum AppLine { AL_VOYAGE = kLayers, AL_NAMES, AL_LEVELS, AL_GATES, APP_LINES };
+	static constexpr const char* kAppLines[APP_LINES] = {"G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "A", "PN", "PL", "PP"};
+	static constexpr const char* kAppHeads[2] = {"voy", "part"};  // the stage it is at; how far, in hundredths
+	static constexpr int kAppOwn = 1000;
+	static_assert(kLayers == 8 && kRows == 8 && kScenes * 4 <= appcore::StepsBoard::kSteps && APP_LINES <= appcore::StepsBoard::kLines, "a line a layer, four steps an atmosphere");
+	struct AppWas {  // the voyage before the gesture appWasOf
+		float atmos[kVoyageSteps] = {}, bars[kVoyageSteps] = {};
+		VoyLock locks[kVoyageSteps][kVoyLocks];
+	} appWas;
+	int appWasOf = -1;
+	void appStep(const core::EditAsk& e) {
+		const int l = e.element, i = e.b, v = static_cast<int>(std::lround(std::isfinite(e.v) ? e.v : 0.f));
+		if (l == AL_VOYAGE)
+			appStage(e.a, i, v, e.gesture);
+		else if (l >= 0 && l < kLayers)
+			appLayer(e.a, l, i, v, e.gesture);
+	}
+	void appStage(int what, int i, int v, int gesture) {
+		if (i < 0 || i >= kVoyageSteps || what == appcore::kStepEnd || what == appcore::kLineMute || what == appcore::kLineSolo)
+			return;
+		if (appWasOf != gesture) {
+			appWasOf = gesture;
+			for (int s = 0; s < kVoyageSteps; s++) {
+				appWas.atmos[s] = kv(kVoyageStep + s), appWas.bars[s] = kv(kVoyageDur + s);
+				for (int n = 0; n < kVoyLocks; n++)
+					appWas.locks[s][n] = engine.voyLock[s][n];
+			}
+		}
+		keepGesture(gesture, "voyage");
+		switch (what) {
+			case appcore::kStepClear:
+				k(kVoyageStep + i) = 0.f;
+				engine.clearLocks(i);
+				break;
+			case appcore::kStepCopy:
+				if (v >= 0 && v / 128 == AL_VOYAGE && v % 128 < kVoyageSteps) {
+					k(kVoyageStep + i) = appWas.atmos[v % 128], k(kVoyageDur + i) = appWas.bars[v % 128];
+					for (int n = 0; n < kVoyLocks; n++)
+						engine.voyLock[i][n] = appWas.locks[v % 128][n];
+				}
+				break;
+			case AW_S: k(kVoyageStep + i) = static_cast<float>(clampi(v + 1, 0, kScenes)); break;
+			case AW_B: k(kVoyageDur + i) = clamp01(std::log2(static_cast<float>(clampi(v, 1, 64))) / 6.f); break;  // voyageBars() the other way
+			default: break;
+		}
+	}
+	void appLayer(int what, int l, int i, int v, int gesture) {
+		if (what == appcore::kLineMute || what == appcore::kLineSolo) {
+			if (what == appcore::kLineMute && (kv(pB(l, B_MUTE)) > 0.5f) != (v != 0))
+				panelAction(PA_MUTE, l);
+			else if (what == appcore::kLineSolo && engine.solo[l] != (v != 0))
+				panelAction(PA_SOLO, l);
+			return;
+		}
+		if (what == AW_NOTE && i >= 0 && i < kRows) {  // as PA_NOTE, or as a pad of KEYS
+			keepGesture(gesture, "notes");
+			if (engine.resting)
+				wake();
+			brume::Voice& q = engine.voice[l][i];
+			if (v == appcore::kNoWord) {
+				q.pedal = false;
+				if (q.on)
+					engine.noteOff(l, i);
+				return;
+			}
+			const int key = v == kAppOwn || v < 0 ? 0 : brume::keyOfOffset(*engine.ctx.scale, v);
+			const uint8_t to = static_cast<uint8_t>(key <= brume::kKeyMax ? key : 0);
+			if (q.on && !q.pedal && !q.ext)
+				q.key = to;
+			else
+				q.pedal = false, engine.noteOn(l, i, 1.f, to);
+			return;
+		}
+		if (what == AW_GATE && i >= 0 && i < friche::kSteps) {  // as the pads of GATE
+			keepGesture(gesture, "gate");
+			edited();
+			friche::Pulse& p = engine.pulse;
+			p.on = true;
+			int acc = 0;
+			for (int a = 1; a < friche::kAccLevels; a++)
+				if (std::fabs(friche::kAccGain[a] * 100.f - static_cast<float>(v)) < std::fabs(friche::kAccGain[acc] * 100.f - static_cast<float>(v)))
+					acc = a;
+			friche::accSet(p, l, i, v > 0 ? acc : 0);
+			p.pat[l] = static_cast<uint16_t>(v > 0 ? p.pat[l] | 1u << i : p.pat[l] & ~(1u << i));
+			if (v > 0 && p.gate[l] <= 0.f)
+				p.gate[l] = 1.f;  // a first step: the gate cuts
+		}
+	}
+	/// "voy": go to stage `arg` (its atmosphere; with its locks while the voyage runs).
+	void appHead(int what, int arg) {
+		if (what != 0 || arg < 0 || arg >= kVoyageSteps)
+			return;
+		const int a = engine.voyageAtmos(arg);
+		if (a < 0 || a >= kScenes || !engine.scene[a].used) {
+			guide.say("VOY %d: empty", arg + 1);
+			return;
+		}
+		if (kv(kVoyageOn) > 0.5f && engine.voyageStep >= 0) {
+			keepF("voyage step %d", arg + 1);
+			engine.voyageGo(arg);
+		}
+		else
+			askScene(a, false);
+	}
+	/// With the editor's values, while a page is up.
+	void publishSteps() {
+		appcore::StepsBoard& b = editor.steps;
+		if (!b.asked())
+			return;
+		for (int l = 0; l < kLayers; l++) {
+			const float root = engine.rootHz(l);
+			const friche::Pulse& p = engine.pulse;
+			for (int r = 0; r < kRows; r++) {
+				const brume::Voice& q = engine.voice[l][r];
+				const float hz = brume::padHz(*engine.ctx.scale, engine.ctx.root, l, engine.octaveOf(l), r, engine.partials(), engine.bankOf(l));
+				b.put(l, r, AW_NOTE, !q.on || q.ext ? appcore::kNoWord : q.key ? theory::degreeToSemitone(*engine.ctx.scale, q.key - 1) : kAppOwn);
+				b.put(l, r, AW_OWN, hz > 0.f && root > 0.f ? static_cast<int>(std::lround(12.f * std::log2(hz / root))) : 0);
+			}
+			for (int i = 0; i < friche::kSteps; i++) {
+				b.put(l, i, AW_GATE, friche && ((p.pat[l] >> i) & 1) ? static_cast<int>(std::lround(friche::kAccGain[friche::accOf(p, l, i)] * 100.f)) : 0);
+				if (i >= kRows)
+					b.put(l, i, AW_NOTE, appcore::kNoWord);
+			}
+			b.lineIs(l, friche::kSteps, friche && running ? gateStepNow(l) : -1, 60 + theory::floorMod(engine.ctx.root, 12) + 12 * brume::kHomeOctave[l]);
+			b.lineSays(l, "", kv(pB(l, B_MUTE)) > 0.5f, engine.solo[l]);
+		}
+		int at = kv(kVoyageOn) > 0.5f ? engine.voyageStep : -1;
+		for (int i = 0; i < kVoyageSteps; i++) {
+			const int a = engine.voyageAtmos(i);
+			b.put(AL_VOYAGE, i, AW_S, a), b.put(AL_VOYAGE, i, AW_B, static_cast<int>(std::lround(voyageBars(kv(kVoyageDur + i))))), b.put(AL_VOYAGE, i, AW_LOCKS, engine.locksOn(i));
+			if (at < 0 && a >= 0 && a == engine.current)
+				at = i;
+		}
+		b.lineIs(AL_VOYAGE, kVoyageSteps, at, -1);
+		for (int a = 0; a < kScenes; a++) {
+			const Atmos& q = engine.scene[a];
+			char name[9] = {};
+			if (q.used)
+				std::snprintf(name, sizeof(name), "%.8s", q.name[0] ? q.name : session::sceneTag(a));
+			const auto level = [&](int l) { return q.used && q.notes[l] ? clampi(static_cast<int>(std::lround(100.f * q.param[pA(l, A_LEVEL)])), 1, 100) : 0; };
+			const auto gate = [&](int l) { return q.used && q.pulse.on && q.pulse.gate[l] > 0.f ? static_cast<int>(q.pulse.pat[l]) & 0xFFFF : 0; };
+			for (int j = 0; j < 4; j++) {
+				const int s = 4 * a + j;
+				b.put(AL_NAMES, s, AW_S, static_cast<uint8_t>(name[2 * j])), b.put(AL_NAMES, s, AW_B, static_cast<uint8_t>(name[2 * j + 1]));
+				b.put(AL_LEVELS, s, AW_S, level(2 * j)), b.put(AL_LEVELS, s, AW_B, level(2 * j + 1));
+				b.put(AL_GATES, s, AW_S, gate(2 * j) & 0x7FFF), b.put(AL_GATES, s, AW_B, gate(2 * j + 1) & 0x7FFF);
+				b.put(AL_GATES, s, AW_LOCKS, gate(2 * j) >> 15 | gate(2 * j + 1) >> 15 << 1);
+			}
+		}
+		for (int k = AL_NAMES; k <= AL_GATES; k++)
+			b.lineIs(k, 4 * kScenes, -1, -1);
+		b.headIs(0, at);
+		b.headIs(1, engine.voyageStep >= 0 && engine.voyageLength > 0.f ? static_cast<int>(100.f * clamp01(1.f - engine.voyageLeft / engine.voyageLength)) : 0);
+		b.shown();
+	}
+#endif
 	void editorAsk(const core::EditAsk& e) {
 #ifdef PUSHRACK_APP
 		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
 #endif
 		switch (e.op) {
+#ifdef PUSHRACK_APP
+			case core::EA_STEP: appStep(e); break;
+			case core::EA_HEAD: appHead(e.a, e.b); break;
+#endif
 			case core::EA_SET:
 				if (e.a < 0 || e.a >= kEditRefs || (e.a >= kEditKind && e.a < kEditSurf) || (e.a >= kRackParams && e.a < kEditNative))
 					break;
 			{
 				bool was = mutated;
 				keepGesture(e.gesture, e.a < kParamCount ? param(e.a).shortName : "control");
-				if (materialFree(e.a >= kEditSurf ? kSurfBase + e.a - kEditSurf : e.a))
+				if (materialFree(e.a >= kEditShape ? kSurfBase + S_FMODEL0 : e.a >= kEditSurf ? kSurfBase + e.a - kEditSurf : e.a))
 					mutated = was;  // GEN's settings, AUTO STORE, MORPH...: the anchor stays
 				editorSet(e.a, e.v);
 				break;
@@ -6149,7 +6519,95 @@ struct Surface {
 	}
 	/// A button of the panel's editor (PanelAction): what the Push button or
 	/// pad does, on the layer `arg` the panel shows.
+#ifdef PUSHRACK_APP
+	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp): the gestures of the whole machine, then
+	/// (FRICHE) Roll, and Fill and Drift of each layer.
+	enum MoreSet { MS_ROLL, MS_FILL = 10, MS_DRIFT = 20, MS_XPM = 1000, MS_XPMS = 200 };
+	static_assert(racine::xpm::kAts <= MS_XPMS, "the numbers of MoreSet");
+	/// Which layers are the Xpander: they have its matrix (racine/XpanderMore.hpp).
+	uint32_t appMoreKey() const {
+		uint32_t k = 0;
+		for (int l = 0; l < kLayers; l++)
+			k |= engine.layer[l].want == K_XPANDER ? 1u << l : 0u;
+		return k;
+	}
+	void appMoreMatrix(appcore::MoreList& o) const {
+		for (int l = 0; l < kLayers; l++) {
+			if (engine.layer[l].want != K_XPANDER)
+				continue;
+			o.element = l;
+			racine::xpm::more(o, MS_XPM + l * MS_XPMS, std::to_string(l + 1), [this, l](int f, int it) { return xpander::getFieldNative(engine.native[l][K_XPANDER], f, it); },
+			                  [this, l](int f, int it, int v, char* out, int size) {
+				                  float n[xpander::XP_COUNT];
+				                  std::memcpy(n, engine.native[l][K_XPANDER], sizeof(n));
+				                  xpander::setFieldNative(n, f, it, v);
+				                  xpander::fieldTextNative(n, f, it, out, size);
+			                  });
+		}
+		o.element = 0;
+	}
+	void appMore(appcore::MoreList& o) const {
+		appMoreMatrix(o);
+		static const char* const kinds[1 + gen::MK_COUNT] = {"ALL", gen::kindName(0), gen::kindName(1), gen::kindName(2), gen::kindName(3), gen::kindName(4)};
+		static_assert(gen::MK_COUNT == 5, "the kinds of MUTATE of its page");
+		o.kinds(PA_MUTATE, 1 + gen::MK_COUNT, kinds);
+		o.flip("ABSORB", "Absorb", PA_ABSORB);
+		o.flip("HOLDALL", "Hold Every Note", PA_PEDAL);
+		o.button("TAKELOOP", "Take One Loop", PA_TAPE);
+		o.button("CUTTAILS", "Cut The Tails", PA_TAILS);
+		if (!friche)
+			return;
+		static const std::vector<std::string> kDiv = [] {
+			std::vector<std::string> v(1);
+			for (const char* c = indus::kDivSteps; *c; c++)
+				if (*c == '|')
+					v.emplace_back();
+				else
+					v.back() += *c;
+			return v;
+		}();
+		o.list("ROLL", "Roll", MS_ROLL, static_cast<int>(kDiv.size()), nullptr, indus::DV_16, [this] { return static_cast<int>(std::lround(engine.pulse.roll)); }).words = [](float v) {
+			const size_t i = static_cast<size_t>(std::lround(v));
+			return i < kDiv.size() ? kDiv[i] : std::string();
+		};
+		for (o.element = 0; o.element < kLayers; o.element++) {
+			const int l = o.element;
+			o.list(o.of("FILL"), "Fill", MS_FILL + l, friche::kSteps + friche::kShapes + 1, nullptr, 0, [this, l] { return fillNow(l); }).words = [](float v) {
+				const int n = static_cast<int>(std::lround(v));
+				return n <= 0 ? std::string("-") : n <= friche::kSteps ? std::to_string(n) + " OF 16" : std::string(friche::kShapeList[n - friche::kSteps - 1].name);
+			};
+			o.knob(o.of("DRIFT"), "Drift", MS_DRIFT + l, 0.f, [this, l] { return engine.pulse.drift[l]; });
+		}
+		o.element = 0;
+	}
+	void appMoreSet(int k, float v) {
+		if (k >= MS_XPM) {
+			const int l = (k - MS_XPM) / MS_XPMS, at = (k - MS_XPM) % MS_XPMS;
+			if (l >= kLayers || at >= racine::xpm::kAts || engine.layer[l].want != K_XPANDER)
+				return;
+			keepGesture(1000 + kNativeBase + l * 100 + 99, "MATRIX");
+			const racine::xpm::At a = racine::xpm::at(at);
+			const int n = xpander::setFieldNative(engine.native[l][K_XPANDER], a.f, a.it, static_cast<int>(std::lround(v)));
+			if (n >= 0)
+				engine.handMovedNative(l, n);
+			return;
+		}
+		if (k == MS_ROLL) {
+			keepGesture(1000 + kSurfBase + S_FROLL, "roll");
+			edited();
+			surfSet(S_FROLL, v);
+		}
+		else if (k >= MS_FILL && k < MS_FILL + kLayers)
+			fillTo(k - MS_FILL, static_cast<int>(std::lround(v)));
+		else if (k >= MS_DRIFT && k < MS_DRIFT + kLayers)
+			driftTo(k - MS_DRIFT, v, v > engine.pulse.drift[k - MS_DRIFT]);
+	}
+#endif
 	void panelAction(int a, int arg) {
+#ifdef PUSHRACK_APP
+		if (a >= appcore::kMoreAct)
+			return appMoreSet(a - appcore::kMoreAct, appcore::moreOf(arg));
+#endif
 		int l = clampi(arg & 15, 0, kLayers - 1);
 		switch (a) {
 			case PA_NEW: newChordOf(l); break;
@@ -6161,7 +6619,16 @@ struct Surface {
 			case PA_SOLO:
 				keepF("solo of layer %d", l + 1);
 				engine.solo[l] = !engine.solo[l];
+				guide.say("L%d SOLO %s", l + 1, engine.solo[l] ? "on" : "off");
 				break;
+			case PA_MUTE: {  // (souris) as Shift + its button
+				const int id = pB(l, B_MUTE);
+				keepF("mute of layer %d", l + 1);
+				k(id) = kv(id) > 0.5f ? 0.f : 1.f;
+				engine.handMoved(id);
+				guide.say("L%d %s", l + 1, kv(id) > 0.5f ? "MUTED" : "on");
+				break;
+			}
 			case PA_NOTE: {  // (corr3) as a pad: Undo, MUTATE's next anchor, a silent machine comes back
 				const int r = clampi(arg >> 4, 0, kRows - 1);
 				keepF("a note of layer %d", l + 1);
@@ -6221,6 +6688,11 @@ struct Surface {
 				break;
 			}
 			case PA_EMPTY: layerEmpty(l); break;  // (2026-11-04)
+#ifdef PUSHRACK_APP
+			case PA_NEXT: layerToNext(l); break;
+			case PA_GATENONE: gateNone(l); break;
+			case PA_GATEALL: gateToAll(l); break;
+#endif
 			case PA_TAILS: tailsCut(); break;  // (FINAL)
 			case PA_USER_SAVE: userSaveAsked = true; break;
 			case PA_MUTATE: mutatePress(arg >= 1 && arg <= gen::MK_COUNT ? arg - 1 : gen::MK_ALL); break;
@@ -6242,6 +6714,8 @@ struct Surface {
 	/// Rack param, a dose.
 	int editorLockRef(int ref, int element) const {
 		(void) element;
+		if (ref >= kEditShape)  // (29/12)
+			return -1;
 		if (ref >= kEditSurf && ref < kEditRefs)
 			return ref - kEditSurf < S_LDOSE0 + kLayers || isFiltCtl(ref - kEditSurf) ? kSurfBase + ref - kEditSurf : -1;
 		if (ref >= kEditNative && ref < kEditKind) {
@@ -6307,6 +6781,9 @@ struct Surface {
 		// (2026-11-03) The surface's own controls, MUTATE's anchor, the locks of the voyage.
 		for (int n = 0; n < S_COUNT; n++)
 			editor.show(kEditSurf + n, surfValue(n));
+		for (int l = 0; l < kLayers; l++)  // (29/12)
+			for (int i : kLayerShape)
+				editor.show(core::shape::refOf(kEditShape, l, i), engine.filt.shape[l].v[i]);
 		for (int s = 0; s < kScenes; s++)
 			editor.showChain(s, chain.next(s));  // (2026-11-04) the panel's "Chain to..."
 		editor.showAction(PA_ANCHOR, mutated && anchorSerial == engine.sceneSerial);
@@ -6328,6 +6805,9 @@ struct Surface {
 		}
 		else
 			editor.showLocksEnd(-1, 0);
+#ifdef PUSHRACK_APP
+		publishSteps();
+#endif
 	}
 
 	// --- the Push view -----------------------------------------------------------------------
@@ -7498,6 +7978,20 @@ struct Surface {
 				putFloats(out, f.env, kLayers);
 				out += "\n";
 			}
+			if (layerShapeUsed(f)) {  // (29/12) "lshape <tag> n place value...", after its "lfilt"
+				std::snprintf(b, sizeof(b), "lshape %d", tag);
+				out += b;
+				layerShapeTo(f, out);
+				out += "\n";
+			}
+			if (layerToneUsed(f)) {  // (29/12) "ltone <tag> e1..e8 r1..r8", after its "lfilt" and its "lfenv"
+				float tv[kLayerToneFloats];
+				layerToneTo(f, tv);
+				std::snprintf(b, sizeof(b), "ltone %d", tag);
+				out += b;
+				putFloats(out, tv, kLayerToneFloats);
+				out += "\n";
+			}
 		};
 		lines(-1, engine.filt);
 		if (mutated && anchorSerial == engine.sceneSerial)
@@ -7845,6 +8339,7 @@ struct Surface {
 					v = static_cast<float>(num());
 				brume::LayerFilt f;
 				layerFiltFrom(f, fv);
+				layerToneRest(f);  // (29/12) a RESO on the Tone, not heard before: only "ltone" says it
 				if (tag == -1)
 					engine.filt = f;
 				else if (tag == -2)
@@ -7864,7 +8359,29 @@ struct Surface {
 				brume::LayerFilt* f = tag == -1 ? &engine.filt : tag == -2 ? &an.a.filt : (tag == -3 && mo.active) ? &mo.filtTo : (tag >= 0 && tag < kScenes) ? &engine.scene[tag].filt : nullptr;
 				if (f)
 					for (int l = 0; l < kLayers; l++)
-						f->env[l] = clampFenv(ev[l]);
+						f->env[l] = layerOnTone(*f, l) ? 0.f : clampFenv(ev[l]);  // (29/12) as its RESO
+				if (tag == -3 && mo.active)
+					mo.filtPending = true;
+			}
+			else if (word("ltone")) {  // (29/12) the ENV and the RESO of the layers on the Tone, after its "lfilt"
+				int tag = static_cast<int>(num());
+				float tv[kLayerToneFloats];
+				for (float& v : tv)
+					v = static_cast<float>(num());
+				brume::LayerFilt* f = tag == -1 ? &engine.filt : tag == -2 ? &an.a.filt : (tag == -3 && mo.active) ? &mo.filtTo : (tag >= 0 && tag < kScenes) ? &engine.scene[tag].filt : nullptr;
+				if (f)
+					layerToneFrom(*f, tv);
+				if (tag == -3 && mo.active)
+					mo.filtPending = true;
+			}
+			else if (word("lshape")) {  // (29/12) the shape of the layers, after its "lfilt"
+				int tag = static_cast<int>(num());
+				brume::LayerFilt read;
+				layerShapeFrom(read, num);
+				brume::LayerFilt* f = tag == -1 ? &engine.filt : tag == -2 ? &an.a.filt : (tag == -3 && mo.active) ? &mo.filtTo : (tag >= 0 && tag < kScenes) ? &engine.scene[tag].filt : nullptr;
+				if (f)
+					for (int l = 0; l < kLayers; l++)
+						f->shape[l] = read.shape[l];
 				if (tag == -3 && mo.active)
 					mo.filtPending = true;
 			}
@@ -7902,6 +8419,7 @@ struct Surface {
 			if (engine.layer[l].want == kd || engine.mayTake(l, kd)) {
 				engine.layer[l].want = engine.layer[l].kind = kd;
 				engine.layer[l].switchGain = 1.f;
+				engine.layer[l].switchWait = 0.f;
 			}
 		}
 		for (int l = 0; l < kLayers; l++) {

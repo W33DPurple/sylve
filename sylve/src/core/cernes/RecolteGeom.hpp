@@ -22,8 +22,9 @@ constexpr float kLanesX = kMargin, kLanesY = kTop, kLanesW = 450.f, kLanesH = 25
 constexpr float kLane0Y = 9.f, kLanePitch = 30.f, kLaneH = 28.f;
 constexpr float kNameX = 12.f;                         // the number and the source, the bars under
 constexpr float kKeyX = 86.f, kKeySize = 22.f, kKeyPitch = 25.f;
-constexpr float kWaveX = kKeyX + 4 * kKeyPitch + 6.f;  // 192
-constexpr float kWaveW = kLanesW - kWaveX - 10.f;      // 248
+constexpr float kMsX = kKeyX + 4 * kKeyPitch - 1.f, kMsW = 34.f;  // (souris) M and S
+constexpr float kWaveX = kMsX + kMsW + 5.f;            // 224
+constexpr float kWaveW = kLanesW - kWaveX - 10.f;      // 216
 // The right: the track chosen, the scenes, the editor.
 constexpr float kRightX = kLanesX + kLanesW + kGutter;  // 480
 constexpr float kRightW = kW - kMargin - kRightX;       // 705

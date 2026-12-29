@@ -99,10 +99,10 @@ struct SidechainBus {
 	// decay is the publisher's: a reader's RELEASE can never be shorter than
 	// it): core::SidechainHit below gives an impulse for core::dyn::Duck.
 	//
-	// THE CONDUCTOR. When the SC BUS page is anywhere but at its defaults, Core
+	// THE CONDUCTOR. When the SC BUS page is anywhere but at LENGTH KEY and FORET, Core
 	// publishes the envelope everybody reads (the key it chose, the ghost, the
 	// length on the tempo, the part of the velocity): read() returns it in
-	// place of the loudest cell. At its defaults Core does not conduct.
+	// place of the loudest cell. Else Core does not conduct.
 	//
 	// AMOUNT. A gain on what every reader reads (the scene macro "pumping").
 	void strike(int64_t frame, float vel) {
@@ -141,8 +141,8 @@ struct SidechainBus {
 	}
 	/// THE REPORT. A machine with a duck of its own says how deep it is, every
 	/// sample or every block (`depth` 0..1; 0 = none); Core shows "+M" over a
-	/// channel ducked twice (its own DUCK and the machine's). Nobody reports
-	/// yet: the machines will (the second wave).
+	/// channel ducked twice (its own DUCK and the machine's). RACINE and SPORE
+	/// say it since 2026-11-17, every machine with a duck since the lot22: DuckReport.
 	void reportDuck(int64_t who, int64_t frame, float depth) {
 		int mine = -1;
 		for (int i = 0; i < kReports && mine < 0; i++)
@@ -231,6 +231,19 @@ struct SidechainHit {
 		if (!bus.lastHit(frame, 64, age, vel))
 			return 0.f;  // an old hit (the reader was asleep): no dip out of time
 		return vel > 0.f ? vel : 0.f;
+	}
+};
+
+/// (lot22) A machine's report of its own duck, every sample: what the dip takes
+/// now (0..1), held a second so that Core's "+M" does not blink with the kick.
+struct DuckReport {
+	float held = 0.f;
+	void operator()(int64_t who, int64_t frame, float taken) {
+		held = taken > held ? taken : held - held / 48000.f;
+		if (held < 0.01f)
+			held = 0.f;
+		if ((frame & 63) == 0)
+			SidechainBus::get().reportDuck(who, frame, held);
 	}
 };
 
@@ -329,15 +342,17 @@ private:
 // --- (2026-11-12) Core's SC BUS page: what the bus carries ---------------------------------
 /// The settings of the page (plain floats: Undo copies them, the patch saves
 /// them as numbers). Every default = the bus as before: FORET's kick, no
-/// ghost, its own length, all of its velocity, the returns not ducked, all of it.
-enum ScKey : uint8_t { SCKEY_FORET = 0, SCKEY_CLOCK = 9, kScKeys = 10 };  // 1..8 = Core's channel n
-enum ScLength : uint8_t { SCLEN_SOURCE, SCLEN_32, SCLEN_16, SCLEN_8, SCLEN_4, kScLengths };
-constexpr const char* kScLengthNames[kScLengths] = {"FORET", "1/32", "1/16", "1/8", "1/4"};
-constexpr float kScLengthBeats[kScLengths] = {0.f, 0.125f, 0.25f, 0.5f, 1.f};
+/// ghost, all of its velocity, the returns not ducked, all of it; (lot22) but LENGTH:
+/// OWN in a new Core, KEY (the bus as it was, "FORET" then) in a patch of before.
+// 1..8 = Core's channel n, (lot22) 10..17 = its channels 9..16 (keyChannel, keyOf)
+enum ScKey : uint8_t { SCKEY_FORET = 0, SCKEY_CLOCK = 9, kScKeys = 18 };
+enum ScLength : uint8_t { SCLEN_SOURCE, SCLEN_32, SCLEN_16, SCLEN_8, SCLEN_4, SCLEN_OWN, kScLengths };
+constexpr const char* kScLengthNames[kScLengths] = {"KEY", "1/32", "1/16", "1/8", "1/4", "OWN"};
+constexpr float kScLengthBeats[kScLengths] = {0.f, 0.125f, 0.25f, 0.5f, 1.f, 0.f};
 struct ScBusSet {
-	float key = 0.f;     // ScKey: FORET, CH 1-8, CLOCK
+	float key = 0.f;     // ScKey: FORET, CH 1-8, CLOCK, CH 9-16
 	float ghost = 0.f;   // 0 OFF, 1 ON
-	float length = 0.f;  // ScLength
+	float length = SCLEN_OWN;  // ScLength
 	float vel = 1.f;     // 0..1: the part of the hit's velocity in the height of the dip
 	float retA = 0.f;    // 0..1: Return A (the shared reverb) dips under the bus
 	float retB = 0.f;    // 0..1: Return B (the shared echo)
@@ -346,6 +361,12 @@ struct ScBusSet {
 		int k = static_cast<int>(key + 0.5f);
 		return k < 0 ? 0 : (k >= kScKeys ? kScKeys - 1 : k);
 	}
+	/// The channel of Core that is the key, 0..15, -1 = FORET or the clock.
+	int keyChannel() const {
+		const int k = keyIndex();
+		return k == SCKEY_FORET || k == SCKEY_CLOCK ? -1 : (k < SCKEY_CLOCK ? k - 1 : k - 2);
+	}
+	static float keyOf(int channel) { return static_cast<float>(channel < 8 ? channel + 1 : channel + 2); }
 	int lengthIndex() const {
 		int k = static_cast<int>(length + 0.5f);
 		return k < 0 ? 0 : (k >= kScLengths ? kScLengths - 1 : k);
@@ -362,8 +383,10 @@ struct ScBusSet {
 ///            0.4 % in a sample is a hit coming; its top is the velocity), and
 ///            its decay is measured (the ghost decays as the kick does).
 ///   CH n     a hit when the level of Core's channel n (before its strip)
-///            crosses 1 V going up (it rearms under 0.5 V); the envelope of
-///            LENGTH FORET is that level itself.
+///            crosses half of its loudest of late going up, (lot22) 0.1 V at
+///            least (it was 1 V whatever the machine: a soft kick never keyed
+///            anything), and rearms at a quarter; the envelope of LENGTH KEY is
+///            that level itself.
 ///   CLOCK    a hit on every beat while the clock runs.
 ///   GHOST    the clock running and the key not CLOCK: on every step where
 ///            FORET's kick is written (core::KickPattern; none: on every
@@ -371,16 +394,19 @@ struct ScBusSet {
 ///            the step (more on a swung off-beat): the pump goes on when the
 ///            kick is muted, soloed away, or not there. (A step the kick's
 ///            probability skips is pumped too.)
-///   LENGTH   FORET: the source's own envelope (a ghost or a clock hit decays
-///            as FORET's last kick did, 152 ms before any). 1/32 .. 1/4: from
-///            each hit a dip of exactly that long on the tempo (up in 0.5 ms,
-///            back along half a cosine).
+///   LENGTH   KEY: the source's own envelope (a ghost or a clock hit decays
+///            as FORET's last kick did, 152 ms before any): no dip can be
+///            shorter than it, whatever the RELEASE of the machine. 1/32 .. 1/4:
+///            from each hit a dip of exactly that long on the tempo (up in
+///            0.5 ms, back along half a cosine). (lot22) OWN: the hit alone,
+///            3 ms at its height: each machine, each channel lets go at its own
+///            RELEASE, the short ones too.
 ///   VEL      the height of a dip: (1 - VEL) + VEL x the hit's velocity.
 struct ScConductor {
 	struct In {
 		float raw = 0.f;            // FORET's envelope (SidechainBus::raw)
 		bool rawLive = false;       // a FORET publishes
-		const float* chKey = nullptr;  // Core's eight channel levels, 0..1 (5 V = 1)
+		const float* chKey = nullptr;  // the levels of Core's sixteen channels, 0..1 (5 V = 1)
 		bool running = false;
 		double beats = 0.0;         // the clock, in beats from its start
 		float bpm = 120.f;
@@ -400,7 +426,7 @@ struct ScConductor {
 	float sr = 48000.f;
 	int64_t n = 0;
 	// FORET's hits, read in its envelope
-	float prevRaw = 0.f, risePeak = 0.f;
+	float prevRaw = 0.f, risePeak = 0.f, riseStep = 0.f;
 	bool rising = false;
 	float decay = 0.f;         // FORET's per-sample decay, measured (0: not yet)
 	float lastVel = 1.f;       // the velocity of the last real hit
@@ -408,6 +434,7 @@ struct ScConductor {
 	float hitHeight = 0.f;     // the height of the last hit's dip
 	// a channel as the key
 	bool chArmed = true;
+	float chPeak = 0.f;        // its loudest of late (falls in 2 s)
 	// the clock, the ghost
 	int64_t lastStep = -1, lastBeat = -1;
 	int64_t pendingAt = -1, pendingFrom = 0;
@@ -433,6 +460,7 @@ struct ScConductor {
 		Out o;
 		n++;
 		int key = s.keyIndex();
+		const int chan = s.keyChannel();
 		// 1. The real hits of the key.
 		bool real = false;
 		float realVel = 1.f;
@@ -443,11 +471,19 @@ struct ScConductor {
 					risePeak = 0.f;
 				rising = true;
 				risePeak = r > risePeak ? r : risePeak;
+				riseStep = r - prevRaw;
 			}
 			else if (rising) {
 				rising = false;
 				real = true;
 				realVel = risePeak > prevRaw ? risePeak : prevRaw;
+				// (lot22) Where the rise is going (its steps shrink by the same part each
+				// time): it was read a tenth too low, and a dip keyed by the hits stopped
+				// at -16 dB of 24.
+				const float q = riseStep > 0.f ? (r - prevRaw) / riseStep : 0.f;
+				if (q > 0.5f && q < 0.998f)
+					realVel = r + (r - prevRaw) * q / (1.f - q);
+				realVel = realVel > 1.f ? 1.f : realVel;
 			}
 			else if (r < prevRaw && prevRaw > 0.05f && r > 0.f) {
 				float q = r / prevRaw;
@@ -455,15 +491,18 @@ struct ScConductor {
 			}
 			prevRaw = r;
 		}
-		else if (key >= 1 && key <= 8) {
-			float k = in.chKey ? in.chKey[key - 1] : 0.f;
-			if (chArmed && k > 0.2f) {
+		else if (chan >= 0) {
+			float k = in.chKey ? in.chKey[chan] : 0.f;
+			float at = 0.5f * chPeak;
+			at = at > 0.02f ? at : 0.02f;
+			if (chArmed && k > at && n - lastReal > static_cast<int64_t>(0.05f * sr)) {
 				real = true;
 				realVel = 1.f;
 				chArmed = false;
 			}
-			else if (k < 0.1f)
+			else if (k < 0.5f * at)
 				chArmed = true;
+			chPeak = k > chPeak ? k : chPeak - chPeak / (2.f * sr);
 			prevRaw = 0.f;
 			rising = false;
 		}
@@ -521,13 +560,19 @@ struct ScConductor {
 		// 4. The envelope.
 		int len = s.lengthIndex();
 		float env = 0.f;
-		if (len == SCLEN_SOURCE) {
+		if (len == SCLEN_OWN) {
+			if (n - lastHit < static_cast<int64_t>(0.003f * sr))
+				env = hitHeight;
+			else if (rising)  // FORET's kick on its way up: no need to wait for its top
+				env = s.vel >= 1.f ? in.raw : height(s, in.raw);
+		}
+		else if (len == SCLEN_SOURCE) {
 			if (key == SCKEY_FORET) {
 				float f = s.vel >= 1.f ? 1.f : (lastVel > 0.01f ? height(s, lastVel) / lastVel : 1.f);
 				env = in.raw * f;
 			}
-			else if (key >= 1 && key <= 8)
-				env = in.chKey ? in.chKey[key - 1] : 0.f;
+			else if (chan >= 0)
+				env = in.chKey ? in.chKey[chan] : 0.f;
 			env = synth > env ? synth : env;
 		}
 		else {
@@ -541,7 +586,7 @@ struct ScConductor {
 			}
 		}
 		o.env = env < 0.f ? 0.f : (env > 1.f ? 1.f : env);
-		// Away from the defaults, and with something to say: no FORET, no ghost,
+		// Not the bus as it was (plain()), and with something to say: no FORET, no ghost,
 		// no other key = nobody on the bus, as before (ORAGE's PUMP keeps its clock).
 		o.conduct = !s.plain() && (in.rawLive || key != SCKEY_FORET || s.ghost >= 0.5f);
 		// 5. Who answers (the display).
@@ -550,7 +595,7 @@ struct ScConductor {
 			state = in.running ? ST_CLOCK : ST_NOBODY;
 		else if (n - lastGhost < barish && lastGhost > lastReal)
 			state = ST_GHOST;
-		else if (key >= 1 && key <= 8)
+		else if (chan >= 0)
 			state = ST_CHANNEL;
 		else
 			state = in.rawLive ? ST_FORET : ST_NOBODY;

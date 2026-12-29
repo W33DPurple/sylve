@@ -1,0 +1,83 @@
+# MIXER: the channel chosen, opened beside the faders (28/12, lot22). FORÊT's fader is down: MASTER is RACINE alone,
+# FORÊT still gives the key. Played before the kill: MASTER -9.6 dB, after it -22.3, given back -9.7 (28/12).
+neuve
+accueil 0
+bulle 0
+attendre 400
+gen Foret HOUSE 3
+gen Racine HOUSE 5
+choisir Racine
+page 0
+attendre 300
+
+dire at rest, the faders alone
+attendu vu fader RACINE
+attendu vu pas strip DEPTH
+capture ../robot/41_mixer/repos.png
+clic "channel detail"
+attendre 300
+attendu vu strip DEPTH
+attendu vu strip A 224
+attendu vu fader RACINE
+attendu dit strip HIGH : 0dB
+attendu dit strip KEY : FORÊT's kick
+capture ../robot/41_mixer/cote.png
+
+dire a kill, and Ctrl+Z
+glisser "fader FORÊT" 0 220
+lecture 1
+mesures 4
+son x
+mesures 4
+son sans rien
+attendu son PushCore -45 6
+clic "strip KILL LOW"
+mesures 4
+son LOW coupe
+attendu bouge PushCore -80 -2
+touche z 2
+mesures 4
+son rendu
+attendu bouge PushCore 2 80
+
+dire the duck, under FORÊT's kick, then under its own hits
+glisser "strip DEPTH" 300 0
+attendre 200
+attendu dit strip DEPTH : -24.0dB
+# the bass of HOUSE plays between the kicks: a RELEASE as long as it goes holds it down
+glisser "strip RELEASE" 300 0
+attendre 200
+attendu dit strip RELEASE : 2.00s
+mesures 4
+son creuse
+attendu bouge PushCore -60 -3
+capture ../robot/41_mixer/duck.png
+clic "strip UNDER"
+attendre 200
+attendu vu Its hits alone: a dip as short as RELEASE
+clic "Its hits alone: a dip as short as RELEASE"
+attendre 200
+attendu dit strip UNDER : Its hits
+double "strip DEPTH"
+attendre 200
+attendu dit strip DEPTH : off
+
+dire the key of every duck, from the menu of a machine
+clic "fader RACINE" d
+attendre 200
+clic "Every duck listens to it"
+attendre 200
+attendu dit strip KEY : RACINE
+
+dire the insert in place of the sends
+clic "strip INSERT"
+attendre 200
+attendu vu pas strip A 224
+attendu vu strip EFFECT
+capture ../robot/41_mixer/insert.png
+
+dire closed again
+clic "channel detail"
+attendre 300
+attendu vu pas strip DEPTH
+lecture 0

@@ -47,7 +47,7 @@ constexpr int kKitFamilies = 15;
 // kits of the hard and psy styles of GEN's third page, INIT last (a bank file
 // that says "INIT" still falls there: bankFamilyByName).
 constexpr const char* kKitFamilyName[kKitFamilies] = {"FOREST PSY", "PSY CHILL", "ACOUSTIC", "TECHNO",
-                                                       "HOUSE", "BREAKS/DNB", "HIPHOP/LOFI", "HARD/PSY", "MACHINES", "MACHINES 2", "WORLD", "MACHINES 3", "MACHINES 4", "MATTER", "MATTER 2"};
+                                                       "HOUSE", "BREAKS/DNB", "HIPHOP/LOFI", "HARD/PSY", "MACHINES", "MACHINES 2", "WORLD", "MACHINES 3", "MACHINES 4", "MATTER", "MATTER/707"};
 constexpr int kKitHardPsy = 7;
 /// The kits of each family, the most useful first; -1 = an empty place of its page.
 constexpr int kKitFamilyKits[kKitFamilies][8] = {
@@ -65,7 +65,7 @@ constexpr int kKitFamilyKits[kKitFamilies][8] = {
 	{kKitDmx, kKitPlumbutt, kKitHardcore, kKitDiscoBox, kKitLarsen, kKitGated, kKitSwarm, -1}, // (lot 2512) DMX PLUMBUTT HARDCORE; (lot 2612) DISCO BX LARSEN GATED SWARM
 	{kKitTubes, kKitBent, kKitMouth, kKitVactrol, kKitMesh, kKitMotors, kKitPhone, -1}, // (lot 2512c) the boxes no one sells; (lot 2512d) PHONE beside MOTORS
 	{kKitWater, kKitGlass, kKitPaper, kKitWires, kKitRadio, kKitFauna, kKitPalmas, -1}, // (lot 2512d) matters and places
-	{kKitPrepared, kKitScrap, -1, -1, -1, -1, -1, -1}, // (lot 2612) a prepared piano, a breaker's yard
+	{kKitPrepared, kKitScrap, kKitTr707, -1, -1, -1, -1, -1}, // (lot 2612) a prepared piano, a breaker's yard; (28/12) the TR-707, the only page with room
 };
 /// The family of factory kit `kit`, -1 = none (out of range).
 inline int kitFamilyOf(int kit) {
@@ -79,7 +79,7 @@ inline int kitFamilyOf(int kit) {
 // Browse: a page a family, eight places a page; the first eight pages with the
 // pattern, the next eight the sound alone.
 constexpr int kKitSlots = 2 * kKitFamilies * 8;
-// (lot 2412) The ninth to fifteenth families (MACHINES, MACHINES 2, WORLD, MACHINES 3, MACHINES 4, MATTER, MATTER 2) come after those sixteen pages, which
+// (lot 2412) The ninth to fifteenth families (MACHINES, MACHINES 2, WORLD, MACHINES 3, MACHINES 4, MATTER, MATTER/707) come after those sixteen pages, which
 // keep their scene buttons: pages 17, 19, 21, 23, 25, 27 and 29 with the pattern, 18, 20, 22, 24, 26, 28 and 30 the sound alone.
 constexpr int kKitScened = 8;  // the families of the sixteen first pages
 /// The family of page `page` (a page = eight places), and whether it brings the pattern.
@@ -165,7 +165,7 @@ constexpr int kOrderCount = kVoices + kExtVoices + perc::kKinds;  // (SONS4) + t
 constexpr int kVoiceOrderBase[] = {
 	0, 16, 37, 23, 63, 64, 65, 66, 67, 68, 69, 70, 155, 158, 71, 72, 106, 107, 122, 130, 163, FORET_BOX(V_KICK),  // (lot 0312, percus) SDS KICK last; (v2 moteurs) MBASE 11 after HARDTAIL; (reana3) HARDTAIL after HARDKICK; (SONS4) AC KICK, CONC BD; KICK: 808 BD, 909 BD, 606 BD, 78 BD, then PSY KICK .. CLICK K; (ultime) BIA KICK, BIA LIQD
 	22, 10, 90, 91, 92, FORET_BOX(V_CLAP), 17, 1, 38, 24, 86, 87, 88, 89, 123, 128, 164, FORET_BOX(V_SNARE),  // (lot 0312, percus) SDS SNR last; (SONS4) AC SNARE, BRUSH; SNARE/CLAP: 909 CP, 808 CP, BIG CLAP.., 909 SD, 808 SD, 606 SD, 78 SD, PSY SNR..
-	15, 43, 36, 75, 76, 77, 78, 79, 80, 110, 112, 118, FORET_BOX(V_CH),           // (SONS4) AC HAT C, AC PEDAL, 909 CH; HATS: 808 CH, 606 CH, 78 HAT, 707 CH .. TICK CH
+	15, 43, 36, 75, 76, 77, 78, 79, 80, 110, 112, 118, FORET_BOX(V_CH),           // (SONS4) AC HAT C, AC PEDAL, 909 CH; HATS: 808 CH, 606 CH, 78 HAT, TIGHT CH .. TICK CH
 	14, 42, 81, 82, 83, 84, 85, 111, 119, FORET_BOX(V_OH), 13, 41, 35, 96, 97, 98, 113, 114, 115, 116, 117, 120, 121, FORET_BOX(V_CYMBAL),  // (SONS4) AC HAT O, 909 OH; the cymbals;       808 OH, 606 OH, DARK OH .. PSY OH, 808 CY, 606 CY, 78 CYM, RIDE..
 	2, 3, 4, 18, 19, 20, 39, 40, 93, 94, 95, 108, 125, 126, 127, 134, 135, 138, 149, FORET_BOX(V_TOM), 5, 6, 7, 28, 26, 27, 142, 143, FORET_BOX(V_CONGA),  // (SONS4) AC TOMS, TAIKO, TIMBALE, SURDO, SIMMONS; CONGA AC, BONGO AC; TOMS: 808 LT MT HT, 909 LT MT HT, 606 LT HT, PSY TOM.., (ultime) BIA TOM, 808 LC MC HC, 78 LCNG HBNG LBNG
 	8, 21, 25, 101, 124, FORET_BOX(V_RIM), 9, 29, 59, FORET_BOX(V_CLAVE), 12, 30, 103, 136, FORET_BOX(V_COWBELL), 58, 102, 141, FORET_BOX(V_WOOD), 11, 31, 57, 33, 99, 100, 140, 145, 153, FORET_BOX(V_SHAKER), 32, 139, 151, FORET_BOX(V_TAMB), 34, 109, 131, 132, 133, 148, 154, FORET_BOX(V_METAL),  // (reana3) VIBRASLP, DAF, WHISTLE; (SONS4) XSTICK, AGOGO, CASTANET, CABASA, SHEKERE, PANDEIRO, TRIANGLE, GONG, TAMTAM, CHIMES; PERC: rims, claves, cowbells, wood, maracas, shaker, guiro, tamb, metal; (ultime) BIA METL

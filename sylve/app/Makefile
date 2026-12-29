@@ -140,9 +140,10 @@ else
 $(B)/app/host/Cpu.cpp.o: CXXFLAGS := -std=c++17 -O2 $(HERE) $(if $(filter x86_64,$(CPU)),-march=x86-64) -MMD -MP
 endif
 $(filter $(B)/app/%,$(OBJ_APP)): | $(B)/gen/patch.cpp
+# le moteur des pages : les nombres exacts, sans les raccourcis de calcul du son
 $(B)/%.cpp.o: %.cpp
 	@mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
+	$(CXX) $(CXXFLAGS) $(if $(filter app/ui/Js.cpp,$<),-fno-unsafe-math-optimizations) -c -o $@ $<
 
 -include $(shell find $(B) -name '*.d' 2>/dev/null)
 .PHONY: all rack machines

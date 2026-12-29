@@ -124,6 +124,12 @@ Setting settingOf(Instrument* i, uint8_t how, int32_t key) {
 }
 bool settingTurned(Instrument* i, int autoId, float& v, uint8_t& how, int32_t& key) {
 	const core::ModTable* t = i ? i->modTableOf() : nullptr;
+	if (i && !t && i->appParamTargets() && i->appParam(autoId)) {  // a small machine (facades/ParamSheet.hpp): the number is its Rack param
+		const engine::ParamQuantity* q = i->paramQuantities[autoId];
+		if (!(q->maxValue > q->minValue)) return false;
+		how = core::MK_PARAM, key = autoId, v = math::clamp((v - q->minValue) / (q->maxValue - q->minValue), 0.f, 1.f);
+		return true;
+	}
 	const int k = entryOf(t, autoId);
 	if (k < 0 || !reach(i, t->t[k], how, key)) return false;
 	float lo = t->t[k].min, hi = t->t[k].max;

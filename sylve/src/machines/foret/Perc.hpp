@@ -30,7 +30,7 @@
 //   the brush SWEEP (the circular stir that goes on while held).
 //   CTRL 2 is where or how it is struck (POSITION: edge .. bell, STROKE:
 //   bass / open / muff / slap, BELL of the agogô, SIDE of the dhol, ROLL of
-//   the castanets, BITS of the 909, BEND of the Simmons...).
+//   the castanets, METAL of the 909, BEND of the Simmons...).
 //   The velocity changes the timbre: a shorter contact, a rimshot's crack, the
 //   cymbal's wash, the wires of the snare (a ghost note is mostly wires).
 //
@@ -45,8 +45,7 @@
 // particles; [909] Roland TR-909 service notes: the hats, ride and crash are
 // 6-bit samples played at a fixed rate, the hats sharing one sample with two
 // envelopes (here: six square oscillators and a metallic noise pulled towards
-// that spectrum, quantised to the bits and the rate, as the 707 CH variant
-// does for its machine); [SDS-V] Simmons SDS-V: an oscillator with a long
+// that spectrum, quantised to the bits and the rate); [SDS-V] Simmons SDS-V: an oscillator with a long
 // pitch sweep (BEND), a filtered noise, a click.
 #include "Acoustic.hpp"
 #include "Perc2Defs.hpp"  // (reana3) the second block: dholak, daf, tar, vibraslap, whistle, hard tail, scratch
@@ -130,12 +129,13 @@ inline bool closedHat(int kind) { return (isBox(kind) && kSound[kind] == variant
 inline bool openHat(int kind) { return (isBox(kind) && kSound[kind] == variant::V_OH) || kind == HAT_O || kind == H909_OH; }
 
 /// What CTRL 1 does (the pressure).
-enum Ctrl1 { C1_DAMP, C1_PEDAL, C1_BEND, C1_SHAKE, C1_SWEEP, C1_TONE, C1_NOISE, C1_SPLASH };
+enum Ctrl1 { C1_DAMP, C1_PEDAL, C1_BEND, C1_SHAKE, C1_SWEEP, C1_TONE, C1_NOISE, C1_SPLASH, C1_CLOSE };  // CLOSE: the knob is the TONE, the pressure closes
 inline int ctrl1Of(int kind) {
 	if (isBox(kind) || isWorld(kind))
 		return C1_TONE;  // (lot 2412) a setting of the voice
 	switch (kind) {
-		case HAT_C: case HAT_O: case H909_OH: return C1_PEDAL;
+		case HAT_C: case HAT_O: return C1_PEDAL;
+		case H909_OH: case H909_RIDE: case H909_CRASH: return C1_CLOSE;  // (28/12)
 		case HAT_PEDAL: return C1_SPLASH;
 		case TIMPANI: case CUICA: case TALKING: return C1_BEND;
 		case CABASA: case SHEKERE: case CHIMES: return C1_SHAKE;
@@ -158,18 +158,21 @@ inline const lib::InstrumentInfo& info(int kind) {
 #define FORET_PCN(name, l0, l1, l2, c1, c2) {name, "PERCUSSION", {l0, "DECAY", l1, l2, FORET_PC_NONE}, {0.5f, 0.5f, c1, c2, FORET_PC_HALF}, 0u, 1.f}
 #define FORET_PCX(name, l1, l2, l3, c1, c2) {name, "PERCUSSION", {"TUNE", "DECAY", l1, l2, l3, "", "", "", "", ""}, {0.5f, 0.5f, c1, c2, FORET_PC_HALF}, 0u, 1.f}
 	static const lib::InstrumentInfo table[kKinds] = {
-		FORET_PC("HI-HAT CLOSED (cymbals)", "PEDAL", "POSITION", 1.f, 0.3f),
-		FORET_PC("HI-HAT OPEN (cymbals; press = the foot closes it)", "PEDAL", "POSITION", 0.f, 0.3f),
+		FORET_PC("HI-HAT CLOSED (PEDAL: how tight the foot holds it)", "PEDAL", "POSITION", 1.f, 0.3f),
+		FORET_PC("HI-HAT OPEN (PEDAL or press: the foot closes it)", "PEDAL", "POSITION", 0.f, 0.3f),
 		FORET_PC("HI-HAT PEDAL (the foot's chick)", "SPLASH", "POSITION", 0.f, 0.5f),
 		FORET_PC("RIDE (bow .. bell)", "DAMP", "POSITION", 0.f, 0.3f),
 		FORET_PC("RIDE BELL", "DAMP", "POSITION", 0.f, 1.f),
 		FORET_PC("CRASH (press = the hand chokes it)", "DAMP", "POSITION", 0.f, 0.2f),
 		FORET_PC("SPLASH", "DAMP", "POSITION", 0.f, 0.2f),
 		FORET_PC("CHINA", "DAMP", "POSITION", 0.f, 0.2f),
-		FORET_PC("909 CLOSED HAT (synthesis of the 6-bit sample)", "TONE", "BITS", 0.5f, 0.5f),
-		FORET_PC("909 OPEN HAT (press = closes it)", "PEDAL", "BITS", 0.f, 0.5f),
-		FORET_PC("909 RIDE", "DAMP", "BITS", 0.f, 0.5f),
-		FORET_PC("909 CRASH", "DAMP", "BITS", 0.f, 0.5f),
+		// (28/12, analog) PEDAL and DAMP only did what DECAY does (700, 245, 87 ms and the same colour): the pressure
+		// keeps that, the knob is the TONE of the closed hat. BITS: under 0.2 dB from 2.5 to 8 bits on a sound that
+		// is noise already; METAL instead, from the noise alone to the six oscillators alone.
+		FORET_PC("909 CLOSED HAT (synthesis of the 6-bit sample)", "TONE", "METAL", 0.5f, 0.5f),
+		FORET_PC("909 OPEN HAT (press = closes it)", "TONE", "METAL", 0.5f, 0.5f),
+		FORET_PC("909 RIDE (press = stops it)", "TONE", "METAL", 0.5f, 0.5f),
+		FORET_PC("909 CRASH (press = stops it)", "TONE", "METAL", 0.5f, 0.5f),
 		FORET_PC("ACOUSTIC KICK (skin, beater, shell)", "DAMP", "BEATER", 0.15f, 0.5f),
 		FORET_PCX("ACOUSTIC SNARE (center .. rimshot)", "DAMP", "STROKE", "WIRES", 0.f, 0.3f),
 		FORET_PC("CROSS-STICK", "DAMP", "TONE", 0.f, 0.5f),
@@ -264,7 +267,7 @@ inline PitchLaw pitchLaw(int kind) {
 /// measured against the library's voices of its family, tests/test_foret_perc.cpp).
 constexpr float kLevel[kKinds] = {
 	0.198f, 0.172f, 0.342f, 0.184f, 0.236f, 0.214f, 0.312f, 0.187f,
-	0.327f, 0.417f, 0.661f, 0.367f,
+	0.36f, 0.5f, 0.86f, 0.55f,  // (28/12) the 909's
 	0.9f, 0.309f, 1.35f, 1.f, 0.81f, 0.646f, 1.f,
 	0.58f, 1.3f, 0.19f, 0.14f, 0.457f, 0.69f,  // (fix2) TIMPANI 0.72 -> 0.58: +7.8 dB over the library's median
 	0.86f, 0.248f, 0.18f, 0.79f, 0.87f, 0.27f, 1.76f, 1.4f, 2.8f,
@@ -353,7 +356,8 @@ struct Voice {
 	lib::Svf swf;
 	// The oscillators (909, Simmons, cuíca).
 	float ph[6] = {}, oscHz[6] = {};
-	float oEnv = 0.f, oK = 0.f, oNoise = 0.f, oHold = 0.f, oHoldPh = 0.f, oBits = 64.f;
+	float oEnv = 0.f, oK = 0.f, oNoise = 0.f, oHold = 0.f, oHoldPh = 0.f;
+	float oPre = 0.f, oPreK = 0.f, oLow = 0.f, oBand = 0.f, oK1 = 1.f, oK2 = 1.f, oFeed = 1.f, oTop = 1.f;  // the 909's: see start()
 	float oSweep = 0.f, oSweepK = 0.f, oG = 0.f, oG2 = 0.f, oAtk = 0.f;
 	lib::Keep pitchKeep;  // (lot 0812E voix) exp2() of the pitch voltage, once per move
 	lib::Svf of1, of2;
@@ -882,10 +886,17 @@ private:
 			case H909_RIDE:
 			case H909_CRASH: {
 				// Six square waves (the 808's bank for the hats; a wider one for the
-				// ride and the crash, est.) and a white noise through the band
-				// the samples hold, quantised to BITS (6 bits at the middle) and
-				// held at 32 kHz (the machine's rate). The hats: one sound, two
+				// ride and the crash, est.), their low partials taken down, and a white
+				// noise, through a high-pass with a floor under it and a low-pass;
+				// 6 bits, held at 32 kHz (est.). The hats: one sound, two
 				// envelopes; the ride's ping; the crash with a short swell.
+				// (28/12) Fitted on recordings of the machine (Ableton's core library and a pack, ten hits):
+				// the third-octaves from 500 Hz up (3 to 3.6 dB off, 4.5 to 6.2 before, too bright and nothing
+				// under 3 kHz) and how far the partials stand out of the noise (13, 17, 17 dB; 8 to 10 before).
+				struct Metal { float noise, pre, hp, hpQ, floor, band, lp, lpQ, feed, dbNoise, dbMetal; };
+				static const Metal hatM = {0.42f, 2910.f, 5760.f, 0.63f, 0.353f, 0.29f, 7240.f, 0.86f, 2.4f, -6.5f, 2.5f};
+				static const Metal rideM = {0.21f, 2810.f, 8800.f, 0.96f, 0.067f, 0.23f, 9130.f, 0.69f, 3.2f, -9.f, 0.f};
+				static const Metal crashM = {0.28f, 3340.f, 4380.f, 1.68f, 0.692f, 0.48f, 9300.f, 0.57f, 1.4f, -8.f, 0.f};
 				static const float hatHz[6] = {205.3f, 304.4f, 369.6f, 522.7f, 540.f, 800.f};
 				static const float cymHz[6] = {263.f, 400.f, 421.f, 474.f, 587.f, 845.f};
 				bool hat = kind == H909_CH || kind == H909_OH;
@@ -893,13 +904,25 @@ private:
 				float ratio909 = (kind == H909_RIDE ? 1.65f : kind == H909_CRASH ? 1.25f : 1.f) * t12;
 				for (int i = 0; i < 6; i++)
 					oscHz[i] = f[i] * ratio909;
-				oNoise = kind == H909_CRASH ? 0.65f : kind == H909_RIDE ? 0.15f : 0.4f;
-				float hp = kind == H909_RIDE ? 3800.f : kind == H909_CRASH ? 4500.f : 6800.f;
-				float tone = kind == H909_CH ? lib::expo(0.6f, 1.6f, c.c1) : 1.f;
-				oG = svfG(hp * tone * t12, sr);
-				oG2 = svfG((kind == H909_RIDE ? 6200.f : 9500.f) * tone * t12, sr);
-				oBits = std::exp2(lib::lerp(8.f, 2.5f, c2));  // levels a unit: about 6 bits over +-1 at 0.5
-				oEnv = 0.25f + 0.75f * vel;
+				const Metal& m9 = hat ? hatM : kind == H909_RIDE ? rideM : crashM;
+				const float knob = kind == H909_CH ? c.c1 : clamp01(c.c1 - c.press);  // the pressure closes the others: control()
+				// TONE turns the slope: down, more of the floor under the high-pass and the top closed; up, the floor gone
+				// and both corners higher. Moving the two corners alone was TUNE again (1.2 to 2.2 dB from one of its
+				// places; 3.8 to 5.6 now on the hats). In the middle: as before.
+				const float darker = std::max(0.f, 1.f - 2.f * clamp01(knob)), brighter = std::max(0.f, 2.f * clamp01(knob) - 1.f);
+				const float under = (1.f + 2.f * darker) * (1.f - brighter);
+				// METAL: the noise alone, the machine's mix in the middle, the oscillators alone; at one level.
+				const float side = 2.f * c2 - 1.f;
+				oNoise = side < 0.f ? m9.noise - (1.f - m9.noise) * side : m9.noise * (1.f - side);
+				oFeed = m9.feed * std::exp2((side < 0.f ? -side * m9.dbNoise : side * m9.dbMetal) / 6.02f);
+				oPreK = std::min(1.f, 2.f * lib::kPi * m9.pre * t12 / sr);
+				oLow = m9.floor * under;
+				oBand = m9.band * under;
+				oK1 = 1.f / m9.hpQ;
+				oK2 = 1.f / m9.lpQ;
+				oG = svfG(std::min(16000.f, m9.hp * std::exp2(0.6f * brighter - 0.5f * darker) * t12), sr);
+				oG2 = svfG(std::min(16000.f, m9.lp * std::exp2(0.6f * brighter - 1.2f * darker) * t12), sr);
+				oEnv = oTop = 0.25f + 0.75f * vel;
 				oAtk = kind == H909_CRASH ? 1.f - std::exp(-1.f / (0.004f * sr)) : 1.f;
 				oHoldPh = 0.f;
 				oSweep = 0.f;
@@ -1432,25 +1455,25 @@ private:
 				ph[i] -= 1.f;
 			sq += ph[i] < 0.5f ? 1.f : -1.f;
 		}
-		float x = (1.f - oNoise) * sq * (1.f / 6.f) + oNoise * noise.next();
-		of1.step(x, oG, 1.f);
-		of2.step(of1.high, oG2, 0.8f);
-		float s = of2.band + 0.5f * of1.high;
-		// The sample: quantised to BITS, held at 32 kHz; then the envelope (the
-		// machine's VCA, after the converter: what DECAY / PEDAL / DAMP do, oK).
+		oPre += (sq - oPre) * oPreK;
+		float x = (1.f - oNoise) * (sq - oPre) * (1.f / 3.f) + oNoise * noise.next();
+		of1.step(x, oG, oK1);
+		of2.step(of1.high + oBand * of1.band + oLow * x, oG2, oK2);
+		// The sample: 6 bits, held at 32 kHz; then the envelope (the machine's VCA,
+		// after the converter: what DECAY and the pressure do, oK), which lets go at
+		// 5 %, as the 909's others: 410 and 625 ms to -20 and -60 dB (recorded 362 and 585).
 		oHoldPh += 32000.f / sr;
 		if (oHoldPh >= 1.f) {
 			oHoldPh -= 1.f;
-			float q = oBits;
-			float v = 2.f * s;
+			float v = oFeed * of2.low;
 			v = v < -1.f ? -1.f : (v > 1.f ? 1.f : v);
-			oHold = std::round(v * q) / q;
+			oHold = std::round(v * 32.f) * (1.f / 32.f);
 		}
 		if (oAtk < 1.f && oSweep < 1.f)
 			oSweep += (1.f - oSweep) * oAtk;
 		else
 			oSweep = 1.f;
-		float y = oEnv * oSweep * oHold;
+		float y = std::max(0.f, oEnv - 0.05f * oTop) * (1.f / 0.95f) * oSweep * oHold;
 		oEnv *= oK;
 		return y;
 	}
@@ -1476,7 +1499,7 @@ private:
 			damp = c1;
 		float stretch = lib::expo(stretchLo, stretchHi, c.decay);
 		// The hats: the pedal presses the cymbals together while they ring.
-		if (c1k == C1_PEDAL && kind != H909_OH) {
+		if (c1k == C1_PEDAL) {
 			float open = 1.f - c1;
 			mul = lib::expo(0.06f, 1.f, std::pow(open, 0.6f));
 			chatter = open > 0.08f && open < 0.85f ? 0.9f * smooth(std::min(open, 0.85f - open) * 6.f) : 0.f;
@@ -1503,13 +1526,13 @@ private:
 		if (bloom > 0.f)
 			bK = std::exp(-6.9f * dt / std::max(0.01f, bT60 * stretch * mul) / kBlock);
 		if (oEnv > 0.f && kind != SIMMONS && kind != CUICA && !block2(kind) && !block3(kind) && !blockS(kind) && !blockP(kind)) {  // (lot 0312) blockS, blockP
-			float t = kind == H909_CH ? 0.11f : kind == H909_OH ? 0.75f : kind == H909_RIDE ? 2.4f : 2.f;
-			float m909 = 1.f;
-			if (kind == H909_OH)
-				m909 = lib::expo(1.f, 0.12f, c1);
-			else if (kind != H909_CH)
-				m909 = lib::expo(1.f, 0.04f, c1);
-			oK = std::exp(-6.9f / (std::max(0.01f, t * lib::expo(0.35f, 2.5f, c.decay) * m909) * sr));
+			// Time constants; the ride and the crash have no DECAY on the machine: 1.01 and 1.07 s in the
+			// middle, as recorded (0.95 to 1.28 and 0.93 to 1.05).
+			float t = kind == H909_CH ? 0.0385f : kind == H909_OH ? 0.225f : kind == H909_RIDE ? 0.363f : 0.385f;
+			float m909 = 1.f;  // the pressure: the foot on the open hat, the hand on the ride and the crash
+			if (kind != H909_CH)
+				m909 = lib::expo(1.f, kind == H909_OH ? 0.12f : 0.04f, clamp01(c.press));
+			oK = std::exp(-1.f / (std::max(0.002f, t * lib::expo(0.35f, 2.5f, c.decay) * m909) * sr));
 		}
 		// (2026-11-18, fix2) The hand: the knob's share of CTRL 1 lasts as the
 		// stroke does (0.1 .. 0.8 s with DECAY), the pressure while it presses.

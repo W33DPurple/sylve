@@ -2,6 +2,8 @@
 # (drag, wheel, Shift + click); saved and opened again. Pictures in build_app/robot/33_rosee.
 accueil 0
 bulle 0
+# made for the panels: the pages have their own (66 to 72)
+vue panneaux
 lecture 0
 ajouter Rosee
 haut Rosee

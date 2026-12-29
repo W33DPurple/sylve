@@ -1422,6 +1422,106 @@ inline bool mutateMotif(const Phrase& anchor, Phrase& out, const Key& k, const H
 	return out != anchor;
 }
 
+/// (lot 25) MUTATE ALL touches the rhythm too: until then every New kept the same attacks, the same number of notes and
+/// the same lengths, in the 31 styles. One touch from 25 % of Variation, two from 60 %: an attack a step away, a note
+/// cut in two, two notes tied, an accent (the second touch only). Laid on the first section and said again where it comes
+/// back (the sections whose rhythm is its own, as mutateMotif); never the first note of a section nor the last of the
+/// phrase. `out`: the phrase whose pitches just moved. True: the rhythm is another.
+inline bool touchRhythm(Phrase& out, uint32_t seed, float a) {
+	if (a < 0.25f || out.count < 3)
+		return false;
+	Rng rng(hash(seed, 0x70C4u));
+	int parts = 1;
+	if (out.length % 4 == 0 && out.length / 4 >= out.barSteps())
+		parts = 4;
+	const int sec = out.length / parts;
+	auto family = [&](int j) {  // section j has the attacks of the first, one in four aside
+		int all = 0, hit = 0;
+		for (int i = 0; i < out.count && out.n[i].start < sec; i++) {
+			all++;
+			hit += out.find(out.n[i].start + j * sec) >= 0;
+		}
+		return all > 0 && hit * 4 >= all * 3;
+	};
+	bool fam[4] = {true, false, false, false};
+	for (int j = 1; j < parts; j++)
+		fam[j] = family(j);
+	const uint8_t end = out.n[out.count - 1].start;
+	bool moved = false;
+	const int touches = a < 0.6f ? 1 : 2;
+	for (int q = 0; q < touches; q++) {
+		const bool accentToo = q > 0;
+		for (int tries = 0; tries < 12; tries++) {
+			int c0 = 0;
+			while (c0 < out.count && out.n[c0].start < sec)
+				c0++;
+			if (c0 < 2)
+				break;
+			const Note was = out.n[1 + rng.below(c0 - 1)];
+			const int at = was.start, i0 = out.find(at), next = i0 + 1 < c0 ? out.n[i0 + 1].start : sec;
+			// A busy line loses a note, an empty one gains one: New after New stays about as full.
+			const float full = static_cast<float>(c0) / static_cast<float>(sec), x = rng.uniform();
+			const int kind = accentToo && x > 0.8f ? 3 : x < 0.4f ? 0 : full > 0.6f || (full > 0.25f && x < 0.6f) ? 2 : 1;
+			const int by = rng.chance(0.5f) ? 1 : -1, half = (next - at) / 2;
+			const int to = kind == 0 ? at + by : at + half;
+			if (kind == 0 && (to <= 0 || to >= sec || out.find(to) >= 0))
+				continue;
+			if (kind == 1 && half < 1)
+				continue;
+			if (kind == 2 && c0 < 4)
+				continue;
+			if (kind == 3 && was.vel >= 120)
+				continue;
+			bool done = false;
+			for (int j = 0; j < parts; j++) {
+				const int s = j * sec, i = fam[j] ? out.find(s + at) : -1;
+				if (i < 0 || (kind != 1 && kind != 3 && out.n[i].start == end))
+					continue;
+				Note n = out.n[i];
+				if (kind == 3)
+					out.n[i].vel = 124;
+				else if (kind == 2) {  // tied: the note before holds over it
+					const int over = n.start + n.len;
+					Note& b = out.n[i - 1];
+					b.len = static_cast<uint8_t>(over - b.start > 0 && over - b.start < kMaxSteps ? over - b.start : b.len);
+					b.slide = 0;
+					out.remove(i);
+				}
+				else if (kind == 0) {
+					if (out.find(s + to) >= 0)
+						continue;
+					const int over = n.start + n.len;
+					n.start = static_cast<uint8_t>(s + to);
+					n.len = static_cast<uint8_t>(over > n.start ? over - n.start : 1);
+					out.n[i] = n;
+					if (i > 0 && out.n[i - 1].slide)  // tied before: tied still
+						out.n[i - 1].len = static_cast<uint8_t>(n.start > out.n[i - 1].start ? n.start - out.n[i - 1].start : 1);
+				}
+				else {
+					if (out.count >= kMaxNotes || out.find(s + to) >= 0)
+						continue;
+					const int over = n.start + (n.len > half ? n.len : half + 1);
+					out.n[i].len = static_cast<uint8_t>(half);
+					out.n[i].slide = 0;
+					n.start = static_cast<uint8_t>(s + to);
+					n.len = static_cast<uint8_t>(over - n.start > 0 ? over - n.start : 1);
+					n.vel = static_cast<uint8_t>(n.vel > 50 ? n.vel - 14 : n.vel);
+					n.orn = OrnNone;
+					n.ratch = 1;
+					out.put(n);
+				}
+				out.fit();
+				done = true;
+			}
+			if (!done)
+				continue;
+			moved = moved || kind != 3;
+			break;
+		}
+	}
+	return moved;
+}
+
 inline bool mutate(const Phrase& anchor, Phrase& out, int kind, const Key& k, const Harmony& h, const Style& st, uint32_t seed, float amount) {
 	out = anchor;
 	if (!anchor.has())
@@ -1557,8 +1657,12 @@ inline bool mutate(const Phrase& anchor, Phrase& out, int kind, const Key& k, co
 			return changed;
 		}
 		default:
-			// (dekel melodie) ALL keeps the form: the motif varied where it repeats.
-			return mutateMotif(anchor, out, k, h, seed, a) || vary(anchor, out, k, h, seed, a);
+			// (dekel melodie) ALL keeps the form: the motif varied where it repeats. (lot 25) Its rhythm touched
+			// too, the same way; NOTES is what ALL did before, the pitches alone.
+			if (!mutateMotif(anchor, out, k, h, seed, a) && !vary(anchor, out, k, h, seed, a))
+				out = anchor;
+			touchRhythm(out, seed, a);
+			return out != anchor;
 	}
 }
 

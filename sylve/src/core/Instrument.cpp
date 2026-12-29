@@ -913,6 +913,8 @@ void Instrument::process(const ProcessArgs& args) {
 			libertySet(liberty_);
 		}
 	}
+	if (dirAsk.load(std::memory_order_relaxed) >= 0)  // (app)
+		playDirAsk(dirAsk.exchange(-1, std::memory_order_acq_rel));
 	bool savingBefore = userFolder() && userBank_.saving();  // a save asked by a Push event: NAME page after
 	push::PushEvent e;
 	push::PushEvent replay[2];  // a tap of Double, played when it is let go (RATE)
@@ -1417,6 +1419,8 @@ void Instrument::process(const ProcessArgs& args) {
 	if (int ask = stepClipAsk.exchange(0, std::memory_order_acq_rel))
 		if (stepsHas())
 			stepClipDo(ask == 2 ? core::CLIP_PASTE : core::CLIP_COPY);
+	if (patternAsk.load(std::memory_order_relaxed) != 0)  // (souris) Copy, Paste, Double, Clear pattern
+		patternTake(patternAsk.exchange(0, std::memory_order_acq_rel));
 
 	// The LIVE encoders turned from Push Core's console (core/Live.hpp).
 	for (int i = 0; i < core::kLiveAll; i++)
@@ -1544,6 +1548,18 @@ void Instrument::process(const ProcessArgs& args) {
 			onPanic();
 		}
 	}
+	// (lot36) PANIC of the window: what it holds let go, its sequence plays on.
+	{
+		const uint32_t hc = t.hushCount.load(std::memory_order_relaxed);
+		if (!hushSeen_) {
+			hushSeen_ = true;
+			lastHush_ = hc;
+		}
+		else if (hc != lastHush_) {
+			lastHush_ = hc;
+			onHush();
+		}
+	}
 	// The rack energy of the Session page (core/Transition.hpp), when it moved.
 	// (lot 0812B) The rack's reach NONE: every machine is told 0 (core/RackNrg.hpp).
 	{
@@ -1557,7 +1573,7 @@ void Instrument::process(const ProcessArgs& args) {
 			onRackEnergy(e);
 		}
 	}
-	transition_.onFill(transition::shared(), [this](bool on) { freezeThaw(core::FZW_RACK); rackFillNow_ = on; onRackFill(on); });  // (2026-11-05) the rack FILL
+	transition_.onFill(transition::shared(), [this](bool on) { freezeThaw(core::FZW_RACK); rackFillNow_ = on; onRackFill(on); }, fillAsk.load(std::memory_order_relaxed));  // (2026-11-05) the rack FILL
 	transition_.onSongMute(transition::shared(), [this](uint8_t m) { freezeThaw(core::FZW_RACK); onSongMute(m); });  // (lot 1212 jointures) SENTIER's mutes
 	if (run) {
 		int64_t now = tickNow(t);
@@ -1740,7 +1756,7 @@ void Instrument::process(const ProcessArgs& args) {
 		m->macroLockStep = macroStepHeld();
 		m->tickSources(args.sampleTime, t.bpm.load(std::memory_order_relaxed), t, note, vel);
 		if (rackMachine_ == -2)
-			rackMachine_ = core::rackMachineSlot(pushName());
+			rackMachine_ = core::rackMachineSlot(rackName());
 		if (rackMachine_ >= 0)
 			core::RackMod::get().publishMachine(rackMachine_, m->src.env, m->src.now[core::MSRC_LFO2]);
 	}
@@ -1768,7 +1784,8 @@ void Instrument::process(const ProcessArgs& args) {
 		shareAudio(args, 0.f, 0.f, dozePatched_);  // Core and the voice bus see the frame, silent
 	else {
 		dozeShared_ = 0.f;
-		followTick(args);  // (lot1512 sounddesign) FOLLOW: the line of another machine into the note link
+		if (!namedTick(args))  // (29/12) CHANT's WHO PLAYS IT, into a machine that takes no driver next door
+			followTick(args);  // (lot1512 sounddesign) FOLLOW: the line of another machine into the note link
 		processAudio(args);
 		lineShare(args);  // (lot1512 sounddesign) its own line, while a follower wants it
 		if (dozeReplica()) {
@@ -2001,6 +2018,18 @@ void Instrument::process(const ProcessArgs& args) {
 			canvas_[back].setButton(push::Button::Browse, push::Led::Full);
 		patterns.publish(patternCount(), currentPattern(), launcher_.queued(queuedPattern()), usedPatterns(), patternStops(),
 		                 patternSilent() ? 1 : 0);
+#ifdef PUSHRACK_APP
+		app.seqOff.store(appSeqOff(), std::memory_order_relaxed);
+		{  // (lot36) when the scene that waits comes in: the beats left are said on its button
+			int64_t at = -1;
+			if (lastTick_ >= 0 && launcher_.queued(queuedPattern()) >= 0) {
+				const int r = rateParam() >= 0 ? core::clampRate(ratePlaying()) : static_cast<int>(core::RATE_NORMAL);
+				const int64_t own = launcher_.held >= 0 ? -1 : queuedLeft();  // in ticks of the machine
+				at = own > 0 ? lastTick_ + (own * core::kRateDen[r] + core::kRateNum[r] - 1) / core::kRateNum[r] : core::meter::nextBar(lastTick_);
+			}
+			app.landsAt.store(at, std::memory_order_relaxed);
+		}
+#endif
 		bool looper = recordMode() == core::RecordMode::Loop;
 		loops.publish(looper ? core::PlayWrite::kLoops : 0, looper ? play_.loopPlaying() : -1,
 		              looper ? loopLauncher_.queued(play_.pendingSlot) : -1, looper ? play_.loopsUsed() : 0u, true);
@@ -2584,6 +2613,31 @@ void Instrument::stepClipDo(int act) {
 	flash("PASTED from %s %d steps", stepIn_.source, stepFit_.length);
 }
 
+// (souris) Copy, Paste, Double, Clear pattern of the menus (core/PatternClip.hpp).
+void Instrument::patternTake(uint32_t asked) {
+	const core::PatternAsk a = core::PatternAsk::of(asked);
+	if (a.op == core::PT_NONE || patternCan() == core::PC_NONE)
+		return;
+	if (a.op != core::PT_COPY)
+		freezeThaw(core::FZW_KNOB);
+	char said[48] = {};
+	const int did = patternDo(a, said, sizeof(said));
+	// Copied where the steps are edited: the notes go to the clipboard of the other machines too.
+	if (a.op == core::PT_COPY && did == core::PD_EDITED && stepsHas()) {
+		char why[40] = {};
+		stepIn_.clear();
+		if (stepsCopy(stepIn_, why, sizeof(why)) && !stepIn_.empty()) {
+			if (stepIn_.length > core::StepClip::kMaxSteps)
+				stepIn_.length = core::StepClip::kMaxSteps;
+			core::clipName(pushName(), stepIn_.source, sizeof(stepIn_.source));
+			stepIn_.sourceId = id;
+			core::stepBoard().put(stepIn_);
+		}
+	}
+	if (said[0])
+		flash("%s", said);
+}
+
 #ifdef PUSHRACK_APP
 // --- the window of the application (core/AppLink.hpp) ---------------------------------------
 bool Instrument::appHole(int i) const {
@@ -2607,6 +2661,34 @@ void Instrument::appTake() {
 	uint32_t w = app.want.exchange(0, std::memory_order_acq_rel);
 	if (w & L::W_TRACK)
 		appTrackPick(app.trackTo.load(std::memory_order_relaxed));
+	if ((w & L::W_LATCH) && latchShown())
+		latchOff();
+	if ((w & L::W_SEQON) && appSeqOff()) {
+		freezeThaw(core::FZW_SCENE);
+		appSeqOn();
+	}
+	else if ((w & L::W_SEQOFF) && !appSeqOff())
+		appSeqRest();
+	if (w & L::W_HUSH) {
+		onHush();
+		flash("SILENCE: notes let go, tails cut");
+	}
+	if (w & L::W_SCENE) {  // before the scene is asked: it never plays half made
+		const int from = app.sceneFrom.load(std::memory_order_relaxed), to = app.sceneTo.load(std::memory_order_relaxed);
+		if (to >= 0 && to < patterns.count.load(std::memory_order_relaxed) && from != to) {
+			tempOpen();
+			if (from < 0)
+				appSceneBlank(to);
+			else if (from == currentPattern() && rackCopyHas()) {
+				freezeThaw(core::FZW_SCENE);
+				rackCopyScene(to);  // as it plays, what was just written too
+			}
+			else if (rackCopyFromHas())
+				rackCopySceneFrom(from, to);
+			if (app.sceneGo.load(std::memory_order_relaxed))
+				patterns.ask(to, running());
+		}
+	}
 	if (w & L::W_GO) {
 		const int by = app.go.exchange(0, std::memory_order_acq_rel), to = app.goTo.exchange(-1, std::memory_order_acq_rel);
 		const int n = browseCount();
@@ -2702,6 +2784,7 @@ void Instrument::appTake() {
 		browseItem(i, id, idSize, name, nameSize);
 	};
 	if (w & L::W_SOUND) {
+		app.latch = latchShown();
 		app.count = browseCount();
 		app.current = app.count > 0 ? browseCurrent() : -1;
 		std::snprintf(app.what, sizeof(app.what), "%s", browseWhat());

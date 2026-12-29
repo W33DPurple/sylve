@@ -69,6 +69,7 @@
 #include "../../core/Guide.hpp"
 #include "../../core/Live.hpp"
 #include "../../core/ModIn.hpp"
+#include "../../core/NoteLink.hpp"
 #include "../../core/SceneHold.hpp"  // (atgen) the rack's page of scenes
 #include "../../core/Shared.hpp"     // kSceneStoreSeconds
 #include "../../core/StepGrammar.hpp"
@@ -76,6 +77,7 @@
 #include "../../core/Tabs.hpp"
 #include "../../core/MeterGen.hpp"  // (lot2012 mesure2b) the rack's meter
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -98,14 +100,15 @@ constexpr const char* kTabOwn[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX
 /// that order: its ref is ONDE's param, its key in the patch names ONDE's page (keyOf), not its place.
 /// (atelier6) One page for the three oscillators, one for their unison, one for the eight
 /// VLFO (Delay and Smooth with them): In / Out choose which. SOURCE 12 -> 8, MOD 11 -> 6.
-constexpr core::TabSet kTabs = {{8, 3, 4, 8, 6, 2, 8, 5}, "ATELIER", kTabOwn};  // (lot2012 arp) PAS 2/2 ARP
-constexpr int kDevPages = 8 + 3 + 4 + 8 + 6 + 2 + 8 + 5;
+constexpr core::TabSet kTabs = {{8, 3, 4, 8, 6, 2, 8, 6}, "ATELIER", kTabOwn};  // (lot2012 arp) PAS 2/2 ARP
+constexpr int kDevPages = 8 + 3 + 4 + 8 + 6 + 2 + 8 + 6;
 /// (atelier6) The panel's editor keeps a page for each: the mouse sees them all, no choice to make first.
-constexpr core::TabSet kPanelTabs = {{12, 3, 4, 8, 11, 2, 8, 5}, "ATELIER", kTabOwn};
+constexpr core::TabSet kPanelTabs = {{12, 3, 4, 8, 11, 2, 8, 6}, "ATELIER", kTabOwn};
 constexpr int kSubArp = 1;  // (lot2012 arp) PAS 2/2: the arpeggiator of the keyboard
 constexpr int kSubTimes = 4;
 constexpr int kSubGen = 1, kSubKeep = 2, kSubOptions = 3;  // (atgen)
-constexpr int kSubBlend = 4;  // (1.4) +ATELIER 5/5: two sounds made one (Blender.hpp)
+constexpr int kSubBlend = 4;  // (1.4) +ATELIER 5/6: two sounds made one (Blender.hpp)
+constexpr int kSubImage = 5;  // (1.6) +ATELIER 6/6: a picture made a sound (Imager.hpp)
 constexpr int kSubOsc = 0, kSubUni = 1, kSubUser = 7;
 constexpr int kSubMatrix = 0, kSubVlfo = 1, kSubCvIn = 4, kSubCvOut = 5, kSubFxMix = 1;
 constexpr int kPanelCvIn = 9, kPanelCvOut = 10;
@@ -139,7 +142,7 @@ constexpr int8_t kPanelPage[core::TAB_COUNT][12] = {
 };
 constexpr const char* kSubNames[core::TAB_COUNT] = {
 	"OSC|UNI|SUBNOIS|FOLD|MORPH|MORE|GENTAB|USER", "FILT1|FILT2|DRIVE", "AMPENV|FLTENV|MODENV3|MODENV4", "FX|MIX|SET1|SET2|SET3|SET4|SET5|SET6",
-	"MATRIX|VLFO|MOD|MOD2|CVIN|CVOUT", "SEQ|ARP", "A1-8|A9-16|B1-8|B9-16|TA1-8|TA9-16|TB1-8|TB9-16", "ATELIER|GEN|KEEP|OPTIONS|BLEND"};
+	"MATRIX|VLFO|MOD|MOD2|CVIN|CVOUT", "SEQ|ARP", "A1-8|A9-16|B1-8|B9-16|TA1-8|TA9-16|TB1-8|TB9-16", "ATELIER|GEN|KEEP|OPTIONS|BLEND|IMAGE"};
 
 enum View { V_PLAY, V_SEQ, V_DRAW, V_COUNT };
 enum Lower { L_PLAY, L_SEQ, L_DRAW, L_GEN, L_MUTATE, L_LIBERTE, L_SEND, L_RENDER };
@@ -189,8 +192,11 @@ constexpr int kEditGen = 1084;    // (atgen) +ATELIER 2/4: atelier::GenKnob, the
 constexpr int kEditKeep = 1092;   // (atgen) +ATELIER 3/4: atelier::KeepPart
 constexpr int kEditFxSet = 1100;   // (atelier fx) FX 3-8: setting 1-8 of slot 1-6 (in its own units)
 constexpr int kEditEnd = kEditFxSet + 8 * onde::kFxSlots;
-constexpr int kEditBlend = kEditEnd;  // (1.4) +ATELIER 5/5 BLEND: atelier::BlendKnob
+constexpr int kEditBlend = kEditEnd;  // (1.4) +ATELIER 5/6 BLEND: atelier::BlendKnob
 constexpr const char* kBlendKeys[atelier::kBlendKnobs] = {"BLEND_A", "BLEND_B", "BLEND_AMOUNT", "BLEND_LOCK", "BLEND_SHAPE", "BLEND_SPLIT", "BLEND_ROOM", "BLEND_PITCH"};
+constexpr int kEditImage = kEditBlend + atelier::kBlendKnobs;  // (1.6) +ATELIER 6/6 IMAGE: atelier::ImageKnob
+constexpr const char* kImageKeys[atelier::kImageKnobs] = {"IMAGE_READ", "IMAGE_LENGTH", "IMAGE_CONTRAST", "IMAGE_FLOOR", "IMAGE_EDGES", "IMAGE_TOP", "IMAGE_KEY", "IMAGE_WIDTH"};
+static_assert(atelier::kImageKnobs == push::kEncoders, "an encoder each");
 constexpr const char* kOptNames[atelier::kOpts] = {"A Timed", "B Timed", "Oversmp"};
 constexpr const char* kOptKeys[atelier::kOpts] = {"OPT_TIMED_A", "OPT_TIMED_B", "OPT_OVERSAMPLE"};
 constexpr int kGenLiberty = atelier::kGenKnobs;  // (atgen) encoder 8 of the GEN page: the Instrument's LIBERTE
@@ -300,6 +306,7 @@ inline const char* keyOf(int id) {
 				name[k] = 0;
 				std::snprintf(keys[x], sizeof(keys[x]), "%s_%d_%s", kKeyWords[pg], e + 1, name);
 			}
+		std::snprintf(keys[onde::P_FVEL], sizeof(keys[onde::P_FVEL]), "DRIVE_FOLDVEL");  // (29/12) the panel's, no encoder
 		return true;
 	}();
 	(void) built;
@@ -353,8 +360,9 @@ constexpr const char* kPasKeys[4] = {"PAS_LENGTH", "PAS_RATE", "PAS_TRANSP", "PA
 constexpr const char* kPlusKeys[7] = {"AT_STYLE", "AT_FAMILY", "AT_MUTAMT", "AT_HISTORY", "AT_SENDTO", "AT_RNDKEY", "AT_RNDLEN"};
 /// `fx` (atelier fx): the effect of each slot, whose settings FX 3-8 show (null: none);
 /// the panel builds the table again when one changes, always with eight cells a page.
-inline void editorBuild(core::EditorTable& t, const int* fx = nullptr, int sounds = atelier::BP_FILES) {
-	t.build(kPanelTabs, 1, [fx, sounds](int page, int enc, int el, core::EditCell& c) {
+/// (1.7) `sends`: how many addresses SEND has now (core::SendList).
+inline void editorBuild(core::EditorTable& t, const int* fx = nullptr, int sounds = atelier::BP_FILES, int sends = onde::kSendTargets) {
+	t.build(kPanelTabs, 1, [fx, sounds, sends](int page, int enc, int el, core::EditCell& c) {
 		if (el != 0)
 			return false;
 		const int tab = kPanelTabs.tabOf(page), sub = kPanelTabs.subOf(page);
@@ -415,7 +423,7 @@ inline void editorBuild(core::EditorTable& t, const int* fx = nullptr, int sound
 		}
 		if (tab == core::TAB_PLUS && sub == kSubGen) {  // (atgen)
 			if (enc == kGenLiberty) {
-				c.t.set(kGenKeys[enc], "", "Liberte", kEditGen + enc, 0.f, 1.f, false);
+				c.t.set(kGenKeys[enc], "", "Freedom", kEditGen + enc, 0.f, 1.f, false);
 				c.def = 0.f;
 				return true;
 			}
@@ -432,6 +440,11 @@ inline void editorBuild(core::EditorTable& t, const int* fx = nullptr, int sound
 			c.turned = pitch || (pick && sounds > 40);
 			return true;
 		}
+		if (tab == core::TAB_PLUS && sub == kSubImage) {  // (1.6)
+			c.t.set(kImageKeys[enc], "", atelier::kImageNames[enc], kEditImage + enc, 0.f, atelier::kImageMax[enc], atelier::imageStepped(enc));
+			c.def = atelier::kImageDef[enc];
+			return true;
+		}
 		if (tab == core::TAB_PLUS && sub == kSubKeep) {
 			if (enc >= atelier::kKeeps)
 				return false;
@@ -441,12 +454,12 @@ inline void editorBuild(core::EditorTable& t, const int* fx = nullptr, int sound
 		}
 		if (tab == core::TAB_PLUS && enc < PE_COST) {
 			static const float lo[7] = {0.f, 0.f, 0.05f, 0.f, 0.f, 24.f, 0.5f};
-			static const float hi[7] = {static_cast<float>(atelier::kStyles - 1), static_cast<float>(atelier::kFamilies - 1), 1.f, static_cast<float>(atelier::kHistory - 1),
-			                            static_cast<float>(onde::kSendTargets - 1), 96.f, 30.f};
+			const float hi[7] = {static_cast<float>(atelier::kStyles - 1), static_cast<float>(atelier::kFamilies - 1), 1.f, static_cast<float>(atelier::kHistory - 1),
+			                            static_cast<float>(sends > 2 ? sends - 1 : 1), 96.f, 30.f};
 			static const float def[7] = {static_cast<float>(onde::ST_PSY), static_cast<float>(onde::R_LEAD), 0.3f, 0.f, 0.f, 60.f, 4.f};
 			c.t.set(kPlusKeys[enc], "", kPlusNames[enc], kEditPlus + enc, lo[enc], hi[enc], enc != PE_MUTAMT && enc != PE_RLEN);
 			c.def = def[enc];
-			c.turned = enc == PE_HISTORY || enc == PE_RKEY;
+			c.turned = enc == PE_HISTORY || enc == PE_RKEY || (enc == PE_SEND && sends > 40);
 			return true;
 		}
 		if (!describeId(fxMixAt(kPanelTabs, page, enc) ? static_cast<int>(onde::P_FXMIX) : panelOnde(page, enc), c.t))
@@ -456,6 +469,14 @@ inline void editorBuild(core::EditorTable& t, const int* fx = nullptr, int sound
 		c.turned = d.stepped && d.hi - d.lo > 15.f;
 		return true;
 	});
+	if (core::EditCell c; t.count < core::kEditCellsMax && describeId(onde::P_FVEL, c.t)) {  // (29/12) the velocity on the fold of the mix: no encoder left for it
+		c.t.page = c.page = static_cast<int16_t>(kPanelTabs.page(core::TAB_FILTRE, 2));
+		c.t.tab = core::TAB_FILTRE;
+		c.enc = 0;
+		c.element = 0;
+		c.def = onde::params()[onde::P_FVEL].def;
+		t.c[t.count++] = c;
+	}
 	t.setElement(0, "A");
 	for (int k = 0; fx && k < onde::kFxSlots; k++) {
 		char title[24];
@@ -467,7 +488,12 @@ inline void editorBuild(core::EditorTable& t, const int* fx = nullptr, int sound
 	t.linkMods(modTable());
 }
 /// The buttons of the panel's editor: the Push's gestures with no encoder.
-enum PanelAction { PA_GEN, PA_MUTATE, PA_LIBERTE, PA_SEND, PA_RENDER, PA_COUNT };
+enum PanelAction { PA_GEN, PA_MUTATE, PA_LIBERTE, PA_SEND, PA_RENDER, PA_IMAGE, PA_COUNT };
+#ifdef PUSHRACK_APP
+/// (app) What its page asks of the table DRAWN (EditorLink::act). A point: the wave 0-3, + 4 its harmonics, the point << 3, + 256
+/// the first of a stroke, the value 0..65535 << 9. An operation: atelier::DrawOp, the wave << 4, what it takes << 8.
+constexpr int kPageDrawPt = 1000, kPageDrawOp = 1001;
+#endif
 
 struct Surface {
 	atelier::Atelier* at = nullptr;  // the module's
@@ -562,7 +588,59 @@ struct Surface {
 	float mutAmt = 0.3f;
 	atelier::GenSet genSet;       // (atgen) the settings of GEN and KEEP, chosen before it
 	bool libertyTurned = false;  // (atgen) LIBERTE turned here: the Instrument adopts it (askLiberty), as GRAINE's
-	int history = 0, sendTo = 0, renderKey = 60;
+	int history = 0, renderKey = 60;
+	// (1.7) SEND: where it goes (kept with the patch), every address of the session (the window's thread makes the list),
+	// the one its page chose, the one chosen as the window reads it.
+	core::SendTo sendTo;
+	core::SendList sendList;
+	core::WordBox<core::SendTo> sendAsk, sendNow;
+	uint32_t sendAskSeen = 0;
+	int sendAt = -1;  // where it was in the list last
+	int sendIndex() {
+		if (core::SendTo t; !sendList.at(sendAt, t) || !t.same(sendTo))
+			sendAt = sendList.find(sendTo);
+		return sendAt;
+	}
+	void sendChoose(const core::SendTo& t) {
+		sendTo = t;
+		sendNow.put(t);
+	}
+	/// What `turns` further in the list is; `whole`: the first place of another machine.
+	void sendTurn(int d, bool whole) {
+		const int n = sendList.count();
+		core::SendTo t;
+		int i = sendList.find(sendTo);
+		if (whole)
+			d = d < 0 ? -1 : 1;
+		for (int k = 0; k < n; k++) {
+			i = (((i < 0 && d < 0 ? 0 : i) + d) % n + n) % n;
+			if (!sendList.at(i, t))
+				return;
+			if (!whole || t.id != sendTo.id)
+				break;
+		}
+		if (whole && d < 0) {  // backwards too: its first place, not its last
+			core::SendTo b;
+			while (i > 0 && sendList.at(i - 1, b) && b.id == t.id && b.way == t.way)
+				t = b, i--;
+		}
+		if (n > 0) {
+			sendChoose(t);
+			guide.say("SEND TO %s", t.name);
+		}
+	}
+	/// SEND: to the address chosen. Its machine is no longer there: said, and nothing goes anywhere else.
+	void sendPress() {
+		core::SendTo t;
+		if (sendList.at(sendIndex(), t)) {
+			if (t.gone) {
+				guide.say("%.26s IS GONE", sendTo.name);
+				return;
+			}
+			sendChoose(t);  // its name of now
+		}
+		post(atelier::A_SEND, renderKey, renderLen, 0, 0, false, 0, &sendTo);
+	}
 	float renderLen = 4.f;
 	uint32_t dice = 0x9E3779B9u;
 	uint32_t saidSeen = 0;
@@ -595,12 +673,20 @@ struct Surface {
 	float blendLeft = 0.f;
 	uint32_t blendTitleSeen = 0;
 	bool blendUp = false;
+	/// (1.6) The panel shows the row of BLEND (its picture, its files): written by the panel.
+	std::atomic<bool> blendRow{false};
+#ifdef PUSHRACK_APP
+	std::atomic<bool> pageImage{false};  // (app) the page of the machine shows IMAGE
+#endif
 
 	Surface() {
 		for (int8_t& k : padKey)
 			k = -1;
 		modTable();  // the table, built here (not on the audio thread)
 		keyOf(0);
+#ifdef PUSHRACK_APP
+		editor.steps.open(kAppLines, 1, kAppWords, AW_COUNT);
+#endif
 	}
 	onde::Engine& eng() const { return *at->eng; }
 	uint32_t nextSeed() {
@@ -781,7 +867,7 @@ struct Surface {
 	bool keyboardPad(int row) const { return view == V_PLAY || (view == V_SEQ && row < kKeyRows); }
 
 	// --- gestures ----------------------------------------------------------------------------------
-	void post(uint8_t kind, int p = 0, float x = 0.f, uint8_t a = 0, uint8_t b = 0, bool first = false, uint32_t seed = 0) {
+	void post(uint8_t kind, int p = 0, float x = 0.f, uint8_t a = 0, uint8_t b = 0, bool first = false, uint32_t seed = 0, const core::SendTo* to = nullptr) {
 		atelier::Ask q;
 		q.kind = kind;
 		q.p = p;
@@ -791,12 +877,15 @@ struct Surface {
 		q.first = first ? 1 : 0;
 		q.seed = seed;
 		q.set = genSet;
+		q.law = static_cast<uint8_t>(lawNow());
+		if (to)
+			q.to = *to;
 		if (!at->post(q))
 			guide.say("ATELIER: busy, again");
 		else if (first || (kind != atelier::A_EDIT && kind != atelier::A_LINK && kind != atelier::A_USERSCAN && kind != atelier::A_USERPEEK && kind != atelier::A_UNDO
 		                   && kind != atelier::A_REDO && kind != atelier::A_RENDER && kind != atelier::A_SEND && kind != atelier::A_FXMIX && kind != atelier::A_FXTURN
 		                   && kind != atelier::A_FXSET && kind != atelier::A_DRAWN && kind != atelier::A_DRAWPT && kind != atelier::A_EXTRA
-		                   && kind != atelier::A_BLEND))
+		                   && kind != atelier::A_BLEND && kind != atelier::A_IMAGE))
 			stamp++;
 	}
 	uint32_t stamp = 0;  // (corrmod) entries of Undo asked so far (Instrument::undoStamp)
@@ -808,7 +897,7 @@ struct Surface {
 	float owedLeft = 0.f;
 	/// The entry of the table under encoder `enc` now, -1 = none.
 	int modRefAt(int enc) const {
-		if (enc < 0 || enc >= push::kEncoders || cvPage() || userPage() || blendPage() || heldSrc >= 0 || (view == V_SEQ && heldStep >= 0) || (vlfoPage() && enc == kEncLfo)
+		if (enc < 0 || enc >= push::kEncoders || cvPage() || userPage() || blendPage() || imagePage() || heldSrc >= 0 || (view == V_SEQ && heldStep >= 0) || (vlfoPage() && enc == kEncLfo)
 		    || (devPage == 0 && drawTable()))
 			return -1;
 		if (devPage == 0) {
@@ -1091,6 +1180,7 @@ struct Surface {
 		switch (i) {
 			case 0:
 				pt.len = machine::nudgeStepped(pt.len, d, 1, atelier::kSeqSteps);
+				handLen[seq.cur] = static_cast<uint8_t>(pt.len);
 				break;
 			case 1:
 				seq.rate = machine::nudgeStepped(seq.rate, d, 0, atelier::kRates - 1);
@@ -1127,7 +1217,7 @@ struct Surface {
 				post(atelier::A_REPLAY, history, 0.f, 0, 0, firstOfRun(kNoteRun + 1000));  // one Undo a run of turns
 				break;
 			}
-			case PE_SEND: sendTo = (sendTo + d + onde::kSendTargets) % onde::kSendTargets; break;
+			case PE_SEND: sendTurn(d, fine); break;  // (1.7) Shift: the next machine
 			case PE_RKEY: renderKey = machine::nudgeStepped(renderKey, d * (fine ? 1 : 12), 24, 96); break;
 			case PE_RLEN: renderLen = onde::clampf(renderLen + 0.5f * static_cast<float>(d), 0.5f, 30.f); break;
 			default: break;
@@ -1193,6 +1283,47 @@ struct Surface {
 			cv.setPad(push::kPadRows - 2, col, at->shown().s.user[col] ? PushColor::Green : push::dark(PushColor::Green));
 		}
 	}
+	// --- (1.6) +ATELIER IMAGE: how the picture is read; the pads of row 8 play and change it, row 7 gives it ----
+	bool imagePage() const { return tab() == core::TAB_PLUS && sub() == kSubImage; }
+	void turnImage(int i, int delta, bool fine) {
+		atelier::Imager& m = at->image;
+		m.set(i, m.knob[i].load() + (atelier::imageStepped(i) ? static_cast<float>(delta) : (fine ? 0.002f : 0.02f) * static_cast<float>(delta)));
+	}
+	void imageColumn(int i, char* name, size_t ns, char* value, size_t vs) const {
+		std::snprintf(name, ns, "%s", atelier::kImageNames[i]);
+		atelier::imageText(i, at->image.knob[i].load(), at->image.scan(), value, vs);
+	}
+	/// Row 8: heard (again: silence), over and over, GEN, MUTATE, Undo, Redo, black, a WAV. Row 7: a wavetable in USER 1-8
+	/// (Shift: ATELIER's whole sound with it).
+	bool imagePad(int row, int col, bool shift) {
+		atelier::Imager& m = at->image;
+		if (row == push::kPadRows - 2) {
+			post(atelier::A_IMAGE, 0, 0.f, shift ? atelier::IO_SOUND : atelier::IO_TABLE, static_cast<uint8_t>(col), true);
+			return true;
+		}
+		if (row != push::kPadRows - 1) return false;
+		switch (col) {
+			case 0: m.press(); break;
+			case 1: m.loop = !m.loop.load(); break;
+			case 2: post(atelier::A_IMAGE, 0, 0.f, atelier::IO_GEN, 0, false, nextSeed()); break;
+			case 3: post(atelier::A_IMAGE, 0, 0.f, atelier::IO_MUTATE, 0, false, nextSeed()); break;
+			case 4: post(atelier::A_IMAGE, 0, 0.f, atelier::IO_UNDO); break;
+			case 5: post(atelier::A_IMAGE, 0, 0.f, atelier::IO_REDO); break;
+			case 6: post(atelier::A_IMAGE, 0, 0.f, atelier::IO_CLEAR); break;
+			default: post(atelier::A_IMAGE, 0, 0.f, atelier::IO_WAV); break;
+		}
+		return true;
+	}
+	void imagePads(core::Canvas& cv) const {
+		const atelier::Imager& m = at->image;
+		const bool none = m.blank.load();
+		static const PushColor kRow[push::kPadCols] = {PushColor::White, PushColor::Cyan, kHue, kHue, PushColor::Amber, PushColor::Amber, PushColor::Red, PushColor::Green};
+		for (int col = 0; col < push::kPadCols; col++) {
+			const bool lit = col == 0 ? m.playing.load() : col == 1 ? m.loop.load() : col == 2 ? true : col < 6 ? !none : false;
+			cv.setPad(push::kPadRows - 1, col, lit ? kRow[col] : push::dark(kRow[col]));
+			cv.setPad(push::kPadRows - 2, col, at->shown().s.user[col] ? PushColor::Green : push::dark(PushColor::Green));
+		}
+	}
 	bool keepPage() const { return tab() == core::TAB_PLUS && sub() == kSubKeep; }
 	void libertyHere(float x) {
 		liberty = onde::clamp01(x);
@@ -1216,7 +1347,7 @@ struct Surface {
 			atelier::genKnobText(i, genSet.k[i], value, vs);
 			return;
 		}
-		std::snprintf(name, ns, "Liberte");
+		std::snprintf(name, ns, "Freedom");
 		const int hand = core::libertyPercent(liberty), played = core::libertyPercent(core::libertyDose(liberty, style == atelier::AS_FREE));
 		if (played != hand)
 			std::snprintf(value, vs, "%d>%d%%", hand, played);  // FREE plays at least 50 %
@@ -1295,6 +1426,8 @@ struct Surface {
 			turnKeep(i, delta);
 		else if (blendPage())  // (1.4)
 			turnBlend(i, delta, fine);
+		else if (imagePage())  // (1.6)
+			turnImage(i, delta, fine);
 		else if (t == core::TAB_PLUS)
 			turnPlus(i, delta, fine);
 		else if (t == core::TAB_MACHINE && sub() >= kSubTimes)
@@ -1529,7 +1662,13 @@ struct Surface {
 			const float x = std::isfinite(v) ? v : onde::params()[p].def;
 			if (first)
 				runLeft = 0.f;  // a new gesture: a new entry of Undo
+			const int up = x != onde::params()[p].def ? onde::foldToWake(eng().v, p) : -1;
 			editParam(p, x);
+			if (up >= 0) {  // (29/12) a type chosen on a fold at 0: it opens, in the same entry of Undo
+				runParam = up;
+				editParam(up, onde::kFoldWoken);
+				runParam = p;
+			}
 			return;
 		}
 		if (ref >= kEditTime && ref < kEditTime + atelier::kExtraTimes) {
@@ -1557,6 +1696,10 @@ struct Surface {
 			else blendKnob(k, to);
 			return;
 		}
+		if (ref >= kEditImage && ref < kEditImage + atelier::kImageKnobs) {  // (1.6)
+			at->image.set(ref - kEditImage, std::isfinite(v) ? v : atelier::kImageDef[ref - kEditImage]);
+			return;
+		}
 		if (ref >= kEditKeep && ref < kEditKeep + atelier::kKeeps) {
 			genSet.setKeep(ref - kEditKeep, v > 0.5f);
 			return;
@@ -1577,7 +1720,7 @@ struct Surface {
 		else if (ref == kEditDuck || ref == kEditDuck + 1)
 			setExtra(atelier::kExtraDuck + ref - kEditDuck, std::isfinite(v) ? v : 0.f, first);
 		else if (ref == kEditPas)
-			seq.now().len = x < 1 ? 1 : (x > atelier::kSeqSteps ? atelier::kSeqSteps : x);
+			handLen[seq.cur] = static_cast<uint8_t>(seq.now().len = x < 1 ? 1 : (x > atelier::kSeqSteps ? atelier::kSeqSteps : x));
 		else if (ref == kEditPas + 1)
 			seq.rate = x < 0 ? 0 : (x >= atelier::kRates ? atelier::kRates - 1 : x);
 		else if (ref == kEditPas + 2)
@@ -1595,15 +1738,146 @@ struct Surface {
 						post(atelier::A_REPLAY, history, 0.f, 0, 0, first);
 					}
 					break;
-				case PE_SEND: sendTo = x < 0 ? 0 : (x >= onde::kSendTargets ? onde::kSendTargets - 1 : x); break;
+				case PE_SEND:
+					if (core::SendTo t; sendList.at(x, t))
+						sendChoose(t);
+					break;
 				case PE_RKEY: renderKey = x < 24 ? 24 : (x > 96 ? 96 : x); break;
 				case PE_RLEN: renderLen = onde::clampf(std::isfinite(v) ? v : 4.f, 0.5f, 30.f); break;
 				default: break;
 			}
 		}
 	}
+#ifdef PUSHRACK_APP
+	// --- (app) its steps on its page (core/AppSteps.hpp): the pattern edited -------------------
+	enum AppWord { AW_ON, AW_TIE, AW_NOTE, AW_NOTE4 = AW_NOTE + atelier::kStepNotes - 1, AW_VEL, AW_PROB, AW_GATE, AW_SLIDE, AW_COND, AW_LOCKS, AW_COUNT };
+	static_assert(atelier::kStepNotes == 4, "a word a note");
+	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"t", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"v", 1.f}, {"p", 1.f}, {"g", 0.25f},
+	    {"sl", 1.f}, {"c", 1.f}, {"lk", 1.f}};
+	static constexpr const char* kAppLines[1] = {"A"};
+	int appLow = 48;            // the note of a step whose semitones are 0: the root under the keys
+	atelier::Pattern appWas;    // the pattern before the gesture appWasOf
+	int appWasOf = -1;
+	/// The entry of Undo of a gesture of the page. False: the worker is busy, nothing must be written.
+	bool appKeep(int gesture) {
+		if (appWasOf == gesture)
+			return true;
+		if (!seqKeepOf(seq.cur, true))
+			return false;
+		appWasOf = gesture;
+		appWas = seq.now();
+		return true;
+	}
+	/// One word of one step, asked by the page: one entry of Undo a gesture.
+	void appStep(const core::EditAsk& e) {
+		const int i = e.b, v = static_cast<int>(std::lround(std::isfinite(e.v) ? e.v : 0.f));
+		if (e.element != 0 || i < 0 || i >= atelier::kSeqSteps || !appKeep(e.gesture))
+			return;
+		const auto lim = [](int x, int lo, int hi) { return x < lo ? lo : (x > hi ? hi : x); };
+		atelier::Pattern& pt = seq.now();
+		atelier::SeqStep& s = pt.s[i];
+		if (e.a >= AW_NOTE && e.a <= AW_NOTE4) {  // semitones over the root; the list ends with kNoWord
+			s.note[e.a - AW_NOTE] = static_cast<int8_t>(v == appcore::kNoWord ? -1 : lim(appLow + v, 0, 127));
+			if (e.a == AW_NOTE && s.on())
+				s.tie = 0, pen = s.note[0];
+			return;
+		}
+		switch (e.a) {
+			case appcore::kStepClear: s.clear(); break;
+			case appcore::kStepCopy:
+				if (v >= 0 && v < atelier::kSeqSteps)
+					s = appWas.s[v];
+				break;
+			case appcore::kStepEnd: handLen[seq.cur] = static_cast<uint8_t>(pt.len = i + 1); break;
+			case AW_ON:
+				if (v)
+					s.tie = 0;
+				if (v && !s.on())
+					s.note[0] = static_cast<int8_t>(lim(appLow, 0, 127));
+				else if (!v && !s.tie)
+					for (int8_t& n : s.note)
+						n = -1;
+				break;
+			case AW_TIE:
+				if (v && !s.tie)
+					s.clear();
+				s.tie = v != 0;
+				break;
+			case AW_VEL: s.vel = static_cast<uint8_t>(lim(v, 1, 127)); break;
+			case AW_PROB: s.prob = static_cast<uint8_t>(lim(v, 0, 100)); break;
+			case AW_GATE: s.gate = static_cast<uint8_t>(lim(v, 1, 16)); break;
+			case AW_SLIDE: s.slide = v != 0; break;
+			case AW_COND: s.cond = static_cast<uint8_t>(lim(v, 0, core::kTrigConds - 1)); break;  // its page lists core::TrigCond
+			default: break;
+		}
+	}
+	/// A setting of the sound on one step (EA_LOCK), or as on the others again: the Push's lockTurn.
+	void appLock(const core::EditAsk& e) {
+		if (e.b < 0 || e.b >= atelier::kSeqSteps)
+			return;
+		const int p = e.a >= 0 && e.a <= onde::V_AUX ? eng().pageParam(e.a) : -1;
+		if (p < 0 || p >= onde::P_COUNT) {
+			guide.say("No lock here: the sound's settings only");
+			return;
+		}
+		auto to = seq.now().s[e.b].locks;
+		if (e.op == core::EA_UNLOCK)
+			to.remove(p);
+		else if (!to.set(p, onde::lockNorm(p, std::isfinite(e.v) ? e.v : onde::params()[p].def))) {
+			guide.say("LOCKS: eight on this step already");
+			return;
+		}
+		if (appKeep(e.gesture))
+			seq.now().s[e.b].locks = to;
+	}
+	/// With the editor's values: the locks of the step the page has open, its steps while it is up. `root`: of the rack's key.
+	void publishSteps(int root) {
+		const int open = editor.lockPass(0, -1);
+		int used = 0;
+		if (open >= 0 && open < atelier::kSeqSteps) {
+			const auto& l = seq.now().s[open].locks;
+			for (int k = 0; k < l.kMax; k++) {
+				if (l.id[k] < 0 || l.id[k] >= onde::P_COUNT)
+					continue;
+				editor.showLock(used++, l.id[k], onde::lockReal(l.id[k], l.value[k]));
+				for (int id = onde::V_SRC; id <= onde::V_AUX; id++)
+					if (eng().pageParam(id) == l.id[k])
+						editor.showLock(used++, id, onde::lockReal(l.id[k], l.value[k]));
+			}
+		}
+		editor.showLocksEnd(open >= 0 && open < atelier::kSeqSteps ? open : -1, used);
+		appcore::StepsBoard& b = editor.steps;
+		if (!b.asked())
+			return;
+		appLow = 48 + (root % 12 + 12) % 12;
+		const atelier::Pattern& pt = seq.now();
+		for (int i = 0; i < atelier::kSeqSteps; i++) {
+			const atelier::SeqStep& s = pt.s[i];
+			const auto put = [&](int w, int v) { b.put(0, i, w, v); };
+			const bool on = s.on() && !s.tie;
+			int8_t n[atelier::kStepNotes];
+			int c = 0;
+			for (int8_t k : s.note)
+				if (on && k >= 0)
+					n[c++] = k;
+			std::sort(n, n + c);
+			put(AW_ON, on), put(AW_TIE, s.tie != 0);
+			for (int k = 0; k < atelier::kStepNotes; k++)
+				put(AW_NOTE + k, k < c ? n[k] - appLow : appcore::kNoWord);
+			put(AW_VEL, s.vel), put(AW_PROB, s.prob), put(AW_GATE, s.gate), put(AW_SLIDE, s.slide != 0), put(AW_COND, s.cond), put(AW_LOCKS, s.locks.count());
+		}
+		b.lineIs(0, pt.len, seq.readStep(), appLow);
+		b.penIs(&pen, 1);
+		b.shown();
+	}
+#endif
 	void editorAsk(const core::EditAsk& e) {
 		switch (e.op) {
+#ifdef PUSHRACK_APP
+			case core::EA_STEP: appStep(e); break;
+			case core::EA_LOCK:
+			case core::EA_UNLOCK: appLock(e); break;
+#endif
 			case core::EA_SET: {
 				const bool first = e.gesture != editGesture;
 				editGesture = e.gesture;
@@ -1619,7 +1893,25 @@ struct Surface {
 					mod.a.amount[e.a] = onde::clampf(e.v, -1.f, 1.f);
 				break;
 			case core::EA_UNDO: post(e.a ? atelier::A_REDO : atelier::A_UNDO); break;
-			case core::EA_ACTION: panelAction(e.a); break;
+			case core::EA_ACTION:
+#ifdef PUSHRACK_APP
+				if (e.a >= appcore::kMoreAct) {
+					appMoreSet(e.a - appcore::kMoreAct, appcore::moreOf(e.b));
+					break;
+				}
+				if (e.a == kPageDrawPt) {
+					const float x = static_cast<float>((e.b >> 9) & 0xFFFF) / 65535.f;
+					const uint8_t kind = e.b & 4 ? atelier::DK_HARM : atelier::DK_WAVE;
+					post(atelier::A_DRAWPT, (e.b >> 3) & 31, kind == atelier::DK_HARM ? x : 2.f * x - 1.f, static_cast<uint8_t>(e.b & 3), kind, (e.b & 256) != 0);
+					break;
+				}
+				if (e.a == kPageDrawOp) {
+					post(atelier::A_DRAWOP, (e.b >> 8) & 63, 0.f, static_cast<uint8_t>(e.b & 15), static_cast<uint8_t>((e.b >> 4) & 3));
+					break;
+				}
+#endif
+				panelAction(e.a);
+				break;
 			case core::EA_SCENE: panelScene(e.a, e.b); break;
 			default: break;  // no step locks, no insert of Core's: ATELIER has none
 		}
@@ -1653,17 +1945,32 @@ struct Surface {
 			default: break;
 		}
 	}
+#ifdef PUSHRACK_APP
+	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp): the arpeggio (its tables: atelierEditor).
+	void appMore(appcore::MoreList& o) const { o.arpeggio(0, &arpA, arp::ARP_MODES); }
+	void appMoreSet(int k, float v) {
+		if (k < 0 || k > 6)
+			return;
+		if (firstOfRun(4300 + k))
+			seqKeep();
+		if (k == 0)
+			arpSwitch(v > 0.5f);
+		else
+			appcore::arpSet(arpA, k, v, arp::ARP_MODES, static_cast<uint32_t>(style * 7919) ^ (arpDice++ * 0x9E37u));
+	}
+#endif
 	/// A button of the panel's editor: the same functions as the Push's.
 	void panelAction(int a) {
 		switch (a) {
 			case PA_GEN: genPress(); break;
 			case PA_MUTATE: mutatePress(); break;
 			case PA_LIBERTE: libertePress(); break;
-			case PA_SEND: post(atelier::A_SEND, sendTo); break;
+			case PA_SEND: sendPress(); break;
 			case PA_RENDER:
 				post(atelier::A_RENDER, renderKey, renderLen);
 				guide.say("RENDER %.1f s...", static_cast<double>(renderLen));
 				break;
+			case PA_IMAGE: at->image.view = !at->image.view.load(); break;  // (1.6)
 			default: break;
 		}
 	}
@@ -1679,6 +1986,17 @@ struct Surface {
 			const int p = eng().pageParam(id);
 			editor.show(id, p >= 0 && p < onde::P_COUNT ? baseOf(p) : 0.f);
 		}
+		editor.lockPass(1, -1);  // (28/12) and where the lock takes it
+		int heard = 0;
+		for (int k = 0; k < 8; k++) {
+			if (lockedNow[k] < 0)
+				continue;
+			editor.showLock(heard++, lockedNow[k], lockedVal[k]);
+			for (int id = onde::V_SRC; id <= onde::V_AUX; id++)
+				if (eng().pageParam(id) == lockedNow[k])
+					editor.showLock(heard++, id, lockedVal[k]);
+		}
+		editor.showLocksEnd(-1, heard);
 		const onde::FxState& fx = at->shown().s.fx;
 		for (int k = 0; k < onde::kFxSlots; k++) {
 			const core::InsertState& sl = fx.slot[k];
@@ -1694,8 +2012,9 @@ struct Surface {
 		editor.show(kEditPas + 1, static_cast<float>(seq.rate));
 		editor.show(kEditPas + 2, static_cast<float>(seq.transpose));
 		editor.show(kEditPas + 3, static_cast<float>(seq.queued >= 0 ? seq.queued : seq.cur));
+		const int sends = sendIndex();  // (1.7)
 		const float plus[PE_COST] = {static_cast<float>(style), static_cast<float>(family), mutAmt, static_cast<float>(history),
-		                             static_cast<float>(sendTo), static_cast<float>(renderKey), renderLen};
+		                             static_cast<float>(sends < 0 ? 0 : sends), static_cast<float>(renderKey), renderLen};
 		for (int i = 0; i < PE_COST; i++)
 			editor.show(kEditPlus + i, plus[i]);
 		for (int i = 0; i < atelier::kGenKnobs; i++)  // (atgen)
@@ -1710,8 +2029,19 @@ struct Surface {
 		for (int k = 0; k < atelier::kBlendKnobs; k++)  // (1.4)
 			editor.show(kEditBlend + k, at->blend.shown[k].load());
 		{  // BLEND works while its page is up, here or on the panel
-			const bool up = blendPage() || editor.panelTab.load(std::memory_order_relaxed) == kPanelTabs.page(core::TAB_PLUS, kSubBlend);
+			const bool up = blendPage() || blendRow.load(std::memory_order_relaxed);
 			if (up != blendUp) post(atelier::A_BLEND, up ? 1 : 0, 0.f, atelier::BO_OPEN), blendUp = up;
+		}
+		{  // (1.6) IMAGE too
+			atelier::Imager& m = at->image;
+			for (int k = 0; k < atelier::kImageKnobs; k++)
+				editor.show(kEditImage + k, m.knob[k].load());
+			bool up = imagePage() || m.view.load();
+#ifdef PUSHRACK_APP
+			up = up || pageImage.load(std::memory_order_relaxed);
+#endif
+			if (m.up.exchange(up) && !up) m.stop();  // nothing goes round behind a page that is gone
+			editor.showAction(PA_IMAGE, m.view.load() ? 1 : 0);
 		}
 		editor.pushPage.store(panelPageOf(devPage, element()), std::memory_order_relaxed);
 		editor.pushElement.store(0, std::memory_order_relaxed);
@@ -1860,6 +2190,14 @@ struct Surface {
 	}
 	/// (lot8) How long the RISER or FALLER that plays runs, in beats (0: none).
 	float playedBeats() const { return atelier::fams::beatsOf(eng().v); }
+	/// (1.6) The law of GEN's draws (atelier::kDrawLaw1 ..): a machine of before keeps its own; a seed of
+	/// before given back on Session plays by the first (the module sets `seedOfBefore` around it).
+	int drawLaw = atelier::kDrawLaw1;
+	bool seedOfBefore = false;
+	int lawNow() const { return seedOfBefore ? atelier::kDrawLaw1 : drawLaw; }
+	/// The rhythms of the last lines GEN wrote, and the length of each pattern last set by hand.
+	core::genfresh::Recent genRecent;
+	uint8_t handLen[atelier::kSeqPatterns] = {};
 	bool generateScene(int dst, uint32_t sd, int st, bool notes, bool sound, const Context& c) {
 		if (!atelier::Atelier::validSlot(dst) || (!notes && !sound) || (notes && !c.scale))
 			return false;
@@ -1873,18 +2211,29 @@ struct Surface {
 		a.seed = sd;
 		a.x = core::libertyDose(liberty, st == atelier::AS_FREE);
 		a.set = genSet;
+		a.law = static_cast<uint8_t>(lawNow());
 		if (!notes)
 			return sceneEdit(a, nullptr);
 		atelier::Pattern line;
-		line.len = seq.pat[dst].any() ? seq.pat[dst].len : barLen();
-		atelier::Dice d(sd ^ 0xB42FCDA5u);
-		core::Liberty freedom(a.x, sd);
+		const int len = seq.pat[dst].any() ? seq.pat[dst].len : lawNow() >= atelier::kDrawLaw2 ? atelier::lines::freshLen(seq.pat[dst].len, handLen[dst], st) : barLen();
 		// (lot8) a RISER's line is as long as its rise: the one this seed draws, or the scene's own sound
 		const float beats = !atelier::fams::travels(family) ? 0.f
 		                    : sound ? onde::kDivBeats[atelier::fams::travelDiv(family, sd, 0.01f * static_cast<float>(genSet.k[atelier::GK_LENGTH]))]
 		                            : playedBeats();
-		if (!atelier::fams::line(line, family, beats > 0.f ? beats : 4.f, barLen(), d, freedom, *c.scale, c.root))
-			atelier::lines::write(line, st, family == onde::R_BASS ? 36 : 60, d, freedom, *c.scale, c.root);
+		auto write = [&](uint32_t s) {
+			line = atelier::Pattern();
+			line.len = len;
+			atelier::Dice d(s ^ 0xB42FCDA5u);
+			core::Liberty freedom(a.x, s);
+			if (!atelier::fams::line(line, family, beats > 0.f ? beats : 4.f, barLen(), d, freedom, *c.scale, c.root, lawNow() >= atelier::kDrawLaw2))
+				atelier::lines::write(line, st, family == onde::R_BASS ? 36 : 60, d, freedom, *c.scale, c.root);
+			if (lawNow() >= atelier::kDrawLaw2 && family == atelier::FAM_ALIEN)
+				atelier::fams::holdOn(line);
+		};
+		if (lawNow() >= atelier::kDrawLaw2)
+			genRecent.draw(sd, write, [&](int i) { return atelier::seqKind(line, i); });
+		else
+			write(sd);
 		return sceneEdit(a, &line);
 	}
 	void askPattern(int p, bool queue) {
@@ -1922,6 +2271,7 @@ struct Surface {
 		a.p = p;
 		atelier::Pattern none;
 		none.len = barLen();
+		handLen[p] = 0;
 		return sceneEdit(a, &none);
 	}
 	void copySlot(int from, int to) {
@@ -2389,11 +2739,96 @@ struct Surface {
 				else
 					at->noteOn(k, 100);
 			}
+		for (const Linked& l : linked)  // (souris) and those another machine holds
+			if (l.down && on)
+				at->noteOff(l.key);
+			else if (l.down)
+				at->noteOn(l.key, 100);
 		arpA.on = on;
 		if (on)
 			for (int8_t k : padKey)
 				if (k >= 0)
 					arpA.press(k, 100);
+		for (Linked& l : linked) {
+			l.arp = on && l.down && arpA.find(l.key) < 0;
+			if (l.arp)
+				arpA.press(l.key, 100);
+		}
+	}
+
+	// --- (souris) the notes of another machine: CHANT, CHORDS beside it, a line it follows ------
+	struct Linked {
+		bool down = false;  // its gate is up, on `key`
+		bool arp = false;   // it gave that key to the arpeggio (the hand had not)
+		int key = -1;
+		uint16_t serial = 0;
+		float volts = 0.f;
+	} linked[core::kLinkVoices];
+	bool padHolds(int k) const {
+		for (int8_t p : padKey)
+			if (p == k)
+				return true;
+		return false;
+	}
+	/// The voice of `l` is its own: no pad, no other voice of the link holds the same key.
+	bool ownVoice(const Linked& l) const {
+		for (const Linked& o : linked)
+			if (&o != &l && o.down && o.key == l.key)
+				return false;
+		return !arpA.on && !padHolds(l.key);
+	}
+	void linkOn(Linked& l, int k, int vel) {
+		l.down = true;
+		l.key = k;
+		l.arp = arpA.on && arpA.find(k) < 0;
+		if (l.arp) {
+			const bool latch = arpA.latch;
+			arpA.latch = false;  // HOLD is the hand's: what it kept stays, a note given here ends
+			arpA.press(k, vel);
+			arpA.latch = latch;
+		}
+		else if (!arpA.on)
+			at->noteOn(k, vel);
+	}
+	void linkOff(Linked& l) {
+		if (l.arp && !padHolds(l.key)) {
+			const int i = arpA.find(l.key);
+			if (i >= 0)
+				arpA.remove(i);
+		}
+		else if (!l.arp && ownVoice(l))
+			at->noteOff(l.key);
+		l.down = l.arp = false;
+	}
+	/// What the link says, every sample, as keys (through the arpeggio when it is on). A note that numbers
+	/// itself starts at a new number; its pitch that moves under the same one, or a slide, is a glide.
+	void linkNotes(bool driven, const core::NoteFrame& f) {
+		for (int ch = 0; ch < core::kLinkVoices; ch++) {
+			Linked& l = linked[ch];
+			if (!driven || ch >= f.channels || f.gate[ch] < 1.f) {
+				if (l.down)
+					linkOff(l);
+				continue;
+			}
+			const float volts = std::isfinite(f.pitch[ch]) ? f.pitch[ch] : 0.f, semis = 60.f + 12.f * volts;
+			const int k = std::max(0, std::min(127, static_cast<int>(std::lround(semis))));
+			const uint16_t id = f.serial[ch];
+			bool strike = !l.down || (id ? id != l.serial && !f.slide[ch] : k != l.key);
+			if (!strike && k != l.key && std::fabs(semis - static_cast<float>(l.key)) > 0.75f) {
+				if (ownVoice(l) && at->keyDown[l.key] && at->slideTo(l.key, k, at->lastVel))
+					l.key = k;
+				else
+					strike = std::fabs(volts - l.volts) < 1e-5f;  // where the glide ends
+			}
+			if (strike) {
+				if (l.down)
+					linkOff(l);
+				const float vel = std::isfinite(f.vel[ch]) ? f.vel[ch] : 0.8f;
+				linkOn(l, k, std::max(1, std::min(127, static_cast<int>(std::lround(127.f * vel)))));
+			}
+			l.serial = id;
+			l.volts = volts;
+		}
 	}
 	void arpApply(const arp::ArpSettings& s) {
 		arpSwitch(s.on);
@@ -2484,8 +2919,21 @@ struct Surface {
 		seq.pos = begun < first || (begun + 1) * rt >= core::meter::nextBar(t) ? -1 : static_cast<int>((begun - first) % len);
 	}
 	bool fillHand = false, rackFill = false;  // FILL: Shift + Accent held, the rack's (Session, Accent)
+	bool appRest = false;  // SEQ OFF on its page: the steps rest, the keys and the arpeggio go on
 	void tick(int64_t t, const Context& c) {
 		penKey.follow(c.scale, c.root, &pen, 1);
+		if (appRest) {
+			if (seq.pos >= 0) {
+				seq.stop([&](int k) { seqNoteOff(k); });
+				applyLocks(nullptr);
+			}
+			if (fade.active())
+				fadeApply();
+			ArpSink sk = arpSink();
+			arpA.swing = c.swing;
+			arpA.onTick(t, sk);
+			return;
+		}
 		// (lot2012 mesure2b) The meter changed on this bar line (Core): the pattern starts
 		// again on it, step 1 on the new meter's first bar (a 4/4 never changed: never).
 		{
@@ -2574,7 +3022,7 @@ struct Surface {
 				break;
 			case L_MUTATE: mutatePress(); break;
 			case L_LIBERTE: libertePress(); break;
-			case L_SEND: post(atelier::A_SEND, sendTo); break;
+			case L_SEND: sendPress(); break;
 			case L_RENDER:
 				post(atelier::A_RENDER, renderKey, renderLen);
 				guide.say("RENDER %.1f s...", static_cast<double>(renderLen));
@@ -2717,6 +3165,8 @@ struct Surface {
 					break;
 				}
 				if (blendPage() && blendPad(e.row, e.col, c.shift))  // (1.4)
+					break;
+				if (imagePage() && imagePad(e.row, e.col, c.shift))  // (1.6)
 					break;
 				if (cvPage() && e.row == core::kModPadRow) {
 					modPadDown(e.col);
@@ -2924,6 +3374,8 @@ struct Surface {
 	void advance(float dt) {
 		owedStep(dt);  // (corrmod)
 		guide.advance(dt);
+		if (core::SendTo t; sendAsk.take(sendAskSeen, t))  // (1.7) chosen on its page
+			sendChoose(t);
 		if (sceneBtn >= 0)
 			sceneHeldFor += dt;
 		if (runLeft > 0.f && !strip.caught)
@@ -3108,6 +3560,10 @@ struct Surface {
 			blendColumn(i, name, ns, value, vs);
 			return;
 		}
+		if (imagePage()) {  // (1.6)
+			imageColumn(i, name, ns, value, vs);
+			return;
+		}
 		if (keepPage()) {
 			if (i < atelier::kKeeps) {
 				std::snprintf(name, ns, "%s", atelier::kKeepNames[i]);
@@ -3133,7 +3589,7 @@ struct Surface {
 				case PE_FAMILY: std::snprintf(value, vs, "%s", atelier::kFamilyNames[family]); break;
 				case PE_MUTAMT: std::snprintf(value, vs, "%d %%", static_cast<int>(std::lround(mutAmt * 100.f))); break;
 				case PE_HISTORY: std::snprintf(value, vs, "%d/%d", at->shown().hist ? history + 1 : 0, at->shown().hist); break;
-				case PE_SEND: std::snprintf(value, vs, "%s", onde::kSendNames[sendTo]); break;
+				case PE_SEND: std::snprintf(value, vs, "%s", sendTo.brief); break;
 				case PE_RKEY: std::snprintf(value, vs, "%s%d", theory::noteName(renderKey % 12), renderKey / 12 - 1); break;
 				case PE_RLEN: std::snprintf(value, vs, "%.1f s", static_cast<double>(renderLen)); break;
 				case PE_COST: std::snprintf(value, vs, "~%d %%", static_cast<int>(std::lround(costOf(eng().v)))); break;
@@ -3220,6 +3676,10 @@ struct Surface {
 			cv.setBlock(0, 2, "Pads A  B  BLEND ");
 			cv.setBlock(0, 3, "WAV TK SWAP DICE ");
 		}
+		if (imagePage() && !guide.saying()) {  // (1.6)
+			cv.setBlock(0, 2, "HEAR LOOP GEN MUT");
+			cv.setBlock(0, 3, "UNDO REDO CLR WAV");
+		}
 		core::liveLearnLine(liveSet, cv);
 		if (mod.learning >= 0 && mod.learning < core::kModSlots) {
 			char t[40];
@@ -3254,6 +3714,8 @@ struct Surface {
 			mod.drawPads(cv, cvOutPage(), kHue);
 		if (blendPage())  // (1.4)
 			blendPads(cv);
+		if (imagePage())  // (1.6)
+			imagePads(cv);
 		machine::drawHeld(cv, push::Button::Delete, deleteHeld);
 		machine::drawHeld(cv, push::Button::Duplicate, dupHeld);
 		cv.setButton(push::Button::New, Led::Full);

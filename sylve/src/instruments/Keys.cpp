@@ -10,6 +10,7 @@
 #include "../plugin.hpp"
 #include "../core/Instrument.hpp"
 #include "../core/InstrumentPanel.hpp"
+#include "../facades/ParamSheet.hpp"  // (app) its page
 #include "../core/cernes/GuestGeom.hpp"  // (CERNES) its width, its identity
 #include "GuestSide.hpp"  // (réanalyse 4) guest of the machine next door
 #include "HomeGrammar.hpp"
@@ -39,7 +40,11 @@ struct Voice {
 
 }  // namespace
 
-struct Keys : Instrument {
+struct Keys : Instrument
+#ifdef PUSHRACK_APP
+	, appcore::Small
+#endif
+{
 	enum ParamId { OCTAVE_PARAM, ROWS_PARAM, GLIDE_PARAM, VELCURVE_PARAM, PRESS_PARAM, TRANSPOSE_PARAM, NUM_PARAMS };
 	enum InputId { NUM_INPUTS };
 	enum OutputId {
@@ -196,6 +201,20 @@ struct Keys : Instrument {
 		lastGate_ = anyGate();
 	}
 
+	void setLatch(bool on) {
+		latch_ = on;
+		if (!latch_)
+			releaseAll();
+	}
+	void setMono(bool on) {
+		mono_ = on;
+		if (mono_)
+			releaseAll();
+	}
+	void setChord(bool on) {
+		chord_ = on;
+		releaseAll();
+	}
 	void setArp(int mode) {
 		arpMode_ = mode;
 		arpVoice_ = -1;
@@ -241,20 +260,12 @@ struct Keys : Instrument {
 			case PushEvent::Type::LowerButton:
 				if (!e.down)
 					break;
-				if (e.index == 0) {
-					latch_ = !latch_;
-					if (!latch_)
-						releaseAll();
-				}
-				else if (e.index == 1) {
-					mono_ = !mono_;
-					if (mono_)
-						releaseAll();
-				}
-				else if (e.index == 2) {
-					chord_ = !chord_;
-					releaseAll();
-				}
+				if (e.index == 0)
+					setLatch(!latch_);
+				else if (e.index == 1)
+					setMono(!mono_);
+				else if (e.index == 2)
+					setChord(!chord_);
 				else if (e.index == 3)
 					setArp((arpMode_ + 1) % 5);
 				break;
@@ -302,6 +313,10 @@ struct Keys : Instrument {
 		}
 	}
 
+	void onHush() override {  // (lot36)
+		latch_ = false;
+		releaseAll();
+	}
 	void onFocusChanged(bool focused) override {
 		if (!focused && !latch_)
 			releaseAll();
@@ -331,7 +346,12 @@ struct Keys : Instrument {
 
 	void arpTick(int64_t tick, int rate) {
 		int phase = static_cast<int>(tick % rate);
-		if (phase == rate - 1) {
+#ifdef PUSHRACK_APP
+		const int shut = arpGate_ >= 1.f ? rate - 1 : math::clamp(static_cast<int>(std::lround(rate * arpGate_)), 1, std::max(1, rate - 1));
+#else
+		const int shut = rate - 1;
+#endif
+		if (phase == shut) {
 			if (arpVoice_ >= 0)
 				voices_[arpVoice_].gate = false;
 			return;
@@ -381,7 +401,121 @@ struct Keys : Instrument {
 	// BRUME: core/NoteLink.hpp), as a Push Chords would.
 	GuestSide guest_;
 
+#ifdef PUSHRACK_APP
+	// (app) What its page sets and shows (core/AppSmall.hpp), and its pads clicked there.
+	enum Own { OW_ENERGY, OW_LATCH, OW_MONO, OW_CHORD, OW_ARP, OW_REPEAT, OW_ARPGATE, OW_HELD };
+	enum PageAsk { PG_OFF, PG_PAD };  // `b` of PG_PAD: row * 8 + col
+	static constexpr const char* kArpWords[5] = {"OFF", "UP", "DOWN", "UP + DOWN", "RANDOM"};
+	float arpGate_ = 1.f;  // how long a note of the arpeggio lasts; 1: up to the next one, as at the Push
+	int clicked_ = -1;     // the pad clicked, let go by itself
+	float clickLeft_ = 0.f;
+	std::atomic<uint64_t> heldPads{0};  // a bit a pad
+	const appcore::SmallParam* smallParams(int& n) const override {
+		static const appcore::SmallParam k[] = {
+			{"OCTAVE", OCTAVE_PARAM, 1, "%+.0f"},
+			{"ROWS", ROWS_PARAM, 1, "+%.0f notes"},
+			{"TRANSP", TRANSPOSE_PARAM, 1, "%+.0f notes"},
+			{"GLIDE", GLIDE_PARAM, 1, "%.0f ms", 1000.f},
+			{"VELCURVE", VELCURVE_PARAM, 1, "%.0f%%", 100.f},
+			{"PRESS", PRESS_PARAM, 1, "%.0f%%", 100.f},
+		};
+		return appcore::allOf(k, n);
+	}
+	const appcore::SmallOwn* smallOwns(int& n) const override {  // in the order of Own
+		static const appcore::SmallOwn k[] = {
+			{"ENERGY", "Energy", 0.f, 1.f, 0.7f},
+			{"LATCH", "Latch", 0.f, 1.f, 0.f, appcore::kOffOn},
+			{"MONO", "One note", 0.f, 1.f, 0.f, appcore::kOffOn},
+			{"CHORD", "Chords", 0.f, 1.f, 0.f, appcore::kOffOn},
+			{"ARP", "Arpeggio", 0.f, 4.f, 0.f, kArpWords},
+			{"REPEAT", "Its speed", 0.f, 7.f, 4.f, core::kRepeatRateNames},
+			{"ARPGATE", "Gate", 0.05f, 1.f, 1.f},
+			{"HELD", "Held", 0.f, 1048575.f, 0.f, nullptr, "%.0f", 1.f, 1, true},
+		};
+		return appcore::allOf(k, n);
+	}
+	float ownGet(int n, int) const override {
+		switch (n) {
+			case OW_ENERGY: return energy_;
+			case OW_LATCH: return latch_ ? 1.f : 0.f;
+			case OW_MONO: return mono_ ? 1.f : 0.f;
+			case OW_CHORD: return chord_ ? 1.f : 0.f;
+			case OW_ARP: return static_cast<float>(arpMode_);
+			case OW_REPEAT: return static_cast<float>(repeatRate_);
+			case OW_ARPGATE: return arpGate_;
+			case OW_HELD: {  // changes with the pads held: the page reads them again
+				const uint64_t h = padsHeld();
+				return static_cast<float>((h ^ (h >> 20) ^ (h >> 40) ^ (h >> 57)) & 0xFFFFF);
+			}
+			default: return 0.f;
+		}
+	}
+	void ownSet(int n, int, float v) override {
+		const bool on = v > 0.5f;
+		switch (n) {
+			case OW_ENERGY: energy_ = v; break;
+			case OW_LATCH:
+				if (on != latch_)
+					setLatch(on);
+				break;
+			case OW_MONO:
+				if (on != mono_)
+					setMono(on);
+				break;
+			case OW_CHORD:
+				if (on != chord_)
+					setChord(on);
+				break;
+			case OW_ARP: setArp(static_cast<int>(v)); break;
+			case OW_REPEAT: repeatRate_ = static_cast<int>(v); break;
+			case OW_ARPGATE: arpGate_ = v; break;
+			default: break;
+		}
+	}
+	uint64_t padsHeld() const {
+		uint64_t h = 0;
+		for (const Voice& v : voices_)
+			if (v.active && v.row >= 0 && v.row < 8 && v.col >= 0 && v.col < 8)
+				h |= uint64_t(1) << (v.row * 8 + v.col);
+		return h;
+	}
+	void smallAsk(const core::EditAsk& a) override {
+		if (a.op != core::EA_ACTION)
+			return;
+		if (a.a == PG_OFF) {
+			clicked_ = -1;
+			releaseAll();
+		}
+		else if (a.a == PG_PAD && a.b >= 0 && a.b < 64) {
+			const int row = a.b / 8, col = a.b % 8;
+			if (clicked_ >= 0)
+				noteOff(clicked_ / 8, clicked_ % 8);
+			clicked_ = -1;
+			if (latch_ && findVoice(row, col)) {  // held: a click stops it
+				latch_ = false;
+				noteOff(row, col);
+				latch_ = true;
+				return;
+			}
+			noteOn(row, col, 96);
+			if (!latch_)
+				clicked_ = a.b, clickLeft_ = 0.25f;
+		}
+	}
+	void smallShow() override { heldPads.store(padsHeld(), std::memory_order_relaxed); }
+	void pageTick(float dt) {
+		smallTick();
+		if (clicked_ >= 0 && (clickLeft_ -= dt) <= 0.f) {
+			noteOff(clicked_ / 8, clicked_ % 8);
+			clicked_ = -1;
+		}
+	}
+#endif
+
 	void processAudio(const ProcessArgs& args) override {
+#ifdef PUSHRACK_APP
+		pageTick(args.sampleTime);
+#endif
 		float glide = params[GLIDE_PARAM].getValue();
 		float press = params[PRESS_PARAM].getValue();
 		outputs[POLY_VOCT_OUTPUT].setChannels(kVoices);
@@ -501,6 +635,10 @@ struct Keys : Instrument {
 		json_object_set_new(rootJ, "repeatRate", json_integer(repeatRate_));
 		json_object_set_new(rootJ, "chord", json_boolean(chord_));
 		json_object_set_new(rootJ, "arp", json_integer(arpMode_));
+#ifdef PUSHRACK_APP
+		if (arpGate_ < 1.f)
+			json_object_set_new(rootJ, "arpGate", json_real(arpGate_));
+#endif
 		guest_.toJson(rootJ);
 		return rootJ;
 	}
@@ -521,12 +659,16 @@ struct Keys : Instrument {
 			chord_ = json_boolean_value(v);
 		if (json_t* v = json_object_get(rootJ, "arp"))
 			arpMode_ = math::clamp(static_cast<int>(json_integer_value(v)), 0, 4);
+#ifdef PUSHRACK_APP
+		json_t* gate = json_object_get(rootJ, "arpGate");
+		arpGate_ = gate ? math::clamp(static_cast<float>(json_number_value(gate)), 0.05f, 1.f) : 1.f;
+#endif
 	}
 };
 
-struct KeysWidget : InstrumentPanel {
+struct KeysWidget : SmallPanel {
 	KeysWidget(Keys* module)
-		: InstrumentPanel(module, cernes::guestGeom::kHpKeys, PanelSpec{
+		: SmallPanel(module, cernes::guestGeom::kHpKeys, PanelSpec{
 			"KEYS", 0x2FDCD6,
 			"Scale-locked keyboard · 8 voices",
 			false,
@@ -553,6 +695,26 @@ struct KeysWidget : InstrumentPanel {
 		if (auto* m = dynamic_cast<Keys*>(module))
 			m->guest_.menu(menu, "Play it (CANOPEE, RACINE, BRUME...)", false);
 	}
+#ifdef PUSHRACK_APP
+	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
+		(void) word;
+		auto* m = dynamic_cast<Keys*>(module);
+		if (!m)
+			return false;
+		if (!std::strcmp(verb, "off"))
+			return smallDo(Keys::PG_OFF);
+		if (!std::strcmp(verb, "pad"))
+			return smallDo(Keys::PG_PAD, n);
+		if (!std::strcmp(verb, "held")) {  // "12,40": row * 8 + col of each pad held
+			const uint64_t h = m->heldPads.load(std::memory_order_relaxed);
+			for (int i = 0; i < 64; i++)
+				if ((h >> i) & 1)
+					said += (said.empty() ? "" : ",") + std::to_string(i);
+			return true;
+		}
+		return false;
+	}
+#endif
 };
 
 Model* modelKeys = createModel<Keys, KeysWidget>("Keys");

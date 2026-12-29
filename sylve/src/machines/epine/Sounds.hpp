@@ -115,6 +115,15 @@ constexpr float kFamGain[] = {1.15f, 1.0f, 0.4f, 1.1f, 1.1f, 1.2f, 1.1f, 1.0f, 0
 	// (lot2012 epine2) CLAPS CONGA CLAVE STAB BRUSH SOFT CYM VINYL: 1, their level is kHandTrim's (by kind)
 	1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f};
 static_assert(sizeof(kFamGain) / sizeof(kFamGain[0]) == F_COUNT, "kFamGain: one entry per family (lot 0812D)");
+/// (lot 30) By ear, on a new EPINE (Engine::even): kFamGain holds the peaks together, and a RISE stood 20 dB over
+/// a TAIKO. The loudest 200 ms of 7680 pads of GEN (K weighted, its median by family, the median of all of them
+/// -15.7 LUFS): what is more than 2.5 dB away comes back to it, the soft ones no further than 7 V of peak nine
+/// times in ten. 21 dB between families, 12 so; 5 for eight in ten.
+constexpr float kFamEven[] = {1.f, 1.f, 1.f, 1.22f, 1.f, 0.58f, 0.64f, 1.f, 1.f, 0.69f, 0.83f, 1.f, 0.78f,       // BUBBLE RISE FALL ALIEN SIREN VOX
+	1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 0.80f, 1.f, 1.23f, 1.f, 1.62f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f,     // THEREMIN RING PLONK
+	1.38f, 0.69f, 0.91f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.42f, 1.67f, 1.f, 1.92f, 0.63f, 1.f, 1.f, 1.f,  // BIA SCREAM DIVEBOMB GONG TAIKO NOISEFX DUBSIREN
+	1.16f, 1.83f, 0.68f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.10f, 1.f, 1.f, 1.f, 1.f, 1.f};                              // RAIN FIRE BIRDS CONGA
+static_assert(sizeof(kFamEven) / sizeof(kFamEven[0]) == F_COUNT, "kFamEven: one entry per family");
 /// (lot2012 epine2) The four kinds of each of the seven (SHAPE in quarters), evened out: a
 /// shaker as loud as a clap, a cowbell as a clave (measured, build/tmp epine2_tool).
 constexpr float kHandTrim[F_COUNT - F_HANDS][4] = {
@@ -211,6 +220,8 @@ struct Voice {
 	int pad = -1;
 	uint8_t layer = 0;            // (lot 0412) 0 = the pad's sound, 1 = its layer B
 	int wait = 0;                 // samples before it starts (layer B's delay)
+	bool even = false;            // (lot 30) kFamEven on its next strike (Engine::even)
+	float evenGain = 1.f;
 	uint32_t order = 0;
 	Sound snd;
 	Resolved r;
@@ -266,6 +277,9 @@ struct Voice {
 
 	// (lot2012 filtres3) The pad's filter MODEL after its sound (Sound::model).
 	core::OwnFilter own;
+	// (29/12) Its drive and its fold, before or after that filter; its two envelopes (Sound::shape).
+	core::shape::Dirt dirt;
+	core::shape::Envs shapeEnv;
 	// (lot 16) Its lines, its movers, its effect. All of it asleep while their depths are 0: the
 	// sound of before, to the sample.
 	PadFx fx;
@@ -503,6 +517,7 @@ struct Voice {
 		vel = c01(velocity);
 		press = 0.f;
 		r = resolve(snd, g, vel, press);
+		r.level *= evenGain = even && snd.fam < F_COUNT ? kFamEven[snd.fam] : 1.f;
 		n = 0;
 		total = static_cast<int>(r.len * sr) + 1;
 		ctl = 0;
@@ -545,6 +560,10 @@ struct Voice {
 		// (lot2012 filtres3) A new strike: the pad's model at once, from rest (no fade from the last pad's).
 		own.reset();
 		own.model = snd.model < core::kOwnFilters ? snd.model : 0;
+		dirt.strike();  // (29/12)
+		dirt.vel = vel;
+		shapeEnv.reset();
+		shapeEnv.strike(snd.shape, false, sr, false);
 		if (snd.fam == F_SAMPLE && smp) {
 			taken = smp->file(snd.slot);
 			SampleSlot of;  // (lot 16) a file, one that is not read yet: silent
@@ -610,7 +629,13 @@ struct Voice {
 	void control(const float* g) {
 		float lenWas = r.len;
 		r = resolve(snd, g, vel, press, false);
+		r.level *= evenGain;
 		r.len = lenWas;  // the length is the strike's: the progress stays smooth
+		shapeEnv.set(snd.shape, false, sr, kControl);  // (29/12) its filter's envelope moves TONE: the MODEL's cutoff, or the family's own filter
+		if (shapeEnv.filtOn)
+			r.tone = c01(r.tone + shapeEnv.octaves(snd.shape, kControl) / 8.6f);
+		if (snd.model == 0 && snd.fenv != 0.f)  // its ENV on the family's own filter too (a MODEL has it in OwnFilter)
+			r.tone = c01(r.tone + 0.35f * snd.fenv * std::fmin(1.f, env1));
 		if (r.drive > 0.005f)
 			driveTanh = std::tanh(1.f + 12.f * r.drive);  // (corr3) r moves here alone
 		if (penvSemis != 0.f)  // (lot1512 sounddesign) the pitch envelope of MOD:PITCH (0 at rest: as before)
@@ -1500,8 +1525,17 @@ struct Voice {
 		y = dc.process(y);
 		if (snd.clean && total - n < edge)  // what the DC filter still holds at the end of a low sound was cut dry
 			y *= static_cast<float>(total - n) / static_cast<float>(edge);
+		dirt.before1(y, snd.shape, sr, 1.f);  // (29/12)
 		if (snd.model != 0 || own.needPlus())
 			y = modelFilter(y);  // (lot2012 filtres3) the pad's filter MODEL
+		dirt.after1(y, snd.shape, sr, 1.f);
+		if ((snd.shape.v[core::shape::SH_DRIVE] > 0.f || snd.shape.folds()) && total - n < edge)  // what they still hold at the end is not cut dry
+			y *= static_cast<float>(total - n) / static_cast<float>(edge);
+		if (shapeEnv.vol.on) {
+			const float gv = shapeEnv.volume();
+			y *= gv;
+			side *= gv;
+		}
 		const float velAmp = 0.25f + 0.75f * vel * vel;
 		float wide = 0.f;
 		const bool insert = fx.kind != PX_OFF;
@@ -1575,6 +1609,7 @@ struct Voice {
 			ctl = kControl;
 			const float lenWas = r.len;
 			r = resolve(snd, g, vel, press, false);
+			r.level *= evenGain;
 			r.len = lenWas;
 			slide(panNow, panStep, mv.pan, false);
 			fxControl(false);
@@ -1887,6 +1922,7 @@ struct Engine {
 			h.k[K_PAN] = clampKnob(K_PAN, h.k[K_PAN] + (i & 1 ? 0.6f : -0.6f) * c01(h.k[K_SPREAD]));
 			const int pick = take(b.pad, 0, h.fam, -1);
 			voice[pick].bpmNow = bpm;  // (corr3) a SAMPLE's slices are planned at the strike
+			voice[pick].even = even;
 			voice[pick].strike(b.pad, h, b.vel * h.burst.level(i), g, ++order);
 			voice[pick].volSemis = h.k[K_PITCH] - b.s.k[K_PITCH];
 			voice[pick].volPan = h.k[K_PAN] - b.s.k[K_PAN];
@@ -1940,6 +1976,7 @@ struct Engine {
 		}
 		return pick;
 	}
+	bool even = false;  // (lot 30) the families by ear (kFamEven): a new EPINE (Surface::drawLaw)
 	/// Strike pad `pad` with sound `s` (and its layer B if it has one).
 	/// `choke`: the row's other voices are cut.
 	int strike(int pad, const Sound& s, float vel, const float* g, bool choke) {
@@ -1948,6 +1985,7 @@ struct Engine {
 		volleyStart(pad, s, vel, choke, bpmNow);
 		int pick = take(pad, 0, s.fam, -1);
 		voice[pick].bpmNow = bpmNow;  // (corr3) the tempo of now, not that of its last sound
+		voice[pick].even = even;
 		voice[pick].strike(pad, s, vel * s.burst.level(0), g, ++order);
 		int pickB = -1;
 		if (s.layer.on) {
@@ -1955,6 +1993,7 @@ struct Engine {
 			pickB = take(pad, 1, b.fam, pick);
 			if (pickB >= 0) {
 				voice[pickB].bpmNow = bpmNow;
+				voice[pickB].even = even;
 				voice[pickB].strike(pad, b, vel, g, ++order);
 				voice[pickB].layer = 1;
 				voice[pickB].wait = static_cast<int>(clampDelay(s.layer.delay) * sr);
@@ -2007,6 +2046,7 @@ struct Engine {
 				return true;
 		return !space.idle;
 	}
+	core::Insert* ins = nullptr;  // (29/12) the insert of the whole machine (the surface's; its post() is there)
 	/// One sample (volts). `energyBoost` 0..1: ENERGY over the middle, the space grows.
 	void process(const float* g, float bpm, float energyBoost, float& l, float& r) {
 		l = r = 0.f;
@@ -2024,6 +2064,8 @@ struct Engine {
 				draw(i);
 			}
 		}
+		if (ins)  // (29/12) the insert at PRE: the pads, before their room and echo come round them (none: nothing touched)
+			ins->pre(l, r);
 		float boost = 1.f + energyBoost;
 		space.process(sl * boost, sr2 * boost, g, bpm, energyBoost, l, r);
 		if (dcSr != sr) {  // (corr2 rythme, R15)

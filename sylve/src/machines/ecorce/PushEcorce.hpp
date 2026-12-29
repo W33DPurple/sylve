@@ -355,7 +355,8 @@ enum PanelAction {
 	PA_REF_MATCH,  // the tone measured against it
 	PA_LISTEN,     // (lot 10) PA_LISTEN + k: the precise band k alone; + kPeqBands: none
 	PA_LISTEN_OFF = PA_LISTEN + kPeqBands,
-	PA_COUNT
+	PA_NAME,  // (app) the name of the master that plays: `b` = its first four letters, PA_NAME + 1 the four others, and it is written
+	PA_COUNT = PA_NAME + 2
 };
 
 /// A loudness in five characters ("-13.8", "--").
@@ -2211,6 +2212,12 @@ struct Surface {
 				break;
 			}
 			case core::EA_ACTION:
+#ifdef PUSHRACK_APP
+				if (e.a >= appcore::kMoreAct) {
+					appMoreSet(e.a - appcore::kMoreAct, appcore::moreOf(e.b));
+					break;
+				}
+#endif
 				if (e.a >= PA_TOOL && e.a < PA_TOOL + T_COUNT) {
 					toolDownAt(e.a - PA_TOOL);
 					toolDown[e.a - PA_TOOL] = false;  // a click is a tap
@@ -2229,9 +2236,33 @@ struct Surface {
 					matchPress();
 				else if (e.a >= PA_LISTEN && e.a <= PA_LISTEN_OFF)  // (lot 10)
 					listenTo(e.a == PA_LISTEN_OFF ? -1 : e.a - PA_LISTEN);
+				else if (e.a == PA_NAME || e.a == PA_NAME + 1)
+					nameMaster(e.a - PA_NAME, static_cast<uint32_t>(e.b), e.element);
 				break;
 			default: break;
 		}
+	}
+#ifdef PUSHRACK_APP
+	// (app) What the panel has no knob for (core/AppMore.hpp): LEARN, Shift + RESET on the Push.
+	enum MoreSet { MS_LEARN };
+	void appMore(appcore::MoreList& l) const {
+		l.button("LEARN", "Learn the input", appcore::kMoreAct + MS_LEARN, static_cast<int>(appcore::kMoreUnit)).get = [this] { return learning() ? 1.f : 0.f; };
+	}
+	void appMoreSet(int k, float v) {
+		if (k == MS_LEARN && v > 0.5f)
+			learnPress();
+	}
+#endif
+	/// (app) Four letters of the name of master `s` (the one that played when it was asked); the last four write it.
+	char nameAsked[9] = {};
+	void nameMaster(int part, uint32_t letters, int s) {
+		for (int i = 0; i < 4; i++)
+			nameAsked[part * 4 + i] = static_cast<char>((letters >> (8 * i)) & 0x7F);
+		if (part == 0 || s < 0 || s >= kScenes || !scene[s].used)
+			return;
+		keep("master %s renamed", session::sceneTag(s));
+		std::snprintf(scene[s].name, sizeof(scene[s].name), "%s", nameAsked);
+		guide.say("SCENE %s: %s", session::sceneTag(s), scene[s].name);
 	}
 	/// What the panel shows (the module, 30 times a second): nothing allocated.
 	void publishEditor() {

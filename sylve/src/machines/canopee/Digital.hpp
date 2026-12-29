@@ -208,6 +208,7 @@ struct Engine {
 		sr = rate > 1000.f ? rate : 48000.f;
 		slowCount = 0;
 		chorus.setSampleRate(sr);
+		chorus.rests = true;  // (lot 26) no hiss under a silence
 		fadeC = 1.f / (0.004f * sr);
 	}
 	static float seconds(float x) { return 0.002f * std::pow(4000.f, clamp01(x)); }
@@ -250,6 +251,8 @@ struct Engine {
 		float cut = v[P_CUTOFF] + stripCut;
 		if (vmOn)
 			cut += vm.offset(i, P_CUTOFF);
+		if (model == M_RASP || model == M_BUZZER || model == M_WAVERAM)
+			cut += 0.3f * clamp01(v[P_VEL]) * (vo.vel - 0.787f);  // (lot 26) the hand on the filter, by Vel; none at velocity 100
 		const float oct = 9.4f * clamp01(cut) + 6.f * v[P_ENVAMT] * vo.fenv.v * (0.5f + 0.5f * vo.vel) + v[P_KEYTRK] * static_cast<float>(vo.key - 60) / 12.f + 2.f * pr;
 		vo.gTo = racine::basse::warp(clampf(30.f * racine::basse::exp2(oct), 16.f, 21000.f), sr);
 		vo.kTo = 3.9f * clamp01(v[P_RESO] + (vm.noteMask ? vm.offset(i, P_RESO) : 0.f));

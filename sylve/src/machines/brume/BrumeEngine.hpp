@@ -75,6 +75,7 @@ struct Voice {
 	bool ext = false;
 	float extSemis = 0.f;
 	float velGain = 1.f;  // the velocity of the pad that latched it (Vel to LEVEL)
+	float force = 0.f;    // (lot 27) ... and what it does to the tone: -1 the softest, 0 a plain note (or one a GEN drew), 1 the hardest
 	float pswell = 0.f;   // the pressure followed, for a destination other than SWELL
 	uint8_t key = 0;      // (2026-12-01) its note of the KEYS view (Field.hpp), 0 = the field's own
 };
@@ -87,6 +88,7 @@ struct LayerState {
 	int want = K_MANGROVE;
 	float switchGain = 1.f;
 	float switchSeconds = 0.06f;
+	float switchWait = 0.f;  // (lot 30) seconds its engine of before still plays (Engine::inTurn)
 	float outL = 0.f, outR = 0.f;    // this sample, after level and pan (the layer's output)
 	float prevL = 0.f, prevR = 0.f;  // the sample before (the sources)
 	float sendL = 0.f, sendR = 0.f;
@@ -96,6 +98,7 @@ struct LayerState {
 	float gain = 0.f, pan = 0.f, send = 0.f, cutoff = 1.f, mute = 1.f;
 	// Targets, set every control block.
 	float gainT = 0.f, panT = 0.f, sendT = 0.f, cutoffT = 1.f;
+	float force = 0.f;  // (lot 27) the force of its notes, -1..1 (Voice::force)
 	float voiceComp = 1.f;  // (v6) the gain for the notes held past three (Fin::voiceComp)
 	float timbre = 0.5f, position = 0.5f, pitchCents = 0.f;
 	float rootHz = 130.81f;
@@ -224,6 +227,8 @@ inline LayerFilt handOver(LayerFilt to, const LayerFilt& from, const LayerFilt& 
 		handKeeps(to.reso[l], from.reso[l], now.reso[l]);
 		handKeeps(to.xfm[l], from.xfm[l], now.xfm[l]);
 		handKeeps(to.env[l], from.env[l], now.env[l]);  // (corr3) ENV too
+		for (int i = 0; i < core::shape::SH_COUNT; i++)  // (29/12)
+			handKeeps(to.shape[l].v[i], from.shape[l].v[i], now.shape[l].v[i]);
 	}
 	return to;
 }
@@ -455,6 +460,7 @@ struct Engine {
 		bool nHeld[kLayers][kNativeMax] = {};  // (v10) the natives the hand turned during it
 		float nFrom[kLayers][kNativeMax], nTo[kLayers][kNativeMax];
 		bool sameKind[kLayers];
+		bool there[kLayers] = {};  // (lot 30) this column's settings are already those of the end (settled)
 		core::InsertState insTo;  // the atmosphere's insert, taken half way
 		bool insPending = false;
 		// (2026-11-03) The layers' inserts, taken half way too; and the doses
@@ -553,6 +559,77 @@ struct Engine {
 	/// MODEL 0 everywhere (every patch of before): the Tone, nothing else run.
 	LayerFilt filt;
 	core::OwnFilter lfilt[kLayers];
+	// (29/12) THE SHAPE OF EACH LAYER (filt.shape, core/SoundShape.hpp): the envelope of its filter (the
+	// Tone, or its MODEL) starts again at each note and at each gate of the pulse; DECAY and SUSTAIN play
+	// once its Swell is up, its Release is its notes' own; its drive and its fold stand before or after its
+	// filter. ENV moves the Tone too. At rest: nothing runs, the layer of before to the bit.
+	core::shape::Dirt shapeDirt[kLayers];
+	core::shape::Envs shapeEnv[kLayers];
+	bool shapeOn[kLayers] = {};
+	int shapeHit[kLayers] = {};      // a note came: 1 over others, 2 from silence
+	float shapeSwell[kLayers] = {};  // its Swell, seconds
+	int shapeGate[kLayers] = {};     // the gates of the pulse heard
+	int shapeTick[kLayers] = {};     // samples before the Tone's coefficient again
+	float shapeG[kLayers] = {}, shapeLevel[kLayers] = {};  // that coefficient; the layer's level, for ENV (FILTER+'s: 3 ms up, 120 ms down)
+	bool shapeMoves(int l) const { return shapeOn[l] && (shapeEnv[l].filtOn || filt.env[l] != 0.f); }
+	/// At each control block.
+	void shapeSet(int l) {
+		core::shape::Envs& e = shapeEnv[l];
+		const core::shape::Dirt& d = shapeDirt[l];
+		e.set(filt.shape[l], true, sr, kBlock);
+		const bool leaves = d.dr[0].at.in > 0.f || d.dr[1].at.in > 0.f || d.fo[0].active(0.f, 0.f) || d.fo[1].active(0.f, 0.f);
+		shapeOn[l] = leaves || !filt.shape[l].plain() || e.vol.on || (filt.env[l] != 0.f && core::ownFilterModel(filt.model[l]) == 0);
+	}
+	void shapeStruck(int l, float swell) {
+		bool sounds = false;
+		for (int r = 0; r < kRows; r++)
+			sounds = sounds || voice[l][r].env > 1e-3f;
+		shapeHit[l] = sounds ? 1 : 2;
+		shapeSwell[l] = swell;
+	}
+	/// A sample of layer `l` before its filter: its cutoff (0..1), moved. `held`: how many notes it holds.
+	__attribute__((noinline)) float shapeBefore(int l, float cutoff, int held, float& a, float& b) {
+		const core::shape::Set& s = filt.shape[l];
+		core::shape::Envs& e = shapeEnv[l];
+		if (shapeHit[l] || shapeGate[l] != fricheFx.opened[l]) {
+			e.strike(s, true, sr, shapeHit[l] != 2);
+			if (shapeHit[l]) {
+				e.vol.wait[0] = static_cast<int>(shapeSwell[l] * sr);
+				float vel = 0.f;
+				for (int r = 0; r < kRows; r++)
+					if (voice[l][r].on)
+						vel = std::fmax(vel, (voice[l][r].velGain - 0.35f) / 0.65f);  // (noteOnExt)
+				shapeDirt[l].vel = clamp01(vel);
+			}
+			shapeHit[l] = 0;
+			shapeGate[l] = fricheFx.opened[l];
+		}
+		if (!held)
+			e.release();
+		shapeDirt[l].before(a, b, s, sr);
+		if (!shapeMoves(l))
+			return cutoff;
+		float up = e.octaves(s);
+		if (core::ownFilterModel(filt.model[l]) == 0 && filt.env[l] != 0.f) {  // a MODEL follows by itself
+			const float in = 0.5f * (std::fabs(a) + std::fabs(b));
+			shapeLevel[l] += std::fmin(1.f, 1.f / ((in > shapeLevel[l] ? 0.003f : 0.12f) * sr)) * (in - shapeLevel[l]);
+			up += core::shape::kFilterOctaves * filt.env[l] * std::fmin(1.f, shapeLevel[l] / 5.f);
+		}
+		const float cut = clampR(cutoff + up / 8.5f, 0.f, 0.998f);
+		if (--shapeTick[l] <= 0) {
+			shapeTick[l] = 4;
+			shapeG[l] = toneCoef(cut);
+		}
+		return cut;
+	}
+	__attribute__((noinline)) void shapeAfter(int l, float& a, float& b) {
+		shapeDirt[l].after(a, b, filt.shape[l], sr);
+		if (shapeEnv[l].vol.on) {
+			const float g = shapeEnv[l].volume();
+			a *= g;
+			b *= g;
+		}
+	}
 	// The insert (core/Insert.hpp): an effect of the house on the sound of the
 	// machine, PRE (on the dry mix, before the space; the sends go to the echo
 	// and the reverb as they are, in parallel) or POST (at the output, after
@@ -620,6 +697,7 @@ struct Engine {
 	//   modSync   each modulator free (its Rate, as before) or one cycle in 1 ..
 	//             32 bars of Core's tempo (Clip, a modulator: encoder 7; MOD 1/3
 	//             encoder 8 for the layer's), its start on Play (2026-11-30).
+	static constexpr float kForceTone = 0.3f;  // (lot 27) of the tone's travel (8.5 octaves)
 	struct Fin {
 		float lowCut = 0.f, bassMono = 0.f, verbCut = 0.f;
 		bool limitHold = false;
@@ -637,6 +715,9 @@ struct Engine {
 		// (Nature, Storm) or the Mimeophon no longer falls when notes are added. A patch of
 		// before: off, its level stays.
 		bool kindNotes = false;
+		// (lot 27) The force of a note in the tone of its layer too; FRICHE's GEN accents its gates
+		// (friche::genAccents). A patch of before: off.
+		bool life = false;
 		static Fin fresh() {
 			Fin f;
 			f.lowCut = kLowCutFresh;  // 30 Hz (fix2; was 80)
@@ -646,6 +727,7 @@ struct Engine {
 			f.fastTone = true;
 			f.voiceComp = true;
 			f.kindNotes = true;
+			f.life = true;
 			f.rackNrg = kRackNrgSoft;  // (2026-11-17, fix; was OFF)
 			return f;
 		}
@@ -838,11 +920,19 @@ struct Engine {
 		v.kUp = coef(v.attack);
 		v.ext = false;
 		v.velGain = 1.f;
+		v.force = 0.f;
 		if (!v.on && v.env <= 0.f)
 			v.hz = v.target = targetHz(l, r);
+		shapeStruck(l, v.attack);  // (29/12)
 		v.on = true;
 		v.pedal = false;
 		v.flash = 0.15f;
+	}
+	/// (lot 27) The force of a pad (0..1) as the tone hears it (Voice::force): a pad at 100 of 127 is a plain one.
+	static float forceOf(float vel) {
+		constexpr float kPlain = 100.f / 127.f;
+		const float f = vel < 0.f ? 0.f : (vel > 1.f ? 1.f : vel);
+		return f >= kPlain ? (f - kPlain) / (1.f - kPlain) : (f - kPlain) / kPlain;
 	}
 	/// A note from outside on row r of layer l: its own pitch (semitones from C4).
 	void noteOnExt(int l, int r, float semis, float gain, float attackScale = 1.f) {
@@ -852,6 +942,7 @@ struct Engine {
 		v.ext = true;
 		v.extSemis = semis;
 		v.velGain = gain;
+		v.force = forceOf((gain - 0.35f) / 0.65f);
 		if (fresh)
 			v.hz = v.target = targetHz(l, r);
 	}
@@ -892,6 +983,24 @@ struct Engine {
 					noteOff(l, r);
 				}
 	}
+	/// (lot36) PANIC of the window: every note of every layer gone in 50 ms, whatever its Release; the pedal up.
+	void hush() {
+		sustain = false;
+		for (int l = 0; l < kLayers; l++)
+			for (int r = 0; r < kRows; r++) {
+				Voice& v = voice[l][r];
+				v.on = v.pedal = false;
+				v.release = 0.05f;
+				v.kDown = coef(v.release);
+			}
+	}
+	bool anyOn() const {
+		for (int l = 0; l < kLayers; l++)
+			for (int r = 0; r < kRows; r++)
+				if (voice[l][r].on)
+					return true;
+		return false;
+	}
 	void clearLayer(int l) {
 		for (int r = 0; r < kRows; r++) {
 			voice[l][r].pedal = false;
@@ -924,6 +1033,44 @@ struct Engine {
 		}
 		layer[l].want = kind;
 		layer[l].switchSeconds = fadeSeconds < 0.02f ? 0.02f : fadeSeconds;
+		layer[l].switchWait = 0.f;
+	}
+	/// (lot 30) A morph of `seconds` where several columns take another engine: in turn. They all went out
+	/// together over its first half and came back over the second: a GEN over a BRUME that played left a hole
+	/// of 5 dB (one in ten: 14, at most 17) four seconds in. Now a column nobody hears changes at once; of the
+	/// others the quieter ones first, the louder ones once those are back. `turns`: the columns that change.
+	void inTurn(uint8_t turns, float seconds) {
+		int heard[kLayers], n = 0;
+		bool others = false;  // something else holds the bed: a column that stays, one that comes in
+		for (int l = 0; l < kLayers; l++) {
+			LayerState& L = layer[l];
+			const bool sounds = L.meter > 0.02f && L.gain * L.mute > 1e-3f;
+			if (!((turns >> l) & 1)) {
+				others = others || (sounds && notesOf(l));
+				continue;
+			}
+			if (sounds) {
+				int i = n++;
+				for (; i > 0 && layer[heard[i - 1]].meter > L.meter; i--)
+					heard[i] = heard[i - 1];
+				heard[i] = l;
+				continue;
+			}
+			others = others || notesOf(l);
+			L.switchSeconds = 0.02f;
+		}
+		for (int i = 0; i < n; i++) {
+			LayerState& L = layer[heard[i]];
+			L.switchSeconds = clampR(0.15f * seconds, 0.06f, 2.f);
+			// The grains and the tape are one for all: let go in the first turn, taken in the second.
+			if (!singleton(L.kind) && (singleton(L.want) || i >= (others ? n / 2 : (n + 1) / 2)))
+				L.switchWait = std::fmin(0.4f * seconds, 6.f);
+		}
+		for (int l = 0; l < kLayers; l++)
+			if (((turns >> l) & 1) && layer[l].switchSeconds <= 0.02f && singleton(layer[l].want))
+				for (int o = 0; o < kLayers; o++)
+					if (o != l && layer[o].kind == layer[l].want)
+						layer[l].switchWait = std::fmin(0.4f * seconds, 6.f);
 	}
 	void resetKind(int l, int kind) {
 		switch (kind) {
@@ -1276,10 +1423,12 @@ struct Engine {
 			m.held[i] = false;
 		}
 		std::memset(m.nHeld, 0, sizeof(m.nHeld));
+		std::memset(m.there, 0, sizeof(m.there));
 		float fade = seconds <= 0.f ? 0.06f : clampR(0.45f * seconds, 0.06f, 6.f);
 		float stretch = seconds;
 		// The grains and the tape: whoever lets one go does it first.
 		int order[kLayers * 2], n = 0;
+		uint8_t turns = 0;  // (lot 30)
 		for (int pass = 0; pass < 2; pass++)
 			for (int l = 0; l < kLayers; l++) {
 				int k = static_cast<int>(std::lround(a.param[pB(l, B_ENGINE)]));
@@ -1297,6 +1446,7 @@ struct Engine {
 				if (mayTake(l, k)) {
 					std::memcpy(native[l][k], a.native[l], sizeof(a.native[l]));
 					requestKind(l, k, fade);
+					turns = static_cast<uint8_t>(turns | (1u << l));
 				}
 				else
 					m.to[pB(l, B_ENGINE)] = static_cast<float>(layer[l].want);
@@ -1309,12 +1459,24 @@ struct Engine {
 			float rScale = stretch > 0.f && rel < 0.5f * stretch ? 0.5f * stretch / rel : 1.f;
 			setNotes(l, a.notes[l], aScale, rScale, a.key[l]);
 		}
+		if (fin.life && turns && seconds > 0.5f)
+			inTurn(turns, seconds);
 		m.target = target;
 		m.seconds = seconds;
 		m.t = 0.f;
 		m.active = true;
 		if (seconds <= 0.f)
 			finishMorph();
+	}
+	/// (lot 30) Column l has just changed its engine, silent: its settings are there at once. The new engine
+	/// came in with those of the old one still gliding (its level, its filter): up to 7 dB too loud for two seconds.
+	void settled(int l) {
+		morph.there[l] = true;
+		for (int c = 0; c < A_COUNT + B_COUNT; c++) {
+			const int i = c < A_COUNT ? pA(l, c) : pB(l, c - A_COUNT);
+			if (!isEngineParam(i) && !morph.held[i] && param(i).atmos)
+				knob[i] = morph.from[i] = morph.to[i];
+		}
 	}
 	void finishMorph() {
 		Morph& m = morph;
@@ -1683,6 +1845,7 @@ struct Engine {
 			int k = kindParam(l);
 			if (k != L.want)
 				requestKind(l, k, morph.active ? clampR(0.45f * morph.seconds, 0.06f, 6.f) : 0.06f);
+			shapeSet(l);  // (29/12)
 			float* mm = mod[l];
 			L.modShown = mm[T_LEVEL] + mm[T_TONE] + mm[T_TIMBRE] + mm[T_POSITION];
 			float level = knob[pA(l, A_LEVEL)];
@@ -1710,6 +1873,19 @@ struct Engine {
 			// twice the send of before: 0 -> 100 % moved the sound by 2.9 dB.
 			L.sendT = clampR(spaceLaw(knob[pA(l, A_SEND)], 0.5f, 2.f) * spaceB + 0.4f * mm[T_SEND], 0.f, 2.f);
 			float tone = clamp01(knob[pA(l, A_TONE)] + toneB + 0.35f * mm[T_TONE]);
+			// (lot 27) The force opens or closes the tone, by 1.5 octave at most:
+			// it was in the level alone. The notes of the layer weigh as they sound.
+			if (fin.life) {
+				float sum = 0.f, all = 0.f;
+				for (int r = 0; r < kRows; r++) {
+					const float w = voice[l][r].env * voice[l][r].velGain;
+					sum += w * voice[l][r].force;
+					all += w;
+				}
+				if (all > 1e-3f)
+					L.force = sum / all;
+				tone = clamp01(tone + kForceTone * L.force);
+			}
 			L.cutoffT = tone;
 			L.timbre = clamp01(knob[pA(l, A_TIMBRE)] + 0.35f * mm[T_TIMBRE]);
 			// The pressure where MOD sends it (SWELL is the notes' own, below).
@@ -1964,13 +2140,17 @@ struct Engine {
 		for (int l = 0; l < kLayers; l++) {
 			LayerState& L = layer[l];
 			// The engine switch.
-			if (L.want != L.kind) {
+			if (L.switchWait > 0.f)
+				L.switchWait -= dt;
+			else if (L.want != L.kind) {
 				L.switchGain -= dt / L.switchSeconds;
 				if (L.switchGain <= 0.f) {
 					L.switchGain = 0.f;
 					L.kind = L.want;
 					resetKind(l, L.kind);
 					L.silent = 0.f;
+					if (morph.active && fin.life)
+						settled(l);
 				}
 			}
 			else if (L.switchGain < 1.f)
@@ -2020,6 +2200,7 @@ struct Engine {
 				in.native = native[l][L.kind];
 				in.partials = partials();
 				in.sampleRate = sr;
+				in.life = fin.life;  // (lot 27)
 				in.beat = static_cast<float>(beat);  // (v2 FRICHE)
 				in.bpm = ctx.bpm;
 				in.swing = ctx.swing;  // (lot2012 brume2) GRAIN SYNC swings with Core
@@ -2083,12 +2264,16 @@ struct Engine {
 			// before; a model = FILTER+'s cell at the Tone's cutoff (15 ms between them).
 			core::OwnFilter& lf = lfilt[l];
 			lf.step(core::ownFilterModel(filt.model[l]));
+			const bool shaped = shapeOn[l];  // (29/12) its envelopes, its drive and its fold around it
+			const float cut = shaped ? shapeBefore(l, L.cutoff, held, a, b) : L.cutoff;
 			const float lfInL = a, lfInR = b;
 			if (lf.needOwn() && lf.ownFresh())
 				L.ic1[0] = L.ic1[1] = L.ic2[0] = L.ic2[1] = 0.f;
-			if (lf.needOwn() && L.cutoff < 0.999f) {
+			if (lf.needOwn() && cut < 0.999f) {
 				float g = tg;
-				if (exact) {
+				if (shaped && shapeMoves(l))
+					g = shapeG[l];
+				else if (exact) {
 					// (2026-11-20, perf) exp2 + tan kept while the cutoff and the
 					// rate stay (the smoothing settles on the target): the same float.
 					if (!L.exactSet || L.cutoff != L.exactCut || sr != L.exactSr) {
@@ -2099,7 +2284,9 @@ struct Engine {
 					}
 					g = L.exactG;
 				}
-				float k = 1.2f, a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+				// (29/12) RESO rings the Tone too, past its rest (kOwnFilterReso: the Tone of before)
+				const float rs = filt.reso[l] - core::kOwnFilterReso;
+				float k = rs > 0.f ? 1.2f - 1.05f * std::fmin(1.f, rs / (1.f - core::kOwnFilterReso)) : 1.2f, a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
 				float x[2] = {a, b};
 				for (int c = 0; c < 2; c++) {
 					float v3 = x[c] - L.ic2[c];
@@ -2114,9 +2301,11 @@ struct Engine {
 			}
 			if (lf.needPlus()) {  // (lot2012 filtres)
 				float pl = lfInL, pr = lfInR;
-				lf.plus(pl, pr, layerFiltOct(L.cutoff), filt.reso[l], false, filt.env[l]);
+				lf.plus(pl, pr, layerFiltOct(cut), filt.reso[l], false, filt.env[l]);
 				lf.blend(a, b, pl, pr);
 			}
+			if (shaped)
+				shapeAfter(l, a, b);
 			// (v2 FRICHE) The pulse: the layer's gate, its filter on the step, its dirt.
 			if (pulseW > 0.f) {
 				const float a0 = a, b0 = b;
@@ -2154,6 +2343,7 @@ struct Engine {
 				resetKind(l, L.kind);
 				L.ic1[0] = L.ic1[1] = L.ic2[0] = L.ic2[1] = 0.f;
 				lf.reset();  // (lot2012 filtres)
+				shapeDirt[l].reset();
 			}
 			L.meter = std::fmax(std::fabs(L.outL) + std::fabs(L.outR), L.meter * 0.9998f);
 			L.sendL = L.outL * L.send;

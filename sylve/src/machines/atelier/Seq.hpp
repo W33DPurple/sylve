@@ -84,6 +84,9 @@ struct Pattern {
 	}
 };
 
+/// (1.6) What step `i` is to core::genfresh: 1 a note, 2 a tie, 0 a rest, -1 past the end.
+inline int seqKind(const Pattern& p, int i) { return i >= p.len ? -1 : p.s[i].on() ? 1 : p.s[i].tie ? 2 : 0; }
+
 struct Seq {
 	Pattern pat[kSeqPatterns];
 	int cur = 0, queued = -1;

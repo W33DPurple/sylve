@@ -6,6 +6,16 @@
 
 **At the start**: empty; Shift + New, or Browse: Factory, Hangar, Foundry, Night, Circuit, Rust, Void, Workshop (GEN style: INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY).
 
+## On its page
+
+- **Four views**: GATES, DRONES, MOVES and VOYAGE.
+- **GATES**: eight layers and sixteen steps. A click opens or closes a step, drag up or down = its level, drag sideways paints several, the wheel = its level, right click = choose it.
+- **Beside each layer**: BEAT (how long its steps last), GATE, FILTER, DRIFT, and FILL, which spreads steps or writes a shape.
+- **DRONES**: the notes of each layer. A click on a circle and the note sounds and stays; again = it stops.
+- **The picture is the menace**: drag it up for louder, dirtier and tighter gates, down and all opens.
+- **The eight big knobs**: Roll, Grit, Depth, Metal, Motion, Space, Dark, Layer Level.
+- **The tabs**: SOURCE, FILTER (with the page DIRT), AMP, FX, MOD, SEQ (GATES, VOYAGE, GEN), SETUP.
+
 ## The buttons
 
 **Note**: column = layer, row = note (tapped = comes in, tapped again = goes out; pressed = in front). Encoders: **ROLL** (division of the gates), **GRIT** (dirt without volume), **DEPTH**, **METAL**, **MOTION** (filters in tempo), **SPACE**, **DARK**, **LEVEL**. Strip = **MENACE** (`low` … `MENACE!`). Bottom button row, In / Out, Repeat (FREEZE), Accent (ABSORB), Record: like BRUME.
@@ -18,7 +28,7 @@
 
 **Device**: BRUME's pages, plus +SPACE 4/4 **PULSE** (1-3 Div, Gate, Filt of the layer; 4-8 Grit, Depth, Metal, Motion, Dark). MOD and LIVE can target the pulse (except Div and Roll) and sends C / D. **Layer filter**: the last page of FILTER, like BRUME (Model: TONE then the 19; Tone; Reso).
 
-**16 styles** (2 pages, each with its own pulse): INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY; TRIBE, HARDTEK, HARDCORE, FULL-ON, FOREST, PSYCHILL, AMBIENT, DOWNTMPO. GEN also writes the gates; New moves them a little.
+**16 styles** (2 pages, each with its own pulse): INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY; TRIBE, HARDTEK, HARDCORE, FULL-ON, FOREST, PSYCHILL, AMBIENT, DOWNTMPO. GEN also writes the gates and their accents: they climb to the beat, sit on the off-beat or mark the half bar (a FRICHE of 1.6); New moves them a little.
 
 ## Test run
 

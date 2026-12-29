@@ -41,6 +41,7 @@ struct Brume : Instrument {
 	// assignable jacks (core/ModIn.hpp, 2026-10-25) after them, at the end of
 	// each list: the amounts of MOD 1-4 (ids 278-281, after the macros), the
 	// four MOD inputs, the two CV OUT.
+	core::DuckReport duckReport_;  // (lot22) "+M" in Core
 	enum ParamId {
 		ENUMS(PANEL_PARAM, brume::kParamCount),
 		ENUMS(EXTRA_PARAM, brume::X_COUNT),
@@ -204,6 +205,40 @@ struct Brume : Instrument {
 		return core::chainAnyDue(surface_->chain);
 	}
 #ifdef PUSHRACK_APP
+	// (sons) the layer Grains holds it, as its menu does
+	bool takesSound() const override { return true; }
+	std::string soundPlace() const override { return "the Grains layer, 10 s at most"; }
+	bool takeSound(const std::string& path, std::string& why) override {
+		if (!loadGrains(path, why))
+			return false;
+		if (surface_->engine.ownerOf(brume::K_GRAINS) < 0)
+			why = "choose Grains on a layer to hear it";
+		return true;
+	}
+	/// (1.7) SEND of ATELIER: the layer GRAINS is on; it is on none: any of the eight, which becomes GRAINS (Undo there
+	/// gives its engine back). A WAV held by the grains, its first 10 s.
+	int sendPlaces() const override { return surface_->engine.ownerOf(brume::K_GRAINS) < 0 ? brume::kLayers : 1; }
+	void sendPlace(int i, core::SendPlace& p) const override {
+		const int has = surface_->engine.ownerOf(brume::K_GRAINS), l = has < 0 ? i : has;
+		p.file(l, "LAYER", l + 1, "L");
+		p.holds(brume::kindName(math::clamp(surface_->engine.layer[l].want, 0, brume::K_COUNT - 1)));
+	}
+	int sendGesture_ = 0;
+	bool sendFile(int place, const std::string& path, std::string& why) override {
+		const int l = math::clamp(place, 0, brume::kLayers - 1), has = surface_->engine.ownerOf(brume::K_GRAINS);
+		if (has >= 0 && has != l) {
+			why = string::f("GRAINS is on layer %d", has + 1);
+			return false;
+		}
+		if (!loadGrains(path, why))
+			return false;
+		if (has < 0) {
+			const int g = core::kEditGestureBase + 0x10000 + (++sendGesture_ & 0xFFF);
+			surface_->editor.set(brume::pB(l, brume::B_ENGINE), static_cast<float>(brume::K_GRAINS), g, l);
+			surface_->editor.end(g);
+		}
+		return true;
+	}
 	int appTarget(const core::ModTarget& t) const override {
 		const int r = t.ref;
 		int l = 0, kd = 0, i = 0, fx, k;
@@ -543,6 +578,7 @@ struct Brume : Instrument {
 
 	void onTransportReset() override { surface_->onTransportReset(); }  // (v10) Stop again empties the space
 	void onPanic() override { surface_->panic(); }  // (lot 0812F finitions)
+	void onHush() override { surface_->hush(); }  // (lot36)
 	// (lot 0812C, C7) CHORDS: the chord CANOPEE publishes (else a Push Chords,
 	// RACINE's rule), found again four times a second; the last chord heard
 	// stays while it publishes (a silence between two chords keeps the field).
@@ -688,6 +724,7 @@ struct Brume : Instrument {
 			en.unheard = nobodyHears(args.frame, jacks);
 		}
 		s.process();
+		duckReport_(id, args.frame, en.duckEnv);
 		heldTime_ += args.sampleTime;
 		if (panelPass) {
 			s.advance(heldTime_);  // (corr3) how long the buttons are held: once a control block
@@ -1077,6 +1114,7 @@ struct Brume : Instrument {
 			json_object_set_new(fj, "fastTone", json_boolean(f.fastTone));
 			json_object_set_new(fj, "voiceComp", json_boolean(f.voiceComp));  // (v6) absent: off (a patch of before)
 			json_object_set_new(fj, "kindNotes", json_boolean(f.kindNotes));  // (corr3) absent: off
+			json_object_set_new(fj, "life", json_boolean(f.life));  // (lot 27) absent: off
 			json_object_set_new(fj, "rackNrg", json_integer(f.rackNrg));
 			json_object_set_new(fj, "defaults2611", json_true());  // (2026-11-17, fix) saved after the new default (RACK NRG SOFT)
 			json_object_set_new(fj, "lowCut30", json_true());      // (2026-11-18, fix2) saved after LOW CUT 30 Hz
@@ -1266,6 +1304,7 @@ struct Brume : Instrument {
 			en.fin.fastTone = json_is_true(json_object_get(fj, "fastTone"));
 			en.fin.voiceComp = json_is_true(json_object_get(fj, "voiceComp"));  // (v6)
 			en.fin.kindNotes = json_is_true(json_object_get(fj, "kindNotes"));  // (corr3)
+			en.fin.life = json_is_true(json_object_get(fj, "life"));  // (lot 27)
 			en.fin.rackNrg = static_cast<int>(num("rackNrg", 0.f, brume::kRackNrgModes - 1.f));
 			// (2026-11-17, fix) A patch saved before the new default: the OFF it
 			// had was the default of then; it takes the SOFT of now.

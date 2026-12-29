@@ -32,9 +32,9 @@ struct Find {
 		Rect seen = screen;
 		Widget* roll = nullptr;
 		for (Widget* p = w->parent; p; p = p->parent) {
-			const bool page = dynamic_cast<ui::ScrollWidget*>(p);
+			const bool page = dynamic_cast<ui::ScrollWidget*>(p) || dynamic_cast<ui::Menu*>(p);
 			if (page) seen = seen.intersect(of(p));
-			if (!roll && (page || dynamic_cast<ui::Menu*>(p))) roll = p;
+			if (!roll && page) roll = p;
 		}
 		if (seen.contains(r.getCenter())) got.push_back(r);
 		else if (roll) far_.push_back({r, of(roll).intersect(screen)});
@@ -64,7 +64,7 @@ bool spot(const std::string& word, Rect& out, int nth, Widget* in, Rect* wheel) 
 	if (!APP->scene || word.empty()) return false;
 	Widget* from = in ? in : APP->scene;
 	if (!in)
-		for (Widget* c : APP->scene->children) if (dynamic_cast<ui::MenuOverlay*>(c)) from = c;  // it covers the rest
+		for (Widget* c : APP->scene->children) if (dynamic_cast<ui::MenuOverlay*>(c) || c == finderTop()) from = c;  // it covers the rest
 	Find f;
 	f.screen = APP->scene->box.zeroPos();
 	f.given = word, f.word = Find::plain(word);
@@ -79,11 +79,11 @@ bool spot(const std::string& word, Rect& out, int nth, Widget* in, Rect* wheel) 
 bool panelSays(const std::string& word, std::string& out) {
 	host::Item* i = host::get().find(current());
 	std::function<bool(Widget*)> look = [&](Widget* w) {
-		if (auto* s = dynamic_cast<appcore::Spots*>(w); s && s->says(word.c_str(), out)) return true;
+		if (auto* s = dynamic_cast<appcore::Spots*>(w); s && (out.clear(), s->says(word.c_str(), out)) && !out.empty()) return true;  // empty: a panel that does not know the word
 		for (Widget* c : w->children) if (c->visible && look(c)) return true;
 		return false;
 	};
-	return i && i->mw && look(i->mw);
+	return i && ((i->mw && look(i->mw)) || ((word.rfind("strip ", 0) == 0 || word.rfind("bus ", 0) == 0) && look(APP->scene)));  // "strip DEPTH": the MIXER's
 }
 
 }  // namespace shell

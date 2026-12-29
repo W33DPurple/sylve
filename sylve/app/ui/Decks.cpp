@@ -568,6 +568,7 @@ void decksStep() {
 struct Page;
 static Page* page_ = nullptr;
 static const char* const kTabs[4] = {"ROLL", "EFFECT", "KEY", "GRID"};
+static const char* const kCurves[3] = {"A long blend", "Between the two", "Cuts at once"};
 
 struct Page : Zones {
 	int64_t id = -1;
@@ -590,6 +591,7 @@ struct Page : Zones {
 	uint64_t carried = 0;  // dragged to a deck
 	bool big = false, byItself = false, thin = false;  // the list in the place of the decks; opened by a search or a controller, it closes when a piece is taken; no room for it under them
 	std::vector<std::pair<Rect, int>> places;  // where a piece can be let go
+	int below = 0;  // the tab under the decks, kBelow
 
 	Page() {
 		words_ = new Field;
@@ -610,7 +612,7 @@ struct Page : Zones {
 	void step() override {
 		s = seatOf(id = current());
 		m = s ? H().find(id)->m : nullptr;
-		words_->visible = s != nullptr;
+		words_->visible = s && (thin || !below);
 		if (s) v = s->table.look(), read();
 		OpaqueWidget::step();
 	}
@@ -620,7 +622,7 @@ struct Page : Zones {
 		if (d < 0) return say("Every deck plays: stop one first", true);
 		put(id, d, chosen_), taken();
 	}
-	void sought() { if (thin && !big) big = byItself = true; }
+	void sought() { below = 0; if (thin && !big) big = byItself = true; }
 	void taken() { if (byItself) big = byItself = false; }
 
 	// --- the pictures ----------------------------------------------------------------------------
@@ -717,7 +719,7 @@ struct Page : Zones {
 			z.shape = 2, z.drag = [=](Vec m, Vec) { s->ask(A_DRAG, d, -m.x * by); }, z.end = [=] { s->ask(A_TOUCH, d, 0.0); };
 		}
 		else zone(r), text(vg, mid, r.getCenter().y, s->piece[d].wait ? "Loading…" : string::f("Deck %s: drop a piece here", kLetter[d]), 13.f, hex(kFaint), NVG_ALIGN_CENTER);
-		zones.back().wheel = [this](float y) { seconds = math::clamp(seconds * (y > 0.f ? 0.8f : 1.25f), 1.f, 40.f); };
+		zones.back().wheel = [this](float y) { if (const int notch = core::wheelNotch(y)) seconds = math::clamp(seconds * (notch > 0 ? 0.8f : 1.25f), 1.f, 40.f); };
 		kit::box(vg, Rect(Vec(mid - 1.f, r.pos.y), Vec(2.f, r.size.y)), hex(kRed), 0.f);
 		kit::box(vg, Rect(r.pos, Vec(20.f, r.size.y)), hex(kGround, 0.75f), 0.f);
 		text(vg, r.pos.x + 10.f, r.getCenter().y, kLetter[d], 15.f, kHue[d], NVG_ALIGN_CENTER, true);
@@ -744,6 +746,17 @@ struct Page : Zones {
 		Zone& z = zone(r, [=] { s->ask(A_SEEK, d, (mouse.x - r.pos.x) / r.size.x * len); });
 		z.drag = [=](Vec, Vec) { s->ask(A_SEEK, d, math::clamp((mouse.x - r.pos.x) / r.size.x, 0.f, 1.f) * len); };
 	}
+	void rangeMenu(ui::Menu* g, int d) {
+		for (int n = 0; n < 4; n++) g->addChild(createMenuItem(string::f("± %d %%", int(kRanges[n] * 100.0 + 0.5)), CHECKMARK(int(at(deckParam(d, D_RANGE)) + 0.5f) == n), [=] {
+			const double t = at(deckParam(d, D_TEMPO)) * kRanges[math::clamp(int(at(deckParam(d, D_RANGE)) + 0.5f), 0, 3)];  // the tempo stays
+			set(deckParam(d, D_RANGE), float(n)), set(deckParam(d, D_TEMPO), float(std::max(-1.0, std::min(1.0, t / kRanges[n]))));
+		}));
+	}
+	void jumpMenu(ui::Menu* g, int d) {
+		const int now = math::clamp(int(at(deckParam(d, D_JUMP)) + 0.5f), 0, kSizeCount - 1);
+		g->addChild(createMenuLabel("The jump, in beats"));
+		for (int n = 5; n < kSizeCount; n++) g->addChild(createMenuItem(string::f("%d", int(kSizes[n])), CHECKMARK(n == now), [=] { set(deckParam(d, D_JUMP), float(n)); }));
+	}
 	void deckMenu(int d) {
 		ui::Menu* menu = createMenu();
 		menu->addChild(createMenuLabel(string::f("Deck %s", kLetter[d])));
@@ -752,12 +765,7 @@ struct Page : Zones {
 			if (o != d && v.deck[o].loaded) menu->addChild(createMenuItem(string::f("The piece of deck %s, at the same place", kLetter[o]), "", [=] { twin(id, o, d); }, v.deck[d].playing));
 		menu->addChild(new ui::MenuSeparator);
 		for (int p : {D_QUANT, D_SLIP, D_KEYLOCK}) menu->addChild(createCheckMenuItem(deckDef(p).name, "", [=] { return on(d, p); }, [=] { flip(deckParam(d, p)); }));
-		menu->addChild(createSubmenuItem("Range of the tempo", "", [=](ui::Menu* g) {
-			for (int n = 0; n < 4; n++) g->addChild(createMenuItem(string::f("± %d %%", int(kRanges[n] * 100.0 + 0.5)), CHECKMARK(int(at(deckParam(d, D_RANGE)) + 0.5f) == n), [=] {
-				const double t = at(deckParam(d, D_TEMPO)) * kRanges[math::clamp(int(at(deckParam(d, D_RANGE)) + 0.5f), 0, 3)];  // the tempo stays
-				set(deckParam(d, D_RANGE), float(n)), set(deckParam(d, D_TEMPO), float(std::max(-1.0, std::min(1.0, t / kRanges[n]))));
-			}));
-		}));
+		menu->addChild(createSubmenuItem("Range of the tempo", "", [=](ui::Menu* g) { rangeMenu(g, d); }));
 	}
 	void deck(Rect r, int d, bool tall) {
 		const DeckView& k = v.deck[d];
@@ -825,10 +833,7 @@ struct Page : Zones {
 		if (x + inner - bx > 88.f) {
 			btn(next(24), "‹‹", false, [=] { s->ask(A_JUMP, d, -kSizes[jump]); }, hue, full, 13.f, "BACK" + L);
 			stepText(kSizeSteps, jump, t, sizeof(t));
-			list(next(std::max(36.f, std::min(48.f, x + inner - bx - 28.f))), t, [=](ui::Menu* g) {
-				g->addChild(createMenuLabel("The jump, in beats"));
-				for (int n = 5; n < kSizeCount; n++) g->addChild(createMenuItem(string::f("%d", int(kSizes[n])), CHECKMARK(n == jump), [=] { set(deckParam(d, D_JUMP), float(n)); }));
-			}, true, "JUMP" + L);
+			list(next(std::max(36.f, std::min(48.f, x + inner - bx - 28.f))), t, [=](ui::Menu* g) { jumpMenu(g, d); }, true, "JUMP" + L);
 			btn(next(24), "››", false, [=] { s->ask(A_JUMP, d, kSizes[jump]); }, hue, full, 13.f, "ON" + L);
 		}
 		y += bh + 5.f;
@@ -895,7 +900,7 @@ struct Page : Zones {
 				};
 				z.end = [=] { if (!*slid) s->ask(A_STEM, d, -1.0, q); };
 				z.menu = [=] { s->ask(A_STEM_ONLY, d, 1.0, q); };
-				z.wheel = [=](float m) { set(level, math::clamp(a + (m > 0.f ? 0.05f : -0.05f), 0.f, 1.f)); };
+				z.wheel = [=](float m) { if (const int notch = core::wheelNotch(m)) set(level, math::clamp(a + 0.05f * notch, 0.f, 1.f)); };
 			}
 			return;
 		}
@@ -1079,8 +1084,7 @@ struct Page : Zones {
 		z.menu = [=] {
 			ui::Menu* g = createMenu();
 			g->addChild(createMenuLabel("The crossfader"));
-			const char* const n[3] = {"A long blend", "Between the two", "Cuts at once"};
-			for (int c = 0; c < 3; c++) g->addChild(createMenuItem(n[c], CHECKMARK(std::fabs(at(globalParam(G_CURVE)) - c * 0.5f) < 0.2f), [=] { set(globalParam(G_CURVE), c * 0.5f); }));
+			for (int c = 0; c < 3; c++) g->addChild(createMenuItem(kCurves[c], CHECKMARK(std::fabs(at(globalParam(G_CURVE)) - c * 0.5f) < 0.2f), [=] { set(globalParam(G_CURVE), c * 0.5f); }));
 		};
 	}
 
@@ -1232,6 +1236,42 @@ struct Page : Zones {
 		lib().addFolder(p);
 		std::free(p);
 	}
+	void listsMenu(ui::Menu* c, uint64_t t) {
+		for (const Playlist& p : lib().playlists()) if (!p.isSmart) c->addChild(createMenuItem(p.name, "", [=, l = p.id] { lib().putIn(l, t), again(); }));
+		c->addChild(createMenuItem("A new list", "", [=] { lib().putIn(lib().newPlaylist("New list"), t), again(); }));
+	}
+	void outOfList(uint64_t t) {
+		for (const Playlist& p : lib().playlists())
+			if (p.id == q.list)
+				for (size_t n = 0; n < p.tracks.size(); n++)
+					if (p.tracks[n] == t) return lib().takeOut(p.id, int(n)), again();
+	}
+	void keysMenu(ui::Menu* c, uint64_t t, int now) {
+		for (int hour = 1; hour <= 12; hour++)
+			for (int ring = 1; ring >= 0; ring--)
+				for (int k = 0; k < 24; k++)
+					if (wheelHour(k) == hour && wheelMinor(k) == (ring == 1)) c->addChild(createMenuItem(wheelName(k) + "  " + keyName(k), CHECKMARK(k == now), [=] { lib().setKey(t, k), again(); }));
+	}
+	void tempoTimes(uint64_t t, double by) {
+		const Facts* f = lib().get(t);
+		if (!f || !f->grid.ok()) return;
+		Grid n = f->grid;
+		n.bpm *= by, n.byHand = true, lib().setGrid(t, n), again();
+	}
+	void writeList(uint64_t l, const std::string& was) {
+		std::string name = was;
+		for (char& c : name) if (uint8_t(c) < 32 || std::strchr("\\/:*?\"<>|", c)) c = '-';
+		const std::string to = system::join(asset::user("Confluence"), name + ".m3u8"), done = lib().exportM3u(l, to);
+		const bool ok = !done.empty() && done[0] >= '0' && done[0] <= '9';  // "12 tracks written", or what went wrong
+		say(ok ? done + ": " + to : done, !ok);
+	}
+	void importList() {
+		osdialog_filters* f = osdialog_filters_parse("Traktor, rekordbox or a list:nml,xml,m3u,m3u8");
+		char* p = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, f);
+		osdialog_filters_free(f);
+		if (p) say(lib().import(p)), again(), std::free(p);
+	}
+	void newList() { const uint64_t l = lib().newPlaylist("New list"); look([=](Search& a) { a = Search(), a.list = l; }); }
 	void rowMenu(uint64_t t) {
 		const Facts* f = lib().get(t);
 		if (!f) return;
@@ -1242,26 +1282,12 @@ struct Page : Zones {
 		g->addChild(createSubmenuItem("Stars", f->rating ? string::f("%d", f->rating) : "", [=, now = f->rating](ui::Menu* c) {
 			for (int n = 0; n <= 5; n++) c->addChild(createMenuItem(n ? string::f("%d", n) : "None", CHECKMARK(n == now), [=] { lib().setRating(t, n), again(); }));
 		}));
-		g->addChild(createSubmenuItem("Put in a list", "", [=](ui::Menu* c) {
-			for (const Playlist& p : lib().playlists()) if (!p.isSmart) c->addChild(createMenuItem(p.name, "", [=, l = p.id] { lib().putIn(l, t), again(); }));
-			c->addChild(createMenuItem("A new list", "", [=] { lib().putIn(lib().newPlaylist("New list"), t), again(); }));
-		}));
-		if (q.list) g->addChild(createMenuItem("Take it out of this list", "", [=] {
-			for (const Playlist& p : lib().playlists())
-				if (p.id == q.list)
-					for (size_t n = 0; n < p.tracks.size(); n++)
-						if (p.tracks[n] == t) return lib().takeOut(p.id, int(n)), again();
-		}));
-		g->addChild(createSubmenuItem("Key", f->key >= 0 ? wheelName(f->key) + "  " + keyName(f->key) : "", [=, now = f->key](ui::Menu* c) {
-			for (int hour = 1; hour <= 12; hour++)
-				for (int ring = 1; ring >= 0; ring--)
-					for (int k = 0; k < 24; k++)
-						if (wheelHour(k) == hour && wheelMinor(k) == (ring == 1)) c->addChild(createMenuItem(wheelName(k) + "  " + keyName(k), CHECKMARK(k == now), [=] { lib().setKey(t, k), again(); }));
-		}));
+		g->addChild(createSubmenuItem("Put in a list", "", [=](ui::Menu* c) { listsMenu(c, t); }));
+		if (q.list) g->addChild(createMenuItem("Take it out of this list", "", [=] { outOfList(t); }));
+		g->addChild(createSubmenuItem("Key", f->key >= 0 ? wheelName(f->key) + "  " + keyName(f->key) : "", [=, now = f->key](ui::Menu* c) { keysMenu(c, t, now); }));
 		if (f->grid.ok()) {
-			const Grid grid = f->grid;
-			g->addChild(createMenuItem("Its tempo is twice that", string::f("%.2f", grid.bpm * 2.0), [=] { Grid n = grid; n.bpm *= 2.0, n.byHand = true, lib().setGrid(t, n), again(); }));
-			g->addChild(createMenuItem("Its tempo is half that", string::f("%.2f", grid.bpm / 2.0), [=] { Grid n = grid; n.bpm /= 2.0, n.byHand = true, lib().setGrid(t, n), again(); }));
+			g->addChild(createMenuItem("Its tempo is twice that", string::f("%.2f", f->grid.bpm * 2.0), [=] { tempoTimes(t, 2.0); }));
+			g->addChild(createMenuItem("Its tempo is half that", string::f("%.2f", f->grid.bpm / 2.0), [=] { tempoTimes(t, 0.5); }));
 		}
 		g->addChild(new ui::MenuSeparator);
 		if (bench().has(t)) g->addChild(createMenuItem("Throw its stems away (they can be made again)", "", [=] { bench().forget(t); }));
@@ -1273,11 +1299,211 @@ struct Page : Zones {
 		g->addChild(createMenuItem("Listen to it again (tempo, key, picture)", "", [=] { lib().analyseAgain(t); }));
 		g->addChild(createMenuItem("Show the file", "", [p = system::getDirectory(f->path)] { system::openDirectory(p); }));
 	}
+	// --- the tabs under the decks: what a right click had alone -----------------------------------------
+	/// A word of a tab not shown (tests/pages/decks.txt, the help): the tab it is on.
+	static int tabOf(const std::string& w) {
+		static const struct { const char* begins; int tab; } to[] = {{"FILE ON ", 1}, {"STAR ", 1}, {"Put in a list", 1}, {"Out of this list", 1}, {"KEY OF THE FILE", 1}, {"Tempo ", 1}, {"Listen to it", 1}, {"Show the file", 1}, {"STEMS OF", 1}, {"NOTES OF", 1},
+			{"LISTS ", 2}, {"NAME OF", 2}, {"DELETE THE", 2}, {"LEAVE THE", 2}, {"Write it as", 2}, {"Look ", 2}, {"MARK ", 3}, {"DECK ", 4}, {"RANGE ", 4}, {"JUMP SIZE", 4}, {"CUT ", 4}, {"ONLY ", 4}, {"SAME PIECE", 4}, {"TAKE OFF", 4}, {"Filter reso", 4}, {"Motor ", 4},
+			{"MIX ", 5}, {kCurves[0], 5}, {kCurves[1], 5}, {kCurves[2], 5}, {"Everything", 0}, {"What mixes", 0}, {"Genres", 0}, {"+ ", 0}, {"ROW ", 0}};
+		for (const auto& t : to) if (!w.compare(0, std::strlen(t.begins), t.begins)) return t.tab;
+		return -1;
+	}
+	bool elsewhere(const char* word, Rect& out, bool go) override {
+		const int t = s && !thin ? tabOf(word) : -1;
+		if (t < 0 || t == below) return false;
+		static const char* const names[6] = {"TAB FILES", "TAB THIS FILE", "TAB LISTS", "TAB MARKERS", "TAB DECKS", "TAB MIX"};
+		const bool there = spot(names[t], out);
+		if (go) below = t;
+		return there;
+	}
+	static constexpr float kTabW = 92.f;
+	void tabsOf(Rect r) {
+		static const char* const names[6] = {"FILES", "THIS FILE", "LISTS", "MARKERS", "DECKS", "MIX"};
+		const float th = math::clamp((r.size.y + 3.f) / 6.f, 15.f, 30.f);
+		for (int n = 0; n < 6; n++) btn(Rect(Vec(r.pos.x, r.pos.y + n * th), Vec(r.size.x, th - 3.f)), names[n], below == n, [=] { below = n; }, hex(0x5AA8F0), true, 12.f, std::string("TAB ") + names[n]);
+	}
+	/// Rows of buttons, one after the other; a row too long goes on under itself.
+	struct Rows {
+		Rect r;
+		float x, y, h = 24.f;
+		Rows(Rect all) : r(all), x(all.pos.x), y(all.pos.y) {}
+		Rect next(float w) {
+			if (x > r.pos.x && x + w > r.getRight()) line();
+			const Rect b(Vec(x, y), Vec(w, h));
+			return x += w + 5.f, b;
+		}
+		void line() { x = r.pos.x, y += h + 5.f; }
+	};
+	void label(Rows& a, float w, const std::string& t, NVGcolor c, bool bold = false, float size = 12.5f) {
+		const Rect b = a.next(w);
+		text(vg, b.pos.x + 2.f, b.getCenter().y, t, size, c, NVG_ALIGN_LEFT, bold, w - 4.f);
+	}
+	/// A setting as a bar: its name and what it says. Dragged sideways; twice: as it was.
+	void slide(Rect b, int p, const std::string& name, NVGcolor c, const std::string& word) {
+		const ParamDef& e = def(p);
+		char t[24];
+		say_(p, t, sizeof(t));
+		const float f = (at(p) - e.min) / (e.max - e.min);
+		const bool on = over(b) || (holding && held.r.contains(b.getCenter()));
+		kit::box(vg, b, hex(kGround), 4.f), kit::box(vg, Rect(b.pos.plus(Vec(2, 2)), Vec((b.size.x - 4.f) * f, b.size.y - 4.f)), alpha(c, 0.5f), 3.f);
+		text(vg, b.getCenter().x, b.getCenter().y, b.size.x > 120.f ? name + "  " + t : on ? std::string(t) : name, 11.5f, hex(kText), NVG_ALIGN_CENTER, false, b.size.x - 4.f);
+		words[word] = b;
+		turns(zone(b), f, (e.def - e.min) / (e.max - e.min), [=, lo = e.min, hi = e.max](float n) { set(p, lo + n * (hi - lo)); }, false, b.size.x);
+	}
+	void thisFile(Rect r) {
+		uint64_t t = chosen_;
+		for (int d = 0; d < kDecks && !t; d++) t = s->piece[d].id;
+		const Facts* f = t ? lib().get(t) : nullptr;
+		if (!f) return text(vg, r.getCenter().x, r.getCenter().y, "Choose a piece in FILES, or put one on a deck", 13.f, hex(kDim), NVG_ALIGN_CENTER);
+		Rows a(r);
+		label(a, std::min(320.f, r.size.x * 0.4f), f->shown(), hex(kText), true, 14.f);
+		label(a, 62.f, f->grid.ok() ? string::f("%.2f", f->grid.bpm) : "no grid", hex(kText));
+		for (int d = 0; d < decks; d++) btn(a.next(58.f), string::f("On %s", kLetter[d]), s->piece[d].id == t, [=] { put(id, d, t); }, kHue[d], !v.deck[d].playing, 12.f, string::f("FILE ON %s", kLetter[d]));
+		const Rect st = a.next(5 * 18.f + 6.f);
+		for (int n = 1; n <= 5; n++) {
+			const Vec c(st.pos.x + 3.f + (n - 0.5f) * 18.f, st.getCenter().y);
+			const Rect b(c.minus(Vec(9, 12)), Vec(18, 24));
+			nvgBeginPath(vg), nvgCircle(vg, c.x, c.y, 5.f);
+			if (n <= f->rating) nvgFillColor(vg, hex(0x5AA8F0)), nvgFill(vg);
+			else nvgStrokeWidth(vg, 1.3f), nvgStrokeColor(vg, hex(over(b) ? kText : kFaint)), nvgStroke(vg);
+			words[string::f("STAR %d", n)] = b;
+			zone(b, [=, was = f->rating] { lib().setRating(t, was == n ? 0 : n), again(); });
+		}
+		a.line();
+		list(a.next(112.f), "Put in a list", [=](ui::Menu* g) { listsMenu(g, t); });
+		if (q.list) btn(a.next(132.f), "Out of this list", false, [=] { outOfList(t); });
+		list(a.next(112.f), "Key: " + (f->key >= 0 ? wheelName(f->key) : std::string("?")), [=, now = f->key](ui::Menu* g) { keysMenu(g, t, now); }, true, "KEY OF THE FILE");
+		btn(a.next(84.f), "Tempo × 2", false, [=] { tempoTimes(t, 2.0); }, hex(kAccent), f->grid.ok());
+		btn(a.next(84.f), "Tempo ÷ 2", false, [=] { tempoTimes(t, 0.5); }, hex(kAccent), f->grid.ok());
+		btn(a.next(112.f), "Listen to it again", false, [=] { lib().analyseAgain(t); });
+		btn(a.next(94.f), "Show the file", false, [p = system::getDirectory(f->path)] { system::openDirectory(p); });
+		a.line();
+		if (bench().has(t)) btn(a.next(150.f), "Throw its stems away", false, [=] { bench().forget(t); }, hex(kAccent), true, 12.f, "STEMS OF THE FILE");
+		else if (bench().place(t) >= 0) btn(a.next(150.f), "Do not take it apart", true, [=] { bench().giveUp(t, StemsBench::STEMS); }, hex(kAccent), true, 12.f, "STEMS OF THE FILE");
+		else if (bench().model() == StemsBench::NONE) list(a.next(150.f), "Take it apart (stems)", [=](ui::Menu* g) { modelMenu(g, t); }, true, "STEMS OF THE FILE");
+		else btn(a.next(150.f), "Take it apart (stems)", false, [=] { takeApart(t, false); }, hex(kAccent), true, 12.f, "STEMS OF THE FILE");
+		list(a.next(140.f), "Its notes, as MIDI", [=, m = id](ui::Menu* g) { notesMenu(g, m, t, -1); }, true, "NOTES OF THE FILE");
+	}
+	/// The folder or the list open in FILES, and every way in.
+	void theLists(Rect r) {
+		Rows a(r);
+		const Playlist* l = nullptr;
+		const std::vector<Playlist>& all = lib().playlists();
+		for (const Playlist& p : all) if (q.list && p.id == q.list) l = &p;
+		label(a, 200.f, l ? l->name : !q.folder.empty() ? system::getFilename(q.folder) : "Every file", hex(kText), true, 14.f);
+		if (l) {
+			list(a.next(100.f), "Its name", [=, i = l->id, was = l->name](ui::Menu* g) {
+				Field* n = new Field;
+				n->box.size = Vec(180, 26), n->text = was;
+				n->enter = [=] { lib().renamePlaylist(i, n->text), again(), g->getAncestorOfType<ui::MenuOverlay>()->requestDelete(); };
+				g->addChild(n);
+			}, true, "NAME OF THE LIST");
+			btn(a.next(120.f), "Write it as M3U8", false, [=, i = l->id, was = l->name] { writeList(i, was); });
+			list(a.next(120.f), "Delete the list", [=, i = l->id](ui::Menu* g) {
+				g->addChild(createMenuItem("Delete it (the files stay)", "", [=] { lib().deletePlaylist(i); if (q.list == i) q.list = 0; again(); }));
+			}, true, "DELETE THE LIST");
+		}
+		else if (!q.folder.empty()) {
+			btn(a.next(130.f), "Look for new files", false, [] { lib().rescan(); });
+			list(a.next(140.f), "Leave this folder", [=, p = q.folder](ui::Menu* g) {
+				g->addChild(createMenuItem("Leave it (nothing is deleted)", "", [=] { lib().removeFolder(p); if (q.folder == p) q.folder.clear(); again(); }));
+			}, true, "LEAVE THE FOLDER");
+		}
+		a.line();
+		btn(a.next(110.f), "Add a folder", false, [this] { addFolder(); }, hex(kAccent), true, 12.f, "LISTS ADD A FOLDER");
+		btn(a.next(96.f), "A new list", false, [this] { newList(); }, hex(kAccent), true, 12.f, "LISTS NEW");
+		btn(a.next(210.f), "From Traktor, rekordbox, M3U", false, [this] { importList(); }, hex(kAccent), true, 12.f, "LISTS IMPORT");
+		btn(a.next(160.f), "Look at the folders again", false, [] { lib().rescan(); }, hex(kAccent), !lib().folders().empty());
+	}
+	/// The eight markers of each deck, wide: go there or keep the place, its name, take it away.
+	void markers(Rect r) {
+		const float hh = std::min(28.f, (r.size.y + 4.f) / decks), cw = (r.size.x - 24.f) / kCues;
+		for (int d = 0; d < decks; d++) {
+			const DeckView& k = v.deck[d];
+			const Facts* f = k.id ? lib().get(k.id) : nullptr;
+			const float y = r.pos.y + d * hh;
+			text(vg, r.pos.x + 9.f, y + (hh - 4.f) / 2.f, kLetter[d], 15.f, kHue[d], NVG_ALIGN_CENTER, true);
+			for (int n = 0; n < kCues; n++) {
+				const Rect c(Vec(r.pos.x + 24.f + n * cw, y), Vec(cw - 4.f, hh - 4.f));
+				const std::string L = string::f("%d %s", n + 1, kLetter[d]);
+				if (!k.cueOn[n]) {
+					btn(c, string::f("+ %d", n + 1), false, [=] { s->ask(A_HOT, d, 0.0, n); }, kHue[d], k.loaded, 12.f, "MARK " + L);
+					continue;
+				}
+				const float end = c.size.x > 84.f ? 44.f : 22.f;
+				const Rect go(c.pos, Vec(c.size.x - end, c.size.y));
+				btn(go, f && !f->cue[n].name.empty() ? f->cue[n].name : string::f(k.cueLen[n] > 0.0 ? "%d loop" : "%d", n + 1), true, [=] { s->ask(A_HOT, d, 0.0, n); }, kCueHue[k.colour[n] & 7], true, 12.f, "MARK " + L).menu = [=] { cueMenu(d, n); };
+				if (end > 30.f) btn(Rect(Vec(go.getRight() + 2.f, c.pos.y), Vec(20, c.size.y)), "…", false, [=] { cueMenu(d, n); }, kHue[d], true, 13.f, "MARK NAME " + L);
+				btn(Rect(Vec(c.getRight() - 20.f, c.pos.y), Vec(20, c.size.y)), "×", false, [=] { s->ask(A_HOT_CLEAR, d, 0.0, n); }, hex(kRed), true, 14.f, "MARK AWAY " + L);
+			}
+		}
+	}
+	/// A line a deck: how it plays, what is cut, one part alone.
+	void theDecks(Rect r) {
+		const float hh = std::min(28.f, (r.size.y + 4.f) / decks), u = math::clamp((r.size.x - 24.f) / 1080.f, 0.6f, 1.25f);
+		for (int d = 0; d < decks; d++) {
+			const DeckView& k = v.deck[d];
+			const std::string L = std::string(" ") + kLetter[d];
+			float x = r.pos.x + 24.f;
+			const float y = r.pos.y + d * hh;
+			auto next = [&](float w, float gap = 4.f) { const Rect b(Vec(x, y), Vec(w * u, hh - 4.f)); x += w * u + gap; return b; };
+			text(vg, r.pos.x + 9.f, y + (hh - 4.f) / 2.f, kLetter[d], 15.f, kHue[d], NVG_ALIGN_CENTER, true);
+			const struct { int p; const char* name; float w; } how[3] = {{D_QUANT, "Quantize", 62.f}, {D_SLIP, "Slip", 42.f}, {D_KEYLOCK, "Key lock", 62.f}};
+			for (const auto& h : how) btn(next(h.w), h.name, on(d, h.p), [=, p = deckParam(d, h.p)] { flip(p); }, kHue[d], true, 11.5f, std::string("DECK ") + h.name + L);
+			const int range = math::clamp(int(at(deckParam(d, D_RANGE)) + 0.5f), 0, 3), jump = math::clamp(int(at(deckParam(d, D_JUMP)) + 0.5f), 0, kSizeCount - 1);
+			list(next(92.f), string::f("Tempo ± %d %%", int(kRanges[range] * 100.0 + 0.5)), [=](ui::Menu* g) { rangeMenu(g, d); }, true, "RANGE" + L);
+			char t[16];
+			stepText(kSizeSteps, jump, t, sizeof(t));
+			list(next(84.f, 12.f), std::string("Jump ") + t, [=](ui::Menu* g) { jumpMenu(g, d); }, true, "JUMP SIZE" + L);
+			const struct { int p; const char* name; } cut[3] = {{D_KHIGH, "High"}, {D_KMID, "Mid"}, {D_KLOW, "Low"}};
+			text(vg, x, y + (hh - 4.f) / 2.f, "cut", 11.f, hex(kDim), NVG_ALIGN_LEFT), x += 22.f;
+			for (int n = 0; n < 3; n++) btn(next(40.f, n == 2 ? 12.f : 4.f), cut[n].name, on(d, cut[n].p), [=, p = deckParam(d, cut[n].p)] { flip(p); }, hex(kRed), true, 11.5f, std::string("CUT ") + cut[n].name + L);
+			text(vg, x, y + (hh - 4.f) / 2.f, "only", 11.f, hex(kDim), NVG_ALIGN_LEFT), x += 27.f;
+			for (int n = 0; n < kStemParts; n++) btn(next(50.f, n == kStemParts - 1 ? 12.f : 4.f), kPart[n], false, [=] { s->ask(A_STEM_ONLY, d, 1.0, n); }, kPartHue[n], k.apart, 11.f, std::string("ONLY ") + kPart[n] + L);
+			const struct { int p; const char* name; } more_[3] = {{D_RESO, "Filter reso"}, {D_START, "Motor start"}, {D_BRAKE, "Motor stop"}};
+			for (int n = 0; n < 3; n++) slide(next(72.f, n == 2 ? 12.f : 4.f), deckParam(d, more_[n].p), more_[n].name, kHue[d], more_[n].name + L);
+			bool other = false;
+			for (int o = 0; o < kDecks; o++) other = other || (o != d && v.deck[o].loaded);
+			list(next(92.f), "Same piece as", [=](ui::Menu* g) {
+				for (int o = 0; o < kDecks; o++) if (o != d && v.deck[o].loaded) g->addChild(createMenuItem(string::f("Deck %s, at the same place", kLetter[o]), "", [=] { twin(id, o, d); }));
+			}, other && !k.playing, "SAME PIECE" + L);
+			btn(next(66.f), "Take it off", false, [=] { bare(*s, id, d), s->ask(A_EJECT, d); }, kHue[d], k.loaded && !k.playing, 11.5f, "TAKE OFF" + L);
+		}
+	}
+	void theMix(Rect r) {
+		Rows a(r);
+		label(a, 82.f, "Crossfader", hex(kDim));
+		for (int c = 0; c < 3; c++) btn(a.next(118.f), kCurves[c], std::fabs(at(globalParam(G_CURVE)) - c * 0.5f) < 0.2f, [=] { set(globalParam(G_CURVE), c * 0.5f); });
+		a.line();
+		label(a, 82.f, "Tempo", hex(kDim));
+		pickOf(a.next(146.f), "From: ", globalParam(G_LEAD), {"the session", "the deck"}, "MIX WHO LEADS");
+		pickOf(a.next(130.f), "Start: ", globalParam(G_PLAYAT), {"at once", "on the beat", "on the bar"}, "MIX START AT");
+		btn(a.next(86.f), "Auto gain", at(globalParam(G_AUTOGAIN)) > 0.5f, [=] { flip(globalParam(G_AUTOGAIN)); }, hex(kFaint), true, 12.f, "MIX AUTO GAIN");
+		btn(a.next(140.f), "DJ controller…", false, [this] { controllerMenu(); }, hex(kAccent), true, 12.f, "MIX CONTROLLER");
+		a.line();
+		label(a, 82.f, "Headphones", hex(kDim));
+		const struct { int p; const char* name; } to[3] = {{globalParam(G_CUEMIX), "Cue / mix"}, {globalParam(G_CUELEVEL), "Headphones"}, {globalParam(G_MASTER), "Level"}};
+		for (const auto& k : to) slide(a.next(150.f), k.p, k.name, hex(kFaint), std::string("MIX ") + k.name);
+		btn(a.next(170.f), "Decks left, mix right", at(globalParam(G_SPLIT)) > 0.5f, [=] { flip(globalParam(G_SPLIT)); }, hex(0x5AB8F0), true, 12.f, "MIX SPLIT");
+	}
 	void browser(Rect r) {
+		thin = !big && r.size.y < 100.f;
+		if (!thin) {
+			tabsOf(Rect(r.pos, Vec(kTabW, r.size.y)));
+			r.pos.x += kTabW + 4.f, r.size.x -= kTabW + 4.f;
+		}
 		kit::box(vg, r, hex(kPanel), 6.f);
+		if (!thin && below) {
+			const Rect in(r.pos.plus(Vec(10, 8)), r.size.minus(Vec(20, 14)));
+			nvgSave(vg), nvgIntersectScissor(vg, r.pos.x, r.pos.y, r.size.x, r.size.y);
+			clip = r;
+			below == 1 ? thisFile(in) : below == 2 ? theLists(in) : below == 3 ? markers(in) : below == 4 ? theDecks(in) : theMix(in);
+			nvgRestore(vg);
+			clip = box.zeroPos();
+			return;
+		}
 		const float sw = 168.f;
 		words_->box = Rect(r.pos.plus(Vec(sw + 8.f, 5.f)), Vec(std::min(420.f, r.size.x - sw - 300.f), 24));
-		thin = !big && r.size.y < 100.f;
 		const Progress p = lib().progress();
 		{
 			clip = r;
@@ -1331,28 +1557,17 @@ struct Page : Zones {
 				n->box.size = Vec(180, 26), n->text = was;
 				n->enter = [=] { lib().renamePlaylist(l, n->text), again(), g->getAncestorOfType<ui::MenuOverlay>()->requestDelete(); };
 				g->addChild(n);
-				g->addChild(createMenuItem("Write it as M3U8", "", [=] {
-					std::string name = was;
-					for (char& c : name) if (uint8_t(c) < 32 || std::strchr("\\/:*?\"<>|", c)) c = '-';
-					const std::string to = system::join(asset::user("Confluence"), name + ".m3u8"), done = lib().exportM3u(l, to);
-					const bool ok = !done.empty() && done[0] >= '0' && done[0] <= '9';  // "12 tracks written", or what went wrong
-					say(ok ? done + ": " + to : done, !ok);
-				}));
+				g->addChild(createMenuItem("Write it as M3U8", "", [=] { writeList(l, was); }));
 				g->addChild(createMenuItem("Delete the list (the files stay)", "", [=] { lib().deletePlaylist(l); if (q.list == l) q.list = 0; again(); }));
 			}, kDim);
-		item("+ A new list", false, [=] { const uint64_t l = lib().newPlaylist("New list"); look([=](Search& a) { a = Search(), a.list = l; }); }, nullptr, kAccent);
+		item("+ A new list", false, [=] { newList(); }, nullptr, kAccent);
 		if (const std::string t = string::trim(words_->getText()); !t.empty() && !match) item("+ Keep this search", false, [=] {
 			Search a = q;
 			a.words = t;
 			const uint64_t l = lib().newSmart(t, a);  // a list that fills itself
 			words_->setText(""), look([=](Search& b) { b = Search(), b.list = l; });
 		}, nullptr, kAccent);
-		item("+ From Traktor, rekordbox, M3U", false, [=] {
-			osdialog_filters* f = osdialog_filters_parse("Traktor, rekordbox or a list:nml,xml,m3u,m3u8");
-			char* p = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, f);
-			osdialog_filters_free(f);
-			if (p) say(lib().import(p)), again(), std::free(p);
-		}, nullptr, kAccent);
+		item("+ From Traktor, rekordbox, M3U", false, [=] { importList(); }, nullptr, kAccent);
 		nvgRestore(vg);
 		side = math::clamp(side, 0.f, std::max(0.f, y + side - r.pos.y - r.size.y));
 		{  // the wheel goes to the list under the buttons
@@ -1526,6 +1741,13 @@ std::string decksSay() {
 }
 void decksPut(const std::string& file, int deck) {
 	if (const uint64_t id = lib().addFile(file)) chosen_ = id, put(firstTable(), deck, id);
+}
+int decksFree() {
+	if (Seat* s = seatOf(firstTable())) {
+		const View v = s->table.look();
+		for (int d = 0; d < kDecks; d++) if (!v.deck[d].loaded && !s->piece[d].wait) return d;
+	}
+	return -1;
 }
 bool decksWait() {
 	Seat* s = seatOf(firstTable());

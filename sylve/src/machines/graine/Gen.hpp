@@ -32,6 +32,9 @@ struct SlotInfo {
 	float seconds = 0.f;
 	float low = 0.f;    // (corr rythme, C12) the part of its power under 150 Hz (0..1): a kick
 	int cues = kSlicesMax;  // the slices its file really gives (CUT on ATTACKS: fewer than SLICES when it has fewer)
+	const float* band = nullptr;  // (lot 20) its power by octaves (SlotBuf::band), null = not known
+	float loud = 0.f;             // and its loudest 50 ms, rms
+	float rise = 0.f, tail = 1.f; // SlotBuf::rise, tail
 };
 /// (corr rythme, C12, E13) A slot GEN treats as the kick: a short file (2 s at
 /// most) played ONE, half its power or more under 150 Hz, or one the hand
@@ -40,6 +43,10 @@ inline bool genKickSlot(const Sound& s, const SlotInfo& i) {
 	if (!i.has || s.step(K_MODE) != M_ONE || i.seconds > 2.f)
 		return false;
 	return i.low >= 0.5f || (s.step(K_ROLE) == RO_HIT && i.low >= 0.33f);
+}
+/// (lot 20) How far from the middle the dice may put a slot: a kick, a bass, a loop with its kick stay there.
+inline float panRoom(const SlotInfo& i) {
+	return std::max(0.f, std::min(1.f, (0.33f - i.low) / 0.2f));
 }
 
 struct Rng {
@@ -314,6 +321,26 @@ inline void genTrack(Track& tr, const Sound& s, const SlotInfo& info, int st, ui
 /// GEN of the sequence: every track whose slot holds a file.
 /// (lot2012 mesure2) `meter`: the rack's (a phrase of a bar of it); `wasMeter`: the
 /// meter the tracks' lengths were written in (their bars become as many of `meter`).
+/// (lot 20) The hand on a phrase: a ONE was sixteen hits at 100, a NOTES 90 and 110. The stress
+/// falls on the beats, on the offbeats or every third step, for the whole phrase; each hit a
+/// little off it; the kick nearly even. Dice of its own: the places and the notes do not move.
+inline void handTouch(Track& tr, bool kick, int meter, uint32_t seed) {
+	Rng r(hash32(seed ^ 0x7A11D0CEu) | 1u);
+	const int lean = kick ? 0 : r.below(3), nb = barmap::steps(meter), turn = r.below(3);
+	const float depth = kick ? 8.f : r.range(20.f, 46.f), loose = kick ? 3.f : r.range(4.f, 11.f);
+	int since = 0;
+	for (int i = 0; i < tr.length && i < kStepsMax; i++) {
+		const int at = i % nb;
+		since = (meter ? barmap::isBeat(meter, at) : at % 4 == 0) ? 0 : since + 1;
+		Step& p = tr.step[i];
+		const float off = (r.unit() + r.unit() - 1.f) * loose;
+		if (!p.on())
+			continue;
+		const bool beat = since == 0, half = since > 0 && since % 2 == 0;
+		float w = lean == 1 ? (half ? 1.f : beat ? 0.7f : 0.2f) : lean == 2 ? ((i + turn) % 3 == 0 ? 1.f : beat ? 0.6f : 0.25f) : (beat ? 1.f : half ? 0.55f : 0.2f);
+		p.vel = static_cast<uint8_t>(std::max(24.f, std::min(127.f, static_cast<float>(p.vel) + depth * (w - 0.65f) + off)));
+	}
+}
 inline void genSeq(Seq& q, const Kit& kit, const SlotInfo* info, int st, uint32_t seed, float density, int meter = 0, int wasMeter = 0) {
 	const int nb = barmap::steps(meter);
 	for (int t = 0; t < kSlots; t++)
@@ -339,6 +366,8 @@ inline void genSeq(Seq& q, const Kit& kit, const SlotInfo* info, int st, uint32_
 					tr.step[i] = tr.step[i % nb];
 				tr.length = static_cast<uint8_t>(len);
 			}
+			if (kit.slot[t].step(K_MODE) != M_LOOP)
+				handTouch(tr, genKickSlot(kit.slot[t], info[t]), meter, seed * 131u + static_cast<uint32_t>(t) * 6151u);  // (lot 20)
 		}
 }
 
@@ -484,6 +513,111 @@ inline void genKind(Sound& s, bool kick, uint32_t seed) {
 		default: break;
 	}
 }
+/// (lot 20) How loud a hit of the slot will be (0..1, as the ear weighs it), from its file's octaves
+/// through LOWCUT, the filter, DRIVE and a short DECAY; `part`: what the filters alone leave of it.
+inline float heardLevel(const Sound& s, const SlotInfo& i, float* part = nullptr) {
+	static const float ear[kBands] = {0.25f, 0.7f, 0.95f, 1.f, 1.f, 1.1f, 1.8f, 2.4f, 2.5f, 2.5f, 2.5f};  // about BS.1770's K curve
+	const float cut = clamp01(s.k[K_CUTOFF]);  // of a full hit
+	const float eff = cut + (1.f - cut) * s.k[K_FENV] * 0.7f;
+	const bool on = s.step(K_FTYPE) == 0 && (eff < 0.995f || s.k[K_RESO] > 0.02f);
+	auto warp = [](float hz) { return std::tan(3.14159265f * std::min(0.49f, hz / 48000.f)); };  // the filter's own bend at the top
+	const float fc = warp(cutoffHz(eff)), k = 2.f - 1.94f * clamp01(s.k[K_RESO]);
+	const float lc = s.k[K_LOWCUT] > 0.001f ? lowcutHz(s.k[K_LOWCUT]) : 0.f;
+	const int vk = s.step(K_VKIND);  // CMI, LM-1, SP1200: a filter of their own
+	const bool old = vk == VK_CMI || vk == VK_LM1 || vk == VK_SP;
+	const float own = old && s.k[K_CFILT] < 0.995f ? clocked::filterOf(clamp01(s.k[K_CFILT])) : vk == VK_TAPE ? tape::toneOf(s.k[K_TTONE]) : 0.f;
+	const float top = old ? 0.5f * (vk == VK_SP ? clocked::spStored(s.k[K_CRATE]) : clocked::rateOf(s.k[K_CRATE])) : 0.f;  // what their memory holds
+	float all = 0.f, left = 0.f, raw = 0.f;
+	for (int b = 0; b < kBands; b++) {
+		float h = 1.f;
+		// three places in the octave: a resonance or an edge is not missed
+		if (on || lc > 0.f || own > 0.f || top > 0.f) {
+			h = 0.f;
+			for (int j = -1; j <= 1; j++) {
+				const float f = b < 9 ? 40.f * std::pow(2.f, static_cast<float>(b) + 0.33f * static_cast<float>(j)) : b == 9 ? 16700.f + 1500.f * static_cast<float>(j) : 21500.f + 1200.f * static_cast<float>(j);
+				const float x = warp(f) / fc, y = 1.f - x * x;
+				float g = on ? 1.f / std::max(1e-3f, y * y + k * k * x * x) : 1.f;
+				if (lc > 0.f)
+					g *= f * f / (f * f + lc * lc);
+				if (own > 0.f)
+					g /= 1.f + f * f * f * f / (own * own * own * own);
+				if (top > 0.f && f > top)
+					g *= 0.1f;
+				h += std::min(g, 30.f) / 3.f;
+			}
+		}
+		all += i.band[b] * ear[b];
+		left += i.band[b] * ear[b] * h;
+		raw += i.band[b] * h;
+	}
+	if (part)
+		*part = std::sqrt(left / std::max(1e-9f, all));
+	float g = std::sqrt(left);
+	if (s.k[K_DRIVE] > 0.001f && s.step(K_DTYPE) == 0) {
+		const float a = std::max(1e-4f, std::min(1.f, 1.4142f * i.loud * std::sqrt(raw))), kd = 1.f + 7.f * s.k[K_DRIVE];
+		g *= std::tanh(kd * a) / (a * std::tanh(kd));
+	}
+	const float dk = s.k[K_DECAY];
+	if (!decayEndless(dk) && s.step(K_HOLD) == H_FREE && s.step(K_MODE) != M_NOTES && s.step(K_MODE) != M_LOOP) {
+		const float x = 0.69f / decaySeconds(dk);
+		g *= std::sqrt((1.f - std::exp(-x)) / x);
+		if (s.step(K_MODE) == M_ONE)
+			g *= std::exp(-6.9f * i.rise / decaySeconds(dk));  // a slow file is louder later
+	}
+	return g * i.loud;
+}
+/// (lot 20) After the dice: the filter opened until 8 dB at most of the file are lost (a hat under
+/// 400 Hz was a silence), then LEVEL set so that the slot is as loud as it was before them.
+inline void keepLevel(Sound& s, const Sound& was, const SlotInfo& i) {
+	if (!i.band || !(i.loud > 1e-4f))
+		return;
+	float part = 1.f, partWas = 1.f;
+	const float before = heardLevel(was, i, &partWas);
+	const float least = std::min(0.4f, partWas);  // what the hand had closed itself stays allowed
+	float after = heardLevel(s, i, &part);
+	// Opened until enough of the file is left, and LEVEL at its top can give the rest.
+	// (The converters and the tape have an edge of their own: a hat through a CMI lost 12 dB.)
+	const int vk = s.step(K_VKIND);
+	const bool old = vk == VK_CMI || vk == VK_LM1 || vk == VK_SP;
+	for (int n = 0; n < 40 && (part < least || (part < 0.85f && was.k[K_LEVEL] * before > after)); n++) {
+		s.k[K_CUTOFF] = std::min(1.f, s.k[K_CUTOFF] + 0.03f);
+		if (old && s.k[K_CUTOFF] > 0.9f) {
+			s.k[K_CFILT] = std::min(1.f, s.k[K_CFILT] + 0.03f);
+			s.k[K_CRATE] = std::min(1.f, s.k[K_CRATE] + 0.03f);
+		}
+		if (vk == VK_TAPE && s.k[K_CUTOFF] > 0.9f)
+			s.k[K_TTONE] = std::min(1.f, s.k[K_TTONE] + 0.03f);
+		after = heardLevel(s, i, &part);
+	}
+	if (before > 1e-5f && after > 1e-5f && was.k[K_LEVEL] > 0.02f)
+		s.k[K_LEVEL] = std::max(0.05f, std::min(1.f, was.k[K_LEVEL] * before / after));
+}
+/// (lot 20) What would leave nothing of the file: a DECAY shorter than it takes to rise (a pad was
+/// 30 dB down), a move backwards from the start of a file that dies away (its end: 25 dB down), a hand on
+/// the start of a file that rises, or that start eleven times slower (14 and 20 dB down). `kept`: what the
+/// slot had, for MUTATE (a choice of the hand stays).
+inline void slowKeeps(Sound& s, const SlotInfo& i, const Sound* kept = nullptr) {
+	if (s.step(K_MODE) == M_ONE && i.rise > 0.06f && !decayEndless(s.k[K_DECAY])) {
+		const float least = std::min(1.f, std::log(12.f * i.rise / 0.01f) / std::log(1000.f));
+		if (!kept || kept->k[K_DECAY] >= least)
+			s.k[K_DECAY] = std::max(s.k[K_DECAY], least);
+	}
+	if (s.step(K_VKIND) == VK_ELAST && s.k[K_ETIME] >= 0.f) {
+		const float least = 0.5f * std::sqrt(std::min(1.f, i.rise));  // up within a second, or in its own time
+		if (!kept || kept->k[K_ETIME] >= least)
+			s.k[K_ETIME] = std::max(s.k[K_ETIME], least);
+	}
+	if (!kept && s.step(K_VKIND) == VK_DISC && i.rise > 0.15f)
+		s.k[K_VKIND] = static_cast<float>(VK_OFF);
+	if (!kept && s.step(K_VKIND) == VK_DISC)
+		s.k[K_DECAY] = std::max(s.k[K_DECAY], 0.63f);  // a hand starts still: gone in 0.1 s, it was never heard (37 dB down)
+	if (i.tail > 0.25f)
+		return;
+	if (!kept && s.step(K_VKIND) == VK_DISC && s.step(K_DMOVE) == disc::DM_SPIN)
+		s.k[K_DMOVE] = static_cast<float>(disc::DM_STOP);
+	if (s.step(K_VKIND) == VK_ELAST && s.k[K_ETIME] < 0.f && !(kept && kept->k[K_ETIME] < 0.f))
+		s.k[K_ETIME] = 0.25f;
+}
 /// GEN of the sounds: each slot not locked that holds a file.
 inline void genKit(Kit& kit, const SlotInfo* info, int st, uint32_t seed) {
 	const StyleDef& d = styleDef(st);
@@ -491,6 +625,7 @@ inline void genKit(Kit& kit, const SlotInfo* info, int st, uint32_t seed) {
 		Sound& s = kit.slot[t];
 		if (!info[t].has || s.lock)
 			continue;
+		const Sound was = s;
 		Rng r(hash32(seed + static_cast<uint32_t>(t) * 0x9E37u) | 1u);
 		s.k[K_CUTOFF] = r.range(d.cutLo, d.cutHi);
 		s.k[K_RESO] = r.range(0.f, 0.45f);
@@ -498,7 +633,7 @@ inline void genKit(Kit& kit, const SlotInfo* info, int st, uint32_t seed) {
 		s.k[K_FDECAY] = r.range(0.2f, 0.7f);
 		s.k[K_DECAY] = r.range(d.decLo, d.decHi);
 		s.k[K_DRIVE] = r.range(0.f, d.drvHi);
-		s.k[K_PAN] = r.range(-0.4f, 0.4f);
+		s.k[K_PAN] = r.range(-0.4f, 0.4f) * panRoom(info[t]);
 		s.k[K_HOLD] = static_cast<float>(r.chance(0.5f) ? H_FREE : H_16 + r.below(4));
 		// (corr rythme, C12, E13) THE KICK keeps its low: the draws above are the
 		// same (the other slots do not move), then its own ranges. The 4th GEN of a
@@ -530,8 +665,31 @@ inline void genKit(Kit& kit, const SlotInfo* info, int st, uint32_t seed) {
 			s.k[K_HOLD] = static_cast<float>(H_FREE);
 			s.k[K_DECAY] = 1.f;
 		}
+		slowKeeps(s, info[t]);  // (lot 20)
+		{  // (lot 20) the hand: how a soft hit darkens, how hits differ, how a held note stands (dice of its own)
+			Rng h(hash32(seed + static_cast<uint32_t>(t) * 0x9E37u + 0x4A2Du) | 1u);
+			const int mode = s.step(K_MODE);
+			const bool kick = genKickSlot(s, info[t]), loop = mode == M_LOOP || pad == PM_LOOP || pad == PM_TOGGLE;
+			s.k[K_VARY] = loop ? 0.f : (kick || mode == M_NOTES ? h.range(0.f, 0.15f) : h.range(0.1f, 0.5f));
+			s.k[K_VELFLT] = loop ? knob(K_VELFLT).def : h.range(0.3f, kick ? 0.6f : 0.95f);
+			const bool held = mode == M_NOTES && h.chance(0.5f);
+			s.k[K_SUST] = held ? h.range(0.15f, 0.8f) : 1.f;
+			s.k[K_REL] = held ? h.range(0.3f, 0.7f) : 0.f;
+			// (29/12) a new sound: the filter's envelope and the fold from rest, a swell or a fold now and then
+			for (int k : {K_FATT, K_FSUS, K_FREL, K_FOLD, K_FSYM, K_FLEVEL, K_FVEL, K_FPLACE, K_FLDTYPE})
+				s.k[k] = knob(k).def;
+			if (held && h.chance(0.4f)) {
+				s.k[K_FATT] = h.range(0.2f, 0.6f);
+				s.k[K_FSUS] = h.range(0.1f, 0.6f);
+			}
+			if (!kick && !loop && h.chance(0.15f)) {
+				s.k[K_FOLD] = h.range(0.12f, 0.4f);
+				s.k[K_FLDTYPE] = static_cast<float>(h.below(core::drive::FO_COUNT));
+			}
+		}
 		for (int k = 0; k < K_COUNT; k++)
 			s.k[k] = clampKnob(k, s.k[k]);
+		keepLevel(s, was, info[t]);
 	}
 }
 
@@ -542,19 +700,36 @@ inline void mutateKit(Kit& kit, const SlotInfo* info, float amt, uint32_t seed) 
 		Sound& s = kit.slot[t];
 		if (!info[t].has || s.lock)
 			continue;
+		const Sound was = s;
 		Rng r(hash32(seed + static_cast<uint32_t>(t) * 0x51EDu) | 1u);
 		for (int k : kMoved) {
 			const KnobDef& kd = knob(k);
 			float dv = (r.unit() + r.unit() - 1.f) * amt * 0.3f * (kd.max - kd.min);
+			if (k == K_PAN)
+				dv *= panRoom(info[t]);
 			s.k[k] = clampKnob(k, s.k[k] + dv);
 		}
 		int nk = 0;
 		const int* own = kindKnobs(s.step(K_VKIND), nk);  // (moteurs) its VOICE's
-		for (int i = 0; i < nk; i++)
-			s.k[own[i]] = clampKnob(own[i], s.k[own[i]] + (r.unit() + r.unit() - 1.f) * amt * 0.3f * (knob(own[i]).max - knob(own[i]).min));
+		for (int i = 0; i < nk; i++) {
+			const float dv = (r.unit() + r.unit() - 1.f) * amt * 0.3f * (knob(own[i]).max - knob(own[i]).min);
+			if (own[i] != K_DHAND || s.k[K_DHAND] > 0.001f)  // (lot 20) at rest, the hand stays at the start of the file: moved, a snare began in its silence
+				s.k[own[i]] = clampKnob(own[i], s.k[own[i]] + dv);
+		}
 		if (s.step(K_SYNC) == SY_CYCLIC)  // (moteurs)
 			for (int k : {static_cast<int>(K_CYCLEN), static_cast<int>(K_CYCXF)})
 				s.k[k] = clampKnob(k, s.k[k] + (r.unit() + r.unit() - 1.f) * amt * 0.3f);
+		if (s.k[K_VARY] > 0.001f)  // (lot 20) what GEN or the hand opened
+			s.k[K_VARY] = clampKnob(K_VARY, s.k[K_VARY] + (r.unit() + r.unit() - 1.f) * amt * 0.3f);
+		{  // (29/12) the same (dice of its own: the draws of before stay)
+			Rng o(hash32(seed + static_cast<uint32_t>(t) * 0x51EDu + 0xF01Du) | 1u);
+			for (int k : {K_FATT, K_FSUS, K_FREL, K_FOLD})
+				if (s.k[k] > 0.001f)
+					s.k[k] = clampKnob(k, s.k[k] + (o.unit() + o.unit() - 1.f) * amt * 0.3f);
+		}
+		s.k[K_VELFLT] = clampKnob(K_VELFLT, s.k[K_VELFLT] + (r.unit() + r.unit() - 1.f) * amt * 0.3f);
+		slowKeeps(s, info[t], &was);
+		keepLevel(s, was, info[t]);
 	}
 }
 inline void mutateSeq(Seq& q, const Kit& kit, const SlotInfo* info, float amt, uint32_t seed) {

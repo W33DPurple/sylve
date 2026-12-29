@@ -11,11 +11,17 @@
 //   the patterns  the 32 scenes, A1-D8
 //   the bay       MOD IN 1-4 with their trims, CV OUT 1-2; TRIG IN, TRIG OUT,
 //                 OUT L / R
+#ifdef PUSHRACK_APP
+#include "../core/AppSay.hpp"
+#endif
 #include "../core/ScenePages.hpp"
 #include "Editor.hpp"  // (lot 1212 graine2) the editor of the panel
 #include "Facade.hpp"
+#include "FindSound.hpp"
 #include "InsertMenu.hpp"  // (lot 1212 graine2) each slot's insert
 #include "Look.hpp"
+#include "MuteSolo.hpp"
+#include "PatternButton.hpp"
 #include "SlotNames.hpp"
 #include "../core/cernes/GraineGeom.hpp"
 
@@ -49,14 +55,15 @@ void paintGrainePanel(NVGcontext* vg) {
 }
 
 // --- (graine2) the editor of the panel (the charter, section 10) -----------------------------------
+constexpr int kGraineUser = 100;  // the menu of the bank, on the panel only
 const facade::EditorButton kGraineButtons[] = {
 	{"PLAY", "Play the slot shown, as row 8 of the pads (its launch, its pad mode)", pushgraine::EA_PLAY, facade::EB_TOGGLE, -1, 0, true},
 	{"STOP", "Stop the slot shown (row 5)", pushgraine::EA_STOP, facade::EB_BUTTON, -1, 0, true},
 	{"GEN", "A new phrase in the style of MACHINE (Shift + New)", pushgraine::EA_GEN, facade::EB_BUTTON, -1, 0, false},
 	{"MUTATE", "The phrase varied, its start kept (New)", pushgraine::EA_MUTATE, facade::EB_BUTTON, -1, 0, false},
-	{"ANCHOR", "The phrase that plays becomes the anchor (Delete + New)", pushgraine::EA_ANCHOR, facade::EB_BUTTON, -1, 0, false},
+	{"ANCHOR", "Back to the last GEN: its phrase, its sounds, before the MUTATEs (Delete + New)", pushgraine::EA_ANCHOR, facade::EB_BUTTON, -1, 0, false},
 	{"RESAMP", "RESAMPLE into the slot shown: 4 bars from the next bar (Record). While no slot has a file: of the other machines", pushgraine::EA_RESAMPLE, facade::EB_TOGGLE, -1, 0, true},
-	{"USER", "The eight slots into your bank (User)", pushgraine::EA_USER_SAVE, facade::EB_BUTTON, -1, 0, false},
+	{"USER", "Your bank: save, load (User)", kGraineUser, facade::EB_MENU, -1, 0, false},
 	{"UNDO", "Undo", 0, facade::EB_UNDO, -1, 0, false},
 	{"REDO", "Redo (Shift + Undo)", 0, facade::EB_REDO, -1, 0, false},
 };
@@ -90,8 +97,13 @@ inline void graineFormat(const core::EditCell& cell, float v, char* out, size_t 
 }
 inline facade::EditorConfig graineEditor(Graine* module) {
 	facade::EditorConfig c;
+	c.elementWord = "Slot";
 	pushgraine::Surface* s = module ? module->surface_.get() : nullptr;
 	c.link = s ? &s->editor : nullptr;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+#endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushgraine::modTable();
 	c.withLive(s ? &s->liveSet : nullptr, module);
@@ -113,7 +125,10 @@ inline facade::EditorConfig graineEditor(Graine* module) {
 	c.metrics.gapX = 16.f;
 	c.build = [](core::EditorTable& t) { pushgraine::editorBuild(t); };
 	c.key = []() { return 1u; };
-	c.format = graineFormat;
+	c.format = [module](const core::EditCell& cell, float v, char* out, size_t size) {  // (29/12) Res.Src: the machine of a slot by its name
+		if (cell.t.ref != pushgraine::kEditResSrc || !facade::slotWord(static_cast<int>(std::lround(v)) - pushgraine::RS_SLOT1, module, out, size))
+			graineFormat(cell, v, out, size);
+	};
 	// (app, souris) Res.Src: what RESAMP records, said in full, the machines by their name.
 	c.listMenu = [module](const core::EditCell& cell, float value, ui::Menu* menu, const std::function<void(float)>& set) {
 		if (cell.t.ref != pushgraine::kEditResSrc)
@@ -142,6 +157,18 @@ inline facade::EditorConfig graineEditor(Graine* module) {
 	};
 	c.buttons = kGraineButtons;
 	c.buttonCount = static_cast<int>(sizeof(kGraineButtons) / sizeof(kGraineButtons[0]));
+	c.buttonMenu = [module](int id, ui::Menu* menu) {  // (souris) as on the other machines: save, load
+		if (id != kGraineUser || !module)
+			return;
+		core::EditorLink* link = &module->surface_->editor;
+		menu->addChild(createMenuItem("Save the eight slots", "User", [link]() { link->act(pushgraine::EA_USER_SAVE); }));
+		module->serviceUser();
+		const int n = module->userBank_.count();
+		if (n > 0)
+			menu->addChild(new MenuSeparator);
+		for (int i = 0; i < n; i++)
+			menu->addChild(createMenuItem(std::string("Load ") + module->userBank_.name(i), "", [module, i]() { module->userBank_.askLoad(i); }));
+	};
 	return c;
 }
 
@@ -214,7 +241,7 @@ struct GraineDisplay : widget::TransparentWidget {
 			textCut(vg, x, GG::kInfoY, b, kFontMin, dim(), w, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 			char mode[16];
 			knobText(K_MODE, s.mode[c], mode, sizeof(mode));
-			textCut(vg, x, GG::kModeY, has ? mode : "", kFontMin, dim(), w, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+			textCut(vg, x, GG::kModeY, has ? mode : "", kFontMin, dim(), w - 36.f, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		}
 		std::snprintf(b, sizeof(b), "ENERGY %d%%%s%s", static_cast<int>(std::lround(s.energy * 100.f)), s.loading ? "  \xC2\xB7  LOADING" : "",
 		              s.mod ? "  \xC2\xB7  MOD" : "");
@@ -249,32 +276,34 @@ struct GraineHit : widget::OpaqueWidget APP_SPOTS {
 };
 
 const facade::Help kGraineHelp = {
-	"GRAINE \xC2\xB7 the machine of the samples: eight slots, a file each (any length), played, tweaked, sequenced and "
+	"GRAINE \xC2\xB7 the machine of the samples: eight slots, a file each (six minutes at most), played, tweaked, sequenced and "
 	"launched on Core's tempo",
-	"Shift + Browse on the Push: THE FILES (a button of the row above the pads = into that slot); or drop a WAV on the panel",
+	"Shift + Browse on the Push: THE FILES (a button of the row above the pads = into that slot); or drop files or a folder on a slot (WAV, AIFF, MP3, FLAC, OGG, M4A; one Undo)",
 	{
-		"Modes (SOURCE 1/2): ONE = the file as a sound, its 16 cue points on the pads; BOUCLE = a loop on Core's tempo (TEMPO: "
-		"VARI = its speed, STRETCH = its hits on the tempo, its pitch kept; its tempo from its name or found by ear); TRANCHES = "
+		"Modes (SOURCE 1/9): ONE = the file as a sound, its 16 cue points on the pads; LOOP = a loop on Core's tempo (TEMPO: "
+		"REPITCH = its speed, as a record; BEATS = its hits on the tempo, its pitch kept; TONES for a voice or an instrument, TEXTURE "
+		"for a pad; its tempo from its name, or found by ear and set right by its whole bars); SLICES = "
 		"its slices on the pads (CUT: ATTACKS, EQUAL, BEAT, HAND); NOTES = played in Core's key, eight voices, GLIDE.",
 		"Note: row 8 = the eight slots (tap = play or launch on its grid: LAUNCH now, 1/16, beat, bar, 2 or 4 bars), row 7 = "
 		"choose a slot silently, row 5 = stop it, rows 1-2 = its cue points or slices (NOTES: rows 1-4 = the keyboard). "
 		"Shift + slot = lock; Delete + slot = the file goes; Duplicate + slot + slot = its settings copied.",
-		"PAD: ONESHOT, GATE (while held), BOUCLE (loops while held), BASCULE (a tap starts it looping, a tap stops it). "
+		"PAD: ONESHOT, GATE (while held), LOOP (loops while held), TOGGLE (a tap starts it looping, a tap stops it). "
 		"CHOKE: slots of a group silence each other. FOLLOW: after F.BARS bars, AGAIN, NEXT, RANDOM or STOP.",
 		"Encoders (Note): TUNE START END CUTOFF RESO HOLD DECAY LEVEL of the slot chosen. FILTER: F.ENV closes the filter after "
-		"the hit (muffles it), F.DECAY how fast. AMP: HOLD on the tempo (1/16 to 2 bars), then DECAY. KEY (SOURCE 2/2): "
-		"from the file's key to Core's.",
+		"the hit (muffles it), F.DECAY how fast. AMP: HOLD on the tempo (1/16 to 2 bars), then DECAY. AMP 3/3: SUSTAIN and "
+		"RELEASE of what is held (RELEASE at the left = as DECAY), VARY = no two hits alike (pitch, level, brightness). VEL>FLT: the "
+		"soft hits darker. KEY (SOURCE 2/9): from the file's key to Core's.",
 		"Clip = the launcher: a column a slot, a row a pattern of the page (Left / Right: A B C D). Tap = the slot takes its "
 		"settings of that pattern and is launched; tap what plays = stopped.",
 		"Scene buttons: the 32 patterns (A1-D8), each with the slots' settings, the sequence and which slots play. Tap: on "
 		"the next bar; Shift + tap: now; hold: store; Delete + tap: clear; Duplicate + tap: copy; hold one + tap another: chain.",
-		"(graine2) FILTER 2/2: TYPE (GRAINE = its own low-pass; LP 12 ... VOWEL = FORET's filters on the slot), DRV TYPE, "
+		"FILTER 2/2: TYPE (GRAINE = its own low-pass; LP 12 ... VOWEL = FORET's filters on the slot), DRV TYPE, "
 		"DOWNSMP (bits then rate), EQ LOW / HIGH. FX 2/4 INSERT, 3/4 INSERT 2: an effect of the house on the slot, A then B "
 		"(Shift + encoder 3 = B; Add Effect opens it). A step held + an encoder of FILTER or INSERT (2 MIX, 4-8) = a lock. "
 		"A track: 1 to 128 steps (SEQ encoder 2, one at a time; Shift = 16), STEPS Left / Right = pages of 32.",
-		"(graine2) RESAMPLE: MACHINE encoder 2 = its source (OWN, MASTER, MST-GRN = the master without GRAINE, IN L/R, "
+		"RESAMPLE: MACHINE encoder 2 = its source (OWN, MASTER, MST-GRN = the master without GRAINE, IN L/R, "
 		"SLOT 1-16); Shift + Record = it starts when the sound comes. Shift + Browse: the buttons above the display = "
-		"LIBRARY, BANK (your folder: right click > Sample bank; encoder 1 the file, 2 the folder), PREVIEW, REREAD; WAV and AIFF. "
+		"LIBRARY, BANK (your folder: right click > Sample bank; encoder 1 the file, 2 the folder), PREVIEW, REREAD. "
 		"TEMPO CYCLIC = the old Akai stretch: short cycles repeated, heard; SOURCE 5/9: STRETCH (off the tempo), CYCLE (AUTO = the "
 		"file's note, else 64 to 8192 samples), CYC.XF. "
 		"SOURCE 6/9 VOICE: TRANSWAV = one cycle of the file at the note played, its place moved (W.POS, W.SCAN; after the Ensoniq "
@@ -299,10 +328,86 @@ struct GraineWidget : ModuleWidget, appcore::Does {
 	int takeSlot = -1;
 	bool takeBegan = false;
 	double takeAt = 0.0, takeOver = 0.0;
-	bool appDo(const char* verb, const char*, int, std::string& said) override {
+	/// (app) A name of 47 letters at most: one cut in the middle of a letter of several bytes loses it.
+	static std::string wholeName(const char* s) {
+		std::string o(s);
+		size_t i = o.size();
+		while (i > 0 && (static_cast<unsigned char>(o[i - 1]) & 0xC0) == 0x80)
+			i--;
+		if (i > 0) {
+			const unsigned char c = static_cast<unsigned char>(o[i - 1]);
+			const size_t bytes = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+			if (o.size() - (i - 1) < bytes)
+				o.resize(i - 1);
+		}
+		return o;
+	}
+	/// (app) What its page (res/pages/graine.js) draws that is no setting: {"rec": [1 RESAMPLE waits / 2 records, its slot or -1,
+	/// tenths of a second], "load": 1 while a file is read, "t": a list a slot: bits (1 it loops, 2 it starts on its grid, 4 it
+	/// stops on it, 8 GEN passes it by), the number of its file (0 none; another number: another file), its name, its tempo x 10
+	/// (0 none), its key (0..11 from C, + 12 minor, -1 none sure), its seconds, the names of its three layers ("" none), where
+	/// its parts start (0..65535 of the file)}.
+	std::string pageState() {
+		const pushgraine::Surface::Shown& s = m->surface_->front();
+		std::string o = string::f("{\"rec\":[%d,%d,%d],\"load\":%d,\"t\":[", int(s.rec), int(s.recSlot), s.recTenths, int(s.loading));
+		for (int k = 0; k < graine::kSlots; k++) {
+			o += string::f("%s[%d,%u,", k ? "," : "", int(s.now[k]), static_cast<unsigned>(s.fileNo[k]));
+			o += appcore::quoted(wholeName(s.fullName[k]).c_str());
+			o += string::f(",%d,%d,%.2f,[", int(s.bpm10[k]), s.keySure[k] ? int(s.key[k]) : -1, s.seconds[k]);
+			for (int j = 0; j < graine::kLayers - 1; j++)
+				o += (j ? "," : "") + appcore::quoted(wholeName(s.layName[k][j]).c_str());
+			o += "],[";
+			for (int c = 0; c < std::min(int(s.cuts[k]), graine::kSlicesMax); c++)
+				o += string::f(c ? ",%d" : "%d", int(s.cutAt[k][c]));
+			o += "]]";
+		}
+		return o + "]}";
+	}
+	/// Where each slot plays in its file, 0..9999; -1: it is silent.
+	std::string pageHeads() {
+		const pushgraine::Surface::Shown& s = m->surface_->front();
+		std::string o;
+		for (int k = 0; k < graine::kSlots; k++)
+			o += string::f("%s%d", k ? "," : "", s.headAt[k] < 0.f ? -1 : std::min(9999, int(s.headAt[k] * 9999.f)));
+		return o;
+	}
+	/// The shape of the file of slot `k`: '0' to 'o', 64 heights, a letter for each of its 512 parts.
+	std::string pageWave(int k) {
+		constexpr int n = graine::SlotBuf::kFine;
+		const uint8_t* w = m->surface_->front().fine[clamp(k, 0, graine::kSlots - 1)];
+		const float top = std::max(48.f, float(*std::max_element(w, w + n)));
+		std::string o(n, '0');
+		for (int i = 0; i < n; i++)
+			o[i] = static_cast<char>('0' + static_cast<int>(63.f * w[i] / top));
+		return o;
+	}
+	bool appDo(const char* verb, const char*, int n, std::string& said) override {
 		if (!m)
 			return false;
 		pushgraine::Surface& s = *m->surface_;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		if (is("state"))
+			return said = pageState(), true;
+		if (is("heads"))
+			return said = pageHeads(), true;
+		if (is("wave"))
+			return said = pageWave(n), true;
+		if (is("unlayer")) {  // the slot + 8 x its layer, 1 the first after its own file
+			if (n < graine::kSlots || n >= graine::kLoadSlots)
+				return false;
+			m->layerOut(n);
+			return true;
+		}
+		using U = pushgraine::Surface;
+		static const struct {
+			const char* word;
+			int action;
+		} kDoes[] = {{"hit", U::AA_HIT}, {"note", U::AA_NOTE}, {"level", U::AA_LEVEL}, {"let", U::AA_LET}, {"chop", U::AA_CHOP}, {"uncut", U::AA_UNCUT},
+		             {"cutto", U::AA_CUT_TO}, {"copy", U::AA_COPY}, {"lock", U::AA_LOCK}, {"bare", U::AA_BARE}, {"empty", U::AA_OUT},
+		             {"stop", pushgraine::EA_STOP}, {"record", pushgraine::EA_RESAMPLE}};
+		for (const auto& d : kDoes)
+			if (is(d.word))
+				return s.editor.act(d.action, n);
 		const pushgraine::Surface::Shown& f = s.front();
 		const bool on = s.editor.actionState(pushgraine::EA_RESAMPLE) != 0;
 		const double now = system::getTime();
@@ -400,10 +505,18 @@ struct GraineWidget : ModuleWidget {
 				module->surface_->editor.panelElement.store(c, std::memory_order_relaxed);  // the editor goes to the slot clicked
 			};
 			addChild(h);
+			// (souris) its mute, its solo, right of its mode
+			facade::addMuteSolo(this, Vec(GG::colX(c) + GG::kColW - 6.f - 32.f, GG::kModeY - 6.5f), Vec(32.f, 14.f), "slot", c + 1,
+			                    [module, c]() { return static_cast<int>(module->surface_->front().mix[c]); },
+			                    [module, c](bool solo) { module->surface_->editor.act(solo ? pushgraine::EA_SLOTSOLO : pushgraine::EA_SLOTMUTE, c); });
 			// (graine2) the slot's insert: its effect named, a click = the menu (A, or B when shown)
 			facade::addInsert(this, module ? &module->surface_->engine.ins[c] : nullptr,
 			                  Vec(GG::colX(c) + 0.5f * (GG::kColW - 6.f), GG::kSlotsY + 133.f), slotInk(c), GG::kColW - 10.f);
 		}
+		facade::addPatternButton(this, Vec(GG::kSlotsX + GG::kSlotsW - facade::kPatternButtonW, GG::kSlotsY - 20.f), cernes::ink(), gResin());
+		for (int r = 0; r * 8 < graine::kScenes; r++)  // (souris) the 32 scenes: click, hold, right click, as on the others
+			facade::addPatternScenes(this, module ? &module->surface_->editor : nullptr, Vec(cernes::kMargin, GG::kScenesY + r * (GG::kSceneH + 4.f)),
+			                        Vec(8.f * GG::kScenePitch, GG::kSceneH), 0.f, GG::kScenePitch)->first = r * 8;
 		core::ModIn* mod = module ? &module->surface_->mod : nullptr;
 		const core::ModTable* table = &pushgraine::modTable();
 		for (int i = 0; i < core::kModIns; i++) {
@@ -442,21 +555,19 @@ struct GraineWidget : ModuleWidget {
 			m->serviceFiles();
 		}
 	}
-	/// A WAV dropped on the panel: into the slot chosen (the next ones for several).
+	/// (lot 20) Sounds dropped (files, folders): from the slot under the mouse, else the slot chosen; the next ones after it.
 	void onPathDrop(const PathDropEvent& e) override {
 		if (!m)
 			return;
 		int slot = m->surface_->sel;
-		for (const std::string& p : e.paths) {
-			if (slot >= graine::kSlots)
-				break;
-			std::string ext = system::getExtension(p);
-			for (char& ch : ext)
-				ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-			if (!graine::FolderLib::soundExt(ext))  // (graine2) AIFF too
-				continue;
-			m->loadFileInto(slot++, p);
-		}
+		for (int c = 0; c < graine::kSlots; c++)
+			if (e.pos.x >= GG::colX(c) && e.pos.x < GG::colX(c) + GG::kColW && e.pos.y >= GG::kSlotsY && e.pos.y < GG::kSlotsY + GG::kSlotsH)
+				slot = c;
+#ifdef PUSHRACK_APP
+		if (e.pos.y < 0.f)  // on its page (app/ui/Page.cpp): the slot it shows
+			slot = pushgraine::clampi(m->surface_->editor.panelElement.load(std::memory_order_relaxed), 0, graine::kSlots - 1);
+#endif
+		m->dropFiles(e.paths, slot);
 		e.consume(this);
 	}
 
@@ -479,10 +590,15 @@ struct GraineWidget : ModuleWidget {
 			}
 		}));
 		menu->addChild(createMenuItem("Read the files again", "", [mod]() { mod->rereadWanted_.store(true); }));
-		menu->addChild(createSubmenuItem("Load a WAV into a slot", "", [mod](ui::Menu* sub) {
+#ifdef PUSHRACK_APP
+		facade::addFindSound(menu, mod, [mod]() { mod->appTrackPick(mod->surface_->editor.panelElement.load(std::memory_order_relaxed)); });  // into the slot shown
+#else
+		facade::addFindSound(menu, mod);
+#endif
+		menu->addChild(createSubmenuItem("Load a sound file into a slot", "or drop files, a folder", [mod](ui::Menu* sub) {
 			for (int s = 0; s < graine::kSlots; s++)
 				sub->addChild(createMenuItem(string::f("Slot %d", s + 1), "", [mod, s]() {
-					osdialog_filters* filters = osdialog_filters_parse("Audio:wav,WAV,aif,aiff,aifc,AIF,AIFF");  // (2026-12-21) no comma in the name: osdialog's parser asserts on one before the ':' (Rack aborted)
+					osdialog_filters* filters = osdialog_filters_parse("Audio:wav,WAV,aif,aiff,aifc,AIF,AIFF,mp3,MP3,flac,FLAC,ogg,oga,m4a,M4A,aac");  // (2026-12-21) no comma in the name: osdialog's parser asserts on one before the ':' (Rack aborted)
 					char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
 					osdialog_filters_free(filters);
 					if (path) {
@@ -491,6 +607,25 @@ struct GraineWidget : ModuleWidget {
 					}
 				}));
 		}));
+#ifdef PUSHRACK_APP
+		menu->addChild(createSubmenuItem("Add a layer to a slot", "one more file, a hit plays one of them", [mod](ui::Menu* sub) {
+			for (int s = 0; s < graine::kSlots; s++)
+				sub->addChild(createMenuItem(string::f("Slot %d", s + 1), "", [mod, s]() {
+					const pushgraine::Surface::Shown& f = mod->surface_->front();
+					int layer = 0;  // no file yet: its own; else the first place free, or the last
+					if (f.fileNo[s])
+						for (layer = 1; layer < graine::kLayers - 1 && f.layName[s][layer - 1][0]; layer++) {
+						}
+					osdialog_filters* filters = osdialog_filters_parse("Audio:wav,WAV,aif,aiff,aifc,AIF,AIFF,mp3,MP3,flac,FLAC,ogg,oga,m4a,M4A,aac");
+					char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
+					osdialog_filters_free(filters);
+					if (path) {
+						mod->loadFileInto(s + graine::kSlots * layer, path);
+						std::free(path);
+					}
+				}));
+		}));
+#endif
 	}
 };
 

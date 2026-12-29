@@ -108,7 +108,7 @@ struct Fourses {
 		if (count == 0)
 			tick(in, tl[0] == 0.f && tr[0] == 0.f);
 		count = count + 1 >= kTick ? 0 : count + 1;
-		bounce += dBounce;
+		bounce = std::fmin(bounce + dBounce, 1.f);
 		pulse += dPulse;
 		const int lock = static_cast<int>(core::mot::clamp(in.native[FO_LOCK] + 0.5f, 0.f, kLocks - 0.5f));
 		const float every = lock >= kLocks - 1 ? 1e9f : static_cast<float>(1 << lock);
@@ -134,6 +134,9 @@ struct Fourses {
 					t.d[i] = 1.f;
 					t.x[i] = std::fmin(2.f * lo - t.x[i], hi);
 				}
+				// (lot 27) In the tube, always: BOUNCE at 100 % landed a rounding over 1 and the four pushed one
+				// another out of it, further at every bounce (Hive: 80 V in the layer).
+				t.x[i] = core::mot::clamp(t.x[i], 0.f, 1.f);
 				if (t.d[i] != was) {
 					const float a = sq * (t.d[i] - was);
 					jl += a * tl[i];

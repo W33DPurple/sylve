@@ -1,0 +1,165 @@
+# GEN, MUTATE, UNDO on the page of each machine, with the mouse: each does something, and UNDO takes it back
+# (but the seeds, the take of Feel, and the level of a layer still being measured).
+neuve
+accueil 0
+bulle 0
+attendre 400
+
+dire Source
+neuve
+attendre 300
+ajouter Source
+attendre 600
+choisir Source
+attendre 1200
+photo source0
+clic "GEN"
+attendre 1500
+attendu autre Source source0
+photo source1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Source source1
+clic "UNDO"
+attendre 900
+attendu pareil Source source1
+clic "UNDO"
+attendre 900
+attendu pareil Source source0
+
+dire Atelier
+neuve
+attendre 300
+ajouter Atelier
+attendre 600
+choisir Atelier
+attendre 1200
+photo atelier0
+clic "GEN"
+attendre 1500
+attendu autre Atelier atelier0
+photo atelier1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Atelier atelier1
+clic "UNDO"
+attendre 900
+attendu pareil Atelier atelier1
+clic "UNDO"
+attendre 900
+attendu pareil Atelier atelier0
+
+dire Lisiere
+neuve
+attendre 300
+ajouter Lisiere
+attendre 600
+choisir Lisiere
+attendre 1200
+photo lisiere0
+clic "GEN"
+attendre 1500
+attendu autre Lisiere lisiere0
+# (its sound is made aside: MUTATE has nothing to change before it is there)
+attendre 4000
+photo lisiere1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Lisiere lisiere1
+clic "UNDO"
+attendre 900
+attendu pareil Lisiere lisiere1
+clic "UNDO"
+attendre 900
+attendu pareil Lisiere lisiere0
+
+dire Graine
+neuve
+attendre 300
+ajouter Graine
+attendre 600
+choisir Graine
+attendre 1200
+photo graine0
+clic "GEN"
+attendre 1500
+attendu autre Graine graine0
+attendre 4000
+photo graine1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Graine graine1
+clic "UNDO"
+attendre 900
+attendu pareil Graine graine1 sauf /data/state_mot_5_ /data/genLevel
+clic "UNDO"
+attendre 900
+attendu pareil Graine graine0 sauf /data/state_mot_5_ /data/genLevel
+
+dire Epine
+neuve
+attendre 300
+ajouter Epine
+attendre 600
+choisir Epine
+attendre 1200
+photo epine0
+clic "GEN"
+attendre 1500
+attendu autre Epine epine0
+photo epine1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Epine epine1
+clic "UNDO"
+attendre 900
+attendu pareil Epine epine1
+clic "UNDO"
+attendre 900
+attendu pareil Epine epine0
+
+dire Liane
+neuve
+attendre 300
+ajouter Liane
+attendre 600
+choisir Liane
+attendre 1200
+photo liane0
+clic "GEN"
+attendre 1500
+attendu autre Liane liane0
+photo liane1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Liane liane1
+clic "UNDO"
+attendre 900
+attendu pareil Liane liane1
+clic "UNDO"
+attendre 900
+attendu pareil Liane liane0
+
+dire Brume
+neuve
+attendre 300
+ajouter Brume
+attendre 600
+choisir Brume
+attendre 1200
+photo brume0
+clic "GEN"
+attendre 1500
+attendu autre Brume brume0
+# (it glides to its new sound: photographed once it is there)
+attendre 20000
+photo brume1
+clic "The same pattern, slightly changed"
+attendre 1500
+attendu autre Brume brume1
+clic "UNDO"
+attendre 20000
+attendu pareil Brume brume1 sauf [Layer
+clic "UNDO"
+attendre 20000
+attendu pareil Brume brume0 sauf [Layer

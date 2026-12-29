@@ -1,0 +1,19 @@
+# The key of every machine, at the top beside the tempo.
+accueil 0
+bulle 0
+neuve
+accueil 0
+bulle 0
+attendu vu C Bright
+clic "C Bright"
+attendre 300
+capture gamme_1.png
+touche P
+touche H
+touche R
+touche Y
+attendre 300
+capture gamme_2.png
+clic "Phry Dom"
+attendre 300
+attendu vu C Phry Dom

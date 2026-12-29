@@ -156,6 +156,7 @@ inline bool styleNewKit(int style, int kit) {
 		case kKitPrepared: return style == GS_AMBIENT || style == GS_DOWNTEMPO || style == GS_MINIMAL || style == GS_PSYCHILL || style == GS_CLASSIC || style == GS_FREE;
 		case kKitScrap: return style == GS_INDUS || style == GS_TRIBE || style == GS_BREAK || style == GS_DARKPSY || style == GS_HARDTEK || style == GS_FREE;
 		case kKitGated: return style == GS_BOOMBAP || style == GS_FUNK || style == GS_DISCO || style == GS_BREAK || style == GS_TRAP || style == GS_FREE;
+		case kKitTr707: return style == GS_HOUSE || style == GS_DISCO || style == GS_TECHNO || style == GS_FUNK || style == GS_BREAK || style == GS_GARAGE || style == GS_FREE;  // (28/12) pool 7
 		case kKitSwarm: return style == GS_PSY || style == GS_GOA || style == GS_FULLON || style == GS_HITECH || style == GS_TRANCE || style == GS_FREE;
 		default: break;
 	}
@@ -181,6 +182,8 @@ inline bool soundOfBox2512c(const SoundItem& it) { return it.kit >= kKitTubes ||
 inline bool soundOfBox2512d(const SoundItem& it) { return it.kit >= kKitWater || it.voice >= kVoice2512dFirst; }
 /// (lot 2612) A sound the seeds of pool 4 (up to the PALMAS) could not draw either.
 inline bool soundOfBox2612(const SoundItem& it) { return it.kit >= kKitDiscoBox || it.voice >= kVoice2612First; }
+/// (28/12) A sound the seeds of pool 6 (up to the SWARM) could not draw either.
+inline bool soundOfBox2812(const SoundItem& it) { return it.kit >= kKitTr707 || it.voice >= kVoice2812First; }
 /// May GEN SOUND of `style` take a sound of factory kit `kit`?
 inline bool styleKitFits(int style, int kit) {
 	style = style < 0 || style >= kGenStyles ? 0 : style;
@@ -309,6 +312,7 @@ constexpr KitStyle kKitGenStyle[kKits] = {
 	{GS_INDUS, false},      // SCRAP     the yard at work
 	{GS_BOOMBAP, false},    // GATED     two and four, the great room
 	{GS_GOA, false},        // SWARM     seven tones that meet
+	{GS_HOUSE, false},      // TR-707    (28/12) Chicago, 1986
 };
 /// GEN's style for factory kit `kit` (-1 = none: the style stays).
 inline int kitGenStyle(int kit) { return kit >= 0 && kit < kKits ? kKitGenStyle[kit].style : -1; }
@@ -431,6 +435,16 @@ inline bool soundFitsRole(int sf, int role) {
 	}
 }
 
+/// (lot 25) Is `voice` no kick for a GEN in `style`? Measured (39 styles x 40 GEN): the kit PLUMBUTT
+/// calls KICK the thud of a snare (15 to 24 dB less under 125 Hz than the kicks of the style); the MAST
+/// of WIRES, a cable's fall, holds the floor of the slow and the raw styles, not of the others.
+inline bool genKickHollow(int style, int voice) {
+	const int f = voiceSoundFamily(voice);
+	if (f == SF_SNARE || f == SF_CLAP || f == SF_CH || f == SF_OH || f == SF_CYMBAL || f == SF_RIM || f == SF_SHAKER)
+		return true;
+	return voice == 419 && style != GS_AMBIENT && style != GS_FREE && style != GS_DUB && style != GS_INDUS && style != GS_PSYCHILL;
+}
+
 /// The item of the library (an index of soundLibrary().item) GEN SOUND gives
 /// track `t` of role `role` in `style` with the dice of `seed`; -1 = none fits.
 /// (v9 gen browse) `family` >= 0: the family of the kit Browse chose (its
@@ -441,7 +455,7 @@ inline int genSoundPick(const SoundLibrary& L, int style, int role, uint32_t see
 	int kitN = 0, bareN = 0;
 	for (int i = 0; i < L.count; i++) {
 		const SoundItem& it = L.item[i];
-		if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)))
+		if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)) || (pool < 7 && soundOfBox2812(it)))
 			continue;
 		if (it.bare())
 			bareN++;
@@ -454,17 +468,24 @@ inline int genSoundPick(const SoundLibrary& L, int style, int role, uint32_t see
 		return -1;
 	bool fromKits = kitN && (!bareN || genDice(seed, t, 0, 700) < 0.7f);
 	int n = fromKits ? kitN : bareN;
-	int want = static_cast<int>(genDice(seed, t, 1, 701) * static_cast<float>(n));
-	want = want >= n ? n - 1 : want;
-	for (int i = 0; i < L.count; i++) {
-		const SoundItem& it = L.item[i];
-		if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)))
-			continue;
-		bool ok = fromKits ? (!it.bare() && fits(it.kit)) : it.bare();
-		if (ok && want-- == 0)
-			return i;
-	}
-	return -1;
+	auto draw = [&](int salt) {
+		int want = static_cast<int>(genDice(seed, t, 1, 701 + salt) * static_cast<float>(n));
+		want = want >= n ? n - 1 : want;
+		for (int i = 0; i < L.count; i++) {
+			const SoundItem& it = L.item[i];
+			if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)) || (pool < 7 && soundOfBox2812(it)))
+				continue;
+			bool ok = fromKits ? (!it.bare() && fits(it.kit)) : it.bare();
+			if (ok && want-- == 0)
+				return i;
+		}
+		return -1;
+	};
+	int pick = draw(0);
+	// (lot 25) A kick that has no low end: other dice, the same kits (a seed of before keeps its own).
+	for (int k = 1; pool >= 6 && role == GR_KICK && pick >= 0 && genKickHollow(style, L.item[pick].voice) && k <= 12; k++)
+		pick = draw(7919 * k);
+	return pick;
 }
 
 /// (lot1512 son, 9) THE BRUSHES OF JAZZ. GEN SOUND in JAZZ gave the brush 7 times in 24 (the snare
@@ -510,12 +531,17 @@ inline bool genTunesKick(int style) {
 /// (corr rythme, C3) Where a GEN from an empty FORET lands against GenLevel's
 /// kEmptyTarget, by style (dB): AMBIENT 2 dB up (it sat 3 LU under the others,
 /// a kit that stays quiet by its own crests); the others 0, as before.
+/// (lot 25) The 8.8 dB heard between the styles were not theirs: GenLevel, GEN ALL after GEN ALL.
 inline float genStyleLevelDb(int style) { return style == GS_AMBIENT ? 2.f : 0.f; }
 /// (corrfiltres, S6) The lowest DECAY a GEN leaves the kick of these five styles, by voice (0: none).
 /// Their crests already touch the bus's knee: a 909 kick drawn at 0.25 to 0.6 (45-60 ms at -20 dB)
 /// held 5 to 14 dB less under 120 Hz than RACINE next to it, and no LEVEL could make that up.
 /// The voices of the family that carry their low end by themselves are left as drawn.
-inline float genKickDecayMin(int style, int voice) {
+/// (lot 25) The 909's in the others too (DNB, BREAKS, DUBSTEP: drawn at 0.26 to 0.36, the mix held 9 to
+/// 13 dB less under 125 Hz than with the other kicks of the style).
+inline float genKickDecayMin(int style, int voice, int pool = kGenPool) {
+	if (pool >= 6 && voice == 16 && style != GS_HOUSE && style != GS_DISCO && style != GS_PSYCHILL && style != GS_MINIMAL && style != GS_TECHNO)
+		return 0.6f;
 	if (style != GS_HOUSE && style != GS_DISCO && style != GS_PSYCHILL && style != GS_MINIMAL && style != GS_TECHNO)
 		return 0.f;
 	switch (voice) {

@@ -34,6 +34,9 @@
 #include "ModIn.hpp"
 #include "SpscQueue.hpp"
 #include "Tabs.hpp"
+#ifdef PUSHRACK_APP
+#include "AppSteps.hpp"
+#endif
 
 #include <atomic>
 #include <cmath>
@@ -54,6 +57,15 @@ constexpr int kEditCols = push::kEncoders;  // a sub-page: eight cells, as the e
 /// The gestures of the panel, for the Undo of the machine: far from the ids the
 /// machines give their encoders (< 1000).
 constexpr int kEditGestureBase = 100000;
+/// (28/12) The insert on one step ("Settings of this step only"): the ref of its slot in EA_LOCK, EA_UNLOCK and
+/// showLock(). `slot` is EA_INSERT's: -3 the effect (heard on this step only), -2 MIX, 0..7 a setting. `element`
+/// a track, a layer; `second` = SLOT B. A machine says which it keeps: EditorConfig::insLocks.
+constexpr int kEditInsLock = 20000;
+constexpr int editInsLock(int element, bool second, int slot) { return kEditInsLock + element * 32 + (second ? 16 : 0) + slot + 3; }
+constexpr bool isEditInsLock(int ref) { return ref >= kEditInsLock && ref < kEditInsLock + 32 * 32; }
+constexpr int editInsElement(int ref) { return (ref - kEditInsLock) / 32; }
+constexpr bool editInsSecond(int ref) { return ((ref - kEditInsLock) & 16) != 0; }
+constexpr int editInsSlot(int ref) { return ((ref - kEditInsLock) & 15) - 3; }
 
 /// How a cell is drawn and set.
 enum EditKind : uint8_t {
@@ -122,6 +134,7 @@ struct EditView {
 struct EditorTable {
 	EditCell c[kEditCellsMax];
 	int count = 0;
+	int built = 0;  // those of build(), in the order of the pages; also() puts its own after them
 	const TabSet* tabs = nullptr;
 	int elements = 1;
 	char elementName[kEditElementsMax][6] = {};
@@ -166,6 +179,22 @@ struct EditorTable {
 						cell.kind = cell.positions() <= 3 ? EK_SWITCH : EK_LIST;
 					c[count++] = cell;
 				}
+		built = count;
+	}
+	/// The cells of `o` that are not here, after the others: a page that shows one section at a time keeps them all for the
+	/// window (sheetCell). The panel takes the first cell of a place, as before.
+	void also(const EditorTable& o) {
+		const auto at = [](const EditCell& x) { return (x.page * kEditElementsMax + x.element) * kEditCols + x.enc; };
+		for (int i = 0, j = 0; i < o.built && count < kEditCellsMax; i++) {
+			const EditCell& x = o.c[i];
+			while (j < built && at(c[j]) < at(x))
+				j++;
+			bool here = j < built && at(c[j]) == at(x) && c[j].element == x.element && !std::strcmp(c[j].t.key, x.t.key);
+			for (int k = 0; k < count && !here; k++)
+				here = c[k].element == x.element && !std::strcmp(c[k].t.key, x.t.key);
+			if (!here)
+				c[count++] = x;
+		}
 	}
 	/// The names of the elements ("A", "B"; "1".."8"), shown by the selector.
 	void setElement(int el, const char* name) {
@@ -449,6 +478,10 @@ enum EditOp : uint8_t {
 	EA_ACTION,  // the machine's button `a`, argument `b`
 	EA_UNDO,    // Undo (`a` = 1: Redo)
 	EA_SCENE,   // scene `b`: SceneOp `a`
+#ifdef PUSHRACK_APP
+	EA_STEP,    // (app) word `a` of step `b` of line `element` to `v`, in the step's own units (core/AppSteps.hpp)
+	EA_HEAD,    // (app) word `a` of the head of the sequence, `b` what it wants
+#endif
 };
 /// The gestures of the scenes, the same on every machine (charter: tap = next
 /// bar, Shift + tap = now, held = store (core/SceneHold.hpp: an empty scene
@@ -474,6 +507,9 @@ struct EditAsk {
 };
 
 struct EditorLink {
+#ifdef PUSHRACK_APP
+	appcore::StepsBoard steps;  // what the page of the machine shows of its steps
+#endif
 	// UI -> audio.
 	SpscQueue<EditAsk, 256> asks;
 	// Audio -> UI (publish(): at each redraw of the Push, and every few
@@ -485,6 +521,11 @@ struct EditorLink {
 	std::atomic<int> lockShownStep{-1};          // the step whose locks are below
 	std::atomic<int> lockRef[kEditLocksMax];
 	std::atomic<float> lockValue[kEditLocksMax];
+	// (28/12) The locks heard NOW, of the element the panel shows (a step that plays): its knobs go to them, as the
+	// Push's do. The machine packs the same loop twice: lockPass(0) the step edited, lockPass(1) the one that plays.
+	std::atomic<int> heardRef[kEditLocksMax];
+	std::atomic<float> heardValue[kEditLocksMax];
+	int lockTo = 0;  // audio only: 1 = showLock() writes the locks heard
 	// UI only, kept by the module in the patch ("editor"): the option
 	// "follow the Push", the tab and element the panel shows, the step whose
 	// locks it edits (the audio thread publishes them).
@@ -501,6 +542,7 @@ struct EditorLink {
 	uint32_t asked[2] = {};  // UI only: the Undo, the Redo asked so far (app/ui/Undo.cpp)
 	// (app) Audio -> UI: what a button of the panel did besides what it says, a literal for the foot of the window.
 	std::atomic<const char*> says{nullptr};
+	std::atomic<int> mutateKind{0};  // UI only: what MUTATE of the page changes (core/AppMore.hpp)
 
 	EditorLink() {
 		for (auto& x : sceneNext)
@@ -512,6 +554,8 @@ struct EditorLink {
 		for (int i = 0; i < kEditLocksMax; i++) {
 			lockRef[i].store(-1, std::memory_order_relaxed);
 			lockValue[i].store(0.f, std::memory_order_relaxed);
+			heardRef[i].store(-1, std::memory_order_relaxed);
+			heardValue[i].store(0.f, std::memory_order_relaxed);
 		}
 	}
 
@@ -580,8 +624,27 @@ struct EditorLink {
 		return false;
 	}
 
+	/// `ref` is locked on the step that plays now: true and what it plays at.
+	bool playedOf(int ref, float& v) const {
+		for (int i = 0; i < kEditLocksMax && ref >= 0; i++)
+			if (heardRef[i].load(std::memory_order_relaxed) == ref) {
+				v = heardValue[i].load(std::memory_order_relaxed);
+				return true;
+			}
+		return false;
+	}
+
 	// --- audio thread ------------------------------------------------------------------
+#ifdef PUSHRACK_APP
+	bool take(EditAsk& e) {
+		if (!asks.pop(e))
+			return false;
+		steps.taken += e.op == EA_STEP;
+		return true;
+	}
+#else
 	bool take(EditAsk& e) { return asks.pop(e); }
+#endif
 	void show(int ref, float v) {
 		if (ref >= 0 && ref < kEditValuesMax)
 			value[ref].store(v, std::memory_order_relaxed);
@@ -599,13 +662,31 @@ struct EditorLink {
 	/// The step whose locks the panel edits (-1 none): the machine then shows
 	/// its locks with showLock(), from slot 0, and ends with showLocksEnd().
 	int lockWanted() const { return lockStep.load(std::memory_order_relaxed); }
+	/// Two passes of that loop: 0 = lockWanted(), 1 = `played`, the step heard now (-1: none, or the clock stopped).
+	/// showLock() then writes the one or the other; showLocksEnd() closes the pass. A lock whose condition failed
+	/// is not shown in pass 1: the machine skips it.
+	int lockPass(int pass, int played) {
+		lockTo = pass;
+		return pass ? played : lockWanted();
+	}
 	void showLock(int slot, int ref, float v) {
 		if (slot < 0 || slot >= kEditLocksMax)
 			return;
+		if (lockTo) {
+			heardValue[slot].store(v, std::memory_order_relaxed);
+			heardRef[slot].store(ref, std::memory_order_relaxed);
+			return;
+		}
 		lockRef[slot].store(ref, std::memory_order_relaxed);
 		lockValue[slot].store(v, std::memory_order_relaxed);
 	}
 	void showLocksEnd(int step, int used) {
+		if (lockTo) {
+			for (int i = used < 0 ? 0 : used; i < kEditLocksMax; i++)
+				heardRef[i].store(-1, std::memory_order_relaxed);
+			lockTo = 0;
+			return;
+		}
 		for (int i = used < 0 ? 0 : used; i < kEditLocksMax; i++)
 			lockRef[i].store(-1, std::memory_order_relaxed);
 		lockShownStep.store(step, std::memory_order_relaxed);
@@ -672,3 +753,6 @@ inline void editorLivePlace(float w, float h, EditBox out[kLiveSlots]) {
 }
 
 }  // namespace core
+#ifdef PUSHRACK_APP
+#include "AppMore.hpp"  // the settings with no knob on the panel: it takes EditorLink
+#endif

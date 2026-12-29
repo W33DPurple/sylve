@@ -7,14 +7,15 @@ GETTING STARTED
   Windows may warn that the publisher is unknown (the program is not signed).
   No sound: SETTINGS, first two lines, choose your sound card.
   "Opened from inside its zip file", or folders missing: right click the zip, Extract all, open Sylve.exe there.
-  No controller is required. Recognised: Ableton Push 1, Novation Launch Control XL 3.
+  No controller is required. Recognised: Ableton Push 1, Novation Launch Control XL 3, about a hundred DJ controllers.
+  Any MIDI controller can be taught (below). Push 2 and Push 3: a trial, SETTINGS > "Push 2 and 3 (trial)".
 
 YOUR FIRST SOUND, WITH THE MOUSE
   The first time, Sylve asks. "Play something now": drums, a bass, chords and a lead start together,
   and you turn what you want. "Start empty": the same machines with nothing in them.
   Five hints then show the main commands. Both come back from the session menu.
   Starting empty (pressing play gives silence):
-  1. Click FORÊT on the left, then GEN on its panel, then press Space. The drums play.
+  1. Click FORÊT on the left, then GEN at the top of its page, then press Space. The drums play.
   2. Click RACINE (the bass), GEN: a bass line. Again = another one. MUTATE changes a few notes only.
   3. Click CANOPÉE, GEN: chords. CHANT, GEN: a melody.
   Undo (or Ctrl+Z) takes back what you did not like. Guide.html explains every machine.
@@ -38,12 +39,30 @@ IF YOU HAVE VCV RACK
   Rack and its files are never changed. Close Rack before you open Sylve:
   only one of them can hold the Push and the XL 3.
 
-TOP        play, tempo (drag, wheel, TAP), click, session, view, REC, sound card, CPU
+TOP        PLAY, PANIC, tempo (drag, wheel, TAP), CLICK, the key of every machine, session, FIND (a sound),
+           ARRANGEMENT, SÈVE, LINKS, MACHINE / WHOLE RACK, REC, FEEDBACK, sound card, CPU
 LEFT       one card per machine: level, share of a core, M, S, red dot = armed
            click: show it    right click: everything else
-MIDDLE     the panel of the machine (right click: its menus)
+MIDDLE     the page of the machine: the steps at the top, the tabs on the left, eight big knobs always in sight
            it follows the machine chosen on the Push (SETTINGS to stop that)
 BOTTOM     MIXER, NOTES, SOUNDS, XL AND MACROS, MIDI, RECORDING, SETTINGS, KEYBOARD
+           HIDE folds it to its tabs, SHOW opens it again; its top edge is dragged
+
+THE PAGE OF A MACHINE, THE SAME EVERYWHERE
+  Click a step: it writes the last note or chord you played. Again: erased. Up to 128 steps.
+  Drag a step up or down: it changes what is chosen beside the steps. Wheel: its note.
+  Right click a step: a knob, an effect, repeats for that step only.
+  GEN writes a pattern, MUTATE a variation of it. SETUP, the last tab: files, outputs, options.
+  A knob: drag it, or turn the wheel. Double click: back to its start. Click its number: type a value.
+  Right click a knob: what moves it. LINKS: choose a source, click a setting; any machine can move another.
+  A file dropped on the page goes to that machine.
+  The panels of before: right click the machine, on the left > "The old panels in place of the pages".
+
+STUCK? Press H and ask in your own words: the answer lights the place to click.
+
+THE MIXER
+  To move a channel, drag the handle with its number to another place: the two channels exchange all they have.
+  Up to four machines on one channel, one after the other or together, as the scenes say: tab SETUP, page OUTPUT.
 
 SESSIONS SAVE THEMSELVES
   Press Ctrl+S once; after that the file is written every minute
@@ -69,7 +88,7 @@ THE ARRANGEMENT (key A)
   levels, macros, tempo, and every knob you turn (Push, XL, mouse).
   Replay it, or "Put everything into the song" to edit it.
   Curves: each knob that moves has a line under its machine. In SONG, right click
-  a machine > "Add a curve": the last knob turned comes first, then the pages of the panel.
+  a machine > "Add a curve": the last knob turned comes first, then its settings, page by page.
     click          puts a point       drag a point   moves it (Shift: off the grid)
     double click   removes a point    Alt + drag     bends the line
     "Steps"        drag from left to right: one held value a step (1/4 to 1/32)
@@ -116,12 +135,14 @@ THE SONG TO A FILE, FASTER THAN IT PLAYS
   the master alone, or a file for each machine too. Same folder and format as REC.
   No sound meanwhile; leave the Push alone. Esc cancels and leaves no file.
   With Ableton Link or a MIDI clock: switch it off first.
+  A film: Export in the arrangement > "A film", an MP4 with the sound and the picture of LUCIOLE.
 
 KEEPING A SOUND
   SOUNDS tab > "Keep this sound": a full snapshot of the machine.
 
 KEYS
-  Space play    R record    Tab next machine    F4 whole rack
+  Space play    R record    Tab next machine    F4 whole rack (every machine at once; click one to open it)
+  H help    P panic (silences the held notes, the echoes, the reverbs)    Ctrl+F find a sound
   L links    S SÈVE    A arrangement    K catch what was just played
   G freeze the machine shown (it plays in a loop and no longer computes), G again gives it back
   Ctrl+S / Ctrl+O session    Ctrl+Z undo    F11 full screen    Ctrl+wheel zoom

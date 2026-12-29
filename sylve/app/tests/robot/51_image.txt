@@ -1,0 +1,119 @@
+# IMAGE of ATELIER: a picture drawn, thrown, dropped becomes a sound; heard, moved, given to USER 3, made ATELIER's whole
+# sound, a WAV; the mouse, then the Push (reel: a picture is read, in real time, beside the sound; the robot goes faster). Pictures in build_app/robot/51_image.
+accueil 0
+bulle 0
+lecture 0
+ajouter Atelier
+haut Atelier
+Note
+dire the page: its button IMAGE brings the picture and its settings
+photo vide
+clic "IMAGE"
+attendre 500
+attendu vu GEN PIC
+attendu vu Draw here with the mouse, load a picture, or GEN PIC
+capture ../robot/51_image/vide.png
+dire a stroke with the mouse, heard when the hand lets go
+glisser "Draw here with the mouse, load a picture, or GEN PIC" 110 -45
+attendre 700
+reel 900
+mesures 1
+attendu vu pas Draw here with the mouse, load a picture, or GEN PIC
+son trait
+attendu son Atelier -50 6
+capture ../robot/51_image/trait.png
+clic "UNDO PICTURE"
+attendre 400
+reel 900
+attendu vu Draw here with the mouse, load a picture, or GEN PIC
+capture ../robot/51_image/defait.png
+dire three pictures by GEN: none like the one before
+clic "GEN PIC"
+attendre 900
+reel 900
+mesures 0.3
+son gen1
+attendu son Atelier -50 6
+capture ../robot/51_image/gen1.png
+clic "GEN PIC"
+attendre 900
+reel 900
+mesures 0.3
+capture ../robot/51_image/gen2.png
+clic "GEN PIC"
+attendre 900
+reel 900
+mesures 0.3
+capture ../robot/51_image/gen3.png
+clic "MUTATE PIC"
+attendre 900
+reel 900
+mesures 0.3
+capture ../robot/51_image/bouge.png
+attendu change vide
+dire a PNG dropped on the page
+deposer "BRUSH" ../../app/tests/robot/51_image.png
+attendre 900
+reel 900
+mesures 0.3
+son fichier
+attendu son Atelier -50 6
+capture ../robot/51_image/fichier.png
+dire on the Push: its page, read as a table, then scanned over a second
+onglet 8 6
+reel 900
+attendre 3000
+ecran
+attendu ecran HEAR LOOP GEN MUT
+photo page
+enc 1 -3
+reel 900
+capture ../robot/51_image/table.png
+pad 8 1
+attendre 700
+son table
+attendu son Atelier -50 6
+enc 1 3
+enc 2 -6
+reel 900
+attendu change page
+pad 8 3
+reel 900
+pad 8 4
+reel 900
+pad 8 5
+reel 600
+dire a wavetable in USER 3, the whole sound in USER 4, a WAV
+pad 7 3
+reel 900
+attendu ecran USER 3
++Shift
+pad 7 4
+-Shift
+reel 900
+capture ../robot/51_image/entier.png
+pad 8 8
+reel 900
+capture ../robot/51_image/wav.png
+dire what GIVE was: TABLE and PLAY IT, each with the eight USER, and WAV
+attendu vu WAV
+photo give
+clic "TABLE ▾"
+attendre 400
+capture ../robot/51_image/menu.png
+clic 1220 390
+reel 900
+attendu change give
+attendu ecran USER 8
+photo give
+clic "PLAY IT ▾"
+attendre 400
+clic 1220 394
+reel 900
+attendu change give
+attendu ecran ATELIER plays the picture
+dire another view: the machine as before
+onglet 8 1
+clic 383 99
+attendre 500
+attendu vu pas GEN PIC

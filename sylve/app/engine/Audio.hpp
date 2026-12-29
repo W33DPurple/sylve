@@ -2,6 +2,7 @@
 // The application's sound card: a device chosen among ASIO / WASAPI /
 // DirectSound, the engine rendered in its callback. With no device open, a
 // thread renders in real time, so that the Push, the clock and the pages live.
+#include "PhonesEq.hpp"
 #include <audio.hpp>
 #include <engine/Module.hpp>
 #include <atomic>
@@ -22,6 +23,9 @@ struct AudioIo : rack::audio::Port {
 	/// What the outputs of the card carry.
 	std::atomic<int> cueOut{2};  // first output of the headphones (CUE), -1 = none; the main is on 0 and 1 (+ outputOffset)
 	std::atomic<float> volume{1.f};
+	std::atomic<bool> mono{false};  // both sides summed, on the card alone: to hear what a mix loses
+	PhonesEq phones;                // the headphones made flat, on the card alone
+	SideMeter sides;                // left against right, of what leaves Core
 	/// The card fades to nothing and stays there (a session opened, the application closed) until quiet(false). UI thread.
 	void quiet(bool on);
 	/// Somebody else renders the engine (Export.hpp): the card plays silence and nothing here touches it. UI thread.

@@ -1,0 +1,44 @@
+# Links with the mouse in LINKS, inside a machine and between two, then "Link on the knobs" and a knob of the page dragged. At 1920x1200: run.sh 71_liens_souris --taille 1920x1200
+accueil 0
+bulle 0
+depart
+attendre 1500
+choisir Racine
+attendre 400
+lecture 1
+vue liens
+attendre 600
+photo l0
+clic 1484 194
+attendre 300
+clic 290 276
+attendre 300
+clic 1700 227
+attendre 300
+photo l1
+attendu autre Racine l0
+clic 290 208
+attendre 300
+clic 1420 258
+attendre 300
+photo l2
+attendu autre Racine l1
+clic 329 138
+attendre 400
+capture ../robot/71_liens/lk1.png
+clic 290 276
+attendre 300
+clic 1420 322
+attendre 400
+photo l3
+attendu autre Racine l2
+mesures 1
+capture ../robot/71_liens/lk2.png
+clic 458 1115
+attendre 700
+capture ../robot/71_liens/lk3.png
+glisser 1384 652 0 -50
+attendre 700
+capture ../robot/71_liens/lk4.png
+attendu autre Racine l3
+quitter

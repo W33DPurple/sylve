@@ -1,0 +1,127 @@
+# "Find a sound" (Ctrl+F): a word, a kind, the map, the sounds alike; listened to, then put on FORÊT, GRAINE, CANOPÉE,
+# CONFLUENCE; a machine that takes none says so. The sounds are those of the plugin (res/samples). Written blind.
+neuve
+accueil 0
+bulle 0
+lecture 0
+attendre 400
+sons ../../res/samples
+attendu sons Kick_Dub  KICK
+attendu sons Snare
+attendu sons HAT
+
+dire opened by the keys: a word, the arrows, Enter = on the track shown of FORÊT
+clic "FORÊT"
+attendre 400
+photo f0
+touche F 2
+attendre 300
+attendu vu PUT IT THERE
+capture sons_1_ouvert.png
+texte kick dub
+attendre 200
+attendu vu Kick_Dub
+attendu vu pas Clap_Big
+touche bas
+reel 500
+attendu ecoute Kick_Dub
+capture sons_2_mot.png
+touche entree
+attendu message Kick_Dub > FORÊT, track
+reel 500
+attendu autre Foret f0
+
+dire Ctrl + Z inside the window: the machine's own Undo
+touche Z 2
+reel 500
+attendu pareil Foret f0
+
+dire the next place, two clicks on a row
+clic ">"
+attendre 200
+photo f1
+double "Kick_Dub"
+attendu message Kick_Dub > FORÊT, track
+reel 500
+attendu autre Foret f1
+
+dire a letter typed never reaches the machines behind; Esc closes
+texte g
+attendre 100
+touche echap
+attendre 200
+attendu vu pas PUT IT THERE
+
+dire a kind, the map, those alike, one at random
+touche F 2
+attendre 200
+texte clap
+attendre 200
+clic "KICK"
+attendre 200
+attendu vu pas Clap_Big
+clic "ALL"
+attendre 200
+attendu vu Clap_Big
+clic "map Clap_Big"
+reel 400
+attendu ecoute Clap_
+clic "LIKE THIS ONE"
+attendre 200
+capture sons_3_voisins.png
+clic "LIKE THIS ONE"
+clic "SURPRISE ME"
+reel 300
+molette "#map" 6
+attendre 200
+glisser "#map" 60 30
+attendre 200
+capture sons_4_carte.png
+touche echap
+attendre 200
+
+dire GRAINE: the slot shown
+ajouter Graine
+choisir Graine
+attendre 400
+photo g0
+touche F 2
+attendre 200
+texte hihat_ch_707
+attendre 200
+touche entree
+reel 300
+attendu ecoute Hihat_CH_707
+touche entree
+attendu message Hihat_CH_707 > GRAINE, slot 1
+reel 900
+attendu autre Graine g0
+
+dire CANOPÉE: its sound becomes GRAINS, one Undo
+choisir Canopee
+attendre 400
+photo c0
+touche entree
+attendu message Hihat_CH_707 > CANOP
+reel 900
+attendu autre Canopee c0
+
+dire a machine that plays no file says so
+choisir Racine
+attendre 200
+touche entree
+attendre 100
+attendu message plays no sound file
+capture sons_5_refus.png
+touche echap
+attendre 200
+
+dire the menu of a machine opens it
+clic "FORÊT"
+attendre 300
+touche F 2
+attendre 200
+capture sons_6_foret.png
+touche F 2
+attendre 200
+attendu vu pas PUT IT THERE

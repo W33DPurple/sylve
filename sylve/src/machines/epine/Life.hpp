@@ -233,6 +233,16 @@ inline void lifeWrite(const Sound& s, std::string& out) {
 	}
 	if (s.clean)
 		out += " Q 1";
+	if (s.fenv != 0.f && s.model == 0) {  // (29/12) its ENV on the family's own filter (a tag of its own: before, an ENV without a MODEL was not heard)
+		std::snprintf(b, sizeof(b), " V %.6g", static_cast<double>(s.fenv));
+		out += b;
+	}
+	if (!s.shape.plain()) {  // (29/12) by key; last (a reader of before stops there)
+		char t[512];
+		core::shape::writeSet(s.shape, t, sizeof(t));
+		out += " Z";
+		out += t;
+	}
 }
 /// Reads the tag `p` stands on if it is one of lifeWrite's; `num(fallback)` reads the next number.
 template <class Num>
@@ -245,6 +255,13 @@ inline bool lifeRead(Sound& s, const char*& p, Num num) {
 	if (!tag || p[1] != ' ')
 		return false;
 	switch (tag) {
+		case 'Z':
+			p = core::shape::readSet(s.shape, p + 2);
+			return true;
+		case 'V':
+			p += 2;
+			s.fenv = clampFenv(static_cast<float>(num(0.0)));
+			return true;
 		case 'K': {
 			p += 2;
 			const int n = in(0, 64, 0);

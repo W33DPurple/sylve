@@ -54,7 +54,7 @@ inline void sdsKit(int index, KitWriter& w) {
 			w.fx(1, {{TF_PAMT, 1.f}});
 			w.sound(2, "HAT C", P(perc::H909_CH), 0.38f, 0.58f, {{TP_C1, 0.6f}});
 			w.fx(2, {{TF_FTYPE, FK_HP}, {TF_CUTOFF, 0.5f}});
-			w.sound(3, "HAT O", P(perc::H909_OH), 0.4f, 0.42f, {{TP_C1, 0.45f}});
+			w.sound(3, "HAT O", P(perc::H909_OH), 0.4f, 0.42f, {{TP_DECAY, 0.02f}});
 			w.fx(3, {{TF_PAMT, 1.f}});
 			w.sound(4, "TOM", P(perc::SIMMONS), 0.44f, 0.3f, {{TP_TUNE, 0.6f}, {TP_DECAY, 0.35f}, {TP_C2, 0.8f}});
 			w.fx(4, {{TF_ECHO, 0.25f}});

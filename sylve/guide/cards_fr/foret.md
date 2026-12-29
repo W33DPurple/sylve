@@ -2,7 +2,7 @@
 La batterie : huit pistes, un son chacune, jusqu'à 128 pas.
 
 ## Commencer
-1. Cliquer **KIT**, puis **Kit + pattern**, et en choisir un. Espace pour jouer.
+1. Cliquer **SETUP**, puis **SOUND** : choisir un **Kit**, **Takes** sur SOUND + PATTERN, et **Load It**. Espace pour jouer.
 2. Cliquer une tranche en bas à droite pour choisir une piste : les onglets et le grand écran passent sur elle. L'écran, ce sont ses pas : clic pour écrire, clic pour effacer.
 3. **MUTATE** pour une variation, **UNDO** pour revenir.
 

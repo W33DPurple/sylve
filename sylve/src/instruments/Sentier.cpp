@@ -14,6 +14,9 @@
 #include "../core/Instrument.hpp"
 #ifdef PUSHRACK_APP
 #include "../core/AppSpot.hpp"
+#include "../core/AppSay.hpp"
+#include "../core/SessionColumns.hpp"
+#include "../core/Wheel.hpp"
 #endif
 #include "../core/FbCache.hpp"
 #include "../core/PaintCache.hpp"
@@ -63,6 +66,18 @@ struct Sentier : Instrument {
 		uint16_t bpm[sentier::kSongs] = {};
 		uint8_t end[sentier::kSongs] = {};
 		int style = 0;
+#ifdef PUSHRACK_APP
+		// What its page shows besides (res/pages/sentier.js).
+		int inSection = 0, genRange = 0, genLength = 0, genTempo = 0, mutate = 0;
+		bool derive = false;
+		float bpmNow = 0.f;
+		uint32_t usedScenes = 0;
+		char sceneNames[32][sentier::kNameLen + 1] = {};
+		uint8_t heat[32] = {};  // how much a scene holds, % (sentier::lookHeat, what GEN goes by)
+		uint8_t count[sentier::kSongs] = {};
+		int8_t scenes[sentier::kSongs][sentier::kSections] = {};
+		uint16_t lengths[sentier::kSongs][sentier::kSections] = {};
+#endif
 	};
 	Shown shown_[2];
 	std::atomic<int> shownFront_{0};
@@ -312,6 +327,30 @@ struct Sentier : Instrument {
 			sh.bpm[i] = s.set.song[i].bpm;
 			sh.end[i] = s.set.song[i].end;
 		}
+#ifdef PUSHRACK_APP
+		sh.inSection = inSec;
+		sh.genRange = s.genRange;
+		sh.genLength = s.genLength;
+		sh.genTempo = s.genTempoStyle ? 2 : s.genTempoAuto ? 1 : 0;
+		sh.mutate = static_cast<int>(s.mutateAmount * 100.f + 0.5f);
+		sh.derive = s.derive;
+		sh.bpmNow = s.bpmNow;
+		sh.usedScenes = s.usedScenes;
+		std::memcpy(sh.sceneNames, s.sceneNames, sizeof(sh.sceneNames));
+		int most = 0;
+		for (const sentier::SceneLook& l : s.sceneLook)
+			most = std::max(most, static_cast<int>(l.machines));
+		for (int k = 0; k < 32; k++)
+			sh.heat[k] = static_cast<uint8_t>(sentier::lookHeat(s.sceneLook[k], most) * 100.f + 0.5f);
+		for (int i = 0; i < sentier::kSongs; i++) {
+			const sentier::Song& sg = s.set.song[i];
+			sh.count[i] = sg.count;
+			for (int k = 0; k < sg.count && k < sentier::kSections; k++) {
+				sh.scenes[i][k] = sg.s[k].scene;
+				sh.lengths[i][k] = static_cast<uint16_t>(sg.s[k].total());
+			}
+		}
+#endif
 		shownFront_.store(back, std::memory_order_release);
 		const char* st = s.player.state == sentier::Player::PLAY ? "PLAY" : s.player.state == sentier::Player::HOLD ? "HOLD"
 		                 : s.player.state == sentier::Player::ARMED                                               ? "ARMED"
@@ -321,12 +360,14 @@ struct Sentier : Instrument {
 		setStatus("%s  %s  %d sections", lab, st, s.cur().count);
 	}
 	const Shown& shown() const { return shown_[shownFront_.load(std::memory_order_acquire)]; }
-	void ask(uint8_t op, int song, int section, int value) {
+	void ask(uint8_t op, int song, int section, int value, const char* text = "", int field = 0) {
 		pushsentier::Surface::Edit e;
 		e.op = op;
 		e.song = static_cast<int8_t>(song);
 		e.section = static_cast<int8_t>(section);
 		e.value = static_cast<int16_t>(value);
+		std::snprintf(e.text, sizeof(e.text), "%s", text);
+		e.field = static_cast<uint8_t>(field);
 		edits_.push(e);
 	}
 
@@ -526,8 +567,20 @@ NVGcolor pageInk(int scene) {
 }
 
 /// The screen: the sections of the song shown (left), the 32 songs (right).
-struct SentierScreen : widget::OpaqueWidget {
+struct SentierScreen : widget::OpaqueWidget
+#ifdef PUSHRACK_APP
+	, appcore::Menus
+#endif
+{
 	Sentier* module = nullptr;
+#ifdef PUSHRACK_APP
+	bool menuOf(const char* what, int n) override {
+		const bool song = !std::strcmp(what, "song");
+		if (!module || n < 0 || n > 31 || !(song || !std::strcmp(what, "section")))
+			return false;
+		return song ? songMenu(n) : sectionMenu(n), true;
+	}
+#endif
 	int first = 0;  // the first section row shown
 	facade::FbCache cache{1.f / 30.f};
 	double lastClick = -1.0;
@@ -691,7 +744,9 @@ struct SentierScreen : widget::OpaqueWidget {
 		int row = rowAt(e.pos);
 		const Sentier::Shown& s = module->shown();
 		if (row >= 0 && s.cur.valid(row)) {
-			int d = e.scrollDelta.y > 0.f ? 1 : -1;
+			const int d = core::wheelNotch(e.scrollDelta.y);
+			if (!d)
+				return e.consume(this);
 			module->ask(pushsentier::Surface::E_BARS, s.song, row, pushsentier::stepBars(s.cur.s[row].bars, d, false));
 			e.consume(this);
 			return;
@@ -862,12 +917,153 @@ constexpr const char* SentierKey::kWords[SG::kKeys];
 
 #ifdef PUSHRACK_APP
 struct SentierWidget : ModuleWidget, appcore::Does {
+	bool copied_ = false;  // a song, from its page
+	std::string rows_;     // who plays in which scene, as its page has it; looked at twice a second
+	double rowsAt_ = -1.;
+	/// The machines of the rack that have patterns: a name, and a bit a scene they play something in (what SESSION launches).
+	const std::string& pageRows() {
+		const double now = system::getTime();
+		if (rowsAt_ >= 0. && now - rowsAt_ < 0.5)
+			return rows_;
+		rowsAt_ = now;
+		static session::View columns;  // (UI thread; large)
+		columns.map = &session::sharedMap();
+		session::fillColumns(columns, nullptr);
+		rows_.clear();
+		for (int i = 0; i < columns.count; i++) {
+			const session::Column& c = columns.columns[i];
+			if (c.loops || !c.link || c.patterns() < 1)
+				continue;
+			uint32_t bits = 0;
+			for (int k = 0; k < 32; k++) {
+				const session::View::Target t = columns.target(i, k);
+				if (t.kind == session::View::Target::Play && c.link->holds(t.pattern))
+					bits |= 1u << k;
+			}
+			rows_ += string::f("%s[%s,%u]", rows_.empty() ? "" : ",", appcore::quoted(std::strncmp(c.name, "CT>", 3) ? c.name : "CHANT").c_str(), bits);  // (CHANT says what it plays: CT>SPOR)
+		}
+		return rows_;
+	}
+	/// What its page shows (res/pages/sentier.js, etat_): the song seen, where the one that plays is, GEN, the scenes of the rack.
+	std::string pageState(const Sentier::Shown& s) {
+		const bool playing = s.state != sentier::Player::OFF;
+		std::string o = string::f("{\"song\":%d,\"sel\":%d,\"state\":%d,\"playing\":[%d,%d,%d],\"next\":[%d,%d],\"loop\":%d,\"rec\":%d,\"bpm\":%d,\"bar\":%.4g,\"gen\":[%d,%d,%d,%d,%d,%d],\"end\":%d,\"tempo\":%d,\"name\":%s",
+			s.song, s.sel, s.state, playing ? s.playSong : -1, playing ? s.playSection : -1, s.inSection, s.pendSong, s.pendSection, s.loop, s.rec, static_cast<int>(s.bpmNow + 0.5f), sentier::barQuarters(),
+			s.style, s.genLength, s.genTempo, s.genRange, s.derive, s.mutate, s.cur.end, s.cur.bpm, appcore::quoted(s.cur.name).c_str());
+		o += ",\"sections\":[";
+		for (int k = 0; k < s.cur.count && k < sentier::kSections; k++) {
+			const sentier::Section& x = s.cur.s[k];
+			o += string::f("%s[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]", k ? "," : "", x.scene, x.bars, x.reps, x.kind, x.tlen, x.curve, x.out, x.outWhen, x.fill, x.jumpTo, x.jumpTimes, x.chance);
+		}
+		o += string::f("],\"used\":%u,\"heat\":[", s.usedScenes);
+		for (int k = 0; k < 32; k++)
+			o += string::f(k ? ",%d" : "%d", s.heat[k]);
+		o += "],\"scenes\":[";
+		for (int k = 0; k < 32; k++)
+			o += (k ? "," : "") + appcore::quoted(s.sceneNames[k]);
+		return o + "],\"rows\":[" + pageRows() + "]}";
+	}
+	/// The 32 songs, for the view SET: name, tempo, end, then the scene and the bars of each section.
+	std::string pageSongs(const Sentier::Shown& s) const {
+		std::string o = "[";
+		for (int i = 0; i < sentier::kSongs; i++) {
+			o += string::f("%s[%s,%d,%d,[", i ? "," : "", appcore::quoted(s.names[i]).c_str(), s.bpm[i], s.end[i]);
+			for (int k = 0; k < s.count[i] && k < sentier::kSections; k++)
+				o += string::f(k ? ",%d,%d" : "%d,%d", s.scenes[i][k], s.lengths[i][k]);
+			o += "]]";
+		}
+		return o + "]";
+	}
+	/// The buttons of its page: `word` = the song it shows (from 1), `n` = the section chosen there. False: not one of them.
+	bool pageDo(Sentier* m, const char* verb, const char* word, int n, bool& done, std::string& said) {
+		using S = pushsentier::Surface;
+		const Sentier::Shown& s = m->shown();
+		const int asked = std::atoi(word) - 1, song = asked >= 0 && asked < sentier::kSongs ? asked : s.song;
+		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
+		const bool known = song == s.song;  // its sections are seen: only then can the page say why not
+		if (is("double") || is("split") || is("add")) {
+			const bool there = !known || s.cur.valid(n);
+			const sentier::Section x = known && there ? s.cur.s[n] : sentier::Section();
+			done = false;
+			if (!there && !is("add"))
+				return said = "No section there", true;
+			if (is("double") && x.bars * 2 > sentier::kBarsMax && x.reps * 2 > sentier::kRepsMax)
+				return said = "It is as long as it goes", true;
+			if (is("split") && known && x.total() < 2)
+				return said = "One bar: no less", true;
+			if (is("split") && x.chance < 100)
+				return said = "Its Chance first at 100 %: each half would be drawn on its own", true;
+			if (!is("double") && known && s.cur.count >= sentier::kSections)
+				return said = "64 sections, the most", true;
+			m->ask(is("double") ? S::E_DOUBLE : is("split") ? S::E_SPLIT : S::E_ADD, song, n, 0);
+			said = is("double") ? "Doubled" : is("split") ? "Split" : "Added";
+			return done = true;
+		}
+		if (is("copy")) {
+			done = s.full[song];
+			if (done)
+				m->ask(S::E_COPYSONG, song, 0, 0), copied_ = true;
+			return said = done ? "Copied" : "This song is empty", true;
+		}
+		if (is("paste")) {
+			done = copied_;
+			if (done)
+				m->ask(S::E_PASTESONG, song, 0, 0);
+			return said = done ? "Pasted" : "Nothing copied yet", true;
+		}
+		// The hands on what it draws.
+		done = true;
+		if (is("state"))
+			return said = pageState(s), true;
+		if (is("curves"))
+			return said = pageSongs(s), true;
+		if (is("set")) {  // "the section, its number" (Section's order), n = the value
+			int section = -1, field = -1;
+			if (std::sscanf(word, "%d %d", &section, &field) == 2 && field >= 0 && field < 12)
+				m->ask(S::E_SET, s.song, section, n, "", field);
+			return true;
+		}
+		if (is("tune"))  // Surface::Tune, n = the value
+			return m->ask(S::E_TUNE, s.song, 0, n, "", math::clamp(std::atoi(word), 0, static_cast<int>(S::kTunes) - 1)), true;
+		if (is("move"))  // section `word` to place `n`
+			return m->ask(S::E_MOVE, s.song, std::atoi(word), n), true;
+		if (is("put"))  // scene `word`, at place `n`
+			return m->ask(S::E_PUT, s.song, n, std::atoi(word)), true;
+		if (is("choose"))
+			return m->ask(S::E_SELECT, s.song, n, 0), true;
+		if (is("go"))  // at the next bar; "now"
+			return m->ask(S::E_JUMP, s.song, n, std::strcmp(word, "now") ? 0 : 1), true;
+		if (is("after"))
+			return m->ask(S::E_INSERT, s.song, n, 0), true;
+		if (is("remove"))
+			return m->ask(S::E_REMOVE, s.song, n, 0), true;
+		if (is("show"))  // song `n` on the page
+			return m->ask(S::E_SELECT, math::clamp(n, 0, sentier::kSongs - 1), 0, 0), true;
+		if (is("song"))  // and it comes next
+			return m->ask(S::E_SONG, math::clamp(n, 0, sentier::kSongs - 1), 0, 0), true;
+		if (is("row"))  // a button under the pads of the Push (pushsentier::Lower)
+			return m->ask(S::E_LOWER, s.song, 0, math::clamp(n, 0, static_cast<int>(pushsentier::kLowers) - 1)), true;
+		if (is("stop"))
+			return m->ask(S::E_STOP, s.song, 0, 0), true;
+		done = false;
+		if (is("name")) {
+			appcore::typeWord(string::f("The name of song %c%d", 'A' + song / 8, song % 8 + 1), s.names[song], sentier::kNameLen, true, [m, song](const std::string& t) {
+				m->ask(S::E_NAME, song, 0, 0, t.c_str());
+				return std::string();
+			});
+			return done = true;
+		}
+		return false;
+	}
 	/// (app) The examples of the help: a song in a style of the rack, into an empty place.
 	bool appDo(const char* verb, const char* word, int n, std::string& said) override {
 		using S = pushsentier::Surface;
 		Sentier* m = dynamic_cast<Sentier*>(module);
 		if (!m)
 			return false;
+		bool done = false;
+		if (pageDo(m, verb, word, n, done, said))
+			return done;
 		const Sentier::Shown& s = m->shown();
 		if (!std::strcmp(verb, "undo"))
 			return m->ask(S::E_UNDO, -1, 0, 0), true;

@@ -115,40 +115,15 @@ struct GlueRacine {
 	float grDb() const { return g.grDb; }
 };
 
-/// RACINE's duck on Dyn (2026-11-05): ATTACK is RACINE's own, the envelope
-/// chasing the key while it rises (a short kick dips a little less than a
-/// long one, as before); Dyn's DUCK then holds, releases (SC Rel) and bends
-/// it (CURVE), its own attack at 0. At the settings of before: the duck of
-/// before, sample for sample (tests/test_son_racine.cpp).
+/// RACINE's duck on Dyn (2026-11-05). (lot22) Its ATTACK is Dyn's: the dip goes
+/// down to the top of the hit even when the kick is short (it stopped at -20 dB
+/// of 24, following a key that was falling already).
 struct DuckRacine {
 	core::dyn::Duck d;
-	float pre = 0.f, cAtt = 1.f, attFor = -1.f, sr = 48000.f;
-	void setSampleRate(float rate) {
-		sr = rate > 1000.f ? rate : 48000.f;
-		d.setSampleRate(sr);
-		attFor = -1.f;
-		pre = 0.f;
-	}
-	void reset() {
-		d.reset();
-		pre = 0.f;
-	}
+	void setSampleRate(float rate) { d.setSampleRate(rate); }
+	void reset() { d.reset(); }
 	float env() const { return d.env; }
-	/// `set`: Son::duckAt's; its attack is taken here.
-	float process(const core::dyn::DuckSet& set, float key) {
-		key = clampf(key, 0.f, 1.f);
-		if (set.attackMs != attFor) {
-			attFor = set.attackMs;
-			cAtt = core::dyn::coef(clampf(set.attackMs, 0.f, 500.f), sr);
-		}
-		// The old law: over the envelope, chase the key from where the dip is;
-		// under it, the key itself (Dyn holds and releases the dip towards it).
-		float base = pre > d.env ? pre : d.env;
-		pre = key > base ? base + cAtt * (key - base) : key;
-		core::dyn::DuckSet s = set;
-		s.attackMs = 0.f;
-		return d.process(s, pre);
-	}
+	float process(const core::dyn::DuckSet& set, float key) { return d.process(set, clampf(key, 0.f, 1.f)); }
 };
 
 enum DuckSrc { DS_AUTO, DS_KICK, DS_SCIN, DS_COUNT };
@@ -194,7 +169,7 @@ constexpr bool kSubXStepped[SX_COUNT] = {true, true, false, false, false, false,
 /// it, each its own sound and level, on the same notes. The encoder walks the three.
 enum LayerMode { LY_MORPH, LY_STACK, LY_COUNT, LY_STAGES = LY_COUNT };
 constexpr int kLayerModes = 3;
-constexpr const char* kLayerNames[kLayerModes] = {"MORPH", "STACK", "ETAGES"};
+constexpr const char* kLayerNames[kLayerModes] = {"MORPH", "STACK", "STAGES"};
 /// ETAGES' second crossover (BASSE / MID): sound B's X-Over, 150 Hz to 800 Hz
 /// (its default 0.4: 293 Hz); sound A's X-Over is the first (SUB / BASSE), as ever.
 inline float stageHz(float xover) { return 150.f * std::pow(800.f / 150.f, xover < 0.f ? 0.f : (xover > 1.f ? 1.f : xover)); }
@@ -232,19 +207,29 @@ constexpr float kFmDef[FS_COUNT] = {0.f, 0.f, 1.f};
 // FILTRE 2/2 FOLD on the Push; the LFO's DEST 2 has FOLD (LD2_FOLD).
 enum FmxSlot { FX_RATIO, FX_NORM, FX_FFM, FX_PENV, FX_PTIME, FX_FAST, FX_FOLD, FX_FSYM, FX_FPOST, FX_FENV, FX_FVEL,
               FX_XMODE, FX_XAMT, FX_XRATIO,  // (lot2012 basses) X-MOD (XMod.hpp), appended
+              FX_VVOL,  // (lot 24) VEL>VOL (core/VelVol.hpp), appended
+              // (29/12) A whole voice (a 303, a Moog, a SID...) taken apart, appended: ENVELOPE (0 = its own, 1 = the
+              // whole ADSR of the filter and of the volume), FILTER (0 = its own, 1 = the one of the Filter list), KEY TRACK
+              // on a filter that had none (0 = as it was, 1 = Key Trk plays), and the TYPE of the fold (core::drive::FoldType).
+              // All at 0: the sound of before to the bit. Saved as the others ("fxa15=1.0000").
+              FX_OWNE, FX_OWNF, FX_OWNK, FX_FTYPE,
               FX_COUNT };
+constexpr int kOwSlots = FX_COUNT - FX_OWNE;
 constexpr int kFoldSlots = FX_XMODE - FX_FOLD;
 // (lot2012 basses) Then X-MOD (XMod.hpp): MODE (OFF / AM / RING / SYNC), AMOUNT, RATIO
 // (AM, RING: nine harmonic places; SYNC: 1 .. 8). MODE OFF: the body of before, to the
 // bit. SOURCE 8/8 X-MOD on the Push; saved as the others ("fxa11=2.0000").
-constexpr int kXmSlots = FX_COUNT - FX_XMODE;
-constexpr bool fmxIsXm(int k) { return k >= FX_XMODE && k < FX_COUNT; }
+constexpr int kXmSlots = FX_VVOL - FX_XMODE;
+constexpr bool fmxIsXm(int k) { return k >= FX_XMODE && k < FX_VVOL; }
+// (lot 24) Then VEL>VOL: the level of a note by its force (core/VelVol.hpp), the body's and the
+// SUB's. 0 (absent from a patch): no level moves, the sound of before to the bit. AMP 2/4 FILTER
+// ENV encoder 5 on the Push; saved as the others ("fxa14=0.3500").
 constexpr bool fmxIsFold(int k) { return k >= FX_FOLD && k < FX_XMODE; }
-constexpr const char* kFmxNames[FX_COUNT] = {"FMRatio", "FM Norm", "F.FM", "P.ENV", "P.TIME", "Fast", "Fold", "Symm", "Place", "Fld Env", "Fld Vel", "X-Mod", "X Amt", "X Ratio"};
-constexpr float kFmxMin[FX_COUNT] = {0.f, 0.f, 0.f, -1.f, 0.f, 0.f, 0.f, -1.f, 0.f, -1.f, 0.f, 0.f, 0.f, 0.f};
-constexpr float kFmxMax[FX_COUNT] = {core::kFmRatios - 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 3.f, 1.f, 1.f};
-constexpr float kFmxDef[FX_COUNT] = {0.f, 0.f, 0.f, 0.f, 0.4f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.5f};
-constexpr bool kFmxStepped[FX_COUNT] = {true, true, false, false, false, true, false, false, true, false, false, true, false, false};
+constexpr const char* kFmxNames[FX_COUNT] = {"FMRatio", "FM Norm", "F.FM", "P.ENV", "P.TIME", "Fast", "Fold", "Symm", "Place", "Fld Env", "Fld Vel", "X-Mod", "X Amt", "X Ratio", "Vel>Vol", "Envelope", "OwnFilt", "Key On", "FoldType"};
+constexpr float kFmxMin[FX_COUNT] = {0.f, 0.f, 0.f, -1.f, 0.f, 0.f, 0.f, -1.f, 0.f, -1.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f};
+constexpr float kFmxMax[FX_COUNT] = {core::kFmRatios - 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, 3.f, 1.f, 1.f, 1.f, 1.f, 1.f, 1.f, core::drive::FO_COUNT - 1.f};
+constexpr float kFmxDef[FX_COUNT] = {0.f, 0.f, 0.f, 0.f, 0.4f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.f};
+constexpr bool kFmxStepped[FX_COUNT] = {true, true, false, false, false, true, false, false, true, false, false, true, false, false, false, true, true, true, true};
 /// P.TIME as seconds to -60 dB (FORET's: 0.005 x 2^(8 x P.TIME)).
 inline float penvSeconds(float t) { return 0.005f * std::exp2(8.f * clampf(t, 0.f, 1.f)); }
 /// LFO+ FAST: what the free rate is multiplied by, what a division is divided by.
@@ -321,7 +306,7 @@ struct Son {
 	}
 	// (lot 0812D modfm) FM RATIO, FM NORM, F.FM, P.ENV, P.TIME, FAST of A [0]
 	// and B [1]. Written only when off their defaults ("fxa3=0.5000").
-	float fmx[2][FX_COUNT] = {{0.f, 0.f, 0.f, 0.f, 0.4f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.5f}, {0.f, 0.f, 0.f, 0.f, 0.4f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.5f}};
+	float fmx[2][FX_COUNT] = {{0.f, 0.f, 0.f, 0.f, 0.4f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.f}, {0.f, 0.f, 0.f, 0.f, 0.4f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.5f, 0.f, 0.f, 0.f, 0.f, 0.f}};
 	/// (corr rythme, C13) The FOLD stage of sound `snd` can sound (FOLD, or something that adds to it).
 	bool foldSet(int snd) const { return fmx[snd & 1][FX_FOLD] > 0.f || fmx[snd & 1][FX_FENV] != 0.f || fmx[snd & 1][FX_FVEL] > 0.f; }
 	float fmxOf(int snd, int slot) const { return fmx[snd & 1][slot < 0 || slot >= FX_COUNT ? 0 : slot]; }
@@ -783,10 +768,16 @@ inline void fmxText(int slot, float v, char* out, size_t size) {
 		case FX_FAST: std::snprintf(out, size, "%s", v >= 0.5f ? "on" : "off"); return;
 		// (corr rythme, C13) FOLD
 		case FX_FOLD:
+		case FX_VVOL:  // (lot 24)
 		case FX_FVEL: std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(clampf(v, 0.f, 1.f) * 100.f))); return;
 		case FX_FSYM:
 		case FX_FENV: std::snprintf(out, size, "%+d%%", static_cast<int>(std::lround(clampf(v, -1.f, 1.f) * 100.f))); return;
 		case FX_FPOST: std::snprintf(out, size, "%s", v >= 0.5f ? "POST" : "PRE"); return;
+		// (29/12) a whole voice taken apart, the type of the fold
+		case FX_OWNE: std::snprintf(out, size, "%s", v >= 0.5f ? "FULL" : "ITS OWN"); return;
+		case FX_OWNF: std::snprintf(out, size, "%s", v >= 0.5f ? "LIST" : "ITS OWN"); return;
+		case FX_OWNK: std::snprintf(out, size, "%s", v >= 0.5f ? "on" : "off"); return;
+		case FX_FTYPE: std::snprintf(out, size, "%s", core::drive::kFoldTypeNames[core::drive::foldTypeOf(v)]); return;
 		case FX_XMODE: std::snprintf(out, size, "%s", xmod::kModeNames[xmod::clampMode(v)]); return;  // (lot2012 basses)
 		case FX_XAMT: std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(clampf(v, 0.f, 1.f) * 100.f))); return;
 		case FX_XRATIO: xmod::ratioText(xmod::XM_AM, v, out, size); return;  // SYNC: xmodRatioText

@@ -5,8 +5,11 @@
 #include "Shell.hpp"
 #include "../host/Host.hpp"
 #include "../../src/core/AppSpot.hpp"
+#include "../../src/core/Bars.hpp"
+#include "../../src/core/ChordName.hpp"
 #include "../../src/core/Instrument.hpp"
 
+#include <cstring>
 #include <set>
 
 namespace shell {
@@ -45,8 +48,19 @@ struct Grid : widget::OpaqueWidget, appcore::Spots {
 	float xOf(int i) const { return left + (i - from) * cw(); }
 	int stepAt(float x) const { return x < left ? -1 : from + int((x - left) / cw()); }
 	int pages() const { return std::max(1, (length + span - 1) / span); }
+	float slide = 0.f;  // of the trackpad, not yet a whole step
 	void go(int to) { from = math::clamp(to, 0, std::max(0, (std::max(length, 1) - 1) / span * span)); }
 	virtual void setLength(int n) = 0;
+	int rate = core::RATE_NORMAL, stepTicks = 6, stepPer = 1;  // how long a step is (core/Bars.hpp), 0 = not known
+	/// A step said "1/16", "1/8T" (a triplet), "1/8." (dotted).
+	void stepOf(const char* division) {
+		const char* p = std::strchr(division, '/');
+		const int d = p ? std::atoi(p + 1) : 0;
+		stepPer = 1, stepTicks = d > 0 && 96 % d == 0 && division[0] == '1' ? 96 / d : 0;
+		if (std::strchr(division, 'T')) stepTicks *= 2, stepPer = 3;
+		else if (std::strchr(division, '.') || std::strchr(division, 'D')) stepTicks *= 3, stepPer = 2;
+	}
+	std::string bars() const { return stepTicks > 0 ? core::barsWord(length, rate, stepTicks, stepPer).t : ""; }
 	virtual int most() const { return 128; }
 	void drawSteps(NVGcontext* vg, float top, float bottom) {
 		// The beats, the steps, the end.
@@ -67,6 +81,10 @@ struct Grid : widget::OpaqueWidget, appcore::Spots {
 		if (length > from && length <= from + span) {  // the last step: a flag to drag
 			const float x = std::min(xOf(length), box.size.x);
 			kit::box(vg, Rect(Vec(x - 34, 1), Vec(34, kRuler - 3)), hex(endHot ? kAccent : kFaint, endHot ? 1.f : 0.75f), 3.f);
+			if (endHot && x - 34 - left > 150) {  // held or about to be: what it makes
+				kit::box(vg, Rect(Vec(x - 188, 1), Vec(150, kRuler - 3)), hex(kGround, 0.92f), 3.f);
+				text(vg, x - 40, kRuler / 2, bars().empty() ? string::f("%d steps", length) : string::f("%d steps = %s", length, bars().c_str()), 11.f, hex(kAccent), NVG_ALIGN_RIGHT, true);
+			}
 			text(vg, x - 17, kRuler / 2, "END", 11.f, hex(kGround), NVG_ALIGN_CENTER, true);
 		}
 	}
@@ -100,10 +118,15 @@ struct Grid : widget::OpaqueWidget, appcore::Spots {
 	Vec at() { return APP->scene->mousePos.minus(getAbsoluteOffset(Vec())); }
 	/// Shift + wheel and Ctrl + wheel: along the steps, how many of them.
 	bool turned(const HoverScrollEvent& e) {
-		const int d = e.scrollDelta.y > 0.f ? 1 : -1;
-		if (mods() & RACK_MOD_CTRL) zoom(d > 0 ? span / 2 : span * 2);
-		else if (mods() & GLFW_MOD_SHIFT) go(from - d * span);
-		else return false;
+		if (std::fabs(e.scrollDelta.x) > std::fabs(e.scrollDelta.y)) {  // two fingers sideways: the steps follow them
+			slide -= e.scrollDelta.x;
+			const int n = int(slide / std::max(4.f, cw()));
+			if (n) slide -= n * cw(), go(from + n);
+			return true;
+		}
+		slide = 0.f;
+		if (!(mods() & (RACK_MOD_CTRL | GLFW_MOD_SHIFT))) return false;
+		if (const int d = core::wheelNotch(e.scrollDelta.y)) mods() & RACK_MOD_CTRL ? zoom(d > 0 ? span / 2 : span * 2) : go(from - d * span);
 		return true;
 	}
 	void zoom(int n) { span = math::clamp(n, 8, 128), go(from / span * span); }
@@ -325,6 +348,7 @@ struct Roll : Grid {
 				for (const L::Pile& p : pile[0]) chords = chords || p.n > 1;
 				for (int i = 0; i < StepClip::kMaxSteps; i++) c.step[i].from = int16_t(i), c.step[i].touch = 0;
 				length = std::max(1, c.length);
+				stepOf(c.division);
 				if (from >= length) go(from);
 				rebuild();
 				if (!centred && has) centred = true, centre();
@@ -498,8 +522,8 @@ struct Roll : Grid {
 		send();
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
-		if (!e.scrollDelta.y) return;
-		if (!turned(e)) scroll(e.scrollDelta.y > 0.f ? 2.f : -2.f);
+		if (!e.scrollDelta.x && !e.scrollDelta.y) return;
+		if (!turned(e)) scroll(2.f * core::wheelNotch(e.scrollDelta.y));
 		e.consume(this);
 	}
 	void onHoverKey(const HoverKeyEvent& e) override {
@@ -626,6 +650,21 @@ struct Roll : Grid {
 				if (r.size.x > 30.f) text(vg, r.pos.x + 5, r.pos.y + r.size.y / 2, noteName(s.note[k]) + (s.slide ? " ~" : "") + (s.ratch > 1 ? string::f(" x%d", s.ratch) : "") + (s.prob < 100 ? string::f(" %d%%", s.prob) : ""), 11.f, hex(kGround), NVG_ALIGN_LEFT, true, r.size.x - 8);
 			}
 		}
+		for (int i = from; i < from + span && i < c.length; i++) {  // the name of each chord, over its highest note
+			const ClipStep& s = c.step[i];
+			if (!note(s) || s.count < 2) continue;
+			int n[ClipStep::kNotes], high = 0;
+			for (int k = 0; k < s.count; k++) n[k] = s.note[k], high = std::max(high, n[k]);
+			char name[16];
+			if (!core::nameChord(n, s.count, false, name, sizeof(name))) continue;
+			int next = i + 1;
+			while (next < from + span && next < c.length && !note(c.step[next])) next++;
+			const float room = xOf(next) - xOf(i) - 4.f;
+			if (room < 14.f) continue;
+			const auto it = std::lower_bound(rows.begin(), rows.end(), high);
+			const float y = it == rows.end() ? top : yOf(int(it - rows.begin()));
+			text(vg, xOf(i) + 3, math::clamp(y - 7.f, top + 8.f, bottom - 8.f), name, 13.f, hex(kText), NVG_ALIGN_LEFT, true, room);
+		}
 		if (drag == RECT && moved) {
 			const float x0 = xOf(std::min(step0, lastStep)), x1 = xOf(std::max(step0, lastStep) + 1), y0 = yOf(std::max(row0, row1)), y1 = yOf(std::min(row0, row1)) + rh;
 			kit::box(vg, Rect(Vec(x0, y0), Vec(x1 - x0, y1 - y0)), hex(kAccent, 0.15f), 0.f);
@@ -692,6 +731,7 @@ struct Drum : Grid {
 		d->drumInfo(d->drumTrack(), k);
 		if (drag != END) length = k.length;
 		playing = k.playing;
+		stepTicks = 6 * k.den, stepPer = k.num;
 	}
 	Rect mute(int t) const { return Rect(Vec(4, yOf(t) + rowH() / 2 - 10), Vec(24, 20)); }
 	Rect solo(int t) const { return Rect(Vec(31, yOf(t) + rowH() / 2 - 10), Vec(24, 20)); }
@@ -788,11 +828,13 @@ struct Drum : Grid {
 		if (sel.any() || kept) sel = n;
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
-		if (!e.scrollDelta.y || !d) return;
-		const int up = e.scrollDelta.y > 0.f ? 1 : -1;
-		if (hoverStep < 0 && hoverTrack >= 0) d->drumAsk(D::SELECT, hoverTrack), d->drumSound(hoverTrack, -up);
-		else if (!turned(e)) {
-			if (hoverTrack >= 0 && on(hoverTrack, hoverStep)) d->drumAsk(D::WHEEL, hoverTrack, hoverStep, 5 * up);
+		if ((!e.scrollDelta.x && !e.scrollDelta.y) || !d) return;
+		const bool sound = hoverStep < 0 && hoverTrack >= 0 && std::fabs(e.scrollDelta.x) <= std::fabs(e.scrollDelta.y);
+		if (!sound && turned(e)) return e.consume(this);
+		const bool hit = !sound && hoverTrack >= 0 && on(hoverTrack, hoverStep);
+		if (const int up = hit ? core::stepNotch(this, hoverTrack * 256 + hoverStep, true, e.scrollDelta.y) : core::wheelNotch(e.scrollDelta.y)) {
+			if (sound) d->drumAsk(D::SELECT, hoverTrack), d->drumSound(hoverTrack, -up);
+			else if (hit) d->drumAsk(D::WHEEL, hoverTrack, hoverStep, 5 * up);
 			else go(from - up * span);
 		}
 		e.consume(this);
@@ -902,6 +944,8 @@ struct NotesPage : widget::Widget {
 	Roll* roll;
 	Btn *zoomB[4], *less, *more, *lenLess, *lenMore, *twice, *mood, *tl, *tr, *all;
 	Btn* octs[2];
+	Btn *toBlock, *seq;
+	std::string block, waits;  // under the arrangement: the block these notes are of; why they are not seen yet
 	static constexpr int kKinds = 1 + L::kPiles;
 	Btn* kinds[kKinds];
 	std::string slug;
@@ -948,6 +992,12 @@ struct NotesPage : widget::Widget {
 			if (drum->d) drum->d->drumAsk(appcore::Drums::GROUP, drum->d->drumTrack(), -1, 1), fill(), drum->d->drumAsk(appcore::Drums::GROUP, drum->d->drumTrack(), -1, 0);
 		});
 		all->tip = "One hit every two steps on the track chosen; again: every four, every step, none";
+		toBlock = button(this, 16, 78, 200, 30, "PLAY FROM THIS BLOCK", [] { arrangementToBlock(); });
+		seq = button(this, 8, kHead, 400, 34, "", [] { seqOn(played()); });
+		seq->dynamic = [] { return std::string(seqOffSays(played())); };
+		seq->lit = [] { return true; };
+		seq->tint = hex(kRed), seq->size = 18.f;
+		toBlock->tip = "The song plays from there: these notes are seen, and heard while you write them";
 	}
 	int jump() const { return (mods() & GLFW_MOD_SHIFT) || g()->length < 8 ? 1 : g()->length % 4 ? 1 : 4; }
 	/// The track chosen, from one simple rhythm to the next.
@@ -969,10 +1019,14 @@ struct NotesPage : widget::Widget {
 		host::Item* i = H().find(played());
 		slug = i ? i->m->model->slug : "";
 		const bool isDrum = i && dynamic_cast<appcore::Drums*>(i->mw), isRoll = !isDrum && rolls(slug);
-		drum->visible = isDrum, roll->visible = isRoll && roll->has;
+		waits.clear(), block = i ? arrangementBlock(waits) : "";
+		toBlock->visible = !waits.empty() && core::Registry::get().transport.running.load();
+		drum->visible = isDrum && waits.empty(), roll->visible = isRoll && roll->has && waits.empty();
+		if (auto* inst = i ? dynamic_cast<Instrument*>(i->m) : nullptr)
+			drum->rate = roll->rate = inst->rateParam() >= 0 ? core::clampRate(inst->ratePlaying()) : int(core::RATE_NORMAL);
 		drum->of(isDrum ? i : nullptr);
 		roll->of(isRoll ? i : nullptr);
-		const bool any = isDrum || roll->visible;
+		const bool any = drum->visible || roll->visible;
 		float x = 178, y = 3;
 		auto group = [&](float wide) { if (x + wide > box.size.x - 6.f && x > 14.f) x = 14, y += kRow; };  // a narrow window: a second row, nothing cut
 		auto at = [&](Btn* b, float bx, bool shown) { b->visible = shown, b->box.pos = Vec(bx, y); };
@@ -988,21 +1042,26 @@ struct NotesPage : widget::Widget {
 		for (Btn* b : zoomB) put(b, any);
 		x += 12;
 		group(150), at(less, x, any), at(more, x + 122, any), x += 164;
-		group(isDrum ? 220 : 182), at(lenLess, x, any), at(lenMore, x + 116, any), x += 148;
-		put(twice, roll->visible), put(all, isDrum);
+		group(drum->visible ? 294 : 256), at(lenLess, x, any), at(lenMore, x + 190, any), x += 222;
+		put(twice, roll->visible), put(all, drum->visible);
 		x += 9;
 		if (roll->visible) group(154);
 		put(mood, roll->visible), put(octs[0], roll->visible), put(octs[1], roll->visible);
 		end = Vec(x + 6, y);
 		const float head = kHead + (any ? y - 3.f : 0.f);
-		drum->box = roll->box = Rect(Vec(8, head), box.size.minus(Vec(16, head + 6)));
+		seq->visible = any && seqOff(played());
+		seq->box = Rect(Vec(8, head), Vec(box.size.x - 16, 34));
+		const float top = head + (seq->visible ? 38.f : 0.f);
+		drum->box = roll->box = Rect(Vec(8, top), box.size.minus(Vec(16, top + 6)));
 		Widget::step();
 	}
 	Vec end;  // after the last button
 	void draw(const DrawArgs& a) override {
 		host::Item* i = H().find(played());
 		if (!i) return text(a.vg, 16, 30, "Choose a machine on the left: its notes are here.", 16.f, hex(kText));
-		text(a.vg, 14, 16, i->name, 17.f, i->color, NVG_ALIGN_LEFT, true, 156);
+		if (block.empty()) text(a.vg, 14, 16, i->name, 17.f, i->color, NVG_ALIGN_LEFT, true, 156);
+		else text(a.vg, 14, 9, i->name, 14.f, i->color, NVG_ALIGN_LEFT, true, 156), text(a.vg, 14, 24, block, 13.f, hex(kText), NVG_ALIGN_LEFT, false, 160);
+		if (!waits.empty()) return text(a.vg, 16, 60, waits, 16.f, hex(kText)), Widget::draw(a);
 		if (!drum->visible && !roll->visible) {
 			std::string s = roll->why.empty() || !rolls(slug) ? i->name + " has no notes to write here." : i->name + ": " + roll->why + ".";
 			if (slug == "Epine" || slug == "Liane") s = i->name + " builds its rhythm from its own rows: click them on its panel.";
@@ -1012,7 +1071,7 @@ struct NotesPage : widget::Widget {
 		}
 		const Grid* q = g();
 		text(a.vg, (less->box.getRight() + more->box.pos.x) / 2, less->box.pos.y + 13, string::f("Steps %d-%d", q->from + 1, std::min(q->from + q->span, q->length)), 14.f, hex(kText), NVG_ALIGN_CENTER);
-		text(a.vg, (lenLess->box.getRight() + lenMore->box.pos.x) / 2, lenLess->box.pos.y + 13, string::f("Length %d", q->length), 14.f, hex(kText), NVG_ALIGN_CENTER);
+		text(a.vg, (lenLess->box.getRight() + lenMore->box.pos.x) / 2, lenLess->box.pos.y + 13, q->bars().empty() ? string::f("%d steps", q->length) : string::f("%d steps = %s", q->length, q->bars().c_str()), 14.f, hex(kText), NVG_ALIGN_CENTER, false, 160);
 		if (tl->visible) text(a.vg, (tl->box.getRight() + tr->box.pos.x) / 2, tl->box.pos.y + 13, roll->trackName, 14.f, hex(kText), NVG_ALIGN_CENTER, true, 116);
 		const char* say = drum->visible ? "Click or drag: write, erase. Shift: soft. Wheel: how hard. Alt + drag: copy. Ctrl + drag: choose, then Del, Ctrl+C, Ctrl+V. Right click: the step, the sound."
 		                                : "Click: a note, again: none. Drag it: move, its end: longer. Alt + drag: copy. Ctrl + drag: choose, then Del, Ctrl+C, Ctrl+V. Right click: the step.";
@@ -1027,6 +1086,10 @@ NotesPage* page_ = nullptr;
 }  // namespace
 
 widget::Widget* createNotes() { return page_ = new NotesPage; }
+bool notesCan(int64_t id) {
+	host::Item* i = H().find(id);
+	return i && (dynamic_cast<appcore::Drums*>(i->mw) || NotesPage::rolls(i->m->model->slug));
+}
 void notesShown(bool on) { open = on; }
 std::string notesOf(int step) {
 	if (!page_ || !page_->roll->visible || step < 1 || step > page_->roll->c.length) return "?";

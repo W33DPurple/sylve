@@ -16,6 +16,15 @@
 
 **The time signature of the rack**: TRIG = 1 BAR to 8 BAR counts bars of Core's time signature, from its bar line (in 3/4, 1 BAR restarts every 3 beats); TRIG 1/4, 1/2 stay divisions of the clock. SÈVE's SEQ (8 steps, free length) and the "1 BAR" LFOs do not follow the time signature: they stay in 4 beats.
 
+## On its page
+
+- **To open it**: SÈVE at the top of the window, or the key S. CLOSE, S or Escape goes back to the machine.
+- **The chosen curve** is drawn in large, with its type over it: LFO, FREE, GRID, RANDOM, ENVELOPE, FOLLOWER and the others. A click on another curve chooses it, a double click opens it. **MAP** shows the sixteen curves and all they move.
+- **+ LINK A SETTING**, then drag a knob of a machine, up or down: the curve moves it. Or right click a knob, in any machine. **IN LINKS** shows what the curve moves.
+- **DRAW IT INSTEAD** makes a curve to draw of what it does now. A click puts a point, a drag moves it, the wheel bends the part, a double click or a right click takes it away.
+- **DICE** (the same type, drawn again), **START** (it starts now), **HOLD** (every curve stops where it is), **RESYNC** (they all start again).
+- **The tabs**: CURVE (the settings of the chosen one), GEN, SCENES, SETUP.
+
 ## The buttons
 
 **Note**: top pad of a column = choose the source (the 7 below show what it gives; on an ENV, they play it). Encoders: 1 TYPE, 2 RATE, 3 SHAPE, 4 DEPTH, 5 OFFSET, 6 SMOOTH, 7 PHASE / TRIG / LENGTH, 8 HEARS (FOLLOW), **NOTES** (ENV), STEPS (TURING), SYNC (CURVE) or **PACE** (LFO, RANDOM, SEQ: x1, x2, x4, /2, /4, /8; FREE: two speeds). **NOTES**: the notes of the chosen machine (CHANT, RACINE…) restart the ENV, in addition to its TRIG. Delete + top pad = its targets removed. In / Out = previous / next source (`SEVE 3: CURVE`). Scene buttons = 32 SÈVE scenes.
@@ -26,15 +35,17 @@ Bottom button row: LEARN, TARGETS (encoders = depths), SEQ (pads = 8 steps, or t
 
 **CURVE**: TYPE = CURVE, then SEQ. A column = an eighth of the curve, a row = a value. Pad = the point of that column at that height; Shift + pad = END; Delete + pad = point removed; ◄ ► = the whole curve / one half. Encoders: POINT, POS, VALUE, SHAPE (LINE, FAST, SLOW, HOLD), GRID, RATE, PLAY (LOOP / ONCE>END), TRIG. Hold New + row 2 = starting shapes (PLUCK, BOUNCE, SWELL, STAIRS, GATE, WOBBLE, RANDOM, VARY; row 3 pad 1 = LINE).
 
-**LEARN**: hold top pad + Device (or LEARN); go to a machine, **turn** its settings: each becomes a target (depth = how far you turned; Delete + turn = removed); come back to SÈVE = done. On the PushRack machines, the target is a **MOD route** (`~`, no drift). On a replica: the setting of its Device page; on another module: LEARN under the column on the panel, then touch a knob with the mouse.
+**LEARN**: hold top pad + Device (or LEARN); go to a machine, **turn** its settings: each becomes a target (depth = how far you turned; Delete + turn = removed); come back to SÈVE = done. On the PushRack machines, the target is a **MOD route** (`~`, no drift). On a replica: the setting of its Device page; with the mouse: **+ LINK A SETTING**, then drag a knob of any machine.
 
 **Generating**: New = MUTATE; Shift + New = GEN; hold New + row 1 = that character (3 pages); Delete + New = the anchor. **New acts on release** and, as everywhere, on the bar. Page 1: PSY ROLL, TEK PUMP, ACID WOB, DUBDRIFT, AMB TIDE, HCSTROBE, GLITCH, BREATH; 2: HI-TECH, GOA, FOREST, DARK, TRIBE, HARDTEK, HRDTECHN, DOWNTMPO; 3: PSYCHILL, MENTAL, ACIDCORE, FREE, **SWING** (pump on the triplets), **HOUSE** (gentle pump on the quarter note), **CLASSIC** (slow crescendo); HOUSE and CLASSIC each have four frames drawn by the seed. Genres of the rack: FUNK takes HOUSE; IDM, BREAKS, DNB take GLITCH. **A GEN can change the type of a source and erases a drawn curve** (Undo gives it back; WHICH = CHOSEN on another source to protect it).
 
-**GEN and sources 1-8**: about two sources out of five among those that allow it take a cousin of their type (random → DEJAVU, TURING, WOGGLE; sequence → GRID, MUSE, TURING or longer; slow LFO → FRIENDS or another wave). The pumps, FOLLOW and the FREE style stay as drawn.
+**GEN and sources 1-8**: about two sources out of five among those that allow it take a cousin of their type (random → DEJAVU, TURING, WOGGLE; sequence → GRID, MUSE, TURING or longer; slow LFO → FRIENDS or another wave). The pumps and the FREE style stay as drawn.
+
+**A GEN no longer leaves a source standing still**: FOLLOW listens to a machine that sounds now (the kick most often, another machine one time in three; with nothing to follow, a slow wave takes its place); an ENV starts on the clock when there is no kick, never on a pad or a change of scene; COMBO and SHIFT read sources that move. A source does not take again what it was in one of the last four GEN.
 
 **Rack crossfader** (Session, Shift + strip; XL MACROS mode, fader 8): SÈVE glides to its scene B.
 
-**On the panel**: CV OUT 1-8 (±5 V), IN, TRIG, RESET. SÈVE removed: its routes fall back to 0 in half a second.
+SÈVE removed: its routes fall back to 0 in half a second.
 
 ## Hard styles, and GEN into another scene
 

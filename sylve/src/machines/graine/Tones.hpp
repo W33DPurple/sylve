@@ -12,8 +12,12 @@
 //            wave matches the one it fades into (WSOLA: the best correlation,
 //            a coarse search then a fine one): the periods line up, nothing
 //            beats, a voice is heard whole, no grain in it
+//            (lot 20) at each front of the file (Bank.hpp) they start again on
+//            it, whole at once, and none runs into the next one before its time:
+//            a hit is where the tempo says, once (it came up to 24 ms late, twice)
 //   TEXTURE  windows of 120 ms that wander (up to a quarter of a window, at
 //            random): pads, noises, a wash without a pulse
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -35,11 +39,26 @@ struct Shifter {
 	int kind = TONES;
 	uint32_t rng = 0x1234567u;
 	bool started = false;
+	// (lot 20) the fronts of the file, in the places `at` speaks of, in order
+	const int* front = nullptr;
+	int nFront = 0, next = 0;    // `next`: the first one the time has not reached
+	double last = 0.0;           // the time pointer, one sample ago
+	Win old[2];                  // the windows of before a front, for the 3 ms they fade
+	int oldLeft = 0;
+	void fronts(const int* f, int n) {
+		if (f == front && n == nFront)
+			return;
+		front = f;
+		nFront = f ? n : 0;
+		next = -1;
+	}
 
 	void reset() {
 		w[0] = w[1] = Win();
 		clock = 0;
 		started = false;
+		oldLeft = 0;
+		next = -1;
 	}
 	void setup(int k, float sr) {
 		kind = k;
@@ -82,6 +101,28 @@ struct Shifter {
 	/// file in 12 ms (the search of TONES).
 	template <class Src>
 	void sample(const Src& src, double at, double pitch, int reachFrames, float& l, float& r) {
+		if (nFront > 0) {  // (lot 20)
+			bool hit = false;
+			if (next < 0 || !started || at < last || at > last + 64.0) {  // a jump: on a front, or just after it?
+				next = 0;
+				while (next < nFront && front[next] <= at)
+					next++;
+				hit = started && next > 0 && at - front[next - 1] < 0.25 * reachFrames;
+			}
+			else
+				while (next < nFront && front[next] <= at) {
+					next++;
+					hit = true;
+				}
+			if (hit) {
+				old[0] = w[0];
+				old[1] = w[1];
+				oldLeft = fadeLen();
+				w[0] = w[1] = Win();
+				started = false;
+			}
+		}
+		last = at;
 		if (!started || --clock <= 0) {
 			clock = hop;
 			// The window ending (off, or the older) gives its place to the new one.
@@ -94,6 +135,11 @@ struct Shifter {
 					p = at + (unit() - 0.5f) * 0.5 * hop * std::fabs(pitch);
 				else
 					p = slide(src, at, follow, pitch, reachFrames);
+			}
+			if (nFront > 0 && next < nFront && pitch > 0.0) {  // (lot 20) not into the next front
+				const double latest = front[next] - 0.0625 * reachFrames - len * pitch;
+				if (p > latest)
+					p = std::max(next > 0 ? static_cast<double>(front[next - 1]) : 0.0, latest);
 			}
 			w[i].pos = p;
 			w[i].age = 0;
@@ -119,7 +165,23 @@ struct Shifter {
 			if (++x.age >= len)
 				x.on = false;
 		}
+		if (oldLeft > 0) {  // (lot 20)
+			const float t = static_cast<float>(oldLeft--) / static_cast<float>(fadeLen());
+			for (Win& x : old) {
+				if (!x.on)
+					continue;
+				const float g = (0.5f - 0.5f * std::cos(6.2831853f * static_cast<float>(x.age) / static_cast<float>(len))) * t * t * (3.f - 2.f * t);
+				float a, b;
+				src.read(x.pos, a, b);
+				l += a * g;
+				r += b * g;
+				x.pos += pitch;
+				if (++x.age >= len)
+					x.on = false;
+			}
+		}
 	}
+	int fadeLen() const { return len / 16; }  // 3 ms
 	template <class Src>
 	double slide(const Src& src, double at, double follow, double pitch, int range) {
 		const int n = hop;
@@ -137,9 +199,14 @@ struct Shifter {
 			}
 			return yy;
 		};
+		// (lot 20) A place far from the time asked must match clearly better: over a silence (all the
+		// places alike) the window slid 12 ms early each time and the next hit was heard 12 ms late.
+		auto far = [range](double d) { return 0.12f * static_cast<float>(std::fabs(d)) / static_cast<float>(range < 1 ? 1 : range); };
 		double yy = refRead(4);
+		if (yy < 1e-3 * n)  // nothing to match
+			return at;
 		for (int d = -range; d <= range; d += 4) {
-			const float c = once ? corrRef(src, at + d, pitch, n, 4, ref, yy) : corr(src, at + d, follow, pitch, n, 4);
+			const float c = (once ? corrRef(src, at + d, pitch, n, 4, ref, yy) : corr(src, at + d, follow, pitch, n, 4)) - far(d);
 			if (c > bc) {
 				bc = c;
 				best = at + d;
@@ -150,7 +217,7 @@ struct Shifter {
 		for (int d = -3; d <= 3; d++) {
 			if (d == 0)
 				continue;
-			const float c = once ? corrRef(src, coarse + d, pitch, n, 2, ref, yy) : corr(src, coarse + d, follow, pitch, n, 2);
+			const float c = (once ? corrRef(src, coarse + d, pitch, n, 2, ref, yy) : corr(src, coarse + d, follow, pitch, n, 2)) - far(coarse + d - at);
 			if (c > bc) {
 				bc = c;
 				best = coarse + d;

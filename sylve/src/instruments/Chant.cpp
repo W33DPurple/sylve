@@ -22,6 +22,7 @@
 // left keeps what it played); absent (a patch of before) = off; Initialize = on.
 #include "../plugin.hpp"
 #include "../core/HarmonyLink.hpp"
+#include "../core/SeedSeen.hpp"
 #include "../core/Instrument.hpp"
 #include "../facades/LiveMenu.hpp"
 #include "../facades/ModMenu.hpp"  // (2026-11-05) the routes of MOD in the patch
@@ -69,6 +70,8 @@ struct Chant : Instrument {
 		core::Registry::Ref ref = 0;  // inst is touched only while this resolves to it
 		int voices = 0;
 		bool bass = false;
+		bool still = false;  // (29/12) it reads the pitch as the note starts (ROSEE, GRAINE)
+		bool named = false;  // (29/12) taken as the machine of Plays, not as the one next door
 		int bassRank = 0;  // (lot 0812D repliques) chant::bassRankOfSlug
 		const char* name = nullptr;
 		const char* tag = nullptr;
@@ -78,6 +81,7 @@ struct Chant : Instrument {
 	};
 	chant::MuteLane muteMel_, muteCtr_;  // (corr2 melodie, M1) the GATE jacks, the CHOIR's vowel
 	Side side_[2];
+	Side cast_[chant::Cast::kMax];  // (app) WHO PLAYS IT: those chosen one by one
 	char nameBuf_[2][12] = {"CHANT", "CHANT"};
 	std::atomic<int> nameFront_{0};
 	// What the panel draws (core/ChantCore.hpp, View), double-buffered.
@@ -197,15 +201,19 @@ struct Chant : Instrument {
 		bool driven = false;
 		for (int s = 0; s < 2; s++)
 			driven = driven || (side_[s].inst && side_[s].seen == who);
+		for (const Side& sd : cast_)
+			driven = driven || (sd.inst && sd.seen == who);
 		w.harm = chant::Core::followed(live, f, driven, core_.ownMask());
 		w.fixedBars = play_.fixedBars;
 		w.takeFree = play_.takeFree;  // (lot 1212, longueurs)
 		for (int s = 0; s < 2; s++) {
-			w.sideVoices[s] = side_[s].voices;
-			w.sideName[s] = side_[s].name;
-			w.sideState[s] = side_[s].state;
-			w.sideRefused[s] = side_[s].refused;
-			w.sideBass[s] = side_[s].bass;
+			const Side& sd = core_.cast.on ? cast_[s] : side_[s];  // (app) the first two of WHO PLAYS IT
+			w.sideVoices[s] = sd.voices;
+			w.sideName[s] = sd.name;
+			w.sideState[s] = sd.state;
+			w.sideRefused[s] = sd.refused;
+			w.sideBass[s] = sd.bass;
+			w.sideId[s] = sd.inst ? sd.seen : -1;
 		}
 		w.targetGone = core_.target >= 0 && !targetFound_.load(std::memory_order_relaxed);  // (2026-11-12) LINK
 		// The synth the twin tabs show (core/Twin.hpp, 2026-11-03).
@@ -223,6 +231,7 @@ struct Chant : Instrument {
 
 	// --- identity -------------------------------------------------------------------------
 	const char* pushName() const override { return nameBuf_[nameFront_.load(std::memory_order_acquire)]; }
+	const char* rackName() const override { return "CHANT"; }  // its place on the rack bus, whatever it plays
 	const char* rackKind() const override { return "CHANT"; }  // (corrjeu) whatever it plays
 	const char* buttonMapName() const override { return "CHANT"; }  // (lot 0812C, gestes, E1) twinned, its name changes
 	PushColor pushColor() const override { return PushColor::Amber; }
@@ -239,6 +248,8 @@ struct Chant : Instrument {
 	}
 #ifdef PUSHRACK_APP
 	int appPlaying() const override { return core_.playStep; }
+	bool appSeqOff() const override { return !core_.playOn && core_.sounds(); }  // (lot36)
+	void appSeqOn() override { patterns.ask(core_.cur, running()); }
 	appcore::NoteGrid appNotes() const override { return {60 + 12 * (core_.octave() + core_.octaveShift - 1), push::kPadRows, std::max(1, core_.playedi(chant::P_ROWS))}; }
 #endif
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override {
@@ -253,6 +264,15 @@ struct Chant : Instrument {
 		bool ok = chant::clipPaste(core_, clipKey(), in);
 		syncOut();
 		return ok;
+	}
+	// (souris) Copy, Paste, Double, Clear pattern (core/PatternClip.hpp).
+	int patternCan() const override { return core::PC_PATTERN; }
+	int patternCopied(bool) const override { return core::patternBoard<chant::Phrase>().steps(); }
+	int patternDo(const core::PatternAsk& a, char* said, size_t size) override {
+		syncIn();
+		const int did = chant::patternDo(core_, a, said, size);
+		syncOut();
+		return did;
 	}
 
 	// --- the grammar ----------------------------------------------------------------------
@@ -625,11 +645,14 @@ struct Chant : Instrument {
 	/// page GENs / MUTATEs the whole rack). Audio thread, nothing allocated; on
 	/// CHANT's next bar (at once when stopped), one Undo entry named `label`.
 	/// seed 0 = CHANT's own; style / kind -1 = CHANT's own; amount < 0 = Variation.
+	core::SeedSeen rackSeen_;  // (lot 25) a seed of before given back: the phrase it gave then
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {  // (2026-11-13) the override of Instrument::rackGen
 		syncIn();
 		const RackWas was = rackWas();  // (lot2012 retourD) after the knobs read
 		core_.w = world(core_.machineNow(currentTick()));
+		core_.genSeedBack = rackSeen_.back(seed, id);  // (lot 25)
 		core_.rackGen(seed, style, amount, label);
+		core_.genSeedBack = false;
 		syncOut();
 		showNews();
 		rackIdleUnless(was);
@@ -667,7 +690,9 @@ struct Chant : Instrument {
 		syncIn();
 		const RackWas was = rackWas();  // (lot2012 retourD) after the knobs read
 		core_.w = world(core_.machineNow(currentTick()));
+		core_.genSeedBack = rackSeen_.back(seed, id);  // (lot 25)
 		core_.rackGenInto(pattern, seed, style, -1.f);
+		core_.genSeedBack = false;
 		syncOut();
 		showNews();
 		rackIdleUnless(was);
@@ -718,6 +743,7 @@ struct Chant : Instrument {
 			core_.onFocusLost();
 	}
 	void onTransportReset() override { core_.onTransportReset(); }
+	void onHush() override { core_.hush(); }  // (lot36)
 	void onTick(int64_t tick) override {
 		syncIn();
 		core_.onTick(tick, world(tick));
@@ -774,6 +800,9 @@ struct Chant : Instrument {
 		for (Side& sd : side_)
 			if (sd.inst && reg.resolve(sd.ref) != sd.inst)
 				sd.inst = nullptr;
+		for (Side& sd : cast_)
+			if (sd.inst && reg.resolve(sd.ref) != sd.inst)
+				sd.inst = nullptr;
 		if (targetInst_ && reg.resolve(targetRef_) != targetInst_)
 			targetInst_ = nullptr;  // (2026-11-12) the TARGET left the rack
 		if (twinInst_ && reg.resolve(twinRef_) != twinInst_) {
@@ -798,9 +827,23 @@ struct Chant : Instrument {
 	core::Registry::Ref targetRef_ = 0;
 	std::atomic<int64_t> harmWho_{-1};
 	std::atomic<bool> targetFound_{false};
+	Instrument* castInst_[chant::Cast::kMax] = {};  // (app) the machines of core_.cast, as the last scan found them
+	core::Registry::Ref castRef_[chant::Cast::kMax] = {};
+	chant::Cast castScan_;
+	bool castMoved() const {
+		const chant::Cast& c = core_.cast;
+		if (c.on != castScan_.on || c.n != castScan_.n)
+			return true;
+		for (int i = 0; i < c.n; i++)
+			if (c.id[i] != castScan_.id[i])
+				return true;
+		return false;
+	}
 	void scanLinks(const ProcessArgs& args) {
-		if (--linkScan_ > 0 && core_.target == targetSeen_ && core_.harmFrom == harmFromSeen_)
+		if (--linkScan_ > 0 && core_.target == targetSeen_ && core_.harmFrom == harmFromSeen_ && !castMoved())
 			return;
+		castScan_ = core_.cast;
+		std::fill(std::begin(castInst_), std::end(castInst_), nullptr);
 		linkScan_ = static_cast<int>(args.sampleRate / 4.f);
 		targetSeen_ = core_.target;
 		harmFromSeen_ = core_.harmFrom;
@@ -810,25 +853,162 @@ struct Chant : Instrument {
 		t.count = 0;
 		targetInst_ = nullptr;
 		core::Registry::get().forEach([&](Instrument* inst) {
-			if (inst == this || inst->linkVoices() <= 0)
+			if (inst->model == model || inst->namedVoices() <= 0)  // (29/12) ROSEE, GRAINE too; not CHANT, nor another one
 				return;
 			if (core_.target >= 0 && inst->id == core_.target)
 				targetInst_ = inst;
+			// (29/12) CHANT follows that one (MOD:FOLLOW), which would play CHANT's notes: round and round, none written.
+			const bool round = inst->linkVoices() <= 0 && core_.mod.followFrom >= 0 && core_.mod.followFrom == core::rackMachineSlot(inst->rackName());
+			if (const int c = castScan_.on && !round ? castScan_.find(inst->id) : -1; c >= 0)
+				castInst_[c] = inst;
 			if (t.count >= chant::kTargetsMax)
 				return;
+			t.bass[t.count] = links::isBassMachine(inst);
+			t.mono[t.count] = inst->namedVoices() < 2;
 			t.id[t.count] = inst->id;
 			std::snprintf(t.name[t.count], sizeof(t.name[t.count]), "%s", inst->pushName());
 			t.count++;
 		});
 		targetRef_ = core::Registry::get().refOf(targetInst_);
+		for (int i = 0; i < chant::Cast::kMax; i++)
+			castRef_[i] = core::Registry::get().refOf(castInst_[i]);
 		targetFound_.store(targetInst_ != nullptr, std::memory_order_relaxed);
 		if (targetInst_)
 			std::snprintf(core_.targetName, sizeof(core_.targetName), "%s", targetInst_->pushName());
 	}
 
+	// (souris) Who it writes its notes to now, for the panel and LINKS (the UI thread): the
+	// machine on each side (or the one chosen, on the left), what it gets; Plays (-1 = beside).
+	enum PlaysWhat { PLAYS_MELODY, PLAYS_COUNTER, PLAYS_BASS, PLAYS_TAKEN };
+	std::atomic<int64_t> playsTo_[2] = {{-1}, {-1}};
+	std::atomic<int> playsWhat_[2] = {{PLAYS_MELODY}, {PLAYS_MELODY}};
+	std::atomic<int64_t> playsTarget_{-1};
+	// (app) The same for each machine it writes to, with its parts (chant::Cast: 1, 2, 4; + 8 refused): the matrix of the page.
+	std::atomic<bool> castOn_{false};
+	std::atomic<int64_t> castTo_[chant::Cast::kMax] = {{-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}};
+	static_assert(chant::Cast::kMax == 12, "castTo_: -1 for each");
+	std::atomic<int> castWhat_[chant::Cast::kMax] = {};
+	int notesParts(int64_t to) const override {
+		for (int i = 0; i < chant::Cast::kMax && to >= 0; i++)
+			if (castTo_[i].load(std::memory_order_relaxed) == to)
+				return castWhat_[i].load(std::memory_order_relaxed) & 7;
+		return 0;
+	}
+	void askNotesPart(int64_t to, int part, bool on) override {
+		if (to >= 0 && part >= 0 && part < 3)
+			core_.editor.act((on ? chant::PA_PART_ON : chant::PA_PART_OFF) + part, chant::playsKey(to));
+	}
+	/// What it plays now, told: `n` machines, their ids and their parts.
+	void castTell(const chant::Cast& c, bool on) {
+		for (int i = 0; i < chant::Cast::kMax; i++) {
+			castWhat_[i].store(i < c.n ? c.what[i] : 0, std::memory_order_relaxed);
+			castTo_[i].store(i < c.n ? c.id[i] : -1, std::memory_order_relaxed);
+		}
+		castOn_.store(on, std::memory_order_relaxed);
+	}
+	/// (app) WHO PLAYS IT: each machine chosen gets its parts, wherever it is in the session. Its links are let go when it leaves.
+	bool driveCast(const ProcessArgs& args) {
+		const bool on = core_.cast.on;
+		bool changed = false;
+		for (int i = 0; i < chant::Cast::kMax; i++) {
+			Side& sd = cast_[i];
+			Instrument* inst = on && i < core_.cast.n ? castInst_[i] : nullptr;
+			const int64_t there = on && i < core_.cast.n ? core_.cast.id[i] : -1;
+			if (inst == sd.inst && there == sd.seen)
+				continue;
+			// (still written to from its new place, or from the side it is on: its notes go on)
+			if (sd.inst && sd.inst != inst && !(on ? core_.cast.find(sd.seen) >= 0 : side_[0].inst == sd.inst || side_[1].inst == sd.inst)) {
+				sd.inst->noteLink.drop(id);
+				sd.inst->melodyLink.drop(id);
+			}
+			sd = Side();
+			sd.seen = there;
+			sd.inst = inst;
+			sd.voices = inst ? inst->namedVoices() : 0;
+			sd.still = inst && inst->linkVoices() <= 0;
+			sd.ref = core::Registry::get().refOf(inst);
+			sd.name = inst ? inst->pushName() : nullptr;
+			sd.tag = inst ? inst->linkTag() : nullptr;
+			changed = true;
+		}
+		if (!on)
+			return changed;
+		chant::Cast told = core_.cast;
+		Instrument* lead = nullptr;
+		for (int i = 0; i < core_.cast.n; i++) {
+			Side& sd = cast_[i];
+			if (!sd.inst)
+				continue;
+			const int what = core_.cast.what[i];
+			sd.bass = what == 4;
+			core::NoteLink& link = sd.voices > 1 ? sd.inst->melodyLink : sd.inst->noteLink;
+			core::NoteFrame f;
+			core_.castFrame(sd.voices, what, f, sd.still);
+			sd.mute.filter(f, notesOff.load(std::memory_order_relaxed));
+			if (what & 1) {
+				f.instr = static_cast<uint8_t>(core_.lastInstr > 0 ? core_.lastInstr : 0);
+				f.instrGen = core_.instrGen;
+				lead = lead ? lead : sd.inst;
+			}
+			sd.refused = !link.write(args.frame, id, f, sd.bass ? core::NoteLink::Bass : core::NoteLink::Lead, "CHANT");
+			sd.state = sd.refused ? static_cast<int>(core::NoteLink::Off) : static_cast<int>(link.state());
+			if (sd.refused)
+				told.what[i] |= 8;
+		}
+		twinTo(lead, lead ? 0 : -1);
+		if ((args.frame & 63) == 0)
+			castTell(told, true);
+		return changed;
+	}
+	bool notesTo(int64_t to, const char** what = nullptr) const override {
+		if (castOn_.load(std::memory_order_relaxed)) {
+			for (int i = 0; i < chant::Cast::kMax && to >= 0; i++)
+				if (castTo_[i].load(std::memory_order_relaxed) == to) {
+					const int w = castWhat_[i].load(std::memory_order_relaxed);
+					if (what)
+						*what = w & 8 ? "refused: another machine already plays it" : chant::Cast::words(w);
+					return true;
+				}
+			return false;
+		}
+		static const char* const kWhat[] = {"the melody", "the counter-melody", "the bass line", "refused: another machine already plays it"};
+		for (int s = 0; s < 2; s++)
+			if (to >= 0 && playsTo_[s].load(std::memory_order_relaxed) == to) {
+				if (what)
+					*what = kWhat[playsWhat_[s].load(std::memory_order_relaxed) & 3];
+				return true;
+			}
+		return false;
+	}
+	bool notesRoom(int64_t to) const override {
+		if (castOn_.load(std::memory_order_relaxed))
+			return castTo_[chant::Cast::kMax - 1].load(std::memory_order_relaxed) < 0;
+		const int64_t t = playsTarget_.load(std::memory_order_relaxed);
+		if (t < 0 && ((leftExpander.module && leftExpander.module->id == to) || (rightExpander.module && rightExpander.module->id == to)))
+			return true;  // its side
+		return playsTo_[0].load(std::memory_order_relaxed) < 0 && playsTo_[1].load(std::memory_order_relaxed) < 0;
+	}
+	void askNotesTo(int64_t to, bool on) override {
+		if (to < 0)
+			core_.editor.act(chant::PA_PLAYS, chant::PLAYS_NOBODY);
+		else
+			core_.editor.act(on ? chant::PA_PLAYS_ON : chant::PA_PLAYS_OFF, chant::playsKey(to));
+	}
+
 	void driveNeighbours(const ProcessArgs& args) {
 		forgetGone();
+		if (core_.cast.on) {  // (app) WHO PLAYS IT, until the two beside it or one alone are chosen again
+			const uint8_t sides = core_.sidesOn();
+			if (core_.cast.sides == chant::Cast::kFresh) {
+				core_.cast.sides = sides;
+				core_.cast.target = core_.target;
+			}
+			core_.cast.on = core_.cast.sides == sides && core_.cast.target == core_.target;
+		}
 		scanLinks(args);
+		for (int i = 0; i < chant::Cast::kMax; i++)
+			if (castInst_[i] && core::Registry::get().resolve(castRef_[i]) != castInst_[i])
+				castInst_[i] = nullptr;  // gone between two scans
 		if (targetInst_ && core::Registry::get().resolve(targetRef_) != targetInst_) {
 			targetInst_ = nullptr;  // gone between two scans
 			targetFound_.store(false, std::memory_order_relaxed);
@@ -839,12 +1019,15 @@ struct Chant : Instrument {
 			want[0] = targetInst_;
 			want[1] = nullptr;
 		}
+		if (core_.cast.on)
+			want[0] = want[1] = nullptr;
 		bool changed = false;
 		for (int s = 0; s < 2; s++) {
 			Side& sd = side_[s];
 			Module* m = want[s];
 			int64_t there = m ? m->id : -1;
-			if (there != sd.seen) {
+			const bool named = core_.target >= 0;
+			if (there != sd.seen || named != sd.named) {
 				if (sd.inst) {
 					sd.inst->noteLink.drop(id);
 					sd.inst->melodyLink.drop(id);
@@ -853,7 +1036,9 @@ struct Chant : Instrument {
 				}
 				sd.seen = there;
 				sd.inst = dynamic_cast<Instrument*>(m);
-				sd.voices = sd.inst ? sd.inst->linkVoices() : 0;
+				sd.named = named;  // (29/12) ROSEE, GRAINE: chosen by their name only, not because they are beside it
+				sd.voices = !sd.inst || sd.inst->model == model ? 0 : named ? sd.inst->namedVoices() : sd.inst->linkVoices();
+				sd.still = sd.inst && sd.inst->linkVoices() <= 0;
 				if (sd.voices <= 0)
 					sd.inst = nullptr;
 				sd.ref = core::Registry::get().refOf(sd.inst);
@@ -884,7 +1069,10 @@ struct Chant : Instrument {
 		bool bass[2] = {side_[0].bass, side_[1].bass};
 		int melSide = -1, ctrSide = -1;
 		core_.routes(has, bass, melSide, ctrSide);
-		twinTo(melSide >= 0 ? side_[melSide].inst : nullptr, melSide);
+		if (!core_.cast.on)
+			twinTo(melSide >= 0 ? side_[melSide].inst : nullptr, melSide);
+		int64_t to[2] = {-1, -1};  // (souris) said to the panel and to LINKS
+		int kind[2] = {PLAYS_MELODY, PLAYS_MELODY};
 		for (int s = 0; s < 2; s++) {
 			Side& sd = side_[s];
 			Module* m = want[s];
@@ -897,7 +1085,9 @@ struct Chant : Instrument {
 			if ((core_.target >= 0 && s == 0) || core_.playedi(s == 0 ? chant::P_CLIP_LEFT : chant::P_CLIP_RIGHT)) {
 				core::NoteFrame f;
 				bool bassSide = sd.bass && core_.playedi(chant::P_BASS_MODE) != 0;
-				if (ctrSide == s && !bassSide)
+				if (sd.still)
+					core_.castFrame(sd.voices, bassSide ? 4 : core_.playedi(chant::P_COUNTER_TO_SYNTH) == 1 ? 3 : 1, f, true);
+				else if (ctrSide == s && !bassSide)
 					core_.counterFrame(sd.voices, f);
 				else
 					core_.frame(sd.voices, f, bassSide, ctrSide >= 0);
@@ -909,16 +1099,36 @@ struct Chant : Instrument {
 				}
 				sd.refused = !link.write(args.frame, id, f, role, "CHANT");
 				sd.state = sd.refused ? static_cast<int>(core::NoteLink::Off) : static_cast<int>(link.state());
+				to[s] = sd.seen;
+				kind[s] = sd.refused ? PLAYS_TAKEN : bassSide ? PLAYS_BASS : ctrSide == s ? PLAYS_COUNTER : PLAYS_MELODY;
 			}
 			else {
 				link.drop(id);
 				sd.state = core::NoteLink::Off;
 			}
 		}
+		for (int s = 0; s < 2; s++) {
+			if (playsTo_[s].load(std::memory_order_relaxed) != to[s])
+				playsTo_[s].store(to[s], std::memory_order_relaxed);
+			if (playsWhat_[s].load(std::memory_order_relaxed) != kind[s])
+				playsWhat_[s].store(kind[s], std::memory_order_relaxed);
+		}
+		if (playsTarget_.load(std::memory_order_relaxed) != core_.target)
+			playsTarget_.store(core_.target, std::memory_order_relaxed);
+		// (app) The same in parts, for the page and for a first choice of it.
+		if (!core_.cast.on && (args.frame & 63) == 0) {
+			chant::Cast& c = core_.castSeen;
+			c = chant::Cast();
+			for (int s = 0; s < 2; s++)
+				if (to[s] >= 0 && kind[s] != PLAYS_TAKEN && c.find(to[s]) < 0)
+					c.add(to[s], kind[s] == PLAYS_BASS ? 4 : kind[s] == PLAYS_COUNTER ? 2 : ctrSide < 0 && side_[s].voices > 1 && core_.playedi(chant::P_COUNTER_TO_SYNTH) == 1 ? 3 : 1);
+			castTell(c, false);
+		}
+		changed = driveCast(args) || changed;
 		if (changed) {
 			int back = 1 - nameFront_.load(std::memory_order_relaxed);
-			const char* l = side_[0].tag;
-			const char* r = side_[1].tag;
+			const char* l = core_.cast.on ? cast_[0].tag : side_[0].tag;
+			const char* r = core_.cast.on ? cast_[1].tag : side_[1].tag;
 			if (l && r)
 				std::snprintf(nameBuf_[back], 9, "%.3s+%.4s", l, r);
 			else if (l || r)
@@ -1196,6 +1406,16 @@ struct Chant : Instrument {
 		// it while it is gone) and FROM.
 		json_object_set_new(rootJ, "target", json_integer(static_cast<json_int_t>(core_.target)));
 		json_object_set_new(rootJ, "targetName", json_string(core_.targetName));
+		if (core_.sidesWere)
+			json_object_set_new(rootJ, "sidesWere", json_integer(core_.sidesWere));  // (souris)
+		if (core_.cast.on) {  // (app) WHO PLAYS IT: the machine, its parts
+			json_t* a = json_array();
+			for (int i = 0; i < core_.cast.n; i++) {
+				json_array_append_new(a, json_integer(static_cast<json_int_t>(core_.cast.id[i])));
+				json_array_append_new(a, json_integer(core_.cast.what[i]));
+			}
+			json_object_set_new(rootJ, "cast", a);
+		}
 		json_object_set_new(rootJ, "harmFrom", json_integer(core_.harmFrom));
 		// (ultime) LINK > Twin (absent = FOCUS) and row 2 of Shift + New with ALL first (absent = ALL last).
 		json_object_set_new(rootJ, "twinLayer", json_integer(core_.twinLayer));
@@ -1321,6 +1541,19 @@ struct Chant : Instrument {
 		core_.target = json_is_integer(targetJ) ? static_cast<int64_t>(json_integer_value(targetJ)) : -1;
 		json_t* targetNameJ = json_object_get(rootJ, "targetName");
 		std::snprintf(core_.targetName, sizeof(core_.targetName), "%s", json_is_string(targetNameJ) ? json_string_value(targetNameJ) : "");
+		json_t* sidesJ = json_object_get(rootJ, "sidesWere");
+		core_.sidesWere = json_is_integer(sidesJ) ? static_cast<uint8_t>(json_integer_value(sidesJ) & 3) : 0;
+		core_.cast = chant::Cast();
+		if (json_t* castJ = json_object_get(rootJ, "cast"); json_is_array(castJ)) {
+			core_.cast.on = true;
+			core_.cast.sides = chant::Cast::kFresh;
+			for (size_t i = 0; i + 1 < json_array_size(castJ); i += 2) {
+				const int64_t m = static_cast<int64_t>(json_integer_value(json_array_get(castJ, i)));
+				const int w = static_cast<int>(json_integer_value(json_array_get(castJ, i + 1))) & 7;
+				if (m >= 0 && w && core_.cast.find(m) < 0)
+					core_.cast.add(m, w);
+			}
+		}
 		json_t* fromJ = json_object_get(rootJ, "harmFrom");
 		int from = json_is_integer(fromJ) ? static_cast<int>(json_integer_value(fromJ)) : chant::FROM_FIRST;
 		core_.harmFrom = from >= 0 && from < chant::FROM_COUNT ? from : chant::FROM_FIRST;
@@ -1422,6 +1655,7 @@ struct Chant : Instrument {
 		core_.mutKind = chant::MutAll;
 		core_.target = -1;  // (2026-11-12) LINK: next door, FROM AUTO (a new CHANT)
 		core_.targetName[0] = 0;
+		core_.sidesWere = 0;
 		core_.harmFrom = chant::FROM_AUTO;
 		core_.twinLayer = 0;  // (ultime)
 		core_.mutRowAll = true;
@@ -1467,6 +1701,11 @@ struct Chant : Instrument {
 			twinInst_ = nullptr;
 		}
 		for (Side& sd : side_)
+			if (sd.inst) {
+				sd.inst->noteLink.drop(id);
+				sd.inst->melodyLink.drop(id);
+			}
+		for (Side& sd : cast_)
 			if (sd.inst) {
 				sd.inst->noteLink.drop(id);
 				sd.inst->melodyLink.drop(id);

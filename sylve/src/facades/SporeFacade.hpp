@@ -41,8 +41,13 @@
 #include "InsertMenu.hpp"
 #include "LiveMenu.hpp"
 #include "ModMenu.hpp"
+#include "NoteNames.hpp"
+#include "PatternButton.hpp"
+#include "StepCopy.hpp"
+#include "StepDrag.hpp"
 #include "TableMenu.hpp"  // (fm_wt) NEURO's wavetables
 #include "Look.hpp"
+#include "StepCard.hpp"
 #include "../core/cernes/SporeGeom.hpp"
 
 #include <string>
@@ -59,10 +64,8 @@ const NVGcolor kAmber = nvgRGB(0xF2, 0xA0, 0x3A);
 const NVGcolor kRed = nvgRGB(0xD8, 0x4A, 0x36);
 const NVGcolor kYellow = nvgRGB(0xF4, 0xD0, 0x50);
 
-/// "D#2": semitones from C4 (C4 = 0), as the Push names them.
-void noteText(int semis, char* out, size_t size) {
-	std::snprintf(out, size, "%s%d", theory::noteName(theory::floorMod(semis, 12)), 4 + theory::floorDiv(semis, 12));
-}
+/// "Eb2": semitones from C4 (C4 = 0), flats where the mood has them.
+void noteText(int semis, char* out, size_t size) { std::snprintf(out, size, "%s", facade::pitchText(semis).c_str()); }
 /// The family's whole name ("MANGROVE", "PLONK"), from the Push's list.
 std::string familyName(int f) {
 	std::string all = spore::kFamilySteps;
@@ -77,8 +80,9 @@ std::string familyName(int f) {
 	size_t bar = all.find('|', at);
 	return all.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
 }
-std::string filterName(int fam, int ft) {
-	if (spore::wholeVoice(fam))
+/// `list`: a whole voice goes through the filter of the list (FLT_LIST), not through its own.
+std::string filterName(int fam, int ft, bool list) {
+	if (!list && spore::wholeVoice(fam))
 		return spore::kOwnFilter[clamp(fam, 0, spore::F_COUNT - 1)];
 	std::string all = spore::kFilterSteps;
 	size_t at = 0;
@@ -196,18 +200,20 @@ void sporeStepMenu(RM* m, int st, int* copied) {
 	bool editing = link->lockStep.load() == st;
 	menu->addChild(createMenuItem(editing ? "Settings of this step only: done" : "Settings of this step only", editing ? "" : "then turn a knob", [=]() { link->lockStep.store(editing ? -1 : st); }));
 	menu->addChild(new ui::MenuSeparator);
-	menu->addChild(createSubmenuItem("Note (degree of the mood)", "", [=](ui::Menu* sub) {
-		for (int d = 0; d < size; d++) {
-			char n[24];
-			std::snprintf(n, sizeof(n), d == 0 ? "%d (root)" : "%d", d + 1);
-			sub->addChild(createCheckMenuItem(n, "", [=]() { return kind == spore::ST_NOTE && degree == d; },
-			                                  [=]() { sporeAsk(m, pushspore::PO_NOTE, st, d, octave); }));
-		}
+	// (28/12) The notes by their names, those of the octave the step is in; the degree in small.
+	const bool isNote = kind == spore::ST_NOTE;
+	const int now = sh.stepSemi[st].load(std::memory_order_relaxed), at = isNote ? theory::floorMod(degree, size) : 0;
+	const int oct = isNote ? clamp(octave + theory::floorDiv(degree, size), -2, 2) : 0;
+	auto semisOf = [](int d, int o) { return static_cast<int>(std::lround(spore::stepVolts(facade::moodNow(), facade::rootNow(), d, o, 0) * 12.f)); };
+	menu->addChild(createSubmenuItem("Note", isNote ? semis : "", [=](ui::Menu* sub) {
+		for (int d = 0; d < size; d++)
+			sub->addChild(createCheckMenuItem(facade::pitchText(semisOf(d, oct)), facade::degreeText(d), [=]() { return isNote && now == semisOf(d, oct); },
+			                                  [=]() { sporeAsk(m, pushspore::PO_NOTE, st, d, oct); }));
 	}));
-	menu->addChild(createSubmenuItem("Octave", "", [=](ui::Menu* sub) {
+	menu->addChild(createSubmenuItem("Octave", isNote ? string::f("%+d", oct) : "", [=](ui::Menu* sub) {
 		for (int o = -2; o <= 2; o++)
-			sub->addChild(createCheckMenuItem(string::f("%+d", o), "", [=]() { return kind == spore::ST_NOTE && octave == o; },
-			                                  [=]() { sporeAsk(m, pushspore::PO_NOTE, st, theory::floorMod(degree, size), o); }));
+			sub->addChild(createCheckMenuItem(facade::pitchText(semisOf(at, o)), string::f("%+d", o), [=]() { return isNote && oct == o; },
+			                                  [=]() { sporeAsk(m, pushspore::PO_NOTE, st, at, o); }));
 	}));
 	menu->addChild(createCheckMenuItem("Accent", "", [=]() { return (v & 4) != 0; }, [=]() { sporeAsk(m, pushspore::PO_ACCENT, st); }));
 	menu->addChild(createCheckMenuItem("Slide", "", [=]() { return (v & 8) != 0; }, [=]() { sporeAsk(m, pushspore::PO_SLIDE, st); }));
@@ -246,13 +252,13 @@ void sporeStepMenu(RM* m, int st, int* copied) {
 			                                  [=]() { return env == x; }, [=]() { sporeAsk(m, pushspore::PO_ENV, st, x); }));
 	}));
 	menu->addChild(new MenuSeparator);
-	menu->addChild(createMenuItem("Copy", "Duplicate", [=]() { *copied = st; }));
+	menu->addChild(createMenuItem("Copy this step", facade::kCopyKeys, [=]() { *copied = st, facade::sayCopied(st); }));
 	if (*copied >= 0 && *copied != st) {
 		int from = *copied;
-		menu->addChild(createMenuItem(string::f("Paste step %d here", from + 1), "", [=]() { sporeAsk(m, pushspore::PO_COPY, st, from); }));
+		menu->addChild(createMenuItem(string::f("Paste step %d here", from + 1), facade::kPasteKeys, [=]() { sporeAsk(m, pushspore::PO_COPY, st, from); }));
 	}
 	menu->addChild(createMenuItem("Clear (and its locks)", "Delete", [=]() { sporeAsk(m, pushspore::PO_CLEAR, st); }));
-	menu->addChild(createMenuItem("Last step here (length)", string::f("Alt + click, %d", st + 1), [=]() { sporeAsk(m, pushspore::PO_LAST, st); }));
+	menu->addChild(createMenuItem(string::f("Last step here (%d = %s)", st + 1, core::barsWord(st + 1, m->surface_->rate()).t), "Alt + click", [=]() { sporeAsk(m, pushspore::PO_LAST, st); }));
 	int page = st / core::kStepsPerPage;
 	menu->addChild(createMenuItem(string::f("Page %d on the Push (steps %d-%d)", page + 1, page * 32 + 1, page * 32 + 32), "",
 	                              [=]() { sporeAsk(m, pushspore::PO_PAGE, st, page); }));
@@ -277,6 +283,41 @@ void sporeDemo(int i, uint32_t& v, int& semi, int& reg, int& vel) {
 	vel = k % 4 == 0 ? 120 : k % 2 ? 70 : 96;
 }
 
+/// (28/12) The card of step `st` (a right click): StepCard.hpp.
+bool sporeStepCard(RM* m, int st, int* copied, facade::StepCardSpec& c) {
+	using namespace pushspore;
+	if (!m || st < 0 || st >= spore::kSteps)
+		return false;
+	const Shown& sh = m->surface_->shown;
+	const std::memory_order r = std::memory_order_relaxed;
+	const uint32_t v = sh.steps[st].load(r), more = sh.stepMore[st].load(r);
+	const int kind = static_cast<int>(v & 3), time = sh.stepTime[st].load(r);
+	char name[8] = "";
+	noteText(sh.stepSemi[st].load(r), name, sizeof(name));
+	c.note = kind == spore::ST_NOTE;
+	c.title = string::f("STEP %d   %s", st + 1, c.note ? name : kind == spore::ST_TIE ? "tie" : "rest");
+	c.arrows("Note", c.note ? name : "--", [=](int d) { sporeAsk(m, PO_DEGREE, st, d); });
+	c.arrows("Octave", string::f("%+d", static_cast<int>((more >> 23) & 7) - 2), [=](int d) { sporeAsk(m, PO_OCTAVE, st, d); });
+	c.bar("Velocity", 1, 127, 100, static_cast<int>(more & 127), facade::stepNumber, [=](int x) { sporeAsk(m, PO_VEL, st, x); });
+	c.bar("Probability", 0, 100, 100, static_cast<int>((more >> 7) & 127), facade::stepPercent, [=](int x) { sporeAsk(m, PO_PROB, st, x); });
+	c.bar("Length", 0, 100, 0, time & 127, [](int x) { return x ? string::f("%d %%", x) : std::string("the pattern's"); }, [=](int x) { sporeAsk(m, PO_GATE, st, x); });
+	c.bar("Repeats", 1, 4, 1, static_cast<int>((more >> 20) & 7), facade::stepTimes, [=](int x) { sporeAsk(m, PO_RATCH, st, x); });
+	c.bar("Timing", -12, 12, 0, (time >> 8) - 12, facade::stepMicro, [=](int x) { sporeAsk(m, PO_MICRO, st, x); });
+	c.key("ACCENT", (v & 4) != 0, [=]() { sporeAsk(m, PO_ACCENT, st); });
+	c.key("SLIDE", (v & 8) != 0, [=]() { sporeAsk(m, PO_SLIDE, st); });
+	c.key("TIE", kind == spore::ST_TIE, [=]() { sporeAsk(m, PO_TIE, st); });
+	c.key("REST", kind == spore::ST_REST, [=]() { sporeAsk(m, PO_REST, st); });
+	c.fx = [=](ui::Menu* menu) {
+		core::EditorLink* link = &m->surface_->editor;
+		facade::stepLevelMenu(menu, "Echo on this step", link, st, spore::M_ECHOSEND);
+		facade::stepLevelMenu(menu, "Reverb on this step", link, st, xRef(0));
+		facade::stepInsertMenu(menu, link, &m->surface_->ins, st);
+		facade::stepOnlyMenu(menu, link, st);
+	};
+	c.more = [=]() { sporeStepMenu(m, st, copied); };
+	return true;
+}
+
 #ifdef PUSHRACK_APP
 struct SporeScreen : widget::OpaqueWidget, appcore::StepMenu, appcore::Spots {
 	bool spot(const char* word, math::Rect& out) override {
@@ -284,7 +325,7 @@ struct SporeScreen : widget::OpaqueWidget, appcore::StepMenu, appcore::Spots {
 		const int i = (st >= 0 && st < spore::kSteps && m && int(m->surface_->shown.steps[st].load(std::memory_order_relaxed) & 3) == spore::ST_NOTE ? st + 1 : numbered(word, "#step")) - 1 - base;
 		return i >= 0 && i < 16 * rows && place(this, math::Rect(cellOrigin(i), Vec(RG::kCellW, RG::cellH(rows))), out);
 	}
-	void appStepMenu(int st) override { sporeStepMenu(m, st, &copied); }
+	void appStepMenu(int st) override { stepCard(st, true); }
 #else
 struct SporeScreen : widget::OpaqueWidget {
 #endif
@@ -292,7 +333,12 @@ struct SporeScreen : widget::OpaqueWidget {
 	RM* m = nullptr;
 	int hover = -1;
 	int rows = 2;
-	int copied = -1;  // the step copied (the menu's Copy), for Paste
+	facade::StepCardHolder card;
+	void stepCard(int st, bool anywhere = false) {
+		if (m)
+			card.toggle(this, st, [this](int at, facade::StepCardSpec& c) { return sporeStepCard(m, at, &copy.held, c); }, anywhere);
+	}
+	facade::StepCopy copy;  // (28/12) Ctrl + drag; the menu's Copy, then Ctrl + click
 	// (lot 1212, longueurs) The screen shows 64 steps of the 128: the half where
 	// the Push's page of 32 is (pages 1-2: steps 1-64, pages 3-4: 65-128).
 	int base = 0;
@@ -305,7 +351,10 @@ struct SporeScreen : widget::OpaqueWidget {
 		const int lenNow = m ? m->surface_->shown.length.load(std::memory_order_relaxed) : 16;
 		rows = RG::gridRows(lenNow - base < 1 ? 1 : (lenNow - base > 64 ? 64 : lenNow - base));
 		core::PaintSig g;
+		g.addInt(m ? m->surface_->rate() : 0), g.addInt(core::meter::ticksPerBar());
 		g.addInt(hover);
+		g.addInt(drag.sign());
+		g.addInt(copy.sign());
 		g.addInt(rows);
 		g.addInt(base);
 		if (m) {
@@ -361,20 +410,50 @@ struct SporeScreen : widget::OpaqueWidget {
 			return;
 		if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
 			int mods = e.mods & RACK_MOD_MASK;
-			sporeAsk(m, mods == GLFW_MOD_SHIFT ? pushspore::PO_SOFT : mods == GLFW_MOD_ALT ? pushspore::PO_LAST : pushspore::PO_TAP, base + st);
+			const uint32_t v = m->surface_->shown.steps[base + st].load(std::memory_order_relaxed), more = m->surface_->shown.stepMore[base + st].load(std::memory_order_relaxed);
+			// (souris) Alt on a note: dragged, its velocity (+ Shift: its probability); let go at once, the click it was.
+			if (copy.press(mods, base + st, e.pos, (v & 3) != 0)) {
+			}
+			else if (static_cast<int>(v & 3) == spore::ST_NOTE && drag.press(mods, base + st, -1, static_cast<int>(more & 127), static_cast<int>((more >> 7) & 127)))
+				dragClick = mods == GLFW_MOD_ALT ? pushspore::PO_LAST : pushspore::PO_TAP;
+			else
+				sporeAsk(m, mods == GLFW_MOD_SHIFT ? pushspore::PO_SOFT : mods == GLFW_MOD_ALT ? pushspore::PO_LAST : pushspore::PO_TAP, base + st);
+			card.follow(base + st);
 			e.consume(this);
 		}
 		else if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
-			sporeStepMenu(m, base + st, &copied);
+			stepCard(base + st);
 			e.consume(this);
 		}
+	}
+	facade::StepDrag drag;
+	uint8_t dragClick = pushspore::PO_TAP;  // Alt + click, not dragged
+	void onDragMove(const DragMoveEvent& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && drag.move(e.mouseDelta.y))
+			sporeAsk(m, drag.what == facade::StepDrag::VEL ? pushspore::PO_VEL : pushspore::PO_PROB, drag.step, drag.now, drag.seq());
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			copy.move(e.mouseDelta.div(getAbsoluteZoom()), [this](Vec p) { return stepAt(p) < 0 ? -1 : base + stepAt(p); });
+		OpaqueWidget::onDragMove(e);
+	}
+	void onDragEnd(const DragEndEvent& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && drag.release())
+			sporeAsk(m, dragClick, drag.step);
+		int a, b;
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			if (const facade::StepCopy::End end = copy.release(a, b))
+				sporeAsk(m, end == facade::StepCopy::COPY ? pushspore::PO_COPY : pushspore::PO_TAP, b, end == facade::StepCopy::COPY ? a : 0);
+		OpaqueWidget::onDragEnd(e);
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
 		int st = stepAt(e.pos);
 		if (st < 0 || !m || e.scrollDelta.y == 0.f)
 			return;
+		const bool has = (m->surface_->shown.steps[base + st].load(std::memory_order_relaxed) & 3) == spore::ST_NOTE;
+		const int notch = core::stepNotch(this, base + st, has, e.scrollDelta.y);
+		if (!notch)
+			return e.consume(this);
 		bool shift = (APP->window->getMods() & RACK_MOD_MASK) == GLFW_MOD_SHIFT;
-		sporeAsk(m, shift ? pushspore::PO_OCTAVE : pushspore::PO_DEGREE, base + st, e.scrollDelta.y > 0.f ? 1 : -1);
+		sporeAsk(m, shift ? pushspore::PO_OCTAVE : pushspore::PO_DEGREE, base + st, notch);
 		e.consume(this);
 	}
 	void draw(const DrawArgs& args) override {
@@ -413,7 +492,7 @@ struct SporeScreen : widget::OpaqueWidget {
 		int tr = s ? s->transpose.load(r) : 0;
 		std::snprintf(buf, sizeof(buf), "%s%s%s%s", kViews[(s ? s->mode.load(r) : 1) & 3], sound >= 0 ? "  \xC2\xB7  " : "",
 		              sound >= 0 ? spore::factory().p[sound].name : "", tr ? string::f("  \xC2\xB7  T%+d", tr).c_str() : "");
-		const float rx = RG::kScreenW - 14.f;
+		const float rx = RG::kScreenW - 14.f - facade::kPatternButtonW - 8.f;  // the button PATTERN at the right end
 		textCut(vg, nx, ty + 1.5f, buf, kFontScreen, dim(), rx - 240.f - nx, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, true);
 		// At the right: the step under the mouse, or the length and the note that plays.
 		if (hover >= 0 && s) {
@@ -445,7 +524,7 @@ struct SporeScreen : widget::OpaqueWidget {
 		}
 		else {
 			int live = s ? s->playSemi.load(r) : -24;
-			std::string t = string::f("LEN %d", len);
+			std::string t = string::f("LEN %d = %s", len, core::barsWord(len, m ? m->surface_->rate() : core::RATE_NORMAL).t);
 			if (live > -1000) {
 				char nn[8];
 				noteText(live, nn, sizeof(nn));
@@ -467,12 +546,13 @@ struct SporeScreen : widget::OpaqueWidget {
 		for (int i = 0; i < shown; i++) {
 			Vec c = discAt(i);
 			uint32_t v = 0;
-			int semi = 0, reg = 1, vel = 100;
+			int semi = 0, reg = 1, vel = 100, prob = 100;
 			if (s) {
 				v = s->steps[base + i].load(r);
 				semi = s->stepSemi[base + i].load(r);
 				reg = s->stepRegister[base + i].load(r);
 				vel = static_cast<int>(s->stepMore[base + i].load(r) & 127);
+				prob = static_cast<int>((s->stepMore[base + i].load(r) >> 7) & 127);
 			}
 			else
 				sporeDemo(i, v, semi, reg, vel);
@@ -490,7 +570,7 @@ struct SporeScreen : widget::OpaqueWidget {
 				NVGcolor col = (v & 4) ? mix(hue, ink(), 0.35f) : ((v & 32) ? mix(hue, rgb(kWell), 0.35f) : hue);
 				if (i == play && s && s->gate.load(r))
 					col = mix(col, ink(), 0.5f);
-				stepDisc(vg, c.x, c.y, dr, 1, vel / 127.f, col, false, true);
+				stepDisc(vg, c.x, c.y, dr, 1, vel / 127.f, alpha(col, facade::probFade(prob)), false, true);
 				char nn[8];
 				noteText(semi, nn, sizeof(nn));
 				if (stack)
@@ -511,6 +591,7 @@ struct SporeScreen : widget::OpaqueWidget {
 				}
 				if (v & 16)  // locks
 					disc(vg, c.x + dr * 0.75f, c.y - dr * 0.75f, 2.2f, ink(0.95f));
+				facade::probMark(vg, cellOrigin(i).x + RG::kCellW - 1.f, stack ? c.y - dr + 2.f : cellOrigin(i).y + 5.f, prob);
 			}
 			else
 				stepDisc(vg, c.x, c.y, dr, 0, 0.f, hue, i % 4 == 0, in);
@@ -521,6 +602,12 @@ struct SporeScreen : widget::OpaqueWidget {
 			if (i == play && in)
 				ring(vg, c.x, c.y, dr + 1.2f, ink(0.95f), 1.5f);
 		}
+		if (const int i = drag.step - base; drag.on(drag.step) && i >= 0 && i < shown)
+			facade::stepBubble(vg, drag, discAt(i), box.size.x, ink(), rResin());
+		copy.draw(vg, rResin(), [this, shown, base](int st, math::Rect& r) {
+			r = math::Rect(cellOrigin(st - base), Vec(RG::kCellW, RG::cellH(rows)));
+			return st >= base && st - base < shown;
+		});
 	}
 };
 
@@ -630,7 +717,7 @@ struct SporeSound : widget::Widget {
 		if (m) {
 			const pushspore::Shown& s = m->surface_->shown;
 			const std::memory_order r = std::memory_order_relaxed;
-			for (int x : {s.famA.load(r), s.famB.load(r), s.filterA.load(r), s.filterB.load(r), s.edit.load(r)})
+			for (int x : {s.famA.load(r), s.famB.load(r), s.filterA.load(r), s.filterB.load(r), s.edit.load(r), s.lfoFast.load(r)})
 				g.addInt(x);
 			for (float x : {s.morph.load(r), s.energy.load(r)})
 				g.addFloat(x);
@@ -665,7 +752,7 @@ struct SporeSound : widget::Widget {
 		if (!moveCache.draw(args))
 			paintPart(args, P_MOVING);
 	}
-	void soundRow(NVGcontext* vg, float y, char which, int fam, int ft, NVGcolor c, bool edited) {
+	void soundRow(NVGcontext* vg, float y, char which, int fam, int ft, bool list, NVGcolor c, bool edited) {
 		using namespace cernes;
 		// The letter in a small key, full when it is the one edited (In / Out).
 		const float kx = 14.f;
@@ -678,7 +765,7 @@ struct SporeSound : widget::Widget {
 		std::string name = familyName(fam);
 		text(vg, kx + 28.f, y + 1.f, name.c_str(), kFontBig, c, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, 0.6f);
 		float nw = width(vg, name.c_str(), kFontBig, 0.6f);
-		std::string f = filterName(fam, ft);
+		std::string f = filterName(fam, ft, list);
 		textCut(vg, RG::kColW - 14.f, y + 1.5f, f.c_str(), kFontScreen, dim(), RG::kColW - 14.f - (kx + 28.f + nw + 12.f), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, true);
 	}
 	void paint(const DrawArgs& args) { paintPart(args, P_ALL); }
@@ -703,8 +790,9 @@ struct SporeSound : widget::Widget {
 		using namespace cernes;
 		int famA = s ? s->famA.load(r) : spore::F_CMOS, famB = s ? s->famB.load(r) : spore::F_FMHOT;  // (v2-spore) the demo
 		int edit = s ? s->edit.load(r) : 0;
-		soundRow(vg, RG::kRowAY, 'A', famA, s ? s->filterA.load(r) : 0, kAmber, edit == 0);
-		soundRow(vg, RG::kRowBY, 'B', famB, s ? s->filterB.load(r) : 2, kRed, edit == 1);
+		const int bits = s ? s->lfoFast.load(r) : 0;  // Surface::shownBits()
+		soundRow(vg, RG::kRowAY, 'A', famA, s ? s->filterA.load(r) : 0, (bits & 4) != 0, kAmber, edit == 0);
+		soundRow(vg, RG::kRowBY, 'B', famB, s ? s->filterB.load(r) : 2, (bits & 8) != 0, kRed, edit == 1);
 		// The morph A <> B: the groove of the two colours, the dose (the trunk), the morph as it plays (a tick).
 		float dose = s ? s->energy.load(r) : 0.3f, morph = s ? s->morph.load(r) : 0.3f;
 		const float x0 = RG::kMorphX0, x1 = RG::kMorphX1, y = RG::kMorphY;
@@ -861,10 +949,15 @@ facade::EditorConfig sporeEditor(RM* module) {
 	pushspore::Surface* s = module ? module->surface_.get() : nullptr;
 	core::EditorLink* link = s ? &s->editor : nullptr;
 	c.link = link;
+#ifdef PUSHRACK_APP
+	if (s)
+		c.more = [s](appcore::MoreList& l) { s->appMore(l); }, c.moreKey = [s] { return s->appMoreKey(); };
+#endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushspore::jackTable();
 	c.withLive(s ? &s->liveSet : nullptr, module);
 	c.ins = s ? &s->ins : nullptr;
+	c.insLocks = [](int, int) { return 1 | 4; };  // (28/12) SLOT A, its switches too
 	c.element[0] = kAmber;
 	c.element[1] = kRed;
 	// (2026-11-19, CERNES) the wood and the cream of the panel, magnified 1.5:
@@ -889,6 +982,13 @@ facade::EditorConfig sporeEditor(RM* module) {
 	c.build = [s](core::EditorTable& t) {
 		pushspore::editorBuild(t, s ? s->shown.famA.load() : spore::F_CMOS, s ? s->shown.famB.load() : spore::F_CMOS,
 		                        s ? s->shown.dynShow.load() : spore::SHOW_GLUE);
+#ifdef PUSHRACK_APP  // the sections FX:DYN shows one at a time, all of them for the page of the window
+		auto o = std::make_unique<core::EditorTable>();
+		for (int k = spore::SHOW_GLUE; k <= spore::SHOW_SENDS; k++) {
+			pushspore::editorBuild(*o, s ? s->shown.famA.load() : spore::F_CMOS, s ? s->shown.famB.load() : spore::F_CMOS, k);
+			t.also(*o);
+		}
+#endif
 	};
 	// The words of the Push, from what the surface published.
 	neurotable::Shelf* shelf = s ? &s->tables : nullptr;  // (fm_wt)
@@ -953,6 +1053,14 @@ facade::EditorConfig sporeEditor(RM* module) {
 		else
 			std::snprintf(out, size, "%s", v >= 0.5f ? "on" : "off");
 	};
+	// (29/12) What this sound does not read: dim, and the words say why.
+	c.idle = [link](const core::EditCell& cell, char* why, size_t size) {
+		const char* w = link ? pushspore::deafWhy(cell.t.ref, [link](int r) { return link->shown(r); }) : nullptr;
+		if (!w)
+			return false;
+		std::snprintf(why, size, "%s", w);
+		return true;
+	};
 	c.buttons = kSporeButtons;
 	c.buttonCount = static_cast<int>(sizeof(kSporeButtons) / sizeof(kSporeButtons[0]));
 	c.buttonLabel = [](int id, int state, char* out, size_t size) {
@@ -976,6 +1084,8 @@ facade::EditorConfig sporeEditor(RM* module) {
 		else if (id == RM_PATCH) {
 			for (int i = 0; i < spore::factory().count; i++) {
 				const spore::FactoryPatch& p = spore::factory().p[i];
+				if (i % 8 == 0 && i / 8 < spore::kFactoryPages)  // the pages of Browse, eight each
+					menu->addChild(createMenuLabel(spore::kFactoryPageNames[i / 8]));
 				menu->addChild(createCheckMenuItem(std::string(p.name) + "  (" + p.style + ")", "",
 				                                   [link, i]() { return link->actionState(pushspore::PA_PATCH) == i; },
 				                                   [link, i]() { link->act(pushspore::PA_PATCH, i | (APP->window->getMods() & GLFW_MOD_SHIFT ? pushspore::Surface::kPickLine : 0)); }));
@@ -1090,7 +1200,7 @@ const facade::Help kSporeHelp = {
 		"length needs. Its first line: the pattern (or the line) that plays, the view, the sound; at the right the step under the mouse (note, "
 		"velocity, probability, condition, ratchet, accent, slide, locks), else the length and the note that plays.",
 		"The steps with the mouse, the grammar of every machine: click = a note (the pen's) / erased, Shift + click = a soft "
-		"note (velocity 40) or back to 100, Alt + click = the last step, wheel = its note a degree (Shift: an octave), right click = note, "
+		"note (velocity 40) or back to 100, Alt + click = the last step, " RACK_MOD_CTRL_NAME " + drag = the step copied where it is let go, wheel = its note a degree (Shift: an octave), right click = note, "
 		"octave, accent, slide, tie (or from the note before), rest, velocity, length, probability, condition, micro-timing, ratchet, envelope, copy / "
 		"paste, clear, its locks in the editor, last step, page on the Push. Undo at the Push takes each click back.",
 		"Under the screen: the 32 scenes (A1-D8: the buttons = the rack's page shown) (click = next bar, Shift + click = now, held = store (if empty or edited), right click = go, store, replace, copy, clear, chain; SEQ CHAIN encoder 8 = the chain plays the NOTES or the whole SCENE), "
@@ -1164,12 +1274,13 @@ struct SporeWidget : ModuleWidget {
 		screen->box.pos = Vec(RG::kScreenX, RG::kScreenY);
 		screen->box.size = Vec(RG::kScreenW, RG::kScreenH);
 		addChild(screen);
+		facade::addPatternButton(this, Vec(RG::kScreenX + RG::kScreenW - 14.f - facade::kPatternButtonW, RG::kScreenY + 9.f), cernes::ink(), rResin());
 		SporeKeys* keys = new SporeKeys;
 		keys->m = module;
 		keys->box.pos = Vec(RG::kScreenX, RG::kKeysY);
 		keys->box.size = Vec(RG::kScreenW, RG::kKeyLabelY + 7.f - RG::kKeysY);
 		addChild(keys);
-		facade::addEditorScenes(this, module ? &module->surface_->editor : nullptr, Vec(RG::kSceneX, RG::kKeysY), Vec(8 * RG::kScenePitch, RG::kKeyH), 0.f, RG::kScenePitch);
+		facade::addPatternScenes(this, module ? &module->surface_->editor : nullptr, Vec(RG::kSceneX, RG::kKeysY), Vec(8 * RG::kScenePitch, RG::kKeyH), 0.f, RG::kScenePitch);
 
 		look::addEditor(this, sporeEditor(module), Vec(RG::kEditorX + 5.f, RG::kEditorY + 4.f), Vec(RG::kEditorW - 10.f, RG::kEditorH - 8.f), RG::kEditorZoom);
 
@@ -1230,16 +1341,28 @@ struct SporeWidget : ModuleWidget {
 		// A click loads the patch, as Browse does on the Push (on the audio
 		// thread: Spore::menuPatch), its line with Shift or into an empty pattern; Undo
 		// on the Push takes it back.
-		menu->addChild(createSubmenuItem("Factory patch", "", [m](ui::Menu* sub) {
-			for (int i = 0; i < spore::factory().count; i++) {
-				const spore::FactoryPatch& p = spore::factory().p[i];
-				sub->addChild(createCheckMenuItem(std::string(p.name) + "  (" + p.style + ")", "",
-				                                  [m, i]() { return m->surface_->sound == i; },
-				                                  [m, i]() { m->menuPatch.store(i | (APP->window->getMods() & GLFW_MOD_SHIFT ? pushspore::Surface::kPickLine : 0), std::memory_order_release); }));
-			}
-		}));
+		for (const bool line : {false, true})
+			menu->addChild(createSubmenuItem(line ? "Factory patch with its line" : "Factory patch", "", [m, line](ui::Menu* sub) {
+				for (int i = 0; i < spore::factory().count; i++) {
+					const spore::FactoryPatch& p = spore::factory().p[i];
+					sub->addChild(createCheckMenuItem(std::string(p.name) + "  (" + p.style + ")", "",
+					                                  [m, i]() { return m->surface_->sound == i; },
+					                                  [m, i, line]() { m->menuPatch.store(i | (line || (APP->window->getMods() & GLFW_MOD_SHIFT) ? pushspore::Surface::kPickLine : 0), std::memory_order_release); }));
+				}
+			}));
 		facade::addLiveMenu(menu, &m->surface_->liveSet, &pushspore::jackTable(), m);
 		facade::addTablesMenu(menu, m, &m->surface_->tables, "NEURO");  // (fm_wt)
+#ifdef PUSHRACK_APP
+		menu->addChild(createMenuItem("The two sounds change places", "", [link]() { link->act(pushspore::PA_SWAP_AB); }));
+		menu->addChild(createSubmenuItem("Your keys", "", [link](ui::Menu* sub) {  // (29/12) the keys PLAY of the panel, for the page
+			auto one = [&](const char* text, int action) {
+				sub->addChild(createCheckMenuItem(text, "", [link, action]() { return link->actionState(action) == 1; }, [link, action]() { link->act(action); }));
+			};
+			one("Held notes stay", pushspore::PA_LATCH);
+			one("What you hold repeats", pushspore::PA_ROLL);
+			one("Every note accented", pushspore::PA_ACCENT);
+		}));
+#endif
 	}
 	/// (fm_wt) A WAV dropped on the panel: a wavetable for the sound the editor shows.
 	void onPathDrop(const PathDropEvent& e) override {

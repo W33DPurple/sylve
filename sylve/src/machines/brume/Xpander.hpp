@@ -315,6 +315,39 @@ inline void fieldTextNative(const float* n, int f, int it, char* out, int size) 
 	}
 	xm::fieldText(c, f, it, out, size);
 }
+/// The integer of field `f` of item `it`, as natives `n` play it.
+inline int getFieldNative(const float* n, int f, int it) {
+	if (f == xm::F_AMT && it < 3)
+		return static_cast<int>(std::lround(100.f * n[XP_M1AMT + 3 * it])) + 100;
+	if (f == xm::F_RATE && it < 2)
+		return static_cast<int>(n[XP_LFO1 + it] * 255.f + 0.5f);
+	if ((f == xm::F_ATK || f == xm::F_DEC) && it == 0)
+		return static_cast<int>(n[f == xm::F_ATK ? XP_ENVATK : XP_ENVDEC] * 255.f + 0.5f);
+	float c[xm::kCodes];
+	codesOf(n, c);
+	return xm::getField(c, f, it);
+}
+/// Field `f` of item `it` to `v`: the native written, -1 = none.
+inline int setFieldNative(float* n, int f, int it, int v) {
+	const auto put = [n](int i, float x) {
+		n[i] = x;
+		return i;
+	};
+	v = v < 0 ? 0 : (v > xm::fieldMax(f) ? xm::fieldMax(f) : v);
+	if (it < 3 && f == xm::F_AMT)
+		return put(XP_M1AMT + 3 * it, 0.01f * static_cast<float>(v - 100));
+	if (it < 3 && (f == xm::F_SRC || f == xm::F_DST))
+		return put((f == xm::F_SRC ? XP_M1SRC : XP_M1DST) + 3 * it, static_cast<float>(v));
+	if (it < 2 && f == xm::F_RATE)
+		return put(XP_LFO1 + it, xm::byte01(v));
+	if (it == 0 && (f == xm::F_ATK || f == xm::F_DEC))
+		return put(f == xm::F_ATK ? XP_ENVATK : XP_ENVDEC, xm::byte01(v));
+	float c[xm::kCodes];
+	codesOf(n, c);
+	xm::setField(c, f, it, v);
+	const int code = xm::codeOf(f, it);
+	return code < 3 ? -1 : put(nativeOfCode(code), c[code]);
+}
 /// How many of the 20 slots sound.
 inline int slotsUsedNative(const float* n) {
 	int k = 0;

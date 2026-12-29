@@ -62,6 +62,33 @@ constexpr int kSeedFrames = 4 * 48000;
 
 struct SeedBank {
 	std::vector<int16_t> s[kSeeds];
+	/// (lot 26) The same at a half, a quarter and an eighth of the rate, for the grains that go up.
+	static constexpr int kHalves = 3;
+	std::vector<int16_t> half[kSeeds][kHalves];
+	static void halve(const std::vector<int16_t>& in, std::vector<int16_t>& out) {
+		constexpr int kSide = 15;
+		static const struct Fir {  // a windowed sinc at a quarter of the rate
+			float h[kSide + 1];
+			Fir() {
+				float sum = 0.f;
+				for (int k = 0; k <= kSide; k++) {
+					const float x = 1.5707963f * static_cast<float>(k), w = 0.42f + 0.5f * std::cos(3.1415927f * k / (kSide + 1.f)) + 0.08f * std::cos(6.2831853f * k / (kSide + 1.f));
+					h[k] = w * (k ? std::sin(x) / x : 1.f);
+					sum += k ? 2.f * h[k] : h[k];
+				}
+				for (float& c : h)
+					c /= sum;
+			}
+		} fir;
+		const int n = static_cast<int>(in.size());
+		out.resize(static_cast<size_t>(n / 2));
+		for (int i = 0; i < n / 2; i++) {
+			float y = fir.h[0] * in[static_cast<size_t>(2 * i)];
+			for (int k = 1; k <= kSide; k++)
+				y += fir.h[k] * static_cast<float>(in[static_cast<size_t>((2 * i + k) % n)] + in[static_cast<size_t>((2 * i - k + n) % n)]);
+			out[static_cast<size_t>(i)] = static_cast<int16_t>(std::lround(y > 32767.f ? 32767.f : (y < -32767.f ? -32767.f : y)));
+		}
+	}
 	static float rnd(uint32_t& x) {
 		x ^= x << 13;
 		x ^= x >> 17;
@@ -251,6 +278,40 @@ struct SeedBank {
 			}
 			store(s[8], f);
 		}
+		for (int k = 0; k < kSeeds; k++) {
+			for (int h = 0; h < kHalves; h++)
+				halve(h ? half[k][h - 1] : s[k], half[k][h]);
+			for (int b = 0; b < kPlaces; b++) {
+				double e = 0.0;
+				const int from = b * n / kPlaces, to = (b + 1) * n / kPlaces;
+				for (int i = from; i < to; i++)
+					e += static_cast<double>(s[k][i]) * s[k][i];
+				level[k][b] = static_cast<float>(std::sqrt(e / (to - from)) / 32767.0);
+			}
+		}
+	}
+	/// (lot 26) The place nearest to `pos` where the seed sounds: VOICE is silent between its words, and a GEN that fell
+	/// there came 18 dB under the others.
+	static constexpr int kPlaces = 240;
+	float level[kSeeds][kPlaces] = {};
+	float sounding(int seed, float pos) const {
+		const int at = static_cast<int>(clampf(pos, 0.f, 0.999f) * kPlaces);
+		for (int d = 0; d < kPlaces; d++)
+			for (int side = -1; side < 2; side += 2) {
+				const int b = at + side * d;
+				// 0.11: half of the seed's own. The two places after it too: a word that ends there is a silence.
+				if (b >= 0 && b + 2 < kPlaces && level[seed][b] > 0.11f && level[seed][b + 1] > 0.11f && level[seed][b + 2] > 0.11f)
+					return d ? (static_cast<float>(b) + 0.5f) / kPlaces : pos;
+			}
+		return pos;
+	}
+	bool silent(int seed, float pos) const { return level[seed][static_cast<int>(clampf(pos, 0.f, 0.999f) * kPlaces)] < 0.004f; }
+	/// (lot 26) It is silent somewhere (VOICE between its words): stretched x8 to x50, a hole lasts for bars.
+	bool holes(int seed) const {
+		for (int b = 0; b + 1 < kPlaces; b++)
+			if (level[seed][b] < 0.004f && level[seed][b + 1] < 0.004f)
+				return true;
+		return false;
 	}
 	static const SeedBank& get() {
 		static const SeedBank b;
@@ -281,6 +342,32 @@ struct WindowTable {
 	}
 };
 
+/// (lot 26) How a grain reads its source: four points when it goes down or stays; when it goes up, the
+/// source is first cut at what the output can hold (a windowed sinc two periods a side). Two points
+/// before: a grain two octaves up folded all its top back under its note.
+struct Kernel {
+	static constexpr int kOver = 128;
+	float h[2 * kOver + 2];
+	Kernel() {
+		for (int i = 0; i < 2 * kOver + 2; i++) {
+			const float x = static_cast<float>(i) / kOver, c = x < 2.f ? std::cos(0.7853982f * x) : 0.f;
+			h[i] = c * c * (i ? std::sin(3.14159265f * x) / (3.14159265f * x) : 1.f);
+		}
+	}
+	static const Kernel& get() {
+		static const Kernel k;
+		return k;
+	}
+	float at(float x) const {
+		x = x * kOver;
+		const int i = static_cast<int>(x);
+		return i >= 2 * kOver ? 0.f : h[i] + (h[i + 1] - h[i]) * (x - static_cast<float>(i));
+	}
+	static float cubic(float a, float b, float c, float d, float f) {
+		return b + 0.5f * f * (c - a + f * (2.f * a - 5.f * b + 4.f * c - d + f * (3.f * (b - c) + d - a)));
+	}
+};
+
 enum Param {
 	P_POS, P_SPRAY, P_SIZE, P_DENSITY, P_PITCH, P_JITTER, P_OCTAVE, P_REVERSE,
 	P_FROM, P_SEED, P_FREEZE, P_INGAIN, P_SCAN, P_DRIFTRT, P_DRIFT, P_SYNC,
@@ -292,7 +379,8 @@ enum Param {
 enum Mode { MODE_GRAINS, MODE_STRETCH };
 constexpr int kFromSeed = 0, kFromFile = 11;
 constexpr int kVoices = 8;
-constexpr int kGrains = 64;
+constexpr int kGrains = 80;
+constexpr int kShared = 64;  // (lot 26) the keys share these; the others for the chord that comes while one goes
 constexpr int kMemSeconds = 8;
 constexpr int kMemFrames = kMemSeconds * 48000;
 
@@ -306,12 +394,15 @@ struct Grain {
 	float shape = 0.f;
 	int8_t seed = -1;          // a seed's, or -1 = the memory
 	int8_t voice = 0;
+	float vel = 1.f;   // (lot 26) of the strike it was born under
+	float left = 0.f;  // (lot 26) over 0: its key is gone and its voice plays another; it fades from there, alone
 };
 struct Voice {
 	int key = -1;
 	float vel = 1.f, press = 0.f;
 	ownpoly::Adsr amp;
 	float countdown = 0.f;
+	bool owed = false;  // (lot 26) SYNC: struck, no grain yet
 	float ampNow = 0.f;
 	float shPh = 0.5f;  // (lot 0312) STRETCH: its pitch shifter's crossfade, 0..1 (0.5: one head, C4)
 };
@@ -391,8 +482,11 @@ struct Engine {
 	float v[P_COUNT] = {};
 	float sr = 48000.f;
 	int genStyle = -1;
+	int drawLaw = 1;  // (lot 26) law 17: every style its cloud
+	bool drawnStretch = false;  // the STRETCH on is GEN's, not the hand's: the next GEN may leave it
 	const SeedBank& bank = SeedBank::get();
 	const WindowTable& win = WindowTable::get();
+	const Kernel& kernel = Kernel::get();
 	// The memory: what From eats, recorded without end (or a file loaded).
 	std::vector<int16_t> mem;  // interleaved L R, kMemFrames frames
 	int write = 0, filled = 0;
@@ -424,7 +518,7 @@ struct Engine {
 	float driftPh = 0.f;
 	float stutterPos = -1.f;
 	int slowCount = 0;
-	float aC = 0.f, dC = 0.f, sus = 0.f, rC = 0.f;
+	float aC = 0.f, dC = 0.f, sus = 0.f, rC = 0.f, leftC = 0.999f;
 	ownpoly::Svf fl, fr;
 	float fg = 0.5f, fk = 1.f;
 	float outGain = 1.f;
@@ -457,7 +551,7 @@ struct Engine {
 	static constexpr float kSignal = 0.003f;  // V: under it, nothing
 	int fallbackSeed() const {
 		if (genStyle >= 0)
-			return recipe(genStyle).seeds[0];
+			return recipe(genStyle, drawLaw).seeds[0];
 		return iv(P_SEED);
 	}
 
@@ -481,13 +575,19 @@ struct Engine {
 		int i = alloc.take(key, [this](int k) { return voice[k].amp.stage == ownpoly::Adsr::OFF; });
 		Voice& vo = voice[i];
 		vm.start(i, velocity, vo.amp.stage != ownpoly::Adsr::OFF);  // (parnote)
-		vo.key = key;
 		vo.vel = clampf(static_cast<float>(velocity) / 127.f, 0.05f, 1.f);
+		// (lot 26) The grains of the key this voice had (up to a second long) rose again with the new one.
+		if (vo.key != key || vo.amp.stage == ownpoly::Adsr::OFF)
+			for (Grain& G : grain)
+				if (G.on && G.voice == i && G.left <= 0.f)
+					G.left = std::fmax(vo.ampNow * G.vel, 1e-6f);
 		if (vo.amp.stage == ownpoly::Adsr::OFF) {
 			vo.press = 0.f;
 			vo.shPh = 0.5f;
 		}
+		vo.key = key;
 		vo.countdown = 0.f;  // a grain at once
+		vo.owed = true;
 		vo.amp.on();
 	}
 	void noteOff(int key) {
@@ -588,6 +688,7 @@ struct Engine {
 		dC = ownpoly::coef(seconds(v[P_DECAY]), sr);
 		sus = clamp01(v[P_SUSTAIN]);
 		rC = ownpoly::coef(seconds(v[P_RELEASE]), sr);
+		leftC = std::exp(-1.f / (0.02f * sr));  // (lot 26)
 		float hz = 40.f * std::pow(500.f, clamp01(v[P_CUTOFF]));
 		fg = ownpoly::prewarp(hz, sr);
 		fk = 2.f - 1.85f * clamp01(v[P_RESO]);
@@ -618,17 +719,35 @@ struct Engine {
 		frames = filled;
 		rate = sr;
 	}
-	float readSeed(int seed, double pos, int frames) const {
-		const int16_t* d = bank.s[seed].data();
-		int i = static_cast<int>(pos);
-		float f = static_cast<float>(pos - i);
-		i %= frames;
-		if (i < 0)
-			i += frames;
-		int j = i + 1 >= frames ? 0 : i + 1;
-		return (d[i] + (d[j] - d[i]) * f) * (1.f / 32767.f);
+	static int turn(int i, int span) {
+		i %= span;
+		return i < 0 ? i + span : i;
 	}
-	void readMem(double pos, int frames, bool ring, float& l, float& r) const {
+	/// `step`: how many frames of the source go by a sample (lot 26).
+	float readSeed(int seed, double pos, int frames, float step = 1.f) const {
+		const int16_t* d = bank.s[seed].data();
+		for (int h = 0; h < SeedBank::kHalves && step > 2.f; h++) {
+			d = bank.half[seed][h].data();
+			frames /= 2;
+			pos *= 0.5;
+			step *= 0.5f;
+		}
+		const double at = std::floor(pos);
+		const float f = static_cast<float>(pos - at);
+		const int i = turn(static_cast<int>(at), frames);
+		if (step <= 1.06f) {
+			if (i > 0 && i + 2 < frames)
+				return Kernel::cubic(d[i - 1], d[i], d[i + 1], d[i + 2], f) * (1.f / 32767.f);
+			return Kernel::cubic(d[turn(i - 1, frames)], d[i], d[turn(i + 1, frames)], d[turn(i + 2, frames)], f) * (1.f / 32767.f);
+		}
+		const float in = 1.f / step;
+		const int side = static_cast<int>(2.f * step);
+		float y = 0.f;
+		for (int k = -side; k <= side + 1; k++)
+			y += kernel.at(std::fabs(static_cast<float>(k) - f) * in) * d[turn(i + k, frames)];
+		return y * in * (1.f / 32767.f);
+	}
+	void readMem(double pos, int frames, bool ring, float& l, float& r, float step = 1.f) const {
 		int i = static_cast<int>(std::floor(pos));
 		float f = static_cast<float>(pos - std::floor(pos));
 		int span = ring ? kMemFrames : frames;
@@ -636,12 +755,24 @@ struct Engine {
 			l = r = 0.f;
 			return;
 		}
-		i %= span;
-		if (i < 0)
-			i += span;
-		int j = i + 1 >= span ? 0 : i + 1;
-		l = (mem[2 * i] + (mem[2 * j] - mem[2 * i]) * f) * (1.f / 32767.f);
-		r = (mem[2 * i + 1] + (mem[2 * j + 1] - mem[2 * i + 1]) * f) * (1.f / 32767.f);
+		i = turn(i, span);
+		if (step <= 1.06f) {
+			const int a = 2 * turn(i - 1, span), b = 2 * i, c = 2 * turn(i + 1, span), d = 2 * turn(i + 2, span);
+			l = Kernel::cubic(mem[a], mem[b], mem[c], mem[d], f) * (1.f / 32767.f);
+			r = Kernel::cubic(mem[a + 1], mem[b + 1], mem[c + 1], mem[d + 1], f) * (1.f / 32767.f);
+			return;
+		}
+		const float in = 1.f / step;
+		const int side = static_cast<int>(2.f * step);
+		float yl = 0.f, yr = 0.f;
+		for (int k = -side; k <= side + 1; k++) {
+			const float w = kernel.at(std::fabs(static_cast<float>(k) - f) * in);
+			const int at = 2 * turn(i + k, span);
+			yl += w * mem[at];
+			yr += w * mem[at + 1];
+		}
+		l = yl * in * (1.f / 32767.f);
+		r = yr * in * (1.f / 32767.f);
 	}
 	/// The effective cloud: the params with the gestures and the pressure on them.
 	struct Cloud {
@@ -744,15 +875,33 @@ struct Engine {
 		const bool live = seed < 0 && iv(P_FROM) != kFromFile;
 		if (live) {
 			// Behind the head: POSITION 0 = the newest (the grain must not catch the head up).
-			float usable = static_cast<float>(filled) - travel - 256.f;
+			// (lot 26) The memory full, its oldest second is written over while the grain reads: not taken.
+			float usable = static_cast<float>(filled) - travel - 256.f - (filled >= kMemFrames && !frozenNow ? static_cast<float>(len) : 0.f);
 			if (usable < 64.f)
 				return;
 			float back = 128.f + travel * (G.inc > 0.f ? 1.f : 0.f) + p * usable;
 			start = static_cast<double>(write) - back;
 		}
-		else
+		else {
+			// (lot 26) A grain in a silence of the seed (VOICE between its words) goes to the word beside it: SCAN or
+			// DRIFT, slow, left the cloud there for 20 s with nothing heard.
+			if (seed >= 0 && bank.silent(seed, p))
+				p = clamp01(bank.sounding(seed, p) + 0.01f * rng.bi());
+			// (lot 26) A grain that crossed the end of a seed or of a file (its start, backwards) jumped to the
+			// other: a click. Those that would are folded back inside, the others start where they did.
 			start = static_cast<double>(p) * frames;
+			const double lo = G.inc < 0.f ? travel + 3.0 : 2.0, hi = G.inc < 0.f ? frames - 3.0 : frames - travel - 4.0;
+			if (hi > lo) {
+				if (start > hi)
+					start = 2.0 * hi - start;
+				if (start < lo)
+					start = 2.0 * lo - start;
+				start = start > hi ? hi : start;
+			}
+		}
 		G.on = true;
+		G.vel = 0.5f + 0.5f * vo.vel;
+		G.left = 0.f;
 		G.pos = start;
 		G.len = len;
 		G.age = 0;
@@ -766,7 +915,7 @@ struct Engine {
 		// (v6) the overlap as it can be: 64 grains shared by the keys that sound
 		// (SWARM asked for 60 a key and got fewer: its cloud fell 5 dB)
 		float overlap = c.rateHz * c.sizeSec;
-		const float most = static_cast<float>(kGrains) / static_cast<float>(activeVoices > 0 ? activeVoices : 1);
+		const float most = static_cast<float>(kShared) / static_cast<float>(activeVoices > 0 ? activeVoices : 1);
 		overlap = overlap < most ? overlap : most;
 		float power = overlap * windowPower(c.shape);
 		// (v6 textures) The floor kept a thin cloud from spiking; on Core's clock
@@ -910,8 +1059,18 @@ struct Engine {
 			Cloud c = cloud(vo);
 			if (c.sync > 0) {
 				bool hit = syncHit[c.sync];
-				if (hit && clock.tick >= 0)
+				// (lot 26) A key struck between two hits of the clock had no grain before the next one: let go
+				// before it, it was silent (a stab played a little late, a whole bar of GEN). It has its first
+				// grain at once when the hit just went by, on the next one when that is nearer, and as it is let
+				// go at the latest.
+				if (!hit && vo.owed) {
+					const int div = c.sync == 1 ? 12 : c.sync == 3 ? 3 : 6;
+					hit = 2 * static_cast<int>(tk % div) < div || vo.amp.stage == ownpoly::Adsr::RELEASE;
+				}
+				if (hit && clock.tick >= 0) {
 					startGrain(i, c);
+					vo.owed = false;
+				}
 				else if (clock.tick < 0) {  // no clock: free at the division's rate
 					vo.countdown -= 1.f;
 					if (vo.countdown <= 0.f) {
@@ -923,7 +1082,10 @@ struct Engine {
 			else {
 				vo.countdown -= 1.f;
 				if (vo.countdown <= 0.f) {
-					vo.countdown = sr / c.rateHz * (0.5f + rng.uni());
+					// (lot 26) no faster than its share of the grains: they fell out at random, and
+					// the chord that came found none free
+					const float most = static_cast<float>(kShared) / (static_cast<float>(activeVoices) * c.sizeSec);
+					vo.countdown = sr / std::fmin(c.rateHz, most) * (0.5f + rng.uni());
 					startGrain(i, c);
 				}
 			}
@@ -935,14 +1097,23 @@ struct Engine {
 			Grain& G = grain[k];
 			if (!G.on)
 				continue;
-			float w = window(G) * voice[G.voice].ampNow * (0.5f + 0.5f * voice[G.voice].vel);
+			float w = window(G);
+			if (G.left > 0.f) {  // (lot 26)
+				w *= G.left;
+				G.left *= leftC;
+				if (G.left < 1e-4f)
+					G.on = false;
+			}
+			else
+				w *= voice[G.voice].ampNow * G.vel;
+			const float step = std::fabs(G.inc);
 			float a, b;
 			if (G.seed >= 0) {
 				int frames = static_cast<int>(bank.s[G.seed].size());
-				a = b = readSeed(G.seed, G.pos, frames);
+				a = b = readSeed(G.seed, G.pos, frames, step);
 			}
 			else
-				readMem(G.pos, iv(P_FROM) == kFromFile ? fileFrames : filled, ringMem, a, b);
+				readMem(G.pos, iv(P_FROM) == kFromFile ? fileFrames : filled, ringMem, a, b, step);
 			sl += a * w * G.gl;
 			sr2 += b * w * G.gr;
 			G.pos += G.inc;
@@ -1110,8 +1281,8 @@ struct Engine {
 		float octave, reverse, scan;
 		float attLo, attHi, relLo, relHi;
 	};
-	static const Recipe& recipe(int st) {
-		static const Recipe t[16] = {
+	static const Recipe& recipe(int st, int law) {
+		static const Recipe t[31] = {
 			{{1, 4, 3}, 0.55f, 0.75f, 0.45f, 0.65f, 0.35f, 0.1f, 0.35f, 0, 0.25f, 0.1f, 0.05f, 0.4f, 0.65f, 0.6f, 0.8f},   // PSYCHILL
 			{{7, 6, 2}, 0.2f, 0.45f, 0.4f, 0.7f, 0.4f, 0.55f, 0.9f, 2, 0.1f, 0.2f, 0.f, 0.f, 0.15f, 0.3f, 0.5f},       // FOREST
 			{{3, 0, 5}, 0.45f, 0.65f, 0.35f, 0.55f, 0.25f, 0.2f, 0.5f, 1, 0.f, 0.15f, 0.02f, 0.1f, 0.3f, 0.5f, 0.7f},    // DUB
@@ -1128,8 +1299,25 @@ struct Engine {
 			{{2, 1, 6}, 0.3f, 0.5f, 0.6f, 0.85f, 0.35f, 0.4f, 0.75f, 2, 0.35f, 0.1f, 0.03f, 0.f, 0.15f, 0.3f, 0.55f},   // FULL-ON
 			{{6, 5, 0}, 0.25f, 0.55f, 0.45f, 0.75f, 0.6f, 0.4f, 0.85f, -1, 0.1f, 0.4f, -0.05f, 0.f, 0.25f, 0.4f, 0.65f}, // DARKPSY
 			{{2, 6, 8}, 0.08f, 0.3f, 0.6f, 0.9f, 0.5f, 0.6f, 1.f, 3, 0.2f, 0.25f, 0.f, 0.f, 0.05f, 0.15f, 0.35f},      // HI-TECH
+			// (lot 26) Law 17. These fifteen had HI-TECH's, whatever they are: crumbs of 8 to 25 ms at every 1/32.
+			{{8, 6, 0}, 0.2f, 0.42f, 0.45f, 0.7f, 0.35f, 0.55f, 0.9f, 2, 0.f, 0.3f, 0.f, 0.f, 0.08f, 0.2f, 0.4f},       // MENTAL
+			{{6, 0, 8}, 0.18f, 0.4f, 0.55f, 0.8f, 0.45f, 0.6f, 0.95f, 3, 0.1f, 0.25f, 0.f, 0.f, 0.06f, 0.15f, 0.35f},   // ACIDCORE
+			{{3, 6, 5}, 0.4f, 0.65f, 0.4f, 0.65f, 0.3f, 0.25f, 0.6f, 2, 0.05f, 0.2f, 0.02f, 0.02f, 0.25f, 0.4f, 0.7f},  // TECHNO: the dub chord, chopped
+			{{4, 6, 2}, 0.15f, 0.9f, 0.3f, 0.85f, 0.7f, 0.f, 0.95f, -1, 0.4f, 0.5f, 0.08f, 0.f, 0.6f, 0.2f, 0.85f},     // FREE
+			{{3, 1, 7}, 0.35f, 0.55f, 0.5f, 0.7f, 0.2f, 0.3f, 0.6f, 2, 0.1f, 0.05f, 0.f, 0.f, 0.12f, 0.3f, 0.5f},       // HOUSE
+			{{7, 8, 0}, 0.25f, 0.45f, 0.4f, 0.6f, 0.25f, 0.55f, 0.85f, 2, 0.05f, 0.1f, 0.f, 0.f, 0.06f, 0.2f, 0.4f},    // FUNK
+			{{3, 1, 4}, 0.45f, 0.65f, 0.55f, 0.75f, 0.15f, 0.15f, 0.4f, 2, 0.35f, 0.f, 0.02f, 0.05f, 0.25f, 0.35f, 0.6f},  // DISCO
+			{{7, 4, 2}, 0.45f, 0.7f, 0.4f, 0.6f, 0.2f, 0.1f, 0.4f, 0, 0.1f, 0.05f, 0.02f, 0.05f, 0.3f, 0.45f, 0.7f},    // JAZZ
+			{{7, 1, 3}, 0.35f, 0.6f, 0.45f, 0.65f, 0.2f, 0.2f, 0.5f, 0, 0.05f, 0.f, 0.f, 0.f, 0.2f, 0.35f, 0.55f},      // SWING
+			{{7, 4, 5}, 0.5f, 0.75f, 0.35f, 0.55f, 0.35f, 0.15f, 0.45f, 1, 0.1f, 0.3f, 0.03f, 0.05f, 0.3f, 0.5f, 0.7f}, // LOFI
+			{{3, 1, 7}, 0.6f, 0.85f, 0.5f, 0.7f, 0.15f, 0.f, 0.25f, 0, 0.2f, 0.f, 0.03f, 0.3f, 0.6f, 0.55f, 0.75f},     // CLASSIC
+			{{7, 2, 1}, 0.4f, 0.7f, 0.4f, 0.65f, 0.4f, 0.2f, 0.6f, 0, 0.25f, 0.15f, 0.04f, 0.02f, 0.35f, 0.45f, 0.75f}, // WORLD
+			{{2, 7, 0}, 0.3f, 0.5f, 0.45f, 0.65f, 0.3f, 0.5f, 0.8f, 2, 0.15f, 0.1f, 0.f, 0.f, 0.1f, 0.3f, 0.55f},       // AFRO
+			{{1, 4, 3}, 0.5f, 0.75f, 0.5f, 0.7f, 0.3f, 0.1f, 0.4f, 0, 0.3f, 0.1f, 0.05f, 0.15f, 0.45f, 0.5f, 0.75f},    // DNB: the pad of liquid
+			{{8, 0, 7}, 0.25f, 0.5f, 0.4f, 0.65f, 0.35f, 0.45f, 0.8f, 2, 0.05f, 0.25f, 0.f, 0.f, 0.1f, 0.25f, 0.45f},   // BREAKS
 		};
-		return t[st < 0 ? 0 : (st > 15 ? 15 : st)];
+		const int last = law >= 17 ? 30 : 15;
+		return t[st < 0 ? 0 : (st > last ? last : st)];
 	}
 	void gen(uint32_t seed, int role) {
 		rng.s = seed * 2654435761u + 0x9011E5u;
@@ -1140,7 +1328,9 @@ struct Engine {
 			static const int byRole[10] = {0, 3, 4, 9, 6, 1, 13, 7, 14, 15};
 			st = byRole[role >= 0 && role < 10 ? role : 0];
 		}
-		const Recipe& R = recipe(st);
+		const Recipe& R = recipe(st, drawLaw);
+		driftPh = 0.f;
+		scanOff = 0.0;  // (lot 26) a cloud drawn starts where its POSITION says, not where the SCAN of the one before had gone (a silence: -40 dB)
 		if (iv(P_FROM) == kFromSeed)
 			v[P_SEED] = static_cast<float>(R.seeds[rng.uni() < 0.6f ? 0 : (rng.uni() < 0.6f ? 1 : 2)]);
 		v[P_SIZE] = rng.in(R.sizeLo, R.sizeHi);
@@ -1148,6 +1338,8 @@ struct Engine {
 		v[P_SPRAY] = rng.in(0.f, R.sprayHi);
 		v[P_SHAPE] = rng.in(R.shapeLo, R.shapeHi);
 		v[P_POS] = rng.in(0.05f, 0.8f);
+		if (drawLaw >= 17 && iv(P_FROM) == kFromSeed)  // (lot 26) never in a silence of the seed
+			v[P_POS] = bank.sounding(iv(P_SEED), v[P_POS]);
 		v[P_SYNC] = static_cast<float>(R.sync >= 0 ? R.sync : (rng.uni() < 0.5f ? 0 : 2));
 		v[P_OCTAVE] = rng.uni() < 0.6f ? rng.in(0.f, R.octave) : 0.f;
 		v[P_REVERSE] = rng.uni() < 0.6f ? rng.in(0.f, R.reverse) : 0.f;
@@ -1165,15 +1357,31 @@ struct Engine {
 		v[P_PITCH] = 0.f;
 		// (lot 0312) STRETCH: drawn last (the draws above as before), in the styles
 		// of the slow pads; a STRETCH the hand chose stays (kKeep) and gets its pad.
-		static const float kStretchWeight[16] = {0.35f, 0.15f, 0.25f, 0.5f, 0.1f, 0.2f, 0.3f, 0.2f,  // PSYCHILL .. PROG
-		                                         0.05f, 0.f, 0.f, 0.05f, 0.f, 0.05f, 0.3f, 0.f};  // TRIBE .. HI-TECH
+		static const float kStretchWeight[31] = {0.35f, 0.15f, 0.25f, 0.5f, 0.1f, 0.2f, 0.3f, 0.2f,  // PSYCHILL .. PROG
+		                                         0.05f, 0.f, 0.f, 0.05f, 0.f, 0.05f, 0.3f, 0.f,  // TRIBE .. HI-TECH
+		                                         0.f, 0.f, 0.2f, 0.3f, 0.05f, 0.f, 0.1f, 0.15f,  // (lot 26) MENTAL .. JAZZ (read past the table before)
+		                                         0.05f, 0.25f, 0.35f, 0.2f, 0.05f, 0.25f, 0.05f};  // SWING .. BREAKS
 		const float pick = rng.uni();
 		v[P_FACTOR] = rng.uni();
 		const float w = rng.uni();
 		v[P_WINDOW] = static_cast<float>(w < 0.2f ? 1 : (w < 0.7f ? 2 : 3));
 		v[P_SMEAR] = rng.in(0.55f, 1.f);
-		if (iv(P_MODE) == MODE_GRAINS && pick < kStretchWeight[st])
+		// (lot 26) The STRETCH a GEN had drawn stayed as if the hand had chosen it: every GEN after it was a
+		// stretched pad, whatever the style.
+		if (drawLaw >= 17 && drawnStretch)
+			v[P_MODE] = static_cast<float>(MODE_GRAINS);
+		const bool hands = iv(P_MODE) == MODE_STRETCH;
+		if (iv(P_MODE) == MODE_GRAINS && pick < kStretchWeight[st > 15 && drawLaw < 17 ? 15 : (st > 30 ? 30 : st)])
 			v[P_MODE] = static_cast<float>(MODE_STRETCH);
+		drawnStretch = !hands && iv(P_MODE) == MODE_STRETCH;
+		if (drawLaw >= 17 && iv(P_MODE) == MODE_STRETCH && iv(P_FROM) == kFromSeed && bank.holes(iv(P_SEED))) {  // (lot 26)
+			int with = 1;  // CHOIR
+			for (int k = 2; k >= 0; k--)
+				if (!bank.holes(R.seeds[k]))
+					with = R.seeds[k];
+			v[P_SEED] = static_cast<float>(with);
+			v[P_POS] = bank.sounding(with, v[P_POS]);
+		}
 		if (iv(P_MODE) == MODE_STRETCH) {  // a pad: it swells in, it holds, it lingers
 			v[P_ATTACK] = v[P_ATTACK] > 0.45f ? v[P_ATTACK] : rng.in(0.45f, 0.65f);
 			v[P_SUSTAIN] = v[P_SUSTAIN] > 0.85f ? v[P_SUSTAIN] : 0.9f;
@@ -1189,6 +1397,12 @@ namespace canopee {
 /// (lot 0312) GRAINS's host: in STRETCH its first page is the stretch's.
 struct PollenHost : GestHost<pollen::Engine> {
 	explicit PollenHost(int id) : GestHost<pollen::Engine>(id) {}
+	void genLaw(int law) override { e.drawLaw = law; }  // (lot 26)
+	/// (lot 26) POSITION where the seed sounds, once CANOPEE's Natives have moved it: in VOICE it fell between two words.
+	void land() {
+		if (e.iv(pollen::P_FROM) == pollen::kFromSeed)
+			e.v[pollen::P_POS] = e.bank.sounding(e.iv(pollen::P_SEED), e.v[pollen::P_POS]);
+	}
 	int firstParam(int encoder) const override {
 		if (encoder < 0 || encoder >= push::kEncoders)
 			return -1;

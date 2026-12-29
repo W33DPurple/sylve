@@ -203,6 +203,8 @@ constexpr int kStrings = 4;  // the most a course has
 constexpr int kVoices = 12;
 /// The top key of each instrument (MODEL order).
 constexpr int kHighest[M_COUNT] = {88, 88, 88, 103, 89, 89, 84, 84, 91, 91, 93, 88, 86, 91, 88, 84, 96, 86, 96, 86};
+/// (lot 26) What each loses over A3, in dB an octave (measured on the notes A2 to A6).
+constexpr float kTreble[M_COUNT] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 2.f, 0.f, 0.f, 2.5f, 0.f, 0.f, 0.f, 0.f, 1.5f, 0.8f, 3.f, 2.5f, 0.f, 0.f};
 constexpr int kRoom = 4096;   // the line of a string: C1 at 96 kHz
 constexpr int kExcRoom = 4096;
 
@@ -426,7 +428,7 @@ struct Engine {
 	/// The pluck (or the tangent) into the voice's excitation.
 	void pluckInto(Voice& x, float vel) {
 		const ModelDef& d = def();
-		float pick = clamp01(p[PL_PICK]);
+		float pick = clamp01(p[PL_PICK] + 0.03f * rng.next());  // (lot 26) no two plucks alike: the nail, the place
 		float vs = clamp01(p[PL_VELOCITY]);
 		float vv = (1.f - vs) * 0.7f + vs * vel;
 		float ms = d.pulseMs * around(1.f - pick, 1.2f) * (1.35f - 0.7f * vv);
@@ -438,7 +440,7 @@ struct Engine {
 			len = static_cast<int>(0.35f * period);  // never a spike much shorter than the period
 		if (len < 2)
 			len = 2;
-		float pos = clampf(d.pos * around(p[PL_POSITION], 1.2f), 0.03f, 0.5f);
+		float pos = clampf(d.pos * around(p[PL_POSITION], 1.2f) * (1.f + 0.04f * rng.next()), 0.03f, 0.5f);
 		int at = static_cast<int>(pos * period);
 		if (at < 1)
 			at = 1;
@@ -510,7 +512,9 @@ struct Engine {
 	}
 	float noteGain(float note) const {
 		// (calibrated: tests/test_sons4_cordes.cpp) the bass a little up, the top down.
-		return std::exp2(-0.12f * (note - 60.f) / 12.f) * def().gain;
+		// (lot 26) The bright ones of the world more so over A3 (kTreble): A5 stood 8 to 13 dB over A2.
+		const float over = note > 57.f ? std::fmin((note - 57.f) / 12.f, 2.f) : 0.f;
+		return std::exp2(-0.12f * (note - 60.f) / 12.f - kTreble[model()] * over / 6.02f) * def().gain;
 	}
 	Voice* pick(int note) {
 		for (Voice& x : v)
