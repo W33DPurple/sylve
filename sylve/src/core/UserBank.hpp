@@ -195,7 +195,12 @@ struct UserBank {
 		uint32_t d = renameDone_.load(std::memory_order_acquire);
 		return (d >> 8) == ticket ? static_cast<int>(d & 0xFFu) : -1;
 	}
-	void askLoad(int index) { post(loadAsk_, index); }
+	// Keep the destination with this request, including while its sound is being decoded.
+	void askLoad(int index, int track = -1) {
+		const uint32_t seq = (loadAsk_.load(std::memory_order_relaxed) >> 16) + 1;
+		loadAsk_.store((seq << 16) | (((track + 1) & 255) << 8) | (index & 255), std::memory_order_release);
+	}
+	int incomingTrack() const { return incomingTrack_; }
 	void askDelete(int index) { post(deleteAsk_, index); }
 	void askRestore() { post(restoreAsk_, 0); }
 	/// File `index` of the list into family `tag` (0..255; a machine with `retag`).
@@ -302,10 +307,11 @@ struct UserBank {
 			saveBusy_.store(false, std::memory_order_release);
 		}
 		int i;
-		if (take(loadAsk_, loadSeen_, i) && incomingFree()) {
+		if (incomingFree() && take(loadAsk_, loadSeen_, i)) {
 			std::string text;
 			if (i >= 0 && i < static_cast<int>(names_.size()) && read(root / fs::u8path(names_[i] + ".json"), text) && decode && decode(text)) {
 				incomingIndex_ = i;
+				incomingTrack_ = int((loadSeen_ >> 8) & 255) - 1;
 				incoming_.store(true, std::memory_order_release);
 			}
 			else
@@ -603,7 +609,7 @@ private:
 	std::atomic<uint32_t> tagAsk_{0};
 	std::atomic<int> moved_{-1};
 	std::atomic<bool> incoming_{false};
-	int incomingIndex_ = 0;
+	int incomingIndex_ = 0, incomingTrack_ = -1;
 	List list_[2];
 	std::atomic<int> front_{0};
 	std::atomic<int> trashed_{0};

@@ -103,6 +103,14 @@ Click a picture to see the page of the machine in full. [What each one does, and
 - **Recording machine by machine**, one WAV each, lined up.
 - **Stuck?** Press H and ask in your own words: the answer lights the place to click.
 
+## New in 1.7
+
+- **The effect of one step shows its own knobs**: right click a step, choose RAT, and DIST, FILTER and VOLUME are there, for that step only (RACINE, SPORE, CANOPÉE, FORÊT, ÉPINE, ROSÉE).
+- **FORÊT tells apart its sounds**: ANALOG, the circuit of a machine; SYNTH; SAMPLES, your files. In the list, with the arrows and in FIND.
+- FORÊT: every setting of its 515 sounds compared with what its engine reads, and nine analog sounds of the 909, the 808 and the 606 nearer to recordings of the machines.
+- ÉPINE: an insert on each pad, among the 130 effects.
+- The 303 of RACINE and SPORE goes from saw to square without a jump.
+
 ## New in 1.6
 
 - Every machine has a new page, made for the mouse. The panels of before are still there: right click a machine in the list, "The old panels in place of the pages".

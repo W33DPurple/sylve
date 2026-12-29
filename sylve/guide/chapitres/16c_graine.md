@@ -13,6 +13,17 @@ Le temps (SOURCE 1/9, encodeur 4) : FREE, REPITCH (la vitesse, comme un disque),
 
 **Au départ** : slots vides ; Shift + Browse ouvre les fichiers, ou dépose des fichiers à la souris : un sur un slot, plusieurs à partir de ce slot, ou un dossier (ses huit premiers sons, par nom). Un seul Undo reprend tout le dépôt. Un fichier que GRAINE ne peut pas lire dit pourquoi (`S3: damaged, or not music`) et le slot garde ce qu'il avait.
 
+## À la souris
+
+Cliquez sur **LOAD A FILE** dans une case vide ou sur le nom du fichier déjà chargé. Pour recevoir un son d’ATELIER, choisissez la ligne GRAINE et la case voulue à côté de **SEND** dans ATELIER. Le WAV arrive dans cette case.
+
+- Dans **WAVE**, choisissez un des huit emplacements. Déposez un fichier sur la case voulue. Le triangle le joue. **YOUR SLOTS** regroupe les banques. Cliquez sur l’onde pour écouter à partir de ce point. Double-cliquez pour couper. Le clic droit choisit la partie.
+- Au-dessus de l’onde, choisissez **ONE**, **LOOP**, **SLICES** ou **NOTES**. En dessous, **RECORD** règle la prise et **LOCK** protège le son pendant GEN et MUTATE. Dans **STEPS**, cliquez pour écrire une note, Ctrl + glisser pour copier un pas et Shift + molette pour changer de tranche. **NOTES** montre les hauteurs.
+- Dans **AMP > ENVELOPE**, réglez Hold, Attack et Decay. Essayez une note tenue ou une boucle pour entendre Sustain et Release. Dans **FILTER**, choisissez GRAINE ou un des 26 filtres, dont LP 24. **How Far** ouvre le filtre en positif et le ferme en négatif. **How Fast** règle la chute. Attack, Sustain et Release complètent l’enveloppe.
+- Dans **FILTER > DIRT + EQ**, choisissez le Type de Drive puis sa Place. ITS OWN garde le traitement d’origine, PRE passe avant le filtre, POST après. Dans **FILTER > FOLD**, choisissez Type et Place puis montez Amount. **FX > INSERTS** donne deux effets par emplacement avec Family, Effect et Mix.
+
+**Les huit grands boutons**. De gauche à droite au départ, Tune, Start, End, Cutoff, Resonance, Attack, Decay, Slot Level.
+
 ## Les boutons
 
 **Note** (rangée 8 en haut) :
@@ -48,7 +59,7 @@ Le temps (SOURCE 1/9, encodeur 4) : FREE, REPITCH (la vitesse, comme un disque),
 
 ## Device
 
-Onglets SOURCE (9 pages), FILTRE (2), AMP (3), FX (4), MOD (5), PAS (3), MACHINE, +SLICE.
+Onglets SOURCE (9 pages), FILTER (2), AMP (3), FX (4), MOD (5), SEQ (3), MACHINE, +SLICE.
 
 | Onglet / page    | Encodeurs 1 à 8                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------ |
@@ -61,22 +72,22 @@ Onglets SOURCE (9 pages), FILTRE (2), AMP (3), FX (4), MOD (5), PAS (3), MACHINE
 | SOURCE 7/9       | TAPE : T.Soft, T.Wow, T.Tone, T.Len ; CMI, LM-1, SP1200 : C.Rate, C.In, C.Filt, C.Track |
 | SOURCE 8/9 DISC  | D.Move, D.Time, D.Span, D.Weight, D.Fader, D.Hand                                     |
 | SOURCE 9/9 ELASTIC | E.Form, E.Time, E.Size, E.Flat, E.Track                                              |
-| FILTRE 1/2       | Cutoff, Reso, Env Amt (ferme après la frappe), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
-| FILTRE 2/2       | Type, Drv Type, Downsmp, Low, High                                             |
+| FILTER 1/2       | Cutoff, Reso, Env Amt (positif ou négatif), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
+| FILTER 2/2       | Type, Drv Type, Downsmp, Low, High, DrvPos, Fold, FoldTyp                                             |
 | AMP 1/3          | Attack, Hold (sur le tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO`                  |
 | AMP 2/3          | FDecay, EnvAmt (le filtre) ; P.Dec, P.Env (la hauteur) ; M.Att, M.Dec, M.Amt, M.To        |
-| AMP 3/3          | **Sustain**, **Release**, **Vary**                                                       |
+| AMP 3/3          | **Sustain**, **Release**, **Vary**, F.Att, F.Sus, F.Rel |
 | FX 1/4 ENVOIS    | Master, `REVERB`, `ECHO`, `GRAINS`, `SHIMMER`                                                                     |
 | FX 2/4, 3/4      | INSERT, INSERT 2 du slot (Add Effect y mène)                                         |
 | FX 4/4 SEND/DUCK | `REVERB`, `ECHO`, Duck, DuckRel                                                        |
 | MOD (5 pages)    | ENERGY ; LFO (2) ; ENV (dont **P ENV**, encodeurs 7-8) ; CV IN ; CV OUT              |
-| PAS 1/3          | Séquence, longueur de piste, mute, **Pulses** ; fondu des scènes (Xfade, A, B) ; **Rotate** |
-| PAS 2/3 GEN      | Style, Density, Gen.File, —, —, **LIBERTÉ**, Target, Mutate                          |
-| PAS 3/3 CHAIN    | Next, Bars                                                                           |
+| SEQ 1/3          | Séquence, longueur de piste, mute, **Pulses** ; fondu des scènes (Xfade, A, B) ; **Rotate** |
+| SEQ 2/3 GEN      | Style, Density, Gen.File, —, —, **FREEDOM**, Target, Mutate                          |
+| SEQ 3/3 CHAIN    | Next, Bars                                                                           |
 | MACHINE          | Master, source, destination, longueur et mute du RESAMPLE                            |
 | +SLICE           | Cut, Slices, Start, End, la tranche et son bord (coupe à la main)                    |
 
-**FILTRE 2/2, Type** : GRAINE (son passe-bas, par défaut), LP 12, HP 12, BP, LP 24, HP 24, MS-20, SEM, NOTCH, LADDER, 303, POLIVOKS, WASP, COMB, VOWEL, puis **JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, BANDPASS, BELGRAD** (les circuits de FORÊT). Ces huit derniers jouent en mono sur le slot (un slot panoramiqué reste à sa place, un fichier large se resserre). Verrouillables par pas.
+**FILTER 2/2, Type** : GRAINE (son passe-bas, par défaut), LP 12, HP 12, BP, LP 24, HP 24, MS-20, SEM, NOTCH, LADDER, 303, POLIVOKS, WASP, COMB, VOWEL, puis **JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, BANDPASS, BELGRAD**, puis SCREAM, SYNTHI, MORPH et COMB-. JUPITER à BELGRAD jouent en mono sur le slot (un slot panoramiqué reste à sa place, un fichier large se resserre). Verrouillables par pas.
 
 **Voice SP1200** (SOURCE 6/9) : 12 bits à 26 kHz ; la hauteur se fait en sautant ou en répétant les échantillons rangés. Descends TUNE : le grain grossit. C.Track à droite = filtre fixe, à gauche = il se ferme avec le son (F.Decay dit en combien de temps). C.Rate plus bas = le disque échantillonné trop vite.
 
@@ -88,7 +99,7 @@ Onglets SOURCE (9 pages), FILTRE (2), AMP (3), FX (4), MOD (5), PAS (3), MACHINE
 
 **Vary** (AMP 3/3) : pas deux frappes pareilles. Chacune est un peu plus haute ou plus basse (0,6 demi-ton au plus) et un peu plus faible (6 dB au plus), les faibles plus sombres. OFF par défaut ; GEN en met sur les percussions et les tranches, très peu sur un kick ou des notes, pas du tout sur une boucle.
 
-**Vel>Flt** (FILTRE 1/2, encodeur 8) : une frappe douce est plus sombre, pas seulement moins forte. 50 % sur un slot neuf ; au-dessus de la moitié de la vélocité, les aigus restent.
+**Vel>Flt** (FILTER 1/2, encodeur 8) : une frappe douce est plus sombre, pas seulement moins forte. 50 % sur un slot neuf ; au-dessus de la moitié de la vélocité, les aigus restent.
 
 **P ENV** (MOD page 3 ENV, encodeurs 7-8) : une enveloppe de hauteur à chaque note, en lecture libre (pas sur les grains).
 
@@ -100,7 +111,7 @@ Onglets SOURCE (9 pages), FILTRE (2), AMP (3), FX (4), MOD (5), PAS (3), MACHINE
 
 ## Générer
 
-New = MUTATE (sur la mesure) ; Shift + New = GEN ; New tenu + ◄ ► = pages des styles, New tenu + rangée 1 = ce style ; Delete + New = l'ancre. **LIBERTÉ** : PAS 2/3 encodeur 6, ou Select + encodeur 1, ou Shift + New tenu + encodeur 8.
+New = MUTATE (sur la mesure) ; Shift + New = GEN ; New tenu + ◄ ► = pages des styles, New tenu + rangée 1 = ce style ; Delete + New = l'ancre. **FREEDOM** : SEQ 2/3 encodeur 6, ou Select + encodeur 1, ou Shift + New tenu + encodeur 8.
 
 **Un GEN des sons garde l'équilibre des slots** : quand il ferme un filtre ou ajoute du DRIVE, il règle LEVEL pour que le slot reste aussi fort qu'avant, et il ne ferme jamais un filtre au point de faire disparaître le fichier. MUTATE fait pareil. Le kick, la basse et les boucles qui ont un kick restent au milieu.
 
@@ -108,7 +119,7 @@ New = MUTATE (sur la mesure) ; Shift + New = GEN ; New tenu + ◄ ► = pages de
 
 **La mesure du rack** (21/12) : un GEN écrit une mesure de la mesure de Core (12 pas en 3/4 et 6/8, 24 en 12/8). Une piste garde son nombre de mesures : 32 pas écrits en 4/4 deviennent 24 en 3/4. Les grilles sont lues par rôle (temps, contretemps, croches de triolet) ; dans un temps pointé, les doubles croches entre les croches de triolet restent vides et le swing n'est pas ajouté (le temps swingue de lui-même). Une piste qui existe garde sa longueur : 16 pas contre un 3/4 tournent en travers des barres. Les temps de la mesure sont en gris dans STEPS.
 
-**Gen.File** (PAS 2/3, encodeur 3) : OFF, EMPTY (un fichier pour les slots vides), ALL (pour tous, sauf les verrouillés). Le GEN des fichiers connaît house, disco, gypsy, brass, orchestra, strings, piano, salsa, bossa, afro…
+**Gen.File** (SEQ 2/3, encodeur 3) : OFF, EMPTY (un fichier pour les slots vides), ALL (pour tous, sauf les verrouillés). Le GEN des fichiers connaît house, disco, gypsy, brass, orchestra, strings, piano, salsa, bossa, afro…
 
 **Crossfader du rack** (Session, Shift + strip) : les slots glissent vers le pattern B.
 
@@ -125,8 +136,8 @@ Prérequis : Play.
 7. **Pas.** Clip encore (STEPS), allumer des pas.
 8. **Record.** Record, jouer les pads 2 mesures, Record. _Attendu :_ les frappes écrites dans les pas ; Undo les retire.
 9. **MICRO et SLIDE.** Pas tenu + encodeur 6, puis 8. _Attendu :_ le coup en retard ; la hauteur qui glisse depuis la note d'avant.
-10. **Verrous.** Pas tenu + sept encodeurs de FILTRE. _Attendu :_ `LOCKS 6/6`, le plus ancien remplacé.
-11. **Filtre de FORÊT.** FILTRE 2/2 Type JUPITER, Reso haute.
+10. **Verrous.** Pas tenu + sept encodeurs de FILTER. _Attendu :_ `LOCKS 6/6`, le plus ancien remplacé.
+11. **Filtre de FORÊT.** FILTER 2/2 Type JUPITER, Reso haute.
 12. **Resampling.** Shift + Record. _Attendu :_ `RESAMPLE > S… next bar` ; Record l'arrête.
 13. **ATELIER.** Un rendu dans ATELIER ; Shift + Browse, scène 3, bouton du bas. _Attendu :_ le rendu dans le slot.
 14. **GEN.** Shift + New tenu, ►, SWING. _Attendu :_ le « et » des temps en retard.
@@ -145,4 +156,4 @@ Prérequis : Play.
 - Record écrit la séquence ; le resampling est sur Shift + Record.
 - Record n'écrit que si l'horloge tourne.
 - Les huit derniers types de filtre resserrent un fichier stéréo.
-- La source du resampling est sur MACHINE, encodeur 2 (le code et l'aide du panneau le disent tous les deux).
+- La source du resampling est sur MACHINE, encodeur 2.

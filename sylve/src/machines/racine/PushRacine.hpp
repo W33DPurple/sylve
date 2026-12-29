@@ -8170,8 +8170,11 @@ struct Surface {
 		if (!ins.takeAsk(f) || (f == ins.s.fx && !ins.diced()))
 			return;
 		keep("insert");
+		const int old = ins.s.fx;
 		ins.s.fx = static_cast<uint8_t>(f);
 		ins.diceNow();
+		if (old != ins.s.fx)
+			clearAppInsert();
 		char msg[48];
 		ins.sayText(msg, sizeof(msg));
 		say(msg);
@@ -8247,13 +8250,15 @@ struct Surface {
 				return;
 			const bool here = ins.s.fx == core::IFX_NONE || ins.s.fx == fx;
 			keepGesture(e.gesture, "insert of a step");
-			if (here && !s.setLock(kDoseRef, 1.f)) {
+			if (s.lockOf(kDoseRef) < 0 && !s.setLock(kDoseRef, 1.f)) {
 				say("LOCKS: eight on this step already");
 				return;
 			}
-			ins.s.fx = static_cast<uint8_t>(fx);
-			if (here)
+			if (ins.s.fx != fx)
+				clearAppInsert();
+			if (ins.s.fx == core::IFX_NONE)
 				ins.s.mix = 0.f;
+			ins.s.fx = static_cast<uint8_t>(fx);
 			guide.say(here ? "STEP %d: %s, on it only" : "STEP %d: %s, on every step", st + 1, core::insertSpec(fx).name);
 			return;
 		}
@@ -8274,7 +8279,7 @@ struct Surface {
 			const int l = s.lockOf(id);
 			if (l < 0)
 				return;
-			keep("lock off step %d", st + 1);
+			keepGesture(e.gesture, "lock off step");
 			s.lock[l] = Lock(), s.lockCond[l] = 0;
 			guide.say("STEP %d: insert unlocked", st + 1);
 			return;
@@ -8598,12 +8603,29 @@ struct Surface {
 			cursor = st;
 	}
 
+	// Main locks belong to the old effect. Keep MIX and unrelated locks.
+	static void clearAppMain(Step& s) {
+		for (int m = 0; m < core::kInsertMain; m++) {
+			const int i = s.lockOf(insLockId(m));
+			if (i >= 0)
+				s.lock[i] = Lock(), s.lockCond[i] = 0;
+		}
+	}
+	void clearAppInsert() {
+		if (selected < 0)
+			return;
+		for (Step& s : bank[selected].step)
+			clearAppMain(s);
+		for (Step& s : bankB[selected].step)
+			clearAppMain(s);
+	}
 #ifdef PUSHRACK_APP
 	// --- (app) its steps on its page (core/AppSteps.hpp): the lines A and B of the pattern edited ---------
 	enum AppWord { AW_ON, AW_TIE, AW_NOTE, AW_VEL, AW_PROB, AW_GATE, AW_RATCH, AW_ACCENT, AW_SLIDE, AW_MICRO, AW_COND, AW_ENV, AW_GLIDE, AW_ROLL,
-	               AW_INS, AW_FX, AW_MIX, AW_BEND, AW_BENDV, AW_BENDT, AW_LOCKS, AW_COUNT };
+	               AW_INS, AW_FX, AW_MIX, AW_BEND, AW_BENDV, AW_BENDT, AW_LOCKS, AW_Q1, AW_Q2, AW_Q3, AW_Q4, AW_Q5, AW_COUNT };
 	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"t", 1.f}, {"s", 1.f}, {"v", 1.f}, {"p", 1.f}, {"g", 0.01f}, {"r", 1.f}, {"a", 1.f}, {"sl", 1.f},
-	    {"mi", 1.f}, {"c", 1.f}, {"e", 1.f}, {"gl", 1.f}, {"ro", 1.f}, {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"be", 1.f}, {"bv", 1.f / 192.f}, {"bt", 1.f}, {"lk", 1.f}};
+	    {"mi", 1.f}, {"c", 1.f}, {"e", 1.f}, {"gl", 1.f}, {"ro", 1.f}, {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"be", 1.f}, {"bv", 1.f / 192.f}, {"bt", 1.f}, {"lk", 1.f},
+	    {"q1", 1.f}, {"q2", 1.f}, {"q3", 1.f}, {"q4", 1.f}, {"q5", 1.f}};
 	static constexpr const char* kAppLines[2] = {"A", "B"};
 	static constexpr const char* kAppHeads[2] = {"seq", "duo"};
 	/// The line `line` edited for as long as this lives: the hand's own choice comes back after.
@@ -8647,6 +8669,25 @@ struct Surface {
 			if (!s.setBendLock(b))
 				say("LOCKS: eight on this step already");
 		};
+		// 0 follows the effect, 1..1001 holds a normalized value (including zero).
+		if (e.a >= AW_Q1 && e.a < AW_COUNT) {
+			const int m = e.a - AW_Q1, fx = ins.s.fx;
+			const int slot = core::insertSpec(fx).main[m];
+			if (slot < 0 || v < 0 || v > 1001)
+				return;
+			const int key = insLockId(m);
+			if (!v) {
+				const int at = s.lockOf(key);
+				if (at >= 0)
+					s.lock[at] = Lock(), s.lockCond[at] = 0;
+			}
+			else if (s.lockOf(kDoseRef) >= 0) {
+				const float u = static_cast<float>(v - 1) * 0.001f;
+				if (!s.setLock(key, u))
+					say("LOCKS: eight on this step already");
+			}
+			return;
+		}
 		switch (e.a) {
 			case appcore::kStepClear: s = Step(); break;
 			case appcore::kStepCopy:
@@ -8690,9 +8731,11 @@ struct Surface {
 			case AW_ROLL: s.roll = static_cast<uint8_t>(clampi(v, 0, 7)); break;  // three bits kept: no FLAM
 			case AW_INS:
 				if (v > 0)
-					insert(-3, static_cast<float>(appcore::insertNth(v, 0)));
-				else
+					insert(-3, static_cast<float>(appcore::insertNth(v, core::insertSpec(ins.s.fx).family == v ? appcore::insertPlace(ins.s.fx) : 0)));
+				else {
+					clearAppMain(s);
 					insert(-2, 0.f, true);
+				}
 				break;
 			case AW_FX:
 				if (s.lockOf(kDoseRef) >= 0 && ins.s.fx != core::IFX_NONE)
@@ -8747,6 +8790,10 @@ struct Surface {
 				put(AW_MICRO, s.micro), put(AW_COND, s.cond), put(AW_ENV, s.env), put(AW_GLIDE, s.glide != 0), put(AW_ROLL, s.roll);
 				put(AW_INS, fx ? core::insertSpec(ins.s.fx).family : 0), put(AW_FX, fx ? appcore::insertPlace(ins.s.fx) : 0);
 				put(AW_MIX, dose >= 0 ? static_cast<int>(std::lround(s.lock[dose].value / 2.55f)) : 50);
+				for (int m = 0; m < core::kInsertMain; m++) {
+					const int pos = s.lockOf(insLockId(m));
+					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * s.lock[pos].value / 255.f)));
+				}
 				const racine::BendLock k = be >= 0 ? s.bendLock(be) : racine::BendLock();
 				put(AW_BEND, be >= 0 ? k.shape + 1 : 0), put(AW_BENDV, be >= 0 ? 96 + static_cast<int>(std::lround(k.semis * 8.f)) : 144), put(AW_BENDT, k.time > 0 ? k.time - 1 : 4);
 				put(AW_LOCKS, locks);
@@ -8970,6 +9017,8 @@ struct Surface {
 				if (!core::insertSet(next, e.a, e.v))
 					break;
 				keepGesture(e.gesture, e.a == -3 ? "insert" : e.a == -2 ? "MIX" : e.a == -1 ? "POSITION" : "insert setting");
+				if (next.fx != ins.s.fx)
+					clearAppInsert();
 				ins.s = next;
 				if (ins.s.fx != was) {
 					char msg[48];
@@ -9078,7 +9127,7 @@ struct Surface {
 	}
 	void appMore(appcore::MoreList& o) const {
 		o.kinds(PA_MUTATE_KIND, MK_COUNT, kMutKindNames);
-		o.arpeggio(0, &arpK, arp::kArpKeyModes);
+		o.arpeggio(0, arp::kArpKeyModes);
 		appMoreOwn(o);
 	}
 	void appMoreSet(int k, float v) {
@@ -9160,6 +9209,9 @@ struct Surface {
 	/// shows (the option "follow the Push"), the state of the buttons, the
 	/// locks of the step the panel edits.
 	void publishEditor() {
+#ifdef PUSHRACK_APP
+		appcore::showArpeggio(editor, arpK);
+#endif
 		for (int id = 0; id < kParamCount; id++)
 			editor.show(id, knob[id]);
 		for (int x = 0; x < X_COUNT; x++)

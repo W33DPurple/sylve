@@ -399,7 +399,7 @@ std::string lockText(int k, float v, int voice) {
 	if (k == foret::LK_DTYPE)  // (lot 1512, verrous) the drive TYPE by name
 		return string::f("DRIVE %s", core::drive::kTypeNames[core::drive::clampType(static_cast<int>(std::lround(v)))]);
 	if (k >= foret::kSoundParams)
-		return foret::lockParamDef(k).name;
+		return foret::patternLockDef(k).name;
 	const char* name = k < foret::TP_COUNT ? foret::paramLabel(k, voice) : "";
 	if (!name || !name[0])
 		name = foret::soundParamDef(k).name;

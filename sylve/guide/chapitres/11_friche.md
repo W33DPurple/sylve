@@ -6,6 +6,26 @@
 
 **Au départ** : vide ; Shift + New, ou Browse : Factory, Hangar, Foundry, Night, Circuit, Rust, Void, Workshop (style de GEN : INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY).
 
+## À la souris
+
+Choisissez une couche et son moteur, puis cliquez sur **ITS SOUND**. La liste propose les sons de départ de ce moteur. **ATMOSPHERES** change l’ensemble des couches.
+
+Dans ATELIER, cliquez sur la destination à côté de **SEND**. Choisissez FRICHE puis la couche GRAINS. **SEND** y charge un WAV de la note choisie. Si aucune couche ne lit de grains, choisissez celle à convertir en GRAINS.
+
+- Choisissez une atmosphère dans **ATMOSPHERES** et un moteur pour la couche. Dans **DRONES**, cliquez sur un cercle pour tenir une note, puis de nouveau pour la couper. Si tout est vide, cliquez sur **SILENT**.
+- Dans **GATES**, cliquez sur un des seize pas de la couche. Tirez vers le haut ou tournez la molette pour l’accentuer. Glissez de côté pour en écrire plusieurs. **BEAT** fixe leur durée. Essayez **FILL**, puis raccourcissez **GATE** pour séparer les impulsions.
+- Tirez le dessin vers le haut pour resserrer les impulsions. **FILTER > DIRT** agit sur le mélange. **MOVES** règle les mouvements. Dans **VOYAGE**, cliquez sur une étape, puis tirez sa durée de côté.
+- Dans **AMP > SWELL**, allongez Swell pour faire entrer la couche lentement. Decay mène au niveau Sustain. Release prolonge la fin. Dans **FILTER > FILTER**, choisissez TONE ou un des 26 modèles. Essayez CLEAN 24 et baissez Tone. Montez Amount pour ouvrir le filtre au départ de chaque note et de chaque impulsion. Attack, Decay, Sustain et Release règlent cette ouverture. **Follows Its Level** suit le niveau.
+- Dans **FILTER > DRIVE + FOLD**, montez Drive ou Amount. Pour chacun, choisissez Type et Place, PRE avant le filtre ou POST après. **FX > INSERTS** traite la couche, **WHOLE MACHINE** le mélange. Chaque paire d’inserts a ses réglages Family, Effect, Place et Mix.
+
+**Les huit grands boutons**. De gauche à droite au départ, Roll, Grit, Depth, Metal, Motion, Space, Dark, Layer Level.
+
+Sur le Push, sélectionnez la couche. **Device** avance d’une page. **Shift + Device** revient en arrière. Voici les encodeurs de gauche à droite.
+
+- **FILTER 3/4 ENVDRV** · F.Amt, F.Atk, F.Dec, F.Sus, F.Rel, Drive, DrvType, DrvPos.
+- **FILTER 4/4 FOLD** · Fold, Symm, FoldEnv, FoldVel, FoldTyp, FoldPos.
+- **AMP VOLUME** · Decay, Sustain. VOLUME termine AMP en 2/2, 3/3 ou 4/4 selon le moteur. Swell et Release restent sur AMP 1, encodeurs 2 et 3. Avec PS-3100 et Plonk, ENVDRV et FOLD passent en 4/5 et 5/5. Les verrous sont ceux du voyage.
+
 ## Les boutons
 
 **Note** : colonne = couche, rangée = note (tapé = entre, retapé = sort ; pressé = devant). Encodeurs : **ROLL** (division des portes), **GRIT** (saleté sans volume), **DEPTH**, **METAL**, **MOTION** (filtres au tempo), **SPACE**, **DARK**, **LEVEL**. Strip = **MENACE** (`low` … `MENACE!`). Rangée du bas, In / Out, Repeat (FREEZE), Accent (ABSORB), Record : comme BRUME.
@@ -16,7 +36,7 @@
 
 **La mesure du rack** (21/12) : les portes tournent sur la barre de la mesure de Core, plus sur 16 pas. Une porte en 1/16 fait 12 pas en 3/4 et 6/8, 14 en 7/8 ; en 12/8, une demi-mesure de 12. Une porte écrite sur 16 (gabarits FILL, Euclide, roulement psy, GEN) est lue par rôle : chaque pas prend la place du même rôle dans la mesure 4/4, il n'y a plus de pas 13 à 16 perdus. En 6/8, le roulement psy tombe sur les croches de triolet après le kick. Les accents vont sur les temps de la mesure. En 4/4, rien ne change.
 
-**Device** : les pages de BRUME, plus +ESPACE 4/4 **PULSE** (1-3 Div, Gate, Filt de la couche ; 4-8 Grit, Depth, Metal, Motion, Dark). MOD et LIVE visent le pouls (sauf Div et Roll) et les envois C / D. **Filtre de couche** : la dernière page de FILTRE, comme BRUME (Model : TONE puis les 19 ; Tone ; Reso).
+**Device** : comme sur BRUME, ouvrez +SPACE 4/4 **PULSE** (1-3 Div, Gate, Filt de la couche ; 4-8 Grit, Depth, Metal, Motion, Dark). MOD et LIVE visent le pouls (sauf Div et Roll) et les envois C / D. **Filtre de couche** : ouvrez FILTER 2/4, ou 3/5 avec PS-3100 ou Plonk. Model propose TONE et 26 filtres. Réglez Tone et Reso avant de passer à ENVDRV et FOLD.
 
 **16 styles** (2 pages, chacun son pouls) : INDUS, TEKNO, HARD, DARKPSY, HITECH, GOA, VOID, FACTORY ; TRIBE, HARDTEK, HARDCORE, FULL-ON, FOREST, PSYCHILL, AMBIENT, DOWNTMPO. GEN écrit aussi les portes et leurs accents : ils montent vers le temps, tombent à contretemps ou marquent la demi-mesure (une FRICHE de la 1.6) ; New les fait bouger un peu.
 

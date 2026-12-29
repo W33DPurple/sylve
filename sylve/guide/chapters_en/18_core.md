@@ -4,6 +4,8 @@ Three Core pages go on top of the machine: **Session** (the scenes of the rack a
 
 ## On their pages
 
+To move a setting on another machine, press **L**. In **ALL LINKS**, pick a source on the left. Under **Where it goes**, check the machine and track and click the setting. The link appears in **What is linked**. From SÈVE, use **+ LINK A SETTING**.
+
 With the mouse, these are two machines of the list on the left: SESSION and PUSH CORE.
 
 **SESSION**, the scenes of the rack:
@@ -19,6 +21,8 @@ With the mouse, these are two machines of the list on the left: SESSION and PUSH
 - **Drag a name onto another channel**: the two machines share it, with one volume for both.
 - **The eight big knobs**: Low, Mid, High, Filter, Drive, Width, Pan, Level.
 - **The tabs**: CHANNEL, EFFECTS (the four returns), MASTER, TEMPO, GROUPS, MOVES, SETUP (recording, the macros, the Push and the clock, the Launch Control).
+- In **CHANNEL > INSERTS**, set Family, Effect and Mix for INSERT 1 and INSERT 2. Use **SPLIT THEM APART** to separate machines if free channels remain. Dragging names in the bottom **MIXER** drawer swaps channels.
+- Set the scale in **TEMPO > SCALE** and sync in **TEMPO > CLOCK**. Open **MOVES > FOLLOWERS** to follow levels.
 
 ## Session: the whole rack
 

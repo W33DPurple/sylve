@@ -539,6 +539,7 @@ struct EditorLink {
 	// machine publishes them (showChain()).
 	std::atomic<bool> chains{false};
 	std::atomic<int> sceneNext[32];  // (patterns32) the 32 scenes of a machine
+	std::atomic<float> shownArp[7] = {};  // the seven encoders of ARP
 	uint32_t asked[2] = {};  // UI only: the Undo, the Redo asked so far (app/ui/Undo.cpp)
 	// (app) Audio -> UI: what a button of the panel did besides what it says, a literal for the foot of the window.
 	std::atomic<const char*> says{nullptr};

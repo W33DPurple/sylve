@@ -4,6 +4,16 @@
 
 **Au départ** : vide ; Shift + New, Browse, ou Engine. Case **Sound** (SOURCE 1) : chaque cran tire un son du moteur pour le style (`DRAW >`).
 
+## À la souris
+
+- Dans **VOICE**, cliquez sur **VP-330**, **SPEAK**, **CHOIR** ou **HARMONIZER**. Choisissez qui parle et qui chante. Avec SPEAK, ouvrez la liste des phrases ou cliquez sur la ligne de texte, tapez vos mots et appuyez sur Entrée.
+- Tirez **THE MOUTH** de côté pour changer de voyelle. Maintenez **AAH**, **OOH** ou **ROBOT** pour entendre le geste. Le clic droit le garde. **THEY STAY** généralise ce comportement.
+- Écrivez les accords dans **CHORDS**. **LINE**, **MELODY** et **DUO** montrent les notes. Ouvrez **SOURCE > TWO SOUNDS** pour combiner les voix.
+- Dans **AMP > ENVELOPE**, Attack, Decay, Sustain et Release règlent le volume. Allongez Release pour laisser résonner les notes. Dans **FILTER > SECOND FILTER, ANY MODEL**, choisissez un des 26 modèles ou OFF. Essayez CLEAN 24, baissez Cutoff et montez Amount sous **SECOND FILTER ENVELOPE**. Réglez son Attack, Decay, Sustain et Release pour ouvrir le filtre sans changer la durée des notes.
+- Dans **AMP > DRIVE + FOLD**, choisissez Type et Place pour chaque effet. PRE agit avant le filtre, POST après. Montez Drive, puis Amount dans FOLD. Velocity accentue le pli sur les notes fortes. **FX > INSERTS** donne deux effets. Réglez Family, Effect, Place et Mix pour chacun. **MOD** règle les mouvements et **SEQ** la séquence.
+
+**Les huit grands boutons**. Avec VP-330, vous trouvez de gauche à droite Vowel, Formant, Human, Ensemble, Tone, Attack, Release, Reverb Amount. Avec SPEAK, les cinq premiers deviennent Speed, Falling, Formant, Lo-Fi et Bits. Avec CHOIR, les quatre premiers sont Vowel, Formant, Breath et Singers. Avec HARMONIZER, essayez The Voice Itself, Window, Detune, Spread et Glide.
+
 ## Les quatre voix
 
 **VP-330** (vocodeur, onglet `+VP33`). **MOD** = qui parle : SPEAK, VOWELS, une machine (la batterie qui parle), VOX IN. **CARRIER** = qui chante : VP-330 (ses scies sur les touches), une autre machine (les touches ouvrent la voix, la machine donne les notes), NOISE ; pas VOX IN. Avec une machine en MOD **et** une machine en CARRIER, les touches n'ont plus d'effet. BANDS, FORMANT, SIBIL, REACT, WIDTH, HOLD, HUMAN, ENSEMBLE ; la strip = la VOYELLE.
@@ -16,7 +26,7 @@
 
 ## Tes mots
 
-En haut du panneau, une ligne où écrire. Clique dedans, tape, **Entrée** : le son que tu édites la dit (Phrase passe sur MY 1). **Échap** laisse la ligne comme elle était ; un clic ailleurs la garde sans la choisir. Le bouton `MY 1` ouvre les huit lignes. Dans CANOPÉE et POLLEN, les mêmes lignes sont dans le menu de la machine : « The words of SPEAK, VOCODER, HARMO ».
+Dans VOICE, choisissez SPEAK puis cliquez sur la ligne de texte. Clique dedans, tape, **Entrée** : le son que tu édites la dit (Phrase passe sur MY 1). **Échap** laisse la ligne comme elle était ; un clic ailleurs la garde sans la choisir. Le bouton `MY 1` ouvre les huit lignes. Dans CANOPÉE et POLLEN, les mêmes lignes sont dans le menu de la machine : « The words of SPEAK, VOCODER, HARMO ».
 
 - MY 1 à MY 8 sont des phrases comme les autres : encodeur, pas, patterns, scènes, modulation. Le texte est gardé dans la session, avec Undo. Une ligne vide dit « aah ».
 - MODE WORD : un mot par note. MODE SING : une syllabe par note. `~` = la voyelle continue, une note de plus : `love ~ ~ me`.
@@ -27,7 +37,7 @@ En haut du panneau, une ligne où écrire. Clique dedans, tape, **Entrée** : le
 
 **Note** : rangées 1-7 = clavier. **Rangée 8 tenue** : AAH, OOH, ROBOT (sans effet sur VP-330), OCT+, WHISPER, FREEZE, STUTTER, TALK (le mot suivant sans touche) ; Shift = il reste. Pression par voix (avec l'option Poly aftertouch de Core). Strip = VOYELLE (VP-330), aah > ooh (CHOIR), FORMANT (SPEAK), DRY (HARMO). Encodeurs = les premiers réglages du moteur.
 
-**Device** : pages communes de CANOPÉE ; pages des voix dans SOURCE, FILTRE, AMPLI et leur onglet :
+**Device** : pages communes de CANOPÉE ; pages des voix dans SOURCE, FILTER, AMP et leur onglet :
 
 | Voix / page                        | Encodeurs                                                                                                                               |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,7 +50,7 @@ En haut du panneau, une ligne où écrire. Clique dedans, tape, **Entrée** : le
 
 **Avec les autres** : sous CHANT, elle chante sa mélodie (SPEAK : un mot par note) ; le vocodeur prend CANOPÉE en CARRIER pendant que SPEAK parle ; MOD et SÈVE peuvent l'écouter.
 
-**Ce qui vient de CANOPÉE** (20/12, même module) : **Record** écrit la séquence (en Note comme en Clip ; Shift + Record = la boucle libre) ; le **filtre de couche** (FILTRE, dernière page LAYER FILTER : Model, Cutoff, Reso, KeyTrk, Env) ; la page **FILT DRIVE** d'Onde ; avec `Target` NOTES, Shift + New ne touche jamais au son ; un son tiré par le GEN reste à son niveau (`GEN: -3 LU (crests)` s'il reste bas). Le **SEND d'ATELIER** a sa cible **SOURCE** : le son arrive sur le son édité de la couche en main, qui passe sur Onde (`ONDE: … from ATELIER`), Undo le reprend. L'instrument tiré par le GEN de CHANT ne touche pas SOURCE.
+**Ce qui vient de CANOPÉE** (20/12, même module) : **Record** écrit la séquence (en Note comme en Clip ; Shift + Record = la boucle libre) ; le **filtre de couche** (FILTER, dernière page LAYER FILTER : Model, Cutoff, Reso, KeyTrk, Env) ; la page **FILT DRIVE** d'Onde ; avec `Target` NOTES, Shift + New ne touche jamais au son ; un son tiré par le GEN reste à son niveau (`GEN: -3 LU (crests)` s'il reste bas). Dans ATELIER, choisissez **SOURCE** puis **SOUND 1** ou **SOUND 2** à côté de SEND. Cliquez sur **SEND**. Ce son passe sur ONDE. Avec ALL, le son édité reçoit le transfert. Undo le reprend. L'instrument tiré par le GEN de CHANT ne touche pas SOURCE.
 
 **La mesure du rack** (21/12, même code que CANOPÉE) : GEN, MUTATE, les accords, LOWER et +MELO écrivent une mesure de la mesure de Core (12 pas en 3/4 et 6/8, 24 en 12/8), posée par rôle. Une séquence qui existe garde sa longueur ; quand la mesure change en jouant, elle repart du pas 1 sur la barre ; à un RATE autre que NORMAL, SOURCE se recale sur la barre.
 
@@ -69,7 +79,7 @@ Prérequis : Play, une CANOPÉE en accords.
 15. **CHOIR et les gestes.** CHOIR sur « ooh », tenir AAH. _Attendu :_ la bouche s'ouvre.
 16. **Les onglets.** Engine HARMO. _Attendu :_ dernier onglet `+HRM`.
 17. **MENTAL.** ►►, pad 1. _Attendu :_ SPEAK ou le vocodeur, des mots acides.
-18. **Tes mots.** SPEAK, clique la ligne du panneau, `open your mind tonight`, Entrée, quatre touches. _Attendu :_ un mot par touche.
+18. **Tes mots.** SPEAK, clique la ligne de texte dans VOICE, `open your mind tonight`, Entrée, quatre touches. _Attendu :_ un mot par touche.
 19. **SING.** La même ligne, MODE SING, tiens chaque touche. _Attendu :_ « o », « pen », « your », « mind »… chaque voyelle tenue.
 20. **METHOD.** HARMO, une touche deux octaves plus haut, VOICE puis TAPE. _Attendu :_ le même chanteur, puis le chipmunk.
 

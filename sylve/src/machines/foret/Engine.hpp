@@ -138,7 +138,7 @@ struct TrackVoice {
 	bool dozeHit = false;
 	lib::Controls controls;       // what the voice plays now (base + locks + pressure)
 	uint64_t lockMask = 0;        // locks of the hit that sounds (a bit a sound param): they hold until the next hit
-	float lock[kLockIds] = {};    // (ultime) the sound params, then the sends and the insert (LockExtra)
+	float lock[kPatternLockIds] = {};    // (ultime) the sound params, then the sends and the insert (LockExtra)
 	float velocity = 0.f;
 	float mute = 1.f;             // the gain of the mute, ramped
 	float meter = 0.f;            // peak, falls by itself
@@ -162,7 +162,7 @@ struct TrackVoice {
 	// `slideMask` the locks moving from slideFrom to slideTo (or, a bit of
 	// slideFree, to the control's own value) over slideLen samples.
 	uint64_t slideMask = 0, slideFree = 0;
-	float slideFrom[kLockIds] = {}, slideTo[kLockIds] = {};
+	float slideFrom[kPatternLockIds] = {}, slideTo[kPatternLockIds] = {};
 	double slideAge = 0.0, slideLen = 0.0;
 	int16_t slidePat = -1, slideStep = -1;
 
@@ -1100,6 +1100,8 @@ struct Engine {
 		const core::InsertState& is = trackIns[t].s;
 		if (k == LK_INSDOSE)
 			return is.mix;
+		if (k == LK_FOLD)
+			return is.dirt[DI_FOLD];
 		if (k == LK_INSBDOSE)
 			return is.mix2;
 		const bool b = k >= LK_INSB4;
@@ -1120,7 +1122,7 @@ struct Engine {
 		const Step& nx = tr.steps[(step + 1) % len];
 		uint64_t mask = 0, freeMask = 0;
 		auto add = [&](int k, float from) {
-			if (k < 0 || k >= kLockIds || k == LK_DTYPE || ((mask >> k) & 1ull))  // (lot 1512, verrous) a TYPE never slides
+			if (k < 0 || k >= kPatternLockIds || k == LK_DTYPE || ((mask >> k) & 1ull))  // (lot 1512, verrous) a TYPE never slides
 				return;
 			mask |= 1ull << k;
 			v.slideFrom[k] = from;
@@ -1154,7 +1156,7 @@ struct Engine {
 		if (!v.slideMask)
 			return;
 		const float ph = core::stepPhase(v.slideAge, v.slideLen);
-		for (int k = 0; k < kLockIds; k++) {
+		for (int k = 0; k < kPatternLockIds; k++) {
 			if (!((v.slideMask >> k) & 1ull))
 				continue;
 			const float to = ((v.slideFree >> k) & 1ull) ? lockOwn(t, k, params) : v.slideTo[k];
@@ -1185,7 +1187,7 @@ struct Engine {
 			const Step& st = patterns[f.pattern].track[t].steps[f.step];
 			for (int i = 0; i < st.nlocks; i++) {
 				int k = st.lock[i].id;
-				if (k < kLockIds && !((f.lockOff >> i) & 1u)) {  // (lot 1412, condverrou) its condition failed: the track's value
+				if (k < kPatternLockIds && !((f.lockOff >> i) & 1u)) {  // (lot 1412, condverrou) its condition failed: the track's value
 					v.lock[k] = st.lock[i].value;
 					v.lockMask |= 1ull << k;
 				}
@@ -1538,7 +1540,8 @@ struct Engine {
 			f.driveOut = (drive > 0.7f ? std::pow(10.f, -20.f * (drive - 0.7f) / 20.f) : 1.f) / softPeak(f.driveCtl, f.driveIn);
 		}
 		f.placeDrive(trackIns[t].s.dirt[DI_DPLACE] >= 0.5f);  // (29/12)
-		f.fold.set(trackIns[t].s.dirt, f.vel);
+		const float* dirt = trackIns[t].s.dirt;
+		f.fold.set(dirt, f.vel, (v.lockMask >> LK_FOLD) & 1ull ? v.lock[LK_FOLD] : dirt[DI_FOLD]);
 		float bits = P(TF_BITS);
 		f.bitsOn = bits > 1e-4f;
 		if (f.bitsOn && bits != f.bitsAt) {

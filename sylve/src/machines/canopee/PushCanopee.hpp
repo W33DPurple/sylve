@@ -2504,7 +2504,7 @@ struct Surface {
 		c.undo.clear();
 		editor.showChains(true);  // the panel's scenes: "Chain to..." (2026-11-04)
 #ifdef PUSHRACK_APP
-		editor.steps.open(kAppLines, 2, kAppWords, AW_COUNT, kAppHeads, 5);
+		editor.steps.open(kAppLines, 2, kAppWords, AW_COUNT, kAppHeads, 7);
 		editor.steps.lockKey = [](int ln, int i) { return (ln + 1) * Seq::kSteps + i; };
 #endif
 		refreshTabs();
@@ -7056,6 +7056,8 @@ struct Surface {
 			say("LOCKS: eight on this step already");
 			return;
 		}
+		if (in.fx != fx)
+			clearAppInsert(l);
 		in.fx = static_cast<uint8_t>(fx);
 		if (here)
 			in.mix = 0.f;
@@ -7206,16 +7208,30 @@ struct Surface {
 		while (editor.take(e))
 			editorAsk(e, ctx);
 	}
+	// Main locks belong to the old effect. Keep MIX and unrelated locks.
+	static void clearAppMain(Seq::Step& s, int l) {
+		// CANOPEE stores the effect in the id too. Retire stale settings of this layer only.
+		const int base = Canopee::insLock(l, 0);
+		for (int id : s.locks.id)
+			if (id >= base && id < base + core::kInsertModCount)
+				s.locks.remove(id);
+	}
+	void clearAppInsert(int l) {
+		for (Seq* seq : {&c.seq, &c.seqMel, &c.seqLo})
+			for (auto& s : seq->step)
+				clearAppMain(s, l);
+	}
 #ifdef PUSHRACK_APP
 	// --- (app) the steps of its page (core/AppSteps.hpp) ------------------------------------
 	// Line C: the sequence, its chords ("n" the notes, "l" how many steps they last, ties written for it). Line M: the
 	// melody, S2's own line when there is one, else SON 1's (CH+MEL).
-	enum AppWord { AW_ON, AW_NOTE, AW_TIE, AW_N0, AW_LEN = AW_N0 + Seq::kNotes, AW_VEL, AW_PROB, AW_GATE, AW_RATCH, AW_ACCENT, AW_SLIDE, AW_MICRO, AW_COND, AW_GLIDE, AW_INS, AW_FX, AW_MIX, AW_LOCKS, AW_COUNT };
+	enum AppWord { AW_ON, AW_NOTE, AW_TIE, AW_N0, AW_LEN = AW_N0 + Seq::kNotes, AW_VEL, AW_PROB, AW_GATE, AW_RATCH, AW_ACCENT, AW_SLIDE, AW_MICRO, AW_COND, AW_GLIDE, AW_INS, AW_FX, AW_MIX, AW_LOCKS, AW_Q1, AW_Q2, AW_Q3, AW_Q4, AW_Q5, AW_COUNT };
 	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"s", 1.f}, {"t", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"n[]", 1.f}, {"l", 1.f},
-	    {"v", 1.f}, {"p", 1.f}, {"g", 0.01f}, {"r", 1.f}, {"a", 1.f}, {"sl", 1.f}, {"mi", 1.f}, {"c", 1.f}, {"gl", 1.f}, {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"lk", 1.f}};
+	    {"v", 1.f}, {"p", 1.f}, {"g", 0.01f}, {"r", 1.f}, {"a", 1.f}, {"sl", 1.f}, {"mi", 1.f}, {"c", 1.f}, {"gl", 1.f}, {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"lk", 1.f},
+	    {"q1", 1.f}, {"q2", 1.f}, {"q3", 1.f}, {"q4", 1.f}, {"q5", 1.f}};
 	static_assert(Seq::kNotes == 6, "six words n[]");
 	static constexpr const char* kAppLines[2] = {"C", "M"};
-	static constexpr const char* kAppHeads[5] = {"seq", "duo", "mel", "hold", "kept"};  // the last two: the eight gestures of POLLEN and SOURCE, a bit each
+	static constexpr const char* kAppHeads[7] = {"seq", "duo", "mel", "hold", "kept", "models", "modelsM"};
 	Seq::Step appWas[2][Seq::kSteps];  // the lines before the gesture appWasOf
 	int appWasOf = -1, appTurn = 0;
 	Seq& appSeq(int ln) { return ln == 0 ? c.seq : c.lines.duo() ? c.seqLo : c.seqMel; }
@@ -7264,6 +7280,7 @@ struct Surface {
 		// The effect on this step only: its MIX is 0 on the others, locked here.
 		const auto effect = [&](int family, int n) {
 			if (family <= 0) {
+				clearAppMain(s, l);
 				s.locks.remove(dose);
 				return;
 			}
@@ -7278,9 +7295,27 @@ struct Surface {
 				if (in.fx == core::IFX_NONE)
 					in.mix = 0.f;
 			}
+			if (in.fx != fx)
+				clearAppInsert(l);
 			in.fx = static_cast<uint8_t>(fx);
 		};
 		const bool empty = s.count == 0;
+		// 0 follows the effect, 1..1001 holds a normalized value (including zero).
+		if (e.a >= AW_Q1 && e.a < AW_COUNT) {
+			const int m = e.a - AW_Q1, fx = in.fx;
+			const int slot = core::insertSpec(fx).main[m];
+			if (slot < 0 || v < 0 || v > 1001)
+				return;
+			const int key = Canopee::insLock(l, core::insertModPlace(fx, slot));
+			if (!v)
+				s.locks.remove(key);
+			else if (s.locks.has(dose)) {
+				const float u = static_cast<float>(v - 1) * 0.001f;
+				if (!s.locks.set(key, u))
+					say("LOCKS: eight on this step already");
+			}
+			return;
+		}
 		switch (e.a) {
 			case appcore::kStepClear:
 				if (ln == 0 && s.count)
@@ -7333,7 +7368,7 @@ struct Surface {
 			case AW_MICRO: s.micro = static_cast<int8_t>(lim(v, -Seq::kMicroMax, Seq::kMicroMax)); break;
 			case AW_COND: s.cond = static_cast<uint8_t>(condOfPage(v)); break;
 			case AW_GLIDE: s.glide = v != 0; break;
-			case AW_INS: effect(v, 0); break;
+			case AW_INS: effect(v, core::insertSpec(in.fx).family == v ? appcore::insertPlace(in.fx) : 0); break;
 			case AW_FX: effect(in.fx == core::IFX_NONE || !s.locks.has(dose) ? 0 : static_cast<int>(core::insertSpec(in.fx).family), v); break;
 			case AW_MIX:
 				if (s.locks.has(dose))
@@ -7354,7 +7389,7 @@ struct Surface {
 	/// The head of the sequence (-1: the other way). "duo": S2 plays a line of its own; "mel": SON 1's melody over its chords.
 	void appHead(int what, int arg) {
 		if (what >= 3) {
-			if (variant != VAR_CANOPEE && arg >= 0)
+			if (what < 5 && variant != VAR_CANOPEE && arg >= 0)
 				(what == 3 ? gestMouse : gestKept) = static_cast<uint8_t>(arg), gesturesApply();
 			return;
 		}
@@ -7389,6 +7424,7 @@ struct Surface {
 			const Seq& q = appSeq(ln);
 			const int low = appLow(ln, ctx), l = c.sonLayer(ln && c.lines.duo() ? 1 : 0), dose = Canopee::fxLock(l, Canopee::kFxInsDose);
 			const core::InsertState& in = c.sound.layer[l].ins;
+			b.headIs(5 + ln, in.modelScale());  // FILTER+ lock range of this line, including older sessions
 			const int family = in.fx == core::IFX_NONE ? 0 : static_cast<int>(core::insertSpec(in.fx).family), at = family ? appcore::insertPlace(in.fx) : 0;
 			for (int i = 0; i < Seq::kSteps; i++) {
 				const Seq::Step& s = q.step[i];
@@ -7404,6 +7440,11 @@ struct Surface {
 				put(AW_VEL, s.vel), put(AW_PROB, s.prob), put(AW_GATE, s.gate), put(AW_RATCH, s.ratch), put(AW_ACCENT, s.accent != 0), put(AW_SLIDE, s.slide != 0);
 				put(AW_MICRO, s.micro), put(AW_COND, condToPage(s.cond)), put(AW_GLIDE, s.glide != 0);
 				put(AW_INS, held >= 0 ? family : 0), put(AW_FX, held >= 0 ? at : 0), put(AW_MIX, held >= 0 ? static_cast<int>(std::lround(100.f * s.locks.value[held])) : 50);
+				for (int m = 0; m < core::kInsertMain; m++) {
+					const int place = core::insertModPlace(in.fx, core::insertSpec(in.fx).main[m]);
+					const int pos = place < 0 ? -1 : s.locks.find(Canopee::insLock(l, place));
+					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * s.locks.value[pos])));
+				}
 				put(AW_LOCKS, s.locks.count());
 			}
 			b.lineIs(ln, q.len(), c.seq.playing && ctx.running && (ln == 0 || c.lines.duo() || c.melTwo()) ? q.at : -1, low);
@@ -7617,6 +7658,8 @@ struct Surface {
 					break;
 				c.keepGesture(e.gesture, e.a == -3 ? "insert" : e.a == -2 ? "MIX" : e.a == -1 ? "POSITION" : "insert setting");
 				uint8_t was = c.sound.layer[l].ins.fx;
+				if (next.fx != was)
+					clearAppInsert(l);
 				c.sound.layer[l].ins = next;
 				if (next.fx != was) {
 					char msg[48];
@@ -9892,10 +9935,13 @@ struct Surface {
 			if (!li.takeAsk(f) || (f == c.sound.layer[l].ins.fx && !li.diced()))
 				continue;
 			c.keep("insert");
+			const int old = c.sound.layer[l].ins.fx;
 			if (li.diced())  // the state is the sound's: laid there, copied into the insert after
 				li.diceInto(c.sound.layer[l].ins);
 			else
 				c.sound.layer[l].ins.fx = static_cast<uint8_t>(f);
+			if (old != c.sound.layer[l].ins.fx)
+				clearAppInsert(l);
 			char msg[48];
 			core::insertSayText(c.sound.layer[l].ins, msg, sizeof(msg));
 			guide.say("%s %s", l == kUpper ? "S1" : "S2", msg);

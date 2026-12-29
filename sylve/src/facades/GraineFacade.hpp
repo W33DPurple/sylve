@@ -564,8 +564,11 @@ struct GraineWidget : ModuleWidget {
 			if (e.pos.x >= GG::colX(c) && e.pos.x < GG::colX(c) + GG::kColW && e.pos.y >= GG::kSlotsY && e.pos.y < GG::kSlotsY + GG::kSlotsH)
 				slot = c;
 #ifdef PUSHRACK_APP
-		if (e.pos.y < 0.f)  // on its page (app/ui/Page.cpp): the slot it shows
-			slot = pushgraine::clampi(m->surface_->editor.panelElement.load(std::memory_order_relaxed), 0, graine::kSlots - 1);
+		if (e.pos.y < 0.f) {  // pageDrop returns -(slot + 1) over a row, otherwise the usual fraction
+			const int row = box.size.x > 0.f ? int(std::lround(-e.pos.x / box.size.x)) - 1 : -1;
+			slot = row >= 0 && row < graine::kSlots ? row :
+			    pushgraine::clampi(m->surface_->editor.panelElement.load(std::memory_order_relaxed), 0, graine::kSlots - 1);
+		}
 #endif
 		m->dropFiles(e.paths, slot);
 		e.consume(this);

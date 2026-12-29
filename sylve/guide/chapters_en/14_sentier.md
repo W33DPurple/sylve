@@ -13,6 +13,7 @@
 - **SET**: a click shows a song, a double click plays it after the section; right click = copy, clear.
 - **The eight big knobs**: Scene, Bars, Repeats, Coming In, Over, Takes Out, Drum Fill, Chance.
 - **The tabs**: SECTION, SONG, GEN, SETUP.
+- **HOLD** keeps the current section playing. **PREVIOUS** and **NEXT** change sections. **FROM THE TOP** restarts the song. **LOOP IT** repeats it.
 
 ## The buttons
 

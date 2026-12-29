@@ -4,6 +4,14 @@
 
 **Le morceau** = une suite de **sections** : une scène, 1 à 64 mesures, x1 à x16, une entrée (`NONE`, CUT, BUILD, `BREAKDWN`, FADE sur 1-16 mesures, avec ou sans courbe d'ENERGY). Fin : STOP, LOOP ou NEXT. TEMPO propre ou RACK. 32 morceaux.
 
+## À la souris
+
+- Dans **SONG**, glissez une scène de **SCENES** sur la ligne du morceau. **+ SECTION** ajoute huit mesures à la fin. Sélectionnez une section puis cliquez sur une scène pour changer ce qu’elle joue.
+- Tirez le bord de la section ou tournez la molette pour changer sa durée. Glissez le bloc pour le déplacer. Double-cliquez pour y aller à la prochaine mesure. Dans **SECTION**, réglez l’entrée et la sortie.
+- Cliquez sur **PLAY THE SONG**. **HOLD** maintient la section. **PREVIOUS** et **NEXT** changent de section. **FROM THE TOP** reprend au début. **LOOP IT** répète le morceau. **RECORD** garde les changements de scène pendant le jeu. Dans **SET**, cliquez sur un des 32 morceaux pour le voir. Double-cliquez pour le lancer après la section en cours.
+
+**Les huit grands boutons**. De gauche à droite au départ, Scene, Bars, Repeats, Coming In, Over, Takes Out, Drum Fill, Chance.
+
 ## Les boutons
 
 **Note** : 64 pads = sections (couleur = page de la scène ; celle qui joue pulse, la suivante clignote, l'éditée est claire ; le pad après la dernière en ajoute une). Tap = y aller à la mesure (ou par sa transition si elle tient dans la section qui joue ; une section déjà demandée est remplacée) ; Shift + tap = tout de suite ; **Select + section ou section tenue 0,4 s = l'éditer sans y aller**. Section tenue + encodeurs : 1 SCENE, 2 BARS (par sauts), 3 REPEAT, 4 TRANSIT, 5 OVER, 6 CURVE, 7 END, 8 TEMPO. Delete + pad / Duplicate + pad + pad. Boutons de scène = les 8 morceaux de la page (Octave = pages A-D ; tap pendant un autre = après la section en cours ; Delete / Duplicate).
@@ -26,7 +34,7 @@ Rangée du bas : PLAY (encore = HOLD ; **Shift = PLAY SEL**, depuis la section �
 
 **La main garde la priorité** : une scène lancée à la main met le morceau en HOLD (PLAY reprend). HOLD, CLEAR ou l'arrêt **reprennent la scène que SENTIER avait demandée** (`SENTIER: scene A3 taken back`). Pendant un morceau, ARRANGE est refusé (et inversement). Le morceau survit au rappel d'un set.
 
-**Au panneau** : prises NEXT, RESET, HOLD ; sorties SECTION, BAR, END, POS, SCENE.
+**Sur l’ancienne façade** : prises NEXT, RESET, HOLD ; sorties SECTION, BAR, END, POS, SCENE.
 
 ## Nouveau du 09/12 (lot 0812F)
 

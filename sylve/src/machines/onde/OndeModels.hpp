@@ -1,6 +1,6 @@
 #pragma once
 // ONDE (lot1512 atelier): RACINE's fifteen filter circuits as ONDE's filters
-// F_MODEL .. F_ALL - 1. The machine that wants them holds one OndeModels (about
+// F_MODEL .. F_LP24 - 1. The machine that wants them holds one OndeModels (about
 // 0.6 MB: a racine::BodyFilter for each voice, filter and channel) and hands it
 // to the engine (Engine::models); a host that hands nothing plays those types
 // through the LADDER (Onde.hpp, Engine::model). Pure C++17, no Rack header.
@@ -18,7 +18,7 @@
 namespace onde {
 
 /// (corrfiltres) RACINE's list went on (the clean cells, NOTCH, the combs...): ONDE has its own of those.
-constexpr int kCircuits = F_ALL - F_MODEL;
+constexpr int kCircuits = F_LP24 - F_MODEL;
 static_assert(kCircuits == racine::FT_SYNTHI + 1, "ONDE's model filters follow racine::FilterType");
 
 /// The level of each circuit brought to ONDE's LADDER (0.78 V RMS, a chord of

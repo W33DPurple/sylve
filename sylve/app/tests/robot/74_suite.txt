@@ -1,0 +1,57 @@
+# 1.7: FORET in three groups, one decay under ENVELOPE ON, the insert of a pad of EPINE, LINKS on the machine shown, LP 24, the envelope of GRAINE. At 1920x1080: run.sh 74_suite --taille 1920x1080
+accueil 0
+bulle 0
+depart
+attendre 1500
+choisir Foret
+attendre 400
+lecture 1
+capture ../robot/74_suite/01_foret.png
+clic "AMP"
+attendre 400
+dire ENVELOPE : une seule Decay
+photo f0
+clic "ENVELOPE OFF"
+attendre 400
+attendu vu ENVELOPE ON
+attendu autre Foret f0
+capture ../robot/74_suite/02_env.png
+clic "ENVELOPE ON"
+attendre 400
+attendu vu ENVELOPE OFF
+dire LINKS : la machine montree
+ajouter Rosee
+attendre 800
+choisir Rosee
+attendre 500
+touche S
+attendre 400
+capture ../robot/74_suite/03_links.png
+touche S
+attendre 300
+dire EPINE : l'insert d'un pad
+ajouter Epine
+attendre 800
+choisir Epine
+attendre 500
+clic "FX"
+attendre 400
+capture ../robot/74_suite/04_epine.png
+dire ATELIER : LP 24
+ajouter Atelier
+attendre 800
+choisir Atelier
+attendre 500
+clic "FILTER tab"
+attendre 400
+capture ../robot/74_suite/05_atelier.png
+dire GRAINE
+ajouter Graine
+attendre 800
+choisir Graine
+attendre 500
+clic "FILTER tab"
+attendre 400
+capture ../robot/74_suite/06_graine.png
+mesures 2
+quitter

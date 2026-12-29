@@ -34,6 +34,8 @@ Good to know: the mutes, the solos and the levels act before the choice. DUCK on
 
 ## On its page
 
+Open **PRESETS** for a starting point. Right-click an effect in **CHAIN** to edit it.
+
 - **Three views**: CHAIN (the 48 effects, in six columns, one a family), FAVOURITES (sixteen of them, large; the arrow of one puts another effect there) and DRAW (the curves of a transition).
 - **Press an effect and hold**: it plays, higher is stronger; let go = off. **One click** and it stays, another takes it off; UNLATCH takes them all off. **Right click**: its settings, in the tab EFFECT.
 - **At the head of a column**: S = the whole family heard, or not. The list of the order says which family the sound goes through first.
@@ -41,6 +43,7 @@ Good to know: the mutes, the solos and the levels act before the choice. DUCK on
 - **DRAW**: one line a family, then TENSION. The name of a line chooses the effect it draws. **Drag = draw its curve, double click = clear it.** Beside it: MODEL (BUILD, CUT, BREAKDOWN, FADE), GEN and its style, PLAY, IMPACT, LENGTH − and +, CLEAR.
 - **The eight big knobs**: four settings of the open effect, Tension, Color, LFO Depth, Throw To Echo.
 - **The tabs**: EFFECT, MOD, TRANSITION, MASTER (levels, by hand, duck, output), SCENES, SETUP. **On the master**, on the first line, puts ORAGE on a send instead.
+- Click **On the master** to pick a send bus. **ALL STAY ON** keeps effects engaged when you release them.
 
 ## In the arrangement
 
@@ -56,7 +59,7 @@ What you hold is kept with the rest of what you play, and played back: each effe
 
 **What the dose does**: more of the effect, always. RADIO closes its band and loses bits past 60 %; SWEEP climbs higher; CRUSH counts its bits from the level of the music, so that a quiet mix breaks as a loud one does. The repeats are held at the level of the music under them: the first beat of a RPT 1/32 is a little louder, then it settles. What a transition lets go on the 1 (a filter, a silence, TENSION) is gone 1 ms before it: the kick of the drop comes back whole.
 
-**FEEL**: RPT 1/4, 1/8, 1/16, 1/32, STUTTER and GATE each go **straight, in triplets or dotted**, counted from the bar line, where they start again (Device, SEQ page 5; with the mouse, **Feel** in the tab EFFECT).
+**FEEL**: RPT 1/4, 1/8, 1/16, 1/32, STUTTER and GATE each go **straight, in triplets or dotted**, counted from the bar line, where they start again (Device, REPEAT page 5; with the mouse, **Feel** in the tab EFFECT).
 
 **The bar before, under a kill** (at CUT, the sound as it was): **KILL LO, MID, HI** `Old`: CUT, 1 BAR, 2 BARS, 4 BARS; the band cut is replaced by what it played one, two or four bars earlier, looped and in time, for as long as the pad is held. To go from one scene to the next through the lows: hold KILL LO, change the scene, let go on the beat. `Fade` = it wears away at each turn (0 = never). Under 88 BPM, 4 BARS keeps two. All three KILLs held = the whole bar before. **FREEZE** `Frz Grab` on **SPECTRUM**: it listens for an 8th note, then holds each partial at its pitch (`Frz Rel` = it dies away when let go). MUTATE leaves a KILL on CUT if it is there.
 
@@ -77,12 +80,12 @@ Bottom button row: 1 UNLATCH (Shift = everything goes off on the next 1), 2 TAIL
 | Tab / page                                                    | Content                                                                                                                |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | SOURCE                                                        | The 4 settings of the chosen effect, Effect, family level, Base, Quant                                                 |
-| FILTER 1-6, AMP 1-6, FX 1-5, SEQ 1-4 | Two effects per page (4 settings each)                                                                                 |
-| SEQ 5 (FEEL)                                                  | RPT 1/4, 1/8, 1/16, 1/32, STUTTER, GATE: straight, triplet, dotted; Cmb Tune; Sir Bend                                  |
+| FILTER 1-6, DESTROY 1-6, SPACE 1-5, REPEAT 1-4 | Two effects per page (4 settings each)                                                                                 |
+| REPEAT 5 (FEEL)                                                  | RPT 1/4, 1/8, 1/16, 1/32, STUTTER, GATE: straight, triplet, dotted; Cmb Tune; Sir Bend                                  |
 | MOD (3 pages)                                                 | LFO Rate, LFO Shp, LFO Dest, LFO Dpth, Effect, XY X, XY Y, XY Dose (FULL / PRESS); CV IN; CV OUT                       |
 | MACHINE 1/3                                                   | Tension, Color, Echo, Trans, TransAmt, Ceiling, Order, Rack Nrg                                                        |
 | MACHINE 2/3, 3/3                                              | Family levels; Next, Bars, Morph, Hold, AutoStor, —, Send, Bypass                                                      |
-| +TRANSIT 1/7 … 7/7                                            | Slot, Stretch, Depth, Land, Lane, Knobs, Plays, Sound; CLIP, FREEDOM (freedom, enc. 8); the risers; SEND C per machine |
+| +TRANS 1/7 … 7/7                                            | Slot, Stretch, Depth, Land, Lane, Knobs, Plays, Sound; CLIP, FREEDOM (freedom, enc. 8); the risers; SEND C per machine |
 
 **Browse**: 4 pages of scenes A1-D8 (32), then 21 presets: DUB ECHO, LO-FI, TELEPHON, PUMPING, BIG HALL, SHIMMER, SPRINGS, TAPE, GATE 16, HALFTIME, NIGHT, PHASE 90, ROBOT, WIDE OFF, DESERT, SCREAMER, BUILD303, TRANCEGT, PRE DROP, DUB END, RPT SHUF. Loading = sets without triggering; Shift + preset = latched. **User** = the whole set.
 

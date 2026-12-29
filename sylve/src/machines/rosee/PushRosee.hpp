@@ -183,6 +183,7 @@
 #include "../../core/SepFade.hpp"  // (v1 coherence) an own jack fades in / out of the mix
 #include "../../core/Doze.hpp"  // (r4 perf)
 #include "../../core/MeloFold.hpp"  // (lot2012 rosee2) the FOLD of the voices
+#include "PushShape.hpp"
 #include "../../core/ShapeCells.hpp"  // (29/12) the envelopes, the drive and the fold a voice had not
 #include "../onde/OndeSend.hpp"  // (lot2012 rosee2) the sounds ATELIER sends
 #include "../../core/LockGlide.hpp"  // (lot 0812F, glisse) the locks that slide
@@ -226,6 +227,7 @@
 #include "../LevelMatch.hpp"  // (r2, son.md S3) the loudness of a climate GEN made
 #include "../racine/plonk/Presets.hpp"  // (2026-11-05) Plonk's presets: sounds of a voice in Browse
 
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -709,16 +711,20 @@ constexpr const char* kPressNames[PT_COUNT] = {"busier", "timbre", "decay", "bod
 // (v1-rosee) + V INSERT, V INSERT 2: the insert of the voice selected (one each), after INSERT 2.
 // (v1 coherence) + SENDS A-D: the voice's four sends to Core's buses, just before REVERB/ECHO/DUCK.
 enum XPage { DPX_FIRST = 30, DPX_SON = DPX_FIRST, DPX_VOIX, DPX_RETOURS, DPX_JEU, DPX_PASS, DPX_GEN, DPX_MACH, DPX_SETUP, DPX_LFO, DPX_SENDDUCK, DPX_SONX,
-             DPX_VINS, DPX_VINS2, DPX_SENDS, DPX_FILT, DPX_DEW, DPX_END };
+             DPX_VINS, DPX_VINS2, DPX_SENDS, DPX_FILT, DPX_DEW, DPX_ENVDRV, DPX_FOLD, DPX_VOLUME, DPX_END };
 constexpr bool isXPage(int p) { return p >= DPX_FIRST && p < DPX_END; }
-constexpr const char* kXPageNames[DPX_END - DPX_FIRST] = {"SOUND", "VOICE", "RETURNS", "PLAY", "SEQ", "GEN", "MACHINE", "SETUP", "LFO", "REVERB/ECHO/DUCK", "SOUND+", "V INSERT", "V INSERT 2", "SENDS A-D", "FILTER", "KINDS+PLACE"};  // (dekel vue) once SEND/DUCK
+constexpr const char* kXPageNames[DPX_END - DPX_FIRST] = {"SOUND", "VOICE", "RETURNS", "PLAY", "SEQ", "GEN", "MACHINE", "SETUP", "LFO", "REVERB/ECHO/DUCK", "SOUND+", "V INSERT", "V INSERT 2", "SENDS A-D", "FILTER", "KINDS+PLACE", "ENV+DRV", "FOLD", "VOLUME"};  // (dekel vue) once SEND/DUCK
 /// The slots of the layouts' own settings (no Rack param, the Surface's).
 constexpr int kLfoSlot = 4540;  // + core::ModLfo::K_RATE / K_SHAPE / K_SYNC
 constexpr int kNewModeSlot = 4551;  // (dekel vue) 4550 was the View (SIMPLE / EXPERT)
 constexpr int kGenSlot = 4560;  // + GenEnc
 /// (r2, P1) SOURCE SON+ (EXPERT): the slots of its encoders 2-8.
 constexpr int kVxSlot = 4570;  // + VoiceExtra
-constexpr bool isVxSlot(int s) { return s >= kVxSlot && s < kVxSlot + VX_COUNT; }
+constexpr int kShapeSlot = 4800;
+constexpr int shapeSlot(int i) { return kShapeSlot + shapeX(i) - VX_COUNT; }
+constexpr bool isVxSlot(int s) {
+	return (s >= kVxSlot && s < kVxSlot + VX_COUNT) || (s >= kShapeSlot && s < kShapeSlot + kShapeCount);
+}
 enum GenEnc { GE_STYLE, GE_DENSITY, GE_GRID, GE_SOURCES, GE_SPACE, GE_VOICES, GE_TARGET, GE_MUTATE, GE_COUNT };
 constexpr const char* kGenEncNames[GE_COUNT] = {"Style", "Density", "Grid", "Sources", "Space", "Voices", "Target", "Mutate"};
 constexpr bool isUltSlot(int s) { return s >= kSourceSlot && s < kSpxSlot; }
@@ -762,6 +768,10 @@ constexpr int kXPageSlots[DPX_END - DPX_FIRST][push::kEncoders] = {
 	// (lot14) SOURCE 7/7: the kind of drop, of gate, of body; where each strike lands; how much they differ.
 	{kVxSlot + VX_DEW + DS_DROP, kVxSlot + VX_DEW + DS_GATE, kVxSlot + VX_DEW + DS_AMT, kVxSlot + VX_DEW + DS_BODY,
 	 kVxSlot + VX_DEW + DS_WIDTH, kVxSlot + VX_DEW + DS_SCATTER, kVxSlot + VX_DEW + DS_DISTANCE, kVxSlot + VX_DEW + DS_VARY},
+	{shapeSlot(core::shape::SH_FAMT), shapeSlot(core::shape::SH_FATK), shapeSlot(core::shape::SH_FDEC), shapeSlot(core::shape::SH_FSUS),
+	 shapeSlot(core::shape::SH_FREL), shapeSlot(core::shape::SH_DRIVE), shapeSlot(core::shape::SH_DTYPE), shapeSlot(core::shape::SH_DPLACE)},
+	{kVxSlot + VX_FOLD, kVxSlot + VX_FSYM, kVxSlot + VX_FENV, shapeSlot(core::shape::SH_FVEL), shapeSlot(core::shape::SH_FTYPE), shapeSlot(core::shape::SH_FPLACE), -1, -1},
+	{shapeSlot(core::shape::SH_ATK), shapeSlot(core::shape::SH_DEC), shapeSlot(core::shape::SH_SUS), shapeSlot(core::shape::SH_REL), -1, -1, -1, -1},
 };
 static_assert(kVxSlot + VX_COUNT <= kSpxSlot, "the slots of the extra settings");
 // (ultime v2_b) SEND/DUCK last of FX: 7 FX pages (one more at the end of the
@@ -770,15 +780,15 @@ static_assert(kVxSlot + VX_COUNT <= kSpxSlot, "the slots of the extra settings")
 // (r2, P1) SOURCE 6/6 SON+ in both EXPERTs (the sources' own settings, the filter): one page more.
 // (v1-rosee) FX + V INSERT, V INSERT 2 after INSERT 2; (v1 coherence) FX SENDS A-D before SEND/DUCK (still the last).
 // (lot14) SOURCE + 7/7 KINDS+PLACE, its last.
-constexpr core::TabSet kTabsExpert = {{7, 2, 3, 10, 4, 5, 2, 1}, "CLIMATE"};
-constexpr int kExpertPages[34] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DPX_DEW, DP_FILTRE, DPX_FILT, DP_AMPENV, DP_AMPLI, DP_AMPMOD, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DP_DUCK, DPX_SENDS, DPX_SENDDUCK,
+constexpr core::TabSet kTabsExpert = {{7, 4, 4, 10, 4, 5, 2, 1}, "CLIMATE"};
+constexpr int kExpertPages[37] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DPX_DEW, DP_FILTRE, DPX_FILT, DPX_ENVDRV, DPX_FOLD, DP_AMPENV, DP_AMPLI, DP_AMPMOD, DPX_VOLUME, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DP_DUCK, DPX_SENDS, DPX_SENDDUCK,
                                   DP_MOD, DP_CVIN, DP_CVOUT, DPX_LFO, DP_PAS, DP_PASCLIP, DP_PASSTEP, DP_PASCHAIN, DPX_GEN, DP_MACHINE, DPX_SETUP, DP_CLIMAT};
 // (r1, jeu.md § 2.1 n. 5) EXPERT of a new ROSEE: FX 1-6, no DUCK page: SEND/DUCK
 // shows the same Duck, and DUCK's FX CUT and InsMIX are on MACHINE SETUP (7, 8).
-constexpr core::TabSet kTabsExpertGen2 = {{7, 2, 3, 9, 4, 5, 2, 1}, "CLIMATE"};
-constexpr int kExpertPagesGen2[33] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DPX_DEW, DP_FILTRE, DPX_FILT, DP_AMPENV, DP_AMPLI, DP_AMPMOD, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DPX_SENDS, DPX_SENDDUCK,
+constexpr core::TabSet kTabsExpertGen2 = {{7, 4, 4, 9, 4, 5, 2, 1}, "CLIMATE"};
+constexpr int kExpertPagesGen2[36] = {DP_CERVEAU, DP_OSC, DP_BODY, DP_AIR, DPX_SON, DPX_SONX, DPX_DEW, DP_FILTRE, DPX_FILT, DPX_ENVDRV, DPX_FOLD, DP_AMPENV, DP_AMPLI, DP_AMPMOD, DPX_VOLUME, DP_FX, DP_ECHO, DP_VERB, DP_INSERT, DP_INSERT2, DPX_VINS, DPX_VINS2, DPX_SENDS, DPX_SENDDUCK,
                                       DP_MOD, DP_CVIN, DP_CVOUT, DPX_LFO, DP_PAS, DPX_GEN, DP_PASCLIP, DP_PASSTEP, DP_PASCHAIN, DP_MACHINE, DPX_SETUP, DP_CLIMAT};
-static_assert(sizeof(kExpertPages) / sizeof(int) == 7 + 2 + 3 + 10 + 4 + 5 + 2 + 1 && DP_COUNT <= DPX_FIRST, "the layout and its tabs");
+static_assert(sizeof(kExpertPages) / sizeof(int) == 7 + 4 + 4 + 10 + 4 + 5 + 2 + 1 && DP_COUNT <= DPX_FIRST, "the layout and its tabs");
 
 // --- the assignable jacks (core/ModIn.hpp) -------------------------------------------
 /// Stable keys of the global controls and of those added with the charter
@@ -828,12 +838,37 @@ constexpr int kVxRef = kLiveAllIns;
 // (lot14) An automation lane saves its id: the settings of Dew.hpp come after those of
 // the eight voices, so that no id of before moves.
 constexpr int kVxDewRef = kVxRef + kVoices * VX_DEW;
-constexpr int vxId(int v, int x) { return x < VX_DEW ? kVxRef + v * VX_DEW + x : kVxDewRef + v * DS_COUNT + x - VX_DEW; }
 constexpr int kLiveAllX = kVxDewRef + kVoices * DS_COUNT;
-constexpr bool isVxId(int id) { return id >= kVxRef && id < kLiveAllX; }
-/// The voice and the setting (VoiceExtra) of such an id.
-constexpr int vxVoiceOf(int id) { return id < kVxDewRef ? (id - kVxRef) / VX_DEW : (id - kVxDewRef) / DS_COUNT; }
-constexpr int vxOf(int id) { return id < kVxDewRef ? (id - kVxRef) % VX_DEW : VX_DEW + (id - kVxDewRef) % DS_COUNT; }
+/// (lot14) SEND C, then SEND D of each voice, after every other ref.
+constexpr int kEditSendC = kLiveAllX, kEditSendsEnd = kEditSendC + 2 * kVoices;
+static_assert(kEditSendsEnd <= core::kEditValuesMax, "(ULTIME) the virtual ids after the editor's refs, (lot14) a voice's own settings after them");
+/// (app) The eight settings of GEN, then the three of the LFO of the links: the panel of Sylve has their pages.
+constexpr int kEditGen = kEditSendsEnd, kEditLfo = kEditGen + GE_COUNT, kEditMore = kEditLfo + core::ModLfo::kKnobs;
+static_assert(kEditMore <= core::kEditValuesMax, "GEN and the LFO after the sends");
+/// (29/12) VoiceX::shape of each voice (core/SoundShape.hpp), after every other ref: shared by the Push, automation and the panel.
+constexpr int kEditShape = kEditMore, kEditShapeEnd = kEditShape + core::shape::refsOf(kVoices);
+static_assert(kEditShapeEnd <= core::kEditValuesMax, "the shape of the voices after GEN and the LFO");
+constexpr bool isShapeRef(int ref) { return ref >= kEditShape && ref < kEditShapeEnd; }
+constexpr int vxId(int v, int x) {
+	if (x >= VX_COUNT)
+		return core::shape::refOf(kEditShape, v, kShapeOf[x - VX_COUNT]);
+	return x < VX_DEW ? kVxRef + v * VX_DEW + x : kVxDewRef + v * DS_COUNT + x - VX_DEW;
+}
+constexpr bool isVxId(int id) {
+	if (isShapeRef(id))
+		return shapeX((id - kEditShape) % core::shape::SH_COUNT) >= 0;
+	return id >= kVxRef && id < kLiveAllX;
+}
+constexpr int vxVoiceOf(int id) {
+	if (isShapeRef(id))
+		return (id - kEditShape) / core::shape::SH_COUNT;
+	return id < kVxDewRef ? (id - kVxRef) / VX_DEW : (id - kVxDewRef) / DS_COUNT;
+}
+constexpr int vxOf(int id) {
+	if (isShapeRef(id))
+		return shapeX((id - kEditShape) % core::shape::SH_COUNT);
+	return id < kVxDewRef ? (id - kVxRef) % VX_DEW : VX_DEW + (id - kVxDewRef) % DS_COUNT;
+}
 
 /// The definition of an insert id (the name "FIL.CUTOFF", its range).
 inline const ParamDef& insDef(int id) {
@@ -1027,6 +1062,7 @@ inline const core::ModTable& modTable() {
 				}
 				t.add(m, core::TAB_SOURCE, DP_OSC);
 			}
+		pushshape::addTargets(t, kEditShape, kVoices, kShapeOf, kShapeCount, DP_FILTRE, DP_AMPENV);
 		t.setNaturals(kCvNaturals, CVN_COUNT, false);
 		return &t;
 	}();
@@ -1046,7 +1082,7 @@ inline const ParamDef& refDef(int id) {
 	if (isVirtId(id))
 		return virtDef(id);  // (ULTIME)
 	if (isVxId(id))
-		return kVxDefs[vxOf(id)];  // (lot14)
+		return vxDef(vxOf(id));  // (lot14)
 	return paramDef(id);
 }
 /// (lot14) GateAmt says what it does in the gate of the voice (dew::GateModel).
@@ -1104,16 +1140,7 @@ constexpr int kEditFin = kEditDuck + 4, kEditWritten = kEditFin + FS_COUNT;
 constexpr int kEditSource = kEditWritten + kVoices, kEditInsDose = kEditSource + kVoices;
 constexpr int kEditRefs = kEditInsDose + 1;
 static_assert(kEditRefs <= core::kEditValuesMax, "the refs of the editor fit");
-/// (lot14) SEND C, then SEND D of each voice, after every other ref.
-constexpr int kEditSendC = kLiveAllX, kEditSendsEnd = kEditSendC + 2 * kVoices;
-static_assert(kEditRefs <= kVirtId && kEditSendsEnd <= core::kEditValuesMax, "(ULTIME) the virtual ids after the editor's refs, (lot14) a voice's own settings after them");
-/// (app) The eight settings of GEN, then the three of the LFO of the links: the panel of Sylve has their pages.
-constexpr int kEditGen = kEditSendsEnd, kEditLfo = kEditGen + GE_COUNT, kEditMore = kEditLfo + core::ModLfo::kKnobs;
-static_assert(kEditMore <= core::kEditValuesMax, "GEN and the LFO after the sends");
-/// (29/12) VoiceX::shape of each voice (core/SoundShape.hpp), after every other ref: the panel's, no encoder of the Push.
-constexpr int kEditShape = kEditMore, kEditShapeEnd = kEditShape + core::shape::refsOf(kVoices);
-static_assert(kEditShapeEnd <= core::kEditValuesMax, "the shape of the voices after GEN and the LFO");
-constexpr bool isShapeRef(int ref) { return ref >= kEditShape && ref < kEditShapeEnd; }
+static_assert(kEditRefs <= kVirtId, "virtual ids after the editor's refs");
 inline void editMoreText(int ref, float v, char* out, size_t size) {
 	const int i = static_cast<int>(std::lround(v)), g = ref - kEditGen, l = ref - kEditLfo;
 	if (l == core::ModLfo::K_RATE)
@@ -1407,7 +1434,11 @@ struct Surface {
 	uint8_t heardOff = 0;  // ... those whose condition failed
 	bool heardOn = false;
 	float lockIns[LI_COUNT] = {-1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f};  // (r2, D9) 0..1, -1 = none
-	float lockVx[VX_COUNT - VX_FILT] = {-1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f, -1.f};  // (lot14: + Dew.hpp's) (lot2012 rosee3: + glide) (r2, P1) the filter's type, cutoff, resonance (lot2012 filtres3: model; rosee2: voices, fold, symm, f.env) a lock holds, 0..1, -1 = none
+		std::array<float, kVxTotal - VX_FILT> lockVx = [] {
+			std::array<float, kVxTotal - VX_FILT> values{};
+			values.fill(-1.f);  // no lock until the first strike
+			return values;
+		}();
 		float foldAmt = 0.f, foldSym = 0.f, foldEnv = 0.f;  // (lot2012 rosee2) the voice's FOLD as it plays this block
 		// (lot 0812F, glisse, G2) A stage that slides (Stage::glide): the filter's
 		// cutoff and resonance, SEND A / B, from its locks to the next stage's
@@ -1639,7 +1670,7 @@ struct Surface {
 	// engine reads the controls themselves (exactly the sound of before).
 	core::ModIn mod;
 	core::CvFrame cvFrame;
-	float live[kLiveAllX] = {};  // (ULTIME) + the virtual ids (VirtCtl) and the space's settings; (v2_b) + the insert's
+	float live[kEditShapeEnd] = {};  // (ULTIME) + the virtual ids (VirtCtl) and the space's settings; (v2_b) + the insert's
 	// (ultime v2_b) The places of the insert's table a jack plays this block (-1 = none).
 	int insModPlace[core::kModIns + core::kModRoutes] = {};
 	int insModCount = 0;
@@ -1900,7 +1931,7 @@ struct Surface {
 		if (isInsId(id))
 			return insDef(id);  // (ultime v2_b)
 		if (isVxId(id))
-			return kVxDefs[vxOf(id)];  // (r2, P1)
+			return vxDef(vxOf(id));  // (r2, P1)
 		return paramDef(id);
 	}
 	/// (ultime v2_b) An insert id: its effect and setting (false: an empty place).
@@ -3231,7 +3262,7 @@ struct Surface {
 	void stageGlideLocks(const Stage& x, float* xs, float* xv, uint8_t off = 0) const {
 		for (int k = 0; k < LX_COUNT; k++)
 			xs[k] = -1.f;
-		for (int k = 0; k < VX_COUNT; k++)
+		for (int k = 0; k < kVxTotal; k++)
 			xv[k] = -1.f;
 		for (int i = 0; i < kStageLocks; i++)
 			if ((off >> i) & 1u)  // (lot 1512, verrous) a lock whose condition fails there
@@ -3258,7 +3289,7 @@ struct Surface {
 		int nx = r.steps.peekNext(lk(v));
 		if (nx < 0 || nx >= kStagesMax)
 			return;
-		float ys[LX_COUNT], yv[VX_COUNT];
+		float ys[LX_COUNT], yv[kVxTotal];
 		stageGlideLocks(st.seq[v].st[nx], ys, yv, st.seq[v].st[nx].locksOff(r.steps.pass + (nx == 0 ? 1 : 0), fillOn(), r.steps.pre));  // (lot 1512, verrous)
 		r.gFromSend[0] = xs[LX_SENDA];
 		r.gFromSend[1] = xs[LX_SENDB];
@@ -3349,7 +3380,7 @@ struct Surface {
 		float xi[LI_COUNT];
 		for (float& f : xi)
 			f = -1.f;
-		float xv[VX_COUNT];  // (r2, P1) the stage's locks of the voice's extra settings, 0..1 of their travel
+		float xv[kVxTotal];  // (r2, P1) the stage's locks of the voice's extra settings, 0..1 of their travel
 		for (float& f : xv)
 			f = -1.f;
 		if (e.stage >= 0 && e.stage < kStagesMax) {
@@ -3386,7 +3417,7 @@ struct Surface {
 			int src = xs[LX_SOURCE] >= 0.f ? static_cast<int>(xs[LX_SOURCE]) : static_cast<int>(std::lround(lvirt(VI_SOURCE0 + v)));
 			voice[v].source = clampi(src, 0, OS_COUNT - 1);
 			// (r2, P1) The filter a lock holds until the next strike (-1: the voice's).
-			for (int f = VX_FILT; f < VX_COUNT; f++)
+			for (int f = VX_FILT; f < kVxTotal; f++)
 				r.lockVx[f - VX_FILT] = xv[f];
 			glideOnStrike(v, e.stage, xs, xv);  // (lot 0812F, glisse) its locks slide, or not
 		}
@@ -3514,10 +3545,31 @@ struct Surface {
 		}
 		dewNow(v);  // (lot14) the kinds and the place of this strike
 		voice[v].hit = fin.velVol ? hit : -1.f;  // (lot 30)
+		shapeNow(v);  // locks apply before the attack, even between control blocks
 		venv[v].strike(vshape[v], true, rate, voice[v].active());  // (29/12)
 		vdirt[v].vel = clampf(hit, 0.f, 1.f);
 		voice[v].strike(k2, e, timbreDay);
 		strikes++;
+	}
+	void shapeNow(int v) {
+		const Run& r = run[v];
+		core::shape::Set& s = vshape[v];
+		s = st.vx[v].shape;
+		for (int x = VX_COUNT; x < kVxTotal; ++x) {
+			const float u = r.lockVx[x - VX_FILT];
+			const int i = kShapeOf[x - VX_COUNT];
+			if (u >= 0.f) {
+				const auto& d = core::shape::kDefs[i];
+				s.v[i] = core::shape::clampCtl(i, d.min + (d.max - d.min) * u);
+			}
+			else if (liveOn)
+				s.v[i] = live[vxId(v, x)];
+		}
+		s.v[core::shape::SH_FOLD] = r.foldAmt;
+		s.v[core::shape::SH_FSYM] = r.foldSym;
+		s.v[core::shape::SH_FLEVEL] = r.foldEnv;
+		if (r.foldAmt <= 0.f)
+			s.v[core::shape::SH_FVEL] = 0.f;  // the strength of a strike adds to a fold that is there
 	}
 	/// (lot14) What voice `v` asks of Dew.hpp now: a lock of its last strike, a jack or a
 	/// route, its own.
@@ -3995,12 +4047,7 @@ struct Surface {
 			}
 			{  // (29/12) its envelopes, its drive; the fold as just read
 				core::shape::Set& s = vshape[v];
-				s = st.vx[v].shape;
-				s.v[core::shape::SH_FOLD] = r.foldAmt;
-				s.v[core::shape::SH_FSYM] = r.foldSym;
-				s.v[core::shape::SH_FLEVEL] = r.foldEnv;
-				if (r.foldAmt <= 0.f)
-					s.v[core::shape::SH_FVEL] = 0.f;  // the strength of a strike adds to a fold that is there
+				shapeNow(v);
 				vdirt[v].hits = false;  // its fold is of before
 				voice[v].dirt = &vdirt[v];
 				voice[v].shape = &s;
@@ -4879,7 +4926,7 @@ struct Surface {
 	}
 	/// A control as it plays (a Rack id, a virtual id).
 	float liveValue(int id) const {
-		return liveOn && id >= 0 && id < kLiveAllX && (!isInsId(id) || insModded(id)) && (!isVxId(id) || vxModded(id)) ? live[id] : valueOf(id);
+		return liveOn && id >= 0 && id < kEditShapeEnd && (!isInsId(id) || insModded(id)) && (!isVxId(id) || vxModded(id)) ? live[id] : valueOf(id);
 	}
 	/// (r2, P1) An extra setting a jack or a route plays this block.
 	bool vxModded(int id) const {
@@ -4917,6 +4964,8 @@ struct Surface {
 			return 0;
 		if (isVxId(ref)) {
 			const int x = vxOf(ref);
+			if (x >= VX_COUNT)
+				return 1;
 			if (x >= VX_DEW && x != VX_DEW + DS_WIDTH)  // (lot14) taken by the strike
 				return source != core::MSRC_NENV && source != core::MSRC_NLFO ? 2 : 0;
 			return x == VX_DEW + DS_WIDTH || x == VX_CUT || x == VX_RES || x == VX_FOLD || x == VX_FSYM || x == VX_FENV ? 1 : 0;
@@ -5020,7 +5069,7 @@ struct Surface {
 		for (int n = 0; n < core::kInsertModCount; n++)  // (ultime v2_b) the insert's main settings
 			live[kInsRef + n] = core::insertModValue(ins.s, n);
 		for (int v = 0; v < kVoices; v++)  // (r2, P1) the voices' extra settings
-			for (int x = 0; x < VX_COUNT; x++)
+			for (int x = 0; x < kVxTotal; x++)
 				live[vxId(v, x)] = vxValue(v, x);
 		const core::ModTable& t = modTable();
 		mod.apply(t, live, [&](int ref) { return modRef(ref); });
@@ -5175,8 +5224,11 @@ struct Surface {
 		if (!ins.takeAsk(f) || (f == ins.s.fx && !ins.diced()))
 			return;
 		keep("insert");
+		const int old = ins.s.fx;
 		ins.s.fx = static_cast<uint8_t>(f);
 		ins.diceNow();
+		if (old != ins.s.fx)
+			clearAppInsert();
 		char msg[48];
 		ins.sayText(msg, sizeof(msg));
 		guide.say("%s", msg);
@@ -5189,12 +5241,16 @@ struct Surface {
 	/// (lot2012 filtres3) The extra setting a SON+ encoder turns: Shift held on
 	/// Filter (encoder 6) = the filter's MODEL (Shift on a switch was nothing).
 	int vxOfSlot(int slot) const {
+		if (slot >= kShapeSlot)
+			return VX_COUNT + slot - kShapeSlot;
 		int x = slot - kVxSlot;
 		return x == VX_FILT && (shift || guide.select) ? VX_MODEL : x;  // (familles) Select + Filter = the MODEL too, a family at a time
 	}
 	float vxValue(int v, int x) const {
 		v = clampi(v, 0, kVoices - 1);
 		const VoiceX& w = st.vx[v];
+		if (x >= VX_COUNT)
+			return w.shape.v[kShapeOf[x - VX_COUNT]];
 		if (x == VX_FILT)
 			return w.filt;
 		if (x == VX_CUT)
@@ -5225,6 +5281,10 @@ struct Surface {
 		return p >= 0 ? clampf(vk(v)[p], 0.f, 1.f) : 0.f;
 	}
 	void vxSet(int v, int x, float value) {
+		if (x >= VX_COUNT) {
+			shapeSet(v, kShapeOf[x - VX_COUNT], value);
+			return;
+		}
 		v = clampi(v, 0, kVoices - 1);
 		VoiceX& w = st.vx[v];
 		const ParamDef& d = kVxDefs[clampi(x, 0, VX_COUNT - 1)];
@@ -5434,7 +5494,7 @@ struct Surface {
 			return gateAmtName(g);
 		}
 		if (x >= VX_FILT)
-			return kVxDefs[x].name;
+			return vxDef(x).name;
 		const char* n = kOwnMap[clampi(st.src[clampi(v, 0, kVoices - 1)], 0, OS_COUNT - 1)].name[clampi(x - VX_OWN0, 0, 3)];
 		return n[0] ? n : "";
 	}
@@ -5482,8 +5542,8 @@ struct Surface {
 			toSteps();
 			return;
 		}
-		keepGesture((x < VX_DEW ? 330 : 930) + x, x < VX_DEW ? "SOUND+" : "KINDS+PLACE");
-		const ParamDef& d = kVxDefs[x];
+		keepGesture((x < VX_DEW ? 330 : 930) + x, x >= VX_COUNT ? vxDef(x).name : x < VX_DEW ? "SOUND+" : "KINDS+PLACE");
+		const ParamDef& d = vxDef(x);
 		if (x == VX_OWN0 + 1 && st.src[v] == OS_ONDE && sentTypeOf(st.vx[v].sent) != SENT_NONE) {
 			// (lot2012 rosee5) ONDE's Table turned: the table ATELIER sent goes, the sixteen again
 			// (from where its Table stood: ANALOG after a SEND).
@@ -5513,7 +5573,7 @@ struct Surface {
 				static const char* const kVm[VM_COUNT] = {"POLY", "MONO", "LEGATO"};
 				guide.say("V%d VOICES %s", v + 1, kVm[clampi(static_cast<int>(std::lround(vxValue(v, x))), 0, VM_COUNT - 1)]);
 			}
-			if (x >= VX_DEW)
+			if (x >= VX_DEW && x < VX_COUNT)
 				dewSay(v, x - VX_DEW);  // (lot14)
 		}
 		else {
@@ -5554,6 +5614,8 @@ struct Surface {
 				guide.say("LOCKS: eight on this stage already");
 				return;
 			}
+			if (ins.s.fx != fx)
+				clearAppInsert();
 			ins.s.fx = static_cast<uint8_t>(fx);
 			if (here)
 				ins.s.mix = 0.f;
@@ -6199,7 +6261,10 @@ struct Surface {
 			case DPX_SON:
 			case DPX_DEW:  // (lot14)
 			case DPX_SONX: return core::TAB_SOURCE;  // (r2)
+			case DPX_ENVDRV:
+			case DPX_FOLD:
 			case DPX_FILT: return core::TAB_FILTRE;  // (corrjeu)
+			case DPX_VOLUME:
 			case DPX_VOIX: return core::TAB_AMPLI;
 			case DPX_RETOURS:
 			case DPX_VINS:  // (v1-rosee)
@@ -6218,6 +6283,9 @@ struct Surface {
 		if (panelFlat(p))
 			return p;
 		switch (p) {
+			case DPX_ENVDRV:
+			case DPX_VOLUME:
+			case DPX_FOLD: return DPX_FILT;  // the panel keeps all shape cells here
 			case DPX_SON: return DP_OSC;  // (r2)
 			case DPX_VOIX: return DP_AMPLI;
 			case DPX_RETOURS: return DP_FX;
@@ -7502,11 +7570,25 @@ struct Surface {
 	int takeEditorAsks() {
 		return takeEditorAsks([] {});
 	}
+	// Main locks belong to the old effect. Keep MIX and unrelated locks.
+	static void clearAppMain(Stage& x) {
+		for (int k = LI_SET0; k < LI_COUNT; k++)
+			x.removeLock(kLockInsBase + k);
+	}
+	void clearAppInsert() {
+		for (auto& voice : st.seq)
+			for (Stage& x : voice.st)
+				clearAppMain(x);
+		for (Run& r : run)
+			for (int k = LI_SET0; k < LI_COUNT; k++)
+				r.lockIns[k] = -1.f;
+	}
 #ifdef PUSHRACK_APP
 	// --- (app) the stages of its page (core/AppSteps.hpp): a line a voice ---------------------
-	enum AppWord { AW_ON, AW_TIE, AW_NOTE, AW_VEL, AW_PROB, AW_RATCH, AW_ACCENT, AW_SLIDE, AW_DUR, AW_TIMBRE, AW_COND, AW_GLIDE, AW_INS, AW_FX, AW_MIX, AW_LOCKS, AW_COUNT };
+	enum AppWord { AW_ON, AW_TIE, AW_NOTE, AW_VEL, AW_PROB, AW_RATCH, AW_ACCENT, AW_SLIDE, AW_DUR, AW_TIMBRE, AW_COND, AW_GLIDE, AW_INS, AW_FX, AW_MIX, AW_LOCKS, AW_Q1, AW_Q2, AW_Q3, AW_Q4, AW_Q5, AW_COUNT };
 	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"t", 1.f}, {"s", 1.f}, {"v", 1.f}, {"p", 1.f}, {"r", 1.f}, {"a", 1.f}, {"sl", 1.f}, {"du", 1.f}, {"ti", 1.f},
-	    {"c", 1.f}, {"gl", 1.f}, {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"lk", 1.f}};
+	    {"c", 1.f}, {"gl", 1.f}, {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"lk", 1.f},
+	    {"q1", 1.f}, {"q2", 1.f}, {"q3", 1.f}, {"q4", 1.f}, {"q5", 1.f}};
 	static constexpr const char* kAppLines[8] = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"};
 	static_assert(kVoices <= 8, "a line a voice");
 	static constexpr int kAppKey = 128;  // EditorLink::lockStep from the page: the voice + 1, the stage
@@ -7534,6 +7616,7 @@ struct Surface {
 		// The insert on this stage only: its MIX is 0 on the others, locked here.
 		const auto effect = [&](int family, int nth) {
 			if (family <= 0) {
+				clearAppMain(x);
 				x.removeLock(kDose);
 				return;
 			}
@@ -7548,8 +7631,26 @@ struct Surface {
 				if (ins.s.fx == core::IFX_NONE)
 					ins.s.mix = 0.f;
 			}
+			if (ins.s.fx != want)
+				clearAppInsert();
 			ins.s.fx = static_cast<uint8_t>(want);
 		};
+		// 0 follows the effect, 1..1001 holds a normalized value (including zero).
+		if (e.a >= AW_Q1 && e.a < AW_COUNT) {
+			const int m = e.a - AW_Q1, fx = ins.s.fx;
+			const int slot = core::insertSpec(fx).main[m];
+			if (slot < 0 || n < 0 || n > 1001)
+				return;
+			const int key = kLockInsBase + LI_SET0 + slot;
+			if (!n)
+				x.removeLock(key);
+			else if (x.lockOf(kDose) >= 0) {
+				const float u = static_cast<float>(n - 1) * 0.001f;
+				if (!x.setLock(key, lockStore(key, u)))
+					guide.say("LOCKS: eight on this stage already");
+			}
+			return;
+		}
 		switch (e.a) {
 			case appcore::kStepClear:
 				x = Stage();
@@ -7596,7 +7697,7 @@ struct Surface {
 			case AW_TIMBRE: x.mod = static_cast<int8_t>(clampi(n, -64, 63)); break;
 			case AW_COND: x.cond = static_cast<uint8_t>(clampi(appcore::condOfPage(n), 0, core::kTrigConds - 1)); break;
 			case AW_GLIDE: x.glide = n != 0; break;
-			case AW_INS: effect(n, 0); break;
+			case AW_INS: effect(n, core::insertSpec(ins.s.fx).family == n ? appcore::insertPlace(ins.s.fx) : 0); break;
 			case AW_FX: effect(x.lockOf(kDose) < 0 || ins.s.fx == core::IFX_NONE ? 0 : static_cast<int>(core::insertSpec(ins.s.fx).family), n); break;
 			case AW_MIX:
 				if (x.lockOf(kDose) >= 0)
@@ -7623,6 +7724,11 @@ struct Surface {
 				put(AW_RATCH, x.ratchet), put(AW_ACCENT, x.vel >= 120), put(AW_SLIDE, !x.strike && !x.tie), put(AW_DUR, x.dur), put(AW_TIMBRE, x.mod);
 				put(AW_COND, appcore::condToPage(x.cond)), put(AW_GLIDE, x.glide), put(AW_INS, fx ? family : 0), put(AW_FX, fx ? nth : 0);
 				put(AW_MIX, fx ? static_cast<int>(std::lround(100.f * lockU(kDose, x.lockVal[dose]))) : 50), put(AW_LOCKS, x.lockCount());
+				for (int m = 0; m < core::kInsertMain; m++) {
+					const int slot = core::insertSpec(ins.s.fx).main[m];
+					const int pos = slot < 0 ? -1 : x.lockOf(kLockInsBase + LI_SET0 + slot);
+					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * lockU(kLockInsBase + LI_SET0 + slot, x.lockVal[pos]))));
+				}
 			}
 			char name[24];
 			voiceName(v, name, sizeof(name));
@@ -7733,7 +7839,7 @@ struct Surface {
 					guide.say("%s: no lock here", ref < kEditSendC + kVoices ? "SEND C" : "SEND D");
 					break;
 				}
-				if ((ref >= kEditGen && ref < kEditMore) || isShapeRef(ref)) {
+				if (ref >= kEditGen && ref < kEditMore) {
 					guide.say("the same on every step");
 					break;
 				}
@@ -7790,6 +7896,8 @@ struct Surface {
 				if ((own && e.a == -1) || !core::insertSet(next, e.a, e.v))
 					break;
 				keepGesture(e.gesture, e.a == -3 ? "insert" : e.a == -2 ? "MIX" : e.a == -1 ? "POSITION" : "insert setting");
+				if (!own && next.fx != ins.s.fx)
+					clearAppInsert();
 				ins.s = next;
 				if (ins.s.fx != was) {
 					char msg[48];
@@ -9342,6 +9450,10 @@ struct Surface {
 	}
 	/// A control in the eight characters under its name: a value, or a bar.
 	void cellText(int id, char* out) const {
+		if (isShapeRef(id)) {
+			pushshape::value((id - kEditShape) % core::shape::SH_COUNT, liveValue(id), out, 9);
+			return;
+		}
 		id = heardId(id);  // (v10) the value that plays
 		// (FINAL) GRIDRATE: at Grid 100 % a Rate reads as its division of Core's clock.
 		if (id >= 0 && id < kGlobalBase && fin.gridRate && locked(id / VP_COUNT) && (id % VP_COUNT == V_SRATE || id % VP_COUNT == V_URATE)) {
@@ -9501,19 +9613,24 @@ struct Surface {
 			if (isVxSlot(slot)) {  // (r2, P1) SOURCE SON+: the source's own settings (their names in it), the filter
 				int x = vxOfSlot(slot), lp = kLockVxBase + x;  // (lot2012 filtres3) Shift: the MODEL
 				int l = held ? held->lockOf(lp) : -1;
-				const char* nm = vxName(selected, x);
+				const char* nm = devPage == DPX_FOLD && x == VX_FENV ? "FoldEnv" : vxName(selected, x);
 				if (!nm[0]) {
 					cv.setColumn(1, e, "");
 					cv.setColumn(2, e, "");
 					continue;
 				}
-				const ParamDef& d = kVxDefs[x];
+				const ParamDef& d = vxDef(x);
 				float val = l >= 0 ? d.min + (d.max - d.min) * lockU(lp, held->lockVal[l]) : vxValue(selected, x);
 				std::snprintf(buf, sizeof(buf), "%s%s", x == VX_MODEL ? core::families::columnName(d.steps, val, nm) : nm, l >= 0 ? "*" : "");
 				cv.setColumn(1, e, buf);
 				bool follows = x < VX_FILT && l < 0 && st.vx[selected].own[clampi(st.src[selected], 0, OS_COUNT - 1)][x] < 0.f;
 				char t[16];
-				formatValue(d, val, t, sizeof(t));
+				if (x >= VX_COUNT)
+					pushshape::value(kShapeOf[x - VX_COUNT], val, t, sizeof(t));
+				else if (devPage == DPX_FOLD && x >= VX_FOLD && x <= VX_FENV)
+					pushshape::value(pushshape::fold[x - VX_FOLD], val, t, sizeof(t));
+				else
+					formatValue(d, val, t, sizeof(t));
 				if (x == VX_OWN0 && st.src[selected] == OS_EXT)  // (v1-rosee) EXT's From: the place
 					extFromName(follows ? EF_AUTO : extFromOf(val), t, sizeof(t));
 				if (x == VX_OWN0 + 1 && st.src[selected] == OS_ONDE && l < 0) {  // (lot2012 rosee5) the table ATELIER sent: its name

@@ -6,6 +6,23 @@
 
 **Les masters d'usine** (boutons de scène, 32 places) : 1 CLUB (−11), 2 STREAM (−14), 3 CHILL (−16), 4 PSY LOUD (−11), 5 DUB (−12), 6 VINYL (−16), 7 LIVESAFE (−14), 8 BYPASS.
 
+## À la souris
+
+- Choisissez un master sous le graphe ou ouvrez **MY MASTERS**. **EQ** montre la courbe, **LEVELS** agrandit les mesures. Dans **CHAIN**, cliquez sur CUT, EQ, GLUE, MULTI, LIMIT ou CEILING pour retirer puis remettre un traitement.
+- Tirez la cible à droite et cliquez sur **LEARN** pour ajuster le niveau d’entrée. Comparez avec **A / B**. Dans **LISTEN**, essayez **MONO**, **LOWS ONLY** puis **WHAT IT TAKES** pour entendre ce que le traitement retire. **RESET METERS** recommence la mesure.
+- **INPUT** règle l’entrée. Ouvrez **EQ > PRECISE** pour isoler une bande. **GLUE > MULTIBAND** règle la compression par bande. **LIMIT** règle la limite de sortie. **MASTER** regroupe la cible, GEN et le master suivant.
+- Dans **SETUP > SOUND**, cliquez sur **Open A WAV Or AIFF**. **HEAR IT** fait entendre ce fichier à niveau égal sur la mesure. Cliquez à nouveau pour revenir au master.
+
+**Lire la courbe.** Dans EQ, le trait crème montre l’entrée et le cuivre la sortie. Le blanc montre la correction. Tirez les points 1 à 4 de côté pour la fréquence et vers le haut pour le gain. Les triangles règlent les coupures. Descendez DYN pour creuser davantage. Pour une correction séparée, la ligne blanche représente le centre et la jaune les côtés. **TAKEN AWAY** montre ce que GLUE et LIMIT retirent. Surveillez **LOWS** si les graves disparaissent en mono.
+
+**Isoler une fréquence.** Double-cliquez sur une zone vide du graphe pour ajouter une bande P1 à P6. Déplacez-la et réglez sa largeur à la molette. Dans **EQ > PRECISE**, activez **Alone** pour écouter cette bande. Un double clic sur le point remet le gain à zéro. Pour une correction dynamique, réglez le seuil Thr et la variation Dyn. Essayez une cloche à 6,5 kHz, Q à 2 et Dyn à −6 dB pour réduire les sifflantes.
+
+**Comparer.** Déposez un WAV ou un AIFF de dix minutes au maximum sur ÉCORCE, ou cliquez sur **OPEN A REFERENCE TRACK, OR DROP IT HERE**. Cliquez dans son onde pour choisir le passage. Son spectre apparaît en bleu. Laissez jouer au moins deux secondes puis cliquez sur **MATCH**. Réglez la dose avec le curseur. Neuf bandes corrigent le timbre de 4 dB au maximum. Si **NOT FOUND** apparaît, retrouvez le fichier à son emplacement d’origine.
+
+**Mesurer.** La page **+METER 3/3** indique la dynamique et les écarts de niveau. Song-14 et Song-16 indiquent la correction pour une lecture à −14 et −16 LUFS. Clip-14 ne fait que baisser le niveau. Dans **LIMIT 3/3**, Circuit sur iron renforce la couleur du grave. Avec air, écoutez les harmoniques dans l’aigu.
+
+**Les huit grands boutons**. De gauche à droite au départ, Target, Low Cut, High Cut, Glue, Air, Push, Ceiling, Output.
+
 ## Les boutons
 
 **Note (et Clip)** : rangée 1 = outils : 1 CUT, 2 EQ, 3 GLUE, 4 LIMIT (en / hors circuit), 5 MONO, 6 BASSES (sous 150 Hz), 7 RESET (Shift = LEARN), 8 A/B (le son d'avant, au même volume ; **Shift + A/B = DELTA**, bascule avec badge, coupé en changeant de machine). BASSES et A/B : tap = bascule, appui long = le temps de l'appui. Rangées 2-8 = vumètre : 1 crête d'entrée, 2-3 sortie G / D, 4 réduction glue, 5 réduction limiteur, 6 momentané, 7 court terme, 8 intégré (rangée 7 verte = la cible, 8 rouge = trop fort ; taper un pad = sa valeur). Encodeurs : Target, LoCut, HiCut, Glue, Air, **`Push`** (plus fort, pas plus sale), Ceiling, Output ; doigt posé sur un encodeur = l'écran dit qui donne le niveau. Strip = ENERGY. Record, Repeat, Accent, Octave, In, Out : rien.
@@ -21,11 +38,14 @@
 | GLUE 1/3            | Glue, PeakRed, GlueGain, Glue Md, Emphasis, GlueMix, SC HP                                                                           |
 | GLUE 2/3 MULTI      | Le compresseur multibande                                                                                                             |
 | GLUE 3/3 BUS        | Le compresseur de bus (Glue Md sur VCA) : BusThr, Ratio, Attack, Release                                                             |
-| EQ 1/2, 2/2         | LowFreq, LowGain, LMFreq, LMGain, HMFreq, HMGain, HighFreq, HighGain ; EQ, LoShape, HiShape, DynFreq, DynThr, DynDepth               |
+| EQ 1/8 et 2/8 | LowFreq, LowGain, LMFreq, LMGain, HMFreq, HMGain, HighFreq, HighGain puis EQ, LoShape, HiShape, DynFreq, DynThr, DynDepth, EQ M/S, RefMatch |
+| EQ 3/8 à 8/8 | Une bande par page, P1 à P6. Type, Freq, Gain, Q, Part, Dyn, Thr, Listen. Tournez Listen pour isoler la bande. Quittez la page pour retrouver le mix. |
 | ENERGY              | ENERGY, >Glue, >Air, `>Push`, >Width                                                                                                  |
 | GEN                 | 1 Style, 8 Mutate                                                                                                                     |
 | LIMIT 1/3, 2/3, 3/3 | Limiter, `Push`, LimLevel, Recover, Safety, Ceiling, Target, Output ; Next, Bars ; Safety, Ceiling, CeilType, CeilRel, Clip, Circuit |
-| +MESURE             | MOMENT, SHORT, INTEGR, TRUE PK, GLUE GR, LIM GR, Target, A/BMatch                                                                     |
+| +METER 1/3 | MOMENT, SHORT, INTEGR, TRUE PK, GLUE GR, LIM GR, Target, A/BMatch |
+| +METER 2/3 | Hear, RefMatch, Measure, puis les niveaux, le tempo et la synchronisation de la référence. Tournez Measure pour relancer la mesure. |
+| +METER 3/3 | Range, PLR, PSR, Song-14, Clip-14, Song-16, Target, Ceiling |
 
 **Les réglages du 20/12.** **GLUE 3/3 BUS** : Glue Md (GLUE 1/3, encodeur 4) sur **VCA** = un compresseur de bus à la SSL à la place du LA-2A : BusThr (−30 à 0 dBFS), Ratio 2:1 / 4:1 / 10:1, Attack 0,1 à 30 ms, Release 0,1 à 1,2 s ou auto. On entend la colle rapide de la techno, la pompe propre de la house. **INPUT 5-8** : WidLow et WidHigh (largeur des graves et des aigus) et leurs fréquences de coupure (WidLoX 120-500 Hz, WidHiX 2,5-10 kHz) ; WidLow à 0 % = graves au centre, WidHigh au-dessus de 100 % = de l'air sur les côtés. **EQ 2/2 4-6** : un EQ dynamique (DynFreq 2 à 6,5 kHz, DynThr, DynDepth 0 à 9 dB ; 0 = hors circuit) : la bande ne baisse que quand elle crie. **LIMIT 3/3, encodeur 6 Circuit** : clean, tube, tape ou clip avant le limiteur.
 
@@ -57,7 +77,7 @@ Prérequis : un rack qui joue, Play.
 10. **Égaliseur.** LowGain +4, HighGain +2, LoShape shelf.
 11. **Largeur.** Width 130 % / 80 %, MonoBass 120 Hz (Track ou INPUT).
 12. **Plafond.** Clip +1,5 dB ; CeilType.
-13. **Mesurer.** RESET, une minute, +MESURE.
+13. **Mesurer.** RESET, une minute, +METER.
 14. **ENERGY.** Strip.
 15. **Garder.** Scène tenue. _Attendu :_ `stored`, l'étoile disparaît.
 16. **Enchaîner.** Scène 3 tenue + scène 1.

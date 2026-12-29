@@ -1445,6 +1445,8 @@ struct Recolte : Instrument {
 	}
 	const char* subPageNames(int tab) const override {
 		switch (tab) {
+			case core::TAB_FILTRE: return "FILTER|ENVDRV|FOLD";
+			case core::TAB_AMPLI: return "MIX|VOLUME";
 			case core::TAB_FX: return "FX|INSERT|INS 2|RV/EC";
 			case core::TAB_MOD: return "LFO|CV IN|CV OUT";
 			case core::TAB_PAS: return "SEQ|CLIP|CHAIN";

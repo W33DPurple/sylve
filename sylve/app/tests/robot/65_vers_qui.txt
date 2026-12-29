@@ -106,7 +106,7 @@ ajouter Atelier
 ajouter Lisiere
 haut Atelier
 onglet 8 1
-jusqua 5 LISIERE
+jusqua 5 LISIE T1
 Note
 gen Atelier PSY 20
 reel 1200

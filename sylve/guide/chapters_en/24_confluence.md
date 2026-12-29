@@ -6,6 +6,8 @@
 
 ## The page
 
+Click **2 decks** or **4 decks** to change the number of decks shown.
+
 **The pictures that run** (top): one line a deck, the red line in the middle is what you hear. Low sounds in the colour of the deck, high ones nearly white. Red marks are the bars. Take a picture with the mouse: you hold the record. The wheel shows more or less of it.
 
 **A deck**: its letter (click: the menu of the deck), the title, the tempo as it plays, the key, the time left. Click in the whole picture to go there. Then:
@@ -48,7 +50,7 @@ A piece can be taken apart into four: the voice, the drums, the bass, and the re
 
 **The first time**, press `Stems: voice, drums, bass, rest…` on the deck. Sylve needs a model that is not part of it: Spleeter, made and given away by Deezer. It takes it from Deezer's page (github.com), 146 MB, once. If the line drops, it goes on from where it was. If you have the file `4stems.tar.gz` already, choose it.
 
-**Then**: the same button takes the piece of the deck apart, or right click on a piece of the list. On a recent computer, a piece of six minutes takes some ten seconds. Others can wait in line; it goes on while you play, and stops by itself when the sound needs the computer. The parts are kept on your disk (about 50 MB a piece, `Confluence/Stems`), so it is done once. Four small bars after a title in the list say that a piece has them. Right click, `Throw its stems away`, gives the room back.
+**Then**: **Stems: take this piece apart** takes the piece of the deck apart, or right click on a piece of the list. On a recent computer, a piece of six minutes takes some ten seconds. Others can wait in line; it goes on while you play, and stops by itself when the sound needs the computer. The parts are kept on your disk (about 50 MB a piece, `Confluence/Stems`), so it is done once. Four small bars after a title in the list say that a piece has them. Right click, `Throw its stems away`, gives the room back.
 
 All four open, you hear the piece itself, to the last bit: nothing is lost by taking it apart. A cut takes 5 ms. Tempo, KEY LOCK, loops, record and effects act on the parts as on the piece. A new piece on the deck starts with its four parts open.
 
@@ -71,7 +73,7 @@ While the session plays, it is the clock: a deck in SYNC takes its tempo and lan
 
 ## The headphones
 
-The button with the headphones on a strip sends it to the headphones of Core (`Settings`, sound card outputs 3-4). `Cue / mix` goes from what you prepare to what everyone hears. With a card of two outputs only, **SPLIT** (page TABLE on the Push): the cue on the left, the mix on the right, in both ears of the same output.
+The button with the headphones on a strip sends it to the headphones of Core (`Settings`, sound card outputs 3-4). `Cue / mix` goes from what you prepare to what everyone hears. With a card of two outputs only, **Decks left, mix right** or **SPLIT** (page TABLE on the Push): the cue on the left, the mix on the right, in both ears of the same output.
 
 ## The Push
 
@@ -89,11 +91,11 @@ On the page STEMS: row 3 is the voice, the drums, the bass and the rest of the d
 
 **Octave ▲ ▼** goes to C and D. **Scenes 1-4** choose the deck of the encoders and of the strip, **5-8** the headphones. **The strip is the record**: touch it, the deck is in your finger; with Shift you only push it. **Browse**: the pieces, best first; encoder 1 goes through them, the bottom row loads.
 
-Pages: DECK, EQ, MIX, FX, LOOP, SESSION, TABLE, STEMS. In Note, the encoders are the four volumes, the crossfader and the headphones.
+Pages: DECK, EQ, MIX, FX (two pages), LOOP, SESSION, TABLE, STEMS. In Note, the encoders are the four volumes, the crossfader, its curve and the headphones.
 
 ## The Launch Control XL
 
-Mode **9 DECKS** (page XL, or the button `Controller` of the table). Columns 1 to 4 are the decks, 5 the session: High, Mid, Low, and their volumes on the faders. Columns 6-8: the filters, the level, the headphones. Fader 8 is the crossfader, 6 and 7 the tempo of A and B. Buttons: the headphones, below the lows cut out; 6 and 7 SYNC and KEY LOCK of A and B.
+Mode **9 DECKS** (page XL, or **Controller > Launch Control XL: the mixer of the decks**). Columns 1 to 4 are the decks, 5 the session: High, Mid, Low, and their volumes on the faders. Columns 6-8: the filters, the level, the headphones. Fader 8 is the crossfader, 6 and 7 the tempo of A and B. Buttons: the headphones, below the lows cut out; 6 and 7 SYNC and KEY LOCK of A and B.
 
 Its second plane (`Device`, held or tapped: page XL): row 1 the gains; row 2 the key of the four decks, then the voice, drums, bass and rest of A; row 3 the resonances, then the same four of B. The bottom row of buttons cuts them: A at the left, B at the right.
 

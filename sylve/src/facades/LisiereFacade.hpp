@@ -760,8 +760,7 @@ struct LisiereWidget : ModuleWidget, appcore::Does {
 			return link.act(does, 0);
 		if (n >> 2 >= m->userBank_.count())
 			return false;
-		m->loadTo_.store(n, std::memory_order_release);
-		m->userBank_.askLoad(n >> 2);
+		m->userBank_.askLoad(n >> 2, n & 3);
 		return true;
 	}
 #else

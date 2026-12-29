@@ -12,6 +12,9 @@
 - **A step**: a click writes the last chord, another erases it; the wheel = the next chord; right click = this step only.
 - **The eight big knobs**: Position, Spray, Grain Size, Density, Pitch, Scan, Cutoff, Reverb Amount.
 - **The tabs**: SOURCE (CLOUD, WHAT IT EATS, GESTURES, SOUND + PITCH, TWO SOUNDS), FILTER, AMP, FX, MOD, SEQ, SETUP.
+- Open **SOURCE > WHAT IT EATS** to change what feeds the cloud. Use **SOURCE > TWO SOUNDS** to combine the two sounds.
+- In **AMP > ENVELOPE**, Attack, Decay, Sustain and Release shape the volume. Lengthen Release to let notes ring. In **FILTER > SECOND FILTER, ANY MODEL**, choose OFF or one of 26 models. Try CLEAN 24, lower Cutoff and raise Amount under **SECOND FILTER ENVELOPE**. Its Attack, Decay, Sustain and Release open the filter independently of note length.
+- In **AMP > DRIVE + FOLD**, set Type and Place for each effect. PRE comes before the filter, POST after it. Raise Drive, then Amount in FOLD. Velocity adds more fold on louder notes. **FX > INSERTS** has two effects. Set Family, Effect, Place and Mix for each.
 
 ## What it eats
 

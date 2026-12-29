@@ -85,7 +85,7 @@ struct SampleEntry : SampleData {
 	char name[40] = {};          // the file's name without its folder and extension
 	size_t bytes = 0;
 	bool truncated = false;      // longer than kSampleSeconds
-	int16_t libGroup = -1, libIndex = -1;  // its place in the library it came from (a VOICE turn walks from there)
+	std::atomic<int16_t> libGroup{-1}, libIndex{-1};  // its place in the library it came from (a VOICE turn walks from there)
 	int8_t keyRoot = -1;   // (lot1512 liste, 19) the key found at the load (core/KeyDetect.hpp), -1 = none
 	bool keyMinor = false;
 	std::atomic<uint8_t> pinned{SPIN_LIVE};  // SamplePin: PINNED = on its way to a track (an answer, a patch), not freed yet
@@ -584,8 +584,8 @@ struct SamplePool {
 			std::unique_ptr<SampleEntry> n = sampleDecode(e->path, storeDir);
 			if (n->status != SST_OK)
 				continue;
-			n->libGroup = e->libGroup;
-			n->libIndex = e->libIndex;
+			n->libGroup = e->libGroup.load();
+			n->libIndex = e->libIndex.load();
 			n->pinned.store(e->pinned.load(std::memory_order_acquire) == SPIN_PINNED ? SPIN_PINNED : SPIN_LIVE);  // on its way still
 			SampleData* expected = e;
 			if (table.slot[i].compare_exchange_strong(expected, n.get(), std::memory_order_acq_rel)) {

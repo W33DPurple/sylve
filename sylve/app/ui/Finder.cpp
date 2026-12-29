@@ -10,8 +10,10 @@
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/Shared.hpp"
 #include "../../src/machines/foret/Samples.hpp"
+#include "../../src/machines/foret/Scale.hpp"
 #include "../../src/plugin.hpp"
 #include <osdialog.h>
+#include <algorithm>
 
 namespace foret {  // instruments/SampleFolders.cpp
 std::string sampleDocumentsFolder();
@@ -86,6 +88,21 @@ struct KindBtn : Btn {
 	}
 };
 
+// Files stay in SoundBook. The virtual rows after them only exist for FORET.
+constexpr const char* groups[] = {"ANALOG", "SYNTH", "SAMPLES"};
+int kindOfDrum(int sf) {
+	using namespace appeng;
+	switch (sf) {
+		case foret::SF_KICK: return SK_KICK;
+		case foret::SF_CLAP: case foret::SF_SNARE: return SK_SNARE;
+		case foret::SF_CH: case foret::SF_OH: return SK_HAT;
+		case foret::SF_BASS: return SK_BASS;
+		case foret::SF_FX: return SK_FX;
+		case foret::SF_TONAL: return SK_OTHER;
+		default: return SK_PERC;
+	}
+}
+
 struct Finder : widget::OpaqueWidget, appcore::Spots {
 	/// The points of the map, drawn again only when they change.
 	struct Points : widget::Widget {
@@ -96,6 +113,12 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 	std::shared_ptr<const SoundBook> book = std::make_shared<SoundBook>();
 	std::vector<int> found;      // what the words and the kind leave, in the order of the list
 	std::vector<uint8_t> in;     // the same, by sound
+	bool drums = false;
+	int source = -1;
+	std::vector<Btn*> sources;
+	std::vector<FoundSound> voices;
+	int files() const { return int(book->s.size()); }
+	const FoundSound& sound(int i) const { return i < files() ? book->s[i] : voices[i - files()]; }
 	int kind = -1;               // -1 = all
 	std::string like;            // the sounds like this one alone
 	std::string path;            // the sound chosen
@@ -122,6 +145,22 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 	Points* points;
 
 	Finder() {
+		voices.resize(foret::kAllVoices);
+		for (int v : foret::kVoiceOrder) {
+			auto& s = voices[v];
+			const int sf = foret::voiceSoundFamily(v);
+			s.name = foret::voiceShort(v);
+			s.folder = foret::familyName(sf);
+			s.kind = kindOfDrum(sf);
+			s.hay = foret::sampleLower(s.name + " " + foret::kSoundFamilyLong[sf] + " " + appeng::soundKindName(s.kind));
+		}
+		for (int g = -1; g < 3; ++g) {
+			auto* b = kit::button(this, 0, 0, 74, 24, g < 0 ? "ALL" : groups[g], [this, g] {
+				source = g, like.clear(), sift(), roll = 0.f;
+			});
+			b->lit = [this, g] { return source == g && like.empty(); };
+			sources.push_back(b);
+		}
 		dest = kit::button(this, 0, 0, 10, 28, "", [this] { machines(); });
 		dest->dynamic = [] { Item* i = H().find(current()); return (i && takes(*i) ? i->name : std::string("Choose a machine")) + "  ▾"; };
 		dest->bold = true;
@@ -148,7 +187,7 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		}
 		alikeB = kit::button(this, 0, 0, 116, 30, "LIKE THIS ONE", [this] { alike(); });
 		alikeB->tip = "The sounds nearest to the one chosen";
-		alikeB->enabled = [this] { return !like.empty() || (sel >= 0 && book->s[sel].heard); };
+		alikeB->enabled = [this] { return !like.empty() || (sel >= 0 && sound(sel).heard); };
 		alikeB->lit = [this] { return !like.empty(); };
 		any = kit::button(this, 0, 0, 104, 30, "SURPRISE ME", [this] { surprise(); });
 		any->tip = "One at random, of the kind and the words chosen";
@@ -177,7 +216,7 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		const Rect l = listR();
 		if (!l.contains(p) || p.x > l.getRight() - 10) return -1;
 		const int k = int(std::floor((p.y - l.pos.y) / kRow + roll));
-		return k >= 0 && k < int(found.size()) ? k : -1;
+		return k >= 0 && k < int(found.size()) && found[k] >= 0 ? k : -1;
 	}
 	Vec scale() const { return Vec(std::max(10.f, mapR().size.x - 30) * zoom, std::max(10.f, mapR().size.y - 30) * zoom); }
 	Vec onMap(const FoundSound& s) const { return Vec((s.x - look.x) * scale().x, (s.y - look.y) * scale().y).plus(mapR().size.mult(0.5f)); }  // from its corner
@@ -192,7 +231,7 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		best *= best;
 		int got = -1;
 		for (const int i : found) {
-			if (!book->s[i].heard) continue;
+			if (i < 0 || i >= files() || !book->s[i].heard) continue;
 			const Vec d = onMap(book->s[i]).minus(q);
 			if (const float r = d.x * d.x + d.y * d.y; r < best) best = r, got = i;
 		}
@@ -208,13 +247,27 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		if (!like.empty()) {
 			for (int i = 0; i < n; i++)
 				if (book->s[i].path == like) found = SoundMap::alike(*book, i, 60);
+			if (drums && !found.empty()) found.insert(found.begin(), -4);
 		}
 		else {
 			std::vector<std::string> w;
 			for (const std::string& t : string::split(foret::sampleLower(words->text), " "))
 				if (!t.empty()) w.push_back(t);
+			if (drums) for (int g = 0; g < 2; ++g) {
+				if (source >= 0 && source != g) continue;
+				bool first = true;
+				for (int v : foret::kVoiceOrder) {
+					if (int(foret::voiceNature(v)) != g) continue;
+					const auto& s = voices[v];
+					if (kind >= 0 && s.kind != kind) continue;
+					if (std::any_of(w.begin(), w.end(), [&](const std::string& t) { return s.hay.find(t) == std::string::npos; })) continue;
+					if (first) found.push_back(-2 - g), first = false;
+					found.push_back(n + v);
+				}
+			}
+			const size_t start = found.size();
 			std::vector<int> later;  // the words are in its folder, not in its name
-			for (int i = 0; i < n; i++) {
+			for (int i = 0; (source < 0 || source == 2) && i < n; i++) {
 				const FoundSound& s = book->s[i];
 				if (kind >= 0 && s.kind != kind) continue;
 				bool all = true, name = true;
@@ -225,14 +278,16 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 				if (all) (name ? found : later).push_back(i);
 			}
 			found.insert(found.end(), later.begin(), later.end());
+			if (drums && found.size() > start) found.insert(found.begin() + start, -4);
 		}
-		for (const int i : found) in[i] = 1;
+		for (const int i : found) if (i >= 0 && i < n) in[i] = 1;
 		roll = math::clamp(roll, 0.f, rollMost());
 		row = point = last = -1;
 		sheet->setDirty();
 	}
 	void take(std::shared_ptr<const SoundBook> b) {
-		book = std::move(b), sel = -1;
+		const int voice = sel >= files() ? sel - files() : -1;
+		book = std::move(b), sel = voice < 0 ? -1 : files() + voice;
 		for (int i = 0; i < int(book->s.size()); i++)
 			if (book->s[i].path == path) sel = i;
 		sift();
@@ -243,29 +298,36 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 	}
 	void reveal() {
 		if (const int k = rowOfSel(); k >= 0) roll = math::clamp(roll, float(std::max(0, k - rows() + 1)), float(k));
-		if (sel < 0 || !book->s[sel].heard) return;
-		const Vec p = onMap(book->s[sel]);
-		if (!Rect(Vec(), mapR().size).contains(p)) look = Vec(book->s[sel].x, book->s[sel].y), keepLook();
+		if (sel < 0 || !sound(sel).heard) return;
+		const Vec p = onMap(sound(sel));
+		if (!Rect(Vec(), mapR().size).contains(p)) look = Vec(sound(sel).x, sound(sel).y), keepLook();
 	}
 	void hear(int i) {
-		if (i < 0 || i >= int(book->s.size())) return;
+		if (i < 0) return;
+		if (i >= files()) {
+			sel = i, path.clear(), said.clear();
+			Audition::get().stop();
+			return;
+		}
 		sel = i, path = book->s[i].path, said.clear();
 		Audition::get().play(path);
 	}
 	void by(int n) {
 		if (found.empty()) return;
 		const int k = rowOfSel();
-		hear(found[k < 0 ? 0 : math::clamp(k + n, 0, int(found.size()) - 1)]), reveal();
+		int j = k < 0 ? 0 : math::clamp(k + n, 0, int(found.size()) - 1);
+		if (found[j] < 0) j += j && n < 0 ? -1 : 1;
+		hear(found[j]), reveal();
 	}
 	void surprise() {
 		if (found.empty()) return;
-		int i = found[random::u32() % found.size()];
-		if (i == sel) i = found[random::u32() % found.size()];
+		int i;
+		do { i = found[random::u32() % found.size()]; } while (i < 0);
 		hear(i), reveal();
 	}
 	void alike() {
 		if (!like.empty()) return like.clear(), sift(), reveal();
-		if (sel < 0 || !book->s[sel].heard) return;
+		if (sel < 0 || !sound(sel).heard) return;
 		like = path, roll = 0.f, sift(), reveal();
 	}
 
@@ -303,7 +365,11 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		Item* i = H().find(current());
 		if (rowOfSel() < 0) return by(0);  // none chosen in what is shown: the first one, heard
 		if (!i || !takes(*i)) return tell(i && !i->core ? i->name + " plays no sound file: choose where it goes, at the top" : "Choose a machine at the top", true);
-		const FoundSound s = book->s[sel];
+		if (sel >= files()) {
+			const bool ok = finderPutVoice(i->id, sel - files());
+			return tell(ok ? sound(sel).name + " > " + where() : "Select a FORET track", !ok);
+		}
+		const FoundSound s = sound(sel);
 		const std::string at = where(), name = i->name;
 		std::string why;
 		bool ok = true;
@@ -413,7 +479,8 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		if (same(word, "#map")) return place_(mapR(), out);
 		const bool map = std::strncmp(word, "map ", 4) == 0;  // "map kick_01": its point
 		for (int k = 0; k < int(found.size()); k++) {
-			const FoundSound& s = book->s[found[k]];
+			if (found[k] < 0) continue;
+			const FoundSound& s = sound(found[k]);
 			if (!same(map ? word + 4 : word, s.name.c_str())) continue;
 			if (map) return s.heard && place_(Rect(mapR().pos.plus(onMap(s)).minus(Vec(2, 2)), Vec(4, 4)), out);
 			if (k >= roll && k < roll + rows()) return place_(rowR(k), out);
@@ -437,6 +504,16 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		at(dest, 128, 11, 170);
 		Item* i = H().find(current());
 		Instrument* m = i ? machine(i->id) : nullptr;
+		const bool isDrum = i && i->m && i->m->model && i->m->model->slug == "Foret";
+		if (drums != isDrum) {
+			drums = isDrum, source = -1, roll = 0.f;
+			if (sel >= files()) sel = -1;
+			sift();
+		}
+		for (size_t g = 0; g < sources.size(); ++g) {
+			sources[g]->visible = drums;
+			at(sources[g], 12 + g * 79, 86, 75);
+		}
 		const bool more = i && takes(*i) && (isDecks(*i) || m->soundPlaces() > 1);
 		before->visible = after->visible = more;
 		at(before, 304, 11, 28), at(after, 335, 11, 28);
@@ -491,13 +568,13 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		SoundMap& sm = SoundMap::get();
 		const int n = int(found.size()), all = sm.listed, done = sm.done;
 		std::string many = like.empty() ? string::f(n == 1 ? "%d sound" : "%d sounds", n) : "Like " + system::getStem(like);
-		text(a.vg, l.pos.x + 2, l.pos.y - 14, many, 13.f, hex(kDim), NVG_ALIGN_LEFT, false, l.size.x);
+		if (!drums) text(a.vg, l.pos.x + 2, l.pos.y - 14, many, 13.f, hex(kDim), NVG_ALIGN_LEFT, false, l.size.x);
 		if (done < all) text(a.vg, map.getRight() - 2, map.pos.y - 14, string::f("listening to your files: %d of %d", done, all), 13.f, hex(kAccent), NVG_ALIGN_RIGHT);
 		else text(a.vg, map.getRight() - 2, map.pos.y - 14, "neighbours sound alike.  Wheel = zoom, drag = move", 13.f, hex(kFaint), NVG_ALIGN_RIGHT, false, map.size.x - 4);
 
 		kit::box(a.vg, l, hex(kGround), 5.f);
 		kit::box(a.vg, map, hex(kGround), 5.f);
-		if (book->s.empty()) {
+		if (book->s.empty() && !drums) {
 			const Vec m(c.getCenter().x, l.getCenter().y);
 			if (sm.listing) text(a.vg, m.x, m.y, "Reading the folders…", 16.f, hex(kDim), NVG_ALIGN_CENTER);
 			else {
@@ -510,13 +587,17 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		nvgSave(a.vg);
 		nvgIntersectScissor(a.vg, l.pos.x, l.pos.y, l.size.x, l.size.y);
 		for (int k = std::max(0, int(roll)); k < n && k < roll + rows() + 1; k++) {
-			const FoundSound& s = book->s[found[k]];
 			const Rect r = rowR(k);
+			if (found[k] < 0) {
+				text(a.vg, r.pos.x + 8, r.getCenter().y, groups[-2 - found[k]], 13.f, hex(kAccent), NVG_ALIGN_LEFT, true);
+				continue;
+			}
+			const FoundSound& s = sound(found[k]);
 			const bool on = found[k] == sel;
 			if (on || k == row) kit::box(a.vg, r, hex(on ? kAccent : kHover), 4.f);
-			if (const float at = on ? Audition::get().at() : -1.f; at >= 0.f) kit::box(a.vg, Rect(Vec(r.pos.x, r.getBottom() - 2), Vec(r.size.x * at, 2)), hex(kText), 0.f);
+			if (const float at = on && found[k] < files() ? Audition::get().at() : -1.f; at >= 0.f) kit::box(a.vg, Rect(Vec(r.pos.x, r.getBottom() - 2), Vec(r.size.x * at, 2)), hex(kText), 0.f);
 			dot(a.vg, Vec(r.pos.x + 11, r.getCenter().y), 4.f, hex(on ? kGround : kTint[s.kind]));
-			const std::string t = s.heard ? string::f(s.seconds < 10.f ? "%.2f s" : "%.0f s", s.seconds) : "";
+			const std::string t = found[k] >= files() ? s.folder : s.heard ? string::f(s.seconds < 10.f ? "%.2f s" : "%.0f s", s.seconds) : "";
 			text(a.vg, r.pos.x + 22, r.getCenter().y + 0.5f, s.name, 14.f, hex(on ? kGround : kText), NVG_ALIGN_LEFT, on, r.size.x - 78);
 			text(a.vg, r.getRight() - 6, r.getCenter().y + 0.5f, t, 13.f, hex(on ? kGround : kDim), NVG_ALIGN_RIGHT);
 		}
@@ -530,13 +611,15 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 		const float y = c.getBottom() - 27, room = (phones->visible ? phones : alikeB)->box.pos.x - c.pos.x - 26;
 		if (!said.empty() && system::getTime() - saidAt < 6.0) text(a.vg, c.pos.x + 14, y, said, 14.f, hex(saidBad ? kRed : kGreen), NVG_ALIGN_LEFT, false, room);
 		else if (rowOfSel() >= 0) {
-			const FoundSound& s = book->s[sel];
-			std::string t = appeng::soundKindName(s.kind);
+			const FoundSound& s = sound(sel);
+			std::string t = sel >= files() ? "Enter to load  " : "";
+			if (drums) t += std::string(sel >= files() ? groups[int(foret::voiceNature(sel - files()))] : "SAMPLE") + "  ";
+			t += appeng::soundKindName(s.kind);
 			if (s.note >= 0) t += "  " + noteName(s.note);
 			text(a.vg, c.pos.x + 14, y - 9, s.name, 15.f, hex(kText), NVG_ALIGN_LEFT, true, room);
 			text(a.vg, c.pos.x + 14, y + 9, t + "  " + s.folder, 13.f, hex(kDim), NVG_ALIGN_LEFT, false, room);
 		}
-		else text(a.vg, c.pos.x + 14, y, "Click = listen.  Two clicks or Enter = put it there.  Arrows = the next one.", 14.f, hex(kDim), NVG_ALIGN_LEFT, false, room);
+		else text(a.vg, c.pos.x + 14, y, drums ? "Select a voice or hear a file. Enter to load." : "Click = listen.  Two clicks or Enter = put it there.  Arrows = the next one.", 14.f, hex(kDim), NVG_ALIGN_LEFT, false, room);
 
 		OpaqueWidget::draw(a);
 
@@ -549,13 +632,13 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 			nvgCircle(a.vg, p.x, p.y, dotR() + 3.f);
 			nvgStrokeWidth(a.vg, 2.f), nvgStrokeColor(a.vg, hex(c2)), nvgStroke(a.vg);
 		};
-		if (sel >= 0 && book->s[sel].heard) ring(sel, kText);
+		if (sel >= 0 && sound(sel).heard) ring(sel, kText);
 		const int over = point >= 0 ? point : row >= 0 ? found[row] : -1;
-		if (over >= 0 && book->s[over].heard) {
+		if (over >= 0 && sound(over).heard) {
 			ring(over, kAccent);
-			const std::string& s = book->s[over].name;
+			const std::string& s = sound(over).name;
 			const float w = std::min(300.f, textW(a.vg, s, 14.f) + 16);
-			const Vec p = map.pos.plus(onMap(book->s[over]));
+			const Vec p = map.pos.plus(onMap(sound(over)));
 			const Rect r(Vec(math::clamp(p.x - w / 2, map.pos.x + 2, std::max(map.pos.x + 2, map.getRight() - w - 2)), p.y - 34 > map.pos.y ? p.y - 34 : p.y + 12), Vec(w, 22));
 			kit::box(a.vg, r, hex(kRaised), 4.f);
 			text(a.vg, r.getCenter().x, r.getCenter().y + 0.5f, s, 14.f, hex(kText), NVG_ALIGN_CENTER, false, w - 10);
@@ -566,6 +649,51 @@ struct Finder : widget::OpaqueWidget, appcore::Spots {
 Finder* finderW = nullptr;
 bool finderOn = false;
 }  // namespace
+
+// Family rows for the page. Only static engine labels go here. File names
+// are read on demand from the track's sample library, a page at a time.
+std::string finderVoices(int family) {
+	using namespace foret;
+	int vs[kOrderCount];
+	const int count = voicesOfSound(familyAt(family), vs);
+	std::string out = string::f("[%d,[", kSampleVoice);
+	bool first = true;
+	for (int g = 0; g <= int(VoiceNature::Empty); ++g)
+		for (int i = 0; i < count; ++i) {
+			const int v = vs[i];
+			if (int(voiceNature(v)) != g) continue;
+			out += string::f(R"(%s[%d,"%s","%s",[)", first ? "" : ",", v, voiceShort(v), g < 3 ? groups[g] : "");
+			first = false;
+			if (v == kPercFirst + perc::BYTEBEAT) {
+				out += R"([3,"0","1","2","3","4","5","6","7"],[4)";
+				for (const char* s : spore::bytebeat::kFormulaNames) out += string::f(R"(,"%s")", s);
+				out += R"(],[5,"OWN","AND","OR","XOR","ADD"],[6,"OFF","ON"],[7,"1/4","1/2","1","2","4"],[8,"1","2","3","4","5","6","7","8"])";
+			}
+			if (v == kPercFirst + perc::DFAM) {
+				out += "[10";
+				for (int j = 1; j <= 16; ++j) out += string::f(R"(,"%d")", j);
+				out += "]";
+			}
+			bool start = true;
+			for (int k = 0; k < foret::lib::kControls; ++k) {
+				const bool world = worldVoice(v);
+				const int b = world ? v - kWorldVoiceFirst : boxVoice(v) ? boxKindOfVoice(v) : -1;
+				if (b < 0) break;
+				const int n = world ? monde::stepsOf(b, k) : boites::stepsOf(b, k);
+				if (!n) continue;
+				out += string::f("%s[%d", start ? "" : ",", k + 1);
+				start = false;
+				for (int j = 0; j < n; ++j) {
+					const float x = (j + 0.5f) / n;
+					out += string::f(R"(,"%s")", world ? monde::stepWord(b, k, x) : boites::stepWord(b, k, x));
+				}
+				out += "]";
+			}
+			const auto p = foret::scale::pitchOfVoice(v);
+			out += string::f("],%d]", p.pitched() ? 1 : p.law == foret::scale::LAW_KEYED ? 2 : 0);
+		}
+	return out + "]]";
+}
 
 widget::Widget* createFinder() { return finderW = new Finder; }
 bool finderOpen() { return finderOn; }

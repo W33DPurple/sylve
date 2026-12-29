@@ -1,6 +1,8 @@
 # Recipes — make a song, play for an hour
 
-Sequences of gestures, all on the Push, without a mouse. Each recipe starts from a rack with Core, FORÊT, RACINE, CANOPÉE, CHANT (placed next to a SPORE or a CANOPÉE), BRUME, ROSÉE, ORAGE, ÉCORCE. These are suggested paths, to be corrected in use.
+Each recipe starts from a rack with Core, FORÊT, RACINE, CANOPÉE, CHANT (It plays set to SPORE or CANOPÉE), BRUME, ROSÉE, ORAGE, ÉCORCE. These are suggested paths, to be corrected in use.
+
+With the mouse, open **KITS** in FORÊT, then **SOUNDS** in RACINE and CANOPÉE. Click **GEN** to write notes. In CHANT, open **It plays** and choose who plays the melody. In SESSION, click **KEEP WHAT PLAYS NOW** before making a variation. Press A to find your performance in **WHAT I PLAY**.
 
 ## Make a song: the common method
 

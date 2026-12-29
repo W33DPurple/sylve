@@ -172,6 +172,7 @@
 #include "../../core/FmtValue.hpp"  // (corr surface) one way to write a value
 #include "../../core/Words.hpp"  // (corr surface) the words of the display
 #include "../../core/Editor.hpp"
+#include "../rosee/PushShape.hpp"
 #include "../../core/ShapeCells.hpp"  // (29/12) the shape of a layer
 #ifdef PUSHRACK_APP
 #include "../racine/XpanderMore.hpp"
@@ -285,11 +286,14 @@ enum SurfCtl { S_INSDOSE, S_LDOSE0, S_AUTOSTORE = S_LDOSE0 + kLayers, S_GENSTYLE
 	// the last page of FILTRE. Saved in "lfilt" lines.
 	S_FMODEL0, S_FRESO0 = S_FMODEL0 + kLayers, S_FXFM0 = S_FRESO0 + kLayers, S_FENV0 = S_FXFM0 + kLayers, S_FILTEND = S_FENV0 + kLayers,  // (lot2012 restes3) + XFM; (corrfiltres) + ENV
 	S_COUNT = S_FILTEND };
+static_assert(S_COUNT == kSurfShape0, "shape refs follow the layer filters");
 static_assert(S_FMODEL0 == kSurfFiltModel0 && S_FRESO0 == kSurfFiltReso0 && S_FXFM0 == kSurfFiltXfm0 && S_FENV0 == kSurfFiltEnv0, "the engine's locks name the filters as the surface");
 /// (lot2012 filtres) A control of a layer's own filter.
 constexpr bool isFiltCtl(int n) { return n >= S_FMODEL0 && n < S_FILTEND; }
 /// A control of one layer (its dose, its sends): the layer, else -1.
 constexpr int surfLayer(int n) {
+	if (isLayerShape(n))
+		return shapeLayer(n);
 	return n >= S_LDOSE0 && n < S_LDOSE0 + kLayers ? n - S_LDOSE0
 	     : n >= S_SENDA0 && n < S_SENDA0 + kLayers ? n - S_SENDA0
 	     : n >= S_SENDB0 && n < S_SENDB0 + kLayers ? n - S_SENDB0
@@ -735,6 +739,7 @@ inline const core::ModTable& modTable() {
 			std::snprintf(pre, sizeof(pre), "%d", l + 1);
 			core::insertModAdd(t, pre, pre, kInsModRef + (1 + l) * kInsModStride, core::TAB_FX, 5);
 		}
+		pushshape::addTargets(t, kSurfBase + kSurfShape0, kLayers, kLayerShape, kLayerShapes, 3, 4);
 		t.setNaturals(cvNaturals(), CVN_COUNT, true);
 		return &t;
 	}();
@@ -899,7 +904,7 @@ constexpr int kEditNative = kModAmtId + core::kModIns;
 constexpr int kEditKind = kEditNative + kLayers * kNativeMax;
 constexpr int kEditNotes = kEditKind + kLayers;
 constexpr int kEditSurf = kEditNotes + kLayers;  // (2026-11-03) the surface's controls (SurfCtl)
-constexpr int kEditShape = kEditSurf + S_COUNT;  // (29/12) + core::shape::refOf(0, layer, setting): engine.filt.shape (the panel's, no encoder)
+constexpr int kEditShape = kEditSurf + S_COUNT;  // (29/12) + core::shape::refOf(0, layer, setting): engine.filt.shape
 constexpr int kEditRefs = kEditShape + core::shape::refsOf(kLayers);
 static_assert(kEditRefs <= core::kEditValuesMax, "the refs of the editor fit");
 /// The names of the rows of the field (row 1 = the root), as the help says them.
@@ -928,6 +933,10 @@ constexpr const char* kStyleSteps =
     "|HOUSE"  // (corr2 melodie, M15)
     "|JAZZ|ORCHESTR";  // (lot2012 liane)
 inline SurfDef surfDef(int n) {
+	if (isLayerShape(n)) {
+		const auto& d = core::shape::kDefs[shapeIndex(n)];
+		return {d.key, d.name, d.min, d.max, d.def, d.steps ? core::DEV_SWITCH : d.min < 0.f ? core::DEV_BIPOLAR : core::DEV_PERCENT, d.steps};
+	}
 	if (n == S_INSDOSE)
 		return {"INSDOSE", "InsMIX", 0.f, 1.f, 1.f, core::DEV_PERCENT, nullptr};
 	if (n >= S_LDOSE0 && n < S_LDOSE0 + kLayers)
@@ -1005,7 +1014,7 @@ inline SurfDef surfDef(int n) {
 		default: return {"GENVOYAGE", "GenVoy", 0.f, 1.f, 1.f, core::DEV_SWITCH, "off|on"};
 	}
 }
-inline bool isSurfId(int id) { return id >= kSurfBase && id < kSurfBase + S_COUNT; }
+inline bool isSurfId(int id) { return id >= kSurfBase && (id < kSurfBase + S_COUNT || isLayerShape(id - kSurfBase)); }
 
 inline bool describeControl(const core::TabSet& tabs, int page, int enc, int l, int kind, core::ModTarget& m) {
 	int id = slotAt(tabs, page, enc, l, kind);
@@ -1346,6 +1355,7 @@ struct Surface {
 	// (2026-10-26) The editor of the panel (core/Editor.hpp): what it asks
 	// (takeEditorAsks), what it shows (publishEditor: the module, 30 times a second).
 	core::EditorLink editor;
+	std::atomic<float> shownModCv[kMods] = {};
 	bool userSaveAsked = false;  // the panel's SAVE: the module saves (Instrument's bank)
 	// (2026-11-05) The live batch: Mute / Solo held (+ a layer's button), a
 	// scene held whose chain the encoders turned, Repeat held (a tap = FREEZE
@@ -1850,6 +1860,8 @@ struct Surface {
 		}
 	}
 	float surfValue(int n) const {
+		if (isLayerShape(n))
+			return engine.filt.shape[shapeLayer(n)].v[shapeIndex(n)];
 		if (isPulseCtl(n))  // (v2 FRICHE)
 			return pulseValue(n);
 		if (isFiltCtl(n))  // (lot2012 filtres)
@@ -1964,6 +1976,14 @@ struct Surface {
 			p.pat[n - S_FGATE0] = friche::euclid(5);  // a gate with no step: a pattern to cut with
 	}
 	void surfSet(int n, float v) {
+		if (isLayerShape(n)) {
+			// A lock edits a temporary value. Only a direct turn wakes related settings.
+			if (mode == MODE_TIME && voyHeld >= 0)
+				engine.filt.shape[shapeLayer(n)].v[shapeIndex(n)] = core::shape::clampCtl(shapeIndex(n), v);
+			else
+				editorSet(kEditSurf + n, v);
+			return;
+		}
 		SurfDef d = surfDef(n);
 		v = std::isfinite(v) ? v : d.def;
 		if (d.kind == core::DEV_SWITCH)
@@ -2359,6 +2379,14 @@ struct Surface {
 		if (isInsMod(ref))
 			return insModPtr(ref, lo, hi, step);  // (ultime v2)
 		if (isSurf(ref)) {
+			const int n = ref - kSurfBase;
+			if (isLayerShape(n)) {
+				const SurfDef d = surfDef(n);
+				lo = d.min;
+				hi = d.max;
+				step = d.steps != nullptr;
+				return &engine.filt.shape[shapeLayer(n)].v[shapeIndex(n)];
+			}
 			lo = 0.f;
 			hi = 1.f;
 			step = false;
@@ -2911,6 +2939,8 @@ struct Surface {
 		int ref = -1;
 		if (devPage > 0) {
 			int s = slotOf(devPage, enc);
+			if (mode == MODE_TIME && voyHeld >= 0 && isLayerShape(s - kSurfBase))
+				return -1;  // the voyage lock, not the underlying setting
 			if (isNative(s) || isSurf(s))
 				ref = refOfSlot(s);
 			else if (insPage() && insSub() == 0 && enc == 1)  // (corrmod) MIX, the dose
@@ -3001,6 +3031,10 @@ struct Surface {
 	/// Its name: the MOD table's ("3:PS ResoInt", "Low Cut", "3:FIL.CUTOFF").
 	void autoNameVirtual(int id, char* out, size_t size) const {
 		int ref = id - kAutoVirtual;
+		if (isLayerShape(ref - kSurfBase)) {
+			std::snprintf(out, size, "%d:%s", shapeLayer(ref - kSurfBase) + 1, nameOf(ref));
+			return;
+		}
 		const core::ModTable& t = modTable();
 		for (int i = 0; i < t.count; i++)
 			if (t.t[i].ref == ref) {
@@ -3141,16 +3175,21 @@ struct Surface {
 		tabs.pages[core::TAB_SOURCE] = static_cast<uint8_t>(sourcePages(kind));  // (LOT0412 grille) + MATRIX
 		if (nav.sub[core::TAB_SOURCE] >= tabs.pages[core::TAB_SOURCE])
 			nav.sub[core::TAB_SOURCE] = 0;
-		tabs.pages[core::TAB_FILTRE] = static_cast<uint8_t>(filterPages(kind) + 1);  // (2026-11-03) as long as the engine's filter; (lot2012 filtres) + its own
-		if (nav.sub[core::TAB_FILTRE] >= tabs.pages[core::TAB_FILTRE])
-			nav.sub[core::TAB_FILTRE] = 0;
-		if (t == core::TAB_FILTRE && sub >= tabs.pages[core::TAB_FILTRE])
-			sub = 0;
-		tabs.pages[core::TAB_AMPLI] = static_cast<uint8_t>(1 + envPages(kind));  // (lot 7) + the engine's envelopes
-		if (nav.sub[core::TAB_AMPLI] >= tabs.pages[core::TAB_AMPLI])
-			nav.sub[core::TAB_AMPLI] = 0;
-		if (t == core::TAB_AMPLI && sub >= tabs.pages[core::TAB_AMPLI])
-			sub = 0;
+		// Track the appended pages from the end when the layer's engine changes.
+		auto resizeTab = [&](int tab, int original, int added) {
+			const int before = tabs.pages[tab] - added;
+			auto remap = [&](int at) {
+				if (before > 0 && at >= before)
+					return original + at - before;
+				return at < original ? at : 0;
+			};
+			nav.sub[tab] = static_cast<uint8_t>(remap(nav.sub[tab]));
+			if (t == tab)
+				sub = remap(sub);
+			tabs.pages[tab] = static_cast<uint8_t>(original + added);
+		};
+		resizeTab(core::TAB_FILTRE, filterPages(kind) + 1, 2);
+		resizeTab(core::TAB_AMPLI, 1 + envPages(kind), 1);
 		devPage = t >= 0 ? tabs.page(t, sub) : 0;
 		nav.show(tabs, devPage);
 	}
@@ -3183,7 +3222,28 @@ struct Surface {
 	}
 	/// What encoder `enc` of page `page` turns for the selected layer: a Rack id,
 	/// kNativeBase + layer * 100 + index, or -1.
-	int slotOf(int page, int enc) const { return slotAt(tabs, page, enc, selected, engine.layer[selected].want); }
+	// Keep the panel's original pages. Push adds ENV + DRIVE, FOLD, then volume on AMP.
+	int shapePage(int page) const {
+		const int tab = tabs.tabOf(page);
+		if (tab == core::TAB_FILTRE)
+			return std::max(0, tabs.subOf(page) - tabs.pages[tab] + 3);
+		return tab == core::TAB_AMPLI && tabs.subOf(page) == tabs.pages[tab] - 1 ? 3 : 0;
+	}
+	int panelPage() const {
+		const core::TabSet panel = tabsFor(engine.layer[selected].want, friche);
+		return shapePage(devPage) > 0 ? panel.page(core::TAB_FILTRE) : panel.page(tabs.tabOf(devPage), tabs.subOf(devPage));
+	}
+	int slotOf(int page, int enc) const {
+		if (enc < 0 || enc >= push::kEncoders)
+			return -1;
+		const int shape = shapePage(page);
+		if (shape > 0) {
+			const int i = shape == 1 ? pushshape::filter[enc] : shape == 2 ? pushshape::fold[enc]
+			            : enc == 0 ? core::shape::SH_DEC : enc == 1 ? core::shape::SH_SUS : -1;
+			return i < 0 ? -1 : core::shape::refOf(kSurfBase + kSurfShape0, selected, i);
+		}
+		return slotAt(tabs, page, enc, selected, engine.layer[selected].want);
+	}
 
 #ifdef PUSHRACK_APP
 	// --- ALL SCENES (core/AllScenes.hpp): the settings of an atmosphere's sound -----------------
@@ -4717,7 +4777,7 @@ struct Surface {
 		if (isInsMod(id))
 			return id;  // (r2, D9) a main setting of an insert (Engine::kRefInsLock)
 		if (isSurf(id))
-			return id - kSurfBase < S_LDOSE0 + kLayers || isFiltCtl(id - kSurfBase) ? id : -1;  // (corr3) + the layers' filters
+			return id - kSurfBase < S_LDOSE0 + kLayers || isFiltCtl(id - kSurfBase) || isLayerShape(id - kSurfBase) ? id : -1;  // (corr3) + the layers' filters
 		if (isMacro(id)) {
 			int l = (id - kMacroBase) / kMacros, want = engine.layer[l].want, n = shownAt(want, (id - kMacroBase) % kMacros);
 			return n >= 0 ? natRef(l, want, n) : -1;
@@ -6714,8 +6774,8 @@ struct Surface {
 	/// Rack param, a dose.
 	int editorLockRef(int ref, int element) const {
 		(void) element;
-		if (ref >= kEditShape)  // (29/12)
-			return -1;
+		if (ref >= kEditShape)
+			return isLayerShape(ref - kEditSurf) ? kSurfBase + ref - kEditSurf : -1;
 		if (ref >= kEditSurf && ref < kEditRefs)
 			return ref - kEditSurf < S_LDOSE0 + kLayers || isFiltCtl(ref - kEditSurf) ? kSurfBase + ref - kEditSurf : -1;
 		if (ref >= kEditNative && ref < kEditKind) {
@@ -6758,6 +6818,8 @@ struct Surface {
 	/// them), the engines and the notes, what the Push shows (the option "follow
 	/// the Push"), the state of the buttons. Nothing allocated.
 	void publishEditor() {
+		for (int i = 0; i < kMods; i++)
+			shownModCv[i].store(engine.modCv[i], std::memory_order_relaxed);
 		for (int id = 0; id < kRackParams; id++)
 			editor.show(id, isMacro(id) ? macroValue((id - kMacroBase) / kMacros, (id - kMacroBase) % kMacros) : isExtra(id) ? engine.ext[id - kExtraBase] : kv(id));
 		int solo = 0;
@@ -6769,7 +6831,7 @@ struct Surface {
 			editor.show(kEditNotes + l, static_cast<float>(engine.notesOf(l)));
 			solo |= engine.solo[l] ? 1 << l : 0;
 		}
-		editor.pushPage.store(devPage, std::memory_order_relaxed);
+		editor.pushPage.store(panelPage(), std::memory_order_relaxed);
 		editor.pushElement.store(selected, std::memory_order_relaxed);
 		editor.showAction(PA_SOLO, solo);
 		editor.showAction(PA_ABSORB, engine.absorb);
@@ -7081,7 +7143,9 @@ struct Surface {
 	bool unitText(int id, float v, char* out, size_t size) const {
 		if (isSurf(id)) {
 			int n = id - kSurfBase;
-			if (n == S_LOWCUT)
+			if (isLayerShape(n))
+				pushshape::value(shapeIndex(n), v, out, size);
+			else if (n == S_LOWCUT)
 				hzText(lowCutHz(v), out, size);
 			else if (n == S_BASSMONO)
 				hzText(bassMonoHz(v), out, size);
@@ -7104,9 +7168,9 @@ struct Surface {
 		if (id < kBBase) {
 			int c = (id - kABase) % A_COUNT;
 			if (c == A_ATTACK)
-				secondsText(attackSeconds(v), out, size);
+				std::snprintf(out, size, "%d ms", static_cast<int>(std::lround(1000.f * attackSeconds(v))));
 			else if (c == A_RELEASE)
-				secondsText(releaseSeconds(v), out, size);
+				std::snprintf(out, size, "%d ms", static_cast<int>(std::lround(1000.f * releaseSeconds(v))));
 			else
 				return false;
 			return true;
@@ -7294,6 +7358,8 @@ struct Surface {
 			std::snprintf(out, size, "FX:%s", core::kSendDuckPageName);
 		else if (fxSub() == kFxSends)  // (v1 coherence)
 			std::snprintf(out, size, "FX:%s", core::kSendsPageName);
+		else if (shapePage(devPage) > 0)
+			tabs.title(devPage, out, size);
 		else if (devPage > 0 && tabs.tabOf(devPage) == core::TAB_AMPLI && tabs.subOf(devPage) > 0)  // (lot 7)
 			std::snprintf(out, size, "AMP:MOD ENV");
 		else if (matrixPage())  // (LOT0412 grille)
@@ -8222,7 +8288,7 @@ struct Surface {
 			for (int k = 0; k < kVoyLocks; k++)
 				if (lk[s][k].ref < 0 || lk[s][k].ref == ref) {
 					lk[s][k].ref = ref;
-					lk[s][k].v = v;
+					lk[s][k].v = isLayerShape(ref - kSurfBase) ? core::shape::clampCtl(shapeIndex(ref - kSurfBase), v) : v;
 					return;
 				}
 		};

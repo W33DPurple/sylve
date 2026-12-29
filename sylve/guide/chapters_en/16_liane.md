@@ -13,6 +13,8 @@
 - **Beside the ring**: what its numbers mean (NOTES), what it takes from another liane (LINK TO), SHIFT, LENGTH, CHANCE, GATE.
 - **The eight big knobs**: Subs, Cutoff, Resonance, Filter Env, Decay, Chance, Gate, Force.
 - **The tabs**: SOURCE, FILTER, AMP, FX, MOD, SEQ (the clock, the step, who and which notes, the links, GEN), SETUP. SOURCE, FILTER and AMP are the sound of LIANE itself: they count when a liane plays OWN VOICE.
+- Recall a sound in **SOUNDS**. For OWN VOICE, set Attack, Decay, Sustain and Release in **AMP > AMP**. In **FILTER > FILTER**, select SUBH or one of 26 models. Lower Cutoff and raise Amount under **ITS ENVELOPE**. Its Attack, Decay, Sustain and Release shape the tone.
+- Open **AMP > DRIVE** for saturation and **FILTER > FOLD** for folding. Set Type and Place on each page. PRE comes before the filter, POST after it. In **FX > INSERTS**, set Family, Effect, Place and Mix for the voice’s two inserts. **SENDS** sets each liane’s share.
 
 ## The buttons
 
@@ -24,8 +26,8 @@
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SOURCE 1/2                | Wave, Sub 1, Sub 2, Intrval, SubMix, Glide, Transp                                                                                                 |
 | SOURCE 2/2 BRASS | Cuivre, Level, Brill, Swell, Attack, Detune, Chorus, Chord (5TH, TRIAD, 7TH, SUS4)                                                                 |
-| FILTER / AMP            | Cutoff, Reso, Env Amt, attack and decay, 6 Model / Attack, Decay, Drive, Type, Master, **Sustain** (6), **Vel>Vol** (7), **Trim** (8)                |
-| AMP 2/2                 | The filter's envelope (F.Atk, FDecay, Env Amt) and the attack of the BRASS                                                                         |
+| FILTER / AMP            | Cutoff, Reso, Env Amt, attack and decay, 6 Model, 7 Fold, 8 FoldTyp / Attack, Decay, Drive, Type, Master, **Sustain** (6), **Vel>Vol** (7), **Trim** (8)                |
+| AMP 2/2 | F.Atk, FDecay, Env Amt, BRASS attack, Release, F.Sus, F.Rel, DrvPos |
 | FX 1/4                    | The OWN voice only: 1-4 = its Send A-D; 5-8 = the dose of the chosen liane in each                                                                 |
 | FX 2/4, 3/4               | INSERT, INSERT 2 (locks on encoders 2 and 4-8; LIVE, MOD, CV OUT take them: `INS_…`)                                                               |
 | FX 4/4 DUCK               | 4 Duck, 7 Duck Shape: the OWN voice ducks under the kick                                                                                           |
@@ -35,7 +37,7 @@
 | MACHINE                   | Master, Rate (1/4 … 1/16T), Reset, Chaos, Transp, **Accent** (6), **Phrase** (7)                                                                  |
 | +LIANES                   | 1-4 Div of the lianes; 5-8 their Density                                                                                                           |
 
-**Pulses** (SEQ 2/3, encoder 5) spreads the hits of the liane in Euclidean fashion over its length; **Rotate** (6) turns the steps around; **L.Rate** (7) puts the liane on its own pulse (MACH = the machine's). **Model** (FILTER, encoder 6): SUBH = the Subharmonicon ladder, then the 19 common models, same cutoff and same Reso.
+**Pulses** (SEQ 2/3, encoder 5) spreads the hits of the liane in Euclidean fashion over its length; **Rotate** (6) turns the steps around; **L.Rate** (7) puts the liane on its own pulse (MACH = the machine's). **Model** (FILTER, encoder 6): SUBH = the Subharmonicon ladder, then the 26 common models, same cutoff and same Reso.
 
 **Phrase** (MACHINE, encoder 7): eight steps come back quickly. On 2, 4 or 8 BARS the lianes **answer** at the end of the phrase: the end of the line goes elsewhere along the scale and leads back home, a hit comes in or goes; before the middle, one note changes. The answer belongs to the line: the same each time round, another as soon as you write in it. OFF = the eight steps as written. **Accent** (encoder 6): the hits on the beat come forward, those in between step back, on OWN and on the machines the lianes play; a VEL lock on a step wins. GEN sets both.
 

@@ -40,5 +40,5 @@ The same menu: the lights go out, the Push gets its own colours back and goes ba
 ## Pitfalls
 
 - "the display is held by another program": Live is open, or was not closed all the way.
-- "the driver of the display is missing" (Windows): the installer of Live should bring it (not verified); Sylve installs none. The pads and buttons work without it.
+- "the driver of the display is missing" (Windows): Sylve does not install a display driver. The pads and buttons work without it.
 - On a Mac the display is written but was never run; on Linux it is not driven yet. The pads and buttons work the same.

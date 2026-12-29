@@ -1,16 +1,27 @@
 # LISIÈRE — quatre sons d'ATELIER à jouer
 
-**Ce que c'est.** ATELIER fabrique un son, LISIÈRE en joue quatre ensemble. Chaque piste est un **son complet** d'ATELIER (ses liens, ses courbes, ses tables USER / DRAWN / GEN, ses six effets), avec sa séquence de 1 à 64 pas. **Huit scènes** changent d'un coup les quatre sons, les quatre séquences, les mutes et les volumes.
+**Ce que c'est.** ATELIER fabrique un son, LISIÈRE en joue quatre ensemble. Chaque piste est un **son complet** d'ATELIER (ses liens, ses courbes, ses tables USER / DRAWN / GEN, ses six effets), avec sa séquence de 1 à 64 pas. **Trente-deux scènes** changent d'un coup les quatre sons, les quatre séquences, les mutes et les volumes.
 
-**Au départ elle est vide** : quatre pistes sans son ni notes, silence, aucune charge. Elle attend tes sons ; GEN et MUTATE n'en inventent jamais dans une piste vide.
+**Au départ elle est vide** : quatre pistes sans son ni notes, silence, aucune charge. Sur le Push, GEN et MUTATE laissent les pistes vides. À la souris, GEN peut créer le son et les notes de la piste vide ouverte.
 
 **Brancher** : Core l'entend sans câble. Prises MIX L / R et une paire par piste, potard LEVEL ; V/OCT et GATE par piste, MOD IN 1-4, CV OUT 1-2.
 
+## À la souris
+
+- Ouvrez **TRACKS**. Cliquez sur **PICK A SOUND** pour remplir une piste vide ou choisissez un son dans **ATELIER SOUNDS**. **GEN MAKES** choisit les notes, le son ou les deux. Double-cliquez sur le volume ou le panoramique pour le rétablir. M coupe la piste, S l’isole.
+- Dans **NOTES**, cliquez pour écrire ou retirer la dernière note jouée. Un clic droit ouvre ce pas. Dans **SCENES**, cliquez sur une des 32 scènes pour la lancer à la mesure. Le clic droit permet de mémoriser, copier, vider ou enchaîner une scène.
+- Dans **FILTER > FILTERS**, les deux listes Type se terminent par **LP 24**. Sous **FILTER > DRIVE**, comparez SOFT > FILTER et FILTER > SOFT dans **Type and Place**. Le premier sature avant le filtre, le second après. Montez Drive pour entendre la différence.
+- **AMP > SOUND ENV** règle le volume de la piste. Dans **AMP > FILTER ENV**, allongez Attack et montez Filter 1 pour éclaircir la note après son départ. Réglez Filter 2 séparément. **SOURCE > FOLD** plie chaque oscillateur ou le mélange sous **FOLD THEM ALL TOGETHER**. Pour le mélange, choisissez Type et Place puis montez Amount.
+- **FX** donne six effets par piste. **PLAY** agit sur les quatre pistes. **SETUP > SOUND > Edit It In ATELIER** renvoie le son pour le modifier. Sur le Push, dans **FILTER 3/3 DRIVE**, les encodeurs 7 et 8 règlent MixType et FoldPos.
+
+**Les huit grands boutons**. De gauche à droite au départ, Volume, Cutoff, Resonance, Decay, Release, Sound Macro 1, Effects, Pan.
+
 ## La remplir
 
-1. Choisis la piste dans LISIÈRE (rangée du bas, boutons 1-4).
-2. Dans ATELIER : **SEND**, avec `LISIERE` (ou `ALL`) comme cible (+ATELIER, encodeur 5). Le son arrive sur la piste choisie, avec ses effets, à la place de celui qu'elle avait. **+LISIERE, encodeur 8, SEND to = EMPTY** : il va sur la première piste vide, sans rien remplacer (toutes pleines : la piste choisie).
-3. Ou **Browse** dans LISIÈRE : la liste est celle d'ATELIER (`User` range un son, d'un côté comme de l'autre).
+1. Dans ATELIER, ouvrez la liste à côté de **SEND**. Sur le Push, utilisez **+ATELIER**, encodeur 5. Choisissez la bonne LISIÈRE puis la piste 1 à 4 ou **First empty**.
+2. Cliquez sur **SEND**. Le son remplace celui de la piste indiquée, même si une autre piste est ouverte. Avec **First empty**, si les quatre pistes sont pleines, rien ne change.
+3. Avec **ALL**, la piste sélectionnée reçoit le son. Pour viser la première vide, réglez **SEND to** sur EMPTY dans **+LISIERE**, encodeur 8.
+4. Ou **Browse** dans LISIÈRE : la liste est celle d'ATELIER (`User` range un son, d'un côté comme de l'autre).
 
 **Undo** ramène le son d'avant. **Shift + bouton de piste = RETURN** : le son repart dans ATELIER pour être retouché, puis SEND le ramène.
 
@@ -44,13 +55,13 @@
 | Delete + New                  | la piste comme au dernier SEND, Browse ou GEN                                                      |
 | Undo / Shift + Undo           | 16 niveaux, sons et notes ; Redo                                                                   |
 
-Ce que touchent New et Shift + New se choisit sur **PAS, encodeur 4** : `NOTES` (au départ), `SOUND` ou `ALL`.
+Ce que touchent New et Shift + New se choisit sur **SEQ, encodeur 4** : `NOTES` (au départ), `SOUND` ou `ALL`.
 
 ## Les encodeurs
 
 Aucune page ouverte, pour la piste choisie : **Volume, Cutoff, Reso, Decay, Release, Snd M1, FX MIX, Pan** (LIVE permet d'en remplacer).
 
-**PLAY**, première page de MACHINE, joue les quatre pistes d'un coup. Tout est neutre au départ ; **Delete + encodeur** y revient. Les sons gardés dans les scènes ne bougent pas.
+Sur le Push, la première page de **PLAY** agit sur les quatre pistes. Les deux suivantes sont MIX et DUCK. Tout est neutre au départ ; **Delete + encodeur** y revient. Les sons gardés dans les scènes ne bougent pas.
 
 | Enc. | Nom     | Effet                                                                            |
 | ---- | ------- | -------------------------------------------------------------------------------- |
@@ -65,7 +76,7 @@ Aucune page ouverte, pour la piste choisie : **Volume, Cutoff, Reso, Decay, Rele
 
 Page suivante, **MIX** : les quatre volumes, les quatre pans.
 
-**Les autres pages** portent les noms d'ATELIER, pour la piste choisie : SOURCE (niveaux et positions ; un oscillateur ; son unisson ; SUB NOISE), FILTRE (1, 2, DRIVE), AMP (AMP ENV, FILTER ENV, MOD ENV 3, MOD ENV 4), FX (emplacement, effet, mix, FX MIX, puis ses réglages), MOD (VLFO, macros Snd M1-8, CV IN, CV OUT), PAS (la séquence ; **ARP** : arpégiateur de la piste, HOLD en 6, **accord sous un doigt** en 8), +LISIERE (ECO, voix, legato, glide, SEND to). La matrice, les courbes et les tables se règlent dans ATELIER. Une piste vide n'affiche pas de faux réglages : elle dit quoi faire.
+**Les autres pages** portent les noms d'ATELIER, pour la piste choisie : SOURCE (niveaux et positions ; un oscillateur ; son unisson ; SUB NOISE), FILTER (1, 2, DRIVE), AMP (AMP ENV, FILTER ENV, MOD ENV 3, MOD ENV 4), FX (emplacement, effet, mix, FX MIX, puis ses réglages), MOD (VLFO, macros Snd M1-8, CV IN, CV OUT), SEQ (la séquence ; **ARP** : arpégiateur de la piste, HOLD en 6, **accord sous un doigt** en 8), +LISIERE (ECO, voix, legato, glide, SEND to). La matrice, les courbes et les tables se règlent dans ATELIER. Une piste vide n'affiche pas de faux réglages : elle dit quoi faire.
 
 **Clip** marche comme dans ATELIER : tap sur un pas vide = la dernière note jouée, dans la gamme de Core (rien de joué encore = la tonique) ; pas tenu + touches = ses notes ; pas tenu + encodeurs = NOTE, VEL, GATE, PROB, COND, SLIDE (une page ouverte : les verrous) ; pas tenu + un pas plus loin = TIE.
 
@@ -80,7 +91,7 @@ Le rack la pilote comme les autres machines : Session (scènes, arrêt de la sé
 
 ## La façade
 
-Dans l'écran : les quatre pistes (son, famille, style, niveau, pas) et les huit scènes. Clic sur une piste = choisie ; clic sur un pas = écrit avec la dernière note jouée, ou effacé ; clic sur une scène = sur la barre (Shift : tout de suite, clic droit : son menu). Dessous, volume, pan, M, S et prises de chaque piste. À droite, l'éditeur : toutes les pages du Push à la souris, avec GEN, MUTATE, BACK, RETURN, BROWSE, INIT, UNDO, REDO.
+Sur l’ancienne façade, les huit touches de scène montrent une banque à la fois. Sur la page à la souris, ouvrez **SCENES** pour voir les quatre banques ensemble.
 
 ## La charge
 

@@ -1517,12 +1517,35 @@ struct Brume : Instrument {
 	}
 	const char* subPageNames(int tab) const override {
 		switch (tab) {
-			case core::TAB_AMPLI: return "AMPENV|MODENV";  // (lot 7) the engines with an envelope of their own
+			case core::TAB_FILTRE:
+				switch (surface_->tabs.pages[tab]) {
+					case 4: return "TONE|MODEL|ENVDRV|FOLD";
+					case 5: return "TONE|FILTER|MODEL|ENVDRV|FOLD";
+					case 6: return "TONE|FILT 2|FILT 3|MODEL|ENVDRV|FOLD";
+					default: return nullptr;
+				}
+			case core::TAB_AMPLI:
+				switch (surface_->tabs.pages[tab]) {
+					case 2: return "AMPENV|VOLUME";
+					case 3: return "AMPENV|MODENV|VOLUME";
+					case 4: return "AMPENV|MODENV|MOD 2|VOLUME";
+					default: return nullptr;
+				}
 			case core::TAB_FX: return "FX|INSERT|INS 2|L INS|L INS2|SENDS|RV/EC/DK";  // (v1 coherence) SENDS A-D
 			case core::TAB_PAS: return "LENGTH|GEN|ATMOS|CLIP";  // (LOT2211) LENGTH (DUREES: the only French word; six letters fit "1 LENGTH")  // (fusion4) four pages: the chain is in CLIP
 			case core::TAB_PLUS: return "SPACE|DETAIL|ABSORB";  // (LOT2211) DETAIL second
 			default: return nullptr;
 		}
+	}
+	int autoSteps(int target) const override {
+		if (target >= pushbrume::Surface::kAutoVirtual) {
+			const int n = target - pushbrume::Surface::kAutoVirtual - pushbrume::kSurfBase;
+			if (brume::isLayerShape(n)) {
+				const auto& d = core::shape::kDefs[brume::shapeIndex(n)];
+				return d.steps ? static_cast<int>(d.max - d.min) : 0;
+			}
+		}
+		return Instrument::autoSteps(target);
 	}
 };
 

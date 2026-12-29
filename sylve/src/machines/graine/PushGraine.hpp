@@ -244,7 +244,8 @@ inline const core::ModTable& modTable() {
 					char key[24], pre[4];
 					std::snprintf(pre, sizeof(pre), "%d", sl + 1);
 					std::snprintf(key, sizeof(key), "%d_%s", sl + 1, kKnobKeys[k]);
-					m.set(key, pre, knob(k).shortName, knobModRef(sl, k), knob(k).min, knob(k).max, knobStepped(k));
+					m.set(key, pre, knob(k).shortName, knobModRef(sl, k), k == K_FENV ? 0.f : knob(k).min, knob(k).max, knobStepped(k));
+					m.wideMin = knob(k).min;  // FENV keeps the old offsets and floor until set below zero
 					t.add(m, kTabs.tabOf(page), page);
 				}
 		for (int sl = 0; sl < kSlots; sl++)  // (29/12)
@@ -2963,7 +2964,7 @@ struct Surface {
 				modKit.own[s] = from.slot[s];
 			}
 			float& v = modKit.own[s].k[knobMod[i].k];
-			v = clampKnob(knobMod[i].k, v + knobMod[i].add);
+			v = movedKnob(knobMod[i].k, v, knobMod[i].add);
 		}
 		return modKit;
 	}
@@ -3038,7 +3039,7 @@ struct Surface {
 		float v = kit.slot[sl].k[n];
 		for (int i = 0; i < knobMods; i++)
 			if (knobMod[i].slot == sl && knobMod[i].k == n)
-				v = clampKnob(n, v + knobMod[i].add);
+				v = movedKnob(n, v, knobMod[i].add);
 		return v;
 	}
 	bool refGet(int ref, float& v) const {
@@ -3460,16 +3461,18 @@ struct Surface {
 		}
 		keepGesture(5300 + k, "lock");
 		stepTurned = true;
-		const int i = p.lockSlot(k, lockQuant(k, kit.slot[sel].k[k]));  // (lot2012 graine3) six, the oldest goes
+		const float base = kit.slot[sel].k[k];
+		const int i = p.lockSlot(lockCode(k, base), lockQuant(k, base));
 		const KnobDef& d = knob(k);
-		float v = lockValue(k, p.lockV[i]);
+		float v = lockValue(p.lockK[i], p.lockV[i]);
 		if (knobStepped(k))
 			v = core::families::stepsValue(d.unit == U_SWITCH ? d.steps : nullptr, d.min, d.max, v, delta, shift);  // (familles)
 		else
 			v += (d.max - d.min) * 0.01f * static_cast<float>(delta) * (shift ? 0.25f : 1.f) * 2.5f;
+		p.lockK[i] = lockCode(k, v);
 		p.lockV[i] = lockQuant(k, v);
 		char buf[16];
-		knobText(k, lockValue(k, p.lockV[i]), buf, sizeof(buf));
+		knobText(k, lockValue(p.lockK[i], p.lockV[i]), buf, sizeof(buf));
 		guide.say("step %d LOCK %s %s", stepHeld + 1, d.shortName, buf);
 	}
 
@@ -4288,9 +4291,9 @@ struct Surface {
 	/// has nothing to open, an envelope no amount, a type of fold no fold.
 	static void wakeFor(Sound& s, int k) {
 		const bool time = k == K_FATT || k == K_FSUS || k == K_FREL || k == K_FDECAY;
-		if (time && s.k[K_FENV] <= 0.f)
+		if (time && s.k[K_FENV] == 0.f)
 			s.k[K_FENV] = 0.5f;
-		if ((time || k == K_FENV) && s.k[K_CUTOFF] > 0.95f)
+		if ((time || k == K_FENV) && s.k[K_FENV] > 0.f && s.k[K_CUTOFF] > 0.95f)
 			s.k[K_CUTOFF] = 0.45f;
 		if ((k == K_FLDTYPE || k == K_FSYM) && !(s.k[K_FOLD] > 0.f) && s.k[K_FLEVEL] == 0.f && !(s.k[K_FVEL] > 0.f))
 			s.k[K_FOLD] = 0.35f;
@@ -4304,9 +4307,9 @@ struct Surface {
 			const int sl = (ref - kEditKnob) / K_COUNT, k = (ref - kEditKnob) % K_COUNT;
 			v = std::isfinite(v) ? v : knob(k).def;
 			v = clampKnob(k, knobStepped(k) ? std::round(v) : v);
-			if (v != kit.slot[sl].k[k] && v != knob(k).def)
-				wakeFor(kit.slot[sl], k);
+			const bool wake = v != kit.slot[sl].k[k] && v != knob(k).def;
 			kit.slot[sl].k[k] = v;
+			if (wake) wakeFor(kit.slot[sl], k);
 			return;
 		}
 		const int x = std::isfinite(v) ? static_cast<int>(std::lround(v)) : 0;
@@ -4439,12 +4442,14 @@ struct Surface {
 		keepGesture(e.gesture, "lock");
 		if (e.op == core::EA_UNLOCK) {
 			for (int k = 0; k < kStepLocks; k++)
-				if (p.lockK[k] == code)
+				if (lockKnob(p.lockK[k]) == code)
 					p.lockK[k] = 0xFF, p.lockV[k] = 0;
 			return;
 		}
 		const uint8_t q = lockQuant(code, std::isfinite(e.v) ? e.v : isInsLock(code) ? 0.5f : knob(code).def);
-		p.lockV[p.lockSlot(code, q)] = q;  // six, the oldest goes
+		const int stored = lockCode(code, e.v);
+		const int place = p.lockSlot(stored, q);
+		p.lockK[place] = stored, p.lockV[place] = q;
 	}
 	/// The locks of the step its page has open, on the slot of its track.
 	void appShowLocks() {
@@ -4456,8 +4461,8 @@ struct Surface {
 			const core::InsertState& in = engine.ins[p.smp >= 0 && p.smp < kSlots ? p.smp : t].s;
 			for (int k = 0; k < kStepLocks; k++) {
 				const int c = p.lockK[k];
-				if (c < K_COUNT)
-					editor.showLock(n++, kEditKnob + t * K_COUNT + c, lockValue(c, p.lockV[k]));
+				if (lockKnob(c) < K_COUNT)
+					editor.showLock(n++, kEditKnob + t * K_COUNT + lockKnob(c), lockValue(c, p.lockV[k]));
 				else if (isInsLock(c)) {
 					const int s = (c - kLockIns) % 6;
 					const bool b = c - kLockIns >= 6;
@@ -4906,8 +4911,8 @@ struct Surface {
 		if (const Voice* y = running && on >= 0 && on < kSlots ? engine.youngest(on) : nullptr)
 			for (int i = 0; i < kStepLocks; i++) {
 				const int k = y->lockK[i];
-				if (k >= 0 && k < K_COUNT) {
-					editor.showLock(heard++, kEditKnob + on * K_COUNT + k, lockValue(k, y->lockV[i]));
+				if (k >= 0 && lockKnob(k) < K_COUNT) {
+					editor.showLock(heard++, kEditKnob + on * K_COUNT + lockKnob(k), lockValue(k, y->lockV[i]));
 					continue;
 				}
 				if (!isInsLock(k))

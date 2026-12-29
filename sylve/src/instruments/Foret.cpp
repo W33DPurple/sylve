@@ -1643,7 +1643,7 @@ struct Foret : Instrument {
 	}
 	const char* subPageNames(int tab) const override {
 		switch (tab) {
-			case core::TAB_AMPLI: return "AMPENV|FLTPIT";  // (lot 7)
+			case core::TAB_AMPLI: return "AMPENV|FLTPIT|FOLD";  // (lot 7)
 			case core::TAB_FX: return "FX|TRKINS|INS 2|DYN|OWN EC|OWN RV|RV/EC/DK";  // (fx2) FORET's own echo and reverb, in FX ("5 OWN EC": 8 characters)
 			case core::TAB_MOD: return "LFO|PRESS|CV IN|CV OUT";
 			case core::TAB_PAS: return "SEQ|GEN|EUCLID|STEP";

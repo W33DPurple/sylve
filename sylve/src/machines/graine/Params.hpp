@@ -185,7 +185,7 @@ inline const KnobDef& knob(int k) {
 		{"Key: to Core's", "Key", 0.f, 1.f, 0.f, U_SWITCH, kKeyFitSteps},
 		{"Cutoff", "Cutoff", 0.f, 1.f, 1.f, U_HZ, nullptr},
 		{"Resonance", "Reso", 0.f, 1.f, 0.f, U_PCT, nullptr},
-		{"Filter envelope (closes it: muffles)", core::words::kEnvAmt, 0.f, 1.f, 0.f, U_PCT, nullptr},
+		{"Filter envelope (+ opens, - closes)", core::words::kEnvAmt, -1.f, 1.f, 0.f, U_BIP, nullptr},
 		{"Filter envelope decay", core::words::kFDecay, 0.f, 1.f, 0.4f, U_SEC, nullptr},
 		{"Low cut", "LowCut", 0.f, 1.f, 0.f, U_PCT, nullptr},
 		{"Drive", "Drive", 0.f, 1.f, 0.f, U_PCT, nullptr},
@@ -294,6 +294,14 @@ inline float clampKnob(int k, float v) {
 	if (knobStepped(k))
 		v = std::round(v);
 	return v < d.min ? d.min : (v > d.max ? d.max : v);
+}
+inline float filterAt(float cut, float amount, float envelope) {
+	return cut + (amount >= 0.f ? 1.f - cut : cut) * amount * envelope;
+}
+/// Keep the old modulation floor for sounds and locks written before negative amounts.
+inline float movedKnob(int k, float base, float add) {
+	const float v = clampKnob(k, base + add);
+	return k == K_FENV && base >= 0.f && v < 0.f ? 0.f : v;
 }
 /// The key of a knob in the patch text, the locks and the editor.
 constexpr const char* kKnobKeys[K_COUNT] = {
@@ -535,6 +543,12 @@ struct Kit {
 	}
 };
 
+// The old positive locks use every byte. Only a negative amount needs a second code.
+constexpr int kLockFenvDown = 0xD1;
+static_assert(K_COUNT < 0xD0, "knobs precede the pitch and negative envelope locks");
+inline int lockKnob(int code) { return code == kLockFenvDown ? int(K_FENV) : code; }
+inline int lockCode(int k, float v) { return k == K_FENV && v < 0.f ? kLockFenvDown : k; }
+
 // --- the steps ---------------------------------------------------------------------------------
 /// A step of a track: `vel` 0 = off; `cue` the slice, cue point or note
 /// (degree) it plays (-1 = the slot's own: the whole file, its loop);
@@ -573,7 +587,7 @@ struct Step {
 	/// (its value `q`), else the oldest goes (the others move down) and the last.
 	int lockSlot(int k, uint8_t q) {
 		for (int i = 0; i < kStepLocks; i++)
-			if (lockK[i] == k)
+			if (lockKnob(lockK[i]) == lockKnob(k))
 				return i;
 		for (int i = 0; i < kStepLocks; i++)
 			if (lockK[i] == 0xFF) {
@@ -625,7 +639,7 @@ inline bool isInsLock(int k) { return k >= kLockIns && k < kLockIns + kLockInsCo
 /// PITCH writes it): value q = semitones + 128, added to the hit's pitch.
 constexpr int kLockSemi = 0xD0;
 /// A lock a step may hold: a knob or one of the insert's, or the pitch.
-inline bool lockKnown(int k) { return (k >= 0 && k < K_COUNT) || isInsLock(k) || k == kLockSemi; }
+inline bool lockKnown(int k) { return (k >= 0 && k < K_COUNT) || isInsLock(k) || k == kLockSemi || k == kLockFenvDown; }
 
 /// The value of a lock in a knob's range (`q` 0..255).
 /// (lot2012 graine2) A lock on TYPE: the kinds of before keep their byte (q =
@@ -636,6 +650,8 @@ static_assert(kFilterTypes - kFilterTypesOld < 18, "under the byte of LP 12");
 static_assert(SY_COUNT - kSyncsOld < 32, "under the byte of REPITCH");
 inline bool ftypeLockNew(uint8_t q) { return q >= 1 && q <= kFilterTypes - kFilterTypesOld; }
 inline float lockValue(int k, uint8_t q) {
+	if (k == K_FENV || k == kLockFenvDown)
+		return static_cast<float>(q) / (k == K_FENV ? 255.f : -255.f);
 	if (k == kLockSemi)
 		return static_cast<float>(static_cast<int>(q) - 128);
 	if (isInsLock(k))
@@ -659,6 +675,8 @@ inline float lockValue(int k, uint8_t q) {
 	return clampKnob(k, d.min + (d.max - d.min) * (static_cast<float>(q) / 255.f));
 }
 inline uint8_t lockQuant(int k, float v) {
+	if (k == K_FENV || k == kLockFenvDown)
+		return static_cast<uint8_t>(std::lround(clamp01(std::fabs(v)) * 255.f));
 	if (k == kLockSemi) {
 		const long n = std::lround(v) + 128L;
 		return static_cast<uint8_t>(n < 80L ? 80L : (n > 176L ? 176L : n));

@@ -1,0 +1,26 @@
+# The effect of one step: RAT on step 10 of RACINE, its knobs in the window, DIST for this step only. run.sh 75_insert_pas --taille 1920x1080
+accueil 0
+bulle 0
+depart
+attendre 1200
+choisir Racine
+attendre 400
+lecture 1
+clic "#step 10" d
+attendre 300
+clic "none"
+attendre 300
+clic "DRIVEFX"
+attendre 300
+clic "808"
+attendre 300
+clic "RAT"
+attendre 500
+photo r0
+capture ../robot/75_insert/1.png
+glisser 768 303 30 0
+attendre 400
+capture ../robot/75_insert/2.png
+photo r1
+attendu autre Racine r0
+quitter

@@ -105,6 +105,14 @@ Cliquer une image pour voir la page de la machine en entier. [Ce que fait chacun
 - **Un enregistrement par machine**, un WAV chacune, calés ensemble.
 - **Bloqué ?** Appuyer sur H et demander avec ses mots, en anglais : la réponse allume l'endroit où cliquer.
 
+## Nouveau dans la 1.7
+
+- **L'effet d'un pas montre ses propres boutons** : clic droit sur un pas, choisir RAT, et DIST, FILTER et VOLUME sont là, pour ce pas seul (RACINE, SPORE, CANOPÉE, FORÊT, ÉPINE, ROSÉE).
+- **FORÊT distingue ses sons** : ANALOG, le circuit d'une machine ; SYNTH ; SAMPLES, vos fichiers. Dans la liste, avec les flèches et dans FIND.
+- FORÊT : chaque réglage de ses 515 sons comparé à ce que lit son moteur, et neuf sons analogiques de la 909, de la 808 et de la 606 plus proches d'enregistrements des machines.
+- ÉPINE : un insert sur chaque pad, parmi les 130 effets.
+- La 303 de RACINE et de SPORE passe de la dent de scie au carré sans saut.
+
 ## Nouveau dans la 1.6
 
 - Chaque machine a une nouvelle page, faite pour la souris. Les panneaux d'avant sont toujours là : clic droit sur une machine dans la liste, « The old panels in place of the pages ».

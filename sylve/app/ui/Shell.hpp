@@ -142,6 +142,8 @@ int decksFree();          // the first deck with nothing on it, -1: none
 // "Find a sound" (Finder.cpp): the sound files of the disk, by a word or on a map
 rack::widget::Widget* createFinder();
 void finder(bool open);
+std::string finderVoices(int family);  // FORET page, same groups as FIND
+bool finderPutVoice(int64_t id, int voice);
 bool finderOpen();
 rack::widget::Widget* finderTop();  // the window, null while it is closed
 bool finderKey(const rack::widget::Widget::HoverKeyEvent& e);

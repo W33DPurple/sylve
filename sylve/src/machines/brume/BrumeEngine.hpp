@@ -1228,6 +1228,8 @@ struct Engine {
 	/// an engine, an insert's dose. Not the player's (MORPH, the breath, Absorb,
 	/// the master, the voyage itself, the jacks' amounts).
 	static bool lockable(int ref) {
+		if (ref >= kRefDose && isLayerShape(ref - kRefDose))
+			return true;
 		if (ref >= 0 && ref < kParamCount)
 			return param(ref).atmos && !isEngineParam(ref);
 		if (ref >= kRefDose && ref <= kRefDose + kLayers)
@@ -1252,6 +1254,8 @@ struct Engine {
 	/// Where `ref` lives in atmosphere `a` (a native control: only while the
 	/// layer holds that engine there), nullptr = nowhere.
 	static float* atmosRef(Atmos& a, int ref) {
+		if (ref >= kRefDose && isLayerShape(ref - kRefDose))
+			return &a.filt.shape[shapeLayer(ref - kRefDose)].v[shapeIndex(ref - kRefDose)];
 		if (ref >= 0 && ref < kParamCount)
 			return &a.param[ref];
 		if (ref == kRefDose)
@@ -1305,7 +1309,7 @@ struct Engine {
 		if (k < 0)
 			return false;
 		voyLock[s][k].ref = ref;
-		voyLock[s][k].v = v;
+		voyLock[s][k].v = isLayerShape(ref - kRefDose) ? core::shape::clampCtl(shapeIndex(ref - kRefDose), v) : v;
 		return true;
 	}
 	bool clearLock(int s, int ref) {

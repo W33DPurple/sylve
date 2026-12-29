@@ -15,10 +15,11 @@ With nothing to play, the Push says `NOSYNTH:add/MACH`: MACHINE, encoder 1 `Play
 
 - **It plays CANOPÉE**, on the first line: a click opens WHO PLAYS IT. One dot for each part (MELODY, COUNTER, BASS) and for each machine; the wheel or the arrows show the other machines.
 - **Three views**: SONG, STEPS and PHRASES. MELODY, COUNTER and BASS each have M, S and a level.
-- **The row of changes**: VARY, ANSWER, SEQ +, SEQ −, INVERT, RETRO, RHYTHM, THIN, FILL, CONTINUE, AGAIN. They land on the next bar. Drag along the numbers of the steps to choose a part of the phrase: the changes then work there only; a click = the whole phrase again.
+- **The row of changes**: VARY, ANSWER, SEQ +, SEQ −, INVERT, RETRO, RHYTHM, THIN, FILL, CONTINUE, KEEP, AGAIN. Changes such as VARY land on the next bar. Drag along the numbers of the steps to choose a part of the phrase: VARY and ANSWER then work there only; a click = the whole phrase again.
 - **A step**: a click writes the last note you played, another erases it; the wheel = the note; right click = this step only.
 - **The eight big knobs**: Octave, Glide, Vibrato, Late Off-beats, Legato, Counter, Expression, Transpose.
 - **The tabs**: SOURCE (the three parts), MOD (how it sings, the touch), GEN (the tune, what it keeps, MUTATE, FLOW), SEQ, SETUP (copy a phrase, save it as a MIDI file).
+- If a part is silent, open its destination and load a sound there. **CONTINUE** proposes a continuation. **AGAIN** tries another one. **KEEP** accepts the one you hear.
 
 ## The buttons
 

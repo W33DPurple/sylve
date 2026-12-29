@@ -169,7 +169,7 @@ inline float costOf(const float* v) {
 	float c = 3.f;
 	for (int f = 0; f < 2; f++) {
 		const int t = static_cast<int>(v[onde::filtP(f, onde::FP_TYPE)]);
-		if (t >= onde::F_MODEL && t < onde::F_ALL)
+		if (onde::modelFilter(t))
 			c += kModel[t - onde::F_MODEL];
 	}
 	for (int k = 0; k < onde::kOsc; k++)
@@ -1947,7 +1947,7 @@ struct Surface {
 	}
 #ifdef PUSHRACK_APP
 	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp): the arpeggio (its tables: atelierEditor).
-	void appMore(appcore::MoreList& o) const { o.arpeggio(0, &arpA, arp::ARP_MODES); }
+	void appMore(appcore::MoreList& o) const { o.arpeggio(0, arp::ARP_MODES); }
 	void appMoreSet(int k, float v) {
 		if (k < 0 || k > 6)
 			return;
@@ -1976,6 +1976,9 @@ struct Surface {
 	}
 	/// What the panel shows (the module, 30 times a second): nothing allocated.
 	void publishEditor() {
+#ifdef PUSHRACK_APP
+		appcore::showArpeggio(editor, arpA);
+#endif
 		const float* v = eng().v;
 		for (int p = 0; p < onde::P_COUNT; p++)
 			editor.show(p, v[p]);

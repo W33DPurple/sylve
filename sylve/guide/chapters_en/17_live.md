@@ -36,10 +36,10 @@ Red pad (or Record on SETS): a dated WAV in `%LOCALAPPDATA%\Sylve\PushRack\recor
 
 ## The arrangement and its curves
 
-In Sylve, key **A**. **WHAT I PLAY** keeps the last 20 minutes by itself: patterns, scenes, mutes, levels, macros, tempo, and **every knob you turn**, on the Push, the Launch Control XL or a page. Each knob that moved has a line of its own under its machine; the small arrow beside the machine's name folds them. **Put into the song**, and you edit it in **SONG**.
+In Sylve, key **A**. **WHAT I PLAY** keeps the last 20 minutes by itself: patterns, scenes, mutes, levels, macros, tempo, and **every knob you turn**, on the Push, the Launch Control XL or a page. Each knob that moved has a line of its own under its machine; the small arrow beside the machine's name folds them. Click **Put everything into the song**, or drag a range and click **Put the zone into the song**. Edit it in **SONG**. Select bars and click **Loop** to repeat them. **Replay** starts playback.
 
 - **Add a curve**: right click a machine. The last knob you turned comes first, then all its settings page by page, then its level. In an empty song you get 8 bars to start with. Right click SCENES or TEMPO for a macro.
-- **Lines**: a click puts a point, a double click removes it, a drag moves it (on the grid chosen, Shift: anywhere). Alt + drag bends the line; right click for straight, slow then fast, fast then slow, or held.
+- **Lines**: a click puts a point, a double click removes it, a drag moves it (on the grid chosen, Shift: anywhere). Alt + drag bends the line; choose **Straight**, **Slow, fast**, **Fast, slow** or **Held** under **TO THE NEXT POINT**.
 - **Steps**: drag from left to right and each step of the grid (1/4, 1/8, 1/16, 1/32) holds the value you draw; drag inside one step to change its height.
 - **Over a zone** (drag on empty space to choose it): Rise, Fall, The value now, Fewer points, and the same Copy, Paste and Repeat as the blocks. A block you move takes the curves of its machine with it.
 - **Where a curve says nothing**, the knob is left alone: the pattern plays with its own sound. "What I play" stops a curve by itself when another pattern brings its own value.

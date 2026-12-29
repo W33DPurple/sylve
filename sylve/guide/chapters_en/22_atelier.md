@@ -11,10 +11,12 @@
 - **Six views**: SOUND, NOTES, CURVES, DRAW, BLEND and IMAGE. **YOUR SOUNDS** is at the right of the first line.
 - **SOUND**: twenty-four families, a click on one makes a new sound of it. Beside them, the whole sound: three oscillators, the filters, the envelopes, the effects. A click on a part opens its knobs. Drag an oscillator up = its place in the table; the wheel = the next table.
 - **KEEP**: GEN and FREEDOM leave this part of the sound alone. **HISTORY**: a click goes back to a sound made before.
-- **SEND** gives the sound to the place chosen beside it: a track, a sound or a pad of any machine of the session. A click on that place opens the list. **RENDER** writes a WAV of it, for GRAINE, FORÊT and RÉCOLTE.
+- Click the destination beside **SEND**. In **SEND GOES TO**, choose a machine and a place, then click SEND. For **GRAIN**, choose its slot. SEND renders a WAV and loads it there. Select the slot in GRAIN. Open **SOUND > REGION**, play a note and adjust Start and Length to shorten the sound. To pick a different file, open **SAMPLES > Find a sound…**. **RENDER** writes a WAV to the renders folder.
 - **NOTES**: a click in an empty place writes a note at that pitch; right click = this step only. **CURVES** and **DRAW** are drawn with the mouse, from one side to the other. **IMAGE** reads a picture as a sound: low notes at the bottom, bright is loud.
 - **The eight big knobs**: Table, Position, Warp Amount, Unison Voices, Unison Detune, Cutoff, Resonance, Sound Macro 1.
 - **The tabs**: SOURCE, FILTER, AMP (the envelopes, the drive), FX (six effects), MOD (the sixteen links, the LFOs, the macros), SEQ, GEN, SETUP.
+- In **FILTER > FILTERS**, both Type lists end with **LP 24**. Lower Cutoff to trim the highs. **AMP > SOUND ENV** shapes volume. Lengthen Attack in **AMP > FILTER ENV** for a gradual rise in brightness. Set Filter 1 and Filter 2 separately.
+- In **AMP > DRIVE**, use **Type and Place** for each filter. SOFT > FILTER comes before the filter, FILTER > SOFT after it. Raise Drive to compare. **SOURCE > OSC > FOLD IT** folds one oscillator. **SOURCE > SUB + NOISE > FOLD THEM ALL TOGETHER** folds the mix. Set Type, Place, Amount, Symmetry, Envelope and Velocity. **FX** groups the six effects in pairs. Set Note and Length for WAV files in **GEN > SEND + RENDER**.
 
 ## The buttons
 
@@ -61,7 +63,7 @@
 
 ## Set the GEN before drawing it
 
-**Shift + GEN** (bottom row, no page open) opens **+ATELIER 2/5 GEN**. The page stays open: set, Shift + New, listen, set again. **FREEDOM = encoder 8, alone** (hold Shift + New + encoder 8 still works, it is the same value).
+**Shift + GEN** (bottom row, no page open) opens **+ATELIER 2/6 GEN**. The page stays open: set, Shift + New, listen, set again. **FREEDOM = encoder 8, alone** (hold Shift + New + encoder 8 still works, it is the same value).
 
 | Encoder | From … to … | What it changes in the next GEN |
 | --- | --- | --- |
@@ -76,7 +78,7 @@
 
 One click = 5 %, with Shift 1 %; the encoder stops on the normal value. Everything at `normal` and 100 %: the plain GEN, unchanged. The level stays the one set by the GEN. A link to PITCH stays a vibrato of a quarter of a semitone at most.
 
-**+ATELIER 3/5 KEEP**: OSC, FILTER, ENV, MOD, FX on KEEP = this part of the sound stays, the GEN redraws the rest. MOD kept on new oscillators: a link to an oscillator that has become silent moves to OSC 1, a link to its tuning (Semi, Fine) is dropped.
+**+ATELIER 3/6 KEEP**: OSC, FILTER, ENV, MOD, FX on KEEP = this part of the sound stays, the GEN redraws the rest. MOD kept on new oscillators: a link to an oscillator that has become silent moves to OSC 1, a link to its tuning (Semi, Fine) is dropped.
 
 FREEDOM (bottom row) and the GENs from Session follow these two pages. They are in the patch, and each step of the history keeps its own: replaying it gives back the same sound.
 
@@ -86,7 +88,7 @@ FREEDOM (bottom row) and the GENs from Session follow these two pages. They are 
 
 ## BLEND: two sounds made one
 
-**+ATELIER 5/5 BLEND** melts a sound **B** into the wave of a sound **A**. It is not a morph (from one to the other) and not two sounds on top of each other: B is read by the wave of A, so its harmonics are A's own, they fall with it, and nothing cancels from one hit to the next. The use it was made for: a sound of ATELIER melted into a kick.
+**+ATELIER 5/6 BLEND** melts a sound **B** into the wave of a sound **A**. It is not a morph (from one to the other) and not two sounds on top of each other: B is read by the wave of A, so its harmonics are A's own, they fall with it, and nothing cancels from one hit to the next. The use it was made for: a sound of ATELIER melted into a kick.
 
 | Encoder | What it does |
 | --- | --- |
@@ -102,7 +104,7 @@ FREEDOM (bottom row) and the GENs from Session follow these two pages. They are 
 
 **With the mouse**: the view **BLEND** shows A, B and the blend one under the other, each with HEAR. The lists of A and B have the sound of ATELIER, three kicks and **A file…**; TAKE WHAT PLAYS NEXT waits for a sound of the session. At the right: SWAP A AND B, ANOTHER DOSE, MAKE A TABLE, MAKE THE SOUND, WRITE A WAV. The amounts are in the tab GEN, page BLEND.
 
-**Where it goes.** The wavetable is a file (`Documents/PushRack/Wavetables`, `BLEND KICK+SOUND 1.wav`, 2048 samples a cycle, 32 cycles at most): **SEND** takes it to every machine that plays ONDE. The WAV (`BLEND_…`, beside the renders) goes on a track of FORÊT (Shift + Browse, ATELIER) or in GRAINE. A wavetable keeps the colour of the sound and how it moves, not the click of its attack: for a kick to put in a drum pattern, take the WAV.
+**Where it goes.** The wavetable is a file (`Documents/PushRack/Wavetables`, `BLEND KICK+SOUND 1.wav`, 2048 samples a cycle, 32 cycles at most): **SEND** carries it to the selected ONDE sound. The WAV (`BLEND_…`, beside the renders) goes on a track of FORÊT (Shift + Browse, ATELIER) or in GRAINE. A wavetable keeps the colour of the sound and how it moves, not the click of its attack: for a kick to put in a drum pattern, take the WAV.
 
 ## The styles
 
@@ -139,7 +141,7 @@ GEN of notes follows the family: RISER and FALLER = one held note as long as the
 | MOD (6) | MATRIX, VLFO (**In / Out or encoder 8 = LFO 1 to 8**; Shape, Rate, Mode, Fade, Delay, Smooth), MOD, MOD 2, CV IN, CV OUT |
 | SEQ (2) | 1: Length, Rate (1/32 to 1/4), Transp, Pattern (32, A1 to D8, the next one waits for the end); 2 ARP |
 | CURVES (8) | A 1-8, A 9-16, B 1-8, B 9-16, then the time of each point (TA 1-8 … TB 9-16) |
-| +ATELIER (5) | Style, Family, Mut Amt, History (each GEN / MUTATE / FREEDOM replayed), Send to, Rnd Key, Rnd Len, Cost (the cost of the sound in % of one core); 2 GEN; 3 KEEP; 4 OPTIONS: A Timed, B Timed, Oversmp; 5 BLEND: A leads, B melts, Blend, Lock, Shape, Split, Room, B Pitch |
+| +ATELIER (6) | 1 Style, Family, Mut Amt, History, Send to, Rnd Key, Rnd Len, Cost · 2 GEN · 3 KEEP · 4 OPTIONS (A Timed, B Timed, Oversmp) · 5 BLEND · 6 IMAGE |
 
 Hold tab + scene n = its page n. No page open: the first eight ONDE settings (Table, Pos, WarpAmt, Unison, Detune, Cutoff, Reso, Snd M1).
 
@@ -154,6 +156,10 @@ Hold tab + scene n = its page n. No page open: the first eight ONDE settings (Ta
 **MUTATE and tuning**: a link from a VLFO (or from RANDOM) to PITCH stays a vibrato, a quarter of a semitone at most. A link already set further is neither changed nor increased: turn it down or delete it in MATRIX. Envelopes to PITCH (zaps) stay free.
 
 **USER 1-8** (SOURCE 8): encoder 1 = the slot, 2 = the file (Documents/PushRack/Wavetables folder, then the twelve supplied tables; loaded when the encoder stops), 3 = RND (a random file), 4 = clear. OSC 1 takes the table if no oscillator plays it. With the mouse: tab SOURCE, page MADE TABLES, or tab SETUP, page SOUND (My Slot, Load A WAV). A missing file = ANALOG, with no error.
+
+**+ATELIER 6/6 IMAGE**. From left to right, Reading, Lasts, Contrast, Floor, Outline, Highest, In key and Sides. Row 8 controls playback, loop, GEN, MUTATE, Undo, Redo, clear and WAV. Choose a USER table on row 7. Hold Shift to make the whole sound.
+
+**FILTER 3/3**. Encoders 3 to 5 select the fold type for each oscillator. The next three set the mix fold type, position and envelope amount. Set Velocity with the mouse.
 
 **FILT DRIVE** (FILTER 3/3): encoder 1 = drive type of filter 1, 2 = of filter 2: SOFT>F (the default), F>SOFT, HARD>F, F>HARD, RECT, DIGI, SHAPE, FUZZ, FOLD, TUBE, STACK (`>F` before the filter, `F>` after). Drive (FILTER 1 / 2, encoder 4) is a percentage, Shift + Drive its fine setting. With the mouse: tab AMP, page DRIVE, **Type and Place**.
 

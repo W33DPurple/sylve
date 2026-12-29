@@ -28,11 +28,28 @@ L'écran : `> SET 05 in 1.3`, `REC 02:31`, `LINK 128.0 2p`, `FOLLOW 127.9` ; Ses
 ## Jouer avec les autres
 
 - **LINK** : tempo et mesure partagés avec Live ; Play attend la mesure de Link ; Core rejoint la mesure en accélérant ou ralentissant (25 % au plus). Windows peut demander l'autorisation réseau.
-- **FOLLOW** : Core suit une horloge MIDI. **LEAD** : Core l'envoie. Ports : clic droit de Core > SYNC.
+- **FOLLOW** : Core suit une horloge MIDI. **LEAD** : Core l'envoie. Dans PUSH CORE, ouvrez **TEMPO > CLOCK** pour choisir qui donne le tempo, puis **SETUP > PUSH + CLOCK** pour les ports MIDI.
 
 ## Enregistrer
 
 Pad rouge (ou Record sur SETS) : un WAV daté dans `%LOCALAPPDATA%\Sylve\PushRack\recordings` ; **STEMS** = un WAV par machine et par retour, même longueur. Un fichier n'est jamais écrasé.
+
+## L’arrangement et ses courbes
+
+Appuyez sur **A**. **WHAT I PLAY** garde les vingt dernières minutes de jeu, y compris les gestes sur le Push, la Launch Control XL et les pages. Cliquez sur **Put everything into the song**. Pour ne prendre qu’un passage, glissez sur les mesures puis cliquez sur **Put the zone into the song**. Ouvrez **SONG**. **Replay** lance la lecture. Sélectionnez des mesures puis cliquez sur **Loop** pour les répéter.
+
+- Cliquez avec le bouton droit sur une machine puis sur **Add a curve**. Le dernier réglage touché vient en tête. Dans un morceau vide, vous obtenez huit mesures. La flèche près du nom de la machine replie ses courbes.
+- En mode **Lines**, cliquez pour poser un point. Glissez pour le déplacer, avec Shift pour quitter la grille. Alt + glisser courbe le trait. Un double clic retire le point. Sous **TO THE NEXT POINT**, choisissez **Straight**, **Slow, fast**, **Fast, slow** ou **Held** pour régler le trajet jusqu’au point suivant. En mode **Steps**, choisissez 1/4, 1/8, 1/16 ou 1/32 puis glissez de gauche à droite pour écrire une valeur par pas.
+- Sélectionnez une zone pour appliquer **Rise**, **Fall**, **The value now** ou **Fewer points**. Déplacer un bloc emporte ses courbes. Là où la courbe s’arrête, le motif reprend son propre son.
+- Tournez un réglage pour en reprendre la main. **Take back** rend la main aux courbes. Une boucle enregistrée sur le Push attend pendant la courbe. **Copy the Push loop here** copie la boucle dans la courbe.
+
+## Les pistes audio
+
+Dans **SONG**, cliquez sur **+ Audio track** ou déposez un WAV ou un AIFF. Vous pouvez ajouter huit pistes. Le fichier suit le tempo sans changer de hauteur. Corrigez sa vitesse avec un clic droit puis **The file's tempo**. Désactivez **Follow the tempo** pour le lire à sa vitesse d’origine.
+
+- Glissez un bloc pour le déplacer, avec Ctrl pour le copier ou Shift pour suivre la grille. Tirez ses bords pour le raccourcir ou le répéter. Les deux points du haut règlent les fondus. Ctrl + E coupe au trait blanc. Un clic droit ouvre le gain, la boucle et le remplacement du fichier.
+- Cliquez sur le point rouge de la piste, choisissez l’entrée puis **● Record**. **● End** termine à la prochaine mesure, **Stop** tout de suite. On peut armer plusieurs pistes. Pour écouter un micro, utilisez un casque et **Hear it while its dot is red**.
+- Le numéro **ch** choisit la voie du mixer. Les prises vont dans le dossier des sons de la session ou dans **Audio tracks** avant la première sauvegarde. Un fichier déposé reste à son emplacement. S’il manque, le bloc devient rouge. Remettez le fichier ou choisissez-en un autre.
 
 ## Nouveau du 09/12 (lot 0812F)
 

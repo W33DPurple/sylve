@@ -363,6 +363,23 @@ struct Rosee : Instrument {
 		}
 		surface_->devicePageFromCore(page);
 	}
+	const char* subPageNames(int tab) const override {
+		if (tab == core::TAB_FILTRE)
+			return "GATE|MODEL|ENVDRV|FOLD";
+		if (tab == core::TAB_AMPLI)
+			return "AMPENV|MIX|DROP|VOLUME";
+		return nullptr;
+	}
+	int autoSteps(int target) const override {
+		if (target >= pushrosee::Surface::kAutoVirt) {
+			const int ref = target - pushrosee::Surface::kAutoVirt;
+			if (pushrosee::isShapeRef(ref)) {
+				const auto& d = core::shape::kDefs[(ref - pushrosee::kEditShape) % core::shape::SH_COUNT];
+				return d.steps ? static_cast<int>(d.max - d.min) : 0;
+			}
+		}
+		return Instrument::autoSteps(target);
+	}
 	const core::TabSet* deviceTabs() const override { return &surface_->tabs(); }
 	/// (dekel vue) FX REVERB/ECHO/DUCK up: Device = CORE FX (core/SharedFxPage.hpp).
 	int sendDuckPage() const override { return surface_->flatOf(pushrosee::DPX_SENDDUCK); }

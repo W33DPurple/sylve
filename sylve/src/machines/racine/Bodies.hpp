@@ -2197,7 +2197,8 @@ struct Body {
 				if (N(5) != natInfo(F_ACID, 5).def)
 					p.accentDecay = 0.05f * std::exp2(5.3219281f * N(5));
 				p.softAttack = 0.1f * s[S_ATTACK] * s[S_ATTACK];
-				p.square = tone1 >= 0.5f;
+				p.wave = tone1;
+				p.morph = true;
 				tb303::VoiceInputs v;
 				// The 303's own slide when nothing asks for a longer glide.
 				bool nativeSlide = s[S_GLIDE] < 0.02f;
@@ -2250,7 +2251,8 @@ struct Body {
 				if (N(5) != natInfo(F_BOARD, 5).def)  // as ACID: off its own value only
 					p.accentDecay = 0.05f * std::exp2(5.3219281f * N(5));
 				p.softAttack = 0.1f * s[S_ATTACK] * s[S_ATTACK];
-				p.square = tone1 >= 0.5f;
+				p.wave = tone1;
+				p.morph = true;
 				tb303::VoiceInputs v;
 				const bool nativeSlide = s[S_GLIDE] < 0.02f;
 				v.pitch = (nativeSlide ? n.pitch : n.glided) + bendV;
@@ -2297,7 +2299,8 @@ struct Body {
 				p.resonance = reso;
 				p.envMod = s[S_ENVAMT];
 				p.accent = s[S_ACCENT];
-				p.square = tone1 >= 0.5f;
+				p.wave = tone1;
+				p.morph = true;
 				const float ov = clampf(N(0), 0.f, 1.f);  // none .. the stock level at a quarter .. 66.6 times
 				if (ov != dvOvAt) {
 					dvOvAt = ov;

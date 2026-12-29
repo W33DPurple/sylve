@@ -2,6 +2,19 @@
 
 Trois pages de Core passent par-dessus la machine : **Session** (les scènes du rack et le style du rack), **Scales** (gamme, tonique, accordage) et **Volume** (la console). **Appui court = la page reste ; bouton tenu = un coup d'œil**, elle se ferme au lâcher. Note ferme tout.
 
+## À la souris
+
+Pour faire bouger un réglage d’une autre machine, appuyez sur **L**. Dans **ALL LINKS**, choisissez une source à gauche. Sous **Where it goes**, vérifiez la machine et la piste, puis cliquez sur le réglage. Retrouvez le lien dans **What is linked**. Depuis SÈVE, utilisez **+ LINK A SETTING**.
+
+**SESSION** montre les scènes du rack. Chaque colonne représente une machine. Cliquez sur un motif pour le lancer ou l’arrêter. Glissez-le vers une autre scène pour le déplacer. **KEEP WHAT PLAYS NOW** garde ce que vous entendez dans la première scène vide. **BACK AS STORED** reprend les motifs mémorisés. **STOP ALL** les arrête.
+
+- **SCENE > NAME + KEY** règle le nom et la tonalité. **FOLLOWS** choisit la suite, **MAKE** crée une variation et **ALL** règle le lancement et les macros. Ouvrez **SETS** pour retrouver un ensemble complet.
+- Dans **PUSH CORE**, ouvrez **MIXER**, **SENDS** ou **EFFECTS**. Cliquez sur une voie. Dans **CHANNEL > INSERTS**, choisissez Family, Effect et Mix pour INSERT 1 et INSERT 2. Les quatre retours sont dans **EFFECTS**. **MASTER** traite la somme.
+- Glissez le nom d’une machine sur une autre voie de cette page pour partager le volume. **SPLIT THEM APART** sépare les machines s’il reste des voies libres. Dans le tiroir **MIXER** du bas, glisser un nom échange les voies.
+- Réglez la gamme dans **TEMPO > SCALE** et la synchronisation dans **TEMPO > CLOCK**. **GROUPS** réunit les voies. **MOVES > FOLLOWERS** suit leur niveau. **SETUP** regroupe l’enregistrement, les macros, le Push et la Launch Control.
+
+**Les huit grands boutons de PUSH CORE**. De gauche à droite, Low, Mid, High, Filter, Drive, Width, Pan, Level.
+
 ## Session : le rack entier
 
 Colonne = une machine (◄ ► = colonnes 9-16), pad = un de ses patterns ; boutons de scène = les scènes du rack (A1 … D8). La rangée au-dessus des pads = mute de la colonne. Device = vue rack / RACK MACRO. Retaper le pattern qui joue ne fait rien (Shift = le relancer). **Shift + Session = EVERYBODY ON THE BAR** (toutes les machines recalées sur la mesure).

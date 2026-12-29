@@ -1,7 +1,14 @@
 # The inserts of 25/12, on a line of RACINE that plays.
 # made for the panels: the pages have their own (66 to 72)
+accueil 0
+bulle 0
 vue panneaux
+choisir Racine
 haut Racine
+# Open the panel tab by name and check a control of FX 1 before using the Push.
+clic "FX tab"
+attendre 100
+attendu vu Glue
 +Shift
 New
 -Shift
@@ -15,6 +22,8 @@ balaye 6 3 2 3
 dire WEARLOOP
 onglet 4 2
 jusqua 1 WEARLOOP
+attendre 80
+attendu ecran WEARLOOP
 ecran
 balaye 6 3 2 3
 dire MEMDRIFT

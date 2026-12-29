@@ -112,6 +112,8 @@
 #include <cstring>
 #include <string>
 
+#include "../rosee/PushShape.hpp"
+
 namespace pushrecolte {
 
 using namespace recolte;
@@ -407,7 +409,7 @@ inline const core::ModTable& modTable() {
 				m.set(key, pre, kGrNames[g], kGrRef + tr * kGrStride + g, 0.f, 1.f, false);
 				t.add(m, g == GN_WEAR ? core::TAB_FILTRE : core::TAB_SOURCE, g == GN_WEAR ? kTabs.page(core::TAB_FILTRE, 0) : kTabs.page(core::TAB_SOURCE, 1));
 			}
-		for (int id = pShape0; id < kParamCount; id++) {  // (29/12) the shape of each track, after them (no encoder: the mouse's)
+		for (int id = pShape0; id < kParamCount; id++) {  // (29/12) the shape of each track, after them
 			char pre[4], key[24];
 			std::snprintf(pre, sizeof(pre), "%d", trackOf(id) + 1);
 			controlKey(id, key, sizeof(key));
@@ -573,7 +575,7 @@ inline void editorBuild(core::EditorTable& t) {
 	t.setPage(kTabs.page(core::TAB_MOD, 0), core::EP_CELLS, "MOD:LFO");  // (v10) was on the Push only
 	t.setPage(kTabs.page(core::TAB_MOD, 1), core::EP_EMPTY, "MOD:CV IN (jacks)");  // (r1)
 	t.setPage(kTabs.page(core::TAB_MOD, 2), core::EP_EMPTY, "MOD:CV OUT (jacks)");
-	for (int id = pShape0; id < kParamCount && t.count < core::kEditCellsMax; id++) {  // (29/12) the shape of each track: no place on the Push
+	for (int id = pShape0; id < kParamCount && t.count < core::kEditCellsMax; id++) {  // (29/12) the shape of each track on the panel
 		char key[24], pre[4];
 		const ParamDef& d = param(id);
 		core::EditCell c;
@@ -890,7 +892,8 @@ struct Surface {
 	core::Guide guide;
 	int devPage = 0;
 	core::TabNav nav;
-	const core::TabSet tabs = kTabs;  // (2026-11-04) PAS 2/3 = CLIP, 3/3 = CHAIN
+	// Only the Push gains pages. The panel and MOD keep their flat indices.
+	const core::TabSet tabs = {{2, 3, 2, 4, 3, 3, 1, 0}, ""};  // (2026-11-04) PAS 2/3 = CLIP, 3/3 = CHAIN
 	core::EncFire encFire[push::kEncoders];  // (2026-11-04) PAS 2/2 CLIP: RETRO, DUB once a gesture
 	// (2026-11-05) The live batch: Mute / Solo held (+ a track's button), the
 	// loop asked to be cleared (Delete + its button: again within a second),
@@ -1538,7 +1541,28 @@ struct Surface {
 	}
 	/// (2026-11-05) The table now lives outside (slotAt): the LIVE page and
 	/// the editor read the same.
-	int slotOf(int page, int enc) const { return slotAt(page, enc, sel()); }
+	int panelPage(int page) const {
+		const int tab = tabs.tabOf(page), sub = tabs.subOf(page);
+		if (tab < 0)
+			return 0;
+		if ((tab == core::TAB_FILTRE || tab == core::TAB_AMPLI) && sub > 0)
+			return kTabs.page(core::TAB_FILTRE, 0);  // all shape cells
+		return kTabs.page(tab, sub);
+	}
+	int slotOf(int page, int enc) const {
+		if (enc < 0 || enc >= push::kEncoders)
+			return -1;
+		const int tab = tabs.tabOf(page), sub = tabs.subOf(page);
+		if (tab == core::TAB_FILTRE && sub > 0) {
+			const int i = sub == 1 ? pushshape::filter[enc] : pushshape::fold[enc];
+			return i < 0 || i == core::shape::SH_FREL ? -1 : pShape(sel(), i);
+		}
+		if (tab == core::TAB_AMPLI && sub == 1) {
+			constexpr int hit[] = {core::shape::SH_ATK, core::shape::SH_HOLD, core::shape::SH_DEC};
+			return enc < 3 ? pShape(sel(), hit[enc]) : -1;
+		}
+		return slotAt(panelPage(page), enc, sel());
+	}
 	/// PAS 2/2 CLIP (2026-11-04): an encoder of the old row of Clip turned.
 	/// PAGE, LEN, SOURCE: a detent = a press of the row (LEN: the next
 	/// length, bar by bar, Shift 1 2 4 8 16); MON: right = on, left = off; RETRO, DUB: once a
@@ -2765,7 +2789,7 @@ struct Surface {
 			return;
 		}
 		if (id >= pShape0 && id < kParamCount) {  // (29/12)
-			core::shape::text(shapeCtl(id), kv(id), out, size);
+			pushshape::value(shapeCtl(id), kv(id), out, size);
 			return;
 		}
 		if (id >= pKeep(0) && id < pKeep(0) + kTracks) {  // (2026-11-05) KEEP: what a pass keeps
@@ -5614,7 +5638,7 @@ struct Surface {
 		editor.show(kEditLfo + core::ModLfo::K_RATE, static_cast<float>(routeLfo.rate));
 		editor.show(kEditLfo + core::ModLfo::K_SHAPE, static_cast<float>(routeLfo.shape));
 		editor.show(kEditLfo + core::ModLfo::K_SYNC, routeLfo.sync ? 1.f : 0.f);
-		editor.pushPage.store(devPage, std::memory_order_relaxed);
+		editor.pushPage.store(panelPage(devPage), std::memory_order_relaxed);
 		editor.pushElement.store(sel(), std::memory_order_relaxed);
 		int play = 0, mute = 0, solo = 0, half = 0, rev = 0, rec = 0, dub = 0;
 		for (int t = 0; t < kTracks; t++) {

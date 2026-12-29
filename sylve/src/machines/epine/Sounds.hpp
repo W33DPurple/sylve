@@ -46,6 +46,7 @@
 #include "Hosts.hpp"  // (lot 0412) the engines of the house as sources
 #include "Sampler.hpp"  // (lot 0412) the takes of the other machines
 #include "Params.hpp"
+#include "PadRack.hpp"
 #include "Drive.hpp"  // (lot 16) DRIVE without its aliases
 #include "Halls.hpp"  // (lot 16) the other spaces
 #include "Trace.hpp"  // (lot 16) what the panel shows of each pad
@@ -1808,6 +1809,7 @@ struct Space {
 
 /// The voices and the space: what the surface plays.
 struct Engine {
+	PadRack padRack;
 	float penvSemis = 0.f;  // (lot1512 sounddesign) MOD:PITCH, semitones (PushEpine sets it)
 	Voice voice[kVoices];
 	Space space;
@@ -1860,6 +1862,7 @@ struct Engine {
 		space.setSampleRate(sr);
 	}
 	void reset() {
+		padRack.cut(true);
 		for (Voice& v : voice)
 			v.active = false;
 		for (Volley& b : volley)
@@ -1875,6 +1878,7 @@ struct Engine {
 	}
 	/// (corr3) Silence without a click: the voices in 5 ms, the space in 10 (Stop again).
 	void silence() {
+		padRack.cut(false);
 		volleyStop();
 		for (Voice& v : voice)
 			if (v.active)
@@ -2044,7 +2048,7 @@ struct Engine {
 		for (const Volley& b : volley)
 			if (b.pad >= 0)
 				return true;
-		return !space.idle;
+		return !space.idle || padRack.ringing;
 	}
 	core::Insert* ins = nullptr;  // (29/12) the insert of the whole machine (the surface's; its post() is there)
 	/// One sample (volts). `energyBoost` 0..1: ENERGY over the middle, the space grows.
@@ -2059,11 +2063,21 @@ struct Engine {
 			if (v.active) {
 				v.bpmNow = bpm;
 				v.penvSemis = penvSemis;  // (lot1512 sounddesign)
-				v.process(g, l, r, sl, sr2);
+				if (auto* x = padRack.input(v.pad)) {
+					// Layers and bursts share the pad bus. Only the processed
+					// result reaches the room, once, at the pad's send level.
+					float a = 0.f, b = 0.f;
+					v.process(g, x->l, x->r, a, b);
+					x->send = v.r.space;
+				}
+				else
+					v.process(g, l, r, sl, sr2);
 				envSum += v.env;
 				draw(i);
 			}
 		}
+		if (padRack.ringing)
+			padRack.render(l, r, sl, sr2);
 		if (ins)  // (29/12) the insert at PRE: the pads, before their room and echo come round them (none: nothing touched)
 			ins->pre(l, r);
 		float boost = 1.f + energyBoost;

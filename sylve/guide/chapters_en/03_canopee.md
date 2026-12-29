@@ -55,6 +55,9 @@ It loads when you let go, with a first sound you can hear; one press of **Undo**
 - **The eight big knobs**: Cutoff, Resonance, Filter Envelope, Attack, Release, one setting of the engine, Chorus Amount, Reverb Amount.
 - **The tabs**: SOURCE (the engine, its own page, MORE OF IT, the two sounds), FILTER, AMP, FX (echo, reverb, inserts, sends, duck), MOD, SEQ (GEN, the arpeggio, the scenes), SETUP.
 - **SETUP, page SOUND**: copy or exchange the two sounds, load a WAV, write the words of SPEAK.
+- Click the name of sound 1 or 2. In **AMP > ENVELOPE**, set **Follows** to ENVELOPE where available. ONDE also offers LP 24 in its own filter lists.
+- In **AMP > ENVELOPE**, Attack, Decay, Sustain and Release shape the volume. Lengthen Release to let notes ring. In **FILTER > SECOND FILTER, ANY MODEL**, choose OFF or one of 26 models. Try CLEAN 24, lower Cutoff and raise Amount under **SECOND FILTER ENVELOPE**. Its Attack, Decay, Sustain and Release open the filter independently of note length.
+- In **AMP > DRIVE + FOLD**, set Type and Place for each effect. PRE comes before the filter, POST after it. Raise Drive, then Amount in FOLD. Velocity adds more fold on louder notes. **FX > INSERTS** has two effects. Set Family, Effect, Place and Mix for each.
 
 ## The buttons
 
@@ -73,7 +76,7 @@ It loads when you let go, with a first sound you can hear; one press of **Undo**
 | SOURCE                         | Combine, Son, Engine, Sound, On, Octave, Semi, Detune                                                                  |
 | FILTER / AMP  | Cutoff, Reso, Env Amt / Attack, Decay, Sustain, Release, Level, InsDose, Pan, Fine                                     |
 | AMP 2/n and next | The engine's envelopes, one a page: AMP ENV, FILTER ENV, PITCH ENV, MOD ENV (CZ-101: `Env` chooses which of the six; DX7: `Op` chooses the operator) |
-| FILTER, last page LAYER FILTER | Model (OFF, then the 19: LADDER, 303, MS-20… BP 12), Cutoff, Reso, KeyTrk, Env                                         |
+| FILTER, last page LAYER FILTER | Model (OFF, then 26 from LADDER to SYNTHI), Cutoff, Reso, KeyTrk, Env                                         |
 | FX 1/6                         | Chorus, ChoMode, `Own Echo`, EchoTim, Feedback, `Own Rvb`, Decay, Duck                                                 |
 | FX 2/6, 3/6                    | INSERT, INSERT 2                                                                                                       |
 | FX 4/6 OWN ECHO+RVB            | Ec HiCut, EcLoCut, Ec Ping, —, Rv Pre, Rv Damp                                                                         |
@@ -96,7 +99,7 @@ It loads when you let go, with a first sound you can hear; one press of **Undo**
 
 **Arpeggio pattern** (SEQ 3 ARP, Shift + encoder 7): 8 steps (`x` a note, `.` a rest, `2` / `3` a ratchet). Seven shapes, then "dice": drawn at random, and drawn again at each GEN. Without Shift, encoder 7 is still Arp<Lnk.
 
-**Layer filter** (FILTER, last page LAYER FILTER): a modelled filter after the sum of the engine's voices, before the insert (paraphonic, not one per voice). Model OFF = nothing in the path; the 19 models crossfade in 15 ms (`S1 FILTER: LADDER`). KeyTrk follows the layer's last note; Env = the layer's level opens or closes the filter. It works with every engine; on an engine with no filter (DX7, CZ-101, Solina), when Model is not OFF, Cutoff and Reso on the common page (and a MOD placed on them) move this filter. Kept in the sound, lockable; GEN and MUTATE do not draw it.
+**Layer filter** (FILTER, last page LAYER FILTER): a modelled filter after the sum of the engine's voices, before the insert (paraphonic, not one per voice). Model OFF = nothing in the path; the 26 models crossfade in 15 ms (`S1 FILTER: LADDER`). KeyTrk follows the layer's last note; Env = the layer's level opens or closes the filter. It works with every engine; on an engine with no filter (DX7, CZ-101, Solina), when Model is not OFF, Cutoff and Reso on the common page (and a MOD placed on them) move this filter. Kept in the sound, lockable; GEN can also set its envelope.
 
 **Onde.** ANALOG table: the Pos display gives the shape (SINE, TRI, SAW, SQUARE, PULSE, `SIN>TRI` in between) and the encoder stops on each pure shape. A new sound starts from a pure saw. Page **FILT DRIVE** (the last one of the FILTER tab): encoder 1 DrvTyp1, 2 DrvTyp2 (SOFT>F, F>SOFT, HARD>F, F>HARD, RECT, DIGI, SHAPE, FUZZ, FOLD, TUBE, STACK; `>F` before the filter, `F>` after); Drive goes back to being a percentage, Shift + Drive the fine setting. **SEND from ATELIER** (to SOUND 1 or SOUND 2; with ALL, the one edited): the sound lands on that sound, which switches to Onde; `ONDE: LEAD PSY from ATELIER`; Undo brings the previous sound back. A USER or DRAWN table from ATELIER goes with it (one table per machine, kept in the patch).
 

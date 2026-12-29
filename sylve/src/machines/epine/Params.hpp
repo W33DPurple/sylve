@@ -412,13 +412,96 @@ inline Sound layerSound(const Sound& s) {
 	b.fenv = s.fenv;
 	return b;
 }
-struct Kit {
+// One slot, only the chosen effect. Never put an InsertState (all effects)
+// in a sound, a volley, a step lock or the clipboard.
+constexpr int kPadInserts = 16;
+struct PadInsert {
+	uint8_t fx = core::IFX_NONE;
+	bool generated = false;
+	float mix = 1.f;
+	float p[core::kInsertParams] = {};
+	void choose(int f) {
+		fx = static_cast<uint8_t>(f);
+		generated = false;
+		const auto& spec = core::insertSpec(f);
+		for (int k = 0; k < core::kInsertParams; ++k)
+			p[k] = k < spec.count ? spec.p[k].def : 0.f;
+	}
+	void settings(core::InsertState& s) const {
+		s.mix = mix;
+		std::memcpy(s.p[fx], p, sizeof(p));
+	}
+	bool same(const PadInsert& b) const {
+		return fx == b.fx && generated == b.generated && mix == b.mix && !std::memcmp(p, b.p, sizeof(p));
+	}
+};
+struct PadPool {
+	uint8_t id[kPads] = {};  // zero or 1..16
+	uint16_t used = 0;
+	uint32_t revision = 0;
+	PadInsert slot[kPadInserts];
+	PadPool() = default;
+	PadPool(const PadPool& b) { *this = b; }
+	PadPool& operator=(const PadPool& b) {
+		if (this == &b)
+			return *this;
+		std::memcpy(id, b.id, sizeof(id));
+		used = b.used;
+		++revision;
+		for (int i = 0; (used >> i) != 0; ++i)
+			if (used & (1u << i))
+				slot[i] = b.slot[i];
+		return *this;
+	}
+	PadInsert get(int pad) const { return id[pad] ? slot[id[pad] - 1] : PadInsert{}; }
+	bool same(const PadPool& b) const {
+		if (!used && !b.used)
+			return true;
+		for (int p = 0; p < kPads; ++p)
+			if ((id[p] || b.id[p]) && !get(p).same(b.get(p)))
+				return false;
+		return true;
+	}
+	bool room(int pad) const { return id[pad] || used != 0xffffu; }
+	void clear(int pad) {
+		if (id[pad]) {
+			++revision;
+			used &= ~(1u << (id[pad] - 1));
+			id[pad] = 0;
+		}
+	}
+	bool put(int pad, const PadInsert& a) {
+		if (!a.fx) {
+			clear(pad);
+			return true;
+		}
+		if (!room(pad))
+			return false;
+		if (!id[pad]) {
+			int i = 0;
+			while (used & (1u << i))
+				++i;
+			id[pad] = static_cast<uint8_t>(i + 1);
+			used |= 1u << i;
+		}
+		slot[id[pad] - 1] = a;
+		++revision;
+		return true;
+	}
+};
+
+struct KitData {
 	Sound pad[kPads];
 	// (lot 0812I, niveaux) The gain the GEN's level match found for this kit
 	// (Surface::genMatch), after the Master: 1 = none (a kit of before, saved
 	// without it, plays as it did). Saved as a "<tag> trim <g>" line.
 	float trim = 1.f;
+};
+struct Kit : KitData {
+	PadPool inserts;
 	bool same(const Kit& o, bool withTrim = true) const {
+		if (!inserts.same(o.inserts))
+			return false;
 		for (int i = 0; i < kPads; i++)
 			if (!pad[i].same(o.pad[i]))
 				return false;
@@ -771,13 +854,15 @@ struct Settings {
 };
 
 /// A pattern: the machine's controls, the 64 sounds and the sequence.
-struct Scene {
+template <class K> struct SceneData {
 	bool used = false;
 	char name[9] = {};
 	float v[P_COUNT] = {};
-	Kit kit;
+	K kit;
 	Seq seq;
 	core::InsertState ins;  // (29/12) the effects of the whole machine: none in a patch of before
 };
+
+using Scene = SceneData<Kit>;
 
 }  // namespace epine

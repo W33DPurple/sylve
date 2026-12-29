@@ -513,42 +513,43 @@ constexpr const char* kFinalKeys[kFinalOpts] = {"clip", "ghost", "mbar", "strip"
 /// (corrjeu) PAS 5/5 EUCLID 2, after STEP: MACHINE and KIT come one later.
 /// (lot 7) AMPLI 2/2: the track's other envelopes (the filter's, the pitch's, the layers'
 /// decays), the same settings as on FILTRE, SOURCE 2/2 and KIT: FX and what follows one later.
-constexpr core::TabSet kTabs = {{2, 1, 2, 7, 4, 5, 4, 3}, "KIT"};
-constexpr int DP_LAYS = 27, DP_LAYM = 28;
-constexpr int kDevPages = 28;  // (final) 25 -> 23: PAS 6 -> 4; (ultime) 24: FX 5/5; (fx2) 24: FX 7, MACHINE 4
+constexpr core::TabSet kTabs = {{2, 1, 3, 7, 4, 5, 4, 3}, "KIT"};
+constexpr int DP_LAYS = 28, DP_LAYM = 29;
+constexpr int kDevPages = 29;  // (final) 25 -> 23: PAS 6 -> 4; (ultime) 24: FX 5/5; (fx2) 24: FX 7, MACHINE 4
 /// FX 2/3 and 3/3 (2026-11-02): the sub-pages of the selected track's insert
 /// (they were 4/5 and 5/5 until 2026-11-04: the track before the master).
-constexpr int DP_TINSERT = 7, DP_TINSERT2 = 8;
+constexpr int DP_TINSERT = 8, DP_TINSERT2 = 9;
 /// (2026-11-23, v1 drives) AMPLI, its single page (SOURCE 1/2, 2/2, FILTRE before it).
-constexpr int DP_AMPLI = 4, DP_AMPENV = 5;  // (lot 7) 2/2
+constexpr int DP_AMPLI = 4, DP_AMPENV = 5, DP_DIRT = 6;
+constexpr int kDirtAt[push::kEncoders] = {DI_FOLD, DI_SYM, DI_LEVEL, DI_VEL, DI_TYPE, DI_PLACE, -1, DI_DPLACE};
 /// FX 4/4 DYN (2026-11-05).
-constexpr int DP_TDYN = 9;
+constexpr int DP_TDYN = 10;
 /// (fx2) FX 5/7 OWN ECHO and 6/7 OWN VERB: FORET's own (MACHINE 2/6, 3/6 before).
-constexpr int DP_OWNECHO = 10, DP_OWNVERB = 11;
+constexpr int DP_OWNECHO = 11, DP_OWNVERB = 12;
 /// (ultime) FX 5/5 SEND/DUCK (sendDuckPage()); (fx2) FX 7/7, still the last of FX.
-constexpr int DP_TSEND = 12;
+constexpr int DP_TSEND = 13;
 /// MACHINE 3/5 and 4/5 (2026-11-05; FX 4/5 and 5/5 before, 2/5 and 3/5 until
 /// 2026-11-04): the sub-pages of the insert of the master bus (MST INSERT).
-constexpr int DP_INSERT = 23, DP_INSERT2 = 24;  // (final) MACHINE 4/6, 5/6; (fx2) 2/4, 3/4
+constexpr int DP_INSERT = 24, DP_INSERT2 = 25;  // (final) MACHINE 4/6, 5/6; (fx2) 2/4, 3/4
 /// MOD 3/4 and 4/4: the sub-pages of the assignable jacks.
-constexpr int DP_CVIN = 15, DP_CVOUT = 16;  // (fx2) 12, 13 before
+constexpr int DP_CVIN = 16, DP_CVOUT = 17;  // (fx2) 12, 13 before
 /// PAS 1/6, 2/6 EUCLIDE and 3/6 GEN.
-constexpr int DP_PAS = 17, DP_GEN = 18, DP_EUCLID = 19;  // (ultime) GEN 2/4, EUCLIDE 3/4; (fx2) 14-16 before
+constexpr int DP_PAS = 18, DP_GEN = 19, DP_EUCLID = 20;  // (ultime) GEN 2/4, EUCLIDE 3/4; (fx2) 14-16 before
 /// PAS 4/4 STEP (the held steps' attributes, NOTE ... SLIDE; 5/6 before the final phase).
-constexpr int DP_STEPT = 20;  // (fx2) 17 before
+constexpr int DP_STEPT = 21;  // (fx2) 17 before
 /// (corrjeu) PAS 5/5: the second Euclid of the track.
-constexpr int DP_EUCLID2 = 21;
+constexpr int DP_EUCLID2 = 22;
 /// MACHINE 3/3 SCALE (27/10/2026): the eight tracks' TUNE in Core's key or
 /// free (Scale.hpp); a page of its own (device::scalePage), no place of
 /// device::kPages.
-constexpr int DP_SCALE = 25;  // (final) MACHINE 6/6; (fx2) 4/4
+constexpr int DP_SCALE = 26;  // (final) MACHINE 6/6; (fx2) 4/4
 /// (2026-11-05, son) MACHINE 6/6 ECHO+RVB: the detail of the bus's echo and
 /// reverb (Ec HiCut, Ec LoCut, Ec Ping, Rv Pre, Rv Damp; kSpaceDetails); a
 /// page of the surface (device::spacePage), after SCALE: KIT comes one later.
 /// (fx2) No page of its own any more: the echo's detail is on FX 5/7 OWN ECHO
 /// (encoders 5-7), the reverb's on FX 6/7 OWN VERB (4-5), pages of kPages.
 /// MACHINE 1/4 the bus.
-constexpr int DP_MACHINE = 22;
+constexpr int DP_MACHINE = 23;
 
 // --- the assignable jacks (core/ModIn.hpp, 25/10/2026) ----------------------------------
 /// The MOD targets "the track chosen" (prefix "*") are this code + a sound
@@ -777,6 +778,9 @@ enum PanelAction {
 
 /// What the panel shows, written by the audio thread (publish()).
 struct Shown {
+#ifdef PUSHRACK_APP
+	std::atomic<int> fileId[kTracks], fileGroup[kTracks], syncFlags[kTracks];
+#endif
 	std::atomic<int> track{0}, mode{MODE_STEP}, pattern{0}, queued{-1}, page{0}, held{-1};
 	std::atomic<int> length{16}, playStep{-1};
 	std::atomic<uint8_t> cell[kSteps];  // bit 0-1: velocity (0 off, 1-3), 2 locked, 3 conditional
@@ -830,6 +834,11 @@ struct Shown {
 		for (auto& c : cellProb)
 			c.store(100, std::memory_order_relaxed);
 		for (int t = 0; t < kTracks; t++) {
+#ifdef PUSHRACK_APP
+			fileId[t].store(-1);
+			fileGroup[t].store(SF_NONE);
+			syncFlags[t].store(0);
+#endif
 			meter[t].store(0.f, std::memory_order_relaxed);
 			flash[t].store(0.f, std::memory_order_relaxed);
 			name[t].store(0, std::memory_order_relaxed);
@@ -1418,11 +1427,21 @@ struct Surface {
 		editor.steps.lockKey = [](int t, int i) { return editLockKey(t, i); };
 #endif
 	}
+	// Main locks belong to the old effect. Keep MIX and unrelated locks.
+	static void clearAppMain(Step& s, bool second) {
+		for (int m = 0; m < core::kInsertMain; m++)
+			s.clearLock((second ? LK_INSB4 : LK_INS4) + m);
+	}
+	void clearAppInsert(int t, bool second) {
+		for (Step& s : trackData(t).steps)
+			clearAppMain(s, second);
+	}
 #ifdef PUSHRACK_APP
 	// --- (app) the steps of its page (core/AppSteps.hpp): a line a track ---------------------
-	enum AppWord { AW_ON, AW_VEL, AW_PROB, AW_RATCH, AW_MICRO, AW_COND, AW_GLIDE, AW_ROLL, AW_INS, AW_FX, AW_MIX, AW_INS2, AW_FX2, AW_MIX2, AW_LOCKS, AW_COUNT };
+	enum AppWord { AW_ON, AW_VEL, AW_PROB, AW_RATCH, AW_MICRO, AW_COND, AW_GLIDE, AW_ROLL, AW_INS, AW_FX, AW_MIX, AW_INS2, AW_FX2, AW_MIX2, AW_LOCKS, AW_Q1, AW_Q2, AW_Q3, AW_Q4, AW_Q5, AW_U1, AW_U2, AW_U3, AW_U4, AW_U5, AW_COUNT };
 	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"v", 1.f}, {"p", 1.f}, {"r", 1.f}, {"mi", 1.f}, {"c", 1.f}, {"gl", 1.f}, {"ro", 1.f},
-	    {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"ins2", 1.f}, {"ef2", 1.f}, {"mix2", 0.01f}, {"lk", 1.f}};
+	    {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}, {"ins2", 1.f}, {"ef2", 1.f}, {"mix2", 0.01f}, {"lk", 1.f},
+	    {"q1", 1.f}, {"q2", 1.f}, {"q3", 1.f}, {"q4", 1.f}, {"q5", 1.f}, {"u1", 1.f}, {"u2", 1.f}, {"u3", 1.f}, {"u4", 1.f}, {"u5", 1.f}};
 	static constexpr const char* kAppLines[8] = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7"};
 	static_assert(kTracks <= 8, "a line a track");
 	int appWasOf = -1;  // the gesture gridWas was taken for
@@ -1448,6 +1467,7 @@ struct Surface {
 			uint8_t& fx = b ? st.fx2 : st.fx;
 			const int lock = b ? LK_INSBDOSE : LK_INSDOSE;
 			if (family <= 0) {
+				clearAppMain(s, b);
 				s.clearLock(lock);
 				return;
 			}
@@ -1462,9 +1482,28 @@ struct Surface {
 				if (fx == core::IFX_NONE)
 					(b ? st.mix2 : st.mix) = 0.f;
 			}
+			if (fx != want)
+				clearAppInsert(t, b);
 			fx = static_cast<uint8_t>(want);
 		};
 		const auto place = [&](bool b) { const int fx = b ? st.fx2 : st.fx; return fx == core::IFX_NONE || !s.hasLock(b ? LK_INSBDOSE : LK_INSDOSE) ? 0 : static_cast<int>(core::insertSpec(fx).family); };
+		// 0 follows the effect, 1..1001 holds a normalized value (including zero).
+		if (e.a >= AW_Q1 && e.a < AW_COUNT) {
+			const bool second = e.a >= AW_U1;
+			const int m = e.a - (second ? AW_U1 : AW_Q1), fx = (second ? st.fx2 : st.fx);
+			const int slot = core::insertSpec(fx).main[m];
+			if (slot < 0 || core::insertSpec(fx).p[slot].steps || v < 0 || v > 1001)
+				return;
+			const int key = (second ? LK_INSB4 : LK_INS4) + m;
+			if (!v)
+				s.clearLock(key);
+			else if (s.hasLock(second ? LK_INSBDOSE : LK_INSDOSE)) {
+				const float u = static_cast<float>(v - 1) * 0.001f;
+				if (!s.setLock(key, u))
+					sayFull(i);
+			}
+			return;
+		}
 		switch (e.a) {
 			case appcore::kStepClear: s = Step(); break;
 			case appcore::kStepCopy:
@@ -1484,9 +1523,9 @@ struct Surface {
 			case AW_COND: s.cond = static_cast<uint8_t>(clampInt(appcore::condOfPage(v), 0, kConds - 1)); break;
 			case AW_GLIDE: s.glide = v != 0; break;
 			case AW_ROLL: s.roll = static_cast<uint8_t>(clampInt(v, 0, core::kRollShapes - 1)); break;
-			case AW_INS: effect(false, v, 0); break;
+			case AW_INS: effect(false, v, core::insertSpec(st.fx).family == v ? appcore::insertPlace(st.fx) : 0); break;
 			case AW_FX: effect(false, place(false), v); break;
-			case AW_INS2: effect(true, v, 0); break;
+			case AW_INS2: effect(true, v, core::insertSpec(st.fx2).family == v ? appcore::insertPlace(st.fx2) : 0); break;
 			case AW_FX2: effect(true, place(true), v); break;
 			case AW_MIX:
 			case AW_MIX2: {
@@ -1518,6 +1557,10 @@ struct Surface {
 					const bool here = fam[j] && s.nlocks && s.hasLock(k);
 					put(j ? AW_INS2 : AW_INS, here ? fam[j] : 0), put(j ? AW_FX2 : AW_FX, here ? at[j] : 0);
 					put(j ? AW_MIX2 : AW_MIX, here ? static_cast<int>(std::lround(100.f * s.lockValue(k))) : 50);
+					for (int m = 0; m < core::kInsertMain; m++) {
+						const int pos = s.lockAt((j ? LK_INSB4 : LK_INS4) + m);
+						put((j ? AW_U1 : AW_Q1) + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * s.lock[pos].value)));
+					}
 				}
 			}
 			char name[9];
@@ -1550,6 +1593,7 @@ struct Surface {
 	/// value (the WIRES of a DMX SD took the SNAP of a 909: a thin snare), all of them after
 	/// SAMPLE or NONE (its REVERSE at 0 was the MEMORY of a DMX: 6 ms of sound). The others stay.
 	void settleVoice(int t, int was, int now) {
+		if (t >= 0 && t < kTracks && now != kSampleVoice) pageSerial[t] = 0;
 		if (t < 0 || t >= kTracks || was == now || now == kSampleVoice || isNone(voiceInstrument(now)))
 			return;
 		const bool all = was == kSampleVoice || isNone(voiceInstrument(was));
@@ -1797,7 +1841,7 @@ struct Surface {
 		}
 		if (t < 0 || t >= kTracks || code < 0 || code >= DS_COUNT)
 			return;
-		std::snprintf(buf, sizeof(buf), "%s %s%s", names[t], isDuckSlot(code) ? "DUCK " : code >= DS_GTHR ? "GATE " : "", kDynNames[code]);
+		std::snprintf(buf, sizeof(buf), "%s %s%s", names[t], isDuckSlot(code) ? "DUCK " : code >= DS_GTHR && code <= DS_GRANGE ? "GATE " : "", kDynNames[code]);
 		keepGesture(gesture, buf);
 		if (isDuckSlot(code))
 			d.ownDuck(t, param[M_SC_RELEASE]);
@@ -4160,6 +4204,24 @@ struct Surface {
 			insertEncoder(e, delta);
 			return;
 		}
+		if (devPage == DP_DIRT) {
+			const int k = kDirtAt[e];
+			if (k < 0)
+				return;
+			const auto& d = dirtDef(k);
+			if (held && k == DI_FOLD) {  // the one of the page a step can lock
+				lockHeldTo(LK_FOLD, clampF(heldValue(LK_FOLD) + delta * (ctx.shift ? 0.002f : 0.02f), 0.f, 1.f));
+				return;
+			}
+			if (held || altHeld >= 0) {
+				guide.say("Track only: no lock here");
+				return;
+			}
+			const float by = d.steps ? (delta > 0 ? 1.f : -1.f)
+			    : (d.max - d.min) * delta * (ctx.shift ? 0.002f : 0.02f);
+			setDirt(track, k, dirtValue(track, k) + by, G_PAGE + DP_DIRT * push::kEncoders + e);
+			return;
+		}
 		// PAS 4/4 STEP: the held steps' attributes (nothing to learn there).
 		if (devPage == DP_STEPT) {
 			if (heldAttrs())
@@ -4894,6 +4956,7 @@ struct Surface {
 		return static_cast<int8_t>((engine.holdSync[t] ? 1 : 0) | (engine.sampleSync[t] ? 2 : 0) | (engine.syncStretch[t] ? 4 : 0));
 	}
 	void syncTo(int t, int v) {
+		pageSerial[t] = 0;  // a scene, kit or Undo supersedes a pending page load
 		if (v < 0)
 			return;  // not said: the hand's stays
 		engine.holdSync[t] = (v & 1) != 0;
@@ -5142,7 +5205,7 @@ struct Surface {
 		else if (k < kSoundParams)
 			std::snprintf(out, size, "%.8s", soundLabel(k, voiceOf(track))[0] ? soundLabel(k, voiceOf(track)) : soundParamDef(k).name);
 		else
-			std::snprintf(out, size, "%.8s", lockParamDef(k).name);
+			std::snprintf(out, size, "%.8s", patternLockDef(k).name);
 	}
 	/// Fixed Length held + steps held + the encoder of setting `k`: the condition
 	/// of that lock on each held step that locks it (the list of COND: - FILL
@@ -5328,7 +5391,7 @@ struct Surface {
 	void lockHeldTo(int k, float v) {
 		Track& tr = trackData(track);
 		heldEdited = true;
-		const ParamDef& d = lockParamDef(k);  // (ultime) a send's too
+		const ParamDef& d = patternLockDef(k);  // (ultime) a send's too
 		for (int i = 0; i < kSteps; i++)
 			if (held.has(i)) {
 				if (deleteHeld)
@@ -5355,6 +5418,8 @@ struct Surface {
 			return extNow(XV_INS + t * core::kInsertMain + (k - LK_INS4));
 		if (k == LK_INSBDOSE)  // (lot 0812D, verrous, G3) SLOT B's dose and main settings
 			return engine.trackIns[t].s.mix2;
+		if (k == LK_FOLD)
+			return dirtValue(t, DI_FOLD);
 		if (k == LK_DTYPE)  // (lot 1512, verrous) the drive TYPE
 			return static_cast<float>(driveType(t));
 		if (k >= LK_INSB4 && k <= LK_INSB8) {
@@ -5521,7 +5586,7 @@ struct Surface {
 			return;
 		kickBass = on;
 		engine.bassFollow = on;
-		guide.say("%s", on ? "K.BASS on: kick on RACINE's note" : "K.BASS off: kick on its TUNE");
+		guide.say("%s", on ? "K.BASS on: duck source follows RACINE" : "K.BASS off: source on its TUNE");
 	}
 	/// (lot1512 son, 3) LEN: the kick's own decay (its DECAY, page 1) and the amp's hold with it,
 	/// so that neither cuts the other: hold 10 ms + 0.6 s x LEN, fall (-60 dB) 0.12 s + 0.6 s x LEN.
@@ -5537,11 +5602,12 @@ struct Surface {
 		keepGesture(gesture, "kick length");
 		param[soundParam(t, TP_DECAY)] = v;
 		float& h = param[soundParam(t, soundFx(TF_HOLD))];
-		if (h < 0.995f) {  // an amp that holds: its hold and fall follow (free: it stays free)
+		if (h < 0.995f && !engine.holdSync[t]) {  // leave a tempo division untouched; an amp that holds: its hold and fall follow (free: it stays free)
 			const float holdS = 0.01f + 0.6f * v, t60 = 0.12f + 0.6f * v;
 			h = v >= 0.995f ? 1.f : clampF(std::sqrt(holdS * 0.5f), 0.f, 0.994f);
 			param[soundParam(t, soundFx(TF_DEC))] = clampF(std::log2(t60 / 0.02f) / 8.f, 0.f, 1.f);
 		}
+		paramsChanged = true;
 		guide.say("%.8s LEN %d%%", names[t], static_cast<int>(std::lround(v * 100.f)));
 	}
 	float kickClickOf(int t) const { return layerValue(t, LY_SPICK) > 0.5f ? layerValue(t, LY_SLEVEL) : 0.f; }
@@ -7879,7 +7945,7 @@ struct Surface {
 			int t = ref - kEditFamily;
 			int place = std::isfinite(v) ? clampInt(static_cast<int>(std::lround(v)), 0, kFamilyPlaces - 1) : 0;
 			int now = voiceOf(t);
-			if (place == familyPlaceOfVoice(now))
+			if (now != kSampleVoice && place == familyPlaceOfVoice(now))
 				return;
 			char buf[40];
 			std::snprintf(buf, sizeof(buf), "%s FAMILY", names[t]);
@@ -7939,6 +8005,8 @@ struct Surface {
 				sayFull(i);
 				return;
 			}
+			if (st.fx != fx)
+				clearAppInsert(t, false);
 			st.fx = static_cast<uint8_t>(fx);
 			if (here)
 				st.mix = 0.f;
@@ -7967,9 +8035,13 @@ struct Surface {
 	}
 	bool editorLock(int key, int ref, float v, bool off, int gesture) {
 		int t = key / 256, i = key % 256, k = soundIndex(ref);
-		if (key < 0 || t >= kTracks || k < 0 || k >= kLockParams || soundTrack(ref) != t || (i >= kSteps && i != kAltLock))
+		if (key < 0 || t >= kTracks || (i >= kSteps && i != kAltLock))
 			return false;
-		const ParamDef& d = soundParamDef(k);
+		if (i < kSteps && ref == kEditDirt + t * DI_COUNT + DI_FOLD)  // the fold's amount, after the sound params
+			k = LK_FOLD;
+		else if (k < 0 || k >= kLockParams || soundTrack(ref) != t)
+			return false;
+		const ParamDef& d = patternLockDef(k);
 		v = clampF(std::isfinite(v) ? v : d.def, d.min, d.max);
 		if (d.stepped)
 			v = static_cast<float>(std::lround(v));
@@ -8041,6 +8113,10 @@ struct Surface {
 				if ((onTrack && e.a == -1) || !core::insertSet(next, e.a, e.v))
 					break;
 				keepGesture(e.gesture, e.a == -3 ? "insert" : e.a == -2 ? "MIX" : e.a == -1 ? "POSITION" : "insert setting");
+				if (onTrack && next.fx != ins.s.fx)
+					clearAppInsert(t, false);
+				if (onTrack && next.fx2 != ins.s.fx2)
+					clearAppInsert(t, true);
 				ins.s = next;
 				if (ins.s.fx != was)
 					insSay(onTrack ? t : -1);
@@ -8075,20 +8151,85 @@ struct Surface {
 	/// A button of the panel's editor (PanelAction): what the Push button does.
 #ifdef PUSHRACK_APP
 	/// (app) What the panel has no knob for, for its page (core/AppMore.hpp).
-	void appMore(appcore::MoreList& o) const {
+	void appMore(appcore::MoreList& o) {
 		o.kinds(PA_MUTATE_KIND, kMutKinds, kMutKindNames);
 		o.list("AUTOFILL", "Every", 0, kAutoFills, kAutoFillNames, 0, [this] { return autoFill; }).words = [](float v) {
 			const int i = clampInt(static_cast<int>(std::lround(v)), 0, kAutoFills - 1);
 			return i ? std::to_string(kAutoFillEvery[i]) + (autoFillLong(i) ? " BARS, A BAR" : " BARS, A BEAT") : std::string("OFF");
 		};
+		// Track switches share the existing sync bits. Files are selected by their
+		// library position only in the UI. The session still keeps their path.
+		const int before = o.element;
+		for (int t = 0; t < kTracks; ++t) {
+			o.element = t;
+			o.toggle(o.of("holdsync"), "Hold Sync", 1 + t, false, [this, t] { return shown.syncFlags[t].load() & 1; });
+			static const char* const modes[] = {"OFF", "VARISPEED", "STRETCH"};
+			o.list(o.of("samplesync"), "Sample Sync", 1 + kTracks + t, 3, modes, 0, [this, t] {
+				const int f = shown.syncFlags[t].load();
+				return !(f & 2) ? 0 : f & 4 ? 2 : 1;
+			});
+			auto entry = [this, t] { return samples.pool.at(shown.fileId[t].load(std::memory_order_acquire)); };
+			o.add(o.of("file"), "Sample", -1.f, 32767.f, -1.f, true, [this, t, entry] {
+				const SampleEntry* e = entry();
+				const SampleLibrary* l = samples.lib();
+				const int g = shown.fileGroup[t].load();
+				const int i = e ? e->libIndex.load() : -1;
+				return e && l && i >= 0 && i < l->count(g) && l->at(g, i).path == e->path ? float(i) : -1.f;
+			}, [this, t, link = o.link](float v) {
+				const int i = int(std::lround(v)), g = shown.fileGroup[t].load();
+				const SampleLibrary* l = samples.lib();
+				if (link && i == -1 && shown.fileId[t].load() >= 0)
+					link->act(appcore::kMoreAct + 1 + 2 * kTracks + t, -1);
+				else if (link && l && i >= 0 && i < l->count(g) && i <= 32767)
+					link->act(appcore::kMoreAct + 1 + 2 * kTracks + t, (g << 16) | i);
+			}).words = [this, t, entry](float v) -> std::string {
+				const int i = int(std::lround(v)), g = shown.fileGroup[t].load();
+				const SampleEntry* e = entry();
+				if (i == -1) return e ? e->name : "";
+				if (i == -4) return (shown.syncFlags[t].load() & 8) ? "1" : "0";
+				// Status for the page, including files loaded outside this folder.
+				if (i == -2) return std::to_string(e ? e->nslices : 0) + "," + std::to_string(e && e->bpm > 0.f);
+				const SampleLibrary* l = samples.lib();
+				if (!l) samples.scanWanted.store(true);
+				const int n = l && g != SF_NONE ? std::min(32768, l->count(g)) : 0;
+				if (i == -3) return std::to_string(n);
+				return i >= 0 && i < n ? l->at(g, i).stem : "";
+			};
+		}
+		o.element = before;
 	}
 	void appMoreSet(int k, float v) {
 		if (k == 0)
 			setAutoFill(static_cast<int>(std::lround(v)));
+		else if (k > 0 && k <= 2 * kTracks) {
+			const int t = (k - 1) % kTracks, mode = int(std::lround(v));
+			keepGesture(G_PANEL + 64 + k, k <= kTracks ? "Hold Sync" : "Sample Sync");
+			if (k <= kTracks) engine.holdSync[t] = mode != 0;
+			else {
+				engine.sampleSync[t] = mode != 0;
+				engine.syncStretch[t] = mode == 2;
+			}
+			paramsChanged = true;
+		}
 	}
 #endif
 	void panelAction(int a, int arg) {
 #ifdef PUSHRACK_APP
+		const int file = a - appcore::kMoreAct - 1 - 2 * kTracks;
+		if (file >= 0 && file < kTracks) {
+			pageSerial[file] = turnSerial[file] = 0;
+			if (arg == -1) {
+				if (trackSample(file)) {
+					sampleLoad(file, engine.sampleId[file]);
+					soundHit(file);
+				}
+				return;
+			}
+			const int g = arg >> 16, i = arg & 65535;
+			if (samples.lib() && i < samples.lib()->count(g))
+				pageSerial[file] = sampleAsk(file, SP_LOAD, g, i);
+			return;
+		}
 		if (a >= appcore::kMoreAct)
 			return appMoreSet(a - appcore::kMoreAct, appcore::moreOf(arg));
 #endif
@@ -8158,7 +8299,7 @@ struct Surface {
 		for (int i = 0; i < kSpaceDetails; i++)
 			editor.show(kEditSpace + i, engine.space[i]);
 		for (int t = 0; t < kTracks; t++)
-			editor.show(kEditFamily + t, static_cast<float>(familyPlaceOfVoice(voiceOf(t))));
+			editor.show(kEditFamily + t, static_cast<float>(voiceOf(t) == kSampleVoice ? familyPlace(pageSampleFamily(t)) : familyPlaceOfVoice(voiceOf(t))));
 		// (2026-11-05) FX 4/4 DYN.
 		editor.show(kEditDynSec, static_cast<float>(dynSection));
 		for (int t = 0; t < kTracks; t++)
@@ -8190,7 +8331,7 @@ struct Surface {
 		editor.lockPass(1, -1);
 		n = 0;
 		if (const int on = editor.panelElement.load(std::memory_order_relaxed); ctx.running && on >= 0 && on < kTracks)
-			for (int k = 0; k < kLockIds && n < core::kEditLocksMax && engine.voice[on].lockMask >> k; k++)
+			for (int k = 0; k < kPatternLockIds && n < core::kEditLocksMax && engine.voice[on].lockMask >> k; k++)
 				if ((engine.voice[on].lockMask >> k) & 1ull)
 					if (const int ref = editLockRef(on, k); ref >= 0)
 						editor.showLock(n++, ref, engine.voice[on].lock[k]);
@@ -8200,6 +8341,8 @@ struct Surface {
 	int editLockRef(int t, int id) const {
 		if (id < kLockParams)
 			return soundParam(t, id);
+		if (id == LK_FOLD)
+			return kEditDirt + t * DI_COUNT + DI_FOLD;
 		if (!isInsertLock(id))
 			return -1;
 		const bool b = isInsertLockB(id);  // (28/12) the insert of the track
@@ -8295,8 +8438,13 @@ struct Surface {
 			if (!ti.takeAsk(f) || (f == ti.s.fx && !ti.diced()))
 				continue;
 			keep("track insert");
+			const int old = ti.s.fx, oldB = ti.s.fx2;
 			ti.s.fx = static_cast<uint8_t>(f);
 			ti.diceNow();
+			if (old != ti.s.fx)
+				clearAppInsert(t, false);
+			if (oldB != ti.s.fx2)
+				clearAppInsert(t, true);
 			insSay(t);
 		}
 	}
@@ -8676,6 +8824,16 @@ struct Surface {
 		for (core::Insert& ti : engine.trackIns)
 			ti.publish();  // the tracks' (the editor, the strips)
 		shown.track.store(track, r);
+#ifdef PUSHRACK_APP
+		for (int t = 0; t < kTracks; ++t) {
+			const int v = voiceOf(t);
+			const int sf = engine.sampleId[t] >= 0 || v == kSampleVoice ? pageSampleFamily(t) : SF_NONE;
+			const int group = v == kSampleVoice ? sf : voiceSoundFamily(v);
+			shown.fileGroup[t].store(group, r);
+			shown.fileId[t].store(group == sf ? engine.sampleId[t] : -1, std::memory_order_release);
+			shown.syncFlags[t].store(syncOf(t) | (engine.sampleId[t] >= 0 ? 8 : 0), r);
+		}
+#endif
 		shown.mode.store(mode, r);
 		shown.scaleMask.store(scaleMask, r);
 		shown.dynSection.store(dynSection, r);
@@ -9020,6 +9178,8 @@ struct Surface {
 			std::snprintf(where, sizeof(where), "FX:DYN %s", kDynSectionShort[clampInt(dynSection, 0, kDynSections - 1)]);
 		else if (devPage == DP_TSEND)  // (ultime)
 			std::snprintf(where, sizeof(where), "FX:%s", core::kSendDuckPageName);
+		else if (devPage == DP_DIRT)
+			std::snprintf(where, sizeof(where), "AMP:FOLD");
 		else if (devPage == DP_AMPENV)  // (lot 7)
 			std::snprintf(where, sizeof(where), "AMP:FLT PITCH ENV");
 		else if (devPage == DP_EUCLID || devPage == DP_GEN)
@@ -9168,6 +9328,22 @@ struct Surface {
 		}
 		if (insPage()) {
 			engine.ins.draw(cv, insSub());
+			return;
+		}
+		if (devPage == DP_DIRT) {
+			for (int e = 0; e < push::kEncoders; ++e) {
+				const int k = kDirtAt[e];
+				char value[16] = {};
+				if (k >= 0) {
+					const float v = dirtValue(track, k);
+					if (dirtDef(k).steps)
+						dirtText(k, v, value, sizeof(value));
+					else
+						std::snprintf(value, sizeof(value), dirtDef(k).min < 0.f ? "%+.1f%%" : "%.1f%%", 100.0 * v);
+				}
+				cv.setColumn(1, e, k < 0 ? "" : dirtDef(k).name);
+				cv.setColumn(2, e, value);
+			}
 			return;
 		}
 		// PAS 5/5 STEP: the held steps' attributes, as in Clip; none held: "--".
@@ -9799,6 +9975,7 @@ struct Surface {
 	/// Sound `snd` on track `t`. `withScale`: the track's SCALE as the sound
 	/// says first (a load, as a kit's); a preview leaves it as it is.
 	void putTrackSound(int t, const TrackSound& snd, bool withScale) {
+		pageSerial[t] = 0;
 		if (withScale)
 			setScale(t, snd.scale);
 		for (int k = 0; k < kSoundParams; k++)
@@ -10124,8 +10301,8 @@ struct Surface {
 			const SampleEntry* e = samples.pool.at(snd.sampleId);
 			SoundEntry want;
 			want.kind = SK_SAMPLE;
-			want.file = e ? e->libGroup : -1;
-			want.lib = e ? e->libIndex : -1;
+			want.file = e ? e->libGroup.load() : -1;
+			want.lib = e ? e->libIndex.load() : -1;
 			return e && e->libGroup >= 0 ? soundListFind(soundsByMachine, soundGroup(), want) : -1;
 		}
 		const SoundLibrary& L = soundLibrary();
@@ -10874,6 +11051,7 @@ struct Surface {
 	//   a SAMPLE track = the next / previous file of its family; FAMILY = the circuits.
 	foret::Samples samples;
 	uint32_t sampleSerial = 0;              // the last question's number
+	uint32_t pageSerial[kTracks] = {};  // cancel a pending file when another sound takes its place
 	uint32_t turnSerial[kTracks] = {};      // a VOICE turn's file on its way (0 = none)
 	// (lot6) The gesture of VOICE that asked for it, and its entry of Undo when it has one already:
 	// from the circuits into the files and on, one turn is one Undo (it was one a file, and more).
@@ -10911,6 +11089,12 @@ struct Surface {
 		if (e && e->family >= 0 && e->family < SF_NONE)
 			return e->family;
 		return soundFamilyOf(names[t], kSampleVoice);
+	}
+	/// A folder above the file can supply a family its own name did not give.
+	int pageSampleFamily(int t) const {
+		const SampleEntry* e = trackSample(t);
+		const int g = e ? e->libGroup.load() : -1;
+		return g >= 0 && g < SF_NONE ? g : sampleFamilyOfTrack(t);
 	}
 	/// A question to the UI thread: file `index` of group `g` for track `t`.
 	/// Its number (0: the queue is full, nothing asked).
@@ -11006,7 +11190,16 @@ struct Surface {
 		while (samples.answers.pop(a)) {
 			int t = clampInt(a.track, 0, kTracks - 1);
 			const SampleEntry* e = samples.pool.at(a.id);
-			if (a.purpose == SP_ENTER) {
+			if (a.purpose == SP_LOAD) {
+				if (a.serial == pageSerial[t]) {
+					pageSerial[t] = 0;
+					if (a.id >= 0) {
+						sampleLoad(t, a.id);
+						soundHit(t);
+					}
+				}
+			}
+			else if (a.purpose == SP_ENTER) {
 				// (2026-11-05) VOICE past the family's circuits: its first file, a
 				// sound of the track as the browser loads it (its own Undo).
 				if (a.serial == turnSerial[t]) {
@@ -11158,8 +11351,8 @@ struct Surface {
 		}
 		else {
 			const SampleEntry* e = trackSample(t);
-			g = e && e->libGroup >= 0 ? e->libGroup : sampleFamilyOfTrack(t);
-			i = e && e->libGroup >= 0 ? e->libIndex : -1;
+			g = e && e->libGroup >= 0 ? e->libGroup.load() : sampleFamilyOfTrack(t);
+			i = e && e->libGroup >= 0 ? e->libIndex.load() : -1;
 		}
 		// (2026-11-05) wave 3: REC 1..n (RECOLTE's slices) after the last file of
 		// the family; before REC 1, the family's last file (or its circuits).
@@ -12244,7 +12437,7 @@ static_assert(sizeof(kPageTab) / sizeof(kPageTab[0]) == 1 + kPageCount, "a tab f
 /// FX 2/5 - 5/5 (the inserts: the track's, the master's) are no place of
 /// kPageTab either (drawn by the surface).
 constexpr bool surfacePage(int flat) {
-	return flat == DP_INSERT || flat == DP_INSERT2 || flat == DP_TINSERT || flat == DP_TINSERT2 || flat == DP_TDYN || flat == DP_TSEND || flat == DP_CVIN || flat == DP_CVOUT || flat == DP_SCALE ||
+	return flat == DP_DIRT || flat == DP_INSERT || flat == DP_INSERT2 || flat == DP_TINSERT || flat == DP_TINSERT2 || flat == DP_TDYN || flat == DP_TSEND || flat == DP_CVIN || flat == DP_CVOUT || flat == DP_SCALE ||
 	       flat == DP_STEPT || flat == DP_LAYS || flat == DP_LAYM;  // (v3 couches) the layers
 }
 /// (final) SOURCE 2/2 FILTRE AMPLI FX 1/4 = 0-3, MOD 1/4 2/4 = 4-5, PAS 1/4 2/4
@@ -12253,16 +12446,17 @@ constexpr bool surfacePage(int flat) {
 /// 4-5, MOD 1/4 2/4 = 6-7, PAS 1/4 2/4 3/4 = 8-10, MACHINE 1/4 = 11, KIT = 12.
 /// (lot 7) AMPLI 2/2 = 3: FX 1/7 and all that follow one more.
 constexpr int pageIndex(int flat) {
-	return flat < 2 || surfacePage(flat) || flat > kDevPages ? -1
-	       : flat < DP_TINSERT                               ? flat - 2
-	       : flat < DP_TSEND                                 ? flat - 5   // OWN ECHO, OWN VERB
-	       : flat < DP_CVIN                                  ? flat - 6   // MOD 1/4, 2/4
-	       : flat < DP_STEPT                                 ? flat - 8   // PAS 1/4 .. 3/4
-	       : flat < DP_INSERT                                ? flat - 9   // PAS 5/5, MACHINE 1/4
-	                                                         : flat - 12;  // KIT after MACHINE 4/4 SCALE
+	if (flat < 2 || surfacePage(flat) || flat > kDevPages)
+		return -1;
+	return flat < DP_DIRT ? flat - 2 : flat < DP_TINSERT ? flat - 3
+	     : flat < DP_TSEND ? flat - 6 : flat < DP_CVIN ? flat - 7
+	     : flat < DP_STEPT ? flat - 9 : flat < DP_INSERT ? flat - 10 : flat - 13;
 }
-/// And back: the flat page of kPages[i] (MACHINE 4/4 SCALE is none: scalePage()).
-constexpr int flatPage(int i) { return i < 5 ? i + 2 : i < 7 ? i + 5 : i < 9 ? i + 6 : i < 12 ? i + 8 : i < 14 ? i + 9 : i + 12; }
+constexpr int flatPage(int i) {
+	return i < 4 ? i + 2 : i < 5 ? i + 3 : i < 7 ? i + 6 : i < 9 ? i + 7
+	     : i < 12 ? i + 9 : i < 14 ? i + 10 : i + 13;
+}
+static_assert(pageIndex(DP_DIRT) == -1 && flatPage(4) == DP_DIRT + 1, "AMP 3/3");
 static_assert(pageIndex(DP_LAYS - 1) == kPageCount - 1 && flatPage(kPageCount - 1) == DP_LAYS - 1 && DP_LAYM == kDevPages, "FX has six more sub-pages, MOD two more, MACHINE three");
 static_assert(flatPage(2) == DP_AMPLI && flatPage(3) == DP_AMPENV, "(lot 7) AMP 1/2, 2/2");
 static_assert(flatPage(4) == DP_TINSERT - 1 && DP_TINSERT2 == DP_TDYN - 1 && flatPage(5) == DP_OWNECHO && flatPage(6) == DP_OWNVERB
@@ -12840,6 +13034,17 @@ inline void drawPage(const Surface& s, core::Canvas& cv) {
 		if (moved)
 			pp.showId = r;
 		core::deviceValue(c, pp, buf, push::kDisplayColumnWidth + 1);
+		if (k == soundFx(TF_ATK) || k == soundFx(TF_DEC) || k == soundFx(TF_FATK) || k == soundFx(TF_FDEC) ||
+		    (k == soundFx(TF_HOLD) && !s.engine.holdSync[s.track])) {
+			const float x = pp.deviceGet(c.param);
+			const float ms = k == soundFx(TF_ATK) ? 500.f * x * x : k == soundFx(TF_FATK) ? 1000.f * x * x
+			               : k == soundFx(TF_DEC) ? 20.f * std::exp2(8.f * x) : k == soundFx(TF_FDEC) ? 10.f * std::exp2(9.f * x)
+			               : 2000.f * x * x;
+			if (k == soundFx(TF_HOLD) && x >= 0.995f)
+				std::snprintf(buf, sizeof(buf), "FREE");
+			else
+				std::snprintf(buf, sizeof(buf), "%.0f ms", static_cast<double>(ms));
+		}
 		// (lot1512 liste, 18) Hold on the tempo: its length ("1/8"), 100 % stays "free".
 		if (k == soundFx(TF_HOLD) && s.engine.holdSync[s.track]) {
 			const float hv = pp.deviceGet(c.param);
@@ -12922,11 +13127,15 @@ inline int pageTarget(const Surface& s, int enc) {
 // there). Nothing recorded: nothing changes.
 constexpr int kAutoExt = 1 << 21;
 constexpr int kAutoSpace = kAutoExt + 8192;
-inline bool autoLaneIs(int lane) { return lane >= kAutoExt && lane < kAutoSpace + kSpaceDetails; }
+constexpr int kAutoDirt = kAutoSpace + kSpaceDetails;
+inline bool autoLaneIs(int lane) { return lane >= kAutoExt && lane < kAutoDirt + kTracks * DI_COUNT; }
 /// The lane encoder `enc` records on the page up, -1 = none (a Rack param, or nothing).
 inline int autoLane(const Surface& s, int enc) {
 	if (!s.paged() || s.devPage == 1 || s.held || s.altHeld >= 0 || enc < 0 || enc >= push::kEncoders)
 		return -1;
+	if (s.devPage == DP_DIRT)
+		return kDirtAt[enc] < 0 || s.trackHeld || (s.sceneHeld >= 0 && enc < 2 && !s.repeatHeld)
+		    ? -1 : kAutoDirt + s.track * DI_COUNT + kDirtAt[enc];
 	if (s.trackInsPage()) {
 		if (s.insSub() != 0)
 			return -1;
@@ -12972,6 +13181,11 @@ inline bool autoInsRange(const core::InsertState& st, int n, int& k, float& lo, 
 }
 /// The lane's value as 0..1.
 inline float autoLaneRead(const Surface& s, int lane) {
+	if (lane >= kAutoDirt && autoLaneIs(lane)) {
+		const int i = lane - kAutoDirt, k = i % DI_COUNT;
+		const auto& d = dirtDef(k);
+		return (s.dirtValue(i / DI_COUNT, k) - d.min) / (d.max - d.min);
+	}
 	if (lane >= kAutoSpace)
 		return clampF(s.engine.space[clampInt(lane - kAutoSpace, 0, kSpaceDetails - 1)], 0.f, 1.f);
 	int i = lane - kAutoExt;
@@ -12997,6 +13211,12 @@ inline float autoLaneRead(const Surface& s, int lane) {
 /// Audio thread (the lane plays): the setting, as its encoder writes it (no Undo).
 inline void autoLaneWrite(Surface& s, int lane, float x) {
 	x = clampF(std::isfinite(x) ? x : 0.f, 0.f, 1.f);
+	if (lane >= kAutoDirt && autoLaneIs(lane)) {
+		const int i = lane - kAutoDirt, k = i % DI_COUNT;
+		const auto& d = dirtDef(k);
+		s.engine.trackIns[i / DI_COUNT].s.dirt[k] = dirtClamp(k, d.min + (d.max - d.min) * x);
+		return;
+	}
 	if (lane >= kAutoSpace) {
 		s.engine.space[clampInt(lane - kAutoSpace, 0, kSpaceDetails - 1)] = x;
 		return;
@@ -13047,6 +13267,10 @@ inline void autoLaneWrite(Surface& s, int lane, float x) {
 }
 /// Its default as 0..1 (< 0: none): the sends at 0, the rest none.
 inline float autoLaneDefault(int lane) {
+	if (lane >= kAutoDirt && autoLaneIs(lane)) {
+		const auto& d = dirtDef((lane - kAutoDirt) % DI_COUNT);
+		return (d.def - d.min) / (d.max - d.min);
+	}
 	int i = lane - kAutoExt;
 	return lane < kAutoSpace && i >= XV_SENDA && i < XV_SENDB + kTracks ? 0.f : -1.f;
 }
@@ -13169,6 +13393,11 @@ inline const core::ModTable& modTable() {
 /// (r2, D-N1) The name of an automation lane of device::autoLane(): the MOD
 /// table's ("3:Reverb", "3:Ins 5", "B:FILTER Cutoff"), "ECHO+RVB <detail>".  (fx2) "OWN <detail>" (FX OWN ECHO / VERB).
 inline void autoLaneName(int lane, char* out, size_t size) {
+	if (lane >= device::kAutoDirt && device::autoLaneIs(lane)) {
+		const int i = lane - device::kAutoDirt;
+		std::snprintf(out, size, "%d:%s", 1 + i / DI_COUNT, dirtDef(i % DI_COUNT).name);
+		return;
+	}
 	if (lane >= device::kAutoSpace) {
 		std::snprintf(out, size, "OWN %s", kSpaceNames[clampInt(lane - device::kAutoSpace, 0, kSpaceDetails - 1)]);
 		return;
@@ -13293,7 +13522,7 @@ inline void editorBuild(core::EditorTable& t, const int* voices = nullptr, const
 				const bool len = code == device::X_KLEN;
 				std::snprintf(key, sizeof(key), "%s_%s", pre, len ? "klen" : "kclick");
 				c.t.set(key, pre, len ? "Len" : "Click", (len ? kEditKLen : kEditKClick) + tr, 0.f, 1.f, false);
-				c.def = 0.f;
+				c.def = len ? infoOf(voiceInstrument(voice)).init[1] : 0.f;
 				return true;
 			}
 			if (code == device::X_KBASS) {  // (lot1512 son, 4) the machine's
@@ -13331,7 +13560,7 @@ inline void editorBuild(core::EditorTable& t, const int* voices = nullptr, const
 			const ParamDef& d = soundParamDef(k);
 			std::snprintf(key, sizeof(key), "%s_%s", pre, d.key);
 			c.t.set(key, pre, Surface::voiceControlName(voice, n), soundParam(tr, k), d.min, d.max, d.stepped);
-			c.def = d.def;
+			c.def = infoOf(voiceInstrument(voice)).init[libControl(k)];
 			return true;
 		}
 		// SOURCE 1/2, encoder 8: FAMILY (2026-11-03; LENGTH before, on PAS still).
@@ -13379,7 +13608,7 @@ inline void editorBuild(core::EditorTable& t, const int* voices = nullptr, const
 			if (code == device::X_VTONE) {  // (lot 25)
 				std::snprintf(key, sizeof(key), "%s_vtone", pre);
 				c.t.set(key, pre, "Vel>Tone", kEditVTone + tr, 0.f, 1.f, false);
-				c.def = kVelToneNew;
+				c.def = foret::Engine::velToneFlat(voiceInstrument(voice)) ? 0.f : kVelToneNew;
 				return true;
 			}
 			if (code == device::X_MTAIL) {  // (corr2 rythme, R2) MUTE TAIL, the machine's
@@ -13468,8 +13697,7 @@ inline void editorBuild(core::EditorTable& t, const int* voices = nullptr, const
 		std::snprintf(n, sizeof(n), "%d", tr + 1);
 		t.setElement(tr, n);
 	}
-	// (29/12) The place of the drive and the fold of each track: no encoder is free for them on AMP,
-	// they are the panel's alone.
+	t.setPage(DP_DIRT, core::EP_CELLS, "AMP:FOLD");
 	for (int tr = 0; tr < kTracks; tr++)
 		for (int k = 0; k < DI_COUNT && t.count < core::kEditCellsMax; k++) {
 			const core::shape::Def& d = dirtDef(k);
@@ -13478,9 +13706,11 @@ inline void editorBuild(core::EditorTable& t, const int* voices = nullptr, const
 			std::snprintf(pre, sizeof(pre), "%d", tr + 1);
 			std::snprintf(key, sizeof(key), "%s_%s", pre, kDirtKeys[k]);
 			c.t.set(key, pre, d.name, kEditDirt + tr * DI_COUNT + k, d.min, d.max, d.steps != nullptr);
-			c.t.page = c.page = static_cast<int16_t>(DP_AMPLI);
+			c.t.page = c.page = static_cast<int16_t>(DP_DIRT);
 			c.t.tab = core::TAB_AMPLI;
-			c.enc = static_cast<int8_t>(k);
+			for (int e = 0; e < push::kEncoders; ++e)
+				if (kDirtAt[e] == k)
+					c.enc = static_cast<int8_t>(e);
 			c.element = static_cast<int8_t>(tr);
 			c.def = d.def;
 			c.help = d.hint;
@@ -13530,6 +13760,24 @@ inline void editorValueText(const core::EditCell& c, float v, char* out, size_t 
 		std::snprintf(out, size, "%s", voiceShort(clampInt(static_cast<int>(std::lround(v)), 0, kAllVoices - 1)));  // (2026-11-04) up to SAMPLE; (ultime) the Basimilus
 		return;
 	}
+	// Same laws as Engine::control. Frequencies are nominal (before modulation).
+	if (k >= TP_COUNT) {
+		const float u = 2.f * v - 1.f;
+		switch (k - TP_COUNT) {
+			case TF_PENV: std::snprintf(out, size, "%+.1f st", 36.f * u); return;
+			case TF_PTIME: std::snprintf(out, size, "%.0f ms", 5.f * std::exp2(8.f * v)); return;
+			case TF_CUTOFF: std::snprintf(out, size, "%.0f Hz", 20.f * std::exp2(10.f * v)); return;
+			case TF_FENV: std::snprintf(out, size, "%+.1f oct", 8.f * u); return;
+			case TF_FATK: std::snprintf(out, size, "%.0f ms", 1000.f * v * v); return;
+			case TF_FDEC: std::snprintf(out, size, "%.0f ms", 10.f * std::exp2(9.f * v)); return;
+			case TF_ATK: std::snprintf(out, size, "%.0f ms", 500.f * v * v); return;
+			case TF_DEC: std::snprintf(out, size, "%.0f ms", 20.f * std::exp2(8.f * v)); return;
+			case TF_LOW: case TF_HIGH: std::snprintf(out, size, "%+.1f dB", 15.f * u); return;
+			case TF_LSPEED: std::snprintf(out, size, "%.2f Hz", 0.05f * std::exp2(9.f * v)); return;
+			case TF_RLEN: std::snprintf(out, size, "%.1f steps", 1.f + 15.f * v); return;
+			default: break;
+		}
+	}
 	if (k == TP_PAN) {
 		panValue(out, size, v, false);
 		return;
@@ -13551,7 +13799,10 @@ inline void editorValueText(const core::EditCell& c, float v, char* out, size_t 
 		return;
 	}
 	if (ref >= kEditLayer && ref < kEditLayer + kTracks * LY_COUNT) {  // (v3 couches) a layer
-		layerText((ref - kEditLayer) % LY_COUNT, v, out, size);
+		const int slot = (ref - kEditLayer) % LY_COUNT;
+		if (slot == LY_SDECAY && v >= 0.995f) std::snprintf(out, size, "FULL");
+		else if (slot == LY_SDECAY) std::snprintf(out, size, "%.0f ms", 20.f * std::exp2(8.f * v));
+		else layerText(slot, v, out, size);
 		return;
 	}
 	if (ref == kEditKBass) {  // (lot1512 son, 4) K.BASS, as the Push writes it

@@ -12,6 +12,7 @@
 - **Where it shows**: the list SHOWN (on this page only, in a window, on the second screen), and COPY FOR OBS.
 - **The eight big knobs**: Zoom, Speed, Warp, Detail, Hue, Feedback, Beat Sync, Reaction.
 - **The tabs**: IMAGE, COLOR, MOTION, MOD (what it listens to), MACHINE (the screen, GEN), SETUP (the pictures, OBS).
+- To mix two scenes, open **IMAGE > TWO SCENES**. Use **MOTION > LOOP** and **LOOP MIX** to feed the previous image back in.
 
 ## The buttons
 

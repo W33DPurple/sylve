@@ -29,11 +29,12 @@ struct TrackFold {
 	float amount = 0.f, symmetry = 0.f, level = 0.f;
 	int type = 0, place = 1;
 	/// At each control block: the values, the strength of the hit that sounds.
-	void set(const float* d, float vel) {
+	void set(const float* d, float vel) { set(d, vel, d[DI_FOLD]); }
+	void set(const float* d, float vel, float fold) {
 		amount = level = 0.f;
-		if (!dirtFolds(d))
+		if (fold <= 0.f && d[DI_LEVEL] == 0.f && d[DI_VEL] <= 0.f)
 			return;
-		amount = core::drive::clamp01(d[DI_FOLD] + d[DI_VEL] * vel);
+		amount = core::drive::clamp01(fold + d[DI_VEL] * vel);
 		level = dirtClamp(DI_LEVEL, d[DI_LEVEL]);
 		symmetry = dirtClamp(DI_SYM, d[DI_SYM]);
 		type = core::drive::foldTypeOf(d[DI_TYPE]);

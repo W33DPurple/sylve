@@ -18,12 +18,15 @@
 
 ## On its page
 
+On a machine page, open **MOD > LINKS + SÈVE**. In **BY SOURCE**, choose a source and click the knob to link it. Drag up or down to set the amount. Click again to remove the link. Right-click a knob for **BY SETTING** and all its sources.
+
 - **To open it**: SÈVE at the top of the window, or the key S. CLOSE, S or Escape goes back to the machine.
 - **The chosen curve** is drawn in large, with its type over it: LFO, FREE, GRID, RANDOM, ENVELOPE, FOLLOWER and the others. A click on another curve chooses it, a double click opens it. **MAP** shows the sixteen curves and all they move.
-- **+ LINK A SETTING**, then drag a knob of a machine, up or down: the curve moves it. Or right click a knob, in any machine. **IN LINKS** shows what the curve moves.
-- **DRAW IT INSTEAD** makes a curve to draw of what it does now. A click puts a point, a drag moves it, the wheel bends the part, a double click or a right click takes it away.
+- Click **+ LINK A SETTING**. Choose the machine and click a setting in the middle to link it. Click again to remove the link. Click **DONE**, then drag the amount. Try an LFO on Cutoff to hear the filter open and close.
+- **DRAW IT** makes an editable copy of the current motion. Use **FREEHAND**, **POINTS** or **ERASER**. A click puts a point, a drag moves it, the wheel bends the part, a double click or a right click takes it away.
 - **DICE** (the same type, drawn again), **START** (it starts now), **HOLD** (every curve stops where it is), **RESYNC** (they all start again).
 - **The tabs**: CURVE (the settings of the chosen one), GEN, SCENES, SETUP.
+- Press **L** and choose **ALL LINKS**. Choose the source on the left and the setting under **Where it goes** on the right. **What is linked** lists the connections. **Link on the knobs** lets you choose on the machine itself.
 
 ## The buttons
 

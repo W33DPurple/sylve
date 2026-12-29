@@ -146,6 +146,19 @@ inline void layerFiltFrom(LayerFilt& f, const float* v) {
 constexpr int kSurfFiltModel0 = 110, kSurfFiltReso0 = kSurfFiltModel0 + kLayers;
 constexpr int kSurfFiltXfm0 = kSurfFiltReso0 + kLayers;  // (lot2012 restes3)
 constexpr int kSurfFiltEnv0 = kSurfFiltXfm0 + kLayers;  // (corrfiltres)
+// Follow ENV in the same order as the shape cells of the panel.
+constexpr int kSurfShape0 = kSurfFiltEnv0 + kLayers;
+constexpr int shapeLayer(int n) { return (n - kSurfShape0) / core::shape::SH_COUNT; }
+constexpr int shapeIndex(int n) { return (n - kSurfShape0) % core::shape::SH_COUNT; }
+constexpr bool isLayerShape(int n) {
+	if (n < kSurfShape0 || shapeLayer(n) >= kLayers)
+		return false;
+	for (int i : kLayerShape)
+		if (i == shapeIndex(n))
+			return true;
+	return false;
+}
+
 /// The Tone's cutoff (0..1, 60 Hz .. 21.7 kHz, BrumeEngine::toneCoef) in
 /// FilterPlus's octaves over 20 Hz: the same frequency.
 inline float layerFiltOct(float cutoff) { return 1.5849625f + 8.5f * cutoff; }

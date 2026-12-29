@@ -145,6 +145,87 @@ inline void kitPageName(int page, char* out, size_t size) {
 }
 
 // --- the voices of a track ------------------------------------------------------------------
+// Primary generator only. A simulated ROM (707, DMX, E12, XBase hats) computes
+// its words, it does not play recorded audio. Variants follow their base.
+// Saved VOICE order, independent of the display order and optional layers.
+enum class VoiceNature : uint8_t { Analog, Synth, Sample, Empty };
+constexpr VoiceNature voiceNature(int voice) {
+	using N = VoiceNature;
+	constexpr N Analog = N::Analog, Synth = N::Synth, Sample = N::Sample, Empty = N::Empty;
+	constexpr N entries[] = {
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog,  // 0 lib/Voices (808 BD .. 808 MA)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog,  // 12 lib/Voices (808 CB .. 78 BD)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog,  // 24 lib/Voices (78 SD .. 78 CYM)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Synth, Synth,  // 36 lib/Voices (78 HAT .. DRUMSYNT)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 46 Acoustic (DRB DOUM .. SHAKER)
+		Synth, Synth, Synth, Synth,  // 58 Acoustic (WOODBLCK .. UDU)
+		Empty,  // 62 NONE (NONE .. NONE)
+		Synth, Synth, Analog, Analog, Analog, Analog, Synth, Synth, Analog, Synth, Analog, Synth,  // 63 Variants (PSY KICK .. SUB SINE)
+		Analog, Analog, Analog, Synth, Synth, Analog, Analog, Analog, Analog, Synth, Analog, Analog,  // 75 Variants (TIGHT CH .. PSY SNR)
+		Analog, Synth, Analog, Analog, Analog, Analog, Synth, Analog, Synth, Analog, Synth, Analog,  // 87 Variants (DUB SNR .. DARK CYM)
+		Analog, Analog, Analog, Synth, Analog, Synth,  // 99 Variants (TIGHT SH .. PSY ZAP)
+		Sample,  // 105 SampleVoice (SAMPLE .. SAMPLE)
+		Synth, Synth, Synth, Synth,  // 106 bia (BIA KICK .. BIA METL)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 110 Perc (AC HAT C .. 909 CRSH)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 122 Perc (AC KICK .. TAMTAM)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 134 Perc (TAIKO .. SHEKERE)
+		Synth, Synth, Synth, Analog,  // 146 Perc (DHOL .. SIMMONS)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 150 Perc2 (DHOLAK .. SCRATCH)
+		Analog, Analog, Analog, Analog, Synth, Synth,  // 157 Perc3 (DFAM .. ZAP)
+		Analog, Analog,  // 163 PercSds (SDS KICK .. SDS SNR)
+		Synth, Synth,  // 165 PercPetits (BYTEBEAT .. MORSING)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog,  // 167 boites/Vermona (DRM KICK .. DRM OH)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog,  // 175 boites/MiniPops (MP KICK .. MP RIM)
+		Analog,  // 187 boites/MiniPops (MP COWB .. MP COWB)
+		Synth, Synth, Synth, Synth, Synth, Synth,  // 188 boites/Er1 (ER KICK .. ER RING)
+		Analog, Analog, Analog, Analog, Analog, Analog,  // 194 boites/Dr110 (110 BD .. 110 CP)
+		Analog, Synth, Analog, Analog, Analog, Analog,  // 200 boites/Pulsar23 (P23 BD .. P23 CYM)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog,  // 206 boites/Kpr77 (KPR BD .. KPR CLAP)
+		Analog, Analog, Analog, Analog,  // 214 boites/Techstar (TS KICK .. TS TOM)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 218 boites/MdTrx (MD BD .. MD CY)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 226 boites/MdEfm (EFM BD .. EFM CY)
+		Synth, Synth, Synth, Synth, Synth,  // 234 boites/MdE12 (E12 BD .. E12 RC)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 239 boites/MdPi (PI BD .. PI CC)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog,  // 247 boites/Rytm (AR BDHD .. AR RSCL)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog, Synth, Analog,  // 259 boites/Rytm (AR CPCL .. AR NOISE)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 271 boites/Nord (ND KICK .. ND CLAP)
+		Analog, Analog,  // 283 boites/VolcaKick (VK KICK .. VK BASS)
+		Analog, Analog, Analog, Analog, Analog, Analog,  // 285 boites/VolcaBeats (VB KICK .. VB OH)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 291 monde/Liste (TABLA .. SAGAT)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 303 monde/Liste (KRAKEB .. BR SWISH)
+		Synth, Synth, Synth, Synth, Synth, Synth, Analog, Analog,  // 315 boites/Plus (E12 CP .. AR SDAC)
+		Analog, Analog, Synth, Synth,  // 323 boites/XBase (XB KICK .. XB REV)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 327 boites/Perkons (PK FOLD .. PK RIDE)
+		Analog, Analog, Analog, Analog, Analog,  // 334 boites/Plumbutter (PB GONG .. PB DEER)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 339 boites/Hard (GABBER K .. ANVIL)
+		Synth, Synth, Synth, Synth, Synth, Synth,  // 346 boites/Dmx (DMX BD .. DMX RIM)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog, Analog,  // 352 boites/Tubes (TB KICK .. TB MARAC)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 360 boites/Bent (BN KICK .. BN BELL)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 367 boites/Mouth (MT KICK .. MT WIKI)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 375 boites/Vactrol (LG THUD .. LG TICK)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 382 boites/Mesh (MS KICK .. MS SHEET)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 389 boites/Motors (MO STEP .. MO AIR)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 396 boites/Water (WT PLUNG .. WT FIZZ)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 403 boites/Glass (GL JAR .. GL SHARD)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 411 boites/Paper (PP BOX .. PP SNIP)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 419 boites/Wires (WR MAST .. WR RULER)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 427 boites/Phone (PH FRAME .. PH COINS)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 435 boites/Radio (RD TWEEK .. RD DAWN)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 444 boites/Fauna (FA GROUS .. FA BIRD)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 453 boites/Palmas (PL HEEL .. PL RUB)
+		Analog, Analog, Analog, Analog, Analog, Analog, Analog,  // 461 boites/Disco (DS KICK .. DS SIREN)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 468 boites/Larsen (LS KICK .. LS BUZZ)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 475 boites/Prepared (PR LOW .. PR CASE)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 483 boites/Scrap (SC DRUM .. SC GRIND)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 490 boites/Gated (GT KICK .. GT HIT)
+		Synth, Synth, Synth, Synth, Synth, Synth,  // 498 boites/Swarm (SW KICK .. SW RISE)
+		Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth, Synth,  // 504 boites/Tr707 (707 BD .. 707 RIDE)
+	};
+	static_assert(sizeof(entries) / sizeof(*entries) == kAllVoices, "classify every new FORET voice");
+	return voice >= 0 && voice < kAllVoices ? entries[voice] : Empty;
+}
+static_assert(voiceNature(kSampleVoice) == VoiceNature::Sample && voiceNature(kNoneVoice) == VoiceNature::Empty);
+
 constexpr int kVoiceFamilies = 9;
 constexpr const char* kVoiceFamilyName[kVoiceFamilies] = {"KICK", "SNARE/CLAP", "HATS/CYMB", "TOMS/CONGA", "PERC",
                                                            "HAND DRUM", "TONAL", "SYNTH", "NONE"};

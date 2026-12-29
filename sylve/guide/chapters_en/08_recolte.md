@@ -8,6 +8,10 @@
 
 ## On its page
 
+To replace one loop, select its row and open **SOURCE > SPEED + PITCH**. Click **LOAD A WAV…** for a file up to five minutes long. **YOUR LOOPS** loads or saves all eight loops together.
+
+In ATELIER, click the destination beside **SEND**. Select RÉCOLTE and the track. **SEND** loads a WAV of the chosen note there.
+
 - **Two views**: LOOPS (the eight loops together) and STEPS (the slices of the open one, step by step). **YOUR LOOPS** is at the right of the first line.
 - **A line a loop**: play, where it listens, its number of bars, then **REC** (from the next bar; a second click cancels), **RETRO** (what has just been played), **DUB**, **CLEAR**, its wave, M, S and LEVEL.
 - **Double click on a wave** puts a mark; GENES chooses between two marks.
@@ -15,6 +19,14 @@
 - **The eight big knobs**: Loop Level, Pan, Filter, Resonance, Transpose, Wear, To Reverb, To Echo.
 - **The tabs**: SOURCE (how it records, speed, grain, GENES), FILTER (with the damage), AMP, FX, MOD, SEQ (the slices, the steps, STUTTER + SCRATCH, the scenes), SETUP.
 - **SETUP, page SOUND**: load a WAV into the loop, save it as a WAV, send its slices to FORÊT.
+- In **AMP > LEVEL**, shorten Hold and Decay to separate slices. Attack softens the start. In **FILTER > FILTER**, choose ORIG or one of 26 models. Try CLEAN 24, lower Filter and raise Amount. Attack, Decay and Sustain shape the opening at each slice. **Follows Its Level** tracks the loop level.
+- In **FILTER > DRIVE + FOLD**, choose Type and Place for each effect, PRE before the filter or POST after it. Raise Drive or Amount. In **FX > INSERTS**, set Family, Effect and Mix for each of the two effects on the loop.
+
+On the Push, select the track. **Device** goes forward one page. **Shift + Device** goes back. Read the encoders from left to right.
+
+- **FILTER 2/3 ENVDRV** · F.Amt, F.Atk, F.Dec, F.Sus, 5 unused, Drive, DrvType, DrvPos.
+- **FILTER 3/3 FOLD** · Fold, Symm, FoldEnv, FoldVel, FoldTyp, FoldPos.
+- **AMP 2/2 VOLUME** · Attack, Hold, Decay. FREE leaves Hold open. Only Level and Filter can be locked per step. These new pages affect the whole track.
 
 ## The buttons
 
@@ -29,7 +41,7 @@
 | Tab / page                    | Encoders 1 to 8                                                                                                                                    |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | SOURCE                        | Source, In gain, Monitor, Keep, GRAINS, Gr Size, Gr Dens, Gr Spray                                                                                 |
-| FILTER / AMP | Filter, Reso, Sweep, THRU, MUTED TAKE, **Model** / Level, Pan, Mute, Master, FADE, QUANT                                                           |
+| FILTER 1/3 · AMP 1/2 | Filter, Reso, Sweep, THRU, MUTED TAKE, **Model** / Level, Pan, Mute, Master, FADE, QUANT                                                           |
 | FX 1/4                        | MstRvb, Stutter, Xfade, `REVERB`, `ECHO`, Duck, DuckRel (under FORÊT's kick)                                                                       |
 | FX 2/4, 3/4                   | Insert of the track (Add Effect goes there)                                                                                                        |
 | FX 4/4                        | `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` of the track; CRUSH, RING, COMB, WOW                                                                         |
@@ -41,8 +53,8 @@
 - `Pitch`: follows = the loop follows the tempo in pitch; keeps = keeps its pitch; stretch = keeps pitch and duration.
 - **Vel>Vol** (SEQ 3/3, encoder 5): how much the force of a pad moves the level of the slice, the one-shot or the KEYS note it plays. 35% on a new RÉCOLTE, 0 in the sessions of before; at 0 every pad plays alike.
 - **SLICES** (SEQ 1/3, encoder 6): after eighths and onsets come 16, 32, 64 (equal parts) and 16 onset… (edges placed on the attacks within ±1 ms).
-- **Model** (FILTER, encoder 6): ORIG = the basic filter, then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12 (15 ms crossfade). With a model, Filter becomes its cutoff over the whole travel (closed on the left, open on the right, the screen gives the Hz); its step locks follow. WASP costs 15 to 20 % of a core per track.
-- **FADE** (AMP 5): fade in / out over 1 beat to 8 bars (`T3: fade out 2 bars on bar`). **QUANT** (AMP 6): on the bar, at the end of the loop, on the phrase.
+- **Model** (FILTER 1/3, encoder 6): ORIG = the basic filter, then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12, NOTCH, COMB+, COMB-, VOWEL, MORPH, SCREAM, SYNTHI (15 ms crossfade). With a model, Filter becomes its cutoff over the whole travel (closed on the left, open on the right, the screen gives the Hz); its step locks follow. WASP costs 15 to 20 % of a core per track.
+- **FADE** (AMP 1/2, encoder 5): fade in / out over 1 beat to 8 bars (`T3: fade out 2 bars on bar`). **QUANT** (AMP 1/2, encoder 6): on the bar, at the end of the loop, on the phrase.
 - **Overdub**: Record on a full track arms it for the next bar (again while waiting = `DUB T1: let go`). `Keep` down to 0 %.
 - Recalling a set does not touch RÉCOLTE (`RECOLTE keeps its loops`). 32 scenes.
 - **The time signature of the rack**: a capture (New, RETRO, TAKE) counts bars in Core's time signature: 4 bars of 3/4 last 12 beats. Each take keeps the time signature it was recorded in, even if the rack changes later; it is stored with the patch. QUANT "on the bar" falls on the bar line of the rack. A loaded WAV (FILES) stays in 4/4.
@@ -150,7 +162,7 @@ Prerequisite: a rack that is playing, Play.
 
 - **Take a machine in one gesture: hold Record + a bottom button.** Button n = the machine of button n in the top row (Shift: 9-16). It is recorded from the next bar, over LEN bars, with no cable, into the chosen track if it is empty (otherwise the first empty one). Screen: `TAKE CANOPEE>T3 4bar`. The same in GRAINE: the machine goes into the RES.DST slot, over RES.LEN.
 - **Replay and record again.** Source `T1 OUT` to `T8 OUT` (at the end of the source list): what a RÉCOLTE track plays, with its grains, its filter and its insert, without its level or its mute. One track takes another, even a muted one; or it takes itself (Source = itself, New): it keeps playing during the take, the new take replaces it on the bar, Undo gives the old one back. Repeat as many times as you like.
-- **THRU** (FILTER, encoder 4): the track plays its source live instead of its loop, through its grains (GRAINS = a cloud on the live sound), its distortions, its filter and its insert. With the source `T1 OUT`, the track processes track 1 (neighbour machine). A THRU track is captured by another one (source `T n OUT`).
+- **THRU** (FILTER 1/3, encoder 4): the track plays its source live instead of its loop, through its grains (GRAINS = a cloud on the live sound), its distortions, its filter and its insert. With the source `T1 OUT`, the track processes track 1 (neighbour machine). A THRU track is captured by another one (source `T n OUT`).
 
 ### Try it
 
@@ -169,7 +181,7 @@ Prerequisite: a rack that is playing, Play.
 All these options are off by default.
 
 - **Buses A-D as a source.** Sources `BUS A` to `BUS D` (after `T8 OUT`): the return of Core's bus before its fader (the reverb or the echo alone). A lowered return can still be taken.
-- **MUTED TAKE** (FILTER, encoder 5): a machine that RÉCOLTE takes (the source of the ring, that of a THRU track) keeps playing when Core mutes it. Its channel is cut sharply (5 ms) instead of the musical mute. Off: the usual mute.
+- **MUTED TAKE** (FILTER 1/3, encoder 5): a machine that RÉCOLTE takes (the source of the ring, that of a THRU track) keeps playing when Core mutes it. Its channel is cut sharply (5 ms) instead of the musical mute. Off: the usual mute.
 - **MORPH** (MACHINE, encoder 7): the rack crossfader (Session, Shift + strip) also slides the continuous settings (level, pan, filter, sends…) from the current settings to those of scene B. A scene keeps its settings when you store it; a scene stored without them has none (nothing slides). Taking B: its settings stay; going back: the previous ones.
 - **TAKE of a step** (STEPS view, step held, encoder 6): the step plays another track's loop at that step (or at its SLICE), at that track's speed (the Octatrack's sample lock). `own` = its own loop.
 - **AUDIO UNDO** (MACHINE, encoder 8): from 1 (the default) to 4 replaced takes that Undo gives back, one by one. Each extra take reserves 12 MB (64 s at 48 kHz) as soon as the option is raised.

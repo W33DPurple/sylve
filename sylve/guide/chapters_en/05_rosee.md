@@ -24,12 +24,24 @@ All of them lock on a step, take a MOD, are kept by the climates, and are drawn 
 
 ## On its page
 
+To change just one voice, select it and click **ITS SOUND**. Try BELL or PLUCK. The voice keeps its brain and steps.
+
 - **Three views**: VOICES (the eight voices together), STEPS and LINE (the open one). **CLIMATES**, at the right of the first line, has the factory climates and yours.
 - **A card a voice**: click = hear it and open it; drag up or down = its level, sideways = its pan; right click = copy, double, empty. On the card: M, S and the list of its brain.
 - **The picture of the weather**: drag it up and every voice plays more.
 - **A step written by hand**: a click in STEPS; that voice then plays its steps, not its brain. **CATCH** loops what was just played, again = let go; with **FREEZE ALL**, the eight voices stay on their last bar until the next click.
 - **The eight big knobs**: Density, Octave, Timbre, Decay, Body, Drop, To Its Echo, To Its Reverb.
 - **The tabs**: SOURCE (the sound, the body, DROP + NOISE), FILTER (the gate, the filter), AMP (the envelope, the place, DRIVE + FOLD), FX (its echo, its reverb, the inserts, the whole machine), MOD (DAY + NIGHT, the LFO), SEQ (the brain, the step, CATCH, GEN), SETUP.
+- Choose the engine in **SOURCE > SOUND**. In **AMP > ENVELOPE**, Attack, Hold and Decay shape the gate. Under **OVER THE WHOLE VOICE**, lengthen Fade In to soften the entire voice. Fall, Sustain and Release shape the rest.
+- In **FILTER > FILTER**, Model offers ORIG and 26 filters. Try CLEAN 24, lower Cutoff and raise Amount under **FILTER ENVELOPE** to bring out the start of the note. Attack, Decay, Sustain and Release work independently of volume.
+- **AMP > DRIVE + FOLD** gives each effect a Type and Place. PRE comes before the filter, POST after it. Raise Drive or Amount. **Into The Gate** feeds the gate.
+- **FX > INSERTS** affects this voice. **WHOLE MACHINE** affects all eight. Choose Family, Effect, Place and Mix for each of the two inserts.
+
+On the Push, select the voice. **Device** goes forward one page. **Shift + Device** goes back. Read the encoders from left to right.
+
+- **FILTER 3/4 ENVDRV** · F.Amt, F.Atk, F.Dec, F.Sus, F.Rel, Drive, DrvType, DrvPos.
+- **FILTER 4/4 FOLD** · Fold, Symm, FoldEnv, FoldVel, FoldTyp, FoldPos.
+- **AMP 4/4 VOLUME** · Attack, Decay, Sustain, Release. ITS OWN keeps the original release. The gate stays on FILTER 1 and AMP 1. The full page title for ENVDRV is ENV+DRV.
 
 ## The buttons
 
@@ -49,11 +61,11 @@ All of them lock on a step, take a MOD, are kept by the climates, and are drawn 
 | SOURCE 4/7 AIR                    | Rise, DropSz, Noise, NoisTon, NoiseDec, Grains, GrainRat, GrainSiz                                                                 |
 | SOURCE 5/7 SOUND, 6/7 SOUND+          | Source, Octave, Timbre, ModRat, ModIndx, Symmtry, Order, Osc; settings of the source, Filter, Cutoff, Reso                         |
 | SOURCE 7/7 KINDS+PLACE            | DropKind, GateKind, GateAmt (`Memory`, `Ring`), BodyKind, Width, Scatter, Distance, Vary                                           |
-| FILTER 1/2               | LPG Mode (BLOP / PLUCK / OPEN), Decay, Strike, Attack, Hold (Shift = Glide), Tails (Shift = Voices), Timbre, Order                 |
-| FILTER 2/2                        | Model, Filter (OFF / LP / BP / HP), Cutoff, Reso, Fold, Symm, F.Env of the chosen voice                                            |
-| AMP 1/3 AMP ENV           | Attack, Decay, Hold, Tails, LPG Mode, Strike, Level, Velocity                                                                      |
-| AMP 2/3 MIX               | Level, Pan, Velocity, Drive, Body, Drop, Source                                                                                    |
-| AMP 3/3 DROP+NOISE ENV    | Drop, Rise, DropSz, Noise, NoiseDec, Body, B Decay                                                                                 |
+| FILTER 1/4               | LPG Mode (BLOP / PLUCK / OPEN), Decay, Strike, Attack, Hold (Shift = Glide), Tails (Shift = Voices), Timbre, Order                 |
+| FILTER 2/4                        | Model, Filter (OFF / LP / BP / HP), Cutoff, Reso, Fold, Symm, F.Env of the chosen voice                                            |
+| AMP 1/4 AMP ENV           | Attack, Decay, Hold, Tails, LPG Mode, Strike, Level, Velocity                                                                      |
+| AMP 2/4 MIX               | Level, Pan, Velocity, Drive, Body, Drop, Source                                                                                    |
+| AMP 3/4 DROP+NOISE ENV    | Drop, Rise, DropSz, Noise, NoiseDec, Body, B Decay                                                                                 |
 | FX 1/9                            | Own Echo, Space, Duck, DuckRel, EchoRet, Rvb Ret, `REVERB`, `ECHO`                                                                 |
 | FX 2/9 OWN ECHO, 3/9 OWN VERB     | Zone, EchoTim, EchoFbk, Color, Halo, Ec Ping, Sync, Ec Hold; Program, RvDecay, Predelay, Rv Tone, Diffusn, Rvb Ret, Rv Bass, Ec>Rv |
 | FX 4/9, 5/9                       | INSERT, INSERT 2 (all eight voices)                                                                                                |
@@ -82,7 +94,7 @@ Settings of the brains: STEPS Length, Rate, Dir, Gate, Transp, Spread; UNCERT Mu
 
 **Fold** (FX 8/9, encoders 5-7): Fold, Symm, F.Env of the chosen voice, the same fold as CANOPÉE (thickens without raising the level); 0 = nothing in the path.
 
-**Model filter**: **FILTER 2/2**, encoder 1 = Model of the voice (or SOURCE 6/7 SOUND+, Shift + encoder 6): ORIG (the basic filter), then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12, crossfaded in 15 ms. It replaces the voice's filter; the Filter cell shows its name; Cutoff and Reso (3-4 of FILTER 2/2) drive it. Lock: hold a step + the encoder; MOD target `3_MODEL`.
+**Model filter**: **FILTER 2/4**, encoder 1 = Model of the voice (or SOURCE 6/7 SOUND+, Shift + encoder 6): ORIG (the basic filter), then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12, NOTCH, COMB+, COMB-, VOWEL, MORPH, SCREAM, SYNTHI, crossfaded in 15 ms. It replaces the voice's filter; the Filter cell shows its name; Cutoff and Reso (3-4 of FILTER 2/4) drive it. Lock: hold a step + the encoder; MOD target `3_MODEL`.
 
 **Follow the chords** (MACHINE 2/2 SETUP, encoder 1 **Chords**): OFF (the default), STRONG (the notes on a beat land on a note of the chord played by CANOPÉE or a Push Chords), ALL (every note). The drops stay in the scale, but the chord can be heard; with no published chord, nothing changes.
 

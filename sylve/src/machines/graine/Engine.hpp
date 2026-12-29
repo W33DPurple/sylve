@@ -328,9 +328,10 @@ struct KnobMoves {
 	int count = 0;
 	float locked(int slot, int k, uint8_t q) const {
 		float v = lockValue(k, q);
+		k = lockKnob(k);
 		for (int i = 0; i < count; i++)
 			if (m[i].slot == slot && m[i].k == k)
-				v = clampKnob(k, v + m[i].add);
+				v = movedKnob(k, v, m[i].add);
 		return v;
 	}
 };
@@ -351,8 +352,8 @@ struct LockView {
 	uint8_t lockV[kStepLocks] = {};
 	float knobOf(const Sound& s, int k) const {
 		for (int i = 0; i < kStepLocks; i++)
-			if (lockK[i] == k)
-				return moves ? moves->locked(slot, k, lockV[i]) : lockValue(k, lockV[i]);
+			if (lockKnob(lockK[i]) == k)
+				return moves ? moves->locked(slot, lockK[i], lockV[i]) : lockValue(lockK[i], lockV[i]);
 		return s.k[k];
 	}
 	/// (lot2012 graine3) The step's pitch lock (kLockSemi), semitones.
@@ -560,8 +561,8 @@ struct Voice {
 	/// The value of knob `k` for this voice: the slot's, or the lock of its step.
 	float knobOf(const Sound& s, int k) const {
 		for (int i = 0; i < kStepLocks; i++)
-			if (lockK[i] == k)
-				return moves ? moves->locked(slot, k, lockV[i]) : lockValue(k, lockV[i]);
+			if (lockKnob(lockK[i]) == k)
+				return moves ? moves->locked(slot, lockK[i], lockV[i]) : lockValue(lockK[i], lockV[i]);
 		return s.k[k];
 	}
 	const KnobMoves* moves = nullptr;  // (corrmod)
@@ -1218,7 +1219,7 @@ struct Engine {
 		float fe = v.knobOf(s, K_FENV);
 		v.fenvSus = clamp01(v.knobOf(s, K_FSUS));  // (29/12)
 		float base = clamp01(c);
-		float eff = fe > 0.f ? base + (1.f - base) * fe * v.fenv : base;
+		float eff = filterAt(base, fe, v.fenv);
 		float reso = v.knobOf(s, K_RESO);
 		// (graine2) TYPE: GRAINE's own here (0), FORET's on the slot's chain.
 		int ft = static_cast<int>(std::lround(v.knobOf(s, K_FTYPE)));

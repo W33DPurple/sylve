@@ -578,6 +578,21 @@ struct Grain : Instrument
 			slots_[b].clear();
 		}
 	}
+	struct SlotView {
+		int on = 0, rec = -1, pitch = 0, head = -1, play = 0;
+		bool fromHost = false;
+		int start[kSlices] = {}, frames[kSlots] = {};
+		float seconds[kSlots] = {};
+		uint32_t sound[kSlots] = {}, wave[kSlots] = {};
+		char name[kSlots][sizeof(Sample::name)] = {};
+	} shownSlots_;
+	std::atomic<bool> slotsBusy_{false};
+	SlotView slotView() {
+		while (slotsBusy_.exchange(true, std::memory_order_acquire)) {}
+		SlotView v = shownSlots_;
+		slotsBusy_.store(false, std::memory_order_release);
+		return v;
+	}
 	void smallShow() override {
 		const int dir = deform(DRev) ? -1 : 1;  // REVERSE turns what plays over, as its pad does
 		if (dir != dirWas_)
@@ -591,6 +606,12 @@ struct Grain : Instrument
 			head = math::clamp(static_cast<int>(1000.0 * v.head / slots_[selected_].frames), 0, 1000);
 			play |= v.gate && v.source < 100 ? 1 : 0;
 		}
+		if (slotsBusy_.exchange(true, std::memory_order_acquire))
+			return;  // never wait for the UI
+		auto& v = shownSlots_;
+		v.on = selected_, v.rec = recording_, v.pitch = pitchDegree_, v.fromHost = fromHost_;
+		v.head = head, v.play = play;
+		std::memcpy(v.start, slots_[selected_].sliceStart, sizeof(v.start));
 		headSaid.store(head, std::memory_order_relaxed), playSaid.store(play, std::memory_order_relaxed);
 		for (int i = 0; i < kSlots; i++) {
 			const Sample& s = slots_[i];
@@ -600,10 +621,14 @@ struct Grain : Instrument
 			for (int k = 0; k < kSlices; k++)
 				add(static_cast<uint32_t>(s.sliceStart[k])), add(static_cast<uint32_t>(s.energy[k] * 65535.f));
 			h = s.empty() ? 0u : h | 1u;
+			v.sound[i] = h, v.frames[i] = s.frames, v.seconds[i] = s.seconds();
+			v.wave[i] = waveSaid_[i].load(std::memory_order_relaxed);
+			std::memcpy(v.name[i], s.name, sizeof(s.name));
 			soundSaid[i].store(h, std::memory_order_relaxed);
 			if (h != waveOf_[i])
 				waveAsked_ |= 1u << i;
 		}
+		slotsBusy_.store(false, std::memory_order_release);
 	}
 	void pageTick(float dt) {
 		smallTick();
@@ -630,7 +655,7 @@ struct Grain : Instrument
 		if (pasteRoom_.load(std::memory_order_acquire))
 			return false;
 		auto* s = new Sample;
-		s->ensureCapacity(slots_[from].frames);
+		s->ensureCapacity(slotView().frames[from]);
 		roomFor(*s);
 		pasteRoom_.store(s, std::memory_order_release);
 		return true;
@@ -646,31 +671,33 @@ struct Grain : Instrument
 	/// chosen, 0..10000],"slots":[[name, seconds, a number that changes with it], null...]}
 	std::string slotsSaid() {
 		json_t* rootJ = json_object();
-		const int on = selected_;
-		json_object_set_new(rootJ, "on", json_integer(on)), json_object_set_new(rootJ, "rec", json_integer(recording_));
-		json_object_set_new(rootJ, "head", json_integer(headSaid.load(std::memory_order_relaxed)));
-		json_object_set_new(rootJ, "play", json_integer(playSaid.load(std::memory_order_relaxed)));
-		json_object_set_new(rootJ, "pitch", json_integer(pitchDegree_));
-		const char* host = fromHost_ ? guest_.hostNow() : nullptr;
+		const auto v = slotView();
+		const int on = v.on;
+		json_object_set_new(rootJ, "on", json_integer(on)), json_object_set_new(rootJ, "rec", json_integer(v.rec));
+		json_object_set_new(rootJ, "head", json_integer(v.head));
+		json_object_set_new(rootJ, "play", json_integer(v.play));
+		json_object_set_new(rootJ, "pitch", json_integer(v.pitch));
+		const char* host = v.fromHost ? guest_.hostNow() : nullptr;
 		const bool wired = inputs[IN_L_INPUT].isConnected() || inputs[IN_R_INPUT].isConnected();
 		json_object_set_new(rootJ, "src", json_string(wired ? "ITS INPUT" : host ? host : ""));
 		json_t* cuts = json_array();
-		const int frames = slots_[on].frames;
+		const int frames = v.frames[on];
 		for (int k = 0; k < kSlices && frames > 0; k++)
-			if (slots_[on].sliceStart[k] >= 0)
-				json_array_append_new(cuts, json_integer(static_cast<int64_t>(slots_[on].sliceStart[k]) * 10000 / frames));
+			if (v.start[k] >= 0)
+				json_array_append_new(cuts, json_integer(static_cast<int64_t>(v.start[k]) * 10000 / frames));
 		json_object_set_new(rootJ, "cuts", cuts);
 		json_t* all = json_array();
 		for (int i = 0; i < kSlots; i++) {
-			const uint32_t is = soundSaid[i].load(std::memory_order_relaxed);
+			const uint32_t is = v.sound[i];
 			if (!is) {
 				json_array_append_new(all, json_null());
 				continue;
 			}
 			json_t* s = json_array();
-			json_array_append_new(s, nameJson(slots_[i]));
-			json_array_append_new(s, json_real(std::round(slots_[i].seconds() * 10.f) / 10.0));
-			json_array_append_new(s, json_integer(is ^ (waveSaid_[i].load(std::memory_order_acquire) * 3u)));  // the drawing comes a little after
+			json_t* name = json_string(v.name[i]);
+			json_array_append_new(s, name ? name : json_string(""));
+			json_array_append_new(s, json_real(std::round(v.seconds[i] * 10.f) / 10.0));
+			json_array_append_new(s, json_integer(is ^ (v.wave[i] * 3u)));  // the drawing comes a little after
 			json_array_append_new(all, s);
 		}
 		json_object_set_new(rootJ, "slots", all);
@@ -1547,7 +1574,7 @@ struct GrainWidget : SmallPanel {
 		if (is("clear"))
 			return smallDo(Grain::PG_CLEAR, slot);
 		if (is("copy"))
-			return copied_ = m->slots_[slot].empty() ? copied_ : slot, true;
+			return copied_ = m->slotView().frames[slot] ? slot : copied_, true;
 		if (is("paste")) {
 			if (copied_ < 0 || copied_ == slot)
 				return false;

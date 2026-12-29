@@ -4,6 +4,16 @@
 
 **Au départ** : vide ; Shift + New, Browse (sons de GRAINS) ou Engine. La graine par défaut est CHOIR.
 
+## À la souris
+
+- Ouvrez **CLOUD**. À gauche, choisissez la source puis **GRAINS** ou **STRETCH**. Glissez sur l’onde de côté pour choisir le passage, vers le haut pour disperser les grains. La molette règle leur taille.
+- Maintenez **FREEZE** pour rester au même endroit ou **REVERSE** pour lire à l’envers. Un clic droit garde le geste. **THEY STAY** le fait pour tous les gestes. Ouvrez **SOURCE > WHAT IT EATS** pour changer ce que lit le nuage.
+- Dans **CHORDS**, cliquez sur un pas pour écrire le dernier accord. La molette change l’accord. Retrouvez les notes dans **LINE**, **MELODY** et **DUO**. **SOURCE > TWO SOUNDS** règle les deux sons.
+- Dans **AMP > ENVELOPE**, Attack, Decay, Sustain et Release règlent le volume. Allongez Release pour laisser résonner les notes. Dans **FILTER > SECOND FILTER, ANY MODEL**, choisissez un des 26 modèles ou OFF. Essayez CLEAN 24, baissez Cutoff et montez Amount sous **SECOND FILTER ENVELOPE**. Réglez son Attack, Decay, Sustain et Release pour ouvrir le filtre sans changer la durée des notes.
+- Dans **AMP > DRIVE + FOLD**, choisissez Type et Place pour chaque effet. PRE agit avant le filtre, POST après. Montez Drive, puis Amount dans FOLD. Velocity accentue le pli sur les notes fortes. **FX > INSERTS** donne deux effets. Réglez Family, Effect, Place et Mix pour chacun. **MOD** règle les mouvements et **SEQ** la séquence.
+
+**Les huit grands boutons**. De gauche à droite au départ, Position, Spray, Grain Size, Density, Pitch, Scan, Cutoff, Reverb Amount.
+
 ## Ce qu'elle mange
 
 **FROM** (SOURCE, ou l'onglet `+GRN`) :
@@ -18,7 +28,7 @@
 
 **Note** : rangées 1-7 = clavier dans la gamme. **Rangée 8 tenue = huit gestes** : FREEZE, SWARM, DUST, STRETCH, REVERSE, SHIMMER, SCATTER, STUTTER ; Shift + pad = il reste, **et revient avec le patch** (FREEZE et son nuage compris). Pression = plus dense, grains plus courts. Strip = **POSITION** (elle reste) ; Shift + strip = bend (tous les moteurs). Encodeurs : Position, Size, Density, Spray, Pitch, Scan, Shape, Seed. Rangée du bas = celle de CANOPÉE (2 LAYOUT ; 7 SEQ sur la mesure).
 
-**Device** : les pages communes sont celles de CANOPÉE. Pages de GRAINS (dans SOURCE, FILTRE, AMPLI et `+GRN`) :
+**Device** : les pages communes sont celles de CANOPÉE. Pages de GRAINS (dans SOURCE, FILTER, AMP et `+GRN`) :
 
 | Page    | Encodeurs 1 à 8                                                                                           |
 | ------- | --------------------------------------------------------------------------------------------------------- |
@@ -38,7 +48,7 @@
 
 **Undo** : 10 niveaux.
 
-**Ce qui vient de CANOPÉE** (20/12, même module) : **Record** écrit la séquence (en Note comme en Clip ; Shift + Record = la boucle libre) ; le **filtre de couche** (FILTRE, dernière page LAYER FILTER : Model, Cutoff, Reso, KeyTrk, Env) ; la page **FILT DRIVE** d'Onde ; avec `Target` NOTES, Shift + New ne touche jamais au son ; un son tiré par le GEN reste à son niveau (`GEN: -3 LU (crests)` s'il reste bas). Le **SEND d'ATELIER** a sa cible **POLLEN** : le son arrive sur le son édité de la couche en main, qui passe sur Onde (`ONDE: … from ATELIER`), Undo le reprend. L'instrument tiré par le GEN de CHANT ne touche pas POLLEN.
+**Ce qui vient de CANOPÉE** (20/12, même module) : **Record** écrit la séquence (en Note comme en Clip ; Shift + Record = la boucle libre) ; le **filtre de couche** (FILTER, dernière page LAYER FILTER : Model, Cutoff, Reso, KeyTrk, Env) ; la page **FILT DRIVE** d'Onde ; avec `Target` NOTES, Shift + New ne touche jamais au son ; un son tiré par le GEN reste à son niveau (`GEN: -3 LU (crests)` s'il reste bas). Dans ATELIER, choisissez **POLLEN** puis **SOUND 1** ou **SOUND 2** à côté de SEND. Cliquez sur **SEND**. Ce son passe sur ONDE. Avec ALL, le son édité reçoit le transfert. Undo le reprend. L'instrument tiré par le GEN de CHANT ne touche pas POLLEN.
 
 **La mesure du rack** (21/12, même code que CANOPÉE) : GEN, MUTATE, les accords, LOWER et +MELO écrivent une mesure de la mesure de Core (12 pas en 3/4 et 6/8, 24 en 12/8), posée par rôle. Une séquence qui existe garde sa longueur ; quand la mesure change en jouant, elle repart du pas 1 sur la barre ; à un RATE autre que NORMAL, POLLEN se recale sur la barre.
 

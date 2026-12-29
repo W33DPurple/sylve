@@ -935,12 +935,20 @@ bool Player::command(std::string c, std::istringstream& in) {
 	else if (c == "jusqua") {
 		int k; in >> k;
 		const std::string w = rest();
-		bool ok = col(2, k - 1).find(w) != std::string::npos;
-		auto there = [&] { play(80); return col(2, k - 1).find(w) != std::string::npos; };
+		// The instrument and Core each draw at 60 Hz. After the turn event
+		// five blocks (27 ms) may not be enough for both to show the new name.
+		play(45);
+		std::string shown = col(2, k - 1);
+		bool ok = shown.find(w) != std::string::npos;
 		for (int way : {1, -1}) {
-			std::string last;
-			for (int n = 0, still = 0; n < 900 && !ok && still < 24; n++) { last = col(2, k - 1), turn(k - 1, way), ok = col(2, k - 1).find(w) != std::string::npos, still = col(2, k - 1) == last ? still + 1 : 0; }
-			if (ok && !there()) turn(k - 1, -way), ok = there();  // the screen was a turn late
+			for (int n = 0, still = 0; n < 900 && !ok && still < 24; n++) {
+				const std::string last = shown;
+				turn(k - 1, way);
+				for (int wait = 0; (shown = col(2, k - 1)) == last && wait < 3; wait++)
+					play(12);
+				still = shown == last ? still + 1 : 0;
+				ok = shown.find(w) != std::string::npos;
+			}
 		}
 		engineNow = w;
 		if (!ok) check(false, "encodeur " + std::to_string(k) + " ne va pas à « " + w + " »");

@@ -66,6 +66,29 @@ template <class T> static T* within(widget::Widget* w) {
 		if (T* t = within<T>(c)) return t;
 	return nullptr;
 }
+// Use the panel's track and edit gesture, including Undo. A file still goes
+// through Instrument::takeSound in Finder.cpp.
+bool finderPutVoice(int64_t id, int voice) {
+	Item* item = H().find(id);
+	if (!item || !item->m || !item->m->model || item->m->model->slug != "Foret") return false;
+	auto* sheet = within<appcore::Sheet>(item->mw);
+	if (!sheet) return false;
+	uint32_t key = 0;
+	const int count = sheet->sheetCount(key);
+	auto* drums = within<appcore::Drums>(item->mw);
+	const int track = drums ? drums->drumTrack() : sheet->sheetElementNow();
+	const std::string target = std::to_string(track + 1) + "_voice";
+	for (int n = 0; n < count; ++n) {
+		appcore::SheetCell c;
+		sheet->sheetCell(n, c);
+		if (target != c.key || c.element != track) continue;
+		sheet->sheetSet(n, float(voice), true);
+		sheet->sheetEnd();
+		return true;
+	}
+	return false;
+}
+
 /// The menu one of the things of the machine opens: "section" 3 of SENTIER...
 static bool menuOf(widget::Widget* w, const char* what, int n) {
 	if (appcore::Menus* m = dynamic_cast<appcore::Menus*>(w); m && m->menuOf(what, n)) return true;
@@ -776,6 +799,8 @@ struct One {
 		// what a button of the page asks its machine by a word (appcore::Does), on element `n`: done or not, and what it says of it
 		js.give("sylve", "act", [this, num, str](In a, js::Answer& o) {
 			std::string said;
+			if (name == "foret" && str(a, 0) == "findVoices")
+				return o.say("1" + finderVoices(int(num(a, 2))));
 			auto* d = dynamic_cast<appcore::Does*>(mw);
 			const bool ok = d && d->appDo(str(a, 0).c_str(), str(a, 1).c_str(), int(num(a, 2)), said);
 			o.say(ok ? "1" + said : "0" + said);

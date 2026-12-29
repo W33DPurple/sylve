@@ -518,7 +518,7 @@ inline void genKind(Sound& s, bool kick, uint32_t seed) {
 inline float heardLevel(const Sound& s, const SlotInfo& i, float* part = nullptr) {
 	static const float ear[kBands] = {0.25f, 0.7f, 0.95f, 1.f, 1.f, 1.1f, 1.8f, 2.4f, 2.5f, 2.5f, 2.5f};  // about BS.1770's K curve
 	const float cut = clamp01(s.k[K_CUTOFF]);  // of a full hit
-	const float eff = cut + (1.f - cut) * s.k[K_FENV] * 0.7f;
+	const float eff = filterAt(cut, s.k[K_FENV], 0.7f);
 	const bool on = s.step(K_FTYPE) == 0 && (eff < 0.995f || s.k[K_RESO] > 0.02f);
 	auto warp = [](float hz) { return std::tan(3.14159265f * std::min(0.49f, hz / 48000.f)); };  // the filter's own bend at the top
 	const float fc = warp(cutoffHz(eff)), k = 2.f - 1.94f * clamp01(s.k[K_RESO]);

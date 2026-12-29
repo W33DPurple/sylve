@@ -242,23 +242,23 @@ const SENS = "Dir*~Direction=FORWARD|REVERSE|PENDULUM|RANDOM", HUMAIN = ["Human*
 const ONGLETS = {
 foret: {
 SOURCE: {
-VOICE: [["VOICE", "coup", ["InKey~In Key!0", "X1:.5", "X2:.5", "X3:.4", "X4:.5", "X5:.5", "X6:.5", "X7:.5", "X8:.5", "X9:.5", "X10:.5"]], ["PITCH FALL", null, ["PEnv~Amount:.5", "PTime~Time:.3"]], ["KICK", null, ["KBass~Plays RACINE's Note!0", "KLen~Length:.5", "KClick~Click:0"]]],
-LAYERS: [["CIRCUIT", null, ["CLevel~Level:1"]], ["SAMPLE", null, ["SPick~Sample=CLICK|VINYL|WOOD|STICK|NOISE|ROOM", "SLevel~Level:0", "STune~Tune:.5", "SDecay~Decay:1"]], ["BODY", null, ["MBody~Body=SKIN|TOM|BAR|MARIMBA|BELL|PLATE|WOOD|METAL|GLASS|TABLA", "MLevel~Level:0", "MTune~Tune:.5", "MDecay~Decay:.4", "MBright~Bright:.5"]]],
+VOICE: [["VOICE", "coup", ["InKey~In Key!0", "X1:.5", "X2:.5", "X3:.4", "X4:.5", "X5:.5", "X6:.5", "X7:.5", "X8:.5", "X9:.5", "X10:.5", "SampleSync~Loop Sync=OFF|VARISPEED|STRETCH"]], ["PITCH ENVELOPE", null, ["PEnv~Amount:.5", "PTime~Time:.3"]], ["KICK", null, ["KLen~Linked Length:.5", "KClick~Click / Layer:0"]]],
+LAYERS: [["MAIN VOICE", null, ["CLevel~Level:1"]], ["SAMPLE", null, ["SPick~Sample=CLICK|VINYL|WOOD|STICK|NOISE|ROOM", "SLevel~Level:0", "STune~Tune:.5", "SDecay~Decay:1"]], ["BODY", null, ["MBody~Body=SKIN|TOM|BAR|MARIMBA|BELL|PLATE|WOOD|METAL|GLASS|TABLA", "MLevel~Level:0", "MTune~Tune:.5", "MDecay~Decay:.4", "MBright~Bright:.5"]]],
 },
 FILTER: { FILTER: [["FILTER", "filtre", [`Filter=${barre(LI.filtresForet)}`, "Cutoff:1", "Reso~Resonance:0", "KeyTrk~Key Track:0"]], ["ENVELOPE", null, ["Env~Amount:.5", "FAtt~Attack:0", "FDecay~Decay:.4", "VelF~Velocity:0"]], ["TONE", null, ["Low:.5", "High:.5"]]] },
 AMP: {
-"ENVELOPE + DRIVE": [["ENVELOPE", "ahd", ["Attack:0", "Hold:.2", "Decay:.5"]], ["DRIVE", "sature", [`DType~Type=${barre(LI.drive)}`, "DrvPos~Place=PRE|POST", "Drive:0"]], ["CRUSH", null, ["Bits:0", "Crush~Rate:0"]]],
+"ENVELOPE + DRIVE": [["ENVELOPE", "ahd", ["Attack:0", "HoldSync~Hold Sync!0", "Hold:1", "Decay:.5"]], ["DRIVE", "sature", [`DType~Type=${barre(LI.drive)}`, "DrvPos~Place=PRE|POST", "Drive:0"]], ["CRUSH", null, ["Bits:0", "Crush~Rate:0"]]],
 FOLD: [["FOLD", null, ["FoldT~Type=TRIANGLE|SINE|HALF|WRAP|STAGES", "FoldPl~Place=PRE|POST", "Fold~Amount:0", "Symm~Symmetry:.5"]], ["WHAT FOLDS IT MORE", null, ["FoldEnv~Its Own Level:.5", "FoldVel~Velocity:0"]]],
 "VELOCITY + LEVEL": [["HOW HARD YOU HIT", null, ["VelA~To Volume:.7", "VelT~To Tone:.3"]], ["CUTS", null, ["Choke~Group=AUTO|OFF|1|2|3|4"]], ["LEVEL OF THE TRACK", null, ["TLevel~Level:.8", "TPan~Pan:.5"]]],
 },
 FX: {
 "ECHO + REVERB": [["THIS TRACK", null, ["Echo~To Echo:0", "Reverb~To Reverb:0"]], ["ECHO", "fx", ["EchoTime*~Time=1/32|1/16|1/16D|1/8T|1/8|1/8D|1/4|1/4D|1/2", "EchoFbk*~Feedback:.4", "EchoTone*~Tone:.5", "EcHi*~High Cut:.7", "EcLo*~Low Cut:0", "EcPing*~Ping-Pong:0", "EchoRet*~Level:.8"]], ["REVERB", null, ["MTail*~Rings When Muted!1", "RvSize*~Size:.5", "RvTone*~Tone:.5", "RvPre*~Pre-delay:0", "RvDamp*~Damping:.5", "RvRet*~Level:.8", "FxDuck*~Duck:0"]]],
 INSERTS: [["INSERT A", null, INSERT(1, "", 0)], ["INSERT B", null, INSERT(2, "", 0)]],
-"DUCK + GATE": [CANARD(0, 0.35, "TRACK 1|TRACK 2|TRACK 3|TRACK 4|TRACK 5|TRACK 6|TRACK 7|TRACK 8"), ["GATE", null, ["GThr~Threshold:0", "GAttT~Attack:.1", "GHoldT~Hold:.2", "GRelT~Release:.3", "GRange~Range:1"]], ["WHAT DUCKS THE OTHER MACHINES", null, ["ScTrk*~Track=TRACK 1|TRACK 2|TRACK 3|TRACK 4|TRACK 5|TRACK 6|TRACK 7|TRACK 8", "ScRel*~Release:.4"]]],
+"DUCK + GATE": [CANARD(0, 0.35, "TRACK 1|TRACK 2|TRACK 3|TRACK 4|TRACK 5|TRACK 6|TRACK 7|TRACK 8"), ["GATE", null, ["GThr~Threshold:0", "GAttT~Attack:.1", "GHoldT~Hold:.2", "GRelT~Release:.3", "GRange~Range:1"]], ["WHAT DUCKS THE OTHER MACHINES", null, ["ScTrk*~Track=TRACK 1|TRACK 2|TRACK 3|TRACK 4|TRACK 5|TRACK 6|TRACK 7|TRACK 8", "ScRel*~Release:.4", "KBass*~Follow RACINE!0"]]],
 "WHOLE KIT": [["INSERT", null, INSERT(3, "*")], ["GLUE", "glue", ["GAuto*~Auto Release!1", "Glue*~Amount:.3", "Thresh*~Threshold:.6", "GRatio*~Ratio:.3", "GAtt*~Attack:.2", "GRel*~Release:.3", "GKnee*~Knee:.4", "GHP*~Low Cut:0", "Makeup*:0", "GMix*~Mix:1"]], ["OUTPUT", null, ["Tape*:0", "Master*:.8"]]],
 SENDS: [ENVOIS(0.1, 0, 0, 0), RETOURS],
 },
-MOD: { LFO: [["LFO", "lfo", ["LWave~Wave=SINE|TRI|SAW|RAMP|SQUARE|S&amp;H|SMOOTH", "LSync~Sync=FREE|1/16|1/8|1/4|1/2|1 BAR|2 BARS|4 BARS", "LDest~Moves=TUNE|DECAY|CTRL 1|CTRL 2|CUTOFF|RESO|DRIVE|PAN|LEVEL|ECHO|REVERB", "LRate~Rate:.35", "LDepth~Depth:.5"]], ["START", null, ["LMode~Mode=FREE|TRIG|HOLD|ONE|HALF", "LFade~Fade:.5", "LPhase~Phase:0"]], ["PRESSURE", null, ["PressTo~Moves=CTRL 1|CUTOFF|DECAY|TUNE|DRIVE", "Press~Amount:.4"]]] },
+MOD: { LFO: [["LFO", "lfo", ["LWave~Wave=SINE|TRI|SAW|RAMP|SQUARE|S&amp;H|SMOOTH", "LSync~Sync=FREE|1/16|1/8|1/4|1/2|1 BAR|2 BARS|4 BARS", "LDest~Moves=TUNE|DECAY|CTRL 1|CTRL 2|CUTOFF|RESO|DRIVE|PAN|LEVEL|ECHO|REVERB", "LRate~Rate:.5", "LDepth~Depth:.5"]], ["START", null, ["LMode~Mode=FREE|TRIG|HOLD|ONE|HALF", "LFade~Fade:.5", "LPhase~Phase:0"]], ["PRESSURE", null, ["PressTo~Moves=CTRL 1|CUTOFF|DECAY|TUNE|DRIVE", "Press~Amount:.4"]]] },
 SEQ: {
 PLAY: [["THIS TRACK", null, ["TLen~Length:1", "TSpd~Speed=1|1/4|1/2|3/4|3/2|2"]], ["ROLL", null, ["Retrig~Speed=OFF|1/32|1/16T|1/16|1/8T|1/8|1/4", "RLen~Roll Length:.25"]], ["ENERGY", null, ["EMode~This Track=OFF|EUCLID|THIN|GHOST|THIN+GH", "Energy*:.5"]], ["THE WHOLE MACHINE", null, [VITESSE, SENS, ...HUMAIN]]],
 EUCLID: [["EUCLID", "euclide", ["Pul~Hits:0", "Rot~Rotate:0", "AccP~Accents:0", "AccR~Accents Rotate:0", "EProb~Chance:1", "EVel~Velocity:.8", "FillP~More In Fills:0"]], ["SECOND EUCLID", null, ["E2M~Joined=OFF|OR|AND|XOR|SUB", "E2P~Hits:0", "E2R~Rotate:0"]]],

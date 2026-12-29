@@ -316,7 +316,10 @@ struct VoiceParams {
 	float decay = 0.5f;
 	float accent = 0.5f;
 	float volume = 0.75f;    // 0..1
-	bool square = false;     // waveform switch of the rear panel
+	float wave = 0.f;        // the waveform switch of the rear panel: 0 the saw, 1 the square
+	// (29/12) A host's knob in the place of the switch: between the two, both at once. The square is cut out of the end
+	// of the ramp, its fundamental against the saw's: half a cycle later the two add up, and the bass stays all the way.
+	bool morph = false;
 	// Two dials of the modern copies (the TD-3-MO's ACCENT DECAY and SOFT ATTACK),
 	// at the machine's own values: the voice of before, sample for sample.
 	float accentDecay = kAccentDecay;  // seconds
@@ -443,7 +446,7 @@ struct Voice {
 		tapDecimator.reset();
 		filterDecimator.reset();
 		board.reset();
-		rateNow = -1.f;
+		rateNow = waveNow = -1.f;
 		ampsNow = 0.f;
 		preHighpass.reset();
 		postHighpass.reset();
@@ -474,16 +477,26 @@ struct Voice {
 	[Open303] models it as tanh(70 * saw + 4.37) (36.9 dB of gain and an
 	offset), which gives a duty cycle a little off 50 % and one edge that is
 	not quite vertical. */
-	float oscillator(float inc, bool square) {
+	float oscillator(float inc, float wave, bool morph) {
 		phase += inc;
 		if (phase >= 1.f)
 			phase -= 1.f;
 		float saw = 2.f * phase - 1.f;  // rising, steps down at phase 0
 		float step = blep(phase, inc);
-		if (!square)
+		if (wave <= 0.f)
 			return -(saw - step);
-		return std::tanh(70.f * saw + 4.37f) - step;
+		const float late = morph ? halfLater(phase) : phase;
+		const float square = std::tanh(70.f * (2.f * late - 1.f) + 4.37f) - blep(late, inc);
+		return wave >= 1.f ? square : (wave - 1.f) * (saw - step) + wave * square;
 	}
+	static float halfLater(float t) { return t < 0.5f ? t + 0.5f : t - 0.5f; }
+	/** The knob on its way, 10 ms from end to end: no click. The switch goes at once. */
+	float waveOf(const VoiceParams& p) {
+		const float to = clampf(p.wave, 0.f, 1.f);
+		waveNow = !p.morph || waveNow < 0.f ? to : waveNow + clampf(to - waveNow, -100.f * dt, 100.f * dt);
+		return waveNow;
+	}
+	float waveNow = -1.f;
 
 	/** One sample of audio, in volts: the board's circuit, the Devil Fish, or the voice of before. */
 	float process(const VoiceParams& p, const VoiceInputs& in) {
@@ -553,13 +566,18 @@ struct Voice {
 			phase = 0.f;
 		const float ext = sane(in.filterIn) * 0.2f;
 		const float turn = 1.f / oversample, rateStep = (rateNext - rateNow) * turn, ampsStep = (ampsNext - ampsNow) * turn;
+		const float wave = waveOf(p);
 		float out = 0.f, vco = 0.f, filtered = 0.f;
 		for (int i = 0; i < oversample; i++) {
 			phase += inc;
 			if (phase >= 1.f)
 				phase -= 1.f;
 			const float edge = blep(phase, inc);
-			vco = p.square ? board.square(phase, inc, hz, edge) : -(2.f * phase - 1.f - edge);
+			vco = wave < 1.f ? (wave - 1.f) * (2.f * phase - 1.f - edge) : 0.f;
+			if (wave > 0.f) {
+				const float late = p.morph ? halfLater(phase) : phase;
+				vco += wave * board.square(late, inc, hz, p.morph ? blep(late, inc) : edge);
+			}
 			float x = vco + ext;
 			if (in.preFilter)
 				x = in.preFilter(in.preCtx, x);
@@ -575,7 +593,7 @@ struct Voice {
 		}
 		rateNow = rateNext;
 		ampsNow = ampsNext;
-		tapVco = (p.square ? 8.f : 5.f) * vco;  // the square leaves the shaper at 0.6 of the saw; its jack keeps +-5 V
+		tapVco = (5.f + 3.f * wave) * vco;  // the square leaves the shaper at 0.6 of the saw; its jack keeps +-5 V
 		tapFilter = filtered * kTapFilter;
 		const float volume = clampf(p.volume, 0.f, 1.f) * (1.f / 0.75f);
 		out *= board.part.out * volume * volume;
@@ -678,9 +696,10 @@ struct Voice {
 		if (in.sync)
 			phase = 0.f;
 		float ext = sane(in.filterIn) * 0.2f;
+		const float wave = waveOf(p);
 		float y = 0.f, vco = 0.f;
 		for (int i = 0; i < oversample; i++) {
-			vco = oscillator(inc, p.square);
+			vco = oscillator(inc, wave, p.morph);
 			float x;
 			if (devil) {  // the overdriven VCO bends in the first diodes: 3 = three times the stock level
 				const float fed = over * wideHighpass.highpass(vco) + ext;

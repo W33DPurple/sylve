@@ -132,6 +132,13 @@ constexpr int kStepLocks = 8;
 // past every param (kLockRatch, kLockVel): the step's ratchet / velocity on the
 // passes of their condition, the step's own on the others ("RATCH x4 in 2:2").
 // Saved " Lc <key>=<cond>" (and " L STEP_RATCH=4"), only when set.
+constexpr int LK_FOLD = kLockIds;  // the track's fold amount, after DRIVE TYPE
+constexpr int kPatternLockIds = LK_FOLD + 1;
+static_assert(kPatternLockIds <= 64, "a hit keeps its locks in a 64-bit mask");
+inline const ParamDef& patternLockDef(int k) {
+	static const ParamDef fold = {"fold", "FOLD", 0.f, 1.f, 0.f, false};
+	return k == LK_FOLD ? fold : lockParamDef(k);
+}
 constexpr uint16_t kLockRatch = 0xFF00, kLockVel = 0xFF01;
 constexpr const char* kLockRatchKey = "STEP_RATCH";
 constexpr const char* kLockVelKey = "STEP_VEL";
@@ -179,7 +186,7 @@ struct Step {
 	}
 	/// False: `k` is not a sound param, or the step holds kStepLocks locks already.
 	bool setLock(int k, float v) {
-		if ((k < 0 || k >= kLockIds) && !pseudoLock(k))  // (ultime) the sends and the insert too; (condverrou) RATCH, VEL
+		if ((k < 0 || k >= kPatternLockIds) && !pseudoLock(k))
 			return false;
 		int i = lockAt(k);
 		if (i < 0) {
@@ -399,10 +406,12 @@ struct Pattern {
 //   (lot 1412, condverrou) after the L: Lc <key>=<cond> for a lock with a condition.
 /// The key a lock is saved by (a param's, or a pseudo lock's).
 inline const char* lockKey(int id) {
-	return id == kLockRatch ? kLockRatchKey : id == kLockVel ? kLockVelKey : id == kLockMicro ? kLockMicroKey : lockParamDef(id).key;
+	return id == kLockRatch ? kLockRatchKey : id == kLockVel ? kLockVelKey : id == kLockMicro ? kLockMicroKey : patternLockDef(id).key;
 }
 /// The lock id of key `key` (a param's or a pseudo lock's), -1 if unknown.
 inline int lockIdByKey(const char* key) {
+	if (!std::strcmp(key, patternLockDef(LK_FOLD).key))
+		return LK_FOLD;
 	if (!std::strcmp(key, kLockRatchKey))
 		return kLockRatch;
 	if (!std::strcmp(key, kLockVelKey))
@@ -586,7 +595,7 @@ inline bool readPattern(Pattern& p, const char* text) {
 						else if (pseudoLock(k))  // (lot 1412, condverrou) RATCH, VEL
 							s.setLock(k, clampF(std::strtof(eq + 1, nullptr), 1.f, k == kLockRatch ? 8.f : 127.f));
 						else if (k >= 0) {
-							const ParamDef& d = lockParamDef(k);
+							const ParamDef& d = patternLockDef(k);
 							s.setLock(k, clampF(std::strtof(eq + 1, nullptr), d.min, d.max));
 						}
 					}

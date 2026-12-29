@@ -14,6 +14,11 @@
 - **At the top**: the length (64 steps at most), the list that says what a drag on a step changes, and what GEN makes: the sounds, the sequence, or all.
 - **The eight big knobs**: Pitch, Sweep, Length, Space, Drive, Pad Tone, Spread, Pad Level.
 - **The tabs**: SOURCE (the sound, the second sound, the file), FILTER, AMP (LENGTH + BURST), FX (the pad's effect, the room, the sends, INSERTS), MOD (two movers, ENERGY), SEQ, ALL PADS, SETUP.
+- In **AMP > ENVELOPE**, shorten Hold and Decay to trim a hit. Attack softens its start. **LENGTH + BURST** repeats it. In **FILTER**, choose ORIG or one of 26 filters. Lower Tone and raise Amount under **FILTER ENVELOPE**. Shape the start with Attack, Decay and Sustain.
+- **FILTER > DRIVE + FOLD** keeps the pad’s Drive and Crush. **SECOND DRIVE** and **FOLD** each have Type and Place, PRE before the filter or POST after it. Raise Drive or Amount.
+- **FX > PAD INSERT** adds an effect after **THIS PAD'S** and before the room send. Set Mix. Use **COPY**, **PASTE** or **SWAP** to move settings between pads. Each pad takes one insert, up to sixteen per kit. At **PAD INSERTS FULL (16/16)**, choose **none** on an occupied pad to free a place. **FX > INSERTS** processes all 64 pads.
+
+In ATELIER, click the destination beside **SEND**. Select ÉPINE and the pad. **SEND** loads a WAV of the chosen note there.
 
 ## The buttons
 
@@ -29,18 +34,21 @@
 
 **The time signature of the rack**: a GEN writes bars of Core's time signature (12 steps each in 3/4 and 6/8, 24 in 12/8, 16 in 4/4); an empty sequence you record into also takes one bar. A sequence that exists keeps its length: 16 steps against a 3/4 turn across the bars. The beats of the bar are gray on the pads; the steps beyond the length stay off.
 
-**Device** (SOURCE, AMP, FX, MOD, SEQ, MACHINE, +GLOBAL; FILTER off)
+**Device** (SOURCE, FILTER, AMP, FX, MOD, SEQ, MACHINE, +GLOBAL)
 
 | Tab / page | Encoders 1 to 8 |
 | --- | --- |
 | SOURCE 1/5 | The eight of Note |
 | SOURCE 2/5 | Family, SHAPE, RATE, CURVE, RESO, FM, NOISE, CRUSH (renamed depending on the engine) |
-| SOURCE 3/5 | PAN, Lock, **Model** (the pad's modeled filter), —, **Burst, Gap, Climb, Accel** |
+| SOURCE 3/5 | PAN, Lock, **Model** (the pad's modeled filter), Env, **Burst, Gap, Climb, Accel** |
 | SOURCE 4/5 LAYER B | B Family (OFF…), B Mix, B Delay, B Trans, B Length, B Tone, B Sweep, B Drive |
 | SOURCE 5/5 FILE | **Folder, File**, Start, Slices, Reverse, **Stretch, Formant, Chop** |
-| AMP 1/2 | Length, Choke, Vel>Ton, Press, Curve, Sweep, the filter's ENV, Level |
-| AMP 2/2 DRAWN | **Line** (PITCH, TONE, LEVEL), **Depth**, Cycle, Form, Point, Time, Value, Bend |
-| FX 1/3 SPACE, 2/3 SENDS (sends) | Size, Decay, Damp, Width, OwnEcho, EchoTim, EchoFbk, **Space**; `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
+| FILTER 1/2 | F.Amt, F.Atk, F.Dec, F.Sus, Drive2, DrvType, DrvPos |
+| FILTER 2/2 | Fold, FoldTyp, Symm, FoldEnv, FoldVel, FoldPos |
+| AMP 1/3 | Length, Choke, Vel>Ton, Press, Curve, Sweep, the filter's ENV, Level |
+| AMP 2/3 DRAWN | **Line** (PITCH, TONE, LEVEL), **Depth**, Cycle, Form, Point, Time, Value, Bend |
+| AMP 3/3 | Attack, Hold, Decay |
+| FX 1/3 SPACE, 2/3 SENDS (sends) | Size, Decay, Damp, Width, OwnEcho, EchoTim, EchoFbk, **Space**. SENDS has REVERB, ECHO, GRAINS, SHIMMER, Duck, 6 unused, DuckRel |
 | FX 3/3 THIS PAD'S | **Effect**, FX Mix, its two settings under their own names; encoders 5-8, the **insert** of the whole machine: its effect (Shift: by family), MIX, PRE / POST (Shift: slot B), its first setting |
 | MOD 1/5 to 3/5 | Energy, Nrg>Seq, Nrg>Spc; CV IN; CV OUT |
 | MOD 4/5, 5/5 MOVER 1, 2 | Wave, Moves, Rate, Move 1 / Move 2 (how far), Climb, Start, Step, Value |
@@ -50,19 +58,19 @@
 | MACHINE | Master, Source, Smp Len |
 | +GLOBAL | Offset of the 8 settings over the 64 pads (what MOD and LIVE move best) |
 
-**Model** (SOURCE 3/5, encoder 3): ORIG = the original filter; then the 19 models (LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12), placed after the pad's sound and its layer B, crossfaded in 15 ms. TONE becomes its cutoff (60 Hz at 0, 2.2 kHz at 60 %, wide open at 100 %), RESO its resonance. WASP costs 15 to 20 % of one core per pad.
+**Model** (SOURCE 3/5, encoder 3): ORIG = the original filter; then the 26 models (LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12, NOTCH, COMB+, COMB-, VOWEL, MORPH, SCREAM, SYNTHI), placed after the pad's sound and its layer B, crossfaded in 15 ms. TONE becomes its cutoff (60 Hz at 0, 2.2 kHz at 60 %, wide open at 100 %), RESO its resonance. WASP costs 15 to 20 % of one core per pad.
 
 **BURST** (SOURCE 3/5, encoders 5-8): the pad strikes several times from one hit. **Burst** = 1 to 16 strikes, **Gap** = the spacing (on the tempo), **Climb** = the pitch going up or down at each strike, **Accel** = the burst tightening or stretching. 1 = a single strike. GEN and New give some to a few pads; kept with the pad.
 
 **The picture beside the pads**: the wave of the pad chosen as it was last heard, and over it the line drawn on its PITCH, its TONE or its LEVEL (the words above choose; beside them, HOW FAR it goes and the SHAPES to start from). Drag a point; drag the line between two points to bend it; double click = a point more, eight at most, or that one away; right click = ten shapes. The first point you move makes the line heard. One gesture = one Undo.
 
-**DRAWN** (AMP 2/2), the same on the Push: Line, Depth (the pitch in semitones, 48 at most; at 0 the line is not heard), Cycle (ONCE = along the sound, or 1 bar to 1/32, again and again), Form (FALL, RISE, HILL, DIP, TWICE, STAIRS, ZIGZAG, BOUNCE, WOW, LEAP; for the level DECAY, SWELL, HOLD, HIT+TAIL, HILL, TWO HITS, GATE, PUMP, BOUNCE, REVERSE), then the point: which one, its time, its value, the bend after it. Shift + the Point encoder adds a point or takes it away; eight at most.
+**DRAWN** (AMP 2/3), the same on the Push: Line, Depth (the pitch in semitones, 48 at most; at 0 the line is not heard), Cycle (ONCE = along the sound, or 1 bar to 1/32, again and again), Form (FALL, RISE, HILL, DIP, TWICE, STAIRS, ZIGZAG, BOUNCE, WOW, LEAP; for the level DECAY, SWELL, HOLD, HIT+TAIL, HILL, TWO HITS, GATE, PUMP, BOUNCE, REVERSE), then the point: which one, its time, its value, the bend after it. Shift + the Point encoder adds a point or takes it away; eight at most.
 
 **The two movers** (MOD 4/5, 5/5): a movement of the pad's own, struck with it. Wave SINE, TRIANGLE, RAMP UP, RAMP DN, SQUARE, RANDOM, DRIFT, STEPS (eight values set by hand: Step chooses, Value sets); Moves = PITCH, TONE, LEVEL, PAN, SHAPE, RESO, FM, NOISE, CRUSH, or the pad's effect; Rate from 1 bar to 1/64, then in Hz up to 215; **Climb** = it speeds up or slows down along the sound.
 
 **The effect of the pad** (FX 3/3): DISPERSE (the highs first, the lows after: a laser out of any click), COMB (tuned on the pad's note), FLANGE, PHASER, SHIFT, RING, FOLD, STUTTER (its first slice again, higher or softer each time), ECHO, ROOM, VOWEL. Its tail goes on after the sound.
 
-**The two inserts** (tab FX, page INSERTS): any effect of the house on the 64 pads together, and a second one after it, each with its eight settings and its MIX. **PRE** = on the pads alone, their room and their echo stay clean around them; **POST** = on everything, the room too. Off on a new machine. Right click a step, **INSERT**: an effect chosen there when the machine has none is heard on that step only, until the next step that plays; the amount is the step's own. Each scene keeps its inserts. GEN puts one now and then, at a small MIX, on a new ÉPINE and never in the place of yours. On the Push, the other settings of the first one and those of the second are on the panel (FX > INSERT, INSERT 2).
+**The two inserts** (tab FX, page INSERTS): any effect of the house on the 64 pads together, and a second one after it, each with its eight settings and its MIX. **PRE** = on the pads alone, their room and their echo stay clean around them; **POST** = on everything, the room too. Off on a new machine. Right click a step, **INSERT**: an effect chosen there when the machine has none is heard on that step only, until the next step that plays; the amount is the step's own. Each scene keeps its inserts. GEN puts one now and then, at a small MIX, on a new ÉPINE and never in the place of yours. Open **FX > INSERTS** with the mouse for the full settings of both inserts.
 
 **The space** (FX 1/3, encoder 8): ORIG = the one of before; ROOM, PLATE, HALL, CAVE, BLOOM (it opens after the hit). Size, Decay, Damp, Width set them all.
 

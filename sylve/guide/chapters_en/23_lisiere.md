@@ -15,6 +15,9 @@
 - **SCENES**: a click launches one on the bar; right click = keep what plays there, copy, empty, what follows it.
 - **The eight big knobs**: Volume, Cutoff, Resonance, Decay, Release, Sound Macro 1, Effects, Pan.
 - **The tabs**: SOURCE, FILTER, AMP, FX, MOD, SEQ, PLAY (the four at once), SETUP (take a sound from ATELIER, edit it there, empty the track).
+- Both Type lists in **FILTER > FILTERS** end with **LP 24**. In **FILTER > DRIVE**, compare SOFT > FILTER and FILTER > SOFT in **Type and Place**. The first saturates before the filter, the second after it. Raise Drive to hear the difference.
+- **AMP > SOUND ENV** shapes volume. In **AMP > FILTER ENV**, lengthen Attack and raise Filter 1 to brighten the note after it starts. Set Filter 2 separately. **SOURCE > FOLD** folds each oscillator or the mix under **FOLD THEM ALL TOGETHER**. Choose Type and Place for the mix and raise Amount.
+- **FX** gives each track six effects. **SETUP > SOUND > Edit It In ATELIER** sends the sound back for editing. On the Push, **FILTER 3/3 DRIVE** encoders 7 and 8 set MixType and FoldPos.
 
 ## Filling it
 
@@ -61,7 +64,7 @@ What New and Shift + New touch is chosen on **SEQ, encoder 4**: `NOTES` (at the 
 
 No page open, for the chosen track: **Volume, Cutoff, Reso, Decay, Release, Snd M1, FX MIX, Pan** (LIVE lets you replace some).
 
-**PLAY**, the first page of MACHINE, plays all four tracks at once. Everything is neutral at the start; **Delete + encoder** goes back to it. The sounds kept in the scenes do not move.
+On the Push, the first page of **PLAY** controls all four tracks. MIX and DUCK follow. Everything is neutral at the start; **Delete + encoder** goes back to it. The sounds kept in the scenes do not move.
 
 | Enc. | Name | Effect |
 | --- | --- | --- |

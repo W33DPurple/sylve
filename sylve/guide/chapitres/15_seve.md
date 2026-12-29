@@ -16,17 +16,26 @@
 
 **La mesure du rack** (21/12) : TRIG = 1 BAR à 8 BAR compte des mesures de la mesure de Core, depuis sa barre (en 3/4, 1 BAR relance tous les 3 temps) ; TRIG 1/4, 1/2 restent des divisions de l'horloge. Le SEQ de SÈVE (8 pas, longueur libre) et les LFO « 1 BAR » ne suivent pas la mesure : ils restent en 4 temps.
 
+## À la souris
+
+Sur la page d’une machine, ouvrez **MOD > LINKS + SÈVE**. Dans **BY SOURCE**, choisissez la source puis cliquez sur le bouton à relier. Tirez vers le haut ou le bas pour doser le mouvement. Cliquez de nouveau pour le retirer. Un clic droit sur le bouton ouvre **BY SETTING** et montre toutes ses sources.
+
+- Cliquez sur **SÈVE** en haut de la fenêtre ou appuyez sur S. Dans **CURVE**, choisissez une des seize courbes et son type. **MAP** montre ce que chacune fait bouger.
+- Cliquez sur **+ LINK A SETTING**. Choisissez la machine et le réglage au milieu. Un clic crée le lien, un autre le retire. Cliquez sur **DONE**. Glissez sur la dose du lien. Essayez un LFO sur Cutoff et écoutez le filtre s’ouvrir puis se fermer.
+- Appuyez sur **L** puis choisissez **ALL LINKS**. Choisissez la source à gauche et le réglage sous **Where it goes** à droite. **What is linked** montre les liens. **Link on the knobs** permet de choisir sur les boutons de la machine.
+- **DRAW IT** reprend la forme actuelle. Dessinez avec **FREEHAND** ou posez des points avec **POINTS**. **ERASER** efface. **DICE** varie la forme. **START** déclenche la courbe choisie quand elle le permet. **HOLD** arrête les seize courbes et **RESYNC** les relance ensemble.
+
 ## Les boutons
 
 **Note** : pad du haut d'une colonne = choisir la source (les 7 dessous montrent ce qu'elle donne ; sur une ENV, ils la jouent). Encodeurs : 1 TYPE, 2 RATE, 3 SHAPE, 4 DEPTH, 5 OFFSET, 6 SMOOTH, 7 PHASE / TRIG / LENGTH, 8 HEARS (FOLLOW), **NOTES** (ENV), STEPS (TURING), SYNC (CURVE) ou **PACE** (LFO, RANDOM, SEQ : x1, x2, x4, /2, /4, /8 ; FREE : deux allures). **NOTES** (20/12) : les notes de la machine choisie (CHANT, RACINE…) relancent l'ENV, en plus de son TRIG. Delete + pad du haut = ses cibles retirées. In / Out = source d'avant / d'après (`SEVE 3: CURVE`). Boutons de scène = 32 scènes de SÈVE.
 
 Rangée du bas : LEARN, TARGETS (encodeurs = profondeurs), SEQ (pads = 8 pas, ou la feuille de la CURVE), HOLD, SYNC, DICE, TRIG, AUTOST.
 
-**Device** : SOURCE (comme en Note) ; SEQ/GEN 1/2 (STEP 1-8), 2/2 (1 STYLE, 6 LIBERTÉ (1 % par cran), 7 WHICH : ALL 8 / CHOSEN, 8 MUTATE) ; TARGETS.
+**Device** : SOURCE (comme en Note) ; SEQ/GEN 1/2 (STEP 1-8), 2/2 (1 STYLE, 6 FREEDOM (1 % par cran), 7 WHICH : ALL 8 / CHOSEN, 8 MUTATE) ; TARGETS.
 
 **CURVE** : TYPE = CURVE, puis SEQ. Une colonne = un huitième de la courbe, une rangée = une valeur. Pad = le point de cette colonne à cette hauteur ; Shift + pad = END ; Delete + pad = point retiré ; ◄ ► = toute la courbe / une moitié. Encodeurs : POINT, POS, VALUE, SHAPE (LINE, FAST, SLOW, HOLD), GRID, RATE, PLAY (LOOP / ONCE>END), TRIG. New tenu + rangée 2 = formes de départ (PLUCK, BOUNCE, SWELL, STAIRS, GATE, WOBBLE, RANDOM, VARY ; rangée 3 pad 1 = LINE).
 
-**LEARN** : pad du haut tenu + Device (ou LEARN) ; va sur une machine, **tourne** ses réglages : chacun devient une cible (profondeur = combien tu as tourné ; Delete + tourner = retirée) ; reviens sur SÈVE = fin. Sur les machines PushRack, la cible est une **route de MOD** (`~`, sans dérive). Sur une réplique : le réglage de sa page Device ; sur un autre module : LEARN sous la colonne du panneau, puis toucher un potard à la souris.
+**LEARN** : pad du haut tenu + Device (ou LEARN) ; va sur une machine, **tourne** ses réglages : chacun devient une cible (profondeur = combien tu as tourné ; Delete + tourner = retirée) ; reviens sur SÈVE = fin. Sur les machines PushRack, la cible est une **route de MOD** (`~`, sans dérive). Sur une réplique : le réglage de sa page Device ; sur un autre module : ouvrez **+ LINK A SETTING** et choisissez son réglage.
 
 **Générer** : New = MUTATE ; Shift + New = GEN ; New tenu + rangée 1 = ce caractère (3 pages) ; Delete + New = l'ancre. **New agit au lâcher** et, comme partout, sur la mesure. Page 1 : PSY ROLL, TEK PUMP, ACID WOB, DUBDRIFT, AMB TIDE, HCSTROBE, GLITCH, BREATH ; 2 : HI-TECH, GOA, FOREST, DARK, TRIBE, HARDTEK, HRDTECHN, DOWNTMPO ; 3 : PSYCHILL, MENTAL, ACIDCORE, FREE, **SWING** (pompe sur les triolets), **HOUSE** (pompe douce à la noire), **CLASSIC** (crescendo lent) ; HOUSE et CLASSIC ont chacun quatre cadres tirés par la graine. Genres du rack : FUNK prend HOUSE ; IDM, BREAKS, DNB prennent GLITCH. **Un GEN peut changer le type d'une source et efface une courbe dessinée** (Undo la rend ; WHICH = CHOSEN sur une autre source pour la protéger).
 
@@ -36,7 +45,7 @@ Rangée du bas : LEARN, TARGETS (encodeurs = profondeurs), SEQ (pads = 8 pas, ou
 
 **Crossfader du rack** (Session, Shift + strip ; XL mode MACROS, fader 8) : SÈVE glisse vers sa scène B.
 
-**Au panneau** : CV OUT 1-8 (±5 V), IN, TRIG, RESET. SÈVE retirée : ses routes retombent à 0 en une demi-seconde.
+**Sur l’ancienne façade** : CV OUT 1-8 (±5 V), IN, TRIG, RESET. SÈVE retirée : ses routes retombent à 0 en une demi-seconde.
 
 ## Nouveau du 09/12 (lot 0812F)
 

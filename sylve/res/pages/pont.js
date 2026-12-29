@@ -61,11 +61,18 @@ function relie(k, c) {
 }
 /// The sound of a track of FORET as the machine has it: `f` the place of its family, `v` its voice, `l` the voices of the family.
 const VOIX_ = {}, motDe = (t) => String(t).toLowerCase().replace(/(^|[ .\-\/+])([a-z])/g, (_, a, b) => a + b.toUpperCase());
-const voixDe = (f) => { if (!VOIX_[f]) { const r = String(sylve.act("voices", "", f)); if (r[0] != "1") return []; VOIX_[f] = JSON.parse(r.slice(1)); } return VOIX_[f]; };
+const voixDe = (f) => {
+  if (!VOIX_[f]) {
+    const r = String(sylve.act("findVoices", "", f));
+    if (r[0] == "1" && r.length > 1) VOIX_[f] = JSON.parse(r.slice(1));
+    else { const v = String(sylve.act("voices", "", f)); VOIX_[f] = [-1, v.length > 1 && v[0] == "1" ? JSON.parse(v.slice(1)) : []]; }
+  }
+  return VOIX_[f];
+};
 laVoix = (t) => {
   const cf = parCle[(t + 1) + "_family/" + t], cv = parCle[(t + 1) + "_voice/" + t]; if (!cf || !cv) return null;
   const f = Math.round(sylve.value(cf.n)), v = Math.round(sylve.value(cv.n));
-  return { f, fam: String(sylve.words(cf.n, f)), v, nom: String(sylve.words(cv.n, v)), l: voixDe(f),
+  return { f, fam: String(sylve.words(cf.n, f)), v, nom: String(sylve.words(cv.n, v)), l: voixDe(f)[1], sample: voixDe(f)[0],
     familles: () => Array.from({ length: Math.round(cf.max - cf.min) + 1 }, (_, i) => String(sylve.words(cf.n, i))),
     famille: (i) => { sylve.set(cf.n, i, 1); sylve.end(); entendre(t); }, voix: (i) => { sylve.set(cv.n, i, 1); sylve.end(); entendre(t); } };
 };
@@ -78,7 +85,7 @@ motsNatifs = (a) => {
   if (rl.some((i, j) => i < 0 || rl.indexOf(i) != j)) a.o = la; else a.rl = rl;
 };
 /// The machine says it (its facade's `idle`): what this sound does not read now.
-sansEffet = (k) => { const c = S[k] && S[k].lien; return !!c && (!!(sylve.marks(c.n) & 4) || (m == "foret" && k == id("Decay") && S[id("Hold")].v >= 0.995)); }; // FORET, AMP: no envelope, its Decay waits
+sansEffet = (k) => { const c = S[k] && S[k].lien; return !!c && (!!(sylve.marks(c.n) & 4) || (m == "foret" && attendForet(k))); }; // FORET, AMP: no envelope, its Decay waits
 /// The machine's table, new or made again. Gives back the ids of the page tied to nothing.
 function pageCells(texte_) {
   cells = JSON.parse(texte_).map((q, n) => ({ n, key: q[0], name: q[1], page: q[2], enc: q[3], el: q[4], min: q[5], max: q[6], def: q[7], pas: q[8] }));
@@ -89,7 +96,7 @@ function pageCells(texte_) {
     const a = coupe(k); if (!a || a[0] != m) continue;
     nb = Math.max(nb, a[1] + 1);
     const c = typeof LIENS == "undefined" ? null : lieA(par, m, a[2], a[1]);
-    if (m == "foret" && /^X\d+$/.test(a[2])) S[k].n = c ? motDe(c.name) : ""; // the controls of a voice wear its own names; those it has not are not shown
+    if (m == "foret" && /^X\d+$/.test(a[2])) S[k].voixF = "", S[k].t = ":", S[k].rang = null, S[k].n = c ? motDe(c.name) : ""; // the controls of a voice wear its own names; those it has not are not shown
     if (c) { relie(k, c); if (a[1]) plus = Math.max(plus, c.el - a[1]); } else { S[k].lien = null; sans.push(k); } // another engine: the id must not write in the cell of another one
   }
   // a button held (^): the machine hears it go down and up, however short the click
@@ -207,7 +214,7 @@ function rangePropres() {
   // a length: the steps the machine says, 1 to its own most (FORET 64, RACINE 128), not the page's 128
   longDe = (P) => { const c = reel(P); return c ? Math.max(1, c.min + Math.round(S[cleLong(P)].v * (c.max - c.min))) : longDe_(P); };
   poseLong = (P, n) => { const c = reel(P); if (c) S[cleLong(P)].v = (lim(n, c.min, c.max) - c.min) / (c.max - c.min); else poseLong_(P, n); };
-  texte = (k, v) => { const a = S[k]; return a && a.lien ? (a.t == "=" && (horsListe(k) || (/_FILTER$/.test(a.lien.key) && sansEffet(k)) ? "ITS OWN" : a.o[v])) || (a.t == "!" ? (v ? "on" : "off") : sylve.words(a.lien.n, a.de(v))) : texte_(k, v); };
+  texte = (k, v) => { const a = S[k]; if (m == "foret" && a && a.lien && a.t == ":" && /^foret\d*\.(Hold|X[1-4])$/.test(k)) { const s = texteForet(k, v); if (s) return s; } return a && a.lien ? (a.t == "=" && (horsListe(k) || (/_FILTER$/.test(a.lien.key) && sansEffet(k)) ? "ITS OWN" : a.o[v])) || (a.t == "!" ? (v ? "on" : "off") : sylve.words(a.lien.n, a.de(v))) : texte_(k, v); };
   vu = (k) => { const a = S[k]; return a && a.lien ? a.vers(sylve.played(a.lien.n)) : vu_(k); };
   // the dots of what moves: where the machine holds it
   for (const q of timers.values()) if (q.ms == 50) q.f = () => {
@@ -409,6 +416,7 @@ const couches_ = () => [...M().cellules_.map((P, v) => ["G" + v, P]), ["A", M().
 const LIGNES_ = { brume: couches_, friche: couches_, chant: () => [["A", SEQ.C], ...M().phrases_.PH.map((P, k) => ["P" + k, P])], epine: () => [...M().lignes().map((P, t) => ["T" + t, P]), ["PADS", M().pads_.L]], lisiere: () => [...M().lignes().map((P, t) => ["T" + t, P]), ["PNAMES", M().noms_.L]], liane: () => M().lianes_().slice(0, 4).map((P, v) => ["T" + v, P]) };
 const lignesPage = () => (LIGNES_[m] ? LIGNES_[m]() : comme("foret") ? SEQ.T.map((P, t) => ["T" + t, P]) : comme("racine") ? [["A", SEQ.A], ["B", SEQ.B]] : comme("canopee") ? [["C", ACC], ["M", SEQ.M]] : M().lignes ? M().lignes().map((P, t, l) => [l.length > 1 ? "T" + t : "A", P]) : M().ligne ? [["A", ligneOuverte()]] : []);
 const pareil = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length == b.length && a.every((v, i) => v === b[i])) || (a === undefined && !b) || (b === undefined && !a); // null: the step says nothing of it
+modelesPas_ = (n) => sylve.state(n.qi && n.qi[0] == "M" ? "modelsM" : "models");
 const garde_ = (n) => { const o = { ...n }; if (Array.isArray(o.n)) o.n = [...o.n]; if (o.x) o.x = [...o.x]; delete o.k; return o; };
 /// The notes of a step on a page that holds several ("s" the lowest, "x" the others), the machine's "n[]".
 let plusieurs = false;
@@ -431,6 +439,14 @@ function rends() {
         av = av || Object.fromEntries(Object.entries(copie).map(([k, l]) => [k, [...l]])); // the lines before this gesture
         const [l, j] = (n.qi || "").split(":");
         if (l && av[l]) { o = { cp: L_.findIndex((z) => z[0] == l) * 128 + +j }; base = av[l][+j]; } else { o = { x: 1 }; base = M().voyage_ ? SANS_ : vide(); }
+        // A pasted step can predate an effect change, or come from another track.
+        // Restore its effect before the main locks, even when some words still match.
+        if (o.cp != null && (n.ins || n.ins2)) for (const slot of deuxInserts_() ? [0, 1] : [0]) {
+          const suffix = slot ? "2" : "", a = "ins" + suffix, b = "ef" + suffix, dose = "mix" + suffix;
+          if (!n[a] || ((l == nom_ || !deuxInserts_()) && n[a] == base[a] && n[b] == base[b])) continue;
+          o[a] = n[a]; o[b] = n[b] || 0; o[dose] = n[dose] ?? 1;
+          for (const k of motsPas_(slot)) if (n[k]) o[k] = n[k];
+        }
         n.qi = qi;
       }
       const N_ = M().notePas; // LIANE: a disc's number is called "n" there; its knobs all given back at once, its window closed
@@ -460,8 +476,19 @@ function pageLine(nom_, texte_, n, note, titre, drap) {
   const P = q[1], c = (copie[nom_] = copie[nom_] || []);
   for (const [i, v] of JSON.parse(texte_)) {
     if (i >= P.length) continue;
-    v.qi = nom_ + ":" + i; if (v.lk) v.k = { [m + "._"]: 1 }; if (M().clesPas) kDesMots(v, +nom_.slice(1)); if (M().voyage_ && nom_ == "A") v.k = Object.fromEntries(Array.from({ length: v.lk || 0 }, (_, j) => ["_" + j, 1]));
-    if (P == ACC) { delete v.s; delete v.t; v.ga = v.g; if (v.on) reconnait(v); P[i] = v.on ? { ...vide(), ...v } : null; if (P[i]) delete P[i].s; }
+    v.qi = nom_ + ":" + i;
+    // A machine refresh replaces k with a marker. It is not a request to unlock the previous controls.
+    if (v.qi == ouvertQ && v.ins != null) gardes_ = null;
+    if (v.lk) v.k = { [m + "._"]: 1 }; if (M().clesPas) kDesMots(v, +nom_.slice(1)); if (M().voyage_ && nom_ == "A") v.k = Object.fromEntries(Array.from({ length: v.lk || 0 }, (_, j) => ["_" + j, 1]));
+    if (P == ACC) {
+      // Keep the object a slider or the step window holds throughout a chord edit.
+      delete v.s; delete v.t; v.ga = v.g; if (v.on) reconnait(v);
+      if (v.on) {
+        const chord = P[i] || {};
+        for (const k in chord) delete chord[k];
+        P[i] = Object.assign(chord, vide(), v); delete chord.s;
+      } else P[i] = null;
+    }
     else { if (nom_ == "M") { delete v.n; delete v.l; } else if (v.n) { plusieurs = true; if (v.n.length) v.s = v.n[0]; if (v.n.length > 1) v.x = v.n.slice(1); delete v.n; } if (P[i]) for (const k in P[i]) delete P[i][k]; else P[i] = {}; Object.assign(P[i], vide(), v); if (M().notePas) { P[i][M().notePas] = P[i].s; delete P[i].s; P[i].k = P[i].k || {}; } }
     c[i] = P[i] ? garde_(P[i]) : v;
   }

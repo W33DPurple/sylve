@@ -519,13 +519,9 @@ struct Lisiere : Instrument {
 			bankIn_.setName(name);
 		return true;  // LISIERE's own Undo
 	}
-	std::atomic<int> loadTo_{-1};  // (app) its page asked file n >> 2 of the bank for track n & 3, whatever the track is by then
 	void userApply() override {
-		int to = loadTo_.load(std::memory_order_acquire), t = surface_->track;
-		if (to >= 0 && to >> 2 == userIncoming_) {
-			t = to & 3;
-			loadTo_.compare_exchange_strong(to, -1);  // another asked meanwhile stays
-		}
+		const int track = userBank_.incomingTrack();
+		const int t = track >= 0 && track < 4 ? track : surface_->track;
 		surface_->soundIn(t, bankIn_, "Browse", "");
 	}
 

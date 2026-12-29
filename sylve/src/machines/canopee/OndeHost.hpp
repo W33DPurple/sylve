@@ -104,6 +104,8 @@ struct OndeHost : Host {
 		map.count = kHostPages;
 	}
 	const core::DeviceMap& pages() const override { return map; }
+	// CANOPEE stored its own fractions over OFF .. SYNTHI before LP 24.
+	int stepsBefore(int id) const override { return onde::isFiltType(id) ? int(onde::F_LP24) : Host::stepsBefore(id); }
 	int pageParam(int id) const override { return e->pageParam(id); }
 	int firstParam(int encoder) const override { return encoder >= 0 && encoder < push::kEncoders ? onde::kFirst[encoder] : -1; }
 	bool paramText(int id, char* out, size_t size) const override { return e->valueText(id, out, size); }

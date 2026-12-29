@@ -10,7 +10,7 @@
 
 **A dynamic band** moves only when its own range passes its threshold. `Dyn` says how far (12 dB at most, down or up), `Thr` from where. A dot on the handle's line shows what it does now. Three uses: a bell at 6.5 kHz, Q 2, Dyn −6 = an "s" that no longer hurts; a bell on the note of the bass that booms, Q 4, Dyn −5 = the same bass, even; a low shelf at 60 Hz, Dyn +3 = the kick wakes the lows, and only the kick.
 
-**The reference** (under the graph). Drop a finished track on ÉCORCE (WAV or AIFF, 10 minutes at most), or click **OPEN A REFERENCE TRACK**. **HEAR IT** = it plays in place of your master, at the same loudness, and on the bar when its tempo is the rack's (`ON THE BAR`); again = your master. Play, leaving ÉCORCE and an export always bring your master back. A click on its wave goes there. Its spectrum joins the graph in blue, its LUFS stand beside yours. **MATCH** brings your tone towards its tone: nine wide bands, 4 dB at most, measured on what has played (2 s at least, a whole loop is better); press again to measure again. The slider = how much, 0 % = nothing. The session keeps the place of the file, not the sound: if the file has moved, the box says NOT FOUND. This is not Push Core's own REF, which takes the files of a folder.
+**The reference** (under the graph). Drop a finished track on ÉCORCE (WAV or AIFF, 10 minutes at most), or click **OPEN A REFERENCE TRACK, OR DROP IT HERE**. **HEAR IT** = it plays in place of your master, at the same loudness, and on the bar when its tempo is the rack's (`ON THE BAR`); again = your master. Play, leaving ÉCORCE and an export always bring your master back. A click on its wave goes there. Its spectrum joins the graph in blue, its LUFS stand beside yours. **MATCH** brings your tone towards its tone: nine wide bands, 4 dB at most, measured on what has played (2 s at least, a whole loop is better); press again to measure again. The slider = how much, 0 % = nothing. The session keeps the place of the file, not the sound: if the file has moved, the box says NOT FOUND. This is not Push Core's own REF, which takes the files of a folder.
 
 **The factory masters** (scene buttons, 32 places): 1 CLUB (−11), 2 STREAM (−14), 3 CHILL (−16), 4 PSY LOUD (−11), 5 DUB (−12), 6 VINYL (−16), 7 LIVESAFE (−14), 8 BYPASS.
 
@@ -23,6 +23,7 @@
 - **MASTERS**, under the graph: CLUB, STREAM, CHILL, PSY LOUD, DUB, VINYL, LIVESAFE, BYPASS; the arrows show the next eight. **MY MASTERS**, at the right of the first line, has yours.
 - **The eight big knobs**: Target, Low Cut, High Cut, Glue, Air, Push, Ceiling, Output.
 - **The tabs**: INPUT, EQ (four bands, PRECISE, DYNAMIC, CUTS), GLUE (with MULTIBAND), LIMIT, MOD, MASTER (the target, GEN, the next master), SETUP.
+- Open **SETUP > SOUND > Open A WAV Or AIFF**. **HEAR IT** switches to the reference at equal loudness on the bar. Click again to return to your master.
 
 ## The buttons
 

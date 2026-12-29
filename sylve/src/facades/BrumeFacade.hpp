@@ -911,7 +911,7 @@ struct BrumeWidget : ModuleWidget, appcore::Does {
 		if (is("live")) {
 			said = "[";
 			for (int i = 0; i < brume::kMods; i++)
-				said += string::f(i ? ",%.2f" : "%.2f", m->surface_->engine.modCv[i] / 5.f);
+				said += string::f(i ? ",%.2f" : "%.2f", m->surface_->shownModCv[i].load(std::memory_order_relaxed) / 5.f);
 			return said += "]", true;
 		}
 		if (is("sound"))

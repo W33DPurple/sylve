@@ -1,7 +1,7 @@
 #pragma once
 // ÉPINE (lot 16): the effect of a pad, its own, in its voice. Small on purpose: it starts with
-// the first sample of the sound (an insert of core/Insert.hpp warms up for 20 ms, then fades in:
-// the attack of a zap would be gone), its tail rings on after the sound, and a pad struck again
+// the first sample of the sound. PadRack.hpp adds an independent house insert after
+// the voices of the pad have been summed. The voice effect rings on, and a pad struck again
 // finds its tail where it left it. Two settings each, named after what they do.
 //
 //   DISPERSE  the lows arrive late: a click becomes a laser (J. O. Smith's all-pass chains)

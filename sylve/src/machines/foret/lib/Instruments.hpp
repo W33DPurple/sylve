@@ -448,7 +448,7 @@ than 1 dB a quarter turn. The middle and under are what they were. */
 struct Bd606 {
 	Pulse pulse;
 	BridgedT body, thump;
-	OnePole tap;
+	OnePole tap, bridge, direct;
 	StruckPitch struck;
 	KeptRatio tuning;
 	Kept span;
@@ -462,8 +462,11 @@ struct Bd606 {
 		float ratio = tuning.get(c, 6.f);
 		float length = span.get(c.decay, 0.f, 0.f, [&]() { return stretch(c.decay); });
 		float drift = struck.drift(pitchRatio(c), p);
-		float a = body.step(p, 60.f * ratio, 7.2f * length, sampleRate, drift);
-		float b = thump.step(p, 129.4f * ratio, 3.4f * length, sampleRate, drift);
+		// Drive the bridges for the first 0.73 ms. The full pulse also reaches the output.
+		const float edge = p * std::clamp((pulse.left - 0.0002708333f) * sampleRate + 1.f, 0.f, 1.f) * (4.f / 3.f);
+		float a = body.step(edge, 60.f * ratio, 7.2f * length, sampleRate, drift);
+		a = bridge.lp(a, 6000.f, sampleRate) - 0.5f * direct.lp(p, 2300.f, sampleRate);
+		float b = 0.75f * thump.step(edge, 129.4f * ratio, 3.4f * length, sampleRate, drift);
 		if (c.c1 <= 0.5f)
 			return a + 1.1f * c.c1 * b;
 		float up = 2.f * c.c1 - 1.f;
@@ -475,30 +478,17 @@ struct Bd606 {
 resistor of the leg of the bridged-T, so the note starts higher. 6 ms for a
 soft hit to 14 ms with accent, then 3 ms to let go: est. */
 struct AttackBend606 {
-#ifdef FORET_ANALOG_2912
-	float time = 1.f, hold = 0.f;
-	float share = 1.f, release = 0.003f;  // of the time held; the letting go
-	void trigger(float velocity) {
-		time = 0.f;
-		hold = share * (0.006f + 0.008f * velocity);
-	}
-#else
 	float time = 1.f, hold = 0.f;
 	void trigger(float velocity) {
 		time = 0.f;
 		hold = 0.006f + 0.008f * velocity;
 	}
-#endif
 	float step(float dt) {
 		if (time < 1.f)
 			time += dt;
 		if (time < hold)
 			return 1.f;
-#ifdef FORET_ANALOG_2912
-		return time - hold < 13.f * release ? std::exp(-(time - hold) / release) : 0.f;
-#else
 		return time - hold < 0.04f ? std::exp(-(time - hold) / 0.003f) : 0.f;
-#endif
 	}
 };
 
@@ -547,23 +537,23 @@ struct Sd606 {
         attack x2.36
   high: R335 + R336 2M, C310 = C311 0.018 uF, leg 100 + 820: 206 Hz, tau 36 ms,
         attack x3.03
-Half of the jump is kept (est.). Noise: the Sallen-Key low-pass of Q309, 273
+The toms start with a fraction of this jump, fitted to the first 40 ms. Noise: the Sallen-Key low-pass of Q309, 273
 Hz, Q 0.74, into the VCA Q310 (C313 0.068 uF, R338 1M: 68 ms); its level is
 est. (c1 = 0.5). */
 struct Tom606 {
 	float hz0 = 131.8f, tau = 0.054f, jump = 2.36f;
 	Pulse pulse;
 	BridgedT body;
-	AttackBend606 bend;
+	// Only the toms have this short hold. The snare uses AttackBend606.
+	float time = 1.f, hold = 0.f;
+	float depth = 0.185f, release = 0.025f, click = 1.35f;
+	bool high = false;
+	float strikeGain = 1.f, noiseGain = 1.4f;
 	Svf noiseLp;
 	Noise noise;
 	StruckPitch struck;
 	float noiseEnv = 0.f;
-	OnePole tap;
-#ifdef FORET_ANALOG_2912
-	OnePole sag, round;
-	float hit = 1.f;
-#endif
+	OnePole tap, sag, round;
 	KeptRatio tuning;
 	Kept span;
 	KeptFall decay;
@@ -572,37 +562,28 @@ struct Tom606 {
 	void trigger(float velocity) {
 		struck.strike();
 		pulse.fire(velocity);
-#ifdef FORET_ANALOG_2912
-		hit = 0.f;
-		bend.share = 0.1f;
-		bend.release = 0.0453f;
-#endif
-		bend.trigger(velocity);
+		time = 0.f;
+		hold = 0.1f * (0.006f + 0.008f * velocity);
 		noiseEnv = std::max(noiseEnv, 0.3f + 0.7f * velocity);
 	}
 	float step(const Controls& c, float sampleRate) {
 		float dt = 1.f / sampleRate;
 		float p = pulse.step(dt);
 		float length = span.get(c.decay, 0.f, 0.f, [&]() { return stretch(c.decay); });
-#ifdef FORET_ANALOG_2912
-		// (29/12) On the waveform, 40 ms, of a recording of each: a fifth of the jump, sliding back in 45 ms; it was half of it held 6
-		// to 14 ms, 5 to 11 semitones too high. The bridge is struck by the edge of the pulse, the rest comes out beside it.
-		float hz = hz0 * (1.f + 0.185f * (jump - 1.f) * bend.step(dt)) * tuning.get(c, 6.f);
-		const float edge = hit < 0.0000624f ? p * (0.001f / 0.0000624f) : 0.f;
-		if (hit < 1.f)
-			hit += dt;
+		// Only the leading edge (three samples at 48 kHz) excites the resonator.
+		const float edge = p * std::clamp((0.0000625f - time) * sampleRate, 0.f, 1.f) * (0.001f / 0.0000624f);
+		// Keep the upper half of TUNE at its previous level. Latch it at the strike.
+		if (time == 0.f)
+			strikeGain = high && c.tune > 0.5f ? tuneRatio(1.f - c.tune, 6.f) : 1.f;
+		if (time < 1.f)
+			time += dt;
+		const float bend = time < hold ? 1.f : time - hold < 13.f * release ? std::exp(-(time - hold) / release) : 0.f;
+		float hz = hz0 * (1.f + depth * (jump - 1.f) * bend) * tuning.get(c, 6.f);
 		float y = round.lp(body.step(edge, hz, BridgedT::qFor(hz, tau * length), sampleRate, struck.drift(pitchRatio(c), p)), 7640.f, sampleRate);
-#else
-		float hz = hz0 * (1.f + 0.5f * (jump - 1.f) * bend.step(dt)) * tuning.get(c, 6.f);
-		float y = body.step(p, hz, BridgedT::qFor(hz, tau * length), sampleRate, struck.drift(pitchRatio(c), p));
-#endif
 		noiseEnv *= decay.get(c.decay, 0.068f, sampleRate);
 		noiseLp.step(noise.next(), g.get(273.f, sampleRate), 1.f / 0.74f);
-#ifdef FORET_ANALOG_2912
-		return y - 1.1f * sag.hp(tap.lp(p, 1402.f, sampleRate), 1189.f, sampleRate) + 1.4f * c.c1 * noiseLp.low * noiseEnv;
-#else
-		return y + 1.1f * tap.lp(p, 2200.f, sampleRate) + 1.4f * c.c1 * noiseLp.low * noiseEnv;  // (28/12) the pulse beside the note: 11 dB short in the first 5 ms, now 1.6
-#endif
+		float beside = sag.hp(tap.lp(p, 1402.f, sampleRate), 1189.f, sampleRate);
+		return strikeGain * (y - click * beside + noiseGain * c.c1 * noiseLp.low * noiseEnv);
 	}
 };
 
@@ -611,7 +592,18 @@ the thresholds are not given) gives 414, 436, 621, 244, 305 and 363 Hz. Then
 the two band-passes of IC15, to the part those of the 808: 3.45 kHz and 7.12
 kHz, Q 6.05. */
 struct Metal606 {
+	// Six unequal pulse widths, around 27% at the centre of the bank.
 	Square osc[6];
+	float opening = 0.f;
+	Kept rise;
+
+	void trigger() {
+		opening = 1.f;
+	}
+	float gain(float tau, float sampleRate) {
+		opening *= rise.get(tau, sampleRate, 0.f, [&]() { return fall(1.f / sampleRate, tau); });
+		return 1.f - opening;
+	}
 	Svf low, high;
 	KeptG gLow, gHigh;
 	/// `move`: the bands go with Tune (28/12), as Hat808's; 1 in the middle, as before to the bit.
@@ -622,11 +614,11 @@ struct Metal606 {
 		};
 		float sum = 0.f;
 		for (int i = 0; i < 6; i++)
-			sum += osc[i].step(hz[i] * ratio, sampleRate);
+			sum += osc[i].step(hz[i] * ratio, sampleRate, 0.272f - (i - 2.5f) * 0.03476f);
 		sum *= 1.f / 6.f;
 		if (both)
-			low.step(sum, gLow.get(3454.f * move, sampleRate), 1.f / 6.05f);
-		high.step(sum, gHigh.get(7117.f * move, sampleRate), 1.f / 6.05f);
+			low.step(sum, gLow.get(3454.f * move, sampleRate), 1.f / 4.18f);
+		high.step(sum, gHigh.get(7117.f * move, sampleRate), 1.f / 4.18f);
 	}
 };
 
@@ -650,6 +642,7 @@ struct Cymbal606 {
 
 	void trigger(float velocity) {
 		slow = high = hit = 1.f;
+		metal.trigger();
 		strike = 0.3f + 0.7f * velocity;
 	}
 	float step(const Controls& c, float sampleRate) {
@@ -663,7 +656,7 @@ struct Cymbal606 {
 		const float top = gainHit.get(c.c1, 0.f, 0.f, [&]() { return expo(0.608f, 2.42f, c.c1); });
 		lowHp.step(vcaLow.step(metal.low.band) * low * cutGain(slow, 0.35f), gLow.get(2181.f * move, sampleRate), 1.f / 0.75f);
 		highHp.step(vcaHigh.step(metal.high.band) * (0.389f * cutGain(high, 0.35f) + top * hit), gHigh.get(8495.f * move, sampleRate), 1.f);
-		return 0.8f * strike * (lowHp.high + highHp.high);
+		return metal.gain(0.0004f, sampleRate) * 0.8f * strike * (lowHp.high + highHp.high);
 	}
 };
 
@@ -688,6 +681,7 @@ struct Hat606 {
 
 	void trigger(float velocity) {
 		env = 1.f;
+		metal.trigger();
 		strike = 0.3f + 0.7f * velocity;
 		shut = false;
 	}
@@ -702,7 +696,7 @@ struct Hat606 {
 		const float move = bands.get(c.tune, 0.f, 0.f, [&]() { return tuneRatio(c.tune, 7.f); });
 		metal.step(tuning.get(c, 7.f), sampleRate, false, move);
 		const float gain = open ? 0.679f * cutGain(env, 0.24f) : 0.537f * fullGain(env, 1.7f);  // the level of before
-		hp.step(vca.step(metal.high.band) * gain * strike, g.get(8495.f * move, sampleRate), 1.f);
+		hp.step(metal.gain(open ? 0.0001f : 0.000425f, sampleRate) * vca.step(metal.high.band) * gain * strike, g.get(8495.f * move, sampleRate), 1.f);
 		return hp.high;
 	}
 };
@@ -854,7 +848,7 @@ inline const InstrumentInfo& instrumentInfo(int instrument) {
 		{"808 HI TOM", "TR-808", {"TUNE", "DECAY", "COLOR", "BEND", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C2, 0.98f},
 		{"808 LOW CONGA", "TR-808", {"TUNE", "DECAY", "NOISE", "BEND", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.f, 0.5f, R1000_HALF}, READ_DECAY | READ_C2, 1.24f},
 		{"808 MID CONGA", "TR-808", {"TUNE", "DECAY", "NOISE", "BEND", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.f, 0.5f, R1000_HALF}, READ_DECAY | READ_C2, 1.05f},
-		{"808 HI CONGA", "TR-808", {"TUNE", "DECAY", "NOISE", "BEND", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.f, 0.5f, R1000_HALF}, READ_DECAY | READ_C2, 0.95f},
+		{"808 HI CONGA", "TR-808", {"TUNE", "DECAY", "NOISE", "BEND", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.f, 0.5f, R1000_HALF}, READ_DECAY | READ_C2, 0.60f},
 		{"808 RIM SHOT", "TR-808", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.48f},
 		{"808 CLAVES", "TR-808", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.f},
 		{"808 HAND CLAP", "TR-808", {"TUNE", "DECAY", "SIZE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C1, 1.76f},
@@ -863,7 +857,7 @@ inline const InstrumentInfo& instrumentInfo(int instrument) {
 		{"808 CYMBAL", "TR-808", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.02f},
 		{"808 OPEN HAT", "TR-808", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.373f},
 		{"808 CLOSED HAT", "TR-808", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.345f},
-		{"909 BASS DRUM", "TR-909", {"TUNE", "DECAY", "P.TIME", "ATTACK", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C1, 1.02f},
+		{"909 BASS DRUM", "TR-909", {"TUNE", "DECAY", "P.TIME", "ATTACK", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C1, 0.95f},
 		{"909 SNARE", "TR-909", {"TUNE", "DECAY", "TONE", "SNAPPY", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C1, 0.429f},
 		{"909 LOW TOM", "TR-909", {"TUNE", "DECAY", "COLOR", "BEND", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C2, 0.95f},
 		{"909 MID TOM", "TR-909", {"TUNE", "DECAY", "COLOR", "BEND", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C2, 0.90f},
@@ -884,13 +878,13 @@ inline const InstrumentInfo& instrumentInfo(int instrument) {
 		{"78 METAL BEAT", "CR-78", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.275f},
 		{"78 CYMBAL", "CR-78", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.46f},
 		{"78 HI-HAT", "CR-78", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.43f},
-		{"606 BASS DRUM", "TR-606", {"TUNE", "DECAY", "ATTACK", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.91f},
+		{"606 BASS DRUM", "TR-606", {"TUNE", "DECAY", "ATTACK", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.992f},
 		{"606 SNARE", "TR-606", {"TUNE", "DECAY", "SNAPPY", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.18f},
-		{"606 LOW TOM", "TR-606", {"TUNE", "DECAY", "COLOR", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.f},
-		{"606 HI TOM", "TR-606", {"TUNE", "DECAY", "COLOR", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.f},
-		{"606 CYMBAL", "TR-606", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.934f},
-		{"606 OPEN HAT", "TR-606", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.077f},
-		{"606 CLOSED HAT", "TR-606", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.982f},
+		{"606 LOW TOM", "TR-606", {"TUNE", "DECAY", "COLOR", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.19f},
+		{"606 HI TOM", "TR-606", {"TUNE", "DECAY", "COLOR", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.343f},
+		{"606 CYMBAL", "TR-606", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.97f},
+		{"606 OPEN HAT", "TR-606", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.054f},
+		{"606 CLOSED HAT", "TR-606", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.606f},
 		{"FM DRUM", "SYNTH", {"TUNE", "DECAY", "INDEX", "RATIO", "P.DEPTH", "P.TIME", "FEEDBACK", "I.DECAY", "", ""}, {0.2f, 0.45f, 0.4f, 0.55f, 0.35f, 0.3f, 0.f, 0.3f, 0.5f, 0.5f}, READ_DECAY, 0.85f},
 		{"DRUM SYNTH", "SYNTH", {"TUNE", "DECAY", "BEND", "NOISE", "B.TIME", "DRIVE", "TONE", "N.COLOR", "N.DECAY", "SNAP"}, {0.28f, 0.45f, 0.4f, 0.f, 0.3f, 0.2f, 0.8f, 0.6f, 0.35f, 0.3f}, READ_DECAY, 0.80f},
 	};
@@ -1076,6 +1070,7 @@ private:
 				break;
 			case I808_HC:
 				tom808 = Tom808();
+				tom808.highConga = true;
 				tom808.lowHz = 370.f;
 				tom808.highHz = 455.f;
 				tom808.tau = 0.044f * 80.f / 100.f;
@@ -1149,13 +1144,21 @@ private:
 				tom606.hz0 = 205.6f;
 				tom606.tau = 0.036f;
 				tom606.jump = 3.03f;
+				tom606.high = true;
+				tom606.depth = 0.13f;
+				tom606.release = 0.06f;
+				tom606.click = 1.8f;
+				tom606.noiseGain = 0.8f;
 				break;
 			case I606_CY: cymbal606 = Cymbal606(); break;
 			case I606_OH:
 				hat606 = Hat606();
 				hat606.open = true;
 				break;
-			case I606_CH: hat606 = Hat606(); break;
+			case I606_CH:
+				hat606 = Hat606();
+				hat606.vca = SwingVca(7.461f, 1.f);
+				break;
 			case ISYN_FM: fm = FmDrum(); break;
 			case ISYN_DRUM: synth = DrumSynth(); break;
 		}

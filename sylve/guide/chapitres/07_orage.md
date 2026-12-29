@@ -17,11 +17,27 @@
 
 Duplicate + un effet, puis un favori = ce favori joue cet effet (variantes : SIREN DN, TRILL, SHEP DN, WHOOSH, OLD LOW, OLD MID, OLD HIGH, SPECTRUM).
 
+## À la souris
+
+Ouvrez **PRESETS** pour choisir un point de départ. Dans **CHAIN**, cliquez avec le bouton droit sur un effet pour le régler. Dans **DRAW**, choisissez BUILD, CUT, BREAKDOWN ou FADE et écoutez le passage avec **PLAY**.
+
+- Avec **On the master**, cliquez sur les machines de la ligne **INTO ORAGE**. Celles que vous retirez restent audibles sans les effets. **NO KICK** laisse passer la machine du kick à part. Un clic droit isole une entrée. **ALL** les reprend toutes. Ce choix reste dans la session. Pour traiter un envoi, ouvrez **On the master** et choisissez son bus.
+- Dans **CHAIN**, les 48 effets sont rangés en six familles. Maintenez un effet et glissez vers le haut pour le renforcer. Un clic bref le laisse actif. **ALL STAY ON** garde les effets au relâchement. **UNLATCH** relâche les effets retenus. Un clic droit ouvre **EFFECT**. Dans **FAVOURITES**, la flèche change un des seize favoris.
+- Cliquez sur une transition de T1 à T16. Une case vide reçoit une transition. Une case pleine la lance à la mesure suivante. Dans **DRAW**, cliquez sur le nom d’une ligne pour choisir l’effet, tracez sa courbe et double-cliquez pour l’effacer. La dernière ligne règle **TENSION**. Essayez **MODEL** puis **PLAY**. **TRANSITION** règle la durée et l’arrivée. **MOD** règle le mouvement et **MASTER** les niveaux, le duck et la sortie.
+- Dans **ARRANGEMENT**, dessinez **LP held** ou **DUB held** pour tenir un effet. Zéro le relâche. **Transition that plays** choisit la transition. Si vous jouez le même effet à la main, la dose la plus forte l’emporte.
+- Sur le Push, maintenez **Mute** et appuyez sur le bouton d’une entrée pour la retirer ou la remettre. Avec **Solo**, seule cette entrée passe dans ORAGE. Au-delà de huit entrées, le bouton 8 passe aux suivantes.
+
+**Les huit grands boutons**. De gauche à droite au départ, quatre réglages de l’effet choisi, Tension, Color, LFO Depth, Throw To Echo.
+
 ## Les boutons
 
 **Note** : pad tenu = effet (plus fort = plus profond) ; Shift + pad = verrouillé (pulse) ; **pad tenu + tap sur Shift = KEEP** (l'effet reste tel qu'il joue) ; **pédale 1 + pads = KEEP** aussi. **Accent tenu = tout à 100 %.** Strip : pad tenu = dose ; rien tenu = TENSION ; Shift + strip = fondu entre deux scènes (Shift + strip + scène = l'autre bout du fondu). Encodeurs 1-4 = l'effet tenu ; 5 Tension ; 6 Color (filtre DJ) ; 7 profondeur du LFO ; 8 Echo. Double = pad XY ; **en XY, Select + encodeur 3 = l'effet que joue le pad XY** (Select + encodeurs 1-2 = ses axes ; l'écran le rappelle : `Select+enc 3=fx`) ; des pads tenus en Note quand Double ouvre le pad XY = plusieurs effets sous un doigt (le dernier appuyé donne les axes) ; XY Dose (MOD page 1, encodeur 8 : FULL ou PRESS) revient avec Undo et voyage dans la banque. Repeat tenu = roulement du master (boutons de scène = sa vitesse, dont 1/4t, 1/8t, 1/16t, 1/32t en triolets) ; RPT et roulement suivent le swing de Core, aussi en croches ; **Delete + Repeat = TAILS**. Un riser tenu (rangée 4) affiche la mesure en cours : `RISE 2/4 100%`. IMPACT et SUBDROP tombent aussi fort que la dose le dit au départ : 60 % est 2 dB sous 100 %.
 
 **Réglages du 25/12** (à 0 = le son d'avant) : **CRUSH** `Cr Fold` (l'onde repliée sur elle-même derrière les bits) ; **DOWNSMP** `Ds Ring` et `Ds Note` (modulation en anneau, accordée sur la tonique) ; **ROOM** `Rm Gate` (la pièce coupée net après chaque frappe, de 0,45 s à 80 ms) ; **TAPESTOP** `Ts Kind` : STOP, SPIN UP (la bande démarre), YOYO (elle ralentit puis rattrape, à chaque Time) ; **GATE** `Gat Patt` : 3-3-2, GALLOP, CLAVE en plus. LFO, MOD, scènes et MUTATE les prennent.
+
+Dans **TAPESTOP**, essayez Ts Kind sur VINYL pour ralentir le disque et perdre les aigus, ou BACKSPIN pour le lancer à l’envers. **REVERSE** sur SCRUB frotte les derniers temps dans les deux sens. Rev Sprd disperse les grains. Sous **PHASE 90**, Phs Flng fait croiser deux bandes. Spr Hit frappe le ressort de **SPRING** au départ.
+
+Dans **DOWNLIFT**, Dl Kind sur REESE fait descendre une basse désaccordée. **COMB** suit la gamme avec Cmb Tune sur SCALE et l’accord avec CHORD. Dans **REVCYM**, choisissez SIREN UP ou SIREN DN puis faites varier Sir Bend et la pression pour courber la hauteur.
 
 **Réglages du 26/12** (à CUT, le son d'avant) : **KILL LO, MID, HI** `Old` : CUT, 1 BAR, 2 BARS, 4 BARS ; la bande coupée est remplacée par ce qu'elle jouait une, deux ou quatre mesures plus tôt, en boucle et en place, tant que le pad est tenu. Pour passer d'une scène à l'autre par les graves : KILL LO tenu, changer la scène, lâcher sur le temps. `Fade` = elle s'use à chaque tour (0 = jamais). Sous 88 BPM, 4 BARS n'en garde que deux. Les trois KILL tenus = toute l'ancienne mesure. **FREEZE** `Frz Grab` sur **SPECTRUM** : écoute une croche, puis tient chaque partiel à sa hauteur (`Frz Rel` = il s'éteint au lâcher). MUTATE laisse un KILL sur CUT s'il y est.
 
@@ -44,11 +60,12 @@ Rangée du bas : 1 UNLATCH (Shift = tout s'éteint sur le prochain 1), 2 TAILS, 
 | Onglet / page                          | Contenu                                                                                            |
 | -------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | SOURCE                                 | Les 4 réglages de l'effet choisi, Effect, niveau de famille, Base, Quant                           |
-| FILTRE 1-6, AMPLI 1-6, FX 1-5, PAS 1-4 | Deux effets par page (4 réglages chacun)                                                           |
+| FILTER 1-6, DESTROY 1-6, SPACE 1-5, REPEAT 1-4 | Deux effets par page (4 réglages chacun)                                                           |
+| REPEAT 5/5 FEEL | RPT 1/4, 1/8, 1/16, 1/32, STUTTER et GATE. Choisissez un rythme droit, en triolet ou pointé. Encodeurs 7 et 8, Cmb Tune et Sir Bend. |
 | MOD (3 pages)                          | LFO Rate, LFO Shp, LFO Dest, LFO Dpth, Effect, XY X, XY Y, XY Dose (FULL / PRESS) ; CV IN ; CV OUT |
 | MACHINE 1/3                            | Tension, Color, Echo, Trans, TransAmt, Ceiling, Order, Rack Nrg                                    |
 | MACHINE 2/3, 3/3                       | Niveaux des familles ; Next, Bars, Morph, Hold, AutoStor, —, Send, Bypass                          |
-| +TRANS 1/7 … 7/7                       | Slot, Stretch, Depth, Land, Lane, Knobs, Plays, Sound ; CLIP, LIBERTÉ (enc. 8) ; les risers ; SEND C par machine |
+| +TRANS 1/7 … 7/7                       | Slot, Stretch, Depth, Land, Lane, Knobs, Plays, Sound ; CLIP, FREEDOM (enc. 8) ; les risers ; SEND C par machine |
 
 **Browse** : 4 pages de scènes A1-D8 (32), puis 21 presets : DUB ECHO, LO-FI, TELEPHON, PUMPING, BIG HALL, SHIMMER, SPRINGS, TAPE, GATE 16, HALFTIME, NIGHT, PHASE 90, ROBOT, WIDE OFF, DESERT, SCREAMER, BUILD303, TRANCEGT, PRE DROP, DUB END, RPT SHUF. Charger = régler sans lancer ; Shift + preset = verrouillé. **User** = tout le set.
 

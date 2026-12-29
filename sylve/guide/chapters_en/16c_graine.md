@@ -15,14 +15,18 @@ Time (SOURCE 1/9, encoder 4): FREE, REPITCH (the speed, like a record), BEATS (t
 
 ## On its page
 
+Click **LOAD A FILE** in an empty slot or the name of the loaded file. To receive a sound from ATELIER, select GRAINE and the slot beside **SEND** in ATELIER. The WAV lands in that slot.
+
 - **Three views**: WAVE, STEPS and NOTES. **YOUR SLOTS** is at the right of the first line.
-- **The eight slots**, at the left: a click opens one, the triangle plays it. Right click an empty one to load a file, or drop files anywhere on the page.
+- **The eight slots**, at the left: a click opens one, the triangle plays it. Right click an empty one to load a file, or drop a file on the slot you want.
 - **WAVE**: a click hears the file from there; a double click puts a cut; right click chooses the part. Over it: ONE, LOOP, SLICES or NOTES, how it starts, how it follows the tempo, REVERSE, GRAIN.
 - **STEPS**: a click writes the file at the last note played; Ctrl + drag copies a step; Shift + wheel = the next slice.
 - **At the top**: the length of the slot (128 steps at most) and what GEN makes: the sounds, the sequence, or all.
 - **RECORD**, under the wave: what it records, and for how many bars. LOCK keeps the slot away from GEN and MUTATE.
 - **The eight big knobs**: Tune, Start, End, Cutoff, Resonance, Attack, Decay, Slot Level.
 - **The tabs**: SOURCE (the play mode, the tempo and the loop, the slices, the grains, the files), FILTER, AMP, FX, MOD, SEQ, SETUP.
+- Drop a file on the slot you want. In **AMP > ENVELOPE**, set Hold, Attack and Decay. Hold a note or play a loop to hear Sustain and Release. **FILTER** offers GRAINE and 26 filters including LP 24. Positive **How Far** opens the filter and negative values close it. **How Fast** sets the decay. Attack, Sustain and Release complete the envelope.
+- In **FILTER > DIRT + EQ**, choose the Drive Type and Place. ITS OWN keeps the original processing, PRE comes before the filter and POST after it. In **FILTER > FOLD**, choose Type and Place and raise Amount. **FX > INSERTS** gives each slot two effects with Family, Effect and Mix.
 
 ## The buttons
 
@@ -72,11 +76,11 @@ Tabs SOURCE (9 pages), FILTER (2), AMP (3), FX (4), MOD (5), SEQ (3), MACHINE, +
 | SOURCE 7/9 | TAPE: T.Soft, T.Wow, T.Tone, T.Len; CMI, LM-1, SP1200: C.Rate, C.In, C.Filt, C.Track |
 | SOURCE 8/9 DISC | D.Move, D.Time, D.Span, D.Weight, D.Fader, D.Hand |
 | SOURCE 9/9 ELASTIC | E.Form, E.Time, E.Size, E.Flat, E.Track |
-| FILTER 1/2 | Cutoff, Reso, Env Amt (closes after the hit), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
-| FILTER 2/2 | Type, Drv Type, Downsmp, Low, High |
+| FILTER 1/2 | Cutoff, Reso, Env Amt (positive or negative), F.Decay, Low Cut, Drive, Crush, Vel>Flt |
+| FILTER 2/2 | Type, Drv Type, Downsmp, Low, High, DrvPos, Fold, FoldTyp |
 | AMP 1/3 | Attack, Hold (on the tempo), Decay, Level, Pan, Vel, `Sl REV`, `Sl ECHO` |
 | AMP 2/3 | FDecay, EnvAmt (the filter); P.Dec, P.Env (the pitch); M.Att, M.Dec, M.Amt, M.To |
-| AMP 3/3 | **Sustain**, **Release**, **Vary** |
+| AMP 3/3 | **Sustain**, **Release**, **Vary**, F.Att, F.Sus, F.Rel |
 | FX 1/4 SENDS (sends) | Master, `REVERB`, `ECHO`, `GRAINS`, `SHIMMER` |
 | FX 2/4, 3/4 | INSERT, INSERT 2 of the slot (Add Effect goes there) |
 | FX 4/4 SEND/DUCK | `REVERB`, `ECHO`, Duck, DuckRel |
@@ -87,7 +91,7 @@ Tabs SOURCE (9 pages), FILTER (2), AMP (3), FX (4), MOD (5), SEQ (3), MACHINE, +
 | MACHINE | Master, source, destination, length and mute of the RESAMPLE |
 | +SLICE | Cut, Slices, Start, End, the slice and its edge (cutting by hand) |
 
-**FILTER 2/2, Type**: GRAINE (its own low-pass, the default), LP 12, HP 12, BP, LP 24, HP 24, MS-20, SEM, NOTCH, LADDER, 303, POLIVOKS, WASP, COMB, VOWEL, then **JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, BANDPASS, BELGRAD** (the FORÊT circuits). These last eight play in mono on the slot (a panned slot stays in its place, a wide file gets narrower). Can be locked per step.
+**FILTER 2/2, Type**: GRAINE (its own low-pass, the default), LP 12, HP 12, BP, LP 24, HP 24, MS-20, SEM, NOTCH, LADDER, 303, POLIVOKS, WASP, COMB, VOWEL, then **JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, BANDPASS, BELGRAD**, then SCREAM, SYNTHI, MORPH and COMB-. JUPITER through BELGRAD play in mono on the slot (a panned slot stays in its place, a wide file gets narrower). Can be locked per step.
 
 **Voice SP1200** (SOURCE 6/9): 12 bits at 26 kHz; pitch is made by skipping or repeating the stored samples. Turn TUNE down: the grain gets coarser. C.Track to the right = fixed filter, to the left = it closes with the sound (F.Decay says how fast). Lower C.Rate = the record sampled too fast.
 

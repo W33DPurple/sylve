@@ -420,7 +420,7 @@ const facade::Help kEpineHelp = {
 		"MUTATE and DICE pass it by); Delete + tap = empty it; Duplicate + tap + tap = copy the first onto the second.",
 		"Beside the pads: the wave and the note of the pad chosen. PITCH, TONE, LEVEL = a line drawn along the sound: drag a point, "
 		"drag the line to bend it, double-click = a point more or less, right button = shapes, how long, how far. KNOBS = its eight knobs. "
-		"On the Push: AMP 2/2 DRAWN.",
+		"On the Push: AMP 2/3 DRAWN, 3/3 Attack Hold Decay. FILTER 1/2 filter envelope and second drive, 2/2 fold.",
 		"Files: drop WAV, AIFF, MP3 or FLAC on the pads (several, or a folder: a pad each), or SOURCE 5/5 FILE on the Push: Folder, File, Start, Slices, "
 		"Reverse, Stretch (the time apart from the pitch), Formant, Chop (its hits over the row).",
 		"Encoders: PITCH SWEEP LENGTH SPACE DRIVE TONE SPREAD LEVEL of the pad tapped (Shift = fine). Device > SOURCE 2/5: FAMILY SHAPE "
@@ -436,7 +436,7 @@ const facade::Help kEpineHelp = {
 		"FX 1/3 SPACE: the machine's reverb and echo on the tempo (each pad sends its SPACE), Space = ORIG, ROOM, PLATE, HALL, CAVE or BLOOM; FX 2/3: Core's "
 		"buses; FX 3/3: an effect of the pad's own (DISPERSE COMB FLANGE PHASER SHIFT RING FOLD STUTTER ECHO ROOM VOWEL) on encoders 1-4, the insert "
 		"of the whole machine on 5-8: the effect (Shift: by family), MIX, PRE (the pads, their room and echo left as they are) or POST (all of it) "
-		"(Shift: slot B, a second effect after the first), its first setting; every setting on the panel, FX > INSERT. MOD 4/5 and 5/5: two movers a pad. "
+		"(Shift: slot B, a second effect after the first), its first setting; every setting on the panel, FX > INSERT. FX > PAD INSERT in the app adds one house effect to the selected pad (16 per kit). MOD 4/5 and 5/5: two movers a pad. "
 		"SEQ 2/3 GEN: LIFE = how many pads get lines, movers and effects; SERIES = the sounds of a row are one sound's answers (ROWS), or the whole kit is of one matter (KIT). + GLOBAL: eight "
 		"offsets on every pad at once (what MOD routes and LIVE move best).",
 		"Scene buttons: the 32 patterns (A1-D8), each with its 64 sounds, its sequence and its controls. Tap: on the next bar; Shift + "
@@ -457,6 +457,15 @@ struct EpineWidget : ModuleWidget, appcore::Does {
 	/// [x 0..255, y, bend -100..100]; "mv", the eight steps of its two movers; "w", what it last sounded like: the seconds of the
 	/// picture, those of its LENGTH, the top and the foot of each column. "pen": the pad of each row that a click writes; "lit":
 	/// the 64 pads, 1 just struck; "sh": sixteen columns each. A column is a letter, 35 + 0..56.
+	static std::string quotedFx(const char* t) {
+		std::string out = "\"";
+		for (; t && *t; ++t) {
+			if (*t == '"' || *t == '\\')
+				out += '\\';
+			out += *t;
+		}
+		return out + "\"";
+	}
 	std::string pageState() const {
 		const pushepine::Surface::Shown& s = m->surface_->front();
 		std::string o = string::f("{\"sel\":%d,\"pen\":[", s.sel);
@@ -492,7 +501,25 @@ struct EpineWidget : ModuleWidget, appcore::Does {
 		for (int p = 0; p < epine::kPads; p++)
 			for (int c = 0; c < pushepine::Surface::kSmallCols; c++)
 				o += static_cast<char>(35 + s.mini[p][c]);
-		return o + "\"}";
+		const auto& a = s.padInsert;
+		const auto& spec = core::insertSpec(a.fx);
+		o += string::f("\",\"pi\":{\"fx\":%d,\"f\":%d,\"i\":%d,\"count\":%d,\"full\":%d,\"mix\":%.9g,\"params\":[",
+		               int(a.fx), int(spec.family), appcore::insertPlace(a.fx), s.insertCount, int(s.insertFull), double(a.mix));
+		for (int k = 0; k < spec.count; ++k) {
+			const auto& d = spec.p[k];
+			char value[48];
+			core::insertValueText(a.fx, k, a.p[k], value, sizeof(value));
+			if (k)
+				o += ',';
+			o += "[" + quotedFx(d.name) + string::f(",%.9g,%.9g,", double(a.p[k]), double(d.def)) + quotedFx(value) + ",[";
+			for (int j = 0; j < d.steps; ++j) {
+				if (j)
+					o += ',';
+				o += d.labels ? quotedFx(d.labels[j]) : quotedFx(std::to_string(j + 1).c_str());
+			}
+			o += "]]";
+		}
+		return o + "]}}";
 	}
 	/// Of the pad chosen, `n` 1 when a gesture begins. "line", "line point x y bend" (point 8: one more, 9: the one `x` away);
 	/// "form", "line form" of the ten; "mstep", "mover step value".
@@ -535,16 +562,85 @@ struct EpineWidget : ModuleWidget, appcore::Does {
 				return said = "A file on this pad first", false;
 			return said = all ? "Cut over the rows" : "Cut over the row", act(all ? pushepine::PD_CHOPALL : pushepine::PD_CHOP, pad);
 		}
+		const auto& view = s.front();
+		const auto room = [&](int p) { return view.choices.room(p); };
+		if (is("padfx")) {
+			int p, k, fx;
+			float v;
+			if (std::sscanf(word, "%d %d %d %f", &p, &k, &fx, &v) != 4 || p != view.sel || k < -2 ||
+			    k >= core::kInsertParams || fx != view.padInsert.fx || !std::isfinite(v))
+				return false;
+			auto& surface = *m->surface_;
+			core::EditAsk e;
+			e.op = core::EA_SET;
+			e.element = static_cast<int8_t>(p);
+			e.a = static_cast<int16_t>(pushepine::kEditPadIns + k + 2);
+			e.b = fx;
+			e.v = v;
+			if (k == -2) {
+				if (n < 0 || n >= core::IFAM_COUNT || v < 0.f || v >= core::IFX_COUNT)
+					return false;
+				const int choice = n ? appcore::insertNth(n, int(v)) : 0;
+				if (choice == fx)
+					return true;
+				if (choice && !room(p))
+					return said = "Pad inserts full (16/16) - free one", false;
+				e.v = float(choice);
+				e.b = -1;
+				if (choice) {
+					auto a = view.padInsert;
+					a.choose(choice);
+					e.b = surface.engine.padRack.stageUi(p, a, surface.ins.srShared.load());
+					if (e.b < 0)
+						return said = "Insert change pending", false;
+				}
+			}
+			else {
+				if (n || !pageGesture_)
+					pageGesture_ = 0x5000 | ((pageGesture_ + 1) & 0x0fff);
+				e.gesture = core::kEditGestureBase + pageGesture_;
+			}
+			if (surface.editor.ask(e))
+				return true;
+			if (k == -2 && e.b >= 0)
+				surface.engine.padRack.spare.store(e.b);
+			return said = "Edit queue full", false;
+		}
+		if (is("padswap"))
+			return n >= 0 && n < epine::kPads && act(pushepine::PD_SWAP, n, pad);
+		if (is("pastepad") || is("padonto")) {
+			const bool paste = is("pastepad");
+			if (paste && !padKept_)
+				return said = "Copy one first", false;
+			const int to = paste ? pad : n;
+			if (to < 0 || to >= epine::kPads || (!paste && to == pad))
+				return false;
+			const auto a = paste ? view.copiedInsert : view.choices.get(pad);
+			if (a.fx && !room(to))
+				return said = "Pad inserts full (16/16) - free one", false;
+			auto& surface = *m->surface_;
+			core::EditAsk e;
+			e.op = core::EA_ACTION;
+			e.a = pushepine::PA_PAD;
+			e.b = (paste ? pushepine::PD_PASTE : pushepine::PD_ONTO) << 16 | pad << 8 | to;
+			if (a.fx) {
+				const int i = surface.engine.padRack.stageUi(to, a, surface.ins.srShared.load());
+				if (i < 0)
+					return said = "Insert change pending", false;
+				e.element = static_cast<int8_t>(i + 1);
+			}
+			if (surface.editor.ask(e))
+				return said = paste ? "Pasted" : "Copied", true;
+			if (e.element > 0)
+				surface.engine.padRack.spare.store(e.element - 1);
+			return said = "Edit queue full", false;
+		}
 		if (is("lock"))
 			return act(pushepine::PD_LOCK, pad);
 		if (is("dice"))
 			return act(pushepine::PD_DICE, pad);
 		if (is("copypad"))
 			return padKept_ = true, said = string::f("Pad %d copied", pad + 1), act(pushepine::PD_KEEP, pad);
-		if (is("pastepad"))
-			return said = padKept_ ? "Pasted" : "Copy one first", padKept_ && act(pushepine::PD_PASTE, pad);
-		if (is("padonto"))
-			return n >= 0 && n < epine::kPads && act(pushepine::PD_ONTO, n, pad);
 		if (is("emptypad"))
 			return act(pushepine::PD_EMPTY, pad);
 		if (is("clearrow"))
@@ -711,6 +807,8 @@ struct EpineWidget : ModuleWidget {
 		look::makeRoom(this, roomMade);
 		ModuleWidget::step();
 		if (m) {
+			m->surface_->engine.padRack.prepareUi(m->surface_->front().upcoming, m->surface_->ins.srShared.load(), false);
+			m->surface_->engine.padRack.serviceUi();
 			m->serviceUser();
 			m->serviceFiles();  // (lot 16)
 			const std::string told = m->surface_->files.told();

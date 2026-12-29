@@ -99,19 +99,28 @@ inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v
 // (corr2 surface, S1 / T11 / X3) the charter's tabs (were SON, SORTIE): the same pages, the same numbers
 constexpr const char* kTabTitles[core::TAB_COUNT] = {"SOURCE", "FILTER", "AMP", "FX", "MOD", "SEQ", "MACHINE", "+"};
 // (corr surface, B6 / B9: T1, T3) PAS 2/3 GEN (Style 1, Target 7, Mutate 8, as every machine); MACHINE: Master on 1.
-constexpr core::TabSet kTabs = {{5, 0, 2, 3, 5, 3, 1, 1}, "GLOBAL", kTabTitles};
+constexpr core::TabSet kTabs = {{5, 2, 3, 3, 5, 3, 1, 1}, "GLOBAL", kTabTitles};
 enum DevPage {
-	DP_NONE, DP_SON1, DP_SON2, DP_SON3, DP_SON4, DP_FILE, DP_SORTIE, DP_DRAWN, DP_SPACE, DP_SENDS, DP_PADFX, DP_MOD, DP_CVIN, DP_CVOUT, DP_MOVE1, DP_MOVE2, DP_PAS, DP_GEN, DP_CHAIN, DP_MACHINE, DP_PLUS,
+	DP_NONE, DP_SON1, DP_SON2, DP_SON3, DP_SON4, DP_FILE, DP_DIRT, DP_FOLD, DP_SORTIE, DP_DRAWN, DP_ENV, DP_SPACE, DP_SENDS, DP_PADFX, DP_MOD, DP_CVIN, DP_CVOUT, DP_MOVE1, DP_MOVE2, DP_PAS, DP_GEN, DP_CHAIN, DP_MACHINE, DP_PLUS,
 	DP_COUNT
 };
-static_assert(DP_COUNT == 21, "twenty pages");  // (lot 16) + FILE, DRAWN, PAD FX, the two movers
-/// (29/12) The panel has two pages that the Push has not, those of the insert of the whole machine (core/Insert.hpp), after
-/// THIS PAD'S: a page more on the Push would move what a press of FX shows. Its tabs, its flat pages from and to the Push's.
+// Push-only pages. Keep the panel's flat page numbers (including INSERT 1/2).
 constexpr core::TabSet kPanelTabs = {{5, 0, 2, 5, 5, 3, 1, 1}, "GLOBAL", kTabTitles};
-constexpr int kPanelIns = DP_PADFX + 1, kPanelIns2 = DP_PADFX + 2;
-constexpr int panelFlat(int page) { return page <= DP_PADFX ? page : page + 2; }
-constexpr int panelPageOf(int flat) { return flat <= DP_PADFX ? flat : flat <= kPanelIns2 ? static_cast<int>(DP_NONE) : flat - 2; }
-static_assert(kPanelTabs.pages[core::TAB_FX] == kTabs.pages[core::TAB_FX] + 2, "the panel's FX: two pages more");
+constexpr int kPanelIns = 11, kPanelIns2 = 12;
+constexpr int panelFlat(int p) {
+	return p <= DP_FILE ? p : p == DP_ENV || p == DP_DIRT || p == DP_FOLD ? 10 :
+	       p <= DP_DRAWN ? p - 2 : p <= DP_PADFX ? p - 3 : p - 1;
+}
+constexpr int panelPageOf(int p) {
+	return p <= DP_FILE ? p : p <= 7 ? p + 2 : p <= 10 ? p + 3 : p <= kPanelIns2 ? 0 : p + 1;
+}
+constexpr bool panelRoundTrip() {
+	for (int p = 1; p <= 22; ++p)
+		if (p != kPanelIns && p != kPanelIns2 && panelFlat(panelPageOf(p)) != p)
+			return false;
+	return true;
+}
+static_assert(panelRoundTrip() && panelFlat(DP_PADFX) == 10 && panelFlat(DP_PLUS) == 22, "panel pages");
 /// A code of the pages: a param id, a knob of the pad chosen (kPad + k), or one of the X_.
 constexpr int kPad = 1000;
 constexpr int X_FAMILY = 2000, X_LOCK = 2001, X_AUTOSTORE = 2002, X_REC = 2003, X_STYLE = 2004;
@@ -143,6 +152,7 @@ constexpr const char* kFileCtlNames[FC_COUNT] = {"Folder", "File", "Chop"};
 /// (29/12) FX 3/3, encoders 5-8: the first four of the house's INSERT page, on the whole machine (the effect, MIX, PRE / POST
 /// or slot B with Shift, its first setting). Its other settings are on the panel.
 constexpr int X_INS = X_FILE + FC_COUNT, kPushIns = 4;
+constexpr int X_SH = X_INS + kPushIns;
 inline int burstGet(const Burst& b, int c) { return c == BU_N ? b.n : c == BU_GAP ? b.gap : c == BU_CLIMB ? b.climb : b.accel; }
 inline void burstSet(Burst& b, int c, int v) {
 	const int8_t x = static_cast<int8_t>(clampi(v, -100, 100));
@@ -174,11 +184,16 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{kPad + K_PAN, X_LOCK, X_FMODEL, X_FENV, X_BURST + BU_N, X_BURST + BU_GAP, X_BURST + BU_CLIMB, X_BURST + BU_ACCEL},  // (lot2012 filtres3) + the pad's filter MODEL
 	{X_LAYER + LC_FAM, X_LAYER + LC_MIX, X_LAYER + LC_DELAY, X_LAYER + LC_TRANS, X_LAYER + LC_LENGTH, X_LAYER + LC_TONE, X_LAYER + LC_SWEEP, X_LAYER + LC_DRIVE},
 	{X_FILE + FC_FOLDER, X_FILE + FC_FILE, kPad + K_SHAPE, kPad + K_RATE, kPad + K_CURVE, kPad + K_STRETCH, kPad + K_FORM, X_FILE + FC_CHOP},  // (lot 16)
+	{X_SH + core::shape::SH_FAMT, X_SH + core::shape::SH_FATK, X_SH + core::shape::SH_FDEC, X_SH + core::shape::SH_FSUS,
+	 X_SH + core::shape::SH_DRIVE, X_SH + core::shape::SH_DTYPE, X_SH + core::shape::SH_DPLACE, -1},
+	{X_SH + core::shape::SH_FOLD, X_SH + core::shape::SH_FTYPE, X_SH + core::shape::SH_FSYM, X_SH + core::shape::SH_FLEVEL,
+	 X_SH + core::shape::SH_FVEL, X_SH + core::shape::SH_FPLACE, -1, -1},
 	// (corr2 surface, S15) AMPLI: Master on MACHINE 1 alone. (lot 7) + the envelopes of the pad chosen on the free
 	// encoders, SOURCE's own knobs: its length and curve, its pitch's sweep, its filter's ENV, its level.
 	{kPad + K_LENGTH, P_CHOKE, P_VELTONE, P_PRESS, kPad + K_CURVE, kPad + K_SWEEP, X_FENV, kPad + K_LEVEL},
 	// (lot 16) DRAWN: a line along the sound, its points
 	{X_LIFE + LF_LINE, X_DEPTH, X_LIFE + LF_CYCLE, X_LIFE + LF_FORM, X_LIFE + LF_POINT, X_LIFE + LF_TIME, X_LIFE + LF_VALUE, X_LIFE + LF_BEND},
+	{X_SH + core::shape::SH_ATK, X_SH + core::shape::SH_HOLD, X_SH + core::shape::SH_DEC, -1, -1, -1, -1, -1},
 	{P_SIZE, P_DECAY, P_DAMP, P_WIDTH, P_ECHO, P_ETIME, P_EFB, P_SPACE},
 	{P_SENDA, P_SENDB, P_SENDC, P_SENDD, P_DUCK, -1, P_DUCKREL, -1},  // (corrlis) + DUCK
 	{X_LIFE + LF_FX, kPad + K_FXMIX, kPad + K_FXA, kPad + K_FXB, X_INS, X_INS + 1, X_INS + 2, X_INS + 3},  // (lot 16) the effect of the pad; (29/12) the insert
@@ -194,7 +209,19 @@ constexpr int kPageSlots[DP_COUNT][push::kEncoders] = {
 	{P_LEVEL, X_SMPSRC, X_SMPLEN, -1, -1, -1, -1, -1},  // (corr surface) Master on 1 (corr2: here alone); GEN went to PAS 2/3
 	{P_GPITCH, P_GSWEEP, P_GLENGTH, P_GSPACE, P_GDRIVE, P_GTONE, P_GSPREAD, P_GLEVEL},
 };
-inline bool padPage(int page) { return page == DP_SON1 || page == DP_SON2 || page == DP_SON3 || page == DP_SON4 || page == DP_FILE || page == DP_DRAWN || page == DP_PADFX || page == DP_MOVE1 || page == DP_MOVE2; }
+constexpr bool allShapeKnobs() {
+	for (int j : core::shape::kHitList) {
+		int n = 0;
+		for (int page : {DP_DIRT, DP_FOLD, DP_ENV})
+			for (int code : kPageSlots[page])
+				n += code == X_SH + j;
+		if (n != 1)
+			return false;
+	}
+	return true;
+}
+static_assert(allShapeKnobs(), "one Push encoder per hit control");
+inline bool padPage(int page) { return page == DP_ENV || page == DP_DIRT || page == DP_FOLD || page == DP_SON1 || page == DP_SON2 || page == DP_SON3 || page == DP_SON4 || page == DP_FILE || page == DP_DRAWN || page == DP_PADFX || page == DP_MOVE1 || page == DP_MOVE2; }
 
 // --- MOD, LIVE, the editor: the table of the settings --------------------------------------
 inline bool describeControl(int page, int enc, int el, core::ModTarget& m) {
@@ -292,9 +319,10 @@ constexpr int kEditLife = kEditLength + 1;  // (lot 16) + LifeCtl
 constexpr int kEditDraw = kEditLife + LF_COUNT;  // the panel's mouse: + line * (points + 2): a point put, added, taken away
 constexpr int kDrawAdd = kDrawPts, kDrawDel = kDrawPts + 1, kDrawRefs = kDrawPts + 2;
 constexpr int kEditFile = kEditDraw + DR_COUNT * kDrawRefs;  // + FileCtl
-constexpr int kEditShape = kEditFile + FC_COUNT;  // (29/12) + core::shape::Ctl: Sound::shape of the pad chosen (the panel's, no encoder)
+constexpr int kEditShape = kEditFile + FC_COUNT;  // (29/12) + core::shape::Ctl: Sound::shape of the pad chosen
 constexpr int kEditLast = kEditShape + core::shape::SH_COUNT - 1;
-static_assert(kEditLast < core::kEditValuesMax, "the refs of the editor fit");
+constexpr int kEditPadIns = kEditLast + 1;  // choose, mix, 8 settings; explicitly addressed pad
+static_assert(kEditPadIns + 9 < core::kEditValuesMax, "the refs of the editor fit");
 /// A point in one number (24 bits: a float holds them).
 inline float drawPack(int x, int y, int bend) { return static_cast<float>(x | (y + 100) << 8 | (bend + 100) << 16); }
 /// (lot 0412) Layer B's controls: their range, their value, set.
@@ -504,13 +532,13 @@ inline void editorBuild(core::EditorTable& t, int pad = 0, int fam = -1, int fx 
 	t.setPage(panelFlat(DP_CVOUT), core::EP_EMPTY, "MOD:CV OUT (jacks)");
 	t.setPage(panelFlat(DP_CHAIN), core::EP_CELLS, "SEQ:CHAIN");
 	t.setPage(DP_FILE, core::EP_CELLS, "SOURCE:FILE");  // (lot 16)
-	t.setPage(DP_DRAWN, core::EP_CELLS, "AMP:DRAWN LINES");
-	t.setPage(DP_PADFX, core::EP_CELLS, "FX:THIS PAD'S");
+	t.setPage(panelFlat(DP_DRAWN), core::EP_CELLS, "AMP:DRAWN LINES");
+	t.setPage(panelFlat(DP_PADFX), core::EP_CELLS, "FX:THIS PAD'S");
 	t.setPage(kPanelIns, core::EP_INSERT, "FX:INSERT");  // (29/12)
 	t.setPage(kPanelIns2, core::EP_INSERT2, "FX:INSERT 2");
 	t.setPage(panelFlat(DP_MOVE1), core::EP_CELLS, "MOD:MOVER 1");
 	t.setPage(panelFlat(DP_MOVE2), core::EP_CELLS, "MOD:MOVER 2");
-	core::shape::addCells(t, DP_PADFX, 0, "", kEditShape, core::shape::kHitList, core::shape::kHitCount);  // (29/12)
+	core::shape::addCells(t, panelFlat(DP_PADFX), 0, "", kEditShape, core::shape::kHitList, core::shape::kHitCount);  // (29/12)
 	t.linkMods(modTable());
 	for (int i = 0; i < t.count; i++) {  // (corr3) the knobs of a pad: its own targets ("12_CUTOFF")
 		const int k = t.c[i].t.ref - kEditPad;
@@ -526,7 +554,7 @@ enum PanelAction { PA_GEN, PA_MUTATE = PA_GEN + GS_COUNT, PA_DICE, PA_USER_SAVE,
                    PA_PAD,  // (app) a gesture of its page on a pad: `b` = PadDo << 16 | the other pad << 8 | the pad
                    PA_COUNT };  // (lot 16) PA_LINE: the line the panel shows (nothing to undo)
 
-enum PadDo { PD_LOCK, PD_DICE, PD_KEEP, PD_PASTE, PD_ONTO, PD_EMPTY, PD_CHOP, PD_CHOPALL, PD_ROW, PD_KIT };
+enum PadDo { PD_LOCK, PD_DICE, PD_KEEP, PD_PASTE, PD_ONTO, PD_EMPTY, PD_CHOP, PD_CHOPALL, PD_ROW, PD_KIT, PD_SWAP };
 
 /// The colours of a family on the pads.
 /// (lot 0412) A knob's name on the pad chosen: what it moves on a hosted family.
@@ -666,18 +694,57 @@ inline void kitText(const Kit& kit, const char* tag, std::string& out) {
 		soundText(s, out);
 		out += "\n";
 	}
+	for (int p = 0; p < kPads; ++p) {
+		if (!kit.inserts.id[p])
+			continue;
+		const PadInsert a = kit.inserts.get(p);
+		const auto& spec = core::insertSpec(a.fx);
+		char line[128];
+		std::snprintf(line, sizeof(line), "%s pfx %d %d %s %.9g", tag, p, int(a.generated), spec.key, double(a.mix));
+		out += line;
+		for (int k = 0; k < spec.count; ++k) {
+			std::snprintf(b, sizeof(b), " %.9g", double(a.p[k]));
+			out += b;
+		}
+		out += '\n';
+	}
 	if (std::fabs(kit.trim - 1.f) > 1e-6f) {  // (lot 0812I, niveaux) the GEN's trim (a kit of before: no line)
 		out += tag;
 		std::snprintf(b, sizeof(b), " trim %.6g\n", static_cast<double>(kit.trim));
 		out += b;
 	}
 }
-/// (lot 0812I, niveaux) "trim <g>" after a "<tag> " (a pad line's place): the
+/// "pfx pad gen key mix p..." or "trim <g>" after a "<tag> " (a pad line's place): the
 /// kit's trim read, true; anything else, false (a pad line). An ÉPINE of before
 /// reads the line as a pad it does not have and passes it by.
 inline bool trimRead(Kit& kit, const char* p) {
 	while (*p == ' ')
 		p++;
+	if (!std::strncmp(p, "pfx ", 4)) {
+		// One line only, shared by the patch, scenes and user bank.
+		char line[320] = {}, key[48] = {};
+		std::memcpy(line, p, std::min(sizeof(line) - 1, std::strcspn(p, "\r\n")));
+		int pad, gen, n = 0;
+		if (std::sscanf(line, "pfx %d %d %47s %n", &pad, &gen, key, &n) != 3 || pad < 0 || pad >= kPads)
+			return true;
+		PadInsert a;
+		a.choose(core::insertFind(key));
+		if (!a.fx)
+			return true;
+		a.generated = gen != 0;
+		const auto& spec = core::insertSpec(a.fx);
+		char* cur = line + n;
+		for (int k = -1; k < spec.count; ++k) {
+			char* end = nullptr;
+			const float v = std::strtof(cur, &end);
+			if (end == cur || !std::isfinite(v))
+				return true;
+			(k < 0 ? a.mix : a.p[k]) = core::InsertState::clampSetting(v, k < 0 ? 0 : spec.p[k].steps);
+			cur = end;
+		}
+		kit.inserts.put(pad, a);
+		return true;
+	}
 	if (std::strncmp(p, "trim ", 5))
 		return false;
 	kit.trim = clampTrim(static_cast<float>(std::strtod(p + 5, nullptr)));
@@ -892,6 +959,18 @@ inline void kitLoad(Kit& kit, const char* text) {
 	}
 }
 
+// Epine::userDecode calls kitLoad on the UI thread, before userApply
+// hands the kit to audio. Keep that handoff out of the stored Kit.
+struct IncomingKit : Kit {
+	PadRack* rack = nullptr;
+	std::atomic<float>* rate = nullptr;
+};
+inline void kitLoad(IncomingKit& k, const char* text) {
+	kitLoad(static_cast<Kit&>(k), text);
+	if (k.rack && k.rate)
+		k.rack->prepareUi(k.inserts, k.rate->load(), true);
+}
+
 struct Surface {
 	// (lot 0812, A1) Record belongs to ÉPINE (a pad held + Record = SAMPLE, alone
 	// = REC): Epine.cpp returns this as its recordMode(), so PlayWrite hands the
@@ -963,7 +1042,7 @@ struct Surface {
 	// glides to kGenLufs, its crests held under kGenCeiling. The Master turned
 	// by the hand, a pattern, an Undo, a kit loaded: it stops. Not saved (the
 	// trim is, with the kit).
-	static constexpr float kGenLufs = -15.f;     // at Master 0.7 (the median of the draws: -14.2)
+	static constexpr float kGenLufs = -18.f;     // new matches at Master 0.7; saved trims stay put
 	static constexpr float kGenCeiling = 8.f;    // volts: the inserts' guard (fbguard::softCeiling)
 	levelmatch::Matcher genMatch;
 	float genMatchMaster = 0.7f;  // the Master when it started (the hand moves it: it stops)
@@ -972,7 +1051,7 @@ struct Surface {
 	bool mutMatchFast = false;  // (corr rythme, C7) the match a MUTATE started: quicker (genMatchStart clears it)
 	float mutGlideA = 0.f;
 	// (corr rythme, C7) Where the last GEN's match landed (LUFS at Master 0.7, NaN: none yet):
-	// a MUTATE is matched to it, not to kGenLufs (a GEN held off -15 by its crests, INDUS
+	// a MUTATE is matched to it, not to kGenLufs (a GEN held off -18 by its crests, INDUS
 	// -17: the MUTATE after it went to -15, 1.8 LU from the GEN). Not saved.
 	float genLanded = __builtin_nanf("");
 	float sampleRate = 48000.f;
@@ -1022,15 +1101,34 @@ struct Surface {
 		Kit kit;
 		core::InsertState ins;  // (29/12)
 	};
-	UserSnap userSnap, userIn;
+	UserSnap userSnap;
+	struct Incoming {
+		Settings set;
+		IncomingKit kit;
+		core::InsertState ins;
+	} userIn;
 	char userName[9] = {};
 
+	// UndoStack swaps bytes and also saves aside/spare with memcpy. Keep
+	// the sparse pools outside those bytes. A snapshot owns one number.
+	struct Pools {
+		PadPool live, stored[kScenes];
+		bool same(const Surface& x) const {
+			if (!live.same(x.kit.inserts))
+				return false;
+			for (int i = 0; i < kScenes; ++i)
+				if (!stored[i].same(x.scene[i].kit.inserts))
+					return false;
+			return true;
+		}
+	};
 	struct State {
 		bool energy;  // (jeu, 25/12) kept by a turn of Energy: its Undo gives Energy back (elsewhere it stays the hand's)
 		Settings set;
-		Kit kit;
+		KitData kit;
 		Seq seq;
-		epine::Scene scene[kScenes];
+		epine::SceneData<KitData> scene[kScenes];
+		uint8_t pools = 0;
 		int sceneNow;
 		bool autoStore;
 		core::SceneChain<kScenes> chain;
@@ -1044,6 +1142,35 @@ struct Surface {
 	};
 	core::UndoStack<State> undo;
 	State scratch;
+	// Ring + scratch + Redo aside + spare. Index zero is always empty.
+	static constexpr int kPoolBanks = core::UndoStack<State>::kLevels + 4;
+	mutable Pools banks[kPoolBanks];
+	uint8_t savePools(const State& dst) const {
+		if (banks[dst.pools].same(*this))
+			return dst.pools;  // dropIdle compares the bytes, including this index
+		bool taken[kPoolBanks] = {true};
+		for (const auto& e : undo.entry)
+			taken[e.state.pools] = true;
+		taken[undo.aside.state.pools] = true;
+		taken[scratch.pools] = true;
+		// spare is only used for comparison, never restored. At least one free.
+		uint8_t i = 1;
+		while (taken[i])
+			++i;
+		banks[i].live = kit.inserts;
+		for (int j = 0; j < kScenes; ++j)
+			banks[i].stored[j] = scene[j].kit.inserts;
+		return i;
+	}
+	template <class D, class S>
+	static void copySceneData(D& dst, const S& src) {
+		dst.used = src.used;
+		std::memcpy(dst.name, src.name, sizeof(dst.name));
+		std::memcpy(dst.v, src.v, sizeof(dst.v));
+		static_cast<KitData&>(dst.kit) = src.kit;
+		dst.seq = src.seq;
+		dst.ins = src.ins;
+	}
 
 #ifdef PUSHRACK_APP
 	/// (app) What each of the 64 pads last sounded like, sixteen columns, 0..56 (all 0: not heard yet): a row of pads each
@@ -1069,6 +1196,10 @@ struct Surface {
 #endif
 	// What the panel draws (UI thread): published at each redraw.
 	struct Shown {
+		PadInsert padInsert, copiedInsert;
+		PadPool upcoming, choices;
+		int insertCount = 0;
+		bool insertFull = false;
 		int sceneNow = -1, queued = -1, sel = 0;
 		int8_t chainNext[kScenes] = {};
 		uint32_t used = 0;
@@ -1150,6 +1281,8 @@ struct Surface {
 		std::memset(struckRow, -1, sizeof(struckRow));
 		std::memset(struckStep, -1, sizeof(struckStep));
 		engine.sampler.files = &files;  // (lot 16)
+		userIn.kit.rack = &engine.padRack;
+		userIn.kit.rate = &ins.srShared;
 		engine.ins = &ins;  // (29/12)
 		param(0);  // the tables, built here (not on the audio thread)
 		modTable();
@@ -1157,7 +1290,7 @@ struct Surface {
 		style(0);
 		editor.showChains(true);
 #ifdef PUSHRACK_APP
-		editor.steps.open(kAppLines, kRows + 1, kAppWords, AW_COUNT, kAppHeads, 2);
+		editor.steps.open(kAppLines, kRows + 1, kAppWords, AW_COUNT, kAppHeads, 3);
 		editor.steps.lockKey = [](int r, int i) { return kAppKey * (r + 1) + i; };
 #endif
 		setSampleRate(48000.f);
@@ -1309,8 +1442,11 @@ struct Surface {
 			return;
 		keepText("insert");
 		ins.s.spare[2] &= static_cast<uint8_t>(~5);  // the hand's: GEN leaves it
+		const int old = ins.s.fx;
 		ins.s.fx = static_cast<uint8_t>(f);
 		ins.diceNow();
+		if (old != ins.s.fx)
+			clearAppInsert();
 		sayInsert();
 	}
 
@@ -1432,9 +1568,10 @@ struct Surface {
 	void capture(State& s) const {
 		s.set = set;
 		s.kit = kit;
+		s.pools = savePools(s);
 		s.seq = seq;
 		for (int i = 0; i < kScenes; i++)
-			s.scene[i] = scene[i];
+			copySceneData(s.scene[i], scene[i]);
 		s.sceneNow = sceneNow;
 		s.autoStore = autoStore;
 		s.chain.copyFrom(sceneChain);
@@ -1454,11 +1591,14 @@ struct Surface {
 		set = s.set;
 		if (!s.energy)
 			set.v[P_ENERGY] = e;  // the strip stays the hand's
-		kit = s.kit;
+		static_cast<KitData&>(kit) = s.kit;
+		kit.inserts = banks[s.pools].live;
 		genMatch.stop();  // (lot 0812I, niveaux) the kit is another
 		seq = s.seq;
-		for (int i = 0; i < kScenes; i++)
-			scene[i] = s.scene[i];
+		for (int i = 0; i < kScenes; i++) {
+			copySceneData(scene[i], s.scene[i]);
+			scene[i].kit.inserts = banks[s.pools].stored[i];
+		}
 		sceneNow = s.sceneNow;
 		autoStore = s.autoStore;
 		sceneChain.copyFrom(s.chain);
@@ -1510,6 +1650,7 @@ struct Surface {
 			set.v[k] = clampParam(k, scene[s].v[k]);
 		set.v[P_ENERGY] = e;
 		kit = scene[s].kit;
+		engine.padRack.take(kit.inserts, sampleRate, false);
 		insPut(scene[s].ins);  // (29/12)
 		genMatch.stop();  // (lot 0812I, niveaux)
 		seq = scene[s].seq;
@@ -2673,6 +2814,7 @@ struct Surface {
 	float sendL = 0.f, sendR = 0.f;  // (29/12) what the sends take: before the insert at POST
 	/// One sample (volts). `voiceOn`: the module's switch.
 	void process(bool voiceOn, float& l, float& r) {
+		engine.padRack.sync(kit.inserts, sampleRate);
 		engine.even = drawLaw > 0;  // (lot 30)
 		if (chopWait > 0)
 			chopWait--;
@@ -2701,6 +2843,10 @@ struct Surface {
 		}
 		l = r = sendL = sendR = 0.f;
 		if (engineFrozen || !voiceOn) {
+			if (engine.padRack.ringing) {
+				float a = 0.f, b = 0.f, c = 0.f, d = 0.f;
+				engine.padRack.render(a, b, c, d);
+			}
 			if (ins.sounding()) {  // (29/12) its fades and its tail go on, unheard
 				float a = 0.f, b = 0.f;
 				ins.pre(a, b);
@@ -2899,6 +3045,7 @@ struct Surface {
 			kitHeard(sc.kit);
 			cleanKit(sc.kit);
 			genInsert(sc.ins, st, sd);
+			genPadInsert(sc.kit.inserts, sc.kit, sd);
 		}
 		if (tg != GT_SOUNDS) {
 			lineWrite(sc.seq, st, sd, genSeedBack);
@@ -2947,6 +3094,30 @@ struct Surface {
 		to.fx = fx;
 		to.mix = (harsh ? 0.12f : 0.18f) + (harsh ? 0.12f : 0.2f) * d.uniform();
 		to.spare[2] |= 1u;
+	}
+	// Independent dice: one pad in one kit out of eight, never a hand edit.
+	void genPadInsert(PadPool& pool, const Kit& k, uint32_t seed) const {
+		if (drawLaw < 2)
+			return;
+		for (int p = 0; p < kPads; ++p)
+			if (!k.pad[p].lock && !padKept(k.pad[p]) && pool.id[p] && pool.get(p).generated)
+				pool.clear(p);
+		core::insdice::Rng d(hash32(seed ^ 0x7adf001u));
+		if (d.below(8))
+			return;
+		const int start = d.below(kPads);
+		for (int j = 0; j < kPads; ++j) {
+			const int p = (start + j) % kPads;
+			if (k.pad[p].lock || padKept(k.pad[p]) || pool.id[p] || !pool.room(p))
+				continue;
+			static constexpr int fx[] = {core::IFX_COMB, core::IFX_P90, core::IFX_FLANGER, core::IFX_JUNO};
+			PadInsert a;
+			a.choose(fx[d.below(4)]);
+			a.generated = true;
+			a.mix = 0.12f + 0.12f * d.uniform();
+			pool.put(p, a);
+			break;
+		}
 	}
 	Kit mutWas;  // the kit before a MUTATE (kitHeard)
 	/// What GEN or MUTATE (`was`: the kit before it) drew is heard (padHeard).
@@ -3014,6 +3185,8 @@ struct Surface {
 			kitHeard(kit);
 			cleanKit(kit);
 			genInsert(ins.s, st, genSeed);
+			genPadInsert(kit.inserts, kit, genSeed);
+			engine.padRack.take(kit.inserts, sampleRate, false);
 			anchor = kit;
 			anchorSet = true;
 		}
@@ -3033,6 +3206,7 @@ struct Surface {
 			return;
 		}
 		keepText("pad INIT");
+		kit.inserts.clear(sel);
 		kit.pad[sel] = drySound(kit.pad[sel]);
 		engine.retune(sel, kit.pad[sel]);
 		const int r = rowOf(sel), c = colOf(sel);
@@ -3164,7 +3338,15 @@ struct Surface {
 			guide.say("no GEN to come back to");
 			return;
 		}
+		PadPool next = kit.inserts;
+		for (int p = 0; p < kPads; ++p)
+			if (!kit.pad[p].lock)
+				next.clear(p);
+		for (int p = 0; p < kPads; ++p)
+			if (!kit.pad[p].lock && !next.put(p, anchor.inserts.get(p)))
+				return padFull();
 		keep("back to the GEN");
+		kit.inserts = next;
 		for (int p = 0; p < kPads; p++)
 			if (!kit.pad[p].lock)
 				kit.pad[p] = anchor.pad[p];
@@ -3209,6 +3391,7 @@ struct Surface {
 		}
 		if (deleteHeld) {
 			keepText("pad emptied");
+			kit.inserts.clear(pad);
 			kit.pad[pad] = Sound();
 			sel = pad;
 			guide.say("pad %d emptied", pad + 1);
@@ -3220,7 +3403,11 @@ struct Surface {
 				guide.say("pad %d: tap where to copy", pad + 1);
 			}
 			else if (dupFrom != pad) {
+				const auto a = kit.inserts.get(dupFrom);
+				if (a.fx && !kit.inserts.room(pad))
+					return padFull();
 				keepText("pad copied");
+				kit.inserts.put(pad, a);
 				bool lk = kit.pad[pad].lock;
 				kit.pad[pad] = kit.pad[dupFrom];
 				kit.pad[pad].lock = lk;
@@ -3727,6 +3914,17 @@ struct Surface {
 					break;
 				}
 				int code = devPage > 0 && devPage < DP_COUNT ? kPageSlots[devPage][i] : -1;
+				if (code >= X_SH && code < X_SH + core::shape::SH_COUNT) {
+					const int j = code - X_SH;
+					const auto& d = core::shape::kDefs[j];
+					const float step = d.steps ? 1.f : (d.max - d.min) * (shift ? 0.001f : 0.01f);
+					keepGesture(12000 + sel * core::shape::SH_COUNT + j, d.name);
+					editorSet(kEditShape + j, kit.pad[sel].shape.v[j] + step * e.delta);
+					char word[32];
+					core::shape::text(j, kit.pad[sel].shape.v[j], word, sizeof(word));
+					guide.say("Pad %d  %s %s", sel + 1, d.name, word);
+					break;
+				}
 				if ((code >= X_FAMILY && code <= X_LIBERTE) || code == X_FMODEL || code == X_PULSES || code == X_ROTATE || code == X_FENV || (code >= X_BURST && code < X_BURST + BU_COUNT) || (code >= X_LIFE && code < X_LIFE + LF_COUNT) || (code >= X_FILE && code < X_FILE + FC_COUNT)) {  // (lot2012 filtres3) + MODEL; (corrfiltres) ENV; (lot 16) Life.hpp
 					specialTurn(code, e.delta);
 					break;
@@ -3976,6 +4174,7 @@ struct Surface {
 		set = userIn.set;
 		set.v[P_ENERGY] = e;
 		kit = userIn.kit;
+		engine.padRack.take(kit.inserts, sampleRate, true);
 		insPut(userIn.ins);  // (29/12) an entry of before: none
 		genMatch.stop();  // (lot 0812I, niveaux)
 		sceneNow = -1;
@@ -4260,14 +4459,35 @@ struct Surface {
 		}
 		setValue(ref, v);
 	}
+	// Main locks belong to the old effect. Keep MIX and unrelated locks.
+	void clearAppInsert() {
+		insLockMask &= 1u << IL_MIX;
+		for (int r = 0; r < kRows; r++)
+			for (int i = 0; i < kStepsMax; i++) {
+				if (!seq.locked(r, i))
+					continue;
+				auto& set = seq.lockPool[seq.lockAt[r][i] - 1];
+				int n = 0;
+				for (int k = 0; k < kStepLocks && set.K[k]; k++)
+					if (set.K[k] <= K_COUNT + IL_MAIN) {  // stored key + 1
+						set.K[n] = set.K[k];
+						set.V[n++] = set.V[k];
+					}
+				for (int k = n; k < kStepLocks; k++)
+					set.K[k] = 0, set.V[k] = 0.f;
+				if (!n)
+					seq.lockAt[r][i] = 0;
+			}
+	}
 #ifdef PUSHRACK_APP
 	// --- (app) the steps of its page (core/AppSteps.hpp): a line a row, "s" the pad of the row; then the 64 pads,
 	// to look at: which family each one plays, which ones GEN passes by ---------------------------------------
-	enum AppWord { AW_ON, AW_PAD, AW_VEL, AW_PROB, AW_RATCH, AW_MICRO, AW_COND, AW_LOCKS, AW_FAMILY, AW_KEPT, AW_INS, AW_FX, AW_MIX, AW_COUNT };
+	enum AppWord { AW_ON, AW_PAD, AW_VEL, AW_PROB, AW_RATCH, AW_MICRO, AW_COND, AW_LOCKS, AW_FAMILY, AW_KEPT, AW_INS, AW_FX, AW_MIX, AW_Q1, AW_Q2, AW_Q3, AW_Q4, AW_Q5, AW_COUNT };
 	static constexpr appcore::StepWord kAppWords[AW_COUNT] = {{"on", 1.f}, {"s", 1.f}, {"v", 1.f}, {"p", 1.f}, {"r", 1.f}, {"mi", 1.f}, {"c", 1.f}, {"lk", 1.f}, {"fa", 1.f}, {"ve", 1.f},
-	    {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f}};  // (29/12) its dose of the insert, as RACINE
+	    {"ins", 1.f}, {"ef", 1.f}, {"mix", 0.01f},
+	    {"q1", 1.f}, {"q2", 1.f}, {"q3", 1.f}, {"q4", 1.f}, {"q5", 1.f}};  // (29/12) its dose of the insert, as RACINE
 	static constexpr const char* kAppLines[9] = {"T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "PADS"};
-	static constexpr const char* kAppHeads[2] = {"seq", "pad"};
+	static constexpr const char* kAppHeads[3] = {"seq", "pad", "models"};
 	static_assert(kRows == 8 && kPads <= 128 && kStepsMax <= 128, "a line a row, one for the pads");
 	static constexpr int kAppKey = 128;  // EditorLink::lockStep from the page: the row + 1, the step
 	Seq appWas;                          // the steps before the gesture appWasOf
@@ -4290,6 +4510,21 @@ struct Surface {
 			appWasOf = e.gesture, appWas = seq;
 		keepGesture(e.gesture, "steps");
 		int8_t& c = seq.cell[r][i];
+		// 0 follows the effect, 1..1001 holds a normalized value (including zero).
+		if (e.a >= AW_Q1 && e.a < AW_COUNT) {
+			const int m = e.a - AW_Q1, fx = ins.s.fx;
+			const int slot = core::insertSpec(fx).main[m];
+			if (slot < 0 || v < 0 || v > 1001)
+				return;
+			const int key = K_COUNT + IL_MAIN + m;
+			if (!v)
+				stepLockOff(r, i, key);
+			else if (stepLockAt(r, i, K_COUNT + IL_MIX) >= 0) {
+				const float u = static_cast<float>(v - 1) * 0.001f;
+				stepLockSet(r, i, key, u);
+			}
+			return;
+		}
 		switch (e.a) {
 			case appcore::kStepClear: clearStep(r, i); return;
 			case appcore::kStepCopy: {
@@ -4335,9 +4570,9 @@ struct Surface {
 			case AW_RATCH: seq.ratch[r][i] = static_cast<uint8_t>(clampi(v - 1, 0, kRatchMax - 1)); break;
 			case AW_MICRO: seq.micro[r][i] = static_cast<int8_t>(clampi(v * (kMicroPerSix / 24), -kMicroMax, kMicroMax)); break;
 			case AW_COND: seq.cond[r][i] = static_cast<uint8_t>(clampi(v, 0, core::kTrigConds - 1)); break;  // its page lists core::TrigCond
-			case AW_INS:  // (29/12) a family: its first effect; none: this step as the others
+			case AW_INS:  // (29/12) reuse the effect in this family; none: this step as the others
 				if (v > 0)
-					insertOnStep(r, i, appcore::insertNth(v, 0), true);
+					insertOnStep(r, i, appcore::insertNth(v, core::insertSpec(ins.s.fx).family == v ? appcore::insertPlace(ins.s.fx) : 0), true);
 				else
 					for (int k = 0; k < IL_COUNT; k++)
 						stepLockOff(r, i, K_COUNT + k);
@@ -4381,6 +4616,10 @@ struct Surface {
 		return -1;
 	}
 	bool stepLockSet(int r, int i, int k, float v) {
+		if (seq.lockK(r, i)[kStepLocks - 1] && stepLockAt(r, i, k) < 0) {
+			guide.say("LOCKS: six on this step already");
+			return false;
+		}
 		const int l = seq.lockSlot(r, i, k, v);
 		if (l < 0)
 			guide.say("LOCKS: %d steps locked, the most", kLockPool);
@@ -4406,13 +4645,15 @@ struct Surface {
 			return;
 		const bool here = ins.s.fx == core::IFX_NONE || ins.s.fx == fx;
 		if ((here || dose) && stepLockAt(r, i, K_COUNT + IL_MIX) < 0) {
-			if (!stepLockSet(r, i, K_COUNT + IL_MIX, here ? 1.f : ins.s.mix))
+			if (!stepLockSet(r, i, K_COUNT + IL_MIX, 1.f))
 				return;
-			if (here)
+			if (ins.s.fx == core::IFX_NONE)
 				ins.s.mix = 0.f;
 		}
-		if (ins.s.fx != fx)
+		if (ins.s.fx != fx) {
+			clearAppInsert();
 			ins.s.spare[2] &= static_cast<uint8_t>(~5);  // the hand's: GEN leaves it
+		}
 		ins.s.fx = static_cast<uint8_t>(fx);
 		guide.say(here ? "step %d: %s, on it only" : "step %d: %s, on every step", i + 1, core::insertSpec(fx).name);
 	}
@@ -4529,6 +4770,10 @@ struct Surface {
 				put(AW_MICRO, static_cast<int>(std::lround(seq.micro[r][i] * 24.f / kMicroPerSix))), put(AW_COND, seq.cond[r][i]), put(AW_LOCKS, locks);
 				const int dose = family ? stepLockAt(r, i, K_COUNT + IL_MIX) : -1;  // (29/12)
 				put(AW_INS, dose >= 0 ? family : 0), put(AW_FX, dose >= 0 ? nth : 0), put(AW_MIX, dose >= 0 ? static_cast<int>(std::lround(100.f * seq.lockV(r, i, dose))) : 50);
+				for (int m = 0; m < core::kInsertMain; m++) {
+					const int pos = stepLockAt(r, i, K_COUNT + IL_MAIN + m);
+					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * seq.lockV(r, i, pos))));
+				}
 			}
 			b.lineIs(r, seq.steps(), running && set.v[P_SEQ] > 0.5f ? seqStep : -1, -1);
 			b.lineSays(r, "", (set.step(P_MUTES) >> r) & 1, false);
@@ -4537,10 +4782,50 @@ struct Surface {
 			b.put(kRows, p, AW_ON, kit.pad[p].on), b.put(kRows, p, AW_FAMILY, kit.pad[p].fam), b.put(kRows, p, AW_KEPT, kit.pad[p].lock);
 		b.lineIs(kRows, kPads, -1, -1);
 		b.headIs(0, set.v[P_SEQ] > 0.5f), b.headIs(1, sel);
+		b.headIs(2, ins.s.modelScale());  // FILTER+ lock range, including older sessions
 		b.shown();
 	}
 #endif
+	void padInsertEdit(const core::EditAsk& e) {
+		const int pad = e.element, k = e.a - kEditPadIns - 2;
+		if (pad < 0 || pad >= kPads || !std::isfinite(e.v))
+			return;
+		auto& pool = kit.inserts;
+		auto a = pool.get(pad);
+		if (k == -2) {
+			const int lane = e.b;
+			if (lane >= 0 && (lane > 2 * kPadInserts || engine.padRack.spare.load() != -1))
+				return;
+			const int fx = clampi(int(e.v), 0, core::IFX_COUNT - 1);
+			if (fx && !pool.room(pad)) {
+				if (lane >= 0)
+					engine.padRack.accept(lane, -1);
+				return padFull();
+			}
+			if (a.fx != fx) {
+				keepText("pad insert");
+				a.choose(fx);
+				pool.put(pad, a);
+				fullTicks = 0;
+			}
+			if (lane >= 0)
+				engine.padRack.accept(lane, int(pool.id[pad]) - 1);
+			return;
+		}
+		if (!a.fx || a.fx != e.b || k < -1 || k >= core::insertSpec(a.fx).count)
+			return;
+		float& dst = k < 0 ? a.mix : a.p[k];
+		const float v = core::InsertState::clampSetting(e.v, k < 0 ? 0 : core::insertSpec(a.fx).p[k].steps);
+		if (dst == v)
+			return;
+		keepGesture(e.gesture, "pad insert");
+		dst = v;
+		a.generated = false;
+		pool.put(pad, a);
+	}
 	void editorAsk(const core::EditAsk& e) {
+		if (e.op == core::EA_SET && e.a >= kEditPadIns && e.a <= kEditPadIns + 9)
+			return padInsertEdit(e);
 #ifdef PUSHRACK_APP
 		core::AllHand<Surface> all(*this, e.op == core::EA_SET || e.op == core::EA_INSERT);
 #endif
@@ -4565,6 +4850,8 @@ struct Surface {
 				keepGesture(e.gesture, e.a == -3 ? "insert" : e.a == -2 ? "MIX" : e.a == -1 ? "POSITION" : "insert setting");
 				if (e.a == -3)
 					next.spare[2] &= static_cast<uint8_t>(next.edit ? ~10 : ~5);  // the hand's: GEN leaves it
+				if (next.fx != ins.s.fx)
+					clearAppInsert();
 				ins.s = next;
 				if (e.a == -3)
 					sayInsert();
@@ -4595,7 +4882,15 @@ struct Surface {
 				}
 				break;
 			}
-			case core::EA_ACTION: panelAction(e.a, e.b); break;
+			case core::EA_ACTION:
+				panelAction(e.a, e.b);
+				if (e.a == PA_PAD && e.element > 0) {
+					const int p = e.b & 255, i = e.element - 1;
+					const bool copied = p < kPads && i <= 2 * kPadInserts && kit.inserts.id[p] &&
+					                    engine.padRack.lane[i].want.same(kit.inserts.get(p));
+					engine.padRack.accept(i, copied ? int(kit.inserts.id[p]) - 1 : -1);
+				}
+				break;
 			default: break;
 		}
 	}
@@ -4614,7 +4909,13 @@ struct Surface {
 			seq.vel[r][st] = static_cast<uint8_t>(std::max(1, std::min(127, v)));
 	}
 	/// (app) The gestures of the page of ÉPINE on pad `pad`: PadDo. As the Push's (padDown), an entry of Undo each.
+	void padFull() {
+		guide.say("PAD INSERTS FULL (16/16) - free one");
+		fullTicks = 120;
+	}
+	int fullTicks = 0;
 	Sound padClip;
+	PadInsert clipInsert;
 	bool padClipOn = false;
 	void padPut(int pad, const Sound& s) {
 		const bool lk = kit.pad[pad].lock;
@@ -4635,27 +4936,50 @@ struct Surface {
 			case PD_DICE: diceAsk(pad); break;
 			case PD_KEEP:
 				padClip = kit.pad[pad];
+				clipInsert = kit.inserts.get(pad);
 				padClipOn = true;
 				guide.say("pad %d copied", pad + 1);
 				break;
 			case PD_PASTE:
 				if (!padClipOn)
 					break;
+				if (clipInsert.fx && !kit.inserts.room(pad))
+					return padFull();
 				keepText("pad pasted");
+				kit.inserts.put(pad, clipInsert);
 				padPut(pad, padClip);
 				guide.say("pasted on pad %d", pad + 1);
 				break;
+			case PD_SWAP: {
+				if (from == pad)
+					break;
+				keepText("pads swapped");
+				const Sound old = kit.pad[pad];
+				padPut(pad, kit.pad[from]);
+				padPut(from, old);
+				engine.padRack.swapPads(pad, from);
+				std::swap(kit.inserts.id[pad], kit.inserts.id[from]);
+				++kit.inserts.revision;
+				sel = pad;
+				guide.say("pads %d <> %d", from + 1, pad + 1);
+				break;
+			}
 			case PD_ONTO: {
 				if (from == pad)
 					break;
 				const Sound s = kit.pad[from];
+				const auto a = kit.inserts.get(from);
+				if (a.fx && !kit.inserts.room(pad))
+					return padFull();
 				keepText("pad copied");
+				kit.inserts.put(pad, a);
 				padPut(pad, s);
 				guide.say("pad %d > pad %d", from + 1, pad + 1);
 				break;
 			}
 			case PD_EMPTY:
 				keepText("pad emptied");
+				kit.inserts.clear(pad);
 				kit.pad[pad] = Sound();
 				guide.say("pad %d emptied", pad + 1);
 				break;
@@ -4672,9 +4996,11 @@ struct Surface {
 				break;
 			case PD_KIT:  // the pads locked stay, as in GEN
 				keepText("pads emptied");
-				for (Sound& s : kit.pad)
-					if (!s.lock)
-						s = Sound();
+				for (int p = 0; p < kPads; ++p)
+					if (!kit.pad[p].lock) {
+						kit.pad[p] = Sound();
+						kit.inserts.clear(p);
+					}
 				guide.say("64 PADS EMPTIED (Undo)");
 				break;
 			default: break;
@@ -4969,6 +5295,13 @@ struct Surface {
 				cv.setColumn(2, e, buf);
 				continue;
 			}
+			if (code >= X_SH && code < X_SH + core::shape::SH_COUNT) {
+				const int j = code - X_SH;
+				cv.setColumn(1, e, j == core::shape::SH_DRIVE ? "Drive2" : core::shape::kDefs[j].name);
+				core::shape::text(j, s.shape.v[j], buf, sizeof(buf));
+				cv.setColumn(2, e, buf);
+				continue;
+			}
 			if (code >= X_INS && code < X_INS + kPushIns) {  // (29/12) not Insert::draw: New + encoder 1 would DICE it
 				core::insertColumn(ins.s, 0, code - X_INS, name, sizeof(name), buf, sizeof(buf));
 				cv.setColumn(1, e, name);
@@ -5203,6 +5536,12 @@ struct Surface {
 			l.setHint("CLIP: row = lane, tap = step on/off  <>=page  SHIFT+<>=follow");
 			l.setHint2("FixLen+<>=LEN (SH 16) Double=x2 step+enc1/2=pad/vel Del+step=clr");
 		}
+		else if (devPage == DP_DIRT || devPage == DP_FOLD || devPage == DP_ENV) {
+			l.setHint(devPage == DP_DIRT ? "1-4 filter envelope  5-7 second drive" :
+			          devPage == DP_FOLD ? "1-6 fold: amount type symmetry envelope velocity position" :
+			                               "1-3 attack hold decay");
+			l.setHint2("Tap a pad to edit it. Shift + encoder for fine changes.");
+		}
 		else if (devPage == DP_PADFX) {  // (29/12)
 			l.setHint("enc 1-4: this pad's own effect  5-8: one on the whole machine");
 			l.setHint2("5 effect (Sh: family) 6 mix 7 PRE/POST (Sh: slot B) 8 setting");
@@ -5219,6 +5558,30 @@ struct Surface {
 		s.sceneNow = sceneNow;
 		s.queued = queued;
 		s.sel = sel;
+		s.padInsert = kit.inserts.get(sel);
+		const int ahead = queued >= 0 ? queued : running && sceneNow >= 0 ? sceneChain.next(sceneNow) : -1;
+		if (genBar.kind == core::GenBar::GEN && queued < 0 && (barTarget >= 0 ? barTarget : set.step(P_GENTARGET)) != GT_SEQ) {
+			s.upcoming = kit.inserts;
+			genPadInsert(s.upcoming, kit, genSeed * 1664525u + 1013904223u);
+			if (s.upcoming.same(kit.inserts))
+				s.upcoming = PadPool{};
+		}
+		else if (ahead >= 0 && ahead < kScenes && ahead != sceneNow && scene[ahead].used && scene[ahead].kit.inserts.used &&
+		         !scene[ahead].kit.inserts.same(kit.inserts))
+			s.upcoming = scene[ahead].kit.inserts;
+		else if (s.upcoming.used)
+			s.upcoming = PadPool{};
+		s.choices = kit.inserts;
+		s.insertCount = 0;
+		for (int p = 0; p < kPads; ++p)
+			if (kit.inserts.id[p])
+				++s.insertCount;
+		if (s.insertCount < kPadInserts)
+			fullTicks = 0;
+		s.insertFull = fullTicks > 0;
+		if (fullTicks > 0)
+			--fullTicks;
+		s.copiedInsert = clipInsert;
 		for (int i = 0; i < kScenes; i++) {
 			s.chainNext[i] = static_cast<int8_t>(sceneChain.next(i));
 			std::snprintf(s.name[i], sizeof(s.name[i]), "%s", scene[i].used ? scene[i].name : "");
@@ -5533,6 +5896,7 @@ struct Surface {
 			sceneNow = -1;
 		queued = -1;
 		trimHeard = kit.trim;  // (lot 0812I, niveaux) heard at once, no glide from 1
+		engine.padRack.loadUi(kit.inserts, sampleRate);
 		ins.restart();  // (29/12) from its start, as a patch opened
 		undo.clear();
 		return true;

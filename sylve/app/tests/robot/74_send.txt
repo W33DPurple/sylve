@@ -26,7 +26,7 @@ attendu pareil Lisiere#1 avant
 
 dire LISIERE 2 taken away: said, and LISIERE 1 takes nothing
 enlever Lisiere#2
-attendre 500
+attendre 2500
 haut Atelier
 Note
 photo seule
@@ -47,4 +47,4 @@ photo bois
 bas 6
 reel 2500
 ecran apres le WAV
-attendu autre Foret bois
+attendu autre Foret#2 bois

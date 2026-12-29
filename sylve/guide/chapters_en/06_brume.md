@@ -19,6 +19,10 @@
 
 ## On its page
 
+Choose a layer and its engine, then click **ITS SOUND** for that engine’s starting sounds. **ATMOSPHERES** changes the whole set of layers.
+
+In ATELIER, click the destination beside **SEND**. Select BRUME and the GRAINS layer. **SEND** loads a WAV of the chosen note there. If no layer plays grains, choose which layer to turn into GRAINS.
+
 - **Three views**: LAYERS (the eight layers together), MOVES (what each one does by itself) and VOYAGE (the stages of the journey). **ATMOSPHERES**, at the right of the first line, has the sounds.
 - **A layer**: its engine in a list, M, S, and its wave. Drag the wave up or down = its level, sideways = its pan.
 - **Its eight circles are notes**: click one = it sounds and stays, click again = it stops; the wheel or a right click chooses another note. The row C2 to C5, under the layers, plays the open one.
@@ -26,6 +30,14 @@
 - **MOVES**: drag a layer up = it goes further, sideways = faster. **VOYAGE**: click a stage = go there; its bars are dragged sideways.
 - **The eight big knobs**: Layer Level, Timbre, Tone, Swell, Release, Space, Move, Pan.
 - **The tabs**: SOURCE (the engine and its settings), FILTER, AMP (the swell), FX (reverb, echo, ABSORB, inserts, sends, duck), MOD, SEQ (VOYAGE, GEN), SETUP (load a WAV, ten seconds of it at most).
+- **AMP > SWELL** shapes the layer. Lengthen Swell for a slower entrance. Decay leads to Sustain. Release extends the tail. In **FILTER > FILTER**, use TONE or one of 26 models. Try CLEAN 24 and lower Tone. Raise Amount to open the filter at each note. Attack, Decay, Sustain and Release shape that opening. **Follows Its Level** tracks the level.
+- In **FILTER > DRIVE + FOLD**, raise Drive or Amount. Choose Type and Place for each, PRE before the filter or POST after it. **FX > INSERTS** affects the layer, **WHOLE MACHINE** the mix. Set Family, Effect, Place and Mix for each pair.
+
+On the Push, select the layer. **Device** goes forward one page. **Shift + Device** goes back. Read the encoders from left to right.
+
+- **FILTER 3/4 ENVDRV** · F.Amt, F.Atk, F.Dec, F.Sus, F.Rel, Drive, DrvType, DrvPos.
+- **FILTER 4/4 FOLD** · Fold, Symm, FoldEnv, FoldVel, FoldTyp, FoldPos.
+- **AMP VOLUME** · Decay, Sustain. VOLUME ends AMP on 2/2, 3/3 or 4/4 depending on the engine. Swell and Release stay on AMP 1, encoders 2 and 3. With PS-3100 and Plonk, ENVDRV and FOLD move to 4/5 and 5/5. Locks apply to voyage stages.
 
 ## The buttons
 
@@ -45,8 +57,8 @@
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | SOURCE 1                      | Engine, Octave, Partials, Spread, Source, Src Lvl, Position, Timbre (`--` = not heard)                                             |
 | SOURCE 2+                     | The engine's settings (Synthi: SOURCE 5/5 MATRIX; Xpander: its matrix)                                                             |
-| FILTER / AMP | Tone, Timbre, the engine's filter; last page: Model, Tone, Reso, XFM / Level, Swell, Release, Pan, Mute, Vel to, Press to, RackNrg |
-| AMP 2/2 MOD ENV | The engine's own envelopes when it has some (Mangrove, Solina, PS-3100, Plonk, Taurus, FM, Subharm, Metal, Rumble, Xpander, Synthi): the same settings as on SOURCE |
+| FILTER / AMP | Tone, Timbre, the engine's filter; model page with Model, Tone, Reso, XFM / Level, Swell, Release, Pan, Mute, Vel to, Press to, RackNrg |
+| AMP MOD ENV | The engine's own envelopes when it has some (Mangrove, Solina, PS-3100, Plonk, Taurus, FM, Subharm, Metal, Rumble, Xpander, Synthi): the same settings as on SOURCE |
 | FX 1/7                        | `Space`, `REVERB`, `ECHO`, Duck, `Own Rvb`, `EchoRet`, LInsMIX, InsMIX                                                             |
 | FX 2/7, 3/7                   | General insert                                                                                                                     |
 | FX 4/7, 5/7                   | The layer's insert (Add Effect leads there)                                                                                        |
@@ -63,7 +75,7 @@
 
 **GrnSync** (Grains layer, last setting of SOURCE): off / 1/4 / 1/8 / 1/16 / 1/8T. Off: a continuous cloud. Otherwise the continuous cloud goes silent and a grain starts on each step of Core's grid, swing included (triplets stay straight): the grains beat at the tempo.
 
-**Layer filter** (last FILTER page of the layer: FILTER 2/2, or 3/3 for PS-3100 and Plonk): encoder 1 **Model** (TONE = the plain Tone, then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12), 2 **Tone** (the cutoff, the same as in FILTER 1), 3 **Reso**, 4 **XFM**. The layer goes through the chosen circuit, at the Tone's cutoff (MOD, pressure and breath move it too); the insert stays free. Each atmosphere keeps its filter; a GEN sometimes draws one (never on the lowest layer, never MS-20 or WASP). MS-20 and WASP run in mono on the mid signal (half the cost, same width). Cost: TONE nothing, LADDER ~3 %, WASP ~14 % of a core per layer.
+**Layer filter** (FILTER 2/4 or 3/5 for PS-3100 and Plonk): encoder 1 **Model** (TONE = the plain Tone, then LADDER, 303, MS-20, POLIVOKS, SEM, WASP, JUPITER, PROPHET, POLYSIX, ODYSSEY, LOPASS G, FORMANT, HP 24, BANDPASS, BELGRAD, CLEAN 12, CLEAN 24, HP 12, BP 12, NOTCH, COMB+, COMB-, VOWEL, MORPH, SCREAM, SYNTHI), 2 **Tone** (the cutoff, the same as in FILTER 1), 3 **Reso**, 4 **XFM**. The layer goes through the chosen circuit, at the Tone's cutoff (MOD, pressure and breath move it too); the insert stays free. Each atmosphere keeps its filter; a GEN sometimes draws one (never on the lowest layer, never MS-20 or WASP). MS-20 and WASP run in mono on the mid signal (half the cost, same width). Cost: TONE nothing, LADDER ~3 %, WASP ~14 % of a core per layer.
 
 **XFM** (same page, encoder 4): the layer's pitch moves with the sound of another layer, the one chosen in `Source` (SOURCE 1, enc. 5: `L1`-`L8`), otherwise its neighbour (1↔2, 3↔4, 5↔6, 7↔8); that layer must be playing. A little = a metallic shiver; a lot = a grainy, dirty FM (up to ± 2 octaves). At 0, nothing changes. XFM is kept with the filter (atmospheres, MORPH, Undo, bank, patch); a GEN does not change it.
 
@@ -153,7 +165,7 @@
 55. **PANIC.** Nebula (53 s reverb), PANIC. _Expected:_ silence; Play does not bring the tail back.
 56. **Grains at the tempo.** Grains layer, SOURCE last page, GrnSync 1/16. _Expected:_ a grain on every 16th note, swung with Core.
 57. **The pulse.** Note three times (GATE), FILL on a layer. _Expected:_ the pad sound chopped in rhythm.
-58. **Layer filter.** FILTER last page, Model LADDER, high Reso, breath. _Expected:_ the model's name; the layer closes and opens with the breath.
+58. **Layer filter.** FILTER 2/4 or 3/5, Model LADDER, high Reso, breath. _Expected:_ the model's name; the layer closes and opens with the breath.
 59. **JAZZ.** Hold Shift + New, page 4, JAZZ. _Expected:_ 7th / 9th chords on organ and soft piano.
 
 ## Pitfalls

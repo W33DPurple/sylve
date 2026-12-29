@@ -40,6 +40,11 @@ inline const char* wordKept(const std::string& s) {
 	static std::set<std::string> all;
 	return all.insert(s).first->c_str();
 }
+inline void showArpeggio(core::EditorLink& link, const arp::Arp& a) {
+	const float v[] = {float(a.on), float(a.mode), float(a.rate), a.gate, float(a.octaves), float(a.latch), float(arp::patShape(a.pat))};
+	for (int i = 0; i < 7; i++)
+		link.shownArp[i].store(v[i], std::memory_order_relaxed);
+}
 /// Writes the list of a machine, one line a setting.
 struct MoreList {
 	std::vector<More>& out;
@@ -100,20 +105,22 @@ struct MoreList {
 		return add(key, name, 0.f, 1.f, 0.f, true, [] { return 0.f; }, [set](float v) { set(v > 0.5f); });
 	}
 	/// The motif of an arpeggio, number `k`: its shapes as the display writes them, then the dice.
-	More& motif(int k, const arp::Arp* a) {
-		More& m = list("ARP_PAT", "Motif", k, arp::kPatShapes + 1, nullptr, 0, [a] { return arp::patShape(a->pat); });
+	More& motif(int k, std::function<int()> get) {
+		More& m = list("ARP_PAT", "Motif", k, arp::kPatShapes + 1, nullptr, 0, std::move(get));
 		m.words = [](float v) { const int i = static_cast<int>(std::lround(v)); return std::string(i <= 0 ? "every step" : i < arp::kPatShapes ? arp::kPatShapeText[i] : "dice"); };
 		return m;
 	}
+	More& motif(int k, const arp::Arp* a) { return motif(k, [a] { return arp::patShape(a->pat); }); }
 	/// The whole page ARP of RACINE, SPORE and ATELIER, numbers `k` to `k` + 6 in the order of its encoders (arpSet).
-	void arpeggio(int k, const arp::Arp* a, int modes) {
-		toggle("ARP", "Arp", k, false, [a] { return a->on; });
-		list("ARP_MODE", "Order", k + 1, modes, arp::kArpModeNames, 0, [a] { return a->mode; });
-		list("ARP_RATE", "Speed", k + 2, arp::kRates, arp::kRateNames, 3, [a] { return a->rate; });
-		knob("ARP_GATE", "Gate", k + 3, 0.5f, [a] { return a->gate; }, 0.05f, 1.f);
-		add("ARP_OCT", "Octaves", 1.f, 3.f, 1.f, true, [a] { return static_cast<float>(a->octaves); }, sets(k + 4));
-		toggle("ARP_LATCH", "Latch", k + 5, false, [a] { return a->latch; });
-		motif(k + 6, a);
+	void arpeggio(int k, int modes) {
+		const auto read = [l = link](int i) { return l ? l->shownArp[i].load(std::memory_order_relaxed) : 0.f; };
+		toggle("ARP", "Arp", k, false, [read] { return read(0) != 0.f; });
+		list("ARP_MODE", "Order", k + 1, modes, arp::kArpModeNames, 0, [read] { return int(read(1)); });
+		list("ARP_RATE", "Speed", k + 2, arp::kRates, arp::kRateNames, 3, [read] { return int(read(2)); });
+		knob("ARP_GATE", "Gate", k + 3, 0.5f, [read] { return read(3); }, 0.05f, 1.f);
+		add("ARP_OCT", "Octaves", 1.f, 3.f, 1.f, true, [read] { return read(4); }, sets(k + 4));
+		toggle("ARP_LATCH", "Latch", k + 5, false, [read] { return read(5) != 0.f; });
+		motif(k + 6, [read] { return int(read(6)); });
 	}
 };
 /// The motif in place `v`; the dice draw one from `seed`.

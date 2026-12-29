@@ -452,10 +452,12 @@ enum Filt {
 	F_NOTCH = F_COUNT, F_MORPH,
 	F_MODEL,                     // RACINE's circuits from here, in the order of racine::FilterType
 	kFiltAllOld = F_MODEL + 15,  // the list of before corrfiltres (a lock, a link keep its span)
-	F_ALL = F_MODEL + 17         // + SCREAM, SYNTHI: racine::FilterType stops here for ONDE
+	F_LP24 = F_MODEL + 17,       // after SYNTHI, a clean pair of state-variable cells
+	F_ALL
 };
+constexpr bool modelFilter(int type) { return type >= F_MODEL && type < F_LP24; }
 constexpr const char* kFiltSteps =
-	"OFF|LADDER|LP12|HP12|BP12|COMB+|COMB-|FORMANT|DIODE|NOTCH|MORPH|303|MINIMOOG|MS-20|POLIVOKS|SEM|WASP|JUPITER|PROPHET|POLYSIX|ODYSSEY|LPG|PS FORMT|HP 24|BANDPASS|BELGRAD|SCREAM|SYNTHI";
+	"OFF|LADDER|LP12|HP12|BP12|COMB+|COMB-|FORMANT|DIODE|NOTCH|MORPH|303|MINIMOOG|MS-20|POLIVOKS|SEM|WASP|JUPITER|PROPHET|POLYSIX|ODYSSEY|LPG|PS FORMT|HP 24|BANDPASS|BELGRAD|SCREAM|SYNTHI|LP 24";
 enum Route { RT_SERIAL, RT_PARALLEL, RT_SPLIT, RT_COUNT };
 constexpr const char* kRouteSteps = "SERIAL|PARALLEL|SPLIT";
 enum Shape { SH_SINE, SH_TRI, SH_SAW, SH_RAMP, SH_SQUARE, SH_SH, SH_SMOOTH, SH_DRAWN, SH_COUNT, SH_CURVEA = SH_COUNT, SH_CURVEB, SH_ALL };
@@ -1311,7 +1313,7 @@ struct Factory {
 };
 
 // --- the engine ------------------------------------------------------------------------------
-/// (lot1512 atelier) RACINE's circuits (the first F_ALL - F_MODEL of racine::FilterType) as filters of ONDE (F_MODEL ..):
+/// (lot1512 atelier) RACINE's circuits (the first F_LP24 - F_MODEL of racine::FilterType) as filters of ONDE (F_MODEL ..):
 /// held by the machine (OndeModels.hpp, about 0.6 MB for 16 voices), handed to
 /// the engine (Engine::models); without them those types play as LADDER.
 /// `slot`: filter f, channel c (2 f + c); `hz` the cutoff, `reso` 0..1, `x` volts.
@@ -2486,7 +2488,7 @@ struct Engine {
 			            6.f * clampf(eff(vo, filtP(f, FP_ENVAMT)), -1.f, 1.f) * vo.env[1].out;
 			float hz = 20.f * exp2f_(oct * 0.99657843f);  // 10 octaves = 20 Hz .. 20 kHz
 			float sp = f == 1 ? 1.5f * clamp01(eff(vo, P_FSPREAD)) : 0.f;
-			if (X && type >= F_MODEL) {  // (lot1512 atelier) RACINE's circuits take the cutoff in Hz
+			if (X && modelFilter(type)) {  // (lot1512 atelier) RACINE's circuits take the cutoff in Hz
 				vo.gTo[f] = clampf(hz, 20.f, std::min(20000.f, 0.45f * sr));
 				vo.gRTo[f] = clampf(hz * exp2f_(sp), 20.f, std::min(20000.f, 0.45f * sr));
 			}
@@ -2697,6 +2699,18 @@ struct Engine {
 					c.reset();
 				return in * 2.f * (1.f + 0.6f * k * 0.25f);
 			}
+			case F_LP24: {
+				// CLEAN 24 as in racine/ExtraFilters.hpp. Butterworth at zero resonance.
+				auto low = [g](float in, float* s, float k) {
+					const float hp = (in - (k + g) * s[0] - s[1]) / (1.f + g * (k + g));
+					const float bp = g * hp + s[0], lp = g * bp + s[1];
+					s[0] = g * hp + bp;
+					s[1] = g * bp + lp;
+					return lp;
+				};
+				const float first = low(x, c.s, 1.847759f);
+				return low(first, c.s + 2, 0.765367f - 0.745f * reso);
+			}
 			case F_LP12:
 			case F_HP12:
 			case F_BP12:
@@ -2804,7 +2818,7 @@ struct Engine {
 	void osSection(Voice& vo, int vi, int route, int t1, int t2, float aL, float aR, float bL, float bR, float& oL, float& oR) {
 		const int stages = voiceOs[vi] >= 4 ? 2 : 1, n = 1 << stages;
 		auto og = [&](int t, float g) {
-			if (t >= F_MODEL || t == F_COMBP || t == F_COMBN)
+			if (modelFilter(t) || t == F_COMBP || t == F_COMBN)
 				return g / static_cast<float>(n);
 			if (t == F_FORMANT)
 				return g;
@@ -2832,7 +2846,7 @@ struct Engine {
 				return x;
 			const int ch = slot & 1;
 			const float d = drvIn(vo, f, ch, x);  // (lot2012 onde) its type, its place
-			if (t >= F_MODEL)
+			if (modelFilter(t))
 				return drvOut(vo, f, ch, model(vi, slot, t, d, g, vo.res[f], c));
 			return drvOut(vo, f, ch, filter<true>(c, t, d, g, vo.res[f], vo.vow[f]));
 		};
@@ -3163,7 +3177,7 @@ struct Engine {
 						yr = xr;
 						return;
 					}
-					if (X && t1 >= F_MODEL) {  // (lot1512 atelier); (lot2012 onde) the drive's type and place
+					if (X && modelFilter(t1)) {  // (lot1512 atelier); (lot2012 onde) the drive's type and place
 						model2(vi, 0, t1, drvIn(vo, 0, 0, xl), drvIn(vo, 0, 1, xr), vo, yl, yr);
 						yl = drvOut(vo, 0, 0, yl);
 						yr = drvOut(vo, 0, 1, yr);
@@ -3177,7 +3191,7 @@ struct Engine {
 						yr = xr;
 						return;
 					}
-					if (X && t2 >= F_MODEL) {  // (lot1512 atelier); (lot2012 onde) the drive's type and place
+					if (X && modelFilter(t2)) {  // (lot1512 atelier); (lot2012 onde) the drive's type and place
 						model2(vi, 1, t2, drvIn(vo, 1, 0, xl), drvIn(vo, 1, 1, xr), vo, yl, yr);
 						yl = drvOut(vo, 1, 0, yl);
 						yr = drvOut(vo, 1, 1, yr);
@@ -3920,7 +3934,7 @@ inline float Engine::soundLevel(int role) const {
 			float e = (tilt > 0.f ? std::pow(static_cast<float>(h), tilt) : 1.f) / static_cast<float>(h * h), x = static_cast<float>(h) / (ratio > 0.05f ? ratio : 0.05f);
 			float g;
 			switch (type) {
-				case F_LADDER: case F_DIODE: g = 1.f / (1.f + x * x * x * x * x * x * x * x); break;
+				case F_LADDER: case F_DIODE: case F_LP24: g = 1.f / (1.f + x * x * x * x * x * x * x * x); break;
 				case F_LP12: g = 1.f / (1.f + x * x * x * x); break;
 				case F_HP12: g = x * x * x * x / (1.f + x * x * x * x); break;
 				case F_BP12: g = 0.3f / (1.f + (x - 1.f / x) * (x - 1.f / x) * 4.f); break;

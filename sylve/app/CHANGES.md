@@ -1,5 +1,21 @@
 # What is new in Sylve
 
+## 1.7
+
+- FORÊT: in each family, the list of sounds is in three groups, ANALOG (the circuit of a machine), SYNTH and SAMPLES (your files). The arrows follow the same order, the kind is written beside the name, and FIND shows the same groups.
+- FORÊT: every setting of the 515 sounds was compared with what its engine reads. Names, units (Hz, ms, dB, semitones), lists where there were blind steps, the right first value on a double click; a setting that waits for another one is pale.
+- FORÊT, ENVELOPE ON in AMP: one decay, not two. The Decay of SOURCE goes to its longest and pales. OFF gives back to each sound the decay it had.
+- FORÊT: the amount of the fold locks step by step.
+- FORÊT: the 909 kick and snare, the 808 high conga and six sounds of the 606 (kick, toms, closed and open hats, cymbal) are nearer to recordings of the machines, at the same level.
+- An effect on one step shows its own knobs, in the window of the step (RACINE, SPORE, CANOPÉE, FORÊT, ÉPINE, ROSÉE). It had no settings on the page. Changing the effect lets go the values kept for the one before.
+- RACINE and SPORE, the 303: its wave goes from saw to square without a jump. It was one or the other.
+- ÉPINE: an insert on each pad, among the 130 of the house (FX, PAD INSERT). Sixteen pads at once.
+- ÉPINE: a GEN comes out about 3 dB lower, near the other machines.
+- ATELIER, LISIÈRE: a clean LP 24 in the list of filters.
+- GRAINE: the envelope of the filter can close it too. A file dropped on a slot of the list goes to that slot.
+- LINKS opens on the machine and the sound you were on, not on FORÊT.
+- Push: the envelopes, the drive and the fold of ROSÉE, RÉCOLTE, BRUME, FRICHE, ÉPINE and FORÊT have their encoders, on pages added at the end of FILTER and AMP. Nothing else moved.
+
 ## 1.6
 
 - Every machine has a new page, made for the mouse. Tabs and pages on the left, the knobs in the middle in blocks with their drawing, eight big knobs always in sight, and the sequence at the top. What was only in a right-click menu is on a page, SETUP. A right click on a machine in the list at the left, "The old panels in place of the pages", brings the panels back.

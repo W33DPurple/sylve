@@ -36,6 +36,7 @@ struct Dev {  // a machine that has settings to move
 	int64_t id = -1;
 	Instrument* inst = nullptr;
 	core::ModIn* mod = nullptr;
+	core::ModRoute routes[core::kModRoutes];
 	const core::ModTable* t = nullptr;
 	int place = -1;  // on the rack's bus (core::kRackMachineKeys), -1 = its sources stay its own
 	std::string name;
@@ -73,6 +74,14 @@ static void look() {
 		d.mod = d.inst ? d.inst->modGesture() : nullptr;
 		d.t = d.inst ? d.inst->modTableOf() : nullptr;
 		if (!d.mod || !d.t || i.core) continue;
+		for (int i = 0; i < core::kModRoutes; i++) {
+			auto& r = d.routes[i];
+			const int flags = d.mod->shownRouteFlags[i].load(std::memory_order_relaxed);
+			r.target = d.mod->shownRouteTarget[i].load(std::memory_order_relaxed);
+			r.source = d.mod->shownRouteSource[i].load(std::memory_order_relaxed);
+			r.amount = d.mod->shownRouteAmount[i].load(std::memory_order_relaxed);
+			r.curve = flags & 255, r.off = flags & 256;
+		}
 		d.id = i.id, d.name = i.name, d.color = i.color;
 		d.place = core::rackMachineSlot(d.inst->rackName());
 		devs.push_back(d);
@@ -203,8 +212,8 @@ static float srcNow(const Src& k) {
 	}
 	const Dev* d = dev(k.dev);
 	if (!d || s < 0) return 0.f;
-	if (s >= kJack) return d->mod->cv[(s - kJack) & 3] / kModVolts;
-	return s == MSRC_LFO ? d->mod->lfoNow : s == MSRC_PRESS ? d->mod->pressNow : d->mod->src.now[s];
+	if (s >= kJack) return d->mod->shownCv[(s - kJack) & 3].load(std::memory_order_relaxed) / kModVolts;
+	return s < kModSourcesEvery ? d->mod->shownNow[s].load(std::memory_order_relaxed) : 0.f;
 }
 static std::vector<int> sourcesOf(const Dev* d) {
 	using namespace core;
@@ -251,11 +260,11 @@ static void ask(const Dev& d, int target, int source, float amount, int curve = 
 static void set(const Dev& d, int op, int id, float v = 0.f) { d.mod->appSets.push({op, id, v}); }
 static int routesOf(const Dev& d) {
 	int n = 0;
-	for (const auto& r : d.mod->a.route) n += r.target >= 0 && r.amount != 0.f;
+	for (const auto& r : d.routes) n += r.target >= 0 && r.amount != 0.f;
 	return n;
 }
 static const core::ModRoute* routeOf(const Dev& d, int target, int source) {
-	for (const auto& r : d.mod->a.route)
+	for (const auto& r : d.routes)
 		if (r.target == target && r.source == source && r.amount != 0.f) return &r;
 	return nullptr;
 }
@@ -574,7 +583,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	std::vector<Link> all() const {
 		std::vector<Link> v;
 		for (const Dev& d : devs) {
-			for (const auto& r : d.mod->a.route) {
+			for (const auto& r : d.routes) {
 				if (r.target < 0 || r.amount == 0.f) continue;
 				Link l;
 				l.src = srcOf(d, r.source), l.dev = d.id, l.target = r.target, l.source = r.source;
@@ -582,10 +591,11 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 				v.push_back(l);
 			}
 			for (int j = 0; j < core::kModIns; j++) {
-				if (d.mod->a.target[j] < 0 || !(d.mod->wired[j] || (d.mod->feed && d.mod->feed->feeder()))) continue;
+				const int target = d.mod->shownTarget[j].load();
+				if (!d.t->valid(target) || !(d.mod->shownWired[j].load() || (d.mod->feed && d.mod->feed->feeder()))) continue;
 				Link l;
-				l.kind = Link::JACK, l.src = {d.id, kJack + j}, l.dev = d.id, l.target = d.mod->a.target[j], l.index = j;
-				l.amount = d.mod->a.amount[j];
+				l.kind = Link::JACK, l.src = {d.id, kJack + j}, l.dev = d.id, l.target = target, l.index = j;
+				l.amount = d.mod->shownAmount[j].load();
 				v.push_back(l);
 			}
 			for (int n = 0, c = d.inst->modLinkCount(); n < c; n++) {
@@ -899,7 +909,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		}
 		if (only == t && onlyDev == id) frame(vg, r, hex(kText), 5.f, 1.3f);
 		float dx = r.pos.x + r.size.x - 9.f;
-		for (const auto& q : d->mod->a.route)
+		for (const auto& q : d->routes)
 			if (q.target == t && q.amount != 0.f && dx > r.pos.x + r.size.x * 0.6f) dot(vg, Vec(dx, r.pos.y + 9.f), 3.5f, alpha(srcColor(srcOf(*d, q.source)), q.off ? 0.35f : 1.f)), dx -= 9.f;
 		const bool wide = !asked.empty();
 		text(vg, r.pos.x + 9, wide ? r.pos.y + 12 : r.getCenter().y + 0.5f, label(*d, t), 13.f, hex(can || !src ? kText : kFaint), NVG_ALIGN_LEFT, bool(now), dx - r.pos.x - 10.f);
@@ -910,7 +920,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			const Dev* q = dev(id);
 			if (!q) return;
 			if (!k) return H().notice("First choose a source, on the left", true);
-			if (now) only = t, onlyDev = id;
+			if (s >= 0 && routeOf(*q, t, s)) only = t, onlyDev = id;
 			else connect(k, *q, t, 0.5f);
 		});
 		z.word = side + label(*d, t);
@@ -929,7 +939,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			if (!q) return;
 			ui::Menu* m = createMenu();
 			m->addChild(createMenuLabel(q->name + " · " + label(*q, t)));
-			for (const auto& ro : q->mod->a.route)
+			for (const auto& ro : q->routes)
 				if (ro.target == t && ro.amount != 0.f)
 					m->addChild(createMenuItem("Cut the link with " + srcName(srcOf(*q, ro.source)), "", [=, so = int(ro.source)] { if (const Dev* p = dev(id)) ask(*p, t, so, 0.f); }));
 			m->addChild(createMenuItem("See its links", "", [=] { only = t, onlyDev = id; }));
@@ -1137,17 +1147,21 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		end(4, y - top);
 	}
 
-	void step() override {
-		look();
-		tell();
+	void followMachine() {
 		if (!followed && !devs.empty()) {
 			followed = true;
 			const Dev* d = dev(current());
+			if (!d) d = dev(played());
 			from = to = d ? d->id : devs.front().id, tabNo = -1, elem.clear();
 			if (Item* i = d ? H().find(d->id) : nullptr)  // the track, the sound its panel shows, and the tab
 				if (auto* w = i->mw->getFirstDescendantOfType<facade::EditorWidget>(); w && w->table && w->elements() > 1)
 					elem = w->table->elementName[math::clamp(w->element, 0, w->elements() - 1)], tabNo = w->tab;
 		}
+	}
+	void step() override {
+		look();
+		tell();
+		followMachine();
 		if (from != -1 && !dev(from)) from = -1;
 		if (!dev(to)) to = devs.empty() ? -1 : devs.front().id;
 		if (src.dev >= 0 && !dev(src.dev)) src = Src();
@@ -1234,6 +1248,9 @@ widget::Widget* createLinks() {
 		const Dev* d = devOf(m);
 		if (!d) return;
 		links(true);
+		d = devOf(m);  // opening rebuilds devs
+		if (!d) return;
+		page_->from = d->id;
 		page_->tab = 0, page_->only = target, page_->onlyDev = d->id, page_->goTo(*d, target);
 	};
 	return page_ = new Links;
@@ -1246,8 +1263,12 @@ void linksShown(bool on) {
 	open_ = on;
 	if (!on && page_) page_->hush();
 	if (on) armed = Src();
-	if (on && page_) page_->followed = false, page_->only = -1, page_->ducks.clear();
 	look();
+	if (on && page_) {
+		page_->followed = false, page_->only = -1, page_->ducks.clear();
+		page_->tab = 0, page_->search->setText("");
+		page_->followMachine();  // before a SÈVE source takes over the left column
+	}
 }
 void linksShake(int a, int b, int c) {
 	look();
@@ -1278,7 +1299,7 @@ bool linksTest() {
 	static int f = 0;
 	look();
 	if (devs.size() < 2) return std::printf("liens : il faut deux machines\n"), true;
-	const Dev &a = devs[0], &b = devs[1];
+	const Dev a = devs[0], b = devs[1];  // opening LINKS rebuilds devs
 	const int s = indexFor({a.id, core::MSRC_LFO2}, b), in = core::MSRC_LFO3;
 	static int t = 0, was = 0;
 	auto say = [&](const char* what, int src, bool want) {
@@ -1313,7 +1334,7 @@ std::vector<SeveLink> seveLinks() {
 	look();
 	std::vector<SeveLink> v;
 	for (const Dev& d : devs)
-		for (const auto& r : d.mod->a.route)
+		for (const auto& r : d.routes)
 			if (r.target >= 0 && r.amount != 0.f && core::seveOf(r.source) >= 0)
 				v.push_back({core::seveOf(r.source), d.id, r.target, d.name, label(d, r.target), where(d, r.target), d.color, r.amount, r.off, r.curve});
 	return v;
@@ -1372,7 +1393,7 @@ std::string pageLinks(int64_t id, const std::function<int(int)>& cellOf) {
 	const Dev* d = dev(id);
 	if (!d) return "[]";
 	std::vector<PageSrc> v;
-	for (const core::ModRoute& r : d->mod->a.route) {
+	for (const core::ModRoute& r : d->routes) {
 		if (r.target < 0 || r.amount == 0.f) continue;
 		if (v.empty()) v = pageSrc(*d);
 		const Src k = srcOf(*d, r.source);
@@ -1559,7 +1580,7 @@ void seveLinkMake(int source, int64_t machine, int target, float amount) {
 /// The page of the links, on this source of SÈVE.
 void linksOnSeve(int n) {
 	links(true);
-	if (page_) page_->tab = 0, page_->src = {-1, core::seveSource(n)}, page_->from = -1, page_->view = 3, page_->followed = true;
+	if (page_) page_->tab = 0, page_->src = {-1, core::seveSource(n)}, page_->from = -1, page_->view = 3;
 }
 void linksOn(int tab) {
 	if (tab >= 3) return seve(false), links(false), page(4);

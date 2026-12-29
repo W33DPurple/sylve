@@ -10,8 +10,11 @@
 - **VOICE**: four buttons for the four voices (VP-330, SPEAK, CHOIR, HARMONIZER), then who talks and who sings, the list of the phrases, and the line where you write your own words.
 - **THE MOUTH**: drag it sideways, the vowel changes.
 - **The gestures**: AAH, OOH, ROBOT, OCT+, WHISPER, FREEZE, STUTTER and TALK. They last while you hold them; right click = it stays. THEY STAY makes every click hold.
-- **The eight big knobs**: Vowel, Formant, Human, Ensemble, Tone, Attack, Release, Reverb Amount.
+- **The eight big knobs** depend on the voice. VP-330 starts with Vowel, Formant, Human, Ensemble, Tone, Attack, Release, Reverb Amount. SPEAK begins with Speed, Falling, Formant, Lo-Fi and Bits. CHOIR starts with Vowel, Formant, Breath and Singers. HARMONIZER begins with The Voice Itself, Window, Detune, Spread and Glide.
 - **The tabs**: SOURCE (the voice, its settings, the gestures, the sound and its pitch, the two sounds), FILTER, AMP, FX, MOD, SEQ, SETUP.
+- Use **SOURCE > TWO SOUNDS** to combine the voices. In SPEAK, press Enter to use the words you typed.
+- In **AMP > ENVELOPE**, Attack, Decay, Sustain and Release shape the volume. Lengthen Release to let notes ring. In **FILTER > SECOND FILTER, ANY MODEL**, choose OFF or one of 26 models. Try CLEAN 24, lower Cutoff and raise Amount under **SECOND FILTER ENVELOPE**. Its Attack, Decay, Sustain and Release open the filter independently of note length.
+- In **AMP > DRIVE + FOLD**, set Type and Place for each effect. PRE comes before the filter, POST after it. Raise Drive, then Amount in FOLD. Velocity adds more fold on louder notes. **FX > INSERTS** has two effects. Set Family, Effect, Place and Mix for each.
 
 ## The four voices
 

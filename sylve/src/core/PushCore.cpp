@@ -1528,37 +1528,25 @@ struct PushCore : Module, VirtualPushHost {
 		if (pageMixWanted_.load(std::memory_order_relaxed) <= 0 || pageMixBusy_.exchange(true, std::memory_order_acquire))
 			return;
 		readMix(pageMix_);
-		pageMixThere_ = pageMixWanted_.fetch_sub(1, std::memory_order_relaxed) > 1;
+		pageMixThere_ = true;
+		pageMixWanted_.fetch_sub(1, std::memory_order_relaxed);
 		pageMixBusy_.store(false, std::memory_order_release);
 	}
-	bool pageMixAlone_ = false;  // UI thread: the last wait was for nothing, the sound is stopped
-	/// UI thread.
-	void pageMixTo(clairiere::Mix& m) {
-		pageMixWanted_.store(200, std::memory_order_relaxed);  // two seconds
-		const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
-		for (;;) {
-			while (pageMixBusy_.exchange(true, std::memory_order_acquire))
-				std::this_thread::yield();
-			const bool there = pageMixThere_;
-			if (there)
-				m = pageMix_;
-			pageMixBusy_.store(false, std::memory_order_release);
-			if (there) {
-				pageMixAlone_ = false;
-				return;
-			}
-			// the page just opened: the next copy, 512 samples at most
-			if (pageMixAlone_ || std::chrono::steady_clock::now() >= until)
-				break;
-			std::this_thread::sleep_for(std::chrono::milliseconds(1));
-		}
-		pageMixAlone_ = true;
-		readMix(m);  // no sound runs: nothing else writes it
+	/// UI thread: the page polls again. Keep the last complete copy across idle periods.
+	bool pageMixTo(clairiere::Mix& m) {
+		pageMixWanted_.store(200, std::memory_order_relaxed);
+		if (pageMixBusy_.exchange(true, std::memory_order_acquire))
+			return false;
+		const bool there = pageMixThere_;
+		if (there)
+			m = pageMix_;
+		pageMixBusy_.store(false, std::memory_order_release);
+		return there;
 	}
 	/// UI thread.
-	void channelRead(int c, ChannelSet& s) {
+	bool channelRead(int c, ChannelSet& s) {
 		static clairiere::Mix m;  // (large)
-		pageMixTo(m);
+		if (!pageMixTo(m)) return false;
 		s.ch = c;
 		s.strip = m.ch[c];
 		s.ins = m.ins[c];
@@ -1567,6 +1555,7 @@ struct PushCore : Module, VirtualPushHost {
 		const float sends[4] = {m.sendA[c], m.sendB[c], m.sendC[c], m.sendD[c]};
 		for (int b = 0; b < kBuses; b++)
 			s.send[b] = sends[b];
+		return true;
 	}
 	/// UI thread: the audio thread takes it (xlProcess).
 	void channelPut(const ChannelSet& s) {
@@ -16932,7 +16921,7 @@ struct PushCoreWidget : ModuleWidget, appcore::Does {
 	/// All the page draws; `ch`: the channel it has open.
 	std::string pageState(PushCore* m, int ch) {
 		static clairiere::Mix mix;  // (large: not on the stack; the UI thread alone calls)
-		m->pageMixTo(mix);
+		if (!m->pageMixTo(mix)) return {};
 		std::string o = string::f("{\"ch\":%d,\"m\":[", ch);
 		bool first = true;
 		core::Registry::get().forEach([&](Instrument* inst) {
@@ -17090,14 +17079,18 @@ struct PushCoreWidget : ModuleWidget, appcore::Does {
 		}
 		return false;
 	}
-	void changeChannel(PushCore* m, const PushCore::ChannelSet& now, const char* name) {
+	bool changeChannel(PushCore* m, const PushCore::ChannelSet& now, const char* name) {
 		auto* a = new ChannelAction;
 		a->moduleId = m->id;
 		a->name = name;
-		m->channelRead(now.ch, a->was);
+		if (!m->channelRead(now.ch, a->was)) {
+			delete a;
+			return false;
+		}
 		a->now = now;
 		a->put(now);
 		APP->history->push(a);
+		return true;
 	}
 	/// Params of Core back to 0, one entry of Ctrl + Z. How many were not.
 	int letGo(PushCore* m, const std::vector<int>& ids, const char* name) {
@@ -17143,7 +17136,7 @@ struct PushCoreWidget : ModuleWidget, appcore::Does {
 			return true;
 		}
 		if (is("copychannel")) {
-			m->channelRead(ch, copied_);
+			if (!m->channelRead(ch, copied_)) return said = "Mixer busy, try again", false;
 			return said = string::f("Channel %d copied", ch + 1), true;
 		}
 		if (is("pastechannel")) {
@@ -17151,12 +17144,12 @@ struct PushCoreWidget : ModuleWidget, appcore::Does {
 				return said = "Nothing copied yet", false;
 			PushCore::ChannelSet now = copied_;
 			now.ch = ch;
-			changeChannel(m, now, "paste a channel");
+			if (!changeChannel(m, now, "paste a channel")) return said = "Mixer busy, try again", false;
 			return said = string::f("Pasted on channel %d", ch + 1), true;
 		}
 		if (is("flat")) {  // as it comes in: no tone, no compressor, no duck, no gate, in the middle; its sends and its insert stay
 			PushCore::ChannelSet now;
-			m->channelRead(ch, now);
+			if (!m->channelRead(ch, now)) return said = "Mixer busy, try again", false;
 			clairiere::Settings fresh;
 			for (int b = 0; b < clairiere::kBands; b++)
 				now.strip.eq[b] = fresh.eq[b], now.strip.kill[b] = fresh.kill[b];
@@ -17164,7 +17157,7 @@ struct PushCoreWidget : ModuleWidget, appcore::Does {
 			now.strip.comp = fresh.comp, now.strip.cRatio = fresh.cRatio, now.strip.cMakeup = fresh.cMakeup;
 			now.strip.duck = fresh.duck, now.strip.gThresh = fresh.gThresh;
 			now.pan = 0.f;
-			changeChannel(m, now, "a channel flat again");
+			if (!changeChannel(m, now, "a channel flat again")) return said = "Mixer busy, try again", false;
 			return said = "Flat", true;
 		}
 		if (is("nosolo") || is("nomute")) {

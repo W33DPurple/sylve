@@ -430,9 +430,40 @@ constexpr ParamDef kVxDefs[VX_COUNT] = {
 };
 constexpr const char* kVxKeys[VX_COUNT] = {"OWN1", "OWN2", "OWN3", "OWN4", "FILT", "CUT", "RES", "MODEL", "VMODE", "VFOLD", "VFSYM", "VFENV", "VGLIDE",
 	"DROPK", "GATEK", "GATEA", "BODYK", "WIDTH", "SCATTER", "DISTANCE", "VARY"};
+/// (29/12) The settings of VoiceX::shape a voice of ROSEE shows (its gate has a Hold, its fold an amount, a symmetry and a follower already).
+constexpr int kShapeOf[] = {core::shape::SH_FAMT, core::shape::SH_FATK, core::shape::SH_FDEC, core::shape::SH_FSUS, core::shape::SH_FREL, core::shape::SH_ATK,
+                            core::shape::SH_DEC, core::shape::SH_SUS, core::shape::SH_REL, core::shape::SH_DRIVE, core::shape::SH_DTYPE, core::shape::SH_DPLACE,
+                            core::shape::SH_FVEL, core::shape::SH_FPLACE, core::shape::SH_FTYPE};
+constexpr int kShapeCount = static_cast<int>(sizeof(kShapeOf) / sizeof(int));
+// Append to the lock list, keeping the panel's original VoiceExtra tables intact.
+constexpr int kVxTotal = VX_COUNT + kShapeCount;
+constexpr int shapeX(int i) {
+	for (int k = 0; k < kShapeCount; ++k)
+		if (kShapeOf[k] == i)
+			return VX_COUNT + k;
+	return -1;
+}
+inline const ParamDef& vxDef(int x) {
+	if (x < VX_COUNT)
+		return kVxDefs[x];
+	struct ShapeDefs {
+		ParamDef defs[kShapeCount];
+		constexpr ShapeDefs() : defs{} {
+			for (int k = 0; k < kShapeCount; ++k) {
+				const auto& d = core::shape::kDefs[kShapeOf[k]];
+				defs[k] = {d.name, d.hint, d.min, d.max, d.def, d.steps ? K_SWITCH : d.min < 0.f ? K_BIPOLAR : K_PERCENT, d.steps};
+			}
+		}
+	};
+	static constexpr ShapeDefs shapes{};
+	return shapes.defs[x - VX_COUNT];
+}
+constexpr const char* vxKey(int x) {
+	return x < VX_COUNT ? kVxKeys[x] : core::shape::kDefs[kShapeOf[x - VX_COUNT]].key;
+}
 /// Lock ids of the voice's extra settings, after the insert's ("3:CUT=0.4").
 constexpr int kLockVxBase = kLockIdsAll;
-constexpr int kLockIdsR2 = kLockVxBase + VX_COUNT;
+constexpr int kLockIdsR2 = kLockVxBase + kVxTotal;
 constexpr bool isVxLock(int id) { return id >= kLockVxBase && id < kLockIdsR2; }
 /// What each source's own four set: the voice's control they replace (-1 none)
 /// and their name in that source (Sources.hpp says what each control does).
@@ -606,11 +637,6 @@ struct VoiceX {
 		return true;
 	}
 };
-/// (29/12) The settings of VoiceX::shape a voice of ROSEE shows (its gate has a Hold, its fold an amount, a symmetry and a follower already).
-constexpr int kShapeOf[] = {core::shape::SH_FAMT, core::shape::SH_FATK, core::shape::SH_FDEC, core::shape::SH_FSUS, core::shape::SH_FREL, core::shape::SH_ATK,
-                            core::shape::SH_DEC, core::shape::SH_SUS, core::shape::SH_REL, core::shape::SH_DRIVE, core::shape::SH_DTYPE, core::shape::SH_DPLACE,
-                            core::shape::SH_FVEL, core::shape::SH_FPLACE, core::shape::SH_FTYPE};
-constexpr int kShapeCount = static_cast<int>(sizeof(kShapeOf) / sizeof(int));
 /// The definition of a lock id (a control of the table or one of LockExtra).
 inline const ParamDef& lockDef(int id) {
 	if (id >= VP_COUNT && id < kLockIds)
@@ -618,7 +644,7 @@ inline const ParamDef& lockDef(int id) {
 	if (isInsLock(id))
 		return kLockInsDef[id - kLockInsBase];  // (r2)
 	if (isVxLock(id))
-		return kVxDefs[id - kLockVxBase];  // (r2, P1)
+		return vxDef(id - kLockVxBase);  // (r2, P1)
 	return kVoiceParams[id < 0 ? 0 : (id >= VP_COUNT ? VP_COUNT - 1 : id)];
 }
 inline const char* lockKey(int id) {
@@ -627,7 +653,7 @@ inline const char* lockKey(int id) {
 	if (isInsLock(id))
 		return kLockInsKeys[id - kLockInsBase];  // (r2)
 	if (isVxLock(id))
-		return kVxKeys[id - kLockVxBase];  // (r2, P1)
+		return vxKey(id - kLockVxBase);  // (r2, P1)
 	return kVoiceKeys[id < 0 ? 0 : (id >= VP_COUNT ? VP_COUNT - 1 : id)];
 }
 /// A lock's key back to its id (the table's keys, then LockExtra's), -1 unknown.
@@ -638,8 +664,8 @@ inline int lockKeyOf(const char* key) {
 	for (int x = 0; x < LI_COUNT; x++)  // (r2) the insert's
 		if (std::strcmp(key, kLockInsKeys[x]) == 0)
 			return kLockInsBase + x;
-	for (int x = 0; x < VX_COUNT; x++)  // (r2, P1) the voice's extra settings
-		if (std::strcmp(key, kVxKeys[x]) == 0)
+	for (int x = 0; x < kVxTotal; x++)  // (r2, P1) the voice's extra settings
+		if (std::strcmp(key, vxKey(x)) == 0)
 			return kLockVxBase + x;
 	for (int x = 0; x < LX_COUNT; x++) {
 		const char* a = kLockExtraKeys[x];

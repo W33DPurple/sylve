@@ -1,15 +1,24 @@
 # CHANT — la mélodie
 
-**Ce que c'est.** CHANT écrit, transforme et joue une phrase de 1 à 64 pas, et en tire une contre-mélodie (ou une réponse : ANSWER) et une basse. Elle suit les accords de CANOPÉE et les garde en mémoire. **Elle n'a aucun son** : elle joue, sans câble, le module collé contre elle. **Dans tes genres** : le lead psy, le riff goa ou acide, la mélodie lente du psychill.
+**Ce que c'est.** CHANT écrit, transforme et joue une phrase de 1 à 64 pas, et en tire une contre-mélodie (ou une réponse : ANSWER) et une basse. Elle suit les accords de CANOPÉE et les garde en mémoire. **Elle n'a aucun son** : elle joue les machines choisies dans **It plays**, CANOPÉE au départ. **Dans tes genres** : le lead psy, le riff goa ou acide, la mélodie lente du psychill.
 
-| Voisin collé                    | Ce qu'il reçoit                                                      |
+| Machine choisie                    | Ce qu'il reçoit                                                      |
 | ------------------------------- | -------------------------------------------------------------------- |
 | Synthé mono (Minimoog, SH-101…) | la mélodie (avec `Bass` allumé : la basse, s'il n'y a pas de RACINE) |
 | Synthé poly (CANOPÉE, Juno…)    | la mélodie et la contre-mélodie                                      |
 | RACINE                          | la basse déduite (`Bass`, ROOT au départ)                            |
 | SPORE, SOURCE                   | la mélodie (SPORE la crie, SOURCE la chante)                         |
 
-Sans voisin : `NOSYNTH:add/MACH`. Un synthé éloigné : MACHINE, encodeur 1 `Plays`. **Au départ** : 32 scènes vides, `EMPTY  New=GEN` / `Browse=PHRASE`.
+Si le Push affiche `NOSYNTH:add/MACH`, ouvrez MACHINE et tournez l’encodeur 1, `Plays`. **It plays** permet de répartir les parties entre douze machines au maximum. **Au départ** : 32 scènes vides, `EMPTY  New=GEN` / `Browse=PHRASE`.
+
+## À la souris
+
+- Cliquez sur **It plays** pour ouvrir **WHO PLAYS IT**. Cochez les points de **MELODY**, **COUNTER** et **BASS** en face des machines à jouer. Faites défiler avec la molette ou les flèches. Si une partie reste muette, ouvrez la machine choisie et chargez un son.
+- Dans **SONG**, réglez le niveau de chaque partie. M la coupe et S l’isole. Dans **STEPS**, cliquez pour écrire ou effacer une note, puis tournez la molette pour changer sa hauteur. **PHRASES** montre les phrases.
+- Glissez sur les numéros de pas pour limiter **VARY**, **ANSWER**, **INVERT** ou **FILL** à un passage. Cliquez sur un numéro pour retrouver toute la phrase. **CONTINUE** propose une suite. **AGAIN** en propose une autre. **KEEP** garde celle qu’on entend.
+- **SOURCE** règle les trois parties, **MOD** le jeu et le toucher, **GEN** la mélodie et FLOW, **SEQ** la lecture. **SETUP** permet de copier une phrase ou de l’enregistrer en MIDI.
+
+**Les huit grands boutons**. De gauche à droite au départ, Octave, Glide, Vibrato, Late Off-beats, Legato, Counter, Expression, Transpose.
 
 ## Les boutons
 
@@ -26,10 +35,10 @@ Sans voisin : `NOSYNTH:add/MACH`. Un synthé éloigné : MACHINE, encodeur 1 `Pl
 | SOURCE 1/3 PHRASE              | Octave, Transp, Fit (OFF / STRONG / ALL), Follow, From, Vowel, Sing, Energy                   |
 | SOURCE 2/3 PARTS               | Mel Lvl, Counter, **Ctr Mode**, Ctr Oct, Bass (OFF / ROOT / LINE), BassLvl, Bass Oct, Ctr Out |
 | **SOURCE 3/3 ANSWER**          | Answer, Intrval, Delay, Silence, Chance, CtrSide                                             |
-| FILTRE, AMPLI, FX              | Ceux du synthé joué (l'onglet saute sur la machine jumelée)                                   |
+| FILTER, AMP, FX              | Ceux du synthé joué (l'onglet saute sur la machine jumelée)                                   |
 | MOD (3 pages)                  | Press, VibRate, Express, Bend, Glide, Ornamnt, OrnSpeed, VelCurve ; CV IN ; CV OUT            |
-| PAS 1/3                        | Length, Divisn, Feel, Rotate, Legato, StepOrn, Next, Times                                    |
-| PAS 2/3 CLIP, 3/3 STEP         | PAGE, LEN, REST, TIE, OCT, Layout, Rows ; le pas tenu                                         |
+| SEQ 1/3                        | Length, Divisn, Feel, Rotate, Legato, StepOrn, Next, Times                                    |
+| SEQ 2/3 CLIP, 3/3 STEP         | PAGE, LEN, REST, TIE, OCT, Layout, Rows ; le pas tenu                                         |
 | MACHINE                        | Plays, Synth <, Synth >, CtrSide, Twin, MORPH, Rate, AutoStor                                 |
 | + STYLE 1/5                    | Style, Density, Keep, Seed, Mut Kind, Length, Divisn, Mutate                                  |
 | + STYLE 2/5 AUTO               | Every, Chance, Mode, Trig, Mut Kind, Leash, Home, Chaos                                       |
@@ -39,7 +48,7 @@ Sans voisin : `NOSYNTH:add/MACH`. Un synthé éloigné : MACHINE, encodeur 1 `Pl
 
 ## Régler le GEN avant de le tirer
 
-**+ STYLE 3/5 GEN** (l'onglet + STYLE, puis ► deux fois). La page reste ouverte : règle, Shift + New, écoute, re-règle. Tourner ne change jamais la phrase qui joue : c'est le prochain GEN qui l'entend. **LIBERTÉ = encodeur 8, seul** (la même valeur que Shift + New tenu + encodeur 8).
+**+ STYLE 3/5 GEN** (l'onglet + STYLE, puis ► deux fois). La page reste ouverte : règle, Shift + New, écoute, re-règle. Tourner ne change jamais la phrase qui joue : c'est le prochain GEN qui l'entend. **FREEDOM = encodeur 8, seul** (la même valeur que Shift + New tenu + encodeur 8).
 
 | Encodeur  | De … à …         | Ce que ça change au prochain GEN                                                             |
 | --------- | ---------------- | -------------------------------------------------------------------------------------------- |
@@ -50,7 +59,7 @@ Sans voisin : `NOSYNTH:add/MACH`. Un synthé éloigné : MACHINE, encodeur 1 `Pl
 | 5 Space   | full … airy      | nombre de notes, silences, respirations, durée des notes                                     |
 | 6 Tension | calm … tense     | les notes fortes dans l'accord, ou à côté                                                    |
 | 7 Groove  | strt … sync      | les notes sur le temps, ou en syncope                                                        |
-| 8 Liberte | 0 à 100 %        | LIBERTÉ                                                                                      |
+| 8 Liberte | 0 à 100 %        | FREEDOM                                                                                      |
 
 Un cran = 5 %, avec Shift 1 % ; l'encodeur s'arrête sur `normal`. Tout à `normal` : le style et sa recette tels quels.
 
@@ -60,7 +69,7 @@ Un cran = 5 %, avec Shift 1 % ; l'encodeur s'arrête sur `normal`. Tout à `norm
 
 **Comment GEN écrit** : un hook (un rythme entier de la recette et un dessin de notes), redit avec ses notes, ses accents et ses glissés, déplacé en bloc sur l'accord du moment. Les autres sections sont faites avec lui : même début et autre fin, montée d'un degré, tête redite, contraste tiré du hook (en retard, renversé, étiré), relance d'un riff ou cadence d'une chanson. GEN écrit 24 phrases (jusqu'à 56) et garde l'une des quatre meilleures ; celles qui n'ont pas de hook, errent, ont un trou ou finissent en l'air sont écartées. **CANOPÉE ou des accords joués** : la phrase suit leur progression. **Sans accord** : elle reste sur l'accord de la tonique, comme la contre-mélodie et la basse dérivée (avant, elle suivait une progression que personne ne jouait).
 
-**GEN après GEN** : le rythme des quatre dernières phrases est écarté quand le style en a un autre. TECHNO, TEKNO, HARDTEK et DARKPSY mettent une section à l'octave dans une phrase sur deux, ORIENT a ses ornements et sa seconde abaissée en descendant vers la tonique, LATIN et AFRO un glissé de temps en temps. **LIBERTÉ** (encodeur 8 de GEN) écrit aussi des notes qui ne viennent pas à chaque tour (une chance de 60 à 80 %, ou un tour sur deux), et des roulements en fin de section en FULL-ON, DARKPSY, HI-TECH, HARDTEK et ACIDCORE ; à 0, la phrase est la même à chaque tour.
+**GEN après GEN** : le rythme des quatre dernières phrases est écarté quand le style en a un autre. TECHNO, TEKNO, HARDTEK et DARKPSY mettent une section à l'octave dans une phrase sur deux, ORIENT a ses ornements et sa seconde abaissée en descendant vers la tonique, LATIN et AFRO un glissé de temps en temps. **FREEDOM** (encodeur 8 de GEN) écrit aussi des notes qui ne viennent pas à chaque tour (une chance de 60 à 80 %, ou un tour sur deux), et des roulements en fin de section en FULL-ON, DARKPSY, HI-TECH, HARDTEK et ACIDCORE ; à 0, la phrase est la même à chaque tour.
 
 **New touche aussi le rythme** : MUTATE en ALL bouge les hauteurs du hook et, à partir de 25 % de Mutate, une chose de son rythme : une note un pas plus loin, une coupée en deux, deux liées ; une deuxième retouche à partir de 60 %. Le même changement partout où le hook revient. L'une des huit dernières phrases ne revient pas. Ton riff doit garder son rythme : `Mut Kind` sur NOTES.
 
@@ -81,7 +90,7 @@ Un cran = 5 %, avec Shift 1 % ; l'encodeur s'arrête sur `normal`. Tout à `norm
 
 **Moduler** : les huit sont des cibles comme les autres (MOD tenu + encodeur, CV IN, l'onglet LINKS, LIVE). La boucle garde ses tirages et refait ses notes à chaque pas : même figée, un LFO sur Bias, Spread ou Fill s'entend tout de suite, et la boucle revient quand il s'arrête.
 
-**Les gestes** : **Shift + New** tire une autre boucle, **New** en change une partie (la dose est Mutate) ; en ON la phrase écrite ne bouge pas, en PHRASE ces gestes la transforment comme d'habitude. **Shift + Record** (CAPTURE) garde ce que FLOW vient de jouer, deux mesures ou la longueur de la boucle, dans la phrase de la scène ; Undo rend l'ancienne, qui est aussi dans History. Si tu as joué au clavier dans les deux dernières mesures, CAPTURE prend ton jeu, comme avant. FILL tenu ajoute des notes. Division, Feel et Legato (PAS), le swing, Fit, la contre-mélodie, ANSWER et la basse dérivée s'appliquent à FLOW ; Density non (c'est Fill).
+**Les gestes** : **Shift + New** tire une autre boucle, **New** en change une partie (la dose est Mutate) ; en ON la phrase écrite ne bouge pas, en PHRASE ces gestes la transforment comme d'habitude. **Shift + Record** (CAPTURE) garde ce que FLOW vient de jouer, deux mesures ou la longueur de la boucle, dans la phrase de la scène ; Undo rend l'ancienne, qui est aussi dans History. Si tu as joué au clavier dans les deux dernières mesures, CAPTURE prend ton jeu, comme avant. FILL tenu ajoute des notes. Division, Feel et Legato (SEQ), le swing, Fit, la contre-mélodie, ANSWER et la basse dérivée s'appliquent à FLOW ; Density non (c'est Fill).
 
 **Son hasard pour les autres machines** : dans LIENS, CHANT a deux sources de plus, « Hasard de FLOW » (la tension de la dernière note, 0 à 1) et « Porte de FLOW » ; au Push, `CHA FLOW` et `CHA FL.G` ; sur les prises, CV OUT `FLOW` et `FLOWGATE`.
 
@@ -124,11 +133,11 @@ Avec **Ctr Mode = ANSWER** (SOURCE 2/3 encodeur 3, ou Track encodeur 4), la cont
 
 **Sous-genres tirés par la graine** : dans chaque style sauf FREE, chaque GEN tire un sous-genre (aucun réglage) et l'écran le dit (`GEN JAZZ BOSSA`, `GEN JAZZ BALLAD SAX`). JAZZ : BEBOP, BALLAD (noires et blanches, de l'espace), BOSSA (croches droites anticipées), MODAL (un accord, des quartes), BLUES (riff I-IV-V, notes bleues). CLASSIC : BAROQUE, ROMANTIC, MINIMAL (ostinato d'arpège). FUNK : RIFF, GHOST, CLAV. DEEP : DEEP, DISCO, PIANO. SWING : RIFF, CLARINET, SHOUT. DNB : LIQUID, JUNGLE, NEURO. LATIN : MONTUNO, SAMBA, BOLERO. AFRO : KORA, HIGHLIFE, AFROBEAT. ORIENT : MAQAM, TAKSIM, DABKE. SONG : VERSE, CHORUS, FOLK. ARPEGGIO : UPDOWN, BROKEN, THREES. AMBIENT : DRIFT, BELLS, CHORALE. HRDTECHN : STOMP, RAVE, SIREN. PSYCHILL : FLOAT, DESERT, DUB. TRIBE : ROUND, CLIMB, DRUMMY. HARDTEK : BOUNCE, SIREN, CHOP. HARDCORE : STAB, ANTHEM, RATTLE. FOREST : TWITCH, CREEP, CALL. MENTAL : WALK, ASK, SPIN. ACIDCORE : HAMMER, SLIDER, OCTAVE. LO-FI : BOOMBAP, JAZZY, SOUL. DOWNTMPO : CHILL, TRIPHOP, CINEMA. TECHNO : HYPNO, DUB, STAB. TEKNO : ROUND, BOUNCE, LEAP. ACID : 303, SQUELCH, JUMP. Les rolls psy ont chacun leurs figures : PSY LEAD (ROLLING, GALLOP, SPARSE), GOA (RUN, TRIPLET, ACIDIC), FULL-ON (GALLOP, OFFBEAT, OCTAVE : jamais les figures de PSY LEAD), DARKPSY (STUTTER, CRAWL, TRIPLE), HI-TECH (TRIPLE en trois contre quatre, ZAP, SPIRAL).
 
-**Instrument tiré** (JAZZ, FUNK, LO-FI, sur un CHANT neuf) : le GEN tire aussi un instrument, l'écran dit `GEN JAZZ SAX`, `TRUMPET` ou `VIBES`, et la phrase est écrite pour lui. Sax et trompette respirent (un silence d'un demi-temps au moins toutes les 2 mesures pour le sax, toutes les mesures et demie pour la trompette) et restent dans leur registre ; vibraphone : notes d'un temps au plus, sans liaison. **CANOPÉE collée** : le son qui joue la mélodie devient cet instrument (Winds pour sax et trompette, Mallet pour le vibraphone), au niveau du son qu'il remplace ; CANOPÉE affiche `CHANT > SAX on S1`, son Undo revient au son d'avant ; sa page GEN, Keep sur SOUND, garde ton son. **ROSÉE** qui suit CHANT (FOLLOW) : la voix V1 prend un son proche (DRONES soufflé, ou BIA en METAL pour le vibraphone), `CHANT > SAX on V1`, sauf une voix en KEEP. Une fois par GEN, rien ne bouge pendant que la phrase joue. POLLEN et SOURCE ne suivent pas.
+**Instrument tiré** (JAZZ, FUNK, LO-FI, sur un CHANT neuf) : le GEN tire aussi un instrument, l'écran dit `GEN JAZZ SAX`, `TRUMPET` ou `VIBES`, et la phrase est écrite pour lui. Sax et trompette respirent (un silence d'un demi-temps au moins toutes les 2 mesures pour le sax, toutes les mesures et demie pour la trompette) et restent dans leur registre ; vibraphone : notes d'un temps au plus, sans liaison. **CANOPÉE choisie** : le son qui joue la mélodie devient cet instrument (Winds pour sax et trompette, Mallet pour le vibraphone), au niveau du son qu'il remplace ; CANOPÉE affiche `CHANT > SAX on S1`, son Undo revient au son d'avant ; sa page GEN, Keep sur SOUND, garde ton son. **ROSÉE** qui suit CHANT (FOLLOW) : la voix V1 prend un son proche (DRONES soufflé, ou BIA en METAL pour le vibraphone), `CHANT > SAX on V1`, sauf une voix en KEEP. Une fois par GEN, rien ne bouge pendant que la phrase joue. POLLEN et SOURCE ne suivent pas.
 
 **Notes chromatiques** : selon le sous-genre, GEN écrit des approches d'un demi-ton (bebop, clarinette, jazzy), des notes bleues (blues, funk, swing, boom bap) et des appoggiatures chromatiques (romantique, baroque), toujours résolues sur une note de la gamme juste après. Aucune dans les styles psy, techno et acid. Fit ALL les ramène dans l'accord (c'est son rôle) ; Fit OFF et STRONG les laissent (l'attraction des temps 1 et 3 ne touche plus une note chromatique).
 
-**Shift + New tenu** : l'écran dit `GEN: r1/3/4/5=style r2=kind E8=LIB`. Un pad des rangées 1, 3, 4 ou 5 (pads 1-2) = GEN dans ce style (la carte du tableau plus haut) ; la rangée 2 = un MUTATE de cette sorte ; l'encodeur 8 = LIBERTÉ. ◄ ► décalent encore les styles d'une rangée (de 8), on n'en a plus besoin.
+**Shift + New tenu** : l'écran dit `GEN: r1/3/4/5=style r2=kind E8=LIB`. Un pad des rangées 1, 3, 4 ou 5 (pads 1-2) = GEN dans ce style (la carte du tableau plus haut) ; la rangée 2 = un MUTATE de cette sorte ; l'encodeur 8 = FREEDOM. ◄ ► décalent encore les styles d'une rangée (de 8), on n'en a plus besoin.
 
 **Density** (page + STYLE, encodeur 2) : elle s'entend **tout de suite** sur la phrase qui joue, sans rien réécrire. À 50 % (point neutre, fixe), la phrase joue telle qu'écrite. En dessous, les notes faibles (hors des temps forts, douces) se taisent d'abord ; à 0 % il reste le quart le plus fort. Au-dessus, des répétitions et des notes de passage remplissent les trous, les places fortes d'abord ; à 100 %, chaque pas joue. Au **GEN**, elle règle aussi combien de notes la phrase reçoit ; dès 75 %, les styles en croches (AMBIENT, PSYCHILL, JAZZ, CLASSIC) écrivent en doubles croches. Une phrase générée à 20 % et laissée à 20 % s'amincit donc deux fois. Un patch d'avant dont Density n'était pas à 50 % garde l'ancien comportement (Density pour le prochain GEN seulement) jusqu'à ce qu'on la tourne.
 
@@ -167,7 +176,7 @@ Avec **Ctr Mode = ANSWER** (SOURCE 2/3 encodeur 3, ou Track encodeur 4), la cont
 
 ## Parcours d'essai
 
-Prérequis : CHANT collée à gauche d'une CANOPÉE avec un son. Play en marche.
+Prérequis : CHANT joue une CANOPÉE avec un son. Play en marche.
 
 1. **État vide.** _Attendu :_ `EMPTY  New=GEN`, aucun son.
 2. **Générer.** Shift + New. _Attendu :_ une phrase sur la mesure, jouée par CANOPÉE.
@@ -182,7 +191,7 @@ Prérequis : CHANT collée à gauche d'une CANOPÉE avec un son. Play en marche.
 11. **Verrou.** Pas tenu + SOURCE enc. 1 à +1. _Attendu :_ cette note saute d'une octave.
 12. **Contre-mélodie.** SOURCE 2/3 Ctr Mode `3RD DN`, Ctr Out ON. _Attendu :_ tierces dessous.
 13. **Coller aux accords.** Fit ALL. _Attendu :_ moins de frottements.
-14. **Le synthé depuis CHANT.** FILTRE : Cutoff et Reso de CANOPÉE.
+14. **Le synthé depuis CHANT.** FILTER : Cutoff et Reso de CANOPÉE.
 15. **Continue.** + STYLE rangée 8 pad 1. _Attendu :_ `CONTINUE: KEEP, AGAIN or UNDO`, puis `PROPOSAL: keep?` tant qu'elle joue.
 16. **Scènes.** Trois phrases, alterner, enchaîner ; MORPH 4.
 17. **Browse.** Page PSY LEAD, 1er bouton. _Attendu :_ `PSYLEAD1`.
@@ -199,14 +208,14 @@ Prérequis : CHANT collée à gauche d'une CANOPÉE avec un son. Play en marche.
 28. **ANSWER d'un vieux patch.** Ouvrir un patch d'avant le 08/12, Ctr Mode ANSWER : rien ; SOURCE 3/3 `Silence` 1/2 BEAT. _Attendu :_ les réponses arrivent.
 29. **TONIC.** Answer TONIC pendant que CANOPÉE change d'accord. _Attendu :_ la réponse descend vers la nouvelle fondamentale.
 30. **Chance.** Chance 40 %. _Attendu :_ réponses rares, changeantes.
-31. **GEN au format.** PAS 1/3 Length 32, Divisn 1/8, Shift + New. _Attendu :_ une phrase de 32 pas en croches, accents sur les temps.
+31. **GEN au format.** SEQ 1/3 Length 32, Divisn 1/8, Shift + New. _Attendu :_ une phrase de 32 pas en croches, accents sur les temps.
 32. **MENTAL.** + STYLE rangée 4 pad 5 (MENTAL), à 190 bpm, sur une SPORE. _Attendu :_ une phrase acide qui marche et se répond.
 33. **Accord gardé.** CANOPÉE en FOREST, l'arrêter. _Attendu :_ CHANT reste sur le dernier accord entendu.
 34. **Basse vers une réplique.** Coller un Taurus, `Bass` ROOT, sans RACINE. _Attendu :_ le Taurus joue la basse, rien ne double.
 35. **ANSWER sur une phrase dense.** GEN HI-TECH, Ctr Mode ANSWER, Silence 1 BEAT. _Attendu :_ une note répond en fin de mesure 2 et 4, par-dessus la mélodie ; gêne-t-elle ?
 36. **SLIDE LOCK.** Note 1 verrou Cutoff bas, note 2 haut ; note 1 tenue + encodeur 8 LOCK. _Attendu :_ le filtre glisse jusqu'à la note 2, coupé au relâché ; gênant en staccato ?
 37. **Figer les dés.** Notes à PROB 50 %, une passe, Fixed Length tenu + New. _Attendu :_ `BAKE: N steps written`.
-38. **Instrument JAZZ.** CHANT neuve collée à CANOPÉE, + STYLE rangée 5 pad 1 (JAZZ), Shift + New. _Attendu :_ `GEN JAZZ … SAX` (ou TRUMPET, VIBES) ; CANOPÉE dit `CHANT > SAX on S1` et joue un sax ; des respirations dans la phrase.
+38. **Instrument JAZZ.** CHANT neuve avec CANOPÉE dans It plays, + STYLE rangée 5 pad 1 (JAZZ), Shift + New. _Attendu :_ `GEN JAZZ … SAX` (ou TRUMPET, VIBES) ; CANOPÉE dit `CHANT > SAX on S1` et joue un sax ; des respirations dans la phrase.
 39. **Density en direct.** + STYLE encodeur 2 de 50 à 10 %, puis 90 %. _Attendu :_ la phrase s'éclaircit, puis se remplit, sans être réécrite ; à 50 % elle revient telle quelle.
 40. **SWING.** + STYLE rangée 8 pad 3, Shift + New. _Attendu :_ riffs courts de cuivres en croches swinguées.
 41. **Le hook revient.** + STYLE, SONG, Shift + New cinq fois. _Attendu :_ un début qu'on reconnaît quand il revient, une montée au milieu, une fin.
@@ -220,8 +229,8 @@ Prérequis : CHANT collée à gauche d'une CANOPÉE avec un son. Play en marche.
 
 ## Pièges
 
-- Deux synthés collés jouent tous deux la mélodie : `Synth <` / `Synth >` en coupent un.
-- Une RACINE voisine reçoit la basse, pas la mélodie, tant que `Bass` n'est pas OFF.
+- Si deux synthés jouent la mélodie, retirez un point dans WHO PLAYS IT.
+- Une RACINE choisie reçoit la basse, pas la mélodie, tant que `Bass` n'est pas OFF.
 - Un appui sur la scène qui joue ne l'arrête pas (la case « rien » de Session).
 - Une scène vide demande un 2e appui dans les 2 s pendant qu'une phrase joue, avec ou sans Shift.
 - RETRO retourne la phrase une fois ; REVERSE (Double + bouton 2) change seulement le sens de lecture.

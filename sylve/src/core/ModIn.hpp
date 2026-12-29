@@ -124,6 +124,7 @@ struct ModTarget {
 	/// a value already past `max` (set by hand) is kept up to this top; one at
 	/// `max` or under is held under `max` as before (the offsets keep their scale).
 	float wideMax = -1e30f;
+	float wideMin = 1e30f;  // lower extension with the old modulation depth
 	/// (corrmod) What the rack macros, the XL and the lanes call it (modAutoId): kept in the patch.
 	int autoId = -1;
 
@@ -1567,6 +1568,8 @@ struct ModIn {
 	std::atomic<int> shownRouteTarget[kModRoutes];
 	std::atomic<int> shownRouteSource[kModRoutes];
 	std::atomic<float> shownRouteAmount[kModRoutes];
+	std::atomic<int> shownRouteFlags[kModRoutes] = {};  // curve, bit 8: muted
+	std::atomic<float> shownNow[kModSourcesEvery] = {}, shownCv[kModIns] = {};
 	std::atomic<int> shownRouteApplied[kModRoutes];
 	std::atomic<float> shownRouteModded[kModRoutes];
 
@@ -1810,7 +1813,7 @@ struct ModIn {
 			if (at[i].r == r)
 				return;
 		at[n].r = r;
-		at[n].lo = m.min;
+		at[n].lo = values[r] < m.min && m.wideMin < m.min ? m.wideMin : m.min;
 		at[n++].hi = values[r] > m.max + 1e-3f && m.wideMax > m.max ? m.wideMax : m.max;  // (lot2012 restes)
 	}
 	int appliedRef[kModIns] = {-1, -1, -1, -1};  // where each jack went at the last apply()
@@ -2157,7 +2160,7 @@ struct ModIn {
 	float shownRoute(int target, int source) const {
 		for (int r = 0; r < kModRoutes; r++)
 			if (shownRouteTarget[r].load(std::memory_order_relaxed) == target && shownRouteSource[r].load(std::memory_order_relaxed) == source)
-				return shownRouteAmount[r].load(std::memory_order_relaxed);
+				return (shownRouteFlags[r].load(std::memory_order_relaxed) & 256) ? 0.f : shownRouteAmount[r].load(std::memory_order_relaxed);
 		return 0.f;
 	}
 
@@ -2450,6 +2453,7 @@ struct ModIn {
 	/// What the panel draws: called at each redraw (as the machine's publish()).
 	void publish() {
 		for (int s = 0; s < kModIns; s++) {
+			shownCv[s].store(cv[s], std::memory_order_relaxed);
 			shownTarget[s].store(a.target[s], std::memory_order_relaxed);
 			shownWired[s].store(wired[s], std::memory_order_relaxed);
 			shownApplied[s].store(active(s) ? appliedRef[s] : -1, std::memory_order_relaxed);
@@ -2462,12 +2466,15 @@ struct ModIn {
 		}
 		for (int r = 0; r < kModRoutes; r++) {
 			bool on = routeActive(r);
-			shownRouteTarget[r].store(on ? a.route[r].target : -1, std::memory_order_relaxed);
+			shownRouteTarget[r].store(a.route[r].target, std::memory_order_relaxed);
+			shownRouteFlags[r].store(a.route[r].curve | (a.route[r].off ? 256 : 0), std::memory_order_relaxed);
 			shownRouteSource[r].store(a.route[r].source, std::memory_order_relaxed);
-			shownRouteAmount[r].store(on ? a.route[r].amount : 0.f, std::memory_order_relaxed);
+			shownRouteAmount[r].store(a.route[r].amount, std::memory_order_relaxed);
 			shownRouteApplied[r].store(on ? routeRef[r] : -1, std::memory_order_relaxed);
 			shownRouteModded[r].store(routeModded[r], std::memory_order_relaxed);
 		}
+		for (int s = 0; s < kModSourcesEvery; s++)
+			shownNow[s].store(s == MSRC_LFO ? lfoNow : s == MSRC_PRESS ? pressNow : src.now[s], std::memory_order_relaxed);
 	}
 
 	// --- the patch, by key ---------------------------------------------------------------

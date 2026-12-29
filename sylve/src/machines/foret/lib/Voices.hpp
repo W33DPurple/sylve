@@ -217,15 +217,15 @@ inline float polyBlep(float t, float dt) {
 
 struct Square {
 	float phase = 0.f;
-	float step(float hz, float sampleRate) {
+	float step(float hz, float sampleRate, float duty = 0.5f) {
 		float dt = std::min(hz / sampleRate, 0.45f);
 		phase += dt;
 		if (phase >= 1.f)
 			phase -= 1.f;
-		float half = phase + 0.5f;
+		float half = phase + (1.f - duty);
 		if (half >= 1.f)
 			half -= 1.f;
-		return (phase < 0.5f ? 1.f : -1.f) + polyBlep(phase, dt) - polyBlep(half, dt);
+		return (phase < duty ? 1.f : -1.f) + polyBlep(phase, dt) - polyBlep(half, dt);
 	}
 };
 
@@ -322,11 +322,6 @@ struct DiodeClip {
 	}
 };
 
-// (29/12) FORET_ANALOG_2912: a second fitting of five circuits (808 kick, 808 toms and congas, 909 kick, 909 snare,
-// 606 toms), on the waveforms of recordings and not on their octaves. NOT DEFINED ANYWHERE: written while no compiler
-// could run, its levels not measured yet. Without it every voice is the one of before, to the bit. Once compiled, scored
-// and brought back to the level of before, the switch and the old lines go.
-
 // ---------------------------------------------------------------------------
 // TR-808
 // ---------------------------------------------------------------------------
@@ -347,9 +342,6 @@ struct Bd808 {
 	Pulse pulse;
 	BridgedT body;
 	OnePole tone;
-#ifdef FORET_ANALOG_2912
-	OnePole direct, round;
-#endif
 	float time = 1.f, sigh = 0.f, loud = 1.f;
 	StruckPitch struck;
 
@@ -365,42 +357,21 @@ struct Bd808 {
 		float p = pulse.step(dt);
 		if (c.round)
 			return soft(c, p, dt, sampleRate);
-#ifdef FORET_ANALOG_2912
-		float attack = time < 0.00295f ? 1.f : std::exp(-(time - 0.00295f) / 0.00293f);
-#else
 		float attack = time < 0.004f ? 1.f : std::exp(-(time - 0.004f) / 0.0015f);
-#endif
 		if (time < 1.f)
 			time += dt;
 		// (28/12) The fall, half a cycle at a time, on four recordings: 128 Hz at 3.7 ms, 64 at 9.5, 58 at 18, 51 to 55 at 37, 47 to 52 at 57.
 		// It was 90 at 5 ms and 51 at once after it.
-#ifdef FORET_ANALOG_2912
-		sigh *= std::exp(-dt / 0.0106f);
-		float hz = 49.5f * tuneRatio(c.tune, 6.f) * (1.f + 1.606f * attack + 0.372f * sigh) * pitchRatio(c);
-#else
 		sigh *= std::exp(-dt / 0.0236f);
 		float hz = 49.5f * tuneRatio(c.tune, 6.f) * (1.f + 1.81f * attack + 0.194f * sigh) * pitchRatio(c);
-#endif
 		// DECAY: the machine's own from 0 (t60 110 ms, 130 recorded) to 0.6 (1.6 s); its middle, 0.92 s, in the middle; longer after.
 		float q = c.decay < 0.5f ? expo(2.6f, 20.f, 2.f * c.decay) : expo(20.f, 300.f, 2.f * c.decay - 1.f);
-#ifdef FORET_ANALOG_2912
-		// The bridge is struck by the first third of a millisecond of the pulse, with the same area (est.: its edge, through C40);
-		// the pulse itself comes out beside the note. Fitted on the waveform, 40 ms, of three recordings (TONE 1, 5, 11).
-		const float edge = time <= 0.000334f ? p * (0.001f / 0.000334f) : 0.f;
-		float y = round.lp(body.step(edge, hz, q, sampleRate, struck.drift(pitchRatio(c), p)), 2619.f, sampleRate);
-		loud += (1.f + 1.5f * attack - loud) * (1.f - std::exp(-dt / 0.0002f));
-		float click = tone.lp(p, expo(413.f, 7300.f, c.c1), sampleRate);
-		// ATTACK: the recorded click in the middle, the end of before (3.04) at the end.
-		const float level = c.c2 < 0.5f ? 0.684f * c.c2 : expo(0.342f, 3.04f, 2.f * c.c2 - 1.f);
-		return 0.9f * loud * y + level * click - 0.346f * direct.lp(p, 5580.f, sampleRate);
-#else
 		float y = body.step(p, hz, q, sampleRate, struck.drift(pitchRatio(c), p));
 		// The strike, on twelve recordings (TONE 1, 5, 11): the first half-wave as loud as the rest of the note (ours had 0.4 of it),
 		// the click 8 to 12 dB above ours from 500 Hz to 8 kHz.
 		loud += (1.f + 0.917f * attack - loud) * (1.f - std::exp(-dt / 0.0002f));
 		float click = tone.lp(p, expo(413.f, 7300.f, c.c1), sampleRate);
 		return 0.9f * loud * y + 3.04f * c.c2 * click;
-#endif
 	}
 	/// Controls::round: the circuit of before 28/12.
 	float soft(const Controls& c, float p, float dt, float sampleRate) {
@@ -494,25 +465,18 @@ struct Tom808 {
 	float lowHz = 80.f, highHz = 100.f, tau = 0.092f, noiseHz = 402.f, skinGain = 0.27f;
 	Pulse pulse;
 	BridgedT body;
-	OnePole noiseFilter, pink, tap;
-#ifdef FORET_ANALOG_2912
-	OnePole sag, round;
-	float hit = 1.f;
-#endif
+	OnePole noiseFilter, pink, tap, sag, round;
+	bool highConga = false;
+	float edgeLeft = 0.f, strikeGain = 1.f;
 	Noise noise;
 	float bend = 0.f, bendDepth = 0.f, noiseEnv = 0.f;
 	StruckPitch struck;
 
 	void trigger(float velocity) {
 		struck.strike();
-#ifdef FORET_ANALOG_2912
-		pulse.fire(velocity);
-		hit = 0.f;
-		bend = 1.f;
-#else
 		pulse.fire(velocity);
 		bend = 1.f;
-#endif
+		edgeLeft = 0.000375f;
 		bendDepth = 0.06f + 0.18f * velocity;  // (est.)
 		noiseEnv = velocity;
 	}
@@ -520,33 +484,30 @@ struct Tom808 {
 	float step(const Controls& c, float sampleRate) {
 		float dt = 1.f / sampleRate;
 		float p = pulse.step(dt);
-#ifdef FORET_ANALOG_2912
-		bend *= std::exp(-dt / 0.00834f);
-#else
-		bend *= std::exp(-dt / 0.025f);
-#endif
+		bend *= std::exp(-dt / (highConga ? 0.00834f : 0.025f));
 		noiseEnv *= std::exp(-dt / 0.086f);
 		float base = lerp(lowHz, highHz, c.tune) * pitchRatio(c);
 		float hz = base * (1.f + 2.f * c.c2 * bendDepth * bend);
 		float q = BridgedT::qFor(base, tau * expo(0.4f, 2.5f, c.decay));
-#ifdef FORET_ANALOG_2912
-		// As the kick: struck by the edge of the pulse (0.37 ms), on the waveform, 30 ms, of a recording of each of the six.
-		const float edge = hit < 0.000367f ? p * (0.001f / 0.000367f) : 0.f;
-		if (hit < 1.f)
-			hit += dt;
-		float y = round.lp(body.step(edge, hz, q, sampleRate, struck.drift(pitchRatio(c), p)), 2776.f, sampleRate);
-		const float beside = -0.109f * sag.hp(tap.lp(p, 2746.f, sampleRate), 708.f, sampleRate);
-#else
-		float y = body.step(p, hz, q, sampleRate, struck.drift(pitchRatio(c), p));
-#endif
+		float drive = p;
+		if (highConga) {
+			// A shorter pulse no longer loses as much energy at the top of TUNE and BEND.
+			if (edgeLeft == 0.000375f)
+				strikeGain = 1.f - 0.002f * (lerp(lowHz, highHz, c.tune) * (1.f + 2.f * c.c2 * bendDepth) - 511.5f);
+			drive *= std::min(1.f, edgeLeft * sampleRate) * (0.001f / 0.000367f);
+			edgeLeft = std::max(0.f, edgeLeft - dt);
+		}
+		float y = body.step(drive, hz, q, sampleRate, struck.drift(pitchRatio(c), p));
 		float skin = pink.lp(noiseFilter.lp(noise.next(), noiseHz, sampleRate), 230.f, sampleRate) * noiseEnv;
+		const float color = (c.c1 < 0.5f ? 2.f * c.c1 * skinGain : expo(skinGain, 2.5f, 2.f * c.c1 - 1.f)) * skin;
+		if (highConga) {
+			y = round.lp(y, 2776.f, sampleRate);
+			float beside = -0.109f * sag.hp(tap.lp(p, 2746.f, sampleRate), 708.f, sampleRate);
+			return strikeGain * (0.9f * y + beside + color);
+		}
 		// (28/12) The trigger's pulse comes through beside the note: without it the first 5 ms were 9 to 14 dB short from 1 to
 		// 4 kHz on seven recordings of the six (now within 3.5 dB of them, all octaves).
-#ifdef FORET_ANALOG_2912
-		return 0.9f * y + beside + (c.c1 < 0.5f ? 2.f * c.c1 * skinGain : expo(skinGain, 2.5f, 2.f * c.c1 - 1.f)) * skin;
-#else
-		return 0.9f * y + 0.45f * tap.lp(p, 1500.f, sampleRate) + (c.c1 < 0.5f ? 2.f * c.c1 * skinGain : expo(skinGain, 2.5f, 2.f * c.c1 - 1.f)) * skin;
-#endif
+		return 0.9f * y + 0.45f * tap.lp(p, 1500.f, sampleRate) + color;
 	}
 };
 
@@ -1015,34 +976,17 @@ struct Bd909 {
 			return 0.f;
 		float pitchTau = expo(0.0068f, 0.0294f, c.c1);
 		float pitchEnv = std::exp(-time / pitchTau);
-#ifdef FORET_ANALOG_2912
-		// The resting voltage climbs back: ten recordings go under the note (47 Hz at 130 ms), then up to 55 at 460; ours stayed at
-		// 50. As now at 100 ms, where the note is loud; it stops climbing at 0.5 s (est.: they end there).
-		const float rise = 1.f + 0.26f * (0.913f - std::exp(-std::min(time, 0.5f) / 1.1f));
-		float cv = 1.5f * tuneRatio(c.tune, 6.f) * pitchRatio(c) * rise + 0.4545f * 13.f * pitchEnv;
-#else
 		float cv = 1.5f * tuneRatio(c.tune, 6.f) * pitchRatio(c) + 0.4545f * 13.f * pitchEnv;
-#endif
 		float slope = 4.f * cv / (4.f * kSat909 * (47.f / 147.f) * 47e3f * 33e-9f);
-#ifdef FORET_ANALOG_2912
-		// Off centre (est.: the offsets of IC13 and Q12): the second harmonic at -30 dB, as recorded, -61 before.
+		// Slightly off centre for the second harmonic. Keep the oscillator's resting pitch.
 		float body = shaperBd909().shape(1.08f * osc.step(slope, slope, dt) - 0.03f) + 0.06f;
-#else
-		float body = shaperBd909().shape(osc.step(slope, slope, dt));
-#endif
 		float amp = vcaGain(std::exp(-time / (c.decay < 0.5f ? expo(0.0075f, 0.93f, c.decay) : expo(0.041f, 0.17f, c.decay))));
 		// The click: a thump, the step's own edge, a breath of noise.
 		float click = 0.f;
 		if (time < 0.03f) {
 			float air = breathB.lp(breathA.lp(noise.next(), 4232.f, sampleRate), 4232.f, sampleRate);
 			air = breathHp.hp(air, 300.f, sampleRate);
-#ifdef FORET_ANALOG_2912
-			// The edge rings: half a turn at 3.6 kHz, gone in 0.13 ms.
-			click = 0.67f * std::exp(-time / 0.0008f) + expo(0.1f, 4.f, c.c2) * std::exp(-time / 0.000125f) * std::sin(2.f * kPi * 3600.f * time)
-				+ expo(0.05f, 0.34f, c.c2) * air * std::exp(-time / 0.00162f);
-#else
 			click = 0.527f * std::exp(-time / 0.00056f) + expo(0.07f, 2.45f, c.c2) * std::exp(-time / 0.000477f) + expo(0.05f, 0.34f, c.c2) * air * std::exp(-time / 0.00162f);
-#endif
 			click *= 1.f - std::exp(-time / 0.00002f);
 			amp *= 1.f - std::exp(-time / 0.00005f);
 		}
@@ -1086,9 +1030,7 @@ struct Sd909 {
 	Noise noise;
 	Svf lowPass, highPass;
 	OnePole coupling;
-#ifdef FORET_ANALOG_2912
 	OnePole block;
-#endif
 	float time = 10.f, velocity = 0.f;
 
 	void trigger(float v) {
@@ -1103,53 +1045,28 @@ struct Sd909 {
 		if (time > 4.f)
 			return 0.f;
 		float tune = lerp(1.25f, 2.5f, c.tune) * pitchRatio(c);
-#ifdef FORET_ANALOG_2912
 		float bend = time < 0.00119f ? 1.f : std::exp(-(time - 0.00119f) / 0.00731f);
 		float cv = tune + 0.185f * (13.3f - tune) * bend;
-#else
-		float bend = time < 0.002f ? 1.f : std::exp(-(time - 0.002f) / 0.0057f);
-		float cv = tune + 0.1754f * (13.3f - tune) * bend;
-#endif
 		float s1 = 4.f * cv * vcoGain909(10e-9f);
-#ifdef FORET_ANALOG_2912
 		float s2 = 4.f * cv * vcoGain909(6.8e-9f) * 1.019f;  // 1.5 times VCO-1, as recorded
-#else
-		float s2 = 4.f * cv * vcoGain909(6.8e-9f);
-#endif
 		float length = c.decay < 0.5f ? expo(0.25f, 4.f, c.decay) : expo(0.5f, 2.f, c.decay);
-#ifdef FORET_ANALOG_2912
-		// On the waveform, 45 ms, of three recordings (three tunings): both triangles off centre, and the step of the two VCAs as they
-		// open, a thump under 60 Hz which was 15 dB short; then the output's coupling at 8 Hz.
-		float body = shaperSnare909().shape(osc1.step(s1, s1, dt) + 0.192f) * vcaGain(std::exp(-time / (0.01363f * length)))
-			+ 0.293f * shaperWide909().shape(osc2.step(s2, s2, dt) + 0.27f) * vcaGain(std::exp(-time / (0.01723f * length)))
-			+ 0.346f * std::exp(-time / 0.0367f);
-		body = block.hp(body, 8.2f, sampleRate);
+		// The offset triangles and the opening of the two VCAs add a low thump.
+		// Keep the two original decay times and shorten the thump on short hits.
+		float thump = std::exp(-time / (0.065f * std::min(length, 1.f))) - std::exp(-time / 0.0011f);
+		float body = shaperSnare909().shape(osc1.step(s1, s1, dt) + 0.12f) * vcaGain(std::exp(-time / (0.022f * length)))
+			+ 0.52f * shaperWide909().shape(osc2.step(s2, s2, dt) + 0.18f) * vcaGain(std::exp(-time / (0.0103f * length)))
+			+ 0.29f * thump;
+		body = block.hp(body, 4.5f / std::min(length, 1.f), sampleRate);
 
 		lowPass.step(noise.next(), svfG(8490.f, sampleRate), 1.f / 1.552f);
-#else
-		float body = shaperSnare909().shape(osc1.step(s1, s1, dt)) * vcaGain(std::exp(-time / (0.022f * length)))
-			+ 0.69f * shaperWide909().shape(osc2.step(s2, s2, dt)) * vcaGain(std::exp(-time / (0.0103f * length)));
-
-		lowPass.step(noise.next(), svfG(8490.f, sampleRate), 1.f / 1.94f);
-#endif
 		float pot = 100e3f + 500e3f * c.c1;
 		float noiseTau = 0.47e-6f * (pot * 220e3f / (pot + 220e3f)) * length;
-#ifdef FORET_ANALOG_2912
-		float noiseEnv = time < 0.0086f ? 1.f : vcaGain(std::exp(-(time - 0.0086f) / noiseTau));
-		float snares = coupling.hp(lowPass.low, 1232.f, sampleRate) * noiseEnv;
-#else
 		float noiseEnv = time < 0.0068f ? 1.f : vcaGain(std::exp(-(time - 0.0068f) / noiseTau));
 		float snares = coupling.hp(lowPass.low, 1540.f, sampleRate) * noiseEnv;
-#endif
 		highPass.step(lowPass.low, svfG(4050.f, sampleRate), 1.f / 1.31f);
 		float shot = time < 0.003f ? highPass.high : 0.f;
 		time += dt;
-		// (28/12) 0.5 of the shot, 2.1 before: 5 and 9 dB too much at 4 and 8 kHz in the first 5 ms.
-#ifdef FORET_ANALOG_2912
-		return velocity * (0.7f * body + 0.6f * c.c2 * (snares + 0.352f * shot));
-#else
-		return velocity * (0.7f * body + 0.6f * c.c2 * (snares + 0.5f * shot));
-#endif
+		return velocity * (0.7f * body + 0.6f * c.c2 * (snares + 0.4f * shot));
 	}
 };
 

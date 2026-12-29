@@ -313,11 +313,11 @@ inline void length(float* v, float x) {
 /// A filter whose cutoff takes the highs away.
 inline bool lowpass(const float* v, int f) {
 	const int t = at(v, filtP(f, FP_TYPE));
-	if (t >= F_MODEL) {
+	if (modelFilter(t)) {
 		const int m = t - F_MODEL;
 		return m != 11 && m != 12 && m != 13;  // PS FORMT, HP 24, BANDPASS
 	}
-	return t == F_LADDER || t == F_LP12 || t == F_DIODE || (t == F_MORPH && v[P_FMORPH + f] < 0.25f);
+	return t == F_LADDER || t == F_LP12 || t == F_LP24 || t == F_DIODE || (t == F_MORPH && v[P_FMORPH + f] < 0.25f);
 }
 /// BRIGHT: the cutoffs (a comb's is a pitch: left), the filter envelope held back when
 /// dark; a sound with no low-pass gets one in its free filter to be made dark.

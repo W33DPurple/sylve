@@ -1,6 +1,8 @@
 # Recettes — faire un morceau, jouer une heure
 
-Des enchaînements de gestes, tout au Push, sans souris. Chaque recette part d'un rack avec Core, FORÊT, RACINE, CANOPÉE, CHANT (collée à une SPORE ou une CANOPÉE), BRUME, ROSÉE, ORAGE, ÉCORCE. Rien n'a été joué de bout en bout : ce sont des chemins proposés, à corriger à l'usage.
+Chaque recette part d'un rack avec Core, FORÊT, RACINE, CANOPÉE, CHANT (It plays sur SPORE ou CANOPÉE), BRUME, ROSÉE, ORAGE, ÉCORCE. Rien n'a été joué de bout en bout : ce sont des chemins proposés, à corriger à l'usage.
+
+À la souris, ouvrez **KITS** dans FORÊT, puis **SOUNDS** dans RACINE et CANOPÉE. Cliquez sur **GEN** pour écrire les notes. Dans CHANT, ouvrez **It plays** et choisissez qui joue la mélodie. Dans SESSION, cliquez sur **KEEP WHAT PLAYS NOW** avant de créer une variation. Appuyez sur A pour retrouver votre jeu dans **WHAT I PLAY**.
 
 ## Faire un morceau : la méthode commune
 
