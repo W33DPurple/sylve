@@ -1,10 +1,10 @@
-# Sylve, a free DAW you play like hardware
+# Sylve Machines, a free DAW you play like hardware
 
 **A free, open source DAW and groovebox for Windows and Mac: 22 machines you play like hardware.** A drum machine, 303-style acid bass, synths, wavetable sound design, melodies, drones, a sampler, a looper, DJ decks, effects and visuals, on one clock and one scale. You turn the knobs, you build the track by hand, live, with a mouse or a controller: techno, acid, psytrance, dub, ambient.
 
 [![Sylve playing: the eight drum tracks of FORÊT, the machines on the left, the mixer under them](sylve/app/images/6c9f16cd/sylve.png)](sylve/app/images/6c9f16cd/sylve.png)
 
-<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="sylve/app/images/6c9f16cd/download.png" width="520" alt="Download Sylve, free, for Windows and Mac"></a></p>
+<p align="center"><a href="https://github.com/W33DPurple/sylve-machines/releases/latest"><img src="sylve/app/images/6c9f16cd/download.png" width="520" alt="Download Sylve, free, for Windows and Mac"></a></p>
 
 On Windows 10 or 11, take the file that ends in `-windows.zip`. On a Mac, `-mac-apple-silicon.zip` (M1 and after) or `-mac-intel.zip`: [how to open it the first time](#on-a-mac-the-first-time). No account, nothing to install, a mouse is enough.
 
@@ -128,7 +128,7 @@ Click a picture to see the page of the machine in full. [What each one does, and
 
 ## Tell me what is wrong
 
-The **FEEDBACK** button at the top of the app (in the session menu on a small screen) needs no account. Or start [a discussion](https://github.com/W33DPurple/sylve/discussions) to talk about it, or [open an issue](https://github.com/W33DPurple/sylve/issues) for something broken. "I did not understand this screen" is a useful report.
+The **FEEDBACK** button at the top of the app (in the session menu on a small screen) needs no account. Or start [a discussion](https://github.com/W33DPurple/sylve-machines/discussions) to talk about it, or [open an issue](https://github.com/W33DPurple/sylve-machines/issues) for something broken. "I did not understand this screen" is a useful report.
 
 ## If Windows shows a blue warning
 

@@ -4,7 +4,7 @@ Sylve is a free app, for Windows and Mac, where 22 machines play together, on on
 
 You do not have to try everything. **Pick one machine below, play it for ten minutes, and answer its question.** One honest sentence helps more than a review.
 
-[Download Sylve](https://github.com/W33DPurple/sylve/releases/latest) (the file ending in `-windows.zip`, or `-mac-` on a Mac) · Windows 10 or 11, macOS 11 or newer, mouse only is fine · no account, nothing to install
+[Download Sylve](https://github.com/W33DPurple/sylve-machines/releases/latest) (the file ending in `-windows.zip`, or `-mac-` on a Mac) · Windows 10 or 11, macOS 11 or newer, mouse only is fine · no account, nothing to install
 
 ## Where to start
 
@@ -281,7 +281,7 @@ Four decks for your music files, in step with each other and with your session, 
 
 The **FEEDBACK** button at the top of the app, or in the session menu on a small screen: write, click SEND. No account, no browser. It sends your words, the version and the machine on screen, nothing else.
 
-If you prefer, start [a discussion](https://github.com/W33DPurple/sylve/discussions), [open an issue](https://github.com/W33DPurple/sylve/issues) or comment on [any video](https://www.youtube.com/@sylvemachines).
+If you prefer, start [a discussion](https://github.com/W33DPurple/sylve-machines/discussions), [open an issue](https://github.com/W33DPurple/sylve-machines/issues) or comment on [any video](https://www.youtube.com/@sylvemachines).
 
 Three things worth more than anything else:
 

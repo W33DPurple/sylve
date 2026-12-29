@@ -1,10 +1,10 @@
-# Sylve, un DAW gratuit qui se joue comme du matériel
+# Sylve Machines, un DAW gratuit qui se joue comme du matériel
 
 **Un DAW et une groovebox gratuits et open source pour Windows et Mac : 22 machines qui se jouent comme du matériel.** Une boîte à rythmes, une basse acid façon 303, des synthés, du sound design en wavetable, des mélodies, des drones, un sampler, un looper, des platines de DJ, des effets et des images, sur une seule horloge et une seule gamme. On tourne les boutons et on construit le morceau à la main, en direct, à la souris ou avec un contrôleur : techno, acid, psytrance, dub, ambient.
 
 [![Sylve pendant qu'une session joue : les huit pistes de FORÊT, les machines à gauche, le mixeur dessous](images/6c9f16cd/sylve.png)](images/6c9f16cd/sylve.png)
 
-<p align="center"><a href="https://github.com/W33DPurple/sylve/releases/latest"><img src="images/6c9f16cd/download.png" width="520" alt="Télécharger Sylve, gratuit, pour Windows et Mac"></a></p>
+<p align="center"><a href="https://github.com/W33DPurple/sylve-machines/releases/latest"><img src="images/6c9f16cd/download.png" width="520" alt="Télécharger Sylve, gratuit, pour Windows et Mac"></a></p>
 
 Sur Windows 10 ou 11, prendre le fichier qui finit par `-windows.zip`. Sur Mac, `-mac-apple-silicon.zip` (M1 et après) ou `-mac-intel.zip` : [comment l'ouvrir la première fois](#sur-mac-la-première-fois). Sans compte, rien à installer, une souris suffit.
 
