@@ -2055,7 +2055,8 @@ const contenu = (x, y, w, h) => { const B_ = M().ong[e().ong][pageDe()]; return 
 // le nom de la page des réglages propres au moteur : celui du moteur, ou de ce qu'elle montre
 let nomPropre = () => { const f = S[id("Family")], g = S[id("Engine")]; return f ? (f.o[f.v] == "XPANDER" ? "MATRIX" : "ALL OF " + f.o[f.v]) : /^(brume|friche)$/.test(m) ? "MATRIX" : g ? String(g.o[g.v]).toUpperCase() : "ITS OWN"; };
 const nomPage = (t) => t == "ITS OWN" ? nomPropre() : t == "CHORD" && M().ong[e().ong][t] == "accord" && ligneOuverte() != ACC ? "THIS STEP" : M().nomPage ? M().nomPage(t) : t == "JUNO-106" ? S[id("Engine")].o[S[id("Engine")].v].toUpperCase() : t == "NATIVE" ? S[id("Family")].o[S[id("Family")].v] : t;
-const pastille = (x, y, w, h, t, on, f, h_, init = {}) => zone({ clic: f, h: h_, ...init }, R(x, y, w, h, h / 2, on ? K.sel : "transparent", `stroke="${on ? K.acc : K.fil}" stroke-width="1.2" stroke-opacity="${on ? 1 : 0.5}"`) + T(x + w / 2, y + h / 2 + 4.8, t, 13, on ? K.txt : INK, "middle"));
+const pastille = (x, y, w, h, t, on, f, h_, init = {}) => zone({ clic: f, ...init, h: h_ }, // the help finds a tab and a page by this text (pageSpot)
+  R(x, y, w, h, h / 2, on ? K.sel : "transparent", `stroke="${on ? K.acc : K.fil}" stroke-width="1.2" stroke-opacity="${on ? 1 : 0.5}"`) + T(x + w / 2, y + h / 2 + 4.8, t, 13, on ? K.txt : INK, "middle"));
 // Keep the layer that started the link even when the player opens another layer.
 let rangLent = 0, lentVu = "", liensHorsPage = () => [];
 function autresReglages(x, y, h, lent) {
@@ -2081,7 +2082,7 @@ const { x, y, w, h } = r, N = Object.keys(M().ong), on_ = e().ong, L_ = [...page
 const many = room < L_.length * 26, rows = many ? Math.max(1, Math.floor((room - 32) / 30)) : L_.length;
 const start = Math.floor(Math.max(0, L_.indexOf(cours)) / rows) * rows, q = Math.min(32, (room - (many ? 32 : 0)) / rows);
 const openPage = (t) => t == "LINKS + SÈVE" ? ouvreLiens() : vaA(on_, t); let o = "";
-N.forEach((t, i) => (o += zone({ clic: () => vaA(t), h: t + ": " + ((M().aide || {})[t] || AIDE[t]), ...initGroup(Object.keys(M().ong[t]).reduce((l, p) => Array.isArray(M().ong[t][p]) ? l.concat(M().ong[t][p]) : l, []), t) }, R(x, y + i * p, 118, p - 4, 8, t == on_ ? "url(#tchOn)" : "url(#tch)") + T(x + 14, y + i * p + (p - 4) / 2 + 5, t, 14, t == on_ ? K.enc : INK, "start", 'letter-spacing="1"') + T(x + 107, y + i * p + (p - 4) / 2 + 5, "›", 14, t == on_ ? K.enc : DIM, "end"))));
+N.forEach((t, i) => (o += zone({ clic: () => vaA(t), ...initGroup(Object.keys(M().ong[t]).reduce((l, p) => Array.isArray(M().ong[t][p]) ? l.concat(M().ong[t][p]) : l, []), t), h: t + ": " + ((M().aide || {})[t] || AIDE[t]) }, R(x, y + i * p, 118, p - 4, 8, t == on_ ? "url(#tchOn)" : "url(#tch)") + T(x + 14, y + i * p + (p - 4) / 2 + 5, t, 14, t == on_ ? K.enc : INK, "start", 'letter-spacing="1"') + T(x + 107, y + i * p + (p - 4) / 2 + 5, "›", 14, t == on_ ? K.enc : DIM, "end"))));
 o += R(x + 124, y, w - 124, h, 12, K.c2, `stroke="${K.acc}" stroke-width="1.2" stroke-opacity=".55"`);
 L_.slice(start, start + rows).forEach((t, i) => (o += pastille(x + 132, y + 8 + i * q, 134, q - 5, nomPage(t), t == cours, () => openPage(t), "The page " + nomPage(t), Array.isArray(M().ong[on_][t]) ? initGroup(M().ong[on_][t], "this page") : {})));
 const bottom = y + 8 + q * rows;

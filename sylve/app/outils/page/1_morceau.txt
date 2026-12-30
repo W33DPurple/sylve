@@ -65,24 +65,20 @@ survol 120 27 60
 mesures 1
 capture ../page/brut/amp.png
 
-dire LINKS dans la machine : la courbe 1 de SÈVE sur quatre réglages
+dire LINKS dans la machine : le LFO 2 sur trois réglages
 clic "FILTER tab"
 attendre 200
 clic "What moves on its own in this machine: its sources, the curves of SÈVE, and every setting they move"
 attendre 400
 attendu vu BY SOURCE
-clic "SÈVE 1: it moves nothing here yet"
+clic "LFO 2"
 attendre 200
-clic "Click: SÈVE 1 moves RACINE Cutoff"
+glisser "Cutoff" 0 -50
 attendre 200
-clic "Click: SÈVE 1 moves RACINE Resonance"
+glisser "Resonance" 0 -40
 attendre 200
-clic "AMP tab"
-attendre 200
-clic "Click: SÈVE 1 moves RACINE Drive"
-attendre 200
-clic "FILTER tab"
-attendre 200
+glisser "Drive" 0 -45
+attendre 300
 survol 120 27 60
 mesures 4
 capture ../page/brut/links.png
