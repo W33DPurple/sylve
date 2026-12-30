@@ -4,6 +4,10 @@
 
 **6 brains**: STEPS (written pattern, 32 steps), UNCERT (a pattern that drifts), RAIN (drops that bounce), FIREFLY (flashes that can synchronize), CELLS (a line of cells that gives birth to the next one: a phrase never quite the same, always the child of the previous one), PARROT (it plays nothing of its own: it repeats what another voice, or your hand, plays, later and lower).
 
+1. Select a voice and open **SOURCE > SOUND**. Pick a row to hear a strike. Try STRUCK / BAMBOO, then WATER / RISE.
+2. **Blend** sets separate levels for the oscillator, struck body, water, noise, grains and received sound. EXT needs an input signal.
+3. Write steps or choose a climate. Choosing a new SOURCE row turns down the other layers. **Undo** restores the mix.
+
 **Sources** (SOURCE > SOUND (sound), encoder 1, by families; Shift = the next family; Select = all eight voices): 259, FM 2OP, FORMANT, 808, SINE, PPG, SUPERSAW, CZ, SYNC, NOISE, ADDITIVE, DRONES, DPO, BIA (SKIN / LIQUID / METAL), RING, EXT, CHAOS (ROSSLER / CHUA / LOGISTIC), ONDE (an ONDE table, received from ATELIER), LYRA (cross-FM pairs; SOURCE 2/7: Delay enc. 4, Dist enc. 6, Hyper enc. 7, fully left = `off`), RESONA (a struck resonator: Bright, Model by quarters MODAL / SYMPA / STRING / FM, Breath, Struct, Damping). The encoder names follow the source (`(Ratio) --` when the source does not hear it). `? SOUND` never draws EXT.
 
 **EXT**: the voice makes a sound from elsewhere ring in its body, tuned to the note. `From` (SOUND enc. 4): AUTO, IN (EXT jack), FORET, RACINE, CANOPEE, CHANT, BRUME, ORAGE, RECOLTE, VOX, SPORE, SLOT 1-16. SOUND: Excite, From, Mallet, Input, Dry.
@@ -98,7 +102,15 @@ Settings of the brains: STEPS Length, Rate, Dir, Gate, Transp, Spread; UNCERT Mu
 
 **Follow the chords** (MACHINE 2/2 SETUP, encoder 1 **Chords**): OFF (the default), STRONG (the notes on a beat land on a note of the chord played by CANOPÉE or a Push Chords), ALL (every note). The drops stay in the scale, but the chord can be heard; with no published chord, nothing changes.
 
-**ATELIER → ROSÉE** (ATELIER's SEND, to ROSÉE and one of its voices; with ALL, the voice chosen here): that voice switches to the ONDE source with the table, position, fold and symmetry of ATELIER's OSC 1 (the rest of ATELIER's sound is not carried over): `V3 ONDE: name from ATELIER`, one Undo entry. **CHANT**: when ROSÉE follows CHANT (FOLLOW) and CHANT's GEN draws a sax, trumpet or vibraphone, voice V1 takes a close sound (breathy DRONES, BIA METAL), `CHANT > SAX on V1`; a voice in KEEP does not move.
+**ATELIER → ROSÉE**
+
+Choose ROSÉE and a voice in ATELIER and press **SEND**. ALL uses the selected voice. Find the received sounds under **SOURCE > SOUND > ATELIER**. The instrument holds up to 16 sounds. The first load can take a moment. Older sessions keep their ONDE oscillator.
+
+ROSÉE’s steps and brains trigger the ATELIER engine. Sound M1 through M8 follow the assignments of the received sound. Use Note on Push. Custom LIVE assignments take priority. Use Learn on XL. To change one step, open it and set the source, macros or FX Mix.
+
+**FX 1 through FX 6** play in order on the voice, followed by voice inserts A and B and the sends. **FX MIX** blends the six effects together. On Push, encoder 3 on V INSERT moves through 1 to 6, then A and B. V INSERT 2 opens all eight settings of the selected effect. Keep external files accessible after export.
+
+**CHANT**: when ROSÉE follows CHANT (FOLLOW) and CHANT's GEN draws a sax, trumpet or vibraphone, voice V1 takes a close sound (breathy DRONES, BIA METAL), `CHANT > SAX on V1`; a voice in KEEP does not move.
 
 **The time signature of the rack**: CATCH counts bars in Core's time signature (hold Record + scene = 1 to 32 of those bars); Duplicate + Record writes the first bar into the steps, in 16th notes of the time signature (12 steps in 3/4 and 6/8, 24 in 12/8). MORPH glides over bars of the rack, and BOUNCE lasts whole bars. The beats of the bar are marked on the step pads.
 

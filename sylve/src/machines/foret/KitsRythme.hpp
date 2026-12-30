@@ -82,7 +82,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.alt(7, {{TP_DECAY, 0.15f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "....x.......x...").probBelow(1, 100, 85);
-			w.steps(2, "x.oxx.oxx.oxx.ox").probBelow(2, 64, 75);
+			w.steps(2, "x..xx..xx..xx..x").probBelow(2, 64, 75);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "......x....x..x.").late(4, 2);
 			w.steps(5, "..x.....x.x....o").probBelow(5, 64, 60);
@@ -122,7 +122,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.ratchet(2, 31, 4);
 			w.steps(3, "....x.......x...").probBelow(3, 100, 60);
 			w.steps(4, "..x...x...x...x.");
-			w.steps(5, "x.x.x.x.x.x.x.x.").probBelow(5, 100, 55);
+			w.steps(5, "x...xo..x...xo..").probBelow(5, 100, 55);
 			w.steps(6, "x...............................................................");
 			w.steps(7, "............................x...").cond(7, 28, ratioCond(2, 2));
 			w.machine({{M_ECHO_TIME, 4.f}, {M_ECHO_FBK, 0.35f}, {M_VERB_SIZE, 0.3f}, {M_GLUE, 0.6f}, {M_TAPE, 0.2f}, {M_SC_RELEASE, 0.25f}});
@@ -150,7 +150,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "..xo..xo..xo..xo");
 			w.steps(2, "....x.......x...").on(2, 14, 64).cond(2, 14, COND_FILL);
-			w.steps(3, "xxxxxxxxxxxxxxxx").probBelow(3, 100, 85);
+			w.steps(3, "xxxxxxxxxxxxxx.x").probBelow(3, 100, 85);
 			w.steps(4, "..x...x...x...x.");
 			w.steps(5, "..............x.").cond(5, 14, ratioCond(1, 2));
 			w.euclid(6, 16, 5, 3, 90);
@@ -178,7 +178,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.alt(4, {{TP_TUNE, 0.65f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "....x.......x...").on(1, 15, 64).cond(1, 15, COND_FILL).ratchet(1, 15, 3);
-			w.steps(2, "xoxoxoxoxoxoxoxo").probBelow(2, 64, 85);
+			w.steps(2, "xo.oxo.oxo.oxo.o").probBelow(2, 64, 85);
 			w.steps(3, "..x...x...x...x.");
 			w.euclid(4, 16, 5, 1, 90);
 			w.steps(5, "...x.....x.....x").late(5, 2).probBelow(5, 100, 80);
@@ -211,7 +211,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.alt(5, {{TP_TUNE, 0.7f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "............x..o").probBelow(1, 100, 70);
-			w.steps(2, "xoxxxoxxxoxxxoxx").probBelow(2, 64, 80).ratchet(2, 7, 3).ratchet(2, 15, 3);
+			w.steps(2, "xo.xxo.xxo.xxo.x").probBelow(2, 64, 80).ratchet(2, 7, 3).ratchet(2, 15, 3);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "x..x..x...x..x..").probBelow(4, 100, 80);
 			w.steps(5, "..x.o.x..x.o.x.x").late(5, 2).probBelow(5, 64, 70);
@@ -241,7 +241,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.alt(5, {{TP_TUNE, 0.8f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "............x...").probBelow(1, 100, 80);
-			w.steps(2, "xxxxxxxxxxxxxxxx").probBelow(2, 100, 80).ratchet(2, 3, 4).ratchet(2, 7, 6).ratchet(2, 11, 4).ratchet(2, 15, 8);
+			w.steps(2, "xx.xxx.xxx.xxx.x").probBelow(2, 100, 80).ratchet(2, 3, 4).ratchet(2, 7, 6).ratchet(2, 11, 4).ratchet(2, 15, 8);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, ".x...x.x.x...x.x").probBelow(4, 100, 70).ratchet(4, 7, 6).ratchet(4, 13, 4);
 			w.steps(5, "x..x..x...x.x..x").probBelow(5, 100, 75).ratchet(5, 10, 4);
@@ -267,7 +267,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.fx(7, {{TF_DUCK, 0.4f}});
 			w.steps(0, "X......x..x.....X.........x.....");
 			w.steps(1, "....X.......X.......X.......X..o");
-			w.steps(2, "x.x.x.x.x.x.x.x.").late(2, 5).probBelow(2, 100, 90);
+			w.steps(2, "x.x.x.x.x.x.xo..").late(2, 5).probBelow(2, 100, 90);
 			w.steps(3, "..............x.").cond(3, 14, ratioCond(1, 2));
 			w.steps(4, ".......x.........x.....x........").probBelow(4, 100, 70);
 			w.steps(5, "oxoxoxoxoxoxoxox").late(5, 4).probBelow(5, 64, 70);
@@ -304,7 +304,7 @@ inline void rythmeKit(int index, KitWriter& w) {
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "...x..x....x.x..").probBelow(1, 100, 75);
 			w.steps(2, "....x.......x...").on(2, 15, 64).cond(2, 15, COND_FILL);
-			w.steps(3, "x.xxx.xxx.xxx.xx").probBelow(3, 100, 80);
+			w.steps(3, "x..xxo.xx..xxo.x").probBelow(3, 100, 80);
 			w.steps(4, "..x...x...x...x.").probBelow(4, 100, 70);
 			w.euclid(5, 16, 5, 1, 95);
 			w.euclid(6, 16, 3, 6, 90);

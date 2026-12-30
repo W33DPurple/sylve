@@ -249,7 +249,7 @@ struct Chant : Instrument {
 #ifdef PUSHRACK_APP
 	int appPlaying() const override { return core_.playStep; }
 	bool appSeqOff() const override { return !core_.playOn && core_.sounds(); }  // (lot36)
-	void appSeqOn() override { patterns.ask(core_.cur, running()); }
+	void appSeqOn() override { core_.choose(core_.cur, true, true); }
 	appcore::NoteGrid appNotes() const override { return {60 + 12 * (core_.octave() + core_.octaveShift - 1), push::kPadRows, std::max(1, core_.playedi(chant::P_ROWS))}; }
 #endif
 	bool stepsCopy(core::StepClip& out, char* why, size_t whySize) override {
@@ -568,6 +568,14 @@ struct Chant : Instrument {
 		return true;
 	}
 	bool soundInitHas() const override { return true; }  // (corrmod, M18) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		syncIn();
+		core_.startAgain();
+		syncOut();
+		showNews();
+	}
+#endif
 	void soundInit() override {
 		syncIn();
 		core_.soundInit();
@@ -646,6 +654,7 @@ struct Chant : Instrument {
 	/// CHANT's next bar (at once when stopped), one Undo entry named `label`.
 	/// seed 0 = CHANT's own; style / kind -1 = CHANT's own; amount < 0 = Variation.
 	core::SeedSeen rackSeen_;  // (lot 25) a seed of before given back: the phrase it gave then
+	bool genInProgress() const override { return core_.gw.on || (core_.pending.on && !core_.pending.autoRun); }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {  // (2026-11-13) the override of Instrument::rackGen
 		syncIn();
 		const RackWas was = rackWas();  // (lot2012 retourD) after the knobs read

@@ -87,6 +87,7 @@ struct LinksDoor {
 		int target;
 	};
 	std::vector<Link> (*links)() = nullptr;
+	void (*undo)(bool redo) = nullptr;  // the page includes routes kept by the destination
 	/// The n-th of those said last; an amount of 0 takes it away; `going`: the same gesture goes on.
 	void (*set)(int n, float amount, bool off, bool going) = nullptr;
 	void (*arm)(int source, int64_t machine) = nullptr;  // that machine (-1: the one chosen) opens with its window LINKS on this source

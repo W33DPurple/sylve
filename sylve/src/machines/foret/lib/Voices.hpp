@@ -367,11 +367,10 @@ struct Bd808 {
 		// DECAY: the machine's own from 0 (t60 110 ms, 130 recorded) to 0.6 (1.6 s); its middle, 0.92 s, in the middle; longer after.
 		float q = c.decay < 0.5f ? expo(2.6f, 20.f, 2.f * c.decay) : expo(20.f, 300.f, 2.f * c.decay - 1.f);
 		float y = body.step(p, hz, q, sampleRate, struck.drift(pitchRatio(c), p));
-		// The strike, on twelve recordings (TONE 1, 5, 11): the first half-wave as loud as the rest of the note (ours had 0.4 of it),
-		// the click 8 to 12 dB above ours from 500 Hz to 8 kHz.
+		// Keep the body's first half-wave and soften the separate pulse by 6 dB across ATTACK.
 		loud += (1.f + 0.917f * attack - loud) * (1.f - std::exp(-dt / 0.0002f));
 		float click = tone.lp(p, expo(413.f, 7300.f, c.c1), sampleRate);
-		return 0.9f * loud * y + 3.04f * c.c2 * click;
+		return 0.9f * loud * y + 1.52f * c.c2 * click;
 	}
 	/// Controls::round: the circuit of before 28/12.
 	float soft(const Controls& c, float p, float dt, float sampleRate) {
@@ -431,11 +430,11 @@ struct Sd808 {
 		float a = low.step(p, 173.4f * ratio, 16.3f * length, sampleRate, drift);
 		float b = high.step(p, 336.3f * ratio, 9.9f * length, sampleRate, drift);
 		noiseEnv *= std::exp(-dt / (0.0156f * length));
-		noiseFilter.step(noise.next(), svfG(2750.f, sampleRate), 1.f / 0.73f);
+		noiseFilter.step(noise.next(), svfG(2450.f, sampleRate), 1.f / 0.73f);
 		// (28/12) A slope after the high-pass (est.: Q49 and the output), on fifteen recordings (TONE 1, 5, 11 by SNAPPY): the
 		// noise was 11 dB short at 2 and 4 kHz and 10 dB too much at 16; 5.2 -> 2.7 dB.
 		float snap = dull.lp(noiseFilter.high, 1000.f, sampleRate) * noiseEnv;
-		return 0.8f * lerp(a, b, 0.15f + 0.7f * c.c1) + 3.6f * c.c2 * snap;
+		return 0.8f * lerp(a, b, 0.15f + 0.7f * c.c1) + 3.3f * c.c2 * snap;
 	}
 };
 
@@ -753,7 +752,7 @@ c1 = tone (VR4: less of the two long bands), decay 0.7 to 2.8 s in all. */
 struct Cymbal808 {
 	MetalBank bank;
 	Svf lowBand, highBand, highPass, lowPass;
-	SwingVca vcaLow, vcaHigh;
+	SwingVca vcaLow{5.f, 1.26f}, vcaHigh{5.f, 1.26f};
 	float envLow = 0.f, envHigh = 0.f, envHit = 0.f, strike = 0.f;
 
 	void trigger(float velocity) {
@@ -1104,6 +1103,7 @@ struct Tom909 {
 	// Hz per volt of VCO-2, VCO-1, VCO-3; ENV1 and ENV3; the two ENV2 capacitors.
 	float gain[3] = {vcoGain909(33e-9f), vcoGain909(22e-9f), vcoGain909(12e-9f)};
 	float tau1 = 0.22e-6f * 470e3f, tau3 = 56e-9f * 470e3f, envCap = 0.68e-6f;
+	float onsetTime = 0.00294f, skinHz = 2580.f;
 	TriCore osc[3];
 	Noise noise;
 	OnePole noiseLp, dull;
@@ -1153,9 +1153,9 @@ struct Tom909 {
 			y += share[i] * env[i] * shaperWide909().shape(tri);
 		}
 		if (time < 0.03f)
-			y *= 1.f - 0.97f * std::exp(-time / 0.00294f);
+			y *= 1.f - 0.97f * std::exp(-time / onsetTime);
 		noiseHp.step(noiseLp.lp(noise.next(), 1540.f, sampleRate), svfG(722.f, sampleRate), 1.f / 2.35f);
-		float skin = dull.lp(noiseHp.high, 2580.f, sampleRate) * (std::exp(-time / tau3) + (time < 0.00047f ? 0.6f : 0.f));
+		float skin = dull.lp(noiseHp.high, skinHz, sampleRate) * (std::exp(-time / tau3) + (time < 0.00047f ? 0.6f : 0.f));
 		// COLOR goes on to thirteen times the machine's noise (twice before: 1 dB a quarter turn, not heard).
 		float color = c.c1 < 0.5f ? 0.34f * c.c1 : expo(0.17f, 2.2f, 2.f * c.c1 - 1.f);
 		time += dt;

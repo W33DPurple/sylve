@@ -46,7 +46,10 @@ function relie(k, c) {
   }
   if (a.f) a.f = a.rl = null; // a setting of the sound's own (visibles, N1 to N6): another table, its words are read again
   a.lien = c; a.n = a.n || c.name;
-  if (a.t == "=" && (!a.o || (RANGS[m] || {})[id] === 0 || (!rangDe(m, id, a, c) && a.o.length != l))) a.o = Array.from({ length: Math.min(128, l) }, (_, i) => sylve.words(n, c.min + i));
+  if (m == "epine" && (id == "Folder" || id == "File")) {
+    a.o = [""];
+    a.shelf = (x, y) => M().shelf(k, x, y);
+  } else if (a.t == "=" && (!a.o || (RANGS[m] || {})[id] === 0 || (!rangDe(m, id, a, c) && a.o.length != l))) a.o = Array.from({ length: Math.min(128, l) }, (_, i) => sylve.words(n, c.min + i));
   if (NOMMEES_[m] == id && !a.places) { a.places = 1; nommePlaces(a); }
   a.d = vers(c.def, c);
   Object.defineProperty(a, "mv", { configurable: true, get: () => MVS[k] || (a.lien && sylve.marks(a.lien.n) & 2 ? MV_ : RIEN_) }); // something moves it: a link, a lane, a step
@@ -55,7 +58,15 @@ function relie(k, c) {
   Object.defineProperty(a, "v", { configurable: true, enumerable: true,
     get: () => { const q = a.lien; return !q ? a.d : enMain && enMain.k == k ? enMain.v : vers(sylve.value(q.n), q); },
     set: (v) => { if (!enVue && horsListe(k) && Math.abs(a.v - v) < 1e-7) { S[k.replace(/\w+$/, "FltOwn")].v = 1; return; } // the filter it stands on, on a voice that goes through its own: the machine opens by itself for any other
-      if (!a.lien || typeof v != "number" || v !== v || Math.abs(a.v - v) < 1e-7) return; if (enVue) { vueEcrit += k + " "; return; } if (!enMain_ && dernierK_ != k) sylve.end(), neuf_ = true; dernierK_ = k; enMain = { k, v, t: sylve.now() }; sylve.set(a.lien.n, de(v, a.lien), neuf_ ? 1 : 0); neuf_ = false; } });
+      if (!a.lien || typeof v != "number" || v !== v) return;
+      const level = /^rosee[2-8]?\.(BodyKind|BType|DropKind)$/.test(k) && S[k.replace(/\w+$/, /DropKind$/.test(k) ? "Drop" : "Body")];
+      const lift = level && level.lien && level.v == 0;
+      if (!lift && Math.abs(a.v - v) < 1e-7) return;
+      if (enVue) { vueEcrit += k + " "; return; }
+      if (!enMain_ && dernierK_ != k) sylve.end(), neuf_ = true;
+      dernierK_ = k; enMain = { k, v, t: sylve.now() };
+      if (lift) { sylve.set(level.lien.n, level.de(0.65), neuf_ ? 1 : 0); neuf_ = false; }
+      sylve.set(a.lien.n, de(v, a.lien), neuf_ ? 1 : 0); neuf_ = false; } });
   Object.defineProperty(a, "vers", { value: (v) => vers(v, a.lien) });
   Object.defineProperty(a, "de", { value: (v) => de(v, a.lien) });
 }
@@ -88,7 +99,7 @@ motsNatifs = (a) => {
 sansEffet = (k) => { const c = S[k] && S[k].lien; return !!c && (!!(sylve.marks(c.n) & 4) || (m == "foret" && attendForet(k))); }; // FORET, AMP: no envelope, its Decay waits
 /// The machine's table, new or made again. Gives back the ids of the page tied to nothing.
 function pageCells(texte_) {
-  cells = JSON.parse(texte_).map((q, n) => ({ n, key: q[0], name: q[1], page: q[2], enc: q[3], el: q[4], min: q[5], max: q[6], def: q[7], pas: q[8] }));
+  cells = JSON.parse(texte_).map((q, n) => ({ n, key: q[0], name: q[1], page: q[2], enc: q[3], el: q[4], min: q[5], max: q[6], def: q[7], pas: q[8], common: q[9] }));
   const par = {}, sans = []; let plus = 0, nb = 1;
   for (const c of cells) if (!(cleDe(c) in par)) par[cleDe(c)] = c;
   parCle = par;
@@ -125,16 +136,31 @@ function rangeLiens() {
   for (const k in S) { const c = S[k].lien, a = coupe(k); if (c && a && a[0] == m) (par[c.n] = par[c.n] || []).push(k); }
   for (const [c, i, a, n, off] of JSON.parse(liensVus)) if (SOURCES[i]) for (const k of par[c] || []) (MVS[k] = MVS[k] || []).push({ s: SOURCES[i][0], a, n, off, c, i });
 }
+// The Xpander matrix reuses the same knobs for several pages. Keep the other fields in MOD too.
+liensHorsPage = (s, vus) => {
+  const l = [];
+  for (const [c, i, a, n, off, pre, nom] of JSON.parse(liensVus)) {
+    const src = SOURCES[i] && SOURCES[i][0];
+    if (c < 0) {
+      if (src == s || (src == "LFO 1" && (!pre || pre == "*" || +pre == e().ed + 1))) l.push({ titre: (pre ? pre + " " : "") + propreT(nom), o: { s: src, a, n, off, c, i } });
+      continue;
+    }
+    const z = cells[c];
+    if (!z || !z.key.includes("_OWN_XPM") || (src != s && !(src == "LFO 1" && z.el == e().ed)) || vus.some((v) => v.o.c == c && v.o.i == i)) continue;
+    l.push({ titre: (z.el + 1) + " " + z.name, o: { s: src, a, n, off, c, i } });
+  }
+  return l;
+};
 let vifA = -1e9, regleA = -1e9, reglesVues = "", armeVue = "";
 function lisLiens() {
   suitArme();
   const x = sylve.now(), ouverte = !!bulle && (bulle.q == "liens" || bulle.q == "mv") && SOURCES.length > 0;
-  if (ouverte && !replie) { // the source shown: its movement goes in a group of its own, the page under it is not drawn again
+  if (ouverte && !bulle.panel && !replie) { // the source shown: its movement goes in a group of its own, the page under it is not drawn again
     if (TRACE_.s != source) { TRACE_.s = source; TRACE_.v = []; } TRACE_.v.push(sylve.source(laSource(source))); if (TRACE_.v.length > 200) TRACE_.v.shift();
     if (x - vifA > 45) { vifA = x; const g = document.querySelector("#lienvif"); if (g) g.innerHTML = vifLien(); }
   }
   if (enMain_) return;
-  if (ouverte && !replie && x - regleA > 300) { regleA = x; const n = numSeve(source), t = sylve.sets(laSource(source)) + (n ? sylve.seve(n - 1) + lusPas(n) : ""); if (t != reglesVues) { reglesVues = t; RG_.t = CB_.t = -1e9; sale = true; } } // set elsewhere: on the page of SEVE, on the Push
+  if (ouverte && !bulle.panel && !replie && x - regleA > 300) { regleA = x; const n = numSeve(source), t = sylve.sets(laSource(source)) + (n ? sylve.seve(n - 1) + lusPas(n) : ""); if (t != reglesVues) { reglesVues = t; RG_.t = CB_.t = -1e9; sale = true; } } // set elsewhere: on the page of SEVE, on the Push
   if (x - liensA < 90) return; liensA = x; let neufs = false;
   if (!SOURCES.length || x - sourcesA > (ouverte ? 600 : 4000)) { sourcesA = x; neufs = lisSources(); }
   const t = sylve.links(); if (t == liensVus && !neufs) return; liensVus = t; rangeLiens(); sale = true;
@@ -143,13 +169,13 @@ srcCol = (s) => { const z = SOURCES[laSource(s)]; return z ? z[1] : "#C8BCAA"; }
 seveLa = () => SOURCES.some((z) => z[2] == 1); noteDe = (s) => { const z = SOURCES[laSource(s)]; return !!z && !!z[3]; }; autresSources = () => SOURCES.filter((z) => z[2] == 2).map((z) => z[0]);
 liable = (k) => !!S[k].lien && !!sylve.linkable(S[k].lien.n);
 const demandeLien = (c, i, a, n) => { sylve.link(c, i, a, +n || 0, neuf_ ? 1 : 0); neuf_ = false; liensA = -1e9; };
-poseLien = (k, s) => { if (S[k].lien && laSource(s) >= 0) demandeLien(S[k].lien.n, laSource(s), 0.25, 0); };
+poseLien = (k, s) => { if (S[k].lien && laSource(s) >= 0) demandeLien(S[k].lien.n, laSource(s), 0.25, bulle && bulle.note ? 1 : 0); };
 oteLien = (k, q) => demandeLien(q.c, q.i, 0, q.n);
 const coupe_ = (q) => (q.off ? 4 : 0); // 4: off, and kept
 doseLien = (k, q, a) => { q.a = a; demandeLien(q.c, q.i, a || 0.001, (q.n ? 1 : 0) + coupe_(q)); }; // through the middle, it is not cut
 parNote = (k, q) => demandeLien(q.c, q.i, q.a, (q.n ? 2 : 3) + coupe_(q)); // 2: in the place of the other, kept when it cannot be
 coupeLien = (k, q) => { q.off = q.off ? 0 : 1; demandeLien(q.c, q.i, q.a, (q.n ? 1 : 0) + coupe_(q)); };
-tireLien = (k, s, a) => { let q = liesA(k).find((o) => o.s == s); if (!q) { const i = laSource(s), c = S[k].lien; if (!c || i < 0) return; (MVS[k] = MVS[k] || []).push((q = { s, a, n: 0, off: 0, c: c.n, i })); } doseLien(k, q, a); }; // the first move of the knob makes the link
+tireLien = (k, s, a) => { let q = lienBouton(k, s); if (!q) { const i = laSource(s), c = S[k].lien; if (!c || i < 0) return; (MVS[k] = MVS[k] || []).push((q = { s, a, n: bulle && bulle.note ? 1 : 0, off: 0, c: c.n, i })); } doseLien(k, q, a); }; // the first move of the knob makes the link
 sansSource = () => !SOURCES.length;
 // a curve of SEVE from here: its steps when it has some (STEPS, GRID), new dice; asked of SEVE as its own page does
 const PAS_ = { n: 0, t: -1e9, v: null, dit: "" };
@@ -178,11 +204,13 @@ let tables_ = 0, propreVu = "", propreReste = false;
 { const n_ = nomPropre; nomPropre = () => (propreReste ? "MORE OF IT" : n_()); }
 /// [{ t: "OSC 1, OSC 1 UNI", b: [["OSC 1", [cell, ...]], ...] }]: as many of its pages at a time as sixteen settings make.
 function pagesPropres(el) {
-  const pris = {}, dessine_ = {}, P = [], ou = {}, G = [], deja = " " + ((typeof DEJA != "undefined" && DEJA[m]) || "") + " "; propreReste = false;
+  const pris = {}, dessine_ = {}, P = [], ou = {}, G = []; propreReste = false;
   for (const k in S) { const a = coupe(k), c = S[k].lien; if (!a || a[0] != m || !c || /^Own/.test(a[2])) continue; pris[cleDe(c)] = 1; const z = MOTEUR_.exec(c.key); if (z && c.el == el) dessine_[z[0]] = 1; }
   for (const c of cells) {
     if (c.el != el || !PROPRE.test(c.key) || pris[cleDe(c)]) continue;
-    const z = MOTEUR_.exec(c.key); if (z && dessine_[z[0]]) { if (deja.includes(" " + c.key.slice(2) + " ")) continue; propreReste = true; } // the page draws this engine itself: what is left of it
+    const z = MOTEUR_.exec(c.key);
+    if (z && c.common >= 0 && pris[c.key.slice(0, 2) + "C" + c.common + "/" + el]) continue;
+    if (z && dessine_[z[0]]) propreReste = true; // the page draws this engine itself: what is left of it
     pris[cleDe(c)] = 1; const t = c.page.replace(/^\+\d+\/\d+ /, "").replace(/^[^:]*:/, "");
     if (!ou[t]) P.push((ou[t] = [t, []])); ou[t][1].push(c);
   }
@@ -207,6 +235,7 @@ function rangePropres() {
   }
   while (i < 24) { const a = S[id("Own" + ++i)]; a.n = ""; a.lien = null; }
   B.splice(0, B.length, ...B_); propreVu = cle();
+  if (m == "brume" || m == "friche") { rangeLiens(); LB_.t = -1e9; }
 }
 { const pagesDe_ = pagesDe; pagesDe = () => { rangePropres(); return pagesDe_(); }; }
 { // what the page says of a value: the machine's own words; where the thing that moves it holds it now
@@ -247,9 +276,10 @@ function pageScenes(now, next, used, chain) { SCN.ici = now; SCN.veut = next < 0
 laScene = () => SCN; sceneIci = () => SCN.ici; pleineS = (z) => Math.floor(SCN.used / 2 ** z) % 2 == 1; suitS = (z) => SCN.chain[z] >= 0; suitScene = () => {};
 vaS = (z, vite) => { SCN.la = z; sylve.scene(vite ? "now" : "go", z, 0); };
 menuScene = (x, y, z) => {
+  if (!(z >= 0 && z < 32)) z = 0;
   const n = nomScene(z), c = SCN.chain[z], suivante = (z + 1) % 32, cp = SCN.copie; SCN.la = z;
   const L_ = [["Go to " + n + " now", () => vaS(z, true)], ["Store what plays in " + n, () => sylve.scene("keep", z, 0)], ["Copy " + n, () => { SCN.copie = z; }], [cp == null ? "Paste (nothing copied)" : "Paste " + nomScene(cp) + " on " + n, () => { if (cp != null && cp != z) sylve.scene("copyTo", cp, z); }],
-    ["Clear " + n, () => sylve.scene("clear", z, 0)], ...(M().sansChaine ? [] : [["Chain " + n + " to " + nomScene(c >= 0 ? c : suivante), () => sylve.scene("chain", z, c >= 0 ? -1 : suivante)], ["Chain it to another one...", () => { menu = { x: x + 40, y, w: 120, i: c, o: Array.from({ length: 32 }, (_, k) => nomScene(k)), f: (k) => sylve.scene("chain", z, k == z ? -1 : k) }; }]]), ...(comme("canopee") ? [["A scene as you stored it...", () => genere("RELOAD")]] : []), ...(M().plusScene ? M().plusScene(z) : [])];
+    ["Initialize " + n + " (empty)", () => sylve.scene("clear", z, 0)], ...(M().sansChaine ? [] : [["Chain " + n + " to " + nomScene(c >= 0 ? c : suivante), () => sylve.scene("chain", z, c >= 0 ? -1 : suivante)], ["Chain it to another one...", () => { menu = { x: x + 40, y, w: 120, i: c, o: Array.from({ length: 32 }, (_, k) => nomScene(k)), f: (k) => sylve.scene("chain", z, k == z ? -1 : k) }; }]]), ...(comme("canopee") ? [["A scene as you stored it...", () => genere("RELOAD")]] : []), ...(M().plusScene ? M().plusScene(z) : [])];
   menu = { x, y, w: 200, i: c >= 0 ? 5 : -1, o: L_.map((l) => l[0]), f: (i) => L_[i][1]() };
 };
 
@@ -295,10 +325,15 @@ motif = function (i) { const c = ["copy", "paste", "double", null, null, "clear"
   for (const q in MACH) { // the lists of the head: what the machine has under that name, else what the page did
     const g = (MACH[q].gestes = MACH[q].gestes || {}), pris = (nom_, L_, f) => (i) => { if (!fait(nom_ + "/" + L_[i])) f && f(i); };
     if (g.sons !== null) { const s = g.sons || [q == "foret" ? "KITS ▾" : "SOUNDS ▾", ["Browse", "Keep this one", "Mine", "Start again"], null, "Choose a sound, keep one, find it again"]; g.sons = [s[0], s[1], pris("SOUNDS", s[1], s[2]), s[3]]; }
+    if (["foret", "epine", "liane", "graine", "grain", "recolte", "brume", "friche", "rosee", "racine", "spore", "canopee", "pollen", "source", "atelier", "lisiere", "chant", "orage", "ecorce"].includes(q)) {
+      g.again = true;
+      const s = g.sons || ["SOUNDS \u25be", [], null, "Start again"], a = s[1].filter((t) => t != "Start again" && t != "Init: one saw, nothing else");
+      g.sons = [s[0], [...a, "Start this one again", "Start again"], (i) => { if (i >= a.length) sylve.again(i == a.length ? 1 : 0); else if (s[2]) s[2](s[1].indexOf(a[i])); }, s[3]];
+    }
     if (g.motif) g.motif = [g.motif[0], g.motif[1], pris("PATTERN", g.motif[1], g.motif[2]), g.motif[3]];
     if (q in JOUE_) { // who plays whom: said by the machines themselves
       const [k, h, seul] = JOUE_[q];
-      Object.defineProperty(g, "qui", { configurable: true, get: () => { const l = vraieListe(k), on = l.filter((z, i) => z[1] && z[0] != "Nobody").map((z) => z[0]); return [on.length ? (k == "who" ? on.join(" + ") + (on.length > 1 ? " play it" : " plays it") : k == "whom" ? "It plays " + on.join(" + ") : "It plays with " + on[0]) : k == "who" ? "Nobody else plays it" : k == "whom" ? "It plays nobody" : seul, l.map((z) => (k == "who" || !z[1] || z[0] == "Nobody" ? z[0] : "✔ " + z[0] + (z[2] ? ": " + z[2] : ""))), h]; } });
+      Object.defineProperty(g, "qui", { configurable: true, get: () => { const l = vraieListe(k), on = l.filter((z, i) => z[1] && z[0] != "Nobody").map((z) => z[0]); if (k == "who" && !l.length) return null; return [on.length ? (k == "who" ? on.join(" + ") + (on.length > 1 ? " play it" : " plays it") : k == "whom" ? "It plays " + on.join(" + ") : "It plays with " + on[0]) : k == "who" ? "Nobody else plays it" : k == "whom" ? "It plays nobody" : seul, l.map((z) => (k == "who" || !z[1] || z[0] == "Nobody" ? z[0] : "✔ " + z[0] + (z[2] ? ": " + z[2] : ""))), h]; } });
       const c = q + ".SuWho", a = (S[c] = S[c] || { n: "", d: 0, t: "=", mv: [] }); estListe(a, k); Object.defineProperty(a, "bouge", { get: () => 0, set() {} });
     } else if (g.qui && !g.qui[3]) { // where it sits on the mixer: the line of its menu
       const L_ = g.qui[1], a = { n: "", d: 0, t: "=", mv: [], o: L_, bouge: 1 }; let v = Math.max(0, L_.indexOf(g.qui[0]));
@@ -363,7 +398,7 @@ const connue = (nom) => {
 };
 /// A setting of a page that is no parameter of the module: `vaut` is what the machine has, `lit` and `mis` go from a place of the
 /// page to it and back. The hand moved it: `ecris`, which tells the machine and keeps it for the page. `quoi`: what it is of (a scene).
-const TENUS_ = {}, tiens = (k, quoi, vaut, lit, mis, ecris) => { const a = S[k], t = TENUS_[k]; if (!a || vaut === undefined) return; const x = lit(a.v); if (x !== vaut) { if (t && t.q === quoi && a.v !== t.v) ecris(x); else a.v = mis(vaut); } TENUS_[k] = { q: quoi, v: a.v }; };
+const TENUS_ = {}, tiens = (k, quoi, vaut, lit, mis, ecris) => { const a = S[k], t = TENUS_[k]; if (!a || vaut === undefined) return; a.initializable = typeof a.d == "number"; const x = lit(a.v); if (x !== vaut) { if (t && t.q === quoi && a.v !== t.v) ecris(x); else a.v = mis(vaut); } TENUS_[k] = { q: quoi, v: a.v }; };
 const ETAT_ = { t: 0, sourd: 0, state: "", curves: "" };
 const demande = (verbe, n = 0, mots = "") => { ETAT_.sourd = sylve.now() + 150; ETAT_.state = ETAT_.curves = ""; sale = true; return sylve.act(verbe, mots, n); };
 function ecoute() {
@@ -555,7 +590,7 @@ function tient() { // before a drawing: what the open step keeps
   ecrire = (k, v) => {
     const n = pasOuvert(), a = S[k]; if (!n || !a || !a.lien || !n.qi) return ecrire_(k, v);
     dernier = k;
-    if (/(Len|\.(Su|Op)[A-Z]\w*)$/.test(k) || (M().clesPas && !Object.values(M().clesPas).includes(coupe(k)[2]))) { sylve.lock("", -1); ouvertQ = ""; a.v = v; return; } // no step keeps those
+    if (!settingStep(k, n)) { sylve.lock("", -1); ouvertQ = ""; a.v = v; return; } // no step keeps those
     verrous(); (n.k = n.k || {})[k] = v; if (gardes_) gardes_[k] = v; a.v = v;
   };
 }
@@ -647,7 +682,12 @@ function peins() { // once a picture at most, whatever the number of gestures si
 /// button. "1" and the zone: it is there; "0" and the zone: what leads to it; "t" and a word: the button that says it. `va`: go there.
 const nomZone = (z) => { const h = z.h || ""; for (const s of [": drag up or down", ": drag sideways", ": while you hold it"]) { const i = h.indexOf(s); if (i > 0) return h.slice(0, i); } return h; };
 const sansEt = (t) => t.split("&amp;").join("&").toUpperCase();
-const zoneDite = (t) => { const q = sansEt(t); return Z.findIndex((z) => z && z.h && sansEt(nomZone(z)) == q); };
+const zoneDite = (t) => {
+  const q = sansEt(t);
+  // A conditional hint can replace the drag instructions. Keep the knob's name searchable.
+  return Z.findIndex((z) => z && ((z.h && sansEt(nomZone(z)) == q) ||
+    (z.setting && S[z.setting] && sansEt(S[z.setting].n || "") == q)));
+};
 function pageSpot(mot, va) {
   const O = M().ong, P_ = mot.split(">").map((t) => t.trim()), seul = mot.slice(-4) == " tab" ? mot.slice(0, -4) : null, noms_ = Object.keys(O);
   const onglet = (t) => Z.findIndex((z) => z && z.h == t + ": " + ((M().aide || {})[t] || AIDE[t])), page = (p) => Z.findIndex((z) => z && z.h == "The page " + nomPage(p));
@@ -657,6 +697,11 @@ function pageSpot(mot, va) {
   }
   if (seul) { const t = noms_.find((q) => q.toUpperCase() == seul.toUpperCase()); return t ? "1" + onglet(t) : ""; }
   let o = P_.length > 1 && O[P_[0]] ? P_[0] : null, p = o ? P_[1] : null, n = o ? P_.slice(2).join(">") : mot;
+  // The quick controls can also say Amount. Use the actual DUCK knob.
+  if (o == "FX" && p == "DUCK + GLUE" && o == e().ong && p == pageDe() && (n == "Amount" || n == "Release")) {
+    const k = id(n == "Amount" ? "Duck" : "DuckRel"), i = Z.findIndex((z) => z && z.setting == k);
+    return i < 0 ? "" : "1" + i;
+  }
   if (n && (!o || (o == e().ong && p == pageDe()))) { const i = zoneDite(n); if (i >= 0) return "1" + i; }
   if (!o) { // a setting on another page
     for (const a of noms_) for (const b in O[a]) if (!o && Array.isArray(O[a][b]) && O[a][b].some((c) => (c[2] || []).some((k) => S[id(k)] && sansEt(S[id(k)].n || "") == sansEt(n)))) { o = a; p = b; }
@@ -688,6 +733,18 @@ function pagePicture(o) {
   if (o.moved) sale = true;
   { const s = sylve.state("seq"); if (s != seqVu) { seqVu = s; sale = true; } } // stopped from SESSION, back on the bar
   suitElement(); if (M().suitPage) M().suitPage(); litEtats(); lisLiens(); ecoute(); fire("cadre"); if (sale && enMain_) rends(); // heard while the hand still holds it
+  // The session columns live above the page, in the same widget as L. Keep the knobs on its selected source.
+  const panel = bulle && bulle.panel;
+  if (sylve.linksPanel) {
+    const choice = sylve.linksPanel(panel || 0, panel ? laSource(source) : -1, replie || menu ? 1 : 0);
+    if (panel == 1 && choice != -2) {
+      const row = choice >= 0 ? SOURCES[Math.floor(choice / 2)] : null, note = choice >= 0 && choice % 2 == 1;
+      if (!!bulle.unavailable != !row || !!bulle.note != note || (row && source != row[0])) {
+        if (row) source = row[0];
+        bulle.unavailable = !row; bulle.note = note; sale = true;
+      }
+    }
+  }
   if (sale) peins();
 }
 /// The same, in numbers, from the window. Gives back the drawing's own height when it wants more room than it has.

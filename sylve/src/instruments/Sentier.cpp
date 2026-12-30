@@ -14,6 +14,7 @@
 #include "../core/Instrument.hpp"
 #ifdef PUSHRACK_APP
 #include "../core/AppSpot.hpp"
+#include "../core/AppBridge.hpp"
 #include "../core/AppSay.hpp"
 #include "../core/SessionColumns.hpp"
 #include "../core/Wheel.hpp"
@@ -368,6 +369,9 @@ struct Sentier : Instrument {
 		e.value = static_cast<int16_t>(value);
 		std::snprintf(e.text, sizeof(e.text), "%s", text);
 		e.field = static_cast<uint8_t>(field);
+#ifdef PUSHRACK_APP
+		e.gesture = appcore::pageMixGesture;
+#endif
 		edits_.push(e);
 	}
 
@@ -392,6 +396,9 @@ struct Sentier : Instrument {
 
 	// --- the patch ---------------------------------------------------------------------
 	static json_t* songToJson(const sentier::Song& sg) {
+		// An empty song can already have an ending, a tempo or a generation target.
+		if (sg.empty() && !sg.name[0] && sg.end == sentier::END_STOP && !sg.bpm && !sg.target && sg.genre < 0)
+			return json_null();
 		json_t* j = json_object();
 		json_object_set_new(j, "name", json_string(sg.name));
 		json_object_set_new(j, "end", json_integer(sg.end));
@@ -451,7 +458,7 @@ struct Sentier : Instrument {
 		json_t* songs = json_array();
 		json_t* anchors = json_array();
 		for (int i = 0; i < sentier::kSongs; i++) {
-			json_array_append_new(songs, s.set.song[i].empty() && !s.set.song[i].name[0] ? json_null() : songToJson(s.set.song[i]));
+			json_array_append_new(songs, songToJson(s.set.song[i]));
 			json_array_append_new(anchors, s.anchor[i].empty() ? json_null() : songToJson(s.anchor[i]));
 		}
 		json_object_set_new(root, "songs", songs);

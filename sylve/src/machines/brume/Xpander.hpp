@@ -241,7 +241,7 @@ struct Layer {
 		}
 	}
 	template <class In>
-	static float spreadPanOf(const In& in, int row) { return in.spread * ((row & 1) ? 0.6f : -0.6f); }
+	static float spreadPanOf(const In& in, int row) { return in.rowSpread * ((row & 1) ? 0.6f : -0.6f); }
 };
 
 

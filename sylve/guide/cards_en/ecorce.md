@@ -3,14 +3,15 @@ The last stage: it makes the whole mix even, loud and clean.
 
 ## Start
 1. Let the loudest part of your music play.
-2. In the **SEQ** tab, choose the **Style** closest to it, then **GEN**: it listens for a dozen seconds, corrects what is too strong or too weak, and sets the level.
+2. In **MASTER** → **GEN**, choose a **Style** and click **GEN**. To aim for a specific level, use **MASTER** → **TARGET** → **LEARN THE INPUT**.
 3. Click **A/B** to compare with and without, at the same loudness.
 
 ## The tabs
-- **FILTER**: what is cut at the very bottom and the very top
-- **AMP**: the glue, the limiter, the ceiling
-- **SEQ**: the style of the master, GEN and MUTATE
-- **MACHINE**: the target loudness
+- **INPUT** and **EQ** adjust level, width and frequency bands.
+- **GLUE** and **LIMIT** control compression and the ceiling.
+- **MOD** controls modulation.
+- **MASTER** sets loudness (**TARGET**), style (**GEN**) and playback order (**NEXT MASTER**).
+- **SETUP** opens saved masters and a reference track.
 
 ## Try
 ### Loud and tight

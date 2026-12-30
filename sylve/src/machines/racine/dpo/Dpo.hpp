@@ -311,7 +311,9 @@ struct Engine {
 	// AC coupling of the Linear FM jacks
 	double linZA = 0.0, linZB = 0.0, linCoef = 0.0;
 	// Vactrols
-	VactrolCell vacFmAB, vacFmBA, vacMod, vacShape, vacStrike;
+	// Both FM directions have the same initial state, index and speed.
+	VactrolCell vacFmAB, vacMod, vacShape, vacStrike;
+	float followAt = -1.f, followCoef = 0.f;
 	bool vacStarted = false;
 	// Strike: coupling capacitor, gate edge
 	float strikeLp = 0.f, strikeCoef = 0.f;
@@ -336,6 +338,7 @@ struct Engine {
 	}
 
 	void setSampleRate(float sr) {
+		followAt = -1.f;
 		sampleRate = clampf(sr, 8000.f, 768000.f);
 		osRate = sampleRate * kOversample;
 		dt = 1.0 / sampleRate;
@@ -355,7 +358,6 @@ struct Engine {
 		followStarted = false;
 		linZA = linZB = 0.0;
 		vacFmAB.reset();
-		vacFmBA.reset();
 		vacMod.reset();
 		vacShape.reset();
 		vacStrike.reset();
@@ -389,7 +391,7 @@ struct Engine {
 		followV = bVoct;
 	}
 
-	void process(const Params& p, const Inputs& in, Outputs& out) {
+	void process(const Params& p, const Inputs& in, Outputs& out, bool foldA = false) {
 		const float strikeV = sanitize(in.strike);
 		const float bVoct = sanitize(in.bVoct);
 		bool struck = strikeTrig.process(strikeV);
@@ -411,15 +413,13 @@ struct Engine {
 		float modIdx = clampf(p.modIndex + clampf(p.modIndexCv, -1.f, 1.f) * sanitize(in.modIndexCv) / 4.f, 0.f, 1.f);
 		if (!vacStarted) {
 			vacFmAB.settle(fmIdx);
-			vacFmBA.settle(fmIdx);
 			vacMod.settle(modIdx);
 			vacShape.settle(p.shape);
 			vacStarted = true;
 		}
 		vacFmAB.step(fmIdx, dt, speed);
-		vacFmBA.step(fmIdx, dt, speed);
 		vacMod.step(modIdx, dt, speed);
-		const float gFmAB = vacFmAB.gain(), gFmBA = vacFmBA.gain(), gMod = vacMod.gain();
+		const float gFmAB = vacFmAB.gain(), gFmBA = gFmAB, gMod = vacMod.gain();
 
 		// --- Mod bus (host-rate value for the slow Shape cell) ---
 		const bool ext = in.extSrcPatched;
@@ -446,10 +446,12 @@ struct Engine {
 			followV = bVoct;
 			followStarted = true;
 		}
-		{
+		if (followAmt != followAt) {
+			followAt = followAmt;
 			float tau = kFollowTauMin * std::pow(10.f, kFollowDecades * (1.f - followAmt));
-			followV += (bVoct - followV) * (1.f - std::exp(-(float) dt / tau));
+			followCoef = 1.f - std::exp(-(float) dt / tau);
 		}
+		followV += (bVoct - followV) * followCoef;
 		float followW = clampf(followAmt / kFollowFade, 0.f, 1.f);
 		float octA = p.aCoarse + p.aFine + sanitize(in.aVoct) + followW * followV;
 		if (p.aMode == MODE_LFO)
@@ -553,7 +555,8 @@ struct Engine {
 			angle = clampf(angle, -1.5f, 1.5f);
 
 			// Shape, Angle, Fold
-			float x = (ws * sB - wt * kTriMatch * triB) * shapeGain;
+			// RACINE patches B into A and listens to the folded carrier A.
+			float x = (ws * (foldA ? sA : sB) - wt * kTriMatch * (foldA ? triA : triB)) * shapeGain;
 			float v = foldDrive(fold) * (x + kAngleShift * angle);
 			float y = kFinalGain * folder.step(v);
 			finalDc += dcCoef * (y - finalDc);

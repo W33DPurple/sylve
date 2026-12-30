@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/StepOffset.hpp"
 // Push ÉPINE — the one-shot sounds of psytrance and psychill, played from the
 // Push. Pure C++17, no Rack dependency: tests/test_epine.cpp drives it with
 // the host compiler; instruments/Epine.cpp is the Rack module (the jacks, the
@@ -840,7 +841,7 @@ inline void extrasText(const Seq& q, const char* tag, const char* ltag, std::str
 			out += b;
 			const uint8_t* K = q.lockK(r, st);
 			for (int i = 0; i < kStepLocks && K[i]; i++) {
-				std::snprintf(b, sizeof(b), " %s=%.6g", lockKey(K[i] - 1), static_cast<double>(q.lockV(r, st, i)));
+				std::snprintf(b, sizeof(b), " %s=%.9g", lockKey(K[i] - 1), static_cast<double>(q.lockV(r, st, i)));
 				out += b;
 			}
 			out += "\n";
@@ -886,14 +887,14 @@ inline void lockRowRead(Seq& q, int r, int st, const char* p) {
 				float v = static_cast<float>(std::strtod(eq + 1, nullptr));
 				const int i = q.lockSlot(r, st, k, 0.f);
 				if (i >= 0)  // (lot2012 epine64) -1: the pool is full
-					q.setLockV(r, st, i, clampKnob(k, std::isfinite(v) ? v : knob(k).def));
+					q.setLockV(r, st, i, core::nativeOffset(v) ? v : clampKnob(k, std::isfinite(v) ? v : knob(k).def));
 			}
 		for (int k = 0; k < IL_COUNT; k++)  // (29/12) the insert's
 			if (!std::strcmp(kInsLockKeys[k], w)) {
 				const float v = static_cast<float>(std::strtod(eq + 1, nullptr));
 				const int i = q.lockSlot(r, st, K_COUNT + k, 0.f);
 				if (i >= 0)
-					q.setLockV(r, st, i, v > 0.f ? std::min(v, 1.f) : 0.f);
+					q.setLockV(r, st, i, core::hasOffset(v) ? v : v > 0.f ? std::min(v, 1.f) : 0.f);
 			}
 	}
 }
@@ -1290,6 +1291,7 @@ struct Surface {
 		style(0);
 		editor.showChains(true);
 #ifdef PUSHRACK_APP
+		startPads();
 		editor.steps.open(kAppLines, kRows + 1, kAppWords, AW_COUNT, kAppHeads, 3);
 		editor.steps.lockKey = [](int r, int i) { return kAppKey * (r + 1) + i; };
 #endif
@@ -1352,6 +1354,17 @@ struct Surface {
 			return;
 		kit.pad[sel].k[k] = clampKnob(k, v);
 		engine.retune(sel, kit.pad[sel]);
+	}
+	void startPads() {
+		const int was = sel;
+		for (sel = 0; sel < kPads; sel++) {
+			kit.inserts.clear(sel);
+			kit.pad[sel] = Sound();
+			setFamily(sel % 13);
+			engine.retune(sel, kit.pad[sel]);
+		}
+		kit.trim = 1.f;
+		sel = was;
 	}
 	void setFamily(int f) {
 		Sound& s = kit.pad[sel];
@@ -1749,6 +1762,15 @@ struct Surface {
 		xfHalf = false;
 		dirty = true;
 	}
+	void blankScene(int s) {
+		if (s < 0 || s >= kScenes || scene[s].used) return;
+		keepText("New pattern");
+		auto& sc = scene[s];
+		keepInto(sc);
+		sc.used = true;
+		std::snprintf(sc.name, sizeof(sc.name), "%s", session::sceneTag(s));
+		sc.seq.clear();
+	}
 	void askScene(int s, bool atOnce) {
 		if (s < 0 || s >= kScenes)
 			return;
@@ -2105,6 +2127,7 @@ struct Surface {
 	}
 	/// Main setting `m` of the effect chosen at `u` (0..1 of its range).
 	float insLockAt(int m, float u) const {
+		u = core::insertStep(ins.s, m, u);
 		float lo, hi;
 		bool st;
 		core::insertModRange(ins.s, ins.s.fx, core::insertSpec(ins.s.fx).main[m], lo, hi, st);
@@ -2115,7 +2138,7 @@ struct Surface {
 		insMoved = ins.s.fx != core::IFX_NONE && (insLockMask || mod.any());
 		if (!insMoved)
 			return;
-		modVals[kInsAt] = insLockMask & (1u << IL_MIX) ? insLockVal[IL_MIX] : ins.s.mix;
+		modVals[kInsAt] = insLockMask & (1u << IL_MIX) ? core::insertStep(ins.s, -1, insLockVal[IL_MIX]) : ins.s.mix;
 		for (int m = 0; m < core::kInsertMain; m++) {
 			const int k = core::insertSpec(ins.s.fx).main[m];
 			modVals[kInsAt + 1 + m] = k < 0 ? 0.f : insLockMask & (1u << (IL_MAIN + m)) ? insLockAt(m, insLockVal[IL_MAIN + m]) : ins.s.p[ins.s.fx][k];
@@ -2200,6 +2223,15 @@ struct Surface {
 	/// (corrmod) The step that struck each pad last, when it has locks: its sound keeps them
 	/// while MOD moves it (-1: the hand, a step without).
 	int8_t struckRow[kPads], struckStep[kPads];
+	static float padPlayed(int k, float base, float v) {
+		return core::nativePlay(base, v, knob(k).min, knob(k).max);
+	}
+	float padBase(int r, int st, int k) const {
+		return kit.pad[padOf(r, clampi(seq.cell[r][st] - 1, 0, kCols - 1))].k[k];
+	}
+	float padLock(int r, int st, int k, float v) const {
+		return k < K_COUNT ? padPlayed(k, padBase(r, st, k), v) : v;
+	}
 	void stepLocks(int pad, Sound& s) const {
 		const int r = struckRow[pad], st = struckStep[pad];
 		if (r < 0 || st < 0 || !seq.locked(r, st))
@@ -2207,7 +2239,7 @@ struct Surface {
 		const uint8_t* K = seq.lockK(r, st);
 		for (int i = 0; i < kStepLocks && K[i]; i++)
 			if (K[i] <= K_COUNT)  // past them: the insert's (insertStep)
-				s.k[K[i] - 1] = seq.lockV(r, st, i);
+				s.k[K[i] - 1] = padPlayed(K[i] - 1, s.k[K[i] - 1], seq.lockV(r, st, i));
 	}
 	bool notesOff = false;
 	/// Pad `pad` struck now at `vel` (0..1).
@@ -3200,6 +3232,24 @@ struct Surface {
 	}
 	/// (ergo) INIT (Delete + Browse): the pad chosen bare (epine::drySound), the locks of the
 	/// steps that play it gone but pitch and level. One entry of Undo.
+#ifdef PUSHRACK_APP
+	void startAgain() {
+		genBar.cancel();
+		keepText("Start again");
+		const float master = set.v[P_LEVEL];
+		set.defaults();
+		set.v[P_LEVEL] = master;
+		queued = -1;
+		seq.clear();
+		startPads();
+		genMatch.stop();
+		insPut(core::InsertState());
+		engine.padRack.take(kit.inserts, sampleRate, false);
+		for (int r = 0; r < kRows; r++) microQ[r].st = early[r] = recSkip[r] = -1;
+		if (sceneNow >= 0) keepInto(scene[sceneNow]);
+		dirty = true;
+	}
+#endif
 	void soundInit() {
 		if (!kit.pad[sel].on) {
 			guide.say("pad %d empty: a FAMILY first", sel + 1);
@@ -3567,14 +3617,15 @@ struct Surface {
 			return;
 		}
 		const KnobDef& d = knob(k);
-		float v = seq.lockV(r, st, i);
+		float v = padPlayed(k, pad.k[k], seq.lockV(r, st, i));
 		if (d.unit == U_ST)
 			v += static_cast<float>(delta) * (shift ? 0.1f : 0.5f);
 		else
 			v += (d.max - d.min) * 0.02f * static_cast<float>(delta) * (shift ? 0.1f : 1.f);
-		seq.setLockV(r, st, i, clampKnob(k, v));
+		seq.setLockV(r, st, i, core::nativeStore(pad.k[k], v, d.min, d.max));
 		char buf[16];
-		padKnobText(pad, k, seq.lockV(r, st, i), buf, sizeof(buf));
+		padKnobText(pad, k, clampKnob(k, v), buf, sizeof(buf));
+		core::offsetColumn(buf, sizeof(buf), core::nativeMark(seq.lockV(r, st, i)));
 		guide.say("step %d LOCK %s %s", st + 1, d.shortName, buf);
 	}
 
@@ -4615,11 +4666,15 @@ struct Surface {
 				return l;
 		return -1;
 	}
-	bool stepLockSet(int r, int i, int k, float v) {
+	bool stepLockSet(int r, int i, int k, float v, bool newInsert = false) {
 		if (seq.lockK(r, i)[kStepLocks - 1] && stepLockAt(r, i, k) < 0) {
 			guide.say("LOCKS: six on this step already");
 			return false;
 		}
+		if (k < K_COUNT)
+			v = core::nativeStore(padBase(r, i, k), v, knob(k).min, knob(k).max);
+		else
+			v = newInsert ? core::stepStore(0.f, v) : core::insertStep(ins.s, k - K_COUNT - IL_MAIN, v, true);
 		const int l = seq.lockSlot(r, i, k, v);
 		if (l < 0)
 			guide.say("LOCKS: %d steps locked, the most", kLockPool);
@@ -4645,7 +4700,7 @@ struct Surface {
 			return;
 		const bool here = ins.s.fx == core::IFX_NONE || ins.s.fx == fx;
 		if ((here || dose) && stepLockAt(r, i, K_COUNT + IL_MIX) < 0) {
-			if (!stepLockSet(r, i, K_COUNT + IL_MIX, 1.f))
+			if (!stepLockSet(r, i, K_COUNT + IL_MIX, 1.f, ins.s.fx == core::IFX_NONE))
 				return;
 			if (ins.s.fx == core::IFX_NONE)
 				ins.s.mix = 0.f;
@@ -4718,7 +4773,7 @@ struct Surface {
 		if (open) {
 			const uint8_t* K = seq.lockK(r, i);
 			for (int l = 0; l < kStepLocks && K[l]; l++)
-				lockShow(n, K[l] - 1, seq.lockV(r, i, l));
+				lockShow(n, K[l] - 1, padLock(r, i, K[l] - 1, seq.lockV(r, i, l)), core::nativeMark(seq.lockV(r, i, l)));
 		}
 		editor.showLocksEnd(open ? key : -1, n);
 	}
@@ -4769,10 +4824,10 @@ struct Surface {
 				put(AW_ON, on), put(AW_PAD, on ? seq.cell[r][i] - 1 : 0), put(AW_VEL, on ? seq.vel[r][i] : 100), put(AW_PROB, 100 - seq.drop[r][i]), put(AW_RATCH, seq.ratch[r][i] + 1);
 				put(AW_MICRO, static_cast<int>(std::lround(seq.micro[r][i] * 24.f / kMicroPerSix))), put(AW_COND, seq.cond[r][i]), put(AW_LOCKS, locks);
 				const int dose = family ? stepLockAt(r, i, K_COUNT + IL_MIX) : -1;  // (29/12)
-				put(AW_INS, dose >= 0 ? family : 0), put(AW_FX, dose >= 0 ? nth : 0), put(AW_MIX, dose >= 0 ? static_cast<int>(std::lround(100.f * seq.lockV(r, i, dose))) : 50);
+				put(AW_INS, dose >= 0 ? family : 0), put(AW_FX, dose >= 0 ? nth : 0), put(AW_MIX, dose >= 0 ? static_cast<int>(std::lround(100.f * core::insertStep(ins.s, -1, seq.lockV(r, i, dose)))) : 50);
 				for (int m = 0; m < core::kInsertMain; m++) {
 					const int pos = stepLockAt(r, i, K_COUNT + IL_MAIN + m);
-					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * seq.lockV(r, i, pos))));
+					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * core::insertStep(ins.s, m, seq.lockV(r, i, pos)))));
 				}
 			}
 			b.lineIs(r, seq.steps(), running && set.v[P_SEQ] > 0.5f ? seqStep : -1, -1);
@@ -5059,14 +5114,14 @@ struct Surface {
 			life.line = a - PA_LINE, life.pt = std::min(life.pt, kit.pad[sel].draw[life.line].n - 1);
 	}
 	/// (29/12) Lock `k` (a knob of a pad, or one of the insert's) at place `n` of the panel's list, which goes on.
-	void lockShow(int& n, int k, float v) {
+	void lockShow(int& n, int k, float v, float mark = 0.f) {
 		if (k < K_COUNT) {
-			editor.showLock(n++, kEditPad + k, v);
+			editor.showLock(n++, kEditPad + k, v, mark);
 			return;
 		}
 		const int m = k - K_COUNT - IL_MAIN, slot = m < 0 ? -2 : ins.s.fx != core::IFX_NONE ? core::insertSpec(ins.s.fx).main[m] : -1;
 		if (slot != -1)  // its effect has that setting
-			editor.showLock(n++, core::editInsLock(0, false, slot), m < 0 ? v : insLockAt(m, v));
+			editor.showLock(n++, core::editInsLock(0, false, slot), m < 0 ? core::insertStep(ins.s, -1, v) : insLockAt(m, v), v);
 	}
 	void publishEditor() {
 		for (int id = 0; id < P_COUNT; id++)
@@ -5087,7 +5142,7 @@ struct Surface {
 			const uint8_t* K = seq.lockK(r, st);
 			for (int i = 0; i < kStepLocks && K[i]; i++)
 				if (K[i] <= K_COUNT)
-					lockShow(heard, K[i] - 1, seq.lockV(r, st, i));
+					lockShow(heard, K[i] - 1, padLock(r, st, K[i] - 1, seq.lockV(r, st, i)));
 		}
 		for (int k = 0; k < IL_COUNT && running; k++)  // (29/12) the insert's: until the next step struck, whatever its row
 			if (insLockMask & (1u << k))
@@ -5470,8 +5525,11 @@ struct Surface {
 				cv.setColumn(1, e, knob(k).shortName);
 				buf[0] = 0;
 				for (int i = 0; i < nLocks; i++)
-					if (heldK[i] == k + 1)
-						knobText(k, seq.lockV(stepHeldRow, stepHeldStep, i), buf, sizeof(buf));
+					if (heldK[i] == k + 1) {
+						const float v = seq.lockV(stepHeldRow, stepHeldStep, i);
+						knobText(k, padLock(stepHeldRow, stepHeldStep, k, v), buf, sizeof(buf));
+						core::offsetColumn(buf, sizeof(buf), core::nativeMark(v));
+					}
 				cv.setColumn(2, e, buf[0] ? buf : "--");
 			}
 			if (lockView || nLocks) {

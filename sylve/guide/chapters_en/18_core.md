@@ -10,7 +10,7 @@ With the mouse, these are two machines of the list on the left: SESSION and PUSH
 
 **SESSION**, the scenes of the rack:
 
-- **The grid**: a line a scene, a column a machine. Click a pattern = play it or stop it; drag it into another scene = it goes there; right click = the rest.
+- **The grid**: each row is a scene and each column is a machine. Click the arrow on the left to launch a scene on the bar. By default, scene 2 asks for pattern 2. A machine without that pattern keeps playing its current pattern or stays silent. Check its column in SESSION. Click a pattern = play it or stop it; drag it into another scene = it goes there; right click = the rest.
 - **At the top**: KEEP WHAT PLAYS NOW (a new scene, in the first empty one), BACK AS STORED, STOP ALL, and a slider that goes by hand from the present sound to another scene. SETS is at the right of the first line.
 - **The tabs**: SCENE (who plays, its name, its key), FOLLOWS (what comes next), MAKE (an intro, a build, a drop made from the scene), ALL (how the scenes land, the macros), SETUP.
 

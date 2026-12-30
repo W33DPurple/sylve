@@ -6,7 +6,7 @@ Trois pages de Core passent par-dessus la machine : **Session** (les scènes du 
 
 Pour faire bouger un réglage d’une autre machine, appuyez sur **L**. Dans **ALL LINKS**, choisissez une source à gauche. Sous **Where it goes**, vérifiez la machine et la piste, puis cliquez sur le réglage. Retrouvez le lien dans **What is linked**. Depuis SÈVE, utilisez **+ LINK A SETTING**.
 
-**SESSION** montre les scènes du rack. Chaque colonne représente une machine. Cliquez sur un motif pour le lancer ou l’arrêter. Glissez-le vers une autre scène pour le déplacer. **KEEP WHAT PLAYS NOW** garde ce que vous entendez dans la première scène vide. **BACK AS STORED** reprend les motifs mémorisés. **STOP ALL** les arrête.
+**SESSION** montre les scènes du rack. Chaque colonne représente une machine. Pour lancer une scène à la mesure, cliquez sur la flèche à gauche. Si une machine n’a pas de motif dans cette scène, elle continue à jouer son motif actuel ou reste silencieuse. Vérifiez sa colonne dans SESSION. Cliquez sur un motif pour le lancer ou l’arrêter. Glissez-le vers une autre scène pour le déplacer. **KEEP WHAT PLAYS NOW** garde ce que vous entendez dans la première scène vide. **BACK AS STORED** reprend les motifs mémorisés. **STOP ALL** les arrête.
 
 - **SCENE > NAME + KEY** règle le nom et la tonalité. **FOLLOWS** choisit la suite, **MAKE** crée une variation et **ALL** règle le lancement et les macros. Ouvrez **SETS** pour retrouver un ensemble complet.
 - Dans **PUSH CORE**, ouvrez **MIXER**, **SENDS** ou **EFFECTS**. Cliquez sur une voie. Dans **CHANNEL > INSERTS**, choisissez Family, Effect et Mix pour INSERT 1 et INSERT 2. Les quatre retours sont dans **EFFECTS**. **MASTER** traite la somme.

@@ -145,7 +145,10 @@ struct Bar : widget::OpaqueWidget {
 		return s == "Orage" || s == "Lisiere" ? "HOLD" : s == "Rosee" ? "FREEZE" : "LATCH";
 	}
 	/// Lit, it stays: a machine without it says so.
-	bool wanted() const { return everyHere || sound.latch || seqOff(sound.id) || (H().find(current()) && core::AllScenes::lit()); }
+	bool wanted() const {
+		const Item* i = H().find(sound.id);
+		const bool localLatch = i && (i->m->model->slug == "Keys" || i->m->model->slug == "Grain");
+		return everyHere || (sound.latch && !localLatch) || seqOff(sound.id) || (H().find(current()) && core::AllScenes::lit()); }
 	/// For ALL SCENES: the knob of a panel the mouse holds, and where it was right before.
 	void handOnKnob() {
 		core::AllScenes::Mouse& m = core::AllScenes::get().mouse;

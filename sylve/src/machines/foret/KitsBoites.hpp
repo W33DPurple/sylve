@@ -35,7 +35,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(5, {{TP_C1, 0.8f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "...............o").cond(1, 15, ratioCond(2, 2));
-			w.steps(2, "xoxoxoxoxoxoxoxo").probBelow(2, 64, 80);
+			w.steps(2, "xo.oxo.oxo.oxo.o").probBelow(2, 64, 80);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "...x..x....x..x.").probBelow(4, 100, 75);
 			w.steps(5, "..x..x....x..x..").probBelow(5, 100, 70);
@@ -106,11 +106,11 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(1, {{TP_C1, 0.95f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "............o..o").probBelow(1, 100, 45);
-			w.steps(2, "x.xox.x.x.xox.xo").probBelow(2, 64, 75);
+			w.steps(2, "x..oxo..x..oxo.o").probBelow(2, 64, 75);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "x...............").cond(4, 0, ratioCond(1, 4));
 			w.steps(5, "....x.......x...");
-			w.steps(6, "..x..x.x..x.").probBelow(6, 110, 70);
+			w.steps(6, ".x...x.x...x").probBelow(6, 110, 70);
 			w.steps(7, "...........x..x.").probBelow(7, 110, 60);
 			w.machine({{M_ECHO_TIME, 3.f}, {M_ECHO_FBK, 0.35f}, {M_VERB_SIZE, 0.3f}, {M_GLUE, 0.2f}});
 			break;
@@ -155,7 +155,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(5, {{TP_TUNE, 0.65f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "............o..o").probBelow(1, 100, 55);
-			w.steps(2, "x.xox.x.x.xox.x.").probBelow(2, 64, 80);
+			w.steps(2, "x..oxo..x..oxo..").probBelow(2, 64, 80);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "......x......x..").probBelow(4, 110, 80);
 			w.steps(5, "...x......x.....").probBelow(5, 110, 80);
@@ -205,7 +205,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(5, {{TP_X4, 0.4f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "............x..o").cond(1, 12, ratioCond(2, 2)).cond(1, 15, ratioCond(2, 2));
-			w.steps(2, "x.xox.xox.xox.xo").probBelow(2, 64, 80);
+			w.steps(2, "x..oxo.ox..oxo.o").probBelow(2, 64, 80);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "...x..x....x..x.").probBelow(4, 110, 80);
 			w.steps(5, "......x.......x.").probBelow(5, 110, 65);
@@ -230,7 +230,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(6, {{TP_C1, 0.9f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "..xx..xx..xx..xx").probBelow(1, 110, 90);
-			w.steps(2, "x.xox.x.x.xox.xo").probBelow(2, 64, 75);
+			w.steps(2, "x..oxo..x..oxo.o").probBelow(2, 64, 75);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "x...x...x...x...").probBelow(4, 110, 70);
 			w.steps(5, "...x..x...x..x..").probBelow(5, 110, 75);
@@ -308,11 +308,11 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(5, {{TP_X1, 0.2f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "............x...").cond(1, 12, ratioCond(2, 2));
-			w.steps(2, "x.xox.x.x.xox.x.").probBelow(2, 64, 75);
+			w.steps(2, "x..oxo..x..oxo..").probBelow(2, 64, 75);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "......x.......x.").probBelow(4, 110, 70);
 			w.steps(5, "..........x.....").cond(5, 10, ratioCond(2, 2));
-			w.steps(6, "x..x..x..x..").probBelow(6, 110, 70);
+			w.steps(6, "x..x...x.x..").probBelow(6, 110, 70);
 			w.steps(7, "....x..x....x...").probBelow(7, 110, 75);
 			w.machine({{M_ECHO_TIME, 5.f}, {M_ECHO_FBK, 0.5f}, {M_ECHO_TONE, 0.35f}, {M_VERB_SIZE, 0.55f}, {M_GLUE, 0.2f}});
 			break;
@@ -331,7 +331,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(5, {{TP_TUNE, 0.42f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "....x.......x..o").probBelow(1, 100, 55);
-			w.steps(2, "x.xox.x.x.xox.xo").probBelow(2, 64, 80);
+			w.steps(2, "x..oxo..x..oxo.o").probBelow(2, 64, 80);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "......x.......x.").probBelow(4, 110, 70);
 			w.steps(5, "...x......x..x..").probBelow(5, 110, 70);
@@ -356,7 +356,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(4, {{TP_C1, 0.75f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "....x.......x...");
-			w.steps(2, "x.xox.x.x.xox.x.").probBelow(2, 64, 80);
+			w.steps(2, "x..oxo..x..oxo..").probBelow(2, 64, 80);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "x..x..x..x..").probBelow(4, 110, 80);
 			w.steps(5, "x...............................................................");
@@ -432,7 +432,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(1, {{TP_TUNE, 0.38f}});
 			w.steps(0, "X..x..x...X.....X..x..x.x.X.....");
 			w.steps(1, "....X.......X..o").probBelow(1, 100, 45);
-			w.steps(2, "x.x.x.x.x.x.x.x.").on(2, 15, 64);
+			w.steps(2, "x.x.x.x.x.x.xo..").on(2, 15, 64);
 			w.steps(3, "..............x.").cond(3, 14, ratioCond(2, 2));
 			w.steps(4, "............x...").cond(4, 12, ratioCond(2, 2));
 			w.steps(5, "............................xx..").cond(5, 28, ratioCond(2, 2)).cond(5, 29, ratioCond(2, 2));
@@ -483,7 +483,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(5, {{TP_X3, 0.35f}});
 			w.steps(0, "X..x......X..x..X..x...x..X.....");
 			w.steps(1, "....X..o.x..X...").probBelow(1, 100, 60);
-			w.steps(2, "x.xxx.x.x.xxx.x.").probBelow(2, 100, 85);
+			w.steps(2, "x.xxx.x.x.xxxo..").probBelow(2, 100, 85);
 			w.steps(3, "..............x.");
 			w.steps(4, "...x......x.....x..").probBelow(4, 110, 75);
 			w.steps(5, "......x....x....").probBelow(5, 110, 70);
@@ -507,7 +507,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(6, {{TP_TUNE, 0.625f}, {TP_C1, 0.6f}});
 			w.steps(0, "X.....x...X.....X.....x..xX.....");
 			w.steps(1, "....X.......X...");
-			w.steps(2, "..x..x..x..x..x.").probBelow(2, 100, 90);
+			w.steps(2, "..x..x..x..x..x...x..x..x..x....").probBelow(2, 100, 90);
 			w.steps(3, "..............................x.");
 			w.steps(4, ".......x.x.....x").probBelow(4, 110, 65);
 			w.steps(5, "...x..x......x....x.").probBelow(5, 110, 55);
@@ -949,7 +949,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(6, {{TP_TUNE, 0.6041667f}, {TP_C1, 0.8f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "....x.......x...");
-			w.steps(2, "x.x.x.xxx.x.x.xx").probBelow(2, 110, 90);
+			w.steps(2, "x...xo.xx...xo.x").probBelow(2, 110, 90);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, ".xxx.xxx.xxx.xxx").probBelow(4, 110, 96);
 			w.steps(5, "x..x..x....x..x..x..").probBelow(5, 110, 65);
@@ -971,7 +971,7 @@ inline void boitesKit(int index, KitWriter& w) {
 			w.alt(6, {{TP_DECAY, 0.3f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "...............o.........x..o..o").probBelow(1, 100, 85);
-			w.steps(2, "x.xxx.xxx.xxx.xx").probBelow(2, 110, 94);
+			w.steps(2, "x..xxo.xx..xxo.x").probBelow(2, 110, 94);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "..........................x..xxx").cond(4, 26, COND_FILL).cond(4, 31, ratioCond(1, 2));
 			w.steps(5, "....X.......X...");

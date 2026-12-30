@@ -259,6 +259,9 @@ struct ReeseSource {
 	}
 	float process(float hz, float detune, float mix) {
 		control.set(hz, detune * 127.f, mix * 127.f);
+		// The six side gains peak before the end of Mix. Continue towards the sides.
+		if (mix > 0.6f)
+			control.centre *= 1.f - 1.75f * (mix - 0.6f);
 		return 5.f * bridge.process(step, [this]() { return saw.process(control); });
 	}
 };
@@ -421,7 +424,7 @@ struct RollingSource {
 		in.v8 = pitch;
 		in.gate = gate ? 10.f : 0.f;
 		mangrove::Outputs o;
-		channel.process(c, in, o);
+		channel.process<false>(c, in, o);
 		return o.formant;
 	}
 };
@@ -1248,7 +1251,7 @@ struct DpoSource {
 		strikeLeft = std::max(1, static_cast<int>(sr * 0.003f));
 		in.strike = 2.5f + 2.5f * clampf(accent, 0.f, 1.f);
 	}
-	float process(float pitch, float fold, float index, float shape = 0.5f, float bFine = 0.f, float angle = 0.f) {
+	float process(float pitch, float fold, float index, float shape = 0.5f, float bFine = 0.f, float angle = 0.f, bool foldA = false) {
 		p.shape = shape;
 		p.bFine = bFine;  // (r2) NATIVE B Fine: B off A (the FM's ratio)
 		p.angle = angle;
@@ -1260,7 +1263,7 @@ struct DpoSource {
 			strikeLeft--;
 		else
 			in.strike = 0.f;  // the strike: a 3 ms gate at each new note
-		e.process(p, in, out);
+		e.process(p, in, out, foldA);
 		return 0.5f * dc.process(out.final);
 	}
 };
@@ -1378,7 +1381,16 @@ constexpr bool xmodFamily(int family) {
 	return family != F_ACID && family != F_MOOG && family != F_SH101 && family != F_DUB && family != F_ONDE && family != F_DEVIL && family != F_BOARD;
 }
 
-/// One body: the nineteen adapters, of which the family of the sound runs.
+// Let oscillator 2 lead above the family starting point. The mixers
+// already divide by their summed weights. Both oscillators stay present.
+inline float secondLevel(float x, float home) {
+	if (x <= home)
+		return x;
+	const float t = (x - home) / (1.f - home);
+	return x + t * t;
+}
+
+/// One body: the adapter of the sound's family runs.
 struct Body {
 	float hzNoteAt = std::numeric_limits<float>::quiet_NaN(), hzNoteRatio = 1.f;  // (lot 0812E voix) exp2() of the note, kept
 	int family = -1;
@@ -1901,6 +1913,7 @@ struct Body {
 		preType = -1;
 		gateWas = false;
 		phaseSeam.reset();
+		famWas = famSeam = 0.f;
 		accEnv = 0.f;
 		out = 0.f;
 		envShown = 0.f;
@@ -1923,7 +1936,6 @@ struct Body {
 	}
 	float famWas = 0.f, famSeam = 0.f;
 	PhaseSeam phaseSeam;  // (2026-12-26) PHASE RESET over a note that still sounds
-	bool seamOn = false;
 	core::fast::KeptExp2 keptBasic, keptRing;  // (relecture)
 	float accGain = 1.f, accEnv = 0.f;
 	/// (2026-12-26) The gain of the accent, 1 to 1.6: there at once for a note that starts from silence, in 2 ms over a
@@ -2545,7 +2557,7 @@ struct Body {
 					case F_SAW:
 						if (retrig && !n.slide)
 							saw.start(phaseReset);
-						src = saw.process(hz, tone1, s[S_TONE2], N(0));
+						src = saw.process(hz, tone1 <= 0.3f ? tone1 : std::sqrt(1.3f * tone1 - 0.3f), secondLevel(s[S_TONE2], 0.7f), N(0));
 						break;
 					case F_SQUARE:
 						if (retrig && !n.slide)
@@ -2555,7 +2567,7 @@ struct Body {
 					case F_TRI:
 						if (retrig && !n.slide)
 							tri.start(phaseReset);
-						src = tri.process(hz, tone1, s[S_TONE2], N(0));
+						src = tri.process(hz, tone1, std::min(s[S_TONE2], 0.15f + 0.5f * s[S_TONE2]), N(0));
 						break;
 					case F_SYNC:
 						if (retrig && !n.slide)
@@ -2586,7 +2598,12 @@ struct Body {
 						if (retrig && !n.slide)
 							cz.start(phaseReset);
 						// The filter contour opens the DCW too (the CZ's DCW envelope).
-						src = cz.process(hz, tone1 + clampf(s[S_ENVAMT], 0.f, 1.f) * (1.f + accent) * fe, s[S_TONE2]);
+						// Leave room for DCW above its starting point even at the contour peak.
+						{
+							const float env = clampf(s[S_ENVAMT], 0.f, 1.f) * (1.f + accent) * fe;
+							const float room = tone1 <= 0.1f ? 1.f : (1.f - tone1) / 0.9f;
+							src = cz.process(hz, tone1 + room * env, s[S_TONE2]);
+						}
 						break;
 					case F_WEST:
 						if (retrig && !n.slide)
@@ -2639,12 +2656,12 @@ struct Body {
 					case F_SUBHARM:  // (r1)
 						if (retrig && !n.slide)
 							subharm.start(phaseReset);
-						src = subharm.process(hz, tone1, s[S_TONE2], N(0), N(1), Ni(2));
+						src = subharm.process(hz, tone1, s[S_TONE2] * s[S_TONE2], N(0), N(1), Ni(2));
 						break;
 					case F_DPO:  // (r1) struck at each new note
 						if (retrig && !n.slide)
 							dpoOsc.strike(accent);
-						src = dpoOsc.process(pitchFm, tone1, s[S_TONE2], N(0), N(1), N(2));
+						src = dpoOsc.process(pitchFm, tone1, s[S_TONE2], N(0), N(1), N(2), true);
 						break;
 					case F_NEURO:  // (SONS3) the position: TONE 1, the filter contour (Env>Pos), the cutoff (Cut>Pos)
 						if (retrig && !n.slide)
@@ -2659,7 +2676,7 @@ struct Body {
 					case F_VIRUS:  // Semi 2, Detune, Sync, FM Amt, Punch, Wave
 						if (retrig && !n.slide)
 							virusOsc.start(phaseReset);
-						src = virusOsc.process(hz, tone1, s[S_TONE2], N(0), N(1), Ni(2) != 0, N(3), N(4), Ni(5));
+						src = virusOsc.process(hz, tone1, secondLevel(s[S_TONE2], 0.3f), N(0), N(1), Ni(2) != 0, N(3), N(4), Ni(5));
 						break;
 					case F_WASP: {  // Wave 1, Wave 2, Width, Foot 2, Noise, Tuning (the dividers' error: WASP)
 						if (retrig && !n.slide)
@@ -2682,16 +2699,17 @@ struct Body {
 					case F_POLIVOKS:  // Wave 2, Foot 2, Tune 2, X-Mod, Noise, Mix Lvl
 						if (retrig && !n.slide)
 							polivoksOsc.start(phaseReset);
-						src = polivoksOsc.process(hz, tone1, s[S_TONE2], Ni(0), Ni(1), N(2), N(3), N(4), N(5));
+						src = polivoksOsc.process(hz, tone1, secondLevel(s[S_TONE2], 0.6f), Ni(0), Ni(1), N(2), N(3), N(4), N(5));
 						break;
 					case F_KOBOL:  // Wave 2, Semi 2, Detune, Sync, Env>Wave, Noise
 						if (retrig && !n.slide)
 							kobolOsc.start(phaseReset);
-						src = kobolOsc.process(hz, tone1 + N(4) * fe, s[S_TONE2], N(0), N(1), N(2), Ni(3) != 0, N(5));
+						src = kobolOsc.process(hz, tone1 + N(4) * fe, secondLevel(s[S_TONE2], 0.5f), N(0), N(1), N(2), Ni(3) != 0, N(5));
 						break;
 					case F_XPANDER:  // Mode (its filter, below), Wave 1, Wave 2, Detune, Sync, FM
 						if (retrig && !n.slide)
 							xpanderOsc.start(phaseReset);
+						xpanderOsc.widthPulse = true;
 						// (lot 0412 rares2) the matrix of the sound (Son::xpm): none = the sound of before
 						if (xpanderOsc.mx.step(xpmOff, hzNote, envShown, accent, press, bpm, n.gate, retrig && !n.slide, dt)) {
 							const float* xm = xpanderOsc.mx.voice.mod;
@@ -2700,11 +2718,11 @@ struct Body {
 							if (xm[xpm::DS_PITCH] != 0.f)
 								r2 *= std::exp2(xm[xpm::DS_PITCH]);
 							const float l2 = xm[xpm::DS_VCO2LVL] != 0.f ? clampf(1.f + xm[xpm::DS_VCO2LVL], 0.f, 2.f) : 1.f;
-							src = xpanderOsc.process(hz, clampf(tone1 + 0.9f * xm[xpm::DS_PW], 0.f, 1.f), s[S_TONE2], Ni(1), Ni(2), N(3), Ni(4) != 0,
+							src = xpanderOsc.process(hz, clampf(tone1 + 0.9f * xm[xpm::DS_PW], 0.f, 1.f), secondLevel(s[S_TONE2], 0.6f), Ni(1), Ni(2), N(3), Ni(4) != 0,
 							                         clampf(N(5) + xm[xpm::DS_FM], 0.f, 1.f), 1.f, r1, r2, l2);
 						}
 						else
-							src = xpanderOsc.process(hz, tone1, s[S_TONE2], Ni(1), Ni(2), N(3), Ni(4) != 0, N(5));
+							src = xpanderOsc.process(hz, tone1, secondLevel(s[S_TONE2], 0.6f), Ni(1), Ni(2), N(3), Ni(4) != 0, N(5));
 						break;
 					case F_MORSING:  // (lot 0312) plucked at each new note; Sweep, Wah, Q, Reed, Breath, Decay
 						if (retrig && !n.slide)
@@ -2724,7 +2742,7 @@ struct Body {
 					case F_SID:  // (lot 2412 moteurs) Wave, Mod, Voice 3, Filter and Grit (its filter, below), Arp
 						if (retrig && !n.slide)
 							sidOsc.start(phaseReset);
-						src = sidOsc.process(hz, tone1, s[S_TONE2], Ni(0), Ni(1), N(2), Ni(4));
+						src = sidOsc.process(hz, tone1, secondLevel(s[S_TONE2], 0.4f), Ni(0), Ni(1), N(2), Ni(4));
 						break;
 					case F_OSCAR:  // (lot 2412 moteurs) Mode, Separat, Overdrv (its filters, below), Duo, Detune, PWM
 						if (retrig && !n.slide)
@@ -2739,17 +2757,17 @@ struct Body {
 					case F_MOTHER32:  // (lot 2412 basses) VCF and Feedbk (its filter, below), Width, LFO Rate, LFO>Frq, LFO>PW
 						if (retrig && !n.slide)
 							motherOsc.start(phaseReset);
-						src = motherOsc.process(hz, tone1, s[S_TONE2], N(1), N(2), N(3), N(4));
+						src = motherOsc.process(hz, tone1, 0.7f * s[S_TONE2], N(1), N(2), N(3), N(4));
 						break;
 					case F_SUB37:  // (lot 2412 basses) MultiDrv and Slope (its filter, below), Osc2 Frq, Sync, Sub, Feedbk
 						if (retrig && !n.slide)
 							sub37Osc.start(phaseReset);
-						src = sub37Osc.process(hz, tone1, s[S_TONE2], N(2), Ni(3) != 0, N(4), N(5));
+						src = sub37Osc.process(hz, tone1, secondLevel(s[S_TONE2], 0.7f), N(2), Ni(3) != 0, N(4), N(5));
 						break;
 					case F_TRAVELER:  // (2026-12-25, moteurs 4) HiPass (its filter, below), Osc2 Frq, Ring, Noise, Bend, Speed
 						if (retrig && !n.slide)
 							travelOsc.start(phaseReset);
-						src = travelOsc.process(hz, tone1, s[S_TONE2], N(1), N(2), N(3), N(4), N(5));
+						src = travelOsc.process(hz, tone1, secondLevel(s[S_TONE2], 0.3f), N(1), N(2), N(3), N(4), N(5));
 						break;
 					case F_CS30:  // (2026-12-25, moteurs 4) Route, Mode 1, Mode 2, Gap, Env 2 (its filters, below), Ring
 						if (retrig && !n.slide)
@@ -2810,6 +2828,7 @@ struct Body {
 						const float lv[onde::bass::L_COUNT] = {N(0), N(1), N(2), N(3), N(4), N(5)};
 						ondeOsc.setLevels(lv);
 						ondeOsc.off = ondeOff;
+						ondeOsc.defaultWarp = true;
 						ondeOsc.tone1 = tone1;
 						ondeOsc.tone2 = s[S_TONE2];
 						if ((retrig && !n.slide) || (n.gate && !ondeOsc.running()))
@@ -2929,16 +2948,7 @@ struct Body {
 			reset();
 			y = 0.f;
 		}
-		const bool seam = phaseReset || strikesOver() || startsHigh();  // (lot 24)
-		if (seam && !seamOn) {  // (relecture) on again (a lock): from what sounds now, not where it stood when it went off
-			phaseSeam.reset();
-			phaseSeam.now = phaseSeam.before = out;
-			phaseSeam.last = std::fabs(out);
-			phaseSeam.peak = std::max(phaseSeam.last, 1.f);
-		}
-		seamOn = seam;
-		if (seam)
-			y = phaseSeam.process(y, retrig && !n.slide && (startsPhase() || strikesOver()), dt, startsHigh(), phaseReset || strikesOver());
+		y = phaseSeam.join(y, retrig, dt, n.slide, phaseReset && startsPhase(), strikesOver(), startsHigh(), (family == F_SUB808 && s[S_TONE1] > 0.f) || (family == F_KICKBASS && N(2) > 0.f));
 		if (famWas != 0.f) {  // (an2212 moteurs) see choose(): from where it stood to the new one, 6 ms
 			y += famSeam * famSeam * (3.f - 2.f * famSeam) * (famWas - y);
 			famSeam -= dt / 0.006f;

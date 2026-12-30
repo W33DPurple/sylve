@@ -216,6 +216,7 @@ struct PatternLink {
 	static constexpr int kMax = 32;
 	static constexpr int kLegacy = 8;
 	static constexpr uint32_t kOnBar = 0x80;  // in the low byte of a request
+	static constexpr uint32_t kNow = 0x40;   // force launch, bypass the instrument's own quantization
 	static constexpr uint32_t kStop = 0x7F;   // the pattern number that means "stop"
 	static constexpr uint32_t kCancel = 0x7E; // "forget what waits for the bar" (2026-11-02)
 	qt::Timed<int> count{0};       // patterns the instrument has (0 = none)
@@ -236,13 +237,14 @@ struct PatternLink {
 		bool onBar = false;
 		bool stop = false;
 		bool cancel = false;  // what waits for the bar is forgotten
+		bool now = false;
 		explicit operator bool() const { return pattern >= 0 || stop || cancel; }
 	};
 
 	/// Any thread: ask the instrument to go to `pattern`.
-	void ask(int pattern, bool onBar = false) {
+	void ask(int pattern, bool onBar = false, bool now = false) {
 		uint32_t r = request.load(std::memory_order_relaxed);
-		request.store((((r >> 8) + 1) << 8) | static_cast<uint32_t>(pattern & 0x7F) | (onBar ? kOnBar : 0u),
+		request.store((((r >> 8) + 1) << 8) | static_cast<uint32_t>(pattern & 0x7F) | (onBar ? kOnBar : 0u) | (now ? kNow : 0u),
 		              std::memory_order_release);
 	}
 	/// Any thread: ask the instrument to stop what it plays (`onBar`: on the
@@ -260,7 +262,8 @@ struct PatternLink {
 		uint32_t p = r & 0x7Fu;
 		a.stop = p == kStop;
 		a.cancel = p == kCancel;
-		a.pattern = a.stop || a.cancel ? -1 : static_cast<int>(p);
+		a.now = p >= kNow && p < kNow + kMax;
+		a.pattern = a.stop || a.cancel ? -1 : static_cast<int>(a.now ? p - kNow : p);
 		a.onBar = (r & kOnBar) != 0 && !a.cancel;
 		return a;
 	}
@@ -415,7 +418,7 @@ struct Launcher {
 			return act;
 		}
 		held = -1;
-		act.what = Select;  // stopped: every instrument changes at once anyway
+		act.what = a.now && running ? Launch : Select;
 		act.pattern = a.pattern;
 		return act;
 	}

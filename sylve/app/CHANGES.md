@@ -1,5 +1,30 @@
 # What is new in Sylve
 
+## 1.8
+
+- The value of a step ADDS to the setting. Turn the knob: every step follows, and keeps its distance. Until now a step held a fixed value, cut off from its knob. The sessions you already have are read as before; a step changes over when you edit it.
+- Right click, **Initialize**: on a setting, a block, a page, a fader or a link, it gives the first value back. "Start again", in SETUP, does it for a whole sound.
+- OUT, at the end of the eight big knobs: the volume of the machine before the mixer, always in sight.
+- Ctrl + Z takes back the last thing you did, on the machine you are on and on the mixer: mutes, tempo, channels, sends, the duck and the filters of CORE.
+- A note is made longer by dragging its step sideways, on every machine that ties notes. It was CANOPÉE only.
+- A click on an empty scene makes it and goes there, on every machine. A scene can be made with the mouse alone.
+- LINKS on the page of a machine does all that the LINKS menu does. MOD leads to every setting of the machine.
+- Settings that did nothing, or stopped doing anything before the end of their course, were looked for by a robot, more than 8,000 settings page by page, and repaired: the Ping-Pong of CANOPÉE and FORÊT, the spread of BRUME on a single note, the gate of MANGROVE, the FM of 3 SISTERS, the spread of LYRA, about thirty knobs in the engines of RACINE, SPORE, ROSÉE and BRUME. A knob that waits for another one is pale, and the page says for which.
+- ROSÉE: every sound is in SOURCE (oscillators, bodies, drops, noise, grains, received sounds). It plays the steps you write without choosing a climate, on the beat of the song, and the material you choose is heard. ATELIER sends it whole sounds, with their effects.
+- BRUME and FRICHE: they stop with Stop, a note alone is wide, the rise and the fall are even. Their duck, filter, insert and matrix can be moved by LINKS.
+- RACINE and SPORE start from zero: their attack no longer clicks. The click of the 808 kick is halved.
+- FORÊT: fifteen sounds nearer to their references, at the same level. ÉPINE: eleven families, with softer first instants.
+- Repaired in the engines: the VP-330, the opening panel of the Prophet-5, the tables of the PPG Wave, ZURNA, the glass and the wood of ROSÉE. The MS-20 and POLIVOKS filters keep their cry without the jump in level.
+- ARRANGEMENT: scenes, song and export change on the same bar. An export starts on the first step and keeps the end of the reverbs. A cut made with `M` is replayed and exported as you heard it. A level line after an Undo no longer closes Sylve.
+- An import that fails leaves your session as it was. A sound changed under a held note no longer jumps in level.
+- CONFLUENCE keeps the cues of both decks. RÉCOLTE keeps its grid on a new scene. SENTIER, STEPS, SESSION, LIANE, GRAINE: the small defects found while playing.
+- FORÊT, GEN: 53 styles, fourteen more. ELECTRO, HARDSTYL, DRILL, AMAPIANO, GQOM, BAILE, JERSEY, UKFUNKY, KWAITO, BOUNCE, AFROHOUS, PHONK, EBM, REGGAE.
+- FORÊT, SEQ / GEN, THIS TRACK: GEN for one track alone, Keep that holds it, Density Trim, Min Freedom, and what GEN writes there (notes, sounds, or both).
+- FORÊT: the kick, the snare and the bass of a GEN change much more from one press to the next. The four grids of each style are written again, with fewer hits on top of each other and the delay each style asks for (HOUSE, DISCO).
+- FORÊT, Freedom acts by role: the bass answers the kick, the snare gets light hits before its accents, the percussions answer each other, the kick moves only past 50 %.
+- FORÊT: MENTAL and ACIDCORE, DARKPSY and HI-TECH, TECHNO and MINIMAL draw from different sounds.
+- FORÊT: 38 patterns of the kits written again: the closed and the open hat no longer hit together, but in five kits where they are two different sounds.
+
 ## 1.7
 
 - FORÊT: in each family, the list of sounds is in three groups, ANALOG (the circuit of a machine), SYNTH and SAMPLES (your files). The arrows follow the same order, the kind is written beside the name, and FIND shows the same groups.

@@ -2,16 +2,22 @@
 Eight small voices that play by themselves: drops, bubbles, bells, wood, glass, always in the scale.
 
 ## Start
-1. Press Space: a new ROSÉE already plays, quietly. This is Morning dew.
-2. Click **CLIMATE** and choose another one.
-3. Raise the energy: more drops. Lower it: almost nothing.
+1. Select a voice and open **SOURCE > SOUND**. Pick a row to hear a strike. Try STRUCK / BAMBOO, then WATER / RISE.
+2. **Blend** sets separate levels for the oscillator, struck body, water, noise, grains and received sound. EXT needs an input signal.
+3. Write steps or choose a climate. Choosing a new SOURCE row turns down the other layers. **Undo** restores the mix.
+
+Choose ROSÉE and a voice in ATELIER and press **SEND**. ALL uses the selected voice. Find the received sounds under **SOURCE > SOUND > ATELIER**. The instrument holds up to 16 sounds. The first load can take a moment. Older sessions keep their ONDE oscillator.
+
+ROSÉE’s steps and brains trigger the ATELIER engine. Sound M1 through M8 follow the assignments of the received sound. Use Note on Push. Custom LIVE assignments take priority. Use Learn on XL. To change one step, open it and set the source, macros or FX Mix.
+
+**FX 1 through FX 6** play in order on the voice, followed by voice inserts A and B and the sends. **FX MIX** blends the six effects together. On Push, encoder 3 on V INSERT moves through 1 to 6, then A and B. V INSERT 2 opens all eight settings of the selected effect. Keep external files accessible after export.
 
 ## The tabs
 - **SOURCE**: what each voice is made of
 - **FILTER**, **AMP**: bright or dark, short or long
 - **FX**: the echo and the reverb they share
 - **SEQ**: the brain that decides when each voice strikes
-- **MACHINE**: energy, density, tuning
+- **SEQ** → **BRAIN** sets note density and direction.
 
 ## Try
 ### Rain on a tin roof

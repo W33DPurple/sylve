@@ -672,7 +672,7 @@ inline uint16_t be16(const uint8_t* p) { return static_cast<uint16_t>((p[0] << 8
 /// AIFF (big-endian PCM 8-32 bits) and AIFC (NONE, twos, sowt, in24, in32,
 /// fl32 / FL32 = float) as stereo int16 frames, as Wav::read gives them
 /// (`capFrames` at most, `padSeconds` of zeros after; `cut`: the file had more).
-inline bool readAiff(const std::string& path, int capFrames, std::vector<int16_t>& out, int& frames, float& rate, float padSeconds, bool* cut) {
+inline bool readAiff(const std::string& path, int capFrames, std::vector<int16_t>& out, int& frames, float& rate, float padSeconds, bool* cut, float seconds = 0.f) {
 	if (cut)
 		*cut = false;
 	std::vector<uint8_t> bytes;
@@ -702,6 +702,7 @@ inline bool readAiff(const std::string& path, int capFrames, std::vector<int16_t
 		return false;
 	const int channels = in.channels, per = in.bytesPer;
 	int64_t n = std::min<int64_t>(in.commFrames, in.frames());
+	if (seconds > 0.f) capFrames = std::min(capFrames, int(seconds * in.rate));
 	frames = static_cast<int>(std::min<int64_t>(n, capFrames));
 	if (cut && n > capFrames)
 		*cut = true;
@@ -738,17 +739,17 @@ inline std::atomic<Decoder>& decoder() {
 	return d;
 }
 /// A WAV, else an AIFF / AIFC.
-inline bool readAudio(const std::string& path, int capFrames, std::vector<int16_t>& out, int& frames, float& rate, float padSeconds, bool* cut) {
-	if (recolte::Wav::read(path, capFrames, out, frames, rate, 0, padSeconds, cut))
+inline bool readAudio(const std::string& path, int capFrames, std::vector<int16_t>& out, int& frames, float& rate, float padSeconds, bool* cut, float seconds = 0.f) {
+	if (recolte::Wav::read(path, capFrames, out, frames, rate, 0, padSeconds, cut, recolte::Wav::kReadMax, nullptr, seconds))
 		return true;
-	return readAiff(path, capFrames, out, frames, rate, padSeconds, cut);
+	return readAiff(path, capFrames, out, frames, rate, padSeconds, cut, seconds);
 }
 /// (graine2) The first `seconds` of a file, not analysed: the preview of Browse.
 inline SlotBuf* loadPreview(const std::string& path, float seconds = 12.f) {
 	std::vector<int16_t> out;
 	int frames = 0;
 	float rate = 48000.f;
-	if (!readAudio(path, static_cast<int>(seconds * 96000.f), out, frames, rate, static_cast<float>(kGuardFrames) / 8000.f, nullptr) || frames <= 1) {
+	if (!readAudio(path, static_cast<int>(seconds * 192000.f), out, frames, rate, static_cast<float>(kGuardFrames) / 8000.f, nullptr, seconds) || frames <= 1) {
 		const Decoder d = decoder().load(std::memory_order_acquire);  // (lot 20)
 		std::string why;
 		bool more = false;
@@ -777,7 +778,7 @@ inline SlotBuf* loadFile(const std::string& path, std::string& err) {
 	// The frames read at most: six minutes at the file's rate (read once to know it: the
 	// header is cheap; Wav::read cuts at capFrames and pads `kGuardFrames`).
 	const int cap = static_cast<int>(kMaxSeconds * 192000.f);
-	if (!readAudio(path, cap, out, frames, rate, static_cast<float>(kGuardFrames) / 8000.f, &cut) || frames <= 1) {
+	if (!readAudio(path, cap, out, frames, rate, static_cast<float>(kGuardFrames) / 8000.f, &cut, kMaxSeconds) || frames <= 1) {
 		const Decoder d = decoder().load(std::memory_order_acquire);  // (lot 20)
 		if (!d) {
 			err = "not a sound file";

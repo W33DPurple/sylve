@@ -102,8 +102,7 @@ struct Shown {
 	double pos = 0.0, seenAt = 0.0, seekAt = -1.0, heard = 0.0;
 	int seekWait = 0;
 	bool counted = false;
-	uint32_t edition = 0;
-	uint64_t of = 0;
+	DeckView previous;  // the last edits from this deck, not those from another copy of the piece
 	void clear() {
 		NVGcontext* vg = APP->window->vg;
 		for (int i : tile) if (i > 0) nvgDeleteImage(vg, i);
@@ -487,23 +486,27 @@ void decksStep() {
 				else say("Not found: " + p.path, true), backTo(i.id, d, true);
 			}
 			if (w.seekWait > 0 && --w.seekWait == 0) s->ask(A_SEEK, d, w.seekAt), s->ask(A_CUE, d, 1.0), s->ask(A_CUE, d, 0.0);
-			if (k.track != w.of) {
+			if (k.track != w.previous.track) {
 				if (!k.track && p.id && !p.wait && !p.want && now - w.given > 0.25) bare(*s, i.id, d);  // taken off by a DJ controller
-				w.of = k.track, w.edition = k.edition, w.pos = k.pos;
+				w.previous = k, w.pos = k.pos;
 			}
-			else if (k.edition != w.edition) {  // the hand moved a cue, the grid: of the piece the deck holds, another one may be on its way
-				w.edition = k.edition;
+			else if (k.edition != w.previous.edition) {
+				// A and B may have the same file. Save only what changed here:
+				// the other deck's cues may be newer than this deck's copy.
+				const DeckView& last = w.previous;
 				if (const Facts* f = k.id ? lib().get(k.id) : nullptr) {
 					const Facts was = *f;
-					if (std::fabs(k.grid.bpm - was.grid.bpm) > 1e-6 || std::fabs(k.grid.first - was.grid.first) > 1e-6) lib().setGrid(k.id, k.grid);
+					if (std::fabs(k.grid.bpm - last.grid.bpm) > 1e-6 || std::fabs(k.grid.first - last.grid.first) > 1e-6) lib().setGrid(k.id, k.grid);
 					for (int n = 0; n < kCues; n++) {
+						if (last.cueOn[n] == k.cueOn[n] && (!k.cueOn[n] || (std::fabs(last.cueAt[n] - k.cueAt[n]) < 1e-6
+							&& std::fabs(last.cueLen[n] - k.cueLen[n]) < 1e-6 && last.colour[n] == k.colour[n]))) continue;
 						Cue c = was.cue[n];
-						if (c.used == k.cueOn[n] && (!c.used || (std::fabs(c.at - k.cueAt[n]) < 1e-6 && std::fabs(c.len - k.cueLen[n]) < 1e-6))) continue;
 						c.used = k.cueOn[n], c.at = k.cueAt[n], c.len = k.cueLen[n], c.colour = k.colour[n];
 						if (!c.used) c = Cue();
 						lib().setCue(k.id, n, c);
 					}
 				}
+				w.previous = k;
 			}
 			// the picture runs between two looks at the deck
 			w.pos += dt * k.speed * (k.playing && !k.touched ? 1.0 : 0.0);
@@ -811,16 +814,17 @@ struct Page : Zones {
 		const float bh = tall ? 30.f : 24.f;
 		float bx = x;
 		auto next = [&](float bw) { const Rect b(Vec(bx, y), Vec(bw, bh)); bx += bw + 4.f; return b; };
-		hold(next(44), "CUE", false, [=](bool on) { s->ask(A_CUE, d, on ? 1.0 : 0.0); }, hex(kAccent), full, 13.f, "CUE" + L);
-		btn(next(54), k.waits ? "WAITS" : k.playing ? "STOP" : "PLAY", k.playing || (k.waits && flash), [=] { s->ask(A_PLAY, d); }, hex(kGreen), full, 13.f, "PLAY" + L);
-		btn(next(44), "SYNC", on(d, D_SYNC), [=] { flip(deckParam(d, D_SYNC)); }, hex(0xF0D850), true, 12.f, "SYNC" + L);
-		if (full && v.alive && k.playing && !k.leads) {  // how far from the beat
+		const bool compact = inner < 246.f;
+		hold(next(compact ? 34 : 44), "CUE", false, [=](bool on) { s->ask(A_CUE, d, on ? 1.0 : 0.0); }, hex(kAccent), full, 13.f, "CUE" + L);
+		btn(next(compact ? 42 : 54), k.waits ? "WAITS" : k.playing ? "STOP" : "PLAY", k.playing || (k.waits && flash), [=] { s->ask(A_PLAY, d); }, hex(kGreen), full, 13.f, "PLAY" + L);
+		btn(next(compact ? 36 : 44), "SYNC", on(d, D_SYNC), [=] { flip(deckParam(d, D_SYNC)); }, hex(0xF0D850), true, 12.f, "SYNC" + L);
+		if (inner >= 290.f && full && v.alive && k.playing && !k.leads) {  // how far from the beat
 			const Rect g = next(40);
 			const float off = math::clamp(float(k.phase - std::round(k.phase)), -0.5f, 0.5f);
 			kit::box(vg, Rect(g.pos.plus(Vec(0, bh / 2 - 3)), Vec(40, 6)), hex(kGround), 3.f);
 			kit::box(vg, Rect(g.pos.plus(Vec(18.f + off * 36.f, bh / 2 - 5)), Vec(4, 10)), std::fabs(off) < 0.03f ? hex(kGreen) : hex(kRed), 1.f);
 		}
-		else bx += 44.f;
+		else if (inner >= 290.f) bx += 44.f;
 		// the loop, the jump
 		const int size = math::clamp(int(at(deckParam(d, D_LOOP)) + 0.5f), 0, kSizeCount - 1), jump = math::clamp(int(at(deckParam(d, D_JUMP)) + 0.5f), 0, kSizeCount - 1);
 		char t[16];
@@ -1674,7 +1678,7 @@ struct Page : Zones {
 		const bool four = decks == 4;
 		const float dh = four ? 148.f : 233.f;
 		float wave = math::clamp((Ht - 34.f) * (four ? 0.075f : 0.105f), 40.f, 110.f);
-		if (!four && !big) wave = math::clamp(wave, 28.f, std::max(28.f, (Ht - dh - 86.f) / 2.f));  // a low window: the line of the search stays in it
+		if (!four && !big) wave = std::min(wave, std::max(12.f, (Ht - dh - 86.f) / 2.f));  // a low window: the line of the search stays in it
 		for (int n = 0; n < decks; n++) {
 			static const int up[4] = {2, 0, 1, 3};
 			running(Rect(Vec(4, y), Vec(W - 8.f, wave)), four ? up[n] : n);

@@ -432,7 +432,7 @@ struct SeveSheet : appcore::Sheet, appcore::Does {
 			menu->addChild(createMenuLabel("Value: " + says(n, now(cells[n]))));
 		menu->addChild(new MenuSeparator);
 		const float def = c.def;
-		menu->addChild(createMenuItem("Default", says(n, def), [this, n, def]() { sheetOnce(n, def); }));
+		menu->addChild(createMenuItem("Initialize (" + says(n, def) + ")", "", [this, n, def]() { sheetOnce(n, def); }, std::fabs(now(cells[n]) - def) < 1e-6f));
 	}
 	void sheetElement(int element) override {
 		if (element >= 0 && element != b.sel)
@@ -445,7 +445,9 @@ struct SeveSheet : appcore::Sheet, appcore::Does {
 	}
 	bool sheetPress(const char* name) override {
 		const bool redo = !std::strcmp(name, "REDO");
-		return (redo || !std::strcmp(name, "UNDO")) && ask(redo ? pushseve::AP_REDO : pushseve::AP_UNDO, 0);
+		if (!redo && std::strcmp(name, "UNDO")) return false;
+		if (auto undo = pushseve::linksDoor().undo) return undo(redo), true;
+		return ask(redo ? pushseve::AP_REDO : pushseve::AP_UNDO, 0);
 	}
 	core::EditorLink* sheetLink() override { return page ? &scenes : nullptr; }
 

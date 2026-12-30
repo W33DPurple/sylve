@@ -1,6 +1,27 @@
 // (app) The end of PushCore.cpp when it is built into the application.
 #include "AppBridge.hpp"
 namespace appcore {
+int cutIndex(int param) { return param - PushCore::cutP(0, 0); }
+void prepareMix(rack::engine::Module* core, const MixAhead& next) {
+	if (auto* pc = dynamic_cast<PushCore*>(core)) pc->mixAhead_ = next;
+}
+float masterFilter(rack::engine::Module* core, int k, float set) {
+	auto* pc = dynamic_cast<PushCore*>(core);
+	if (!pc || k < 0 || k >= 5) return -1.f;
+	auto& x = pc->bus_.xone;
+	float* fields[] = {&x.freq, &x.reso, &x.type, &x.lfo, &x.rate};
+	const auto& law = clairiere::kXoneKnobs[k];
+	if (set >= 0.f) *fields[k] = law.law == clairiere::LAW_LIST ? std::round(std::min(set, 1.f) * law.hi) : std::min(set, 1.f);
+	return *fields[k] / law.hi;
+}
+void restorePage(rack::engine::Module* core, int key, float v) {
+	if (auto* pc = dynamic_cast<PushCore*>(core))
+		pc->pageAsks_.push({key >> 16, (key >> 8) & 255, key & 255, int(v), 0, true});
+}
+bool readMixEdit(rack::engine::Module* core, MixEdit& edit) {
+	auto* pc = dynamic_cast<PushCore*>(core);
+	return pc && pc->mixEdits_.pop(edit);
+}
 bool isCore(rack::engine::Module* m) { return dynamic_cast<PushCore*>(m) != nullptr; }
 Channel channelOf(rack::engine::Module* core, rack::engine::Module* machine) {
 	Channel c;
@@ -53,8 +74,9 @@ void muteMachine(rack::engine::Module* machine, bool on) {
 	PushCore* pc = firstCore();
 	const Channel c = channelOf(pc, machine);
 	if (c.mute < 0) return;
-	APP->engine->setParamValue(pc, c.mute, on ? 1.f : 0.f);
-	if (!on && c.whole != c.mute) APP->engine->setParamValue(pc, c.whole, 0.f);
+	const auto gesture = nextMixGesture();
+	turnMix(pc, c.mute, on ? 1.f : 0.f, gesture);
+	if (!on && c.whole != c.mute) turnMix(pc, c.whole, 0.f, gesture);
 }
 void looksAt(rack::engine::Module* machine) {
 	if (PushCore* pc = firstCore()) pc->onScreen_ = machine ? machine->id : -1;
@@ -211,10 +233,10 @@ void busPut(rack::engine::Module* core, int b, int k, float at) {
 
 // --- the XL and the macros
 static PushCore* coreOf(rack::engine::Module* m) { return dynamic_cast<PushCore*>(m); }
-static void askXl(rack::engine::Module* core, uint8_t op, int a, float v = 0.f) {
+static void askXl(rack::engine::Module* core, uint8_t op, int a, float v = 0.f, uint64_t gesture = 0) {
 	if (PushCore* c = coreOf(core)) {
 		PushCore::XlAsk q;
-		q.op = op, q.a = a, q.v = v;
+		q.op = op, q.a = a, q.v = v, q.gesture = gesture;
 		c->xlAsks_.push(q);
 	}
 }
@@ -244,7 +266,8 @@ XlCell xlCell(rack::engine::Module* core, int k, const std::string& slug) {
 	if (!c) return r;
 	const int mode = c->xlMode(), plane = c->xlPlane2() ? 1 : 0;
 	if (const xlmode::Assign* as = c->xlAssign_.at(mode, plane, k)) {
-		r.text = std::string(as->who) + " " + as->name, r.learnt = true;
+		char current[17] = {};
+		r.text = std::string(as->who) + " " + PushCore::trackControlName(as->module, as->target, as->name, current), r.learnt = true;
 		return r;
 	}
 	const xlmode::Builtin b = xlmode::builtin(mode, plane, k, c->xlPair_.load(std::memory_order_relaxed));
@@ -323,7 +346,7 @@ bool xlTake(rack::engine::Module* core, rack::engine::Module* machine, int param
 		if (!inst || !p) return false;
 		t.target = param, t.kind = core::MK_PARAM;
 		std::snprintf(t.who, sizeof(t.who), "%s", inst->pushName());
-		std::snprintf(t.name, sizeof(t.name), "%s", p->name.c_str());
+		std::snprintf(t.name, sizeof(t.name), "%s", p->getLabel().c_str());
 	}
 	c->xlAsks_.push(q);
 	return true;
@@ -338,14 +361,19 @@ Macro macro(rack::engine::Module* core, int n) {
 	for (int i = 0; i < core::kMacroTargets; i++)
 		if (m.t[i].used()) {
 			char line[48];
-			core::MacroSet::targetText(m.t[i], line, sizeof(line));
-			r.targets.push_back({i, line, m.t[i].module, m.t[i].name, m.t[i].depth});
+			auto t = m.t[i];
+			char current[17] = {};
+			PushCore::trackControlName(t.module, t.target, t.name, current);
+			if (*current) std::snprintf(t.name, sizeof(t.name), "%s", current);
+			core::MacroSet::targetText(t, line, sizeof(line));
+			r.targets.push_back({i, line, t.module, t.name, t.depth});
 		}
 	return r;
 }
 int macroLearning(rack::engine::Module* core) { PushCore* c = coreOf(core); return c ? c->macro_.learning : -1; }
 void macroLearn(rack::engine::Module* core, int n) { askXl(core, XA::M_LEARN, n); }
-void macroValue(rack::engine::Module* core, int n, float v) { askXl(core, XA::M_VALUE, n, v); }
+void macroValue(rack::engine::Module* core, int n, float v, uint64_t gesture) { askXl(core, XA::M_VALUE, n, v, gesture); }
+void restoreMacro(rack::engine::Module* core, int n, float v) { askXl(core, XA::A_MACRO, n, v); }
 static void askMacro(rack::engine::Module* core, uint8_t op, int n, int index = -1, float v = 0.f, const char* name = "") {
 	if (PushCore* c = coreOf(core)) {
 		core::MacroAsk a;
@@ -373,7 +401,7 @@ Take macroTake(rack::engine::Module* core, int n, rack::engine::Module* machine,
 	core::MacroAsk a;
 	a.op = core::MacroAsk::ADD, a.macro = int8_t(n), a.module = machine->id, a.target = param, a.v = p->getScaledValue();
 	std::snprintf(a.who, sizeof(a.who), "%s", inst->pushName());
-	std::snprintf(a.name, sizeof(a.name), "%s", p->name.c_str());
+	std::snprintf(a.name, sizeof(a.name), "%s", p->getLabel().c_str());
 	c->macroAsks_.push(a);
 	return TAKE_DONE;
 }

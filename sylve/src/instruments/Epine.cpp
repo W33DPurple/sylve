@@ -104,7 +104,9 @@ struct Epine : Instrument {
 		configOutput(TRIG_OUTPUT, "Trigger (10 V for 5 ms at every hit)");
 		for (int o = 0; o < core::kCvOuts; o++)
 			configOutput(CVOUT_OUTPUT + o, string::f("CV OUT %d: the source chosen (right click, or MOD:CV OUT on the Push)", o + 1));
-		surface_->setSampleRate(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
+		const float initialRate = APP && APP->engine ? APP->engine->getSampleRate() : 48000.f;
+		prepareStrings(initialRate);
+		surface_->setSampleRate(initialRate);
 		// (lot 16) The files of the disk: the folders ATELIER and FORET look in.
 		epine::Files& f = surface_->files;
 		f.decode = epine::readSound;
@@ -169,7 +171,12 @@ struct Epine : Instrument {
 	}
 	double takeLook_ = 0.0;
 	uint32_t noted_[epine::kSmpSlots] = {};
+	void prepareStrings(float rate) {
+		for (int i = 0; i < epine::kVoices; ++i)
+			surface_->engine.hosts[i].tanpura.prepare(rate);
+	}
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		prepareStrings(e.sampleRate);
 		Instrument::onSampleRateChange(e);
 		// (corrlis) The takes at the new rate: the sampler empties itself, and the next
 		// autosave then deleted their files.
@@ -401,6 +408,10 @@ struct Epine : Instrument {
 		surface_->legend(l, shiftLayer);
 		return !l.empty();
 	}
+#ifdef PUSHRACK_APP
+	bool appEmptyPlays() const override { return false; }
+	void appSceneBlank(int scene) override { surface_->blankScene(scene); }
+#endif
 	int patternCount() const override { return epine::kScenes; }
 	int currentPattern() const override { return surface_->sceneNow; }
 	int queuedPattern() const override { return surface_->queued; }
@@ -529,6 +540,7 @@ struct Epine : Instrument {
 		return did;
 	}
 	core::SeedSeen rackSeen_;  // (lot 30) a seed of before given back
+	bool genInProgress() const override { return surface_->genBar.waiting(); }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;
@@ -567,6 +579,13 @@ struct Epine : Instrument {
 	const char* rateAbsent() const override { return "its steps are Core's 1/16"; }  // (corrjeu) Double held + 1-4 = DIRECTION
 	bool playDirHas() const override { return true; }  // (corrjeu, M9) DIRECTION
 	bool soundInitHas() const override { return true; }  // (ergo) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		readPanel();
+		surface_->startAgain();
+		writePanel();
+	}
+#endif
 	void soundInit() override {
 		readPanel();
 		surface_->soundInit();
@@ -861,6 +880,7 @@ struct Epine : Instrument {
 		shareSends(args, sl * sa, sr * sa, sl * sb, sr * sb, sl * sc, sr * sc, sl * sd, sr * sd);
 		if (--editorCountdown_ <= 0) {
 			editorCountdown_ = static_cast<int>(args.sampleRate / 30.f);
+			s.mod.publish();  // LINKS reads the published routes, even with the editor closed
 			s.publishEditor();
 			if (takesWait_ > 0 && --takesWait_ == 0)
 				flash(takesSay_ > 0 ? "USER: %d takes stay in the session" : "USER: %d SAMPLE pads empty here", takesSay_ > 0 ? takesSay_ : -takesSay_);

@@ -13,9 +13,26 @@ const machine_ = (k, v) => (k == "JumpTo" ? v - 1 : k == "JumpN" ? v + 1 : v); /
 const ecrit_ = (i, k, v) => { const x = mor().s[i]; if (!x || x[k] === v) return; x[k] = v; demande("set", machine_(k, v), i + " " + CLES.indexOf(k)); }, choisit = (i) => { O.i = i; demande("choose", i); };
 // a setting of the page and what it stands for: the hand that turned it writes, else it shows what the machine has
 const suis = (k, quoi, vaut, lit, ecris) => { const a = R_(k); if (O.vu == quoi && a.v !== O.mis[k] && lit(a.v) !== vaut) ecris(lit(a.v)); else if (lit(a.v) !== vaut) return true; O.mis[k] = a.v; };
+// Show a dropped section during the short wait for the machine's next state (Song.hpp, Section).
+const poseSection = (at, scene) => {
+  const q = mor();
+  if (q.s.length < 64) {
+    q.s.splice(at, 0, { Scene: scene, Bars: 8, Reps: 1, Kind: 0, Over: 2, Rise: 0, Out: 0, When: 0, Fill: 0, JumpTo: 0, JumpN: 0, Chance: 100 });
+    O.i = at;
+    O.vu = "";
+  }
+  demande("put", at, String(scene));
+};
 function accorde() {
-const q = mor(), J = R_("JumpTo"), x = sec(), ici = O.n + "." + O.i; J.o = ["none", ...q.s.slice(0, O.i + 1).map((y, k) => "to " + (k + 1) + ", " + tag(y.Scene))];
+const q = mor(), J = R_("JumpTo"), x = sec(), ici = O.n + "." + (x ? O.i : "empty"); J.o = ["none", ...q.s.slice(0, O.i + 1).map((y, k) => "to " + (k + 1) + ", " + tag(y.Scene))];
 if (x) CLES.forEach((k) => { if (suis(k, ici, x[k], (v) => lu(k, v), (v) => ecrit_(O.i, k, v))) O.mis[k] = R_(k).v = mis(k, x[k]); });
+else if (!q.s.length) {
+  // Bars is also available on the empty song. The first turn writes its first section.
+  const a = R_("Bars");
+  if (O.vu != ici) a.v = mis("Bars", 8);
+  else if (a.v !== O.mis.Bars) demande("set", lu("Bars", a.v), "0 1");
+  O.mis.Bars = a.v;
+}
 if (suis("End", ici, q.fin, (v) => v, (v) => { q.fin = v; demande("tune", v, "6"); })) O.mis.End = R_("End").v = q.fin;
 if (suis("Tempo", ici, q.bpm, (v) => (v < 0.004 ? 0 : Math.round(60 + 160 * v)), (v) => { q.bpm = v; demande("tune", v, "7"); })) O.mis.Tempo = R_("Tempo").v = q.bpm ? (q.bpm - 60) / 160 : 0;
 if (O.gen) REGLE.forEach((k, i) => { const lit = (v) => (k == "MutAmt" ? Math.round(100 * v) : +v); if (suis(k, ici, O.gen[i], lit, (v) => { O.gen[i] = v; demande("tune", v, String(i)); })) O.mis[k] = R_(k).v = k == "MutAmt" ? O.gen[i] / 100 : O.gen[i]; });
@@ -57,6 +74,7 @@ function tousMorceaux(r) { const { x, y, w, h } = r, pl = 30, p = (w - pl + 8) /
 const MENUS_ = ["Copy it", "Paste here", "Rename it", "Back to the last GEN", "Clear it"], menuMor = () => ({ o: MENUS_, i: -1, f: (z) => { fait("PATTERN/" + MENUS_[z]); } });
 const listeSc = () => ["the scene stays", ...Array.from({ length: 32 }, (_, i) => tag(i) + (nomSc(i) ? " " + nomSc(i) : ""))], OCT = Array.from({ length: 16 }, (_, i) => "x" + (i + 1)).join("|");
 NEUVES.sentier = {
+depart: { "sentier.Scene": 1, "sentier.Bars": 7 / 63, "sentier.Over": 2, "sentier.GenTemp": 1 },
 ecrits: [...CLES, ...REGLE, "End", "Tempo"], // told to the machine by accorde (pageAudit)
 choisi: () => O.i, chanson: () => O.n,
 nom: "SENTIER", teinte: "#D8B482", n: 1, son: ["SONG"], vues: ["SONG", "SET"], ditVues: { SONG: "The song: its sections on a line of bars", SET: "The thirty-two songs" },
@@ -79,7 +97,7 @@ O.j = j.playing[0] == j.song && j.playing[1] >= 0 && O.q.s[j.playing[1]] ? { k: 
 courbes_: (j) => (j ? (O.so = j.map(([nom, bpm, fin, l]) => ({ nom, bpm, fin, s: l.reduce((a, v, i) => (i % 2 ? (a[a.length - 1].push(v), a) : [...a, [v]]), []) }))) : e().vue == "SET"),
 sansDefil: () => true, sansJeu: true, cycle: () => 1e6, pas: () => true, essaie() {},
 gestes: { motif: ["SONG ▾", MENUS_, null, "The song you see: copy it, rename it, go back to the last GEN, clear it"], gen: ["GEN", "GEN"], qui: null, sons: null },
-visibles(ks) { const x = sec(); return ks.filter((k) => (k == "Over" || k == "Rise" ? true : k == "When" ? R_("Out").v > 0 : k == "JumpN" ? R_("JumpTo").v > 0 : true)); },
+visibles(ks) { const x = sec(); return ks.filter((k) => (!x && CLES.includes(k) ? false : k == "Chance" ? O.i > 0 : k == "When" ? R_("Out").v > 0 : k == "JumpN" ? R_("JumpTo").v > 0 : true)); },
 barre(r) {
 const { x, y, w } = r, q = mor(); let o = "", X = x; for (const t of this.vues) { o += bouton(X, y, 74, 28, t, e().vue == t, () => { e().vue = t; }, { s: 13, h: this.ditVues[t] }); X += 78; } X += 14; o += T(X, y + 19, "SONG " + tag(O.n) + (q.nom ? "  " + q.nom : ""), 14, TEINTES[O.n >> 3]); X += 170;
 const b = (t, on, f, h, dim) => { const l = t.length * 7.4 + 22; o += bouton(X, y, l, 28, t, on, f, { s: 13, h, dim }); X += l + 5; }, bas = (n) => demande("row", n);
@@ -88,7 +106,7 @@ let t = q.s.length ? q.s.length + " sections" : ""; if (O.j) { const k = O.j.k, 
 },
 seq(r, v) { accorde(); const s = sec(); this.ong.SECTION.SECTION[0][0] = s ? "SECTION " + (O.i + 1) + ": " + tag(s.Scene) + (nomSc(s.Scene) ? " " + nomSc(s.Scene) : "") : "NO SECTION YET"; return v == "SET" ? tousMorceaux(r) : ligne(r); },
 tete(r) { // les trente-deux scènes de toutes les machines
-const { x, y } = r, w = W - 32, p = (w - 62) / 33, s = sec(); let o = T(x, y + 21, "SCENES", 13, INK); for (let i = -1; i < 32; i++) { const X = x + 62 + (i + 1) * p, on = s && s.Scene == i, sc = i >= 0 && pleine(i); o += zone({ h: i < 0 ? "The section does not change the scene: the one that plays stays" : `Scene ${tag(i)}${nomSc(i) ? ", " + nomSc(i) : sc ? "" : ", empty"}: click and the chosen section plays it; drag it onto the line for a new section`, v0: () => 0, tire: (dy, dx, d, P) => { O.sc = { s: i, x: P.x, y: P.y }; const q = plan().seq, g = geo(q); O.glisse = P.y < q.y + q.h && e().vue == "SONG" ? { a: g.q.s.length ? entre(g, P.x) : 0, sc: i } : null; }, fin: (b) => { const G = O.glisse; O.sc = O.glisse = null; if (b) { if (G) demande("put", G.a, String(i)); } else if (s) { ecrit_(O.i, "Scene", i); } else if (i >= 0) demande("put", 0, String(i)); } }, R(X, y, p - 4, 32, 7, on ? teinte(i) : mel(K.noir, teinte(i), sc || i < 0 ? 0.24 : 0.04), on ? "" : `stroke="${teinte(i)}" stroke-width="1" stroke-opacity="${sc ? 0.5 : 0.12}"`) + T(X + (p - 4) / 2, y + 21, i < 0 ? "stays" : tag(i), i < 0 ? 12.5 : 14, on ? K.enc : sc || i < 0 ? INK : FAINT, "middle"), "b"); } return o;
+const { x, y } = r, w = W - 32, p = (w - 62) / 33, s = sec(); let o = T(x, y + 21, "SCENES", 13, INK); for (let i = -1; i < 32; i++) { const X = x + 62 + (i + 1) * p, on = s && s.Scene == i, sc = i >= 0 && pleine(i); o += zone({ h: i < 0 ? "The section does not change the scene: the one that plays stays" : `Scene ${tag(i)}${nomSc(i) ? ", " + nomSc(i) : sc ? "" : ", empty"}: click and the chosen section plays it; drag it onto the line for a new section`, v0: () => 0, tire: (dy, dx, d, P) => { O.sc = { s: i, x: P.x, y: P.y }; const q = plan().seq, g = geo(q); O.glisse = P.y < q.y + q.h && e().vue == "SONG" ? { a: g.q.s.length ? entre(g, P.x) : 0, sc: i } : null; }, fin: (b) => { const G = O.glisse; O.sc = O.glisse = null; if (b) { if (G) poseSection(G.a, i); } else if (s) { ecrit_(O.i, "Scene", i); } else if (i >= 0) poseSection(0, i); } }, R(X, y, p - 4, 32, 7, on ? teinte(i) : mel(K.noir, teinte(i), sc || i < 0 ? 0.24 : 0.04), on ? "" : `stroke="${teinte(i)}" stroke-width="1" stroke-opacity="${sc ? 0.5 : 0.12}"`) + T(X + (p - 4) / 2, y + 21, i < 0 ? "stays" : tag(i), i < 0 ? 12.5 : 14, on ? K.enc : sc || i < 0 ? INK : FAINT, "middle"), "b"); } return o;
 },
 };
 }

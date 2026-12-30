@@ -918,6 +918,14 @@ struct Surface {
 		else
 			guide.say("%s", core::SceneFullText(s).text);
 	}
+	void blankScene(int s) {
+		if (s < 0 || s >= kScenes || scene[s].used) return;
+		keepText("New scene");
+		auto& sc = scene[s];
+		sc.used = true;
+		std::snprintf(sc.name, sizeof(sc.name), "%s", session::sceneTag(s));
+		for (int k = 0; k < P_COUNT; k++) sc.v[k] = set.v[k];
+	}
 	void storeScene(int s) {
 		keep("pattern %s stored", session::sceneTag(s));
 		autoScene = -1;  // (corr3) what one sees is what one stores

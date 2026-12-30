@@ -1956,6 +1956,7 @@ inline void editorBuild(core::EditorTable& t, core::TabSet& tabs, const Canopee*
 				Canopee::lockKey(Canopee::nativeLock(c ? c->sonLayer(el) : el, eng[el], p), key, sizeof(key));
 				bool stepped = h->stepped(p) || (dc && (dc->kind == core::DEV_SWITCH || dc->kind == core::DEV_NUMBER));
 				cell.t.set(key, pre, name, editNativeRef(el, p), h->lo[p], h->hi[p], stepped);
+				cell.commonSlot = commonAlias(eng[el], p);
 				cell.def = engineFacts(eng[el]).def[p];
 				cell.own = static_cast<int16_t>(sub);  // (lot 7)
 				if (h->envParam(p))
@@ -2539,7 +2540,7 @@ struct Surface {
 	/// Initialize): no sound (both off, emptySound), no scene, no step, no
 	/// arpeggio, nothing chained; the display says how to fill it. No entry of
 	/// Undo. The audio thread (or before it runs).
-	void startEmpty() {
+	void startEmpty(bool here = false) {
 		c.allNotesOff();
 		c.stopGlides();
 		c.loadSound(startSound(), "empty");
@@ -2547,16 +2548,17 @@ struct Surface {
 			layout = PL_GESTES;
 			gestHeld = gestKept = 0;
 		}
-		for (int i = 0; i < Canopee::kScenes; i++) {
+		if (!here) for (int i = 0; i < Canopee::kScenes; i++) {
 			c.scenes[i].used = false;
 			c.hand[i].used = false;
 		}
-		c.scene = c.sceneQueued = -1;
+		if (!here) c.scene = -1;
+		c.sceneQueued = -1;
 		c.queuedQuiet = false;
 		c.noKeep = -1;
 		c.resting = false;
 		c.wakeTo = -1;
-		c.patchChain(nullptr);
+		if (!here) c.patchChain(nullptr);
 		c.seq.clearAll();
 		c.seq.length = core::metergen::barLength(16, Seq::kSteps);  // (lot2012 mesure2b) a bar of the meter
 		c.seq.playing = false;
@@ -2588,7 +2590,11 @@ struct Surface {
 		c.editB = false;
 		c.loaded = -1;
 		latch = false;
-		c.undo.clear();
+		if (!here) c.undo.clear();
+		else if (c.scene >= 0) {
+			c.fillScene(c.scenes[c.scene]);
+			c.hand[c.scene] = c.scenes[c.scene];
+		}
 		engineChanged();
 	}
 	/// (2026-11-05, the charter § live 4) The rack FILL of Session.
@@ -2886,8 +2892,8 @@ struct Surface {
 		if (q == 0xFF || q == 0xFE) {
 			bool back = q == 0xFE;
 			q = nav.next(tabs, back);
-			if (!back)  // (2026-11-05) a common page with nothing on it: the next one
-				q = skipEmpty(q);
+			if (emptyBase(q))
+				q = back ? tabs.page(core::TAB_FILTRE, tabs.pages[core::TAB_FILTRE] - 1) : q + 1;
 		}
 		else if (q == 0xFD)  // Add Effect: INSERT when the layer edited has an effect, else FX
 			q = c.sound.layer[c.focus].ins.on() ? tabs.page(core::TAB_FX, 1) : tabs.page(core::TAB_FX, nav.sub[core::TAB_FX]);
@@ -2899,7 +2905,9 @@ struct Surface {
 			releaseHostPads();
 		if (paged()) {
 			char t[24];
-			tabs.title(devPage, t, sizeof(t));
+			// Only the live header owns the page number. A flash lasts two seconds.
+			tabs.tabName(tabShown(), t, sizeof(t));
+			guide.hush(t);
 			if (nativeSub() >= 0) {
 				char name[16];
 				nativeName(nativeSub(), name, sizeof(name));
@@ -4696,7 +4704,9 @@ struct Surface {
 		if (i < 0 || i >= kInstrumentCount)
 			return;
 		const float from = trimOfDb10(kStartTrimDb10[i]);
-		levelStart(l, from);
+		// With the opening saw, chords reach the matcher's target below
+		// the single-key ceiling. Match their sustained level separately.
+		levelStart(l, from, c.editedEngine(l) == E_PROPHET5 ? -1.6f : 0.f);
 		c.layer[l].trimNow = from;
 		levelKnown(l, from);
 		if (swells(instrumentAt(i).label))
@@ -6975,6 +6985,21 @@ struct Surface {
 	int lfSlot(int l, int slot) const {
 		return c.layerFilterTakes(l, c.editedEngine(l), slot) ? (slot == C_CUTOFF ? Canopee::kFxLfCut : Canopee::kFxLfReso) : -1;
 	}
+	// With the same engine on A and B the host holds the blend. Start a
+	// turn at the edited end so the blend can't clip the move before sync().
+	void startDial(int l, int p) {
+		if (p < 0 || !c.sameEngineB(l)) return;
+		Host& h = c.hostA(l);
+		if (p >= h.count || !h.sound(p)) return;
+		h.set(p, editShown(l, p));
+		c.layer[l].seen[h.engine][p] = h.get(p);
+		c.layer[l].morphShown = -1.f;
+	}
+	void finishDial(int l) {
+		c.sync(l);
+		c.applyMorph(l);
+		c.locksBack();
+	}
 	/// A param of the engine layer `l` edits, set by the panel: the move goes
 	/// into the snapshot edited (as a turn of the Push's encoder), the locks
 	/// and the jacks set aside meanwhile.
@@ -6984,13 +7009,29 @@ struct Surface {
 			return;
 		c.locksAside();
 		h.heldFollow();
-		if (h.sound(p))
-			h.set(p, h.get(p) + (v - editShown(l, p)));
-		else
-			h.set(p, v);
-		c.sync(l);
-		c.locksBack();
+		startDial(l, p);
+		h.set(p, v);
+		finishDial(l);
 	}
+	// Like LiveHand, keep the unclipped shape across turns and Initialize.
+	// An independent edit of any member starts a new shape.
+	struct LinkedDials {
+		int engine = -1, other = -1;
+		float at = 0.f, base[kMaxTargets] = {}, wrote[kMaxTargets] = {};
+		float move(int e, int b, int count, float shown, float want, const float* now) {
+			bool same = engine == e && other == b;
+			for (int k = 0; same && k < count; ++k)
+				same = now[k] == wrote[k];
+			if (!same) {
+				engine = e;
+				other = b;
+				at = shown;
+				for (int k = 0; k < count; ++k)
+					base[k] = now[k];
+			}
+			return std::clamp(want, 0.f, 1.f) - at;
+		}
+	} linked[kLayers][2][C_COUNT], tuning[kLayers][2];
 	/// Common control `slot` of layer `l` to `v` (0..1): each target moves by
 	/// what the first one moves, an inverted one the other way (as a turn).
 	void commonSet(int l, int slot, float v) {
@@ -6998,45 +7039,62 @@ struct Surface {
 		if (commonLive(c.editedEngine(l), slot)) {
 			c.locksAside();
 			c.liveMove(l, slot, v, false);
-			c.sync(l);
-			c.locksBack();
+			finishDial(l);
 			return;
 		}
 		const Slot& s = kCommon[c.editedEngine(l)].slot[slot];
 		if (s.count == 0)
 			return;
-		float d = (v < 0.f ? 0.f : (v > 1.f ? 1.f : v)) - commonShown(l, slot);
 		Host& h = c.hostOf(l, c.editedEngine(l));
 		c.locksAside();
-		for (int k = 0; k < s.count; k++) {
-			int p = s.t[k].param;
-			h.setNorm(p, h.norm(p) + (s.t[k].invert == s.t[0].invert ? d : -d) * (s.t[0].invert ? -1.f : 1.f));
+		LinkedDials& hand = linked[l][c.editSnap(l)][slot];
+		float now[kMaxTargets];
+		for (int k = 0; k < s.count; ++k)
+			now[k] = editShown(l, s.t[k].param);
+		const float d = hand.move(h.engine, -1, s.count, commonShown(l, slot), v, now);
+		for (int k = 0; k < s.count; ++k) {
+			const int p = s.t[k].param;
+			startDial(l, p);
+			h.set(p, hand.base[k] + (s.t[k].invert ? -d : d) * (h.hi[p] - h.lo[p]));
 		}
-		c.sync(l);
-		c.locksBack();
+		finishDial(l);
+		for (int k = 0; k < s.count; ++k)
+			hand.wrote[k] = editShown(l, s.t[k].param);
 	}
-	/// SOURCE, Detune of layer `l` to `v` (0..1 of A's master tune): A and B
-	/// (on another engine) move together, as detuneTurn.
+	// A and B move together. If only B can tune, read its value back too.
+	int detuneEngine(int l) const {
+		int a = c.sound.a[l].engine;
+		return kCommon[a].detune < 0 && c.otherEngineB(l) ? c.sound.b[l].engine : a;
+	}
 	float detuneShown(int l) const {
-		int ea = c.sound.a[l].engine, d = kCommon[ea].detune;
+		int ea = detuneEngine(l), d = kCommon[ea].detune;
 		if (d < 0)
 			return 0.5f;
 		const Host& h = c.hostOf(l, ea);
-		return h.hi[d] > h.lo[d] ? (c.sound.a[l].v[d] - h.lo[d]) / (h.hi[d] - h.lo[d]) : 0.5f;
+		const float raw = ea == c.sound.a[l].engine ? c.snap(l, c.sameEngineB(l) ? c.editSnap(l) : 0).v[d] : c.sound.b[l].v[d];
+		return h.hi[d] > h.lo[d] ? (raw - h.lo[d]) / (h.hi[d] - h.lo[d]) : 0.5f;
 	}
 	void detuneSet(int l, float v) {
-		float n = (v < 0.f ? 0.f : (v > 1.f ? 1.f : v)) - detuneShown(l);
-		auto move = [&](Host& h) {
-			int id = kCommon[h.engine].detune;
-			if (id >= 0)
-				h.setNorm(id, h.norm(id) + n);
-		};
 		c.locksAside();
-		move(c.hostA(l));
-		if (Host* b = c.hostB(l))
-			move(*b);
-		c.sync(l);
-		c.locksBack();
+		Host* hosts[] = {&c.hostA(l), c.hostB(l)};
+		const int count = hosts[1] ? 2 : 1;
+		LinkedDials& hand = tuning[l][c.editSnap(l)];
+		float now[2] = {};
+		for (int k = 0; k < count; ++k) {
+			const int p = kCommon[hosts[k]->engine].detune;
+			if (p < 0) continue;
+			if (!k) startDial(l, p);
+			now[k] = hosts[k]->get(p);
+		}
+		const float d = hand.move(hosts[0]->engine, hosts[1] ? hosts[1]->engine : -1, count, detuneShown(l), v, now);
+		for (int k = 0; k < count; ++k) {
+			Host& h = *hosts[k];
+			const int p = kCommon[h.engine].detune;
+			if (p < 0) continue;
+			h.set(p, hand.base[k] + d * (h.hi[p] - h.lo[p]));
+			hand.wrote[k] = h.get(p);
+		}
+		finishDial(l);
 	}
 	/// The lock of a step that the editor's ref `ref` writes, its value `v` (in
 	/// the cell's units) as the lock's 0..1 in `n`; -1 = no lock there (a
@@ -7052,7 +7110,7 @@ struct Surface {
 		core::InsertState& in = c.sound.layer[l].ins;
 		const bool here = in.fx == core::IFX_NONE || in.fx == fx;
 		c.keepGesture(e.gesture, "insert of a step");
-		if (here && !of->locks.set(Canopee::fxLock(l, Canopee::kFxInsDose), 1.f)) {
+		if (here && !of->locks.set(Canopee::fxLock(l, Canopee::kFxInsDose), core::stepStore(0.f, 1.f))) {
 			say("LOCKS: eight on this step already");
 			return;
 		}
@@ -7062,6 +7120,22 @@ struct Surface {
 		if (here)
 			in.mix = 0.f;
 		guide.say(here ? "STEP %d: %s, on it only" : "STEP %d: %s, on every step", st % Seq::kSteps + 1, core::insertSpec(fx).name);
+	}
+	// Older steps can carry either key. Keep the key and its condition
+	// when the same dial is reached from the other page.
+	int otherDial(int id) const {
+		const auto t = Canopee::lockTarget(id);
+		if (t.kind != Canopee::LK_NATIVE && t.kind != Canopee::LK_COMMON) return -1;
+		const bool native = t.kind == Canopee::LK_NATIVE;
+		const int p = native ? t.index : kCommon[t.engine].slot[t.index].t[0].param;
+		const int slot = commonAlias(t.engine, p);
+		if (slot < 0 || (!native && slot != t.index) || c.hostOf(t.layer, t.engine).stepped(p)) return -1;
+		return native ? Canopee::commonLock(t.layer, t.engine, slot) : Canopee::nativeLock(t.layer, t.engine, p);
+	}
+	int stepDial(const StepLocks& locks, int id) const {
+		if (id < 0 || locks.has(id)) return id;
+		const int other = otherDial(id);
+		return other >= 0 && locks.has(other) ? other : id;
 	}
 	int editLockOf(int ref, float v, float& n) const {
 		n = 0.f;
@@ -7125,7 +7199,7 @@ struct Surface {
 			return Canopee::fxLock(l, Canopee::kFxFold + k - EL_FOLD);
 		}
 		if (k == EL_DETUNE) {
-			int ea = c.sound.a[l].engine, d = kCommon[ea].detune;
+			int ea = detuneEngine(l), d = kCommon[ea].detune;
 			n = v;
 			return d >= 0 ? Canopee::nativeLock(l, ea, d) : -1;
 		}
@@ -7288,7 +7362,7 @@ struct Surface {
 			if (fx == core::IFX_NONE)
 				return;
 			if (!s.locks.has(dose)) {
-				if (!s.locks.set(dose, 1.f)) {
+				if (!s.locks.set(dose, core::stepStore(in.fx == core::IFX_NONE ? 0.f : in.mix, 1.f))) {
 					say("LOCKS: eight on this step already");
 					return;
 				}
@@ -7311,7 +7385,7 @@ struct Surface {
 				s.locks.remove(key);
 			else if (s.locks.has(dose)) {
 				const float u = static_cast<float>(v - 1) * 0.001f;
-				if (!s.locks.set(key, u))
+				if (!s.locks.set(key, c.stepStored(key, u)))
 					say("LOCKS: eight on this step already");
 			}
 			return;
@@ -7372,7 +7446,7 @@ struct Surface {
 			case AW_FX: effect(in.fx == core::IFX_NONE || !s.locks.has(dose) ? 0 : static_cast<int>(core::insertSpec(in.fx).family), v); break;
 			case AW_MIX:
 				if (s.locks.has(dose))
-					s.locks.set(dose, 0.01f * static_cast<float>(v));
+					s.locks.set(dose, c.stepStored(dose, 0.01f * static_cast<float>(v)));
 				break;
 			default:
 				if (e.a < AW_N0 || e.a >= AW_LEN)
@@ -7413,8 +7487,15 @@ struct Surface {
 		appcore::StepsBoard& b = editor.steps;
 		if (++appTurn % 4)
 			return;
-		if (c.scene < 0 && c.seq.playing && seqWritten())
-			c.firstScene();
+		// MELODY and the lower DUO line can be written before the main line,
+		// even with SEQ off. Give them a scene before leaving for A2.
+		if (c.scene < 0 && !c.resting) {
+			for (int i = 0; i < Seq::kSteps; i++)
+				if (c.seq.used(i) || c.seqMel.used(i) || c.seqLo.used(i)) {
+					c.firstScene();
+					break;
+				}
+		}
 		if (!b.asked()) {
 			if (gestMouse)  // the page went away under the finger
 				gestMouse = 0, gesturesApply();
@@ -7439,11 +7520,11 @@ struct Surface {
 				put(AW_ON, s.count > 0), put(AW_NOTE, down - low), put(AW_TIE, s.tie && s.count == 0), put(AW_LEN, s.count ? appSpan(q.step, i) : 1);
 				put(AW_VEL, s.vel), put(AW_PROB, s.prob), put(AW_GATE, s.gate), put(AW_RATCH, s.ratch), put(AW_ACCENT, s.accent != 0), put(AW_SLIDE, s.slide != 0);
 				put(AW_MICRO, s.micro), put(AW_COND, condToPage(s.cond)), put(AW_GLIDE, s.glide != 0);
-				put(AW_INS, held >= 0 ? family : 0), put(AW_FX, held >= 0 ? at : 0), put(AW_MIX, held >= 0 ? static_cast<int>(std::lround(100.f * s.locks.value[held])) : 50);
+				put(AW_INS, held >= 0 ? family : 0), put(AW_FX, held >= 0 ? at : 0), put(AW_MIX, held >= 0 ? static_cast<int>(std::lround(100.f * c.stepPlayed(s.locks.id[held], s.locks.value[held]))) : 50);
 				for (int m = 0; m < core::kInsertMain; m++) {
 					const int place = core::insertModPlace(in.fx, core::insertSpec(in.fx).main[m]);
 					const int pos = place < 0 ? -1 : s.locks.find(Canopee::insLock(l, place));
-					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * s.locks.value[pos])));
+					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * c.stepPlayed(s.locks.id[pos], s.locks.value[pos]))));
 				}
 				put(AW_LOCKS, s.locks.count());
 			}
@@ -7558,7 +7639,7 @@ struct Surface {
 						engineChanged();
 					break;
 				}
-				c.playNext = ref == kEditMachine + EM_RACKNRG ? PK_RACKNRG : ref == kEditMachine + EM_NRGOWN ? PK_ENERGY : ref == kEditMachine + EM_MASTER ? PK_MASTER : PK_NONE;
+				c.playNext = ref == kEditMachine + EM_RACKNRG ? PK_RACKNRG : ref == kEditMachine + EM_NRGOWN ? PK_ENERGY : ref == kEditMachine + EM_MASTER ? PK_MASTER : ref == kEditMachine + EM_ENERGY ? PK_MORPH : PK_NONE;
 				c.keepGesture(e.gesture, "a setting of the machine");
 				switch (ref - kEditMachine) {
 					case EM_LAYERS: setCombine(lim(i, 0, CB_COUNT - 1)); break;  // COMBINE (2026-11-04)
@@ -7638,6 +7719,7 @@ struct Surface {
 					break;
 				}
 				Seq::Step& s = *of;
+				id = stepDial(s.locks, id);
 				if (e.op == core::EA_UNLOCK) {
 					if (!s.locks.has(id))
 						break;
@@ -7647,7 +7729,7 @@ struct Surface {
 					break;
 				}
 				c.keepGesture(e.gesture, "lock of a step");
-				if (!s.locks.set(id, n))
+				if (!s.locks.set(id, c.stepStored(id, n)))
 					say("LOCKS: eight on this step already");
 				break;
 			}
@@ -7789,6 +7871,8 @@ struct Surface {
 		const auto limf = [](float x, float lo, float hi) { return !std::isfinite(x) ? lo : (x < lo ? lo : (x > hi ? hi : x)); };
 		if (k == MS_ARPLINK)
 			c.playNext = PK_ARPLINK;
+		else if (k >= MS_DENSITY && k <= MS_TARGET)
+			c.playNext = PK_DENSITY + k - MS_DENSITY;
 		c.keepGesture(40000 + k, k < MS_ARPPAT ? "a setting of GEN" : k < MS_SON ? "a setting of the arpeggio" : "a setting of the sound");
 		if (k >= MS_SON) {
 			const int son = k >= 2 * MS_SON ? 1 : 0, n = k - MS_SON * (son + 1), l = c.sonLayer(son);
@@ -7985,7 +8069,7 @@ struct Surface {
 			for (int k = 0; k < StepLocks::kMax; k++) {
 				if (s.id[k] < 0)
 					continue;
-				float val = s.value[k];
+				float val = c.stepPlayed(s.id[k], s.value[k]);
 				Canopee::LockTarget t = Canopee::lockTarget(s.id[k]);
 				switch (t.kind) {
 					case Canopee::LK_NATIVE: {
@@ -7993,16 +8077,16 @@ struct Surface {
 						float v = h.lo[t.index] + (h.hi[t.index] - h.lo[t.index]) * val;
 						for (int son = 0; son < kLayers; son++)  // the elements are SON 1 / SON 2
 							if (sonOn(son, t.layer, t.engine)) {
-								editor.showLock(n++, editNativeRef(son, t.index), v);
-								if (!c.sonSnap(son) && t.index == kCommon[t.engine].detune)
-									editor.showLock(n++, editLayerRef(son, EL_DETUNE), val);
+								editor.showLock(n++, editNativeRef(son, t.index), v, s.value[k]);
+								if (t.engine == detuneEngine(t.layer) && t.index == kCommon[t.engine].detune)
+									editor.showLock(n++, editLayerRef(son, EL_DETUNE), val, s.value[k]);
 							}
 						break;
 					}
 					case Canopee::LK_COMMON:
 						for (int son = 0; son < kLayers; son++)
 							if (sonOn(son, t.layer, t.engine))
-								editor.showLock(n++, editLayerRef(son, t.index), val);
+								editor.showLock(n++, editLayerRef(son, t.index), val, s.value[k]);
 						break;
 					case Canopee::LK_FX: {
 						if (t.index >= Canopee::kFxLfModel) {
@@ -8011,7 +8095,7 @@ struct Surface {
 							const int slot = t.index == Canopee::kFxLfCut ? C_CUTOFF : t.index == Canopee::kFxLfReso ? C_RESO : -1;
 							for (int son = 0; son < kLayers && slot >= 0; son++)
 								if (c.sonLayer(son) == t.layer && c.layerFilterTakes(t.layer, c.snap(t.layer, c.sonSnap(son)).engine, slot))
-									editor.showLock(n++, editLayerRef(son, slot), val);
+									editor.showLock(n++, editLayerRef(son, slot), val, s.value[k]);
 							break;
 						}
 						float lo, hi;
@@ -8019,10 +8103,10 @@ struct Surface {
 						Canopee::fxRange(t.index, lo, hi, stp);
 						for (int son = 0; son < kLayers; son++)
 							if (c.sonLayer(son) == t.layer && editFxCell(t.index) >= 0)
-								editor.showLock(n++, editLayerRef(son, editFxCell(t.index)), lo + (hi - lo) * val);
+								editor.showLock(n++, editLayerRef(son, editFxCell(t.index)), lo + (hi - lo) * val, s.value[k]);
 						for (int son = 0; son < kLayers && t.index == Canopee::kFxInsDose; son++)  // (28/12) the insert's MIX
 							if (c.sonLayer(son) == t.layer)
-								editor.showLock(n++, core::editInsLock(son, false, -2), val);
+								editor.showLock(n++, core::editInsLock(son, false, -2), val, s.value[k]);
 						break;
 					}
 					case Canopee::LK_INS: {  // (28/12) the insert's main settings
@@ -8036,11 +8120,23 @@ struct Surface {
 						float v = lo + (hi - lo) * val;
 						for (int son = 0; son < kLayers; son++)
 							if (c.sonLayer(son) == t.layer)
-								editor.showLock(n++, core::editInsLock(son, false, k), stp ? std::round(v) : v);
+								editor.showLock(n++, core::editInsLock(son, false, k), stp ? std::round(v) : v, s.value[k]);
 						break;
 					}
 					default: break;
 				}
+			}
+			// Publish aliases after the saved keys so no actual lock is displaced.
+			for (int k = 0; k < StepLocks::kMax && n < core::kEditLocksMax; ++k) {
+				const int other = otherDial(s.id[k]);
+				if (other < 0 || s.has(other)) continue;
+				const auto t = Canopee::lockTarget(other);
+				const bool native = t.kind == Canopee::LK_NATIVE;
+				const float v = c.stepPlayed(s.id[k], s.value[k]);
+				for (int son = 0; son < kLayers; ++son)
+					if (sonOn(son, t.layer, t.engine))
+						editor.showLock(n++, native ? editNativeRef(son, t.index) : editLayerRef(son, t.index),
+						    native ? c.hostOf(t.layer, t.engine).lockValue(t.index, v) : v, s.value[k]);
 			}
 			editor.showLocksEnd(st, n);
 		}
@@ -8164,7 +8260,13 @@ struct Surface {
 				case EL_OCTAVE:
 				case EL_SEMI: std::snprintf(out, size, "%+d", i); break;
 				case EL_DETUNE:
-					if (cp && kCommon[cp->sound.a[hl].engine].detune < 0)
+					// The pitch page also offers the native Tune. Show the
+					// linked dial beside it only if it moves another engine.
+					if (v == -4.f)
+						std::snprintf(out, size, "%d", int(cp && cp->otherEngineB(hl) &&
+						    kCommon[cp->sound.a[hl].engine].detune >= 0 && kCommon[cp->sound.b[hl].engine].detune >= 0));
+					else if (cp && kCommon[cp->sound.a[hl].engine].detune < 0 &&
+					    (!cp->otherEngineB(hl) || kCommon[cp->sound.b[hl].engine].detune < 0))
 						std::snprintf(out, size, "--");
 					else
 						core::fmtValue(core::FMT_BIP, 2.f * v - 1.f, out, size);  // (corr surface) percent
@@ -8552,7 +8654,7 @@ struct Surface {
 	}
 	// (jeu, 25/12) The settings of playing: an Undo gives one back only when its own
 	// gesture is the one taken back (Undo after a GEN moves no mute). In MACHINE 2/2's order.
-	enum PlayKind { PK_NONE, PK_LATCH, PK_LAYOUT, PK_VOICING, PK_FLAVOR, PK_LEAD, PK_RACKNRG, PK_ENERGY, PK_MASTER, PK_ARPLINK, PK_WHEEL, PK_MUTE = PK_WHEEL + kLayers, PK_SEQ = PK_MUTE + kLayers };  // WHEEL, MUTE: + the layer
+	enum PlayKind { PK_NONE, PK_LATCH, PK_LAYOUT, PK_VOICING, PK_FLAVOR, PK_LEAD, PK_RACKNRG, PK_ENERGY, PK_MASTER, PK_ARPLINK, PK_WHEEL, PK_MUTE = PK_WHEEL + kLayers, PK_SEQ = PK_MUTE + kLayers, PK_MORPH, PK_DENSITY, PK_SRC, PK_KEEP, PK_NATIVE, PK_ENGINES, PK_TARGET };  // WHEEL, MUTE: + the layer
 	void keepPlay(int kind, const char* what) {
 		c.playNext = kind;
 		c.keep(what);
@@ -8564,9 +8666,12 @@ struct Surface {
 			case core::TAB_MACHINE:
 				if (subShown() == 1)
 					return i >= 1 ? PK_LATCH + i - 1 : PK_NONE;
+				if (subShown() == 0 && i == 4) return PK_MORPH;
 				return subShown() == 0 && i == 0 && c.masterOut ? PK_MASTER : PK_NONE;
 			case core::TAB_MOD: return i == 1 && edited().wheelName() ? PK_WHEEL + c.focus : PK_NONE;
-			case core::TAB_PAS: return i == 6 && subShown() == kPasArp ? PK_ARPLINK : PK_NONE;
+			case core::TAB_PAS:
+				if (subShown() == kPasGen && i >= 1 && i <= 6) return PK_DENSITY + i - 1;
+				return i == 6 && subShown() == kPasArp ? PK_ARPLINK : PK_NONE;
 			default: return PK_NONE;
 		}
 	}
@@ -8584,6 +8689,13 @@ struct Surface {
 			case PK_ENERGY: return c.energyOwn;
 			case PK_MASTER: return c.master;
 			case PK_ARPLINK: return c.arpLink;
+			case PK_MORPH: return c.morphTarget;
+			case PK_DENSITY: return genDensity;
+			case PK_SRC: return genSoundSrc;
+			case PK_KEEP: return genKeep;
+			case PK_NATIVE: return genNative;
+			case PK_ENGINES: return genEngines;
+			case PK_TARGET: return genTarget;
 			case PK_SEQ: return seqPend;  // its on / off is in the state itself
 			case PK_WHEEL: case PK_WHEEL + 1: return wheelHost(k - PK_WHEEL).wheelGet();
 			default: {
@@ -8605,6 +8717,13 @@ struct Surface {
 			case PK_ENERGY: c.energyOwn = v; break;
 			case PK_MASTER: c.master = v; break;
 			case PK_ARPLINK: c.arpLink = n != 0; break;
+			case PK_MORPH: c.morphTarget = v; break;
+			case PK_DENSITY: genDensity = v; break;
+			case PK_SRC: genSoundSrc = n; break;
+			case PK_KEEP: genKeep = n; break;
+			case PK_NATIVE: genNative = v; break;
+			case PK_ENGINES: genEngines = n; break;
+			case PK_TARGET: genTarget = n; break;
 			case PK_SEQ: seqPend = n != 0; break;
 			case PK_WHEEL: case PK_WHEEL + 1:
 				c.locksAside();
@@ -8698,6 +8817,7 @@ struct Surface {
 		if (col > 1)
 			return;
 		int k = col == 0 ? GK_SOUND : GK_CHORDS;
+		keepPlay(PK_KEEP, "GEN Keep");
 		genKeep = genKeep == k ? GK_OFF : k;
 		guide.say("KEEP %s %s: GEN keeps", col == 0 ? "SOUND" : "CHORDS", genKeep == k ? "on" : "off");
 	}
@@ -8755,8 +8875,7 @@ struct Surface {
 	void soundEdit(F&& f) {
 		c.locksAside();
 		f();
-		c.sync(c.focus);
-		c.locksBack();
+		finishDial(c.focus);
 	}
 	void commonEncoder(int slot, int delta, bool fine) {
 		if (lfSlot(c.focus, slot) >= 0) {  // (lot 7) in Note too, as on FILTRE
@@ -8773,7 +8892,14 @@ struct Surface {
 				guide.say("%s: %s", kCommonLabels[slot], liveNothing(engine(), slot));
 			return;
 		}
-		soundEdit([&] { commonTurn(edited(), slot, delta, fine); });
+		const Slot& targets = kCommon[engine()].slot[slot];
+		const int lead = targets.t[0].param;
+		const Host& h = edited();
+		float step = 0.02f * delta * (fine ? 0.1f : 1.f);
+		const float span = h.hi[lead] - h.lo[lead];
+		if (h.stepped(lead) && span > 0.f && std::fabs(step) * span < 1.f)
+			step = (delta > 0 ? 1.f : -1.f) / span;
+		commonSet(c.focus, slot, commonShown(c.focus, slot) + step);
 		// (crash test, 17/11) Env Amt on a filter already open at its top has
 		// nothing to move (Prophet-5 sound 1: 230 > 233 Hz over the whole travel):
 		// the screen says so instead of an encoder that seems dead.
@@ -8961,7 +9087,7 @@ struct Surface {
 			return i == core::SA_VEL ? kLockVel : i == core::SA_RATCH ? kLockRatch : -1;
 		if (clipPage() || chainPage() || cvPage())
 			return -1;
-		return lockIdOf(i);
+		return stepDial(line().step[heldStep].locks, lockIdOf(i));
 	}
 	/// Line 4 with the step held: under an encoder whose lock has a condition,
 	/// that condition ("1:2"; RATCH / VEL: "x4 2:2"); Fixed Length held: every
@@ -8998,7 +9124,7 @@ struct Surface {
 			}
 			return;
 		}
-		float v = s.locks.has(id) ? s.locks.get(id, 0.f) : c.lockStart(id);
+		float v = s.locks.has(id) ? c.stepPlayed(id, s.locks.get(id, 0.f)) : c.lockStart(id);
 		float step = (fine ? 0.002f : 0.02f) * static_cast<float>(delta);
 		Canopee::LockTarget t = Canopee::lockTarget(id);
 		if (t.kind == Canopee::LK_NATIVE) {
@@ -9030,7 +9156,7 @@ struct Surface {
 			if (st && hi > lo)
 				step = (delta > 0 ? 1.f : -1.f) / (hi - lo);
 		}
-		if (!s.locks.set(id, v + step))
+		if (!s.locks.set(id, c.stepStored(id, v + step)))
 			say("LOCKS: eight on this step already");
 	}
 	void encoder(int i, int delta, const Context& ctx, const push::PushEvent& e) {
@@ -9119,7 +9245,7 @@ struct Surface {
 					pageTurn(i, delta, fine, ctx, e);
 					return;
 				}
-				int id = lockIdOf(i);
+				int id = stepDial(line().step[heldStep].locks, lockIdOf(i));
 				if (id < 0) {
 					say(c.editsLower() ? "no lock on S2's line (seq only)" : "no lock (a setting of the machine)");
 					return;
@@ -9533,7 +9659,7 @@ struct Surface {
 			case core::TAB_PLUS: {
 				int sub = nativeSub();
 				if (sub == 0) {
-					soundEdit([&] { edited().event(e, ctx); });
+					soundEdit([&] { startDial(l, nativeParam(i)); edited().event(e, ctx); });
 					engineChanged();  // its first page may choose another set of pages (the JP-8000's waves)
 				}
 				else {
@@ -9554,6 +9680,7 @@ struct Surface {
 					}
 					else if (dc)
 						soundEdit([&] {
+							startDial(l, nativeParam(i));
 							HostParams hp(edited());
 							core::deviceNudge(*dc, hp, delta, fine);
 						});
@@ -9620,19 +9747,7 @@ struct Surface {
 	/// another engine has its own).
 	void detuneTurn(int delta, bool fine) {
 		int l = c.focus;
-		auto turn = [&](Host& h) {
-			int id = kCommon[h.engine].detune;
-			if (id < 0)
-				return;
-			float span = h.hi[id] - h.lo[id];
-			h.set(id, h.get(id) + span * 0.005f * static_cast<float>(delta) * (fine ? 0.1f : 1.f));
-		};
-		c.locksAside();
-		turn(c.hostA(l));
-		if (Host* b = c.hostB(l))
-			turn(*b);
-		c.sync(l);
-		c.locksBack();
+		detuneSet(l, detuneShown(l) + 0.005f * delta * (fine ? 0.1f : 1.f));
 	}
 
 	// --- the assignable jacks: MOD 2/3 CV IN, 3/3 CV OUT (core/ModIn.hpp) -------------------
@@ -10475,24 +10590,7 @@ struct Surface {
 			Host& h = c.hostOf(l, c.editedEngine(l));
 			if (!c.commonPlays(l, h.engine, slot))
 				return;
-			if (commonLive(h.engine, slot)) {  // (lot 7) as a hand
-				c.locksAside();
-				c.liveMove(l, slot, v, false);
-				c.sync(l);
-				c.locksBack();
-				return;
-			}
-			const Slot& s = kCommon[h.engine].slot[slot];
-			if (s.count == 0)
-				return;
-			// Each target moves by what the first one moves: their own places kept.
-			float now = autoNorm(l, h.engine, s.t[0].param);
-			float want = s.t[0].invert ? 1.f - v : v;
-			float d = want - now;
-			for (int k = 0; k < s.count; k++) {
-				int p = s.t[k].param;
-				autoSet(l, h.engine, p, autoNorm(l, h.engine, p) + (s.t[k].invert == s.t[0].invert ? d : -d));
-			}
+			commonSet(l, slot, v);
 		}
 	}
 
@@ -10902,7 +11000,7 @@ struct Surface {
 		else if (fxDetailPage())
 			std::snprintf(out, size, "FX:OWN ECHO+RVB");  // (dekel vue) the sound's own, not Core's
 		else if (paged())
-			tabs.title(devPage, out, size);
+			tabs.walkTitle(devPage, out, size, [&](int q) { return emptyBase(q); });
 		else if (mode == M_STEP && (c.lines.duo() || c.melTwo()))
 			std::snprintf(out, size, "%s %s", kModeNames[mode], lineNow() == 2 ? "S2" : lineNow() == 1 ? "S1 MEL" : "S1");
 		else
@@ -11396,6 +11494,8 @@ struct Surface {
 	void commonText(int slot, char* value, size_t vs) const {
 		if (const int f = lfSlot(c.focus, slot); f >= 0)
 			fxText(f, Canopee::fxGet(c.sound.layer[c.focus], f), value, vs);
+		else if (c.sameEngineB(c.focus) && commonAlias(engine(), kCommon[engine()].slot[slot].t[0].param) == slot)
+			core::fmtValue(core::FMT_PCT, commonShown(c.focus, slot), value, vs);
 		else
 			commonValue(edited(), slot, value, vs);
 	}
@@ -11433,7 +11533,7 @@ struct Surface {
 						break;
 					// (2026-11-05) On = not muted; SON 2 in 1 SON: off (COMBINE)
 					case 4:
-						std::snprintf(value, vs, "%s", c.editSnap(l) ? "--" : (!L.on ? "off" : mutePend[l] >= 0 ? (mutePend[l] ? "MUTE>bar" : "on>bar") : (c.mute[l] ? "MUTE" : "on")));
+						std::snprintf(value, vs, "%s", c.editSnap(l) ? "--" : (!L.on && !(l == kUpper && c.empty()) ? "off" : mutePend[l] >= 0 ? (mutePend[l] ? "MUTE>bar" : "on>bar") : (c.mute[l] ? "MUTE" : "on")));
 						break;
 					case 5: std::snprintf(value, vs, "%+d", L.octave); break;
 					case 6: std::snprintf(value, vs, "%+d", L.transpose); break;
@@ -11611,12 +11711,16 @@ struct Surface {
 	}
 	static const char* kModeNames_(int m) { return canopee::kModeNames[m < 0 || m >= LM_COUNT ? 0 : m]; }
 	/// A lock of the step held, in eight characters.
-	void lockText(int id, float v, char* buf, size_t size) const {
+	void lockText(int id, float stored, char* buf, size_t size, bool column = false) const {
+		const float v = c.stepPlayed(id, stored);
 		Canopee::LockTarget t = Canopee::lockTarget(id);
 		switch (t.kind) {
 			case Canopee::LK_NATIVE: {
 				const Host& h = c.hostOf(t.layer, t.engine);
-				std::snprintf(buf, size, "%.2f", static_cast<double>(h.lockValue(t.index, v)));
+				if (otherDial(id) >= 0)
+					core::fmtValue(core::FMT_PCT, v, buf, size);
+				else
+					std::snprintf(buf, size, "%.2f", static_cast<double>(h.lockValue(t.index, v)));
 				break;
 			}
 			case Canopee::LK_FX: {
@@ -11642,6 +11746,8 @@ struct Surface {
 					core::fmtValue(core::FMT_PCT, v, buf, size);  // (corr surface) percent
 				break;
 		}
+		if (column) core::offsetColumn(buf, size, stored);
+		else core::offsetText(buf, size, stored);
 	}
 	/// A page of Device: the eight controls on lines 2-3, a lock marked '*'
 	/// with its value while a step is held (Clip).
@@ -11700,6 +11806,12 @@ struct Surface {
 				edited().render(own, ctx);
 				std::memcpy(cv.lines[1], own.lines[1], sizeof(cv.lines[1]));
 				std::memcpy(cv.lines[2], own.lines[2], sizeof(cv.lines[2]));
+				for (int i = 0; i < push::kEncoders; ++i) {
+					const int k = commonAlias(engine(), edited().firstParam(i));
+					if (k < 0 || lfSlot(c.focus, k) >= 0) continue;
+					commonText(k, value, push::kDisplayColumnWidth + 1);
+					cv.setColumn(2, i, value);
+				}
 			}
 			else if (const core::DevicePage* pg = edited().shownPages().at(sub)) {
 				HostParams hp(const_cast<Host&>(edited()));
@@ -11708,7 +11820,10 @@ struct Surface {
 					cv.setColumn(1, e, dc.param >= 0 ? core::deviceName(dc, hp) : "");  // (familles)
 					value[0] = 0;
 					// (lot 1412) The engine's own words first (ONDE: units, "~" while a link moves it).
-					if (dc.param >= 0 && !edited().paramText(dc.param, value, push::kDisplayColumnWidth + 1))
+					const int k = dc.param < 0 ? -1 : commonAlias(engine(), edited().pageParam(dc.param));
+					if (k >= 0 && !edited().stepped(edited().pageParam(dc.param)) && lfSlot(c.focus, k) < 0)
+						commonText(k, value, push::kDisplayColumnWidth + 1);
+					else if (dc.param >= 0 && !edited().paramText(dc.param, value, push::kDisplayColumnWidth + 1))
 						core::deviceValue(dc, hp, value, push::kDisplayColumnWidth + 1);
 					cv.setColumn(2, e, value);
 				}
@@ -11730,7 +11845,7 @@ struct Surface {
 			return;
 		// A step held: its locks over the values.
 		for (int e = 0; e < push::kEncoders; e++) {
-			int id = lockIdOf(e);
+			int id = stepDial(held->locks, lockIdOf(e));
 			if (id < 0 || !held->locks.has(id))
 				continue;
 			char name[16];
@@ -11740,7 +11855,7 @@ struct Surface {
 				name[k] = 0;
 			std::snprintf(label, sizeof(label), "%.7s*", name);
 			cv.setColumn(1, e, label);
-			lockText(id, held->locks.get(id, 0.f), value, sizeof(value));
+			lockText(id, held->locks.get(id, 0.f), value, sizeof(value), true);
 			cv.setColumn(2, e, value);
 		}
 	}

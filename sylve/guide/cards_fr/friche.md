@@ -10,7 +10,7 @@ L'usine : des bourdons sombres qui suivent le tempo. La sœur rugueuse de BRUME.
 - **SOURCE** : le moteur de chaque couche
 - **FILTER**, **AMP** : couleur, niveau
 - **SEQ** : les portes, quand chaque couche s'ouvre
-- **MACHINE** : la saleté, la menace
+- **FILTER** → **DIRT** ajoute du grain au son.
 
 ## Essayer
 ### Le grondement sous un kick techno

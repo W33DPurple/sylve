@@ -68,7 +68,7 @@ inline void sdsKit(int index, KitWriter& w) {
 			w.alt(4, {{TP_TUNE, 0.75f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, ".xxx.xxx.xxx.xxx").probBelow(1, 100, 92);  // rolling between the kicks
-			w.steps(2, "xoxoxoxoxoxoxoxo").probBelow(2, 64, 85);
+			w.steps(2, "xo.oxo.oxo.oxo.o").probBelow(2, 64, 85);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "..x..x..x.x.").probBelow(4, 100, 80).ratchet(4, 11, 2);  // twelve against the sixteen
 			w.steps(5, "............x...").cond(5, 12, ratioCond(2, 2));

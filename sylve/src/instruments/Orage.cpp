@@ -318,6 +318,10 @@ struct Orage : Instrument {
 		return !l.empty();
 	}
 	// Scenes, for Session.
+#ifdef PUSHRACK_APP
+	bool appEmptyPlays() const override { return false; }
+	void appSceneBlank(int scene) override { surface_->blankScene(scene); }
+#endif
 	int patternCount() const override { return orage::kScenes; }
 	int currentPattern() const override { return surface_->sceneNow; }
 	int queuedPattern() const override { return surface_->sceneNext; }
@@ -457,6 +461,13 @@ struct Orage : Instrument {
 		return true;
 	}
 	bool soundInitHas() const override { return true; }  // (corrmod, M18) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		readPanel();
+		surface_->startAgain();
+		writePanel();
+	}
+#endif
 	void soundInit() override {
 		readPanel();
 		surface_->soundInit();

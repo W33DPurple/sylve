@@ -400,6 +400,9 @@ struct Keys : Instrument
 	// play that machine with no cable when it takes notes (CANOPEE, RACINE,
 	// BRUME: core/NoteLink.hpp), as a Push Chords would.
 	GuestSide guest_;
+#ifdef PUSHRACK_APP
+	int guestMode(int, int set) override { return guest_.noteMode(set); }
+#endif
 
 #ifdef PUSHRACK_APP
 	// (app) What its page sets and shows (core/AppSmall.hpp), and its pads clicked there.

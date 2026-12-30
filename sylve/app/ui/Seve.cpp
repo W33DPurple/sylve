@@ -713,8 +713,8 @@ struct Sap : widget::OpaqueWidget {
 		btn(Rect(Vec(x + 248, 9), Vec(88, 28)), "Vary all", false, [] { ask(AP_MUTATE, 0); });
 		btn(Rect(Vec(x + 342, 9), Vec(56, 28)), "Hold", b.frozen, [] { ask(AP_HOLD, 0); });
 		btn(Rect(Vec(x + 404, 9), Vec(70, 28)), "Resync", false, [] { ask(AP_SYNC, 0); });
-		btn(Rect(Vec(box.size.x - 232, 9), Vec(70, 28)), "Undo", false, [] { seveUndo(false); }, hex(kAccent), b.canUndo);
-		btn(Rect(Vec(box.size.x - 156, 9), Vec(70, 28)), "Redo", false, [] { seveUndo(true); }, hex(kAccent), b.canRedo);
+		btn(Rect(Vec(box.size.x - 232, 9), Vec(70, 28)), "Undo", false, [] { seveUndo(false); }, hex(kAccent), b.canUndo || seveRemovalNext(false));
+		btn(Rect(Vec(box.size.x - 156, 9), Vec(70, 28)), "Redo", false, [] { seveUndo(true); }, hex(kAccent), b.canRedo || seveRemovalNext(true));
 		const Rect r(Vec(16, 48), box.size.minus(Vec(32, 58)));
 		const float th = math::clamp(r.size.y * 0.24f, 104.f, 168.f);
 		thumbs(Rect(r.pos, Vec(r.size.x, th)));
@@ -747,6 +747,7 @@ static Sap* page_ = nullptr;
 static std::vector<SeveLink> linksSaid_;
 widget::Widget* createSeve() {
 	LinksDoor& d = linksDoor();  // the links, for its page (src/facades/SeveSheet.hpp)
+	d.undo = seveUndo;
 	d.links = [] {
 		linksSaid_ = seveLinks();
 		std::vector<LinksDoor::Link> v;
@@ -790,7 +791,11 @@ void seveDraw(int source, const std::vector<float>& v) {
 	if (page_->type(source) != T_CURVE) Sap::ask(AP_KNOB, source, K_TYPE, 0, float(T_CURVE));
 	Sap::sendCurve(source, bins);
 }
-void seveUndo(bool redo) { Sap::ask(redo ? AP_REDO : AP_UNDO, 0); }
+void seveUndo(bool redo) {
+	undoLook();
+	if (seveRemovalNext(redo)) return undoLast(redo);
+	Sap::ask(redo ? AP_REDO : AP_UNDO, 0);
+}
 void seveShake(int a, int c, int d) {
 	if (!page_ || !sap()) return;
 	const int s = c % kSources;

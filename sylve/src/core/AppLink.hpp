@@ -5,6 +5,7 @@
 // answers in the fields below under the try-lock, one at a time, nobody waits. An edit is the clip of
 // the steps with what was changed of each (ClipStep::from, touch): one entry of the machine's Undo.
 #include "StepClip.hpp"
+#include "SpscQueue.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -25,11 +26,16 @@ struct AppLink {
 		W_LATCH = 512, // its LATCH off
 		W_SEQON = 2048,// its steps play again (Instrument::appSeqOn)
 		W_SEQOFF = 4096,// they rest, the clock goes on (Instrument::appSeqRest)
-		W_SCENE = 1024,// (arrangement) the scene `sceneTo`: a copy of `sceneFrom`, or (-1) its sound and no note; then there, if `sceneGo`
+		W_AGAIN = 8192, W_AGAIN_ONE = 16384,
+		W_SCENE = 1024, // scene commands waiting
 	};
 	std::atomic<uint32_t> want{0};
-	std::atomic<int> go{0}, goTo{-1}, trackTo{0}, listFrom{0}, sceneFrom{-1}, sceneTo{-1};
-	std::atomic<bool> sceneGo{false};
+	std::atomic<int> go{0}, goTo{-1}, trackTo{0}, listFrom{0};
+	struct SceneCommand { int from, to; bool go, now; };
+	SpscQueue<SceneCommand, 256> scenes;
+	void askScene(int from, int to, bool play, bool now = false) {
+		if (scenes.push({from, to, play, now})) ask(W_SCENE);
+	}
 	std::atomic<int64_t> landsAt{-1};  // the tick of Core where the scene that waits comes in, -1: none waits
 	std::atomic<bool> seqOff{false};  // its steps do not play with the clock: SEQ off, or stopped (Instrument::appSeqOff)
 	void ask(uint32_t w) { want.fetch_or(w, std::memory_order_release); }

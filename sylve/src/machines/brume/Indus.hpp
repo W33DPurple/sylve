@@ -131,7 +131,7 @@ inline int pickNotes(const In& in, int* rows) {
 	return n;
 }
 template <class In>
-inline float spreadPan(const In& in, int row) { return in.spread * ((row & 1) ? 0.6f : -0.6f); }
+inline float spreadPan(const In& in, int row) { return in.rowSpread * ((row & 1) ? 0.6f : -0.6f); }
 
 // =====================================================================================
 // SUBHARM
@@ -233,6 +233,9 @@ struct Feedback {
 	Svf band[kV];
 	float lp[kV] = {}, dc[kV] = {}, dcY[kV] = {}, lvl[kV] = {}, wander[kV] = {}, wanderTo[kV] = {};
 	int rowOf[kV] = {-1, -1, -1, -1};
+	float release[kV] = {};
+	Memo pitch[kV];
+	float releaseStep = 0.f;
 	Rnd rng{0xFEEDBAC1u};
 	float sr = 48000.f;
 	int block = 0;
@@ -243,7 +246,7 @@ struct Feedback {
 			std::fill(buf[i], buf[i] + kLen, 0.f);
 			w[i] = 0;
 			band[i].reset();
-			lp[i] = dc[i] = dcY[i] = lvl[i] = wander[i] = wanderTo[i] = 0.f;
+			lp[i] = dc[i] = dcY[i] = lvl[i] = wander[i] = wanderTo[i] = release[i] = 0.f;
 			rowOf[i] = -1;
 		}
 	}
@@ -262,8 +265,10 @@ struct Feedback {
 		float q = 1.f + 14.f * clamp01(n[FB_SQUEAL]);
 		float noise = 0.002f + 0.05f * clamp01(n[FB_NOISE]);
 		bool slow = --block <= 0;
-		if (slow)
+		if (slow) {
 			block = 32;
+			releaseStep = 1.f / (0.12f * sr);
+		}
 		for (int i = 0; i < kV; i++) {
 			if (i >= count) {
 				if (rowOf[i] >= 0) {
@@ -276,7 +281,8 @@ struct Feedback {
 			}
 			const auto& vi = in.v[rows[i]];
 			rowOf[i] = rows[i];
-			float hz = vi.hz * fastd::exp2F((in.pitchCents + 30.f * wanderAmt * wander[i]) / 1200.f);
+			const float oct = (in.pitchCents + 30.f * wanderAmt * wander[i]) / 1200.f;
+			float hz = vi.hz * pitch[i].of(oct, [](float x) { return fastd::exp2F(x); });
 			float period = sr / std::fmax(hz, 1.f);
 			while (period > kLen - 4)
 				period *= 0.5f;
@@ -304,7 +310,11 @@ struct Feedback {
 			float o = x - dc[i] + 0.995f * dcY[i];
 			dc[i] = x;
 			dcY[i] = o;
-			buf[i][w[i]] = o * (vi.on ? 1.f : 0.96f);
+			// A return of 0.96 still sustains the selected harmonic after
+			// key-up. Ease it below unity while the voice envelope falls.
+			// Leave a little of the excitation in the band to avoid denormals.
+			release[i] = vi.on ? 0.f : std::min(0.98f, release[i] + releaseStep);
+			buf[i][w[i]] = o * (1.f - release[i]);
 			w[i] = (w[i] + 1) % kLen;
 			// The level of the loop, normalised (a larsen is loud whatever its gain).
 			lvl[i] += (o * o - lvl[i]) * 0.0005f;
@@ -818,6 +828,15 @@ struct Lyra {
 		eng.process(p, li, lo);
 		l = lo.left * kLevel;
 		r = lo.right * kLevel;
+		// The two delay lines are at their original width at the panel default.
+		// Keep the mono path at the bottom, widen only the difference above it.
+		const float spread = clamp01(in.spread);
+		if (p.stereo && spread != 0.3f) {
+			float width = spread < 0.3f ? (spread - 0.01f) / 0.29f : 1.f + (spread - 0.3f) * 0.75f;
+			float change = 0.5f * (width - 1.f) * (l - r);
+			l += change;
+			r -= change;
+		}
 	}
 };
 

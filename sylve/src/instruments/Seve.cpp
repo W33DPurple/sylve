@@ -335,6 +335,7 @@ struct Seve : Instrument, pushseve::AppPage {
 		return true;
 	}
 	bool rackGenHas() const override { return true; }
+	bool genInProgress() const override { return surface_->genBar.waiting(); }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;

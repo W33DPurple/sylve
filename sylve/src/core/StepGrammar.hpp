@@ -26,6 +26,7 @@
 //            value 0..1); saved by key as text ("cutoff=0.5 reso=0.25"),
 //            writeLocks() / readLocks(), which also read FORET's "L key=v".
 #include "Shared.hpp"
+#include "StepOffset.hpp"
 #include "StepExtras.hpp"  // (lot 0812D, verrous) lock slide, roll shapes, conditions, freeze
 
 #include <cmath>
@@ -397,7 +398,7 @@ struct LockList {
 		if (id[i] != which)
 			cond[i] = 0;  // (lot 1512, verrous) a new lock: always
 		id[i] = static_cast<int16_t>(which);
-		value[i] = v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
+		value[i] = hasOffset(v) ? v : stepUnit(v);
 		return true;
 	}
 	void remove(int which) {
@@ -437,7 +438,7 @@ void writeLocks(std::string& out, const int* ids, const float* values, int count
 		const char* key = keyOf(ids[i]);
 		if (!key || !key[0])
 			continue;
-		std::snprintf(buf, sizeof(buf), "%s%s=%.5f", out.empty() || out.back() == ' ' || out.back() == ';' ? "" : " ", key, static_cast<double>(values[i]));
+		std::snprintf(buf, sizeof(buf), hasOffset(values[i]) ? "%s%s=%.9g" : "%s%s=%.5f", out.empty() || out.back() == ' ' || out.back() == ';' ? "" : " ", key, static_cast<double>(values[i]));
 		out += buf;
 	}
 }

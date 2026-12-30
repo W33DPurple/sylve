@@ -1889,6 +1889,12 @@ struct Surface {
 		return enc >= 0 && enc < 6 ? pT(t, c[enc]) : -1;
 	}
 	/// "s3 REV HALF v50 LP40 50% 1:2" (what a step does, for the line).
+	float volStore(int t, float v) const { return core::stepStore(kv(pT(t, T_LEVEL)), v); }
+	float filtStore(int t, float v) const { return core::stepStore((kv(pT(t, T_FILTER)) + 1.f) * 0.5f, (v + 1.f) * 0.5f); }
+	float volPlayed(int t, float v) const { return core::stepPlay(kv(pT(t, T_LEVEL)), v); }
+	float filtPlayed(int t, float v) const {
+		return core::hasOffset(v) ? 2.f * core::stepPlay((kv(pT(t, T_FILTER)) + 1.f) * 0.5f, v) - 1.f : v;
+	}
 	void stepText(const LaneStep& s, char* out, size_t size) const {
 		if (!s.on()) {
 			std::snprintf(out, size, "empty");
@@ -1903,9 +1909,9 @@ struct Surface {
 			if (s.flags & (1 << i))
 				n += std::snprintf(b + n, sizeof(b) - n, "%s", fl[i]);
 		if (s.vol >= 0.f)
-			n += std::snprintf(b + n, sizeof(b) - n, " v%d", static_cast<int>(std::lround(s.vol * 100.f)));
+			n += std::snprintf(b + n, sizeof(b) - n, " v%d", static_cast<int>(std::lround(volPlayed(sel(), s.vol) * 100.f)));
 		if (s.filt > -1.5f)
-			n += std::snprintf(b + n, sizeof(b) - n, " %s%d", s.filt < 0.f ? "LP" : "HP", static_cast<int>(std::lround(std::fabs(s.filt) * 99.f)));
+			n += std::snprintf(b + n, sizeof(b) - n, " %s%d", filtPlayed(sel(), s.filt) < 0.f ? "LP" : "HP", static_cast<int>(std::lround(std::fabs(filtPlayed(sel(), s.filt)) * 99.f)));
 		if (s.prob < 100)
 			n += std::snprintf(b + n, sizeof(b) - n, " %d%%", s.prob);
 		if (s.cond)
@@ -2038,11 +2044,11 @@ struct Surface {
 		}
 		else if (row == kVolRow) {
 			float v = (col + 1) / 8.f;
-			s.vol = std::fabs(s.vol - v) < 1e-4f ? kLaneNoVol : v;
+			s.vol = std::fabs(volPlayed(t, s.vol) - v) < 1e-4f ? kLaneNoVol : volStore(t, v);
 		}
 		else {
 			float v = filtPad(col);
-			s.filt = std::fabs(s.filt - v) < 1e-4f ? kLaneNoFilt : v;
+			s.filt = std::fabs(filtPlayed(t, s.filt) - v) < 1e-4f ? kLaneNoFilt : filtStore(t, v);
 		}
 		if (onStep) {
 			stepTouched = true;
@@ -2100,8 +2106,8 @@ struct Surface {
 		keepGesture(kStepGesture + t * kLaneSteps + stepHeld, "step");
 		switch (enc) {
 			case 0: s.slice = static_cast<int8_t>(clampi(s.slice + (delta > 0 ? 1 : -1), -1, engine.nSl(t) - 1)); s.part = 0; break;
-			case 1: s.vol = deleteHeld ? kLaneNoVol : clamp01((s.vol < 0.f ? 1.f : s.vol) + by); break;
-			case 2: s.filt = deleteHeld ? kLaneNoFilt : std::max(-1.f, std::min(1.f, (s.filt < -1.5f ? kv(pT(t, T_FILTER)) : s.filt) + by)); break;
+			case 1: s.vol = deleteHeld ? kLaneNoVol : volStore(t, (s.vol < 0.f ? kv(pT(t, T_LEVEL)) : volPlayed(t, s.vol)) + by); break;
+			case 2: s.filt = deleteHeld ? kLaneNoFilt : filtStore(t, (s.filt < -1.5f ? kv(pT(t, T_FILTER)) : filtPlayed(t, s.filt)) + by); break;
 			case 5: {  // (lot1512 resample, nuit) TAKE: own, or another track's take at this step
 				int v = deleteHeld ? -1 : clampi(s.take + (delta > 0 ? 1 : -1), -1, kTracks - 1);
 				if (v == t)
@@ -2149,13 +2155,13 @@ struct Surface {
 					break;
 				case 1:
 					if (s.vol >= 0.f)
-						std::snprintf(b, sizeof(b), "%d%%", static_cast<int>(std::lround(s.vol * 100.f)));
+						std::snprintf(b, sizeof(b), "%d%%", static_cast<int>(std::lround(volPlayed(sel(), s.vol) * 100.f)));
 					else
 						std::snprintf(b, sizeof(b), "--");
 					break;
 				case 2:
 					if (s.filt > -1.5f)
-						std::snprintf(b, sizeof(b), "%s %d", s.filt < 0.f ? "LP" : "HP", static_cast<int>(std::lround(std::fabs(s.filt) * 99.f)));
+						std::snprintf(b, sizeof(b), "%s %d", filtPlayed(sel(), s.filt) < 0.f ? "LP" : "HP", static_cast<int>(std::lround(std::fabs(filtPlayed(sel(), s.filt)) * 99.f)));
 					else
 						std::snprintf(b, sizeof(b), "--");
 					break;
@@ -2170,6 +2176,7 @@ struct Surface {
 					break;
 				default: std::snprintf(b, sizeof(b), "--"); break;
 			}
+			if (e == 1 || e == 2) core::offsetColumn(b, sizeof(b), e == 1 ? s.vol : s.filt);
 			cv.setColumn(2, e, b);
 		}
 	}
@@ -2228,8 +2235,8 @@ struct Surface {
 			         : c < 7  ? s.cond == core::trigRatioCond(c - 4, 2)
 			                  : s.prob < 100;
 			cv.setPad(kFlagRow, c, f ? on : (c == 3 ? PushColor::RedDark : PushColor::DarkGrey));
-			cv.setPad(kVolRow, c, std::fabs(s.vol - (c + 1) / 8.f) < 1e-4f ? on : (s.vol >= 0.f && (c + 1) / 8.f <= s.vol ? push::dim(hue) : PushColor::DarkGrey));
-			cv.setPad(kFiltRow, c, std::fabs(s.filt - filtPad(c)) < 1e-4f ? on : (c < 4 ? PushColor::BlueDark : PushColor::AmberDark));
+			cv.setPad(kVolRow, c, std::fabs(volPlayed(t, s.vol) - (c + 1) / 8.f) < 1e-4f ? on : (s.vol >= 0.f && (c + 1) / 8.f <= volPlayed(t, s.vol) ? push::dim(hue) : PushColor::DarkGrey));
+			cv.setPad(kFiltRow, c, std::fabs(filtPlayed(t, s.filt) - filtPad(c)) < 1e-4f ? on : (c < 4 ? PushColor::BlueDark : PushColor::AmberDark));
 		}
 	}
 	// GEN / MUTATE / off of the steps, on the bar while the track plays (as SL GEN).
@@ -2356,9 +2363,9 @@ struct Surface {
 				if (!laneBeat(t, k) && sliceUni() < 0.12f * a)
 					s.flags |= LF_CUT;
 				if (sliceUni() < 0.12f * a)
-					s.vol = 0.4f + 0.5f * sliceUni();
+					s.vol = volStore(t, 0.4f + 0.5f * sliceUni());
 				if (sliceUni() < 0.1f * a)
-					s.filt = sliceUni() < 0.5f ? -0.3f - 0.4f * sliceUni() : 0.2f + 0.4f * sliceUni();
+					s.filt = filtStore(t, sliceUni() < 0.5f ? -0.3f - 0.4f * sliceUni() : 0.2f + 0.4f * sliceUni());
 				if ((s.flags & LF_STUT) && s.slice < 0)
 					place();  // a repeat of the slice it is in
 				L[k] = s;
@@ -2480,7 +2487,7 @@ struct Surface {
 				s.flags ^= spice;
 			}
 			if (laneBeat(t, k) && sliceUni() < 0.1f * a)
-				s.vol = 0.6f + 0.4f * sliceUni();
+				s.vol = volStore(t, 0.6f + 0.4f * sliceUni());
 			L[k] = s;
 		}
 	}
@@ -2952,6 +2959,24 @@ struct Surface {
 	/// (corrjeu M11, corrmod M18) INIT (Delete held + Browse): the track chosen keeps its take,
 	/// its steps, its slices, its source, its level and its mute; pan, filter, speed, reverse,
 	/// start, pitch, sends, GRAINS and insert as new, their links gone. One entry of Undo.
+	void startAgain() {
+		for (int t = 0; t < kTracks; t++) slicePend[t] = 0;
+		keep("Start again", 0);
+		for (int i = 0; i < kParamCount; i++)
+			if (i != pG(G_MASTER)) k(i) = param(i).def;
+		for (int t = 0; t < kTracks; t++) {
+			engine.solo[t] = false;
+			engine.askPlay(t, false, true);
+			engine.laneClear(t);
+			for (int g = 0; g < GR_EVERY; g++) engine.grain[t][g] = grainDefault(g);
+			engine.trackIns[t].s.clear();
+		}
+		queued = -1;
+		if (current >= 0) {
+			scene[current].play = scene[current].mute = 0;
+			sceneLanesOut(scene[current]);
+		}
+	}
 	void soundInit() {
 		const int t = sel();
 		keep("track %d INIT", t + 1);
@@ -3525,6 +3550,36 @@ struct Surface {
 	std::atomic<int> inAlsoCore{0};
 
 	// --- the scenes -------------------------------------------------------------------
+	void blankScene(int s) {
+		if (s < 0 || s >= kScenes || scene[s].used) return;
+		keep("New scene %s", session::sceneTag(s));
+#ifdef PUSHRACK_APP
+		// The first empty scene would stop every loop and replace the live lanes.
+		// Keep them in A1 as part of this edit, without replacing a stored scene.
+		if (current < 0 && !usedMask()) {
+			bool written = false;
+			for (int t = 0; t < kTracks && !written; ++t) {
+				written = engine.goingOn(t);
+				for (int i = 0; i < kLaneSteps && !written; ++i)
+					written = engine.lane[t][i].on();
+			}
+			if (written) {
+				fillScene(scene[0]);
+				current = 0;
+				chainStart();
+				if (s == 0) return;
+			}
+		}
+#endif
+		auto& sc = scene[s];
+		sc = Scene();
+		sc.used = sc.knobs = true;
+		sc.laneMask = 0xff;
+		std::memcpy(sc.knob, engine.knob, sizeof(sc.knob));
+		for (int t = 0; t < kTracks; t++)
+			for (int g = 0; g < GR_EVERY; g++)
+				sc.grain[t][g] = engine.grain[t][g];
+	}
 	void askScene(int s, bool now) {
 		if (s < 0 || s >= kScenes)
 			return;
@@ -3573,7 +3628,11 @@ struct Surface {
 	}
 	void storeScene(int s) {
 		keep("scene %s stored", session::sceneTag(s));
-		Scene& sc = scene[s];
+		fillScene(scene[s]);
+		current = s;
+		guide.say("SCENE %s stored", session::sceneTag(s));
+	}
+	void fillScene(Scene& sc) {
 		sc.used = true;
 		sc.play = sc.mute = 0;
 		for (int t = 0; t < kTracks; t++) {
@@ -3588,8 +3647,6 @@ struct Surface {
 			for (int g = 0; g < GR_EVERY; g++)
 				sc.grain[t][g] = engine.grain[t][g];
 		sc.knobs = true;
-		current = s;
-		guide.say("SCENE %s stored", session::sceneTag(s));
 	}
 	/// (lot 0812G recolte2) The steps of every track into scene `sc` (it holds all eight now).
 	void sceneLanesOut(Scene& sc) const {
@@ -3651,6 +3708,34 @@ struct Surface {
 			storeScene(s);
 	}
 	/// Core's tick: a scene waiting for the bar (else the chain), then the engine.
+#ifdef PUSHRACK_APP
+	// A temporary pluck for an empty lane. Never written into a recording buffer.
+	bool starterOn = true;
+	struct Starter {
+		float phase = 0.f, inc = 0.f, gain = 0.f;
+	} starter[kTracks];
+	float starterDecay = 0.f;
+	void pluck(int t, int semis, float force) {
+		if (!starterOn || !engine.track[t].take.empty() || !engine.audible(t)) return;
+		starter[t] = {0.f, 1643.84f * std::exp2(clampi(semis, -36, 36) / 12.f) / engine.sr, force * 1.5f};
+		starterDecay = std::exp(-24.f / engine.sr);
+	}
+	void starterSample() {
+		for (int t = 0; t < kTracks; ++t) {
+			auto& s = starter[t];
+			if (s.gain < 0.0001f) continue;
+			if (!engine.track[t].take.empty() || !engine.audible(t)) {
+				s.gain = 0.f;
+				continue;
+			}
+			const float x = s.gain * std::sin(s.phase) * kv(pT(t, T_LEVEL)) * kv(pG(G_MASTER));
+			s.gain *= starterDecay;
+			s.phase += s.inc;
+			engine.outL += x;
+			engine.outR += x;
+		}
+	}
+#endif
 	void onTick(int64_t tick) {
 		engine.tick = tick;
 		if (core::meter::isBarLine(tick) && slicePending())
@@ -3660,6 +3745,20 @@ struct Surface {
 		else if (core::meter::isBarLine(tick))
 			chainBar(tick);
 		engine.onTick(tick);
+#ifdef PUSHRACK_APP
+		if (starterOn && tick >= 0 && tick % (core::kPPQN / 4) == 0) {
+			const auto step = tick / (core::kPPQN / 4);
+			for (int t = 0; t < kTracks; t++) {
+				if (!engine.track[t].take.empty()) continue;
+				const int n = engine.laneN(t), i = static_cast<int>(step % n);
+				const auto& s = engine.lane[t][i];
+				if (!s.on() || (s.flags & LF_CUT)) continue;
+				engine.laneHear(t, i, step / n);
+				engine.laneDraw(t, i, step / n);
+				if (engine.laneFires(t, i)) pluck(t, s.slice, s.vol >= 0.f ? volPlayed(t, s.vol) : 0.8f);
+			}
+		}
+#endif
 	}
 	void setRunning(bool run) {
 		if (run != engine.running) {  // (2026-11-04) Play, Stop: the chain counts again
@@ -4136,6 +4235,9 @@ struct Surface {
 		// Note: a slice.
 		engine.selected = t;
 		if (engine.track[t].take.empty()) {
+#ifdef PUSHRACK_APP
+			pluck(t, sk, force);
+#endif
 			select(t);
 			return;
 		}
@@ -4787,7 +4889,7 @@ struct Surface {
 			std::snprintf(b, sizeof(b), " %d", n);
 			out += b;
 			each([&](int i, int t, int k, const LaneStep& q) {
-				std::snprintf(b, sizeof(b), " %d %d %d %d %d %.5g %.5g %d %d %d", i, t, k, q.slice, q.flags, static_cast<double>(q.vol),
+				std::snprintf(b, sizeof(b), " %d %d %d %d %d %.9g %.9g %d %d %d", i, t, k, q.slice, q.flags, static_cast<double>(q.vol),
 				              static_cast<double>(q.filt), q.prob, q.cond, q.glide);
 				out += b;
 			});
@@ -5326,8 +5428,8 @@ struct Surface {
 			case AW_PROB: s.prob = static_cast<uint8_t>(clampi(v, 0, 100)); break;
 			case AW_COND: s.cond = static_cast<uint8_t>(clampi(v, 0, core::kTrigConds - 1)); break;  // its page lists core::TrigCond
 			case AW_SLIDE: s.glide = v ? 1 : 0; break;
-			case AW_VOL: s.vol = v == appcore::kNoWord ? kLaneNoVol : clamp01(static_cast<float>(v) * 0.001f); break;
-			case AW_FILTER: s.filt = v == appcore::kNoWord ? kLaneNoFilt : std::max(-1.f, std::min(1.f, static_cast<float>(v) * 0.001f - 1.f)); break;
+			case AW_VOL: s.vol = v == appcore::kNoWord ? kLaneNoVol : volStore(t, static_cast<float>(v) * 0.001f); break;
+			case AW_FILTER: s.filt = v == appcore::kNoWord ? kLaneNoFilt : filtStore(t, static_cast<float>(v) * 0.001f - 1.f); break;
 			default: break;
 		}
 		engine.laneChanged(t);
@@ -5346,9 +5448,9 @@ struct Surface {
 		LaneStep& s = engine.lane[t][i];
 		const bool none = e.op == core::EA_UNLOCK || !std::isfinite(e.v);
 		if (vol)
-			s.vol = none ? kLaneNoVol : clamp01(e.v);
+			s.vol = none ? kLaneNoVol : volStore(t, e.v);
 		else
-			s.filt = none ? kLaneNoFilt : std::max(-1.f, std::min(1.f, e.v));
+			s.filt = none ? kLaneNoFilt : filtStore(t, e.v);
 		engine.laneChanged(t);
 	}
 	/// With the editor's values: the locks of the step the page has open, its steps while it is up.
@@ -5359,9 +5461,9 @@ struct Surface {
 		if (open) {
 			const LaneStep& s = engine.lane[ot][oi];
 			if (s.vol >= 0.f)
-				editor.showLock(used++, pT(ot, T_LEVEL), s.vol);
+				editor.showLock(used++, pT(ot, T_LEVEL), volPlayed(ot, s.vol), s.vol);
 			if (s.filt > -1.5f)
-				editor.showLock(used++, pT(ot, T_FILTER), s.filt);
+				editor.showLock(used++, pT(ot, T_FILTER), filtPlayed(ot, s.filt), s.filt);
 		}
 		editor.showLocksEnd(open ? key : -1, used);
 		appcore::StepsBoard& b = editor.steps;
@@ -5373,8 +5475,8 @@ struct Surface {
 				const auto put = [&](int w, int v) { b.put(t, i, w, v); };
 				put(AW_ON, s.on()), put(AW_SLICE, s.slice), put(AW_TAKE, s.take), put(AW_REV, (s.flags & LF_REV) != 0), put(AW_HALF, (s.flags & LF_HALF) != 0);
 				put(AW_STUT, (s.flags & LF_STUT) != 0), put(AW_CUT, (s.flags & LF_CUT) != 0), put(AW_PROB, s.prob), put(AW_COND, s.cond), put(AW_SLIDE, s.glide != 0);
-				put(AW_VOL, s.vol >= 0.f ? static_cast<int>(std::lround(s.vol * 1000.f)) : appcore::kNoWord);
-				put(AW_FILTER, s.filt > -1.5f ? static_cast<int>(std::lround((s.filt + 1.f) * 1000.f)) : appcore::kNoWord);
+				put(AW_VOL, s.vol >= 0.f ? static_cast<int>(std::lround(volPlayed(t, s.vol) * 1000.f)) : appcore::kNoWord);
+				put(AW_FILTER, s.filt > -1.5f ? static_cast<int>(std::lround((filtPlayed(t, s.filt) + 1.f) * 1000.f)) : appcore::kNoWord);
 			}
 			const Track& tr = engine.track[t];
 			b.lineIs(t, engine.laneN(t), tr.playing && engine.running && !tr.take.empty() ? engine.laneStepAt(t, tr.phase * engine.playFrames(t)) : -1, -1);
@@ -5484,6 +5586,7 @@ struct Surface {
 			return;
 		}
 		if (take.empty()) {
+			if (a == AA_NOTE || a == AA_SLICE || a == AA_PLACE) pluck(t, a == AA_NOTE ? v - 64 : v, 0.8f);
 			guide.say("T%d is empty: New = capture", t + 1);
 			return;
 		}
@@ -6259,7 +6362,7 @@ struct Surface {
 				const LaneStep& p = engine.lane[t][k];
 				if (p == LaneStep{})
 					continue;
-				std::snprintf(b, sizeof(b), "p %d %d %d %d %.5g %.5g %d %d %d\n", t, k, p.slice, p.flags, static_cast<double>(p.vol),
+				std::snprintf(b, sizeof(b), "p %d %d %d %d %.9g %.9g %d %d %d\n", t, k, p.slice, p.flags, static_cast<double>(p.vol),
 				              static_cast<double>(p.filt), p.prob, p.cond, p.glide);
 				out += b;
 			}
@@ -6289,7 +6392,7 @@ struct Surface {
 					const LaneStep& p = c.lane[t][k];
 					if (!((c.laneMask >> t) & 1u) || p == LaneStep{})
 						continue;
-					std::snprintf(b, sizeof(b), "q %d %d %d %d %d %.5g %.5g %d %d %d\n", sc, t, k, p.slice, p.flags, static_cast<double>(p.vol),
+					std::snprintf(b, sizeof(b), "q %d %d %d %d %d %.9g %.9g %d %d %d\n", sc, t, k, p.slice, p.flags, static_cast<double>(p.vol),
 					              static_cast<double>(p.filt), p.prob, p.cond, p.glide);
 					out += b;
 				}
@@ -6440,8 +6543,8 @@ struct Surface {
 		q.slice = static_cast<int8_t>(clampi(static_cast<int>(num()), -1, kMaxSlices - 1));
 		q.flags = static_cast<uint8_t>(clampi(static_cast<int>(num()), 0, LF_ALL));
 		float v = static_cast<float>(num()), f = static_cast<float>(num());
-		q.vol = v >= 0.f && v <= 1.f ? v : kLaneNoVol;
-		q.filt = f >= -1.f && f <= 1.f ? f : kLaneNoFilt;
+		q.vol = (v >= 0.f && v <= 1.f) || core::hasOffset(v) ? v : kLaneNoVol;
+		q.filt = (f >= -1.f && f <= 1.f) || core::hasOffset(f) ? f : kLaneNoFilt;
 		q.prob = static_cast<uint8_t>(clampi(static_cast<int>(num()), 0, 100));
 		q.cond = static_cast<uint8_t>(clampi(static_cast<int>(num()), 0, core::kTrigConds - 1));
 		q.glide = num() > 0.5 ? 1 : 0;

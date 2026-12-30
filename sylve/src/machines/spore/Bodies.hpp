@@ -430,7 +430,7 @@ struct RollingSource {
 		in.v8 = pitch;
 		in.gate = gate ? 10.f : 0.f;
 		mangrove::Outputs o;
-		channel.process(c, in, o);
+		channel.process<false>(c, in, o);
 		return o.formant;
 	}
 };
@@ -2003,6 +2003,7 @@ struct Body {
 		preType = -1;
 		gateWas = false;
 		phaseSeam.reset();
+		famWas = famSeam = 0.f;
 		accEnv = 0.f;
 		out = 0.f;
 		envShown = 0.f;
@@ -2025,7 +2026,6 @@ struct Body {
 	}
 	float famWas = 0.f, famSeam = 0.f;
 	racine::PhaseSeam phaseSeam;  // (2026-12-26) PHASE RESET over a note that still sounds
-	bool seamOn = false;
 	core::fast::KeptExp2 keptBasic, keptRing, keptNote;  // (relecture)
 	float accGain = 1.f, accEnv = 0.f;
 	/// (2026-12-26) The gain of the accent, 1 to 1.6: there at once for a note that starts from silence, in 2 ms over a
@@ -2778,11 +2778,14 @@ struct Body {
 						src = theremin.process(hzNote, tone1, s[S_TONE2], N(0), N(1), N(2), handNow, fmOn ? fmMul : 1.f);
 						break;
 					// (lot 0412 rares2) RACINE's POLIVOKS, KOBOL, XPANDER (racine/RareBodies.hpp), played as RACINE plays them
-					case F_POLIVOKS:  // Wave 2, Foot 2, Tune 2, X-Mod, Noise, Mix Lvl
+					case F_POLIVOKS: {  // Wave 2, Foot 2, Tune 2, X-Mod, Noise, Mix Lvl
 						if (retrig && !n.slide)
 							polivoksOsc.start(phaseReset);
-						src = polivoksOsc.process(hz, tone1, s[S_TONE2], Ni(0), Ni(1), N(2), N(3), N(4), N(5));
+						// As in RACINE, offset mixer normalization above the initial level.
+						const float extra = std::max(0.f, (s[S_TONE2] - 0.6f) / 0.4f);
+						src = polivoksOsc.process(hz, tone1, s[S_TONE2] + extra * extra, Ni(0), Ni(1), N(2), N(3), N(4), N(5));
 						break;
+					}
 					case F_KOBOL:  // Wave 2, Semi 2, Detune, Sync, Env>Wave, Noise
 						if (retrig && !n.slide)
 							kobolOsc.start(phaseReset);
@@ -2791,6 +2794,7 @@ struct Body {
 					case F_XPANDER:  // Mode (its filter, below), Wave 1, Wave 2, Detune, Sync, FM; its matrix
 						if (retrig && !n.slide)
 							xpanderOsc.start(phaseReset);
+						xpanderOsc.widthPulse = true;
 						if (xpanderOsc.mx.step(xpmOff, hzNote, envShown, accent, press, bpm, n.gate, retrig && !n.slide, dt)) {
 							namespace xpm = racine::xpm;
 							const float* xm = xpanderOsc.mx.voice.mod;
@@ -2830,11 +2834,14 @@ struct Body {
 							monoOsc.start(phaseReset);
 						src = monoOsc.process(hz, Ni(0), tone1, s[S_TONE2], N(1), N(2), N(3), N(4), fe);
 						break;
-					case F_MOTHER32:  // (lot 2412 basses) VCF and Feedbk (its filter, below), Width, LFO Rate, LFO>Frq, LFO>PW
+					case F_MOTHER32: {  // (lot 2412 basses) VCF and Feedbk (its filter, below), Width, LFO Rate, LFO>Frq, LFO>PW
 						if (retrig && !n.slide)
 							motherOsc.start(phaseReset);
-						src = motherOsc.process(hz, tone1, s[S_TONE2], N(1), N(2), N(3), N(4));
+						// Give the last part of the saw-to-pulse crossfade more travel.
+						const float wave = tone1 - std::max(0.f, tone1 - 0.25f) * (1.f - tone1);
+						src = motherOsc.process(hz, wave, 0.7f * s[S_TONE2], N(1), N(2), N(3), N(4));
 						break;
+					}
 					case F_SUB37:  // (lot 2412 basses) MultiDrv and Slope (its filter, below), Osc2 Frq, Sync, Sub, Feedbk
 						if (retrig && !n.slide)
 							sub37Osc.start(phaseReset);
@@ -2890,11 +2897,15 @@ struct Body {
 							macroOsc.start(phaseReset);
 						src = macroOsc.process(hz, Ni(0), tone1 + N(3) * fe, s[S_TONE2] + N(4) * fe, N(1), N(2));
 						break;
-					case F_MACROB:  // (lot 2412 moteurs 2) Model, Bits, Rate, Env>Tim, Env>Col
+					case F_MACROB: {  // (lot 2412 moteurs 2) Model, Bits, Rate, Env>Tim, Env>Col
 						if (retrig && !n.slide)
 							macroBOsc.start(phaseReset);
-						src = macroBOsc.process(hz, Ni(0), tone1 + N(3) * fe, s[S_TONE2] + N(4) * fe, Ni(1), Ni(2));
+						// Keep room for a positive contour above the initial Timbre.
+						const float rise = N(3) * fe;
+						const float room = clampf((1.f - tone1) / 0.65f, 0.f, 1.f);
+						src = macroBOsc.process(hz, Ni(0), tone1 + (rise > 0.f ? rise * room : rise), s[S_TONE2] + N(4) * fe, Ni(1), Ni(2));
 						break;
+					}
 					case F_LOQUEL:  // (lot 2412 moteurs 2) Algo, Pitch A, Mod, Fold, Sync, Env>Dmp
 						if (retrig && !n.slide)
 							loquelOsc.start(phaseReset);
@@ -2955,6 +2966,7 @@ struct Body {
 					case F_ONDE: {  // (lot1512 ondebasse) as RACINE: started at each new attack, held while the contour sounds
 						const float lv[onde::bass::L_COUNT] = {N(0), N(1), N(2), N(3), N(4), N(5)};
 						ondeOsc.setLevels(lv);
+						ondeOsc.defaultWarp = true;
 						ondeOsc.off = ondeOff;
 						ondeOsc.tone1 = tone1;
 						ondeOsc.tone2 = s[S_TONE2];
@@ -3079,16 +3091,7 @@ struct Body {
 			reset();
 			y = 0.f;
 		}
-		const bool seam = phaseReset || strikesOver() || startsHigh();  // (lot 24)
-		if (seam && !seamOn) {  // (relecture) on again (a lock): from what sounds now, not where it stood when it went off
-			phaseSeam.reset();
-			phaseSeam.now = phaseSeam.before = out;
-			phaseSeam.last = std::fabs(out);
-			phaseSeam.peak = std::max(phaseSeam.last, 1.f);
-		}
-		seamOn = seam;
-		if (seam)
-			y = phaseSeam.process(y, retrig && !n.slide && (startsPhase() || strikesOver()), dt, startsHigh(), phaseReset || strikesOver());
+		y = phaseSeam.join(y, retrig, dt, n.slide, phaseReset && startsPhase(), strikesOver(), startsHigh(), (family == F_SUB808 && s[S_TONE1] > 0.f));
 		if (famWas != 0.f) {  // (an2212 moteurs) see choose(): from where it stood to the new one, 6 ms
 			y += famSeam * famSeam * (3.f - 2.f * famSeam) * (famWas - y);
 			famSeam -= dt / 0.006f;

@@ -64,6 +64,11 @@ struct Set {
 	float v;
 };
 
+inline float startingDecay(int sound) {
+	constexpr float values[S_COUNT] = {0.2f, 0.4f, 0.3f, 0.08f, 0.65f, 0.42f, 0.15f, 0.04f, 0.75f};
+	return sound >= 0 && sound < S_COUNT ? values[sound] : 0.4f;
+}
+
 /// Writes starting point `s` into the controls `k` of a voice.
 inline void loadSound(int s, float* k) {
 	for (int p = 0; p < VP_COUNT; p++)

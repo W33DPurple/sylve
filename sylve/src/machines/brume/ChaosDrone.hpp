@@ -103,7 +103,7 @@ struct ChaosDrone {
 			subPh[i] += 0.5f * hz / sr;
 			subPh[i] -= std::floor(subPh[i]);
 			float s = sub * 0.9f * std::sin(6.2831853f * subPh[i]);
-			float pan = in.spread * ((rows[i] & 1) ? 0.6f : -0.6f);
+			float pan = in.rowSpread * ((rows[i] & 1) ? 0.6f : -0.6f);
 			// the two attractors of the pair apart by Detune, the voice placed by Spread
 			float yl = (a * (1.f - 0.5f * detune) + b * 0.5f * detune + s) * vi.amp;
 			float yr = (b * (1.f - 0.5f * detune) + a * 0.5f * detune + s) * vi.amp;

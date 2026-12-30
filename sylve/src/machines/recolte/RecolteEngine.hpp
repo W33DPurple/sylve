@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/StepOffset.hpp"
 // Push RECOLTE — the engine of the live audio looper. Pure C++17, no Rack
 // header: tests/test_recolte.cpp drives it with the host compiler.
 //
@@ -641,6 +642,7 @@ struct Track {
 	double grainStart[2] = {};
 	int grainAge[2] = {0, 0};
 	bool grainsOn = false;
+	int directIn = 0;  // on return to unity, renew both windows on the timeline
 	// (2026-11-13, ultime) PLAY one-shot: the slice tapped, read once at the
 	// take's own speed (content frames, osBegin..osEnd), no clock.
 	bool os = false;
@@ -672,7 +674,7 @@ struct Track {
 	// steps that play on this pass (bit k), the gain of CUT / VOL (ramped).
 	int laneK = -1;
 	uint64_t laneFired = 0;  // (lot2012 recolte2) 64 steps
-	float laneG = 1.f;
+	float laneG = 1.f, laneAdd = 0.f;
 	// (lot1512 resample) THRU as it plays now: a turn of THRU fades the path
 	// that plays out (5 ms), then the other in (thruSw: on the way).
 	bool thruCur = false, thruSw = false;
@@ -703,7 +705,6 @@ inline bool grainSwitch(int g) { return g == GR_ON || g == GN_ON; }
 inline float grainDefault(int g) {
 	return g >= 0 && g < GR_COUNT ? kGrainDefaults[g] : (g >= GN_ON && g < GR_EVERY ? kGeneDefaults[g - GN_ON] : 0.f);
 }
-constexpr int kDeformBuf = 4096;  // frames of COMB and WOW (85 ms at 48 kHz)
 /// The state of a track's deformations; their lines (COMB, WOW: 2 x 2 x
 /// kDeformBuf) are in Engine::deformMem, allocated with the engine.
 struct DeformState {
@@ -968,7 +969,19 @@ struct Engine {
 	// frames of it for its live grains (kLiveFrames a track, made with the engine).
 	float thruL[kTracks] = {}, thruR[kTracks] = {};
 	bool thruOk[kTracks] = {};
-	static constexpr int kLiveFrames = 65536;  // 1.4 s at 48 kHz
+	int kLiveFrames = 65536, kDeformBuf = 2048;
+	void prepareHistory(float rate) {
+		const int frames = std::max(64, int(std::ceil(rate * (65536.0 / 48000.0))));
+		if (frames == kLiveFrames) return;
+		kLiveFrames = frames;
+		kDeformBuf = std::max(64, int(std::ceil(rate * (4096.0 / 96000.0))));
+		std::vector<float>(size_t(kTracks) * 4 * kDeformBuf).swap(deformMem);
+		std::vector<float>(size_t(kTracks) * 2 * kLiveFrames).swap(liveMem);
+		for (int t = 0; t < kTracks; ++t) {
+			deformSt[t] = {};
+			livePos[t] = 0;
+		}
+	}
 	std::vector<float> liveMem;
 	int livePos[kTracks] = {};
 	bool thruOn(int t) const { return kb(pThru(t)); }
@@ -1080,9 +1093,9 @@ struct Engine {
 				buffer[i].assign(static_cast<size_t>(cap) * 2, 0);
 		// (2026-11-13, ultime) (2026-12-11, long WAV) for the longest file too: 250 KB.
 		onsetEnv.assign(static_cast<size_t>(std::max(cap, kMaxFileFrames + filePadFrames(192000.f)) / kOnsetHop + 2), 0.f);
-		deformMem.assign(static_cast<size_t>(kTracks) * 4 * kDeformBuf, 0.f);  // (lot 0812H, modules) 512 KB
+		deformMem.assign(static_cast<size_t>(kTracks) * 4 * kDeformBuf, 0.f);
 		hitLog.assign(onsetEnv.size(), 0.f);  // (sons2, breaks)
-		liveMem.assign(static_cast<size_t>(kTracks) * kLiveFrames * 2, 0.f);  // (lot1512 resample) THRU's grains: 4 MB
+		liveMem.assign(static_cast<size_t>(kTracks) * kLiveFrames * 2, 0.f);  // THRU grain history
 		for (int t = 0; t < kTracks; t++) {
 			track[t].buf = t;
 			userOut[t].buf = kTracks + 2 + kAttic + t;
@@ -1698,6 +1711,8 @@ struct Engine {
 			laneDraw(t, (k + 1) % n, k == n - 1 ? pass + 1 : pass, c / n);
 		}
 		float target = laneLock(t, true, 1.f);
+		const float add = laneLock(t, true, 0.f, true);
+		tr.laneAdd += std::max(-1.f / (0.002f * sr), std::min(1.f / (0.002f * sr), add - tr.laneAdd));
 		const float slow = 1.f / (0.002f * sr);
 		if (target <= tr.laneG)
 			tr.laneUp = 0.f;
@@ -1731,7 +1746,7 @@ struct Engine {
 	}
 	/// The lock of the step playing on track `t`: VOL (`vol`, CUT = 0) or
 	/// FILTER, sliding to the next step's when its SLIDE says LOCK; none = `own`.
-	float laneLock(int t, bool vol, float own) const {
+	float laneLock(int t, bool vol, float own, bool additive = false) const {
 		const Track& tr = track[t];
 		int k = tr.laneK;
 		if (k < 0 || !laneFires(t, k))
@@ -1740,8 +1755,12 @@ struct Engine {
 		auto valueOf = [&](const LaneStep& x, bool fires) {
 			if (!fires)
 				return own;
-			if (vol)
-				return (x.flags & LF_CUT) ? 0.f : (x.vol >= 0.f ? x.vol : own);
+			if (vol) {
+				if (x.flags & LF_CUT) return 0.f;
+				if (core::hasOffset(x.vol)) return additive ? x.vol - 3.f : 1.f;
+				return !additive && x.vol >= 0.f ? x.vol : own;
+			}
+			if (core::hasOffset(x.filt)) return 2.f * core::stepPlay((own + 1.f) * 0.5f, x.filt) - 1.f;
 			return x.filt > -1.5f ? x.filt : own;
 		};
 		float v = valueOf(s, true);
@@ -2427,7 +2446,7 @@ struct Engine {
 		shpKey[t] = key;
 		float vel = tr.ov ? tr.hitVel : core::velvol::kPlain;
 		if (own && ls(t, tr.laneK).vol >= 0.f)
-			vel = std::min(1.f, ls(t, tr.laneK).vol);
+			vel = core::stepPlay(kv(pT(t, T_LEVEL)), ls(t, tr.laneK).vol);
 		const bool low = shpEnv[t].vol.on && shpEnv[t].vol.level[0] < 0.05f;
 		shapeStrike(t, vel, fresh, low && attackAt(t, pos, step));
 	}
@@ -3590,8 +3609,10 @@ struct Engine {
 			// (lot 0812F recolte, G11) the steps (an empty lane: nothing)
 			if (laneOn[t])
 				laneSample(t);
-			else if (tr.laneG != 1.f)
+			else {
 				tr.laneG = std::min(1.f, tr.laneG + 1.f / (0.002f * sr));
+				tr.laneAdd -= std::max(-1.f / (0.002f * sr), std::min(1.f / (0.002f * sr), tr.laneAdd));
+			}
 			double P = playFrames(t);
 			double step = stepOf(t);
 			double tl = timeline(t);
@@ -3714,8 +3735,15 @@ struct Engine {
 					int nh = onsetsReady(t) ? hitCount[t] : 0;
 					tr.st.sample(src, pos, step, natural, hitAt[t], nh, tr.take.frames, sr, l, r);
 				}
-				else if ((keeps || semis != 0) && std::fabs(step - natural) > 1e-6 * std::fabs(natural)) {
+				else if (tr.grainsOn || ((keeps || semis != 0) && std::fabs(step - natural) > 1e-6 * std::fabs(natural))) {
 					int G = std::max(64, static_cast<int>(kGrainSeconds * sr));
+					const bool direct = !(keeps || semis != 0) || std::fabs(step - natural) <= 1e-6 * std::fabs(natural);
+					if (direct) natural = step;
+					else tr.directIn = G;
+					// Keep both heads where they were when the pitch changed.
+					if (tr.grainsOn && natural != tr.grainNat)
+						for (int g = 0; g < 2; ++g)
+							tr.grainStart[g] += (tr.grainNat - natural) * tr.grainAge[g];
 					tr.grainNat = natural;
 					if (!tr.grainsOn) {
 						tr.grainsOn = true;
@@ -3733,7 +3761,7 @@ struct Engine {
 							tr.grainAge[g] = 0;
 							tr.st.hop = G / 2;
 							const GrainMono mono{buffer[tr.buf].data(), tr.take.start, tr.take.frames, wrapOf(tr.take)};
-							tr.grainStart[g] = tr.st.search(mono, tr.grainStart[1 - g] + natural * tr.grainAge[1 - g], pos + (step - natural) * (G / 2),
+							tr.grainStart[g] = direct ? pos : tr.st.search(mono, tr.grainStart[1 - g] + natural * tr.grainAge[1 - g], pos + (step - natural) * (G / 2),
 							                                0.0095 * tr.take.recRate, natural, sr);
 						}
 						double s0 = std::sin(3.141592653589793 * tr.grainAge[g] / G);
@@ -3744,6 +3772,7 @@ struct Engine {
 						r += w * gr;
 						tr.grainAge[g]++;
 					}
+					if (direct && --tr.directIn <= 0) tr.grainsOn = false;
 				}
 				else {
 					tr.grainsOn = false;
@@ -3837,7 +3866,7 @@ struct Engine {
 				tapL[t] = l;
 				tapR[t] = r;
 			}
-			float level = kv(pT(t, T_LEVEL)) * tr.gain * xfGain(t) * tr.take.make;  // (r2) the rack crossfader: 1 = as before
+			float level = core::stepUnit(kv(pT(t, T_LEVEL)) + tr.laneAdd) * tr.gain * xfGain(t) * tr.take.make;  // (r2) the rack crossfader: 1 = as before
 			if (tr.fade < 1.f)  // (v2) FADE, heard as its square (1: as before, to the sample)
 				level *= tr.fade * tr.fade;
 			if (tr.laneG != 1.f)  // (lot 0812F recolte, G11) CUT / VOL of the step (1: as before)
@@ -4171,7 +4200,8 @@ struct Engine {
 		double dens = grainDensityHz(grain[t][GR_DENS]);
 		double speed = semiRatio(transpose(t));
 		// A grain and the room it needs behind the head stay inside the live frames.
-		int len = std::max(16, std::min(static_cast<int>(kLiveFrames / (2.0 * (speed + 1.0))), static_cast<int>(size * sr)));
+		const double history = std::min(double(kLiveFrames), sr * (65536.0 / 48000.0));
+		int len = std::max(16, std::min(static_cast<int>(history / (2.0 * (speed + 1.0))), static_cast<int>(size * sr)));
 		int inGrains = 0;
 		for (int u = 0; u < kTracks; u++)
 			inGrains += grainsHeard(u) ? 1 : 0;
@@ -4188,7 +4218,7 @@ struct Engine {
 					}
 			if (g) {
 				// Far enough back that a grain read faster than the head never reaches it.
-				double back = 2.0 + std::max(0.0, (speed - 1.0) * len) + grainUni() * grain[t][GR_SPRAY] * std::min(0.6 * sr, kLiveFrames * 0.5);
+				double back = 2.0 + std::max(0.0, (speed - 1.0) * len) + grainUni() * grain[t][GR_SPRAY] * std::min(0.6 * sr, history * 0.5);
 				back = std::min(back, kLiveFrames - 2.0 - std::max(1.0, speed) * len);
 				g->on = true;
 				g->age = 0;

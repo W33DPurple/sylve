@@ -105,10 +105,12 @@ struct Graine : Instrument {
 		for (int o = 0; o < core::kCvOuts; o++)
 			configOutput(CVOUT_OUTPUT + o, string::f("CV OUT %d: the source chosen (right click, or MOD:CV OUT on the Push)", o + 1));
 		surface_->setSampleRate(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
+		surface_->prepareResampleRate();
 	}
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
 		Instrument::onSampleRateChange(e);
 		surface_->setSampleRate(e.sampleRate);
+		surface_->prepareResampleRate();
 	}
 
 	// --- Instrument -----------------------------------------------------------------------
@@ -400,6 +402,8 @@ struct Graine : Instrument {
 		return rackTarget() == core::rackgen::T_NOTES ? graine::GT_SEQ : rackTarget() == core::rackgen::T_SOUND ? graine::GT_SOUNDS : rackTarget() == core::rackgen::T_BOTH ? graine::GT_ALL : -1;
 	}
 	bool rackTargetCan(int, bool) const override { return true; }
+	void serviceGenSave() override { serviceFiles(); }
+	bool genInProgress() const override { return surface_->genBar.waiting() || surface_->genLateMask || surface_->fileGenOut.load(std::memory_order_acquire) > 0; }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;
@@ -435,6 +439,13 @@ struct Graine : Instrument {
 	const char* rateAbsent() const override { return "its steps are Core's 1/16"; }  // (corrjeu) Double held + 1-4 = DIRECTION
 	bool playDirHas() const override { return true; }  // (corrjeu, M9) DIRECTION
 	bool soundInitHas() const override { return true; }  // (ergo) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		readPanel();
+		surface_->startAgain();
+		writePanel();
+	}
+#endif
 	void soundInit() override {
 		readPanel();
 		surface_->soundInit();
@@ -1283,6 +1294,10 @@ struct Graine : Instrument {
 				char stamp[48];
 				std::snprintf(stamp, sizeof(stamp), "_%lld.wav", static_cast<long long>(system::getUnixTime()));
 				path = system::join(dir, std::string(b->name) + stamp);
+				// Two short takes may finish in the same second.
+				const std::string base = path.substr(0, path.size() - 4);
+				for (int n = 2; system::exists(path); ++n)
+					path = base + "_" + std::to_string(n) + ".wav";
 				if (!recolte::Wav::write(path, b->data.data(), b->frames, b->rate))
 					path.clear();
 			}
@@ -1290,7 +1305,15 @@ struct Graine : Instrument {
 				path.clear();
 			}
 			paths_[slot] = path;  // not written: the take plays, the patch will not find it again
-			fileIdSet(slot, path, false, 0, true);  // (lot2012 retourB)
+			// A take replaces audio just like a dropped file. Its predecessor
+			// must be in the history even when both takes have the same length.
+			auto& s = *surface_;
+			if (!s.dropIn.load(std::memory_order_acquire))
+				for (int i = 0; i < graine::kSlots; ++i)
+					s.dropWas[i] = s.fileId[i].load(std::memory_order_acquire);
+			fileIdSet(slot, path, true, 0, true);
+			s.dropId[slot].store(s.fileId[slot].load(std::memory_order_acquire), std::memory_order_release);
+			s.dropIn.store(1, std::memory_order_release);
 			surface_->loader.put(slot, b);
 		}
 	}
@@ -1605,6 +1628,7 @@ struct Graine : Instrument {
 		}
 		if (--editorCountdown_ <= 0) {
 			editorCountdown_ = static_cast<int>(args.sampleRate / 30.f);
+			s.mod.publish();  // LINKS reads the published routes, even with the editor closed
 			s.publishEditor();
 		}
 		s.engine.notesOff = notesOff.load(std::memory_order_relaxed);  // (corr2 rythme, R1)

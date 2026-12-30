@@ -190,7 +190,7 @@ struct Scanned {
 				o.live = false;
 				continue;
 			}
-			const float hz = std::fmin(vi.hz * std::exp2((in.pitchCents + in.spread * ((i & 1) ? 2.5f : -2.5f)) / 1200.f), 0.4f * sr);
+			const float hz = std::fmin(vi.hz * std::exp2((in.pitchCents + in.rowSpread * ((i & 1) ? 2.5f : -2.5f)) / 1200.f), 0.4f * sr);
 			if (!o.live) {
 				o = Voice();
 				for (int k = 0; k < kN; k++) {
@@ -250,7 +250,7 @@ struct Scanned {
 			if (sharp > 0.f)
 				y = (1.f - 0.5f * sharp) * y + 3.f * sharp * ((3.f * c3 * f + 2.f * c2) * f + c1);
 			y *= vi.amp;
-			const float pan = 0.6f * in.spread * ((i & 1) ? 1.f : -1.f);
+			const float pan = 0.6f * in.rowSpread * ((i & 1) ? 1.f : -1.f);
 			l += y * (1.f - pan);
 			r += y * (1.f + pan);
 		}

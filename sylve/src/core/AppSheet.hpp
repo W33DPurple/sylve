@@ -17,6 +17,7 @@ struct SheetCell {
 	int enc = 0, element = 0;
 	float min = 0.f, max = 1.f, def = 0.f;
 	bool stepped = false;
+	int commonSlot = -1;
 };
 /// The settings: facade::EditorWidget.
 struct Sheet {

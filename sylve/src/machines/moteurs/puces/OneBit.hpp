@@ -24,7 +24,26 @@ struct OneBit {
 	Edge e;
 	Dc dc;
 	float ph[kNotes + 1] = {}, inc[kNotes + 1] = {}, w = 0.3f, cur = 0.f, sweep = 1.f, sweepC = 1.f, amount = 0.f, wide = 0.3f, turn = 0.f, turnInc = 0.f;
-	float gBox = 0.1f, b1 = 0.f, b2 = 0.f, c1 = 0.f, c2 = 0.f, gTin = 0.2f, box = 0.f, gain = 1.f, lp = 0.f;
+	float box = 0.f, gain = 1.f;
+	// Fixed speaker filters. The two bandpasses keep their original centre
+	// frequencies and damping. Only their sum and the cone feed the lowpass.
+	struct Section {
+		float b = 0.f, a1 = 0.f, a2 = 0.f, z1 = 0.f, z2 = 0.f;
+		void set(float sr, float hz, float damping, bool low) {
+			const float g = racine::basse::warp(hz, sr);
+			const float d = 1.f / (1.f + damping * g + g * g);
+			b = (low ? g * g : g) * d;
+			a1 = 2.f * (1.f - g * g) * d;
+			a2 = (damping * g - 1.f - g * g) * d;
+		}
+		float process(float in, bool low) {
+			const float x = b * in, y = x + z1;
+			z1 = (low ? 2.f * x : 0.f) + a1 * y + z2;
+			z2 = (low ? x : -x) + a2 * y;
+			return y;
+		}
+		void reset() { z1 = z2 = 0.f; }
+	} body, tin, cone;
 	float wi[kNotes + 1] = {};  // PIN: a pulse lasts as long whatever its note; the others: a part of its cycle
 	float srOf = -1.f;  // the rate its constants were worked out for
 	int mode = 0, notes = 1, who = 0;
@@ -37,7 +56,10 @@ struct OneBit {
 		for (int i = 0; i <= kNotes; i++)
 			ph[i] = kAt[i];
 		sweep = 1.f;
-		b1 = b2 = c1 = c2 = lp = turn = 0.f;
+		body.reset();
+		tin.reset();
+		cone.reset();
+		turn = 0.f;
 		who = 0;
 		cur = 0.f;
 		fresh = true;
@@ -60,8 +82,9 @@ struct OneBit {
 		if (a.sr != srOf) {
 			srOf = a.sr;
 			sweepC = std::exp(-16.f / (0.15f * a.sr));
-			gBox = racine::basse::warp(1900.f, a.sr);
-			gTin = racine::basse::warp(4300.f, a.sr);
+			body.set(a.sr, 1900.f, 0.45f, false);
+			tin.set(a.sr, 4300.f, 0.35f, false);
+			cone.set(a.sr, 5000.f, 1.414214f, true);
 		}
 		sweep = fresh ? 1.f : sweep * sweepC;
 		const float x = clamp01(a.q[WIDTH] + 0.6f * a.tone);
@@ -148,14 +171,9 @@ struct OneBit {
 		turn += inTurn ? turnInc * left : 0.f;
 		float y = gain * dc.process(e.out(cur));
 		if (box > 0.f) {  // two resonances, and no bass
-			auto band = [](float x, float g, float k, float& s1, float& s2) {
-				const float hp = (x - (k + g) * s1 - s2) / (1.f + g * (k + g)), bp = g * hp + s1, l = g * bp + s2;
-				s1 = g * hp + bp;
-				s2 = g * bp + l;
-				return bp;
-			};
-			const float t = 1.5f * band(y, gBox, 0.45f, b1, b2) + 0.9f * band(y, gTin, 0.35f, c1, c2);
-			y += box * (t - 0.9f * y);
+			const float t = 1.5f * body.process(y, false) + 0.9f * tin.process(y, false);
+			const float speaker = 1.07f * cone.process(t + 0.1f * y, true);
+			y += box * (speaker - y);
 		}
 		return y;
 	}

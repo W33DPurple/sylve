@@ -237,6 +237,34 @@ struct Line {
 	}
 };
 
+/// DELAY restarts on a pad press. Invalidate the history in constant time,
+/// including a tap that straddles the first sample of the new throw.
+struct EchoLine {
+	Line line;
+	int available = 0;
+	void alloc(int samples) {
+		line.alloc(samples);
+		clear();
+	}
+	void clear() {
+		available = 0;
+		// When only the newest of four taps is valid, the other three
+		// are the samples immediately before the start of this throw.
+		if (!line.buf.empty())
+			for (int k = 1; k <= 3; k++)
+				line.buf[static_cast<size_t>((line.w - k) & line.mask)] = 0.f;
+	}
+	void push(float x) {
+		line.push(x);
+		if (available < line.mask)
+			available++;
+	}
+	float tapHermite(float d) const {
+		d = clampf(d, 2.f, static_cast<float>(line.mask - 3));
+		return static_cast<int>(d) - 1 <= available ? line.tapHermite(d) : 0.f;
+	}
+};
+
 /// (2026-11-05, son) The dry of an effect whose wet comes late (an oversampled
 /// pedal, a delay line at rest), delayed by as much, so that a partial mix
 /// does not comb. `on` = the effect runs: the delayed dry comes in over 3 ms,

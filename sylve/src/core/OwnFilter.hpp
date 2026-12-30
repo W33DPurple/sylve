@@ -17,6 +17,7 @@
 #include "GrownSwitch.hpp"
 #include "GenFilter.hpp"  // (corrfiltres) the steps by name, what a GEN draws among them
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -77,11 +78,18 @@ struct OwnFilter {
 	housefx::TempoClock clock;  // FilterPlus's LFO is off here: never read
 	int model = 0;              // the one asked (0 = the machine's own)
 	int fade = 0, fadeLen = 720;
+	float resonance = -1.f, stepRes = 1.f / 720.f, ringScale = 1.f;
+	int silent = 0;
+	housefx::Follower stereoLevel;
+	bool bandTrimmed = false;  // TrackChain already raises BANDPASS by up to 15 dB
 	bool fresh = false;         // the machine's filter comes back: its state to zero
 	void setSampleRate(float rate) {
 		fp.setSampleRate(rate);
-		if (midSide)
+		stepRes = 1.f / (0.015f * rate);
+		if (midSide) {
 			ms.setSampleRate(rate);
+			stereoLevel.set(0.003f, 0.12f, rate);
+		}
 		fadeLen = static_cast<int>(0.015f * rate);
 		fadeLen = fadeLen < 1 ? 1 : fadeLen;
 		fade = 0;
@@ -96,6 +104,10 @@ struct OwnFilter {
 	}
 	void restart() {
 		restartPlus(fp);
+		resonance = -1.f;
+		silent = 0;
+		stereoLevel.reset();
+		ringScale = 1.f;
 		if (midSide)
 			ms.restart();
 	}
@@ -141,12 +153,57 @@ struct OwnFilter {
 		env = env < -1.f ? -1.f : (env > 1.f ? 1.f : env);
 		float q[8] = {(oct < -1.f ? -1.f : oct) * 0.1f, reso < 0.f ? 0.f : (reso > 1.f ? 1.f : reso), 0.f, 0.f, 0.5f + 0.5f * env, 0.f, 0.f, 0.f};
 		int m = ownFilterPlus(model);
-		if (!midSide || mono) {
-			q[2] = static_cast<float>(m >= 0 ? m : fp.modelPlayed());  // fading out to the machine's own: the model that played
-			fp.process(l, r, q, clock, mono);
+		const int playing = m >= 0 ? m : fp.modelPlayed();
+		const bool rings = playing == housefx::P_MS20 || playing == housefx::P_POLIVOKS || playing == housefx::P_LADDER;
+		// Let the loop die even at partial trim. Keep short gaps and zero crossings intact.
+		if (!rings || std::fabs(l) > 1e-8f || (!mono && std::fabs(r) > 1e-8f)) {
+			if (silent >= 8 * fadeLen && ringScale == 0.f)
+				restart();
+			silent = 0;
+		}
+		else if (silent < 8 * fadeLen)
+			++silent;
+		const bool damping = silent >= 8 * fadeLen;
+		// A cold POLIVOKS can start oscillating even before the first note.
+		if ((silent && resonance < 0.f) || (damping && ringScale == 0.f)) {
+			l = r = 0.f;
 			return;
 		}
-		ms.process(*this, l, r, q, m);
+		// Slew only the range where the loop can sing.
+		if (rings && resonance >= 0.f && (resonance > 0.7f || q[1] > 0.7f))
+			q[1] = std::clamp(q[1], resonance - stepRes, resonance + stepRes);
+		resonance = q[1];
+		// Keep the original curve through 70%, then approach Q=7.8 instead of 20.
+		if (playing == housefx::P_BANDPASS && !bandTrimmed && q[1] > 0.7f)
+			q[1] = 0.7f + (q[1] - 0.7f) / 15.f;
+		// In mid/side the MS-20 detector only sees the centre. Opposite
+		// channels still have energy and must not disappear at full resonance.
+		const bool stereoTrim = midSide && !mono && playing == housefx::P_MS20;
+		if (stereoTrim)
+			stereoLevel.process(0.5f * (std::fabs(l) + std::fabs(r)));
+		if (!midSide || mono) {
+			q[2] = static_cast<float>(playing);
+			fp.process(l, r, q, clock, mono);
+		}
+		else
+			ms.process(*this, l, r, q, m);
+		if (rings || ringScale < 1.f) {
+			// Self-oscillation sets its own level. Follow the input above
+			// the knee, using the existing 3 ms / 120 ms ENV detector.
+			float target = 1.f;
+			if (rings) {
+				const bool ms20 = playing == housefx::P_MS20;
+				const bool ladder = playing == housefx::P_LADDER;
+				const float knee = ms20 ? 0.8f : 0.7f;
+				const float blend = std::clamp((resonance - knee) * 8.f, 0.f, 1.f);
+				const float level = (stereoTrim ? stereoLevel.env : fp.env.env) * (ms20 ? 0.32f : (ladder ? 0.15f : 0.21f));
+				target += blend * (std::min(ms20 ? 0.56f : 0.5f, level) - 1.f);
+			}
+			// Release the trim slowly as the loop dies or the model changes.
+			ringScale = damping ? std::max(0.f, ringScale - stepRes) : std::clamp(target, ringScale - 8.f * stepRes, ringScale + stepRes);
+			l *= ringScale;
+			r *= ringScale;
+		}
 	}
 
 	// (lot2012 filtres2) MS-20 and WASP (the dearest: oversampled; BRUME's eight

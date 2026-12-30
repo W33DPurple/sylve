@@ -362,7 +362,7 @@ vifs.push(f);
 return `<g id="bv${vifs.length - 1}" pointer-events="none">${f(temps())}</g>`;
 };
 if (typeof document != "undefined")
-setInterval(() => {
+listen("cadre", () => {
 const bouge_ = m == NOM && e().vue == "MOVES"; // the drones go on when the clock stops
 if (m != NOM || document.hidden || !(marche || bouge_)) return;
 if (bouge_) { const r = String(sylve.act("live", "", 0)); if (r[0] == "1" && r.length > 3) MO_ = JSON.parse(r.slice(1)); }
@@ -370,7 +370,7 @@ vifs.forEach((f, i) => {
 const g = $("#bv" + i);
 if (g) g.innerHTML = f(temps());
 });
-}, 60);
+});
 const defs = () =>
 "<defs>" +
 TE.map(
@@ -448,7 +448,7 @@ T(x + 24, cy + 5, "" + (v + 1), 13.5, tait(v) ? FAINT : INK) +
 liste(x + 38, cy - 13, 116, 26, LM.moteurs[E.v], menuE, {
 s: 13,
 c: tait(v) ? DIM : c,
-h: "The engine of this layer: " + LM.roles[E.v],
+h: LM.moteurs[E.v] == "Binaural" ? "Wear headphones so each ear hears a different pitch." : /^(Grains|Tape|Mimeo)$/.test(LM.moteurs[E.v]) ? "Feed this engine from a playing layer or an audio input." : "The engine of this layer: " + LM.roles[E.v],
 }) +
 bouton(x + 158, cy - 13, 25, 26, "M", q.mu, () => (q.mu = !q.mu), {
 s: 13,
@@ -1175,7 +1175,7 @@ X = (u) => x + w * u;
 return zone(
 {
 h: "The filter: drag sideways for Tone, up for Resonance.",
-v0: () => [cu, V("Reso")],
+...initAxes([id("Tone"), id("Reso")]), v0: () => [cu, V("Reso")],
 tire: (dy, dx, q) => {
 ecrire(id("Tone"), lim(q.v0[0] + dx / w, 0, 1));
 ecrire(id("Reso"), lim(q.v0[1] + dy / h, 0, 1));
@@ -1202,7 +1202,7 @@ ht = y + 10,
 d = `M${x + 10} ${b}C${f1(x + 10 + (X1 - x - 10) * 0.6)} ${b} ${f1(x + 10 + (X1 - x - 10) * 0.5)} ${ht} ${f1(X1)} ${ht}H${f1(X2)}C${f1(X2 + (X3 - X2) * 0.35)} ${ht} ${f1(X2 + (X3 - X2) * 0.35)} ${b} ${f1(X3)} ${b}`,
 p = (X, Y, f) =>
 zone(
-{ v0: f.v0, tire: f.tire, h: f.h },
+{ ...initDial(f.key), v0: f.v0, tire: f.tire, h: f.h },
 C(X, Y, 14, "transparent") +
 C(X, Y, 7, K.noir, `stroke="${K.txt}" stroke-width="2.4"`),
 "e",
@@ -1211,14 +1211,14 @@ return (
 `<path d="${d}Z" fill="url(#nap)"/>` +
 L(d, K.cerne, ep) +
 p(X1, ht, {
-h: "Drag: how long the note takes to rise",
-v0: () => V("Swell"),
+h: "Drag to set the rise of the next note. Play it again to hear the change.",
+key: id("Swell"), v0: () => V("Swell"),
 tire: (dy, dx, q) =>
 ecrire(id("Swell"), lim(q.v0 + dx / (w * 0.36), 0, 1)),
 }) +
 p(X3, b, {
-h: "Drag: how long the note takes to fade",
-v0: () => V("Release"),
+h: "Drag to set the fade next time you let go.",
+key: id("Release"), v0: () => V("Release"),
 tire: (dy, dx, q) =>
 ecrire(id("Release"), lim(q.v0 + dx / (w * 0.36), 0, 1)),
 }) +
@@ -1344,8 +1344,11 @@ propres(
 ks.filter((k) => {
 const mo = moteur_(e().ed);
 if (k == "Partials") return V("Tuning") == 1 || S[id(k)].vu;
-if (k == "XFM") return V("Model") > 0;
-if (k == "Feed") return V("Source") > 0;
+if (mo == "PS-3100" && HORS_COUCHE.PS3100.includes(k)) return false;
+if ((mo == "Plonk" || mo == "Grains") && HORS_COUCHE[mo].includes(k)) return false;
+if (k == "Position" || k == "Spread") return !HORS_COUCHE[k].includes(mo);
+if (k == "Feed") return HORS_COUCHE.fed.includes(mo);
+if (k == "Source") return V("XFM") > 0 || HORS_COUCHE.fed.includes(mo) || HORS_COUCHE.listens.includes(mo);
 return true;
 }),
 );

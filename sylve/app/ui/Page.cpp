@@ -11,6 +11,7 @@
 #include "../../src/core/AppImage.hpp"
 #include "../../src/core/AppMore.hpp"
 #include "../../src/core/AppSheet.hpp"
+#include "../../src/core/AppSmall.hpp"
 #include "../../src/core/AppSpot.hpp"
 #include "../../src/core/Editor.hpp"
 #include "../../src/core/Instrument.hpp"
@@ -241,7 +242,7 @@ static void commons(Instrument* inst, std::vector<appcore::More>& out) {
 		l.add(level[b], "", 0.f, 1.f, 0.f, false, [=] {
 			engine::ParamQuantity* q = H().core ? H().core->m->getParamQuantity(p) : nullptr;
 			return q ? q->getScaledValue() : 0.f;
-		}, [=](float v) { if (engine::ParamQuantity* q = H().core ? H().core->m->getParamQuantity(p) : nullptr) q->setScaledValue(v); })
+		}, [=](float v) { if (H().core) appcore::turnMix(H().core->m, p, v, appcore::pageMixGesture); })
 			.words = [=](float v) {
 				engine::ParamQuantity* q = H().core ? H().core->m->getParamQuantity(p) : nullptr;
 				return q && std::fabs(q->getScaledValue() - v) < 1e-4f ? q->getDisplayValueString() + q->getUnit() : string::f("%.0f %%", v * 100.f);
@@ -298,7 +299,10 @@ struct Wide : appcore::Sheet {
 		else if (in) in->sheetSet(n, v, first);
 	}
 	void sheetEnd() override { if (in) in->sheetEnd(); }
-	int sheetMod(int n) override { return in && !at(n) ? in->sheetMod(n) : -1; }
+	int sheetMod(int n) override {
+		if (const appcore::More* m = at(n)) return m->mod;
+		return in ? in->sheetMod(n) : -1;
+	}
 	void sheetWords(int n, float v, char* out, size_t size) override {
 		const appcore::More* m = at(n);
 		if (!m) { if (in) in->sheetWords(n, v, out, size); return; }
@@ -316,17 +320,56 @@ struct Wide : appcore::Sheet {
 			for (int k = int(c.min); k <= int(c.max); k++) menu->addChild(createMenuItem(c.words ? c.words(float(k)) : string::f("%d", k), CHECKMARK(int(std::lround(c.get())) == k), [=] { c.set(float(k)); }));
 			return;
 		}
-		menu->addChild(createMenuItem("As it was at first", "", [=] { c.set(c.def); }));
+		menu->addChild(createMenuItem("Initialize (" + (c.words ? c.words(c.def) : string::f("%.3g", double(c.def))) + ")", "", [=] { c.set(c.def); }, std::fabs(c.get() - c.def) < 1e-6f));
 	}
 	void sheetElement(int e) override { if (in) in->sheetElement(e); }
 	int sheetElementNow() const override { return in ? in->sheetElementNow() : 0; }
 	const char* sheetButton(int n, int& state) override { return in ? in->sheetButton(n, state) : nullptr; }
 	bool sheetPress(const char* name) override { return in && in->sheetPress(name); }
 	core::EditorLink* sheetLink() override { return in ? in->sheetLink() : nullptr; }
+	void bind(app::ModuleWidget* mw, Instrument* inst) {
+		in = within<appcore::Sheet>(mw);
+		made = false;
+		auto* m = within<appcore::Mores>(mw);
+		fill = [this, inst, m] {
+			commons(inst, more);
+			if (m) m->appMore(more);
+		};
+		of = [m] { return m ? m->appMoreKey() : 0u; };
+	}
+};
+
+// The sound host edits the same cells as a page, including its extra settings.
+std::unique_ptr<appcore::Sheet> machineSheet(app::ModuleWidget* mw) {
+	auto sheet = std::make_unique<Wide>();
+	sheet->bind(mw, dynamic_cast<Instrument*>(mw->module));
+	return sheet;
+}
+
+// Change only the notes. Unseating a guest would also disconnect its MOD outputs.
+struct GuestTurn : history::ModuleAction {
+	int side, before, after;
+	GuestTurn(int64_t guest, int s, int mode) : side(s), before(mode), after(mode == 2 ? 0 : 2) { moduleId = guest; }
+	static void apply(const std::vector<GuestTurn>& changes) {
+		if (changes.empty()) return;
+		auto* a = new history::ComplexAction;
+		a->name = "switch guest notes";
+		for (const auto& change : changes) a->push(new GuestTurn(change.moduleId, change.side, change.before));
+		a->redo();
+		APP->history->push(a);
+	}
+	void put(int mode) {
+		if (auto* g = dynamic_cast<appcore::Small*>(APP->engine->getModule(moduleId)))
+			g->guestMode(side, mode);
+	}
+	void undo() override { put(before); }
+	void redo() override { put(after); }
 };
 
 /// One machine's page: its engine, what it drew last.
 struct One {
+	uint64_t mixGesture = 0;  // SESSION and CORE send the last change while drawing after release
+	LinkPanel panel;
 	int64_t id = -1;
 	std::string name, text, broken;  // `broken`: why it stopped; the panel comes back
 	js::Engine js;
@@ -347,6 +390,12 @@ struct One {
 	double seen = 0.0;
 	std::string hint;
 	app::ModuleWidget* mw = nullptr;
+	// A reloaded session can reuse both the id and the panel address. The
+	// sheet, its editor callbacks and pending clicks belong to this panel only.
+	WeakPtr<app::ModuleWidget> owner;
+	bool belongsTo(const Item* i) {
+		return i && i->mw && owner.get() == i->mw;
+	}
 	Instrument* inst = nullptr;
 	int root = -1, mood = -1, now = -2, next = -2;  // the key and the scenes, as the page was told
 	uint32_t used = 0;
@@ -471,7 +520,7 @@ struct One {
 		std::vector<std::pair<std::string, float>> l;
 		l.swap(later);
 		for (auto& c : l) {
-			if (!itemOf(id)) return;
+			if (!belongsTo(itemOf(id))) return;
 			const std::function<void()> open = door(c.first);
 			Book(open).act(c.first, c.second);
 		}
@@ -501,7 +550,20 @@ struct One {
 			for (Item& h : H().items)
 				if (me && h.id != id && !h.aux && H().takes(h, me->m->model->slug)) {
 					const int64_t to = h.id;
-					r.push_back({h.name, h.name == now, [i, to] { H().seat(i, to); }, ""});
+					std::string reason;
+					const auto& guest = me->m->model->slug;
+					if (h.name == now && (guest == "Turing" || guest == "Keys" || guest == "Chords" || guest == "Steps")) {
+						auto* target = dynamic_cast<Instrument*>(h.m);
+						if (!target || target->linkVoices() <= 0) reason = "This host takes no notes";
+						else {
+							const auto& link = target->noteLink;
+							if (link.ownerId() < 0) reason = "Note link off";
+							else if (link.ownerId() != id) reason = "Another machine plays this host";
+							else if (link.state() == core::NoteLink::Cable) reason = "Gate cable overrides notes";
+							else if (link.state() == core::NoteLink::Pads) reason = "Release the host pad";
+						}
+					}
+					r.push_back({h.name, h.name == now, [i, to] { H().seat(i, to); }, reason});
 				}
 			r.push_back({"Nobody", now.empty(), [i] { H().seat(i, -1); }, ""});
 		}
@@ -543,8 +605,33 @@ struct One {
 		}
 		else if (inst && (what == "who" || what == "whom")) {
 			const bool mine = what == "whom";  // the notes are this machine's
+			if (!mine && !noteway::takes(inst)) return r;  // only its own sequence, no receiver menu
 			Instrument* me = inst;
 			std::vector<Instrument*> play;
+			std::vector<GuestTurn> stopGuests;
+			if (!mine && me->linkVoices() > 0) {
+				// Guests write directly into the host, without a FOLLOW route.
+				for (const Item& i : H().items) {
+					if (!i.aux) continue;
+					auto* g = dynamic_cast<appcore::Small*>(i.m);
+					const int side = i.m->leftExpander.moduleId == id ? 0 : i.m->rightExpander.moduleId == id ? 1 : -1;
+					if (!g || side < 0) continue;
+					if (side && i.m->model->slug != "Chords")
+						if (Item* left = H().find(i.m->leftExpander.moduleId))
+							if (H().takes(*left, i.m->model->slug)) continue;
+					const int mode = g->guestMode(side);
+					if (mode < 0) continue;
+					const int64_t guestId = i.id;
+					const bool on = mode != 2;
+					const GuestTurn change(guestId, side, mode);
+					if (on) stopGuests.push_back(change);
+					r.push_back({i.name, on, [=] {
+						if (!on && me->noteLink.ownerId() != -1 && me->noteLink.ownerId() != guestId)
+							return H().notice("Another machine plays this host", true);
+						GuestTurn::apply({change});
+					}, "guest notes"});
+				}
+			}
 			for (const noteway::Machine& o : noteway::machines()) {
 				if (o.inst == me) continue;
 				Instrument *from = mine ? me : o.inst, *to = mine ? o.inst : me;
@@ -557,10 +644,14 @@ struct One {
 					if (!mine && !on)  // another one plays it from now on: those before stop
 						for (const noteway::Machine& b : noteway::machines())
 							if (b.inst != me && b.inst != it && noteway::way(b.inst, me) != noteway::NONE) noteway::tick(b.inst, me, false);
+					if (!on) GuestTurn::apply(stopGuests);
 					noteway::tick(mine ? me : it, mine ? it : me, !on);
 				}, on && gets ? gets : ""});
 			}
-			r.insert(r.begin(), Choice{"Nobody", play.empty(), [=] { for (Instrument* p : play) noteway::tick(mine ? me : p, mine ? p : me, false); }, ""});
+			r.insert(r.begin(), Choice{"Nobody", play.empty() && stopGuests.empty(), [=] {
+				GuestTurn::apply(stopGuests);
+				for (Instrument* p : play) noteway::tick(mine ? me : p, mine ? p : me, false);
+			}, ""});
 		}
 		return r;
 	}
@@ -612,20 +703,16 @@ struct One {
 		for (int n = 0; n < cells; n++) {
 			appcore::SheetCell c;
 			sheet->sheetCell(n, c);
-			o += string::f("%s[%s,%s,%s,%d,%d,%.9g,%.9g,%.9g,%d]", n ? "," : "", quoted(c.key).c_str(), quoted(c.name).c_str(), quoted(c.page).c_str(), c.enc, c.element, c.min, c.max, c.def, int(c.stepped));
+			o += string::f("%s[%s,%s,%s,%d,%d,%.9g,%.9g,%.9g,%d,%d]", n ? "," : "", quoted(c.key).c_str(), quoted(c.name).c_str(), quoted(c.page).c_str(), c.enc, c.element, c.min, c.max, c.def, int(c.stepped), c.commonSlot);
 		}
 		return o + "]";
 	}
 	int target(int n) { return sheet && n >= 0 && n < cells ? sheet->sheetMod(n) : -1; }
 	bool open(const Item& i, float high) {
 		id = i.id, name = lower(i.m->model->slug), mw = i.mw, inst = dynamic_cast<Instrument*>(i.m);
+		owner = mw;
 		sheet = &wide, steps = within<appcore::Steps>(i.mw), image = within<appcore::Image>(i.mw);
-		wide.in = within<appcore::Sheet>(i.mw), wide.made = false;
-		wide.fill = [this, m = within<appcore::Mores>(i.mw)] {
-			commons(inst, wide.more);
-			if (m) m->appMore(wide.more);
-		};
-		wide.of = [m = within<appcore::Mores>(i.mw)] { return m ? m->appMoreKey() : 0u; };
+		wide.bind(i.mw, inst);
 		const auto num = [](const std::vector<js::Arg>& a, size_t k) { return k < a.size() ? a[k].n : 0.0; };
 		const auto str = [](const std::vector<js::Arg>& a, size_t k) { return k < a.size() ? a[k].s : std::string(); };
 		typedef const std::vector<js::Arg>& In;
@@ -641,6 +728,12 @@ struct One {
 		js.give("sylve", "played", [this, num](In a, js::Answer& o) { const size_t n = size_t(num(a, 0)); o.number(n < played.size() ? played[n] : 0.f); });
 		js.give("sylve", "marks", [this, num](In a, js::Answer& o) { const size_t n = size_t(num(a, 0)); o.number(n < marks.size() ? marks[n] : 0); });
 		// what moves what: the sources of this machine, its links (a cell, a source, by how much), the settings of a source
+		js.give("sylve", "linksUndo", [](In, js::Answer&) { appcore::undoWanted() = 1; });
+		js.give("sylve", "linksPanel", [this, num](In a, js::Answer& o) {
+			panel.tab = int(num(a, 0)), panel.source = int(num(a, 1)), panel.folded = num(a, 2) != 0;
+			if (!panel.tab) panel.choice = -2;
+			o.number(panel.choice);
+		});
 		js.give("sylve", "sources", [this](In, js::Answer& o) {
 			for (int n = 0; n < int(mods.size()); n++) mods[n] = target(n);  // (a setting of the element chosen follows it)
 			o.say(pageSources(id));
@@ -688,9 +781,20 @@ struct One {
 				sheet->sheetCell(n, c);
 				if (c.max > c.min && pageArmed(id, target(n), (float(num(a, 1)) - value[n]) / (c.max - c.min), first)) return;
 			}
+			appcore::pageMixGesture = mixGesture;
 			if (sheet) sheet->sheetSet(n, float(num(a, 1)), first);
+			appcore::pageMixGesture = 0;
 		});
 		js.give("sylve", "end", [this](In, js::Answer&) { if (sheet) sheet->sheetEnd(); pageSourceEnd(); });
+		js.give("sylve", "initialize", [this, num](In a, js::Answer&) {
+			const int n = int(num(a, 0));
+			if (!sheet || n < 0 || n >= int(value.size())) return;
+			appcore::SheetCell c;
+			sheet->sheetCell(n, c);
+			appcore::pageMixGesture = mixGesture;
+			if (c.max > c.min) sheet->sheetSet(n, c.def, num(a, 1) > 0.5);
+			appcore::pageMixGesture = 0;
+		});
 		js.give("sylve", "menu", [this, num](In a, js::Answer&) { if (sheet) sheet->sheetMenu(int(num(a, 0)), num(a, 1) > 0.5); });
 		js.give("sylve", "step", [this, num, str](In a, js::Answer&) {
 			if (!steps) return;
@@ -743,9 +847,13 @@ struct One {
 				if (!inst || to < 0 || to > 31) return;
 				if (!inst->rackCopyFromHas()) return inst->rackCopySceneFrom(n, to);  // these keep the ask for their audio thread
 				core::AppLink& x = inst->app;
-				x.sceneFrom = n, x.sceneTo = to, x.sceneGo = false, x.ask(core::AppLink::W_SCENE);
+				x.askScene(n, to, false);
 			}
+			else if ((w == "go" || w == "now") && inst && inst->appOpenBlank(n, w == "now")) return;
 			else if (l) l->scene(w == "go" ? core::SC_GO : w == "now" ? core::SC_NOW : w == "keep" ? core::SC_STORE : w == "copy" ? core::SC_COPY : core::SC_CLEAR, n);
+		});
+		js.give("sylve", "again", [this, num](In a, js::Answer&) {
+			if (inst) inst->app.ask(num(a, 0) ? core::AppLink::W_AGAIN_ONE : core::AppLink::W_AGAIN);
 		});
 		js.give("sylve", "pattern", [this, num, str](In a, js::Answer& o) {
 			const std::string w = str(a, 0);
@@ -802,7 +910,9 @@ struct One {
 			if (name == "foret" && str(a, 0) == "findVoices")
 				return o.say("1" + finderVoices(int(num(a, 2))));
 			auto* d = dynamic_cast<appcore::Does*>(mw);
+			appcore::pageMixGesture = mixGesture;
 			const bool ok = d && d->appDo(str(a, 0).c_str(), str(a, 1).c_str(), int(num(a, 2)), said);
+			appcore::pageMixGesture = 0;
 			o.say(ok ? "1" + said : "0" + said);
 		});
 		// the element its panel edits (a track, a sound): set, 0 or more, and what it is now
@@ -969,10 +1079,13 @@ struct Pages : widget::OpaqueWidget, appcore::Spots {
 	bool every = false;  // the wall is open: they are all kept
 	static constexpr size_t kKept = 6;
 
+	widget::Widget* panel;
 	Pages() {
 		addChild(fb = new widget::FramebufferWidget);
 		fb->dirtyOnSubpixelChange = false;
 		fb->addChild(canvas = new Canvas), canvas->p = this;
+		addChild(panel = createLinkPanel());
+		panel->hide();
 	}
 	/// As wide as its place; a place too low for the least height of a page makes it smaller, whole, in the middle: its
 	/// bottom, and the lists that open there, went under the deck.
@@ -987,6 +1100,11 @@ struct Pages : widget::OpaqueWidget, appcore::Spots {
 	/// The page of a machine, opened if it was not.
 	One* page(const Item& i) {
 		auto k = kept.find(i.id);
+		if (k != kept.end() && !k->second->belongsTo(&i)) {
+			if (by == i.id) held = false;
+			kept.erase(k);
+			k = kept.end();
+		}
 		if (k == kept.end()) {
 			if (!every && kept.size() >= kKept) drop();
 			k = kept.emplace(i.id, std::make_unique<One>()).first;
@@ -1005,7 +1123,7 @@ struct Pages : widget::OpaqueWidget, appcore::Spots {
 	One* hand() {
 		if (!held) return one();
 		const auto k = kept.find(by);
-		return k == kept.end() ? nullptr : k->second.get();
+		return k == kept.end() || !k->second->belongsTo(itemOf(by)) ? nullptr : k->second.get();
 	}
 	void paint(NVGcontext* vg) {
 		if (One* o = one()) ink(vg, o, unit(), over);
@@ -1028,24 +1146,32 @@ struct Pages : widget::OpaqueWidget, appcore::Spots {
 		OpaqueWidget::draw(a);
 	}
 	void step() override {
-		for (auto& k : kept) {
-			if (!k.second->later.empty()) k.second->clicks();
-			if (!k.second->struck.empty() && !held && system::getTime() > k.second->letAt) k.second->let();  // seen or not
-		}
 		for (auto k = kept.begin(); k != kept.end();) {  // the machine is gone, or another session has one of that number
-			const Item* i = itemOf(k->first);
-			i && i->mw == k->second->mw ? ++k : k = kept.erase(k);
+			One& o = *k->second;
+			if (!o.later.empty()) o.clicks();
+			if (!o.belongsTo(itemOf(k->first))) {
+				if (by == k->first) held = false;
+				k = kept.erase(k);
+				continue;
+			}
+			if (!o.struck.empty() && !held && system::getTime() > o.letAt) o.let();
+			++k;
 		}
 		const math::Vec size(kWide * unit(), box.size.y);
 		fb->box.pos.x = left();
 		if (!(fb->box.size.x == size.x && fb->box.size.y == size.y)) fb->box.size = canvas->box.size = size, fb->setDirty();
-		if (visible)
-			if (One* o = one()) {
-				o->frame(high(), held);
-				o->watch(unit() * APP->window->pixelRatio);
-				if (o->id != shown) shown = o->id, over = -1, o->dirty = true;
-				if (o->dirty) o->dirty = false, fb->setDirty();
-			}
+		One* active = visible ? one() : nullptr;
+		if (One* o = active) {
+			o->frame(high(), held);
+			o->watch(unit() * APP->window->pixelRatio);
+			if (o->id != shown) shown = o->id, over = -1, o->dirty = true;
+			if (o->dirty) o->dirty = false, fb->setDirty();
+		}
+		// Just below the one-line header. Native pixels keep the lists readable on a short screen.
+		const float y = 142.f * unit();
+		const float h = std::min(std::max(188.f, 300.f * unit()), box.size.y - y);
+		panel->box = math::Rect(math::Vec(16.f * unit(), y), math::Vec(box.size.x - 32.f * unit(), std::max(0.f, h)));
+		showLinkPanel(panel, active ? active->id : -1, active && active->broken.empty() ? &active->panel : nullptr);
 		if (!every && kept.size() > kKept && !held) drop();  // the wall has just closed: one at an image
 		OpaqueWidget::step();
 	}
@@ -1067,6 +1193,10 @@ struct Pages : widget::OpaqueWidget, appcore::Spots {
 	void tell(const char* what, math::Vec p, float wheel = 0.f) {
 		One* o = hand();
 		if (!o || !o->broken.empty()) return;
+		if (!std::strcmp(what, "pointerdown") || !std::strcmp(what, "contextmenu"))
+			o->mixGesture = appcore::nextMixGesture();
+		else if (!std::strcmp(what, "wheel"))
+			o->mixGesture = 0;
 		const float u = 1.f / std::max(unit(), 0.01f);
 		const math::Vec q = in(p).mult(u);
 		o->look();
@@ -1100,6 +1230,11 @@ struct Pages : widget::OpaqueWidget, appcore::Spots {
 	}
 	void onHover(const HoverEvent& e) override {
 		OpaqueWidget::onHover(e);
+		if (panel->visible && panel->box.contains(e.pos)) {
+			if (over >= 0) over = -1, fb->setDirty();
+			inside = false;
+			return;
+		}
 		mouse = e.pos, inside = true;
 		if (held) return;
 		One* o = one();
@@ -1116,6 +1251,10 @@ struct Pages : widget::OpaqueWidget, appcore::Spots {
 		OpaqueWidget::onLeave(e);
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
+		if (panel->visible && panel->box.contains(e.pos)) {
+			OpaqueWidget::onHoverScroll(e);
+			return;
+		}
 		tell("wheel", mouse, -2.f * (e.scrollDelta.y != 0.f ? e.scrollDelta.y : e.scrollDelta.x));  // a notch: 50 here, 100 in a browser
 		e.consume(this);
 	}
@@ -1173,7 +1312,7 @@ static bool paged(const Item* i) {
 	const auto f = has.find(n);
 	if (!(f == has.end() ? has.emplace(n, system::exists(fileOf(n))).first : f)->second) return false;
 	const auto k = pages_->kept.find(i->id);
-	return k == pages_->kept.end() || k->second->broken.empty();
+	return k == pages_->kept.end() || !k->second->belongsTo(i) || k->second->broken.empty();
 }
 
 /// Every machine at once, its page reduced: the page of the normal view, not another one. A click opens it in large. One of
@@ -1199,7 +1338,7 @@ struct Wall : ui::ScrollWidget {
 		}
 		One* open() const {
 			const auto k = pages_->kept.find(id);
-			return k == pages_->kept.end() || !k->second->broken.empty() ? nullptr : k->second.get();
+			return k == pages_->kept.end() || !k->second->belongsTo(itemOf(id)) || !k->second->broken.empty() ? nullptr : k->second.get();
 		}
 		float unit() const { return fb->box.size.x / kWide; }
 		void paint(NVGcontext* vg) {
@@ -1345,7 +1484,21 @@ std::string pageAsk(const char* what) {
 	return o->went(o->js.call(what, {}, &said), what) ? said : "broken: " + o->broken;
 }
 bool pageKeys(const widget::Widget::HoverKeyEvent& e) {
-	if (!pages_ || e.action == GLFW_RELEASE || !pages_->types()) return false;
+	if (!pages_ || e.action == GLFW_RELEASE) return false;
+	if (!pages_->types()) {
+		// A page can change the mixer, routing or a macro. Its own Undo button
+		// only knows the instrument. Keep Ctrl+Z chronological over the page too.
+		if (!pages_->visible || !pages_->inside || seveOpen() || linksOpen() || arrangementOpen()) return false;
+		const int mods = e.mods & (RACK_MOD_CTRL | GLFW_MOD_SHIFT | GLFW_MOD_ALT | GLFW_MOD_SUPER);
+		const bool z = e.keyName.empty() ? e.key == GLFW_KEY_Z : e.keyName == "z" || e.keyName == "Z";
+		const bool y = e.keyName.empty() ? e.key == GLFW_KEY_Y : e.keyName == "y" || e.keyName == "Y";
+		const bool undo = z && mods == RACK_MOD_CTRL;
+		const bool redo = (z && mods == (RACK_MOD_CTRL | GLFW_MOD_SHIFT)) || (y && mods == RACK_MOD_CTRL);
+		if (!undo && !redo) return false;
+		if (e.action != GLFW_PRESS) return true;
+		undoLast(redo);
+		return true;
+	}
 	const char* k = e.key == GLFW_KEY_ENTER || e.key == GLFW_KEY_KP_ENTER ? "Enter" : e.key == GLFW_KEY_TAB ? "Tab" : e.key == GLFW_KEY_ESCAPE ? "Escape" : e.key == GLFW_KEY_BACKSPACE ? "Backspace" : nullptr;
 	if (k) pages_->key(k);
 	return true;  // a letter plays nothing behind

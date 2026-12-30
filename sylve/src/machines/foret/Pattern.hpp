@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/StepOffset.hpp"
 // FORÊT — what a pattern holds. Pure C++17, nothing allocated.
 //
 // A pattern is eight tracks; a track is up to 128 steps ((lot 1212) 64 before) with its own length
@@ -139,6 +140,11 @@ inline const ParamDef& patternLockDef(int k) {
 	static const ParamDef fold = {"fold", "FOLD", 0.f, 1.f, 0.f, false};
 	return k == LK_FOLD ? fold : lockParamDef(k);
 }
+inline float stepLockPlayed(int k, float base, float v) {
+	if (!core::nativeOffset(v) || k < 0 || k >= kPatternLockIds) return v;
+	const auto& d = patternLockDef(k);
+	return core::nativePlay(base, v, d.min, d.max);
+}
 constexpr uint16_t kLockRatch = 0xFF00, kLockVel = 0xFF01;
 constexpr const char* kLockRatchKey = "STEP_RATCH";
 constexpr const char* kLockVelKey = "STEP_VEL";
@@ -182,7 +188,7 @@ struct Step {
 	/// The value locked for `k`, or `otherwise`.
 	float lockValue(int k, float otherwise = 0.f) const {
 		int i = lockAt(k);
-		return i >= 0 ? lock[i].value : otherwise;
+		return i >= 0 ? stepLockPlayed(k, otherwise, lock[i].value) : otherwise;
 	}
 	/// False: `k` is not a sound param, or the step holds kStepLocks locks already.
 	bool setLock(int k, float v) {
@@ -458,7 +464,7 @@ void writePattern(const Pattern& p, Out&& out) {
 				out(buf);
 			}
 			for (int k = 0; k < s.nlocks; k++) {
-				std::snprintf(buf, sizeof(buf), " L %s=%.5f", lockKey(s.lock[k].id), static_cast<double>(s.lock[k].value));
+				std::snprintf(buf, sizeof(buf), " L %s=%.9g", lockKey(s.lock[k].id), static_cast<double>(s.lock[k].value));
 				out(buf);
 			}
 			for (int k = 0; k < s.nlocks; k++)  // (lot 1412, condverrou) only when set: old texts unchanged
@@ -596,7 +602,8 @@ inline bool readPattern(Pattern& p, const char* text) {
 							s.setLock(k, clampF(std::strtof(eq + 1, nullptr), 1.f, k == kLockRatch ? 8.f : 127.f));
 						else if (k >= 0) {
 							const ParamDef& d = patternLockDef(k);
-							s.setLock(k, clampF(std::strtof(eq + 1, nullptr), d.min, d.max));
+							const float v = std::strtof(eq + 1, nullptr);
+							s.setLock(k, core::nativeOffset(v) && !d.stepped ? v : clampF(v, d.min, d.max));
 						}
 					}
 				}

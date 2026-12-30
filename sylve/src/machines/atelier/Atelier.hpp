@@ -295,6 +295,7 @@ struct Atelier {
 	uint32_t served = 0, lastPublished = 0;
 	// The asks (audio -> worker).
 	SpscQueue<Ask, 1024> asks;
+	uint32_t genPosted = 0;  // audio thread only, wait for GEN without chasing later knob edits
 	std::atomic<uint32_t> postedN{0};  // one producer, also read by the patch save barrier
 	std::mutex bench;
 	// What the worker says (the surface shows it two seconds): text, then its number.
@@ -511,6 +512,8 @@ struct Atelier {
 		a.serial = postedN.load(std::memory_order_relaxed) + 1;
 		if (!asks.push(a))
 			return false;
+		if (a.kind == A_GEN || a.kind == A_INTO || a.kind == A_LIBERTE || a.kind == A_MUTATE)
+			genPosted = a.serial;
 		postedN.store(a.serial, std::memory_order_release);
 		return true;
 	}
@@ -760,6 +763,10 @@ struct Atelier {
 	}
 	void sound(float& l, float& r) {
 		eng->process(nullptr, l, r);
+		afterOsc(l,r);
+	}
+	// The same chain for a signal blended with another instrument before the effects.
+	void afterOsc(float& l, float& r) {
 		const float dl = l, dr = r, m = onde::clamp01(eng->v[onde::P_FXMIX]);  // FX MIX: dry .. wet
 		chain->process(l, r);
 		if (m < 1.f) {
@@ -970,7 +977,7 @@ struct Atelier {
 				break;
 			case A_GEN: {
 				char n[24];
-				gen(a.a, a.b, a.seed, a.x, a.set, a.law);
+				gen(a.a, a.b, a.seed, a.x, a.set, a.law, a.first != 0);
 				anchorHere();
 				soundName(n, sizeof(n));
 				say("GEN %s %s", n, recipeName(style, family, recipeNow));  // (lot2012 atelier5) its recipe
@@ -1798,8 +1805,8 @@ struct Atelier {
 
 	/// GEN: a sound of family `fam` in style `st` from `sd` (the same three, the same sound).
 	/// (atgen) `set`: the settings of GEN; what it keeps is the sound's now.
-	void gen(int st, int fam, uint32_t sd, float dose = 0.f, const GenSet& set = GenSet(), int law = kDrawLaw1) {
-		remember();
+	void gen(int st, int fam, uint32_t sd, float dose = 0.f, const GenSet& set = GenSet(), int law = kDrawLaw1, bool notes = false) {
+		rememberSlot(active, notes, true);
 		const Sound was = cur;
 		auto kept = keptNow(set);
 		style = st < 0 || st >= kStyles ? 0 : st;

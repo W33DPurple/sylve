@@ -376,6 +376,7 @@ struct TrackChain {
 		diodeHp.set(44.486f, sr * static_cast<float>(os));
 		polivoks.setSampleRate(sr);
 		wasp.setSampleRate(sr, os);
+		own.bandTrimmed = true;
 		own.setSampleRate(sr);
 		decimator.design(0.42 / os);
 		lowCoef = 1.f - std::exp(-2.f * lib::kPi * 200.f / sr);
@@ -547,7 +548,14 @@ struct TrackChain {
 			case FK_HP: a.step(y, g, k); y = a.high; break;
 			case FK_BP: a.step(y, g, k); y = a.band; break;
 			case FK_LP24: a.step(y, g, k); b.step(a.low, g, k); y = b.low; break;
-			case FK_HP24: a.step(y, g, k); b.step(a.high, g, k); y = b.high; break;
+			// Two identical peaks gave Q squared (40 dB at full resonance).
+			// Preserve both stages through 70% (k = 0.67). Ease the second
+			// back to unity Q while the first reaches Q = 4.
+			case FK_HP24:
+				a.step(y, g, k + 0.5f * std::max(0.f, 0.4f - k));
+				b.step(a.high, g, k + (0.9f / 0.57f) * std::max(0.f, 0.67f - k));
+				y = b.high;
+				break;
 			case FK_MS20: {
 				// As racine::BodyFilter: straight lines between the host samples,
 				// the cell at os times the rate, the decimator back.
@@ -785,10 +793,12 @@ struct MasterBus {
 		return k <= 0.7f ? k : 0.7f + 0.6f * (k - 0.7f);
 	}
 	/// Allocates: from a constructor, never from the audio thread.
-	/// (final, not changed) A longer line (192 kHz) moves the float rounding of
-	/// every read: the patches of before would no longer sound the same to the
-	/// sample. At 192 kHz echoes past a second stay cut short (RAPPORT_FINAL).
-	void allocate() { echo.allocate(static_cast<int>(kEchoSeconds * 96000.f) + 4); }
+	void allocate(float rate = 48000.f) {
+		const int n = static_cast<int>(kEchoSeconds * std::max(8000.f, rate)) + 4;
+		if (int(echo.left.size()) == n) return;
+		echo = {};
+		echo.allocate(n);
+	}
 	void setSampleRate(float sr) {
 		if (sr == sampleRate || sr <= 0.f)
 			return;

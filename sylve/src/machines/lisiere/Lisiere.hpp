@@ -182,6 +182,7 @@ struct Deck {
 	bool playing = false;            // the track's live deck
 	float fade = 0.f;                // a deck left: 1 -> 0
 	float voices = 1.f;              // ... its voices go first, 1 -> 0, its effects ring
+	bool parked = false;
 	bool hush = false;               // it plays, and leaves on the bar in a moment: its voices go already
 	int quiet = 0;                   // samples of silence
 	bool asleep = true;
@@ -279,7 +280,7 @@ struct Deck {
 			}
 		restart(true);
 		playing = true;
-		hush = false;
+		parked = hush = false;
 		fade = voices = 1.f;
 		quiet = 0;
 		asleep = true;
@@ -304,6 +305,7 @@ struct Deck {
 		a.eng->bpm = bpm;
 	}
 	void noteOn(int key, int vel) {
+		parked = false;
 		a.noteOn(key, vel);
 		asleep = false;
 		quiet = 0;
@@ -321,13 +323,13 @@ struct Deck {
 			r = resR;
 			return cut;
 		}
-		if (!playing || hush || voices < 1.f) {
-			if (voices > 0.f || !hush)
+		if (!playing || hush || parked || voices < 1.f) {
+			if (voices > 0.f || !(hush || parked))
 				a.eng->process(nullptr, l, r);
-			if (!playing || hush) {
+			if (!playing || hush || parked) {
 				if (voices > 0.f) {
 					voices = std::max(0.f, voices - voiceStep);
-					if (voices <= 0.f && !playing)
+					if (voices <= 0.f && (!playing || parked))
 						a.eng->kill();
 				}
 			}
@@ -716,7 +718,7 @@ struct Lisiere {
 			x = core::XfadeBlend<1>::mix(x, scenes[xf.pattern].s[t].s.v[p], xf.x, onde::params()[p].stepped);
 		for (int l = 0; l < 8; l++)
 			if (k.lockId[l] == p)
-				x = k.lockV[l];
+				x = lockReal(p, core::stepPlay(onde::lockNorm(p, x), k.lockV[l]));
 		return play.leaned(k.on().a.eng->v, p, eco ? ecoValue(p, x) : x);
 	}
 	/// The settings of track `t` as they play: the sound's, the glide, the crossfader, the locks of the step.
@@ -736,7 +738,10 @@ struct Lisiere {
 		}
 		for (int l = 0; l < 8; l++)
 			if (k.lockId[l] >= 0)
-				e[k.lockId[l]] = k.lockV[l];
+				{
+				const int p = k.lockId[l];
+				e[p] = lockReal(p, core::stepPlay(onde::lockNorm(p, e[p]), k.lockV[l]));
+			}
 		if (eco)
 			ecoAll(e);
 		if (!bare)
@@ -792,6 +797,28 @@ struct Lisiere {
 		}
 	}
 	/// A sound put on track `t` of scene `scene` (Undo kept by the caller).
+	void startTracks(int only = -1) {
+		if (only < 0) {
+			play.halted = false;
+			play.solo = play.soloWait = muteWait = 0;
+			queued = -1;
+		}
+		Slot s;
+		for (int p = 0; p < onde::P_COUNT; p++) s.s.v[p] = onde::params()[p].def;
+		atelier::Atelier::initSound(s.s);
+		s.full = 1;
+		s.setName("Saw");
+		if (only >= 0 && only < kTracks) return putSound(only, cur, s);
+		for (int t = 0; t < kTracks; t++) {
+			auto& a = scenes[cur];
+			a.vol[t] = 1.f;
+			a.pan[t] = a.duck[t] = 0.f;
+			a.transpose[t] = a.mutes = 0;
+			a.rate[t] = 1;
+			putSound(t, cur, s);
+		}
+		rates();
+	}
 	void putSound(int t, int scene, const Slot& s) {
 		Edition e(edition);
 		if (scene == cur)
@@ -1095,7 +1122,7 @@ struct Lisiere {
 				if (st->locks.cond[l] && !core::trigCondPasses(st->locks.cond[l], seq[t].loop, seq[t].fill, seq[t].pre, false))
 					continue;
 				k.lockId[n] = p;
-				k.lockV[n++] = lockReal(p, st->locks.value[l]);
+				k.lockV[n++] = st->locks.value[l];
 				any = true;
 			}
 		if (any)
@@ -1223,6 +1250,7 @@ struct Lisiere {
 			seq[t].stop([&](int k) { seqOff(t, k); });
 			locks(t, nullptr);
 			play.seqLast[t] = -1;
+			tr[t].on().parked = true;
 		}
 		play.halted = false;
 		lastTick = -1;

@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 // SOMA Laboratory LYRA-8, "organismic synthesizer" (Vlad Kreimer, 2016): the
 // engine. Header-only C++17, free of <rack.hpp>, nothing allocated after
 // construction (the two delay lines are arrays of the object).
@@ -177,7 +178,7 @@ constexpr float kHiss = 0.0004f;              // V rms at the output ("quite a n
 // TOTAL FB and CV VOICES as a modulation source: the output in volts / 5,
 // CV VOICES 0 .. +5 V [Manual spec].
 constexpr float kFbVolts = 5.f;
-constexpr int kDelaySize = 1 << 16;           // 1.36 s at 48 kHz (the time is shortened at higher rates)
+constexpr int kDelaySize = 1 << 18;           // full 1 s knob range through 192 kHz, plus modulation headroom
 
 /// A soft clip: unity at the origin, +-1 from +-3 on.
 inline float soft(float x) {
@@ -303,7 +304,8 @@ struct Engine {
 	// Hyper LFO.
 	float pa = 0.f, pb = 0.f, lfo = 0.f;
 	// Delay.
-	float line[2][kDelaySize];
+	std::vector<float> line[2];
+	int span = 1 << 16;  // keep the original interpolation at 44.1/48 kHz
 	int w = 0;
 	float tSmooth[2] = {0.f, 0.f};
 	float y[2] = {};
@@ -331,8 +333,16 @@ struct Engine {
 	}
 
 	Engine() {
+		prepare(48000.f);
 		setSampleRate(48000.f);
 		reset();
+	}
+	void prepare(float rate) {
+		span = 1 << 16;
+		while (span < kDelaySize && span < rate * (65536.f / 48000.f)) span *= 2;
+		for (auto& channel : line)
+			if (int(channel.size()) != span) std::vector<float>(span).swap(channel);
+		w &= span - 1;
 	}
 	void setSampleRate(float rate) {
 		sr = rate;
@@ -354,7 +364,7 @@ struct Engine {
 		holdLevel[0] = holdLevel[1] = 0.f;
 		decim.reset();
 		pa = pb = lfo = 0.f;
-		std::memset(line, 0, sizeof(line));
+		for (auto& channel : line) std::fill(channel.begin(), channel.end(), 0.f);
 		w = 0;
 		tSmooth[0] = tSmooth[1] = 0.f;
 		for (int c = 0; c < 2; c++) {
@@ -383,11 +393,11 @@ struct Engine {
 	float readLine(int c, float d) const {
 		float rp = static_cast<float>(w) - d;
 		if (rp < 0.f)
-			rp += kDelaySize;
+			rp += span;
 		int i0 = static_cast<int>(rp);
 		float f = rp - i0;
-		int i1 = (i0 + 1) & (kDelaySize - 1);
-		i0 &= kDelaySize - 1;
+		int i1 = (i0 + 1) & (span - 1);
+		i0 &= span - 1;
 		return line[c][i0] + (line[c][i1] - line[c][i0]) * f;
 	}
 
@@ -535,7 +545,7 @@ struct Engine {
 		// --- MOD DELAY [Manual 15-20] -------------------------------------------------------
 		float x = voices + in.ext / kVolts;  // EXT IN mixes with the voices, before the delay
 		float delayTri = 0.5f * (triA + triB), delaySq = andOut;
-		float maxD = static_cast<float>(kDelaySize - 4);
+		float maxD = static_cast<float>(span - 4);
 		float d[2];
 		for (int c = 0; c < 2; c++) {
 			float t = memo(timeMemo[c], p.time[c], 0.f, [&] { return delaySeconds(p.time[c]); });
@@ -567,7 +577,7 @@ struct Engine {
 			dcY[c] = hp;
 			line[c][w] = hp;
 		}
-		w = (w + 1) & (kDelaySize - 1);
+		w = (w + 1) & (span - 1);
 		float dmx = clamp01(p.delayMix);
 		float g = 1.f + kDriveGain * clamp01(p.drive) * clamp01(p.drive);
 		float h = p.noise * kHiss;

@@ -244,7 +244,7 @@ struct Player {
 			int32_t s = int32_t(t - base);
 			if (loop && loopB > loopA && s >= loopB && s - loopB < bar && loopWas < loopB) base += loopB - loopA, s -= loopB - loopA, all = true;
 			loopWas = s;
-			if (s >= len - (stops ? 1 : 0)) {  // stopped a tick before: the bar that would follow does not start
+			if (s >= len - (stops && !(loop && loopB == len && loopA < loopB) ? 1 : 0)) {  // stopped a tick before: the bar that would follow does not start
 				ended = true;
 				if (stops) p.halt();
 				stop(p);

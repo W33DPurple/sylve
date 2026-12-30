@@ -13,6 +13,7 @@ namespace appeng {
 
 static core::Transport& T() { return core::Registry::get().transport; }
 static constexpr int32_t kEndless = 1 << 26;  // of a song that records
+static constexpr int kMachineCells = 4 + MixCount;
 static constexpr int kRackCells = 2 + appcore::kMacros;  // the scene, the tempo, the macros
 
 Arrangement& Arrangement::get() {
@@ -26,7 +27,7 @@ struct Arrangement::Rack : arr::Port {
 	engine::Module* core;
 	explicit Rack(Plan* plan) : p(plan) { core = p && p->core && there(p->coreId) == p->core ? p->core : nullptr; }
 	static engine::Module* there(int64_t id) { return id >= 0 ? APP->engine->getModule_NoLock(id) : nullptr; }
-	static float param(engine::Module* c, int k) { return c && k >= 0 ? c->params[k].getValue() : arr::kNone; }
+	static float param(engine::Module* c, int k) { return c && k >= 0 && k < int(c->params.size()) ? c->params[k].getValue() : arr::kNone; }
 	static float pattern(const Instrument* i) {
 		const core::PatternLink& l = i->patterns;
 		if (l.count.load() <= 0) return arr::kNone;
@@ -49,7 +50,22 @@ struct Arrangement::Rack : arr::Port {
 		const Machine& m = p->machines[l.machine];
 		return l.kind == arr::LEVEL ? m.level : l.kind == arr::MUTE ? m.mute : l.kind == arr::SOLO ? m.solo : -1;
 	}
+	float mix(const Machine& m, int key, float v = arr::kNone) const {
+		if (!core || key < 0 || key >= MixCount) return arr::kNone;
+		if (key >= TrackMute) {
+			if (!m.inst || there(m.id) != m.m || !m.inst->songTracks()) return arr::kNone;
+			const int bit = key - TrackMute;
+			if (v >= 0.f) m.inst->songSwitch(bit, v >= 0.5f, -1);
+			return float(m.inst->songSwitches() >> bit & 1);
+		}
+		if (key >= Filter && m.m != core) return arr::kNone;
+		if (key >= Filter && key < ReturnA) return appcore::masterFilter(core, key - Filter, v);
+		const int k = key < Filter ? appcore::sendParam(key, m.channel) : appcore::returnParam(key - ReturnA);
+		if (v >= 0.f && k >= 0 && k < int(core->params.size())) core->params[k].setValue(std::min(v, 1.f));
+		return param(core, k);
+	}
 	float read(const PlayLane& l) override {
+		if (l.kind == arr::CONTROL && l.how == kMixControl) return l.machine >= 0 ? mix(p->machines[l.machine], l.key) : arr::kNone;
 		switch (l.kind) {
 			case arr::SCENE: { const int n = core::SongLink::get().playing.load(); return n >= 0 ? float(n) : arr::kNone; }
 			case arr::MACRO: return core ? appcore::macroNow(core, int(l.id)) : arr::kNone;
@@ -64,14 +80,18 @@ struct Arrangement::Rack : arr::Port {
 		return m.whole < 0 || m.whole == m.mute ? own : std::max(own, param(core, m.whole));
 	}
 	void set(const PlayLane& l, float v) override {
+		if (l.kind == arr::CONTROL && l.how == kMixControl) {
+			if (l.machine >= 0) mix(p->machines[l.machine], l.key, v);
+			return;
+		}
 		if (l.kind == arr::CONTROL) return settingWrite(inst(l), l.how, l.key, v);
 		if (!core) return;
 		if (l.kind == arr::TEMPO) return T().askBpm(v);  // a ramp under way ends
 		if (l.kind == arr::MACRO) return void(appcore::arrange(core, appcore::ARR_MACRO, int(l.id), v));
 		const int k = knob(l);
-		if (k >= 0) core->params[k].setValue(math::clamp(v, 0.f, 1.f));
+		if (k >= 0 && k < int(core->params.size())) core->params[k].setValue(math::clamp(v, 0.f, 1.f));
 		if (l.kind == arr::MUTE && l.machine >= 0 && v < 0.5f)  // heard again: its channel too (Shell.cpp, turnMute)
-			if (const int w = p->machines[l.machine].whole; w >= 0 && w != k && core->params[w].getValue() > 0.5f) core->params[w].setValue(0.f);
+			if (const int w = p->machines[l.machine].whole; w >= 0 && w < int(core->params.size()) && w != k && core->params[w].getValue() > 0.5f) core->params[w].setValue(0.f);
 	}
 	void askPattern(const PlayLane& l, float v, bool onBar) override {
 		Instrument* i = inst(l);
@@ -82,7 +102,62 @@ struct Arrangement::Rack : arr::Port {
 	void askScene(int n, bool onBar) override { appcore::arrange(core, appcore::ARR_SCENE, n, onBar ? 1.f : 0.f); }
 	int waiting(const PlayLane& l) override { const Instrument* i = inst(l); return i ? i->patterns.queued.load() : -1; }
 	bool chains(const PlayLane& l) override { const Instrument* i = inst(l); return i && (i->chainBarsLeft() > 0 || i->chainTicksLeft() > 0); }
-	void plays(bool on) override { appcore::arrange(core, appcore::ARR_PLAYS, on); }
+	void clearAhead() {
+		appcore::prepareMix(core, {});
+		for (const Machine& m : p->machines)
+			if (m.inst && there(m.id) == m.m && m.inst->songTracks()) m.inst->songSwitch(-1, false, -1);
+	}
+	void plays(bool on) override {
+		if (!on) clearAhead();
+		appcore::arrange(core, appcore::ARR_PLAYS, on);
+	}
+	// The first hit can precede the listener that sees its tick. Give CORE
+	// the same advance notice as a pending live mute, including solo exclusions.
+	void ahead(arr::Player& player, int64_t tick, int left) {
+		clearAhead();
+		if (!core || !player.on()) return;
+		for (int d = 1; d <= 8 && d <= left; ++d) {
+			const bool jump = d == left && player.jump >= 0;
+			if (!jump && player.mode != arr::Player::ON) continue;
+			int at = jump ? player.jump : player.pos() + d;
+			const bool loop = player.loop && player.loopB > player.loopA && at == player.loopB;
+			if (loop) at = player.loopA;
+			if (at >= player.len) return;
+			appcore::MixAhead a;
+			for (int i = 0; i < player.count; ++i) {
+				const PlayLane& l = player.lane(i);
+				const bool track = l.kind == arr::CONTROL && l.how == kMixControl && l.key >= TrackMute && l.key < MixCount;
+				if ((!track && l.kind != arr::MUTE && l.kind != arr::SOLO) || l.machine < 0 || l.hand.load()) continue;
+				if (!jump && !loop && !arr::eventAt(l.ev, at)) continue;
+				const float v = arr::valueAt(l.ev, at);
+				if (v < 0.f) continue;
+				const Machine& m = p->machines[l.machine];
+				if (track) {
+					if (auto* inst = this->inst(l)) inst->songSwitch(l.key - TrackMute, v >= 0.5f, tick + d);
+					a.tick = tick + d;
+					continue;
+				}
+				if (m.channel < 0 || m.channel >= 16) continue;
+				a.tick = tick + d;
+				const unsigned mask = 1u << m.channel;
+				if (l.kind == arr::SOLO) {
+					a.solo |= mask;
+					if (v >= 0.5f) a.soloOn |= mask;
+				}
+				else {
+					if (m.mute != m.whole) {
+						const int bit = appcore::cutIndex(m.mute);
+						if (bit < 0 || bit >= 64) continue;
+						a.cuts |= uint64_t(1) << bit;
+						if (v >= 0.5f) { a.cutsOn |= uint64_t(1) << bit; continue; }
+					}
+					a.mute |= mask;
+					if (v >= 0.5f) a.muteOn |= mask;
+				}
+			}
+			if (a.tick >= 0) { appcore::prepareMix(core, a); return; }
+		}
+	}
 	void run() override { T().askRun(true); }
 	void halt() override { T().askRun(false); }
 	float patternOf(const PlayLane& l) override { const Instrument* i = inst(l); return i ? pattern(i) : arr::kNone; }
@@ -91,7 +166,7 @@ struct Arrangement::Rack : arr::Port {
 /// True when it went (a full queue: said again at the next look).
 bool Arrangement::said(float& last, float v, arr::Kind k, int64_t id) {
 	if (v == last) return true;
-	Heard h;
+	Heard h; h.session = plan_->session;
 	h.kind = k, h.id = id, h.tick = lastTick_, h.v = v;
 	if (k == arr::SCENE || k == arr::PATTERN)  // seen a tick beside the bar line it landed on
 		h.tick += inBar_ == 1 ? -1 : inBar_ == bar_ - 1 ? 1 : 0;
@@ -100,7 +175,7 @@ bool Arrangement::said(float& last, float v, arr::Kind k, int64_t id) {
 	return true;
 }
 bool Arrangement::tellOf(const Watch& w, Heard::Op op, float v) {
-	Heard h;
+	Heard h; h.session = plan_->session;
 	h.op = op, h.kind = arr::CONTROL, h.id = w.id, h.key = w.key, h.how = w.how, h.tick = lastTick_, h.v = v, h.was = w.was;
 	return heard_.push(h);
 }
@@ -124,7 +199,7 @@ void Arrangement::watch(int64_t id, int32_t key, uint8_t how, float was) {
 void Arrangement::watched(Rack& r) {
 	for (int k = 0; k < player_.count; k++) {  // what a curve moves is played too
 		const PlayLane& l = player_.lane(k);
-		if (player_.mode == arr::Player::ON && player_.says(l) != arr::kNone) watch(l.id, l.key, l.how, arr::kNone);
+		if (l.how != kMixControl && player_.mode == arr::Player::ON && player_.says(l) != arr::kNone) watch(l.id, l.key, l.how, arr::kNone);
 	}
 	for (Watch& w : watch_) {
 		if (!w.used) continue;
@@ -160,7 +235,7 @@ void Arrangement::watched(Rack& r) {
 void Arrangement::hold(Rack& r) {
 	for (int k = 0; k < player_.count; k++) {
 		const PlayLane& l = player_.lane(k);
-		if (l.kind != arr::CONTROL || player_.says(l) == arr::kNone) continue;
+		if (l.kind != arr::CONTROL || l.how == kMixControl || player_.says(l) == arr::kNone) continue;
 		Instrument* i = r.inst(l);
 		if (i && (l.how == core::MK_AUTO || i->appParamTargets())) i->appHold(l.key);
 	}
@@ -177,7 +252,7 @@ void Arrangement::look(Rack& r) {
 	}
 	if (!plan_) return;
 	if (needRun_) {
-		Heard h;
+		Heard h; h.session = plan_->session;
 		h.op = Heard::RUN, h.tick = lastTick_, h.inBar = int16_t(inBar_), h.bar = int16_t(bar_);
 		if (!heard_.push(h)) return;
 		needRun_ = false;
@@ -191,8 +266,23 @@ void Arrangement::look(Rack& r) {
 			if (m.mute >= 0) said(last[1], r.muted(m), arr::MUTE, m.id);
 			if (m.solo >= 0) said(last[2], r.param(r.core, m.solo), arr::SOLO, m.id);
 			if (m.level >= 0) said(last[3], r.param(r.core, m.level), arr::LEVEL, m.id);
+			// Keep the initial mix too: a file may be rendered after a change at Stop.
+			auto capture = [&](int key, float value) {
+				float& was = last[4 + key];
+				if (value < 0.f || was == value) return;
+				Heard h;
+				h.session = plan_->session, h.kind = arr::CONTROL, h.how = kMixControl;
+				h.id = m.id, h.key = key, h.tick = lastTick_, h.v = value;
+				if (heard_.push(h)) was = value;
+			};
+			if (m.channel >= 0) for (int k = SendA; k < Filter; ++k) capture(k, r.mix(m, k));
+			if (m.m == r.core) for (int k = Filter; k < TrackMute; ++k) capture(k, r.mix(m, k));
+			if (m.inst && m.inst->songTracks()) {
+				const int bits = m.inst->songSwitches();
+				for (int k = TrackMute; k < MixCount; ++k) capture(k, float(bits >> (k - TrackMute) & 1));
+			}
 		}
-		last += 4;
+		last += kMachineCells;
 	}
 	watched(r);
 	if (!r.core) return;
@@ -215,7 +305,17 @@ void Arrangement::moves(int n, bool& last) {
 	if (!stuck_ && next_.load(std::memory_order_relaxed)) {
 		if (Plan* p = next_.exchange(nullptr, std::memory_order_acq_rel)) {
 			Plan* old = plan_;
-			if (old)
+			if (old && old->session != p->session) {
+				// Stop before edited() can apply the previous transport to the new rack.
+				Rack rack(p);
+				player_.stop(rack);
+				player_ = arr::Player();
+				for (Watch& w : watch_) w.used = false;
+				wasRunning_ = needStop_ = false;
+				age_ = -1;
+				needRun_ = true;
+			}
+			else if (old)
 				for (int i = 0; i < p->count; i++)
 					for (int k = 0; k < old->count; k++)
 						if (old->lanes[k].kind == p->lanes[i].kind && old->lanes[k].id == p->lanes[i].id && old->lanes[k].key == p->lanes[i].key && old->lanes[k].how == p->lanes[i].how) {
@@ -239,6 +339,7 @@ void Arrangement::moves(int n, bool& last) {
 	while (cmdHeld_ || cmds_.pop(cmd_)) {
 		cmdHeld_ = int32_t(plan_->serial - cmd_.serial) < 0;
 		if (cmdHeld_) break;
+		if (cmd_.session != plan_->session) continue;
 		if (cmd_.op == Cmd::PLAY) player_.play(cmd_.at, running, r);
 		else if (cmd_.op == Cmd::STOP) player_.stop(r);
 		else player_.resume(r);
@@ -247,7 +348,7 @@ void Arrangement::moves(int n, bool& last) {
 	if (forget_.load(std::memory_order_relaxed) && forget_.exchange(false))
 		for (Watch& w : watch_) w.used = false;
 	for (appcore::Touch t; appcore::Touched::get().take(t);) {
-		Heard h;
+		Heard h; h.session = plan_->session;
 		h.op = Heard::TURNED, h.id = t.module, h.key = t.key, h.how = t.how, h.v = h.was = t.was;
 		heard_.push(h);
 		if (!running) continue;
@@ -263,7 +364,7 @@ void Arrangement::moves(int n, bool& last) {
 		}
 		wasRunning_ = false, age_ = -1;
 		if (needStop_) {
-			Heard h;
+			Heard h; h.session = plan_->session;
 			h.op = Heard::STOP;
 			needStop_ = !heard_.push(h);
 		}
@@ -283,6 +384,7 @@ void Arrangement::moves(int n, bool& last) {
 			lastTick_ = tick, bar_ = st.ticksPerBar();
 			inBar_ = int(((st.tickInBar(tick)) % bar_ + bar_) % bar_);
 			player_.advance(tick, inBar_, bar_, r);
+			if (player_.on()) r.ahead(player_, tick, bar_ - inBar_);
 			hold(r);
 			age_ = since_ = glid_ = 0;
 		}
@@ -305,10 +407,10 @@ void Arrangement::moves(int n, bool& last) {
 
 void Arrangement::publish() {
 	auto* p = new Plan;
-	p->serial = ++serial_;
+	p->serial = ++serial_, p->session = sessionGeneration;
 	p->core = core_, p->coreId = core_ ? core_->id : -1;
 	p->machines = machines_;
-	p->last.assign(machines_.size() * 4 + kRackCells, NAN);
+	p->last.assign(machines_.size() * kMachineCells + kRackCells, NAN);
 	p->lanes.reset(new PlayLane[played_.lanes.size() + 1]);
 	for (const arr::Lane& l : played_.lanes) {
 		if (l.ev.empty()) continue;
@@ -324,7 +426,7 @@ void Arrangement::publish() {
 }
 void Arrangement::tell(Cmd::Op op, int32_t at) {
 	Cmd c;
-	c.op = op, c.at = at, c.serial = serial_;
+	c.op = op, c.at = at, c.serial = serial_, c.session = sessionGeneration;
 	cmds_.push(c);
 }
 
@@ -333,12 +435,13 @@ void Arrangement::step(engine::Module* core, const std::vector<Machine>& machine
 	if (core != core_ || machines != machines_ || !newest_) core_ = core, machines_ = machines, publish();
 	sounds();
 	for (Heard h; heard_.pop(h);) {
+		if (h.session != sessionGeneration) continue;
 		if (h.op == Heard::RUN) {
 			if (take.s.len > 0 && take.s.bar != h.bar) cleared_ = true;
 			take.run(h.tick, h.inBar, h.bar);
 			ranAt_ = h.tick, began_.clear();
 			for (arr::Lane& l : take.s.lanes)  // what was turned while the clock was stopped is not known
-				if (l.kind == arr::CONTROL) l.push(int32_t(std::max<int64_t>(0, h.tick - take.zero)), arr::kNone);
+				if (l.kind == arr::CONTROL && l.how != kMixControl) l.push(int32_t(std::max<int64_t>(0, h.tick - take.zero)), arr::kNone);
 		}
 		else if (h.op == Heard::TURNED) {
 			turned.module = h.id, turned.key = h.key, turned.how = h.how, turned.was = h.v;
@@ -370,14 +473,14 @@ void Arrangement::layTakes() {
 		return;
 	}
 	if (others_) {  // another session was opened meanwhile
-		others_ = false, audioTakes++;
+		others_ = !over, audioTakes++;
 		audioSaid = "The recording under way is not in this session, it is kept: " + takes[0].file;
 		return;
 	}
 	keep();
 	uint32_t lost = 0;
 	for (const AudioTracks::Take& t : takes) {
-		if (!song.audio.tracks[t.track].on) continue;  // taken away meanwhile: the file stays in the folder
+		if (t.track < 0 || t.track >= arr::kAudioTracks || !song.audio.tracks[t.track].on) continue;  // taken away meanwhile: the file stays in the folder
 		arr::AudioClip c;
 		c.track = t.track, c.t = t.from, c.len = t.to - t.from, c.file = t.file, c.bpm = t.bpm;
 		c.follow = t.steady;  // the tempo moved while it was played: it has no single one, and runs as it was played
@@ -406,6 +509,11 @@ void Arrangement::audioChanged() {
 }
 std::string Arrangement::record(int32_t at, int cardInputs, int roundTrip) {
 	AudioTracks& a = AudioTracks::get();
+	if (others_) {
+		// Drain the previous session before starting even between two UI steps.
+		if (a.recording() != AudioTracks::NO) return "The last recording is being written: a moment";
+		layTakes();
+	}
 	std::string no = a.record(song, cardInputs, roundTrip);
 	if (!no.empty()) return no;
 	no = play(SONG, at, kEndless / song.bar * song.bar + song.bar);  // past its end if need be, and without its loop
@@ -427,6 +535,11 @@ void Arrangement::heard(const Heard& h) {
 		return;
 	}
 	if (!take.on || (!had && h.v < 0.f)) return;
+	if (h.how == kMixControl) {
+		like.what = mixSetting(h.key).name;
+		take.set(like, h.tick, h.v);
+		return;
+	}
 	if (!had) like.what = settingOf(m ? m->inst : nullptr, h.how, h.key).name;
 	const int32_t t = int32_t(std::max<int64_t>(0, h.tick - take.zero));
 	if (h.v < 0.f) return void(take.set(like, take.zero + std::max(0, t - 3), arr::kNone));  // before the sound of the pattern that came: played back, the curve must not cover it
@@ -475,6 +588,7 @@ void Arrangement::keep() {
 }
 void Arrangement::changed() {
 	song.tidy();
+	if (song.empty()) ++viewGeneration;
 	audioChanged();
 	if (source_ != SONG) return;
 	played_ = song;
@@ -505,6 +619,7 @@ bool Arrangement::undo(bool redo) {
 	auto &a = redo ? redo_ : undo_, &b = redo ? undo_ : redo_;
 	if (a.empty()) return false;
 	b.push_back(song), song = a.back(), a.pop_back();
+	++viewGeneration;
 	changed();
 	return true;
 }
@@ -558,7 +673,7 @@ static json_t* songJson(const arr::Song& s, int32_t len) {
 	json_t* a = json_array();
 	for (const arr::Lane& l : s.lanes)
 		if (!l.ev.empty()) {
-			json_t* o = json_pack("{s:s,s:I,s:s,s:s}", "kind", kKeys[l.kind], "id", (json_int_t) l.id, "name", l.name.c_str(), "ev", arr::toText(l.ev).c_str());
+			json_t* o = json_pack("{s:s,s:I,s:s,s:s}", "kind", l.kind == arr::CONTROL && l.how == kMixControl ? "mix" : kKeys[l.kind], "id", (json_int_t) l.id, "name", l.name.c_str(), "ev", arr::toText(l.ev).c_str());
 			if (l.kind == arr::CONTROL) json_object_set_new(o, "key", json_integer(l.key)), json_object_set_new(o, "how", json_integer(l.how)), json_object_set_new(o, "what", json_string(l.what.c_str()));
 			json_t* cuts = json_array();
 			for (const arr::Ev& e : l.ev) if (e.bend == arr::kCut) json_array_append_new(cuts, json_integer(e.t));
@@ -585,12 +700,16 @@ static arr::Song songFrom(json_t* j) {
 	json_array_foreach(json_object_get(j, "lanes"), i, l) {
 		const char* k = json_string_value(json_object_get(l, "kind"));
 		const char* name = json_string_value(json_object_get(l, "name"));
+		// An older reader skips "mix" instead of applying these keys to synth knobs.
+		const bool mix = k && !std::strcmp(k, "mix");
 		for (int n = 0; k && n < arr::AUDIO; n++)
-			if (!std::strcmp(k, kKeys[n])) {
+			if (!std::strcmp(k, kKeys[n]) || (n == arr::CONTROL && mix)) {
 				arr::Lane like{arr::Kind(n), int64_t(json_integer_value(json_object_get(l, "id"))), name ? name : "", {}, -1, 0, ""};
 				if (n == arr::CONTROL) {
 					const char* what = json_string_value(json_object_get(l, "what"));
-					like.key = int32_t(json_integer_value(json_object_get(l, "key"))), like.how = uint8_t(json_integer_value(json_object_get(l, "how")) == core::MK_PARAM ? core::MK_PARAM : core::MK_AUTO);
+					like.key = int32_t(json_integer_value(json_object_get(l, "key")));
+					like.how = mix ? kMixControl : json_integer_value(json_object_get(l, "how")) == core::MK_PARAM ? core::MK_PARAM : core::MK_AUTO;
+					if (mix && like.key >= MixCount) break;
 					like.what = what ? what : "";
 					if (like.key < 0) break;
 				}
@@ -624,15 +743,21 @@ void Arrangement::save(json_t* rootJ) {
 }
 /// A rack emptied, or a patch read: what is not in it is not there.
 void Arrangement::load(json_t* rootJ) {
+	++viewGeneration, ++sessionGeneration;
 	if (playing()) stop();
 	AudioTracks& a = AudioTracks::get();
 	if (a.recording() == AudioTracks::WAITING) a.cancel();
-	others_ = a.recording() == AudioTracks::ROLLING || a.recording() == AudioTracks::CLOSING;
+	// Even NO can have a completed take waiting in the writer's queue.
+	others_ = true;
+	core_ = nullptr;
+	machines_.clear();
+	source_ = SONG, to_ = 0, stops_ = false;
 	a.armed = 0;
 	for (Heard h; heard_.pop(h);) {}  // of the rack of before
 	const uint32_t serial = take.serial + 1;
 	take = arr::Take(), take.serial = serial;
 	song = played_ = arr::Song();
+	publish();  // invalidate the old plan even when IDs and addresses are reused
 	undo_.clear(), redo_.clear(), wiped_ = arr::Song();
 	if (json_t* j = json_object_get(rootJ, "arrangement")) song = songFrom(j);
 	if (json_t* j = json_object_get(rootJ, "arrangementTake")) take.s = songFrom(j);

@@ -502,7 +502,7 @@ struct Seq {
 					t += ":S";
 				for (int l = 0; l < s.locks.kMax; l++)
 					if (s.locks.id[l] >= 0) {
-						std::snprintf(b, sizeof(b), " k=%d:%d=%.5f#%d", i, s.locks.id[l], static_cast<double>(s.locks.value[l]), s.locks.cond[l]);
+						std::snprintf(b, sizeof(b), " k=%d:%d=%.9g#%d", i, s.locks.id[l], static_cast<double>(s.locks.value[l]), s.locks.cond[l]);
 						t += b;
 					}
 			}

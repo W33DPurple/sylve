@@ -42,7 +42,8 @@ struct SpecDelayFx {
 			out[c].assign(m, 0.f);
 		}
 		frames = static_cast<int>(2.1f * sr / static_cast<float>(hop)) + 2;
-		ring.assign(static_cast<size_t>(frames) * (m / 2 + 1) * 4u, 0.f);
+		// One immutable silent frame for reads before the last reset.
+		ring.assign(static_cast<size_t>(frames + 1) * (m / 2 + 1) * 4u, 0.f);
 		// Edges even to the ear, from 60 Hz to 14 kHz; two bins at least each.
 		int last = 1;
 		for (int b = 0; b < kBands; b++) {
@@ -58,7 +59,6 @@ struct SpecDelayFx {
 			std::fill(in[c].begin(), in[c].end(), 0.f);
 			std::fill(out[c].begin(), out[c].end(), 0.f);
 		}
-		std::fill(ring.begin(), ring.end(), 0.f);
 		w = since = at = 0;
 		written = 0;
 		level = -1.f;
@@ -95,6 +95,12 @@ struct SpecDelayFx {
 		at = at + 1 >= frames ? 0 : at + 1;
 		const size_t wide = 4u * static_cast<size_t>(half + 1);
 		float* now = &ring[static_cast<size_t>(at) * wide];
+		auto past = [&](int delay) {
+			int from = at - delay;
+			if (from < 0)
+				from += frames;
+			return &ring[static_cast<size_t>(delay <= written ? from : frames) * wide];
+		};
 		for (int b = 0; b < kBands; b++) {
 			// The transform itself is late by a frame: taken off.
 			const float t = len * (1.f - spread + spread * place(shape, b));
@@ -105,16 +111,10 @@ struct SpecDelayFx {
 			float tc = std::cos(turn * static_cast<float>(edge[b])), ts = std::sin(turn * static_cast<float>(edge[b]));
 			const float dc = std::cos(turn), ds = std::sin(turn);
 			const float g = std::exp2(2.2f * tone * (static_cast<float>(b) / static_cast<float>(kBands - 1) - 0.5f)), round = static_cast<float>(d * hop + n) / sr, keep = std::min(fb * std::min(1.f, g), sons4::feedbackCap(round, 0.97f));
-			int from = at - d;
-			if (from < 0)
-				from += frames;
-			const float* old = &ring[static_cast<size_t>(from) * wide];
+			const float* old = past(d);
 			// What goes round again is not late by the transform: taken a frame's length further
 			// back, so that every echo falls on the time, not the first one alone.
-			from = at - std::min(frames - 1, d + n / hop);
-			if (from < 0)
-				from += frames;
-			const float* again = &ring[static_cast<size_t>(from) * wide];
+			const float* again = past(std::min(frames - 1, d + n / hop));
 			for (int i = edge[b]; i < edge[b + 1]; i++) {
 				const size_t p = static_cast<size_t>(i), m = static_cast<size_t>(n - i);
 				const sons3::Cpx a = z[p], e = z[m];
@@ -137,6 +137,8 @@ struct SpecDelayFx {
 				z[m] = {g * (u[0] + u[3]), g * (u[2] - u[1])};
 			}
 		}
+		if (written < frames)
+			written++;
 		fft.inverse(z.data());
 		const float unit = 1.f / (2.f * static_cast<float>(n));
 		for (int i = 0; i < n; i++) {

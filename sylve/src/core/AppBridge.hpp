@@ -13,8 +13,30 @@ struct Channel {
 };
 bool isCore(rack::engine::Module* m);
 Channel channelOf(rack::engine::Module* core, rack::engine::Module* machine);
+// Between audio blocks only. What the next mute boundary will do.
+struct MixAhead {
+	int64_t tick = -1;
+	uint32_t mute = 0, solo = 0, muteOn = 0, soloOn = 0;
+	uint64_t cuts = 0, cutsOn = 0;
+};
+int cutIndex(int param);
+void prepareMix(rack::engine::Module*, const MixAhead&);
+float masterFilter(rack::engine::Module*, int k, float set = -1.f);
 struct CoreParams { int bpm, swing, run, metro, root, mood, master; };
 CoreParams coreParams();
+// The audio thread reports only hand edits. The window owns the history.
+struct MixEdit {
+	int param;
+	float before, after;
+	uint64_t gesture;  // 0 for wheels and controllers without touch
+	bool macro = false;  // param is then an index in the rack macros
+	bool page = false;  // packed PageAsk, restored on the audio thread
+};
+void restorePage(rack::engine::Module* core, int key, float v);
+bool readMixEdit(rack::engine::Module* core, MixEdit& edit);
+uint64_t nextMixGesture();  // UI thread
+inline uint64_t pageMixGesture = 0;
+void turnMix(rack::engine::Module* core, int param, float value, uint64_t gesture = 0);
 int clockOf(rack::engine::Module* core);  // who keeps the time: 0 the application, 1 a MIDI clock it follows, 2 Ableton Link
 Channel channelAt(int index);  // the params of that channel, whoever is on it
 /// The Push 2 or 3 behind the ports (a trial, off in SETTINGS at first): who it is and how it goes, "" = switched off.
@@ -122,7 +144,8 @@ struct Macro {
 Macro macro(rack::engine::Module* core, int n);
 int macroLearning(rack::engine::Module* core);  // -1 = none
 void macroLearn(rack::engine::Module* core, int n);
-void macroValue(rack::engine::Module* core, int n, float v);
+void macroValue(rack::engine::Module* core, int n, float v, uint64_t gesture = pageMixGesture);
+void restoreMacro(rack::engine::Module* core, int n, float v);
 void macroName(rack::engine::Module* core, int n, const std::string& name);
 void macroClear(rack::engine::Module* core, int n);
 void macroRemove(rack::engine::Module* core, int n, int index);

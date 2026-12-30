@@ -22,5 +22,6 @@ Ensuite : n'en jouer un que là où les autres laissent un trou.
 Ensuite : un son toutes les huit mesures, jamais sur le temps.
 
 ## Bon à savoir
+- Dans **SEQ** → **GEN**, **The Sounds Of A Row** regroupe les sons et **Lines Movers Effects** ajoute du mouvement.
 - Ce sont des virgules, pas des phrases. Trois dans une minute peuvent suffire.
 - **MUTATE** bouge un peu chaque pad.

@@ -726,7 +726,9 @@ bool allMouse(Instrument& in, double now, char* say, size_t size) {
 	}
 	const int gesture = 9000 + static_cast<int>(press & 1023u);
 	in.params[p].setValue(m.last);  // its Undo: the sound of before
-	all->allKeep(gesture, in.paramQuantities[p] ? in.paramQuantities[p]->name.c_str() : "");
+	char label[48] = {};
+	if (!std::strcmp(in.pushName(), "FORET")) in.autoName(p, label, sizeof(label));
+	all->allKeep(gesture, *label ? label : in.paramQuantities[p] ? in.paramQuantities[p]->name.c_str() : "");
 	in.params[p].setValue(v);
 	const core::AllDone d = all->allKnob(p, m.last);
 	if (!d.moved)
@@ -1705,10 +1707,17 @@ void Instrument::process(const ProcessArgs& args) {
 			before.take(*m);
 			switch (q.op) {
 				case core::ModIn::AS_PAGE: core::modPageWrite(*m, q.id, q.v); break;
-				case core::ModIn::AS_FROM: m->followFrom = q.id >= 0 && q.id < core::kRackMachines ? q.id : -1; break;
+				case core::ModIn::AS_FROM:
+					m->followFrom = q.id >= 0 && q.id < core::kRackMachines ? q.id : -1;
+					m->appFromPending.store(-2, std::memory_order_release);
+					break;
 				case core::ModIn::AS_DELAY: m->followDelay = q.id >= 0 && q.id < core::kFollowDelays ? q.id : 0; break;
 				case core::ModIn::AS_COND: m->followCond = q.id >= 0 && q.id < core::kFollowConds ? q.id : 0; break;
 				case core::ModIn::AS_UNLINK: modLinkDelete(q.id); break;
+				case core::ModIn::AS_SEVE_REMOVE:
+					if (q.id >= 0 && q.v >= 0 && q.v < core::kSeveSources)
+						m->setRoute(q.id, core::seveSource(int(q.v)), 0.f);
+					break;
 				case core::ModIn::AS_AMPFROM:
 					if ((q.id >> 8) >= 0 && (q.id >> 8) < core::kAmpFollowers && (q.id & 255) < core::kAmpFroms)
 						m->src.amp[q.id >> 8].from = q.id & 255;
@@ -1738,6 +1747,7 @@ void Instrument::process(const ProcessArgs& args) {
 			now.take(*m);
 			if (!now.same(before)) {
 				modUndo_.see(undoStampHere());
+				if (q.op == core::ModIn::AS_SEVE_REMOVE) modUndo_.runKey = -1;  // one click per link
 				modUndo_.made((1 << 23) + (q.op << 20) + (q.id & 0xFFFFF), eventClock_, before, "MOD");
 			}
 		}
@@ -1787,6 +1797,13 @@ void Instrument::process(const ProcessArgs& args) {
 		if (!namedTick(args))  // (29/12) CHANT's WHO PLAYS IT, into a machine that takes no driver next door
 			followTick(args);  // (lot1512 sounddesign) FOLLOW: the line of another machine into the note link
 		processAudio(args);
+#ifdef PUSHRACK_APP
+		if ((args.frame & 31) == 0) {
+			const bool busy = rackAsk.load(std::memory_order_relaxed) == core::RACKGEN_GEN || genInProgress();
+			if (busy != genWriting.load(std::memory_order_relaxed))
+				genWriting.store(busy, std::memory_order_release);
+		}
+#endif
 		lineShare(args);  // (lot1512 sounddesign) its own line, while a follower wants it
 		if (dozeReplica()) {
 			float most = dozeShared_;
@@ -2659,6 +2676,13 @@ int Instrument::appChord(int row, int degree, int* out) const {
 void Instrument::appTake() {
 	using L = core::AppLink;
 	uint32_t w = app.want.exchange(0, std::memory_order_acq_rel);
+	if (w & (L::W_AGAIN | L::W_AGAIN_ONE)) {
+		tempOpen();
+		freezeThaw(core::FZW_SCENE);
+		if (w & L::W_AGAIN) appStartAgain();
+		else appStartOne();
+		macroRx_.rebase();
+	}
 	if (w & L::W_TRACK)
 		appTrackPick(app.trackTo.load(std::memory_order_relaxed));
 	if ((w & L::W_LATCH) && latchShown())
@@ -2674,19 +2698,25 @@ void Instrument::appTake() {
 		flash("SILENCE: notes let go, tails cut");
 	}
 	if (w & L::W_SCENE) {  // before the scene is asked: it never plays half made
-		const int from = app.sceneFrom.load(std::memory_order_relaxed), to = app.sceneTo.load(std::memory_order_relaxed);
-		if (to >= 0 && to < patterns.count.load(std::memory_order_relaxed) && from != to) {
-			tempOpen();
-			if (from < 0)
-				appSceneBlank(to);
-			else if (from == currentPattern() && rackCopyHas()) {
-				freezeThaw(core::FZW_SCENE);
-				rackCopyScene(to);  // as it plays, what was just written too
+		L::SceneCommand cmd;
+		if (app.scenes.pop(cmd)) {
+			app.ask(L::W_SCENE);  // one per sample, so the launcher consumes each request
+			const int from = cmd.from, to = cmd.to;
+			if (to >= 0 && to < patterns.count.load(std::memory_order_relaxed) && from != to) {
+				tempOpen();
+				if (from < 0) {
+					if (to != currentPattern() && !(usedPatterns() & (1u << to)))
+						appSceneBlank(to);
+				}
+				else if (from == currentPattern() && rackCopyHas()) {
+					freezeThaw(core::FZW_SCENE);
+					rackCopyScene(to);  // as it plays, what was just written too
+				}
+				else if (rackCopyFromHas())
+					rackCopySceneFrom(from, to);
+				if (cmd.go)
+					patterns.ask(to, !cmd.now && running(), cmd.now);
 			}
-			else if (rackCopyFromHas())
-				rackCopySceneFrom(from, to);
-			if (app.sceneGo.load(std::memory_order_relaxed))
-				patterns.ask(to, running());
 		}
 	}
 	if (w & L::W_GO) {

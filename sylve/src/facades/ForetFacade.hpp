@@ -1601,6 +1601,25 @@ facade::EditorConfig foretEditor(M* module) {
 			pushforet::editorBuild(*o, voices, names, k);
 			t.also(*o);
 		}
+		// App-only cells. Keep all existing cells and encoder positions.
+		const char* keys[] = {"gkeep", "gdensity", "gliberty", "gtarget"};
+		const char* labels[] = {"Keep", "Density Trim", "Min Freedom", "Target"};
+		for (int tr = 0; tr < foret::kTracks; tr++)
+			for (int i = 0; i < pushforet::LC_COUNT && t.count < core::kEditCellsMax; i++) {
+				core::EditCell cell;
+				char key[24], pre[4];
+				std::snprintf(pre, sizeof(pre), "%d", tr + 1);
+				std::snprintf(key, sizeof(key), "%s_%s", pre, keys[i]);
+				cell.t.set(key, pre, labels[i], pushforet::kEditLane + tr * pushforet::LC_COUNT + i,
+				           0.f, i == pushforet::LC_TARGET ? 3.f : 1.f, i == pushforet::LC_KEEP || i == pushforet::LC_TARGET);
+				cell.t.page = cell.page = pushforet::DP_GEN;
+				cell.t.tab = core::TAB_PAS;
+				cell.element = static_cast<int8_t>(tr);
+				cell.def = i == pushforet::LC_DENSITY ? 0.5f : 0.f;
+				if (i == pushforet::LC_KEEP) cell.kind = core::EK_SWITCH;
+				if (i == pushforet::LC_TARGET) cell.kind = core::EK_LIST;
+				t.c[t.count++] = cell;
+			}
 #endif
 	};
 	// The words of the Push.
@@ -1710,6 +1729,8 @@ facade::EditorConfig foretEditor(M* module) {
 			userBankMenu(module, menu);
 		}
 		else if (id == FM_GEN_STYLE) {
+			for (int t = 0; t < kTracks; t++)
+				menu->addChild(createMenuItem(string::f("GEN track %d", t + 1), "", [link, t]() { link->act(pushforet::PA_GEN_ONE, t); }));
 			int now = static_cast<int>(std::lround(link->shown(pushforet::kEditGen + pushforet::GC_STYLE)));
 			for (int i = 0; i < foret::kGenStyles; i++) {  // (v9 gen browse) in the order of the pages of Shift + New
 				int k = foret::genStyleAtPlace(i);

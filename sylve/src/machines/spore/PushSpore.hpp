@@ -1063,11 +1063,11 @@ inline bool xLockByIndex(int i) {
 	return false;
 }
 /// A step's lock of an X setting, on its range.
-inline float xLockValue(int i, const Lock& l) {
+inline float xLockValue(int i, const Lock& l, float base = 0.f) {
 	XInfo x = xInfo(i);
 	if (xLockByIndex(i))
 		return clampf(static_cast<float>(l.value), x.lo, x.hi);
-	return x.lo + (x.hi - x.lo) * (l.value / 255.f);
+	return x.lo + (x.hi - x.lo) * core::stepPlay(x.hi > x.lo ? (base - x.lo) / (x.hi - x.lo) : 0.f, core::unpackStep(l.value));
 }
 /// What Step::setLock() takes for value `v` of X setting `i` (0..1: byte / 255).
 inline float xLockNorm(int i, float v) {
@@ -1120,7 +1120,14 @@ inline float yLockNorm(int y, float v) {
 		return clampf(std::round(v), 0.f, 255.f) / 255.f;
 	return std::round((clampf(v, -1.f, 1.f) + 1.f) * 127.f) / 255.f;
 }
-inline float yLockValue(int y, const Lock& l) {
+inline float yLow(int y) {
+		return yIsNat(y) || (yIsFmx(y) && kFmxMin[yFmxSlot(y)] < 0.f) ? -1.f : 0.f;
+	}
+inline float yLockValue(int y, const Lock& l, float base = 0.f) {
+	if (l.value > 255) {
+		const float lo = yLow(y);
+		return lo + (1.f - lo) * core::stepPlay((base - lo) / (1.f - lo), core::unpackStep(l.value));
+	}
 	if (yIsFm(y) && yFmSlot(y) != FS_FROM)
 		return l.value / 255.f;
 	if (yIsFmx(y) && !kFmxStepped[yFmxSlot(y)])
@@ -3897,11 +3904,11 @@ struct Surface {
 				for (int i = 0; i < clampi(p->length, 1, kSteps); i++)
 					for (const Lock& l : p->step[i].lock) {
 						if (l.param == depthId)
-							heard = heard || lockValue(l) > 0.f;
+							heard = heard || lockValue(l, knob[depthId]) > 0.f;
 						else if (l.param == plusDepth || l.param == plusDest)
 							heard = true;
 						else if (l.param == rateId && nr < 1 + 2 * kSteps)
-							rates[nr++] = lockValue(l);
+							rates[nr++] = lockValue(l, knob[rateId]);
 						else if (l.param == syncId && ns < 2 && (lockValue(l) >= 0.5f) != syncs[0])
 							syncs[ns++] = lockValue(l) >= 0.5f;
 					}
@@ -4212,6 +4219,29 @@ struct Surface {
 	/// (corrmod, M18) INIT (Delete held + Browse), as on the machines that had it: the sound
 	/// edited to its family (FAM INIT), its level, octave and tune kept, what was added
 	/// to it (LFO+, SUB+, NATIVE, FM, the drive's type, ONDE's own settings) and its links gone.
+#ifdef PUSHRACK_APP
+	void startAgain() {
+		pendAct = 0;
+		keep("Start again");
+		const float volume = knob[M_VOLUME];
+		defaults(knob);
+		knob[M_VOLUME] = volume;
+		son = Son();
+		ondeFresh(son);
+		for (int s = 0; s < 2; s++) son.fmx[s][FX_VVOL] = velFreshOf(familyOf(s));
+		ins.s.clear();
+		perfReset();
+		glideLeft = 0;
+		sound = line = pendingLine = pendingScene = -1;
+		selected = lastUser = player.playing = scene;
+		player.queued = -1;
+		bank[scene].clear();
+		bankB[scene].clear();
+		seqOn = true;
+		nowInto(scene);
+		handInto(scene);
+	}
+#endif
 	void soundInit() {
 		const int s = edit & 1, b = s * kSoundParams;
 		const float level = knob[b + S_LEVEL], oct = knob[b + S_OCTAVE], tune = knob[b + S_TUNE];
@@ -7660,7 +7690,7 @@ struct Surface {
 		if (k < 0)
 			return;
 		const int y = yFmx(snd, k), l = s.lockOf(yLockId(y));
-		if (l >= 0 && yLockValue(y, s.lock[l]) >= 0.5f)
+		if (l >= 0 && yLockValue(y, s.lock[l], yNow(y)) >= 0.5f)
 			return;
 		if (!s.setLock(yLockId(y), yLockNorm(y, 1.f)))
 			say("LOCKS: eight on this step already");
@@ -7883,7 +7913,7 @@ struct Surface {
 		stepEdited = true;
 		const Spec& sp = spec(id);
 		int l = s.lockOf(id);
-		float now = l >= 0 ? lockValue(s.lock[l]) : knob[id];
+		float now = l >= 0 ? lockValue(s.lock[l], knob[id]) : knob[id];
 		float v;
 		if (l < 0 && (id == soundId(0, S_FILTER) || id == soundId(1, S_FILTER)) && closedBy(soundOfId(id), S_FILTER) >= 0)
 			v = now;  // (29/12) out of ITS OWN: the filter of the list it stands on first
@@ -7893,7 +7923,7 @@ struct Surface {
 			machine::KnobDef k{"", sp.min, sp.max, sp.def, false};
 			v = machine::nudge(k, now, delta, fine);
 		}
-		if (!s.setLock(id, lockNorm(id, v)))  // (v2_a) FAMILY: the byte of before (Sequencer.hpp)
+		if (!s.setLock(id, core::stepStore(lockNorm(id, knob[id]), lockNorm(id, v), stepped(id) || familyLockId(id) || filterLockId(id))))  // (v2_a) FAMILY: the byte of before (Sequencer.hpp)
 			say("LOCKS: eight on this step already");
 		else
 			stepOpens(s, id);
@@ -8268,7 +8298,7 @@ struct Surface {
 	/// The dose as the insert sets it (`otherwise`), or a step's lock of it.
 	static float doseLocked(const Step& s, float otherwise) {
 		int l = s.lockOf(kDoseRef);
-		return l >= 0 ? s.lock[l].value / 255.f : otherwise;
+		return l >= 0 ? core::stepPlay(otherwise, core::unpackStep(s.lock[l].value)) : otherwise;
 	}
 	/// Encoder 2 (MIX) of FX 2/3 INSERT: what learns takes the dose; a step
 	/// held in STEP = its lock of the dose (Delete too = off). False: MIX turns.
@@ -8303,7 +8333,7 @@ struct Surface {
 		keepGesture(200 + kDoseEncoder, "lock of a step");
 		machine::KnobDef k{"", 0.f, 1.f, 1.f, false};
 		float v = machine::nudge(k, doseLocked(s, ins.s.mix), delta, fine);
-		if (!s.setLock(kDoseRef, v))
+		if (!s.setLock(kDoseRef, core::stepStore(ins.s.mix, v)))
 			say("LOCKS: eight on this step already");
 		else
 			guide.say("STEP %d: Dose %d%%", heldStep + 1, static_cast<int>(std::lround(v * 100.f)));
@@ -8333,7 +8363,7 @@ struct Surface {
 				return;
 			const bool here = ins.s.fx == core::IFX_NONE || ins.s.fx == fx;
 			keepGesture(e.gesture, "insert of a step");
-			if (s.lockOf(kDoseRef) < 0 && !s.setLock(kDoseRef, 1.f)) {
+			if (s.lockOf(kDoseRef) < 0 && !s.setLock(kDoseRef, core::stepStore(ins.s.fx == core::IFX_NONE ? 0.f : ins.s.mix, 1.f))) {
 				say("LOCKS: eight on this step already");
 				return;
 			}
@@ -8368,7 +8398,7 @@ struct Surface {
 			return;
 		}
 		keepGesture(e.gesture, "lock of a step");
-		if (!s.setLock(id, clampf(n, 0.f, 1.f)))
+		if (!s.setLock(id, core::insertStep(ins.s, id == kDoseRef ? -1 : insOfLock(id), n, true)))
 			say("LOCKS: eight on this step already");
 	}
 	/// (v2_a) Encoder 4-8 of FX 2/5 INSERT (`m` 0..4): a LEARN pad tapped (CV IN /
@@ -8420,7 +8450,7 @@ struct Surface {
 		float lo, hi;
 		bool stepped;
 		core::insertModRange(ins.s.fx, k, lo, hi, stepped);
-		if (!s.setLock(id, hi > lo ? (v - lo) / (hi - lo) : 0.f))
+		if (!s.setLock(id, core::insertStep(ins.s, m, hi > lo ? (v - lo) / (hi - lo) : 0.f, true)))
 			say("LOCKS: eight on this step already");
 		else {
 			char t[24];
@@ -8766,7 +8796,7 @@ struct Surface {
 			}
 			else if (s.lockOf(kDoseRef) >= 0) {
 				const float u = static_cast<float>(v - 1) * 0.001f;
-				if (!s.setLock(key, u))
+				if (!s.setLock(key, core::insertStep(ins.s, m, u, true)))
 					say("LOCKS: eight on this step already");
 			}
 			return;
@@ -8872,10 +8902,10 @@ struct Surface {
 				put(AW_VEL, s.vel), put(AW_PROB, s.prob), put(AW_GATE, s.gate), put(AW_RATCH, s.ratchet), put(AW_ACCENT, s.accent != 0), put(AW_SLIDE, s.slide != 0);
 				put(AW_MICRO, s.micro), put(AW_COND, s.cond), put(AW_ENV, s.env), put(AW_GLIDE, s.glide != 0), put(AW_ROLL, s.roll);
 				put(AW_INS, fx ? core::insertSpec(ins.s.fx).family : 0), put(AW_FX, fx ? appcore::insertPlace(ins.s.fx) : 0);
-				put(AW_MIX, dose >= 0 ? static_cast<int>(std::lround(s.lock[dose].value / 2.55f)) : 50);
+				put(AW_MIX, dose >= 0 ? static_cast<int>(std::lround(100.f * doseLocked(s, ins.s.mix))) : 50);
 				for (int m = 0; m < core::kInsertMain; m++) {
 					const int pos = s.lockOf(insLockId(m));
-					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * s.lock[pos].value / 255.f)));
+					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * core::insertStep(ins.s, m, core::unpackStep(s.lock[pos].value)))));
 				}
 				const spore::BendLock k = be >= 0 ? s.bendLock(be) : spore::BendLock();
 				put(AW_BEND, be >= 0 ? k.shape + 1 : 0), put(AW_BENDV, be >= 0 ? 96 + static_cast<int>(std::lround(k.semis * 8.f)) : 144), put(AW_BENDT, k.time > 0 ? k.time - 1 : 4);
@@ -9048,7 +9078,7 @@ struct Surface {
 					float v = clampf(std::isfinite(e.v) ? e.v : xi.lo, xi.lo, xi.hi);
 					if (xi.stepped)
 						v = static_cast<float>(std::lround(v));
-					if (!s.setLock(xLockId(x), xLockNorm(x, v)))  // (r1, M4) a list: the index
+					if (!s.setLock(xLockId(x), core::stepStore(xLockNorm(x, xValue(son, x)), xLockNorm(x, v), xInfo(x).stepped || xLockByIndex(x))))  // (r1, M4) a list: the index
 						say("LOCKS: eight on this step already");
 					break;
 				}
@@ -9065,7 +9095,7 @@ struct Surface {
 						break;
 					}
 					keepGesture(e.gesture, "lock of a step");
-					if (!s.setLock(yLockId(y), yLockNorm(y, fmFromPanel(y, e.v))))
+					if (!s.setLock(yLockId(y), yStored(y, fmFromPanel(y, e.v))))
 						say("LOCKS: eight on this step already");
 					break;
 				}
@@ -9087,7 +9117,7 @@ struct Surface {
 				float v = clampf(e.v, sp.min, sp.max);
 				if (stepped(id))
 					v = static_cast<float>(std::lround(v));
-				if (!s.setLock(id, lockNorm(id, v)))  // (v2_a) FAMILY: the byte of before
+				if (!s.setLock(id, core::stepStore(lockNorm(id, knob[id]), lockNorm(id, v), stepped(id) || familyLockId(id) || filterLockId(id))))  // (v2_a) FAMILY: the byte of before
 					say("LOCKS: eight on this step already");
 				else
 					stepOpens(s, id);
@@ -9359,18 +9389,18 @@ struct Surface {
 				if ((off >> (&l - s.lock)) & 1u)
 					continue;
 				if (l.param >= 0 && l.param < kParamCount)
-					editor.showLock(n++, l.param, lockValue(l));
+					editor.showLock(n++, l.param, lockValue(l, knob[l.param]), core::unpackStep(l.value));
 				else if (int x = xOfLock(l.param); x >= 0)  // (2026-11-13, ultime v2_a) SEND A / B, LFO+, SUB+: their cells
-					editor.showLock(n++, xRef(x), xLockValue(x, l));
+					editor.showLock(n++, xRef(x), xLockValue(x, l, xValue(son, x)), core::unpackStep(l.value));
 				else if (int y = yOfLock(l.param); y >= kYFm)  // (fm_wt)
-					editor.showLock(n++, yRef(y), fmToPanel(y, yLockValue(y, l)));
+					editor.showLock(n++, yRef(y), fmToPanel(y, yLockValue(y, l, yNow(y))), core::unpackStep(l.value));
 				else if (l.param == kDoseRef)  // (28/12) the insert's
-					editor.showLock(n++, core::editInsLock(0, false, -2), l.value / 255.f);
+					editor.showLock(n++, core::editInsLock(0, false, -2), core::stepPlay(ins.s.mix, core::unpackStep(l.value)), core::unpackStep(l.value));
 				else if (int m = insOfLock(l.param); m >= 0) {
 					int place;
 					float v;
 					if (insLockPlace(m, l, place, v))
-						editor.showLock(n++, core::editInsLock(0, false, core::insertSpec(ins.s.fx).main[m]), v);
+						editor.showLock(n++, core::editInsLock(0, false, core::insertSpec(ins.s.fx).main[m]), v, core::unpackStep(l.value));
 				}
 			}
 		};
@@ -9715,10 +9745,10 @@ struct Surface {
 			keepGesture(200 + (ref & 7), "lock of a step");
 			// The lock turns as the setting does, from where it is.
 			Son probe = son;
-			xPlay(probe, x, l >= 0 ? xLockValue(x, s.lock[l]) : xValue(son, x));
+			xPlay(probe, x, l >= 0 ? xLockValue(x, s.lock[l], xValue(son, x)) : xValue(son, x));
 			xTurn(probe, x, delta, c.shift, knob[M_GLUE]);
 			float v = xValue(probe, x);
-			if (!s.setLock(xLockId(x), xLockNorm(x, v)))  // (r1, M4) a list: the index
+			if (!s.setLock(xLockId(x), core::stepStore(xLockNorm(x, xValue(son, x)), xLockNorm(x, v), xInfo(x).stepped || xLockByIndex(x))))  // (r1, M4) a list: the index
 				say("LOCKS: eight on this step already");
 			else {
 				char t[16];
@@ -9741,7 +9771,7 @@ struct Surface {
 		std::snprintf(name, ns, "%s%s", xi.name, l >= 0 ? "*" : "");
 		if (ns > static_cast<size_t>(push::kDisplayColumnWidth))
 			name[push::kDisplayColumnWidth] = 0;
-		float v = l >= 0 ? xLockValue(x, held->lock[l]) : xValue(son, x);
+		float v = l >= 0 ? xLockValue(x, held->lock[l], xValue(son, x)) : xValue(son, x);
 		float playedV;
 		char t[24];
 		if (l < 0 && mod.modulated(jackTable(), xRef(x), playedV)) {
@@ -9750,6 +9780,7 @@ struct Surface {
 		}
 		else
 			xText(x, v, value, vs);
+		if (l >= 0) core::offsetColumn(value, vs, core::unpackStep(held->lock[l].value));
 		if (vs > static_cast<size_t>(push::kDisplayColumnWidth))
 			value[push::kDisplayColumnWidth] = 0;
 	}
@@ -9789,7 +9820,7 @@ struct Surface {
 		std::snprintf(name, ns, "%s%s", yName(y), l >= 0 ? "*" : "");
 		if (ns > static_cast<size_t>(push::kDisplayColumnWidth))
 			name[push::kDisplayColumnWidth] = 0;
-		float v = l >= 0 ? yLockValue(y, held->lock[l]) : yNow(y);
+		float v = l >= 0 ? yLockValue(y, held->lock[l], yNow(y)) : yNow(y);
 		if (yIsNat(y)) {  // (lot 2412 moteurs 3) a long list: the family of its choice over it
 			const int f = familyOf((y - 2) / kNatMax), k = (y - 2) % kNatMax;
 			const char* own = natInfo(f, k).name;
@@ -9805,6 +9836,7 @@ struct Surface {
 		}
 		else
 			yText(y, v, value, vs);
+		if (l >= 0) core::offsetColumn(value, vs, core::unpackStep(held->lock[l].value));
 		if (vs > static_cast<size_t>(push::kDisplayColumnWidth))
 			value[push::kDisplayColumnWidth] = 0;
 	}
@@ -10042,7 +10074,7 @@ struct Surface {
 				if (!ondeRefOf(r, snd, p) || ondeJackN >= core::kModIns + core::kModRoutes)
 					continue;
 				const onde::ParamDef& d = onde::params()[p];
-				eff[r] = d.lo + (d.hi - d.lo) * st.lock[l].value / 255.f;
+				eff[r] = d.lo + (d.hi - d.lo) * core::stepPlay(onde::lockNorm(p, onde::bass::valueOf(son.ond[snd], p)), core::unpackStep(st.lock[l].value));
 				bool there = false;
 				for (int k = 0; k < ondeJackN; k++)
 					there = there || ondeJackRef[k] == r;
@@ -10127,7 +10159,7 @@ struct Surface {
 		}
 		keepGesture(4300 + j, "lock of a step");
 		const onde::ParamDef& d = onde::params()[p];
-		float x = l >= 0 ? d.lo + (d.hi - d.lo) * s.lock[l].value / 255.f : onde::bass::valueOf(son.ond[edit], p);
+		float x = l >= 0 ? d.lo + (d.hi - d.lo) * core::stepPlay(onde::lockNorm(p, onde::bass::valueOf(son.ond[edit], p)), core::unpackStep(s.lock[l].value)) : onde::bass::valueOf(son.ond[edit], p);
 		const char* fam = "";  // (familles) the long lists by families, Shift = the next one
 		const int to = d.stepped ? onde::listTurn(p, static_cast<int>(std::lround(x)), delta, shiftHeldNow, &fam) : -1;
 		if (to >= 0)
@@ -10137,7 +10169,7 @@ struct Surface {
 		else
 			x += (d.hi - d.lo) * 0.01f * static_cast<float>(delta) * (shiftHeldNow ? 0.1f : 1.f);
 		x = clampf(x, d.lo, d.hi);
-		if (!s.setOndeLock(idx, d.hi > d.lo ? (x - d.lo) / (d.hi - d.lo) : 0.f))
+		if (!s.setOndeLock(idx, core::stepStore(onde::lockNorm(p, onde::bass::valueOf(son.ond[edit], p)), d.hi > d.lo ? (x - d.lo) / (d.hi - d.lo) : 0.f, d.stepped)))
 			say("LOCKS: eight on this step already");
 		else {
 			char b[24];
@@ -10261,9 +10293,11 @@ struct Surface {
 		const int l = j >= 0 ? held->ondeLockOf(ondeRef(edit, j) - kOndeRef) : -1;
 		if (l >= 0) {
 			const onde::ParamDef& d = onde::params()[p];
-			const float x = d.lo + (d.hi - d.lo) * held->lock[l].value / 255.f;
+			const float stored = core::unpackStep(held->lock[l].value);
+			const float x = d.lo + (d.hi - d.lo) * core::stepPlay(onde::lockNorm(p, ondeView->v[p]), stored);
 			ondeView->textOf(p, d.stepped ? std::round(x) : x, b, sizeof(b));
 			std::snprintf(val, vs, "%.8s", b);
+			core::offsetColumn(val, vs, stored);
 			std::snprintf(nm, ns, "%.7s*", d.name);
 		}
 	}
@@ -10469,6 +10503,13 @@ struct Surface {
 		}
 	}
 	/// (2026-12-26) Y setting `y` as it plays with nothing on it (natBase(): the TAURUS in tune).
+	float yStored(int y, float v) const {
+		const bool dial = yIsNat(y) ? !natInfo(familyOf(ySound(y)), (y - 2) % kNatMax).stepped :
+		                  yIsFm(y) ? yFmSlot(y) != FS_FROM : yIsFmx(y) && !kFmxStepped[yFmxSlot(y)];
+		if (!dial) return yLockNorm(y, v);
+		const float lo = yLow(y);
+		return core::stepStore((yNow(y) - lo) / (1.f - lo), (v - lo) / (1.f - lo));
+	}
 	float yNow(int y) const { return yIsNat(y) ? natBase(familyOf(ySound(y)), (y - 2) % kNatMax, son.nat[ySound(y)]) : yValue(son, y); }
 	/// What one detent makes of a value of Y setting `y`.
 	float yTurned(int y, float from, int delta, bool fine) const {
@@ -10519,8 +10560,8 @@ struct Surface {
 				return;
 			}
 			keepGesture(260 + y, "lock of a step");
-			float v = turned(l >= 0 ? yLockValue(y, s.lock[l]) : yNow(y));
-			if (!s.setLock(yLockId(y), yLockNorm(y, v)))
+			float v = turned(l >= 0 ? yLockValue(y, s.lock[l], yNow(y)) : yNow(y));
+			if (!s.setLock(yLockId(y), yStored(y, v)))
 				say("LOCKS: eight on this step already");
 			else {
 				yText(y, v, t, sizeof(t));
@@ -10583,7 +10624,7 @@ struct Surface {
 			for (const Lock& l : s.lock) {
 				const int y = (off >> i++) & 1u ? -1 : yOfLock(l.param);
 				if (y >= 0)
-					eff[yRef(y)] = yLockValue(y, l);
+					eff[yRef(y)] = yLockValue(y, l, eff[yRef(y)]);
 			}
 		};
 		if (lockPattern >= 0 && lockStep >= 0 && seqOn)
@@ -11065,7 +11106,7 @@ struct Surface {
 	/// The dose (doseLocked) as it slides.
 	float doseSlid(int lane, const Step& s, float d) const {
 		float out[1] = {d};
-		lockInto(lane, s, out, [](int id) { return id == kDoseRef ? 0 : -1; }, [](const Lock& l) { return l.value / 255.f; }, [](int) { return false; });
+		lockInto(lane, s, out, [](int id) { return id == kDoseRef ? 0 : -1; }, [d](const Lock& l) { return core::stepPlay(d, core::unpackStep(l.value)); }, [](int) { return false; });
 		return out[0];
 	}
 	/// (2026-11-13) The step's locks of the X settings (SEND A / B, LFO+, SUB+)
@@ -11073,7 +11114,7 @@ struct Surface {
 	void playedXLocks(float* eff) const {
 		auto take = [this, eff](int lane, const Step& s) {  // (lot 0812D) sliding too
 			lockInto(lane, s, eff, [](int id) { int i = xOfLock(id); return i >= 0 ? xRef(i) : -1; },
-			         [](const Lock& l) { return xLockValue(xOfLock(l.param), l); }, [](int) { return false; });
+			         [eff](const Lock& l) { int x = xOfLock(l.param); return xLockValue(x, l, eff[xRef(x)]); }, [](int id) { return xInfo(xOfLock(id)).stepped; });
 		};
 		if (lockPattern >= 0 && lockStep >= 0 && seqOn)
 			take(0, player.bank[lockPattern].step[lockStep]);
@@ -11092,7 +11133,7 @@ struct Surface {
 		float lo, hi;
 		bool stepped;
 		core::insertModRange(ins.s.fx, k, lo, hi, stepped);
-		v = lo + (hi - lo) * (l.value / 255.f);
+		v = lo + (hi - lo) * core::insertStep(ins.s, m, core::unpackStep(l.value));
 		if (stepped)
 			v = std::round(v);
 		return true;
@@ -11131,7 +11172,7 @@ struct Surface {
 	/// (lot 0812D, verrous, G2) A step's locks of the controls into `out`, as
 	/// they slide (a switch, a number, FAMILY jump).
 	void paramLocksInto(int lane, const Step& s, float* out) const {
-		lockInto(lane, s, out, [](int id) { return id >= 0 && id < kParamCount ? id : -1; }, [](const Lock& l) { return lockValue(l); },
+		lockInto(lane, s, out, [](int id) { return id >= 0 && id < kParamCount ? id : -1; }, [out](const Lock& l) { return lockValue(l, out[l.param]); },
 		         [](int id) { return familyLockId(id) || spec(id).kind == K_SWITCH || spec(id).kind == K_NUMBER; });
 	}
 	void effective(float* out) const {
@@ -11521,8 +11562,16 @@ struct Surface {
 		// B that of B, the machine's the two as the morph mixes them.
 		{
 			const core::ModTable& jt = jackTable();
-			engine.lfo[0].wanted = mod.routeWants(jt, core::MSRC_LFO, "A") || mod.routeWants(jt, core::MSRC_LFO, "");
-			engine.lfo[1].wanted = mod.routeWants(jt, core::MSRC_LFO, "B") || mod.routeWants(jt, core::MSRC_LFO, "");
+			// One pass instead of four over the same (usually empty) routes.
+			engine.lfo[0].wanted = engine.lfo[1].wanted = false;
+			for (int k = 0; k < core::kModRoutes; ++k) {
+				const auto& link = mod.a.route[k];
+				if (!mod.routeActive(k) || link.source != core::MSRC_LFO || !jt.valid(link.target)) continue;
+				const char* pre = jt.t[link.target].prefix;
+				if (!*pre || !std::strcmp(pre, "A")) engine.lfo[0].wanted = true;
+				if (!*pre || !std::strcmp(pre, "B")) engine.lfo[1].wanted = true;
+				if (engine.lfo[0].wanted && engine.lfo[1].wanted) break;
+			}
 			auto source = [this, &jt](int src, int t) {
 				if (src == core::MSRC_PRESS)
 					return mod.pressNow;
@@ -12231,12 +12280,11 @@ struct Surface {
 			std::snprintf(out, size, "SEQ:ARP");
 		else if (devPage == DP_CHAIN)
 			std::snprintf(out, size, "SEQ:CHAIN");
-		else if (devPage >= DP_AMPFILT && devPage <= DP_AMPMOD)  // (lot 7)
-			std::snprintf(out, size, "AMP:%s", kPageNames[devPage]);
-		else if (ondeShown())  // (lot1512 ondebasse) its page, as CANOPEE names it
+		else if (devPage == DP_MATRIX && ondeShown())  // (lot1512 ondebasse) its page, as CANOPEE names it
 			std::snprintf(out, size, "ONDE:%s", onde::kPageNames[kOndeSub[clampi(ondeSub, 0, kOndeSubs - 1)]]);
-		else if (devPage == DP_FM || devPage == DP_TABLE || devPage == DP_MATRIX || devPage == DP_XMOD)  // (fm_wt) (lot 0412: MATRIX)
-			std::snprintf(out, size, "SOURCE:%s", kPageNames[devPage]);
+		else if (paged() && (devPage < DP_FILTRE || (devPage >= DP_AMPLI && devPage <= DP_AMPMOD)))
+			kTabs.walkTitle(devPage, out, size, [&](int q) { return subHidden(q) || pageDeaf(q); },
+			                devPage == DP_SOURCE || devPage == DP_AMPLI ? "" : kPageNames[devPage]);
 		else if (devPage == DP_SENDDUCK)  // (dekel vue) its name, as on every machine
 			std::snprintf(out, size, "FX:%s", core::kSendDuckPageName);
 		else if (devPage == DP_CLIP || devPage == DP_STEP)
@@ -12279,7 +12327,7 @@ struct Surface {
 					char nm[16], val[24];
 					core::insertColumn(ins.s, 0, e, nm, sizeof(nm), val, sizeof(val));
 					int place;
-					float v = held->lock[l].value / 255.f;
+					float v = core::stepPlay(ins.s.mix, core::unpackStep(held->lock[l].value));
 					if (e == kDoseEncoder)
 						std::snprintf(val, sizeof(val), "%d%%", static_cast<int>(std::lround(v * 100.f)));
 					else if (insLockPlace(e - 3, held->lock[l], place, v)) {
@@ -12289,6 +12337,7 @@ struct Surface {
 					}
 					char star[16];
 					std::snprintf(star, sizeof(star), "%.7s*", nm);
+					core::offsetColumn(val, sizeof(val), core::unpackStep(held->lock[l].value));
 					val[push::kDisplayColumnWidth] = 0;
 					cv.setColumn(1, e, star);
 					cv.setColumn(2, e, val);
@@ -12516,11 +12565,12 @@ struct Surface {
 				continue;
 			}
 			int l = held ? held->lockOf(id) : -1;
-			const char* fam = listFamily(id, l >= 0 ? lockValue(held->lock[l]) : knob[id]);  // (familles) line 1 = the group
+			const char* fam = listFamily(id, l >= 0 ? lockValue(held->lock[l], knob[id]) : knob[id]);  // (familles) line 1 = the group
 			std::snprintf(buf, sizeof(buf), "%.*s%s", l >= 0 ? push::kDisplayColumnWidth - 1 : push::kDisplayColumnWidth, fam ? fam : pageLabel(devPage, e), l >= 0 ? "*" : "");
 			buf[push::kDisplayColumnWidth] = 0;
 			cv.setColumn(1, e, buf);
-			valueShown(id, l >= 0 ? lockValue(held->lock[l]) : knob[id], buf, sizeof(buf));
+			valueShown(id, l >= 0 ? lockValue(held->lock[l], knob[id]) : knob[id], buf, sizeof(buf));
+			if (l >= 0) core::offsetColumn(buf, sizeof(buf), core::unpackStep(held->lock[l].value));
 			if (id == soundId(edit, S_TONE2) && l < 0 && familyOf(edit) == F_NEURO && tables.at(son.tableSrc(edit) - 1))
 				tableSrcText(son.tableSrc(edit), buf, sizeof(buf));  // (fm_wt) TONE 2 waits: a table of the player plays
 			cv.setColumn(2, e, buf);
@@ -13350,7 +13400,7 @@ struct Surface {
 				         : x >= 0 ? xRef(x) : m >= 0 ? kInsLockRef + m : y >= 0 ? yRef(y)
 				         : st.lock[k].param == kLockRatch ? kRatchLockRef : st.lock[k].param == kLockVel ? kVelLockRef
 				         : st.lock[k].param == spore::kLockBend ? kBendLockRef : st.lock[k].param;  // (lot2012 bend)
-				values[k] = st.lock[k].value / 255.f;
+				values[k] = core::unpackStep(st.lock[k].value);
 				cids[k] = st.lock[k].param != -1 && st.lockCond[k] != C_ALWAYS ? ids[k] : -1;
 				conds[k] = static_cast<float>(st.lockCond[k]);
 				anyCond = anyCond || cids[k] >= 0;

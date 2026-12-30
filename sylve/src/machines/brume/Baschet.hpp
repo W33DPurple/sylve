@@ -137,7 +137,7 @@ struct Baschet {
 			}
 			x.live = true;
 			if (tick) {
-				float hz = vi.hz * std::exp2((in.pitchCents + in.spread * ((i & 1) ? 3.f : -3.f) * static_cast<float>((i + 1) >> 1) * 0.5f) / 1200.f);
+				float hz = vi.hz * std::exp2((in.pitchCents + in.rowSpread * ((i & 1) ? 3.f : -3.f) * static_cast<float>((i + 1) >> 1) * 0.5f) / 1200.f);
 				hz = std::fmin(std::fmax(hz, 16.f), 0.4f * sr);
 				if (x.xx > 1e-5f) {
 					float t = 1.f - x.last * x.xp / x.xx;

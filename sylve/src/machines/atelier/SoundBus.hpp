@@ -25,7 +25,7 @@ struct Parcel {
 	uint32_t ticket = 0;  // core::SendTickets
 };
 struct SoundBus {
-	enum Way { TO_LISIERE, TO_ATELIER, kWays };
+	enum Way { TO_LISIERE, TO_ATELIER, TO_ROSEE, kWays };
 	static constexpr uint32_t kSlots = 8;
 	static SoundBus& get() {
 		static SoundBus bus;
@@ -77,7 +77,10 @@ inline void postWhole(const Atelier& a, const core::SendTo& to, uint32_t ticket)
 	Parcel p = parcelOf(a);
 	p.to = to;
 	p.ticket = ticket;
-	SoundBus::get().post(to.type == onde::SEND_ATELIER ? SoundBus::TO_ATELIER : SoundBus::TO_LISIERE, p);
+	if (to.type == onde::SEND_ROSEE || to.type == onde::SEND_ALL)
+		SoundBus::get().post(SoundBus::TO_ROSEE, p);
+	if (to.type != onde::SEND_ROSEE)
+		SoundBus::get().post(to.type == onde::SEND_ATELIER ? SoundBus::TO_ATELIER : SoundBus::TO_LISIERE, p);
 }
 /// ATELIER takes a sound LISIERE gave back, or (1.7) another ATELIER sent (the worker, `bench` held): one Undo.
 inline void takeParcel(Atelier& a, const Parcel& p) {

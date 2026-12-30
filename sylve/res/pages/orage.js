@@ -55,7 +55,7 @@ const X = x + i * p, l = p - 16, t = COUL[f], vit = [...Array(8)].some((_, k) =>
 o += R(X, y, l, h, 12, mel(K.c2, t, vit ? 0.13 : 0.04), `stroke="${t}" stroke-width="1.4" stroke-opacity="${vit ? 0.8 : 0.16}"`) + zone({ clic: () => { O.on[f] = O.on[f] ? 0 : 1; demande("family", f); }, h: `The whole ${FAM[f]} family: heard, or not.` }, R(X + 4, y + 4, l - 48, 28, 7, "transparent") + R(X + 12, y + 11, 4, 14, 2, t, O.on[f] ? "" : 'opacity=".3"') + T(X + 24, y + 24, FAM[f], 15.5, O.on[f] ? t : FAINT, "start", 'letter-spacing="1.4"') + (O.on[f] ? "" : T(X + l - 52, y + 23, "OFF", 12, "#FF8A7A", "end")));
 o += bouton(X + l - 38, y + 6, 28, 23, "S", O.solo[f], () => { O.solo[f] = O.solo[f] ? 0 : 1; demande("alone", f); }, { s: 12.5, h: `${FAM[f]} alone` });
 for (let k = 0; k < 8; k++) { const a = f * 8 + k, cx = X + l * (k % 2 ? 0.735 : 0.265), cy = y + 36 + hr * (k >> 1) + r + 6; o += zone(gesteFx(a), R(cx - l * 0.23, cy - r - 8, l * 0.46, hr - 2, 8, "transparent") + rondelle(a, cx, cy, r), "p"); }
-o += T(X + 14, y + h - 9, "LEVEL", 11.5, DIM) + curseur(X + 58, y + h - 17, l - 76, lv.v, (u) => (lv.v = u), t); if (i < 5) o += L(`M${f1(X + l + 4)} ${y + h / 2 - 5}l5 5l-5 5`, K.txt, 2, 0.6);
+o += T(X + 14, y + h - 9, "LEVEL", 11.5, DIM) + curseur(X + 58, y + h - 17, l - 76, lv.v, (u) => (lv.v = u), t, 0, () => resetSetting("orage.Lv" + (f + 1))); if (i < 5) o += L(`M${f1(X + l + 4)} ${y + h / 2 - 5}l5 5l-5 5`, K.txt, 2, 0.6);
 });
 return o;
 }

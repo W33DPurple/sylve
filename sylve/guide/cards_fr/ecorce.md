@@ -3,14 +3,15 @@ La dernière étape : elle rend tout le mélange égal, fort et propre.
 
 ## Commencer
 1. Laisser jouer le passage le plus fort de la musique.
-2. Dans l'onglet **SEQ**, choisir le **Style** le plus proche, puis **GEN** : elle écoute une douzaine de secondes et règle le niveau.
+2. Dans **MASTER** → **GEN**, choisissez un **Style** puis cliquez sur **GEN**. Pour viser un niveau précis, utilisez **MASTER** → **TARGET** → **LEARN THE INPUT**.
 3. **A/B** pour comparer avec et sans, à volume égal.
 
 ## Les onglets
-- **FILTER** : ce qui est coupé tout en bas et tout en haut
-- **AMP** : la colle, le limiteur, le plafond
-- **SEQ** : le style du master, GEN et MUTATE
-- **MACHINE** : le volume visé
+- **INPUT** et **EQ** pour le niveau, la largeur et les bandes de fréquences
+- **GLUE** et **LIMIT** pour la compression et le plafond
+- **MOD** pour les modulations
+- **MASTER** pour la cible (**TARGET**), le style (**GEN**) et la suite (**NEXT MASTER**)
+- **SETUP** pour les sauvegardes et la piste de référence
 
 ## Essayer
 ### Fort et serré

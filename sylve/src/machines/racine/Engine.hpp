@@ -50,6 +50,7 @@
 // only; the band's own jack carries exactly what it did. Both cabled: the mix
 // is silent but for the echo's tail. Neither: as before, sample for sample.
 #include "Bodies.hpp"
+#include "../../core/ExportRelease.hpp"
 #include "../../core/SepFade.hpp"  // (v1 coherence) an own jack fades in / out of the mix
 #include "Son.hpp"
 #include "../jp8000/Effects.hpp"
@@ -661,6 +662,8 @@ struct Engine {
 	bool polyRan[2 * kPolyExtra] = {};
 	int polyQuiet[2 * kPolyExtra] = {};
 	float polyGlided[2 * kPolyExtra] = {}, polyAccent[2 * kPolyExtra] = {};
+	float polySnap[2 * kPolyExtra] = {}, polyPitch[2 * kPolyExtra] = {};
+	core::AudioFm polyFm[2 * kPolyExtra];
 	/// The keys' voices sounding (of the first body; of the second in STACK / ETAGES not counted twice).
 	int polyActive() const {
 		int n = 0;
@@ -1022,6 +1025,36 @@ struct Engine {
 		if (oneBody)
 			for (int k = 0; k < FX_COUNT; k++)
 				fxOf[0][k] = kFmxStepped[k] ? sx.fmx[m >= 0.5f ? 1 : 0][k] : sx.fmx[0][k] + (sx.fmx[1][k] - sx.fmx[0][k]) * m;
+		// Each key has its own pitch attack and FM history. Only the time coefficient is shared.
+		auto pitchAttack = [&](int b, NoteIn& n, float& amount) {
+			// (lot 0812D modfm, G5) P.ENV: the body's pitch at a new note (SNAP's
+			// way into every family), falling to nothing over P.TIME; a slide
+			// does not start it. At 0: nothing runs.
+			if (fxOf[b][FX_PENV] == 0.f)
+				amount = 0.f;
+			else {
+				if (n.trigger && !n.slide && n.gate)
+					amount = 1.f;
+				else if (amount > 1e-6f) {
+					if (fxOf[b][FX_PTIME] != penvTimeAt[b]) {
+						penvTimeAt[b] = fxOf[b][FX_PTIME];
+						penvCoef[b] = std::exp(-dt * 6.9f / penvSeconds(penvTimeAt[b]));
+					}
+					amount *= penvCoef[b];
+				}
+				else
+					amount = 0.f;
+				n.snap += 36.f * clampf(fxOf[b][FX_PENV], -1.f, 1.f) * amount;
+			}
+		};
+		auto audioFm = [&](int b, const float* s, const NoteIn& n, core::AudioFm& mod) {
+			const int from = fmFamily(static_cast<int>(std::lround(s[S_FAMILY]))) ? fmFrom[b] : static_cast<int>(core::FMF_OFF);
+			if ((from == core::FMF_OFF || fmOf[b][FS_AMT] <= 0.f) && mod.idle())
+				return 1.f;
+			const float pitch = n.glided + (fxOf[b][FX_RATIO] >= 0.5f ? n.snap / 12.f : 0.f);
+			return mod.process(from, fmOf[b][FS_AMT], fmOf[b][FS_TONE], kC4 * std::exp2(clampf(pitch, -6.f, 6.f)), sr,
+			                   core::fmRatio(fxOf[b][FX_RATIO]), fxOf[b][FX_NORM] >= 0.5f);
+		};
 		for (int b = 0; b < 2; b++) {
 			bool runs = weight[b] > 1e-4f;
 			if (!runs) {
@@ -1060,25 +1093,7 @@ struct Engine {
 				accentNow[b] += (accentTo - accentNow[b]) * accentCoef[b].get(0.005f, dt);
 			n.accent = accentNow[b];
 			n.snap = 24.f * clampf(s[S_SNAP], 0.f, 1.f) * *snaps[b];
-			// (lot 0812D modfm, G5) P.ENV: the body's pitch at a new note (SNAP's
-			// way into every family), falling to nothing over P.TIME; a slide
-			// does not start it. At 0: nothing runs.
-			if (fxOf[b][FX_PENV] == 0.f)
-				penvNow[b] = 0.f;
-			else {
-				if (n.trigger && !n.slide && pl.gate)
-					penvNow[b] = 1.f;
-				else if (penvNow[b] > 1e-6f) {
-					if (fxOf[b][FX_PTIME] != penvTimeAt[b]) {
-						penvTimeAt[b] = fxOf[b][FX_PTIME];
-						penvCoef[b] = std::exp(-dt * 6.9f / penvSeconds(penvTimeAt[b]));
-					}
-					penvNow[b] *= penvCoef[b];
-				}
-				else
-					penvNow[b] = 0.f;
-				n.snap += 36.f * clampf(fxOf[b][FX_PENV], -1.f, 1.f) * penvNow[b];
-			}
+			pitchAttack(b, n, penvNow[b]);
 			// (lot 0812D modfm, G5) F.FM: octaves per 5 V of the cutoff (303, LADDER, ACID).
 			body[b].ffmOct = 3.f * clampf(fxOf[b][FX_FFM], 0.f, 1.f);
 			body[b].foldFrom(fxOf[b][FX_FOLD], fxOf[b][FX_FSYM], fxOf[b][FX_FPOST], fxOf[b][FX_FENV], fxOf[b][FX_FVEL]);  // (corr rythme, C13)
@@ -1088,15 +1103,7 @@ struct Engine {
 			ran[b] = true;
 			body[b].userTable = shelf ? shelf->at(sx.tableSrc(oneBody && m >= 0.5f ? 1 : b) - 1) : nullptr;  // (fm_wt) the nearer's
 			onde::SentShelf::give(ondeSent, *body[b].ondeOsc.e);  // (lot2012 atelier4)
-			{
-				const int from = fmFamily(static_cast<int>(std::lround(s[S_FAMILY]))) ? fmFrom[b] : static_cast<int>(core::FMF_OFF);
-				const bool hears = from != core::FMF_OFF && fmOf[b][FS_AMT] > 0.f;
-				body[b].fmMul = hears || !fm[b].idle()
-				                    ? fm[b].process(from, fmOf[b][FS_AMT], fmOf[b][FS_TONE],
-				                                    kC4 * std::exp2(clampf(glided[b] + (fxOf[b][FX_RATIO] >= 0.5f ? n.snap / 12.f : 0.f), -6.f, 6.f)), sr,
-				                                    core::fmRatio(fxOf[b][FX_RATIO]), fxOf[b][FX_NORM] >= 0.5f)  // (lot 0812D modfm) RATIO, NORM
-				                    : 1.f;
-			}
+			body[b].fmMul = audioFm(b, s, n, fm[b]);
 			yb[b] += (b == 1 && dual ? 1.f : polyGain) * weight[b] * lineLevel[b] * struck(body[b], vel[b], s, n, *modsOf[b], fxOf[b][FX_VVOL], pl.accent, starts);  // (lot 24) VEL>VOL
 		}
 		// (lot1512 ondebasse) VOICES POLY: the other keys held, on voices of the first
@@ -1140,7 +1147,16 @@ struct Engine {
 				else
 					polyAccent[v] += (accentTo - polyAccent[v]) * accentCoef[bb].get(0.005f, dt);
 				n.accent = polyAccent[v];
-				n.snap = 0.f;
+				if (!polyRan[v]) {
+					polyFm[v].reset();
+					polyPitch[v] = polySnap[v] = 0.f;
+				}
+				if (n.trigger && n.gate && !n.slide)
+					polySnap[v] = 1.f;
+				else
+					polySnap[v] -= polySnap[v] * snapCoef.get(0.004f, dt);
+				n.snap = 24.f * clampf(s[S_SNAP], 0.f, 1.f) * polySnap[v];
+				pitchAttack(bb, n, polyPitch[v]);
 				pb.natOff = body[bb].natOff;
 				pb.xpmOff = body[bb].xpmOff;
 				pb.ondeOff = body[bb].ondeOff;
@@ -1154,7 +1170,7 @@ struct Engine {
 				pb.foldFrom(fxOf[bb][FX_FOLD], fxOf[bb][FX_FSYM], fxOf[bb][FX_FPOST], fxOf[bb][FX_FENV], fxOf[bb][FX_FVEL]);
 				pb.ownFrom(fxOf[bb][FX_OWNE], fxOf[bb][FX_OWNF], fxOf[bb][FX_OWNK], fxOf[bb][FX_FTYPE]);
 				pb.xmodFrom(fxOf[bb][FX_XMODE], fxOf[bb][FX_XAMT], fxOf[bb][FX_XRATIO]);  // (lot2012 basses)
-				pb.fmMul = 1.f;
+				pb.fmMul = audioFm(bb, s, n, polyFm[v]);
 				const bool starts = !polyRan[v];  // (lot 24)
 				polyRan[v] = true;
 				yb[bb] += polyGain * weight[bb] * lineLevel[bb] * struck(pb, polyVel[v], s, n, *modsOf[bb], fxOf[bb][FX_VVOL], pl.accent, starts);
@@ -1211,7 +1227,7 @@ struct Engine {
 			subGain = 1.f;
 		}
 		else if (subFlush && !play.gate) {
-			subGain -= (allFlush ? 100.f : 0.5f) * dt;
+			subGain -= (allFlush ? 100.f : subFadeRate) * dt;
 			if (subGain <= 0.f) {
 				subGain = 1.f;
 				subFlush = false;
@@ -1462,11 +1478,13 @@ struct Engine {
 	float bodyGain = 1.f;
 	bool subFlush = false, allFlush = false;  // (fix2)
 	float subGain = 1.f;
+	float subFadeRate = 50.f;
 	/// (2026-11-17, crash test) Stop: the bodies' filters emptied (5 ms out, back
-	/// in 5 ms); (fix2) the SUB's release out within 2 s.
+	/// in 5 ms). Fade the SUB in 20 ms live, keep its release for a song.
 	void flushTails() {
 		bodyFlush = true;
 		subFlush = true;
+		subFadeRate = core::exportRelease.load(std::memory_order_relaxed) ? 0.5f : 50.f;
 	}
 	/// (2026-11-18, fix2) Stop again, the clock stopped (Core's TAILS EMPTIED):
 	/// the bodies, the SUB and the echo out in 10 ms.

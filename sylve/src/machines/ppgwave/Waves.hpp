@@ -249,7 +249,9 @@ inline void ownSpectrum(int table, float t, int key, float* a) {
 			for (int k = 1; k <= 40; k++) {
 				seed = seed * 1664525u + 1013904223u;
 				float r = (seed >> 8) / 16777216.f;
-				a[k] = r * r * r / std::sqrt((float) k) * ((seed & 1) ? 1.f : -1.f);
+				// Bit zero alternates on every draw, lining up the partials
+				// in one peak. Take the sign outside the 24 magnitude bits.
+				a[k] = r * r * r / std::sqrt((float) k) * ((seed & 128u) ? 1.f : -1.f);
 			}
 			a[1] += 0.25f;
 			break;

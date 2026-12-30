@@ -46,6 +46,9 @@ struct Small {
 	bool seqOn = true;
 
 	virtual ~Small() = default;
+	/// The note switch beside a host, as in the guest's menu. CHORDS has one per side.
+	/// -1: no switch, 0: on (bass), 1: lead, 2: off. UI thread.
+	virtual int guestMode(int side, int set = -1) { return -1; }
 	virtual const SmallParam* smallParams(int& n) const { n = 0; return nullptr; }
 	virtual const SmallOwn* smallOwns(int& n) const { n = 0; return nullptr; }
 	/// A value of what is chosen (GRAIN: of its slot): the element an Undo writes it in, whatever is chosen then. 0: none.

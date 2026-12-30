@@ -48,7 +48,7 @@ inline void sendKind(core::SendTo& to) {
 		to.type = SEND_ALL;
 	to.id = -1;
 	to.place = core::kSendOpen;
-	to.way = to.type == SEND_LISIERE ? core::SW_WHOLE : core::SW_ONDE;
+	to.way = (to.type == SEND_LISIERE || to.type == SEND_ROSEE) ? core::SW_WHOLE : core::SW_ONDE;
 	std::snprintf(n, sizeof(n), "EVERY %s", kSendNames[to.type]);
 	to.call(to.type == SEND_ALL ? kSendNames[SEND_ALL] : n, kSendNames[to.type]);
 }

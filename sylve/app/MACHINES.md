@@ -26,7 +26,7 @@ Two things to know first. A new session is empty, so PLAY gives silence until a 
 
 ### FORÊT, the drums
 
-<a href="images/6c9f16cd/machines/large/foret.jpg"><img src="images/6c9f16cd/machines/foret.jpg" align="right" width="320" alt="FORÊT"></a>
+<a href="images/machines/large/foret.jpg"><img src="images/machines/foret.jpg" align="right" width="320" alt="FORÊT"></a>
 
 Eight tracks, each with its own length, its own filter, its own fold and its own effect. More than 450 drum sounds, from the classic boxes to things nobody sells: a telephone, stepper motors, a beatboxing mouth, water, paper, a radio. 100 kits come with their patterns.
 
@@ -37,7 +37,7 @@ Eight tracks, each with its own length, its own filter, its own fold and its own
 
 ### ROSÉE, percussion that never quite repeats
 
-<a href="images/6c9f16cd/machines/large/rosee.jpg"><img src="images/6c9f16cd/machines/rosee.jpg" align="right" width="320" alt="ROSÉE"></a>
+<a href="images/machines/large/rosee.jpg"><img src="images/machines/rosee.jpg" align="right" width="320" alt="ROSÉE"></a>
 
 Eight voices, and each has a small brain that decides when to strike: drops that bounce, fireflies that fall into step with each other, a parrot that repeats what another voice has just played, later and lower.
 
@@ -48,7 +48,7 @@ Eight voices, and each has a small brain that decides when to strike: drops that
 
 ### LIANE, the polyrhythm
 
-<a href="images/6c9f16cd/machines/large/liane.jpg"><img src="images/6c9f16cd/machines/liane.jpg" align="right" width="320" alt="LIANE"></a>
+<a href="images/machines/large/liane.jpg"><img src="images/machines/liane.jpg" align="right" width="320" alt="LIANE"></a>
 
 It makes the other machines play. Four lanes strike one time in 3, in 4, in 5, in 7, and each lane can drive a drum, the bass, the chords, or its own voice.
 
@@ -59,7 +59,7 @@ It makes the other machines play. Four lanes strike one time in 3, in 4, in 5, i
 
 ### ÉPINE, the punctuation
 
-<a href="images/6c9f16cd/machines/large/epine.jpg"><img src="images/6c9f16cd/machines/epine.jpg" align="right" width="320" alt="ÉPINE"></a>
+<a href="images/machines/large/epine.jpg"><img src="images/machines/epine.jpg" align="right" width="320" alt="ÉPINE"></a>
 
 64 pads, 64 short sounds: zaps, bubbles, falls, impacts, alien babble. One row, one role. Everything is generated, nothing is a sample unless you put one there.
 
@@ -72,7 +72,7 @@ It makes the other machines play. Four lanes strike one time in 3, in 4, in 5, i
 
 ### RACINE, the bass
 
-<a href="images/6c9f16cd/machines/large/racine.jpg"><img src="images/6c9f16cd/machines/racine.jpg" align="right" width="320" alt="RACINE"></a>
+<a href="images/machines/large/racine.jpg"><img src="images/machines/racine.jpg" align="right" width="320" alt="RACINE"></a>
 
 Two parts that never fight: a clean sub, and a body on top. The body comes from 61 families of circuits and chips, the filter from 26 models, and a fold with five shapes comes after the drive. It follows the chords, and it can leave room for the kick by itself.
 
@@ -83,7 +83,7 @@ Two parts that never fight: a clean sub, and a body on top. The body comes from 
 
 ### SPORE, the lead that screams
 
-<a href="images/6c9f16cd/machines/large/spore.jpg"><img src="images/6c9f16cd/machines/spore.jpg" align="right" width="320" alt="SPORE"></a>
+<a href="images/machines/large/spore.jpg"><img src="images/machines/spore.jpg" align="right" width="320" alt="SPORE"></a>
 
 RACINE's wild twin. A cry (feedback, siren, vowel, metal) sits between the source and the filter, then comes the dirt. They change the colour, not the volume, so you can push them.
 
@@ -96,7 +96,7 @@ RACINE's wild twin. A cry (feedback, siren, vowel, metal) sits between the sourc
 
 ### CANOPÉE, the chords
 
-<a href="images/6c9f16cd/machines/large/canopee.jpg"><img src="images/6c9f16cd/machines/canopee.jpg" align="right" width="320" alt="CANOPÉE"></a>
+<a href="images/machines/large/canopee.jpg"><img src="images/machines/canopee.jpg" align="right" width="320" alt="CANOPÉE"></a>
 
 83 instruments under one roof: analog polysynths, FM, organs, string machines, game consoles, sitar, koto, duduk. Two sounds at a time, and you can glide from one to the other. The other machines listen to its chords.
 
@@ -107,7 +107,7 @@ RACINE's wild twin. A cry (feedback, siren, vowel, metal) sits between the sourc
 
 ### CHANT, the melody writer
 
-<a href="images/6c9f16cd/machines/large/chant.jpg"><img src="images/6c9f16cd/machines/chant.jpg" align="right" width="320" alt="CHANT"></a>
+<a href="images/machines/large/chant.jpg"><img src="images/machines/chant.jpg" align="right" width="320" alt="CHANT"></a>
 
 It has no sound: it writes a melody over the chords and plays it through its neighbour. It can thin a phrase, answer it, or let it drift for hours.
 
@@ -118,7 +118,7 @@ It has no sound: it writes a melody over the chords and plays it through its nei
 
 ### SOURCE, the voice
 
-<a href="images/6c9f16cd/machines/large/source.jpg"><img src="images/6c9f16cd/machines/source.jpg" align="right" width="320" alt="SOURCE"></a>
+<a href="images/machines/large/source.jpg"><img src="images/machines/source.jpg" align="right" width="320" alt="SOURCE"></a>
 
 A vocoder, a talking toy, a choir and a harmoniser. Another machine can be the one who speaks, or the one who sings: the drums can talk through the chords.
 
@@ -129,7 +129,7 @@ A vocoder, a talking toy, a choir and a harmoniser. Another machine can be the o
 
 ### POLLEN, the grain cloud
 
-<a href="images/6c9f16cd/machines/large/pollen.jpg"><img src="images/6c9f16cd/machines/pollen.jpg" align="right" width="320" alt="POLLEN"></a>
+<a href="images/machines/large/pollen.jpg"><img src="images/machines/pollen.jpg" align="right" width="320" alt="POLLEN"></a>
 
 It eats another machine, without a cable, and plays the last seconds back as dust or as a long stretched pad.
 
@@ -142,7 +142,7 @@ It eats another machine, without a cable, and plays the last seconds back as dus
 
 ### BRUME, the drones
 
-<a href="images/6c9f16cd/machines/large/brume.jpg"><img src="images/6c9f16cd/machines/brume.jpg" align="right" width="320" alt="BRUME"></a>
+<a href="images/machines/large/brume.jpg"><img src="images/machines/brume.jpg" align="right" width="320" alt="BRUME"></a>
 
 Eight layers that hold as long as you want, from 37 engines: bowed metal, tanpura, tape, a storm. One control makes the whole thing breathe, and atmospheres melt into one another.
 
@@ -153,7 +153,7 @@ Eight layers that hold as long as you want, from 37 engines: bowed metal, tanpur
 
 ### FRICHE, the factory
 
-<a href="images/6c9f16cd/machines/large/friche.jpg"><img src="images/6c9f16cd/machines/friche.jpg" align="right" width="320" alt="FRICHE"></a>
+<a href="images/machines/large/friche.jpg"><img src="images/machines/friche.jpg" align="right" width="320" alt="FRICHE"></a>
 
 BRUME's dark sister, locked to the tempo: rumble, sheet metal, mains hum, rolling under the kick.
 
@@ -166,7 +166,7 @@ BRUME's dark sister, locked to the tempo: rumble, sheet metal, mains hum, rollin
 
 ### ATELIER, the workshop
 
-<a href="images/6c9f16cd/machines/large/atelier.jpg"><img src="images/6c9f16cd/machines/atelier.jpg" align="right" width="320" alt="ATELIER"></a>
+<a href="images/machines/large/atelier.jpg"><img src="images/machines/atelier.jpg" align="right" width="320" alt="ATELIER"></a>
 
 Wavetable sound design: three oscillators, two filters, drawn curves, 16 links, six effects in any order. It can also melt two sounds into one (BLEND), or make a sound of a picture (IMAGE). GEN makes a sound, MUTATE moves it, FREEDOM throws the rules away. When it is good, SEND gives it to another machine, on the track you choose.
 
@@ -177,7 +177,7 @@ Wavetable sound design: three oscillators, two filters, drawn curves, 16 links, 
 
 ### LISIÈRE, four of those sounds, played
 
-<a href="images/6c9f16cd/machines/large/lisiere.jpg"><img src="images/6c9f16cd/machines/lisiere.jpg" align="right" width="320" alt="LISIÈRE"></a>
+<a href="images/machines/large/lisiere.jpg"><img src="images/machines/lisiere.jpg" align="right" width="320" alt="LISIÈRE"></a>
 
 Four ATELIER sounds with their sequences, and scenes that change all of them at once. It is empty until you fill it: that is on purpose.
 
@@ -188,7 +188,7 @@ Four ATELIER sounds with their sequences, and scenes that change all of them at 
 
 ### GRAINE, the sampler
 
-<a href="images/6c9f16cd/machines/large/graine.jpg"><img src="images/6c9f16cd/machines/graine.jpg" align="right" width="320" alt="GRAINE"></a>
+<a href="images/machines/large/graine.jpg"><img src="images/machines/graine.jpg" align="right" width="320" alt="GRAINE"></a>
 
 Eight files. It finds the tempo, the hits and the key by itself, then plays them as a loop, as slices or as notes, in time with the rest.
 
@@ -199,7 +199,7 @@ Eight files. It finds the tempo, the hits and the key by itself, then plays them
 
 ### RÉCOLTE, the looper
 
-<a href="images/6c9f16cd/machines/large/recolte.jpg"><img src="images/6c9f16cd/machines/recolte.jpg" align="right" width="320" alt="RÉCOLTE"></a>
+<a href="images/machines/large/recolte.jpg"><img src="images/machines/recolte.jpg" align="right" width="320" alt="RÉCOLTE"></a>
 
 Eight loops of what the other machines are playing, cut on the bar. RETRO catches what you have **already** played.
 
@@ -212,7 +212,7 @@ Eight loops of what the other machines are playing, cut on the bar. RETRO catche
 
 ### ORAGE, effects and transitions
 
-<a href="images/6c9f16cd/machines/large/orage.jpg"><img src="images/6c9f16cd/machines/orage.jpg" align="right" width="320" alt="ORAGE"></a>
+<a href="images/machines/large/orage.jpg"><img src="images/machines/orage.jpg" align="right" width="320" alt="ORAGE"></a>
 
 48 effects on the whole mix: filters, repeats, spaces, destruction, risers, cuts. And one control, **Tension**, that builds up and lets go on the beat.
 
@@ -223,7 +223,7 @@ Eight loops of what the other machines are playing, cut on the bar. RETRO catche
 
 ### ÉCORCE, the master
 
-<a href="images/6c9f16cd/machines/large/ecorce.jpg"><img src="images/6c9f16cd/machines/ecorce.jpg" align="right" width="320" alt="ÉCORCE"></a>
+<a href="images/machines/large/ecorce.jpg"><img src="images/machines/ecorce.jpg" align="right" width="320" alt="ÉCORCE"></a>
 
 Equaliser, compressor, limiter, and a loudness meter you can read. A/B plays the sound before and after **at the same volume**, so louder cannot cheat.
 
@@ -234,7 +234,7 @@ Equaliser, compressor, limiter, and a loudness meter you can read. A/B plays the
 
 ### SÈVE, what moves the rest
 
-<a href="images/6c9f16cd/machines/large/seve.jpg"><img src="images/6c9f16cd/machines/seve.jpg" align="right" width="320" alt="SÈVE"></a>
+<a href="images/machines/large/seve.jpg"><img src="images/machines/seve.jpg" align="right" width="320" alt="SÈVE"></a>
 
 Sixteen sources of movement (waves, chance, drawn curves, the kick itself) that can turn any knob of any machine.
 
@@ -245,7 +245,7 @@ Sixteen sources of movement (waves, chance, drawn curves, the kick itself) that 
 
 ### SENTIER, the order of the night
 
-<a href="images/6c9f16cd/machines/large/sentier.jpg"><img src="images/6c9f16cd/machines/sentier.jpg" align="right" width="320" alt="SENTIER"></a>
+<a href="images/machines/large/sentier.jpg"><img src="images/machines/sentier.jpg" align="right" width="320" alt="SENTIER"></a>
 
 It chains the scenes of all the machines into a song, with transitions, and steps aside when you launch something by hand. It is made for the Push first; with the mouse, start with the ARRANGEMENT page (key A).
 
@@ -256,7 +256,7 @@ It chains the scenes of all the machines into a song, with transitions, and step
 
 ### LUCIOLE, the picture
 
-<a href="images/6c9f16cd/machines/large/luciole.jpg"><img src="images/6c9f16cd/machines/luciole.jpg" align="right" width="320" alt="LUCIOLE"></a>
+<a href="images/machines/large/luciole.jpg"><img src="images/machines/luciole.jpg" align="right" width="320" alt="LUCIOLE"></a>
 
 24 scenes that follow the music: the kick pushes, the hats spark, the drop opens. It makes no sound.
 
@@ -267,7 +267,7 @@ It chains the scenes of all the machines into a song, with transitions, and step
 
 ### CONFLUENCE, the DJ table
 
-<a href="images/6c9f16cd/machines/large/confluence.jpg"><img src="images/6c9f16cd/machines/confluence.jpg" align="right" width="320" alt="CONFLUENCE"></a>
+<a href="images/machines/large/confluence.jpg"><img src="images/machines/confluence.jpg" align="right" width="320" alt="CONFLUENCE"></a>
 
 Four decks for your music files, in step with each other and with your session, which has its own strip in the mixer.
 

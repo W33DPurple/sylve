@@ -63,7 +63,8 @@ constexpr int kStyleKitFamily[kGenStyles] = {
 	4,  // ACIDCORE  HOUSE
 	0,  // (lot 1212 styles) FREE  FOREST PSY (its kits below: one of each world)
 	3, 4, 2, 2, 3, 0,  // (corr rythme, C15) MINIMAL TECHNO, DISCO HOUSE, JAZZ and SWING ACOUSTIC, DUBTECH TECHNO, TRANCE FOREST PSY
-	2,  // (corr2 rythme, R10) CLASSIC  ACOUSTIC (ORCHSTRA's)
+	2, 5, 7, 6,  // CLASSIC, ELECTRO, HARDSTYL, DRILL
+	4, 5, 6, 6, 4, 4, 6, 4, 5, 3, 1,
 };
 static_assert(sizeof(kStyleKitFamily) / sizeof(kStyleKitFamily[0]) == kGenStyles, "a family a style");
 
@@ -79,14 +80,14 @@ constexpr int kStyleKits[kGenStyles][kStyleKitsMax] = {
 	{kKitPsychill, kKitDub, kKitDowntempo, -1},     // PSYCHILL
 	{kKitTechno, kKitAcid, kKitDfam, kKitVermona},        // TECHNO  (lot 0312, percus) + DFAM; (corr2 rythme, R13, G45) DUBTECH's kit left to DUBTECH
 	{kKitHouse, kKitDisco, kKitGarage, kKitKpr},         // HOUSE
-	{kKitBreaks, kKitDnb, kKitJungle, kKitSimmons},          // DnB  (lot 0312, percus) + SIMMONS
+	{kKitDnb, kKitJungle, kKitBreaks, kKitDrumsyn},          // DnB  (lot 0312, percus) + SIMMONS
 	{kKitBreaks, kKitJungle, kKitElectro, kKitSimmons},      // BREAK  (lot 0312, percus) + SIMMONS
 	{kKitPsychill, kKitDub, kKitDubtech, -1},       // DUB
 	{kKitHandpan, kKitOrient, kKitRituel, -1},      // ORIENT
-	{kKitBoombap, kKitTrap, kKitDembow, -1},        // TRAP
+	{kKitTrap, kKitBoombap, kKitMachdrum, -1},        // TRAP
 	{kKitHouse, kKitAfro, kKitBatucada, -1},        // AFRO
-	{kKitHouse, kKitGarage, kKitDisco, -1},         // GARAGE
-	{kKitBreaks, kKitDubtech, kKitElectro, kKitMachdrum},     // DUBSTEP
+	{kKitGarage, kKitHouse, kKitKpr, -1},         // GARAGE
+	{kKitDubstep, kKitDubtech, kKitElectro, kKitMachdrum},     // DUBSTEP
 	{kKitBoombap, kKitDembow, kKitTrap, -1},        // REGGAETON
 	{kKitBoombap, kKitLofi, kKitJazz, -1},          // BOOMBAP
 	{kKitHandpan, kKitLatin, kKitBatucada, -1},     // LATIN
@@ -97,15 +98,15 @@ constexpr int kStyleKits[kGenStyles][kStyleKitsMax] = {
 	{kKitGabber, kKitHardstyl, kKitHardtech, -1},   // HARDCORE
 	{kKitTrance, kKitFullon, kKitForest, kKitNord},       // GOA
 	{kKitFullon, kKitTrance, kKitNord, -1},               // FULLON  (corr rythme, C4) was {FULLON, FOREST, TRANCE}: FOREST is PSY's and FOREST's
-	{kKitDarkpsy, kKitNight, kKitGlitch, kKitPulsar},       // DARKPSY
-	{kKitHitech, kKitDarkpsy, kKitGlitch, kKitDrumsyn},      // HITECH  (lot 0312, percus) + DRUMSYN
+	{kKitDarkpsy, kKitNight, kKitForest, kKitPulsar},       // DARKPSY
+	{kKitHitech, kKitMachdrum, kKitGlitch, kKitDrumsyn},      // HITECH  (lot 0312, percus) + DRUMSYN
 	{kKitAmbient, kKitPsychill, kKitHandpan, kKitPulsar},   // AMBIENT
 	{kKitDowntempo, kKitLofi, kKitDub, kKitMinipops},         // DOWNTMPO
 	{kKitTribe, kKitTribal, kKitEr1, kKitVolcaK},                // (v4 balayage) TRIBE  (corr rythme, C4) was + FREETEK (TEKNO's, HARDTEK's)
 	{kKitForest, kKitMixte, kKitNight, kKitDrumsyn},         // FOREST  (lot 0312, percus) + DRUMSYN
 	{kKitIndus, kKitRumble, kKitHardtech, kKitRytm},      // INDUS
-	{kKitMental, kKitAcidcore, kKitGabber, kKitFreetek},  // (lot 0812D mental) MENTAL
-	{kKitAcidcore, kKitMental, kKitGabber, kKitHardstyl},  // ACIDCORE
+	{kKitMental, kKitFreetek, kKitTribe, kKitRumble},  // (lot 0812D mental) MENTAL
+	{kKitAcidcore, kKitAcid, kKitGabber, kKitHardstyl},  // ACIDCORE
 	{kKitDrumsyn, kKitRituel, kKitGlitch, kKitMixte},  // (lot 1212 styles) FREE: drum synths, hands, glitch, the mix
 	{14 /* MINIMAL */, 4 /* MICRO */, kKitDr110, kKitVolcaB},          // (corr rythme, C15) MINIMAL; (corr2 rythme, R13) TECHNO's kit left to TECHNO
 	{kKitDisco, kKitHouse, kKitGarage, kKitTechstar},            // DISCO
@@ -114,6 +115,20 @@ constexpr int kStyleKits[kGenStyles][kStyleKitsMax] = {
 	{kKitDubtech, kKitDub, kKitVolcaB, -1},                    // DUBTECH  (corr2 rythme, R13) MINIMAL's kit left to MINIMAL
 	{kKitTrance, kKitFullon, -1, -1},                  // TRANCE
 	{35 /* ORCHSTRA */, -1, -1, -1},                    // (corr2 rythme, R10) CLASSIC: the orchestra alone
+	{kKitElectro, kKitDmx, kKitBreaks, kKitKpr},
+	{kKitHardstyl, kKitGabber, kKitHardtech, kKitRumble},
+	{kKitTrap, kKitDmx, kKitDubstep, kKitMachdrum},
+	{kKitHouse, kKitAfro, kKitGarage, -1},  // AMAPIANO
+	{kKitDubstep, kKitIndus, kKitTribe, -1},  // GQOM
+	{kKitDembow, kKitBatucada, kKitLatin, -1},  // BAILE
+	{kKitBoombap, kKitDmx, kKitGarage, -1},  // JERSEY
+	{kKitGarage, kKitAfro, kKitHouse, -1},  // UKFUNKY
+	{kKitHouse, kKitDub, kKitDisco, -1},  // KWAITO
+	{kKitTrap, kKitHardstyl, kKitHouse, -1},  // BOUNCE
+	{kKitAfro, kKitHouse, kKitTribal, -1},  // AFROHOUS
+	{kKitElectro, kKitTrap, kKitDmx, -1},  // PHONK
+	{kKitTechno, kKitIndus, kKitTr707, -1},  // EBM
+	{kKitDub, kKitAcoustic, kKitDembow, -1},  // REGGAE
 };
 static_assert(sizeof(kStyleKits) / sizeof(kStyleKits[0]) == kGenStyles, "kits a style");
 /// (lot 2512) The kits of the world (KitsMonde.hpp) each style draws from too, for the seeds drawn since (GenSettings::pool).
@@ -140,7 +155,7 @@ inline bool styleNewKit(int style, int kit) {
 		case kKitMouth: return style == GS_FUNK || style == GS_BOOMBAP || style == GS_REGGAETON || style == GS_GARAGE || style == GS_FREE;
 		case kKitVactrol: return style == GS_PSYCHILL || style == GS_AMBIENT || style == GS_DOWNTEMPO || style == GS_PSY || style == GS_GOA || style == GS_DUB || style == GS_FREE;
 		case kKitMesh: return style == GS_FOREST || style == GS_DARKPSY || style == GS_TRIBE || style == GS_AFRO || style == GS_ORIENT || style == GS_AMBIENT || style == GS_FREE;
-		case kKitMotors: return style == GS_INDUS || style == GS_HARDTECH || style == GS_TECHNO || style == GS_MINIMAL || style == GS_DARKPSY || style == GS_FREE;
+		case kKitMotors: return style == GS_INDUS || style == GS_HARDTECH || style == GS_TECHNO || style == GS_DARKPSY || style == GS_FREE;
 		// (lot 2512d) The eight of matter: seeds of pool 4 (soundOfBox2512d).
 		case kKitWater: return style == GS_PSYCHILL || style == GS_AMBIENT || style == GS_DOWNTEMPO || style == GS_AFRO || style == GS_DUB || style == GS_FREE;
 		case kKitGlass: return style == GS_AMBIENT || style == GS_MINIMAL || style == GS_GOA || style == GS_GARAGE || style == GS_FREE;
@@ -152,7 +167,7 @@ inline bool styleNewKit(int style, int kit) {
 		case kKitPalmas: return style == GS_LATIN || style == GS_ORIENT || style == GS_REGGAETON || style == GS_SWING || style == GS_FREE;
 		// (lot 2612) The six of 2612: seeds of pool 5 (soundOfBox2612).
 		case kKitDiscoBox: return style == GS_DISCO || style == GS_HOUSE || style == GS_FUNK || style == GS_PSY || style == GS_DUB || style == GS_FREE;
-		case kKitLarsen: return style == GS_TECHNO || style == GS_HARDTECH || style == GS_INDUS || style == GS_TEKNO || style == GS_ACIDCORE || style == GS_MENTAL || style == GS_FREE;
+		case kKitLarsen: return style == GS_TECHNO || style == GS_HARDTECH || style == GS_INDUS || style == GS_TEKNO || style == GS_ACIDCORE || style == GS_FREE;
 		case kKitPrepared: return style == GS_AMBIENT || style == GS_DOWNTEMPO || style == GS_MINIMAL || style == GS_PSYCHILL || style == GS_CLASSIC || style == GS_FREE;
 		case kKitScrap: return style == GS_INDUS || style == GS_TRIBE || style == GS_BREAK || style == GS_DARKPSY || style == GS_HARDTEK || style == GS_FREE;
 		case kKitGated: return style == GS_BOOMBAP || style == GS_FUNK || style == GS_DISCO || style == GS_BREAK || style == GS_TRAP || style == GS_FREE;
@@ -163,14 +178,16 @@ inline bool styleNewKit(int style, int kit) {
 	switch (style) {
 		case GS_TECHNO: case GS_TRANCE: return kit == kKitXbase || kit == kKitPerkons;
 		case GS_HOUSE: case GS_GARAGE: case GS_DISCO: return kit == kKitXbase || kit == kKitDmx;
-		case GS_MINIMAL: case GS_DUBTECH: return kit == kKitXbase;
+		case GS_DUBTECH: return kit == kKitXbase;
 		case GS_BREAK: case GS_DUBSTEP: case GS_DNB: return kit == kKitPerkons || kit == kKitDmx;
 		case GS_BOOMBAP: case GS_FUNK: case GS_TRAP: case GS_REGGAETON: case GS_SWING: return kit == kKitDmx;
 		case GS_HARDTECH: case GS_INDUS: return kit == kKitPerkons || kit == kKitHardcore;
 		case GS_TEKNO: case GS_HARDTEK: case GS_TRIBE: return kit == kKitHardcore || kit == kKitXbase;
-		case GS_HARDCORE: case GS_MENTAL: case GS_ACIDCORE: return kit == kKitHardcore;
+		case GS_MENTAL: return kit == kKitPlumbutt;
+		case GS_HARDCORE: case GS_ACIDCORE: return kit == kKitHardcore;
 		case GS_PSY: case GS_FOREST: case GS_DARKPSY: case GS_GOA: case GS_AMBIENT: case GS_PSYCHILL: case GS_DOWNTEMPO: case GS_DUB: return kit == kKitPlumbutt;
-		case GS_HITECH: case GS_FREE: case GS_FULLON: return kit == kKitPlumbutt || kit == kKitPerkons;
+		case GS_HITECH: return kit == kKitPerkons;
+		case GS_FREE: case GS_FULLON: return kit == kKitPlumbutt || kit == kKitPerkons;
 		default: return false;  // JAZZ, LATIN, ORIENT, AFRO, CLASSIC: hands and orchestra (the bare voices reach them all)
 	}
 }
@@ -224,7 +241,7 @@ constexpr KitStyle kKitGenStyle[kKits] = {
 	{GS_HOUSE, true},       // HOUSE
 	{GS_DNB, true},         // DNB
 	{GS_DUBTECH, true},     // DUBTECH   (lot 2012 sforet) its own style (was TECHNO)
-	{GS_BREAK, false},      // ELECTRO   electro / hip-hop: broken
+	{GS_ELECTRO, true},     // ELECTRO   electro / hip-hop: broken
 	{GS_AMBIENT, true},     // AMBIENT
 	{GS_MINIMAL, true},     // MINIMAL   (lot 2012 sforet) its own style (was TECHNO)
 	{-1, false},            // INIT      nothing written: the style stays
@@ -249,7 +266,7 @@ constexpr KitStyle kKitGenStyle[kKits] = {
 	{GS_LATIN, true},       // LATIN
 	{GS_CLASSIC, true},     // ORCHSTRA  (lot 2012 sforet) CLASSIC, the orchestra (was AMBIENT)
 	{GS_AFRO, false},       // WORLD     three continents over a kick
-	{GS_HARDTEK, false},    // HARDSTYL  150: the kick on every beat, the clap on 2 and 4, an off-beat hat
+	{GS_HARDSTYL, true},    // HARDSTYL  150: the kick on every beat, the clap on 2 and 4, an off-beat hat
 	{GS_ORIENT, false},     // BAZAAR    bhangra, the Middle East
 	{GS_LATIN, false},      // BATUCADA  samba
 	{GS_BOOMBAP, true},     // TURNTBL   boom bap at 90
@@ -327,13 +344,14 @@ constexpr int kStyleBrowseKit[kGenStyles] = {
 	kKitMental, kKitAcidcore,  // (lot 0812D mental)
 	kKitDrumsyn,  // (lot 1212 styles) FREE: no kit of its own (DRUMSYN stays PSY's in Browse)
 	14 /* MINIMAL */, kKitDisco, kKitJazz, kKitJazz, kKitDubtech, kKitTrance,  // (corr rythme, C15)
-	35 /* ORCHSTRA */};  // (corr2 rythme, R10) CLASSIC
+	35 /* ORCHSTRA */, kKitElectro, kKitHardstyl, kKitTrap,
+	kKitHouse, kKitDubstep, kKitDembow, kKitBoombap, kKitGarage, kKitHouse, kKitTrap, kKitAfro, kKitElectro, kKitTechno, kKitDub};  // (corr2 rythme, R10) CLASSIC
 static_assert(sizeof(kStyleBrowseKit) / sizeof(kStyleBrowseKit[0]) == kGenStyles, "a Browse kit a style");
 /// The family of Browse a style belongs to (its kit's).
 inline int styleBrowseFamily(int style) { return style >= 0 && style < kGenStyles ? kitFamilyOf(kStyleBrowseKit[style]) : -1; }
 
 /// (v2 styles rythme) The styles that drive hard (core/Drive.hpp's types).
-constexpr bool styleHard(int style) { return (style >= GS_TEKNO && style <= GS_HITECH) || style == GS_TRIBE || style == GS_INDUS || style == GS_MENTAL || style == GS_ACIDCORE; }  // (v4 balayage) + TRIBE, INDUS; (lot 0812D) + MENTAL, ACIDCORE
+constexpr bool styleHard(int style) { return style == GS_HARDSTYL || (style >= GS_TEKNO && style <= GS_HITECH) || style == GS_TRIBE || style == GS_INDUS || style == GS_MENTAL || style == GS_ACIDCORE; }  // (v4 balayage) + TRIBE, INDUS; (lot 0812D) + MENTAL, ACIDCORE
 /// The TYPE of DRIVE GEN SOUND gives a track of role `role` in `style` (its
 /// insert state: core::InsertState::drive), -1 = the track keeps its own (the
 /// styles of before). The kick and the low drum of the hard styles: HARD,
@@ -347,6 +365,7 @@ inline int genStyleDrive(int style, int role, uint32_t seed, int t) {
 	bool low = role == GR_KICK || role == GR_LOW;
 	switch (style) {
 		case GS_TEKNO: return low ? (d < 0.5f ? DT_STACK : DT_FUZZ) : role == GR_PERC ? DT_TUBE : DT_SOFT;
+		case GS_HARDSTYL:
 		case GS_HARDTEK: return low ? (d < 0.5f ? DT_STACK : DT_HARD) : role == GR_PERC || role == GR_SNARE ? DT_FUZZ : DT_SOFT;
 		case GS_HARDTECH: return low ? (d < 0.6f ? DT_HARD : DT_TUBE) : role == GR_SNARE ? DT_HARD : DT_SOFT;
 		case GS_HARDCORE: return low ? (d < 0.4f ? DT_HARD : d < 0.75f ? DT_DIGITAL : DT_STACK) : role == GR_SNARE ? DT_DIGITAL : DT_SOFT;
@@ -366,6 +385,7 @@ inline float genStyleDriveMin(int style, int role) {
 	bool low = role == GR_KICK || role == GR_LOW;
 	switch (style) {
 		case GS_TEKNO:
+		case GS_HARDSTYL:
 		case GS_HARDTEK:
 		case GS_HARDTECH: return low ? 0.4f : 0.f;
 		case GS_HARDCORE: return low ? 0.55f : 0.f;
@@ -451,11 +471,44 @@ inline bool genKickHollow(int style, int voice) {
 /// style still GEN's): the sounds of that family's kits only, no bare voice.
 inline int genSoundPick(const SoundLibrary& L, int style, int role, uint32_t seed, int t, int family = -1, int pool = kGenPool) {
 	style = style < 0 || style >= kGenStyles ? 0 : style;
-	auto fits = [&](int kit) { return family >= 0 ? kit >= 0 && kitFamilyOf(kit) == family : styleKitFits(style, kit) || styleWorldKit(style, kit) || styleNewKit(style, kit); };
+	// The pitched log is catalogued as WOOD. Use the actual FM patch.
+	if (family < 0 && ((style == GS_AMAPIANO && role == GR_LOW) || (style == GS_PHONK && role == GR_TONE))) {
+		for (int j = 0; j < L.count; ++j) {
+			const auto& x = L.item[j];
+			if (style == GS_AMAPIANO ? x.kit == kKitAfro && x.track == 7 : x.kit == kKitElectro && x.family == SF_COWBELL)
+				return j;
+		}
+	}
+	auto fits = [&](int kit) {
+		if (family >= 0) return kit >= 0 && kitFamilyOf(kit) == family;
+		// Keep the original kick pools while separating the upper parts.
+		if (style == GS_MINIMAL && role == GR_KICK && (kit == kKitMotors || kit == kKitXbase)) return true;
+		if (style == GS_ACIDCORE && (role == GR_KICK || role == GR_LOW)) {
+			if (kit == kKitMental) return true;
+			if (kit == kKitAcid) return false;
+		}
+		return styleKitFits(style, kit) || styleWorldKit(style, kit) || styleNewKit(style, kit);
+	};
+	// Favour the kit palette over the common bare pool on these pairs.
+	const bool focused = family < 0 && (style == GS_MINIMAL || style == GS_MENTAL
+	    || style == GS_ACIDCORE || style == GS_DARKPSY || style == GS_HITECH);
+	auto accepts = [&](const SoundItem& item) {
+		const int sf = item.family;
+		if (style >= GS_AMAPIANO && role == GR_LOW) return sf == SF_BASS;
+		if (!soundFitsRole(sf, role)) return false;
+		if (!focused || role != GR_PERC || (style == GS_MINIMAL && item.bare())) return true;
+		switch (style) {
+			case GS_MENTAL: return sf == SF_TOM || sf == SF_CONGA || sf == SF_HAND;
+			case GS_ACIDCORE: return sf == SF_METAL || sf == SF_RIM || sf == SF_COWBELL;
+			case GS_DARKPSY: return sf == SF_WOOD || sf == SF_HAND || sf == SF_TOM;
+			case GS_HITECH: return sf == SF_METAL || sf == SF_RIM || sf == SF_CLAVE;
+			default: return sf == SF_WOOD || sf == SF_RIM || sf == SF_CLAVE;
+		}
+	};
 	int kitN = 0, bareN = 0;
 	for (int i = 0; i < L.count; i++) {
 		const SoundItem& it = L.item[i];
-		if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)) || (pool < 7 && soundOfBox2812(it)))
+		if (!accepts(it) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)) || (pool < 7 && soundOfBox2812(it)))
 			continue;
 		if (it.bare())
 			bareN++;
@@ -466,14 +519,19 @@ inline int genSoundPick(const SoundLibrary& L, int style, int role, uint32_t see
 		bareN = 0;  // (v9) the chosen kit's family: no bare voice
 	if (!kitN && !bareN)
 		return -1;
-	bool fromKits = kitN && (!bareN || genDice(seed, t, 0, 700) < 0.7f);
+	// Keep the low-end draw rate of existing styles. Start new grooves on a kit kick.
+	const bool foundation = role == GR_KICK || role == GR_LOW;
+	const bool barePerc = style == GS_MINIMAL && role == GR_PERC;
+	float kitShare = focused && !foundation && !barePerc ? .92f : .7f;
+	if (style >= GS_AMAPIANO && foundation) kitShare = 1.f;
+	bool fromKits = kitN && (!bareN || genDice(seed, t, 0, 700) < kitShare);
 	int n = fromKits ? kitN : bareN;
 	auto draw = [&](int salt) {
 		int want = static_cast<int>(genDice(seed, t, 1, 701 + salt) * static_cast<float>(n));
 		want = want >= n ? n - 1 : want;
 		for (int i = 0; i < L.count; i++) {
 			const SoundItem& it = L.item[i];
-			if (!soundFitsRole(it.family, role) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)) || (pool < 7 && soundOfBox2812(it)))
+			if (!accepts(it) || it.voice == kSampleVoice || it.voice == kNoneVoice || (pool < 1 && soundOfWorld(it)) || (pool < 2 && soundOfLateBox(it)) || (pool < 3 && soundOfBox2512c(it)) || (pool < 4 && soundOfBox2512d(it)) || (pool < 5 && soundOfBox2612(it)) || (pool < 7 && soundOfBox2812(it)))
 				continue;
 			bool ok = fromKits ? (!it.bare() && fits(it.kit)) : it.bare();
 			if (ok && want-- == 0)

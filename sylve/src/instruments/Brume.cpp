@@ -99,6 +99,8 @@ struct Brume : Instrument {
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 		for (int i = 0; i < brume::kParamCount; i++) {
 			brume::ParamDef d = brume::param(i);
+			if (friche_ && i == brume::pA(0, brume::A_LEVEL))
+				d.def = pushbrume::Surface::kFricheFirstLevel;
 			// (v6 textures) FRICHE: its own engines as the defaults (the module
 			// browser and a reset showed BRUME's Mangrove...)
 			if (friche_ && i >= brume::kBBase && i < brume::kModBase && (i - brume::kBBase) % brume::B_COUNT == brume::B_ENGINE)
@@ -357,6 +359,10 @@ struct Brume : Instrument {
 	bool freezeWatchesParams() const override { return false; }
 
 	// The eight atmospheres, for the Session page and the scenes of the rack.
+#ifdef PUSHRACK_APP
+	bool appEmptyPlays() const override { return false; }
+	void appSceneBlank(int scene) override { surface_->blankScene(scene); }
+#endif
 	int patternCount() const override { return brume::kScenes; }
 	int currentPattern() const override { return surface_->engine.resting ? -1 : surface_->engine.current; }
 	int queuedPattern() const override { return surface_->queued; }
@@ -366,6 +372,10 @@ struct Brume : Instrument {
 	// out. BRUME plays with no atmosphere called too: it says when it is silent.
 	bool patternStops() const override { return true; }
 	void stopPattern() override { surface_->rest(); }
+#ifdef PUSHRACK_APP
+	bool appSeqOff() const override { return surface_->engine.resting; }
+	void appSeqOn() override { surface_->wake(); }
+#endif
 	bool patternSilent() const override { return surface_->engine.resting; }
 	void launchPattern(int pattern) override { surface_->launch(pattern); }
 	// Device: the eight tabs of the unified charter (core/Tabs.hpp), drawn by
@@ -624,7 +634,7 @@ struct Brume : Instrument {
 		en.ctx.swing = swing();  // (lot2012 rosee4) FRICHE's gates swing with Core
 		en.ctx.swing8 = core::swingEighths();
 		readChord(args, en);  // (lot 0812C, C7)
-		s.setRunning(running());
+		s.setRunning(en.ctx.running);
 		// The names of the instruments of the slots, for Absorb's display.
 		if (--namesScan_ <= 0) {
 			namesScan_ = static_cast<int>(args.sampleRate / 2.f);
@@ -1412,6 +1422,7 @@ struct Brume : Instrument {
 	bool rackGenHas() const override { return true; }
 	// (2026-11-13, r1, socle) The rack's seed (0 = its own dice): GEN and
 	// MUTATE draw from it (on the bar too: the seed waits with them).
+	bool genInProgress() const override { return surface_->pendingGen(); }
 	void rackGen(uint32_t seed, int style, float, const char*) override {
 		readPanel();
 		if (seed)
@@ -1444,6 +1455,13 @@ struct Brume : Instrument {
 	const char* rackStyleName(int i) const override { return brume::gen::styleName(brume::gen::styleOf(friche_, i)); }
 	// (lot 1212 styles) LIBERTE: Shift + New held + encoder 8 (Instrument), used by each GEN of an atmosphere.
 	bool soundInitHas() const override { return true; }  // (corrjeu, M11) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		readPanel();
+		surface_->startAgain();
+		writePanel();
+	}
+#endif
 	void soundInit() override {
 		readPanel();
 		surface_->soundInit();

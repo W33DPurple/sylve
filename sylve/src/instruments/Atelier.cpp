@@ -63,6 +63,7 @@ struct Atelier : Instrument {
 	float syncedAmt_[core::kModIns] = {};  // the MOD trims as last read (the panel <-> the surface)
 	int editorCountdown_ = 0;
 	uint32_t noteSeen_ = 0;
+	bool allSeedBits_ = true;  // older sessions paired even and odd rack seeds
 	core::SeedSeen rackSeen_;  // (1.6) a seed of before given back on Session: the draws it gave then
 
 	Atelier() {
@@ -285,7 +286,15 @@ struct Atelier : Instrument {
 	int patternCopied(bool) const override { return core::patternBoard<atelier::Pattern>().steps(); }
 	int patternDo(const core::PatternAsk& a, char* said, size_t size) override { return pushatelier::patternDo(*surface_, a, said, size); }
 	bool soundInitHas() const override { return true; }  // (fus2312) INIT: Delete + Browse too, as the others
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		surface_->initPress(true);
+	}
+#endif
 	void soundInit() override { surface_->initPress(); }
+	bool genInProgress() const override {
+		return firstGen_.load(std::memory_order_acquire) || static_cast<int32_t>(at_->shown().serial - at_->genPosted) < 0;
+	}
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;
@@ -302,18 +311,21 @@ struct Atelier : Instrument {
 		if (style >= 0)
 			surface_->style = style % atelier::kStyles;
 		if (seed)
-			surface_->dice = seed | 1u;
+			surface_->dice = allSeedBits_ ? seed : (seed | 1u);
 		if (rackTarget() == core::rackgen::T_SOUND)
 			surface_->postGen(surface_->nextSeed());
 		else {
 			// (corrjeu, 24/12) No step in the pattern that plays: the rack's GEN writes them
 			// too (it drew a sound nobody played).
 			const bool bare = !surface_->seq.now().any();
-			surface_->genPress();
 			if (bare) {
 				context();
-				surface_->generateScene(currentPattern(), seed ? seed : surface_->dice, style, true, false, ctx_);
+				const uint32_t sd = surface_->nextSeed();
+				if (surface_->generateScene(currentPattern(), seed ? seed : sd, surface_->style, true, false, ctx_, sd))
+					surface_->genFeedback(sd);
 			}
+			else
+				surface_->genPress();
 		}
 	}
 	void rackMutate(uint32_t seed, int kind, float amount, const char* label) override {
@@ -596,6 +608,7 @@ struct Atelier : Instrument {
 		surface_->libertyTurned = false;
 		surface_->octave = 0;
 		surface_->arpLoad(nullptr);  // (corr 2212) ARP off, its defaults
+		allSeedBits_ = true;
 		surface_->drawLaw = atelier::kDrawLawLast;  // (1.6) Initialize = a new ATELIER
 		std::memset(surface_->handLen, 0, sizeof(surface_->handLen));
 		surface_->genRecent.clear();
@@ -687,6 +700,9 @@ struct Atelier : Instrument {
 		const uint32_t requested = at_->postedN.load(std::memory_order_acquire);
 		std::unique_lock<std::mutex> lock(at_->bench);
 		servedChanges_.wait(lock, [&]() { return static_cast<int32_t>(at_->served - requested) >= 0; });
+		// Snapshot the last audio publication together with the sound, even
+		// between worker ticks. Undo gets that same publication in service().
+		at_->levelKeep();
 		const atelier::Atelier& a = *at_;
 		atelier::soundToJson(rootJ, a, a.cur, a.style, a.family, a.seed);  // (lot2012 atelier5) as the bank's
 		levelToJson(rootJ, a.cur);
@@ -748,6 +764,7 @@ struct Atelier : Instrument {
 		}
 		if (surface_->octave)  // the keyboard's
 			json_object_set_new(pl, "octave", json_integer(surface_->octave));
+		if (allSeedBits_) json_object_set_new(pl, "allSeedBits", json_true());
 		if (surface_->drawLaw > atelier::kDrawLaw1)  // (1.6) absent: law 1
 			json_object_set_new(pl, "drawLaw", json_integer(surface_->drawLaw));
 		uint32_t own = 0;  // the patterns whose length was chosen by hand
@@ -836,6 +853,7 @@ struct Atelier : Instrument {
 		surface_->libertyTurned = false;
 		{  // (1.6)
 			json_t* pl = json_object_get(rootJ, "plus");
+			allSeedBits_ = json_is_true(json_object_get(pl, "allSeedBits"));
 			surface_->drawLaw = math::clamp(geti(pl, "drawLaw", atelier::kDrawLaw1), atelier::kDrawLaw1, atelier::kDrawLawLast);
 			const json_t* own = json_object_get(pl, "ownLen");
 			for (int p = 0; p < atelier::kSeqPatterns; p++)

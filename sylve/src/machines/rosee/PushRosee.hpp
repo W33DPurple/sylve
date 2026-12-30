@@ -221,6 +221,7 @@
 #include "Gen.hpp"  // (ULTIME) GEN and MUTATE
 #include "Params.hpp"
 #include "Sculptor.hpp"
+#include "Whole.hpp"
 #include "RoseeSent.hpp"  // (lot2012 rosee5) the table ATELIER sends a voice
 #include "LyraSource.hpp"  // (LOT0312) LYRA
 #include "Space.hpp"
@@ -517,7 +518,8 @@ struct View {
 		uint8_t dur = 1, prob = 100, ratchet = 1, vel = 90;
 		bool on = false, strike = true, tie = false;
 		int8_t lockId[kStageLocks] = {-1, -1, -1, -1, -1, -1, -1, -1};
-		uint8_t lockVal[kStageLocks] = {};
+		uint16_t lockVal[kStageLocks] = {};
+		float lockPlayed[kStageLocks] = {};
 		uint8_t lockCond[kStageLocks] = {};  // (lot 1512, verrous)
 		int16_t semis = 0;
 	} stage[kStagesMax];
@@ -849,22 +851,30 @@ static_assert(kEditMore <= core::kEditValuesMax, "GEN and the LFO after the send
 constexpr int kEditShape = kEditMore, kEditShapeEnd = kEditShape + core::shape::refsOf(kVoices);
 static_assert(kEditShapeEnd <= core::kEditValuesMax, "the shape of the voices after GEN and the LFO");
 constexpr bool isShapeRef(int ref) { return ref >= kEditShape && ref < kEditShapeEnd; }
+constexpr int kBankEnd = kEditShapeEnd + kVoices * 11;
+constexpr int fxRef(int v, int j) { return kBankEnd + v * 60 + j; }
+static_assert(fxRef(kVoices,0) <= core::kEditValuesMax, "Room for the six slots");
+constexpr bool bankRef(int id) { return id >= kEditShapeEnd && id < kBankEnd; }
 constexpr int vxId(int v, int x) {
+	if (x >= VX_BANK) return kEditShapeEnd + v * 11 + x - VX_BANK;
 	if (x >= VX_COUNT)
 		return core::shape::refOf(kEditShape, v, kShapeOf[x - VX_COUNT]);
 	return x < VX_DEW ? kVxRef + v * VX_DEW + x : kVxDewRef + v * DS_COUNT + x - VX_DEW;
 }
 constexpr bool isVxId(int id) {
+	if (bankRef(id)) return true;
 	if (isShapeRef(id))
 		return shapeX((id - kEditShape) % core::shape::SH_COUNT) >= 0;
 	return id >= kVxRef && id < kLiveAllX;
 }
 constexpr int vxVoiceOf(int id) {
+	if (bankRef(id)) return (id-kEditShapeEnd)/11;
 	if (isShapeRef(id))
 		return (id - kEditShape) / core::shape::SH_COUNT;
 	return id < kVxDewRef ? (id - kVxRef) / VX_DEW : (id - kVxDewRef) / DS_COUNT;
 }
 constexpr int vxOf(int id) {
+	if (bankRef(id)) return VX_BANK+(id-kEditShapeEnd)%11;
 	if (isShapeRef(id))
 		return shapeX((id - kEditShape) % core::shape::SH_COUNT);
 	return id < kVxDewRef ? (id - kVxRef) % VX_DEW : VX_DEW + (id - kVxDewRef) % DS_COUNT;
@@ -1063,6 +1073,16 @@ inline const core::ModTable& modTable() {
 				t.add(m, core::TAB_SOURCE, DP_OSC);
 			}
 		pushshape::addTargets(t, kEditShape, kVoices, kShapeOf, kShapeCount, DP_FILTRE, DP_AMPENV);
+		// Appended targets for XL Learn, LIVE, automation and the modulation matrix.
+		for (int v = 0; v < kVoices; ++v)
+			for (int j = 1; j < 11; ++j) {
+				core::ModTarget m;
+				char key[16], pre[4];
+				std::snprintf(pre,sizeof(pre),"%d",v+1);
+				std::snprintf(key,sizeof(key),"%s_%s",pre,bankKeys[j]);
+				m.set(key,pre,bankDefs[j].name,vxId(v,VX_BANK+j),0.f,1.f,false);
+				t.add(m,core::TAB_SOURCE,DP_OSC);
+			}
 		t.setNaturals(kCvNaturals, CVN_COUNT, false);
 		return &t;
 	}();
@@ -1165,7 +1185,7 @@ inline void editMoreText(int ref, float v, char* out, size_t size) {
 /// when one changes, facade::EditorConfig::key); the MOD of the stage under
 /// the cursor (PAS); the insert and the two pages of the jacks drawn by Core's
 /// pieces; the view of the gate's function (FILTRE: attack, decay).
-inline void editorBuild(core::EditorTable& t, const int* brains = nullptr, const int* sources = nullptr, const int* gates = nullptr) {
+inline void editorBuild(core::EditorTable& t, const int* brains = nullptr, const int* sources = nullptr, const int* gates = nullptr, const core::EditorLink* link = nullptr, int received = 0) {
 	t.build(kTabsPanel, kVoices, [&](int flat, int enc, int v, core::EditCell& c) {
 		int brain = brains ? brains[v] : B_STEPS;
 		int page = kPanelPages[flat - 1];
@@ -1317,6 +1337,17 @@ inline void editorBuild(core::EditorTable& t, const int* brains = nullptr, const
 		const ParamDef& d = refDef(c.t.ref);
 		c.def = c.t.ref == kRateId ? static_cast<float>(core::RATE_NORMAL) : d.def;
 		std::snprintf(c.t.name, sizeof(c.t.name), "%s", c.t.ref >= 0 && c.t.ref < kGlobalBase ? brainDef(brain, c.t.ref % VP_COUNT).name : d.name);
+		// On LYRA the three source controls are continuous, even on the two switch cells.
+		if (sources && sources[v] == OS_LYRA && c.t.ref >= 0 && c.t.ref < kGlobalBase) {
+			const int fx = lyraFxOf(c.t.ref % VP_COUNT);
+			if (fx >= 0) {
+				static const char* const names[] = {"Delay", "Dist", "Hyper"};
+				std::snprintf(c.t.name, sizeof(c.t.name), "%s", names[fx]);
+				c.t.stepped = false;
+				c.t.max = 1.f;
+				c.def = 0.f;
+			}
+		}
 		if (d.kind == K_NUMBER && d.max - d.min > 8.f)
 			c.turned = true;  // a length, a tuning: turned, not listed
 		return true;
@@ -1352,6 +1383,36 @@ inline void editorBuild(core::EditorTable& t, const int* brains = nullptr, const
 	for (int v = 0; v < kVoices; v++) {  // (29/12)
 		char pre[4];
 		std::snprintf(pre, sizeof(pre), "%d", v + 1);
+		auto add = [&](const char* suffix, const char* name, int ref, float max, bool step, float def) {
+			if (t.count >= core::kEditCellsMax) return;
+			core::EditCell cell;
+			char key[24];
+			std::snprintf(key,sizeof(key),"%s_%s",pre,suffix);
+			cell.t.set(key,pre,name,ref,0.f,max,step);
+			cell.t.page = cell.page = panelFlat(ref >= kBankEnd ? DP_FX : DPX_SONX);
+			cell.t.tab = ref >= kBankEnd ? core::TAB_FX : core::TAB_SOURCE;
+			cell.element = v;
+			cell.def = def;
+			if (step) cell.kind = core::EK_LIST;
+			t.c[t.count++] = cell;
+		};
+		for (int j = 0; j < 11; ++j)
+			add(bankKeys[j],bankDefs[j].name,vxId(v,VX_BANK+j),j ? 1.f : RECEIVED + received - 1.f,!j,0.f);
+		for (int i = 0; i < 6; ++i) {
+			const int ref = fxRef(v,i*10);
+			const int pos = link ? clampi(static_cast<int>(link->shown(ref)),0,core::IFX_COUNT-1) : 0;
+			const auto& spec = core::insertSpec(core::insertWalk().order[pos]);
+			char key[16];
+			std::snprintf(key,sizeof(key),"FXFAM%d",i+1);
+			add(key,"Effect",ref,core::IFX_COUNT-1,true,0.f);
+			std::snprintf(key,sizeof(key),"FXMIX%d",i+1);
+			add(key,"Mix",ref+1,1.f,false,1.f);
+			for (int j = 0; j < 8; ++j) {
+				const auto& d = spec.p[j];
+				std::snprintf(key,sizeof(key),"FX%dP%d",i+1,j+1);
+				add(key,j < spec.count ? d.name : "-",ref+2+j,d.steps > 1 ? d.steps-1.f : 1.f,d.steps > 0,d.def);
+			}
+		}
 		core::shape::addCells(t, panelFlat(DPX_FILT), v, pre, kEditShape, kShapeOf, kShapeCount);
 	}
 	t.linkMods(modTable());
@@ -1417,6 +1478,8 @@ struct Surface {
 		Pending pend[kPending];
 		Played hist[kHistory];
 		int histHead = 0, histCount = 0;
+		bool parked = false;
+		float transportGain = 1.f;
 		float gateLeft = 0.f, pitch = 0.f, vel = 0.f;
 		int64_t behindTill = -1;  // (lot6) the end of a strike the mute of Core kept silent (play())
 		bool gateRetrig = false;  // a strike while the gate was high: one sample low first
@@ -1670,7 +1733,7 @@ struct Surface {
 	// engine reads the controls themselves (exactly the sound of before).
 	core::ModIn mod;
 	core::CvFrame cvFrame;
-	float live[kEditShapeEnd] = {};  // (ULTIME) + the virtual ids (VirtCtl) and the space's settings; (v2_b) + the insert's
+	float live[kBankEnd] = {};  // (ULTIME) + the virtual ids (VirtCtl) and the space's settings; (v2_b) + the insert's
 	// (ultime v2_b) The places of the insert's table a jack plays this block (-1 = none).
 	int insModPlace[core::kModIns + core::kModRoutes] = {};
 	int insModCount = 0;
@@ -1691,6 +1754,14 @@ struct Surface {
 	// and sixteen levels of Undo weigh too much); the machine's insert (INSERT)
 	// stays the climates'.
 	core::Insert vins[kVoices];
+	int voiceSlot[kVoices] = {6,6,6,6,6,6,6,6}; // slots 1..6 followed by A and B
+	void takeLastInsert(int v, int f) {
+		if (!f) return;
+		for (int i = 0; i < 6; ++i) {
+			float& first = st.vx[v].bank[CHAIN+10*i];
+			if (first == f) first = 0.f;
+		}
+	}
 	bool vinsPage() const { return devPage == DPX_VINS || devPage == DPX_VINS2; }
 	int insSub() const { return devPage == DP_INSERT2 || devPage == DPX_VINS2 ? 1 : 0; }
 	core::Insert& insShown() { return vinsPage() ? vins[selected] : ins; }
@@ -1788,6 +1859,15 @@ struct Surface {
 		// them as it played), its brains silent, the display says how to fill it.
 		for (bool& c : cleared)
 			c = true;
+		// (30/12) Its stages too: every one was on, and struck by the eight voices once it woke.
+		for (Sequence& q : st.seq)
+			for (Stage& x : q.st)
+				x.on = false;
+		for (int v = 0; v < kVoices; v++) {
+			st.seed[v] = v + 1;
+			st.sound[v] = -1;
+			vk(v)[V_GRID] = 1.f;
+		}
 		resting = true;
 		climate = 0;
 		plonk::factoryPresets();  // built here, not on the audio thread (Browse)
@@ -2091,6 +2171,11 @@ struct Surface {
 
 	/// The name of a voice: the starting point it came from.
 	void voiceName(int v, char* out, size_t size) const {
+		if (st.vx[v].bank[MAIN] > 0) {
+			int i = mainRow(v);
+			std::snprintf(out,size,"%s",i >= RECEIVED && i-RECEIVED < whole.count.load() ? whole.bank[i-RECEIVED].name : rowName(i));
+			return;
+		}
 		int s = st.sound[v];
 		if (s >= 0 && s < S_COUNT)
 			std::snprintf(out, size, "%s", kSoundNames[s]);
@@ -2102,7 +2187,7 @@ struct Surface {
 	// Climates
 	// =====================================================================================
 	void capture(Climate& c) const {
-		std::snprintf(c.name, sizeof(c.name), "%s", slot[climate].name);
+		if (&c != &slot[climate]) std::snprintf(c.name, sizeof(c.name), "%s", slot[climate].name);
 		for (int v = 0; v < kVoices; v++) {
 			std::memcpy(c.v[v], vk(v), sizeof(float) * VP_COUNT);
 			c.seq[v] = st.seq[v];
@@ -2375,6 +2460,7 @@ struct Surface {
 	}
 	// --- silent (2026-11-02) ----------------------------------------------------------
 	void rest() {
+		for (auto& lane : whole.lane) lane.cancel();
 		wakeOnBar = false;
 		if (resting)
 			return;
@@ -2396,6 +2482,27 @@ struct Surface {
 		resting = false;
 		for (Run& r : run)
 			r.steps.reset();
+	}
+	/// (30/12) SEQ ON of the page, or the first stage written on a ROSEE that never held a scene: it
+	/// plays what is under the hands, from the bar. A climate had to be chosen first (SEQ fell back to
+	/// OFF), and the scene as it was stored came back over the stages written since.
+	void playAgain() {
+		if (!resting)
+			return;
+		if (usedClimates() == 0) {
+			const int i = clampi(climate, 0, kClimates - 1);
+			capture(slot[i]);
+			std::snprintf(slot[i].name, sizeof(slot[i].name), "MINE");
+			climateRate[i] = static_cast<int8_t>(rateKnob);
+			user[i] = true;
+			cleared[i] = false;
+			climate = i;
+			storeHand(i);
+		}
+		if (clockRuns())
+			wakeOnBar = true;
+		else
+			wake();
 	}
 	/// Session's pattern `i`: the scene button's rule; silent, an empty
 	/// climate still ends the silence (as it was).
@@ -2646,12 +2753,13 @@ struct Surface {
 			return;
 		keepF("scene %s: new", session::sceneTag(i));
 		Climate& c = slot[i];
-		if ((resting || morph.on) && climate >= 0 && climate < kClimates)
+		if (morph.on && climate >= 0 && climate < kClimates && !cleared[climate])
 			c = slot[climate];
 		else
 			capture(c);
 		for (int v = 0; v < kVoices; v++) {
 			c.v[v][V_BRAIN] = static_cast<float>(B_STEPS);
+			c.v[v][V_GRID] = 1.f;
 			c.v[v][V_SLEN] = 1.f;  // one rest of 16 steps: what the grid writes for nothing
 			for (Stage& x : c.seq[v].st)
 				x = Stage();
@@ -3259,7 +3367,33 @@ struct Surface {
 	// --- (lot 0812F, glisse, G2) the locks that slide ---------------------------------------
 	/// The locks of stage `x` that play over time: SEND A / B (`xs`, their
 	/// unit), the filter (`xv`, 0..1); -1 = none.
-	void stageGlideLocks(const Stage& x, float* xs, float* xv, uint8_t off = 0) const {
+	float stageBase(int v, int p) const {
+		if (isInsLock(p)) return insLockNow(p);
+		if (p < VP_COUNT) return norm(vp(v, p));
+		const ParamDef& d = lockDef(p);
+		const float x = isVxLock(p) ? vxValue(v, lockX(p)) : virtValue(virtOfVoice(v, p - VP_COUNT));
+		return (x - d.min) / std::max(1e-6f, d.max - d.min);
+	}
+	float stageStore(int v, int p, float u) const {
+		if (isInsLock(p)) {
+			const int k = p - kLockInsBase - LI_SET0;
+			const auto& spec = core::insertSpec(ins.s.fx);
+			if (k >= 0 && (k >= spec.count || spec.p[k].steps)) return lockStore(p, u);
+		}
+		else if (stepped(lockDef(p)) || lockByIndex(p)) return lockStore(p, u);
+		return core::stepStore(stageBase(v, p), u);
+	}
+	float stagePlay(int v, int p, uint16_t q, bool liveBase = false) const {
+		if (q <= 255) return lockU(p, static_cast<uint8_t>(q));
+		float base = stageBase(v, p);
+		if (liveBase && !isInsLock(p)) {
+			const auto& d = lockDef(p);
+			const int id = p < VP_COUNT ? vp(v, p) : isVxLock(p) ? vxId(v, lockX(p)) : virtOfVoice(v, p - VP_COUNT);
+			if (d.max > d.min) base = (liveValue(id) - d.min) / (d.max - d.min);
+		}
+		return core::stepPlay(base, core::unpackStep(q));
+	}
+	void stageGlideLocks(int v, const Stage& x, float* xs, float* xv, uint8_t off = 0) const {
 		for (int k = 0; k < LX_COUNT; k++)
 			xs[k] = -1.f;
 		for (int k = 0; k < kVxTotal; k++)
@@ -3269,11 +3403,11 @@ struct Surface {
 				continue;
 			else if (x.lockId[i] >= VP_COUNT && x.lockId[i] < kLockIds) {
 				const ParamDef& d = lockDef(x.lockId[i]);
-				float val = d.min + (d.max - d.min) * lockU(x.lockId[i], x.lockVal[i]);
+				float val = d.min + (d.max - d.min) * stagePlay(v, x.lockId[i], x.lockVal[i], true);
 				xs[x.lockId[i] - VP_COUNT] = stepped(d) ? std::round(val) : val;
 			}
 			else if (isVxLock(x.lockId[i]))
-				xv[x.lockId[i] - kLockVxBase] = lockU(x.lockId[i], x.lockVal[i]);
+				xv[lockX(x.lockId[i])] = stagePlay(v, x.lockId[i], x.lockVal[i], true);
 	}
 	/// Voice `v` struck from stage `stage` (its locks `xs`, `xv` just taken):
 	/// when the stage slides, its locks go to the next stage's over its
@@ -3289,15 +3423,25 @@ struct Surface {
 		int nx = r.steps.peekNext(lk(v));
 		if (nx < 0 || nx >= kStagesMax)
 			return;
+		const Stage& next = st.seq[v].st[nx];
+		const uint8_t off = next.locksOff(r.steps.pass + (nx == 0 ? 1 : 0), fillOn(), r.steps.pre);
+		// Keep travel until the control block. Both ends follow the same live knob.
+		auto endpoint = [](const Stage& x, int id, uint8_t mask, float fallback) {
+			const int i = x.lockOf(id);
+			if (i < 0 || ((mask >> i) & 1u)) return -1.f;
+			return x.lockVal[i] > 255 ? core::unpackStep(x.lockVal[i]) : fallback;
+		};
 		float ys[LX_COUNT], yv[kVxTotal];
-		stageGlideLocks(st.seq[v].st[nx], ys, yv, st.seq[v].st[nx].locksOff(r.steps.pass + (nx == 0 ? 1 : 0), fillOn(), r.steps.pre));  // (lot 1512, verrous)
-		r.gFromSend[0] = xs[LX_SENDA];
-		r.gFromSend[1] = xs[LX_SENDB];
-		r.gToSend[0] = ys[LX_SENDA];
-		r.gToSend[1] = ys[LX_SENDB];
+		stageGlideLocks(v, next, ys, yv, off);
+		for (int n = 0; n < 2; ++n) {
+			const int k = n ? LX_SENDB : LX_SENDA;
+			r.gFromSend[n] = endpoint(r.heard, VP_COUNT + k, r.heardOff, xs[k]);
+			r.gToSend[n] = endpoint(next, VP_COUNT + k, off, ys[k]);
+		}
 		for (int f = 0; f < 3; f++) {
-			r.gFromVx[f] = xv[VX_FILT + f];
-			r.gToVx[f] = yv[VX_FILT + f];
+			const int id = vxLockId(VX_FILT + f);
+			r.gFromVx[f] = endpoint(r.heard, id, r.heardOff, xv[VX_FILT + f]);
+			r.gToVx[f] = endpoint(next, id, off, yv[VX_FILT + f]);
 		}
 		double samplesPerTick = static_cast<double>(rate) * 60.0 / (static_cast<double>(machineBpm()) * 24.0);
 		r.glide.start(samplesPerTick * gridTicks(v) * st.seq[v].st[stage].dur);
@@ -3305,6 +3449,27 @@ struct Surface {
 	}
 	/// Each block: the locks of a stage that slides, where they are now. The
 	/// filter's type (a switch) never slides.
+	// Keep the struck stage (and its condition mask) while the knobs move.
+	void refreshStageOffsets(int v) {
+		Run& r = run[v];
+		if (!r.heardOn) return;
+		for (int i = 0; i < kStageLocks; ++i) {
+			const int id = r.heard.lockId[i];
+			const auto q = r.heard.lockVal[i];
+			if (id < VP_COUNT || q <= 255 || ((r.heardOff >> i) & 1u)) continue;
+			if (isVxLock(id)) {
+				const int x = lockX(id);
+				if (x >= VX_FILT && !(r.glideStage >= 0 && (x == VX_FILT + 1 || x == VX_FILT + 2)))
+					r.lockVx[x - VX_FILT] = stagePlay(v, id, q, true);
+			}
+			else if (isInsLock(id)) {
+				const int k = id - kLockInsBase;
+				if (r.lockIns[k] >= 0.f) r.lockIns[k] = stagePlay(v, id, q, true);
+			}
+			else if (r.glideStage < 0 && id == VP_COUNT + LX_SENDA) r.lockSendA = stagePlay(v, id, q, true);
+			else if (r.glideStage < 0 && id == VP_COUNT + LX_SENDB) r.lockSendB = stagePlay(v, id, q, true);
+		}
+	}
 	void glideControl(int v) {
 		Run& r = run[v];
 		if (!r.glide.on)
@@ -3316,7 +3481,7 @@ struct Surface {
 				return -1.f;
 			if (to < 0.f && ph >= 1.f)
 				return -1.f;  // at the end: the voice's own value again
-			return core::lockSlideAt(from >= 0.f ? from : base, to >= 0.f ? to : base, ph);
+			return core::lockSlideAt(from >= 0.f ? core::stepPlay(base, from) : base, to >= 0.f ? core::stepPlay(base, to) : base, ph);
 		};
 		for (int f = 1; f < 3; f++) {
 			const ParamDef& d = kVxDefs[VX_FILT + f];
@@ -3335,6 +3500,10 @@ struct Surface {
 	// module): no strike and no tie meanwhile; a voice's gate up ends, its release plays.
 	bool notesOff = false;
 	void play(int v, int degree, Event e, bool remember = true) {
+		if (run[v].parked && (e.tie || !e.strike)) {
+			e.tie = false;
+			e.strike = true;
+		}
 		if (!e.strike && !e.tie && (notesOff || !voice[v].canLegato()))
 			e.strike = true;  // SLIDE with nothing that rings: struck, not lost
 		{  // (lot6) a strike lost to the mute, then its ties: the first tie heard is the strike
@@ -3391,18 +3560,18 @@ struct Surface {
 					continue;
 				else if (x.lockId[i] >= 0 && x.lockId[i] < VP_COUNT) {
 					const ParamDef& d = kVoiceParams[x.lockId[i]];
-					float val = d.min + (d.max - d.min) * Stage::lockValue(x.lockVal[i]);
+					float val = d.min + (d.max - d.min) * stagePlay(v, x.lockId[i], x.lockVal[i], true);
 					k2[x.lockId[i]] = stepped(d) ? std::round(val) : val;
 				}
 				else if (x.lockId[i] >= VP_COUNT && x.lockId[i] < kLockIds) {
 					const ParamDef& d = lockDef(x.lockId[i]);
-					float val = d.min + (d.max - d.min) * lockU(x.lockId[i], x.lockVal[i]);  // (r1, M4)
+					float val = d.min + (d.max - d.min) * stagePlay(v, x.lockId[i], x.lockVal[i], true);  // (r1, M4)
 					xs[x.lockId[i] - VP_COUNT] = stepped(d) ? std::round(val) : val;
 				}
 				else if (isInsLock(x.lockId[i]))  // (r2, D9) the insert's, 0..1
-					xi[x.lockId[i] - kLockInsBase] = Stage::lockValue(x.lockVal[i]);
+					xi[x.lockId[i] - kLockInsBase] = stagePlay(v, x.lockId[i], x.lockVal[i], true);
 				else if (isVxLock(x.lockId[i]))  // (r2, P1)
-					xv[x.lockId[i] - kLockVxBase] = lockU(x.lockId[i], x.lockVal[i]);
+					xv[lockX(x.lockId[i])] = stagePlay(v, x.lockId[i], x.lockVal[i], true);
 		}
 		if (e.strike && !e.tie) {
 			r.lockSendA = xs[LX_SENDA];
@@ -3415,6 +3584,10 @@ struct Surface {
 			for (int k = 0; k < LI_COUNT; k++)
 				r.lockIns[k] = xi[k];
 			int src = xs[LX_SOURCE] >= 0.f ? static_cast<int>(xs[LX_SOURCE]) : static_cast<int>(std::lround(lvirt(VI_SOURCE0 + v)));
+			if (xv[VX_BANK] >= 0.f) {
+				const int choice = static_cast<int>(std::lround(xv[VX_BANK]*bankDefs[0].max));
+				if (choice < STRUCK) src = choice;
+			}
 			voice[v].source = clampi(src, 0, OS_COUNT - 1);
 			// (r2, P1) The filter a lock holds until the next strike (-1: the voice's).
 			for (int f = VX_FILT; f < kVxTotal; f++)
@@ -3515,6 +3688,7 @@ struct Surface {
 		const bool legato = vmode == VM_LEGATO && r.gateLeft > 0.f && voice[v].canLegato();
 		// A new strike retriggers the gate: if it was still high, one sample
 		// low first, so that what it plays hears a new note.
+		r.parked = false;
 		r.gateRetrig = legato ? false : r.gateLeft > 0.f;
 		r.gateLeft = std::max(0.002f, e.dur);
 		r.vel = e.vel;
@@ -3539,7 +3713,7 @@ struct Surface {
 		}
 		// A bigger drop in a storm.
 		k2[V_DSIZE] = clampf(k2[V_DSIZE] + (w - 0.35f) * 0.5f, 0.f, 1.f);
-		if (legato) {
+		if (legato && !st.vx[v].bank[AMOUNT] && xv[VX_BANK] < 0.f) {
 			voice[v].legato(k2, e, timbreDay);  // (lot2012 rosee2)
 			return;
 		}
@@ -3548,6 +3722,18 @@ struct Surface {
 		shapeNow(v);  // locks apply before the attack, even between control blocks
 		venv[v].strike(vshape[v], true, rate, voice[v].active());  // (29/12)
 		vdirt[v].vel = clampf(hit, 0.f, 1.f);
+		voice[v].neutralDecay = startingDecay(st.sound[v]);
+		voice[v].neutralHold = st.sound[v] == S_TEXTURE ? 0.8f : 0.5f;
+		int row = xv[VX_BANK] < 0.f ? -1 : static_cast<int>(std::lround(xv[VX_BANK]*bankDefs[0].max));
+		if (row >= 0 && row < RECEIVED + whole.count.load()) {
+			soloRow(row,k2);
+			if (row >= STRUCK && row < WATER) voice[v].dewSet.body = row - STRUCK;
+			if (row >= WATER && row <= RISE) voice[v].dewSet.drop = row == RISE ? 0 : row - WATER;
+		}
+		if ((row >= 0 || st.vx[v].bank[MAIN]) && !k2[V_GRAINS]) e.grains = 0.f;
+		// A stage can change decks between two control blocks.
+		if (wholeVoice(v,whole.count.load()))
+			whole.lane[v].hit(clampi(static_cast<int>(std::lround(60.f + e.semis)), 0, 127), clampi(static_cast<int>(std::lround(hit * 127)), 1, 127));
 		voice[v].strike(k2, e, timbreDay);
 		strikes++;
 	}
@@ -3555,7 +3741,7 @@ struct Surface {
 		const Run& r = run[v];
 		core::shape::Set& s = vshape[v];
 		s = st.vx[v].shape;
-		for (int x = VX_COUNT; x < kVxTotal; ++x) {
+		for (int x = VX_COUNT; x < VX_BANK; ++x) {
 			const float u = r.lockVx[x - VX_FILT];
 			const int i = kShapeOf[x - VX_COUNT];
 			if (u >= 0.f) {
@@ -3677,6 +3863,7 @@ struct Surface {
 		}
 		keep(in == 3 ? "CHANT: vibraphone" : in == 1 ? "CHANT: sax" : "CHANT: trumpet");
 		VoiceX& w = st.vx[v];
+		w.bank[MAIN] = w.bank[AMOUNT] = 0.f;
 		if (in == 3) {
 			st.src[v] = static_cast<int8_t>(OS_BIA);
 			w.own[OS_BIA][0] = 0.3f;   // Harm: a few partials
@@ -3957,6 +4144,7 @@ struct Surface {
 		governor(bs);  // (v10)
 		morphStep(kBlock);
 		modControl();
+		wholeControl();
 		transitionControl(bs);
 		undo.advance(bs);
 		follow(cvEnergyS, clampf(ctx.energyCv, -1.f, 1.f), clampf(bs / 0.02f, 0.f, 1.f));
@@ -4024,6 +4212,12 @@ struct Surface {
 			if (r.freeze.on)
 				loopTempo(r.freeze);
 			voice[v].follow(lk(v));
+			const float mainLock = r.lockVx[VX_BANK-VX_FILT];
+			if (mainLock >= 0.f) {
+				const int row = static_cast<int>(std::lround(bankDefs[0].max * mainLock));
+				voice[v].bodyLevel = row >= STRUCK && row < WATER ? .85f : 0.f;
+			}
+			refreshStageOffsets(v);
 			glideControl(v);  // (lot 0812F, glisse) the locks of a stage that slides
 			{  // (r2, P1) the voice's filter: a lock of the last strike, a jack, the voice's own
 				float fx[4];
@@ -4181,6 +4375,12 @@ struct Surface {
 		{
 			bool runs = clockRuns();
 			if (ranBefore && !runs) {
+				for (auto& lane : whole.lane) lane.cancel();
+				for (Run& r : run) {
+					r.parked = true;
+					r.gateLeft = 0.f;
+					for (auto& p : r.pend) p.used = false;
+				}
 				bool voiceIns = false;  // (v1-rosee) a voice's insert sounding: the same dip, the same flush
 				for (const core::Insert& vi : vins)
 					voiceIns = voiceIns || vi.s.on();
@@ -4262,8 +4462,9 @@ struct Surface {
 			voice[v].src.penvOct = mod.penvSemisNow() / 12.f;  // (lot1512 sounddesign) MOD:PITCH (0 at rest)
 			float y = engineFrozen ? 0.f : voice[v].process();  // (freeze, 22/11) FROZEN: the tape plays
 			// (lot14) Its two sides, when its strikes stand apart (else yL = yR = y, one sound).
-			const bool wide = !engineFrozen && voice[v].wide;
+			bool wide = !engineFrozen && voice[v].wide;
 			float yL = wide ? voice[v].outL : y, yR = wide ? voice[v].outR : y;
+			if (!engineFrozen && whole.lane[v].play(yL,yR,r.gateLeft > 0.f,c.sidechain)) wide = true;
 			// (lot2012 rosee2) the voice's FOLD, (29/12) its drive (nothing set: not run), then the envelope over it all.
 			vdirt[v].after(yL, yR, vshape[v], rate, foldScale);
 			if (venv[v].vol.on) {
@@ -4271,6 +4472,9 @@ struct Surface {
 				yL *= g;
 				yR *= g;
 			}
+			r.transportGain = r.parked ? std::fmax(0.f, r.transportGain - dt * 50.f) : std::fmin(1.f, r.transportGain + dt * 50.f);
+			yL *= r.transportGain;
+			yR *= r.transportGain;
 			y = wide ? 0.5f * (yL + yR) : yL;
 			if (!wide)
 				yR = yL;
@@ -4304,8 +4508,8 @@ struct Surface {
 				float pl = r.gL, pr = r.gR;  // a stereo voice: the pan's law on each side, a balance
 				if (!c.voiceOut[v]) {
 					if (wide) {  // (lot14) a far strike: more of it in the reverb
-						rL += voice[v].roomL * 5.f * g * pl;
-						rR += voice[v].roomR * 5.f * g * pr;
+						rL += voice[v].roomL * r.transportGain * 5.f * g * pl;
+						rR += voice[v].roomR * r.transportGain * 5.f * g * pr;
 					}
 					dryL += aL * pl;
 					dryR += aR * pr;
@@ -4338,8 +4542,8 @@ struct Surface {
 					dryR += aR;
 					eL += aL * r.gEcho;
 					eR += aR * r.gEcho;
-					rL += aL * r.gSpace + voice[v].roomL * sepG * pl;
-					rR += aR * r.gSpace + voice[v].roomR * sepG * pr;
+					rL += aL * r.gSpace + voice[v].roomL * r.transportGain * sepG * pl;
+					rR += aR * r.gSpace + voice[v].roomR * r.transportGain * sepG * pr;
 					const float sa = r.sendAUse >= 0.f ? r.sendAUse : coreFx.sendA[v];
 					const float sb = r.sendBUse >= 0.f ? r.sendBUse : coreFx.sendB[v];
 					cAL += aL * sa;
@@ -4356,7 +4560,7 @@ struct Surface {
 			// A voice whose own output is cabled leaves the mix and the sends.
 			// (v1 coherence) over 4 ms (its own jack keeps all of it).
 			const float sepW = sepFade[v].step(c.voiceOut[v], rate);
-			if (sepW > 0.f) {
+			if (sepW > 0.f && a != 0.f) {  // silent mono voice: keep the fade ticking, skip the mix and sends
 				const float aOwn = a;
 				a *= sepW;
 				dryL += a * pl;
@@ -4926,7 +5130,7 @@ struct Surface {
 	}
 	/// A control as it plays (a Rack id, a virtual id).
 	float liveValue(int id) const {
-		return liveOn && id >= 0 && id < kEditShapeEnd && (!isInsId(id) || insModded(id)) && (!isVxId(id) || vxModded(id)) ? live[id] : valueOf(id);
+		return liveOn && id >= 0 && id < kBankEnd && (!isInsId(id) || insModded(id)) && (!isVxId(id) || vxModded(id)) ? live[id] : valueOf(id);
 	}
 	/// (r2, P1) An extra setting a jack or a route plays this block.
 	bool vxModded(int id) const {
@@ -5250,7 +5454,7 @@ struct Surface {
 		v = clampi(v, 0, kVoices - 1);
 		const VoiceX& w = st.vx[v];
 		if (x >= VX_COUNT)
-			return w.shape.v[kShapeOf[x - VX_COUNT]];
+			return x >= VX_BANK ? (x == VX_BANK ? mainRow(v) : w.bank[AMOUNT + x - VX_BANK - 1]) : w.shape.v[kShapeOf[x - VX_COUNT]];
 		if (x == VX_FILT)
 			return w.filt;
 		if (x == VX_CUT)
@@ -5281,6 +5485,11 @@ struct Surface {
 		return p >= 0 ? clampf(vk(v)[p], 0.f, 1.f) : 0.f;
 	}
 	void vxSet(int v, int x, float value) {
+		if (x >= VX_BANK) {
+			if (x == VX_BANK) choose(v, static_cast<int>(std::lround(value)), true);
+			else st.vx[v].bank[AMOUNT+x-VX_BANK-1] = clampf(value,0.f,1.f);
+			return;
+		}
 		if (x >= VX_COUNT) {
 			shapeSet(v, kShapeOf[x - VX_COUNT], value);
 			return;
@@ -5348,6 +5557,112 @@ struct Surface {
 	// --- (lot2012 rosee2) ATELIER's SEND -------------------------------------------
 	/// A sound posted on onde::SendBus for ROSEE (or ALL), polled at each block on the
 	/// audio thread (a seqlock: nothing waits, nothing allocated), as RACINE / SPORE.
+	Whole whole;
+	int mainRow(int v) const {
+		const VoiceX& w = st.vx[v];
+		if (w.bank[MAIN] > 0) return static_cast<int>(w.bank[MAIN])-1;
+		const float* a = vk(v);
+		int best = V_OSC;
+		for (int k : {V_BODY,V_DROP,V_NOISE,V_GRAINS}) if (a[k] > a[best]) best = k;
+		if (best == V_BODY) return STRUCK + static_cast<int>(w.dew[DS_BODY]);
+		if (best == V_DROP) return WATER + static_cast<int>(w.dew[DS_DROP]);
+		return best == V_NOISE ? BURST : best == V_GRAINS ? CLOUD : st.src[v];
+	}
+	static const char* rowName(int i) {
+		return i < 0 ? "-" : i < STRUCK ? kSourceNames[i] : i < WATER ? dew::kBodyNames[i-STRUCK] :
+		       i < RISE ? dew::kDropNames[i-WATER] : i == RISE ? "RISE" : i == BURST ? "NOISE" : i == CLOUD ? "GRAINS" : "ATELIER";
+	}
+	static void soloRow(int i, float* a) {
+		for (int k : {V_OSC,V_BODY,V_DROP,V_NOISE,V_GRAINS}) a[k] = 0.f;
+		if (i < STRUCK) a[V_OSC] = i == OS_EXT ? 1.f : .8f;
+		else if (i < WATER) a[V_BODY] = .85f;
+		else if (i <= RISE) {
+			a[V_DROP] = .9f;
+			a[V_RISE] = i == RISE ? 1.f : .3f;
+		}
+		else if (i == BURST) a[V_NOISE] = .7f;
+		else if (i == CLOUD) a[V_GRAINS] = .9f;
+	}
+	void removeDuplicate(int v, int fx) {
+		if (!fx) return;
+		auto& old = vins[v].s;
+		if (old.fx == fx) old.fx = core::IFX_NONE;
+		if (old.fx2 == fx) old.fx2 = core::IFX_NONE;
+	}
+	void choose(int v, int i, bool preview) {
+		if (i < 0 || i >= RECEIVED + whole.count.load()) return;
+		float* a = vk(v);
+		VoiceX& w = st.vx[v];
+		float* b = w.bank;
+		b[MAIN] = i+1;
+		b[AMOUNT] = 0.f;
+		soloRow(i,a);
+		if (i < STRUCK) st.src[v] = static_cast<int8_t>(i);
+		else if (i < WATER) w.dew[DS_BODY] = i-STRUCK;
+		else if (i <= RISE) w.dew[DS_DROP] = i == RISE ? 0 : i-WATER;
+		else if (i >= RECEIVED) {
+			const auto& s = whole.bank[i-RECEIVED].s;
+			b[BANK] = 1+i-RECEIVED;
+			b[AMOUNT] = 1.f;
+			Whole::unpack(b,s);
+			for (const auto& f : s.fx.slot) removeDuplicate(v,f.fx);
+			voiceSlot[v] = 0;
+			a[V_ECHO] = a[V_SPACE] = 0.f;
+		}
+		st.soundDb[v] = 0.f;
+		anchorHas[v] = false;
+		if (a[V_LEVEL] <= .001f) a[V_LEVEL] = .7f;
+		if (a[V_STRIKE] <= .001f) a[V_STRIKE] = .8f;
+		for (auto& s : voice[v].slot) if (s.active && !s.fading) s.fadeOut(rate);
+		dirty = true;
+		if (preview && ctx.scale) {
+			const bool wasLive = liveOn;
+			liveOn = false;
+			Event previewNote;
+			previewNote.vel = .85f;
+			previewNote.dur = .20f;
+			handStrike = true;
+			play(v,0,previewNote,false);
+			handStrike = false;
+			liveOn = wasLive;
+		}
+	}
+	void wholeControl() {
+		if (whole.failed.exchange(false)) guide.say("ATELIER: load failed");
+		if (whole.full.exchange(false)) guide.say("ATELIER: bank full (16)");
+		const int n = whole.count.load();
+		while (whole.read < n && whole.place[whole.read] == Whole::imported) ++whole.read;
+		if (whole.read < n) {
+			const int j = whole.read++, at = whole.place[j];
+			const int v = at >= 0 && at < kVoices ? at : selected;
+			keep("ATELIER");
+			choose(v,RECEIVED+j,true);
+			core::SendTickets::get().landed(whole.ticket[j],v);
+			guide.say("V%d %.16s", v+1, whole.bank[j].name);
+		}
+		for (int v = 0; v < kVoices; ++v) wholeVoice(v,n);
+	}
+	bool wholeVoice(int v, int n) {
+		auto& l = whole.lane[v];
+		float b[BANK_CTLS];
+		std::memcpy(b,st.vx[v].bank,sizeof(b));
+		const float* lock = &run[v].lockVx[VX_BANK-VX_FILT];
+		if (lock[0] >= 0.f) {
+			int i = static_cast<int>(std::lround(bankDefs[0].max*lock[0])) - RECEIVED;
+			b[AMOUNT] = i >= 0 && i < n ? 1.f : 0.f;
+			if (b[AMOUNT] && b[BANK] != i+1) {
+				b[BANK] = i+1;
+				Whole::unpack(b,whole.bank[i].s);
+			}
+		}
+		for (int j = 1; j < 11; ++j)
+			if (lock[j] >= 0.f) b[AMOUNT+j-1] = lock[j];
+			else if (liveOn && vxModded(vxId(v,VX_BANK+j))) b[AMOUNT+j-1] = live[vxId(v,VX_BANK+j)];
+		const int k = static_cast<int>(b[BANK])-1;
+		const bool active = k >= 0 && k < n && b[AMOUNT] > 0.f;
+		l.block(b,active ? &whole.bank[k] : nullptr,rate,machineBpm());
+		return active;
+	}
 	uint32_t ondeSeen = onde::SendBus::get().now();
 	int64_t sendId = -1;  // (1.7) the module's id: a sound sent to this machine alone, into the voice named
 	bool ondeInbox() {
@@ -5355,6 +5670,7 @@ struct Surface {
 		int at = core::kSendOpen;
 		uint32_t ticket = 0;
 		char n[onde::SendBus::kName];
+		if (whole.running()) return false; // ALL also posts the complete parcel
 		if (!onde::SendBus::get().take(ondeSeen, sendId, onde::SEND_ROSEE, p, at, ticket, n, &sentIn))
 			return false;
 		const int v = at >= 0 && at < kVoices ? at : clampi(selected, 0, kVoices - 1);
@@ -5467,6 +5783,7 @@ struct Surface {
 	void ondeReceive(const float* p, const char* name, const onde::SentTables* tables = nullptr, int at = -1) {
 		const int v = clampi(at >= 0 ? at : selected, 0, kVoices - 1);
 		keep("ONDE from ATELIER");
+		st.vx[v].bank[MAIN] = st.vx[v].bank[AMOUNT] = 0.f;
 		st.src[v] = static_cast<int8_t>(OS_ONDE);
 		VoiceX& w = st.vx[v];
 		const float* o1 = p + onde::P_OSC;  // OSC 1 (onde::OscP)
@@ -5526,11 +5843,11 @@ struct Surface {
 			return;
 		}
 		if (page == PAGE_CLIP && stepHeld >= 0) {
-			int p = kLockVxBase + x;
+			int p = vxLockId(x);
 			Stage& s = seqSel().st[stepHeld];
 			stepEdited = true;
 			if (deleteHeld) {
-				if (s.lockOf(p) >= 0) {
+				if ((lockByIndex(p) ? s.sourceLock() : s.lockOf(p)) >= 0) {
 					keepF("lock off stage %d", stepHeld + 1);
 					s.removeLock(p);
 					guide.say("STAGE %d: %s unlocked", stepHeld + 1, vxName(v, x));
@@ -5544,6 +5861,11 @@ struct Surface {
 		}
 		keepGesture((x < VX_DEW ? 330 : 930) + x, x >= VX_COUNT ? vxDef(x).name : x < VX_DEW ? "SOUND+" : "KINDS+PLACE");
 		const ParamDef& d = vxDef(x);
+		if (x == VX_DEW + DS_BODY || x == VX_DEW + DS_DROP) {
+			const auto row = core::families::stepsValue(d.steps,d.min,d.max,vxValue(v,x),delta,fine);
+			choose(v,(x == VX_DEW + DS_BODY ? STRUCK : WATER)+static_cast<int>(row),true);
+			return;
+		}
 		if (x == VX_OWN0 + 1 && st.src[v] == OS_ONDE && sentTypeOf(st.vx[v].sent) != SENT_NONE) {
 			// (lot2012 rosee5) ONDE's Table turned: the table ATELIER sent goes, the sixteen again
 			// (from where its Table stood: ANALOG after a SEND).
@@ -5610,7 +5932,7 @@ struct Surface {
 				return;
 			const bool here = ins.s.fx == core::IFX_NONE || ins.s.fx == fx;
 			keepGesture(e.gesture, "insert of a stage");
-			if (here && !x.setLock(kLockInsBase + LI_MIX, lockStore(kLockInsBase + LI_MIX, 1.f))) {
+			if (here && !x.setLock(kLockInsBase + LI_MIX, core::stepStore(0.f, 1.f))) {
 				guide.say("LOCKS: eight on this stage already");
 				return;
 			}
@@ -5636,7 +5958,7 @@ struct Surface {
 		}
 		const int steps = slot >= 0 ? core::insertSpec(ins.s.fx).p[slot].steps : 0;
 		keepGesture(e.gesture, "lock of a stage");
-		if (!x.setLock(p, lockStore(p, clampf(steps > 1 ? e.v / static_cast<float>(steps - 1) : e.v, 0.f, 1.f))))
+		if (!x.setLock(p, stageStore(selected, p, clampf(steps > 1 ? e.v / static_cast<float>(steps - 1) : e.v, 0.f, 1.f))))
 			guide.say("LOCKS: eight on this stage already");
 		toStepsOf(v);
 	}
@@ -5657,11 +5979,33 @@ struct Surface {
 		if (vinsPage()) {  // (v1-rosee) the voice selected's insert: one place, no lock
 			int sub = insSub();
 			core::Insert& vi = vins[selected];
+			int& slot = voiceSlot[selected];
+			if (!sub && i == 2 && (!fine || slot < 6)) {
+				slot = clampi(slot + (delta > 0 ? 1 : -1),0,7);
+				vi.s.edit = slot == 7;
+				return;
+			}
+			if (slot < 6) {
+				float* b = st.vx[selected].bank;
+				float* x = b+CHAIN+10*slot;
+				core::InsertState s;
+				Whole::readFx(x,s);
+				if (!core::insertTurn(s,sub,i,delta,fine,false,false)) return;
+				keepGesture(1500+slot*16+sub*8+i,"Voice FX");
+				if (x[0] != s.fx) {
+					removeDuplicate(selected,s.fx);
+					if (!x[0]) s.mix = .5f;
+					if (!b[WET]) b[WET] = 1.f;
+				}
+				Whole::writeFx(x,s);
+				return;
+			}
 			if (core::insertSlotOf(vi.s, sub, i, false) == core::kInsertNothing)
 				return;
 			keepGesture(740 + 8 * sub + i, "voice insert");
 			uint8_t was = vi.s.fx;
 			core::insertTurn(vi.s, sub, i, delta, fine, false, false);  // no step locks there: Shift + encoder 3 = B's BAND
+			if (!sub && !i) takeLastInsert(selected,vi.s.edit ? vi.s.fx2 : vi.s.fx);
 			if (fine && sub == 0 && i == 2 && vi.s.edit) {
 				char say[40];
 				core::insertSlotText(vi.s, say, sizeof(say));
@@ -5847,6 +6191,8 @@ struct Surface {
 					for (int k = 0; k < 6; k++)
 						q.set([v, k](auto& s) -> auto& { return s.vx[v].sent[k]; }, 0.f, 0.f, true);
 			});
+			for (int j = 0; j < BANK_CTLS; j++)
+				m.set([v, j](auto& s) -> auto& { return s.vx[v].bank[j]; }, 0.f, 1.f, j < AMOUNT || j >= CHAIN);
 			one(m, kVxDefs[VX_FILT], [v](auto& s) -> auto& { return s.vx[v].filt; });
 			one(m, kVxDefs[VX_CUT], [v](auto& s) -> auto& { return s.vx[v].cut; });
 			one(m, kVxDefs[VX_RES], [v](auto& s) -> auto& { return s.vx[v].res; });
@@ -6031,6 +6377,7 @@ struct Surface {
 		x.filt = x.model = 0.f;
 		for (int i : {DS_DROP, DS_GATE, DS_AMT, DS_BODY, DS_VARY})  // (lot14) as it was made; its place stays
 			x.dew[i] = kVxDefs[VX_DEW + i].def;
+		x.bank[MAIN] = x.bank[AMOUNT] = 0.f;
 		x.shape.rest();  // (29/12)
 		anchorHas[v] = false;
 	}
@@ -6041,9 +6388,55 @@ struct Surface {
 	/// (ergo) INIT (Delete + Browse): the voice selected keeps its SOURCE, its brain, its notes
 	/// and its level; the oscillator alone through the gate: no fold, FM, body, drop, noise,
 	/// grains, filter, insert, send, route. The locks that colour its stages go. One Undo.
+#ifdef PUSHRACK_APP
+	void startAgain() {
+		ultWait.op = 0;
+		keep("Start again");
+		levelStop();  // the empty climate does not belong to the previous GEN
+		for (auto& lane : whole.lane) lane.cancel();
+		const float master = g(G_MASTER);
+		st = State();
+		for (int i = 0; i < kParamCount; i++) knob[i] = paramDef(i).def;
+		knob[gp(G_MASTER)] = master;
+		for (int i = 0; i < E_COUNT; i++) ext[i] = kExtParams[i].def;
+		for (int i = 0; i < SX_COUNT; i++) spx[i] = kSpaceParams[i].def;
+		for (int v = 0; v < kVoices; v++) {
+			for (Stage& x : st.seq[v].st) x.on = false;
+			vk(v)[V_GRID] = 1.f;
+			vk(v)[V_BRAIN] = static_cast<float>(B_STEPS);
+			run[v].muted = run[v].solo = false;
+			run[v].frozen = run[v].freeze.on = run[v].latched = false;
+			run[v].caught.clear();
+			for (Pending& p : run[v].pend) p.used = false;
+			st.sound[v] = -1;
+			run[v].brain = -1;
+			run[v].steps.reset();
+			vins[v].s.clear();
+		}
+		insLocksOff();
+		ins.s.clear();
+		coreFx = {};
+		morph.on = reloadPending = false;
+		pending = -1;
+		wake();
+		mutesAsked.clear();
+		trimNow = 1.f;
+		energyRef();
+		capture(slot[climate]);
+		std::snprintf(slot[climate].name, sizeof(slot[climate].name), "MINE");
+		climateRate[climate] = static_cast<int8_t>(rateKnob);
+		user[climate] = true;
+		cleared[climate] = false;
+		storeHand(climate);
+		dirty = true;
+	}
+#endif
 	void soundInit() {
 		const int v = selected;
 		keepF("voice %d INIT", v + 1);
+		// The measurement of the original GEN must never learn from INIT
+		// and then write that result back into the sound restored by Undo.
+		levelStop();
 		float* k = vk(v);
 		for (int p = 0; p < VP_COUNT; p++)
 			if (isSoundParam(p) && p != V_OCTAVE && p != V_TUNE)
@@ -6339,6 +6732,7 @@ struct Surface {
 			s.own[j] = st.vx[v].own[clampi(s.src, 0, OS_COUNT - 1)][j];
 		std::memcpy(s.dew, st.vx[v].dew, sizeof(s.dew));  // (lot14)
 		s.shape = st.vx[v].shape;  // (29/12)
+		std::memcpy(s.bank,st.vx[v].bank,sizeof(s.bank));
 		return s;
 	}
 	void setVoiceState(int v, const gen::VoiceState& s) {
@@ -6358,6 +6752,7 @@ struct Surface {
 			st.vx[v].own[clampi(s.src, 0, OS_COUNT - 1)][j] = s.own[j];
 		std::memcpy(st.vx[v].dew, s.dew, sizeof(s.dew));  // (lot14)
 		st.vx[v].shape = s.shape;  // (29/12)
+		std::memcpy(st.vx[v].bank,s.bank,sizeof(s.bank));
 		morphVoice(v);
 		dirty = true;
 	}
@@ -6414,6 +6809,8 @@ struct Surface {
 				anchor[v].src = a.src[v];
 				anchor[v].sound = a.sound[v];
 				anchor[v].soundDb = a.soundDb[v];  // (lot 0812B)
+				anchor[v].shape = a.vx[v].shape;
+				std::memcpy(anchor[v].bank,a.vx[v].bank,sizeof(anchor[v].bank));
 				anchor[v].fmodel = a.vx[v].model;  // (corrfiltres, M1)
 				anchor[v].fcut = a.vx[v].cut;
 				anchor[v].fres = a.vx[v].res;
@@ -6570,6 +6967,29 @@ struct Surface {
 		const float energy = g(G_WEATHER);  // the one of now: a retouch starts from the climate of the GEN
 		gen::generateHeard(c, genSeed, ult.gen, ult.keep, tg);
 		gen::libertyClimate(c, genSeed, ult.keep, tg, core::libertyDose(genLiberty, ult.gen.style == gen::ST_FREE));  // (lot 1212 styles) LIBERTE (FREE: 50 % at least)
+		// With received sounds available, GEN can draw one on a sounding,
+		// unlocked voice. A separate seed leaves the pattern draw unchanged.
+		const int received = whole.count.load();
+		if (received && tg != gen::GT_NOTES && ult.gen.draw) {
+			Rng pick;
+			pick.seed(genSeed ^ 0x726f7365u);
+			if (pick.chance(ult.gen.sources)) {
+				const int start = pick.below(kVoices);
+				for (int j = 0; j < kVoices; ++j) {
+					const int v = (start+j)%kVoices;
+					if (((ult.keep>>v)&1u) || c.v[v][V_LEVEL] <= .001f) continue;
+					const int i = pick.below(received);
+					float* b = c.vx[v].bank;
+					b[MAIN] = RECEIVED+i+1;
+					b[BANK] = i+1;
+					b[AMOUNT] = 1.f;
+					Whole::unpack(b,whole.bank[i].s);
+					soloRow(RECEIVED+i,c.v[v]);
+					c.v[v][V_SPACE] = c.v[v][V_ECHO] = c.soundDb[v] = 0.f;
+					break;
+				}
+			}
+		}
 		// (lot 0812C) a ROSEE that plays keeps its ENERGY (the touch strip, G_WEATHER):
 		// GEN wrote the style's weather over it, the build-up turned by hand was lost.
 		if (!empty)
@@ -6799,6 +7219,13 @@ struct Surface {
 		keep("? SOUND");
 		Rng r;
 		r.seed(ultSerial++ * 2654435761u + static_cast<uint32_t>(v));
+		const int received = whole.count.load();
+		if (received && r.chance(.25f * clampf(ult.gen.sources,0.f,1.f))) {
+			int i = r.below(received);
+			choose(v,RECEIVED+i,true);
+			guide.say("?SOUND V%d %.16s",v+1,whole.bank[i].name);
+			return;
+		}
 		int s = r.below(S_COUNT);
 		loadSound(s, vk(v));
 		soundAlone(v);
@@ -6901,7 +7328,11 @@ struct Surface {
 	int scaleSize() const { return ctx.scale && ctx.scale->size > 0 ? ctx.scale->size : 7; }
 	/// An edit of the stages of a voice that plays another brain makes it Steps
 	/// (the display said so on the way in): the edit is heard.
-	void toSteps() { toStepsOf(selected); }
+	void toSteps() {
+		toStepsOf(selected);
+		if (usedClimates() == 0)  // (30/12) written on the Push: as on the page
+			playAgain();
+	}
 	void toStepsOf(int v) {
 		if (brainOf(v) == B_STEPS)
 			return;
@@ -7325,7 +7756,8 @@ struct Surface {
 		const int slot = pageSlot(e);
 		if (isVxSlot(slot))
 			return kLockVxBase + vxOfSlot(slot);  // (lot2012 filtres3) Shift + Filter: the MODEL's lock
-		if (slot == kSourceSlot || slot == kSendASlot || slot == kSendBSlot)
+		if (slot == kSourceSlot) return vxLockId(VX_BANK);
+		if (slot == kSendASlot || slot == kSendBSlot)
 			return VP_COUNT + (slot == kSourceSlot ? LX_SOURCE : slot == kSendASlot ? LX_SENDA : LX_SENDB);
 		const int id = slotId(slot);
 		return id >= 0 && id < kGlobalBase ? id % VP_COUNT : -1;
@@ -7341,7 +7773,7 @@ struct Surface {
 			return;
 		for (int e = 0; e < push::kEncoders; e++) {
 			const int id = encoderLock(e);
-			const int l = id >= 0 ? x.lockOf(id) : -1;
+			const int l = lockByIndex(id) ? x.sourceLock() : id >= 0 ? x.lockOf(id) : -1;
 			if (l < 0 || (!x.lockCond[l] && !fixedHeld))
 				continue;
 			char t[16];
@@ -7355,6 +7787,7 @@ struct Surface {
 	}
 	/// A lock of control `p` of the voice (VoiceParam) on stage `s`, turned from where it is.
 	void lockTurn(int s, int p, int delta, bool fine) {
+		if (lockByIndex(p)) seqSel().st[s].migrateSource();
 		if (fixedHeld) {  // (lot 1512, verrous) Fixed Length held: the condition of its lock
 			lockCondTurn(s, p, delta);
 			return;
@@ -7362,22 +7795,27 @@ struct Surface {
 		Stage& x = seqSel().st[s];
 		const ParamDef& d = lockDef(p);  // (ULTIME) + the source, SEND A / B
 		int l = x.lockOf(p);
-		float now = l >= 0         ? lockU(p, x.lockVal[l])
+		float now = l >= 0         ? stagePlay(selected, p, x.lockVal[l])
 		            : p < VP_COUNT ? norm(vp(selected, p))
-		            : isVxLock(p)  ? (vxValue(selected, p - kLockVxBase) - d.min) / std::max(1e-6f, d.max - d.min)  // (r2, P1)
+		            : isVxLock(p)  ? (vxValue(selected, lockX(p)) - d.min) / std::max(1e-6f, d.max - d.min)  // (r2, P1)
 		            : isInsLock(p) ? insLockNow(p)  // (r2, D9) the insert as it is
 		                           : (virtValue(virtOfVoice(selected, p - VP_COUNT)) - d.min) / std::max(1e-6f, d.max - d.min);
-		if (d.kind == K_SWITCH && (p == VP_COUNT + LX_SOURCE || (isVxLock(p) && p - kLockVxBase == VX_MODEL))) {  // (familles) the long lists
+		if (p == vxLockId(VX_BANK)) {
+			int row = clampi(static_cast<int>(std::lround(now*d.max))+delta,0,RECEIVED+whole.count.load()-1);
+			if (!x.editLock(p,row/255.f)) guide.say("LOCKS: eight on this stage already");
+			return;
+		}
+		if (d.kind == K_SWITCH && (p == VP_COUNT + LX_SOURCE || (isVxLock(p) && lockX(p) == VX_MODEL))) {  // (familles) the long lists
 			const float at = d.min + (d.max - d.min) * now;
 			const float to = p == VP_COUNT + LX_SOURCE ? static_cast<float>(core::families::turn(kSourceTable.list(), clampi(static_cast<int>(std::lround(at)), 0, OS_COUNT - 1), delta, fine))
 			                                           : core::families::stepsValue(d.steps, d.min, d.max, at, delta, fine);
-			if (!x.setLock(p, lockStore(p, (to - d.min) / (d.max - d.min))))
+			if (!x.editLock(p, lockStore(p, (to - d.min) / (d.max - d.min))))
 				guide.say("LOCKS: eight on this stage already");
 			return;
 		}
 		float stepN = stepped(d) ? 1.f / std::max(1.f, d.max - d.min) : 0.02f * (fine ? 0.1f : 1.f);
 		float v = clampf(now + (delta > 0 ? stepN : -stepN) * (stepped(d) ? 1.f : static_cast<float>(std::abs(delta))), 0.f, 1.f);
-		if (!x.setLock(p, lockStore(p, v)))  // (r1, M4) SOURCE: its index
+		if (!x.editLock(p, stageStore(selected, p, v)))  // (r1, M4) SOURCE: its index
 			guide.say("LOCKS: eight on this stage already");
 	}
 	/// An encoder of a Device page: its control, or with a stage held (the
@@ -7434,11 +7872,11 @@ struct Surface {
 		}
 		// (ULTIME) A stage held (Clip): the source, SEND A / B of the voice are locks too.
 		if (page == PAGE_CLIP && stepHeld >= 0 && (slot == kSourceSlot || slot == kSendASlot || slot == kSendBSlot)) {
-			int p = VP_COUNT + (slot == kSourceSlot ? LX_SOURCE : slot == kSendASlot ? LX_SENDA : LX_SENDB);
+			int p = slot == kSourceSlot ? vxLockId(VX_BANK) : VP_COUNT + (slot == kSendASlot ? LX_SENDA : LX_SENDB);
 			Stage& x = seqSel().st[stepHeld];
 			stepEdited = true;
 			if (deleteHeld) {
-				if (x.lockOf(p) >= 0) {
+				if ((lockByIndex(p) ? x.sourceLock() : x.lockOf(p)) >= 0) {
 					keepF("lock off stage %d", stepHeld + 1);
 					x.removeLock(p);
 					guide.say("STAGE %d: %s unlocked", stepHeld + 1, lockDef(p).name);
@@ -7452,39 +7890,25 @@ struct Surface {
 		}
 		if (slot == kSourceSlot) {  // (ULTIME) the source of the voice
 			keepGesture(790, "source");
-			int was = st.src[selected];
-			st.src[selected] = static_cast<int8_t>(core::families::turn(kSourceTable.list(), clampi(was, 0, OS_COUNT - 1), delta, shift));  // (familles)
-			if (guide.select) {  // (v1-rosee) the eight voices take it (EXT on all: one gesture); (familles) Select held, Shift = the next family
-				int body = 0;
-				for (int v = 0; v < kVoices; v++) {
-					st.src[v] = st.src[selected];
-					if (st.src[v] == OS_EXT && vk(v)[V_BODY] <= 0.f) {
-						vk(v)[V_BODY] = 0.6f;
-						body++;
-						dirty = true;
+			int next = clampi(mainRow(selected) + delta, 0, RECEIVED + whole.count.load()-1);
+			if (shift) {
+				int at = mainRow(selected);
+				const int groups[] = {0,STRUCK,WATER,BURST,CLOUD,RECEIVED};
+				next = at;
+				for (int g : groups)
+					if (g < RECEIVED + whole.count.load()) {
+						if (delta > 0 && g > at) { next = g; break; }
+						if (delta < 0 && g < at) next = g;
 					}
-				}
-				guide.say("V1-8 SRC: %s%s", kSourceNames[st.src[selected]], body ? "  BODY 60%" : "");
-				return;
 			}
-			if (st.src[selected] == OS_EXT && was != OS_EXT) {
-				// (v1-rosee) EXT: the sound from elsewhere through the gate and the body.
-				// A voice with no body gets one (the resonator is what EXT is for).
-				char from[12];
-				extFromName(extResolve(extFromHand(selected)), from, sizeof(from));
-				if (vk(selected)[V_BODY] <= 0.f) {
-					vk(selected)[V_BODY] = 0.6f;
-					dirty = true;
-					guide.say("V%d EXT<%s BODY 60%%: rung", selected + 1, from);
-				}
-				else
-					guide.say("V%d EXT<%s: gate + body", selected + 1, from);
-				return;
+			if (guide.select) {
+				for (int v = 0; v < kVoices; ++v) choose(v,next,v == selected);
 			}
-			guide.say("V%d %s: %s", selected + 1, kSourceTable.list().name(st.src[selected]), kSourceNames[st.src[selected]]);
+			else choose(selected,next,true);
+			guide.say("V%d %s",selected+1,next < RECEIVED ? rowName(next) : whole.bank[next-RECEIVED].name);
 			return;
 		}
-		if (slot == kInsDoseSlot) {  // (ULTIME) the insert's MIX (as INSERT encoder 2)
+		if (slot == kInsDoseSlot) { // the machine mix
 			keepGesture(791, "MIX");
 			ins.s.mix = clampf(ins.s.mix + 0.02f * static_cast<float>(delta) * (shift ? 0.1f : 1.f), 0.f, 1.f);
 			return;
@@ -7624,7 +8048,7 @@ struct Surface {
 			if (want == core::IFX_NONE)
 				return;
 			if (x.lockOf(kDose) < 0) {
-				if (!x.setLock(kDose, lockStore(kDose, 1.f))) {
+				if (!x.setLock(kDose, core::stepStore(ins.s.fx == core::IFX_NONE ? 0.f : ins.s.mix, 1.f))) {
 					guide.say("LOCKS: eight on this stage already");
 					return;
 				}
@@ -7646,7 +8070,7 @@ struct Surface {
 				x.removeLock(key);
 			else if (x.lockOf(kDose) >= 0) {
 				const float u = static_cast<float>(n - 1) * 0.001f;
-				if (!x.setLock(key, lockStore(key, u)))
+				if (!x.setLock(key, stageStore(selected, key, u)))
 					guide.say("LOCKS: eight on this stage already");
 			}
 			return;
@@ -7701,10 +8125,12 @@ struct Surface {
 			case AW_FX: effect(x.lockOf(kDose) < 0 || ins.s.fx == core::IFX_NONE ? 0 : static_cast<int>(core::insertSpec(ins.s.fx).family), n); break;
 			case AW_MIX:
 				if (x.lockOf(kDose) >= 0)
-					x.setLock(kDose, lockStore(kDose, clampf(0.01f * static_cast<float>(n), 0.f, 1.f)));
+					x.setLock(kDose, stageStore(selected, kDose, clampf(0.01f * static_cast<float>(n), 0.f, 1.f)));
 				break;
 			default: break;
 		}
+		if (x.on && usedClimates() == 0)  // (30/12) nothing else to choose first
+			playAgain();
 	}
 	/// With the editor's values, while a page is up.
 	void publishSteps() {
@@ -7723,11 +8149,11 @@ struct Surface {
 				put(AW_ON, x.on && !x.tie), put(AW_TIE, x.on && x.tie), put(AW_NOTE, theory::degreeToSemitone(*ctx.scale, x.degree)), put(AW_VEL, x.vel), put(AW_PROB, x.prob);
 				put(AW_RATCH, x.ratchet), put(AW_ACCENT, x.vel >= 120), put(AW_SLIDE, !x.strike && !x.tie), put(AW_DUR, x.dur), put(AW_TIMBRE, x.mod);
 				put(AW_COND, appcore::condToPage(x.cond)), put(AW_GLIDE, x.glide), put(AW_INS, fx ? family : 0), put(AW_FX, fx ? nth : 0);
-				put(AW_MIX, fx ? static_cast<int>(std::lround(100.f * lockU(kDose, x.lockVal[dose]))) : 50), put(AW_LOCKS, x.lockCount());
+				put(AW_MIX, fx ? static_cast<int>(std::lround(100.f * stagePlay(selected, kDose, x.lockVal[dose]))) : 50), put(AW_LOCKS, x.lockCount());
 				for (int m = 0; m < core::kInsertMain; m++) {
 					const int slot = core::insertSpec(ins.s.fx).main[m];
 					const int pos = slot < 0 ? -1 : x.lockOf(kLockInsBase + LI_SET0 + slot);
-					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * lockU(kLockInsBase + LI_SET0 + slot, x.lockVal[pos]))));
+					put(AW_Q1 + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * stagePlay(selected, kLockInsBase + LI_SET0 + slot, x.lockVal[pos]))));
 				}
 			}
 			char name[24];
@@ -7761,6 +8187,23 @@ struct Surface {
 #endif
 			case core::EA_SET: {
 				int ref = e.a;
+				if (ref >= kBankEnd && ref < fxRef(kVoices,0)) {
+					const int v = (ref-kBankEnd)/60, j = (ref-kBankEnd)%60, k = j%10;
+					float* x = st.vx[v].bank+CHAIN+j-k;
+					if (!std::isfinite(e.v)) break;
+					keepGesture(e.gesture,"Effect");
+					if (k == 0) {
+						const int f = core::insertWalk().order[clampi(static_cast<int>(std::lround(e.v)),0,core::IFX_COUNT-1)];
+						if (x[0] == f) break;
+						if (!x[0]) x[1] = .5f;
+						x[0] = f;
+						removeDuplicate(v,f);
+						if (st.vx[v].bank[WET] == 0.f) st.vx[v].bank[WET] = 1.f;
+						for (int a = 0; a < 8; ++a) x[2+a] = core::insertSpec(f).p[a].def;
+					}
+					else x[k] = core::InsertState::clampSetting(e.v,k == 1 ? 0 : core::insertSpec(clampi(static_cast<int>(x[0]),0,core::IFX_COUNT-1)).p[k-2].steps);
+					break;
+				}
 				if (ref == kEditAutoStore) {  // (2026-11-05)
 					setAutoStore(std::isfinite(e.v) && e.v > 0.5f);
 					break;
@@ -7821,7 +8264,22 @@ struct Surface {
 					break;
 				const ParamDef& d = refDef(ref);
 				keepGesture(e.gesture, d.name);
-				setId(ref, std::isfinite(e.v) ? e.v : d.def);
+				const float value = std::isfinite(e.v) ? e.v : d.def;
+				// Follow the same source overrides as the hardware encoders.
+				if (ref < kGlobalBase) {
+					const int v = ref / VP_COUNT, p = ref % VP_COUNT;
+					const int fx = lyraFxOf(p);
+					if (st.src[v] == OS_LYRA && fx >= 0) {
+						st.vx[v].lyra[fx] = value <= 0.f ? -1.f : clampf(value, 0.f, 1.f);
+						dirty = true;
+						break;
+					}
+					if (st.src[v] == OS_EXT && p == V_RATIO)
+						ref = vxId(v, VX_OWN0);
+					else
+						ref = heardId(ref);
+				}
+				setId(ref, value);
 				dirty = true;  // the module writes the params back (RATE, the charter's too)
 				break;
 			}
@@ -7845,7 +8303,7 @@ struct Surface {
 				}
 				if (ref >= kEditSource && ref < kEditSource + kVoices) {
 					xv = ref - kEditSource;
-					xp = VP_COUNT + LX_SOURCE;
+					xp = vxLockId(VX_BANK);
 				}
 				else if (ref >= kEditSendA && ref < kEditSendA + kVoices) {
 					xv = ref - kEditSendA;
@@ -7857,7 +8315,7 @@ struct Surface {
 				}
 				else if (isVxId(ref)) {  // (lot14)
 					xv = vxVoiceOf(ref);
-					xp = kLockVxBase + vxOf(ref);
+					xp = vxLockId(vxOf(ref));
 				}
 				if (xv < 0 && (s < 0 || s >= kStagesMax || ref < 0 || ref >= kParamCount))
 					break;
@@ -7870,7 +8328,7 @@ struct Surface {
 				int v = xv >= 0 ? xv : ref / VP_COUNT, p = xv >= 0 ? xp : ref % VP_COUNT;
 				Stage& x = st.seq[v].st[s];
 				if (e.op == core::EA_UNLOCK) {
-					if (x.lockOf(p) < 0)
+					if ((lockByIndex(p) ? x.sourceLock() : x.lockOf(p)) < 0)
 						break;
 					keepF("lock off stage %d", s + 1);
 					x.removeLock(p);
@@ -7882,7 +8340,7 @@ struct Surface {
 				float u = clampf(e.v, d.min, d.max);
 				if (stepped(d))
 					u = std::round(u);
-				if (!x.setLock(p, lockStore(p, d.max > d.min ? (u - d.min) / (d.max - d.min) : 0.f)))  // (r1, M4)
+				if (!x.editLock(p, stageStore(v, p, d.max > d.min ? (u - d.min) / (d.max - d.min) : 0.f)))  // (r1, M4)
 					guide.say("LOCKS: eight on this stage already");
 				toStepsOf(v);
 				break;
@@ -7899,6 +8357,7 @@ struct Surface {
 				if (!own && next.fx != ins.s.fx)
 					clearAppInsert();
 				ins.s = next;
+				if (own && e.a == -3) takeLastInsert(clampi(e.element,0,kVoices-1),next.edit ? next.fx2 : next.fx);
 				if (ins.s.fx != was) {
 					char msg[48];
 					ins.sayText(msg, sizeof(msg));
@@ -8022,8 +8481,23 @@ struct Surface {
 	/// locks of the stage the panel edits (of the voice selected: the step
 	/// grid's). Nothing allocated.
 	void publishEditor() {
-		for (int id = 0; id < kParamCount; id++)
-			editor.show(id, st.knob[id]);
+		for (int id = 0; id < kParamCount; id++) {
+			float shown = st.knob[id];
+			if (id < kGlobalBase && id % VP_COUNT <= V_ORDER) {
+				const int v = id / VP_COUNT, p = id % VP_COUNT;
+				const int fx = lyraFxOf(p);
+				if (st.src[v] == OS_LYRA && fx >= 0)
+					shown = clampf(st.vx[v].lyra[fx], 0.f, 1.f);
+				else if (st.src[v] == OS_EXT && p == V_RATIO)
+					shown = vxValue(v, VX_OWN0);
+				else {
+					const int heard = heardId(id);
+					if (heard != id)
+						shown = vxValue(v, vxOf(heard));
+				}
+			}
+			editor.show(id, shown);
+		}
 		editor.show(kRateId, static_cast<float>(rateKnob));
 		for (int x = 0; x < E_COUNT; x++)
 			editor.show(extId(x), ext[x]);
@@ -8048,6 +8522,11 @@ struct Surface {
 				editor.show(vxId(v, x), vxValue(v, x));
 			for (int i : kShapeOf)  // (29/12)
 				editor.show(core::shape::refOf(kEditShape, v, i), st.vx[v].shape.v[i]);
+			for (int j = 0; j < 11; ++j) editor.show(vxId(v,VX_BANK+j),vxValue(v,VX_BANK+j));
+			for (int j = 0; j < 60; ++j) {
+				const float f = st.vx[v].bank[CHAIN+j];
+				editor.show(fxRef(v,j),j%10 ? f : core::insertWalk().at[clampi(static_cast<int>(f),0,core::IFX_COUNT-1)]);
+			}
 			editor.show(kEditSendC + v, coreFx.sendC[v]);
 			editor.show(kEditSendC + kVoices + v, coreFx.sendD[v]);
 		}
@@ -8096,20 +8575,24 @@ struct Surface {
 				if (pass && ((on.heardOff >> k) & 1u))
 					continue;
 				int p = x.lockId[k];
+				if (p == VP_COUNT + LX_SOURCE) {
+					if (x.sourceLock() != k) continue;
+					p = vxLockId(VX_BANK);
+				}
 				if (isInsLock(p)) {  // (28/12) the insert's
 					const int k = p - kLockInsBase, slot = k == LI_MIX ? -2 : k - LI_SET0;
 					const int steps = slot >= 0 ? core::insertSpec(ins.s.fx).p[slot].steps : 0;
-					const float u = lockU(p, x.lockVal[at]);
-					editor.showLock(n++, core::editInsLock(0, false, slot), steps > 1 ? std::round(u * static_cast<float>(steps - 1)) : u);
+					const float u = stagePlay(lv, p, x.lockVal[at]);
+					editor.showLock(n++, core::editInsLock(0, false, slot), steps > 1 ? std::round(u * static_cast<float>(steps - 1)) : u, core::unpackStep(x.lockVal[at]));
 					continue;
 				}
 				if (p < 0 || (p >= kLockIds && !isVxLock(p)))
 					continue;
 				const ParamDef& d = lockDef(p);
 				// (ULTIME) the locks beyond the table under the refs of their cells
-				int ref = isVxLock(p) ? vxId(lv, p - kLockVxBase) : p < VP_COUNT ? vp(lv, p) : p == VP_COUNT + LX_SOURCE ? kEditSource + lv
+				int ref = isVxLock(p) ? vxId(lv, lockX(p)) : p < VP_COUNT ? vp(lv, p) : p == VP_COUNT + LX_SOURCE ? kEditSource + lv
 				                                          : (p == VP_COUNT + LX_SENDA ? kEditSendA : kEditSendB) + lv;
-				editor.showLock(n++, ref, d.min + (d.max - d.min) * lockU(p, x.lockVal[k]));
+				editor.showLock(n++, ref, d.min + (d.max - d.min) * stagePlay(lv, p, x.lockVal[k]), core::unpackStep(x.lockVal[k]));
 			}
 			editor.showLocksEnd(shownAs, n);
 		}
@@ -8311,7 +8794,7 @@ struct Surface {
 					return;
 				keepF("lock of stage %d", s + 1);
 				ensureNote();
-				if (!x.setLock(p, clampf(e.b / 1000.f, 0.f, 1.f)))
+				if (!x.setLock(p, stageStore(selected, p, clampf(e.b / 1000.f, 0.f, 1.f))))
 					guide.say("LOCKS: eight on this stage already");
 				else
 					guide.say("STAGE %d: %s locked", s + 1, kVoiceParams[p].name);
@@ -8325,7 +8808,7 @@ struct Surface {
 					x.clearLocks();
 				}
 				else {
-					if (x.lockOf(e.a) < 0)
+					if ((lockByIndex(e.a) ? x.sourceLock() : x.lockOf(e.a)) < 0)
 						return;
 					keepF("lock off stage %d", s + 1);
 					if (pseudoLock(e.a)) {  // (lot 1512, verrous) RATCH / VEL: the stage's own again
@@ -8468,6 +8951,7 @@ struct Surface {
 		if (i < 0 || i >= core::kLiveAll)
 			return -1;
 		const core::ModTarget* m = liveSet.targetOf(modTable(), i);
+		if (!m && i < 8 && mainRow(selected) >= RECEIVED) return vxId(selected,VX_BANK+2+i);
 		// (réanalyse 3) Timbre is the 259's wavefolder: on a voice without
 		// oscillator (a drop, Morning dew's voice 1) it did nothing at all (100 %
 		// of its travel dead, tools/reana_melodie_rosee.cpp curves). There the
@@ -8479,6 +8963,12 @@ struct Surface {
 	}
 	/// Push Core's console: LIVE encoder `i`, as Note turns it.
 	void liveEncoder(int i, int delta, bool fine) {
+		if (i >= 0 && i < 8 && mainRow(selected) >= RECEIVED && !liveSet.assigned(i)) {
+			keepGesture(1300+i,"Atelier macro");
+			float& a = st.vx[selected].bank[MAC+i];
+			a = clampf(a + delta*(fine ? .002f : .02f),0.f,1.f);
+			return;
+		}
 		int id = liveParam(i);
 		if (id < 0)
 			return;
@@ -8486,6 +8976,11 @@ struct Surface {
 		nudge(id, delta, fine);
 	}
 	int liveColumn(int i, char* name, size_t ns, char* value, size_t vs) const {
+		if (i >= 0 && i < 8 && mainRow(selected) >= RECEIVED && !liveSet.assigned(i)) {
+			std::snprintf(name,ns,"Sound M%d",i+1);
+			std::snprintf(value,vs,"%.0f%%",100.*st.vx[selected].bank[MAC+i]);
+			return liveSet.target(i);
+		}
 		int id = liveParam(i);
 		if (const core::ModTarget* m = liveSet.targetOf(modTable(), i))
 			core::Live::nameOf(*m, name, ns);
@@ -8663,6 +9158,10 @@ struct Surface {
 						attrTurn(i, e.delta);
 					else
 						noteTurn(i, e.delta);
+					break;
+				}
+				if (page == PAGE_NOTE && devPage == DP_NONE && !shift && mainRow(selected) >= RECEIVED) {
+					liveEncoder(i,e.delta,false);
 					break;
 				}
 				int id = encoderParam(i);
@@ -9008,6 +9507,7 @@ struct Surface {
 
 	/// (lot36) PANIC of the window: the voices frozen set free, nothing held nor waiting; the brains play on.
 	void hush() {
+		for (auto& lane : whole.lane) lane.cancel();
 		pedalFreeze = false;
 		for (int v = 0; v < kVoices; v++) {
 			Run& r = run[v];
@@ -9521,12 +10021,20 @@ struct Surface {
 			return;
 		}
 		if (vinsPage()) {  // (v1-rosee) the voice's insert: the machine's layout, encoder 3 names the voice (one place)
-			core::insertDraw(cv, vins[selected].s, insSub(), false);
-			vins[selected].markShown();  // finger on encoder 1 + New = its DICE
+			const int slot = voiceSlot[selected];
+			if (slot < 6) {
+				core::InsertState s;
+				Whole::readFx(st.vx[selected].bank+CHAIN+10*slot,s);
+				core::insertDraw(cv,s,insSub(),false);
+			}
+			else {
+				core::insertDraw(cv, vins[selected].s, insSub(), false);
+				vins[selected].markShown();
+			}  // finger on encoder 1 + New = its DICE
 			if (insSub() == 0) {
 				char who[12];
-				std::snprintf(who, sizeof(who), "V%d", selected + 1);
-				cv.setColumn(1, 2, "VOICE");
+				std::snprintf(who, sizeof(who), "V%d FX %c",selected+1,slot < 6 ? '1'+slot : slot == 6 ? 'A' : 'B');
+				cv.setColumn(1, 2, "SLOT");
 				cv.setColumn(2, 2, who);
 			}
 			return;
@@ -9611,7 +10119,7 @@ struct Surface {
 				continue;
 			}
 			if (isVxSlot(slot)) {  // (r2, P1) SOURCE SON+: the source's own settings (their names in it), the filter
-				int x = vxOfSlot(slot), lp = kLockVxBase + x;  // (lot2012 filtres3) Shift: the MODEL
+				int x = vxOfSlot(slot), lp = vxLockId(x);  // (lot2012 filtres3) Shift: the MODEL
 				int l = held ? held->lockOf(lp) : -1;
 				const char* nm = devPage == DPX_FOLD && x == VX_FENV ? "FoldEnv" : vxName(selected, x);
 				if (!nm[0]) {
@@ -9620,7 +10128,7 @@ struct Surface {
 					continue;
 				}
 				const ParamDef& d = vxDef(x);
-				float val = l >= 0 ? d.min + (d.max - d.min) * lockU(lp, held->lockVal[l]) : vxValue(selected, x);
+				float val = l >= 0 ? d.min + (d.max - d.min) * stagePlay(selected, lp, held->lockVal[l]) : vxValue(selected, x);
 				std::snprintf(buf, sizeof(buf), "%s%s", x == VX_MODEL ? core::families::columnName(d.steps, val, nm) : nm, l >= 0 ? "*" : "");
 				cv.setColumn(1, e, buf);
 				bool follows = x < VX_FILT && l < 0 && st.vx[selected].own[clampi(st.src[selected], 0, OS_COUNT - 1)][x] < 0.f;
@@ -9653,16 +10161,24 @@ struct Surface {
 					std::snprintf(t, sizeof(t), "(%d%%)", static_cast<int>(std::lround(100.f * val)));
 				if (x == VX_GLIDE)  // (lot2012 rosee3) in ms; POLY: not heard
 					std::snprintf(t, sizeof(t), static_cast<int>(std::lround(vxValue(selected, VX_VMODE))) == VM_POLY ? "(%dms)" : "%dms", static_cast<int>(std::lround(val)));
+				if (l >= 0) core::offsetColumn(t, sizeof(t), core::unpackStep(held->lockVal[l]));
 				std::snprintf(buf, sizeof(buf), "%s%s", follows ? "=" : "", t);  // "=": follows the voice's control
 				cv.setColumn(2, e, buf);
 				continue;
 			}
 			if (slot == kSourceSlot || slot == kSendASlot || slot == kSendBSlot || slot == kInsDoseSlot) {  // (ULTIME)
+				if (slot == kSourceSlot) {
+					const int at = held ? held->sourceLock() : -1;
+					const int i = at < 0 ? mainRow(selected) : held->lockVal[at];
+					cv.setColumn(1,e,at < 0 ? "SOURCE" : "SOURCE*");
+					cv.setColumn(2,e,i < RECEIVED ? rowName(i) : i-RECEIVED < whole.count.load() ? whole.bank[i-RECEIVED].name : "--");
+					continue;
+				}
 				int lp = slot == kInsDoseSlot ? -1 : VP_COUNT + (slot == kSourceSlot ? LX_SOURCE : slot == kSendASlot ? LX_SENDA : LX_SENDB);
 				int l = held && lp >= 0 ? held->lockOf(lp) : -1;
 				int vid = slot == kInsDoseSlot ? kVirtId + VI_INSDOSE : virtOfVoice(selected, lp - VP_COUNT);
 				const ParamDef& d = virtDef(vid);
-				float val = l >= 0 ? d.min + (d.max - d.min) * lockU(lp, held->lockVal[l]) : virtValue(vid);
+				float val = l >= 0 ? d.min + (d.max - d.min) * stagePlay(selected, lp, held->lockVal[l]) : virtValue(vid);
 				std::snprintf(buf, sizeof(buf), "%s%s", slot == kInsDoseSlot ? "InsMIX" : slot == kSourceSlot ? kSourceTable.list().name(static_cast<int>(std::lround(val))) : d.name, l >= 0 ? "*" : "");
 				cv.setColumn(1, e, buf);
 				float played;
@@ -9673,6 +10189,7 @@ struct Surface {
 				}
 				else
 					formatValue(d, val, buf, sizeof(buf));
+				if (l >= 0) core::offsetColumn(buf, sizeof(buf), core::unpackStep(held->lockVal[l]));
 				cv.setColumn(2, e, buf);
 				continue;
 			}
@@ -9746,7 +10263,8 @@ struct Surface {
 					cv.setColumn(1, e, buf);
 					if (l >= 0) {
 						const ParamDef& d = kVoiceParams[p];
-						formatValue(d, d.min + (d.max - d.min) * Stage::lockValue(held->lockVal[l]), buf, sizeof(buf));
+						formatValue(d, d.min + (d.max - d.min) * stagePlay(selected, p, held->lockVal[l]), buf, sizeof(buf));
+						core::offsetColumn(buf, sizeof(buf), core::unpackStep(held->lockVal[l]));
 					}
 					else
 						cellText(id, buf);
@@ -9759,8 +10277,9 @@ struct Surface {
 			cv.setColumn(1, e, buf);
 			if (l >= 0) {
 				const ParamDef& d = kVoiceParams[p];
-				float v = d.min + (d.max - d.min) * Stage::lockValue(held->lockVal[l]);
+				float v = d.min + (d.max - d.min) * stagePlay(selected, p, held->lockVal[l]);
 				formatValue(d, v, buf, sizeof(buf));
+				core::offsetColumn(buf, sizeof(buf), core::unpackStep(held->lockVal[l]));
 			}
 			else
 				cellText(id, buf);
@@ -10134,6 +10653,8 @@ struct Surface {
 				o.tie = x.tie;
 				std::memcpy(o.lockId, x.lockId, sizeof(o.lockId));
 				std::memcpy(o.lockVal, x.lockVal, sizeof(o.lockVal));
+				for (int j = 0; j < kStageLocks; ++j)
+					if (x.lockId[j] >= 0 && x.lockId[j] < kLockIds) o.lockPlayed[j] = stagePlay(v, x.lockId[j], x.lockVal[j]);
 				std::memcpy(o.lockCond, x.lockCond, sizeof(o.lockCond));  // (lot 1512, verrous)
 				o.semis = static_cast<int16_t>(degreeSemis(v, x.degree));
 			}
@@ -11048,6 +11569,7 @@ struct Surface {
 					n += x[v].own[s][j] >= 0.f;
 			for (float f : x[v].lyra)  // (lot 0412)
 				n += f >= 0.f;
+			for (float f : x[v].bank) n += f != 0.f;
 			n += x[v].model != 0.f;  // (lot2012 filtres3)
 			n += (x[v].vmode != 0.f) + (x[v].fold != 0.f) + (x[v].fsym != 0.f) + (x[v].fenv != 0.f) + (x[v].glide != 0.f);  // (lot2012 rosee2; rosee3 + GLIDE)
 			n += x[v].sent[0] != 0.f ? 6 : 0;  // (lot2012 rosee5) the table ATELIER sent
@@ -11093,6 +11615,11 @@ struct Surface {
 					std::snprintf(b, sizeof(b), " -1 %d %.5f", 12 + k, static_cast<double>(x[v].dew[k]));
 					out += b;
 				}
+			for (int j = 0; j < BANK_CTLS; ++j)
+				if (x[v].bank[j] != 0.f) {
+					std::snprintf(b, sizeof(b), " -3 %d %.9g", j, static_cast<double>(x[v].bank[j]));
+					out += b;
+				}
 			// (29/12) Its shape: source -2, k = shape::Ctl, whose order never changes (skipped by a reader of before; absent = at rest).
 			for (int k = 0; k < core::shape::SH_COUNT; k++)
 				if (x[v].shape.v[k] != core::shape::kDefs[k].def) {
@@ -11107,7 +11634,7 @@ struct Surface {
 			w.filt = static_cast<float>(clampi(static_cast<int>(r.i()), 0, VF_COUNT - 1));
 			w.cut = clampf(r.f(), 0.f, 1.f);
 			w.res = clampf(r.f(), 0.f, 1.f);
-			int n = clampi(static_cast<int>(r.i()), 0, OS_COUNT * 4 + LF_COUNT + 12 + DS_COUNT + 64);  // (29/12) + its shape  // (lot14)  // (lot2012 rosee5) + the table sent (6)  // (lot2012 rosee3) + GLIDE (lot2012 rosee2) + VOICES, FOLD, SYMM, F.ENV  // (lot 0412) + LYRA's three (lot2012 filtres3) + MODEL
+			int n = clampi(static_cast<int>(r.i()), 0, OS_COUNT * 4 + LF_COUNT + 12 + DS_COUNT + 64 + BANK_CTLS);  // (29/12) + its shape  // (lot14)  // (lot2012 rosee5) + the table sent (6)  // (lot2012 rosee3) + GLIDE (lot2012 rosee2) + VOICES, FOLD, SYMM, F.ENV  // (lot 0412) + LYRA's three (lot2012 filtres3) + MODEL
 			for (int k = 0; k < n && r.ok; k++) {
 				int s = static_cast<int>(r.i()), j = static_cast<int>(r.i());
 				float val = r.f();
@@ -11115,6 +11642,8 @@ struct Surface {
 					w.own[s][j] = clampf(val, 0.f, 1.f);
 				else if (s == OS_LYRA && j >= 4 && j < 4 + LF_COUNT && std::isfinite(val))  // (lot 0412)
 					w.lyra[j - 4] = clampf(val, 0.f, 1.f);
+				else if (s == -3 && j >= 0 && j < BANK_CTLS && std::isfinite(val))
+					w.bank[j] = clampf(val, 0.f, j == MAIN ? RECEIVED + kReceived : j == BANK ? kReceived : j < CHAIN ? 1.f : 65535.f);
 				else if (s == -2) {  // (29/12)
 					if (j >= 0 && j < core::shape::SH_COUNT)
 						w.shape.v[j] = core::shape::clampCtl(j, val);
@@ -11419,6 +11948,16 @@ struct Surface {
 			if (!handRead[i] && !cleared[i] && !((noHand >> i) & 1u))
 				storeHand(i);
 		loadVoice = 0;
+		// In 1.7 an untouched voice saved sound zero (DROP) with the
+		// blank panel and no preset trim. Its neutral decay is 40%, not
+		// DROP's 20%. Resolve once so moving Decay still acts continuously.
+		for (int v = 0; v < kVoices; ++v) {
+			const float* p = vk(v);
+			if (st.sound[v] == S_DROP && st.soundDb[v] == 0.f &&
+			    p[V_DECAY] == kVoiceParams[V_DECAY].def && p[V_GRAINS] == kVoiceParams[V_GRAINS].def &&
+			    p[V_RISE] == kVoiceParams[V_RISE].def)
+				st.sound[v] = -1;
+		}
 		st.caught = caught;
 		reloadPending = false;
 		return true;

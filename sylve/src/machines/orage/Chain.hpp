@@ -303,7 +303,7 @@ struct Chain {
 	DcBlock driveDc[2];
 	DcBlock combDc[2];  // (reana3) the comb's loop gives the lows (and DC) 1 / (1 - fdbk): out before its level is taken back
 	// Space
-	Line dlyL, dlyR;
+	EchoLine dlyL, dlyR;
 	Glide dlyTime;
 	Svf sendHp[5];  // (lot 23) what DELAY, SHIMMER, SPRING, ROOM (left, right) are sent: over 150 Hz (SHIMMER 220)
 	static constexpr float kSpringLow = 600.f, kSpringHigh = 9000.f;

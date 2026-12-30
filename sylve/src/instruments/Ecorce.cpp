@@ -175,6 +175,10 @@ struct Ecorce : Instrument {
 		return !l.empty();
 	}
 	// The masters, for Session.
+#ifdef PUSHRACK_APP
+	bool appEmptyPlays() const override { return false; }
+	void appSceneBlank(int scene) override { surface_->blankScene(scene); }
+#endif
 	int patternCount() const override { return ecorce::kScenes; }
 	int currentPattern() const override { return surface_->sceneNow; }
 	int queuedPattern() const override { return surface_->queued; }
@@ -253,6 +257,13 @@ struct Ecorce : Instrument {
 		return true;
 	}
 	bool soundInitHas() const override { return true; }  // (corrmod, M18) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		readPanel();
+		surface_->startAgain();
+		writePanel();
+	}
+#endif
 	void soundInit() override {
 		readPanel();
 		surface_->soundInit();
@@ -320,6 +331,7 @@ struct Ecorce : Instrument {
 	const char* rackStyleName(int i) const override { return ecorce::styles::kStyleNames[i]; }
 	bool rackGenHas() const override { return true; }
 	bool rackTargetCan(int t, bool into) const override { return !into && (t == core::rackgen::T_ALL || t == core::rackgen::T_SOUND); }
+	bool genInProgress() const override { return surface_->genQueued; }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;
@@ -446,6 +458,7 @@ struct Ecorce : Instrument {
 		slotAlarm.store(s.peakAlarm(), std::memory_order_relaxed);
 		if (--editorCountdown_ <= 0) {
 			editorCountdown_ = static_cast<int>(args.sampleRate / 30.f);
+			s.mod.publish();  // LINKS reads the published routes, even with the editor closed
 			s.publishEditor();
 			// (lot 0812I kickbasse) the style of the rack chosen on Session: the next GEN's, by name
 			int genre = core::rackgen::kOwn;

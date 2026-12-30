@@ -29,5 +29,5 @@ Listen: a word a key.
 Then: Mode on SING, and hold the keys: a syllable each.
 
 ## Good to know
-- Once there is a sound, **GEN** writes new notes and keeps the sound. For a new sound: a right click on **GEN**, then "A new sound, the notes stay".
+- To keep the notes and change the sound, click the arrow beside **GEN**. In **SEQ** → **GEN** → **Target**, choose **SOUND**, then click **GEN**. **NOTES** keeps the sound and **ALL** changes both.
 - A voice draws all the attention. Use it when nothing else is happening.

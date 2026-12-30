@@ -981,6 +981,8 @@ struct Surface {
 
 	struct Pad {
 		bool held = false, latched = false;
+		bool parked = false;
+		float transportGain = 1.f;
 		bool cvHeld = false;  // the GATE input holds it
 		bool waiting = false, releaseWaiting = false;  // QUANT: for the grid
 		bool shot = false;  // IMPACT, SUBDROP let go before the grid: struck there all the same, then off
@@ -1767,6 +1769,18 @@ struct Surface {
 	/// (corrmod, M18) INIT (Delete held + Browse), as on the machines that had it: the effect
 	/// the pages show: its controls, its LFO and its links; its family's level, the scenes
 	/// and the transitions stay.
+	void startAgain() {
+		keep("Start again");
+		unlatchAll();
+		stopReplay();
+		finishRecording(true);
+		for (int i = 0; i < P_ALL; i++)
+			if (isParam(i)) setKnob(i, paramRange(i).def);
+		for (bool& f : famOn) f = true;
+		solo = 0;
+		sceneNext = -1;
+		if (sceneNow >= 0) storeInto(sceneNow);
+	}
 	void soundInit() {
 		const int e = focusA();
 		if (e < 0 || e >= kEffects)
@@ -2144,6 +2158,7 @@ struct Surface {
 	void open(int e, const Clock& c) {
 		Pad& p = pad[e];
 		p.waiting = false;
+		p.parked = false;
 		p.env.gate = true;
 		if (e == E_FREEZE)
 			freezeGrabUntil = c.pos + grabTicks();
@@ -4049,6 +4064,13 @@ struct Surface {
 	}
 	/// A tap, or Session: on the next bar while the clock runs; at once when
 	/// it is stopped, or with `now`.
+	void blankScene(int s) {
+		if (s < 0 || s >= kScenes || scene[s].used) return;
+		keep("New scene %s", session::sceneTag(s));
+		storeInto(s);
+		scene[s].latched = 0;
+		scene[s].energy = 0.f;
+	}
 	void askScene(int s, bool now, bool running) {
 		if (s < 0 || s >= kScenes)
 			return;
@@ -6184,6 +6206,8 @@ struct Surface {
 			}
 		}
 		extTick = false;
+		if (c.running != wasRunning)
+			for (auto& p : pad) p.parked = !c.running;
 		if (c.running && !wasRunning)
 			tickPhase = 0.f;
 		if (!c.running && wasRunning)
@@ -6298,7 +6322,8 @@ struct Surface {
 				const float to = depthOf(e);
 				doseNow[e] = fresh ? to : doseNow[e] + (to - doseNow[e]) * coefDose;
 			}
-			user[e] = env > 0.f ? env * doseNow[e] * xfGain[e] : 0.f;
+			p.transportGain = p.parked ? std::fmax(0.f, p.transportGain - 50.f / sr) : std::fmin(1.f, p.transportGain + 50.f / sr);
+			user[e] = env > 0.f ? env * doseNow[e] * xfGain[e] * p.transportGain : 0.f;
 			float tr = trans[e] <= 0.f && e != E_SILENCE ? letGo(transS[e]) : transS[e] + (trans[e] - transS[e]) * (e == E_SILENCE ? fast : glide);
 			transS[e] = tr < 1e-4f && trans[e] <= 0.f ? 0.f : tr;
 			float rp = leave && (leaving >> e & 1) && !isRiser(e) && !isOneShot(e) ? std::min(replayS[e], replay[e] * leaveAt) : replay[e] <= 0.f ? letGo(replayS[e]) : replayS[e] + (replay[e] - replayS[e]) * glide;

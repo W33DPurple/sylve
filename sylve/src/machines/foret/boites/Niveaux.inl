@@ -37,4 +37,4 @@
 	0.743f, 0.723f, 0.297f, 1.404f, 0.373f, 3.000f, 0.291f,  // Scrap (lot 2612: measured in Sylve)
 	0.900f, 0.690f, 0.635f, 0.442f, 0.488f, 0.422f, 0.763f, 1.429f,  // Gated (lot 2612: measured in Sylve)
 	1.295f, 1.072f, 0.825f, 1.182f, 1.256f, 1.714f,  // Swarm (lot 2612: measured in Sylve)
-	0.949f, 1.277f, 0.652f, 1.210f, 0.987f, 0.486f, 1.049f, 0.443f, 0.847f, 2.365f, 0.617f,  // TR-707 (28/12; measured with foret_boites.cpp the 29/12: the tambourine was 5 dB over the others)
+	0.982f, 1.277f, 0.652f, 1.210f, 0.987f, 0.486f, 1.049f, 0.443f, 0.847f, 2.203f, 0.617f,  // TR-707 (28/12; measured with foret_boites.cpp the 29/12: the tambourine was 5 dB over the others)

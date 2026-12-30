@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/StepOffset.hpp"
 // GRAINE (lot 1212): the machine of the samples. Eight slots, each a file of
 // any length (a hit, a loop, a voice of three minutes), played four ways (ONE,
 // BOUCLE, TRANCHES, NOTES), launched on the grid of Core, sequenced with locks.
@@ -558,6 +559,7 @@ inline int lockCode(int k, float v) { return k == K_FENV && v < 0.f ? kLockFenvD
 /// locks (a knob and its value 0..255 over the knob's range); (lot2012
 /// graine3) MICRO (1/240 of a step, + late, - early) and SLIDE (the pitch
 /// glides from the slot's note before).
+#pragma pack(push, 1)
 struct Step {
 	uint8_t vel = 0;
 	int8_t cue = -1;
@@ -567,7 +569,7 @@ struct Step {
 	uint8_t retrig = 1;
 	uint8_t len = 0;
 	uint8_t lockK[kStepLocks] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};  // 0xFF = none
-	uint8_t lockV[kStepLocks] = {};
+	uint16_t lockV[kStepLocks] = {};
 	int8_t micro = 0;   // (lot2012 graine3) -kMicroMax..kMicroMax
 	uint8_t slide = 0;  // (lot2012 graine3) 1 = the pitch slides in
 	bool on() const { return vel > 0; }
@@ -585,7 +587,7 @@ struct Step {
 	}
 	/// (lot2012 graine3) The place of knob `k`'s lock: its own, else a free one
 	/// (its value `q`), else the oldest goes (the others move down) and the last.
-	int lockSlot(int k, uint8_t q) {
+	int lockSlot(int k, uint16_t q) {
 		for (int i = 0; i < kStepLocks; i++)
 			if (lockKnob(lockK[i]) == lockKnob(k))
 				return i;
@@ -606,7 +608,8 @@ struct Step {
 	bool same(const Step& o) const { return std::memcmp(this, &o, sizeof(Step)) == 0; }
 };
 static_assert(kStepLocks == 6, "the initialisers above name six locks");
-static_assert(sizeof(Step) == 21, "a step stays small: the Undo's pool holds patterns of 8 x 128 of them");
+#pragma pack(pop)
+static_assert(sizeof(Step) == 27, "a step stays small: the Undo's pool holds patterns of 8 x 128 of them");
 struct Track {
 	Step step[kStepsMax];
 	uint8_t length = 16;
@@ -649,7 +652,14 @@ static_assert(kFilterTypes - kFilterTypesOld < 18, "under the byte of LP 12");
 /// (moteurs) The same for TEMPO: the times past TEXTURE take the bytes 1.. (never written before).
 static_assert(SY_COUNT - kSyncsOld < 32, "under the byte of REPITCH");
 inline bool ftypeLockNew(uint8_t q) { return q >= 1 && q <= kFilterTypes - kFilterTypesOld; }
-inline float lockValue(int k, uint8_t q) {
+inline float lockValue(int k, uint16_t q, float base = 0.f) {
+	if (q > 255) {
+		const int id = lockKnob(k);
+		if (isInsLock(k)) return core::stepPlay(base, core::unpackStep(q));
+		if (id < 0 || id >= K_COUNT) return base;
+		const auto& d = knob(id);
+		return d.min + (d.max - d.min) * core::stepPlay((base - d.min) / (d.max - d.min), core::unpackStep(q));
+	}
 	if (k == K_FENV || k == kLockFenvDown)
 		return static_cast<float>(q) / (k == K_FENV ? 255.f : -255.f);
 	if (k == kLockSemi)

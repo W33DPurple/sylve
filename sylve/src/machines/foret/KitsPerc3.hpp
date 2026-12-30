@@ -46,7 +46,7 @@ inline void perc3Kit(int index, KitWriter& w) {
 			w.steps(3, "x.oxo.x.oxo.x.ox").probBelow(3, 64, 70).ratchet(3, 15, 2);
 			w.steps(4, "...x.....x....x.").probBelow(4, 100, 75);
 			w.steps(5, "..............................x.").cond(5, 30, ratioCond(2, 2));
-			w.steps(6, "xoxoxoxoxoxoxoxo").probBelow(6, 64, 85);
+			w.steps(6, "xo.oxo.oxo.oxo.o").probBelow(6, 64, 85);
 			w.steps(7, "............x...").cond(7, 12, ratioCond(2, 2));
 			w.machine({{M_ECHO_TIME, 3.f}, {M_ECHO_FBK, 0.35f}, {M_VERB_SIZE, 0.3f}, {M_GLUE, 0.45f}});
 		} break;
@@ -68,7 +68,7 @@ inline void perc3Kit(int index, KitWriter& w) {
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "xxxxxxxx");  // eight plain hits: the DFAM's own sequence plays them
 			w.steps(2, "x.......x.....x.");
-			w.steps(3, "..x...x...x...x.");
+			w.steps(3, "..x...x...x..o..");
 			w.steps(4, "....x.......x...");
 			w.steps(5, "...x......x....x").probBelow(5, 100, 60);
 			w.steps(6, "..............x.").cond(6, 14, ratioCond(2, 2));

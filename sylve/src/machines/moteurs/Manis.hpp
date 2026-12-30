@@ -26,7 +26,7 @@ enum Mode { S, L, M, kModes };
 constexpr const char* kModeSteps = "S|L|M";
 constexpr int kPartials = 6, kCopies = 3;
 
-constexpr float kOutGain[kModes] = {1.f, 1.f, 1.f};
+constexpr float kOutGain[kModes] = {1.06f, 1.06f, 1.06f};
 
 struct Source {
 	float sr = 48000.f, isr = 1.f / 48000.f, k = 0.01f;
@@ -37,7 +37,7 @@ struct Source {
 	Svf lp[2];
 	float ph[kCopies] = {}, drift[kCopies] = {}, aim[kCopies] = {}, inc[kCopies] = {}, lvl[kCopies] = {1.f, 0.f, 0.f};
 	float env[kPartials] = {}, dec[kPartials] = {}, bash = 0.f, bashDec = 0.f, sweep = 0.f, sweepDec = 0.f;
-	float sm[5] = {}, smashNow = 1.f, sawNow = 1.f, norm = 1.f, wet = 0.f;
+	float sm[5] = {}, smashNow = 1.f, sawNow = 1.f, norm = 1.f;
 	float decayOf = -1.f;  // the last Decay worked out
 	bool fresh = true;
 	int left = 0, wander = 0;
@@ -102,11 +102,10 @@ struct Source {
 				// the copies lean apart (their mean on the note), the blur over it
 				inc[i] = std::min(hz * pow2(pitch + p * (drift[i] * 35.f + (i == 1 ? 6.f : (i == 2 ? -6.f : 0.f))) / 1200.f) * isr, 0.2f) * 0.25f;
 			}
-			const float cut = std::min(hz * pow2(f * 9.f - 0.5f), 0.45f * sr);
+			// Keep both tracking poles per stage in circuit even at full LPF.
+			const float cut = std::min(hz * pow2(f * 9.f - 0.5f), 0.39f * sr);
 			lp[0].set(cut * isr, 0.7f);
 			lp[1].set(cut * isr, 0.7f);
-			wet += (f > 0.985f ? -0.02f : 0.02f);
-			wet = clampf(wet, 0.f, 1.f);
 			if (decay != decayOf) {
 				decayOf = decay;
 				const float t = 0.03f * pow2(decay * 8.f);  // 30 ms .. 8 s
@@ -157,7 +156,7 @@ struct Source {
 		float y = dn.out();
 		lp[0].step(y);
 		lp[1].step(lp[0].lp);
-		y = mixf(y, lp[1].lp, wet);
+		y = lp[1].lp;
 		return dc.process(y * kOutGain[duck.now]) * 4.f * duck.g;
 	}
 };

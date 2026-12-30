@@ -50,6 +50,7 @@ struct LayerIn {
 	bool srcOn = false;                    // a source is chosen (SMR: else its own noise)
 	float feed = 0.4f;
 	float spread = 0.f;
+	float rowSpread = 0.f;  // the same between the notes: nothing for a note alone, which stays in the middle and in tune
 	const float* native = nullptr;
 	bool partials = false;
 	float sampleRate = 48000.f;
@@ -163,10 +164,12 @@ struct MangroveLayer {
 				continue;
 			const VoiceIn& v = in.v[row];
 			mangrove::Inputs ji;
-			ji.v8 = v8Of(v.hz) + (voiceCents(row, in.spread) + in.pitchCents) / 1200.f;
+			// A stolen voice needs a low sample before its new gate.
+			ji.gate = v.on && !alloc.fresh[i] ? 5.f : 0.f;
+			ji.v8 = v8Of(v.hz) + (voiceCents(row, in.rowSpread) + in.pitchCents) / 1200.f;
 			mangrove::Outputs o;
-			ch[i].process(c, ji, o);
-			float p = voicePan(row, in.spread);
+			ch[i].process<false>(c, ji, o);
+			float p = voicePan(row, in.rowSpread);
 			float s = o.formant * v.amp * 0.12f;
 			l += s * (1.f - p);
 			r += s * (1.f + p);
@@ -215,13 +218,13 @@ struct EaselLayer {
 			if (row < 0)
 				continue;
 			const VoiceIn& v = in.v[row];
-			float hz = v.hz * fastd::exp2F((voiceCents(row, in.spread) + in.pitchCents) / 1200.f);
+			float hz = v.hz * fastd::exp2F((voiceCents(row, in.rowSpread) + in.pitchCents) / 1200.f);
 			easel::Params p = params(in, hz);
 			easel::Inputs ji;
 			ji.voct = fastd::log2F(hz / easel::kFreqC4);
 			easel::Outputs o;
 			e[i].process(p, ji, o);
-			float pan = voicePan(row, in.spread);
+			float pan = voicePan(row, in.rowSpread);
 			float s = o.osc * v.amp * 0.2f;
 			l += s * (1.f - pan);
 			r += s * (1.f + pan);
@@ -362,6 +365,9 @@ struct SmrLayer {
 		c.inOdds = in.srcL * g;
 		c.inEvens = in.srcR * g;
 		c.q = clamp01(n[R_Q] + (in.timbre - 0.5f) * 0.6f);
+		// With internal noise the two MAXQ passes lose the excitation at low Q.
+		if (!in.srcOn && n[R_FILTER] <= 0.5f && n[R_MODE] <= 0.5f && c.q < 0.6f)
+			c.q = 0.36f + 0.4f * c.q;
 		c.morph = clamp01(n[R_MORPH]);
 		c.nudge[0] = n[R_NUDGE135];
 		c.nudge[1] = n[R_NUDGE246];
@@ -371,7 +377,7 @@ struct SmrLayer {
 		for (int i = 0; i < smr::NUM_CHANNELS; i++) {
 			int row = alloc.rowOf[i];
 			if (row >= 0)
-				tune[i] = fastd::log2F(in.v[row].hz / static_cast<float>(smr::kTuneC4Hz)) + (voiceCents(row, in.spread) + in.pitchCents) / 1200.f;
+				tune[i] = fastd::log2F(in.v[row].hz / static_cast<float>(smr::kTuneC4Hz)) + (voiceCents(row, in.rowSpread) + in.pitchCents) / 1200.f;
 			c.tuneCv[i] = tune[i];
 			c.slider[i] = row >= 0 ? clamp01(in.v[row].amp) : 0.f;
 		}
@@ -460,7 +466,7 @@ struct GrainsLayer {
 				for (int v = 0; v < kRows; v++) {
 					pick -= in.v[v].amp;
 					if (pick <= 0.f && in.v[v].amp > 0.f) {
-						voct = fastd::log2F(in.v[v].hz / in.rootHz) + (voiceCents(v, in.spread) + in.pitchCents) / 1200.f;
+						voct = fastd::log2F(in.v[v].hz / in.rootHz) + (voiceCents(v, in.rowSpread) + in.pitchCents) / 1200.f;
 						break;
 					}
 				}
@@ -533,6 +539,9 @@ struct PlonkLayer {
 		out[plonk::P_POLYPHONY] = 1.f;
 		out[plonk::P_VEL_MODE] = 0.f;
 		out[plonk::P_GATE_DELAY] = 0.f;
+		// Keep the bowed object ringing beyond the 2 ms floor at either X position.
+		if (out[plonk::P_DECAY] < 0.2f)
+			out[plonk::P_DECAY] = 0.08f + 0.6f * out[plonk::P_DECAY];
 		out[plonk::P_R_TONE] = clampR(out[plonk::P_R_TONE] + (in.timbre - 0.5f) * 80.f, 0.f, 127.f);
 		out[plonk::P_R_POSITION] = clampR(out[plonk::P_R_POSITION] + (in.position - 0.5f) * 80.f, 0.f, 127.f);
 	}
@@ -555,13 +564,13 @@ struct PlonkLayer {
 			const VoiceIn& v = in.v[row];
 			plonk::Controls c;
 			c.params = p[i];
-			c.pitchCv = fastd::log2F(v.hz / plonk::kFreqC4) + (voiceCents(row, in.spread) + in.pitchCents) / 1200.f;
+			c.pitchCv = fastd::log2F(v.hz / plonk::kFreqC4) + (voiceCents(row, in.rowSpread) + in.pitchCents) / 1200.f;
 			c.trig = armed[i] > 0 ? 0.f : (v.on ? 10.f : 0.f);
 			if (armed[i] > 0)
 				armed[i]--;
 			plonk::Outputs o;
 			e[i].process(c, o);
-			float pan = voicePan(row, in.spread);
+			float pan = voicePan(row, in.rowSpread);
 			float s = o.out * v.amp * 0.19f;
 			l += s * (1.f - pan);
 			r += s * (1.f + pan);
@@ -623,6 +632,10 @@ struct SistersLayer {
 		sisters::Controls c = controls(in);
 		// (ultime) Input = source: the layer's SOURCE into ALL IN (FEED its level), not the noise.
 		bool fromSource = in.native[sisters::PARAMS_LEN] > 0.5f && in.srcOn;
+		// At high Quality the formants replace the broadband noise. Keep
+		// their centre above the mix low cut on the middle keys.
+		if (!fromSource && c.mode == sisters::MODE_FORMANT && c.freq < 0.5f)
+			c.freq = 0.35f + 0.3f * c.freq;
 		float src = fromSource ? 4.f * in.feed * (in.srcL + in.srcR) : 0.f;
 		l = r = 0.f;
 		for (int i = 0; i < N; i++) {
@@ -631,12 +644,14 @@ struct SistersLayer {
 				continue;
 			const VoiceIn& v = in.v[row];
 			sisters::Inputs ji;
-			ji.v8 = fastd::log2F(v.hz / sisters::kNoonHz) + (voiceCents(row, in.spread) + in.pitchCents) / 1200.f;
+			ji.v8 = fastd::log2F(v.hz / sisters::kNoonHz) + (voiceCents(row, in.rowSpread) + in.pitchCents) / 1200.f;
 			ji.all = fromSource ? src : 2.f * noise(i, in.feed);
+			// Normal the excitation to FM. The bipolar amount starts at zero.
+			ji.fm = clampR(0.5f * ji.all, -2.f, 2.f);
 			lastAll[i] = ji.all;
 			sisters::Outputs o;
 			ch[i].process(c, ji, o);
-			float pan = voicePan(row, in.spread);
+			float pan = voicePan(row, in.rowSpread);
 			float s = o.all * v.amp * 0.12f;
 			l += s * (1.f - pan);
 			r += s * (1.f + pan);
@@ -653,7 +668,7 @@ struct TapeLayer {
 	void process(const LayerIn& in, float& l, float& r) {
 		float ratio[kRows], amp[kRows];
 		for (int v = 0; v < kRows; v++) {
-			ratio[v] = in.v[v].hz / in.rootHz * core::fast::exp2((voiceCents(v, in.spread) + in.pitchCents) / 1200.f);  // (r4 perf) < 0.001 cent
+			ratio[v] = in.v[v].hz / in.rootHz * core::fast::exp2((voiceCents(v, in.rowSpread) + in.pitchCents) / 1200.f);  // (r4 perf) < 0.001 cent
 			amp[v] = in.v[v].amp;
 		}
 		loop.process(in.srcL, in.srcR, in.srcOn ? in.feed : 0.f, in.native, ratio, amp, in.timbre, in.position, l, r);
@@ -844,10 +859,10 @@ struct FmLayer {
 			const VoiceIn& v = in.v[row];
 			fm7::CvIn ci;
 			ci.channels = 1;
-			ci.pitch[0] = fastd::log2F(v.hz / kC4Hz) + (voiceCents(row, in.spread) + in.pitchCents) / 1200.f;
+			ci.pitch[0] = fastd::log2F(v.hz / kC4Hz) + (voiceCents(row, in.rowSpread) + in.pitchCents) / 1200.f;
 			ci.gate[0] = alloc.fresh[i] ? 0.f : 10.f;  // a fresh note: the gate low for a sample, a new key
 			float s = e[i].process(controls, ci) * v.amp * 0.16f;
-			float pan = voicePan(row, in.spread);
+			float pan = voicePan(row, in.rowSpread);
 			l += s * (1.f - pan);
 			r += s * (1.f + pan);
 		}
@@ -937,7 +952,7 @@ struct WaveLayer {
 				drift[v] += (driftTo[v] - drift[v]) * (64.f * dt * 0.7f);
 			}
 			float w = clamp01(place + span * (static_cast<float>(v) / (kRows - 1) - 0.5f) + 0.25f * driftAmt * drift[v]) * (WaveBank::kWaves - 1);
-			float hz = x.hz * fastd::exp2F((voiceCents(v, in.spread) + in.pitchCents) / 1200.f);
+			float hz = x.hz * fastd::exp2F((voiceCents(v, in.rowSpread) + in.pitchCents) / 1200.f);
 			int lv = WaveBank::levelFor(hz * (1.f + det), sr);
 			phase[v] += hz * dt;
 			phase[v] -= std::floor(phase[v]);
@@ -953,7 +968,7 @@ struct WaveLayer {
 				phaseSub[v] -= std::floor(phaseSub[v]);
 				s += sub * std::sin(6.2831853f * phaseSub[v]);
 			}
-			float pan = voicePan(v, in.spread);
+			float pan = voicePan(v, in.rowSpread);
 			float y = s * x.amp * 0.78f;
 			l += y * (1.f - pan);
 			r += y * (1.f + pan);

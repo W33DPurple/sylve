@@ -11,6 +11,7 @@
 #include "../../src/core/SharedFx.hpp"
 #include "../../src/core/CoreBuses.hpp"
 #include "../../src/facades/Editor.hpp"
+#include <algorithm>
 #include <cstring>
 #include <map>
 
@@ -183,6 +184,7 @@ static NVGcolor srcColor(const Src& k) {
 	if (s >= MSRC_MAC1 && s < MSRC_PENV) return nvgHSL(0.09f + 0.012f * (s - MSRC_MAC1), 0.45f, 0.66f);
 	if (s >= MSRC_LUC1 && s < MSRC_AMP1) return nvgHSL(0.15f, 0.75f, 0.68f);
 	if (s >= kJack) return hex(0xD9C9A8);
+	if (slowSource(s)) return hex(0x7FC4F0);
 	if (noteSource(s)) return nvgHSL(0.38f + 0.03f * (s - MSRC_NENV), 0.60f, 0.62f);
 	switch (s) {
 		case MSRC_LFO: return hex(0x7FC4F0);
@@ -234,6 +236,7 @@ static std::vector<int> sourcesOf(const Dev* d) {
 	run(MSRC_MAC1, kMachineMacros);
 	if (d->mod->noteOf) run(MSRC_NENV, kNoteSources);
 	if (d->mod->feed && d->mod->feed->feeder()) run(kJack, 4);
+	if (d->mod->slowLayers) run(MSRC_SLOW1, kModSourcesEvery - MSRC_SLOW1);
 	return v;
 }
 
@@ -246,15 +249,15 @@ static std::string where(const Dev& d, int target) {  // "FILTRE", "3 · FX"
 }
 static std::string label(const Dev& d, int target) {
 	char own[32];
-	if (d.inst && d.t == d.inst->refTable() && d.inst->refShown(target, own, sizeof(own))) return own;
+	if (d.inst && d.t == d.inst->modTableOf() && d.inst->refShown(target, own, sizeof(own))) return own;
 	return d.t->valid(target) ? std::string(d.t->t[target].name) : "?";
 }
 
 // ----------------------------------------------------------------- what is asked
 
-static void ask(const Dev& d, int target, int source, float amount, int curve = -1, bool off = false, bool going = false) {
+static void ask(const Dev& d, int target, int source, float amount, int curve = -1, bool off = false, bool going = false, int replace = -1) {
 	core::ModIn::AppRoute r;
-	r.target = int16_t(target), r.source = uint8_t(source), r.curve = int8_t(curve), r.amount = amount, r.off = off, r.going = going;
+	r.target = int16_t(target), r.source = uint8_t(source), r.curve = int8_t(curve), r.amount = amount, r.off = off, r.going = going, r.replace = int16_t(replace);
 	if (!d.mod->appRoutes.push(r) && !going) H().notice(d.name + " does not answer: is it switched off?", true);
 }
 static void set(const Dev& d, int op, int id, float v = 0.f) { d.mod->appSets.push({op, id, v}); }
@@ -371,6 +374,28 @@ static std::vector<SrcSet> setsOf(const Src& k) {
 
 // -------------------------------------------------------------------- the page
 
+struct LocalSource { int s; const char* name; int note; };
+static const LocalSource localSources[] = {
+	{core::MSRC_LFO, "LFO 1", core::MSRC_NLFO}, {core::MSRC_LFO2, "LFO 2", -1}, {core::MSRC_LFO3, "LFO 3", -1},
+	{core::MSRC_ENV, "ENVELOPE", core::MSRC_NENV}, {core::MSRC_VEL, "VELOCITY", core::MSRC_NVEL},
+	{core::MSRC_NOTE, "NOTE", core::MSRC_NKEY}, {core::MSRC_RNDNOTE, "RANDOM", core::MSRC_NRND},
+	{core::MSRC_PRESS, "PRESSURE", core::MSRC_NPRESS}
+};
+static int alternateSource(const Dev& d, int s) {
+	if (d.mod->noteOf) for (const auto& p : localSources) {
+		if (p.s == s) return p.note;
+		if (p.note == s) return p.s;
+	}
+	return -1;
+}
+static void swapNote(const Dev& d, int target, int s, int next) {
+	const auto* r = routeOf(d, target, s);
+	if (!r || next < 0 || !d.t->valid(target)) return;
+	if (!fits(d, target, next)) return H().notice("This setting cannot move note by note", true);
+	if (routeOf(d, target, next)) return H().notice("Both versions are already linked", true);
+	ask(d, target, next, r->amount, r->curve, r->off, false, s);
+}
+
 struct Links : widget::OpaqueWidget, appcore::Spots {
 	struct Zone {
 		Rect r;
@@ -392,6 +417,13 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	NVGcontext* vg = nullptr;
 
 	int tab = 0;
+	int64_t machine = -1;  // >= 0 only for the view inside a machine
+	Src published;
+	double publishAt = 0.0;
+	bool isPanel = false, inspect = false;
+	int column = 1;  // when the help takes the room of two columns
+	bool narrow() const { return embedded() && box.size.x < 850.f; }
+	bool embedded() const { return machine >= 0; }
 	Field* search;
 	std::string asked;
 	Src src;                         // the source chosen
@@ -456,6 +488,25 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			cx += cw + 4.f;
 		}
 		return v.empty() ? 0.f : cy + h - y;
+	}
+	/// In a machine the selectors each get one row, even with all 22 machines present.
+	float selector(float x, float y, float w, const std::vector<Chip>& v, float h = 24.f, float size = 13.f) {
+		if (!embedded() || v.empty()) return chips(x, y, w, v, h, size);
+		int at = 0, n = int(v.size());
+		for (int i = 0; i < n; i++) if (v[i].lit) at = i;
+		const int count = std::min(n, std::max(1, int((w - 54) / 80)));
+		const int first = math::clamp(at - count / 2, 0, n - count);
+		if (n > 1) {
+			btn(Rect(Vec(x, y), Vec(24, h)), "‹", false, v[(at + n - 1) % n].f);
+			btn(Rect(Vec(x + w - 24, y), Vec(24, h)), "›", false, v[(at + 1) % n].f).word = side + "next";
+			x += 27, w -= 54;
+		}
+		const float cw = w / count;
+		for (int i = 0; i < count; i++) {
+			const auto& q = v[first + i];
+			btn(Rect(Vec(x + i * cw, y), Vec(cw - 3, h)), q.s, q.lit, q.f, q.tint, size).tip = q.s;
+		}
+		return h;
 	}
 	/// A dose: dragged, a double click = `home`.
 	void dose(Rect r, float v, bool centred, NVGcolor c, const std::string& say, std::function<void(float, bool)> f, float home) {
@@ -560,7 +611,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
 		for (auto& s : scrolls)
-			if (s.second.r.contains(e.pos)) s.second.off = math::clamp(s.second.off - e.scrollDelta.y, 0.f, s.second.max);
+			if ((!embedded() || (tab == 0 ? s.first < 3 : s.first == tab + 2)) && s.second.r.contains(e.pos)) s.second.off = math::clamp(s.second.off - e.scrollDelta.y, 0.f, s.second.max);
 		e.consume(this);
 	}
 
@@ -628,7 +679,8 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		const Dev* o = l.src.dev >= 0 ? dev(l.src.dev) : nullptr;
 		const NVGcolor c = l.kind == Link::OWN ? hex(kDim) : srcColor(l.src);
 		const float f = l.off ? 0.4f : 1.f, x = r.pos.x, y = r.pos.y, w = r.size.x;
-		const float right = 108.f + 62.f, half = (w - right - 34.f) / 2.f;
+		const bool controls = embedded() && l.kind == Link::ROUTE;
+		const float right = controls ? 0.f : 108.f + 62.f, half = (w - right - 34.f) / 2.f;
 		kit::box(vg, r, hex(over(r) ? kHover : kRaised), 6.f);
 		const Src k = l.src;
 		const int64_t id = l.dev;
@@ -646,6 +698,28 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		const float tx = x + half + 28.f;
 		text(vg, tx, y + 14, d && target >= 0 ? label(*d, target) : l.to, 13.5f, alpha(hex(kText), f), NVG_ALIGN_LEFT, true, half - 2.f);
 		text(vg, tx, y + 29, (d ? d->name : std::string("machine missing")) + " · " + (d && l.kind == Link::ROUTE && !fits(*d, target, l.source) ? std::string("no effect on this engine") : d && target >= 0 ? where(*d, target) : l.at), 11.5f, d ? alpha(d->color, f) : hex(kDim), NVG_ALIGN_LEFT, false, half - 2.f);
+		if (controls) {
+			const int s = l.source, next = d ? alternateSource(*d, s) : -1;
+			const bool off = l.off, note = core::noteSource(s);
+			const float a = l.amount, by = y + 40.f, bw = (w - 16.f) / 9.f;
+			auto cell = [=](int n, int count) { return Rect(Vec(x + 8 + n * bw, by), Vec(count * bw - 3, 23)); };
+			dose(cell(0, 3), a, true, c, string::f("%+.0f %%", a * 100.f), [=](float v, bool g) {
+				if (const Dev* q = dev(id)) ask(*q, target, s, kept(v), -1, off, g);
+			}, 0.5f);
+			btn(cell(3, 1), "±", false, [=] { if (const Dev* q = dev(id)) ask(*q, target, s, -a, -1, off); }).tip = "Reverse direction";
+			btn(cell(4, 1), off ? "OFF" : "ON", !off, [=] { if (const Dev* q = dev(id)) ask(*q, target, s, a, -1, !off); });
+			btn(cell(5, 2), "Per note", note, [=] {
+				if (const Dev* q = dev(id)) {
+					swapNote(*q, target, s, next);
+					if (src == k && !routeOf(*q, target, next)) src = srcOf(*q, next);
+				}
+			},
+			    hex(kAccent), 12.f, next >= 0 && fits(*d, target, next)).tip = "Move each note separately where the instrument allows it";
+			const int bend = (l.curve + 1) % core::kRouteCurves;
+			btn(cell(7, 1), core::kRouteCurveNames[math::clamp(l.curve, 0, core::kRouteCurves - 1)], l.curve != 0, [=] { if (const Dev* q = dev(id)) ask(*q, target, s, a, bend, off); }).tip = "Change the response curve";
+			btn(cell(8, 1), "×", false, [=] { if (const Dev* q = dev(id)) ask(*q, target, s, 0.f); }).tip = "Remove this link";
+			return;
+		}
 		const float bx = x + w - right;
 		const Rect amt(Vec(bx, y + 9), Vec(104, 22));
 		const std::string say = string::f("%+.0f %%", l.amount * 100.f);
@@ -710,7 +784,10 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		if (k.dev == -1 && s >= MSRC_MACRO1 && s < MSRC_OTHER1 && coreM()) {
 			const int n = s - MSRC_MACRO1;
 			const float v = appcore::macro(coreM(), n).value;
-			dose(Rect(Vec(x, y), Vec(w, 22)), v, false, srcColor(k), string::f("Value  %.0f %%", v * 100.f), [n](float q, bool) { if (coreM()) appcore::macroValue(coreM(), n, q); }, 0.f);
+			dose(Rect(Vec(x, y), Vec(w, 22)), v, false, srcColor(k), string::f("Value  %.0f %%", v * 100.f), [n, gesture = uint64_t(0)](float q, bool going) mutable {
+				if (!going) gesture = appcore::nextMixGesture();
+				if (coreM()) appcore::macroValue(coreM(), n, q, gesture);
+			}, 0.f);
 			return 26.f;
 		}
 		if (k.dev == -1 && seveOf(s) >= 0) {
@@ -765,10 +842,19 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	void sources(Rect r) {
 		std::vector<Chip> c = {{"RACK", from == -1, hex(kText), [this] { from = -1; }}};
 		for (const Dev& d : devs) c.push_back({d.name, from == d.id, d.color, [this, id = d.id] { from = id; }});
-		text(vg, r.pos.x, r.pos.y + 9, "Where it comes from", 13.f, hex(kDim));
+		text(vg, r.pos.x, r.pos.y + 9, embedded() ? "WHERE IT COMES FROM" : "Where it comes from", 13.f, hex(kDim));
 		float y = r.pos.y + 22.f;
-		y += chips(r.pos.x, y, r.size.x, c) + 8.f;
-		const float foot = 40.f;
+		if (embedded()) {
+			side = "from ";
+			for (Chip& chip : c) chip.f = [this, choose = chip.f] {
+				choose();
+				scrolls[0].off = 0;
+				src = {from, from < 0 ? int(core::MSRC_KICK) : from == to ? int(core::MSRC_LFO) : int(core::MSRC_ENV)};
+			};
+		}
+		y += selector(r.pos.x, y, r.size.x, c) + 8.f;
+		side.clear();
+		const float foot = embedded() ? 32.f : 40.f;
 		const Rect l(Vec(r.pos.x, y), Vec(r.size.x, r.pos.y + r.size.y - y - foot));
 		float at = begin(0, l);
 		const float top = at;
@@ -796,6 +882,22 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			if (on) at += sourceSettings(k, q.pos.x + 12.f, at, q.size.x - 12.f);
 		}
 		end(0, at - top);
+		if (embedded()) {
+			const bool here = to == machine;
+			const float bottom = r.pos.y + r.size.y - 27;
+			btn(Rect(Vec(r.pos.x, bottom), Vec(84, 26)), "See links", inspect, [this] {
+				inspect = !inspect;
+				if (!inspect) only = -1;
+				else if (narrow()) column = 2;
+			}).tip = "Click a setting on the right to see all its links";
+			btn(Rect(Vec(r.pos.x + 88, bottom), Vec(r.size.x - 88, 26)), here ? "Link on the knobs" : "Open destination", false, [this] {
+				if (const Dev* d = dev(to)) {
+					if (src && indexFor(src, *d) >= 0) armed = src;
+					select(to);
+				}
+			}, hex(kAccent), 13.f, !here || (src && dev(to) && indexFor(src, *dev(to)) >= 0));
+			return;
+		}
 		btn(Rect(Vec(r.pos.x, r.pos.y + r.size.y - 32.f), Vec(r.size.x, 30)), src ? "Link on the knobs" : "Choose a source", false, [this] {
 			if (!src || src.s >= kJack) return;
 			armed = src;
@@ -808,16 +910,18 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		if (id >= 0) select(id);
 	}
 	void middle(Rect r) {
-		const std::vector<Link> v = all();
-		text(vg, r.pos.x, r.pos.y + 9, "What is linked", 13.f, hex(kDim));
+		std::vector<Link> v = all();
+		if (embedded()) std::stable_partition(v.begin(), v.end(), [this](const Link& l) { return l.dev == machine || l.src.dev == machine; });
+		text(vg, r.pos.x, r.pos.y + 9, embedded() ? "THIS MACHINE FIRST · ALL LINKS" : "What is linked", 13.f, hex(kDim));
 		std::vector<Chip> c;
 		const Dev* od = only >= 0 ? dev(onlyDev) : nullptr;
 		if (only >= 0 && !od) only = -1;
 		if (od) c.push_back({label(*od, only) + " of " + od->name + "   ×", true, hex(kAccent), [this] { only = -1; }});
 		else {
 			const char* n[] = {"All", "Inside the machine", "Between machines"};
-			for (int k = 0; k < 3; k++) c.push_back({n[k], view == k, hex(kText), [this, k] { view = k; }});
-			if (src) c.push_back({srcName(src), view == 3, srcColor(src), [this] { view = view == 3 ? 0 : 3; }});
+			const char* shortNames[] = {"All", "Inside", "Between"};
+			for (int k = 0; k < 3; k++) c.push_back({embedded() ? shortNames[k] : n[k], view == k, hex(kText), [this, k] { view = k; if (embedded()) scrolls[1].off = 0; }});
+			if (src) c.push_back({embedded() ? "Source" : srcName(src), view == 3, srcColor(src), [this] { view = view == 3 ? 0 : 3; if (embedded()) scrolls[1].off = 0; }});
 		}
 		float y = r.pos.y + 22.f;
 		y += chips(r.pos.x, y, r.size.x, c) + 8.f;
@@ -828,8 +932,9 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		for (const Link& k : v) {
 			if (!wanted(k)) continue;
 			n++;
-			if (seen(at, 40.f)) linkRow(k, Rect(Vec(l.pos.x, at), Vec(l.size.x - 8.f, 40.f)));
-			at += 44.f;
+			const float h = embedded() && k.kind == Link::ROUTE ? 68.f : 40.f;
+			if (seen(at, h)) linkRow(k, Rect(Vec(l.pos.x, at), Vec(l.size.x - 8.f, h)));
+			at += h + 4.f;
 		}
 		if (!n) {
 			const char* s[] = {v.empty() ? "Nothing is linked yet." : "No link here.", "Choose a source on the left, then click the setting", "it should move, on the right."};
@@ -841,13 +946,13 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	std::vector<Hit> hits;
 	std::string hitsKey;
 	void targets(Rect r) {
-		text(vg, r.pos.x, r.pos.y + 9, asked.empty() ? "Where it goes" : "Found in every machine", 13.f, hex(kDim));
-		float y = r.pos.y + 22.f;
+		text(vg, r.pos.x, r.pos.y + 9, embedded() ? (asked.empty() ? "WHERE IT GOES" : "RESULTS") : asked.empty() ? "Where it goes" : "Found in every machine", 13.f, hex(kDim));
+		float y = r.pos.y + (embedded() ? 32.f : 22.f);
 		const Dev* d = dev(to);
 		if (asked.empty()) {
 			std::vector<Chip> c;
 			for (const Dev& q : devs) c.push_back({q.name, to == q.id, q.color, [this, id = q.id] { to = id, tabNo = -1, elem.clear(); }});
-			y += chips(r.pos.x, y, r.size.x, c) + 6.f;
+			y += selector(r.pos.x, y, r.size.x, c) + 6.f;
 			if (d) {
 				std::vector<std::string> es;
 				std::vector<int> tabs;
@@ -860,14 +965,14 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 				c.clear();
 				if (es.size() > 1)
 					for (const std::string& e : es) c.push_back({e.empty() ? "Machine" : e == "*" ? "Chosen" : e, elem == e, hex(kText), [this, e] { elem = e; }});
-				if (!c.empty()) y += chips(r.pos.x, y, r.size.x, c, 21.f, 12.f) + 6.f;
+				if (!c.empty()) y += selector(r.pos.x, y, r.size.x, c, 21.f, 12.f) + 6.f;
 				c.clear();
 				for (int t : tabs) {
 					char n[16];
 					d->t->tabName(t, n, sizeof(n));
 					c.push_back({n, tabNo == t, hex(kDim), [this, t] { tabNo = t; }});
 				}
-				y += chips(r.pos.x, y, r.size.x, c, 21.f, 12.f) + 8.f;
+				y += selector(r.pos.x, y, r.size.x, c, 21.f, 12.f) + 8.f;
 			}
 		}
 		const std::string key = asked.empty() ? string::f("%lld/%s/%d/%d", (long long) to, elem.c_str(), tabNo, d ? d->t->count : 0) : asked + string::f("/%d", int(devs.size()));
@@ -919,19 +1024,27 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		Zone& z = zone(r, [=] {
 			const Dev* q = dev(id);
 			if (!q) return;
+			if (inspect) {
+				only = t, onlyDev = id, scrolls[1].off = 0, inspect = false, column = 1;
+				return;
+			}
 			if (!k) return H().notice("First choose a source, on the left", true);
-			if (s >= 0 && routeOf(*q, t, s)) only = t, onlyDev = id;
+			if (s >= 0 && routeOf(*q, t, s)) {
+				only = t, onlyDev = id;
+				if (embedded()) scrolls[1].off = 0;
+			}
 			else connect(k, *q, t, 0.5f);
 		});
 		z.word = side + label(*d, t);
-		if (s >= 0 && can) {
+		if (s >= 0 && can && !inspect) {
 			auto at = std::make_shared<float>(now ? now->amount : 0.f);
 			const float half = r.size.x / 2.f;
+			const bool off = embedded() && now && now->off;
 			z.drag = [=](float px, bool g) {
 				const Dev* q = dev(id);
 				if (!q || (!g && !routeOf(*q, t, s) && routesOf(*q) >= core::kModRoutes)) return;
 				*at = math::clamp(*at + px / half, -1.f, 1.f);
-				ask(*q, t, s, kept(*at), -1, false, g);
+				ask(*q, t, s, kept(*at), -1, off, g);
 			};
 		}
 		z.menu = [=] {
@@ -950,14 +1063,52 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	// --- NOTES
 	/// `d` plays the notes of the machine at place `from`, or its own (-1): the others give it theirs no more.
 	static void playsOf(const Dev& d, int from) {
-		bool given = false;  // that one writes them there already (CHANT: PLAYS)
+		std::vector<int64_t> writers;
+		const Dev* given = nullptr;  // that one writes them there already (CHANT: PLAYS)
 		for (const Dev& o : devs) {
 			if (o.id == d.id || !o.inst->notesTo(d.id)) continue;
-			if (o.place == from) given = true;
-			else o.inst->askNotesTo(d.id, false);
+			if (from >= 0 && o.place == from) given = &o;
+			else writers.push_back(o.id);
 		}
 		const int want = given ? -1 : from;
-		if (d.mod->followFrom != want) set(d, core::ModIn::AS_FROM, want);
+		// Check the whole requested chain before changing either end (including PLAYS).
+		if (from >= 0) {
+			// CHANT can write directly (PLAYS), with no followFrom at the other end.
+			uint8_t seen[core::kRackMachines] = {};
+			auto loops = [&](auto&& self, int at) -> bool {
+				if (at < 0 || at >= core::kRackMachines) return false;
+				if (at == d.place) return true;
+				if (seen[at]) return seen[at] == 1;
+				const Dev* src = devAt(at);
+				if (!src) return false;
+				seen[at] = 1;
+				if (self(self, src->mod->requestedFrom())) return true;
+				for (const Dev& o : devs)
+					if (o.id != src->id && o.inst->notesTo(src->id) && self(self, o.place)) return true;
+				seen[at] = 2;
+				return false;
+			};
+			if (loops(loops, from))
+				return H().notice("Refused: the notes would loop", true);
+			const int64_t owner = (given && d.inst->namedVoices() > 1 ? d.inst->melodyLink : d.inst->noteLink).ownerId();
+			if (owner >= 0 && H().find(owner) && !(given && given->id == owner)
+			    && std::find(writers.begin(), writers.end(), owner) == writers.end())
+				return H().notice("Refused: another machine already gives it notes", true);
+		}
+		if (d.mod->appFromPending.load(std::memory_order_acquire) != -2)
+			return H().notice("Still changing notes. Try again.", true);
+		const bool follow = d.mod->followFrom != want;
+		if (!follow && writers.empty()) return;
+		undoLook();
+		if (follow) {
+			d.mod->appFromPending.store(want, std::memory_order_release);
+			if (!d.mod->appSets.push({core::ModIn::AS_FROM, want, 0.f})) {
+				d.mod->appFromPending.store(-2, std::memory_order_release);
+				return H().notice("Could not change notes", true);
+			}
+		}
+		for (int64_t id : writers) dev(id)->inst->askNotesTo(d.id, false);
+		undoNotes(d.id, follow, writers);
 	}
 	void notes(Rect r) {
 		text(vg, r.pos.x, r.pos.y + 9, "A machine can play another one's notes, live: it keeps its own sound and effects.", 13.f, hex(kDim), NVG_ALIGN_LEFT, false, r.size.x);
@@ -969,7 +1120,8 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		for (const Dev& d : devs)
 			for (const char* g : givers)
 				if (d.inst->model->slug == g && d.place >= 0 && devAt(d.place) == &d) give.push_back(&d);
-		for (const Dev& d : devs) {
+		for (int pass = embedded() ? 0 : 1; pass < 2; pass++) for (const Dev& d : devs) {
+			if (embedded() && (d.id == machine) != (pass == 0)) continue;
 			const float w = l.size.x - 8.f, left = l.pos.x + 130.f, right = l.pos.x + w - 10.f, from = left + 38.f;
 			const int now = d.mod->followFrom;
 			const int64_t id = d.id;
@@ -1104,12 +1256,16 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 			text(vg, x + cw / 2 - 2, r.pos.y + 11, string::f("%c  %s", 'A' + k, appcore::busName(t).c_str()), 13.f, hex(kText), NVG_ALIGN_CENTER, true, cw - 6.f);
 			level(Rect(Vec(x, r.pos.y + 25), Vec(cw - 6, 22)), appcore::returnParam(k), hex(kText));
 		}
-		text(vg, r.pos.x + nw + 4.5f * cw - 2, r.pos.y + 11, dipsOn(), 13.f, hex(kText), NVG_ALIGN_CENTER, true, cw);
+		const std::string trigger = dipsOn();
+		if (trigger == "Dips on the kick")
+			text(vg, sx + 6, r.pos.y + 36, "Kick still dips the sound when muted (M).", 12.f, hex(kDim), NVG_ALIGN_LEFT, false, r.pos.x + w - sx);
+		text(vg, r.pos.x + nw + 4.5f * cw - 2, r.pos.y + 11, trigger, 13.f, hex(kText), NVG_ALIGN_CENTER, true, cw);
 		text(vg, sx + 6, r.pos.y + 11, "Sound changed by another one's", 13.f, hex(kText), NVG_ALIGN_LEFT, true, r.pos.x + w - sx);
 		const Rect l(Vec(r.pos.x, r.pos.y + 56), r.size.minus(Vec(0, 56)));
 		float y = begin(4, l);
 		const float top = y;
-		for (Item& i : H().items) {
+		for (int pass = embedded() ? 0 : 1; pass < 2; pass++) for (Item& i : H().items) {
+			if (embedded() && (i.id == machine) != (pass == 0)) continue;
 			if (i.core || i.ch.index < 0) continue;
 			if (seen(y, 36.f)) {
 				kit::box(vg, Rect(Vec(l.pos.x, y), Vec(w, 34)), hex(kRaised), 6.f);
@@ -1150,7 +1306,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 	void followMachine() {
 		if (!followed && !devs.empty()) {
 			followed = true;
-			const Dev* d = dev(current());
+			const Dev* d = dev(embedded() ? machine : current());
 			if (!d) d = dev(played());
 			from = to = d ? d->id : devs.front().id, tabNo = -1, elem.clear();
 			if (Item* i = d ? H().find(d->id) : nullptr)  // the track, the sound its panel shows, and the tab
@@ -1159,6 +1315,7 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		}
 	}
 	void step() override {
+		if (isPanel && !visible) return;
 		look();
 		tell();
 		followMachine();
@@ -1168,37 +1325,62 @@ struct Links : widget::OpaqueWidget, appcore::Spots {
 		if (view == 3 && !src) view = 0;
 		asked = fold(string::trim(search->text));
 		if (asked.size() < 2) asked.clear();
-		search->visible = tab == 0;
-		search->box = Rect(Vec(box.size.x - 306.f, 9), Vec(218, 28));
+		search->visible = tab == 0 && (!narrow() || column == 2);
+		if (embedded()) {
+			const float w = narrow() ? 200.f : std::min(218.f, box.size.x * 0.30f - 115.f);
+			search->box = Rect(Vec(box.size.x - w - 10.f, narrow() ? 34.f : 5.f), Vec(w, 26));
+		}
+		else {
+			const float w = math::clamp(box.size.x - 655.f, 100.f, 218.f);
+			search->box = Rect(Vec(box.size.x - 88.f - w, 9), Vec(w, 28));
+		}
 		OpaqueWidget::step();
 	}
 	void draw(const DrawArgs& a) override {
 		vg = a.vg, zones.clear(), clip = box.zeroPos();
 		kit::box(vg, box.zeroPos(), hex(kPanel), 0.f);
+		if (embedded()) {
+			body(Rect(Vec(10, 6), box.size.minus(Vec(20, 12))));
+			OpaqueWidget::draw(a);
+			return;
+		}
 		const char* names[] = {"ALL LINKS", "NOTES", "SOUND"};
-		float x = 16.f;
-		btn(Rect(Vec(x, 9), Vec(76, 28)), "CURVES", false, [this] { seve(true, core::seveOf(src.s)); }, hex(kAccent), 13.f, bool(H().seve.m));  // SÈVE: the other half of this window
-		x += 81.f;
+		const bool small = box.size.x < 755.f;
+		float x = small ? 6.f : 16.f;
+		btn(Rect(Vec(x, 9), Vec(small ? 60 : 76, 28)), "CURVES", false, [this] { seve(true, core::seveOf(src.s)); }, hex(kAccent), 13.f, bool(H().seve.m));  // SÈVE: the other half of this window
+		x += small ? 65.f : 81.f;
 		for (int k = 0; k < 3; k++) {
-			const float w = k ? 76.f : 92.f;
+			const float w = small ? (k ? 58.f : 76.f) : (k ? 76.f : 92.f);
 			btn(Rect(Vec(x, 9), Vec(w, 28)), names[k], tab == k, [this, k] { tab = k; });
 			x += w + 5.f;
 		}
 		btn(Rect(Vec(x, 9), Vec(122, 28)), "XL AND MACROS", false, [] { links(false), page(4); });
-		btn(Rect(Vec(box.size.x - 392, 9), Vec(78, 28)), "Undo", false, [] { undoLast(false); }, hex(kAccent), 13.f, undoCan(false));
+		btn(Rect(Vec(search->box.pos.x - (small ? 62 : 86), 9), Vec(small ? 56 : 78, 28)), "Undo", false, [] { undoLast(false); }, hex(kAccent), 13.f, undoCan(false));
 		btn(Rect(Vec(box.size.x - 80, 9), Vec(66, 28)), "Close", false, [] { links(false); });
-		const Rect r(Vec(16, 50), box.size.minus(Vec(32, 60)));
+		body(Rect(Vec(16, 50), box.size.minus(Vec(32, 60))));
+		OpaqueWidget::draw(a);
+	}
+	void body(Rect r) {
 		if (devs.empty()) text(vg, 16, 70, "No machine in this session", 15.f, hex(kText));
 		else if (tab == 1) notes(r);
 		else if (tab == 2) sound(r);
+		else if (narrow()) {
+			const char* names[] = {"Sources", "Links", "Settings"};
+			const float w = r.size.x / 3;
+			for (int i = 0; i < 3; i++)
+				btn(Rect(Vec(r.pos.x + i * w, r.pos.y), Vec(w - 3, 24)), names[i], column == i, [this, i] { column = i; });
+			r.pos.y += 29, r.size.y -= 29;
+			if (column == 0) sources(r);
+			else if (column == 1) middle(r);
+			else side = "to ", targets(r), side.clear();
+		}
 		else {
-			const float g = 18.f, l = std::max(236.f, r.size.x * 0.25f), t = std::max(250.f, r.size.x * 0.30f), m = r.size.x - l - t - 2 * g;
+			const float g = embedded() ? 10.f : 18.f, l = std::max(236.f, r.size.x * 0.25f), t = std::max(250.f, r.size.x * 0.30f), m = r.size.x - l - t - 2 * g;
 			sources(Rect(r.pos, Vec(l, r.size.y)));
 			for (float gx : {r.pos.x + l + g / 2, r.pos.x + l + g * 1.5f + m}) kit::box(vg, Rect(Vec(gx, r.pos.y), Vec(1, r.size.y)), hex(kLine), 0.f);
 			middle(Rect(r.pos.plus(Vec(l + g, 0)), Vec(m, r.size.y)));
 			side = "to ", targets(Rect(r.pos.plus(Vec(l + m + 2 * g, 0)), Vec(t, r.size.y))), side.clear();
 		}
-		OpaqueWidget::draw(a);
 	}
 };
 static Links* page_ = nullptr;
@@ -1339,8 +1521,18 @@ std::vector<SeveLink> seveLinks() {
 				v.push_back({core::seveOf(r.source), d.id, r.target, d.name, label(d, r.target), where(d, r.target), d.color, r.amount, r.off, r.curve});
 	return v;
 }
+static void removeSeveLink(const Dev& d, int target, int source) {
+	if (!routeOf(d, target, core::seveSource(source))) return;
+	undoLook();
+	if (d.mod->appSets.push({core::ModIn::AS_SEVE_REMOVE, target, float(source)}))
+		undoSeveRemoval(d.id);
+	else H().notice("Could not remove the link", true);
+}
 void seveLinkSet(const SeveLink& l, float amount, bool off, bool going) {
-	if (const Dev* d = dev(l.dev)) ask(*d, l.target, core::seveSource(l.source), amount == 0.f ? 0.f : kept(amount), l.curve, off, going);
+	if (const Dev* d = dev(l.dev)) {
+		if (amount == 0.f) return removeSeveLink(*d, l.target, l.source);
+		ask(*d, l.target, core::seveSource(l.source), kept(amount), l.curve, off, going);
+	}
 }
 // --- for the page of a machine (Page.cpp): the sources it can follow, its links, by numbers
 /// `group`: 0 its own and the kick, 1 SÈVE, 2 the others. `note`: the same one, a value a note; -1 = it has not that.
@@ -1352,9 +1544,7 @@ struct PageSrc {
 static std::vector<PageSrc> pageSrc(const Dev& d) {
 	using namespace core;
 	std::vector<PageSrc> v;
-	const auto own = [&](int s, const char* name, int note) { v.push_back({{d.id, s}, name, 0, d.mod->noteOf ? note : -1}); };
-	own(MSRC_LFO, "LFO 1", MSRC_NLFO), own(MSRC_LFO2, "LFO 2", -1), own(MSRC_LFO3, "LFO 3", -1), own(MSRC_ENV, "ENVELOPE", MSRC_NENV);
-	own(MSRC_VEL, "VELOCITY", MSRC_NVEL), own(MSRC_NOTE, "NOTE", MSRC_NKEY), own(MSRC_RNDNOTE, "RANDOM", MSRC_NRND), own(MSRC_PRESS, "PRESSURE", MSRC_NPRESS);
+	for (const auto& p : localSources) v.push_back({{d.id, p.s}, p.name, 0, d.mod->noteOf ? p.note : -1});
 	v.push_back({{-1, MSRC_KICK}, "KICK", 0, -1});
 	const size_t first = v.size();
 	const auto rest = [&](const Src& k, const std::string& name) {
@@ -1364,11 +1554,65 @@ static std::vector<PageSrc> pageSrc(const Dev& d) {
 	};
 	for (int s : sourcesOf(nullptr)) rest({-1, s}, srcName({-1, s}));
 	for (int s : sourcesOf(&d))
-		if (s < kJack && !noteSource(s)) rest({d.id, s}, srcName({d.id, s}));
+		if (s < kJack && !noteSource(s) && !slowSource(s)) rest({d.id, s}, srcName({d.id, s}));
 	for (const Dev& o : devs)
 		if (o.id != d.id && o.place >= 0 && devAt(o.place) == &o) rest({o.id, MSRC_ENV}, o.name + " envelope"), rest({o.id, MSRC_LFO2}, o.name + " LFO 2");
+	if (d.mod->slowLayers)
+		for (int s = MSRC_SLOW1; s < kModSourcesEvery; s++) rest({d.id, s}, srcName({d.id, s}));
 	return v;
 }
+widget::Widget* createLinkPanel() {
+	auto* w = new Links;
+	w->isPanel = true;
+	return w;
+}
+void showLinkPanel(widget::Widget* widget, int64_t id, LinkPanel* panel) {
+	auto& w = *static_cast<Links*>(widget);
+	const bool active = panel && panel->tab && id >= 0;
+	if (!active && !w.visible && !w.embedded()) return;
+	const int tab = active ? panel->tab - 1 : 0;
+	if (!active || panel->folded || tab != w.tab || id != w.machine) {
+		if (APP->event->getSelectedWidget() == w.search) APP->event->setSelectedWidget(nullptr);
+		w.hush();
+		w.zones.clear();
+		w.mouse = Vec(-1, -1);
+		w.holding = false;
+	}
+	if (!active) {
+		w.machine = -1;
+		w.hide();
+		return;
+	}
+	if (w.machine != id) {
+		look();
+		w.machine = id, w.followed = false, w.from = w.to = id;
+		w.view = 0, w.only = -1, w.inspect = false, w.column = 1, w.tabNo = -1, w.elem.clear();
+		w.followMachine();
+		w.scrolls.clear(), w.ducks.clear(), w.hitsKey.clear(), w.traces.clear();
+		w.search->setText("");
+		w.src = Src(), w.publishAt = 0.0;
+		if (const Dev* d = dev(id)) {
+			const auto v = pageSrc(*d);
+			if (panel->source >= 0 && panel->source < int(v.size())) w.src = v[panel->source].k, w.from = w.src.dev;
+		}
+	}
+	w.tab = tab;
+	w.visible = !panel->folded;
+	if (tab != 0 || !w.visible) return;
+	// Publish only an exact match. A local-only source of another machine must never move a stale knob.
+	const double now = system::getTime();
+	if (w.src == w.published && now < w.publishAt && panel->choice != -2) return;
+	w.published = w.src, w.publishAt = now + 0.5;
+	panel->choice = -1;
+	if (w.src) if (const Dev* d = dev(id)) {
+		const auto v = pageSrc(*d);
+		for (int i = 0; i < int(v.size()); i++) {
+			if (v[i].k == w.src) { panel->choice = 2 * i; break; }
+			if (v[i].k.dev == w.src.dev && v[i].note == w.src.s) { panel->choice = 2 * i + 1; break; }
+		}
+	}
+}
+
 static std::string written(const std::string& s) {
 	std::string o = "\"";
 	for (char c : s) {
@@ -1398,10 +1642,17 @@ std::string pageLinks(int64_t id, const std::function<int(int)>& cellOf) {
 		if (v.empty()) v = pageSrc(*d);
 		const Src k = srcOf(*d, r.source);
 		const int cell = cellOf(r.target);
-		for (size_t n = 0; n < v.size() && cell >= 0; n++) {
+		// A legacy "*" target or an effect absent from the current sheet still belongs in MOD.
+		if (cell < 0 && !(d->mod->slowLayers && d->t->valid(r.target) && (r.source == core::MSRC_LFO || core::slowSource(r.source)))) continue;
+		for (size_t n = 0; n < v.size(); n++) {
 			const bool note = v[n].note >= 0 && v[n].note == r.source && v[n].k.dev == k.dev;
 			if (!note && !(v[n].k == k)) continue;
-			o += string::f("%s[%d,%d,%.4g,%d,%d]", o.size() > 1 ? "," : "", cell, int(n), r.amount, int(note), int(r.off));
+			o += string::f("%s[%d,%d,%.4g,%d,%d", o.size() > 1 ? "," : "", cell, int(n), r.amount, int(note), int(r.off));
+			if (cell < 0) {
+				const core::ModTarget& t = d->t->t[r.target];
+				o += "," + written(t.prefix) + "," + written(label(*d, r.target));
+			}
+			o += "]";
 			break;
 		}
 	}
@@ -1419,11 +1670,10 @@ void pageLink(int64_t id, int target, int source, float amount, int how, bool fi
 	const int s = note ? p.note : indexFor(p.k, *d);
 	if (s < 0) return H().notice(p.name + (note ? " has no value of its own for each note" : " stays inside its machine"), true);
 	if (amount == 0.f) return ask(*d, target, s, 0.f);
+	if (swaps) return swapNote(*d, target, note ? indexFor(p.k, *d) : p.note, s);
 	if (!routeOf(*d, target, s)) {
 		if (!fits(*d, target, s)) return H().notice(label(*d, target) + " cannot be set note by note here: take the source of the whole machine", true);
-		const int was = !swaps ? -1 : note ? indexFor(p.k, *d) : p.note;
-		if (was >= 0 && routeOf(*d, target, was)) ask(*d, target, was, 0.f);  // its place is free as the next one is read
-		else if (routesOf(*d) >= core::kModRoutes) return H().notice(d->name + " already has 32 links", true);
+		if (routesOf(*d) >= core::kModRoutes) return H().notice(d->name + " already has 32 links", true);
 	}
 	ask(*d, target, s, kept(amount), -1, off, !first);
 }
@@ -1574,8 +1824,9 @@ void seveLinkMake(int source, int64_t machine, int target, float amount) {
 	const Dev* d = dev(machine);
 	if (!d || !d->t->valid(target) || source < 0 || source >= core::kSeveSources) return;
 	const int s = core::seveSource(source);
-	if (amount != 0.f && !routeOf(*d, target, s) && routesOf(*d) >= core::kModRoutes) return H().notice(d->name + " already has 32 links", true);
-	ask(*d, target, s, amount == 0.f ? 0.f : kept(amount));
+	if (amount == 0.f) return removeSeveLink(*d, target, source);
+	if (!routeOf(*d, target, s) && routesOf(*d) >= core::kModRoutes) return H().notice(d->name + " already has 32 links", true);
+	ask(*d, target, s, kept(amount));
 }
 /// The page of the links, on this source of SÈVE.
 void linksOnSeve(int n) {

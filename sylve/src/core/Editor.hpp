@@ -1,4 +1,5 @@
 #pragma once
+#include "StepOffset.hpp"
 // The editor of the panel (the lot "tout au Rack", 26/10/2026): everything the
 // Push sets on a machine can be set with the mouse on the machine's own panel,
 // without a Push. Pure C++17, no Rack header, nothing allocated after
@@ -105,6 +106,7 @@ struct EditCell {
 	uint8_t kind = EK_KNOB;
 	int16_t mod = -1;     // the same setting in the ModTable (the menu "Modulate by"), -1 = none
 	bool turned = false;  // stepped, but a knob all the same (a length: too many positions to list)
+	int8_t commonSlot = -1;  // same dial on the common page, if any
 	int16_t own = -1;     // (lot 7) the machine's own number of the page behind it (CANOPEE: the engine's page), -1 = none
 	const char* help = nullptr;  // (lot 19) what it does, a line of the tooltip (a text that stays), nullptr = none
 
@@ -520,7 +522,7 @@ struct EditorLink {
 	std::atomic<int> action[kEditActionsMax];  // the state of each button of the machine (lit, a number)
 	std::atomic<int> lockShownStep{-1};          // the step whose locks are below
 	std::atomic<int> lockRef[kEditLocksMax];
-	std::atomic<float> lockValue[kEditLocksMax];
+	std::atomic<float> lockValue[kEditLocksMax], lockMark[kEditLocksMax];
 	// (28/12) The locks heard NOW, of the element the panel shows (a step that plays): its knobs go to them, as the
 	// Push's do. The machine packs the same loop twice: lockPass(0) the step edited, lockPass(1) the one that plays.
 	std::atomic<int> heardRef[kEditLocksMax];
@@ -554,6 +556,7 @@ struct EditorLink {
 			x.store(0, std::memory_order_relaxed);
 		for (int i = 0; i < kEditLocksMax; i++) {
 			lockRef[i].store(-1, std::memory_order_relaxed);
+			lockMark[i].store(0.f, std::memory_order_relaxed);
 			lockValue[i].store(0.f, std::memory_order_relaxed);
 			heardRef[i].store(-1, std::memory_order_relaxed);
 			heardValue[i].store(0.f, std::memory_order_relaxed);
@@ -613,12 +616,13 @@ struct EditorLink {
 	float shown(int ref) const { return ref >= 0 && ref < kEditValuesMax ? value[ref].load(std::memory_order_relaxed) : 0.f; }
 	int actionState(int id) const { return id >= 0 && id < kEditActionsMax ? action[id].load(std::memory_order_relaxed) : 0; }
 	/// The lock of `ref` on the step the panel edits: true and its value, or false.
-	bool lockOf(int ref, float& v) const {
+	bool lockOf(int ref, float& v, float* mark = nullptr) const {
 		int st = lockStep.load(std::memory_order_relaxed);
 		if (st < 0 || st != lockShownStep.load(std::memory_order_relaxed))
 			return false;
 		for (int i = 0; i < kEditLocksMax; i++)
 			if (lockRef[i].load(std::memory_order_relaxed) == ref) {
+				if (mark) *mark = lockMark[i].load(std::memory_order_relaxed);
 				v = lockValue[i].load(std::memory_order_relaxed);
 				return true;
 			}
@@ -670,7 +674,7 @@ struct EditorLink {
 		lockTo = pass;
 		return pass ? played : lockWanted();
 	}
-	void showLock(int slot, int ref, float v) {
+	void showLock(int slot, int ref, float v, float mark = 0.f) {
 		if (slot < 0 || slot >= kEditLocksMax)
 			return;
 		if (lockTo) {
@@ -679,6 +683,7 @@ struct EditorLink {
 			return;
 		}
 		lockRef[slot].store(ref, std::memory_order_relaxed);
+		lockMark[slot].store(mark, std::memory_order_relaxed);
 		lockValue[slot].store(v, std::memory_order_relaxed);
 	}
 	void showLocksEnd(int step, int used) {

@@ -83,6 +83,28 @@ struct TabSet {
 		int t = tabOf(p);
 		return t < 0 ? 0 : p - page(t, 0);
 	}
+	/// Count the pages Device visits, keeping absolute IDs for direct shortcuts.
+	template <class Hidden>
+	void walkTitle(int p, char* out, size_t size, Hidden hidden, const char* detail = "") const {
+		const int t = tabOf(p);
+		if (t < 0 || hidden(p)) {
+			std::snprintf(out, size, "%s", *detail ? detail : (t < 0 ? "" : kTabNames[t]));
+			return;
+		}
+		int rank = 0, count = 0;
+		const int first = page(t);
+		for (int q = first; q < first + pages[t]; ++q)
+			if (!hidden(q)) {
+				++count;
+				if (q <= p) ++rank;
+			}
+		char name[12];
+		tabName(t, name, sizeof(name));
+		if (count > 1)
+			std::snprintf(out, size, "%s %d/%d%s%s", name, rank, count, *detail ? " " : "", detail);
+		else
+			std::snprintf(out, size, "%s", name);
+	}
 	/// "FILTRE", "SOURCE 2/2", "+SOUND".
 	void title(int p, char* out, size_t size) const {
 		int t = tabOf(p);

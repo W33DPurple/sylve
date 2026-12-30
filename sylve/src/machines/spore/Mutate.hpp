@@ -49,10 +49,10 @@ constexpr const char* kMutKindNames[MK_COUNT] = {"MUTATE", "NOTES", "RHYTHM", "A
 constexpr int kMutPads = 6;
 constexpr int kMutPadKind[kMutPads] = {MK_ALL, MK_NOTES, MK_RHYTHM, MK_ACCENTS, MK_FILL, MK_OCTAVES};
 
-static_assert(sizeof(Step) == 34 + 2 * kLocks && std::is_trivially_copyable<Step>::value, "a step is plain bytes, no padding: lineHash() reads them");  // (corr rythme, C16) 30 + semi
+static_assert(sizeof(Step) == 34 + 3 * kLocks && std::is_trivially_copyable<Step>::value, "a step is plain bytes, no padding: lineHash() reads them");  // (corr rythme, C16) 30 + semi
 // (lot 0812D, verrous) GLIDE and ROLL after the 28 bytes of before: hashed only when set,
 // so that a line of before keeps its hash (its mark of MUTATE).
-static_assert(offsetof(Step, glide) == 28 && offsetof(Step, roll) == 29, "the bytes of before first");
+static_assert(offsetof(Step, glide) == 36 && offsetof(Step, roll) == 37, "the bytes of before first");
 
 /// The material of a line, hashed: its length and its steps (DUO and the
 /// chain are not material). Never 0 (0 = no mark).
@@ -68,8 +68,14 @@ inline uint64_t lineHash(const Pattern& p) {
 		if (k >= kSavedSteps && blankStep(st))
 			continue;  // (lot 1212, longueurs) the steps past 64, only when written: a line of before hashes as before
 		const uint8_t* b = reinterpret_cast<const uint8_t*>(&st);
-		for (size_t i = 0; i < offsetof(Step, glide); i++)
+		for (size_t i = 0; i < offsetof(Step, lock); i++)
 			mix(b[i]);
+		for (const Lock& l : st.lock) {
+			mix(static_cast<uint8_t>(l.param));
+			mix(static_cast<uint8_t>(l.value));
+			if (l.value > 255) mix(static_cast<uint8_t>(l.value >> 8));
+		}
+		mix(static_cast<uint8_t>(st.env));
 		if (st.glide || st.roll) {  // (lot 0812D)
 			mix(st.glide);
 			mix(st.roll);

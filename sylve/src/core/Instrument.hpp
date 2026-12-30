@@ -85,6 +85,8 @@ struct Instrument : Module {
 	/// One 24 ppqn tick of the global clock (only while running).
 	virtual void onTick(int64_t tick) { (void) tick; }
 	virtual void onTransportReset() {}
+	/// Offline, once the transport has stopped, before the export preroll.
+	virtual void prepareExport() {}
 	/// (lot 0812F finitions) Core's PANIC (Delete + Stop held 1 s), on this
 	/// module's audio thread: empty what rings for ever (an infinite space, a
 	/// latched FREEZE...). Nothing saved is touched.
@@ -143,6 +145,11 @@ struct Instrument : Module {
 	/// sample"), nullptr = nothing. Asked on its own thread, read by Push Core.
 	virtual const char* rackGenBare() const { return nullptr; }
 	std::atomic<const char*> rackBare{nullptr};
+	// The UI must not read the sequencer while GEN writes it. Published by the
+	// audio thread after the panel and the notes have both been updated.
+	std::atomic<bool> genWriting{false};
+	virtual bool genInProgress() const { return false; }
+	virtual void serviceGenSave() {}  // UI only, outside the engine lock
 	/// (lot2012 retourA) A relay absent = the gesture does nothing here: said
 	/// idle (rackIdle), the rack's Undo leaves this machine's own Undo alone.
 	virtual void rackGen(uint32_t seed, int style, float amount, const char* label) {
@@ -1271,6 +1278,14 @@ struct Instrument : Module {
 #ifdef PUSHRACK_APP
 	// (souris) The window of the application: the grid of the page NOTES, the sounds beside the name.
 	core::AppLink app;
+	virtual void appStartAgain() { soundInit(); }
+	virtual void appStartOne() { soundInit(); }
+	bool appOpenBlank(int n, bool now = false) {
+		if (n < 0 || n >= 32 || n >= patterns.count.load() || (patterns.used.load() & (1u << n)))
+			return false;
+		app.askScene(-1, n, true, now);
+		return true;
+	}
 	/// (lot36) A new block of the arrangement: true, a scene that holds nothing plays its empty pattern with the
 	/// sound there is; false, the machine refuses such a scene: appSceneBlank() makes it first. Any thread.
 	virtual bool appEmptyPlays() const { return true; }
@@ -1830,6 +1845,17 @@ struct Instrument : Module {
 	/// notes playing end as they would), the rule for a machine's own mutes too
 	/// (FORET, GRAINE tracks: the next note not started, never the one playing).
 	qt::Timed<uint32_t> noteCount{0};
+#ifdef PUSHRACK_APP
+	// CORE writes the gains during offline export. Recorder reads after the
+	// worker barrier, using the same frame as the individual dry output.
+	struct StemGain { int64_t frame = -1; float l = 0.f, r = 0.f; };
+	StemGain exportGain[64];
+	inline static std::atomic<bool> exportStems{false};
+	// Playback must not toggle a pending hand mute or make an Undo entry.
+	virtual int songTracks() const { return 0; }
+	virtual int songSwitches() const { return 0; }
+	virtual void songSwitch(int, bool, int64_t) {}
+#endif
 	qt::Timed<bool> notesOff{false};
 	virtual bool notesOffHonored() const { return false; }
 	/// (lot1512 resample, nuit) MUTED TAKE (the Octatrack records a muted track):

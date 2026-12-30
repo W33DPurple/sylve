@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/StepOffset.hpp"
 // LIANE: the table of its controls. Pure C++17, no Rack header: the module
 // (src/instruments/Liane.cpp) configures its Rack params from it, the surface
 // (PushLiane.hpp) and the tests read the same table.
@@ -533,7 +534,13 @@ struct StepLocks {
 		return false;
 	}
 	/// The lock's value, or `otherwise`.
-	float get(int l, int s, int k, float otherwise) const { return has(l, s, k) ? val[l][s][k] : otherwise; }
+	static float play(int id, float base, float v) {
+		return core::nativePlay(base, v, param(id).min, param(id).max);
+	}
+	float get(int l, int s, int k, float otherwise) const {
+		if (!has(l, s, k)) return otherwise;
+		return lockIsInsert(k) ? val[l][s][k] : play(lockParam(k, l), otherwise, val[l][s][k]);
+	}
 	void set(int l, int s, int k, float v) {
 		mask[l][s] = mask[l][s] | (1u << k);
 		val[l][s][k] = v;

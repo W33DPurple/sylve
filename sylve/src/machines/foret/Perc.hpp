@@ -266,9 +266,9 @@ inline PitchLaw pitchLaw(int kind) {
 /// about +/-1 at full velocity and the defaults before the track's level;
 /// measured against the library's voices of its family, tests/test_foret_perc.cpp).
 constexpr float kLevel[kKinds] = {
-	0.198f, 0.172f, 0.342f, 0.184f, 0.236f, 0.214f, 0.312f, 0.187f,
+	0.147114f, 0.172f, 0.27018f, 0.184f, 0.225f, 0.214f, 0.312f, 0.187f,
 	0.36f, 0.5f, 0.86f, 0.55f,  // (28/12) the 909's
-	0.9f, 0.309f, 1.35f, 1.f, 0.81f, 0.646f, 1.f,
+	0.9f, 0.309f, 1.35f, 1.f, 0.81f, 0.646f, 0.98f,
 	0.58f, 1.3f, 0.19f, 0.14f, 0.457f, 0.69f,  // (fix2) TIMPANI 0.72 -> 0.58: +7.8 dB over the library's median
 	0.86f, 0.248f, 0.18f, 0.79f, 0.87f, 0.27f, 1.76f, 1.4f, 2.8f,
 	0.61f, 0.16f, 0.77f, 0.45f, 0.15f,
@@ -827,7 +827,9 @@ private:
 				ringMod = 0.6f;
 				// A stick on a cymbal: a contact of a tenth to a third of a millisecond (a hard hit the shortest).
 				mallet((pedal ? 0.002f : 0.00012f + 0.0001f * pos) * (2.f - 1.5f * vel), sr);
-				setSizzle((pedal ? 0.35f : 0.55f + 0.35f * pos) * (0.6f + 0.4f * vel), 7000.f * t12, 9500.f * t12, 0.f, 1.f, sr);
+				// The pressed rims keep a short high-frequency wash after the stick has gone.
+				const float wash = pedal ? 0.5425f : (0.55f + 0.35f * pos) * (kind == HAT_C ? 1.55f : 1.f);
+				setSizzle(wash * (0.6f + 0.4f * vel), 7000.f * t12, 9500.f * t12, 0.f, pedal ? 1.25f : kind == HAT_C ? 1.5f : 1.f, sr);
 				burst((pedal ? 0.2f * (0.25f + 0.75f * vel) : 0.35f * vel), pedal ? 900.f : 5500.f, 0.8f, pedal ? 0.006f : 0.0015f, sr);
 				stretchLo = 0.5f;
 				stretchHi = 2.f;
@@ -848,7 +850,7 @@ private:
 				m = cymbal(m, kModes - m, 3200.f, 14000.f, 22u, 1.f, 3.f, 0.5f, 0.3f * (1.f - 0.5f * bell), 0.05f);
 				ringMod = 0.3f * (1.f - 0.7f * bell);
 				mallet((0.00015f + 0.0003f * bell) * (2.f - 1.5f * vel), sr);
-				setSizzle(0.3f * (1.f - 0.7f * bell), 5000.f * t12, 8000.f * t12, 0.f, 3.5f, sr);
+				setSizzle((kind == RIDE_BELL ? 0.75f : 0.3f) * (1.f - 0.7f * bell), 5000.f * t12, 8000.f * t12, 0.f, 3.5f, sr);
 				setBloom(0.002f * vel * (1.f - bell), 0.08f, 3.f, 3000.f, sr);
 				burst((0.4f + 0.3f * bell) * vel, 6000.f, 0.8f, 0.0012f, sr);
 				stretchLo = 0.3f;
@@ -872,7 +874,7 @@ private:
 				m = cymbal(m, kModes - m, 3700.f, 15000.f, china ? 32u : splash ? 34u : 36u, 0.8f, 0.8f * len, 0.35f, 0.25f + 0.2f * (1.f - pos), 0.25f);
 				ringMod = china ? 2.f : 0.6f;
 				mallet((0.00018f + 0.0003f * pos) * (2.f - 1.5f * vel), sr);
-				setSizzle((china ? 0.6f : 0.45f) * (0.5f + 0.5f * vel), (china ? 3000.f : 4500.f) * t12, (china ? 5200.f : 7500.f) * t12, splash ? 0.01f : 0.03f,
+				setSizzle((china ? 0.6f : splash ? 0.6975f : 0.45f) * (0.5f + 0.5f * vel), (china ? 3000.f : 4500.f) * t12, (china ? 5200.f : 7500.f) * t12, splash ? 0.003f : 0.03f,
 				          0.85f * len, sr);
 				setBloom(0.004f * (0.4f + 0.6f * vel), splash ? 0.03f : 0.07f, 0.6f * len, 5000.f, sr);
 				burst(0.3f * vel, 4000.f, 0.7f, 0.002f, sr);
@@ -1006,9 +1008,9 @@ private:
 				m = object(plonk::DRUMHEAD, 8, 0.4f, 0, 0.35f);
 				times(0, m, 0.2f, 0.6f);
 				split = m;
-				mallet(0.006f, sr);
+				mallet(0.0045f, sr);
 				wires(0.5f + 0.6f * c.x[0], 3500.f, 8000.f, 0.06f, sr);
-				burst(0.9f * (0.3f + 0.7f * vel), lib::expo(2000.f, 6000.f, c2), 0.6f, 0.018f + 0.02f * vel, sr);
+				burst(0.9f * (0.3f + 0.7f * vel), lib::expo(1740.f, 5220.f, c2), 0.6f, 0.018f + 0.02f * vel, sr);
 				bG = svfG(lib::expo(1800.f, 5000.f, c2), sr);
 			} break;
 			// --- the orchestra -----------------------------------------------------

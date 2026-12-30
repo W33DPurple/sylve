@@ -121,7 +121,7 @@ inline void perc2Kit(int index, KitWriter& w) {
 			w.alt(4, {{TP_C2, 1.f}});   // a flare
 			w.steps(0, "X.........x.....X......x..x.....");
 			w.steps(1, "....X.......X.......X.......X..o").probBelow(1, 64, 60);
-			w.steps(2, "x.x.x.x.x.x.x.x.").late(2, 4);
+			w.steps(2, "x.x.x.x.x.x.xo..").late(2, 4);
 			w.steps(3, "..............x...............x.").lock(3, 30, TP_C2, 0.8f).cond(3, 30, ratioCond(2, 2));
 			w.steps(4, "......................x.x.......").cond(4, 22, ratioCond(2, 4)).cond(4, 24, ratioCond(2, 4));
 			w.steps(5, "......x.......x.").probBelow(5, 100, 60);

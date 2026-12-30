@@ -380,6 +380,9 @@ struct Channel {
 	GateEnvelope env;
 	// Knob smoothing (a stepped encoder must not click): 2 ms (est.)
 	float smooth = 0.f;
+	float fmCoef = 0.f, syncCoef = 0.f, outCoef = 0.f;
+	float attackAt = -1.f, decayAt = -1.f, airAt = -1.f;
+	float attackTime = 0.f, decayTime = 0.f, airDrive = 0.f;
 	bool primed = false;
 	Controls s;
 	// Values at the end of the previous host sample, for interpolation
@@ -417,6 +420,10 @@ struct Channel {
 		decSquare.setFactor(factor);
 		decFormant.setFactor(factor);
 		smooth = 1.f - std::exp(-1.f / (0.002f * sr));
+		const float dt = 1.f / sr;
+		fmCoef = 1.f - std::exp(-2.f * (float) kPi * kFmCouplingHz * dt);
+		syncCoef = 1.f - std::exp(-2.f * (float) kPi * kSyncCouplingHz * dt);
+		outCoef = 1.f - std::exp(-2.f * (float) kPi * kAcOutHz * dt);
 	}
 
 	void reset() {
@@ -500,6 +507,8 @@ struct Channel {
 	}
 
 	/** One host sample. */
+	// Formant-only hosts never read the square or its decimator.
+	template <bool Square = true>
 	void process(const Controls& c, const Inputs& in, Outputs& out) {
 		// Knobs, smoothed
 		if (!primed) {
@@ -539,14 +548,18 @@ struct Channel {
 			}
 			env.gate(true);
 		}
-		float envLevel = env.process(dt, attackSeconds(s.attack), decaySeconds(s.decay), clampf(s.sustain, 0.f, 1.f));
+		if (attackAt != s.attack || attackAt < 0.f)
+			attackTime = attackSeconds(attackAt = s.attack);
+		if (decayAt != s.decay || decayAt < 0.f)
+			decayTime = decaySeconds(decayAt = s.decay);
+		float envLevel = env.process(dt, attackTime, decayTime, clampf(s.sustain, 0.f, 1.f));
 		out.envelope = envLevel * kEnvVolts;
 
 		// Pitch: exponential, then linear FM (AC-coupled) through FM INDEX.
 		float oct = pitchOctaves(s.pitch, s.fine, sanitize(in.v8));
 		float expoHz = kNoonHz * std::exp2(clampf(oct, -14.f, 7.f));
 		float fm = sanitize(in.fm);
-		fmLp += (fm - fmLp) * (1.f - std::exp(-2.f * (float) kPi * kFmCouplingHz * dt));
+		fmLp += (fm - fmLp) * fmCoef;
 		float fmAc = fm - fmLp;
 		float index = clampf(sanitize(in.fmIndex) / kFmIndexFullVolts, 0.f, 1.f);
 		float hz = expoHz * (1.f + kFmPerVolt * fmAc * index);
@@ -565,11 +578,13 @@ struct Channel {
 		// AIR: knob + attenuverted CV (or the gate envelope, normalled)
 		float airCv = in.airPatched ? sanitize(in.air) : envLevel * kEnvVolts;
 		float air = clampf(s.air + s.airAmount * kAirPerVolt * airCv, 0.f, kAirMax);
-		float drive = std::pow(10.f, airDriveDb(air) / 20.f);
+		if (airAt != air)
+			airDrive = std::pow(10.f, airDriveDb(airAt = air) / 20.f);
+		float drive = airDrive;
 
 		// SYNC: AC-coupled rising edges
 		float sync = sanitize(in.sync);
-		syncLp += (sync - syncLp) * (1.f - std::exp(-2.f * (float) kPi * kSyncCouplingHz * dt));
+		syncLp += (sync - syncLp) * syncCoef;
 		float syncAc = sync - syncLp;
 		bool syncEdge = false;
 		if (syncHigh) {
@@ -615,7 +630,7 @@ struct Channel {
 			// The square with its two edges smoothed (PolyBLEP), so that it
 			// does not alias at the internal rate.
 			float sq = phase < 0.5 ? 1.f : -1.f;
-			if (inc > 0.0) {
+			if (Square && inc > 0.0) {
 				double p = phase;
 				auto blep = [&](double x) -> float {
 					// x in units of inc from the edge
@@ -663,7 +678,8 @@ struct Channel {
 				shaped = kAirOutVolts * std::tanh(0.5f * (u + lastU));
 			lastU = u;
 
-			decSquare.push(sq * kSquareVolts);
+			if (Square)
+				decSquare.push(sq * kSquareVolts);
 			decFormant.push(shaped);
 		}
 		lastHz = hz;
@@ -671,13 +687,13 @@ struct Channel {
 		lastShare = share;
 		lastDrive = drive;
 
-		out.square = decSquare.read();
+		out.square = Square ? decSquare.read() : 0.f;
 		out.formant = decFormant.read();
 		// AC OUT (strip, added for Rack): the FORMANT output through a
 		// 5 Hz high-pass, for the DC that the impulse's rest at -5 V leaves
 		// ([Map]: "MANGROVE in particular often has a significant
 		// DC-offset in its output").
-		outLp += (out.formant - outLp) * (1.f - std::exp(-2.f * (float) kPi * kAcOutHz * dt));
+		outLp += (out.formant - outLp) * outCoef;
 		if (s.acOut)
 			out.formant -= outLp;
 	}

@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/StepOffset.hpp"
 // ROSÉE: the four brains. Pure C++17, written here (no replica plays this).
 //
 // A brain decides when its voice strikes and on which degree of the key; the
@@ -34,8 +35,7 @@ namespace rosee {
 // (lot 1512, verrous) Two pseudo locks over every id of the voice: the stage's
 // ratchet (1..4) and velocity (1..127) on the passes of their condition, the
 // stage's own on the others ("RATCH x4 in 2:2"); their byte is the value.
-constexpr int kLockRatch = 120, kLockVel = 121;
-static_assert(kLockIdsR2 <= kLockRatch, "the pseudo locks over the voice's lock ids");
+static_assert(kLockVxBase + VX_BANK <= kLockRatch, "the pseudo locks over the voice's lock ids");
 constexpr bool pseudoLock(int id) { return id == kLockRatch || id == kLockVel; }
 
 /// One stage of Steps.
@@ -52,7 +52,7 @@ struct Stage {
 	// Locks (the charter): up to kStageLocks controls of the voice (VoiceParam
 	// ids) at their own value on this stage, 0..255 over the control's range.
 	int8_t lockId[kStageLocks] = {-1, -1, -1, -1, -1, -1, -1, -1};
-	uint8_t lockVal[kStageLocks] = {};
+	uint16_t lockVal[kStageLocks] = {};
 	// (lot 0812D, verrous, G3) The trig condition (core/StepExtras.hpp, FORET's
 	// list: FILL, PRE, 1ST, 1:2 .. 8:8), on the passes of the sequence. Saved
 	// by the tag " Q" at the end of the patch: a patch of before reads none.
@@ -73,6 +73,17 @@ struct Stage {
 				return i;
 		return -1;
 	}
+	// SOURCE and MAINROW both store the row index directly. Keep the condition in place.
+	int sourceLock() const {
+		int i = lockOf(vxLockId(VX_BANK));
+		return i >= 0 ? i : lockOf(VP_COUNT + LX_SOURCE);
+	}
+	void migrateSource() {
+		int i = lockOf(VP_COUNT + LX_SOURCE);
+		if (i < 0) return;
+		if (lockOf(vxLockId(VX_BANK)) < 0) lockId[i] = vxLockId(VX_BANK);
+		else { lockId[i] = -1; lockCond[i] = 0; }
+	}
 	bool hasLocks() const {
 		for (int i = 0; i < kStageLocks; i++)
 			if (lockId[i] >= 0)
@@ -86,6 +97,13 @@ struct Stage {
 		return n;
 	}
 	/// `v`: 0..1 over the control's range. False: eight locks already.
+	bool editLock(int id, float v) {
+		if (lockByIndex(id)) {
+			migrateSource();
+			id = vxLockId(VX_BANK);
+		}
+		return setLock(id, v);
+	}
 	bool setLock(int id, float v) {
 		int i = lockOf(id);
 		for (int j = 0; j < kStageLocks && i < 0; j++)
@@ -96,13 +114,12 @@ struct Stage {
 		if (lockId[i] != id)
 			lockCond[i] = 0;  // (lot 1512, verrous) a new lock: always
 		lockId[i] = static_cast<int8_t>(id);
-		v = v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
-		lockVal[i] = static_cast<uint8_t>(std::lround(v * 255.f));
+		lockVal[i] = core::packStep(v);
 		return true;
 	}
 	void removeLock(int id) {
-		int i = lockOf(id);
-		if (i >= 0) {
+		for (int i = 0; i < kStageLocks; ++i) {
+			if (lockId[i] != id && !(lockByIndex(id) && lockByIndex(lockId[i]))) continue;
 			lockId[i] = -1;
 			lockCond[i] = 0;  // (lot 1512, verrous) its condition with it
 		}
@@ -128,7 +145,7 @@ struct Stage {
 				off = static_cast<uint8_t>(off | (1u << i));
 		return off;
 	}
-	static float lockValue(uint8_t v) { return v / 255.f; }
+	static float lockValue(uint16_t v) { return core::unpackStep(v); }
 };
 struct Sequence {
 	Stage st[kStagesMax];

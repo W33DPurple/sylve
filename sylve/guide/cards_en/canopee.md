@@ -31,7 +31,7 @@ Listen: one chord, and what the echo makes of it.
 Then: turn **Cutoff** very slowly for a whole minute. That is the whole piece.
 
 ## Good to know
-- Once there is a sound, **GEN** writes new chords and keeps the sound. For a new sound: a right click on **GEN**, then "A new sound, the notes stay".
+- To keep the notes and change the sound, click the arrow beside **GEN**. In **SEQ** → **GEN** → **Target**, choose **SOUND**, then click **GEN**. **NOTES** keeps the sound and **ALL** changes both.
 - Everybody listens to these chords: RACINE, SPORE, CHANT and BRUME follow them.
 - Your own chords: open **NOTES** at the bottom, choose **TRIAD**, **WIDE**, **7TH** or **9TH**, and click a row: the whole chord is written, in the key. **NOTE** writes one note at a time.
 - A longer chord: drag its step to a later one, it lasts up to there. **Gate**, in its right click, is how much of the last step sounds.

@@ -192,6 +192,8 @@ struct SemFilter {
 
 // --- Wasp CMOS --------------------------------------------------------------------
 struct CmosFilter {
+	float qAt = -1.f, hzAt = -1.f;
+	double warp = 1., amps = 0.;
 	wasp::Filter filter;
 	float rate = 192000.f, dc = 0.f, dcCoef = 0.f;
 	static constexpr double kBus = 1. / 150e3;  // one sawtooth into the mixing node
@@ -213,6 +215,7 @@ struct CmosFilter {
 	wasp::Filter rest;
 	bool restOk = false;
 	void reset() {
+		qAt = hzAt = -1.f;
 		if (restOk)
 			filter = rest;
 		else {
@@ -227,11 +230,19 @@ struct CmosFilter {
 		return std::min(a, static_cast<double>(wasp::kFilterAmpsMax));
 	}
 	float step(float volts, float hz, float q) {
-		filter.setQ(q);
-		double x = 3.14159265358979 * hz / rate;
-		double warp = x > 1e-4 ? std::tan(std::min(x, 1.4)) / x : 1.;
+		// Same controls throughout the oversampled steps.
+		if (q != qAt || qAt < 0.f) {
+			filter.setQ(q);
+			qAt = q;
+		}
+		if (hz != hzAt || hzAt < 0.f) {
+			double x = 3.14159265358979 * hz / rate;
+			warp = x > 1e-4 ? std::tan(std::min(x, 1.4)) / x : 1.;
+			amps = ampsFor(hz);
+			hzAt = hz;
+		}
 		// A CMOS sawtooth swings between the rails: +/-5 V here is 0..5 V there.
-		filter.process(wasp::kLogicHigh * 0.5 + 0.5 * volts, ampsFor(hz), warp);
+		filter.process(wasp::kLogicHigh * 0.5 + 0.5 * volts, amps, warp);
 		if (!filter.finite())
 			reset();
 		float l = static_cast<float>(filter.l);
@@ -391,13 +402,19 @@ struct FormantFilter {
 struct LeadFilter {
 	lead2::Filter filter;
 	float sr = 48000.f;
+	float lastReso = -1.f, q = lead2::kQMin;
 	void setSampleRate(float rate) {
 		sr = rate;
 		reset();
 	}
 	void reset() { filter.reset(); }
 	float process(float volts, float hz, float reso, int type) {
-		filter.set(type, clampf(hz, 20.f, 0.45f * sr), lead2::resonanceQ(reso), sr);
+		// The cutoff can move every sample while the Q control stands still.
+		if (reso != lastReso) {
+			lastReso = reso;
+			q = lead2::resonanceQ(reso);
+		}
+		filter.set(type, clampf(hz, 20.f, 0.45f * sr), q, sr);
 		// One oscillator is a quarter of the ceiling (lead2::kFilterLevel).
 		float drive = lead2::kFilterLevel / 5.f * lead2::resonanceGain(type, reso);
 		return filter.process(volts * drive) * (5.f / lead2::kFilterLevel);
@@ -456,7 +473,7 @@ struct BodyFilter {
 	// the band for the cell to bend into the audio.
 	halfband::Oversampler half;
 
-	void setSampleRate(float rate) {
+	void setSampleRate(float rate, const CmosFilter* prepared = nullptr) {
 		sr = rate;
 		os = oversamplingFor(rate);
 		diode.setSampleRate(rate);
@@ -464,7 +481,12 @@ struct BodyFilter {
 		ms20.setSampleRate(rate, os);
 		polivoks.setSampleRate(rate);
 		sem.setSampleRate(rate);
-		cmos.setSampleRate(rate, os);
+		if (prepared && prepared->restOk && prepared->rate == rate * os) {
+			cmos = *prepared;
+			cmos.reset();
+		}
+		else
+			cmos.setSampleRate(rate, os);
 		jupiter.setSampleRate(rate, os);
 		prophet.setSampleRate(rate, os);
 		polysix.setSampleRate(rate);

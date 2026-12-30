@@ -932,7 +932,11 @@ struct Surface {
 		anchorNow(t);
 		guide.say("TRACK %d: %.16s%s", t + 1, s.name, from);
 	}
+	uint32_t takenCmds = 0;
 	void takeResults() {
+		// Count only commands completed before this drain. A later one
+		// may still be waiting in results when a session is saved.
+		takenCmds = m->cmdDone.load(std::memory_order_acquire);
 		lisiere::Result r;
 		while (m->results.pop(r)) {
 			switch (r.kind) {
@@ -1653,13 +1657,13 @@ struct Surface {
 			return;
 		}
 		const float span = d.hi - d.lo > 0.f ? d.hi - d.lo : 1.f;
-		float v = l >= 0 ? st.locks.value[l] : onde::lockNorm(p, m->slot(track).s.v[p]);
+		float v = core::stepPlay(onde::lockNorm(p, m->slot(track).s.v[p]), st.locks.get(p, onde::lockNorm(p, m->slot(track).s.v[p])));
 		if (onde::isFiltType(p))  // (corrfiltres) the list of before keeps its places
 			v = onde::lockNorm(p, onde::lockReal(p, v) + (delta > 0 ? 1.f : -1.f));
 		else
 			v += d.stepped ? static_cast<float>(delta > 0 ? 1 : -1) / span : static_cast<float>(delta) * (fine ? 0.001f : 0.01f);
 		v = onde::clamp01(v);
-		if (!st.locks.set(p, v))
+		if (!st.locks.set(p, core::stepStore(onde::lockNorm(p, m->slot(track).s.v[p]), v, d.stepped)))
 			guide.say("LOCKS: eight on this step already");
 	}
 	void stepDown(int st, int vel, int pad) {
@@ -1837,6 +1841,7 @@ struct Surface {
 			}
 			for (int x : h.note)
 				if (x >= 0) {
+					arpParked[t] = false;
 					a.press(x, vel);
 					m->play.seqKey[t][x] = false;  // the hand's now
 				}
@@ -2050,7 +2055,12 @@ struct Surface {
 				guide.say("SCENE %s", session::sceneTag(r - 1));
 		}
 	}
+	bool arpParked[kTracks] = {};
 	void transportStopped() {
+		for (int t = 0; t < kTracks; t++) {
+			arpParked[t] = true;
+			m->arpQuiet(t);
+		}
 		running = false;
 		chainOn = false;
 		recFlush();
@@ -2287,7 +2297,7 @@ struct Surface {
 		if (!running && dt > 0.f)  // clock stopped: the arpeggiators on a clock of their own
 			arpFree.sample(m->bpm, 1.f / dt, [&](int64_t k) {
 				for (int t = 0; t < kTracks; t++)
-					m->arpTick(t, k);
+					if (!arpParked[t]) m->arpTick(t, k);
 			});
 		if (stepPage >= stepPages())
 			stepPage = 0;
@@ -2429,8 +2439,9 @@ struct Surface {
 					std::snprintf(value, vs, "%s", st.locks.cond[l] ? core::trigCondName(st.locks.cond[l]) : "always");
 				else {
 					char b[24];
-					m->tr[track].on().a.eng->textOf(p, Lisiere::lockReal(p, st.locks.value[l]), b, sizeof(b));
-					std::snprintf(value, vs, "L%s", b);
+					m->tr[track].on().a.eng->textOf(p, Lisiere::lockReal(p, core::stepPlay(onde::lockNorm(p, m->slot(track).s.v[p]), st.locks.value[l])), b, sizeof(b));
+					core::offsetColumn(b, sizeof(b), st.locks.value[l]);
+				std::snprintf(value, vs, core::hasOffset(st.locks.value[l]) ? "%s" : "L%s", b);
 				}
 				return;
 			}
@@ -3113,7 +3124,7 @@ struct Surface {
 		auto to = m->seq[t].now().s[i].locks;
 		if (e.op == core::EA_UNLOCK)
 			to.remove(p);
-		else if (!to.set(p, onde::lockNorm(p, std::isfinite(e.v) ? e.v : onde::params()[p].def))) {
+		else if (!to.set(p, core::stepStore(onde::lockNorm(p, m->slot(t).s.v[p]), onde::lockNorm(p, std::isfinite(e.v) ? e.v : onde::params()[p].def), onde::params()[p].stepped))) {
 			guide.say("LOCKS: eight on this step already");
 			return;
 		}
@@ -3129,7 +3140,7 @@ struct Surface {
 			const auto& l = m->seq[ot].now().s[oi].locks;
 			for (int k = 0; k < l.kMax; k++)
 				if (l.id[k] >= 0 && l.id[k] < onde::P_COUNT)
-					editor.showLock(used++, ot * kRefs + l.id[k], onde::lockReal(l.id[k], l.value[k]));
+					editor.showLock(used++, ot * kRefs + l.id[k], onde::lockReal(l.id[k], core::stepPlay(onde::lockNorm(l.id[k], m->slot(ot).s.v[l.id[k]]), l.value[k])), l.value[k]);
 		}
 		editor.showLocksEnd(open ? key : -1, used);
 		appcore::StepsBoard& b = editor.steps;
@@ -3360,7 +3371,7 @@ struct Surface {
 		if (const int on = editor.panelElement.load(std::memory_order_relaxed); on >= 0 && on < kTracks)
 			for (int k = 0; k < 8; k++)
 				if (m->tr[on].lockId[k] >= 0)
-					editor.showLock(heard++, on * kRefs + m->tr[on].lockId[k], m->tr[on].lockV[k]);
+					editor.showLock(heard++, on * kRefs + m->tr[on].lockId[k], m->played(on, m->tr[on].lockId[k]));
 		editor.showLocksEnd(-1, heard);
 		editor.showChains(true);
 		for (int i = 0; i < kScenes; i++)

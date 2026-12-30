@@ -385,20 +385,22 @@ struct BodySpec {
 	float knock;                      // the noise of the strike
 	float level;                      // on the level of the others (tests/moteurs/rosee_dew.cpp)
 };
+// Levels include the energy lost or gained when repeated pitches
+// restart their modes. The gong also restarts its delayed bloom.
 constexpr BodySpec kSpecs[BM_COUNT] = {
 	{0, {}, {}, {}, 0.f, 0.f, 0.f, 0.f, 0.f},  // PLONK: not here
 	// BOWL: the bending modes of a singing bowl.
-	{6, {1.f, 2.76f, 5.12f, 7.95f, 11.2f, 14.9f}, {1.f, 0.72f, 0.42f, 0.22f, 0.1f, 0.05f}, {1.f, 0.62f, 0.36f, 0.2f, 0.12f, 0.08f}, 9.f, 0.9f, 0.f, 0.05f, 0.88f},
+	{6, {1.f, 2.76f, 5.12f, 7.95f, 11.2f, 14.9f}, {1.f, 0.72f, 0.42f, 0.22f, 0.1f, 0.05f}, {1.f, 0.62f, 0.36f, 0.2f, 0.12f, 0.08f}, 9.f, 0.9f, 0.f, 0.05f, 0.78f},
 	// HANDPAN: a note tuned on its octave and its twelfth, the shell around it.
-	{7, {1.f, 2.f, 3.f, 4.02f, 5.35f, 6.71f, 0.5f}, {1.f, 0.62f, 0.36f, 0.09f, 0.07f, 0.05f, 0.12f}, {1.f, 0.7f, 0.5f, 0.18f, 0.1f, 0.07f, 0.35f}, 2.6f, 0.3f, 0.f, 0.12f, 1.f},
+	{7, {1.f, 2.f, 3.f, 4.02f, 5.35f, 6.71f, 0.5f}, {1.f, 0.62f, 0.36f, 0.09f, 0.07f, 0.05f, 0.12f}, {1.f, 0.7f, 0.5f, 0.18f, 0.1f, 0.07f, 0.35f}, 2.6f, 0.3f, 0.f, 0.12f, 0.96f},
 	// BELL: a tube, (2n+1)^2; the ear puts its note an octave under 81.
-	{8, {0.617f, 1.21f, 2.f, 2.988f, 4.173f, 5.556f, 7.136f, 0.222f}, {0.3f, 0.6f, 1.f, 0.85f, 0.6f, 0.36f, 0.18f, 0.12f}, {1.1f, 1.f, 0.85f, 0.6f, 0.42f, 0.28f, 0.18f, 1.2f}, 6.f, 0.45f, 0.f, 0.08f, 1.15f},
+	{8, {0.617f, 1.21f, 2.f, 2.988f, 4.173f, 5.556f, 7.136f, 0.222f}, {0.3f, 0.6f, 1.f, 0.85f, 0.6f, 0.36f, 0.18f, 0.12f}, {1.1f, 1.f, 0.85f, 0.6f, 0.42f, 0.28f, 0.18f, 1.2f}, 6.f, 0.45f, 0.f, 0.08f, 1.24f},
 	// GONG: partials crowded together, the high ones bloom after the strike.
-	{8, {1.f, 1.483f, 1.932f, 2.546f, 2.984f, 3.761f, 4.633f, 6.21f}, {1.f, 0.75f, 0.85f, 0.7f, 0.62f, 0.5f, 0.42f, 0.3f}, {1.f, 0.8f, 0.75f, 0.55f, 0.48f, 0.36f, 0.28f, 0.2f}, 8.f, 1.7f, 0.09f, 0.04f, 1.45f},
+	{8, {1.f, 1.483f, 1.932f, 2.546f, 2.984f, 3.761f, 4.633f, 6.21f}, {1.f, 0.75f, 0.85f, 0.7f, 0.62f, 0.5f, 0.42f, 0.3f}, {1.f, 0.8f, 0.75f, 0.55f, 0.48f, 0.36f, 0.28f, 0.2f}, 8.f, 1.7f, 0.09f, 0.04f, 1.98f},
 	// KALIMBA: a tine held at one end, 1 : 6.27 : 17.55, on its box.
-	{4, {1.f, 6.267f, 17.55f, 2.01f}, {1.f, 0.3f, 0.12f, 0.16f}, {1.f, 0.16f, 0.06f, 0.4f}, 1.5f, 0.12f, 0.f, 0.22f, 1.f},
+	{4, {1.f, 6.267f, 17.55f, 2.01f}, {1.f, 0.3f, 0.12f, 0.16f}, {1.f, 0.16f, 0.06f, 0.4f}, 1.5f, 0.12f, 0.f, 0.22f, 0.94f},
 	// CUP: a glass that is tapped.
-	{5, {1.f, 2.32f, 4.25f, 6.63f, 9.38f}, {1.f, 0.55f, 0.35f, 0.2f, 0.1f}, {1.f, 0.6f, 0.36f, 0.22f, 0.14f}, 2.2f, 0.7f, 0.f, 0.06f, 1.f},
+	{5, {1.f, 2.32f, 4.25f, 6.63f, 9.38f}, {1.f, 0.55f, 0.35f, 0.2f, 0.1f}, {1.f, 0.6f, 0.36f, 0.22f, 0.14f}, 2.2f, 0.7f, 0.f, 0.06f, 0.96f},
 	// BAMBOO: a pipe closed at one end, 1 : 3 : 5, that dies at once.
 	{5, {1.f, 2.98f, 4.93f, 6.86f, 1.62f}, {1.f, 0.42f, 0.22f, 0.12f, 0.3f}, {1.f, 0.5f, 0.32f, 0.2f, 0.45f}, 0.28f, 0.f, 0.f, 0.5f, 1.3f},
 };
@@ -490,10 +492,13 @@ struct Bank {
 				ax[k] = ay[k] = bx[k] = by[k] = bloom[k] = 0.f;
 		// One loudness whatever the controls: between the sum (the peak) and the power.
 		const float norm = sum > 1e-6f ? s.level / (0.45f * sum + 0.55f * std::sqrt(square)) : 0.f;
+		// Bamboo's short modes lose energy within the attack window. Scale
+		// the strike by the square root of the decay ratio, up to 3.5 dB.
+		const float strikeGain = h.model == BM_BAMBOO ? std::sqrt(clamp(0.8f / seconds, 1.f, 2.25f)) : 1.f;
 		// A soft strike is duller too, not only quieter.
 		for (int k = 0; k < n; k++) {
 			const float v = h.vel * std::pow(h.vel > 0.02f ? h.vel : 0.02f, 0.25f * static_cast<float>(k > 3 ? 3 : k));
-			const float e = 0.5f * a[k] * norm * v;
+			const float e = 0.5f * a[k] * norm * v * strikeGain;
 			ax[k] += e;  // the sound is y: it starts from zero, no click
 			bx[k] += e;
 			// A sound held on the partial comes out as loud whatever the decay; of any other
@@ -576,14 +581,12 @@ struct Chimes {
 				at = i;
 		const bool again = at >= 0;
 		if (again) {
-			// The mallet that comes back stops a part of what rings: struck on and on, a body
-			// does not swell. What it stops goes out in 2 ms (`left`), no step.
-			constexpr float kKept = 0.72f;
+			// Keep the outgoing sample for continuity. Restart all modes
+			// (including bloom) without adding their residual phases.
 			float s = 0.f;
-			Bank next = bank[at];
-			left += (1.f - kKept) * next.process(s);
-			leftSide += (1.f - kKept) * s;
-			bank[at].scale(kKept);
+			left += bank[at].process(s);
+			leftSide += s;
+			bank[at].clear();
 		}
 		if (at < 0) {
 			for (int i = 0; i < kBanks && at < 0; i++)

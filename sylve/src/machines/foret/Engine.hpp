@@ -37,6 +37,7 @@
 // pitch envelope, the LFO and the pressure (Controls::pitch) are. No bit set:
 // TUNE is read as it always was, to the sample.
 #include "Fx.hpp"
+#include "../../core/ExportRelease.hpp"
 #include "../../core/SepFade.hpp"  // (v1 coherence) an own jack fades in / out of the mix
 #include "Dynamics.hpp"
 #include "../../core/Insert.hpp"
@@ -138,6 +139,8 @@ struct TrackVoice {
 	bool dozeHit = false;
 	lib::Controls controls;       // what the voice plays now (base + locks + pressure)
 	uint64_t lockMask = 0;        // locks of the hit that sounds (a bit a sound param): they hold until the next hit
+	int movingCount = 0;
+	Lock moving[kStepLocks];
 	float lock[kPatternLockIds] = {};    // (ultime) the sound params, then the sends and the insert (LockExtra)
 	float velocity = 0.f;
 	float mute = 1.f;             // the gain of the mute, ramped
@@ -606,8 +609,10 @@ struct Engine {
 		pending.clear();
 		fires.clear();
 		lastTick = -1;
+		const bool release = core::exportRelease.load(std::memory_order_relaxed);
 		for (int t = 0; t < kTracks; t++) {
 			playingStep[t] = -1;
+			if (!release) voice[t].fx.startChoke();  // 5 ms, leaving the returns alone
 			voice[t].fx.quenchOn = true;  // (reana3) what sounds now: its resonance quenched
 		}
 	}
@@ -1122,7 +1127,7 @@ struct Engine {
 		const Step& nx = tr.steps[(step + 1) % len];
 		uint64_t mask = 0, freeMask = 0;
 		auto add = [&](int k, float from) {
-			if (k < 0 || k >= kPatternLockIds || k == LK_DTYPE || ((mask >> k) & 1ull))  // (lot 1512, verrous) a TYPE never slides
+			if (k < 0 || k >= kPatternLockIds || patternLockDef(k).stepped || k == LK_DTYPE || ((mask >> k) & 1ull))  // (lot 1512, verrous) a TYPE never slides
 				return;
 			mask |= 1ull << k;
 			v.slideFrom[k] = from;
@@ -1140,7 +1145,7 @@ struct Engine {
 		if (nx.on)
 			for (int i = 0; i < nx.nlocks; i++)
 				if (!((nextOff >> i) & 1u))
-					add(nx.lock[i].id, lockOwn(t, nx.lock[i].id, params));
+					add(nx.lock[i].id, core::nativeOffset(nx.lock[i].value) ? -64.f : lockOwn(t, nx.lock[i].id, params));
 		const int sp = tr.speed < kTrackSpeeds ? tr.speed : kSpeedNormal;
 		v.slideMask = mask;
 		v.slideFree = freeMask;
@@ -1160,7 +1165,8 @@ struct Engine {
 			if (!((v.slideMask >> k) & 1ull))
 				continue;
 			const float to = ((v.slideFree >> k) & 1ull) ? lockOwn(t, k, params) : v.slideTo[k];
-			v.lock[k] = core::lockSlideAt(v.slideFrom[k], to, ph);
+			const float base = lockOwn(t, k, params);
+			v.lock[k] = core::lockSlideAt(stepLockPlayed(k, base, v.slideFrom[k]), stepLockPlayed(k, base, to), ph);
 			v.lockMask |= 1ull << k;
 		}
 	}
@@ -1179,6 +1185,7 @@ struct Engine {
 			return false;
 		}
 		v.lockMask = 0;
+		v.movingCount = 0;
 		v.rollPitch = 0.f;  // (v2 styles rythme) a hand roll sets its own after the strike
 		const bool sameSlide = f.from == FROM_STEP && v.slideMask && f.pattern == v.slidePat && f.step == v.slideStep && v.slideAge < v.slideLen;
 		if (!sameSlide)
@@ -1188,7 +1195,9 @@ struct Engine {
 			for (int i = 0; i < st.nlocks; i++) {
 				int k = st.lock[i].id;
 				if (k < kPatternLockIds && !((f.lockOff >> i) & 1u)) {  // (lot 1412, condverrou) its condition failed: the track's value
-					v.lock[k] = st.lock[i].value;
+					if (core::nativeOffset(st.lock[i].value))
+						v.moving[v.movingCount++] = st.lock[i];
+					v.lock[k] = stepLockPlayed(k, lockOwn(t, k, params), st.lock[i].value);
 					v.lockMask |= 1ull << k;
 				}
 			}
@@ -1921,6 +1930,12 @@ struct Engine {
 					}
 				}
 			}
+			if (block && v.lockMask)
+				for (int i = 0; i < v.movingCount; ++i) {
+					const int k = v.moving[i].id;
+					if (((v.lockMask & ~v.slideMask) >> k) & 1ull)
+						v.lock[k] = stepLockPlayed(k, lockOwn(t, k, params), v.moving[i].value);
+				}
 			if (v.slideMask) {  // (lot 0812D, verrous, G2) the locks slide, a control block at a time
 				v.slideAge += 1.0;
 				if (block)

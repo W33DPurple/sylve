@@ -684,7 +684,7 @@ struct Voice {
 			case F_ACID: {
 				float slide = sw * std::pow(std::fmax(0.f, 1.f - p / 0.4f), 2.f);
 				hz = r.f0 * std::exp2(slide);
-				float fenv = std::exp(-p * (3.f + 4.f * (1.f - r.tone)));
+				float fenv = std::exp(-p * (3.5f + 4.f * (1.f - r.tone)));
 				float wob = std::fabs(r.curve) * 1.5f * orage::fastSin01(wrap01(lfoPh));
 				float base = 80.f * std::exp2(r.tone * 6.f);
 				cut = base * std::exp2((0.6f + 0.4f * asw) * 5.f * fenv + wob);
@@ -770,7 +770,7 @@ struct Voice {
 				else
 					lfo = ph0 < 0.5f ? 2.f * ph0 : 2.f - 2.f * ph0;
 				hz = r.f0 * std::exp2(depth * (sw >= 0.f ? lfo : -lfo));
-				cut = 600.f + 9000.f * r.tone;
+				cut = 600.f + 9000.f * r.tone * (0.65f + 0.35f * lfo);
 				a.set(cut, 0.7f + 4.f * r.reso, sr);
 				e = (t < 0.005f ? t / 0.005f : 1.f) * (p > 0.9f ? (1.f - p) / 0.1f : 1.f);
 				break;
@@ -1262,7 +1262,7 @@ struct Voice {
 				if (!snd.clean)
 					w = morphWave(wrap01(ph[0] + 0.159f * m), hzDt, r.shape);
 				float nz = noise.white() * (r.noise * (0.25f * env + std::exp(-t / 0.002f)));
-				a.process(w + nz);
+				a.process((w + nz) * c01(t * 500.f));
 				y = a.lp;
 				break;
 			}
@@ -1276,7 +1276,7 @@ struct Voice {
 					fmPh = wrap01(fmPh + hzDt * 1.414f);
 					w *= (1.f - r.fm) + r.fm * 1.6f * orage::fastSin01(fmPh);
 				}
-				w += noise.white() * r.noise * 0.3f;
+				w += noise.white() * r.noise * (0.3f + 0.9f * env * env);
 				a.process(w);
 				y = a.lp;
 				break;
@@ -1311,11 +1311,11 @@ struct Voice {
 				if (bend != 1.f)
 					evHz *= bend;
 				ph[0] = wrap01(ph[0] + clampf(evHz * dt, 0.f, 0.45f));
-				float be = tb < 0.001f ? tb / 0.001f : std::exp(-(tb - 0.001f) / (0.35f * d));
+				float be = tb < 0.001f ? tb / 0.001f : std::exp(-(tb - 0.001f) / (0.38f * d));
 				float w = orage::fastSin01(ph[0]);
 				w += r.shape * 0.3f * w * w * w;
 				a.process(w * be * evAmp);
-				y = 1.2f * a.lp;
+				y = 1.15f * a.lp;
 				evLeft--;
 				break;
 			}
@@ -1357,13 +1357,13 @@ struct Voice {
 				float nz = noise.white();
 				a.process(nz);
 				float nmix = rise ? a.bp * 2.2f : a.lp * 1.4f;
-				y = nmix * r.noise + tone * (1.f - 0.6f * r.noise);
+				y = nmix * r.noise + tone * (1.f - (rise ? 0.75f : 0.78f) * r.noise);
 				break;
 			}
 			case F_IMPACT: {
 				ph[0] = wrap01(ph[0] + hzDt);
 				float boom = orage::fastSin01(ph[0]);
-				float crackEnv = std::exp(-t / 0.015f);
+				float crackEnv = 0.75f * std::exp(-t / 0.038f);
 				float nz = noise.white() * crackEnv * r.noise * 2.f;
 				a.process(nz);
 				float metal = 0.f;
@@ -1412,7 +1412,7 @@ struct Voice {
 				w += noise.white() * r.noise * 0.4f;
 				f1.process(w);
 				f2.process(w);
-				y = 1.3f * (f1.bp + 0.7f * f2.bp);
+				y = 1.28f * (f1.bp + 0.53f * f2.bp);
 				evLeft--;
 				break;
 			}
@@ -1453,6 +1453,8 @@ struct Voice {
 				int pos = evLen - evLeft;
 				int ramp = static_cast<int>(0.001f * sr) + 1;
 				float gate = pos < ramp ? static_cast<float>(pos) / ramp : (evLeft < ramp ? static_cast<float>(evLeft) / ramp : 1.f);
+				// Release each fragment before the next gate, even on a repeat.
+				gate *= c01(6.f * static_cast<float>(evLeft) / evLen);
 				float w = 0.f;
 				if (evKind == 0) {
 					ph[0] = wrap01(ph[0] + hzDt);
@@ -1476,7 +1478,7 @@ struct Voice {
 				f1.process(in);
 				f2.process(in);
 				f3.process(in);
-				y = 2.f * (f1.bp + 0.6f * f2.bp + 0.25f * f3.bp);
+				y = 2.f * (f1.bp + 0.48f * f2.bp + 0.18f * f3.bp);
 				break;
 			}
 			case F_SAMPLE: {  // (lot 0412) a take of another machine
