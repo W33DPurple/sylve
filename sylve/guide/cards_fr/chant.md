@@ -10,7 +10,7 @@
 - **SOURCE** : l'octave, à quel point il suit l'accord
 - **MOD** : expression, vibrato
 - **SEQ** : longueur, pas
-- **+STYLE** : le style de GEN, une contre-mélodie, une basse tirée de la mélodie
+- **GEN** → **THE TUNE** règle le style et le mouvement de la mélodie.
 
 ## Essayer
 ### Un air psychill

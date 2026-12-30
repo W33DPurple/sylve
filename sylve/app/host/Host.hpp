@@ -88,13 +88,16 @@ struct Host {
 
 	// sessions (.vcv)
 	void newSession();
-	void startSession();  // the one shipped (res/start.vcv): four machines that play, untitled
+	bool startSession();  // the one shipped (res/start.vcv): four machines that play, untitled
 	void open(const std::string& path);
 	void openDialog();
 	void save();
 	void saveAs();
 	bool importRack();  // the rack open in VCV Rack, copied; Rack's files are only read
+	static std::string checkSession(json_t* root);
 	std::string sessionName() const;
+	bool genReady();
+	bool waitForGen(bool closing = false);
 	void autoSave();  // the session into its own file, when it has one and changed
 	bool autoSaveOn = true;
 	void keepCopy();  // of the session, dated, in Sessions/Copies automatiques (the last 60)

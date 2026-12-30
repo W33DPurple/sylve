@@ -63,7 +63,8 @@ struct OndeModels final : FilterModels {
 
 	void setSampleRate(float sr) {
 		for (int i = 0; i < kVoices * kSlots; i++) {
-			slot[i].bf.setSampleRate(sr);
+			// All slots start from the same 30 ms of WASP at rest.
+			slot[i].bf.setSampleRate(sr, i ? &slot[0].bf.cmos : nullptr);
 			slot[i].hold = slot[i].fade = slot[i].out = 0.f;
 			slot[i].twin = slot[i].one = false;
 		}

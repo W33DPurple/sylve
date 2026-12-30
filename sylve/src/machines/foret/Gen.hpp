@@ -42,6 +42,7 @@
 #include "../MeterGrid.hpp"  // (lot2012 mesure2) a bar of the rack's meter
 
 #include <cstdint>
+#include <numeric>
 
 namespace foret {
 
@@ -110,13 +111,16 @@ enum GenStyle : uint8_t { GS_PSY, GS_PSYCHILL, GS_TECHNO, GS_HOUSE, GS_DNB, GS_B
 	GS_FREE,  // (lot 1212 styles) no genre's frame: every role by chance, no four on the floor, LIBERTE 50 % at least
 	GS_MINIMAL, GS_DISCO, GS_JAZZ, GS_SWING, GS_DUBTECH, GS_TRANCE,  // (corr rythme, C15) the rack's genres, at the end: a style saved keeps its number
 	GS_CLASSIC,  // (corr2 rythme, R10, U22) the rack's CLASSIC: the orchestra (timpani), no kick
+	GS_ELECTRO, GS_HARDSTYL, GS_DRILL,
+	GS_AMAPIANO, GS_GQOM, GS_BAILE, GS_JERSEY, GS_UKFUNKY, GS_KWAITO, GS_BOUNCE, GS_AFROHOUS, GS_PHONK, GS_EBM, GS_REGGAE,
 	kGenStyles };
 constexpr const char* kGenStyleSteps =
 	"PSY|PSYCHILL|TECHNO|HOUSE|DNB|BREAKS|DUB|ORIENT|TRAP|AFRO|GARAGE|DUBSTEP|REGGAETN|BOOMBAP|LATIN|FUNK"
 	"|TEKNO|HARDTEK|HARDTECH|HARDCORE|GOA|FULL-ON|DARKPSY|HI-TECH|AMBIENT|DOWNTMPO|TRIBE|FOREST|INDUS"
 	"|MENTAL|ACIDCORE|FREE"  // (lot 0812D mental), (lot 1212 styles)
 	"|MINIMAL|DISCO|JAZZ|SWING|DUBTECH|TRANCE"  // (corr rythme, C15)
-	"|CLASSIC";  // (corr2 rythme, R10)
+	"|CLASSIC|ELECTRO|HARDSTYL|DRILL"
+	"|AMAPIANO|GQOM|BAILE|JERSEY|UKFUNKY|KWAITO|BOUNCE|AFROHOUS|PHONK|EBM|REGGAE";  // (corr2 rythme, R10)
 // (v6) The names shown, written as RACINE and LIANE write the same genres
 // (FULL-ON, HI-TECH, DNB, BREAKS); saved by kGenStyleKeys, never by these.
 constexpr const char* kGenStyleNames[kGenStyles] = {"PSY", "PSYCHILL", "TECHNO", "HOUSE", "DNB", "BREAKS", "DUB", "ORIENT",
@@ -125,14 +129,16 @@ constexpr const char* kGenStyleNames[kGenStyles] = {"PSY", "PSYCHILL", "TECHNO",
                                                     "AMBIENT", "DOWNTMPO", "TRIBE", "FOREST", "INDUS",
                                                     "MENTAL", "ACIDCORE", "FREE",  // (lot 0812D mental), (lot 1212 styles)
                                                     "MINIMAL", "DISCO", "JAZZ", "SWING", "DUBTECH", "TRANCE",  // (corr rythme, C15)
-                                                    "CLASSIC"};  // (corr2 rythme, R10)
+                                                    "CLASSIC", "ELECTRO", "HARDSTYL", "DRILL",
+	"AMAPIANO", "GQOM", "BAILE", "JERSEY", "UKFUNKY", "KWAITO", "BOUNCE", "AFROHOUS", "PHONK", "EBM", "REGGAE"};  // (corr2 rythme, R10)
 constexpr const char* kGenStyleKeys[kGenStyles] = {"psy", "psychill", "techno", "house", "dnb", "break", "dub", "orient",
                                                    "trap", "afro", "garage", "dubstep", "reggaeton", "boombap", "latin", "funk",
                                                    "tekno", "hardtek", "hardtech", "hardcore", "goa", "fullon", "darkpsy", "hitech",
                                                    "ambient", "downtempo", "tribe", "forest", "indus",
                                                    "mental", "acidcore", "free",  // (lot 0812D mental), (lot 1212 styles)
                                                    "minimal", "disco", "jazz", "swing", "dubtech", "trance",  // (corr rythme, C15)
-                                                   "classic"};  // (corr2 rythme, R10)
+                                                   "classic", "electro", "hardstyl", "drill",
+	"amapiano", "gqom", "baile", "jersey", "ukfunky", "kwaito", "bounce", "afrohous", "phonk", "ebm", "reggae"};  // (corr2 rythme, R10)
 /// (SONS4) The styles a page: the pads of Shift + New (row 1 the first page, row 3 the second).
 constexpr int kGenStylePage = 8;
 /// (v6) The order of the styles on the pads of Shift + New (the numbers saved
@@ -150,7 +156,8 @@ constexpr int kGenStyleOrder[kGenStyles] = {
 	GS_MENTAL, GS_ACIDCORE,  // (lot 0812D mental) after them, last of the fourth page (their kits on HOUSE's page: HARD/PSY's is full)
 	GS_FREE,  // (lot 1212 styles) the fourth page's last pad ((corr rythme) kept there: the same gesture at the same place)
 	GS_MINIMAL, GS_DUBTECH, GS_TRANCE, GS_DISCO, GS_JAZZ, GS_SWING,  // (corr rythme, C15) a fifth page: techno's, then the swung ones
-	GS_CLASSIC};  // (corr2 rythme, R10) after them
+	GS_CLASSIC, GS_ELECTRO, GS_HARDSTYL, GS_DRILL,
+	GS_AMAPIANO, GS_GQOM, GS_BAILE, GS_JERSEY, GS_UKFUNKY, GS_KWAITO, GS_BOUNCE, GS_AFROHOUS, GS_PHONK, GS_EBM, GS_REGGAE};  // (corr2 rythme, R10) after them
 /// (v6) The style at place `i` of kGenStyleOrder, -1 = none.
 inline int genStyleAtPlace(int i) { return i >= 0 && i < kGenStyles ? kGenStyleOrder[i] : -1; }
 /// (v9 gen browse) The place of style `st` in kGenStyleOrder (0 when it is none):
@@ -239,6 +246,14 @@ struct GenSettings {
 	/// (lot2012 mesure2) Never saved: the rack's meter (core::meter::Id) GEN writes a bar
 	/// of, set by the surface from Core; 0 = 4/4, the grids of before as they are.
 	uint8_t meter = 0;
+	struct Lane {
+		float density = 0.5f, liberty = 0.f;
+		uint8_t target = 0;  // follow, notes, sound, both
+	};
+	Lane lane[kTracks];
+	float densityOf(int t) const {
+		return std::max(0.f, std::min(1.f, density + (lane[t].density - 0.5f)));
+	}
 	bool kept(int t) const { return (keep >> t) & 1u; }
 };
 
@@ -289,13 +304,13 @@ constexpr const char* kGrid[kGenStyles][kGenRoles] = {
 	// AFRO
 	{"X...x...X...x...", "...5..x....5.x..", "....7.......x...", "x6x6x6x6x6x6x6x6", "..x...x...x...x.", "..6.5..6.x..6.5.", "...4.......4...."},
 	// GARAGE
-	{"X.........x....3", "......4......4..", "....x.......x...", "x.x5x.x5x.x5x.x5", "..x.......x.....", "...5..5....5..4.", ".......4.......4"},
+	{"X......5...x..3.", "...5.....x....4.", "....x.......x...", "x.x5x.x5x.x5x.x5", "..x.......x.....", "...5..5....5..4.", ".......4.......4"},
 	// DUBSTEP
-	{"X.........5.....", "......5.........", "........X.......", "x.5.x.5.x.5.x.5.", "......4.......4.", "...4.....4....3.", "4..............."},
+	{"X............5..", "......x...5...x.", "........X.......", "x.5.x.5.x.5.x.5.", "......4.......4.", "...4.....4....3.", "4..............."},
 	// REGGAETON
 	{"X...X...X...X...", "x.......x.......", "...x..x....x..x.", "x.x.x.x.x.x.x.x.", "......4.......4.", "..5...x.x.....x.", "........4......."},
 	// BOOMBAP
-	{"X.........x.5...", "......4.....4...", "....X..2....X.3.", "x.x.x.x.x.x.x.x.", "..............4.", ".......4.......4", "x...........4..."},
+	{"X..5......x..5..", "......4.....4...", "....X..2....X.3.", "x.x.x.x.x.x.x.x.", "..............4.", ".......4.......4", "x...........4..."},
 	// LATIN
 	{"X.......x.......", "...x...5...x...5", "....x.......x...", "x.xx.x.xx.x.x.xx", "x...x...x...x...", "x..x..x...x.x...", "......4.......4."},
 	// FUNK
@@ -322,7 +337,7 @@ constexpr const char* kGrid[kGenStyles][kGenRoles] = {
 	// AMBIENT
 	{"x...............", ".........3......", "............3...", "3...3...3...3...", "........3.......", "..3.....3....3..", "4.......4......."},
 	// DOWNTMPO
-	{"X......x..x.....", "..........4.....", "....X.......X...", "x.x.x.x.x.x.x.x.", "..............4.", "...3.....3....3.", "x...........4..."},
+	{"X......x.....4..", "..4.......x.....", "....X.......X...", "x.x.x.x.x.x.x.x.", "..............4.", "...3.....3....3.", "x...........4..."},
 	// (v4 balayage) TRIBE
 	{"X...X...X...X...", ".......4.......4", "..........4...6.", "5.5.5.5.5.5.5.5.", "..x...x...x...x.", "..6.5.x..6.5.x.6", "...4..4....4..4."},
 	// FOREST
@@ -359,6 +374,34 @@ constexpr const char* kGrid[kGenStyles][kGenRoles] = {
 	// drum (LOW) on the bar, the triangle, the snare's roll into the bar, a crash or
 	// a gong now and then, the taiko's (PERC) sparse strokes
 	{"................", "X.......3.......", "............3.45", "....4.......3...", "3...............", "....3.....3.....", "X.......x...x.4."},
+	// ELECTRO: broken 808, backbeat, cowbell answer
+	{"X..x..x...x.....", ".......5......x.", "....X.......X...", "x.x5x.x.x.x5x.x.", "......x.......5.", "..x..5...x.x....", "x......x......4."},
+	// HARDSTYL: four long tails, reverse bass, short clap
+	{"X...X...X...X...", "..x...x...x...x.", "....x.......X...", "x..5x..5x..5x..5", "..x...x...x...x.", ".......4.....4.x", "x.......4......."},
+	// DRILL: displaced kick, snare on three, groups of three sixteenths
+	{"X......x...x..5.", "...5......x....x", "........X....4..", "x..x..x.x..x..x.", ".....4.......x..", "....4....5.....x", "x......5...x...."},
+	// AMAPIANO
+	{"X...X...X...X...", "...x..x....x.xx.", "....X.......X...", "xxx.xxx.xxx.xxx.", "......x.......x.", "..x....x..x..x..", ".....x.....x...."},
+	// GQOM
+	{"...x..x....x....", "x.......x....x..", "......x.......x.", "..x..x..x.x..x..", ".......x.......x", "x..xx....x..x.x.", ".x......x......."},
+	// BAILE
+	{"X..x..x.X..x..x.", "..x......x...x..", "....X.....x.X...", "x.x...x.xx..x.x.", ".......x.......x", "x..x..x...x..x..", ".....x..x.....x."},
+	// JERSEY
+	{"X...X...X...Xx.x", "..x...x...x.....", "....X.......X...", "x.x...x.x.x.....", "......x.......x.", "...x...x...x....", "..x......x......"},
+	// UKFUNKY
+	{"X...X.x....x....", "..x......x....x.", "....X.....x.X...", "x.x..xx.x.x.x.x.", "...x.......x....", "x..x..x..x....x.", ".......x.....x.."},
+	// KWAITO
+	{"X...X...X...X...", "..x.......x...x.", "....X.......X...", "x.x...x.x.x.x.x.", "......x.........", "...x.....x....x.", "..x........x...."},
+	// BOUNCE
+	{"X...X...X...X...", "..x...x...x...x.", "....X.......X...", "x...x...x...x...", "..x...x...x...x.", ".......x.......x", "..x...x...x...x."},
+	// AFROHOUS
+	{"X...X...X...X...", "...x...x..x...x.", "....X.......X...", "xxx.xxx.xxx.xxx.", "..x...x...x...x.", "x..x..x...x..x..", ".....x...x....x."},
+	// PHONK
+	{"X..x..x....x..x.", "x..x..x....x..x.", "........X.......", "x.xxx.x.x.xxx.x.", ".....x.......x..", "x..x.x.xx.x..x.x", "x..x.x.xx.x..x.x"},
+	// EBM
+	{"X...X...X...X...", "x.x.x.x.x.x.x.x.", "....X.......X...", "x.x.x.x.x.x.x.x.", "..........x...x.", "...x...x...x...x", "..x...x...x...x."},
+	// REGGAE
+	{"........X.......", "...x..x....x..x.", "........X.......", "x.x.x.x.x.x.x.x.", "......x.......x.", "..x...x...x...x.", "..x...x...x...x."},
 };
 /// (corr rythme, C15, E14 / G25) The swing of EIGHTHS a style keeps at least
 /// (the GEN's SWING above it wins): a hit on the third sixteenth of a beat
@@ -369,16 +412,18 @@ constexpr const char* kGrid[kGenStyles][kGenRoles] = {
 constexpr float kStyleSwing8[kGenStyles] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f,
                                             0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f,
                                             0.f, 0.f, 1.f, 0.85f, 0.f, 0.f,  // MINIMAL DISCO JAZZ SWING DUBTECH TRANCE
-                                            0.f};  // (corr2 rythme, R10) CLASSIC
+                                            0.f, 0.f, 0.f, 0.f,
+	0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.10f, 0.00f, 0.00f, 0.00f, 0.00f, 0.18f};  // CLASSIC, ELECTRO, HARDSTYL, DRILL
 static_assert(sizeof(kStyleSwing8) / sizeof(kStyleSwing8[0]) == kGenStyles, "a swing of eighths a style");
-/// (SONS4) The swing a style keeps at least (the GEN's SWING above it wins).
-constexpr float kStyleSwing[kGenStyles] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.15f, 0.35f, 0.f, 0.f, 0.45f, 0.f, 0.2f,
+/// SWING runs from the style floor to full shuffle.
+constexpr float kStyleSwing[kGenStyles] = {0.f, 0.12f, 0.f, 0.28f, 0.f, 0.14f, 0.f, 0.f, 0.f, 0.15f, 0.35f, 0.f, 0.f, 0.45f, 0.f, 0.2f,
                                            0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.1f, 0.3f,  // (v2 styles rythme)
                                            0.f, 0.f, 0.f,  // (v4 balayage) TRIBE FOREST INDUS
                                            0.f, 0.f,  // (lot 0812D mental) MENTAL ACIDCORE: straight
                                            0.f,  // (lot 1212 styles) FREE: the GEN's SWING
-                                           0.1f, 0.f, 0.f, 0.f, 0.f, 0.f,  // (corr rythme, C15) MINIMAL a little; DISCO, TRANCE, DUBTECH straight; JAZZ, SWING: kStyleSwing8
-                                           0.f};  // (corr2 rythme, R10) CLASSIC straight
+                                           0.1f, 0.16f, 0.f, 0.f, 0.14f, 0.f,
+                                           0.f, 0.18f, 0.f, 0.22f,
+	0.38f, 0.08f, 0.14f, 0.00f, 0.34f, 0.42f, 0.04f, 0.26f, 0.12f, 0.00f, 0.24f};  // CLASSIC, ELECTRO, HARDSTYL, DRILL
 /// ORIENT in 4/4: maqsum (above), baladi, saidi - the DOUM (KICK, LOW) and the TEK (SNARE).
 constexpr const char* kOrientDoum[3] = {"X.......x.......", "X.x.....x.......", "X.....x.x......."};
 constexpr const char* kOrientTek[3] = {"..x...x.....x...", "......x.....x...", "..x.........x..."};
@@ -441,12 +486,12 @@ constexpr GridVar kGridAlt[kGenStyles][3] = {
 	 {{N_, "......x.....x...", "....x.......x...", "..x...x...x...x.", N_, "x..x...x..x...x.", "..4..4....4....."}, 0.f}},
 	// GARAGE: 2-step, speed garage, broken
 	{{{"X......x..x.....", N_, "....x.......x..3", N_, N_, "..5...5...5..4..", N_}, 0.f},
-	 {{"X...x...X...x...", N_, N_, N_, "..x...x...x...x.", "...5..5.5..5..5.", N_}, 0.f},
-	 {{"X.........x.x...", N_, "....x..3....x...", "x5x.x5x.x5x.x5x.", N_, N_, "...4.......4...."}, 0.f}},
+	 {{"X...x...X...x...", "...x.......x....", N_, N_, "..x...x...x...x.", "...5..5.5..5..5.", N_}, 0.f},
+	 {{"X.....x....x..4.", N_, "....x..3....x...", "x5x.x5x.x5x.x5x.", N_, N_, "...4.......4...."}, 0.f}},
 	// DUBSTEP
-	{{{"X..........x....", N_, N_, "x...x...x...x...", N_, "......4..4....3.", N_}, 0.f},
-	 {{"X.....x...x.....", N_, "........X.....3.", "x.x.x.x.x5x.x5x5", N_, N_, N_}, 0.f},
-	 {{"X.......4.....4.", N_, N_, "x5x5x.5.x5x5x.5.", "............4...", N_, "........4......."}, 0.f}},
+	{{{"X..........x....", "...x..........x.", N_, "x...x...x...x...", N_, "......4..4....3.", N_}, 0.f},
+	 {{"X.....x...x.....", "..x....5.....x..", "........X.....3.", "x.x.x.x.x5x.x5x5", N_, N_, N_}, 0.f},
+	 {{"X.......4.....4.", ".....x.....x...5", N_, "x5x5x.5.x5x5x.5.", "............4...", N_, "........4......."}, 0.f}},
 	// REGGAETON
 	{{{N_, N_, "...x..x....x.x..", "x.xxx.xxx.xxx.xx", N_, "..x...x...x...x.", N_}, 0.f},
 	 {{N_, N_, N_, "x5x5x5x5x5x5x5x5", N_, "x..x..x.x..x..x.", "......4.......4."}, 0.f},
@@ -502,7 +547,7 @@ constexpr GridVar kGridAlt[kGenStyles][3] = {
 	// DOWNTMPO: trip-hop, broken, half time
 	{{{"X.......x.x.....", N_, N_, "x.x.x.xxx.x.x.x.", N_, "......3.......3.", N_}, 0.f},
 	 {{"X..x......x.....", N_, "....X..3....X...", "x.x5x.x5x.x5x.x5", N_, N_, "x.......4......."}, 0.f},
-	 {{"X.........x.....", N_, "........X.......", N_, "......4.......4.", "...3..3....3..3.", N_}, 0.f}},
+	 {{"X.........x.....", "..........4.....", "........X.......", N_, "......4.......4.", "...3..3....3..3.", N_}, 0.f}},
 	// TRIBE
 	{{{N_, "...4...4...4...4", N_, "x.5.x.5.x.5.x.5.", N_, "x..x..x..x..x.x.", N_}, 0.f},
 	 {{N_, N_, "....4.......5.6.", N_, N_, "..x.5.6..x.5.6.x", "..4..4....4..4.."}, 0.f},
@@ -552,9 +597,65 @@ constexpr GridVar kGridAlt[kGenStyles][3] = {
 	 {{N_, N_, "....x.......x...", "5x5x5x5x5x5x5x5x", N_, N_, "........3......."}, 0.f},
 	 {{N_, N_, "....x..3....x..x", N_, "..x...x...x..3x.", "...3..3....3..3.", N_}, 0.f}},
 	// CLASSIC (no kick): the march, the timpani's crescendo, the strong first beat
-	{{{N_, "X...............", "x.......x..xx.x.", "................", "........3.......", N_, "X...x...X...x..."}, 0.f},
+	{{{N_, "X......4......3.", "x....3..x..xx.x.", "................", "........3.......", N_, "X...x...X...x..."}, 0.f},
 	 {{N_, "X...............", "................", N_, "................", "..........3.....", "X.....3.x.....45"}, 0.f},
 	 {{N_, "X.......X.......", "..............34", "....3...3.......", "............3...", N_, "X...x...x...X..."}, 0.f}},
+	// ELECTRO
+	{{{"X.....x...xx....", N_, "....X..o....X...", "x.x.x5x.x.x.x5x.", N_, "...x...x..x...x.", N_}, 0.f},
+	 {{"X..x....x..x..x.", "......x........5", N_, "xx..x.xx..x.x.x.", ".....x.......x..", N_, "..x.......x....."}, 0.f},
+	 {{"X....x.x..x....x", N_, "....X....o..X..o", "x..xx..xx..xx..x", N_, ".x....x....x....", N_}, 0.f}},
+	// HARDSTYL
+	{{{N_, ".5x...x...x..5x.", "....X.......X..4", "x.5.x.5.x.5.x.5.", N_, "...5...x...5...x", N_}, 0.f},
+	 {{"X...X...X...X.xx", "..x...x...x.....", "....x.......x.xx", "x..xx..xx..xx...", "..x...x...x.....", N_, "....x.......x..."}, 0.f},
+	 {{N_, ".......x.......x", "....x..4....X...", "x5x5x5x5x5x5x5x5", "..x.......x.....", "......x.......xx", N_}, 0.f}},
+	// DRILL
+	{{{"X.....x..x.....x", "...x.......5.x..", "........X......o", "x..x..x..x..x.xx", N_, ".....x.....5....", N_}, 0.f},
+	 {{"X..x.......x.x..", "......x.......x.", "....4...X.......", "x.xx..x.x.xx..x.", ".......x.......x", N_, "..x.......x....."}, 0.f},
+	 {{"X....x....x....x", ".......x.....x..", "........X..o..x.", "x..x.x..x..x.x..", N_, "..x...4.....x...", N_}, 0.f}},
+	// AMAPIANO
+	{{{"X...X...X.......", "..x..x.x...x..x.", "....X......xX...", N_, N_, "...x..x...x...x.", "x......x.....x.."}, 0.f},
+	 {{"X...X...X...X...", "...x..x...x...xx", "....X.......X...", N_, N_, ".x...x.....x....", "..x......x....x."}, 0.f},
+	 {{"X...X.....x.X...", "...x.x.x.x....x.", "....X..x....X...", N_, N_, "..x...x......x.x", ".....x....x....."}, 0.f}},
+	// GQOM
+	{{{"..x...x..x....x.", "x......x....x...", "...x.......x....", N_, N_, "x....x....x..x..", "....x....x......"}, 0.f},
+	 {{"...x...x..x..x..", ".x......x......x", "......x.....X...", N_, N_, "..x...x..x.x....", "x..........x...."}, 0.f},
+	 {{"...x..x....x..x.", "x....x...x......", "....X...X.....x.", N_, N_, ".x..x..x..x..x..", "..x.......x....."}, 0.f}},
+	// BAILE
+	{{{"X..x..x....x..x.", "..x.....x....x..", "....X.......X...", N_, N_, "x.x..x..x..x..x.", "......x..x......"}, 0.f},
+	 {{"X..x..x.X.....x.", ".....x...x.....x", "....X....x..X...", N_, N_, "x..x..x..x...x..", "..x....x...x...."}, 0.f},
+	 {{"X..x..x...xx..x.", "..x....x.x...x..", "....X......xX...", N_, N_, "x..x..x.x.x..x..", ".....x.....x..x."}, 0.f}},
+	// JERSEY
+	{{{"X...X..x....Xx.x", "..x...x....x....", "....X...X...X...", N_, N_, ".x....x..x......", "...x......x....."}, 0.f},
+	 {{"X...X.x.X...Xx.x", "..x......x.x....", "....X.......X...", N_, N_, "...x...x..x.....", ".x...x.........."}, 0.f},
+	 {{"X..x....X.x.Xx.x", ".....xx....x....", "....X......xX...", N_, N_, "..x..x.x...x....", "......x...x....."}, 0.f}},
+	// UKFUNKY
+	{{{"X...X..x..x.....", "..x...x......x.x", "....X....x..X...", N_, N_, "..x..x..x..x.x..", "...x..........x."}, 0.f},
+	 {{"X..x.x..X..x....", "......x...x..x..", "....X.......X...", N_, N_, "x..x..x...x.....", "..x......x.....x"}, 0.f},
+	 {{"X...X.x..x....x.", "..x.......xx....", "....X..x....X...", N_, N_, ".x...x.x..x..x..", "......x....x...."}, 0.f}},
+	// KWAITO
+	{{{"X...X...X...X...", "..x...x...x.....", "....X.......X...", N_, N_, ".x.....x.....x..", "......x.......x."}, 0.f},
+	 {{"X...X...X.......", "..x...x.......x.", "....X..x....X...", N_, N_, "...x......x.....", ".....x...x......"}, 0.f},
+	 {{"X...X...X...X...", "..x....x..x...x.", "....X......xX...", N_, N_, "......x..x.....x", "..x.......x..x.."}, 0.f}},
+	// BOUNCE
+	{{{"X...X...X...X...", "..x...xx..x...x.", "....X.......X...", N_, N_, "...x.......x...x", "..x...x...x....."}, 0.f},
+	 {{"X...X...X...X...", "..x...x...x...xx", "....X......xX...", N_, N_, ".x.....x.....x..", "..x...x...x...x."}, 0.f},
+	 {{"X...X...X.x.X...", "..x...x...x...x.", "....X..x....X...", N_, N_, ".....x.x.......x", "..x...x.......xx"}, 0.f}},
+	// AFROHOUS
+	{{{"X...X...X...X...", "...x..x....x..x.", "....X.....x.X...", N_, N_, "x.x..x..x..x.x..", ".......x.......x"}, 0.f},
+	 {{"X...X...X...X...", "..x....x..x..x..", "....X.......X...", N_, N_, "x..x..x..x..x.x.", "...x......x....."}, 0.f},
+	 {{"X...X...X...X...", "...x..x...x....x", "....X..x....X...", N_, N_, "x..x..x.x..x.x..", ".....x.....x..x."}, 0.f}},
+	// PHONK
+	{{{"X..x....X.x..x..", "x..x....x.x..x..", "........X.......", N_, N_, "x..x..x.x..xx.x.", "x..x..x.x..xx.x."}, 0.f},
+	 {{"X....x.x...x..x.", "x....x.x...x..x.", "........X.....x.", N_, N_, "x..x.xxx.xx..x..", "x..x.xxx.xx..x.."}, 0.f},
+	 {{"X..x..x..x...x..", "x..x..x..x...x..", "....X...X.......", N_, N_, "x..x.x..x.x....x", "x..x.x..x.x....x"}, 0.f}},
+	// EBM
+	{{{"X...X...X...X...", "x.x.x.x.x.x.x..x", "....X.......X...", N_, N_, "...x...x..xx...x", "..x...x...x....x"}, 0.f},
+	 {{"X...X...X.x.X...", "x.x.x.xxx.x.x.x.", "....X...X...X...", N_, N_, ".x.....x...x...x", "..x...x...x...x."}, 0.f},
+	 {{"X...X...X...X...", "x.x.x.x.xx..x.x.", "....X......xX...", N_, N_, "...x.x.x...x...x", "..x...x.....x.x."}, 0.f}},
+	// REGGAE
+	{{{"X...X...X...X...", "...x..x...x.....", "........X.......", N_, N_, "..x...x...x...x.", "..x...x...x...x."}, 0.f},
+	 {{"X.......X.......", "...x..x....x..x.", "........X.......", N_, N_, "..x...x...x...x.", "..x...x...x...x."}, 0.f},
+	 {{"........X..x....", "..x..x....x...x.", "........X.......", N_, N_, "..x...x...x...xx", "..x...x...x...x."}, 0.f}},
 };
 #undef N_
 constexpr bool gridAltOk() {
@@ -583,7 +684,7 @@ inline const char* gridOf(int style, int v, int role) {
 
 /// May COMPLEX put a kick off the grid in this style (never in PSY: its kick is the pulse;
 /// (v2 styles rythme) nor in the hard and psy styles of the third page).
-constexpr bool kickSyncopates(int style) { return style != GS_PSY && style != GS_ORIENT && !(style >= GS_TEKNO && style <= GS_HITECH) && style != GS_TRIBE && style != GS_FOREST && style != GS_MENTAL && style != GS_ACIDCORE && style != GS_MINIMAL && style != GS_DISCO && style != GS_DUBTECH && style != GS_TRANCE && style != GS_CLASSIC; }  // (v4 balayage) TRIBE, FOREST: the pulse too; (lot 0812D) MENTAL, ACIDCORE; (corr rythme, C15) the four of MINIMAL, DISCO, DUBTECH, TRANCE
+constexpr bool kickSyncopates(int style) { return style != GS_JERSEY && style != GS_REGGAE && style != GS_AFROHOUS && style != GS_HARDSTYL && style != GS_PSY && style != GS_ORIENT && !(style >= GS_TEKNO && style <= GS_HITECH) && style != GS_TRIBE && style != GS_FOREST && style != GS_MENTAL && style != GS_ACIDCORE && style != GS_MINIMAL && style != GS_DISCO && style != GS_DUBTECH && style != GS_TRANCE && style != GS_CLASSIC; }  // (v4 balayage) TRIBE, FOREST: the pulse too; (lot 0812D) MENTAL, ACIDCORE; (corr rythme, C15) the four of MINIMAL, DISCO, DUBTECH, TRANCE
 
 /// (v2 styles rythme) The rolls a style writes on its hats and percussion
 /// (as TRAP's hats): the chance of a roll on a hit (more with COMPLEX), and
@@ -595,6 +696,8 @@ struct StyleRolls {
 };
 inline const StyleRolls& styleRolls(int style) {
 	static const StyleRolls none = {0.f, 0.f, {1, 1, 1, 1}, false, false};
+	static const StyleRolls breaks = {0.018f, 0.12f, {2, 2, 2, 3}, true, false};
+	static const StyleRolls skins = {0.015f, 0.08f, {2, 2, 3, 2}, false, true};
 	static const StyleRolls trap = {0.12f, 0.3f, {2, 3, 4, 6}, true, false};
 	static const StyleRolls tekno = {0.05f, 0.15f, {2, 2, 3, 4}, false, true};  // the toms roll
 	static const StyleRolls goa = {0.06f, 0.2f, {2, 3, 4, 4}, true, true};
@@ -603,7 +706,14 @@ inline const StyleRolls& styleRolls(int style) {
 	static const StyleRolls mental = {0.07f, 0.2f, {2, 3, 4, 4}, true, true};    // (lot 0812D mental)
 	static const StyleRolls acidcore = {0.1f, 0.25f, {2, 4, 4, 6}, true, true};
 	switch (style) {
-		case GS_TRAP: return trap;
+		case GS_AMAPIANO: case GS_BAILE: case GS_AFROHOUS: case GS_KWAITO: case GS_REGGAE: return skins;
+		case GS_GQOM: case GS_EBM: return tekno;
+		case GS_PHONK: return trap;
+		case GS_JERSEY: case GS_UKFUNKY: case GS_BOUNCE:
+		case GS_ELECTRO: case GS_BREAK: case GS_DNB: case GS_GARAGE: case GS_DUBSTEP: return breaks;
+		case GS_ORIENT: case GS_AFRO: case GS_LATIN: case GS_FUNK: case GS_INDUS: return skins;
+		case GS_DRILL: case GS_TRAP: return trap;
+		case GS_HARDSTYL: return tekno;
 		case GS_TEKNO:
 		case GS_HARDTEK: return tekno;
 		case GS_GOA:
@@ -626,11 +736,12 @@ inline int clampV(int v) { return v < 1 ? 1 : (v > 127 ? 127 : v); }
 /// fade; tekno's toms bounce; HI-TECH's glitches speed up. FLAT elsewhere.
 inline int styleRollShape(int style, float d) {
 	switch (style) {
-		case GS_TRAP: return core::RS_SWELL;
+		case GS_PHONK: case GS_TRAP: return core::RS_SWELL;
+		case GS_JERSEY: case GS_UKFUNKY: case GS_BAILE:
 		case GS_GOA:
 		case GS_FULLON:
 		case GS_FOREST: return d < 0.4f ? core::RS_BUILD : d < 0.7f ? core::RS_ACCEL : core::RS_FADE;
-		case GS_DARKPSY: return d < 0.5f ? core::RS_BALL : core::RS_BUILD;
+		case GS_GQOM: case GS_DARKPSY: return d < 0.5f ? core::RS_BALL : core::RS_BUILD;
 		case GS_TEKNO:
 		case GS_HARDTEK:
 		case GS_TRIBE:
@@ -647,7 +758,7 @@ constexpr bool genFlams(int style) {
 }
 /// (lot 0812D, verrous, G6) The styles whose FILL beat rolls the kick too
 /// (the hard and mental ones: TEKNO, HARDTEK, HARDTECH, HARDCORE, INDUS).
-constexpr bool kickRolls(int style) { return (style >= GS_TEKNO && style <= GS_HARDCORE) || style == GS_INDUS || style == GS_MENTAL || style == GS_ACIDCORE; }  // (lot 0812D fusion) + MENTAL, ACIDCORE
+constexpr bool kickRolls(int style) { return style == GS_HARDSTYL || (style >= GS_TEKNO && style <= GS_HARDCORE) || style == GS_INDUS || style == GS_MENTAL || style == GS_ACIDCORE; }  // (lot 0812D fusion) + MENTAL, ACIDCORE
 
 /// (lot2012 mesure2) The psy styles whose low drum rolls between the kicks: in a
 /// beat of 6 it takes the two triplet eighths after the kick (kick - bass - bass).
@@ -692,6 +803,7 @@ inline void genTrack(Track& tr, int t, int role, const GenSettings& g, int lengt
 	using namespace gen;
 	length = length < 1 ? 16 : (length > kSteps ? kSteps : length);
 	tr.clearForGen();
+	const float density = g.densityOf(t);
 	tr.length = static_cast<uint8_t>(length);
 	int style = g.style < kGenStyles ? static_cast<int>(g.style) : static_cast<int>(GS_PSY);
 	role = role < 0 || role >= kGenRoles ? static_cast<int>(GR_PERC) : role;
@@ -743,9 +855,14 @@ inline void genTrack(Track& tr, int t, int role, const GenSettings& g, int lengt
 	}
 	const int phraseBars = mm ? (length % cycle == 0 ? length / cycle : 0) : bars;
 	const bool simple8 = !mm || mid == core::meter::M34 || mid == core::meter::M54;  // a bar of simple beats only: the swing of eighths (the jazz waltz)
-	float scale = 0.25f + 1.5f * g.density;
+	const bool space = style == GS_AMBIENT || style == GS_CLASSIC || style == GS_DUBTECH;
+	const bool broken = style == GS_ELECTRO || style == GS_DNB || style == GS_BREAK || style == GS_GARAGE;
+	const float extra = !g.wide ? 1.f : space && style != GS_CLASSIC ? 0.32f :
+	    style == GS_CLASSIC || style == GS_DUB || style == GS_JAZZ || style == GS_SWING || style == GS_MINIMAL ? 0.6f : 1.f;
+	float scale = 0.25f + 1.5f * density;
 	bool kick = role == GR_KICK;
-	int swingMicro = static_cast<int>((g.swing > kStyleSwing[style] ? g.swing : kStyleSwing[style]) * 8.f + 0.5f);
+	const float floor = kStyleSwing[style];
+	int swingMicro = static_cast<int>((floor + (1.f - floor) * g.swing) * 8.f + 0.5f);
 	for (int i = 0; i < length; i++) {
 		int at = i % cycle, bar = i / cycle;
 		char ch = (phrase && bar % 2 == 1 ? answer : grid)[at];
@@ -760,11 +877,11 @@ inline void genTrack(Track& tr, int t, int role, const GenSettings& g, int lengt
 		int vel = 0;
 		if (ch == 'X' || ch == 'x') {
 			// The backbone; a very low DENSITY thins the hats and percussion too.
-			on = !(g.density < 0.2f && (role == GR_HAT || role == GR_PERC || role == GR_OPEN) && ch == 'x' && d < 0.5f);
+			on = !(density < 0.2f && (role == GR_HAT || role == GR_PERC || role == GR_OPEN) && ch == 'x' && d < 0.5f);
 			vel = ch == 'X' ? 124 : 100;
 		}
 		else if (ch == 'o') {  // (lot 2012 sforet) a ghost note, a feathered kick
-			on = !(g.density < 0.2f && d < 0.5f);
+			on = !(density < 0.2f && d < 0.5f);
 			vel = 50;
 		}
 		else if (ch >= '1' && ch <= '9') {
@@ -775,18 +892,22 @@ inline void genTrack(Track& tr, int t, int role, const GenSettings& g, int lengt
 		// COMPLEX: syncopations on the off-beat sixteenths (the kick only where the style lets it).
 		if (!on && offb) {
 			float c = role == GR_HAT || role == GR_PERC ? 0.35f : role == GR_SNARE ? 0.12f : kick || role == GR_LOW ? (kickSyncopates(style) ? 0.2f : 0.f) : 0.15f;
-			if (genDice(g.seed, t, i, 100 + bar) < g.complex * c) {
+			if (genDice(g.seed, t, i, 100 + bar) < g.complex * c * extra) {
 				on = true;
 				vel = 72;
 			}
 		}
 		// GHOSTS: soft hits in the gaps (snare, hats, percussion).
-		if (!on && (role == GR_SNARE || role == GR_HAT || role == GR_PERC) && !(tern && (toff & 1)) && genDice(g.seed, t, i, 200 + bar) < g.ghosts * (role == GR_SNARE ? 0.4f : 0.25f)) {
+		if (!on && (role == GR_SNARE || role == GR_HAT || role == GR_PERC) && !(tern && (toff & 1)) && genDice(g.seed, t, i, 200 + bar) < g.ghosts * extra * (role == GR_SNARE ? 0.4f : 0.25f)) {
 			on = true;
 			vel = 40;
 		}
 		if (!on)
 			continue;
+		if (g.wide && role == GR_HAT && vel > 55)
+			vel += beat ? 6 : offb ? -9 : -3;
+		if (g.wide && broken && role == GR_SNARE && !beat && vel < 85 && vel > 55)
+			vel = 52;
 		s.on = 1;
 		// A little life in the velocities (an accent stays one).
 		s.vel = static_cast<uint8_t>(vel >= 120 ? 127 : vel <= 40 ? vel : clampV(vel + static_cast<int>((dv - 0.5f) * 14.f)));
@@ -816,6 +937,33 @@ inline void genTrack(Track& tr, int t, int role, const GenSettings& g, int lengt
 	// sixteenth early where it may syncopate); 3 a run of the toms (TONE,
 	// PERC: four rising sixteenths, CLASSIC's timpani crescendo). The pulse
 	// of a four-on-the-floor kick is never touched.
+	// Emphasize one of this bar's optional grid notes, never a random rest.
+	// A second bar answers in the opposite half, the fourth keeps its ending.
+	if (g.wide && density > 0.f && !(style == GS_DOWNTEMPO && role == GR_LOW)) {
+		for (int start = 0; start + cycle <= length; start += cycle) {
+			const int bar = start / cycle;
+			const char* row = phrase && bar % 2 ? answer : grid;
+			int at = -1;
+			float best = 0.f;
+			for (int i = 0; i < cycle; i++) {
+				if (row[i] < '1' || row[i] > '9' || (phrase && (bar + 1) % phrase == 0 && i >= cycle - 4))
+					continue;
+				const float score = genDice(g.seed, t, i, 720 + bar / 2) * (row[i] - '0')
+				    * ((i < cycle / 2) == (bar % 2 == 0) ? 1.f : 0.6f);
+				if (score > best) {
+					best = score;
+					at = i;
+				}
+			}
+			if (at < 0 || genDice(g.seed, t, bar, 721) >= density * extra * (role <= GR_SNARE ? 1.15f : 0.55f))
+				continue;
+			Step& note = tr.steps[start + at];
+			note.on = 1;
+			note.vel = static_cast<uint8_t>(role <= GR_SNARE ? 96 : 84);
+			if (!kick && role != GR_LOW && (mm ? barmap::offAt(mid, at) && !barmap::ternaryAt(mid, at, nullptr) : at % 2))
+				note.micro = static_cast<int8_t>(swingMicro);
+		}
+	}
 	if (phrase)
 		for (int b = phrase - 1; b < phraseBars; b += phrase) {
 			const int o = b * cycle + (mm ? barmap::lastBeat(mid) : 12);  // the last beat of the phrase
@@ -831,7 +979,21 @@ inline void genTrack(Track& tr, int t, int role, const GenSettings& g, int lengt
 				tr.steps[i].on = 1;
 				tr.steps[i].vel = static_cast<uint8_t>(v);
 			};
-			if (end == 0) {
+			if (space && (end == 0 || end == 2)) {
+				// Single echo or reply. Keep the cut and crescendo as contrasting endings.
+				if (role == GR_TONE && end != 1)
+					put(sub(end), 74 + end * 6);
+			}
+			else if (broken && role == GR_SNARE) {
+				put(sub(1), 46);
+				put(sub(3), 78);
+				Step& pick = tr.steps[sub(3)];
+				if (end == 0 || (phrase == 4 && end == 2)) {
+					pick.ratchet = 2;
+					pick.roll = core::RS_BUILD;
+				}
+			}
+			else if (end == 0) {
 				if (role == GR_SNARE) {
 					put(sub(1), 64);
 					put(sub(3), 84);
@@ -883,11 +1045,11 @@ inline void genTrack(Track& tr, int t, int role, const GenSettings& g, int lengt
 		}
 	// FILLS: the last beat of the track played when FILL is on (rising), the
 	// last step a ratchet towards the top. The backbone of the kick stays.
-	if (g.fills > 0.f && role != GR_OPEN) {
+	if (g.fills > 0.f && role != GR_OPEN && length >= 4) {
 		for (int k = 0; k < 4 && k < length; k++) {
 			int i = length - 4 + k;
 			Step& s = tr.steps[i];
-			if (s.on || genDice(g.seed, t, i, 400) >= g.fills * (kick ? 0.5f : 0.9f))
+			if (s.on || genDice(g.seed, t, i, 400) >= g.fills * (space ? 0.32f : kick ? 0.5f : 0.9f))
 				continue;
 			s.on = 1;
 			s.vel = static_cast<uint8_t>(70 + 16 * k);
@@ -904,11 +1066,37 @@ inline void genTrack(Track& tr, int t, int role, const GenSettings& g, int lengt
 			}
 		}
 	}
+	// Short pitched replies from the FM log and the 808 bell.
+	if ((style == GS_AMAPIANO && role == GR_LOW) || (style == GS_PHONK && role == GR_TONE)) {
+		constexpr float logTune[] = {.29f, .34f, .29f, .39f};
+		constexpr float bellTune[] = {.46f, .54f, .59f, .49f};
+		for (int i = 0; i < length; ++i) {
+			auto& s = tr.steps[i];
+			if (!s.on) continue;
+			const int degree = (i / 3 + i / cycle) % 4;
+			s.setLock(TP_TUNE, style == GS_AMAPIANO ? logTune[degree] : bellTune[degree]);
+		}
+	}
+	// Jersey: ticks 0, 32, 64 of a 96-tick beat. Leave compound meters to meterRow.
+	if (style == GS_JERSEY && kick && !mm)
+		for (int i = 12; i + 3 < length; i += 16) {
+			tr.steps[i + 1].micro = 8;
+			tr.steps[i + 3].micro = -8;
+		}
 	// (corr rythme, C15) The swing of eighths (kStyleSwing8): JAZZ, SWING. After
 	// the FILLS: their hits swing too.
 	// (lot 2012 sforet) A grid of kGridAlt may swing them though its style does not (AFRO's 12/8).
+	// Keep the sparse phrases near their former energy without filling the rests.
+	if (g.wide && (style == GS_AMBIENT || style == GS_CLASSIC)) {
+		const int gain = style == GS_AMBIENT ? 116 : 108;
+		for (int i = 0; i < length; i++) {
+			auto& s = tr.steps[i];
+			if (s.on && s.vel > 55 && s.cond != COND_FILL)
+				s.vel = static_cast<uint8_t>(clampV((s.vel * gain + 50) / 100));
+		}
+	}
 	const float st8 = var > 0 ? std::max(kStyleSwing8[style], kGridAlt[style][var - 1].swing8) : kStyleSwing8[style];
-	const float s8 = g.swing > st8 ? g.swing : st8;
+	const float s8 = st8 + (1.f - st8) * g.swing;
 	if (st8 > 0.f && s8 > 0.f && (cycle == 16 || (mm && simple8)))
 		for (int i = 0; i < length; i++) {
 			Step& s = tr.steps[i];
@@ -932,17 +1120,45 @@ inline void genRoles(const int* voices, int kickTrack, int* roles) {
 		roles[t] = t == kickTrack ? GR_KICK : genRole(voiceInstrument(voices[t]));
 }
 
-/// (lot 1212 styles) LIBERTE on the tracks GEN wrote (core/Liberty.hpp): the
-/// hits broken (dropped, added, moved; the kick's track keeps its hits, the
-/// floor stays, but in FREE: no floor there), a ratchet now and then, the
-/// velocities pulled. 0: nothing drawn, the pattern as generate() wrote it.
-inline void libertyKit(Pattern& p, const int* roles, const GenSettings& g, int length, float amt) {
-	core::Liberty L(amt, g.seed ^ 0xF0E5u);
-	if (!L.on())
+inline void resolveHats(Pattern& p, const int* roles, uint8_t keep, uint8_t hats, bool strict = false) {
+	if (!hats)
 		return;
-	const int n = length < 1 ? 1 : (length > kSteps ? kSteps : length);
+	// One articulation at a time. A kept track wins, then the open hat.
+	for (int h = 0; h < kTracks; h++) {
+		if (roles[h] != GR_HAT || !(hats & (1u << h)))
+			continue;
+		for (int o = 0; o < kTracks; o++) {
+			if (roles[o] != GR_OPEN || !(hats & (1u << o)) || ((keep & (1u << h)) && (keep & (1u << o))))
+				continue;
+			auto& closed = p.track[h];
+			auto& open = p.track[o];
+			// A kept lane may have a shorter loop. Check the full common period.
+			if (!closed.length || !open.length) continue;
+			const int period = strict ? std::lcm(int(closed.length), int(open.length))
+			                          : std::min<int>(closed.length, open.length);
+			for (int i = 0; i < period; i++) {
+				Step& a = closed.steps[i % closed.length];
+				Step& b = open.steps[i % open.length];
+				if (!a.on || !b.on || (!strict && a.cond != b.cond))
+					continue;
+				if ((keep & (1u << h)) || (!(keep & (1u << o)) && a.vel > b.vel + 24))
+					b = Step();
+				else
+					a = Step();
+			}
+		}
+	}
+}
+
+// FREE at knob zero used the old 50% distribution. Keep its saved seeds reproducible.
+inline void legacyLibertyKit(Pattern& p, const int* roles, const GenSettings& g, int length, float amt, uint8_t hats = 0xff) {
+	// Independent streams keep another lane unchanged when a track is kept.
 	for (int t = 0; t < kTracks; t++) {
 		if (g.kept(t))
+			continue;
+		const int n = std::min<int>(p.track[t].length, std::max(1, length));
+		core::Liberty dice(std::max(amt, g.lane[t].liberty), g.seed ^ (0xF0E5u + t));
+		if (!dice.on())
 			continue;
 		Step* st = p.track[t].steps;
 		const bool spare = roles[t] == GR_KICK && g.style != GS_FREE;
@@ -950,7 +1166,7 @@ inline void libertyKit(Pattern& p, const int* roles, const GenSettings& g, int l
 			bool on[kSteps] = {};
 			for (int i = 0; i < n; i++)
 				on[i] = st[i].on != 0;
-			L.rhythm(on, n, [&](int from, int to) {
+			dice.rhythm(on, n, [&](int from, int to) {
 				if (to < 0)
 					st[from].on = 0;
 				else if (from < 0) {
@@ -967,13 +1183,120 @@ inline void libertyKit(Pattern& p, const int* roles, const GenSettings& g, int l
 		for (int i = 0; i < n; i++) {
 			if (!st[i].on)
 				continue;
-			if (!spare && st[i].ratchet == 1 && L.roll(0.06f))
+			if (!spare && st[i].ratchet == 1 && dice.roll(0.06f))
 				st[i].ratchet = 2;
-			st[i].vel = static_cast<uint8_t>(L.pull(static_cast<float>(st[i].vel), 30.f, 127.f));
+			st[i].vel = static_cast<uint8_t>(dice.pull(static_cast<float>(st[i].vel), 30.f, 127.f));
 			if (st[i].vel < 1)
 				st[i].vel = 1;
 		}
 	}
+	resolveHats(p, roles, g.keep, g.wide ? hats : 0);
+}
+
+inline bool hasLiberty(const GenSettings& g, float knob) {
+	for (int t = 0; t < kTracks; ++t)
+		if (!g.kept(t) && std::max(knob, g.lane[t].liberty) > 0.f)
+			return true;
+	return false;
+}
+
+// Raw knob here: FREE's historic floor must not hide the zero setting.
+inline void libertyKit(Pattern& p, const int* roles, const GenSettings& g, int length, float knob, uint8_t hats = 0xff) {
+	if (!hasLiberty(g, knob)) {
+		legacyLibertyKit(p, roles, g, length, core::libertyDose(0.f, g.style == GS_FREE), hats);
+		return;
+	}
+	int bar = barmap::steps(g.meter);
+	if (g.style == GS_ORIENT && !g.meter && (length % 14 == 0 || length % 18 == 0))
+		bar = length % 14 == 0 ? 14 : 18;
+	const bool free = g.style == GS_FREE;
+	const int style = g.style < kGenStyles ? int(g.style) : int(GS_PSY);
+	int kick = -1;
+	for (int t = 0; t < kTracks; ++t)
+		if (roles[t] == GR_KICK) kick = t;
+	auto hit = [&](int t, int i) {
+		return t >= 0 && p.track[t].steps[i % std::max<int>(1, p.track[t].length)].on;
+	};
+	// Work out destinations before the bass answers. Never move onto a low hit.
+	for (int pass = 0; pass < 2; ++pass) for (int t = 0; t < kTracks; ++t) {
+		const int r = roles[t];
+		const float dose = std::max(knob, g.lane[t].liberty);
+		const float amount = free ? .5f + .5f * dose : dose;
+		if (g.kept(t) || amount <= 0.f || (r == GR_KICK) != (pass == 0)) continue;
+		auto& tr = p.track[t];
+		Step* st = tr.steps;
+		const int n = std::min<int>(tr.length, length);
+		auto roll = [&](int i, int salt) { return genDice(g.seed, t, i, 1300 + salt); };
+		auto add = [&](int i, int v) {
+			st[i] = Step();
+			st[i].on = 1;
+			st[i].vel = v;
+		};
+		if (r == GR_KICK && bar == barmap::steps(g.meter)) {
+			for (int a = 0; a < n; a += bar) {
+				if (roll(a, 0) >= 2.f * dose - 1.f) continue;
+				int from = -1, to = -1, sources = 0, places = 0;
+				for (int i = a + !free; i < std::min(n, a + bar); ++i) {
+					if (st[i].on) {
+						if (roll(i, 1) * ++sources < 1.f) from = i;
+						continue;
+					}
+					const int col = g.meter ? barmap::col44(g.meter, i-a) : i-a;
+					bool allowed = false;
+					for (int v = 0; col >= 0 && v < 4; ++v)
+						if (v != gridVarOf(g) && gen::gridOf(style, v, r)[col] != '.') allowed = true;
+					for (int l = 0; l < kTracks; ++l)
+						if (roles[l] == GR_LOW && hit(l, i)) allowed = false;
+					if (allowed && roll(i, 2) * ++places < 1.f) to = i;
+				}
+				if (from >= 0 && to >= 0) {
+					st[to] = st[from];
+					st[from] = Step();
+				}
+			}
+		}
+		int partner = -1;
+		if (r == GR_PERC || r == GR_TONE) {
+			for (int d = 1; d < kTracks; ++d) {
+				int u = (t + d) % kTracks;
+				if (roles[u] == GR_PERC || roles[u] == GR_TONE) { partner = u; break; }
+			}
+			if (!free && n >= bar && n % bar == 0 && roll(0, 3) < amount * .42f)
+				tr.length = std::max(3, bar - (roll(0, 4) < .5f ? 1 : 3));
+		}
+		for (int i = 0; i < tr.length && i < n; ++i) {
+			Step& s = st[i];
+			const float d = roll(i, 5);
+			if (r == GR_LOW) {
+				if (hit(kick, i)) {
+					if (s.on && d < amount * .7f && i+1 < n && !hit(kick, i+1) && !st[i+1].on) {
+						st[i+1] = s;
+						s = Step();
+					}
+				} else if (!s.on && i && hit(kick, i-1) && d < amount * .76f)
+					add(i, 89);
+			} else if (r == GR_SNARE) {
+				if (s.on && s.vel >= 85) continue;
+				if (!s.on && i+1 < n && st[i+1].on && st[i+1].vel >= 85 && d < amount * .78f)
+					add(i, 57);
+				else if (!s.on && d < amount * .1f) add(i, 38);
+				if (s.on && roll(i, 6) < amount * .45f) s.ratchet = d < .1f ? 3 : 2;
+			} else if (r == GR_HAT || r == GR_OPEN) {
+				if (s.on && d < amount * .26f) s = Step();
+				else if (s.on && roll(i, 6) < amount * .32f) s.ratchet = 2;
+				else if (!s.on && d < amount * (r == GR_HAT ? .26f : .12f)) add(i, 66);
+			} else if (r == GR_PERC || r == GR_TONE) {
+				if (!s.on && i && hit(partner, i-1) && !hit(partner, i) && d < amount * .55f)
+					add(i, 76);
+				if (s.on && roll(i, 6) < amount * .72f) s.micro = d < .5f ? -6 : 6;
+			}
+			if (s.on) s.vel = gen::clampV(s.vel + int((roll(i, 7) - .5f) * amount * (r == GR_KICK ? 24 : 48)));
+		}
+		// Copy the same beat on all lanes, including its rests.
+		if (free && n >= 3 * bar)
+			for (int i = 0; i < 4; ++i) st[2*bar+i] = st[i];
+	}
+	resolveHats(p, roles, g.keep, hats, true);
 }
 
 /// GEN on a pattern: the tracks not kept written anew, `length` sixteenths each.

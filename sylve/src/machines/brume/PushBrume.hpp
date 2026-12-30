@@ -503,6 +503,11 @@ constexpr int kModAmtId = kRackParams;
 /// a macro), a native control of an engine of a layer (kNatRef), or one of the
 /// layer chosen ("*", kStarRef + its code, resolved at each sample).
 constexpr int kNatRef = 100000, kStarRef = 200000;
+constexpr int kDriftRef = 96000, kMatrixRef = 97000;
+static_assert(kSurfBase + kSurfShape0 + kLayers * core::shape::SH_COUNT <= kDriftRef, "after the layer shapes");
+#ifdef PUSHRACK_APP
+static_assert(kMatrixRef + kLayers * racine::xpm::kAts <= kNatRef, "before the native controls");
+#endif
 // (ultime) brume::nativeRef: the first nine engines as saved before, the others in a space of their own.
 constexpr int natRef(int layer, int kind, int i) { return nativeRef(layer, kind, i); }
 /// The code of a control of a layer, for "*": A 0-7, B 10-17, the modulator
@@ -517,11 +522,15 @@ constexpr int kStarSendA = 50, kStarSendB = 51;
 constexpr int kStarSendC = 52, kStarSendD = 53, kStarFGate = 54, kStarFFilt = 55;
 /// (lot2012 filtres) The layer's own filter: MODEL and RESO (FILTRE's targets, after TONE).
 constexpr int kStarFModel = 56, kStarFReso = 57;
+constexpr int kStarFXfm = 58, kStarFEnv = 59;
 /// (ultime v2) The main settings of the inserts (core/InsertMod.hpp, encoders
 /// 4-8 of INSERT): the mix's insert at kInsModRef + place ("INS_FILTER_1"),
 /// the layer chosen's at kStarRef + kStarIns + place ("*INS_FILTER_1"),
 /// resolved to kInsModRef + (1 + layer) * kInsModStride + place. Saved by key.
 constexpr int kInsModRef = 300000, kInsModStride = 1000, kStarIns = 5000;
+constexpr int kSlotWidth = core::kInsertParams + 1, kSlotBase = kInsModStride - 2 * kSlotWidth;
+static_assert(core::kInsertModCount <= kSlotBase, "slot targets follow effect targets");
+static_assert(kMods == core::kModSourcesEvery - core::MSRC_SLOW1, "one slow source per layer");
 static_assert(core::kInsertModCount < kInsModStride, "one insert's places fit its stride");
 static_assert(kStarRef + kStarIns + core::kInsertModCount < kInsModRef, "the star refs stay under the inserts'");
 static_assert(kNatRef == kRefNative, "the jacks and the locks name a native control the same way");
@@ -740,6 +749,69 @@ inline const core::ModTable& modTable() {
 			core::insertModAdd(t, pre, pre, kInsModRef + (1 + l) * kInsModStride, core::TAB_FX, 5);
 		}
 		pushshape::addTargets(t, kSurfBase + kSurfShape0, kLayers, kLayerShape, kLayerShapes, 3, 4);
+		// Append only. The page and the editor match these targets by key.
+		auto fx = [&](const char* key, const char* pre, const char* name, int ref) {
+			core::ModTarget m;
+			m.set(key, pre, name, ref, 0.f, 1.f, false);
+			t.add(m, core::TAB_FX, 5);
+		};
+		fx("DUCKATK", "", "Duck Attack", kSurfBase + S_DKATK);
+		fx("DUCKHOLD", "", "Duck Hold", kSurfBase + S_DKHOLD);
+		fx("DUCKCURVE", "", "Duck Curve", kSurfBase + S_DKCURVE);
+		for (int l = -1; l < kLayers; l++) {
+			char pre[4] = "*", key[24];
+			if (l >= 0) std::snprintf(pre, sizeof(pre), "%d", l + 1);
+			core::ModTarget m;
+			std::snprintf(key, sizeof(key), "%s_FXFM", pre);
+			m.set(key, pre, "XFM", l < 0 ? kStarRef + kStarFXfm : kSurfBase + S_FXFM0 + l, 0.f, 1.f, false);
+			t.add(m, core::TAB_FILTRE, 3);
+			std::snprintf(key, sizeof(key), "%s_FENV", pre);
+			m.set(key, pre, "Filter Env", l < 0 ? kStarRef + kStarFEnv : kSurfBase + S_FENV0 + l, -1.f, 1.f, false);
+			t.add(m, core::TAB_FILTRE, 3);
+		}
+		for (int e = 0; e <= kLayers; e++) {
+			char pre[4] = "";
+			if (e) std::snprintf(pre, sizeof(pre), "%d", e);
+			for (int slot = 0; slot < 2; slot++) {
+				int base = kInsModRef + e * kInsModStride + kSlotBase + slot * kSlotWidth;
+				char key[24], name[12];
+				const int ins = (e ? 1 : 3) + slot;
+				for (int k = 0; k < core::kInsertParams; k++) {
+					std::snprintf(key, sizeof(key), "%sINS%d_%d", pre, ins, k + 1);
+					std::snprintf(name, sizeof(name), "Ins %d P%d", slot + 1, k + 1);
+					fx(key, pre, name, base + k);
+				}
+				if (slot) {  // A already has INSDOSE
+					std::snprintf(key, sizeof(key), "%sINS%d_MIX", pre, ins);
+					fx(key, pre, "Ins 2 Mix", base + core::kInsertParams);
+				}
+			}
+		}
+		for (int l = 0; l < kLayers; l++) {
+			char pre[4], key[24];
+			std::snprintf(pre, sizeof(pre), "%d", l + 1);
+			std::snprintf(key, sizeof(key), "%s_DRIFT", pre);
+			core::ModTarget m;
+			m.set(key, pre, "Gate Drift", kDriftRef + l, 0.f, 1.f, false);
+			t.add(m, core::TAB_MOD, 6);
+		}
+#ifdef PUSHRACK_APP
+		for (int l = 0; l < kLayers; l++) {
+			using namespace racine::xpm;
+			for (int k = 0; k < kAts; k++) {
+				const At a = at(k);
+				if (a.f == F_SRC || a.f == F_DST || a.f == F_LAGSRC || a.f == F_SHAPE || a.f == F_SYNC || a.f == F_FAST) continue;
+				char pre[4], key[24], name[12];
+				std::snprintf(pre, sizeof(pre), "%d", l + 1);
+				std::snprintf(key, sizeof(key), "%s_OWN_XPM%d", pre, k);
+				const char* group = a.f == F_AMT ? "M" : a.f == F_RATE || a.f == F_DELAY ? "L" : a.f == F_RAMP ? "R" : a.f == F_LAGRATE ? "X" : "E";
+				std::snprintf(name, sizeof(name), "%s%d %.6s", group, a.it + 1, kFieldNames[a.f]);
+				core::ModTarget m;
+				m.set(key, pre, name, kMatrixRef + l * kAts + k, 0.f, float(fieldMax(a.f)), true);
+				t.add(m, core::TAB_SOURCE, 1);
+			}
+		}
+#endif
 		t.setNaturals(cvNaturals(), CVN_COUNT, true);
 		return &t;
 	}();
@@ -1184,8 +1256,14 @@ struct Surface {
 		bool routed[kMods] = {};
 		const core::ModTable& t = modTable();
 		for (int r = 0; r < core::kModRoutes; r++) {
-			if (!mod.routeActive(r) || mod.a.route[r].source != core::MSRC_LFO || !t.valid(mod.a.route[r].target))
+			if (!mod.routeActive(r) || !t.valid(mod.a.route[r].target))
 				continue;
+			const int source = mod.a.route[r].source;
+			if (core::slowSource(source)) {
+				routed[source - core::MSRC_SLOW1] = true;
+				continue;
+			}
+			if (source != core::MSRC_LFO) continue;
 			const char* pre = t.t[mod.a.route[r].target].prefix;
 			int l = pre[0] >= '1' && pre[0] <= '0' + kLayers && !pre[1] ? pre[0] - '1' : selected;
 			routed[l < kMods && l >= 0 ? l : 0] = true;
@@ -1394,11 +1472,15 @@ struct Surface {
 	}
 	core::StylePager stylePager;  // (v2 styles melo) Shift + New + arrows: the page of styles of row 1
 	/// A blank FRICHE atmosphere: its home engines, the pulse on (no gate yet).
-	static void fricheDefaults(Atmos& a) {
+	// A held Rumble on the first layer of a new FRICHE was 1.7 dB below 1.7.
+	// LEVEL is squared. Keep the factory seeds and the other seven levels as they were.
+	static constexpr float kFricheFirstLevel = 0.700f;
+	static void fricheDefaults(Atmos& a, bool factorySeed = false) {
 		for (int l = 0; l < kLayers; l++) {
 			a.param[pB(l, B_ENGINE)] = static_cast<float>(friche::kHomeKind[l]);
 			nativeDefaults(friche::kHomeKind[l], a.native[l]);
 		}
+		if (!factorySeed) a.param[pA(0, A_LEVEL)] = kFricheFirstLevel;
 		friche::pulseDefaults(a.pulse);
 	}
 	/// FRICHE's eight factory atmospheres: one GEN of each style, seeds fixed
@@ -1415,7 +1497,7 @@ struct Surface {
 		static const float trimDb[factory::kCount] = {-3.f, 0.f, -1.f, 0.f, 5.5f, 0.f, 5.f, 6.f};
 		static gen::Material base, out;  // a few kB each: static (built once, not on the stack)
 		atmosDefaults(base.a);
-		fricheDefaults(base.a);
+		fricheDefaults(base.a, true);
 		for (int i = 0; i < factory::kCount; i++) {
 			gen::generate(out, base, -1, seeds[i], gen::ST_FRICHE0 + i, 0.55f, gen::TG_ALL, true);
 			t[i] = out.a;
@@ -1461,6 +1543,7 @@ struct Surface {
 	}
 
 	Surface() {
+		mod.slowLayers = true;
 		stripRest = push::stripValue(8192);
 		// The module opens on Aube's sound, its notes off: tap scene 1 for the drone.
 		const Atmos& aube = factory::table()[0];
@@ -1614,6 +1697,28 @@ struct Surface {
 	/// (corrjeu, M11) INIT (Delete + Browse): the layer selected keeps its engine, its notes,
 	/// its octave, its level and its mute; its other controls and the engine's own at their
 	/// defaults, no send, no insert, no route on it. One entry of Undo.
+#ifdef PUSHRACK_APP
+	void startAgain() {
+		pendWhat = PEND_NONE;
+		tgAsk = -1;
+		keepState("Start again");
+		const float master = engine.knob[pG(G_MASTER)];
+		const int i = engine.current;
+		Atmos blank;
+		atmosDefaults(blank);
+		if (friche) fricheDefaults(blank);
+		engine.morphTo(blank, 0.f, i, true);
+		for (int l = 0; l < kLayers; l++) {
+			engine.clearLayer(l);
+			engine.solo[l] = false;
+		}
+		engine.coreFx = {};
+		engine.knob[pG(G_MASTER)] = master;
+		queued = -1;
+		wake();
+		if (i >= 0) engine.store(i);
+	}
+#endif
 	void soundInit() {
 		const int l = clampi(selected, 0, kLayers - 1);
 		keepF("layer %d INIT", l + 1);
@@ -1842,6 +1947,8 @@ struct Surface {
 	/// past the doses: the layers' SEND A / B, LOW CUT, BASS MONO, Rv Cut and
 	/// the detail of the space (all 0..1, read at each sample). Others: none.
 	float* modSurfPtr(int n) {
+		if (n == S_DKATK || n == S_DKHOLD || n == S_DKCURVE)
+			return coreFxPtr(n);
 		if (isPulseCtl(n))  // (v2 FRICHE) the macros, the gates and filters (0..1)
 			return pulsePtr(n);
 		if (isFiltCtl(n))  // (lot2012 filtres)
@@ -2271,6 +2378,8 @@ struct Surface {
 			return kSurfBase + (c == kStarFGate ? S_FGATE0 : S_FFILT0) + l;
 		if (c == kStarFModel || c == kStarFReso)  // (lot2012 filtres)
 			return kSurfBase + (c == kStarFModel ? S_FMODEL0 : S_FRESO0) + l;
+		if (c == kStarFXfm || c == kStarFEnv)
+			return kSurfBase + (c == kStarFXfm ? S_FXFM0 : S_FENV0) + l;
 		if (c >= kStarMacro)
 			return pMacro(l, c - kStarMacro);
 		if (c >= kStarM)
@@ -2374,8 +2483,65 @@ struct Surface {
 		}
 		return i >= 0 && i < nativeTable(kd).count ? nativeTable(kd).defs[i].old : 0;
 	}
+#ifdef PUSHRACK_APP
+	// One temporary value per distinct field, so several routes add before rounding.
+	struct MatrixMove { int ref; float value; };
+	MatrixMove matrixMoves[core::kModIns + core::kModRoutes] = {};
+	int matrixMoveCount = 0;
+	float* matrixPtr(int ref, float& lo, float& hi, bool& step) {
+		const int i = ref - kMatrixRef, l = i / racine::xpm::kAts;
+		if (l >= kLayers || engine.layer[l].want != K_XPANDER) return nullptr;
+		const auto a = racine::xpm::at(i % racine::xpm::kAts);
+		lo = 0.f;
+		hi = float(racine::xpm::fieldMax(a.f));
+		step = true;
+		for (int j = 0; j < matrixMoveCount; j++)
+			if (matrixMoves[j].ref == ref) return &matrixMoves[j].value;
+		if (matrixMoveCount >= core::kModIns + core::kModRoutes) return nullptr;
+		MatrixMove& v = matrixMoves[matrixMoveCount++];
+		v.ref = ref;
+		v.value = float(xpander::getFieldNative(engine.native[l][K_XPANDER], a.f, a.it));
+		return &v.value;
+	}
+	void playMatrix() {
+		for (int j = 0; j < matrixMoveCount; j++) {
+			const int i = matrixMoves[j].ref - kMatrixRef, l = i / racine::xpm::kAts;
+			if (!(engine.xpLinkedMask & (1u << l))) {
+				std::memcpy(engine.xpLinked[l], engine.native[l][K_XPANDER], sizeof(engine.xpLinked[l]));
+				engine.xpLinkedMask |= 1u << l;
+			}
+			const auto a = racine::xpm::at(i % racine::xpm::kAts);
+			xpander::setFieldNative(engine.xpLinked[l], a.f, a.it, int(matrixMoves[j].value));
+		}
+	}
+#endif
 	/// Where the value of a ref lives, and its real range.
-	float* modValuePtr(int ref, float& lo, float& hi, bool& step) {
+	float* modValuePtr(int ref, float& lo, float& hi, bool& step, bool link = false) {
+		if (ref >= kDriftRef && ref < kDriftRef + kLayers) {
+			lo = 0.f;
+			hi = 1.f;
+			step = false;
+			return &engine.pulse.drift[ref - kDriftRef];
+		}
+#ifdef PUSHRACK_APP
+		if (link && ref >= kMatrixRef && ref < kNatRef) return matrixPtr(ref, lo, hi, step);
+#endif
+		if (isInsMod(ref) && (ref - kInsModRef) % kInsModStride >= kSlotBase) {
+			const int e = (ref - kInsModRef) / kInsModStride;
+			const int part = (ref - kInsModRef) % kInsModStride - kSlotBase;
+			core::InsertState& s = insOf(e).s;
+			lo = 0.f;
+			hi = 1.f;
+			step = false;
+			if (part == 2 * kSlotWidth - 1) return &s.mix2;
+			const bool second = part >= kSlotWidth;
+			const int fx = second ? s.fx2 : s.fx, k = part % kSlotWidth;
+			if (fx <= core::IFX_NONE || fx >= core::IFX_COUNT || k >= core::insertSpec(fx).count || core::insertSpec(fx).p[k].steps)
+				return nullptr;
+			// A's five main settings already have a working copy. Sum both kinds of link there.
+			const int place = core::insertModPlace(fx, k);
+			return link && !second && place >= 0 ? &insVal[e][place] : &s.p[fx][k];
+		}
 		if (isInsMod(ref))
 			return insModPtr(ref, lo, hi, step);  // (ultime v2)
 		if (isSurf(ref)) {
@@ -2392,6 +2558,8 @@ struct Surface {
 			step = false;
 			if (float* d = dosePtr(ref - kSurfBase))  // a dose
 				return d;
+			if (link && n >= S_FENV0 && n < S_FILTEND)
+				lo = -1.f;  // keep old automation lanes on their original 0..1 scale
 			if (ref - kSurfBase >= S_FMODEL0 && ref - kSurfBase < S_FRESO0) {  // (lot2012 filtres) a model: a switch
 				hi = core::kOwnFilters - 1.f;
 				step = true;
@@ -2469,7 +2637,7 @@ struct Surface {
 			int ref = modResolve(m.ref);
 			float lo = m.min, hi = m.max;
 			bool step = m.stepped;
-			float* v = modValuePtr(ref, lo, hi, step);
+			float* v = modValuePtr(ref, lo, hi, step, true);
 			if (!v)
 				continue;
 			// The share of the travel the jack moves (the table's range), on the real one.
@@ -2503,7 +2671,7 @@ struct Surface {
 			int ref = modResolve(m.ref);
 			float lo = m.min, hi = m.max;
 			bool step = m.stepped;
-			float* v = modValuePtr(ref, lo, hi, step);
+			float* v = modValuePtr(ref, lo, hi, step, true);
 			if (!v)
 				continue;
 			int l = m.prefix[0] >= '1' && m.prefix[0] <= '0' + kLayers && !m.prefix[1] ? m.prefix[0] - '1' : selected;
@@ -2713,7 +2881,13 @@ struct Surface {
 			insModFill();  // (ultime v2) the inserts' settings, before the jacks read them
 		if (on) {
 			engine.jacksOn();  // (corrlis)
+#ifdef PUSHRACK_APP
+			matrixMoveCount = 0;
+#endif
 			modApply();
+#ifdef PUSHRACK_APP
+			playMatrix();
+#endif
 			insModPlay();  // (ultime v2) what the jacks and routes moved of the inserts
 		}
 		else {
@@ -2726,12 +2900,17 @@ struct Surface {
 			tailsCut();  // (v10) Stop again
 		engine.penvCents = 100.f * mod.penvSemisNow();  // (lot1512 sounddesign) MOD:PITCH
 		engine.process();
+#ifdef PUSHRACK_APP
+		engine.xpLinkedMask = 0;
+#endif
 		{  // (lot1512 sounddesign) the eight layers as the parts the followers hear (a layer breathes another)
 			static const char* const kParts[brume::kLayers] = {"LAYER 1", "LAYER 2", "LAYER 3", "LAYER 4", "LAYER 5", "LAYER 6", "LAYER 7", "LAYER 8"};
 			mod.src.partCount = brume::kLayers;
 			mod.src.partNames = kParts;
-			for (int l = 0; l < brume::kLayers; l++)
+			for (int l = 0; l < brume::kLayers; l++) {
 				mod.src.part[l] = 0.5f * (engine.layer[l].outL + engine.layer[l].outR);
+				mod.src.now[core::MSRC_SLOW1 + l] = engine.modCv[l] / 5.f;
+			}
 		}
 		if (!engine.frozen)  // (freeze, 22/11) frozen: nothing heard to measure
 			liveListen();  // (r4)
@@ -3053,6 +3232,7 @@ struct Surface {
 	/// A ref of the table as the id turn() takes: a native control of a layer
 	/// only while that layer holds its engine (-1 otherwise).
 	int liveSlotOf(int r) const {
+		if (r >= kDriftRef && r < kNatRef) return -1;  // page controls without a panel slot
 		if (r >= kNatRef && r < kStarRef) {
 			int l = 0, kd = 0, idx = 0;
 			if (!nativeRefParts(r, l, kd, idx))  // (ultime) the two spaces of the refs
@@ -3517,7 +3697,17 @@ struct Surface {
 		bool ok = redo ? undo.redo(scratch, msg, sizeof(msg)) : undo.undo(scratch, msg, sizeof(msg));
 		if (ok) {  // (corrlis) nothing to undo (a patch just opened): the level goes on
 			genTrim.stop();  // (r2)
+			bool heard[kLayers][kRows];
+			for (int l = 0; l < kLayers; ++l)
+				for (int r = 0; r < kRows; ++r)
+					heard[l][r] = engine.voice[l][r].on && !engine.voice[l][r].parked;
 			apply(scratch);
+			// The clock stopped: the notes that come back wait for Play. A note played now goes on.
+			if (!running)
+				for (int l = 0; l < kLayers; ++l)
+					for (int r = 0; r < kRows; ++r)
+						if (engine.voice[l][r].on && !heard[l][r])
+							engine.voice[l][r].parked = true;
 		}
 		guide.say("%s", msg);
 	}
@@ -3525,6 +3715,16 @@ struct Surface {
 	// --- the scenes -------------------------------------------------------------------
 	/// What a tap on scene button s does (and Session's pad): on the next bar
 	/// while the clock runs, at once when it is stopped.
+	void blankScene(int s) {
+		if (s < 0 || s >= kScenes || engine.scene[s].used) return;
+		keepState("New atmosphere");
+		auto& sc = engine.scene[s];
+		engine.snapshot(sc);
+		std::snprintf(sc.name, sizeof(sc.name), "%s", session::sceneTag(s));
+		for (auto& notes : sc.notes) notes = 0;
+		tidyKeys(sc);
+		sc.pulse = {};
+	}
 	void askScene(int s, bool now) {
 		if (s < 0 || s >= kScenes)
 			return;
@@ -4789,13 +4989,31 @@ struct Surface {
 		return id >= 0 && id < kParamCount ? id : -1;
 	}
 	/// The lock of the control of a page on the step held (Clip): true and its value.
+	float voyageBase(int st, int ref, float fallback) const {
+		int a = engine.voyageAtmos(st);
+		if (a >= 0 && a < kScenes && engine.scene[a].used)
+			if (const float* p = brume::Engine::atmosRef(const_cast<Atmos&>(engine.scene[a]), ref))
+				return *p;
+		return fallback;
+	}
+	float voyagePlayed(int st, const VoyLock& l) const {
+		return l.play(voyageBase(st, l.ref, l.lo));
+	}
+	void voyageStore(int st, int ref, float v) {
+		float lo = 0.f, hi = 1.f;
+		bool fixed = false;
+		const float* p = modValuePtr(ref, lo, hi, fixed);
+		float base = voyageBase(st, ref, p ? *p : v);
+		if (engine.setLock(st, ref, v) && p && !fixed && hi > lo)
+			engine.voyLock[st][engine.lockOf(st, ref)].store(base, v, lo, hi);
+	}
 	bool lockShown(int id, float& v) const {
 		if (mode != MODE_TIME || voyHeld < 0)
 			return false;
 		int k = engine.lockOf(voyHeld, lockRefOf(id));
 		if (k < 0)
 			return false;
-		v = engine.voyLock[voyHeld][k].v;
+		v = voyagePlayed(voyHeld, engine.voyLock[voyHeld][k]);
 		return true;
 	}
 	/// A step of the voyage held + encoder `enc` on control `id`: its lock on
@@ -4837,7 +5055,7 @@ struct Surface {
 		const int nn = nativeOf(id, nl);  // (corr3) an engine's control: its own mark
 		const bool nHeld = nn >= 0 && engine.morph.nHeld[nl][nn];
 		if (k >= 0)
-			*p = engine.voyLock[st][k].v;
+			*p = voyagePlayed(st, engine.voyLock[st][k]);
 		turn(id, delta, fine);  // the law of the encoder, on the lock's value
 		float v = *p;
 		*p = was;
@@ -4845,7 +5063,7 @@ struct Surface {
 			engine.morph.held[id] = held;
 		if (nn >= 0)
 			engine.morph.nHeld[nl][nn] = nHeld;
-		engine.setLock(st, ref, v);
+		voyageStore(st, ref, v);
 		// The step that plays: heard now.
 		if (kv(kVoyageOn) > 0.5f && engine.voyageStep == st) {
 			*p = v;
@@ -4871,13 +5089,13 @@ struct Surface {
 			return;
 		}
 		keepGesture(4000 + st * push::kEncoders + enc, "lock of the voyage");
-		float v = kk >= 0 ? engine.voyLock[st][kk].v : insOf(e).s.p[fx][k];
+		float v = kk >= 0 ? voyagePlayed(st, engine.voyLock[st][kk]) : insOf(e).s.p[fx][k];
 		int steps = core::insertSpec(fx).p[k].steps;
 		if (steps > 0)
 			v = core::InsertState::clampSetting(v + (delta > 0 ? 1.f : -1.f), steps);
 		else
 			v = core::InsertState::clampSetting(v + 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f), 0);
-		engine.setLock(st, ref, v);
+		voyageStore(st, ref, v);
 		if (kv(kVoyageOn) > 0.5f && engine.voyageStep == st)
 			insOf(e).s.p[fx][k] = v;  // the step that plays: heard now
 		char nm[24];
@@ -5864,6 +6082,7 @@ struct Surface {
 		panic();
 	}
 	void setRunning(bool run) {
+		const bool changed = running != run;
 		if (running && !run)
 			chain.start(engine.current);  // (2026-11-04) the bars count again from the next start
 		running = run;
@@ -5873,6 +6092,10 @@ struct Surface {
 			launch(queued);
 		if (!run && pendingGen())  // (ultime) the clock stops: what waited comes now
 			firePending();
+		// A pending scene or GEN can call noteOn(), which un-parks a voice.
+		// Park those notes too, once, leaving manual playing available.
+		if (changed)
+			engine.transportChanged(run);
 	}
 
 	/// The Push went to another instrument: nothing stays held.
@@ -6549,7 +6772,7 @@ struct Surface {
 				if (engine.lockOf(st, ref) < 0 && engine.locksOn(st) >= kVoyLocks)
 					break;
 				keepGesture(e.gesture, "lock of the voyage");
-				engine.setLock(st, ref, v);
+				voyageStore(st, ref, v);
 				break;
 			}
 			case core::EA_MODAMT:
@@ -6596,6 +6819,7 @@ struct Surface {
 			if (engine.layer[l].want != K_XPANDER)
 				continue;
 			o.element = l;
+			const size_t first = o.out.size();
 			racine::xpm::more(o, MS_XPM + l * MS_XPMS, std::to_string(l + 1), [this, l](int f, int it) { return xpander::getFieldNative(engine.native[l][K_XPANDER], f, it); },
 			                  [this, l](int f, int it, int v, char* out, int size) {
 				                  float n[xpander::XP_COUNT];
@@ -6603,6 +6827,8 @@ struct Surface {
 				                  xpander::setFieldNative(n, f, it, v);
 				                  xpander::fieldTextNative(n, f, it, out, size);
 			                  });
+			for (size_t j = first; j < o.out.size(); j++)
+				if (!o.out[j].stepped) o.out[j].mod = modTable().find(o.out[j].key);
 		}
 		o.element = 0;
 	}
@@ -6636,7 +6862,8 @@ struct Surface {
 				const int n = static_cast<int>(std::lround(v));
 				return n <= 0 ? std::string("-") : n <= friche::kSteps ? std::to_string(n) + " OF 16" : std::string(friche::kShapeList[n - friche::kSteps - 1].name);
 			};
-			o.knob(o.of("DRIFT"), "Drift", MS_DRIFT + l, 0.f, [this, l] { return engine.pulse.drift[l]; });
+			const char* key = o.of("DRIFT");
+			o.knob(key, "Drift", MS_DRIFT + l, 0.f, [this, l] { return engine.pulse.drift[l]; }).mod = modTable().find(key);
 		}
 		o.element = 0;
 	}
@@ -6859,9 +7086,9 @@ struct Surface {
 			for (int k = 0; k < kVoyLocks; k++) {
 				const VoyLock& L = engine.voyLock[st][k];
 				float v;
-				int ref = L.ref >= 0 ? editorRefOfLock(L.ref, L.v, v) : -1;
+				int ref = L.ref >= 0 ? editorRefOfLock(L.ref, voyagePlayed(st, L), v) : -1;
 				if (ref >= 0)
-					editor.showLock(used++, ref, v);
+					editor.showLock(used++, ref, v, L.mark());
 			}
 			editor.showLocksEnd(st, used);
 		}
@@ -7458,6 +7685,7 @@ struct Surface {
 			name[push::kDisplayColumnWidth] = 0;
 			cv.setColumn(1, e, name);
 			valuePlain(id, buf, size, &lv);
+			core::offsetColumn(buf, size, engine.voyLock[voyHeld][engine.lockOf(voyHeld, lockRefOf(id))].mark());
 		}
 		else {
 			cv.setColumn(1, e, isSurf(id) ? listName(id, surfValue(id - kSurfBase)) : id < kParamCount ? listName(id, kv(id)) : nameOf(id));
@@ -7906,7 +8134,10 @@ struct Surface {
 			for (int s = 0; s < kVoyageSteps; s++)
 				for (int k = 0; k < kVoyLocks; k++)
 					if (lk[s][k].ref >= 0) {
-						std::snprintf(b, sizeof(b), "%s %d %d", tag, s, lk[s][k].ref);
+						if (lk[s][k].hi > lk[s][k].lo)
+							std::snprintf(b, sizeof(b), "%cdelta %d %d %.9g %.9g", tag[0], s, lk[s][k].ref, lk[s][k].lo, lk[s][k].hi);
+						else
+							std::snprintf(b, sizeof(b), "%s %d %d", tag, s, lk[s][k].ref);
 						out += b;
 						putFloats(out, &lk[s][k].v, 1);
 						out += "\n";
@@ -8280,15 +8511,18 @@ struct Surface {
 				p++;
 			buf[n] = 0;
 		};
-		auto lockLine = [&](VoyLock (*lk)[kVoyLocks]) {
+		auto lockLine = [&](VoyLock (*lk)[kVoyLocks], bool relative = false) {
 			int s = static_cast<int>(num()), ref = static_cast<int>(num());
+			const float lo = relative ? float(num()) : 0.f, hi = relative ? float(num()) : 0.f;
 			float v = static_cast<float>(num());
 			if (s < 0 || s >= kVoyageSteps || !brume::Engine::lockable(ref) || !std::isfinite(v))
 				return;
 			for (int k = 0; k < kVoyLocks; k++)
 				if (lk[s][k].ref < 0 || lk[s][k].ref == ref) {
 					lk[s][k].ref = ref;
-					lk[s][k].v = isLayerShape(ref - kSurfBase) ? core::shape::clampCtl(shapeIndex(ref - kSurfBase), v) : v;
+					lk[s][k].lo = lo;
+					lk[s][k].hi = hi;
+					lk[s][k].v = relative ? v : isLayerShape(ref - kSurfBase) ? core::shape::clampCtl(shapeIndex(ref - kSurfBase), v) : v;
 					return;
 				}
 		};
@@ -8311,6 +8545,10 @@ struct Surface {
 			}
 			else if (word("gkeep"))  // (ultime v2)
 				genKeep = static_cast<uint8_t>(clampi(static_cast<int>(num()), 0, 255));
+			else if (word("vdelta"))
+				lockLine(engine.voyLock, true);
+			else if (word("adelta"))
+				lockLine(an.locks, true);
 			else if (word("vlock"))
 				lockLine(engine.voyLock);
 			else if (word("alock"))

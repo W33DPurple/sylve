@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/StepOffset.hpp"
 // SPORE: the step sequencer. Pure C++17, no Rack header.
 //
 // THE DATA MODEL (kept plain, so that it can be unified with FORET's later):
@@ -146,13 +147,15 @@ struct BendLock {
 	}
 };
 constexpr bool pseudoLock(int id) { return id == kLockRatch || id == kLockVel; }
+#pragma pack(push, 1)
 struct Lock {
 	// -1 = none. (2026-11-13, ultime) -2 and under: a setting that is no
 	// param (PushSpore.hpp xLockId: SEND A / B, LFO+, SUB+), its value 0..255
 	// over its own range.
 	int8_t param = -1;
-	uint8_t value = 0;
+	uint16_t value = 0;
 };
+#pragma pack(pop)
 
 struct Step {
 	uint8_t kind = ST_REST;
@@ -209,7 +212,7 @@ struct Step {
 			lockCond[i] = 0;  // (fusion) a new lock: always
 		lock[i].param = static_cast<int8_t>(kLockOnde);
 		lockOnde[i] = static_cast<uint8_t>(idx + 1);
-		lock[i].value = static_cast<uint8_t>(clampi(static_cast<int>(std::lround(clampf(value, 0.f, 1.f) * 255.f)), 0, 255));
+		lock[i].value = core::packStep(value);
 		return true;
 	}
 
@@ -243,7 +246,7 @@ struct Step {
 			return false;
 		lock[i].param = static_cast<int8_t>(param);
 		lockOnde[i] = 0;  // (lot1512 ondebasse)
-		lock[i].value = static_cast<uint8_t>(clampi(static_cast<int>(std::lround(clampf(value, 0.f, 1.f) * 255.f)), 0, 255));
+		lock[i].value = core::packStep(value);
 		return true;
 	}
 	/// (lot2012 bend) The bend lock's place (-1: none), and setting it. False: eight locks already.
@@ -389,12 +392,14 @@ inline int familyLockByte(int f) { return clampi(f, 0, F_COUNT - 1); }
 static_assert(F_COUNT <= 255, "a lock of FAMILY is the family's index in a byte");
 /// (corrfiltres) FILTER: the filters of before keep their byte (core/GrownSwitch.hpp).
 inline bool filterLockId(int id) { return id >= 0 && id < kParamCount && soundOfId(id) >= 0 && localOfId(id) == S_FILTER; }
-inline float lockValue(const Lock& l) {
+inline float lockValue(const Lock& l, float base = 0.f) {
 	if (familyLockId(l.param))
 		return static_cast<float>(familyOfLockByte(l.value));
 	if (filterLockId(l.param))
 		return static_cast<float>(core::grownIndex(static_cast<float>(l.value) / 255.f, kFiltersOld, FT_COUNT));
 	const Spec& s = spec(l.param);
+	if (l.value > 255 && s.max > s.min)
+		return s.min + (s.max - s.min) * core::stepPlay((base - s.min) / (s.max - s.min), core::unpackStep(l.value));
 	return s.min + (s.max - s.min) * (l.value / 255.f);
 }
 /// (v2_a) What Step::setLock takes for control `id` at `v` (its units): 0..1

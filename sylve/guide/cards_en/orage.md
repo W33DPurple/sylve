@@ -4,14 +4,14 @@ Effects and transitions on the whole mix. It does nothing until you ask.
 ## Start
 1. Let the other machines play.
 2. Click an effect in the chain at the top: it stays on. **UNLATCH** lets everything go.
-3. In the **MACHINE** tab, drag **Tension** up over four bars, then click **TEN TO 0** on the last page of the tab.
+3. In **MASTER** → **BY HAND**, raise **Tension** over four bars. Click **RETURN** to reset it on the next downbeat.
 
 ## The tabs
-- **SOURCE**: the settings of the effect you chose
-- **FILTER** to **REPEAT**: every effect, two by two
-- **MOD**: what moves by itself
-- **MACHINE**: tension, colour, the families on and off
-- **+TRANS**: what is inside a transition. **GEN** and **MODEL**, always in sight, write one for you; **SLOTS** holds sixteen
+- **EFFECT** adjusts the effect selected in the chain.
+- **MOD** controls modulation.
+- **TRANSITION** edits the open transition or creates one with **GEN**.
+- **MASTER** controls family levels, tension and colour.
+- **SCENES** sets playback order. **SETUP** opens the configuration.
 
 ## Try
 ### Build and release
@@ -22,7 +22,7 @@ Then: launch it again, and change the scene of FORÊT during the rise.
 ### Taking the floor away
 !set "Tension" 60
 Listen: the lows are gone, and everybody waits for them.
-Then: **TEN TO 0**. Count how long you dare to wait next time.
+Then: **RETURN**. Count how long you dare to wait next time.
 
 ## Good to know
 - **NO KICK**: the effects take everything but the kick. Click a machine's name to leave it out too; **ALL IN** brings them all back.

@@ -19,7 +19,9 @@
 #include <osdialog.h>
 #include <patch.hpp>
 #include <filesystem>
+#include <fstream>
 #include <map>
+#include <set>
 
 using namespace rack;
 
@@ -201,7 +203,8 @@ void Host::carry(int64_t id, int64_t before) {
 	order = now;
 	refresh();
 }
-void orderSave(json_t* rootJ) {  // (engine/Arrangement.cpp)
+void orderSave(json_t* rootJ) {
+	json_object_set_new(rootJ, "sylveVersion", json_string(SYLVE_VERSION));  // (engine/Arrangement.cpp)
 	json_t* bands = json_object();
 	for (const auto& b : get().bands)
 		if (get().find(b.first)) json_object_set_new(bands, std::to_string(b.first).c_str(), json_string(b.second.c_str()));
@@ -660,6 +663,48 @@ void Host::keepLast() {
 		WARN("Copy of the last session: %s", e.what());
 	}
 }
+// Extended paths need absolute names and backslashes, including for the archive reader.
+static std::string sessionPath(const std::string& path) {
+#ifdef _WIN32
+	if (path.size() >= 255 && path.compare(0, 4, "\\\\?\\") != 0) {
+		std::error_code ec;
+		auto p = std::filesystem::absolute(std::filesystem::u8path(path), ec);
+		if (!ec) {
+			const auto full = p.lexically_normal().make_preferred().u8string();
+			return full.compare(0, 2, "\\\\") == 0 ? "\\\\?\\UNC\\" + full.substr(2) : "\\\\?\\" + full;
+		}
+	}
+#endif
+	return path;
+}
+// UI thread. In particular, keep serving GRAINE's file requests while the
+// loader and the audio callback finish the notes. Never hold an engine lock here.
+bool Host::genReady() {
+	bool ready = true;
+	for (const Item& i : items)
+		if (auto* m = dynamic_cast<Instrument*>(i.m))
+			if (!m->isBypassed() && m->genWriting.load(std::memory_order_acquire)) {
+				m->serviceGenSave();
+				ready = false;
+			}
+	return ready;
+}
+bool Host::waitForGen(bool closing) {
+	const double start = system::getTime();
+	// Give the audio thread a chance to take a just-posted gesture.
+	const auto frame = APP->engine->getFrame();
+	while (audio && APP->engine->getFrame() < frame + 64 && system::getTime() - start < 0.2)
+		system::sleep(0.002);
+	while (!genReady()) {
+		const double left = (closing ? 3. : 60.) - (system::getTime() - start);
+		if (left <= 0.) {
+			if (!closing) notice("GEN is still waiting. Session not saved", true);
+			return false;
+		}
+		system::sleep(std::min(0.004, left));
+	}
+	return true;
+}
 /// The session written beside, then put in its place: a crash or a full disk leaves the file of before. Throws.
 static void writeSession(const std::string& path) {
 	const std::string beside = path + ".tmp";
@@ -680,7 +725,7 @@ static void writeSession(const std::string& path) {
 /// is turned on the Push or the XL is in no Undo, so nothing says "not saved".
 void Host::keepCopy() {
 	static std::string last;
-	if (items.empty() || (items.size() == 1 && items[0].core)) return;
+	if (items.empty() || (items.size() == 1 && items[0].core) || !genReady()) return;
 	try {
 		APP->patch->saveAutosave();
 		const std::vector<uint8_t> now = system::readFile(system::join(APP->patch->autosavePath, "patch.json"));
@@ -705,7 +750,7 @@ void Host::keepCopy() {
 void Host::autoSave() {
 	static std::string last, lastPath;
 	const std::string path = APP->patch->path;
-	if (!autoSaveOn || path.empty() || !system::exists(path)) return;
+	if (!autoSaveOn || path.empty() || !system::exists(path) || !genReady()) return;
 	try {
 		APP->patch->saveAutosave();
 		const std::vector<uint8_t> now = system::readFile(system::join(APP->patch->autosavePath, "patch.json"));
@@ -750,24 +795,137 @@ static void sayMissing(Host& h, const std::string& done) {
 	if (m.size() > 6) s += string::f(" and %d more", int(m.size()) - 6);
 	h.notice(s);
 }
+static bool newer(const char* v, const std::string& supported) {
+	if (!v) return false;
+	int a[3] = {}, b[3] = {};
+	std::sscanf(v, "%d.%d.%d", a, a+1, a+2);
+	std::sscanf(supported.c_str(), "%d.%d.%d", b, b+1, b+2);
+	return std::lexicographical_compare(b, b+3, a, a+3);
+}
+std::string Host::checkSession(json_t* root) {
+	if (!json_is_object(root)) return "missing or damaged patch.json";
+	for (const char* key : {"version", "sylveVersion"})
+		if (json_t* v = json_object_get(root, key); v && (!json_is_string(v) || !json_string_length(v))) return "invalid version";
+	if (newer(json_string_value(json_object_get(root, "sylveVersion")), SYLVE_VERSION)) return "requires a newer Sylve";
+	if (newer(json_string_value(json_object_get(root, "version")), APP_VERSION)) return "newer Rack format";
+	const bool sylve = json_is_true(json_object_get(root, "sylve"));
+	json_t* modules = json_object_get(root, "modules");
+	if (!json_array_size(modules)) return "no machines";
+	std::set<int64_t> ids;
+	bool found = false;
+	size_t i;
+	json_t* m;
+	json_array_foreach(modules, i, m) {
+		const char* p = json_string_value(json_object_get(m, "plugin"));
+		const char* n = json_string_value(json_object_get(m, "model"));
+		json_t* id = json_object_get(m, "id");
+		if (!p || !*p || !n || !*n || ((id || sylve) && (!json_is_integer(id) || json_integer_value(id) < 0 || !ids.insert(json_integer_value(id)).second)))
+			return "damaged machine list";
+		auto* model = plugin::getModel(p, n);
+		if (!model && sylve) return "machine unavailable in this version";
+		if (!model) continue;  // VCV Rack imports only the supported machines
+		found = true;
+		if (newer(json_string_value(json_object_get(m, "version")), model->plugin->version)) return "newer machine version";
+		if (json_t* params = json_object_get(m, "params")) {
+			if (!json_is_array(params)) return "damaged settings";
+			size_t k;
+			json_t* value;
+			json_array_foreach(params, k, value)
+				if (!json_is_integer(json_object_get(value, "id")) || !json_is_number(json_object_get(value, "value"))) return "damaged setting";
+		}
+		if (json_t* pos = json_object_get(m, "pos"); pos && (!json_is_number(json_array_get(pos, 0)) || !json_is_number(json_array_get(pos, 1)))) return "damaged machine position";
+		if (json_t* data = json_object_get(m, "data"); data && !json_is_object(data)) return "damaged machine data";
+	}
+	if (json_t* cables = json_object_get(root, "cables")) {
+		if (!json_is_array(cables)) return "damaged cables";
+		json_array_foreach(cables, i, m) {
+			for (const char* key : {"inputModuleId", "outputModuleId", "inputId", "outputId"})
+				if (!json_is_integer(json_object_get(m, key))) return "damaged cable";
+			if (sylve && (!ids.count(json_integer_value(json_object_get(m, "inputModuleId"))) || !ids.count(json_integer_value(json_object_get(m, "outputModuleId"))))) return "missing cable endpoint";
+		}
+	}
+	for (const char* key : {"arrangement", "arrangementTake"}) {
+		json_t* song = json_object_get(root, key);
+		if (!song) continue;
+		const auto bar = json_integer_value(json_object_get(song, "bar")), len = json_integer_value(json_object_get(song, "len"));
+		json_t* lanes = json_object_get(song, "lanes");
+		if (bar < 24 || bar > 960 || len <= 0 || len > 100000000 || !json_is_array(lanes)) return "damaged arrangement";
+		json_array_foreach(lanes, i, m)
+			if (!json_is_string(json_object_get(m, "kind")) || !json_is_integer(json_object_get(m, "id")) || !json_is_string(json_object_get(m, "ev"))) return "damaged arrangement lane";
+	}
+	return found ? "" : "no supported machines";
+}
+
+// Read once, including module files. Keep the live autosave until the staged
+// directory is complete. A failed copy or rename never reaches fromJson().
+static bool replaceSession(Host& h, const std::string& path, bool rackFolder = false) {
+	namespace fs = std::filesystem;
+	const auto live = fs::u8path(APP->patch->autosavePath);
+	const auto work = live.parent_path() / ("opening-" + std::to_string(random::u64()));
+	std::error_code ec;
+	if (!fs::create_directory(work, ec)) return h.notice("Cannot prepare the session", true), false;
+	const auto stage = work / "incoming", backup = work / "previous";
+	DEFER({ if (!fs::exists(backup, ec)) fs::remove_all(work, ec); });
+	try {
+		const auto src = fs::u8path(path);
+		if (rackFolder) {
+			if (!fs::is_regular_file(src / "patch.json")) throw Exception("No VCV Rack autosave found");
+			fs::copy(src, stage, fs::copy_options::recursive | fs::copy_options::skip_symlinks);
+		}
+		else {
+			fs::create_directory(stage);
+			std::ifstream f(src, std::ios::binary);
+			if (!f) throw Exception("File missing or unreadable");
+			if ((f >> std::ws).peek() == '{') fs::copy_file(src, stage / "patch.json");
+			else system::unarchiveToDirectory(path, stage.u8string());
+		}
+		json_error_t error{};
+		json_t* root = core::jsonRead((stage / "patch.json").u8string(), &error);
+		DEFER({json_decref(root);});
+		if (const auto why = Host::checkSession(root); !why.empty()) throw Exception("%s", why.c_str());
+		if (!h.waitForGen()) return false;
+		if (path != APP->patch->path) h.autoSave();
+		h.keepCopy();
+		Quiet q;
+		auto* patch = APP->patch;
+		const std::string oldPath = patch->path;
+		json_t* previous = patch->toJson();
+		DEFER({json_decref(previous);});
+		if (fs::exists(live)) fs::rename(live, backup);
+		bool installed = false;
+		try {
+			fs::rename(stage, live);
+			installed = true;
+			noteMissing(root);
+			patch->fromJson(root);
+			arrangementLoad(root);
+		}
+		catch (...) {
+			if (installed) fs::rename(live, stage);
+			if (fs::exists(backup)) fs::rename(backup, live);
+			if (installed) {
+				noteMissing(previous);
+				patch->fromJson(previous);
+				arrangementLoad(previous);
+				patch->path = oldPath;
+				h.refresh();
+			}
+			throw;
+		}
+		fs::remove_all(backup, ec);
+		return true;
+	}
+	catch (const std::exception& e) {
+		h.notice(std::string(rackFolder ? "Import failed: " : "Session refused: ") + e.what(), true);
+		return false;
+	}
+}
 bool Host::importRack() {
 	const std::string local = localAppData();
-	if (local.empty()) return false;
-	const std::string from = system::join(local, "Rack2/autosave"), to = asset::user("autosave");
-	if (!system::exists(system::join(from, "patch.json"))) return notice("No rack to import", true), false;
-	autoSave(), keepCopy();
-	Quiet q;
-	try {
-		APP->patch->clear();
-		system::removeRecursively(to);
-		system::createDirectories(to);
-		system::copy(from, to);
-		APP->patch->loadAutosave();
-	}
-	catch (Exception& e) {
-		return notice(std::string("Import failed: ") + e.what(), true), false;
-	}
+	if (local.empty()) return notice("VCV Rack folder unavailable", true), false;
+	if (!replaceSession(*this, system::join(local, "Rack2/autosave"), true)) return false;
 	APP->patch->path = "", firstRun = false;
+	refresh();
 	sayMissing(*this, "Rack imported");
 	raiseAt = system::getTime() + 2.0;
 	return true;
@@ -780,6 +938,7 @@ void Host::raise() {
 	if (n) noticeText += string::f(". %d fader%s at zero raised", n, n > 1 ? "s" : ""), noticeAt = system::getTime();
 }
 void Host::newSession() {
+	if (!waitForGen()) return;
 	autoSave(), keepCopy();
 	Quiet q;
 	APP->patch->clear();
@@ -790,60 +949,17 @@ void Host::newSession() {
 	APP->history->setSaved();
 	notice("New session");
 }
-static std::string broken(const std::string& path);
-void Host::startSession() {
-	const std::string p = asset::system("res/start.vcv");
-	if (const std::string why = broken(p); !why.empty()) return WARN("%s: %s", p.c_str(), why.c_str()), newSession(), notice("The session that plays is missing from the res folder of Sylve: " + why, true);
-	autoSave(), keepCopy();
-	Quiet q;
-	try {
-		APP->patch->load(p);
-	}
-	catch (Exception& e) {
-		WARN("%s: %s", p.c_str(), e.what());
-		return newSession();
-	}
+bool Host::startSession() {
+	if (!replaceSession(*this, asset::system("res/start.vcv"))) return false;
 	APP->patch->path = "", firstRun = false;  // a copy: Save asks for its name
 	APP->history->setSaved();
 	refresh();
 	notice("Turn anything: Ctrl+Z goes back");
+	return true;
 }
-/// What is wrong with a file, "" = it opens. Asked before the session that plays is taken away for it.
-static std::string broken(const std::string& path) {
-	const std::string dir = asset::user("ouverture");
-	std::string why, json = path;
-	try {
-		FILE* f = std::fopen(path.c_str(), "rb");
-		if (!f) return "file not found";
-		const bool text = std::fgetc(f) == '{';  // a patch of Rack 1
-		std::fclose(f);
-		if (!text) {
-			system::removeRecursively(dir);
-			system::createDirectories(dir);
-			system::unarchiveToDirectory(path, dir);
-			json = system::join(dir, "patch.json");
-		}
-		json_error_t err;
-		json_t* j = core::jsonRead(json, &err);
-		if (!j) why = "not a session, or it is damaged";
-		else if (!json_is_array(json_object_get(j, "modules"))) why = "no machine in it";
-		json_decref(j);
-	}
-	catch (std::exception& e) { WARN("%s", e.what()), why = "not a session, or it is damaged"; }
-	system::removeRecursively(dir);
-	return why;
-}
-void Host::open(const std::string& path) {
-	const std::string why = broken(path);
-	if (!why.empty()) return notice("Session “" + system::getStem(path) + "” refused: " + why + ". Nothing has changed", true);
-	autoSave(), keepCopy();
-	Quiet q;
-	try {
-		APP->patch->load(path);
-	}
-	catch (Exception& e) {
-		return notice(std::string("Session refused: ") + e.what(), true);
-	}
+void Host::open(const std::string& requested) {
+	const std::string path = sessionPath(requested);
+	if (!replaceSession(*this, path)) return;
 	APP->patch->path = path, firstRun = false;
 	APP->patch->pushRecentPath(path);
 	keepRackPatches();
@@ -861,7 +977,9 @@ void Host::openDialog() {
 	std::free(p);
 	open(path);
 }
-static bool write(Host& h, const std::string& path) {
+static bool write(Host& h, const std::string& requested) {
+	const std::string path = sessionPath(requested);
+	if (!h.waitForGen()) return false;
 	const bool sounds = appeng::AudioTracks::get().moveTo(path, appeng::Arrangement::get().song);  // what was recorded goes with it
 	try {
 		writeSession(path);

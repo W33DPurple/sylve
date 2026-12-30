@@ -353,6 +353,7 @@ inline void dubstepKit(KitSound& k, Pattern& p) {
 	for (int t = 0; t < kTracks; t++)
 		emode[t] = p.track[t].emode;
 	generate(p, roles, g, 32);
+	resolveHats(p, roles, 0, (1u << 3) | (1u << 4));  // TRAP's two hats
 	for (int t = 0; t < kTracks; t++)
 		p.track[t].emode = emode[t];
 }
@@ -514,7 +515,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.alt(5, {{TP_TUNE, 0.6f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "............x...").on(1, 7, 40).cond(1, 7, ratioCond(2, 2)).on(1, 15, 64).cond(1, 15, COND_FILL).ratchet(1, 15, 4);
-			w.steps(2, "x.xox.xox.xox.xo").probBelow(2, 64, 75);
+			w.steps(2, "x..oxo.ox..oxo.o").probBelow(2, 64, 75);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "...x..x....x..x.......x.....x..x").late(4, 2);
 			w.steps(5, ".....x....x.......x.....x.x.....").cond(5, 24, COND_PRE).prob(5, 5, 70);
@@ -705,7 +706,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.alt(3, {{TP_DECAY, 0.6f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "....x.......x...").on(1, 15, 64).cond(1, 15, COND_FILL);
-			w.steps(2, "xoxoxoxoxoxoxoxo").probBelow(2, 64, 85);
+			w.steps(2, "xo.oxo.oxo.oxo.o").probBelow(2, 64, 85);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "...x..x....x..x.").prob(4, 14, 60);
 			w.steps(5, "..x.x.x...x.x.x.");
@@ -736,7 +737,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.machine({{M_ECHO_TIME, 4.f}, {M_ECHO_FBK, 0.35f}, {M_VERB_SIZE, 0.5f}, {M_GLUE, 0.3f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "....x.......x...");
-			w.steps(2, "..x...x...x...x.").on(2, 7, 40).on(2, 15, 40).late(2, 3);
+			w.steps(2, "x...x...x...x...").on(2, 7, 40).on(2, 15, 40).late(2, 3);
 			w.steps(3, "..x...x...x...x.").prob(3, 6, 50);
 			w.steps(4, "oxoxoxoxoxoxoxox").late(4, 3);
 			w.steps(5, "......x....x..o.").late(5, 2);
@@ -803,7 +804,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "...x.......x..x.").prob(1, 14, 50);
 			w.steps(2, "..x.......x.....").cond(2, 10, ratioCond(1, 2));
-			w.steps(3, "x.x.x.x.x.x.x.x.").late(3, 2);
+			w.steps(3, "x...xo..x...xo..").late(3, 2);
 			w.steps(4, "..x...x...x...x.");
 			w.steps(5, "x...............................");
 			w.steps(6, ".......x.......x").prob(6, 7, 60);
@@ -1120,7 +1121,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.alt(3, {{TP_DECAY, 0.55f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "....x.......x...").on(1, 15, 64).cond(1, 15, COND_FILL);
-			w.steps(2, "xoxoxoxoxoxoxoxo").probBelow(2, 64, 85);
+			w.steps(2, "xo.oxo.oxo.oxo.o").probBelow(2, 64, 85);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "x.x.x.x.x.x.x.x.").probBelow(4, 100, 90);
 			w.steps(5, ".......x.......x").prob(5, 15, 50);
@@ -1155,7 +1156,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "..x.x.x...x.x.x.");
 			w.steps(2, "....x.......x...").on(2, 14, 64).cond(2, 14, COND_FILL);
-			w.steps(3, "xxxxxxxxxxxxxxxx").probBelow(3, 100, 90);
+			w.steps(3, "xx.xxx.xxx.xxx.x").probBelow(3, 100, 90);
 			w.steps(4, "..x...x...x...x.");
 			w.steps(5, "x.x.x.x.x.x.x.x.");
 			w.euclid(6, 16, 5, 3, 90);
@@ -1186,7 +1187,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.alt(6, {{TP_TUNE, 0.42f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "....x.......x...");
-			w.steps(2, "x.x.x.x.x.x.x.x.").late(2, 2);
+			w.steps(2, "x...xo..x...xo..").late(2, 2);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "...x.....x....x.").prob(4, 14, 60);
 			w.steps(5, ".......x..x.....");
@@ -1305,7 +1306,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.machine({{M_ECHO_TIME, 4.f}, {M_ECHO_FBK, 0.4f}, {M_VERB_SIZE, 0.4f}, {M_GLUE, 0.35f}});
 			w.steps(0, "X.....x...X..x..");
 			w.steps(1, "....X.......X...").on(1, 7, 40).on(1, 15, 64).cond(1, 15, COND_FILL);
-			w.steps(2, "x.xox.xox.xox.xo").late(2, 3);
+			w.steps(2, "x.xoxo.ox.xox.xo").late(2, 3);
 			w.steps(3, "......x.........").cond(3, 6, ratioCond(1, 2));
 			w.steps(4, "....x.......x...").prob(4, 12, 50);
 			w.steps(5, "..x...x...x...x.");
@@ -1332,10 +1333,10 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			        {{TP_TUNE, 0.22f}, {TP_DECAY, 0.5f}, {TP_C1, 0.3f}, {TP_C2, 0.45f}, {TP_X1, 0.f}, {TP_X2, 0.2f}, {TP_X3, 0.4f}, {TP_X4, 0.6f}});
 			w.fx(7, {{TF_FTYPE, FK_LP24}, {TF_CUTOFF, 0.5f}, {TF_DUCK, 0.6f}, {TF_DRIVE, 0.3f}});
 			w.machine({{M_ECHO_TIME, 4.f}, {M_ECHO_FBK, 0.4f}, {M_VERB_SIZE, 0.4f}, {M_GLUE, 0.3f}});
-			w.steps(0, "X.........x.....");
+			w.steps(0, "X......x...x....");
 			w.steps(1, "....x.......x...");
 			w.steps(2, "....x.......x..x").prob(2, 15, 50);
-			w.steps(3, "x.xxx.xxx.xxx.xx").late(3, 4);
+			w.steps(3, "x.xxx..xx.xxx..x").late(3, 4);
 			w.steps(4, "......x.......x.").prob(4, 14, 60);
 			w.steps(5, "oxoxoxoxoxoxoxox").late(5, 4);
 			w.steps(6, "...x.......x....").cond(6, 11, ratioCond(1, 2));
@@ -1364,7 +1365,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.steps(0, "X......x..x.....X.........x..x..").lock(0, 10, TP_TUNE, 0.45f).lock(0, 29, TP_TUNE, 0.32f);
 			w.steps(1, "........x...............x.......");
 			w.steps(2, "........x...............x......o");
-			w.steps(3, "x.x.x.x.x.x.x.xxx.x.x.x.x.x.xxxx").ratchet(3, 6, 3).ratchet(3, 14, 2).ratchet(3, 22, 4).ratchet(3, 30, 3);
+			w.steps(3, "x.x.x.x.x.x.x.xxx.x.xx..x.x.xxxx").ratchet(3, 6, 3).ratchet(3, 14, 2).ratchet(3, 21, 4).ratchet(3, 30, 3);
 			w.steps(4, "......................x.........");
 			w.steps(5, "...x.......x...........x......x.").prob(5, 30, 50);
 			w.steps(6, "..............x.........").cond(6, 14, ratioCond(1, 2));
@@ -1417,7 +1418,7 @@ inline void factoryKit(int index, KitSound& k, Pattern& p) {
 			w.machine({{M_ECHO_TIME, 4.f}, {M_ECHO_FBK, 0.35f}, {M_ECHO_TONE, 0.35f}, {M_VERB_SIZE, 0.35f}, {M_TAPE, 0.45f}, {M_GLUE, 0.35f}});
 			w.steps(0, "X.........x.x...X.....x...x.....");
 			w.steps(1, "....X.......X.......X.......X..o");
-			w.steps(2, "x.x.x.x.x.x.x.x.").late(2, 5);
+			w.steps(2, "x.x.x.x.x.x.xo..").late(2, 5);
 			w.steps(3, "..............x.").cond(3, 14, ratioCond(1, 2));
 			w.steps(4, ".......x.......x").prob(4, 15, 50);
 			w.steps(5, "oxoxoxoxoxoxoxox").late(5, 5).probBelow(5, 64, 70);

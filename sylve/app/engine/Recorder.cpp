@@ -1,4 +1,5 @@
 #include "Recorder.hpp"
+#include "../../src/core/Instrument.hpp"
 #include "AppEngine.hpp"
 #include "../../src/core/MasterInsert.hpp"
 #include "../../src/core/Shared.hpp"
@@ -40,14 +41,30 @@ struct Recorder::Track {
 		std::fwrite(h, 1, 44, f);
 		std::fseek(f, 0, SEEK_END);
 	}
-	bool drain() {
+	// The last bar line is known only when it passes. Keep the final 3 ms
+	// in the ring until then, even when the writer drains at the boundary.
+	uint32_t seam = 0;
+	bool drain(bool end) {
 		uint32_t a = r.load(std::memory_order_relaxed), b = w.load(std::memory_order_acquire);
+		if (!end && seam) {
+			if (b - a <= seam) return false;
+			b -= seam;
+		}
 		if (a == b) return false;
 		bytes.clear();
 		for (; a != b; a++)
 			for (int c = 0; c < 2; c++) {
 				float v = ring[size_t(a % kSize) * 2 + c] * gain;
 				if (!std::isfinite(v)) v = 0.f;
+				if (seam) {
+					// Smooth to zero on both sides, with a much shorter attack.
+					const uint64_t frame = written + bytes.size() / (float32 ? 8 : 6);
+					const uint32_t attack = seam / 10;
+					if (frame < attack || (end && b - a <= seam)) {
+						const float x = frame < attack ? float(frame) / attack : float(b - a - 1) / seam;
+						v *= x * x * (3.f - 2.f * x);
+					}
+				}
 				if (float32) {
 					const uint8_t* p = reinterpret_cast<const uint8_t*>(&v);
 					bytes.insert(bytes.end(), p, p + 4);
@@ -119,11 +136,13 @@ bool Recorder::start(const std::vector<Source>& sources, const Options& o) {
 			return false;
 		}
 		sampleRate_ = APP->engine->getSampleRate();
+		if (o.loopSeam) t->seam = std::max(10u, uint32_t(std::lround(0.003 * sampleRate_)));
 		t->header(sampleRate_);
 		files.push_back(t->path);
 		tr.push_back(t);
 	}
 	opt_ = o;
+	Instrument::exportStems = o.mixStems;
 	files_ = files;
 	tracks_ = tr;
 	fadeAt_ = -1, top_ = 0.f;
@@ -165,7 +184,7 @@ std::vector<std::string> Recorder::files() {
 	return files_;
 }
 
-void Recorder::quantum(int64_t, int n) {
+void Recorder::quantum(int64_t frame, int n) {
 	if (!live_.load(std::memory_order_acquire)) return;
 	State st = state_.load(std::memory_order_relaxed);
 	if (st != WAIT_BAR && st != RECORDING) return;
@@ -205,6 +224,7 @@ void Recorder::quantum(int64_t, int n) {
 	for (auto& tr : tracks_) {
 		Module* m = APP->engine->getModule_NoLock(tr->id);
 		Slot* s = m ? slotOf(m) : nullptr;
+		auto* inst = opt_.mixStems ? dynamic_cast<Instrument*>(m) : nullptr;
 		const uint32_t w = tr->w.load(std::memory_order_relaxed);
 		const int64_t begin = from_ + tr->late, stop = to_ == INT64_MAX ? to_ : to_ + tr->late;
 		const int from = int(std::max<int64_t>(0, begin - at)), to = int(std::min<int64_t>(n, stop - at));
@@ -218,6 +238,10 @@ void Recorder::quantum(int64_t, int n) {
 			float* p = &tr->ring[size_t((w + uint32_t(k - from)) % Track::kSize) * 2];
 			p[0] = s ? s->outL[k] : 0.f;
 			p[1] = s ? (s->stereo ? s->outR[k] : s->outL[k]) : 0.f;
+			if (inst) {
+				const auto& g = inst->exportGain[(frame + k) & 63];
+				if (g.frame == frame + k) p[0] *= g.l, p[1] *= g.r;
+			}
 			if (fadeAt >= 0) {
 				const float g = math::clamp(1.f - float(at + k - begin - fadeAt) * fadeStep, 0.f, 1.f);
 				p[0] *= g * g, p[1] *= g * g;
@@ -238,9 +262,10 @@ void Recorder::run() {
 		const bool end = state_ == ENDING;
 		if (end) std::this_thread::sleep_for(std::chrono::milliseconds(20));  // the quantum in progress is over
 		std::lock_guard<std::mutex> lock(mutex_);
-		for (auto& t : tracks_) t->drain();
+		for (auto& t : tracks_) t->drain(end);
 		if (!end) continue;
 		live_ = false;
+		Instrument::exportStems = false;
 		const bool empty = frames_ == 0;
 		uint64_t longest = 0;  // stopped at once: the least late has a few samples more
 		for (auto& t : tracks_) longest = std::max(longest, t->written);

@@ -20,6 +20,7 @@ int64_t current();        // the machine chosen
 // the last gesture made, on a machine or on the window (Undo.cpp)
 void undoLook();          // once a frame, after the machines
 void undoLast(bool redo);
+void undoNotes(int64_t target, bool follow, const std::vector<int64_t>& writers);
 bool undoCan(bool redo);
 int64_t played();         // the one the keyboard plays: the machine chosen, else the one that has the Push
 // the first time (Welcome.cpp)
@@ -76,6 +77,7 @@ rack::widget::Widget* createArrangement();
 void arrangementShown(bool on);
 bool arrangementOpen();
 bool arrangementKey(const rack::widget::Widget::HoverKeyEvent& e);
+std::string arrangementCounter();
 bool arrangementSpace();  // Space, the clock stopped and a song on the page: it plays from the white line. False: nothing to play there
 std::string arrangementBlock(std::string& waits);  // the block whose notes are under the song, "A3  bars 5 to 8"; `waits`: why they cannot be seen yet
 bool arrangementRests(int64_t moduleId);           // the song plays and stops that machine here
@@ -103,6 +105,13 @@ void midiStep();                                   // each frame, after arrangem
 // the page of the links (Liens.cpp), in place of the panel
 void links(bool open);
 rack::widget::Widget* createLinks();
+/// A separate view of the same controls on a machine page. choice = twice the page source index + per-note bit.
+struct LinkPanel {
+	int tab = 0, source = -1, choice = -2;
+	bool folded = false;
+};
+rack::widget::Widget* createLinkPanel();
+void showLinkPanel(rack::widget::Widget* widget, int64_t id, LinkPanel* panel);
 rack::widget::Widget* createBanner();  // over the panels while a source is armed
 void linksShown(bool on);
 bool linksOpen();
@@ -157,6 +166,8 @@ rack::widget::Widget* createSeve();
 void seveShown(bool on, int source);
 bool seveOpen();
 void seveUndo(bool redo);
+void undoSeveRemoval(int64_t id);
+bool seveRemovalNext(bool redo);
 void seveShake(int a, int b, int c);
 bool seveTest();          // tests: every tool of the page, checked on the module. true = over
 struct SeveLink {         // what a source of SÈVE moves (Liens.cpp)

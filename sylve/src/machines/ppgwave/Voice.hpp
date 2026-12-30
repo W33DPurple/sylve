@@ -355,6 +355,12 @@ struct Voice {
 	int inc[2] = {0, 0};
 	int wave[2] = {63, 63};  // 0..127: the table, then the upper table
 	bool subOn = false;
+	// The engine owns both banks for the lifetime of the voice. Latch their
+	// addresses at the control clock, including changes of WAVETABLE.
+	const uint8_t* current[2] = {};
+	const uint8_t* previous[2] = {};
+	static constexpr int kFade = int(kOscRate * 0.001 + 0.5);
+	int fade = 0;
 	// The clocks of this voice.
 	double position = 0.0;
 	int untilControl = 0;
@@ -392,8 +398,8 @@ struct Voice {
 		phase[0] = (0x3A7F1u * (uint32_t) (2 * index + 1)) & kPhaseMask;
 		phase[1] = (0x5C2B3u * (uint32_t) (2 * index + 2)) & kPhaseMask;
 		position = 0.0;
-		untilControl = kControlSamples * index / kVoices;
 		quiet();
+		untilControl = kControlSamples * index / kVoices;
 		gate = active = settle = false;
 		pitch = 0.f;
 		velocity = 1.f;
@@ -402,6 +408,9 @@ struct Voice {
 
 	/** Everything that remembers the note before. */
 	void quiet() {
+		untilControl = 0;
+		current[0] = current[1] = nullptr;
+		fade = 0;
 		std::fill(history, history + 2 * Kernel::kTaps, 0.f);
 		head = 0;
 		vcf.reset();
@@ -419,6 +428,10 @@ struct Voice {
 	void noteOn(float volts, float vel, const Shared& s) {
 		pitch = volts;
 		velocity = vel;
+		if (!active) {
+			current[0] = current[1] = nullptr;
+			fade = 0;
+		}
 		if (s.patch->phaseReset) {
 			// PHASE RESET, added for Rack: the note starts from nothing, the
 			// two oscillators at the beginning of their wave.
@@ -525,6 +538,20 @@ struct Voice {
 		else if (p.sw == SUB_ENV3)
 			sub += (int) (e3 * (float) (steps16(p.env3Att) * 4));
 		wave[1] = (base + sub) & 127;
+		// Keep the discrete addresses and phase. Bridge only the DAC change,
+		// for less than a fifth of a control period.
+		auto address = [&](int i) {
+			return i < kTableWaves ? s.lower[i] : s.upper[i - kTableWaves];
+		};
+		const uint8_t* mainWave = address(wave[0]);
+		const uint8_t* subWave = subOn ? address(wave[1]) : nullptr;
+		if (current[0] != mainWave || current[1] != subWave) {
+			previous[0] = current[0];
+			previous[1] = current[1];
+			fade = current[0] ? kFade : 0;
+			current[0] = mainWave;
+			current[1] = subWave;
+		}
 
 		// --- Filter: 256 steps [OM p.17, p.30] -------------------------------
 		float f = 4.f * p.cutoff + e1 * (float) steps32(p.env1Vcf) * (255.f / 31.f);
@@ -590,11 +617,16 @@ struct Voice {
 			untilControl--;
 			phase[0] = (phase[0] + (uint32_t) inc[0]) & kPhaseMask;
 			phase[1] = (phase[1] + (uint32_t) inc[1]) & kPhaseMask;
-			const uint8_t* w = wave[0] < kTableWaves ? s.lower[wave[0]] : s.upper[wave[0] - kTableWaves];
-			float x = (float) w[phase[0] >> kAddressShift] - 127.5f;
-			if (subOn) {
-				w = wave[1] < kTableWaves ? s.lower[wave[1]] : s.upper[wave[1] - kTableWaves];
-				x += (float) w[phase[1] >> kAddressShift] - 127.5f;
+			auto read = [&](const uint8_t* const* w) {
+				float x = (float) w[0][phase[0] >> kAddressShift] - 127.5f;
+				if (w[1])
+					x += (float) w[1][phase[1] >> kAddressShift] - 127.5f;
+				return x;
+			};
+			float x = read(current);
+			if (fade > 0) {
+				x += (read(previous) - x) * (fade * (1.f / kFade));
+				--fade;
 			}
 			head = (head + Kernel::kTaps - 1) % Kernel::kTaps;
 			history[head] = history[head + Kernel::kTaps] = x * (1.f / 255.f);

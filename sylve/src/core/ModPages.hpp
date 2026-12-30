@@ -407,7 +407,7 @@ struct ModPages {
 		if (n)
 			said[0] = 0;
 		if (enc == 1) {
-			findSource = families::turn(kRouteGroupTable.list(), findSource, d, fine, [&](int k) { return m.noteOf || !noteSource(k); });  // (familles) (parnote)
+			findSource = families::turn(kRouteGroupTable.list(), findSource, d, fine, [&](int k) { return (m.slowLayers || !slowSource(k)) && (m.noteOf || !noteSource(k)); });
 			std::snprintf(said, n, "FIND %s: %s", kRouteGroupTable.list().name(findSource), kModSourceNamesEvery[findSource]);
 			return false;
 		}
@@ -668,7 +668,7 @@ struct ModPages {
 					return true;
 				case 3:
 					// (familles) by families, from MACRO 1 on; Shift = the next one
-					s.link = families::turn(kRouteGroupTable.list(), s.linkSource(), d, fine, [](int k) { return k >= MSRC_MACRO1 && !noteSource(k); }) - MSRC_MACRO1;
+					s.link = families::turn(kRouteGroupTable.list(), s.linkSource(), d, fine, [](int k) { return k >= MSRC_MACRO1 && k < kModSourcesWhole; }) - MSRC_MACRO1;
 					sourceName(s.linkSource(), v, sizeof(v));
 					std::snprintf(said, n, "MOD + pad 6 = %s: %s", kRouteGroupTable.list().name(s.linkSource()), v);
 					return true;
@@ -759,7 +759,7 @@ struct ModPages {
 		}
 		// (familles) the sources by families, Shift = the next one; one route a source on a
 		// setting (ModIn::routeOf): the walk skips a source it already has ((parnote) and one per note where the setting has none).
-		const int src = families::turn(kRouteGroupTable.list(), r.source, d, fine, [&](int k) { return m.routeOf(r.target, k) < 0 && (!noteSource(k) || (m.seenTable && m.sourceFits(*m.seenTable, r.target, k))); });
+		const int src = families::turn(kRouteGroupTable.list(), r.source, d, fine, [&](int k) { return (m.slowLayers || !slowSource(k)) && m.routeOf(r.target, k) < 0 && (!noteSource(k) || (m.seenTable && m.sourceFits(*m.seenTable, r.target, k))); });
 		if (src == r.source)
 			return false;
 		r.source = static_cast<uint8_t>(src);

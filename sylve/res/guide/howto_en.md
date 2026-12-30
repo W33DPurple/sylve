@@ -11,6 +11,33 @@
 //   # words              words that mean the same for the search, a line each
 //   # window             PLACE > NAME: what it does {what to light, if it is not the name}. The window's buttons, for the search
 
+# racine spore foret canopee pollen source brume friche rosee epine graine liane recolte chant atelier lisiere
+
+## * How do I set the volume of a machine before the mixer?
+> output, out, level, master, gain, volume, Core, XL
+1. Drag OUT up or down at the right end of the eight knobs. It sets the whole machine before Core or XL. {OUT}
+2. Use the wheel for small changes. Double-click the knob to reset it. {OUT}
+
+# racine spore foret canopee pollen source brume friche rosee epine graine liane recolte chant atelier lisiere grain orage ecorce
+
+## How do I start a machine again from nothing?
+> initialize, init, reset machine, start over, empty sound, remove climate
+1. Open the sound menu at the top right. On FORET it is KITS.
+2. Choose Start again to reset the open scene. Other scenes and OUT stay where they were.
+3. For just the open sound, choose Start this one again. On GRAIN this empties the selected slot.
+4. Write a step or play a note. On ROSEE, click FREE TIME to put that voice back on the beat.
+5. Press UNDO once to take back the last change. {UNDO}
+
+# any mixer session pushcore seve
+
+## How do I put a setting back as it was?
+> initialize, reset, undo, default, knob, fader, effect, modulation
+1. Right click the setting. Initialize shows the value it will go back to. A dim line means it is there already.
+2. Double click a knob or a mixer fader for its starting value. Double click a point on a SEVE curve to remove it.
+3. For several settings together, right click the title of a block, the page name or the tab. Check the name after Initialize.
+4. For one step, right click it: its window opens. INITIALIZE keeps the note and puts the rest back.
+5. Right click the sound menu to choose between the steps, the sound and the whole machine.
+
 # any
 
 ## * How do I mute this machine?
@@ -33,7 +60,7 @@
 2. Open KEYBOARD, at the bottom. {deck KEYBOARD; until keyboard}
 3. Its name is in the list: any keyboard plugged in plays the machine shown. {MIDI keyboard}
 4. IN KEY: every key gives a note of the scale. AS PLAYED: its own note. {IN KEY}
-5. To write what you play in the steps, while Sylve plays. {● RECORD WHAT I PLAY}
+5. While Sylve plays, click RECORD WHAT I PLAY. {● RECORD WHAT I PLAY}
 
 ## How do I play it with the letters of my computer?
 > computer keyboard, typing, qwerty, azerty, letters
@@ -98,6 +125,14 @@
 3. In the window: an effect for this step, the shape of its repeats, its knobs that slide to the next step.
 4. Click a knob shown there to take it off. CLEAR takes them all off.
 
+## Why does a step move when I turn the knob?
+> parameter lock, offset, cutoff, step, relative, Push, slide
+1. Set Cutoff to 30%. Hold a step on Push or select THIS STEP ONLY on screen.
+2. Turn Cutoff to 50%. The step plays 50% and keeps a +20% offset.
+3. Release the step. Set the main knob to 50%. The step now plays 70%.
+4. Turn up to 95%. The step stops at 100%. Back at 50%, it plays 70% again.
+5. Choices such as an engine or a file stay fixed. Older fixed locks keep their sound. Edit one to set an offset.
+
 ## How do I set the steps one after the other?
 > parameter lock, lock, p-lock, locks, several steps, each step
 1. Open SEQ, page THIS STEP. {SEQ>THIS STEP}
@@ -148,8 +183,8 @@
 
 ## How do I tie two notes, or slide?
 > tie, slide, legato, glide, long note, acid, 303
-1. Click TIE on the left of the steps (or MORE, then TIE). {TIE|MORE}
-2. Click the step: the note before it goes on until there.
+1. Drag a note to the right to make it longer, or to the left to shorten it. It stops before the next note or at the end of the pattern. In STEPS you can keep dragging onto the next row.
+2. To tie one step at a time, click TIE (or MORE, then TIE), then click the step after the note. {TIE|MORE}
 3. For a slide, click SLIDE, then the step the slide starts from. {SLIDE|MORE}
 4. How long the slide takes: SOURCE, page BODY, Glide. {SOURCE>BODY>Glide|Glide}
 
@@ -194,7 +229,7 @@
 ## Which machine plays the melody, and how do I change it?
 > send chant, route, destination, target, notes to, who plays, output, assign, melody
 1. CHANT has no sound: other machines play what it writes. Show SONG. {SONG}
-2. WHO PLAYS IT: a line a machine, a column a voice. Click a dot: that machine plays that voice; twelve machines at once. The wheel or the two arrows: the other machines. {WHO PLAYS IT}
+2. WHO PLAYS IT: one row per machine, one column per voice. Click a dot: that machine plays that voice; twelve machines at once. The wheel or the two arrows: the other machines. {WHO PLAYS IT}
 3. You can also decide it from the other side: LINKS, then NOTES. {LINKS; until links}
 4. Each line is a machine that receives. Choose the notes of CHANT on its line. {NOTES}
 
@@ -212,11 +247,16 @@
 
 # session
 
+## How do I open an empty scene?
+> new scene, blank, pattern, add a scene
+1. Click an empty cell in the column of the machine. On its own page, click an empty scene number.
+2. While the clock runs, wait for the next bar. Write a step in the new scene.
+
 ## How do I launch a scene?
 > start scene, change scene, play scene, next part
-1. Click the arrow of a scene, on the left: every machine goes to its pattern, on the bar.
+1. Click the arrow on the left to launch a scene on the bar.
 2. A cell launches one machine alone.
-3. The number of a scene is the row of the machines: scene 2 plays their second pattern.
+3. By default, scene 2 asks for pattern 2. A machine without that pattern keeps playing its current pattern or stays silent. Check its column in SESSION.
 
 ## How do I make a scene of what plays now?
 > snapshot, capture, store scene, save scene, keep
@@ -231,9 +271,10 @@
 
 ## How do I go from one scene to the next by itself?
 > automatic, chain, follow action, sequence of scenes, song
-1. Click the scene, then open FOLLOWS. {FOLLOWS>WHAT COMES NEXT}
+1. Launch the scene or click a cell on its row. Open FOLLOWS and check AFTER A1 for scene A1. {FOLLOWS>WHAT COMES NEXT}
 2. Then: which scene comes after. {FOLLOWS>WHAT COMES NEXT>Then}
-3. How Many Times it plays first. {FOLLOWS>WHAT COMES NEXT>How Many Times}
+3. Set How Many Times for this scene. {FOLLOWS>WHAT COMES NEXT>How Many Times}
+4. Bars sets one pass for every scene. Four passes of four bars give 4 x 4 = 16 bars. {FOLLOWS>WHAT COMES NEXT>Bars}
 
 ## How do I put two machines on the same channel?
 > share a channel, same output, together, one after the other, voice
@@ -415,6 +456,13 @@
 2. Click LEARN on the line of a macro.
 3. Turn the settings it must move, up to eight. Click LEARN again.
 
+## How does the MOD tab move any other setting?
+> mod tab, slow lfo, lfo 1, brume, friche, any other setting, all parameters
+1. Open MOD, then click ANY OTHER SETTING: LINKS opens on the LFO of the machine. {MOD>ANY OTHER SETTING|ANY OTHER SETTING}
+2. Open the page that has the knob you want, and drag that knob: that is how far the LFO moves it.
+3. On BRUME and FRICHE it is the SLOW LFO of the layer shown, and it stays with that layer.
+4. Back in MOD, on those two, the list says what it moves, and by how much.
+
 ## How do I make a curve of SÈVE move a setting?
 > seve, link a curve, automation curve, draw a movement, connect seve
 1. Click CURVES, or press S. {CURVES}
@@ -427,7 +475,22 @@
 1. Open the machine and click LINKS at the top of its page. By a knob: right click on it.
 2. BY SOURCE: choose an LFO, an envelope or a curve of SÈVE, and set it there. Then drag any knob of the page: that is how far the source moves it.
 3. BY SETTING: one setting, and everything that moves it.
-4. FOLD leaves one line, to see the sequence.
+4. FOLD leaves one line, to see the sequence. Click OPEN to bring the lists back.
+
+## How do I link two machines from the page I am playing?
+> all links, between machines, per note, undo, where it goes
+1. Click LINKS on the machine, then ALL LINKS. Its own links and its links with other machines come first.
+2. Under WHERE IT COMES FROM, use the arrows to choose a machine. Pick Envelope or LFO 2 to reach another machine.
+3. Under WHERE IT GOES, choose the other machine, then a part, a tab and a setting. You can also type a setting name to search the session.
+4. Drag the percentage in the middle. Click ± to reverse it, ON to pause it or Per note to move each voice separately where available.
+5. Click the cross to remove a link. Click UNDO to take back the last change.
+
+## How do I see what my machine receives and gives?
+> notes, sound, sends, return, kick, delay, ring, FM
+1. Click LINKS on the machine, then NOTES. Its row comes first. Choose whose notes it plays and set the octave, semitones, delay and which notes to keep.
+2. Scroll down to another machine and choose the notes of the first one there.
+3. Click SOUND. Drag a send, a return or the amount the machine dips on the kick.
+4. On the right of the machine you want to change, choose the sound it listens to, then Tremble, Ring, Filter or FM and the amount.
 
 ## How do I link without looking for the setting in a list?
 > on the panel, on the machine, click the knob, arm
@@ -445,6 +508,47 @@
 > unlink, disconnect, delete, stop modulation
 1. Click ALL LINKS. {ALL LINKS}
 2. In the middle, find its line: the cross at its end removes it. Undo brings it back. {Undo}
+
+# brume friche
+
+## How do I widen a single note or bring it in slowly?
+> spread, swell, release, binaural, headphones
+1. Raise Spread on the layer. The extra width cancels when you sum the two channels.
+2. Set Swell before playing the note. For a held note, release it and play it again.
+3. Set Release before letting go. Solina and PS-3100 share a volume contour across the keyboard.
+4. For Binaural, wear headphones so each ear hears a different pitch.
+
+## How do I pause a drone?
+> sound off, stop, resume
+1. Stop Core to fade the notes. Play a new note by hand while stopped or restart Core to hear the held notes again.
+2. Use SOUND OFF to silence just this machine. Click again to bring it back.
+
+# rosee
+
+## How do I shape a bell or a drop?
+> envelope, attack, decay, hold, kind
+1. Pick Kind or Made Of for the body, or What Falls for the drop. A silent part comes up to 65 percent.
+2. Set Attack, Hold and Decay in AMP and strike again. The controls shape the next hit.
+3. Use STEPS and set On The Beat to full to follow Core.
+
+# chant
+
+## How do I tie a note?
+> tie, slide
+1. Choose TIE and click a note. It holds into the next empty step or slides to the next written note if adjacent.
+2. Click again to undo the link. Drag sideways for a longer hold.
+
+# liane
+
+## Why does Cutoff leave my bass unchanged?
+> own voice, target
+1. The filter shapes Own Voice. If LIANE plays RACINE, open the filter on RACINE.
+
+# graine
+
+## How do I recover a previous take?
+> record, undo, resample
+1. After the new take has loaded, use Undo to return to the previous file. Keep the recorded files on disk.
 
 # window
 - TOP > PLAY: starts and stops the clock (Space) {PLAY|STOP}
@@ -482,7 +586,7 @@
 - RECORDING > Catch what was just played: the last minutes, even if you did not record
 - RECORDING > Start on the bar: the recording waits for the next bar
 - SETTINGS > Interface size: bigger or smaller letters
-- SETTINGS > Buffer: small answers faster, big costs less to the processor
+- SETTINGS > Buffer: a smaller buffer responds faster. A larger buffer reduces CPU load.
 - SETTINGS > Driver: the sound card
 - KEYBOARD > RECORD WHAT I PLAY: writes what you play into the pattern {● RECORD WHAT I PLAY}
 - KEYBOARD > MIDI keyboard: which keyboard plays the machine shown

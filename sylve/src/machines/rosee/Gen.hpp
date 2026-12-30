@@ -702,6 +702,7 @@ inline void generateHeard(Climate& c, uint32_t seed, const Knobs& k, uint8_t kee
 	const DewPalette of(seed);
 	for (int v = 0; v < kVoices; v++)
 		if (!((keep >> v) & 1u)) {
+			c.vx[v].bank[MAIN] = c.vx[v].bank[AMOUNT] = 0.f;
 			if (brightClimate(k.style))
 				openBright(c.v[v]);  // (corr melodie, M13) before hearVoice: an open gate needs no least strike
 			hearVoice(c.v[v], k.draw ? &c.vx[v] : nullptr);
@@ -751,6 +752,7 @@ inline void libertyClimate(Climate& c, uint32_t seed, uint8_t keep, int target, 
 
 /// A voice: its controls, its stages, its seed, its source.
 struct VoiceState {
+	float bank[BANK_CTLS] = {};
 	float k[VP_COUNT] = {};
 	Sequence seq;
 	uint32_t seed = 1;
@@ -852,6 +854,9 @@ inline void mutate(VoiceState& out, const VoiceState& anchor, float amount, int 
 		for (int p : {V_UMUTATE, V_RSPREAD, V_SSPREAD})
 			jitter(p, 0.15f);
 	if (all || kind == MK_SOUND) {
+		if (out.bank[AMOUNT] > 0.f)
+			for (int j = 0; j < 8; ++j)
+				out.bank[MAC+j] = clampf(out.bank[MAC+j] + r.bipolar() * amount * .25f,0.f,1.f);
 		float s = all ? 0.5f : 1.f;
 		for (int p : {V_TIMBRE, V_DECAY, V_RATIO, V_INDEX, V_BTONE, V_DSIZE})
 			jitter(p, 0.25f * s);

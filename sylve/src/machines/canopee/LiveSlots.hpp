@@ -244,6 +244,28 @@ struct IdleRate {
 	int16_t engine, param, depth[2];
 	const char* why;
 };
+// Push reads the host, the editor reads the published sound of its layer.
+template<class Get>
+inline const char* nativeIdle(int engine, int p, Get get) {
+	if (engine == E_POLYSEM && (p == polysem::P_PW || p == polysem::P_PWM)
+	    && get(polysem::P_V1MIX) <= 0.f && get(polysem::P_V2MIX) <= 0.f)
+		return "Turn V1 or V2 Mix to pulse";
+	if (engine == E_ONDE && p >= 0 && p < onde::kOsc * onde::OP_COUNT && p % onde::OP_COUNT == onde::OP_WARPAMT
+	    && get(p - onde::OP_WARPAMT + onde::OP_WARP) == onde::W_NONE)
+		return "Select a warp";
+	if (engine == E_HARMO && p == srcvox::harmo::P_WINDOW && get(srcvox::harmo::P_METHOD) == srcvox::harmo::MT_VOICE
+	    && get(srcvox::harmo::P_FROM) == 0.f)
+		return "Choose Tape or an external voice";
+	if (engine == E_DX7 && p == fm7::PARAM_WHEEL) {
+		const int w = fm7::SRC_WHEEL;
+		if (get(fm7::PARAM_SOURCE_RANGE + w) < 0.5f || (get(fm7::PARAM_SOURCE_PITCH + w) < 0.5f
+		    && get(fm7::PARAM_SOURCE_AMP + w) < 0.5f && get(fm7::PARAM_SOURCE_BIAS + w) < 0.5f))
+			return "Set wheel range and destination";
+	}
+	if (engine == E_SOLINA && p == pushsolina::P_BASS_VOLUME && get(pushsolina::P_CONTRA_BASS) < 0.5f && get(pushsolina::P_CELLO) < 0.5f)
+		return "Enable Cello or Contra Bass";
+	return nullptr;
+}
 inline const char* idleWhy(const Host& h, int p) {
 	static const IdleRate t[] = {
 		{E_TINE, keys::EPP_TREMRATE, {keys::EPP_TREMDEPTH, -1}, "Trem Dp is at 0"},
@@ -277,6 +299,8 @@ inline const char* idleWhy(const Host& h, int p) {
 		static const char* const osc[3] = {"OSC 1 Level is at 0", "OSC 2 Level is at 0", "OSC 3 Level is at 0"};
 		return osc[p / onde::OP_COUNT];
 	}
+	if (const char* why = nativeIdle(h.engine, p, [&](int i) { return h.get(i); }))
+		return why;
 	if (h.engine == E_GRAINS && h.get(pollen::P_FROM) < 0.5f) {  // a seed: neither the input nor the memory
 		if (p == pollen::P_FREEZE)
 			return "From is a SEED";

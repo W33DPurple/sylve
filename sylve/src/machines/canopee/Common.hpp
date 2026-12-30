@@ -238,6 +238,16 @@ constexpr CommonMap kCommon[E_COUNT] = {
 	 digital::P_TUNE},
 };
 
+// Only exact aliases. A macro moving two envelopes still needs both native dials.
+inline int commonAlias(int engine, int param) {
+	if (param < 0) return -1;
+	for (int k = 0; k < C_COUNT; ++k) {
+		const Slot& s = kCommon[engine].slot[k];
+		if (s.count == 1 && !s.t[0].invert && s.t[0].param == param && !commonLive(engine, k))
+			return k;
+	}
+	return -1;
+}
 inline bool commonMapped(int engine, int slot) { return kCommon[engine].slot[slot].count > 0 || commonLive(engine, slot); }
 /// (29/12) Where Sustain was no level of the sound before: the low drawbars of the ORGAN, the speed of the
 /// bow of BOWED (both still on the engine's own page). A lock of then goes to them (Canopee::lockOfKey).
@@ -303,7 +313,7 @@ inline void commonValue(const Host& h, int slot, char* buf, size_t size) {
 constexpr float kCutoffFloor = 0.2f;
 /// (corr3) Where Cutoff is a TONE, a BRIGHT or the INDEX of FM, its low end is heard: no floor.
 constexpr bool cutoffIsTone(int e) { return e == E_TINE || e == E_REED || e == E_ORGAN || e == E_CHIP || e == E_FARFISA || e == E_TX81Z; }
-inline void commonTurn(Host& h, int slot, int delta, bool fine) {
+inline void commonTurn(Host& h, int slot, int delta, bool fine, bool factory = false) {
 	if (commonLive(h.engine, slot)) {  // (a hand's turn goes through Canopee::liveMove, which remembers the shape)
 		LiveSlot v;
 		liveSlot(h.engine, slot, [&h](int p) { return h.get(p); }, v);
@@ -319,12 +329,9 @@ inline void commonTurn(Host& h, int slot, int delta, bool fine) {
 		int id = s.t[i].param;
 		int d = s.t[i].invert ? -delta : delta;
 		float span = h.hi[id] - h.lo[id];
-		// (crash test, 17/11) Cutoff: the first 20 % of every native cut-off is
-		// silent (-75 to -35 dB on the Juno): the common encoder travels from
-		// there to the top in its 50 steps and stops there going down. A sound
-		// set lower (its own page, a preset) keeps its value until turned up
-		// (its first step up lands on the floor).
-		const bool floored = slot == C_CUTOFF && !cutoffIsTone(h.engine) && !h.stepped(id) && span > 0.f && !s.t[i].invert;
+		// Keep the old travel only when building factory sounds. A hand
+		// starts at the same value and moves as far as the native dial.
+		const bool floored = factory && slot == C_CUTOFF && !cutoffIsTone(h.engine) && !h.stepped(id) && span > 0.f && !s.t[i].invert;
 		const float floor = h.lo[id] + kCutoffFloor * span;
 		float travel = floored ? h.hi[id] - floor : span;
 		float step = travel * 0.02f * static_cast<float>(d) * (fine ? 0.1f : 1.f);

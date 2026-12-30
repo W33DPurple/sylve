@@ -14,8 +14,8 @@
 //   EchoDetail   hiCutHz   the low-pass in the loop (6 kHz: as before), 1-16 kHz
 //                loCutHz   a high-pass in the loop (0 = none: as before), up to 1 kHz:
 //                          the lows no longer pile up at a high feedback
-//                pingPong  0 = each side feeds itself (as before), 1 = the left
-//                          feeds the right and back (the echoes cross)
+//                pingPong  0 = each side feeds itself (as before), 1 = the sound
+//                          enters on the left, which feeds the right and back
 //   ReverbDetail preMs     the time before the reverb (0 = none: as before), up to 250 ms
 //                dampHz    the low-pass of each line (5 kHz: as before), 1-16 kHz:
 //                          a dark or a bright tail
@@ -61,6 +61,7 @@ struct Delay {
 	float lpL = 0.f, lpR = 0.f;
 	float hpL = 0.f, hpR = 0.f;
 	float smoothed = 0.f;
+	int span = 0;  // optional shorter ring for legacy delay times
 
 	/** Allocates: call from the constructor, not from the audio thread. */
 	void allocate(int maxSamples) {
@@ -76,7 +77,7 @@ struct Delay {
 	}
 
 	void step(float inL, float inR, float seconds, float feedback, float sampleRate, float& outL, float& outR, const EchoDetail& d = EchoDetail()) {
-		int size = (int) left.size();
+		int size = span ? span : (int) left.size();
 		float target = std::min(seconds * sampleRate, size - 2.f);
 		if (smoothed == 0.f)
 			smoothed = target;
@@ -110,6 +111,11 @@ struct Delay {
 			float xl = backL + (backR - backL) * p, xr = backR + (backL - backR) * p;
 			backL = xl;
 			backR = xr;
+			// (30/12) The sound comes in on the left alone, as in the echo of Core (SharedFx.hpp): two
+			// equal sides that only cross stay equal, and a centred sound never moved.
+			const float mono = 0.5f * (inL + inR);
+			inL += (mono - inL) * p;
+			inR -= inR * p;
 		}
 		left[pos] = inL + feedback * backL;
 		right[pos] = inR + feedback * backR;

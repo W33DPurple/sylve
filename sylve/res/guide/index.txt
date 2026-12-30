@@ -1088,7 +1088,7 @@ ecorce			UNDO	Takes back the last thing done on this machine
 ecorce			REDO	Does it again	
 ecorce			SCENE	For the last scene you chose: go there now, keep what plays there, copy it, empty it, chain it	
 ecorce			MASTER	The master that plays: copy it, rename it, go back to its start	
-ecorce			GEN	A new pattern	
+ecorce			GEN	New master processing
 ecorce			MUTATE	The same pattern, slightly changed	
 ecorce			MIDI	Link a button of your controller: click a knob here, then move the controller	
 ecorce			LINKS	What moves on its own in this machine: its sources, the curves of SÈVE, and every setting they move	
@@ -2772,7 +2772,7 @@ luciole			LUCIOLE	Pictures that follow the music: for a screen, a stream, a wall
 luciole			UNDO	Takes back the last thing done on this machine	
 luciole			REDO	Does it again	
 luciole			SCENE	For the last scene you chose: go there now, keep what plays there, copy it, empty it, chain it	
-luciole			GEN	A new pattern	
+luciole			GEN	A new picture
 luciole			MUTATE	The same pattern, slightly changed	
 luciole			MIDI	Link a button of your controller: click a knob here, then move the controller	
 luciole			LINKS	What moves on its own in this machine: its sources, the curves of SÈVE, and every setting they move	
@@ -2930,7 +2930,7 @@ orage			UNDO	Takes back the last thing done on this machine
 orage			REDO	Does it again	
 orage			SCENE	For the last scene you chose: go there now, keep what plays there, copy it, empty it, chain it	
 orage			TRANSITION	The open transition: copy it elsewhere, stretch it, clear it	
-orage			GEN	A new pattern	
+orage			GEN	A new transition
 orage			MUTATE	The same pattern, slightly changed	
 orage			MIDI	Link a button of your controller: click a knob here, then move the controller	
 orage			LINKS	What moves on its own in this machine: its sources, the curves of SÈVE, and every setting they move	

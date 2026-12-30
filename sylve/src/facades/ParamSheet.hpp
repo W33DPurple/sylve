@@ -248,12 +248,12 @@ struct ParamSheet : InstrumentPanel, appcore::Sheet, appcore::Steps, appcore::Do
 		}
 		menu->addChild(new MenuSeparator);
 		const float def = c.def;
-		menu->addChild(createMenuItem("Default", sheetSays(n, def), [this, n, def]() { sheetOnce(n, def); }));
 		if (cells[n].p && inst && inst->appParamTargets() && AppLinks::get().learn) {
 			const int64_t id = module->id;
 			const int param = cells[n].ref;
 			menu->addChild(createMenuItem("Learn a MIDI knob", "", [id, param]() { AppLinks::get().learn(id, param); }));
 		}
+		menu->addChild(createMenuItem("Initialize (" + sheetSays(n, def) + ")", "", [this, n, def]() { sheetOnce(n, def); }, std::fabs(sheetNow(n) - def) < 1e-6f));
 	}
 	/// A number typed, in the units it says. "" = done, else what is wrong.
 	std::string sheetTyped(int n, const std::string& s) {

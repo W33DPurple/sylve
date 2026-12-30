@@ -16,7 +16,7 @@ struct BusStrip : widget::OpaqueWidget, appcore::Spots {
 		fader = put(this, new Fader, 0, 0, 26, 100);
 		fader->vertical = true;
 		fader->get = [this] { return param(appcore::returnParam(bus)); };
-		fader->set = [this](float v) { turnParam(appcore::returnParam(bus), v); };
+		fader->set = [this](float v) { turnParam(appcore::returnParam(bus), v, fader->gesture); };
 		fader->enabled = [] { return H().core != nullptr; };
 	}
 	void step() override {

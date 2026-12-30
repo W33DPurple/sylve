@@ -615,7 +615,10 @@ inline facade::EditorConfig lisiereEditor(Lisiere* module) {
 	c.link = s ? &s->editor : nullptr;
 #ifdef PUSHRACK_APP
 	if (s)
-		c.more = [s](appcore::MoreList& l) { s->appMore(l); };
+		c.more = [s, module](appcore::MoreList& l) {
+			s->appMore(l);
+			facade::outputLevel(l, module->getParamQuantity(Lisiere::LEVEL_PARAM));
+		};
 #endif
 	c.mod = s ? &s->mod : nullptr;
 	c.mods = &pushlisiere::modTable();

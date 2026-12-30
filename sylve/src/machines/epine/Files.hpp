@@ -112,6 +112,9 @@ struct Shelf {
 	struct Folder {
 		char name[24] = {};
 		std::vector<std::string> path;
+#ifdef PUSHRACK_APP
+		std::string title;  // the full folder name for the page
+#endif
 	};
 	std::vector<Folder> folder;
 };
@@ -518,6 +521,9 @@ private:
 				std::sort(f.path.begin(), f.path.end());
 				all += static_cast<int>(f.path.size());
 				plainName(here.first.filename().u8string() + ".", f.name, sizeof(f.name));
+#ifdef PUSHRACK_APP
+				f.title = here.first.filename().u8string();
+#endif
 				s->folder.push_back(std::move(f));
 			}
 		}

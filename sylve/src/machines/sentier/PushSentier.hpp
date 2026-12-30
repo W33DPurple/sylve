@@ -2047,7 +2047,10 @@ struct Surface {
 		int16_t value = 0;
 		char text[kNameLen + 1] = {};  // (app) E_NAME
 		uint8_t field = 0;             // (app) E_SET: which number of the section, in their order; E_TUNE
+		uint64_t gesture = 0;
 	};
+	uint64_t lastDrag = 0;
+	unsigned dragStamp = 0;
 	/// (app) The song copied from its page, with what Back to the anchor brings back.
 	Song clip, clipAnchor;
 	int clipDerived = 0;
@@ -2253,9 +2256,18 @@ struct Surface {
 				break;
 			case E_SET: {  // a number of a section, turned: one entry of Undo a gesture, as the encoders
 				static const char* const kNames[12] = {"SCENE", "BARS", "REPEAT", "TRANSIT", "OVER", "CURVE", "OUT", "WHEN", "FILL", "JUMP", "JUMP x", "CHANCE"};
-				if (!valid || e.field >= 12)
+				const bool firstBars = !sg.count && e.section == 0 && e.field == 1;
+				if ((!valid && !firstBars) || e.field >= 12)
 					return;
-				keepGesture(2000 + e.section * 16 + e.field, kNames[e.field]);
+				// A mouse drag may span several draws or pause longer than the encoder timeout.
+				if (e.gesture) {
+					if (e.gesture != lastDrag || dragStamp != undo.serial)
+						keep(kNames[e.field]);
+					lastDrag = e.gesture;
+					dragStamp = undo.serial;
+				}
+				else keepGesture(2000 + e.section * 16 + e.field, kNames[e.field]);
+				if (firstBars) sg.insert(0, Section{});  // kept above, together with the turn
 				sel = e.section;
 				Section& x = sg.s[e.section];
 				const int v = e.value < -1 ? -1 : (e.value > 127 ? 127 : e.value), u = v < 0 ? 0 : v;

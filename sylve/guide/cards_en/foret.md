@@ -3,7 +3,7 @@ The drums: eight tracks, one sound each, up to 128 steps.
 
 ## Start
 1. Click **SETUP**, then **SOUND**: choose a **Kit**, **Takes** on SOUND + PATTERN, and **Load It**. Press Space.
-2. Click a strip at the bottom right to choose a track: the tabs and the large screen go to it. The screen is its steps: click to write, click to erase.
+2. Click the track name to the left of the steps. Click a step to add a hit, then click again to erase it.
 3. Click **MUTATE** for a variation, **UNDO** to come back.
 
 ## The tabs
@@ -12,7 +12,7 @@ The drums: eight tracks, one sound each, up to 128 steps.
 - **FX**: an effect for this track, then for the whole kit
 - **MOD**: what moves by itself
 - **SEQ**: length, rhythm drawn for you (Euclid), GEN and its styles
-- **MACHINE**: glue, tape, swing, the level of everything
+- **FX** → **WHOLE KIT** controls compression for the entire kit.
 
 ## Try
 ### A slow, heavy dub
@@ -33,7 +33,7 @@ Then: right click on one of them, set its probability to 50 %. It will not alway
 
 ## Good to know
 - Once there is a kit, **GEN** writes a new pattern and keeps the sounds. For new sounds too: in the **SEQ** tab, **Target** on ALL (click the word here: its page opens).
-- The tabs edit the track lit among the numbers **1** to **8** beside them. Clicking a strip does not change it: click its number too.
+- Click **TRACK 2** once to edit the second track in the tabs.
 - A track with no sound says NONE: choose its sound before its steps.
 - Shift + click writes a soft hit. Turn the wheel over a hit to set how loud it is.
 - Hold **HOLD** (FILL) at the end of a phrase: it plays a fill, and stops when you let go.

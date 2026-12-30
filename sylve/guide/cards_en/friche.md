@@ -10,7 +10,7 @@ The factory: dark drones that follow the tempo. The rough sister of BRUME.
 - **SOURCE**: the engine of each layer
 - **FILTER**, **AMP**: colour, level
 - **SEQ**: the gates, when each layer opens
-- **MACHINE**: the dirt, the menace
+- **FILTER** → **DIRT** adds grit to the sound.
 
 ## Try
 ### The rumble under a techno kick

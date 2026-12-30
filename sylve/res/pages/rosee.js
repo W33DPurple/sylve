@@ -79,10 +79,12 @@ NOMS8 = [
 const cerveau = (v) => LM.cerveaux[P_(v, "Brain").v],
 source_ = () => LM.sources[V("Source")];
 const tait = (v) => etat[v].mu || (etat.some((q) => q.so) && !etat[v].so);
+const rowsR = [...LM.sources.map((s) => "OSCILLATOR  /  " + s), ...LM.corps2.map((s) => "STRUCK  /  " + s), ...[...LM.gouttes, "RISE"].map((s) => "WATER  /  " + s), "NOISE  /  BURST", "GRAINS  /  CLOUD"];
+const macrosR = [1,2,3,4,5,6,7,8].map((i) => "AtM" + i);
 const INS_ = (n, c) => INSERT(n, c, 1);
 // what the machine says: ICI_ its climate, the word of its weather, the sounds its voices started from (state); VIF_ what moves in
 // its lanes (live), read some twenty times a second and drawn in the groups "rv" alone
-let ICI_ = { n: 1, cl: "", w: "", so: [], vo: [] }, VIF_ = { d: -1, v: [] }, vifDit = "";
+let ICI_ = { n: 1, cl: "", w: "", so: [], vo: [] }, VIF_ = { d: -1, v: [] };
 const PASSE_ = Array.from({ length: NV }, () => []); // the last lines of a voice of CELLS, as they came
 const sonDe = (v) => LM.departs[ICI_.so[v]] || "";
 const h1 = (a, b = 0) => {
@@ -131,7 +133,7 @@ const q = ["LEFT", "RIGHT", "ALL", "HAND"][P_(v, "USrc").v];
 for (let r = 0; r < 8; r++) { const on = bit(r); o += R(cx - l * 0.8, row(r) - rh * (on ? 0.3 : 0.08), l * 1.6, rh * (on ? 0.6 : 0.16), 3, on ? c : K.fil, on ? "" : 'opacity=".6"'); }
 o += T(cx, Y + 12, "HEARS " + (q == "HAND" ? "YOUR HAND" : q == "ALL" ? "ALL VOICES" : "VOICE " + (mod(v + (q == "LEFT" ? -1 : 1), NV) + 1)), 11.5, DIM, "middle");
 } else {
-const P = SEQ.R[v], n = P_(v, "SLen").v + 1, pw = (w - 12) / n, pos = d.p ?? -1, mx = Math.max(7, ...P.slice(0, n).map((z) => versDeg(z.s))), yd = (z) => Y + h - 10 - (lim(versDeg(z.s), 0, mx) / mx) * (h - 24); let av = null; rangs = 0;
+const P = SEQ.R[v], n = P_(v, "SLen").v + 1, pw = (w - 12) / n, pos = marche ? ouJoue(P) : -1, mx = Math.max(7, ...P.slice(0, n).map((z) => versDeg(z.s))), yd = (z) => Y + h - 10 - (lim(versDeg(z.s), 0, mx) / mx) * (h - 24); let av = null; rangs = 0;
 for (let i = 0; i < n; i++) { const z = P[i], x = X + 6 + (i + 0.5) * pw; if (z.on) { if (av) o += L(`M${f1(av[0])} ${f1(av[1])}L${f1(x)} ${f1(yd(z))}`, c, 1.2, 0.35); av = [x, yd(z)]; } }
 for (let i = 0; i < n; i++) { const z = P[i], x = X + 6 + (i + 0.5) * pw, r = lim(pw * 0.42, 2.4, 9) * (0.6 + 0.4 * (z.v / 127)), vif = i == pos; o += !z.on ? C(x, Y + h - 10, vif ? 3 : 1.7, vif ? "#FFF" : K.fil) : (vif ? halo(x, yd(z), r + 5, clair, 0.9) : "") + C(x, yd(z), r, vif ? "#FFFFFF" : z.p < 100 ? "none" : c, z.p < 100 && !vif ? `stroke="${c}" stroke-width="1.5"` : ""); }
 }
@@ -144,13 +146,13 @@ let montant = true; // the day rises or falls: the machine says how high it is
 const jourVif = (X, Y) => { if (VIF_.d < 0) return ""; const v = lim(VIF_.d / 200, 0, 1), a = Math.asin(2 * v - 1) / (2 * Math.PI), u = mod(montant ? a : 0.5 - a, 1); return halo(X(u), Y(u), 13, v >= 0.5 ? "#FFE9B0" : "#9FB6D8", 0.8) + C(X(u), Y(u), 8, v >= 0.5 ? "#FFF3D0" : "#C8D6EC"); };
 const groupe = (f, plus = "") => { vifs.push(f); return `<g id="rv${vifs.length - 1}" pointer-events="none"${plus}>${f()}</g>`; };
 const vivant = (v, X, Y, w, h, grand) => groupe(() => vie(v, X, Y, w, h, grand), tait(v) ? ' opacity="0.28"' : "");
-if (typeof document != "undefined") setInterval(() => {
+if (typeof document != "undefined") listen("cadre", () => {
 if (document.hidden || m != "rosee" || !vifs.length) return;
-const r = String(sylve.act("live", "", 0)); if (r == vifDit || r[0] != "1" || r.length < 9) return;
-const la = VIF_.d; vifDit = r; VIF_ = JSON.parse(r.slice(1)); if (VIF_.d != la) montant = VIF_.d > la;
+const r = String(sylve.act("live", "", 0)); if (r[0] != "1" || r.length < 9) return;
+const la = VIF_.d; VIF_ = JSON.parse(r.slice(1)); if (VIF_.d != la) montant = VIF_.d > la;
 VIF_.v.forEach((d, v) => { const L_ = PASSE_[v]; if (d.c != 4) L_.length = 0; else if (L_[L_.length - 1] !== d.b) { L_.push(d.b); if (L_.length > 12) L_.shift(); } });
 vifs.forEach((f, i) => { const g = $("#rv" + i); if (g) g.innerHTML = f(); });
-}, 45);
+});
 const ouvre = (v) => {
 e().ed = v;
 },
@@ -565,6 +567,7 @@ sansBend: 1,
 xJeu: 868,
 sansDefil: () => true,
 enRangs: () => false,
+huitSon: () => V("MainRow") >= rowsR.length ? macrosR : null,
 huit: [
 "Density",
 "Octave",
@@ -591,16 +594,19 @@ setup: { sons: [["THIS CLIMATE", null, BANQUE]] },
 ong: {
 SOURCE: {
 SOUND: [
+["SOURCE", "rowsR", ["MainRow~Source=" + B(rowsR)]],
+["BLEND", null, ["Osc~Osc Level:.8", "Body~Struck:0", "Drop~Water:0", "Noise~Noise:0", "Grains~Grains:0", "AtLevel~Atelier:0"]],
 [
-"SOURCE",
-"onde",
-[
+"PITCH", null, [
 `Source=${B(LM.sources)}`,
 `Octave=${suite(-3, 3, plus)}`,
 `Tune=${suite(-7, 7, plus)}`,
+]],
+],
+OSCILLATOR: [
+["OSCILLATOR","onde",[
 `ModDest~Mod Moves=${B(LM.modDest)}`,
 `ModShape~Mod Shape=${B(LM.modForme)}`,
-"Osc~Osc Level:.8",
 "Timbre:.25",
 "Ratio~Mod Ratio:.6",
 "Index~Mod Index:.15",
@@ -619,7 +625,7 @@ null,
 ],
 ],
 ],
-BODY: [
+STRUCK: [
 [
 "A BODY THAT IS STRUCK",
 "corps",
@@ -627,7 +633,6 @@ BODY: [
 `BodyKind~Kind=${B(LM.corps2)}`,
 `BType~Made Of=${B(LM.corps)}`,
 `BTune~Body Tune=${suite(-24, 24, plus)}`,
-"Body~Level:0",
 "BDecay~Decay:.5",
 "BTone~Tone:.5",
 "BInharm~Inharmonic:.5",
@@ -639,13 +644,12 @@ null,
 ["BPos~Where:.25", "BHard~Hardness:.5", "BNoise~Noise:0"],
 ],
 ],
-"DROP + NOISE": [
+"WATER + MORE": [
 [
 "WATER DROP",
 "goutte",
 [
 `DropKind~What Falls=${B(LM.gouttes)}`,
-"Drop:0",
 "Rise:.3",
 "DSize~Size:.5",
 ],
@@ -653,13 +657,14 @@ null,
 [
 "NOISE",
 null,
-["Noise~Level:0", "NTone~Color:.6", "NDecay~Decay:.3"],
+["NTone~Color:.6", "NDecay~Decay:.3"],
 ],
 [
 "GRAINS",
 null,
-["Grains~Level:0", "GRate~Rate:.4", "GSize~Size:.4"],
+["GRate~Rate:.4", "GSize~Size:.4"],
 ],
+["ATELIER", null, macrosR.map((k,i) => k + "~Sound M" + (i+1) + ":0")],
 ],
 },
 FILTER: {
@@ -744,6 +749,12 @@ PLACE: [
 ],
 },
 FX: {
+...pagesEffetsVoix(4),
+"FX MIX": [["VOICE CHAIN", "chainR", ["AtWet~Dry - Wet:0"]]],
+INSERTS: [
+["VOICE INSERT A", null, INS_(1, "")],
+["VOICE INSERT B", null, INS_(2, "")],
+],
 "ITS ECHO": [
 ["THIS VOICE", null, ["Echo~To Echo:.2"]],
 [
@@ -779,10 +790,6 @@ FX: {
 "RvRet*~Level:.7",
 ],
 ],
-],
-INSERTS: [
-["INSERT 1 OF THIS VOICE", null, INS_(1, "")],
-["INSERT 2 OF THIS VOICE", null, INS_(2, "")],
 ],
 "WHOLE MACHINE": [
 ["INSERT 1", null, INS_(3, "*")],
@@ -988,6 +995,20 @@ tousC = new Set(Object.values(CERV).flat());
 return ks.filter((k) => {
 const a = S[id(k)],
 i = SRC8.indexOf(k);
+const row = V("MainRow");
+if (k == "MainRow") {
+a.o = [...rowsR];
+if (a.lien) for (let j = rowsR.length; j <= a.lien.max; j++) a.o.push("ATELIER  /  " + sylve.words(a.lien.n, j));
+return true;
+}
+if (k == "Source" || k == "DropKind" || k == "BodyKind") return false;
+if (["Osc","Body","Drop","Noise","Grains","AtLevel"].includes(k)) return true;
+if (/^AtM/.test(k)) return row >= rowsR.length || V("AtLevel") > 0;
+if (i >= 0 || /^Own/.test(k)) { if (row >= 20 && !V("Osc")) return false; }
+if (["BType","BTune","BDecay","BTone","BInharm","BPos","BHard","BNoise"].includes(k) && !V("Body") && (row < 20 || row >= 28)) return false;
+if (["Rise","DSize"].includes(k)) return V("Drop") > 0 || (row >= 28 && row < 34);
+if (["NTone","NDecay"].includes(k)) return V("Noise") > 0 || row == 34;
+if (["GRate","GSize"].includes(k)) return V("Grains") > 0 || row == 35;
 if (i >= 0) {
 a.n = n8[i] == null ? NOMS8[i] : n8[i];
 if (i > 5) {
@@ -1021,7 +1042,7 @@ return g == "GLOW" || g == "BONGO";
 }
 if (k == "Glide") return V("Voices") > 0;
 if (k == "BType") return LM.corps2[V("BodyKind")] == "PLONK";
-if (k == "Hold") return LM.porte[V("Lpg")] == "OPEN" || a.vu;
+if (k == "Hold") return LM.porte[V("Lpg")] == "OPEN" || V("Body") > 0 || V("Drop") > 0 || a.vu;
 if (tousC.has(k)) {
 if (!CERV[ce].includes(k)) return false;
 const z = (MOTS_[ce] || {})[k];
@@ -1077,6 +1098,34 @@ z += si(k * w) * Math.pow(k, -(2.4 - 1.8 * a));
 return z * 0.62;
 },
 dessins: {
+chainR(x,y,w,h) {
+let out = "";
+[5,6,7,8,9,0,1,2].forEach((n,j) => {
+const f = V("InFam"+n), fx = f ? nomEffet(f,V("Ins"+n)) : "-", X = x+w*(j%4)/4, Y = y+(j<4 ? 0 : h/2);
+const title = (j < 6 ? j+1 : j == 6 ? "A" : "B") + "  " + fx;
+out += zone({clic: () => vaA("FX",j < 6 ? "FX "+(j+1) : "INSERTS"),h:"Open "+title},R(X+1,Y+1,w/4-2,h/2-2,4,f ? K.sel : "transparent")+T(X+w/8,Y+h/4+4,title,Math.min(12,w/40),f ? K.txt : DIM,"middle"));
+});
+return out;
+},
+rowsR(x,y,w,h) {
+const a = S[id("MainRow")], row = V("MainRow"), starts = [0,20,28,34,35,36,a.o.length];
+let o = "";
+["OSCILLATOR","STRUCK","WATER","NOISE","GRAINS","ATELIER"].forEach((name,i) => {
+const X = x + w*i/6, W = w/6, on = row >= starts[i] && row < starts[i+1], c = on ? K.acc : DIM;
+const line = trace(64,(t) => X+6+(W-12)*t,(t) => y+h*.4-h*.23*Math.sin(6.28*t*(i == 2 ? 1+4*t : i+2))*(i == 1 ? Math.exp(-3*t) : i == 3 ? Math.sin(133*t) : i == 4 ? Math.pow(Math.sin(14*t),4) : 1));
+const pick = (j) => {
+const v = starts[i]+j;
+if (a.lien && row == v && !pasOuvert()) { sylve.set(a.lien.n,v,1); sylve.end(); }
+else ecrire(id("MainRow"),v);
+};
+o += zone({clic: () => {
+if (starts[i] == starts[i+1]) return;
+if (!on || starts[i]+1 == starts[i+1]) pick(0);
+else menu = {x:X,y,w:220,o:a.o.slice(starts[i],starts[i+1]),i:on ? row-starts[i] : -1,f:pick};
+},h:name == "ATELIER" ? "Send a sound from ATELIER" : (on ? "Choose a sound in " : "Play the first sound in ") + name}, R(X+1,y,W-2,h,5,on ? K.sel : K.noir) + L(line,c,1.8) + T(X+W/2,y+h-5,name,Math.min(11,W/7),c,"middle"));
+});
+return o;
+},
 corps(x, y, w, h) {
 const k = V("BodyKind"),
 ty = V("BType"),
@@ -1502,7 +1551,14 @@ y,
 X += 176;
 }
 if (ce == "STEPS") {
-const a = P_(v, "SDir");
+const a = P_(v, "SDir"), grid = P_(v, "Grid");
+const notes = P.slice(0, n).filter((z) => z.on);
+const same = notes.length && notes.every((z) => z.s == notes[0].s);
+const count = notes.length + (same ? " ? " + nom(notes[0].s, octV()) : notes.length == 1 ? " note" : " notes");
+o += T(x + w - 386, y + 19, count, 13, c, "end") +
+bouton(x + w - 376, y, 132, 28, "CLEAR STEPS", 0, () => demande("clear", v), { s: 13, h: "Clear all steps of voice " + (v + 1) + " in one click. UNDO brings them back." });
+if ((1 - grid.v) * (1 - G("GridAll").v) > 0.001)
+o += bouton(X + 98, y, 100, 28, "FREE TIME", 1, () => { grid.v = 1; }, { s: 13, h: "Click to lock this voice to the song tempo" });
 o += liste(
 X,
 y,

@@ -26,9 +26,28 @@ struct PhaseSeam {
 
 	void reset() { *this = PhaseSeam(); }
 
-	/// One sample of the body; `restart`: its oscillators started again at this one.
-	/// (lot 24) `rest`: nothing sounded, and its wave does not start at zero: 1.5 ms up from there;
-	/// `over` false: nothing to do over a note that still sounds (its oscillators went on).
+	// The phase can jump even without Phase Reset (a new pitch, a fresh
+	// exciter). Join to the outgoing wave, keeping the deliberate Click.
+	float join(float y, bool strike, float dt, bool slide, bool resetPhase, bool struck, bool high, bool click) {
+		if (!strike) return process(y, false, dt);
+		const float jump = std::fabs(y - now);
+		const float limit = 2.f * std::fabs(now - before) + 0.001f;
+		const bool edge = jump > limit;
+		if (!slide && (resetPhase || struck) && peak > 0.02f && (cur > 0.3f * peak || last > 0.3f * peak))
+			return process(y, true, dt, high, true);
+		if (edge || (!slide && (high || struck))) {
+			left = depth = 1.f;
+			fade = click ? 0.00012f : slide ? 0.00035f : 0.0008f;
+			// Start on the strike itself. Repeating the previous sample until
+			// the ramp rises delays quiet attacks. Keep the first increment
+			// within the same discontinuity bound as a free-running wave.
+			was = now + std::fmax(-limit, std::fmin(limit, y - now));
+			slope = 0.f;
+		}
+		peak = 0.f;
+		return process(y, false, dt);
+	}
+
 	float process(float y, bool restart, float dt, bool rest = false, bool over = true) {
 		if (restart) {
 			const float tail = cur > last ? cur : last;

@@ -201,6 +201,10 @@ struct Luciole : Instrument {
 		surface_->legend(l, shiftLayer);
 		return !l.empty();
 	}
+#ifdef PUSHRACK_APP
+	bool appEmptyPlays() const override { return false; }
+	void appSceneBlank(int scene) override { surface_->blankScene(scene); }
+#endif
 	int patternCount() const override { return luciole::kScenes; }
 	int currentPattern() const override { return surface_->sceneNow; }
 	int queuedPattern() const override { return surface_->queued; }
@@ -273,6 +277,7 @@ struct Luciole : Instrument {
 	void onRackEnergy(float offset) override { surface_->rackEnergy(offset); }
 	// The rack's GEN / MUTATE (Session: a scene held + New, + Shift + New).
 	bool rackGenHas() const override { return true; }
+	bool genInProgress() const override { return surface_->genBar.waiting(); }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;

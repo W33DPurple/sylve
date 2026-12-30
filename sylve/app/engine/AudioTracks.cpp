@@ -174,6 +174,8 @@ void AudioTracks::loader() {
 
 // ------------------------------------------------------------------ recording
 
+static void wavHeader(FILE* f, uint64_t frames, int channels, float rate);
+
 std::string AudioTracks::record(const arr::Song& s, int cardInputs, int roundTrip) {
 	if (rec_ != NO) return "The last recording is being written: a moment";
 	if (cardInputs <= 0) return "This sound card has no input: choose another one in SETTINGS (a guitar or a microphone: the card in ASIO)";
@@ -198,8 +200,8 @@ std::string AudioTracks::record(const arr::Song& s, int cardInputs, int roundTri
 		f.f = std::fopen(f.path.c_str(), "wb");
 		if (!f.f) no = "Cannot write " + f.path;
 		else {
-			const uint8_t h[44] = {};
-			std::fwrite(h, 1, 44, f.f), mask |= 1u << k, files_.push_back(f);
+			wavHeader(f.f, 0, f.stereo ? 2 : 1, std::max(8000.f, APP->engine->getSampleRate()));
+			mask |= 1u << k, files_.push_back(f);
 		}
 	}
 	if (no.empty() && !mask) no = "First press the red dot of an audio track: it is the one that records";

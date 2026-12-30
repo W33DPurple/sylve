@@ -45,7 +45,7 @@ struct OwnBuilder {
 	void common(int l, int which, int slot, int steps) {
 		c.editB = which == 1;
 		c.focus = l;
-		commonTurn(c.edited(), slot, steps, false);
+		commonTurn(c.edited(), slot, steps, false, true);
 		c.sync(l);
 		c.editB = false;
 	}
@@ -182,6 +182,9 @@ struct OwnBuilder {
 		c.sound.layer[kUpper].fx.chorus = 0.3f;
 		c.sound.layer[kUpper].fx.reverb = 0.4f;
 		end("Juno Breath", CAT_PAD, 0.52f, 1.f);
+		// Insect Night left the idle upper Prophet on a noisy pulse. First selection
+		// should find its opening saw, just like the lower Prophet.
+		c.hostOf(kUpper, E_PROPHET5).copyFrom(c.opening[E_PROPHET5]);
 		c.loadSound(c.initSound(), "init");
 		c.undo.clear();
 	}

@@ -274,6 +274,14 @@ struct Written {
 }  // namespace editor_detail
 
 #ifdef PUSHRACK_APP
+// ATELIER and LISIERE keep their stereo output on the panel, outside the sound editor.
+inline void outputLevel(appcore::MoreList& list, engine::ParamQuantity* level) {
+	if (!level) return;
+	list.add("LEVEL_PARAM", "Master", level->getMinValue(), level->getMaxValue(), level->getDefaultValue(), false,
+	         [level] { return level->getValue(); }, [level](float v) { level->setValue(v); })
+		.words = [](float v) { return string::f("%.0f %%", v * 100.f); };
+}
+
 struct EditorWidget : widget::OpaqueWidget, appcore::Spots, appcore::Sheet, appcore::Steps, appcore::Mores {
 	void appMore(std::vector<appcore::More>& out) override {
 		appcore::MoreList l{out, cfg.link};
@@ -470,6 +478,7 @@ struct EditorWidget : widget::OpaqueWidget {
 	// (the insert, the jacks), with its value.
 	enum Target : uint8_t { T_TABLE, T_INSERT, T_MODAMT, T_MODSLOT, T_TEXT, T_INSFX, T_LIVE, T_COREFX };
 	struct Live {
+		float mark = 0.f;
 		core::EditCell cell;
 		uint8_t target = T_TABLE;
 		int slot = 0;           // the insert's slot, the jack
@@ -845,7 +854,7 @@ struct EditorWidget : widget::OpaqueWidget {
 		// (FRICHE's engines read "Mangrove", BRUME's first engine)
 		l.value = cfg.link ? value(l.cell.t.ref) : l.cell.deflt();
 		float v;
-		if (cfg.link && lockStep() >= 0 && cfg.link->lockOf(l.cell.t.ref, v)) {
+		if (cfg.link && lockStep() >= 0 && cfg.link->lockOf(l.cell.t.ref, v, &l.mark)) {
 			l.locked = true;
 			l.value = v;
 		}
@@ -921,7 +930,7 @@ struct EditorWidget : widget::OpaqueWidget {
 			if (lockStep() >= 0 && slot != core::kInsertNothing && slot != core::kInsertSlotAB) {  // (28/12) this step's
 				float v;
 				l.insRef = insLockRef(st, page, slot);
-				if (l.insRef >= 0 && cfg.link && cfg.link->lockOf(l.insRef, v)) {
+				if (l.insRef >= 0 && cfg.link && cfg.link->lockOf(l.insRef, v, &l.mark)) {
 					l.locked = true;
 					core::insertSet(st, slot, v);
 				}
@@ -1078,6 +1087,10 @@ struct EditorWidget : widget::OpaqueWidget {
 	}
 	/// The words of a cell's value.
 	void words(const Live& l, float v, char* out, size_t size) const {
+		plainWords(l, v, out, size);
+		if (l.locked && v == l.value) core::offsetText(out, size, l.mark);
+	}
+	void plainWords(const Live& l, float v, char* out, size_t size) const {
 		if (l.target == T_TEXT || l.target == T_MODSLOT || l.target == T_INSFX || l.target == T_LIVE) {
 			std::snprintf(out, size, "%s", l.text);
 			return;
@@ -1192,6 +1205,18 @@ struct EditorWidget : widget::OpaqueWidget {
 			default: break;
 		}
 	}
+	bool stepSetting(const Live& l) const {
+		return lockStep() >= 0 && (l.target == T_TABLE || l.target == T_INSERT || l.insRef >= 0);
+	}
+	void resetStepSetting(const Live& l) {
+		const int ref = l.target == T_TABLE ? l.cell.t.ref : l.insRef;
+		if (!stepSetting(l) || ref < 0) return;
+		core::EditAsk e;
+		e.op = core::EA_UNLOCK;
+		e.a = static_cast<int16_t>(ref);
+		e.b = lockStep();
+		cfg.link->ask(e);
+	}
 	void sendOnce(const Live& l, float v) {
 		int g = newGesture();
 		send(l, v, g);
@@ -1297,7 +1322,6 @@ struct EditorWidget : widget::OpaqueWidget {
 		field->selectAll();
 		char d[24];
 		words(l, l.cell.deflt(), d, sizeof(d));
-		menu->addChild(createMenuItem("Default", d, [=]() { self->sendOnce(l, l.cell.deflt()); }));
 		if (l.target == T_TABLE && cfg.cellMenuMore)  // (lot2012 atelier2)
 			cfg.cellMenuMore(l.cell, menu, [self, l](int ref, float v) {
 				if (!self->cfg.link)
@@ -1377,6 +1401,11 @@ struct EditorWidget : widget::OpaqueWidget {
 				}
 			}));
 		}
+		if (stepSetting(l))
+			return menu->addChild(createMenuItem("Initialize (follow knob)", "", [=]() { self->resetStepSetting(l); }, !l.locked));
+		menu->addChild(createMenuItem(string::f("Initialize (%s)", d), "", [=]() {
+			self->sendOnce(l, l.cell.deflt());
+		}, std::fabs(l.value - l.cell.deflt()) < 1e-6f));
 	}
 
 #ifdef PUSHRACK_APP
@@ -1395,6 +1424,7 @@ struct EditorWidget : widget::OpaqueWidget {
 	};
 	struct SheetMore {
 		int at = 0, part = 0;  // at: in sheetIns; -1 - n: cell n of the table
+		int mod = -1;
 		char key[32] = {};
 	};
 	std::vector<SheetIns> sheetIns;
@@ -1434,6 +1464,17 @@ struct EditorWidget : widget::OpaqueWidget {
 				std::snprintf(m.key, sizeof(m.key), "%s_%s", head, kTail[part]);
 			else
 				std::snprintf(m.key, sizeof(m.key), "%s_%d", head, part - SP_SET + 1);
+			// BRUME and FRICHE expose the two slots independently of the effect.
+			if (at >= 0 && part >= SP_MIX && cfg.mods && cfg.mod && cfg.mod->slowLayers) {
+				const SheetIns& q = sheetIns[at];
+				char key[32];
+				const bool dose = part == SP_MIX && !q.slot;
+				if (q.own)
+					std::snprintf(key, sizeof(key), "%d%.20s", q.element + 1, dose ? "_INSDOSE" : m.key);
+				else
+					std::snprintf(key, sizeof(key), "%.20s", dose ? "INSDOSE" : m.key);
+				m.mod = cfg.mods->find(key);
+			}
 			sheetMore.push_back(m);
 		};
 		int page[2] = {-1, -1};  // the machine's, the elements'
@@ -1452,10 +1493,11 @@ struct EditorWidget : widget::OpaqueWidget {
 					q.fx = o.fx, q.seen = o.seen, std::copy(o.p, o.p + core::kInsertParams, q.p);
 			char head[16];
 			std::snprintf(head, sizeof(head), "INS%d", (q.own ? 1 : 3) + q.slot);
+			const int at = static_cast<int>(sheetIns.size());
+			sheetIns.push_back(q);
 			for (int part = 0; part < SP_COUNT; part++)
 				if (part != SP_POS || insPositioned(q.page))
-					add(static_cast<int>(sheetIns.size()), part, head);
-			sheetIns.push_back(q);
+					add(at, part, head);
 		}
 		for (int n = 0; n < table->count; n++) {
 			const core::ModTarget& t = table->c[n].t;
@@ -1525,7 +1567,7 @@ struct EditorWidget : widget::OpaqueWidget {
 			(q.slot ? sheetState.fx2 : sheetState.fx) = static_cast<uint8_t>(q.fx);
 			l.insRef = insLockRef(sheetState, q.page, l.slot);
 			float v;
-			if (l.insRef >= 0 && cfg.link && cfg.link->lockOf(l.insRef, v))
+			if (l.insRef >= 0 && cfg.link && cfg.link->lockOf(l.insRef, v, &l.mark))
 				l.locked = true, l.value = c.clamp(v);
 			else if (l.insRef < 0 && l.slot != -3)
 				std::snprintf(l.idle, sizeof(l.idle), "the same on every step");
@@ -1605,7 +1647,7 @@ struct EditorWidget : widget::OpaqueWidget {
 		const core::EditCell& c = table->c[n];
 		out.key = c.t.key, out.prefix = c.t.prefix, out.name = c.t.name;
 		table->title(c.page, out.page, sizeof(out.page));
-		out.enc = c.enc, out.element = c.element;
+		out.enc = c.enc, out.element = c.element, out.commonSlot = c.commonSlot;
 		out.min = c.t.min, out.max = c.t.max, out.def = c.deflt(), out.stepped = c.t.stepped;
 	}
 	int sheetValue(int n, float& v, float& played) override {
@@ -1625,7 +1667,16 @@ struct EditorWidget : widget::OpaqueWidget {
 	int sheetMod(int n) override {
 		if (!sheetHas(n))
 			return -1;
+		if (n >= sheetBase && sheetMore[n - sheetBase].at >= 0) {
+			const SheetMore& m = sheetMore[n - sheetBase];
+			if (m.mod < 0 || m.part == SP_MIX) return m.mod;
+			const core::InsertSpec& w = core::insertSpec(sheetIns[m.at].fx);
+			const int k = m.part - SP_SET;
+			return k >= 0 && k < w.count && !w.p[k].steps ? m.mod : -1;
+		}
 		const Live l = sheetLive(n);
+		// pageLinks returns the first cell for a target. Use the visible insert knob for A's mix.
+		if (cfg.mod && cfg.mod->slowLayers && std::strstr(l.cell.t.key, "INSDOSE")) return -1;
 		return l.target == T_TABLE ? l.cell.mod : -1;
 	}
 	int sheetGesture = -1;
@@ -1665,8 +1716,13 @@ struct EditorWidget : widget::OpaqueWidget {
 			*out = 0;
 		if (!sheetHas(n))
 			return;
-		if (n < sheetBase)
-			return format(table->c[n], v, out, size);
+		if (n < sheetBase) {
+			format(table->c[n], v, out, size);
+			float played, mark = 0.f;
+			if (cfg.link && cfg.link->lockOf(table->c[n].t.ref, played, &mark) && std::fabs(played - v) <= 1e-5f * (1.f + std::fabs(v)))
+				core::offsetText(out, size, mark);
+			return;
+		}
 		const SheetMore& m = sheetMore[n - sheetBase];
 		const int to = static_cast<int>(std::lround(v));
 		if (m.part <= SP_FX) {
@@ -1680,6 +1736,7 @@ struct EditorWidget : widget::OpaqueWidget {
 			std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(v * 100.f)));
 		else if (m.part - SP_SET < core::insertSpec(sheetIns[m.at].fx).count)
 			core::insertValueText(sheetIns[m.at].fx, m.part - SP_SET, v, out, size);
+		if (lockStep() >= 0) core::offsetText(out, size, sheetLive(n).mark);
 	}
 	/// The menu of an insert's cell: the catalogue for its effect, its default for a setting.
 	void sheetInsMenu(const SheetIns& q, int part) {
@@ -1695,10 +1752,14 @@ struct EditorWidget : widget::OpaqueWidget {
 			const bool b = q.slot != 0;
 			insertMenuWith(menu, b ? "INSERT B: the effect after the first" : "INSERT: the effect on the sound",
 			               [ins, b]() { return (b ? ins->shown.fx2 : ins->shown.fx).load(std::memory_order_relaxed); }, [set](int f) { set(static_cast<float>(f)); });
-			return;
 		}
-		const float def = sheetInsLive(q, part).cell.deflt();
-		menu->addChild(createMenuItem("Default", "", [set, def]() { set(def); }));
+		const Live l = sheetInsLive(q, part);
+		if (stepSetting(l))
+			return menu->addChild(createMenuItem("Initialize (follow knob)", "", [this, l]() { resetStepSetting(l); }, !l.locked));
+		const float def = l.cell.deflt();
+		char d[24];
+		words(l, def, d, sizeof(d));
+		menu->addChild(createMenuItem(string::f("Initialize (%s)", d), "", [set, def]() { set(def); }, std::fabs(l.value - def) < 1e-6f));
 	}
 	void sheetMenu(int n, bool list) override {
 		if (!sheetHas(n))
@@ -1715,15 +1776,7 @@ struct EditorWidget : widget::OpaqueWidget {
 			cellMenu(sheetLive(n), n);
 	}
 	void sheetUnlock(int n) override {
-		const Live l = sheetHas(n) ? sheetLive(n) : Live();
-		const int ref = l.target == T_TABLE ? l.cell.t.ref : l.insRef;
-		if (!sheetHas(n) || !cfg.link || ref < 0 || lockStep() < 0)
-			return;
-		core::EditAsk e;
-		e.op = core::EA_UNLOCK;
-		e.a = static_cast<int16_t>(ref);
-		e.b = lockStep();
-		cfg.link->ask(e);
+		if (sheetHas(n)) resetStepSetting(sheetLive(n));
 	}
 	void sheetElement(int e) override { setElement(e); }
 	int sheetElementNow() const override { return element; }
@@ -2236,6 +2289,11 @@ struct EditorWidget : widget::OpaqueWidget {
 	}
 	void onDoubleClick(const DoubleClickEvent& e) override {
 		if (pressed >= 0 && pressed < placed.cells && live[pressed].cell.kind == core::EK_KNOB && live[pressed].target != T_TEXT && live[pressed].target != T_LIVE) {
+			if (stepSetting(live[pressed])) {
+				resetStepSetting(live[pressed]);
+				e.consume(this);
+				return;
+			}
 			const float v = live[pressed].cell.deflt();
 			if (dragCell == pressed) {  // held by the second press: the drag goes on from the default, one gesture
 				send(live[pressed], v, core::kEditGestureBase + (gesture & 0xFFFF));

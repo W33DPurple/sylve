@@ -113,6 +113,7 @@ struct Recolte : Instrument {
 		// (v10 console) the buffers made as the tracks take loops (119 MB for an empty
 		// RECOLTE before): the widget keeps a spare ready (serviceBuffers()).
 		surface_ = std::make_unique<pushrecolte::Surface>(recolte::kDefaultFrames, true);
+		surface_->engine.prepareHistory(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
 		surface_->engine.velVol = core::velvol::kFreshBass;  // (lot 29) a fresh RECOLTE: Vel>Vol 35 %; a patch says its own (absent: 0)
 		surface_->engine.serviceBuffers();
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
@@ -262,6 +263,10 @@ struct Recolte : Instrument {
 		return true;
 	}
 	// The eight scenes, for the Session page and the scenes of the rack.
+#ifdef PUSHRACK_APP
+	bool appEmptyPlays() const override { return false; }
+	void appSceneBlank(int scene) override { surface_->blankScene(scene); }
+#endif
 	int patternCount() const override { return recolte::kScenes; }
 	int currentPattern() const override { return surface_->current; }
 	int queuedPattern() const override { return surface_->queued; }
@@ -280,6 +285,7 @@ struct Recolte : Instrument {
 	bool libertyHas() const override { return true; }
 	void libertySet(float amount) override { surface_->genLiberty = amount; }
 	bool rackGenHas() const override { return true; }
+	bool genInProgress() const override { return surface_->slicePending(); }
 	void rackGen(uint32_t seed, int style, float, const char*) override {
 		const RackWas w = rackWas();
 		surface_->rackGen(seed, style);
@@ -656,6 +662,13 @@ struct Recolte : Instrument {
 	}
 	/// Audio thread: the takes swapped in (the old buffers go to the UI thread), then the rest.
 	bool soundInitHas() const override { return true; }  // (corrmod, M18) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		readPanel();
+		surface_->startAgain();
+		writePanel();
+	}
+#endif
 	void soundInit() override {
 		readPanel();
 		surface_->soundInit();
@@ -846,6 +859,7 @@ struct Recolte : Instrument {
 		}
 		if (--editorCountdown_ <= 0) {
 			editorCountdown_ = static_cast<int>(args.sampleRate / 30.f);
+			s.mod.publish();  // LINKS reads the published routes, even with the editor closed
 			s.publishEditor();
 		}
 		// The context: Core's clock and its Fixed Length.
@@ -913,6 +927,9 @@ struct Recolte : Instrument {
 		}
 		s.routesOn();
 		en.process(l, r, jl, jr);
+#ifdef PUSHRACK_APP
+		s.starterSample();
+#endif
 		for (unsigned m = en.extTapMask; m; m &= m - 1) {  // (lot1512 resample, nuit) nobody reads: nothing
 			int t = __builtin_ctz(m);
 			core::recolteTrackTap(t).write(args.frame, en.tapL[t], en.tapR[t], false);
@@ -978,6 +995,7 @@ struct Recolte : Instrument {
 	// --- set-up ------------------------------------------------------------------------------
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
 		Instrument::onSampleRateChange(e);
+		surface_->engine.prepareHistory(e.sampleRate);
 		surface_->setSampleRate(e.sampleRate);
 	}
 	void onReset() override {
@@ -1028,6 +1046,9 @@ struct Recolte : Instrument {
 	// track in the patch's own folder (patch storage), 16 bits, as Grain does.
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
+#ifdef PUSHRACK_APP
+		json_object_set_new(rootJ, "starter", json_boolean(surface_->starterOn));
+#endif
 		json_object_set_new(rootJ, "voice", voiceToJson());
 		std::string text;
 		surface_->save(text);
@@ -1111,6 +1132,9 @@ struct Recolte : Instrument {
 		return rootJ;
 	}
 	void dataFromJson(json_t* rootJ) override {
+#ifdef PUSHRACK_APP
+		surface_->starterOn = json_is_true(json_object_get(rootJ, "starter"));
+#endif
 		voiceFromJson(rootJ);
 		pushrecolte::Surface& s = *surface_;
 		for (int i = 0; i < recolte::kParamCount; i++) {

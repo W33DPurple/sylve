@@ -382,7 +382,10 @@ constexpr int kVoices = 8;
 constexpr int kGrains = 80;
 constexpr int kShared = 64;  // (lot 26) the keys share these; the others for the chord that comes while one goes
 constexpr int kMemSeconds = 8;
-constexpr int kMemFrames = kMemSeconds * 48000;
+constexpr int kMemFrames = kMemSeconds * 192000;  // file limit, not a reservation
+inline int framesFor(float rate) {
+	return std::max(1, int(kMemSeconds * (rate > 1000.f ? rate : 48000.f)));
+}
 
 struct Grain {
 	bool on = false;
@@ -488,8 +491,14 @@ struct Engine {
 	const WindowTable& win = WindowTable::get();
 	const Kernel& kernel = Kernel::get();
 	// The memory: what From eats, recorded without end (or a file loaded).
-	std::vector<int16_t> mem;  // interleaved L R, kMemFrames frames
+	std::vector<int16_t> mem;  // interleaved L R, eight seconds at the stream rate
 	int write = 0, filled = 0;
+	int ringFrames = kMemSeconds * 48000;
+	float captureRate = 48000.f;
+	void captureAt(float rate) {
+		captureRate = rate;
+		ringFrames = std::min(int(mem.size() / 2), std::max(filled, framesFor(rate)));
+	}
 	bool fileLoaded = false;
 	int fileFrames = 0;
 	float fileRate = 48000.f;
@@ -555,12 +564,41 @@ struct Engine {
 		return iv(P_SEED);
 	}
 
-	Engine() : mem(static_cast<size_t>(2 * kMemFrames), 0) {
+	Engine() : mem(static_cast<size_t>(2 * framesFor(48000.f)), 0) {
 		for (int i = 0; i < P_COUNT; i++)
 			v[i] = kParams[i].def;
 		windowPower(0.5f);  // (corrlis) its table made here, not on the audio thread
 	}
-	void setSampleRate(float rate) { sr = rate > 1000.f ? rate : 48000.f; }
+	// Only during stream setup. A held cloud or a loaded file keeps its original samples.
+	void prepareMemory(float rate) {
+		const int frames = framesFor(rate);
+		if (frames < filled && !fileLoaded && !frozenNow && !iv(P_FREEZE) && !(gest & vox::PG_FREEZE)) {
+			filled = write = 0;
+			for (auto& g : grain) if (g.seed < 0) g.on = false;
+			stretchOn = false;
+		}
+		const size_t n = 2u * std::max({frames, filled, fileLoaded ? fileFrames : 0});
+		if (n != mem.size()) {
+			std::vector<int16_t> next(n);
+			std::copy_n(mem.begin(), std::min(n, mem.size()), next.begin());
+			next.swap(mem);
+		}
+		if (!filled) captureAt(rate);
+		else ringFrames = std::min(ringFrames, int(mem.size() / 2));
+	}
+	void setSampleRate(float rate) {
+		rate = rate > 1000.f ? rate : 48000.f;
+		if (rate == sr) return;
+		const float scale = rate / sr;
+		for (auto& g : grain) if (g.on) {
+			g.inc /= scale;
+			g.len = std::max(1, int(std::lround(g.len * scale)));
+			g.age = std::min(g.len - 1, int(std::lround(g.age * scale)));
+		}
+		for (auto& vo : voice) vo.countdown *= scale;
+		stretchOn = false;
+		sr = rate;
+	}
 	int iv(int p) const { return static_cast<int>(std::lround(clampf(v[p], kParams[p].lo, kParams[p].hi))); }
 	void tick(int64_t t) { clock.onTick(t); }
 	void transportReset() { clock.tick = -1; }
@@ -615,7 +653,7 @@ struct Engine {
 	/// (eight seconds at most), FROM = FILE.
 	/// `stride`: 2 for interleaved L R (`r` = `l` + 1), 1 for two arrays.
 	void loadFile(const float* l, const float* r, int frames, float rate, int stride = 1) {
-		int n = frames < kMemFrames ? frames : kMemFrames;
+		int n = std::min(frames, int(mem.size() / 2));
 		for (int i = 0; i < n; i++) {
 			mem[2 * i] = static_cast<int16_t>(std::lround(clampf(l[i * stride], -1.f, 1.f) * 32767.f));
 			mem[2 * i + 1] = static_cast<int16_t>(std::lround(clampf(r ? r[i * stride] : l[i * stride], -1.f, 1.f) * 32767.f));
@@ -624,6 +662,7 @@ struct Engine {
 		fileFrames = n;
 		fileRate = rate > 1000.f ? rate : 48000.f;
 		filled = n;
+		captureAt(fileRate);
 		write = 0;
 		v[P_FROM] = static_cast<float>(kFromFile);
 		memVersion++;
@@ -632,7 +671,7 @@ struct Engine {
 	int memFrames() const { return iv(P_FROM) == kFromFile ? fileFrames : filled; }
 	/// The frame `i` of the memory from the oldest (L R, -1..1).
 	void memFrame(int i, float& l, float& r) const {
-		int at = iv(P_FROM) == kFromFile || filled < kMemFrames ? i : (write + i) % kMemFrames;
+		int at = iv(P_FROM) == kFromFile || filled < ringFrames ? i : (write + i) % ringFrames;
 		l = mem[2 * at] * (1.f / 32767.f);
 		r = mem[2 * at + 1] * (1.f / 32767.f);
 	}
@@ -644,27 +683,28 @@ struct Engine {
 		if (!file) {
 			v[P_FROM] = static_cast<float>(from);
 			v[P_FREEZE] = 1.f;
-			write = filled % kMemFrames;
+			write = filled % ringFrames;
 		}
 	}
 
 	/// (corrlis, S3) The same from a memory made ready off the audio thread (its
 	/// kMemFrames frames, `frames` of them filled): the two change places, nothing copied.
 	void restoreSwap(std::vector<int16_t>& m, int frames, float rate, bool file) {
-		if (m.size() != mem.size())
+		if (m.empty() || m.size() < 2u * frames)
 			return;
 		mem.swap(m);
-		const int n = frames < kMemFrames ? frames : kMemFrames;
+		const int n = std::min(frames, int(mem.size() / 2));
 		fileLoaded = file;
 		fileFrames = n;
 		fileRate = rate > 1000.f ? rate : 48000.f;
 		filled = n;
+		captureAt(fileRate);
 		write = 0;
 		if (file)
 			v[P_FROM] = static_cast<float>(kFromFile);
 		else {
 			v[P_FREEZE] = 1.f;
-			write = filled % kMemFrames;
+			write = filled % ringFrames;
 		}
 		memVersion++;
 	}
@@ -717,7 +757,7 @@ struct Engine {
 			return;
 		}
 		frames = filled;
-		rate = sr;
+		rate = captureRate;
 	}
 	static int turn(int i, int span) {
 		i %= span;
@@ -750,7 +790,7 @@ struct Engine {
 	void readMem(double pos, int frames, bool ring, float& l, float& r, float step = 1.f) const {
 		int i = static_cast<int>(std::floor(pos));
 		float f = static_cast<float>(pos - std::floor(pos));
-		int span = ring ? kMemFrames : frames;
+		int span = ring ? ringFrames : frames;
 		if (span <= 1) {
 			l = r = 0.f;
 			return;
@@ -876,7 +916,7 @@ struct Engine {
 		if (live) {
 			// Behind the head: POSITION 0 = the newest (the grain must not catch the head up).
 			// (lot 26) The memory full, its oldest second is written over while the grain reads: not taken.
-			float usable = static_cast<float>(filled) - travel - 256.f - (filled >= kMemFrames && !frozenNow ? static_cast<float>(len) : 0.f);
+			float usable = static_cast<float>(filled) - travel - 256.f - (filled >= ringFrames && !frozenNow ? static_cast<float>(len) : 0.f);
 			if (usable < 64.f)
 				return;
 			float back = 128.f + travel * (G.inc > 0.f ? 1.f : 0.f) + p * usable;
@@ -1022,10 +1062,18 @@ struct Engine {
 			if (fallback && filled >= static_cast<int>(0.5f * sr))
 				fallback = false;
 			if (ok && !frozenNow) {
+				// Never mix two time bases. Keep the frozen ring until capture resumes.
+				if (sr != captureRate) {
+					filled = write = 0;
+					captureAt(sr);
+					for (auto& g : grain) if (g.seed < 0) g.on = false;
+					stretchOn = false;
+					memVersion++;
+				}
 				mem[2 * write] = static_cast<int16_t>(std::lround(memSoft(a * inGain) * 32767.f));  // (lot 0812, A16)
 				mem[2 * write + 1] = static_cast<int16_t>(std::lround(memSoft(b * inGain) * 32767.f));
-				write = write + 1 >= kMemFrames ? 0 : write + 1;
-				if (filled < kMemFrames)
+				write = write + 1 >= ringFrames ? 0 : write + 1;
+				if (filled < ringFrames)
 					filled++;
 				if ((write & 4095) == 0)
 					memVersion++;

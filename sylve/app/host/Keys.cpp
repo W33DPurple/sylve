@@ -9,7 +9,7 @@
 #include "../../src/theory/Theory.hpp"
 #include <rack.hpp>
 #include <atomic>
-#include <map>
+#include <set>
 
 using namespace rack;
 using push::PushEvent;
@@ -179,17 +179,13 @@ void step(double now) {
 			if (here && x.name == p->name && p->plays.exchange(plays(x)) != plays(x)) gone.store(true, std::memory_order_release);  // its knobs only, from here
 		if (!here) INFO("MIDI keyboard closed: %s", p->name.c_str()), p->in.setDeviceId(-1), p->name.clear(), gone.store(true, std::memory_order_release);
 	}
-	static std::map<std::string, double> refused;  // held by another program: asked again half a minute later
+	std::set<std::string> refused;
 	std::string held;
 	auto no = [&](const Found& x) {
 		if (plays(x)) held += (held.empty() ? "" : ", ") + bare(x.name);
 	};
 	for (const Found& x : f) {
 		if (!wanted(x)) continue;
-		if (refused.count(x.name) && now < refused[x.name]) {
-			no(x);
-			continue;
-		}
 		bool open = false;
 		for (auto& a : ports)
 			if (Port* p = a.load()) open = open || p->name == x.name;
@@ -204,7 +200,7 @@ void step(double now) {
 			}
 			catch (Exception& e) { WARN("MIDI keyboard %s: %s", x.name.c_str(), e.what()); }
 			if (p->in.getDeviceId() == x.device) p->name = x.name, INFO("MIDI keyboard: %s", x.name.c_str());
-			else refused[x.name] = now + 30.0, no(x);
+			else refused.insert(x.name), no(x);  // retry on the next two-second scan
 			a.store(p, std::memory_order_release);
 			break;
 		}
@@ -214,7 +210,7 @@ void step(double now) {
 	seen_.clear();
 	for (const Found& x : f) {
 		Seen s;
-		s.name = bare(x.name), s.state = refused.count(x.name) && now < refused[x.name] ? Seen::HELD : Seen::CLOSED;
+		s.name = bare(x.name), s.state = refused.count(x.name) ? Seen::HELD : Seen::CLOSED;
 		for (auto& a : ports)
 			if (Port* p = a.load(); p && p->name == x.name) s.state = Seen::OPEN;
 		if (mainPort(x.name) || s.state == Seen::OPEN) seen_.push_back(s);

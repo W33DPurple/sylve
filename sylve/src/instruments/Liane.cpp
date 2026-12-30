@@ -201,6 +201,10 @@ struct Liane : Instrument {
 		surface_->legend(l, shiftLayer);
 		return !l.empty();
 	}
+#ifdef PUSHRACK_APP
+	bool appEmptyPlays() const override { return false; }
+	void appSceneBlank(int scene) override { surface_->blankScene(scene); }
+#endif
 	int patternCount() const override { return liane::kScenes; }
 	int currentPattern() const override { return surface_->sceneNow; }
 	int queuedPattern() const override { return surface_->queued; }
@@ -344,6 +348,7 @@ struct Liane : Instrument {
 		writePanel();
 		return did;
 	}
+	bool genInProgress() const override { return surface_->genBar.waiting(); }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;
@@ -431,6 +436,13 @@ struct Liane : Instrument {
 		return true;
 	}
 	bool soundInitHas() const override { return true; }  // (corrmod, M18) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		readPanel();
+		surface_->startAgain();
+		writePanel();
+	}
+#endif
 	void soundInit() override {
 		readPanel();
 		surface_->soundInit();
@@ -601,7 +613,7 @@ struct Liane : Instrument {
 			}
 			Instrument* inst = ref_[t] && (f.channels > 0 || linked_[t]) ? reg.resolve(ref_[t]) : nullptr;  // nobody aims there: not asked
 #ifdef PUSHRACK_APP
-			bool wants = inst && f.channels > 0 && (s.running || s.hearLeft > 0);  // or a step heard from its page
+			bool wants = !soundOff && inst && f.channels > 0 && (s.running || s.hearLeft > 0);  // or a step heard from its page
 #else
 			bool wants = inst && f.channels > 0 && s.running;
 #endif
@@ -635,7 +647,7 @@ struct Liane : Instrument {
 		using namespace liane;
 		pushliane::Surface& s = *surface_;
 		core::LianeHits& bus = core::LianeHits::get();
-		for (int i = 0; i < s.firedCount; i++) {
+		for (int i = 0; !soundOff && i < s.firedCount; i++) {
 			const Fire& f = s.fired[i];
 			int t = static_cast<int>(std::lround(v[laneParam(f.lane, LP_TARGET)]));
 			int lane = static_cast<int>(std::lround(v[laneParam(f.lane, LP_LANE)])) - 1;
@@ -686,6 +698,15 @@ struct Liane : Instrument {
 		}
 	}
 
+	bool soundOff = false;
+	float soundGain = 1.f;
+	#ifdef PUSHRACK_APP
+	bool appSeqCan() const override { return true; }
+	bool appSeqOff() const override { return soundOff; }
+	void appSeqRest() override { soundOff = true; }
+	void appSeqOn() override { soundOff = false; }
+#endif
+
 	void processAudio(const ProcessArgs& args) override {
 		pushliane::Surface& s = *surface_;
 		if (s.sampleRate != args.sampleRate)
@@ -723,7 +744,7 @@ struct Liane : Instrument {
 		writeLinks(args, v);
 		s.cvOutputs();
 		for (int l = 0; l < liane::kLanes; l++) {
-			outputs[GATE_OUTPUT + l].setVoltage(s.lane[l].gate() && !s.jackHeld[l] ? 10.f : 0.f);  // (corr2 rythme, R1)
+			outputs[GATE_OUTPUT + l].setVoltage(!soundOff && s.lane[l].gate() && !s.jackHeld[l] ? 10.f : 0.f);  // (corr2 rythme, R1)
 			outputs[PITCH_OUTPUT + l].setVoltage(s.jackVolts[l]);
 		}
 		s.advance(args.sampleTime);
@@ -736,15 +757,18 @@ struct Liane : Instrument {
 		s.finish(y);
 		s.duckOut(v, v[liane::P_DUCK] > 0.001f ? core::SidechainBus::get().read(args.frame) : 0.f);  // (corrlis)
 		duckReport_(id, args.frame, v[liane::P_DUCK] > 0.001f ? s.duck.taken() : 0.f);
-		const float yl = s.outL, yr = s.outR;
+		const float step = args.sampleTime * 80.f;
+		soundGain = soundOff ? std::fmax(0.f, soundGain - step) : std::fmin(1.f, soundGain + step);
+		const float yl = s.outL * soundGain, yr = s.outR * soundGain;
 		outputs[OUT_L_OUTPUT].setVoltage(yl);
 		outputs[OUT_R_OUTPUT].setVoltage(yr);
 		shareAudio(args, yl, yr, outputs[OUT_L_OUTPUT].isConnected() || outputs[OUT_R_OUTPUT].isConnected());
-		const float sl = s.sendL, sr = s.sendR;
+		const float sl = s.sendL * soundGain, sr = s.sendR * soundGain;
 		const float sa = s.send[0], sb = s.send[1], sc = s.send[2], sd = s.send[3];
 		shareSends(args, sl * sa, sr * sa, sl * sb, sr * sb, sl * sc, sr * sc, sl * sd, sr * sd);
 		if (--editorCountdown_ <= 0) {
 			editorCountdown_ = static_cast<int>(args.sampleRate / 30.f);
+			s.mod.publish();  // LINKS reads the published routes, even with the editor closed
 			s.publishEditor();
 		}
 		if (++publishCount_ >= 512) {

@@ -418,7 +418,7 @@ inline facade::EditorConfig atelierEditor(Atelier* module) {
 	c.link = s ? &s->editor : nullptr;
 #ifdef PUSHRACK_APP
 	if (s)
-		c.more = [s, a = module->at_.get()](appcore::MoreList& l) {
+		c.more = [s, a = module->at_.get(), module](appcore::MoreList& l) {
 			s->appMore(l);
 			// USER 1-8: a slot is empty, holds a WAV of the player (chosen in a window of files), or a table of the shelf
 			const auto files = std::make_shared<std::vector<std::string>>(a->shelf->factoryFiles());
@@ -443,6 +443,7 @@ inline facade::EditorConfig atelierEditor(Atelier* module) {
 					return n == 0 ? std::string("empty") : n == 1 ? std::string("A WAV...") : n - 2 < files->size() ? neurotable::stemOf((*files)[n - 2]) : std::string();
 				};
 			}
+			facade::outputLevel(l, module->getParamQuantity(Atelier::LEVEL_PARAM));
 		};
 #endif
 	c.mod = s ? &s->mod : nullptr;

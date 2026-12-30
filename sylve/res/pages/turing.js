@@ -44,7 +44,7 @@ for (let i = 0; i < n; i++) { const a = (2 * Math.PI * i) / n - Math.PI / 2, X =
 return o;
 }
 /// Beside no machine, nothing it writes is heard: said on the page, with what to do.
-const sansHote = (q) => { const l = vraieListe("host"); return l.some((z) => z[1] && z[0] != "Nobody") ? "" : T(q.x + q.w - 2, q.y + 19, l.length > 1 ? "IT PLAYS NO MACHINE YET: CHOOSE ONE AT THE TOP RIGHT" : "IT PLAYS NO MACHINE YET: ADD ONE, THEN CHOOSE IT AT THE TOP RIGHT", 13, K.hi, "end"); };
+const sansHote = (q) => { const l = vraieListe("host"); const a = l.filter((z) => z[1] && z[0] != "Nobody")[0]; return a ? (a[2] ? T(q.x + q.w - 2, q.y + 19, a[2], 13, K.hi, "end") : "") : T(q.x + q.w - 2, q.y + 19, l.length > 1 ? "IT PLAYS NO MACHINE YET: CHOOSE ONE AT THE TOP RIGHT" : "IT PLAYS NO MACHINE YET: ADD ONE, THEN CHOOSE IT AT THE TOP RIGHT", 13, K.hi, "end"); };
 NEUVES.turing = {
 nom: "TURING", teinte: "#DE86E8", n: 1, son: ["LOOP"], vues: ["LOOP"], sansJeu: 1, huit: ["Chance~Chance", "Range~Range", "Octave~Octave", "Transp~Transpose", "Gate~Gate", "Slew~Slew", "MSlew~Curve Slew", "Energy~Energy"],
 aide: { LOOP: "the loop and the notes it gives", MOVES: "what it moves in another machine" },
@@ -57,7 +57,7 @@ depart: { "turing.Length": "16", "turing.Div": "1/16" },
 sansDefil: () => true, enRangs: () => false, ligne: () => SEQ.A, scene: () => la + 1, vaScene: (i) => prends(i - 1), pleine: (i) => mem[i - 1] != null,
 valeur: (k, v) => ({ Range: () => 1 + Math.round(v * 5) + " oct", Octave: () => { const n = Math.round(v * 6 - 3); return (n > 0 ? "+" : "") + n; }, Transp: () => { const n = Math.round(v * 14 - 7); return (n > 0 ? "+" : "") + n + " notes"; }, Slew: () => Math.round(v * 500) + " ms", MSlew: () => (2 * v).toFixed(2) + " s", Gate: () => Math.round(5 + 95 * v) + " %" }[k] || (() => null))(),
 barre: (q) => (lit_(), barreI(q, [TON_, long_(len(), met, LL_, "Length of the loop"), list_(74, "Div", "Its speed"), [14], bout_(84, V("Chance") ? "LOCK" : "LOCKED", !V("Chance"), () => { const c = S["turing.Chance"]; if (c.v) { garde_ = c.v; c.v = 0; } else c.v = garde_; }, "Nothing changes any more: the loop is kept as it is. Again: the draw comes back."), bout_(92, "NEW LOOP", 0, () => demande("new"), "Another loop, with new dice"), ...(avant != null ? [bout_(126, "THE ONE BEFORE", 0, () => demande("before"), "Take back the loop before")] : [])]) + sansHote(q)),
-tete(q) { const c = S["turing.Chance"], w = q.w - 190; return T(q.x + 6, q.y + 22, "LOCKED", 14, c.v < 0.02 ? K.txt : DIM) + curseur(q.x + 84, q.y + 13, w - 60, c.v, (u) => { c.v = u < 0.02 ? 0 : u; }, K.acc) + T(q.x + q.w - 4, q.y + 22, "ALL RANDOM", 14, c.v > 0.98 ? K.txt : DIM, "end"); },
+tete(q) { const c = S["turing.Chance"], w = q.w - 190; return T(q.x + 6, q.y + 22, "LOCKED", 14, c.v < 0.02 ? K.txt : DIM) + curseur(q.x + 84, q.y + 13, w - 60, c.v, (u) => { c.v = u < 0.02 ? 0 : u; }, K.acc, 0, () => resetSetting("turing.Chance")) + T(q.x + q.w - 4, q.y + 22, "ALL RANDOM", 14, c.v > 0.98 ? K.txt : DIM, "end"); },
 seq(q) {
 const { x, y, w, h } = q, n = len(), R0 = Math.min(h / 2 - 32, 168), cx = x + 206, cy = y + h / 2, k0 = tour, g0 = plusTard(reg, k0, n); let o = R(x, y, 412, h, 13, K.c2) + anneau(cx, cy, R0, g0, n);
 const v0 = voix(g0, 0); o += C(cx, cy, R0 * 0.36, v0.on ? "url(#disq)" : K.sel, v0.on && court ? `stroke="#FFF1DC" stroke-width="2"` : "") + T(cx, cy + 7, nom(deg(v0.d), octT()), 21, v0.on ? K.enc : DIM, "middle");

@@ -47,11 +47,14 @@ struct SendA4 {
 	int bank = 0;  // which half is written (the other one plays)
 	int playLen = 0;
 
-	SendA4() {
-		// The longest window up to 96 kHz (shorter above): made here once.
-		size = static_cast<int>(2.f * kMaxWindow * 96000.f) + 16;  // 3.2 MB in all
+	SendA4() { prepare(48000.f); }
+	void prepare(float rate) {
+		const int n = static_cast<int>(2.f * kMaxWindow * rate) + 16;
+		if (size == n) return;
+		size = n;
 		for (auto& b : buf)
-			b.assign(static_cast<size_t>(size), 0.f);
+			std::vector<float>(static_cast<size_t>(size)).swap(b);
+		setSampleRate(rate);
 	}
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;

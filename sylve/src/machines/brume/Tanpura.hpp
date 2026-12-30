@@ -105,7 +105,6 @@ inline float crest(float x) {
 struct Tanpura {
 	static constexpr int kStrings = 4;
 	static constexpr int kSymp = 6;
-	static constexpr float kMaxRate = 96000.f;  // the lines' room (above it, a low string goes up an octave)
 	static constexpr int kBlock = 32;
 	JawString str[kStrings];
 	float buzzHp[kStrings] = {}, buzzX[kStrings] = {};
@@ -126,10 +125,14 @@ struct Tanpura {
 	float dcX[2] = {}, dcY[2] = {};
 	uint32_t seed = 0x7A4B0A1u;
 
-	Tanpura() {
+	Tanpura() { prepare(48000.f); }
+	void prepare(float rate) {
+		if (rate == sr && str[0].line.size() > 1) return;
+		for (auto& s : str) s = {};
+		symp = {};
 		for (auto& s : str)
-			s.make(static_cast<int>(kMaxRate / 14.f) + 8);
-		symp.make(kMaxRate);
+			s.make(static_cast<int>(rate / 14.f) + 8);
+		symp.make(rate);
 		symp.count = kSymp;
 		reset();
 	}

@@ -29,5 +29,5 @@ Cliquer la ligne du haut, taper `open your mind`, Entrée, puis trois touches.
 Ensuite : Mode sur SING, et tenir les touches : une syllabe chacune.
 
 ## Bon à savoir
-- Une fois qu'il y a un son, **GEN** écrit des notes et garde le son. Pour un nouveau son : **STYLE** au-dessus du panneau, puis « A new sound, the notes stay ».
+- Pour changer le son en gardant les notes, cliquez sur la flèche à côté de **GEN**. Dans **SEQ** → **GEN** → **Target**, choisissez **SOUND**, puis cliquez sur **GEN**. **NOTES** garde le son et **ALL** change les deux.
 - Une voix attire toute l'attention. S'en servir quand il ne se passe rien d'autre.

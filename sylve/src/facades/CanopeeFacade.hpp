@@ -1649,6 +1649,21 @@ facade::EditorConfig canopeeEditor(Canopee* module) {
 		pushcanopee::editorBuild(t, *tabs, cnp, eng, link ? link->panelElement.load(std::memory_order_relaxed) : 0);
 	};
 	// The words of the Push, from what the surface published.
+	cfg.idle = [link](const core::EditCell& cell, char* why, size_t size) {
+		const int el = cell.element;
+		if (!link || el < 0 || el >= canopee::kLayers)
+			return false;
+		const int base = pushcanopee::editNativeRef(el, 0), p = cell.t.ref - base;
+		if (p < 0 || p >= canopee::kMaxParams)
+			return false;
+		int eng[canopee::kLayers];
+		canopeeEngines(link, eng);
+		const char* reason = canopee::nativeIdle(eng[el], p, [&](int i) { return link->shown(base + i); });
+		if (!reason)
+			return false;
+		std::snprintf(why, size, "%s", reason);
+		return true;
+	};
 	cfg.format = [link, cnp](const core::EditCell& cell, float v, char* out, size_t size) {
 		int eng[canopee::kLayers];
 		canopeeEngines(link, eng);

@@ -2,6 +2,7 @@
 #include "../../src/core/VirtualPush.hpp"
 #include "Control.hpp"
 #include "Host.hpp"
+#include "../../src/core/JsonFile.hpp"
 #include "Dj.hpp"
 #include "Keys.hpp"
 #include "Obs.hpp"
@@ -701,23 +702,30 @@ static int run(int argc, char** argv) {
 	if (!h.items.empty()) {}
 	else if (o.fresh) h.newSession();
 	else if (system::exists(system::join(autosave, "patch.json"))) {
+		auto setAside = [&]() {
+			std::string aside = asset::user("session_set_aside");
+			for (int k = 2; system::exists(aside); ++k) aside = asset::user("session_set_aside_" + std::to_string(k));
+			if (!system::rename(autosave, aside)) throw Exception("Cannot protect the last session in %s", autosave.c_str());
+			return aside;
+		};
 		if (!test && system::exists(flag)) {
-			const std::string aside = asset::user("session_set_aside");
-			system::removeRecursively(aside);
-			system::rename(autosave, aside);
+			const std::string aside = setAside();
 			h.newSession();
 			h.notice("The last session crashed the app while loading: set aside in " + aside, true);
 		}
 		else {
 			if (!test) if (FILE* f = std::fopen(flag.c_str(), "w")) std::fclose(f);
 			try {
+				json_error_t error{};
+				json_t* root = core::jsonRead(system::join(autosave, "patch.json"), &error);
+				const auto why = h.checkSession(root);
+				json_decref(root);
+				if (!why.empty()) throw Exception("%s", why.c_str());
 				APP->patch->loadAutosave();
 				h.notice(APP->patch->path.empty() ? std::string("Last session resumed") : "Session “" + system::getStem(APP->patch->path) + "” resumed");
 			}
-			catch (Exception& e) {
-				const std::string aside = asset::user("session_set_aside");
-				system::removeRecursively(aside);
-				system::rename(autosave, aside);  // what is left of it is not written over
+			catch (const std::exception& e) {
+				const std::string aside = setAside();
 				h.newSession();
 				h.notice("The last session cannot be read, set aside in " + aside + " (" + e.what() + "). The session menu has automatic copies", true);
 			}
@@ -802,7 +810,11 @@ static int run(int argc, char** argv) {
 			const double t0 = system::getTime();
 			bool safe = false;
 			for (;;) {
-				if (glfwWindowShouldClose(APP->window->win)) break;  // the cross, Alt+F4: at once, playing or not (the session is kept below)
+				if (glfwWindowShouldClose(APP->window->win)) {
+					appeng::Export::get().quit();  // return the engine to the audio thread first
+					h.waitForGen(true);
+					break;
+				}
 				APP->window->step();
 				if (!shell::exporting()) porte::step(h.door || !o.door.empty(), o.door.empty() ? "sylve" : o.door);
 				if (!safe && system::getTime() - t0 > 8.0) safe = true, system::remove(flag);
@@ -819,7 +831,6 @@ static int run(int argc, char** argv) {
 				stayAwake(told != 0);
 #endif
 			}
-			appeng::Export::get().quit();  // half a file is taken away
 			appeng::AudioTracks::get().quit(), appeng::Arrangement::get().layTakes();  // a recording under way is written, and laid on the song
 			system::remove(flag);
 			glfwHideWindow(APP->window->win);

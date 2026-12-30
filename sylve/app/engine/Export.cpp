@@ -1,6 +1,7 @@
 #include "Export.hpp"
 #include "AudioTracks.hpp"
 #include "../../src/core/AppBridge.hpp"
+#include "../../src/core/ExportRelease.hpp"
 #include "../../src/core/Instrument.hpp"
 #include "../../src/core/Shared.hpp"
 #include "../../src/core/SongLink.hpp"
@@ -72,7 +73,27 @@ bool Export::step() {
 	if (!on_) return false;
 	const int p = phase_.load(std::memory_order_acquire);
 	if (p == READY && !cancel_ && AudioTracks::get().ready()) {  // the thread waits: nothing plays meanwhile, the files of the audio tracks are in memory
+		// Check only audible clips in the requested interval, before creating files.
+		if (job_.source == Arrangement::SONG) {
+			const auto& audio = Arrangement::get().song.audio;
+			for (const arr::AudioClip& c : audio.clips) {
+				if (c.muted || c.track < 0 || c.track >= arr::kAudioTracks || c.len <= 0 ||
+				    c.t >= job_.to || int64_t(c.t) + c.len <= job_.from) continue;
+				const auto& track = audio.tracks[c.track];
+				if (!track.on || track.muted) continue;
+				const auto sound = AudioTracks::get().sound(c.file);
+				const int state = sound->state.load(std::memory_order_acquire);
+				if (state == Sound::LOADING) return false;
+				if (state != Sound::READY) {
+					reason_ = "Cannot export " + system::getFilename(c.file) + ": " + sound->why;
+					phase_.store(CLOSE, std::memory_order_release);
+					return false;
+				}
+			}
+		}
 		Recorder::Options o = job_.o;
+		o.loopSeam = job_.loop;
+		o.mixStems = job_.files.size() > 1;
 		o.onBar = true, o.bars = job_.loop ? (job_.to - job_.from) / bar_ : 0;
 		if (!rec_->start(job_.files, o)) reason_ = rec_->error().empty() ? "The files cannot be written" : rec_->error();
 		else {
@@ -205,7 +226,7 @@ void Export::run() {
 		const uint32_t f = frames_.load();
 		for (int k = 0; k < 60 && frames_.load() - f < 2 && !cancel_; k++) system::sleep(0.002);
 	};
-	bool ran = false, fading = false;
+	bool prepared = false, ran = false, fading = false;
 	int32_t last = job_.from;
 	std::vector<float> tops;  // of the tail, a quarter of a second each
 	int64_t fadeFrom = 0;
@@ -218,11 +239,20 @@ void Export::run() {
 		}
 		if (p == HUSH) {
 			block();
+			if (!prepared && !T().running.load()) {
+				core::Registry::get().forEach([](Instrument* i) { i->prepareExport(); });
+				prepared = true;
+				n = still = 0;
+			}
 			if (n > 0.1 * sr && !T().running.load() && (still > 0.3 * sr || n > 6.0 * sr)) go(READY);
 		}
 		else if (p == READY) system::sleep(0.001);
 		else if (p == PLAY) {
-			room(), block(), settle();
+			room();
+			core::exportRelease.store(!job_.loop && !cancel_, std::memory_order_relaxed);
+			block();
+			core::exportRelease.store(false, std::memory_order_relaxed);
+			settle();
 			const bool runs = T().running.load();
 			ran = ran || runs;
 			if (ran && a.playing()) last = std::max(last, std::min(a.pos(), job_.to)), at_ = last;

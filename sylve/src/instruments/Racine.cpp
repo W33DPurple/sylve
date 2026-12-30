@@ -572,6 +572,20 @@ struct Racine : Instrument {
 		return true;
 	}
 	bool soundInitHas() const override { return true; }  // (corrmod, M18) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appSceneBlank(int scene) override {
+		// An empty bank can play. Give it a sound too, so it remains visible in SESSION.
+		if (!surface_->sceneUsed(scene)) {
+			readPanel();
+			surface_->nowInto(scene);
+		}
+	}
+	void appStartAgain() override {
+		readPanel();
+		surface_->startAgain();
+		writePanel();
+	}
+#endif
 	void soundInit() override {
 		readPanel();
 		surface_->soundInit();
@@ -1597,6 +1611,7 @@ struct Racine : Instrument {
 	bool rackGenHas() const override { return true; }
 	// (r2) The rack's seed and style: the seed waits with GEN in the surface
 	// (seedAsk) and draws the line and the sound; MUTATE takes it as its dice.
+	bool genInProgress() const override { return surface_->pendAct != 0; }
 	void rackGen(uint32_t seed, int style, float, const char*) override {
 		readPanel();
 		surface_->rackGenHand(context(), seed, style, rackTarget() == core::rackgen::T_NOTES ? racine::GT_NOTES : rackTarget() == core::rackgen::T_SOUND ? racine::GT_SOUND : -1);  // (lot 0812F, scenes) the target of the rack

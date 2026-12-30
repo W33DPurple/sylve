@@ -13,7 +13,7 @@ La basse : un grave profond, et un corps par-dessus. Deux sons, A et B, et le gl
 - **FX** : saturation, écho, recul sous le kick
 - **MOD** : ce qui bouge tout seul
 - **SEQ** : la ligne, GEN et ses styles
-- **+SOUND** : les huit réglages qui comptent le plus
+- **SOURCE** → **TWO SOUNDS** permet de passer du son A au son B.
 
 ## Essayer
 ### Une basse psy qui roule

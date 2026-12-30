@@ -6,6 +6,7 @@
 #include <string>
 
 namespace shell { void cursor(int shape); }  // Shell.hpp
+namespace appcore { uint64_t nextMixGesture(); }
 
 namespace kit {
 using namespace rack;
@@ -156,6 +157,14 @@ struct Fader : widget::OpaqueWidget {
 	bool ok() const { return !enabled || enabled(); }
 	void onButton(const ButtonEvent& e) override {
 		OpaqueWidget::onButton(e);
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_RIGHT && ok() && get && set) {
+			auto write = set;
+			const float v = home;
+			createMenu()->addChild(createMenuItem(string::f("Initialize (%.1f %%)", double(100.f * v)), "",
+				[write, v] { write(v); }, std::fabs(get() - v) < 1e-6f));
+			e.consume(this);
+			return;
+		}
 		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && ok()) {
 			const double now = system::getTime();
 			if (now - last < 0.3) set(home);
@@ -166,7 +175,9 @@ struct Fader : widget::OpaqueWidget {
 		OpaqueWidget::onHover(e);
 		if (ok()) shell::cursor(vertical ? 1 : 2);
 	}
-	void onDragStart(const DragStartEvent& e) override { grab = get ? get() : 0.f; }
+	uint64_t gesture = 0;
+	void onDragStart(const DragStartEvent&) override { gesture = appcore::nextMixGesture(), grab = get ? get() : 0.f; }
+	void onDragEnd(const DragEndEvent&) override { gesture = 0; }
 	void onDragMove(const DragMoveEvent& e) override {
 		if (e.button != GLFW_MOUSE_BUTTON_LEFT || !ok()) return;
 		const float fine = (APP->window->getMods() & GLFW_MOD_SHIFT) ? 0.2f : 1.f;

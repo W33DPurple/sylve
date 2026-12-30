@@ -64,28 +64,11 @@ static float deckHigh(float h) {
 
 static Item* cur() { return H().find(chosen); }
 static float param(int id) { return H().core && id >= 0 ? H().core->m->params[id].getValue() : 0.f; }
-static void setParam(int id, float v) {
-	if (H().core && id >= 0) APP->engine->setParamValue(H().core->m, id, v);
+static void turnParam(int id, float v, uint64_t gesture = 0) {
+	if (H().core) appcore::turnMix(H().core->m, id, v, gesture);
 }
-/// The same, taken back by Ctrl+Z: one entry a gesture.
-static void turnParam(int id, float v) {
-	engine::ParamQuantity* q = H().core && id >= 0 ? H().core->m->getParamQuantity(id) : nullptr;
-	if (!q) return;
-	static const history::Action* last = nullptr;
-	static double at = 0.0;
-	const double now = system::getTime();
-	history::State& h = *APP->history;
-	auto* a = h.actionIndex > 0 && h.actions[h.actionIndex - 1] == last ? dynamic_cast<history::ParamChange*>(h.actions[h.actionIndex - 1]) : nullptr;
-	if (!a || a->paramId != id || now - at > 0.7) {
-		if (q->getValue() == v) return;
-		a = new history::ParamChange;
-		a->name = "move " + q->getLabel();
-		a->moduleId = H().core->id, a->paramId = id, a->oldValue = q->getValue();
-		h.push(a), last = a;
-	}
-	at = now;
-	setParam(id, v);
-	a->newValue = v;
+static void turnTempo(float v, uint64_t gesture = 0) {
+	turnParam(appcore::coreParams().bpm, v, gesture);
 }
 static float pct(float v) { return v * 100.f; }
 static bool noCard() { return H().audio && !H().audio->device; }
@@ -102,8 +85,9 @@ static bool soloed() {
 static bool mutedNow(const Item& i) { return i.ch.mute >= 0 && (param(i.ch.mute) > 0.5f || param(i.ch.whole) > 0.5f); }
 static void turnMute(const Item& i) {
 	const bool on = mutedNow(i);
-	setParam(i.ch.mute, on ? 0.f : 1.f);
-	if (on && i.ch.whole != i.ch.mute && param(i.ch.whole) > 0.5f) setParam(i.ch.whole, 0.f);
+	const auto gesture = appcore::nextMixGesture();
+	turnParam(i.ch.mute, on ? 0.f : 1.f, gesture);
+	if (on && i.ch.whole != i.ch.mute && param(i.ch.whole) > 0.5f) turnParam(i.ch.whole, 0.f, gesture);
 }
 static const bool channelMenuOn = (appcore::channelMenu() = channelMenuOf, true);
 static void toggleRec() {
@@ -339,7 +323,7 @@ struct Card : widget::OpaqueWidget, appcore::Spots {
 		if (e.button == GLFW_MOUSE_BUTTON_RIGHT) return machineMenu(id);
 		if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
 		if (key(0).contains(e.pos) && i->ch.mute >= 0) return turnMute(*i);
-		if (key(1).contains(e.pos) && i->ch.solo >= 0) return setParam(i->ch.solo, param(i->ch.solo) > 0.5f ? 0.f : 1.f);
+		if (key(1).contains(e.pos) && i->ch.solo >= 0) return turnParam(i->ch.solo, param(i->ch.solo) > 0.5f ? 0.f : 1.f, appcore::nextMixGesture());
 		if (key(2).contains(e.pos) && (i->sounds || i->core)) {
 			if (!H().armed.erase(id)) H().armed.insert(id);
 			return;
@@ -451,6 +435,7 @@ struct List : ui::ScrollWidget {
 
 struct Dial : widget::OpaqueWidget {  // the tempo: drag, wheel, double click = typed
 	float grab = 0.f;
+	uint64_t gesture = 0;
 	Field* typed;
 	int ask = 0;
 	double last = -1.0;
@@ -460,7 +445,7 @@ struct Dial : widget::OpaqueWidget {  // the tempo: drag, wheel, double click = 
 		typed->enter = [this] {
 			std::string s = typed->text;
 			std::replace(s.begin(), s.end(), ',', '.');
-			if (const float v = float(std::atof(s.c_str())); v > 0.f) T().askBpm(math::clamp(v, 20.f, 300.f));
+			if (const float v = float(std::atof(s.c_str())); v > 0.f) turnTempo(math::clamp(v, 20.f, 300.f), appcore::nextMixGesture());
 			APP->event->setSelectedWidget(nullptr);
 		};
 	}
@@ -479,14 +464,14 @@ struct Dial : widget::OpaqueWidget {  // the tempo: drag, wheel, double click = 
 		}
 		last = now;
 	}
-	void onDragStart(const DragStartEvent&) override { grab = T().bpm.load(); }
+	void onDragStart(const DragStartEvent&) override { gesture = appcore::nextMixGesture(), grab = T().bpm.load(); }
 	void onDragMove(const DragMoveEvent& e) override {
 		if (typed->visible) return;
 		grab = math::clamp(grab - e.mouseDelta.y * ((APP->window->getMods() & GLFW_MOD_SHIFT) ? 0.02f : 0.2f), 20.f, 300.f);
-		T().askBpm(std::round(grab * 10.f) / 10.f);
+		turnTempo(std::round(grab * 10.f) / 10.f, gesture);
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
-		if (const int notch = core::wheelNotch(e.scrollDelta.y)) T().askBpm(math::clamp(std::round(T().bpm.load()) + notch, 20.f, 300.f));
+		if (const int notch = core::wheelNotch(e.scrollDelta.y)) turnTempo(math::clamp(std::round(T().bpm.load()) + notch, 20.f, 300.f));
 		e.consume(this);
 	}
 	void draw(const DrawArgs& a) override {
@@ -535,9 +520,9 @@ struct Top : widget::OpaqueWidget {
 			if (!taps.empty() && n - taps.back() > 2.0) taps.clear();
 			taps.push_back(n);
 			if (taps.size() > 8) taps.erase(taps.begin());
-			if (taps.size() >= 3) T().askBpm(math::clamp(float(60.0 * (taps.size() - 1) / (taps.back() - taps.front())), 20.f, 300.f));
+			if (taps.size() >= 3) turnTempo(math::clamp(float(60.0 * (taps.size() - 1) / (taps.back() - taps.front())), 20.f, 300.f));
 		};
-		Btn* click = button(this, 378, 11, 52, 32, "CLICK", [] { const int p = appcore::coreParams().metro; setParam(p, param(p) > 0.5f ? 0.f : 1.f); });
+		Btn* click = button(this, 378, 11, 52, 32, "CLICK", [] { const int p = appcore::coreParams().metro; turnParam(p, param(p) > 0.5f ? 0.f : 1.f, appcore::nextMixGesture()); });
 		click->lit = [] { return param(appcore::coreParams().metro) > 0.5f; };
 		key = button(this, 514, 11, 96, 32, "", [] { keyMenu(menuHere()); });
 		key->dynamic = [] { return keyName() + " ▾"; };
@@ -604,7 +589,7 @@ struct Top : widget::OpaqueWidget {
 		});
 		session->dynamic = [] { return H().sessionName() + "  ▾"; };
 		view = button(this, 0, 11, 92, 32, "", [] { rackView(!rackMode); });
-		view->dynamic = [] { return std::string(rackMode ? "WHOLE RACK" : "MACHINE"); };
+		view->dynamic = [this] { return std::string(rackMode ? view->box.size.x < 80 ? "RACK" : "WHOLE RACK" : "MACHINE"); };
 		view->lit = [] { return rackMode; };
 		view->tip = "Every machine at once, or one of them (F4)\nClick on one: it opens in large";
 		link = button(this, 0, 11, 76, 32, "LINKS", [] { links(!linksOpen()); });
@@ -630,17 +615,18 @@ struct Top : widget::OpaqueWidget {
 	}
 	void step() override {
 		const float r = box.size.x;
-		const bool wide = r > 1300.f;
+		const bool compact = r < 1030.f, wide = r >= 1390.f;
 		audioB->visible = wide;
 		const float aw = r < 1500.f ? 132.f : 160.f;
 		audioB->box.pos.x = r - 138.f - aw, audioB->box.size.x = aw;
-		float x = wide ? r - 146.f - aw : r - 140.f;  // from the right, one after the other
+		float x = wide ? r - 146.f - aw : r - (compact ? 78.f : 140.f);  // from the right, one after the other
 		auto at = [&](Btn* b, float w) { x -= w, b->box.pos.x = x, b->box.size.x = w, x -= 5.f; };
-		feed->visible = r > 1400.f;  // a narrow window keeps it in the session menu
+		feed->visible = r >= 1500.f;  // a narrow window keeps it in the session menu
 		link->visible = seveB->visible = key->visible = !narrow();  // and these three
 		const float from = key->visible ? 615.f : 514.f;
 		if (feed->visible) at(feed, 72.f);
-		at(rec, 98.f), at(view, 88.f), link->visible ? at(link, 56.f), at(seveB, 52.f) : void(), at(arr, 100.f);
+		view->size = rec->size = compact ? 11.f : 14.f;
+		at(rec, compact ? 73.f : 98.f), at(view, compact ? 63.f : 88.f), link->visible ? at(link, 56.f), at(seveB, 52.f) : void(), at(arr, 100.f);
 		find->visible = x - from - 3.f > (key->visible ? 135.f : 150.f);  // no room: in the session menu
 		if (find->visible) at(find, 44.f);
 		session->box.pos.x = from, session->box.size.x = math::clamp(x - from - 3.f, 60.f, 300.f);
@@ -659,16 +645,18 @@ struct Top : widget::OpaqueWidget {
 		text(a.vg, 42, 27.5f, "sylve", 21.f, hex(kText), NVG_ALIGN_LEFT, true);
 		// bar . beat
 		const int64_t t = std::max<int64_t>(0, T().tick.load());
-		text(a.vg, 440, 27.5f, string::f("%d . %d", int(core::meter::barIndex(t)) + 1, core::meter::beatInBar(t) + 1), 18.f, hex(T().running.load() ? kText : kDim), NVG_ALIGN_LEFT, true);
+		const std::string songTime = arrangementCounter();
+		text(a.vg, 440, 27.5f, !songTime.empty() ? songTime : string::f("%d . %d", int(core::meter::barIndex(t)) + 1, core::meter::beatInBar(t) + 1), 18.f, hex(T().running.load() ? kText : kDim), NVG_ALIGN_LEFT, true);
 		// the load
 		appeng::Meter& m = appeng::meter();
-		const float x = box.size.x - 128.f, av = m.average.load(), wo = m.worst.load();
+		const float meterW = box.size.x < 1030.f ? 60.f : 116.f;
+		const float x = box.size.x - meterW - 12.f, av = m.average.load(), wo = m.worst.load();
 		text(a.vg, x, 18, "CPU", 11.f, hex(kDim));
-		text(a.vg, box.size.x - 12, 18, string::f("%.0f %%", pct(av)), 14.f, hex(av > 0.7f ? kRed : kText), NVG_ALIGN_RIGHT, true);
-		const Rect r(Vec(x, 32), Vec(116, 6));
+		text(a.vg, box.size.x - 12, 18, string::f("%.0f %%", pct(av)), meterW < 100.f ? 11.f : 14.f, hex(av > 0.7f ? kRed : kText), NVG_ALIGN_RIGHT, true);
+		const Rect r(Vec(x, 32), Vec(meterW, 6));
 		kit::box(a.vg, r, hex(kGround), 2.f);
-		kit::box(a.vg, Rect(r.pos, Vec(116 * math::clamp(wo, 0.f, 1.f), 6)), hex(kAccent, 0.35f), 2.f);
-		kit::box(a.vg, Rect(r.pos, Vec(116 * math::clamp(av, 0.f, 1.f), 6)), hex(av > 0.7f ? kRed : kGreen), 2.f);
+		kit::box(a.vg, Rect(r.pos, Vec(meterW * math::clamp(wo, 0.f, 1.f), 6)), hex(kAccent, 0.35f), 2.f);
+		kit::box(a.vg, Rect(r.pos, Vec(meterW * math::clamp(av, 0.f, 1.f), 6)), hex(av > 0.7f ? kRed : kGreen), 2.f);
 		OpaqueWidget::draw(a);
 	}
 };
@@ -760,7 +748,7 @@ struct Strip : widget::OpaqueWidget, appcore::Spots {
 		fader = put(this, new Fader, 0, 0, 34, 100);
 		fader->vertical = true;
 		fader->get = [this] { return param(level()); };
-		fader->set = [this](float v) { turnParam(level(), v); };
+		fader->set = [this](float v) { turnParam(level(), v, fader->gesture); };
 		fader->enabled = [this] { return level() >= 0; };
 		// A machine: what leaves its fader (Core); MASTER: what leaves Core.
 		fader->meterL = [this] { return peak(false); };
@@ -776,7 +764,7 @@ struct Strip : widget::OpaqueWidget, appcore::Spots {
 			lo = q ? q->minValue : 0.f, hi = q ? q->maxValue : 1.f;
 		};
 		pan->get = [=] { float lo, hi; range(lo, hi); Item* i = it(); return i && i->ch.pan >= 0 ? (param(i->ch.pan) - lo) / (hi - lo) : 0.5f; };
-		pan->set = [=](float v) { float lo, hi; range(lo, hi); if (Item* i = it()) turnParam(i->ch.pan, lo + v * (hi - lo)); };
+		pan->set = [=](float v) { float lo, hi; range(lo, hi); if (Item* i = it()) turnParam(i->ch.pan, lo + v * (hi - lo), pan->gesture); };
 		pan->enabled = [=] { Item* i = it(); return i && i->ch.pan >= 0; };
 		seq = kit::button(this, 0, 0, 60, 16, "", [this] { seqOn(id); });
 		seq->dynamic = [this] { return std::string(seqOff(id) == 2 ? "next bar" : box.size.x < 60.f ? "OFF" : "SEQ OFF"); };
@@ -811,7 +799,7 @@ struct Strip : widget::OpaqueWidget, appcore::Spots {
 		if (e.button == GLFW_MOUSE_BUTTON_RIGHT) return machineMenu(id);
 		if (e.pos.y > box.size.y - 26 && !i->core) {
 			const int p = e.pos.x < box.size.x / 2 ? i->ch.whole : i->ch.solo;  // all that is on the channel
-			if (p >= 0) turnParam(p, param(p) > 0.5f ? 0.f : 1.f);
+			if (p >= 0) turnParam(p, param(p) > 0.5f ? 0.f : 1.f, appcore::nextMixGesture());
 			return;
 		}
 		if (!i->core) grab = e.pos.y < 26 ? 1 : 2;  // carried, or let go there: a click
@@ -1307,7 +1295,7 @@ struct Settings : widget::Widget {
 			for (int k : {100, 90, 80, 70, 60, 50, 40})
 				m->addChild(createMenuItem(string::f("%d %%%s", k, k == 100 ? "  (full)" : ""), CHECKMARK(push::encoderPercent() == k), [k] { push::encoderPercent() = k; }));
 		}, 122.f);
-		row(300, 189, [] { return string::f("Interface size: %.0f %%  ▾", H().uiScale * 100.f); }, [] {
+		row(300, 189, [] { return string::f("Interface size: %.0f %%  ▾", settings::pixelRatio * 100.f); }, [] {
 			ui::Menu* m = menuHere();
 			for (int k : {100, 110, 125, 150, 175, 200})
 				m->addChild(createMenuItem(string::f("%d %%", k), CHECKMARK(std::round(H().uiScale * 100.f) == k), [k] { H().uiScale = k / 100.f; }));
@@ -1521,14 +1509,17 @@ struct Gallery : widget::OpaqueWidget {
 	}
 	static constexpr float kHead = 26.f;
 	void step() override {
-		const float w = 292, g = 10;
-		const int cols = math::clamp(int((box.size.x - 60) / (w + g)), 1, 4);
+		const float g = box.size.y < 680.f ? 6.f : 10.f;
+		const int cols = math::clamp(int((box.size.x - 40) / (270.f + g)), 1, 4);
+		const float w = std::min(292.f, (box.size.x - 40.f + g) / cols - g);
 		int n[3] = {}, rows = 0;
 		for (Widget* c : children) n[static_cast<Tile*>(c)->group]++;
 		for (int k : n) rows += (k + cols - 1) / cols;
 		const float h = math::clamp((box.size.y - 80.f - 3 * kHead) / std::max(1, rows) - g, 38.f, 62.f);  // all of them, on a small window too
 		const Vec o((box.size.x - cols * (w + g) + g) / 2, std::max(60.f, (box.size.y - rows * (h + g) - 3 * kHead) / 2));
-		float y = o.y;
+		limit = std::max(0.f, o.y + rows * (h + g) + 3 * kHead + 12.f - box.size.y);
+		offset = math::clamp(offset, 0.f, limit);
+		float y = o.y - offset;
 		int k = 0, in = -1;
 		for (Widget* c : children) {
 			const int now = static_cast<Tile*>(c)->group;
@@ -1542,12 +1533,21 @@ struct Gallery : widget::OpaqueWidget {
 		OpaqueWidget::step();
 	}
 	Vec heads[3];
+	float offset = 0.f, limit = 0.f;
+	void onHoverScroll(const HoverScrollEvent& e) override {
+		offset = math::clamp(offset - e.scrollDelta.y, 0.f, limit);
+		e.consume(this);
+	}
 	void onButton(const ButtonEvent& e) override {
 		OpaqueWidget::onButton(e);
 		if (e.action == GLFW_PRESS && e.getTarget() == this) gallery(false);
 	}
 	void draw(const DrawArgs& a) override {
 		kit::box(a.vg, box.zeroPos(), hex(kGround, 0.94f), 0.f);
+		if (limit > 0.f) {
+			const float h = box.size.y - 16.f, thumb = h * h / (h + limit);
+			kit::box(a.vg, Rect(Vec(box.size.x - 12.f, 8.f + (h - thumb) * offset / limit), Vec(5.f, thumb)), hex(kDim), 2.f);
+		}
 		if (!children.empty()) text(a.vg, children.front()->box.pos.x, children.front()->box.pos.y - kHead - 18, "Add a machine", 22.f, hex(kText), NVG_ALIGN_LEFT, true);
 		static const char* const kHeads[3] = {"MACHINES: they play", "EFFECTS, MIX, PICTURE", "GUESTS: they play the machine shown"};
 		for (int i = 0; i < 3; i++)
@@ -1675,7 +1675,8 @@ struct Root : app::Scene {
 		list = new List, addChild(list);
 		addB = button(this, 0, 0, 10, 10, "+  Add a machine", [] { gallery(true); });
 		soloB = button(this, 0, 0, 10, 10, "", [] {  // a solo forgotten: all the others silent, and nothing says why
-			for (Item& i : H().items) if (i.ch.solo >= 0 && param(i.ch.solo) > 0.5f) turnParam(i.ch.solo, 0.f);
+			const auto gesture = appcore::nextMixGesture();
+			for (Item& i : H().items) if (i.ch.solo >= 0 && param(i.ch.solo) > 0.5f) turnParam(i.ch.solo, 0.f, gesture);
 		});
 		soloB->dynamic = [] {
 			std::string s;
@@ -1816,7 +1817,13 @@ struct Root : app::Scene {
 			else if (Item* i = cur()) rackScroll->zoomToBound(i->mw->box.shrink(Vec(24.f - kAround, 24.f - kAround)));  // Rack grows it by 24
 		}
 		settings::frameRateLimit = (playOpen() || exporting()) && H().fps > 0.f ? std::max(H().fps, 60.f) : H().fps;  // a key is heard at the next image; an export waits for the machines' services
-		if (settings::pixelRatio != H().uiScale) settings::pixelRatio = H().uiScale, fit = true;
+		// Keep the requested zoom for when the window grows again.
+		int fw = 0, fh = 0;
+		glfwGetFramebufferSize(APP->window->win, &fw, &fh);
+		if (fw > 0 && fh > 0) {
+			const float zoom = std::min(H().uiScale, std::min(fw / 910.f, fh / 512.f));
+			if (settings::pixelRatio != zoom) settings::pixelRatio = zoom, fit = true;
+		}
 		const double now = system::getTime();
 		if (startAt > 0.0 && now > startAt) startAt = 0.0, appeng::meter().late = 0;  // the first blocks, everything still cold
 		static uint32_t told = 0;
@@ -1832,7 +1839,7 @@ struct Root : app::Scene {
 		mouseLearn().step();
 		if (H().raiseAt > 0.0 && now > H().raiseAt) H().raise();
 		if (H().audio && !exporting()) H().audio->service(now);  // a card found again would change the rate
-		if (H().audio && now > saveAt && !exporting()) {
+		if (H().audio && now > saveAt && !exporting() && H().genReady()) {
 			saveAt = now + 20.0;
 			APP->patch->saveAutosave();
 			settings::save();

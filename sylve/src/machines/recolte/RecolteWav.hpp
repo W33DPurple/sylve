@@ -92,7 +92,7 @@ struct Wav {
 	/// (1.3) `readMax`: another limit than kReadMax, for who takes longer files; `stop` (when given): true = the
 	/// reading is let go, between two pieces of 4 MB.
 	static bool read(const std::string& path, int capFrames, std::vector<int16_t>& out, int& frames, float& rate, int minFrames, float padSeconds,
-	                 bool* cut, uintmax_t readMax = kReadMax, const std::atomic<bool>* stop = nullptr) {
+	                 bool* cut, uintmax_t readMax = kReadMax, const std::atomic<bool>* stop = nullptr, float seconds = 0.f) {
 		if (cut)
 			*cut = false;
 		std::vector<uint8_t> bytes;
@@ -154,6 +154,7 @@ struct Wav {
 			return false;
 		int per = bits / 8;
 		int64_t n = static_cast<int64_t>(pcmSize / (static_cast<size_t>(per) * channels));
+		if (seconds > 0.f) capFrames = std::min(capFrames, int(seconds * sr));
 		frames = static_cast<int>(n < capFrames ? n : capFrames);
 		if (cut && n > capFrames)
 			*cut = true;

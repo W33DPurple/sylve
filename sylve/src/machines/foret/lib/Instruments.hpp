@@ -272,7 +272,7 @@ struct Snare78 {
 		env = std::max(env, 0.3f + 0.7f * velocity);
 	}
 	float step(const Controls& c, float sampleRate) {
-		env *= decay.get(c.decay, 0.027f, sampleRate);
+		env *= decay.get(c.decay, 0.031f, sampleRate);
 		float n = hp.hp(lp.lp(noise.next(), 10500.f, sampleRate), 6400.f, sampleRate);
 		const float up = c.c1 < 0.5f ? 0.f : 2.f * c.c1 - 1.f;
 		// the whole comes down as the snares go up: 12 dB louder at the top without it, 4 with it
@@ -854,7 +854,7 @@ inline const InstrumentInfo& instrumentInfo(int instrument) {
 		{"808 HAND CLAP", "TR-808", {"TUNE", "DECAY", "SIZE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C1, 1.76f},
 		{"808 MARACAS", "TR-808", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 2.03f},
 		{"808 COWBELL", "TR-808", {"TUNE", "DECAY", "DETUNE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.12f},
-		{"808 CYMBAL", "TR-808", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.02f},
+		{"808 CYMBAL", "TR-808", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.951f},
 		{"808 OPEN HAT", "TR-808", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.373f},
 		{"808 CLOSED HAT", "TR-808", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.345f},
 		{"909 BASS DRUM", "TR-909", {"TUNE", "DECAY", "P.TIME", "ATTACK", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C1, 0.95f},
@@ -865,7 +865,7 @@ inline const InstrumentInfo& instrumentInfo(int instrument) {
 		{"909 RIM SHOT", "TR-909", {"TUNE", "DECAY", "TONE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.45f},
 		{"909 HAND CLAP", "TR-909", {"TUNE", "DECAY", "SIZE", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY | READ_C1, 2.39f},
 		{"78 BASS DRUM", "CR-78", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 1.f},
-		{"78 SNARE", "CR-78", {"TUNE", "DECAY", "SNAPPY", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.84f},
+		{"78 SNARE", "CR-78", {"TUNE", "DECAY", "SNAPPY", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.8232f},
 		{"78 RIM SHOT", "CR-78", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.79f},
 		{"78 HI BONGO", "CR-78", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.84f},
 		{"78 LOW BONGO", "CR-78", {"TUNE", "DECAY", "", "", "", "", "", "", "", ""}, {0.5f, 0.5f, 0.5f, 0.5f, R1000_HALF}, READ_DECAY, 0.90f},
@@ -1109,6 +1109,8 @@ private:
 				tom909.gain[2] = vcoGain909(8.2e-9f);
 				tom909.tau1 = 0.15e-6f * 470e3f;
 				tom909.tau3 = 47e-9f * 470e3f;
+				tom909.onsetTime = 0.00245f;
+				tom909.skinHz = 2800.f;
 				tom909.envCap = 0.47e-6f;
 				break;
 			case I909_RS: rim909 = Rim909(); break;

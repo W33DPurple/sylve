@@ -135,7 +135,8 @@ void exportMenu(bool song, int32_t a, int32_t b) {
 	film("All of it", 0, 0);
 	if (b > a) film("The zone", a, b);
 	m->addChild(new ui::MenuSeparator);
-	m->addChild(createMenuLabel("A machine is taken before the mixer, as with REC"));
+	m->addChild(createMenuLabel("Machine files: level, pan, mute and solo (dry)"));
+	m->addChild(createMenuLabel("Channel FX, sends and master filter: master file only"));
 	m->addChild(createMenuItem("Folder, format and level: page RECORDING", H().recOpt.float32 ? "32 bits" : "24 bits", [] { page(2); }));
 	m->addChild(createMenuItem("Open the folder", "", [] { system::createDirectories(H().recordings()), system::openDirectory(H().recordings()); }));
 }

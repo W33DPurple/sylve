@@ -80,6 +80,9 @@ struct Turing : Instrument
 	// velocity (each +/-5 V), 4 = the gate (0 / +5 V) (core/GuestFeed.hpp).
 	float rawCv2_ = 0.f;
 	GuestSide guest_;
+#ifdef PUSHRACK_APP
+	int guestMode(int, int set) override { return guest_.noteMode(set); }
+#endif
 	bool stepped_ = false;  // no step yet: the feed gives 0 V (not -5 V)
 	// (2026-12-10, random gates) CLOCK and RESET (core-free: RandomGates.hpp).
 	randomgates::Edge clockEdge_, resetEdge_;
@@ -536,6 +539,12 @@ struct Turing : Instrument
 			outputs[POLY_PULSE_OUTPUT].setVoltage(pulse && ((pulses_ >> b) & 1) ? 10.f : 0.f, b);
 		outputs[STEP_OUTPUT].setVoltage(step_.process(args.sampleTime) ? 10.f : 0.f);
 		feedHost(gate, args.sampleTime);
+		core::NoteFrame note;
+		note.channels = 1;
+		note.pitch[0] = volts_;
+		note.gate[0] = gate ? 10.f : 0.f;
+		note.vel[0] = vel_;
+		guest_.notes(*this, "Turing", args.frame, note, "TURING");
 	}
 
 	/// (réanalyse 4) Every sample: the machine next door, and its MOD jacks.
@@ -713,6 +722,7 @@ struct TuringWidget : SmallPanel {
 		auto* m = dynamic_cast<Turing*>(module);
 		if (!m)
 			return;
+		m->guest_.menu(menu, "Play its notes", false);
 		m->guest_.menu(menu, "Feed its MOD 1-4 (raw CV, byte 2, velocity, gate)");
 		// (lot1512 liste) the guest's pace (Shift + encoders 5 / 8 on the Push)
 		menu->addChild(createIndexSubmenuItem("MOD hold (a value every n steps)",

@@ -163,4 +163,11 @@ constexpr bool isLayerShape(int n) {
 /// FilterPlus's octaves over 20 Hz: the same frequency.
 inline float layerFiltOct(float cutoff) { return 1.5849625f + 8.5f * cutoff; }
 
+// Keep the PPG fundamental near the passband, even when velocity opens Tone.
+inline float waveTone(float tone, float hz, bool band) {
+	const float offset = band ? 0.8f * (tone - 0.5f) : 1.6f * tone - 1.5f;
+	return std::clamp((std::log2(std::fmax(20.f, hz) / 60.f) + offset) / 8.5f, 0.f, 1.f);
+}
+inline float waveReso(float r) { return r > 0.3f ? 0.3f + 0.2f * (r - 0.3f) : r; }
+
 }  // namespace brume

@@ -19,6 +19,7 @@
 #include "../facades/LiveMenu.hpp"
 #include "../facades/ModMenu.hpp"  // (2026-11-05) the routes of MOD in the patch
 #include "../machines/rosee/PushRosee.hpp"
+#include "../machines/atelier/SoundJson.hpp"
 #include "../machines/rosee/Genres.hpp"  // (lot 0812C genre)
 #include "../machines/rosee/RoseeClip.hpp"
 #include "RackLinks.hpp"  // (lot2012 rosee4) CHORD FOLLOW: the chords' publisher
@@ -26,6 +27,7 @@
 #include <memory>
 
 using namespace push;
+namespace foret { std::string sampleDocumentsFolder(); }
 
 #ifdef PUSHRACK_APP
 struct Rosee : Instrument, core::AllScenesMachine {
@@ -74,6 +76,7 @@ struct Rosee : Instrument {
 	Side side_[2];
 
 	Rosee() {
+		prepareLyra(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
 		// (v10) Its own dice: the seeds are not in the patch and started the same in every
 		// module and at every opening (the same first GEN each time, the same engine).
 		surface_->ultSerial = rack::random::u32() | 1u;
@@ -170,6 +173,12 @@ struct Rosee : Instrument {
 		for (int o = 0; o < core::kCvOuts; o++)
 			configOutput(CVOUT_OUTPUT + o, string::f("CV OUT %d: the source chosen (right click on the jack): ENERGY, MORPH, gate / pitch / density of the voice "
 			"chosen, a setting...", o + 1));
+#ifdef PUSHRACK_APP
+		// A new machine plays the eight stages of voice one. Start again stays empty.
+		for (int i = 0; i < rosee::StepsBrain::length(surface_->vk(0)); ++i)
+			surface_->st.seq[0].st[i].on = true;
+		surface_->playAgain();
+#endif
 		writePanel();
 	}
 
@@ -224,7 +233,7 @@ struct Rosee : Instrument {
 	void stepsAbort() override { surface_->recTaps.armed = 0; }
 #ifdef PUSHRACK_APP
 	bool appSeqOff() const override { return surface_->resting; }  // (lot36)
-	void appSeqOn() override { patterns.ask(surface_->climate, running()); }
+	void appSeqOn() override { surface_->playAgain(); }
 	int appPlaying() const override {  // in units, as stepsCopy()
 		const auto& r = surface_->run[surface_->selected].steps;
 		if (!r.started)
@@ -390,9 +399,94 @@ struct Rosee : Instrument {
 		readPanel();
 		surface_->userCapture();
 	}
+	void writeBank(json_t* rootJ) {
+		auto& host = surface_->whole;
+		const int count = host.count.load();
+		if (count) {
+			json_t* list = json_array();
+			for (int i = 0; i < count; ++i) {
+				const auto& s = host.bank[i];
+				json_t* item = json_object();
+				atelier::writeSound(item,[&](const atelier::Sound& a,int j){ return host.paths.at(a.user[j]); },s.s,s.style,s.family,s.seed);
+				json_object_set_new(item,"name",json_string(s.name));
+				json_object_set_new(item,"sample",json_string(host.paths.at(s.sample).c_str()));
+				json_array_append_new(list,item);
+			}
+			json_object_set_new(rootJ,"roseeAtelier",list);
+		}
+	}
+	void readSlot(json_t* item,int i) {
+		auto& host = surface_->whole;
+		auto& s = host.bank[i];
+		int style = 0, family = 0;
+		atelier::readSound(item,[&](const std::string& path){ return host.paths.intern(path); },s.s,style,family,s.seed);
+		s.style = style;
+		s.family = family;
+		s.full = 1;
+		s.setName(json_string_value(json_object_get(item,"name")));
+		const char* file = json_string_value(json_object_get(item,"sample"));
+		s.sample = host.paths.intern(file ? file : "");
+		s.s.fx.sane();
+		host.place[i] = rosee::Whole::imported; // imported, no SEND gesture
+	}
+	// Imported scenes can name slots already occupied in this instrument. Only
+	// append sounds the scene plays, remapping the references and stage locks.
+	bool importBank(json_t* rootJ) {
+		auto& host = surface_->whole;
+		auto& c = surface_->userIn;
+		json_t* list = json_object_get(rootJ,"roseeAtelier");
+		int map[rosee::kReceived] = {};
+		auto remap = [&](int row,bool apply) {
+			if (row < rosee::RECEIVED) return row;
+			const int i = row-rosee::RECEIVED;
+			if (i >= rosee::kReceived) return -1;
+			if (!apply) map[i] = -1;
+			return apply ? rosee::RECEIVED + map[i]-1 : row;
+		};
+		auto refs = [&](bool apply) {
+			for (int v = 0; v < rosee::kVoices; ++v) {
+				float* b = c.vx[v].bank;
+				int k = static_cast<int>(b[rosee::BANK]);
+				if (k > 0) b[rosee::BANK] = remap(rosee::RECEIVED+k-1,apply)-rosee::RECEIVED+1;
+				b[rosee::MAIN] = remap(static_cast<int>(b[rosee::MAIN])-1,apply)+1;
+				for (auto& step : c.seq[v].st) {
+					const int at = step.lockOf(rosee::vxLockId(rosee::VX_BANK));
+					if (at >= 0) {
+						int row = remap(step.lockVal[at],apply);
+						if (row < 0) return false;
+						step.lockVal[at] = static_cast<uint8_t>(row);
+					}
+				}
+			}
+			return true;
+		};
+		if (!refs(false)) return false;
+		std::lock_guard<std::mutex> guard(host.writer);
+		int n = host.count.load();
+		json_t* existing = json_object();
+		writeBank(existing);
+		json_t* saved = json_object_get(existing,"roseeAtelier");
+		bool ok = true;
+		for (int i = 0; i < rosee::kReceived && ok; ++i) if (map[i]) {
+			json_t* item = json_array_get(list,i);
+			if (!json_is_object(item)) { ok = false; break; }
+			for (int j = 0; j < host.count.load(); ++j)
+				if (json_equal(item,json_array_get(saved,j))) { map[i] = j+1; break; }
+			if (map[i] < 0) {
+				if (n >= rosee::kReceived) { ok = false; break; }
+				readSlot(item,n);
+				map[i] = ++n;
+			}
+		}
+		json_decref(existing);
+		if (!ok || !refs(true)) return false;
+		host.count.store(n);
+		return true;
+	}
 	json_t* userEncode() override {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "machine", json_string("Rosee"));
+		writeBank(rootJ);
 		json_object_set_new(rootJ, "climate", json_string(pushrosee::Surface::climateText(surface_->userSnap).c_str()));
 		char ins[core::kInsertTextMax];
 		surface_->userSnap.ins.write(ins, sizeof(ins));
@@ -406,6 +500,7 @@ struct Rosee : Instrument {
 			return false;
 		if (!pushrosee::Surface::climateFromText(json_string_value(text), surface_->userIn))
 			return false;
+		if (!importBank(rootJ)) return false;
 		// A climate saved before the insert: none.
 		json_t* ins = json_object_get(rootJ, "insert");
 		surface_->userIn.ins.read(json_is_string(ins) ? json_string_value(ins) : "");
@@ -548,7 +643,14 @@ struct Rosee : Instrument {
 		syncRate();
 	}
 	void onTransportReset() override { surface_->onTransportReset(); }
-	void onSampleRateChange(const SampleRateChangeEvent& e) override { surface_->setSampleRate(e.sampleRate); }
+	void prepareLyra(float rate) {
+		surface_->lyra.eng.prepare(rate);
+		surface_->lyra.fx.prepare(rate);
+	}
+	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		prepareLyra(e.sampleRate);
+		surface_->setSampleRate(e.sampleRate);
+	}
 
 #ifdef PUSHRACK_APP
 	/// (app, all scenes) The panel and the surface alike, whichever moved last.
@@ -807,8 +909,15 @@ struct Rosee : Instrument {
 		neurotable::Worker::get().remove(&fresh->sentHost.shelf);  // (corr 2212) the worker lets the shelf go before it dies
 		fresh->~Surface();
 		new (fresh) pushrosee::Surface;
+		fresh->sendId = id;
+		fresh->whole.documents = foret::sampleDocumentsFolder();
+		fresh->whole.factory = asset::plugin(pluginInstance,"res/wavetables");
+		fresh->whole.store = getPatchStorageDirectory();
+		fresh->whole.start(id);
 		neurotable::Worker::get().add(&fresh->sentHost.shelf);
-		surface_->setSampleRate(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
+		const float rate = APP && APP->engine ? APP->engine->getSampleRate() : 48000.f;
+		prepareLyra(rate);
+		surface_->setSampleRate(rate);
 		writePanel();
 	}
 
@@ -819,10 +928,10 @@ struct Rosee : Instrument {
 	// and load(), tested), versioned.
 	// --- (lot2012 rosee5) the tables ATELIER sent the voices: the worker reads and makes them ---
 	~Rosee() override { neurotable::Worker::get().remove(&surface_->sentHost.shelf); }
-	/// (1.7) SEND of ATELIER: its voices, each turned to ONDE (its oscillator 1).
+	/// (1.7) SEND of ATELIER: its voices, each receiving the full sound.
 	int sendPlaces() const override { return pushrosee::kVoices; }
 	void sendPlace(int i, core::SendPlace& p) const override {
-		p.set(i, onde::SEND_ROSEE, core::SW_ONDE, "VOICE", i + 1, "V");
+		p.set(i, onde::SEND_ROSEE, core::SW_WHOLE, "VOICE", i + 1, "V");
 		char n[12];
 		surface_->voiceName(i, n, sizeof(n));
 		p.holds(std::strncmp(n, "voice", 5) ? n : "");
@@ -831,9 +940,20 @@ struct Rosee : Instrument {
 	void onAdd(const AddEvent& e) override {
 		Instrument::onAdd(e);
 		surface_->sendId = id;
+		surface_->whole.documents = foret::sampleDocumentsFolder();
+		surface_->whole.factory = asset::plugin(pluginInstance,"res/wavetables");
+		surface_->whole.store = getPatchStorageDirectory();
+		surface_->whole.start(id);
 		neurotable::Worker::get().add(&surface_->sentHost.shelf);
 	}
+	void onSave(const SaveEvent& e) override {
+		Instrument::onSave(e);
+		for (auto& lane : surface_->whole.lane)
+			if (auto* deck = lane.ready.load())
+				if (deck->a.shelf->anything()) deck->a.shelf->save(createPatchStorageDirectory());
+	}
 	void onRemove(const RemoveEvent& e) override {
+		surface_->whole.stop();
 		neurotable::Worker::get().remove(&surface_->sentHost.shelf);
 		Instrument::onRemove(e);
 	}
@@ -841,6 +961,7 @@ struct Rosee : Instrument {
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "voice", voiceToJson());
+		writeBank(rootJ);
 		std::string text;
 		surface_->save(text);
 		json_object_set_new(rootJ, "rosee", json_stringn(text.c_str(), text.size()));
@@ -922,6 +1043,18 @@ struct Rosee : Instrument {
 
 	void dataFromJson(json_t* rootJ) override {
 		voiceFromJson(rootJ);
+		auto& host = surface_->whole;
+		const bool resume = host.running();
+		host.stop();
+		json_t* list = json_object_get(rootJ,"roseeAtelier");
+		const int n = std::min<int>(rosee::kReceived,static_cast<int>(json_array_size(list)));
+		for (int i = 0; i < n; ++i) {
+			readSlot(json_array_get(list,i),i);
+		}
+		host.read = n;
+		host.count.store(n);
+		for (auto& lane : host.lane) { lane.off(); lane.loaded = -1; lane.pending = -1; }
+		if (resume) host.start(id);
 		readPanel();  // Module::fromJson has set the params already
 		if (json_t* v = json_object_get(rootJ, "rosee"))
 			surface_->load(json_string_value(v));
@@ -1000,6 +1133,7 @@ struct Rosee : Instrument {
 	bool rackGenHas() const override { return true; }
 	// (2026-11-13, r1, socle) The rack's seed (0 = its own dice): ROSEE's
 	// serial of dice starts from it (genPress / mutatePress draw from it).
+	bool genInProgress() const override { return surface_->ultWait.op != 0; }
 	void rackGen(uint32_t seed, int style, float, const char*) override {
 		const uint32_t stamp = undoStamp();  // (lot2012 retourD)
 		readPanel();
@@ -1040,6 +1174,13 @@ struct Rosee : Instrument {
 	void libertySet(float amount) override { surface_->genLiberty = amount; }
 	void newSpent() override { surface_->newUsed = true; }  // (ergo) LIBERTE turned, Shift let go: New fires nothing
 	bool soundInitHas() const override { return true; }  // (ergo) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		if (!surface_->dirty) readPanel();
+		surface_->startAgain();
+		syncRate();
+	}
+#endif
 	void soundInit() override {
 		if (!surface_->dirty)
 			readPanel();

@@ -101,6 +101,13 @@ struct Chords : Instrument
 	std::atomic<int> sideVoices_[2];
 	std::atomic<int> sideMode_[2];     // 0 = bass, 1 = lead, 2 = off
 	std::atomic<int> sideAsk_[2];      // the menu asks for a mode, -1 = nothing
+#ifdef PUSHRACK_APP
+	int guestMode(int s, int set) override {
+		if (set >= 0) sideAsk_[s].store(set, std::memory_order_relaxed);
+		const int asked = sideAsk_[s].load(std::memory_order_relaxed);
+		return asked >= 0 ? asked : sideMode_[s].load(std::memory_order_relaxed);
+	}
+#endif
 	char nameBuf_[2][12] = {"CHORDS", "CHORDS"};
 	std::atomic<int> nameFront_{0};
 	Host host_{this};

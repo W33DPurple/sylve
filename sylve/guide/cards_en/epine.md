@@ -33,4 +33,4 @@ Then: one sound every eight bars, never on the beat.
 ## Good to know
 - These are commas, not sentences. Three in a minute can be enough.
 - **MUTATE** moves every pad a little.
-- **SEQ**, second page: **Life** gives the GEN more movement, **Series** makes sounds that go together.
+- In **SEQ** → **GEN**, **The Sounds Of A Row** groups sounds and **Lines Movers Effects** adds movement.

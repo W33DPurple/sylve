@@ -132,6 +132,7 @@ struct Canopee : Instrument {
 		surface_->soundSeed = rack::random::u32() | 1u;
 		surface_->autoSeed = rack::random::u32() | 1u;  // (2026-12-10) auto-MUTATE's Chance
 		surface_->variant = variant;
+		prepareClouds(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 		// (lot 0812C genre) The genres of the library, read once here (names of the
 		// hosts' presets: not on the audio thread, never again).
@@ -263,9 +264,9 @@ struct Canopee : Instrument {
 	int appPlaying() const override { return surface_->seqShown.at.load(std::memory_order_relaxed); }
 	bool appSeqOff() const override { return core().resting || (!core().seq.playing && surface_->seqWritten()); }  // (lot36)
 	void appSeqOn() override {
-		if (core().resting)
-			patterns.ask(core().scene, running());
-		else if (!surface_->seqPend)
+		core().wakeTo = -1;
+		core().resting = false;
+		if (!core().seq.playing && !surface_->seqPend)
 			surface_->seqToggle();
 	}
 	int appChord(int row, int degree, int* out) const override { return surface_->chordNotes(degree, row, context(), out); }
@@ -778,7 +779,8 @@ struct Canopee : Instrument {
 		in->kind = kind;
 		in->rate = s.rate;
 		in->frames = std::min(static_cast<int>(s.frames), pollen::kMemFrames);
-		in->mem.assign(static_cast<size_t>(2 * pollen::kMemFrames), 0);
+		const float rate = APP && APP->engine ? APP->engine->getSampleRate() : 48000.f;
+		in->mem.assign(2u * std::max(in->frames, pollen::framesFor(rate)), 0);
 		for (int i = 0; i < 2 * in->frames; i++)
 			in->mem[i] = static_cast<int16_t>(std::lround(clamp(s.data[i], -1.f, 1.f) * 32767.f));
 		return in;
@@ -855,7 +857,7 @@ struct Canopee : Instrument {
 			const int n = wait ? wait->frames : g.memFrames();
 			const std::vector<int16_t>& mem = wait ? wait->mem : g.mem;
 			uint64_t key = core::soundKey(mem.data(), std::min(mem.size(), static_cast<size_t>(n) * 2) * sizeof(int16_t));
-			key = core::soundKeyWith(core::soundKeyWith(key, wait ? wait->rate : (k == 1 ? g.fileRate : g.sr)), wait || k == 1 || g.filled < pollen::kMemFrames ? 0 : g.write);
+			key = core::soundKeyWith(core::soundKeyWith(key, wait ? wait->rate : (k == 1 ? g.fileRate : g.captureRate)), wait || k == 1 || g.filled < g.ringFrames ? 0 : g.write);
 			if (patch && grainsSaved_[l].holds(files[k], key)) {
 				if (wait)
 					grainsIn_[l].store(wait.release(), std::memory_order_release);
@@ -863,7 +865,7 @@ struct Canopee : Instrument {
 			}
 			s.ensureCapacity(n);
 			s.frames = n;
-			s.rate = wait ? wait->rate : (k == 1 ? g.fileRate : g.sr);
+			s.rate = wait ? wait->rate : (k == 1 ? g.fileRate : g.captureRate);
 			for (int i = 0; i < n; i++)
 				if (wait) {
 					s.data[2 * i] = wait->mem[2 * i] * (1.f / 32767.f);
@@ -956,7 +958,12 @@ struct Canopee : Instrument {
 		}
 	}
 
+	void prepareClouds(float rate) {
+		for (int l = 0; l < canopee::kLayers; ++l)
+			grainsOf(l).prepareMemory(rate);
+	}
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		prepareClouds(e.sampleRate);
 		Module::onSampleRateChange(e);
 		// The engines allocate when the rate changes (some of their lines): here,
 		// outside process(), not on the audio thread.
@@ -1396,6 +1403,7 @@ struct Canopee : Instrument {
 		const canopee::Canopee& c = core();
 		const pushcanopee::Surface& s = *surface_;
 		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "stepOffsets", json_integer(1));
 		json_object_set_new(rootJ, "voice", voiceToJson());
 		json_error_t err;
 		// (corrlis) Read from a patch and not taken by the audio thread yet (the module bypassed): that one.
@@ -1605,6 +1613,8 @@ struct Canopee : Instrument {
 			legacySounds = std::max(legacySounds, 2 + lost);
 		};
 		json_t* legacyScenes = legacyJ ? json_object() : nullptr;
+		const bool legacyLocks = !json_object_get(rootJ, "stepOffsets");
+		const float savedMorph = clamp(float(json_number_value(json_object_get(rootJ, "morph"))), 0.f, 1.f);
 		bool soundRead = false;  // a sound for the audio thread from this patch
 		// The scenes: read here (UI thread); the audio thread does not look at a
 		// scene until one is called.
@@ -1656,6 +1666,11 @@ struct Canopee : Instrument {
 				for (int k = 0; k < canopee::Seq::kSteps; k++)
 					stepFromJson(json_is_array(st) ? json_array_get(st, k) : nullptr, sc.steps[k]);
 				linesFromJson(json_object_get(o, "lines"), sc.lines, sc.loSteps, sc.loLength, sc.anchor, sc.melSteps, &sc.melLength, &sc.melAnchor);
+				if (legacyLocks && sc.used) {
+					c.importStepLocks(sc.steps, sc.sound, savedMorph);
+					c.importStepLocks(sc.loSteps, sc.sound, savedMorph);
+					c.importStepLocks(sc.melSteps, sc.sound, savedMorph);
+				}
 			}
 			if (json_is_array(scenesJ) && !json_is_array(handJ))
 				for (int i = 0; i < canopee::Canopee::kScenes; i++)
@@ -1893,6 +1908,11 @@ struct Canopee : Instrument {
 			for (int i = 0; i < canopee::Seq::kSteps; i++)
 				stepFromJson(json_is_array(steps) && i < (int) json_array_size(steps) ? json_array_get(steps, i) : nullptr, c.seq.step[i]);
 		}
+		if (legacyLocks && soundRead) {
+			c.importStepLocks(c.seq.step, *pendingSound_, savedMorph);
+			c.importStepLocks(c.seqLo.step, *pendingSound_, savedMorph);
+			c.importStepLocks(c.seqMel.step, *pendingSound_, savedMorph);
+		}
 		{  // (lot 0812B, C3) the key of the lines; absent (a patch of before): not known, taken as it is
 			json_t* q = json_object_get(rootJ, "seq");
 			json_t* kr = q ? json_object_get(q, "keyRoot") : nullptr;
@@ -1957,6 +1977,7 @@ struct Canopee : Instrument {
 	bool rackGenHas() const override { return true; }
 	// (2026-11-13, r1, socle) The rack's seed (0 = its own dice): the dice of
 	// GEN's lines and of MUTATE (they move on after each use).
+	bool genInProgress() const override { return surface_->pendKind && !(surface_->pendArg & surface_->kPendAuto); }
 	void rackGen(uint32_t seed, int style, float, const char*) override {
 		surface_->rackSeed(seed, core::seedlaw::givenBack(seed, id));  // (corr melodie, M20) the lines' dice and the sound's; (corr2 melodie, M2) a seed given back: law 1
 		surface_->moodFrom(context());
@@ -1976,6 +1997,11 @@ struct Canopee : Instrument {
 	void libertySet(float amount) override { surface_->genLiberty = amount; }
 	void newSpent() override { surface_->genArmed = false; }  // (ergo) LIBERTE turned, Shift let go: New fires nothing
 	bool soundInitHas() const override { return true; }  // (ergo) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		surface_->startEmpty(true);
+	}
+#endif
 	void soundInit() override {
 		surface_->soundInit();
 	}

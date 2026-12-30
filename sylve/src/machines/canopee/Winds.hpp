@@ -189,6 +189,7 @@ struct Voice {
 	float orn = 0.f;      // (lot 0312) the ornament's pitch offset now (semitones)
 	float kan = 0.f;      // seconds the bansuri's grace note still holds
 	float burst = 0.f;    // the shakuhachi's muraiki at the attack (0..1)
+	float reedLift = 0.f; // ZURNA: only on an empty bore
 	float push = 0.f;     // (lot 19) DECAY: what is left of the louder start (1..0)
 	bool pushUp = false;  // a tongued note: it comes back in 4 ms
 	int pushWait = 0;     // samples before it falls (the ATTACK goes first)
@@ -275,6 +276,9 @@ struct Engine {
 			vo.dip = 1.f;  // the tongue stops the reed a moment
 		}
 		ornament(vo);
+		// In legato mode the slot stays active long after the pressure has gone.
+		bool rested = fresh || (vo.env < 0.1f && vo.level < 0.01f);
+		vo.reedLift = rested && model() == M_ZURNA ? 13.5f * vo.vel * std::min(1.f, 130.f / noteHz(note)) : 0.f;
 		vo.active = true;
 		vo.t = 0.f;
 		if (fresh)  // (lot 19)
@@ -303,9 +307,9 @@ struct Engine {
 			}
 			return;
 		}
-		if (m == M_ZURNA) {  // the finger lifts and falls: three times, faster than the note settles
+		if (m == M_ZURNA) {  // one grace note at half travel, a trill at full travel
 			vo.orn = 0.f;
-			vo.kan = o > 0.02f ? 0.06f + 0.24f * o : 0.f;
+			vo.kan = o > 0.02f ? 0.035f + 0.24f * o * o : 0.f;
 			return;
 		}
 		vo.orn = w.ornSemis * o * (0.4f + 0.6f * vo.vel);
@@ -436,7 +440,7 @@ struct Engine {
 			if (m == M_ZURNA) {
 				if (vo.kan > 0.f)
 					vo.kan -= dt;
-				vo.orn = vo.kan > 0.f && std::fmod(vo.t * 13.f, 1.f) < 0.5f ? 2.f : 0.f;  // a whole tone, 13 a second
+				vo.orn = vo.kan > 0.f && std::fmod(vo.t * 9.f, 1.f) < 0.5f ? 2.f : 0.f;
 			}
 			else if (vo.kan > 0.f)  // (lot 0312) the bansuri's grace note holds, then falls fast
 				vo.kan -= dt;
@@ -569,8 +573,11 @@ struct Engine {
 				case M_ZURNA: {
 					bool oboe = m == M_OBOE, flute = m == M_FLUTE, wjet = worldModel(m);
 					float P = shape * mouthP(m, drive + 0.4f * accent, emb);
-					if (m == M_ZURNA)  // never into the choke, whatever the vibrato adds
+					if (m == M_ZURNA) {
+						// A tongued note needs enough pressure to start the reed in the low register.
+						P += shape * accent * 0.55f;
 						P = std::min(P, 0.79f - 0.1f * emb - 0.06f * air);
+					}
 					float nz = wjet ? world(m).noise + world(m).noiseAir * air + 0.8f * vo.burst
 					                : (flute ? 0.12f : 0.03f) + (flute ? 0.4f : 0.22f) * air;
 					P += P * (nz + 0.5f * squeak) * n;
@@ -613,9 +620,13 @@ struct Engine {
 			float body = rad;
 			if (m == M_NEY)
 				body = 0.35f * rad + 2.f * vo.lip.process(rad);
-			else if (m == M_ZURNA)
+			else if (m == M_ZURNA) {
 				// (lot 26) its reed held at the choke gives one steady pressure: the breath is heard at the bell
 				body = (1.f + vibAmt * vo.vibNow) * (world(m).dry * rad + world(m).band * (1.f + 1.5f * vibAmt * vo.vibNow) * vo.lip.process(rad));
+				// Let the tongued transient through while the bore builds up.
+				float onset = std::max(0.f, 1.f - 4.f * vo.t);
+				body *= 1.f + vo.reedLift * tongue * onset * onset * (1.f - vo.dip);
+			}
 			float y = vo.tone.process(body) + airHeard * vo.env * (0.4f + drive) * n * 0.25f;
 			if (!(std::fabs(y) < 50.f) || !(std::fabs(vo.bore.at(1)) < 50.f)) {
 				vo.clear();

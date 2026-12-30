@@ -755,6 +755,21 @@ struct Surface {
 	static bool initParam(int id) {
 		return (id >= P_WAVE && id < P_LEVEL && id != P_WAVE && id != P_INTERVAL) || (id >= P_SENDA && id <= P_SENDD) || (id >= P_BRASS && id <= P_BR_CHORD) || id == P_FMODEL || id == P_SUSTAIN || id >= P_TRIM;
 	}
+#ifdef PUSHRACK_APP
+	void startAgain() {
+		genBar.cancel();
+		keepText("Start again");
+		const float master = set.v[P_LEVEL];
+		set.fresh();
+		set.v[P_LEVEL] = master;
+		queued = -1;
+		locks.clearAll();
+		rateLoan = {};
+		ins.s.clear();
+		if (sceneNow >= 0) keepInto(sceneNow);
+		dirty = true;
+	}
+#endif
 	void soundInit() {
 		keepText("INIT voice");
 		for (int i = 0; i < P_COUNT; i++)
@@ -824,6 +839,17 @@ struct Surface {
 			scene[sceneNow].loan = rateLoan;
 			sceneIns[sceneNow] = ins.s;
 		}
+	}
+	void blankScene(int s) {
+		if (s < 0 || s >= kScenes || scene[s].used) return;
+		keepText("New pattern");
+		auto& sc = scene[s];
+		keepInto(s);
+		sc.used = true;
+		std::snprintf(sc.name, sizeof(sc.name), "%s", session::sceneTag(s));
+		for (int l = 0; l < kLanes; l++)
+			sc.v[laneParam(l, LP_BITS)] = 0.f;
+		sc.locks.clearAll();
 	}
 	void askScene(int s, bool now) {
 		if (s < 0 || s >= kScenes)
@@ -924,12 +950,17 @@ struct Surface {
 		if (running)
 			runTick(tick);
 	}
+	bool parked = false;
+	float transportGain = 1.f;
 	void setRunning(bool run) {
 		if (run != running) {
 			sceneChain.start(sceneNow);
 			chainOrigin = -1;
 			if (!run) {
 				lianes.reset();
+				parked = true;
+				for (auto& o : lane) o.gateLeft = 0;
+				voice.gateLeft = 0;
 				ins.flush(true);  // (lot 0612) Stop empties the insert's tail (core::Insert::flush, as every machine)
 			}
 		}
@@ -1223,6 +1254,7 @@ struct Surface {
 		o.serial = static_cast<uint16_t>(o.serial == 0xFFFFu ? 1u : o.serial + 1u);
 		o.order = ++hitCount;
 		if (static_cast<int>(std::lround(v[laneParam(f.lane, LP_TARGET)])) == TG_OWN && !notesOff) {
+			parked = false;
 			voice.note(f.lane, f.volts, f.vel, f.gateSamples);
 			// (lot 0612) the sends and the voice follow this note's liane and step locks
 			ownLane = f.lane;
@@ -1291,7 +1323,7 @@ struct Surface {
 				continue;
 			}
 			const float base = set.v[id];
-			voiceLock[k] = core::lockSlideAt((glideFromMask >> k) & 1 ? glideFrom[k] : base, to ? glideTo[k] : base, ph);
+			voiceLock[k] = core::lockSlideAt((glideFromMask >> k) & 1 ? StepLocks::play(id, base, glideFrom[k]) : base, to ? StepLocks::play(id, base, glideTo[k]) : base, ph);
 			voiceMask |= 1u << k;
 		}
 	}
@@ -1302,9 +1334,9 @@ struct Surface {
 			return;
 		heldTurned = true;
 		keepText("accent of a step");
-		const bool on = !(locks.has(heldLane, heldStep, LK_VEL) && locks.val[heldLane][heldStep][LK_VEL] >= 0.99f);
+		const bool on = !(locks.has(heldLane, heldStep, LK_VEL) && locks.get(heldLane, heldStep, LK_VEL, set.v[laneParam(heldLane, LP_VEL)]) >= 0.99f);
 		if (on)
-			locks.set(heldLane, heldStep, LK_VEL, 1.f);
+			locks.set(heldLane, heldStep, LK_VEL, core::nativeStore(set.v[laneParam(heldLane, LP_VEL)], 1.f, 0.f, 1.f));
 		else
 			locks.clear(heldLane, heldStep, LK_VEL);
 		guide.say("L%d S%d: ACCENT %s", heldLane + 1, heldStep + 1, on ? "on" : "off");
@@ -1338,7 +1370,7 @@ struct Surface {
 			for (int k = 0; k < LK_COUNT; k++)
 				if (((voiceMask >> k) & 1) && !lockIsInsert(k)) {
 					int id = lockParam(k, ownLane < 0 ? 0 : ownLane);
-					locked.v[id] = clampParam(id, voiceLock[k]);
+					locked.v[id] = clampParam(id, StepLocks::play(id, set.v[id], voiceLock[k]));
 				}
 			base = &locked;
 		}
@@ -1391,7 +1423,8 @@ struct Surface {
 		const bool brassOn = v[P_BRASS] > 0.5f && running && !engineFrozen && voiceOn && !notesOff;
 		if (brassOn || brass.awake)
 			brass.process(v, brassOn, mod.pressNow, *scale, root, brassL, brassR);
-		return y;
+		transportGain = parked ? std::fmax(0.f, transportGain - 50.f / sampleRate) : std::fmin(1.f, transportGain + 50.f / sampleRate);
+		return y * transportGain;
 	}
 	/// (lot 0612) The four sends as they play: the machine's (a lock of the note
 	/// in it) x the dose of the liane the voice plays. All doses at 100 % and no
@@ -1460,7 +1493,7 @@ struct Surface {
 		if (!withLocks)
 			return;
 		if ((voiceMask >> LK_INSMIX) & 1u)
-			modVals[kDoseRef] = voiceLock[LK_INSMIX];
+			modVals[kDoseRef] = core::insertStep(ins.s, -1, voiceLock[LK_INSMIX]);
 		for (int m = 0; m < core::kInsertMain; m++) {
 			const int k = insLockKind(m);
 			int place;
@@ -1473,6 +1506,7 @@ struct Surface {
 	/// effect chosen plays it: its place and its value; false when the effect
 	/// has nothing there (as RACINE's insLockPlace).
 	bool insLockValue(int m, float norm, int& place, float& v) const {
+		norm = core::insertStep(ins.s, m, norm);
 		const int fx = ins.s.fx;
 		const int k = m >= 0 && m < core::kInsertMain ? core::insertSpec(fx).main[m] : -1;
 		place = core::insertModPlace(fx, k);
@@ -1937,7 +1971,8 @@ struct Surface {
 		float v = locks.get(l, st, k, set.v[id]);
 		v += (d.max - d.min) * 0.02f * static_cast<float>(delta) * (fine ? 0.1f : 1.f);
 		v = clampParam(id, v);
-		locks.set(l, st, k, v);
+		const int target = lockParam(k, l);
+		locks.set(l, st, k, core::nativeStore(set.v[target], v, param(target).min, param(target).max, stepped(target)));
 		char buf[16];
 		valueText(id, v, buf, sizeof(buf));
 		guide.say("L%d S%d: %s %s", l + 1, st + 1, d.shortName, buf);
@@ -2042,7 +2077,7 @@ struct Surface {
 			int place;
 			float v;
 			if (m < 0)
-				probe.mix = locks.val[l][st][k];
+				probe.mix = core::insertStep(ins.s, -1, locks.val[l][st][k]);
 			else if (insLockValue(m, locks.val[l][st][k], place, v))
 				probe.p[fx][kk] = v;
 		}
@@ -2061,7 +2096,7 @@ struct Surface {
 			norm = hi > lo ? (v - lo) / (hi - lo) : 0.f;
 			core::insertValueText(fx, kk, v, t, sizeof(t));
 		}
-		locks.set(l, st, k, lockClamp(k, l, norm));
+		locks.set(l, st, k, core::insertStep(ins.s, m, norm, true));
 		guide.say("L%d S%d: %s %s", l + 1, st + 1, name, t);
 	}
 	/// (lot 0712) A target that is no control (LIVE, the Note page): the
@@ -2878,7 +2913,7 @@ struct Surface {
 			keepGesture(e.gesture, "insert of a step");
 			ins.s.fx = static_cast<uint8_t>(fx);
 			if (here) {
-				locks.set(l, st, LK_INSMIX, 1.f);
+				locks.set(l, st, LK_INSMIX, core::stepStore(0.f, 1.f));
 				ins.s.mix = 0.f;
 			}
 			guide.say(here ? "L%d S%d: %s, on it only" : "L%d S%d: %s, on every step", l + 1, st + 1, core::insertSpec(fx).name);
@@ -2906,7 +2941,7 @@ struct Surface {
 			return;
 		}
 		keepGesture(e.gesture, "lock of a step");
-		locks.set(l, st, k, lockClamp(k, l, v));
+		locks.set(l, st, k, core::insertStep(ins.s, k - LK_INS4, v, true));
 	}
 	/// (lot 0712) EA_LOCK / EA_UNLOCK: `e.b` the step (liane * 8 + step, the
 	/// step grid's menu sets EditorLink::lockStep), `e.a` the control; only the
@@ -2934,13 +2969,15 @@ struct Surface {
 		}
 		keepGesture(e.gesture, "lock of a step");
 		const float v = lockClamp(k, l, e.v);
-		locks.set(l, st, k, v);
+		const int target = lockParam(k, l);
+		locks.set(l, st, k, core::nativeStore(set.v[target], v, param(target).min, param(target).max, stepped(target)));
 		char buf[16];
 		valueText(e.a, v, buf, sizeof(buf));
 		guide.say("L%d S%d: %s %s", l + 1, st + 1, param(e.a).shortName, buf);
 	}
 	/// The insert's lock `m` (-1 MIX, 0.. its main settings) at `u`: the slot of the editor and its value there. False: none.
 	bool editInsLockAt(int m, float u, int& slot, float& v) const {
+		u = core::insertStep(ins.s, m, u);
 		slot = m < 0 ? -2 : ins.s.fx != core::IFX_NONE ? core::insertSpec(ins.s.fx).main[m] : -1;
 		v = u;
 		if (slot >= 0) {
@@ -2963,13 +3000,13 @@ struct Surface {
 				int used = 0;
 				for (int k = 0; k < LK_COUNT; k++)
 					if (!lockIsInsert(k) && locks.has(l, st, k))
-						editor.showLock(used++, lockParam(k, l), locks.val[l][st][k]);
+						editor.showLock(used++, lockParam(k, l), locks.get(l, st, k, set.v[lockParam(k, l)]), core::nativeMark(locks.val[l][st][k]));
 				for (int m = -1; m < core::kInsertMain; m++) {  // (28/12) the insert's too
 					const int k = insLockKind(m);
 					int slot;
 					float v;
 					if (locks.has(l, st, k) && editInsLockAt(m, locks.val[l][st][k], slot, v))
-						editor.showLock(used++, core::editInsLock(0, false, slot), v);
+						editor.showLock(used++, core::editInsLock(0, false, slot), v, locks.val[l][st][k]);
 				}
 				editor.showLocksEnd(w, used);
 			}
@@ -2979,7 +3016,7 @@ struct Surface {
 			if (running && ownLane >= 0 && voiceMask) {
 				for (int k = 0; k < LK_COUNT; k++)
 					if (!lockIsInsert(k) && ((voiceMask >> k) & 1u))
-						editor.showLock(used++, lockParam(k, ownLane), voiceLock[k]);
+						editor.showLock(used++, lockParam(k, ownLane), StepLocks::play(lockParam(k, ownLane), set.v[lockParam(k, ownLane)], voiceLock[k]));
 				for (int m = -1; m < core::kInsertMain; m++) {
 					const int k = insLockKind(m);
 					int slot;
@@ -3183,7 +3220,8 @@ struct Surface {
 				std::snprintf(name, sizeof(name), "%s", param(id).unit == U_SWITCH ? core::families::columnName(param(id).steps, set.v[id], param(id).shortName) : param(id).shortName);
 			cv.setColumn(1, e, name);
 			if (lk >= 0 && locks.has(heldLane, heldStep, lk)) {
-				valueText(id, locks.val[heldLane][heldStep][lk], buf, sizeof(buf));
+				valueText(id, locks.get(heldLane, heldStep, lk, set.v[id]), buf, sizeof(buf));
+				core::offsetColumn(buf, sizeof(buf), core::nativeMark(locks.val[heldLane][heldStep][lk]));
 				cv.setColumn(2, e, buf);
 				continue;
 			}
@@ -3313,7 +3351,7 @@ struct Surface {
 				continue;
 			char nm[16], val[24];
 			core::insertColumn(ins.s, 0, e, nm, sizeof(nm), val, sizeof(val));
-			const float n = locks.val[heldLane][heldStep][k];
+			const float n = m < 0 ? core::insertStep(ins.s, m, locks.val[heldLane][heldStep][k]) : locks.val[heldLane][heldStep][k];
 			int place;
 			float v;
 			if (m < 0)
@@ -3325,6 +3363,7 @@ struct Surface {
 			}
 			char star[16];
 			std::snprintf(star, sizeof(star), "%.7s*", nm);
+			core::offsetColumn(val, sizeof(val), locks.val[heldLane][heldStep][k]);
 			val[push::kDisplayColumnWidth] = 0;
 			cv.setColumn(1, e, star);
 			cv.setColumn(2, e, val);
@@ -3501,7 +3540,7 @@ struct Surface {
 					out += " SLIDE=1";
 				for (int k = 0; k < LK_COUNT; k++)
 					if (L.has(l, st, k)) {
-						std::snprintf(b, sizeof(b), " %s=%.5f", kLockKeys[k], static_cast<double>(L.val[l][st][k]));
+						std::snprintf(b, sizeof(b), " %s=%.9g", kLockKeys[k], static_cast<double>(L.val[l][st][k]));
 						out += b;
 					}
 				out += ";";
@@ -3537,7 +3576,7 @@ struct Surface {
 					    L.setGlide(l, st, v > 0.5f);
 					    return;
 				    }
-				    L.set(l, st, k, lockClamp(k, l, v));  // (lot 0712) the insert's 0..1
+				    L.set(l, st, k, (lockIsInsert(k) ? core::hasOffset(v) : core::nativeOffset(v)) ? v : lockClamp(k, l, v));  // (lot 0712) the insert's 0..1
 			    });
 		}
 	}

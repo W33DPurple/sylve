@@ -83,7 +83,7 @@ constexpr int kModSlots = kModIns + kCvOuts;
 // FORET 8 tracks + "the track chosen" x 48, and the machine's.
 // (2026-11-13, ultime v2_b) 4096: the insert's table (core/InsertMod.hpp, ~140
 // a insert) after CANOPEE's 1924 (two layers) and FORET's nine inserts.
-constexpr int kModTargetsMax = 8192;  // (v2 moteurs) 6144 (corr flux F15: 8192) ; 4096: BRUME 1 + 8 inserts x 82 effects x 5 settings no longer fit
+constexpr int kModTargetsMax = 10240;  // BRUME: room for the eight matrices and both insert slots after all effect targets
 // (corr flux F15, analyse finale D11) 8192: BRUME was at 5828 / 6144 (95 %), the next engine
 // (ONDE in CANOPEE) adds more; a target is 56 bytes, a table 460 kB (a static per machine kind).
 constexpr int kCvNaturalsMax = 16;  // BRUME: the level of each of its 8 layers, and more
@@ -469,7 +469,8 @@ enum : uint8_t {
 	MSRC_NKEY,
 	MSRC_NPRESS,
 	MSRC_NRND,
-	kModSourcesEvery
+	MSRC_SLOW1,  // BRUME and FRICHE: a fixed layer, independent of the destination
+	kModSourcesEvery = MSRC_SLOW1 + 8
 };
 /// (app_seve) The number of SEVE's source `n` (0..15); and the other way, -1 = none of SEVE's.
 constexpr int seveSource(int n) { return n < kSeveSourcesV3 ? MSRC_SEVE1 + n : MSRC_SEVE9 + n - kSeveSourcesV3; }
@@ -477,9 +478,10 @@ constexpr int seveOf(int source) {
 	return source >= MSRC_SEVE1 && source < MSRC_SEVE1 + kSeveSourcesV3 ? source - MSRC_SEVE1
 	       : source >= MSRC_SEVE9 && source < MSRC_SEVE9 + kSeveSources - kSeveSourcesV3 ? source - MSRC_SEVE9 + kSeveSourcesV3 : -1;
 }
-constexpr int kModSourcesWhole = MSRC_NENV;  // the sources with one value for the whole machine
-constexpr int kNoteSources = kModSourcesEvery - MSRC_NENV;
-inline bool noteSource(int source) { return source >= MSRC_NENV && source < kModSourcesEvery; }
+constexpr int kModSourcesWhole = MSRC_NENV;  // original contiguous range for shared controls, excluding machine-specific slow LFOs
+constexpr int kNoteSources = MSRC_SLOW1 - MSRC_NENV;
+inline bool noteSource(int source) { return source >= MSRC_NENV && source < MSRC_SLOW1; }
+constexpr bool slowSource(int source) { return source >= MSRC_SLOW1 && source < kModSourcesEvery; }
 constexpr int kChantPlace = 3;  // (chant2) CHANT among the rack's machines (rackMachineSlot)
 constexpr int kMachineMacros = 8;
 static_assert(MSRC_PENV == MSRC_MAC1 + kMachineMacros, "lot1512: eight macros");
@@ -499,7 +501,8 @@ constexpr const char* kModSourceNamesEvery[kModSourcesEvery] = {
     "ATE ENV", "ATE LFO", "LIS ENV", "LIS LFO",  // (corrmod)
     "SEVE 9", "SEVE 10", "SEVE 11", "SEVE 12", "SEVE 13", "SEVE 14", "SEVE 15", "SEVE 16",  // (app_seve)
     "CHA FLOW", "CHA FL.G",  // (chant2)
-    "ENV/N", "LFO/N", "VEL/N", "KEY/N", "PRES/N", "RND/N"};  // (parnote)
+    "ENV/N", "LFO/N", "VEL/N", "KEY/N", "PRES/N", "RND/N",
+    "SLOW LFO 1", "SLOW LFO 2", "SLOW LFO 3", "SLOW LFO 4", "SLOW LFO 5", "SLOW LFO 6", "SLOW LFO 7", "SLOW LFO 8"};
 constexpr const char* kModSourceKeysEvery[kModSourcesEvery] = {
     "LFO", "PRESS", "RACKLFO", "KICK", "LFO2", "LFO3", "ENV", "VEL", "RNDNOTE", "RNDSTEP",
     "MACRO1", "MACRO2", "MACRO3", "MACRO4", "MACRO5", "MACRO6", "MACRO7", "MACRO8",
@@ -515,12 +518,14 @@ constexpr const char* kModSourceKeysEvery[kModSourcesEvery] = {
     "ATELIER.ENV", "ATELIER.LFO", "LISIERE.ENV", "LISIERE.LFO",  // (corrmod)
     "SEVE9", "SEVE10", "SEVE11", "SEVE12", "SEVE13", "SEVE14", "SEVE15", "SEVE16",  // (app_seve)
     "CHANT.FLOW", "CHANT.FLOWGATE",  // (chant2)
-    "NENV", "NLFO", "NVEL", "NKEY", "NPRESS", "NRND"};  // (parnote)
+    "NENV", "NLFO", "NVEL", "NKEY", "NPRESS", "NRND",
+    "SLOW1", "SLOW2", "SLOW3", "SLOW4", "SLOW5", "SLOW6", "SLOW7", "SLOW8"};
 /// (2026-12-24, familles) The families of the routes' sources: a turn walks one, Shift =
 /// the next (MOD:ROUTES, MOD:ENV's LNK, MOD:FIND). A source added at the end takes one here.
 enum RouteGroup : uint8_t { RG_LFO, RG_PLAY, RG_NOTE, RG_MACROS, RG_RACKMAC, RG_AUDIO, RG_LUCIOLE, RG_SEVE, RG_ENVOF, RG_LFOOF, RG_COUNT };
 constexpr const char* kRouteGroups[RG_COUNT] = {"LFO", "PLAY", "PER NOTE", "MACROS", "RACK MAC", "AUDIO", "LUCIOLE", "SEVE", "ENV OF", "LFO OF"};
 constexpr uint8_t routeGroupOf(int s) {
+	if (slowSource(s)) return RG_LFO;
 	switch (s) {
 		case MSRC_LFO:
 		case MSRC_LFO2:
@@ -769,10 +774,8 @@ struct ModLfo {
 		double tempo = bpm > 1.f ? bpm : 120.f;
 		double hz = beats > 0.0 ? tempo / 60.0 / beats : -beats;
 		double was = phase;
-		bool running = t.running.load(std::memory_order_relaxed) && t.owned.load(std::memory_order_relaxed);
-		int64_t tick = t.tick.load(std::memory_order_relaxed);
-		int64_t reset = t.resetCount.load(std::memory_order_relaxed);
-		if (sync && running) {
+		if (sync && runNow) {
+			int64_t tick = t.tick.load(std::memory_order_relaxed);
 			// The fraction of the tick: the time since it changed, at the tempo.
 			if (tick != syncTick_) {
 				syncTick_ = tick;
@@ -788,6 +791,7 @@ struct ModLfo {
 				phase = retrig ? syncPos_ - retrigOff_ : syncPos_;  // (corr flux F17) RETRIG: from the note
 			}
 			else {
+				int64_t reset = t.resetCount.load(std::memory_order_relaxed);
 				if (reset != syncReset_) {
 					syncReset_ = reset;
 					phase = 0.0;
@@ -1451,6 +1455,7 @@ struct ModIn {
 	/// (Instrument::pitchEnvHas): page MOD:PITCH's Amount is heard there; false =
 	/// the page says "none" (P ENV is still a source for any route).
 	bool penvHas = false;
+	bool slowLayers = false;
 	/// What the pitch envelope adds to the pitch now, in semitones (0 at rest: the
 	/// machine adds it to the pitch of its notes; Amount 0 = exactly 0).
 	float penvSemisNow() const { return src.penvSemis != 0.f ? src.penvSemis * src.now[MSRC_PENV] : 0.f; }
@@ -1470,6 +1475,7 @@ struct ModIn {
 	const void* noteCtx = nullptr;
 	/// A route of `source` does something on `index`.
 	bool sourceFits(const ModTable& table, int index, int source) const {
+		if (slowSource(source)) return slowLayers;
 		return !noteSource(source) || (noteOf && table.valid(index) && noteOf(noteCtx, table, index, source));
 	}
 	/// (r2) Instrument::process(), every sample: the common sources `dt` later;
@@ -1792,6 +1798,9 @@ struct ModIn {
 			reach(at, n, values, r, m);
 			values[r] += routeOffset(k, table, source(a.route[k].source, a.route[k].target));
 		}
+		// All references have been cleared. No destination to clamp or publish.
+		if (!n)
+			return;
 		for (int i = 0; i < n; i++) {
 			float& v = values[at[i].r];
 			v = v < at[i].lo ? at[i].lo : (v > at[i].hi ? at[i].hi : v);
@@ -2142,14 +2151,21 @@ struct ModIn {
 		int8_t curve = -1;  // -1 = as it is
 		float amount = 0.f;
 		bool off = false, going = false;
+		int16_t replace = -1;  // switch to/from per-note in one undoable request
 	};
-	enum AppSetOp : int { AS_PAGE, AS_FROM, AS_DELAY, AS_COND, AS_UNLINK, AS_AMPFROM, AS_STAGEFROM, AS_UNDO, AS_REDO };  // AMPFROM: follower << 8 | from
+	enum AppSetOp : int { AS_PAGE, AS_FROM, AS_DELAY, AS_COND, AS_UNLINK, AS_AMPFROM, AS_STAGEFROM, AS_UNDO, AS_REDO, AS_SEVE_REMOVE };  // AMPFROM: follower << 8 | from
 	struct AppSet {
 		int op = AS_PAGE, id = 0;
 		float v = 0.f;
 	};
 	SpscQueue<AppRoute, 64> appRoutes;
 	SpscQueue<AppSet, 64> appSets;
+	// NOTES must also check an edge queued since the last audio block.
+	std::atomic<int> appFromPending{-2};  // -1 = own notes, -2 = no change pending
+	int requestedFrom() const {
+		const int v = appFromPending.load(std::memory_order_acquire);
+		return v == -2 ? followFrom : v;
+	}
 	AppRoute appAsk_;
 	bool appAsking_ = false;
 	ModAssign askWas;         // before the link asked last, for the Undo of a machine that does not hold its links
@@ -2415,6 +2431,12 @@ struct ModIn {
 				return;
 			if (appAsk_.amount != 0.f && !sourceFits(table, index, appAsk_.source) && routeOf(index, appAsk_.source) < 0)
 				return;  // (parnote) not read voice by voice: no such route
+			if (appAsk_.replace >= 0) {
+				const int old = routeOf(index, appAsk_.replace);
+				if (old < 0 || routeOf(index, appAsk_.source) >= 0) return;
+				a.route[old].source = appAsk_.source;  // keep its place, curve, amount and off state
+				return;
+			}
 			setRoute(index, appAsk_.source, appAsk_.amount);
 			const int r = routeOf(index, appAsk_.source);
 			if (r >= 0) {

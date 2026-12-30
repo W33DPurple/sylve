@@ -42,7 +42,7 @@ struct Stretch {
 	bool on = false;
 	int seg = -1;
 	double segA = 0.0, segE = 0.0;  // the segment's first frame and its end (the next hit), the head's frames
-	double lastC = 0.0;
+	double lastC = 0.0, lastRate = 1.0;
 	Grain g[2];
 	int len = 2, hop = 1;
 	// The voice before a new segment, fading out under it.
@@ -83,6 +83,10 @@ struct Stretch {
 			nh = 1;
 		}
 		rate = std::max(1e-4, std::fabs(rate));
+		// Retune around the current read position, not the beginning of each grain.
+		if (on && rate != lastRate)
+			for (Grain& x : g) x.start += x.age * (lastRate - rate);
+		lastRate = rate;
 		double fr = static_cast<double>(std::max(1, frames));
 		double cm = std::fmod(c, fr);
 		if (cm < 0.0)

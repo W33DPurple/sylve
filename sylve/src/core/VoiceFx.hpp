@@ -20,7 +20,7 @@
 // pad or of Repeat: the channel comes back as it was. Nothing at rest: Core
 // calls process() only for the channel playing (ch).
 // The audio thread's only (the pads come on it). The memory of the stutter
-// is taken once, at construction.
+// is prepared at construction and on stream setup.
 // (corr console, A8, 14/12) STUT: the slice starts on Core's grid when the clock
 // runs (process()'s `beats`): on the next division of the slice's length, or at
 // once if the last one passed less than 30 ms ago (the loop then keeps the
@@ -28,6 +28,7 @@
 // its hit lands on the grid). The loop's seam is crossfaded over 2 ms onto what
 // followed the slice's end (recorded 2 ms longer), not dipped through zero
 // (-48 dB at each repeat of a held pad before). Clock stopped: at once, as before.
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -43,7 +44,6 @@ inline bool isStutter(int m) { return m >= M_STUT4 && m <= M_STUT32; }
 inline float stutterBeats(int m) { return m == M_STUT4 ? 1.f : m == M_STUT8 ? 0.5f : m == M_STUT16 ? 0.25f : 0.125f; }
 
 struct Fx {
-	static constexpr int kMaxFrames = 96000;  // one beat at 60 BPM, 96 kHz (a slower beat: cut there)
 	std::vector<float> buf;
 	int ch = -1;           // the channel played (-1: none)
 	uint8_t mode = M_OFF;
@@ -56,7 +56,17 @@ struct Fx {
 	int edge = 0;   // the seam's crossfade, samples (the slice is recorded this much longer)
 	bool firstTurn = false;
 
-	Fx() : buf(static_cast<size_t>(kMaxFrames) * 2u, 0.f) {}
+	Fx() { prepare(48000.f); }
+
+	// Stream setup only. One beat at Core's minimum 20 BPM, plus the seam.
+	void prepare(float rate) {
+		const size_t frames = static_cast<size_t>(std::ceil(3.002 * std::max(8000.f, rate)));
+		if (buf.size() != 2 * frames)
+			std::vector<float>(2 * frames).swap(buf);
+		len = pos = 0;
+		looping = false;
+		wet = 0.f;
+	}
 
 	/// A pad down: channel `c` in mode `m`.
 	void press(int c, int m) {
@@ -101,7 +111,9 @@ struct Fx {
 				float b = bpm > 1.f ? bpm : 120.f;
 				edge = static_cast<int>(0.002f * rate);
 				edge = edge < 1 ? 1 : edge;
-				len = static_cast<int>(stutterBeats(mode) * 60.f / b * rate);
+				const int kMaxFrames = static_cast<int>(buf.size() / 2);
+				edge = std::min(edge, kMaxFrames / 2);
+				len = static_cast<int>(std::lround(stutterBeats(mode) * 60.0 / b * rate));
 				len = len < 64 ? 64 : (len > kMaxFrames - edge ? kMaxFrames - edge : len);
 				edge = edge * 2 > len ? len / 2 : edge;
 				// (corr console, A8) where the slice starts on the grid

@@ -535,7 +535,7 @@ struct SessionWidget : ModuleWidget, appcore::Does {
 			return true;
 		const int64_t key = v.columns[a].key;
 		if (is("pattern"))  // column `a` to pattern `n`, -1 = it stops
-			done = sceneTell(TELL_PATTERN, 0, n, 0.f, key);
+			done = (!v.columns[a].loops && who[a]->appOpenBlank(n)) || sceneTell(TELL_PATTERN, 0, n, 0.f, key);
 		else if (is("cell"))  // in scene `b`: pattern `n`, -1 its own row, -2 nothing
 			done = words == 2 && sceneTell(TELL_CELL, b, n, 0.f, key);
 		else if (is("copyto"))  // its pattern `b` into `n`

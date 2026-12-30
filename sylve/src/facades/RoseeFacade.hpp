@@ -866,7 +866,8 @@ struct RoseeSteps : widget::OpaqueWidget {
 				}
 				if (id < 0 || id >= rosee::kLockIds)  // (ULTIME) + the source, SEND A / B
 					continue;
-				std::string t = string::f("%s %s", rosee::lockDef(id).name, roseeLockValue(id, rosee::lockU(id, x.lockVal[k])).c_str());
+				std::string t = string::f("%s %s", rosee::lockDef(id).name, roseeLockValue(id, x.lockPlayed[k]).c_str());
+				if (x.lockVal[k] > 255) t += string::f(" %+.0f%%", (core::unpackStep(x.lockVal[k]) - 3.f) * 100.f);
 				menu->addChild(createMenuItem(t, "off", [=]() { roseeAsk(m, PO_LOCK_OFF, v, s, id); }));
 			}
 			menu->addChild(createMenuItem("Every lock off", "", [=]() { roseeAsk(m, PO_LOCK_OFF, v, s, -1); }));
@@ -1219,28 +1220,44 @@ facade::EditorConfig roseeEditor(Rosee* module) {
 	// (lot14) SOURCE:ITS OWN follows the source of each voice, GateAmt its gate.
 	auto shownInt = [link](int ref) { return link ? static_cast<int>(std::lround(link->shown(ref))) : 0; };
 	auto gateOf = [shownInt](int v) { return shownInt(pushrosee::vxId(v, rosee::VX_DEW + rosee::DS_GATE)); };
-	c.key = [brainOf, shownInt, gateOf]() {
-		uint32_t k = 2166136261u;
+	c.key = [brainOf, shownInt, gateOf, module]() {
+		uint32_t k = 2166136261u + (module ? module->surface_->whole.count.load() : 0);
+		for (int v = 0; v < rosee::kVoices; ++v)
+			for (int j = 0; j < 6; ++j) k = k*131u + shownInt(pushrosee::fxRef(v,10*j));
 		for (int v = 0; v < rosee::kVoices; v++)
 			for (int x : {brainOf(v), shownInt(pushrosee::kEditSource + v), gateOf(v)})
 				k = (k ^ static_cast<uint32_t>(x)) * 16777619u;
 		return k;
 	};
-	c.build = [brainOf, shownInt, gateOf](core::EditorTable& t) {
+	c.build = [brainOf, shownInt, gateOf, link, module](core::EditorTable& t) {
 		int b[rosee::kVoices], src[rosee::kVoices], gate[rosee::kVoices];
 		for (int v = 0; v < rosee::kVoices; v++) {
 			b[v] = brainOf(v);
 			src[v] = shownInt(pushrosee::kEditSource + v);
 			gate[v] = gateOf(v);
 		}
-		pushrosee::editorBuild(t, b, src, gate);
+		pushrosee::editorBuild(t, b, src, gate, link, module ? module->surface_->whole.count.load() : 0);
 	};
 	// The words of the Push (Surface::formatValue), from the values published.
 	c.familyList = [](const core::EditCell& cell) {  // (familles) the source of a voice
 		return cell.t.ref >= pushrosee::kEditSource && cell.t.ref < pushrosee::kEditInsDose ? rosee::kSourceTable.list() : core::families::List();
 	};
-	c.format = [brainOf](const core::EditCell& cell, float v, char* out, size_t size) {
+	c.format = [brainOf, shownInt, module](const core::EditCell& cell, float v, char* out, size_t size) {
 		int ref = cell.t.ref;
+		if (ref >= 0 && ref < rosee::kGlobalBase && rosee::lyraFxOf(ref % rosee::VP_COUNT) >= 0 &&
+		    shownInt(pushrosee::kEditSource + ref / rosee::VP_COUNT) == rosee::OS_LYRA) {
+			std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(100.f * v)));
+			return;
+		}
+		if (pushrosee::bankRef(ref) && pushrosee::vxOf(ref) == rosee::VX_BANK) {
+			const int i = static_cast<int>(std::lround(v)), n = i-rosee::RECEIVED;
+			std::snprintf(out,size,"%s",n < 0 ? pushrosee::Surface::rowName(i) : module && n < module->surface_->whole.count.load() ? module->surface_->whole.bank[n].name : "--");
+			return;
+		}
+		if (ref >= pushrosee::kBankEnd && ref < pushrosee::fxRef(rosee::kVoices,0)) {
+			core::editPlainText(cell,v,out,size);
+			return;
+		}
 		if (pushrosee::Surface::chainEditText(ref, v, out, size))  // (2026-11-04) PAS 4/4 CHAIN
 			return;
 		if (ref >= pushrosee::kEditGen && ref < pushrosee::kEditMore)
@@ -1254,7 +1271,7 @@ facade::EditorConfig roseeEditor(Rosee* module) {
 			if (x == rosee::VX_GLIDE)
 				std::snprintf(out, size, "%d ms", static_cast<int>(std::lround(v)));
 			else
-				pushrosee::Surface::formatValue(rosee::kVxDefs[x], v, out, size);
+				pushrosee::Surface::formatValue(rosee::vxDef(x), v, out, size);
 		}
 		else if (ref >= pushrosee::kEditStepMod)
 			std::snprintf(out, size, "%+d", static_cast<int>(std::lround(v)));

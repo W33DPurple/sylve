@@ -17,6 +17,25 @@ struct Setting {
 	explicit operator bool() const { return key >= 0; }
 	bool same(uint8_t h, int32_t k) const { return how == h && key == k; }
 };
+// Stored CONTROL lanes. Keys are stable within the session format.
+constexpr uint8_t kMixControl = 2;
+enum MixKey { SendA = 0, Filter = 4, ReturnA = 9, TrackMute = 13, TrackSolo = 21, MixCount = 29 };
+inline Setting mixSetting(int k) {
+	if (k < 0 || k >= MixCount) return {};
+	Setting s{k, kMixControl, "", "CORE"};
+	if (k < Filter) s.name = std::string("Send ") + char('A' + k);
+	else if (k < ReturnA) {
+		static const char* const names[] = {"Cutoff", "Resonance", "Type", "LFO", "Rate"};
+		s.name = std::string("Filter ") + names[k - Filter];
+	}
+	else if (k < TrackMute) s.name = std::string("Return ") + char('A' + k - ReturnA);
+	else {
+		s.steps = 1;
+		s.name = (k < TrackSolo ? "Mute " : "Solo ") + std::to_string((k - TrackMute) % 8 + 1);
+		s.where = "FORET";
+	}
+	return s;
+}
 /// Every setting of the machine that can be written, in the order of its panel.
 std::vector<Setting> settingsOf(Instrument* i);
 /// That one, named. Empty when the machine has it no more.

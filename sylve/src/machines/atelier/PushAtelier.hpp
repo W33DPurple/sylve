@@ -520,6 +520,7 @@ struct Surface {
 	// (lot2012 atelier3) The locks of the step playing (ONDE params, released at the
 	// next step), Fixed Length held (a lock's condition).
 	int lockedNow[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+	float lockedStored[8] = {};
 	float lockedVal[8] = {};  // (lot2012 atelier4) their values (played again over a publication)
 	// The sound's own value under a lock that plays: what the worker published, or, when an edit
 	// is still on its way there (lockedMoved), the value kept here.
@@ -537,10 +538,15 @@ struct Surface {
 	}
 	/// The sound's value turned: heard at once, or under the lock until its step ends.
 	/// True: a lock of the step plays over it.
+	void refreshLock(int k, float base) {
+		const int p = lockedNow[k];
+		eng().v[p] = lockedVal[k] = lockReal(p, core::stepPlay(onde::lockNorm(p, base), lockedStored[k]));
+	}
 	bool setBase(int p, float x) {
 		for (int k = 0; k < 8; k++)
 			if (lockedNow[k] == p) {
 				lockedBase[k] = x;
+				refreshLock(k, x);
 				lockedMoved[k] = true;
 				return true;
 			}
@@ -981,13 +987,13 @@ struct Surface {
 			n += mod.routeActive(r);
 		return n;
 	}
-	void initPress() {
+	void initPress(bool whole = false) {
 		if (retryRecall >= 0) {
 			guide.say("ATELIER: busy, again");
 			return;
 		}
 		atelier::Pattern& p = seq.now();
-		bool locks = false;
+		bool locks = whole;
 		for (const atelier::SeqStep& s : p.s)
 			locks = locks || s.locks.count() > 0;
 		atelier::Ask a;
@@ -1005,6 +1011,12 @@ struct Surface {
 			return;
 		seqKeepAt(seq.cur, true);
 		applyLocks(nullptr);
+		if (whole) {
+			p = atelier::Pattern();
+#ifdef PUSHRACK_APP
+			appRest = false;
+#endif
+		}
 		for (atelier::SeqStep& s : p.s)
 			s.locks.clear();
 	}
@@ -1014,9 +1026,12 @@ struct Surface {
 	}
 	void genPress() {
 		const uint32_t sd = nextSeed();
+		postGen(sd);
+		genFeedback(sd);
+	}
+	void genFeedback(uint32_t sd) {
 		if (arpA.pat & arp::kPatDice)  // (lot2012 atelier5) a motif the dice drew: GEN draws it again (as CANOPEE's)
 			arpA.pat = arp::patDraw(sd ^ 0xA2F1u);
-		postGen(sd);
 		guide.say("GEN %s %s...", atelier::kFamilyNames[family], atelier::kStyleNames[style]);
 	}
 	void mutatePress() { post(atelier::A_MUTATE, 0, mutAmt, 0, 0, false, nextSeed()); }
@@ -1823,7 +1838,7 @@ struct Surface {
 		auto to = seq.now().s[e.b].locks;
 		if (e.op == core::EA_UNLOCK)
 			to.remove(p);
-		else if (!to.set(p, onde::lockNorm(p, std::isfinite(e.v) ? e.v : onde::params()[p].def))) {
+		else if (!to.set(p, core::stepStore(onde::lockNorm(p, baseOf(p)), onde::lockNorm(p, std::isfinite(e.v) ? e.v : onde::params()[p].def), onde::params()[p].stepped))) {
 			guide.say("LOCKS: eight on this step already");
 			return;
 		}
@@ -1839,10 +1854,10 @@ struct Surface {
 			for (int k = 0; k < l.kMax; k++) {
 				if (l.id[k] < 0 || l.id[k] >= onde::P_COUNT)
 					continue;
-				editor.showLock(used++, l.id[k], onde::lockReal(l.id[k], l.value[k]));
+				editor.showLock(used++, l.id[k], onde::lockReal(l.id[k], core::stepPlay(onde::lockNorm(l.id[k], baseOf(l.id[k])), l.value[k])), l.value[k]);
 				for (int id = onde::V_SRC; id <= onde::V_AUX; id++)
 					if (eng().pageParam(id) == l.id[k])
-						editor.showLock(used++, id, onde::lockReal(l.id[k], l.value[k]));
+						editor.showLock(used++, id, onde::lockReal(l.id[k], core::stepPlay(onde::lockNorm(l.id[k], baseOf(l.id[k])), l.value[k])), l.value[k]);
 			}
 		}
 		editor.showLocksEnd(open >= 0 && open < atelier::kSeqSteps ? open : -1, used);
@@ -2201,7 +2216,7 @@ struct Surface {
 	/// The rhythms of the last lines GEN wrote, and the length of each pattern last set by hand.
 	core::genfresh::Recent genRecent;
 	uint8_t handLen[atelier::kSeqPatterns] = {};
-	bool generateScene(int dst, uint32_t sd, int st, bool notes, bool sound, const Context& c) {
+	bool generateScene(int dst, uint32_t sd, int st, bool notes, bool sound, const Context& c, uint32_t rackSound = 0) {
 		if (!atelier::Atelier::validSlot(dst) || (!notes && !sound) || (notes && !c.scale))
 			return false;
 		if (st < 0 || st >= atelier::kStyles)
@@ -2237,6 +2252,13 @@ struct Surface {
 			genRecent.draw(sd, write, [&](int i) { return atelier::seqKind(line, i); });
 		else
 			write(sd);
+		// Rack GEN keeps the original sound generator and separate line seed.
+		// sceneEdit posts once and only writes the line on success.
+		if (rackSound) {
+			a.kind = atelier::A_GEN;
+			a.seed = rackSound;
+			a.b = static_cast<uint8_t>(family);
+		}
 		return sceneEdit(a, &line);
 	}
 	void askPattern(int p, bool queue) {
@@ -2550,7 +2572,7 @@ struct Surface {
 	void locksAgain() {
 		for (int k = 0; k < 8; k++)
 			if (lockedNow[k] >= 0)
-				eng().v[lockedNow[k]] = lockedVal[k];
+				refreshLock(k, baseOf(lockedNow[k]));
 	}
 	// --- (lot2012 atelier3) the locks of a step ------------------------------------------------
 	/// The ONDE param on encoder `i` of the page open (-1: none, or a page of ATELIER's own).
@@ -2590,7 +2612,7 @@ struct Surface {
 			return;
 		}
 		const float span = d.hi - d.lo > 0.f ? d.hi - d.lo : 1.f;
-		float v = l >= 0 ? st.locks.value[l] : onde::lockNorm(p, baseOf(p));
+		float v = core::stepPlay(onde::lockNorm(p, baseOf(p)), st.locks.get(p, onde::lockNorm(p, baseOf(p))));
 		const atelier::Jump j = atelier::jumpOf(p, static_cast<int>(std::lround(lockReal(p, v))), delta, fine);  // (atelier6)
 		if (j.to >= 0)
 			v = onde::lockNorm(p, static_cast<float>(j.to));
@@ -2601,15 +2623,15 @@ struct Surface {
 		else
 			v += static_cast<float>(delta) * (fine ? 0.001f : 0.01f);
 		auto to = st.locks;
-		if (!to.set(p, v)) {
+		if (!to.set(p, core::stepStore(onde::lockNorm(p, baseOf(p)), v, d.stepped))) {
 			guide.say("LOCKS: eight on this step already");
 			return;
 		}
 		if (std::memcmp(&to, &st.locks, sizeof(to))) {  // at its end: no empty entry of Undo
 			seqTouch();
-			st.locks.set(p, v);
+			st.locks.set(p, core::stepStore(onde::lockNorm(p, baseOf(p)), v, d.stepped));
 		}
-		lockHear(p, lockReal(p, st.locks.get(p, v)));
+		lockHear(p, st.locks.get(p, v));
 		if (j.to >= 0)
 			sayJump(p, j);
 	}
@@ -2628,6 +2650,8 @@ struct Surface {
 		if (!free)
 			return;
 		*free = p;
+		lockedStored[free - lockedNow] = x;
+		x = lockReal(p, core::stepPlay(onde::lockNorm(p, baseOf(p)), x));
 		lockedVal[free - lockedNow] = x;
 		eng().v[p] = x;
 	}
@@ -2647,7 +2671,7 @@ struct Surface {
 				continue;
 			if (st->locks.cond[l] && !core::trigCondPasses(st->locks.cond[l], seq.loop, seq.fill, seq.pre, false))
 				continue;
-			lockHear(p, lockReal(p, st->locks.value[l]));
+			lockHear(p, st->locks.value[l]);
 		}
 	}
 	void stepDown(int st, int vel) {
@@ -3469,8 +3493,9 @@ struct Surface {
 				std::snprintf(value, vs, "%s", st.locks.cond[l] ? core::trigCondName(st.locks.cond[l]) : "always");
 			else {
 				char b[24];
-				eng().textOf(p, lockReal(p, st.locks.value[l]), b, sizeof(b));
-				std::snprintf(value, vs, "L%s", b);
+				eng().textOf(p, lockReal(p, core::stepPlay(onde::lockNorm(p, baseOf(p)), st.locks.value[l])), b, sizeof(b));
+				core::offsetColumn(b, sizeof(b), st.locks.value[l]);
+				std::snprintf(value, vs, core::hasOffset(st.locks.value[l]) ? "%s" : "L%s", b);
 			}
 			return;
 		}

@@ -436,7 +436,22 @@ constexpr int kShapeOf[] = {core::shape::SH_FAMT, core::shape::SH_FATK, core::sh
                             core::shape::SH_FVEL, core::shape::SH_FPLACE, core::shape::SH_FTYPE};
 constexpr int kShapeCount = static_cast<int>(sizeof(kShapeOf) / sizeof(int));
 // Append to the lock list, keeping the panel's original VoiceExtra tables intact.
-constexpr int kVxTotal = VX_COUNT + kShapeCount;
+constexpr int VX_BANK = VX_COUNT + kShapeCount;
+constexpr int kVxTotal = VX_BANK + 11;
+constexpr const char* bankKeys[] = {"MAINROW","ATLEVEL","ATM1","ATM2","ATM3","ATM4","ATM5","ATM6","ATM7","ATM8","ATWET"};
+constexpr ParamDef bankDefs[] = {
+	{"Source","Main source",0.f,51.f,0.f,K_NUMBER,nullptr},
+	{"Atelier","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+	{"Sound M1","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+	{"Sound M2","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+	{"Sound M3","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+	{"Sound M4","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+	{"Sound M5","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+	{"Sound M6","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+	{"Sound M7","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+	{"Sound M8","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+	{"FX Mix","Atelier",0.f,1.f,0.f,K_PERCENT,nullptr},
+};
 constexpr int shapeX(int i) {
 	for (int k = 0; k < kShapeCount; ++k)
 		if (kShapeOf[k] == i)
@@ -444,6 +459,7 @@ constexpr int shapeX(int i) {
 	return -1;
 }
 inline const ParamDef& vxDef(int x) {
+	if (x >= VX_BANK) return bankDefs[x - VX_BANK];
 	if (x < VX_COUNT)
 		return kVxDefs[x];
 	struct ShapeDefs {
@@ -459,12 +475,18 @@ inline const ParamDef& vxDef(int x) {
 	return shapes.defs[x - VX_COUNT];
 }
 constexpr const char* vxKey(int x) {
+	if (x >= VX_BANK) return bankKeys[x - VX_BANK];
 	return x < VX_COUNT ? kVxKeys[x] : core::shape::kDefs[kShapeOf[x - VX_COUNT]].key;
 }
 /// Lock ids of the voice's extra settings, after the insert's ("3:CUT=0.4").
 constexpr int kLockVxBase = kLockIdsAll;
-constexpr int kLockIdsR2 = kLockVxBase + kVxTotal;
-constexpr bool isVxLock(int id) { return id >= kLockVxBase && id < kLockIdsR2; }
+// Preserve the two fixed pseudo-lock ids, including on old patterns.
+constexpr int kLockRatch = 120, kLockVel = 121;
+constexpr int vxLockId(int x) { return kLockVxBase + x + (kLockVxBase+x >= kLockRatch ? 2 : 0); }
+constexpr int lockX(int id) { return id-kLockVxBase-(id > kLockVel ? 2 : 0); }
+constexpr int kLockIdsR2 = vxLockId(kVxTotal-1)+1;
+static_assert(kLockIdsR2 <= 128, "signed stage lock");
+constexpr bool isVxLock(int id) { return id >= kLockVxBase && id < kLockIdsR2 && id != kLockRatch && id != kLockVel; }
 /// What each source's own four set: the voice's control they replace (-1 none)
 /// and their name in that source (Sources.hpp says what each control does).
 struct OwnMap {
@@ -593,7 +615,13 @@ inline const char* srcCtlName(int src, int param) {
 
 /// The extra settings of one voice (State, Climate): each source's own four
 /// (-1 = follows the voice's control), the filter.
+// Appended settings, stored as sparse triples with source -3. Zero = legacy mix.
+enum MainRow { STRUCK = OS_COUNT, WATER = STRUCK + 8, RISE = WATER + 5, BURST, CLOUD, RECEIVED };
+enum BankCtl { MAIN, BANK, AMOUNT, MAC, WET = MAC + 8, CHAIN, BANK_CTLS = CHAIN + 6 * 10 };
+constexpr int kReceived = 16;
+static_assert(RECEIVED+kReceived == 1+static_cast<int>(bankDefs[0].max), "Source rows and stage range");
 struct VoiceX {
+	float bank[BANK_CTLS] = {};
 	float own[OS_COUNT][4];
 	float filt = 0.f, cut = 0.7f, res = 0.2f;
 	float model = 0.f;  // (lot2012 filtres3) VX_MODEL, 0 = ORIG
@@ -618,6 +646,8 @@ struct VoiceX {
 				f = -1.f;
 	}
 	bool plain() const {
+		for (float f : bank)
+			if (f != 0.f) return false;
 		if (filt != 0.f || cut != 0.7f || res != 0.2f || model != 0.f || vmode != 0.f || fold != 0.f || fsym != 0.f || fenv != 0.f || glide != 0.f)
 			return false;
 		if (sent[0] != 0.f)  // (lot2012 rosee5)
@@ -644,7 +674,7 @@ inline const ParamDef& lockDef(int id) {
 	if (isInsLock(id))
 		return kLockInsDef[id - kLockInsBase];  // (r2)
 	if (isVxLock(id))
-		return vxDef(id - kLockVxBase);  // (r2, P1)
+		return vxDef(lockX(id));  // (r2, P1)
 	return kVoiceParams[id < 0 ? 0 : (id >= VP_COUNT ? VP_COUNT - 1 : id)];
 }
 inline const char* lockKey(int id) {
@@ -653,7 +683,7 @@ inline const char* lockKey(int id) {
 	if (isInsLock(id))
 		return kLockInsKeys[id - kLockInsBase];  // (r2)
 	if (isVxLock(id))
-		return vxKey(id - kLockVxBase);  // (r2, P1)
+		return vxKey(lockX(id));  // (r2, P1)
 	return kVoiceKeys[id < 0 ? 0 : (id >= VP_COUNT ? VP_COUNT - 1 : id)];
 }
 /// A lock's key back to its id (the table's keys, then LockExtra's), -1 unknown.
@@ -666,7 +696,7 @@ inline int lockKeyOf(const char* key) {
 			return kLockInsBase + x;
 	for (int x = 0; x < kVxTotal; x++)  // (r2, P1) the voice's extra settings
 		if (std::strcmp(key, vxKey(x)) == 0)
-			return kLockVxBase + x;
+			return vxLockId(x);
 	for (int x = 0; x < LX_COUNT; x++) {
 		const char* a = kLockExtraKeys[x];
 		const char* b = key;
@@ -685,7 +715,7 @@ inline int lockKeyOf(const char* key) {
 // the travel: a lock written today names the same source when the list is
 // longer. The others keep 0..255 over their travel. (No patch held a SOURCE
 // lock before this encoding: the ultime batch that made it was not released.)
-inline bool lockByIndex(int id) { return id == VP_COUNT + LX_SOURCE; }
+inline bool lockByIndex(int id) { return id == VP_COUNT + LX_SOURCE || id == vxLockId(VX_BANK); }
 /// The stage's byte of lock `id` as 0..1 of the control's travel (what the
 /// display and the strike read: d.min + (d.max - d.min) * u).
 inline float lockU(int id, uint8_t b) {

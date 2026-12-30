@@ -21,6 +21,8 @@ struct Recorder : Listener {
 		int bars = 0;           // 0 = until stop()
 		bool float32 = false;   // else 24 bits
 		float gainDb = 0.f;     // written level
+		bool mixStems = false;  // export only, REC stays pre-fader
+		bool loopSeam = false;  // offline loops only
 	};
 	struct Source {
 		int64_t moduleId;  // Push Core = the master

@@ -179,7 +179,7 @@ struct Weird {
 			if (moved != 0.f)
 				x.e.step(moved, when);
 			const float y = x.e.out(x.sq + too * x.high) * in.v[i].amp * x.even;
-			const float side = 0.5f * in.spread * (i & 1 ? 1.f : -1.f);
+			const float side = 0.5f * in.rowSpread * (i & 1 ? 1.f : -1.f);
 			bus[0] += y * (1.f - side);
 			bus[1] += y * (1.f + side);
 			all += in.v[i].amp;

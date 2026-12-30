@@ -8,6 +8,7 @@
 // to that lock). A setting that jumps (a switch, a number of steps) never
 // slides. Pure C++17, nothing allocated, no Rack dependency
 // (tests/test_lot0812f_glisse_core.cpp).
+#include "StepOffset.hpp"
 #include "StepExtras.hpp"
 
 #include <cstdint>
@@ -73,13 +74,20 @@ void glideLocks(const List& cur, const List& next, float phase, Base&& base, Jum
 			continue;
 		}
 		const int j = next.find(id);
-		apply(id, lockSlideAt(cur.value[i], j >= 0 ? next.value[j] : base(id), phase));
+		const float a = cur.value[i];
+		const float b = j >= 0 ? next.value[j] : (hasOffset(a) ? 3.f : base(id));
+		if (hasOffset(a) == hasOffset(b))
+			apply(id, lockSlideAt(a, b, phase));
+		else {
+			const float x = base(id);
+			apply(id, lockSlideAt(stepPlay(x, a), stepPlay(x, b), phase));
+		}
 	}
 	for (int j = 0; j < List::kMax; j++) {
 		const int id = next.id[j];
 		if (id < 0 || cur.has(id) || jumps(id))
 			continue;
-		apply(id, lockSlideAt(base(id), next.value[j], phase));
+		apply(id, lockSlideAt(hasOffset(next.value[j]) ? 3.f : base(id), next.value[j], phase));
 	}
 }
 

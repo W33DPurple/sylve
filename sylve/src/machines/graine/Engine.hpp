@@ -304,7 +304,7 @@ struct Hit {
 	int key = -1;              // the pad or note that holds it (gate release)
 	int64_t gateSamples = -1;  // -1: the pad mode's
 	uint8_t lockK[kStepLocks] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-	uint8_t lockV[kStepLocks] = {};
+	uint16_t lockV[kStepLocks] = {};
 	int64_t launchTick = -1;   // BOUCLE on the tempo: the tick it was launched on (-1 = free)
 	double startFrac = 0.0;    // BOUCLE: where in the loop it starts (0..1)
 	float xsemis = 0.f;        // (graine3) semitones in any mode (16 LEVELS of pitch)
@@ -349,11 +349,11 @@ struct LockView {
 	const KnobMoves* moves = nullptr;
 	int slot = 0;
 	uint8_t lockK[kStepLocks] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-	uint8_t lockV[kStepLocks] = {};
+	uint16_t lockV[kStepLocks] = {};
 	float knobOf(const Sound& s, int k) const {
 		for (int i = 0; i < kStepLocks; i++)
 			if (lockKnob(lockK[i]) == k)
-				return moves ? moves->locked(slot, lockK[i], lockV[i]) : lockValue(lockK[i], lockV[i]);
+				return lockV[i] > 255 ? lockValue(lockK[i], lockV[i], s.k[k]) : moves ? moves->locked(slot, lockK[i], lockV[i]) : lockValue(lockK[i], lockV[i]);
 		return s.k[k];
 	}
 	/// (lot2012 graine3) The step's pitch lock (kLockSemi), semitones.
@@ -470,15 +470,6 @@ struct Voice {
 	};
 	/// The head's read: the file, or through the converter's clock (`head` 1 = a loop's seam).
 	void headSample(double at, double step, int head, float& l, float& r);
-	/// The attacks of a loop on the tempo read from its end (0 stays the first).
-	void mirrorHits() {
-		const int n = static_cast<int>(len);
-		for (int a = 1, b = nrel - 1; a <= b; a++, b--) {
-			const int x = n - rel[a], y = n - rel[b];
-			rel[a] = y;
-			rel[b] = x;
-		}
-	}
 	// (graine3) The loop inside the region (L.DIR, L.START, L.XFADE): after the
 	// first pass it goes round [loopA, loopB), forward or back and forth, its
 	// seam crossfaded (equal power) over `xf` frames. Off (`fancy` false) at the
@@ -520,7 +511,7 @@ struct Voice {
 	float drive = 0.f, driveNorm = 1.f, crushStep = 0.f;
 	float gainL = 1.f, gainR = 1.f;
 	uint8_t lockK[kStepLocks] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-	uint8_t lockV[kStepLocks] = {};
+	uint16_t lockV[kStepLocks] = {};
 	float level = 0.f;  // the envelope heard (the pads' light)
 	// (graine2) DRIVE TYPE (core/Drive.hpp): SOFT = the tanh below; else a Stage a side.
 	int dtype = core::drive::DT_SOFT;
@@ -562,7 +553,7 @@ struct Voice {
 	float knobOf(const Sound& s, int k) const {
 		for (int i = 0; i < kStepLocks; i++)
 			if (lockKnob(lockK[i]) == k)
-				return moves ? moves->locked(slot, lockK[i], lockV[i]) : lockValue(lockK[i], lockV[i]);
+				return lockV[i] > 255 ? lockValue(lockK[i], lockV[i], s.k[k]) : moves ? moves->locked(slot, lockK[i], lockV[i]) : lockValue(lockK[i], lockV[i]);
 		return s.k[k];
 	}
 	const KnobMoves* moves = nullptr;  // (corrmod)
@@ -863,7 +854,8 @@ struct Engine {
 			return false;
 		Voice& v = *vp;
 		const bool wasOn = v.on;
-		uint8_t lk[kStepLocks], lv[kStepLocks];
+		uint8_t lk[kStepLocks];
+		uint16_t lv[kStepLocks];
 		for (int i = 0; i < kStepLocks; i++) {
 			lk[i] = tmp.lockK[i];
 			lv[i] = tmp.lockV[i];
@@ -999,8 +991,6 @@ struct Engine {
 			}
 			v.flip = false;
 			v.turn = 1.f;
-			if (v.reverse)
-				v.mirrorHits();
 		}
 		else {
 			double at[kSlicesMax + 1];
@@ -1716,7 +1706,6 @@ struct Engine {
 					v.turn = 0.f;
 					v.flip = false;
 					v.reverse = !v.reverse;
-					v.mirrorHits();
 					v.st.reset();
 					v.ts.reset();
 					v.cs.reset();
@@ -1730,7 +1719,9 @@ struct Engine {
 			}
 			else if (v.stretch) {
 				Src src{v.buf, v.from, v.len, v.reverse, v.rate, &v.seam};
-				v.st.sample(src, v.head, v.headStep, v.rate, v.rel, v.nrel, static_cast<int>(v.len), sr, l, r);
+				// A reversed attack ends a sound. Restarting a segment there cuts its peak.
+				// As in TONES, keep the windows running through those boundaries.
+				v.st.sample(src, v.head, v.headStep, v.rate, v.rel, v.reverse ? 0 : v.nrel, static_cast<int>(v.len), sr, l, r);
 			}
 			else
 				seamSample(v, v.from, v.len, v.reverse ? mirror(v.head, v.len) : v.head, v.reverse && v.clocks() ? -v.headStep : v.headStep, l, r);  // (corr rythme, C11)
@@ -2380,7 +2371,7 @@ struct Engine {
 			insLockAt[insLocked] = p;
 			insLockWas[insLocked] = *p;
 			insLocked++;
-			*p = lockValue(k, y->lockV[i]);
+			*p = lockValue(k, y->lockV[i], *p);
 			(b ? in.lockedB : in.lockedA) = true;  // SLIDE OFF: a lock, not the hand
 		}
 	}

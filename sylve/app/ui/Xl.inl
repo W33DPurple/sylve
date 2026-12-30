@@ -67,7 +67,7 @@ struct MouseLearn {
 		appcore::Take did;
 		if (best < 0) did = appcore::settingTake(c, n, m, panel.turned, name);  // CANOPÉE, ATELIER: no param of Rack
 		else {
-			name = m->getParamQuantity(best)->name;
+			name = m->getParamQuantity(best)->getLabel();
 			did = n >= 0 ? appcore::macroTake(c, n, m, best) : appcore::xlTake(c, m, best) ? appcore::TAKE_DONE : appcore::TAKE_NO;
 		}
 		if (did == appcore::TAKE_DONE) H().notice("Learnt: " + name);
@@ -148,7 +148,7 @@ struct XlPage : widget::Widget {
 			value = put(this, new Fader, 78, 0, 100, 22);
 			value->home = 0.f;
 			value->get = [n] { return get(n).value; };
-			value->set = [n](float v) { appcore::macroValue(coreM(), n, v); };
+			value->set = [this, n](float v) { appcore::macroValue(coreM(), n, v, value->gesture); };
 			value->value = [n] { const auto m = get(n); return string::f("%s  %.0f %%", m.name.c_str(), pct(m.value)); };
 			more = button(this, 0, 0, 90, 22, "", [n] { menu(n); });
 			more->dynamic = [n] { const int k = int(get(n).targets.size()); return (k ? string::f("%d setting%s", k, k > 1 ? "s" : "") : std::string("empty")) + "  ▾"; };

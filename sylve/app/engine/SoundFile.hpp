@@ -50,6 +50,7 @@ inline int64_t tell64(FILE* f) { return int64_t(ftello(f)); }
 #endif
 struct WavFile {
 	FILE* f = nullptr;
+	bool truncated = false;
 	bool found = false;  // there is a file
 	int format = 0, channels = 0, bits = 0;
 	uint32_t rate = 0;
@@ -62,6 +63,7 @@ struct WavFile {
 		found = true;
 		uint8_t h[40];
 		if (std::fread(h, 1, 12, f) != 12 || std::memcmp(h, "RIFF", 4) || std::memcmp(h + 8, "WAVE", 4)) return false;
+		const bool unfinished = grain::WavIO::u32(h + 4) == 36;
 		seek64(f, 0, SEEK_END);
 		const int64_t end = tell64(f);
 		int64_t at = 12, bytes = 0;
@@ -69,7 +71,19 @@ struct WavFile {
 			seek64(f, at, SEEK_SET);
 			if (std::fread(h, 1, 8, f) != 8) break;
 			int64_t size = grain::WavIO::u32(h + 4);
-			at += 8, size = std::min(size, end - at);
+			at += 8;
+			if (!std::memcmp(h, "data", 4)) {
+				// Sylve writes its 44-byte header before recording and fixes both
+				// lengths on close. Recover complete frames in memory only.
+				if (!size && unfinished && at == 44 && (channels == 1 || channels == 2)
+				    && ((format == 1 && bits == 24) || (format == 3 && bits == 32))) {
+					from = at;
+					bytes = end - at;
+					break;
+				}
+				truncated = size > end - at;
+			}
+			size = std::min(size, end - at);
 			if (!std::memcmp(h, "fmt ", 4) && size >= 16) {
 				const size_t n = size_t(std::min<int64_t>(size, 40));
 				if (std::fread(h, 1, n, f) != n) return false;
@@ -142,6 +156,7 @@ inline void loadSound(Sound& s) {
 	int64_t from = 0;
 	const bool wav = w.open(s.path);
 	if (!w.found) return no("not found");
+	if (w.truncated) return no("truncated WAV");
 	double rate = w.rate;
 	if (wav) s.channels = std::min(2, w.channels), from = w.frames;
 	else {
@@ -167,7 +182,7 @@ inline void loadSound(Sound& s) {
 		int got = 0;
 		if (at < from) {
 			const int m = int(std::min<int64_t>(n, from - at));
-			if (wav) got = w.read(out, m, bytes);
+			if (wav) got = w.read(out, m, bytes), w.truncated |= got != m;
 			else std::copy(all.begin() + at * ch, all.begin() + (at + m) * ch, out), got = m;
 		}
 		std::fill(out + size_t(got) * ch, out + size_t(n) * ch, 0.f), at += n;
@@ -221,6 +236,7 @@ inline void loadSound(Sound& s) {
 		}
 	}
 	catch (std::bad_alloc&) { return no("too big for the memory left"); }
+	if (w.truncated) return no("short WAV read");
 	s.wave.assign(size_t(s.frames / Sound::kWave + 1) * 2, 0);
 	for (int64_t i = 0; i < s.frames; i++)
 		for (int q = 0; q < ch; q++) {

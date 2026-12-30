@@ -4,6 +4,10 @@
 
 **6 cerveaux** : STEPS (motif écrit, 32 étapes), UNCERT (motif qui dérive), RAIN (gouttes qui rebondissent), FIREFLY (flashs qui peuvent se synchroniser), CELLS (une ligne de cellules qui engendre la suivante : une phrase jamais tout à fait la même, toujours l'enfant de la précédente), PARROT (il ne joue rien de lui-même : il répète ce que joue une autre voix, ou ta main, plus tard et plus bas).
 
+1. Sélectionnez une voix, puis ouvrez **SOURCE > SOUND**. Choisissez une ligne pour déclencher une frappe. Essayez STRUCK / BAMBOO puis WATER / RISE.
+2. **Blend** règle séparément les niveaux de l’oscillateur, du corps frappé, de l’eau, du bruit, des grains et du son reçu. EXT attend un signal.
+3. Écrivez des pas ou choisissez un climat. Le choix d’une autre ligne de SOURCE remet les autres niveaux à zéro. **Undo** restaure le mélange.
+
 **Sources** (SOURCE > SOUND, encodeur 1, par familles ; Shift = la famille suivante ; Select = les huit voix) : 259, FM 2OP, FORMANT, 808, SINE, PPG, SUPERSAW, CZ, SYNC, NOISE, ADDITIVE, DRONES, DPO, BIA (SKIN / LIQUID / METAL), RING, EXT, CHAOS (ROSSLER / CHUA / LOGISTIC), ONDE (une table d'ONDE, reçue d'ATELIER), LYRA (paires en FM croisée ; SOURCE 2/7 : Delay enc. 4, Dist enc. 6, Hyper enc. 7, tout à gauche = `off`), RESONA (un résonateur frappé : Bright, Model par quarts MODAL / SYMPA / STRING / FM, Breath, Struct, Damping). Les noms des encodeurs suivent la source (`(Ratio) --` quand elle ne l'entend pas). `? SON` ne tire jamais EXT.
 
 **EXT** : la voix fait sonner un son venu d'ailleurs dans son corps, accordé sur la note. `From` (SON enc. 4) : AUTO, IN (prise EXT), FORET, RACINE, CANOPEE, CHANT, BRUME, ORAGE, RECOLTE, VOX, SPORE, SLOT 1-16. SON : Excite, From, Mallet, Input, Dry.
@@ -90,7 +94,15 @@ Réglages des cerveaux : STEPS Length, Rate, Dir, Gate, Transp, Spread ; UNCERT 
 
 **Suivre les accords** (MACHINE 2/2 SETUP, encodeur 1 **Chords**) : OFF (comme avant), STRONG (les notes sur un temps tombent sur une note de l'accord que joue CANOPÉE ou un Push Chords), ALL (toutes les notes). Les gouttes restent dans la gamme, mais l'accord s'entend ; sans accord publié, rien ne change.
 
-**ATELIER → ROSÉE** (dans ATELIER, choisissez ROSÉE puis la voix à côté de SEND. Avec ALL, la voix sélectionnée reçoit le son) : la voix choisie passe en source ONDE avec la table, la position, le pli et la symétrie de l'OSC 1 d'ATELIER (le reste du son d'ATELIER n'est pas repris) : `V3 ONDE: nom from ATELIER`, une entrée d'Undo. **CHANT** : quand ROSÉE suit CHANT (FOLLOW) et que le GEN de CHANT tire sax, trompette ou vibraphone, la voix V1 prend un son proche (DRONES soufflé, BIA METAL), `CHANT > SAX on V1` ; une voix en KEEP ne bouge pas.
+**ATELIER → ROSÉE**
+
+Dans ATELIER, choisissez ROSÉE et une voix, puis appuyez sur **SEND**. Avec ALL, la voix sélectionnée reçoit le son. Retrouvez les envois dans **SOURCE > SOUND > ATELIER**. La banque de la machine conserve jusqu’à 16 sons. La première ouverture peut prendre un moment. Les anciennes sessions gardent leur oscillateur ONDE.
+
+Les pas et les cerveaux de ROSÉE déclenchent le moteur d’ATELIER. Les huit commandes Sound M1 à M8 agissent selon les affectations du son reçu. Sur Push, utilisez Note. Les affectations LIVE personnelles ont priorité. Sur XL, utilisez Learn. Pour un seul pas, ouvrez ce pas et réglez la source, les macros ou FX Mix.
+
+Les six effets de la voix jouent dans l’ordre **FX 1 à FX 6**, puis viennent les inserts de voix A et B et les départs. **FX MIX** dose les six premiers ensemble. Sur Push, dans V INSERT, l’encodeur 3 parcourt 1 à 6 puis A et B. V INSERT 2 ouvre les huit réglages de l’effet choisi. Les fichiers externes doivent rester accessibles après export.
+
+**CHANT** : quand ROSÉE suit CHANT (FOLLOW) et que le GEN de CHANT tire sax, trompette ou vibraphone, la voix V1 prend un son proche (DRONES soufflé, BIA METAL), `CHANT > SAX on V1` ; une voix en KEEP ne bouge pas.
 
 **La mesure du rack** (21/12) : CATCH compte des mesures de la mesure de Core (Record tenu + scène = 1 à 32 de ces mesures) ; Duplicate + Record écrit la première mesure dans les étapes, en doubles croches de la mesure (12 étapes en 3/4 et 6/8, 24 en 12/8). MORPH glisse sur des mesures de la mesure, et le BOUNCE dure des mesures entières. Les temps de la mesure sont marqués sur les pads des étapes.
 

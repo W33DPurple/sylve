@@ -11,7 +11,7 @@ A workshop to make one sound from nothing, then send it to the machine that will
 - **FILTER**, **AMP**, **FX**: as everywhere
 - **MOD**: the links, what moves what
 - **SEQ**: a small phrase to hear the sound in motion
-- **+ATELIER**: the style and the family of GEN, where to send
+- **GEN** sets the style, family and destination of the sound.
 
 ## Try
 ### A sound to find
@@ -26,7 +26,7 @@ Listen: the first instant. Everything is there.
 Then: shorten it until only that instant is left.
 
 ### A synth inside a kick
-1. Open **BLEND**, the last page of **+ATELIER**: a kick in A, your sound in B.
+1. Open **GEN** → **BLEND**, just before **IMAGE**. Put a kick in A and your sound in B.
 2. Turn **Blend**. The kick keeps its weight, its colour changes.
 3. The **BLEND** button: a wavetable in **USER**, or a WAV for FORÊT.
 

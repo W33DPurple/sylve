@@ -619,7 +619,12 @@ struct Search {
 			if (!hits[d] || hits[d] < need - (few ? 1 : 0)) continue;
 			Answer a = docs[d];
 			a.score = score[d] * hits[d] / float(q.size()) * (hits[d] < need ? 0.3f : 1.f);
-			if (a.ask >= 0) a.score *= b.fits(b.asks[a.ask], machine) || b.fits(b.asks[a.ask], where) ? 1.4f : 1.2f;
+			if (a.ask >= 0) {
+				const Question& q = b.asks[a.ask];
+				// The same question can have a different answer in the window
+				// above a machine. Prefer that answer before removing duplicates.
+				a.score *= b.fits(q, where) ? 1.6f : b.fits(q, machine) ? 1.4f : 1.2f;
+			}
 			else {
 				const Line& l = b.lines[a.line];
 				a.score *= l.machine.empty() ? 1.1f : l.machine == machine ? 1.25f : in.count(l.machine) ? 1.f : 0.6f;
@@ -1276,6 +1281,7 @@ struct Help : widget::OpaqueWidget {
 			chosen = same || !going ? "" : chosen.empty() ? was : chosen;
 			if (!going) doing = Doing();
 			was = at, all = false, Page::again = true;
+			if (!field->text.empty()) typed.clear();
 		}
 		if (field->text != typed) {
 			typed = field->text, asked = Search::heard(typed).empty() ? "" : typed;

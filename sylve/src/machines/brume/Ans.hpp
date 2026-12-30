@@ -146,7 +146,7 @@ struct Ans {
 			const bool fresh = !live[i];
 			live[i] = true;
 			// The note's track on the grid that stands on C (and what a glide or a bend leaves over).
-			const float cents = in.pitchCents + in.spread * ((i & 1) ? 2.f : -2.f);
+			const float cents = in.pitchCents + in.rowSpread * ((i & 1) ? 2.f : -2.f);
 			const float base = 72.f * (std::log2(vi.hz / 261.6256f) + cents / 1200.f);
 			const float root = std::floor(base + 0.5f);
 			// A note within 4 cents of a track is on it by its own tuning; nothing is moved otherwise:

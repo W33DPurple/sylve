@@ -1,0 +1,52 @@
+# FORET, SEQ / GEN: a style of the end of the list, then GEN of one track alone, Keep that holds it, LIBERTY of the page. run.sh 76_gen_piste --taille 1920x1080
+neuve
+accueil 0
+bulle 0
+choisir Foret
+attendre 1000
+clic "SEQ tab"
+clic "The page GEN"
+attendre 400
+attendu vu GEN Track
+attendu vu Density Trim
+attendu vu Min Freedom
+clic "SEQ>GEN>Style"
+attendre 300
+clic "REGGAE"
+attendre 400
+lecture 1
+clic "GEN"
+attendre 2500
+mesures 1
+son
+mesures 2
+son
+attendu son Foret -60 0
+capture ../robot/76_gen_piste/1.png
+photo g0
+clic "SEQ>GEN>GEN Track"
+attendre 2500
+attendu autre Foret g0
+photo g1
+clic "SEQ>GEN>Keep"
+attendre 400
+photo g2
+clic "SEQ>GEN>GEN Track"
+attendre 2500
+attendu pareil Foret g2
+capture ../robot/76_gen_piste/2.png
+clic "SEQ>GEN>Keep"
+attendre 300
+clic "SEQ>GEN>Style"
+attendre 300
+clic "AMAPIANO"
+attendre 300
+clic "GEN"
+attendre 2500
+mesures 2
+son
+mesures 2
+son
+attendu son Foret -60 0
+capture ../robot/76_gen_piste/3.png
+quitter

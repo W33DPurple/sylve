@@ -15,7 +15,7 @@ for (const q in MACH) {
 const Q = MACH[q], n = q == "foret" ? 8 : Q.n || 2; Q.ong = ONGLETS[q]; Q.ou = {}; Q.commun = new Set();
 const pose1 = (x, o, p) => { const z = x.match(/^([^~:=!^*>]+)(\*?)(?:~([^:=!^>]+))?([:=!^>])(.*)$/); if (!z) throw new Error("cannot be read: " + x); const [, k, com, nom_, t, d] = z;
 if (S[q + "." + k]) throw new Error("twice " + q + "." + k); const v = t == ":" || t == "!" ? +d : 0;
-S[q + "." + k] = { n: nom_ || k, t, o: d.split("|"), d: v, v, mv: Q.mv[k] || [] }; Q.ou[k] = [o, p]; if (com) Q.commun.add(k); else for (let i = 2; i <= n; i++) S[q + i + "." + k] = { ...S[q + "." + k], mv: [] }; return k; };
+S[q + "." + k] = { n: nom_ || k, t, o: d.split("|"), d: v, v, initializable: (q == "steps" || q == "sentier") && (Q.ecrits || []).includes(k), mv: Q.mv[k] || [] }; Q.ou[k] = [o, p]; if (com) Q.commun.add(k); else for (let i = 2; i <= n; i++) S[q + i + "." + k] = { ...S[q + "." + k], mv: [] }; return k; };
 for (const o in Q.ong) for (const p in Q.ong[o]) if (typeof Q.ong[o][p] != "string") Q.ong[o][p] = Q.ong[o][p].map((b) => [b[0], b[1], b[2].map((x) => pose1(x, o, p))]);
 }
 PISTES.forEach((p, t) => { const a = "foret" + (t ? t + 1 : "") + "."; for (let i = 1; i <= 10; i++) S[a + "X" + i].n = p[3][i - 1] || ""; const h = [0.85, 0.7, 0.6, 0.55, 0.5, 0.6, 0.45, 0.4][t]; S[a + "TLevel"].v = S[a + "TLevel"].d = h; S[a + "Decay"].v = [0.55, 0.45, 0.4, 0.12, 0.6, 0.4, 0.7, 0.5][t]; S[a + "TPan"].v = [0.5, 0.5, 0.5, 0.58, 0.42, 0.35, 0.62, 0.7][t]; S[a + "X2"].v = [0.55, 0.45, 0.4, 0.15, 0.6, 0.4, 0.7, 0.5][t]; p[5] = { mu: 0, so: 0 }; });
@@ -73,7 +73,7 @@ const octV = () => M().oct ?? (comme("racine") ? 1 : 4);
 const pasJoue = () => { const P = ligneOuverte(), i = ouJoue(P); return P == ACC ? ACC.find((a, q) => a && i >= q && i < q + a.l) : P[i]; };
 let vu = (k) => { const l = joue >= 0 ? pasJoue() : null; return l && l.k && k in l.k ? l.k[k] : S[k].v; };
 let dernier = null; // le dernier réglage tourné
-let ecrire = (k, v) => { dernier = k; const n = pasOuvert(); if (n && !/(Len|\.(Su|Op)[A-Z]\w*)$/.test(k)) (n.k = n.k || {})[k] = v; else { S[k].v = v; if (/^foret\d?\.(Pul|Rot|AccP|AccR|E2P|E2R)$/.test(k)) euclide(); } };
+let ecrire = (k, v) => { dernier = k; const n = settingStep(k, pasOuvert()); if (n) (n.k = n.k || {})[k] = v; else { S[k].v = v; if (/^foret\d?\.(Pul|Rot|AccP|AccR|E2P|E2R)$/.test(k)) euclide(); } };
 const compte = (k) => Math.round(V(k) * 16);
 const cercle = (n, r) => Array.from({ length: 16 }, (_, i) => n > 0 && mod((i - r) * n, 16) < n);
 function euclide() { const n = compte("Pul"), P = SEQ.T[e().ed], fin = longDe(P), a = cercle(n, compte("Rot")), b = cercle(compte("AccP"), compte("AccR")), c = cercle(compte("E2P"), compte("E2R")), j = S[id("E2M")].v; if (!n) return; for (let i = 0; i < fin; i++) { const x = a[i % 16], y = c[i % 16], on = [x, x || y, x && y, x != y, x && !y][j]; P[i] = { ...vide(), on: on ? 1 : 0, v: b[i % 16] ? 118 : 88 }; } }
@@ -108,18 +108,708 @@ texte = (k, v) =>
 const poseV = (k, v) => { const a = S[k]; if (a.lien || !connuEtat(k)) a.v = v; else ecrire(k, v); };
 const ouvreMenu = (k, x, y, w) => () => {
 if (midiLa()) return midiClic(k); // MIDI allumé : le clic l'apprend
+if (S[k].shelf) return S[k].shelf(x, y);
 menu = { x, y, w, o: S[k].o, i: S[k].v, f: (i) => poseV(k, i) };
 };
+// The condition belongs to the setting, for lists and switches as well as knobs.
+// BRUME and FRICHE share these layers. PS-3100 feeds FINAL only, with
+// no external peak CV or VCAs. Keep the saved cells at their original indices.
+const HORS_COUCHE = {
+  Spread: [],
+  Position: ["SMR"],
+  PS3100: ["E12f","E23b","E23c","E23e","E23f","E42a","E42b","E42c","E42d","E42e","E42f","E42g"],
+  Plonk: ["E32a","E32b","E32c","E32d","E32e","E32f"],
+  Grains: ["E22e","E23b"],
+  fed: ["Grains","3Sisters","Tape","Resona","Lyra","Synthi"],
+  listens: ["SMR","Mimeo","Spectral"]
+};
+// Slot numbers and raw page values are also read by tests/son/reglages.py.
+const LAYER_WITH = {
+"Easel": [
+["E11d",{"E11c":0.8},"Raise Shape to hear the selected waveform."],
+["E11e E11h",{"E11f":0.8,"E11g":1},"Select AM or FM and raise Mod Index."],
+["E11f",{"E11g":1},"Select AM or FM. Bal Ext leaves the oscillator dry."],
+["E11g",{"E11f":0.75},"Raise Mod Index."]
+],
+"Solina": [
+["E11a E11b",{"E11g":0.9},"Raise Bass Volume and play the lowest keys."],
+["E11g",{"E11a":1},"Enable Cello or Contra and play the lowest keys."],
+["Position",{"E11k":1},"Turn on Ensemble to change the chorus rate."]
+],
+"Taurus": [
+["E11g",{"E11c":1},"Switch Glide on and play notes of different pitches."],
+["E12a",{"E11a":0},"Choose Variable to set the range."],
+["E12d",{"E11a":0,"E12e":0.5},"Choose Variable and blend in oscillator B."],
+["E12e",{"E11a":0},"Choose Variable to mix both oscillators."],
+["E21a E21b",{"E11a":0,"E21b":0.8},"Choose Variable and raise Sustain for the attack."],
+["E22b",{"E11a":0},"Choose Variable to set Emphasis."],
+["E22c E22d E22e",{"E11a":0,"E22c":0.8},"Choose Variable and raise Contour for the filter envelope."]
+],
+"FM": [
+["E11a E11b E11d E11e E11f",{"E11c":0.85,"E11e":0.75},"Raise Index and hold the note past the swell."]
+],
+"PPG": [
+["E11e",{"E11f":0.8},"Raise Osc 2 to hear detuning."]
+],
+"SMR": [
+["E11f",{"E11e":0},"Select MaxQ to change the number of passes."],
+["E11b",{"E11g":1},"Change pitch or enable CV Slew and vary note levels."]
+],
+"Mimeo": [
+["E11a E11b E11c E11e E11f E11g",{"E11d":0.9},"Feed Mimeo a playing layer, then raise Mix."],
+["E11h",{"E11d":0.9,"E11a":0,"E11b":0.3},"Feed at least one full loop before holding a note."]
+],
+"Binaural": [
+["E11c E11d",{"E11b":0.85},"Raise Pulse and start playback."],
+["E11i",{"Octave":0},"Play below 100 Hz or above 800 Hz."]
+],
+"Baschet": [
+["E11f",{"E11e":0.9},"Raise Whisker."]
+],
+"Scanned": [
+["E11f",{},"Start playback and hold the note for several beats."]
+],
+"DroneCmd": [
+["E11b E11c",{"E11d":0.72},"Turn Mix toward oscillator 2."],
+["E11e E11f",{"E11g":0.75},"Start playback and raise Depth."],
+["E11h",{"E11i":0.75},"Raise Pulse Depth."]
+]
+};
+const INSERT_PARENTS = {
+"224": [["1234678",5,8000,"Raise Amount."]],
+"670": [["23",1,8400,"Raise Input and lower Threshold."],["34",2,9500,"Lower Threshold and use a stereo source."]],
+"1176": [["345",1,9200,"Raise Input until the compressor responds."]],
+"2254": [["5",6,1,"Enable the limiter and play loud peaks."]],
+"EQ": [["28",1,8500,"Boost or cut Low."],["45",3,8500,"Boost or cut Mid."],["7",6,8500,"Boost or cut High."]],
+"API 550B": [["2",1,1,"Boost or cut this band."],["4",3,1,"Boost or cut this band."],["6",5,1,"Boost or cut this band."],["8",7,1,"Boost or cut this band."]],
+"FILTER": [["57",6,8000,"Raise Depth."]],
+"FILTER+": [["6",7,8000,"Raise Depth."]],
+"MORPH": [["6",7,8000,"Raise Depth."]],
+"VOWEL": [["4",5,8000,"Raise Depth."]],
+"COMB": [["4",5,8000,"Raise Depth."]],
+"RING MOD": [["6",7,8000,"Raise Depth."]],
+"GATE": [["1245",3,8000,"Raise Depth."]],
+"PUMP": [["1345",2,8000,"Raise Depth."]],
+"TREMOLO": [["1245678",3,8000,"Raise Depth."],["2",1,0,"Set Rate to Free and raise Depth."]],
+"FLANGER": [["457",2,8000,"Raise Depth."],["5",4,0,"Set Rate to Free and raise Depth."]],
+"PLATE": [["1234678",5,8000,"Raise Amount."]],
+"GATED": [["1234568",7,8000,"Raise Amount and lower the threshold."],["123468",5,500,"Raise Amount and lower the threshold."]],
+"RAINMAKR": [["1234567",8,8000,"Raise Amount."]],
+"ROOM 250": [["1234678",5,8000,"Raise Amount."]],
+"NONLIN": [["1234678",5,8000,"Raise Amount."]],
+"BLACKHL": [["1234678",5,8000,"Raise Amount."]],
+"SPACE ST": [["1234678",5,8000,"Raise Amount."]],
+"ERBE": [["1234678",5,8000,"Raise Amount."]],
+"SHIMMER": [["1234678",5,8000,"Raise Amount."],["3",2,7000,"Raise Amount and Shimmer."]],
+"EP-3": [["12567",3,8000,"Raise Echo."],["1",7,0,"Set Sync to Free and raise Echo."]],
+"ECHOREC": [["123457",6,8000,"Raise Amount."],["1",7,0,"Set Sync to Free and raise Amount."]],
+"EXCITER": [["134",2,7500,"Raise Amount."]],
+"PHASER": [["237",4,7500,"Raise Depth."],["2",3,0,"Set Sync to Free and raise Depth."]],
+"GRISTLE": [["1478",2,8000,"Raise Depth."],["1",7,0,"Set Sync to Free and raise Depth."]],
+"VARICLK": [["1234567",8,7500,"Raise Level."],["56",4,7000,"Raise Level and Sweep."],["5",6,0,"Choose Sine and raise Level and Sweep."]],
+"SPECDLY": [["12345",6,8000,"Raise Level."]],
+"HOSE": [["123456",7,8000,"Raise Level."]],
+"MEMDRIFT": [["1234568",7,8000,"Raise Level and let the delay fill."]],
+"WEARLOOP": [["1234568",7,8000,"Raise Level and let the loop fill."]],
+"PULTEC": [["1",2,8200,"Boost or attenuate the low band."],["46",5,8500,"Raise High Boost."],["8",7,8500,"Raise High Attenuation."]],
+"HARDGATE": [["13456",2,9000,"Raise Range and set Threshold near the signal."],["23456",1,7700,"Raise Range and set Threshold near the signal."]],
+"GTR GATE": [["12",3,9200,"Raise Range and set Threshold near the signal."],["23",1,7700,"Raise Range and set Threshold near the signal."]],
+"LA-2A": [["34",1,9500,"Raise Peak Reduction."]],
+"DIM 320": [["2",1,3,"Use different left and right signals."]],
+"EASEL SP": [["234",1,8800,"Raise Reverb."]],
+"DE-ESS": [["12",3,9300,"Raise Range and lower Threshold."],["13",2,0,"Lower Threshold and play a bright sound."]],
+"DYN EQ": [["1235",4,9300,"Move Range off centre and lower Threshold."],["1245",3,500,"Lower Threshold and move Range off centre."]]
+};
+// Normalized parent values for the same listening conditions on the sound bench.
+const PLAY_WITH = {
+"ecorce": [
+["LoCut HiCut",{"CutIn":1},"Enable Cut."],
+["G1 G2 G3 G4",{"EqIn":1},"Enable EQ."],
+["F1 LoShape",{"EqIn":1,"G1":0.8},"Enable EQ and boost or cut band 1."],
+["F2",{"EqIn":1,"G2":0.8},"Enable EQ and boost or cut band 2."],
+["F3",{"EqIn":1,"G3":0.8},"Enable EQ and boost or cut band 3."],
+["F4 HiShape",{"EqIn":1,"G4":0.8},"Enable EQ and boost or cut band 4."],
+["EqMs",{"EqIn":1,"G2":0.8},"Enable EQ and change a band gain."],
+["PqType PqFreq PqGain PqQ PqPart PqDyn",{"EqIn":1,"PqType":0.17,"PqGain":0.8},"Enable EQ, select a band type and change its gain."],
+["PqThr",{"EqIn":1,"PqType":0.17,"PqDyn":0.9},"Enable EQ and raise the band's dynamic range."],
+["DynFreq DynThr",{"DynDepth":0.8,"DynThr":0.15},"Raise dynamic depth and exceed the threshold."],
+["BusThr Ratio Attack Release",{"GlueIn":1,"GlueMode":1,"GlueMix":1,"BusThr":0.1,"Ratio":1},"Enable VCA Glue, raise Mix and lower the threshold."],
+["PeakRed Emphasis",{"GlueIn":1,"GlueMode":0,"GlueMix":1,"PeakRed":0.8},"Choose LA-2A Glue and raise Mix and Amount."],
+["GlueMode GlueGain GlueMix",{"GlueIn":1,"GlueMix":1,"PeakRed":0.8},"Enable Glue and turn up Mix."],
+["ScHp",{"GlueIn":1,"GlueMix":1,"PeakRed":0.85},"Enable Glue and drive the compressor."],
+["MbLoX MbHiX MbDepth MbTime MbStyle MbLow MbHigh",{"MbIn":1,"MbDepth":0.9,"MbLow":0.85},"Enable Multi and raise Depth."],
+["LimLevel Recover",{"LimIn":1,"Push":0.8},"Enable the limiter and drive it into reduction."],
+["CeilType Ceiling",{"Safety":1,"Output":0.9},"Enable Safety and raise the output level."],
+["Clip CeilRel",{"Safety":1,"CeilType":0.2,"Output":0.9},"Enable Safety, choose True Peak and raise Output."],
+["CeilLink",{"Safety":1,"CeilType":0.4,"Output":0.9,"Balance":0.7},"Enable Safety, choose Clean or higher and use uneven stereo levels."],
+["NAir",{"Energy":0.85,"EqIn":1},"Enable EQ and raise Energy."],
+["NGlue",{"Energy":0.85,"GlueIn":1,"GlueMix":1},"Enable Glue and raise Energy."],
+["NPush",{"Energy":0.85},"Raise Energy."],
+["NWidth",{"Energy":0.85,"Balance":0.75},"Raise Energy on a stereo signal."]
+],
+"rosee": [
+["BodyKind BType BTune BDecay BTone BInharm BPos BHard BNoise",{"Body":0.8,"BodyKind":0},"Raise Body and strike a new note."],
+["DropKind Rise DSize",{"Drop":0.8},"Raise Drop and strike a new note."],
+["NTone NDecay",{"Noise":0.8},"Raise Noise and strike a new note."],
+["GRate GSize",{"Grains":0.8},"Raise Grains and strike a new note."],
+["ShDPos",{"ShDrv":0.75,"Drive":0.75,"Cutoff":0.4,"Model":0.2},"Raise Drive and close the filter partway."],
+["ShDType",{"ShDrv":0.75,"Drive":0.75,"Cutoff":0.4,"Model":0.2},"Raise Drive to compare types."],
+["ShFTyp FSym",{"Fold":0.8,"Cutoff":0.4,"Model":0.2},"Raise Fold and play a fresh note."],
+["ShFPos",{"Fold":0.8,"Cutoff":0.4,"Model":0.2},"Raise Fold and close the filter partway."],
+["ShFAtk ShFDec ShFSus ShFRel",{"ShFAmt":0.85,"Cutoff":0.4,"Model":0.2,"ShFSus":0.35,"ShRel":0.8},"Raise filter envelope depth and lower cutoff. Hold and release a note."],
+["ShDec",{"ShSus":0.25},"Lower Sustain or Hold to hear the decay."],
+["ShFVel",{"Fold":0.55},"Raise Fold and vary hit velocity."]
+],
+"atelier": [
+["WarpAmt",{"Warp":0.25,"OLevel":0.8},"Select a warp and raise the oscillator level."],
+["SpecAmt",{"Spectr":0.25,"OLevel":0.8},"Select a spectral effect and raise the oscillator level."],
+["Warp",{"OLevel":0.85,"WarpAmt":0.73},"Raise Warp Amount on this oscillator."],
+["Spectr",{"OLevel":0.85,"SpecAmt":0.77},"Raise Spectral Amount on this oscillator."],
+["FoldT Symm",{"OLevel":0.85,"Fold":0.75},"Raise Fold on this oscillator."],
+["MixFoldT MixSymm",{"MixFold":0.7},"Raise the mix fold amount."],
+["MixFoldP",{"MixFold":0.7,"Filter":0.07,"Cutoff":0.4},"Raise mix fold and enable a filter."],
+["Cutoff Reso KeyTrk Env Drive",{"Filter":0.07,"Cutoff":0.45,"Route":0},"Enable filter 1 and route audio through it."],
+["DrvType",{"Filter":0.07,"Cutoff":0.45,"Route":0,"Drive":0.8},"Enable filter 1 and raise its drive."],
+["FMorph",{"Filter":0.3448275862068966,"Cutoff":0.45,"Route":0},"Select Morph on filter 1."],
+["Cutoff2 Reso2 KeyTrk2 Env2 Drive2",{"Filter2":0.07,"Cutoff2":0.45,"Route":0},"Enable filter 2 and route audio through it."],
+["DrvType2",{"Filter2":0.07,"Cutoff2":0.45,"Route":0,"Drive2":0.8},"Enable filter 2 and raise its drive."],
+["FMorph2",{"Filter2":0.3448275862068966,"Cutoff2":0.45,"Route":0},"Select Morph on filter 2."],
+["FSpread",{"Filter2":0.07,"Cutoff2":0.44,"Route":0},"Enable filter 2 and lower its cutoff."],
+["FAtt FDecay FSus FRel FCurve",{"Filter":0.07,"Env":0.84,"Cutoff":0.33,"FSus":0.43,"Release":0.7},"Enable a filter and move Env off centre."],
+["FMix",{"Filter2":0.1,"Route":0.5,"Filter":0.07,"Cutoff":0.3},"Use Parallel or Split with different filters."],
+["TableB",{"Morph":0.8,"OLevel":0.8},"Raise Morph to hear table B."],
+["Morph",{"TableB":0.23,"Table":0,"OLevel":0.85},"Choose different tables A and B."],
+["GlideMd",{"Glide":0.5},"Raise Glide and compare separate and overlapping notes."],
+["ArpMode ArpRate ArpPat ArpOct ArpGate",{"Arp":1,"ArpRate":0.8,"ArpMode":0,"ArpOct":0.4},"Enable Arp and hold a chord."],
+["Latch",{"Arp":1,"ArpRate":0.7},"Enable Arp, play a chord and release it."]
+],
+"lisiere": [
+["WarpAmt1",{"Warp1":0.25,"Level1":0.8},"Select a warp and raise the oscillator level."],
+["SpecAmt1",{"Spectr1":0.25,"Level1":0.8},"Select a spectral effect and raise the oscillator level."],
+["WarpAmt2",{"Warp2":0.25,"Level2":0.8},"Select a warp and raise the oscillator level."],
+["SpecAmt2",{"Spectr2":0.25,"Level2":0.8},"Select a spectral effect and raise the oscillator level."],
+["WarpAmt3",{"Warp3":0.25,"Level3":0.8},"Select a warp and raise the oscillator level."],
+["SpecAmt3",{"Spectr3":0.25,"Level3":0.8},"Select a spectral effect and raise the oscillator level."],
+["Warp1",{"Level1":0.85,"WarpAmt1":0.73},"Raise Warp Amount on this oscillator."],
+["Spectr1",{"Level1":0.85,"SpecAmt1":0.77},"Raise Spectral Amount on this oscillator."],
+["FoldT1 Symm1",{"Level1":0.85,"Fold1":0.75},"Raise Fold on this oscillator."],
+["Warp2",{"Level2":0.85,"WarpAmt2":0.73},"Raise Warp Amount on this oscillator."],
+["Spectr2",{"Level2":0.85,"SpecAmt2":0.77},"Raise Spectral Amount on this oscillator."],
+["FoldT2 Symm2",{"Level2":0.85,"Fold2":0.75},"Raise Fold on this oscillator."],
+["Warp3",{"Level3":0.85,"WarpAmt3":0.73},"Raise Warp Amount on this oscillator."],
+["Spectr3",{"Level3":0.85,"SpecAmt3":0.77},"Raise Spectral Amount on this oscillator."],
+["FoldT3 Symm3",{"Level3":0.85,"Fold3":0.75},"Raise Fold on this oscillator."],
+["MixFoldT Symm",{"Fold":0.7},"Raise the mix fold amount."],
+["MixFoldP",{"Fold":0.7,"Filter":0.07,"Cutoff":0.4},"Raise mix fold and enable a filter."],
+["Cutoff Reso KeyTrk Env Drive",{"Filter":0.07,"Cutoff":0.45,"Route":0},"Enable filter 1 and route audio through it."],
+["DrvType",{"Filter":0.07,"Cutoff":0.45,"Route":0,"Drive":0.8},"Enable filter 1 and raise its drive."],
+["FMorph",{"Filter":0.3448275862068966,"Cutoff":0.45,"Route":0},"Select Morph on filter 1."],
+["Cutoff2 Reso2 KeyTrk2 Env2 Drive2",{"Filter2":0.07,"Cutoff2":0.45,"Route":0},"Enable filter 2 and route audio through it."],
+["DrvType2",{"Filter2":0.07,"Cutoff2":0.45,"Route":0,"Drive2":0.8},"Enable filter 2 and raise its drive."],
+["FMorph2",{"Filter2":0.3448275862068966,"Cutoff2":0.45,"Route":0},"Select Morph on filter 2."],
+["FSpread",{"Filter2":0.07,"Cutoff2":0.44,"Route":0},"Enable filter 2 and lower its cutoff."],
+["FAtt FDecay FSus FRel FCurve",{"Filter":0.07,"Env":0.84,"Cutoff":0.33,"FSus":0.43,"Release":0.7},"Enable a filter and move Env off centre."],
+["FMix",{"Filter2":0.1,"Route":0.5,"Filter":0.07,"Cutoff":0.3},"Use Parallel or Split with different filters."],
+["ArpMode ArpRate ArpPat ArpOct ArpGate",{"Arp":1,"ArpRate":0.8,"ArpMode":0,"ArpOct":0.4},"Enable Arp and hold a chord."],
+["Latch",{"Arp":1,"ArpRate":0.7},"Enable Arp, play a chord and release it."]
+],
+"source": [
+["SpBend",{"SpChip":0.5},"Select Spell or Mouth."],
+["VoVowel",{"VoMod":0.09090909090909091},"Select Vowels as the modulator."],
+["VoSpeed VoPhrase",{"VoMod":0},"Select the built-in speech modulator."],
+["VoWave VoSub VoHuman",{"VoCarrier":0},"Choose the internal carrier."],
+["HaFormant",{"HaMethod":0},"Choose the Voice method."],
+["HaWindow",{"HaMethod":1},"Choose Tape or feed an external voice."],
+["HaInGain",{"HaFrom":0.2},"Feed a playing machine or live input."],
+["HaSpeed HaPhrase",{"HaFrom":0},"Select the built-in speech source."],
+["ChFollow",{},"Play a sung vowel from Chant."],
+["ChVibRate",{"ChVibrato":0.85},"Raise Vibrato and hold a note."],
+["ChSpread",{"ChVoices":0.8},"Use two or more singers."],
+["Split",{"Combine":0.5},"Select Split and play notes across the split point."],
+["VelSplit",{"Combine":0.75},"Select VelSplit and vary pad velocity."],
+["Balance",{"Combine":0},"Enable both layers in Ensemble mode."],
+["DrvType",{"Drive":0.85},"Raise Drive."],
+["DrvPos",{"Drive":0.85,"Model":0.2,"Cut2":0.35},"Raise Drive and enable the layer filter."],
+["FoldT Symm",{"Fold":0.8},"Raise Fold."],
+["FoldPl",{"Fold":0.8,"Model":0.2,"Cut2":0.4},"Raise Fold and enable the layer filter."],
+["Cut2 Res2 Env2 F2Env",{"Model":0.2,"Cut2":0.4},"Choose a layer filter model."],
+["Key2",{"Model":0.2,"Cut2":0.4},"Enable the layer filter and play away from middle C."],
+["F2Att F2Dec F2Sus F2Rel",{"Model":0.2,"Cut2":0.35,"F2Env":0.85,"F2Sus":0.4},"Enable the layer filter and raise its envelope amount."],
+["ArpMode ArpRate ArpPat ArpOct ArpGate",{"Arp":1,"ArpRate":0.8,"ArpMode":0,"ArpOct":0.4},"Enable Arp and hold a chord."],
+["Latch",{"Arp":1,"ArpRate":0.7},"Enable Arp, play a chord and release it."]
+],
+"foret": [
+["STune SDecay",{"SLevel":0.85,"SPick":0.3},"Load a sample layer and raise its level."],
+["MTune MDecay MBright",{"MLevel":0.85,"MBody":0.5},"Select a modal body and raise its level."],
+["Cutoff Reso Env VelF",{"Filter":0.08,"Cutoff":0.42},"Switch on the track filter."],
+["KeyTrk",{"Filter":0.08,"Cutoff":0.42,"X1":0.75},"Enable the filter and change Tune."],
+["FAtt FDecay",{"Filter":0.08,"Cutoff":0.35,"Env":0.8},"Enable the filter and move Env off centre."],
+["HoldSync Decay",{"Hold":0.08},"Shorten Hold to hear the decay."],
+["DrvPos DType",{"Drive":0.78,"Filter":0.08,"Cutoff":0.42},"Raise Drive and enable the filter."],
+["Duck DuckAtt DuckHold DuckRel DuckCrv",{"Duck":0.85},"Raise Duck and play a different trigger track."],
+["DuckFrom ScTrk ScRel",{"Duck":0.85,"Echo":0.8,"FxDuck":0.8},"Raise Duck or FX Duck and play the trigger track."],
+["FxDuck",{"Echo":0.85,"EchoRet":0.9,"Reverb":0.75},"Raise a send and play the trigger track."],
+["Echo",{"EchoRet":0.85},"Raise the echo return."],
+["Reverb",{"RvRet":0.85},"Raise the reverb return."],
+["FoldT Symm",{"Fold":0.7},"Raise Fold."],
+["FoldPl",{"Filter":0.08,"Cutoff":0.4,"Fold":0.7},"Raise Fold and enable the filter."],
+["GAttT GHoldT GRelT GRange",{"GThr":0.74,"GRange":0,"GHoldT":0.05},"Raise the gate threshold and lower Range."],
+["GAuto Thresh GRatio GAtt GKnee GHP",{"GMix":1,"Thresh":0.15,"GRatio":0.8},"Raise Mix and Ratio, then lower Threshold."],
+["GRel",{"GMix":1,"Thresh":0.15,"GRatio":0.8,"GAuto":0},"Turn Auto off and compress with Mix up."],
+["Makeup",{"GMix":1},"Raise the compressor mix."],
+["GMix",{"Thresh":0.15,"GRatio":0.8,"Makeup":0.8},"Lower Threshold or raise Makeup."]
+],
+"canopee": [
+["Split",{"Combine":0.5},"Select Split and play notes across the split point."],
+["VelSplit",{"Combine":0.75},"Select VelSplit and vary pad velocity."],
+["Balance",{"Combine":0},"Enable both layers in Ensemble mode."],
+["DrvType",{"Drive":0.85},"Raise Drive."],
+["DrvPos",{"Drive":0.85,"Model":0.2,"Cut2":0.35},"Raise Drive and enable the layer filter."],
+["FoldT Symm",{"Fold":0.8},"Raise Fold."],
+["FoldPl",{"Fold":0.8,"Model":0.2,"Cut2":0.4},"Raise Fold and enable the layer filter."],
+["Cut2 Res2 Env2 F2Env",{"Model":0.2,"Cut2":0.4},"Choose a layer filter model."],
+["Key2",{"Model":0.2,"Cut2":0.4},"Enable the layer filter and play away from middle C."],
+["F2Att F2Dec F2Sus F2Rel",{"Model":0.2,"Cut2":0.35,"F2Env":0.85,"F2Sus":0.4},"Enable the layer filter and raise its envelope amount."],
+["PWM PWMMode",{"Pulse":1,"PWM":0.75},"Enable Pulse and raise PWM."],
+["JRate JDelay",{"JPitch":0.7},"Raise LFO pitch depth and hold a note."],
+["EnvPol",{"Env":0.8},"Raise filter envelope depth."],
+["ArpMode ArpRate ArpPat ArpOct ArpGate",{"Arp":1,"ArpRate":0.8,"ArpMode":0,"ArpOct":0.4},"Enable Arp and hold a chord."],
+["Latch",{"Arp":1,"ArpRate":0.7},"Enable Arp, play a chord and release it."]
+],
+"pollen": [
+["Split",{"Combine":0.5},"Select Split and play notes across the split point."],
+["VelSplit",{"Combine":0.75},"Select VelSplit and vary pad velocity."],
+["Balance",{"Combine":0},"Enable both layers in Ensemble mode."],
+["DrvType",{"Drive":0.85},"Raise Drive."],
+["DrvPos",{"Drive":0.85,"Model":0.2,"Cut2":0.35},"Raise Drive and enable the layer filter."],
+["FoldT Symm",{"Fold":0.8},"Raise Fold."],
+["FoldPl",{"Fold":0.8,"Model":0.2,"Cut2":0.4},"Raise Fold and enable the layer filter."],
+["Cut2 Res2 Env2 F2Env",{"Model":0.2,"Cut2":0.4},"Choose a layer filter model."],
+["Key2",{"Model":0.2,"Cut2":0.4},"Enable the layer filter and play away from middle C."],
+["F2Att F2Dec F2Sus F2Rel",{"Model":0.2,"Cut2":0.35,"F2Env":0.85,"F2Sus":0.4},"Enable the layer filter and raise its envelope amount."],
+["ArpMode ArpRate ArpPat ArpOct ArpGate",{"Arp":1,"ArpRate":0.8,"ArpMode":0,"ArpOct":0.4},"Enable Arp and hold a chord."],
+["Latch",{"Arp":1,"ArpRate":0.7},"Enable Arp, play a chord and release it."]
+],
+"racine": [
+["SubShape Sub2 SubOct SubDrive Click SubP",{"SubLvl":0.85},"Raise Sub level and play a fresh note."],
+["SubKey",{"SubLvl":0.85},"Raise Sub and play notes away from the rack root."],
+["SubWave",{"SubLvl":0.85,"SubShape":0},"Raise Sub and choose the sine shape."],
+["SubPT",{"SubLvl":0.85,"SubP":0.7},"Raise Sub level and its pitch envelope."],
+["SubA",{"SubLvl":0.85,"SubD":0.7},"Raise Sub level and its own Decay."],
+["SubD",{"SubLvl":0.85},"Raise Sub. At zero, the main envelope takes over."],
+["SubGlide",{"SubLvl":0.85},"Raise Sub and play overlapping notes."],
+["DrvPos",{"BodyLvl":0.8,"Drive":0.8,"DrvType":0.35},"Raise Body and Drive. Use a non-Soft type with the voice's own filter."],
+["DrvType",{"BodyLvl":0.8,"Drive":0.8},"Raise Body and Drive."],
+["FoldT FoldPl Symm",{"BodyLvl":0.8,"Fold":0.75,"Cutoff":0.4},"Raise Body and Fold. Use the filter to compare positions."],
+["LWave LSync LRate LFast LInv LFade Retrig",{"LDest":0.25,"LDepth":0.7},"Raise LFO Depth and choose Pitch to hear the modulation."],
+["LPhase LOne",{"LDest":0.25,"LDepth":0.7,"Retrig":1,"LRate":0.7},"Turn on Retrig and raise LFO Depth."],
+["LDest",{"LDepth":0.8},"Raise LFO Depth."],
+["LDest2 LDepth2",{"LDest2":0.2222222222222222,"LDepth2":0.9},"Choose a second target and move its depth away from zero."],
+["DuckFrom DuckAtt DuckHold DuckRel DuckCrv",{"Duck":0.85,"DuckFrom":0.06},"Raise Duck and select a playing trigger source."],
+["Thresh GRatio GAtt GRel GHP Makeup",{"Glue":0.7,"GMix":0.85,"Thresh":0.3},"Raise Glue Mix and lower the threshold."],
+["FAtt FDecay FSus",{"BodyLvl":0.8,"Env":0.8,"Cutoff":0.25},"Raise Body and filter envelope depth. Lower Cutoff."],
+["Filter Cutoff Reso KeyTrk Env",{"BodyLvl":0.8,"Cutoff":0.45,"FltOwn":1},"Raise Body and use the filter list. Play several pitches."],
+["ArpMode ArpRate ArpPat ArpOct ArpGate",{"Arp":1,"ArpRate":0.8,"ArpMode":0,"ArpOct":0.4},"Enable Arp and hold a chord."],
+["Latch",{"Arp":1,"ArpRate":0.7},"Enable Arp, play a chord and release it."],
+["PTime",{"PEnv":0.86},"Move Pitch Env off centre and play a fresh note."],
+["FMFrom FMAmt FMRat FMNorm FMTone",{"FMFrom":1,"FMAmt":0.85},"Choose a playing FM source and raise Amount."],
+["Glide",{"Voices":0.5},"Select Legato and overlap the notes."],
+["VelAcc",{"Accent":0.9},"Raise Accent and vary velocity below the accent threshold."]
+],
+"spore": [
+["SubShape Sub2 SubOct SubDrive Click SubP",{"SubLvl":0.85},"Raise Sub level and play a fresh note."],
+["SubKey",{"SubLvl":0.85},"Raise Sub and play notes away from the rack root."],
+["SubWave",{"SubLvl":0.85,"SubShape":0},"Raise Sub and choose the sine shape."],
+["SubPT",{"SubLvl":0.85,"SubP":0.7},"Raise Sub level and its pitch envelope."],
+["SubA",{"SubLvl":0.85,"SubD":0.7},"Raise Sub level and its own Decay."],
+["SubD",{"SubLvl":0.85},"Raise Sub. At zero, the main envelope takes over."],
+["SubGlide",{"SubLvl":0.85},"Raise Sub and play overlapping notes."],
+["DrvPos",{"BodyLvl":0.8,"Drive":0.8,"DrvType":0.35},"Raise Body and Drive. Use a non-Soft type with the voice's own filter."],
+["DrvType",{"BodyLvl":0.8,"Drive":0.8},"Raise Body and Drive."],
+["FoldT FoldPl Symm",{"BodyLvl":0.8,"Fold":0.75,"Cutoff":0.4},"Raise Body and Fold. Use the filter to compare positions."],
+["LWave LSync LRate LFast LInv LFade Retrig",{"LDest":0.25,"LDepth":0.7},"Raise LFO Depth and choose Pitch to hear the modulation."],
+["LPhase LOne",{"LDest":0.25,"LDepth":0.7,"Retrig":1,"LRate":0.7},"Turn on Retrig and raise LFO Depth."],
+["LDest",{"LDepth":0.8},"Raise LFO Depth."],
+["LDest2 LDepth2",{"LDest2":0.2222222222222222,"LDepth2":0.9},"Choose a second target and move its depth away from zero."],
+["DuckFrom DuckAtt DuckHold DuckRel DuckCrv",{"Duck":0.85,"DuckFrom":0.06},"Raise Duck and select a playing trigger source."],
+["Thresh GRatio GAtt GRel GHP Makeup",{"Glue":0.7,"GMix":0.85,"Thresh":0.3},"Raise Glue Mix and lower the threshold."],
+["FAtt FDecay FSus",{"BodyLvl":0.8,"Env":0.8,"Cutoff":0.25},"Raise Body and filter envelope depth. Lower Cutoff."],
+["Filter Cutoff Reso KeyTrk Env",{"BodyLvl":0.8,"Cutoff":0.45,"FltOwn":1},"Raise Body and use the filter list. Play several pitches."],
+["ArpMode ArpRate ArpPat ArpOct ArpGate",{"Arp":1,"ArpRate":0.8,"ArpMode":0,"ArpOct":0.4},"Enable Arp and hold a chord."],
+["Latch",{"Arp":1,"ArpRate":0.7},"Enable Arp, play a chord and release it."],
+["PTime",{"PEnv":0.86},"Move Pitch Env off centre and play a fresh note."],
+["FMFrom FMAmt FMRat FMNorm FMTone",{"FMFrom":1,"FMAmt":0.85},"Choose a playing FM source and raise Amount."],
+["Glide",{"Voices":0.5},"Select Legato and overlap the notes."],
+["VelAcc",{"Accent":0.9},"Raise Accent and vary velocity below the accent threshold."]
+],
+"brume": [
+["ShDPos",{"ShDrv":0.75,"Tone":0.4,"Model":0.2},"Raise Drive and close the filter partway."],
+["ShDType",{"ShDrv":0.75,"Tone":0.4,"Model":0.2},"Raise Drive to compare types."],
+["ShFTyp ShSym",{"ShFold":0.8,"Tone":0.4,"Model":0.2},"Raise Fold and play a fresh note."],
+["ShFPos",{"ShFold":0.8,"Tone":0.4,"Model":0.2},"Raise Fold and close the filter partway."],
+["ShFAtk ShFDec ShFSus ShFRel",{"ShFAmt":0.85,"FEnv":0.85,"Tone":0.4,"Model":0.2,"ShFSus":0.35,"Release":0.7},"Raise filter envelope depth and lower cutoff. Hold and release a note."],
+["ShDec",{"ShSus":0.25},"Lower Sustain or Hold to hear the decay."],
+["Reso",{"Tone":0.4},"Lower Tone and raise resonance past 30% on the built-in filter."]
+],
+"friche": [
+["ShDPos",{"ShDrv":0.75,"Tone":0.4,"Model":0.2},"Raise Drive and close the filter partway."],
+["ShDType",{"ShDrv":0.75,"Tone":0.4,"Model":0.2},"Raise Drive to compare types."],
+["ShFTyp ShSym",{"ShFold":0.8,"Tone":0.4,"Model":0.2},"Raise Fold and play a fresh note."],
+["ShFPos",{"ShFold":0.8,"Tone":0.4,"Model":0.2},"Raise Fold and close the filter partway."],
+["ShFAtk ShFDec ShFSus ShFRel",{"ShFAmt":0.85,"FEnv":0.85,"Tone":0.4,"Model":0.2,"ShFSus":0.35,"Release":0.7},"Raise filter envelope depth and lower cutoff. Hold and release a note."],
+["ShDec",{"ShSus":0.25},"Lower Sustain or Hold to hear the decay."],
+["Reso",{"Tone":0.4},"Lower Tone and raise resonance past 30% on the built-in filter."]
+],
+"recolte": [
+["ShDPos",{"ShDrv":0.75,"Filter":0.4,"Model":0.2},"Raise Drive and close the filter partway."],
+["ShDType",{"ShDrv":0.75,"Filter":0.4,"Model":0.2},"Raise Drive to compare types."],
+["ShFTyp ShSym",{"ShFold":0.8,"Filter":0.4,"Model":0.2},"Raise Fold and play a fresh note."],
+["ShFPos",{"ShFold":0.8,"Filter":0.4,"Model":0.2},"Raise Fold and close the filter partway."],
+["ShFAtk ShFDec ShFSus",{"ShFAmt":0.85,"FEnv":0.85,"Filter":0.4,"Model":0.2,"ShFSus":0.35},"Raise filter envelope depth and lower cutoff. Hold and release a note."],
+["ShDec",{"ShHold":0},"Lower Sustain or Hold to hear the decay."]
+],
+"graine": [
+["ShDPos",{"Drive":0.75,"Cutoff":0.4},"Raise Drive and close the filter partway."],
+["DrvType",{"Drive":0.75,"Cutoff":0.4},"Raise Drive to compare types."],
+["ShFTyp ShSym",{"ShFold":0.8,"Cutoff":0.4},"Raise Fold and play a fresh note."],
+["ShFPos",{"ShFold":0.8,"Cutoff":0.4},"Raise Fold and close the filter partway."],
+["ShFAtk ShFSus ShFRel",{"FEnv":0.85,"Cutoff":0.4,"ShFSus":0.35,"Release":0.7},"Raise filter envelope depth and lower cutoff. Hold and release a note."]
+],
+"liane": [
+["ShDPos",{"Drive":0.75,"Cutoff":0.4,"Model":0.2},"Raise Drive and close the filter partway."],
+["DType",{"Drive":0.75,"Cutoff":0.4,"Model":0.2},"Raise Drive to compare types."],
+["ShFTyp ShSym",{"ShFold":0.8,"Cutoff":0.4,"Model":0.2},"Raise Fold and play a fresh note."],
+["ShFPos",{"ShFold":0.8,"Cutoff":0.4,"Model":0.2},"Raise Fold and close the filter partway."],
+["ShFSus ShFRel",{"Env":0.85,"Cutoff":0.4,"Model":0.2,"ShFSus":0.35,"ShRel":0.8},"Raise filter envelope depth and lower cutoff. Hold and release a note."],
+["BrLevel BrChord BrBrill BrDet BrCho BrAtt BrSwell",{"Brass":1,"BrLevel":0.8,"BrSwell":0.25},"Turn on Brass, start playback and vary pad pressure."]
+],
+"epine": [
+["FxA FxB",{"PadFx":0.1,"FxMix":0.85},"Select a pad effect and raise Mix."],
+["FxMix",{"PadFx":0.1},"Select a pad effect."],
+["PadFx",{"FxMix":0.85},"Raise the pad effect mix."],
+["BDelay BPitch BLength BTone BSweep BDrive",{"BFamily":0.04,"BMix":0.84,"Filter":0.2},"Choose a B family and raise B Mix."],
+["BMix",{"BFamily":0.04},"Choose a B family."],
+["Gap Climb Accel",{"Burst":0.67,"Gap":0.3},"Set Burst to at least three hits."],
+["Tone Reso Env GTone VelTone",{"Filter":0.2,"Tone":0.42},"Choose a filter model and play at different velocities."],
+["ShFAmt",{"Filter":0.2,"Tone":0.32},"Choose a filter model and lower Tone."],
+["ShFAtk ShFDec ShFSus",{"ShFAmt":0.85,"Filter":0.2,"Tone":0.35,"ShFSus":0.27,"Length":0.85},"Choose a filter model and move filter Env Amount off centre."],
+["ShDType ShDPos",{"ShDrv":0.75,"Filter":0.2,"Tone":0.35},"Raise Drive and enable a filter."],
+["ShFTyp ShFPos ShSym",{"ShFold":0.7,"Filter":0.2,"Tone":0.35},"Raise Fold and enable a filter."],
+["ShDec",{"ShHold":0,"Length":0.89},"Shorten Hold and extend the pad length."],
+["Wave1 To1 Rate1 Climb1 Start1",{"Move1":0.88,"To1":0,"Length":0.82},"Raise Move and choose Pitch to hear the modulation."],
+["Wave2 To2 Rate2 Climb2 Start2",{"Move2":0.88,"To2":0,"Length":0.82},"Raise Move and choose Pitch to hear the modulation."]
+]
+};
+const VOICE_WITH = {
+"SAW": [["Formant",{"Barrel":0.75},"Raise Osc 2."],["N1",{"Barrel":0.75,"Formant":0.76},"Raise Osc 2 and Detune."]],
+"SQUARE": [["N1",{"Formant":0.78},"Raise Width."]],
+"TRI": [["N1",{"Barrel":0.8},"Raise Sine."],["Formant",{"Barrel":0.2},"Lower Sine to hear the triangle."]],
+"SYNC": [["N1",{"Formant":0.75},"Raise Sync."]],
+"BASIC": [["N1",{"Barrel":0.8},"Raise Osc 2."]],
+"SUPERSAW": [["Formant",{"N1":0.86},"Raise SS Mix."]],
+"REESE": [["Formant",{"Barrel":0.85},"Raise Mix to bring out the detuned voices."]],
+"ACID": [["N3 N4 N5",{"N2":1,"Env":0.9,"Cutoff":0.35},"Enable Slow and raise filter Env."],["N6",{"Accent":1},"Raise Accent and play an accented note."]],
+"TB-303": [["N4 N5",{"N3":1,"Env":0.9,"Cutoff":0.35},"Enable Slow and raise filter Env."],["N6",{"Accent":1},"Raise Accent and play an accented note."]],
+"DEVIL": [["N2 N3",{"Accent":1},"Raise Accent and play an accented note."],["N5",{"Reso":0.72},"Use the voice filter and raise Resonance."],["N6",{"Cutoff":0.46,"Reso":0.58},"Use the voice filter and lower Cutoff."]]
+};
+function hearWith(k) {
+const a = k.split(".")[1];
+if (m == "orage") {
+if (a == "Tune") return "Hold Comb and play notes in the rack scale.";
+if (a == "Bend") return "Choose a siren in Rev Cym, then hold the pad.";
+if (a == "Send") return "Use a send bus. Effects Only is ignored on the master.";
+if (a == "Ceiling") return "Drive peaks into the limiter without Ecorce after Orage.";
+if (/^Lex/.test(a)) return "Hold Reverb, Shimmer, Wash or Room.";
+if (/^Lv[1-6]$/.test(a)) return "Hold an effect from this family.";
+if (a == "Order") return "Hold effects from two different families.";
+if (a == "Bypass") return "Hold an effect to compare it with the dry signal.";
+if (a == "Duck" || a == "DuckRel") return "Feed the sidechain and turn up Duck.";
+}
+if (/^InPos\d$/.test(a)) return m == "liane" ? "Raise a bus send and insert Mix. Place moves both slots." : "Raise insert Mix and enable the built-in effects. Place moves both slots.";
+if (/^In(Fam|s)\d$/.test(a)) return "Choose an effect and raise its Mix.";
+if (/^InMix\d$/.test(a)) return "Choose an insert effect first.";
+if (m == "graine" && /^(SlRev|SlEcho|SRev|SEcho|R[vt][AB])$/.test(a)) return "Raise both slot and master sends, lower the pad FX mix and open the bus return.";
+if (/^(SRev|SEcho|SGra|SShi|R[vt][ABCD])$/.test(a)) return comme("racine") ? "Raise Body and open the send and return on an active Core bus." : "Choose a Core effect and raise its send and return.";
+if (m == "pushcore" && /^(Send|Ret|Shut|Pre)[ABCD]$/.test(a)) return "Choose a bus effect and raise the channel send and return.";
+for (const row of PLAY_WITH[m] || []) if (row[0].split(" ").includes(a)) return row[2];
+if (/^In\dP\d$/.test(a)) {
+const f = S[id("InFam" + a[2])], b = S[id("Ins" + a[2])], fx = f && b && f.v ? nomEffet(f.v, b.v) : "";
+const parents = INSERT_PARENTS[fx] || [];
+for (let i = parents.length - 1; i >= 0; i--) if (parents[i][0].includes(a[4])) return "Turn up Mix. " + parents[i][3];
+if (fx == "WIDTH" && a[4] == "3") return "Raise Haas and the insert mix.";
+if (fx == "WIDTH" && a[4] == "1") return "Use a stereo input and raise Mix.";
+if (fx == "WIDTH" && a[4] == "4") return "Use stereo sound or raise Decor and Mix.";
+if (fx == "RE-201" && a[4] == "5") return "Choose mode 5 or higher and raise Mix.";
+if (fx == "MEMORY" && a[4] == "6") return "Raise Depth and Mix.";
+if (fx == "GRAINS" && a[4] == "2") return "Set Sync to Free and raise Mix.";
+if (fx == "SYNC DLY" && (a[4] == "3" || a[4] == "4")) return "Raise Mix, Echo and Feedback.";
+if (fx == "SYNC DLY" && a[4] != "8") return "Raise Echo and Mix.";
+if (fx == "DUB" && a[4] != "8") return "Raise Amount and the insert mix.";
+return "Choose an insert and turn up its mix.";
+}
+if (m == "pollen") {
+if (a == "GDens") return "Choose Grains and set Sync to Free.";
+if (a == "DriftRt") return "Raise Drift.";
+if (/^(Window|Factor|Smear)$/.test(a)) return "Choose Stretch mode.";
+if (/^(Spray|Jitter|GOct|GRev|Spread|Shape|Sync|Size)$/.test(a)) return "Choose Grains mode.";
+}
+if (m == "source" && a == "SpWord") return "Choose One mode and play a new note.";
+if (m == "graine" && a == "ETrack") return "Transpose a pitched sample in Elastic mode.";
+if (m == "graine" && a == "CTrack") return "Transpose and lower the cutoff, or use the filter envelope on SP1200.";
+if (m == "orage") {
+if (a == "C3" && e().ed >= 40 && e().ed <= 42) return "Set Old to one or more bars and cut the band.";
+if (a == "C3" && e().ed == 13) return "Choose Scrub and hold Reverse.";
+if ((a == "C1" || a == "C4") && e().ed == 45) return "Hold Mono on a stereo signal.";
+}
+if (m == "liane" && /^(Model|Cutoff|Reso|Env)$/.test(a)) return "This filter shapes Own Voice. For an external target, use that machine's filter.";
+if (m == "liane" && /^(FAtt|FDecay|ShFSus|ShFRel)$/.test(a)) return "Raise the filter envelope amount.";
+if (/^Duck(Att|Hold|Rel|Crv|From)$/.test(a)) return "Turn up Duck and play the key signal.";
+if (comme("racine")) {
+const family = S[id("Family")], f = family.o[family.v];
+for (const row of VOICE_WITH[f] || []) if (row[0].split(" ").includes(a)) return row[2];
+if (f == "THEREMIN" && (a == "N4" || a == "N5")) return "Hold a note and move the pitch strip.";
+if (f == "THEREMIN" && a == "N6") return "Vary pad pressure while holding a note.";
+if ((f == "SYRINX" && a == "Formant") || (/^(SYRINX|OSCAR)$/.test(f) && /^N[123]$/.test(a)) || (f == "SID" && /^N[46]$/.test(a)) || (f == "MOTHER32" && /^N[16]$/.test(a)) || (/^(SUB 37|MBRUTE)$/.test(f) && /^N[12]$/.test(a)) || (/^(TRAVELER|XPANDER)$/.test(f) && a == "N1") || (f == "CS-30" && /^N[1-5]$/.test(a)) || (f == "BENJOLIN" && /^N[23]$/.test(a))) return "Use the voice's own filter.";
+if (/^(FMNorm|FMRat|FMTone)$/.test(a)) return "Choose a playing FM source and raise Amount.";
+if (a == "XRat") return "Choose an X-Mod type and raise Amount.";
+if (a == "FFM") return "Choose a 303 or Ladder filter that takes FM.";
+if (/^L(Wave|Rate|Sync|Phase|Fade|Inv|One|Fast)$/.test(a)) return "Choose an LFO target and raise Depth.";
+if (/^Echo(Time|Fbk)$/.test(a)) return "Raise Body and the echo send.";
+}
+if (comme("canopee") || m == "foret") {
+if (comme("canopee")) {
+const eng = S[id("Engine")], name = eng ? String(eng.o[eng.v]).toUpperCase() : "";
+if (a == "Reso" && /PIANO/.test(name)) return "Raise Pedal for sympathetic resonance.";
+if (/JUNO/.test(name) && /^(Attack|Decay|Sustain|Release)$/.test(a)) return "Set VCA to ENV or raise filter Env.";
+if (a == "Release" && /MALLET/.test(name)) return "Choose Vibes or Celesta and lower Pedal.";
+if (a == "LRate" && /MALLET/.test(name)) return "Turn Sync off and raise tremolo depth.";
+if (a == "Release" && /PIANO/.test(name)) return "Lower Pedal and release a low note.";
+if (a == "Decay" && /WIND/.test(name)) return "Keep Breath below maximum.";
+if (a == "Decay" && /ORGAN/.test(name)) return "Enable Percussion or lower Sustain.";
+if (a == "Decay") return "Lower Sustain and hold the note.";
+if (a == "LRate" && /TINE|WURL/.test(name)) return "Raise tremolo depth or use pressure.";
+if (a == "LRate" && /ORGAN/.test(name)) return "Enable vibrato or chorus.";
+if (a == "LRate" && /VECTOR/.test(name)) return "Choose a Motion and raise its depth.";
+if (a == "LRate" && /ADDITIVE/.test(name)) return "Raise Sweep.";
+if (a == "LRate" && /TERRAIN/.test(name)) return "Hold a note to hear the orbit rotate.";
+if (a == "LRate" && /DIGITAL/.test(name)) return "Raise Vibrato or Motion.";
+if (a == "LRate" && /SCANNED|TX81Z|POLY SEM|WIND/.test(name)) return "Raise Vibrato and hold the note.";
+if (a == "LRate") return "Raise modulation depth and hold through the delay.";
+if (/^(Cutoff|Reso|Env)$/.test(a) && /ONDE/.test(name)) return "Enable filter 1.";
+}
+if (comme("canopee") && (a == "Cutoff" || a == "Reso")) return "For voices without this control, enable the layer filter.";
+if (a == "ChoMode") return "Turn up Chorus.";
+if (a == "EcHi" || a == "EcLo") return "Raise the echo send and feedback.";
+if (/^(EchoTime|EchoFbk|EcPing|EchoTone|EchoRet)$/.test(a)) return "Raise the echo send.";
+if (/^Rv(Time|Pre|Damp|Size|Tone|Ret)$/.test(a)) return "Raise the reverb send.";
+}
+if (m == "brume" || m == "friche") {
+const engine = S[id("Engine")], name = engine.o[engine.v];
+if (a == "Engine" && /^(Grains|Tape|Mimeo)$/.test(name)) return "Feed this engine from a playing layer or an audio input.";
+if (a == "Swell") return "The next note rises over this time. Release it and play it again.";
+if (a == "Release") return "Time to fade when you next let go.";
+if (a == "Engine" && name == "Binaural") return "Wear headphones so each ear hears a different pitch.";
+for (const row of LAYER_WITH[name] || []) if (row[0].split(" ").includes(a)) return row[2];
+if (name == "Plonk") {
+if (a == "E11h") return "Move Pitch Envelope away from zero.";
+if (a == "E21c") return "Move Mallet To Noise toward Mallet and strike again.";
+if (/^E21[adef]$|^E22/.test(a)) return "Move Mallet To Noise toward Noise and strike again.";
+if (/^E31[ab]$/.test(a)) return "Move X away from zero and raise X Depth.";
+if (/^E31[cd]$/.test(a)) return "Move Y away from zero and raise Y Depth.";
+}
+if (name == "Grains") {
+if (a == "E11d") return "Turn On The Beat off to use Intensity.";
+if (a == "E22d") return "Enable Follow and Follow Loop, then adjust Hold.";
+if (a == "E22b" || a == "E22c") return "Enable Follow. Bidirectional speed needs Follow Loop.";
+}
+if (name == "PS-3100") {
+if (a == "E21c") return "Choose the PWM wave.";
+if (a == "E31i") return "Turn on AM.";
+if (a == "E31g" || a == "E31h" || a == "E31d") return "Turn on FM and raise one of its amounts.";
+if (a == "E11f" || a == "E11g") return "Turn on filter modulation.";
+if (/^E32|^E22f$/.test(a)) return "Raise FM By Envelope, turn on FM and set Key Trigger.";
+if (/^E33/.test(a)) return "Select sample and hold as Mod VCA source and raise AM.";
+if (/^E41/.test(a)) return "Leave Partials tuning and play this note.";
+if (/^E12[bcd]/.test(a)) return "Turn up Resonators.";
+}
+if (name == "Mangrove" && a == "E11j") return "Raise Air CV, lower Gate Sustain and play a new note.";
+if (name == "Mangrove" && (a == "E11i" || a == "E11k")) return "Raise Air CV and play a new note.";
+if (name == "Lyra" && a == "Spread") return "Raise the delay mix and set different delay times.";
+if (name == "3Sisters" && a == "Source") return "Choose Source as Input or raise XFM.";
+if (a == "Feed") return name == "3Sisters" ? "Colours the noise or sets the source level." : "Play the source feeding this layer.";
+if (a == "XFM") return "Play the source layer or the neighbouring layer.";
+if (a == "BassMono") return "Use stereo sound with different lows on each side.";
+if (a == "EchoTime") return "Set On The Beat to Off and raise Space and Echo.";
+if (/^(EchoFbk|EcWidth|EcSync)$/.test(a)) return "Raise Space and the echo return.";
+if (a == "Echo" || a == "RvRet" || a == "RvCut") return "Raise Space on a playing layer.";
+if (/^(Program|RvTime|RvPre|RvTone|RvDiff|Shimmer)$/.test(a)) return "Raise Space and the reverb return.";
+}
+if (m == "rosee") {
+if (/^(Own[1-4]|Timbre|Ratio|Index|Symmetry|Order|ModDest|ModShape)$/.test(a)) {
+const src = S[id("Source")], voice = src.o[src.v];
+if (voice == "EXT") return "Feed the chosen input and raise Body for Excite or Mallet.";
+if (voice == "LYRA") return "Raise Osc and strike again. The loudest FX setting wins across Lyra voices.";
+if (voice == "259" && /^(Ratio|Own2|ModDest|ModShape)$/.test(a)) return "Raise Osc and Mod Index, then strike again.";
+return "Raise Osc and play a fresh note without step locks.";
+}
+if (a == "EcToRv") return "Raise the echo send and reverb return.";
+if (/^(Echo|EcPing|EcHold|Zone|Halo)/.test(a) && a != "Echo") return "Raise the echo send and return.";
+if (/^(Rv|Program)/.test(a)) return "Raise Space and the reverb return.";
+}
+if (m == "epine") {
+if (a == "EchoTime" || a == "EchoFbk") return "Raise Space on the pad and Echo.";
+if (/^(Room|Size|RDecay|Damp|Width|Echo)$/.test(a)) return "Raise Space on the pad.";
+}
+if (m == "ecorce" && /^(WidLow|WidHigh|Width|MonoBass|WidLoX|WidHiX)$/.test(a)) return /X$/.test(a) ? "Use stereo sound and change the band width first." : "Use a stereo signal with different left and right sides.";
+if (m == "atelier" || m == "lisiere") {
+if (a == "FMix") return "Choose Parallel or Split routing.";
+if (/^Blend\d?$/.test(a)) return "Use at least three unison voices.";
+if (/^(Detune|Spread|UniMode)\d?$/.test(a)) return "Use more than one unison voice.";
+if (a == "Width") return "Spread the unison voices or pan the oscillators apart.";
+if (a == "NColor" || a == "NType") return "Turn up Noise.";
+if (a == "SubWave" || a == "SubOct") return "Turn up Sub.";
+}
+if (m == "pushcore") {
+if (a == "Width") return "Use a stereo channel with different left and right sides.";
+if (a == "Ratio") return "Raise Comp to hear the compressor.";
+if (/^(Thresh|CAttack|CRel|Knee|ScHp|Makeup|CMix)$/.test(a)) return "Raise Comp, choose a numeric Ratio and turn up Mix.";
+if (/^(Source|Depth|DAttack|DHold|DRel|DCurve|DBand|DShape)$/.test(a)) return "Choose a playing sidechain source and raise Depth.";
+if (/^G(Attack|Hold|Rel|Range)$/.test(a)) return "Raise the gate threshold above Off and lower Range.";
+if (/^M(Thresh|Ratio|Attack|Rel|ScHp)$/.test(a)) return "Turn up master Glue.";
+if (a == "CeilRel") return "Lower the ceiling until peaks reach it.";
+if (/^[ABCD][1-7]$/.test(a)) {
+const z = S["pushcore." + a[0] + "Type"], fx = z && z.o && z.o[z.v];
+if (fx == "SPACE EC" && a[1] == "7") return "Choose mode 5 or higher and raise the bus send.";
+if (fx == "MEM MAN" && a[1] == "5") return "Raise Depth and the bus send.";
+if (fx == "FREEZE" && a[1] == "2") return "Release Hold and raise the bus send.";
+if ((fx == "SPACE EC" && a[1] == "3") || (/^(DM-2|MEM MAN|GRAINS)$/.test(fx) && a[1] == "2")) return "Set Sync to Free and raise the bus send.";
+if (fx == "ECHO" && (a[1] == "3" || a[1] == "4")) return "Raise the send, return and feedback.";
+return "Raise the send and return for this bus.";
+}
+}
+return "";
+}
+// One gesture, including the end marker, for the linked settings of a block.
+function initMenu(x, y, rows) {
+  if (!rows.length) return;
+  bulle = null;
+  menu = { x, y, w: 240, i: -1, o: rows.map((z) => z[0]), pales: rows.map((z) => z[2] ? "Already at its start" : ""), f: (i) => rows[i][1]() };
+}
+function initTrack(pt, p, whole) {
+  const rows = [];
+  if (p && lignesPage().some((l) => l[1] == p && l[0][0] != "P")) {
+    const active = (u) => u && u.qi && (u.on || p == ACC);
+    rows.push(["Initialize steps only", () => {
+      p.forEach((u, j) => { if (active(u)) videLe({ P: p, n: u, i: j }); });
+    }, !p.some(active)]);
+  }
+  rows.push(["Initialize sound only", () => sylve.again(1)]);
+  if (whole) rows.push(["Initialize machine", () => sylve.again(0)]);
+  initMenu(pt.x, pt.y, rows);
+}
+// Length and setup still edit the sound with a step open (see pont.js).
+function settingStep(k, n) {
+  if (!n || /(Len|\.(Su|Op)[A-Z]\w*)$/.test(k)) return null;
+  if (m == "steps" && /\.Pen[VPG]$/.test(k)) return null;
+  return n.qi && M().clesPas && !Object.values(M().clesPas).includes(coupe(k)[2]) ? null : n;
+}
+// A single machine cell can hold several controls (drive, strum, routes).
+// Rebuild just the requested fields from the raw default, in one write.
+function resetFields(keys, c) {
+  let value = sylve.value(c.n);
+  for (const k of keys) {
+    const key = coupe(k);
+    if (!key) return null;
+    const a = S[k], r = rangDe(m, key[2], a, c);
+    if (!r || (!r.part && r.bit === undefined)) return null;
+    const n = a.t == ":" ? 0 : a.t == "=" ? a.o.length : 2;
+    const start = rangVers(r, c.def, c, n);
+    if (start != rangVers(r, value, c, n)) value = rangDonne(r, start, c, n, value);
+  }
+  return value;
+}
+function initGroup(blocks, title) {
+  const cells = [];
+  for (const b of blocks) for (const q of b[2]) {
+    const k = id(q), a = S[k], c = a && a.lien;
+    if (!a || a.t == "^" || a.t == ">" || !(c ? c.max > c.min : a.initializable)) continue;
+    cells.push({ a, b, q, k, c });
+  }
+  if (!cells.length) return {};
+  return { menu: (pt) => {
+    const seen = {}, changed = [], step = pasOuvert();
+    for (const z of cells) {
+      if (!visibles(z.b[2]).includes(z.q)) continue;
+      const n = settingStep(z.k, step), c = z.c;
+      if (n ? !hasOverride(z.k, n, c) : Math.abs(z.a.v - z.a.d) < 0.000001) continue;
+      if (c && seen[c.n]) { seen[c.n].keys.push(z.k); continue; }
+      const item = { keys: [z.k], n, c };
+      if (c) seen[c.n] = item;
+      changed.push(item);
+    }
+    initMenu(pt.x, pt.y, [["Initialize " + title, () => {
+      sylve.end();
+      // Remove overrides before leaving the step to reset global controls.
+      for (const z of changed) if (z.n || !z.c) resetValue(z.keys, z.n, z.c, 0);
+      changed.filter((z) => z.c && !z.n).forEach((z, i) => resetValue(z.keys, null, z.c, i));
+      sylve.end();
+    }, !changed.length]]);
+  }, h: title + " / right click: Initialize" };
+}
+function hasOverride(k, n, c) {
+  return c ? sylve.marks(c.n) & 1 : n.k && k in n.k;
+}
+function resetValue(keys, n, c, i) {
+  if (keys.includes(tourne.k)) tourne.k = "";
+  if (n && c) sylve.unlock(c.n);
+  else if (n) { if (n.k) delete n.k[keys[0]]; }
+  else if (c) {
+    if (ouvertQ) { sylve.lock("", -1); ouvertQ = ""; }
+    const value = resetFields(keys, c);
+    if (value == null) sylve.initialize(c.n, i ? 0 : 1);
+    else sylve.set(c.n, value, i ? 0 : 1);
+  }
+  else S[keys[0]].v = S[keys[0]].d;
+}
+function resetSetting(k) {
+  resetValue([k], settingStep(k, pasOuvert()), S[k].lien, 0);
+  if (S[k].lien) sylve.end();
+}
+// Secondary handles (meters, curves and faders) share the same two gestures.
+function initHandle(reset) {
+  return { double: reset, menu: (pt) => initMenu(pt.x, pt.y, [["Initialize", reset]]) };
+}
+function initDial(k) {
+  return initHandle(() => resetSetting(k));
+}
+function initAxes(keys) {
+  const valid = keys.filter((k) => k && S[k]);
+  if (!valid.length) return {};
+  return { menu: (pt) => initMenu(pt.x, pt.y, valid.map((k) =>
+    ["Initialize " + S[k].n, () => resetSetting(k)])) };
+}
+function initSetting(k, more) {
+  const a = S[k];
+  if (!a || (!a.lien && !a.initializable)) return more;
+  return (pt) => {
+    const rows = more ? [["What moves it", more]] : [];
+    if (a.lien) rows.push(["Setting menu...", () => midiClic(k)]);
+    const n = settingStep(k, pasOuvert());
+    rows.push([n ? "Initialize (follow knob)" : "Initialize (" + texte(k, a.d) + ")", () => resetSetting(k), n ? !hasOverride(k, n, a.lien) : Math.abs(a.v - a.d) < 0.000001]);
+    initMenu(pt.x, pt.y, rows);
+  };
+}
 function regl(q, x, y, r, w, s = 14, autre = null) {
 const k = id(q),
 a = S[k],
+condition = hearWith(k),
 mort = sansEffet(k),
 n = pasOuvert(),
 prop = n && n.k && k in n.k,
 jo = !prop && joue >= 0 && vu(k) !== a.v ? vu(k) : prop ? n.k[k] : null,
 v = a.v,
-relie_ = a.t == ":" && liensLa() && liable(k), leLien = relie_ ? liesA(k).find((o) => o.s == source) : null, // LINKS is open on a source: the knob sets how much it moves it
-aide = relie_ ? `${a.n}: drag up or down, that is how much ${source} moves it. Click: ${leLien ? "take it off" : "link it"}. Wheel: the knob itself.` : `${a.n}: drag up or down. ${mort ? "This sound does not use it now: nothing to hear." : "Right click: what moves it. Double click: its start value."}`;
+relie_ = a.t == ":" && liensLa() && liable(k), leLien = relie_ ? lienBouton(k, source) : null, // LINKS is open on a source: the knob sets how much it moves it
+aide = relie_ ? `${a.n}: drag up or down, that is how much ${source} moves it. Click: ${leLien ? "take it off" : "link it"}. Wheel: the knob itself.` : `${a.n}: drag up or down. ${mort ? "This sound does not use it now: nothing to hear." : "Double click: its start value."}`;
 const titre = T(
 x,
 y - r - (r > 28 ? 13 : 9),
@@ -136,7 +826,7 @@ return (
 titre +
 zone(
 {
-h: a.n,
+menu: initSetting(k), h: (condition ? a.n + ". " + condition : a.n) + (a.lien || a.initializable ? ". Right click: Initialize" : ""),
 clic:
 a.t == "!"
 ? () => {
@@ -182,7 +872,7 @@ return (
 titre +
 zone(
 {
-h: aide,
+setting: k, h: (condition && !relie_ ? a.n + ". " + condition : aide) + (a.lien || a.initializable ? " Right click: Initialize" : ""),
 tire: (dy, dx, d) => (relie_ ? tireLien(k, source, centre0(0.5 + lim(d.v0 + dy / 190, -1, 1) / 2)) : ecrire(k, lim(d.v0 + dy / (/\.T?Len$/.test(k) ? 4 * (NP - 1) : 190), 0, 1))),
 roule: /\.T?Len$/.test(k) ? (u) => ecrire(k, lim(a.v + u / (NP - 1), 0, 1)) : (u, fin) => { // a notch: a hundredth, with Shift a thousandth, one position when it has some
 const c = a.lien, crans = c && c.pas ? c.max - c.min : 0, t = performance.now(), de = tourne.k == k && t - tourne.t < 250 ? tourne.v : prop ? n.k[k] : a.v;
@@ -191,9 +881,9 @@ ecrire(k, tourne.v);
 },
 doux: 1, // Shift held: eight times slower
 v0: () => (relie_ ? (leLien ? leLien.a : 0) : prop ? n.k[k] : a.v),
-fin: (b) => { if (relie_) { const q = b && liesA(k).find((o) => o.s == source); if (!b) lie(k); else if (q && Math.abs(q.a) < 0.015) oteLien(k, q); } else if (!b && midiLa()) midiClic(k); else if (!b && bulle && bulle.q == "mv" && !sansSource()) { bulle.k = regVu = q; rangL = 0; } },
-menu: () => ouvreMv(q, x, y - r),
-double: () => { if (!relie_) ecrire(k, a.d); },
+fin: (b) => { if (relie_) { const q = b && lienBouton(k, source); if (!b) lie(k); else if (q && Math.abs(q.a) < 0.015) oteLien(k, q); } else if (!b && midiLa()) midiClic(k); else if (!b && bulle && bulle.q == "mv" && !sansSource()) { bulle.k = regVu = q; rangL = 0; } },
+menu: initSetting(k, () => ouvreMv(q, x, y - r)),
+double: () => { if (!relie_) resetSetting(k); },
 },
 C(x, y, r + 7, "transparent") +
 (relie_ && !leLien ? C(x, y, r + 5, "none", `stroke="${srcCol(source)}" stroke-width="1.6" stroke-opacity=".75" stroke-dasharray="3 5"`) : bulle && bulle.q == "mv" && id(bulle.k) == k ? C(x, y, r + 8, "none", `stroke="${K.txt}" stroke-width="1.8"`) : "") +
@@ -212,7 +902,7 @@ anneau +
 : midiLa()
 ? T(x, y + r + (r > 28 ? 22 : 17), ditMidi(k) || texte(k, jo ?? v), s, ditMidi(k) ? K.txt : DIM, "middle")
 : zone(
-{ clic: () => tape(k), h: a.n + ": click the number to type a value. Enter takes it, Escape leaves it." },
+{ clic: () => tape(k), menu: initSetting(k), h: a.n + ": click the number to type a value. Enter takes it, Escape leaves it." },
 R(x - Math.min(w, 84) / 2, y + r + 8, Math.min(w, 84), r > 28 ? 19 : 14, 4, "transparent") +
 T(x, y + r + (r > 28 ? 22 : 17), texte(k, jo ?? v), s, jo != null ? K.txt : DIM, "middle"),
 "t",
@@ -391,6 +1081,11 @@ return o;
 return o;
 }
 let dansPage = null; // la fenêtre d'un pas, dessinée à sa place dans la bande du bas (SEQ > THIS STEP) : ni cadre ni titre
+const initPasBouton = (x, y) => {
+if (!bulle || bulle.q != "pas") return "";
+const f = initPas(bulle.n);
+return bouton(x, y, 96, 26, "INITIALIZE", 0, () => { if (f) f(); }, { s: 13, dim: !f, h: f ? "This step keeps its note, all the rest goes back to its start" : "This step is already as it was at first" });
+};
 const cadreB = (x, y, w, h, titre, dedans, px) =>
 dansPage ? ((dansPage.titre = titre), dedans) :
 `<g filter="url(#om)">` +
@@ -401,6 +1096,7 @@ R(x, y, w, h, 14, K.bulle, `stroke="${K.acc}" stroke-width="1.8"`),
 ) +
 "</g>" +
 T(x + 18, y + 29, titre, 17, INK) +
+initPasBouton(x + w - 146, y + 10) +
 zone(
 {
 clic: () => {
@@ -416,13 +1112,14 @@ const ouvreMv = (q, x, y) => {
 bulle = { q: "mv", k: q, x, y };
 regVu = q; rangL = 0; const l = S[id(q)] ? liesA(id(q)) : []; if (l.length && !l.some((o) => o.s == source)) source = l[0].s;
 };
-function curseur(x, y, w, u, f, c, bi) {
+function curseur(x, y, w, u, f, c, bi, reset) {
 const z = bi ? 0.5 : 0;
 return zone(
 {
 tire: (dy, dx, d, p) => f(lim((p.x - x) / w, 0, 1)),
 v0: () => 0,
-h: "Drag sideways.",
+menu: reset ? (pt) => initMenu(pt.x, pt.y, [["Initialize", reset]]) : null,
+h: reset ? "Drag sideways. Right click: Initialize" : "Drag sideways.",
 },
 R(x - 4, y - 10, w + 8, 28, 4, "transparent") +
 R(x, y, w, 8, 4, K.fil, 'opacity=".45"') +
@@ -440,14 +1137,22 @@ const sourcesPlus = (x, y, prend, on) => { const l = autresSources(); return bou
 const DITS = { VELOCITY: "How hard the key is hit", NOTE: "Low notes to the left, high notes to the right", RANDOM: "Another value for each note", PRESSURE: "The finger that presses the key or the pad", KICK: "A dip each time the kick plays" };
 let source = "LFO 1";
 const liensDe = (q) => Object.keys(S).filter((k) => S[k].mv && S[k].mv.length && k.replace(/\d*\..*/, "") == m).flatMap((k) => liesA(k).map((o) => ({ k, o }))).filter((z) => !q || z.o.s == q).filter((z, i, l) => z.o.c == null || l.findIndex((o) => o.o.c == z.o.c && o.o.i == z.o.i && o.o.n == z.o.n) == i); // two places of the page on one setting of the machine: one link
-const ouvreLiens = (q) => { if (M().lesLiens) return M().lesLiens(); bulle = bulle && bulle.q == "liens" && !q ? null : { q: "liens" }; if (q) source = q; };
-const lie = (k) => { const q = liesA(k).find((o) => o.s == source); q ? oteLien(k, q) : poseLien(k, source); };
+const ouvreLiens = (q) => {
+if (M().lesLiens) return M().lesLiens();
+if (bulle && bulle.q == "liens" && !q) { bulle = null; return; }
+replie = 0;
+bulle = { q: "liens", panel: q ? 0 : 1 };
+if (q) source = q;
+else if (!sansSource() && (!(source in SRC) || source == "KICK")) source = "LFO 1";
+};
+const lienBouton = (k, s) => liesA(k).find((o) => o.s == s && (!(bulle && bulle.panel) || !!o.n == !!bulle.note));
+const lie = (k) => { const q = lienBouton(k, source); q ? oteLien(k, q) : poseLien(k, source); };
 const blocDe = (k) => (M().ou[k.split(".")[1]] || ["SEQ"])[0];
 function fenPas() {
 if (M().carte) return M().carte(bulle.n, bulle.i); // la carte d'un pas, propre à la machine
 const n = bulle.n, bend = comme("racine") && !M().sansBend, j = deuxInserts_() ? slotPas_ : 0, extra = n[j ? "ins2" : "ins"] ? 68 : 10, w = 620, h = (bend ? 236 : 194) + extra, q_ = plan().seq, g_ = (bulle.l || 0) + 10, x = lim(bulle.x + g_ + w < W - 12 ? bulle.x + g_ : bulle.x - g_ - w, 12, W - w - 12), y = lim(bulle.y, 56, Math.max(56, Math.min(basVu() - 8, q_.y + q_.h) - h)), ks = cellesPas_(n); let o = "", X = x + 18;
 const choix = (xx, yy, l, t, liste_, i, f, h_) => liste(xx, yy, l, 32, t, () => { menu = { x: xx, y: yy, w: l, o: liste_, i, f }; }, { s: t.length * 7.4 > l - 26 ? 12 : 14, h: h_ });
-if (!ks.length) o += T(x + 18, y + 62, "Turn any knob: it changes on this step only.", 14, DIM);
+if (!ks.length) o += T(x + 18, y + 62, "Turn a knob here. The step keeps the difference as you move the main knob.", 14, DIM);
 ks.slice(0, 6).forEach((k) => { const t = nomPuce_(n, k) + " " + texte(k, n.k[k]), l = 34 + t.length * 6.9; if (X + l > x + w - 16) return; o += zone({ clic: () => { delete n.k[k]; }, h: "Click: this knob goes back to what the other steps have" }, R(X, y + 44, l, 28, 14, K.noir, `stroke="${K.txt}" stroke-width="1.2"`) + T(X + 12, y + 63, t, 13, K.txt) + T(X + l - 13, y + 63, "×", 15, INK, "middle")); X += l + 6; });
 const yi = y + 84;
 o += (deuxInserts_() ? slotChoix_(x + 14, yi + 4) : T(x + 18, yi + 21, "INSERT", 13, K.txt)) + insertPas(n, j, x + 94, yi, w - 198);
@@ -586,7 +1291,7 @@ let plume_ = null; // la courbe qu'on dessine à la souris
 let replie = 0, cherche = "", rangG = 0, rangL = 0, regVu = "", vifL = null;
 const SEVE_ = { ordre: [0, 1, 10, 6, 5, 14, 3, 9, 7, 11, 12, 2, 4, 8, 13, 15], noms: ["LFO", "FREE", "ENVELOPE", "RANDOM", "FOLLOWER", "STEPS", "CURVE", "TURING", "MIX", "WOGGLE", "LINKED", "DÉJÀ VU", "MUSE", "DELAY", "GRID", "SLOPE"], // SÈVE's own words (seve.js): the types, then the four settings of each
 regs: [["Rate", "Shape", "Start", "Pace"], ["Rate", "Shape", "Start", "Pace"], ["Decay", "Attack", "Starts On", "Notes Of"], ["Rate", "Spread", "", "Pace"], ["Release", "Gain", "", "Listens To"], ["Step", "Glide", "Length", "Pace"], ["Length", "Plays", "Grid", "Once: On"], ["Rate", "Change", "Length", "Stairs"], ["Curve A", "Mixed By", "Curve B", ""], ["Rate", "Nervous", "Nearby", "Gives"], ["First Lasts", "Shape", "Closer", "Plays"], ["Rate", "New, Loop", "To Edges", "Loop"], ["Step", "Air", "Loop", "Gives"], ["Step", "Late By", "Copy Of", ""], ["Columns", "Rows", "Glide", "Path"], ["Rise", "Fall", "Follows", "Gives"]], fin: ["Amplitude", "Offset", "Smoothing"] };
-const numSeve = (s) => (/^SÈVE \d+$/.test(s) ? +s.split(" ")[1] : 0), liensLa = () => !!bulle && bulle.q == "liens" && !sansSource();
+const numSeve = (s) => (/^SÈVE \d+$/.test(s) ? +s.split(" ")[1] : 0), liensLa = () => !!bulle && bulle.q == "liens" && (!bulle.panel || (bulle.panel == 1 && !bulle.unavailable)) && !sansSource();
 const court = (t, n) => { const u = String(t).split("&amp;").join("&").split("&lt;").join("<"); return (u.length > n ? u.slice(0, Math.max(1, n - 1)) + "." : u).split("&").join("&amp;"); };
 const elDe = (k) => (+k.split(".")[0].slice(m.length) || 1) - 1, nomElt = (i) => { if (comme("foret")) return PISTES[i][0]; const t = nomsSons()[i] || ""; return !t ? String(i + 1) : t.slice(-2) == " " + (i + 1) || M().son.length < 2 ? t : (comme("racine") ? "AB"[i] : i + 1) + " " + t; };
 const nomReg = (k) => { const q = k.split(".")[1], n = S[k].n || q, b = /^(Amount|Level|Mix|Rate|Depth|Tune|Decay|Attack|Release|Time|Tone|Size|Type|Width|Color)$/.test(n) && !/^X\d/.test(q) ? blocCourt(q) : ""; return b && b.toUpperCase().indexOf(n.toUpperCase()) < 0 ? b + " " + n : n; };
@@ -604,6 +1309,14 @@ const montreReg = (z) => { vaA(z.o, z.p); regVu = z.q; }; // its page opens belo
 function reglagesSource() {
 const n = numSeve(source), G = reglesDe(source), l = [], un = (g, i, nom_) => l.push({ n: nom_, mots: g[4].length ? g[4] : null, i: Math.round(g[3] - g[1]), u: lim((g[3] - g[1]) / (g[2] - g[1] || 1), 0, 1), dit: g[5], bi: g[1] < 0, met: (v) => poseRegle(source, i, g[4].length ? g[1] + v : g[1] + v * (g[2] - g[1])) });
 if (n) { const t = G[0] ? Math.round(G[0][3]) : 0; G.forEach((g, i) => { if (!i || (t == 6 && i == 4 && G[2] && !G[2][3])) return; const nom_ = i < 5 ? (SEVE_.regs[t] || [])[i - 1] : i < 8 ? SEVE_.fin[i - 5] : t == 6 ? "Time" : ""; if (nom_) un(g, i, nom_); }); return l; }
+if (/^SLOW LFO [1-8]$/.test(source) && (m == "brume" || m == "friche")) {
+const layer = +source.slice(-1) - 1;
+for (const q of ["MShape", "MSync", "MRate", "MDepth", "MOffset"]) {
+const k = cleA(q, layer), a = S[k];
+if (a) l.push({ n: a.n, mots: a.t == ":" ? null : a.o, i: a.v, u: a.v, dit: texte(k, a.v), met: (v) => ecrire(k, v) });
+}
+return l;
+}
 const B = source == "LFO 1" && M().ong.MOD && M().ong.MOD.LFO; // the LFO of the machine: the knobs of its page MOD, LFO
 if (Array.isArray(B)) for (const b of B) for (const q of visibles(b[2])) { const k = id(q), a = S[k]; if (a && (a.t == ":" || a.t == "=" || a.t == "!") && l.length < 8) l.push({ n: a.n, mots: a.t == ":" ? null : a.t == "!" ? ["off", "on"] : a.o, i: a.v, u: a.v, dit: texte(k, a.v), met: (v) => ecrire(k, v) }); }
 if (!l.length) G.forEach((g, i) => un(g, i, g[0])); return l.slice(0, 8);
@@ -634,8 +1347,8 @@ const p = Math.min(40, (h - 30) / 3), c = srcCol(source), E_ = par ? [["Click a 
 E_.forEach(([t, d], i) => { const Y = y + 30 + i * p + p / 2 - 4; o += C(x + 14, Y, 12, c) + T(x + 14, Y + 5, i + 1, 14, K.enc, "middle") + T(x + 36, Y + 5, t, 15, INK) + T(x + 216, Y + 5, court(d, 40), 13.5, DIM); }); return o;
 }
 l.slice(de, de + n).forEach(({ k, o: q }, i) => { const Y = y + 30 + i * 40, c = srcCol(q.s), nom_ = par ? q.s : nomReg(k), lieu = par ? (numSeve(q.s) ? "shared by all" : autresSources().includes(q.s) ? "from elsewhere" : "of " + M().nom) : lieuDe(k);
-o += R(x, Y, w, 36, 9, K.noir) + `<g opacity="${q.off ? 0.45 : 1}">` + zone({ clic: () => (par ? versSource(q.s) : versReg(k)), h: par ? `${nom_}: all that it moves, its curve, its settings` : `${nom_}: all that moves it` }, R(x, Y, 156, 36, 9, "transparent") + R(x + 5, Y + 7, 3.5, 22, 1.7, c) + T(x + 16, Y + 16, court(nom_, 19), 13.5, INK) + T(x + 16, Y + 30, court(lieu, 21), 12, DIM)) + curseur(x + 170, Y + 14, 128, 0.5 + q.a / 2, (u) => doseLien(k, q, centre0(u)), c, 1) + "</g>" + T(x + 360, Y + 23, signe(Math.round(q.a * 100)) + " %", 13.5, q.off ? DIM : INK, "end")
-+ bouton(x + 366, Y + 5, 28, 26, "±", 0, () => doseLien(k, q, -q.a), { s: 15, h: `The other way round: ${q.s} moves ${par ? qui : nom_} by ${signe(Math.round(-q.a * 100))} %` }) + bouton(x + 397, Y + 5, 36, 26, q.off ? "OFF" : "ON", !q.off, () => coupeLien(k, q), { s: 12, h: q.off ? "Click: it moves it again, as before" : "Click: it stops, and the link is kept" }) + (noteDe(q.s) ? bouton(x + 436, Y + 5, 42, 26, "NOTE", q.n, () => parNote(k, q), { s: 12, h: "Per note: each note has its own movement" }) : "") + zone({ clic: () => oteLien(k, q), h: "Take this link away" }, C(x + w - 11, Y + 18, 11, "transparent") + T(x + w - 11, Y + 24, "×", 17, INK, "middle")); });
+o += R(x, Y, w, 36, 9, K.noir) + `<g opacity="${q.off ? 0.45 : 1}">` + zone({ clic: () => (par ? versSource(q.s) : versReg(k)), menu: (pt) => initMenu(pt.x, pt.y, [["Initialize", () => oteLien(k, q)]]), h: par ? `${nom_}: all that it moves, its curve, its settings` : `${nom_}: all that moves it` }, R(x, Y, 156, 36, 9, "transparent") + R(x + 5, Y + 7, 3.5, 22, 1.7, c) + T(x + 16, Y + 16, court(nom_, 19), 13.5, INK) + T(x + 16, Y + 30, court(lieu, 21), 12, DIM)) + curseur(x + 170, Y + 14, 128, 0.5 + q.a / 2, (u) => doseLien(k, q, centre0(u)), c, 1, () => oteLien(k, q)) + "</g>" + T(x + 360, Y + 23, signe(Math.round(q.a * 100)) + " %", 13.5, q.off ? DIM : INK, "end")
++ bouton(x + 366, Y + 5, 28, 26, "±", 0, () => doseLien(k, q, -q.a), { s: 15, h: `The other way round: ${q.s} moves ${par ? qui : nom_} by ${signe(Math.round(-q.a * 100))} %` }) + bouton(x + 397, Y + 5, 36, 26, q.off ? "OFF" : "ON", !q.off, () => coupeLien(k, q), { s: 12, h: q.off ? "Click: it moves it again, as before" : "Click: it stops, and the link is kept" }) + (noteDe(q.s) ? bouton(x + 436, Y + 5, 42, 26, "NOTE", q.n, () => parNote(k, q), { s: 12, h: "Per note: each note has its own movement" }) : "") + zone({ clic: () => oteLien(k, q), menu: (pt) => initMenu(pt.x, pt.y, [["Initialize", () => oteLien(k, q)]]), h: "Take this link away. Right click: Initialize" }, C(x + w - 11, Y + 18, 11, "transparent") + T(x + w - 11, Y + 24, "×", 17, INK, "middle")); });
 return o;
 }
 function colOu(x, y, w, h, par, a) { // where it goes: the settings of the machine, one page at a time or by a word
@@ -648,13 +1361,31 @@ l.slice(de, de + n).forEach((z, i) => { const X = x + (i % 4) * pw, Y = y + 57 +
 o += zone({ clic: () => { if (par) { montreReg(z); rangL = 0; bulle = { q: "mv", k: z.q, x: 0, y: 0 }; } else { if (!mien) montreReg(z); lie(z.k); } }, h: par ? `${z.n}, ${lieuDe(z.k)}: what moves it` : mien ? `Click: ${source} no longer moves ${M().nom} ${z.n}` : `Click: ${source} moves ${M().nom} ${z.n}` }, R(X, Y, pw - 4, 23, 7, on && !par ? c : on ? K.sel : K.noir, on && par ? `stroke="${K.txt}" stroke-width="1.6"` : !on && q.length ? `stroke="${srcCol(q[0].s)}" stroke-width="1.3" stroke-opacity=".8"` : "") + T(X + (pw - 4) / 2, Y + 16, court(li, Math.floor((pw - 12) / 6.9)), 12.5, on && !par ? "#14100B" : INK, "middle")); });
 return o;
 }
+function tabsLiens(x, y) {
+let X = x + 12, o = "";
+const ouvre = (panel) => { replie = 0; bulle = { q: "liens", panel }; };
+for (const [t, lg, n, f] of [
+["ALL LINKS", 108, 1, () => ouvre(1)],
+["CURVES", 92, 0, () => ouvreSeve(numSeve(source) || 1)],
+["NOTES", 84, 2, () => ouvre(2)],
+["SOUND", 84, 3, () => ouvre(3)],
+["XL AND MACROS", 148, 0, () => { bulle = null; sylve.linksTab(3); }],
+["UNDO", 76, 0, () => sylve.linksUndo()]]) {
+o += bouton(X, y + 8, lg, 30, t, n && bulle.panel == n, f, { s: 17, h: "LINKS " + t });
+X += lg + 6;
+}
+return o;
+}
 function fenLiens(r) {
 const { x, y, w } = r, par = bulle.q == "mv", k = par ? id(bulle.k) : "", a = par ? S[k] : null; if (par && !a) return ""; vifL = null;
-if (sansSource()) return cadreB(x, y, w, 88, par ? nomReg(k) : "LINKS", T(x + 18, y + 62, M().ditLiens || "Nothing moves by itself in " + M().nom + ": the sources and the curves of SÈVE move the machines that make a sound.", 15, INK));
+const tabs = tabsLiens(x, y), panel = bulle.panel, vide = sansSource();
+if (vide && !panel) return cadreB(x, y, w, 88, "", tabs + T(x + 18, y + 62, M().ditLiens || "Nothing moves by itself in " + M().nom + ": the sources and the curves of SÈVE move the machines that make a sound.", 15, INK));
 const ok = !par || liable(k), tous = liensDe(), l = par ? (ok ? liesA(k).map((o) => ({ k, o })) : []) : tous.filter((z) => z.o.s == source), noms_ = l.map((z) => (par ? z.o.s : nomReg(z.k))).filter((t, i, L_) => L_.indexOf(t) == i), suite = noms_.slice(0, 6).join(", ") + (noms_.length > 6 ? " and " + (noms_.length - 6) + " more" : ""), xt = x + w - 330;
 const titre = court(!par ? source + (l.length ? " moves " + suite : " moves nothing yet") : !ok ? `Nothing can move ${a.n}: it is a choice of the whole machine` : l.length ? nomReg(k) + " is moved by " + suite : "Nothing moves " + nomReg(k) + " yet", 138), un = () => { const q = regVu && S[id(regVu)] ? id(regVu) : ""; return l.length ? l[0].k : q || (liables()[0] || {}).k; };
-let o = bouton(xt, y + 9, 108, 28, "BY SOURCE", !par, () => { bulle = { q: "liens" }; }, { s: 13, h: "One source: its movement, and all that it moves" }) + bouton(xt + 112, y + 9, 108, 28, "BY SETTING", par, () => { const q = un(); if (!par && q) versReg(q); }, { s: 13, h: "One setting: all that moves it. A right click on a knob leads here too" }) + bouton(xt + 224, y + 9, 56, 28, replie ? "OPEN" : "FOLD", 0, () => { replie = replie ? 0 : 1; }, { s: 13, h: replie ? "The whole window again" : "Only this line: the sequence comes back under it, the knobs stay ready to link" });
-if (replie) return cadreB(x, y, w, 46, titre, o);
+let o = tabs + bouton(xt, y + 9, 108, 28, "BY SOURCE", !par && !panel, () => { replie = 0; bulle = { q: "liens" }; }, { s: 16, h: "One source: its movement, and all that it moves" }) + bouton(xt + 112, y + 9, 108, 28, "BY SETTING", par, () => { const q = un(); if (!par && q) { replie = 0; versReg(q); } }, { s: 16, h: "One setting: all that moves it. A right click on a knob leads here too" }) + bouton(xt + 224, y + 9, 56, 28, replie ? "OPEN" : "FOLD", 0, () => { replie = replie ? 0 : 1; }, { s: 16, h: replie ? "The whole window again" : "Only this line: the sequence comes back under it, the knobs stay ready to link" });
+const dit = panel ? M().nom + (panel == 1 ? bulle.unavailable ? " · Choose a source for its knobs" : " · " + source + (bulle.note ? " · per note" : "") : panel == 2 ? " · Who plays whose notes" : " · Sends and sound") : titre;
+o += T(x + 656, y + 29, court(dit, 66), 15, INK);
+if (replie || panel) return cadreB(x, y, w, 46, "", o);
 const h = r.h, yc = y + 46, yb = y + 84, hb = h - 96, met = (s) => { const q = l.find((z) => z.o.s == s); source = s; if (q) oteLien(k, q.o); else poseLien(k, s); }, prend = (s) => { if (!par) { source = s; rangL = 0; } else if (ok) met(s); }; let X = x + 18;
 const puce = (s, lg, t) => { const c = srcCol(s), nb = tous.filter((z) => z.o.s == s).length, sur = par ? l.some((z) => z.o.s == s) : source == s; o += zone({ clic: () => prend(s), h: !par ? `${s}: ` + (nb ? `it moves ${nb} setting${nb > 1 ? "s" : ""} here` : "it moves nothing here yet") : sur ? `Click: ${s} no longer moves ${nomReg(k)}` : `Click: ${s} moves ${nomReg(k)}` }, R(X, yc, lg, 30, 8, sur ? c : K.noir, !sur && nb && !par ? `stroke="${c}" stroke-width="1.6"` : "") + T(X + lg / 2, yc + 20, t, 13, sur ? "#14100B" : nb && !par ? c : INK, "middle")); X += lg + 5; };
 for (const s in SRC) puce(s, 14 + s.length * 7.4, s); const autre = !par && autresSources().includes(source) ? source : ""; o += sourcesPlus(X, yc, prend, autre); X += (autre ? 14 + autre.length * 7.4 : 76) + 16;
@@ -663,7 +1394,7 @@ const x1 = x + 18, w1 = 540, x2 = x1 + w1 + 22, w2 = 500, x3 = x2 + w2 + 22, w3 
 if (n && seveLa()) { const t = reglesDe(source)[0], v = t ? Math.round(t[3]) : 0, O_ = SEVE_.ordre; const etroit = wg < 260, lt = wg - (etroit ? 58 : 118); o += liste(x1, yb, lt, 26, SEVE_.noms[v] || "", MENU(x1, yb, 150, O_.map((i) => SEVE_.noms[i]), (i) => poseRegle(source, 0, O_[i]), O_.indexOf(v)), { s: 13, h: "What this curve is: a wave, steps, chance, a curve to draw..." }) + bouton(x1 + lt + 4, yb, 54, 26, "DICE", 0, () => desSeve(n), { s: 12.5, h: "The same kind, with new dice" }) + (etroit ? "" : bouton(x1 + lt + 62, yb, 56, 26, "SÈVE ›", 0, () => ouvreSeve(n), { s: 12.5, h: `The sixteen curves in large, on curve ${n}` })); yg += 32; }
 o += mouvement(x1, yg, wg, yb + hb - yg, c); G.slice(0, rg * nc).forEach((g, i) => { o += petitReglage(x1 + wg + 12 + Math.floor(i / rg) * (wr + 8), yb + (i % rg) * 48, wr, g, c); });
 for (const X_ of [x2 - 11, x3 - 11]) o += L(`M${X_} ${yb}V${yb + hb}`, K.fil, 1, 0.4);
-return cadreB(x, y, w, h, titre, o + (ok ? colLiens(x2, yb, w2, hb, l, par, k) : titreC(x2, yb, "WHAT MOVES IT") + T(x2, yb + 48, "This one is set by hand only.", 15, INK) + T(x2, yb + 72, "Choose another setting on the right.", 13.5, DIM)) + colOu(x3, yb, w3, hb, par, k));
+return cadreB(x, y, w, h, "", o + (ok ? colLiens(x2, yb, w2, hb, l, par, k) : titreC(x2, yb, "WHAT MOVES IT") + T(x2, yb + 48, "This one is set by hand only.", 15, INK) + T(x2, yb + 72, "Choose another setting on the right.", 13.5, DIM)) + colOu(x3, yb, w3, hb, par, k));
 }
 const effetsDe = (f) => (f ? LI.familles[FAMS[f - 1]] : ["none"]), nomEffet = (a, b) => effetsDe(a)[b] || effetsDe(a)[0], reglDe = (a, b) => (a ? LI.params[FAMS[a - 1] + "/" + nomEffet(a, b)] : []);
 const tenus = {}; // les gestes gardés tant qu'on appuie : "Id~Nom^"
@@ -692,7 +1423,19 @@ if (M().visibles) ks = M().visibles(ks);
 const LJ = M().li || LI, fam = comme("racine") ? S[id("Family")].o[S[id("Family")].v] : "";
 return ks.filter((k) => {
 const a = S[id(k)], pour = FORME[nomA("racine") == m ? "racine." + k : k]; if (pour && !pour.includes(fam)) return false;
+if (k == "Times" && ks.includes("Next") && !S[id("Next")].v) return false;
 if (a.lien === null && !/^Own/.test(k) && (LIENS[m] || {})[k]) return false; // un réglage d'un autre moteur : la machine ne l'a pas en ce moment
+if (comme("racine") && /^(FMFrom|FMRat|FMNorm|FMAmt|FMTone|XMod|XRat|XAmt|Table)$/.test(k) && sansEffet(id(k))) return false;
+if (m == "canopee" && k == "LRate" && S[id("JRate")] && S[id("JRate")].lien) return false; // Juno has Rate beside Delay and Pitch
+if ((m == "source" || m == "pollen") && k == "Detune" && a.lien && ks.includes("Tune")) {
+  const nativeTune = S[id("Tune")].lien;
+  if (nativeTune && sylve.words(a.lien.n, -4) != "1") return false;
+  a.n = nativeTune ? "Tune A+B" : "Tune";
+}
+// The layer filter can take over a missing cutoff or resonance. Ask the current sound.
+if (comme("canopee") && a.lien && /^(Detune|Cutoff|Reso|Env|Attack|Decay|Sustain|Release|LRate)$/.test(k) && sylve.words(a.lien.n, 0) == "--") return false;
+// PRE and POST are adjacent on these voices. A and B share one position.
+if ((m == "rosee" || m == "brume" || m == "friche") && /^InPos[12]$/.test(k)) return false;
 if (m == "foret" && k == "SPick" && a.lien) {
   const c = a.lien, file = parCle[(e().ed + 1) + "_file/" + e().ed];
   if (file) a.o[0] = +sylve.words(file.n, -4) ? "OWN" : "OWN (empty)";
@@ -718,10 +1461,10 @@ for (let i = 0; i < nb; i++) { const c = [en[i], ...(deux && en[i + nb] ? [en[i 
 const so = (L_) => L_.reduce((a, c) => a + c[1], 0), des = b[1] == "macro" ? 860 : b[1] ? 128 : 0; return { b, deux, rl, cl, ce, des, ne: en.length, con: 26 + des + so(cl) + so(ce), min: Math.max(26 + des + so(cl) + so(ce), b[0].length * 9.6 + 30) };
 }
 function carte(x, y, w, h, f) {
-const [titre, des] = f.b, yy = y + 27, H = h - 30, reste = w - (/^(Su|Op)[A-Z]/.test(f.b[2][0]) ? f.con : f.min), nb = f.ce.length, nl = f.cl.length, el = nl ? Math.min(34, (reste * (nb || des ? 0.25 : 1)) / nl) : 0, ek = nb ? Math.min(des ? 34 : 90, (reste - el * nl) / nb) : 0, wd = des ? f.des + reste - el * nl - ek * nb : 0; let o = R(x, y, w, h, 11, "url(#tir)") + T(x + 13, y + 19, titre, 13, K.acc, "start", 'letter-spacing="1.4"'), X = x + 13;
+const [titre, des] = f.b, yy = y + 27, H = h - 30, reste = w - (/^(Su|Op)[A-Z]/.test(f.b[2][0]) ? f.con : f.min), nb = f.ce.length, nl = f.cl.length, el = nl ? Math.min(34, (reste * (nb || des ? 0.25 : 1)) / nl) : 0, ek = nb ? Math.min(des ? 34 : 90, (reste - el * nl) / nb) : 0, wd = des ? f.des + reste - el * nl - ek * nb : 0; let o = zone(initGroup([f.b], titre), R(x, y, w, h, 11, "url(#tir)") + T(x + 13, y + 19, titre, 13, K.acc, "start", 'letter-spacing="1.4"')), X = x + 13;
 if (des) { o += R(X, yy, wd - 10, H - 5, 8, K.noir) + dessin(des, X + 6, yy + 4, wd - 22, H - 13, 2.6); X += wd; }
 const pl = Math.min(62, H / f.rl), y0 = yy + (H - pl * f.rl) / 2;
-for (const [ks, l0] of f.cl) { const ll = Math.min(l0 + el, 190) - 9; ks.forEach((k, j) => { const a = S[id(k)], on = a.t == "!" && a.v, Y = y0 + j * pl + pl / 2 - 6, t = a.t == "^" ? "" : texte(id(k), a.v) ?? ""; if (a.t == "^") { const kk = id(k); o += zone({ h: a.n + ": while you hold it", v0: () => { if (M().reste && M().reste(k)) return 0; tenus[kk] = 1; if (M().geste) M().geste(k); return 0; }, fin: () => { tenus[kk] = 0; } }, R(X, Y - 11, ll, 38, 8, tenus[kk] ? "url(#tchOn)" : "url(#tch)") + T(X + ll / 2, Y + 13, a.n, a.n.length * 7 > ll - 8 ? 11 : 13, tenus[kk] ? K.enc : INK, "middle")); return; } if (a.t == ">") { const kk = id(k), xx = X, dit = REPONSE[kk] && REPONSE[kk].t, tt = dit || a.n; o += zone({ clic: () => (a.pale ? repond(kk, a.pale) : agit(kk, xx, Y - 11, ll)), h: (AIDE_SU[k] || a.n) + (a.pale ? ". " + a.pale : "") }, R(X, Y - 11, ll, 38, 8, dit ? K.sel : "url(#tch)", dit ? `stroke="${K.acc}" stroke-width="1.4"` : "") + T(X + ll / 2, Y + 13, tt, lim((ll - 12) / (tt.length * 0.53), 9.5, 13), dit ? K.txt : a.pale ? FAINT : INK, "middle")); return; } const appr = midiLa() && ditMidi(id(k)); o += T(X + 2, Y - 5, a.n, a.n.length * 6.6 > ll ? 11 : 12.5, sansEffet(id(k)) ? FAINT : INK) + (a.t == "!" ? bouton(X, Y, ll, 27, appr || (on ? "ON" : "OFF"), on, () => { if (midiLa()) return midiClic(id(k)); poseV(id(k), a.v ? 0 : 1); }, { s: 13, h: AIDE_SU[k] || a.n }) : liste(X, Y, ll, 27, appr || t, ouvreMenu(id(k), X, Y, ll), { s: t.length * 7.4 > ll - 28 ? (t.length * 6 > ll - 26 ? 10.5 : 12) : 13.5, h: AIDE_SU[k] || a.n })); }); X += l0 + el; }
+for (const [ks, l0] of f.cl) { const ll = Math.min(l0 + el, 190) - 9; ks.forEach((k, j) => { const a = S[id(k)], on = a.t == "!" && a.v, Y = y0 + j * pl + pl / 2 - 6, t = a.t == "^" ? "" : texte(id(k), a.v) ?? ""; if (a.t == "^") { const kk = id(k); o += zone({ h: a.n + ": while you hold it", v0: () => { if (M().reste && M().reste(k)) return 0; tenus[kk] = 1; if (M().geste) M().geste(k); return 0; }, fin: () => { tenus[kk] = 0; } }, R(X, Y - 11, ll, 38, 8, tenus[kk] ? "url(#tchOn)" : "url(#tch)") + T(X + ll / 2, Y + 13, a.n, a.n.length * 7 > ll - 8 ? 11 : 13, tenus[kk] ? K.enc : INK, "middle")); return; } if (a.t == ">") { const kk = id(k), xx = X, dit = REPONSE[kk] && REPONSE[kk].t, tt = dit || a.n; o += zone({ clic: () => (a.pale ? repond(kk, a.pale) : agit(kk, xx, Y - 11, ll)), h: (AIDE_SU[k] || a.n) + (a.pale ? ". " + a.pale : "") }, R(X, Y - 11, ll, 38, 8, dit ? K.sel : "url(#tch)", dit ? `stroke="${K.acc}" stroke-width="1.4"` : "") + T(X + ll / 2, Y + 13, tt, lim((ll - 12) / (tt.length * 0.53), 9.5, 13), dit ? K.txt : a.pale ? FAINT : INK, "middle")); return; } const appr = midiLa() && ditMidi(id(k)); o += T(X + 2, Y - 5, a.n, a.n.length * 6.6 > ll ? 11 : 12.5, sansEffet(id(k)) ? FAINT : INK) + (a.t == "!" ? bouton(X, Y, ll, 27, appr || (on ? "ON" : "OFF"), on, () => { if (midiLa()) return midiClic(id(k)); poseV(id(k), a.v ? 0 : 1); }, { s: 13, menu: initSetting(id(k)), h: (hearWith(id(k)) || AIDE_SU[k] || a.n) + (a.lien || a.initializable ? ". Right click: Initialize" : "") }) : liste(X, Y, ll, 27, appr || t, ouvreMenu(id(k), X, Y, ll), { s: t.length * 7.4 > ll - 28 ? (t.length * 6 > ll - 26 ? 10.5 : 12) : 13.5, menu: initSetting(id(k)), h: (hearWith(id(k)) || AIDE_SU[k] || a.n) + (a.lien || a.initializable ? ". Right click: Initialize" : "") })); }); X += l0 + el; }
 if (!nb && !des && nl) return o; const n = f.deux ? 2 : 1, pz = H / n;
 if (!des && nb) X += Math.max(0, (x + w - 13 - X - f.ce.reduce((a, c) => a + c[1] + ek, 0)) / 2);
 const r = nb ? lim(Math.min((Math.min(...f.ce.map((c) => c[1])) + ek) * 0.36, (pz - 41) / 2), 12, tiroir ? 25 : 30) : 0;
@@ -824,7 +1567,7 @@ const vaPas = (d) => { const q = lePasVu(); if (!q || !q.P) return; const L_ = l
 const uneFois_ = (l) => { const vus = new Set(); return l.filter((k) => { const c = S[k] && S[k].lien ? S[k].lien.n : k; return !vus.has(c) && vus.add(c); }); }, cellesPas_ = (n) => uneFois_(Object.keys(n.k || {}));
 const nomPuce_ = (n, k) => { const q = /\.In([123])P(\d)$/.exec(k), s = q && q[1] == "2" ? "2" : "", p = q && n["ins" + s] ? (principauxPas_[nomEffet(n["ins" + s], n["ef" + s] || 0)] || []).find((z) => z[0] == +q[2]) : null; return p ? p[1] : S[k].n; };
 const pucesPas = (n, x, y, w) => { const ks = uneFois_(passeDe(n)); let o = "", X = x; if (!ks.length) return T(x + 2, y + 19, reglePas ? "Turn any knob: this step only." : n.ins || n.ins2 ? "Double-click a setting to follow the effect." : "No knob is set on this step alone.", 13.5, DIM); ks.forEach((k, j) => { if (!S[k]) return; const t = nomPuce_(n, k) + " " + texte(k, n.k[k]), l = 30 + t.length * 6.5; if (X + l > x + w - 30) { if (X > 0) o += T(X + 4, y + 19, "+" + (ks.length - j), 13, DIM); X = -1e6; return; } if (X < 0) return; o += zone({ clic: () => { delete n.k[k]; }, h: "Click: this knob goes back to what the other steps have" }, R(X, y, l, 28, 14, K.noir, `stroke="${K.txt}" stroke-width="1.2"`) + T(X + 10, y + 19, t, 12.5, K.txt) + T(X + l - 12, y + 19, "×", 15, INK, "middle")); X += l + 5; }); return o; };
-const boutonRegle = (x, y, w, h) => bouton(x, y, w, h, reglePas ? "KNOBS SET THIS STEP ONLY" : "KNOBS SET EVERY STEP", reglePas, () => { reglePas = !reglePas; }, { s: 12.5, h: "On: every knob, on every page, changes this step only" });
+const boutonRegle = (x, y, w, h) => bouton(x, y, w, h, reglePas ? "KNOBS SET THIS STEP ONLY" : "KNOBS SET EVERY STEP", reglePas, () => { reglePas = !reglePas; }, { s: 12.5, h: "Set the sound of this step. Continuous knobs keep an offset. Choices stay fixed." });
 const boutonGlisse = (n, x, y, w, h) => bouton(x, y, w, h, "SLIDE TO NEXT STEP", n.gl, () => { n.gl = n.gl ? 0 : 1; }, { s: 12.5, h: "The knobs of this step slide to those of the next step" });
 // Insert.hpp, kInsertSpecs.main in encoder order. Slot (one-based), short label, stepped. Checked by insert_pas.mjs.
 const principauxPas_ = {
@@ -992,7 +1735,7 @@ const p = w / nb, X = x + p * i++, mid = X + p / 2, l = p - 28, tenu = !!n[mot],
 const u = tenu ? (n[mot] - 1) / 1000 : a ? a.v : 0, c = tenu ? INK : DIM;
 const pose = (v) => { if (n[mot] || !pleinPas_(n)) n[mot] = 1 + Math.round(1000 * lim(v, 0, 1)); };
 const retour = () => { menu = null; n[mot] = 0; }, dit = (v) => a ? texte(k, v) : "";
-const g = { double: retour, h: libre ? "This step only. Double-click to follow the effect." : "No free lock. Release a setting first." };
+const g = { ...initHandle(retour), h: libre ? "This step only. Double-click to follow the effect." : "No free lock. Release a setting first." };
 let d = R(X + 2, y, p - 4, 56, 6, "transparent") + T(mid, y + 12, nom_, 11.5, tenu ? K.txt : DIM, "middle");
 if (positions) {
 const last = a && a.lien ? Math.max(1, Math.round(a.lien.max - a.lien.min)) : 1, max = dernierChoixPas_(n, fx, slot, last), choix = Math.round(u * (tenu ? max : last));
@@ -1025,7 +1768,7 @@ o += reglagesPas_(n, j, nom_, x, y + h + (chord ? 5 : 22), w);
 return o;
 }
 const slotChoix_ = (x, y) => [0, 1].map((j) => bouton(x + j * 38, y, 34, 22, j + 1, slotPas_ == j, () => { slotPas_ = j; }, { s: 12, h: "Insert " + (j + 1) })).join("");
-const boutonsPas = (q, x, y, w, h, cols) => { const n = q.n, B_ = [["COPY", "Copy this step, with its settings", () => { pasCopie = { n: JSON.parse(JSON.stringify(n)), acc: q.P == ACC }; }, !n], ["PASTE", "Paste the copied step here", () => pasCopie && pasCopie.acc == (q.P == ACC) && colle(q), !pasCopie || pasCopie.acc != (q.P == ACC)], ["CLEAR", "Empty this step: its note, its settings, its effects", () => videLe(q), !n], ...(M().sansFin ? [] : [["LAST STEP HERE", "The sequence stops at this step, then starts again", () => q.P && finDe(q.P, q.i)]]), ...(sansTie() ? [] : [["TIE UP TO HERE", "The note before lasts until this step", () => q.P && lie_(q)]]), ...(M().sansVerrou ? [] : [["REMOVE ITS LOCKS", "No knob is set for this step alone any more", () => { if (n) retirePas_(n); }, !n || !gardePas_(n)]])], rg = Math.ceil(B_.length / cols), pw = (w + 5) / cols, ph = (h + 5) / rg; return B_.map(([t, h_, f, dim], i) => bouton(x + (i % cols) * pw, y + Math.floor(i / cols) * ph, pw - 5, Math.min(ph - 5, 40), t, 0, dim ? null : f, { s: t.length * 7 > pw - 12 ? 11 : 12.5, dim, h: h_ })).join(""); };
+const boutonsPas = (q, x, y, w, h, cols) => { const n = q.n, B_ = [["COPY", "Copy this step, with its settings", () => { pasCopie = { n: JSON.parse(JSON.stringify(n)), acc: q.P == ACC }; }, !n], ["PASTE", "Paste the copied step here", () => pasCopie && pasCopie.acc == (q.P == ACC) && colle(q), !pasCopie || pasCopie.acc != (q.P == ACC)], ["CLEAR", "Empty this step: its note, its settings, its effects", () => { if (q.P && q.P != ACC && n.on && !sansTie()) effaceNote(q.P, q.i); videLe(q); }, !n], ...(M().sansFin ? [] : [["LAST STEP HERE", "The sequence stops at this step, then starts again", () => q.P && finDe(q.P, q.i)]]), ...(sansTie() ? [] : [["TIE UP TO HERE", "The note before lasts until this step", () => q.P && lie_(q)]]), ...(M().sansVerrou ? [] : [["REMOVE ITS LOCKS", "No knob is set for this step alone any more", () => { if (n) retirePas_(n); }, !n || !gardePas_(n)]])], rg = Math.ceil(B_.length / cols), pw = (w + 5) / cols, ph = (h + 5) / rg; return B_.map(([t, h_, f, dim], i) => bouton(x + (i % cols) * pw, y + Math.floor(i / cols) * ph, pw - 5, Math.min(ph - 5, 40), t, 0, dim ? null : f, { s: t.length * 7 > pw - 12 ? 11 : 12.5, dim, h: h_ })).join(""); };
 const FENETRE_ = { atelier: [640, 86, 92], lisiere: [640, 86, 92], epine: [660, 86, 138], graine: [660, 86, 138], recolte: [660, 50, 136], chant: [560, 88, 92] };
 function dedansFenetre(n, i, x, y) { const av = bulle, k = n.k, [, haut] = FENETRE_[m]; dansPage = {}; bulle = { q: "pas", n, i, x: x - 10, y: y - haut, l: 0 }; delete n.k; const o = fenPas(); bulle = av; if (k) n.k = k; const t = dansPage.titre || ""; dansPage = null; return [o.replace(/<text[^>]*>Turn (any|LEVEL)[^<]*<\/text>/, ""), t.replace(/^Step \d+\s*(·\s*)?/, "")]; }
 const lonP = (P) => (M().lonPas ? M().lonPas(P) : longDe(P)), finDe = (P, i) => (M().finPas ? M().finPas(P, i) : poseLong(P, i + 1));
@@ -1049,7 +1792,7 @@ const q = { n: a, i: choisi, P: ACC }, hr = Math.min(28, (h - 98) / 3), X = x + 
 o += insertPas(a, 0, X, Y, l, hr, true);
 const chips = passeDe(a).length && !reglePas;
 if (chips) o += pucesPas(a, X + 184, y + h - 2 * hr - 12, l - 266).replace(/height="28"/g, 'height="22"');
-o += bouton(X, y + h - 2 * hr - 9, chips ? 177 : l - 81, hr, reglePas ? "KNOBS: THIS STEP ONLY" : "KNOBS: EVERY STEP", reglePas, () => { reglePas = !reglePas; }, { s: 12, h: "On: every knob, on every page, changes this step only" }) + bouton(X + l - 76, y + h - 2 * hr - 9, 76, hr, "SLIDE", a.gl, () => { a.gl = a.gl ? 0 : 1; }, { s: 12, h: "The knobs of this step slide to those of the next one" });
+o += bouton(X, y + h - 2 * hr - 9, chips ? 177 : l - 81, hr, reglePas ? "KNOBS: THIS STEP ONLY" : "KNOBS: EVERY STEP", reglePas, () => { reglePas = !reglePas; }, { s: 12, h: "Set the sound of this step. Continuous knobs keep an offset. Choices stay fixed." }) + bouton(X + l - 76, y + h - 2 * hr - 9, 76, hr, "SLIDE", a.gl, () => { a.gl = a.gl ? 0 : 1; }, { s: 12, h: "The knobs of this step slide to those of the next one" });
 return o + boutonsAcc(q, X, y + h - hr - 5, l, hr);
 }
 const boutonsAcc = (q, x, y, w, h) => { const n = q.n, colleOk = pasCopie && pasCopie.acc, B_ = [["COPY", 48, () => { pasCopie = { n: JSON.parse(JSON.stringify(n)), acc: true }; }, 0, "Copy this step"], ["PASTE", 50, () => colle(q), !colleOk, "Paste the copied chord here"], ["CLEAR", 50, () => videLe(q), 0, "Empty this step"], ["LAST HERE", 72, () => poseLong(ACC, q.i + 1), 0, "The sequence stops at this step"], ["TIE HERE", 64, () => lie_(q), 0, "The chord before lasts until this step"], ["NO LOCK", 60, () => retirePas_(n), !gardePas_(n), "No knob is set for this step alone any more"]], tot = B_.reduce((a, b) => a + b[1], 0), k = (w - 5 * 4) / tot; let X = x, o = ""; for (const [t, l, f, dim, h_] of B_) { o += bouton(X, y, l * k, h, t, 0, dim ? null : f, { s: 11.5, dim, h: h_ }); X += l * k + 4; } return o; };
@@ -1093,13 +1836,36 @@ SuFHear: "Plays the file in the headphones only", SuFStar: "Your mark for this f
 SuWavS: "Writes this loop to a WAV file", SuBreak: "FORÊT gets the whole loop, cut in eight", SuCut: "Each slice goes to its own track in FORÊT", SuOne: "Only the slice you chose goes to FORÊT", SuPitch: "A slice from a file changes speed, not pitch", SuOpenS: "Opens the folder where the slices are written", SuClean: "Deletes the oldest slice files and keeps the 64 newest",
 };
 const GO = 120; // la colonne de gauche
-const bascule = (P, i, k) => { const n = P[i]; if (k == "t") { n.t = n.t ? 0 : 1; if (n.t) n.on = 0; } else if (n.on) n[k] = n[k] ? 0 : 1; };
+const bascule = (P, i, k) => { const n = P[i];
+if (m == "chant" && k == "t" && n.on) {
+const next = P[i + 1];
+if (!next || i + 1 >= longDe(P)) return;
+if (next.on) n.sl = n.sl ? 0 : 1;
+else if (next.t) { const end = finLiee(P, i, longDe(P)); for (let j = i + 1; j < end; j++) P[j].t = 0; }
+else next.t = 1;
+return;
+}
+if (k == "t") { n.t = n.t ? 0 : 1; if (n.t) n.on = 0; } else if (n.on) n[k] = n[k] ? 0 : 1; };
 const VELO = 5;
 const rouleNote = (n, s, maj, oct) => { if (!n.on) return; const v = lim(n.s + (maj ? 12 * s : 0), -24, 36); n.s = plume = maj ? v : deg(versDeg(n.s) + s); essaie(n, oct); };
 const rouleCoup = (n, s, maj, t) => { if (!n.on) return; n.v = lim(n.v + s * (maj ? 1 : VELO), 1, 127); coup(t, n); };
 const ecritN = (P, i, s) => Object.assign(P[i], !P[i].on && M().neuf ? M().neuf() : {}, { on: 1, t: 0, s });
 const menuCond = (n, x, y) => { menu = { x, y, w: 120, o: CONDS, i: n.c, f: (i) => (n.c = i) }; };
 const ouvrePas = (n, i, x, y, l) => { retient(n, i); if (sonde) return; bulle = { q: "pas", n, i, x, y, l }; };
+// The step of the window back to its note alone: null when it is so already.
+function initPas(n) {
+if (!n || (!n.on && !n.n) || !n.qi) return null;
+const clean = vide();
+clean.on = n.on;
+for (const k of ["s", "n", "x", "d", "inv", "sp", M().notePas]) if (k && k in n) clean[k] = n[k];
+if (Array.isArray(n.n)) { clean.ga = clean.g; clean.g = n.g; delete clean.s; }
+if (M().notePas) { clean.k = {}; delete clean.s; }
+const changed = Object.keys(n).some((k) => k != "qi" && (k == "k" ? n.k && Object.keys(n.k).length : !pareil(n[k], clean[k])));
+return changed ? () => {
+  for (const k of Object.keys(n)) delete n[k];
+  Object.assign(n, clean);
+} : null;
+}
 const colonnes = (x, y, pw, h, de, n, LL, J_) => { let o = ""; for (let i = de; i < de + n; i++) { const X = x + (i - de) * pw, g = 1.4; o += R(X + g, y, pw - 2 * g, h, 7, i == J_ ? K.sel : i % 4 ? K.c2 : mel(K.c1, K.sel, 0.4), (i >= LL ? 'opacity=".35" ' : "") + 'pointer-events="none"') + (i % 16 ? "" : R(X + g, y, pw - 2 * g, 3, 1.5, K.acc, 'pointer-events="none"')); } return o; };
 const enRangs = () => M().enRangs ? M().enRangs() : !["LINE", "TRACKS"].includes(e().vue) && !(comme("racine") && e().vue == "DUO");
 const nVus = () => (enRangs() ? (tiroir ? 32 : 64) / (e().vue == "DUO" ? 2 : 1) : 32), unite = () => (enRangs() ? 16 : 4);
@@ -1115,16 +1881,54 @@ for (let j = 0; j < n; j++) { const t = liste_[j]; o += bouton(x, y + j * p, w, 
 if (n < liste_.length) { const reste = liste_.slice(n), on = reste.includes(cur); o += bouton(x, y + n * p, w, p - 4, (on ? cur : "MORE") + " ▾", on, () => { menu = { x, y: y + n * p, w: 130, o: reste, i: reste.indexOf(cur), f: (i) => met(reste[i]) }; }, { s: 12.5, h: "The others: " + reste.join(", ").toLowerCase() }); }
 return o;
 }
+// A drag keeps its first axis and its original span, even after hitting a neighbour.
+function finLiee(P, i, fin) {
+let j = i + 1;
+while (j < fin && !P[j].on && P[j].t) j++;
+return j;
+}
+function effaceNote(P, i) {
+const fin = finLiee(P, i, Math.min(P.length, longDe(P)));
+P[i].on = 0;
+for (let j = i + 1; j < fin; j++) P[j].t = 0;
+}
+// Return true while waiting or editing length. The caller handles vertical movement.
+function tireDuree(P, i, z, dy, dx, pw, rang = 0) {
+if (P != ACC && sansTie() && m != "graine") return false;
+if (!z.sens) {
+if (Math.max(Math.abs(dx), Math.abs(dy)) <= 4) return true;
+z.sens = Math.abs(dx) > Math.abs(dy) ? "l" : "v";
+}
+if (z.sens == "v") return false;
+const fin = Math.min(P.length, longDe(P)), n = P[i];
+if (!n || i >= fin) return true;
+const pas = Math.round(dx / pw) + (rang ? 16 * Math.round(-dy / rang) : 0);
+if (P == ACC || m == "graine") {
+if (z.duree == null) z.duree = P == ACC ? n.l : n.g;
+let stop = P == ACC ? apres(i) : i + 1;
+if (P != ACC) while (stop < fin && !P[stop].on) stop++;
+const l = lim(Math.max(1, z.duree) + pas, 1, stop - i);
+if (P == ACC) n.l = pinceau.l = l;
+else n.g = pas == 0 ? z.duree : l;
+return true;
+}
+const avant = finLiee(P, i, fin);
+if (z.duree == null) z.duree = avant - i;
+const cible = lim(i + z.duree + pas, i + 1, fin);
+for (let j = avant; j < cible && !P[j].on; j++) P[j].t = 1;
+for (let j = cible; j < avant; j++) P[j].t = 0;
+return true;
+}
 function vueSteps(r, P, o_ = {}) {
 const { x, y, w, h } = r, { de = debut(), rangs = nVus() / 16, oct = octV(), tambour, gr = "disq", liste_ = MODN } = o_, gx = x + GO, pw = (w - GO) / 16, H = (h - (rangs - 1) * 6) / rangs, LL = longDe(P), J_ = ouJoue(P), PA = tambour ? paramF : param;
 const cel = (i) => [gx + (i % 16) * pw, y + ((i - de) >> 4) * (H + 6)], Xc = (i) => cel(i)[0] + pw / 2, mi = H * 0.5, Yc = (i) => cel(i)[1] + mi, ech = lim(Math.min(pw / 80, H / 116), 0.5, 1.3), v = VAL[PA], bs = BASC[PA];
 let o = o_.sansModes ? "" : modes(x, y, h, liste_, PA, (t) => (tambour ? (paramF = t) : (param = t)));
 const g = (i) => ({
 bout: () => poseLong(P, i + 1),
-h: "Click: " + (tambour ? "a hit" : "the last note you played") + "; click again: erase. Drag: " + PA.toLowerCase() + (tambour ? ". Wheel: velocity" : ". Wheel: the note; Shift + wheel: the octave") + ". Right click: this step only.",
+h: m == "chant" && PA == "TIE" ? "Click a note to hold it into the next step or join it to the next note." : "Click: " + (tambour ? "a hit" : "the last note you played") + "; click again: erase. Drag: " + PA.toLowerCase() + (tambour ? ". Wheel: velocity" : (bs || sansTie() ? "" : "; sideways: longer") + ". Wheel: the note; Shift + wheel: the octave") + ". Right click: this step only.",
 v0: () => { const n = P[i], neuf = !n.on && !bs; if (neuf) ecritN(P, i, tambour ? 0 : plume); return { neuf, v: PA == "NOTE" ? versDeg(P[i].s) : v ? v.u(P[i]) : 0 }; },
-tire: (dy, dx, d) => { if (bs) return; if (PA == "NOTE") { const s = deg(lim(d.v0.v + Math.round(dy / 13), -4, 14)); if (s != P[i].s) { P[i].s = plume = s; essaie(P[i], oct); } } else v.p(P[i], d.v0.v + dy / 130); },
-fin: (bouge, d) => { if (bs) bascule(P, i, bs); else if (!bouge && PA == "CONDITION" && P[i].on) menuCond(P[i], Xc(i) - 60, cel(i)[1]); else if (!bouge && !d.v0.neuf) P[i].on = 0; else if (!bouge) essaie(P[i], oct); },
+tire: (dy, dx, d) => { if (bs || (!tambour && tireDuree(P, i, d.v0, dy, dx, pw, H + 6))) return; if (PA == "NOTE") { const s = deg(lim(d.v0.v + Math.round(dy / 13), -4, 14)); if (s != P[i].s) { P[i].s = plume = s; essaie(P[i], oct); } } else v.p(P[i], d.v0.v + dy / 130); },
+fin: (bouge, d) => { if (bs) bascule(P, i, bs); else if (!bouge && PA == "CONDITION" && P[i].on) menuCond(P[i], Xc(i) - 60, cel(i)[1]); else if (!bouge && !d.v0.neuf) { if (tambour || sansTie()) P[i].on = 0; else effaceNote(P, i); } else if (!bouge) essaie(P[i], oct); },
 lp: 1, menu: () => ouvrePas(P[i], i, Xc(i), cel(i)[1], pw / 2),
 roule: (s, maj) => (tambour ? rouleCoup(P[i], s, maj, e().ed) : rouleNote(P[i], s, maj, oct)),
 });
@@ -1147,16 +1951,16 @@ else if (n.on && (n.a || n.sl) && !v) o += T(X, Y0_ + H - 9, (n.a ? "ACC " : "")
 return o;
 }
 function vueLigne(r, P, o_ = {}) {
-const { x, w } = r, { oct = octV(), lo = M().lo ?? -2, hi = M().hi ?? 14, de = debut(), y0 = r.y, H0 = r.h, HN = r.h > 200 ? 20 : 15 } = o_, y = r.y + HN, h = r.h - HN, n_ = nVus(), gx = x + GO, xf = x + w, pw = (w - GO) / n_, gd = h > 200, bas = gd ? 26 : 16, hb = gd ? 58 : 26, hn = h - bas - hb - 8, LL = longDe(P), J_ = ouJoue(P), Y = (s) => y + 12 + ((hi - s) / (hi - lo)) * (hn - 24), Xc = (i) => gx + (i - de + 0.5) * pw, k_ = Math.min(1, pw / 44); let o = "";
+const { x, w } = r, { oct = octV(), lo = M().lo ?? -2, hi = M().hi ?? 14, de = debut(), y0 = r.y, H0 = r.h, HN = r.h > 200 ? 20 : 15 } = o_, y = r.y + HN, h = r.h - HN, n_ = nVus(), gx = x + GO, xf = x + w, pw = (w - GO) / n_, gd = h > 200, bas = gd ? 26 : 16, hb = gd ? 58 : 26, hn = h - bas - hb - 8, LL = longDe(P), J_ = ouJoue(P), duo = comme("racine") && e().vue == "DUO", bord = duo ? Math.min(23, hn / 3) : 12, Y = (s) => y + bord + ((hi - s) / (hi - lo)) * (hn - 2 * bord), Xc = (i) => gx + (i - de + 0.5) * pw, k_ = Math.min(1, pw / 44); let o = "";
 const iDe = (px) => de + lim(Math.floor((px - gx) / pw), 0, n_ - 1);
 o += colonnes(gx, y, pw, h, de, n_, LL, J_) + nums(gx, y0 + HN - 5, pw, de, n_, LL, J_);
-o += zone({ h: "Click an empty spot: a note at that pitch. Drag a dot: its note. Right click: this step only.", bout: (p) => poseLong(P, iDe(p.x) + 1), v0: (p) => { const i = iDe(p.x); const s = deg(versDeg(lim(hi - ((p.y - y - 12) / (hn - 24)) * (hi - lo), lo, hi))); ecritN(P, i, s); plume = s; essaie(P[i], oct); return { i, s: versDeg(s) }; }, pas: (p) => { const i = iDe(p.x); ouvrePas(P[i], i); }, tire: (dy, dx, d) => { P[d.v0.i].s = plume = deg(lim(d.v0.s + Math.round(dy / 11), versDeg(lo), versDeg(hi))); } }, R(gx, y, xf - gx, hn, 8, "transparent", 'style="cursor:crosshair"'), "");
+o += zone({ h: "Click an empty spot: a note at that pitch. Drag a dot: its note" + (sansTie() ? "" : "; sideways: longer") + ". Right click: this step only.", bout: (p) => poseLong(P, iDe(p.x) + 1), v0: (p) => { const i = iDe(p.x); const s = deg(versDeg(lim(hi - ((p.y - y - bord) / (hn - 2 * bord)) * (hi - lo), lo, hi))); ecritN(P, i, s); plume = s; essaie(P[i], oct); return { i, s: versDeg(s) }; }, pas: (p) => { const i = iDe(p.x); ouvrePas(P[i], i); }, tire: (dy, dx, d) => { if (tireDuree(P, d.v0.i, d.v0, dy, dx, pw)) return; P[d.v0.i].s = plume = deg(lim(d.v0.s + Math.round(dy / 11), versDeg(lo), versDeg(hi))); } }, R(gx, y, xf - gx, hn, 8, "transparent", 'style="cursor:crosshair"'), "");
 for (let d = versDeg(lo); d <= versDeg(hi); d++) if ([0, 4].includes(mod(d, GAM.length))) o += L(`M${gx} ${f1(Y(deg(d)))}H${xf}`, K.fil, 1, mod(d, GAM.length) ? 0.18 : 0.4) + T(gx - 10, Y(deg(d)) + 5, nom(deg(d), oct), gd ? 13 : 11, mod(d, GAM.length) ? DIM : INK, "end");
 const N = Math.min(de + n_, LL); for (let i = de; i < N; i++) o += lien(P, i, Xc, (j) => Y(P[j].s), gd ? 9 : 7, (a, b) => b < de + n_);
 const v = VAL[bar], yb = y + hn + 4;
 for (let i = de; i < N; i++) {
-const n = P[i], X = Xc(i); if (n.on) { const ra = (gd ? 12 : 9) + ((gd ? 6 : 3) * (n.v - 1)) / 126; o += zone({ v0: () => versDeg(n.s), tire: (dy, dx, d) => { const s = deg(lim(d.v0 + Math.round(dy / 11), versDeg(lo), versDeg(hi))); if (s != n.s) { n.s = plume = s; essaie(n, oct); } }, fin: (b) => { if (!b) n.on = 0; }, roule: (s, maj) => rouleNote(n, s, maj, oct), lp: 1, menu: () => ouvrePas(n, i, X, y0 + 20, pw / 2 + 6), h: "Drag or wheel: its note. Click: erase. Right click: this step only." }, disque(n, X, Y(n.s), ra, gd ? Math.min(12.5, ra * 0.95) : Math.min(10, ra), i == J_, passe[i], nom(n.s, oct)) + (n.p < 100 ? L(arc(X, Y(n.s), ra + 1, 0, 3.6 * n.p), INK, 2.6) : ""), "n"); }
-o += zone({ h: "Drag: " + bar.toLowerCase() + ". Slide sideways: several steps at once.", v0: (p) => (n.on && v.p(n, 1 - (p.y - yb) / hb), 0), tire: (dy, dx, d, p) => { const j = iDe(p.x); if (P[j].on) v.p(P[j], 1 - (p.y - yb) / hb); } }, R(X - pw / 2 + 1, yb - 2, pw - 2, hb + 4, 4, "transparent") + R(X - 8 * k_, yb, 16 * k_, hb, 7 * k_, K.noir, 'opacity=".8"') + (n.on ? R(X - 8 * k_, yb + hb - Math.max(10, hb * v.u(n)), 16 * k_, Math.max(10, hb * v.u(n)), 7 * k_, bar == "CHANCE" ? "url(#p)" : "url(#v)") : ""), "n");
+const n = P[i], X = Xc(i); if (n.on) { const ra = duo ? Math.min(pw / 2 - 3, 18 + 3 * n.v / 127) : (gd ? 12 : 9) + ((gd ? 6 : 3) * (n.v - 1)) / 126; o += zone({ v0: () => ({ s: versDeg(n.s) }), tire: (dy, dx, d) => { if (tireDuree(P, i, d.v0, dy, dx, pw)) return; const s = deg(lim(d.v0.s + Math.round(dy / 11), versDeg(lo), versDeg(hi))); if (s != n.s) { n.s = plume = s; essaie(n, oct); } }, fin: (b) => { if (!b) effaceNote(P, i); }, roule: (s, maj) => rouleNote(n, s, maj, oct), lp: 1, menu: () => ouvrePas(n, i, X, y0 + 20, pw / 2 + 6), h: "Drag or wheel: its note" + (sansTie() ? "" : "; sideways: longer") + ". Click: erase. Right click: this step only." }, disque(n, X, Y(n.s), ra, duo ? Math.min(20, 2 * ra / nom(n.s, oct).length * 1.4) : gd ? Math.min(12.5, ra * 0.95) : Math.min(10, ra), i == J_, passe[i], nom(n.s, oct)) + (n.p < 100 ? L(arc(X, Y(n.s), ra + 1, 0, 3.6 * n.p), INK, 2.6) : ""), "n"); }
+o += zone({ h: "Drag: " + bar.toLowerCase() + ". Slide sideways: several steps at once.", ...traitColonnes((p) => iDe(p.x), (j, y_) => { if (P[j] && P[j].on) v.p(P[j], 1 - (y_ - yb) / hb); }) }, R(X - pw / 2 + 1, yb - 2, pw - 2, hb + 4, 4, "transparent") + R(X - 8 * k_, yb, 16 * k_, hb, 7 * k_, K.noir, 'opacity=".8"') + (n.on ? R(X - 8 * k_, yb + hb - Math.max(10, hb * v.u(n)), 16 * k_, Math.max(10, hb * v.u(n)), 7 * k_, bar == "CHANCE" ? "url(#p)" : "url(#v)") : ""), "n");
 [["a", -14], ["sl", 0], ["t", 14]].forEach(([k, d]) => { const on = n[k], XX = X + d * k_, YY = y + h - bas / 2 + 1; o += zone({ clic: () => bascule(P, i, k), h: { a: "Accent", sl: "Slide into the next note", t: "Tie: the note goes on" }[k] }, R(XX - 7 * k_, YY - bas / 2, 14 * k_, bas, 3, "transparent") + (k == "a" ? C(XX, YY, on ? 4.6 : 2.6, on ? K.txt : "none", on ? "" : `stroke="${K.fil}" stroke-width="1.3"`) : k == "sl" ? L(`M${f1(XX - 5 * k_)} ${YY + 3.5}C${f1(XX - 1)} ${YY + 3.5} ${f1(XX + 1)} ${YY - 3.5} ${f1(XX + 5 * k_)} ${YY - 3.5}`, on ? K.txt : K.fil, on ? 3.6 : 1.5) : L(`M${f1(XX - 4 * k_)} ${YY}H${f1(XX + 4 * k_)}`, on ? K.txt : K.fil, on ? 4.4 : 1.5)), "n"); });
 }
 for (let i = Math.max(de, LL); i < de + n_; i++) o += creuxFin(P[i], Xc(i), Y(P[i].s), 9);
@@ -1171,7 +1975,7 @@ function vuePasAccords(r, de = debut(), rangs = nVus() / 16, sansModes = false) 
 const { x, y, w, h } = r, gx = x + GO, pw = (w - GO) / 16, H = (h - (rangs - 1) * 6) / rangs, LL = longDe(ACC), J_ = ouJoue(ACC), cel = (i) => [gx + (i % 16) * pw, y + ((i - de) >> 4) * (H + 6)], fin_ = Math.min(NP, de + 16 * rangs), ech = lim(Math.min(pw / 86, H / 118), 0.56, 1.3), Yd = H * 0.5, v = VALA[paramA], bs = BASC[paramA]; let o = sansModes ? "" : modes(x, y, h, MODA, paramA, (t) => (paramA = t));
 const g = (i) => ({ bout: () => poseLong(ACC, i + 1), roule: (s) => ACC[i] && changeAcc(ACC[i], { d: mod(ACC[i].d + s, 7) }), h: "Click: the last chord you played; click again: erase. Drag: " + paramA.toLowerCase() + "; sideways: longer. Wheel: the next chord. Right click: this step only.",
 v0: () => { let neuf = false; if (!ACC[i]) { neuf = true; poseAcc(i); } choisi = i; const a = ACC[i]; return { neuf, a: { ...a }, u: v && v.u ? v.u(a) : 0 }; },
-tire: (dy, dx, q) => { const a = ACC[i], z = q.v0, n = Math.round(dy / 18); z.sens = z.sens || (Math.abs(dx) > Math.abs(dy) ? "l" : "v"); if (z.sens == "l" || paramA == "LENGTH") { a.l = pinceau.l = lim(z.a.l + Math.round(z.sens == "l" ? dx / pw : dy / 16), 1, apres(i) - i); return; } if (paramA == "CHORD") changeAcc(a, { d: mod(z.a.d + n, 7) }); else if (paramA == "TYPE") changeAcc(a, { g: lim(z.a.g + n, 0, 3) }); else if (paramA == "INVERT") changeAcc(a, { inv: lim(z.a.inv + n, 0, 3) }); else if (paramA == "SPREAD") changeAcc(a, { sp: dy > 0 ? 1 : 0 }); else if (v && v.p) v.p(a, z.u + dy / 130); },
+tire: (dy, dx, q) => { const a = ACC[i], z = q.v0, n = Math.round(dy / 18); if (tireDuree(ACC, i, z, dy, dx, pw, H + 6)) return; if (paramA == "LENGTH") { a.l = pinceau.l = lim(z.a.l + Math.round(dy / 16), 1, apres(i) - i); return; } if (paramA == "CHORD") changeAcc(a, { d: mod(z.a.d + n, 7) }); else if (paramA == "TYPE") changeAcc(a, { g: lim(z.a.g + n, 0, 3) }); else if (paramA == "INVERT") changeAcc(a, { inv: lim(z.a.inv + n, 0, 3) }); else if (paramA == "SPREAD") changeAcc(a, { sp: dy > 0 ? 1 : 0 }); else if (v && v.p) v.p(a, z.u + dy / 130); },
 fin: (b, q) => { const a = ACC[i]; if (b) return; if (paramA == "CONDITION") return menuCond(a, cel(i)[0], cel(i)[1]); if (q.v0.neuf) return essaieA(a); if (bs) return void (a[bs] = a[bs] ? 0 : 1); if (paramA == "SPREAD") return changeAcc(a, { sp: a.sp ? 0 : 1 }); ACC[i] = null; choisi = null; },
 lp: 1, menu: () => { if (!ACC[i]) return; choisi = i; ouvrePas(ACC[i], i, cel(i)[0] + pw / 2, cel(i)[1], pw / 2); } });
 for (let i = de; i < fin_; i++) { const [X, Y] = cel(i); o += zone(g(i), R(X + 2, Y, pw - 4, H, 11, i == J_ ? K.sel : i % 4 ? K.c2 : K.c1, (choisi == i ? `stroke="${pasOuvert() ? "#FFF1DC" : K.acc}" stroke-width="2"` : "") + (i >= LL ? ' opacity=".35"' : "")), "p"); }
@@ -1190,11 +1994,11 @@ const couvre = (i) => (ACC[i] ? i : tenu(i));
 o += colonnes(gx, y, pw, h, de, n_, LL, J_) + nums(gx, y - 5, pw, de, n_, LL, J_);
 o += zone({ h: outil == "CHORD" ? "Click an empty spot: the whole chord, its bass at that pitch. Drag sideways: longer." : "Click: one more note in the chord, or a new chord. Click a note to take it away.",
 bout: (p) => poseLong(ACC, iDe(p.x) + 1), v0: (p) => { const i = iDe(p.x), d = dDe(p.y), j = couvre(i); if (outil == "NOTE") { const s = deg(d); if (j >= 0) { const a = ACC[j]; if (!a.n.includes(s)) a.n = [...a.n, s].sort((u, v) => u - v); choisi = j; essaieA(a); return { i: j, l: a.l, fixe: 1 }; } const a = poseAcc(i, { l: pinceau.l }); a.n = [s]; choisi = i; essaieA(a); return { i, l: a.l }; } const a = poseAcc(i, { d: mod(d, GAM.length) }); const oc = 12 * Math.floor(d / 7); a.n = GENRE_[a.g].map((q) => deg(a.d + q) + oc).sort((u, v) => u - v); garde(a); choisi = i; essaieA(a); return { i, l: a.l }; },
-tire: (dy, dx, q) => { if (q.v0.fixe) return; const a = ACC[q.v0.i]; if (a) a.l = pinceau.l = lim(q.v0.l + Math.round(dx / pw), 1, apres(q.v0.i) - q.v0.i); } }, R(gx, y1, xf - gx, hn, 8, "transparent", 'style="cursor:crosshair"'), "");
+tire: (dy, dx, q) => { if (!q.v0.fixe) tireDuree(ACC, q.v0.i, q.v0, dy, dx, pw); } }, R(gx, y1, xf - gx, hn, 8, "transparent", 'style="cursor:crosshair"'), "");
 for (let d = lo; d < lo + nd; d++) { const s = deg(d), t = mod(d, GAM.length); if (!t || t == 4) o += R(gx, yd(d), xf - gx, ph, 0, K.sel, `opacity="${t ? 0.16 : 0.34}" pointer-events="none"`); const on = ACC[choisi] && ACC[choisi].n.includes(s); o += zone({ clic: () => essaieA({ n: [s], v: 96 }), h: "Hear " + nom(s, 3) }, R(gx - 40, yd(d) + 0.6, 38, ph - 1.2, 3, on ? K.hi : noire(s) ? "#1C1712" : "#CFC6B2", noire(s) && !on ? `stroke="${K.fil}" stroke-width=".8"` : "") + (ph > 9.5 ? T(gx - 6, yd(d) + ph / 2 + 3.8, nom(s, 3), Math.min(11, ph), noire(s) && !on ? INK : "#2A221A", "end") : "")); }
 ACC.forEach((a, q) => { if (!a || q + a.l <= de || q >= de + n_ || q >= LL) return; const X = Xi(Math.max(q, de)), X2 = Xi(Math.min(q + a.l, de + n_)), l = X2 - X - 2, on = choisi == q, vif = J_ >= q && J_ < q + a.l, c = mel(K.bas, K.haut, lim((a.v - 40) / 80, 0, 1)), tx = nomAccord(a.n), yb = y + h - hb;
-o += zone({ h: tx + ": drag up or down for another chord, sideways for longer. Click: choose it. Right click: this step only.", v0: () => { const neuf = choisi != q; choisi = q; essaieA(a); garde(a); return { d: a.d, l: a.l, neuf }; }, tire: (dy, dx, z) => { z.v0.sens = z.v0.sens || (Math.abs(dx) > Math.abs(dy) ? "l" : "v"); z.v0.sens == "l" ? (a.l = pinceau.l = lim(z.v0.l + Math.round(dx / pw), 1, apres(q) - q)) : changeAcc(a, { d: mod(z.v0.d + Math.round(dy / 16), 7) }); }, roule: (s) => changeAcc(a, { d: mod(a.d + s, 7) }), lp: 1, menu: () => { choisi = q; ouvrePas(a, q, X + l / 2, r.y + 20, l / 2 + 6); } }, R(X, y, l, haut - 4, 7, on ? "url(#tchOn)" : "url(#tch)") + (l > tx.length * 6 + 12 ? T(X + 9, y + 17, tx, l < tx.length * 8 + 14 ? 11 : 14.5, on ? K.enc : INK) : "") + (l > 40 ? L(`M${f1(X2 - 9)} ${y + 6}V${y + haut - 10}`, on ? K.enc : K.fil, 2.5) : ""), "ew");
-for (const s of a.n) { const d = versDeg(s); if (d < lo || d >= lo + nd) continue; o += zone({ h: outil == "NOTE" ? "Click: take this note away" : "Drag: the chord goes up or down in the scale. Sideways: longer.", v0: () => { choisi = q; garde(a); if (outil == "NOTE") { a.n = a.n.filter((z) => z != s); if (!a.n.length) { ACC[q] = null; choisi = null; } else essaieA(a); return null; } essaieA(a); return { d: a.d, l: a.l }; }, tire: (dy, dx, z) => { if (!z.v0) return; z.v0.sens = z.v0.sens || (Math.abs(dx) > Math.abs(dy) ? "l" : "v"); z.v0.sens == "l" ? (a.l = pinceau.l = lim(z.v0.l + Math.round(dx / pw), 1, apres(q) - q)) : changeAcc(a, { d: mod(z.v0.d + Math.round(dy / Math.max(ph, 9)), 7) }); }, roule: (s) => changeAcc(a, { d: mod(a.d + s, 7) }), lp: 1, menu: () => { choisi = q; ouvrePas(a, q, X + l / 2, r.y + 20, l / 2 + 6); } }, R(X + 1, yd(d) + 0.8, l, ph - 1.6, Math.min(6, ph / 2), vif ? K.hi : on ? K.haut : c, `opacity="${a.p < 100 ? 0.55 : 1}"`) + R(X + (l > 60 && ph > 10.5 ? 32 : 5), yd(d) + ph * 0.28, Math.max(0, l - (l > 60 && ph > 10.5 ? 40 : 9)), 1.3, 0.6, K.d[0], 'opacity=".5"') + (l > 60 && ph > 10.5 ? T(X + 8, yd(d) + ph / 2 + 4, nom(s, 3), 10.5, K.enc) : ""), "n"); }
+o += zone({ h: tx + ": drag up or down for another chord; sideways: longer. Click: choose it. Right click: this step only.", v0: () => { const neuf = choisi != q; choisi = q; essaieA(a); garde(a); return { d: a.d, l: a.l, neuf }; }, tire: (dy, dx, z) => { if (!tireDuree(ACC, q, z.v0, dy, dx, pw)) changeAcc(a, { d: mod(z.v0.d + Math.round(dy / 16), 7) }); }, roule: (s) => changeAcc(a, { d: mod(a.d + s, 7) }), lp: 1, menu: () => { choisi = q; ouvrePas(a, q, X + l / 2, r.y + 20, l / 2 + 6); } }, R(X, y, l, haut - 4, 7, on ? "url(#tchOn)" : "url(#tch)") + (l > tx.length * 6 + 12 ? T(X + 9, y + 17, tx, l < tx.length * 8 + 14 ? 11 : 14.5, on ? K.enc : INK) : "") + (l > 40 ? L(`M${f1(X2 - 9)} ${y + 6}V${y + haut - 10}`, on ? K.enc : K.fil, 2.5) : ""), "ew");
+for (const s of a.n) { const d = versDeg(s); if (d < lo || d >= lo + nd) continue; o += zone({ h: outil == "NOTE" ? "Click: take this note away" : "Drag: the chord goes up or down in the scale; sideways: longer.", v0: () => { choisi = q; garde(a); if (outil == "NOTE") { a.n = a.n.filter((z) => z != s); if (!a.n.length) { ACC[q] = null; choisi = null; } else essaieA(a); return null; } essaieA(a); return { d: a.d, l: a.l }; }, tire: (dy, dx, z) => { if (!z.v0) return; if (!tireDuree(ACC, q, z.v0, dy, dx, pw)) changeAcc(a, { d: mod(z.v0.d + Math.round(dy / Math.max(ph, 9)), 7) }); }, roule: (s) => changeAcc(a, { d: mod(a.d + s, 7) }), lp: 1, menu: () => { choisi = q; ouvrePas(a, q, X + l / 2, r.y + 20, l / 2 + 6); } }, R(X + 1, yd(d) + 0.8, l, ph - 1.6, Math.min(6, ph / 2), vif ? K.hi : on ? K.haut : c, `opacity="${a.p < 100 ? 0.55 : 1}"`) + R(X + (l > 60 && ph > 10.5 ? 32 : 5), yd(d) + ph * 0.28, Math.max(0, l - (l > 60 && ph > 10.5 ? 40 : 9)), 1.3, 0.6, K.d[0], 'opacity=".5"') + (l > 60 && ph > 10.5 ? T(X + 8, yd(d) + ph / 2 + 4, nom(s, 3), 10.5, K.enc) : ""), "n"); }
 const vv = bar == "LENGTH" ? { ...VALA.LENGTH, p: (z, u) => { z.l = pinceau.l = lim(Math.round(u * 16), 1, apres(q) - q); } } : VAL[bar]; o += zone({ h: "Drag: " + bar.toLowerCase(), v0: (p) => (vv.p(a, 1 - (p.y - yb) / hb), 0), tire: (dy, dx, z, p) => vv.p(a, 1 - (p.y - yb) / hb) }, R(X, yb, l, hb, 6, K.noir, 'opacity=".8"') + R(X, yb + hb * (1 - lim(vv.u(a), 0.1, 1)), l, hb * lim(vv.u(a), 0.1, 1), 6, c, 'opacity=".85"') + (l > 38 ? T(X + 8, yb + hb - 8, vv.t(a), 12, INK) : ""), "n"); });
 ACC.forEach((a, q) => { if (a && q >= Math.max(LL, de) && q < de + n_) o += R(Xi(q), y, Math.min(a.l, de + n_ - q) * pw - 2, haut - 4, 7, "none", `stroke="${K.bas}" stroke-width="1.4" opacity=".4" pointer-events="none"`); });
 o += bouton(x, y1, 68, 30, "CHORD", outil == "CHORD", () => { outil = "CHORD"; }, { s: 13, h: "A click writes the whole chord" }) + bouton(x, y1 + 34, 68, 30, "NOTE", outil == "NOTE", () => { outil = "NOTE"; }, { s: 13, h: "A click adds or takes away a single note" }) + bouton(x, y1 + 72, 68, 30, "DELETE", 0, () => { if (choisi != null) ACC[choisi] = null; choisi = null; }, { s: 12.5, dim: choisi == null, h: "Clear the chosen chord (Delete)" });
@@ -1205,7 +2009,7 @@ function vuePistes(r, de = debut()) {
 nommePistes();
 const { x, w } = r, HN = 18, y = r.y + HN, h = r.h - HN, n_ = nVus(), L0 = 262, gx = x + L0, pw = (w - L0) / n_, H = h / 8, LX = cycle(), JX = joue < 0 ? -1 : joue % LX, v = VAL[paramF], so = PISTES.some((p) => p[5].so); let o = nums(gx, y - 5, pw, de, n_, LX, JX);
 PISTES.forEach((p, t) => { const yy = y + t * H, on = e().ed == t, q = p[5], tait = q.mu || (so && !q.so), P = SEQ.T[t], LL = longDe(P), J_ = ouJoue(P), k = pisteA(t) + "TLevel", bh = Math.min(H - 3, 40);
-o += zone({ clic: () => { e().ed = t; coup(t, { v: 100 }); }, h: p[0] + ", " + nomVoix(t) + ": hear it, and open its sound below", menu: () => {} }, R(x, yy + 1, L0 - 118, H - 3, 7, on ? K.sel : "transparent", on ? `stroke="${p[4]}" stroke-width="1.3"` : "") + C(x + 14, yy + H / 2, 5.5, tait ? "none" : p[4], `stroke="${p[4]}" stroke-width="2"`) + T(x + 27, yy + H / 2 + (H > 50 ? -1 : 4.8), p[0], L0 > 230 ? 13.5 : 11.5, tait ? FAINT : INK) + (H > 50 ? T(x + 27, yy + H / 2 + 14, nomVoix(t), 11.5, DIM) : ""));
+o += zone({ clic: () => { e().ed = t; coup(t, { v: 100 }); }, h: p[0] + ", " + nomVoix(t) + ": hear it, and open its sound below. Right click: Initialize", menu: (pt) => { e().ed = t; initTrack(pt, P, false); } }, R(x, yy + 1, L0 - 118, H - 3, 7, on ? K.sel : "transparent", on ? `stroke="${p[4]}" stroke-width="1.3"` : "") + C(x + 14, yy + H / 2, 5.5, tait ? "none" : p[4], `stroke="${p[4]}" stroke-width="2"`) + T(x + 27, yy + H / 2 + (H > 50 ? -1 : 4.8), p[0], L0 > 230 ? 13.5 : 11.5, tait ? FAINT : INK) + (H > 50 ? T(x + 27, yy + H / 2 + 14, nomVoix(t), 11.5, DIM) : ""));
 const bx = x + L0 - 114, by = yy + H / 2; o += bouton(bx, by - 10, 22, 20, "M", q.mu, () => { q.mu = !q.mu; }, { s: 11, h: "Mute " + p[0] }) + bouton(bx + 25, by - 10, 22, 20, "S", q.so, () => { q.so = !q.so; }, { s: 11, h: "Hear " + p[0] + " alone" }) + curseur(bx + 54, by - 3, 44, S[k].v, (u) => (S[k].v = u), p[4]);
 const debutG = (i) => ({ bout: () => { e().ed = t; poseLong(P, i + 1); }, h: "Click: a hit; click again: erase. Slide sideways: several hits. Drag up or down: " + paramF.toLowerCase() + ". Wheel: velocity.", v0: () => { e().ed = t; const n = P[i], av = n.on; if (!n.on) { ecritN(P, i, 0); if (n.v == 96) n.v = i % 4 ? 84 : 108; coup(t, n); } return { av, u: v.u(n) }; },
 tire: (dy, dx, d, pt) => { const z = d.v0; z.sens = z.sens || (Math.abs(dx) > Math.abs(dy) ? "l" : "v"); if (z.sens == "v") return v.p(P[i], z.u + dy / 110); const j = de + lim(Math.floor((pt.x - gx) / pw), 0, n_ - 1); for (let k_ = Math.min(i, j); k_ <= Math.max(i, j); k_++) if (k_ < LL) z.av ? (P[k_].on = 0) : P[k_].on || ecritN(P, k_, 0); }, fin: (b, d) => { if (!b && paramF == "CONDITION" && P[i].on) menuCond(P[i], gx + (i - de) * pw - 40, yy); else if (!b && d.v0.av) P[i].on = 0; }, roule: (s, maj) => rouleCoup(P[i], s, maj, t), lp: 1, menu: () => { e().ed = t; ouvrePas(P[i], i, gx + (i - de + 0.5) * pw, yy, pw / 2 + 4); } });
@@ -1251,21 +2055,59 @@ const contenu = (x, y, w, h) => { const B_ = M().ong[e().ong][pageDe()]; return 
 // le nom de la page des réglages propres au moteur : celui du moteur, ou de ce qu'elle montre
 let nomPropre = () => { const f = S[id("Family")], g = S[id("Engine")]; return f ? (f.o[f.v] == "XPANDER" ? "MATRIX" : "ALL OF " + f.o[f.v]) : /^(brume|friche)$/.test(m) ? "MATRIX" : g ? String(g.o[g.v]).toUpperCase() : "ITS OWN"; };
 const nomPage = (t) => t == "ITS OWN" ? nomPropre() : t == "CHORD" && M().ong[e().ong][t] == "accord" && ligneOuverte() != ACC ? "THIS STEP" : M().nomPage ? M().nomPage(t) : t == "JUNO-106" ? S[id("Engine")].o[S[id("Engine")].v].toUpperCase() : t == "NATIVE" ? S[id("Family")].o[S[id("Family")].v] : t;
-const pastille = (x, y, w, h, t, on, f, h_) => zone({ clic: f, h: h_ }, R(x, y, w, h, h / 2, on ? K.sel : "transparent", `stroke="${on ? K.acc : K.fil}" stroke-width="1.2" stroke-opacity="${on ? 1 : 0.5}"`) + T(x + w / 2, y + h / 2 + 4.8, t, 13, on ? K.txt : INK, "middle"));
+const pastille = (x, y, w, h, t, on, f, h_, init = {}) => zone({ clic: f, ...init, h: h_ }, // the help finds a tab and a page by this text (pageSpot)
+  R(x, y, w, h, h / 2, on ? K.sel : "transparent", `stroke="${on ? K.acc : K.fil}" stroke-width="1.2" stroke-opacity="${on ? 1 : 0.5}"`) + T(x + w / 2, y + h / 2 + 4.8, t, 13, on ? K.txt : INK, "middle"));
+// Keep the layer that started the link even when the player opens another layer.
+let rangLent = 0, lentVu = "", liensHorsPage = () => [];
+function autresReglages(x, y, h, lent) {
+const s = lent ? "SLOW LFO " + (e().ed + 1) : "LFO 1";
+const ouvre = (src) => { replie = rangG = 0; cherche = ""; versSource(src); };
+let o = bouton(x, y, 134, 27, "ANY OTHER SETTING", 1, () => ouvre(s), { s: 11.5, h: "Open LINKS on " + s + ". Drag a knob to set how far it moves." });
+if (!lent) return o;
+if (lentVu != m + s) { lentVu = m + s; rangLent = 0; }
+// Older LFO 1 links follow the destination layer, or the selected layer for global controls.
+const l = liensDe().filter((z) => z.o.s == s || (z.o.s == "LFO 1" && (M().commun.has(z.k.split(".")[1]) || elDe(z.k) == e().ed)));
+l.push(...liensHorsPage(s, l));
+if (!l.length) return o + T(x + 67, y + 48, "Drag a knob in LINKS", 12, DIM, "middle");
+const n = Math.max(1, Math.floor((h - 60) / 22)), de = rangLent < l.length ? rangLent : 0;
+l.slice(de, de + n).forEach(({ k, o: q, titre }, i) => {
+const Y = y + 31 + i * 22, nom = titre || (M().commun.has(k.split(".")[1]) ? "" : (elDe(k) + 1) + " ") + nomReg(k), dose = signe(Math.round(q.a * 100)) + "%";
+o += zone({ clic: () => ouvre(q.s), h: q.s + " · " + nom + " " + dose + (q.off ? " (off)" : "") }, R(x, Y, 134, 21, 5, K.noir) + T(x + 4, Y + 15, court(nom, 13), 12, q.off ? DIM : INK) + T(x + 130, Y + 15, dose, 12, q.off ? DIM : K.txt, "end"));
+});
+return o + tourne_(x, y + 32 + n * 22, 134, de, n, l.length, (v) => { rangLent = v; });
+}
 function panneauSon(r) { // deux colonnes : les onglets, puis les pages de l'onglet ouvert ; à droite, ses réglages
-const { x, y, w, h } = r, N = Object.keys(M().ong), on_ = e().ong, L_ = [...pagesDe(), ...(on_ == "MOD" ? ["LINKS + SÈVE"] : [])], cours = pageDe(), p = (h + 4) / N.length, q = Math.min(32, (h - 14) / L_.length); let o = "";
-N.forEach((t, i) => (o += zone({ clic: () => vaA(t), h: t + ": " + ((M().aide || {})[t] || AIDE[t]) }, R(x, y + i * p, 118, p - 4, 8, t == on_ ? "url(#tchOn)" : "url(#tch)") + T(x + 14, y + i * p + (p - 4) / 2 + 5, t, 14, t == on_ ? K.enc : INK, "start", 'letter-spacing="1"') + T(x + 107, y + i * p + (p - 4) / 2 + 5, "›", 14, t == on_ ? K.enc : DIM, "end"))));
+const plus = e().ong == "MOD" && /^(brume|friche|foret|racine|spore|rosee|graine|epine|canopee|pollen|source|lisiere|atelier)$/.test(m);
+const { x, y, w, h } = r, N = Object.keys(M().ong), on_ = e().ong, L_ = [...pagesDe(), ...(on_ == "MOD" ? ["LINKS + SÈVE"] : [])], cours = pageDe(), p = (h + 4) / N.length, room = h - 14 - (plus ? 32 : 0);
+const many = room < L_.length * 26, rows = many ? Math.max(1, Math.floor((room - 32) / 30)) : L_.length;
+const start = Math.floor(Math.max(0, L_.indexOf(cours)) / rows) * rows, q = Math.min(32, (room - (many ? 32 : 0)) / rows);
+const openPage = (t) => t == "LINKS + SÈVE" ? ouvreLiens() : vaA(on_, t); let o = "";
+N.forEach((t, i) => (o += zone({ clic: () => vaA(t), ...initGroup(Object.keys(M().ong[t]).reduce((l, p) => Array.isArray(M().ong[t][p]) ? l.concat(M().ong[t][p]) : l, []), t), h: t + ": " + ((M().aide || {})[t] || AIDE[t]) }, R(x, y + i * p, 118, p - 4, 8, t == on_ ? "url(#tchOn)" : "url(#tch)") + T(x + 14, y + i * p + (p - 4) / 2 + 5, t, 14, t == on_ ? K.enc : INK, "start", 'letter-spacing="1"') + T(x + 107, y + i * p + (p - 4) / 2 + 5, "›", 14, t == on_ ? K.enc : DIM, "end"))));
 o += R(x + 124, y, w - 124, h, 12, K.c2, `stroke="${K.acc}" stroke-width="1.2" stroke-opacity=".55"`);
-L_.forEach((t, i) => (o += pastille(x + 132, y + 8 + i * q, 134, q - 5, nomPage(t), t == cours, t == "LINKS + SÈVE" ? () => ouvreLiens() : () => vaA(on_, t), "The page " + nomPage(t))));
+L_.slice(start, start + rows).forEach((t, i) => (o += pastille(x + 132, y + 8 + i * q, 134, q - 5, nomPage(t), t == cours, () => openPage(t), "The page " + nomPage(t), Array.isArray(M().ong[on_][t]) ? initGroup(M().ong[on_][t], "this page") : {})));
+const bottom = y + 8 + q * rows;
+if (many) o += liste(x + 132, bottom, 134, 27, "All " + L_.length + " pages", MENU(x + 132, bottom, 220, L_.map((t) => nomPage(t)), (i) => openPage(L_[i]), L_.indexOf(cours)), { s: 13, h: "Choose any page of " + on_ });
+if (plus) { const top = bottom + (many ? 32 : 0); o += autresReglages(x + 132, top, y + h - 6 - top, m == "brume" || m == "friche"); }
 return o + contenu(x + 272, y + 6, w - 278, h - 12);
 }
 // ce qui prend la place d'un des huit quand le moteur choisi ne l'a pas
 const SINON8 = ["Echo", "Chorus", "Cutoff", "Reso", "Attack", "Release", "Reverb", "Fold", "Level", "Pan"];
 function bandeHuit(r) {
-const { x, y, w, h } = r, p = (w - 20) / 8, ra = tiroir ? 24 : 29; let o = R(x, y, w, h, 13, "url(#tir)");
+// OUT stays outside the eight slots saved with the session.
+const { x, y, w, h } = r, out = S[id("Master")], reserve = out && out.lien !== null ? 112 : 0;
+const p = (w - 20 - reserve) / 8, ra = tiroir ? 24 : 29, milieu = y + h / 2 + 1;
+let o = R(x, y, w, h, 13, "url(#tir)");
 const choix = () => Object.keys(M().ou).filter((q) => S[id(q)].t == ":" && !/^(In\d+P|N\d$|Own)/.test(q) && visibles([q]).length);
-const la8 = HUIT[m].map((z) => z.split("~")[0]), sinon = SINON8.filter((k) => S[id(k)] && !la8.includes(k) && visibles([k]).length);
-HUIT[m].forEach((z, i) => { const X = x + 10 + p * (i + 0.5); let [k, nn] = z.split("~"); if (S[id(k)] && S[id(k)].lien === null && !visibles([k]).length && sinon.length) { k = sinon.shift(); nn = null; } if (!S[id(k)] || !visibles([k]).length) return; const n_ = S[id(k)].n, vague = /^(Amount|Level|Mix|Rate|Depth|Tune|Decay|Attack|Release|Time|Tone|Size)$/.test(n_) && !/^X\d/.test(k); o += regl(k, X, y + h / 2 + 1, ra, p - 8, 14.5, (M().nomHuit && M().nomHuit(k)) || nn || (vague && !["Decay", "Attack", "Release"].includes(k) && !new RegExp("^(How|What|In|The|" + n_ + ")\\b", "i").test(blocCourt(k)) ? blocCourt(k) + " " + n_ : null)) + zone({ clic: () => { const L_ = choix(); menu = { x: X + 40, y, w: 200, o: L_.map((q) => M().ou[q][0] + "  " + S[id(q)].n), i: L_.indexOf(k), f: (j) => { HUIT[m][i] = L_[j]; gardeHuit(); } }; }, h: "Put another setting in this place" }, C(X + 62, y + 18, 11, "transparent") + T(X + 62, y + 22, "▾", 12, DIM, "middle")); }); return o + rappelPas(x + 6, y + 5);
+const huitActifs = (M().huitSon && M().huitSon()) || HUIT[m];
+const la8 = huitActifs.map((z) => z.split("~")[0]), sinon = SINON8.filter((k) => S[id(k)] && !la8.includes(k) && visibles([k]).length);
+huitActifs.forEach((z, i) => { const X = x + 10 + p * (i + 0.5); let [k, nn] = z.split("~"); if (S[id(k)] && S[id(k)].lien === null && !visibles([k]).length && sinon.length) { k = sinon.shift(); nn = null; } if (!S[id(k)] || !visibles([k]).length) return; const n_ = S[id(k)].n, vague = /^(Amount|Level|Mix|Rate|Depth|Tune|Decay|Attack|Release|Time|Tone|Size)$/.test(n_) && !/^X\d/.test(k); const nom = (M().nomHuit && M().nomHuit(k)) || nn || (vague && !["Decay", "Attack", "Release"].includes(k) && !new RegExp("^(How|What|In|The|" + n_ + ")\\b", "i").test(blocCourt(k)) ? blocCourt(k) + " " + n_ : n_);
+const fleche = X + p / 2 - 20;
+o += regl(k, X, milieu, ra, p - 8, Math.min(14.5, (p - 12) / (0.63 * Math.max(1, nom.length))), nom) + zone({ clic: () => { const L_ = choix(); menu = { x: X + 40, y, w: 200, o: L_.map((q) => M().ou[q][0] + "  " + S[id(q)].n), i: L_.indexOf(k), f: (j) => { HUIT[m][i] = L_[j]; gardeHuit(); } }; }, h: "Put another setting in this place" }, C(fleche, milieu, 12, "transparent") + T(fleche, milieu + 4, "▾", 12, DIM, "middle")); });
+if (reserve) {
+const bord = x + w - reserve;
+o += R(bord, y + 3, reserve - 3, h - 6, 11, K.noir) + regl("Master", bord + reserve / 2 - 2, milieu, ra, reserve - 12, 16, "OUT");
+}
+return o + rappelPas(x + 2, milieu - 10);
 }
 const blocCourt = (k) => { for (const o in M().ong) for (const p in M().ong[o]) if (typeof M().ong[o][p] != "string") for (const b of M().ong[o][p]) if (b[2].includes(k)) return b[0].split(" ").slice(0, 2).map((t) => t[0] + t.slice(1).toLowerCase()).join(" "); return ""; };
 function pageAccord(x, y, w, h) {
@@ -1299,8 +2141,10 @@ for (let i = 1; i < 9; i++) { o += caseScene(x, pg * 8 + i - 1); x += 37; } } x 
 if (GARDE_.includes(m) || HASARD_.includes(m)) { const l = mn[1].length, f0 = mn[2], P_ = [...(GARDE_.includes(m) ? ["Keep what I just played"] : []), "Write down what chance chose"]; mn = [mn[0], [...mn[1], ...P_], (i) => (i < l ? f0 && f0(i) : P_[i - l][0] == "K" ? gardeJoue() : ecritHasard()), mn[3]]; }
 const gele = GEL.includes(m) && geleIci(), qg = gele && GEL.includes(m) ? mn[1].length : -1; if (GEL.includes(m)) { const l = mn[1].length, f0 = mn[2]; mn = [gele ? "BOUNCED ▾" : mn[0], [...mn[1], gele ? "Back live" : "Bounce its loop (less CPU)"], (i) => (i == l ? geler(!gele) : f0 && f0(i)), mn[3]]; }
 if (copieVers && COPIE_.includes(m)) { const l = mn[1].length, f0 = mn[2]; mn = [mn[0], [...mn[1], "Copy it into another machine..."], (i) => (i == l ? copieVers(X, 10) : f0 && f0(i)), mn[3]]; } // pont.js knows the machines
-o += bouton(X, 10, 112, 32, mn[0], gele, MENU(X, 10, GEL.includes(m) || HASARD_.includes(m) || COPIE_.includes(m) ? 214 : 170, mn[1], mn[2], qg), { h: mn[3] + (GEL.includes(m) ? ". Bounce: it plays back the recording of its loop and the processor is free; touch a knob to bring it back live" : "") }) + (sansGen ? "" : bouton(X + 124, 10, 58, 32, "GEN", 0, () => genere("GEN"), { h: "A new pattern" }) + bouton(X + 184, 10, 26, 32, "▾", 0, () => vaGen(), { h: "The settings of GEN" }) + bouton(X + 218, 10, 84, 32, "MUTATE", 0, () => genere("MUTATE"), { h: "The same pattern, slightly changed" }) + bouton(X + 304, 10, 26, 32, "▾", 0, MENU(X + 250, 10, 190, ["Back to the anchor", "What it changes...", ...(comme("racine") ? ["New dice for the next one"] : [])], (i) => (i == 2 ? genere("DICE") : i ? vaGen() : ancre())), { h: "The anchor: the pattern as it was before the first MUTATE" })) + bouton(X + 342, 10, 54, 32, "UNDO") + bouton(X + 400, 10, 54, 32, "REDO", 0, null, { dim: 1 }) + bouton(X + 550, 10, 50, 32, "MIDI", midiLa(), ouvreMidi, { s: 13, h: "Link a button of your controller: click a knob here, then move the controller" }) + bouton(X + 462, 10, 84, 32, "LINKS  " + (M().nbLiens ? M().nbLiens() : liensDe().length), M().lesLiens ? e().vue == "MAP" : bulle && (bulle.q == "liens" || bulle.q == "mv"), () => ouvreLiens(), { h: M().lesLiens ? "The sixteen curves, and all they move in every machine" : "What moves on its own in this machine: its sources, the curves of SÈVE, and every setting they move" });
-const rq = G_.qui && S[m + "." + G_.qui[3]], sw = rq || S[m + ".SuWho"], quiO = G_.qui ? G_.qui[1] : ["Nobody", "CHANT", "CHORDS", "The keys (MIDI)"], qui = G_.qui ? (sw && (rq || sw.bouge) ? quiO[sw.v] : G_.qui[0]) : sw && sw.v ? (sw.v == 3 ? "The keys play this machine" : quiO[sw.v] + " plays this machine") : "Nobody else plays it"; return o + (G_.qui === null ? "" : liste(W - 414, 10, 230, 32, qui, MENU(W - 414, 10, 230, quiO, sw && ((i) => { sw.v = i; sw.bouge = 1; }), sw ? sw.v : Math.max(0, quiO.indexOf(qui))), { h: G_.qui ? G_.qui[2] : "Who plays this machine" })) + (G_.sons === null ? "" : bouton(W - 176, 10, 160, 32, G_.sons ? G_.sons[0] : m == "foret" ? "KITS ▾" : "SOUNDS ▾", 0, MENU(W - 196, 10, 180, G_.sons ? G_.sons[1] : ["Browse", "Keep this one", "Mine", "Start again"], G_.sons && G_.sons[2]), { h: G_.sons && G_.sons[3] ? G_.sons[3] : "Choose, keep, find a sound" }));
+o += bouton(X, 10, 112, 32, mn[0], gele, MENU(X, 10, GEL.includes(m) || HASARD_.includes(m) || COPIE_.includes(m) ? 214 : 170, mn[1], mn[2], qg), { h: mn[3] + (GEL.includes(m) ? ". Bounce: it plays back the recording of its loop and the processor is free; touch a knob to bring it back live" : "") }) + (sansGen ? "" : bouton(X + 124, 10, 58, 32, "GEN", 0, () => genere("GEN"), { h: m == "ecorce" ? "New master processing" : m == "orage" ? "A new transition" : m == "luciole" ? "A new picture" : "A new pattern" }) + bouton(X + 184, 10, 26, 32, "▾", 0, () => vaGen(), { h: "The settings of GEN" }) + bouton(X + 218, 10, 84, 32, "MUTATE", 0, () => genere("MUTATE"), { h: "The same pattern, slightly changed" }) + bouton(X + 304, 10, 26, 32, "▾", 0, MENU(X + 250, 10, 190, ["Back to the anchor", "What it changes...", ...(comme("racine") ? ["New dice for the next one"] : [])], (i) => (i == 2 ? genere("DICE") : i ? vaGen() : ancre())), { h: "The anchor: the pattern as it was before the first MUTATE" })) + bouton(X + 342, 10, 54, 32, "UNDO") + bouton(X + 400, 10, 54, 32, "REDO", 0, null, { dim: 1 }) + bouton(X + 550, 10, 50, 32, "MIDI", midiLa(), ouvreMidi, { s: 13, h: "Link a button of your controller: click a knob here, then move the controller" }) + bouton(X + 462, 10, 84, 32, "LINKS  " + (M().nbLiens ? M().nbLiens() : liensDe().length), M().lesLiens ? e().vue == "MAP" : bulle && (bulle.q == "liens" || bulle.q == "mv"), () => ouvreLiens(), { h: M().lesLiens ? "The sixteen curves, and all they move in every machine" : "What moves on its own in this machine: its sources, the curves of SÈVE, and every setting they move" });
+const rq = G_.qui && S[m + "." + G_.qui[3]], sw = rq || S[m + ".SuWho"], quiO = G_.qui ? G_.qui[1] : ["Nobody", "CHANT", "CHORDS", "The keys (MIDI)"], qui = G_.qui ? (sw && (rq || sw.bouge) ? quiO[sw.v] : G_.qui[0]) : sw && sw.v ? (sw.v == 3 ? "The keys play this machine" : quiO[sw.v] + " plays this machine") : "Nobody else plays it"; return o + (G_.qui === null ? "" : liste(W - 414, 10, 230, 32, qui, MENU(W - 414, 10, 230, quiO, sw && ((i) => { sw.v = i; sw.bouge = 1; }), sw ? sw.v : Math.max(0, quiO.indexOf(qui))), { h: G_.qui ? G_.qui[2] : "Who plays this machine" })) + (G_.sons === null ? "" : bouton(W - 176, 10, 160, 32, G_.sons ? G_.sons[0] : m == "foret" ? "KITS ▾" : "SOUNDS ▾", 0, MENU(W - 196, 10, 180, G_.sons ? G_.sons[1] : ["Browse", "Keep this one", "Mine", "Start again"], G_.sons && G_.sons[2]), { menu: G_.again ? (pt) => {
+  initTrack(pt, ligneOuverte(), true);
+} : null, h: (G_.sons && G_.sons[3] ? G_.sons[3] : "Choose, keep, find a sound") + (G_.again ? ". Right click: Initialize" : "") }));
 }
 function barreSeq(r) {
 if (M().barre) return M().barre(r);

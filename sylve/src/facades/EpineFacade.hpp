@@ -1,4 +1,7 @@
 #pragma once
+#ifdef PUSHRACK_APP
+#include "../core/AppSay.hpp"
+#endif
 // The panel of Push ÉPINE (instruments/Epine.cpp includes this file after the
 // module, in its own translation unit). Drawn in code (NanoVG), in the CERNES
 // look (src/core/CHARTE_CERNES.md, facades/Look.hpp): a plum wood, a magenta
@@ -549,6 +552,27 @@ struct EpineWidget : ModuleWidget, appcore::Does {
 		const auto is = [verb](const char* w) { return !std::strcmp(verb, w); };
 		if (is("state"))
 			return said = pageState(), true;
+		if (is("shelf")) {
+			// A page of names, never the path. Looking starts a scan, not a load.
+			auto& files = m->surface_->files;
+			std::lock_guard<std::mutex> lock(files.mutex);
+			const auto* shelf = files.shelf.load(std::memory_order_acquire);
+			if (!shelf) {
+				files.scanWanted.store(true, std::memory_order_release);
+				return said = "[-1]", true;
+			}
+			const int folder = std::atoi(word);
+			const int count = folder < 0 ? int(shelf->folder.size()) : folder < int(shelf->folder.size())
+				? std::min(10000, int(shelf->folder[folder].path.size())) : 0;
+			said = "[" + std::to_string(count);
+			for (int i = std::max(0, n); i < count && i - n < 8; ++i) {
+				const auto& f = shelf->folder[folder < 0 ? i : folder];
+				const std::string title = folder < 0 ? f.title : std::filesystem::u8path(f.path[i]).filename().u8string();
+				said += "," + appcore::quoted(title.c_str());
+			}
+			said += "]";
+			return true;
+		}
 		if (is("line") || is("form") || is("mstep"))
 			return drawn(verb, word, n);
 		const pushepine::Surface& s = *m->surface_;

@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/StepOffset.hpp"
 // BRUME's sound: eight layers, their notes, the breath, the movement, the
 // atmospheres and their morph, the voyage, Absorb, Freeze, the space and the
 // rack transitions. Pure C++17, no Rack header (tests/test_brume.cpp,
@@ -68,7 +69,25 @@ struct Voice {
 	float hz = 0.f, target = 0.f;
 	float press = 0.f, swell = 0.f;
 	float attack = 1.f, release = 1.f;  // seconds, for this note's current way
-	float kUp = 1e-3f, kDown = 1e-3f;   // their one-pole coefficients per sample
+	double progress = 0., increment = 0.;
+	float bend = 3.f;  // how fast the rise starts: 3 = as in 1.7, lower = more even
+	float tail = 0.f, retrigger = 0.f;
+	bool parked = false;
+	float transport = 1.f;
+
+	void advance(float dt) {
+		transport = parked ? std::fmax(0.f, transport - dt * 50.f) : std::fmin(1.f, transport + dt * 50.f);
+		if (progress >= 1. && retrigger <= 0.f)
+			return;
+		progress = std::fmin(1., progress + increment);
+		float x = static_cast<float>(progress);
+		// Rising: heard at once, so a short note is not lost. Falling: 42 dB evenly over the whole way.
+		float level = on ? (1.f - fastd::exp2F(-1.442695f * bend * x)) / (1.f - fastd::exp2F(-1.442695f * bend))
+		                 : (fastd::exp2F(7.f * (1.f - x)) - 1.f) / 127.f;
+		retrigger = std::fmax(0.f, retrigger - dt * 200.f);
+		env = on ? level + retrigger * (tail - level) : tail * level;
+		if (progress >= 1.) env = on ? 1.f : 0.f;
+	}
 	float flash = 0.f;    // white on the pad after a tap
 	// A note from outside (V/OCT + GATE, a driver next door): its own pitch,
 	// semitones from C4 (its bend included), not the field's interval.
@@ -81,6 +100,29 @@ struct Voice {
 };
 
 struct LayerState {
+	// All-pass copy in the side channel only. Remove its component in phase
+	// with the centre, so a held sine does not move towards one speaker.
+	float width = 0.f, phase[3] = {}, power = 0.f, cross = 0.f;
+	float several = 0.f;  // 1 = more than one note held: only then do the notes part from each other
+	void widen(float& a, float& b, float target, float dt) {
+		width += std::fmin(1.f, dt * 160.f) * (target - width);
+		if (target == 0.f && width < 1e-6f) width = 0.f;
+		const float mid = (a + b) * 0.5f;
+		float y = mid;
+		for (int i = 0; i < 3; ++i) {
+			float w = (i == 0 ? 500.f : i == 1 ? 3300.f : 19000.f) * dt;
+			float k = (1.f - w) / (1.f + w);
+			float next = phase[i] - k * y;
+			phase[i] = y + k * next;
+			y = next;
+		}
+		power += dt * 24.f * (mid * mid - power);
+		cross += dt * 24.f * (mid * y - cross);
+		if (width == 0.f) return;
+		float side = width * (0.72f * (y - mid * clampR(cross / (power + 1e-9f), -1.f, 1.f)) + 0.25f * (a - b));
+		a += side;
+		b -= side;
+	}
 	// (2026-11-20, perf) The tone's coefficient of the exact path, kept.
 	bool exactSet = false;
 	float exactCut = 0.f, exactSr = 0.f, exactG = 0.f;
@@ -102,6 +144,8 @@ struct LayerState {
 	float voiceComp = 1.f;  // (v6) the gain for the notes held past three (Fin::voiceComp)
 	float timbre = 0.5f, position = 0.5f, pitchCents = 0.f;
 	float rootHz = 130.81f;
+	float waveHz = 130.81f;
+	bool limitWaveReso = false;
 	float modShown = 0.f;            // the layer's modulation now, for the pads
 	float press = 0.f;               // the pressure of its notes, where MOD sends it (not SWELL)
 	// The tone: a two-pole low-pass (SVF, trapezoidal) per side.
@@ -185,6 +229,16 @@ inline bool nativeRefParts(int ref, int& layer, int& kind, int& i) {
 	return false;
 }
 struct VoyLock {
+	float lo = 0.f, hi = 0.f; // equal bounds mean historical absolute or a choice
+	float play(float base) const {
+		return hi > lo ? lo + (hi - lo) * core::stepPlay((base - lo) / (hi - lo), v) : v;
+	}
+	float mark() const { return hi > lo ? v : 0.f; }
+	void store(float base, float played, float low, float high) {
+		lo = low;
+		hi = high;
+		v = high > low ? core::stepStore((base - low) / (high - low), (played - low) / (high - low)) : played;
+	}
 	int ref = -1;  // -1 = free
 	float v = 0.f;
 };
@@ -310,6 +364,11 @@ struct Engine {
 	tanpura::Tanpura tanpuraL[kLayers];  // (lot 0312)
 	chaosdrone::ChaosDrone chaosL[kLayers];  // (lot 0312)
 	xpander::Layer xpanderL[kLayers];  // (lot 0312 rares)
+#ifdef PUSHRACK_APP
+	// LINKS edits a copy of the packed matrix for this sample only.
+	float xpLinked[kLayers][kNativeMax] = {};
+	unsigned xpLinkedMask = 0;
+#endif
 	binaural::Binaural binauralL[kLayers];  // (lot 0312)
 	synthidrone::Synthi synthiL[kLayers];  // (LOT0312) the Synthi AKS
 	baschet::Baschet baschetL[kLayers];  // (lot 2412)
@@ -444,6 +503,8 @@ struct Engine {
 	// ring out, the voyage waits), and fade back in when it plays again. The
 	// notes stay as they are. Not saved.
 	static constexpr float kRestSeconds = 1.f;
+	bool transportStopped = false;
+	float cloudGain = 1.f;
 	bool resting = false;
 	float restLevel = 1.f;  // 1 = as it plays, 0 = silent (the ramp, before its S curve)
 	float restGain() const { return restLevel * restLevel * (3.f - 2.f * restLevel); }
@@ -808,6 +869,8 @@ struct Engine {
 			shepardL[l].setSampleRate(rate);
 			rumbleL[l].setSampleRate(rate);
 			humL[l].setSampleRate(rate);
+			lyraL[l].eng.prepare(rate);
+			tanpuraL[l].prepare(rate);
 			lyraL[l].setSampleRate(rate);
 			spectralL[l].setSampleRate(rate);
 			tanpuraL[l].setSampleRate(rate);  // (lot 0312)
@@ -843,7 +906,19 @@ struct Engine {
 		duckK = 1.f - std::exp(-1.f / (0.008f * rate));
 		duckDyn.setSampleRate(rate);
 	}
-	float coef(float seconds) const { return 1.f - std::exp(-4.f / (std::fmax(seconds, 0.005f) * sr)); }
+	void ramp(Voice& v, float seconds, bool rising) {
+		v.progress = 0.;
+		v.increment = 1. / (std::fmax(seconds, 0.005f) * sr);
+		v.bend = clampR(4.f / std::fmax(seconds, 0.005f), 0.75f, 3.f);
+		v.tail = v.env;
+		v.retrigger = rising && v.env > 0.f ? 1.f : 0.f;
+	}
+	void transportChanged(bool run) {
+		transportStopped = !run;
+		for (auto& column : voice)
+			for (Voice& v : column)
+				v.parked = !run;
+	}
 	static bool isEngineParam(int id) { return id >= kBBase && id < kModBase && (id - kBBase) % B_COUNT == B_ENGINE; }
 
 	// --- helpers -------------------------------------------------------------------
@@ -917,7 +992,8 @@ struct Engine {
 		Voice& v = voice[l][r];
 		v.key = key;
 		v.attack = attackSeconds(knob[pA(l, A_ATTACK)]) * attackScale;
-		v.kUp = coef(v.attack);
+		v.parked = false;
+		ramp(v, v.attack, true);
 		v.ext = false;
 		v.velGain = 1.f;
 		v.force = 0.f;
@@ -956,14 +1032,14 @@ struct Engine {
 			return;
 		}
 		v.release = releaseSeconds(knob[pA(l, A_RELEASE)]) * releaseScale;
-		v.kDown = coef(v.release);
+		ramp(v, v.release, false);
 		v.on = false;
 		v.flash = 0.15f;
 	}
 	/// A tap: the note sounds and stays; tapped again it fades out.
 	void toggle(int l, int r) {
 		Voice& v = voice[l][r];
-		if (v.on && !v.pedal)
+		if (v.on && !v.pedal && !v.parked)
 			noteOff(l, r);
 		else {
 			v.pedal = false;
@@ -991,7 +1067,7 @@ struct Engine {
 				Voice& v = voice[l][r];
 				v.on = v.pedal = false;
 				v.release = 0.05f;
-				v.kDown = coef(v.release);
+				ramp(v, v.release, false);
 			}
 	}
 	bool anyOn() const {
@@ -1308,6 +1384,7 @@ struct Engine {
 				k = j;
 		if (k < 0)
 			return false;
+		voyLock[s][k] = VoyLock();
 		voyLock[s][k].ref = ref;
 		voyLock[s][k].v = isLayerShape(ref - kRefDose) ? core::shape::clampCtl(shapeIndex(ref - kRefDose), v) : v;
 		return true;
@@ -1328,7 +1405,7 @@ struct Engine {
 	void applyLocks(Atmos& t, int s) const {
 		for (int k = 0; s >= 0 && s < kVoyageSteps && k < kVoyLocks; k++)
 			if (float* p = voyLock[s][k].ref >= 0 ? atmosRef(t, voyLock[s][k].ref) : nullptr)
-				*p = voyLock[s][k].v;
+				*p = voyLock[s][k].play(*p);
 	}
 	/// The doses step `s` locks (bit 0 the insert's, 1 + l layer l's).
 	int doseMaskOf(int s) const {
@@ -1876,9 +1953,9 @@ struct Engine {
 			// (2026-11-17, fix) SEND climbs past half its travel (spaceLaw), up to
 			// twice the send of before: 0 -> 100 % moved the sound by 2.9 dB.
 			L.sendT = clampR(spaceLaw(knob[pA(l, A_SEND)], 0.5f, 2.f) * spaceB + 0.4f * mm[T_SEND], 0.f, 2.f);
+			const int model = core::ownFilterPlus(core::ownFilterModel(filt.model[l]));
 			float tone = clamp01(knob[pA(l, A_TONE)] + toneB + 0.35f * mm[T_TONE]);
-			// (lot 27) The force opens or closes the tone, by 1.5 octave at most:
-			// it was in the level alone. The notes of the layer weigh as they sound.
+			// Weight force by the sounding voices of this layer.
 			if (fin.life) {
 				float sum = 0.f, all = 0.f;
 				for (int r = 0; r < kRows; r++) {
@@ -1888,7 +1965,14 @@ struct Engine {
 				}
 				if (all > 1e-3f)
 					L.force = sum / all;
-				tone = clamp01(tone + kForceTone * L.force);
+				// On PPG, keep the first formant close to the note. Sweeping
+				// SCREAM's resonant peak with velocity can reverse the dynamics.
+				float depth = kForceTone;
+				if (L.kind == K_WAVE && model == housefx::P_FORMANT)
+					depth = 0.05f;
+				if (L.kind == K_WAVE && model == housefx::P_SCREAM)
+					depth = 0.f;
+				tone = clamp01(tone + depth * L.force);
 			}
 			L.cutoffT = tone;
 			L.timbre = clamp01(knob[pA(l, A_TIMBRE)] + 0.35f * mm[T_TIMBRE]);
@@ -1923,6 +2007,22 @@ struct Engine {
 					v.flash -= dt;
 			}
 			L.press = press;
+			const bool band = model == housefx::P_BANDPASS || model == housefx::P_BP12;
+			L.limitWaveReso = L.kind == K_WAVE && (band || model == housefx::P_HP24 || model == housefx::P_HP12);
+			// FORMANT and MORPH also track pitch, but Reso sets spread or response.
+			const bool shape = model == housefx::P_FORMANT || model == housefx::P_MORPH;
+			if (L.limitWaveReso || (L.kind == K_WAVE && shape)) {
+				// One cutoff per chord, slewed with Tone. Keep it through silence.
+				float weighted = 0.f, weight = 0.f;
+				for (const Voice& v : voice[l]) {
+					const float w = v.on ? v.velGain : v.env * v.velGain;
+					weighted += w * v.hz;
+					weight += w;
+				}
+				if (weight > 0.f)
+					L.waveHz = weighted / weight;
+				L.cutoffT = waveTone(L.cutoffT, L.waveHz, band || shape);
+			}
 		}
 	}
 
@@ -1975,22 +2075,19 @@ struct Engine {
 	// Mimeophon listen to the others: their notes keep it awake, as before.
 	// Every layer at 0 (or asleep with no note): the listeners have nothing
 	// to hear but their own memory; theirs is kept as it is while BRUME sleeps.
-	bool levelShut(int l) const {
+	bool levelShut(int l, bool soloing) const {
 		const LayerState& L = layer[l];
-		const bool muted = knob[pB(l, B_MUTE)] > 0.5f || (anySolo() && !solo[l]);
+		const bool muted = knob[pB(l, B_MUTE)] > 0.5f || (soloing && !solo[l]);
 		return (L.gainT <= 0.f && L.gain < 1e-7f) || (muted && L.mute < 1e-7f);
 	}
-	bool layerShut(int l) const {
-		const LayerState& L = layer[l];
-		if (L.kind == K_GRAINS || L.kind == K_TAPE || L.kind == K_MIMEO)
-			return allShut();
-		return levelShut(l);
+	static bool listens(int kind) {
+		return kind == K_GRAINS || kind == K_TAPE || kind == K_MIMEO;
 	}
-	bool allShut() const {
+	bool allShut(bool soloing) const {
 		for (int l = 0; l < kLayers; l++) {
-			if (levelShut(l))
+			if (levelShut(l, soloing))
 				continue;
-			if (layer[l].silent < 1.f || layer[l].kind == K_GRAINS || layer[l].kind == K_TAPE || layer[l].kind == K_MIMEO)
+			if (layer[l].silent < 1.f || listens(layer[l].kind))
 				return false;
 			for (int r = 0; r < kRows; r++)
 				if (voice[l][r].on || voice[l][r].env > 0.f)
@@ -2001,16 +2098,25 @@ struct Engine {
 	bool dozeBusy() const {
 		if (absL != 0.f || absR != 0.f || transKind != TR_NONE || morph.active)
 			return true;
+		const bool soloing = anySolo();
+		bool listenerActive = false;
 		for (int l = 0; l < kLayers; l++) {
 			if (layer[l].want != layer[l].kind || layer[l].switchGain < 1.f)
 				return true;
-			if (layerShut(l))
+			const bool listener = listens(layer[l].kind);
+			if (listener ? listenerActive : levelShut(l, soloing))
 				continue;
-			for (int r = 0; r < kRows; r++)
-				if (voice[l][r].on || voice[l][r].env > 0.f)
+			for (const Voice& v : voice[l]) {
+				if (!v.on && !(v.env > 0.f))
+					continue;
+				if (!listener)
 					return true;
+				listenerActive = true;
+				break;
+			}
 		}
-		return false;
+		// Only a listener with a note or tail needs the other layers checked.
+		return listenerActive && !allShut(soloing);
 	}
 	static constexpr float kSleepMeter = 3e-3f;  // (v10) a column with no note under this (V, L + R) for 1 s sleeps
 	bool frozen = false;  // (freeze, 22/11) set by the module at each sample (core/MachineFreeze.hpp)
@@ -2141,6 +2247,7 @@ struct Engine {
 		float absG = 2.f * knob[pG(G_ABSORB_GAIN)];
 		float aL = absL * absG, aR = absR * absG;
 		absLevel = std::fmax(std::fabs(aL), absLevel * 0.9997f);
+		const bool soloing = anySolo();
 		for (int l = 0; l < kLayers; l++) {
 			LayerState& L = layer[l];
 			// The engine switch.
@@ -2161,23 +2268,22 @@ struct Engine {
 				L.switchGain = std::fmin(1.f, L.switchGain + dt / L.switchSeconds);
 			// The envelopes of the notes.
 			LayerIn in;
+			const bool keys = keyed(L.kind);
 			bool any = false;
 			int held = 0;  // (v6) the notes on in this column
 			for (int r = 0; r < kRows; r++) {
-				held += voice[l][r].on;
 				Voice& v = voice[l][r];
-				if (v.on || v.env > 0.f) {
-					float tgt = v.on ? 1.f : 0.f;
-					v.env += (tgt - v.env) * (v.on ? v.kUp : v.kDown);
-					if (!v.on && v.env < 1e-4f)
-						v.env = 0.f;
-				}
-				in.v[r].on = v.on;
+				if (v.on || v.env > 0.f) v.advance(dt);
+				held += v.on;  // the shared contour stays held across a transport pause
+				in.v[r].on = v.on && v.transport > 0.f;
 				in.v[r].hz = v.hz > 0.f ? v.hz : L.rootHz;
-				in.v[r].amp = v.env * (1.f + 0.8f * v.swell) * v.velGain;
+				// Binary keyboards used to play at full level. Ease velocity
+				// toward unity on firm hits, keeping Swell and release intact.
+				const float vel = keys ? v.velGain * (2.f - v.velGain) : v.velGain;
+				in.v[r].amp = v.transport * v.env * (1.f + 0.8f * v.swell) * vel;
 				any = any || v.on || v.env > 0.f;
 			}
-			float muteT = knob[pB(l, B_MUTE)] > 0.5f || (anySolo() && !solo[l]) ? 0.f : 1.f;
+			float muteT = knob[pB(l, B_MUTE)] > 0.5f || (soloing && !solo[l]) ? 0.f : 1.f;
 			L.mute += (muteT - L.mute) * muteK;
 			// A column with nothing playing and nothing left to hear sleeps.
 			// (A millivolt: the Solina's delay lines hiss for ever, as the instrument's.)
@@ -2200,8 +2306,14 @@ struct Engine {
 				in.pitchCents = penvCents == 0.f ? L.pitchCents : L.pitchCents + penvCents;  // (lot1512 sounddesign) the pitch envelope (0 at rest)
 				in.rootHz = L.rootHz;
 				in.spread = knob[pB(l, B_SPREAD)];
+				L.several += std::fmin(1.f, dt * 6.f) * ((held > 1 ? 1.f : 0.f) - L.several);
+				in.rowSpread = in.spread * L.several;
 				in.feed = knob[pB(l, B_FEED)];
 				in.native = native[l][L.kind];
+#ifdef PUSHRACK_APP
+				if (L.kind == K_XPANDER && (xpLinkedMask & (1u << l)))
+					in.native = xpLinked[l];
+#endif
 				in.partials = partials();
 				in.sampleRate = sr;
 				in.life = fin.life;  // (lot 27)
@@ -2240,7 +2352,15 @@ struct Engine {
 					for (int r = 0; r < kRows; r++)
 						in.v[r].hz *= k;
 				}
+				// These keyboards take binary keys. Keep the keys down through
+				// the release and apply the contour to their shared output.
+				float peak = 0.f;
+				if (keys) for (auto& v : in.v) {
+					v.on = v.on || v.amp > 0.f;
+					peak = std::fmax(peak, v.amp);
+				}
 				runKind(l, in, a, b);
+				if (keys) { a *= peak; b *= peak; }
 			}
 			if (fin.voiceComp) {  // (v6) see Fin::voiceComp
 				int nn = held;
@@ -2273,7 +2393,7 @@ struct Engine {
 			const float lfInL = a, lfInR = b;
 			if (lf.needOwn() && lf.ownFresh())
 				L.ic1[0] = L.ic1[1] = L.ic2[0] = L.ic2[1] = 0.f;
-			if (lf.needOwn() && cut < 0.999f) {
+			if (lf.needOwn()) {
 				float g = tg;
 				if (shaped && shapeMoves(l))
 					g = shapeG[l];
@@ -2300,12 +2420,15 @@ struct Engine {
 					L.ic2[c] = 2.f * v2 - L.ic2[c];
 					x[c] = v2;
 				}
-				a = x[0];
-				b = x[1];
+				// Keep the filter running at full Tone and ease into the dry signal.
+				const float dry = clamp01((cut - 0.97f) / 0.03f);
+				a = x[0] + dry * (a - x[0]);
+				b = x[1] + dry * (b - x[1]);
 			}
 			if (lf.needPlus()) {  // (lot2012 filtres)
 				float pl = lfInL, pr = lfInR;
-				lf.plus(pl, pr, layerFiltOct(cut), filt.reso[l], false, filt.env[l]);
+				const float reso = L.limitWaveReso ? waveReso(filt.reso[l]) : filt.reso[l];
+				lf.plus(pl, pr, layerFiltOct(cut), reso, false, filt.env[l]);
 				lf.blend(a, b, pl, pr);
 			}
 			if (shaped)
@@ -2326,6 +2449,7 @@ struct Engine {
 				li.pre(a, b);
 				li.post(a, b);
 			}
+			L.widen(a, b, knob[pB(l, B_SPREAD)], dt);
 			float g = L.gain * L.mute * L.switchGain * duck * rest;
 			float pl, pr;
 			if (exact) {
@@ -2381,8 +2505,9 @@ struct Engine {
 		// Freeze: the dry mix, held as a cloud.
 		float fl = 0.f, fr = 0.f;
 		freeze.process(mixL, mixR, mFzSize.of(knob[pG(G_FREEZE_SIZE)], freezeGrainSeconds), mFzRel.of(knob[pG(G_FREEZE_RELEASE)], freezeReleaseSeconds), fl, fr);
-		fl *= rest;  // a frozen cloud is BRUME's sound too
-		fr *= rest;
+		cloudGain = transportStopped ? std::fmax(0.f, cloudGain - dt * 50.f) : std::fmin(1.f, cloudGain + dt * 50.f);
+		fl *= rest * cloudGain;
+		fr *= rest * cloudGain;
 		mixL += fl;
 		mixR += fr;
 		sendL += 0.6f * fl;

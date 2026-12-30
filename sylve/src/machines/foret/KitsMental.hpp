@@ -53,7 +53,7 @@ inline void mentalKit(int index, KitWriter& w) {
 			w.alt(6, {{TP_DECAY, 0.12f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "x...x...x...x...");
-			w.steps(2, "xoxoxoxoxoxoxoxo").probBelow(2, 64, 80);
+			w.steps(2, "xo.oxo.oxo.oxo.o").probBelow(2, 64, 80);
 			w.ratchet(2, 15, 2);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "............x...............x...").probBelow(4, 100, 70);
@@ -90,7 +90,7 @@ inline void mentalKit(int index, KitWriter& w) {
 			w.alt(4, {{TP_DECAY, 0.15f}});
 			w.steps(0, "X...X...X...X...");
 			w.steps(1, "x...x...x...x.o.");
-			w.steps(2, "xoxxxoxxxoxxxoxx").probBelow(2, 64, 85);
+			w.steps(2, "xo.xxo.xxo.xxo.x").probBelow(2, 64, 85);
 			w.steps(3, "..x...x...x...x.");
 			w.steps(4, "............x..o............x.oo").probBelow(4, 64, 60);
 			w.steps(5, "........................xxxxxxxx");

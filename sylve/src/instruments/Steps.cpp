@@ -80,10 +80,21 @@ struct Steps : Instrument
 	float energy_ = 0.5f;
 	int pos_[kLanes] = {};
 	float gateLeft_[kLanes] = {};
+#ifdef PUSHRACK_APP
+	uint16_t serial_[kLanes] = {}, nextNote_ = 0;
+	int lead_ = 0;
+	bool clocked_ = false;
+	void onPanic() override {
+		for (float& left : gateLeft_) left = 0.f;
+	}
+#endif
 	// (réanalyse 4) Guest of the machine next door (core/Guests.hpp): its four
 	// MOD jacks with no cable get the pitch CV of lanes 1-4 (core/GuestFeed.hpp),
 	// a step sequence of modulation.
 	GuestSide guest_;
+#ifdef PUSHRACK_APP
+	int guestMode(int, int set) override { return guest_.noteMode(set); }
+#endif
 	float volts_[kLanes] = {};
 	float vel_[kLanes] = {};
 	float sampleRate_ = 48000.f;
@@ -323,6 +334,11 @@ struct Steps : Instrument
 	}
 
 	void trigger(int lane, const Step& s, float stepSeconds) {
+#ifdef PUSHRACK_APP
+		if (!++nextNote_) ++nextNote_;  // zero means no retrigger information
+		serial_[lane] = nextNote_;
+		lead_ = lane;
+#endif
 		volts_[lane] = voice::semitoneToVolts(pitchOf(lane, s));
 		vel_[lane] = s.vel / 127.f;
 		gateLeft_[lane] = std::max(0.003f, stepSeconds * s.gate / 100.f);
@@ -527,12 +543,20 @@ struct Steps : Instrument
 	void processAudio(const ProcessArgs& args) override {
 #ifdef PUSHRACK_APP
 		smallTick();
+		const bool clocked = running() && seqOn;
+		if (clocked_ && !clocked) onPanic();  // let go on Stop, still audition while stopped
+		clocked_ = clocked;
 #endif
 		sampleRate_ = args.sampleRate;
 		outputs[POLY_GATE_OUTPUT].setChannels(kLanes);
 		outputs[POLY_VOCT_OUTPUT].setChannels(kLanes);
 		outputs[POLY_VEL_OUTPUT].setChannels(kLanes);
 		outputs[POLY_END_OUTPUT].setChannels(kLanes);
+#ifdef PUSHRACK_APP
+		static_assert(kLanes <= core::kLinkVoices);
+		core::NoteFrame notes, mono;
+		notes.channels = kLanes;
+#endif
 		for (int t = 0; t < kLanes; t++) {
 			bool end = end_[t].process(args.sampleTime);
 			outputs[POLY_END_OUTPUT].setVoltage(end ? 10.f : 0.f, t);
@@ -546,11 +570,29 @@ struct Steps : Instrument
 			outputs[POLY_GATE_OUTPUT].setVoltage(gate ? 10.f : 0.f, t);
 			outputs[POLY_VOCT_OUTPUT].setVoltage(volts_[t], t);
 			outputs[POLY_VEL_OUTPUT].setVoltage(vel_[t] * 10.f, t);
+#ifdef PUSHRACK_APP
+			notes.pitch[t] = volts_[t];
+			notes.gate[t] = gate && !mute_[t] ? 10.f : 0.f;
+			notes.vel[t] = vel_[t];
+			notes.serial[t] = serial_[t];
+#endif
 		}
 		float v[core::GuestFeed::kVolts];
 		for (int t = 0; t < core::GuestFeed::kVolts; t++)
 			v[t] = t < kLanes ? volts_[t] : 0.f;
 		guest_.feed(*this, "Steps", v, 0x0F, "STEPS");
+#ifdef PUSHRACK_APP
+		// The MOD feed carries pitch only. Give a note host the gates too,
+		// including their releases and the last active lane for a mono host.
+		for (int t = 0; t < kLanes && !notes.gate[lead_]; ++t)
+			if (notes.gate[t]) lead_ = t;
+		mono.channels = 1;
+		mono.pitch[0] = notes.pitch[lead_];
+		mono.gate[0] = notes.gate[lead_];
+		mono.vel[0] = notes.vel[lead_];
+		mono.serial[0] = notes.serial[lead_];
+		guest_.notes(*this, "Steps", args.frame, notes, "STEPS", &mono);
+#endif
 	}
 
 	// --- Push view ---------------------------------------------------------------------
@@ -743,8 +785,12 @@ struct StepsWidget : SmallPanel {  // `Steps` is appcore::Steps in here: the mac
 
 	void appendContextMenu(Menu* menu) override {
 		InstrumentPanel::appendContextMenu(menu);
-		if (auto* m = dynamic_cast<::Steps*>(module))
+		if (auto* m = dynamic_cast<::Steps*>(module)) {
+#ifdef PUSHRACK_APP
+			m->guest_.menu(menu, "Play its notes", false);
+#endif
 			m->guest_.menu(menu, "Feed its MOD 1-4 (the pitch CV of lanes 1-4)");
+		}
 	}
 #ifdef PUSHRACK_APP
 	bool appDo(const char* verb, const char* word, int n, std::string& said) override {

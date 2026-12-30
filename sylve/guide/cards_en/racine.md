@@ -13,7 +13,7 @@ The bass: a deep sub, and a body on top. Two sounds, A and B, and the slide betw
 - **FX**: drive, echo, ducking under the kick
 - **MOD**: what moves by itself
 - **SEQ**: the line, GEN and its styles
-- **+SOUND**: the eight controls that matter most
+- **SOURCE** → **TWO SOUNDS** lets you move between sounds A and B.
 
 ## Try
 ### Rolling psy bass

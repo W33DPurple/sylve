@@ -1796,10 +1796,20 @@ struct PlayWrite {
 	void advance(float seconds, PlayHost& h) {
 		time += seconds;
 		samplesSinceTick++;
-		for (float& t : touch)
+		bool held = false;
+		for (float& t : touch) {
 			if (t > 0.f && t < kTouchHeld * 0.5f)
 				t -= seconds;
-		holdHands(h);
+			held |= t >= kTouchHeld * 0.5f;
+		}
+		if (held)
+			holdHands(h);
+		else
+			std::fill_n(handTarget, push::kEncoders, -1);
+		// With no automation gliding, skip the per-lane checks.
+		static constexpr bool still[kAutoLanes] = {};
+		if (std::memcmp(gliding, still, sizeof(gliding)) == 0)
+			return;
 		for (int i = 0; i < kAutoLanes; i++) {
 			if (!gliding[i])
 				continue;

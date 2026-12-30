@@ -14,9 +14,9 @@ Un boucleur à huit pistes. Il enregistre ce que jouent les autres machines, en 
 
 ## Essayer
 ### Couper une boucle en morceaux
-Faire : sur une piste qui a une boucle, onglet **SEQ**, cliquer **SL GEN**.
+Faire un essai sur une piste qui contient une boucle. Cliquez sur **NEW ORDER** près de **SLICES**.
 Écouter : la même boucle, ses tranches dans un autre ordre.
-Ensuite : **INTACT** les remet comme elles étaient.
+Cliquez sur **AS RECORDED** pour retrouver l’ordre initial.
 
 ## Bon à savoir
 - **REC** part à la mesure suivante. **RETRO** prend ce qui a déjà été joué : rien à préparer.

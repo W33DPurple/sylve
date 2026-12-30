@@ -52,8 +52,7 @@ struct GrainDelay {
 		reset();
 	}
 	void reset() {
-		for (auto& b : line)
-			std::fill(b.begin(), b.end(), 0.f);
+		// now counts consecutive writes from slot zero since this reset.
 		for (Grain& x : g)
 			x.on = false;
 		now = 0;
@@ -70,6 +69,11 @@ struct GrainDelay {
 		if (b < 0)
 			b += size;
 		const float* p = line[c].data();
+		if (now < size) {
+			const float l = a < now ? p[a] : 0.f;
+			const float r = b < now ? p[b] : 0.f;
+			return l + u * (r - l);
+		}
 		return p[a] + u * (p[b] - p[a]);
 	}
 	void spawn(const float* q, const Ctx& c) {

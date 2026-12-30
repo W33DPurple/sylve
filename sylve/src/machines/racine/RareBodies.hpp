@@ -199,7 +199,7 @@ struct PolivoksSource {
 	core::fast::KeptExp2 inter2, gain;  // (relecture) generator 2's interval, the mixer's gain
 	float process(float hz, float tone, float level2, int wave2, int foot2, float tune2, float xmod, float noiseLvl, float mix, float fmMul = 1.f) {
 		hz = std::fmin(std::fmax(hz, 0.f), 15000.f);
-		level2 = rare::clamp01(level2);
+		level2 = std::clamp(level2, 0.f, 2.f);
 		float inc2 = hz * fmMul * inter2(static_cast<float>(foot2 - 2) + tune2 / 12.f) * dt;
 		float inc1 = hz * fmMul * dt;
 		if (xmod > 0.001f)
@@ -267,7 +267,7 @@ struct KobolSource {
 	core::fast::KeptExp2 inter2;  // (relecture) VCO 2's interval
 	float process(float hz, float wave, float level2, float wave2, float semi2, float detune, bool sync, float noiseLvl, float fmMul = 1.f) {
 		hz = std::fmin(std::fmax(hz, 0.f), 15000.f) * fmMul;
-		level2 = rare::clamp01(level2);
+		level2 = std::clamp(level2, 0.f, 2.f);
 		Morph a = morph(wave), b = morph(wave + wave2);
 		float inc1 = hz * dt;
 		float o1 = v1.process(inc1, a.saw, a.tri, a.pul, a.width);
@@ -370,6 +370,7 @@ struct XpanderFilter {
 };
 
 struct XpanderSource {
+	bool widthPulse = false;
 	rare::BlepOsc v1, v2;
 	rare::Noise noise;
 	rare::Dc dc;
@@ -485,15 +486,20 @@ struct XpanderSource {
 	float process(float hz, float width, float level2, int wave1, int wave2, float detune, bool sync, float fm, float fmMul = 1.f,
 	              float ratio1 = 1.f, float ratio2 = 1.f, float lvl2 = 1.f) {
 		hz = std::fmin(std::fmax(hz, 0.f), 15000.f) * fmMul;
-		level2 = rare::clamp01(level2);
+		level2 = std::clamp(level2, 0.f, 2.f);
 		if (lvl2 != 1.f)
-			level2 = rare::clamp01(level2 * lvl2);
+			level2 = std::clamp(level2 * lvl2, 0.f, std::max(1.f, level2));
 		float pw = 0.5f - 0.45f * rare::clamp01(width);
 		float inc1 = hz * dt * ratio1;
 		if (fm > 0.001f)
 			inc1 *= std::fmax(0.f, 1.f + 2.f * rare::clamp01(fm) * o2Last);
 		float sa, tr, pu;
 		weights(wave1 >= 7 ? 0 : wave1, sa, tr, pu);
+		// Two saws have no pulse width. Bring in the pulse as Width opens.
+		if (widthPulse && wave1 == 0 && wave2 == 0) {
+			pu = 0.8f * width;
+			sa -= 0.6f * width;
+		}
 		float o1 = v1.process(inc1, sa, tr, pu, pw);
 		float y = o1;
 		bool need2 = level2 > 0.001f || fm > 0.001f;

@@ -2,16 +2,22 @@
 Huit petites voix qui jouent toutes seules : gouttes, bulles, clochettes, bois, verre, toujours dans la gamme.
 
 ## Commencer
-1. Espace : une ROSÉE neuve joue déjà, doucement. C'est Morning dew.
-2. Cliquer **CLIMATE** et en choisir un autre.
-3. Monter l'énergie : plus de gouttes. La baisser : presque rien.
+1. Sélectionnez une voix, puis ouvrez **SOURCE > SOUND**. Choisissez une ligne pour déclencher une frappe. Essayez STRUCK / BAMBOO puis WATER / RISE.
+2. **Blend** règle séparément les niveaux de l’oscillateur, du corps frappé, de l’eau, du bruit, des grains et du son reçu. EXT attend un signal.
+3. Écrivez des pas ou choisissez un climat. Le choix d’une autre ligne de SOURCE remet les autres niveaux à zéro. **Undo** restaure le mélange.
+
+Dans ATELIER, choisissez ROSÉE et une voix, puis appuyez sur **SEND**. Avec ALL, la voix sélectionnée reçoit le son. Retrouvez les envois dans **SOURCE > SOUND > ATELIER**. La banque de la machine conserve jusqu’à 16 sons. La première ouverture peut prendre un moment. Les anciennes sessions gardent leur oscillateur ONDE.
+
+Les pas et les cerveaux de ROSÉE déclenchent le moteur d’ATELIER. Les huit commandes Sound M1 à M8 agissent selon les affectations du son reçu. Sur Push, utilisez Note. Les affectations LIVE personnelles ont priorité. Sur XL, utilisez Learn. Pour un seul pas, ouvrez ce pas et réglez la source, les macros ou FX Mix.
+
+Les six effets de la voix jouent dans l’ordre **FX 1 à FX 6**, puis viennent les inserts de voix A et B et les départs. **FX MIX** dose les six premiers ensemble. Sur Push, dans V INSERT, l’encodeur 3 parcourt 1 à 6 puis A et B. V INSERT 2 ouvre les huit réglages de l’effet choisi. Les fichiers externes doivent rester accessibles après export.
 
 ## Les onglets
 - **SOURCE** : de quoi chaque voix est faite
 - **FILTER**, **AMP** : claire ou sombre, courte ou longue
 - **FX** : l'écho et la réverbe qu'elles partagent
 - **SEQ** : le cerveau qui décide quand chaque voix frappe
-- **MACHINE** : énergie, densité, accord
+- **SEQ** → **BRAIN** règle la densité et la direction des notes.
 
 ## Essayer
 ### La pluie sur un toit de tôle

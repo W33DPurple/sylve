@@ -44,7 +44,8 @@ static Setting named(Instrument* i, const core::ModTable& t, int k, uint8_t how,
 	s.key = key, s.how = how;
 	char b[48] = "";
 	const bool table = &t == i->refTable();
-	if (table && i->refShown(k, b, sizeof(b))) s.name = b;
+	if ((table || &t == i->modTableOf()) && i->refShown(k, b, sizeof(b)))
+		s.name = table || !r.prefix[0] ? std::string(b) : std::string(r.prefix) + " " + b;
 	else if (how == core::MK_AUTO && key < core::kAutoRefBit && numbered(r.name)) {
 		i->autoName(key, b, sizeof(b));
 		s.name = b;
@@ -59,9 +60,9 @@ static Setting named(Instrument* i, const core::ModTable& t, int k, uint8_t how,
 }
 static Setting ofParam(Instrument* i, int id, const std::string& where) {
 	Setting s;
-	const engine::ParamQuantity* q = i->appParam(id) ? i->paramQuantities[id] : nullptr;
+	engine::ParamQuantity* q = i->appParam(id) ? i->paramQuantities[id] : nullptr;
 	if (!q || q->name.empty() || !(q->maxValue > q->minValue)) return s;
-	s.key = id, s.how = core::MK_PARAM, s.name = q->name, s.where = where, s.steps = placesOf(q);
+	s.key = id, s.how = core::MK_PARAM, s.name = q->getLabel(), s.where = where, s.steps = placesOf(q);
 	return s;
 }
 

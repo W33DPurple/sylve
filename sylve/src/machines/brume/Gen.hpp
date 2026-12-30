@@ -1633,7 +1633,7 @@ inline void generateAll(Material& out, const Material& base, int scene, uint32_t
 			if (dup)
 				continue;
 			out.locks[s][k].ref = ref;
-			out.locks[s][k].v = v;
+			out.locks[s][k].store(a.param[ref], v, d.min, d.max);
 			k++;
 		}
 	}
@@ -1856,7 +1856,7 @@ inline void mutateVoyage(Rng& g, Material& out, const Material& anchor, float am
 			const ParamDef& d = param(L.ref);
 			if (d.stepped)
 				continue;
-			out.locks[s][k].v = clampTo(L.v + g.around(0.f, 0.15f * amount) * (d.max - d.min), d.min, d.max);
+			out.locks[s][k].store(out.a.param[L.ref], L.play(anchor.a.param[L.ref]) + g.around(0.f, 0.15f * amount) * (d.max - d.min), d.min, d.max);
 		}
 	}
 }

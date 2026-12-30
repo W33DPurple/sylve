@@ -92,10 +92,11 @@ struct Voice {
 	double head = 0.0;      // position in source frames
 	double start = 0.0, end = 0.0;
 	int dir = 1;
-	int pitchSemi = 0;
+	double pitch = 1.0;
 	float amp = 1.f;
 	float vel = 1.f;
 	float spawn = 0.f;
+	float age = 0.f;
 	Grain_ grains[kGrainsPerVoice];
 };
 
@@ -115,6 +116,11 @@ struct Grain : Instrument
 	enum OutputId { LEFT_OUTPUT, RIGHT_OUTPUT, POS_OUTPUT, GATE_OUTPUT, ENV_OUTPUT, NUM_OUTPUTS };
 	enum LightId { NUM_LIGHTS };
 
+	Sample starter_;
+	bool starterOn_ = false;
+	const Sample& playable(int i) const {
+		return starterOn_ && slots_[i].empty() ? starter_ : slots_[i];
+	}
 	Sample slots_[kSlots];
 	Sample undo_;
 	int undoSlot_ = -1;
@@ -147,6 +153,16 @@ struct Grain : Instrument
 	bool cvGate_ = false;
 
 	Grain() {
+#ifdef PUSHRACK_APP
+		starterOn_ = true;
+		starter_.ensureCapacity(24000);
+		starter_.frames = 24000;
+		for (int i = 0; i < starter_.frames; i++) {
+			const float x = i / 48000.f;
+			starter_.data[i * 2] = starter_.data[i * 2 + 1] = 0.32f * std::sin(1643.84f * x) * std::exp(-13.f * x);
+		}
+		starter_.analyse();
+#endif
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 		configParam(START_PARAM, 0.f, 1.f, 0.f, "Start", "%", 0.f, 100.f);
 		configParam(LENGTH_PARAM, 0.01f, 1.f, 1.f, "Length", "%", 0.f, 100.f);
@@ -238,7 +254,7 @@ struct Grain : Instrument
 	}
 
 	void noteOn(int source, int semis, float vel) {
-		const Sample& s = slots_[selected_];
+		const Sample& s = playable(selected_);
 		if (s.empty())
 			return;
 		Voice* v = alloc(source);
@@ -251,7 +267,7 @@ struct Grain : Instrument
 		regionOf(s, v->start, v->end);
 		v->dir = deform(DRev) ? -1 : 1;
 		v->head = v->dir > 0 ? v->start : v->end - 1.0;
-		v->pitchSemi = semis;
+		v->pitch = std::exp2(semis / 12.0);
 		v->vel = vel;
 		v->pending = quant_ && running();
 	}
@@ -531,7 +547,7 @@ struct Grain : Instrument
 		if (a.op != core::EA_ACTION)
 			return;
 		const int b = static_cast<int>(a.b);
-		const Sample& s = slots_[selected_];
+		const Sample& s = playable(selected_);
 		if (a.a == PG_REC)
 			toggleRecord();
 		else if (a.a == PG_SLOT)
@@ -724,6 +740,40 @@ struct Grain : Instrument
 #endif
 
 	// Step 2c, the common grammar.
+#ifdef PUSHRACK_APP
+	float resetValues_[NUM_PARAMS] = {};
+	int resetFrames_[kSlots] = {};
+	bool resetStarter_ = false;
+	void swapReset() {
+		for (int i = 0; i < NUM_PARAMS; i++) {
+			const float v = params[i].getValue();
+			params[i].setValue(resetValues_[i]);
+			resetValues_[i] = v;
+		}
+		for (int i = 0; i < kSlots; i++) {
+			hushSlot(i);
+			std::swap(slots_[i].frames, resetFrames_[i]);
+			readAgain(i);
+		}
+		std::swap(starterOn_, resetStarter_);
+	}
+	void appStartAgain() override {
+		for (int i = 0; i < NUM_PARAMS; i++) resetValues_[i] = paramQuantities[i]->defaultValue;
+		for (int& v : resetFrames_) v = 0;
+		resetStarter_ = true;
+		swapReset();
+		undoSlot_ = kSlots;
+		undoSerial_++;
+	}
+	void soundInit() override {
+		hushSlot(selected_);
+		undo_.swapWith(slots_[selected_]);
+		slots_[selected_].clear();
+		undoSlot_ = selected_;
+		undoSerial_++;
+		readAgain(selected_);
+	}
+#endif
 	uint32_t undoSerial_ = 0;
 	uint32_t undoStamp() const override { return undoSerial_; }
 	// Automation: the eight encoders are the first eight Rack params.
@@ -748,7 +798,7 @@ struct Grain : Instrument
 				int row = e.row, col = e.col;
 				if (row >= 4) {
 					int slice = (7 - row) * 8 + col;
-					const Sample& s = slots_[selected_];
+					const Sample& s = playable(selected_);
 					if (s.empty() || s.sliceStart[slice] < 0)
 						break;
 					float st = params[START_PARAM].getValue();
@@ -769,7 +819,7 @@ struct Grain : Instrument
 					int semis = semisNow();
 					for (auto& v : voices_)
 						if (v.active && v.gate && v.source < 100)
-							v.pitchSemi = semis;
+							v.pitch = std::exp2(semis / 12.0);
 				}
 				else if (row == 1) {
 					params[GRAIN_PARAM].setValue(static_cast<float>(col));
@@ -809,6 +859,7 @@ struct Grain : Instrument
 						for (auto& v : voices_)
 							if (v.slot == e.index)
 								v.active = false;
+						if (undoSlot_ == kSlots) undoSlot_ = -1;
 						slots_[e.index].copyFrom(slots_[selected_]);
 #ifdef PUSHRACK_APP
 						readAgain(e.index);
@@ -859,6 +910,12 @@ struct Grain : Instrument
 				else if (e.button == push::Button::Accent)
 					monitor_ = !monitor_;
 				else if (e.button == push::Button::Undo && undoSlot_ >= 0) {
+					#ifdef PUSHRACK_APP
+					if (undoSlot_ == kSlots) {
+						swapReset();
+						break;
+					}
+#endif
 					if (recording_ == undoSlot_)
 						recording_ = -1;
 					for (auto& v : voices_)
@@ -898,6 +955,7 @@ struct Grain : Instrument
 					if (v.active && v.gate) {
 						v.head = v.dir > 0 ? v.start : v.end - 1.0;
 						v.spawn = 0.f;
+						v.age = 0.f;
 					}
 		}
 	}
@@ -936,6 +994,7 @@ struct Grain : Instrument
 					undoSerial_++;
 				}
 #endif
+				if (undoSlot_ == kSlots) undoSlot_ = -1;
 				slots_[i].swapWith(*s);
 				if (Sample* old = trash_.exchange(s, std::memory_order_acq_rel))
 					delete old;  // two loads before the UI freed one: rare
@@ -1012,7 +1071,7 @@ struct Grain : Instrument
 			for (auto& v : voices_) {
 				if (!v.active)
 					continue;
-				const Sample& s = slots_[v.slot];
+				const Sample& s = playable(v.slot);
 				if (s.empty()) {
 					v.active = false;
 					continue;
@@ -1029,16 +1088,28 @@ struct Grain : Instrument
 					}
 				}
 				double rateRatio = s.rate / args.sampleRate;
-				double pitchRatio = std::pow(2.0, v.pitchSemi / 12.0) * halfK * wow;
+				double pitchRatio = v.pitch * halfK * wow;
 				float l = 0.f, r = 0.f;
 				if (gi == 0) {
 					// Whole: plain (re)pitched playback of the region.
 					s.read(v.head, l, r);
-					v.head += v.dir * pitchRatio * rateRatio * freezeK;
+					// Half Hann at either edge, at most an eighth of a short slice.
+					// Count the attack in output frames so FREEZE can start on the first frame.
+					const double speed = pitchRatio * rateRatio;
+					const double step = speed * freezeK;
+					const double left = v.dir > 0 ? v.end - v.head : v.head - v.start;
+					const double fade = std::min(0.004 * args.sampleRate * speed, (v.end - v.start) * 0.125);
+					const double edge = std::min(v.age * speed, left - step);
+					if (edge < fade && fade > 0.0) {
+						float gain = 0.5f - 0.5f * std::cos(voice::kPi * static_cast<float>(std::max(0.0, edge) / fade));
+						l *= gain;
+						r *= gain;
+					}
+					v.head += v.dir * step;
 					if (v.head < v.start || v.head >= v.end) {
-						// End of the region: stay on its edge and release.
+						// No held DC from the last frame during release.
 						v.head = v.dir > 0 ? v.end - 1.0 : v.start;
-						v.gate = false;
+						v.active = v.gate = false;
 					}
 				}
 				else {
@@ -1062,7 +1133,9 @@ struct Grain : Instrument
 								gr.pos = v.head + (rng_.uniform() - 0.5f) * spray * regionLen * 0.5;
 								gr.pos = std::max(v.start, std::min(v.end - 1.0, gr.pos));
 								gr.rate = v.dir * pitchRatio * rateRatio;
-								gr.len = grainFrames;
+								// Finish the grain's Hann before it can read the next slice.
+								double left = v.dir > 0 ? v.end - gr.pos : gr.pos - v.start;
+								gr.len = std::min(grainFrames, std::max(1.f, static_cast<float>(left / std::fabs(gr.rate))));
 								gr.age = 0.f;
 								gr.pan = (rng_.uniform() - 0.5f) * spray;
 								break;
@@ -1087,6 +1160,7 @@ struct Grain : Instrument
 					l /= std::sqrt(density);
 					r /= std::sqrt(density);
 				}
+				v.age += 1.f;
 				float a = v.amp * (0.4f + 0.6f * v.vel);
 				mixL += l * a;
 				mixR += r * a;
@@ -1165,7 +1239,7 @@ struct Grain : Instrument
 
 	// --- Push view ------------------------------------------------------------------------------
 	void render(core::Canvas& c) override {
-		const Sample& s = slots_[selected_];
+		const Sample& s = playable(selected_);
 		double start = 0.0, end = 0.0;
 		if (!s.empty())
 			regionOf(s, start, end);
@@ -1299,11 +1373,14 @@ struct Grain : Instrument
 			json_array_append_new(names, slots_[i].empty() ? json_string("") : nameJson(slots_[i]));
 		json_object_set_new(rootJ, "names", names);
 #endif
+		json_object_set_new(rootJ, "starter", json_boolean(starterOn_));
 		guest_.toJson(rootJ);
 		return rootJ;
 	}
 
 	void dataFromJson(json_t* rootJ) override {
+		starterOn_ = json_is_true(json_object_get(rootJ, "starter"));
+		undoSlot_ = -1;
 		voiceFromJson(rootJ);
 		guest_.fromJson(rootJ);  // absent (old patch): on
 		if (json_t* v = json_object_get(rootJ, "selected"))

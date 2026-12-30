@@ -14,9 +14,9 @@ A looper with eight tracks. It records what the other machines play, in time.
 
 ## Try
 ### Cut a loop into pieces
-Do: on a track that holds a loop, **SEQ** tab, click **SL GEN**.
+On a track with a loop, click **NEW ORDER** beside **SLICES**.
 Listen: the same loop, its slices in another order.
-Then: **INTACT** puts them back as they were.
+Click **AS RECORDED** to restore the original order.
 
 ## Good to know
 - **REC** starts at the next bar. **RETRO** takes what has already been played: nothing to prepare.

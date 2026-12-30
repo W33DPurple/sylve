@@ -56,7 +56,7 @@ struct Welcome : widget::OpaqueWidget {
 		some = new Choice, none = new Choice;
 		some->title = "Play something now", some->first = true;
 		some->words = "Drums, a bass, chords and a lead start together. Turn anything: nothing can break.";
-		some->action = [] { welcome(false), H().startSession(), core::Registry::get().transport.askRun(true), tour(true); };
+		some->action = [] { if (H().startSession()) welcome(false), core::Registry::get().transport.askRun(true), tour(true); };
 		none->title = "Start empty";
 		none->words = "The same machines with nothing in them. GEN writes a first pattern, or draw your own.";
 		none->action = [] {
@@ -74,7 +74,7 @@ struct Welcome : widget::OpaqueWidget {
 		};
 		const std::string local = host::localAppData();
 		if (!local.empty() && system::exists(system::join(local, "Rack2/autosave/patch.json"))) {
-			mine = button(this, 0, 0, 0, 0, "Bring the rack left open in VCV Rack (its PushRack machines)", [] { welcome(false), H().importRack(); });
+			mine = button(this, 0, 0, 0, 0, "Bring the rack left open in VCV Rack (its PushRack machines)", [] { if (H().importRack()) welcome(false); });
 			mine->flat = mine->left = true;
 		}
 	}

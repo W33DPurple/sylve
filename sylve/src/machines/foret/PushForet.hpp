@@ -731,6 +731,10 @@ static_assert(kEditVTone + kTracks <= core::kEditValuesMax, "the refs of VEL>TON
 /// (29/12) The panel's: the place of each track's DRIVE and its FOLD (track * DI_COUNT + DirtVal, Dirt.hpp).
 constexpr int kEditDirt = kEditVTone + kTracks;
 static_assert(kEditDirt + kTracks * DI_COUNT <= core::kEditValuesMax, "the refs of the fold fit");
+// Mouse controls after all saved editor refs. No Push encoder is reassigned.
+enum LaneControl { LC_KEEP, LC_DENSITY, LC_LIBERTY, LC_TARGET, LC_COUNT };
+constexpr int kEditLane = kEditDirt + kTracks * DI_COUNT;
+static_assert(kEditLane + kTracks * LC_COUNT <= core::kEditValuesMax, "GEN lanes fit");
 /// EditorLink::lockStep on FORET: which locks the panel edits. A step of a
 /// track (track * 256 + step), or the alternate sound of a track (+ 255).
 constexpr int kAltLock = 255;
@@ -773,6 +777,7 @@ enum PanelAction {
 	// (2026-11-03) MUTATE anchored (Mutate.hpp)
 	PA_ANCHOR,       // Delete + New: back to the anchor
 	PA_MUTATE_KIND,  // Shift + New + a pad of row 2: a mutation of kind `arg` (MutKind)
+	PA_GEN_ONE,
 	PA_COUNT
 };
 
@@ -791,6 +796,7 @@ struct Shown {
 	std::atomic<float> flash[kTracks];
 	std::atomic<bool> running{false}, fill{false}, record{false};
 	std::atomic<float> morph{1.f};  // how far the scene morph has gone (1 = none)
+	std::atomic<int> voice[kTracks]{};
 	std::atomic<uint64_t> name[kTracks];  // eight characters of the track's name
 	// The eight tracks at once (the panel's overview): their cells (as cell),
 	// their lengths, the step each one plays (-1 = none).
@@ -1241,6 +1247,14 @@ struct Surface {
 	/// (final) Mutes and solos asked for the bar (FO_MUTEBAR, the clock
 	/// running): Core's own table (core/LiveCore.hpp), channels 0-7 = tracks.
 	livecore::PendingMix mutesAsked;
+#ifdef PUSHRACK_APP
+	int64_t songAt = -1;
+	unsigned songMask = 0, songBits = 0;
+	void songSet(int bit, bool on) {
+		if (bit < 8) engine.mute[bit] = on;
+		else engine.solo = uint8_t((engine.solo & ~(1u << (bit - 8))) | (unsigned(on) << (bit - 8)));
+	}
+#endif
 	// (final) The strip's soft take-over (FO_STRIP): it takes ENERGY only
 	// once the finger has passed where ENERGY is.
 	bool stripCaught = true;
@@ -1323,7 +1337,7 @@ struct Surface {
 	// (ultime) GEN SOUND waiting with the pattern (genSndMask: the tracks that
 	// get a sound), and the anchor of the sound MUTATE (the four controls of
 	// each track, kSoundMutParams; sndVaried: what MUTATE wrote is still there).
-	uint8_t genSndMask = 0;
+	uint8_t genSndMask = 0, genNoteMask = 0;
 	// (r2) The Target of the GEN being drawn: the page's, or ALL on an empty
 	// FORET (J1: Shift + New fills a new machine, a kit's sounds drawn and a
 	// pattern). Not saved (a GEN waiting is not either).
@@ -1475,7 +1489,7 @@ struct Surface {
 			if (want == core::IFX_NONE)
 				return;
 			if (!s.hasLock(lock)) {
-				if (!s.setLock(lock, 1.f)) {
+				if (!s.setLock(lock, fx == core::IFX_NONE ? core::nativeStore(0.f, 1.f, 0.f, 1.f) : storeLock(t, lock, 1.f))) {
 					sayFull(i);
 					return;
 				}
@@ -1499,7 +1513,7 @@ struct Surface {
 				s.clearLock(key);
 			else if (s.hasLock(second ? LK_INSBDOSE : LK_INSDOSE)) {
 				const float u = static_cast<float>(v - 1) * 0.001f;
-				if (!s.setLock(key, u))
+				if (!s.setLock(key, storeLock(t, key, u)))
 					sayFull(i);
 			}
 			return;
@@ -1531,7 +1545,7 @@ struct Surface {
 			case AW_MIX2: {
 				const int k = e.a == AW_MIX ? LK_INSDOSE : LK_INSBDOSE;
 				if (s.hasLock(k))
-					s.setLock(k, clampF(0.01f * static_cast<float>(v), 0.f, 1.f));
+					s.setLock(k, storeLock(t, k, 0.01f * static_cast<float>(v)));
 				break;
 			}
 			default: break;
@@ -1556,10 +1570,10 @@ struct Surface {
 					const int k = j ? LK_INSBDOSE : LK_INSDOSE;
 					const bool here = fam[j] && s.nlocks && s.hasLock(k);
 					put(j ? AW_INS2 : AW_INS, here ? fam[j] : 0), put(j ? AW_FX2 : AW_FX, here ? at[j] : 0);
-					put(j ? AW_MIX2 : AW_MIX, here ? static_cast<int>(std::lround(100.f * s.lockValue(k))) : 50);
+					put(j ? AW_MIX2 : AW_MIX, here ? static_cast<int>(std::lround(100.f * s.lockValue(k, lockBase(t, k)))) : 50);
 					for (int m = 0; m < core::kInsertMain; m++) {
 						const int pos = s.lockAt((j ? LK_INSB4 : LK_INS4) + m);
-						put((j ? AW_U1 : AW_Q1) + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * s.lock[pos].value)));
+						put((j ? AW_U1 : AW_Q1) + m, pos < 0 ? 0 : 1 + static_cast<int>(std::lround(1000.f * s.lockValue(s.lock[pos].id, lockBase(t, s.lock[pos].id)))));
 					}
 				}
 			}
@@ -2611,7 +2625,7 @@ struct Surface {
 		// One track in Core's key, the other not: the locks of TUNE play the same notes.
 		if (scaleOn(from) != scaleOn(to))
 			for (Step& st : trackData(to).steps)
-				if (st.hasLock(TP_TUNE)) {
+				if (st.hasLock(TP_TUNE) && !core::nativeOffset(st.lock[st.lockAt(TP_TUNE)].value)) {
 					int locked = st.hasLock(TP_VOICE) ? static_cast<int>(std::lround(st.lockValue(TP_VOICE))) : -1;
 					st.setLock(TP_TUNE, convertTune(st.lockValue(TP_TUNE), locked >= 0 ? locked : voiceOf(from), scaleOn(from),
 					                                locked >= 0 ? locked : voiceOf(to), scaleOn(to), c2Of(to)));
@@ -3169,10 +3183,10 @@ struct Surface {
 			if (k >= 0) {
 				if (deleteHeld)
 					s.clearLock(k);
-				else if (!s.setLock(k, soundNudge(track, k, s.lockValue(k, param[soundParam(track, k)]), delta, ctx.shift)))
+				else if (!s.setLock(k, storeLock(track, k, soundNudge(track, k, s.lockValue(k, param[soundParam(track, k)]), delta, ctx.shift))))
 					sayFull(i);
 				else if (k == TP_TUNE && i == firstHeld)
-					sayTune(track, s.lockValue(k));  // NOTE in the key: "KICK  A1"
+					sayTune(track, s.lockValue(k, lockBase(track, k)));  // NOTE in the key: "KICK  A1"
 				continue;
 			}
 			core::StepAttrs a = attrsOf(s);
@@ -4653,6 +4667,12 @@ struct Surface {
 			std::snprintf(value, vs, "--");
 		return true;
 	}
+	const char* controlName(int id, const char* fallback) const {
+		const int t = soundTrack(id), k = soundIndex(id);
+		if (t < 0 || libControl(k) < 0) return fallback;
+		const char* label = paramLabel(k, voiceOf(t));
+		return *label ? label : fallback;
+	}
 	/// LIVE encoder `i` given a control: as its tab turns it. A sound control
 	/// of the selected track: steps held = their lock, an alternate pad held =
 	/// its alternate sound.
@@ -4685,7 +4705,7 @@ struct Surface {
 		int r = modResolve(m->ref);
 		if (r < 0 || r >= kParams)
 			return;
-		keepGesture(G_LIVE + r, m->name);
+		keepGesture(G_LIVE + r, controlName(r, m->name));
 		float v = param[r];
 		if (soundIndex(r) == TP_TUNE && scaleOn(soundTrack(r))) {  // TUNE of a track in the key: a degree
 			param[r] = tuneNudge(soundTrack(r), v, delta, fine);
@@ -4766,12 +4786,14 @@ struct Surface {
 		if (vs && liveExtText(m->ref, value, vs))  // (v2_a) a send, a setting of an insert
 			return liveSet.target(i);
 		int r = modResolve(m->ref);
+		if (const char* label = controlName(r, nullptr))
+			std::snprintf(name, ns, "%s%s%s", m->prefix, *m->prefix ? ":" : "", label);
 		float v = r >= 0 && r < kParams ? param[r] : 0.f;
 		bool locked = false;
 		if (m->ref >= kModChosen && m->ref < kModChosen + kSoundParams) {
 			int k = m->ref - kModChosen;
 			if (held && firstHeld >= 0 && trackData(track).steps[firstHeld].hasLock(k)) {
-				v = trackData(track).steps[firstHeld].lockValue(k);
+				v = trackData(track).steps[firstHeld].lockValue(k, lockBase(track, k));
 				locked = true;
 			}
 		}
@@ -4830,7 +4852,7 @@ struct Surface {
 		bool locked = false;
 		float v = param[trackParam(t, k)];
 		if (held && firstHeld >= 0 && tr.steps[firstHeld].hasLock(k)) {
-			v = tr.steps[firstHeld].lockValue(k);
+			v = tr.steps[firstHeld].lockValue(k, lockBase(track, k));
 			locked = true;
 		}
 		else if (altHeld >= 0 && !held && ((engine.altMask[t] >> k) & 1ull)) {
@@ -4862,6 +4884,8 @@ struct Surface {
 			std::snprintf(val, sizeof(val), "%s%.7s", locked ? "*" : "", boxWord(t, k, v));  // (lot 2412) the ER-1's switches
 		else
 			barValue(val, sizeof(val), v, locked);
+		if (locked && held && firstHeld >= 0 && tr.steps[firstHeld].hasLock(k))
+			core::offsetColumn(val, sizeof(val), core::nativeMark(tr.steps[firstHeld].lock[tr.steps[firstHeld].lockAt(k)].value));
 		if (moved && (k == TP_VOICE || note[0])) {
 			char t2[16];
 			std::snprintf(t2, sizeof(t2), "~%s", val);
@@ -5073,7 +5097,7 @@ struct Surface {
 	/// that locks VOICE: its own).
 	void convertLocks(Pattern& pat, int t, int voice, bool from, bool to, float c2) {
 		for (Step& st : pat.track[t].steps)
-			if (st.hasLock(TP_TUNE)) {
+			if (st.hasLock(TP_TUNE) && !core::nativeOffset(st.lock[st.lockAt(TP_TUNE)].value)) {
 				int v = st.hasLock(TP_VOICE) ? static_cast<int>(std::lround(st.lockValue(TP_VOICE))) : voice;
 				st.setLock(TP_TUNE, convertTune(st.lockValue(TP_TUNE), v, from, v, to, c2));
 			}
@@ -5381,10 +5405,10 @@ struct Surface {
 				continue;
 			}
 			float from = s.lockValue(k, param[soundParam(track, k)]);
-			if (!s.setLock(k, soundNudge(track, k, from, delta, ctx.shift)))
+			if (!s.setLock(k, storeLock(track, k, soundNudge(track, k, from, delta, ctx.shift))))
 				sayFull(i);
 			else if (k == TP_TUNE && i == firstHeld)
-				sayTune(track, s.lockValue(k));
+				sayTune(track, s.lockValue(k, lockBase(track, k)));
 		}
 	}
 	/// What a page of Device sets while steps are held: a lock.
@@ -5396,7 +5420,7 @@ struct Surface {
 			if (held.has(i)) {
 				if (deleteHeld)
 					tr.steps[i].clearLock(k);
-				else if (!tr.steps[i].setLock(k, clampF(v, d.min, d.max)))
+				else if (!tr.steps[i].setLock(k, storeLock(track, k, clampF(v, d.min, d.max))))
 					sayFull(i);
 			}
 	}
@@ -5407,6 +5431,13 @@ struct Surface {
 	}
 	/// (ultime) What lock `k` of track `t` stands on when its step has none: the
 	/// sound param, the send of DYN, the dose or main setting of its insert.
+	float storeLock(int t, int k, float v) const {
+		const ParamDef& d = patternLockDef(k);
+		bool fixed = d.stepped || k == LK_DTYPE;
+		if (k < kSoundParams)
+			fixed = fixed || boxWord(t, k, v) || (voiceOf(t) == kSampleVoice && (k == TP_X2 || k == TP_X3 || k == TP_X4));
+		return core::nativeStore(lockBase(t, k), v, d.min, d.max, fixed);
+	}
 	float lockBase(int t, int k) const {
 		if (k >= 0 && k < kSoundParams)
 			return param[soundParam(t, k)];
@@ -5473,14 +5504,14 @@ struct Surface {
 				s.clearLock(k);
 				continue;
 			}
-			if (!s.setLock(k, clampF(s.lockValue(k, base) + step, 0.f, 1.f)))
+			if (!s.setLock(k, storeLock(track, k, s.lockValue(k, base) + step)))
 				sayFull(i);
 		}
 		if (firstHeld >= 0) {
 			const Step& f = tr.steps[firstHeld];
 			if (f.hasLock(k))
 				guide.say("STEP %d %s%s %d%%", firstHeld + 1, slotB ? "B " : "", e == 1 ? "DOSE" : core::insertNameOf(st, 0, e, false),
-				          static_cast<int>(std::lround(f.lockValue(k) * 100.f)));
+				          static_cast<int>(std::lround(f.lockValue(k, base) * 100.f)));
 			else
 				guide.say("STEP %d: lock off", firstHeld + 1);
 		}
@@ -5720,6 +5751,16 @@ struct Surface {
 	}
 	/// GEN written on pattern `p`: the tracks not kept that play a break get a
 	/// break's pattern (genBreak) instead of their role's.
+	// GEN draws tune in knob units. Attach it once the new sound is in place.
+	void genOffsets(Pattern& p, uint8_t tracks) const {
+		for (int t = 0; t < kTracks; ++t)
+			if ((tracks >> t) & 1u)
+				for (Step& st : p.track[t].steps) {
+					int i = st.lockAt(TP_TUNE);
+					if (i >= 0 && !core::nativeOffset(st.lock[i].value))
+						st.lock[i].value = storeLock(t, TP_TUNE, st.lock[i].value);
+				}
+	}
 	void genBreaks(Pattern& p) {
 		for (int t = 0; t < kTracks; t++)
 			if (!gen.kept(t))
@@ -5730,7 +5771,9 @@ struct Surface {
 					int len = genLength(), blen = d->bars * barSteps();
 					if (blen > len && len > 0)
 						len = std::min(kSteps, len * static_cast<int>(std::lround(static_cast<float>(blen) / static_cast<float>(len))));
-					genBreak(p.track[t], t, breakMapOf(d), gen, len);
+					GenSettings settings = gen;
+					settings.density = gen.densityOf(t);
+					genBreak(p.track[t], t, breakMapOf(d), settings, len);
 				}
 	}
 	/// A break just put on track `t` (Duplicate + Browse, VOICE onto it): an
@@ -5770,12 +5813,35 @@ struct Surface {
 			std::snprintf(out, size, "%sS%d/%d", locked ? "*" : "", k + 1, d->nslices);
 	}
 	/// The roles of the eight tracks from their voices (the kick: kickTrack()).
+	// GR_HAT also covers shakers and GR_OPEN covers rides. Only choke actual hats.
+	uint8_t genHats(uint8_t drawn = 0) const {
+		uint8_t mask = 0;
+		for (int t = 0; t < kTracks; t++) {
+			const int voice = (drawn & (1u << t)) ? static_cast<int>(std::lround(genSnd[t].s[TP_VOICE])) : voiceOf(t);
+			const int sf = voiceSoundFamily(voice);
+			if (sf == SF_CH || sf == SF_OH) mask |= 1u << t;
+		}
+		return mask;
+	}
 	void genRolesNow(int* roles) const {
 		int voices[kTracks];
 		for (int t = 0; t < kTracks; t++)
 			voices[t] = voiceOf(t);
 		// (corr2 rythme, R10) CLASSIC: no track is the KICK (the timpani a TONE by its voice)
 		genRoles(voices, gen.style == GS_CLASSIC ? -1 : kickTrack(), roles);
+		// In the new kits FM bass, stabs and cowbell otherwise all read as percussion.
+		if (gen.style >= GS_AMAPIANO) {
+			for (int t = 0; t < kTracks; ++t) {
+				if (roles[t] == GR_KICK) continue;
+				const int ins = voiceInstrument(voices[t]);
+				if (gen.style == GS_PHONK && ins == lib::I808_CB)
+					roles[t] = GR_TONE;
+				if (ins == lib::ISYN_FM && t == 7)
+					roles[t] = gen.style == GS_PHONK ? GR_PERC : gen.style == GS_EBM ? GR_TONE : GR_LOW;
+				if (gen.style == GS_EBM && ins == lib::I909_LT)
+					roles[t] = GR_LOW;
+			}
+		}
 	}
 	/// The length GEN writes: the kick track's (ORIENT: 14 or 28 = 7/8, 18 or 36 = 9/8).
 	/// (lot2012 mesure2) As many bars of the rack's meter as it held bars of the meter GEN
@@ -5934,7 +6000,11 @@ struct Surface {
 	/// Shift + New: a new pattern on the tracks not kept (a new seed), one
 	/// entry of Undo; on the next bar when the clock runs. `style` >= 0: in
 	/// that style (the panel's menu).
-	void genPress(int style = -1) {
+	void genPress(int style = -1, int only = -1, bool rackSeed = false) {
+		if (only < -1 || only >= kTracks || (only >= 0 && gen.kept(only))) {
+			guide.say("Track kept: turn Keep off");
+			return;
+		}
 		if (style >= 0 && style < kGenStyles)
 			gen.style = static_cast<uint8_t>(style);
 		if (gen.keep == 0xFF) {
@@ -5947,12 +6017,23 @@ struct Surface {
 		// bar: the same entry of Undo (30 presses ate the 16 levels).
 		if (!genWaiting)
 			keep(what);
+		// Only skip a repeated grid on the local sequence of presses. An explicit
+		// rack seed also drives GEN into a scene and must yield the same draw.
+		const int previousGrid = gridVarOf(gen);
 		gen.seed = nextSeed(gen.seed);
+		if (!rackSeed && !genSeedBack && genNotes(gen.target))
+			for (int retry = 0; retry < 8 && gridVarOf(gen) == previousGrid; retry++)
+				gen.seed = nextSeed(gen.seed);
 		gen.pool = genSeedBack ? 5 : kGenPool;  // (lot 2512); (lot 25) a seed of before given back: the sounds it drew from
-		genFillEmpty();
+		if (only < 0)
+			genFillEmpty();
+		else {
+			genTgt = genTgtAsk >= 0 ? genTgtAsk : gen.target;
+			genFromEmpty = false;
+		}
 		genLenAsk = genLenOpen(engine.current) ? genNewLength() : 0;  // (lot 25)
-		const bool bell = genNotes(genTgt) && genBellBars(genLengthBase());  // (lot2012 mesure3)
-		genPrepare();
+		genPrepare(only);
+		const bool bell = genNoteMask && genBellBars(genLengthBase());
 		genLenAsk = 0;
 		const char* where = genTgt == GT_SOUND ? "SOUND" : genTgt == GT_ALL ? "ALL" : "PATTERN";
 		if (ctx.running && engine.lastTick >= 0) {
@@ -5999,7 +6080,8 @@ struct Surface {
 		genKickPunch(rackNext, roles, gen, genLength());  // (corr rythme, C5)
 		genCycles(rackNext, roles, gen, genLength());
 		genBreaks(rackNext);
-		libertyKit(rackNext, roles, gen, genLength(), core::libertyDose(genLiberty, gen.style == GS_FREE));  // (lot 1212 styles) LIBERTE (FREE: 50 % at least)
+		genOffsets(rackNext, static_cast<uint8_t>(~gen.keep));
+		libertyKit(rackNext, roles, gen, genLength(), genLiberty, genHats());  // (lot 1212 styles) LIBERTE
 		genLenAsk = 0;
 		for (int t = 0; t < kTracks; t++)
 			if (!gen.kept(t))
@@ -6357,6 +6439,10 @@ struct Surface {
 	int genEmptyKit = -1;  // (relecture) the kit the first GEN of an empty FORET loaded
 	void genFillEmpty() {
 		genTgt = genTgtAsk >= 0 && genTgtAsk < kGenTargets ? static_cast<uint8_t>(genTgtAsk) : gen.target;
+		if (gen.keep) {
+			genFromEmpty = false;
+			return;
+		}
 		// (relecture) Asked again before the bar: the machine is still the empty one, with the kit of that first GEN alone.
 		const bool again = genWaiting && genFromEmpty && genEmptyKit >= 0 && kit == genEmptyKit;
 		genFromEmpty = false;
@@ -6377,25 +6463,38 @@ struct Surface {
 		if (genWaiting)
 			genApply();
 	}
-	void genPrepare() {
+	void genPrepare(int only = -1) {
+		const uint8_t keepBefore = gen.keep;
+		uint8_t sounds = 0;
+		genNoteMask = 0;
+		for (int t = 0; t < kTracks; t++) {
+			if (gen.kept(t) || (only >= 0 && only != t))
+				continue;
+			const int target = genFromEmpty || genTgtAsk >= 0 || !gen.lane[t].target ? genTgt : gen.lane[t].target - 1;
+			if (genNotes(target)) genNoteMask |= 1u << t;
+			if (genSound(target)) sounds |= 1u << t;
+		}
+		genTgt = genNoteMask ? (sounds ? GT_ALL : GT_NOTES) : GT_SOUND;
 		genScene = engine.current;
 		genNext = engine.patterns[genScene];
 		int roles[kTracks];
 		genRolesNow(roles);
-		if (genNotes(genTgt)) {
+		if (genNoteMask) {
+			gen.keep = static_cast<uint8_t>(~genNoteMask);
 			generate(genNext, roles, gen, genLength());
 			genKickPunch(genNext, roles, gen, genLength());  // (corr rythme, C5)
 			genCycles(genNext, roles, gen, genLength());  // (v10) odd cycles, speeds, the roll of the phrase
 			genBreaks(genNext);  // (sons2, breaks)
-			libertyKit(genNext, roles, gen, genLength(), core::libertyDose(genLiberty, gen.style == GS_FREE));  // (lot 1212 styles) LIBERTE (FREE: 50 % at least)
+			libertyKit(genNext, roles, gen, genLength(), genLiberty, sounds ? 0 : genHats());  // (lot 1212 styles) LIBERTE
+			gen.keep = keepBefore;
 		}
 		genSndMask = 0;
-		if (!genSound(genTgt))
+		if (!sounds)
 			return;
 		const SoundLibrary& L = soundLibrary();
 		bool jazzSnare = false, jazzRide = false;  // (lot1512 son, 9) the first of each
 		for (int t = 0; t < kTracks; t++) {
-			if (gen.kept(t))
+			if (!(sounds & (1u << t)))
 				continue;
 			int i = genSoundPick(L, gen.style, roles[t], gen.seed, t, genSoundFamily(), gen.pool);  // (v9) the chosen kit's family
 			bool& jazzDone = roles[t] == GR_SNARE ? jazzSnare : jazzRide;
@@ -6453,6 +6552,8 @@ struct Surface {
 			}
 			genSndMask = static_cast<uint8_t>(genSndMask | (1u << t));
 		}
+		if (genNoteMask)
+			resolveHats(genNext, roles, static_cast<uint8_t>(~genNoteMask), genHats(genSndMask), hasLiberty(gen, genLiberty));
 	}
 	/// (corr2 rythme, R5, E18) The kick GEN put in Core's key (its TUNE as GEN wrote
 	/// it, -1 = none): at each key it is found again (genKickDegree: the tonic, else
@@ -6667,6 +6768,8 @@ struct Surface {
 	void genApply() {
 		genWaiting = false;
 		Pattern& p = engine.patterns[clampInt(genScene, 0, kPatterns - 1)];
+		genSndMask &= ~gen.keep;
+		genNoteMask &= ~gen.keep;
 		const bool soundsLeft = genSndMask != 0 && genScene != engine.current;
 		if (soundsLeft)  // (relecture) another scene came first: the sounds that play are its own
 			genSndMask = 0;
@@ -6676,7 +6779,7 @@ struct Surface {
 		genLevel.patternBefore = genSndMask ? patternHash(p) : 0;
 		double before = genNotes(genTgt) && !genFromEmpty && !mixHeard ? patternEnergy(p) : -1.0;
 		for (int t = 0; t < kTracks; t++)
-			if (!gen.kept(t))
+			if (genNoteMask & (1u << t))
 				p.track[t] = genNext.track[t];
 		if (genNotes(genTgt))  // (lot2012 foret2) the grid it was drawn on, for MUTATE
 		{
@@ -6692,8 +6795,9 @@ struct Surface {
 				putTrackSound(t, genSnd[t], true);
 				kickKeyed[t] = genKickTune[t];  // (corr2 rythme, R5)
 			}
+		genOffsets(p, genNoteMask);
 		if (genSndMask)
-			sndVaried = 0;  // a new sound: the next MUTATE of the sound takes it as its anchor
+			sndVaried &= ~genSndMask;  // Only drawn sounds receive a new anchor.
 		// (2026-11-17, crash test) What was drawn matched to the loudness of
 		// before (GEN SOUND came up to +8 LU over the kit; from an empty FORET
 		// -22.5 .. -9.8 LUFS): the LEVELs glide there over its first 2 s of sound.
@@ -6705,7 +6809,7 @@ struct Surface {
 			for (int t = gen.style == GS_CLASSIC || gen.style == GS_AMBIENT ? -1 : kTracks - 1; t >= 0; t--)
 				if (voiceSoundFamily(static_cast<int>(std::lround(param[trackParam(t, TP_VOICE)]))) == SF_KICK)
 					kick = t;
-			genLevel.start(genSndMask, param, genFromEmpty, gen.pool >= 6 && genNotes(genTgt), kick);
+			genLevel.start(genSndMask, param, genFromEmpty, gen.pool >= 6 && genNoteMask == 0xff, kick);
 			// (corr rythme, C3) a second look once it is matched; (corr2 rythme, R4, U21)
 			// no more: what GEN gave never changes after (2-3 LU between GENs kept).
 			// (lot2012 foret2) a look that only tells: what stayed short of its level.
@@ -6713,8 +6817,8 @@ struct Surface {
 		}
 		genFromEmpty = false;
 		genSndMask = 0;
-		if (genNotes(genTgt))  // (ultime) a GEN of the sound alone wrote no pattern: a turn of GEN does not re-shape it
-			genShaped = genScene;
+		// Do not let a later global turn overwrite the untouched tracks of a partial GEN.
+		genShaped = genNoteMask && (genNoteMask | gen.keep) == 0xff ? genScene : -1;
 		if (soundsLeft)
 			guide.say("GEN > scene %s: pattern only, you left it", session::sceneTag(genScene));
 		kickDirty = true;
@@ -6793,8 +6897,9 @@ struct Surface {
 		sceneGrid[clampInt(engine.current, 0, kPatterns - 1)] = static_cast<int8_t>(gridVarOf(gen));  // (lot2012 foret2)
 		sceneMeter[clampInt(engine.current, 0, kPatterns - 1)] = static_cast<int8_t>(gen.meter);  // (lot2012 mesure2)
 		genCycles(engine.patterns[engine.current], roles, gen, genLength());  // (v10)
-		genBreaks(engine.patterns[engine.current]);  // (sons2, breaks)
-		libertyKit(engine.patterns[engine.current], roles, gen, genLength(), core::libertyDose(genLiberty, gen.style == GS_FREE));  // (lot 1212 styles) LIBERTE (FREE: 50 % at least)
+		genBreaks(engine.patterns[engine.current]);
+		genOffsets(engine.patterns[engine.current], static_cast<uint8_t>(~gen.keep));  // (sons2, breaks)
+		libertyKit(engine.patterns[engine.current], roles, gen, genLength(), genLiberty, genHats());  // (lot 1212 styles) LIBERTE
 		genWaiting = false;
 		kickDirty = true;
 		held = 0;
@@ -7237,7 +7342,7 @@ struct Surface {
 			if (alt)  // the alternate sound as the step's locks (the first kStepLocks of it)
 				for (int k = 0; k < kLockParams; k++)
 					if ((engine.altMask[t] >> k) & 1ull)
-						st.setLock(k, engine.alt[t][k]);
+						st.setLock(k, storeLock(t, k, engine.alt[t][k]));
 			recS16[t] = s;
 			recCount[t] = 1;
 		}
@@ -7524,7 +7629,7 @@ struct Surface {
 				for (int i = 0; i < st.nlocks && i < kStepLocks; i++) {
 					const Lock& l = st.lock[i];
 					if (l.id == kDepth)
-						heard = heard || std::fabs(bipolar(l.value)) > 1e-4f;
+						heard = heard || std::fabs(bipolar(stepLockPlayed(kDepth, base(kDepth), l.value))) > 1e-4f;
 					else if (l.id == kSync && ns < 1 + kSteps)
 						syncs[ns++] = clampInt(std::lround(l.value), 0, 7);
 					else if (l.id == kMode && nm < 1 + kSteps)
@@ -7571,6 +7676,13 @@ struct Surface {
 		autoFillTick(tick);  // (lot2012 foret2)
 		if (core::meter::isBarLine(tick))
 			landMutes();  // (final) the mutes and solos asked for the bar
+#ifdef PUSHRACK_APP
+		if (songAt >= 0 && tick >= songAt) {
+			for (int bit = 0; bit < 16; ++bit)
+				if (songMask >> bit & 1u) songSet(bit, songBits >> bit & 1u);
+			songAt = -1;
+		}
+#endif
 		engine.onTick(tick, clock());
 		syncSceneSound();
 		glideStep();
@@ -7829,11 +7941,26 @@ struct Surface {
 		guide.say("Decay: Hold 100%% > 0 (amp env on)");
 	}
 	void editorSet(int ref, float v, int gesture) {
+		if (ref >= kEditLane && ref < kEditLane + kTracks * LC_COUNT) {
+			if (!std::isfinite(v)) return;
+			const int t = (ref - kEditLane) / LC_COUNT;
+			keepGesture(gesture, "GEN track");
+			auto& lane = gen.lane[t];
+			switch ((ref - kEditLane) % LC_COUNT) {
+				case LC_KEEP:
+					if (gen.kept(t) != (v >= 0.5f)) gen.keep ^= 1u << t;
+					break;
+				case LC_DENSITY: lane.density = clampF(v, 0.f, 1.f); break;
+				case LC_LIBERTY: lane.liberty = clampF(v, 0.f, 1.f); break;
+				case LC_TARGET: lane.target = static_cast<uint8_t>(clampInt(std::lround(v), 0, 3)); break;
+			}
+			return;
+		}
 		if (ref >= 0 && ref < kParams) {
 			float lo, hi;
 			device::rackRange(ref, lo, hi);
 			int k = soundIndex(ref), t = soundTrack(ref);
-			const char* what = k >= 0 ? soundParamDef(k).name : ref >= kMachineFirst ? machineDef(ref).d.name : "MACHINE";
+			const char* what = k >= 0 ? controlName(ref, soundParamDef(k).name) : ref >= kMachineFirst ? machineDef(ref).d.name : "MACHINE";
 			char buf[40];
 			if (t >= 0)
 				std::snprintf(buf, sizeof(buf), "%s %s", names[t], what);
@@ -8001,7 +8128,7 @@ struct Surface {
 				return;
 			const bool here = st.fx == core::IFX_NONE || st.fx == fx;
 			keepGesture(e.gesture, "insert of a step");
-			if (here && !s.setLock(LK_INSDOSE, 1.f)) {
+			if (here && !s.setLock(LK_INSDOSE, core::nativeStore(0.f, 1.f, 0.f, 1.f))) {
 				sayFull(i);
 				return;
 			}
@@ -8030,7 +8157,7 @@ struct Surface {
 			return;
 		}
 		keepGesture(e.gesture, "lock of a step");
-		if (!s.setLock(k, clampF(e.v, 0.f, 1.f)))
+		if (!s.setLock(k, storeLock(t, k, e.v)))
 			sayFull(i);
 	}
 	bool editorLock(int key, int ref, float v, bool off, int gesture) {
@@ -8072,7 +8199,7 @@ struct Surface {
 			return true;
 		}
 		keepGesture(gesture, "lock of a step");
-		if (!s.setLock(k, v))
+		if (!s.setLock(k, storeLock(t, k, v)))
 			sayFull(i);
 		return true;
 	}
@@ -8246,6 +8373,7 @@ struct Surface {
 			case PA_USER_SAVE: userSaveAsked = true; break;
 			case PA_TRACK_CLEAR: clearTrack(arg); break;
 			case PA_TRACK_COPY: copyTrack(arg / kTracks, arg % kTracks); break;
+			case PA_GEN_ONE: genPress(-1, arg); break;
 			case PA_GEN: genPress(arg >= 0 && arg < kGenStyles ? arg : -1); break;
 			case PA_MUTATE: mutatePress(); break;
 			case PA_GEN_KEEP: genKeepToggle(arg); break;
@@ -8272,6 +8400,13 @@ struct Surface {
 			editor.show(kEditGen + g, genValue(g));
 		for (int t = 0; t < kTracks; t++)
 			editor.show(kEditScale + t, scaleOn(t) ? 1.f : 0.f);
+		for (int t = 0; t < kTracks; t++) {
+			const int ref = kEditLane + t * LC_COUNT;
+			editor.show(ref + LC_KEEP, gen.kept(t) ? 1.f : 0.f);
+			editor.show(ref + LC_DENSITY, gen.lane[t].density);
+			editor.show(ref + LC_LIBERTY, gen.lane[t].liberty);
+			editor.show(ref + LC_TARGET, gen.lane[t].target);
+		}
 		editor.show(kEditAutoStore, autoStore ? 1.f : 0.f);
 		// (2026-11-04) The chain: of each scene (the panel's scenes), of the one that plays (PAS:CHAIN).
 		for (int p = 0; p < kPatterns; p++)
@@ -8316,7 +8451,7 @@ struct Surface {
 			const Step& s = trackData(t).steps[i];
 			for (int l = 0; l < s.nlocks && n < core::kEditLocksMax; l++)
 				if (const int ref = editLockRef(t, s.lock[l].id); ref >= 0)
-					editor.showLock(n++, ref, s.lock[l].value);
+					editor.showLock(n++, ref, s.lockValue(s.lock[l].id, lockBase(t, s.lock[l].id)), core::nativeMark(s.lock[l].value));
 			editor.showLocksEnd(key, n);
 		}
 		else if (key >= 0 && t < kTracks && i == kAltLock) {
@@ -8863,6 +8998,7 @@ struct Surface {
 			for (int i = 0; i < 8 && names[t][i]; i++)
 				n |= static_cast<uint64_t>(static_cast<uint8_t>(names[t][i])) << (8 * i);
 			shown.name[t].store(n, r);
+			shown.voice[t].store(voiceOf(t), r);
 		}
 		// (patterns32) One scene a publish (and the one that plays): the 32 are
 		// seen again every 32 publishes, no more reading than the 8 of before.
@@ -8906,7 +9042,7 @@ struct Surface {
 			shown.peekLocks.store(s.nlocks, r);
 			for (int i = 0; i < kStepLocks; i++) {
 				shown.peekLockId[i].store(s.lock[i].id, r);
-				shown.peekLockValue[i].store(s.lock[i].value, r);
+				shown.peekLockValue[i].store(i < s.nlocks ? s.lockValue(s.lock[i].id, lockBase(pt, s.lock[i].id)) : 0.f, r);
 			}
 			shown.peekAt.store(key, std::memory_order_release);
 		}
@@ -9438,10 +9574,10 @@ struct Surface {
 		char note[12], len[12], ratch[12];
 		auto lockText = [&](int k, char* out, size_t size) {
 			char n[8];
-			if (k == TP_TUNE && s.hasLock(k) && tuneText(track, s.lockValue(k), n, sizeof(n)))
+			if (k == TP_TUNE && s.hasLock(k) && tuneText(track, s.lockValue(k, lockBase(track, k)), n, sizeof(n)))
 				std::snprintf(out, size, "*%s", n);  // in Core's key: the note of the lock
 			else if (s.hasLock(k))
-				std::snprintf(out, size, "*%+d", static_cast<int>(std::lround((s.lockValue(k) - 0.5f) * 100.f)));
+				std::snprintf(out, size, "*%+d", static_cast<int>(std::lround((s.lockValue(k, lockBase(track, k)) - 0.5f) * 100.f)));
 			else
 				std::snprintf(out, size, "trk");
 		};
@@ -9450,7 +9586,7 @@ struct Surface {
 			sliceText(track, s.lockValue(TP_X3, param[trackParam(track, TP_X3)]), s.hasLock(TP_X3), note, sizeof(note));
 		core::drawAttrs(cv, attrsOf(s), stepLimits(), note, condNames());
 		if (s.hasLock(TP_DECAY))
-			std::snprintf(len, sizeof(len), "*%d%%", static_cast<int>(std::lround(s.lockValue(TP_DECAY) * 100.f)));
+			std::snprintf(len, sizeof(len), "*%d%%", static_cast<int>(std::lround(s.lockValue(TP_DECAY, lockBase(track, TP_DECAY)) * 100.f)));
 		else
 			std::snprintf(len, sizeof(len), "trk");
 		cv.setColumn(2, core::SA_LENGTH, len);
@@ -10516,6 +10652,37 @@ struct Surface {
 	/// its name, its level, its choke group and, SCALE on, its note; the rest as the bare voice
 	/// opens: no filter, LFO, drive, insert, send, own dynamics, alternate sound, route. The
 	/// locks of its steps in the pattern that plays go, but the notes, levels and slices.
+#ifdef PUSHRACK_APP
+	void startAgain() {
+		keep("Start again");
+		const int i = engine.current;
+		// TUNE is shared with the other patterns. Keep their SCALE and their locks.
+		const uint8_t scale = scaleMask;
+		scaleMask = 0;
+		loadKit(0, false, false);
+		scaleMask = engine.scaleMask = scale;
+		for (int t = 0; t < kTracks; t++) {
+			if (!scaleOn(t)) continue;
+			float& tune = param[trackParam(t, TP_TUNE)];
+			tune = convertTune(tune, voiceOf(t), false, voiceOf(t), true, c2Of(t));
+		}
+		genWaiting = mutWaiting = false;
+		spaceRest();
+		engine.dyn.clear();
+		glideScene = -1;
+		engine.patterns[i].clear();
+		engine.pending.clear();
+		engine.ins.s.clear();
+		engine.queued = -1;
+		sceneLevel.clear(i);
+		setMuteBits(0);
+		engine.solo = 0;
+		mutesAsked.clear();
+		wakeNow();
+		takeSound(sceneSound[i]);
+		sceneHand[i] = sceneSound[i];
+	}
+#endif
 	void soundInit() {
 		const int t = clampInt(track, 0, kTracks - 1), v = voiceOf(t);
 		if (v == kNoneVoice) {
@@ -11874,6 +12041,12 @@ struct Surface {
 			std::snprintf(buf, sizeof(buf), "AFILL %d\n", autoFill);
 			s += buf;
 		}
+		for (int t = 0; t < kTracks; t++) {
+			const auto& lane = gen.lane[t];
+			if (lane.density == 0.5f && lane.liberty == 0.f && !lane.target) continue;
+			std::snprintf(buf, sizeof(buf), "GENLANE %d %.5f %.5f %d\n", t, lane.density, lane.liberty, lane.target);
+			s += buf;
+		}
 		std::snprintf(buf, sizeof(buf), "GEN style %s dens %.5f swing %.5f ghosts %.5f fills %.5f complex %.5f mutate %.5f keep %d seed %u mseed %u shaped %d\n",
 		              kGenStyleKeys[gen.style < kGenStyles ? gen.style : 0], static_cast<double>(gen.density), static_cast<double>(gen.swing),
 		              static_cast<double>(gen.ghosts), static_cast<double>(gen.fills), static_cast<double>(gen.complex), static_cast<double>(gen.mutate),
@@ -12005,6 +12178,13 @@ struct Surface {
 					else if (!std::strcmp(w, "solo")) engine.solo = static_cast<uint8_t>(n & 0xFF);
 					else if (!std::strcmp(w, "scale")) scaleMask = static_cast<uint8_t>(n & 0xFF);
 				}
+			}
+			else if (!std::strcmp(w, "GENLANE")) {
+				int t, target;
+				float density, liberty;
+				if (std::sscanf(q, "%d %f %f %d", &t, &density, &liberty, &target) == 4 &&
+				    t >= 0 && t < kTracks && std::isfinite(density) && std::isfinite(liberty))
+					gen.lane[t] = {clampF(density, 0.f, 1.f), clampF(liberty, 0.f, 1.f), static_cast<uint8_t>(clampInt(target, 0, 3))};
 			}
 			else if (!std::strcmp(w, "GEN")) {
 				for (;;) {
@@ -12947,7 +13127,7 @@ inline void pageTurn(Surface& s, int enc, int delta) {
 	else if (sound && s.altHeld >= 0)
 		s.keepGesture(G_ALT + enc, "alternate sound");
 	else if (c.param < X_LENGTH)  // the sequencer's settings keep their own (Surface::keepTrack)
-		s.keepGesture(G_PAGE + s.devPage * push::kEncoders + enc, c.name);
+		s.keepGesture(G_PAGE + s.devPage * push::kEncoders + enc, s.controlName(paramOf(c.param, s.track), c.name));
 	// KIT: a turn = the next voice family by family, Shift + a turn = the
 	// first voice of the next family (KICK, SNARE/CLAP, HATS/CYMB, TOMS/CONGA,
 	// PERC, HAND DRUM, TONAL, SYNTH, NONE; Families.hpp) or back, so that the
@@ -13088,6 +13268,9 @@ inline void drawPage(const Surface& s, core::Canvas& cv) {
 			std::snprintf(t, sizeof(t), "~%s", buf);
 			std::snprintf(buf, sizeof(buf), "%.*s", push::kDisplayColumnWidth, t);
 		}
+		const int key = sendLock >= 0 ? sendLock : k;
+		if (held && key >= 0 && held->hasLock(key))
+			core::offsetColumn(buf, sizeof(buf), core::nativeMark(held->lock[held->lockAt(key)].value));
 		cv.setColumn(2, e, buf);
 	}
 }
@@ -13859,6 +14042,18 @@ inline void editorValueText(const core::EditCell& c, float v, char* out, size_t 
 			Surface::keepText(static_cast<uint8_t>(clampInt(n, 0, 255)), out, size);
 		else if (g == GC_TARGET)
 			std::snprintf(out, size, "%s", kGenTargetNames[clampInt(n, 0, kGenTargets - 1)]);
+		else
+			std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(v * 100.f)));
+		return;
+	}
+	if (ref >= kEditLane && ref < kEditLane + kTracks * LC_COUNT) {  // GEN of one track: its density is a trim of the general one
+		const int k = (ref - kEditLane) % LC_COUNT, n = static_cast<int>(std::lround(v));
+		if (k == LC_KEEP)
+			std::snprintf(out, size, "%s", n ? "ON" : "OFF");
+		else if (k == LC_TARGET)
+			std::snprintf(out, size, "%s", n <= 0 ? "FOLLOW" : kGenTargetNames[clampInt(n - 1, 0, kGenTargets - 1)]);
+		else if (k == LC_DENSITY)
+			std::snprintf(out, size, "%+d%%", static_cast<int>(std::lround((v - 0.5f) * 100.f)));
 		else
 			std::snprintf(out, size, "%d%%", static_cast<int>(std::lround(v * 100.f)));
 		return;

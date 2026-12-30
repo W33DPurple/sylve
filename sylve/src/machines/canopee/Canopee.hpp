@@ -53,6 +53,7 @@
 // patch saved before it. The dose of each layer's insert (its MIX) is FX
 // setting 9 ("InsDose"): a lock, a MOD target, an automation lane, LIVE.
 #include "../../core/FmtValue.hpp"  // (corr surface) one way to write a value
+#include "../../core/ExportRelease.hpp"
 #include "../../core/Words.hpp"  // (corr surface) the words of the display
 #include "../../core/Doze.hpp"  // (v10) asleep in silence
 #include "../../core/RackNrg.hpp"  // (lot 0812B) the rack's reach of its ENERGY
@@ -528,6 +529,9 @@ struct Canopee : NoteSink {
 	uint8_t route[128] = {};  // bit n: layer n got it
 	uint8_t aims[128] = {};   // (corr3) who holds it: bit n = a line, for layer n; kAimHand = the router (the hand, the arpeggio)
 	static constexpr uint8_t kAimHand = 0x80;
+	bool arpParked = false, dryParked = false;
+	float transportGain = 1.f;
+	uint8_t parked[128] = {};
 	uint8_t held[128] = {};   // under the hand (before the arpeggiator)
 	uint8_t heldVel[128] = {};
 	float pressure[128] = {};  // per note, from the pads (poly aftertouch)
@@ -1360,12 +1364,13 @@ struct Canopee : NoteSink {
 			std::snprintf(what, sizeof(what), "%s %s", kLayerNames[l], info.label);
 			keep(what);
 		}
+		const bool changed = snap(l, which).engine != info.engine;
 		setEngine(l, which, info.engine, false);
 		if (instrumentIn(l, which) == i)
 			return true;
 		const int k = firstSoundOf(i);
 		if (k >= 0)
-			loadFactory(l, info.engine, k, false);
+			loadFactory(l, info.engine, k, false, changed);
 		if (sound_)
 			*sound_ = k;
 		return true;
@@ -1722,7 +1727,7 @@ struct Canopee : NoteSink {
 	// --- sounds ------------------------------------------------------------------------
 	/// A factory sound of an engine into the edited snapshot of a layer, by its
 	/// instrument's own recall.
-	void loadFactory(int l, int engine, int index, bool keepUndo = true) {
+	void loadFactory(int l, int engine, int index, bool keepUndo = true, bool engineJustChanged = false) {
 		if (engine < 0 || engine >= E_COUNT || index < 0 || index >= hostOf(l, engine).presets())
 			return;
 		char name[16];
@@ -1731,7 +1736,10 @@ struct Canopee : NoteSink {
 		std::snprintf(what, sizeof(what), "%s %s", infoOfSound(engine, index).label, name);
 		if (keepUndo)
 			keep(what);
-		stopGlides();  // the end of a glide would put the scene's sound back over it (2026-11-04 fix)
+		// setInstrument already stopped the scene glide and started the
+		// outgoing engine's fade. Don't cut it on the first model preset.
+		if (!engineJustChanged)
+			stopGlides();
 		int which = editSnap(l);
 		setEngine(l, which, engine, false);
 		oldCommon[l] = false;  // (lot 7) a sound chosen now, on the same engine too
@@ -2176,7 +2184,13 @@ struct Canopee : NoteSink {
 			L.roof = 0.f;
 		}
 	}
+	// A whole sound can remove both layers, including their effects. Carry
+	// only the step at the output, so a new strike keeps its full amplitude.
+	float lastMixL = 0.f, lastMixR = 0.f, mixStepL = 0.f, mixStepR = 0.f, mixTail = 0.f;
+	bool replaceMix = false;
 	void loadSound(const Sound& s, const char* what = "sound") {
+		replaceMix = std::fabs(lastMixL) + std::fabs(lastMixR) > 1e-5f;
+		mixTail = 0.f;
 		keep(what);
 		matchDrop();
 		stopGlides();  // the end of a glide would pull the scene back over it (2026-11-04 fix)
@@ -2412,6 +2426,7 @@ struct Canopee : NoteSink {
 	}
 	// The router: after the arpeggiator and the sequencer.
 	void sinkOn(int note, int velocity) override {
+		dryParked = false;
 		if (note < 0 || note > 127)
 			return;
 		if (notesOff) {  // (corr2 melodie, M1) muted: no new note
@@ -2731,6 +2746,7 @@ struct Canopee : NoteSink {
 		if (note < 0 || note > 127)
 			return;
 		velocity = velocity < 1 ? 1 : (velocity > 127 ? 127 : velocity);
+		arpParked = false;
 		if (held[note]++ == 0)
 			heldVel[note] = static_cast<uint8_t>(velocity);
 		// (lot 2012, record) The pads of an old note loop of Core are not written
@@ -2762,7 +2778,9 @@ struct Canopee : NoteSink {
 			}
 		}
 		editLine().recordOff(running);
-		if (arp.on)
+		if (parked[note] > held[note])
+			--parked[note];
+		else if (arp.on)
 			arp.release(note);
 		else
 			sinkOff(note);
@@ -2773,6 +2791,8 @@ struct Canopee : NoteSink {
 	void setArp(bool on) {
 		if (arp.on == on)
 			return;
+		for (auto& n : parked) n = 0;
+		arpParked = false;
 		if (on) {
 			for (int n = 0; n < 128; n++)
 				for (int k = held[n]; k > 0; k--)
@@ -2803,6 +2823,7 @@ struct Canopee : NoteSink {
 		seqLo.stop(loSink);
 		seqMel.stop(melSink);  // (lot1512 liste)
 		std::memset(held, 0, sizeof(held));
+		std::memset(parked, 0, sizeof(parked));
 		std::memset(rollOff, 0, sizeof(rollOff));  // (corr3) the roll has let nothing go
 		std::memset(linkHeld, 0, sizeof(linkHeld));
 		std::memset(linkDirectHeld, 0, sizeof(linkDirectHeld));  // (final)
@@ -3049,6 +3070,13 @@ struct Canopee : NoteSink {
 				seq.stop(*this);
 				seqLo.stop(loSink);
 				seqMel.stop(melSink);  // (lot1512 liste)
+				arp.stop(*this);
+				arpParked = true;
+				dryParked = !core::exportRelease.load(std::memory_order_relaxed);
+				if (!arp.on) for (int n = 0; n < 128; ++n) {
+					parked[n] = rollOff[n] ? 0 : held[n];
+					for (int k = 0; k < parked[n]; ++k) sinkOff(n);
+				}
 				hushHosts(false);
 				chainStart(scene);  // the chain counts again from the next Play (2026-11-04)
 			}
@@ -3065,12 +3093,22 @@ struct Canopee : NoteSink {
 			arp.swing = c.swing;  // (final)
 			while (freePhase >= 1.0) {
 				freePhase -= 1.0;
-				if (resting)
+				if (resting || arpParked)
 					freeTick++;
 				else
 					arp.onTick(freeTick++, *this);
 			}
 		}
+		if (!wasRunning && c.running) {
+			arpParked = false;
+			for (int n = 0; n < 128; ++n) {
+				if (!arp.on) for (int k = 0; k < parked[n] && k < held[n]; ++k)
+					sinkOn(n, heldVel[n]);
+				parked[n] = 0;
+			}
+		}
+		if (c.running) dryParked = false;
+		transportGain = dryParked ? std::fmax(0.f, transportGain - 50.f / sampleRate) : std::fmin(1.f, transportGain + 50.f / sampleRate);
 		wasRunning = c.running;
 		lockTickS.sample();  // (lot 0812F, glisse)
 		lockGlide.advance(1.0);
@@ -3153,6 +3191,8 @@ struct Canopee : NoteSink {
 		// effects not computed (the module plays its tape); the sequence, the
 		// arpeggiator and the glides above go on.
 		if (engineFrozen) {
+			lastMixL = lastMixR = mixTail = 0.f;
+			replaceMix = false;
 			for (int l = 0; l < kLayers; l++)
 				layer[l].outL = layer[l].outR = 0.f;
 			return;
@@ -3168,6 +3208,8 @@ struct Canopee : NoteSink {
 			                  hushing || cutGain != cutWant || layer[kUpper].fx.emptying(sound.layer[kUpper].fx) ||
 			                  layer[kLower].fx.emptying(sound.layer[kLower].fx);
 			if (!doze.run(busy, 1.f / sampleRate)) {
+				lastMixL = lastMixR = mixTail = 0.f;
+				replaceMix = false;
 				for (int l = 0; l < kLayers; l++)
 					layer[l].outL = layer[l].outR = 0.f;
 				return;
@@ -3401,6 +3443,8 @@ struct Canopee : NoteSink {
 			insPlay(l);  // (ultime v2_b) its main settings as the locks and jacks play them
 			if (L.clipLift)  // (v6) what the CLIP takes away, while the match measures
 				L.clipEin = L.clipEin * L.clipFade + clipKE(L.clipK[0].process(0.1f * al), L.clipK[1].process(0.1f * ar));
+			al *= transportGain;
+			ar *= transportGain;
 			L.ins.pre(al, ar);
 			if (L.clipLift || L.clipMatch.active) {  // (corr2 melodie, M4) the rider's gain on the CLIP, while measured
 				const core::InsertState& is = sound.layer[l].ins;
@@ -3567,6 +3611,17 @@ struct Canopee : NoteSink {
 		outStage(left, right);
 		if (hushing || hushGain != 1.f)
 			hushStep(left, right);
+		if (replaceMix) {
+			replaceMix = false;
+			mixStepL = lastMixL - left;
+			mixStepR = lastMixR - right;
+			mixTail = 1.f;
+		}
+		if (mixTail > 0.f) {
+			left += mixStepL * mixTail;
+			right += mixStepR * mixTail;
+			mixTail -= 250.f / sampleRate;
+		}
 		if (!guardOff)
 			guard.process(left, right, kGuardCeiling);
 		{  // (v10) what it gave out, for its sleep (the sends too: Core's reverb hears them)
@@ -3581,6 +3636,8 @@ struct Canopee : NoteSink {
 					*x *= g;
 			}
 		}
+		lastMixL = left;
+		lastMixR = right;
 		// How loud each layer is (CV OUT "UP ENV" / "LO ENV"): a follower, 0..1 for 5 V.
 		for (int l = 0; l < kLayers; l++) {
 			float x = 0.1f * (std::fabs(layer[l].outL) + std::fabs(layer[l].outR));
@@ -5288,7 +5345,7 @@ struct Canopee : NoteSink {
 				continue;
 			LiveSlot s;
 			liveSlot(e, slot, base, s);
-			const float d = k.v[slot] - s.shown;
+			const float d = core::hasOffset(k.v[slot]) ? k.v[slot] - 3.f : k.v[slot] - s.shown;
 			for (int i = 0; i < s.count; i++)
 				for (int j = 0; j < n; j++)
 					if (id[j] == s.t[i].param) {
@@ -5349,7 +5406,12 @@ struct Canopee : NoteSink {
 			if (h.stepped(p))
 				to = std::round(to);
 			m.wrote[k] = to;
-			h.set(p, h.get(p) + (to - x[p]));  // the host may hold the morph: moved by as much (sync)
+			// Start at the edited end, so the blend cannot clip a full turn.
+			if (sameEngineB(l)) {
+				layer[l].seen[e][p] = x[p];
+				layer[l].morphShown = -1.f;
+			}
+			h.set(p, to);
 		}
 		h.heldFollow();
 		return true;
@@ -5386,16 +5448,20 @@ struct Canopee : NoteSink {
 	}
 	/// The value 0..1 a lock would start from on this step: what plays now.
 	float lockStart(int id) const {
+		return lockBaseIn(id, sound, [this](int l, int e, int p) { return baseOf(l, e, p); });
+	}
+	template <class Base>
+	float lockBaseIn(int id, const Sound& preset, Base base) const {
 		LockTarget t = lockTarget(id);
 		switch (t.kind) {
 			case LK_NATIVE: {
 				const Host& h = hostOf(t.layer, t.engine);
-				return h.lockNorm(t.index, baseOf(t.layer, t.engine, t.index));
+				return h.lockNorm(t.index, base(t.layer, t.engine, t.index));
 			}
 			case LK_COMMON: {
 				if (commonLive(t.engine, t.index)) {  // (lot 7)
 					LiveSlot s;
-					liveSlot(t.engine, t.index, [&](int p) { return baseOf(t.layer, t.engine, p); }, s);
+					liveSlot(t.engine, t.index, [&](int p) { return base(t.layer, t.engine, p); }, s);
 					return s.shown;
 				}
 				const Slot& s = kCommon[t.engine].slot[t.index];
@@ -5404,24 +5470,53 @@ struct Canopee : NoteSink {
 				const Host& h = hostOf(t.layer, t.engine);
 				int p = s.t[0].param;
 				float lo = h.lo[p], hi = h.hi[p];
-				float n = hi > lo ? (baseOf(t.layer, t.engine, p) - lo) / (hi - lo) : 0.f;
+				float n = hi > lo ? (base(t.layer, t.engine, p) - lo) / (hi - lo) : 0.f;
 				return s.t[0].invert ? 1.f - n : n;
 			}
-			case LK_FX: return fxNorm(sound.layer[t.layer], t.index);
+			case LK_FX: return fxNorm(preset.layer[t.layer], t.index);
 			case LK_INS: {  // (ultime v2_b) the setting as the sound holds it
 				int fx, k;
 				core::insertModAt(t.index, fx, k);
 				float lo, hi;
 				bool st;
-				core::insertModRange(sound.layer[t.layer].ins, fx, k, lo, hi, st);
-				return hi > lo ? (sound.layer[t.layer].ins.p[fx][k] - lo) / (hi - lo) : 0.f;
+				core::insertModRange(preset.layer[t.layer].ins, fx, k, lo, hi, st);
+				return hi > lo ? (preset.layer[t.layer].ins.p[fx][k] - lo) / (hi - lo) : 0.f;
 			}
 			default: return 0.f;
 		}
 	}
-	/// Lock `id` at `v` (0..1) into the hosts, or (`on` false) back to the snapshots.
+	// Migrate only if the stored float returns the identical value. A line
+	// with slides needs its original interpolation, including rounding.
+	void importStepLocks(Seq::Step* line, const Sound& preset, float amount) const {
+		for (int i = 0; i < Seq::kSteps; ++i)
+			if (line[i].glide) return;
+		auto base = [&](int l, int e, int p) {
+			const auto& a = preset.a[l];
+			const auto& b = preset.b[l];
+			if (a.engine != e) return b.v[p];
+			if (b.engine != e) return a.v[p];
+			return hostOf(l, e).stepped(p) ? (amount < 0.5f ? a.v[p] : b.v[p]) : a.v[p] + (b.v[p] - a.v[p]) * amount;
+		};
+		for (int i = 0; i < Seq::kSteps; ++i) {
+			auto& locks = line[i].locks;
+			for (int j = 0; j < StepLocks::kMax; ++j) {
+				const int id = locks.id[j];
+				if (id < 0 || core::hasOffset(locks.value[j])) continue;
+				const auto t = lockTarget(id);
+				if (t.kind == LK_NONE || t.kind == LK_INS || lockJumps(id)) continue;
+				if ((t.kind == LK_NATIVE || t.kind == LK_COMMON) &&
+				    preset.a[t.layer].engine != t.engine && preset.b[t.layer].engine != t.engine) continue;
+				const float x = lockBaseIn(id, preset, base);
+				const float stored = core::stepStore(x, locks.value[j]);
+				if (core::stepPlay(x, stored) == locks.value[j]) locks.value[j] = stored;
+			}
+		}
+	}
+	float stepStored(int id, float v) const { return core::stepStore(lockStart(id), v, lockJumps(id)); }
+	float stepPlayed(int id, float v) const { return core::hasOffset(v) ? core::stepPlay(lockStart(id), v) : v; }
 	void lockApply(int id, float v, bool on) {
 		LockTarget t = lockTarget(id);
+		if (t.kind != LK_COMMON) v = stepPlayed(id, v);
 		switch (t.kind) {
 			case LK_NATIVE: {
 				if (!plays(t.layer, t.engine))
@@ -5450,13 +5545,13 @@ struct Canopee : NoteSink {
 				const Slot& s = kCommon[t.engine].slot[t.index];
 				if (s.count == 0)
 					return;
-				// Each target moves by what the first one moves: their own places kept.
+				// Clamp each target independently, even when the first is at its limit.
 				auto baseNorm = [&](int p) {
 					float lo = h.lo[p], hi = h.hi[p];
 					return hi > lo ? (baseOf(t.layer, t.engine, p) - lo) / (hi - lo) : 0.f;
 				};
 				float want = s.t[0].invert ? 1.f - v : v;
-				float d = want - baseNorm(s.t[0].param);
+				float d = core::hasOffset(v) ? (s.t[0].invert ? 3.f - v : v - 3.f) : want - baseNorm(s.t[0].param);
 				for (int k = 0; k < s.count; k++) {
 					int p = s.t[k].param;
 					if (on)
@@ -7510,6 +7605,7 @@ struct Canopee : NoteSink {
 		if (!sound.layer[l].on)
 			setLayerOn(l, true);
 		applyLayer(l);
+		layer[l].declickArm = true;
 	}
 	bool importPreset(int l, const std::string& text) {
 		float values[kMaxParams];

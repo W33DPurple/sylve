@@ -23,6 +23,6 @@ Listen: the cloud keeps time like a hat.
 Then: put it quietly under real hats.
 
 ## Good to know
-- Once there is a sound, **GEN** writes new chords and keeps the sound. For a new sound: a right click on **GEN**, then "A new sound, the notes stay".
+- To keep the notes and change the sound, click the arrow beside **GEN**. In **SEQ** → **GEN** → **Target**, choose **SOUND**, then click **GEN**. **NOTES** keeps the sound and **ALL** changes both.
 - You can load your own WAV: drop it on the page, or choose it in **SETUP**.
 - A cloud takes a lot of room. One is enough.

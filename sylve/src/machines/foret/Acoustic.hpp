@@ -131,7 +131,7 @@ inline int ctrl1Of(int kind) {
 /// gain of each voice that brings it there (measured with tests/test_foret.cpp,
 /// foret_acoustic_voices_sound).
 constexpr float kLevel[kKinds] = {
-	1.15f, 0.69f, 0.99f, 1.2f, 0.64f, 1.27f, 0.87f, 1.f,
+	1.15f, 0.69f, 0.99f, 1.152f, 0.64f, 1.27f, 0.8133f, 0.924f,
 	0.72f, 2.05f, 0.78f, 0.176f, 0.83f, 2.2f, 0.9f, 1.18f,
 };
 
@@ -442,7 +442,8 @@ private:
 				mallet(lib::lerp(0.005f, 0.0008f, s) * (1.5f - 0.9f * vel), sr);
 				glide = 0.8f * v2;
 				glideTau = 0.03f;
-				burst(0.7f * smooth((s - 0.55f) / 0.45f) * vel, 2800.f, 0.7f, 0.006f, sr);
+				// Finger noise peaks at the edge stroke and fades at both extremes.
+				burst((0.95f * s * (1.f - s) + 0.7f * smooth((s - 0.55f) / 0.45f)) * vel, 2800.f, 0.7f, 0.006f, sr);
 			} break;
 			case BENDIR: {
 				// The frame drum, with the gut snare under the skin.
@@ -491,7 +492,7 @@ private:
 				baseHz = noteHz(note);
 				static const float r[6] = {1.f, 2.f, 3.01f, 4.03f, 5.05f, 6.1f};
 				for (int i = 0; i < 6; i++) {
-					float share = i == 0 ? 0.4f + 0.6f * pos : (1.f - 0.8f * pos) * 0.8f / std::sqrt(static_cast<float>(i + 1));
+					float share = i == 0 ? 0.452f + 0.678f * pos : (1.f - 0.8f * pos) * 0.8f / std::sqrt(static_cast<float>(i + 1));
 					m = partial(m, r[i], share, 0.f);
 				}
 				times(0, m, 1.f, 0.4f);
@@ -499,14 +500,14 @@ private:
 				glide = 0.3f * v2;
 				glideTau = 0.02f;
 				bendRange = 3.f;
-				burst(0.15f * vel, 5000.f, 1.f, 0.002f, sr);
+				burst(0.16f * vel, 5000.f, 1.f, 0.003f, sr);
 			} break;
 			case TABLA_GE: {
 				// The bayan: the bass drum whose pitch the wrist raises (BEND,
 				// the pressure of the pad), and the rise of GE (GLIDE).
 				baseHz = free12(80.f);
 				static const float r[5] = {1.f, 2.f, 2.98f, 4.1f, 5.2f};
-				static const float g[5] = {1.f, 0.35f, 0.2f, 0.1f, 0.05f};
+				static const float g[5] = {1.f, 0.4725f, 0.27f, 0.135f, 0.0675f};
 				for (int i = 0; i < 5; i++)
 					m = partial(m, r[i], i == 0 ? g[i] : g[i] * (0.4f + 1.2f * vel), 0.f);
 				times(0, m, 0.9f, 0.6f);

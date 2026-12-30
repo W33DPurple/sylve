@@ -895,7 +895,9 @@ struct Engine {
 		float width = clamp01(v[P_WIDTH]);
 		float react = clamp01(v[P_REACT]);
 		up = ownpoly::coef(0.03f * std::pow(1.f / 30.f, react), sr);
-		down = ownpoly::coef(0.25f * std::pow(0.012f / 0.25f, react), sr);
+		// Keep the vowel through the onset of the internal talker's consonants.
+		float tail = iv(P_MOD) == kModSpeak ? 0.008f : 0.f;
+		down = ownpoly::coef(0.25f * std::pow(0.012f / 0.25f, react) + tail, sr);
 		if (static_cast<float>(nb) == atBands && shift == atShift && width == atWidth)
 			return;
 		bool fresh = static_cast<float>(nb) != atBands;
@@ -1113,8 +1115,8 @@ struct Engine {
 		// The hiss over the bank goes with the last key's release, whoever talks (lot 21: the end of a word
 		// went on hissing without its voice; a buzz stayed at -40 dB under VOWELS, clock stopped).
 		const float air = car == kCarOwn || mod == kModVowels ? sib * clampf(20.f * gateEnv, 0.f, 1.f) : sib;
-		// Its own talker's S is measured against a voice read aloud (4-10 kHz, 10 dB under the vowels; it was 21).
-		const float spit = mod == kModSpeak ? 11.f : 2.f;
+		// The internal S also drives the bank. Trim its parallel 7 kHz noise by 4 dB.
+		const float spit = mod == kModSpeak ? 6.94f : 2.f;
 		for (int c = 0; c < 2; c++)  // each side its own noise: the S is as wide as the chord
 			out[c] += air * (0.5f * hiMod + spit * hpNoise[c].process(white()) * envHi * unvoiced);
 		float yl = 0.6f * out[0], yr = 0.6f * out[1];

@@ -290,7 +290,7 @@ void differ(json_t* a, json_t* b, const std::string& p, std::vector<std::string>
 				const int id = json_integer_value(json_object_get(x, "id"));
 				const double v = json_number_value(json_object_get(x, "value")), w = json_number_value(json_object_get(y, "value"));
 				engine::ParamQuantity* q = m ? m->getParamQuantity(id) : nullptr;
-				if (std::fabs(v - w) > 1e-6 * std::max(1.0, std::fabs(w))) out.push_back(string::f("[%s] %.4g > %.4g", q ? q->name.c_str() : "?", v, w));
+				if (std::fabs(v - w) > 1e-6 * std::max(1.0, std::fabs(w))) out.push_back(string::f("[%s] %.4g > %.4g", q ? q->getLabel().c_str() : "?", v, w));
 			}
 			else differ(x, y, p + "/" + std::to_string(i), out, m);
 		}
@@ -424,9 +424,9 @@ struct Player {
 		std::fwrite(reelPix.data(), 1, reelPix.size(), reel);
 	}
 	/// What the card's thread does comes late on a loaded computer: asked again for four seconds.
-	template <typename F> bool soon(F ok) {
+	template <typename F> bool soon(F ok, double seconds = 4.) {
 		for (const double from = system::getTime(); !ok(); play(5.0), system::sleep(0.004))
-			if (system::getTime() - from > 4.0) return false;
+			if (system::getTime() - from > seconds) return false;
 		return true;
 	}
 	void play(double ms) {
@@ -1014,6 +1014,8 @@ bool Player::command(std::string c, std::istringstream& in) {
 	else if (c == "choisir") { if (host::Item* i = item(rest())) shell::select(i->id); play(50); }
 	else if (c == "geler") { std::string s; int n; in >> s >> n; if (host::Item* i = item(s)) h.freeze(i->id, n); play(20); }
 	else if (c == "degeler") { if (host::Item* i = item(rest())) h.thaw(i->id); play(20); }
+	else if ((c == "sauver" || c == "auto" || c == "quitter" || c == "ouvrir" || c == "neuve")
+	         && !soon([&] { return h.genReady(); }, 60.)) check(false, "GEN still waiting");
 	else if (c == "neuve") { ear.mods.clear(), h.newSession(), play(300); }
 	else if (c == "ouvrir") { ear.mods.clear(), h.open(rest()), play(300); }
 	else if (c == "sauver") {
@@ -1044,8 +1046,28 @@ bool Player::command(std::string c, std::istringstream& in) {
 		else check(false, "pas de GEN sur " + s);
 	}
 	else if (c == "touche") {
-		std::string k; int mods = 0; in >> k >> mods;
-		const int key = k == "espace" ? GLFW_KEY_SPACE : k == "echap" ? GLFW_KEY_ESCAPE : k == "tab" ? GLFW_KEY_TAB : k == "f4" ? GLFW_KEY_F4 : k == "gauche" ? GLFW_KEY_LEFT : k == "droite" ? GLFW_KEY_RIGHT : k == "haut" ? GLFW_KEY_UP : k == "bas" ? GLFW_KEY_DOWN : k == "suppr" ? GLFW_KEY_DELETE : k == "entree" ? GLFW_KEY_ENTER : k == "f1" ? GLFW_KEY_F1 : std::toupper(k[0]);
+		std::string k, mod; int mods = 0; in >> k;
+		while (in >> mod) {
+			if (mod == "ctrl") mods |= RACK_MOD_CTRL;
+			else if (mod == "maj") mods |= GLFW_MOD_SHIFT;
+			else if (mod == "alt") mods |= GLFW_MOD_ALT;
+			else mods |= std::atoi(mod.c_str());
+		}
+		int key = k == "espace" ? GLFW_KEY_SPACE : k == "echap" ? GLFW_KEY_ESCAPE : k == "tab" ? GLFW_KEY_TAB : k == "f4" ? GLFW_KEY_F4 : k == "gauche" ? GLFW_KEY_LEFT : k == "droite" ? GLFW_KEY_RIGHT : k == "haut" ? GLFW_KEY_UP : k == "bas" ? GLFW_KEY_DOWN : k == "suppr" ? GLFW_KEY_DELETE : k == "entree" ? GLFW_KEY_ENTER : k == "f1" ? GLFW_KEY_F1 : std::toupper(k[0]);
+		// In offline mode only play() advances GEN. Keep rendering before the
+		// shortcut enters the same blocking save as the real window.
+		if (!open && (mods & RACK_MOD_CTRL) && key == GLFW_KEY_S && !soon([&] { return h.genReady(); }, 60.))
+			return check(false, "GEN still waiting"), true;
+		// A shortcut names the printed letter. GLFW codes alone refer to US key positions.
+		if ((mods & RACK_MOD_CTRL) && k.size() == 1 && (key == GLFW_KEY_Z || key == GLFW_KEY_Y)) {
+			for (int code = GLFW_KEY_A; code <= GLFW_KEY_Z; ++code) {
+				const char* name = glfwGetKeyName(code, 0);
+				if (name && std::toupper(static_cast<unsigned char>(*name)) == key) {
+					key = code;
+					break;
+				}
+			}
+		}
 		for (int a : {GLFW_PRESS, GLFW_RELEASE})
 			if (way == 0 || way == (a == GLFW_PRESS ? 1 : -1)) APP->event->handleKey(APP->scene->mousePos, key, 0, a, mods), play(30);
 	}

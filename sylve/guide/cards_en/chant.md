@@ -10,7 +10,7 @@ Writes melodies. It has no sound of its own: it plays CANOPÉE, or the synth pla
 - **SOURCE**: octave, how closely it follows the chord
 - **MOD**: expression, vibrato
 - **SEQ**: length, steps
-- **+STYLE**: the style of GEN, a counter-melody, a bass drawn from the melody
+- **GEN** → **THE TUNE** sets the style and motion of the melody.
 
 ## Try
 ### A psychill tune

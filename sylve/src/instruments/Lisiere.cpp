@@ -85,6 +85,9 @@ struct Lisiere : Instrument {
 			configOutput(CVOUT_OUTPUT + o, string::f("CV OUT %d: the source chosen (right click, or MOD CV OUT on the Push)", o + 1));
 		m_ = std::make_unique<lisiere::Lisiere>();
 		m_->setSampleRate(APP && APP->engine ? APP->engine->getSampleRate() : 48000.f);
+		#ifdef PUSHRACK_APP
+		m_->startTracks();
+#endif
 		surface_ = std::make_unique<pushlisiere::Surface>();
 		surface_->m = m_.get();
 		surface_->dice = rack::random::u32() | 1u;
@@ -235,6 +238,7 @@ struct Lisiere : Instrument {
 				return nullptr;
 		return "LISIERE: no sound";
 	}
+	bool genInProgress() const override { return surface_->takenCmds != m_->cmdN.load(std::memory_order_relaxed); }
 	void rackGen(uint32_t seed, int style, float amount, const char* label) override {
 		(void) amount;
 		(void) label;
@@ -264,6 +268,21 @@ struct Lisiere : Instrument {
 	uint32_t undoStamp() const override { return m_->stamp + m_->undoMoves; }
 	// --- what the rack asks while it plays ------------------------------------------------------
 	void onTransportReset() override { surface_->transportReset(); }
+	void prepareExport() override {
+		// A previous take can still excite Space after the master sounds quiet.
+		auto& p = m_->play;
+		for (int t = 0; t < lisiere::kTracks; t++) {
+			m_->emptied(t);
+			p.drvIn[t] = p.drvOut[t] = 0.f;
+			for (int c = 0; c < 2; c++) {
+				p.cell[t][c] = {};
+				p.tilt[t][c] = 0.f;
+			}
+		}
+		p.room->clear();
+		p.roomLeft = 0;
+		m_->roomL = m_->roomR = 0.f;
+	}
 	void onPanic() override { m_->play.cutAsk.fetch_or(0xF, std::memory_order_acq_rel); }
 	void onHush() override {  // (lot36) as Shift + Delete, the HOLD of the four tracks off, their tails cut
 		for (int t = 0; t < lisiere::kTracks; t++)
@@ -440,7 +459,7 @@ struct Lisiere : Instrument {
 #ifdef PUSHRACK_APP
 	int appPlaying() const override { return m_->seq[surface_->track].readStep(); }
 	bool appSeqOff() const override { return m_->play.halted; }  // (lot36)
-	void appSeqOn() override { patterns.ask(m_->cur, running()); }
+	void appSeqOn() override { m_->play.halted = false; }
 	appcore::NoteGrid appNotes() const override { return {48 + 12 * surface_->octave[surface_->track], push::kPadRows, pushlisiere::kRowDegrees}; }
 	int appTracks() const override { return pushlisiere::kTracks; }
 	int appTrack() const override { return surface_->track; }
@@ -484,6 +503,17 @@ struct Lisiere : Instrument {
 	int patternDo(const core::PatternAsk& a, char* said, size_t size) override { return pushlisiere::patternDo(*surface_, a, said, size); }
 	bool playDirHas() const override { return true; }  // (corrjeu, M9) DIRECTION
 	bool soundInitHas() const override { return true; }  // INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartOne() override {
+		surface_->keep("Start this track again");
+		m_->startTracks(surface_->track);
+	}
+	void appStartAgain() override {
+		surface_->keep("Start again");
+		m_->clearScene(m_->cur, surface_->barLen());
+		m_->startTracks();
+	}
+#endif
 	void soundInit() override { surface_->initTrack(surface_->track); }
 	int rackStyleCount() const override { return atelier::kStyles; }
 	const char* rackStyleName(int i) const override { return atelier::kStyleNames[i]; }

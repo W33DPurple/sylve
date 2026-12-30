@@ -23,6 +23,7 @@ struct More {
 	std::function<void(float v)> set;
 	std::function<std::string(float v)> words;  // none: per cent, or on and off
 	std::function<void()> go;                    // what the button MUTATE of the page does while this one is not at 0
+	int mod = -1;  // optional target in the machine's ModTable
 };
 /// The editor of a machine (facades/Editor.hpp, EditorConfig::more).
 struct Mores {

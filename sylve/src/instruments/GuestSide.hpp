@@ -25,6 +25,10 @@ struct GuestSide {
 	std::atomic<bool> notesOn{true};  // play the machine
 	std::atomic<const char*> hostName{nullptr};  // the machine next door (displays, menu)
 	bool feeding = false, playing = false;
+	int noteMode(int set) {
+		if (set >= 0) notesOn.store(set != 2, std::memory_order_relaxed);
+		return notesOn.load(std::memory_order_relaxed) ? 0 : 2;
+	}
 
 	/// The machine this guest (`self`, of model slug `model`) sits against right
 	/// now, nullptr = none. Audio thread, once a sample.

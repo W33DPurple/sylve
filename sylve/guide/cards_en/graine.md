@@ -4,7 +4,7 @@ A sampler with eight slots: your own sounds (WAV, AIFF, MP3, FLAC, OGG, M4A), in
 ## Start
 1. Drop a sound file on a slot, or several, or a folder: they fill the slots from there on. Tempo and key are found for you.
 2. Click **PLAY**. It starts in time with the rest.
-3. No file? Click **RESAMP** while the other machines play: it records four bars of them.
+3. To record the other machines, choose **THE MIX, NOT GRAINE** under **SOURCE** → **FILES** → **Records**. Click **RECORD** during playback.
 
 ## The tabs
 - **SOURCE**: which part of the file, its speed, its pitch
@@ -19,8 +19,8 @@ Then: mute everything else, and click **GEN**: your music, cut and played differ
 
 ## Good to know
 - Click a slot: it plays, and the tabs go to it.
-- What **RESAMP** records is chosen in the **MACHINE** tab, with **Res.Src**: MST-GRN is all the other machines, OWN is GRAINE itself.
+- **Records** selects the recording source. **GRAINE ITSELF** records GRAINE alone.
 - It starts empty: nothing to hear until a slot has a file.
 - One Undo takes back everything you dropped.
-- **AMP** 3/3, **Vary**: no two hits quite the same.
+- In **AMP** → **PITCH + VARY**, raise **How Much** to vary each hit.
 - The original file is never changed.

@@ -626,11 +626,13 @@ amplifier, integrated by the trapezoidal rule.
 The states are w = V2 - Vf and z = V3 - inH. Each step has one unknown, u, and
 V3 is an explicit function of it, so Newton's method needs no inner loop. */
 struct Korg35 {
+	float diodeExp = 1.f;  // exp(u / kDiodeVt) at the end of the last step
 	float w = 0.f, z = 0.f, u = 0.f;
 	float hw = 0.f, hz = 0.f;  // half-step increments left by the last step
 
 	void reset() {
 		w = z = u = hw = hz = 0.f;
+		diodeExp = 1.f;
 	}
 
 	/** t = tan(pi fc / rate), where fc is the frequency at which the cell
@@ -646,7 +648,7 @@ struct Korg35 {
 		float cz = z + hz;
 		float x = 0.f, a = 0.f, w1 = 0.f, z1 = 0.f;
 		for (int i = 0; i < 6; i++) {
-			float e = std::exp(u / kDiodeVt), ei = 1.f / e;
+			float e = i == 0 ? diodeExp : std::exp(u / kDiodeVt), ei = 1.f / e;
 			x = kAmpRg * (u / kAmpRf + kDiodeIs * (e - ei));
 			float dx = kAmpRg * (1.f / kAmpRf + kDiodeIs / kDiodeVt * (e + ei));
 			a = x + u;
@@ -665,6 +667,7 @@ struct Korg35 {
 		}
 		// The states for the value of u just found.
 		float e = std::exp(u / kDiodeVt), ei = 1.f / e;
+		diodeExp = e;
 		x = kAmpRg * (u / kAmpRf + kDiodeIs * (e - ei));
 		a = x + u;
 		w1 = (cw + g1 * (r * x - (1.f + r) * feedback * a)) * den;

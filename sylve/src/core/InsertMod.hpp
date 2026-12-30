@@ -1,4 +1,5 @@
 #pragma once
+#include "StepOffset.hpp"
 // (2026-11-13, ultime, socle) The main settings of the insert (core/Insert.hpp:
 // the five of encoders 4-8 of INSERT, for each effect) as MOD targets and step
 // locks: one table for every machine, added after the machine's own.
@@ -90,6 +91,16 @@ inline void insertModRange(const InsertState& s, int fx, int k, float& lo, float
 }
 /// (corrmod) Place `n` of insert `s` as a target of the rack's macros, the XL: its
 /// value in the target's scale (false: its effect is not the one chosen), and set.
+// m = -1 for mix, otherwise a main encoder of the current effect.
+inline float insertStep(const InsertState& s, int m, float v, bool write = false) {
+	if (m < 0) return write ? stepStore(s.mix, v) : stepPlay(s.mix, v);
+	const auto& sp = insertSpec(s.fx);
+	const int k = m < kInsertMain ? sp.main[m] : -1;
+	if (k < 0 || k >= sp.count || insertNormSteps(s, s.fx, k) > 0)
+		return hasOffset(v) ? 0.f : stepUnit(v);
+	const float base = s.p[s.fx][k];
+	return write ? stepStore(base, v) : stepPlay(base, v);
+}
 inline bool insertRefGet(const InsertState& s, int n, float& v) {
 	int fx, k;
 	if (!insertModAt(n, fx, k) || fx != s.fx)

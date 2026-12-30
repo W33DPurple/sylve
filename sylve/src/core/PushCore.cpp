@@ -312,6 +312,7 @@ struct PushCore : Module, VirtualPushHost {
 	// a scene button held, the strip of the page.
 	transition::Stage stage_;
 	int64_t stageTick_ = -1;
+	int chainToQueue_ = -1;
 	// (reanalyse 4, manques) ARRANGE (core/Arrange.hpp): Record on the Session page.
 	core::Arrange arrange_;
 	uint32_t arrLandSeen_ = 0;
@@ -874,6 +875,9 @@ struct PushCore : Module, VirtualPushHost {
 			core::sfx::BusRef ref = bus_.ref(b);
 			int t = busTypeAsk_[b].exchange(-1);
 			if (t >= 0 && t != core::sfx::busType(ref)) {
+#ifdef PUSHRACK_APP
+				reportPage(PS_BUS_TYPE, b, 0, core::sfx::busType(ref), t, mixPress());
+#endif
 				keepMix("bus %c type", 'A' + b);
 				core::sfx::setBusType(ref, core::sfx::clampBusType(t));
 				say("BUS %c: %s   (its settings: Volume > Device > BUSES)", 'A' + b, core::sfx::kBusTypeList[core::sfx::busType(ref)].name);
@@ -1016,11 +1020,30 @@ struct PushCore : Module, VirtualPushHost {
 		    || (!chHeard_[c].load(std::memory_order_relaxed) && (m.cuts[n] >> (c * chorder::kShare + (chFront_[c].load(std::memory_order_relaxed) & 3)) & 1u));
 	}
 	/// The cut of place `k` of channel `c`, now (GLIDE: a fade).
-	void setCut(int c, int k, bool on) {
+	void setCut(int c, int k, bool on, bool hand = true) {
+#ifdef PUSHRACK_APP
+		if (hand) reportMix(cutP(c, k), on ? 1.f : 0.f, mixPress());
+#endif
 		cutOf(c, k).setValue(on ? 1.f : 0.f);
 		if (glide_ > 0)
 			part_[c][k].ramp.glide(static_cast<float>(livecore::glideSeconds(glide_, params[BPM_PARAM].getValue())));
 	}
+#ifdef PUSHRACK_APP
+	appcore::MixAhead mixAhead_;
+	void landReplay() {
+		const auto& a = mixAhead_;
+		if (a.tick < 0 || (running_ && transport_.tick.load() < a.tick)) return;
+		for (int c = 0; running_ && c < kChannels; ++c) {
+			if (a.mute >> c & 1u) setMix(livecore::coreIndex(c), false, a.muteOn >> c & 1u, false);
+			if (a.solo >> c & 1u) setMix(livecore::coreIndex(c), true, a.soloOn >> c & 1u, false);
+			for (int k = 0; k < chorder::kShare; ++k) {
+				const int bit = c * chorder::kShare + k;
+				if (a.cuts >> bit & 1u) setCut(c, k, a.cutsOn >> bit & 1u, false);
+			}
+		}
+		mixAhead_ = {};
+	}
+#endif
 	MuteAhead mutesAhead() const {
 		MuteAhead a;
 		const int64_t tick = transport_.tick.load(std::memory_order_relaxed), t = tick - meterOrigin();
@@ -1030,7 +1053,11 @@ struct PushCore : Module, VirtualPushHost {
 		const int64_t step = volume::quantTicks(muteQuant_, core::meter::ticksPerBar(), core::kPPQN);
 		int64_t mix = step > 0 ? step - t % step : kNear + 1, land = kNear + 1;
 		const int64_t bar = core::meter::nextBar(tick) - tick;
-		if (mix > kNear && bar > kNear)
+		int64_t replay = kNear + 1;
+#ifdef PUSHRACK_APP
+		if (mixAhead_.tick > tick) replay = mixAhead_.tick - tick;
+#endif
+		if (mix > kNear && bar > kNear && replay > kNear)
 			return a;
 		if (mix <= kNear && !pendingMix_.any() && !cutAsk_)
 			mix = kNear + 1;
@@ -1038,7 +1065,7 @@ struct PushCore : Module, VirtualPushHost {
 		const session::SceneMap& m = session::sharedMap();
 		if (bar <= kNear && session::validScene(scene) && m.hasMutes(scene) && core::meter::barIndex(tick) + 1 >= chainRun_.pendingBar)
 			land = bar;
-		const int64_t left = std::min(mix, land);
+		const int64_t left = std::min({mix, land, replay});
 		if (left > kNear)
 			return a;
 		bool mu[kChannels], so[kChannels];
@@ -1052,6 +1079,12 @@ struct PushCore : Module, VirtualPushHost {
 				pm[c] = sceneMute(m, scene, c) ? 1 : 0;
 				ps[c] = static_cast<int8_t>((m.solos[scene] >> c) & 1u);
 			}
+#ifdef PUSHRACK_APP
+			if (replay == left) {
+				if (mixAhead_.mute >> c & 1u) pm[c] = mixAhead_.muteOn >> c & 1u;
+				if (mixAhead_.solo >> c & 1u) ps[c] = mixAhead_.soloOn >> c & 1u;
+			}
+#endif
 		}
 		core::mutehold::landing(kChannels, mu, so, pm, ps, a.shuts, a.opens);
 		if (const uint64_t shared = sharedPlaces()) {  // (voies) the same for the machines cut alone
@@ -1059,6 +1092,9 @@ struct PushCore : Module, VirtualPushHost {
 			uint64_t after = mix == left ? (now & ~cutAsk_) | (cutTo_ & cutAsk_) : now;
 			if (land == left)
 				after = m.cuts[scene];
+#ifdef PUSHRACK_APP
+			if (replay == left) after = (after & ~mixAhead_.cuts) | mixAhead_.cutsOn;
+#endif
 			a.cutShuts = after & ~now & shared;
 			a.cutOpens = now & ~after & shared;
 		}
@@ -1504,6 +1540,7 @@ struct PushCore : Module, VirtualPushHost {
 		int a = 0;
 		float v = 0.f;
 		core::MacroLearnTurn turn;
+		uint64_t gesture = 0;
 	};
 	SpscQueue<XlAsk, 64> xlAsks_;
 	/// (app) A channel as its page copies it: its strip, its insert, its groove, its pan and its sends. Not its level, its
@@ -2079,6 +2116,8 @@ struct PushCore : Module, VirtualPushHost {
 		// 3 min kept (53 MB at 48 kHz, allocated by the UI thread's service). A
 		// patch saved with it off (any patch of before) keeps it off (recordFromJson).
 		skipBack_.setRate(APP->engine->getSampleRate());
+		voiceFx_.prepare(APP->engine->getSampleRate());
+		for (auto& f : bfx_) if (f) f->fx.reverb.a4.prepare(APP->engine->getSampleRate());
 		if (!sPrimary_.load(std::memory_order_relaxed))
 			skipBack_.want(true);
 		// (v3-live) SETS: their folder, and what of Core never travels with a set.
@@ -3002,6 +3041,12 @@ struct PushCore : Module, VirtualPushHost {
 	// Events
 	// -------------------------------------------------------------------------
 	void trackFeedback(const PushEvent& e) {
+#ifdef PUSHRACK_APP
+		if (e.type == PushEvent::Type::EncoderTouch)
+			mixTouch_[static_cast<int>(e.encoder)] = e.down ? mixPress() : 0;
+		if (e.type == PushEvent::Type::Encoder)
+			mixEncoder_ = mixTouch_[static_cast<int>(e.encoder)];
+#endif
 		switch (e.type) {
 			case PushEvent::Type::PadDown: {
 				int i = e.row * kPadCols + e.col;
@@ -4333,7 +4378,7 @@ struct PushCore : Module, VirtualPushHost {
 			const float to = rg::halfTempoTo(params[BPM_PARAM].getValue(), halfTempo_);
 			halfTempo_ = !halfTempo_;
 			tempoRamp_.cancel();
-			params[BPM_PARAM].setValue(to);
+			handParam(BPM_PARAM, to, mixPress());
 			bpmShowUntil_ = now_ + kBpmShowSeconds;
 			say(halfTempo_ ? "HALF TEMPO %.1f   Shift + Tap = back" : "TEMPO x2: %.1f", static_cast<double>(to));
 			return true;
@@ -4742,9 +4787,39 @@ struct PushCore : Module, VirtualPushHost {
 		}
 	}
 
+#ifdef PUSHRACK_APP
+	SpscQueue<appcore::MixEdit, 1024> mixEdits_;
+	uint64_t mixTouch_[static_cast<int>(Encoder::Count)] = {};
+	uint64_t mixSerial_ = uint64_t(1) << 63;
+#endif
+	uint64_t mixEncoder_ = 0;
+	uint64_t mixPress() {
+#ifdef PUSHRACK_APP
+		return ++mixSerial_;
+#else
+		return 0;
+#endif
+	}
+	void reportMix(int p, float v, uint64_t gesture) {
+#ifdef PUSHRACK_APP
+		const float before = params[p].getValue();
+		if (before != v)
+			mixEdits_.push({p, before, v, gesture});
+#endif
+	}
+	void handParam(int p, float v, uint64_t gesture = 0) {
+		reportMix(p, v, gesture);
+		params[p].setValue(v);
+	}
+	void reportMacro(int n, float from, uint64_t gesture) {
+#ifdef PUSHRACK_APP
+		const float v = macro_.set.m[n].value;
+		if (from != v) mixEdits_.push({n, from, v, gesture, true});
+#endif
+	}
 	void nudge(int param, float delta) {
 		ParamQuantity* q = paramQuantities[param];
-		params[param].setValue(math::clamp(params[param].getValue() + delta, q->minValue, q->maxValue));
+		handParam(param, math::clamp(params[param].getValue() + delta, q->minValue, q->maxValue), mixEncoder_);
 	}
 
 	// --- a whole machine, from its button --------------------------------------
@@ -4868,7 +4943,11 @@ struct PushCore : Module, VirtualPushHost {
 			cutAsk_ &= ~bit;
 			if (on) {
 				part_[at.ch][at.k].hold.dryAsk = true;
+#ifdef PUSHRACK_APP
+				handParam(cutP(at.ch, at.k), 1.f, mixPress());
+#else
 				cutOf(at.ch, at.k).setValue(1.f);
+#endif
 				inst->dryCutAll();
 				say("%s MUTE ON dry (cut now), ch %d goes on", name, at.ch + 1);
 			}
@@ -5022,7 +5101,7 @@ struct PushCore : Module, VirtualPushHost {
 				return;
 			}
 			muteHold_[idx].dryAsk = true;
-			params[muteP(idx)].setValue(1.f);
+			handParam(muteP(idx), 1.f, mixPress());
 		}
 		else {
 			if (mayUnmute && idx >= kChannels && idx - kChannels < console::kMaxTracks && console_.isOn(console_.mute[idx - kChannels])) {
@@ -5038,8 +5117,9 @@ struct PushCore : Module, VirtualPushHost {
 	}
 	/// Mute (solo) of mixer channel `idx` on or off now; a channel of Core's
 	/// with GLIDE fades.
-	void setMix(int idx, bool solo, bool on) {
+	void setMix(int idx, bool solo, bool on, bool hand = true) {
 		if (idx >= 0 && idx < kChannels) {
+			if (hand) reportMix(solo ? soloP(idx) : muteP(idx), on ? 1.f : 0.f, mixPress());
 			params[solo ? soloP(idx) : muteP(idx)].setValue(on ? 1.f : 0.f);
 			armGlide(idx);
 		}
@@ -5746,7 +5826,7 @@ struct PushCore : Module, VirtualPushHost {
 		const uint64_t shared = sharedPlaces(), cuts = cutsNow();  // (voies) each machine of a channel shared: its own
 		for (int b = 0; shared && b < kChannels * chorder::kShare; b++)
 			if ((shared >> b & 1u) && ((m.cuts[n] ^ cuts) >> b & 1u))
-				setCut(b / chorder::kShare, b % chorder::kShare, m.cuts[n] >> b & 1u);
+				setCut(b / chorder::kShare, b % chorder::kShare, m.cuts[n] >> b & 1u, false);
 		cutAsk_ = 0;
 		for (int c = 0; c < kChannels; c++)
 			for (int k = 0; k < 2; k++) {
@@ -5756,7 +5836,7 @@ struct PushCore : Module, VirtualPushHost {
 				if (pendingMix_.waiting(idx, solo))
 					pendingMix_.ask(idx, solo, want);  // a hand's mute waiting: the scene's wins
 				if ((params[solo ? soloP(c) : muteP(c)].getValue() > 0.5f) != want)
-					setMix(idx, solo, want);
+					setMix(idx, solo, want, false);
 			}
 	}
 	/// Scene `n` landed: its key now (Scales' Undo keeps the key before), its
@@ -6802,14 +6882,18 @@ struct PushCore : Module, VirtualPushHost {
 				macro_.learn(q.a, bus);
 				macro_.said[0] = 0;
 				break;
-			case XlAsk::M_VALUE:
+			case XlAsk::M_VALUE: {
 				if (!core::MacroSet::valid(q.a))
 					break;
 				if (core::MacroSet* u = macro_.undo.keepGesture(200 + q.a, "MACRO %d", q.a + 1))
 					*u = macro_.set;
-				if (macro_.set.setValue(q.a, q.v))
+				const float from = macro_.set.m[q.a].value;
+				if (macro_.set.setValue(q.a, q.v)) {
 					bus.writeMacro(macro_.set, q.a);
+					reportMacro(q.a, from, q.gesture);
+				}
 				break;
+			}
 			case XlAsk::A_SCENE:  // (app ARRANGEMENT) as ARRANGE does
 				if (session::validScene(q.a))
 					arrangeLaunch(q.a, running_ && q.v > 0.f);
@@ -6855,7 +6939,7 @@ struct PushCore : Module, VirtualPushHost {
 
 	// --- the page of PUSH CORE (res/pages/pushcore.js). A setting is a page of the console and its encoder (clairiere::Page), or
 	// one of these; a value is 0..10000 along its travel, or a position of its list. What the console keeps is in its Undo, an
-	// entry a gesture; from PS_PLAIN the Push keeps none: the window does (PushCoreWidget::plainTurn).
+	// entry a gesture. The window receives changes through MixEdit, including non-param settings.
 	enum PageSet : int {
 		PS_SEND = 40, PS_RET, PS_RETDUCK, PS_MASTER,  // `k`: the bus
 		PS_KILL,                                      // `k`: LO, MID, HI
@@ -6866,7 +6950,7 @@ struct PushCore : Module, VirtualPushHost {
 		PS_MUTE, PS_SOLO,  // on MUTE QUANT, as their buttons
 		PS_GROUP,       // the VCA group of the channel, 0 = none
 		PS_VCA,         // `k`: the group
-		PS_GRP_COMP, PS_GRP_INSERT,  // of the group shown; `k` as PS_INSERT
+		PS_GRP_COMP, PS_GRP_INSERT, PS_BUS_TYPE,  // of the group shown; `k` as PS_INSERT
 		PS_PLAIN = 60, PS_PRE = PS_PLAIN, PS_SHUT,  // `k`: the bus; the send before the fader, the send shut
 		PS_QUANT, PS_FADE, PS_GLIDE, PS_ORDER, PS_REACH, PS_GRP_SHOWN, PS_FINE, PS_ANALOG, PS_SYNC, PS_TUNING, PS_HUMAN,
 		PS_LFO,                 // `k`: its rate, its wave, on the clock
@@ -6875,8 +6959,10 @@ struct PushCore : Module, VirtualPushHost {
 	};
 	struct PageAsk {
 		int what = 0, c = 0, k = 0, v = 0;
+		uint64_t gesture = 0;
+		bool restore = false;
 	};
-	SpscQueue<PageAsk, 64> pageAsks_;
+	SpscQueue<PageAsk, 256> pageAsks_;
 	static constexpr float kPageUnit = 10000.f;
 	static const float* pageFades() {
 		static const float f[5] = {0.3f, 0.5f, 1.f, 2.f, 4.f};
@@ -6933,6 +7019,16 @@ struct PushCore : Module, VirtualPushHost {
 			return law ? pagePlace(*law, *v) : 0;
 		const int g = math::clamp(grpShown_, 0, core::group::kGroups - 1);
 		switch (what) {
+			case PS_BUS_TYPE: return core::sfx::busType(m.bus.ref(c & 3));
+			case PS_BUS: {
+				core::corefx::Fx fx;
+				fx.bus[c & 3] = m.bus.ref(c & 3);
+				const int t = core::corefx::busPageTarget(fx, c & 3, k);
+				if (t < 0) return 0;
+				const int steps = core::corefx::slotOf(fx, t).steps;
+				const float v = core::corefx::read(fx, t);
+				return steps > 1 ? int(std::lround(v * (steps - 1))) : pageOf(v);
+			}
 			case PS_KILL: return m.ch[c].kill[k % 3];
 			case PS_CUE: return m.cue.cued(c);
 			case PS_INSERT:
@@ -6991,16 +7087,29 @@ struct PushCore : Module, VirtualPushHost {
 		static const int id[5] = {BPM_PARAM, SWING_PARAM, METRO_PARAM, ROOT_PARAM, MOOD_PARAM};
 		return id[math::clamp(k, 0, 4)];
 	}
+	// A single address for a CORE setting, from the page or a controller.
+	void reportPage(int what, int c, int k, int before, int after, uint64_t gesture) {
+		if (before != after)
+			mixEdits_.push({(what << 16) | (c << 8) | k, float(before), float(after), gesture, false, true});
+	}
 	/// Audio thread: the page asked.
-	void pageTold(const PageAsk& q) {
+	void pageTold(PageAsk q) {
 		namespace cl = clairiere;
 		if (q.c < 0 || q.c >= kChannels)
 			return;
-		if (q.what >= PS_PLAIN)
-			return pagePlain(q);
 		cl::Mix m;
 		readMix(m);
+		const bool group = q.what == PS_GRP_COMP || q.what == PS_GRP_INSERT;
+		if (group && !q.restore) q.c = math::clamp(grpShown_, 0, core::group::kGroups - 1);
+		const auto report = [&](int what, int k, int before, int after) {
+			if (!q.restore) reportPage(what, q.c, k, before, after, q.gesture);
+		};
+		if (q.what >= PS_PLAIN) {
+			report(q.what, q.k, pageNow(m, q.what, q.c, q.k), q.v);
+			return pagePlain(q);
+		}
 		const auto keep = [this, &q](const char* name) {
+			if (q.restore) return;
 			if (cl::Mix* s = undo_.keepGesture(1000000 + q.what * 10000 + q.c * 100 + q.k, "%s", name))
 				readMix(*s);
 		};
@@ -7013,21 +7122,42 @@ struct PushCore : Module, VirtualPushHost {
 			cl::Settings& s = m.ch[q.c];
 			const bool glued = s.glue();
 			keep(q.what < cl::kPages ? cl::kPageNames[q.what] : q.what == PS_SEND ? "send" : q.what == PS_MASTER ? "master" : "return");
+			const int p = q.what == cl::P_LEVEL ? levelP(q.c) : q.what == cl::P_PAN ? panP(q.c)
+				: q.what == PS_SEND ? sendP(q.k, q.c) : q.what == PS_RET ? retP(q.k) : q.what == PS_MASTER ? MASTER_PARAM : -1;
+			if (p >= 0) reportMix(p, now, q.gesture);
+			const int before = pagePlace(*law, *v);
+			const bool linked = q.what == cl::P_DUCKD || q.what == cl::P_COMPD || q.what == cl::P_COMP;
+			if (linked && !q.gesture) q.gesture = mixPress();
+			const int detail = q.what == cl::P_DUCKD ? cl::P_DUCKD : cl::P_COMPD;
+			int was[8] = {};
+			if (linked && !q.restore)
+				for (int k = 0; k < 8; ++k) was[k] = pageNow(m, detail, q.c, k);
+			if (p < 0 && (!linked || q.what == cl::P_COMP)) report(q.what, q.k, before, q.v);
 			*v = now;
-			if (q.what == cl::P_DUCKD) {  // as its encoders: SHAPE writes four settings, one of them turned by hand is USER
+			if (!q.restore && q.what == cl::P_DUCKD) {  // as its encoders: SHAPE writes four settings, one of them turned by hand is USER
 				if (q.k == 7)
 					cl::applyDuckShape(s);
 				else if (q.k >= 2 && q.k <= 5)
 					s.dShape = 0.f;
 			}
-			if (s.glue() && (q.what == cl::P_COMP || (q.what == cl::P_COMPD && q.k == 0 && !glued)))
+			if (!q.restore && s.glue() && (q.what == cl::P_COMP || (q.what == cl::P_COMPD && q.k == 0 && !glued)))
 				cl::glueMacro(s);
+			if (linked && !q.restore)
+				for (int k = 0; k < 8; ++k) report(detail, k, was[k], pageNow(m, detail, q.c, k));
 			writeMix(m);
 			if (q.what == cl::P_LEVEL)
 				ramp_[q.c].unglide();
 			return;
 		}
+		if (q.what != PS_MUTE && q.what != PS_SOLO)
+			report(q.what, q.k, pageNow(m, q.what, q.c, q.k), q.v);
 		switch (q.what) {
+			case PS_BUS_TYPE: {
+				auto ref = bus_.ref(q.c & 3);
+				keep("bus type");
+				core::sfx::setBusType(ref, core::sfx::clampBusType(q.v));
+				break;
+			}
 			case PS_KILL:
 				keep("kill");
 				m.ch[q.c].kill[math::clamp(q.k, 0, 2)] = q.v != 0;
@@ -7056,7 +7186,7 @@ struct PushCore : Module, VirtualPushHost {
 			case PS_INSERT:
 			case PS_GRP_INSERT: {
 				const bool grp = q.what == PS_GRP_INSERT, two = q.k >= 16;
-				const int g = math::clamp(grpShown_, 0, core::group::kGroups - 1), k = q.k & 15;
+				const int g = grp ? q.c : 0, k = q.k & 15;
 				core::InsertState s = grp ? group_.g[g].ins->s : m.ins[q.c];
 				uint8_t& fx = two ? s.fx2 : s.fx;
 				if (k == 9)
@@ -7112,7 +7242,7 @@ struct PushCore : Module, VirtualPushHost {
 				break;
 			case PS_GRP_COMP:
 				keep("group COMP");
-				group_.g[math::clamp(grpShown_, 0, core::group::kGroups - 1)].set.comp = pageAt(q.v);
+				group_.g[q.c].set.comp = pageAt(q.v);
 				break;
 			default: break;
 		}
@@ -7617,13 +7747,20 @@ struct PushCore : Module, VirtualPushHost {
 		}
 	}
 	void xlChSet(int ch, int t, float v) {
+#ifdef PUSHRACK_APP
+		if (t >= XC_WIDTH && t < kXcTargets) {
+			static constexpr int page[] = {clairiere::P_WIDTH, clairiere::P_FILTER, clairiere::P_DRIVE, clairiere::P_COMP,
+				clairiere::P_EQLO, clairiere::P_EQMID, clairiere::P_EQHI, PS_GROOVE, PS_GROOVE};
+			reportPage(page[t - XC_WIDTH], ch, t >= XC_GSWING ? t - XC_GSWING + 1 : 0, pageOf(xlChGet(ch, t)), pageOf(v), 0);
+		}
+#endif
 		clairiere::Settings& st = chStrip_[ch];
 		if (t == XC_LEVEL) {
-			params[levelP(ch)].setValue(v);
+			handParam(levelP(ch), v);
 			ramp_[ch].unglide();  // the hand takes the level: no fade under it
 		}
 		else if (t >= XC_SEND0 && t < XC_SEND0 + 4)
-			params[sendP(t - XC_SEND0, ch)].setValue(v);
+			handParam(sendP(t - XC_SEND0, ch), v);
 		else if (t == XC_GSWING || t == XC_GNUDGE) {  // (lot2012 rack) the GROOVE
 			groove::Set g = groove::Set::unpack(chGroove_[ch]);
 			const float b = 2.f * v - 1.f;
@@ -7637,7 +7774,7 @@ struct PushCore : Module, VirtualPushHost {
 			st.eq[t - XC_EQ0] = 2.f * v - 1.f;
 		else
 			switch (t) {
-				case XC_PAN: params[panP(ch)].setValue(2.f * v - 1.f); break;
+				case XC_PAN: handParam(panP(ch), 2.f * v - 1.f); break;
 				case XC_WIDTH: st.width = 2.f * v - 1.f; break;
 				case XC_FILTER: st.filter = 2.f * v - 1.f; break;
 				case XC_DRIVE: st.drive = v; break;
@@ -7756,7 +7893,6 @@ struct PushCore : Module, VirtualPushHost {
 			case xlmode::B_MACRO: {
 				const int n = b.arg;
 				lcxl::Catch& c = xlMacroCatch_[n];
-				const bool was = c.caught;
 				if (!xlPick(c, macro_.set.m[n].value, hw, prev))
 					return;
 				char name[16];
@@ -7764,11 +7900,12 @@ struct PushCore : Module, VirtualPushHost {
 				if (core::MacroSet* s = macro_.undo.keepGesture(n, "%s", name))
 					*s = macro_.set;
 				const float from = macro_.set.m[n].value;  // (corrmod)
-				if (macro_.set.setValue(n, hw))
+				if (macro_.set.setValue(n, hw)) {
 					core::MacroBus::get().writeMacro(macro_.set, n, from);
+					reportMacro(n, from, 0);
+				}
 				c.written = macro_.set.m[n].value;
-				if (!was && xlFirstSay(control))
-					xlSay("XL: %s %d%%", name, static_cast<int>(std::lround(hw * 100.f)));
+				xlSay("XL: %s %d%%", name, static_cast<int>(std::lround(c.written * 100.f)));
 				xlShow(name, hw, xl3::V_UNI);
 				return;
 			}
@@ -7796,7 +7933,7 @@ struct PushCore : Module, VirtualPushHost {
 					return;
 				if (clairiere::Mix* s = undo_.keepGesture(51000 + bu, "return %c", 'A' + bu))
 					readMix(*s);
-				params[retP(bu)].setValue(hw);
+				handParam(retP(bu), hw);
 				if (!was && xlFirstSay(control))
 					xlSay("XL: return %c", 'A' + bu);
 				char ret[12];
@@ -7865,6 +8002,15 @@ struct PushCore : Module, VirtualPushHost {
 	}
 	/// A control of the XL on a control of a machine (LEARN, ORAGE): the value
 	/// through the free bus, with the pickup; Core's own effects (Core's id) at once.
+	// A stored assignment follows its track when the kit changes.
+	static const char* trackControlName(int64_t module, int target, const char* fallback, char (&name)[17]) {
+		if (target < 0) return fallback;
+		core::Registry::get().forEach([&](Instrument* i) {
+			if (i->id == module && !std::strcmp(i->pushName(), "FORET") && target < int(i->params.size()))
+				i->autoName(target, name, sizeof(name));
+		});
+		return *name ? name : fallback;
+	}
 	void xlFreeControl(int control, int64_t module, int target, int kind, const char* who, const char* name, float hw, float prev,
 	                   bool button) {
 		xlFreeAddress(control, module, target, kind);
@@ -7912,6 +8058,8 @@ struct PushCore : Module, VirtualPushHost {
 				bus.send(control, hw);
 			}
 		}
+		char current[17] = {};
+		if (module != id) name = trackControlName(module, target, name, current);
 		if ((button || !was) && xlFirstSay(control))
 			xlSay("XL: %.8s %.12s", who, name);
 		char n[24];
@@ -7971,8 +8119,10 @@ struct PushCore : Module, VirtualPushHost {
 		xlLearnGiven_ = -1;
 		xlLearnCtl_ = control;
 		xlSaidCtl_ = control;
-		if (const xlmode::Assign* as = xlAssign_.at(mode, plane, control))
-			xlSay("XL %s=%.8s %.8s: turn", n, as->who, as->name);
+		if (const xlmode::Assign* as = xlAssign_.at(mode, plane, control)) {
+			char current[17] = {};
+			xlSay("XL %s=%.8s %.8s: turn", n, as->who, trackControlName(as->module, as->target, as->name, current));
+		}
 		else
 			xlSay("XL LEARN %s: turn a Push enc", n);
 	}
@@ -9462,6 +9612,7 @@ struct PushCore : Module, VirtualPushHost {
 			if (stage_.conductor.active())
 				stage_.stop();
 			stageTick_ = -1;
+			chainToQueue_ = -1;
 			chainRun_.onTick(tick, false, session::sharedMap());
 			if (isPrimary())
 				transport_.sceneEnd.store(-1, std::memory_order_relaxed);
@@ -9505,6 +9656,15 @@ struct PushCore : Module, VirtualPushHost {
 				// the drop; the countdown says true).
 				bool rising = stage_.conductor.active();
 				const session::SceneMap& chains = song || rising ? kNoChains : session::sharedMap();
+				// On the bar line some instruments have yet to consume this tick.
+				// Arm the next bar only once everybody has passed this one.
+				if (chainToQueue_ >= 0) {
+					if (!song && !rising && chainRun_.waiting() == chainToQueue_) {
+						fillSession();
+						session_.launch(chainToQueue_, true);
+					}
+					chainToQueue_ = -1;
+				}
 				int n = chainRun_.onTick(tick, true, chains);
 				if (songLives && !rising)  // SENTIER says it on each bar line, before or after Core
 					transport_.sceneEnd.store(core::SongLink::get().sectionEnd.load(std::memory_order_relaxed), std::memory_order_relaxed);
@@ -9521,8 +9681,7 @@ struct PushCore : Module, VirtualPushHost {
 					transport_.sceneEnd.store(end, std::memory_order_relaxed);
 				}
 				if (n >= 0) {
-					fillSession();
-					session_.launch(n, true);
+					chainToQueue_ = n;
 					rackScene_ = n;
 					sessionSay("CHAIN > SCENE %s on the next bar", session::sceneTag(n));
 					followScene(n);  // (2026-11-05) wave 4: the page follows the chain
@@ -9694,7 +9853,7 @@ struct PushCore : Module, VirtualPushHost {
 					float pan = params[panP(ch)].getValue();
 					if (!volume::panLit(pan, e.row)) {  // the lit pad only selects
 						keepMix("ch %d pan", ch + 1);
-						params[panP(ch)].setValue(volume::kPanRow[e.row]);
+						handParam(panP(ch), volume::kPanRow[e.row], mixPress());
 					}
 					break;
 				}
@@ -9706,7 +9865,7 @@ struct PushCore : Module, VirtualPushHost {
 					float was = v;
 					if (volume::sendTap(v, step)) {
 						keepMix("ch %d send %c", ch + 1, 'A' + b);
-						params[sendP(b, ch)].setValue(v);
+						handParam(sendP(b, ch), v, mixPress());
 						say("ch %d %s  SEND %c %d%%%s", ch + 1, chName(ch), 'A' + b, static_cast<int>(std::lround(v * 100.f)),
 						    v == 0.f && was > 0.f ? "   (the top lit pad again = off)" : "");
 					}
@@ -9716,7 +9875,7 @@ struct PushCore : Module, VirtualPushHost {
 				// (a level set between two pads with the encoder does not jump).
 				if (!wall::tapSelectsOnly(e.row, wall::coreLitRow(params[levelP(ch)].getValue()))) {
 					keepMix("ch %d level", ch + 1);
-					params[levelP(ch)].setValue((e.row + 1) / 8.f);
+					handParam(levelP(ch), (e.row + 1) / 8.f, mixPress());
 					if (!shift_)  // (2026-11-05) GLIDE: the level fades there (Shift = now)
 						armGlide(ch);
 				}
@@ -11039,8 +11198,69 @@ struct PushCore : Module, VirtualPushHost {
 	}
 	/// (2026-11-20, volume2) An encoder of Device in Volume (core/VolumePage.hpp).
 	void devTurn(int idx, int delta) {
-		if (idx < 0 || idx >= 8 || delta == 0)
+		if (idx < 0 || idx >= 8 || delta == 0) return;
+#ifdef PUSHRACK_APP
+		// Read only the addresses the encoder can change. Direct Rack params
+		// already report through handParam. Never observe modulation as a hand.
+		const int sel = math::clamp(mixSel_, 0, kChannels - 1);
+		const auto sl = volume::slotOf(dev_.tab, dev_.subNow(), idx);
+		int what = -1, c = sel, k = sl.enc;
+		if (dev_.insert) {
+			const auto& st = devInsert().s;
+			const int slot = core::insertSlotOf(st, dev_.insertSub, idx);
+			if (slot >= 0 || slot == -3 || slot == -2) {
+				what = grpIns_ >= 0 ? PS_GRP_INSERT : PS_INSERT;
+				if (grpIns_ >= 0) c = grpIns_;
+				k = (st.edit ? 16 : 0) + (slot == -3 ? 9 : slot == -2 ? 8 : slot);
+			}
+		}
+		else switch (sl.kind) {
+			case volume::K_CH:
+				if (sl.page != clairiere::P_LEVEL && sl.page != clairiere::P_PAN) what = sl.page, k = 0;
+				break;
+			case volume::K_DETAIL: what = sl.page; break;
+			case volume::K_BUS: what = k ? PS_BUS : PS_BUS_TYPE, c = dev_.subNow() & 3; break;
+			case volume::K_KILL: what = PS_KILL; break;
+			case volume::K_GROOVE: what = PS_GROOVE; break;
+			case volume::K_RETDUCK: what = PS_RETDUCK; break;
+			case volume::K_QUANT: what = PS_QUANT; break;
+			case volume::K_GLIDE: what = PS_GLIDE; break;
+			case volume::K_ORDER: what = PS_ORDER; break;
+			case volume::K_RACKNRG: what = PS_REACH; break;
+			case volume::K_RACKLFO: what = PS_LFO; break;
+			case volume::K_GROUP: what = PS_GROUP; break;
+			case volume::K_VCA: what = PS_VCA; break;
+			case volume::K_GRPSEL: what = PS_GRP_SHOWN; break;
+			case volume::K_GRPLEVEL: what = PS_VCA, k = grpShown_; break;
+			case volume::K_GRPCOMP: what = PS_GRP_COMP, c = grpShown_; break;
+			case volume::K_GRPINS:
+			case volume::K_GRPMIX: what = PS_GRP_INSERT, c = grpShown_, k = (k ? 16 : 0) + (sl.kind == volume::K_GRPINS ? 9 : 8); break;
+			case volume::K_AMP: what = k ? PS_AMP : PS_AMP_SHOWN, c = coreAmpPage_.ampShown; break;
+			default: break;
+		}
+		if (what >= 0 && c >= 0 && c < kChannels && k >= 0) {
+			const int detail = what == clairiere::P_COMP ? clairiere::P_COMPD : what;
+			const bool linked = detail == clairiere::P_DUCKD || detail == clairiere::P_COMPD;
+			auto read = [&](int* values) {
+				clairiere::Mix mix;
+				readMix(mix);
+				values[0] = pageNow(mix, what, c, k);
+				if (linked) for (int i = 0; i < 8; ++i) values[i+1] = pageNow(mix, detail, c, i);
+			};
+			int before[9], after[9];
+			read(before);
+			devMove(idx, delta);
+			read(after);
+			const uint64_t gesture = mixEncoder_ ? mixEncoder_ : linked ? mixPress() : 0;
+			reportPage(what, c, k, before[0], after[0], gesture);
+			if (linked) for (int i = 0; i < 8; ++i)
+				if (detail != what || i != k) reportPage(detail, c, i, before[i+1], after[i+1], gesture);
 			return;
+		}
+#endif
+		devMove(idx, delta);
+	}
+	void devMove(int idx, int delta) {
 		const int sel = mixSel_ < 0 || mixSel_ >= kChannels ? 0 : mixSel_;
 		float step = (shift_ ? 0.002f : 0.02f) * delta;
 		// The channel's insert (the machines' gestures: 1 the effect, 2 MIX, 3 PRE /
@@ -11086,8 +11306,11 @@ struct PushCore : Module, VirtualPushHost {
 				readMix(m);
 				if (clairiere::Mix* s = undo_.keepGesture(gid, "ch %d %s", sel + 1, clairiere::kPageNames[sl.page]))
 					*s = m;
-				if (clairiere::turn(m, sl.page, sel, delta, shift_))
+				if (clairiere::turn(m, sl.page, sel, delta, shift_)) {
+					if (sl.page == clairiere::P_LEVEL) reportMix(levelP(sel), m.level[sel], mixEncoder_);
+					if (sl.page == clairiere::P_PAN) reportMix(panP(sel), m.pan[sel], mixEncoder_);
 					writeMix(m);
+				}
 				if (sl.page == clairiere::P_LEVEL)
 					ramp_[sel].unglide();
 				return;
@@ -11789,7 +12012,7 @@ struct PushCore : Module, VirtualPushHost {
 		for (int i = 0; i < n; i++)
 			sum += tapIntervals_[i];
 		keepClock(session::SceneMapData::CLOCK_TEMPO, kGestureTap, "TEMPO", 2.0);  // the taps of one tempo: one entry
-		params[BPM_PARAM].setValue(math::clamp(60.f / (sum / n), 20.f, 300.f));
+		handParam(BPM_PARAM, math::clamp(60.f / (sum / n), 20.f, 300.f));
 		bpmShowUntil_ = now_ + kBpmShowSeconds;
 	}
 
@@ -12173,6 +12396,10 @@ struct PushCore : Module, VirtualPushHost {
 	/// `frame` is Rack's frame counter: a machine without a cable is read one
 	/// sample late (core::AudioLink).
 	void processMixer(int64_t frame) {
+#ifdef PUSHRACK_APP
+		landReplay();  // before the first hit, as in live play
+		const bool exportStems = Instrument::exportStems.load(std::memory_order_relaxed) && isPrimary();
+#endif
 		goStepped_ = false;
 		float minusOutL = 0.f, minusOutR = 0.f;  // (2026-11-05) wave 3: RECOLTE's channels (MASTER-RECOLTE)
 		float minusFader = 1.f;                  // its fader (core::masterMinusMake)
@@ -12462,6 +12689,10 @@ struct PushCore : Module, VirtualPushHost {
 			float gain = ramp_[i].next(mo.closed ? 0.f : faderGain(params[levelP(i)].getValue()) * (1.f + boost_[i])  // +6 dB max
 			                                                * vca_.gainOf(i),  // (lot 1212 jointures) its VCA group
 			                           sampleTime_) * mo.mult;
+#ifdef PUSHRACK_APP
+			if (exportStems && !cabled && internal)
+				for (int q = 0; q < many; ++q) on[q]->exportGain[frame & 63] = {frame, 0.f, 0.f};
+#endif
 			tell(ramp_[i].silent() && !cue_.cued(i));
 			// (corr2 console, A10) a PRE send goes on with the fader down (not muted)
 			if (ramp_[i].silent() && !volume::sendKeepsOn(sendPre_[i], mo.closed, preRamp_[i].silent())) {
@@ -12516,6 +12747,13 @@ struct PushCore : Module, VirtualPushHost {
 			}
 			float gl = panCos_[i] * gain * 1.4142f;
 			float gr = panSin_[i] * gain * 1.4142f;
+#ifdef PUSHRACK_APP
+			if (exportStems && !cabled && internal)
+				for (int q = 0; q < many; ++q) {
+					const float g = part[q] ? part[q]->gain : 1.f;
+					on[q]->exportGain[frame & 63] = {frame, gl * g, gr * g};
+				}
+#endif
 			const float preL = l, preR = r;  // (corr2 console, A10) before the fader
 			l *= gl;
 			r *= gr;
@@ -14524,7 +14762,10 @@ struct PushCore : Module, VirtualPushHost {
 			deckShowUntil_ = now_ + kNoticeSeconds;
 			return;
 		}
-		macro_.turn(n, delta, shift_, core::MacroBus::get());
+		if (!core::MacroSet::valid(n)) return;
+		const float from = macro_.set.m[n].value;
+		if (macro_.turn(n, delta, shift_, core::MacroBus::get()))
+			reportMacro(n, from, mixEncoder_);
 		macroGone(n);
 		deckShowUntil_ = now_ + kNoticeSeconds;
 	}
@@ -14898,7 +15139,7 @@ struct PushCore : Module, VirtualPushHost {
 		a.target = pw->paramId;
 		a.v = q->getScaledValue();
 		std::snprintf(a.who, sizeof(a.who), "%s", inst->pushName());
-		std::snprintf(a.name, sizeof(a.name), "%s", q->name.c_str());
+		std::snprintf(a.name, sizeof(a.name), "%s", q->getLabel().c_str());
 		macroAsks_.push(a);
 		mouseLearn_.store(-1, std::memory_order_relaxed);
 	}
@@ -15134,6 +15375,8 @@ struct PushCore : Module, VirtualPushHost {
 	/// tape is made again here: never on the audio thread).
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
 		Module::onSampleRateChange(e);
+		voiceFx_.prepare(e.sampleRate);
+		for (auto& f : bfx_) if (f) f->fx.reverb.a4.prepare(e.sampleRate);
 		skipBack_.setRate(e.sampleRate);  // (corr flux F5) its ring sized for the rate (a bigger one if it goes up)
 		// (v10 console) A file is written at the rate it started with (its header):
 		// another rate under it gave a WAV that plays at the wrong speed. Stopped, said.
@@ -16790,15 +17033,6 @@ struct ChannelAction : history::ModuleAction {
 	void redo() override { put(now); }
 };
 /// (app) A setting of its page the Push keeps no Undo of (MUTE QUANT, the rack LFO, a follower...).
-struct PlainAction : history::ModuleAction {
-	PushCore::PageAsk was, now;
-	void put(const PushCore::PageAsk& q) const {
-		if (auto* m = dynamic_cast<PushCore*>(APP->engine->getModule(moduleId)))
-			m->pageAsks_.push(q);
-	}
-	void undo() override { put(was); }
-	void redo() override { put(now); }
-};
 struct PushCoreWidget : ModuleWidget, appcore::Does {
 	PushCore::ChannelSet copied_;
 	// --- its page (res/pages/pushcore.js): the settings by the name they have there, in the order the state gives them
@@ -16848,49 +17082,6 @@ struct PushCoreWidget : ModuleWidget, appcore::Does {
 			{"Bpm", C::PS_PARAM, 0}, {"Swing", C::PS_PARAM, 1}, {"Metro", C::PS_PARAM, 2}, {"Root", C::PS_PARAM, 3}, {"Mood", C::PS_PARAM, 4},
 		};
 		return t;
-	}
-	/// The last entry of the window's Undo is the gesture that goes on: the same thing, less than a second ago.
-	history::Action* turned_ = nullptr;
-	double turnedAt_ = 0.0;
-	template <typename A>
-	A* turning() {
-		history::State& h = *APP->history;
-		const bool on = turned_ && h.actionIndex > 0 && h.actions[h.actionIndex - 1] == turned_ && system::getTime() - turnedAt_ < 1.0;
-		turnedAt_ = system::getTime();
-		return on ? dynamic_cast<A*>(h.actions[h.actionIndex - 1]) : nullptr;
-	}
-	void paramTurn(PushCore* m, int id, float v, const char* name) {
-		const float was = m->params[id].getValue();
-		if (v == was)
-			return;
-		auto* a = turning<history::ParamChange>();
-		if (!a || a->moduleId != m->id || a->paramId != id) {
-			a = new history::ParamChange;
-			a->name = name;
-			a->moduleId = m->id;
-			a->paramId = id;
-			a->oldValue = was;
-			a->newValue = v;
-			APP->history->push(a);
-			turned_ = a;
-		}
-		a->newValue = v;
-		APP->engine->setParamValue(m, id, v);
-	}
-	void plainTurn(PushCore* m, const PushCore::PageAsk& now, int was) {
-		auto* a = turning<PlainAction>();
-		if (!a || a->now.what != now.what || a->now.k != now.k || a->now.c != now.c) {
-			a = new PlainAction;
-			a->name = "a setting of PUSH CORE";
-			a->moduleId = m->id;
-			a->was = now;
-			a->was.v = was;
-			a->now = now;
-			APP->history->push(a);
-			turned_ = a;
-		}
-		a->now = now;
-		a->put(now);
 	}
 	/// What the page knows of an insert: for each slot, its settings: [place, its positions, or what it says].
 	static std::string pageInsert(const core::InsertState& s) {
@@ -17015,23 +17206,23 @@ struct PushCoreWidget : ModuleWidget, appcore::Does {
 			if (is("bustype")) {
 				for (int t = 0; n >= 0 && n < kBuses && t < core::sfx::kBusTypes; t++)
 					if (!std::strcmp(core::sfx::kBusTypeList[t].name, what))
-						return m->busTypeAsk_[n].store(t), true;
+						return done = m->pageAsks_.push({PushCore::PS_BUS_TYPE, n, 0, t, appcore::pageMixGesture}), true;
 				return done = false, true;
 			}
 			int fx = core::IFX_NONE;
 			for (int i = core::IFX_NONE + 1; i < core::IFX_COUNT; i++)
 				if (!std::strcmp(insertWord(i), what))
 					fx = i;
-			return done = c >= 0 && c < kChannels && m->pageAsks_.push({is("effect") ? PushCore::PS_INSERT : PushCore::PS_GRP_INSERT, c, (n ? 16 : 0) + 9, fx}), true;
+			return done = c >= 0 && c < kChannels && m->pageAsks_.push({is("effect") ? PushCore::PS_INSERT : PushCore::PS_GRP_INSERT, c, (n ? 16 : 0) + 9, fx, appcore::pageMixGesture}), true;
 		}
 		if (is("set")) {
 			if (c < 0 || c >= kChannels)
 				return done = false, true;
 			int slot = 0, k = 0;
 			if (what[0] >= 'A' && what[0] <= 'D' && what[1] >= '1' && what[1] <= '7' && !what[2])
-				return done = m->pageAsks_.push({PushCore::PS_BUS, what[0] - 'A', what[1] - '0', n}), true;
+				return done = m->pageAsks_.push({PushCore::PS_BUS, what[0] - 'A', what[1] - '0', n, appcore::pageMixGesture}), true;
 			if (std::sscanf(what, "In%dP%d", &slot, &k) == 2)
-				return done = (slot == 1 || slot == 2) && k >= 1 && k <= 8 && m->pageAsks_.push({PushCore::PS_INSERT, c, (slot - 1) * 16 + k - 1, n}), true;
+				return done = (slot == 1 || slot == 2) && k >= 1 && k <= 8 && m->pageAsks_.push({PushCore::PS_INSERT, c, (slot - 1) * 16 + k - 1, n, appcore::pageMixGesture}), true;
 			if (std::sscanf(what, "Mac%d", &k) == 1)
 				return done = k >= 1 && k <= appcore::kMacros && (appcore::macroValue(m, k - 1, PushCore::pageAt(n)), true), true;
 			for (const std::vector<PageId>* t : {&pageStrip(), &pageWhole()})
@@ -17040,15 +17231,10 @@ struct PushCoreWidget : ModuleWidget, appcore::Does {
 						continue;
 					if (p.what == PushCore::PS_CUE && c >= core::kCueChannels)
 						return said = "The headphones hear channels 1 to 8", done = false, true;
-					const PushCore::PageAsk q{p.what, p.what == PushCore::PS_AMP ? m->coreAmpPage_.ampShown : t == &pageStrip() ? c : 0, p.k, n};
+					const PushCore::PageAsk q{p.what, p.what == PushCore::PS_AMP ? m->coreAmpPage_.ampShown : t == &pageStrip() ? c : 0, p.k, n, appcore::pageMixGesture};
 					if (p.what == PushCore::PS_PARAM) {
-						static const char* const kNames[5] = {"tempo", "swing", "metronome", "root note", "scale"};
 						const float at = PushCore::pageAt(n);
-						paramTurn(m, PushCore::pageParam(p.k), p.k == 0 ? std::round((20.f + 280.f * at) * 10.f) / 10.f : p.k == 1 ? at : static_cast<float>(n), kNames[p.k]);
-					}
-					else if (p.what >= PushCore::PS_PLAIN) {
-						static clairiere::Mix none;  // none of those is in a mix
-						plainTurn(m, q, m->pageNow(none, p.what, q.c, p.k));
+						appcore::turnMix(m, PushCore::pageParam(p.k), p.k == 0 ? std::round((20.f + 280.f * at) * 10.f) / 10.f : p.k == 1 ? at : static_cast<float>(n), q.gesture);
 					}
 					else
 						done = m->pageAsks_.push(q);
@@ -17072,9 +17258,10 @@ struct PushCoreWidget : ModuleWidget, appcore::Does {
 			const appcore::Channel at = appcore::channelOf(m, who);
 			if (at.mute < 0)
 				return done = false, true;
-			paramTurn(m, at.mute, n ? 1.f : 0.f, "a machine silent on its channel");
+			const auto gesture = appcore::nextMixGesture();
+			appcore::turnMix(m, at.mute, n ? 1.f : 0.f, gesture);
 			if (!n && at.whole != at.mute && m->params[at.whole].getValue() > 0.5f)
-				paramTurn(m, at.whole, 0.f, "the mute of its channel");
+				appcore::turnMix(m, at.whole, 0.f, gesture);
 			return true;
 		}
 		return false;

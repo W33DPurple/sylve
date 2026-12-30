@@ -191,7 +191,8 @@ struct Engine {
 	float ownSemis(const Voice& x) const { return (vm.noteMask ? vm.semis(static_cast<int>(&x - v)) : 0.f) + x.drop; }
 	uint32_t clock = 0;
 	Rng rng;
-	Body box[2];
+	Body box[2], previousBox[2];
+	float bodyMix = 1.f;
 	int lastModel = -1;
 	int ctl = 0;
 	float heard[3] = {};  // (corr3) Decay, Bright, Release, as the bars have them
@@ -223,6 +224,7 @@ struct Engine {
 	void setSampleRate(float rate) {
 		sr = rate > 1000.f ? rate : 48000.f;
 		lastModel = -1;
+		bodyMix = 1.f;
 		std::memset(at, -1, sizeof(at));
 		for (Voice& x : v) {
 			x.on = false;
@@ -262,9 +264,22 @@ struct Engine {
 		int m = model();
 		if (m == lastModel)
 			return;
+		// Keep the ringing bars, but never feed their motion into another
+		// instrument's rattle. Crossfade the body over four milliseconds.
+		bodyMix = 1.f;
+		if (lastModel >= 0)
+			for (Voice& x : v)
+				if (x.on) {
+					bodyMix = 0.f;
+					x.made = -1;  // still ringing on the old bus even if we switch back
+				}
 		lastModel = m;
+		capEnv = capPrev = capLo = 0.f;
+		for (Peak& tin : capTin) tin.clear();
 		const ModelDef& d = def();
 		for (int k = 0; k < 2; k++) {
+			previousBox[k] = box[k];
+			box[k].clear();
 			box[k].count = 0;
 			for (int i = 0; i < 2; i++)
 				if (d.peaks[i][0] > 0.f)
@@ -396,7 +411,7 @@ struct Engine {
 	float noteGain(int note) const { return std::exp2(-0.1f * static_cast<float>(note - 72) / 12.f) * def().gain; }
 	Voice* pick(int note) {
 		for (Voice& x : v)
-			if (x.on && x.note == note)
+			if (x.on && x.made == model() && x.note == note)
 				return &x;
 		for (Voice& x : v)
 			if (!x.on)
@@ -419,7 +434,7 @@ struct Engine {
 		note = fold(note, d);
 		at[key] = static_cast<int8_t>(note);
 		Voice* x = pick(note);
-		bool again = x->on && x->note == note;
+		bool again = x->on && x->made == model() && x->note == note;
 		vm.start(static_cast<int>(x - v), static_cast<int>(vel * 127.f + 0.5f), again);  // (parnote) a stolen bar starts from rest
 		if (again)  // (lot 19)
 			own.restrike(static_cast<int>(x - v));
@@ -553,7 +568,7 @@ struct Engine {
 		busR += g * y;
 	}
 	void process(float& outL, float& outR) {
-		if (--ctl <= 0) {
+		if (--ctl <= 0 || lastModel != model()) {
 			ctl = 32;
 			control();
 		}
@@ -573,7 +588,7 @@ struct Engine {
 			float o = 0.5f + 0.5f * std::cos(kTwoPi * tremPhase);
 			tr = depth * (1.f - o);
 		}
-		float busL = 0.f, busR = 0.f;
+		float busL = 0.f, busR = 0.f, oldL = 0.f, oldR = 0.f;
 		for (Voice& x : v) {
 			if (!x.on)
 				continue;
@@ -598,14 +613,25 @@ struct Engine {
 				y *= vm.amp(static_cast<int>(&x - v));  // (parnote)
 			if (own.on)
 				y *= own.next(static_cast<int>(&x - v));  // (lot 19)
-			busL += y * x.panL;
-			busR += y * x.panR;
+			if (x.made == lastModel) {
+				busL += y * x.panL;
+				busR += y * x.panR;
+			}
+			else {
+				oldL += y * x.panL;
+				oldR += y * x.panR;
+			}
 			if (x.quiet.step(rings, 1e-5f, static_cast<int>(0.05f * sr)))
 				x.on = false;
 		}
 		if (model() == M_MBIRA)
 			caps(busL, busR);
-		float l = box[0].step(busL), r = box[1].step(busR);
+		float l = box[0].step(busL + bodyMix * oldL), r = box[1].step(busR + bodyMix * oldR);
+		if (bodyMix < 1.f) {
+			l += (1.f - bodyMix) * previousBox[0].step(oldL);
+			r += (1.f - bodyMix) * previousBox[1].step(oldR);
+			bodyMix = std::min(1.f, bodyMix + 250.f / sr);
+		}
 		if (model() == M_LOG && p[MP_BUZZ] > 0.f) {  // (2026-12-25) the overdrive
 			const float d = 1.f + 14.f * clamp01(p[MP_BUZZ]) * clamp01(p[MP_BUZZ]), k = 1.5f * std::pow(d, -0.2f);
 			l = k * std::tanh(l * d / 1.2f);

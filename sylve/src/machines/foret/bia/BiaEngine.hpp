@@ -237,6 +237,7 @@ struct Engine {
 
 	// (r4 perf) The laws of the controls, kept while their inputs stay the same.
 	struct Laws {
+		double liquidMul = 0.0;
 		float amp[kOscs] = {}, dec[kOscs] = {};
 		double fsI = 0.0, dtI = 0.0, envMul[kOscs] = {}, noiseMul = 0.0, attackStep = 0.0, inc[kOscs] = {};
 		double ampSum = 0.0, carrierSum = 0.0, t = 0.0, pulseMix = 0.0, pulseMul = 0.0;
@@ -258,8 +259,6 @@ struct Engine {
 	behaviour on a retrigger is not documented; a digital voice that restarts
 	its tables is the simplest reading). */
 	void trigger(const Controls& c) {
-		float amp[kOscs], dec[kOscs];
-		harmLaw(c.harm, amp, dec);
 		for (int k = 0; k < kOscs; k++) {
 			phase[k] = kStartPhase;
 			env[k] = 1.0;
@@ -292,6 +291,8 @@ struct Engine {
 		const bool ctlMoved = !lawsValid || c.pitch != lawKey.pitch || c.spread != lawKey.spread || c.harm != lawKey.harm || c.fold != lawKey.fold
 		                      || c.attack != lawKey.attack || c.decay != lawKey.decay || c.range != lawKey.range || hostRate != lawHostRate;
 		if (ctlMoved) {
+			if (!lawsValid || c.decay != lawKey.decay || hostRate != lawHostRate)
+				L.liquidMul = std::exp(-hostDt / liquidTau(c.decay));
 			harmLaw(c.harm, L.amp, L.dec);
 			L.base = baseHz(c.pitch, c.range);
 			L.t60 = decaySeconds(c.decay);
@@ -414,7 +415,7 @@ struct Engine {
 		}
 		// LIQUID's pitch envelope, at the host rate
 		if (pitchEnv > 0.0)
-			pitchEnv *= std::exp(-hostDt / liquidTau(c.decay));
+			pitchEnv *= L.liquidMul;
 		lastEnvelope = (float) envelope;
 		double frac = (0.0 - tPrev) / (tCur - tPrev);
 		float result = (float) ((yPrev + frac * (yCur - yPrev)) * kOutVolts);

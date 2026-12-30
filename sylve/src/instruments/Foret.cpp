@@ -89,6 +89,8 @@ struct Foret : Instrument {
 			f->surface_.shown.names(t, name);
 			int voice = static_cast<int>(std::lround(f->params[foret::trackParam(t, foret::TP_VOICE)].getValue()));
 			const char* label = foret::soundLabel(k, voice);
+			if (k < foret::TP_COUNT && foret::libControl(k) >= 0 && *label)
+				return string::f("T%d %s", t + 1, label);
 			return string::f("Track %d %s: %s", t + 1, name, label[0] ? label : foret::soundParamDef(k).name);
 		}
 		/// TUNE of a track in Core's key (MACHINE 3/3 SCALE, 27/10/2026): the note it plays.
@@ -228,6 +230,9 @@ struct Foret : Instrument {
 		// pattern. The params' defaults above stay the first kit's (what a
 		// patch saved before reads its params on: fromJson).
 		surface_.startEmpty();
+#ifdef PUSHRACK_APP
+		surface_.loadKit(0, false, false);
+#endif
 		browseSound_ = true;  // (ultime) a new FORET: Browse loads the sound alone, Shift = with its pattern
 		surface_.gen.seed = rack::random::u32() | 1u;  // (2026-12-10) a new machine: its own dice, not the same first GEN every time
 		surface_.gen.mutateSeed = rack::random::u32() | 1u;
@@ -238,6 +243,7 @@ struct Foret : Instrument {
 		// first sample they held the audio thread 100 ms (control() finds them ready).
 		if (APP && APP->engine) {
 			const float sr = APP->engine->getSampleRate();
+			surface_.engine.bus.allocate(sr);
 			surface_.setSampleRate(sr);
 			for (auto& v : surface_.engine.voice)
 				v.fx.setSampleRate(sr);
@@ -485,7 +491,7 @@ struct Foret : Instrument {
 	void onPanic() override { surface_.panic(); }  // (lot 0812F finitions)
 #ifdef PUSHRACK_APP
 	bool appSeqOff() const override { return surface_.resting(); }  // (lot36)
-	void appSeqOn() override { patterns.ask(surface_.engine.current, running()); }
+	void appSeqOn() override { surface_.wakeNow(); }
 #endif
 	void onHush() override {  // (lot36) the REPEAT left on too
 		surface_.repeatLatch = false;
@@ -546,7 +552,21 @@ struct Foret : Instrument {
 		return m;
 	}
 	void trackMuteTake(int t, bool now) override { surface_.toggleMute(t, now); }
-	void onSampleRateChange(const SampleRateChangeEvent& e) override { surface_.setSampleRate(e.sampleRate); }
+#ifdef PUSHRACK_APP
+	int songTracks() const override { return foret::kTracks; }
+	int songSwitches() const override { return int(trackMutes()) | (int(surface_.engine.solo) << 8); }
+	void songSwitch(int bit, bool on, int64_t tick) override {
+		if (bit < 0) { surface_.songAt = -1; return; }
+		if (tick < 0) return surface_.songSet(bit, on);
+		if (surface_.songAt != tick) surface_.songAt = tick, surface_.songMask = 0;
+		surface_.songMask |= 1u << bit;
+		surface_.songBits = (surface_.songBits & ~(1u << bit)) | (unsigned(on) << bit);
+	}
+#endif
+	void onSampleRateChange(const SampleRateChangeEvent& e) override {
+		surface_.engine.bus.allocate(e.sampleRate);
+		surface_.setSampleRate(e.sampleRate);
+	}
 
 	// Automation (core/PlayWrite.hpp): what an encoder of page 1 turns. Not
 	// while a step or an alternate pad is held: the encoders lock then.
@@ -585,6 +605,25 @@ struct Foret : Instrument {
 		return pd::kAutoExt + x;
 	}
 #endif
+	// Resolve against the live voice, leaving the saved key and the shared table alone.
+	const char* voiceLabel(int id) const {
+		const int track = foret::soundTrack(id), k = foret::soundIndex(id);
+		if (track < 0 || k >= foret::TP_COUNT || foret::libControl(k) < 0)
+			return "";
+		const int voice = surface_.shown.voice[track].load(std::memory_order_relaxed);
+		return foret::soundLabel(k, voice);
+	}
+	bool refShown(int i, char* out, size_t size) const override {
+		const auto& table = pushforet::modTable();
+		if (!table.valid(i)) return false;
+		int id = table.t[i].ref;
+		if (id >= pushforet::kModChosen && id < pushforet::kModChosen + foret::kSoundParams)
+			id = foret::soundParam(math::clamp(surface_.shown.track.load(), 0, foret::kTracks - 1), id - pushforet::kModChosen);
+		const char* label = voiceLabel(id);
+		if (!*label) return false;
+		std::snprintf(out, size, "%s", label);
+		return true;
+	}
 	int autoTarget(int encoder) const override {
 		if (surface_.held || surface_.altHeld >= 0)
 			return -1;
@@ -611,6 +650,8 @@ struct Foret : Instrument {
 	void autoName(int target, char* out, size_t size) const override {
 		if (pushforet::device::autoLaneIs(target))
 			pushforet::autoLaneName(target, out, size);
+		else if (const char* label = voiceLabel(target); *label)
+			std::snprintf(out, size, "T%d %s", foret::soundTrack(target) + 1, label);
 		else
 			Instrument::autoName(target, out, size);
 	}
@@ -1125,7 +1166,10 @@ struct Foret : Instrument {
 			g = -1;
 		for (int8_t& g : surface_.sceneMeter)
 			g = -1;
-		surface_.startEmpty();  // Initialize: the empty machine, as a new FORET (2026-11-03)
+		surface_.startEmpty();
+#ifdef PUSHRACK_APP
+		surface_.loadKit(0, false, false);
+#endif
 		browseSound_ = true;    // (ultime) as a new FORET
 		// (corr 2212) what waited, the anchors, GEN, KICK BASS and AUTO FILL too
 		surface_.genWaiting = surface_.mutWaiting = false;
@@ -1462,6 +1506,7 @@ struct Foret : Instrument {
 		return done;
 	}
 	core::SeedSeen rackSeen_;  // (lot 25) a seed of before given back: the sounds and the length it gave then
+	bool genInProgress() const override { return surface_.genWaiting || surface_.mutWaiting; }
 	void rackGen(uint32_t seed, int style, float, const char*) override {
 		const uint32_t stamp = undoStamp();  // (lot2012 retourD)
 		readKnobs();
@@ -1471,7 +1516,7 @@ struct Foret : Instrument {
 		surface_.setContext(context());
 		// (lot 0812F, scenes) the target of the rack (ALL: FORET's own)
 		surface_.genTgtAsk = rackTarget() == core::rackgen::T_NOTES ? foret::GT_NOTES : rackTarget() == core::rackgen::T_SOUND ? foret::GT_SOUND : -1;
-		surface_.genPress(style);  // (lot 0812C) the style of the rack, as FORET names it (-1 its own)
+		surface_.genPress(style, -1, seed != 0);  // (lot 0812C) the style of the rack, as FORET names it (-1 its own)
 		surface_.genSeedBack = false;
 		surface_.genTgtAsk = -1;
 		writeKnobs();
@@ -1489,6 +1534,13 @@ struct Foret : Instrument {
 	void libertySet(float amount) override { surface_.genLiberty = amount; }
 	void newSpent() override { surface_.genArmed = false; }  // (ergo) LIBERTE turned, Shift let go: New fires nothing
 	bool soundInitHas() const override { return true; }  // (ergo) INIT: Delete + Browse
+#ifdef PUSHRACK_APP
+	void appStartAgain() override {
+		readKnobs();
+		surface_.startAgain();
+		writeKnobs();
+	}
+#endif
 	void soundInit() override {
 		readKnobs();
 		surface_.soundInit();

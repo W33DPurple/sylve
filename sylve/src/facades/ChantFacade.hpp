@@ -571,7 +571,8 @@ struct Seq : widget::OpaqueWidget {
 					int id = n.locks.id[k];
 					if (id < 0 || id >= chant::kParams)
 						continue;
-					std::string text = string::f("%s %s", chant::kSpec[id].label, settingText(id, chant::Core::lockValue(id, n.locks.value[k])).c_str());
+					std::string text = string::f("%s %s", chant::kSpec[id].label, settingText(id, chant::Core::lockAtBase(id, n.locks.value[k], m->core_.editor.shown(id))).c_str());
+					if (core::hasOffset(n.locks.value[k])) text += string::f(" %+.0f%%", (n.locks.value[k] - 3.f) * 100.f);
 					menu->addChild(createMenuItem(text, "off", [=]() { ask(m, chant::PO_LOCK_OFF, st, id); }));
 				}
 				menu->addChild(createMenuItem("Take every lock off", "", [=]() { ask(m, chant::PO_LOCK_OFF, st, -1); }));
@@ -582,7 +583,7 @@ struct Seq : widget::OpaqueWidget {
 						continue;
 					const chant::ParamSpec& s = chant::kSpec[id];
 					int k = n.locks.find(id);
-					std::string now = k >= 0 ? settingText(id, chant::Core::lockValue(id, n.locks.value[k])) : "";
+					std::string now = k >= 0 ? settingText(id, chant::Core::lockAtBase(id, n.locks.value[k], m->core_.editor.shown(id))) : "";
 					sub->addChild(createSubmenuItem(s.label, now, [=](ui::Menu* sub2) {
 						auto item = [&](float val) {
 							int b = static_cast<int>(std::lround(1000.f * (val - s.min) / (s.max - s.min)));

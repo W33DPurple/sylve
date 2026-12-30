@@ -319,7 +319,23 @@ inline Settings settingsOf(const float* k, const Event& e, float timbreOffset = 
 
 /// One strike: the complex oscillator and the noise through the low pass gate
 /// opened by the function, the drop and the grains beside it.
+struct RingEnvelope {
+	float rise = 1.f, step = 0.f, gain = 1.f, fall = 1.f;
+	void start(float attack, float length, float sr) {
+		rise = attack > 0.f ? 0.f : 1.f;
+		step = 1.f / std::fmax(1.f, sr * attack);
+		gain = 1.f;
+		fall = std::exp(80.f * std::fmin(0.f, length) / sr);
+	}
+	float tick() {
+		rise = std::fmin(1.f, rise + step);
+		gain *= fall;
+		return rise * gain;
+	}
+};
+
 struct Strike {
+	RingEnvelope water;
 	b292::LoPassGate gate;
 	b281::Generator fn;
 	Drop drop;
@@ -421,11 +437,12 @@ struct Strike {
 			y = 0.f;
 		}
 		gated = y;
-		y += drop.process(dt, sr) + grains.process();
+		const float wet = water.tick();
+		y += wet * drop.process(dt, sr) + grains.process();
 		if (drips.on) {
 			dripSide = 0.f;
-			y += drips.process(dripSide);
-			dripSide *= fadeGain;
+			y += wet * drips.process(dripSide);
+			dripSide *= fadeGain * wet;
 		}
 		else
 			dripSide = 0.f;
@@ -486,7 +503,12 @@ inline void bodyPanel(const float* k, float* p) {
 	p[plonk::P_R_INHARM] = std::round(clampf(r.inharm + (k[V_BINHARM] - 0.5f) * 96.f, -64.f, 63.f));
 	p[plonk::P_R_PENV_AMT] = r.penv;
 	p[plonk::P_R_PENV_DECAY] = r.penvDecay;
-	p[plonk::P_STIFFNESS] = std::round(clampf(k[V_BHARD], 0.f, 1.f) * 127.f);
+	// A 0.63 ms contact all but cancels the upper beam and marimba
+	// modes near C4. Shorten it on the bars, keeping both endpoints.
+	float hard = clampf(k[V_BHARD], 0.f, 1.f);
+	if (t == BODY_GLASS || t == BODY_WOOD)
+		hard += (t == BODY_GLASS ? 0.92f : 0.68f) * hard * (1.f - hard);
+	p[plonk::P_STIFFNESS] = std::round(hard * 127.f);
 	p[plonk::P_MIX] = std::round(clampf(k[V_BNOISE], 0.f, 1.f) * 127.f);
 	p[plonk::P_N_DECAY] = 30.f;
 	p[plonk::P_POLYPHONY] = 2.f;
@@ -539,6 +561,8 @@ struct Voice {
 	bool bodyTrig = false;
 	bool bodyLive = false;
 	float bodyLevel = 0.f;  // the BODY control, followed live (a mix level)
+	RingEnvelope resonance;
+	float ringGain = 1.f, neutralDecay = 0.4f, neutralHold = 0.5f;
 	float bodyGain = 0.f;   // and smoothed: a move of BODY never clicks
 	float sampleRate = 48000.f;
 	uint32_t serial = 0;
@@ -844,7 +868,7 @@ struct Voice {
 			plain += put(bodySpot, bodyStep(excite), 0.f);
 		if (chimes.on) {
 			chimes.feeding = ext;
-			const float g = kChimesGain * bodyMixStep();
+			const float g = ringGain * kChimesGain * bodyMixStep();
 			const bool lone = chimes.plain();
 			chimes.each(kChimesExcite * excite, [&](int i, float v, float d) {
 				const float a = put(bankSpot[i], g * v, g * 0.8f * widthNow * d);
@@ -912,6 +936,17 @@ struct Voice {
 	/// strikes may ring on under it.
 	void strike(const float* k, const Event& e, float timbreOffset = 0.f) {
 		Settings s = settingsOf(k, e, timbreOffset);
+		// At the starting sound's decay and hold the resonators keep their
+		// native lengths. Above that, extend the resonators themselves.
+		const float length = k[V_DECAY] - neutralDecay + 0.6f * (k[V_HOLD] - neutralHold);
+		const float attack = 0.32f * k[V_ATTACK] * k[V_ATTACK];
+		float panel[VP_COUNT];
+		if (length > 0.f) {
+			std::copy(k, k + VP_COUNT, panel);
+			panel[V_BDECAY] = std::fmin(1.f, k[V_BDECAY] + 0.65f * length);
+			s.dsize = std::fmin(1.f, s.dsize + length);
+			k = panel;
+		}
 		if (hit >= 0.f)  // (lot 30)
 			s.force = core::velvol::gain(core::velvol::kFreshLead * std::min(1.f, std::max(0.f, k[V_VELO]) / 0.7f), hit);
 		dewDice.seed((serial + 1u) * 2654435761u ^ seed);
@@ -946,6 +981,7 @@ struct Voice {
 		}
 		seed = seed * 1664525u + 1013904223u;
 		slot[free].start(s, ++serial, sampleRate, seed, dewSet);
+		slot[free].water.start(attack, length, sampleRate);
 		newest = free;
 		slot[free].spot.land(dewSet.scatter, dewSet.distance, dewDice, sampleRate);  // (lot14)
 		strikePlace = slot[free].spot.x;
@@ -969,6 +1005,14 @@ struct Voice {
 				// The first strike of another source came out at the level of the one before.
 				if (source != srcNow && source >= 0 && source < OS_COUNT && srcGains[source] > 0.f)
 					srcGain = srcGainTo = srcGains[source];
+				// The previous drum's RMS match can bury the next attack.
+				// Return to the first hit's gain until this hit has a match.
+				// Slew on repeats while the bridged T is still ringing.
+				if (source == OS_808) {
+					srcGainTo = 0.76f;
+					if (source != srcNow)
+						srcGain = srcGainTo;
+				}
 				SourceSet ss;
 				ss.kind = source;
 				ss.semis = s.semis;
@@ -1012,14 +1056,25 @@ struct Voice {
 		}
 		// The body.
 		float bodyMix = clampf(k[V_BODY], 0.f, 1.f);
+		if (bodyMix > 0.f) {
+			resonance.start(attack, length, sampleRate);
+			if (!bodyLive && !chimes.on) bodyGain = bodyMix;
+		}
 		if (bodyMix > 0.f && dewSet.body != dew::BM_PLONK) {  // (lot14) a tuned body
 			strikeChimes(k, s, e.semis, srcNow == OS_EXT && source == OS_EXT ? s.index : 1.f, slot[free].spot);
 		}
 		else if (bodyMix > 0.f) {
 			bodySpot.as(slot[free].spot, bodyLive);  // (lot14)
 			bodyPanel(k, bodyParams);
+			// A repeated pitch damps its previous mallet, even on hit two.
+			for (auto& v : body.voices)
+				if (v.active && std::fabs(v.semis - (s.semis + bodyTune)) < 0.05f)
+					v.choking = true;
 			bodyIn.pitchCv = (s.semis + std::round(k[V_BTUNE])) / 12.f;
 			bodyIn.vel = 5.f * std::min(1.f, s.vel * s.force);
+			// Match the extra energy of the shorter glass mallet at mid travel.
+			if (bodyParams[plonk::P_R_TYPE] == plonk::BEAM)
+				bodyIn.vel *= 1.f - 0.52f * k[V_BHARD] * (1.f - k[V_BHARD]) * (1.f - k[V_BNOISE]);
 			if (srcNow == OS_EXT && source == OS_EXT)
 				bodyIn.vel *= s.index;  // (v1-rosee) EXT: its mallet as far as Mallet (Mod Indx) says
 			bodyIn.velPatched = true;
@@ -1049,6 +1104,17 @@ struct Voice {
 	/// at once (Glide 0) or sliding over Glide ms.
 	void legato(const float* k, const Event& e, float timbreOffset = 0.f) {
 		Settings s = settingsOf(k, e, timbreOffset);
+		// At the starting sound's decay and hold the resonators keep their
+		// native lengths. Above that, extend the resonators themselves.
+		const float length = k[V_DECAY] - neutralDecay + 0.6f * (k[V_HOLD] - neutralHold);
+		const float attack = 0.32f * k[V_ATTACK] * k[V_ATTACK];
+		float panel[VP_COUNT];
+		if (length > 0.f) {
+			std::copy(k, k + VP_COUNT, panel);
+			panel[V_BDECAY] = std::fmin(1.f, k[V_BDECAY] + 0.65f * length);
+			s.dsize = std::fmin(1.f, s.dsize + length);
+			k = panel;
+		}
 		if (glideMs > 0.f && s.semis != gSemis)
 			glideTo(s.semis);
 		else {
@@ -1183,12 +1249,13 @@ struct Voice {
 		for (const plonk::Voice& v : body.voices)
 			any = any || v.active;
 		bodyLive = any;
-		return 0.2f * bodyOut.out * bodyGain;
+		return ringGain * 0.2f * bodyOut.out * bodyGain;
 	}
 
 	/// One sample, in units of 5 V.
 	float process() {
 		float dt = 1.f / sampleRate;
+		if (bodyLive || chimes.on) ringGain = resonance.tick();
 		float y = 0.f;
 		if (gliding)
 			glideStep();  // (lot2012 rosee3)
@@ -1262,7 +1329,7 @@ struct Voice {
 			y += bodyStep(excite);
 		if (chimes.on) {  // (lot14)
 			chimes.feeding = srcNow == OS_EXT && oscLive;
-			const float g = kChimesGain * bodyMixStep();
+			const float g = ringGain * kChimesGain * bodyMixStep();
 			chimes.each(kChimesExcite * excite, [&](int, float v, float) { y += g * v; });
 		}
 		if (dirt && shape) {  // (29/12)

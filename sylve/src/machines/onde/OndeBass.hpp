@@ -161,6 +161,7 @@ struct Body {
 	const float* off = nullptr;  // the sound's offsets (nullptr = the init)
 	float lev[L_COUNT] = {0.8f, 0.f, 0.f, 0.f, 0.f, 0.f};
 	float tone1 = 0.5f, tone2 = 0.5f;
+	bool defaultWarp = false;
 	int quality = Q_NORMAL;
 	/// The machine's sources of the common piece (its ModIn: LFO, PRESS, LFO 2 / 3,
 	/// ENV, VEL, RND, KICK, RACK LFO...), handed at the start of each block of the
@@ -211,7 +212,12 @@ struct Body {
 		for (int k = 0; k < kOsc; k++) {
 			if (dp != 0.f)
 				v[oscP(k, OP_POS)] = clamp01(v[oscP(k, OP_POS)] + dp);
-			if (dw != 0.f)
+			// Opposite bends either side of noon when no warp was selected.
+			if (defaultWarp && v[oscP(k, OP_WARP)] == W_NONE && dw != 0.f) {
+				v[oscP(k, OP_WARP)] = dw > 0.f ? W_BEND : W_SQUEEZE;
+				v[oscP(k, OP_WARPAMT)] = 2.f * std::fabs(dw);
+			}
+			else if (dw != 0.f)
 				v[oscP(k, OP_WARPAMT)] = clamp01(v[oscP(k, OP_WARPAMT)] + dw);
 			if (v[oscP(k, OP_UNISON)] > static_cast<float>(kUniMax[quality]))
 				v[oscP(k, OP_UNISON)] = static_cast<float>(kUniMax[quality]);

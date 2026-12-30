@@ -61,10 +61,24 @@ struct MixerSide : widget::OpaqueWidget, appcore::Spots {
 	/// A setting chosen in a list.
 	static void setTo(int c, int set, int position) { turnStrip(c, set, position / float(std::max(1, appcore::stripPositions(set) - 1))); }
 	int positionOf(int set) const { return int(std::lround(appcore::stripPlace(core(), ch(), set) * std::max(0, appcore::stripPositions(set) - 1))); }
+	void initializeButton(Btn* b, int set, std::function<std::string(int)> word = {}) {
+		if (!b->tip.empty()) b->tip += ". ";
+		b->tip += "Right click: Initialize";
+		b->right = [=] {
+			const int c = ch();
+			if (c < 0) return;
+			const float v = appcore::stripHome(set);
+			const int i = int(std::lround(v * std::max(0, appcore::stripPositions(set) - 1)));
+			const std::string name = word ? word(i) : (appcore::stripPositions(set) ? appcore::stripPosition(set, i) : (v > 0.5f ? "ON" : "OFF"));
+			menuHere()->addChild(createMenuItem("Initialize (" + name + ")", "",
+				[=] { turnStrip(c, set, v); }, std::fabs(appcore::stripPlace(core(), c, set) - v) < 1e-6f));
+		};
+	}
 	Btn* listButton(int set, std::function<std::string()> says, std::function<std::string(int)> word) {
 		auto* b = new Btn;
 		b->size = 12.5f, b->left = true;
 		b->enabled = [=] { return ch() >= 0; };
+		initializeButton(b, set, word);
 		b->dynamic = [=] { return says() + "  ▾"; };
 		b->action = [=] {
 			ui::Menu* m = menuHere();
@@ -79,6 +93,7 @@ struct MixerSide : widget::OpaqueWidget, appcore::Spots {
 		auto* b = new Btn;
 		b->size = 12.5f, b->left = true;
 		b->enabled = [=] { return ch() >= 0; };
+		initializeButton(b, set);
 		b->dynamic = [=] { return says() + "  ▾"; };
 		b->action = [=] {
 			ui::Menu* m = menuHere();
@@ -99,6 +114,7 @@ struct MixerSide : widget::OpaqueWidget, appcore::Spots {
 		b->label = "K", b->size = 11.f, b->bold = true, b->tint = hex(kRed), b->tip = "Kill: the band is gone";
 		b->lit = [=] { return appcore::stripPlace(core(), ch(), set) > 0.5f; };
 		b->action = [=] { if (ch() >= 0) turnStrip(ch(), set, b->lit() ? 0.f : 1.f); };
+		initializeButton(b, set);
 		r.extra = b, r.room = 21.f;
 	}
 	MixerSide() {
@@ -143,7 +159,7 @@ struct MixerSide : widget::OpaqueWidget, appcore::Spots {
 			auto* f = new Fader;
 			f->home = 0.f;
 			f->get = [=] { return param(appcore::sendParam(k, ch())); };
-			f->set = [=](float v) { if (ch() >= 0) turnParam(appcore::sendParam(k, ch()), v); };
+			f->set = [=](float v) { if (ch() >= 0) turnParam(appcore::sendParam(k, ch()), v, f->gesture); };
 			f->value = [=] { const float v = f->get(); return v < 0.001f ? std::string("off") : string::f("%.0f%%", v * 100.f); };
 			f->enabled = [=] { return ch() >= 0; };
 			add(kSend[k], 2, k, f, 0).name = [k] { return std::string(1, char('A' + k)) + " " + appcore::busName(::core::busesLink().type(k)); };

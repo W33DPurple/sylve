@@ -21,6 +21,7 @@ struct Arrangement : Listener {
 		rack::engine::Module* m = nullptr;
 		Instrument* inst = nullptr;
 		int level = -1, mute = -1, solo = -1;  // params of Core
+		int channel = -1;
 		int whole = -1;                        // the mute of its channel, when it shares it: silent by one or the other
 		std::string name;
 		bool operator==(const Machine& b) const { return id == b.id && m == b.m && level == b.level && mute == b.mute && whole == b.whole && solo == b.solo; }
@@ -56,6 +57,7 @@ struct Arrangement : Listener {
 	/// Before a change of `song` (its Undo), and after it.
 	void keep();
 	void changed();
+	uint32_t viewGeneration = 0, sessionGeneration = 0;  // UI: replacement invalidates pending gestures
 	bool undo(bool redo);
 	bool canUndo() const { return !undo_.empty(); }
 	bool canRedo() const { return !redo_.empty(); }
@@ -77,6 +79,7 @@ struct Arrangement : Listener {
 
 private:
 	struct Heard {  // audio -> UI
+		uint32_t session = 0;
 		enum Op : uint8_t { VALUE, RUN, STOP, TURNED, END } op = VALUE;  // TURNED, END: a setting of a machine (`key`, `how`)
 		uint8_t kind = 0, how = 0;
 		int16_t inBar = 0, bar = 96;
@@ -99,14 +102,14 @@ private:
 	struct Cmd {  // UI -> audio, once the plan `serial` is there
 		enum Op : uint8_t { PLAY, STOP, RESUME } op = STOP;
 		int32_t at = 0;
-		uint32_t serial = 0;
+		uint32_t serial = 0, session = 0;
 	};
 	struct Plan {
-		uint32_t serial = 0;
+		uint32_t serial = 0, session = 0;
 		rack::engine::Module* core = nullptr;
 		int64_t coreId = -1;
 		std::vector<Machine> machines;
-		std::vector<float> last;  // 4 a machine, then the rack's: what was said of each
+		std::vector<float> last;  // pattern, mix and switches per machine, then the rack's: what was said of each
 		std::unique_ptr<arr::PlayLane[]> lanes;
 		int count = 0;
 		int32_t len = 0, loopA = 0, loopB = 0;

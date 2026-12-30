@@ -10,4 +10,9 @@ cp -r res "$D/machines/"; rm -f "$D/machines/res/pages/"*; node --expose-interna
  cp plugin.json "$D/machines/"
 [ -f build_app/Sylve.exe ] && cp build_app/Sylve.exe "$D/Sylve.exe.nouveau" && mv -f "$D/Sylve.exe.nouveau" "$D/Sylve.exe"
 cp $R/LICENSE-GPLv3.txt "$D/LICENCE-GPLv3.txt"
+cp "$D/LICENCE-GPLv3.txt" "$D/licences/GPL-3.0.txt"
+cp app/README.txt app/LISEZMOI-FR.txt "$D/"
+cp app/CHANGES.md "$D/CHANGES.txt"
+python -X utf8 app/outils/guide.py "$D/Guide.html" en
+python -X utf8 app/outils/guide.py "$D/Guide-FR.html" fr
 du -sh "$D"

@@ -2172,7 +2172,13 @@ struct Core {
 	/// A setting as CHANT plays it: the knob, plus the MOD jacks.
 	float played(int id) const { return withMod(id, p[id]); }
 	int playedi(int id) const { return static_cast<int>(std::lround(played(id))); }
-	static float lockValue(int id, float norm) {
+	float storeLock(int id, float v) const { return core::stepStore(glideBase(id), v, glideJumps(id)); }
+	float lockValue(int id, float norm) const {
+		return lockAtBase(id, norm, p[id]);
+	}
+	static float lockAtBase(int id, float norm, float base) {
+		const auto& d = kSpec[id];
+		if (d.max > d.min) norm = core::stepPlay((base - d.min) / (d.max - d.min), norm);
 		const ParamSpec& s = kSpec[id];
 		float v = s.min + norm * (s.max - s.min);
 		return s.snap ? std::round(v) : v;
@@ -2391,6 +2397,19 @@ struct Core {
 			case P_GLIDE: case P_ORNAMENT: case P_ORN_SPEED: case P_VEL_CURVE: return true;
 			default: return false;
 		}
+	}
+	void startAgain() {
+		keep("Start again");
+		releasePhrase();
+		gw.on = false;
+		dropPending();
+		slot[cur] = Phrase();
+		slotName[cur][0] = 0;
+		slotRate[cur] = -1;
+		sceneHas[cur] = handHas[cur] = anchorHas[cur] = false;
+		for (int i = 0; i < kParams; i++) p[i] = kSpec[i].def;
+		queued = -1;
+		playOn = true;
 	}
 	void soundInit() {
 		keep("INIT");
@@ -5762,9 +5781,9 @@ struct Core {
 				return;
 			}
 			keepGesture(2100 + e, "lock of a step");
-			float now = held->locks.get(lockId, cell.norm);
+			float now = core::stepPlay(glideBase(lockId), held->locks.get(lockId, cell.norm));
 			float v = core::twinNudge(now, cell.positions, delta, shift);
-			if (!held->locks.set(lockId, v))
+			if (!held->locks.set(lockId, storeLock(lockId, v)))
 				sayf("LOCKS: eight on this note already");
 			return;
 		}
@@ -5952,7 +5971,7 @@ struct Core {
 			if (!twinLockId(id))
 				continue;
 			int sl = id - kTwinLock;
-			float v = L.value[k];
+			float v = core::stepPlay(glideBase(id), L.value[k]);
 			int at = -1;
 			for (int i = 0; i < twinHeldN; i++)
 				if (twinHeld[i].slot == sl)
@@ -5994,11 +6013,13 @@ struct Core {
 			buf[push::kDisplayColumnWidth] = 0;
 			c.setColumn(1, e, buf);
 			if (locked) {
-				float v = held->locks.get(kTwinLock + sl, 0.f);
+				const float stored = held->locks.get(kTwinLock + sl, 0.f);
+				float v = core::stepPlay(glideBase(kTwinLock + sl), stored);
 				if (cell->positions > 1)
 					std::snprintf(buf, sizeof(buf), "%d/%d", static_cast<int>(std::lround(v * static_cast<float>(cell->positions - 1))) + 1, cell->positions);
 				else
 					std::snprintf(buf, sizeof(buf), "%d%%", static_cast<int>(std::lround(v * 100.f)));
+				core::offsetColumn(buf, sizeof(buf), stored);
 			}
 			else
 				std::snprintf(buf, sizeof(buf), "%.8s", cell->value);
@@ -6186,7 +6207,7 @@ struct Core {
 			else
 				v = now + (s.max - s.min) * 0.02f * static_cast<float>(delta) * (shift ? 0.1f : 1.f);
 			v = v < s.min ? s.min : (v > s.max ? s.max : v);
-			if (!held->locks.set(c.param, (v - s.min) / (s.max - s.min)))
+			if (!held->locks.set(c.param, storeLock(c.param, (v - s.min) / (s.max - s.min))))
 				sayf("LOCKS: eight on this note already");
 			return;
 		}
@@ -6969,7 +6990,7 @@ struct Core {
 					break;
 				}
 				keep("lock of a step");
-				if (!n->locks.set(e.a, clampi(e.b, 0, 1000) / 1000.f))
+				if (!n->locks.set(e.a, storeLock(e.a, clampi(e.b, 0, 1000) / 1000.f)))
 					sayf("LOCKS: eight on this note already");
 				break;
 			case PO_LOCK_OFF:
@@ -7383,7 +7404,7 @@ struct Core {
 				if (s.snap)
 					v = std::round(v);
 				keepGesture(e.gesture, "lock of a step");
-				if (!n->locks.set(id, (v - s.min) / (s.max - s.min)))
+				if (!n->locks.set(id, storeLock(id, (v - s.min) / (s.max - s.min))))
 					sayf("LOCKS: eight on this note already");
 				break;
 			}
@@ -7530,7 +7551,7 @@ struct Core {
 			int used = 0;
 			for (int k = 0; k < Locks::kMax; k++)
 				if (n->locks.id[k] >= 0 && n->locks.id[k] < kParams)
-					editor.showLock(used++, n->locks.id[k], lockValue(n->locks.id[k], n->locks.value[k]));
+					editor.showLock(used++, n->locks.id[k], lockValue(n->locks.id[k], n->locks.value[k]), n->locks.value[k]);
 			editor.showLocksEnd(st, used);
 		}
 		else
@@ -9012,6 +9033,7 @@ struct Core {
 				one.lo = kSpec[ctl.param].min;
 				one.hi = kSpec[ctl.param].max;
 				core::deviceValue(ctl, one, buf, push::kDisplayColumnWidth + 1);
+				core::offsetColumn(buf, sizeof(buf), held->locks.get(ctl.param, 0.f));
 			}
 			// A cabled MOD jack moves it: its value as it plays, '~' in front.
 			else if (ctl.param >= kParams || !moddedValue(ctl.param, buf, sizeof(buf)))

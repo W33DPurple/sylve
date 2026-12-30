@@ -497,7 +497,7 @@ struct Surface {
 		genQueued = false;
 		bool was = running;
 		running = false;  // now, not on a bar
-		genMasterPress(kStartStyle);
+		genMasterPress(kStartStyle, false);  // the initial master has no earlier level
 		running = was;
 		learnWait = true;  // a rack that is silent now: LEARN when it plays
 		learnRound = -1;
@@ -676,7 +676,7 @@ struct Surface {
 	// a rack at -13 LUFS). After the GEN's glide, three measures at most, in the
 	// GEN's entry of Undo; INPUT turned, a master, an Undo or a click on LEARN end it.
 	bool learnAuto = false;
-	// (lot 0812) The LEARN after a GEN moves OUTPUT (after the glue and the
+	// (lot 0812) LEARN on a fresh machine moves OUTPUT (after the glue and the
 	// 2254: the style keeps its work), INPUT only to come up to TARGET once
 	// OUTPUT is back to the GEN's. learnParam: what the round moves.
 	int learnParam = P_INPUT;
@@ -689,12 +689,47 @@ struct Surface {
 	/// of crest) whose peaks stopped 5 dB under the ceiling, and quieter than its TARGET.
 	static constexpr float kLearnOutMost = 4.f;
 	bool learning() const { return learnRound >= 0; }
+	// A style changes the character of the master. Keep the gain heard just
+	// before GEN, even across a stop. Compare energies, never individual peaks.
+	// Only the first seconds of signal set the controls. Later dynamics are free.
+	double lastIn = 0., lastOut = 0., blockIn = 0., blockOut = 0.;
+	float keepGain = 0.f;
+	int blockFrames = 0, matchedBlocks = 0;
+	bool matchGen = false;
+	void matchOutput(float delta) {
+		// Prefer OUTPUT so the glue and the drive still see the style's levels.
+		const float want = set.v[P_OUT] + delta;
+		set.v[P_OUT] = std::clamp(want, param(P_OUT).min, param(P_OUT).max);
+		set.v[P_INPUT] = std::clamp(set.v[P_INPUT] + (want - set.v[P_OUT]), param(P_INPUT).min, param(P_INPUT).max);
+		dirty = true;
+	}
+	void measureGain() {
+		const float* x = chain.tapIn;
+		const float* y = chain.tapOut;
+		blockIn += x[0] * x[0] + x[1] * x[1];
+		blockOut += y[0] * y[0] + y[1] * y[1];
+		if (++blockFrames < chain.sampleRate * 0.1f)
+			return;
+		const bool signal = blockIn > blockFrames * 1e-5 && blockOut > blockFrames * 1e-5;
+		if (signal) {
+			lastIn = lastIn * 0.8 + blockIn;
+			lastOut = lastOut * 0.8 + blockOut;
+			if (matchGen && matchedBlocks < 24) {
+				const float gap = keepGain - 10.f * std::log10(float(lastOut / lastIn));
+				if (std::fabs(gap) > 0.15f)
+					matchOutput(std::clamp(gap * 0.45f, -3.f, 3.f));
+				++matchedBlocks;
+			}
+		}
+		blockFrames = 0;
+		blockIn = blockOut = 0.;
+	}
 	void learnAfterGen() {
 		learnStop();
 		chain.carryLimit(4.f * kGenGlideSeconds);  // (lot 9)
 		learnOutAtGen = set.v[P_OUT];
-		if (stagesOut() || chain.doze.asleep)
-			return;  // nothing to hear: INPUT as the GEN made it
+		if (stagesOut())
+			return;  // a sleeping chain starts measuring when the signal returns
 		learnAuto = true;
 		earOn = true;  // (lot 10)
 		ear.restart();
@@ -738,6 +773,7 @@ struct Surface {
 			return;
 		}
 		keepText("learn the input");
+		matchGen = false;
 		learnAuto = false;
 		learnWait = false;
 		learnParam = P_INPUT;
@@ -748,6 +784,7 @@ struct Surface {
 		guide.say("LEARN: listening (target %d)", static_cast<int>(std::lround(set.v[P_TARGET])));
 	}
 	void learnStop() {
+		matchGen = false;
 		learnRound = -1;
 		learnAuto = false;
 		learnWait = false;  // (lot 0812)
@@ -770,7 +807,12 @@ struct Surface {
 		const bool heardNow = earOn;  // (lot 10) what it hears moves the level: one round more at least
 		earSaid[0] = 0;
 		earApply();
-		// (lot 0812) After a GEN: OUTPUT down (over TARGET), back up to the GEN's,
+		if (matchGen) {  // manual LEARN can still aim at the style's LUFS target
+			learnStop();
+			if (earSaid[0]) guide.say("GEN heard: %s", earSaid);
+			return;
+		}
+		// (lot 0812) On a fresh machine: OUTPUT down (over TARGET), back up to the GEN's,
 		// then INPUT (under it). By hand: INPUT, as before.
 		int id = P_INPUT;
 		if (learnAuto && (gap < 0.f || set.v[P_OUT] < learnOutAtGen - 0.05f))
@@ -983,6 +1025,17 @@ struct Surface {
 	static bool initParam(int id) {
 		return !(id == P_INPUT || id == P_BALANCE || id == P_ENERGY || (id >= P_LIM_IN && id <= P_MATCH && id != P_DRIVE) || id == P_CEIL_TYPE || id == P_CEIL_REL || id == P_CEIL_LINK);
 	}
+	void startAgain() {
+		genDrop();
+		keepText("Start again");
+		const float out = set.v[P_OUT];
+		set.defaults();
+		set.v[P_OUT] = out;
+		queued = -1;
+		if (sceneNow >= 0)
+			for (int k = 0; k < P_COUNT; k++) scene[sceneNow].v[k] = set.v[k];
+		dirty = true;
+	}
 	void soundInit() {
 		genDrop();
 		keepText("INIT master");
@@ -1124,6 +1177,14 @@ struct Surface {
 			storeScene(s);
 		else
 			guide.say("%s", core::SceneFullText(s).text);
+	}
+	void blankScene(int s) {
+		if (s < 0 || s >= kScenes || scene[s].used) return;
+		keepText("New scene");
+		auto& sc = scene[s];
+		sc.used = true;
+		std::snprintf(sc.name, sizeof(sc.name), "%s", session::sceneTag(s));
+		for (int k = 0; k < P_COUNT; k++) sc.v[k] = set.v[k];
 	}
 	void storeScene(int s) {
 		keep("master %s stored", session::sceneTag(s));
@@ -1483,7 +1544,7 @@ struct Surface {
 	Settings genAnchor;
 	int genAnchorScene = -1;
 	bool genAnchored = false;
-	void genMasterPress(int st) {
+	void genMasterPress(int st, bool preserve = true) {
 		if (st < 0 || st >= styles::MS_COUNT)
 			return;
 		genStyle = st;
@@ -1502,7 +1563,7 @@ struct Surface {
 			guide.say("GEN %.12s tgt %d: next bar", styles::kStyleNames[st], tgt);
 			return;
 		}
-		genApply();
+		genApply(preserve);
 		guide.say("GEN %s: target %d", styles::kStyleNames[st], tgt);
 	}
 	/// (lot 0812I kickbasse) THE STYLE OF THE RACK. Chosen on Session (Shift +
@@ -1528,12 +1589,14 @@ struct Surface {
 		genMasterPress(st >= 0 && st < styles::MS_COUNT ? st : genStyle);
 	}
 	int rackFrom = -1, rackTo = -1;  // the hand's style before a GEN asked with another one (an example of the help): Undo gives it back
-	void genApply() {
+	void genApply(bool preserve = true) {
 		genQueued = false;
 		bool full = genFull;
 		genFull = false;
 		keep(full ? "GEN master" : "MUTATE master");
 		float e = set.v[P_ENERGY], in = set.v[P_INPUT], out = set.v[P_OUT];
+		const float previous = in + out + set.v[P_DRIVE] + set.v[P_CLIP];
+		const float measured = matchGen ? keepGain : lastIn > 0. && lastOut > 0. ? 10.f * std::log10(float(lastOut / lastIn)) : 0.f;
 		set = genNext;
 		set.v[P_ENERGY] = e;
 		if (!full) {
@@ -1543,8 +1606,22 @@ struct Surface {
 		sceneNow = -1;
 		dirty = true;
 		chain.glideLevels(kGenGlideSeconds);
-		if (full)
-			learnAfterGen();  // (v10, pass 2)
+		if (full) {
+			learnAfterGen();
+			if (!preserve) {
+				lastIn = lastOut = blockIn = blockOut = 0.;
+				blockFrames = 0;
+				return;
+			}
+			// Start close while the first block arrives. LEARN still analyses
+			// the spectrum. Its style-dependent target must not undo the match.
+			keepGain = std::clamp(measured, -24.f, 24.f);
+			matchGen = true;
+			matchedBlocks = blockFrames = 0;
+			blockIn = blockOut = lastIn = lastOut = 0.;
+			matchOutput(previous - set.v[P_INPUT] - set.v[P_DRIVE] - set.v[P_CLIP]);
+			chain.glideLevels(0.04f);
+		}
 	}
 	/// (v10 console) New tapped = MUTATE, as everywhere (it was a whole GEN of the
 	/// master): the master moves a third of the way towards another of its last
@@ -1950,6 +2027,7 @@ struct Surface {
 	void process(float& l, float& r) {
 		refStep(chain.sampleRate);  // (lot 9) nothing without a reference heard
 		chainStep(l, r);
+		measureGain();
 		refListen(chain.sampleRate);
 		if (earOn && !chain.doze.asleep)  // (lot 10)
 			ear.process(chain.tapIn[0], chain.tapIn[1]);

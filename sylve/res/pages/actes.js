@@ -34,6 +34,7 @@ const ACTES = {
     "PATTERN/Copy": "pattern:copy", "PATTERN/Paste": "pattern:paste", "PATTERN/Double": "pattern:double", "PATTERN/Clear": "pattern:clear",
   },
   foret: {
+    SuGenOne: "line:panel:STYLE > GEN track {n}",
     SuKeep: ACTES_GARDE, SuMine: "press:USER", "SOUNDS/Keep this one": ACTES_GARDE, "SOUNDS/Mine": "press:USER", "SOUNDS/Browse": "press:KIT",
     "SOUNDS/Start again": "line:Factory kit (sound only) > BREAKS/DNB > INIT",
     SuLoad: "line:Factory kit ({SuTakes:sound and pattern|sound only}) > {SuFam} > {SuKit}", SuScan: "line:Rescan samples",

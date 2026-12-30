@@ -1,0 +1,82 @@
+# run.sh 77_links_complet --taille 1280x720
+# run.sh 77_links_complet --taille 1920x1080
+accueil 0
+bulle 0
+depart
+attendre 1500
+choisir Racine
+attendre 500
+lecture 1
+clic "What moves on its own in this machine: its sources, the curves of SÈVE, and every setting they move"
+attendre 500
+attendu vu LINKS ALL LINKS
+attendu vu LINKS CURVES
+attendu vu LINKS NOTES
+attendu vu LINKS SOUND
+attendu vu LINKS XL AND MACROS
+attendu vu from RACINE
+attendu vu to RACINE
+capture ../robot/77_links/01_all.png
+dire Une enveloppe venue de la machine suivante, puis une autre destination
+clic "from next"
+attendre 400
+clic "to next"
+attendre 300
+attendu vu Open destination
+clic "FOLD"
+attendre 300
+attendu vu OPEN
+attendu vu pas Open destination
+capture ../robot/77_links/02_fold.png
+photo avant
+glisser "Cutoff" 0 -60
+attendre 500
+attendu autre Racine avant
+clic "OPEN"
+attendre 400
+clic "Between"
+attendre 300
+capture ../robot/77_links/03_between.png
+clic "LINKS UNDO"
+attendre 600
+attendu pareil Racine avant
+clic "LINKS NOTES"
+attendre 500
+photo notes
+clic "RACINE: the notes of SPORE"
+attendre 500
+attendu autre Racine notes
+capture ../robot/77_links/04_notes.png
+clic "LINKS UNDO"
+attendre 600
+attendu pareil Racine notes
+clic "LINKS SOUND"
+attendre 400
+photo duck
+glisser "dips RACINE" -60 0
+attendre 500
+attendu autre Racine duck
+capture ../robot/77_links/05_sound.png
+clic "LINKS UNDO"
+attendre 600
+attendu pareil Racine duck
+clic "LINKS ALL LINKS"
+attendre 300
+clic "BY SOURCE"
+attendre 300
+attendu vu BY SETTING
+clic "LINKS CURVES"
+attendre 500
+attendu vu MAP
+touche S
+attendre 500
+clic "Cutoff" d
+attendre 300
+clic "LINKS XL AND MACROS"
+attendre 500
+capture ../robot/77_links/06_xl.png
+touche L
+attendre 400
+attendu vu CURVES
+touche L
+quitter
